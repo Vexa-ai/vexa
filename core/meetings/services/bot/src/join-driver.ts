@@ -59,7 +59,7 @@ function mapState(s: JoinState): BotStatus | null {
 }
 
 /** Map the bot's platform string to @vexa/join's Platform. */
-function joinPlatform(p: string): JoinPlatform {
+export function joinPlatform(p: string): JoinPlatform {
   return (p === 'teams' || p === 'zoom' || p === 'jitsi' || p === 'nextcloud_talk' || p === 'telemost') ? p : 'google_meet';
 }
 

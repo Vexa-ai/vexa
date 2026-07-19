@@ -141,6 +141,7 @@ _STT_VERDICT_MAX_AGE_S = 60.0
 # Teams is NOT one template: see ``_teams_url`` — its two id shapes join over two different paths.
 _URL_TEMPLATES = {
     "google_meet": "https://meet.google.com/{native_meeting_id}",
+    "telemost": "https://telemost.yandex.ru/j/{native_meeting_id}",
 }
 
 # The two Teams meeting-id shapes, and why one template cannot serve both.

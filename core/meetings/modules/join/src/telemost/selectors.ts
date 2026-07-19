@@ -139,6 +139,11 @@ export const telemostLobbyTexts = [
   "организатор впустит",
   "организатор скоро",
   "waiting room",
+  "ожидайте разрешения организатора",
+  "ожидайте, пока организатор",
+  "запрос на подключение отправлен",
+  "waiting for the host",
+  "waiting for approval",
   "the organizer will let you in",
 ];
 
@@ -164,6 +169,9 @@ export const telemostRejectionTexts = [
   "запрос отклонён",
   "запрос отклонен",
   "request to join was declined",
+  "вам отказано в подключении",
+  "request was declined",
+  "request was rejected",
 ];
 export const telemostRemovalTexts = [
   "вы были удалены со встречи",

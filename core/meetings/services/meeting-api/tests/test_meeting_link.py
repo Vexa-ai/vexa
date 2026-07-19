@@ -121,6 +121,11 @@ class TestConfiguredJitsiHosts:
 
 
 class TestConstructMeetingUrl:
+    def test_telemost_canonical_url(self):
+        assert construct_meeting_url("telemost", "1111111111") == (
+            "https://telemost.yandex.ru/j/1111111111"
+        )
+
     def test_jitsi_requires_explicit_url(self):
         # A jitsi room name is deployment-scoped — constructing a URL from the bare id
         # would join the PUBLIC meet.jit.si room of that name (the wrong meeting), so
