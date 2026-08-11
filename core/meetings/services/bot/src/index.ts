@@ -64,7 +64,6 @@ import type {
   LifecycleSink,
   TranscriptSink,
   ActsSource,
-  RecordingSink,
 } from './ports.js';
 
 /** A console-only lifecycle sink — used for self-host (no `meetingApiCallbackUrl`) and as the
@@ -442,7 +441,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
     // window.VexaBrowserUtils and the participant <audio> elements exist. Starting it at launch ran
     // the page.evaluate on the BLANK pre-navigation page (no VexaBrowserUtils, no audio), and the
     // subsequent goto to the meeting URL destroyed that context — so capture never attached. (L4.)
-    const sess = session, bp = botPipeline, rec = recording;
+    const sess = session, bp = botPipeline;
     restartCapture = () => {
       void restartMixedCapture(sess.page)
         .then((requested) => console.log(`[bot] capture restart ${requested ? 'requested' : 'not applicable (no mixed rescan)'}`))

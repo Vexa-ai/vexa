@@ -1016,6 +1016,12 @@ def create_app(
     async def get_recording_master(recording_id: int, request: Request):
         return await _forward_meeting(request)
 
+    # MPEG-DASH bundle: manifest.mpd (built on demand — video + Opus audio from the chunks, no transcode)
+    # and its relative segments (init.mp4, chunk-NNNNN.m4s). Native Safari + hls.js stream these.
+    @app.get("/recordings/{recording_id}/hls/{path:path}")
+    async def get_recording_hls(recording_id: int, path: str, request: Request):
+        return await _forward("GET", _meeting(f"/recordings/{recording_id}/hls/{path}"), request)
+
     # The master byte stream the recording player loads (the master metadata's raw_url points here).
     @app.get("/recordings/{recording_id}/media/{media_file_id}/raw")
     async def get_recording_media_raw(recording_id: int, media_file_id: int, request: Request):
