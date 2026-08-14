@@ -11,7 +11,10 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import io
 import json
+import wave
 from pathlib import Path
 
 import pytest
@@ -278,13 +281,32 @@ def test_a_malformed_body_is_422(body):
     assert bus.published == []
 
 
-def test_audio_input_points_at_514():
-    client, repo, _ = _live()
+def test_pcm_is_normalized_to_self_describing_wav():
+    client, repo, bus = _live()
     _seed(repo)
+    pcm = b"\x00\x00\x10\x00" * 20
+    response = client.post(URL, headers=_h(), json={
+        "audio_base64": base64.b64encode(pcm).decode(), "format": "pcm", "sample_rate": 24000})
+    assert response.status_code == 200, response.text
+    act = bus.acts()[-1][1]
+    assert act["action"] == "speak_audio"
+    ACT.validate(act)
+    with wave.open(io.BytesIO(base64.b64decode(act["audioBase64"])), "rb") as wav:
+        assert wav.getframerate() == 24000
+        assert wav.getnchannels() == 1
+        assert wav.getsampwidth() == 2
+        assert wav.readframes(wav.getnframes()) == pcm
 
-    r = client.post(URL, headers=_h(), json={"text": "hi", "audio_base64": "AAAA"})
 
-    assert r.json()["detail"] == "audio input is not served by this route yet — see #514"
+@pytest.mark.parametrize("body", [
+    {"audio_base64": "eA==", "format": "mp3"},
+    {"audio_base64": "not base64", "format": "wav"},
+])
+def test_audio_that_cannot_be_played_is_422(body):
+    client, repo, bus = _live()
+    _seed(repo)
+    assert client.post(URL, headers=_h(), json=body).status_code == 422
+    assert bus.published == []
 
 
 def test_exactly_500_characters_is_accepted():

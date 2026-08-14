@@ -19,7 +19,8 @@ assumed on.
   * ``422`` — a platform with no meeting to speak into (``SPEAK_PLATFORMS``).
   * ``413`` — a body over ``MAX_SPEAK_BODY_BYTES``.
   * ``422`` — the body is not a JSON object; ``text`` missing, blank or over ``MAX_SPEAK_CHARS``;
-    ``voice`` malformed; or audio input (``audio_base64``/``audio_url``, #514).
+    ``voice`` malformed; or ``audio_url``. ``audio_base64`` (a WAV, or mono
+    s16le PCM with ``format: "pcm"``) is taken instead of ``text`` (#514).
   * ``404`` — nothing the caller may speak through in this room (one answer for "no such meeting" and
     "not yours").
   * ``403`` / ``503`` — a workspace member who is not an editor / identity cannot say.
@@ -44,9 +45,13 @@ content.
 """
 from __future__ import annotations
 
+import base64
+import binascii
+import io
 import json
 import re
 import uuid
+import wave
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
@@ -65,6 +70,7 @@ SPEAK_PLATFORMS = frozenset({"google_meet", "teams", "zoom", "jitsi"})
 #: About thirty seconds of speech — one utterance, not a monologue.
 MAX_SPEAK_CHARS = 500
 MAX_SPEAK_BODY_BYTES = 16384
+_MAX_AUDIO_BYTES = 10 * 1024 * 1024
 
 SPEAK_POSTS_PER_WINDOW = 6
 SPEAK_WINDOW_SEC = 60
@@ -89,6 +95,11 @@ def speak_payload(text: str, request_id: str, voice: Optional[str]) -> dict:
     return act
 
 
+def speak_audio_payload(audio_base64: str) -> dict:
+    """The ``acts.v1`` ``SpeakAudio`` body."""
+    return {"action": "speak_audio", "audioBase64": audio_base64}
+
+
 class _Refused(HTTPException):
     """A refusal that is also an audit line (``bot_speak_refused`` with ``reason``)."""
 
@@ -98,9 +109,57 @@ class _Refused(HTTPException):
         self.reason = reason
 
 
-def _parse(raw: bytes) -> tuple[str, Optional[str]]:
-    """The ``text`` and the voice to pass on (``None`` = the bot's default), or a 413/422."""
-    if len(raw) > MAX_SPEAK_BODY_BYTES:
+def _decode_audio(value: object) -> bytes:
+    if not isinstance(value, str) or not value:
+        raise _Refused(422, "bad_audio", "audio_base64 must be a non-empty base64 string")
+    try:
+        decoded = base64.b64decode(value, validate=True)
+    except (binascii.Error, ValueError) as error:
+        raise _Refused(422, "bad_audio", "audio_base64 is not valid base64") from error
+    if len(decoded) > _MAX_AUDIO_BYTES:
+        raise _Refused(413, "audio_too_large", "decoded audio exceeds the 10 MiB limit")
+    return decoded
+
+
+def _wav_from_pcm(pcm: bytes, sample_rate: object) -> bytes:
+    if not isinstance(sample_rate, int) or isinstance(sample_rate, bool) or not 8000 <= sample_rate <= 96000:
+        raise _Refused(422, "bad_audio", "sample_rate must be an integer from 8000 to 96000")
+    if len(pcm) % 2:
+        raise _Refused(422, "bad_audio", "PCM audio must contain complete s16le samples")
+    output = io.BytesIO()
+    with wave.open(output, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(sample_rate)
+        wav.writeframes(pcm)
+    return output.getvalue()
+
+
+def _validate_wav(payload: bytes) -> None:
+    try:
+        with wave.open(io.BytesIO(payload), "rb") as wav:
+            if wav.getnchannels() < 1 or wav.getsampwidth() < 1 or wav.getframerate() < 1:
+                raise wave.Error("invalid format")
+    except (wave.Error, EOFError) as error:
+        raise _Refused(422, "bad_audio", "audio_base64 is not a valid WAV file") from error
+
+
+def _parse_audio(body: dict) -> dict:
+    """The act that plays the caller's own WAV or mono s16le PCM."""
+    raw = _decode_audio(body.get("audio_base64"))
+    audio_format = body.get("format", "wav")
+    if audio_format == "pcm":
+        raw = _wav_from_pcm(raw, body.get("sample_rate", 24000))
+    elif audio_format == "wav":
+        _validate_wav(raw)
+    else:
+        raise _Refused(422, "bad_audio", "audio format must be wav or pcm")
+    return speak_audio_payload(base64.b64encode(raw).decode("ascii"))
+
+
+def _parse(raw: bytes, request_id: str) -> dict:
+    """The act to publish: ``speak`` for ``text``, ``speak_audio`` for ``audio_base64``; or a 413/422."""
+    if len(raw) > MAX_SPEAK_BODY_BYTES and b'"audio_base64"' not in raw:
         raise _Refused(413, "body_too_large",
                        f"the request body is larger than {MAX_SPEAK_BODY_BYTES} bytes — send only "
                        "the text to speak")
@@ -110,8 +169,13 @@ def _parse(raw: bytes) -> tuple[str, Optional[str]]:
         body = None
     if not isinstance(body, dict):
         raise _Refused(422, "bad_body", "the body must be a JSON object: {\"text\": \"…\"}")
-    if body.get("audio_base64") is not None or body.get("audio_url") is not None:
-        raise _Refused(422, "audio_input", "audio input is not served by this route yet — see #514")
+    provided = sum(body.get(k) not in (None, "") for k in ("text", "audio_base64", "audio_url"))
+    if provided > 1:
+        raise _Refused(422, "bad_body", "provide exactly one of text, audio_base64, or audio_url")
+    if body.get("audio_url") is not None:
+        raise _Refused(422, "audio_input", "audio_url is not supported; send WAV or PCM as audio_base64")
+    if body.get("audio_base64") is not None:
+        return _parse_audio(body)
     text = body.get("text")
     if not isinstance(text, str) or not text.strip():
         raise _Refused(422, "bad_text", "'text' must be a non-empty string — send the sentence to say")
@@ -124,7 +188,7 @@ def _parse(raw: bytes) -> tuple[str, Optional[str]]:
         raise _Refused(422, "bad_voice",
                        "'voice' must be a TTS preset id: letters, digits, '_', '.' or '-', at most "
                        "64 characters — or leave it out to use the server's default voice")
-    return text, (None if voice in (None, "auto") else voice)
+    return speak_payload(text, request_id, None if voice in (None, "auto") else voice)
 
 
 def _check_platform(platform: str) -> None:
@@ -176,11 +240,12 @@ def build_speak_router(repo, publisher: CommandPublisher, roles: WorkspaceRoles,
         user_id = _resolve_user_id(x_user_id)
         meeting_id: Any = None
         role: Optional[str] = None
+        request_id = uuid.uuid4().hex
         try:
             _check_platform(platform)
             # One read: the size check needs the raw bytes, and `request.json()` after `body()` would
             # read the stream twice.
-            text, voice = _parse(await request.body())
+            act = _parse(await request.body(), request_id)
             rows, role = await _resolve(repo, roles, user_id, platform, native_meeting_id,
                                         x_user_workspaces)
             meeting = next(
@@ -209,11 +274,10 @@ def build_speak_router(repo, publisher: CommandPublisher, roles: WorkspaceRoles,
                                f"{retry_after} s",
                                headers={"Retry-After": str(retry_after)})
 
-            request_id = uuid.uuid4().hex
             try:
                 receivers = await publisher.publish(
                     leave_command_channel(meeting_id),
-                    json.dumps(speak_payload(text, request_id, voice)))
+                    json.dumps(act))
             except Exception as e:  # noqa: BLE001 — Redis unreachable → narrow, retryable failure
                 raise _Refused(503, "bus_unavailable",
                                "bot command bus (redis) unavailable; nothing was said — retry") from e
@@ -228,15 +292,17 @@ def build_speak_router(repo, publisher: CommandPublisher, roles: WorkspaceRoles,
                  {"reason": refused.reason, "status": refused.status_code, "role": role})
             raise
 
+        size = ({"chars": len(act["text"])} if act["action"] == "speak"
+                else {"audio_bytes": len(base64.b64decode(act["audioBase64"]))})
         _log("bot_speak_queued", user_id, meeting_id,
-             {"request_id": request_id, "chars": len(text), "role": role})
+             {"request_id": request_id, "role": role, **size})
         return {
             "status": "queued",
             "request_id": request_id,
             "meeting_id": meeting_id,
             "platform": platform,
             "native_meeting_id": native_meeting_id,
-            "chars": len(text),
+            **size,
         }
 
     @router.delete("/bots/{platform}/{native_meeting_id}/speak",

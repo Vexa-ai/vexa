@@ -48,6 +48,7 @@ function fakeTts(outcome: TtsOutcome = { ok: true, ms: 1200 }) {
       t.active--;
       return o;
     },
+    async playAudio(audioBase64: string): Promise<TtsOutcome> { return t.play(`audio:${audioBase64}`); },
     stop(): void { t.stops++; for (const r of t.pending.splice(0)) r({ ok: false, reason: 'stopped' }); },
     finish(o: TtsOutcome = outcome) { const r = t.pending.shift(); r?.(o); },
   };

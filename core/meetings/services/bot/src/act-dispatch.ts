@@ -1,7 +1,7 @@
 /**
  * The bot's in-meeting act handler — routes the acts.v1 actions the bot performs IN the meeting
  * (beside `leave`, which the orchestrator owns) to the controller that performs them:
- *   • speak / speak_stop → the SpeakController (gated inside it on voiceAgentEnabled)
+ *   • speak / speak_audio / speak_stop → the SpeakController (gated inside it on voiceAgentEnabled)
  *   • chat_send          → the ChatSender (ungated — a text act, not a voice one). When the act
  *                          carries an `id`, its outcome goes back to meeting-api through the injected
  *                          `report` (a transcript.v1 `ChatSendResult` on the signed stream): `posted`,
@@ -15,7 +15,11 @@ import type { ChatSendResult } from './capture-bridge.js';
 import type { ChatSendReport } from './ports.js';
 
 export interface ActControllers {
-  speak: { speak(text: string, voice?: string, id?: string): Promise<void>; stop(): Promise<void> };
+  speak: {
+    speak(text: string, voice?: string, id?: string): Promise<void>;
+    speakAudio(audioBase64: string, id?: string): Promise<void>;
+    stop(): Promise<void>;
+  };
   chat: { send(text: string): Promise<ChatSendResult> };
   /** Where a chat send that carried an `id` reports its outcome. */
   report?: (r: ChatSendReport) => Promise<void>;
@@ -30,6 +34,7 @@ export function createActDispatch(c: ActControllers): (act: Act) => Promise<void
   return async (act) => {
     // The act's id is meeting-api's request_id: every log line about the utterance carries it.
     if (act.action === 'speak') await c.speak.speak(act.text, act.voice, act.id);
+    else if (act.action === 'speak_audio' && act.audioBase64) await c.speak.speakAudio(act.audioBase64);
     else if (act.action === 'speak_stop') await c.speak.stop();
     else if (act.action === 'chat_send') {
       const id = typeof act.id === 'string' && act.id ? act.id : undefined;

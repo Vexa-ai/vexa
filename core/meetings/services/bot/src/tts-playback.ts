@@ -52,7 +52,7 @@ export interface TtsPlayer {
 
 export interface TtsPlaybackPorts {
   request?: TtsHttp;
-  player?: () => TtsPlayer;
+  player?: (args: string[]) => TtsPlayer;
   setMute?: (muted: boolean) => void;
   env?: Record<string, string | undefined>;
   now?: () => number;
@@ -76,7 +76,7 @@ const nodeHttp: TtsHttp = (url, init) => new Promise((resolve, reject) => {
   req.end();
 });
 
-const paplay = (): TtsPlayer => spawn('paplay', PAPLAY_ARGS, { stdio: ['pipe', 'ignore', 'pipe'] }) as unknown as TtsPlayer;
+const paplay = (args: string[]): TtsPlayer => spawn('paplay', args, { stdio: ['pipe', 'ignore', 'pipe'] }) as unknown as TtsPlayer;
 
 export function createTtsPlayback(log: (m: string) => void = () => { /* */ }, ports: TtsPlaybackPorts = {}): TtsPlayback {
   const env = ports.env ?? process.env;
@@ -157,7 +157,7 @@ export function createTtsPlayback(log: (m: string) => void = () => { /* */ }, po
         }
         const started = now();
         setMute(false);                                   // open the mic only during playback
-        const p = startPlayer();
+        const p = startPlayer(PAPLAY_ARGS);
         proc = p;
         audio = res.body;
         const done = (code: number | null) => {
@@ -178,5 +178,33 @@ export function createTtsPlayback(log: (m: string) => void = () => { /* */ }, po
     });
   };
 
-  return { play, stop };
+  const playAudio = async (audioBase64: string): Promise<TtsOutcome> => {
+    if (settle || proc) stop();
+    const audio = Buffer.from(audioBase64, 'base64');
+    if (audio.length < 12 || audio.toString('ascii', 0, 4) !== 'RIFF'
+        || audio.toString('ascii', 8, 12) !== 'WAVE') {
+      log('[tts] speak_audio rejected: payload is not WAV');
+      return { ok: false, reason: 'playback_failed' };
+    }
+    return new Promise<TtsOutcome>((resolve) => {
+      const started = now();
+      setMute(false);
+      const p = startPlayer(['--device=tts_sink']);
+      proc = p;
+      settle = resolve;
+      const done = (code: number | null): void => {
+        if (proc !== p) return;                           // stopped: `stop()` has settled it
+        proc = null;
+        settle = null;
+        setMute(true);
+        resolve(code === 0 ? { ok: true, ms: Math.max(1, now() - started) } : { ok: false, reason: 'playback_failed' });
+      };
+      p.on('exit', done);
+      p.on('error', (error) => { log(`[tts] paplay error: ${String(error)}`); done(1); });
+      p.stdin?.on('error', (error) => log(`[tts] paplay stdin: ${String(error)}`));
+      p.stdin?.end(audio);
+    });
+  };
+
+  return { play, playAudio, stop };
 }
