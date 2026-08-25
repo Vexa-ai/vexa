@@ -46,6 +46,10 @@ spec:
       {{- include "vexa.seccompPodSecurityContext" . | nindent 6 }}
       containers:
         - name: redis
+          {{- with .Values.global.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           image: "{{ .Values.redis.image }}"
           imagePullPolicy: IfNotPresent
           {{- /* v0.10.5 Pack C.5 — paired-durability invariant guard */}}
