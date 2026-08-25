@@ -82,7 +82,7 @@ spec:
       containers:
         - name: agent-api
           {{- include "vexa.containerSecurityContext" . | nindent 10 }}
-          image: "{{ .Values.agentApi.image.repository }}:{{ .Values.global.imageTag | default .Values.agentApi.image.tag | default (include "vexa.releaseTag" .) }}"
+          image: {{ include "vexa.imageRef" (dict "root" . "image" .Values.agentApi.image "useGlobalTag" true) | quote }}
           imagePullPolicy: {{ .Values.global.imagePullPolicy }}
           ports:
             - name: http

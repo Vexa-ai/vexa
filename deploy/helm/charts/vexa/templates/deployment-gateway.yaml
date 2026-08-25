@@ -42,7 +42,7 @@ spec:
       containers:
         - name: gateway
           {{- include "vexa.containerSecurityContext" . | nindent 10 }}
-          image: "{{ .Values.gateway.image.repository }}:{{ .Values.global.imageTag | default .Values.gateway.image.tag | default (include "vexa.releaseTag" .) }}"
+          image: {{ include "vexa.imageRef" (dict "root" . "image" .Values.gateway.image "useGlobalTag" true) | quote }}
           imagePullPolicy: {{ .Values.global.imagePullPolicy }}
           ports:
             - name: http

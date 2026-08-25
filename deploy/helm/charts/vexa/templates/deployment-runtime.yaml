@@ -46,7 +46,7 @@ spec:
       containers:
         - name: runtime
           {{- include "vexa.containerSecurityContext" . | nindent 10 }}
-          image: "{{ .Values.runtime.image.repository }}:{{ .Values.global.imageTag | default .Values.runtime.image.tag | default (include "vexa.releaseTag" .) }}"
+          image: {{ include "vexa.imageRef" (dict "root" . "image" .Values.runtime.image "useGlobalTag" true) | quote }}
           imagePullPolicy: {{ .Values.global.imagePullPolicy }}
           ports:
             - name: http

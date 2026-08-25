@@ -539,6 +539,7 @@ gateway:
   image:
     repository: vexaai/vexa-gateway
     tag: ""                 # empty → the chart's release, v<appVersion> (never a moving tag)
+    digest: ""
   service:
     type: ClusterIP
     port: 8000
@@ -582,6 +583,7 @@ adminApi:
   image:
     repository: vexaai/vexa-admin-api
     tag: ""                 # empty → the chart's release, v<appVersion> (never a moving tag)
+    digest: ""
   service:
     type: ClusterIP
     port: 8001
@@ -650,6 +652,7 @@ meetingApi:
   image:
     repository: vexaai/vexa-meeting-api
     tag: ""                 # empty → the chart's release, v<appVersion> (never a moving tag)
+    digest: ""
   service:
     type: ClusterIP
     port: 8080
@@ -741,14 +744,21 @@ runtime:
   image:
     repository: vexaai/vexa-runtime
     tag: ""                 # empty → the chart's release, v<appVersion> (never a moving tag)
+    digest: ""
   service:
     type: ClusterIP
     port: 8090
   # Images the runtime spawns. browserImage = the bot (published ~3.6GB, a reference, never built by
   # this chart). agentImage/agentWorkerImage default to the agent repos at global.imageTag.
   browserImage: ""            # empty → follows global.imageTag (fallback vexaai/vexa-bot:v<appVersion>)
+  browserImageRepository: ""
+  browserImageDigest: ""
   agentImage: ""              # empty → vexaai/vexa-agent-api at the release tag (v<appVersion>)
+  agentImageRepository: ""
+  agentImageDigest: ""
   agentWorkerImage: ""        # empty → vexaai/vexa-agent-worker at the release tag
+  agentWorkerImageRepository: ""
+  agentWorkerImageDigest: ""
   logLevel: "info"
   speakerStream:
     minAudioSec: ""
@@ -933,6 +943,7 @@ agentApi:
   image:
     repository: vexaai/vexa-agent-api
     tag: ""                 # empty → the chart's release, v<appVersion> (never a moving tag)
+    digest: ""
   service:
     type: ClusterIP
     port: 8100
@@ -1112,6 +1123,7 @@ terminal:
   image:
     repository: vexaai/vexa-terminal
     tag: ""                 # empty → the chart's release, v<appVersion> (never a moving tag)
+    digest: ""
   service:
     type: ClusterIP
     port: 3000
@@ -1193,6 +1205,7 @@ dashboard:
   image:
     repository: vexaai/dashboard
     tag: 0.10.6.3.14
+    digest: ""
   service:
     type: ClusterIP
     port: 3000
@@ -1259,6 +1272,7 @@ migrations:
   image:
     repository: ""
     tag: ""
+    digest: ""
   resources:
     requests: { cpu: 50m, memory: 128Mi }
     limits:   { cpu: 200m, memory: 256Mi }
@@ -1270,6 +1284,8 @@ pgbouncer:
   # fixed slot budget or when scaling replicas. When on, every service's DB_HOST routes through it.
   enabled: false
   image: edoburu/pgbouncer:latest@sha256:9c78945868a6a142c7fc40ccd843bbe5a606df163c7ffce4de70e0d628d696a2
+  imageRepository: ""
+  imageDigest: ""
   replicaCount: 1
   poolMode: transaction
   defaultPoolSize: 20
@@ -1287,6 +1303,8 @@ postgres:
   enabled: true
   # Pinned by digest, the same bytes as deploy/compose (scripts/infra-image-digest.test.mjs).
   image: postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+  imageRepository: ""
+  imageDigest: ""
   credentialsSecretName: postgres-credentials
   idleInTransactionTimeoutMs: 60000
   service:
@@ -1311,6 +1329,8 @@ redis:
   # Redis ≥7.4. Wire-compatible (RESP): the `redis.*` keys, redisConfig.url, and the durability
   # helper are unchanged so existing values overrides keep working; only the engine swaps (#653).
   image: valkey/valkey:8-alpine@sha256:081c2f5cb575efc901aa80ff9cdbd1ec6a301682fd35e1ebb4b0990a4a4a8507
+  imageRepository: ""
+  imageDigest: ""
   service:
     port: 6379
   persistence:

@@ -33,6 +33,65 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- printf "%s-%s" (include "vexa.fullname" $root) $component | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
+{{/*
+Render a structured image reference. Digest mode is deliberately exclusive with every tag source:
+an operator must clear both the component tag and (where applicable) global.imageTag. This makes a
+supposedly immutable release fail before Kubernetes sees it when a mutable selector survives.
+
+Call: include "vexa.imageRef" (dict "root" . "image" .Values.gateway.image "useGlobalTag" true)
+*/}}
+{{- define "vexa.imageRef" -}}
+{{- $root := required "vexa.imageRef requires root" .root -}}
+{{- if $root.Values.sourceRevision -}}
+{{- $sealedRevision := required "OSS-SOURCE-REVISION is required when sourceRevision is set" (trim ($root.Files.Get "OSS-SOURCE-REVISION")) -}}
+{{- if ne $root.Values.sourceRevision $sealedRevision -}}
+{{- fail "sourceRevision does not match packaged OSS source" -}}
+{{- end -}}
+{{- end -}}
+{{- $image := required "vexa.imageRef requires image" .image -}}
+{{- $repository := required "image.repository is required" $image.repository -}}
+{{- $digest := default "" $image.digest -}}
+{{- $tag := default "" $image.tag -}}
+{{- $globalTag := "" -}}
+{{- if .useGlobalTag -}}
+{{- $globalTag = default "" $root.Values.global.imageTag -}}
+{{- end -}}
+{{- if $digest -}}
+{{- if not (regexMatch "^sha256:[0-9a-f]{64}$" $digest) -}}
+{{- fail (printf "invalid image digest %q for %s: expected sha256 followed by 64 lowercase hexadecimal characters" $digest $repository) -}}
+{{- end -}}
+{{- if or $tag $globalTag -}}
+{{- fail (printf "image %s selects digest %s but also selects a mutable tag; clear image.tag and global.imageTag" $repository $digest) -}}
+{{- end -}}
+{{- printf "%s@%s" $repository $digest -}}
+{{- else -}}
+{{- $effectiveTag := default $tag $globalTag -}}
+{{- required (printf "image.tag is required for %s when image.digest is empty" $repository) $effectiveTag | printf "%s:%s" $repository -}}
+{{- end -}}
+{{- end -}}
+
+{{/* Preserve legacy scalar image values while allowing an explicit immutable repository+digest. */}}
+{{- define "vexa.scalarImageRef" -}}
+{{- $legacy := default "" .legacy -}}
+{{- $repository := default "" .repository -}}
+{{- $digest := default "" .digest -}}
+{{- if $digest -}}
+{{- if $legacy -}}
+{{- fail "a scalar image tag and imageDigest cannot both be set; clear image when using imageRepository+imageDigest" -}}
+{{- end -}}
+{{- $repository = required "imageRepository is required when imageDigest is set" $repository -}}
+{{- if not (regexMatch "^sha256:[0-9a-f]{64}$" $digest) -}}
+{{- fail (printf "invalid image digest %q for %s: expected sha256 followed by 64 lowercase hexadecimal characters" $digest $repository) -}}
+{{- end -}}
+{{- printf "%s@%s" $repository $digest -}}
+{{- else -}}
+{{- if $repository -}}
+{{- fail "imageRepository cannot be set without imageDigest" -}}
+{{- end -}}
+{{- required "legacy image is required when imageDigest is empty" $legacy -}}
+{{- end -}}
+{{- end -}}
+
 {{- /* The chart's redis requires a password on its default user; a consumer of this URL carries the
 REDIS_PASSWORD env entry (vexa.redisPasswordEnv) BEFORE it, which Kubernetes expands into $(REDIS_PASSWORD). */ -}}
 {{- define "vexa.redisUrl" -}}
@@ -337,7 +396,12 @@ losing its admins on upgrade.
 {{- end -}}
 
 {{- define "vexa.botImage" -}}
-{{- if .Values.runtime.browserImage -}}
+{{- if or .Values.runtime.browserImageDigest .Values.runtime.browserImageRepository -}}
+{{- if .Values.global.imageTag -}}
+{{- fail "runtime.browserImageDigest and global.imageTag cannot both be set" -}}
+{{- end -}}
+{{- include "vexa.scalarImageRef" (dict "legacy" .Values.runtime.browserImage "repository" .Values.runtime.browserImageRepository "digest" .Values.runtime.browserImageDigest) -}}
+{{- else if .Values.runtime.browserImage -}}
 {{- .Values.runtime.browserImage -}}
 {{- else if .Values.global.imageTag -}}
 {{- printf "vexaai/vexa-bot:%s" .Values.global.imageTag -}}
@@ -348,7 +412,12 @@ losing its admins on upgrade.
 
 {{/* The agent-api image ref (AGENT_IMAGE the runtime spawns workers from). global.imageTag wins. */}}
 {{- define "vexa.agentImage" -}}
+{{- if or .Values.runtime.agentImageDigest .Values.runtime.agentImageRepository -}}
 {{- if .Values.global.imageTag -}}
+{{- fail "runtime.agentImageDigest and global.imageTag cannot both be set" -}}
+{{- end -}}
+{{- include "vexa.scalarImageRef" (dict "legacy" .Values.runtime.agentImage "repository" .Values.runtime.agentImageRepository "digest" .Values.runtime.agentImageDigest) -}}
+{{- else if .Values.global.imageTag -}}
 {{- printf "%s:%s" .Values.agentApi.image.repository .Values.global.imageTag -}}
 {{- else -}}
 {{- .Values.runtime.agentImage | default (printf "%s:%s" .Values.agentApi.image.repository (.Values.agentApi.image.tag | default (include "vexa.releaseTag" .))) -}}
@@ -362,7 +431,12 @@ every other image. It used to be a literal Docker Hub `agent-worker:<tag>` refer
 spawned every chat worker from Docker Hub and, offline, none started. */}}
 {{- define "vexa.agentWorkerImage" -}}
 {{- $img := .Values.runtime.agentWorkerImage | default (printf "vexaai/vexa-agent-worker:%s" (include "vexa.releaseTag" .)) -}}
+{{- if or .Values.runtime.agentWorkerImageDigest .Values.runtime.agentWorkerImageRepository -}}
 {{- if .Values.global.imageTag -}}
+{{- fail "runtime.agentWorkerImageDigest and global.imageTag cannot both be set" -}}
+{{- end -}}
+{{- include "vexa.scalarImageRef" (dict "legacy" .Values.runtime.agentWorkerImage "repository" .Values.runtime.agentWorkerImageRepository "digest" .Values.runtime.agentWorkerImageDigest) -}}
+{{- else if .Values.global.imageTag -}}
 {{- printf "%s:%s" (regexReplaceAll "(@sha256:[a-f0-9]+|:[^:/]+)$" $img "") .Values.global.imageTag -}}
 {{- else -}}
 {{- $img -}}
