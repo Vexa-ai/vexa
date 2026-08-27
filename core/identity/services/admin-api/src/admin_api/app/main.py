@@ -426,6 +426,7 @@ class ModelPrefsUpdate(BaseModel):
 class TranscriptionPrefsUpdate(BaseModel):
     url: Optional[str] = None
     token: Optional[str] = None
+    model: Optional[str] = None
     # The person's default transcription language (transcription-language.v1 UserPreferenceUpdate):
     # a code, or "" to clear; a list of codes, or [] to clear. Typed loosely on purpose — the
     # contract's rulebook (`transcription_language.apply`) refuses with a message naming the fix.

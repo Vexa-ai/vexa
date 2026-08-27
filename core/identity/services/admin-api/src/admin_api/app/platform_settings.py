@@ -58,7 +58,7 @@ MODELS_FIELDS = ("mode", "model", "base_url", "api_key", "extra_body", "effort",
                  "default_model")
 #: models.v1 ModelId — a catalog id's shape (core/agent/contracts/models.v1; a fact-parity site).
 MODEL_ID_SOURCE = r"^[a-z0-9][a-z0-9._-]{0,63}$"
-TRANSCRIPTION_FIELDS = ("url", "token")
+TRANSCRIPTION_FIELDS = ("url", "token", "model")
 # "setup" tracks the admin first-run wizard: per-step state ("done" / "skipped") + overall
 # completion — the terminal re-surfaces the wizard until it reads completed. Plain strings,
 # no secrets, admin-gated like the other keys.
