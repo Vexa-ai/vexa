@@ -632,6 +632,17 @@
       ]
     },
     {
+      "key": "VEXA_CSRC_INACTIVE_MS",
+      "class": "defaulted",
+      "default": "(unset — bot default 800 ms)",
+      "description": "Microsoft Teams CSRC transport-sensor inactivity window in ms; forwarded to spawned bots",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
       "key": "BOT_SPEAKER_MIN_FINAL_AUDIO_SEC",
       "class": "defaulted",
       "default": "(unset — bot default 1)",

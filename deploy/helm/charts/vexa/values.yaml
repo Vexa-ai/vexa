@@ -769,6 +769,8 @@ runtime:
     reknockBackoffMs: ""
     # VEXA_GOOGLE_REKNOCK_WIPE: "1" wipes the guest's Google cookies and storage before a re-knock (default off).
     reknockWipe: ""
+  # Teams CSRC transport-sensor inactivity window (ms). Empty uses the bot's measured 800 ms.
+  csrcInactiveMs: ""
   resources:
     requests: { cpu: 50m, memory: 256Mi }
     limits:   { cpu: 500m, memory: 768Mi }
