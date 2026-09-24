@@ -39,7 +39,7 @@ import {
   type Page,
   type BrowserContext,
 } from '@vexa/remote-browser';
-import { getJoinBrowserArgs, describeZoomSignInCookies, talkTileSelector, talkTileNameSelector } from '@vexa/join';
+import { getJoinBrowserArgs, getDisplayFillBrowserArgs, telemostCallFrame, describeZoomSignInCookies, talkTileSelector, talkTileNameSelector } from '@vexa/join';
 import type { RecordingMasterFormat } from '@vexa/recording';
 import { isMixedLanePlatform, isPerTrackLanePlatform, type Invocation } from './config.js';
 import type { BotPipeline } from './pipeline.js';
@@ -685,6 +685,11 @@ export async function launchBrowser(inv: Invocation, opts: LaunchBrowserOptions 
     ...(authDomains ? withSiteIsolation(baseArgs) : baseArgs), ...pinArgs,
     // The meeting fills the display when the display is what is recorded.
     ...(wantsVideoCapture(inv) ? ['--window-position=0,0', '--window-size=1920,1080', '--start-fullscreen'] : []),
+    // Telemost's call frame lives inside a messenger shell that gives it whatever width the window
+    // leaves: at Chromium's default window on the bare Xvfb that is 549 px, and the share layout
+    // then carries no participant strip — no outline, no slot, no VAD. Witnessed live for Telemost
+    // only; the other platforms were validated at the default window and keep it.
+    ...(inv.platform === 'telemost' ? getDisplayFillBrowserArgs() : []),
   ];
   const { context, page } = await launchPersistentBrowser({ dataDir, args });
   // What the stored profile gives Chromium, before any navigation (the launch only blanked its page).
@@ -752,6 +757,14 @@ export async function launchBrowser(inv: Invocation, opts: LaunchBrowserOptions 
       `try { window.VexaBrowserUtils && window.VexaBrowserUtils.installRemoteAudioHook && window.VexaBrowserUtils.installRemoteAudioHook({}); } catch (e) {}`,
     ).catch(() => { /* non-fatal */ });
   }
+  // Telemost's WHO: the media engine's own slot VAD, read off the call frame's signalling socket —
+  // which exists from the first moments of the call, so the tap must be in place at document start,
+  // like the audio hook above. Every frame gets it; only the engine socket is read.
+  if (inv.platform === 'telemost') {
+    await context.addInitScript(
+      `try { window.VexaBrowserUtils && window.VexaBrowserUtils.installTelemostSignalTap && window.VexaBrowserUtils.installTelemostSignalTap(); } catch (e) {}`,
+    ).catch(() => { /* non-fatal: the watcher falls back to the tiles */ });
+  }
 
   // Observability (L4): route the page-side capture's log(m) → container stdout. gmeet-capture
   // calls window.logBot?.(...) ("stream N connected", "capture started with N stream(s)", …); without
@@ -809,6 +822,16 @@ export async function launchBrowser(inv: Invocation, opts: LaunchBrowserOptions 
  *   // L4 (VM): live-validated against a real meeting.
  *   Ported from services/vexa-bot/core/src/index.ts:1930, 1947–1957, 1598–1605.
  */
+type Frame = ReturnType<Page['mainFrame']>;
+
+/** Where the page-side capture runs. Telemost renders the call — its WebRTC peers and the
+ *  participants' <audio> elements — in a same-origin iframe inside the messenger shell, so
+ *  capture, recording and their teardown evaluate in that frame; every other platform uses the
+ *  page itself. The `exposeFunction` bindings and the init-script bundle reach every frame. */
+function captureTarget(page: Page, platform: string): Page | Frame {
+  return platform === 'telemost' ? (telemostCallFrame(page as any) as unknown as Frame) : page;
+}
+
 export async function startCaptureBridge(
   page: Page,
   inv: Invocation,
@@ -826,6 +849,7 @@ export async function startCaptureBridge(
   const perTrack = isPerTrackLanePlatform(inv.platform);   // Zoom + Nextcloud Talk: per-track through the per-channel lane
   const useMix = mixed && !perTrack;                        // Teams/Jitsi: the pyannote mixed lane
   const jitsi = inv.platform === 'jitsi';
+  const telemost = inv.platform === 'telemost';
   const lane: 'gmeet' | 'mixed' = mixed ? 'mixed' : 'gmeet';
 
   // ── O-TEL-1 raw-signal tap (a DUAL-sink) ──────────────────────────────────────────────────
@@ -945,7 +969,7 @@ export async function startCaptureBridge(
   // ── Start the page-side capture (VexaBrowserUtils preferred; production inline fallback). ──
   // The body of this callback runs IN THE BROWSER (Playwright serializes it); DOM globals are
   // reached via globalThis (this file type-checks against the Node lib — no DOM types here).
-  await page.evaluate(async ({ isMixed, isPerTrack, isJitsi, isTeams, isZoom, talkTiles, botName, mainAudioGraceMs, mainAudioSilenceMs, mainAudioEnergyRms, csrcInactiveMs, keepRoster }) => {
+  await captureTarget(page, inv.platform).evaluate(async ({ isMixed, isPerTrack, isJitsi, isTelemost, isTeams, isZoom, talkTiles, botName, mainAudioGraceMs, mainAudioSilenceMs, mainAudioEnergyRms, csrcInactiveMs, keepRoster }) => {
     const w = (globalThis as any) as Record<string, any>;
     // Who is in the room, silent people included, for a deployment that keeps it. Zoom and Jitsi only:
     // the Google Meet and Teams watchers report their own rosters.
@@ -1510,6 +1534,18 @@ export async function startCaptureBridge(
           });
         }
       }
+      if (isTelemost) {
+        // Telemost contributes the WHO signal the mixed audio can't carry: speaking tiles name
+        // the pyannote clusters ('dom-active' hints).
+        if (w.VexaBrowserUtils?.createTelemostSpeakers && !w.__vexaTelemostSpeakers) {
+          w.__vexaTelemostSpeakers = w.VexaBrowserUtils.createTelemostSpeakers({
+            selfName: botName,
+            log: (m: string) => w.logBot?.('[TelemostSpeakers] ' + m),
+            onSpeaking: (name: string, _id: string, isEnd: boolean, tMs: number) =>
+              w.__vexaSpeakerHint?.(name, tMs, isEnd),
+          });
+        }
+      }
       // (Zoom's watcher lives in the per-track branch above — it feeds the resolver, not the mix.)
       return;
     }
@@ -1543,7 +1579,7 @@ export async function startCaptureBridge(
       await w.__vexaGmeetCapture.start();
       await w.__vexaRemoteAudioReady?.();
     }
-  }, { isMixed: mixed, isPerTrack: perTrack, isJitsi: jitsi, isTeams: inv.platform === 'teams', isZoom: inv.platform === 'zoom',
+  }, { isMixed: mixed, isPerTrack: perTrack, isJitsi: jitsi, isTelemost: telemost, isTeams: inv.platform === 'teams', isZoom: inv.platform === 'zoom',
       talkTiles: inv.platform === 'nextcloud_talk' ? { tileSelector: talkTileSelector, nameSelector: talkTileNameSelector } : null,
       botName: inv.botName,
       // How long the Teams lane waits for the server mix before capturing every track instead.
@@ -1567,7 +1603,7 @@ export async function startCaptureBridge(
   return async () => {
     if (countersTimer) clearInterval(countersTimer);
     activity?.unavailable();
-    await page.evaluate(() => {
+    await captureTarget(page, inv.platform).evaluate(() => {
       const w = (globalThis as any) as Record<string, any>;
       try { w.__vexaGmeetCapture?.stop?.(); } catch { /* best-effort */ }
       try { w.__vexaGmeetChat?.destroy?.(); w.__vexaGmeetChat = null; } catch { /* best-effort */ }
@@ -1583,6 +1619,7 @@ export async function startCaptureBridge(
       try { w.__vexaCodecWatch?.stop?.(); w.__vexaCodecWatch = null; } catch { /* best-effort */ }
       try { w.__vexaJitsiSpeakers?.destroy?.(); w.__vexaJitsiSpeakers = null; } catch { /* best-effort */ }
       try { w.__vexaJitsiChat?.destroy?.(); w.__vexaJitsiChat = null; } catch { /* best-effort */ }
+      try { w.__vexaTelemostSpeakers?.destroy?.(); w.__vexaTelemostSpeakers = null; } catch { /* best-effort */ }
       try { w.__vexaZoomSpeakers?.destroy?.(); w.__vexaZoomSpeakers = null; } catch { /* best-effort */ }
       try { if (w.__vexaMixRescan) { (globalThis as any).clearInterval(w.__vexaMixRescan); w.__vexaMixRescan = null; } } catch { /* */ }
       try {
@@ -1612,7 +1649,9 @@ export async function startCaptureBridge(
  * closing page just rejects the evaluate. Returns whether a restart was actually requested.
  */
 export async function restartMixedCapture(page: Page): Promise<boolean> {
-  return await page.evaluate(() => {
+  // The mixed capture lives in whichever frame the bridge started it in (the call iframe on
+  // Telemost, the page elsewhere) — ask every frame; only the one holding the rescan answers.
+  const results = await Promise.all(page.frames().map((f) => f.evaluate(() => {
     const w = (globalThis as any) as Record<string, any>;
     if (!w.__vexaMixRescan) return false;   // not the mixed lane (or the bridge is already torn down)
     try {
@@ -1622,7 +1661,8 @@ export async function restartMixedCapture(page: Page): Promise<boolean> {
     w.__vexaMixedCapture = null;            // the rescan re-creates it (and re-signals ready)
     w.logBot?.('[mixed] capture restart requested (deaf-capture guard)');
     return true;
-  }).catch(() => false);
+  }).catch(() => false)));
+  return results.some(Boolean);
 }
 
 /**
@@ -1656,8 +1696,10 @@ export async function startRecording(page: Page, inv: Invocation, recording: Bot
     recording.chunk(key, chunkSeq, isFinal, format, bytes, startedAtMs);
   }).catch((e: Error) => { if (!String(e.message).includes('already registered')) throw e; });
 
-  // Page-side: start the generic recording tap (finds + combines the page audio elements).
-  await page.evaluate(async (timesliceMs) => {
+  // Page-side: start the generic recording tap (finds + combines the page audio elements) — in the
+  // frame the participants' <audio> lives in.
+  const target = captureTarget(page, inv.platform);
+  await target.evaluate(async (timesliceMs) => {
     const w = (globalThis as any) as Record<string, any>;
     if (w.VexaBrowserUtils?.createRecordingTap && !w.__vexaRecordingTap) {
       let recordingStartedAtMs: number | undefined;
@@ -1675,7 +1717,7 @@ export async function startRecording(page: Page, inv: Invocation, recording: Bot
 
   // Stop fn: stop the recorder so it flushes the final (isFinal) chunk → master assembly.
   return async () => {
-    await page.evaluate(async () => {
+    await target.evaluate(async () => {
       const w = (globalThis as any) as Record<string, any>;
       try { await w.__vexaRecordingTap?.stop?.(); } catch { /* best-effort */ }
     }).catch(() => { /* page already gone */ });

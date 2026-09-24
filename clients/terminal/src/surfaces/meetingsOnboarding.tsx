@@ -163,7 +163,7 @@ function DropBotInline() {
     const u = url.trim();
     if (!u || sent === "sending") return;
     const parsed = parseMeetingInput(u, await getJitsiHosts());
-    if (!parsed) { setSent("err"); setMsg("That doesn't look like a Meet / Zoom / Teams / Jitsi link."); setDenial(null); return; }
+    if (!parsed) { setSent("err"); setMsg("That doesn't look like a Meet / Zoom / Teams / Jitsi / Telemost link."); setDenial(null); return; }
     const languageProblem = choiceProblem(language);
     if (languageProblem) { setSent("err"); setMsg(languageProblem); setDenial(null); return; }
     setSent("sending"); setMsg(null); setDenial(null);
@@ -196,7 +196,7 @@ function DropBotInline() {
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       <div style={{ display: "flex", gap: 6 }}>
         <input value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void send(); }}
-          placeholder="Paste a meeting link (Meet / Zoom / Teams / Jitsi)…" style={fieldStyle} />
+          placeholder="Paste a meeting link (Meet / Zoom / Teams / Jitsi / Telemost)…" style={fieldStyle} />
         <button onClick={() => void send()} disabled={!url.trim() || sent === "sending"}
           className="bd-none r-md pt-0 pr-2 pb-0 pl-2 t-xs fw-600" style={{ flex: "none", background: url.trim() ? "var(--accent)" : "var(--panel2)", color: url.trim() ? "var(--on-accent)" : "var(--t3)", cursor: url.trim() ? "pointer" : "default" }}>
           {sent === "sending" ? "…" : "Send bot"}

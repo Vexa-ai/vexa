@@ -109,7 +109,7 @@ _CANCELLED_REASON = "stopped"
 # otherwise miss and 404 — drifting from the contract a client must code against).
 _SUPPORTED_PLATFORMS = frozenset(
     {"google_meet", "zoom", "teams", "jitsi", "browser_session", "voice_note", "vexa_call", "discord",
-     "nextcloud_talk"}
+     "nextcloud_talk", "telemost"}
 )
 
 

@@ -716,7 +716,7 @@ def build_router(
                 detail=(
                     f"unsupported platform '{platform}' without a meeting_url — "
                     "use google_meet/teams, or provide meeting_url (required for zoom/jitsi/"
-                    "nextcloud_talk)"
+                    "nextcloud_talk/telemost)"
                 ),
             )
 

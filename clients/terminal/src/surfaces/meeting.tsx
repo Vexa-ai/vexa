@@ -638,7 +638,7 @@ export function MeetingsList() {
     if (!u || sent === "sending") return;
     // Parse + validate the pasted link/id against the platform formats (mirrors join-form).
     const parsed = parseMeetingInput(u, await getJitsiHosts());
-    if (!parsed) { setSent("err"); setErrMsg("That doesn't look like a Meet / Zoom / Teams / Jitsi link."); setDenial(null); setTimeout(() => setSent(null), 5000); return; }
+    if (!parsed) { setSent("err"); setErrMsg("That doesn't look like a Meet / Zoom / Teams / Jitsi / Telemost link."); setDenial(null); setTimeout(() => setSent(null), 5000); return; }
     // An unfinished language pick stays on screen with its own hint; the link and the pick are kept.
     const languageProblem = choiceProblem(language);
     if (languageProblem) { setSent("err"); setErrMsg(languageProblem); setDenial(null); return; }
@@ -692,7 +692,7 @@ export function MeetingsList() {
       <div className="pt-0 pr-1 pb-2 pl-1">
         <div style={{ display: "flex", gap: 6 }}>
           <input value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void addBot(); }}
-            placeholder="Paste a meeting link (Meet / Zoom / Teams / Jitsi)…" className="bg-2 bd-strong r-md pt-1_5 pr-2 pb-1_5 pl-2 c-1 t-xs" style={{ flex: 1, minWidth: 0, outline: "none" }} />
+            placeholder="Paste a meeting link (Meet / Zoom / Teams / Jitsi / Telemost)…" className="bg-2 bd-strong r-md pt-1_5 pr-2 pb-1_5 pl-2 c-1 t-xs" style={{ flex: 1, minWidth: 0, outline: "none" }} />
           <button onClick={() => void addBot()} disabled={!url.trim() || sent === "sending"} title="Send the Vexa bot to this meeting"
             className="bd-none r-md pt-0 pr-2 pb-0 pl-2 t-xs fw-600" style={{ flex: "none", background: url.trim() ? "var(--accent)" : "var(--panel2)", color: url.trim() ? "var(--on-accent)" : "var(--t3)", cursor: url.trim() ? "pointer" : "default" }}>
             {sent === "sending" ? "…" : "Add bot"}
