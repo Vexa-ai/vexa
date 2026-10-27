@@ -439,6 +439,12 @@ def default_registry() -> ProfileRegistry:
             "VEXA_GOOGLE_JOIN_MAX_KNOCKS",
             "VEXA_GOOGLE_REKNOCK_BACKOFF_MS",
             "VEXA_GOOGLE_REKNOCK_WIPE",
+            # The bot's OpenAI-compatible TTS (#1866): a bot spawned with voice_agent_enabled speaks
+            # through it. The token is a deployment credential, like the transcription token the
+            # invocation carries; it is never logged and never put in the invocation.
+            "TTS_SERVICE_URL",
+            "TTS_API_TOKEN",
+            "TTS_VOICE",
         )
         if os.environ.get(key, "").strip()
     }
