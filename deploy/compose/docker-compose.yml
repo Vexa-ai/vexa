@@ -501,6 +501,9 @@ services:
       - NEXTCLOUD_BOT_USER=${NEXTCLOUD_BOT_USER:-}
       - NEXTCLOUD_BOT_PASSWORD=${NEXTCLOUD_BOT_PASSWORD:-}
       - VEXA_NEXTCLOUD_HOSTS=${VEXA_NEXTCLOUD_HOSTS:-}
+      - TTS_SERVICE_URL=${TTS_SERVICE_URL:-}
+      - TTS_API_TOKEN=${TTS_API_TOKEN:-}
+      - TTS_VOICE=${TTS_VOICE:-}
       - VEXA_AGENT_SRC_MOUNT=${VEXA_AGENT_SRC_MOUNT:-}
       - REDIS_URL=redis://:${REDIS_PASSWORD:-}@redis:6379/0
       # The deployment's model SUBSCRIPTION file, mounted into each worker for the vendor's own CLI

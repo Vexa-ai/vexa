@@ -133,6 +133,7 @@ def build_invocation(
     meeting_host_allow: Optional[list[str]] = None,
     chat_notice: Optional[str] = None,
     chat_stop_words: Optional[list[str]] = None,
+    voice_agent_enabled: Optional[bool] = None,
 ) -> dict:
     """Assemble the bot's ``invocation.v1`` Invocation (the parent's ``BOT_CONFIG``).
 
@@ -212,6 +213,10 @@ def build_invocation(
         # fields).
         "chatNotice": chat_notice or None,
         "chatStopWords": list(chat_stop_words) if chat_stop_words else None,
+        # Arms the bot's SpeakController (#1866): it acts on `speak` only when spawned with
+        # `voice_agent_enabled: true`. None (absent) is stripped, so an unarmed bot's invocation is
+        # byte-identical to one from before the flag was wired.
+        "voiceAgentEnabled": voice_agent_enabled,
     }
     # `meetingUrl` is required and nullable: a voice note has nothing to join and says so with null,
     # and neither has a discord voice channel (NO_MEETING_URL_PLATFORMS).

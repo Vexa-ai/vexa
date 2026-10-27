@@ -453,6 +453,12 @@ def default_registry() -> ProfileRegistry:
             "RECORD_VIDEO", "RECORD_VIDEO_CODEC", "VIDEO_HWACCEL",
             # Keep the names and speaking times of the people in a finished meeting.
             "RETAIN_PARTICIPANTS",
+            # The bot's OpenAI-compatible TTS (#1866): a bot spawned with voice_agent_enabled speaks
+            # through it. The token is a deployment credential, like the transcription token the
+            # invocation carries; it is never logged and never put in the invocation.
+            "TTS_SERVICE_URL",
+            "TTS_API_TOKEN",
+            "TTS_VOICE",
         )
         if os.environ.get(key, "").strip()
     }
