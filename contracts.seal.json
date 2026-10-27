@@ -25,7 +25,7 @@
   "core/identity/contracts/delegation.v1": "0a48915bbea0b42b20aa2d5c9385e6f4e28e29f2d01bf8750e8f22fd86b93cde",
   "core/identity/contracts/identity.v1": "3041ea950b890e8e58729654aa259350a96d1b5d6719410c24ee2a9f60ff7c94",
   "core/identity/contracts/signin.v1": "882d71cc65fb430a86878ebfd8fb14de4ed60e333829930304dd5c11eccb24e1",
-  "core/meetings/contracts/acts.v1": "ce80f76fe0449338312987d4c27b7b3cdf64cead7292a34718174cfc69ea9ef8",
+  "core/meetings/contracts/acts.v1": "90008e456aec912e4b7a9e09c46276c28700080f943465638686b696b2d65b61",
   "core/meetings/contracts/bot-hot.v1": "73a63d4738e92f03f1b4021aa724bfb4b604286a416c735fc34bc1017a1ac50b",
   "core/meetings/contracts/captured-signal.v1": "976b79778e50ae5bbfea2cd968a936df628cce025475aca54587122332b62972",
   "core/meetings/contracts/flagged-issue.v1": "4b868f57298131f8eec8246d86d57251f259927d8bfd7df5a0f6016a10f16211",
