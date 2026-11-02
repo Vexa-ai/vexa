@@ -89,6 +89,23 @@ describe("parseMeetingInput", () => {
       expect(r?.platform).toBe("teams");
     });
 
+    it("parses a Teams link that carries a malformed percent-escape", () => {
+      // A deep link cut off on copy ends in a truncated escape; the server parser
+      // (urllib.parse.unquote) accepts these links, so the client must too, never throw.
+      const join = "https://teams.microsoft.com/l/meetup-join/";
+      const thread = "19:meeting_NzQ1ZjM0YjQtYzA4@thread.v2";
+      const path = "19%3ameeting_NzQ1ZjM0YjQtYzA4%40thread.v2";
+      expect(parseMeetingInput(`${join}${path}/0?context=%7b%22Tid%22%3a%2`)?.meetingId).toBe(thread);
+      expect(parseMeetingInput(`${join}${path}/0%`)?.meetingId).toBe(thread);
+      // A truncated multi-byte UTF-8 sequence in the same escape run as the thread id's separators
+      // still lets the ASCII escapes (%3a, %40) decode.
+      expect(parseMeetingInput(`${join}19%E2%82%3ameeting_NzQ1%40thread.v2`)?.meetingId).toBe(
+        "19%E2%82:meeting_NzQ1@thread.v2"
+      );
+      // Malformed AND no thread id: still not a throw.
+      expect(parseMeetingInput(`${join}%E2%82%2`)?.platform).toBe("teams");
+    });
+
     it("parses bare Teams meeting ID (12+ digits)", () => {
       const r = parseMeetingInput("930000000003400");
       expect(r?.platform).toBe("teams");

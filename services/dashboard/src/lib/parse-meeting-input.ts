@@ -8,6 +8,20 @@ export interface ParsedMeetingInput {
   platformNeeded?: boolean;         // v0.10.5: white-label / enterprise URLs — UI must ask user; default platform here is just a placeholder
 }
 
+/** Percent-decode `s` without ever throwing — as lenient as the server parser's
+ *  `urllib.parse.unquote`: a stray `%` or a truncated `%2` stays verbatim, and an escape run that is not valid UTF-8 still decodes
+ *  its ASCII escapes (`%3a` → `:`, `%40` → `@`). `decodeURIComponent` throws a URIError on any
+ *  of those instead, so a link cut off mid-query would fail the whole parse. */
+function lenientDecode(s: string): string {
+  return s.replace(/(?:%[0-9a-f]{2})+/gi, (run) => {
+    try {
+      return decodeURIComponent(run);
+    } catch {
+      return run.replace(/%[0-7][0-9a-f]/gi, (escape) => decodeURIComponent(escape));
+    }
+  });
+}
+
 // Parse Google Meet, Zoom, or Teams URL/meeting ID
 export function parseMeetingInput(input: string): ParsedMeetingInput | null {
   const trimmed = input.trim();
@@ -36,7 +50,7 @@ export function parseMeetingInput(input: string): ParsedMeetingInput | null {
     // Extract meeting ID and passcode from the URL
     const meetingPath = teamsMatch[1];
     // URL decode and extract the meeting thread id
-    const decodedPath = decodeURIComponent(meetingPath);
+    const decodedPath = lenientDecode(meetingPath);
     const meetingId = decodedPath.split('/')[0] || decodedPath;
 
     // Extract passcode from query parameter (p=...)
