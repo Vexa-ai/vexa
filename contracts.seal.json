@@ -42,7 +42,7 @@
   "core/meetings/contracts/bot-hot.v1": "73a63d4738e92f03f1b4021aa724bfb4b604286a416c735fc34bc1017a1ac50b",
   "core/meetings/contracts/captured-signal.v1": "976b79778e50ae5bbfea2cd968a936df628cce025475aca54587122332b62972",
   "core/meetings/contracts/flagged-issue.v1": "4b868f57298131f8eec8246d86d57251f259927d8bfd7df5a0f6016a10f16211",
-  "core/meetings/contracts/invocation.v1": "9e67cefedd54850db8d6207353cd6eb7d1b15354ae7d1e4e0e7c301a9e4eba3c",
+  "core/meetings/contracts/invocation.v1": "9a8ccc82d632cc5f62d348012aae2b18bb65542f24d941cb22b3529d9e6775cc",
   "core/meetings/contracts/lifecycle.v1": "714962782a46fd4183cb16e32fefeb78f2c1642d0c43e51eda1d160bf05e1216",
   "core/meetings/contracts/sdk-capture.v1": "58b405494c27d17d98cdbd1bba575a4f3209680f9bcbc3d239e6042ded8729f6",
   "core/meetings/contracts/sdk-join.v1": "a06b7ed198cd9046ee15862732f82baa003fb9ee1879b004f29fbf8548b33192",
