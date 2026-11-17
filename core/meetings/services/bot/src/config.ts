@@ -225,6 +225,15 @@ export function reconfirmSecFromEnv(env: NodeJS.ProcessEnv = process.env): numbe
   return Number.isFinite(v) && v >= 0 ? Math.min(v, 30) : DEFAULT_RECONFIRM_SEC;
 }
 
+/** What every transcription request is biased with: `BOT_STT_HOTWORDS` (names and domain words the
+ *  model should prefer, e.g. "Betty, hive queue, pull request") and `BOT_STT_PROMPT` (a fixed
+ *  opening for the request's prompt). Unset → nothing is sent. */
+export function sttBiasFromEnv(env: NodeJS.ProcessEnv = process.env): { hotwords?: string; initialPrompt?: string } {
+  const hotwords = (env.BOT_STT_HOTWORDS ?? '').trim();
+  const initialPrompt = (env.BOT_STT_PROMPT ?? '').trim();
+  return { ...(hotwords ? { hotwords } : {}), ...(initialPrompt ? { initialPrompt } : {}) };
+}
+
 /** The lane tuning. ONE pipeline by default — show fast, then reconfirm: a pause of 500–700 ms ends
  *  an utterance and sends it once, one answer confirms it as a DRAFT shown at once, windows stay
  *  under 10 s, and per-participant tracks pipeline a fresh draft about every second; the drafts are

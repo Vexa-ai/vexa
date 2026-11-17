@@ -39,7 +39,7 @@ import {
   type TurnSourceObservation,
 } from '@vexa/mixed-pipeline';
 import { TranscriptionClient, confidenceFilterFromEnv, type SttPressure, type TranscriptionResult } from '@vexa/transcribe-whisper';
-import { isMixedLanePlatform, isPerTrackLanePlatform, reconfirmSecFromEnv, sttTimeoutMsFromEnv, type Invocation, type Platform } from './config.js';
+import { isMixedLanePlatform, isPerTrackLanePlatform, reconfirmSecFromEnv, sttBiasFromEnv, sttTimeoutMsFromEnv, type Invocation, type Platform } from './config.js';
 import type { TranscriptSegment } from './contracts.js';
 import { hotLaunch } from './hot-env.js';
 import type { Pipeline, TranscriptSink } from './ports.js';
@@ -542,6 +542,8 @@ export function createTranscribe(
     requestTimeoutMs: sttTimeoutMsFromEnv(env),
     // BOT_STT_CONFIDENCE_FILTER=strict (forwarded by the runtime); unset → the always-on rule only.
     confidenceFilter: confidenceFilterFromEnv(env.BOT_STT_CONFIDENCE_FILTER),
+    // BOT_STT_HOTWORDS / BOT_STT_PROMPT (forwarded by the runtime): sent with every request.
+    ...sttBiasFromEnv(env),
   });
   const transcribe: Transcribe & { sttPressure?: SttPressure } =
     languageAwareTranscribe((pcm, language, prompt) => client.transcribe(pcm, language, prompt), control);
