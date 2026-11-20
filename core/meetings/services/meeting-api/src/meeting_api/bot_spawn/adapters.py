@@ -19,6 +19,7 @@ from .. import runtime_fault
 from ..statuses import BOT_RUNNING_STATUSES
 from ..lifecycle.machine import dominant_completion_reason
 from ..sessions import new_session, stale_requested
+from .planned_claim import claimed_plan_data
 from .ports import (
     DuplicateMeeting,
     MaxBotsExceeded,
@@ -955,6 +956,8 @@ class SqlAlchemyMeetingRepo:
     async def create_meeting_guarded(
         self, *, user_id, platform, native_meeting_id, data, max_concurrent=None,
         exclude_meeting_id=None, session_uid=None,
+        claimed_at=None,
+        preserve_planned_schedule_until=None,
     ) -> dict:
         """ATOMIC dedup + cap + insert in ONE transaction (ROB1/ROB2).
 
@@ -1032,7 +1035,15 @@ class SqlAlchemyMeetingRepo:
                 claimable.status = "requested"
                 claimable.end_time = None
                 claimable.bot_container_id = None
-                claimable.data = _mark_trail({**planned, **dict(data or {}), **newest_used(planned, data)})
+                spawn_data = {**dict(data or {}), **newest_used(planned, data)}
+                if claimed_at is not None and preserve_planned_schedule_until is not None:
+                    spawn_data = claimed_plan_data(
+                        planned,
+                        spawn_data,
+                        claimed_at=claimed_at,
+                        preserve_schedule_until=preserve_planned_schedule_until,
+                    )
+                claimable.data = _mark_trail({**planned, **spawn_data})
                 flag_modified(claimable, "data")
                 if session_uid:
                     db.add(new_session(claimable.id, session_uid))

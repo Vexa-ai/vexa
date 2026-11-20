@@ -27,7 +27,7 @@ import json
 import os
 import re
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable, Optional
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
@@ -1009,6 +1009,15 @@ async def request_bot(
             if webhook_events:
                 meeting_data["webhook_events"] = webhook_events
         try:
+            claimed_at = datetime.now(timezone.utc)
+            leave_policy = automatic_leave or {"waitingRoomTimeout": lobby_budget_ms()}
+            waiting_room_ms = leave_policy.get("waitingRoomTimeout")
+            if (
+                isinstance(waiting_room_ms, bool)
+                or not isinstance(waiting_room_ms, int)
+                or waiting_room_ms <= 0
+            ):
+                waiting_room_ms = lobby_budget_ms()
             if authority_full:
                 # Refused by the deciding service for concurrency alone: queued like a start over
                 # this service's own ceiling, below.
@@ -1035,6 +1044,10 @@ async def request_bot(
                     data=meeting_data,
                     max_concurrent=max_concurrent,
                     session_uid=connection_id,
+                    claimed_at=claimed_at.isoformat(),
+                    preserve_planned_schedule_until=(
+                        claimed_at + timedelta(milliseconds=waiting_room_ms)
+                    ).isoformat(),
                 )
         except MaxBotsExceeded:
             if _may_queue(queue_when_full=queue_when_full, admit_queued=admit_queued,

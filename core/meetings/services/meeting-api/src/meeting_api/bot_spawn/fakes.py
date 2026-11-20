@@ -22,6 +22,7 @@ from typing import Any, Optional
 from ..statuses import BOT_RUNNING_STATUSES
 from ..lifecycle.machine import dominant_completion_reason
 from ..sessions import REQUESTED_STALE_S
+from .planned_claim import claimed_plan_data
 from .ports import (
     DuplicateMeeting,
     MaxBotsExceeded,
@@ -204,6 +205,8 @@ class InMemoryMeetingRepo:
     async def create_meeting_guarded(
         self, *, user_id, platform, native_meeting_id, data, max_concurrent=None,
         exclude_meeting_id=None, session_uid=None,
+        claimed_at=None,
+        preserve_planned_schedule_until=None,
     ) -> dict:
         """ATOMIC dedup + cap + insert (ROB1/ROB2). The check and the insert run with NO ``await``
         between them, so even ``SlowRepo`` (which adds ``await asyncio.sleep(0)`` inside the SEPARATE
@@ -253,7 +256,15 @@ class InMemoryMeetingRepo:
             planned.pop("stop_requested", None)
             planned.pop(STOP_REQUESTED_AT, None)
             _claim_earlier_run(planned)
-            row["data"] = _mark_trail({**planned, **dict(data or {}), **newest_used(planned, data)})
+            spawn_data = {**dict(data or {}), **newest_used(planned, data)}
+            if claimed_at is not None and preserve_planned_schedule_until is not None:
+                spawn_data = claimed_plan_data(
+                    planned,
+                    spawn_data,
+                    claimed_at=claimed_at,
+                    preserve_schedule_until=preserve_planned_schedule_until,
+                )
+            row["data"] = _mark_trail({**planned, **spawn_data})
             self._add_session(row["id"], session_uid)
             return {**row, "ended_stale": ended}
         # 3. insert — NO await before this point since the dedup read, so the check+insert is atomic.
