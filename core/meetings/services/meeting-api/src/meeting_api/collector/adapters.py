@@ -1921,6 +1921,33 @@ class SqlAlchemyTranscriptStore:
         deliveries = await purge_labels(self._redis, {f"meeting:{int(m)}" for m in meeting_ids})
         return {"cache_keys": int(await self._redis.delete(*keys) or 0), "webhook_deliveries": deliveries}
 
+    async def scrub_room_rows(self, user_id) -> int:
+        """Remove the payer's own settings (``ports.ROOM_ROW_PAYER_KEYS``) from every room's row
+        keyed to ``user_id``; the room keeps its meeting. The number of rows changed."""
+        from sqlalchemy import select
+        from sqlalchemy.orm.attributes import flag_modified
+
+        from .models import Meeting
+        from .ports import ROOM_ROW_PAYER_KEYS
+
+        changed = 0
+        async with self._session_factory() as db:
+            rows = (await db.execute(
+                select(Meeting).where(Meeting.user_id == int(user_id),
+                                      Meeting.data[share_access.ROOM_PRINCIPAL].astext.is_not(None))
+                .order_by(Meeting.id).with_for_update()
+            )).scalars().all()
+            for meeting in rows:
+                data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
+                if any(key in data for key in ROOM_ROW_PAYER_KEYS):
+                    for key in ROOM_ROW_PAYER_KEYS:
+                        data.pop(key, None)
+                    meeting.data = data
+                    flag_modified(meeting, "data")
+                    changed += 1
+            await db.commit()
+        return changed
+
     async def forget_reader(self, user_id) -> int:
         """Take the person out of every OTHER person's meeting they were a reader of
         (``share_access.forget_reader``); the number of meetings changed."""

@@ -437,6 +437,7 @@ def test_db_store_keeps_a_key_not_bytes_and_user_delete_takes_the_objects(pg_url
     import httpx
     real = httpx.AsyncClient
     meetings_erased = lambda request: httpx.Response(200, json={"deleted": {"meetings": 0}})  # noqa: E731
+    monkeypatch.setenv("MEETING_API_URL", "http://meeting-api:8080")
     monkeypatch.setattr(httpx, "AsyncClient",
                         lambda *a, **kw: real(*a, **{**kw, "transport": httpx.MockTransport(meetings_erased)}))
     with TestClient(main_mod.create_app()) as c:

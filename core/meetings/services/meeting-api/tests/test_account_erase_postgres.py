@@ -52,7 +52,8 @@ async def test_erase_hard_deletes_rows_sessions_and_transcripts_in_postgres():
                     (1, GONE, "scheduled", {}), (2, GONE, "completed", {}), (3, GONE, "active", {}),
                     (4, KEEP, "completed", {"transcript_viewers": [GONE],
                                             "share_viewers": [{"user_id": GONE, "email": "g@x.test"}]}),
-                    (5, GONE, "completed", {"room_principal": {"principal": "900"}})):
+                    (5, GONE, "completed", {"room_principal": {"principal": "900"},
+                                            "webhook_url": "https://payer.test/h", "webhook_secret": "s"})):
                 db.add(Meeting(id=mid, user_id=uid, platform="google_meet",
                                platform_specific_id=f"room-{mid}", status=status, data=data))
             await db.flush()
@@ -82,7 +83,10 @@ async def test_erase_hard_deletes_rows_sessions_and_transcripts_in_postgres():
         assert r.status_code == 200, r.text
         assert r.json()["deleted"] == {"meetings": 3, "transcripts": 2, "sessions": 2, "objects": 0,
                                        "cache_keys": 0, "webhook_deliveries": 0, "reader_entries": 1}
-        assert r.json()["retained"] == {"room_meetings": 1}
+        assert r.json()["retained"] == {"room_meetings": 1, "room_meetings_scrubbed": 1}
+        async with sf() as db:
+            room = (await db.get(Meeting, 5)).data
+        assert room == {"room_principal": {"principal": "900"}}
         assert await count(Meeting, Meeting.user_id == GONE) == 1, "the room's row stays"
         async with sf() as db:
             other = (await db.get(Meeting, 4)).data

@@ -921,6 +921,18 @@ class InMemoryTranscriptStore:
         deliveries = await purge_labels(self._redis, {f"meeting:{int(m)}" for m in meeting_ids})
         return {"cache_keys": int(await self._redis.delete(*keys) or 0), "webhook_deliveries": deliveries}
 
+    async def scrub_room_rows(self, user_id):
+        from .ports import ROOM_ROW_PAYER_KEYS, account_room_row
+
+        changed = 0
+        for m in self._meetings.values():
+            data = m.get("data") or {}
+            if m.get("user_id") == int(user_id) and account_room_row(data) \
+                    and any(k in data for k in ROOM_ROW_PAYER_KEYS):
+                m["data"] = {k: v for k, v in data.items() if k not in ROOM_ROW_PAYER_KEYS}
+                changed += 1
+        return changed
+
     async def forget_reader(self, user_id):
         uid, changed = int(user_id), 0
         for m in self._meetings.values():

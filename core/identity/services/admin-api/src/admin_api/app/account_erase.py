@@ -19,8 +19,11 @@ from typing import Optional
 
 from .internal_tier import internal_secret
 
-#: meeting-api's door (config.v1 capability `account_meetings_erase`). Unset: no meetings domain.
+#: meeting-api's door (config.v1 capability `account_meetings_erase`).
 MEETING_API_URL_ENV = "MEETING_API_URL"
+#: The operator's word that this install runs no meetings domain (``absent``). Without it, an unset
+#: MEETING_API_URL refuses the erase (503) rather than leave meetings behind.
+MEETINGS_DOMAIN_ENV = "MEETINGS_DOMAIN"
 #: How long meeting-api waits for a live bot to leave before it answers 409 (its cap is 60).
 STOP_WAIT_S = 20.0
 #: This hop's own bound: the stop wait plus the deletes themselves.
@@ -28,8 +31,12 @@ TIMEOUT_S = STOP_WAIT_S + 40.0
 #: The Stripe ids an account carries in ``users.data`` (``PlatformBillingDataPatch``).
 STRIPE_KEYS = ("stripe_customer_id", "stripe_subscription_id", "stripe_tx_subscription_id",
                "stripe_payment_method_id")
-#: Stripe subscription statuses under which the subscription can still charge the person.
-LIVE_SUBSCRIPTION_STATUSES = frozenset({"active", "trialing", "past_due", "unpaid", "incomplete"})
+#: The two Stripe subscription statuses that mean it has ENDED and can charge no more. Any other
+#: status — or none at all — beside a subscription id refuses the erase.
+ENDED_SUBSCRIPTION_STATUSES = frozenset({"canceled", "incomplete_expired"})
+#: (subscription id key, its status key) — the base plan and the transcription add-on.
+SUBSCRIPTIONS = (("stripe_subscription_id", "subscription_status"),
+                 ("stripe_tx_subscription_id", "tx_subscription_status"))
 #: What the freeze removes from ``users.data``: every way a new meeting reaches this account
 #: (calendar auto-join) or its data leaves it (the webhook). ``erasing`` marks the account so bot
 #: spawn refuses it (``bot-context``).
@@ -56,13 +63,24 @@ def stripe_ids(data) -> dict:
     return {key: data[key] for key in STRIPE_KEYS if data.get(key)}
 
 
+def meetings_domain_absent() -> bool:
+    return (os.environ.get(MEETINGS_DOMAIN_ENV) or "").strip().lower() == "absent"
+
+
 def live_subscription(data) -> Optional[str]:
-    """The status of a subscription that can still charge this person, or None."""
+    """Why a subscription may still charge this person, or None. A subscription id with a status
+    other than an ended one refuses — a missing or stale status included: this route does not ask
+    Stripe, so it cannot assume the subscription ended. A status that is not ended refuses even
+    with no id on record."""
     data = data if isinstance(data, dict) else {}
-    for key in ("subscription_status", "tx_subscription_status"):
-        value = str(data.get(key) or "").strip().lower()
-        if value in LIVE_SUBSCRIPTION_STATUSES:
-            return value
+    for id_key, status_key in SUBSCRIPTIONS:
+        value = str(data.get(status_key) or "").strip().lower()
+        if value in ENDED_SUBSCRIPTION_STATUSES:
+            continue
+        if data.get(id_key):
+            return f"{id_key} with status {value or 'unknown'}"
+        if value:
+            return f"{status_key} {value}"
     return None
 
 

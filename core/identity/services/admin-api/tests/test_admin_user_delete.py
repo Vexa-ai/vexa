@@ -8,6 +8,7 @@ pinning a config to somebody else meant the platform setting, which changes the 
 Same testcontainers-PG harness as the rest of this suite (skips without docker).
 """
 import json
+import uuid
 
 import httpx
 import pytest
@@ -215,15 +216,29 @@ def test_delete_leaves_everyone_else_exactly_where_it_found_them(client):
     assert "erasing" not in _data(client, keep)
 
 
-@pytest.mark.parametrize("field", ["subscription_status", "tx_subscription_status"])
-def test_a_subscription_that_can_still_charge_is_refused_before_anything(client, meeting_api, field):
-    uid = _person(client, f"paying-{field}@rehearse.test", **{field: "active"})
+@pytest.mark.parametrize("data", [
+    {"subscription_status": "active"},                                   # a live status
+    {"subscription_status": None},                                       # an id, no status
+    {"subscription_status": "past_due"},
+    {"stripe_tx_subscription_id": "sub_TX", "tx_subscription_status": None},
+    {"stripe_tx_subscription_id": "sub_TX", "tx_subscription_status": "trialing"},
+    {"stripe_subscription_id": None, "subscription_status": "active"},    # a status with no id
+], ids=["active", "id-no-status", "past-due", "tx-id-no-status", "tx-trialing", "status-no-id"])
+def test_a_subscription_that_can_still_charge_is_refused_before_anything(client, meeting_api, data):
+    uid = _person(client, f"paying-{uuid.uuid4().hex[:8]}@rehearse.test", **data)
     r = client.delete(f"/admin/users/{uid}", headers=_admin())
     assert r.status_code == 409, r.text
     assert r.json()["detail"]["error"] == "active_subscription"
     assert r.json()["detail"]["incomplete"] is False
     assert meeting_api["calls"] == []
     assert _left(client, uid) == UNTOUCHED and "erasing" not in _data(client, uid)
+
+
+@pytest.mark.parametrize("status", ["canceled", "incomplete_expired"])
+def test_an_ended_subscription_does_not_hold_the_erase(client, meeting_api, status):
+    uid = _person(client, f"ended-{status}@rehearse.test", subscription_status=status,
+                  stripe_tx_subscription_id="sub_TX", tx_subscription_status=status)
+    assert client.delete(f"/admin/users/{uid}", headers=_admin()).status_code == 200
 
 
 def test_an_account_that_pays_for_a_workspace_is_refused_before_anything_is_asked(client, meeting_api):
@@ -238,9 +253,10 @@ def test_an_account_that_pays_for_a_workspace_is_refused_before_anything_is_aske
     assert _left(client, uid) == UNTOUCHED
 
 
-def test_with_no_meetings_domain_and_no_meeting_rows_the_account_goes(client, meeting_api, monkeypatch):
-    """MEETING_API_URL unset is the no-meetings profile (capability account_meetings_erase)."""
+def test_with_meetings_domain_absent_the_account_goes(client, meeting_api, monkeypatch):
+    """MEETINGS_DOMAIN=absent is the operator's word for the no-meetings profile."""
     monkeypatch.delenv("MEETING_API_URL")
+    monkeypatch.setenv("MEETINGS_DOMAIN", "absent")
     uid = _person(client, "nomeetings@rehearse.test")
     r = client.delete(f"/admin/users/{uid}", headers=_admin())
     assert r.status_code == 200, r.text
@@ -250,11 +266,15 @@ def test_with_no_meetings_domain_and_no_meeting_rows_the_account_goes(client, me
     assert _left(client, uid)["users"] == 0
 
 
-def test_with_no_meetings_domain_but_meeting_rows_it_fails_closed(client, meeting_api, monkeypatch):
+@pytest.mark.parametrize("domain", [None, "", "present"])
+def test_with_no_meetings_door_and_no_word_that_it_is_absent_it_fails_closed(client, meeting_api,
+                                                                             monkeypatch, domain):
     monkeypatch.delenv("MEETING_API_URL")
-    uid = _person(client, "orphaned@rehearse.test")
-    _sql(client, "INSERT INTO meetings (id, user_id, platform, status) VALUES (9001, :u, 'jitsi', 'completed')",
-         u=uid)
+    if domain is None:
+        monkeypatch.delenv("MEETINGS_DOMAIN", raising=False)
+    else:
+        monkeypatch.setenv("MEETINGS_DOMAIN", domain)
+    uid = _person(client, f"undecided-{domain}@rehearse.test")
     r = client.delete(f"/admin/users/{uid}", headers=_admin())
     assert r.status_code == 503, r.text
     assert r.json()["detail"]["error"] == "meetings_domain_not_configured"

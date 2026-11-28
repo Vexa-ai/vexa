@@ -1874,8 +1874,9 @@ def build_router(
             raise HTTPException(status_code=503, detail="Fixture storage deletion unavailable")
         deleted = {"meetings": 0, "transcripts": 0, "sessions": 0, "objects": 0, "cache_keys": 0,
                    "webhook_deliveries": 0, "reader_entries": 0}
-        # Their queued webhook deliveries first: the ids are known now, and gone with the rows.
-        cache = await store.erase_account_cache(user_id, [r["id"] for r in mine])
+        # Their queued webhook deliveries first: the ids are known now, and gone with the rows. The
+        # retained rooms' too — those deliveries go to THEIR webhook, with their secret.
+        cache = await store.erase_account_cache(user_id, [r["id"] for r in rows])
         deleted["cache_keys"] += cache["cache_keys"]
         deleted["webhook_deliveries"] += cache["webhook_deliveries"]
         for row in mine:
@@ -1902,12 +1903,15 @@ def build_router(
                                                recordings=r["recordings"])]
             deleted["objects"] += len(await owner_object_deleter(user_id, keep))
         deleted["reader_entries"] = await store.forget_reader(user_id)
+        # The rooms keep their meetings; the payer's own settings and secrets on them go.
+        scrubbed = await store.scrub_room_rows(user_id) if retained else 0
         bot_accounts = (await bot_account_eraser(user_id)) if bot_account_eraser is not None \
             else {"deleted": 0, "configured": False}
         log_event("account_meetings_erased", audience="operator", span="meetings.account.erase",
                   user_id=user_id, fields={**deleted, "retained_room_meetings": len(retained)})
         return {"user_id": user_id, "deleted": deleted, "stop_requested": stop_requested,
-                "retained": {"room_meetings": len(retained)}, "bot_accounts": bot_accounts}
+                "retained": {"room_meetings": len(retained), "room_meetings_scrubbed": scrubbed},
+                "bot_accounts": bot_accounts}
 
     @router.delete("/internal/users/{user_id}/meetings", include_in_schema=False)
     async def erase_account_meetings(user_id: int, request: Request,

@@ -91,6 +91,13 @@ def account_room_row(data) -> bool:
     return isinstance(data, dict) and bool(data.get("room_principal"))
 
 
+#: What a room's spawn copies of its PAYER'S OWN settings onto the room's row
+#: (``bot_spawn.service.request_bot``): their webhook and its secret, their bot account. An account
+#: erase keeps the room's row and removes exactly these.
+ROOM_ROW_PAYER_KEYS = ("webhook_url", "webhook_secret", "webhook_events", "bot_account_id",
+                       "auth_userdata_path")
+
+
 def account_cache_keys(user_id) -> tuple[str, ...]:
     """Every Redis key this service keeps for ONE PERSON (not per meeting), removed by an account
     erase: the webhook delivery history (``webhooks.ledger.RedisDeliveryLedger``) and the calendar

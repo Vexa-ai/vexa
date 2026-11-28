@@ -88,7 +88,7 @@ async def test_erase_leaves_nothing_of_the_person_and_everything_of_everyone_els
     body = r.json()
     assert body["deleted"] == {"meetings": 2, "transcripts": 1, "sessions": 0, "objects": 4,
                                "cache_keys": 3, "webhook_deliveries": 0, "reader_entries": 0}
-    assert body["retained"] == {"room_meetings": 0}
+    assert body["retained"] == {"room_meetings": 0, "room_meetings_scrubbed": 0}
     assert body["bot_accounts"] == {"deleted": 0, "configured": False}
     # zero rows, objects and keys for the person
     assert [m for m in store._meetings.values() if m["user_id"] == GONE] == []
@@ -216,14 +216,28 @@ async def test_a_room_s_row_keyed_to_the_payer_is_retained_with_its_objects():
     store.seed_meeting(meeting_id=12, user_id=GONE, platform="google_meet", native_meeting_id="room-call",
                        status="completed",
                        data={"room_principal": {"principal": "900", "principal_workspace": "w1"},
-                             "recordings": [_recording(GONE, 12, 9003)]}, segments=[
+                             "recordings": [_recording(GONE, 12, 9003)],
+                             "webhook_url": "https://payer.test/hook", "webhook_secret": "whsec-payer",
+                             "webhook_events": {"meeting.completed": True},
+                             "bot_account_id": "a" * 32, "auth_userdata_path": "bot-account:x",
+                             "title": "Room call"}, segments=[
                            {"segment_id": "s1", "start": 0, "end": 1, "text": "the room's", "language": "en"}])
     room_objects = ["recordings/7/9003/sess-12/audio/master.wav", "signal/7/12/sess-12/events.jsonl"]
     for key in room_objects:
         storage.blobs[key] = b"room"
+    import json as _json
+
+    from meeting_api.webhooks.retry import RETRY_QUEUE_KEY
+    await redis.rpush(RETRY_QUEUE_KEY, _json.dumps({"label": "meeting:12", "url": "https://payer.test/hook",
+                                                    "webhook_secret": "whsec-payer", "payload": {}}))
     r = await client.delete(f"/internal/users/{GONE}/meetings", headers=_hdr())
     assert r.status_code == 200, r.text
-    assert r.json()["retained"] == {"room_meetings": 1}
+    assert r.json()["retained"] == {"room_meetings": 1, "room_meetings_scrubbed": 1}
+    room = store._meetings[12]["data"]
+    assert not {"webhook_url", "webhook_secret", "webhook_events", "bot_account_id",
+                "auth_userdata_path"} & set(room), "the payer's own settings and secrets go"
+    assert room["title"] == "Room call" and room["room_principal"]["principal"] == "900"
+    assert await redis.lrange(RETRY_QUEUE_KEY, 0, -1) == [], "the room's queued delivery to their hook goes"
     assert r.json()["deleted"]["meetings"] == 2
     assert store._meetings[12]["segments"]["s1"]["text"] == "the room's"
     assert all(storage.blobs.get(k) == b"room" for k in room_objects), "the sweep skips retained rows"
@@ -303,8 +317,10 @@ async def test_identity_answering_no_such_account_reads_as_erasing(monkeypatch):
     class _R:
         status_code = 404
 
+        status = "Unknown user"
+
         def json(self):
-            return {"detail": "User not found"}
+            return {"detail": _R.status}
 
     class _C:
         def __init__(self, *a, **k):
@@ -323,4 +339,18 @@ async def test_identity_answering_no_such_account_reads_as_erasing(monkeypatch):
     monkeypatch.setenv("INTERNAL_API_SECRET", "s")
     monkeypatch.setattr(httpx, "AsyncClient", _C)
     assert await service._fetch_bot_context(GONE) == {"erasing": True}
+    # any OTHER 404 (a misrouted ADMIN_API_URL, a proxy) is an outage: the spawn degrades as before
+    _R.status = "Not Found"
+    assert await service._fetch_bot_context(GONE) == {}
+
+    class _Html(_R):
+        def json(self):
+            raise ValueError("not JSON")
+
+    monkeypatch.setattr(_C, "get", lambda self, *a, **k: _async(_Html()))
+    assert await service._fetch_bot_context(GONE) == {}
+
+
+async def _async(value):
+    return value
 

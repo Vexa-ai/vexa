@@ -205,6 +205,18 @@ def _teams_url(native_meeting_id: str, teams_base_host: Optional[str]) -> str:
     return f"https://{host}/l/meetup-join/{native_meeting_id}"
 
 
+#: admin-api's ``detail`` on a 404 for an account it does not have (``main._load_user``).
+IDENTITY_UNKNOWN_USER = "Unknown user"
+
+
+def _identity_says_unknown_user(response) -> bool:
+    try:
+        body = response.json()
+    except Exception:  # noqa: BLE001 — not identity's JSON answer
+        return False
+    return isinstance(body, dict) and body.get("detail") == IDENTITY_UNKNOWN_USER
+
+
 async def _fetch_bot_context(user_id: int) -> dict:
     """The whole per-user spawn context from admin-api (``/internal/users/{id}/bot-context``).
 
@@ -225,8 +237,11 @@ async def _fetch_bot_context(user_id: int) -> dict:
                 f"{admin_api_url}/internal/users/{user_id}/bot-context",
                 headers={"X-Internal-Secret": internal_secret},
             )
-        if r.status_code == 404:
-            # Identity has no such account (erased): never a bot for it (``AccountErasing``).
+        if r.status_code == 404 and _identity_says_unknown_user(r):
+            # Identity's own answer that there is no such account (erased): never a bot for it
+            # (``AccountErasing``). Any other 404 — a misrouted ADMIN_API_URL, a proxy — is an
+            # identity outage like any other and the spawn degrades as before: the freeze (keys and
+            # calendars gone before the erase) is what bounds an erasing account then.
             return {"erasing": True}
         if r.status_code != 200:
             return {}

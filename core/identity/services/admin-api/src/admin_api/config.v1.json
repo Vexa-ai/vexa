@@ -4,7 +4,7 @@
  "capabilities": {
   "account_meetings_erase": {
    "description": "deleting an account first erases every meeting of that person through meeting-api's internal door (DELETE /internal/users/{id}/meetings): a live bot is stopped, recordings and session tapes are deleted in storage, then transcripts, sessions, the meeting rows and the person's Redis keys. If meeting-api does not confirm, identity deletes nothing.",
-   "when_unconfigured": "no meetings domain is deployed, so the person has no meetings to erase; account delete removes identity's rows and the receipt says meetings: not_present."
+   "when_unconfigured": "with MEETINGS_DOMAIN=absent no meetings domain is deployed, so account delete removes identity's rows and the receipt says meetings: not_present; without it, account delete answers 503 meetings_domain_not_configured and deletes nothing."
   },
   "personal_crm_erase": {
    "description": "deleting an account also erases that person's own CRM (an individual account's org of one, p-<id>) through crm-api's internal erase door, before identity removes the account.",
@@ -231,8 +231,15 @@
    "key": "MEETING_API_URL",
    "class": "capability",
    "capability": "account_meetings_erase",
-   "description": "meeting-api's base URL. DELETE /admin/users/{id} first asks meeting-api to erase every meeting of that person (DELETE /internal/users/{id}/meetings, internal secret): it stops a live bot, deletes recordings and session tapes in storage, transcripts, sessions, the meeting rows and the person's Redis keys. If meeting-api does not confirm (409 a bot is still running, 502 otherwise), nothing is deleted, so a retry is safe (app/account_erase.py). Unset: there is no meetings domain, and nothing to erase. Every install that runs meeting-api must set it.",
+   "description": "meeting-api's base URL. DELETE /admin/users/{id} first asks meeting-api to erase every meeting of that person (DELETE /internal/users/{id}/meetings, internal secret): it stops a live bot, deletes recordings and session tapes in storage, transcripts, sessions, the meeting rows and the person's Redis keys. If meeting-api does not confirm (409 a bot is still running, 502 otherwise), nothing is deleted, so a retry is safe (app/account_erase.py). Unset: the erase is refused (503) unless MEETINGS_DOMAIN=absent says there is no meetings domain. Every install that runs meeting-api must set it.",
    "targets": ["compose", "helm", "lite"]
+  },
+  {
+   "key": "MEETINGS_DOMAIN",
+   "class": "defaulted",
+   "default": "(unset — the meetings domain is expected: with no MEETING_API_URL, DELETE /admin/users/{id} answers 503 meetings_domain_not_configured and deletes nothing)",
+   "description": "'absent' is the operator's word that this install runs no meeting-api (the Helm chart sets it when meetingApi.enabled is false; compose and Lite always run it). Then DELETE /admin/users/{id} deletes the account and the receipt says meetings: not_present. Any other value, or unset with no MEETING_API_URL, refuses the account erase rather than leave meetings behind (app/account_erase.py).",
+   "targets": ["helm"]
   },
   {
    "key": "CRM_API_URL",

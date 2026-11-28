@@ -2587,4 +2587,6 @@ tb "admin-api carries MEETING_API_URL when meeting-api is deployed" \
   'printf "%s\n" "$ad_dep" | grep -q "name: MEETING_API_URL"'
 tb "admin-api carries no MEETING_API_URL when meetingApi.enabled=false" \
   '! printf "%s\n" "$ad_ma_off" | grep -q "name: MEETING_API_URL"'
+tb "admin-api is told MEETINGS_DOMAIN=absent only when meetingApi.enabled=false" \
+  'printf "%s\n" "$ad_ma_off" | grep -A1 "name: MEETINGS_DOMAIN" | grep -q "value: \"absent\"" && ! printf "%s\n" "$ad_dep" | grep -q "name: MEETINGS_DOMAIN"'
 [ "$fail" -eq 0 ] && { echo "gate:helm PASS"; exit 0; } || { echo "gate:helm FAIL"; exit 1; }

@@ -184,6 +184,7 @@ def _crm(monkeypatch, status_code):
     monkeypatch.setattr(httpx, "AsyncClient",
                         lambda *a, **kw: real(*a, **{**kw, "transport": httpx.MockTransport(handle)}))
     monkeypatch.setenv("CRM_API_URL", "http://crm-api:8300")
+    monkeypatch.setenv("MEETING_API_URL", "http://meeting-api:8080")   # answered by `handle` above
     return asked
 
 

@@ -159,6 +159,10 @@ spec:
             # account delete erases every meeting of the person through meeting-api's door
             - name: MEETING_API_URL
               value: "http://{{ include "vexa.componentName" (list . "meeting-api") }}:{{ .Values.meetingApi.service.port }}"
+            {{- else }}
+            # no meeting-api in this release: the account erase has no meetings to remove
+            - name: MEETINGS_DOMAIN
+              value: "absent"
             {{- end }}
             {{- if .Values.crm.enabled }}
             # account delete erases a person's own CRM (an individual's org of one) through the CRM's door

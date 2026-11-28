@@ -35,8 +35,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.future import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..schema.models import (APIToken, Meeting, Membership, PersonPhoto, PlatformSetting, Principal,
-                             User, Workspace)
+from ..schema.models import (APIToken, Membership, PersonPhoto, PlatformSetting, Principal, User,
+                             Workspace)
 from ..token_scope import VALID_SCOPES, generate_prefixed_token
 from .. import obs
 from .db import get_db
@@ -822,8 +822,8 @@ def create_app() -> FastAPI:
 
         REFUSED BEFORE ANYTHING IS TOUCHED (409/503, nothing deleted): an account that pays for a
         workspace's principal (`principals.bills_to`), a subscription that can still charge it
-        (`active_subscription`; Stripe is not called — a later slice), or meeting rows for it in
-        the shared database while no meetings domain is configured (fail closed).
+        (`active_subscription`; Stripe is not called — a later slice), or no MEETING_API_URL while
+        the operator has not said `MEETINGS_DOMAIN=absent` (fail closed).
 
         1. FREEZE, committed on its own: every api_token goes (sessions included), the calendar
            connections and the webhook leave `users.data`, and `users.data.erasing` is set — so no
@@ -872,13 +872,10 @@ def create_app() -> FastAPI:
             _failed(status.HTTP_409_CONFLICT, "active_subscription",
                     f"This account has a subscription that can still charge it ({subscription}); "
                     "cancel it first.")
-        if not account_erase_mod.meeting_api_url():
-            # No meetings domain configured. Fail closed if the shared database says otherwise.
-            rows = (await db.execute(select(func.count()).select_from(Meeting)
-                                     .where(Meeting.user_id == user_id))).scalar() or 0
-            if rows:
-                _failed(status.HTTP_503_SERVICE_UNAVAILABLE, "meetings_domain_not_configured",
-                        f"MEETING_API_URL is unset but {rows} meeting row(s) belong to this account.")
+        if not account_erase_mod.meeting_api_url() and not account_erase_mod.meetings_domain_absent():
+            # Neither a meetings door nor the operator's word that there is no meetings domain.
+            _failed(status.HTTP_503_SERVICE_UNAVAILABLE, "meetings_domain_not_configured",
+                    "MEETING_API_URL is unset and MEETINGS_DOMAIN is not 'absent'.")
 
         # 1. FREEZE — its own committed transaction.
         from sqlalchemy.orm import attributes  # noqa: PLC0415
