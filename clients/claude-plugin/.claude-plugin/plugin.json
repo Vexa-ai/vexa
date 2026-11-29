@@ -21,5 +21,8 @@
     "meeting-bot",
     "mcp"
   ],
-  "types": "./types/index.d.ts"
+  "types": "./types/index.d.ts",
+  "agents": [
+    "./sandbox/vexa-sandbox.agent.md"
+  ]
 }

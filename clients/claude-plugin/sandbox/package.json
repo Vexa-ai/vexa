@@ -1,0 +1,20 @@
+{
+  "name": "@vexa/claude-plugin-sandbox",
+  "version": "0.1.0",
+  "private": true,
+  "description": "vexa-sandbox: a local stdio MCP server that acts as one Vexa test person with its test bearer only (P126).",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/server.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "check-isolation": "node scripts/check-isolation.js",
+    "contract": "node test/contract.mjs"
+  }
+}

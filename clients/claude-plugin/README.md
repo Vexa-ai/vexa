@@ -11,7 +11,11 @@ says «Claude» or something matters. Without it, Claude can follow a call only 
   `wait_for_signal`, exits when someone says «Claude» (or the call ends), and Claude Code wakes
   Claude to answer and restart it. Each read tells Vexa the call is being listened to, which is what
   the call panel shows. It needs only `sh` and `curl`, so it works in the terminal and the desktop app.
-- **No server of its own, nothing to sign in.** It finds your Vexa among the MCP servers this
+- **Sandboxed agents (P126).** The `sandbox` skill lets Claude spawn a subagent that acts as one of your
+  test people, not as you, with no sign-in and no setup: it makes or reuses a test person, keeps its
+  short-lived test token in a private file, and spawns the `vexa-sandbox` agent, whose only tools are the
+  plugin's local `vexa-sandbox` server (`sandbox/`). That server needs `node` 18+.
+- **No server of its own for your account, nothing to sign in.** It finds your Vexa among the MCP servers this
   session already has (the one serving `get_meeting_transcript` and `whats_waiting`) and calls it
   with Claude Code's own connection.
 - **Model calls:** only while you have pressed **Listen**, through Claude Code's own model access:

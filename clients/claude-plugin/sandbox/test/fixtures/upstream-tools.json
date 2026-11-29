@@ -1,0 +1,359 @@
+{
+ "source": "brain core/api/mcp.py GENERIC at cb96e05c (sandbox-agents-a2-1129)",
+ "tools": [
+  {
+   "name": "whoami",
+   "description": "Who the caller is: own node, groups, own space.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "search",
+   "description": "Text search over what the caller may see: nodes whose body holds every term of q, newest first.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "lim": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "q"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "get_node",
+   "description": "A node with its facts (newest first), the links the caller may see, grants, can_change, its meters (used, limit). Page with facts_before / fact_kinds / facts_limit and links_after / link_kind / links_limit (pass back facts_next, links_next). Hidden answers like missing (404).",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "a node id (uuid)"
+     },
+     "facts_before": {
+      "type": "integer"
+     },
+     "fact_kinds": {
+      "type": "string"
+     },
+     "facts_limit": {
+      "type": "integer"
+     },
+     "links_after": {
+      "type": "string"
+     },
+     "link_kind": {
+      "type": [
+       "string",
+       "integer"
+      ]
+     },
+     "links_limit": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "walk",
+   "description": "From a node, follow links of a kind up to depth steps (depth-first, path order, only through nodes the caller may see). A cursor continues.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "node": {
+      "type": "string",
+      "description": "a node id (uuid)"
+     },
+     "kind": {
+      "type": [
+       "string",
+       "integer"
+      ]
+     },
+     "dir": {
+      "enum": [
+       "out",
+       "in"
+      ]
+     },
+     "depth": {
+      "type": "integer"
+     },
+     "lim": {
+      "type": "integer"
+     },
+     "cap": {
+      "type": "integer"
+     },
+     "cursor": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "node",
+     "kind"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "count",
+   "description": "How many links of a kind whose other end the caller may see. dir: in (default) or out.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "node": {
+      "type": "string",
+      "description": "a node id (uuid)"
+     },
+     "kind": {
+      "type": [
+       "string",
+       "integer"
+      ]
+     },
+     "dir": {
+      "enum": [
+       "in",
+       "out"
+      ]
+     }
+    },
+    "required": [
+     "node",
+     "kind"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "put_node",
+   "description": "Create a node (no id: minted; key: derived from you and the key, a repeat finds it again; id: only your own) or edit one at the revision read (id + rev).",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "a node id (uuid)"
+     },
+     "key": {
+      "type": "string"
+     },
+     "body": {
+      "description": "JSON object or text"
+     },
+     "rev": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "body"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "edit_fields",
+   "description": "Change only some top-level fields of a node at the revision read (rev): set {field: value}, unset [field]. Every other field keeps its bytes and place; kind never changes; a stale rev is refused (409); the type's rules still apply.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "a node id (uuid)"
+     },
+     "rev": {
+      "type": "integer"
+     },
+     "set": {
+      "type": "object"
+     },
+     "unset": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "id",
+     "rev"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "put_link",
+   "description": "Add a link, or end one with end=true. kind: member, see, change, same-as, in, or a number >= 100.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "src": {
+      "type": "string",
+      "description": "a node id (uuid)"
+     },
+     "dst": {
+      "type": "string",
+      "description": "a node id (uuid)"
+     },
+     "kind": {
+      "type": [
+       "string",
+       "integer"
+      ]
+     },
+     "until": {
+      "type": "string"
+     },
+     "end": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "src",
+     "dst",
+     "kind"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "add_fact",
+   "description": "Append a fact (a JSON object) to a node, with its source.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "node": {
+      "type": "string",
+      "description": "a node id (uuid)"
+     },
+     "body": {
+      "type": "object"
+     },
+     "source": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "node",
+     "body",
+     "source"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "batch",
+   "description": "Several writes, all or none. ops: [{op: node|edit|link|unlink|fact, ...}]; \"as\": \"$x\" names a new node. An edit takes body (the whole body) or set/unset (only those fields); a link kind is a number or a name, as brain_link takes it.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "ops": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+       "type": "object",
+       "properties": {
+        "op": {
+         "enum": [
+          "node",
+          "edit",
+          "link",
+          "unlink",
+          "fact"
+         ]
+        }
+       },
+       "required": [
+        "op"
+       ]
+      }
+     }
+    },
+    "required": [
+     "ops"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "report_friction",
+   "description": "Report friction with a tool or setup: what went wrong and which tools you tried. Kept as your own Friction node, readable by the tool keepers who improve the tools.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "what": {
+      "type": "string"
+     },
+     "tried": {
+      "type": "array"
+     },
+     "on": {
+      "type": "string",
+      "description": "a node id (uuid)"
+     }
+    },
+    "required": [
+     "what"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "test_account_new",
+   "description": "Make one of your test people and a token for it (a subagent acts as it on /mcp with this token); with person, a fresh token for one of yours. The token ends with your own token or session, and lasts at most 1 h.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "person": {
+      "type": "string",
+      "description": "a node id (uuid)"
+     }
+    },
+    "required": [],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "test_accounts",
+   "description": "Your live test people.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "test_account_enter",
+   "description": "A one-time link (about 2 minutes) that puts a browser already signed in as you inside one of your test people.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "person": {
+      "type": "string",
+      "description": "a node id (uuid)"
+     }
+    },
+    "required": [
+     "person"
+    ],
+    "additionalProperties": false
+   }
+  }
+ ]
+}

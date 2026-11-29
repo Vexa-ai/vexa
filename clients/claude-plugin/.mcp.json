@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "vexa-sandbox": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/sandbox/src/server.mjs"]
+    }
+  }
+}
