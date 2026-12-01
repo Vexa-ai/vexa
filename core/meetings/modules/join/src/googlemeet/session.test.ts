@@ -108,6 +108,24 @@ function check(name: string, ok: boolean, detail = '') {
     check('…and the join CTA was NOT clicked', page.clicks.length === 0, `clicks: ${page.clicks}`);
   }
 
+  // 1b. Prod 1 Dec 2026: signed-out guest lobby with NO authenticated CTA at all
+  //     (name input only; "Ask to join" disabled). The probe must fire during the
+  //     CTA wait — before, the wait timed out into a generic join_failure
+  //     ("Could not locate authenticated join CTA … (none)") and the bot account
+  //     was never marked signed_out.
+  for (const [name, probes] of [["English", PROBE_ENGLISH], ["non-English", PROBE_STRUCTURAL]] as const) {
+    const page = mockPage([...probes]);
+    const t0 = Date.now();
+    const err = await join(page).then(() => null, (e: unknown) => e);
+    check(
+      `signed-out ${name} lobby with no CTA → AuthSessionError, not a CTA timeout`,
+      err instanceof AuthSessionError && err.outcome === "auth_session_missing",
+      `got ${err ? (err as Error).name + ": " + (err as Error).message : "RESOLVED"}`,
+    );
+    check("…detected on the first poll, not after the 30s CTA timeout", Date.now() - t0 < 5000, `${Date.now() - t0}ms`);
+    check("…and nothing was clicked", page.clicks.length === 0, `clicks: ${page.clicks}`);
+  }
+
   // 2. Signed in but not pre-admitted (no name input) → knock proceeds.
   {
     const page = mockPage([...CTA_ENGLISH]);

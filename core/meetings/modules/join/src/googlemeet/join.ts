@@ -433,26 +433,37 @@ export async function joinGoogleMeeting(
     // text first now the UI locale is pinned — #856). The structural scan runs
     // diagnostic-only and never clicks; waitForLobbyCta fails LOUD (screenshot +
     // selector list + observed locale) if no CTA appears.
+    // Signed-out guard: a guest lobby (name input rendered) means the persisted
+    // browser profile is signed out — fail closed with the typed AuthSessionError
+    // (→ auth_session_missing → meeting-api marks the bot account signed_out)
+    // instead of silently joining as an anonymous guest. The probe is structural,
+    // so it holds on non-English lobbies too. It runs on EVERY poll of the CTA
+    // wait, not only after a CTA is found: a signed-out guest lobby shows no
+    // authenticated CTA at all (its "Ask to join" stays disabled until a name is
+    // typed), so a probe placed after the wait never ran and the bot ended as a
+    // generic `join_failure` ("Could not locate authenticated join CTA … visible
+    // text buttons: (none)", prod 1 Dec 2026) — and the account kept being routed.
+    // A signed-in account that is merely not pre-admitted shows no name input.
+    const failIfSignedOut = async () => {
+      if (await isGoogleSignedOutLobby(page)) {
+        await page.screenshot({ path: "/app/storage/screenshots/bot-checkpoint-auth-signed-out.png", fullPage: true });
+        log("📸 Screenshot: authenticated mode but browser profile is signed out (guest lobby).");
+        throw new AuthSessionError(
+          "Browser profile signed out — cannot authenticate with Google. Re-authenticate the profile and retry."
+        );
+      }
+    };
+    const refusedAtCta = refused("lobby, authenticated join CTA");
     const { handle: ctaHandle, selector: ctaSelector } = await waitForLobbyCta(
       page,
       googleAuthJoinCtaSelectors,
       30000,
       "authenticated join CTA",
-      refused("lobby, authenticated join CTA")
+      async () => { await refusedAtCta(); await failIfSignedOut(); }
     );
-
-    // Signed-out guard: a guest lobby (name input rendered) means the persisted
-    // browser profile is signed out — fail closed with a typed error instead of
-    // silently joining as an anonymous guest. The probe is structural, so the
-    // guard holds on non-English lobbies too. A signed-in account that is
-    // merely not pre-admitted shows no name input and proceeds to knock.
-    if (await isGoogleSignedOutLobby(page)) {
-      await page.screenshot({ path: '/app/storage/screenshots/bot-checkpoint-auth-signed-out.png', fullPage: true });
-      log("📸 Screenshot: authenticated mode but browser profile is signed out (guest lobby).");
-      throw new AuthSessionError(
-        "Browser profile signed out — cannot authenticate with Google. Re-authenticate the profile and retry."
-      );
-    }
+    // The guard again once the CTA resolved: a guest lobby can expose a CTA-shaped
+    // button and the name input in the same poll; signed-out wins.
+    await failIfSignedOut();
 
     await clickHandle(ctaHandle, "authenticated_join");
     log(`Bot clicked the authenticated join CTA (via ${ctaSelector}).`);
