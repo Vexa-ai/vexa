@@ -44,7 +44,8 @@ from .service import (
 from .sessions import InMemorySessionStore, RedisSessionStore, SessionStore
 
 
-def build_bot_accounts_from_env(runtime: Any, redis: Any = None, env: Optional[dict] = None) -> BotAccounts:
+def build_bot_accounts_from_env(runtime: Any, redis: Any = None, env: Optional[dict] = None,
+                                authority: Any = None) -> BotAccounts:
     """The production ``BotAccounts``: the broker from ``VEXA_BOT_ACCOUNTS_BROKER_URL`` +
     ``VEXA_BOT_ACCOUNTS_KEY_FILE`` (``None`` when unset — every route then answers 409), sessions in
     meeting-api's Redis, roles from admin-api, the live view over httpx + websockets."""
@@ -55,6 +56,7 @@ def build_bot_accounts_from_env(runtime: Any, redis: Any = None, env: Optional[d
         admin=HttpAdminOracle.from_env(),
         upstream=HttpVncUpstream(),
         settings=Settings.from_env(env),
+        authority=authority,
     )
 
 

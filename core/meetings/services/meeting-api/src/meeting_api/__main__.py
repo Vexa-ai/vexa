@@ -380,7 +380,7 @@ def build_production_app():
     # this Redis, workloads over the same runtime.
     from .bot_accounts import build_bot_accounts_from_env
 
-    bot_accounts = build_bot_accounts_from_env(runtime_client, redis_client)
+    bot_accounts = build_bot_accounts_from_env(runtime_client, redis_client, authority=service_authority)
 
     app = create_app(
         bot_accounts=bot_accounts,

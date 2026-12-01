@@ -1504,3 +1504,63 @@ def test_b_a_fresh_ticket_is_the_owners_only(rig):
     assert rig.client.post(f"/bot-accounts/sessions/{sid}/ticket", headers=rig.as_(OTHER)).status_code == 404
     r = rig.client.post(f"/bot-accounts/sessions/{sid}/ticket", headers=rig.as_(OWNER))
     assert r.status_code == 201 and r.json()["session_id"] == sid and r.json()["view_ticket"] and r.headers["cache-control"] == "no-store"
+
+
+# ── step B, review M1 (1 Dec 2026): a sign-in or check browser is asked the bot spend gate first ──────────────────────
+class _Authority:
+    configured = True
+    mode = "enforce"
+
+    def __init__(self, allow=True, unavailable=False):
+        self.allow, self.unavailable, self.asked = allow, unavailable, []
+
+    async def decide(self, req):
+        from datetime import datetime, timezone
+        from meeting_api.service_authority import ServiceAuthorityUnavailable
+        from meeting_api.service_authority.models import ServiceAuthorityDecision
+        self.asked.append(req)
+        if self.unavailable:
+            raise ServiceAuthorityUnavailable("down")
+        return ServiceAuthorityDecision(authority_version="service-authority.v1", decision_id="d1", request_id=req.request_id,
+                                        service_identity=req.service_identity, allow=self.allow,
+                                        reason="ok" if self.allow else "insufficient_balance",
+                                        decided_at=datetime.now(timezone.utc),
+                                        message=None if self.allow else "Add funds to send bots",
+                                        action_url=None if self.allow else "https://vexa.ai/billing")
+
+
+def test_m1_a_person_who_may_start_a_bot_opens_and_checks(rig):
+    rig.ba.authority = _Authority(allow=True)
+    assert rig.open(OWNER).status_code == 201
+    req = rig.ba.authority.asked[0]
+    assert req.action == "admit" and req.user_id == OWNER and req.service_identity.startswith("bot-account-session:")
+    assert req.transcription_provider == "none"
+
+
+def test_m1_a_person_the_bot_gate_refuses_is_refused_before_anything_is_held(rig):
+    rig.ba.authority = _Authority(allow=False)
+    before = len(rig.runtime.specs)
+    r = rig.open(OWNER)
+    assert r.status_code == 403
+    d = r.json()["detail"]
+    assert d["code"] == "service_not_allowed" and d["reason"] == "insufficient_balance" and d["action_url"]
+    assert len(rig.runtime.specs) == before
+    assert asyncio.run(rig.redis.get(f"botsession:user:{OWNER}")) is None
+    assert asyncio.run(rig.redis.zcard("botsessions:open")) == 0
+    acct = rig.seed(f"user:{OWNER}")
+    assert rig.client.post(f"/bot-accounts/{acct['id']}/verify", headers=rig.as_(OWNER)).status_code == 403
+    assert len(rig.runtime.specs) == before
+
+
+def test_m1_an_authority_that_cannot_answer_is_503_and_nothing_starts(rig):
+    rig.ba.authority = _Authority(unavailable=True)
+    before = len(rig.runtime.specs)
+    r = rig.open(OWNER)
+    assert r.status_code == 503 and r.json()["detail"]["code"] == "service_authority_unavailable"
+    assert len(rig.runtime.specs) == before
+
+
+def test_m1_no_authority_configured_allows_as_bots_do(rig):
+    a = _Authority(allow=False); a.configured = False
+    rig.ba.authority = a
+    assert rig.open(OWNER).status_code == 201 and a.asked == []

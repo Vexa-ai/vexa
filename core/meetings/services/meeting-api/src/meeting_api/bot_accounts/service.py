@@ -207,6 +207,10 @@ class BotAccounts:
     settings: Settings = field(default_factory=Settings)
     #: How an extra sign-in host is resolved before a session may reach it (``ssrf.resolve_host``).
     resolver: Optional[Callable[[str], list]] = None
+    #: The service authority POST /bots asks before any bot spawns (service_authority). A sign-in or check
+    #: browser is asked the SAME question first (founder chat 1 Dec 2026, review M1: free sign-ups cost
+    #: nothing; no new price or limit, the bot spend gate reused). None or unconfigured: allow, as /bots.
+    authority: Any = None
     clock: Callable[[], float] = time.time
     policy: Callable[[], str] = company_bot_use
     #: Whether ``VEXA_FEATURES`` serves ``browser_bots`` (read on every call, as the route gate does).
@@ -382,6 +386,33 @@ class BotAccounts:
             raise BotAccountRefused(409, f"at most {cap} saved {PLATFORM_LABELS[platform]} bot accounts per owner "
                                          "— delete one, or sign an existing one in again")
 
+    async def _may_start_a_bot(self, user_id: int, record: str) -> None:
+        """The bot spend gate, reused: the service authority's own admit decision for this person, before
+        any claim, ceiling place or workload. An enforced deny is the same 403 body POST /bots answers; an
+        authority that cannot answer is 503. Nothing here prices, counts or limits anything itself."""
+        a = self.authority
+        if a is None or not getattr(a, "configured", False):
+            return
+        from ..service_authority import ServiceAuthorityUnavailable
+        from ..service_authority.models import ServiceAuthorityRequest
+        ident = f"bot-account-{record}"
+        try:
+            decision = await a.decide(ServiceAuthorityRequest.admit(
+                user_id=int(user_id), request_id=f"{ident}:admit", service_identity=ident,
+                transcription_provider="none", active_concurrency=0))
+        except ServiceAuthorityUnavailable:
+            raise BotAccountRefused(503, {"code": "service_authority_unavailable",
+                                          "reason": "service_authority_unavailable"}) from None
+        if decision.enforced and not decision.allow:
+            body = {"code": "service_not_allowed", "reason": decision.reason, "decision_id": decision.decision_id}
+            if decision.message is not None:
+                body["message"] = decision.message
+            if decision.action_url is not None:
+                body["action_url"] = decision.action_url
+            log_event("browser_session_not_allowed", audience="user", level="info", span="bot_accounts",
+                      user_id=user_id, fields={"reason": decision.reason})
+            raise BotAccountRefused(403, body)
+
     async def open_session(self, user_id: int, body: dict) -> dict:
         self._require()
         await self._sessions_allowed(user_id)
@@ -417,6 +448,7 @@ class BotAccounts:
         timeout = self.settings.session_timeout_s
         ttl = timeout + S.RECORD_MARGIN_S
         session_id = S.new_id()
+        await self._may_start_a_bot(user_id, f"session:{session_id}")
         expires_ts = now + timeout
         await self._claim(user_id, session_id, ttl=ttl, now=now)
         await self._admit(user_id, session_id, f"session:{session_id}", expires_ts=expires_ts, now=now)
@@ -627,6 +659,7 @@ class BotAccounts:
         check_id = S.new_id()
         expires_ts = now + timeout
         # A check is a browser too: the same one-per-person claim and the same cost bounds as a session.
+        await self._may_start_a_bot(user_id, f"check:{check_id}")
         await self._claim(user_id, check_id, ttl=ttl, now=now)
         await self._admit(user_id, check_id, f"check:{check_id}", expires_ts=expires_ts, now=now)
         token = S.new_token()
