@@ -652,9 +652,11 @@ class BotAccounts:
         if not self._visible(account, user_id):
             raise BotAccountRefused(404, "no such bot account")
         if account["owner"] == "company":
+            # a check on a company account starts a browser on the shared pool: only those who manage company accounts,
+            # as delete and sign-in-again (founder 1 Dec 2026: the pool is not listed to anyone else, review of d1237f411)
             roles = await self.admin.roles(user_id)
-            if not usable(account, user_id=user_id, policy=self.policy(), roles=roles):
-                raise BotAccountRefused(403, "this company bot account is not available to you")
+            if not self._manages_company(roles):
+                raise BotAccountRefused(403, "only those who manage company bot accounts may check one")
         now = self.clock()
         timeout = self.settings.check_timeout_s
         ttl = timeout + S.RECORD_MARGIN_S
@@ -881,6 +883,15 @@ class BotAccounts:
         log_event("bot_account_signed_out", audience="user", span="bot_accounts",
                   user_id=meeting_row.get("user_id"), meeting_id=str(meeting_row.get("id")),
                   fields={"account_id": account_id})
+        # The meeting shows the account and its remedy only when it is the meeting owner's OWN account: a company account
+        # is the pool's (its id is never shown to a customer, founder 1 Dec 2026), and its remedy is the managers', not theirs.
+        try:
+            account, _ = await self._get_account(account_id, actor="meeting-api")
+        except Exception:  # noqa: BLE001 — unknown owner: show nothing rather than a pool id
+            return None
+        uid = meeting_row.get("user_id")
+        if uid is None or account.get("owner") != owner_of(int(uid)):
+            return None
         return {"bot_account": {"id": account_id, "state": "signed_out", "remedy": SIGNED_OUT_REMEDY}}
 
     # ── the reaper ────────────────────────────────────────────────────────────────────────────

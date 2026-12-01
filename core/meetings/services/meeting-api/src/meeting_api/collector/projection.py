@@ -87,6 +87,12 @@ SENSITIVE_OMIT_KEYS = frozenset({
     # S3 path of the authenticated browser-session userdata used for authenticated spawns — a
     # pointer to a live browser session's cookies.
     "auth_userdata_path",
+    # The bot account a bot joined as, and that account's verified_at: meeting-api's own bookkeeping (the busy check, the
+    # signed-out hook, room memory). Off every edge (founder 1 Dec 2026): a default spawn on the shared company pool would
+    # otherwise hand every customer a company account's id; the owner learns of their own account's state from
+    # data.bot_account when it signs out.
+    "bot_account_id",
+    "bot_account_verified_at",
 })
 
 # ── Response-edge omissions · TIER 2: the OWNER's, and only the owner's ──────────────────────────

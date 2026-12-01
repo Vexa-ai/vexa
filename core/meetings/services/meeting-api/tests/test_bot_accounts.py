@@ -1585,3 +1585,26 @@ async def test_the_pool_is_unlisted_but_still_used(rig):
     rig.policy = "all"
     got = await rig.ba.resolve_for_spawn(OWNER, "zoom", None, room=None, load=load)
     assert got is not None and got["id"] == company["id"]
+
+
+# ── the shared pool is not shown to customers (founder 1 Dec 2026; review of d1237f411) ───────────────────────────────
+def test_pool_a_meeting_response_never_carries_the_bot_account_id():
+    from meeting_api.collector.projection import SENSITIVE_OMIT_KEYS
+    assert {"bot_account_id", "bot_account_verified_at"} <= SENSITIVE_OMIT_KEYS
+
+
+async def test_pool_a_signed_out_company_account_puts_no_note_on_a_customer_meeting(rig):
+    company = rig.seed("company")
+    own = rig.seed(f"user:{OWNER}")
+    row = lambda aid: {"id": 7, "user_id": OWNER, "data": {"bot_account_id": aid}}
+    assert await rig.ba.on_terminal(row(company["id"]), "auth_session_missing") is None
+    note = await rig.ba.on_terminal(row(own["id"]), "auth_session_missing")
+    assert note == {"bot_account": {"id": own["id"], "state": "signed_out", "remedy": "browser_session_open"}}
+
+
+def test_pool_a_check_on_a_company_account_is_for_its_managers_only(rig):
+    company = rig.seed("company")
+    rig.policy = "all"
+    _all(rig)
+    assert _check(rig, OWNER, company["id"]).status_code == 403
+    assert _check(rig, ADMIN_ACCOUNT, company["id"]).status_code == 202

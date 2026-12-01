@@ -1234,8 +1234,8 @@ def create_app(
     @app.get("/bot-accounts", operation_id="bot_accounts_list")
     async def bot_accounts_list(api_key: str = Depends(get_api_key)) -> Dict[str, Any]:
         """
-        List the signed-in bot accounts this person can send to meetings: their own and the
-        company's. Wraps: GET /bot-accounts
+        List this person's own signed-in bot accounts (and, for those who manage company accounts,
+        the company's). Wraps: GET /bot-accounts
 
         Each account has `id`, `platform` (google | microsoft | zoom), `display_name`, `owner`,
         `state` ('ok' or 'signed_out'), `verified_at`, `usable` (whether this person may send it)
