@@ -30,6 +30,7 @@ from urllib.parse import quote
 
 import json
 import os
+import re
 from contextlib import AsyncExitStack
 from typing import Dict, FrozenSet, List, Literal, Optional, Tuple
 
@@ -1549,7 +1550,7 @@ def create_app(
     # GET row, authenticated as /ws is, and stamped with the identity an HTTP forward carries.
     _ticket_origins = frozenset(o.strip().rstrip("/") for o in (
         os.environ.get("VEXA_VNC_TICKET_ORIGINS", "") if vnc_ticket_origins is None else vnc_ticket_origins).split(",")
-        if o.strip().startswith("https://") or o.strip().startswith("http://localhost"))
+        if re.fullmatch(r"https://[a-z0-9.-]+(:[0-9]{1,5})?|http://localhost(:[0-9]{1,5})?", o.strip().rstrip("/")))
 
     @app.websocket("/bot-accounts/sessions/{session_id}/vnc")
     async def bot_account_session_vnc(ws: WebSocket, session_id: str):

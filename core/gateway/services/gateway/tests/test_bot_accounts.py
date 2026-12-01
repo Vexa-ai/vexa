@@ -277,3 +277,14 @@ def test_b_the_ticket_route_forwards_for_the_owner():
     assert r.status_code in (200, 201)
     assert downstream.last["url"] == f"http://meeting-api/bot-accounts/sessions/{SID}/ticket"
     assert client.post("/bot-accounts/sessions/xyz/ticket", headers={"x-api-key": VALID_KEY}).status_code == 422
+
+
+def test_b_ticket_origins_are_exact_origins_only():
+    for origin, ok in (("https://brain.vexa.ai", True), ("http://localhost:8792", True), ("http://localhost.evil.com", False),
+                       ("https://x.io", False), ("https://brain.vexa.ai.evil.com", False)):
+        client = _ticket_client(FakeConnector(), "https://brain.vexa.ai, http://localhost:8792, http://localhost.evil.com, https://x.io/path, ftp://y")
+        with client.websocket_connect(VNC, headers={"origin": origin}, subprotocols=["binary", f"vexa.ticket.{TICKET}"]) as ws:
+            if ok:
+                assert ws.receive_bytes() == GREETING
+            else:
+                assert ws.receive_json()["error"] == "origin"
