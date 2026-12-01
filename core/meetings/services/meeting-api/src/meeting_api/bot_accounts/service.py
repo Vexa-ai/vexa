@@ -116,15 +116,12 @@ SESSIONS_ADMIN_ONLY = "browser sessions are open only to this deployment's admin
 SESSIONS_ADMINS_ONLY = "browser sessions are open only to this deployment's admins"
 #: P14 (doc:deliver/s1a-design rev 4.1): the cost bounds that make sessions safe to open to everyone.
 MAX_BROWSERS_ENV = "VEXA_BOT_ACCOUNTS_MAX_BROWSERS"
-OPENS_PER_HOUR_ENV = "VEXA_BOT_ACCOUNTS_OPENS_PER_HOUR"
 MAX_PER_OWNER_ENV = "VEXA_BOT_ACCOUNTS_MAX_PER_OWNER"
 MAX_COMPANY_ENV = "VEXA_BOT_ACCOUNTS_MAX_COMPANY"
 #: How long a save holds its (owner, platform) lock at most, and how long another save waits for it.
 SAVE_LOCK_TTL_S = 30
 SAVE_LOCK_WAIT_S = 10.0
-OPENS_WINDOW_S = 3600
 BROWSERS_FULL = "every sign-in browser on this deployment is in use — try again in a few minutes"
-OPENS_EXHAUSTED = "you have opened {limit} sign-in or check browsers in the last hour — try again later"
 
 
 def _sessions_who(raw: Optional[str]) -> str:
@@ -155,8 +152,6 @@ class Settings:
     #: ``VEXA_BOT_ACCOUNTS_MAX_BROWSERS``: sign-in plus check workloads open at once across the deployment
     #: (each 1 CPU, 2.5 GB); one more is a 429 before any workload starts.
     max_browsers: int = 10
-    #: ``VEXA_BOT_ACCOUNTS_OPENS_PER_HOUR``: sign-in sessions plus checks one person may start per hour; 429 over it.
-    opens_per_hour: int = 6
     #: ``VEXA_BOT_ACCOUNTS_MAX_PER_OWNER``: saved accounts one owner may hold per platform; a new one over it is 409.
     max_accounts_per_owner: int = 3
     #: ``VEXA_BOT_ACCOUNTS_MAX_COMPANY``: saved company accounts per platform (the company is one owner shared by
@@ -182,7 +177,6 @@ class Settings:
             signin_extra_hosts=parse_signin_extra_hosts(env.get(SIGNIN_EXTRA_HOSTS_ENV)),
             sessions_who=_sessions_who(env.get(SESSIONS_WHO_ENV)),
             max_browsers=_int(MAX_BROWSERS_ENV, 10),
-            opens_per_hour=_int(OPENS_PER_HOUR_ENV, 6),
             max_accounts_per_owner=_int(MAX_PER_OWNER_ENV, 3),
             max_company_accounts=_int(MAX_COMPANY_ENV, 20),
         )
@@ -320,22 +314,15 @@ class BotAccounts:
             raise BotAccountRefused(409, "you already have an open browser session — close it first")
 
     async def _admit(self, user_id: int, record_id: str, member: str, *, expires_ts: float, now: float) -> None:
-        """The cost bounds, after the claim and before any workload: the deployment's open browsers (the
-        reaper's index, admitted under the cap), then this person's opens per hour. Over either, nothing
-        is held (no index entry, no claim; a refusal at the ceiling spends none of their hourly opens)
-        and the answer is 429."""
+        """The cost bound, after the claim and before any workload: the deployment's open browsers (the
+        reaper's index, admitted under the cap). Over it, nothing is held (no index entry, no claim) and
+        the answer is 429. There is no per-person hourly limit (founder, 1 Dec 2026): it locked the admin
+        account out mid-repair of signed-out company accounts; the deployment-wide ceiling bounds cost."""
         if not await self.store.admit(member, expires_ts, cap=self.settings.max_browsers):
             await self.store.release_user(user_id, record_id)
             log_event("browser_session_ceiling", audience="system", level="warning", span="bot_accounts",
                       user_id=user_id, fields={"max_browsers": self.settings.max_browsers})
             raise BotAccountRefused(429, BROWSERS_FULL)
-        if not await self.store.rate_hit(user_id, now, window_s=OPENS_WINDOW_S,
-                                         limit=self.settings.opens_per_hour):
-            await self.store.unindex(member)
-            await self.store.release_user(user_id, record_id)
-            log_event("browser_session_rate_limited", audience="system", level="warning", span="bot_accounts",
-                      user_id=user_id, fields={"limit": self.settings.opens_per_hour})
-            raise BotAccountRefused(429, OPENS_EXHAUSTED.format(limit=self.settings.opens_per_hour))
 
     async def _lock(self, key: str) -> str:
         deadline = time.monotonic() + SAVE_LOCK_WAIT_S
