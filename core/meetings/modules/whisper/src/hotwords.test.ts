@@ -26,13 +26,13 @@ const pcm = new Float32Array(1600).fill(0.05);
 
 {
   const body = captureFetch();
-  const client = new TranscriptionClient({ serviceUrl: 'http://stt.test', hotwords: 'Betty, hive queue, pull request', initialPrompt: 'A meeting about the hive.' });
+  const client = new TranscriptionClient({ serviceUrl: 'http://stt.test', hotwords: 'Robin, review queue, pull request', initialPrompt: 'A meeting about the project.' });
   await client.transcribe(pcm, 'en', 'how many issues are');
-  check('hotwords are sent as their own form part', part(body(), 'hotwords') === 'Betty, hive queue, pull request', String(part(body(), 'hotwords')));
+  check('hotwords are sent as their own form part', part(body(), 'hotwords') === 'Robin, review queue, pull request', String(part(body(), 'hotwords')));
   check('the prompt opens with the configured text, then the rolling context',
-    part(body(), 'prompt') === 'A meeting about the hive. how many issues are', String(part(body(), 'prompt')));
+    part(body(), 'prompt') === 'A meeting about the project. how many issues are', String(part(body(), 'prompt')));
   await client.transcribe(pcm, 'en');
-  check('a request with no rolling context still carries both', part(body(), 'hotwords') !== null && part(body(), 'prompt') === 'A meeting about the hive.', String(part(body(), 'prompt')));
+  check('a request with no rolling context still carries both', part(body(), 'hotwords') !== null && part(body(), 'prompt') === 'A meeting about the project.', String(part(body(), 'prompt')));
 }
 {
   const body = captureFetch();
@@ -45,7 +45,7 @@ const pcm = new Float32Array(1600).fill(0.05);
 }
 {
   const body = captureFetch();
-  const client = new TranscriptionClient({ serviceUrl: 'http://stt.test', hotwords: 'Betty\r\n--x\r\nContent-Disposition: form-data; name="model"\r\n\r\nevil', initialPrompt: '   ' });
+  const client = new TranscriptionClient({ serviceUrl: 'http://stt.test', hotwords: 'Robin\r\n--x\r\nContent-Disposition: form-data; name="model"\r\n\r\nevil', initialPrompt: '   ' });
   await client.transcribe(pcm, 'en');
   check('configuration text is one line: it cannot add a form part',
     (body().match(/name="model"\r\n/g) ?? []).length === 1 && !/\r\n--x\r\n/.test(body()), String(part(body(), 'hotwords')));

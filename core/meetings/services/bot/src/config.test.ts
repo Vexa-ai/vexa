@@ -139,8 +139,8 @@ console.log('\n✅ config (L1/L2): the goldens parse, the env helper round-trips
 // ── STT bias knobs: nothing is sent when unset ──
 {
   check('BOT_STT_HOTWORDS / BOT_STT_PROMPT: passed when set, absent when unset or blank',
-    JSON.stringify(sttBiasFromEnv({ BOT_STT_HOTWORDS: ' Betty, hive queue ', BOT_STT_PROMPT: 'A meeting about the hive.' }))
-      === JSON.stringify({ hotwords: 'Betty, hive queue', initialPrompt: 'A meeting about the hive.' })
+    JSON.stringify(sttBiasFromEnv({ BOT_STT_HOTWORDS: ' Robin, review queue ', BOT_STT_PROMPT: 'A meeting about the project.' }))
+      === JSON.stringify({ hotwords: 'Robin, review queue', initialPrompt: 'A meeting about the project.' })
       && JSON.stringify(sttBiasFromEnv({ BOT_STT_HOTWORDS: '  ' })) === '{}' && JSON.stringify(sttBiasFromEnv({})) === '{}');
 }
 
