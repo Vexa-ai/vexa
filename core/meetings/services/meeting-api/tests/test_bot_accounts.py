@@ -1229,10 +1229,12 @@ def test_p14_the_ceiling_holds_across_replicas_sharing_redis(rig):
     assert rig.open(1004).status_code == 429
 
 
-def test_p14_the_seventh_open_in_an_hour_is_a_429(rig):
-    _all(rig, opens_per_hour=6)
+def test_p14_no_per_person_hourly_limit_only_the_deployment_ceiling(rig):
+    """Founder, 1 Dec 2026: no per-person hourly limit. One person opens as often as they need (the
+    admin account repairing company accounts, here 10 in a row); the ceiling still bounds cost."""
+    _all(rig, max_browsers=1)
     acct = rig.seed(f"user:{OWNER}")
-    for i in range(6):
+    for i in range(10):
         if i % 2:
             r = _check(rig, OWNER, acct["id"])
             rid = r.json()["check_id"]
@@ -1244,22 +1246,15 @@ def test_p14_the_seventh_open_in_an_hour_is_a_429(rig):
             assert rig.client.delete(f"/bot-accounts/sessions/{r.json()['session_id']}",
                                      headers=rig.as_(OWNER)).status_code == 200
         assert r.status_code in (201, 202), (i, r.text)
-    before = len(rig.runtime.specs)
-    r = rig.open(OWNER)
-    assert r.status_code == 429 and "in the last hour" in r.text
-    assert _check(rig, OWNER, acct["id"]).status_code == 429
-    assert len(rig.runtime.specs) == before
-    assert asyncio.run(rig.redis.zcard("botsessions:open")) == 0       # a refused open holds no ceiling place
-    assert rig.open(OTHER).status_code == 201                           # per person
+    assert rig.open(OWNER).status_code == 201                           # holds the one browser
+    assert rig.open(OTHER).status_code == 429                           # the ceiling, for everyone
+    assert rig.open(ADMIN_ACCOUNT).status_code == 429
 
 
-def test_p14_the_hourly_window_slides():
+def test_p14_the_ceiling_admits_up_to_the_cap():
     from meeting_api.bot_accounts import InMemorySessionStore
 
     async def go(store):
-        assert all([await store.rate_hit(1, 1000.0 + i, window_s=3600, limit=2) for i in range(2)])
-        assert not await store.rate_hit(1, 1100.0, window_s=3600, limit=2)
-        assert await store.rate_hit(1, 1000.0 + 3601, window_s=3600, limit=2)
         assert await store.admit("session:a", 1.0, cap=1) and not await store.admit("session:b", 1.0, cap=1)
         await store.unindex("session:a")
         assert await store.admit("session:b", 1.0, cap=1)
@@ -1269,10 +1264,11 @@ def test_p14_the_hourly_window_slides():
 
 def test_p14_settings_read_the_bounds_from_env():
     s = Settings.from_env({})
-    assert (s.max_browsers, s.opens_per_hour, s.max_accounts_per_owner, s.max_company_accounts) == (10, 6, 3, 20)
-    s = Settings.from_env({"VEXA_BOT_ACCOUNTS_MAX_BROWSERS": "4", "VEXA_BOT_ACCOUNTS_OPENS_PER_HOUR": "2",
+    assert (s.max_browsers, s.max_accounts_per_owner, s.max_company_accounts) == (10, 3, 20)
+    assert not hasattr(s, "opens_per_hour")
+    s = Settings.from_env({"VEXA_BOT_ACCOUNTS_MAX_BROWSERS": "4",
                            "VEXA_BOT_ACCOUNTS_MAX_PER_OWNER": "1", "VEXA_BOT_ACCOUNTS_MAX_COMPANY": "7"})
-    assert (s.max_browsers, s.opens_per_hour, s.max_accounts_per_owner, s.max_company_accounts) == (4, 2, 1, 7)
+    assert (s.max_browsers, s.max_accounts_per_owner, s.max_company_accounts) == (4, 1, 7)
 
 
 def test_p14_at_most_three_saved_accounts_per_owner_and_platform(rig):
@@ -1395,16 +1391,16 @@ async def test_p14_f3_the_save_lock_is_per_owner_and_platform_and_token_bound():
         assert await store.lock("company:google", ttl_s=30)
 
 
-def test_p14_f4_the_cap_check_comes_after_the_claim_and_the_hourly_limit(rig):
-    _all(rig, opens_per_hour=2)
+def test_p14_f4_the_cap_check_comes_after_the_claim(rig):
+    _all(rig, max_browsers=1)
     for _ in range(3):
         rig.seed(f"user:{OWNER}", platform="google")
     calls = lambda: sum(1 for c in rig.broker.calls if c[0] == "list")
-    assert rig.open(OWNER).status_code == 409 and rig.open(OWNER).status_code == 409   # each spends an open
+    assert rig.open(OWNER).status_code == 409 and rig.open(OWNER).status_code == 409   # over the per-owner cap
     assert asyncio.run(rig.redis.get(f"botsession:user:{OWNER}")) is None              # the claim is released
     assert asyncio.run(rig.redis.zcard("botsessions:open")) == 0                       # and the ceiling place
+    assert rig.open(OWNER).status_code == 409                                          # no hourly limit
+    assert rig.open(OTHER).status_code == 201
     before = calls()
-    r = rig.open(OWNER)
-    assert r.status_code == 429                                                        # the limit, before the broker
+    assert rig.open(OWNER).status_code == 429                                          # the ceiling, before the broker
     assert calls() == before
-    assert len(rig.runtime.specs) == 0
