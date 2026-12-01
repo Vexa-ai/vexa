@@ -13,7 +13,7 @@ _log = logging.getLogger("meeting_api.service_authority.models")
 
 AUTHORITY_VERSION = "service-authority.v1"
 LIFECYCLE_CONTRACT_VERSION = "2026-07-28"
-Action = Literal["admit", "continue"]
+Action = Literal["admit", "continue", "probe"]
 TranscriptionProvider = Literal["vexa", "customer", "none"]
 
 
@@ -102,7 +102,7 @@ class ServiceAuthorityRequest:
             or self.user_id <= 0
         ):
             raise ValueError("user_id must be a positive integer")
-        if self.action not in ("admit", "continue"):
+        if self.action not in ("admit", "continue", "probe"):
             raise ValueError("unsupported service-authority action")
         if (
             not isinstance(self.request_id, str)
@@ -123,7 +123,7 @@ class ServiceAuthorityRequest:
             or self.active_concurrency < 0
         ):
             raise ValueError("active_concurrency must be a non-negative integer")
-        if self.action == "admit" and (
+        if self.action in ("admit", "probe") and (
             self.admitted_at is not None or self.boundary_at is not None
         ):
             raise ValueError("admission cannot carry active-service timestamps")
@@ -155,6 +155,30 @@ class ServiceAuthorityRequest:
         return cls(
             user_id=user_id,
             action="admit",
+            request_id=request_id,
+            service_identity=service_identity,
+            service_mode="bot",
+            transcription_provider=transcription_provider,
+            lifecycle_contract_version=LIFECYCLE_CONTRACT_VERSION,
+            active_concurrency=active_concurrency,
+        )
+
+    @classmethod
+    def probe(
+        cls,
+        *,
+        user_id: int,
+        request_id: str,
+        service_identity: str,
+        transcription_provider: TranscriptionProvider,
+        active_concurrency: int,
+    ) -> "ServiceAuthorityRequest":
+        """«May this person start a bot?» with no side effect on the deciding service: no decision row, no billing bootstrap,
+        no product event (service-authority.v1 action «probe», the webapp's billing lane, 1 Dec 2026). The same fields as an
+        admission; the answer is the same decision shape and admits nothing. Used before a bot-account sign-in or check browser."""
+        return cls(
+            user_id=user_id,
+            action="probe",
             request_id=request_id,
             service_identity=service_identity,
             service_mode="bot",
@@ -346,7 +370,7 @@ class ServiceAuthorityDecision:
             raise ValueError(
                 "service-authority response is bound to another request"
             )
-        if request.action == "admit" and decision.stop_scope is not None:
+        if request.action in ("admit", "probe") and decision.stop_scope is not None:
             raise ValueError(
                 "an admission decision cannot carry a stop scope"
             )

@@ -1533,7 +1533,7 @@ def test_m1_a_person_who_may_start_a_bot_opens_and_checks(rig):
     rig.ba.authority = _Authority(allow=True)
     assert rig.open(OWNER).status_code == 201
     req = rig.ba.authority.asked[0]
-    assert req.action == "admit" and req.user_id == OWNER and req.service_identity.startswith("bot-account-session:")
+    assert req.action == "probe" and req.user_id == OWNER and req.service_identity.startswith("bot-account-session:")
     assert req.transcription_provider == "none"
 
 

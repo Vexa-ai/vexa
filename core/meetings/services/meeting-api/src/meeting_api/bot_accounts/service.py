@@ -397,8 +397,10 @@ class BotAccounts:
         from ..service_authority.models import ServiceAuthorityRequest
         ident = f"bot-account-{record}"
         try:
-            decision = await a.decide(ServiceAuthorityRequest.admit(
-                user_id=int(user_id), request_id=f"{ident}:admit", service_identity=ident,
+            # PROBE, not admit (billing lane, 1 Dec 2026): an admit writes a decision row, may bootstrap a billing account and
+            # counts as «first bot requested»; a probe asks the same question with none of that.
+            decision = await a.decide(ServiceAuthorityRequest.probe(
+                user_id=int(user_id), request_id=f"{ident}:probe", service_identity=ident,
                 transcription_provider="none", active_concurrency=0))
         except ServiceAuthorityUnavailable:
             raise BotAccountRefused(503, {"code": "service_authority_unavailable",

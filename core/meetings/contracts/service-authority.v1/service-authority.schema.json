@@ -18,7 +18,7 @@
       ],
       "properties": {
         "user_id": { "type": "integer", "minimum": 1 },
-        "action": { "enum": ["admit", "continue"] },
+        "action": { "enum": ["admit", "continue", "probe"] },
         "request_id": { "type": "string", "minLength": 1 },
         "service_identity": { "type": "string", "minLength": 1 },
         "service_mode": { "const": "bot" },
@@ -42,7 +42,7 @@
       "allOf": [
         {
           "if": {
-            "properties": { "action": { "const": "admit" } },
+            "properties": { "action": { "enum": ["admit", "probe"] } },
             "required": ["action"]
           },
           "then": {
