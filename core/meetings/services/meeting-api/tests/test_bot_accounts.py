@@ -620,6 +620,24 @@ def test_a_bot_that_found_its_account_signed_out_flips_it_and_the_meeting_says_s
     assert rig.broker.accounts[acct["id"]]["state"] == "signed_out"
 
 
+def test_signed_out_is_decided_by_the_typed_reason_alone_never_by_error_text(rig):
+    """One place decides "signed out": on_terminal, on completion_reason auth_session_missing.
+    The bot reports that reason itself when its authenticated lobby is a signed-out guest lobby
+    (join module, session.test.ts row 1b). A generic join_failure whose text happens to name the
+    authenticated CTA (prod, 1 Dec 2026) is NOT re-parsed here: a lobby that merely failed to load
+    must not sign a healthy account out."""
+    acct, _mid, inv = _spawned(rig)
+    cb = "/bots/internal/callback/lifecycle"
+    rig.client.post(cb, headers={"Authorization": f"Bearer {inv['token']}"}, json={"connection_id": inv["connectionId"], "status": "joining"})
+    r = rig.client.post(cb, headers={"Authorization": f"Bearer {inv['token']}"}, json={"connection_id": inv["connectionId"], "status": "failed", "exit_code": 1,
+                                  "failure_stage": "joining", "completion_reason": "join_failure",
+                                  "reason": "Error: Could not locate authenticated join CTA by any locale-agnostic or English "
+                                            "selector after 30000ms (url=https://meet.google.com/x?hl=en; visible text buttons: (none))"})
+    assert r.status_code == 200, r.text
+    assert rig.broker.accounts[acct["id"]]["state"] == "ok"
+    assert ("state", "meeting-api") not in rig.broker.calls
+
+
 def test_a_guest_bot_that_ends_signed_out_touches_no_account(rig):
     acct = rig.seed(f"user:{OWNER}")
     _spawn(rig, bot_account="none")
