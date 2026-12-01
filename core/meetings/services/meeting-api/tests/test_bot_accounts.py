@@ -1269,7 +1269,7 @@ def test_p14_the_hourly_window_slides():
 
 def test_p14_settings_read_the_bounds_from_env():
     s = Settings.from_env({})
-    assert (s.max_browsers, s.opens_per_hour, s.max_accounts_per_owner, s.max_company_accounts) == (10, 6, 3, 20)
+    assert (s.max_browsers, s.opens_per_hour, s.max_accounts_per_owner, s.max_company_accounts) == (0, 6, 3, 20)
     s = Settings.from_env({"VEXA_BOT_ACCOUNTS_MAX_BROWSERS": "4", "VEXA_BOT_ACCOUNTS_OPENS_PER_HOUR": "2",
                            "VEXA_BOT_ACCOUNTS_MAX_PER_OWNER": "1", "VEXA_BOT_ACCOUNTS_MAX_COMPANY": "7"})
     assert (s.max_browsers, s.opens_per_hour, s.max_accounts_per_owner, s.max_company_accounts) == (4, 2, 1, 7)
@@ -1408,3 +1408,99 @@ def test_p14_f4_the_cap_check_comes_after_the_claim_and_the_hourly_limit(rig):
     assert r.status_code == 429                                                        # the limit, before the broker
     assert calls() == before
     assert len(rig.runtime.specs) == 0
+
+
+# ── step B (1 Dec 2026, Connect → Bots on the brain): one-use view tickets, no deployment cap ─────────────────────────
+TICKET_H = "x-vexa-view-ticket"
+
+
+def test_b_settings_no_deployment_cap_by_default_and_at_zero():
+    """founder 1 Dec 16:2xZ: sign-in browsers scale like meeting bots; 0 or unset is no deployment cap"""
+    assert Settings.from_env({}).max_browsers == 0
+    assert Settings.from_env({"VEXA_BOT_ACCOUNTS_MAX_BROWSERS": "0"}).max_browsers == 0
+    assert Settings.from_env({"VEXA_BOT_ACCOUNTS_MAX_BROWSERS": "-3"}).max_browsers == 0
+    assert Settings.from_env({"VEXA_BOT_ACCOUNTS_MAX_BROWSERS": "50"}).max_browsers == 50
+
+
+def test_b_with_no_cap_many_people_open_and_the_per_person_bounds_still_hold(rig):
+    _all(rig, max_browsers=0)
+    for uid in range(2000, 2030):
+        assert rig.open(uid).status_code == 201                          # 30 people at once: no deployment ceiling
+    r = rig.open(2000)                                                   # the same person again: one open session each
+    assert r.status_code == 409 and "already have an open browser session" in r.text
+
+
+def test_b_open_answers_a_view_ticket_kept_only_as_its_hash(rig):
+    r = rig.open()
+    assert r.status_code == 201
+    t = r.json()["view_ticket"]
+    assert isinstance(t, str) and len(t) >= 40
+    keys = asyncio.run(rig.redis.keys("botsession:ticket:*"))
+    assert len(keys) == 1 and t not in keys[0] and t not in asyncio.run(rig.redis.get(keys[0]))
+    assert 0 < asyncio.run(rig.redis.ttl(keys[0])) <= 120
+
+
+def test_b_a_ticket_opens_the_socket_once_without_any_identity(rig):
+    j = rig.open().json(); sid, t = j["session_id"], j["view_ticket"]
+    with rig.client.websocket_connect(f"/bot-accounts/sessions/{sid}/vnc", headers={TICKET_H: t}, subprotocols=["binary"]) as ws:
+        assert ws.receive_bytes() == b"RFB 003.008\n"
+    with pytest.raises(WebSocketDisconnect) as e:                        # used up: a second socket is refused
+        with rig.client.websocket_connect(f"/bot-accounts/sessions/{sid}/vnc", headers={TICKET_H: t}):
+            pass
+    assert e.value.code == 4404
+    assert rig.upstream.connected == [f"ws://vexa-bs-{sid}:6080/websockify"]
+
+
+def test_b_a_ticket_admits_only_its_own_session_and_is_spent_by_a_wrong_try(rig):
+    a = rig.open(OWNER).json(); b = rig.open(OTHER).json()
+    with pytest.raises(WebSocketDisconnect) as e:                        # A's ticket on B's session
+        with rig.client.websocket_connect(f"/bot-accounts/sessions/{b['session_id']}/vnc", headers={TICKET_H: a["view_ticket"]}):
+            pass
+    assert e.value.code == 4404
+    with pytest.raises(WebSocketDisconnect) as e:                        # and it is spent: not usable on A's either
+        with rig.client.websocket_connect(f"/bot-accounts/sessions/{a['session_id']}/vnc", headers={TICKET_H: a["view_ticket"]}):
+            pass
+    assert e.value.code == 4404 and rig.upstream.connected == []
+
+
+def test_b_the_person_is_the_tickets_never_a_header(rig):
+    """an x-user-id beside a ticket changes nothing: the ticket is checked against its own record"""
+    a = rig.open(OWNER).json(); b = rig.open(OTHER).json()
+    h = dict(rig.as_(OTHER)); h[TICKET_H] = a["view_ticket"]
+    with pytest.raises(WebSocketDisconnect) as e:
+        with rig.client.websocket_connect(f"/bot-accounts/sessions/{b['session_id']}/vnc", headers=h):
+            pass
+    assert e.value.code == 4404 and rig.upstream.connected == []
+
+
+def test_b_a_bad_or_expired_ticket_is_refused(rig):
+    sid = rig.open().json()["session_id"]
+    for bad in ("x" * 43, "", "y" * 200):
+        with pytest.raises(WebSocketDisconnect) as e:
+            with rig.client.websocket_connect(f"/bot-accounts/sessions/{sid}/vnc", headers={TICKET_H: bad}):
+                pass
+        assert e.value.code == 4404
+    t = rig.client.post(f"/bot-accounts/sessions/{sid}/ticket", headers=rig.as_(OWNER)).json()["view_ticket"]
+    for k in asyncio.run(rig.redis.keys("botsession:ticket:*")):
+        asyncio.run(rig.redis.delete(k))                                  # expired
+    with pytest.raises(WebSocketDisconnect):
+        with rig.client.websocket_connect(f"/bot-accounts/sessions/{sid}/vnc", headers={TICKET_H: t}):
+            pass
+    assert rig.upstream.connected == []
+
+
+def test_b_a_closed_session_admits_no_ticket(rig):
+    j = rig.open().json(); sid = j["session_id"]
+    assert rig.client.delete(f"/bot-accounts/sessions/{sid}", headers=rig.as_(OWNER)).status_code == 200
+    with pytest.raises(WebSocketDisconnect) as e:
+        with rig.client.websocket_connect(f"/bot-accounts/sessions/{sid}/vnc", headers={TICKET_H: j["view_ticket"]}):
+            pass
+    assert e.value.code == 4404
+    assert rig.client.post(f"/bot-accounts/sessions/{sid}/ticket", headers=rig.as_(OWNER)).status_code == 404
+
+
+def test_b_a_fresh_ticket_is_the_owners_only(rig):
+    sid = rig.open(OWNER).json()["session_id"]
+    assert rig.client.post(f"/bot-accounts/sessions/{sid}/ticket", headers=rig.as_(OTHER)).status_code == 404
+    r = rig.client.post(f"/bot-accounts/sessions/{sid}/ticket", headers=rig.as_(OWNER))
+    assert r.status_code == 201 and r.json()["session_id"] == sid and r.json()["view_ticket"] and r.headers["cache-control"] == "no-store"

@@ -29,6 +29,7 @@ from __future__ import annotations
 from urllib.parse import quote
 
 import json
+import os
 from contextlib import AsyncExitStack
 from typing import Dict, FrozenSet, List, Literal, Optional, Tuple
 
@@ -308,6 +309,7 @@ def create_app(
     rate_limiter=None,
     voice_note_dialer=None,
     vnc_connect=None,
+    vnc_ticket_origins: Optional[str] = None,
     agent_allow: Optional[str] = None,
     taint_marker=None,
 ) -> FastAPI:
@@ -326,6 +328,8 @@ def create_app(
                       ``VEXA_AGENT_ALLOW`` from the environment.
     ``vnc_connect`` — opens the upstream websocket of a bot-account sign-in session's live view
                       (``vnc_relay.py``); ``None`` is the ``websockets`` client, a test injects a fake.
+    ``vnc_ticket_origins`` — the page origins a view ticket is admitted from (comma-separated, exact);
+                      ``None`` reads ``VEXA_VNC_TICKET_ORIGINS``; empty admits no ticket.
     """
     # M7: a credential in a query string (`/ws?api_key=…`, refused) never reaches a log line.
     from . import log_scrub as _log_scrub  # noqa: PLC0415
@@ -820,6 +824,12 @@ def create_app(
 
     @app.post("/bot-accounts/sessions", status_code=201)
     async def open_bot_account_session(request: Request):
+        return await _forward_meeting(request)
+
+    # A fresh one-use view ticket for the owner's own open session (vnc_relay.py: the ticket path).
+    @app.post("/bot-accounts/sessions/{session_id}/ticket", status_code=201)
+    async def bot_account_session_ticket(request: Request,
+                                         session_id: str = Path(pattern=_HEX32)):
         return await _forward_meeting(request)
 
     @app.get("/bot-accounts/sessions/{session_id}")
@@ -1537,11 +1547,15 @@ def create_app(
     # ---- the sign-in session's live view: a websocket relayed to meeting-api's (vnc_relay.py) ----
     # Not a manifest row (routes.v1 declares HTTP verbs); held to the scopes of the session's own
     # GET row, authenticated as /ws is, and stamped with the identity an HTTP forward carries.
+    _ticket_origins = frozenset(o.strip().rstrip("/") for o in (
+        os.environ.get("VEXA_VNC_TICKET_ORIGINS", "") if vnc_ticket_origins is None else vnc_ticket_origins).split(",")
+        if o.strip().startswith("https://") or o.strip().startswith("http://localhost"))
+
     @app.websocket("/bot-accounts/sessions/{session_id}/vnc")
     async def bot_account_session_vnc(ws: WebSocket, session_id: str):
         await run_vnc_relay(ws, session_id, authorizer=authorizer, route_scopes=_route_scopes,
                             meeting_api_url=meeting_api_url, identity_key=identity_key,
-                            connect=vnc_connect)
+                            connect=vnc_connect, ticket_origins=_ticket_origins)
 
     # ---- deny by default, at BUILD time ----
     # The route table is now complete, so every route must have declared its scopes. Refusing to

@@ -153,8 +153,10 @@ class Settings:
     #: everyone else is refused 403 before any workload starts. Anything else reads as ``admin_account``.
     sessions_who: str = "all"
     #: ``VEXA_BOT_ACCOUNTS_MAX_BROWSERS``: sign-in plus check workloads open at once across the deployment
-    #: (each 1 CPU, 2.5 GB); one more is a 429 before any workload starts.
-    max_browsers: int = 10
+    #: (each 1 CPU, 2.5 GB); one more is a 429 before any workload starts. 0 or unset: no deployment cap
+    #: (founder, 1 Dec 2026: sign-in browsers scale like meeting bots, on the same pool and autoscaler);
+    #: the per-person bounds (one open session, opens per hour, accounts per owner) still hold.
+    max_browsers: int = 0
     #: ``VEXA_BOT_ACCOUNTS_OPENS_PER_HOUR``: sign-in sessions plus checks one person may start per hour; 429 over it.
     opens_per_hour: int = 6
     #: ``VEXA_BOT_ACCOUNTS_MAX_PER_OWNER``: saved accounts one owner may hold per platform; a new one over it is 409.
@@ -174,6 +176,13 @@ class Settings:
                 return default
             return v if v > 0 else default
 
+        def _nonneg(name: str, default: int) -> int:
+            try:
+                v = int(str(env.get(name) or "").strip() or default)
+            except ValueError:
+                return default
+            return v if v >= 0 else default
+
         return cls(
             callback_base=(env.get("MEETING_API_URL") or "http://meeting-api:8080").rstrip("/"),
             session_timeout_s=_int("VEXA_BOT_ACCOUNTS_SESSION_TIMEOUT_S", 900),
@@ -181,7 +190,7 @@ class Settings:
             host_template=(env.get("VEXA_BOT_ACCOUNTS_WORKLOAD_HOST") or "vexa-{workload_id}"),
             signin_extra_hosts=parse_signin_extra_hosts(env.get(SIGNIN_EXTRA_HOSTS_ENV)),
             sessions_who=_sessions_who(env.get(SESSIONS_WHO_ENV)),
-            max_browsers=_int(MAX_BROWSERS_ENV, 10),
+            max_browsers=_nonneg(MAX_BROWSERS_ENV, 0),
             opens_per_hour=_int(OPENS_PER_HOUR_ENV, 6),
             max_accounts_per_owner=_int(MAX_PER_OWNER_ENV, 3),
             max_company_accounts=_int(MAX_COMPANY_ENV, 20),
@@ -456,7 +465,41 @@ class BotAccounts:
             "view_path": f"/bot-accounts/sessions/{session_id}/view/vnc.html",
             "ws_path": f"/bot-accounts/sessions/{session_id}/vnc",
             "vnc_password": vnc_password, "expires_at": record["expires_at"],
+            "view_ticket": await self.mint_ticket(record),
         }
+
+    async def mint_ticket(self, rec: dict) -> str:
+        """A one-use view ticket for this open session's live view: random, kept only as its SHA-256 with
+        {session_id, user_id}, living ``TICKET_TTL_S`` and never past the session's own expiry. Never logged."""
+        ticket = S.new_token()
+        ttl = min(S.TICKET_TTL_S, int(rec.get("expires_ts", self.clock()) - self.clock()))
+        if ttl < 1:
+            raise BotAccountRefused(404, "no such browser session")
+        await self.store.put_ticket(S.token_hash(ticket), {"session_id": rec["session_id"],
+                                                           "user_id": int(rec["user_id"])}, ttl_s=ttl)
+        return ticket
+
+    async def ticket_for(self, user_id: int, session_id: str) -> dict:
+        """A fresh ticket for the owner's own open session (a reconnect, a reload)."""
+        rec = await self.owned_session(user_id, session_id)
+        if rec.get("status") not in S.OPEN_STATUSES:
+            raise BotAccountRefused(404, "no such browser session")
+        return {"session_id": session_id, "view_ticket": await self.mint_ticket(rec),
+                "vnc_password": rec.get("vnc_password"), "expires_at": rec.get("expires_at")}
+
+    async def take_ticket(self, session_id: str, ticket: str) -> Optional[dict]:
+        """The open session a ticket admits, or None. The ticket is used up whatever the answer; the person is the
+        ticket record's, never a header's; the session must be the one in the path and still open."""
+        if not ticket or not SESSION_ID.match(session_id or "") or len(ticket) > 128:
+            return None
+        got = await self.store.take_ticket(S.token_hash(ticket))
+        if not got or got.get("session_id") != session_id:
+            return None
+        rec = await self.store.load("session", session_id)
+        if rec is None or int(rec.get("user_id") or -1) != int(got.get("user_id") or -2):
+            return None
+        rec = await self._refresh(rec)
+        return rec if rec.get("status") in S.OPEN_STATUSES else None
 
     def _signin_extra_hosts(self) -> list:
         """The operator's extra sign-in hosts this session may reach. Each is resolved now and left

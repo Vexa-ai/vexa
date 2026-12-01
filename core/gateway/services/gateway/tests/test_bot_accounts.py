@@ -210,3 +210,70 @@ def test_an_id_that_is_not_32_hex_is_refused_before_any_forward():
                          ("POST", "/bot-accounts/xyz/verify")):
         assert client.request(method, path, headers={"x-api-key": VALID_KEY}).status_code == 422
     assert downstream.last is None
+
+
+# ── step B (1 Dec 2026): a one-use view ticket as the socket's subprotocol, from an allowed page origin ────────────────
+BRAIN = "https://brain.vexa.ai"
+TICKET = "T" * 43
+
+
+def _ticket_client(connector, origins=BRAIN):
+    return _client(connector, vnc_ticket_origins=origins)[0]
+
+
+def test_b_a_ticket_from_an_allowed_origin_is_forwarded_alone_with_no_identity():
+    connector = FakeConnector()
+    client = _ticket_client(connector)
+    with client.websocket_connect(VNC, headers={"origin": BRAIN}, subprotocols=["binary", f"vexa.ticket.{TICKET}"]) as ws:
+        assert ws.receive_bytes() == GREETING
+    call = connector.calls[0]
+    assert call["headers"]["x-vexa-view-ticket"] == TICKET
+    assert not any(k.lower().startswith("x-user") or k.lower() in ("x-api-key", "x-vexa-identity") for k in call["headers"])
+    assert call["subprotocols"] == ["binary"]                            # the ticket never travels as a subprotocol
+
+
+def test_b_a_ticket_from_another_origin_or_with_no_origins_set_is_refused():
+    for origins, origin in ((BRAIN, "https://evil.example"), (BRAIN, ""), ("", BRAIN)):
+        connector = FakeConnector()
+        client = _ticket_client(connector, origins)
+        with client.websocket_connect(VNC, headers={"origin": origin} if origin else {}, subprotocols=["binary", f"vexa.ticket.{TICKET}"]) as ws:
+            assert ws.receive_json()["error"] == "origin" and ws.receive()["code"] == 4403
+        assert connector.calls == []
+
+
+def test_b_a_ticket_beside_any_key_or_a_second_ticket_is_refused():
+    cases = [({"origin": BRAIN, "x-api-key": VALID_KEY}, [f"vexa.ticket.{TICKET}"], VNC),
+             ({"origin": BRAIN}, [f"vexa.key.{VALID_KEY}", f"vexa.ticket.{TICKET}"], VNC),
+             ({"origin": BRAIN}, [f"vexa.ticket.{TICKET}", f"vexa.ticket.{TICKET}x"], VNC),
+             ({"origin": BRAIN}, [f"vexa.ticket.{TICKET}"], VNC + "?api_key=x")]
+    for headers, protos, path in cases:
+        connector = FakeConnector()
+        client = _ticket_client(connector)
+        with client.websocket_connect(path, headers=headers, subprotocols=protos) as ws:
+            assert ws.receive_json()["error"] == "one_credential" and ws.receive()["code"] == 4401
+        assert connector.calls == []
+
+
+def test_b_a_malformed_ticket_is_refused_before_upstream():
+    connector = FakeConnector()
+    client = _ticket_client(connector)
+    for bad in ("short", "x" * 200, "a.b" * 20):
+        with client.websocket_connect(VNC, headers={"origin": BRAIN}, subprotocols=[f"vexa.ticket.{bad}"]) as ws:
+            ws.receive_json(); assert ws.receive()["code"] == 4404
+    assert connector.calls == []
+
+
+def test_b_meeting_apis_refusal_of_a_ticket_closes_4404():
+    connector = FakeConnector(refuse=404)
+    client = _ticket_client(connector)
+    with client.websocket_connect(VNC, headers={"origin": BRAIN}, subprotocols=["binary", f"vexa.ticket.{TICKET}"]) as ws:
+        ws.receive_json(); assert ws.receive()["code"] == 4404
+
+
+def test_b_the_ticket_route_forwards_for_the_owner():
+    downstream = FakeDownstream()
+    client, _ = _client(downstream=downstream)
+    r = client.post(f"/bot-accounts/sessions/{SID}/ticket", headers={"x-api-key": VALID_KEY})
+    assert r.status_code in (200, 201)
+    assert downstream.last["url"] == f"http://meeting-api/bot-accounts/sessions/{SID}/ticket"
+    assert client.post("/bot-accounts/sessions/xyz/ticket", headers={"x-api-key": VALID_KEY}).status_code == 422

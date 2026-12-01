@@ -39,6 +39,15 @@ from .ports import Authorizer, AuthUnavailable
 from .changed import QUERY_KEY_REFUSAL
 from .ws_auth import accept, requested_subprotocols, without_vexa, ws_credential
 
+#: A view ticket rides the socket's subprotocol list as ``vexa.ticket.<ticket>`` (a browser cannot set a header on a
+#: socket, and a URL lands in logs): meeting-api mints it for the session's owner, one use, at most 120 s. The ticket
+#: path is open only to the page origins named in ``VEXA_VNC_TICKET_ORIGINS`` (exact, comma-separated); none named, none
+#: admitted. It carries no key and no identity: the gateway forwards the ticket alone, and meeting-api takes the person
+#: from the ticket's own record. A ticket beside a key is refused, as a URL key is. The ticket is never logged.
+TICKET_SUBPROTOCOL_PREFIX = "vexa.ticket."
+TICKET_HEADER = "x-vexa-view-ticket"
+_TICKET = re.compile(r"^[A-Za-z0-9_-]{32,128}$")
+
 #: The REST row whose scopes the socket is held to: whoever may read the session may watch it.
 SESSION_ROUTE = ("GET", "/bot-accounts/sessions/{session_id}")
 PATH = "/bot-accounts/sessions/{session_id}/vnc"
@@ -101,10 +110,20 @@ async def _refuse(ws: WebSocket, code: int, error: "str | dict") -> None:
         await ws.close(code=code)
 
 
+def _ticket_of(ws) -> "tuple[Optional[str], int]":
+    """(the ticket, how many ticket entries were offered)"""
+    got = [p[len(TICKET_SUBPROTOCOL_PREFIX):] for p in requested_subprotocols(ws) if p.startswith(TICKET_SUBPROTOCOL_PREFIX)]
+    return (got[0] if got else None), len(got)
+
+
 async def run_vnc_relay(ws: WebSocket, session_id: str, *, authorizer: Authorizer,
                         route_scopes: Mapping, meeting_api_url: str, identity_key=None,
-                        connect: Optional[Connector] = None) -> None:
+                        connect: Optional[Connector] = None, ticket_origins: frozenset = frozenset()) -> None:
     credential = ws_credential(ws)
+    ticket, offered = _ticket_of(ws)
+    if offered:
+        return await _run_ticket_relay(ws, session_id, ticket, offered, credential, meeting_api_url=meeting_api_url,
+                                       connect=connect, ticket_origins=ticket_origins)
     # A key in the URL is refused WHATEVER ELSE the request carries (a header or subprotocol key
     # does not make a URL key acceptable here): the URL lands in logs and browser history.
     if "api_key" in ws.query_params or credential.source == "query":
@@ -163,6 +182,37 @@ async def run_vnc_relay(ws: WebSocket, session_id: str, *, authorizer: Authorize
     except (OSError, asyncio.TimeoutError) as e:
         log_event("vnc_relay_unreachable", audience="system", level="error", span="ws",
                   user_id=user_id, fields={"path": PATH, "reason": type(e).__name__})
+        await _refuse(ws, 1011, "upstream_unreachable")
+
+
+async def _run_ticket_relay(ws: WebSocket, session_id: str, ticket: Optional[str], offered: int, credential, *,
+                            meeting_api_url: str, connect: Optional[Connector], ticket_origins: frozenset) -> None:
+    """The ticket path (see TICKET_SUBPROTOCOL_PREFIX). Every refusal happens before anything is opened upstream."""
+    if "api_key" in ws.query_params or credential.source is not None or offered != 1:
+        return await _refuse(ws, 4401, "one_credential")
+    origin = ws.headers.get("origin") or ""
+    if not ticket_origins or origin not in ticket_origins:
+        log_event("vnc_ticket_origin_refused", audience="system", level="warning", span="ws", fields={"path": PATH})
+        return await _refuse(ws, 4403, "origin")
+    if not _SESSION_ID.match(session_id or "") or not _TICKET.match(ticket or ""):
+        return await _refuse(ws, 4404, "not_found")
+    headers = {TICKET_HEADER: ticket, TRACE_HEADER: get_trace_id() or ""}
+    requested = [p for p in without_vexa(requested_subprotocols(ws)) if not p.startswith(TICKET_SUBPROTOCOL_PREFIX)]
+    opener = connect or websockets_connect
+    try:
+        async with opener(upstream_url(meeting_api_url, session_id), headers, requested) as upstream:
+            await accept(ws, getattr(upstream, "subprotocol", None))
+            log_event("vnc_relay_opened", audience="system", level="debug", span="ws", fields={"path": PATH, "via": "ticket"})
+            code = await _pump(ws, upstream)
+        with contextlib.suppress(Exception):
+            await ws.close(code=code)
+    except UpstreamRefused as e:
+        log_event("vnc_relay_refused", audience="system", level="info", span="ws",
+                  fields={"path": PATH, "via": "ticket", "downstream_status": e.status})
+        await _refuse(ws, _refusal_code(e.status), "refused")
+    except (OSError, asyncio.TimeoutError) as e:
+        log_event("vnc_relay_unreachable", audience="system", level="error", span="ws",
+                  fields={"path": PATH, "via": "ticket", "reason": type(e).__name__})
         await _refuse(ws, 1011, "upstream_unreachable")
 
 

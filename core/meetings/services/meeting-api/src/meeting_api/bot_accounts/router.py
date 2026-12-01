@@ -41,6 +41,9 @@ from . import sessions as S
 from .relay import VNC_PORT, view_path_refusal
 from .service import BotAccountRefused, BotAccounts, userdata_key
 
+#: The header the gateway forwards a view ticket in (from the socket's `vexa.ticket.<t>` subprotocol); never logged.
+TICKET_HEADER = "x-vexa-view-ticket"
+
 _TERMINAL = ("completed", "failed")
 
 
@@ -128,6 +131,15 @@ def build_router(ba: BotAccounts, *, meeting_repo: Any = None, token_secret: Opt
         except BotAccountRefused as e:
             raise _http(e)
 
+    @router.post("/bot-accounts/sessions/{session_id}/ticket", status_code=201, dependencies=[Depends(require_person)])
+    async def browser_session_ticket(session_id: str, x_user_id: Optional[str] = Header(default=None)):
+        user_id = _user(x_user_id)
+        try:
+            out = await ba.ticket_for(user_id, session_id)
+        except BotAccountRefused as e:
+            raise _http(e)
+        return JSONResponse(status_code=201, content=out, headers={"cache-control": "no-store"})
+
     @router.get("/bot-accounts/sessions/{session_id}/view/{path:path}")
     async def view_browser_session(session_id: str, path: str,
                                    x_user_id: Optional[str] = Header(default=None)):
@@ -154,16 +166,25 @@ def build_router(ba: BotAccounts, *, meeting_repo: Any = None, token_secret: Opt
 
     @router.websocket("/bot-accounts/sessions/{session_id}/vnc")
     async def relay_browser_session(websocket: WebSocket, session_id: str):
-        try:
-            user_id = int(websocket.headers.get("x-user-id") or "")
-        except ValueError:
-            await websocket.close(code=4401)
-            return
-        try:
-            rec = await ba.owned_session(user_id, session_id)
-        except BotAccountRefused:
-            await websocket.close(code=4404)
-            return
+        ticket = websocket.headers.get(TICKET_HEADER)
+        if ticket is not None:
+            # A ticket-admitted view (the brain's page; the gateway forwards the ticket and NO identity): the person is
+            # the ticket record's alone, any x-user-* header is ignored, and the ticket is used up here, whatever happens.
+            rec = await ba.take_ticket(session_id, ticket)
+            if rec is None:
+                await websocket.close(code=4404)
+                return
+        else:
+            try:
+                user_id = int(websocket.headers.get("x-user-id") or "")
+            except ValueError:
+                await websocket.close(code=4401)
+                return
+            try:
+                rec = await ba.owned_session(user_id, session_id)
+            except BotAccountRefused:
+                await websocket.close(code=4404)
+                return
         if rec.get("status") not in S.OPEN_STATUSES:
             await websocket.close(code=4404)
             return

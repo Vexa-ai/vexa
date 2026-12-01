@@ -13,6 +13,9 @@ still signed in. Both are records, never rows:
                       and the deployment-wide count of browser pods (``admit``: at most N at once)
     botsession:opens:<user_id>  sorted set of this person's opens by time (``rate_hit``: N per window)
     botaccount:savelock:<owner>:<platform>  the count-and-save lock of a new saved account (SET NX EX)
+    botsession:ticket:<sha256>  a one-use view ticket {session_id, user_id}: the live view's socket admitted
+                      without a key (a browser on another site cannot send one); taken with GETDEL, so it
+                      opens one socket; it lives at most TICKET_TTL_S and never past its session
 
 Each record lives ``timeout + RECORD_MARGIN_S`` so the reaper still finds an expired one and stops its
 workload. The workload's bearer is random and stored only as its SHA-256; it is compared with
@@ -37,6 +40,9 @@ USER_PREFIX = "botsession:user:"
 OPEN_INDEX = "botsessions:open"
 RATE_PREFIX = "botsession:opens:"
 LOCK_PREFIX = "botaccount:savelock:"
+TICKET_PREFIX = "botsession:ticket:"
+#: A view ticket's life: long enough for a page to open the socket, short enough that a leaked one is stale.
+TICKET_TTL_S = 120
 #: How long a record outlives its own expiry, so the reaper can still stop its workload.
 RECORD_MARGIN_S = 300
 OPEN_STATUSES = ("starting", "ready")
@@ -88,6 +94,8 @@ class SessionStore(Protocol):
     async def rate_hit(self, user_id: int, now: float, *, window_s: int, limit: int) -> bool: ...
     async def lock(self, key: str, *, ttl_s: int) -> Optional[str]: ...
     async def unlock(self, key: str, token: str) -> None: ...
+    async def put_ticket(self, ticket_hash: str, record: dict, *, ttl_s: int) -> None: ...
+    async def take_ticket(self, ticket_hash: str) -> Optional[dict]: ...
 
 
 def _key(kind: str, record_id: str) -> str:
@@ -141,7 +149,7 @@ class RedisSessionStore:
         Add first, then count: two replicas racing for the last place may both be refused, never both
         admitted, so the cap holds across every meeting-api replica sharing this Redis."""
         await self._r.zadd(OPEN_INDEX, {member: float(expires_at)})
-        if int(await self._r.zcard(OPEN_INDEX)) > int(cap):
+        if int(cap) > 0 and int(await self._r.zcard(OPEN_INDEX)) > int(cap):
             await self._r.zrem(OPEN_INDEX, member)
             return False
         return True
@@ -169,6 +177,20 @@ class RedisSessionStore:
         k = f"{LOCK_PREFIX}{key}"
         if _text(await self._r.get(k)) == token:
             await self._r.delete(k)
+
+    async def put_ticket(self, ticket_hash, record, *, ttl_s):
+        await self._r.set(f"{TICKET_PREFIX}{ticket_hash}", json.dumps(record), ex=max(1, int(ttl_s)))
+
+    async def take_ticket(self, ticket_hash):
+        """The ticket's record, removed in the same step (GETDEL): a second take answers None."""
+        raw = _text(await self._r.getdel(f"{TICKET_PREFIX}{ticket_hash}"))
+        if not raw:
+            return None
+        try:
+            out = json.loads(raw)
+        except ValueError:
+            return None
+        return out if isinstance(out, dict) else None
 
 
 class InMemorySessionStore:
@@ -221,7 +243,7 @@ class InMemorySessionStore:
         self._index.pop(member, None)
 
     async def admit(self, member, expires_at, *, cap):
-        if member not in self._index and len(self._index) >= int(cap):
+        if int(cap) > 0 and member not in self._index and len(self._index) >= int(cap):
             return False
         self._index[member] = float(expires_at)
         return True
@@ -246,3 +268,12 @@ class InMemorySessionStore:
         k = f"{LOCK_PREFIX}{key}"
         if self._get(k) == token:
             self._kv.pop(k, None)
+
+    async def put_ticket(self, ticket_hash, record, *, ttl_s):
+        self._kv[f"{TICKET_PREFIX}{ticket_hash}"] = (self._clock() + ttl_s, json.dumps(record))
+
+    async def take_ticket(self, ticket_hash):
+        k = f"{TICKET_PREFIX}{ticket_hash}"
+        raw = self._get(k)
+        self._kv.pop(k, None)
+        return json.loads(raw) if raw else None
