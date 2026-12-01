@@ -321,7 +321,7 @@ class BotAccounts:
 
     async def _admit(self, user_id: int, record_id: str, member: str, *, expires_ts: float, now: float) -> None:
         """The cost bounds, after the claim and before any workload: the deployment's open browsers (the
-        reaper's index, admitted under the cap), then this person's opens per hour. Over either, nothing
+        reaper's index, admitted under the cap), then this person's opens per hour (the admin account is exempt from the hourly limit only). Over either, nothing
         is held (no index entry, no claim; a refusal at the ceiling spends none of their hourly opens)
         and the answer is 429."""
         if not await self.store.admit(member, expires_ts, cap=self.settings.max_browsers):
@@ -329,6 +329,15 @@ class BotAccounts:
             log_event("browser_session_ceiling", audience="system", level="warning", span="bot_accounts",
                       user_id=user_id, fields={"max_browsers": self.settings.max_browsers})
             raise BotAccountRefused(429, BROWSERS_FULL)
+        # The deployment's admin account repairs the company accounts (sign in again, check), so a
+        # sign-out of several of them at once must not lock it out for an hour (founder, 1 Dec 2026:
+        # two company Google accounts signed out, the admin account hit 6/h mid-repair). The per-person
+        # hourly limit does not apply to it; the deployment-wide ceiling above still does, so cost stays
+        # bounded. Same role check as open_session uses for company accounts.
+        if (await self.admin.roles(user_id)).get("admin_account") is True:
+            log_event("browser_session_rate_exempt", audience="system", span="bot_accounts",
+                      user_id=user_id, fields={"reason": "admin_account", "limit": self.settings.opens_per_hour})
+            return
         if not await self.store.rate_hit(user_id, now, window_s=OPENS_WINDOW_S,
                                          limit=self.settings.opens_per_hour):
             await self.store.unindex(member)

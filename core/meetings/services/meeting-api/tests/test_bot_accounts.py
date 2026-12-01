@@ -1253,6 +1253,34 @@ def test_p14_the_seventh_open_in_an_hour_is_a_429(rig):
     assert rig.open(OTHER).status_code == 201                           # per person
 
 
+def test_p14_the_admin_account_is_not_held_to_the_hourly_limit(rig):
+    """Repairing signed-out company accounts takes many opens; the admin account passes the 7th."""
+    _all(rig, opens_per_hour=6)
+    for i in range(8):
+        r = rig.open(ADMIN_ACCOUNT)
+        assert r.status_code == 201, (i, r.text)
+        assert rig.client.delete(f"/bot-accounts/sessions/{r.json()['session_id']}",
+                                 headers=rig.as_(ADMIN_ACCOUNT)).status_code == 200
+    for i in range(6):                                                  # everyone else still is
+        r = rig.open(OWNER)
+        assert r.status_code == 201, (i, r.text)
+        assert rig.client.delete(f"/bot-accounts/sessions/{r.json()['session_id']}",
+                                 headers=rig.as_(OWNER)).status_code == 200
+    r = rig.open(OWNER)
+    assert r.status_code == 429 and "in the last hour" in r.text
+
+
+def test_p14_the_admin_account_still_stops_at_the_deployment_ceiling(rig):
+    _all(rig, max_browsers=2)
+    assert rig.open(1001).status_code == 201
+    assert rig.open(1002).status_code == 201
+    before = len(rig.runtime.specs)
+    r = rig.open(ADMIN_ACCOUNT)
+    assert r.status_code == 429 and "in the last hour" not in r.text
+    assert len(rig.runtime.specs) == before
+    assert asyncio.run(rig.redis.get(f"botsession:user:{ADMIN_ACCOUNT}")) is None
+
+
 def test_p14_the_hourly_window_slides():
     from meeting_api.bot_accounts import InMemorySessionStore
 
