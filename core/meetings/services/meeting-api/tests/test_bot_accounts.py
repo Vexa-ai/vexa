@@ -1564,3 +1564,13 @@ def test_m1_no_authority_configured_allows_as_bots_do(rig):
     a = _Authority(allow=False); a.configured = False
     rig.ba.authority = a
     assert rig.open(OWNER).status_code == 201 and a.asked == []
+
+
+
+def test_pool_a_check_on_a_company_account_is_for_its_managers_only(rig):
+    """1 Dec 2026 (P95): a check starts a browser on the shared pool; only those who manage company accounts may start one"""
+    company = rig.seed("company")
+    rig.policy = "all"
+    _all(rig)
+    assert _check(rig, OWNER, company["id"]).status_code == 403
+    assert _check(rig, ADMIN_ACCOUNT, company["id"]).status_code == 202

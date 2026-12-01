@@ -652,9 +652,11 @@ class BotAccounts:
         if not self._visible(account, user_id):
             raise BotAccountRefused(404, "no such bot account")
         if account["owner"] == "company":
+            # a check on a company account starts a browser on the shared pool: only those who manage company accounts,
+            # as delete and sign-in-again (P95 narrowing, 1 Dec 2026; before, anyone the pool is usable to could start one)
             roles = await self.admin.roles(user_id)
-            if not usable(account, user_id=user_id, policy=self.policy(), roles=roles):
-                raise BotAccountRefused(403, "this company bot account is not available to you")
+            if not self._manages_company(roles):
+                raise BotAccountRefused(403, "only those who manage company bot accounts may check one")
         now = self.clock()
         timeout = self.settings.check_timeout_s
         ttl = timeout + S.RECORD_MARGIN_S
