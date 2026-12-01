@@ -285,10 +285,10 @@ class BotAccounts:
         # Roles are read on every list, company accounts or none: `manages_company` below answers whether «add»
         # signs in a company account, which the page needs before the first one exists. Fail closed (NO_ROLES).
         roles = await self.admin.roles(user_id)
-        # A company account is listed only to someone who may use it or manage it (S1a break-it M-b): to everyone
-        # else it does not exist, as for another person's account.
-        accounts = [a for a in accounts if a.get("owner") != "company"
-                    or usable(a, user_id=user_id, policy=policy, roles=roles) or self._manages_company(roles)]
+        # A company account is listed only to someone who manages company accounts (founder 1 Dec 2026: people see their own
+        # bot accounts, never the shared pool; this narrows S1a break-it M-b, which listed it to anyone who may use it). Using it
+        # is unchanged: a default spawn still takes a usable company account (resolve_for_spawn), unlisted.
+        accounts = [a for a in accounts if a.get("owner") != "company" or self._manages_company(roles)]
         out = [{**a, "mine": a.get("owner") == mine,
                 "usable": usable(a, user_id=user_id, policy=policy, roles=roles)} for a in accounts]
         # manages_company: the one answer to «may this person sign in, sign in again and delete a COMPANY account»,

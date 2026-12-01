@@ -343,11 +343,12 @@ def test_list_marks_mine_and_usable_under_each_policy(rig):
         body = rig.client.get("/bot-accounts", headers=rig.as_(uid)).json()
         return body["company_bot_use"], {a["id"]: (a["mine"], a["usable"]) for a in body["accounts"]}
 
-    # A company account is listed only to someone who may use or manage it (S1a break-it M-b).
+    # A company account is listed only to someone who manages company accounts (founder 1 Dec 2026: people see their
+    # own bot accounts, never the shared pool); using it is unchanged (see test_the_pool_is_unlisted_but_still_used).
     assert listing(OWNER) == ("admins", {mine["id"]: (True, True)})
     assert listing(PERSON_ADMIN)[1] == {company["id"]: (False, True)}
     rig.policy = "all"
-    assert listing(OWNER)[1][company["id"]] == (False, True)
+    assert company["id"] not in listing(OWNER)[1]                          # usable to them, never listed to them
     rig.policy = "none"
     assert listing(PERSON_ADMIN)[1][company["id"]] == (False, False)      # under `all` an instance admin manages it
     assert listing(ADMIN_ACCOUNT)[1][company["id"]] == (False, False)     # the admin account manages it
@@ -1074,8 +1075,11 @@ def test_a_customer_listing_shows_no_company_account(rig, who):
     mine = rig.seed(f"user:{OWNER}")
     seen = {a["id"] for a in rig.client.get("/bot-accounts", headers=rig.as_(OWNER)).json()["accounts"]}
     assert company["id"] not in seen and mine["id"] in seen
-    admin_seen = {a["id"] for a in rig.client.get("/bot-accounts", headers=rig.as_(PERSON_ADMIN)).json()["accounts"]}
+    manager = PERSON_ADMIN if who == "admins" else ADMIN_ACCOUNT            # whoever manages company accounts under `who`
+    admin_seen = {a["id"] for a in rig.client.get("/bot-accounts", headers=rig.as_(manager)).json()["accounts"]}
     assert company["id"] in admin_seen
+    if who == "admin_account":                                              # an instance admin who does not manage them: unlisted
+        assert company["id"] not in {a["id"] for a in rig.client.get("/bot-accounts", headers=rig.as_(PERSON_ADMIN)).json()["accounts"]}
 
 
 # ── GET /bot-accounts answers manages_company: the panel shows company buttons from it alone (L4 review M3) ──
@@ -1564,3 +1568,20 @@ def test_m1_no_authority_configured_allows_as_bots_do(rig):
     a = _Authority(allow=False); a.configured = False
     rig.ba.authority = a
     assert rig.open(OWNER).status_code == 201 and a.asked == []
+
+
+
+async def test_the_pool_is_unlisted_but_still_used(rig):
+    """founder 1 Dec 2026: the shared pool is never listed to a person who does not manage it, under every policy, and a
+    default spawn still takes a usable company account for them (listing and using are separate rules)."""
+    company = rig.seed("company", platform="zoom")
+    for policy in ("all", "admins", "admin_account", "none"):
+        rig.policy = policy
+        body = rig.client.get("/bot-accounts", headers=rig.as_(OWNER)).json()
+        assert company["id"] not in {a["id"] for a in body["accounts"]}
+
+    async def load(account):
+        return 0
+    rig.policy = "all"
+    got = await rig.ba.resolve_for_spawn(OWNER, "zoom", None, room=None, load=load)
+    assert got is not None and got["id"] == company["id"]
