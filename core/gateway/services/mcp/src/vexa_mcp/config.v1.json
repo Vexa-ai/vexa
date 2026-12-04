@@ -64,6 +64,15 @@
       ]
     },
     {
+      "key": "VEXA_NEXTCLOUD_HOSTS",
+      "class": "defaulted",
+      "default": "(empty)",
+      "description": "Declared Nextcloud Talk hosts for meeting-link parsing \u2014 the SAME setting meeting-api reads; only these hosts yield a nextcloud_talk link.",
+      "targets": [
+        "compose"
+      ]
+    },
+    {
       "key": "ADMIN_API_URL",
       "class": "capability",
       "capability": "assembly",

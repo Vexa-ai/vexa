@@ -3,9 +3,9 @@ terminal's ``clients/terminal/src/surfaces/meetingId.ts`` (same id formats, same
 
 Used by ``POST /meetings`` / ``PATCH /meetings/{id}`` (a planned meeting created from a pasted
 link) and by ``calendar_sync`` (extracting the joinable link out of an ICS event's LOCATION /
-DESCRIPTION). Pure string logic — no I/O, no framework imports; the one config read is
-``VEXA_JITSI_HOSTS`` (P14, declared in config.v1.json), consulted per call so tests and
-reloads see the live env.
+DESCRIPTION). Pure string logic — no I/O, no framework imports; the config reads are
+``VEXA_JITSI_HOSTS`` and ``VEXA_NEXTCLOUD_HOSTS`` (P14, declared in config.v1.json), consulted per
+call so tests and reloads see the live env.
 
 Id formats (mirrors the dashboard join-form):
   * google_meet → ``abc-defg-hij``
@@ -15,6 +15,9 @@ Id formats (mirrors the dashboard join-form):
                   ``VEXA_JITSI_HOSTS``-declared deployments always; *jitsi* / meet-labelled
                   hosts on pasted links only. The room name is deployment-scoped, so the raw
                   URL rides alongside as ``meeting_url`` — never reconstructed from the id.
+  * nextcloud_talk → the room token of ``https://<host>/call/<token>``. Hosts: only those
+                  ``VEXA_NEXTCLOUD_HOSTS`` declares — the bot signs in there with a deployment
+                  account, so an undeclared host is never a Talk link. ``meeting_url`` rides along.
 """
 from __future__ import annotations
 
@@ -35,6 +38,8 @@ _TEAMS_SHORT = re.compile(r"/meet/([^/?#]+)", re.IGNORECASE)
 # A Jitsi room is the URL path's single segment; permissive by design (jitsi accepts nearly any
 # room string) but excludes separators/whitespace so a mangled URL never yields a bogus room.
 _JITSI_ROOM = re.compile(r"^[^/?#\s]+$")
+# ``/call/<token>``, optionally behind a sub-path install prefix and/or ``/index.php``.
+_TALK_CALL_PATH = re.compile(r"^(?:/[^?#\s]*?)?(?:/index\.php)?/call/([A-Za-z0-9]{1,64})/?$")
 # Zoom's own two join paths, on a host that does not say "zoom" — see the hosted-domain branch in
 # ``parse_meeting_url``. Anchored and digit-exact so nothing else can match it.
 _ZOOM_HOSTED_PATH = re.compile(r"^/(?:meeting|j)/(\d{10,11})/?$", re.IGNORECASE)
@@ -69,6 +74,31 @@ def _configured_jitsi_hosts() -> set[str]:
     the calendar (ICS) free-text scan."""
     raw = os.getenv("VEXA_JITSI_HOSTS", "")
     return {h.strip().lower() for h in raw.split(",") if h.strip()}
+
+
+def configured_nextcloud_hosts() -> set[str]:
+    """``VEXA_NEXTCLOUD_HOSTS``: the only hosts the bot's deployment login may be sent to."""
+    raw = os.getenv("VEXA_NEXTCLOUD_HOSTS", "")
+    return {h.strip().lower() for h in raw.split(",") if h.strip()}
+
+
+def nextcloud_talk_token(url: str) -> Optional[str]:
+    """The room token of a Talk call link on a declared host, else ``None``.
+
+    A backslash, user info, or a port not declared as ``host:port`` is refused: Python and the
+    bot's Node can read such a URL as two different hosts."""
+    url = (url or "").strip()
+    parsed = urlparse(url)
+    try:
+        host = (parsed.hostname or "").lower() + (f":{parsed.port}" if parsed.port else "")
+    except ValueError:
+        return None
+    if "\\" in url or "@" in parsed.netloc or parsed.scheme != "https":
+        return None
+    if host not in configured_nextcloud_hosts():
+        return None
+    m = _TALK_CALL_PATH.match(parsed.path)
+    return m.group(1) if m else None
 
 
 def parse_meeting_url(raw: str, *, generic_hosts: bool = True) -> Optional[tuple[str, str]]:
@@ -112,6 +142,11 @@ def parse_meeting_url(raw: str, *, generic_hosts: bool = True) -> Optional[tuple
             short = _TEAMS_SHORT.search(parsed.path)
             if short:
                 return ("teams", short.group(1))
+            return None
+        # Nextcloud Talk: declared hosts only (an operator opt-in, so honoured in every mode).
+        if token := nextcloud_talk_token(value):
+            return ("nextcloud_talk", token)
+        if host in configured_nextcloud_hosts():
             return None
         # Zoom under SOMEBODY ELSE'S hostname — the twin of the MCP link parser's hosted-domain
         # branch, and it must stay in step with it (the two parsers answer the same question on

@@ -8,7 +8,7 @@
       "type": "object",
       "required": ["platform", "native_id"],
       "properties": {
-        "platform": { "type": "string", "enum": ["google_meet", "zoom", "teams", "jitsi", "browser_session", "voice_note", "vexa_call"] },
+        "platform": { "type": "string", "enum": ["google_meet", "zoom", "teams", "jitsi", "nextcloud_talk", "browser_session", "voice_note", "vexa_call"] },
         "native_id": { "type": "string" }
       }
     },

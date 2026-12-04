@@ -1986,7 +1986,7 @@ export default function MeetingDetailPage() {
               {/* Platform & Meeting ID */}
               <div className="flex items-center gap-3">
                 <div className="h-8 w-8 rounded-lg flex items-center justify-center overflow-hidden bg-background">
-                  {currentMeeting.platform === "jitsi" || currentMeeting.platform === "browser_session" ? (
+                  {currentMeeting.platform === "jitsi" || currentMeeting.platform === "nextcloud_talk" || currentMeeting.platform === "browser_session" ? (
                     <Video className="h-5 w-5 text-muted-foreground" aria-label={platformConfig.name} />
                   ) : (
                     <Image

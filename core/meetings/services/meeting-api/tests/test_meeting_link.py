@@ -219,3 +219,21 @@ class TestTeamsThreadIdIsBounded:
         start = time.monotonic()
         assert parse_meeting_url(f"https://teams.microsoft.com/l/meetup-join/{payload}") is None
         assert time.monotonic() - start < 2.0
+
+
+class TestNextcloudTalk:
+    def test_declared_host_call_link(self, monkeypatch):
+        monkeypatch.setenv("VEXA_NEXTCLOUD_HOSTS", "cloud.example.org")
+        assert parse_meeting_url("https://cloud.example.org/call/abc123xy") == ("nextcloud_talk", "abc123xy")
+        assert parse_meeting_url("https://cloud.example.org/index.php/call/abc123xy/") == ("nextcloud_talk", "abc123xy")
+        # Declared hosts are an operator opt-in, so the calendar scan imports them too.
+        got = find_meeting_link("join: https://cloud.example.org/call/abc123xy today")
+        assert got == ("nextcloud_talk", "abc123xy", "https://cloud.example.org/call/abc123xy")
+
+    def test_non_call_path_on_declared_host_is_not_a_meeting(self, monkeypatch):
+        monkeypatch.setenv("VEXA_NEXTCLOUD_HOSTS", "cloud.example.org")
+        assert parse_meeting_url("https://cloud.example.org/apps/files/") is None
+
+    def test_undeclared_host_is_never_talk(self, monkeypatch):
+        monkeypatch.delenv("VEXA_NEXTCLOUD_HOSTS", raising=False)
+        assert parse_meeting_url("https://cloud.example.org/call/abc123xy") is None

@@ -38,7 +38,7 @@ import {
   type Page,
   type BrowserContext,
 } from '@vexa/remote-browser';
-import { getJoinBrowserArgs } from '@vexa/join';
+import { getJoinBrowserArgs, talkTileSelector, talkTileNameSelector } from '@vexa/join';
 import type { RecordingMasterFormat } from '@vexa/recording';
 import { isMixedLanePlatform, isPerTrackLanePlatform, type Invocation } from './config.js';
 import type { BotPipeline } from './pipeline.js';
@@ -749,7 +749,7 @@ export async function startCaptureBridge(
   activity?: RemoteAudioActivityTap,
 ): Promise<() => Promise<void>> {
   const mixed = isMixedLanePlatform(inv.platform);
-  const perTrack = isPerTrackLanePlatform(inv.platform);   // Zoom: per-track through the per-channel lane
+  const perTrack = isPerTrackLanePlatform(inv.platform);   // Zoom + Nextcloud Talk: per-track through the per-channel lane
   const useMix = mixed && !perTrack;                        // Teams/Jitsi: the pyannote mixed lane
   const jitsi = inv.platform === 'jitsi';
   const lane: 'gmeet' | 'mixed' = mixed ? 'mixed' : 'gmeet';
@@ -850,7 +850,7 @@ export async function startCaptureBridge(
   // ── Start the page-side capture (VexaBrowserUtils preferred; production inline fallback). ──
   // The body of this callback runs IN THE BROWSER (Playwright serializes it); DOM globals are
   // reached via globalThis (this file type-checks against the Node lib — no DOM types here).
-  await page.evaluate(async ({ isMixed, isPerTrack, isJitsi, isTeams, isZoom, botName, mainAudioGraceMs, mainAudioSilenceMs, mainAudioEnergyRms }) => {
+  await page.evaluate(async ({ isMixed, isPerTrack, isJitsi, isTeams, isZoom, talkTiles, botName, mainAudioGraceMs, mainAudioSilenceMs, mainAudioEnergyRms }) => {
     const w = (globalThis as any) as Record<string, any>;
     if (isMixed) {
       // Zoom/Teams/Jitsi ride the WebRTC hook (installRemoteAudioHook, installed pre-nav), which mirrors
@@ -880,6 +880,20 @@ export async function startCaptureBridge(
       // NOT written here: an attribution algorithm inside a serialized page closure cannot be tested,
       // diffed against its two siblings, or replayed against a fixture, which is exactly why this lane
       // was the one lane with no offline evidence.
+      if (talkTiles && w.VexaBrowserUtils?.createTileTrackNamer && !w.__vexaTrackNamer) {
+        w.__vexaTrackNamer = w.VexaBrowserUtils.createTileTrackNamer({
+          ...talkTiles,
+          trackOf: (ch: number) => {
+            for (const cap of (w.__vexaTrackCaps?.values() ?? []) as Iterable<any>) {
+              if (cap.ch === ch) return cap.stream.getAudioTracks()[0];
+            }
+          },
+          onBind: (ch: number, name: string): void => {
+            w.logBot?.('[pertrack] bound ch=' + ch + ' → ' + name + ' (tile)');
+            w.__vexaObservation?.('pertrack', { type: 'pertrack-bind', channel: ch, name, source: 'tile', tMs: Date.now() }, Date.now());
+          },
+        });
+      }
       if (!w.__vexaTrackNamer) {
         const makeResolver = w.VexaBrowserUtils?.createTrackNameResolver;
         if (makeResolver) {
@@ -989,7 +1003,7 @@ export async function startCaptureBridge(
               let maxVal = 0;
               for (let i = 0; i < input.length; i++) { const a = Math.abs(input[i]); if (a > maxVal) maxVal = a; }
               if (maxVal <= SILENCE) return;                   // gate silence (as the mix path did)
-              w.__vexaTrackNamer?.markHot(ch, ts, maxVal);     // peak energy → the dominant-slot ranking
+              w.__vexaTrackNamer?.markHot?.(ch, ts, maxVal);    // peak energy → the dominant-slot ranking
               const name = w.__vexaTrackNamer?.resolve(ch, ts);
               const arr = Array.from(input);                   // copy — the input buffer is reused
               // An UNBOUND channel deliberately crosses with NO name, not with its Speaker A/B/C
@@ -1005,7 +1019,7 @@ export async function startCaptureBridge(
             };
             src.connect(proc);
             proc.connect(ctx.destination);                     // pull the processor (it outputs silence)
-            w.__vexaTrackCaps.set(s.id, { ch, src, proc });
+            w.__vexaTrackCaps.set(s.id, { ch, src, proc, stream: s });
             w.logBot?.('[pertrack] capturing ch=' + ch + ' (' + w.__vexaTrackCaps.size + ' track(s))');
             reportPerTrackTopology();
             w.__vexaRemoteAudioReady?.();
@@ -1354,7 +1368,9 @@ export async function startCaptureBridge(
       await w.__vexaGmeetCapture.start();
       await w.__vexaRemoteAudioReady?.();
     }
-  }, { isMixed: mixed, isPerTrack: perTrack, isJitsi: jitsi, isTeams: inv.platform === 'teams', isZoom: inv.platform === 'zoom', botName: inv.botName,
+  }, { isMixed: mixed, isPerTrack: perTrack, isJitsi: jitsi, isTeams: inv.platform === 'teams', isZoom: inv.platform === 'zoom',
+      talkTiles: inv.platform === 'nextcloud_talk' ? { tileSelector: talkTileSelector, nameSelector: talkTileNameSelector } : null,
+      botName: inv.botName,
       // How long the Teams lane waits for the server mix before capturing every track instead.
       mainAudioGraceMs: Number(process.env.VEXA_TEAMS_MAIN_AUDIO_GRACE_MS || 15000),
       // How long a PICKED mix may stay wholly silent before the lane abandons it for every track.
