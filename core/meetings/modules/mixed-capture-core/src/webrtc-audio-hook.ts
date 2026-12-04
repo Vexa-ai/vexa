@@ -59,7 +59,9 @@ export function installRemoteAudioHook(opts: WebRtcAudioHookOptions = {}): boole
   win.__vexaCapturedRemoteAudioStreams = win.__vexaCapturedRemoteAudioStreams || [];
   // Dedup: BOTH addEventListener('track') AND the ontrack-setter wrapper below fire handleTrack for the
   // same RTCTrackEvent, so without this each remote track is mirrored twice (duplicate <audio> elements).
-  win.__vexaMirroredTrackIds = win.__vexaMirroredTrackIds || new Set();
+  // Keyed on the track object, not its id: ids are unique only within one connection, and an SFU
+  // with one connection per participant (Janus) names every participant's track `janus0`.
+  const mirrored = new WeakSet<MediaStreamTrack>();
   // Collect peer connections too (parity with screen-content.ts __vexa_peer_connections).
   win.__vexa_peer_connections = win.__vexa_peer_connections || [];
 
@@ -68,9 +70,14 @@ export function installRemoteAudioHook(opts: WebRtcAudioHookOptions = {}): boole
   const handleTrack = (event: RTCTrackEvent) => {
     try {
       if (!event.track || event.track.kind !== 'audio') return;
-      if (win.__vexaMirroredTrackIds.has(event.track.id)) return;   // already mirrored (both track paths fire)
-      win.__vexaMirroredTrackIds.add(event.track.id);
-      const stream = (event.streams && event.streams[0]) || new MediaStream([event.track]);
+      if (mirrored.has(event.track)) return;   // already mirrored (both track paths fire)
+      mirrored.add(event.track);
+      // Downstream keys captures on stream id, so another stream object reusing an id gets its own
+      // wrapper. A second track of an untaken stream keeps that stream, as before; each track of a
+      // taken stream gets a wrapper of its own.
+      const given = event.streams && event.streams[0];
+      const taken = given && (win.__vexaCapturedRemoteAudioStreams as MediaStream[]).some((s) => s.id === given.id && s !== given);
+      const stream = given && !taken ? given : new MediaStream([event.track]);
 
       const audioEl = document.createElement('audio');
       audioEl.autoplay = true;
