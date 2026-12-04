@@ -86,6 +86,7 @@ import {
   createCsrcPoll,
   installTeamsCodecGuard,
   startInboundCodecWatch,
+  createTileTrackNamer,
 } from ${JSON.stringify(MIXED)};
 import {
   createRecordingTap,
@@ -125,6 +126,7 @@ const VexaBrowserUtils = {
   createCsrcPoll,            // capture-bridge.ts: the transport sensor (RTP contributing sources → transitions)
   installTeamsCodecGuard,    // capture-bridge.ts launchBrowser: Teams calling config never enables a proprietary audio codec
   startInboundCodecWatch,    // capture-bridge.ts Teams lane: logs the negotiated inbound audio codec
+  createTileTrackNamer,      // capture-bridge.ts setupPerTrack: Nextcloud Talk channel ↔ tile name
   // ── recording (all platforms): MediaRecorder → recording.v1 chunks ──
   createRecordingTap,        // capture-bridge.ts: w.VexaBrowserUtils.createRecordingTap
   // ── jitsi lane (dominant-speaker naming hints + chat over the app's own state) ──

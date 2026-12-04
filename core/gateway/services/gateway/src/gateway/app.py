@@ -171,7 +171,7 @@ def undeclared_routes(app: FastAPI, table=None, unscoped=None) -> List[Tuple[str
 _HEX32 = r"^[a-f0-9]{32}$"
 
 MeetingPlatform = Literal["google_meet", "zoom", "teams", "jitsi", "browser_session", "voice_note", "vexa_call",
-                          "discord"]
+                          "discord", "nextcloud_talk"]
 
 # Default sentinel base URL. The DownstreamClient (real httpx or the fake ASGI transport) resolves
 # it; what matters is the PATH the gateway forwards to (verbatim from the route). v0.12 folded

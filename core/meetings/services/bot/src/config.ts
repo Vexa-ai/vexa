@@ -29,7 +29,7 @@ import { settingProblem } from './transcription-language.js';
 
 // 'discord' is here only because the type mirrors invocation.v1: its bot is a service of its own
 // (core/meetings/services/discord-bot).
-export type Platform = 'google_meet' | 'zoom' | 'teams' | 'jitsi' | 'voice_note' | 'vexa_call' | 'discord';
+export type Platform = 'google_meet' | 'zoom' | 'teams' | 'jitsi' | 'voice_note' | 'vexa_call' | 'discord' | 'nextcloud_talk';
 export type TranscriptionTier = 'realtime' | 'deferred';
 
 /** True for platforms that ride the MIXED capture lane (one combined WebRTC audio
@@ -37,7 +37,7 @@ export type TranscriptionTier = 'realtime' | 'deferred';
  *  The ONE predicate the browser hook, the capture bridge, and the pipeline pick
  *  must all agree on — never restate it inline. */
 export function isMixedLanePlatform(p: Platform | string): boolean {
-  return p === 'zoom' || p === 'teams' || p === 'jitsi';
+  return p === 'zoom' || p === 'teams' || p === 'jitsi' || p === 'nextcloud_talk';
 }
 
 /** True for mixed-lane platforms whose per-participant WebRTC streams are confirmed stable
@@ -47,7 +47,8 @@ export function isMixedLanePlatform(p: Platform | string): boolean {
  *  active-speaker SLOT model would defeat per-track, so it is NOT assumed. Both the capture
  *  bridge (which capture) and the pipeline pick (which engine) read THIS one predicate. */
 export function isPerTrackLanePlatform(p: Platform | string): boolean {
-  return p === 'zoom';
+  // Nextcloud Talk's Janus SFU subscribes each participant on its own connection: one stable track each.
+  return p === 'zoom' || p === 'nextcloud_talk';
 }
 
 /** invocation.v1 `VoiceNote`: the note's stream and its limits (present iff platform is voice_note). */

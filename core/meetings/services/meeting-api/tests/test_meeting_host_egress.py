@@ -244,3 +244,23 @@ async def test_the_auto_join_stamps_a_refused_link_and_spawns_nothing():
     assert counters["errors"] == 1 and counters["spawned"] == 0
     assert "internal or private" in repo._meetings[1]["data"]["auto_join_error"]
     assert runtime.specs == []
+
+
+# ── Nextcloud Talk: the operator's declared Nextcloud hosts ─────────────────────────────────────
+
+def test_a_talk_host_must_be_declared_and_still_reach_the_internet(monkeypatch):
+    talk = {"platform": "nextcloud_talk", "native_meeting_id": "abc123xy"}
+    monkeypatch.setenv("VEXA_NEXTCLOUD_HOSTS", "cloud.example.org,jitsi.corp.example")
+    r, runtime = _post({**talk, "meeting_url": "https://cloud.example.org/call/abc123xy"})
+    assert r.status_code == 201, r.text
+    assert meeting_host.check_meeting_url("nextcloud_talk", "https://cloud.example.org/call/abc123xy",
+                                          resolve=_resolve) == [PUBLIC]
+    with pytest.raises(MeetingHostRefused, match="VEXA_NEXTCLOUD_HOSTS"):
+        meeting_host.check_meeting_url("nextcloud_talk", "https://other.example.org/call/abc123xy",
+                                       resolve=_resolve)
+    # Declared, but inside the deployment's network: the operator's allowance still decides.
+    r, runtime = _post({**talk, "meeting_url": "https://jitsi.corp.example/call/abc123xy"})
+    assert r.status_code == 422 and runtime.specs == []
+    monkeypatch.setenv("VEXA_MEETING_HOST_ALLOW", "jitsi.corp.example")
+    r, _ = _post({**talk, "meeting_url": "https://jitsi.corp.example/call/abc123xy"})
+    assert r.status_code == 201, r.text

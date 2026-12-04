@@ -372,3 +372,31 @@ def test_sixteen_digit_teams_meeting_id(host):
     assert result.native_meeting_id == "1234567890123456"
     assert result.teams_base_host == host
     assert result.passcode == "fixture"
+
+
+class TestNextcloudTalk:
+    def test_declared_host_call_link(self, monkeypatch):
+        monkeypatch.setenv("VEXA_NEXTCLOUD_HOSTS", "cloud.example.org")
+        r = parse("https://cloud.example.org/call/abc123xy")
+        assert r.platform == "nextcloud_talk"
+        assert r.native_meeting_id == "abc123xy"
+        assert r.meeting_url == "https://cloud.example.org/call/abc123xy"
+
+    def test_declared_host_wrong_path_or_http_422(self, monkeypatch):
+        monkeypatch.setenv("VEXA_NEXTCLOUD_HOSTS", "cloud.example.org")
+        assert_422("https://cloud.example.org/apps/spreed/", "Nextcloud Talk")
+        assert_422("http://cloud.example.org/call/abc123xy", "Nextcloud Talk")
+
+    def test_host_confusion_422(self, monkeypatch):
+        monkeypatch.setenv("VEXA_NEXTCLOUD_HOSTS", "cloud.example.org")
+        assert_422("https://evil.example\\@cloud.example.org/call/abc123xy", "Nextcloud Talk")
+        assert_422("https://user:pw@cloud.example.org/call/abc123xy", "Nextcloud Talk")
+        assert_422("https://cloud.example.org:8443/call/abc123xy", "Nextcloud Talk")
+
+    def test_declared_port(self, monkeypatch):
+        monkeypatch.setenv("VEXA_NEXTCLOUD_HOSTS", "cloud.example.org:8443")
+        assert parse("https://cloud.example.org:8443/call/abc123xy").native_meeting_id == "abc123xy"
+
+    def test_undeclared_host_is_not_talk(self, monkeypatch):
+        monkeypatch.delenv("VEXA_NEXTCLOUD_HOSTS", raising=False)
+        assert_422("https://cloud.example.org/call/abc123xy", "unknown provider")

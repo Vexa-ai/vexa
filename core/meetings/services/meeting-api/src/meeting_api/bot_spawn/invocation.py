@@ -65,7 +65,7 @@ NO_MEETING_URL_PLATFORMS = frozenset({"discord"})
 
 #: Platforms whose bot is a service of its own rather than the browser bot, and the runtime profile it
 #: runs as. Every other platform runs as :func:`bot_profile` says.
-PLATFORM_PROFILES = {"discord": "discord-bot"}
+PLATFORM_PROFILES = {"discord": "discord-bot", "nextcloud_talk": "nextcloud-talk-bot"}
 
 
 def _conforms(obj: dict, schema: dict, registry: Registry, shape: str) -> None:

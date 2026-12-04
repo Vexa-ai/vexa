@@ -38,7 +38,7 @@ def _conforms_invocation(obj: dict) -> None:
 
 def test_registry_resolves_meeting_bot_and_agent():
     reg = default_registry()
-    assert set(reg.names()) == {"meeting-bot", "agent", "discord-bot"}
+    assert set(reg.names()) == {"meeting-bot", "nextcloud-talk-bot", "agent", "discord-bot"}
     for name in ("meeting-bot", "agent", "discord-bot"):
         runnable = reg.resolve(name)
         assert isinstance(runnable, Runnable)
@@ -117,6 +117,19 @@ def test_meeting_bot_forwards_speaker_stream_tuning(monkeypatch):
         "RECORD_VIDEO": "true",
         "RETAIN_PARTICIPANTS": "true",
     }
+
+
+def test_only_the_talk_bot_carries_the_nextcloud_login(monkeypatch):
+    monkeypatch.setenv("BOT_ALONE_SILENCE_WINDOW_MS", "30000")
+    monkeypatch.setenv("NEXTCLOUD_BOT_USER", "note-taker")
+    monkeypatch.setenv("NEXTCLOUD_BOT_PASSWORD", "app-password")
+    monkeypatch.setenv("VEXA_NEXTCLOUD_HOSTS", "cloud.example.org")
+    reg = default_registry()
+    talk = reg.get("nextcloud-talk-bot")
+    assert talk.locked_env["NEXTCLOUD_BOT_PASSWORD"] == "app-password"
+    assert talk.base_env["BOT_ALONE_SILENCE_WINDOW_MS"] == "30000"
+    assert talk.runnable == reg.get("meeting-bot").runnable
+    assert not any(k.startswith("NEXTCLOUD_") for k in reg.get("meeting-bot").base_env)
 
 
 def test_meeting_bot_env_is_a_valid_invocation():
