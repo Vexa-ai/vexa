@@ -39,5 +39,5 @@ def test_agent_workers_do_not_get_them(monkeypatch):
     monkeypatch.setenv("VEXA_GOOGLE_JOIN_MAX_KNOCKS", "10")
     reg = default_registry()
     for name in reg.names() if hasattr(reg, "names") else []:
-        if name != "meeting-bot":
+        if name not in ("meeting-bot", "nextcloud-talk-bot"):  # the two meeting bots share one tuning
             assert "VEXA_GOOGLE_JOIN_MAX_KNOCKS" not in (reg.get(name).base_env or {})

@@ -485,6 +485,10 @@ services:
       - VEXA_GOOGLE_JOIN_MAX_KNOCKS=${VEXA_GOOGLE_JOIN_MAX_KNOCKS:-}
       - VEXA_GOOGLE_REKNOCK_BACKOFF_MS=${VEXA_GOOGLE_REKNOCK_BACKOFF_MS:-}
       - VEXA_GOOGLE_REKNOCK_WIPE=${VEXA_GOOGLE_REKNOCK_WIPE:-}
+      # Nextcloud Talk login, forwarded to nextcloud_talk bots only (see .env.example).
+      - NEXTCLOUD_BOT_USER=${NEXTCLOUD_BOT_USER:-}
+      - NEXTCLOUD_BOT_PASSWORD=${NEXTCLOUD_BOT_PASSWORD:-}
+      - VEXA_NEXTCLOUD_HOSTS=${VEXA_NEXTCLOUD_HOSTS:-}
       - VEXA_AGENT_SRC_MOUNT=${VEXA_AGENT_SRC_MOUNT:-}
       - REDIS_URL=redis://:${REDIS_PASSWORD:-}@redis:6379/0
       # The deployment's model SUBSCRIPTION file, mounted into each worker for the vendor's own CLI
@@ -988,6 +992,7 @@ services:
       - VEXA_FLOWS_API_KEY=${VEXA_FLOWS_API_KEY:-}
       # Self-hosted Jitsi hostnames (comma-separated) recognized in pasted + calendar links.
       - VEXA_JITSI_HOSTS=${VEXA_JITSI_HOSTS:-}
+      - VEXA_NEXTCLOUD_HOSTS=${VEXA_NEXTCLOUD_HOSTS:-}
       - S3_ENDPOINT=${S3_ENDPOINT:-}
       - S3_ACCESS_KEY=${S3_ACCESS_KEY:-}
       - S3_SECRET_KEY=${S3_SECRET_KEY:-}
@@ -1096,6 +1101,7 @@ services:
       - VEXA_SUBJECT_TICKET_KEYS_DIR=/run/vexa-subject-ticket-verify
       # the door holds a bot dispatch to the meeting a ticket names with meeting-api's link parser
       - VEXA_JITSI_HOSTS=${VEXA_JITSI_HOSTS:-}
+      - VEXA_NEXTCLOUD_HOSTS=${VEXA_NEXTCLOUD_HOSTS:-}
       - LOG_LEVEL=${LOG_LEVEL:-info}
       # fastapi-guard edge layer (edge_guard.py): per-IP throttle + auto-ban at the edge.
       # ON by default with generous limits (owner ruling — protection that ships dark protects
@@ -1780,6 +1786,7 @@ services:
       - LOG_LEVEL=${LOG_LEVEL:-info}
       # Same declared-jitsi-hosts setting meeting-api reads — the two parsers must agree.
       - VEXA_JITSI_HOSTS=${VEXA_JITSI_HOSTS:-}
+      - VEXA_NEXTCLOUD_HOSTS=${VEXA_NEXTCLOUD_HOSTS:-}
       # report_issue ticket sink. Unset (the default) → the tool answers 503 "not configured"
       # and nothing else changes; set the URL to let calling agents file tickets to your webhook.
       #

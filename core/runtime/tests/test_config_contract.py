@@ -31,7 +31,7 @@ def test_declaration_loads_and_is_internally_consistent():
     decl = cp.load_declaration()
     assert decl["service"] == "runtime"
     caps = decl["capabilities"]
-    assert set(caps) == {"scheduler", "bot_spawn", "agent_spawn", "model_inference"}
+    assert set(caps) == {"scheduler", "bot_spawn", "nextcloud_talk", "agent_spawn", "model_inference"}
     # model credentials are ALTERNATIVE paths (subscription mount OR an API-style key)
     assert caps["model_inference"]["mode"] == "any"
     assert caps["model_inference"]["probe"]["kind"] == "file"
@@ -171,7 +171,7 @@ def test_health_carries_capability_rows_additively(monkeypatch):
     caps = body["capabilities"]
     assert caps["scheduler"]["state"] == cp.NOT_CONFIGURED
     assert caps["model_inference"]["state"] == cp.NOT_CONFIGURED
-    assert set(caps) == {"scheduler", "bot_spawn", "agent_spawn", "model_inference"}
+    assert set(caps) == {"scheduler", "bot_spawn", "nextcloud_talk", "agent_spawn", "model_inference"}
 
 
 def test_every_forwarded_worker_setting_is_declared():

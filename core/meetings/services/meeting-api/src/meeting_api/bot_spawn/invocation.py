@@ -10,7 +10,8 @@ ports the CORE of that:
   * ``build_invocation(...)`` — the parent's ``BOT_CONFIG`` as an ``invocation.v1`` ``Invocation``
     (camelCase fields, ``None`` stripped). Validated against the sealed schema before it ships.
   * ``build_workload_spec(...)`` — wrap the invocation as the ONE env var the bot reads
-    (``BOT_CONFIG``) inside a ``runtime.v1`` ``WorkloadSpec`` (``profile="meeting-bot"``), validated
+    (``BOT_CONFIG``) inside a ``runtime.v1`` ``WorkloadSpec`` (``profile="meeting-bot"``, or
+    ``"nextcloud-talk-bot"`` for ``nextcloud_talk``), validated
     against the sealed schema.
 
 continue_meeting / max-bots / join-retry are P3 — NOT here; ``request_bot`` leaves the seam.
@@ -209,8 +210,9 @@ def build_workload_spec(
     avoid_nodes: Optional[list[str]] = None,
 ) -> dict:
     """Wrap ``invocation`` as the bot's ONE config env var (``VEXA_BOT_CONFIG``) inside a ``runtime.v1``
-    ``WorkloadSpec`` (``profile="meeting-bot"``). The bot image resolves from the kernel's profile
-    registry — NOT carried in the spec. Validated against the sealed schema.
+    ``WorkloadSpec`` (``profile="meeting-bot"``, or ``"nextcloud-talk-bot"`` for ``nextcloud_talk``).
+    The bot image resolves from the kernel's profile registry — NOT carried in the spec. Validated
+    against the sealed schema.
 
     The sealed ``invocation.v1`` contract (ADR-0002) names this env var ``VEXA_BOT_CONFIG`` — what the
     carved v0.12 bot (``config.ts``) and the runtime profile read. We ALSO emit the legacy ``BOT_CONFIG``
@@ -222,7 +224,8 @@ def build_workload_spec(
         env.update({k: str(v) for k, v in extra_env.items()})
     spec: dict[str, Any] = {
         "workloadId": workload_id,
-        "profile": "meeting-bot",
+        # Only Talk bots get the runtime profile that carries the Nextcloud login.
+        "profile": "nextcloud-talk-bot" if invocation.get("platform") == "nextcloud_talk" else "meeting-bot",
         "env": env,
     }
     if callback_url:

@@ -154,6 +154,17 @@ def test_profile_base_env_reaches_the_spawn_env():
     assert spawned["BOT_SPEAKER_MAX_BUFFER_SEC"] == "12"   # spec.env wins over base_env
 
 
+def test_profile_locked_env_beats_the_spec_env():
+    from runtime_kernel.profiles import Profile, ProfileRegistry, Runnable
+
+    reg = ProfileRegistry({"bot": Profile(name="bot", runnable=Runnable(image="bot:img"),
+                                          locked_env={"NEXTCLOUD_BOT_USER": "bot"})})
+    be = _FakeBackend()
+    Runtime(backend=be, profiles=reg).create(
+        WorkloadSpec(workloadId="w1", profile="bot", env={"NEXTCLOUD_BOT_USER": "someone-else"}))
+    assert be.envs["w1"]["NEXTCLOUD_BOT_USER"] == "bot"
+
+
 def test_create_touches_across_a_runtime_restart():
     """A fresh kernel (empty handle map) over the same store + substrate re-derives the handle via
     backend.find, sees the workload still running, and touches — no duplicate spawn post-restart."""

@@ -50,7 +50,8 @@ SRC = "transcription_segments"           # the wire every bot publishes to (conf
 GROUP = "agent_copilot"                  # our consumer group — independent of the collector's
                                          # (the name is the redis group's identity; renaming it would
                                          # orphan every in-flight PEL entry on a live deployment)
-_PLATFORM = {"google_meet": "Google Meet", "teams": "Microsoft Teams", "zoom": "Zoom", "jitsi": "Jitsi Meet"}
+_PLATFORM = {"google_meet": "Google Meet", "teams": "Microsoft Teams", "zoom": "Zoom", "jitsi": "Jitsi Meet",
+             "nextcloud_talk": "Nextcloud Talk"}
 _native: dict[str, tuple[str, str]] = {}  # numeric meeting_id → (native_meeting_id, platform), cached
 # Only the meeting_id whose row we actually matched is cached above. A MISS is NOT cached (so it is
 # retried on the next segment — the new meeting's row may not be visible in the gateway list yet),

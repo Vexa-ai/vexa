@@ -1,5 +1,6 @@
 /**
- * @vexa/join — the isolated meeting joining layer (Google Meet + MS Teams + Zoom web client + Jitsi Meet).
+ * @vexa/join — the isolated meeting joining layer (Google Meet + MS Teams + Zoom web client + Jitsi Meet
+ * + Nextcloud Talk).
  *
  * Public surface. Everything below imports only from within this package
  * (verify with `npm run check:isolation`). The embedder supplies a Page and
@@ -26,6 +27,11 @@ import { joinJitsiMeeting, buildJitsiMeetingUrl } from "./jitsi/join";
 import { waitForJitsiMeetingAdmission, checkForJitsiAdmissionSilent } from "./jitsi/admission";
 import { leaveJitsiMeeting } from "./jitsi/leave";
 import { startJitsiRemovalMonitor } from "./jitsi/removal";
+import { joinNextcloudTalkMeeting } from "./nextcloudtalk/join";
+import { waitForNextcloudTalkMeetingAdmission } from "./nextcloudtalk/admission";
+import { leaveNextcloudTalkMeeting } from "./nextcloudtalk/leave";
+import { startNextcloudTalkRemovalMonitor } from "./nextcloudtalk/removal";
+import { talkTileSelector, talkTileNameSelector } from "./nextcloudtalk/selectors";
 import { startDebugView } from "./shared/escalation";
 import { setHooks, type BotConfig, type Hooks, type JoinState } from "./_host";
 import { JOIN_BROWSER_ARGS, getJoinBrowserArgs } from "./browser-args";
@@ -42,7 +48,7 @@ export { startDebugView, setHooks };
 // build on this ONE set (browser-args.ts), so join↔bot flags never drift.
 export { JOIN_BROWSER_ARGS, getJoinBrowserArgs };
 
-export type Platform = "google_meet" | "teams" | "zoom" | "jitsi";
+export type Platform = "google_meet" | "teams" | "zoom" | "jitsi" | "nextcloud_talk";
 
 export interface JoinResult {
   admitted: boolean;
@@ -151,6 +157,11 @@ export async function joinMeeting(page: Page, opts: JoinOptions): Promise<JoinRe
       admitted = await waitForJitsiMeetingAdmission(
         page, botConfig.automaticLeave!.waitingRoomTimeout, botConfig,
       );
+    } else if (platform === "nextcloud_talk") {
+      await joinNextcloudTalkMeeting(page, opts.meetingUrl, botConfig.botName!, botConfig);
+      admitted = await waitForNextcloudTalkMeetingAdmission(
+        page, botConfig.automaticLeave!.waitingRoomTimeout, botConfig,
+      );
     } else if (platform === "google_meet") {
       // Meet can refuse a knock outright ("You can't join this video call"); that refusal is
       // flaky, so knock again within the same lobby budget, waiting longer each time and, for an
@@ -165,7 +176,7 @@ export async function joinMeeting(page: Page, opts: JoinOptions): Promise<JoinRe
       // MEET join flow against whatever URL it was handed — the wrong flow on the wrong site, failing
       // minutes later with misattributed selector errors instead of naming the real problem here.
       throw new Error(
-        `Unsupported platform '${platform}' — this join layer drives google_meet, teams, zoom, jitsi`,
+        `Unsupported platform '${platform}' — this join layer drives google_meet, teams, zoom, jitsi, nextcloud_talk`,
       );
     }
   } catch (e) {
@@ -218,3 +229,6 @@ export {
 export { joinZoomMeeting, buildZoomWebClientUrl, waitForZoomMeetingAdmission, checkForZoomAdmissionSilent, leaveZoomMeeting, dismissZoomPopups, startZoomRemovalMonitor };
 export { stopZoomIncomingVideo, incomingVideoStep, ZOOM_INCOMING_VIDEO_SELECTORS };
 export { joinJitsiMeeting, buildJitsiMeetingUrl, waitForJitsiMeetingAdmission, checkForJitsiAdmissionSilent, leaveJitsiMeeting, startJitsiRemovalMonitor };
+export { joinNextcloudTalkMeeting, waitForNextcloudTalkMeetingAdmission, leaveNextcloudTalkMeeting, startNextcloudTalkRemovalMonitor };
+// The capture bridge names per-track channels from these tiles.
+export { talkTileSelector, talkTileNameSelector };
