@@ -299,6 +299,10 @@ function getS3Env(config: S3Config): Record<string, string> {
     ...process.env as Record<string, string>,
     AWS_ACCESS_KEY_ID: config.s3AccessKey || '',
     AWS_SECRET_ACCESS_KEY: config.s3SecretKey || '',
+    // The aws CLI needs a region. Without one it first asks the EC2 instance-metadata endpoint,
+    // which takes ~12 s off AWS and outlasts the per-file upload timeout. S3-compatible stores
+    // ignore the value; an operator's own AWS_DEFAULT_REGION (or AWS_REGION) still wins.
+    AWS_DEFAULT_REGION: process.env.AWS_DEFAULT_REGION || 'us-east-1',
   };
 }
 

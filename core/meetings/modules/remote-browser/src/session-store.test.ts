@@ -17,6 +17,9 @@
  *     traversal, absolute, backslash and NUL names; SESSION_PROFILE is the contract's profile.
  *  5. IN-MEMORY RESTORE — writeSessionProfile writes profile paths only and refuses a set with one
  *     bad entry (traversal, outside the profile, twice, oversized, symlinked parent) whole.
+ *  6. EVERY aws CALL HAS A REGION — the restore listing and the upload each run with
+ *     AWS_DEFAULT_REGION set (us-east-1 unless the operator set one), so the CLI never stalls on the
+ *     EC2 instance-metadata region lookup off AWS.
  *
  * Same shape as auth.smoke.test.ts (tsx + exit code, no assert lib).
  */
@@ -36,6 +39,7 @@ const work = mkdtempSync(join(tmpdir(), 'session-store-test-'));
 const binDir = join(work, 'bin');
 const logFile = join(work, 'aws-calls.log');
 const listingFile = join(work, 'listing.json');
+const regionFile = join(work, 'aws-regions.log');
 mkdirSync(binDir, { recursive: true });
 
 /** Install the fake `aws` on PATH. 'ok' records + answers the listing; 'fail' records + exits 1. */
@@ -44,6 +48,7 @@ function installFakeAws(mode: 'ok' | 'fail'): void {
     '#!/bin/sh',
     `for a in "$@"; do printf '%s\\n' "$a" >> "${logFile}"; done`,
     `echo '--END--' >> "${logFile}"`,
+    `printf '%s\\n' "\${AWS_DEFAULT_REGION-<unset>}" >> "${regionFile}"`,
     mode === 'fail' ? 'exit 1' : '',
     `if [ "$1" = "s3api" ] && [ -f "${listingFile}" ]; then cat "${listingFile}"; fi`,
     'exit 0',
@@ -270,6 +275,28 @@ try { writeSessionProfile(linkDir, [good[1]]); } catch (e) { linkErr = e; }
 check(linkErr instanceof SessionSyncError, 'a symlinked parent directory refuses the write');
 check(readdirSync(elsewhere).length === 0, 'nothing is written through a symlinked parent');
 for (const d of [memDir, linkDir, elsewhere]) rmSync(d, { recursive: true, force: true });
+
+// ── 6. every aws call carries a region ──────────────────────────────────────
+const regions = (): string[] => (existsSync(regionFile) ? readFileSync(regionFile, 'utf8').split('\n').filter((l) => l) : []);
+const operatorRegion = process.env.AWS_DEFAULT_REGION;
+installFakeAws('ok');
+process.env.PATH = withFakePath;
+for (const [set, expected] of [[undefined, 'us-east-1'], ['eu-west-2', 'eu-west-2']] as const) {
+  if (set === undefined) delete process.env.AWS_DEFAULT_REGION; else process.env.AWS_DEFAULT_REGION = set;
+  rmSync(regionFile, { force: true });
+  const regionDir = mkdtempSync(join(tmpdir(), 'session-store-region-'));
+  syncBrowserDataFromS3(config, regionDir);
+  mkdirSync(join(regionDir, 'Default'), { recursive: true });
+  writeFileSync(join(regionDir, 'Default', 'Cookies'), 'c');
+  syncBrowserDataToS3(config, regionDir);
+  const seen = regions();
+  check(seen.length >= 2, `region: expected at least a listing and an upload, got ${seen.length} aws call(s)`);
+  check(seen.every((r) => r === expected),
+    `region: every aws call must run with AWS_DEFAULT_REGION=${expected}, got ${JSON.stringify(seen)}`);
+  rmSync(regionDir, { recursive: true, force: true });
+}
+if (operatorRegion === undefined) delete process.env.AWS_DEFAULT_REGION; else process.env.AWS_DEFAULT_REGION = operatorRegion;
+process.env.PATH = realPath;
 
 // ── verdict ─────────────────────────────────────────────────────────────────
 for (const d of [work, liveDir, restoreDir, saved]) rmSync(d, { recursive: true, force: true });
