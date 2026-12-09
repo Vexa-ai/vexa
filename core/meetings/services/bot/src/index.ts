@@ -30,6 +30,7 @@ import { createHttpLifecycleSink } from './adapters/lifecycle-http.js';
 import { createRedisTranscriptSink, redisClientFrom } from './adapters/transcript-redis.js';
 import { createRedisActsSource, redisActsClientFrom } from './adapters/acts-redis.js';
 import { createBrowserJoinDriver } from './join-driver.js';
+import { loadJoinModule, type JoinBundleReport } from './join-loader.js';
 import { createBotPipeline, createLivePipeline, createTranscribe, languageControlFrom, serr, type BotPipeline } from './pipeline.js';
 import { languageActHandler, observationOf, summarize, type LanguageObservation } from './transcription-language.js';
 import { createBotRecordingSink } from './recording.js';
@@ -177,9 +178,20 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
 
   // lifecycle.v1: HTTP POST to meeting-api when a callback URL is configured; console-only for
   // self-host (no callback). The HTTP sink retries/backs off and never throws out of emit.
-  const lifecycle: LifecycleSink = inv.meetingApiCallbackUrl
+  const lifecycleSink: LifecycleSink = inv.meetingApiCallbackUrl
     ? createHttpLifecycleSink({ callbackUrl: inv.meetingApiCallbackUrl, token: inv.token })
     : consoleLifecycleSink();
+  // Which @vexa/join runs this launch (join-loader.ts), stamped on every lifecycle.v1 event as
+  // `join_bundle` (additive, like infra_fault): meeting-api keeps it at meetings.data.join_bundle, so a
+  // variant's admitted rate is read against the module that actually ran, fallbacks included.
+  let joinBundleReport: JoinBundleReport | undefined;
+  const lifecycle: LifecycleSink = {
+    ...lifecycleSink,
+    emit: (e) => lifecycleSink.emit(joinBundleReport ? ({ ...e, join_bundle: joinBundleReport } as LifecycleEvent) : e),
+    ...(lifecycleSink.emitReachable
+      ? { emitReachable: (e: LifecycleEvent) => lifecycleSink.emitReachable!(joinBundleReport ? ({ ...e, join_bundle: joinBundleReport } as LifecycleEvent) : e) }
+      : {}),
+  };
 
   // transcript.v1 + acts.v1: redis. Connect LAZILY — constructing the clients does NOT dial
   // redis, so an unreachable broker doesn't crash the composition root; the first publish/
@@ -336,8 +348,13 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
     pipeline = createCallPipeline({ source, engine });
     console.log(`[bot] call: listening in room ${c.room} (cap ${c.maxDurationSec}s)`);
   } else try {
+    // The signed join bundle meeting-api named, verified — or the baked module, with the reason.
+    // Fetched while the browser starts, so a bundle adds no time to the join. Never throws.
+    const loading = loadJoinModule(inv);
     session = await launchBrowser(inv);                                   // L4 (O6/VM)
-    join = withNavigationRefusal(createBrowserJoinDriver(session.page, inv), session.navigation);
+    const joinModule = await loading;
+    joinBundleReport = joinModule.report;
+    join = withNavigationRefusal(createBrowserJoinDriver(session.page, inv, Date.now, joinModule.join), session.navigation);
     botPipeline = createBotPipeline(inv, transcript, {
       // When recording, every STT round-trip is teed to <session>.stt.jsonl (the capture/STT/assembly
       // bisect); every settled one also tells the deaf-lane guard the lane is alive.
