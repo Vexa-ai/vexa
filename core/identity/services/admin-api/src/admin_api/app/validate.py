@@ -149,10 +149,11 @@ class ValidatedIdentity(BaseModel):
     email_verified: bool = False
 
 
-def identity_of(user: User, *, scopes: List[str], is_admin: bool) -> Dict[str, Any]:
-    """The fields of a `ValidatedIdentity` for `user` — only the ones that apply."""
+def identity_of(user: User, *, scopes: List[str], is_admin: bool, plain: bool = False) -> Dict[str, Any]:
+    """The fields of a `ValidatedIdentity` for `user` — only the ones that apply. plain: a brain-connect
+    key, answered as a plain person (never the admin account)."""
     data_blob = user.data if isinstance(user.data, dict) else {}
-    is_account = admin_account.is_admin_account(user.email, data_blob)
+    is_account = False if plain else admin_account.is_admin_account(user.email, data_blob)
     resp: Dict[str, Any] = {
         "user_id": user.id,
         "scopes": scopes,
@@ -401,20 +402,17 @@ async def validate_token(payload: ValidateRequest, request: Request,
     if api_token.expires_at is not None and api_token.expires_at < datetime.utcnow():
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="Token expired")
 
-    # A KEY MADE BY `POST /connect` NEVER CARRIES AN ADMIN'S REACH (app/connect.py): a key of that name
-    # whose person is an admin by any source (users.data.is_admin, VEXA_ADMIN_EMAILS, the admin-account
-    # stamp) is refused, whenever the person became one. It only refuses; nothing else here changes.
+    # A KEY MADE BY `POST /connect` NEVER CARRIES AN ADMIN'S REACH (app/connect.py): its person may be an
+    # admin (founder, 9 Dec 2026: the admin connects too), but the key answers as a plain person — is_admin
+    # False, not the admin account — whatever the row or the deployment says. Its scopes stay bot and tx.
     from .connect import KEY_NAME as CONNECT_KEY_NAME  # noqa: PLC0415
-    if api_token.name == CONNECT_KEY_NAME and (
-            signin_allow.is_admin(user.email, user.data, signin_allow.admin_emails()[0])
-            or admin_account.is_stamped(user.data)):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=INVALID_TOKEN)
+    plain = api_token.name == CONNECT_KEY_NAME
 
     await _stamp_last_used(db, api_token)
 
     scopes = list(api_token.scopes) if api_token.scopes else ["legacy"]
-    is_admin = signin_allow.is_admin(user.email, user.data, signin_allow.admin_emails()[0])
+    is_admin = False if plain else signin_allow.is_admin(user.email, user.data, signin_allow.admin_emails()[0])
     from .sessions import credential_class_of  # noqa: PLC0415
-    resp = identity_of(user, scopes=scopes, is_admin=is_admin)
+    resp = identity_of(user, scopes=scopes, is_admin=is_admin, plain=plain)
     resp["credential_class"] = credential_class_of(api_token)
     return ValidatedIdentity.model_validate(resp)
