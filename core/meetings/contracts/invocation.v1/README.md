@@ -75,6 +75,23 @@ operator's exceptions (meeting-api `VEXA_MEETING_HOST_ALLOW`: exact host names a
 on-prem Jitsi); it is sent only when the operator listed entries, and a bot that predates the field
 refuses an invocation that carries it, so upgrade bots and meeting-api together before setting it.
 
+## Join control: `joinPolicy` and `joinBundle`
+Sent only when meeting-api runs with `VEXA_JOIN_CONTROL=on`; a bot that predates them refuses an
+invocation carrying them, so the bot image ships first.
+
+- `joinPolicy` — every retry and timeout the join module uses (`$defs.JoinPolicy`, per platform).
+  Fields, defaults and bounds are one table, [`join-policy.bounds.json`](join-policy.bounds.json),
+  byte-equal to `modules/join/src/join-policy.bounds.json`; the schema types the fields and the bot
+  holds each value to its bounds (out of bounds keeps the default, named in the log). Absent, the bot
+  builds it from the legacy `VEXA_GOOGLE_*` env.
+- `joinBundle` — a signed `@vexa/join` bundle to run instead of the baked one: `version`, `sha256`,
+  `url` (presigned, read once at start), `signature` (Ed25519, base64, over
+  `join-bundle.v1\n<sha256>\n<version>\n<api>`), `keyId` (must be a key baked into the bot image),
+  `api`. Any check that fails runs the baked module; the bot reports which ran and why on every
+  lifecycle event (`join_bundle`, kept at `meetings.data.join_bundle`).
+
+See `modules/join/README.md` (Hot join control) for the rollout that chooses both.
+
 ## Shape
 `Invocation` (`$defs`): required `platform · meetingUrl · botName · redisUrl`; everything else optional.
 `automaticLeave` defaults the three timeouts. No tenancy fields (deferred, ADR-0003).

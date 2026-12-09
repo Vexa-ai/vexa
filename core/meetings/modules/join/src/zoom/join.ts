@@ -1,6 +1,6 @@
 import { AdmissionError } from '../shared/admission';
 import { Page } from "playwright";
-import { log, callJoiningCallback } from "../_host";
+import { log, callJoiningCallback, joinPolicy } from "../_host";
 import { BotConfig } from "../_host";
 import {
   zoomNameInputSelector,
@@ -91,7 +91,6 @@ export function buildZoomWebClientUrl(meetingUrl: string): string {
 }
 
 const HOST_NOT_STARTED_RETRY_INTERVAL_MS = 15000;
-const HOST_NOT_STARTED_MAX_WAIT_MS = 10 * 60 * 1000; // 10 minutes
 const ZOOM_PREJOIN_POLL_MS = 500;
 
 /** Reason codes that lead a typed pre-join failure's message (they ride into the run's last_error). */
@@ -157,7 +156,7 @@ export async function joinZoomMeeting(
     }
 
     if (state.kind === 'host_not_started') {
-      if (Date.now() - startTime >= HOST_NOT_STARTED_MAX_WAIT_MS) {
+      if (Date.now() - startTime >= joinPolicy().zoom.hostNotStartedMaxWaitMs) {
         throw new Error('[Zoom Web] Host did not start the meeting within the wait timeout');
       }
       log(`[Zoom Web] Host not started yet (title="${snapshot?.title}"). Retrying in ${HOST_NOT_STARTED_RETRY_INTERVAL_MS / 1000}s...`);
@@ -171,13 +170,13 @@ export async function joinZoomMeeting(
     if (state.kind === 'hold') {
       // The page reloads itself; waiting is the whole job. The name clock starts over once it leaves.
       if (state.headline !== lastHeadline) {
-        log(`[Zoom Web] Zoom is holding the join on a self-refreshing page ("${state.headline}") — waiting for it to open (up to ${HOST_NOT_STARTED_MAX_WAIT_MS / 60000} min)`);
+        log(`[Zoom Web] Zoom is holding the join on a self-refreshing page ("${state.headline}") — waiting for it to open (up to ${joinPolicy().zoom.hostNotStartedMaxWaitMs / 60000} min)`);
         lastHeadline = state.headline;
       }
-      if (Date.now() - startTime >= HOST_NOT_STARTED_MAX_WAIT_MS) {
+      if (Date.now() - startTime >= joinPolicy().zoom.hostNotStartedMaxWaitMs) {
         // Host-side: the host's account stayed in another meeting for the whole wait. Same outcome as
         // a waiting room nobody answered (transient, a legitimate retry later).
-        throw new AdmissionError('lobby_timeout', `[Zoom Web] ${ZOOM_PREJOIN_HELD}: Zoom held the join for ${HOST_NOT_STARTED_MAX_WAIT_MS / 60000} min on "${state.headline}"; ${describeZoomPreJoin(snapshot)}`);
+        throw new AdmissionError('lobby_timeout', `[Zoom Web] ${ZOOM_PREJOIN_HELD}: Zoom held the join for ${joinPolicy().zoom.hostNotStartedMaxWaitMs / 60000} min on "${state.headline}"; ${describeZoomPreJoin(snapshot)}`);
       }
       nameDeadline = Date.now() + nameInputTimeoutMs;
       continue;
@@ -221,7 +220,8 @@ export async function joinZoomMeeting(
   // never creates <audio> elements for other participants and an embedder's
   // capture pipeline gets no audio data. Recorder bots mute their mic in preview
   // (below) so they don't transmit, but they still need to join audio to RECEIVE.
-  for (let attempt = 0; attempt < 3; attempt++) {
+  const permissionDialogTries = joinPolicy().zoom.permissionDialogTries;
+  for (let attempt = 0; attempt < permissionDialogTries; attempt++) {
     try {
       // Click "Allow" to grant audio permission (needed to receive meeting audio)
       const allowBtn = page.locator('button:has-text("Allow")').first();
