@@ -342,39 +342,38 @@ def _user_row(pg_url, uid):
     return _rows(pg_url, "SELECT email, data::text FROM users WHERE id = :u", u=uid)[0]
 
 
-def test_an_admin_named_by_the_deployment_is_refused_and_nothing_is_created(client, pg_url, monkeypatch):
+def _plain(client, key):
+    v = client.post("/internal/validate", headers={"X-Internal-Secret": INTERNAL_SECRET}, json={"token": key})
+    assert v.status_code == 200, v.text
+    return v.json()
+
+
+def test_an_admin_named_by_the_deployment_connects_and_the_key_is_plain(client, pg_url, monkeypatch):
+    """Founder, 9 Dec 2026: the admin connects too. The key answers as a plain person."""
     monkeypatch.setenv("VEXA_ADMIN_EMAILS", EMAIL)
     r = connect(client)
-    assert r.status_code == 403 and r.json()["detail"] == connect_mod.ADMIN_REFUSED
-    assert _users(pg_url) == []
-    assert _rows(pg_url, "SELECT id FROM api_tokens") == []
+    assert r.status_code == 200, r.text
+    v = _plain(client, r.json()["key"])
+    assert v["is_admin"] is False and v["admin_account"] is False and sorted(v["scopes"]) == ["bot", "tx"]
 
 
-def test_a_user_with_the_admin_role_is_refused_and_unchanged(client, pg_url):
+def test_a_user_with_the_admin_role_connects_and_the_key_is_plain(client, pg_url):
     uid = client.post("/admin/users", headers=_admin(), json={"email": EMAIL}).json()["id"]
     _rows_exec(pg_url, "UPDATE users SET data = data || '{\"is_admin\": true}'::jsonb WHERE id = :u", u=uid)
-    before = _user_row(pg_url, uid)
     r = connect(client)
-    assert r.status_code == 403 and r.json()["detail"] == connect_mod.ADMIN_REFUSED
-    assert _user_row(pg_url, uid) == before, "no binding, nothing about the admin changes"
-    assert _keys(pg_url, uid) == []
+    assert r.status_code == 200 and r.json()["user_id"] == uid, r.text
+    assert len(_keys(pg_url, uid)) == 1
+    assert _plain(client, r.json()["key"])["is_admin"] is False
 
 
-def test_the_admin_account_is_refused_and_unchanged(client, pg_url):
+def test_the_admin_account_connects_and_the_key_is_plain(client, pg_url):
     uid = client.post("/admin/users", headers=_admin(), json={"email": EMAIL}).json()["id"]
     stamp = json.dumps({admin_account.ACCOUNT_FIELD: admin_account.ACCOUNT_ADMIN})
     _rows_exec(pg_url, "UPDATE users SET data = data || CAST(:s AS jsonb) WHERE id = :u", s=stamp, u=uid)
-    before = _user_row(pg_url, uid)
     r = connect(client)
-    assert r.status_code == 403
-    assert _user_row(pg_url, uid) == before and _keys(pg_url, uid) == []
-
-
-def test_an_address_named_as_the_admin_account_is_not_created_by_connect(client, pg_url, monkeypatch):
-    monkeypatch.setenv("VEXA_ADMIN_ACCOUNT", EMAIL)
-    r = connect(client)
-    assert r.status_code == 403 and r.json()["detail"] == connect_mod.ADMIN_REFUSED
-    assert _users(pg_url) == []
+    assert r.status_code == 200, r.text
+    v = _plain(client, r.json()["key"])
+    assert v["is_admin"] is False and v["admin_account"] is False
 
 
 def _rows_exec(pg_url, sql, **params):

@@ -1,11 +1,9 @@
-"""/internal/validate refuses a `brain-connect` key whose person is an admin (card 7, design rev 9).
+"""/internal/validate answers a `brain-connect` key as a plain person, whoever its person is.
 
-`POST /connect` (app/connect.py) refuses an admin when it issues the key. A person can still become an
-admin afterwards, by any of the three sources identity decides admin from: `users.data.is_admin`,
-`VEXA_ADMIN_EMAILS`, the admin-account stamp. So the token check refuses a key named
-`connect.KEY_NAME` for such a person with 401, early, whenever the person became one. Nothing else
-moves: their other keys, and a non-admin's `brain-connect` key, validate exactly as before. The gateway
-asks this check on every request (no cache), so its answer is the gateway's for every keyed route.
+Founder, 9 Dec 2026: an admin connects too (`POST /connect`, app/connect.py). The key made there never
+carries an admin's reach: whatever `users.data.is_admin`, `VEXA_ADMIN_EMAILS` or the admin-account stamp
+say, the key validates with is_admin False and admin_account False, scopes bot and tx. The person's other
+keys are unchanged. The gateway asks this check on every request (no cache).
 """
 from __future__ import annotations
 
@@ -54,43 +52,37 @@ def test_a_non_admins_brain_connect_key_validates_as_before(client):
     assert v.status_code == 200 and v.json()["user_id"] == uid and v.json()["is_admin"] is False
 
 
-def test_the_admin_role_refuses_the_brain_connect_key_only(client, pg_url):
+def _is_plain(v):
+    return v.status_code == 200 and v.json()["is_admin"] is False and v.json()["admin_account"] is False
+
+
+def test_the_admin_role_leaves_the_brain_connect_key_plain(client, pg_url):
     uid, key = _connected(client)
     other = _other_key(client, uid)
     _exec(pg_url, "UPDATE users SET data = data || '{\"is_admin\": true}'::jsonb WHERE id = :u", u=uid)
-    assert _validate(client, key).status_code == 401
+    assert _is_plain(_validate(client, key))
     v = _validate(client, other)
     assert v.status_code == 200 and v.json()["is_admin"] is True, "the admin's other keys are unchanged"
 
 
-def test_an_admin_named_by_the_deployment_has_the_brain_connect_key_refused(client, monkeypatch):
+def test_an_admin_named_by_the_deployment_has_a_plain_brain_connect_key(client, monkeypatch):
     uid, key = _connected(client)
     other = _other_key(client, uid)
     monkeypatch.setenv("VEXA_ADMIN_EMAILS", EMAIL)
-    assert _validate(client, key).status_code == 401
-    assert _validate(client, other).status_code == 200
-    monkeypatch.delenv("VEXA_ADMIN_EMAILS")
-    assert _validate(client, key).status_code == 200, "decided per request, from the person as they are now"
+    assert _is_plain(_validate(client, key))
+    assert _validate(client, other).json()["is_admin"] is True
 
 
-def test_the_admin_account_stamp_refuses_the_brain_connect_key(client, pg_url):
+def test_the_admin_account_stamp_leaves_the_brain_connect_key_plain(client, pg_url):
     uid, key = _connected(client)
-    other = _other_key(client, uid)
     stamp = json.dumps({admin_account.ACCOUNT_FIELD: admin_account.ACCOUNT_ADMIN})
     _exec(pg_url, "UPDATE users SET data = data || CAST(:s AS jsonb) WHERE id = :u", s=stamp, u=uid)
-    assert _validate(client, key).status_code == 401
-    assert _validate(client, other).status_code == 200
+    assert _is_plain(_validate(client, key))
 
 
-def test_a_key_a_person_names_brain_connect_themselves_only_refuses_more(client, pg_url):
-    """The terminal's token surface lets a person name a key anything not reserved. A key they name
-    `brain-connect` is held to the same rule: refused while they are an admin, unchanged otherwise."""
-    ordinary = client.post("/admin/users", headers=_admin(), json={"email": "bo@corp.example"}).json()["id"]
-    own = _other_key(client, ordinary, name=connect_mod.KEY_NAME)
-    assert _validate(client, own).status_code == 200
+def test_a_key_a_person_names_brain_connect_themselves_is_plain_too(client, pg_url):
     admin = client.post("/admin/users", headers=_admin(), json={"email": "cy@corp.example"}).json()["id"]
     _exec(pg_url, "UPDATE users SET data = data || '{\"is_admin\": true}'::jsonb WHERE id = :u", u=admin)
-    named = _other_key(client, admin, name=connect_mod.KEY_NAME)
-    assert _validate(client, named).status_code == 401
-    assert _validate(client, _other_key(client, admin, name="Brain-Connect")).status_code == 200, \
-        "the exact name only; any other name validates as before"
+    assert _is_plain(_validate(client, _other_key(client, admin, name=connect_mod.KEY_NAME)))
+    assert _validate(client, _other_key(client, admin, name="Brain-Connect")).json()["is_admin"] is True, \
+        "the exact name only"

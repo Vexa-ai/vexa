@@ -20,12 +20,11 @@ THE STEPS, in order; nothing is written before step 4:
      401), then a cap for each token subject (fails closed: 503).
   3. the admission rule every sign-in door asks (`signin_allow.decide`, through main.py's
      `_admission`). Refused: 403, and no user is made.
-  4. NO ADMIN. An address `VEXA_ADMIN_EMAILS` or `VEXA_ADMIN_ACCOUNT` names is refused (403) before
-     anything is created; then find the user by address (case folded, oldest first) or create one —
-     main.py's `create_user`, the one point a person enters, where two creates at once end as one
-     user on `users.email` — and a user who is an admin (`users.data.is_admin`) or carries the admin
-     account stamp is refused (403) under the row's lock, before anything about them changes. The
-     same three sources `/internal/validate` decides admin from, decided per user.
+  4. find the user by address (case folded, oldest first) or create one — main.py's `create_user`,
+     the one point a person enters, where two creates at once end as one user on `users.email`. An
+     admin connects too (founder, 9 Dec 2026); the key made here never carries an admin's reach:
+     `/internal/validate` answers a brain-connect key as a plain person (is_admin False, never the
+     admin account), whatever the row or the deployment says.
   5. bind the provider subject (`provider_subjects.bind`), under the user row's lock. Bound to another
      subject: 409, and nothing changes.
   6. end this user's earlier key named KEY_NAME and issue a new one, in the same transaction and
@@ -50,7 +49,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import obs
 from ..schema.models import APIToken, User
-from . import admin_account
 from . import idp_tokens
 from . import provider_subjects
 from . import signin_allow
@@ -70,9 +68,6 @@ RATE_WINDOW_SEC = 600
 RATE_PREFIX = "vexa:rate:connect:"
 #: A spent ID token: ``USED_PREFIX + sha256(token)``, kept until the token would have expired anyway.
 USED_PREFIX = "vexa:connect:used:"
-
-#: Why an admin is refused: a key made from a sign-in elsewhere never carries the admin's reach.
-ADMIN_REFUSED = "an administrator cannot connect"
 
 #: The longest name kept from the token (`users.name` is 100 characters).
 NAME_MAX = 100
@@ -173,11 +168,8 @@ def build_router(*, find_or_create: FindOrCreate, admission: Admission, load_use
         if not admitted:
             raise HTTPException(status.HTTP_403_FORBIDDEN, detail=why)
 
-        # 4 · no admin: an address the deployment names as an admin or as the admin account is refused
-        #     before anything is created (create_user would stamp a new admin account).
-        admins = signin_allow.admin_emails()[0]
-        if email in set(admins) or email in set(admin_account.designated()[0]):
-            raise HTTPException(status.HTTP_403_FORBIDDEN, detail=ADMIN_REFUSED)
+        # 4 · an admin connects too (founder, 9 Dec 2026). The key made below never carries an admin's
+        #     reach: /internal/validate answers a brain-connect key as a plain person (validate.py).
         raw_name = claims.get("name")
         name = (raw_name.strip()[:NAME_MAX] or None) if isinstance(raw_name, str) else None
         user_id = await find_or_create(email, name, db)
@@ -185,9 +177,6 @@ def build_router(*, find_or_create: FindOrCreate, admission: Admission, load_use
         # 5 · bind the provider subject, under the user row's lock (held through step 6).
         user = await load_user(str(user_id), db, for_update=True)
         data = user.data if isinstance(user.data, dict) else {}
-        if signin_allow.is_admin(user.email, data, admins) or admin_account.is_stamped(data):
-            await db.rollback()
-            raise HTTPException(status.HTTP_403_FORBIDDEN, detail=ADMIN_REFUSED)
         try:
             new_data, bound = provider_subjects.bind(data, subject)
         except provider_subjects.Mismatch as m:
