@@ -246,22 +246,21 @@ export async function waitForAnySelector(
   throw new Error(await describeSelectorMiss(page, selectors, timeoutMs, label, labels));
 }
 
-/** Page-side: whether «Continue as guest» was pressed on this page load. A navigation starts a new
- *  window, so a re-knock (which loads the meeting again on the same Page) starts unmarked. */
-export const guestStepPressedOnThisLoad = (): boolean => (window as any).__vexaGuestStepPressed === true;
-/** Page-side: mark this page load's guest step as pressed. */
-export const markGuestStepPressedOnThisLoad = (): void => { (window as any).__vexaGuestStepPressed = true; };
+/** One knock's guest-step state: «Continue as guest» is pressed at most once per knock. */
+export interface GuestStepKnock { pressed: boolean }
 
-/** Press «Continue as guest» when, and only when, the guest step is on screen. At most once per page
- *  load: the mark lives in the page's window, so every knock (a new load) gets its own press. */
+/** Press «Continue as guest» when, and only when, the guest step is on screen, at most once per knock.
+ *  Each knock (each joinGoogleMeeting call) passes its own GuestStepKnock, so a re-knock on the same
+ *  Page gets its own press. */
 export async function pressContinueAsGuestIfPresent(
   page: Page,
-  click: (handle: ElementHandle<Element>, label: string) => Promise<void>
+  click: (handle: ElementHandle<Element>, label: string) => Promise<void>,
+  knock: GuestStepKnock
 ): Promise<boolean> {
+  if (knock.pressed) return false;
   const hit = await firstVisibleSelector(page, googleContinueAsGuestSelectors);
   if (!hit) return false;
-  if (await page.evaluate(guestStepPressedOnThisLoad).catch(() => false)) return false;
-  await page.evaluate(markGuestStepPressedOnThisLoad).catch(() => { /* a load in flight: the next poll sees it */ });
+  knock.pressed = true;
   try {
     await click(hit.handle, "continue_as_guest");
   } catch (e) {
@@ -501,6 +500,7 @@ export async function joinGoogleMeeting(
     log("Attempting to find name input field...");
 
     const refusedAtName = refused("lobby, name input");
+    const guestStep: GuestStepKnock = { pressed: false };
     const { handle: nameHandle, selector: nameFieldSelector } = await waitForAnySelector(
       page,
       googleNameInputSelectors,
@@ -508,7 +508,7 @@ export async function joinGoogleMeeting(
       "name input",
       async () => {
         await refusedAtName();
-        await pressContinueAsGuestIfPresent(page, clickHandle);
+        await pressContinueAsGuestIfPresent(page, clickHandle, guestStep);
       },
       true
     );
