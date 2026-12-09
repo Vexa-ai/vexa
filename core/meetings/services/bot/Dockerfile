@@ -23,6 +23,15 @@
 # ==============================================================================
 
 # ------------------------------------------------------------------------------
+# The Ed25519 keys this image accepts a hot-loaded @vexa/join bundle signed by
+# (src/join-loader.ts). The repository's file is the production list. A non-prod
+# build (a dev stand) may bring its own without touching the tree:
+#   docker build --build-context joinkeys=<dir holding join-bundle-keys.json> …
+# ------------------------------------------------------------------------------
+FROM scratch AS joinkeys
+COPY core/meetings/services/bot/join-bundle-keys.json /join-bundle-keys.json
+
+# ------------------------------------------------------------------------------
 # Stage 1: builder — install + build the workspace slice @vexa/bot depends on.
 # ------------------------------------------------------------------------------
 FROM vexa/meet-join-env:dev AS builder
@@ -162,6 +171,7 @@ WORKDIR /app
 # in runtime. The bot is run from its package dir so its relative schema-path
 # (src→../../../contracts/invocation.v1) and pnpm-linked deps resolve.
 COPY --from=builder /build /app
+COPY --from=joinkeys /join-bundle-keys.json /app/core/meetings/services/bot/join-bundle-keys.json
 
 # The page-side capture bundle, at the EXACT path capture-bridge.ts injects via
 # addInitScript: BROWSER_UTILS_PATH = '/app/browser-utils.global.js'. It is already
