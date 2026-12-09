@@ -161,6 +161,55 @@ The bot is capturing audio, but transcription isn't configured — or the bot wa
 - A stale bot key shows up as `native_resolve:{ok:false,kind:"unauthorized"}` on
   `GET /api/meeting/relay-health` rather than as silent dead air.
 
+## Teams bot is admitted but hears nothing
+
+The bot is in the Teams call, sees who is speaking, but the transcript stays empty and the capture
+reports `main-audio-silent`. Teams can ask the browser to carry a call's audio in Microsoft's own
+codecs (SATIN/MUCH, negotiated as `audio/L16`), which only Teams' own page can decode; the bot's
+capture then receives packets but no sound. The bot keeps every Teams call on Opus, so this should
+not happen; its log says which codec each call actually used.
+
+- Read the bot's `[TeamsCodec]` lines. `inbound audio/opus … — decoding` means audio is arriving.
+  `calling config …: disabled …audioWasmCodec (SatinFB) — the call stays on Opus` means Teams asked
+  for its own codec and the bot declined it.
+- `WARNING inbound audio is audio/L16 with 0 decoded samples` means a call reached the bot in Teams' own codec anyway. File an
+  issue with that line and the `guard: N config(s) seen, M rewritten` counters from the same log.
+- `no calling config passed the guard on this page` means Teams fetched its calling configuration in a
+  way the bot did not see. Include that line in the issue too.
+
+### How it works
+
+- **Guard.** Before any Teams script runs, every frame of the bot's page wraps `fetch`. Only responses
+  to Teams' calling configuration (`/config/v<N>/…`) are read. Every `audioWasmCodec` block that is
+  enabled is switched off, and the page gets a copy of the response with the same status, headers and
+  URL. Any other request, a non-200 answer, or anything that fails to parse passes through unchanged.
+  The guard is `installTeamsCodecGuard` in `@vexa/mixed-capture-core`, bundled into the bot's browser
+  utilities and installed by `capture-bridge.ts` on Teams only.
+- **Codec watch.** Once the bot is in the call, `startInboundCodecWatch` reads the page's WebRTC
+  statistics at 20 s, 60 s and then every 2 minutes. It logs the inbound audio codec, packets and
+  decoded samples when they change, and emits a `teams-codec` observation.
+- **Data.** The guard owns nothing: it edits a response in flight and keeps counters on the page. The
+  watch only reads statistics. No new configuration key.
+
+### Why it complies
+
+- **P5, adapt at the boundary someone else owns.** Teams' calling configuration is corrected where it
+  enters the page, inside the browser capture brick, not in the transcription pipeline. Ungated:
+  reviewed.
+- **P6, one front door.** The guard and the watch are exported from `@vexa/mixed-capture-core`'s
+  `index`; the bot reaches them only through the browser bundle. Gates: `gate:exports`, `gate:isolation`.
+- **P18, fail loud and attributable.** A call still on Teams' own codec is a `WARNING` line naming the
+  codec and the guard's counters, plus a `teams-codec` observation. Tests:
+  `teams-codec-guard.test.ts` (40 checks) and `teams-codec-guard.boundary.test.ts` (real Chromium:
+  iframes, gzip, untouched requests, the codec watch over a live Opus loopback). Both run in
+  `gate:node`; the boundary test skips loudly where Chromium is unavailable.
+- **P19, proven at the altitude of the claim.** Witnessed live in a Teams meeting where Teams served
+  the SATIN configuration: the guard disabled it, and the bot decoded Opus and transcribed the speaker.
+- **P17.** No new dependency.
+- **Security model.** The guard reads only the calling-configuration responses of the bot's own
+  page. It sends nothing and adds no request. Its log carries the configuration path and the codec
+  name, never a query string, header or body. A failure anywhere returns Teams' original response.
+
 ## Transcript covers only part of the meeting
 
 The bot was in the meeting and some lines arrived, but long stretches of speech are missing. The
