@@ -17,13 +17,22 @@ constraints learned the hard way in the extension's offscreen document). `instal
 patches `RTCPeerConnection` so each remote participant's audio track is mirrored into a hidden
 `<audio data-vexa-injected>` element, exposing per-participant streams that Zoom/Teams hide in the DOM.
 
+`installTeamsCodecGuard` keeps a Teams call on Opus: it wraps `fetch` at document start and, in
+every 200 response from Teams' calling config (`/config/v<N>/`), switches off each enabled
+`audioWasmCodec` block. Left on, that block moves the call to Microsoft's own codecs (SATIN/MUCH,
+SDP `audio/L16`), which Teams decodes itself through insertable streams — the native remote track
+then carries packets and no samples, and the mixed lane records silence (#2084). Every other request
+is untouched; any failure while rewriting hands Teams the original response. `startInboundCodecWatch`
+reads `getStats()` on the hooked peer connections and logs the negotiated inbound codec with a verdict
+(`decoding` · `proprietary-codec` · `no-samples` · `no-inbound-audio`) — observation only.
+
 **Two hosts, one brick** — the [extension](../../../clients/)'s offscreen document and the
 [bot](../../services/) container both consume this; same shape as the other capture bricks.
 Recording (the mix → `recording.v1`) is a separate concern, not here.
 
 ## Surface
-`createMixedAudioCapture` · `installRemoteAudioHook` (+ types `MixedAudioCapture`,
-`MixedAudioOptions`). Front door: [`src/index.ts`](src/index.ts).
+`createMixedAudioCapture` · `installRemoteAudioHook` · `installTeamsCodecGuard` ·
+`startInboundCodecWatch` (+ types `MixedAudioCapture`, `MixedAudioOptions`, `InboundCodecObservation`). Front door: [`src/index.ts`](src/index.ts).
 
 ## Verify
 `pnpm --filter @vexa/mixed-capture-core run build` — `tsc` clean. The DOM capture itself
