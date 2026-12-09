@@ -80,3 +80,14 @@ refuses an invocation that carries it, so upgrade bots and meeting-api together 
 `automaticLeave` defaults the three timeouts. No tenancy fields (deferred, ADR-0003).
 
 Goldens (`Invocation.<case>.json`) validated by `gate:schema`.
+
+## The join module: `joinBundle`
+Present when meeting-api's join-bundle rollout (`VEXA_JOIN_BUNDLE_PREFIX`) picks a signed build of
+`@vexa/join` for this bot: `{id, url, sha256, sig}`, the URL a short-lived presigned GET. The bot runs
+it instead of its image's join only if the URL is under a prefix its image trusts, the bytes hash to
+`sha256`, `sig` (ed25519 over `vexa-join-bundle.v1\n<sha256>\n`) verifies under a key baked into the
+image, and its `JOIN_API_VERSION` matches. Any failure runs the image's own join; either way every
+lifecycle.v1 event then carries `join_bundle` (`version`: the bundle id or `baked-in`, and
+`fallback_reason` when a requested bundle was refused), stored at `meeting.data.join_bundle`. A bot
+that predates the field refuses an invocation that carries it, so a deployment turns the rollout on
+only with a bot image that knows it. The whole loop is in the join module's README (Hot updates).

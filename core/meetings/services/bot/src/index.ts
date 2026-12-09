@@ -30,6 +30,7 @@ import { createHttpLifecycleSink } from './adapters/lifecycle-http.js';
 import { createRedisTranscriptSink, redisClientFrom } from './adapters/transcript-redis.js';
 import { createRedisActsSource, redisActsClientFrom } from './adapters/acts-redis.js';
 import { createBrowserJoinDriver } from './join-driver.js';
+import { loadJoinModule, prefixesFromEnv, withJoinBundleReport, type JoinBundleReport } from './join-module.js';
 import { createBotPipeline, createLivePipeline, createTranscribe, languageControlFrom, serr, type BotPipeline } from './pipeline.js';
 import { languageActHandler, observationOf, summarize, type LanguageObservation } from './transcription-language.js';
 import { createBotRecordingSink } from './recording.js';
@@ -177,9 +178,20 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
 
   // lifecycle.v1: HTTP POST to meeting-api when a callback URL is configured; console-only for
   // self-host (no callback). The HTTP sink retries/backs off and never throws out of emit.
-  const lifecycle: LifecycleSink = inv.meetingApiCallbackUrl
+  const lifecycleSink: LifecycleSink = inv.meetingApiCallbackUrl
     ? createHttpLifecycleSink({ callbackUrl: inv.meetingApiCallbackUrl, token: inv.token })
     : consoleLifecycleSink();
+
+  // The join module this run uses (join-module.ts): the image's own, or the signed bundle the
+  // invocation names, loaded while the browser launches. Every lifecycle event carries which one
+  // ran (and why a requested bundle was refused) once that is known.
+  let joinReport: JoinBundleReport | undefined;
+  const pageless = inv.platform === 'voice_note' || inv.platform === 'vexa_call';
+  const joinLoad = loadJoinModule(pageless ? undefined : inv.joinBundle, {
+    imageVersion: env.VEXA_IMAGE_VERSION,
+    extraPrefixes: prefixesFromEnv(env),
+  }).then((loaded) => { joinReport = loaded.report; return loaded; });
+  const lifecycle = withJoinBundleReport(lifecycleSink, () => joinReport);
 
   // transcript.v1 + acts.v1: redis. Connect LAZILY — constructing the clients does NOT dial
   // redis, so an unreachable broker doesn't crash the composition root; the first publish/
@@ -337,7 +349,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
     console.log(`[bot] call: listening in room ${c.room} (cap ${c.maxDurationSec}s)`);
   } else try {
     session = await launchBrowser(inv);                                   // L4 (O6/VM)
-    join = withNavigationRefusal(createBrowserJoinDriver(session.page, inv), session.navigation);
+    join = withNavigationRefusal(createBrowserJoinDriver(session.page, inv, Date.now, (await joinLoad).mod), session.navigation);
     botPipeline = createBotPipeline(inv, transcript, {
       // When recording, every STT round-trip is teed to <session>.stt.jsonl (the capture/STT/assembly
       // bisect); every settled one also tells the deaf-lane guard the lane is alive.

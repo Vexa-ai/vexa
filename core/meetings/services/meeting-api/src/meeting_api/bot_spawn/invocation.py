@@ -119,6 +119,7 @@ def build_invocation(
     call: Optional[dict] = None,
     session_restore_url: Optional[str] = None,
     meeting_host_allow: Optional[list[str]] = None,
+    join_bundle: Optional[dict] = None,
 ) -> dict:
     """Assemble the bot's ``invocation.v1`` Invocation (the parent's ``BOT_CONFIG``).
 
@@ -193,6 +194,10 @@ def build_invocation(
         # and networks the bot's navigation guard admits. Absent: every navigation must reach a
         # public address.
         "meetingHostAllow": list(meeting_host_allow) if meeting_host_allow else None,
+        # The signed join bundle a rollout rule picked for this bot (bot_spawn/join_bundle.py); the
+        # bot verifies it against a key in its image and otherwise runs its own join. Sent only when
+        # a rule picks one (a bot that predates the field refuses an invocation that carries it).
+        "joinBundle": dict(join_bundle) if join_bundle else None,
     }
     # `meetingUrl` is required and nullable: a voice note has nothing to join and says so with null.
     invocation = {k: v for k, v in invocation.items() if v is not None or k == "meetingUrl"}

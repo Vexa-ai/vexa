@@ -1,0 +1,10 @@
+{
+  "about": "What a join bundle must satisfy before this bot runs it (src/join-module.ts). `keys`: the ed25519 public keys whose signature a bundle must carry; the private halves are held by whoever publishes bundles (core/meetings/modules/join/scripts/join-bundle.mjs) and never enter this repository. `url_prefixes`: where a bundle may be downloaded from; a deployment adds its own with VEXA_JOIN_BUNDLE_URL_PREFIXES. An image with no keys runs only its own join.",
+  "keys": [],
+  "url_prefixes": [
+    "https://us-sea-1.linodeobjects.com/vexa-recordings/join-bundles/",
+    "https://vexa-recordings.us-sea-1.linodeobjects.com/join-bundles/",
+    "https://us-sea-1.linodeobjects.com/vexa-recordings-staging/join-bundles/",
+    "https://vexa-recordings-staging.us-sea-1.linodeobjects.com/join-bundles/"
+  ]
+}

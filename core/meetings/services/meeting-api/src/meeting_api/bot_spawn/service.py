@@ -438,6 +438,29 @@ def _voice_note_limits() -> tuple[int, int]:
     return max_duration_sec(), idle_timeout_sec()
 
 
+async def _pick_join_bundle(
+    *, platform: str, native_meeting_id: str, user_id: int, workspace_id: Optional[str], no_page: bool,
+) -> "tuple[Optional[dict], Optional[dict]]":
+    """``(invocation.v1 joinBundle or None, meeting.data.join_bundle_selection or None)``.
+
+    Both None when the deployment has no join-bundle rollout (``VEXA_JOIN_BUNDLE_PREFIX`` unset) or
+    the bot drives no page. Never raises: a fault here is the image's own join."""
+    from . import join_bundle
+
+    selector = join_bundle.active()
+    if selector is None or no_page:
+        return None, None
+    try:
+        ref, selection = await selector.pick(join_bundle.SpawnContext(
+            platform=platform, native_meeting_id=native_meeting_id, user_id=user_id, workspace_id=workspace_id,
+        ))
+        return ref, selection.record()
+    except Exception as e:  # noqa: BLE001 — selection must never fail a spawn
+        log_event("join_bundle_pick_failed", audience="system", level="warning", span="bots.create",
+                  user_id=user_id, fields={"error": f"{type(e).__name__}: {e}"[:300]})
+        return None, {"bundle": None, "rule": None, "revision": None, "error": type(e).__name__}
+
+
 async def request_bot(
     repo: MeetingRepo,
     runtime: RuntimeClient,
@@ -802,9 +825,18 @@ async def request_bot(
         if respawn_of is None and not no_page and meet_respawn.qualifies(platform, authenticated)
         else None
     )
+    # The join module this bot runs (bot_spawn/join_bundle.py): the rollout rule's signed bundle, or
+    # the image's own. Picked before the row is written so every path below stores the same pick.
+    join_bundle_ref, join_bundle_selection = await _pick_join_bundle(
+        platform=platform, native_meeting_id=native_meeting_id, user_id=user_id,
+        workspace_id=workspace_id, no_page=no_page,
+    )
     if respawn_of is not None:
         # The meeting already exists and is already counted: only this run's admission is new.
-        await repo.merge_meeting_data(respawn_of["id"], {"service_authority": authority_record})
+        await repo.merge_meeting_data(respawn_of["id"], {
+            "service_authority": authority_record,
+            **({"join_bundle_selection": join_bundle_selection} if join_bundle_selection else {}),
+        })
         row = respawn_of
     elif reused_row is not None:
         # continue_meeting reopens an EXISTING terminal row (no new active row inserted), so it is not
@@ -844,6 +876,8 @@ async def request_bot(
         reopen_patch["bot_account_id"] = bot_account_id
         # A continued run starts its own respawn budget; None clears a prior run's.
         reopen_patch[meet_respawn.KEY] = respawn_block
+        # None clears a prior run's pick, so the row never shows a bundle this run did not get.
+        reopen_patch["join_bundle_selection"] = join_bundle_selection
         row = await repo.reopen_meeting(meeting_id=reused_row["id"], data_patch=reopen_patch)
     else:
         meeting_data: dict[str, Any] = {}
@@ -876,6 +910,8 @@ async def request_bot(
             meeting_data["bot_account_id"] = bot_account_id
         if respawn_block is not None:
             meeting_data[meet_respawn.KEY] = respawn_block
+        if join_bundle_selection is not None:
+            meeting_data["join_bundle_selection"] = join_bundle_selection
         # Per-user webhook config carried on the meeting (delivered by the lifecycle callback).
         # Stripped from any outbound meeting projection (webhooks.delivery._INTERNAL_DATA_KEYS). At
         # the API response edge the treatment splits (collector.projection): `webhook_secret` is
@@ -1005,6 +1041,7 @@ async def request_bot(
         # navigation guard may also reach. Sent only when the operator listed some (an older bot
         # refuses the field), and never for a bot with no page.
         meeting_host_allow=(allowance_entries() or None) if not no_page else None,
+        join_bundle=join_bundle_ref,
         # Explicit caller windows win; otherwise omit everyoneLeftTimeout so the bot's
         # silence-window module default applies (the lobby window stays forgiving for
         # human-in-the-loop dashboard joins).

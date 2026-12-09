@@ -24,7 +24,7 @@ const throws = (fn: () => unknown): Error | null => { try { fn(); return null; }
 
 // ── every committed invocation.v1 golden parses ──
 const goldens = readdirSync(GOLDEN_DIR).filter((n) => n.startsWith('Invocation.') && n.endsWith('.json'));
-check('found all invocation goldens', goldens.length === 7, `got ${goldens.join(', ')}`);
+check('found all invocation goldens', goldens.length === 8, `got ${goldens.join(', ')}`);
 for (const g of goldens) {
   const raw = readFileSync(join(GOLDEN_DIR, g), 'utf8');
   const err = throws(() => parseInvocation(raw));
@@ -36,6 +36,15 @@ for (const g of goldens) {
   const onprem = parseInvocation(readFileSync(join(GOLDEN_DIR, 'Invocation.jitsi-onprem.json'), 'utf8'));
   check('jitsi-onprem: meetingHostAllow typed', JSON.stringify(onprem.meetingHostAllow) === '["jitsi.corp.example","10.20.0.0/16"]',
     JSON.stringify(onprem.meetingHostAllow));
+}
+
+// ── the join bundle a rollout rule picked rides typed ──
+{
+  const inv = parseInvocation(readFileSync(join(GOLDEN_DIR, 'Invocation.join-bundle.json'), 'utf8'));
+  check('join-bundle: joinBundle typed', inv.joinBundle?.id === '8711f167551a54c1' && inv.joinBundle.sha256.startsWith(inv.joinBundle.id),
+    JSON.stringify(inv.joinBundle));
+  const bad = throws(() => parseInvocation(JSON.stringify({ ...inv, joinBundle: { ...inv.joinBundle, sha256: 'nope' } })));
+  check('join-bundle: a malformed joinBundle → InvocationError', bad instanceof InvocationError, String(bad));
 }
 
 // ── typed access on the full golden ──

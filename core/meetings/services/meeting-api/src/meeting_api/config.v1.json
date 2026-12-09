@@ -843,6 +843,13 @@
    "description": "operator allowance for meeting servers inside a private network (an on-prem Jitsi, a Zoom front door on the corporate network): exact host names and IP networks (CIDR), comma- or space-separated (jitsi.corp.example, 10.20.0.0/16). A bot's meeting_url must be on its platform's hosts (Meet, Teams, Zoom) or, for Jitsi and Zoom front doors, on a host of the organisation's choosing, and every address the host resolves to must be public; a listed name or network is admitted when it resolves privately, and a listed name is accepted as a Jitsi or Zoom host. The bot receives the entries (invocation.v1 meetingHostAllow) and holds every navigation and redirect of its browser to the same rule. Loopback, link-local/cloud metadata, unspecified, multicast and reserved addresses are never admitted, and an entry overlapping them, a wildcard, a URL or a malformed name refuses the boot."
   },
   {
+   "key": "VEXA_JOIN_BUNDLE_PREFIX",
+   "class": "defaulted",
+   "default": "(unset — every bot runs its image's own join)",
+   "targets": [],
+   "description": "turns on join bundles: the object prefix (join-bundles/) in the recordings bucket (MINIO_BUCKET) where `join-bundle publish` uploads signed builds of @vexa/join and `join-bundle rollout` writes the rollout document. Each spawn reads <prefix>rollout.json (re-read at most every 10 s) and, when a rule picks a bundle, sends the bot invocation.v1 joinBundle with a presigned URL; the bot verifies the bundle's signature against a key baked into its image and otherwise runs its own join. A bot older than the field refuses an invocation carrying it, so set this only with a bot image that knows joinBundle. A prefix that does not end in '/', starts with '/' or names '..' refuses the boot."
+  },
+  {
    "key": "VEXA_AUTO_JOIN_BLOCK",
    "class": "defaulted",
    "default": "(empty — no deployment-wide block)",

@@ -24,6 +24,7 @@ class S3Storage:
         self._access_key = access_key
         self._secret_key = secret_key
         self._client = None
+        self._presigner = None
 
     def _c(self):
         if self._client is None:
@@ -128,6 +129,23 @@ class S3Storage:
 
     async def delete(self, key: str) -> None:
         await self._run(self._c().delete_object, Bucket=self._bucket, Key=key)
+
+    def presign_get(self, key: str, expires_in: int) -> str:
+        """A GET URL for ``key`` valid ``expires_in`` seconds. Computed locally (no request), so a
+        spawn can call it inline: the join bundle a bot downloads (bot_spawn/join_bundle.py)."""
+        if self._presigner is None:
+            import boto3
+            from botocore.config import Config
+
+            # Query-string auth is SigV4: S3-compatible stores (MinIO, Linode) refuse the SigV2
+            # form boto3 otherwise presigns with.
+            self._presigner = boto3.client(
+                "s3", endpoint_url=self._endpoint,
+                aws_access_key_id=self._access_key, aws_secret_access_key=self._secret_key,
+                config=Config(signature_version="s3v4"),
+            )
+        return self._presigner.generate_presigned_url(
+            "get_object", Params={"Bucket": self._bucket, "Key": key}, ExpiresIn=int(expires_in))
 
 
 def upload_session(session_row, meeting_row) -> Optional[dict]:

@@ -58,6 +58,10 @@ export interface LifecycleEvent {
   /** The control-plane channels found unreachable when `infra_fault` is set (e.g. the
    *  meeting-api callback and/or redis). Additive; same liberal-ingestion rationale. */
   unreachable_channels?: string[];
+  /** Which join module this bot runs (join-module.ts): a bundle id, or 'baked-in' with the reason a
+   *  requested bundle was refused. Additive on lifecycle.v1 like `join_evidence`; meeting-api
+   *  persists it at `meeting.data.join_bundle`. */
+  join_bundle?: import('./join-module.js').JoinBundleReport;
   /** TYPED join-failure evidence on a pre-active `failed` terminal (#1059, #1058): what happened,
    *  who it belongs to, the stage timings, and the platform's own signal. See `join-evidence.ts`.
    *  Additive on lifecycle.v1 exactly as `infra_fault`/`stt_fault` are — the sealed contract

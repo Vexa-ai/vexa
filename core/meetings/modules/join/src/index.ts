@@ -44,6 +44,13 @@ export { JOIN_BROWSER_ARGS, getJoinBrowserArgs };
 
 export type Platform = "google_meet" | "teams" | "zoom" | "jitsi";
 
+/**
+ * The version of this module's surface as an embedder calls it. A signed join bundle
+ * (scripts/join-bundle.mjs) is loaded by a bot only when its JOIN_API_VERSION equals the one the
+ * bot was built against; a change to any export's signature or semantics raises it.
+ */
+export const JOIN_API_VERSION = 1;
+
 export interface JoinResult {
   admitted: boolean;
   state: JoinState;

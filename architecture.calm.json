@@ -1247,6 +1247,35 @@
    ]
   },
   {
+   "unique-id": "join-bundle-blob",
+   "node-type": "data-asset",
+   "name": "join bundles (blob)",
+   "description": "signed builds of @vexa/join and the rollout document that picks one per spawn, under VEXA_JOIN_BUNDLE_PREFIX in the recordings bucket: the join module's operator tool (scripts/join-bundle.mjs publish/rollout) uploads them; meeting-api reads the rollout document and presigns the bundle a rule picks; the bot downloads that bundle and runs it only if its signature verifies under a key baked into the bot image",
+   "controls": {
+    "ownership": {
+     "description": "one writer: the operator's join-bundle tool in the join module; no service writes it, and none holds the signing key",
+     "requirements": [
+      {
+       "requirement-url": "calm/controls/single-writer.requirement.json",
+       "config": {
+        "control-id": "vexa-p23-single-writer",
+        "name": "Single-writer ownership",
+        "description": "The producers allowed to write this carrier; gate:dataflow holds the code to this set.",
+        "writers": [
+         "join"
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "metadata": [
+    {
+     "stage": "session"
+    }
+   ]
+  },
+  {
    "unique-id": "runtime",
    "node-type": "service",
    "name": "runtime",
@@ -2965,6 +2994,46 @@
     }
    },
    "description": "restore the stored session before launch, with the bots' read-only key pair (BOT_S3_*: Get + List on the userdata prefix and nothing else); the bot never writes the store \u2014 its rotated session goes back through meeting-api (bot-session-writeback)",
+   "protocol": "HTTPS",
+   "metadata": [
+    {
+     "access": "read"
+    }
+   ]
+  },
+  {
+   "unique-id": "bot-join-bundle",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "bot"
+     },
+     "destination": {
+      "node": "join-bundle-blob"
+     }
+    }
+   },
+   "description": "download the join bundle the invocation names (invocation.v1 joinBundle: a presigned GET, only under a URL prefix the bot image trusts); the bot checks its sha256 and its ed25519 signature against a key baked into the image, and on any failure runs the image's own @vexa/join and reports why (lifecycle.v1 join_bundle)",
+   "protocol": "HTTPS",
+   "metadata": [
+    {
+     "access": "read"
+    }
+   ]
+  },
+  {
+   "unique-id": "meeting-api-join-rollout",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "join-bundle-blob"
+     }
+    }
+   },
+   "description": "read the rollout document (join-rollout.v1, at most every 10 s) on a spawn and presign the bundle its rule picks, with meeting-api's own storage credentials; the pick is stored at meeting.data.join_bundle_selection",
    "protocol": "HTTPS",
    "metadata": [
     {

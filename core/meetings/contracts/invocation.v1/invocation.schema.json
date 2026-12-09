@@ -41,6 +41,18 @@
         "everyoneLeftTimeout": { "type": "integer", "default": 120000 }
       }
     },
+    "JoinBundle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "url", "sha256", "sig"],
+      "description": "a signed build of the join module (@vexa/join) the bot runs instead of the copy in its image. The bot downloads `url` (only under a URL prefix its image trusts), checks the bytes hash to `sha256`, checks `sig` (ed25519 over `vexa-join-bundle.v1\\n<sha256>\\n`) against a public key baked into its image, and loads it only if its JOIN_API_VERSION equals the image's. Any failure runs the image's own join and reports why (lifecycle.v1 `join_bundle`).",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "the bundle's short id: the first 16 hex characters of its sha256" },
+        "url": { "type": "string", "format": "uri", "description": "where the bytes are (a short-lived presigned GET on the deployment's bucket)" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "sig": { "type": "string", "minLength": 1, "description": "base64 ed25519 signature" }
+      }
+    },
     "Invocation": {
       "type": "object",
       "additionalProperties": false,
@@ -96,6 +108,7 @@
         "sessionWritebackUrl": { "type": "string", "format": "uri", "description": "an authenticated bot's session write-back sink: the full URL, session uid included, the bot PUTs its session-profile.v1 WritebackBody to on clean teardown, with `Authorization: Bearer <token>`. Sent by a meeting-api from v0.13.2, and only beside `authenticated`; absent, the bot writes nothing back and derives no URL. A bot older than v0.13.2 refuses an invocation that carries it" },
         "sessionRestoreUrl": { "type": "string", "format": "uri", "description": "an authenticated bot's session source when its profile is a saved bot account rather than the userdata store: the full URL, session uid included, the bot GETs before launch with `Authorization: Bearer <token>`; the answer is a session-profile.v1 WritebackBody, and the bot writes only its SESSION_PROFILE paths into its profile dir. Any failure is fail-loud (the session-restore failure, as for the store). Sent only beside `authenticated`; absent, the bot restores from the store or not at all and derives no URL. A bot that predates the field refuses an invocation that carries it" },
         "meetingHostAllow": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1, "description": "the operator's meeting-host allowance (meeting-api `VEXA_MEETING_HOST_ALLOW`): exact host names and IP networks (CIDR) inside the operator's network that the bot's navigations may reach, such as an on-prem Jitsi. Every navigation and redirect of the bot's browser must stay on the platform's hosts or the meeting's own host and resolve to a public address; a listed name or network is also admitted when it resolves privately, never to loopback, link-local/cloud metadata, unspecified, multicast or reserved addresses. Sent only when the operator listed entries; a bot that predates the field refuses an invocation that carries it" },
+        "joinBundle": { "$ref": "#/$defs/JoinBundle", "description": "the join module this bot runs, picked by meeting-api's rollout rule (bot_spawn/join_bundle.py). Absent: the image's own join. Sent only when a rule picks a bundle; a bot that predates the field refuses an invocation that carries it" },
         "s3Endpoint": { "type": "string" },
         "s3Bucket": { "type": "string" },
         "s3AccessKey": { "type": "string", "description": "SECRET; placeholder in goldens" },

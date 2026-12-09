@@ -298,6 +298,16 @@ def build_production_app():
         access_key=os.getenv("S3_ACCESS_KEY") or os.getenv("MINIO_ACCESS_KEY"),
         secret_key=os.getenv("S3_SECRET_KEY") or os.getenv("MINIO_SECRET_KEY"),
     )
+    # Join bundles (bot_spawn/join_bundle.py): with VEXA_JOIN_BUNDLE_PREFIX set, each spawn reads the
+    # rollout document from this bucket and may hand the bot a signed join bundle. A malformed prefix
+    # refuses the boot; unset, every bot runs its image's own join.
+    from .bot_spawn import join_bundle
+    from .config_preflight import ConfigError
+
+    try:
+        join_bundle.configure(join_bundle.selector_from_env(storage))
+    except ValueError as e:
+        raise ConfigError(f"meeting-api refuses to boot: {e}") from None
 
     # Per-user webhook delivery (WebhookSink: SSRF-guard → event-filter → sign → POST → enqueue-retry).
     # httpx transport; failures route to the redis RetryQueue the background drain loop sweeps.

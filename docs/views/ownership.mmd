@@ -10,6 +10,7 @@ flowchart LR
   style recording_blob stroke-dasharray: 5 5,stroke-width:3px
   userdata_blob[("userdata bucket (blob)")]
   style userdata_blob stroke-dasharray: 5 5,stroke-width:3px
+  join_bundle_blob[("join bundles (blob)")]
   model_routes[("mproxy:route:{id} + mproxy:unit-route:{unit} (redis keys)")]
   model_grants[("mproxy:grant:{sha256} + mproxy:count:{sha256} (redis keys)")]
   style model_grants stroke-dasharray: 5 5,stroke-width:3px
@@ -57,6 +58,8 @@ flowchart LR
   terminal -.->|read| out_stream
   bot -->|write| recording_blob
   bot -.->|read| userdata_blob
+  bot -.->|read| join_bundle_blob
+  meeting_api -.->|read| join_bundle_blob
   meeting_api -->|write| userdata_blob
   remote_browser -->|write| userdata_blob
   gateway -.->|read| recording_blob

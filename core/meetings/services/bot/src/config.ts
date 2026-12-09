@@ -132,6 +132,8 @@ export interface Invocation {
   /** the operator's meeting-host allowance (meeting-api VEXA_MEETING_HOST_ALLOW): exact host names and
    *  CIDRs the browser's navigations may also reach when they resolve privately */
   meetingHostAllow?: string[];
+  /** a signed join bundle to run instead of the image's @vexa/join (join-module.ts verifies it) */
+  joinBundle?: { id: string; url: string; sha256: string; sig: string };
 }
 
 /** Thrown when VEXA_BOT_CONFIG is missing / not JSON / off-contract. The composition root

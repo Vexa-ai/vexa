@@ -6,14 +6,9 @@
  * services/vexa-bot_new/src/adapters/join-vexa.ts onto the v0.12 ports/contracts.)
  */
 import type { Page } from '@vexa/remote-browser';
-import {
-  joinMeeting,
-  AdmissionError,
-  leaveGoogleMeet, leaveMicrosoftTeams, leaveZoomMeeting, leaveJitsiMeeting,
-  startGoogleRemovalMonitor, startTeamsRemovalMonitor, startZoomRemovalMonitor, startJitsiRemovalMonitor,
-  stopZoomIncomingVideo,
-  type JoinState, type Platform as JoinPlatform, type AdmissionOutcome,
-} from '@vexa/join';
+import * as bakedJoin from '@vexa/join';
+import type { JoinState, Platform as JoinPlatform, AdmissionOutcome } from '@vexa/join';
+import type { JoinModule } from './join-module.js';
 import type { BotStatus } from './contracts.js';
 import type { Invocation } from './config.js';
 import type { JoinDriver, JoinOutcome, JoinResult, JoinSignals } from './ports.js';
@@ -103,9 +98,19 @@ export function createJoinTimer(now: () => number = Date.now) {
   };
 }
 
+/**
+ * `join` is the module this run joins with: the image's own @vexa/join, or a verified join bundle
+ * (join-module.ts). The driver reaches the platform only through it, so both run the same code path.
+ */
 export function createBrowserJoinDriver(
-  page: Page, inv: Invocation, now: () => number = Date.now,
+  page: Page, inv: Invocation, now: () => number = Date.now, join: JoinModule = bakedJoin,
 ): JoinDriver {
+  const {
+    joinMeeting, AdmissionError,
+    leaveGoogleMeet, leaveMicrosoftTeams, leaveZoomMeeting, leaveJitsiMeeting,
+    startGoogleRemovalMonitor, startTeamsRemovalMonitor, startZoomRemovalMonitor, startJitsiRemovalMonitor,
+    stopZoomIncomingVideo,
+  } = join;
   const platform = joinPlatform(inv.platform);
   // The deadline the CONTROL PLANE issued for this run. A lobby wait is only an "expiry" relative
   // to the budget we ourselves handed the bot (#862) — without it, the classifier can say the bot
