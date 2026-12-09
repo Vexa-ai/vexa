@@ -246,16 +246,22 @@ export async function waitForAnySelector(
   throw new Error(await describeSelectorMiss(page, selectors, timeoutMs, label, labels));
 }
 
-/** Press «Continue as guest» when, and only when, the guest step is on screen. At most once per page. */
-const pressedGuestStep = new WeakSet<Page>();
+/** Page-side: whether «Continue as guest» was pressed on this page load. A navigation starts a new
+ *  window, so a re-knock (which loads the meeting again on the same Page) starts unmarked. */
+export const guestStepPressedOnThisLoad = (): boolean => (window as any).__vexaGuestStepPressed === true;
+/** Page-side: mark this page load's guest step as pressed. */
+export const markGuestStepPressedOnThisLoad = (): void => { (window as any).__vexaGuestStepPressed = true; };
+
+/** Press «Continue as guest» when, and only when, the guest step is on screen. At most once per page
+ *  load: the mark lives in the page's window, so every knock (a new load) gets its own press. */
 export async function pressContinueAsGuestIfPresent(
   page: Page,
   click: (handle: ElementHandle<Element>, label: string) => Promise<void>
 ): Promise<boolean> {
-  if (pressedGuestStep.has(page)) return false;
   const hit = await firstVisibleSelector(page, googleContinueAsGuestSelectors);
   if (!hit) return false;
-  pressedGuestStep.add(page);
+  if (await page.evaluate(guestStepPressedOnThisLoad).catch(() => false)) return false;
+  await page.evaluate(markGuestStepPressedOnThisLoad).catch(() => { /* a load in flight: the next poll sees it */ });
   try {
     await click(hit.handle, "continue_as_guest");
   } catch (e) {
