@@ -3,15 +3,17 @@
  *
  * Meet's refusal is flaky (join harness on bbb, 29 Oct 2026: 9 of 22 knocks refused; every refused bot
  * got through on its second or third knock), so a refused knock is retried up to
- * GOOGLE_JOIN_MAX_KNOCKS (10) within the same lobby budget. Waits between knocks and the fresh-guest wipe
- * exist but are off unless configured (googleKnockConfig). Anything else ends the loop untouched.
+ * join_policy google_meet.maxKnocks (default 10) within the same lobby budget. Waits between knocks and
+ * the fresh-guest wipe exist but are off unless the policy sets them. Anything else ends the loop untouched.
  *
  * Run: npx tsx src/googlemeet/refusal.test.ts
  */
 import {
-  knockUntilGoogleAccepts, GoogleJoinRefusedError, GOOGLE_JOIN_MAX_KNOCKS, GOOGLE_JOIN_REFUSED,
-  GOOGLE_JOIN_REKNOCK_BACKOFF_MS, googleKnockConfig, watchGoogleJoinRefusal, throwIfGoogleJoinRefused, noteLobbyCta, resetGoogleJoinRefusal, ctaKeyOf,
+  knockUntilGoogleAccepts, GoogleJoinRefusedError, GOOGLE_JOIN_REFUSED, googleKnockConfig,
+  watchGoogleJoinRefusal, throwIfGoogleJoinRefused, noteLobbyCta, resetGoogleJoinRefusal, ctaKeyOf,
 } from './refusal';
+import { setJoinPolicy } from '../_host';
+import { DEFAULT_JOIN_POLICY } from '../policy';
 import { AdmissionError } from '../shared/admission';
 import { waitForAnySelector, waitForLobbyCta } from './join';
 
@@ -44,10 +46,10 @@ const fast = { sleep: async () => {} };
   {
     let knocks = 0;
     const err = await knockUntilGoogleAccepts(page, 900_000, async () => { knocks++; throw refused(); }, Date.now, fast).catch((e) => e);
-    check(`refused every knock → stops after ${GOOGLE_JOIN_MAX_KNOCKS}`, knocks === GOOGLE_JOIN_MAX_KNOCKS, `knocks=${knocks}`);
+    check(`refused every knock → stops after ${DEFAULT_JOIN_POLICY.google_meet.maxKnocks}`, knocks === DEFAULT_JOIN_POLICY.google_meet.maxKnocks, `knocks=${knocks}`);
     check('… typed denial', err instanceof GoogleJoinRefusedError && err.outcome === 'denial', String(err));
     check('… message names the refusal and the knock count',
-      err?.message?.startsWith(`${GOOGLE_JOIN_REFUSED}: Google Meet refused the join on ${GOOGLE_JOIN_MAX_KNOCKS} of ${GOOGLE_JOIN_MAX_KNOCKS} knocks`) &&
+      err?.message?.startsWith(`${GOOGLE_JOIN_REFUSED}: Google Meet refused the join on ${DEFAULT_JOIN_POLICY.google_meet.maxKnocks} of ${DEFAULT_JOIN_POLICY.google_meet.maxKnocks} knocks`) &&
       /never received a request/.test(err.message), err?.message);
   }
 
@@ -184,31 +186,35 @@ const fast = { sleep: async () => {} };
     const slept: number[] = [];
     const err = await knockUntilGoogleAccepts(page, 900_000, async () => { knocks++; throw refused(); }, Date.now,
       { sleep: async (ms) => { slept.push(ms); } }).catch((e) => e);
-    check('default: 10 knocks, never sleeps', GOOGLE_JOIN_MAX_KNOCKS === 10 && knocks === 10 && slept.length === 0, `knocks=${knocks} slept=${slept}`);
+    check('default: 10 knocks, never sleeps', DEFAULT_JOIN_POLICY.google_meet.maxKnocks === 10 && knocks === 10 && slept.length === 0, `knocks=${knocks} slept=${slept}`);
     check('… refusal names 10 of 10 knocks', err?.message?.startsWith(`${GOOGLE_JOIN_REFUSED}: Google Meet refused the join on 10 of 10 knocks`), err?.message);
-    check('default backoff is empty', GOOGLE_JOIN_REKNOCK_BACKOFF_MS.length === 0, JSON.stringify(GOOGLE_JOIN_REKNOCK_BACKOFF_MS));
+    check('default backoff is empty', DEFAULT_JOIN_POLICY.google_meet.reknockBackoffMs.length === 0, JSON.stringify(DEFAULT_JOIN_POLICY.google_meet.reknockBackoffMs));
   }
 
-  // Configuration: parsing, bounds, defaults. Invalid → that setting's default; never throws.
+  // The knock settings come from the launch's join_policy, and nothing else (no env).
   {
-    const d = googleKnockConfig({});
-    check('config: nothing set → 10 knocks, no waits, no wipe', d.maxKnocks === 10 && d.backoffMs.length === 0 && d.wipe === false, JSON.stringify(d));
-    const c = googleKnockConfig({ VEXA_GOOGLE_JOIN_MAX_KNOCKS: '7', VEXA_GOOGLE_REKNOCK_BACKOFF_MS: '5000, 10000', VEXA_GOOGLE_REKNOCK_WIPE: 'true' });
-    check('config: valid values are used', c.maxKnocks === 7 && JSON.stringify(c.backoffMs) === '[5000,10000]' && c.wipe === true, JSON.stringify(c));
-    for (const bad of ['0', '21', '3.5', 'ten', '-1']) {
-      check(`config: max knocks "${bad}" → 10`, googleKnockConfig({ VEXA_GOOGLE_JOIN_MAX_KNOCKS: bad }).maxKnocks === 10);
+    setJoinPolicy(undefined);
+    const d = googleKnockConfig();
+    check('policy: none installed → 10 knocks, no waits, no wipe', d.maxKnocks === 10 && d.backoffMs.length === 0 && d.wipe === false, JSON.stringify(d));
+    process.env.VEXA_GOOGLE_JOIN_MAX_KNOCKS = '3';
+    check('policy: the env var is not read', googleKnockConfig().maxKnocks === 10);
+    delete process.env.VEXA_GOOGLE_JOIN_MAX_KNOCKS;
+    setJoinPolicy({ google_meet: { maxKnocks: 7, reknockBackoffMs: [5000, 10000], reknockWipe: true } });
+    const c = googleKnockConfig();
+    check('policy: valid values are used', c.maxKnocks === 7 && JSON.stringify(c.backoffMs) === '[5000,10000]' && c.wipe === true, JSON.stringify(c));
+    let knocks = 0;
+    await knockUntilGoogleAccepts(page, 900_000, async () => { knocks++; throw refused(); }, Date.now, fast).catch(() => {});
+    check('policy: the loop knocks the policy\'s maxKnocks (7)', knocks === 7, `knocks=${knocks}`);
+    for (const bad of [0, 21, 3.5, 'ten', -1]) {
+      setJoinPolicy({ google_meet: { maxKnocks: bad } });
+      check(`policy: maxKnocks ${JSON.stringify(bad)} → 10`, googleKnockConfig().maxKnocks === 10);
     }
-    check('config: max knocks 1 and 20 accepted', googleKnockConfig({ VEXA_GOOGLE_JOIN_MAX_KNOCKS: '1' }).maxKnocks === 1 && googleKnockConfig({ VEXA_GOOGLE_JOIN_MAX_KNOCKS: '20' }).maxKnocks === 20);
-    for (const bad of ['abc', '1000,-5', '130000', '1.5']) {
-      check(`config: backoff "${bad}" → none`, googleKnockConfig({ VEXA_GOOGLE_REKNOCK_BACKOFF_MS: bad }).backoffMs.length === 0);
-    }
+    setJoinPolicy({ google_meet: { reknockBackoffMs: [120000] } });
     // 10 knocks × 120 s (last value repeats) = 9 waits × 120 s = 1080 s > 600 s total → refused.
-    check('config: waits totalling over 600 s → none', googleKnockConfig({ VEXA_GOOGLE_REKNOCK_BACKOFF_MS: '120000' }).backoffMs.length === 0);
-    check('config: the same waits fit with 5 knocks (480 s)', googleKnockConfig({ VEXA_GOOGLE_JOIN_MAX_KNOCKS: '5', VEXA_GOOGLE_REKNOCK_BACKOFF_MS: '120000' }).backoffMs.length === 1);
-    for (const v of ['0', 'false', 'yes', '']) {
-      check(`config: wipe "${v}" → off`, googleKnockConfig({ VEXA_GOOGLE_REKNOCK_WIPE: v }).wipe === false);
-    }
-    check('config: wipe "1" → on', googleKnockConfig({ VEXA_GOOGLE_REKNOCK_WIPE: '1' }).wipe === true);
+    check('policy: waits totalling over 600 s → none', googleKnockConfig().backoffMs.length === 0);
+    setJoinPolicy({ google_meet: { maxKnocks: 5, reknockBackoffMs: [120000] } });
+    check('policy: the same waits fit with 5 knocks (480 s)', googleKnockConfig().backoffMs.length === 1);
+    setJoinPolicy(undefined);
   }
 
   // Admitted on the first knock: no re-knock.

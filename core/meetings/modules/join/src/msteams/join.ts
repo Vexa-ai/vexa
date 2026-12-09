@@ -1,5 +1,5 @@
 import { Page } from "playwright";
-import { log, callJoiningCallback } from "../_host";
+import { log, callJoiningCallback, joinPolicy } from "../_host";
 import { BotConfig } from "../_host";
 import {
   teamsContinueButtonSelectors,
@@ -373,7 +373,8 @@ export async function joinMicrosoftTeams(
   // Poll briefly: dismiss the modal, re-click "Join now", and stop once we've
   // reached the lobby or been admitted. See modals.ts for the full rationale.
   log("Step 6c: Handling post-join AV-confirmation modal (if shown)...");
-  for (let attempt = 0; attempt < 6; attempt++) {
+  const avModalTries = joinPolicy().teams.avModalTries;
+  for (let attempt = 0; attempt < avModalTries; attempt++) {
     const dismissed = await dismissTeamsAvConfirmModal(page);
     if (dismissed) {
       const joinAgain = page.locator('button:has-text("Join now")').first();

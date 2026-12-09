@@ -1,0 +1,24 @@
+{
+  "platform": "google_meet",
+  "meetingUrl": "https://meet.google.com/xxx-xxxx-xxx",
+  "botName": "Vexa",
+  "redisUrl": "redis://redis:6379",
+  "joinPolicy": {
+    "google_meet": {
+      "maxKnocks": 5,
+      "reknockBackoffMs": [],
+      "reknockWipe": false
+    },
+    "teams": {
+      "avModalTries": 6
+    }
+  },
+  "joinBundle": {
+    "version": "2026-12-09-join-7eb9bcbc",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "url": "https://objects.example.com/vexa-recordings/join-bundles/bundles/BUNDLE.js?X-Amz-Signature=PLACEHOLDER",
+    "signature": "SIGNATURE_PLACEHOLDER",
+    "keyId": "vexa-join-2026-12",
+    "api": 1
+  }
+}

@@ -23,28 +23,13 @@
  * never "nobody admitted the bot".
  */
 import { Page } from "playwright";
-import { log } from "../_host";
+import { log, joinPolicy } from "../_host";
+import type { GoogleMeetJoinPolicy } from "../policy";
 import { AdmissionError, PLATFORM_RESPONSE_MAX_CHARS, type PlatformResponse } from "../shared/admission";
 import { googleJoinRefusedIndicators } from "./selectors";
 
 /** Reason code at the head of every refusal message; join evidence reads it as a platform refusal. */
 export const GOOGLE_JOIN_REFUSED = "google_meet_join_refused";
-
-/** Knocks per join, the first included, when nothing is configured. Meet's refusal is independent per
- *  knock (bbb join matrix, 2 Nov 2026: ~48% of knocks refused on bbb, ~64% in prod, no difference by
- *  node, egress IP, image or fresh browser), so the knock count is the lever: at 64%, 3 knocks fail 26%
- *  and 10 knocks fail ~1%. A meeting that refuses every knock is reported as refused. */
-export const GOOGLE_JOIN_MAX_KNOCKS = 10;
-
-/** Extra wait before each re-knock, when nothing is configured: none. The re-knock itself (navigate,
- *  fill, click) takes ~11 s, the spacing prod has always had and the one validated on 2 Nov. Longer
- *  waits plus the wipe did worse in that matrix (13 of 20 in vs prod 15 of 20). */
-export const GOOGLE_JOIN_REKNOCK_BACKOFF_MS: readonly number[] = [];
-
-/** Bounds a configured value must respect; anything outside falls back to the default, with a log line. */
-export const GOOGLE_JOIN_KNOCKS_RANGE = { min: 1, max: 20 } as const;
-export const GOOGLE_JOIN_REKNOCK_WAIT_MAX_MS = 120_000;
-export const GOOGLE_JOIN_REKNOCK_WAIT_TOTAL_MAX_MS = 600_000;
 
 export interface GoogleKnockConfig {
   maxKnocks: number;
@@ -55,44 +40,15 @@ export interface GoogleKnockConfig {
 }
 
 /**
- * The knock settings of this deployment, read from the bot's environment, so they change without a new
- * image (the runtime forwards them into every meeting-bot pod from its own environment):
- *   VEXA_GOOGLE_JOIN_MAX_KNOCKS     integer 1..20                       default 10
- *   VEXA_GOOGLE_REKNOCK_BACKOFF_MS  comma-separated ms, each 0..120000,  default "" (no extra wait)
- *                                   sum of the waits up to knock N ≤ 600000
- *   VEXA_GOOGLE_REKNOCK_WIPE        "1"/"true" wipes, anything else not  default off
- * An invalid value never fails a join: that one setting falls back to its default and a line is logged.
- * The issued lobby budget still bounds every knock and wait.
+ * This launch's knock settings: join_policy `google_meet.maxKnocks`, `reknockBackoffMs`,
+ * `reknockWipe` (policy.ts holds their defaults and bounds). Meet's refusal is independent per knock
+ * (bbb join matrix, 2 Nov 2026: ~48% of knocks refused on bbb, ~64% in prod, no difference by node,
+ * egress IP, image or fresh browser), so the knock count is the lever: at 64%, 3 knocks fail 26% and
+ * 10 knocks fail ~1%. The default adds no wait between knocks: the re-knock itself (navigate, fill,
+ * click) takes ~11 s, and longer waits plus the wipe did worse in that matrix (13 of 20 in vs 15 of 20).
  */
-export function googleKnockConfig(env: Record<string, string | undefined> = process.env): GoogleKnockConfig {
-  let maxKnocks = GOOGLE_JOIN_MAX_KNOCKS;
-  const rawKnocks = (env.VEXA_GOOGLE_JOIN_MAX_KNOCKS || "").trim();
-  if (rawKnocks) {
-    const n = Number(rawKnocks);
-    if (Number.isInteger(n) && n >= GOOGLE_JOIN_KNOCKS_RANGE.min && n <= GOOGLE_JOIN_KNOCKS_RANGE.max) {
-      maxKnocks = n;
-    } else {
-      log(`⚠️ VEXA_GOOGLE_JOIN_MAX_KNOCKS="${rawKnocks}" is not an integer ${GOOGLE_JOIN_KNOCKS_RANGE.min}..${GOOGLE_JOIN_KNOCKS_RANGE.max}; using ${GOOGLE_JOIN_MAX_KNOCKS}`);
-    }
-  }
-
-  let backoffMs: readonly number[] = GOOGLE_JOIN_REKNOCK_BACKOFF_MS;
-  const rawBackoff = (env.VEXA_GOOGLE_REKNOCK_BACKOFF_MS || "").trim();
-  if (rawBackoff) {
-    const ms = rawBackoff.split(",").map((x) => Number(x.trim()));
-    const each = ms.every((n) => Number.isInteger(n) && n >= 0 && n <= GOOGLE_JOIN_REKNOCK_WAIT_MAX_MS);
-    let total = 0;
-    for (let k = 0; k < maxKnocks - 1; k++) total += ms[Math.min(k, ms.length - 1)] ?? 0;
-    if (ms.length && each && total <= GOOGLE_JOIN_REKNOCK_WAIT_TOTAL_MAX_MS) {
-      backoffMs = ms;
-    } else {
-      log(`⚠️ VEXA_GOOGLE_REKNOCK_BACKOFF_MS="${rawBackoff}" is not a list of 0..${GOOGLE_JOIN_REKNOCK_WAIT_MAX_MS} ms waits totalling ≤ ${GOOGLE_JOIN_REKNOCK_WAIT_TOTAL_MAX_MS} ms; using no extra wait`);
-    }
-  }
-
-  const rawWipe = (env.VEXA_GOOGLE_REKNOCK_WIPE || "").trim().toLowerCase();
-  const wipe = rawWipe === "1" || rawWipe === "true";
-  return { maxKnocks, backoffMs, wipe };
+export function googleKnockConfig(policy: GoogleMeetJoinPolicy = joinPolicy().google_meet): GoogleKnockConfig {
+  return { maxKnocks: policy.maxKnocks, backoffMs: policy.reknockBackoffMs, wipe: policy.reknockWipe };
 }
 
 /** The origins whose cookies and storage make up an anonymous guest's Google identity. */
@@ -124,9 +80,9 @@ export async function freshenGoogleGuestState(page: Page): Promise<void> {
 export interface KnockOptions {
   /** Wipe the guest's Google state between knocks (anonymous bots only). */
   freshen?: boolean;
-  /** Waits before knocks 2..n (default GOOGLE_JOIN_REKNOCK_BACKOFF_MS: none). */
+  /** Waits before knocks 2..n (default: the policy's reknockBackoffMs). */
   backoffMs?: readonly number[];
-  /** Knocks per join, the first included (default GOOGLE_JOIN_MAX_KNOCKS). */
+  /** Knocks per join, the first included (default: the policy's maxKnocks). */
   maxKnocks?: number;
   /** Injected for tests. */
   sleep?: (ms: number) => Promise<void>;
@@ -259,7 +215,7 @@ export async function throwIfGoogleJoinRefused(page: Page, context: string): Pro
 
 /**
  * Run one knock (`knock` = join click + admission wait) and knock again while Meet refuses it, up to
- * GOOGLE_JOIN_MAX_KNOCKS, waiting GOOGLE_JOIN_REKNOCK_BACKOFF_MS before each re-knock and, for an
+ * join_policy maxKnocks, waiting reknockBackoffMs before each re-knock and, for an
  * anonymous bot, starting it from a fresh Google state. Any other outcome — admitted, denied by the
  * host, a lobby timeout, a crash — ends the loop as it is. `knock` receives the lobby budget still
  * left, so neither the waits nor the re-knocks extend the wait the control plane issued.
@@ -280,9 +236,9 @@ export async function knockUntilGoogleAccepts(
       return await knock(Math.max(deadline - now(), 0));
     } catch (e) {
       if (!(e instanceof GoogleJoinRefusedError)) throw e;
-      const backoff = opts.backoffMs ?? GOOGLE_JOIN_REKNOCK_BACKOFF_MS;
+      const backoff = opts.backoffMs ?? googleKnockConfig().backoffMs;
       const wait = backoff.length ? backoff[Math.min(attempt - 1, backoff.length - 1)] : 0;
-      const maxKnocks = opts.maxKnocks ?? GOOGLE_JOIN_MAX_KNOCKS;
+      const maxKnocks = opts.maxKnocks ?? googleKnockConfig().maxKnocks;
       // A wait that would use up the budget leaves no time to knock: report the refusal now.
       if (attempt >= maxKnocks || deadline - now() <= wait) {
         const last = new GoogleJoinRefusedError(e.evidence, attempt);

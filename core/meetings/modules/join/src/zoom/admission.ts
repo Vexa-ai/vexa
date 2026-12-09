@@ -1,6 +1,6 @@
 import { AdmissionError } from '../shared/admission';
 import { Page } from "playwright";
-import { log, callAwaitingAdmissionCallback, callBlockedCallback } from "../_host";
+import { log, callAwaitingAdmissionCallback, callBlockedCallback, joinPolicy } from "../_host";
 import { BotConfig } from "../_host";
 import { checkEscalation, triggerEscalation, getEscalationExtensionMs } from "../shared/escalation";
 import {
@@ -249,11 +249,12 @@ export async function waitForZoomMeetingAdmission(
 
 export async function checkForZoomAdmissionSilent(page: Page): Promise<boolean> {
   if (!page) return false;
-  // Retry up to 3 times with 1s delay — Zoom UI may briefly hide elements
+  // Retry (join_policy zoom.admissionCheckTries) with 1s delay — Zoom UI may briefly hide elements
   // during popup dismissals, tooltips, or layout transitions after admission.
-  for (let attempt = 0; attempt < 3; attempt++) {
+  const tries = joinPolicy().zoom.admissionCheckTries;
+  for (let attempt = 0; attempt < tries; attempt++) {
     if (await isAdmitted(page)) return true;
-    if (attempt < 2) {
+    if (attempt < tries - 1) {
       await page.waitForTimeout(1000);
     }
   }

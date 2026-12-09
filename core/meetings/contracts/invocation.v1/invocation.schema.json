@@ -41,6 +41,32 @@
         "everyoneLeftTimeout": { "type": "integer", "default": 120000 }
       }
     },
+    "JoinPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "join_policy: every retry, wait and timeout of the joining layer (@vexa/join), chosen per launch by meeting-api (the join rollout's default or a variant). Any subset. Each field's default and bounds are in join-policy.bounds.json beside this schema; the bot's @vexa/join carries the same table and merges the policy over its defaults, keeping the default for a field outside its bounds and logging why. Sent only when the deployment turns join control on (meeting-api VEXA_JOIN_CONTROL); a bot that predates the field refuses an invocation that carries it",
+      "properties": {
+        "google_meet": { "type": "object", "additionalProperties": false, "properties": { "maxKnocks": { "type": "integer" }, "reknockBackoffMs": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "maxItems": 20 }, "reknockWipe": { "type": "boolean" }, "selectorPollMs": { "type": "integer" }, "ctaScanGraceMs": { "type": "integer" }, "nameInputTimeoutMs": { "type": "integer" }, "respawnPods": { "type": "integer" }, "respawnDelaysMs": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "maxItems": 20 }, "respawnWindowMs": { "type": "integer" } } },
+        "teams": { "type": "object", "additionalProperties": false, "properties": { "avModalTries": { "type": "integer" } } },
+        "zoom": { "type": "object", "additionalProperties": false, "properties": { "permissionDialogTries": { "type": "integer" }, "admissionCheckTries": { "type": "integer" }, "hostNotStartedMaxWaitMs": { "type": "integer" } } },
+        "jitsi": { "type": "object", "additionalProperties": false, "properties": { "admissionCheckTries": { "type": "integer" } } },
+        "retry": { "type": "object", "additionalProperties": false, "description": "meeting-api's re-spawn after a transient join failure (lifecycle/retry.py); carried so a launch's whole retry policy is one object — the bot does not act on it", "properties": { "maxAttempts": { "type": "integer" }, "backoffMs": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "maxItems": 20 } } }
+      }
+    },
+    "JoinBundle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "sha256", "url", "signature", "keyId", "api"],
+      "description": "The @vexa/join bundle this launch runs instead of the image's own join module. The bot downloads `url`, checks that the bytes hash to `sha256`, that `signature` is an Ed25519 signature by a key the IMAGE trusts (`keyId` names it; an invocation can never add a key), and that `api` is the join surface it was built against. Any failure (download, hash, signature, api, load) runs the baked-in module and the bot reports why (lifecycle.v1 `join_bundle`). Absent: the baked-in module. Sent only when join control is on",
+      "properties": {
+        "version": { "type": "string", "minLength": 1, "maxLength": 120, "description": "the bundle's name (join-bundle publish)" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "url": { "type": "string", "minLength": 1, "description": "where to GET the bytes: a short-lived presigned URL of the deployment's object store" },
+        "signature": { "type": "string", "minLength": 1, "description": "base64 Ed25519 signature of the UTF-8 message `join-bundle.v1\\n<sha256>\\n<version>\\n<api>`" },
+        "keyId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "api": { "type": "integer", "minimum": 1, "description": "the @vexa/join JOIN_API_VERSION the bundle was built with" }
+      }
+    },
     "Invocation": {
       "type": "object",
       "additionalProperties": false,
@@ -99,7 +125,9 @@
         "s3Endpoint": { "type": "string" },
         "s3Bucket": { "type": "string" },
         "s3AccessKey": { "type": "string", "description": "SECRET; placeholder in goldens" },
-        "s3SecretKey": { "type": "string", "description": "SECRET; placeholder in goldens" }
+        "s3SecretKey": { "type": "string", "description": "SECRET; placeholder in goldens" },
+        "joinPolicy": { "$ref": "#/$defs/JoinPolicy" },
+        "joinBundle": { "$ref": "#/$defs/JoinBundle" }
       }
     }
   }

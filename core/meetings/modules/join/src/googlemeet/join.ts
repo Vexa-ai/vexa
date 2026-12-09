@@ -1,5 +1,5 @@
 import { Page, ElementHandle } from "playwright";
-import { log, randomDelay, callJoiningCallback } from "../_host";
+import { log, randomDelay, callJoiningCallback, joinPolicy } from "../_host";
 import { BotConfig } from "../_host";
 import {
   googleNameInputSelectors,
@@ -53,14 +53,8 @@ export function resolveUiInteractionMode(botConfig: BotConfig): "humanized" | "s
   return botConfig.platform === "google_meet" ? "humanized" : "synthetic";
 }
 
-/** Poll cadence for the ordered selector resolvers. */
-const SELECTOR_POLL_MS = 300;
 /** The structural CTA scan runs every Nth poll — it is a full-document walk. */
 const CTA_SCAN_EVERY_POLLS = 5;
-/** The scan only starts once the lobby SPA has had time to finish rendering:
- *  a half-built lobby can momentarily expose exactly one text button that is
- *  not the CTA, and the scan's whole safety argument is uniqueness. */
-const CTA_SCAN_GRACE_MS = 8000;
 /** Origin tag for the structural scan. DIAGNOSTIC-ONLY: the scan never clicks or
  *  returns a handle to the join flow (owner ruling on #856/#917). It is retained
  *  purely to (a) record candidate labels for the failure diagnostic and (b) emit
@@ -234,7 +228,7 @@ export async function waitForAnySelector(
       log(`Located ${label} via selector: ${hit.selector}`);
       return hit;
     }
-    await page.waitForTimeout(SELECTOR_POLL_MS);
+    await page.waitForTimeout(joinPolicy().google_meet.selectorPollMs);
   } while (Date.now() - started < timeoutMs);
 
   // A miss is never blind: when asked, record the visible text-button labels (the same structural
@@ -300,7 +294,9 @@ export async function waitForLobbyCta(
   guard?: () => Promise<void>
 ): Promise<{ handle: ElementHandle<Element>; selector: string }> {
   const started = Date.now();
-  const graceMs = Math.min(CTA_SCAN_GRACE_MS, Math.floor(timeoutMs / 3));
+  // The scan only starts once the lobby SPA has had time to finish rendering: a half-built lobby can
+  // momentarily expose exactly one text button that is not the CTA (join_policy ctaScanGraceMs).
+  const graceMs = Math.min(joinPolicy().google_meet.ctaScanGraceMs, Math.floor(timeoutMs / 3));
   let polls = 0;
   // null until the scan has actually run: "(none)" must mean "the lobby showed
   // no text-labelled button", never "the scan never got to look".
@@ -326,7 +322,7 @@ export async function waitForLobbyCta(
       }
     }
     polls++;
-    await page.waitForTimeout(SELECTOR_POLL_MS);
+    await page.waitForTimeout(joinPolicy().google_meet.selectorPollMs);
   } while (Date.now() - started < timeoutMs);
 
   throw new Error(await describeSelectorMiss(page, selectors, timeoutMs, label, lastLabels));
@@ -504,7 +500,7 @@ export async function joinGoogleMeeting(
     const { handle: nameHandle, selector: nameFieldSelector } = await waitForAnySelector(
       page,
       googleNameInputSelectors,
-      120000,
+      joinPolicy().google_meet.nameInputTimeoutMs,
       "name input",
       async () => {
         await refusedAtName();
