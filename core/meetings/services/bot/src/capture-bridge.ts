@@ -177,7 +177,7 @@ export interface ObservationRecord {
   type: 'observation';
   /** Epoch ms — the same clock the frames, hints, captions and transitions carry. */
   t: number;
-  /** Which producer emitted it: 'teams-speakers' · 'teams-captions' · 'mixed' · 'csrc' · 'bot'. */
+  /** Which producer emitted it: 'teams-speakers' · 'teams-captions' · 'teams-codec' · 'mixed' · 'csrc' · 'bot'. */
   source: string;
   lane: 'gmeet' | 'mixed';
   observation: Record<string, unknown>;
@@ -561,6 +561,10 @@ export async function runTeamsCaptionEnable(
  *  navigation. Overridable by env for the VM harness. */
 const BROWSER_UTILS_PATH = process.env.VEXA_BROWSER_UTILS_PATH ?? '/app/browser-utils.global.js';
 
+/** Document-start script that installs the Teams codec guard from the bundle (every frame). */
+export const TEAMS_CODEC_GUARD_INIT =
+  `try { window.VexaBrowserUtils && window.VexaBrowserUtils.installTeamsCodecGuard && window.VexaBrowserUtils.installTeamsCodecGuard({}); } catch (e) {}`;
+
 /** A handle to the live browser the bot drives. The composition root closes it on teardown. */
 export interface BrowserSession {
   context: BrowserContext;
@@ -676,6 +680,15 @@ export async function launchBrowser(inv: Invocation): Promise<BrowserSession> {
       report('error: ' + msg);
     });
   })();`).catch(() => { /* never fatal at launch */ });
+
+  // Teams' calling config (`/config/v<N>/`) can switch a call to Microsoft's own audio codecs
+  // (`audioWasmCodec`: SATIN/MUCH, SDP `audio/L16`), which Teams decodes itself through insertable
+  // streams — the native remote track the hook below mirrors then carries packets and no samples,
+  // and the bot records silence. The guard rewrites that config so the call stays on Opus. It wraps
+  // fetch, so it MUST be in place before Teams' own scripts run: document start, every frame.
+  if (inv.platform === 'teams') {
+    await context.addInitScript(TEAMS_CODEC_GUARD_INIT).catch(() => { /* non-fatal */ });
+  }
 
   // Zoom/Teams expose NO per-participant <audio> in the DOM — install the WebRTC hook so each
   // remote audio track is mirrored into a hidden <audio> element (→ __vexaCapturedRemoteAudioStreams)
@@ -1234,6 +1247,21 @@ export async function startCaptureBridge(
       }
 
       if (isTeams) {
+        // Which codec the meeting's audio actually arrived in (getStats on the hooked peer
+        // connections). A join where Teams decodes in its own codec reads `audio/L16` with 0 decoded
+        // samples; logged with the codec guard's counters so a silent recording names its cause.
+        // Observation only — nothing here restarts or reroutes capture.
+        if (w.VexaBrowserUtils?.startInboundCodecWatch && !w.__vexaCodecWatch) {
+          try {
+            w.__vexaCodecWatch = w.VexaBrowserUtils.startInboundCodecWatch({
+              log: (m: string) => w.logBot?.(m),
+              onObservation: (o: Record<string, unknown>) => w.__vexaObservation?.('teams-codec', o, Date.now()),
+            });
+          } catch (e: any) {
+            w.__vexaCodecWatch = null;
+            w.logBot?.('[TeamsCodec] watch init failed — continuing without codec observation: ' + String(e));
+          }
+        }
         // Teams contributes the WHO signal the mixed audio can't carry: the voice-level
         // "blue-square" outline watcher (@vexa/teams-capture — the SAME module the desktop
         // extension runs) emits debounced speaking start/stop per participant; each crosses
@@ -1388,6 +1416,7 @@ export async function startCaptureBridge(
       // closes in the tape instead of dangling open — the caption reader's flush, for the same
       // reason: the tail survives here or nowhere.
       try { w.__vexaCsrcPoll?.destroy?.(); w.__vexaCsrcPoll = null; } catch { /* best-effort */ }
+      try { w.__vexaCodecWatch?.stop?.(); w.__vexaCodecWatch = null; } catch { /* best-effort */ }
       try { w.__vexaJitsiSpeakers?.destroy?.(); w.__vexaJitsiSpeakers = null; } catch { /* best-effort */ }
       try { w.__vexaJitsiChat?.destroy?.(); w.__vexaJitsiChat = null; } catch { /* best-effort */ }
       try { w.__vexaZoomSpeakers?.destroy?.(); w.__vexaZoomSpeakers = null; } catch { /* best-effort */ }
