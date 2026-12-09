@@ -45,6 +45,7 @@ from .ports import (
     TranscriptionNotConfigured,
 )
 from .invocation import SPAWNABLE_PLATFORMS
+from ..join_control import default_control
 from .transcription_language import LanguageRefused, legacy_spawn_language
 from .service import (
     VOICE_NOTE_PLATFORM,
@@ -563,26 +564,6 @@ def build_router(
             # A call's transcription is the room's notice: one source, set when the room was made.
             transcribe_enabled = prepared_call.transcribed
 
-        # WHICH BOT ACCOUNT THE BOT JOINS AS (ADR-0049). Optional: an id, "default" (also when the
-        # field is absent) or "none". "default" is the caller's most recently verified account for
-        # this platform, else a company account they may use, else none — today's bot, unchanged.
-        # Resolved BEFORE any DB write: an explicit account that cannot be used is a typed refusal,
-        # never a row that then fails.
-        bot_account_choice = body.get("bot_account")
-        if bot_account_choice is not None and not isinstance(bot_account_choice, str):
-            raise HTTPException(status_code=422,
-                                detail="bot_account must be a bot account id, 'default' or 'none'")
-        bot_account = None
-        if bot_accounts is not None:
-            from ..bot_accounts import BotAccountRefused
-
-            try:
-                bot_account = await bot_accounts.resolve_for_spawn(user_id, platform, bot_account_choice)
-            except BotAccountRefused as e:
-                raise HTTPException(status_code=e.status, detail=e.detail)
-        elif bot_account_choice not in (None, "default", "none"):
-            raise HTTPException(status_code=409, detail="bot accounts are not configured on this deployment")
-
         # THE NAME THIS PERSON'S BOT SHOWS UP AS — an explicit name on THIS request, and nothing
         # else here. `request_bot` fills in this person's default from identity out of the bot
         # context it already fetches (one hop, three readers: transcription backend, capture-signal
@@ -640,6 +621,41 @@ def build_router(
             require_writable(workspace_id, request.headers)
         shared_bot_workspace(request, workspace_id)
 
+        # JOIN CONTROL (join_control): the bundle, join_policy and bot rule this launch runs — the join
+        # rollout's default or a variant — chosen once the meeting's workspace is known, before the bot
+        # account is resolved, since the variant's bot rule decides which bot joins.
+        join_choice = None
+        join_control = default_control()
+        if join_control is not None and platform not in (VOICE_NOTE_PLATFORM, CALL_PLATFORM):
+            join_choice = await join_control.choose(
+                user_id=user_id, platform=platform, native_meeting_id=native_meeting_id,
+                workspace_id=workspace_id)
+
+        # WHICH BOT ACCOUNT THE BOT JOINS AS (ADR-0049). Optional: an id, "default" (also when the
+        # field is absent) or "none". "default" is the caller's most recently verified account for
+        # this platform, else a company account they may use, else none — today's bot, unchanged.
+        # Resolved BEFORE any DB write: an explicit account that cannot be used is a typed refusal,
+        # never a row that then fails.
+        bot_account_choice = body.get("bot_account")
+        if bot_account_choice is not None and not isinstance(bot_account_choice, str):
+            raise HTTPException(status_code=422,
+                                detail="bot_account must be a bot account id, 'default' or 'none'")
+        bot_account = None
+        if bot_accounts is not None:
+            from ..bot_accounts import BotAccountRefused
+
+            try:
+                bot_account = await bot_accounts.resolve_for_spawn(
+                    user_id, platform, bot_account_choice,
+                    rule=join_choice.bots if join_choice is not None else None)
+            except BotAccountRefused as e:
+                raise HTTPException(status_code=e.status, detail=e.detail)
+        elif bot_account_choice not in (None, "default", "none"):
+            raise HTTPException(status_code=409, detail="bot accounts are not configured on this deployment")
+        if join_choice is not None:
+            join_choice.bot_kind = ("guest" if bot_account is None
+                                    else "company" if bot_account.get("owner") == "company" else "own")
+
         # 0.12 request shapes (`en-US`, `EN`, `English`) are read as the code they name — 0.12
         # forwarded `language` untouched, so its callers never saw a 422 for them.
         spawn_language, language_note = legacy_spawn_language(
@@ -684,6 +700,7 @@ def build_router(
                     call_data=prepared_call.data if prepared_call else None,
                     bot_account=bot_account,
                     room_principal=room_principal,
+                    join_choice=join_choice,
                 )
             except Exception:
                 # The room exists before the meeting does; a spawn refused or failed takes it away.

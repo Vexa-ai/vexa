@@ -1,0 +1,28 @@
+{
+  "google_meet": {
+    "maxKnocks": { "type": "int", "default": 10, "min": 1, "max": 20 },
+    "reknockBackoffMs": { "type": "int_list", "default": [], "each_max": 120000, "total_max": 600000 },
+    "reknockWipe": { "type": "bool", "default": false },
+    "selectorPollMs": { "type": "int", "default": 300, "min": 50, "max": 5000 },
+    "ctaScanGraceMs": { "type": "int", "default": 8000, "min": 0, "max": 60000 },
+    "nameInputTimeoutMs": { "type": "int", "default": 120000, "min": 5000, "max": 600000 },
+    "respawnPods": { "type": "int", "default": 3, "min": 1, "max": 5, "reader": "meeting-api" },
+    "respawnDelaysMs": { "type": "int_list", "default": [30000, 60000], "each_max": 300000, "reader": "meeting-api" },
+    "respawnWindowMs": { "type": "int", "default": 900000, "min": 60000, "max": 1800000, "reader": "meeting-api" }
+  },
+  "teams": {
+    "avModalTries": { "type": "int", "default": 6, "min": 1, "max": 30 }
+  },
+  "zoom": {
+    "permissionDialogTries": { "type": "int", "default": 3, "min": 1, "max": 10 },
+    "admissionCheckTries": { "type": "int", "default": 3, "min": 1, "max": 10 },
+    "hostNotStartedMaxWaitMs": { "type": "int", "default": 600000, "min": 0, "max": 3600000 }
+  },
+  "jitsi": {
+    "admissionCheckTries": { "type": "int", "default": 3, "min": 1, "max": 10 }
+  },
+  "retry": {
+    "maxAttempts": { "type": "int", "default": 3, "min": 1, "max": 10, "reader": "meeting-api" },
+    "backoffMs": { "type": "int_list", "default": [30000, 120000, 300000], "each_max": 3600000, "reader": "meeting-api" }
+  }
+}

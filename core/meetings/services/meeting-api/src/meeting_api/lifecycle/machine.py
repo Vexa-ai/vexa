@@ -303,6 +303,11 @@ class MeetingRecord:
     #: `join_evidence.JoinFailureReason` plus the stage, the stage timings, and the platform's own
     #: signal. Set on a `failed` terminal only; see `data` below for how it lands in the JSONB.
     join_evidence: Optional[Dict[str, Any]] = None
+    #: WHICH join code ran (hot join control): the bot reports, on every lifecycle event, whether it
+    #: runs a verified published bundle or the baked-in module and, when it fell back, why. Kept at
+    #: ``meeting.data.join_bundle`` beside the launch's choice (``meeting.data.join_control``), so a
+    #: variant's admitted rate and failure reasons are compared on the code that actually ran.
+    join_bundle: Optional[Dict[str, Any]] = None
     # User intent (parent's `meeting.data.stop_requested`) — set by the DELETE/stop path, read
     # first by the exit classifier so a user stop is never mis-attributed as a failure.
     stop_requested: bool = False
@@ -344,6 +349,8 @@ class MeetingRecord:
             d["reason"] = self.reason
         if self.join_evidence is not None:
             d["join_evidence"] = dict(self.join_evidence)
+        if self.join_bundle is not None:
+            d["join_bundle"] = dict(self.join_bundle)
         if self.error_details is not None:
             d["last_error"] = {
                 "exit_code": self.exit_code,
@@ -362,6 +369,27 @@ class MeetingRecord:
         if self.transcript_gaps:
             d["transcript_gaps"] = [dict(g) for g in self.transcript_gaps]
         return d
+
+
+_JOIN_BUNDLE_KEYS = (
+    "source", "version", "sha256", "key_id", "requested", "fallback", "fallback_detail", "load_ms",
+)
+
+
+def sanitize_join_bundle(raw: Any) -> Optional[Dict[str, Any]]:
+    """The bot's ``join_bundle`` report, reduced to its known keys with scalar values. Anything
+    that is not a dict with a ``source`` is not a report and yields ``None`` (FAIL-OPEN: a bad
+    report never alters the transition it rides on)."""
+    if not isinstance(raw, dict) or raw.get("source") not in ("bundle", "baked"):
+        return None
+    out: Dict[str, Any] = {}
+    for key in _JOIN_BUNDLE_KEYS:
+        value = raw.get(key)
+        if key == "requested" and isinstance(value, dict):
+            out[key] = {k: str(value[k])[:200] for k in ("version", "sha256") if k in value}
+        elif value is not None and isinstance(value, (str, int, float, bool)):
+            out[key] = value[:500] if isinstance(value, str) else value
+    return out
 
 
 #: One terminal event carries at most this many gaps (the bot caps at the same number).
@@ -618,6 +646,9 @@ class LifecycleSink:
             rec.exit_code = event["exit_code"]
         if event.get("error_details") is not None:
             rec.error_details = str(event["error_details"])
+        bundle = sanitize_join_bundle(event.get("join_bundle"))
+        if bundle is not None:
+            rec.join_bundle = bundle
 
         if to is BotStatus.COMPLETED:
             rec.completion_reason = self._terminal_reason(rec, event)

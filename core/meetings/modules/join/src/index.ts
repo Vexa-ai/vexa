@@ -27,7 +27,8 @@ import { waitForJitsiMeetingAdmission, checkForJitsiAdmissionSilent } from "./ji
 import { leaveJitsiMeeting } from "./jitsi/leave";
 import { startJitsiRemovalMonitor } from "./jitsi/removal";
 import { startDebugView } from "./shared/escalation";
-import { setHooks, type BotConfig, type Hooks, type JoinState } from "./_host";
+import { setHooks, setJoinPolicy, joinPolicy, type BotConfig, type Hooks, type JoinState } from "./_host";
+import { DEFAULT_JOIN_POLICY, normalizeJoinPolicy, type JoinPolicy, type JoinPolicyInput } from "./policy";
 import { JOIN_BROWSER_ARGS, getJoinBrowserArgs } from "./browser-args";
 import { AuthSessionError } from "./googlemeet/join";
 import { TeamsJoinRedirectError } from "./msteams/auth-redirect";
@@ -36,8 +37,22 @@ import {
 } from "./shared/ui-locale";
 import { redactMeetingUrl } from "./shared/url-redaction";
 
-export type { BotConfig, Hooks, JoinState };
+export type { BotConfig, Hooks, JoinState, JoinPolicy, JoinPolicyInput };
 export { startDebugView, setHooks };
+// join_policy (policy.ts): every retry, wait and timeout of this module, handed in per launch.
+export { DEFAULT_JOIN_POLICY, normalizeJoinPolicy, setJoinPolicy, joinPolicy };
+
+/**
+ * The surface an embedder may rely on, versioned. A hot-loaded join bundle (scripts/join-bundle.mjs)
+ * carries this number in its manifest, and the bot loads a bundle only when the number is the one it
+ * was built against — a bundle with a different surface falls back to the baked-in module.
+ * Bump it when an export the bot uses changes shape or goes away.
+ */
+export const JOIN_API_VERSION = 1;
+/** Set by the bundle build (esbuild define); "baked" when this module is the one inside the image. */
+declare const __JOIN_BUNDLE_VERSION__: string | undefined;
+export const JOIN_BUNDLE_VERSION: string =
+  typeof __JOIN_BUNDLE_VERSION__ === "string" ? __JOIN_BUNDLE_VERSION__ : "baked";
 // Canonical browser launch args — the vexa-bot service and the debug harness both
 // build on this ONE set (browser-args.ts), so join↔bot flags never drift.
 export { JOIN_BROWSER_ARGS, getJoinBrowserArgs };
@@ -64,6 +79,9 @@ export interface JoinOptions {
   waitingRoomTimeoutMs?: number;
   /** turn on the live debug view (VNC pixels on Linux, CDP control anywhere) */
   debug?: boolean;
+  /** this launch's join_policy (any subset; merged over DEFAULT_JOIN_POLICY, out-of-bounds fields
+   *  keep their default and are logged). Absent: the defaults. */
+  joinPolicy?: JoinPolicyInput;
   hooks?: Partial<Hooks>;
 }
 
@@ -117,6 +135,7 @@ async function uiLocaleVerdict(page: Page, platform: string, e: unknown): Promis
 
 export async function joinMeeting(page: Page, opts: JoinOptions): Promise<JoinResult> {
   if (opts.hooks) setHooks(opts.hooks);
+  setJoinPolicy(opts.joinPolicy);
 
   const platform = opts.platform ?? resolvePlatform(opts.meetingUrl);
   const botConfig: BotConfig = {
@@ -189,8 +208,8 @@ export { joinGoogleMeeting, waitForGoogleMeetingAdmission, checkForGoogleAdmissi
 // collapsed into a transient (retried) `join_failure` (G1).
 export { AdmissionError } from "./shared/admission";
 // Meet refusing the knock itself ("You can't join this video call") — a typed `denial` whose message
-// starts with GOOGLE_JOIN_REFUSED, after GOOGLE_JOIN_MAX_KNOCKS knocks (googlemeet/refusal.ts).
-export { GoogleJoinRefusedError, GOOGLE_JOIN_REFUSED, GOOGLE_JOIN_MAX_KNOCKS, GOOGLE_JOIN_REKNOCK_BACKOFF_MS, googleKnockConfig } from "./googlemeet/refusal";
+// starts with GOOGLE_JOIN_REFUSED, after join_policy google_meet.maxKnocks knocks (googlemeet/refusal.ts).
+export { GoogleJoinRefusedError, GOOGLE_JOIN_REFUSED, googleKnockConfig } from "./googlemeet/refusal";
 export type { AdmissionOutcome } from "./shared/admission";
 export { AuthSessionError };
 // The English pin and its check (shared/ui-locale.ts): a meeting page rendered in another language

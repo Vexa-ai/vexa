@@ -734,3 +734,59 @@ def test_a_key_path_with_no_file_yet_is_not_configured_and_never_refuses_the_boo
            "VEXA_BOT_ACCOUNTS_KEY_FILE": str(tmp_path / "absent" / "key")}
     assert broker_from_env(env) is None
     assert "bot_accounts_unconfigured" in capsys.readouterr().out
+
+
+# ── join control's bot rule (join_control) ───────────────────────────────────────────────────────
+
+def test_join_controls_bot_rule_picks_the_bot_and_the_choice_is_recorded(rig, monkeypatch):
+    from meeting_api import join_control as jc
+
+    bundle = {"sha256": "b" * 64, "api": 1, "signature": "c2ln", "key_id": "dev-1",
+              "key": "join-bundles/bundles/" + "b" * 64 + ".js"}
+    rollout = {
+        "schema": "join-rollout.v1", "rev": 3, "bundles": {"canary-1": bundle},
+        "default": {"bundle": "baked"},
+        "variants": [{"name": "canary", "bundle": "canary-1", "percent": 100, "match": {"test_rooms": True},
+                      "policy": {"google_meet": {"maxKnocks": 3}},
+                      "bots": {"order": ["company", "own", "guest"], "company_use": "all"}}],
+        "test_rooms": [{"platform": "google_meet", "native_meeting_id": "tst-room-one"}],
+    }
+    ctl = jc.JoinControl(bucket="b", endpoint_url=None, access_key=None, secret_key=None,
+                         reader=lambda _k: json.dumps(rollout).encode(),
+                         presign=lambda key: f"https://store.test/{key}?sig=x")
+    monkeypatch.setenv("VEXA_JOIN_CONTROL", "on")
+    monkeypatch.setattr(jc, "_default", ctl)
+    mine = rig.seed(f"user:{OWNER}")
+    company = rig.seed("company")
+
+    # a test room: the canary's bundle and policy, and its rule puts the company bot first for anyone
+    r = _spawn(rig, native="tst-room-one")
+    assert r.status_code == 201, r.text
+    inv = _inv(rig)
+    assert inv["joinBundle"] == {"version": "canary-1", "sha256": "b" * 64, "signature": "c2ln", "keyId": "dev-1",
+                                 "api": 1, "url": f"https://store.test/{bundle['key']}?sig=x"}
+    assert inv["joinPolicy"] == {"google_meet": {"maxKnocks": 3}}
+    data = rig.repo._meetings[r.json()["id"]]["data"]
+    assert data["bot_account_id"] == company["id"]
+    jcrec = data["join_control"]
+    assert (jcrec["variant"], jcrec["reason"], jcrec["rollout_rev"], jcrec["bot_kind"]) == ("canary", "test_room", 3, "company")
+    assert jcrec["bundle"] == {"version": "canary-1", "sha256": "b" * 64}
+
+    # any other meeting: the default — baked module, the person's own account first
+    r = _spawn(rig, native="abc-defg-hik", bot_account="none")
+    data = rig.repo._meetings[r.json()["id"]]["data"]
+    assert "joinBundle" not in _inv(rig)
+    assert (data["join_control"]["variant"], data["join_control"]["bot_kind"]) == ("default", "guest")
+    r = _spawn(rig, native="abc-defg-hil")
+    data = rig.repo._meetings[r.json()["id"]]["data"]
+    assert data["bot_account_id"] == mine["id"]
+    assert data["join_control"]["bundle"] == {"version": "baked"}
+
+
+def test_join_control_off_sends_no_new_invocation_fields(rig, monkeypatch):
+    monkeypatch.delenv("VEXA_JOIN_CONTROL", raising=False)
+    r = _spawn(rig)
+    assert r.status_code == 201
+    inv = _inv(rig)
+    assert "joinBundle" not in inv and "joinPolicy" not in inv
+    assert "join_control" not in rig.repo._meetings[r.json()["id"]]["data"]

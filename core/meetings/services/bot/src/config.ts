@@ -132,6 +132,11 @@ export interface Invocation {
   /** the operator's meeting-host allowance (meeting-api VEXA_MEETING_HOST_ALLOW): exact host names and
    *  CIDRs the browser's navigations may also reach when they resolve privately */
   meetingHostAllow?: string[];
+  // ── join control (meeting-api's choice for this launch) ──
+  /** invocation.v1 JoinPolicy: every retry/wait/timeout of @vexa/join (any subset; bounds in the contract) */
+  joinPolicy?: Record<string, Record<string, unknown>>;
+  /** invocation.v1 JoinBundle: the signed @vexa/join bundle to run instead of the baked one (join-loader.ts) */
+  joinBundle?: { version: string; sha256: string; url: string; signature: string; keyId: string; api: number };
 }
 
 /** Thrown when VEXA_BOT_CONFIG is missing / not JSON / off-contract. The composition root

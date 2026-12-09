@@ -11,13 +11,18 @@ So a refused bot is not the end of the meeting. When its terminal callback says
 
   * the terminal is NOT applied — the meeting stays ``joining``, nobody is told it failed;
   * the attempt is recorded on ``data.meet_respawn`` and a new pod is due after a short wait
-    (``VEXA_MEET_RESPAWN_DELAYS_S``, default 30 s then 60 s);
+    (join_policy ``google_meet.respawnDelaysMs``, default 30 s then 60 s);
   * the sweep (``respawn_due``, every ``MEET_RESPAWN_INTERVAL_S``) starts the next bot on the same row
     through ``request_bot(respawn_of=…)`` — a new session, a new workload, preferring a node no
     earlier attempt ran on (``avoidNodes``, never required);
-  * after ``VEXA_MEET_RESPAWN_PODS`` pods (default 3), or when the next one would start later than
-    ``VEXA_MEET_RESPAWN_WINDOW_S`` (default 900 s) after the first, the last refusal is applied as the
+  * after ``google_meet.respawnPods`` pods (default 3), or when the next one would start later than
+    ``google_meet.respawnWindowMs`` (default 900 s) after the first, the last refusal is applied as the
     meeting's terminal, as before.
+
+The three numbers are part of the launch's join_policy (the same object that holds the bot's knock
+policy; bounds in invocation.v1/join-policy.bounds.json): the policy recorded on the meeting
+(``data.join_control.policy``) wins, then the deployment's ``VEXA_MEET_RESPAWN_PODS`` /
+``VEXA_MEET_RESPAWN_DELAYS_S`` / ``VEXA_MEET_RESPAWN_WINDOW_S``, then the table's defaults.
 
 Only an anonymous Meet bot qualifies: a signed-in bot would rejoin as the same account. The state is
 one block on the meeting row, written only here and by the stop route (``cancelled``):
@@ -76,29 +81,58 @@ class Policy:
         return self.delays_s[i]
 
 
-def _int_env(name: str, default: int, lo: int, hi: int) -> int:
-    raw = (os.getenv(name) or "").strip()
-    try:
-        v = int(raw) if raw else default
-    except ValueError:
-        return default
-    return v if lo <= v <= hi else default
+def env_policy(env: Optional[Mapping[str, str]] = None) -> dict:
+    """The deployment's respawn env (VEXA_MEET_RESPAWN_*), as join_policy ``google_meet`` fields.
+    A value that is not a number inside the bounds is left out."""
+    env = os.environ if env is None else env
 
+    def num(name: str, lo: int, hi: int) -> Optional[int]:
+        raw = (env.get(name) or "").strip()
+        try:
+            v = int(raw)
+        except ValueError:
+            return None
+        return v if lo <= v <= hi else None
 
-def policy() -> Policy:
-    """Read the respawn policy from the environment. Invalid values fall back to the default."""
-    pods = _int_env("VEXA_MEET_RESPAWN_PODS", 3, 1, 5)
-    window = float(_int_env("VEXA_MEET_RESPAWN_WINDOW_S", 900, 60, 1800))
-    delays: tuple[float, ...] = (30.0, 60.0)
-    raw = (os.getenv("VEXA_MEET_RESPAWN_DELAYS_S") or "").strip()
+    out: dict = {}
+    pods = num("VEXA_MEET_RESPAWN_PODS", 1, 5)
+    if pods is not None:
+        out["respawnPods"] = pods
+    window = num("VEXA_MEET_RESPAWN_WINDOW_S", 60, 1800)
+    if window is not None:
+        out["respawnWindowMs"] = window * 1000
+    raw = (env.get("VEXA_MEET_RESPAWN_DELAYS_S") or "").strip()
     if raw:
         try:
-            parsed = tuple(float(x) for x in raw.split(","))
-            if parsed and all(0 <= d <= 300 for d in parsed):
-                delays = parsed
+            parsed = [int(round(float(x) * 1000)) for x in raw.split(",")]
+            if parsed and all(0 <= d <= 300_000 for d in parsed):
+                out["respawnDelaysMs"] = parsed
         except ValueError:
             pass
-    return Policy(pods=pods, delays_s=delays, window_s=window)
+    return out
+
+
+def policy(join_policy: Optional[Mapping[str, Any]] = None) -> Policy:
+    """The respawn policy of a launch: its join_policy's ``google_meet`` respawn fields (already held
+    to the contract's bounds by join_control), else the deployment's env, else the defaults."""
+    from ..join_control import BOUNDS
+
+    given = (join_policy or {}).get("google_meet") if isinstance(join_policy, Mapping) else None
+    given = given if isinstance(given, Mapping) else {}
+    env = env_policy()
+
+    def pick(k: str):
+        return given[k] if k in given else env[k] if k in env else BOUNDS["google_meet"][k]["default"]
+
+    return Policy(pods=int(pick("respawnPods")),
+                  delays_s=tuple(d / 1000 for d in pick("respawnDelaysMs")) or (0.0,),
+                  window_s=pick("respawnWindowMs") / 1000)
+
+
+def launch_policy(data: Optional[Mapping[str, Any]]) -> Policy:
+    """The respawn policy recorded for the meeting's launch (``data.join_control.policy``)."""
+    jc = (data or {}).get("join_control")
+    return policy(jc.get("policy") if isinstance(jc, Mapping) else None)
 
 
 def _now() -> datetime:
@@ -129,8 +163,8 @@ def initial_block(spawn: Mapping[str, Any], *, now: Optional[datetime] = None) -
     }
 
 
-def qualifies(platform: str, authenticated: bool) -> bool:
-    return platform == PLATFORM and not authenticated and policy().enabled
+def qualifies(platform: str, authenticated: bool, join_policy: Optional[Mapping[str, Any]] = None) -> bool:
+    return platform == PLATFORM and not authenticated and policy(join_policy).enabled
 
 
 def _raw_evidence(body: Mapping[str, Any]) -> Mapping[str, Any]:
@@ -204,7 +238,7 @@ async def on_bot_terminal(repo: Any, body: Mapping[str, Any], *, now: Optional[d
         or row.get("latest_session_uid") != session_uid   # an older bot's late report changes nothing
     ):
         return None
-    pol = policy()
+    pol = launch_policy(data)
     now = now or _now()
     ev = _raw_evidence(body)
     attempt = {

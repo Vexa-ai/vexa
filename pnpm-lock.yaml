@@ -294,6 +294,9 @@ importers:
       '@types/node':
         specifier: ^20.0.0
         version: 20.19.43
+      esbuild:
+        specifier: ^0.28.1
+        version: 0.28.1
       jsdom:
         specifier: ^29.1.1
         version: 29.1.1

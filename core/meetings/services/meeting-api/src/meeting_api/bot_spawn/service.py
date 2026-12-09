@@ -514,6 +514,10 @@ async def request_bot(
     respawn_of: Optional[dict] = None,
     # Nodes the refused attempts ran on; the runtime prefers others (WorkloadSpec.avoidNodes).
     avoid_nodes: Optional[list] = None,
+    # JOIN CONTROL (join_control): the bundle, join_policy and bot rule this launch runs, when the
+    # router chose them (it resolves the bot account by the choice's rule). Any other spawn path
+    # (calendar auto-join, a Meet respawn) is chosen here. None with join control off.
+    join_choice: Optional[Any] = None,
 ) -> dict:
     """Run the spawn flow and return a MeetingResponse-shaped dict.
 
@@ -528,6 +532,7 @@ async def request_bot(
     """
     authority = authority or AllowAllServiceAuthority()
     from ..lifecycle import meet_respawn
+    from ..join_control import default_control
     # 0. The meeting tier of the transcription language (transcription-language.v1), checked before
     #    anything else: a refused value raises ``LanguageRefused`` (the router's 422) with no lookup,
     #    row or workload behind it.
@@ -559,6 +564,15 @@ async def request_bot(
     # MeetingResponse reads back. Both derive from the same constructed URL, so they address the
     # same meeting — they differ only in carrying the credential (#892 A1/A4).
     join_url = apply_join_passcode(platform, constructed_url, passcode)
+
+    # 1a. Join control: chosen by the router (with the bot account), else here.
+    join_control = default_control() if not no_page else None
+    if join_control is not None and join_choice is None:
+        join_choice = await join_control.choose(
+            user_id=user_id, platform=platform, native_meeting_id=native_meeting_id,
+            workspace_id=workspace_id)
+        join_choice.bot_kind = ("guest" if not bot_account
+                                else "company" if bot_account.get("owner") == "company" else "own")
 
     # 1b. Resolve the transcription backend and gate BEFORE any DB write (C1, reorder not
     #     duplicate): the old router gate refused pre-insert; resolving here keeps that property —
@@ -799,12 +813,16 @@ async def request_bot(
             "bot_name": bot_name, "language": language, "allowed_languages": allowed_languages,
             "task": task, "transcription_tier": transcription_tier, "automatic_leave": automatic_leave,
         })
-        if respawn_of is None and not no_page and meet_respawn.qualifies(platform, authenticated)
+        if respawn_of is None and not no_page and meet_respawn.qualifies(
+            platform, authenticated, join_choice.policy if join_choice is not None else None)
         else None
     )
     if respawn_of is not None:
         # The meeting already exists and is already counted: only this run's admission is new.
-        await repo.merge_meeting_data(respawn_of["id"], {"service_authority": authority_record})
+        await repo.merge_meeting_data(respawn_of["id"], {
+            "service_authority": authority_record,
+            **({"join_control": join_choice.record()} if join_choice is not None else {}),
+        })
         row = respawn_of
     elif reused_row is not None:
         # continue_meeting reopens an EXISTING terminal row (no new active row inserted), so it is not
@@ -844,6 +862,8 @@ async def request_bot(
         reopen_patch["bot_account_id"] = bot_account_id
         # A continued run starts its own respawn budget; None clears a prior run's.
         reopen_patch[meet_respawn.KEY] = respawn_block
+        # This run's join control choice; None clears a prior run's.
+        reopen_patch["join_control"] = join_choice.record() if join_choice is not None else None
         row = await repo.reopen_meeting(meeting_id=reused_row["id"], data_patch=reopen_patch)
     else:
         meeting_data: dict[str, Any] = {}
@@ -876,6 +896,11 @@ async def request_bot(
             meeting_data["bot_account_id"] = bot_account_id
         if respawn_block is not None:
             meeting_data[meet_respawn.KEY] = respawn_block
+        # WHICH VARIANT this launch is (join_control): the bundle, join_policy and bot rule it runs and
+        # which kind of bot joined — what an admitted-rate / time-to-join query groups by. The bot adds
+        # what actually ran (data.join_bundle, from its lifecycle events).
+        if join_choice is not None:
+            meeting_data["join_control"] = join_choice.record()
         # Per-user webhook config carried on the meeting (delivered by the lifecycle callback).
         # Stripped from any outbound meeting projection (webhooks.delivery._INTERNAL_DATA_KEYS). At
         # the API response edge the treatment splits (collector.projection): `webhook_secret` is
@@ -1005,6 +1030,9 @@ async def request_bot(
         # navigation guard may also reach. Sent only when the operator listed some (an older bot
         # refuses the field), and never for a bot with no page.
         meeting_host_allow=(allowance_entries() or None) if not no_page else None,
+        join_policy=join_choice.policy if join_choice is not None else None,
+        join_bundle=(join_control.bundle_spec(join_choice)
+                     if join_choice is not None and join_control is not None else None),
         # Explicit caller windows win; otherwise omit everyoneLeftTimeout so the bot's
         # silence-window module default applies (the lobby window stays forgiving for
         # human-in-the-loop dashboard joins).

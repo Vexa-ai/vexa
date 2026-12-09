@@ -119,6 +119,8 @@ def build_invocation(
     call: Optional[dict] = None,
     session_restore_url: Optional[str] = None,
     meeting_host_allow: Optional[list[str]] = None,
+    join_policy: Optional[dict] = None,
+    join_bundle: Optional[dict] = None,
 ) -> dict:
     """Assemble the bot's ``invocation.v1`` Invocation (the parent's ``BOT_CONFIG``).
 
@@ -193,6 +195,10 @@ def build_invocation(
         # and networks the bot's navigation guard admits. Absent: every navigation must reach a
         # public address.
         "meetingHostAllow": list(meeting_host_allow) if meeting_host_allow else None,
+        # Join control (join_control): this launch's join_policy and the signed @vexa/join bundle it
+        # runs. Sent only when the deployment turns join control on (an older bot refuses the fields).
+        "joinPolicy": join_policy or None,
+        "joinBundle": join_bundle,
     }
     # `meetingUrl` is required and nullable: a voice note has nothing to join and says so with null.
     invocation = {k: v for k, v in invocation.items() if v is not None or k == "meetingUrl"}

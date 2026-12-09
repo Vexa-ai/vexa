@@ -36,6 +36,7 @@ COPY core/meetings/services/meeting-api/src ./src
 # (Path(__file__).resolve().parents → .../src/meeting_api/... → /app) still resolves
 # `meetings/contracts/...` and `runtime/contracts/...`.
 COPY core/meetings/contracts/invocation.v1/invocation.schema.json   ./meetings/contracts/invocation.v1/invocation.schema.json
+COPY core/meetings/contracts/invocation.v1/join-policy.bounds.json ./meetings/contracts/invocation.v1/join-policy.bounds.json
 COPY core/meetings/contracts/lifecycle.v1/lifecycle.schema.json     ./meetings/contracts/lifecycle.v1/lifecycle.schema.json
 COPY core/meetings/contracts/webhook.v1/webhook.schema.json         ./meetings/contracts/webhook.v1/webhook.schema.json
 COPY core/meetings/contracts/transcription-language.v1/catalog.json ./meetings/contracts/transcription-language.v1/catalog.json
