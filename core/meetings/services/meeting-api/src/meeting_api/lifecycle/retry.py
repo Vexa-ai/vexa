@@ -69,10 +69,25 @@ def is_transient(reason: Optional[CompletionReason]) -> bool:
 
 @dataclass
 class RetryPolicy:
-    """Bounded exponential backoff (mirrors the scheduler's Retry shape)."""
+    """Bounded exponential backoff (mirrors the scheduler's Retry shape). The numbers are the launch's
+    join_policy ``retry`` section (``maxAttempts``, ``backoffMs``; defaults and bounds in
+    invocation.v1/join-policy.bounds.json) — see ``from_join_policy``."""
 
     max_attempts: int = 3
     backoff: List[float] = field(default_factory=lambda: [30.0, 120.0, 300.0])
+
+    @classmethod
+    def from_join_policy(cls, join_policy: Optional[Dict[str, Any]]) -> "RetryPolicy":
+        """The retry numbers of a launch's join_policy (held to the bounds by join_control); a field it
+        does not set is the bounds table's default."""
+        from ..join_control import BOUNDS
+
+        given = (join_policy or {}).get("retry") if isinstance(join_policy, dict) else None
+        given = given if isinstance(given, dict) else {}
+        table = BOUNDS["retry"]
+        attempts = given.get("maxAttempts", table["maxAttempts"]["default"])
+        backoff_ms = given.get("backoffMs", table["backoffMs"]["default"]) or [0]
+        return cls(max_attempts=int(attempts), backoff=[ms / 1000 for ms in backoff_ms])
 
     def delay_for(self, attempt: int) -> float:
         """Backoff for the 1-indexed ``attempt`` (the last entry is reused past its length)."""

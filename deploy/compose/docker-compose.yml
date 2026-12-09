@@ -996,6 +996,8 @@ services:
       - MINIO_SECRET_KEY=${MINIO_SECRET_KEY:-}
       - MINIO_BUCKET=${MINIO_BUCKET:-vexa}
       - MINIO_SECURE=${MINIO_SECURE:-false}
+      # Hot join control (join_control/): off unless set; see core/meetings/modules/join/README.md.
+      - VEXA_JOIN_CONTROL=${VEXA_JOIN_CONTROL:-}
       - LOG_LEVEL=${LOG_LEVEL:-info}
       # Bot accounts (ADR-0049): saved signed-in browser profiles, kept in the credential broker.
       # meeting-api signs as the broker's `bots` role (credential-broker.v1); the key is generated

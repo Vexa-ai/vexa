@@ -487,16 +487,26 @@ class BotAccounts:
         return {"account_id": account_id, "deleted": True}
 
     # ── the meeting bot ───────────────────────────────────────────────────────────────────────
-    async def resolve_for_spawn(self, user_id: int, meeting_platform: str, choice: Optional[str]) -> Optional[dict]:
+    async def resolve_for_spawn(self, user_id: int, meeting_platform: str, choice: Optional[str],
+                                rule: Optional[dict] = None) -> Optional[dict]:
         """The bot account a ``POST /bots`` joins as, or ``None`` (a guest bot, as before).
 
         ``choice``: an account id, ``"default"`` (also when absent) or ``"none"``. ``default`` is the
         caller's most recently verified ``ok`` account for the platform, else a company account
         usable to them, else none — and a store that cannot answer is none, never a failed spawn. An
-        explicit id is held to every rule: configured, visible, usable, same platform, signed in."""
+        explicit id is held to every rule: configured, visible, usable, same platform, signed in.
+
+        ``rule`` (join_control's bot rule for this launch) decides ``default``: ``order`` is the kinds
+        tried, in turn — ``own`` (the caller's newest ok account), ``company`` (one ``company_use``
+        opens to them), ``guest`` (no account) — and ``company_use`` stands in for
+        ``VEXA_COMPANY_BOT_USE``. A guest is always the last resort. No rule: own, company, guest
+        under the env policy."""
         choice = "default" if choice is None else choice
         if choice == "none":
             return None
+        rule = rule or {}
+        company_use = rule.get("company_use") or self.policy()
+        order = rule.get("order") or ["own", "company", "guest"]
         platform = MEETING_PLATFORM_ACCOUNT.get(meeting_platform)
         if choice != "default":
             if not isinstance(choice, str) or not ACCOUNT_ID.match(choice):
@@ -508,7 +518,7 @@ class BotAccounts:
                 raise BotAccountRefused(404, "no such bot account")
             if account.get("owner") == "company":
                 roles = await self.admin.roles(user_id)
-                if not usable(account, user_id=user_id, policy=self.policy(), roles=roles):
+                if not usable(account, user_id=user_id, policy=company_use, roles=roles):
                     raise BotAccountRefused(403, "this company bot account is not available to you")
             if account.get("platform") != platform:
                 raise BotAccountRefused(
@@ -519,7 +529,7 @@ class BotAccounts:
                     "bot_account": {"id": choice, "state": account.get("state"), "remedy": SIGNED_OUT_REMEDY},
                 })
             return account
-        if self.broker is None or platform is None:
+        if self.broker is None or platform is None or order[0] == "guest":
             return None
         mine = owner_of(user_id)
         try:
@@ -533,15 +543,21 @@ class BotAccounts:
         def newest(rows):
             return max(rows, key=lambda a: a.get("verified_at") or "", default=None)
 
-        own = newest([a for a in ok if a.get("owner") == mine])
-        if own is not None:
-            return own
-        company = [a for a in ok if a.get("owner") == "company"]
-        if not company:
-            return None
-        roles = await self.admin.roles(user_id)
-        policy = self.policy()
-        return newest([a for a in company if usable(a, user_id=user_id, policy=policy, roles=roles)])
+        for kind in order:
+            if kind == "guest":
+                return None
+            if kind == "own":
+                own = newest([a for a in ok if a.get("owner") == mine])
+                if own is not None:
+                    return own
+            if kind == "company":
+                company = [a for a in ok if a.get("owner") == "company"]
+                if company:
+                    roles = await self.admin.roles(user_id)
+                    pick = newest([a for a in company if usable(a, user_id=user_id, policy=company_use, roles=roles)])
+                    if pick is not None:
+                        return pick
+        return None
 
     async def restore_files(self, account_id: str) -> list:
         _account, files = await self._get_account(account_id, actor="meeting-api")

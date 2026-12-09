@@ -965,7 +965,10 @@
    "default": "(unset — no digest is stored; join evidence keeps only call, status, fixed-list codes and known refusal text)",
    "secret": true,
    "description": "HMAC key for the digests in join_evidence.platform_response (body_digest, page_text_digest): lets two refusals be compared as equal or different without storing what the platform returned. Unset is a documented degrade, never a failure: the digests are simply omitted (D367 slice 1)."
-  }
+  },
+  {"key": "VEXA_JOIN_CONTROL", "class": "defaulted", "default": "off", "targets": ["compose"], "description": "hot join control (join_control/): `on` = each launch's @vexa/join bundle, join_policy and bot rule come from the join rollout document in the object store (join-bundles/rollout.json, written by `join-bundle rollout`) and are recorded in meetings.data.join_control; invocation.v1 then carries joinPolicy/joinBundle, which a bot image older than this release refuses, so turn it on with the bot image that reads them. Off (default): spawns are unchanged"},
+  {"key": "JOIN_BUNDLE_BUCKET", "class": "defaulted", "default": "(MINIO_BUCKET, else RECORDING_BUCKET, else vexa)", "targets": [], "description": "the bucket holding join-bundles/ (bundles and the rollout document); defaults to the recordings bucket"},
+  {"key": "VEXA_JOIN_BUNDLE_S3_ENDPOINT", "class": "defaulted", "default": "(the store endpoint meeting-api uses)", "targets": [], "description": "the store address put in bundle URLs presigned for bots, when bots reach the store at a different address than meeting-api does"}
  ],
  "capabilities": {
   "calls": {
