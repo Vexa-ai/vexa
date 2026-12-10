@@ -32,39 +32,47 @@
 #   no-key          Vexa answered the exchange with no key                     (exit 8)
 set -u
 export LC_ALL=C   # byte ranges in the claim checks below: [a-z] means a-z on every sh (review of 03d59f594)
-api=${1:?api_url}
-start_code=${VEXA_LINK_CODE:-}
-key=${VEXA_LISTEN_KEY:-}
-unset VEXA_LINK_CODE VEXA_LISTEN_KEY
-[ -n "$start_code" ] || [ -n "$key" ] || { echo "VEXA_LINK_CODE (or VEXA_LISTEN_KEY) is required" >&2; exit 64; }
-case "$start_code" in *[!A-Za-z0-9_-]*) echo "VEXA_LINK_CODE is not a start code" >&2; exit 64 ;; esac
+# `vexa-link --jobs [brain_url]`: the Brain's job line, a process of its own (see «THE JOB LINE» at the end)
+mode=line
+[ "${1:-}" = "--jobs" ] && { mode=jobs; shift; }
+if [ "$mode" = line ]; then
+  api=${1:?api_url}
+  start_code=${VEXA_LINK_CODE:-}
+  key=${VEXA_LISTEN_KEY:-}
+  unset VEXA_LINK_CODE VEXA_LISTEN_KEY
+  [ -n "$start_code" ] || [ -n "$key" ] || { echo "VEXA_LINK_CODE (or VEXA_LISTEN_KEY) is required" >&2; exit 64; }
+  case "$start_code" in *[!A-Za-z0-9_-]*) echo "VEXA_LINK_CODE is not a start code" >&2; exit 64 ;; esac
+  pidf=link.pid; stopf=stop
+else
+  pidf=jobs.pid; stopf=jobs.stop
+fi
 dir="${HOME:-/tmp}/.vexa/link"
 spool="$dir/events.jsonl"
 mkdir -p "$dir"
 # Taken atomically (noclobber), so the same command run twice at once cannot spend its code twice; a start that finds a
-# line running spends no code.
-take_pid() { ( set -C; echo $$ > "$dir/link.pid" ) 2>/dev/null; }
-# link.pid is removed only by the start whose pid it holds (review of 3a895a81, M3)
-drop_pid() { [ "$(cat "$dir/link.pid" 2>/dev/null)" = "$$" ] && rm -f "$dir/link.pid"; return 0; }
+# line running spends no code. The job line has its own pid file (jobs.pid): one of each per machine, side by side.
+take_pid() { ( set -C; echo $$ > "$dir/$pidf" ) 2>/dev/null; }
+# the pid file is removed only by the start whose pid it holds (review of 3a895a81, M3)
+drop_pid() { [ "$(cat "$dir/$pidf" 2>/dev/null)" = "$$" ] && rm -f "$dir/$pidf"; return 0; }
 if ! take_pid; then
-  held=$(cat "$dir/link.pid" 2>/dev/null)
+  held=$(cat "$dir/$pidf" 2>/dev/null)
   if kill -0 "$held" 2>/dev/null; then
     echo "running $held"; exit 0
   fi
   # A stale file is moved aside, then checked: if what was moved is not the dead pid read above, another start took
-  # link.pid in between, so it is put back and this start yields (re-review of 7f918007, M).
-  if mv "$dir/link.pid" "$dir/link.pid.stale.$$" 2>/dev/null; then
-    if [ "$(cat "$dir/link.pid.stale.$$" 2>/dev/null)" = "$held" ]; then
-      rm -f "$dir/link.pid.stale.$$"
+  # it in between, so it is put back and this start yields (re-review of 7f918007, M).
+  if mv "$dir/$pidf" "$dir/$pidf.stale.$$" 2>/dev/null; then
+    if [ "$(cat "$dir/$pidf.stale.$$" 2>/dev/null)" = "$held" ]; then
+      rm -f "$dir/$pidf.stale.$$"
     else
-      mv "$dir/link.pid.stale.$$" "$dir/link.pid" 2>/dev/null
-      echo "running $(cat "$dir/link.pid" 2>/dev/null)"; exit 0
+      mv "$dir/$pidf.stale.$$" "$dir/$pidf" 2>/dev/null
+      echo "running $(cat "$dir/$pidf" 2>/dev/null)"; exit 0
     fi
   fi
-  take_pid || { echo "running $(cat "$dir/link.pid" 2>/dev/null)"; exit 0; }
+  take_pid || { echo "running $(cat "$dir/$pidf" 2>/dev/null)"; exit 0; }
 fi
 trap 'stop; drop_pid' INT TERM       # set once the pid is ours, before the code is spent (review L5)
-rm -f "$dir/stop"
+rm -f "$dir/$stopf"
 version=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$(dirname "$0")/../.claude-plugin/plugin.json" 2>/dev/null | head -n 1)
 
 now_ms() { echo $(($(date +%s) * 1000)); }
@@ -74,7 +82,7 @@ append() {
   [ -s "$spool" ] && [ "$(wc -c < "$spool")" -gt 1000000 ] && mv "$spool" "$spool.old"
   printf '%s\n' "$1" >> "$spool"
 }
-stop() { [ -f "$dir/stop" ] || touch "$dir/stop"; }
+stop() { [ -f "$dir/$stopf" ] || touch "$dir/$stopf"; }
 # curl with the key on a pipe (-K -), never on its command line where any local user's ps reads it (review H1)
 kcurl() { printf 'header = "X-API-Key: %s"\n' "$key" | curl -K - "$@"; }
 
@@ -139,8 +147,9 @@ on_events() {
 # The desk roles this machine's chats hold (~/.vexa/link/roles/<role>.json, kept fresh by each chat's plugin), sent on
 # every read so the relay hands a flow's wake for desk:<role> to the chat holding it: role:session:at_ms, at most 16, only
 # claims seen in the last 3 minutes, and only well-formed ones (one bad claim would make the relay refuse the whole read).
-claims() {
-  now=$(now_ms); out=""; n=0
+# held_roles: the same checks, one «role session at_ms» line per claim (the job line reads these too)
+held_roles() {
+  now=$(now_ms); n=0
   for f in "$dir"/roles/*.json; do
     [ -f "$f" ] || continue
     role=$(basename "$f" .json)
@@ -155,10 +164,10 @@ claims() {
     [ "${#session}" -le 64 ] && [ "${#at}" -le 15 ] || continue
     [ $((now - seen)) -le 180000 ] || continue
     n=$((n + 1)); [ "$n" -le 16 ] || break
-    out="${out:+$out,}$role:$session:$at"
+    printf '%s %s %s\n' "$role" "$session" "$at"
   done
-  printf '%s' "$out"
 }
+claims() { held_roles | awk 'NF == 3 { printf "%s%s:%s:%s", (n++ ? "," : ""), $1, $2, $3 }'; }
 requests_url() { c=$(claims); echo "$api/agent/claude/requests/next?wait_ms=25000${c:+&claims=$c}"; }
 on_requests() {
   # The chats whose Vexa panel is open now (the relay answers them on every poll): the plugin picks
@@ -212,6 +221,143 @@ on_asks() {
   n=0; while [ "$n" -lt 720 ] && [ ! -f "$dir/stop" ]; do sleep 5; n=$((n + 1)); done
 }
 
+# ---- THE JOB LINE (path B, «routed live») --------------------------------------------------------------------------------
+# `vexa-link --jobs [brain_url]`: when the founder answers in his inbox, the Brain moves an AgentJob to waiting for a role;
+# the live chat holding that desk role (~/.vexa/link/roles/<role>.json, claimed with desk_role) wakes and claims it. This
+# loop asks the Brain at most every JOBS_EVERY seconds which jobs wait for the roles this machine's chats hold, and appends
+# one line per job and holder to events.jsonl:
+#   {"type":"job","chat":"<the holder's session>","role":"<role>","job":"<uuid>","rev":<n>,"title":"<the job's title>","ts":<ms>}
+# The plugin in every chat reads that file; only the chat whose session is `chat` acts on it. By design this loop:
+#   * is a process of its own (jobs.pid, jobs.stop, jobs-state.json), never the meeting line's: neither waits on the other;
+#   * writes only job lines built from the Brain's job fields (no call, transcript or panel content ever goes in);
+#   * never touches used/, active/, pinned, owner or offset: a job does not move the live-call line.
+# Its credential is ~/.vexa/brain/credentials.json (bin/vexa-brain-login, the Brain's own MCP connector sign-in): a refresh
+# token, traded for a one-hour access token held in memory only; each newer refresh token is written back (0600).
+# States (jobs-state.json): running, idle (no desk role held), reconnecting, signed-out (exit 2), no-credentials (exit 2),
+# missing-jq (exit 64).
+JOBS_EVERY=${VEXA_JOBS_EVERY:-10}
+UUID_RE='^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+jstate() { printf '{"state":"%s","ts":%s,"pid":%s,"version":"%s"}\n' "$1" "$(now_ms)" "$$" "$version" > "$dir/jobs-state.json.tmp" \
+  && mv "$dir/jobs-state.json.tmp" "$dir/jobs-state.json"; }
+jleave() { drop_pid; jstate "$1"; echo "$1"; exit "$2"; }
+# the credential: read when the loop starts and after each refresh is refused (a new sign-in may have replaced it)
+jcreds() {
+  c="${HOME:-/tmp}/.vexa/brain/credentials.json"
+  [ -s "$c" ] || return 1
+  rt=$(jq -r '.refresh_token // empty' "$c" 2>/dev/null); cid=$(jq -r '.client_id // empty' "$c" 2>/dev/null)
+  [ -n "$brain" ] || brain=$(jq -r '.brain // empty' "$c" 2>/dev/null)
+  brain=${brain%/}
+  [ -n "$rt" ] && [ -n "$cid" ] && [ -n "$brain" ]
+}
+uri() { jq -rn --arg v "$1" '$v|@uri'; }
+# -> 0 a new access token, 1 refused (signed out), 2 no answer
+jrefresh() {
+  r=$(printf 'data = "grant_type=refresh_token&refresh_token=%s&client_id=%s&resource=%s"\n' "$(uri "$rt")" "$(uri "$cid")" "$(uri "$brain/mcp")" \
+      | curl -K - -sS --max-time 15 -w '\n%{http_code}' -X POST -H 'Content-Type: application/x-www-form-urlencoded' "$brain/api/oauth/token" 2>/dev/null)
+  case "$(printf '%s\n' "$r" | tail -n 1)" in
+    200) ;;
+    400|401) unset r; return 1 ;;
+    *) unset r; return 2 ;;
+  esac
+  atok=$(printf '%s\n' "$r" | sed '$d' | jq -r '.access_token // empty')
+  nrt=$(printf '%s\n' "$r" | sed '$d' | jq -r '.refresh_token // empty'); unset r
+  [ -n "$atok" ] || return 2
+  at_until=$(( $(date +%s) + 3000 ))
+  if [ -n "$nrt" ] && [ "$nrt" != "$rt" ]; then
+    rt=$nrt
+    c="${HOME:-/tmp}/.vexa/brain/credentials.json"
+    ( umask 077; jq -c --arg r "$rt" '.refresh_token = $r' "$c" > "$c.tmp.$$" && mv "$c.tmp.$$" "$c" ) 2>/dev/null
+  fi
+  return 0
+}
+# one tool call on the Brain's /mcp, the bearer on the pipe; the JSON-RPC answer in $ans, the status in $jcode (no subshell)
+jcall() {   # name arguments-json
+  jq -cn --arg n "$1" --argjson a "$2" '{jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: $n, arguments: $a}}' > "$jwork/body"
+  out=$(printf 'header = "Authorization: Bearer %s"\n' "$atok" | curl -K - -sS --max-time 20 -w '\n%{http_code}' -X POST \
+        -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' --data-binary @"$jwork/body" "$brain/mcp" 2>/dev/null)
+  jcode=$(printf '%s\n' "$out" | tail -n 1)
+  ans=$(printf '%s\n' "$out" | sed '$d' | sed -n 's/^data: *//p; /^{/p' | tail -n 1)
+}
+# every AgentJob id anywhere in an answer (the tool's own shape may change; get_nodes below says what each one is)
+jids() { jq -r --arg re "$UUID_RE" '[.result.structuredContent // empty | .. | objects | select((.id? | type) == "string" and (.id | test($re)))
+  | .id] | unique | .[]' 2>/dev/null; }
+jobs_main() {
+  brain=${1:-}
+  command -v jq >/dev/null 2>&1 || jleave missing-jq 64
+  jcreds || jleave no-credentials 2
+  jwork=$(mktemp -d "${TMPDIR:-/tmp}/vexa-jobs.XXXXXX")
+  trap 'stop; drop_pid; rm -rf "$jwork"' INT TERM
+  atok=""; at_until=0; jcode=""; ans=""; fails=0; refused=0; use_find=0; sent=""
+  jstate running
+  while [ ! -f "$dir/$stopf" ]; do
+    held_roles > "$jwork/held"
+    if [ ! -s "$jwork/held" ]; then jstate idle; sent=""
+    else
+      if [ -z "$atok" ] || [ "$(date +%s)" -ge "$at_until" ]; then
+        jrefresh; case $? in
+          1) old=$rt; jcreds                       # a sign-in since may have left a newer credential
+             if [ "$rt" = "$old" ]; then rm -rf "$jwork"; jleave signed-out 2; fi
+             jrefresh; [ $? = 1 ] && { rm -rf "$jwork"; jleave signed-out 2; } ;;
+          2) atok="" ;;
+        esac
+      fi
+      ok=0
+      if [ -n "$atok" ]; then
+        roles=$(awk '{print $1}' "$jwork/held" | jq -R . | jq -sc .)
+        if [ "$use_find" = 0 ]; then
+          jcall waiting_agent_jobs "{\"roles\":$roles}"
+          # a Brain without Jobs 1.2 (no waiting_agent_jobs): the same question through find
+          if [ "$jcode" = 200 ] && printf '%s' "$ans" | jq -e '.result.isError == true or .error != null' >/dev/null 2>&1; then use_find=1; fi
+        fi
+        if [ "$use_find" = 1 ]; then
+          jcall find "{\"kind\":\"AgentJob\",\"lim\":50,\"where\":{\"all\":[{\"path\":\"record.stage\",\"op\":\"eq\",\"value\":\"waiting\"},{\"path\":\"record.role\",\"op\":\"in\",\"value\":$roles}]}}"
+        fi
+        case "$jcode" in
+          200) ok=1; refused=0 ;;
+          401|403) atok=""; refused=$((refused + 1)); [ "$refused" -ge 3 ] && { rm -rf "$jwork"; jleave signed-out 2; } ;;
+        esac
+      fi
+      if [ "$ok" = 1 ]; then
+        fails=0; jstate running
+        ids=$(printf '%s' "$ans" | jids | head -n 50)
+        now=$(now_ms); keep=""; fresh=""
+        for id in $ids; do
+          case " $sent " in *" $id:"*) keep="$keep $(printf '%s\n' $sent | grep "^$id:" | tr '\n' ' ')" ;; *) fresh="$fresh,$id" ;; esac
+        done
+        sent=$keep
+        if [ -n "$fresh" ]; then
+          jcall get_nodes "{\"ids\":\"${fresh#,}\",\"fields\":\"kind,title,role,stage\",\"facts_limit\":1,\"links_limit\":1}"
+          nodes=$ans
+          # one line per waiting job whose role a chat here holds, addressed to that chat's session
+          printf '%s' "$nodes" | jq -c --rawfile held "$jwork/held" --argjson ts "$now" --arg re "$UUID_RE" '
+            ($held | split("\n") | map(select(length > 0) | split(" ") | {key: .[0], value: .[1]}) | from_entries) as $h
+            | .result.structuredContent.nodes[]? | select(.id | test($re))
+            | (.body | fromjson? // {}) as $b
+            | select($b.stage == "waiting" and ($b.role | type) == "string" and $h[$b.role] != null)
+            | {type: "job", chat: $h[$b.role], role: $b.role, job: .id, rev: .rev,
+               title: ($b.title // "" | tostring | gsub("[\\r\\n\\t]+"; " ") | .[0:200]), ts: $ts}' 2>/dev/null > "$jwork/lines"
+          while IFS= read -r line; do
+            [ -n "$line" ] || continue
+            append "$line"
+            sent="$sent $(printf '%s' "$line" | jq -r '.job + ":" + .chat')"
+          done < "$jwork/lines"
+          # a fresh id that was not waiting for a held role is asked about again next time
+        fi
+        # a holder that changed (another chat took the role) gets the job again: sent keys are job:chat
+        for k in $sent; do
+          j=${k%%:*}; c=${k#*:}
+          awk -v c="$c" '$2 == c { f = 1 } END { exit !f }' "$jwork/held" || sent=$(printf '%s\n' $sent | grep -v "^$k$" | tr '\n' ' ')
+        done
+      else
+        fails=$((fails + 1)); [ "$fails" -ge 3 ] && jstate reconnecting
+      fi
+    fi
+    n=0; while [ "$n" -lt "$JOBS_EVERY" ] && [ ! -f "$dir/$stopf" ]; do sleep 1; n=$((n + 1)); done
+  done
+  rm -rf "$jwork"; drop_pid; jstate stopped; echo stopped
+}
+
+[ "$mode" = jobs ] && { jobs_main "${1:-}"; exit $?; }
 [ -n "$start_code" ] && buy_key
 start_code=""
 state running

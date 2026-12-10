@@ -22,7 +22,7 @@ import {
   DEFAULT_MODELS, TRIAGE_SYSTEM, TRIAGE_TO_CHAT, norm, normalize, parseDecision, parseManifest, parseTriage, ruleHit, rulesText, triggerWords,
 } from './listener'
 import type { App, Labelled, Models, Row } from './listener'
-import { PAIR_CODE, VEXA_API, forwardable, recordable, resultText, rpcMessage } from './pairing'
+import { PAIR_CODE, VEXA_API, brainUrl, forwardable, jobWake, jobsIn, recordable, resultText, rpcMessage } from './pairing'
 
 const EMPTY: Meeting = {
   connection: 'connecting', url: '', platform: '', nativeId: '', dbId: 0, attachedTo: '', offers: { calendar: false, workspaces: false, demo: false, requests: false, webPanel: false }, title: '', isDemo: false,
@@ -437,7 +437,8 @@ export async function claimRole($: any, role: string): Promise<string> {
   const now = await $.clock.now()
   heldRoles.set(role, now)
   await $.fs.write(`${await linkDir($)}/roles/${role}.json`, JSON.stringify({ session: mySession, at_ms: now, seen: now }))
-  return `Vexa: this chat holds desk role ${role}; a flow's wake for desk:${role} comes here while the line runs.`
+  void keepJobsLine($).catch(() => {})
+  return `Vexa: this chat holds desk role ${role}; a flow's wake for desk:${role}, and a Brain job for role ${role}, comes here while the line runs.`
 }
 /** keep this chat's claims fresh; drop one another chat took (here or as the relay says) */
 export async function beatRoles($: any): Promise<void> {
@@ -524,6 +525,8 @@ async function pollPairing($: any): Promise<void> {
 }
 
 async function setup($: any, input: any): Promise<unknown> {
+  // The Brain (path B) unless the person brought a Vexa pairing code or asked for the Vexa product by name.
+  if (!String(input.code ?? '').toUpperCase().match(PAIR_CODE) && input.target !== 'vexa') return brainSetup($, input)
   const action = String(input.action ?? 'start')
   if (action === 'status') return { connected: Boolean(vexaKey), email: vexaEmail || null, tools: proxied.size, code: pairCode || null }
   if (vexaKey && proxied.size) return { connected: true, email: vexaEmail || null, tools: proxied.size, note: 'Vexa is already connected in this chat: call whats_waiting.' }
@@ -543,6 +546,122 @@ async function setup($: any, input: any): Promise<unknown> {
   return {
     code: pairCode, setup_url: setupUrl, signin_url: signinUrl,
     next: `1) Open setup_url in your browser pane (preview_start). 2) Open signin_url in the person's OWN browser with the Bash tool: \`open "${signinUrl}"\` (Windows: start, Linux: xdg-open) — never in the pane, never pasted into the chat. 3) Tell them in one line: «Sign in with Google in the browser window that just opened, then come back.» This plugin waits for the sign-in and tells you here when Vexa is connected.`,
+  }
+}
+
+// --- Path B, «routed live»: the Brain's jobs wake the chat holding the job's desk role ------------------------------------
+// When the founder answers in his inbox, the Brain moves an AgentJob to waiting for a role. `vexa-link --jobs` (one per
+// Mac, a process of its own) asks the Brain for the jobs waiting on the roles this Mac's chats hold (roles/<role>.json,
+// desk_role) and appends {type:"job", chat, role, job, rev, title, ts} to events.jsonl. Every chat reads that file each
+// second; only the chat whose session the line names is woken (prompt.submit, naming the job), once per job: jobs-said/<job>
+// holds the session it was said to. Nothing here reads or writes used/, active/, pinned, owner or offset.
+let jobsOffset = 0
+let jobsReading = false
+let jobsReadingAt = 0
+const jobsSaid = new Set<string>()
+export const JOB_MAX_AGE_MS = 24 * 3600_000
+export async function syncJobs($: any): Promise<void> {
+  if (!mySession) return
+  const now = await $.clock.now()
+  if (!mayRead(jobsReading, jobsReadingAt, now)) return
+  jobsReading = true
+  jobsReadingAt = now
+  try {
+    const dir = await linkDir($)
+    if (!(await $.fs.exists(`${dir}/events.jsonl`))) return
+    const text: string = await $.fs.read(`${dir}/events.jsonl`)
+    if (jobsOffset > text.length) jobsOffset = 0                 // the spool was rotated: read the new one from its start
+    const { events, next } = jobsIn(text, jobsOffset, mySession)
+    jobsOffset = next
+    for (const ev of events) {
+      if (ev.ts && now - ev.ts > JOB_MAX_AGE_MS) continue
+      if (jobsSaid.has(ev.job)) continue
+      jobsSaid.add(ev.job)
+      let saidTo = ''
+      try { saidTo = String(await $.fs.read(`${dir}/jobs-said/${ev.job}`)).trim() } catch { saidTo = '' }
+      if (saidTo === mySession) continue
+      void $.prompt.submit({ text: jobWake(ev) }).then(async () => {
+        try { await $.fs.write(`${dir}/jobs-said/${ev.job}`, mySession) } catch { /* said; a reload may say it again */ }
+      }, () => { void $.clock.sleep(LINK_STALE_MS).then(() => { jobsSaid.delete(ev.job) }) })
+    }
+  } catch { /* the next tick reads again */ } finally {
+    jobsReading = false
+  }
+}
+
+// The job line runs while a chat here holds a desk role and the Brain is connected (~/.vexa/brain/credentials.json).
+// Any such chat starts it when its state is missing or stale; vexa-link --jobs itself lets only one run (jobs.pid).
+const JOBS_FRESH_MS = 60_000
+let jobsChild: any = null
+export async function keepJobsLine($: any): Promise<string> {
+  if (!heldRoles.size || jobsChild) return 'not needed'
+  if (!localHome) localHome = String((await $.env.get('HOME')) ?? '')
+  if (!localHome || !(await $.fs.exists(`${localHome}/.vexa/brain/credentials.json`))) return 'no brain'
+  try {
+    const st = JSON.parse(String(await $.fs.read(`${localHome}/.vexa/link/jobs-state.json`)))
+    const fresh = (await $.clock.now()) - Number(st.ts ?? 0) < JOBS_FRESH_MS
+    if (fresh && ['running', 'idle', 'reconnecting'].includes(String(st.state))) return 'running'
+    if (['signed-out', 'no-credentials'].includes(String(st.state)) && !jobsRestart) return String(st.state)
+  } catch { /* never ran here */ }
+  jobsRestart = false
+  const child = $.process.spawn({ argv: ['sh', `${$.plugin.root}/bin/vexa-link`, '--jobs'] })
+  jobsChild = child
+  void (async () => {
+    try { for await (const piece of child) await logLink($, 'jobs', String(piece.text).trim(), 'said') } catch (err) { await logLink($, 'jobs', message(err), 'failed') }
+    if (jobsChild === child) jobsChild = null
+  })()
+  return 'started'
+}
+let jobsRestart = false
+
+// vexa_setup's default: connect this Mac to the person's Brain. The sign-in is the Brain's own connector sign-in, run by
+// bin/vexa-brain-login; the person approves it by signing in with Google in their own browser. The tool answers as soon as
+// the sign-in page is up; the chat is told when the Brain is connected.
+let brainLogin: any = null
+async function brainSetup($: any, input: any): Promise<unknown> {
+  const brain = brainUrl(input.brain, await $.env.get('VEXA_BRAIN_URL'))
+  if (!brain) return { error: 'The Brain address must be https://<host> (VEXA_BRAIN_URL or brain).' }
+  if (!localHome) localHome = String((await $.env.get('HOME')) ?? '')
+  const connected = await $.fs.exists(`${localHome}/.vexa/brain/credentials.json`).catch(() => false)
+  let jobs = ''
+  try { jobs = String(JSON.parse(String(await $.fs.read(`${localHome}/.vexa/link/jobs-state.json`))).state ?? '') } catch { jobs = '' }
+  if (String(input.action ?? 'start') === 'status' || (connected && jobs !== 'signed-out' && !input.again)) {
+    return { brain, connected, job_line: jobs || 'not started', roles: [...heldRoles.keys()],
+      note: connected ? 'The Brain is connected: a job for a desk role this chat holds (desk_role) wakes it. Pass again: true to sign in anew.' : 'Not connected: call vexa_setup to sign in.' }
+  }
+  if (brainLogin) return { brain, note: 'A sign-in is already waiting in the browser; finish it there.' }
+  const child = $.process.spawn({ argv: ['sh', `${$.plugin.root}/bin/vexa-brain-login`, brain] })
+  brainLogin = child
+  let opened: (url: string) => void = () => {}
+  const openUrl = new Promise<string>(r => { opened = r })
+  void (async () => {
+    let buf = '', last = ''
+    try {
+      for await (const piece of child) {
+        buf += String(piece.text)
+        for (const line of buf.split('\n').slice(0, -1)) {
+          if (line.startsWith('open ')) opened(line.slice(5).trim())
+          else if (line.trim()) last = line.trim()
+        }
+        buf = buf.slice(buf.lastIndexOf('\n') + 1)
+      }
+    } catch (err) { last = message(err) }
+    if (buf.trim()) last = buf.trim()
+    if (brainLogin === child) brainLogin = null
+    opened('')
+    if (last === 'signed-in') {
+      jobsRestart = true
+      const started = await keepJobsLine($).catch(() => 'not started')
+      void $.prompt.submit({ text: `[Vexa] The Brain (${brain}) is connected on this Mac. Job line: ${started === 'not needed' ? 'starts once a chat holds a desk role (desk_role)' : started}.` })
+    } else {
+      void $.prompt.submit({ text: `[Vexa] The Brain sign-in did not complete (${last || 'no answer'}). Call vexa_setup to try again.` })
+    }
+  })()
+  const url = await within($, openUrl, 20_000)
+  if (url === TIMED_OUT || !url) return { brain, error: 'The Brain sign-in did not start (no answer from the Brain); try again in a minute.' }
+  return {
+    brain, sign_in_url: url,
+    next: `The Brain's sign-in opened in the person's own browser. If it did not, open sign_in_url there with the Bash tool (\`open "<sign_in_url>"\`; Linux xdg-open) — never in the pane, never pasted into the chat. Tell them in one line: «Sign in with Google in the browser window that just opened to connect your Brain.» This plugin waits and tells you here when it is connected.`,
   }
 }
 
@@ -1021,6 +1140,9 @@ async function syncLink($: any): Promise<void> {
       try { ev = line.trim() ? JSON.parse(line) : null } catch { ev = null }
       // A press made in another chat's panel belongs to that chat: it becomes the most recent one,
       // and it takes the press from here on its next read.
+      // A Brain job (path B) is never the line's: syncJobs gives it to the chat it names. The line steps over it, and a
+      // job never counts as a chat's use (used/) nor moves the line's owner.
+      if (ev?.type === 'job') { linkOffset = nl + 1; continue }
       const chat = ev?.type === 'ui' ? String(ev.request?.params?.chat ?? '') : ''
       // A press for another chat: that chat takes it itself (syncPresses), so the line steps over it rather than
       // stopping on it (review of 03d59f594, HIGH: a wake for a chat that never owns the line stalled every event
@@ -1847,7 +1969,7 @@ function canCallVexa(): boolean {
 // their own browser; when they are in, /vexa carries on by itself.
 let vexaAfterPairing = false
 async function vexaSignIn($: any): Promise<string> {
-  const r: any = await setup($, {})
+  const r: any = await setup($, { target: 'vexa' })      // the Vexa product's sign-in (the meeting line), not the Brain
   if (r?.error) return `Vexa: ${r.error}`
   vexaAfterPairing = true
   await openInPane($, String(r.setup_url))
@@ -1928,8 +2050,8 @@ export const register: Register = (on) => {
     })
     await $.tool.register({
       name: SETUP,
-      description: 'Connect Vexa in this chat (one-chat install): start or continue the pairing with the code the person brought («Install Vexa (code VX-…)»), get the setup panel and the sign-in link, and — once they sign in — Vexa\'s tools appear here. action: start (default; pass `code` when they gave one) or status.',
-      inputSchema: { type: 'object', properties: { action: { enum: ['start', 'status'] }, code: { type: 'string', description: 'The pairing code, VX-XXXX-XXXX, when the person has one.' } } },
+      description: 'Connect this Mac to the person\'s Brain (default https://brain.vexa.ai, or VEXA_BRAIN_URL, or `brain`): they sign in with Google in their own browser once, and from then on a Brain job for a desk role a chat holds (desk_role) wakes that chat. action: start (default) or status; again: true signs in anew. With a Vexa pairing code («Install Vexa (code VX-…)») or target: vexa, it pairs the Vexa product instead.',
+      inputSchema: { type: 'object', properties: { action: { enum: ['start', 'status'] }, brain: { type: 'string', description: 'The Brain, https://<host>; default VEXA_BRAIN_URL, else https://brain.vexa.ai.' }, again: { type: 'boolean' }, target: { enum: ['brain', 'vexa'] }, code: { type: 'string', description: 'A Vexa product pairing code, VX-XXXX-XXXX, when the person has one.' } } },
     })
     await $.tool.register({
       name: DESK_ROLE,
@@ -1967,6 +2089,8 @@ export const register: Register = (on) => {
       $.clock.every(1000, () => quiet(syncLink($)))
       $.clock.every(1000, () => quiet(syncPresses($)))
       $.clock.every(ROLE_BEAT_MS, () => quiet(beatRoles($)))
+      $.clock.every(1000, () => quiet(syncJobs($)))
+      $.clock.every(15_000, () => quiet(keepJobsLine($)))
     }
     return next(e)
   })

@@ -1,0 +1,96 @@
+#!/bin/sh
+# vexa-brain-login — connect this Mac to the person's Brain once, for vexa-link's job line (path B, «routed live»).
+#
+#   sh vexa-brain-login [brain_url]          (default $VEXA_BRAIN_URL, else https://brain.vexa.ai)
+#
+# The Brain's own MCP connector sign-in, the one Claude Code's `mcp login` uses (core/api/mcpauth.py: OAuth 2.1, PKCE S256,
+# RFC 7591 registration, a loopback redirect per RFC 8252), so the Brain needs no change: this script registers a public
+# client whose redirect is http://127.0.0.1:<port>/callback, opens the Brain's authorize page in the person's own browser,
+# where they sign in with Google (that is the approval), takes the code on the loopback port, and trades it for a connector
+# token. What it keeps is ~/.vexa/brain/credentials.json (0600): the brain, the client id and the refresh token, never an
+# access token. vexa-link --jobs mints its one-hour access tokens from it and writes each newer refresh token back.
+# No secret ever goes on a command line (curl -K - reads them from a pipe).
+#
+# It prints the authorize URL on a line `open <url>`, then exactly one word and exits:
+#   signed-in     credentials saved                                   (exit 0)
+#   refused       the person or the Brain said no                     (exit 2)
+#   unreachable   the Brain did not answer                            (exit 3)
+#   timed-out     no sign-in within VEXA_LOGIN_SECONDS (600)          (exit 4)
+#   missing <x>   a tool it needs is not on this machine              (exit 64)
+set -u
+export LC_ALL=C
+brain=${1:-${VEXA_BRAIN_URL:-https://brain.vexa.ai}}
+brain=${brain%/}
+for t in curl jq openssl nc; do command -v "$t" >/dev/null 2>&1 || { echo "missing $t"; exit 64; }; done
+case "$brain" in https://*|http://127.0.0.1:*|http://localhost:*) ;; *) echo "refused"; echo "the brain URL must be https" >&2; exit 2 ;; esac
+home="${HOME:-/tmp}/.vexa/brain"
+creds="$home/credentials.json"
+umask 077
+mkdir -p "$home"
+work=$(mktemp -d "${TMPDIR:-/tmp}/vexa-login.XXXXXX")
+ncpid=""
+cleanup() { [ -n "$ncpid" ] && kill "$ncpid" 2>/dev/null; rm -rf "$work"; }
+trap cleanup EXIT INT TERM
+
+rand() { openssl rand -base64 64 | tr -dc 'A-Za-z0-9' | head -c "$1"; }
+uri() { jq -rn --arg v "$1" '$v|@uri'; }
+verifier=$(rand 64)
+challenge=$(printf '%s' "$verifier" | openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=')
+state=$(rand 32)
+port=${VEXA_LOGIN_PORT:-$((20000 + $(od -An -N2 -tu2 /dev/urandom | tr -d ' ') % 40000))}
+redirect="http://127.0.0.1:$port/callback"
+
+# 1. register a public client for this redirect (nothing is stored on the Brain: the client id is a seal of it)
+reg=$(jq -cn --arg r "$redirect" '{redirect_uris: [$r], client_name: "Vexa Live (vexa-link)", token_endpoint_auth_method: "none",
+  grant_types: ["authorization_code", "refresh_token"]}' \
+  | curl -sS --max-time 15 -w '\n%{http_code}' -X POST -H 'Content-Type: application/json' --data-binary @- "$brain/api/oauth/register" 2>/dev/null)
+case "$(printf '%s\n' "$reg" | tail -n 1)" in
+  201|200) ;;
+  000|5??) echo unreachable; exit 3 ;;
+  *) echo refused; printf '%s\n' "$reg" | sed '$d' >&2; exit 2 ;;
+esac
+cid=$(printf '%s\n' "$reg" | sed '$d' | jq -r '.client_id // empty')
+[ -n "$cid" ] || { echo refused; exit 2; }
+
+# 2. the loopback listener: one connection at a time, until the callback comes (a browser's speculative connection that
+#    sends nothing does not end the wait)
+page='<!doctype html><meta charset=utf-8><title>Vexa</title><body style="font-family:system-ui;max-width:26rem;margin:4rem auto"><h1>Connected</h1><p>Vexa Live can now hear the jobs your Brain hands to your desks. You can close this tab.</p></body>'
+printf 'HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\nContent-Length: %s\r\n\r\n%s' "$(printf '%s' "$page" | wc -c | tr -d ' ')" "$page" > "$work/answer"
+listen() { nc -l 127.0.0.1 "$port" < "$work/answer" > "$work/req" 2>/dev/null & ncpid=$!; }
+listen
+
+# 3. the person signs in in their own browser
+url="$brain/api/oauth/authorize?response_type=code&client_id=$(uri "$cid")&redirect_uri=$(uri "$redirect")&code_challenge=$challenge&code_challenge_method=S256&state=$state&scope=brain&resource=$(uri "$brain/mcp")"
+echo "open $url"
+if [ "${VEXA_LOGIN_NO_OPEN:-}" != 1 ]; then
+  case "$(uname -s)" in Darwin) open "$url" ;; *) xdg-open "$url" >/dev/null 2>&1 ;; esac
+fi
+limit=${VEXA_LOGIN_SECONDS:-600}; waited=0; line=""
+while [ "$waited" -lt "$limit" ]; do
+  line=$(head -n 1 "$work/req" 2>/dev/null | tr -d '\r')
+  case "$line" in "GET /callback?"*) break ;; esac
+  if ! kill -0 "$ncpid" 2>/dev/null; then : > "$work/req"; listen; fi     # an empty connection: listen again
+  sleep 1; waited=$((waited + 1))
+done
+case "$line" in "GET /callback?"*) ;; *) echo timed-out; exit 4 ;; esac
+query=${line#GET /callback?}; query=${query%% *}
+param() { printf '%s' "$query" | tr '&' '\n' | sed -n "s/^$1=//p" | head -n 1; }
+[ "$(param state)" = "$state" ] || { echo refused; echo "the callback's state is not ours" >&2; exit 2; }
+[ -z "$(param error)" ] || { echo refused; exit 2; }
+code=$(param code)
+case "$code" in ''|*[!A-Za-z0-9._%-]*) echo refused; exit 2 ;; esac
+
+# 4. the code (and the PKCE verifier) for tokens, both on the pipe
+tok=$(printf 'data = "grant_type=authorization_code&code=%s&redirect_uri=%s&client_id=%s&code_verifier=%s&resource=%s"\n' \
+        "$code" "$(uri "$redirect")" "$(uri "$cid")" "$verifier" "$(uri "$brain/mcp")" \
+      | curl -K - -sS --max-time 15 -w '\n%{http_code}' -X POST -H 'Content-Type: application/x-www-form-urlencoded' "$brain/api/oauth/token" 2>/dev/null)
+case "$(printf '%s\n' "$tok" | tail -n 1)" in
+  200) ;;
+  000|5??) echo unreachable; exit 3 ;;
+  *) echo refused; exit 2 ;;
+esac
+printf '%s\n' "$tok" | sed '$d' | jq -c --arg b "$brain" --arg c "$cid" --argjson at "$(date +%s)" \
+  'select(.refresh_token | type == "string" and startswith("vxr.")) | {brain: $b, client_id: $c, refresh_token: .refresh_token, at: $at}' \
+  > "$work/creds" && [ -s "$work/creds" ] || { echo refused; exit 2; }
+mv "$work/creds" "$creds" && chmod 600 "$creds"
+echo signed-in
