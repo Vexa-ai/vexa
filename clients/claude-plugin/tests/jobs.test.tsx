@@ -64,6 +64,9 @@ test('pure: the job lines for one chat, complete lines only; the wake names the 
   expect(w).toMatch(/^\[Vexa · job\] /)
   expect(w).toContain(`claim_agent_job with record "${J1}", rev 2`)
   expect(w).toContain('«obj-flywheel-framework»')
+  expect(w.indexOf('session_page with role "obj-flywheel-framework"')).toBeGreaterThan(0)
+  expect(w.indexOf('session_bind')).toBeGreaterThan(w.indexOf('session_page'))
+  expect(w.indexOf('claim_agent_job')).toBeGreaterThan(w.indexOf('session_bind'))
   expect(brainUrl(undefined, undefined)).toBe(BRAIN_URL)
   expect(BRAIN_URL).toBe('https://brain.vexa.ai')
   expect(brainUrl('https://brain.example.com/', undefined)).toBe('https://brain.example.com')
@@ -165,6 +168,7 @@ test('a desk with no Brain connected is told how to connect it; nothing is start
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const r = await $.tool.call({ tool: 'mcp__vexa-live__desk_role', role: 'fw-desk' } as any)
   expect(String(r.result)).toContain('call vexa_setup with target: "brain"')
+  expect(String(r.result)).toContain('session_page with role "fw-desk"; if its session_id is not this chat\'s, session_bind it to this chat; if there is none, session_page_new.')
   expect(t.spawned).toEqual([])
 })
 

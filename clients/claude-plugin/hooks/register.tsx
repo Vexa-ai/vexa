@@ -439,7 +439,8 @@ export async function claimRole($: any, role: string): Promise<string> {
   await $.fs.write(`${await linkDir($)}/roles/${role}.json`, JSON.stringify({ session: mySession, at_ms: now, seen: now }))
   const jobs = await keepJobsLine($).catch(() => 'not started')
   const brainHint = jobs === 'no brain' ? ` This Mac is not connected to the Brain yet, so Brain jobs for ${role} cannot wake this chat: once, call vexa_setup with target: "brain" (the person signs in with Google).` : ''
-  return `Vexa: this chat holds desk role ${role}; a flow's wake for desk:${role}, and a Brain job for role ${role}, comes here while the line runs.${brainHint}`
+  return `Vexa: this chat holds desk role ${role}; a flow's wake for desk:${role}, and a Brain job for role ${role}, comes here while the line runs. `
+    + `Now bind the role's page: session_page with role "${role}"; if its session_id is not this chat's, session_bind it to this chat; if there is none, session_page_new.${brainHint}`
 }
 /** keep this chat's claims fresh; drop one another chat took (here or as the relay says) */
 export async function beatRoles($: any): Promise<void> {
