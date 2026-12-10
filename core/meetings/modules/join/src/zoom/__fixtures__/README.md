@@ -8,3 +8,7 @@ order Zoom serves them.
 - `zoom-hold-host-meeting-in-progress.html` — the self-refreshing hold page shown while the host's
   account is in another meeting.
 - `zoom-prejoin-react.html` — the React pre-join with the name field and Join button.
+- `zoom-meeting-notice.html` — RECONSTRUCTED (not captured) from prod join evidence of 2026-12-04..07:
+  the "Zoom Meeting Notice — this meeting may be recorded and transcribed" page shown before the
+  pre-join on some hosts' accounts. The text matches the evidence; the markup and button labels are an
+  assumption. Replace with a capture when one is seen live.

@@ -39,7 +39,8 @@ from ..service_authority import (
 )
 from .auth_session import auth_session_config
 from .invocation import build_invocation, build_workload_spec, mint_meeting_token
-from .meeting_host import TEAMS_HOST_SUFFIXES, allowance_entries, check_meeting_url_async
+from .meeting_host import TEAMS_HOST_SUFFIXES, MeetingHostRefused, allowance_entries, check_meeting_url_async
+from .zoom_join_url import zoom_join_refusal
 from . import transcription_language as tlang
 from .workload_redis import voice_note_stream
 from .ports import (
@@ -551,6 +552,13 @@ async def request_bot(
     #    MeetingHostRefused (POST /bots → 422). A constructed URL is built on a fixed platform host.
     if meeting_url and not no_page:
         await check_meeting_url_async(platform, meeting_url)
+        # A Zoom link the bot cannot read a meeting ID from (a registration page, a personal /my/
+        # link, an LFX link without the Zoom passcode) is refused here, not after a bot is launched
+        # for it (zoom_join_url — the twin of the join module's buildZoomWebClientUrl).
+        if platform == "zoom":
+            refusal = zoom_join_refusal(meeting_url, passcode)
+            if refusal:
+                raise MeetingHostRefused(f"meeting_url refused: {refusal}")
     constructed_url = None if no_page else (meeting_url or construct_meeting_url(
         platform, native_meeting_id, teams_base_host=teams_base_host
     ))

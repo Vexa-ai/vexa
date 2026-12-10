@@ -64,6 +64,23 @@ export const zoomInvalidMeetingTitle = 'Error - Zoom';
 export const zoomSelfRefreshingHoldSelector = '#prompt #refresh, #prompt .msg-reload';
 export const zoomHoldHeadlineSelector = '#prompt h4, #prompt h3, #prompt h2';
 
+// ---- Meeting notice interstitial (recording / transcription consent) ----
+// Some hosts' accounts put a notice page in front of the pre-join, on Zoom's marketing chrome (title
+// "Zoom meeting on web - Zoom"). Prod join evidence, 2026-12-04..07 (3 runs, one meeting, every one a
+// 30 s name_input_missing): "Zoom Meeting Notice This meeting may be recorded and transcribed
+// (including audio, video, chat, and screen sharing) …". The name field renders only after the guest
+// accepts. Matched by these case-insensitive substrings of the page text; accepted by clicking the
+// visible button whose whole label is one of zoomNoticeAcceptLabels.
+export const zoomMeetingNoticeTexts = [
+  'zoom meeting notice',
+  'this meeting may be recorded',
+  'this meeting is being recorded',
+];
+export const zoomNoticeAcceptLabels = [
+  'continue', 'agree', 'i agree', 'accept', 'got it', 'ok', 'okay', 'join', 'join meeting',
+  'continue to join', 'agree and join', 'acknowledge',
+];
+
 // ---- Sign-in required (host admits authenticated users only) ----
 // Case-insensitive substrings of the page text; the name field never renders on this page.
 export const zoomAuthRequiredTexts = [

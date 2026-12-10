@@ -71,20 +71,92 @@ expect(
   'https://events.zoom.us/ejl/AbCdEf123',
 );
 
-console.log('\n=== buildZoomWebClientUrl — v0.10.5 white-label passthrough ===');
+console.log('\n=== buildZoomWebClientUrl — host start links and other canonical paths (prod 3–10 Dec: /s/ 14/wk) ===');
+
+expect(
+  'host start link /s/<id> — joined as a guest on the web client',
+  buildZoomWebClientUrl('https://us06web.zoom.us/s/81111111116'),
+  'https://app.zoom.us/wc/81111111116/join',
+);
+
+expect(
+  'host start link with zak — the host token is never forwarded',
+  buildZoomWebClientUrl('https://us06web.zoom.us/s/81111111116?zak=eyJ0eXAiOiJKV1QiLCJzdiI6IjAwMDAwMSJ9.fake'),
+  'https://app.zoom.us/wc/81111111116/join',
+);
+
+expect(
+  'start link that carries pwd — pwd kept, zak dropped',
+  buildZoomWebClientUrl('https://zoom.us/s/81111111116?zak=fake.zak&pwd=abc123'),
+  'https://app.zoom.us/wc/81111111116/join?pwd=abc123',
+);
+
+expect(
+  'webinar /w/<id> — pwd and the attendee tk kept',
+  buildZoomWebClientUrl('https://us02web.zoom.us/w/81234567890?tk=attendeeTok.1&pwd=webpw'),
+  'https://app.zoom.us/wc/81234567890/join?pwd=webpw&tk=attendeeTok.1',
+);
+
+expect(
+  '/j/<id> with extra tracking params — only pwd survives',
+  buildZoomWebClientUrl('https://us05web.zoom.us/j/85173157171?pwd=secret&from=addon&uname=Someone'),
+  'https://app.zoom.us/wc/85173157171/join?pwd=secret',
+);
+
+expect(
+  'host meeting page /meetings/<id>/invitations — the id it carries is joined',
+  buildZoomWebClientUrl('https://us06web.zoom.us/meetings/81222222227/invitations'),
+  'https://app.zoom.us/wc/81222222227/join',
+);
+
+expect(
+  'web client link carrying zak — passthrough without the zak',
+  buildZoomWebClientUrl('https://app.zoom.us/wc/85173157171/join?pwd=secret&zak=fake.zak'),
+  'https://app.zoom.us/wc/85173157171/join?pwd=secret',
+);
+
+expect(
+  'zoomgov /j/<id> — the gov web client, not the Workplace-app launcher page',
+  buildZoomWebClientUrl('https://www.zoomgov.com/j/1600000007?pwd=gov1'),
+  'https://www.zoomgov.com/wc/1600000007/join?pwd=gov1',
+);
+
+expectThrows(
+  'registration link /meeting/register/<token> — no meeting ID, throws',
+  () => buildZoomWebClientUrl('https://us06web.zoom.us/meeting/register/AbCdEfGhIjKlMnOpQrStUv'),
+  'Cannot extract meeting ID',
+);
+
+expectThrows(
+  'personal link /my/<name> — no meeting ID, throws',
+  () => buildZoomWebClientUrl('https://zoom.us/my/example.room'),
+  'Cannot extract meeting ID',
+);
+
+console.log('\n=== buildZoomWebClientUrl — white-label portals ===');
 
 // The exact URL the user reported. We deliberately do NOT rewrite it —
 // the LFX portal often shows an extra page (T&C / guest-name confirm /
 // captcha) before redirecting to Zoom, and a human VNC'd into the bot's
 // browser needs to be able to click through it. Canonical zoom.us paths
 // stay rewritten because they have no portal layer.
+// LFX (#1261): its page has no Zoom name field, so the bot sat 300 s on `#input-for-name` and failed
+// 11/11 for one recurring meeting. The ID is in /meeting/<digits>; the `password=<uuid>` is an LFX
+// token, NOT the Zoom passcode, so it is dropped — the passcode comes in botConfig.passcode (meeting-api
+// refuses an LFX link without one) and is typed into Zoom's passcode field.
 const LFX_URL =
-  'https://zoom-lfx.platform.linuxfoundation.org/meeting/96088138284?password=example-passcode';
+  'https://zoom-lfx.platform.linuxfoundation.org/meeting/96088138284?password=0f6c1d2e-1111-2222-3333-444455556666';
 
 expect(
-  'LFX zoom-portal — passthrough so user can VNC into portal page',
+  'LFX zoom-portal — rewritten to the web client, LFX password token dropped',
   buildZoomWebClientUrl(LFX_URL),
-  LFX_URL,
+  'https://app.zoom.us/wc/96088138284/join',
+);
+
+expectThrows(
+  'LFX link with no numeric meeting id — throws',
+  () => buildZoomWebClientUrl('https://zoom-lfx.platform.linuxfoundation.org/meetings/kubernetes'),
+  'Cannot extract meeting ID',
 );
 
 expect(
@@ -100,7 +172,7 @@ expect(
 );
 
 expect(
-  'white-label without passcode — passthrough',
+  'other white-label without passcode — passthrough',
   buildZoomWebClientUrl('https://portal.example.org/meeting/96088138284'),
   'https://portal.example.org/meeting/96088138284',
 );
