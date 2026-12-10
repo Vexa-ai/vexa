@@ -23,6 +23,7 @@ import { AdmissionError } from '../shared/admission';
 import {
   classifyZoomPreJoin,
   snapshotZoomPreJoin,
+  findZoomNoticeAccept,
   ZOOM_PREJOIN_SELECTORS,
   type ZoomPreJoinSnapshot,
 } from './prejoin-state';
@@ -51,30 +52,38 @@ const html = (f: string) => fs.readFileSync(path.join(FIX, f), 'utf8');
 const SHELL = html('zoom-joining-shell.html');
 const HOLD = html('zoom-hold-host-meeting-in-progress.html');
 const PREJOIN = html('zoom-prejoin-react.html');
+const NOTICE = html('zoom-meeting-notice.html');
 
 const FIRST_URL = 'https://app.zoom.us/wc/70000000001/join?pwd=FakeTestPass.1';
 const WPK_URL = 'https://app.zoom.us/wc/70000000001/join?wpk=wcpk%7B0%7Dfake&_x_zm_rtaid=fake';
 
-function snap(markup: string, url = WPK_URL): ZoomPreJoinSnapshot {
+function inDom<T>(markup: string, url: string, fn: () => T): T {
   const dom = new JSDOM(markup, { url });
   const g = globalThis as any;
   const saved = { document: g.document, location: g.location, getComputedStyle: g.getComputedStyle };
   g.document = dom.window.document; g.location = dom.window.location;
   g.getComputedStyle = dom.window.getComputedStyle.bind(dom.window);
-  try { return snapshotZoomPreJoin(ZOOM_PREJOIN_SELECTORS); }
+  try { return fn(); }
   finally { Object.assign(g, saved); }
 }
+function snap(markup: string, url = WPK_URL): ZoomPreJoinSnapshot {
+  return inDom(markup, url, () => snapshotZoomPreJoin(ZOOM_PREJOIN_SELECTORS));
+}
+const noticeButton = (markup: string) =>
+  inDom(markup, WPK_URL, () => findZoomNoticeAccept({ sel: ZOOM_PREJOIN_SELECTORS, click: false }));
 
 /**
  * A page that plays Zoom's sequence on the virtual clock: the shell at the first URL, the `?wpk=`
  * replacement after `redirectMs`, then the hold page until `holdMs` has passed (the page "reloads"
  * every 5 s while held), then the pre-join.
  */
-function zoomPage(opts: { redirectMs: number; holdMs: number }) {
+function zoomPage(opts: { redirectMs: number; holdMs: number; notice?: boolean }) {
   let navAt = vnow;
+  let noticeAccepted = false;
   const current = () => {
     const t = vnow - navAt;
     if (t < opts.redirectMs) return { markup: SHELL, url: FIRST_URL };
+    if (opts.notice && !noticeAccepted) return { markup: NOTICE, url: WPK_URL };
     if (t < opts.redirectMs + opts.holdMs) return { markup: HOLD, url: WPK_URL };
     return { markup: PREJOIN, url: WPK_URL };
   };
@@ -115,7 +124,10 @@ function zoomPage(opts: { redirectMs: number; holdMs: number }) {
       try {
         const src = fn.toString();
         if (src.includes('btn.click()')) { joinClicked = true; return true; }
-        return fn(arg);
+        const out = fn(arg);
+        // The notice's accept click: the next page Zoom serves is the pre-join.
+        if (src.includes('noticeAccept') && arg?.click && out) noticeAccepted = true;
+        return out;
       } finally { Object.assign(g, saved); }
     },
     locator: node,
@@ -125,7 +137,7 @@ function zoomPage(opts: { redirectMs: number; holdMs: number }) {
   return { page, typed, clicked, joined: () => joinClicked };
 }
 
-async function run(opts: { redirectMs: number; holdMs: number }) {
+async function run(opts: { redirectMs: number; holdMs: number; notice?: boolean }) {
   const z = zoomPage(opts);
   const t0 = vnow;
   let error: any = null;
@@ -158,6 +170,25 @@ async function run(opts: { redirectMs: number; holdMs: number }) {
     const auth = classifyZoomPreJoin({ url: FIRST_URL, title: 'Zoom', nameField: false, hold: null, text: 'Sign in to join this meeting' });
     check('a sign-in page is auth_required', auth.kind === 'auth_required');
     check('an unreadable page (navigation in flight) is pending', classifyZoomPreJoin(null).kind === 'pending');
+  }
+
+  realConsoleLog('\n=== the meeting-notice interstitial (prod 2026-12-04..07, 3 runs name_input_missing) ===');
+  {
+    check('the notice page is found, with its accept button', noticeButton(NOTICE) === 'continue', String(noticeButton(NOTICE)));
+    check('the notice page is not a name field, a hold or a sign-in page', classifyZoomPreJoin(snap(NOTICE)).kind === 'pending',
+      JSON.stringify(classifyZoomPreJoin(snap(NOTICE))));
+    check('"Leave" is never the button it picks', noticeButton(NOTICE.replace('>Continue<', '>Stay<')) === null);
+    check('a hidden accept button is not clicked',
+      noticeButton(NOTICE.replace('class="zm-btn zm-btn--primary"', 'class="zm-btn zm-btn--primary" style="display:none"')) === null);
+    check('no notice on the pre-join', noticeButton(PREJOIN) === null);
+    check('no notice on the hold page', noticeButton(HOLD) === null);
+    check('no notice on the loading shell', noticeButton(SHELL) === null);
+    const r = await run({ redirectMs: 1500, holdMs: 0, notice: true });
+    check('no error (the notice is accepted, then the pre-join)', r.error === null, String(r.error?.message ?? r.error));
+    check('the name was typed', r.typed.includes('Vexa'), JSON.stringify(r.typed));
+    check('Join was clicked', r.joined);
+    check('the acceptance was logged',
+      r.logs.some((l) => l.includes('Accepted the meeting notice ("continue")')), JSON.stringify(r.logs.slice(0, 6)));
   }
 
   realConsoleLog('\n=== the witness case: held 3 min on "another meeting in progress", then the pre-join ===');

@@ -41,7 +41,8 @@ for (const v of vectors.redact_urls_in) {
 // ── capture ────────────────────────────────────────────────────────────────────────────────────
 const SECRET = "TESTPASSCODE";
 const ZOOM = `https://us05web.zoom.us/j/81234567890?pwd=${SECRET}`;
-const ZOOM_LABEL = `https://zoom-lfx.platform.linuxfoundation.org/meeting/91234567890?password=${SECRET}&zak=${SECRET}`;
+const ZOOM_LABEL = `https://zoom.portal.example.org/meeting/91234567890?password=${SECRET}&zak=${SECRET}`;
+const ZOOM_LFX = `https://zoom-lfx.platform.linuxfoundation.org/meeting/91234567890?password=${SECRET}&zak=${SECRET}`;
 const TEAMS = `https://teams.microsoft.com/meet/3741234567890?p=${SECRET}`;
 const JITSI = `https://meet.jit.si/VexaRoom42?jwt=${SECRET}`;
 const MEET = `https://meet.google.com/abc-defg-hij?token=${SECRET}`;
@@ -105,7 +106,9 @@ async function main() {
   noSecret("joinZoomMeeting navigation log + goto error", await capture(() => joinZoomMeeting(failingPage(), ZOOM, "Vexa", cfg)),
     ["app.zoom.us/wc/81234567890/join"]);
   noSecret("joinZoomMeeting white-label navigation", await capture(() => joinZoomMeeting(failingPage(), ZOOM_LABEL, "Vexa", cfg)),
-    ["zoom-lfx.platform.linuxfoundation.org/meeting/91234567890"]);
+    ["zoom.portal.example.org/meeting/91234567890"]);
+  noSecret("joinZoomMeeting LFX navigation (rewritten to the web client)", await capture(() => joinZoomMeeting(failingPage(), ZOOM_LFX, "Vexa", cfg)),
+    ["app.zoom.us/wc/91234567890/join"]);
   noSecret("buildZoomWebClientUrl: no meeting id", await capture(() => buildZoomWebClientUrl(`https://zoom.us/x/abc?pwd=${SECRET}`)),
     ["zoom.us/x/abc"]);
   noSecret("describeZoomPreJoin: unparseable url fallback",

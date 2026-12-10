@@ -11,7 +11,10 @@
  *     page will refresh in 5 seconds, or <a id="refresh">reload the page</a> now.</p></div>`. Zoom
  *     serves it while the host's account is in a different meeting; the page reloads itself every
  *     ~5 s and turns into the pre-join once that meeting ends;
- *   - a sign-in page — the host admits only authenticated users.
+ *   - a sign-in page — the host admits only authenticated users;
+ *   - a meeting NOTICE page ("Zoom Meeting Notice — this meeting may be recorded and transcribed …")
+ *     that the guest must accept before the pre-join renders. While the page is not settled the join
+ *     looks for it (`findZoomNoticeAccept`) and clicks its accept button.
  *
  * The join reads the page with `readZoomPreJoinSnapshot` (in the browser) and decides with the pure
  * `classifyZoomPreJoin`, over and over until the page settles, so a page that redirects or reloads
@@ -24,6 +27,8 @@ import {
   zoomHoldHeadlineSelector,
   zoomAuthRequiredTexts,
   zoomInvalidMeetingTitle,
+  zoomMeetingNoticeTexts,
+  zoomNoticeAcceptLabels,
 } from "./selectors";
 import { redactMeetingUrl } from "../shared/url-redaction";
 
@@ -51,13 +56,45 @@ export interface ZoomPreJoinSelectors {
   name: string;
   hold: string;
   headline: string;
+  noticeTexts: string[];
+  noticeAccept: string[];
 }
 
 export const ZOOM_PREJOIN_SELECTORS: ZoomPreJoinSelectors = {
   name: zoomNameInputSelector,
   hold: zoomSelfRefreshingHoldSelector,
   headline: zoomHoldHeadlineSelector,
+  noticeTexts: zoomMeetingNoticeTexts,
+  noticeAccept: zoomNoticeAcceptLabels,
 };
+
+/**
+ * The meeting-notice accept button: on a page whose text carries a notice marker, the first rendered
+ * button (or role=button) whose whole label is an accept label. With `click`, it is clicked. Runs in
+ * the browser and in jsdom, so self-contained over `document`; returns the label, or null.
+ */
+export function findZoomNoticeAccept(arg: { sel: ZoomPreJoinSelectors; click: boolean }): string | null {
+  const { sel, click } = arg;
+  const body = document.body as HTMLElement | null;
+  const text = ((body && (body.innerText || body.textContent)) || "").replace(/\s+/g, " ").toLowerCase();
+  if (!sel.noticeTexts.some((t) => text.includes(t))) return null;
+  const buttons = Array.from(document.querySelectorAll('button, [role="button"], input[type="button"], input[type="submit"]'));
+  for (const b of buttons) {
+    const el = b as HTMLElement & { value?: string; disabled?: boolean };
+    const label = ((el.innerText || el.textContent || el.value || el.getAttribute("aria-label") || "") as string)
+      .replace(/\s+/g, " ").trim().toLowerCase();
+    if (!sel.noticeAccept.includes(label) || el.disabled) continue;
+    let shown = true;
+    for (let e: Element | null = el; shown && e; e = e.parentElement) {
+      const cs = getComputedStyle(e);
+      if (cs.display === "none" || cs.visibility === "hidden" || (e as HTMLElement).hidden) shown = false;
+    }
+    if (!shown) continue;
+    if (click) el.click();
+    return label;
+  }
+  return null;
+}
 
 /**
  * Read the page. Runs inside the browser (`page.evaluate`) and in tests against a jsdom document, so
@@ -89,6 +126,15 @@ export function snapshotZoomPreJoin(sel: ZoomPreJoinSelectors): ZoomPreJoinSnaps
 export async function readZoomPreJoinSnapshot(page: Page): Promise<ZoomPreJoinSnapshot | null> {
   try {
     return await page.evaluate(snapshotZoomPreJoin, ZOOM_PREJOIN_SELECTORS);
+  } catch {
+    return null;
+  }
+}
+
+/** Click the meeting notice's accept button; its label, or null when there was none to click. */
+export async function acceptZoomNotice(page: Page): Promise<string | null> {
+  try {
+    return await page.evaluate(findZoomNoticeAccept, { sel: ZOOM_PREJOIN_SELECTORS, click: true });
   } catch {
     return null;
   }

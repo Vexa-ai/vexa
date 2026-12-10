@@ -140,7 +140,9 @@ def test_a_host_off_the_platform_is_refused(platform, native, url):
     {"meeting_url": "https://us05web.zoom.us/j/81234567890?pwd=abc"},
     {"meeting_url": "https://acme.zoom.us/j/81234567890"},
     {"meeting_url": "https://zoom.us/j/81234567890"},
-    {"meeting_url": "https://zoom-lfx.platform.linuxfoundation.org/meeting/91234567890?password=abc"},
+    # An LFX link's `password` is an LFX token; the Zoom passcode rides separately (zoom_join_url).
+    {"meeting_url": "https://zoom-lfx.platform.linuxfoundation.org/meeting/91234567890?password=abc",
+     "passcode": "123456"},
     {"meeting_url": "https://meet.jit.si/VexaStandup"},
     {"meeting_url": "https://meet.example.org/VexaStandup"},
     {"platform": "jitsi", "native_meeting_id": "room", "meeting_url": "https://calls.example.io/room"},

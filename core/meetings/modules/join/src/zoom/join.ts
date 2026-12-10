@@ -10,7 +10,7 @@ import {
   zoomPermissionDismissSelector,
 } from "./selectors";
 import { checkUiLocale } from '../shared/ui-locale';
-import { readZoomPreJoinSnapshot, classifyZoomPreJoin, describeZoomPreJoin } from './prejoin-state';
+import { readZoomPreJoinSnapshot, classifyZoomPreJoin, describeZoomPreJoin, acceptZoomNotice } from './prejoin-state';
 import { redactMeetingUrl, redactUrlsIn, rethrowRedacted } from '../shared/url-redaction';
 
 // NOTE vs the monolith: the audio-join flow (prepareZoomWebMeeting) and the
@@ -19,73 +19,87 @@ import { redactMeetingUrl, redactUrlsIn, rethrowRedacted } from '../shared/url-r
 // clicks below remain because Zoom gates ADMISSION-adjacent UI behind them.
 
 /**
- * Build the Zoom Web Client URL from a meeting invite URL.
- * Input:  https://us05web.zoom.us/j/84335626851?pwd=...
- * Output: https://app.zoom.us/wc/84335626851/join?pwd=...
+ * Build the Zoom Web Client URL from a meeting link.
+ *   https://us05web.zoom.us/j/84335626851?pwd=...   → https://app.zoom.us/wc/84335626851/join?pwd=...
  *
- * For Zoom Events URLs (events.zoom.us/ejl/...) the URL is returned as-is
- * because the events page handles its own redirect to the web client.
+ * Canonical Zoom hosts (zoom.us / *.zoom.us, and zoomgov.com for the gov cloud) are rewritten to the
+ * web client whenever the path carries the numeric meeting ID:
+ *   /j/<id>                 the invite link
+ *   /s/<id>                 the HOST START link (prod 3–10 Dec: 14 joins/week threw here). The bot joins
+ *                           as a guest; the host token `zak` it carries is never forwarded.
+ *   /w/<id>                 webinar link (its attendee `tk` is kept — it is the attendee's, not the host's)
+ *   /meetings/<id>[/…]      the host's meeting page
+ *   /wc/…                   already the web client: passed through, minus any `zak`
+ * Only `pwd` (and a webinar's `tk`) is carried over; everything else, `zak` included, is dropped.
+ * A canonical link with no ID — a registration page (/meeting/register/<token>), a personal link
+ * (/my/<name>) — throws. meeting-api refuses those at the request (bot_spawn/zoom_join_url.py, the
+ * Python twin of this function), so the bot only meets one on an old or hand-made invocation.
  *
- * v0.10.5 — White-label / enterprise URL support. Some organizations
- * front Zoom behind their own portal:
- *   https://zoom-lfx.platform.linuxfoundation.org/meeting/96088138284?password=...
- *   https://corp.example.com/m/96088138284?password=...
- * Two questions arise:
- *   (a) Can we navigate the canonical Zoom web client directly,
- *       skipping the portal? Sometimes — if the portal is just a
- *       branded landing page that proxies to the same /wc/ flow.
- *   (b) Should we? NO. Many portals (LFX, AWS Chime, Bloomberg) embed
- *       extra steps the user must complete in-page (T&C consent,
- *       guest-name pre-fill, captcha, magic-link auth). Bypassing
- *       them means the bot sometimes joins, but the user can never
- *       VNC in and assist when it doesn't.
+ * Zoom Events (events.zoom.us) is returned as-is: the events page redirects to the web client itself.
  *
- * Strategy: ONLY rewrite when the host is canonical zoom.us / *.zoom.us
- * AND the path matches /j/<digits>. Anything else returns as-is and the
- * bot navigates the original URL — letting a human VNC in to click through
- * whatever extra page the portal renders. Once past the portal, the bot's
- * selector waits pick up from the standard Zoom pre-join page (name input, etc.).
+ * White-label portals. The Linux Foundation's LFX (zoom-lfx.platform.linuxfoundation.org/meeting/<id>
+ * ?password=<uuid>) renders its own join form with no Zoom name field, so a bot sent to it waited
+ * 300 s and failed every time (#1261, 11/11). Its /meeting/<digits> IS the Zoom meeting ID, so it is
+ * rewritten like a canonical link. `password=<uuid>` is an LFX token, not the Zoom passcode, and is
+ * dropped: the passcode arrives as botConfig.passcode (meeting-api refuses an LFX link without one)
+ * and is typed into Zoom's passcode field. Any other portal is returned as-is, so a human can VNC in
+ * and click through whatever it renders (T&C, guest-name confirm, captcha).
  */
+const ZOOM_MEETING_ID_PATH = /^\/(?:j|s|w|meetings)\/(\d{9,})(?:\/|$)/;
+const LFX_HOSTS = new Set(['zoom-lfx.platform.linuxfoundation.org']);
+const LFX_MEETING_PATH = /^\/meeting\/(\d{9,11})\/?$/;
+
 export function buildZoomWebClientUrl(meetingUrl: string): string {
   try {
     const url = new URL(meetingUrl);
+    const host = url.hostname.toLowerCase();
 
     // Zoom Events URLs — return as-is; the events page redirects to the web client
-    if (url.hostname === 'events.zoom.us') {
+    if (host === 'events.zoom.us') {
       return meetingUrl;
     }
 
-    // Already a web client URL — return as-is
-    if (meetingUrl.includes('/wc/')) return meetingUrl;
+    // Exact host / dot-suffix tests, never substrings (zoom-lfx.platform.linuxfoundation.org says
+    // "zoom" and is not Zoom's).
+    const isZoomUs = host === 'zoom.us' || host.endsWith('.zoom.us');
+    const isZoomGov = host === 'zoomgov.com' || host.endsWith('.zoomgov.com');
 
-    // Detect canonical Zoom: hostname is zoom.us or *.zoom.us
-    // (NOT zoom-lfx.platform.linuxfoundation.org, which would slip past
-    // a substring check).
-    const isCanonicalZoomHost =
-      url.hostname === 'zoom.us' || url.hostname.endsWith('.zoom.us');
+    // Already a web client URL — return as-is, minus a host token.
+    if (url.pathname.includes('/wc/')) {
+      if (!url.searchParams.has('zak')) return meetingUrl;
+      url.searchParams.delete('zak');
+      return url.toString();
+    }
 
-    // For canonical zoom.us URLs we rewrite to the web-client URL — gives
-    // a faster, more reliable join (no portal, no redirects).
-    if (isCanonicalZoomHost) {
-      const pathMatch = url.pathname.match(/\/j\/(\d+)/);
-      const meetingId = pathMatch?.[1];
+    if (isZoomUs || isZoomGov) {
+      const meetingId = url.pathname.match(ZOOM_MEETING_ID_PATH)?.[1];
       if (!meetingId) {
         throw new Error(`Cannot extract meeting ID from Zoom URL: ${redactMeetingUrl(meetingUrl)}`);
       }
-      const pwd = url.searchParams.get('pwd') || '';
-      const wcUrl = new URL(`https://app.zoom.us/wc/${meetingId}/join`);
+      const base = isZoomGov ? 'https://www.zoomgov.com' : 'https://app.zoom.us';
+      const wcUrl = new URL(`${base}/wc/${meetingId}/join`);
+      const pwd = url.searchParams.get('pwd');
       if (pwd) wcUrl.searchParams.set('pwd', pwd);
+      const tk = url.searchParams.get('tk');
+      if (tk) wcUrl.searchParams.set('tk', tk);
       return wcUrl.toString();
     }
 
-    // White-label / enterprise portal — return as-is so the bot navigates
-    // the portal page. The user can VNC in and assist with any
-    // extra-step UI (T&C, guest-name confirm, etc.). Bot picks back up
-    // once Zoom's pre-join name input renders.
+    if (LFX_HOSTS.has(host)) {
+      const meetingId = url.pathname.match(LFX_MEETING_PATH)?.[1];
+      if (!meetingId) {
+        throw new Error(`Cannot extract meeting ID from Zoom URL: ${redactMeetingUrl(meetingUrl)}`);
+      }
+      return `https://app.zoom.us/wc/${meetingId}/join`;
+    }
+
+    // Any other white-label / enterprise portal — return as-is so the bot navigates the portal page.
+    // The user can VNC in and assist with any extra-step UI (T&C, guest-name confirm, etc.). Bot picks
+    // back up once Zoom's pre-join name input renders.
     return meetingUrl;
   } catch (err: any) {
-    // If already a web client URL or unrecognised format, return as-is
-    if (meetingUrl.includes('/wc/')) return meetingUrl;
+    // An unparseable string that is already a web client URL — return as-is.
+    if (meetingUrl.includes('/wc/') && !meetingUrl.includes('zak=')) return meetingUrl;
     throw new Error(`Invalid Zoom meeting URL: ${redactMeetingUrl(meetingUrl)} — ${redactUrlsIn(err.message)}`);
   }
 }
@@ -137,6 +151,7 @@ export async function joinZoomMeeting(
   let navigatedAt = Date.now();
   let nameDeadline = navigatedAt + nameInputTimeoutMs;
   let lastHeadline: string | null = null;
+  let noticesAccepted = 0;
   while (true) {
     await page.waitForTimeout(ZOOM_PREJOIN_POLL_MS);
     const snapshot = await readZoomPreJoinSnapshot(page);
@@ -183,7 +198,19 @@ export async function joinZoomMeeting(
       continue;
     }
 
-    // pending: a redirect or a render is still in flight.
+    // pending: a redirect or a render is still in flight — or a meeting notice ("this meeting may be
+    // recorded and transcribed") that the guest must accept before Zoom renders the pre-join. Accept
+    // it and give the pre-join a fresh name clock. Bounded: a notice that keeps coming back falls
+    // through to the name deadline below and fails typed, with what the page showed.
+    if (!authenticated && noticesAccepted < 3) {
+      const accepted = await acceptZoomNotice(page);
+      if (accepted) {
+        noticesAccepted++;
+        log(`[Zoom Web] Accepted the meeting notice ("${accepted}") in front of the pre-join`);
+        nameDeadline = Date.now() + nameInputTimeoutMs;
+        continue;
+      }
+    }
     if (authenticated && Date.now() - navigatedAt >= 2000) break; // signed-in pre-join may have no name field
     if (Date.now() >= nameDeadline) {
       throw new AdmissionError('join_failure', `[Zoom Web] ${ZOOM_NAME_INPUT_MISSING}: no pre-join name field ${Math.round(nameInputTimeoutMs / 1000)}s after the page loaded; ${describeZoomPreJoin(snapshot)}`);
