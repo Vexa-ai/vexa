@@ -243,7 +243,9 @@ export class TranscriptionClient {
         this.lastBodyBytes = body.length;
         // Every request waits its turn at the bot's shared gate: bounded in flight, held while the
         // STT is overloaded, released in arrival order.
+        const queuedAt = Date.now();
         const release = await this.gate.acquire();
+        const sentAt = Date.now();
         let result: TranscriptionResult;
         try {
           result = await this.sendRequest(body, language, prompt, timeoutMs, format, audioSec);
@@ -251,6 +253,11 @@ export class TranscriptionClient {
           release();
         }
         this.gate.onSuccess();
+        // The live-latency clock (DoD #3): one line per answered request, epoch ms. `sent - queued` is
+        // time held at the bot's gate, `returned - sent` is the STT hop. The hop clock pairs each
+        // published segment with the latest request this bot had answered before it.
+        log(`[STT-TIMING] req=${requestId} audio_s=${audioSec.toFixed(2)} queued_ms=${queuedAt} ` +
+            `sent_ms=${sentAt} returned_ms=${Date.now()} attempt=${attempt + 1}`);
         return this.dropSilentSegments(result, audioData);
       } catch (err: any) {
         // Normalize anything non-HTTP (abort/network) into a typed fault too, so the
