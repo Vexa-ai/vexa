@@ -8,6 +8,8 @@
  * concern — see `@vexa/record-chunker` (createRecordingTap), not here.
  */
 export { createMixedAudioCapture } from './mixed-audio.js';
+export { createCaptureClock } from './capture-clock.js';
+export type { CaptureClock, CaptureClockOptions, CaptureStamp } from './capture-clock.js';
 export type { MixedAudioCapture, MixedAudioOptions } from './mixed-audio.js';
 export { installRemoteAudioHook, observedPeerConnections } from './webrtc-audio-hook.js';
 export type { WebRtcAudioHookOptions, ObservedPeerConnection } from './webrtc-audio-hook.js';
@@ -24,3 +26,13 @@ export type {
   CsrcPoll, CsrcPollOptions, CsrcPollHealth, CsrcTransition, CsrcPollErrorObservation,
   CsrcReceiverLike, ContributingSourceLike,
 } from './csrc-poll.js';
+// Teams codec guard: keep the call on a codec the browser decodes, and say which codec arrived.
+export {
+  installTeamsCodecGuard, teamsCodecGuardStats, isTeamsCallingConfigUrl, disableAudioWasmCodecs,
+  rewriteTeamsConfigResponse, readInboundAudioCodecs, inboundAudioVerdict, describeInboundAudio,
+  startInboundCodecWatch,
+} from './teams-codec-guard.js';
+export type {
+  DisabledWasmCodec, TeamsCodecGuardStats, TeamsCodecGuardOptions, InboundAudioCodec,
+  InboundAudioVerdict, InboundCodecObservation, InboundCodecWatchOptions,
+} from './teams-codec-guard.js';
