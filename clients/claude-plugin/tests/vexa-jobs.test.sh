@@ -11,9 +11,14 @@ work=$(mktemp -d); srv=""; trap 'kill $srv 2>/dev/null; rm -rf "$work"' EXIT
 cat > "$work/brain.py" <<'PY'
 import http.server, json, sys, urllib.parse
 port, log, mode = int(sys.argv[1]), open(sys.argv[2], "a"), sys.argv[3]
-J1, J2 = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+J1, J2, J3 = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"
 JOBS = {J1: {"kind": "AgentJob", "title": "Answer the founder\nin the inbox", "role": "obj-flywheel-framework", "stage": "waiting"},
-        J2: {"kind": "AgentJob", "title": "Sales follow-up", "role": "sales", "stage": "waiting"}}
+        J2: {"kind": "AgentJob", "title": "Sales follow-up", "role": "sales", "stage": "waiting"},
+        J3: {"kind": "Task", "title": "Not a job", "role": "obj-flywheel-framework", "stage": "waiting"}}
+REVF = sys.argv[2] + ".rev"     # the test writes J1's rev here (a release back to waiting is a new rev)
+def rev(i):
+    try: return int(open(REVF).read()) if i == J1 else 2
+    except Exception: return 2
 n = {"rt": 0}
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -45,12 +50,12 @@ class H(http.server.BaseHTTPRequestHandler):
             def res(o, err=False): return self.out(200, {"jsonrpc": "2.0", "id": 1, "result": {"content": [{"type": "text", "text": json.dumps(o)}], "structuredContent": o, "isError": err}})
             if name == "waiting_agent_jobs":
                 if mode == "nofind": return res({"status": 404, "error": "no such tool"}, True)
-                return res({"results": [{"id": i, "kind": "AgentJob", "rev": 2, "body": json.dumps(j)[:200]} for i, j in JOBS.items() if j["role"] in a["roles"]]})
+                return res({"results": [{"id": i, "kind": "AgentJob", "rev": rev(i), "body": json.dumps(j)[:200]} for i, j in JOBS.items() if j["role"] in a["roles"]]})
             if name == "find":
                 roles = a["where"]["all"][1]["value"]
-                return res({"results": [{"id": i, "kind": "AgentJob", "rev": 2} for i, j in JOBS.items() if j["role"] in roles]})
+                return res({"results": [{"id": i, "kind": "AgentJob", "rev": rev(i)} for i, j in JOBS.items() if j["role"] in roles]})
             if name == "get_nodes":
-                return res({"nodes": [{"id": i, "rev": 2, "body": json.dumps({k: JOBS[i][k] for k in ("kind", "title", "role", "stage")})} for i in a["ids"].split(",") if i in JOBS], "missing": []})
+                return res({"nodes": [{"id": i, "rev": rev(i), "body": json.dumps({k: JOBS[i][k] for k in ("kind", "title", "role", "stage")})} for i in a["ids"].split(",") if i in JOBS], "missing": []})
         self.out(404, {})
 http.server.ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
 PY
@@ -91,13 +96,13 @@ sleep 4
 [ "$(cat "$L/jobs.pid" 2>/dev/null)" = "$jp" ] && ok "its own pid file (jobs.pid)" || no "jobs.pid"
 VEXA_JOBS_EVERY=1 sh "$here/bin/vexa-link" --jobs > "$work/second" 2>&1
 case "$(cat "$work/second")" in "running $jp") ok "a second start yields" ;; *) no "second: $(cat "$work/second")" ;; esac
-lines=$(grep -c '"type":"job"' "$L/events.jsonl" 2>/dev/null)
+lines=$(grep -c '"type":"job"' "$L/jobs.jsonl" 2>/dev/null)
 [ "$lines" = 1 ] && ok "one job line after several polls" || no "job lines: $lines"
 jq -e --arg a $A --arg j $J1 'select(.type == "job") | .chat == $a and .job == $j and .role == "obj-flywheel-framework" and .rev == 2
-  and .title == "Answer the founder in the inbox" and (keys - ["chat","job","rev","role","title","ts","type"] == [])' "$L/events.jsonl" >/dev/null \
-  && ok "addressed to chat A (the holder of the job's role), the job's fields only" || no "line: $(cat "$L/events.jsonl")"
-grep -q "$B" "$L/events.jsonl" && no "chat B got a line" || ok "chat B (fw-desk) gets nothing"
-grep -q sales "$L/events.jsonl" && no "the unheld role's job went out" || ok "a job for a role nobody holds stays out"
+  and .title == "Answer the founder in the inbox" and (keys - ["chat","job","rev","role","title","ts","type"] == [])' "$L/jobs.jsonl" >/dev/null \
+  && ok "addressed to chat A (the holder of the job's role), the job's fields only" || no "line: $(cat "$L/jobs.jsonl")"
+grep -q "$B" "$L/jobs.jsonl" && no "chat B got a line" || ok "chat B (fw-desk) gets nothing"
+grep -q sales "$L/jobs.jsonl" && no "the unheld role's job went out" || ok "a job for a role nobody holds stays out"
 polls=$(grep -c 'call waiting_agent_jobs' "$work/log"); [ "$polls" -ge 2 ] && [ "$polls" -le 5 ] && ok "asked every second here ($polls in 4 s)" || no "polls: $polls"
 grep -q '"roles": \["fw-desk", "obj-flywheel-framework"\]' "$work/log" && ok "asks for exactly the held roles" || no "roles: $(grep waiting "$work/log" | head -1)"
 [ "$(grep -c 'call get_nodes' "$work/log")" = 1 ] && ok "reads a job once" || no "get_nodes: $(grep -c get_nodes "$work/log")"
@@ -105,19 +110,27 @@ grep -q '"state":"running"' "$L/jobs-state.json" && ok "jobs-state running" || n
 # the role moves to chat B: the job goes to B
 printf '{"session":"%s","at_ms":3,"seen":%s}' $B $(($(date +%s) * 1000)) > "$L/roles/obj-flywheel-framework.json"
 sleep 3
-[ "$(grep -c "\"chat\":\"$B\"" "$L/events.jsonl")" = 1 ] && ok "a role taken over: the new holder gets the job once" || no "takeover: $(cat "$L/events.jsonl")"
+[ "$(grep -c "\"chat\":\"$B\"" "$L/jobs.jsonl")" = 1 ] && ok "a role taken over: the new holder gets the job once" || no "takeover: $(cat "$L/jobs.jsonl")"
+echo 5 > "$work/log.rev"; sleep 3
+[ "$(grep -c '"rev":5' "$L/jobs.jsonl")" = 1 ] && ok "a new rev (released back to waiting) is sent again, once" || no "rev: $(cat "$L/jobs.jsonl")"
 touch "$L/jobs.stop"; sleep 2; kill $jp 2>/dev/null; wait $jp 2>/dev/null
 [ "$(snap)" = "$before" ] && ok "used/, owner, offset untouched; no meeting line started" || no "touched: $(snap)"
+[ -e "$L/events.jsonl" ] && no "the job line wrote the meeting spool" || ok "the meeting spool (events.jsonl) is not written"
+[ "$(head -n 1 "$L/jobs.jsonl" | jq -r .type)" = jobs-file ] && ok "jobs.jsonl starts with its file id" || no "header: $(head -n 1 "$L/jobs.jsonl")"
+grep -q 33333333 "$L/jobs.jsonl" && no "a node that is not an AgentJob went out" || ok "only AgentJob nodes go out"
 grep -q 'vxr.rt' "$work/jobs" && no "a token was printed" || ok "no token printed"
 [ "$(jq -r .refresh_token "$C")" != vxr.rt1 ] && ok "the newer refresh token is written back" || no "rt not rotated"
 kill $srv; wait $srv 2>/dev/null
 
-# 3. a Brain without waiting_agent_jobs: asked through find
-rm -f "$L/events.jsonl" "$L/jobs.stop"
+# 3. a Brain without waiting_agent_jobs: asked through find; a full jobs.jsonl is rotated by its one writer
+rm -f "$L/jobs.stop" "$work/log.rev"
+first_id=$(head -n 1 "$L/jobs.jsonl" | jq -r .id)
 start nofind
-VEXA_JOBS_EVERY=1 sh "$here/bin/vexa-link" --jobs > /dev/null 2>&1 & jp=$!
+VEXA_JOBS_MAX=10 VEXA_JOBS_EVERY=1 sh "$here/bin/vexa-link" --jobs > /dev/null 2>&1 & jp=$!
 sleep 3; touch "$L/jobs.stop"; sleep 2; kill $jp 2>/dev/null; wait $jp 2>/dev/null
-grep -q 'call find' "$work/log" && [ "$(grep -c '"type":"job"' "$L/events.jsonl")" = 1 ] && ok "falls back to find" || no "find fallback: $(cat "$L/events.jsonl" 2>/dev/null)"
+grep -q 'call find' "$work/log" && [ "$(grep -c '"type":"job"' "$L/jobs.jsonl")" = 1 ] && ok "falls back to find" || no "find fallback: $(cat "$L/jobs.jsonl" 2>/dev/null)"
+[ "$(head -n 1 "$L/jobs.jsonl.old" | jq -r .id)" = "$first_id" ] && [ "$(head -n 1 "$L/jobs.jsonl" | jq -r .id)" != "$first_id" ] \
+  && ok "rotated: the old file kept whole as jobs.jsonl.old, a new id begins jobs.jsonl" || no "rotation"
 kill $srv; wait $srv 2>/dev/null
 
 # 4. the refresh refused: signed-out, exit 2

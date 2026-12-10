@@ -225,7 +225,7 @@ on_asks() {
 # `vexa-link --jobs [brain_url]`: when the founder answers in his inbox, the Brain moves an AgentJob to waiting for a role;
 # the live chat holding that desk role (~/.vexa/link/roles/<role>.json, claimed with desk_role) wakes and claims it. This
 # loop asks the Brain at most every JOBS_EVERY seconds which jobs wait for the roles this machine's chats hold, and appends
-# one line per job and holder to events.jsonl:
+# one line per job, rev and holder to ~/.vexa/link/jobs.jsonl (its own file; the meeting spool events.jsonl keeps one writer):
 #   {"type":"job","chat":"<the holder's session>","role":"<role>","job":"<uuid>","rev":<n>,"title":"<the job's title>","ts":<ms>}
 # The plugin in every chat reads that file; only the chat whose session is `chat` acts on it. By design this loop:
 #   * is a process of its own (jobs.pid, jobs.stop, jobs-state.json), never the meeting line's: neither waits on the other;
@@ -279,8 +279,22 @@ jcall() {   # name arguments-json
   ans=$(printf '%s\n' "$out" | sed '$d' | sed -n 's/^data: *//p; /^{/p' | tail -n 1)
 }
 # every AgentJob id anywhere in an answer (the tool's own shape may change; get_nodes below says what each one is)
+# -> «id:rev» per job (rev «-» when the answer carries none)
 jids() { jq -r --arg re "$UUID_RE" '[.result.structuredContent // empty | .. | objects | select((.id? | type) == "string" and (.id | test($re)))
-  | .id] | unique | .[]' 2>/dev/null; }
+  | .id + ":" + (if (.rev | type) == "number" then (.rev | tostring) else "-" end)] | unique | .[]' 2>/dev/null; }
+# THE JOB LINE'S OWN FILE (review of 1029b7d3, MEDIUM): ~/.vexa/link/jobs.jsonl, written only by this loop (jobs.pid), so the
+# meeting spool keeps one writer. Each file starts with {"type":"jobs-file","id":<random>}; past JOBS_MAX bytes it is moved to
+# jobs.jsonl.old and a new one is started. One writer, so the rotation never races itself; a reader that finds a new id
+# finishes the .old file it was reading (it carries the old id) and starts the new one from the top.
+JOBS_MAX=${VEXA_JOBS_MAX:-262144}
+jfile="$dir/jobs.jsonl"
+jhead() { printf '{"type":"jobs-file","id":"%s","ts":%s}\n' "$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')" "$(now_ms)" > "$jfile.new" && mv "$jfile.new" "$jfile"; }
+jappend() {
+  if [ ! -s "$jfile" ]; then jhead
+  elif [ "$(wc -c < "$jfile")" -gt "$JOBS_MAX" ]; then mv "$jfile" "$jfile.old"; jhead
+  fi
+  printf '%s\n' "$1" >> "$jfile"
+}
 jobs_main() {
   brain=${1:-}
   command -v jq >/dev/null 2>&1 || jleave missing-jq 64
@@ -319,10 +333,14 @@ jobs_main() {
       fi
       if [ "$ok" = 1 ]; then
         fails=0; jstate running
+        # sent: «job:rev:chat» per line written. A job seen again at the same rev is not read again; a new rev (released
+        # back to waiting, or edited) is read and sent again (review LOW 2)
         ids=$(printf '%s' "$ans" | jids | head -n 50)
-        now=$(now_ms); keep=""; fresh=""
-        for id in $ids; do
-          case " $sent " in *" $id:"*) keep="$keep $(printf '%s\n' $sent | grep "^$id:" | tr '\n' ' ')" ;; *) fresh="$fresh,$id" ;; esac
+        now=$(now_ms); keep=""; fresh=""; ftoks=""
+        for t in $ids; do
+          id=${t%%:*}; rv=${t#*:}
+          if [ "$rv" = - ]; then pre="$id:"; else pre="$id:$rv:"; fi
+          case " $sent " in *" $pre"*) keep="$keep $(printf '%s\n' $sent | grep "^$pre" | tr '\n' ' ')" ;; *) fresh="$fresh,$id"; ftoks="$ftoks $t" ;; esac
         done
         sent=$keep
         if [ -n "$fresh" ]; then
@@ -333,19 +351,22 @@ jobs_main() {
             ($held | split("\n") | map(select(length > 0) | split(" ") | {key: .[0], value: .[1]}) | from_entries) as $h
             | .result.structuredContent.nodes[]? | select(.id | test($re))
             | (.body | fromjson? // {}) as $b
-            | select($b.stage == "waiting" and ($b.role | type) == "string" and $h[$b.role] != null)
+            | select($b.kind == "AgentJob" and $b.stage == "waiting" and ($b.role | type) == "string" and $h[$b.role] != null)
             | {type: "job", chat: $h[$b.role], role: $b.role, job: .id, rev: .rev,
                title: ($b.title // "" | tostring | gsub("[\\r\\n\\t]+"; " ") | .[0:200]), ts: $ts}' 2>/dev/null > "$jwork/lines"
           while IFS= read -r line; do
             [ -n "$line" ] || continue
-            append "$line"
-            sent="$sent $(printf '%s' "$line" | jq -r '.job + ":" + .chat')"
+            jappend "$line"
+            sent="$sent $(printf '%s' "$line" | jq -r '.job + ":" + (.rev | tostring) + ":" + .chat')"
           done < "$jwork/lines"
-          # a fresh id that was not waiting for a held role is asked about again next time
+          # one read that sent nothing (not an AgentJob, or no longer waiting): marked «job:rev:-», read again at a new rev only
+          for t in $ftoks; do
+            case " $sent " in *" ${t%%:*}:"*) ;; *) sent="$sent $t:-" ;; esac
+          done
         fi
-        # a holder that changed (another chat took the role) gets the job again: sent keys are job:chat
+        # a holder that changed (another chat took the role) gets the job again
         for k in $sent; do
-          j=${k%%:*}; c=${k#*:}
+          c=${k##*:}; [ "$c" = - ] && continue
           awk -v c="$c" '$2 == c { f = 1 } END { exit !f }' "$jwork/held" || sent=$(printf '%s\n' $sent | grep -v "^$k$" | tr '\n' ' ')
         done
       else

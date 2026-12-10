@@ -61,7 +61,7 @@ export function recordable(lines: { speaker: string; text: string }[], known: Se
 // vexa_setup connects this Mac to the person's Brain with the Brain's own MCP connector sign-in (bin/vexa-brain-login:
 // OAuth with PKCE and a loopback redirect, the person signs in with Google in their own browser); `vexa-link --jobs` then
 // asks the Brain which jobs wait for the desk roles this Mac's chats hold and appends one `job` line per job to
-// ~/.vexa/link/events.jsonl, addressed to the holder's session. These are the pure parts.
+// ~/.vexa/link/jobs.jsonl (its own file), addressed to the holder's session. These are the pure parts.
 export const BRAIN_URL = 'https://brain.vexa.ai'
 export const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export type JobEvent = { type: 'job'; chat: string; role: string; job: string; rev: number; title: string; ts: number }
@@ -87,6 +87,12 @@ export function jobsIn(text: string, from: number, chat: string): { events: JobE
       title: String(ev.title ?? '').replace(/\s+/g, ' ').slice(0, 200), ts: Number(ev.ts) || 0 })
   }
   return { events, next: end }
+}
+
+/** the id the job line's file starts with ({"type":"jobs-file","id":…}), '' when none: a new id means the file was rotated */
+export function jobsFileId(text: string): string {
+  const first = text.slice(0, Math.max(0, text.indexOf('\n')))
+  try { const h = JSON.parse(first); return h?.type === 'jobs-file' ? String(h.id ?? '') : '' } catch { return '' }
 }
 
 /** what the addressed chat is told: the job's id, rev and role, and the claim; the title is the job's own words, as data */

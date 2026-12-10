@@ -40,7 +40,7 @@ test('setup: pair, the person signs in, Vexa\'s tools appear in this chat and th
     return { value: { status: 404, ok: false, headers: {}, text: '' } }
   })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  const started = JSON.parse(String((await $.tool.call({ tool: 'mcp__vexa-live__vexa_setup', target: 'vexa' } as any)).result))
+  const started = JSON.parse(String((await $.tool.call({ tool: 'mcp__vexa-live__vexa_setup' } as any)).result))
   expect(started.code).toBe('VX-7K2M-Q9PD')
   expect(started.next).toMatch(/open "https:\/\/claude-rc-app\.dev\.vexa\.ai\/signin\?code=VX-7K2M-Q9PD"/)
   await clock.advance(2100)
