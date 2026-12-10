@@ -1,0 +1,36 @@
+# =============================================================================
+# Scale profile: 4 workers on ONE GPU behind the same LB.
+# =============================================================================
+#   docker compose -f docker-compose.yml -f docker-compose.scale.yml up -d
+#
+# Why: one worker admits MAX_ACTIVE_REQUESTS (3 on cuda) + a short queue and answers 503 beyond
+# that. A bot treats a 503 as backpressure and pauses ALL its STT submissions (2 s doubling to
+# 30 s), so refusals turn straight into live-transcript latency. large-v3-turbo int8 uses ~1.5 GB
+# per worker, so a 24 GB card holds 4 with room to spare and the GPU is far from busy.
+# Measured on an RTX 4090, open-loop 2–15 s clips (core/meetings/eval/src/stt_load.py):
+#   7 req/s : 1 worker 5 % refused, p90 0.47 s   | 4 workers 0 % refused, p90 0.56 s
+#   10 req/s: 1 worker 24 % refused, p90 0.67 s  | 4 workers 1 % refused, p90 1.31 s
+services:
+  transcription-api:
+    volumes:
+      - ./nginx.scale.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - transcription-worker-1
+      - transcription-worker-2
+      - transcription-worker-3
+      - transcription-worker-4
+
+  transcription-worker-2:
+    extends: { file: docker-compose.yml, service: transcription-worker-1 }
+    environment:
+      - WORKER_ID=2
+
+  transcription-worker-3:
+    extends: { file: docker-compose.yml, service: transcription-worker-1 }
+    environment:
+      - WORKER_ID=3
+
+  transcription-worker-4:
+    extends: { file: docker-compose.yml, service: transcription-worker-1 }
+    environment:
+      - WORKER_ID=4
