@@ -29,6 +29,7 @@ export interface MeetingMock {
   attendees?: Attendee[];     // invited humans from the calendar (data.attendees)
   auto_join?: boolean;        // "scheduled means the bot joins" toggle (data.auto_join; absent = on)
   auto_join_error?: string;   // the auto-join sweep's LOUD failure (data.auto_join_error)
+  join_blocker?: string;      // why the bot cannot be sent yet (data.join_blocker, derived by meeting-api)
   meeting_url?: string;       // the joinable link (constructed_meeting_url) — send-bot uses it verbatim
   platform: string;
   participants: Participant[];
@@ -88,4 +89,13 @@ export function meetingEntities(m: MeetingMock): { present: Entity[]; detected: 
   const seen = new Set(present.map((e) => e.title));
   const detected = m.mentioned.filter((t) => !seen.has(t)).map(entityFor);
   return { present, detected };
+}
+
+/** The words for a planned meeting the bot cannot be sent to yet (data.join_blocker), or null.
+ *  `passcode_needed`: the invite's only link is LFX, whose `password=` is an LFX token, not the Zoom
+ *  passcode, and the invite text gave no passcode either — said ahead of time, not at the start. */
+export function joinBlockerText(blocker: string | undefined): string | null {
+  if (blocker === "passcode_needed")
+    return "Passcode needed: this invite's LFX link has no Zoom passcode, so the bot won't be sent. Add the meeting passcode to the invite, or change the link to the meeting's zoom.us link.";
+  return blocker ? `The bot can't be sent yet (${blocker}).` : null;
 }

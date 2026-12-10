@@ -217,11 +217,27 @@ class TestZoomHostedDomains:
         r = parse(self.LFX)
         assert r.platform == "zoom"
         assert r.native_meeting_id == "96088138284"
-        assert r.passcode == "placeholder-passcode-not-a-secret"
+
+    def test_the_lfx_password_is_never_the_zoom_passcode(self):
+        """Gap #10 / #2099: LFX's `password=<uuid>` is an LFX token. Returned as the passcode it rode
+        `request_meeting_bot` past meeting-api's "LFX needs a passcode" rule, and the bot typed the
+        uuid into Zoom's passcode field. The real passcode comes from the caller or the calendar."""
+        assert parse(self.LFX).passcode is None
+        assert any("not the Zoom passcode" in w for w in parse(self.LFX).warnings)
+
+    def test_an_lfx_link_without_its_token_is_still_zoom(self):
+        """The host is recognised by name, so the token is not what makes it a meeting."""
+        r = parse("https://zoom-lfx.platform.linuxfoundation.org/meeting/91492872876")
+        assert (r.platform, r.native_meeting_id, r.passcode) == ("zoom", "91492872876", None)
+
+    def test_an_lfx_page_that_is_not_a_meeting_is_refused(self):
+        assert_422("https://zoom-lfx.platform.linuxfoundation.org/meetings", "LFX")
 
     def test_the_hosted_read_says_so(self):
         """A host we inferred rather than recognised is reported, the way the jitsi inference is."""
-        assert any("path shape" in w for w in parse(self.LFX).warnings)
+        r = parse("https://portal.example.org/meeting/96088138284?password=placeholder")
+        assert (r.platform, r.native_meeting_id) == ("zoom", "96088138284")
+        assert any("path shape" in w for w in r.warnings)
 
     def test_the_j_path_on_a_hosted_domain(self):
         r = parse("https://meetings.example.org/j/98765432101?pwd=placeholder-pwd")
@@ -230,8 +246,7 @@ class TestZoomHostedDomains:
     def test_without_a_passcode_it_is_not_claimed(self):
         """THE negative case. A bare numeric path on an unknown host is not a meeting — the
         passcode is what makes the shape recognizable, so it stays a 422."""
-        assert_422("https://zoom-lfx.platform.linuxfoundation.org/meeting/96088138284",
-                   "unknown provider")
+        assert_422("https://portal.example.org/meeting/96088138284", "unknown provider")
 
     def test_a_nine_digit_id_is_not_claimed(self):
         """9-digit legacy ids are accepted on zoom.us, where the HOST already proves the platform.

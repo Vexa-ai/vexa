@@ -1328,7 +1328,8 @@ class SqlAlchemyTranscriptStore:
                                      calendar_source=None,
                                      workspace_source=None, attendees=None,
                                      auto_join_last_attempt=None,
-                                     auto_join_error=None, room_plan=None) -> dict:
+                                     auto_join_error=None, room_plan=None,
+                                     join_passcode=None) -> dict:
         """Insert a PLANNED row (intent status, no bot). Takes the SAME per-user advisory lock as
         ``bot_spawn.create_meeting_guarded`` so planned-create serializes with concurrent spawns
         and calendar sync; the unique partial index remains the DB-level backstop (→ duplicate).
@@ -1366,6 +1367,9 @@ class SqlAlchemyTranscriptStore:
             data["auto_join_last_attempt"] = auto_join_last_attempt
         if auto_join_error:
             data["auto_join_error"] = auto_join_error
+        if join_passcode:
+            # the invite's Zoom passcode (calendar sync, zoom_passcode) — never echoed (projection)
+            data["join_passcode"] = join_passcode
         # A ROOM'S PLANNED CALL (rooms, F1): the room that owns it, its agenda page and the calendar
         # event that is its time's source of truth — data the owner's flows and the room read.
         for key, value in (room_plan or {}).items():
@@ -1742,7 +1746,7 @@ class SqlAlchemyTranscriptStore:
                     data["calendar_sources"] = updates["calendar_sources"]
                 else:
                     data.pop("calendar_sources", None)
-            for key in ("calendar_connection_id", "calendar_name"):
+            for key in ("calendar_connection_id", "calendar_name", "join_passcode"):
                 if key in updates:
                     if updates[key]:
                         data[key] = updates[key]

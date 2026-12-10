@@ -323,6 +323,7 @@ class TranscriptStore(Protocol):
         attendees: Optional[list] = None,
         auto_join_last_attempt: Optional[str] = None,
         auto_join_error: Optional[str] = None,
+        join_passcode: Optional[str] = None,
     ) -> dict:
         """Create a PLANNED meeting row — status ``scheduled`` (when ``scheduled_at`` is set) or
         ``idle`` — with NO bot spawned. Link-less plans use ``platform='unknown'`` +
@@ -338,7 +339,10 @@ class TranscriptStore(Protocol):
         earned elsewhere. Calendar sync passes them when this row replaces a TERMINAL row the
         auto-join sweep already dispatched for, so a re-imported occurrence is not due the instant
         it exists. They must land in the INSERT, never in a follow-up patch: a sweep tick between
-        the two would spawn."""
+        the two would spawn.
+
+        ``join_passcode`` is the Zoom passcode calendar sync read from the invite's text
+        (``collector.zoom_passcode``); stored as ``data.join_passcode``, never echoed."""
         ...
 
     async def update_planned_meeting(

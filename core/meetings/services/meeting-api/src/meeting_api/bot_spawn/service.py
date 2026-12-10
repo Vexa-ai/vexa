@@ -41,6 +41,7 @@ from .auth_session import auth_session_config
 from .invocation import build_invocation, build_workload_spec, mint_meeting_token
 from .meeting_host import TEAMS_HOST_SUFFIXES, MeetingHostRefused, allowance_entries, check_meeting_url_async
 from .zoom_join_url import zoom_join_refusal
+from ..collector.zoom_passcode import JOIN_PASSCODE_KEY, is_lfx_link
 from . import transcription_language as tlang
 from .workload_redis import voice_note_stream
 from .ports import (
@@ -297,6 +298,27 @@ def construct_meeting_url(
         return _teams_url(native_meeting_id, teams_base_host)
     tmpl = _URL_TEMPLATES.get(platform)
     return tmpl.format(native_meeting_id=native_meeting_id) if tmpl else None
+
+
+async def _planned_join_passcode(repo, user_id: int, platform: str,
+                                 native_meeting_id: Optional[str]) -> Optional[str]:
+    """The Zoom passcode calendar sync stored on this meeting's PLANNED row, or ``None``.
+
+    A "Send bot now" press on a calendar-imported LFX meeting sends the row's LFX link and no
+    passcode — the caller never saw it (the API does not echo ``data.join_passcode``). The row this
+    spawn is about to claim already holds it, so it is read back here instead of refusing the link.
+    Only an intent row (idle/scheduled) counts: a past meeting's passcode is not this one's."""
+    if not native_meeting_id or not hasattr(repo, "find_latest"):
+        return None
+    try:
+        row = await repo.find_latest(user_id, platform, native_meeting_id)
+    except Exception:  # a lookup failure must not turn into a different refusal than before
+        return None
+    if not isinstance(row, dict) or row.get("status") not in ("idle", "scheduled"):
+        return None
+    data = row.get("data") if isinstance(row.get("data"), dict) else {}
+    value = data.get(JOIN_PASSCODE_KEY)
+    return value.strip() if isinstance(value, str) and value.strip() else None
 
 
 def apply_join_passcode(platform: str, url: Optional[str], passcode: Optional[str]) -> Optional[str]:
@@ -556,6 +578,8 @@ async def request_bot(
         # link, an LFX link without the Zoom passcode) is refused here, not after a bot is launched
         # for it (zoom_join_url — the twin of the join module's buildZoomWebClientUrl).
         if platform == "zoom":
+            if not (passcode or "").strip() and is_lfx_link(meeting_url):
+                passcode = await _planned_join_passcode(repo, user_id, platform, native_meeting_id)
             refusal = zoom_join_refusal(meeting_url, passcode)
             if refusal:
                 raise MeetingHostRefused(f"meeting_url refused: {refusal}")

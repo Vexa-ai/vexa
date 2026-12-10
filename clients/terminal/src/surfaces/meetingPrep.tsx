@@ -17,7 +17,7 @@ import { MdxDoc } from "../ui-kit/MdxDoc";
 import { DateTimePicker } from "../ui-kit/DateTimePicker";
 import { copyText } from "../ui-kit/ContextMenu";
 import { useLiveMeetings, refreshMeetings } from "./liveMeetings";
-import type { MeetingMock } from "./meetingModel";
+import { type MeetingMock, joinBlockerText } from "./meetingModel";
 import { presentError, readApiFailure } from "../data/apiClient";
 import { resolveJoinError, type ServiceDenialPresentation } from "./serviceDenial";
 import { ServiceDenialPanel } from "./ServiceDenialPanel";
@@ -381,6 +381,11 @@ function MeetingPrepTab({ params }: TabProps) {
         {m.auto_join_error && (
           <div role="alert" className="mt-0 mr-0 mb-3 ml-0 pt-2 pr-3 pb-2 pl-3 r-md bg-danger-tint c-danger t-xs lh-snug">
             ⚠ Auto-join failed: {m.auto_join_error}
+          </div>
+        )}
+        {joinBlockerText(m.join_blocker) && (
+          <div role="status" data-testid="join-blocker" className="mt-0 mr-0 mb-3 ml-0 pt-2 pr-3 pb-2 pl-3 r-md bg-danger-tint c-danger t-xs lh-snug">
+            ⚠ {joinBlockerText(m.join_blocker)}
           </div>
         )}
 

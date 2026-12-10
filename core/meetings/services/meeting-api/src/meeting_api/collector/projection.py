@@ -146,6 +146,8 @@ RESPONSE_OMIT_KEYS = SENSITIVE_OMIT_KEYS | OWNER_ONLY_KEYS
 SENSITIVE_KEY_SUFFIXES = (
     "secret", "secrets", "token", "tokens", "password", "credential", "credentials",
     "api_key", "apikey", "private_key", "signing_key", "access_key",
+    # a meeting's join passcode (``data.join_passcode``, collector.zoom_passcode)
+    "passcode",
 )
 
 # Default page size applied on the list-view path when a caller passes no ``limit`` — turns an
@@ -280,7 +282,22 @@ def project_response_data(
     }
     if "recordings" in out and not visible_recordings(data, viewer_is_owner=viewer_is_owner):
         out.pop("recordings")
+    _with_join_blocker(out, data)
     return out
+
+
+def _with_join_blocker(out: Dict[str, Any], data: Any) -> None:
+    """Add ``join_blocker`` (e.g. ``"passcode_needed"``) to a response's ``data`` when the planned
+    row cannot be joined yet. DERIVED from the stored row on every read (``zoom_passcode.
+    join_blocker``), never stored, so it is always true of the row as it is now. The passcode itself
+    stays omitted (``passcode`` is a sensitive suffix); only the fact that one is missing shows."""
+    from .zoom_passcode import join_blocker
+
+    blocker = join_blocker(data)
+    if blocker:
+        out["join_blocker"] = blocker
+    else:
+        out.pop("join_blocker", None)
 
 
 def visible_recordings(data: Optional[Dict[str, Any]], *, viewer_is_owner: bool) -> list:
@@ -325,6 +342,7 @@ def project_list_data(
                  and k not in omit and k not in OPT_IN_KEYS and not is_sensitive_key(k)}
     if isinstance(sources, list):
         projected["calendar_sources"] = sources
+    _with_join_blocker(projected, data)
     return projected
 
 

@@ -26,6 +26,9 @@ class ParseMeetingLinkResponse(BaseModel):
     warnings: List[str] = Field(default_factory=list)
 
 
+# Kept in step with meeting-api ``collector.zoom_passcode.LFX_HOSTS``.
+_LFX_HOSTS = frozenset({"zoom-lfx.platform.linuxfoundation.org"})
+
 _TEAMS_ENTERPRISE_HOSTS = {
     "teams.microsoft.com",
     "gov.teams.microsoft.us",
@@ -195,6 +198,28 @@ def parse_meeting_url(meeting_url: str) -> ParseMeetingLinkResponse:
         # the bot then sits in a passcode prompt nobody can see.
         passcode = (query.get("pwd") or query.get("password") or [None])[0]
         return ParseMeetingLinkResponse(platform="zoom", native_meeting_id=native_id, passcode=passcode, warnings=warnings)
+
+    # The Linux Foundation's LFX front door, recognised BY NAME (the same host meeting-api's
+    # ``zoom_join_url`` and the join module's ``LFX_HOSTS`` name): /meeting/<9-11 digit id>.
+    # Its ``password=<uuid>`` is an LFX token, NOT the Zoom passcode (#2099), so it is never
+    # returned as one. Answered before the hosted-domain inference below, which reads ``password``
+    # as a passcode — exactly what sent the uuid to the bot as the Zoom passcode. Without a
+    # passcode meeting-api uses the one calendar sync stored for the meeting, or refuses with a
+    # 422 that asks for the Zoom passcode (gap #10).
+    if host in _LFX_HOSTS:
+        m = re.match(r"^/meeting/(\d{9,11})/?$", path)
+        if not m:
+            raise HTTPException(
+                status_code=422,
+                detail="Unsupported LFX URL format. Expected https://zoom-lfx.platform.linuxfoundation.org/meeting/<meeting id>.",
+            )
+        warnings.append(
+            "LFX link: its 'password' is an LFX token, not the Zoom passcode. Pass the meeting's Zoom "
+            "passcode (the invite's 'Meeting Passcode') as 'passcode'."
+        )
+        return ParseMeetingLinkResponse(
+            platform="zoom", native_meeting_id=m.group(1), passcode=None, warnings=warnings,
+        )
 
     configured_hosts = {
         h.strip().lower() for h in os.getenv("VEXA_JITSI_HOSTS", "").split(",") if h.strip()

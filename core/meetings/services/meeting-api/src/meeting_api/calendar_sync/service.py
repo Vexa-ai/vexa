@@ -50,6 +50,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Optional
 
 from ..collector.meeting_link import find_meeting_link
+from ..collector.zoom_passcode import JOIN_PASSCODE_KEY, find_zoom_passcode
 from ..meeting_url_redaction import strip_host_tokens, strip_host_tokens_in
 from ..lifecycle import may_dispatch_again
 
@@ -274,14 +275,20 @@ def parse_ics(text: str, *, now: datetime,
 
         # the joinable link: Google's conference property first, then LOCATION, then DESCRIPTION
         link = None
-        for source in (_event_text(comp, "X-GOOGLE-CONFERENCE"),
-                       _event_text(comp, "LOCATION"),
-                       _event_text(comp, "DESCRIPTION")):
+        link_sources = (_event_text(comp, "X-GOOGLE-CONFERENCE"),
+                        _event_text(comp, "LOCATION"),
+                        _event_text(comp, "DESCRIPTION"))
+        for source in link_sources:
             link = find_meeting_link(source)
             if link:
                 break
         # no recognizable link → import LINK-LESS (fail loud; the terminal shows "no link")
         platform, native_id, url = link if link else (None, None, None)
+        # A Zoom invite's passcode is in its TEXT, not always in its link: an LFX link carries an
+        # LFX token where the passcode would be (gap #10, Zenith 10 Dec). Read here because only
+        # the raw event has the description; the auto-join sweep hands it to the bot.
+        passcode = (find_zoom_passcode("\n".join(link_sources), native_id)
+                    if platform == "zoom" else None)
         # the joinable link is stored and handed to the bot, which joins as a guest: a host-only
         # token (`zak`) on it would be stored for nothing and echoed by everything that reads it
         url = strip_host_tokens(url) if url else url
@@ -301,6 +308,7 @@ def parse_ics(text: str, *, now: datetime,
             "platform": platform,
             "native_meeting_id": native_id,
             "meeting_url": url,
+            "passcode": passcode,
             "attendees": _attendees(comp),
             "metadata": event_metadata,
         })
@@ -617,6 +625,10 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
             # attendees follow the feed both ways — an invite list changes right up to the call
             if (data.get("attendees") or []) != (ev.get("attendees") or []):
                 updates["attendees"] = ev.get("attendees") or []
+            # the invite's Zoom passcode follows the feed when it gives one; a feed that stops
+            # giving one never erases the passcode the row already has
+            if ev.get("passcode") and data.get(JOIN_PASSCODE_KEY) != ev["passcode"]:
+                updates[JOIN_PASSCODE_KEY] = ev["passcode"]
             if not updates:
                 continue
             updated = await store.update_planned_meeting(user_id, row["id"], updates)
@@ -653,6 +665,7 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
                 adopted = await store.update_planned_meeting(user_id, manual["id"], {
                     **source_patch,
                     "scheduled_at": ev["scheduled_at"],
+                    **({JOIN_PASSCODE_KEY: ev["passcode"]} if ev.get("passcode") else {}),
                 })
                 if isinstance(adopted, dict) and not adopted.get("error"):
                     by_uid_row = dict(adopted)
@@ -720,6 +733,8 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
             attendees=ev.get("attendees") or None,
             auto_join_last_attempt=(spent or {}).get("auto_join_last_attempt"),
             auto_join_error=(spent or {}).get("auto_join_error"),
+            # passed only when present, so a store that predates the key keeps its signature
+            **({JOIN_PASSCODE_KEY: ev["passcode"]} if ev.get("passcode") else {}),
         )
         if isinstance(created, dict) and not created.get("error"):
             by_native[(ev["platform"], ev["native_meeting_id"])] = created
