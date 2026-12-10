@@ -34,6 +34,10 @@ curl -H "X-API-Key: $API_KEY" "$API_BASE/bots/status"
   `google_meet_join_refused`, and the failure is attributed to the platform, not to your host.
   Send the bot again later. Details:
   [A join Google Meet refuses](/troubleshooting/completion-reasons#a-join-google-meet-refuses-google_meet_join_refused).
+- **A signed-out prejoin with only "Continue as guest"** — some Meet links render no name field at
+  all until that button is pressed. The bot presses it itself, then types its name and asks to join
+  like any guest, so nothing extra is needed from a host. A bot on an older build reported this case
+  as `join_failure` with `name input not found`.
 - **Teams bot never asks to join (`teams_prejoin_blocked`)** — Teams refuses a guest name that
   contains anything other than letters, numbers, spaces and `- ' . _ @`, such as parentheses or a
   colon. Teams then keeps **Join now** disabled, so no host sees a request to admit the bot. The run
