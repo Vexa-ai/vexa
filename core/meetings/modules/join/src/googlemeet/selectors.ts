@@ -400,6 +400,17 @@ export const googleNameInputSelectors: string[] = [
   'input[placeholder*="Name"]'
 ];
 
+// Signed-out prejoin variant (Dec 2026): Meet renders one "Continue as guest"
+// CTA and NO name field; the name dialog only appears after that button is
+// pressed. Without this, the anonymous flow waits out its whole lobby budget on
+// the name input and fails a meeting that was joinable. Ordered exact text
+// first, since the UI locale is pinned (#856).
+export const googleGuestContinueSelectors: string[] = [
+  'button:has-text("Continue as guest")',
+  'button:has-text("Continuar como invitado")',
+  '[role="button"]:has-text("Continue as guest")',
+];
+
 // Authenticated-lobby primary CTA — "Join now" / "Switch here" / "Ask to join".
 // Same ordering rule as googleJoinButtonSelectors above: ordered resolution makes
 // list position authoritative, so the EXACT text selectors come FIRST and the

@@ -9,7 +9,8 @@ import {
   googleAuthJoinCtaSelectors,
   googleSignedOutLobbyProbeSelectors,
   googleLobbyIconGlyphSelectors,
-  googleLobbyCtaMaxLabelChars
+  googleLobbyCtaMaxLabelChars,
+  googleGuestContinueSelectors
 } from "./selectors";
 import { HumanizedInteractor, MOCAP_LIBRARY } from "./humanized";
 import { AdmissionError } from "../shared/admission";
@@ -239,6 +240,35 @@ export async function waitForAnySelector(
 }
 
 /**
+ * Which signed-out prejoin the page is rendering: the classic one (a name field
+ * is up) or the CTA one (a "Continue as guest" button, and no field until that
+ * button is pressed). "neither" means the page has not settled.
+ */
+export type GuestPrejoinVerdict = "name-field" | "continue-as-guest" | "neither";
+
+export async function probeGuestPrejoin(
+  page: Page,
+  attempts = 20,
+  intervalMs = 300
+): Promise<GuestPrejoinVerdict> {
+  for (let probe = 0; probe < attempts; probe += 1) {
+    const nameVisible = await page
+      .locator(googleNameInputSelectors.join(","))
+      .first()
+      .isVisible()
+      .catch(() => false);
+    if (nameVisible) return "name-field";
+
+    if (await page.$(googleGuestContinueSelectors.join(","))) return "continue-as-guest";
+
+    if (probe < attempts - 1) {
+      await new Promise((resolve) => setTimeout(resolve, intervalMs));
+    }
+  }
+  return "neither";
+}
+
+/**
  * Resolve the Meet lobby's primary admission CTA by the ordered selector list.
  *
  * The structural scan (findLobbyPrimaryCta) still runs on its cadence, but it is
@@ -462,6 +492,19 @@ export async function joinGoogleMeeting(
   } else {
     // Anonymous flow: enter bot name and ask to join
     log("Attempting to find name input field...");
+
+    // Meet also serves a signed-out prejoin variant whose only way in is a
+    // "Continue as guest" CTA: no name field is rendered until that button is
+    // pressed, so waiting for the input alone burns the whole lobby budget on a
+    // meeting that was joinable. Press it and the name dialog follows.
+    if ((await probeGuestPrejoin(page)) === "continue-as-guest") {
+      const guestCta = await page.$(googleGuestContinueSelectors.join(","));
+      if (guestCta) {
+        await clickHandle(guestCta, "continue_as_guest");
+        log('Bot clicked "Continue as guest"; the name dialog follows.');
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+    }
 
     const { handle: nameHandle, selector: nameFieldSelector } = await waitForAnySelector(
       page,
