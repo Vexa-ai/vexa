@@ -8,6 +8,8 @@
  * concern — see `@vexa/record-chunker` (createRecordingTap), not here.
  */
 export { createMixedAudioCapture } from './mixed-audio.js';
+export { createCaptureClock } from './capture-clock.js';
+export type { CaptureClock, CaptureClockOptions, CaptureStamp } from './capture-clock.js';
 export type { MixedAudioCapture, MixedAudioOptions } from './mixed-audio.js';
 export { installRemoteAudioHook, observedPeerConnections } from './webrtc-audio-hook.js';
 export type { WebRtcAudioHookOptions, ObservedPeerConnection } from './webrtc-audio-hook.js';
