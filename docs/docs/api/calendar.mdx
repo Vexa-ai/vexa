@@ -256,6 +256,19 @@ and attendee addresses are not exposed to transcript viewers or workspace member
 secret feed URL is likewise redacted everywhere and never appears as provenance.
 See [What Vexa stores](/how-to/calendar-sync#what-vexa-stores) for the complete persistence model.
 
+### Zoom passcodes from the invite (LFX)
+
+Some Zoom invites carry a link that cannot hold the Zoom passcode. The Linux Foundation's LFX links
+(`https://zoom-lfx.platform.linuxfoundation.org/meeting/<id>?password=<token>`) are one: their
+`password` is an LFX token, not the Zoom passcode. For an LFX link, or a Zoom link without `pwd`,
+sync reads the passcode from the invite's text (a `Meeting Passcode:` / `Passcode:` line, or the
+one-tap dial string for that meeting ID) and the auto-join bot uses it. The passcode is stored with
+the meeting but never returned by the API.
+
+When an LFX meeting has no passcode, its response carries `data.join_warning: "passcode_missing"`
+from the moment it is imported. The bot is still sent at the start; if Zoom asks for a passcode it
+cannot join. Add the passcode to the invite, or change the meeting's link to its zoom.us link.
+
 ## Error summary
 
 | Status | Operations | Meaning |

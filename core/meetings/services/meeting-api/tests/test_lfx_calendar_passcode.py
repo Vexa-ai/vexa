@@ -9,11 +9,14 @@ invite's description ("Meeting Passcode: …" and the one-tap dial string). Thes
   * the LFX link is read as Zoom with the meeting id from ``/meeting/<digits>``;
   * the passcode is read from real-shaped invite text, and the LFX token never is;
   * calendar sync stores it, the API never echoes it, and the sweep hands it to the bot;
-  * with no passcode anywhere, the row shows ``join_blocker: passcode_needed`` ahead of time and the
-    sweep sends nothing (rather than a bot that is refused or fails at join);
+  * with no passcode anywhere, the row shows ``join_warning: passcode_missing`` ahead of time and the
+    bot is STILL sent (whether the room needs one is unproven; the bot fails fast if Zoom asks);
+  * the passcode is read only where the link cannot carry it (LFX, or Zoom without ``pwd``);
+  * a labelled value with no digit ("Password: see below") is not a passcode;
   * "Send bot now" on such a row uses the stored passcode.
 
-Every id, token and passcode below is invented; only the SHAPE is LFX's.
+Every id, token and passcode below is invented; only the SHAPE is LFX's (the repo is public: never
+put a real invite's values here).
 """
 from __future__ import annotations
 
@@ -29,10 +32,11 @@ from meeting_api.collector.fakes import InMemoryTranscriptStore
 from meeting_api.collector.meeting_link import find_meeting_link, parse_meeting_url
 from meeting_api.collector.projection import project_list_data, project_response_data
 from meeting_api.collector.zoom_passcode import (
-    PASSCODE_NEEDED,
+    PASSCODE_MISSING,
     find_zoom_passcode,
     is_lfx_link,
-    join_blocker,
+    join_warning,
+    link_needs_passcode_from_text,
 )
 
 USER = 7
@@ -113,8 +117,9 @@ def test_the_lfx_token_is_never_read_as_the_passcode():
 
 
 @pytest.mark.parametrize("text,expected", [
-    ("Meeting Passcode: 745965", "745965"),
+    ("Meeting Passcode: 000111", "000111"),
     ("Passcode: aB3@x_9", "aB3@x_9"),
+    ("Password: see below. Passcode: 778899", "778899"),
     ("Password: 112233.", "112233"),
     ("Meeting ID: 960 8813 8284   Passcode: 556677", "556677"),
     ("Meeting Passcode: <b>334455</b><br>", "334455"),            # Google's HTML descriptions
@@ -182,13 +187,13 @@ async def test_an_lfx_only_invite_gets_its_bot_with_the_passcode_from_the_invite
     await sync_user(store, USER, parse_ics(_feed(), now=START - timedelta(hours=1)))
     (row,) = await store.list_meetings(USER)
     assert row["data"]["join_passcode"] == PASSCODE
-    assert join_blocker(row["data"]) is None
+    assert join_warning(row["data"]) is None
 
     # the API never echoes the passcode, and says nothing is blocking
     for projected in (project_response_data(row["data"], viewer_is_owner=True),
                       project_list_data(row["data"], viewer_is_owner=True)):
         assert "join_passcode" not in projected and PASSCODE not in json.dumps(projected)
-        assert "join_blocker" not in projected
+        assert "join_warning" not in projected
 
     # on time: due inside the lead window, spawned with the passcode
     counters = await _sweep(repo, runtime, START - timedelta(seconds=60))
@@ -198,24 +203,23 @@ async def test_an_lfx_only_invite_gets_its_bot_with_the_passcode_from_the_invite
     assert TOKEN not in json.dumps(spec).replace(LFX, "")  # the token rides only inside the link
 
 
-async def test_no_passcode_shows_passcode_needed_ahead_of_time_and_sends_no_bot():
+async def test_no_passcode_shows_a_warning_ahead_of_time_and_still_sends_the_bot():
     store, repo, runtime = _rig()
     await sync_user(store, USER, parse_ics(_feed(description="SIG call"), now=START - timedelta(days=1)))
     (row,) = await store.list_meetings(USER)
 
-    # the state is there the moment the event imports, a day before the meeting
-    assert join_blocker(row["data"]) == PASSCODE_NEEDED
-    assert project_response_data(row["data"], viewer_is_owner=False)["join_blocker"] == PASSCODE_NEEDED
-    assert project_list_data(row["data"], viewer_is_owner=False)["join_blocker"] == PASSCODE_NEEDED
+    # the warning is there the moment the event imports, a day before the meeting
+    assert join_warning(row["data"]) == PASSCODE_MISSING
+    assert project_response_data(row["data"], viewer_is_owner=False)["join_warning"] == PASSCODE_MISSING
+    assert project_list_data(row["data"], viewer_is_owner=False)["join_warning"] == PASSCODE_MISSING
 
-    # at start: not due, nothing spawned, nothing failed
-    assert due_rows([row], now=START) == []
+    # at start the bot is still sent: no passcode is not a refusal (the join module fails fast,
+    # `passcode_required`, only if Zoom's page asks for one), and the LFX token is not the passcode
+    assert due_rows([row], now=START) == [row]
     counters = await _sweep(repo, runtime, START)
-    assert counters["spawned"] == 0 and counters["errors"] == 0, counters
-    assert runtime.specs == []
-    (row,) = await store.list_meetings(USER)
-    assert row["status"] == "scheduled"
-    assert "auto_join_last_attempt" not in row["data"]
+    assert counters["spawned"] == 1 and counters["errors"] == 0, counters
+    (spec,) = runtime.specs
+    assert f'"passcode": "{TOKEN}"' not in json.dumps(spec)
 
 
 async def test_a_passcode_added_to_the_invite_later_unblocks_the_row():
@@ -224,7 +228,7 @@ async def test_a_passcode_added_to_the_invite_later_unblocks_the_row():
     await sync_user(store, USER, parse_ics(_feed(), now=START - timedelta(hours=1)))
     (row,) = await store.list_meetings(USER)
     assert row["data"]["join_passcode"] == PASSCODE
-    assert join_blocker(row["data"]) is None
+    assert join_warning(row["data"]) is None
     assert (await _sweep(repo, runtime, START))["spawned"] == 1
 
 
@@ -249,18 +253,31 @@ async def test_send_bot_now_on_an_lfx_row_uses_the_stored_passcode():
     assert PASSCODE in json.dumps(spec)
 
 
-async def test_send_bot_now_without_any_passcode_is_still_refused():
-    from meeting_api.bot_spawn.meeting_host import MeetingHostRefused
-    from meeting_api.bot_spawn.service import request_bot
+# ---- scope and strictness (review of #2105) ---------------------------------------------------------
 
-    store, repo, runtime = _rig()
-    await sync_user(store, USER, parse_ics(_feed(description="SIG call"), now=START - timedelta(hours=1)))
-    with pytest.raises(MeetingHostRefused, match="not the Zoom passcode"):
-        await request_bot(repo, runtime, user_id=USER, platform="zoom", native_meeting_id=NATIVE,
-                          meeting_url=LFX, token_secret="s", redis_url="redis://r")
-    assert runtime.specs == []
+def test_the_text_supplies_the_passcode_only_where_the_link_cannot():
+    assert link_needs_passcode_from_text(LFX)
+    assert link_needs_passcode_from_text(f"https://zoom.us/j/{NATIVE}")
+    assert not link_needs_passcode_from_text(f"https://us06web.zoom.us/j/{NATIVE}?pwd=AbCdEf123")
 
 
-def test_a_row_moved_to_a_zoom_us_link_is_not_blocked():
+def test_a_zoom_us_invite_with_pwd_does_not_pick_up_a_password_line():
+    link = f"https://us06web.zoom.us/j/{NATIVE}?pwd=AbCdEf123"
+    description = f"Join: {link}\nGuest wifi Password: 445566"
+    (ev,) = parse_ics(_feed(description=description, location=link), now=START - timedelta(hours=1))["events"]
+    assert ev["passcode"] is None
+
+
+@pytest.mark.parametrize("text", ["Password: see below", "Passcode: TBD", "Meeting Passcode: none"])
+def test_a_labelled_value_without_a_digit_is_not_a_passcode(text):
+    assert find_zoom_passcode(text, NATIVE) is None
+
+
+def test_a_wordy_label_falls_through_to_the_dial_string():
+    text = f"Password: see below\nUS (iOS): +12532158782,,{NATIVE}#,,,,*{PASSCODE}#"
+    assert find_zoom_passcode(text, NATIVE) == PASSCODE
+
+
+def test_a_row_moved_to_a_zoom_us_link_has_no_warning():
     data = {"constructed_meeting_url": f"https://zoom.us/j/{NATIVE}?pwd=abc"}
-    assert join_blocker(data) is None
+    assert join_warning(data) is None

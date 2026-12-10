@@ -306,7 +306,7 @@ async def _planned_join_passcode(repo, user_id: int, platform: str,
 
     A "Send bot now" press on a calendar-imported LFX meeting sends the row's LFX link and no
     passcode — the caller never saw it (the API does not echo ``data.join_passcode``). The row this
-    spawn is about to claim already holds it, so it is read back here instead of refusing the link.
+    spawn is about to claim already holds it, so it is read back here and the bot gets it.
     Only an intent row (idle/scheduled) counts: a past meeting's passcode is not this one's."""
     if not native_meeting_id or not hasattr(repo, "find_latest"):
         return None
@@ -575,7 +575,7 @@ async def request_bot(
     if meeting_url and not no_page:
         await check_meeting_url_async(platform, meeting_url)
         # A Zoom link the bot cannot read a meeting ID from (a registration page, a personal /my/
-        # link, an LFX link without the Zoom passcode) is refused here, not after a bot is launched
+        # link) is refused here, not after a bot is launched
         # for it (zoom_join_url — the twin of the join module's buildZoomWebClientUrl).
         if platform == "zoom":
             if not (passcode or "").strip() and is_lfx_link(meeting_url):

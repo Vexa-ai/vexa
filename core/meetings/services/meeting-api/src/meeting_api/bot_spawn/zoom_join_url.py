@@ -13,8 +13,10 @@ Python twin of that function's rule, so those links get a 422 that says what to 
     anything else with no ID.
   The Linux Foundation's LFX (zoom-lfx.platform.linuxfoundation.org/meeting/<id>?password=<uuid>):
     the bot joins ``/meeting/<id>`` on the Zoom web client. The ``password`` in the link is an LFX
-    token, not the Zoom passcode, so the request must carry the Zoom ``passcode`` (#1261: every bot
-    sent to such a link without it failed after 300 s).
+    token, not the Zoom passcode; the Zoom ``passcode`` comes separately (the caller, or the one
+    calendar sync read from the invite). Without one the bot is still sent, and fails fast at the
+    passcode field if Zoom asks for one (#1261's 300 s failures were the raw LFX page, before the
+    web-client rewrite).
   Any other host: not decided here (``meeting_host`` decides whether it is a Zoom front door at all).
 
 Keep the path rules in step with ``buildZoomWebClientUrl``.
@@ -66,9 +68,9 @@ def zoom_join_refusal(meeting_url: str, passcode: Optional[str] = None) -> Optio
         if not _LFX_MEETING_PATH.match(path):
             return ("the LFX link carries no meeting ID (…/meeting/<meeting id>) — send the meeting's "
                     "LFX or zoom.us join link")
-        if not (passcode or "").strip():
-            return ("the 'password' in an LFX link is an LFX token, not the Zoom passcode — pass the "
-                    "meeting's Zoom passcode in 'passcode', or send the zoom.us join link")
+        # No passcode is NOT refused (gap #10): whether a given room asks for one is unproven, and
+        # the join module fails fast (`passcode_required`) when Zoom's page does. The LFX
+        # `password` is never used as the passcode either way — it is an LFX token.
         return None
 
     return None

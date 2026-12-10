@@ -227,8 +227,8 @@ class TestZoomHostedDomains:
 
     def test_an_lfx_link_without_its_token_is_still_zoom(self):
         """The host is recognised by name, so the token is not what makes it a meeting."""
-        r = parse("https://zoom-lfx.platform.linuxfoundation.org/meeting/91492872876")
-        assert (r.platform, r.native_meeting_id, r.passcode) == ("zoom", "91492872876", None)
+        r = parse("https://zoom-lfx.platform.linuxfoundation.org/meeting/12345678901")
+        assert (r.platform, r.native_meeting_id, r.passcode) == ("zoom", "12345678901", None)
 
     def test_an_lfx_page_that_is_not_a_meeting_is_refused(self):
         assert_422("https://zoom-lfx.platform.linuxfoundation.org/meetings", "LFX")

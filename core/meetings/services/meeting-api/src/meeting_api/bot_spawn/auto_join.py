@@ -46,7 +46,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable, Optional
 
-from ..collector.zoom_passcode import JOIN_PASSCODE_KEY, join_blocker
+from ..collector.zoom_passcode import JOIN_PASSCODE_KEY
 from ..obs import log_event
 from ..service_authority import (
     ServiceAuthorityDenied,
@@ -114,11 +114,6 @@ def due_rows(rows: list[dict], *, now: datetime,
         if data.get("auto_join") is False:
             continue
         if not row.get("native_meeting_id") or row.get("platform") in (None, "", "unknown"):
-            continue
-        # An LFX link with no Zoom passcode (gap #10): a dispatch would only be refused by
-        # request_bot's zoom_join_url rule. The row is not due; its page already says «passcode
-        # needed» (the derived ``join_blocker``), ahead of the meeting rather than at its start.
-        if join_blocker(data):
             continue
         at = _parse_iso(data.get("scheduled_at"))
         if at is None:

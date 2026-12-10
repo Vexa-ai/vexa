@@ -282,22 +282,22 @@ def project_response_data(
     }
     if "recordings" in out and not visible_recordings(data, viewer_is_owner=viewer_is_owner):
         out.pop("recordings")
-    _with_join_blocker(out, data)
+    _with_join_warning(out, data)
     return out
 
 
-def _with_join_blocker(out: Dict[str, Any], data: Any) -> None:
-    """Add ``join_blocker`` (e.g. ``"passcode_needed"``) to a response's ``data`` when the planned
-    row cannot be joined yet. DERIVED from the stored row on every read (``zoom_passcode.
-    join_blocker``), never stored, so it is always true of the row as it is now. The passcode itself
-    stays omitted (``passcode`` is a sensitive suffix); only the fact that one is missing shows."""
-    from .zoom_passcode import join_blocker
+def _with_join_warning(out: Dict[str, Any], data: Any) -> None:
+    """Add ``join_warning`` (e.g. ``"passcode_missing"``) to a response's ``data`` when the owner
+    should know something before the planned row's bot goes. DERIVED from the stored row on every
+    read (``zoom_passcode.join_warning``), never stored, so it is always true of the row as it is
+    now. The passcode itself stays omitted (``passcode`` is a sensitive suffix)."""
+    from .zoom_passcode import join_warning
 
-    blocker = join_blocker(data)
-    if blocker:
-        out["join_blocker"] = blocker
+    warning = join_warning(data)
+    if warning:
+        out["join_warning"] = warning
     else:
-        out.pop("join_blocker", None)
+        out.pop("join_warning", None)
 
 
 def visible_recordings(data: Optional[Dict[str, Any]], *, viewer_is_owner: bool) -> list:
@@ -342,7 +342,7 @@ def project_list_data(
                  and k not in omit and k not in OPT_IN_KEYS and not is_sensitive_key(k)}
     if isinstance(sources, list):
         projected["calendar_sources"] = sources
-    _with_join_blocker(projected, data)
+    _with_join_warning(projected, data)
     return projected
 
 

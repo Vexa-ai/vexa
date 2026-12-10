@@ -50,7 +50,9 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Optional
 
 from ..collector.meeting_link import find_meeting_link
-from ..collector.zoom_passcode import JOIN_PASSCODE_KEY, find_zoom_passcode
+from ..collector.zoom_passcode import (
+    JOIN_PASSCODE_KEY, find_zoom_passcode, link_needs_passcode_from_text,
+)
 from ..meeting_url_redaction import strip_host_tokens, strip_host_tokens_in
 from ..lifecycle import may_dispatch_again
 
@@ -287,8 +289,10 @@ def parse_ics(text: str, *, now: datetime,
         # A Zoom invite's passcode is in its TEXT, not always in its link: an LFX link carries an
         # LFX token where the passcode would be (gap #10, Zenith 10 Dec). Read here because only
         # the raw event has the description; the auto-join sweep hands it to the bot.
+        # Only where the link cannot carry it: an LFX link, or a Zoom link without `pwd` — a
+        # "Password:" line elsewhere in a zoom.us invite must not ride along with a link that joins.
         passcode = (find_zoom_passcode("\n".join(link_sources), native_id)
-                    if platform == "zoom" else None)
+                    if platform == "zoom" and link_needs_passcode_from_text(url) else None)
         # the joinable link is stored and handed to the bot, which joins as a guest: a host-only
         # token (`zak`) on it would be stored for nothing and echoed by everything that reads it
         url = strip_host_tokens(url) if url else url

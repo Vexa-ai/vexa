@@ -11,7 +11,7 @@ import { registerList, registerTab, registerCommand, registry, type TabProps } f
 import { Badge, Icon, SectionLabel, Spinner, Tag } from "../ui-kit";
 import { ContextMenu, copyText } from "../ui-kit/ContextMenu";
 import { MEETING_CANVAS_VIEW_KIND } from "../ui-kit/canvasSlot";
-import { type MeetingMock, joinBlockerText } from "./meetingModel";
+import { type MeetingMock, joinWarningText } from "./meetingModel";
 import { ApiError, presentError, readApiFailure } from "../data/apiClient";
 import { resolveJoinError, serviceDenialFromError, type ServiceDenialPresentation } from "./serviceDenial";
 import { ServiceDenialPanel } from "./ServiceDenialPanel";
@@ -404,9 +404,9 @@ function MeetingRow({ m }: { m: MeetingMock }) {
           ⚠ Auto-join failed: {m.auto_join_error}
         </div>
       )}
-      {isIntent && joinBlockerText(m.join_blocker) && (
+      {isIntent && joinWarningText(m.join_warning) && (
         <div role="status" className="t-xs c-danger mt-0_5 lh-tight">
-          ⚠ {joinBlockerText(m.join_blocker)}
+          ⚠ {joinWarningText(m.join_warning)}
         </div>
       )}
       {actionFailure?.denial ? (

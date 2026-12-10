@@ -29,7 +29,7 @@ export interface MeetingMock {
   attendees?: Attendee[];     // invited humans from the calendar (data.attendees)
   auto_join?: boolean;        // "scheduled means the bot joins" toggle (data.auto_join; absent = on)
   auto_join_error?: string;   // the auto-join sweep's LOUD failure (data.auto_join_error)
-  join_blocker?: string;      // why the bot cannot be sent yet (data.join_blocker, derived by meeting-api)
+  join_warning?: string;      // what to fix before the bot goes (data.join_warning, derived by meeting-api)
   meeting_url?: string;       // the joinable link (constructed_meeting_url) — send-bot uses it verbatim
   platform: string;
   participants: Participant[];
@@ -91,11 +91,12 @@ export function meetingEntities(m: MeetingMock): { present: Entity[]; detected: 
   return { present, detected };
 }
 
-/** The words for a planned meeting the bot cannot be sent to yet (data.join_blocker), or null.
- *  `passcode_needed`: the invite's only link is LFX, whose `password=` is an LFX token, not the Zoom
- *  passcode, and the invite text gave no passcode either — said ahead of time, not at the start. */
-export function joinBlockerText(blocker: string | undefined): string | null {
-  if (blocker === "passcode_needed")
-    return "Passcode needed: this invite's LFX link has no Zoom passcode, so the bot won't be sent. Add the meeting passcode to the invite, or change the link to the meeting's zoom.us link.";
-  return blocker ? `The bot can't be sent yet (${blocker}).` : null;
+/** The words for what the owner should know before a planned meeting's bot goes (data.join_warning),
+ *  or null. `passcode_missing`: the invite's only link is LFX, whose `password=` is an LFX token, not
+ *  the Zoom passcode, and the invite text gave no passcode either. The bot is still sent; it cannot
+ *  join if Zoom asks for a passcode. Said ahead of time, so the owner can fix it before the start. */
+export function joinWarningText(warning: string | undefined): string | null {
+  if (warning === "passcode_missing")
+    return "No Zoom passcode: this invite's LFX link doesn't carry one. The bot will still try, but can't get in if Zoom asks for a passcode. Add the meeting passcode to the invite, or change the link to the meeting's zoom.us link.";
+  return warning ? `Before the bot joins: ${warning}.` : null;
 }

@@ -37,8 +37,8 @@ export interface MeetingRowDTO {
     calendar_uid?: string;
     auto_join?: boolean;
     auto_join_error?: string;
-    // why the bot cannot be sent yet, derived by meeting-api (`passcode_needed`: an LFX link with no Zoom passcode)
-    join_blocker?: string;
+    // what to fix before the bot goes, derived by meeting-api (`passcode_missing`: an LFX link with no Zoom passcode)
+    join_warning?: string;
     constructed_meeting_url?: string;
     attendees?: { email: string; name?: string; partstat?: string }[];
     // stamped by meeting-api when the owner deletes the meeting's transcript and recordings; the
@@ -211,7 +211,7 @@ function toMock(d: MeetingRowDTO): MeetingMock {
     attendees: d.data?.attendees ?? undefined,
     auto_join: d.data?.auto_join,
     auto_join_error: d.data?.auto_join_error ?? undefined,
-    join_blocker: d.data?.join_blocker ?? undefined,
+    join_warning: d.data?.join_warning ?? undefined,
     meeting_url: d.constructed_meeting_url ?? d.data?.constructed_meeting_url ?? undefined,
     start_time: d.start_time ?? undefined,
     end_time: d.end_time ?? undefined,
@@ -270,7 +270,7 @@ async function snapshotOnce() {
     const seen = new Set<string>();
     const next = (list || []).map(toMock).filter((m) => !seen.has(m.id) && (seen.add(m.id), true));
     const key = (m: MeetingMock[]) => m.map((x) =>
-      `${x.id}|${x.live_status}|${x.has_recording}|${x.artifacts_deleted ? "deleted" : ""}|${x.title_custom ?? ""}|${x.scheduled_at ?? ""}|${x.workspace_id ?? ""}|${x.auto_join ?? ""}|${x.auto_join_error ?? ""}|${x.join_blocker ?? ""}|${x.native_id ?? ""}|${(x.attendees ?? []).map((a) => a.email).join("+")}|${JSON.stringify(x.transcription_language ?? null)}|${x.room ?? ""}`,
+      `${x.id}|${x.live_status}|${x.has_recording}|${x.artifacts_deleted ? "deleted" : ""}|${x.title_custom ?? ""}|${x.scheduled_at ?? ""}|${x.workspace_id ?? ""}|${x.auto_join ?? ""}|${x.auto_join_error ?? ""}|${x.join_warning ?? ""}|${x.native_id ?? ""}|${(x.attendees ?? []).map((a) => a.email).join("+")}|${JSON.stringify(x.transcription_language ?? null)}|${x.room ?? ""}`,
     ).join(",");
     const wasLoaded = loaded;
     loaded = true;
