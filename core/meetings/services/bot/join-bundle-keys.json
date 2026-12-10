@@ -1,4 +1,5 @@
 {
-  "//": "Ed25519 keys this bot image accepts a @vexa/join bundle signed by (src/join-loader.ts). An invocation can never add one. Add a key with `join-bundle keygen` (core/meetings/modules/join/README.md); keep its private half in vexa-secrets. Empty: every named bundle falls back to the baked-in module.",
-  "keys": []
+  "//": "Ed25519 keys this bot image accepts a @vexa/join bundle signed by (src/join-loader.ts). An invocation can never add one. Add a key with `join-bundle keygen` (core/meetings/modules/join/README.md); keep its private half in vexa-secrets. Empty: every named bundle falls back to the baked-in module. `bundle_urls`: the URL prefixes (scheme://host[:port]/path/) this image downloads a bundle from, e.g. \"https://store.example/vexa/join-bundles/bundles/\" — the address bots reach the store at (VEXA_JOIN_BUNDLE_S3_ENDPOINT, else the store endpoint). Empty: no bundle is downloaded.",
+  "keys": [],
+  "bundle_urls": []
 }

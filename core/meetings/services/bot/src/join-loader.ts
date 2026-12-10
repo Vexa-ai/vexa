@@ -6,11 +6,14 @@
  * signature, keyId, api). The bot runs it only when ALL of these hold, in this order:
  *   1. `keyId` names a key in join-bundle-keys.json, baked into this image — an invocation can never add
  *      a key, so whoever can write an invocation still cannot make the bot run code nobody signed;
- *   2. the download finishes within the time and size limits;
- *   3. the bytes hash to `sha256`;
- *   4. `signature` is that key's Ed25519 signature of `join-bundle.v1\n<sha256>\n<version>\n<api>`;
- *   5. `api` equals the JOIN_API_VERSION of the baked module (the surface this bot was built against);
- *   6. the bundle evaluates, exports every function the bot calls, and reports the version it was named.
+ *   2. `url` is under one of the `bundle_urls` in that same file (scheme, host, port and path prefix; no
+ *      credentials in the URL; its path ends in `<sha256>.js`), and the store answers without a redirect —
+ *      so whoever can write an invocation cannot point the bot at another host either. Empty: no URL is;
+ *   3. the download finishes within the time and size limits;
+ *   4. the bytes hash to `sha256`;
+ *   5. `signature` is that key's Ed25519 signature of `join-bundle.v1\n<sha256>\n<version>\n<api>`;
+ *   6. `api` equals the JOIN_API_VERSION of the baked module (the surface this bot was built against);
+ *   7. the bundle evaluates, exports every function the bot calls, and reports the version it was named.
  * Any failure runs the baked module instead. It never fails the launch, and the reason is kept in the
  * report (lifecycle.v1 `join_bundle` on every event → meetings.data.join_bundle) and in the log.
  *
@@ -35,7 +38,7 @@ export const REQUIRED_EXPORTS = [
 ] as const;
 
 export type JoinBundleFallback =
-  | 'untrusted_key' | 'download_failed' | 'too_large' | 'sha256_mismatch' | 'bad_signature'
+  | 'untrusted_key' | 'url_not_allowed' | 'download_failed' | 'too_large' | 'sha256_mismatch' | 'bad_signature'
   | 'api_mismatch' | 'load_failed' | 'missing_exports' | 'version_mismatch';
 
 export interface JoinBundleReport {
@@ -68,6 +71,33 @@ export function readTrustedKeys(file: string = KEYS_FILE): TrustedKey[] {
   }
 }
 
+/** The bundle URL prefixes this image downloads from (join-bundle-keys.json `bundle_urls`), parsed. */
+export function readBundleUrls(file: string = KEYS_FILE): string[] {
+  try {
+    const doc = JSON.parse(readFileSync(file, 'utf8'));
+    return Array.isArray(doc?.bundle_urls) ? doc.bundle_urls.filter((u: unknown) => typeof u === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Why `url` may not be downloaded for a bundle of `sha256`, or null when it may. */
+export function bundleUrlRefusal(url: string, sha256: string, allowed: string[]): string | null {
+  let u: URL;
+  try { u = new URL(url); } catch { return 'not a URL'; }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return `scheme ${u.protocol}`;
+  if (u.username || u.password) return 'credentials in the URL';
+  if (!u.pathname.endsWith(`/${sha256}.js`)) return 'the path does not name this bundle';
+  for (const raw of allowed) {
+    let a: URL;
+    try { a = new URL(raw); } catch { continue; }
+    const dir = a.pathname.endsWith('/') ? a.pathname : `${a.pathname}/`;
+    if (a.protocol === u.protocol && a.host === u.host && u.pathname.startsWith(dir)) return null;
+  }
+  return allowed.length ? `${u.protocol}//${u.host}${u.pathname} is under none of this image's bundle_urls`
+    : 'this image allows no bundle URL';
+}
+
 export function bundleMessage(sha256: string, version: string, api: number): Buffer {
   return Buffer.from(`join-bundle.v1\n${sha256}\n${version}\n${api}`, 'utf8');
 }
@@ -81,6 +111,7 @@ function bakedPackageDir(): string {
 export interface LoadOptions {
   fetchImpl?: typeof fetch;
   keys?: TrustedKey[];
+  bundleUrls?: string[];
   timeoutMs?: number;
   maxBytes?: number;
   now?: () => number;
@@ -105,11 +136,16 @@ export async function loadJoinModule(
   try {
     const key = (opts.keys ?? readTrustedKeys()).find((k) => k.id === spec.keyId);
     if (!key) throw new Fallback('untrusted_key', `key ${spec.keyId} is not one this image trusts`);
+    const refused = bundleUrlRefusal(spec.url, spec.sha256, opts.bundleUrls ?? readBundleUrls());
+    if (refused) throw new Fallback('url_not_allowed', refused);
 
     const maxBytes = opts.maxBytes ?? 8 * 1024 * 1024;
     let bytes: Buffer;
     try {
-      const res = await (opts.fetchImpl ?? fetch)(spec.url, { signal: AbortSignal.timeout(opts.timeoutMs ?? 15_000) });
+      const res = await (opts.fetchImpl ?? fetch)(spec.url, {
+        signal: AbortSignal.timeout(opts.timeoutMs ?? 15_000),
+        redirect: 'error',             // a redirect would leave the allowed prefix: refused, never followed
+      });
       if (!res.ok) throw new Fallback('download_failed', `HTTP ${res.status}`);
       const declared = Number(res.headers?.get?.('content-length') ?? 0);
       if (declared > maxBytes) throw new Fallback('too_large', `${declared} bytes > ${maxBytes}`);

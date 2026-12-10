@@ -64,19 +64,22 @@ join-bundles/rollout.json           join-rollout.v1 — what meeting-api reads (
 join-bundles/rollouts/rev-<n>.json  every revision ever written; rollback reads these
 ```
 
-**Trust.** The bundle is executable code. The bot runs it only if its sha256 matches the invocation's,
-its Ed25519 signature over `join-bundle.v1\n<sha256>\n<version>\n<api>` verifies with a key baked
-into the bot image (`services/bot/join-bundle-keys.json`, or a deployment's own through the
-Dockerfile's `joinkeys` build context), its `api` equals the baked module's `JOIN_API_VERSION`, and
-it loads and exports the full surface. Any failure runs the **baked-in** module and records why
-(`untrusted_key`, `download_failed`, `too_large`, `sha256_mismatch`, `bad_signature`, `api_mismatch`,
+**Trust.** The bundle is executable code. The bot downloads it only from a URL under one of the
+`bundle_urls` baked into the image beside the keys (scheme, host, port and path prefix; no credentials
+in the URL; the path ends in `<sha256>.js`; redirects refused), and runs it only if its sha256 matches
+the invocation's, its Ed25519 signature over `join-bundle.v1\n<sha256>\n<version>\n<api>` verifies
+with a key baked into the bot image (`services/bot/join-bundle-keys.json`, or a deployment's own
+through the Dockerfile's `joinkeys` build context: `keys` and `bundle_urls`), its `api` equals the
+baked module's `JOIN_API_VERSION`, and it loads and exports the full surface. The repository's file
+has neither, so a stock image never downloads a bundle. Any failure runs the **baked-in** module and
+records why (`untrusted_key`, `url_not_allowed`, `download_failed`, `too_large`, `sha256_mismatch`, `bad_signature`, `api_mismatch`,
 `load_failed`, `missing_exports`, `version_mismatch`) in `meetings.data.join_bundle`.
 
 **Commands** (`pnpm --filter @vexa/join join-bundle <cmd>`; env `JOIN_BUNDLE_BUCKET` (default
 `vexa-recordings`), `JOIN_BUNDLE_S3_ENDPOINT`/`S3_ENDPOINT`, AWS credentials; uses the `aws` CLI):
 
 ```bash
-join-bundle keygen --id prod-2026-12 --out ~/keys          # private.pem stays with the operator; add the public half to join-bundle-keys.json
+join-bundle keygen --id prod-2026-12 --out ~/keys          # private.pem stays with the operator; add the public half to join-bundle-keys.json, with the store URL bots fetch from in bundle_urls
 join-bundle publish --key ~/keys/prod-2026-12.pem --key-id prod-2026-12 --version meet-knock-7 --note "…"
 join-bundle rollout --add-test-room google_meet:abc-defg-hij
 join-bundle rollout --variant canary --bundle meet-knock-7 --test-rooms --percent 100

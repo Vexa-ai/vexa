@@ -8,7 +8,7 @@ import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import * as baked from '@vexa/join';
-import { loadJoinModule, bundleMessage, legacyJoinPolicyFromEnv, REQUIRED_EXPORTS, type TrustedKey } from './join-loader.js';
+import { loadJoinModule, bundleMessage, bundleUrlRefusal, readBundleUrls, legacyJoinPolicyFromEnv, REQUIRED_EXPORTS, type TrustedKey } from './join-loader.js';
 
 let passed = 0, failed = 0;
 function check(name: string, ok: boolean, detail?: string) {
@@ -39,13 +39,14 @@ function spec(bytes: Buffer, version: string, opts: { api?: number; key?: any; k
   const sha256 = opts.sha ?? createHash('sha256').update(bytes).digest('hex');
   const api = opts.api ?? API;
   const signature = sign(null, bundleMessage(sha256, version, api), opts.key ?? privateKey).toString('base64');
-  return { version, sha256, url: 'https://objects.example/join-bundles/bundles/x.js', signature, keyId: opts.keyId ?? 'test-key', api };
+  return { version, sha256, url: `https://objects.example/join-bundles/bundles/${sha256}.js?X-Amz-Signature=s`, signature, keyId: opts.keyId ?? 'test-key', api };
 }
 const serve = (bytes: Buffer, status = 200) => (async () => ({
   ok: status === 200, status, headers: { get: () => String(bytes.length) },
   arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length),
 })) as unknown as typeof fetch;
-const quiet = { log: () => {} };
+const BUNDLE_URLS = ['https://objects.example/join-bundles/bundles/'];
+const quiet = { log: () => {}, bundleUrls: BUNDLE_URLS };
 
 (async () => {
   {
@@ -74,7 +75,8 @@ const quiet = { log: () => {} };
     const bytes = bundleSource('v-tamper2');
     const tampered = Buffer.concat([bytes, Buffer.from('\n// x')]);
     // the attacker re-hashes but cannot re-sign
-    const s = { ...spec(bytes, 'v-tamper2'), sha256: createHash('sha256').update(tampered).digest('hex') };
+    const sha256 = createHash('sha256').update(tampered).digest('hex');
+    const s = { ...spec(bytes, 'v-tamper2'), sha256, url: `https://objects.example/join-bundles/bundles/${sha256}.js` };
     const r = await loadJoinModule({ joinBundle: s }, { keys, fetchImpl: serve(tampered), ...quiet });
     check('re-hashed but not re-signed → baked, bad_signature', r.join === baked && r.report.fallback === 'bad_signature');
   }
@@ -121,6 +123,39 @@ const quiet = { log: () => {} };
   {
     const r = await loadJoinModule({ joinBundle: spec(bundleSource('v-nokeys'), 'v-nokeys') }, { keys: [], fetchImpl: serve(bundleSource('v-nokeys')), ...quiet });
     check('an image with no trusted keys runs only the baked module', r.join === baked && r.report.fallback === 'untrusted_key');
+  }
+  {
+    // the URL allow-list (join-bundle-keys.json bundle_urls): checked before any download, redirects refused
+    const bytes = bundleSource('v-url');
+    const good = spec(bytes, 'v-url');
+    const sha = good.sha256;
+    const fetched: string[] = [];
+    const counting = (async (u: string, init: any) => { fetched.push(`${u} redirect=${init?.redirect}`); return (serve(bytes) as any)(); }) as unknown as typeof fetch;
+    const r0 = await loadJoinModule({ joinBundle: good }, { keys, fetchImpl: counting, ...quiet });
+    check('an allowed URL is fetched, never following a redirect', r0.report.source === 'bundle' && fetched.length === 1 && fetched[0].endsWith('redirect=error'), fetched.join());
+    const refusedUrls: [string, string][] = [
+      ['another host', `https://evil.example/join-bundles/bundles/${sha}.js`],
+      ['another port', `https://objects.example:8443/join-bundles/bundles/${sha}.js`],
+      ['http for https', `http://objects.example/join-bundles/bundles/${sha}.js`],
+      ['outside the prefix', `https://objects.example/join-bundles/other/${sha}.js`],
+      ['a look-alike prefix', `https://objects.example/join-bundles/bundles-x/${sha}.js`],
+      ['dot segments out of the prefix', `https://objects.example/join-bundles/bundles/../../x/${sha}.js`],
+      ['credentials in the URL', `https://u:p@objects.example/join-bundles/bundles/${sha}.js`],
+      ['a path naming another bundle', `https://objects.example/join-bundles/bundles/${'0'.repeat(64)}.js`],
+      ['not http(s)', `file:///join-bundles/bundles/${sha}.js`],
+    ];
+    for (const [why, url] of refusedUrls) {
+      fetched.length = 0;
+      const r = await loadJoinModule({ joinBundle: { ...good, url } }, { keys, fetchImpl: counting, ...quiet });
+      check(`URL ${why} → baked, url_not_allowed, nothing downloaded`, r.join === baked && r.report.fallback === 'url_not_allowed' && fetched.length === 0, r.report.fallback_detail);
+    }
+    fetched.length = 0;
+    const r1 = await loadJoinModule({ joinBundle: good }, { keys, fetchImpl: counting, log: () => {}, bundleUrls: [] });
+    check('an image with no bundle_urls downloads nothing', r1.report.fallback === 'url_not_allowed' && fetched.length === 0);
+    check('the repository image allows no bundle URL (a deployment adds its own)', readBundleUrls().length === 0);
+    check('a prefix without a trailing slash still means that directory',
+      bundleUrlRefusal(`https://objects.example/join-bundles/bundles/${sha}.js`, sha, ['https://objects.example/join-bundles/bundles']) === null
+      && bundleUrlRefusal(`https://objects.example/join-bundles/bundles-x/${sha}.js`, sha, ['https://objects.example/join-bundles/bundles']) !== null);
   }
   {
     check('legacy env → a google_meet policy', JSON.stringify(legacyJoinPolicyFromEnv({ VEXA_GOOGLE_JOIN_MAX_KNOCKS: '5', VEXA_GOOGLE_REKNOCK_BACKOFF_MS: '1000, 2000', VEXA_GOOGLE_REKNOCK_WIPE: 'true' }))
