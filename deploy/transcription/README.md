@@ -25,8 +25,16 @@ curl http://localhost:8083/health
 ```
 
 The nginx LB publishes port `8083` (`TRANSCRIPTION_LB_PORT`); it least-conn balances across
-workers. Ships with one worker — scale out by uncommenting `transcription-worker-2/3` in
-`docker-compose.yml` **and** `nginx.conf` (one GPU each).
+workers. Ships with one worker. One worker answers 503 once it holds `MAX_ACTIVE_REQUESTS`
+(3 on cuda) plus its queue, and a bot pauses all its STT on a 503, so a busy stack wants more
+workers. On one GPU, run 4:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.scale.yml up -d
+```
+
+On an RTX 4090 at 7 req/s (≈ 400 req/min) this took refusals from 5 % to 0 %. With more GPUs,
+add workers to `docker-compose.yml` **and** `nginx.conf` instead, one GPU each.
 
 ## Point the main stack at it
 
