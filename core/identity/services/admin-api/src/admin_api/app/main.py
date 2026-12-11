@@ -23,7 +23,7 @@ import os
 import socket
 import time
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 from urllib.parse import urlparse
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request, Response, Security, status
@@ -224,6 +224,8 @@ class PlatformBillingDataPatch(BaseModel):
     billing_catalog_version: Optional[str] = None
     pending_commitment_tier: Optional[str] = None
     pending_commitment_effective_at: Optional[str] = None
+    # What the person said they want from Vexa on the start page: one fixed word, never free text.
+    signup_want: Optional[Literal["product", "private", "answers", "notes", "agent", "trying", "other"]] = None
 
     model_config = {"extra": "forbid"}
 
