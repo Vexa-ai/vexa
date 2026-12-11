@@ -225,7 +225,7 @@ class PlatformBillingDataPatch(BaseModel):
     pending_commitment_tier: Optional[str] = None
     pending_commitment_effective_at: Optional[str] = None
     # What the person said they want from Vexa on the start page: one fixed word, never free text.
-    signup_want: Optional[Literal["product", "private", "answers", "notes", "agent", "trying"]] = None
+    signup_want: Optional[Literal["product", "private", "answers", "notes", "agent", "trying", "other"]] = None
 
     model_config = {"extra": "forbid"}
 
