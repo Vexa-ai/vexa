@@ -25,8 +25,23 @@
 //     maintainer check DIFF uses) carries a marker for the head sha the card is judging (THE HEAD,
 //     below):
 //
-//       <!-- vexa-pass:architecture sha=<full head sha> verdict=pass -->
-//       <!-- vexa-pass:security sha=<full head sha> verdict=pass -->
+//       <!-- vexa-pass:architecture sha=<full head sha> verdict=pass receipt=<receipt id> -->
+//       <!-- vexa-pass:security sha=<full head sha> verdict=pass receipt=<receipt id> -->
+//
+//     RECEIPTS ARE THE GATE (founder, 12 Dec 2026). Every agent session posts as the same maintainer
+//     account, so a marker cannot say who reviewed. A `pass` (or `waived`) marker counts only when it
+//     names its review receipt, `receipt=<id>` (the receipt's file name, or `~/vexa-desks/run/
+//     merge-receipts/<id>.json`), and the card loads that receipt from the private receipt store
+//     (RECEIPTS_REPO / RECEIPTS_DIR, read with RECEIPTS_TOKEN; never from this repo or the comment)
+//     and it holds: schema vexa-merge/review.v1; `pr` is exactly <this repo>#<this PR>; `verdict` is
+//     exactly GO; `head_sha` is the head the card judges; `reviewer` and `author` are both named,
+//     neither contains the other and they are not the same seat (the words before the first «·»,
+//     «(», «,», «#» or « - », less a trailing «seat», case ignored). A receipt with no `author` is
+//     judged as the author's own and refused: the reviewer re-issues it with the author named. When
+//     the receipt carries an `architecture` or `security` field, the row of that kind needs it to be
+//     "pass". A missing store, a missing or unparsable receipt, or any of the above fails the row.
+//     The comment's own text grants nothing: it only says where the receipt is. A comment can still
+//     take a pass AWAY (a newer `verdict=fail` marker needs no receipt).
 //
 //     MARKERS LEAD THE COMMENT. A marker counts only in the comment's leading lines: from the first
 //     line on, each line starting at column 0 with `<!--` and closing `-->` on the same line, blank
@@ -71,8 +86,10 @@
 // Whether a red card BLOCKS a merge is a property of the base branch's protection, not of this
 // script: on an unprotected base the card renders and the merge is not gated.
 //
-// Inputs (env): GITHUB_REPOSITORY; PR_NUMBERS (space-separated) OR MERGE_GROUP_REF to parse; and
-// HEAD_SHA, the head the check is posted for (set on pull_request events, empty in merge_group).
+// Inputs (env): GITHUB_REPOSITORY; PR_NUMBERS (space-separated) OR MERGE_GROUP_REF to parse;
+// HEAD_SHA, the head the check is posted for (set on pull_request events, empty in merge_group); and
+// the receipt store: RECEIPTS_REPO (owner/name, private), RECEIPTS_DIR (default merge-receipts) and
+// RECEIPTS_TOKEN (read-only contents on that repo). Without the store every pass row fails closed.
 // Exit 0 = every named PR's card is satisfied; 1 = one or more not; 2 = usage/nothing to check.
 
 import { execFileSync } from "node:child_process";
@@ -86,10 +103,10 @@ const RUNTIME_PREFIXES = ["core/", "clients/terminal/", "deploy/compose/", "depl
 const RUNTIME_FILES = ["package.json", "pnpm-lock.yaml"];
 
 // Every API call is an argv to `gh`, never a shell string: logins read from comments reach it.
-function gh(args) {
+function gh(args, env = null) {
   let last;
   for (let i = 0; i < 3; i++) {
-    try { return execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); }
+    try { return execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...(env ? { env: { ...process.env, ...env } } : {}) }); }
     catch (e) { last = e; }
   }
   throw last;
@@ -330,13 +347,79 @@ function waiverLogin(fields) {
 }
 
 const howToPass = (kind) =>
-  `a maintainer (write or admin on the repo) posts a PR comment whose first line is \`<!-- vexa-pass:${kind} sha=<full head sha> verdict=pass -->\``;
+  `a non-author reviewer writes a GO receipt for this head, and a maintainer (write or admin on the repo) posts a PR comment whose first line is \`<!-- vexa-pass:${kind} sha=<full head sha> verdict=pass receipt=<receipt id> -->\``;
+
+// ── RECEIPTS ────────────────────────────────────────────────────────────────────────────────────
+
+export const RECEIPT_SCHEMA = "vexa-merge/review.v1";
+const RECEIPT_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$/;
+const RECEIPT_HOME = "~/vexa-desks/run/merge-receipts/";
+const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
+
+// The receipt id a marker's `receipt=` names, or null. Accepts the bare id, `<id>.json`, or
+// `~/vexa-desks/run/merge-receipts/<id>.json`; nothing else (no other folder, no `..`).
+export function receiptId(raw) {
+  let s = String(raw || "");
+  if (s.startsWith(RECEIPT_HOME)) s = s.slice(RECEIPT_HOME.length);
+  if (s.endsWith(".json")) s = s.slice(0, -5);
+  return RECEIPT_ID.test(s) && !s.includes("..") ? s : null;
+}
+
+// A seat: a receipt's reviewer or author, as the words before the first «·», «(», «,», «#» or
+// « - », less a trailing «seat», lower-cased. "Packages seat (non-author)" and "Packages · build
+// and install" are one seat.
+export function seat(name) {
+  const head = String(name || "").toLowerCase().split(/·|\(|,|#| - /)[0];
+  return head.trim().replace(/\s+seat$/, "").trim().replace(/\s+/g, " ");
+}
+
+// Does this receipt make the marker count? Pure. `pr` is "<owner/repo>#<n>", `head` the full sha.
+export function checkReceipt(r, { pr, head, kind }) {
+  if (!r || typeof r !== "object" || Array.isArray(r) || r.schema !== RECEIPT_SCHEMA)
+    return { ok: false, why: `is not a ${RECEIPT_SCHEMA} receipt` };
+  if (r.pr !== pr) return { ok: false, why: `is for ${JSON.stringify(String(r.pr ?? "")).slice(0, 80)}, not ${pr}` };
+  if (r.verdict !== "GO") return { ok: false, why: `says verdict ${JSON.stringify(r.verdict ?? null)}, not GO` };
+  if (typeof r.head_sha !== "string" || !FULL_SHA.test(r.head_sha) || r.head_sha.toLowerCase() !== String(head).toLowerCase())
+    return { ok: false, why: `reviewed ${short(r.head_sha)}, not the head ${short(head)} — review the new commits` };
+  const rv = typeof r.reviewer === "string" ? r.reviewer.trim() : "";
+  const au = typeof r.author === "string" ? r.author.trim() : "";
+  if (!rv) return { ok: false, why: "names no reviewer" };
+  if (!au) return { ok: false, why: "names no author (an older receipt without one is judged as the author's own: re-issue it with the author named)" };
+  const lr = rv.toLowerCase(), la = au.toLowerCase();
+  if (lr.includes(la) || la.includes(lr) || !seat(rv) || !seat(au) || seat(rv) === seat(au))
+    return { ok: false, why: "names a reviewer in the author's seat" };
+  if (kind in r && r[kind] !== "pass") return { ok: false, why: `says ${kind} ${JSON.stringify(r[kind])}, not pass` };
+  return { ok: true };
+}
+
+// The store the card reads receipts from: a private repo, read with its own read-only token, never
+// this repo's token and never the PR's tree. Returns (id) => the parsed receipt; throws when the
+// store is not configured, the receipt is missing, or it is not JSON.
+export function storeLoader(env = process.env, run = gh) {
+  const repo = String(env.RECEIPTS_REPO || "").trim();
+  const dir = String(env.RECEIPTS_DIR || "merge-receipts").trim().replace(/^\/+|\/+$/g, "");
+  const token = String(env.RECEIPTS_TOKEN || "");
+  return (id) => {
+    if (!REPO_NAME.test(repo) || !token || !/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/.test(dir) || dir.split("/").includes(".."))
+      throw new Error("the receipt store is not configured (RECEIPTS_REPO, RECEIPTS_TOKEN)");
+    let raw;
+    try {
+      raw = run(["api", "-H", "Accept: application/vnd.github.raw+json", `repos/${repo}/contents/${dir}/${id}.json`], { GH_TOKEN: token });
+    } catch { throw new Error("is missing from the receipt store"); }
+    try { return JSON.parse(raw); } catch { throw new Error("is unparsable"); }
+  };
+}
+
+const noStore = () => { throw new Error("cannot be read: the card was given no receipt store"); };
+
+// The `pr` a receipt must name for PR <num> of this repo.
+export const prRef = (num, repo = REPO) => `${repo}#${num}`;
 
 // One pass row, pure over the PR's issue comments (the `repos/:repo/issues/:n/comments` shape, in
-// API order = oldest first) and an injected maintainer predicate, so it has no network in its unit
-// path. `truncated` says the comments are only the newest window of a longer thread. Returns
-// { ok, state, why } where state is pass | waived | stale | invalid | missing.
-export function passRow(kind, comments, { head, isMaintainer, truncated = false }) {
+// API order = oldest first), an injected maintainer predicate and an injected receipt loader, so it
+// has no network in its unit path. `truncated` says the comments are only the newest window of a
+// longer thread. Returns { ok, state, why } where state is pass | waived | stale | invalid | missing.
+export function passRow(kind, comments, { head, isMaintainer, truncated = false, pr = "", loadReceipt = noStore }) {
   const headSha = String(head || "").toLowerCase();
   const seen = []; // { by, sha, verdict, fields, placed } in thread order; placed=false: a marker for the head below the leading lines
   for (const c of comments || []) {
@@ -362,8 +445,24 @@ export function passRow(kind, comments, { head, isMaintainer, truncated = false 
     if (!s.placed) // misplaced and newest: it is no verdict, but it takes away any earlier pass
       return { ok: false, state: "invalid", why: `@${s.by}'s newest ${kind} marker for head ${short(head)} is not at the top of its comment, so it does not count — a marker must be the first line of the comment (markers may fill the first lines; nothing else may come before them)` };
     const count = /^\d+$/.test(s.fields.findings || "") ? ` (${s.fields.findings} finding${s.fields.findings === "1" ? "" : "s"})` : "";
-    if (s.verdict === "pass")
-      return { ok: true, state: "pass", why: `pass on head ${short(head)} by @${s.by}${count}` };
+    // RECEIPTS ARE THE GATE: a pass or a waiver grants only through the receipt it names.
+    const receipt = () => {
+      const id = receiptId(s.fields.receipt);
+      if (!s.fields.receipt)
+        return { ok: false, state: "invalid", why: `@${s.by}'s ${kind} marker on head ${short(head)} names no receipt — a marker counts only with \`receipt=<receipt id>\` naming a non-author GO receipt for this head` };
+      if (!id)
+        return { ok: false, state: "invalid", why: `@${s.by}'s ${kind} marker on head ${short(head)} names \`receipt=${s.fields.receipt}\`, which is not a receipt id` };
+      let r;
+      try { r = loadReceipt(id); }
+      catch (e) { return { ok: false, state: "invalid", why: `receipt ${id} ${e.message} — the ${kind} marker on head ${short(head)} does not count` }; }
+      const v = checkReceipt(r, { pr, head, kind });
+      return v.ok ? { ok: true, id } : { ok: false, state: "invalid", why: `receipt ${id} ${v.why} — the ${kind} marker on head ${short(head)} does not count` };
+    };
+    if (s.verdict === "pass") {
+      const rc = receipt();
+      if (!rc.ok) return rc;
+      return { ok: true, state: "pass", why: `pass on head ${short(head)}, receipt ${rc.id} (posted by @${s.by})${count}` };
+    }
     if (s.verdict === "waived") {
       const named = s.fields["waived-by"];
       if (!named)
@@ -371,7 +470,9 @@ export function passRow(kind, comments, { head, isMaintainer, truncated = false 
       const who = waiverLogin(s.fields);
       if (!who || !isMaintainer(who))
         return { ok: false, state: "invalid", why: `@${s.by}'s waiver on head ${short(head)} names \`${named}\`, which is not an account with write or admin on the repo — \`waived-by=\` must name one` };
-      return { ok: true, state: "waived", why: `waived on head ${short(head)}: waiver recorded by @${s.by}, names @${who}${count}` };
+      const rc = receipt();
+      if (!rc.ok) return rc;
+      return { ok: true, state: "waived", why: `waived on head ${short(head)}: waiver recorded by @${s.by}, names @${who}, receipt ${rc.id}${count}` };
     }
     return { ok: false, state: "invalid", why: `the newest ${kind} pass on head ${short(head)} (by @${s.by}) is \`verdict=${s.verdict}\`${count} — only \`verdict=pass\`, or \`verdict=waived\` with \`waived-by=\`, clears this row` };
   }
@@ -424,7 +525,7 @@ export function cardOk({ valueOk, diffOk, acceptance, architecture, security }) 
 // One PR's card. `expectedHead` is the sha the check is posted for (the event's head); when the
 // PR's head has moved past it, nothing is judged. Without it (merge_group) the PR's head as queued
 // is the binding. Every read goes through the injected `api`, so the card is testable offline.
-export async function card(num, { api = ghj, expectedHead = "", readClosing = readClosingIssues } = {}) {
+export async function card(num, { api = ghj, expectedHead = "", readClosing = readClosingIssues, loadReceipt = storeLoader() } = {}) {
   const pr = api(`repos/${REPO}/pulls/${num}`);
   if (pr.draft) return { num, ok: true, skip: "draft" };
   const live = pr.head?.sha;
@@ -465,8 +566,17 @@ export async function card(num, { api = ghj, expectedHead = "", readClosing = re
     if (!perms.has(login)) perms.set(login, authorIsMaintainer(login, api));
     return perms.get(login);
   };
-  const architecture = passRow("architecture", comments, { head, isMaintainer, truncated });
-  const security = passRow("security", comments, { head, isMaintainer, truncated });
+  // One read per receipt id serves both rows (a failed read is remembered too).
+  const receipts = new Map();
+  const load = (id) => {
+    if (!receipts.has(id)) { try { receipts.set(id, { r: loadReceipt(id) }); } catch (e) { receipts.set(id, { e }); } }
+    const got = receipts.get(id);
+    if (got.e) throw got.e;
+    return got.r;
+  };
+  const pr_ = prRef(num);
+  const architecture = passRow("architecture", comments, { head, isMaintainer, truncated, pr: pr_, loadReceipt: load });
+  const security = passRow("security", comments, { head, isMaintainer, truncated, pr: pr_, loadReceipt: load });
 
   const rows = { valueOk, diffOk: d.ok, acceptance, architecture, security };
   return { num, ok: cardOk(rows), valueOk, valueWhy, diffOk: d.ok, diffWhy, acceptance, architecture, security };

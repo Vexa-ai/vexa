@@ -189,8 +189,17 @@ const OLD = "2222222222222222222222222222222222222222";
 const MAINTAINERS = new Set(["maint", "admin-person"]);
 const isMaintainer = (login) => MAINTAINERS.has(login);
 const comment = (login, body, extra = {}) => ({ user: { login, type: "User" }, body, html_url: `https://example.test/c/${login}`, ...extra });
-const marker = (kind, sha, verdict, extra = "") => `<!-- vexa-pass:${kind} sha=${sha} verdict=${verdict}${extra ? " " + extra : ""} -->`;
-const opts = { head: HEAD, isMaintainer };
+// A pass or waiver marker names the receipt `ok` unless the test names another (RECEIPTS ARE THE GATE).
+const withReceipt = (verdict, extra) => (/^(pass|waived)$/.test(verdict) && !/receipt=/.test(extra) ? (extra ? extra + " " : "") + "receipt=ok" : extra);
+const marker = (kind, sha, verdict, extra = "") => {
+  const e = withReceipt(verdict, extra);
+  return `<!-- vexa-pass:${kind} sha=${sha} verdict=${verdict}${e ? " " + e : ""} -->`;
+};
+const PR = "o/r#4242";
+const receiptFor = (extra = {}) => ({ schema: "vexa-merge/review.v1", pr: PR, head_sha: HEAD, verdict: "GO", reviewer: "Core seat (non-author)", author: "UI", checked: "x", ...extra });
+const RECEIPTS = { ok: receiptFor() };
+const loadReceipt = (id) => { if (!Object.hasOwn(RECEIPTS, id)) throw new Error("is missing from the receipt store"); return RECEIPTS[id]; };
+const opts = { head: HEAD, isMaintainer, pr: PR, loadReceipt };
 
 test("pass markers: parses kind, full sha, verdict and extra fields; ignores prose that names no marker", () => {
   const body = [
@@ -200,8 +209,8 @@ test("pass markers: parses kind, full sha, verdict and extra fields; ignores pro
     "no marker here: vexa-pass:architecture sha=deadbeef",
   ].join("\n");
   assert.deepEqual(passMarkers(body), [
-    { kind: "architecture", sha: HEAD, verdict: "pass", fields: { sha: HEAD, verdict: "pass" } },
-    { kind: "security", sha: HEAD, verdict: "pass", fields: { sha: HEAD, verdict: "pass", findings: "0" } },
+    { kind: "architecture", sha: HEAD, verdict: "pass", fields: { sha: HEAD, verdict: "pass", receipt: "ok" } },
+    { kind: "security", sha: HEAD, verdict: "pass", fields: { sha: HEAD, verdict: "pass", findings: "0", receipt: "ok" } },
   ]);
   assert.deepEqual(passMarkers(""), []);
   assert.deepEqual(passMarkers(undefined), []);
@@ -213,7 +222,7 @@ test("RED, no marker: the row fails and names exactly what is missing", () => {
     assert.equal(row.ok, false);
     assert.equal(row.state, "missing");
     assert.match(row.why, new RegExp(`^no ${kind} pass on head 1111111`));
-    assert.match(row.why, new RegExp(`<!-- vexa-pass:${kind} sha=<full head sha> verdict=pass -->`));
+    assert.match(row.why, new RegExp(`<!-- vexa-pass:${kind} sha=<full head sha> verdict=pass receipt=<receipt id> -->`));
     assert.match(row.why, /write or admin/);
   }
   assert.equal(passRow("architecture", [], opts).ok, false);
@@ -239,7 +248,7 @@ test("GREEN, pass: a maintainer's marker for the current head passes the row", (
   const row = passRow("architecture", [comment("maint", marker("architecture", HEAD, "pass"))], opts);
   assert.equal(row.ok, true);
   assert.equal(row.state, "pass");
-  assert.match(row.why, /^pass on head 1111111 by @maint/);
+  assert.match(row.why, /^pass on head 1111111, receipt ok \(posted by @maint\)/);
   // the head match is case-insensitive (a sha pasted in upper case is the same sha)
   assert.equal(passRow("architecture", [comment("maint", marker("architecture", HEAD.toUpperCase(), "pass"))], opts).ok, true);
 });
@@ -248,7 +257,7 @@ test("GREEN, waived with waived-by: passes, and the row names who recorded it an
   const row = passRow("security", [comment("maint", marker("security", HEAD, "waived", "waived-by=@admin-person"))], opts);
   assert.equal(row.ok, true);
   assert.equal(row.state, "waived");
-  assert.match(row.why, /^waived on head 1111111: waiver recorded by @maint, names @admin-person/);
+  assert.match(row.why, /^waived on head 1111111: waiver recorded by @maint, names @admin-person, receipt ok/);
   // the leading @ is optional
   assert.equal(passRow("security", [comment("maint", marker("security", HEAD, "waived", "waived-by=admin-person"))], opts).ok, true);
 });
@@ -347,12 +356,12 @@ test("the card: both rows render, and the verdict fails without both passes", ()
 
   const red = renderCard({ ...base, architecture, security: securityMissing, ok: false });
   assert.match(red, /^<!-- merge-card -->\n/);
-  assert.match(red, /\| \*\*Architecture\*\* \| ✅ \| pass on head 1111111 by @maint/);
+  assert.match(red, /\| \*\*Architecture\*\* \| ✅ \| pass on head 1111111, receipt ok \(posted by @maint\)/);
   assert.match(red, /\| \*\*Security\*\* \| ❌ \| no security pass on head 1111111/);
   assert.match(red, /\*\*Not mergeable yet\*\*/);
 
   const green = renderCard({ ...base, architecture, security: securityWaived, ok: true });
-  assert.match(green, /\| \*\*Security\*\* \| ✅ waived \| waived on head 1111111: waiver recorded by @maint, names @admin-person/);
+  assert.match(green, /\| \*\*Security\*\* \| ✅ waived \| waived on head 1111111: waiver recorded by @maint, names @admin-person, receipt ok/);
   assert.match(green, /\*\*Ready to merge\*\*/);
   // the rows sit after the existing ones, Architecture before Security
   const lines = green.split("\n");
@@ -531,13 +540,14 @@ function fakeApi({ head, author = "maint", comments = [], reviews = [], labels =
   api.calls = [];
   return api;
 }
+const cardLoad = (id) => { if (id !== "ok") throw new Error("is missing from the receipt store"); return receiptFor({ pr: gate.prRef(4242) }); };
 const passes = (sha) => comment("maint", [marker("architecture", sha, "pass"), marker("security", sha, "pass")].join("\n"));
 
 // ── #1935: the Value row is value-fsm alone; no label is read ─────────────────────────────
 
 const valueFsm = (conclusion) => [{ name: "value-fsm", status: "completed", conclusion, started_at: "2026-10-30T00:00:00Z" }];
 const runtimeCard = (opts) =>
-  gate.card(4242, { api: fakeApi({ head: HEAD, comments: [passes(HEAD)], files: ["core/x.py"], ...opts }), expectedHead: HEAD, readClosing: () => [] });
+  gate.card(4242, { api: fakeApi({ head: HEAD, comments: [passes(HEAD)], files: ["core/x.py"], ...opts }), expectedHead: HEAD, readClosing: () => [], loadReceipt: cardLoad });
 
 test("value row passes on value-fsm green with no label", async () => {
   const c = await runtimeCard({ checkRuns: valueFsm("success") });
@@ -561,7 +571,7 @@ test("fails when value-fsm is red", async () => {
 
 test("non-runtime passes with no label", async () => {
   const api = fakeApi({ head: HEAD, comments: [passes(HEAD)] });
-  const c = await gate.card(4242, { api, expectedHead: HEAD, readClosing: () => [] });
+  const c = await gate.card(4242, { api, expectedHead: HEAD, readClosing: () => [], loadReceipt: cardLoad });
   assert.equal(c.valueOk, true);
   assert.equal(c.valueWhy, "non-runtime — no value-fsm leg");
   assert.equal(c.ok, true);
@@ -569,12 +579,12 @@ test("non-runtime passes with no label", async () => {
 });
 
 test("S6: a run judges the head its check is posted for; if the PR moved on, it fails and leaves the sticky card alone", async () => {
-  const same = await gate.card(4242, { api: fakeApi({ head: HEAD, comments: [passes(HEAD)] }), expectedHead: HEAD, readClosing: () => [] });
+  const same = await gate.card(4242, { api: fakeApi({ head: HEAD, comments: [passes(HEAD)] }), expectedHead: HEAD, readClosing: () => [], loadReceipt: cardLoad });
   assert.equal(same.ok, true);
 
   // the run was triggered for HEAD; by the time it reads the PR, the head is OLD (with passes of its own)
   const api = fakeApi({ head: OLD, comments: [passes(OLD)] });
-  const moved = await gate.card(4242, { api, expectedHead: HEAD, readClosing: () => [] });
+  const moved = await gate.card(4242, { api, expectedHead: HEAD, readClosing: () => [], loadReceipt: cardLoad });
   assert.equal(moved.ok, false);
   assert.deepEqual(moved.moved, { from: HEAD, to: OLD });
   assert.equal(api.calls.some((p) => /comments|reviews/.test(p)), false, "nothing is judged against the live head");
@@ -586,12 +596,12 @@ test("S6: a run judges the head its check is posted for; if the PR moved on, it 
 
 test("S6: the Diff row reads approvals against the bound head; a merge_group run binds to the PR's head as queued", async () => {
   const approvedOn = (sha) => [{ state: "APPROVED", user: { login: "maint" }, commit_id: sha }];
-  const ok = await gate.card(4242, { api: fakeApi({ head: HEAD, author: "drive-by", reviews: approvedOn(HEAD), comments: [passes(HEAD)] }), expectedHead: HEAD, readClosing: () => [] });
+  const ok = await gate.card(4242, { api: fakeApi({ head: HEAD, author: "drive-by", reviews: approvedOn(HEAD), comments: [passes(HEAD)] }), expectedHead: HEAD, readClosing: () => [], loadReceipt: cardLoad });
   assert.equal(ok.diffOk, true);
-  const stale = await gate.card(4242, { api: fakeApi({ head: HEAD, author: "drive-by", reviews: approvedOn(OLD), comments: [passes(HEAD)] }), expectedHead: HEAD, readClosing: () => [] });
+  const stale = await gate.card(4242, { api: fakeApi({ head: HEAD, author: "drive-by", reviews: approvedOn(OLD), comments: [passes(HEAD)] }), expectedHead: HEAD, readClosing: () => [], loadReceipt: cardLoad });
   assert.equal(stale.diffOk, false);
   // merge_group: no event head (the group commit is not a PR head); a push dequeues the PR
-  const queued = await gate.card(4242, { api: fakeApi({ head: HEAD, comments: [passes(HEAD)] }), readClosing: () => [] });
+  const queued = await gate.card(4242, { api: fakeApi({ head: HEAD, comments: [passes(HEAD)] }), readClosing: () => [], loadReceipt: cardLoad });
   assert.equal(queued.ok, true);
 });
 
@@ -786,4 +796,170 @@ test("R2-A1, R2-A2: the comment workflow and the enforcement map say what GitHub
   const map = readFileSync(new URL("../docs/docs/governance/delivery.mdx", import.meta.url), "utf8");
   const row = map.split("\n").find((l) => l.startsWith("| Merge bar — value + diff accepted"));
   assert.match(row, /commit bit/);
+});
+
+// ── RECEIPTS ARE THE GATE (founder, 12 Dec 2026): a marker grants only through the receipt it names ──
+
+const rowWith = (kind, receipt, extra = "") => {
+  RECEIPTS.r = receipt;
+  return passRow(kind, [comment("maint", marker(kind, HEAD, "pass", `receipt=r${extra ? " " + extra : ""}`))], opts);
+};
+
+test("R1: a pass marker that names no receipt does not count (the #651 marker shape)", () => {
+  const body = `<!-- vexa-pass:architecture sha=${HEAD} verdict=pass -->\nArchitecture pass: GO by non-author review.`;
+  const row = passRow("architecture", [comment("maint", body)], opts);
+  assert.equal(row.ok, false);
+  assert.equal(row.state, "invalid");
+  assert.match(row.why, /names no receipt/);
+});
+
+test("R1: a GO receipt for this PR and head, by another seat, passes the row and the row names it", () => {
+  const row = rowWith("security", receiptFor());
+  assert.equal(row.ok, true);
+  assert.match(row.why, /receipt r \(posted by @maint\)/);
+});
+
+test("R1: refused when the receipt is missing, or the store cannot be read", () => {
+  const row = passRow("architecture", [comment("maint", marker("architecture", HEAD, "pass", "receipt=nosuch"))], opts);
+  assert.equal(row.ok, false);
+  assert.match(row.why, /receipt nosuch is missing from the receipt store/);
+  const nostore = passRow("architecture", [comment("maint", marker("architecture", HEAD, "pass"))], { head: HEAD, isMaintainer, pr: PR });
+  assert.equal(nostore.ok, false);
+  assert.match(nostore.why, /no receipt store/);
+});
+
+test("R1: refused when the verdict is not exactly GO", () => {
+  for (const verdict of ["NO-GO", "go", "GO-with-conditions", undefined, null]) {
+    const row = rowWith("architecture", receiptFor({ verdict }));
+    assert.equal(row.ok, false, String(verdict));
+    assert.match(row.why, /not GO/);
+  }
+});
+
+test("R1: refused when the receipt's head is not the PR's head, or is not a full sha", () => {
+  for (const head_sha of [OLD, HEAD.slice(0, 12), "", undefined, 1111]) {
+    const row = rowWith("architecture", receiptFor({ head_sha }));
+    assert.equal(row.ok, false, String(head_sha));
+    assert.match(row.why, /not the head 1111111/);
+  }
+  assert.equal(rowWith("architecture", receiptFor({ head_sha: HEAD.toUpperCase() })).ok, true);
+});
+
+test("R1: refused when the receipt is for another PR (one head can sit on two PRs)", () => {
+  for (const pr of ["o/r#4243", "o/other#4242", "o/r#42420", undefined]) {
+    const row = rowWith("architecture", receiptFor({ pr }));
+    assert.equal(row.ok, false, String(pr));
+    assert.match(row.why, /not o\/r#4242/);
+  }
+});
+
+test("R1: refused when the reviewer is the author's seat, or either is not named", () => {
+  const cases = [
+    [{ reviewer: "Packages seat (non-author)", author: "Packages · build and install" }, /author's seat/],
+    [{ reviewer: "UI/UX · mocks and user flows", author: "UI" }, /author's seat/],
+    [{ reviewer: "Core seat · #563 · non-author review", author: "core" }, /author's seat/],
+    [{ reviewer: "Core", author: "Core" }, /author's seat/],
+    [{ reviewer: "(non-author)", author: "UI" }, /author's seat/],
+    [{ reviewer: "Core seat" , author: "" }, /names no author/],
+    [{ reviewer: "Core seat", author: undefined }, /names no author .*judged as the author's own/],
+    [{ reviewer: "", author: "UI" }, /names no reviewer/],
+    [{ reviewer: ["Core"], author: "UI" }, /names no reviewer/],
+  ];
+  for (const [extra, why] of cases) {
+    const r = receiptFor(extra);
+    for (const k of Object.keys(extra)) if (extra[k] === undefined) delete r[k];
+    const row = rowWith("architecture", r);
+    assert.equal(row.ok, false, JSON.stringify(extra));
+    assert.match(row.why, why, JSON.stringify(extra));
+  }
+});
+
+test("R1: refused when the receipt is not a review.v1 object", () => {
+  for (const r of [null, [], "GO", 7, { ...receiptFor(), schema: "vexa-merge/review.v0" }, (() => { const x = receiptFor(); delete x.schema; return x; })()]) {
+    const row = rowWith("architecture", r);
+    assert.equal(row.ok, false, JSON.stringify(r));
+    assert.match(row.why, /is not a vexa-merge\/review\.v1 receipt/);
+  }
+});
+
+test("R1: a receipt's own architecture/security field, when present, must say pass for that row", () => {
+  const r = receiptFor({ architecture: "pass", security: "fail" });
+  assert.equal(rowWith("architecture", r).ok, true);
+  const sec = rowWith("security", r);
+  assert.equal(sec.ok, false);
+  assert.match(sec.why, /says security "fail", not pass/);
+});
+
+test("R1: a waiver grants only through a receipt as well", () => {
+  const none = passRow("security", [comment("maint", `<!-- vexa-pass:security sha=${HEAD} verdict=waived waived-by=admin-person -->`)], opts);
+  assert.equal(none.ok, false);
+  assert.match(none.why, /names no receipt/);
+  RECEIPTS.r = receiptFor({ verdict: "NO-GO" });
+  assert.equal(passRow("security", [comment("maint", marker("security", HEAD, "waived", "waived-by=admin-person receipt=r"))], opts).ok, false);
+});
+
+test("R1: a comment can still take a pass away without a receipt; it can never grant one", () => {
+  const thread = [comment("maint", marker("security", HEAD, "pass")), comment("admin-person", `<!-- vexa-pass:security sha=${HEAD} verdict=fail -->`)];
+  const row = passRow("security", thread, opts);
+  assert.equal(row.ok, false);
+  assert.match(row.why, /verdict=fail/);
+});
+
+test("R1: receipt ids — the bare id, <id>.json or ~/vexa-desks/run/merge-receipts/<id>.json; nothing else", () => {
+  assert.equal(gate.receiptId("Vexa-ai__vexa__2024"), "Vexa-ai__vexa__2024");
+  assert.equal(gate.receiptId("Vexa-ai__vexa__2024.json"), "Vexa-ai__vexa__2024");
+  assert.equal(gate.receiptId("~/vexa-desks/run/merge-receipts/DmitriyG228__vexa-brain__563.go-32400aeb.json"), "DmitriyG228__vexa-brain__563.go-32400aeb");
+  for (const bad of ["", undefined, "/tmp/x.json", "../x", "a/b", "~/vexa-desks/run/merge-receipts/../x", "~/elsewhere/x.json", "-x", ".x", "a..b", "a b"])
+    assert.equal(gate.receiptId(bad), null, String(bad));
+  const row = passRow("architecture", [comment("maint", marker("architecture", HEAD, "pass", "receipt=../../secrets"))], opts);
+  assert.equal(row.ok, false);
+  assert.match(row.why, /not a receipt id/);
+});
+
+test("R1: seats", () => {
+  assert.equal(gate.seat("Packages seat (non-author)"), "packages");
+  assert.equal(gate.seat("Packages · build and install"), "packages");
+  assert.equal(gate.seat("UI/UX · mocks and user flows · non-author review (UI/UX session)"), "ui/ux");
+  assert.equal(gate.seat("Core seat · #563 · non-author review"), "core");
+  assert.equal(gate.seat("  Speed   builder - x"), "speed builder");
+});
+
+test("R1: the store is read with its own token, raw, from RECEIPTS_REPO/RECEIPTS_DIR; unconfigured, it refuses", () => {
+  const calls = [];
+  const run = (args, env) => { calls.push({ args, env }); return JSON.stringify(receiptFor()); };
+  const load = gate.storeLoader({ RECEIPTS_REPO: "DmitriyG228/vexa-receipts", RECEIPTS_TOKEN: "t0k" }, run);
+  assert.deepEqual(load("x__y__1"), receiptFor());
+  assert.deepEqual(calls[0].args, ["api", "-H", "Accept: application/vnd.github.raw+json", "repos/DmitriyG228/vexa-receipts/contents/merge-receipts/x__y__1.json"]);
+  assert.deepEqual(calls[0].env, { GH_TOKEN: "t0k" });
+  gate.storeLoader({ RECEIPTS_REPO: "a/b", RECEIPTS_TOKEN: "t", RECEIPTS_DIR: "r/m" }, run)("i");
+  assert.equal(calls.at(-1).args[3], "repos/a/b/contents/r/m/i.json");
+  for (const env of [{}, { RECEIPTS_REPO: "a/b" }, { RECEIPTS_TOKEN: "t" }, { RECEIPTS_REPO: "a/b/c", RECEIPTS_TOKEN: "t" }, { RECEIPTS_REPO: "a/b", RECEIPTS_TOKEN: "t", RECEIPTS_DIR: "../x" }])
+    assert.throws(() => gate.storeLoader(env, run)("i"), /not configured/, JSON.stringify(env));
+  assert.throws(() => gate.storeLoader({ RECEIPTS_REPO: "a/b", RECEIPTS_TOKEN: "t" }, () => "{not json")("i"), /is unparsable/);
+  assert.throws(() => gate.storeLoader({ RECEIPTS_REPO: "a/b", RECEIPTS_TOKEN: "t" }, () => { throw new Error("HTTP 404"); })("i"), /is missing/);
+});
+
+test("R1: the card reads each named receipt once for both rows, and fails closed with no store configured", async () => {
+  let reads = 0;
+  const once = (id) => { reads++; return cardLoad(id); };
+  const c = await gate.card(4242, { api: fakeApi({ head: HEAD, comments: [passes(HEAD)] }), expectedHead: HEAD, readClosing: () => [], loadReceipt: once });
+  assert.equal(c.ok, true);
+  assert.equal(reads, 1);
+  const saved = { ...process.env };
+  for (const k of ["RECEIPTS_REPO", "RECEIPTS_TOKEN", "RECEIPTS_DIR"]) delete process.env[k];
+  try {
+    const closed = await gate.card(4242, { api: fakeApi({ head: HEAD, comments: [passes(HEAD)] }), expectedHead: HEAD, readClosing: () => [] });
+    assert.equal(closed.ok, false);
+    assert.match(closed.architecture.why, /receipt store is not configured/);
+    assert.match(closed.security.why, /receipt store is not configured/);
+  } finally { Object.assign(process.env, saved); }
+});
+
+test("R1: both card workflows hand the script the receipt store from repo vars and a secret, nothing else", () => {
+  for (const wf of ["merge-card.yml", "merge-card-comment.yml"]) {
+    const y = readFileSync(new URL(`../.github/workflows/${wf}`, import.meta.url), "utf8");
+    assert.match(y, /RECEIPTS_REPO: \$\{\{ vars\.VEXA_RECEIPTS_REPO \}\}/, wf);
+    assert.match(y, /RECEIPTS_DIR: \$\{\{ vars\.VEXA_RECEIPTS_DIR \}\}/, wf);
+    assert.match(y, /RECEIPTS_TOKEN: \$\{\{ secrets\.VEXA_RECEIPTS_TOKEN \}\}/, wf);
+  }
 });

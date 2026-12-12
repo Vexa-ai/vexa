@@ -59,6 +59,12 @@ jobs:
           MERGE_GROUP_REF: ${{ github.event.merge_group.head_ref }}
           # The head this run's check is posted for; empty in merge_group (the script's THE HEAD).
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # The private receipt store (scripts/merge-card-gate.mjs, RECEIPTS ARE THE GATE): a pass marker
+          # counts only through the review receipt it names, read from here with a read-only token.
+          # Unset (or a fork PR's pull_request run, which gets no secrets): every pass row fails closed.
+          RECEIPTS_REPO: ${{ vars.VEXA_RECEIPTS_REPO }}
+          RECEIPTS_DIR: ${{ vars.VEXA_RECEIPTS_DIR }}
+          RECEIPTS_TOKEN: ${{ secrets.VEXA_RECEIPTS_TOKEN }}
         run: |
           set -o pipefail   # the script's non-zero exit must fail the check, not be masked by tee
           node scripts/merge-card-gate.mjs | tee -a "$GITHUB_STEP_SUMMARY"
