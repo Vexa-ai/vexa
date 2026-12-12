@@ -852,10 +852,17 @@ and the card fails without both. A row clears only when a PR comment from a main
 admin on the repo) carries its marker for the PR's current head sha:
 
 ```
-<!-- vexa-pass:architecture sha=<full head sha> verdict=pass -->
-<!-- vexa-pass:security sha=<full head sha> verdict=pass -->
+<!-- vexa-pass:architecture sha=<full head sha> verdict=pass receipt=<receipt id> -->
+<!-- vexa-pass:security sha=<full head sha> verdict=pass receipt=<receipt id> -->
 ```
 
+- **Receipts are the gate (12 Dec 2026).** Every agent session posts as the same maintainer
+  account, so a comment cannot say who reviewed. A `pass` or `waived` marker counts only through
+  the review receipt it names (`receipt=<id>`, a `vexa-merge/review.v1` file), which the card reads
+  from the private receipt store, never from the comment: it must be for this PR, verdict `GO`,
+  for the current head sha, and name a reviewer who is not the author's seat (a receipt without an
+  author is refused). A missing store or receipt fails the row. A comment can still take a pass
+  away (`verdict=fail` needs no receipt), never grant one.
 - **Placement: markers lead the comment.** A marker counts only in the comment's first lines,
   each starting at column 0 with `<!--` and closing `-->` on the same line (blank lines between
   them are fine), so the rendered thread never shows it. Nothing after the first other line
@@ -1092,7 +1099,7 @@ silence is released, never punished · every decline names its reopen condition 
 | D9 value, corroborated | merge-time: `merge-card` Value row = value-fsm green on head (non-runtime: no leg) · release-time: `value-gate` requires every batch PR pr-value-green (non-runtime: gates-green) · non-author validation optional and credited | **have** (CI: `merge-card-gate` merge-time, `release-value-gate` release-time; [ADR-0029](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0029-release-witness-and-value-gates-enforced.md)/[ADR-0030](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0030-merge-card-value-and-diff-gate.md)) |
 | D10 acceptance floor | bundle-vs-table check (merge-time) · **release-time:** guarantee line 8 enforced by `value-gate` | **TO BUILD** (bundle checker) / **have** (CI: `release-value-gate`) |
 | Merge bar — value + diff accepted (choke point 1) | `merge-card` required status check: value-fsm green on head (non-runtime: no value-fsm leg) (value) AND a fresh non-author review approval, or maintainer self-review when the author holds the commit bit (diff) | **have** (CI: `merge-card-gate`, [ADR-0030](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0030-merge-card-value-and-diff-gate.md)) |
-| Merge bar — architecture + security passes on every PR | `merge-card` rows: a maintainer's `vexa-pass:architecture` and `vexa-pass:security` markers for the current head sha (`verdict=pass`, or `verdict=waived` with `waived-by=<maintainer>`), leading the comment; a pass comment re-runs the card (`merge-card-pass`); findings never on the PR | **have** (CI: `merge-card-gate`, [ADR-0030 amendment](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0030-merge-card-value-and-diff-gate.md#amendment-2026-10-08--architecture-and-security-passes)) |
+| Merge bar — architecture + security passes on every PR | `merge-card` rows: a maintainer's `vexa-pass:architecture` and `vexa-pass:security` markers for the current head sha (`verdict=pass`, or `verdict=waived` with `waived-by=<maintainer>`), each naming a non-author GO review receipt for that head (`receipt=<id>`, read from the private receipt store), leading the comment; a pass comment re-runs the card (`merge-card-pass`); findings never on the PR | **have** (CI: `merge-card-gate`, [ADR-0030 amendment](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0030-merge-card-value-and-diff-gate.md#amendment-2026-10-08--architecture-and-security-passes)) |
 | Contributor onboarding — explain the change | PR template + CONTRIBUTING recommend Discord; `pr-welcome` nudges first-timers (recommended, never a gate) | **have** (templates + CI) |
 | D11 both verdicts credited | release-notes generation from bundles | **TO BUILD** |
 | D12 altitude-scaled validation | stated live bar in every prepared issue | **have** (manual review) |

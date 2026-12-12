@@ -136,3 +136,14 @@ verdict, or a run still pending or absent after the #655 wait budget, stays red.
 has no value-fsm leg and passes the row. A non-author live validation is optional, credited in the
 release notes, and never a step before merge. The label-actor authorization open item above is
 moot. The diff, acceptance and pass rows are unchanged; the diff review is the human gate.
+
+## Amendment 2026-12-12 — receipts are the gate
+
+Founder decision, 12 Dec 2026 ~13:25Z: «Receipts are the gate». Every agent session posts on GitHub as the same maintainer
+account, so a pass marker cannot prove who reviewed. A `pass` or `waived` marker now names its review receipt,
+`receipt=<id>` (a `vexa-merge/review.v1` file, the same one `~/vexa-desks/run/merge-receipts/` holds), and the card loads
+it from a private receipt store (`RECEIPTS_REPO`/`RECEIPTS_DIR`, read with `RECEIPTS_TOKEN`). The row clears only when the
+receipt is for this PR, says verdict `GO`, names the current head sha, and names a reviewer who is not the author's seat
+(both named; a receipt with no author is judged as the author's own). Missing store, missing or unparsable receipt: the row
+fails closed. The comment's own text grants nothing; a newer `verdict=fail` still takes a pass away.
+
