@@ -391,6 +391,7 @@ def default_registry() -> ProfileRegistry:
                     # A meeting bot joins DOCKER_NETWORK (meeting-api for its callbacks and uploads,
                     # redis for its streams) and is given no model credential.
                     labels={CLASS_LABEL: "bot"},
+                    forward_env=("CLOAKBROWSER_LICENSE_KEY",),
                     # The node an attempt ran on, for the join retry's placement (k8s only).
                     node_name_env=NODE_NAME_ENV,
                     # As a process-backend child it joins no host group: it brings up its own

@@ -485,6 +485,7 @@ services:
       - VEXA_GOOGLE_JOIN_MAX_KNOCKS=${VEXA_GOOGLE_JOIN_MAX_KNOCKS:-}
       - VEXA_GOOGLE_REKNOCK_BACKOFF_MS=${VEXA_GOOGLE_REKNOCK_BACKOFF_MS:-}
       - VEXA_GOOGLE_REKNOCK_WIPE=${VEXA_GOOGLE_REKNOCK_WIPE:-}
+      - CLOAKBROWSER_LICENSE_KEY=${CLOAKBROWSER_LICENSE_KEY:-}
       - VEXA_AGENT_SRC_MOUNT=${VEXA_AGENT_SRC_MOUNT:-}
       - REDIS_URL=redis://:${REDIS_PASSWORD:-}@redis:6379/0
       # The deployment's model SUBSCRIPTION file, mounted into each worker for the vendor's own CLI
@@ -582,6 +583,19 @@ services:
     image: vexaai/vexa-agent-worker:${IMAGE_TAG:-dev}
     profiles: ["build-only"]
     command: ["true"]
+
+  # Build-only: optional CloakBrowser bot image (`vexa/vexa-bot:cloak`), derived from `vexa/vexa-bot:dev`.
+  # Built via `docker compose --profile cloak build bot-cloak`; runtime selects it via BROWSER_IMAGE.
+  bot-cloak:
+    profiles: ["cloak"]
+    build:
+      context: ../..
+      dockerfile: core/meetings/services/bot/Dockerfile.cloak
+      args:
+        BASE_BOT_IMAGE: ${BASE_BOT_IMAGE:-vexa/vexa-bot:dev}
+        CLOAKBROWSER_TARBALL: ${CLOAKBROWSER_TARBALL:-cloakbrowser-linux-arm64.tar.gz}
+    image: vexa/vexa-bot:cloak
+    entrypoint: ["true"]
 
   agent-api:
     # The unit control plane — POST /invocations (dispatch → runtime.v1 agent spawn), /api/chat (SSE),

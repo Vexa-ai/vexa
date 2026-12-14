@@ -70,11 +70,11 @@ async function launches() {
 // ── 3. environment ───────────────────────────────────────────────────────────
 const env = browserEnv({
   PATH: '/usr/bin', HOME: '/h', DISPLAY: ':41', XAUTHORITY: '/h/x11/Xauthority', PULSE_SERVER: 'unix:/h/pulse/native',
-  XDG_RUNTIME_DIR: '/h/pulse', LANG: 'C.UTF-8', HTTPS_PROXY: 'http://proxy:3128',
+  XDG_RUNTIME_DIR: '/h/pulse', LANG: 'C.UTF-8', HTTPS_PROXY: 'http://proxy:3128', CLOAKBROWSER_LICENSE_KEY: 'cb_test',
   VEXA_BOT_CONFIG: '{"token":"t","s3SecretKey":"k"}', REDIS_URL: 'redis://:pw@h/0', AWS_SECRET_ACCESS_KEY: 'k',
   ADMIN_API_TOKEN: 't', NODE_OPTIONS: '--require /tmp/x.js', LD_PRELOAD: '/tmp/x.so',
 } as NodeJS.ProcessEnv);
-for (const key of ['PATH', 'HOME', 'DISPLAY', 'XAUTHORITY', 'PULSE_SERVER', 'XDG_RUNTIME_DIR', 'LANG', 'HTTPS_PROXY']) {
+for (const key of ['PATH', 'HOME', 'DISPLAY', 'XAUTHORITY', 'PULSE_SERVER', 'XDG_RUNTIME_DIR', 'LANG', 'HTTPS_PROXY', 'CLOAKBROWSER_LICENSE_KEY']) {
   check(key in env, `browserEnv keeps ${key}`);
 }
 for (const key of ['VEXA_BOT_CONFIG', 'REDIS_URL', 'AWS_SECRET_ACCESS_KEY', 'ADMIN_API_TOKEN', 'NODE_OPTIONS', 'LD_PRELOAD']) {
