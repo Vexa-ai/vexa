@@ -212,6 +212,31 @@ the call as your Google account. If the profile is signed out (session expired, 
 bot **refuses to join** with an `auth_session_missing` error — it never silently degrades to an anonymous
 join. Re-authenticate the browser profile and retry.
 
+## Let the room know, and let it say stop
+
+On Google Meet and Jitsi (the platforms whose bot can write in the meeting chat), two optional fields on
+`POST /bots` make the bot announce itself and honour a stop from the room, with no further call from you:
+
+```json
+{
+  "platform": "google_meet",
+  "native_meeting_id": "abc-defg-hij",
+  "bot_name": "Anna's notes",
+  "chat_notice": "Anna's notes is taking notes. Write stop to end it.",
+  "chat_stop_words": ["stop", "stop recording", "no notes"]
+}
+```
+
+- **`chat_notice`** (at most 2,000 characters) is posted into the meeting chat once, the moment the bot is
+  admitted. If the chat panel is not ready yet the bot tries again, three times in all.
+- **`chat_stop_words`** (1 to 20 entries, each at most 64 characters): when another participant writes a line
+  that **is** one of them — compared lower-cased, with punctuation dropped, so `Stop!` matches `stop` but
+  `don't stop` does not — the bot leaves at once. The meeting completes with `completion_reason: stopped` and
+  `reason: chat_stop:<the word>`, on its status and its `meeting.completed` webhook, so your app can tell a
+  stop from the room from one of your own.
+- The bot's own lines never count: the chat readers skip what the bot wrote.
+- A malformed value is a `422`. Leave both out and nothing changes.
+
 ## When the bot leaves on its own
 
 An active bot leaves after it receives no remote microphone audio for **10 minutes** and the meeting
