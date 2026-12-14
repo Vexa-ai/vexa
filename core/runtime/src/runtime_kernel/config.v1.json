@@ -518,6 +518,16 @@
       ]
     },
     {
+      "key": "CLOAKBROWSER_LICENSE_KEY",
+      "class": "defaulted",
+      "default": "(unset — stock Playwright Chromium)",
+      "secret": true,
+      "description": "optional CloakBrowser license key forwarded to spawned meeting bots when BROWSER_IMAGE uses the CloakBrowser overlay (vexa/vexa-bot:cloak)",
+      "targets": [
+        "compose"
+      ]
+    },
+    {
       "key": "BOT_STT_CONFIDENCE_FILTER",
       "class": "defaulted",
       "default": "(unset — the always-on low-confidence rule only)",

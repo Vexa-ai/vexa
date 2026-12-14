@@ -1,7 +1,7 @@
 # =============================================================================
 # Vexa open-core — top-level deploy entrypoint (Docker Compose)
 # =============================================================================
-.PHONY: all up dev down bot lite probe bank-profile login help
+.PHONY: all up dev down bot bot-cloak lite probe bank-profile login help
 
 SURFACE ?= compose
 
@@ -10,6 +10,7 @@ help:
 	@echo "  make all   full Docker Compose stack from the PUBLISHED images (bot included — pulled)"
 	@echo "  make dev   full stack built from THIS checkout, tagged :dev (contributors)"
 	@echo "  make bot   build the meeting bot from source into vexa/vexa-bot:dev (dev path)"
+	@echo "  make bot-cloak build the CloakBrowser meeting bot into vexa/vexa-bot:cloak (requires cloakbrowser tarball)"
 	@echo "  make lite  single-container Vexa Lite from the published image"
 	@echo "  make probe full-journey smoke probe of a RUNNING install (SURFACE=compose|lite|helm)"
 	@echo "  make bank-profile the restricted reference environment, a release gate (IMAGE_TAG=<tag>; bbb-sized)"
@@ -27,6 +28,9 @@ dev:                 ## full stack built from this checkout (:dev tags — never
 
 bot:                 ## build the meeting bot from source → vexa/vexa-bot:dev (dev path; install pulls the published bot)
 	@$(MAKE) --no-print-directory -C deploy/compose bot
+
+bot-cloak:           ## build the CloakBrowser meeting bot → vexa/vexa-bot:cloak (Compose `cloak` profile)
+	@$(MAKE) --no-print-directory -C deploy/compose bot-cloak
 
 probe:               ## full-journey smoke probe (spawn→…→stop + log sweep) of a running install — see deploy/$(SURFACE)/probe.sh
 	@./deploy/$(SURFACE)/probe.sh

@@ -1,0 +1,38 @@
+# syntax=docker/dockerfile:1.7
+# ==============================================================================
+# @vexa/bot (CloakBrowser variant) — builds on top of `vexa/vexa-bot:dev` and
+# swaps Playwright's bundled Chromium with a local Linux CloakBrowser archive.
+#
+# Build via Docker Compose (`cloak` profile):
+#   docker compose -f deploy/compose/docker-compose.yml --profile cloak build bot-cloak
+#
+# Runtime requires:
+#   BROWSER_IMAGE=vexa/vexa-bot:cloak
+#   CLOAKBROWSER_LICENSE_KEY=<your-key>
+# ==============================================================================
+
+ARG BASE_BOT_IMAGE=vexa/vexa-bot:dev
+FROM ${BASE_BOT_IMAGE}
+
+ARG CLOAKBROWSER_TARBALL=cloakbrowser-linux-arm64.tar.gz
+
+USER root
+
+# Unpack operator-supplied CloakBrowser Linux archive (matches container arch).
+ADD ${CLOAKBROWSER_TARBALL} /opt/cloakbrowser/
+RUN chmod +x /opt/cloakbrowser/chrome /opt/cloakbrowser/chrome_crashpad_handler
+
+# Re-register __playwright__binding__ across Chromium 158+ RenderDocument navigations
+# (resolves playwright-core dynamically — no hardcoded version path).
+COPY core/meetings/services/bot/cloakbrowser/patch-playwright-bindings.mjs /tmp/patch-playwright-bindings.mjs
+RUN node /tmp/patch-playwright-bindings.mjs && rm /tmp/patch-playwright-bindings.mjs
+
+# Replace Playwright's Chromium binary with the CloakBrowser wrapper script.
+COPY core/meetings/services/bot/cloakbrowser/chrome-wrapper.sh /tmp/chrome-wrapper.sh
+RUN bash -euo pipefail -c '\
+  CHROME_PATH=$(node -e "console.log(require(\"/app/core/meetings/modules/remote-browser/node_modules/playwright\").chromium.executablePath())"); \
+  mv "$CHROME_PATH" "${CHROME_PATH}.orig"; \
+  mv /tmp/chrome-wrapper.sh "$CHROME_PATH"; \
+  chmod +x "$CHROME_PATH"'
+
+USER 10002:10002
