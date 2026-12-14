@@ -747,6 +747,24 @@
       ]
     },
     {
+      "key": "RUNTIME_WORKLOAD_UID_BASE",
+      "class": "defaulted",
+      "default": "1500000000",
+      "description": "process backend: the first uid a workload with no subject (a meeting bot) runs as; inside a rootless container, name a range the container maps (for example 40000)",
+      "targets": [
+        "lite"
+      ]
+    },
+    {
+      "key": "RUNTIME_WORKLOAD_UID_SLOTS",
+      "class": "defaulted",
+      "default": "1000000",
+      "description": "process backend: how many uids from RUNTIME_WORKLOAD_UID_BASE live workloads may hold at once (for example 20000)",
+      "targets": [
+        "lite"
+      ]
+    },
+    {
       "key": "PROCESS_LOG_DIR",
       "class": "defaulted",
       "default": "<tempdir>/vexa-workloads (a root runtime: /var/lib/vexa-runtime/logs)",

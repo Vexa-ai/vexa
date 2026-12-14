@@ -496,6 +496,10 @@ async def request_bot(
     # vexa_call.
     call_invocation: Optional[dict] = None,
     call_data: Optional[dict] = None,
+    # Chat consent, checked by the router (``chat_consent_fields``): the notice the bot posts on
+    # admission and the chat lines that make it leave. Only for a bot with a page.
+    chat_notice: Optional[str] = None,
+    chat_stop_words: Optional[list] = None,
     # THE BOT ACCOUNT this bot joins as (bot_accounts, ADR-0049): the account the router resolved
     # for this person and platform, or None for today's bot (a guest, or the deployment-wide
     # BOT_AUTHENTICATED session). With one, the bot is authenticated, restores the account's profile
@@ -1005,6 +1009,8 @@ async def request_bot(
         # navigation guard may also reach. Sent only when the operator listed some (an older bot
         # refuses the field), and never for a bot with no page.
         meeting_host_allow=(allowance_entries() or None) if not no_page else None,
+        chat_notice=None if no_page else chat_notice,
+        chat_stop_words=None if no_page else chat_stop_words,
         # Explicit caller windows win; otherwise omit everyoneLeftTimeout so the bot's
         # silence-window module default applies (the lobby window stays forgiving for
         # human-in-the-loop dashboard joins).
