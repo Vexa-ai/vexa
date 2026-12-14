@@ -112,6 +112,42 @@ PASSCODE_ALIASES = (
 
 
 
+#: The longest notice a bot posts, the same bound as a chat send (lifecycle/chat_router.py).
+CHAT_NOTICE_MAX_CHARS = 2000
+#: How many stop words a bot takes, and how long each may be.
+CHAT_STOP_WORDS_MAX = 20
+CHAT_STOP_WORD_MAX_CHARS = 64
+
+
+def chat_consent_fields(notice: Optional[object], stop_words: Optional[object]) -> tuple[Optional[str], Optional[list[str]]]:
+    """``chat_notice`` and ``chat_stop_words`` off the open POST /bots body (MeetingCreate has no
+    additionalProperties:false, as ``continue_meeting``): the line the bot posts into the meeting chat
+    the moment it is admitted, and the whole chat lines from another participant that make it leave.
+    Both optional; a malformed value is a 422, never dropped silently. Returns ``(None, None)`` when
+    neither is set, so the invocation carries neither field."""
+    if notice is not None:
+        if not isinstance(notice, str) or not notice.strip():
+            raise HTTPException(status_code=422, detail="chat_notice must be a non-blank string")
+        if len(notice) > CHAT_NOTICE_MAX_CHARS:
+            raise HTTPException(status_code=422,
+                                detail=f"chat_notice is {len(notice)} characters; the maximum is {CHAT_NOTICE_MAX_CHARS}")
+        notice = notice.strip()
+    words: Optional[list[str]] = None
+    if stop_words is not None:
+        if not isinstance(stop_words, list) or not stop_words:
+            raise HTTPException(status_code=422, detail="chat_stop_words must be a non-empty list of strings")
+        if len(stop_words) > CHAT_STOP_WORDS_MAX:
+            raise HTTPException(status_code=422,
+                                detail=f"chat_stop_words has {len(stop_words)} entries; the maximum is {CHAT_STOP_WORDS_MAX}")
+        words = []
+        for w in stop_words:
+            if not isinstance(w, str) or not w.strip() or len(w) > CHAT_STOP_WORD_MAX_CHARS:
+                raise HTTPException(status_code=422,
+                                    detail=f"each chat_stop_words entry must be a non-blank string of at most {CHAT_STOP_WORD_MAX_CHARS} characters")
+            words.append(w.strip())
+    return notice, words
+
+
 def _resolve_recording_enabled(value: Optional[object]) -> bool:
     """Recording default for POST /bots: the HTTP skin over the shared ``resolve_spawn_flag`` —
     an explicit request value wins, else the ``RECORDING_ENABLED`` env (default ``true``), so a
@@ -664,6 +700,7 @@ def build_router(
             )
 
         transcribe_enabled = _resolve_transcribe_enabled(body.get("transcribe_enabled"))
+        chat_notice, chat_stop_words = chat_consent_fields(body.get("chat_notice"), body.get("chat_stop_words"))
         if prepared_call is not None:
             # A call's transcription is the room's notice: one source, set when the room was made.
             transcribe_enabled = prepared_call.transcribed
@@ -804,6 +841,8 @@ def build_router(
                     # key id, is answered 429 as without the queue.
                     queue_when_full=not identity_token.is_delegated(request.headers),
                     key_id=identity_token.key_id_of(request.headers),
+                    chat_notice=chat_notice,
+                    chat_stop_words=chat_stop_words,
                 )
             except Exception:
                 # The room exists before the meeting does; a spawn refused or failed takes it away.

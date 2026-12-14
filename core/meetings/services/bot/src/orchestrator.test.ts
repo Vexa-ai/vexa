@@ -322,6 +322,27 @@ async function main(): Promise<void> {
       res.status === 'completed' && last(lc.events).completion_reason === 'stopped');
   }
 
+  // ── chat stop: stop('stopped', 'chat_stop:<word>') ends the active phase with the reason text ──
+  {
+    const lc = recordingSink();
+    const o = createOrchestrator(inv(), { lifecycle: lc, join: mockJoin('admitted'), pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() });
+    const runP = o.run();
+    setTimeout(() => o.stop('stopped', 'chat_stop:sluta'), 5);
+    const res = await runP;
+    const end = last(lc.events);
+    check('chat stop: completed(stopped) carrying reason chat_stop:<word>',
+      res.status === 'completed' && end.completion_reason === 'stopped' && end.reason === 'chat_stop:sluta', JSON.stringify(end));
+  }
+  // ── a plain stop() carries no reason text (negative control) ──
+  {
+    const lc = recordingSink();
+    const o = createOrchestrator(inv(), { lifecycle: lc, join: mockJoin('admitted'), pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() });
+    const runP = o.run();
+    setTimeout(() => o.stop(), 5);
+    await runP;
+    check('stop(): no reason text unless one is given', last(lc.events).reason === undefined);
+  }
+
   // ── REGRESSION: fire-and-forget driver reports stay ORDERED through a slow sink (no reorder) ──
   {
     const events: LifecycleEvent[] = [];

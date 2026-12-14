@@ -16,7 +16,7 @@ it is **not** a straight restoration of the pre-0.12 endpoints.
 |---|---|---|---|
 | Chat **read** | sealed | ✅ `GET /bots/{platform}/{native_meeting_id}/chat` | mounted and served |
 | **Speak** | sealed | ❌ 404 | proven live at the bot layer (acts.v1 `speak` → TTS → virtual mic), **not wired at the API layer** — tracked in [#514](https://github.com/Vexa-ai/vexa/issues/514) |
-| Chat **write** | sealed | ❌ 404 | Teams chat write is prepared as [#500](https://github.com/Vexa-ai/vexa/issues/500) |
+| Chat **write** | sealed | ✅ Google Meet and Jitsi: `POST /bots/{platform}/{native_meeting_id}/chat`, and its outcome at `GET …/chat/{request_id}`; a notice on admission and stop words with `chat_notice` / `chat_stop_words` on `POST /bots` ([Send a bot](/how-to/send-a-bot#let-the-room-know-and-let-it-say-stop)) | Teams chat write is prepared as [#500](https://github.com/Vexa-ai/vexa/issues/500) |
 | Screen share | sealed | ❌ 404 | planned back in 0.12.x |
 | Avatar / virtual camera | sealed | ❌ 404 | planned back in 0.12.x |
 
