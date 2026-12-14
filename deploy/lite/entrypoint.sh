@@ -15,6 +15,11 @@ echo "=============================================="
 echo "  Vexa Lite (v0.12) — starting container"
 echo "=============================================="
 
+# ─── admin-api's bind address. Loopback by default: only the in-container services reach it. An operator
+#     whose own control plane mints users and keys from another container on a private network (a stack
+#     that publishes no admin port) sets ADMIN_API_HOST=0.0.0.0; ADMIN_TOKEN still guards every route.
+export ADMIN_API_HOST="${ADMIN_API_HOST:-127.0.0.1}"
+
 # ─── Redis (internal by default; an external REDIS_URL is honored) ────────────────────────────────
 # The internal valkey's default user requires a password, minted per boot unless given. The services
 # connect with it; a bot or worker never does — each connects as a Redis user of its own.
