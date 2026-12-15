@@ -132,6 +132,12 @@ console.log('\n✅ config (L1/L2): the goldens parse, the env helper round-trips
   const meet = withLatencyProfile('google_meet', { maxBufferDuration: 12 }, { BOT_TRANSCRIPTION_LATENCY: 'low' });
   check('low on a per-participant track: pause finals, single-answer confirm, pipelined drafts; explicit knobs win',
     meet?.pauseFinalMs === 500 && meet?.confirmThreshold === 1 && meet?.pipelineDrafts === true && meet?.maxBufferDuration === 12, JSON.stringify(meet));
+  const teams = withLatencyProfile('teams', undefined, {});
+  check('teams: asks sooner and more often, keeps confirm-on-agreement',
+    teams?.minAudioDuration === 0.75 && teams?.submitInterval === 1 && teams?.idleTimeoutSec === 1 && teams?.confirmThreshold === undefined, JSON.stringify(teams));
+  check('teams: standard keeps the built-in lane; explicit knobs win',
+    withLatencyProfile('teams', undefined, { BOT_TRANSCRIPTION_LATENCY: 'standard' }) === undefined
+      && withLatencyProfile('teams', { submitInterval: 2 }, {})?.submitInterval === 2);
   const note = withLatencyProfile('voice_note', undefined, { BOT_TRANSCRIPTION_LATENCY: 'low' });
   check('low on a voice note: pause finals without pipelined drafts', note?.pauseFinalMs === 700 && !note?.pipelineDrafts, JSON.stringify(note));
 }

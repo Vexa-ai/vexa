@@ -1,0 +1,1 @@
+- Teams: live text appears sooner. The Teams lane now uses the faster window settings (first request after 0.75 s of speech, then every second); it still confirms text only when two answers agree.

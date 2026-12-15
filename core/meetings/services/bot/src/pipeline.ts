@@ -325,6 +325,13 @@ function createGmeetBotPipeline(
   };
 }
 
+/** The part of the lane tuning the Teams window understands; unset knobs keep its own defaults. */
+export function teamsBufferConfig(config: SpeakerStreamManagerConfig): NonNullable<TeamsCsrcGmeetPipelineOptions['buffer']> {
+  const { minAudioDuration, submitInterval, confirmThreshold, maxBufferDuration, idleTimeoutSec } = config;
+  return Object.fromEntries(Object.entries({ minAudioDuration, submitInterval, confirmThreshold, maxBufferDuration, idleTimeoutSec })
+    .filter(([, v]) => v !== undefined));
+}
+
 /** Build the Teams-only CSRC virtual-channel lane. The shared GMeet-compatible buffer owns
  * cadence, prompt feedback, LocalAgreement and terminal fallback. This adapter owns only the bot
  * ports: mixed PCM/identity evidence in, transcript.v1 publish/retract out. */
@@ -336,12 +343,15 @@ function createTeamsBotPipeline(
   onObservation?: (source: string, obs: Record<string, unknown>, tMs?: number) => void,
   selfName?: string,
   stopBudgetMs: number = STOP_TRANSCRIBE_BUDGET_MS,
+  config?: SpeakerStreamManagerConfig,
 ): BotPipeline {
   const hintCounters: HintCounters = { received: 0, matched: 0, missed: 0 };
   const reportError = onError ?? ((error: unknown) => console.error(`[bot] pipeline(teams-csrc): ${String(error)}`));
 
   const transcriber = createTranscriber({
     transcribe: (pcm, prompt) => transcribe(pcm, prompt),
+    // The tuning both windows share; the per-channel lane's other knobs do not exist here.
+    ...(config ? { buffer: teamsBufferConfig(config) } : {}),
     // Give up a window inside the stop budget, so it is reported missing on the terminal event.
     finalPassMs: Math.max(0, stopBudgetMs - 5_000),
     selfName,
@@ -571,6 +581,7 @@ export function createBotPipeline(
   if (inv.platform === 'teams') {
     return createTeamsBotPipeline(
       transcribe, sink, opts.onError, opts.createTeamsTranscriber, opts.onObservation, inv.botName, stopBudgetMs,
+      opts.config,
     );
   }
   // Zoom rides the per-channel (gmeet) lane per-track; only Jitsi remains on the legacy mixed

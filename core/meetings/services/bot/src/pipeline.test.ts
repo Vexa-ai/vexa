@@ -321,12 +321,15 @@ async function main(): Promise<void> {
     };
     let legacyMixedFactoryCalled = false;
     const pipe = createBotPipeline(baseInv({ platform: 'teams' }), sink, {
+      config: { minAudioDuration: 0.75, submitInterval: 1, pauseFinalMs: 500, pipelineDrafts: true },
       createTeamsTranscriber: factory,
       createMixedTranscriber: async () => {
         legacyMixedFactoryCalled = true;
         throw new Error('Teams must not construct the legacy mixed lane');
       },
     });
+    check('teams: the lane tuning reaches its window, without knobs it does not have',
+      JSON.stringify(options!.buffer) === JSON.stringify({ minAudioDuration: 0.75, submitInterval: 1 }), JSON.stringify(options!.buffer));
     await pipe.start();
     pipe.feedMixedAudio(FRAME, 1_000);
     pipe.recordTransportEvent?.({ csrc: 201, active: true, tMs: 1_000 });

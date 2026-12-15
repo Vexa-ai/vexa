@@ -241,6 +241,12 @@ export function withLatencyProfile(
   env: NodeJS.ProcessEnv = process.env,
 ): SpeakerStreamManagerConfig | undefined {
   const mode = (env.BOT_TRANSCRIPTION_LATENCY ?? '').trim().toLowerCase();
+  // Teams (CSRC virtual channels) has no reconfirmation pass, so it keeps confirm-on-agreement
+  // (two matching answers) and only asks sooner and more often. Measured on the guarantee harness:
+  // one-answer confirmation there published 34-68 extra words, against 10 with agreement.
+  if (platform === 'teams') {
+    return mode === 'standard' ? config : { minAudioDuration: 0.75, submitInterval: 1, idleTimeoutSec: 1, ...(config ?? {}) };
+  }
   const fast = mode === 'low' || (mode !== 'standard' && reconfirmSecFromEnv(env) > 0);
   if (!fast) return config;
   const base: SpeakerStreamManagerConfig = platform === 'voice_note'
