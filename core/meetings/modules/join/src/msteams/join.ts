@@ -342,7 +342,22 @@ export async function joinMicrosoftTeams(
       }
       log("✅ Computer audio selected.");
     } else {
-      log("ℹ️ Audio radios not visible. Attempting to force-enable speaker...");
+      const visibleRadios = await page.evaluate(() => {
+        const els = Array.from(document.querySelectorAll('[role="radio"], input[type="radio"]'));
+        return els
+          .filter((el: any) => el.offsetParent !== null)
+          .slice(0, 6)
+          .map((el: any) => ({
+            tid: el.getAttribute('data-tid') || '',
+            aria: el.getAttribute('aria-label') || '',
+            checked: el.getAttribute('aria-checked') ?? String(!!el.checked),
+            text: (el.textContent || '').trim().slice(0, 40),
+          }));
+      }).catch(() => []);
+      log(
+        `ℹ️ Audio radios not visible. Attempting to force-enable speaker...` +
+        (visibleRadios.length ? ` (visible radios: ${JSON.stringify(visibleRadios)})` : ''),
+      );
     }
 
     const speakerOnButton = page.locator(teamsSpeakerEnableSelectors.join(', ')).first();

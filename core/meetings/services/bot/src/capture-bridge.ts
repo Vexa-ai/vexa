@@ -636,6 +636,19 @@ export async function launchBrowser(inv: Invocation): Promise<BrowserSession> {
   const baseArgs = inv.authenticated ? rawArgs.filter((a) => a !== '--incognito') : rawArgs;
   const args = [...(authDomains ? withSiteIsolation(baseArgs) : baseArgs), ...pinArgs];
   const { context, page } = await launchPersistentBrowser({ dataDir, args });
+  // Explicitly grant media permissions so a restored persistent profile with a stored denial
+  // cannot trigger NotAllowedError on join (--use-fake-ui-for-media-stream only auto-accepts new prompts).
+  const permOrigins = new Set<string>();
+  if (inv.meetingUrl) {
+    try { permOrigins.add(new URL(inv.meetingUrl).origin); } catch { /* ignore invalid url */ }
+  }
+  if (inv.platform === 'teams') {
+    permOrigins.add('https://teams.microsoft.com');
+    permOrigins.add('https://teams.live.com');
+  }
+  for (const origin of permOrigins) {
+    await context.grantPermissions(['microphone', 'camera'], { origin }).catch(() => { /* best-effort */ });
+  }
   const navigation = await guardMeetingNavigation(context, navigationPolicy);
 
   // ...and its navigations are held to those domains from before the first one.

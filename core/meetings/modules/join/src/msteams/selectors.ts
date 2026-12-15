@@ -192,15 +192,19 @@ export const teamsVideoOptionsButtonSelectors: string[] = [
 
 // Teams audio option selectors (pre-join screen)
 export const teamsComputerAudioRadioSelectors: string[] = [
-  'radio[aria-label*="Computer audio"]',
-  'radio:has-text("Computer audio")',
-  '[role="radio"][aria-label*="Computer audio"]'
+  '[role="radio"][aria-label*="Computer audio"]',
+  '[role="radio"]:has-text("Computer audio")',
+  'input[type="radio"][aria-label*="Computer audio"]',
+  '[data-tid*="computer-audio"]',
+  'label:has-text("Computer audio")'
 ];
 
 export const teamsDontUseAudioRadioSelectors: string[] = [
-  'radio[aria-label*="Don\'t use audio"]',
-  'radio:has-text("Don\'t use audio")',
-  '[role="radio"][aria-label*="Don\'t use audio"]'
+  '[role="radio"][aria-label*="Don\'t use audio"]',
+  '[role="radio"]:has-text("Don\'t use audio")',
+  'input[type="radio"][aria-label*="Don\'t use audio"]',
+  '[data-tid*="dont-use-audio"]',
+  'label:has-text("Don\'t use audio")'
 ];
 
 // Teams speaker toggle selectors
