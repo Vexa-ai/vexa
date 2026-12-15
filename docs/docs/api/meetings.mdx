@@ -53,6 +53,9 @@ A **`vexa_call`** is a room meeting-api creates on the deployment's LiveKit serv
 `CALL_TRANSCRIPTION_SWITCHABLE=true`; otherwise `false` answers `422`. A deployment without a LiveKit
 server answers `503` with `{"error": "calls_not_deployed"}`. See [Calls](/minutes/calls#how-it-works).
 
+A meeting with platform **`upload`** was joined by no bot: it is a recording someone uploaded. See
+[Upload a recording](#upload-a-recording).
+
 \* **Jitsi is join + capture offline-proven; live validation is pending.** Meet, Zoom and Teams are
 production. On Jitsi the bot joins and records audio, but transcripts are not yet proven live —
 [#883](https://github.com/Vexa-ai/vexa/issues/883) reports a witness run on self-hosted
@@ -547,6 +550,39 @@ only. A refusal is `{"detail": {"code", "detail"}}` — `409 duplicate_import`, 
 
 In the Terminal the same import runs when a person drops the bundle file into any chat; see
 [Move a meeting between deployments](/how-to/move-a-meeting#import).
+
+## Upload a recording
+
+A recording made without a bot, such as a phone call or a meeting in a room, becomes a meeting. The
+request body is the audio file. Any API key (`bot` or `tx`).
+
+```bash Upload — POST /meetings/upload[?title=&started_at=&language=]
+curl -H "X-API-Key: $API_KEY" -H "Content-Type: application/octet-stream" \
+  --data-binary @call.m4a "$API_BASE/meetings/upload?title=Call%20with%20Anna&language=nl"
+```
+
+`202` and the new meeting (`platform: upload`, `status: idle`). The file is then transcribed in the
+background by this deployment's transcription backend. The meeting becomes `completed` with its
+transcript, or `failed` with `data.failure_reason`. Read it like any other meeting: `GET /meetings`,
+`GET /transcripts/upload/{native_meeting_id}`.
+
+- **Speakers are not separated.** A recording is one mixed track, so no segment has a speaker.
+- Formats: m4a, mp3, wav, ogg/opus, webm, flac, aac and the like, up to 512 MiB and 4 hours. Past
+  either, `413`; a file with no audio, `415`.
+- Keep the `Content-Type` header (`application/octet-stream` or the audio's own type): without it
+  curl sends a form type, and the gateway caps form, JSON, `text/*` and untyped bodies at 1 MiB.
+- `started_at` (ISO-8601 or epoch seconds) is when the recording began; without it, the recording
+  is taken to have ended when it was uploaded. `language` sets the transcription language instead of
+  detecting it.
+- Refused before anything is stored: `403` when `meeting_upload` is off in
+  [`VEXA_FEATURES`](/configuration#feature-switches) (`feature_disabled`) or a service authority
+  admits this deployment's bots; `503` with no transcription backend; `409` when your transcription
+  backend is your own (uploads use only this deployment's); `429` while the server is already
+  taking two uploads.
+- The file is deleted once it is transcribed; it is not kept as the meeting's recording. No webhook
+  and no post-meeting flow fires for an uploaded meeting.
+- If meeting-api restarts while a file is being transcribed, the meeting is marked `failed`
+  (`upload: interrupted`) once its deadline passes: twice the recording's length plus 30 minutes.
 
 ## Meeting participants
 

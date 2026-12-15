@@ -31,12 +31,13 @@ the shipped collector; this package imports nothing from conformance.
 """
 from __future__ import annotations
 
-from .app import create_app
+from .app import create_app, publish_user_meeting_status
 from .ingest import consume_segments, ingest, signed_entry
 from .ports import PubSub, RedisBus, TranscriptStore
 
 __all__ = [
     "create_app",
+    "publish_user_meeting_status",
     "ingest",
     "consume_segments",
     "signed_entry",
