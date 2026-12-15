@@ -487,6 +487,20 @@ def create_app(
     from .voice_notes import build_recorder_router as _build_voice_note_recorder_router
     app.include_router(_build_voice_note_recorder_router())
 
+    # --- upload: POST /meetings/upload — a recording becomes a meeting (#1694) ---
+    from functools import partial
+
+    from .bot_spawn.language_catalog import transcription_backend
+    from .collector import publish_user_meeting_status
+    from .upload import build_router as _build_upload_router
+
+    async def _upload_backend(user_id: int) -> tuple:
+        return transcription_backend(await _spawn_service._fetch_bot_context(user_id))
+
+    app.include_router(_build_upload_router(
+        transcript_store, _upload_backend, partial(publish_user_meeting_status, redis, log_event=_log_event),
+        authority_configured=bool(getattr(service_authority, "configured", False))))
+
     # --- webhooks: GET /webhooks/deliveries — the per-user delivery history the dashboard reads (#841) ---
     app.include_router(_build_webhooks_router(delivery_ledger))
 

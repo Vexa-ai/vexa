@@ -69,9 +69,9 @@ def parse_instant(raw) -> Optional[datetime]:
         if s.replace(".", "", 1).lstrip("-").isdigit():
             return datetime.fromtimestamp(float(s), timezone.utc)
         dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
-    except ValueError:
+        return (dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt).astimezone(timezone.utc)
+    except (OverflowError, OSError, ValueError):
         return None
-    return (dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt).astimezone(timezone.utc)
 
 
 def normalize_segments(raw, session_uid: str) -> "tuple[Optional[list], Optional[str]]":
@@ -165,3 +165,18 @@ def occurrence_window(
 IN_FLIGHT_STATUSES = frozenset({
     "requested", "joining", "awaiting_admission", "needs_help", "active", "stopping",
 })
+
+
+def failed_upload(row_platform: str, row_status: str, data: dict, fault: dict) -> Optional[dict]:
+    """An uploaded recording's ``data`` once its transcription failed (``fault``: ``source``, ``kind``),
+    or None when the row is not an upload still waiting for its transcript."""
+    if row_platform != "upload" or row_status != "idle":
+        return None
+    return {**data, "upload": {**(data.get("upload") or {}), "fault": dict(fault)},
+            "failure_reason": f"{fault['source']}: {fault['kind']}"}
+
+
+def upload_overdue(data: dict, now: datetime) -> bool:
+    """Whether an upload's job has outlived the deadline it was accepted with."""
+    deadline = parse_instant((data.get("upload") or {}).get("deadline"))
+    return deadline is not None and deadline < now

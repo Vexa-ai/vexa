@@ -3293,6 +3293,45 @@
    "description": "asks a deployment-owned STT backend which model it serves (GET /health -> model, cached 5 min) to answer GET /transcription/languages; a customer's own endpoint is never called"
   },
   {
+   "unique-id": "ma-stt-upload",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "transcription",
+      "interface": "stt-endpoint"
+     }
+    }
+   },
+   "description": "an uploaded recording (POST /meetings/upload) -> this deployment's STT backend, in 30 s windows at the deferred tier; a customer's own endpoint is never called (the upload is refused)",
+   "protocol": "HTTPS",
+   "metadata": [
+    {
+     "access": "call"
+    }
+   ],
+   "controls": {
+    "data-egress": {
+     "description": "STT is first-party and self-hostable; only a deployment-owned backend is called, so audio need not leave the tenant",
+     "requirements": [
+      {
+       "requirement-url": "calm/controls/no-egress.requirement.json",
+       "config": {
+        "control-id": "vexa-no-egress",
+        "name": "Tenant data egress",
+        "description": "The posture of tenant data on this edge: where it goes and whether leaving the tenant is approved.",
+        "dataClass": "audio",
+        "destination": "tenant-hosted",
+        "egressApproved": true
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
    "unique-id": "aa-livekit",
    "relationship-type": {
     "connects": {

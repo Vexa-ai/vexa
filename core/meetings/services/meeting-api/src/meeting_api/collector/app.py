@@ -97,7 +97,7 @@ SHARE_MAX_ALLOWED_EMAILS = 200
 SEARCH_QUERY_MAX_CHARS = 512
 
 
-async def _publish_user_meeting_status(
+async def publish_user_meeting_status(
     redis,
     *,
     user_id,
@@ -629,7 +629,7 @@ def build_router(
             fields={"status": row.get("status"), "platform": platform,
                     "scheduled_at": scheduled_at, "has_link": native_id is not None},
         )
-        await _publish_user_meeting_status(
+        await publish_user_meeting_status(
             redis, user_id=user_id, meeting_id=row.get("id"), native_id=native_id,
             status=row.get("status"), when=scheduled_at, log_event=log_event,
         )
@@ -726,7 +726,7 @@ def build_router(
             user_id=user_id, meeting_id=str(meeting_id),
             fields={"keys": sorted(updates.keys()), "status": row.get("status")},
         )
-        await _publish_user_meeting_status(
+        await publish_user_meeting_status(
             redis, user_id=user_id, meeting_id=meeting_id,
             native_id=row.get("native_meeting_id"), status=row.get("status"),
             when=(row.get("data") or {}).get("scheduled_at"), log_event=log_event,
@@ -823,7 +823,7 @@ def build_router(
             "meeting_plan_deleted", audience="user", span="meetings.plan.delete",
             user_id=user_id, meeting_id=str(meeting_id), fields={},
         )
-        await _publish_user_meeting_status(
+        await publish_user_meeting_status(
             redis, user_id=user_id, meeting_id=meeting_id, native_id=None,
             status="deleted", when=None, log_event=log_event,
         )
@@ -1466,7 +1466,7 @@ def build_router(
             # went through it during a real call because the call was happening. Replaying an
             # already-finished transcript as live frames would be a fake liveness, and the canvas
             # reads a completed meeting from `GET /transcripts/by-id/{id}` anyway.
-            await _publish_user_meeting_status(
+            await publish_user_meeting_status(
                 redis, user_id=user_id, meeting_id=result.get("meeting_id"),
                 native_id=result.get("native_meeting_id"), status="completed",
                 when=result.get("end_time"), log_event=log_event,
@@ -1732,7 +1732,7 @@ def build_router(
         # Echo over WS — but ONLY on a genuine change (idempotent PUT to the current state does NOT
         # re-publish, mirroring the FSM's no_op discipline so reconnect storms don't fan out).
         if result.get("changed"):
-            await _publish_user_meeting_status(
+            await publish_user_meeting_status(
                 redis,
                 user_id=user_id,
                 meeting_id=result.get("id"),

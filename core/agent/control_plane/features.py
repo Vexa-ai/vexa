@@ -73,6 +73,12 @@ FEATURES: dict[str, dict] = {
         "routes": [],
         "elsewhere": "meeting-api refuses /bot-accounts/*; the MCP lists no browser_session_open / bot_accounts_* tool",
     },
+    "meeting_upload": {
+        "summary": "uploading a recording as a meeting (POST /meetings/upload)",
+        "scope": "install",
+        "routes": [],
+        "elsewhere": "meeting-api refuses POST /meetings/upload",
+    },
     "folder_drop": {
         "summary": "dropping a folder to make a workspace",
         "routes": [("*", r"^/api/workspace/folder(/.*)?$")],
