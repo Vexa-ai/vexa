@@ -316,8 +316,8 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps) {
     // when the driver fire-and-forgets, and SURFACE a contract-illegal transition (log) rather
     // than silently dropping it.
     let reportChain: Promise<void> = Promise.resolve();
-    const report = (s: BotStatus): Promise<void> => {
-      reportChain = reportChain.then(() => emit(s)).catch((e) => {
+    const report = (s: BotStatus, extra?: Partial<LifecycleEvent>): Promise<void> => {
+      reportChain = reportChain.then(() => emit(s, extra)).catch((e) => {
         console.error(`[bot] lifecycle report '${s}' rejected: ${String(e)}`);
       });
       return reportChain;
@@ -441,8 +441,13 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps) {
     ]);
 
     console.error(`[bot] orchestrator: emitting completed (reason=${reason}, from=${cur})`);
+    const meetingTitle = deps.join.meetingTitle?.();
     try {
-      await emit('completed', { completion_reason: reason, exit_code: 0 });
+      await emit('completed', {
+        completion_reason: reason,
+        exit_code: 0,
+        ...(meetingTitle ? { meeting_title: meetingTitle } : {}),
+      });
       console.error('[bot] orchestrator: completed emitted + flushed');
     } catch (e) {
       console.error(`[bot] orchestrator: completed emit THREW: ${String(e)}`);

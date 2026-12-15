@@ -486,6 +486,12 @@ services:
       - VEXA_GOOGLE_REKNOCK_BACKOFF_MS=${VEXA_GOOGLE_REKNOCK_BACKOFF_MS:-}
       - VEXA_GOOGLE_REKNOCK_WIPE=${VEXA_GOOGLE_REKNOCK_WIPE:-}
       - CLOAKBROWSER_LICENSE_KEY=${CLOAKBROWSER_LICENSE_KEY:-}
+      - CLOAKBROWSER_FINGERPRINT_SEED=${CLOAKBROWSER_FINGERPRINT_SEED:-}
+      - VEXA_BROWSER_EXECUTABLE_PATH=${VEXA_BROWSER_EXECUTABLE_PATH:-}
+      - VEXA_BROWSER_STEALTH_MODE=${VEXA_BROWSER_STEALTH_MODE:-}
+      - VEXA_BROWSER_ENV_ALLOW=${VEXA_BROWSER_ENV_ALLOW:-}
+      - CAMOU_CONFIG_1=${CAMOU_CONFIG_1:-}
+      - CAMOU_CONFIG_2=${CAMOU_CONFIG_2:-}
       - VEXA_AGENT_SRC_MOUNT=${VEXA_AGENT_SRC_MOUNT:-}
       - REDIS_URL=redis://:${REDIS_PASSWORD:-}@redis:6379/0
       # The deployment's model SUBSCRIPTION file, mounted into each worker for the vendor's own CLI
@@ -585,6 +591,7 @@ services:
     command: ["true"]
 
   # Build-only: optional CloakBrowser bot image (`vexa/vexa-bot:cloak`), derived from `vexa/vexa-bot:dev`.
+  # Auto-detects `browser_binaries/cloakbrowser-linux-<arch>.tar.gz`, or downloads via CLOAKBROWSER_DOWNLOAD_URL.
   # Built via `docker compose --profile cloak build bot-cloak`; runtime selects it via BROWSER_IMAGE.
   bot-cloak:
     profiles: ["cloak"]
@@ -593,8 +600,25 @@ services:
       dockerfile: core/meetings/services/bot/Dockerfile.cloak
       args:
         BASE_BOT_IMAGE: ${BASE_BOT_IMAGE:-vexa/vexa-bot:dev}
-        CLOAKBROWSER_TARBALL: ${CLOAKBROWSER_TARBALL:-cloakbrowser-linux-arm64.tar.gz}
+        CLOAKBROWSER_TARBALL: ${CLOAKBROWSER_TARBALL:-}
+        CLOAKBROWSER_DOWNLOAD_URL: ${CLOAKBROWSER_DOWNLOAD_URL:-}
     image: vexa/vexa-bot:cloak
+    entrypoint: ["true"]
+
+  # Build-only: optional Camouwolf bot image (`vexa/vexa-bot:camouwolf`), derived from `vexa/vexa-bot:dev`.
+  # Open-source C++-patched Chromium with no license key or concurrency limits.
+  # Auto-detects `browser_binaries/camouwolf-<ver>-lin.<arch>.zip`, or downloads from GitHub Releases.
+  # Built via `docker compose --profile camouwolf build bot-camouwolf`; runtime selects it via BROWSER_IMAGE.
+  bot-camouwolf:
+    profiles: ["camouwolf"]
+    build:
+      context: ../..
+      dockerfile: core/meetings/services/bot/Dockerfile.camouwolf
+      args:
+        BASE_BOT_IMAGE: ${BASE_BOT_IMAGE:-vexa/vexa-bot:dev}
+        CAMOUWOLF_VERSION: ${CAMOUWOLF_VERSION:-158.0.8127.36-alpha.2}
+        CAMOUWOLF_ARCHIVE: ${CAMOUWOLF_ARCHIVE:-}
+    image: vexa/vexa-bot:camouwolf
     entrypoint: ["true"]
 
   agent-api:

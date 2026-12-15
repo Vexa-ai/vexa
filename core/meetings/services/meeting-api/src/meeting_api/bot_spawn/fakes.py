@@ -371,6 +371,10 @@ class InMemoryMeetingRepo:
         if failure_stage is not None:
             row["data"]["failure_stage"] = failure_stage
         for k, v in (data or {}).items():
+            if k == "meeting_title":
+                if isinstance(v, str) and v.strip() and not str(row["data"].get("title") or "").strip():
+                    row["data"]["title"] = v.strip()[:200]
+                continue
             row["data"][k] = v
         return dict(row)
 

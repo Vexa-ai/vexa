@@ -386,6 +386,10 @@ class SqlAlchemyMeetingRepo:
             if failure_stage is not None:
                 merged["failure_stage"] = failure_stage
             for k, v in (data or {}).items():
+                if k == "meeting_title":
+                    if isinstance(v, str) and v.strip() and not str(merged.get("title") or "").strip():
+                        merged["title"] = v.strip()[:200]
+                    continue
                 merged[k] = v
             if status in ("completed", "failed"):
                 # Delivery marker (#807): `completed` alone means "the bot exited cleanly" — it says

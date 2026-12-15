@@ -1,0 +1,78 @@
+# syntax=docker/dockerfile:1.7
+# ==============================================================================
+# @vexa/bot (Camouwolf variant) — builds on top of `vexa/vexa-bot:dev` and
+# installs the open-source Camouwolf anti-detect Chromium binary (no license key,
+# unlimited concurrent sessions).
+#
+# Build via Docker Compose (`camouwolf` profile):
+#   make bot-camouwolf
+#   # or: docker compose -f deploy/compose/docker-compose.yml --profile camouwolf build bot-camouwolf
+#
+# Runtime requires:
+#   BROWSER_IMAGE=vexa/vexa-bot:camouwolf
+# ==============================================================================
+
+ARG BASE_BOT_IMAGE=vexa/vexa-bot:dev
+FROM ${BASE_BOT_IMAGE}
+
+ARG TARGETARCH
+ARG CAMOUWOLF_VERSION=158.0.8127.36-alpha.2
+# Optional path relative to repo root (e.g. browser_binaries/camouwolf-...zip).
+# When unset, auto-detects browser_binaries/camouwolf-${CAMOUWOLF_VERSION}-lin.<arch>.zip
+# and falls back to downloading from GitHub Releases if not present locally.
+ARG CAMOUWOLF_ARCHIVE=
+
+USER root
+
+# Install Camouwolf from a local archive in browser_binaries/ when present, otherwise download &
+# SHA-256-verify from GitHub Releases. Excludes the ~1.8 GB macOS/Windows font bundles (fonts/M,
+# fonts/W) since Vexa runs a Linux identity, and extracts directly into /opt.
+RUN --mount=type=bind,source=.,target=/tmp/ctx,readonly \
+  bash -euo pipefail -c '\
+  case "${TARGETARCH}" in \
+    arm64) CW_ARCH="arm64" ;; \
+    amd64) CW_ARCH="x86_64" ;; \
+    *) echo "Unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
+  esac; \
+  command -v curl >/dev/null && command -v unzip >/dev/null || { \
+    apt-get update && apt-get install -y --no-install-recommends curl unzip ca-certificates && rm -rf /var/lib/apt/lists/*; \
+  }; \
+  ARCHIVE="camouwolf-${CAMOUWOLF_VERSION}-lin.${CW_ARCH}.zip"; \
+  LOCAL_PATH=""; \
+  if [ -n "${CAMOUWOLF_ARCHIVE}" ]; then \
+    [ -f "/tmp/ctx/${CAMOUWOLF_ARCHIVE}" ] || { echo "CAMOUWOLF_ARCHIVE not found: ${CAMOUWOLF_ARCHIVE}" >&2; exit 1; }; \
+    LOCAL_PATH="/tmp/ctx/${CAMOUWOLF_ARCHIVE}"; \
+  elif [ -f "/tmp/ctx/browser_binaries/${ARCHIVE}" ]; then \
+    LOCAL_PATH="/tmp/ctx/browser_binaries/${ARCHIVE}"; \
+  fi; \
+  if [ -n "${LOCAL_PATH}" ]; then \
+    echo "[camouwolf] Using local archive: ${LOCAL_PATH#/tmp/ctx/}"; \
+    unzip -q "${LOCAL_PATH}" -x "*/fonts/M/*" "*/fonts/W/*" -d /opt; \
+  else \
+    echo "[camouwolf] Local archive not found in browser_binaries/; downloading ${ARCHIVE}"; \
+    BASE_URL="https://github.com/CamouBrowser/camouwolf/releases/download/v${CAMOUWOLF_VERSION}"; \
+    WORK_DIR="$(mktemp -d)"; \
+    trap "rm -rf \"${WORK_DIR}\"" EXIT; \
+    curl -fsSL -o "${WORK_DIR}/${ARCHIVE}" "${BASE_URL}/${ARCHIVE}"; \
+    curl -fsSL -o "${WORK_DIR}/${ARCHIVE}.sha256" "${BASE_URL}/${ARCHIVE}.sha256"; \
+    (cd "${WORK_DIR}" && sha256sum -c "${ARCHIVE}.sha256"); \
+    unzip -q "${WORK_DIR}/${ARCHIVE}" -x "*/fonts/M/*" "*/fonts/W/*" -d /opt; \
+    rm -f "${WORK_DIR}/${ARCHIVE}"; \
+  fi; \
+  mv "/opt/camouwolf-${CAMOUWOLF_VERSION}" /opt/camouwolf; \
+  chmod +x /opt/camouwolf/camouwolf /opt/camouwolf/chrome_crashpad_handler'
+
+# Re-register __playwright__binding__ across Chromium 158+ RenderDocument navigations
+# (resolves playwright-core dynamically — no hardcoded version path).
+COPY core/meetings/services/bot/cloakbrowser/patch-playwright-bindings.mjs /tmp/patch-playwright-bindings.mjs
+RUN node /tmp/patch-playwright-bindings.mjs && rm /tmp/patch-playwright-bindings.mjs
+
+# Install Camouwolf wrapper and select it via Vexa's pluggable browser env vars
+# (no need to overwrite Playwright's bundled Chromium binary).
+COPY core/meetings/services/bot/camouwolf/camouwolf-wrapper.sh /opt/camouwolf/camouwolf-wrapper.sh
+RUN chmod +x /opt/camouwolf/camouwolf-wrapper.sh
+
+ENV VEXA_BROWSER_EXECUTABLE_PATH=/opt/camouwolf/camouwolf-wrapper.sh \
+    VEXA_BROWSER_STEALTH_MODE=native
+
+USER 10002:10002

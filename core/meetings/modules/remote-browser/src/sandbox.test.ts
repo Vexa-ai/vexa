@@ -72,10 +72,13 @@ const env = browserEnv({
   PATH: '/usr/bin', HOME: '/h', DISPLAY: ':41', XAUTHORITY: '/h/x11/Xauthority', PULSE_SERVER: 'unix:/h/pulse/native',
   XDG_RUNTIME_DIR: '/h/pulse', LANG: 'C.UTF-8', HTTPS_PROXY: 'http://proxy:3128', CLOAKBROWSER_LICENSE_KEY: 'cb_test',
   CLOAKBROWSER_FINGERPRINT_SEED: '42424',
+  CAMOU_CONFIG_1: '{"navigator.hardwareConcurrency":8}', CAMOU_CONFIG_2: '{"screen.width":1920}',
+  VEXA_BROWSER_ENV_ALLOW: 'CUSTOM_BROWSER_FLAG,VEXA_BOT_CONFIG,LD_PRELOAD',
+  CUSTOM_BROWSER_FLAG: 'on',
   VEXA_BOT_CONFIG: '{"token":"t","s3SecretKey":"k"}', REDIS_URL: 'redis://:pw@h/0', AWS_SECRET_ACCESS_KEY: 'k',
   ADMIN_API_TOKEN: 't', NODE_OPTIONS: '--require /tmp/x.js', LD_PRELOAD: '/tmp/x.so',
 } as NodeJS.ProcessEnv);
-for (const key of ['PATH', 'HOME', 'DISPLAY', 'XAUTHORITY', 'PULSE_SERVER', 'XDG_RUNTIME_DIR', 'LANG', 'HTTPS_PROXY', 'CLOAKBROWSER_LICENSE_KEY', 'CLOAKBROWSER_FINGERPRINT_SEED']) {
+for (const key of ['PATH', 'HOME', 'DISPLAY', 'XAUTHORITY', 'PULSE_SERVER', 'XDG_RUNTIME_DIR', 'LANG', 'HTTPS_PROXY', 'CLOAKBROWSER_LICENSE_KEY', 'CLOAKBROWSER_FINGERPRINT_SEED', 'CAMOU_CONFIG_1', 'CAMOU_CONFIG_2', 'CUSTOM_BROWSER_FLAG']) {
   check(key in env, `browserEnv keeps ${key}`);
 }
 for (const key of ['VEXA_BOT_CONFIG', 'REDIS_URL', 'AWS_SECRET_ACCESS_KEY', 'ADMIN_API_TOKEN', 'NODE_OPTIONS', 'LD_PRELOAD']) {
@@ -84,12 +87,16 @@ for (const key of ['VEXA_BOT_CONFIG', 'REDIS_URL', 'AWS_SECRET_ACCESS_KEY', 'ADM
 
 // ── 4. the real launch, with Playwright's launcher stubbed ────────────────────
 async function realLaunch() {
-  const seen: any[] = [];
-  const fakeContext = { addInitScript: async () => {}, pages: () => [{}], newPage: async () => ({}) };
-  const fake = { chromium: { use() {}, launchPersistentContext: async (_dir: string, o: any) => { seen.push(o); return fakeContext; } } };
+  const seenExtra: any[] = [];
+  const seenRaw: any[] = [];
+  let initScripts = 0;
+  const fakeContext = { addInitScript: async () => { initScripts++; }, pages: () => [{}], newPage: async () => ({}) };
+  const fakeExtra = { chromium: { use() {}, launchPersistentContext: async (_dir: string, o: any) => { seenExtra.push(o); return fakeContext; } } };
+  const fakeRaw = { chromium: { launchPersistentContext: async (_dir: string, o: any) => { seenRaw.push(o); return fakeContext; } } };
   const load = (Module as any)._load;
   (Module as any)._load = function (request: string, ...rest: any[]) {
-    if (request === 'playwright-extra') return fake;
+    if (request === 'playwright-extra') return fakeExtra;
+    if (request === 'playwright') return fakeRaw;
     if (request === 'puppeteer-extra-plugin-stealth') return () => ({});
     return load.call(this, request, ...rest);
   };
@@ -98,18 +105,31 @@ async function realLaunch() {
   try {
     const { launchPersistentBrowser } = require('./browser');
     const out = await launchPersistentBrowser({ dataDir: '/tmp/none', args: getAuthenticatedBrowserArgs() });
-    const o = seen[0];
+    const o = seenExtra[0];
     check(!!o && !!o.env, 'launchPersistentBrowser hands Chromium an environment of its own');
     check(!!o && !('VEXA_BOT_CONFIG' in (o.env || {})) && (o.env || {}).DISPLAY === ':41',
       'that environment has the display and not the bot\'s constructor');
+    check(initScripts === 1, 'default js stealth mode installs the JS WebGL/runtime initScript');
     const root = process.getuid?.() === 0;
     // Playwright turns Chromium's sandbox off unless chromiumSandbox is true
     check(!!o && o.chromiumSandbox === !root, root ? 'as root the launch turns the sandbox off' : 'the launch asks Playwright for the sandbox');
     check(!!o && OFF.every((f) => o.args.includes(f) === root), root ? 'as root the flags say it is off' : 'no flag turns the sandbox off');
     check(out.sandboxed === !root, 'the launch reports whether it is sandboxed');
+
+    // native stealth mode + custom executablePath
+    initScripts = 0;
+    process.env.VEXA_BROWSER_EXECUTABLE_PATH = '/opt/camouwolf/camouwolf-wrapper.sh';
+    process.env.VEXA_BROWSER_STEALTH_MODE = 'native';
+    await launchPersistentBrowser({ dataDir: '/tmp/none', args: getAuthenticatedBrowserArgs() });
+    const rawOpts = seenRaw[0];
+    check(!!rawOpts && rawOpts.executablePath === '/opt/camouwolf/camouwolf-wrapper.sh',
+      'VEXA_BROWSER_EXECUTABLE_PATH is forwarded to launchPersistentContext');
+    check(initScripts === 0, 'native stealth mode skips the JS WebGL/runtime initScript');
   } finally {
     (Module as any)._load = load;
     delete process.env.VEXA_BOT_CONFIG;
+    delete process.env.VEXA_BROWSER_EXECUTABLE_PATH;
+    delete process.env.VEXA_BROWSER_STEALTH_MODE;
   }
 }
 

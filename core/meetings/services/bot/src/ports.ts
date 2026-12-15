@@ -64,9 +64,10 @@ export interface JoinSignals {
  *  watchers + the removal monitor over a @vexa/remote-browser page. */
 export interface JoinDriver {
   /** Join + await admission. `report` fires on each intermediate lifecycle state
-   *  (awaiting_admission / needs_help / active). Resolves with the verdict — a bare `JoinOutcome`
+   *  (awaiting_admission / needs_help / active) and may attach additive fields such as
+   *  `meeting_title`. Resolves with the verdict — a bare `JoinOutcome`
    *  or a `JoinResult` that also carries the failure's human reason text (#926). */
-  join(report: (s: BotStatus) => void | Promise<void>): Promise<JoinOutcome | JoinResult>;
+  join(report: (s: BotStatus, extra?: Partial<LifecycleEvent>) => void | Promise<void>): Promise<JoinOutcome | JoinResult>;
   /** Watch for being removed from the meeting while active; returns a stop fn. */
   onRemoval(cb: () => void): () => void;
   /** Leave the meeting (best-effort; never throws fatally). */
@@ -81,6 +82,8 @@ export interface JoinDriver {
    *  pre-active ABORT (the user stopped us mid-lobby, so the join never returns at all). MUST NOT
    *  throw — the orchestrator calls it while already handling a failure. */
   lastSignals?(): JoinSignals | undefined;
+  /** The meeting title detected from the platform page, if any. OPTIONAL + best-effort. */
+  meetingTitle?(): string | undefined;
   /** A PNG of the page as it is now, for the join-failure evidence (join-screenshot.ts). OPTIONAL —
    *  a driver with no page (a call, a voice note) has none. MUST NOT throw. */
   screenshot?(): Promise<Buffer | undefined>;

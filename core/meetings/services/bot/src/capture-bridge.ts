@@ -630,8 +630,10 @@ export async function launchBrowser(inv: Invocation): Promise<BrowserSession> {
 
   // getAuthenticatedBrowserArgs() is the minimal clean set remote-browser uses for signed-in
   // joins; getJoinBrowserArgs() adds the fake-device / autoplay flags the join lane needs. The
-  // join args win on conflict (later wins in Chromium arg parsing).
-  const baseArgs = [...getAuthenticatedBrowserArgs(), ...getJoinBrowserArgs()];
+  // join args win on conflict (later wins in Chromium arg parsing), except --incognito must not
+  // be passed for authenticated joins or Chromium ignores the restored cookies in dataDir.
+  const rawArgs = [...getAuthenticatedBrowserArgs(), ...getJoinBrowserArgs()];
+  const baseArgs = inv.authenticated ? rawArgs.filter((a) => a !== '--incognito') : rawArgs;
   const args = [...(authDomains ? withSiteIsolation(baseArgs) : baseArgs), ...pinArgs];
   const { context, page } = await launchPersistentBrowser({ dataDir, args });
   const navigation = await guardMeetingNavigation(context, navigationPolicy);
@@ -704,7 +706,9 @@ export async function launchBrowser(inv: Invocation): Promise<BrowserSession> {
     page,
     navigation,
     async close(opts?: { skipWriteback?: boolean; skipWritebackReason?: string }) {
+      const browser = typeof context.browser === 'function' ? context.browser() : null;
       await context.close().catch(() => { /* best-effort */ });
+      await browser?.close().catch(() => { /* best-effort — ensures browser process exits cleanly */ });
       // Write-back on clean teardown (#725): Google rotates session cookies during use, so the
       // durable copy is refreshed from the LIVE profile dir after the context flushes — the next
       // spawn restores the freshest state instead of a decaying snapshot. The bot's userdata key is

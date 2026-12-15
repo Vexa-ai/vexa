@@ -30,12 +30,35 @@ export const BROWSER_ENV_KEYS: readonly string[] = [
   'CLOAKBROWSER_LICENSE_KEY', 'CLOAKBROWSER_FINGERPRINT_SEED',
 ];
 
-/** The browser's environment: only {@link BROWSER_ENV_KEYS}, taken from `env`. */
+/** Environment key prefixes forwarded to the browser (e.g. Camouwolf's CAMOU_CONFIG_1..N). */
+export const BROWSER_ENV_PREFIXES: readonly string[] = ['CAMOU_CONFIG_'];
+
+/** Keys that must never reach the browser even if listed in VEXA_BROWSER_ENV_ALLOW. */
+const BROWSER_ENV_DENY = new Set([
+  'VEXA_BOT_CONFIG', 'NODE_OPTIONS', 'LD_PRELOAD', 'LD_LIBRARY_PATH',
+]);
+
+/** The browser's environment: {@link BROWSER_ENV_KEYS}, {@link BROWSER_ENV_PREFIXES}, and any
+ *  non-denied keys named in `VEXA_BROWSER_ENV_ALLOW` (comma-separated), taken from `env`. */
 export function browserEnv(env: NodeJS.ProcessEnv = process.env): Record<string, string> {
   const out: Record<string, string> = {};
   for (const key of BROWSER_ENV_KEYS) {
     const value = env[key];
     if (typeof value === 'string') out[key] = value;
+  }
+  for (const [key, value] of Object.entries(env)) {
+    if (typeof value === 'string' && BROWSER_ENV_PREFIXES.some((p) => key.startsWith(p))) {
+      out[key] = value;
+    }
+  }
+  const extra = env.VEXA_BROWSER_ENV_ALLOW;
+  if (typeof extra === 'string' && extra.trim()) {
+    for (const raw of extra.split(',')) {
+      const key = raw.trim();
+      if (!key || BROWSER_ENV_DENY.has(key)) continue;
+      const value = env[key];
+      if (typeof value === 'string') out[key] = value;
+    }
   }
   return out;
 }

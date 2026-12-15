@@ -16,6 +16,7 @@ import {
 } from '@vexa/join';
 import type { BotStatus } from './contracts.js';
 import type { Invocation } from './config.js';
+import { extractMeetingTitle } from './meeting-title.js';
 import type { JoinDriver, JoinOutcome, JoinResult, JoinSignals } from './ports.js';
 
 /**
@@ -116,6 +117,8 @@ export function createBrowserJoinDriver(
   // return path, so the measurements have to be parked somewhere the orchestrator's catch can still
   // reach them. Closure state, not a field — the port stays a plain interface.
   let lastSignals: JoinSignals | undefined;
+  let detectedTitle: string | undefined;
+  let titleReported = false;
   return {
     async join(report): Promise<JoinResult> {
       const timer = createJoinTimer(now);
@@ -165,7 +168,12 @@ export function createBrowserJoinDriver(
         throw e;
       }
       if (r.admitted) {
-        await report('active');
+        detectedTitle = await extractMeetingTitle(page, platform);
+        if (detectedTitle) {
+          titleReported = true;
+          console.log(`[bot] detected meeting title: ${detectedTitle}`);
+        }
+        await report('active', detectedTitle ? { meeting_title: detectedTitle } : undefined);
         // Runs alongside the call: the menu control appears a few seconds after admission.
         if (wantsIncomingVideoOff(inv)) {
           void stopZoomIncomingVideo(page)
@@ -179,6 +187,7 @@ export function createBrowserJoinDriver(
       return { outcome, reason: detail, signals: signals({ detail }) };
     },
     lastSignals: () => lastSignals,
+    meetingTitle: () => (titleReported ? undefined : detectedTitle),
     async screenshot() {
       // The screen the join ended on (Meet's "You can't join this video call", the lobby, a 404).
       // Short bound: the terminal report waits for this, and a wedged page must not hold it.
@@ -195,6 +204,10 @@ export function createBrowserJoinDriver(
       return startGoogleRemovalMonitor(page, cb);
     },
     async leave(reason) {
+      if (!detectedTitle) {
+        detectedTitle = await extractMeetingTitle(page, platform, 1000);
+        if (detectedTitle) console.log(`[bot] detected meeting title before leave: ${detectedTitle}`);
+      }
       if (platform === 'teams') { await leaveMicrosoftTeams(page, undefined, reason); return; }
       if (platform === 'zoom')  { await leaveZoomMeeting(page, undefined, reason); return; }
       if (platform === 'jitsi') { await leaveJitsiMeeting(page, undefined, reason); return; }

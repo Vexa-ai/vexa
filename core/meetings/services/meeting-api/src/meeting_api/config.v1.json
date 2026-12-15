@@ -246,6 +246,20 @@
    ]
   },
   {
+   "key": "BOT_ACCOUNTS_VERIFY_INTERVAL_S",
+   "class": "defaulted",
+   "default": "900",
+   "description": "seconds between periodic bot-account session verification sweeps (0 disables)",
+   "targets": []
+  },
+  {
+   "key": "BOT_ACCOUNTS_VERIFY_STALE_S",
+   "class": "defaulted",
+   "default": "21600",
+   "description": "seconds before a verified bot-account session is considered stale and re-checked",
+   "targets": []
+  },
+  {
    "key": "BOT_AUTHENTICATED",
    "class": "defaulted",
    "default": "false",

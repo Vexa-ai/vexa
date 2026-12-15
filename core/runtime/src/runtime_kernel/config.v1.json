@@ -528,6 +528,60 @@
       ]
     },
     {
+      "key": "CLOAKBROWSER_FINGERPRINT_SEED",
+      "class": "defaulted",
+      "default": "(unset — random seed per launch)",
+      "description": "optional numeric CloakBrowser fingerprint seed forwarded to spawned meeting bots",
+      "targets": [
+        "compose"
+      ]
+    },
+    {
+      "key": "VEXA_BROWSER_EXECUTABLE_PATH",
+      "class": "defaulted",
+      "default": "(unset — image default or bundled Chromium)",
+      "description": "optional override path to the Chromium-compatible binary/wrapper forwarded to spawned meeting bots",
+      "targets": [
+        "compose"
+      ]
+    },
+    {
+      "key": "VEXA_BROWSER_STEALTH_MODE",
+      "class": "defaulted",
+      "default": "(unset — image default or js)",
+      "description": "optional anti-detection mode (js | native | none) forwarded to spawned meeting bots",
+      "targets": [
+        "compose"
+      ]
+    },
+    {
+      "key": "VEXA_BROWSER_ENV_ALLOW",
+      "class": "defaulted",
+      "default": "(unset — default browser env allowlist only)",
+      "description": "optional comma-separated extra env var names forwarded to the browser process inside spawned meeting bots",
+      "targets": [
+        "compose"
+      ]
+    },
+    {
+      "key": "CAMOU_CONFIG_1",
+      "class": "defaulted",
+      "default": "(unset — Camouwolf wrapper default Linux profile)",
+      "description": "optional Camouwolf JSON fingerprint config chunk 1 forwarded to spawned meeting bots",
+      "targets": [
+        "compose"
+      ]
+    },
+    {
+      "key": "CAMOU_CONFIG_2",
+      "class": "defaulted",
+      "default": "(unset)",
+      "description": "optional Camouwolf JSON fingerprint config chunk 2 forwarded to spawned meeting bots",
+      "targets": [
+        "compose"
+      ]
+    },
+    {
       "key": "BOT_STT_CONFIDENCE_FILTER",
       "class": "defaulted",
       "default": "(unset — the always-on low-confidence rule only)",

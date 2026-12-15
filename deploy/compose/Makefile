@@ -14,7 +14,7 @@ COMPOSE  = docker compose -p $(PROJECT) -f docker-compose.yml
 REPO_ROOT := $(abspath ../..)
 BOT_IMAGE ?= vexa/vexa-bot:dev
 
-.PHONY: stack-test stack-test-bot stack-test-mock stack-test-v010 provision-token up dev digest-audit down destroy help build ps logs bot bot-cloak _preflight _bot_check _creds_check _access _storage_note migrate-storage rotate-db-password
+.PHONY: stack-test stack-test-bot stack-test-mock stack-test-v010 provision-token up dev digest-audit down destroy help build ps logs bot bot-cloak bot-camouwolf _preflight _bot_check _creds_check _access _storage_note migrate-storage rotate-db-password
 
 ## provision-token — mint (idempotently) an API token on this deployment.
 ## Needs ADMIN_TOKEN (the stack admin secret). Prints ONLY the token, so it pipes into a command:
@@ -203,6 +203,17 @@ bot-cloak:
 	@echo "→ building vexa/vexa-bot:cloak via Compose cloak profile"
 	$(COMPOSE) --profile cloak build bot-cloak
 	@echo "✓ built vexa/vexa-bot:cloak — set BROWSER_IMAGE=vexa/vexa-bot:cloak and CLOAKBROWSER_LICENSE_KEY in .env"
+
+## bot-camouwolf — build the optional Camouwolf meeting bot image (`vexa/vexa-bot:camouwolf`) on top of
+## $(BOT_IMAGE) via the Compose `camouwolf` profile. Open-source anti-detect Chromium with no seat limit.
+bot-camouwolf:
+	@if ! docker image inspect "$(BOT_IMAGE)" >/dev/null 2>&1; then \
+	   echo "→ base image $(BOT_IMAGE) not found; building it first..."; \
+	   $(MAKE) --no-print-directory bot; \
+	 fi
+	@echo "→ building vexa/vexa-bot:camouwolf via Compose camouwolf profile"
+	$(COMPOSE) --profile camouwolf build bot-camouwolf
+	@echo "✓ built vexa/vexa-bot:camouwolf — set BROWSER_IMAGE=vexa/vexa-bot:camouwolf in .env"
 
 ## _bot_check — FAIL LOUD if the meeting bot image isn't built locally. The bot is built here, never
 ## pulled (the published vexaai/vexa-bot:dev is the old 0.10 line). Without this the failure was silent:

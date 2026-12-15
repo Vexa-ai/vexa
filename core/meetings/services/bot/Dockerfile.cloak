@@ -14,25 +14,59 @@
 ARG BASE_BOT_IMAGE=vexa/vexa-bot:dev
 FROM ${BASE_BOT_IMAGE}
 
-ARG CLOAKBROWSER_TARBALL=cloakbrowser-linux-arm64.tar.gz
+ARG TARGETARCH
+# Optional path relative to repo root (e.g. browser_binaries/cloakbrowser-linux-arm64.tar.gz).
+# When unset, auto-detects browser_binaries/cloakbrowser-linux-<arch>.tar.gz; if absent, downloads
+# from CLOAKBROWSER_DOWNLOAD_URL.
+ARG CLOAKBROWSER_TARBALL=
+ARG CLOAKBROWSER_DOWNLOAD_URL=
 
 USER root
 
-# Unpack operator-supplied CloakBrowser Linux archive (matches container arch).
-ADD ${CLOAKBROWSER_TARBALL} /opt/cloakbrowser/
-RUN chmod +x /opt/cloakbrowser/chrome /opt/cloakbrowser/chrome_crashpad_handler
+# Unpack local CloakBrowser archive from browser_binaries/ when present, otherwise download from
+# CLOAKBROWSER_DOWNLOAD_URL.
+RUN --mount=type=bind,source=.,target=/tmp/ctx,readonly \
+  bash -euo pipefail -c '\
+  case "${TARGETARCH}" in \
+    arm64) CB_ARCH="arm64" ;; \
+    amd64) CB_ARCH="x64" ;; \
+    *) echo "Unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
+  esac; \
+  ARCHIVE="cloakbrowser-linux-${CB_ARCH}.tar.gz"; \
+  LOCAL_PATH=""; \
+  if [ -n "${CLOAKBROWSER_TARBALL}" ]; then \
+    [ -f "/tmp/ctx/${CLOAKBROWSER_TARBALL}" ] || { echo "CLOAKBROWSER_TARBALL not found: ${CLOAKBROWSER_TARBALL}" >&2; exit 1; }; \
+    LOCAL_PATH="/tmp/ctx/${CLOAKBROWSER_TARBALL}"; \
+  elif [ -f "/tmp/ctx/browser_binaries/${ARCHIVE}" ]; then \
+    LOCAL_PATH="/tmp/ctx/browser_binaries/${ARCHIVE}"; \
+  fi; \
+  mkdir -p /opt/cloakbrowser; \
+  if [ -n "${LOCAL_PATH}" ]; then \
+    echo "[cloakbrowser] Using local archive: ${LOCAL_PATH#/tmp/ctx/}"; \
+    tar -xzf "${LOCAL_PATH}" -C /opt/cloakbrowser; \
+  elif [ -n "${CLOAKBROWSER_DOWNLOAD_URL}" ]; then \
+    echo "[cloakbrowser] Local archive not found in browser_binaries/; downloading from CLOAKBROWSER_DOWNLOAD_URL"; \
+    WORK_DIR="$(mktemp -d)"; \
+    trap "rm -rf \"${WORK_DIR}\"" EXIT; \
+    curl -fsSL -o "${WORK_DIR}/${ARCHIVE}" "${CLOAKBROWSER_DOWNLOAD_URL}"; \
+    tar -xzf "${WORK_DIR}/${ARCHIVE}" -C /opt/cloakbrowser; \
+  else \
+    echo "[cloakbrowser] No local archive at browser_binaries/${ARCHIVE} and CLOAKBROWSER_DOWNLOAD_URL is unset." >&2; \
+    exit 1; \
+  fi; \
+  chmod +x /opt/cloakbrowser/chrome /opt/cloakbrowser/chrome_crashpad_handler'
 
 # Re-register __playwright__binding__ across Chromium 158+ RenderDocument navigations
 # (resolves playwright-core dynamically — no hardcoded version path).
 COPY core/meetings/services/bot/cloakbrowser/patch-playwright-bindings.mjs /tmp/patch-playwright-bindings.mjs
 RUN node /tmp/patch-playwright-bindings.mjs && rm /tmp/patch-playwright-bindings.mjs
 
-# Replace Playwright's Chromium binary with the CloakBrowser wrapper script.
-COPY core/meetings/services/bot/cloakbrowser/chrome-wrapper.sh /tmp/chrome-wrapper.sh
-RUN bash -euo pipefail -c '\
-  CHROME_PATH=$(node -e "console.log(require(\"/app/core/meetings/modules/remote-browser/node_modules/playwright\").chromium.executablePath())"); \
-  mv "$CHROME_PATH" "${CHROME_PATH}.orig"; \
-  mv /tmp/chrome-wrapper.sh "$CHROME_PATH"; \
-  chmod +x "$CHROME_PATH"'
+# Install CloakBrowser wrapper and select it via Vexa's pluggable browser env vars
+# (no need to overwrite Playwright's bundled Chromium binary).
+COPY core/meetings/services/bot/cloakbrowser/chrome-wrapper.sh /opt/cloakbrowser/chrome-wrapper.sh
+RUN chmod +x /opt/cloakbrowser/chrome-wrapper.sh
+
+ENV VEXA_BROWSER_EXECUTABLE_PATH=/opt/cloakbrowser/chrome-wrapper.sh \
+    VEXA_BROWSER_STEALTH_MODE=native
 
 USER 10002:10002

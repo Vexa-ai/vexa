@@ -233,3 +233,48 @@ def test_no_publish_on_idempotent_replay(goldens):
     n_after_first = len(redis.published)
     client.post(ENDPOINT, json=goldens["completed-stopped"])  # redelivery
     assert len(redis.published) == n_after_first, "duplicate publish on idempotent replay"
+
+
+def test_lifecycle_meeting_title_populates_empty_title():
+    """Bot-detected meeting_title on active populates meetings.data.title when none is set."""
+    import asyncio
+
+    repo = InMemoryMeetingRepo()
+    m = asyncio.run(repo.create_meeting(user_id=1, platform="teams", native_meeting_id="t1", data={}))
+    asyncio.run(repo.create_session(meeting_id=m["id"], session_uid="sess-title-1"))
+    client = TestClient(create_app(open_callbacks=True, meeting_repo=repo))
+
+    assert client.post(ENDPOINT, json={"connection_id": "sess-title-1", "status": "joining"}).status_code == 200
+    r = client.post(
+        ENDPOINT,
+        json={"connection_id": "sess-title-1", "status": "active", "meeting_title": "Q3 Architecture Review"},
+    )
+    assert r.status_code == 200, r.text
+    stored = repo._meetings[m["id"]]["data"]
+    assert stored.get("title") == "Q3 Architecture Review"
+    assert "meeting_title" not in stored
+
+
+def test_lifecycle_meeting_title_does_not_overwrite_existing_title():
+    """A calendar or user-set meetings.data.title is never overwritten by the bot-detected title."""
+    import asyncio
+
+    repo = InMemoryMeetingRepo()
+    m = asyncio.run(
+        repo.create_meeting(
+            user_id=1, platform="teams", native_meeting_id="t2", data={"title": "My Calendar Title"}
+        )
+    )
+    asyncio.run(repo.create_session(meeting_id=m["id"], session_uid="sess-title-2"))
+    client = TestClient(create_app(open_callbacks=True, meeting_repo=repo))
+
+    assert client.post(ENDPOINT, json={"connection_id": "sess-title-2", "status": "joining"}).status_code == 200
+    r = client.post(
+        ENDPOINT,
+        json={"connection_id": "sess-title-2", "status": "active", "meeting_title": "Scraped Teams Title"},
+    )
+    assert r.status_code == 200, r.text
+    stored = repo._meetings[m["id"]]["data"]
+    assert stored.get("title") == "My Calendar Title"
+    assert "meeting_title" not in stored
+

@@ -488,6 +488,15 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
     // on a normal end; createLivePipeline.stop() is idempotent, and this also covers an early-exit
     // path that skipped the orchestrator's teardown. (#593)
     await pipeline.stop().catch(() => { /* best-effort */ });
+    // Close the browser immediately after the meeting pipeline stops (before tape upload) so
+    // cookies flush cleanly and CloakBrowser/Camouwolf exit well inside the SIGTERM grace window.
+    if (session) {
+      await session.close(
+        runExitCode !== 0
+          ? { skipWriteback: true, skipWritebackReason: `bot exited with code ${runExitCode}` }
+          : undefined,
+      ).catch(() => { /* best-effort */ });
+    }
     await signalRecorder?.close().catch(() => { /* best-effort */ });
     // The two teardown sidecars, written BEFORE the upload reads the directory. Both are
     // best-effort by construction: a diagnostic that can change how a meeting ended is worse than
@@ -500,13 +509,6 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
     // orchestrator already returned. Runs inside the 30s SIGTERM grace: one attempt, streamed, with
     // its own timeout, so a slow object store cannot ride the grace all the way to a SIGKILL.
     await uploadSignalTapes(signalRecorder, { inv });
-    if (session) {
-      await session.close(
-        runExitCode !== 0
-          ? { skipWriteback: true, skipWritebackReason: `bot exited with code ${runExitCode}` }
-          : undefined,
-      ).catch(() => { /* best-effort */ });
-    }
     // Quit the redis connections on teardown (best-effort — a quit failure must not change the
     // exit code; they may never have connected if redis was unreachable).
     await transcriptClient.quit().catch(() => { /* best-effort */ });

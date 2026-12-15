@@ -292,7 +292,9 @@ async function runVerify(cfg: BrowserSessionConfig, deps: BrowserSessionDeps): P
     deps.log(`[browser-session] verify failed: ${(e as Error)?.name ?? 'Error'}: ${(e as Error)?.message ?? ''}`);
     return 1;
   } finally {
+    const browser = typeof context?.browser === 'function' ? context.browser() : null;
     if (context) await context.close().catch(() => { /* best-effort */ });
+    if (browser) await browser.close().catch(() => { /* best-effort */ });
     removeProfileDir(profileDir);
   }
 }

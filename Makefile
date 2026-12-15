@@ -1,7 +1,7 @@
 # =============================================================================
 # Vexa open-core — top-level deploy entrypoint (Docker Compose)
 # =============================================================================
-.PHONY: all up dev down bot bot-cloak lite probe bank-profile login help
+.PHONY: all up dev down bot bot-cloak bot-camouwolf lite probe bank-profile login help
 
 SURFACE ?= compose
 
@@ -11,6 +11,7 @@ help:
 	@echo "  make dev   full stack built from THIS checkout, tagged :dev (contributors)"
 	@echo "  make bot   build the meeting bot from source into vexa/vexa-bot:dev (dev path)"
 	@echo "  make bot-cloak build the CloakBrowser meeting bot into vexa/vexa-bot:cloak (requires cloakbrowser tarball)"
+	@echo "  make bot-camouwolf build the Camouwolf meeting bot into vexa/vexa-bot:camouwolf (open-source, unlimited sessions)"
 	@echo "  make lite  single-container Vexa Lite from the published image"
 	@echo "  make probe full-journey smoke probe of a RUNNING install (SURFACE=compose|lite|helm)"
 	@echo "  make bank-profile the restricted reference environment, a release gate (IMAGE_TAG=<tag>; bbb-sized)"
@@ -31,6 +32,9 @@ bot:                 ## build the meeting bot from source → vexa/vexa-bot:dev 
 
 bot-cloak:           ## build the CloakBrowser meeting bot → vexa/vexa-bot:cloak (Compose `cloak` profile)
 	@$(MAKE) --no-print-directory -C deploy/compose bot-cloak
+
+bot-camouwolf:       ## build the Camouwolf meeting bot → vexa/vexa-bot:camouwolf (Compose `camouwolf` profile)
+	@$(MAKE) --no-print-directory -C deploy/compose bot-camouwolf
 
 probe:               ## full-journey smoke probe (spawn→…→stop + log sweep) of a running install — see deploy/$(SURFACE)/probe.sh
 	@./deploy/$(SURFACE)/probe.sh

@@ -308,6 +308,8 @@ class MeetingRecord:
     stop_requested: bool = False
     # Last transition's driver (rides the most recent status_change webhook).
     last_transition_source: Optional[TransitionSource] = None
+    # Transient meeting title carried on the current lifecycle event (scraped from the platform page).
+    meeting_title: Optional[str] = None
 
     @property
     def is_terminal(self) -> bool:
@@ -361,6 +363,8 @@ class MeetingRecord:
             d["stt_fault"] = dict(self.stt_fault)
         if self.transcript_gaps:
             d["transcript_gaps"] = [dict(g) for g in self.transcript_gaps]
+        if self.meeting_title:
+            d["meeting_title"] = self.meeting_title
         return d
 
 
@@ -618,6 +622,9 @@ class LifecycleSink:
             rec.exit_code = event["exit_code"]
         if event.get("error_details") is not None:
             rec.error_details = str(event["error_details"])
+        raw_title = event.get("meeting_title")
+        cleaned_title = " ".join(raw_title.split())[:200] if isinstance(raw_title, str) else ""
+        rec.meeting_title = cleaned_title or None
 
         if to is BotStatus.COMPLETED:
             rec.completion_reason = self._terminal_reason(rec, event)
