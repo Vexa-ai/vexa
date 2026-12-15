@@ -12,6 +12,8 @@
  */
 export { localAgreement, words, longestCommonWordPrefix, commonWordPrefix } from './local-agreement.js';
 export type { AgreementSegment, AgreementResult } from './local-agreement.js';
+export { LanguagePin } from './language-pin.js';
+export type { LanguageAnswer, LanguagePinOptions } from './language-pin.js';
 // Faithful shared copy of the Google Meet transcription window. Google Meet keeps its
 // pipeline-local implementation in this release; Teams imports this copy only after parity proof.
 export { GmeetCompatibleBuffer, rms as gmeetCompatibleRms } from './gmeet-compatible-buffer.js';

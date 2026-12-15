@@ -76,7 +76,7 @@ globalThis.fetch = (async (url: string, init: RequestInit & { body?: Buffer }) =
 
 const client = new TranscriptionClient({ serviceUrl: process.env.STT_URL!, apiToken: process.env.STT_TOKEN });
 const language = arg('language', 'en')!;
-const transcribe = (pcm: Float32Array, prompt?: string) => client.transcribe(pcm, language === 'auto' ? undefined : language, prompt);
+const transcribe = (pcm: Float32Array, prompt?: string, hint?: { language?: string }) => client.transcribe(pcm, language === 'auto' ? hint?.language : language, prompt);
 
 // ── the sink: what a viewer sees ───────────────────────────────────────────────────────────────────
 type Seg = { segment_id: string; speaker?: string; text: string; start?: number; end?: number; completed?: boolean; absolute_start_time?: string; absolute_end_time?: string };

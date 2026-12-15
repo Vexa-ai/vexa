@@ -1,5 +1,6 @@
 import {
   GmeetCompatibleBuffer,
+  LanguagePin,
   type GmeetCompatibleBufferConfig,
   type GmeetCompatibleSubmissionTrigger,
 } from '@vexa/transcribe-buffer';
@@ -43,6 +44,8 @@ export interface TeamsCsrcGmeetPipelineOptions {
       forced: boolean;
       trigger: 'scheduled' | 'forced' | 'buffer';
       bufferTrigger: GmeetCompatibleSubmissionTrigger;
+      /** The speaker's language, once its answers agree on one. The host decides whether to honour it. */
+      language?: string;
     },
   ) => Promise<TranscriptionResult>;
   onSegment: (segment: TeamsCsrcTranscriptSegment) => void;
@@ -182,6 +185,9 @@ export class TeamsCsrcGmeetPipeline {
   private rejectedOwnership = 0;
   private timeoutPromotions = 0;
 
+  /** Per transport track: the language its answers agree on. */
+  private readonly languages = new LanguagePin();
+
   constructor(private readonly options: TeamsCsrcGmeetPipelineOptions) {
     this.onsetGapMs = Math.max(0, options.onsetGapMs ?? 1000);
     this.lookbackMs = Math.max(0, options.lookbackMs ?? 600);
@@ -232,7 +238,8 @@ export class TeamsCsrcGmeetPipeline {
         try {
           const csrc = this.sourceToCsrc.get(sourceKey);
           if (csrc === undefined) throw new Error(`unknown CSRC source ${sourceKey}`);
-          const context = { csrc, sourceKey, forced: trigger === 'forced', trigger, bufferTrigger } as const;
+          const language = this.languages.hint(String(csrc));
+          const context = { csrc, sourceKey, forced: trigger === 'forced', trigger, bufferTrigger, ...(language ? { language } : {}) } as const;
           // Keep the window through an STT outage: retry with backoff while the lane runs, and back to
           // back during the final pass, which is bounded by finalPassMs.
           let result!: TranscriptionResult;
@@ -248,6 +255,7 @@ export class TeamsCsrcGmeetPipeline {
               await new Promise((r) => setTimeout(r, delay));
             }
           }
+          this.languages.observe(String(csrc), result, language !== undefined);
           this.contestSubmissions.push({
             sourceKey,
             segments: result.segments ?? [],

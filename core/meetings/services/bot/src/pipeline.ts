@@ -341,7 +341,7 @@ function createTeamsBotPipeline(
   const reportError = onError ?? ((error: unknown) => console.error(`[bot] pipeline(teams-csrc): ${String(error)}`));
 
   const transcriber = createTranscriber({
-    transcribe: (pcm, prompt) => transcribe(pcm, prompt),
+    transcribe: (pcm, prompt, context) => transcribe(pcm, prompt, context?.language ? { language: context.language } : undefined),
     // Give up a window inside the stop budget, so it is reported missing on the terminal event.
     finalPassMs: Math.max(0, stopBudgetMs - 5_000),
     selfName,
