@@ -451,14 +451,19 @@ export class SpeakerStreamManager {
 
   /** Does audio the speech gate never sent by itself still hold a voice: speechGateSec of it or more above
    *  twice the speaker's noise floor? The gate's own bar is four times the floor, so a phrase said quietly
-   *  in a noisy room falls between the two and is heard only as part of a longer request. */
-  quietVoice(speakerId: string, pcm: Float32Array): boolean {
-    if (this.speechGateSec <= 0) return false;   // no gate: everything was sent already
+   *  in a noisy room falls between the two and is heard only as part of a longer request.
+   *  Answers where the voice starts, in ms from the start of `pcm`; undefined when there is none. */
+  quietVoice(speakerId: string, pcm: Float32Array): number | undefined {
+    if (this.speechGateSec <= 0) return undefined;   // no gate: everything was sent already
     const bar = Math.max(this.silenceRmsThreshold, Math.min(2 * (this.noiseFloor.get(speakerId) ?? 0), 0.02));
     const step = 512;
-    let voiced = 0;
-    for (let i = 0; i + step <= pcm.length; i += step) if (rms(pcm.subarray(i, i + step)) >= bar) voiced += step;
-    return voiced / this.sampleRate >= this.speechGateSec;
+    let voiced = 0, first = 0;
+    for (let i = 0; i + step <= pcm.length; i += step) {
+      if (rms(pcm.subarray(i, i + step)) < bar) continue;
+      if (voiced === 0) first = i;
+      voiced += step;
+    }
+    return voiced / this.sampleRate >= this.speechGateSec ? (first / this.sampleRate) * 1000 : undefined;
   }
 
   /** Is room noise all this speaker still has waiting? A microphone that never goes silent keeps its

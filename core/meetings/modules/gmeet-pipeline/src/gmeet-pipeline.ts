@@ -223,9 +223,9 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
     // that follows it, or its words would reach no final.
     const heardTo = groupEnd.has(g.key) ? groupEnd.get(g.key)! + 300 : undefined;
     groupEnd.set(g.key, last.endMs);
-    const from = heardTo !== undefined && mgr.quietVoice(g.key, sliceAudio(g.key, heardTo, first.startMs - 300))
-      ? heardTo : first.startMs - 300;
-    const pcm = sliceAudio(g.key, from, last.endMs + 300);
+    const quietAt = heardTo === undefined ? undefined : mgr.quietVoice(g.key, sliceAudio(g.key, heardTo, first.startMs - 300));
+    const pcm = sliceAudio(g.key, quietAt === undefined ? first.startMs - 300 : heardTo!, last.endMs + 300);
+    const startMs = quietAt === undefined ? first.startMs : heardTo! + quietAt;
     // Trim what no later group needs (groups of one key run in order).
     const kept = (audio.get(g.key) ?? []).filter((x) => x.ts + x.pcm.length / 16 > last.endMs - 300);
     audio.set(g.key, kept);
@@ -244,8 +244,10 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
       if (!text || isHallucination(text, { voiced: true })) { promote(g, 'empty answer'); return; }
       g.settled = true; reconfirmed++;
       const name = chanName.get(g.key) ?? first.name;
-      opts.sink.segment(segOf(name, g.key, text, first.startMs, last.endMs, true, langOf(r?.language) ?? first.lang));
-      for (const f of g.frags.slice(1)) opts.sink.draft?.({ ...segOf(name, g.key, '', f.startMs, f.endMs, false, f.lang), confidence: 0 });
+      opts.sink.segment(segOf(name, g.key, text, startMs, last.endMs, true, langOf(r?.language) ?? first.lang));
+      // The segment replaces the first draft by its id, which comes from the start: a start that moved
+      // leaves that draft to be withdrawn like the others.
+      for (const f of startMs === first.startMs ? g.frags.slice(1) : g.frags) opts.sink.draft?.({ ...segOf(name, g.key, '', f.startMs, f.endMs, false, f.lang), confidence: 0 });
       lastReconfirmed.set(channelOf(g.key), text.slice(-200));
     } catch (e) {
       opts.onError?.(e);
