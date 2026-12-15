@@ -36,7 +36,7 @@ flowchart LR
   end
   transcription["transcription"]
   bot ==>|"audio -> tenant-hosted"| transcription
-  transcription["transcription"]
+  meeting_api ==>|"audio -> tenant-hosted"| transcription
   meeting_api ==>|"audio -> tenant-hosted"| transcription
   signal_model["signal model"]
   signals_service ==>|"transcript -> external-saas"| signal_model

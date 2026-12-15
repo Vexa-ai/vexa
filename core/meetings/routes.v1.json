@@ -225,6 +225,15 @@
       "shared": "refuse"
     },
     {
+      "method": "POST",
+      "path": "/meetings/upload",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
       "method": "DELETE",
       "path": "/meetings/{meeting_id}",
       "scopes": [
