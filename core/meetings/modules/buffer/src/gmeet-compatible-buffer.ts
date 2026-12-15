@@ -87,6 +87,11 @@ interface SpeakerBuffer {
    *  upsert-by-id replaces the pending row (rather than appending a new id and
    *  leaving the draft dangling). */
   pendingDraftStartMs: number;
+  /** Buffered-sample index the latest transcription request covered up to (its window end). */
+  submittedEndSample?: number;
+  /** Window end of the request whose text is `lastTranscript`. A turn-close flush publishes that text
+   *  as final only when it covers the buffered audio. */
+  lastTranscriptEndSample?: number;
 }
 
 export type GmeetCompatibleSubmissionTrigger =
@@ -463,6 +468,7 @@ export class GmeetCompatibleBuffer {
       buffer.lastTranscript = trimmed;
       buffer.confirmCount = 1;
     }
+    buffer.lastTranscriptEndSample = buffer.submittedEndSample;
 
     if (buffer.confirmCount >= this.confirmThreshold) {
       // CONFIRMED — emit and advance offset to Whisper's segment boundary.
@@ -583,14 +589,16 @@ export class GmeetCompatibleBuffer {
     // speaker's buffer start, which makes the speaker-mapper unable to attribute
     // carried words correctly. Direct submission preserves correct timing.
 
-    // Have transcript — emit and reset
-    if (buffer.lastTranscript) {
+    // Have a transcript of the whole window — emit and reset. Audio keeps arriving after a request is
+    // cut, so the last transcript can stop short of the turn's end; then the final submit below
+    // covers the whole window instead of the newer audio being dropped.
+    if (buffer.lastTranscript && this.lastTranscriptCoversBuffer(buffer)) {
       this.emitSegment(buffer, buffer.lastTranscript);
       this.fullReset(buffer);
       return;
     }
 
-    // Have audio but no transcript — final Whisper submit
+    // Have audio no transcript covers — final Whisper submit
     if (this.unconfirmedSamples(buffer) > 0) {
       if (buffer.inFlight) {
         // A draft request is in flight for the PRE-TRIM window. Discarding
@@ -602,8 +610,13 @@ export class GmeetCompatibleBuffer {
         return;
       }
       buffer.idleSubmitted = true;
-      this.log(`[SpeakerStreams] Flush-submit for "${buffer.speakerName}" (${unconfirmedSec.toFixed(1)}s audio, no transcript yet)`);
-      await this.submitBuffer(buffer, 'forced');
+      this.log(`[SpeakerStreams] Flush-submit for "${buffer.speakerName}" (${unconfirmedSec.toFixed(1)}s audio not covered by a transcript)`);
+      const submitted = await this.submitBuffer(buffer, 'forced');
+      if (!submitted && buffer.lastTranscript) {
+        // Near-silent window or a failed hand-off: no answer will come, so keep the text we have.
+        this.emitSegment(buffer, buffer.lastTranscript);
+        this.fullReset(buffer);
+      }
       return;
     }
 
@@ -749,6 +762,7 @@ export class GmeetCompatibleBuffer {
     }
 
     buffer.inFlight = true;
+    buffer.submittedEndSample = buffer.totalSamples;
     this.submitGeneration.set(buffer.speakerId, buffer.generation);
 
     try {
@@ -843,6 +857,7 @@ export class GmeetCompatibleBuffer {
 
     // Reset confirmation state for the next segment window
     buffer.lastTranscript = '';
+    buffer.lastTranscriptEndSample = undefined;
     buffer.confirmCount = 0;
     buffer.lastWords = [];
     buffer.windowStartMs = this.now();
@@ -887,7 +902,9 @@ export class GmeetCompatibleBuffer {
     }
     buffer.totalSamples = keep;
     if (buffer.confirmedSamples > keep) buffer.confirmedSamples = keep;
+    if (buffer.submittedEndSample !== undefined && buffer.submittedEndSample > keep) buffer.submittedEndSample = keep;
     buffer.lastTranscript = '';
+    buffer.lastTranscriptEndSample = undefined;
     buffer.confirmCount = 0;
     buffer.lastWords = [];
     this.log(`[SpeakerStreams] Boundary trim for "${buffer.speakerName}": dropped ${droppedSec.toFixed(2)}s past segmentation boundary`);
@@ -919,7 +936,17 @@ export class GmeetCompatibleBuffer {
 
     buffer.chunks = newChunks;
     buffer.totalSamples -= buffer.confirmedSamples;
+    // Sample indices shift with the trim; keep the request coverage marks on the same index base.
+    if (buffer.submittedEndSample !== undefined) buffer.submittedEndSample = Math.max(0, buffer.submittedEndSample - buffer.confirmedSamples);
+    if (buffer.lastTranscriptEndSample !== undefined) buffer.lastTranscriptEndSample = Math.max(0, buffer.lastTranscriptEndSample - buffer.confirmedSamples);
     buffer.confirmedSamples = 0;
+  }
+
+  /** Whether `lastTranscript` describes the buffered audio to within half a second of its end, the
+   *  same rule as Google Meet's buffer. */
+  private lastTranscriptCoversBuffer(buffer: SpeakerBuffer): boolean {
+    if (buffer.lastTranscriptEndSample === undefined) return true;
+    return buffer.lastTranscriptEndSample + Math.floor(this.sampleRate / 2) >= buffer.totalSamples;
   }
 
   /**
@@ -930,6 +957,7 @@ export class GmeetCompatibleBuffer {
     buffer.totalSamples = 0;
     buffer.confirmedSamples = 0;
     buffer.lastTranscript = '';
+    buffer.lastTranscriptEndSample = undefined;
     buffer.confirmCount = 0;
     buffer.lastWords = [];
     buffer.inFlight = false;
@@ -939,6 +967,7 @@ export class GmeetCompatibleBuffer {
     buffer.idleSubmitted = false;
     buffer.pendingFinal = false;
     buffer.carryForwardSamples = 0;
+    buffer.submittedEndSample = undefined;
     buffer.generation++;
   }
 }

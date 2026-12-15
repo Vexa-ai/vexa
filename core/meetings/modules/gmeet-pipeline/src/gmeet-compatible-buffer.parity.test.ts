@@ -162,6 +162,29 @@ async function closeWhileInflight(factory: Factory): Promise<{ ready: number[]; 
   return { ready, confirmed, accepted };
 }
 
+/** A turn that closes with audio newer than its last transcript must transcribe that audio, both with
+ *  no request in flight and with one in flight. */
+async function closeWithNewerAudio(factory: Factory, inFlight: boolean): Promise<{ ready: number[]; confirmed: string[] }> {
+  const manager = factory();
+  const ready: number[] = [];
+  const confirmed: string[] = [];
+  manager.onSegmentReady = (_id, _name, audio) => ready.push(audio.length);
+  manager.onSegmentConfirmed = (_id, _name, text) => confirmed.push(text);
+  manager.addSpeaker(SID, 'Continuous');
+  manager.feedAudio(SID, speech(2), 100_000);
+  await callPrivate(manager, 'trySubmit');
+  manager.handleTranscriptionResult(SID, 'the report is due', 2, [seg('the report is due', 0, 2)]);
+  manager.feedAudio(SID, speech(1.5), 102_000);
+  if (inFlight) await callPrivate(manager, 'trySubmit');
+  await manager.flushSpeaker(SID, true);
+  if (inFlight) manager.handleTranscriptionResult(SID, 'the report is due this', 3.5, [seg('the report is due this', 0, 3.5)]);
+  manager.handleTranscriptionResult(SID, 'the report is due this week', 3.5, [seg('the report is due this week', 0, 3.5)]);
+  manager.removeAll();
+  return { ready, confirmed };
+}
+const closeWithNewerAudioIdle = (factory: Factory) => closeWithNewerAudio(factory, false);
+const closeWithNewerAudioInFlight = (factory: Factory) => closeWithNewerAudio(factory, true);
+
 async function hardCap(factory: Factory): Promise<string[]> {
   const manager = factory();
   const confirmed: string[] = [];
@@ -193,11 +216,19 @@ for (const [name, scenario] of [
   ['near-silent submission gate', silenceGate],
   ['timestamped batch-input gap guard', timestampedInputGap],
   ['close-while-inflight final resubmit', closeWhileInflight],
+  ['close with audio newer than the last transcript', closeWithNewerAudioIdle],
+  ['close with newer audio and a request in flight', closeWithNewerAudioInFlight],
   ['30-second hard-cap fallback', hardCap],
 ] as const) {
   const actual = await scenario(source as never);
   const copied = await scenario(shared as never);
   check(`${name} parity`, JSON.stringify(copied) === JSON.stringify(actual), { actual, copied });
+}
+
+for (const scenario of [closeWithNewerAudioIdle, closeWithNewerAudioInFlight]) {
+  const closed = await scenario(shared);
+  check(`${scenario.name} keeps the end of the phrase`,
+    JSON.stringify(closed.confirmed) === JSON.stringify(['the report is due this week']), closed);
 }
 
 const local = await localAgreement(shared);
