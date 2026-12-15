@@ -449,6 +449,24 @@ export class SpeakerStreamManager {
     return true;
   }
 
+  /** Is room noise all this speaker still has waiting? A microphone that never goes silent keeps its
+   *  buffer non-empty (and may keep a request in flight) for as long as nobody speaks, so `isSettled`
+   *  alone never comes true there. The bar is the speech gate's: above the silence threshold and well
+   *  above the speaker's noise floor. */
+  onlyNoiseWaiting(speakerId: string): boolean {
+    const bar = this.voiceBar(speakerId);
+    for (const b of this.routes.values()) {
+      if (b.speakerId !== speakerId) continue;
+      if (b.retired || b.pendingFinal) return false;
+      let end = 0;
+      for (const chunk of b.chunks) {
+        end += chunk.length;
+        if (end > b.confirmedSamples && rms(chunk) >= bar) return false;
+      }
+    }
+    return true;
+  }
+
   addSpeaker(speakerId: string, speakerName: string, orderGroup?: string): void {
     if (this.buffers.has(speakerId)) return;
 
@@ -1252,13 +1270,18 @@ export class SpeakerStreamManager {
     }
   }
 
-  /** Does this window hold at least speechGateSec of audio clearly above the speaker's noise floor? */
-  private hasSpeech(speakerId: string, pcm: Float32Array): boolean {
-    if (this.speechGateSec <= 0) return true;
+  /** RMS level from which audio counts as this speaker's voice rather than room noise. */
+  private voiceBar(speakerId: string): number {
     const floor = this.noiseFloor.get(speakerId) ?? 0;
     // The bar never rises above 0.02 RMS: anything that loud is sent, so a long steady voice or tone
     // (no dips for the floor to follow) is never mistaken for room noise.
-    const bar = Math.max(this.silenceRmsThreshold, Math.min(4 * floor, 0.02));
+    return Math.max(this.silenceRmsThreshold, Math.min(4 * floor, 0.02));
+  }
+
+  /** Does this window hold at least speechGateSec of audio clearly above the speaker's noise floor? */
+  private hasSpeech(speakerId: string, pcm: Float32Array): boolean {
+    if (this.speechGateSec <= 0) return true;
+    const bar = this.voiceBar(speakerId);
     const step = 512;
     let voiced = 0;
     for (let i = 0; i + step <= pcm.length; i += step) if (rms(pcm.subarray(i, i + step)) >= bar) voiced += step;

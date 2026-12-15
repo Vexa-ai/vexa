@@ -261,7 +261,7 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
   const chanName = new Map<string, string>();
   const sweep = RECONFIRM_MS > 0 ? setInterval(() => {
     const now = Date.now();
-    for (const [key, g] of [...groups]) if (now - g.lastAt >= RECONFIRM_IDLE && mgr.isSettled(key)) closeGroup(key);
+    for (const [key, g] of [...groups]) if (now - g.lastAt >= RECONFIRM_IDLE && (mgr.isSettled(key) || mgr.onlyNoiseWaiting(key))) closeGroup(key);
   }, 250) : undefined;
   (sweep as { unref?: () => void } | undefined)?.unref?.();
 

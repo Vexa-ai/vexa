@@ -21,7 +21,7 @@ const FRAGS = ['AT&T Bell…', '…and IBM…', '…Watson…', 'Labs.'];
 
 function speech(n: number): Float32Array { const a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = 0.1 * Math.sin(i * 0.07) * (1 + 0.3 * Math.sin(i * 0.003)); return a; }
 
-async function run(opts: { pressure?: { backingOff(): boolean }; failReconfirm?: boolean }) {
+async function run(opts: { pressure?: { backingOff(): boolean }; failReconfirm?: boolean; noise?: number }) {
   const state = new Map<string, { text: string; completed: boolean }>();
   let firstDraftAt: number | undefined; const t0 = Date.now();
   const sink = {
@@ -48,13 +48,20 @@ async function run(opts: { pressure?: { backingOff(): boolean }; failReconfirm?:
   };
   const lane = createGmeetPipeline({ transcribe, sink, config: LOW, reconfirmSec: 10, reconfirmIdleMs: 800, reconfirmHoldMs: 1500,
     sttPressure: opts.pressure as never, onsetGapMs: 5000 });
+  const room = () => Float32Array.from({ length: FRAME }, () => (opts.noise ?? 0) * Math.sqrt(3) * (2 * Math.random() - 1));
   // ~4 s of speech in 4 bursts with 0.6 s pauses, fed in real time.
   let ts = Date.now();
   for (let b = 0; b < 4; b++) {
     for (let f = 0; f < Math.round(0.9 * SR / FRAME); f++) { lane.feedAudio(0, 'Alice', speech(FRAME), ts); ts += FRAME / SR * 1000; await sleep(FRAME / SR * 1000); }
-    for (let f = 0; f < Math.round(0.6 * SR / FRAME); f++) { lane.feedAudio(0, 'Alice', new Float32Array(FRAME), ts); ts += FRAME / SR * 1000; await sleep(FRAME / SR * 1000); }
+    for (let f = 0; f < Math.round(0.6 * SR / FRAME); f++) { lane.feedAudio(0, 'Alice', room(), ts); ts += FRAME / SR * 1000; await sleep(FRAME / SR * 1000); }
   }
-  await sleep(4000);                       // the pause: reconfirmation runs
+  // The pause: reconfirmation runs. With `noise`, the open microphone keeps sending room noise.
+  const pauseEnd = Date.now() + 4000;
+  while (opts.noise && Date.now() < pauseEnd) {
+    lane.feedAudio(0, 'Alice', room(), ts);
+    ts += FRAME / SR * 1000; await sleep(FRAME / SR * 1000);
+  }
+  await sleep(Math.max(0, pauseEnd - Date.now()));
   const before = new Map(state);
   await lane.dispose();
   return { state, before, firstDraftAt, calls, longCalls };
@@ -82,6 +89,11 @@ async function run(opts: { pressure?: { backingOff(): boolean }; failReconfirm?:
   const rows = [...r.state.values()];
   check('a failed reconfirmation confirms the drafts as they are (never dropped)',
     rows.length >= 2 && rows.every((s) => s.completed) && rows.some((s) => s.text === 'Labs.'), JSON.stringify(rows));
+}
+for (const noise of [0.0015, 0.004]) {
+  const r = await run({ noise });
+  const first = [...r.before.values()].find((s) => s.text === FULL);
+  check(`room noise (RMS ${noise}) after the speech does not hold the confirmed segment back`, first?.completed === true, JSON.stringify([...r.before.values()]));
 }
 if (failed) { console.error(`\n❌ reconfirm: ${failed} check(s) FAILED.`); process.exit(1); }
 console.log('✅ reconfirm: drafts show fast, one reconfirmed segment replaces them, back-pressure and faults never lose words');
