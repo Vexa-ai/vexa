@@ -449,6 +449,18 @@ export class SpeakerStreamManager {
     return true;
   }
 
+  /** Does audio the speech gate never sent by itself still hold a voice: speechGateSec of it or more above
+   *  twice the speaker's noise floor? The gate's own bar is four times the floor, so a phrase said quietly
+   *  in a noisy room falls between the two and is heard only as part of a longer request. */
+  quietVoice(speakerId: string, pcm: Float32Array): boolean {
+    if (this.speechGateSec <= 0) return false;   // no gate: everything was sent already
+    const bar = Math.max(this.silenceRmsThreshold, Math.min(2 * (this.noiseFloor.get(speakerId) ?? 0), 0.02));
+    const step = 512;
+    let voiced = 0;
+    for (let i = 0; i + step <= pcm.length; i += step) if (rms(pcm.subarray(i, i + step)) >= bar) voiced += step;
+    return voiced / this.sampleRate >= this.speechGateSec;
+  }
+
   /** Is room noise all this speaker still has waiting? A microphone that never goes silent keeps its
    *  buffer non-empty (and may keep a request in flight) for as long as nobody speaks, so `isSettled`
    *  alone never comes true there. The bar is the speech gate's: above the silence threshold and well

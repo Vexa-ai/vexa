@@ -195,6 +195,8 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
   const groups = new Map<string, Group>();
   /** Per stream key: the frames it was fed (capture time), kept only as long as a group may need them. */
   const audio = new Map<string, { ts: number; pcm: Float32Array }[]>();
+  /** Per stream key: where the last group sent for reconfirmation ended. Freed with its audio. */
+  const groupEnd = new Map<string, number>();
   const pending = new Set<Group>();          // groups whose reconfirmation is in flight
   const heldIds = new Set<string>();         // draft ids awaiting reconfirmation
   let reconfirmCalls = 0, reconfirmed = 0, promoted = 0;
@@ -217,7 +219,13 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
   };
   const reconfirm = async (g: Group): Promise<void> => {
     const first = g.frags[0], last = g.frags[g.frags.length - 1];
-    const pcm = sliceAudio(g.key, first.startMs - 300, last.endMs + 300);
+    // A quiet phrase between two groups was never sent by itself (the speech gate): it goes with the group
+    // that follows it, or its words would reach no final.
+    const heardTo = groupEnd.has(g.key) ? groupEnd.get(g.key)! + 300 : undefined;
+    groupEnd.set(g.key, last.endMs);
+    const from = heardTo !== undefined && mgr.quietVoice(g.key, sliceAudio(g.key, heardTo, first.startMs - 300))
+      ? heardTo : first.startMs - 300;
+    const pcm = sliceAudio(g.key, from, last.endMs + 300);
     // Trim what no later group needs (groups of one key run in order).
     const kept = (audio.get(g.key) ?? []).filter((x) => x.ts + x.pcm.length / 16 > last.endMs - 300);
     audio.set(g.key, kept);
@@ -297,7 +305,7 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
       if (mgr.isSettled(key) || Date.now() - closedAt > SETTLE_CAP) {
         closeGroup(key);
         mgr.removeSpeaker(key);
-        const t2 = setTimeout(() => { if (![...pending].some((g) => g.key === key) && !groups.has(key)) audio.delete(key); }, RECONFIRM_HOLD + 120_000);
+        const t2 = setTimeout(() => { if (![...pending].some((g) => g.key === key) && !groups.has(key)) { audio.delete(key); groupEnd.delete(key); } }, RECONFIRM_HOLD + 120_000);
         (t2 as { unref?: () => void }).unref?.();
         return;
       }

@@ -95,5 +95,35 @@ for (const noise of [0.0015, 0.004]) {
   const first = [...r.before.values()].find((s) => s.text === FULL);
   check(`room noise (RMS ${noise}) after the speech does not hold the confirmed segment back`, first?.completed === true, JSON.stringify([...r.before.values()]));
 }
+{
+  // Loud, quiet, loud in a noisy room: the quiet phrase (about 10 dB over the noise) is under the speech
+  // gate's bar, so it is never sent alone. Its words must still reach a final, once.
+  const finals = new Map<string, string>(); let answers = 0;
+  const level = (pcm: Float32Array, i: number) => { let s = 0; for (let k = i; k < i + 512; k++) s += pcm[k] * pcm[k]; return Math.sqrt(s / 512); };
+  const transcribe = async (pcm: Float32Array) => {
+    await sleep(40);
+    let quiet = 0;
+    for (let i = 0; i + 512 <= pcm.length; i += 512) { const l = level(pcm, i); if (l > 0.0045 && l < 0.012) quiet += 512; }
+    const text = `Answer number ${++answers} with loud words${quiet >= SR ? ' and the quiet words' : ''}.`;   // never the same twice
+    return { text, language: 'en', duration: pcm.length / SR, segments: [{ start: 0, end: pcm.length / SR, text }] } as never;
+  };
+  const lane = createGmeetPipeline({ transcribe, config: LOW, reconfirmSec: 10, reconfirmIdleMs: 1500, reconfirmHoldMs: 1500, onsetGapMs: 60_000,
+    sink: { segment(s: TranscriptSegment) { finals.set(s.segment_id, s.text); }, draft() {}, finalize() {} } });
+  let ts = Date.now();
+  const play = async (sec: number, voice?: (n: number) => Float32Array) => {
+    for (let f = 0; f < Math.round(sec * SR / FRAME); f++) {
+      const a = voice ? voice(FRAME) : new Float32Array(FRAME);
+      for (let i = 0; i < FRAME; i++) a[i] += 0.002 * Math.sqrt(3) * (2 * Math.random() - 1);
+      lane.feedAudio(0, 'Alice', a, ts); ts += FRAME / SR * 1000; await sleep(FRAME / SR * 1000);
+    }
+  };
+  await play(1); await play(2, speech); await play(4);
+  const early = finals.size;
+  await play(2, (n) => speech(n).map((x) => x * 0.085)); await play(1.5); await play(2, speech); await play(4);
+  const before = [...finals.values()];
+  await lane.dispose();
+  check('a loud phrase is confirmed during the noisy pause after it', early === 1, String(early));
+  check('a quiet phrase between two loud ones reaches a final, once', before.filter((t) => t.includes('quiet words')).length === 1, JSON.stringify(before));
+}
 if (failed) { console.error(`\n❌ reconfirm: ${failed} check(s) FAILED.`); process.exit(1); }
 console.log('✅ reconfirm: drafts show fast, one reconfirmed segment replaces them, back-pressure and faults never lose words');
