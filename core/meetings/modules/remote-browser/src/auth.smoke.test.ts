@@ -87,6 +87,22 @@ async function decisionMatrix() {
   r = await validateLoggedIn(makePage(accountUrl, [{ name: goodCookie, value: '' }]), google);
   check(r.loggedIn === false, `expected loggedIn=false for empty-value auth cookie; got ${r.detail}`);
 
+  // (e) Teams: ESTSAUTHLIGHT alone, expired cookie, or in-page signed-out banner → not loggedIn
+  const teamsUrl = 'https://teams.microsoft.com/v2/';
+  r = await validateLoggedIn(makePage(teamsUrl, [{ name: 'ESTSAUTHLIGHT', value: 'x' }]), 'teams');
+  check(r.loggedIn === false, `expected loggedIn=false for ESTSAUTHLIGHT-only on Teams; got ${r.detail}`);
+
+  const expiredPage = makePage(teamsUrl, [{ name: 'ESTSAUTHPERSISTENT', value: 'x', expires: 1 } as any]);
+  r = await validateLoggedIn(expiredPage, 'teams');
+  check(r.loggedIn === false, `expected loggedIn=false for expired Teams cookie; got ${r.detail}`);
+
+  const reauthPage = {
+    ...makePage(teamsUrl, [{ name: 'ESTSAUTHPERSISTENT', value: 'x' }]),
+    async evaluate() { return 'signed_out'; },
+  } as any;
+  r = await validateLoggedIn(reauthPage, 'teams');
+  check(r.loggedIn === false, `expected loggedIn=false when Teams v2 shows in-page re-auth banner; got ${r.detail}`);
+
   // sanity: every platform has a login URL + at least one auth cookie defined
   for (const p of ['zoom', 'google', 'teams'] as AuthPlatform[]) {
     check(!!AUTH_LOGIN_URLS[p], `AUTH_LOGIN_URLS missing ${p}`);

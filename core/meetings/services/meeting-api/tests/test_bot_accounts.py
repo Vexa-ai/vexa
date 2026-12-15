@@ -144,7 +144,7 @@ def test_opening_a_session_spawns_a_signin_workload(rig):
     assert len(body["vnc_password"]) == 8
     spec = rig.runtime.specs[-1]
     assert spec["profile"] == "meeting-bot" and spec["workloadId"] == f"bs-{sid}"
-    assert set(spec["env"]) == {"VEXA_BROWSER_SESSION"}  # no BOT_CONFIG
+    assert set(spec["env"]) == {"VEXA_BROWSER_SESSION", "CLOAKBROWSER_FINGERPRINT_SEED"}  # no BOT_CONFIG
     env = rig.last_env()
     assert env["mode"] == "signin" and env["platform"] == "google" and env["session_id"] == sid
     assert env["vnc_password"] == body["vnc_password"]
@@ -394,6 +394,39 @@ def test_verify_refusals(rig):
     assert rig.client.post(f"/bot-accounts/{theirs['id']}/verify", headers=rig.as_(OWNER)).status_code == 404
     assert rig.client.post(f"/bot-accounts/{company['id']}/verify", headers=rig.as_(OWNER)).status_code == 403
     assert rig.client.post(f"/bot-accounts/{'c' * 32}/verify", headers=rig.as_(OWNER)).status_code == 404
+
+
+def test_fingerprint_seed_is_deterministic_per_user_and_platform(rig):
+    from meeting_api.bot_accounts.service import fingerprint_seed_for
+
+    s_owner = fingerprint_seed_for(f"user:{OWNER}", "microsoft")
+    s_other = fingerprint_seed_for(f"user:{OTHER}", "microsoft")
+    assert s_owner.isdigit() and 10000 <= int(s_owner) <= 99999
+    assert s_owner == fingerprint_seed_for(f"user:{OWNER}", "microsoft")
+    assert s_owner != s_other
+
+    # Both signin and verify workloads carry the same per-user seed.
+    rig.open(platform="microsoft")
+    assert rig.runtime.specs[-1]["env"]["CLOAKBROWSER_FINGERPRINT_SEED"] == s_owner
+    acct = rig.seed(f"user:{OWNER}", platform="microsoft")
+    assert rig.client.post(f"/bot-accounts/{acct['id']}/verify", headers=rig.as_(OWNER)).status_code == 202
+    assert rig.runtime.specs[-1]["env"]["CLOAKBROWSER_FINGERPRINT_SEED"] == s_owner
+
+
+def test_periodic_verify_checks_stale_accounts_when_idle(rig):
+    import asyncio
+
+    stale = rig.seed(f"user:{OWNER}", platform="microsoft")
+    rig.broker.accounts[stale["id"]]["verified_at"] = "2020-01-01T00:00:00Z"
+    # Skipped while a meeting bot is active.
+    assert asyncio.run(rig.ba.verify_stale_accounts(
+        [f"user:{OWNER}"], stale_after_s=3600, active_bot_count=1,
+    )) == 0
+    # Runs once idle and spawns a verify workload with the owner's seed.
+    assert asyncio.run(rig.ba.verify_stale_accounts(
+        [f"user:{OWNER}"], stale_after_s=3600, active_bot_count=0,
+    )) == 1
+    assert rig.last_env()["mode"] == "verify"
 
 
 # ── the live view ────────────────────────────────────────────────────────────────────────────────

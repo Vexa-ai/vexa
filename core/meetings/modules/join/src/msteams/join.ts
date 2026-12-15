@@ -22,8 +22,24 @@ import {
   redactUrl,
 } from "./auth-redirect";
 import { TeamsPreJoinBlockedError, teamsDisplayNameDisallowedChars } from "./prejoin-blocked";
+import { AdmissionError } from "../shared/admission";
 import { checkUiLocale } from "../shared/ui-locale";
 import { rethrowRedacted } from '../shared/url-redaction';
+
+const TEAMS_SIGNED_OUT_RE =
+  /we need you to sign in again|sign in to join the meeting|to join this teams meeting, you need to be signed in/i;
+
+/** Detect Teams v2's in-page signed-out banner/modal (e.g. after Entra ID AADSTS50058).
+ *  Teams v2 stays on https://teams.microsoft.com/v2/ instead of redirecting to login.microsoftonline.com. */
+export async function isTeamsSignedOutPromptVisible(page: Page): Promise<boolean> {
+  if (typeof (page as any).evaluate !== "function") return false;
+  try {
+    const text = await page.evaluate(() => ((document.body && document.body.innerText) || "").slice(0, 4000));
+    return typeof text === "string" && TEAMS_SIGNED_OUT_RE.test(text.replace(/\s+/g, " "));
+  } catch {
+    return false;
+  }
+}
 
 // NOTE vs the monolith: the WebRTC remote-audio hook and the voice-agent
 // virtual-camera flow are RECORDING/HOST concerns and stay outside this brick.
@@ -68,6 +84,7 @@ async function waitForTeamsPreJoinReadiness(
   page: Page,
   timeoutMs: number,
   requestedHost: string | null,
+  authenticated = false,
 ): Promise<boolean> {
   const start = Date.now();
   let mediaWarmupAttempted = false;
@@ -75,7 +92,21 @@ async function waitForTeamsPreJoinReadiness(
   let continueWithoutMediaClickAttempts = 0;
 
   while (Date.now() - start < timeoutMs) {
-    if (isMicrosoftLoginUrl(page.url())) throw authRedirectError(page.url());
+    if (isMicrosoftLoginUrl(page.url())) {
+      if (authenticated) {
+        throw new AdmissionError(
+          "auth_session_missing",
+          `Teams browser profile is signed out (redirected to ${redactUrl(page.url())}) — re-authenticate the bot account and retry.`,
+        );
+      }
+      throw authRedirectError(page.url());
+    }
+    if (authenticated && await isTeamsSignedOutPromptVisible(page)) {
+      throw new AdmissionError(
+        "auth_session_missing",
+        `Teams browser profile is signed out (in-page sign-in prompt on ${redactUrl(page.url())}) — re-authenticate the bot account and retry.`,
+      );
+    }
 
     // v0.10.5 — "Continue without audio or video" confirmation modal.
     // Teams renders this BEFORE the prejoin name input when Chromium's
@@ -231,7 +262,15 @@ export async function joinMicrosoftTeams(
   // Step 1b: the navigation landed somewhere. If that somewhere is the Microsoft sign-in host,
   // stop here — every step below hunts for pre-join controls that a sign-in page does not have,
   // and each one of them "succeeds" quietly by continuing.
-  if (isMicrosoftLoginUrl(page.url())) throw authRedirectError(page.url());
+  if (isMicrosoftLoginUrl(page.url())) {
+    if (botConfig.authenticated) {
+      throw new AdmissionError(
+        "auth_session_missing",
+        `Teams browser profile is signed out (redirected to ${redactUrl(page.url())}) — re-authenticate the bot account and retry.`,
+      );
+    }
+    throw authRedirectError(page.url());
+  }
   await checkUiLocale(page, "teams", "pre-join");
   const requestedHost = meetingOriginHost(meetingUrl);
 
@@ -248,7 +287,7 @@ export async function joinMicrosoftTeams(
   }
 
   log("Step 2.5: Waiting for Teams pre-join controls...");
-  await waitForTeamsPreJoinReadiness(page, 45000, requestedHost);
+  await waitForTeamsPreJoinReadiness(page, 45000, requestedHost, Boolean(botConfig.authenticated));
 
   // NOTE: Steps 3-5 configure the pre-join screen BEFORE clicking "Join now".
   // The pre-join screen shows camera toggle, name input, and audio settings.

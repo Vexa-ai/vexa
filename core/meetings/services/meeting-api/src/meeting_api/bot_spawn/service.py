@@ -1032,10 +1032,14 @@ async def request_bot(
     await repo.create_session(meeting_id=meeting_id, session_uid=connection_id)
 
     # 6. Spawn over runtime.v1.
+    from ..bot_accounts.service import MEETING_PLATFORM_ACCOUNT, fingerprint_seed_for
+    fp_owner = bot_account["owner"] if bot_account else f"user:{user_id}"
+    fp_platform = bot_account["platform"] if bot_account else MEETING_PLATFORM_ACCOUNT.get(platform, platform)
     spec = build_workload_spec(
         workload_id=f"mtg-{meeting_id}-{connection_id[:8]}",
         invocation=invocation,
         callback_url=f"{meeting_api_url}/runtime/callback",
+        extra_env={"CLOAKBROWSER_FINGERPRINT_SEED": fingerprint_seed_for(fp_owner, fp_platform)},
         avoid_nodes=avoid_nodes,
     )
     try:

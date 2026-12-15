@@ -12,6 +12,7 @@ Nothing here logs a token, a cookie or a profile byte.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -78,6 +79,18 @@ def parse_signin_extra_hosts(raw: Optional[str]) -> tuple:
 
 def userdata_key(account_id: str) -> str:
     return f"{USERDATA_KEY_PREFIX}{account_id}"
+
+
+def fingerprint_seed_for(owner: str, platform: str) -> str:
+    """Deterministic 5-digit CloakBrowser fingerprint seed derived from the invoking owner and platform.
+
+    Same user + platform gets the same browser fingerprint across signin, verify, and meeting joins
+    (preventing Entra ID / Google fingerprint-hopping risk triggers), while different users get
+    distinct seeds automatically with no manual env configuration.
+    """
+    digest = hashlib.sha256(f"cloakbrowser-fp:{owner}:{platform}".encode("utf-8")).digest()
+    seed = 10000 + (int.from_bytes(digest[:4], "big") % 90000)
+    return str(seed)
 
 
 class BotAccountRefused(Exception):
@@ -173,14 +186,24 @@ class BotAccounts:
                       span="bot_accounts", fields={"workload_id": workload_id, "why": why,
                                                    "error": type(e).__name__})
 
-    async def _spawn(self, workload_id: str, env_payload: dict, *, lifetime_s: int) -> None:
+    async def _spawn(
+        self,
+        workload_id: str,
+        env_payload: dict,
+        *,
+        lifetime_s: int,
+        extra_env: Optional[dict[str, str]] = None,
+    ) -> None:
         from ..bot_spawn.invocation import conforms_workload_spec
         from ..bot_spawn.ports import QuotaExceeded
 
+        env = {"VEXA_BROWSER_SESSION": json.dumps(env_payload, separators=(",", ":"))}
+        if extra_env:
+            env.update({k: str(v) for k, v in extra_env.items()})
         spec = {
             "workloadId": workload_id,
             "profile": "meeting-bot",
-            "env": {"VEXA_BROWSER_SESSION": json.dumps(env_payload, separators=(",", ":"))},
+            "env": env,
             "maxLifetimeSec": int(lifetime_s),
         }
         conforms_workload_spec(spec)
@@ -274,7 +297,12 @@ class BotAccounts:
         if extra_hosts:
             env_payload["extra_hosts"] = extra_hosts
         try:
-            await self._spawn(workload_id, env_payload, lifetime_s=ttl)
+            await self._spawn(
+                workload_id,
+                env_payload,
+                lifetime_s=ttl,
+                extra_env={"CLOAKBROWSER_FINGERPRINT_SEED": fingerprint_seed_for(owner, platform)},
+            )
         except BotAccountRefused as e:
             record.update(status="failed", detail=str(e.detail))
             await self.store.save("session", session_id, record, ttl_s=ttl)
@@ -394,14 +422,8 @@ class BotAccounts:
         return {"account_id": stored.get("id", account_id), "files": len(files)}, rec.get("workload_id")
 
     # ── verify ────────────────────────────────────────────────────────────────────────────────
-    async def verify(self, user_id: int, account_id: str) -> dict:
-        account, _ = await self._get_account(account_id, actor=owner_of(user_id))
-        if not self._visible(account, user_id):
-            raise BotAccountRefused(404, "no such bot account")
-        if account["owner"] == "company":
-            roles = await self.admin.roles(user_id)
-            if not usable(account, user_id=user_id, policy=self.policy(), roles=roles):
-                raise BotAccountRefused(403, "this company bot account is not available to you")
+    async def _start_verify(self, account: dict, *, user_id: int) -> dict:
+        account_id = account["id"]
         now = self.clock()
         timeout = self.settings.check_timeout_s
         ttl = timeout + S.RECORD_MARGIN_S
@@ -423,7 +445,12 @@ class BotAccounts:
             "timeout_ms": timeout * 1000,
         }
         try:
-            await self._spawn(workload_id, env_payload, lifetime_s=ttl)
+            await self._spawn(
+                workload_id,
+                env_payload,
+                lifetime_s=ttl,
+                extra_env={"CLOAKBROWSER_FINGERPRINT_SEED": fingerprint_seed_for(account["owner"], account["platform"])},
+            )
         except BotAccountRefused:
             rec.update(status="failed")
             await self.store.save("check", check_id, rec, ttl_s=ttl)
@@ -432,6 +459,61 @@ class BotAccounts:
         log_event("bot_account_check_started", audience="user", span="bot_accounts", user_id=user_id,
                   fields={"account_id": account_id, "check_id": check_id})
         return {"account_id": account_id, "check_id": check_id, "status": "checking"}
+
+    async def verify(self, user_id: int, account_id: str) -> dict:
+        account, _ = await self._get_account(account_id, actor=owner_of(user_id))
+        if not self._visible(account, user_id):
+            raise BotAccountRefused(404, "no such bot account")
+        if account["owner"] == "company":
+            roles = await self.admin.roles(user_id)
+            if not usable(account, user_id=user_id, policy=self.policy(), roles=roles):
+                raise BotAccountRefused(403, "this company bot account is not available to you")
+        return await self._start_verify(account, user_id=user_id)
+
+    async def verify_stale_accounts(
+        self,
+        owners: list[str],
+        *,
+        stale_after_s: float = 21600.0,
+        active_bot_count: int = 0,
+    ) -> int:
+        """Periodically verify at most one stale ``state=ok`` bot account when no meeting bot is active.
+
+        Respects single-seat browser limits and avoids contending with live meetings; when a check
+        finds an expired session, ``check_result`` marks the account ``signed_out`` before the next
+        meeting starts.
+        """
+        if self.broker is None or not owners or active_bot_count > 0:
+            return 0
+        try:
+            accounts = await self.broker.list(owners, actor="meeting-api")
+        except BrokerError as e:
+            log_event("bot_account_periodic_list_failed", audience="system", level="warning",
+                      span="bot_accounts", fields={"error": str(e)})
+            return 0
+        now = self.clock()
+        candidates: list[tuple[float, dict]] = []
+        for account in accounts:
+            if account.get("state") != "ok":
+                continue
+            raw_ts = account.get("verified_at") or account.get("updated_at") or account.get("created_at") or ""
+            try:
+                ts = datetime.fromisoformat(raw_ts.replace("Z", "+00:00")).timestamp() if raw_ts else 0.0
+            except ValueError:
+                ts = 0.0
+            if now - ts >= stale_after_s:
+                candidates.append((ts, account))
+        if not candidates:
+            return 0
+        candidates.sort(key=lambda pair: pair[0])
+        _oldest_ts, target = candidates[0]
+        try:
+            await self._start_verify(target, user_id=0)
+            return 1
+        except BotAccountRefused as e:
+            log_event("bot_account_periodic_check_failed", audience="system", level="warning",
+                      span="bot_accounts", fields={"account_id": target.get("id"), "detail": str(e.detail)})
+            return 0
 
     async def _open_check(self, check_id: str, token: str) -> dict:
         self._require()

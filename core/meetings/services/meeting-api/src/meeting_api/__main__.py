@@ -548,6 +548,38 @@ def _attach_background_loops(
                 log.exception("bot-accounts reaper failed")
             await asyncio.sleep(interval)
 
+    async def _bot_accounts_verify_loop() -> None:
+        interval = float(os.getenv("BOT_ACCOUNTS_VERIFY_INTERVAL_S", "900"))
+        stale_s = float(os.getenv("BOT_ACCOUNTS_VERIFY_STALE_S", "21600"))
+        if interval <= 0 or session_factory is None:
+            log.info("bot-accounts periodic verify disabled (BOT_ACCOUNTS_VERIFY_INTERVAL_S=%s)", interval)
+            return
+        from sqlalchemy import text as _sa_text
+        # Delay the first sweep briefly after boot so startup settles before spawning a check container.
+        await asyncio.sleep(min(60.0, interval))
+        while True:
+            try:
+                async def _tick() -> None:
+                    async with session_factory() as db:
+                        user_rows = (await db.execute(_sa_text("SELECT id FROM users"))).scalars().all()
+                        active_count = (await db.execute(_sa_text(
+                            "SELECT COUNT(*) FROM meetings "
+                            "WHERE status IN ('requested', 'joining', 'awaiting_admission', 'active', 'stopping')"
+                        ))).scalar() or 0
+                    owners = ["company", *[f"user:{uid}" for uid in user_rows]]
+                    started = await bot_accounts.verify_stale_accounts(
+                        owners, stale_after_s=stale_s, active_bot_count=int(active_count),
+                    )
+                    if started:
+                        log.info("started %d periodic bot-account verification check(s)", started)
+
+                await _guarded("bot-accounts-verify", _tick)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("bot-accounts periodic verify failed")
+            await asyncio.sleep(interval)
+
     async def _bot_redis_restore_loop() -> None:
         # Redis keeps no ACL user across a restart; a live bot's user is defined again from the index
         # (the password is derived, so the bot's own URL is valid again unchanged).
@@ -989,7 +1021,8 @@ def _attach_background_loops(
             asyncio.create_task(_signal_tape_janitor_loop(), name="signal-tape-janitor"),
             *([asyncio.create_task(_bot_redis_restore_loop(), name="bot-redis-restore")]
               if bot_redis is not None else []),
-            *([asyncio.create_task(_bot_accounts_reaper_loop(), name="bot-accounts-reaper")]
+            *([asyncio.create_task(_bot_accounts_reaper_loop(), name="bot-accounts-reaper"),
+               asyncio.create_task(_bot_accounts_verify_loop(), name="bot-accounts-verify")]
               if bot_accounts_live else []),
             asyncio.create_task(_ensure_fts_index_once(), name="ensure-fts-index"),
         ]

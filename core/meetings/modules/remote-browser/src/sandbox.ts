@@ -27,7 +27,7 @@ export const BROWSER_ENV_KEYS: readonly string[] = [
   'DISPLAY', 'XAUTHORITY', 'XDG_RUNTIME_DIR', 'PULSE_SERVER', 'PULSE_SINK', 'PULSE_SOURCE',
   'FONTCONFIG_FILE', 'FONTCONFIG_PATH',
   'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy',
-  'CLOAKBROWSER_LICENSE_KEY',
+  'CLOAKBROWSER_LICENSE_KEY', 'CLOAKBROWSER_FINGERPRINT_SEED',
 ];
 
 /** The browser's environment: only {@link BROWSER_ENV_KEYS}, taken from `env`. */

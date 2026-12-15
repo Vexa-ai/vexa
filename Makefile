@@ -39,7 +39,7 @@ bank-profile:        ## bank-ready gate: kind + Calico + PSA restricted/restrict
 	@./deploy/bank-profile/run.sh all
 
 login:               ## provision an authenticated-bot session — sign in once, persist it (docs: /authenticated-bots)
-	@pnpm --filter @vexa/remote-browser login
+	@pnpm --filter @vexa/remote-browser run login
 
 down:                ## stop the compose stack
 	@$(MAKE) --no-print-directory -C deploy/compose down

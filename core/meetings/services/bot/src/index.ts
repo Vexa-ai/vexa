@@ -468,10 +468,12 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
     else orchestrator.stop('stopped');
   };
   const releaseSignals = installSignalHandlers({ stop: (reason) => orchestrator.stop(reason) });
+  let runExitCode = 1;
   try {
     const maxActiveMs = isVoiceNote ? voiceNoteMaxActiveMs(inv)
       : isCall ? callMaxActiveMs(inv) : deriveMaxActiveMs(inv, aloneSilenceWindowMs, env);
     const result = await orchestrator.run({ maxActiveMs });
+    runExitCode = result.exitCode;
     // Per speaker: frames and seconds of audio the room delivered (the E2E reads this line).
     if (callStats) console.log(`[bot] call: speakers ${JSON.stringify(callStats())}`);
     return result.exitCode;
@@ -498,7 +500,13 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
     // orchestrator already returned. Runs inside the 30s SIGTERM grace: one attempt, streamed, with
     // its own timeout, so a slow object store cannot ride the grace all the way to a SIGKILL.
     await uploadSignalTapes(signalRecorder, { inv });
-    if (session) await session.close().catch(() => { /* best-effort */ });
+    if (session) {
+      await session.close(
+        runExitCode !== 0
+          ? { skipWriteback: true, skipWritebackReason: `bot exited with code ${runExitCode}` }
+          : undefined,
+      ).catch(() => { /* best-effort */ });
+    }
     // Quit the redis connections on teardown (best-effort — a quit failure must not change the
     // exit code; they may never have connected if redis was unreachable).
     await transcriptClient.quit().catch(() => { /* best-effort */ });

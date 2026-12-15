@@ -15,5 +15,8 @@ for arg in "$@"; do
   esac
 done
 
-SEED=$((10000 + RANDOM % 89999))
+SEED="${CLOAKBROWSER_FINGERPRINT_SEED:-}"
+if ! [[ "$SEED" =~ ^[0-9]+$ ]]; then
+  SEED=$((10000 + RANDOM % 89999))
+fi
 exec /opt/cloakbrowser/chrome --fingerprint="$SEED" "${ARGS[@]}"

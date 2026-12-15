@@ -567,7 +567,7 @@ export interface BrowserSession {
   page: Page;
   /** The meeting navigation guard (meeting-navigation.ts): its first top-level refusal, if any. */
   navigation: NavigationGuard;
-  close(): Promise<void>;
+  close(opts?: { skipWriteback?: boolean; skipWritebackReason?: string }): Promise<void>;
 }
 
 /**
@@ -703,7 +703,7 @@ export async function launchBrowser(inv: Invocation): Promise<BrowserSession> {
     context,
     page,
     navigation,
-    async close() {
+    async close(opts?: { skipWriteback?: boolean; skipWritebackReason?: string }) {
       await context.close().catch(() => { /* best-effort */ });
       // Write-back on clean teardown (#725): Google rotates session cookies during use, so the
       // durable copy is refreshed from the LIVE profile dir after the context flushes — the next
@@ -714,13 +714,17 @@ export async function launchBrowser(inv: Invocation): Promise<BrowserSession> {
       // SIGKILL never reaches close(), so a hard-killed meeting keeps the last durable copy.
       // Failures are attributed warnings, one bounded attempt — teardown never hangs on it.
       if (inv.authenticated && (inv.userdataS3Path || inv.sessionRestoreUrl)) {
-        try {
-          const r = await writeBackSession(inv, dataDir);
-          console.log(r.skipped
-            ? `[bot] session write-back skipped: ${r.skipped}`
-            : `[bot] session write-back: ${r.sent} session file(s) accepted by meeting-api`);
-        } catch (e) {
-          console.error(`[bot] session write-back failed (durable copy stays at last restore): ${String(e)}`);
+        if (opts?.skipWriteback) {
+          console.log(`[bot] session write-back skipped: ${opts.skipWritebackReason ?? 'run did not succeed'}`);
+        } else {
+          try {
+            const r = await writeBackSession(inv, dataDir);
+            console.log(r.skipped
+              ? `[bot] session write-back skipped: ${r.skipped}`
+              : `[bot] session write-back: ${r.sent} session file(s) accepted by meeting-api`);
+          } catch (e) {
+            console.error(`[bot] session write-back failed (durable copy stays at last restore): ${String(e)}`);
+          }
         }
       }
       removeProfileDir(dataDir);   // per-bot dir — leaking one per bot fills the disk in vexa-lite
