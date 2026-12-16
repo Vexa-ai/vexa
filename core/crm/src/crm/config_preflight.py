@@ -209,7 +209,7 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
     (401/403) ⇒ ``unauthorized``, the token was rejected · declared ``exhausted_statuses`` (402) ⇒
     ``exhausted``, the token is authentic but cannot buy the work · declared ``invalid_statuses``
     (404 for an OpenAI-compatible transcriptions path) ⇒ ``invalid_endpoint``, the URL shape is
-    wrong. Any OTHER status proves reachability + accepted auth ⇒ ok.
+    wrong. Server errors are transient failures. Discovery requires the expected model.
 
     ``payload: "audio"`` makes the probe send the REAL thing — a ~1s WAV, the same request shape a
     bot's first chunk makes — because an empty body cannot answer the question. A metered backend
@@ -226,12 +226,17 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
     service's availability to the endpoint's. All demote the /health row identically — only actors
     that REFUSE need the distinction."""
     base = (env.get(spec["url_key"]) or "").strip().rstrip("/")
-    url = probe_url(base, spec.get("path") or "")
+    path = spec.get("path") or ""
+    expected = spec.get("discover_model")
+    url = probe_url(base, path)
+    if expected:
+        url = probe_url(base.removesuffix(path), "/v1/models")
     body = b""
     content_type = None
-    if (spec.get("payload") or "") == "audio":
+    if not expected and spec.get("payload") == "audio":
         content_type, body = audio_probe_body(spec.get("payload_model") or "whisper-1")
-    req = urllib.request.Request(url, data=body, method=(spec.get("method") or "POST"))
+    req = urllib.request.Request(url, data=None if expected else body,
+                                 method="GET" if expected else (spec.get("method") or "POST"))
     if content_type:
         req.add_header("Content-Type", content_type)
     token = (env.get(spec["auth_key"]) or "").strip() if spec.get("auth_key") else ""
@@ -240,6 +245,18 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 — declared endpoint
             status = int(r.status)
+            if expected and status == 200:
+                # Only inspect bounded metadata. Never include response bodies in health reports.
+                raw = r.read(1024 * 1024 + 1)
+                if len(raw) > 1024 * 1024:
+                    return {"ok": False, "kind": "unreachable", "reason": "model list too large"}
+                data = json.loads(raw)
+                models = data.get("data") if isinstance(data, dict) else None
+                if not isinstance(models, list) or not any(
+                    isinstance(item, dict) and item.get("id") == expected for item in models
+                ):
+                    return {"ok": False, "status": status, "kind": "unreachable",
+                            "reason": "configured model unavailable in model list"}
     except urllib.error.HTTPError as e:
         status = int(e.code)
     except Exception as e:  # noqa: BLE001 — a probe must never throw past here
@@ -257,6 +274,9 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
         return {"ok": False, "status": status, "kind": "invalid_endpoint",
                 "reason": f"endpoint path not found ({url}) — check the URL shape; some gateways "
                           f"also answer 404 for a rejected credential"}
+    if status >= 500 or (expected and status != 200):
+        return {"ok": False, "status": status, "kind": "unreachable",
+                "reason": f"endpoint returned HTTP {status}"}
     return {"ok": True, "status": status}
 
 
@@ -311,11 +331,24 @@ def _run_probe(spec: dict, env: Mapping[str, str]) -> dict:
 
 def _cached_probe(name: str, spec: dict, env: Mapping[str, str], force: bool = False) -> dict:
     ttl = float(spec.get("ttl_s") or 60)
+    http = spec.get("http") or {}
+    refresh = http.get("model_refresh")
+    if refresh and (env.get(refresh["mode_key"]) or "").strip() == "models":
+        model = (env.get(refresh["model_key"]) or "").strip() or http.get("payload_model") or "whisper-1"
+        if force:
+            # Boot and explicit checks still exercise the real transcription path.
+            spec = {**spec, "http": {**http, "payload_model": model}}
+        else:
+            ttl = min(ttl, 60)
+            spec = {**spec, "timeout_s": min(float(spec.get("timeout_s") or 2), 3),
+                    "http": {**http, "discover_model": model}}
     now = time.monotonic()
     hit = _probe_cache.get(name)
     if not force and hit is not None and (now - hit["at"]) < ttl:
         return hit["result"]
     result = _run_probe(spec, env)
+    if "discover_model" in (spec.get("http") or {}):
+        result = {**result, "check": "models"}
     _probe_cache[name] = {"at": now, "result": result}
     return result
 
