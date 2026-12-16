@@ -191,12 +191,14 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
   const RECONFIRM_IDLE = opts.reconfirmIdleMs ?? 1500;
   const RECONFIRM_HOLD = opts.reconfirmHoldMs ?? 15_000;
   type Frag = { name: string; text: string; startMs: number; endMs: number; lang?: string };
-  type Group = { key: string; frags: Frag[]; lastAt: number; settled?: boolean };
+  type Group = { key: string; frags: Frag[]; lastAt: number; settled?: boolean; cut?: boolean };
   const groups = new Map<string, Group>();
   /** Per stream key: the frames it was fed (capture time), kept only as long as a group may need them. */
   const audio = new Map<string, { ts: number; pcm: Float32Array }[]>();
   /** Per stream key: where the last group sent for reconfirmation ended. Freed with its audio. */
   const groupEnd = new Map<string, number>();
+  /** Per stream key: whether the last group's words reached a final from its audio. */
+  const reconfirming = new Map<string, Promise<boolean>>();
   const pending = new Set<Group>();          // groups whose reconfirmation is in flight
   const heldIds = new Set<string>();         // draft ids awaiting reconfirmation
   let reconfirmCalls = 0, reconfirmed = 0, promoted = 0;
@@ -213,53 +215,90 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
   };
   const sliceAudio = (key: string, fromMs: number, toMs: number): Float32Array => {
     const fr = (audio.get(key) ?? []).filter((x) => x.ts + (x.pcm.length / 16) > fromMs && x.ts < toMs);
-    const out = new Float32Array(fr.reduce((n, x) => n + x.pcm.length, 0));
-    let o = 0; for (const x of fr) { out.set(x.pcm, o); o += x.pcm.length; }
+    const parts = fr.map((x) => x.pcm.subarray(Math.max(0, Math.round((fromMs - x.ts) * 16)), Math.max(0, Math.round((toMs - x.ts) * 16))));
+    const out = new Float32Array(parts.reduce((n, x) => n + x.length, 0));
+    let o = 0; for (const x of parts) { out.set(x, o); o += x.length; }
     return out;
+  };
+  /** The middle of the quietest 100 ms between two moments of a stream; `toMs` when it has no audio there. */
+  const quietestMoment = (key: string, fromMs: number, toMs: number): number => {
+    const fr = (audio.get(key) ?? []).filter((x) => x.ts + x.pcm.length / 16 > fromMs && x.ts < toMs);
+    let at = toMs, least = Infinity;
+    for (let t = toMs - 100; t >= fromMs; t -= 20) {
+      let sum = 0, n = 0;
+      for (const x of fr) for (let i = Math.max(0, Math.round((t - x.ts) * 16)); i < Math.min(x.pcm.length, Math.round((t + 100 - x.ts) * 16)); i++) { sum += x.pcm[i] ** 2; n++; }
+      const level = n ? sum / n : 0;
+      if (level < least) { least = level; at = t + 50; }
+    }
+    return at;
   };
   const reconfirm = async (g: Group): Promise<void> => {
     const first = g.frags[0], last = g.frags[g.frags.length - 1];
     // A quiet phrase between two groups was never sent by itself (the speech gate): it goes with the group
     // that follows it, or its words would reach no final.
-    const heardTo = groupEnd.has(g.key) ? groupEnd.get(g.key)! + 300 : undefined;
-    groupEnd.set(g.key, last.endMs);
-    const quietAt = heardTo === undefined ? undefined : mgr.quietVoice(g.key, sliceAudio(g.key, heardTo, first.startMs - 300));
-    const pcm = sliceAudio(g.key, quietAt === undefined ? first.startMs - 300 : heardTo!, last.endMs + 300);
-    const heardAt = (audio.get(g.key) ?? []).find((x) => x.ts + x.pcm.length / 16 > heardTo!)?.ts;   // the bound may have cut the gap
+    const heardTo = groupEnd.get(g.key);
+    // Audio is heard once: a group starts no earlier than the one before it ended. One that was closed by
+    // its length ends in the middle of speech, so it ends between two words, and the next takes over there.
+    const toMs = g.cut ? quietestMoment(g.key, last.endMs - 1500, last.endMs) : last.endMs + 300;
+    const fromMs = Math.max(first.startMs - 300, heardTo ?? -Infinity);
+    groupEnd.set(g.key, toMs);
+    const quietAt = heardTo === undefined || heardTo >= first.startMs - 300 ? undefined
+      : mgr.quietVoice(g.key, sliceAudio(g.key, heardTo, first.startMs - 300));
+    const pcm = sliceAudio(g.key, quietAt === undefined ? fromMs : heardTo!, toMs);
+    const keptFrom = (audio.get(g.key) ?? []).find((x) => x.ts + x.pcm.length / 16 > heardTo!)?.ts ?? 0;   // the bound may have cut the gap
+    const heardAt = Math.max(heardTo ?? 0, keptFrom);
     // The same phrase, looked for only after the sounds that were already answered with no words.
-    const quietFrom = Math.max(heardAt ?? 0, mgr.noWordsUntil(g.key));
+    const quietFrom = Math.max(heardAt, mgr.noWordsUntil(g.key));
     const unheardAt = quietAt === undefined ? undefined : mgr.quietVoice(g.key, sliceAudio(g.key, quietFrom, first.startMs - 300));
+    // A cough in the gap is no quiet phrase. The answer says where its first words are; a start of 0, or
+    // none, says nothing, and then only sound that was never answered moves the start back.
+    const startAt = (saidAt: number): number => quietAt === undefined ? first.startMs
+      : Math.min(first.startMs, saidAt > 0 ? heardAt + Math.max(quietAt, saidAt) : unheardAt === undefined ? Infinity : quietFrom + unheardAt);
     // Trim what no later group needs (groups of one key run in order).
-    const kept = (audio.get(g.key) ?? []).filter((x) => x.ts + x.pcm.length / 16 > last.endMs - 300);
+    const kept = (audio.get(g.key) ?? []).filter((x) => x.ts + x.pcm.length / 16 > toMs);
     audio.set(g.key, kept);
-    if (pcm.length < 16000 * 0.5) { promote(g, 'audio too short to reconfirm'); return; }
+    const before = reconfirming.get(g.key);
+    let done: (ok: boolean) => void = () => {};
+    reconfirming.set(g.key, new Promise((r) => { done = r; }));
+    try { done(await reconfirmAudio(g, pcm, startAt, heardTo !== undefined && heardTo > first.startMs ? before : undefined)); } finally { done(false); }
+  };
+  /** One request for the group's audio; true when its words reached a final from that audio. `shared`: the
+   *  group before holds the audio this one's first draft started with, and answers whether it was used. */
+  const reconfirmAudio = async (g: Group, pcm: Float32Array, startAt: (saidAt: number) => number, shared?: Promise<boolean>): Promise<boolean> => {
+    const first = g.frags[0], last = g.frags[g.frags.length - 1];
+    if (shared && !(await shared)) { promote(g, 'the group before it was not reconfirmed'); return false; }
+    if (shared && mgr.quietVoice(g.key, pcm) === undefined) {
+      // Its words were at the end of the group before: they are in that final already.
+      g.settled = true;
+      for (const f of g.frags) opts.sink.draft?.({ ...segOf(f.name, g.key, '', f.startMs, f.endMs, false, f.lang), confidence: 0 });
+      return true;
+    }
+    if (pcm.length < 16000 * 0.5) { promote(g, 'audio too short to reconfirm'); return false; }
     const holdUntil = Date.now() + RECONFIRM_HOLD;
     while (sttPressure?.backingOff() && Date.now() < holdUntil && !g.settled) await new Promise((r) => setTimeout(r, 250));
-    if (g.settled) return;
-    if (sttPressure?.backingOff()) { promote(g, 'stt backing off'); return; }
+    if (g.settled) return false;
+    if (sttPressure?.backingOff()) { promote(g, 'stt backing off'); return false; }
     try {
       reconfirmCalls++;
       const pinned = langs.get(channelOf(g.key))?.pinned;
       const prompt = lastReconfirmed.get(channelOf(g.key));
       const r = await opts.transcribe(pcm, prompt || undefined, pinned ? { language: pinned } : undefined);
-      if (g.settled) return;                    // abandoned while in flight: the drafts were confirmed
+      if (g.settled) return false;                    // abandoned while in flight: the drafts were confirmed
       const text = (r?.text ?? '').replace(/\s+/g, ' ').trim();
-      if (!text || isHallucination(text, { voiced: true })) { promote(g, 'empty answer'); return; }
+      if (!text || isHallucination(text, { voiced: true })) { promote(g, 'empty answer'); return false; }
       g.settled = true; reconfirmed++;
-      // A cough in the gap is no quiet phrase. The answer says where its first words are; a start of 0, or
-      // none, says nothing, and then only sound that was never answered moves the start back.
-      const saidAt = (r?.segments?.[0]?.start ?? 0) * 1000;
-      const startMs = quietAt === undefined ? first.startMs
-        : Math.min(first.startMs, saidAt > 0 ? heardAt! + Math.max(quietAt, saidAt) : unheardAt === undefined ? Infinity : quietFrom + unheardAt);
+      const startMs = startAt((r?.segments?.[0]?.start ?? 0) * 1000);
       const name = chanName.get(g.key) ?? first.name;
       opts.sink.segment(segOf(name, g.key, text, startMs, last.endMs, true, langOf(r?.language) ?? first.lang));
       // The segment replaces the first draft by its id, which comes from the start: a start that moved
       // leaves that draft to be withdrawn like the others.
       for (const f of startMs === first.startMs ? g.frags.slice(1) : g.frags) opts.sink.draft?.({ ...segOf(name, g.key, '', f.startMs, f.endMs, false, f.lang), confidence: 0 });
       lastReconfirmed.set(channelOf(g.key), text.slice(-200));
+      return true;
     } catch (e) {
       opts.onError?.(e);
       promote(g, 'stt fault');
+      return false;
     }
   };
   const closeGroup = (key: string) => {
@@ -292,7 +331,7 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
     const g = groups.get(speakerId) ?? { key: speakerId, frags: [], lastAt: Date.now() };
     g.frags.push(f); g.lastAt = Date.now();
     groups.set(speakerId, g);
-    if (endMs - g.frags[0].startMs >= RECONFIRM_MS) closeGroup(speakerId);
+    if (endMs - g.frags[0].startMs >= RECONFIRM_MS) { g.cut = true; closeGroup(speakerId); }
   };
   mgr.onSegmentPending = (speakerId, speakerName, text, startMs, lang) => {
     // A cleared lane draft whose id now carries a draft awaiting reconfirmation stays: the
@@ -315,7 +354,7 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
       if (mgr.isSettled(key) || Date.now() - closedAt > SETTLE_CAP) {
         closeGroup(key);
         mgr.removeSpeaker(key);
-        const t2 = setTimeout(() => { if (![...pending].some((g) => g.key === key) && !groups.has(key)) { audio.delete(key); groupEnd.delete(key); } }, RECONFIRM_HOLD + 120_000);
+        const t2 = setTimeout(() => { if (![...pending].some((g) => g.key === key) && !groups.has(key)) { audio.delete(key); groupEnd.delete(key); reconfirming.delete(key); } }, RECONFIRM_HOLD + 120_000);
         (t2 as { unref?: () => void }).unref?.();
         return;
       }

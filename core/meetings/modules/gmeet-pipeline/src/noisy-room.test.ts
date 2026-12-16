@@ -17,22 +17,24 @@ import type { TranscriptSegment } from './contracts/transcript-v1.js';
 
 setLogger(() => {});
 const SR = 16000, FRAME = 1024, WORD = 0.3 * SR, SECONDS = 120;
-type Most = Record<string, { lost: number; wrongOrder: number }>;
+type Most = Record<string, { lost: number; repeated: number; wrongOrder: number }>;
 const BASE: Most = {
-  'one person': { lost: 685, wrongOrder: 0 },
-  'steady': { lost: 312, wrongOrder: 6291 },
-  'coughs': { lost: 220, wrongOrder: 5943 },
-  'clicks': { lost: 234, wrongOrder: 5148 },
-  'coughs, no starts': { lost: 220, wrongOrder: 5943 },
-  'clicks, no starts': { lost: 234, wrongOrder: 5148 },
+  'one person': { lost: 689, repeated: 215, wrongOrder: 0 },
+  'long phrases, slow STT': { lost: 113, repeated: 283, wrongOrder: 0 },
+  'steady': { lost: 312, repeated: 76, wrongOrder: 6291 },
+  'coughs': { lost: 220, repeated: 75, wrongOrder: 5943 },
+  'clicks': { lost: 234, repeated: 74, wrongOrder: 5148 },
+  'coughs, no starts': { lost: 220, repeated: 75, wrongOrder: 5943 },
+  'clicks, no starts': { lost: 234, repeated: 74, wrongOrder: 5148 },
 };
 const NOW: Most = {
-  'one person': { lost: 487, wrongOrder: 0 },
-  'steady': { lost: 222, wrongOrder: 3726 },
-  'coughs': { lost: 163, wrongOrder: 2752 },
-  'clicks': { lost: 162, wrongOrder: 2754 },
-  'coughs, no starts': { lost: 163, wrongOrder: 3331 },
-  'clicks, no starts': { lost: 162, wrongOrder: 3112 },
+  'one person': { lost: 501, repeated: 0, wrongOrder: 0 },
+  'long phrases, slow STT': { lost: 10, repeated: 0, wrongOrder: 0 },
+  'steady': { lost: 223, repeated: 9, wrongOrder: 3555 },
+  'coughs': { lost: 163, repeated: 4, wrongOrder: 2715 },
+  'clicks': { lost: 163, repeated: 3, wrongOrder: 2781 },
+  'coughs, no starts': { lost: 163, repeated: 4, wrongOrder: 3292 },
+  'clicks, no starts': { lost: 163, repeated: 3, wrongOrder: 3141 },
 };
 const LOW = { pauseFinalMs: 500, idleTimeoutSec: 1, submitInterval: 1, maxBufferDuration: 10, confirmThreshold: 1, pipelineDrafts: true, minAudioDuration: 0.75 };
 
@@ -77,19 +79,23 @@ const addNoise = (pcm: Float32Array, level: number, rand: () => number) => { for
 const addWord = (p: Person, at: number, peak: number, id: number) => { for (let i = 0; i < WORD; i++) p.pcm[at + i] += peak * Math.sin(i * 0.12); p.words.push({ at, id }); };
 const addCough = (p: Person, at: number, rand: () => number) => { for (let i = 0; i < 0.5 * SR; i++) p.pcm[at + i] += 0.05 * (2 * rand() - 1); };
 
+interface Room { words: [number, number]; quietShare: number; noises: number[]; latencyMs?: number }
+const NOISY: Room = { words: [3, 10], quietShare: 0.35, noises: [0.0015, 0.002, 0.003, 0.004] };
+const LONG: Room = { words: [15, 60], quietShare: 0, noises: [0.0002], latencyMs: 1000 };   // phrases of up to 21 s
+
 /** One person with loud and quiet phrases. */
-async function monologue(seed: number) {
+async function monologue(seed: number, room: Room) {
   const rand = rng(seed), between = (a: number, b: number) => a + (b - a) * rand();
-  const noise = [0.0015, 0.002, 0.003, 0.004][Math.floor(rand() * 4)];
+  const noise = room.noises[Math.floor(rand() * room.noises.length)];
   const a: Person = { pcm: new Float32Array(SECONDS * SR), words: [] };
   addNoise(a.pcm, noise, rand);
-  for (let at = SR; at < a.pcm.length - 12 * SR;) {
-    const quiet = rand() < 0.35;
+  for (let at = SR; at < a.pcm.length - (room.words[1] * 0.35 + 8) * SR;) {
+    const quiet = rand() < room.quietShare;
     const peak = Math.SQRT2 * (quiet ? noise * between(2.6, 3.6) : 0.06);
-    for (let w = Math.floor(between(3, 10)); w > 0; w--) { addWord(a, at, peak, a.words.length); at += WORD + 0.05 * SR; }
+    for (let w = Math.floor(between(...room.words)); w > 0; w--) { addWord(a, at, peak, a.words.length); at += WORD + 0.05 * SR; }
     at += Math.round(between(0.5, 8) * SR);
   }
-  return hold([a], 'real');
+  return hold([a], 'real', room.latencyMs);
 }
 
 /** Two people in turn, each with their own microphone; while one is silent theirs may cough or click. */
@@ -112,7 +118,7 @@ async function dialogue(seed: number, sound: Sound, answers: Starts) {
 }
 
 /** Feeds everyone's microphone to the lane, frame by frame, and looks at what became final. */
-async function hold(people: Person[], answers: Starts) {
+async function hold(people: Person[], answers: Starts, latencyMs = 400) {
   // The words are found again by their samples: the middle half of a word must be in the request.
   const heads = new Map<number, { id: number; tail: number }>(), saidAt = new Map<number, number>();
   for (const p of people) for (const w of p.words) { heads.set(p.pcm[w.at + WORD / 4], { id: w.id, tail: p.pcm[w.at + WORD * 0.75] }); saidAt.set(w.id, w.at / SR); }
@@ -124,7 +130,7 @@ async function hold(people: Person[], answers: Starts) {
       if (!heard.length) start = Math.max(0, (i - WORD / 4) / SR);
       heard.push(w.id); end = (i + WORD * 0.75) / SR;
     }
-    await new Promise((r) => setTimeout(r, 400));
+    await new Promise((r) => setTimeout(r, latencyMs));
     const text = heard.map((id) => `word${id}`).join(' ');
     return { text, language: 'en', duration: audio.length / SR, segments: text ? [{ start: answers === 'real' ? start : answers === 'zero' ? 0 : undefined, end, text }] : [] } as never;
   };
@@ -140,30 +146,32 @@ async function hold(people: Person[], answers: Starts) {
   let done = false; void lane.dispose().then(() => { done = true; });
   for (let n = 0; !done && n < 5000; n++) await tick();
   /** When the final that holds each word starts, in seconds from the start of the meeting. */
-  const startOf = new Map<number, number>();
-  for (const f of finals.values()) for (const w of f.text.match(/\d+/g) ?? []) if (!startOf.has(+w)) startOf.set(+w, f.start - T0 / 1000);
+  const startOf = new Map<number, number>(); let repeated = 0;
+  for (const f of finals.values()) for (const w of f.text.match(/\d+/g) ?? []) if (startOf.has(+w)) repeated++; else startOf.set(+w, f.start - T0 / 1000);
   // Two words of different people, shown in the other order than they were said.
   let wrongOrder = 0;
   if (people.length === 2) for (const a of people[0].words) for (const b of people[1].words) {
     const x = startOf.get(a.id), y = startOf.get(b.id);
     if (x !== undefined && y !== undefined && (a.at - b.at) * (x - y) < 0) wrongOrder++;
   }
-  return { words: saidAt.size, lost: [...saidAt.keys()].filter((id) => !startOf.has(id)).length, wrongOrder, openDrafts: [...open].filter((id) => !finals.has(id)).length, unfinished: done ? 0 : 1, startOf, saidAt };
+  return { words: saidAt.size, lost: [...saidAt.keys()].filter((id) => !startOf.has(id)).length, repeated, wrongOrder, openDrafts: [...open].filter((id) => !finals.has(id)).length, unfinished: done ? 0 : 1, startOf, saidAt };
 }
 
 const clock = fakeClock(1_700_000_000_000);
 const problems: string[] = [];
 async function meetings(name: string, count: number, one: (seed: number) => ReturnType<typeof hold>) {
   const most = NOW[name];
-  const total = { words: 0, lost: 0, wrongOrder: 0, openDrafts: 0, unfinished: 0 };
+  const total = { words: 0, lost: 0, repeated: 0, wrongOrder: 0, openDrafts: 0, unfinished: 0 };
   for (let seed = 1; seed <= count; seed++) { const r = await one(seed); for (const k of Object.keys(total) as (keyof typeof total)[]) total[k] += r[k]; }
   console.log(`  ${name}, ${count} meetings: ${JSON.stringify(total)}, before: ${JSON.stringify(BASE[name])}, at most ${JSON.stringify(most)}`);
   if (total.lost > most.lost) problems.push(`${name}: lost ${total.lost} words, at most ${most.lost}`);
+  if (total.repeated > most.repeated) problems.push(`${name}: repeated ${total.repeated} words, at most ${most.repeated}`);
   if (total.wrongOrder > most.wrongOrder) problems.push(`${name}: ${total.wrongOrder} pairs in the wrong order, at most ${most.wrongOrder}`);
   if (total.openDrafts) problems.push(`${name}: ${total.openDrafts} draft(s) never became final`);
   if (total.unfinished) problems.push(`${name}: ${total.unfinished} meeting(s) did not finish`);
 }
-await meetings('one person', 80, monologue);
+await meetings('one person', 80, (seed) => monologue(seed, NOISY));
+await meetings('long phrases, slow STT', 80, (seed) => monologue(seed, LONG));
 for (const sound of ['steady', 'coughs', 'clicks'] as const) await meetings(sound, 15, (seed) => dialogue(seed, sound, 'real'));
 for (const sound of ['coughs', 'clicks'] as const) await meetings(`${sound}, no starts`, 15, (seed) => dialogue(seed, sound, seed % 2 ? 'zero' : 'none'));
 
