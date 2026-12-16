@@ -126,8 +126,8 @@ def test_continued_meeting_never_admitted_does_not_reuse_prior_runtime():
     assert provenance["bot_departed_at"] is None
 
 
-# ── 16 Dec 2026: a delivered transcript is never "failed" (prod meeting 43642: 296 segments, one
-#    refused STT chunk, read "Transcription failed") ─────────────────────────────────────────────
+# ── 16 Dec 2026: a delivered transcript is never "failed" (a long call with hundreds of segments and
+#    one refused STT chunk read "Transcription failed") ──────────────────────────────────────────
 
 from meeting_api.lifecycle.provenance import (  # noqa: E402
     settle_finalize_retry_data,

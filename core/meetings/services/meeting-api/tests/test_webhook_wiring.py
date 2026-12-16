@@ -247,7 +247,7 @@ def _run_to_completed(repo, sink, finalizer, *, terminal_extra=None):
 
 
 def test_one_refused_stt_chunk_in_a_delivered_transcript_is_partial_not_failed():
-    """Prod meeting 43642: 296 segments, one 503 from the transcription fallback, read "failed"."""
+    """A long call with hundreds of segments and one 503 from the transcription service read "failed"."""
     repo, sink = InMemoryMeetingRepo(), _CaptureSink()
     _seed(repo, session_uid="sess-uid", data={
         "webhook_url": "https://hook.example/x", "webhook_events": dict(_ALL_EVENTS),
