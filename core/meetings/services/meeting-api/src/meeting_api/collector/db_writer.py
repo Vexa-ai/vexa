@@ -263,6 +263,17 @@ async def flush_meeting_segments(
             await redis_c.srem(ACTIVE_MEETINGS_KEY, str(meeting_id))
         except Exception:  # noqa: BLE001
             pass
+        if batch:
+            # The retry the lifecycle callback counts on: a terminal finalize that raised left
+            # ``transcript_finalize_failed`` on the row; this flush has now made the whole transcript
+            # durable, so the store clears that flag and re-derives the outcome (a sticky flag made
+            # a delivered transcript read "failed"). Best-effort: the durable write already landed.
+            settle = getattr(sink, "settle_finalize_retry", None)
+            if settle is not None:
+                try:
+                    await settle(meeting_id)
+                except Exception:  # noqa: BLE001
+                    log.exception("db-writer: settling the finalize retry failed for meeting %s", meeting_id)
     return len(batch)
 
 
