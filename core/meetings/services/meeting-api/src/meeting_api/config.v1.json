@@ -209,6 +209,13 @@
    "description": "bearer token for the STT service (must match that unit's API_TOKEN)"
   },
   {
+   "key": "TRANSCRIPTION_HEALTH_PROBE",
+   "class": "defaulted",
+   "default": "audio",
+   "description": "Set models on self-hosted OpenAI-compatible endpoints to check model discovery on routine health refreshes. Boot still sends audio.",
+   "targets": ["compose", "lite"]
+  },
+  {
    "key": "TRANSCRIPTION_MODEL",
    "class": "defaulted",
    "default": "(unset — the whisper client sends whisper-1)",
@@ -986,6 +993,10 @@
       404
      ],
      "payload": "audio",
+     "model_refresh": {
+      "mode_key": "TRANSCRIPTION_HEALTH_PROBE",
+      "model_key": "TRANSCRIPTION_MODEL"
+     },
      "exhausted_statuses": [
       402
      ]
