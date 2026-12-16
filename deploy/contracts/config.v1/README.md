@@ -150,3 +150,20 @@ the deployment's mail relay, `VEXA_MAIL_SMTP_*`; it has no Python preflight to v
 **Depends on:** nothing (a leaf contract; the preflight is stdlib-only). Consumed by: the three
 planes' boot paths, `scripts/gates.mjs` (`gate:config-contract`), and the deploy surfaces it keeps
 honest.
+
+### Checking self-hosted speech services without inference
+
+With `TRANSCRIPTION_HEALTH_PROBE=models`, meeting-api checks the configured
+`TRANSCRIPTION_MODEL` (default `whisper-1`) via an authenticated
+`GET /v1/models` during routine health refreshes. Set this in Compose or Lite
+only if the backend lists its models without loading them. The lookup uses
+the same base URL, including any path prefix, and accepts a full transcription
+URL. A 200 response must list the exact ID in `data`. Look for `check=models`
+in the returned probe. Missing or invalid data fails without submitting audio.
+The result is cached for at most 60 seconds and the request timeout is capped
+at three seconds.
+
+Boot and forced preflight still send an audio sample. Discovery cannot prove
+that inference works or that a metered account has credit. Leave the default
+`audio` for providers that need continuous end-to-end checks. HTTP 5xx
+responses report a transient failure in both modes.
