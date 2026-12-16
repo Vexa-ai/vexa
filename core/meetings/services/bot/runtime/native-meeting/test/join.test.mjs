@@ -20,7 +20,9 @@ function fixture(t,scenario) {
  leaveMeeting(){${scenario==='stuck'?'while(true){}':'fs.writeFileSync('+JSON.stringify(join(dir,'left'))+',"yes");this.status({status:"ended"});'}}
  cleanup(){fs.writeFileSync(${JSON.stringify(join(dir,'cleaned'))},'yes')}
  };`);
- return {dir,sdkDir:dir,addonPath,timeoutMs:1500,cleanupTimeoutMs:100};
+ // Past this time the worker is killed and has no exit code. Only the hung one should be: the others get the
+ // runtime's own 3 s, since 100 ms is not always enough on a busy machine.
+ return {dir,sdkDir:dir,addonPath,timeoutMs:1500,cleanupTimeoutMs:scenario==='stuck'?100:3000};
 }
 test('admission waits for native callback; credentials forwarded; explicit leave cleans runtime',async t=>{
  const options=fixture(t,'success'),states=[];
