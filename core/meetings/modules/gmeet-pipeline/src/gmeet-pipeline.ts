@@ -191,7 +191,7 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
   const RECONFIRM_IDLE = opts.reconfirmIdleMs ?? 1500;
   const RECONFIRM_HOLD = opts.reconfirmHoldMs ?? 15_000;
   type Frag = { name: string; text: string; startMs: number; endMs: number; lang?: string };
-  type Group = { key: string; frags: Frag[]; lastAt: number; settled?: boolean };
+  type Group = { key: string; frags: Frag[]; lastAt: number; settled?: boolean; cut?: boolean };
   const groups = new Map<string, Group>();
   /** Per stream key: the frames it was fed (capture time), kept only as long as a group may need them. */
   const audio = new Map<string, { ts: number; pcm: Float32Array }[]>();
@@ -213,18 +213,23 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
   };
   const sliceAudio = (key: string, fromMs: number, toMs: number): Float32Array => {
     const fr = (audio.get(key) ?? []).filter((x) => x.ts + (x.pcm.length / 16) > fromMs && x.ts < toMs);
-    const out = new Float32Array(fr.reduce((n, x) => n + x.pcm.length, 0));
-    let o = 0; for (const x of fr) { out.set(x.pcm, o); o += x.pcm.length; }
+    const parts = fr.map((x) => x.pcm.subarray(Math.max(0, Math.round((fromMs - x.ts) * 16)), Math.max(0, Math.round((toMs - x.ts) * 16))));
+    const out = new Float32Array(parts.reduce((n, x) => n + x.length, 0));
+    let o = 0; for (const x of parts) { out.set(x, o); o += x.length; }
     return out;
   };
   const reconfirm = async (g: Group): Promise<void> => {
     const first = g.frags[0], last = g.frags[g.frags.length - 1];
     // A quiet phrase between two groups was never sent by itself (the speech gate): it goes with the group
     // that follows it, or its words would reach no final.
-    const heardTo = groupEnd.has(g.key) ? groupEnd.get(g.key)! + 300 : undefined;
-    groupEnd.set(g.key, last.endMs);
-    const quietAt = heardTo === undefined ? undefined : mgr.quietVoice(g.key, sliceAudio(g.key, heardTo, first.startMs - 300));
-    const pcm = sliceAudio(g.key, quietAt === undefined ? first.startMs - 300 : heardTo!, last.endMs + 300);
+    const heardTo = groupEnd.get(g.key);
+    // A group cut by its length ends in the middle of speech: the next one takes over exactly there, so
+    // that no word is in both. Anywhere else 300 ms on each side keep the first and last sounds whole.
+    const toMs = last.endMs + (g.cut ? 0 : 300);
+    const fromMs = Math.max(first.startMs - 300, Math.min(heardTo ?? -Infinity, first.startMs));
+    groupEnd.set(g.key, toMs);
+    const quietAt = heardTo === undefined ? undefined : mgr.quietVoice(g.key, sliceAudio(g.key, heardTo, fromMs));
+    const pcm = sliceAudio(g.key, quietAt === undefined ? fromMs : heardTo!, toMs);
     const startMs = quietAt === undefined ? first.startMs : heardTo! + quietAt;
     // Trim what no later group needs (groups of one key run in order).
     const kept = (audio.get(g.key) ?? []).filter((x) => x.ts + x.pcm.length / 16 > last.endMs - 300);
@@ -284,7 +289,7 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
     const g = groups.get(speakerId) ?? { key: speakerId, frags: [], lastAt: Date.now() };
     g.frags.push(f); g.lastAt = Date.now();
     groups.set(speakerId, g);
-    if (endMs - g.frags[0].startMs >= RECONFIRM_MS) closeGroup(speakerId);
+    if (endMs - g.frags[0].startMs >= RECONFIRM_MS) { g.cut = true; closeGroup(speakerId); }
   };
   mgr.onSegmentPending = (speakerId, speakerName, text, startMs, lang) => {
     // A cleared lane draft whose id now carries a draft awaiting reconfirmation stays: the

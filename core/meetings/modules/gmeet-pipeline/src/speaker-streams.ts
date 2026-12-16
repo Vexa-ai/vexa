@@ -806,7 +806,10 @@ export class SpeakerStreamManager {
 
     if (buffer.confirmCount >= this.confirmThreshold) {
       // CONFIRMED — emit and advance offset to Whisper's segment boundary.
-      this.emitSegment(buffer, trimmed);
+      // The segment ends where the offset goes: what was fed after it belongs to the next segment.
+      this.emitSegment(buffer, trimmed, segmentEndSec === undefined ? undefined
+        : this.callbackStampedFrames ? this.captureTimeAt(buffer, buffer.confirmedSamples + Math.floor(segmentEndSec * this.sampleRate))
+          : buffer.windowStartMs + segmentEndSec * 1000);
       this.advanceOffset(buffer, segmentEndSec);
     } else if (this.onSegmentPending) {
       // Still forming — emit the whole draft as pending (no per-segment timing here).
@@ -1499,8 +1502,9 @@ export class SpeakerStreamManager {
 
   /**
    * Emit a confirmed segment. Does NOT reset the buffer — just publishes.
+   * `heardToMs`: where the text ends when the buffer goes on past it (audio fed since the request).
    */
-  private emitSegment(buffer: SpeakerBuffer, text: string): void {
+  private emitSegment(buffer: SpeakerBuffer, text: string, heardToMs = Infinity): void {
     if (!text || !this.onSegmentConfirmed) return;
     if (this.junk(buffer, text)) {
       log(`[SpeakerStreams] [FILTERED] Hallucination in emit for "${buffer.speakerName}": "${text.substring(0, 60)}"`);
@@ -1517,7 +1521,7 @@ export class SpeakerStreamManager {
     // Audio-time end via the buffer's gapless timeline — NOT Date.now(),
     // which is submit/commit ARRIVAL time and overstates the span by the
     // whole commit lag (segments then visually overlap their successors).
-    const endMs = buffer.totalSamples > 0 ? this.audioEndMs(buffer) : Date.now();
+    const endMs = Math.min(heardToMs, buffer.totalSamples > 0 ? this.audioEndMs(buffer) : Date.now());
     const segmentId = `${buffer.speakerId}:${buffer.sequenceNumber}`;
     this.publishConfirmed(buffer, text, buffer.windowStartMs, endMs, segmentId);
     buffer.sequenceNumber++;
