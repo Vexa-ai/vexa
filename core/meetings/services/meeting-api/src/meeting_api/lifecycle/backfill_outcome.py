@@ -4,7 +4,8 @@ Until the ``partial`` outcome, any bot-reported STT fault (one refused chunk in 
 terminal finalize froze ``failed``. This tool finds the meetings whose provenance says ``failed`` and whose ``segments_captured``
 is above 0, and re-derives the outcome with the same function the lifecycle now uses (``partial`` or ``served``), keeping the
 old value in ``service_provenance.transcription_outcome_was`` and the time in ``transcription_outcome_rederived_at``. Nothing else
-on the row changes. No webhook is sent; billing already rated these runs and is not touched.
+on the row changes; the founder's yes is printed with each row, never written on it (the customer reads this block). No
+webhook is sent; billing already rated these runs and is not touched.
 
 DRY by default: it reads and prints what it would change, and writes nothing.
 
@@ -45,8 +46,8 @@ def rederive(data: Dict[str, Any], at: str) -> Optional[Dict[str, Any]]:
 _SELECT = """
 SELECT id, data FROM meetings
 WHERE data->'service_provenance'->>'transcription_outcome' = 'failed'
-  AND COALESCE(NULLIF(data->>'segments_captured', ''), '0') ~ '^[0-9]+$'
-  AND (data->>'segments_captured')::bigint > 0
+  AND CASE WHEN data->>'segments_captured' ~ '^[0-9]{1,18}$'
+           THEN (data->>'segments_captured')::bigint > 0 ELSE false END
 ORDER BY id
 """
 
@@ -68,21 +69,19 @@ async def _run(write: bool, founder_yes: Optional[str]) -> int:
             if new is None:
                 skipped += 1
                 continue
-            print(json.dumps({"meeting_id": mid, "segments_captured": data.get("segments_captured"),
+            print(json.dumps({"founder_yes": founder_yes, "meeting_id": mid, "segments_captured": data.get("segments_captured"),
                               "stt_fault": bool(data.get("stt_fault")),
                               "transcript_finalize_failed": bool(data.get("transcript_finalize_failed")),
                               "was": "failed", "now": new["service_provenance"]["transcription_outcome"]}))
             if not write:
                 changed += 1
                 continue
-            new["service_provenance"]["backfill_founder_yes"] = founder_yes
             async with engine.begin() as conn:
                 cur = (await conn.execute(text("SELECT data FROM meetings WHERE id = :id FOR UPDATE"), {"id": mid})).scalar()
                 fresh = rederive(cur, at)
                 if fresh is None:
                     skipped += 1
                     continue
-                fresh["service_provenance"]["backfill_founder_yes"] = founder_yes
                 await conn.execute(text("UPDATE meetings SET data = CAST(:d AS jsonb) WHERE id = :id"),
                                    {"d": json.dumps(fresh), "id": mid})
             changed += 1
