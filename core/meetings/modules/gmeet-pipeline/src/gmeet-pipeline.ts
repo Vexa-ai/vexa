@@ -196,7 +196,42 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
   const PHRASE_SEC = 0.75;
   const groups = new Map<string, Group>();
   /** Per stream key: the frames it was fed (capture time), kept only as long as a group may need them. */
-  const audio = new Map<string, { ts: number; pcm: Float32Array }[]>();
+  type Frame = { ts: number; pcm: Float32Array; neighbours?: boolean };
+  const audio = new Map<string, Frame[]>();
+  /** Per channel: how loud its last two minutes were, every 32 ms. */
+  const loudness = new Map<string, { ts: number; level: number }[]>();
+  const STEP = 512, STEP_MS = STEP / 16;
+  const levels = (x: { ts: number; pcm: Float32Array }): { ts: number; level: number }[] => {
+    const out: { ts: number; level: number }[] = [];
+    for (let i = 0; i + STEP <= x.pcm.length; i += STEP) {
+      let sum = 0; for (let k = i; k < i + STEP; k++) sum += x.pcm[k] ** 2;
+      out.push({ ts: x.ts + i / 16, level: Math.sqrt(sum / STEP) });
+    }
+    return out;
+  };
+  /** Is a frame's sound another person's voice, heard across the room? Then it rises and falls with that
+   *  person's own microphone, which is several times louder. Somebody who speaks quietly under a loud voice has
+   *  a rhythm of their own. The two streams may arrive up to 300 ms apart. */
+  const NEIGHBOUR = { louder: 3, alike: 0.7, aroundMs: 1000, apartMs: 300 };
+  const neighbours = (key: string, x: Frame): boolean => x.neighbours ??= soundsLikeNeighbour(key, x);
+  const soundsLikeNeighbour = (key: string, x: Frame): boolean => {
+    const fromMs = x.ts - NEIGHBOUR.aroundMs, toMs = x.ts + x.pcm.length / 16 + NEIGHBOUR.aroundMs;
+    const own = (loudness.get(channelOf(key)) ?? []).filter((y) => y.ts >= fromMs && y.ts < toMs);
+    for (const [channel, all] of loudness) {
+      if (channel === channelOf(key)) continue;
+      const theirs = new Map(all.filter((y) => y.ts >= fromMs - NEIGHBOUR.apartMs - STEP_MS && y.ts < toMs + NEIGHBOUR.apartMs + STEP_MS).map((y) => [Math.round(y.ts / STEP_MS), y.level]));
+      if (theirs.size === 0) continue;
+      for (let lag = -Math.floor(NEIGHBOUR.apartMs / STEP_MS); lag <= NEIGHBOUR.apartMs / STEP_MS; lag++) {
+        // Frames that the capture dropped were silent.
+        let n = 0, a = 0, b = 0, aa = 0, bb = 0, ab = 0;
+        for (const y of own) { const u = y.level, v = theirs.get(Math.round(y.ts / STEP_MS) + lag) ?? 0; n++; a += u; b += v; aa += u * u; bb += v * v; ab += u * v; }
+        if (n * STEP_MS < 500 || b < NEIGHBOUR.louder * a) continue;
+        const alike = (n * ab - a * b) / Math.sqrt((n * aa - a * a) * (n * bb - b * b));
+        if (alike >= NEIGHBOUR.alike) return true;
+      }
+    }
+    return false;
+  };
   /** Per stream key: where the last group sent for reconfirmation ended. Freed with its audio. */
   const groupEnd = new Map<string, number>();
   const pending = new Set<Group>();          // groups whose reconfirmation is in flight
@@ -220,9 +255,10 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
   };
   /** A stretch of a stream's audio. The capture drops silent frames, so the frames are joined over holes:
    *  `timeAt` turns an offset into the joined audio (ms) back into capture time, `stretches` splits it at
-   *  the holes. */
-  const sliceAudio = (key: string, fromMs: number, toMs: number) => {
-    const fr = (audio.get(key) ?? []).filter((x) => x.ts + (x.pcm.length / 16) > fromMs && x.ts < toMs);
+   *  the holes. What was heard before `gapEndMs` was never sent: a neighbour's voice there is left out. */
+  const sliceAudio = (key: string, fromMs: number, toMs: number, gapEndMs: number) => {
+    const fr = (audio.get(key) ?? []).filter((x) => x.ts + (x.pcm.length / 16) > fromMs && x.ts < toMs
+      && !(x.ts + x.pcm.length / 16 <= gapEndMs && neighbours(key, x)));
     const timeAt = (ms: number): number => {
       let left = ms;
       for (const x of fr) { if (left < x.pcm.length / 16) return x.ts + left; left -= x.pcm.length / 16; }
@@ -242,14 +278,15 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
     // that follows it, or its words would reach no final.
     const heardTo = groupEnd.has(g.key) ? groupEnd.get(g.key)! + 300 : undefined;
     groupEnd.set(g.key, last.endMs);
-    const gap = heardTo === undefined ? undefined : sliceAudio(g.key, heardTo, first.startMs - 300);
+    const gapEnd = first.startMs - 300;
+    const gap = heardTo === undefined ? undefined : sliceAudio(g.key, heardTo, gapEnd, gapEnd);
     const quietAt = gap && mgr.quietVoice(g.key, gap.pcm);
-    const heard = sliceAudio(g.key, quietAt === undefined ? first.startMs - 300 : heardTo!, last.endMs + 300);
+    const heard = sliceAudio(g.key, quietAt === undefined ? gapEnd : heardTo!, last.endMs + 300, gapEnd);
     const pcm = heard.pcm;
     // Where a phrase begins that was never answered with no words, and is long enough to be one: a cough or
     // a key click too short to be sent by itself is not.
     const phraseAt = quietAt === undefined ? undefined
-      : sliceAudio(g.key, Math.max(heardTo!, mgr.noWordsUntil(g.key, first.startMs)), first.startMs - 300).stretches()
+      : sliceAudio(g.key, Math.max(heardTo!, mgr.noWordsUntil(g.key, first.startMs)), gapEnd, gapEnd).stretches()
         .map((x) => ({ ts: x.ts, at: mgr.quietVoice(g.key, x.pcm, PHRASE_SEC) })).find((x) => x.at !== undefined);
     // Trim what no later group needs (groups of one key run in order).
     const kept = (audio.get(g.key) ?? []).filter((x) => x.ts + x.pcm.length / 16 > last.endMs - 300);
@@ -267,12 +304,12 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
       if (g.settled) return;                    // abandoned while in flight: the drafts were confirmed
       const text = (r?.text ?? '').replace(/\s+/g, ' ').trim();
       if (!text || isHallucination(text, { voiced: true })) { promote(g, 'empty answer'); return; }
-      g.settled = true; reconfirmed++;
       // A cough in the gap is no quiet phrase. The answer says where its first words are; a start of 0, or
       // none, says nothing, and then only an unheard phrase moves the start back.
       const saidAt = (r?.segments?.find((x) => x.text?.trim())?.start ?? 0) * 1000;
       const startMs = quietAt === undefined ? first.startMs
         : Math.min(first.startMs, saidAt > 0 ? Math.max(gap!.timeAt(quietAt), heard.timeAt(saidAt)) : phraseAt ? phraseAt.ts + phraseAt.at! : Infinity);
+      g.settled = true; reconfirmed++;
       const name = chanName.get(g.key) ?? first.name;
       opts.sink.segment(segOf(name, g.key, text, startMs, last.endMs, true, langOf(r?.language) ?? first.lang));
       // The segment replaces the first draft by its id, which is the start in whole milliseconds: a start
@@ -411,6 +448,10 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
         let total = fr.reduce((n, x) => n + x.pcm.length, 0);
         while (total > 16 * RECONFIRM_MS * 3 && fr.length > 1) total -= fr.shift()!.pcm.length;
         audio.set(st.key, fr);
+        const loud = loudness.get(channelOf(st.key)) ?? [];
+        loud.push(...levels({ ts: tsMs, pcm }));
+        while (loud.length && loud[0].ts < tsMs - 120_000) loud.shift();
+        loudness.set(channelOf(st.key), loud);
       }
       mgr.feedAudio(st.key, pcm, tsMs);
     },
