@@ -95,7 +95,10 @@ for (const noise of [0.0015, 0.004]) {
   const first = [...r.before.values()].find((s) => s.text === FULL);
   check(`room noise (RMS ${noise}) after the speech does not hold the confirmed segment back`, first?.completed === true, JSON.stringify([...r.before.values()]));
 }
-{
+// The last one: the loud phrase after the quiet one goes on for 12 s without a pause, through which the
+// speaker's noise floor creeps up past the quiet phrase.
+for (const [pause, lastLoud] of [[1.5, 2], [1.5, 12]]) {
+  const name = `(then ${lastLoud} s loud)`;
   // Loud, quiet, loud in a noisy room: the quiet phrase (about 10 dB over the noise) is under the speech
   // gate's bar, so it is never sent alone. Its words must still reach a final, once.
   const finals = new Map<string, string>(), starts = new Map<string, number>(), drafts = new Set<string>(); let answers = 0;
@@ -121,14 +124,14 @@ for (const noise of [0.0015, 0.004]) {
   await play(1); await play(2, speech); await play(4);
   const early = finals.size;
   const quietFrom = ts / 1000;
-  await play(2, (n) => speech(n).map((x) => x * 0.085)); await play(1.5); await play(2, speech); await play(4);
+  await play(2, (n) => speech(n).map((x) => x * 0.085)); await play(pause); await play(lastLoud, speech); await play(4);
   const before = [...finals.values()], left = [...drafts];
   await lane.dispose();
-  check('a loud phrase is confirmed during the noisy pause after it', early === 1, String(early));
-  check('a quiet phrase between two loud ones reaches a final, once', before.filter((t) => t.includes('quiet words')).length === 1, JSON.stringify(before));
+  check(`a loud phrase is confirmed during the noisy pause after it ${name}`, early === 1, String(early));
+  check(`a quiet phrase between two loud ones reaches a final, once ${name}`, before.filter((t) => t.includes('quiet words')).length === 1, JSON.stringify(before));
   const start = starts.get(before.find((t) => t.includes('quiet words')) ?? '') ?? NaN;
-  check('and that final starts where the quiet phrase does', Math.abs(start - quietFrom) <= 0.3, `${(start - quietFrom).toFixed(2)} s off`);
-  check('no draft is left beside it', left.length === 0, JSON.stringify(left));
+  check(`and that final starts where the quiet phrase does ${name}`, Math.abs(start - quietFrom) <= 0.3, `${(start - quietFrom).toFixed(2)} s off`);
+  check(`no draft is left beside it ${name}`, left.length === 0, JSON.stringify(left));
 }
 if (failed) { console.error(`\n❌ reconfirm: ${failed} check(s) FAILED.`); process.exit(1); }
 console.log('✅ reconfirm: drafts show fast, one reconfirmed segment replaces them, back-pressure and faults never lose words');

@@ -225,7 +225,8 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
     groupEnd.set(g.key, last.endMs);
     const quietAt = heardTo === undefined ? undefined : mgr.quietVoice(g.key, sliceAudio(g.key, heardTo, first.startMs - 300));
     const pcm = sliceAudio(g.key, quietAt === undefined ? first.startMs - 300 : heardTo!, last.endMs + 300);
-    const startMs = quietAt === undefined ? first.startMs : heardTo! + quietAt;
+    const heardAt = (audio.get(g.key) ?? []).find((x) => x.ts + x.pcm.length / 16 > heardTo!)?.ts;   // the bound may have cut the gap
+    const startMs = quietAt === undefined ? first.startMs : Math.min(heardAt! + quietAt, first.startMs);
     // Trim what no later group needs (groups of one key run in order).
     const kept = (audio.get(g.key) ?? []).filter((x) => x.ts + x.pcm.length / 16 > last.endMs - 300);
     audio.set(g.key, kept);

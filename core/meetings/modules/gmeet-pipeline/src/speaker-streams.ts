@@ -455,7 +455,9 @@ export class SpeakerStreamManager {
    *  Answers where the voice starts, in ms from the start of `pcm`; undefined when there is none. */
   quietVoice(speakerId: string, pcm: Float32Array): number | undefined {
     if (this.speechGateSec <= 0) return undefined;   // no gate: everything was sent already
-    const bar = Math.max(this.silenceRmsThreshold, Math.min(2 * (this.noiseFloor.get(speakerId) ?? 0), 0.02));
+    let floor = this.noiseFloor.get(speakerId) ?? 0;   // it creeps up through a long loud turn: the quiet stretch has its own
+    for (let i = 0; i + 4096 <= pcm.length; i += 4096) floor = Math.min(floor, rms(pcm.subarray(i, i + 4096)));
+    const bar = Math.max(this.silenceRmsThreshold, Math.min(2 * floor, 0.02));
     const step = 512;
     let voiced = 0, first = 0;
     for (let i = 0; i + step <= pcm.length; i += step) {
