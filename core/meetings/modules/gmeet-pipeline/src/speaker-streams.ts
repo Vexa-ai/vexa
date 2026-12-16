@@ -321,8 +321,8 @@ export class SpeakerStreamManager {
   private speechGateSec: number;
   /** Per speaker: a slowly adapting noise floor (frame RMS), the baseline the speech gate measures against. */
   private noiseFloor = new Map<string, number>();
-  /** Per speaker: the end (ms) of the latest audio that was sent and answered with no words. */
-  private wordlessTo = new Map<string, number>();
+  /** Per speaker: the ends (ms) of the latest stretches that were sent and answered with no words. */
+  private wordlessTo = new Map<string, number[]>();
   private sttPressure: SttPressureView | undefined;
   /** Captured audio that will never be transcribed, by capture time (merged when contiguous). */
   private missing: MissingRange[] = [];
@@ -456,25 +456,29 @@ export class SpeakerStreamManager {
   /** Does audio the speech gate never sent by itself still hold a voice: speechGateSec of it or more above
    *  twice the speaker's noise floor? The gate's own bar is four times the floor, so a phrase said quietly
    *  in a noisy room falls between the two and is heard only as part of a longer request.
-   *  Answers where the voice starts, in ms from the start of `pcm`; undefined when there is none. */
-  quietVoice(speakerId: string, pcm: Float32Array): number | undefined {
+   *  Answers where the voice starts, in ms from the start of `pcm`; undefined when there is none. With
+   *  `runSec` only a voice that goes on for that long counts, with breaks of at most 0.2 s and half of it loud. */
+  quietVoice(speakerId: string, pcm: Float32Array, runSec?: number): number | undefined {
     if (this.speechGateSec <= 0) return undefined;   // no gate: everything was sent already
     let floor = this.noiseFloor.get(speakerId) ?? 0;   // it creeps up through a long loud turn: the quiet stretch has its own
     for (let i = 0; i + 4096 <= pcm.length; i += 4096) floor = Math.min(floor, rms(pcm.subarray(i, i + 4096)));
     const bar = Math.max(this.silenceRmsThreshold, Math.min(2 * floor, 0.02));
     const step = 512;
-    let voiced = 0, first = 0;
+    let voiced = 0, first = 0, end = 0;
     for (let i = 0; i + step <= pcm.length; i += step) {
       if (rms(pcm.subarray(i, i + step)) < bar) continue;
+      if (runSec !== undefined && i - end > 0.2 * this.sampleRate) voiced = 0;
       if (voiced === 0) first = i;
-      voiced += step;
+      voiced += step; end = i + step;
+      if (runSec !== undefined && end - first >= runSec * this.sampleRate && voiced >= (end - first) / 2) return (first / this.sampleRate) * 1000;
     }
-    return voiced / this.sampleRate >= this.speechGateSec ? (first / this.sampleRate) * 1000 : undefined;
+    return runSec === undefined && voiced / this.sampleRate >= this.speechGateSec ? (first / this.sampleRate) * 1000 : undefined;
   }
 
-  /** Up to when (ms) this speaker's audio was sent and answered with no words: a cough, a door. */
-  noWordsUntil(speakerId: string): number {
-    return this.wordlessTo.get(speakerId) ?? 0;
+  /** Up to when (ms), before `beforeMs`, this speaker's audio was sent and answered with no words: a cough,
+   *  a door. */
+  noWordsUntil(speakerId: string, beforeMs: number): number {
+    return Math.max(0, ...(this.wordlessTo.get(speakerId) ?? []).filter((x) => x <= beforeMs));
   }
 
   /** Is room noise all this speaker still has waiting? A microphone that never goes silent keeps its
@@ -676,7 +680,7 @@ export class SpeakerStreamManager {
     const heardToMs = requestId === undefined ? undefined : buffer.outstanding.get(requestId)?.endMs;
     if (this.settleRequest(buffer, requestId, true) === 'stale') { this.finalIfOwed(buffer); return false; }
     if (heardToMs !== undefined && (!transcript?.trim() || this.junk(buffer, transcript.trim()))) {
-      this.wordlessTo.set(buffer.speakerId, Math.max(heardToMs, this.wordlessTo.get(buffer.speakerId) ?? 0));
+      this.wordlessTo.set(buffer.speakerId, [...(this.wordlessTo.get(buffer.speakerId) ?? []), heardToMs].slice(-50));
     }
 
     // The window's language (STT-detected, or the forced code the service echoes back). Stamped

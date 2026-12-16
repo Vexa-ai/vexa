@@ -192,6 +192,8 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
   const RECONFIRM_HOLD = opts.reconfirmHoldMs ?? 15_000;
   type Frag = { name: string; text: string; startMs: number; endMs: number; lang?: string };
   type Group = { key: string; frags: Frag[]; lastAt: number; settled?: boolean };
+  /** The shortest voice, without a break, that is taken for a phrase (s). */
+  const PHRASE_SEC = 0.75;
   const groups = new Map<string, Group>();
   /** Per stream key: the frames it was fed (capture time), kept only as long as a group may need them. */
   const audio = new Map<string, { ts: number; pcm: Float32Array }[]>();
@@ -211,11 +213,28 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
     for (const f of g.frags) publishFrag(g.key, f, true);
     log(`[gmeet-pipeline] [RECONFIRM-SKIPPED] ${g.key}: ${g.frags.length} draft(s) confirmed as they are (${why})`);
   };
-  const sliceAudio = (key: string, fromMs: number, toMs: number): Float32Array => {
-    const fr = (audio.get(key) ?? []).filter((x) => x.ts + (x.pcm.length / 16) > fromMs && x.ts < toMs);
+  const joined = (fr: { pcm: Float32Array }[]): Float32Array => {
     const out = new Float32Array(fr.reduce((n, x) => n + x.pcm.length, 0));
     let o = 0; for (const x of fr) { out.set(x.pcm, o); o += x.pcm.length; }
     return out;
+  };
+  /** A stretch of a stream's audio. The capture drops silent frames, so the frames are joined over holes:
+   *  `timeAt` turns an offset into the joined audio (ms) back into capture time, `stretches` splits it at
+   *  the holes. */
+  const sliceAudio = (key: string, fromMs: number, toMs: number) => {
+    const fr = (audio.get(key) ?? []).filter((x) => x.ts + (x.pcm.length / 16) > fromMs && x.ts < toMs);
+    const timeAt = (ms: number): number => {
+      let left = ms;
+      for (const x of fr) { if (left < x.pcm.length / 16) return x.ts + left; left -= x.pcm.length / 16; }
+      return toMs;
+    };
+    const stretches = () => {
+      const runs: { ts: number; pcm: Float32Array }[][] = [];
+      let end = -Infinity;
+      for (const x of fr) { if (x.ts - end > 100) runs.push([]); runs[runs.length - 1].push(x); end = x.ts + x.pcm.length / 16; }
+      return runs.map((r) => ({ ts: r[0].ts, pcm: joined(r) }));
+    };
+    return { pcm: joined(fr), timeAt, stretches };
   };
   const reconfirm = async (g: Group): Promise<void> => {
     const first = g.frags[0], last = g.frags[g.frags.length - 1];
@@ -223,12 +242,15 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
     // that follows it, or its words would reach no final.
     const heardTo = groupEnd.has(g.key) ? groupEnd.get(g.key)! + 300 : undefined;
     groupEnd.set(g.key, last.endMs);
-    const quietAt = heardTo === undefined ? undefined : mgr.quietVoice(g.key, sliceAudio(g.key, heardTo, first.startMs - 300));
-    const pcm = sliceAudio(g.key, quietAt === undefined ? first.startMs - 300 : heardTo!, last.endMs + 300);
-    const heardAt = (audio.get(g.key) ?? []).find((x) => x.ts + x.pcm.length / 16 > heardTo!)?.ts;   // the bound may have cut the gap
-    // The same phrase, looked for only after the sounds that were already answered with no words.
-    const quietFrom = Math.max(heardAt ?? 0, mgr.noWordsUntil(g.key));
-    const unheardAt = quietAt === undefined ? undefined : mgr.quietVoice(g.key, sliceAudio(g.key, quietFrom, first.startMs - 300));
+    const gap = heardTo === undefined ? undefined : sliceAudio(g.key, heardTo, first.startMs - 300);
+    const quietAt = gap && mgr.quietVoice(g.key, gap.pcm);
+    const heard = sliceAudio(g.key, quietAt === undefined ? first.startMs - 300 : heardTo!, last.endMs + 300);
+    const pcm = heard.pcm;
+    // Where a phrase begins that was never answered with no words, and is long enough to be one: a cough or
+    // a key click too short to be sent by itself is not.
+    const phraseAt = quietAt === undefined ? undefined
+      : sliceAudio(g.key, Math.max(heardTo!, mgr.noWordsUntil(g.key, first.startMs)), first.startMs - 300).stretches()
+        .map((x) => ({ ts: x.ts, at: mgr.quietVoice(g.key, x.pcm, PHRASE_SEC) })).find((x) => x.at !== undefined);
     // Trim what no later group needs (groups of one key run in order).
     const kept = (audio.get(g.key) ?? []).filter((x) => x.ts + x.pcm.length / 16 > last.endMs - 300);
     audio.set(g.key, kept);
@@ -247,15 +269,15 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
       if (!text || isHallucination(text, { voiced: true })) { promote(g, 'empty answer'); return; }
       g.settled = true; reconfirmed++;
       // A cough in the gap is no quiet phrase. The answer says where its first words are; a start of 0, or
-      // none, says nothing, and then only sound that was never answered moves the start back.
-      const saidAt = (r?.segments?.[0]?.start ?? 0) * 1000;
+      // none, says nothing, and then only an unheard phrase moves the start back.
+      const saidAt = (r?.segments?.find((x) => x.text?.trim())?.start ?? 0) * 1000;
       const startMs = quietAt === undefined ? first.startMs
-        : Math.min(first.startMs, saidAt > 0 ? heardAt! + Math.max(quietAt, saidAt) : unheardAt === undefined ? Infinity : quietFrom + unheardAt);
+        : Math.min(first.startMs, saidAt > 0 ? Math.max(gap!.timeAt(quietAt), heard.timeAt(saidAt)) : phraseAt ? phraseAt.ts + phraseAt.at! : Infinity);
       const name = chanName.get(g.key) ?? first.name;
       opts.sink.segment(segOf(name, g.key, text, startMs, last.endMs, true, langOf(r?.language) ?? first.lang));
-      // The segment replaces the first draft by its id, which comes from the start: a start that moved
-      // leaves that draft to be withdrawn like the others.
-      for (const f of startMs === first.startMs ? g.frags.slice(1) : g.frags) opts.sink.draft?.({ ...segOf(name, g.key, '', f.startMs, f.endMs, false, f.lang), confidence: 0 });
+      // The segment replaces the first draft by its id, which is the start in whole milliseconds: a start
+      // that moved leaves that draft to be withdrawn like the others.
+      for (const f of Math.round(startMs) === Math.round(first.startMs) ? g.frags.slice(1) : g.frags) opts.sink.draft?.({ ...segOf(name, g.key, '', f.startMs, f.endMs, false, f.lang), confidence: 0 });
       lastReconfirmed.set(channelOf(g.key), text.slice(-200));
     } catch (e) {
       opts.onError?.(e);
