@@ -215,3 +215,29 @@ def test_finalize_retry_leaves_an_unflagged_row_alone():
     assert settle_finalize_retry_data("completed", row["data"], 3, "t") is None
     row["data"]["transcript_finalize_failed"] = False
     assert settle_finalize_retry_data("completed", row["data"], 3, "t") is None
+
+
+def test_backfill_rederives_failed_over_a_transcript_and_keeps_the_old_value():
+    from meeting_api.lifecycle.backfill_outcome import rederive
+
+    row = meeting(segments=296, stt_fault={"total": 1})["data"]
+    row["service_provenance"] = dict(build_service_provenance({"status": "completed", "data": row}), transcription_outcome="failed")
+    new = rederive(row, "2026-12-16T14:00:00Z")
+    assert new["service_provenance"]["transcription_outcome"] == "partial"
+    assert new["service_provenance"]["transcription_outcome_was"] == "failed"
+    assert new["service_provenance"]["transcription_outcome_rederived_at"] == "2026-12-16T14:00:00Z"
+    assert row["service_provenance"]["transcription_outcome"] == "failed"  # input untouched
+    assert {k: v for k, v in new.items() if k != "service_provenance"} == {k: v for k, v in row.items() if k != "service_provenance"}
+
+
+def test_backfill_leaves_a_real_failure_and_other_outcomes_alone():
+    from meeting_api.lifecycle.backfill_outcome import rederive
+
+    nothing = meeting(segments=0, stt_fault={"total": 2})["data"]
+    nothing["service_provenance"] = build_service_provenance({"status": "completed", "data": nothing})
+    assert rederive(nothing, "t") is None
+    served = meeting(segments=3)["data"]
+    served["service_provenance"] = build_service_provenance({"status": "completed", "data": served})
+    assert rederive(served, "t") is None
+    assert rederive({}, "t") is None
+    assert rederive(None, "t") is None
