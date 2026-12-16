@@ -197,6 +197,27 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
   const groups = new Map<string, Group>();
   /** Per stream key: the frames it was fed (capture time), kept only as long as a group may need them. */
   const audio = new Map<string, { ts: number; pcm: Float32Array }[]>();
+  /** Per channel: how loud each frame of its last two minutes was. */
+  const loudness = new Map<string, { ts: number; endMs: number; level: number }[]>();
+  /** How many times louder another microphone must be for a sound in this one to be that person's voice. */
+  const NEIGHBOUR = 3;
+  /** Is a frame's sound another person's voice, heard across the room? They were that loud for a second or
+   *  more around it: a cough over there hides nobody's words here. */
+  const neighbours = (key: string, x: { ts: number; pcm: Float32Array }): boolean => {
+    const endMs = x.ts + x.pcm.length / 16, bar = NEIGHBOUR * level(x.pcm);
+    for (const [channel, frames] of loudness) {
+      if (channel === channelOf(key)) continue;
+      let from = 0, to = -Infinity;
+      for (const y of frames) {
+        if (y.level <= bar) continue;
+        if (y.ts - to > 300) from = y.ts;
+        to = y.endMs;
+        if (from < endMs && to > x.ts && to - from >= 1000) return true;
+      }
+    }
+    return false;
+  };
+  const level = (pcm: Float32Array): number => { let sum = 0; for (const v of pcm) sum += v * v; return Math.sqrt(sum / (pcm.length || 1)); };
   /** Per stream key: where the last group sent for reconfirmation ended. Freed with its audio. */
   const groupEnd = new Map<string, number>();
   const pending = new Set<Group>();          // groups whose reconfirmation is in flight
@@ -220,9 +241,10 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
   };
   /** A stretch of a stream's audio. The capture drops silent frames, so the frames are joined over holes:
    *  `timeAt` turns an offset into the joined audio (ms) back into capture time, `stretches` splits it at
-   *  the holes. */
-  const sliceAudio = (key: string, fromMs: number, toMs: number) => {
-    const fr = (audio.get(key) ?? []).filter((x) => x.ts + (x.pcm.length / 16) > fromMs && x.ts < toMs);
+   *  the holes. What was heard before `gapEndMs` was never sent: a neighbour's voice there is left out. */
+  const sliceAudio = (key: string, fromMs: number, toMs: number, gapEndMs: number) => {
+    const fr = (audio.get(key) ?? []).filter((x) => x.ts + (x.pcm.length / 16) > fromMs && x.ts < toMs
+      && !(x.ts + x.pcm.length / 16 <= gapEndMs && neighbours(key, x)));
     const timeAt = (ms: number): number => {
       let left = ms;
       for (const x of fr) { if (left < x.pcm.length / 16) return x.ts + left; left -= x.pcm.length / 16; }
@@ -242,14 +264,15 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
     // that follows it, or its words would reach no final.
     const heardTo = groupEnd.has(g.key) ? groupEnd.get(g.key)! + 300 : undefined;
     groupEnd.set(g.key, last.endMs);
-    const gap = heardTo === undefined ? undefined : sliceAudio(g.key, heardTo, first.startMs - 300);
+    const gapEnd = first.startMs - 300;
+    const gap = heardTo === undefined ? undefined : sliceAudio(g.key, heardTo, gapEnd, gapEnd);
     const quietAt = gap && mgr.quietVoice(g.key, gap.pcm);
-    const heard = sliceAudio(g.key, quietAt === undefined ? first.startMs - 300 : heardTo!, last.endMs + 300);
+    const heard = sliceAudio(g.key, quietAt === undefined ? gapEnd : heardTo!, last.endMs + 300, gapEnd);
     const pcm = heard.pcm;
     // Where a phrase begins that was never answered with no words, and is long enough to be one: a cough or
     // a key click too short to be sent by itself is not.
     const phraseAt = quietAt === undefined ? undefined
-      : sliceAudio(g.key, Math.max(heardTo!, mgr.noWordsUntil(g.key, first.startMs)), first.startMs - 300).stretches()
+      : sliceAudio(g.key, Math.max(heardTo!, mgr.noWordsUntil(g.key, first.startMs)), gapEnd, gapEnd).stretches()
         .map((x) => ({ ts: x.ts, at: mgr.quietVoice(g.key, x.pcm, PHRASE_SEC) })).find((x) => x.at !== undefined);
     // Trim what no later group needs (groups of one key run in order).
     const kept = (audio.get(g.key) ?? []).filter((x) => x.ts + x.pcm.length / 16 > last.endMs - 300);
@@ -267,12 +290,12 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
       if (g.settled) return;                    // abandoned while in flight: the drafts were confirmed
       const text = (r?.text ?? '').replace(/\s+/g, ' ').trim();
       if (!text || isHallucination(text, { voiced: true })) { promote(g, 'empty answer'); return; }
-      g.settled = true; reconfirmed++;
       // A cough in the gap is no quiet phrase. The answer says where its first words are; a start of 0, or
       // none, says nothing, and then only an unheard phrase moves the start back.
       const saidAt = (r?.segments?.find((x) => x.text?.trim())?.start ?? 0) * 1000;
       const startMs = quietAt === undefined ? first.startMs
         : Math.min(first.startMs, saidAt > 0 ? Math.max(gap!.timeAt(quietAt), heard.timeAt(saidAt)) : phraseAt ? phraseAt.ts + phraseAt.at! : Infinity);
+      g.settled = true; reconfirmed++;
       const name = chanName.get(g.key) ?? first.name;
       opts.sink.segment(segOf(name, g.key, text, startMs, last.endMs, true, langOf(r?.language) ?? first.lang));
       // The segment replaces the first draft by its id, which is the start in whole milliseconds: a start
@@ -411,6 +434,10 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
         let total = fr.reduce((n, x) => n + x.pcm.length, 0);
         while (total > 16 * RECONFIRM_MS * 3 && fr.length > 1) total -= fr.shift()!.pcm.length;
         audio.set(st.key, fr);
+        const loud = loudness.get(channelOf(st.key)) ?? [];
+        loud.push({ ts: tsMs, endMs: tsMs + pcm.length / 16, level: level(pcm) });
+        while (loud[0].endMs < tsMs - 120_000) loud.shift();
+        loudness.set(channelOf(st.key), loud);
       }
       mgr.feedAudio(st.key, pcm, tsMs);
     },
