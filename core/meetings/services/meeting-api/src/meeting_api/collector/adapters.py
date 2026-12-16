@@ -1080,6 +1080,45 @@ class SqlAlchemyTranscriptStore:
             await _write_segment_rows(db, rows)
             await db.commit()
 
+    async def settle_finalize_retry(self, meeting_id) -> bool:
+        """After the db-writer drained a meeting's hash: a row that carries
+        ``transcript_finalize_failed`` (the terminal finalize raised) gets it cleared, its
+        ``segments_captured`` recounted from the durable rows, and its ``service_provenance``
+        re-derived. The row is locked for the read-modify-write. Returns True when it changed a row;
+        a row without the flag is left alone (one PK read)."""
+        try:
+            mid = int(meeting_id)
+        except (TypeError, ValueError):
+            return False
+        from sqlalchemy import func, select
+        from sqlalchemy.orm.attributes import flag_modified
+
+        from ..lifecycle.provenance import settle_finalize_retry_data
+        from .models import Meeting, Transcription
+
+        async with self._session_factory() as db:
+            flagged = (await db.execute(select(Meeting.data).where(Meeting.id == mid))).scalars().first()
+            if not (isinstance(flagged, dict) and flagged.get("transcript_finalize_failed")):
+                return False
+            meeting = (await db.execute(
+                select(Meeting).where(Meeting.id == mid).with_for_update()
+            )).scalars().first()
+            if meeting is None or meeting.status not in ("completed", "failed"):
+                return False
+            count = (await db.execute(
+                select(func.count()).select_from(Transcription).where(Transcription.meeting_id == mid)
+            )).scalar() or 0
+            data = settle_finalize_retry_data(
+                meeting.status, dict(meeting.data or {}), int(count),
+                datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            )
+            if data is None:
+                return False
+            meeting.data = data
+            flag_modified(meeting, "data")
+            await db.commit()
+            return True
+
     async def complete_transcript_import(self, user_id, meeting_id, *, segments, started_at,
                                         ended_at, source, session_uid) -> "Optional[dict]":
         """Land an imported transcript on the caller's row and COMPLETE it — see
