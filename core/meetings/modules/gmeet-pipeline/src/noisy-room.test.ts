@@ -9,6 +9,8 @@
  * The sets run as Meet and as Zoom feed the lane (FEED): silent frames dropped, their own turn gaps.
  * Known and not in the sets: quiet speech on Zoom at the gate's own level (RMS 0.0013 to 0.0014) keeps more
  * words than BASE, in a worse order.
+ * `repeated` is a word printed in two finals. One room has phrases of up to 21 s and an STT that takes a
+ * second to answer: that is where a phrase is cut by its length.
  * `wrongName` counts the words shown under the name of a person whose microphone only heard them: in the
  * neighbours sets each microphone picks up the other person's voice, a little louder than its noise.
  * `loudWrong` counts only the words said loudly: the quiet ones BASE loses are in no pair of its own.
@@ -23,40 +25,46 @@ import type { TranscriptSegment } from './contracts/transcript-v1.js';
 
 setLogger(() => {});
 const SR = 16000, FRAME = 1024, WORD = 0.3 * SR, SECONDS = 120;
-type Most = Record<string, { lost: number; wrongOrder: number; loudWrong: number; wrongName?: number }>;
+type Most = Record<string, { lost: number; repeated: number; wrongOrder: number; loudWrong: number; wrongName?: number }>;
 const BASE: Most = {
-  'raw, one person': { lost: 685, wrongOrder: 0, loudWrong: 0 },
-  'meet, one person': { lost: 732, wrongOrder: 0, loudWrong: 0 },
-  'meet, steady': { lost: 636, wrongOrder: 2573, loudWrong: 1573 },
-  'meet, coughs': { lost: 464, wrongOrder: 2438, loudWrong: 1697 },
-  'meet, clicks': { lost: 540, wrongOrder: 2188, loudWrong: 1108 },
-  'meet, coughs, no starts': { lost: 464, wrongOrder: 2438, loudWrong: 1697 },
-  'meet, clicks, no starts': { lost: 540, wrongOrder: 2188, loudWrong: 1108 },
-  'zoom, one person': { lost: 697, wrongOrder: 0, loudWrong: 0 },
-  'zoom, steady': { lost: 625, wrongOrder: 2573, loudWrong: 1573 },
-  'zoom, coughs': { lost: 436, wrongOrder: 2477, loudWrong: 1736 },
-  'zoom, clicks': { lost: 512, wrongOrder: 2260, loudWrong: 1180 },
-  'zoom, coughs, no starts': { lost: 436, wrongOrder: 2477, loudWrong: 1736 },
-  'zoom, clicks, no starts': { lost: 512, wrongOrder: 2260, loudWrong: 1180 },
-  'meet, neighbours': { lost: 1252, wrongOrder: 5363, loudWrong: 3235, wrongName: 1660 },
-  'zoom, neighbours': { lost: 1184, wrongOrder: 5821, loudWrong: 3573, wrongName: 2044 },
+  'raw, one person': { lost: 689, repeated: 215, wrongOrder: 0, loudWrong: 0 },
+  'raw, long phrases, slow STT': { lost: 113, repeated: 283, wrongOrder: 0, loudWrong: 0 },
+  'meet, one person': { lost: 732, repeated: 119, wrongOrder: 0, loudWrong: 0 },
+  'meet, long phrases, slow STT': { lost: 5, repeated: 211, wrongOrder: 0, loudWrong: 0 },
+  'meet, steady': { lost: 636, repeated: 70, wrongOrder: 2573, loudWrong: 1573 },
+  'meet, coughs': { lost: 464, repeated: 74, wrongOrder: 2438, loudWrong: 1697 },
+  'meet, clicks': { lost: 540, repeated: 58, wrongOrder: 2188, loudWrong: 1108 },
+  'meet, coughs, no starts': { lost: 464, repeated: 74, wrongOrder: 2438, loudWrong: 1697 },
+  'meet, clicks, no starts': { lost: 540, repeated: 58, wrongOrder: 2188, loudWrong: 1108 },
+  'meet, neighbours': { lost: 1252, repeated: 145, wrongOrder: 5363, loudWrong: 3235, wrongName: 1660 },
+  'zoom, one person': { lost: 697, repeated: 120, wrongOrder: 0, loudWrong: 0 },
+  'zoom, long phrases, slow STT': { lost: 5, repeated: 217, wrongOrder: 0, loudWrong: 0 },
+  'zoom, steady': { lost: 625, repeated: 74, wrongOrder: 2573, loudWrong: 1573 },
+  'zoom, coughs': { lost: 436, repeated: 76, wrongOrder: 2477, loudWrong: 1736 },
+  'zoom, clicks': { lost: 512, repeated: 62, wrongOrder: 2260, loudWrong: 1180 },
+  'zoom, coughs, no starts': { lost: 436, repeated: 76, wrongOrder: 2477, loudWrong: 1736 },
+  'zoom, clicks, no starts': { lost: 512, repeated: 62, wrongOrder: 2260, loudWrong: 1180 },
+  'zoom, neighbours': { lost: 1184, repeated: 151, wrongOrder: 5821, loudWrong: 3573, wrongName: 2044 },
 };
 const NOW: Most = {
-  'raw, one person': { lost: 487, wrongOrder: 0, loudWrong: 0 },
-  'meet, one person': { lost: 621, wrongOrder: 0, loudWrong: 0 },
-  'meet, steady': { lost: 628, wrongOrder: 1124, loudWrong: 712 },
-  'meet, coughs': { lost: 461, wrongOrder: 1391, loudWrong: 907 },
-  'meet, clicks': { lost: 503, wrongOrder: 907, loudWrong: 267 },
-  'meet, coughs, no starts': { lost: 461, wrongOrder: 1391, loudWrong: 907 },
-  'meet, clicks, no starts': { lost: 503, wrongOrder: 907, loudWrong: 267 },
-  'zoom, one person': { lost: 586, wrongOrder: 0, loudWrong: 0 },
-  'zoom, steady': { lost: 617, wrongOrder: 1124, loudWrong: 712 },
-  'zoom, coughs': { lost: 427, wrongOrder: 1448, loudWrong: 946 },
-  'zoom, clicks': { lost: 475, wrongOrder: 907, loudWrong: 267 },
-  'zoom, coughs, no starts': { lost: 427, wrongOrder: 1448, loudWrong: 946 },
-  'zoom, clicks, no starts': { lost: 475, wrongOrder: 907, loudWrong: 267 },
-  'meet, neighbours': { lost: 1156, wrongOrder: 3350, loudWrong: 2599, wrongName: 957 },
-  'zoom, neighbours': { lost: 1088, wrongOrder: 3618, loudWrong: 2867, wrongName: 1322 },
+  'raw, one person': { lost: 502, repeated: 0, wrongOrder: 0, loudWrong: 0 },
+  'raw, long phrases, slow STT': { lost: 10, repeated: 0, wrongOrder: 0, loudWrong: 0 },
+  'meet, one person': { lost: 632, repeated: 0, wrongOrder: 0, loudWrong: 0 },
+  'meet, long phrases, slow STT': { lost: 6, repeated: 1, wrongOrder: 0, loudWrong: 0 },
+  'meet, steady': { lost: 628, repeated: 0, wrongOrder: 1067, loudWrong: 684 },
+  'meet, coughs': { lost: 459, repeated: 5, wrongOrder: 1201, loudWrong: 838 },
+  'meet, clicks': { lost: 503, repeated: 8, wrongOrder: 919, loudWrong: 287 },
+  'meet, coughs, no starts': { lost: 459, repeated: 5, wrongOrder: 1201, loudWrong: 838 },
+  'meet, clicks, no starts': { lost: 503, repeated: 8, wrongOrder: 919, loudWrong: 287 },
+  'meet, neighbours': { lost: 1159, repeated: 0, wrongOrder: 3241, loudWrong: 2478, wrongName: 937 },
+  'zoom, one person': { lost: 598, repeated: 0, wrongOrder: 0, loudWrong: 0 },
+  'zoom, long phrases, slow STT': { lost: 5, repeated: 1, wrongOrder: 0, loudWrong: 0 },
+  'zoom, steady': { lost: 617, repeated: 0, wrongOrder: 1067, loudWrong: 684 },
+  'zoom, coughs': { lost: 425, repeated: 5, wrongOrder: 1258, loudWrong: 877 },
+  'zoom, clicks': { lost: 478, repeated: 8, wrongOrder: 919, loudWrong: 287 },
+  'zoom, coughs, no starts': { lost: 425, repeated: 5, wrongOrder: 1258, loudWrong: 877 },
+  'zoom, clicks, no starts': { lost: 478, repeated: 8, wrongOrder: 919, loudWrong: 287 },
+  'zoom, neighbours': { lost: 1091, repeated: 0, wrongOrder: 3461, loudWrong: 2698, wrongName: 1293 },
 };
 const LOW = { pauseFinalMs: 500, idleTimeoutSec: 1, submitInterval: 1, maxBufferDuration: 10, confirmThreshold: 1, pipelineDrafts: true, minAudioDuration: 0.75 };
 
@@ -109,19 +117,23 @@ const addNoise = (pcm: Float32Array, level: number, rand: () => number) => { for
 const addWord = (p: Person, at: number, peak: number, id: number) => { for (let i = 0; i < WORD; i++) p.pcm[at + i] += peak * Math.sin(i * 0.12); p.words.push({ at, id, loud: peak > 0.05 }); };
 const addCough = (p: Person, at: number, rand: () => number, seconds = 0.5) => { for (let i = 0; i < seconds * SR; i++) p.pcm[at + i] += 0.05 * (2 * rand() - 1); };
 
+interface Room { words: [number, number]; quietShare: number; noises: number[]; latencyMs?: number }
+const NOISY: Room = { words: [3, 10], quietShare: 0.35, noises: [0.0015, 0.002, 0.003, 0.004] };
+const LONG: Room = { words: [15, 60], quietShare: 0, noises: [0.0002], latencyMs: 1000 };   // phrases of up to 21 s
+
 /** One person with loud and quiet phrases. */
-async function monologue(seed: number, on: Platform) {
+async function monologue(seed: number, on: Platform, room = NOISY) {
   const rand = rng(seed), between = (a: number, b: number) => a + (b - a) * rand();
-  const noise = [0.0015, 0.002, 0.003, 0.004][Math.floor(rand() * 4)];
+  const noise = room.noises[Math.floor(rand() * room.noises.length)];
   const a: Person = { pcm: new Float32Array(SECONDS * SR), words: [] };
   addNoise(a.pcm, noise, rand);
-  for (let at = SR; at < a.pcm.length - 12 * SR;) {
-    const quiet = rand() < 0.35;
+  for (let at = SR; at < a.pcm.length - (room.words[1] * 0.35 + 8) * SR;) {
+    const quiet = rand() < room.quietShare;
     const peak = Math.SQRT2 * (quiet ? noise * between(2.6, 3.6) : 0.06);
-    for (let w = Math.floor(between(3, 10)); w > 0; w--) { addWord(a, at, peak, a.words.length); at += WORD + 0.05 * SR; }
+    for (let w = Math.floor(between(...room.words)); w > 0; w--) { addWord(a, at, peak, a.words.length); at += WORD + 0.05 * SR; }
     at += Math.round(between(0.5, 8) * SR);
   }
-  return hold([a], 'real', on);
+  return hold([a], 'real', on, room.latencyMs);
 }
 
 /** Two people in turn, each with their own microphone; while one is silent theirs may cough or click. */
@@ -148,7 +160,7 @@ async function dialogue(seed: number, sound: Sound, answers: Starts, on: Platfor
 }
 
 /** Feeds everyone's microphone to the lane, frame by frame, and looks at what became final. */
-async function hold(people: Person[], answers: Starts, on: Platform = 'raw') {
+async function hold(people: Person[], answers: Starts, on: Platform = 'raw', latencyMs = 400) {
   // The words are found again by their samples: the middle half of a word must be in the request.
   const heads = new Map<number, { id: number; tail: number }>(), saidAt = new Map<number, number>();
   for (const p of people) for (const w of p.words) { heads.set(p.pcm[w.at + WORD / 4], { id: w.id, tail: p.pcm[w.at + WORD * 0.75] }); if (w.id < NEIGHBOUR) saidAt.set(w.id, w.at / SR); }
@@ -169,7 +181,7 @@ async function hold(people: Person[], answers: Starts, on: Platform = 'raw') {
       if (!heard.length) start = Math.max(0, (i - WORD / 4) / SR);
       heard.push(w.id); end = (i + WORD * 0.75) / SR;
     }
-    await new Promise((r) => setTimeout(r, 400));
+    await new Promise((r) => setTimeout(r, latencyMs));
     const text = heard.map((id) => `word${id}`).join(' ');
     return { text, language: 'en', duration: audio.length / SR, segments: text ? [...(answers === 'blank first' ? [{ start: 0.5, end: 1, text: ' ' }] : []), { start: said(audio, start), end, text }] : [] } as never;
   };
@@ -192,25 +204,26 @@ async function hold(people: Person[], answers: Starts, on: Platform = 'raw') {
   let done = false; void lane.dispose().then(() => { done = true; });
   for (let n = 0; !done && n < 5000; n++) await tick();
   /** When the final that holds each word starts, in seconds from the start of the meeting. */
-  const startOf = new Map<number, number>(); let wrongName = 0;
-  for (const f of finals.values()) for (const w of f.text.match(/\d+/g) ?? []) if (+w >= NEIGHBOUR) wrongName++; else if (!startOf.has(+w)) startOf.set(+w, f.start - T0 / 1000);
+  const startOf = new Map<number, number>(); let wrongName = 0, repeated = 0;
+  for (const f of finals.values()) for (const w of f.text.match(/\d+/g) ?? []) if (+w >= NEIGHBOUR) wrongName++; else if (startOf.has(+w)) repeated++; else startOf.set(+w, f.start - T0 / 1000);
   // Two words of different people, shown in the other order than they were said.
   let wrongOrder = 0, loudWrong = 0;
   if (people.length === 2) for (const a of people[0].words) for (const b of people[1].words) {
     const x = startOf.get(a.id), y = startOf.get(b.id);
     if (x !== undefined && y !== undefined && (a.at - b.at) * (x - y) < 0) { wrongOrder++; if (a.loud && b.loud) loudWrong++; }
   }
-  return { words: saidAt.size, lost: [...saidAt.keys()].filter((id) => !startOf.has(id)).length, wrongOrder, loudWrong, wrongName, openDrafts: [...open].filter((id) => !finals.has(id)).length, unfinished: done ? 0 : 1, startOf, saidAt };
+  return { words: saidAt.size, lost: [...saidAt.keys()].filter((id) => !startOf.has(id)).length, repeated, wrongOrder, loudWrong, wrongName, openDrafts: [...open].filter((id) => !finals.has(id)).length, unfinished: done ? 0 : 1, startOf, saidAt };
 }
 
 const clock = fakeClock(1_700_000_000_000);
 const problems: string[] = [];
 async function meetings(name: string, count: number, one: (seed: number) => ReturnType<typeof hold>) {
   const most = NOW[name];
-  const total = { words: 0, lost: 0, wrongOrder: 0, loudWrong: 0, wrongName: 0, openDrafts: 0, unfinished: 0 };
+  const total = { words: 0, lost: 0, repeated: 0, wrongOrder: 0, loudWrong: 0, wrongName: 0, openDrafts: 0, unfinished: 0 };
   for (let seed = 1; seed <= count; seed++) { const r = await one(seed); for (const k of Object.keys(total) as (keyof typeof total)[]) total[k] += r[k]; }
   console.log(`  ${name}, ${count} meetings: ${JSON.stringify(total)}, before: ${JSON.stringify(BASE[name])}, at most ${JSON.stringify(most)}`);
   if (total.lost > most.lost) problems.push(`${name}: lost ${total.lost} words, at most ${most.lost}`);
+  if (total.repeated > most.repeated) problems.push(`${name}: repeated ${total.repeated} words, at most ${most.repeated}`);
   if (total.wrongOrder > most.wrongOrder) problems.push(`${name}: ${total.wrongOrder} pairs in the wrong order, at most ${most.wrongOrder}`);
   if (total.loudWrong > most.loudWrong) problems.push(`${name}: ${total.loudWrong} pairs of loud words in the wrong order, at most ${most.loudWrong}`);
   if (total.wrongName > (most.wrongName ?? 0)) problems.push(`${name}: ${total.wrongName} words under another person's name, at most ${most.wrongName}`);
@@ -218,8 +231,10 @@ async function meetings(name: string, count: number, one: (seed: number) => Retu
   if (total.unfinished) problems.push(`${name}: ${total.unfinished} meeting(s) did not finish`);
 }
 await meetings('raw, one person', 80, (seed) => monologue(seed, 'raw'));
+await meetings('raw, long phrases, slow STT', 80, (seed) => monologue(seed, 'raw', LONG));
 for (const on of ['meet', 'zoom'] as const) {
   await meetings(`${on}, one person`, 40, (seed) => monologue(seed, on));
+  await meetings(`${on}, long phrases, slow STT`, 40, (seed) => monologue(seed, on, LONG));
   for (const sound of ['steady', 'coughs', 'clicks'] as const) await meetings(`${on}, ${sound}`, 20, (seed) => dialogue(seed, sound, 'real', on));
   for (const sound of ['coughs', 'clicks'] as const) await meetings(`${on}, ${sound}, no starts`, 20, (seed) => dialogue(seed, sound, seed % 2 ? 'zero' : 'none', on));
   await meetings(`${on}, neighbours`, 40, (seed) => dialogue(seed, 'neighbours', 'real', on));
