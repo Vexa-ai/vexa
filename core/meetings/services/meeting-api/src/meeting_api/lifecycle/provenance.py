@@ -30,6 +30,35 @@ def _producer_time(transition: Optional[dict]) -> Optional[str]:
     return timestamp if isinstance(timestamp, str) else None
 
 
+def _segments_captured(data: Dict[str, Any]) -> int:
+    try:
+        return max(int(data.get("segments_captured") or 0), 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def transcription_outcome_of(provider: Any, data: Dict[str, Any]) -> str:
+    """How the transcription of one run ended, from the facts on ``meeting.data``.
+
+    The transcript that exists decides first: a fault the bot reported (``stt_fault``: any STT
+    chunk refused, even once), a finalize that did not complete, or holes the bot reported
+    (``transcript_gaps``) never turn a run that HAS segments into ``failed``. That run is
+    ``partial``: a transcript was delivered, with the fault and gaps kept in ``data`` as detail.
+    ``failed`` is only a run with no segments AND a fault; ``no_output`` is no segments and no
+    fault (nobody spoke, or nothing was heard). ``partial`` is additive to the 2026-07-28 values:
+    readers rate it as ``served`` (founder's decision, 16 Dec 2026).
+    """
+    if provider == "none":
+        return "disabled"
+    faulted = bool(data.get("stt_fault") or data.get("transcript_finalize_failed"))
+    gaps = data.get("transcript_gaps")
+    if _segments_captured(data) > 0:
+        if faulted or (isinstance(gaps, list) and len(gaps) > 0):
+            return "partial"
+        return "served"
+    return "failed" if faulted else "no_output"
+
+
 def build_service_provenance(meeting: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """Return facts sufficient to rate delivered service, or ``None`` for legacy custody.
 
@@ -70,14 +99,7 @@ def build_service_provenance(meeting: Dict[str, Any]) -> Optional[Dict[str, Any]
     else:
         bot_outcome = "served"
 
-    if provider == "none":
-        transcription_outcome = "disabled"
-    elif data.get("stt_fault") or data.get("transcript_finalize_failed"):
-        transcription_outcome = "failed"
-    elif int(data.get("segments_captured") or 0) > 0:
-        transcription_outcome = "served"
-    else:
-        transcription_outcome = "no_output"
+    transcription_outcome = transcription_outcome_of(provider, data)
 
     return {
         "bot_admitted_at": admitted_at,
@@ -87,3 +109,28 @@ def build_service_provenance(meeting: Dict[str, Any]) -> Optional[Dict[str, Any]
         "transcription_outcome": transcription_outcome,
         "lifecycle_contract_version": LIFECYCLE_CONTRACT_VERSION,
     }
+
+
+def settle_finalize_retry_data(
+    status: Any, data: Dict[str, Any], segments: int, settled_at: str,
+) -> Optional[Dict[str, Any]]:
+    """The ``meeting.data`` after a later flush made a failed finalize's transcript durable, or
+    ``None`` when the row carries no ``transcript_finalize_failed`` flag (nothing to settle).
+
+    The flag goes, ``segments_captured`` is the durable count, and ``service_provenance`` is
+    re-derived from the same facts; the outcome it replaced is kept beside it so nothing is lost.
+    """
+    if not data.get("transcript_finalize_failed"):
+        return None
+    out = dict(data)
+    out.pop("transcript_finalize_failed", None)
+    out["transcript_finalize_retried_at"] = settled_at
+    out["segments_captured"] = max(int(segments), 0)
+    previous = out.get("service_provenance")
+    if isinstance(previous, dict):
+        rebuilt = build_service_provenance({"status": status, "data": out})
+        if rebuilt is not None:
+            if rebuilt.get("transcription_outcome") != previous.get("transcription_outcome"):
+                rebuilt["transcription_outcome_was"] = previous.get("transcription_outcome")
+            out["service_provenance"] = rebuilt
+    return out

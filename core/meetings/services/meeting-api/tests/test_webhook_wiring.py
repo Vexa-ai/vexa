@@ -228,6 +228,58 @@ def test_finalization_failure_never_claims_vexa_transcription_was_served():
     assert provenance["transcription_outcome"] == "failed"
 
 
+def _run_to_completed(repo, sink, finalizer, *, terminal_extra=None):
+    client = TestClient(
+        create_app(open_callbacks=True, meeting_repo=repo, webhook_sink=sink,
+                   transcript_finalizer=finalizer)
+    )
+    for event in (
+        {"connection_id": "sess-uid", "status": "joining",
+         "timestamp": "2026-07-28T10:00:00.000Z"},
+        {"connection_id": "sess-uid", "status": "active",
+         "timestamp": "2026-07-28T10:05:00.000Z"},
+        {"connection_id": "sess-uid", "status": "completed",
+         "completion_reason": "stopped", "timestamp": "2026-07-28T10:30:00.000Z",
+         **(terminal_extra or {})},
+    ):
+        _post(client, event)
+    return sink.calls[-1]["envelope"]["data"]["meeting"]["service_provenance"]
+
+
+def test_one_refused_stt_chunk_in_a_delivered_transcript_is_partial_not_failed():
+    """Prod meeting 43642: 296 segments, one 503 from the transcription fallback, read "failed"."""
+    repo, sink = InMemoryMeetingRepo(), _CaptureSink()
+    _seed(repo, session_uid="sess-uid", data={
+        "webhook_url": "https://hook.example/x", "webhook_events": dict(_ALL_EVENTS),
+        "transcribe_enabled": True, "transcription_provider": "vexa",
+    })
+
+    async def finalizer(_meeting_id):
+        return 296
+
+    provenance = _run_to_completed(repo, sink, finalizer, terminal_extra={"stt_fault": {
+        "total": 1, "kinds": [{"kind": "unavailable", "count": 1, "status": 503}]}})
+    assert provenance["transcription_outcome"] == "partial"
+
+
+def test_a_successful_finalize_clears_a_stale_finalize_failed_flag():
+    """A continued meeting whose previous run's finalize failed: this run's finalize succeeds, so
+    the stale flag (the repo merges data keys) is written false and the outcome is served."""
+    repo, sink = InMemoryMeetingRepo(), _CaptureSink()
+    seeded = _seed(repo, session_uid="sess-uid", data={
+        "webhook_url": "https://hook.example/x", "webhook_events": dict(_ALL_EVENTS),
+        "transcribe_enabled": True, "transcription_provider": "vexa",
+        "transcript_finalize_failed": True,
+    })
+
+    async def finalizer(_meeting_id):
+        return 4
+
+    provenance = _run_to_completed(repo, sink, finalizer)
+    assert provenance["transcription_outcome"] == "served"
+    assert not repo._meetings[seeded["id"]]["data"].get("transcript_finalize_failed")
+
+
 def test_bot_failed_emitted_on_terminal_failure(goldens):
     client, sink = _wired_client()
     _post(client, goldens["joining"])
