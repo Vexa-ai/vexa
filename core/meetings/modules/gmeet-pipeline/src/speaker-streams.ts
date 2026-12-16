@@ -37,6 +37,8 @@ interface PendingRequest {
   superseded: boolean;
   /** Sent again beside a stalled request. A stream has at most one of these owed at a time. */
   duplicate?: boolean;
+  /** Capture time (ms) of the end of its audio. */
+  endMs: number;
 }
 
 /** The STT client's back-pressure, as the lane reads it (structural; the client's shared gate). */
@@ -319,6 +321,8 @@ export class SpeakerStreamManager {
   private speechGateSec: number;
   /** Per speaker: a slowly adapting noise floor (frame RMS), the baseline the speech gate measures against. */
   private noiseFloor = new Map<string, number>();
+  /** Per speaker: the end (ms) of the latest audio that was sent and answered with no words. */
+  private wordlessTo = new Map<string, number>();
   private sttPressure: SttPressureView | undefined;
   /** Captured audio that will never be transcribed, by capture time (merged when contiguous). */
   private missing: MissingRange[] = [];
@@ -466,6 +470,11 @@ export class SpeakerStreamManager {
       voiced += step;
     }
     return voiced / this.sampleRate >= this.speechGateSec ? (first / this.sampleRate) * 1000 : undefined;
+  }
+
+  /** Up to when (ms) this speaker's audio was sent and answered with no words: a cough, a door. */
+  noWordsUntil(speakerId: string): number {
+    return this.wordlessTo.get(speakerId) ?? 0;
   }
 
   /** Is room noise all this speaker still has waiting? A microphone that never goes silent keeps its
@@ -664,7 +673,11 @@ export class SpeakerStreamManager {
     // no longer exists. Accepting it would poison lastTranscript with text
     // from a previous segment. Likewise an answer older than one already
     // accepted, or one whose window start has since moved, is dropped.
+    const heardToMs = requestId === undefined ? undefined : buffer.outstanding.get(requestId)?.endMs;
     if (this.settleRequest(buffer, requestId, true) === 'stale') { this.finalIfOwed(buffer); return false; }
+    if (heardToMs !== undefined && (!transcript?.trim() || this.junk(buffer, transcript.trim()))) {
+      this.wordlessTo.set(buffer.speakerId, Math.max(heardToMs, this.wordlessTo.get(buffer.speakerId) ?? 0));
+    }
 
     // The window's language (STT-detected, or the forced code the service echoes back). Stamped
     // now — before any emit path below — so the very confirm this result triggers carries it.
@@ -843,6 +856,7 @@ export class SpeakerStreamManager {
     }
 
     this.buffers.delete(speakerId);
+    this.wordlessTo.delete(speakerId);
   }
 
   hasSpeaker(speakerId: string): boolean {
@@ -1476,6 +1490,7 @@ export class SpeakerStreamManager {
       seq, generation: buffer.generation, baseAbs: buffer.absBase + buffer.confirmedSamples,
       sentAtMs: Date.now(), audioSec: unconfirmed / this.sampleRate, superseded: false,
       duplicate: buffer.markNextDuplicate === true,
+      endMs: this.callbackStampedFrames ? this.captureTimeAt(buffer, end) : buffer.windowStartMs + (end / this.sampleRate) * 1000,
     });
     buffer.markNextDuplicate = false;
     buffer.inFlight = true;

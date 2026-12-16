@@ -226,7 +226,9 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
     const quietAt = heardTo === undefined ? undefined : mgr.quietVoice(g.key, sliceAudio(g.key, heardTo, first.startMs - 300));
     const pcm = sliceAudio(g.key, quietAt === undefined ? first.startMs - 300 : heardTo!, last.endMs + 300);
     const heardAt = (audio.get(g.key) ?? []).find((x) => x.ts + x.pcm.length / 16 > heardTo!)?.ts;   // the bound may have cut the gap
-    const startMs = quietAt === undefined ? first.startMs : Math.min(heardAt! + quietAt, first.startMs);
+    // The same phrase, looked for only after the sounds that were already answered with no words.
+    const quietFrom = Math.max(heardAt ?? 0, mgr.noWordsUntil(g.key));
+    const unheardAt = quietAt === undefined ? undefined : mgr.quietVoice(g.key, sliceAudio(g.key, quietFrom, first.startMs - 300));
     // Trim what no later group needs (groups of one key run in order).
     const kept = (audio.get(g.key) ?? []).filter((x) => x.ts + x.pcm.length / 16 > last.endMs - 300);
     audio.set(g.key, kept);
@@ -244,6 +246,11 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
       const text = (r?.text ?? '').replace(/\s+/g, ' ').trim();
       if (!text || isHallucination(text, { voiced: true })) { promote(g, 'empty answer'); return; }
       g.settled = true; reconfirmed++;
+      // A cough in the gap is no quiet phrase. The answer says where its first words are; a start of 0, or
+      // none, says nothing, and then only sound that was never answered moves the start back.
+      const saidAt = (r?.segments?.[0]?.start ?? 0) * 1000;
+      const startMs = quietAt === undefined ? first.startMs
+        : Math.min(first.startMs, saidAt > 0 ? heardAt! + Math.max(quietAt, saidAt) : unheardAt === undefined ? Infinity : quietFrom + unheardAt);
       const name = chanName.get(g.key) ?? first.name;
       opts.sink.segment(segOf(name, g.key, text, startMs, last.endMs, true, langOf(r?.language) ?? first.lang));
       // The segment replaces the first draft by its id, which comes from the start: a start that moved
