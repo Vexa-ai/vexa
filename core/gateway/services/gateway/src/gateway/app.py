@@ -146,7 +146,7 @@ def create_app(
             "user_id": user_data["user_id"],
             "email": user_data.get("email", ""),
             "scopes": user_data.get("scopes", []),
-            "max_concurrent": user_data.get("max_concurrent", 3),
+            "max_concurrent": user_data.get("max_concurrent"),
         }
 
     # --- auth + identity prep, shared by the buffered REST proxy (_forward) and the streaming proxy
@@ -241,8 +241,8 @@ def create_app(
             headers["x-user-email"] = str(user_data["email"])
         headers["x-user-scopes"] = ",".join(user_data.get("scopes", []))
         # an answer with max_concurrent None (the bot limit switch off) carries no cap: no header
-        if user_data.get("max_concurrent", 3) is not None:
-            headers["x-user-limits"] = str(user_data.get("max_concurrent", 3))
+        if user_data.get("max_concurrent") is not None:
+            headers["x-user-limits"] = str(user_data["max_concurrent"])
         # Lane A: the RESOLVED shared-workspace membership ids (never client-declared; /internal/validate
         # returns them). meeting-api authorizes a member's live-transcript subscribe against this set.
         if user_data.get("workspaces"):

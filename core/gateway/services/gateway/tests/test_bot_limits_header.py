@@ -1,4 +1,5 @@
-"""The gateway forwards X-User-Limits only when admin-api answers a cap (None: the switch is off)."""
+"""The gateway forwards X-User-Limits only when admin-api answers a cap: None (the switch off) or an
+absent key sends no header, never a default."""
 import pytest
 from fastapi.testclient import TestClient
 
@@ -6,7 +7,7 @@ from gateway import create_app
 from conftest import VALID_KEY, VALID_USER, FakeAuthorizer, FakeDownstream, FakeRedis
 
 
-@pytest.mark.parametrize("answer,header", [(1, "1"), (5, "5"), (0, "0"), (None, None), ("absent", "3")])
+@pytest.mark.parametrize("answer,header", [(1, "1"), (5, "5"), (0, "0"), (None, None), ("absent", None)])
 def test_limits_header(answer, header):
     user = dict(VALID_USER)
     if answer == "absent":

@@ -125,7 +125,9 @@ class AdminApiAuthorizer:
         if user_data:
             auth_headers["x-user-id"] = str(user_data["user_id"])
             auth_headers["x-user-scopes"] = ",".join(user_data.get("scopes", []))
-            auth_headers["x-user-limits"] = str(user_data.get("max_concurrent", 3))
+            # no cap answered (the bot limit switch off, or the key absent): no header, never a default
+            if user_data.get("max_concurrent") is not None:
+                auth_headers["x-user-limits"] = str(user_data["max_concurrent"])
         try:
             resp = await self._client.post(
                 f"{self._meeting_api_url}/ws/authorize-subscribe",
