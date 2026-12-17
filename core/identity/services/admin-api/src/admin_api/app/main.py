@@ -36,6 +36,17 @@ ADMIN_KEY_HEADER = APIKeyHeader(name="X-Admin-API-Key", auto_error=False)
 USER_KEY_HEADER = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 
+
+def _bot_cap(user) -> Optional[int]:
+    """The per-user bot cap this answer carries, behind the bot limit switch (rule 5: limits ship off).
+    VEXA_BOT_LIMITS=on (production sets it): the user's max_concurrent_bots, as before. Anything else,
+    the default: None, which the gateway forwards as no X-User-Limits header and meeting-api reads as no
+    per-user pre-check (bot_spawn/router.py), and which auto-join passes on as max_concurrent=None. The
+    webapp's admission authority keeps every money check either way, and applies the cap only when on."""
+    if os.getenv("VEXA_BOT_LIMITS", "off").strip().lower() == "on":
+        return user.max_concurrent_bots
+    return None
+
 def _admin_token() -> Optional[str]:
     return os.getenv("ADMIN_API_TOKEN")
 
@@ -611,7 +622,7 @@ def create_app() -> FastAPI:
         resp = {
             "user_id": user.id,
             "scopes": scopes,
-            "max_concurrent": user.max_concurrent_bots,
+            "max_concurrent": _bot_cap(user),
             "email": user.email,
             # DB-backed admin role (bootstrap-claimed on a fresh instance) — the terminal's
             # admin gate reads THIS, with its VEXA_ADMIN_EMAILS allowlist kept as an override.
@@ -786,7 +797,7 @@ def create_app() -> FastAPI:
         _check_internal(request)
         user = await _load_user(user_id, db)
         data = user.data if isinstance(user.data, dict) else {}
-        resp: dict = {"max_concurrent": user.max_concurrent_bots}
+        resp: dict = {"max_concurrent": _bot_cap(user)}
         if data.get("webhook_url"):
             resp["webhook_url"] = data["webhook_url"]
             if data.get("webhook_secret"):
