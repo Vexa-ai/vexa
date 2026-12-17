@@ -97,6 +97,13 @@
    "targets": []
   },
   {
+   "key": "VEXA_BOT_LIMITS",
+   "class": "defaulted",
+   "default": "off",
+   "description": "the per-user bot cap switch: 'on' makes /internal/validate and bot-context answer each user's max_concurrent_bots (meeting-api enforces it, 429 at the cap); any other value answers no cap, so bots are not limited per user. Off by default; set it on to enforce caps.",
+   "targets": []
+  },
+  {
    "key": "LOG_LEVEL",
    "class": "defaulted",
    "default": "info",
