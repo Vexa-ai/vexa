@@ -25,6 +25,7 @@ from ..service_authority import (
     ServiceAuthorityDenied,
     ServiceAuthorityUnavailable,
 )
+from ..obs import log_event
 from .env_flags import env_flag
 from .ports import (
     AuthSessionBusy,
@@ -252,6 +253,11 @@ def build_router(
     ):
         user_id = _resolve_user_id(x_user_id)
         max_concurrent = _resolve_max_concurrent(x_user_limits)
+        # One event per bot request: whether a per-user cap arrived (the bot limit switch's read-back).
+        log_event(
+            "bot_cap_precheck", audience="operator", span="bots.create", user_id=user_id,
+            fields={"cap": "none" if max_concurrent is None else max_concurrent},
+        )
         # Per-user webhook config the gateway forwarded from identity (persisted into meeting.data).
         webhook_events = None
         if x_user_webhook_events:
