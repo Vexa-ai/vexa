@@ -32,6 +32,8 @@ def client(pg_url, pg_async_url, monkeypatch):
     sync_engine.dispose()
     monkeypatch.setenv("ADMIN_API_TOKEN", ADMIN_TOKEN)
     monkeypatch.setenv("INTERNAL_API_SECRET", INTERNAL_SECRET)
+    # these suites read the per-user cap: the bot limit switch on (its off side: test_bot_limits_switch.py)
+    monkeypatch.setenv("VEXA_BOT_LIMITS", "on")
     monkeypatch.setenv("DEV_MODE", "false")
     app_db.configure(pg_async_url)
     with TestClient(create_app()) as c:
