@@ -248,6 +248,17 @@ def create_app(
     # outermost, before identity. Added last so it runs first.
     from .bot_accounts import BrowserBotsGate as _BrowserBotsGate
     app.add_middleware(_BrowserBotsGate)
+    # Bot launch answers by platform and outcome, for /metrics (counts only, `metrics.py`).
+    from . import metrics as _metrics
+    app.add_middleware(_metrics.LaunchMetricsMiddleware)
+
+    # --- Prometheus metrics (counts only: no user, workspace or meeting id is a label). Not at the
+    # edge, like /health: scraped inside the cluster. ---
+    @app.get("/metrics", include_in_schema=False)
+    async def metrics():
+        from fastapi.responses import PlainTextResponse
+
+        return PlainTextResponse(_metrics.render(), media_type=_metrics.CONTENT_TYPE)
 
     # --- shared liveness probe (gate:health): the unified process is up. No auth. The ADDITIVE
     # `capabilities` rows are the config.v1 tri-states (stt · object_storage) incl. the cached STT
@@ -290,6 +301,9 @@ def create_app(
     # --- bot_spawn ports (resolved FIRST: the meeting_repo is also the lifecycle-persistence target) ---
     if meeting_repo is None:
         meeting_repo = _bot_spawn_fakes().InMemoryMeetingRepo()
+    # fail_meeting's six paths (no FSM) also tell the operator's system targets: failed
+    from .lifecycle.system_status import announce_failures
+    meeting_repo = announce_failures(meeting_repo, system_webhook_sink)
     if runtime is None:
         runtime = _bot_spawn_fakes().FakeRuntimeClient()
     if service_authority is None:
@@ -362,6 +376,7 @@ def create_app(
         bot_account_terminal=bot_accounts.on_terminal,
         meeting_ended=_meeting_ended,
         call_ended=_call_ended,
+        runtime=runtime,
     )
 
     # --- bot_spawn: POST /bots (invocation.v1 + runtime.v1) ---
@@ -383,6 +398,7 @@ def create_app(
         redis_grant=bot_redis.grant if bot_redis is not None else None,
         calls=calls,
         bot_accounts=bot_accounts,
+        system_webhook_sink=system_webhook_sink,
     ))
 
     # --- user-stop: DELETE /bots/{platform}/{native_meeting_id} (lifecycle/stop.py over redis) ---
@@ -393,7 +409,8 @@ def create_app(
     app.state.command_publisher = command_publisher
     # The stop router also gets the runtime client so a stop can directly tear down a still-booting bot's
     # workload (the leave command alone is fire-and-forget — a booting bot may never receive it → orphan).
-    stop_router = build_stop_router(meeting_repo, command_publisher, runtime)
+    stop_router = build_stop_router(meeting_repo, command_publisher, runtime,
+                                    system_webhook_sink=system_webhook_sink)
     app.include_router(stop_router)
 
     # --- live language change: PUT /bots/{platform}/{native_meeting_id}/config (acts.v1 reconfigure,
@@ -430,10 +447,19 @@ def create_app(
 
     async def _delete_meeting_fixtures(user_id: int, meeting_id: int) -> list[str]:
         from .recordings.deletion import delete_meeting_fixtures
+        from .join_screenshots import delete_meeting_screenshots
         deleted = await delete_meeting_fixtures(storage, user_id=user_id, meeting_id=meeting_id)
+        # The join-failure screenshots of every attempt go with the meeting.
+        deleted += await delete_meeting_screenshots(storage, meeting_id=meeting_id)
         # Erasing a meeting's artifacts also drops a voice note's audio stream, if one is left.
         await _drop_voice_note_stream(meeting_id)
         return deleted
+
+    # A completed delete tells the named system targets, so a listening system can take it off the owner's list.
+    from .lifecycle.system_status import announce_deleted as _announce_deleted_to
+
+    def _announce_deleted(row, *, user_id, meeting_id):
+        _announce_deleted_to(system_webhook_sink, row, user_id=user_id, meeting_id=meeting_id)
 
     # --- collector: transcripts + meetings + ws-authorize (api.v1) ---
     if transcript_store is None:
@@ -443,7 +469,8 @@ def create_app(
                                                calendar_sync_status=calendar_sync_status,
                                                artifact_object_deleter=_delete_recording_objects,
                                                fixture_object_deleter=_delete_meeting_fixtures,
-                                               meeting_stopper=stop_router.stop_meeting)
+                                               meeting_stopper=stop_router.stop_meeting,
+                                               meeting_deleted=_announce_deleted)
     _deferred_delete.append(collector_router.complete_deferred_delete)
     app.include_router(collector_router)
 
@@ -451,6 +478,10 @@ def create_app(
     if recording_repo is None:
         recording_repo = _recordings_fakes().InMemoryRecordingRepo()
     app.include_router(_recordings.build_router(recording_repo, storage, token_secret=token_secret))
+    # One join-failure PNG per attempt, beside the recordings (join_screenshots/): same edge, same
+    # credential, its own keyspace.
+    from .join_screenshots import build_router as _build_join_screenshot_router
+    app.include_router(_build_join_screenshot_router(recording_repo, storage, token_secret=token_secret))
 
     # meeting-bundle.v1: export a meeting the caller owns as one portable file, import one as a new
     # meeting. Composed over the same three ports as the routes above — the transcript store, the

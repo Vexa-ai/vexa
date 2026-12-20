@@ -39,6 +39,14 @@ const here = dirname(fileURLToPath(import.meta.url));
 let phrases: Set<string> | null = null;
 let patterns: RegExp[] = [];
 
+/** VEXA_HALLUCINATION_EXTRA: a JSON list of further exact phrases to drop (a hot setting, droppedPhrases). */
+function extraPhrases(): string[] {
+  try {
+    const list = JSON.parse((typeof process !== 'undefined' && process.env?.VEXA_HALLUCINATION_EXTRA) || '[]');
+    return Array.isArray(list) ? list.filter((p) => typeof p === 'string' && p.trim()).map((p: string) => p.trim().toLowerCase()) : [];
+  } catch { return []; }
+}
+
 function load(): Set<string> {
   if (phrases) return phrases;
   phrases = new Set();
@@ -56,6 +64,7 @@ function load(): Set<string> {
       }
     }
   } catch { /* an unreadable list means no gate, never a failed turn */ }
+  for (const p of extraPhrases()) phrases.add(p);
   return phrases;
 }
 

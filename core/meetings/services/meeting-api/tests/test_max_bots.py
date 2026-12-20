@@ -230,3 +230,11 @@ def test_route_limits_header_parsed_as_json(monkeypatch):
     repo.set_status(r1.json()["id"], "active")
     r2 = client.post("/bots", headers=headers, json={"platform": "google_meet", "native_meeting_id": "m-2"})
     assert r2.status_code == 429
+
+
+async def test_a_bot_waiting_for_a_person_holds_its_seat():
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+    m1 = await _spawn(repo, runtime, "m-1", cap=1)
+    repo.set_status(m1["id"], "needs_help")
+    with pytest.raises(MaxBotsExceeded):
+        await _spawn(repo, runtime, "m-2", cap=1)

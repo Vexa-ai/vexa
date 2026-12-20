@@ -218,9 +218,11 @@ const readFailure = (r: Response): Promise<ApiError> => readApiFailure(r);
  *  longer has this meeting — the list re-snapshot (runMeetingAction's `finally`) reconciles the
  *  control, so say that; a `409` is the duplicate/already case. Everything else goes through the
  *  presenter seam. Exported (additive) so the action test pins the vocabulary. */
-export function presentMeetingActionFailure(error: unknown): string {
+export function presentMeetingActionFailure(error: unknown, actionId?: string): string {
   if (error instanceof ApiError) {
     if (error.status === 404) return "This meeting is no longer active — refreshing the list.";
+    if (error.status === 409 && (actionId === "schedule" || actionId === "cancel" || actionId === "delete"))
+      return "This meeting has already started or ended, so its plan can't be changed — refreshing the list.";
     if (error.status === 409) return "That meeting already has a bot.";
   }
   // A refusal from the deciding service says WHY in its own words — "Your key doesn't have access
@@ -237,7 +239,7 @@ async function runMeetingAction(action: Omit<MeetingActionFailure, "message">, r
   } catch (error) {
     // Operator channel keeps the full plumbing (P18); the UI channel gets the presented truth.
     console.warn("meeting action failed", { ...action, message: String(error instanceof Error ? error.message : error) });
-    onFailure?.({ ...action, message: presentMeetingActionFailure(error), denial: serviceDenialFromError(error) });
+    onFailure?.({ ...action, message: presentMeetingActionFailure(error, action.actionId), denial: serviceDenialFromError(error) });
   } finally {
     refreshMeetings();
   }

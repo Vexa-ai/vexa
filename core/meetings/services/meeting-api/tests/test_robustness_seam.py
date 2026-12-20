@@ -108,11 +108,34 @@ class SlowRepo(InMemoryMeetingRepo):
 
 
 class CreateSessionFailsRepo(InMemoryMeetingRepo):
-    """The runtime spawn SUCCEEDS but the post-spawn DB write (set_bot_container) FAILS — the partial
-    spawn that can orphan a running workload."""
+    """The workload's id cannot be written to the row (set_bot_container): never, or only not after the
+    workload was spawned (``after=1``: the kernel answered with an id of its own)."""
+
+    def __init__(self, after=0):
+        super().__init__()
+        self.after = after
 
     async def set_bot_container(self, *, meeting_id, bot_container_id):
-        raise RuntimeError("DB write failed after the workload was spawned")
+        if self.after:
+            self.after -= 1
+            return await super().set_bot_container(meeting_id=meeting_id, bot_container_id=bot_container_id)
+        raise RuntimeError("DB write failed")
+
+
+class RenamingRuntime(FakeRuntimeClient):
+    """A kernel that names the workload itself."""
+
+    async def create_workload(self, spec):
+        return {**await super().create_workload(spec), "workloadId": "kernel-" + spec["workloadId"]}
+
+
+def test_a_workload_that_cannot_be_recorded_is_not_started():
+    repo, runtime = CreateSessionFailsRepo(), FakeRuntimeClient()
+    with pytest.raises(SpawnFailed):
+        asyncio.run(request_bot(repo, runtime, user_id=USER, platform="google_meet",
+                                native_meeting_id="unrecorded", redis_url="r", token_secret=SECRET))
+    assert runtime.specs == []
+    assert [m["status"] for m in repo._meetings.values()] == ["failed"]
 
 
 # ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -488,6 +511,7 @@ async def test_http_runtime_client_delete_404_raises_workload_unknown():
     class _Resp:
         def __init__(self, status_code):
             self.status_code = status_code
+            self.content = b""
 
     class _StubHttp:
         def __init__(self, status_code):
@@ -513,7 +537,7 @@ async def test_http_runtime_client_delete_404_raises_workload_unknown():
 
 async def test_http_runtime_client_create_refuses_dead_workload():
     """#718 C1/C2 at the production HTTP boundary: create_workload raises SpawnFailed when the kernel
-    answers a non-201 (carrying the kernel's reason) OR a 201 whose BODY is a dead workload
+    answers a non-201 (naming its kind) OR a 201 whose BODY is a dead workload
     (state=stopped/start_failed). A live 201 (state=starting) returns the body cleanly."""
     import pytest
 
@@ -524,6 +548,7 @@ async def test_http_runtime_client_create_refuses_dead_workload():
         def __init__(self, status_code, body=None, text=""):
             self.status_code = status_code
             self._body = body if body is not None else {}
+            self.content = json.dumps(self._body).encode()
             self.text = text
 
         def json(self):
@@ -538,22 +563,23 @@ async def test_http_runtime_client_create_refuses_dead_workload():
 
     spec = {"workloadId": "mtg-1-abc", "profile": "meeting-bot", "env": {}}
 
-    # C1 path: the kernel's 502 (naming the absent image) → SpawnFailed carrying that reason.
+    # C1 path: the kernel's 502 (naming the absent image) → SpawnFailed of that kind.
     dead502 = HttpRuntimeClient(
         _StubHttp(_Resp(502, {"detail": "No such image: vexaai/vexa-bot:dev"})), "http://runtime:8090"
     )
     with pytest.raises(SpawnFailed) as ei502:
         await dead502.create_workload(spec)
-    assert "No such image" in str(ei502.value)
+    assert "image is not available" in str(ei502.value) and "vexaai" not in str(ei502.value)
+    assert ei502.value.status == 502
 
-    # C2 belt: a 201 with a dead body (a kernel that still 201s) → SpawnFailed naming the stopReason.
+    # C2 belt: a 201 with a dead body (a kernel that still 201s) → SpawnFailed.
     dead201 = HttpRuntimeClient(
         _StubHttp(_Resp(201, {"workloadId": "mtg-1-abc", "state": "stopped", "stopReason": "start_failed"})),
         "http://runtime:8090",
     )
     with pytest.raises(SpawnFailed) as ei201:
         await dead201.create_workload(spec)
-    assert "start_failed" in str(ei201.value)
+    assert ei201.value.status == 201
 
     # A live spawn (201 + running/starting) returns cleanly.
     live = HttpRuntimeClient(
@@ -743,8 +769,8 @@ def test_partial_spawn_does_not_orphan_workload():
     maps it to 502 and the kernel is left with NO orphaned bot."""
 
     async def _run():
-        repo = CreateSessionFailsRepo()
-        runtime = FakeRuntimeClient()
+        repo = CreateSessionFailsRepo(after=1)
+        runtime = RenamingRuntime()
         with pytest.raises(SpawnFailed):
             await request_bot(repo, runtime, user_id=USER, platform="google_meet",
                               native_meeting_id="partial", max_concurrent=None,
@@ -797,13 +823,13 @@ def test_partial_spawn_tears_down_the_exact_workload():
     the compensation targets the right orphan), and the failure surfaces as SpawnFailed (→ 502)."""
 
     async def _run():
-        repo = CreateSessionFailsRepo()
-        runtime = FakeRuntimeClient()
+        repo = CreateSessionFailsRepo(after=1)
+        runtime = RenamingRuntime()
         with pytest.raises(SpawnFailed):
             await request_bot(repo, runtime, user_id=USER, platform="google_meet",
                               native_meeting_id="partial2", max_concurrent=None,
                               redis_url="r", token_secret=SECRET)
-        spawned_id = runtime.specs[0]["workloadId"]
+        spawned_id = "kernel-" + runtime.specs[0]["workloadId"]
         return spawned_id, runtime.deleted
 
     spawned_id, deleted = asyncio.run(_run())

@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1.27@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
 # Meeting-api (v0.12 P4) — the unified modular-monolith control plane (lifecycle · bot_spawn ·
 # collector · recordings). The entrypoint ALSO starts the background loops (segment consumer ·
 # webhook retry-drain · scheduler tick / join-retry) alongside the HTTP app via the lifespan.
@@ -8,25 +8,32 @@
 # lifecycle.v1 / webhook.v1 / runtime.v1 / schedule.v1 schemas BY PATH at import (walking up from
 # the module to find `meetings/contracts/...` and `runtime/contracts/...`), so those frozen
 # contract files must be vendored into the image alongside src/.
+# uv is a build tool only: it resolves the venv in this stage (uv via PyPI, ghcr.io is unreachable in this
+# build env; 0.13.4, past GHSA-hq85-5cpj-mr62) and never enters the final image.
+FROM python:3.12-slim@sha256:05cda9777409a9c3ffddd94a4c476b79f0769a0b4857f0c7ed9226b6800b0d6f AS build
+RUN pip install --no-cache-dir uv==0.13.4
+ENV UV_LINK_MODE=copy \
+    UV_PROJECT_ENVIRONMENT=/opt/venv
+WORKDIR /app
+COPY core/meetings/services/meeting-api/pyproject.toml core/meetings/services/meeting-api/uv.lock ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-install-project --no-dev --group production
+
 FROM python:3.12-slim@sha256:05cda9777409a9c3ffddd94a4c476b79f0769a0b4857f0c7ed9226b6800b0d6f
 
-# Finalized WebM duration/cues; stream-copy only, no re-encoding.
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+# Finalized WebM duration/cues; stream-copy only, no re-encoding. The same RUN upgrades the base's
+# Debian packages to their current security fixes (apt, libapt-pkg, zlib1g).
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+ && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 
-# uv via PyPI (ghcr.io is unreachable in this build env) — pinned for deterministic resolves.
-RUN pip install --no-cache-dir uv==0.11.33
-
-ENV UV_LINK_MODE=copy \
-    UV_PROJECT_ENVIRONMENT=/opt/venv \
-    PYTHONUNBUFFERED=1 \
+ENV PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app/src \
     PATH=/opt/venv/bin:$PATH
 
 WORKDIR /app
 
+COPY --from=build /opt/venv /opt/venv
 COPY core/meetings/services/meeting-api/pyproject.toml core/meetings/services/meeting-api/uv.lock ./
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-install-project --no-dev --group production
 
 # The shipped source (src/ on PYTHONPATH).
 COPY core/meetings/services/meeting-api/src ./src
@@ -36,6 +43,10 @@ COPY core/meetings/services/meeting-api/src ./src
 # (Path(__file__).resolve().parents → .../src/meeting_api/... → /app) still resolves
 # `meetings/contracts/...` and `runtime/contracts/...`.
 COPY core/meetings/contracts/invocation.v1/invocation.schema.json   ./meetings/contracts/invocation.v1/invocation.schema.json
+# The bounds of what a hot rollout may change (bot_hot), read from the code that uses the values.
+COPY core/meetings/modules/join/src/join-policy.bounds.json         ./meetings/modules/join/src/join-policy.bounds.json
+COPY core/meetings/services/bot/hot/settings.bounds.json            ./meetings/services/bot/hot/settings.bounds.json
+COPY core/meetings/contracts/bot-hot.v1/bot-hot.schema.json         ./meetings/contracts/bot-hot.v1/bot-hot.schema.json
 COPY core/meetings/contracts/lifecycle.v1/lifecycle.schema.json     ./meetings/contracts/lifecycle.v1/lifecycle.schema.json
 COPY core/meetings/contracts/webhook.v1/webhook.schema.json         ./meetings/contracts/webhook.v1/webhook.schema.json
 COPY core/meetings/contracts/transcription-language.v1/catalog.json ./meetings/contracts/transcription-language.v1/catalog.json

@@ -93,7 +93,7 @@ export interface TranscriptionClientConfig {
 }
 
 /** Segment audio RMS below which the STT's text for it is treated as invented over silence. */
-const SILENT_SEGMENT_RMS = 0.004;
+const SILENT_SEGMENT_RMS = Number((typeof process !== 'undefined' && process.env?.VEXA_SILENT_SEGMENT_RMS) || 0.004);
 
 /** Default per-request STT timeout (ms) — sized to a remote, realtime-tier STT's measured tail. */
 export const DEFAULT_STT_REQUEST_TIMEOUT_MS = 90_000;

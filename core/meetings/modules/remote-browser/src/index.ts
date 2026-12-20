@@ -35,6 +35,8 @@ export {
   collectSessionProfile,
   readSessionProfile,
   writeSessionProfile,
+  CREDENTIAL_FILES,
+  prepareSignInProfile,
 } from './session-store';
 export type { S3Config, SessionProfileSpec, ProfileFile } from './session-store';
 
@@ -47,6 +49,7 @@ export { browserEnv, BROWSER_ENV_KEYS, NO_SANDBOX_ARGS, launchWithSandbox } from
 // Where an authenticated browser may navigate (the meeting's host and the platform's domains)
 export {
   restrictNavigation, authenticatedNavigationDomains, AUTH_NAVIGATION_DOMAINS, hostAllowed,
+  withStoredSession,
   withSiteIsolation, MeetingHostRefused,
 } from './navigation';
 export type { LaunchPersistentOptions } from './browser';

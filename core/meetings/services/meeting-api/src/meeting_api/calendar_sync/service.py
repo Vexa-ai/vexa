@@ -52,6 +52,7 @@ from typing import Any, Optional
 from ..collector.meeting_link import find_meeting_link
 from ..meeting_url_redaction import strip_host_tokens, strip_host_tokens_in
 from ..lifecycle import may_dispatch_again
+from ..runtime_fault import safe_text
 
 # How far ahead the importer looks (events beyond it import on a later sweep) and how far back a
 # started occurrence still counts as "next" (keeps a due row alive while the auto-join grace runs).
@@ -465,7 +466,7 @@ def _spent_attempt(row: dict, ev: dict) -> Optional[dict]:
         return None  # positive evidence only — a row nothing auto-dispatched owes no backoff
     if not _same_occurrence(data.get("scheduled_at"), ev.get("scheduled_at")):
         return None
-    error = data.get("auto_join_error")
+    error = safe_text(data.get("auto_join_error"))
     if not isinstance(error, str) or not error:
         # The sweep's spawn SUCCEEDED and the bot failed later, so no spawn-side error was ever
         # stamped. Say the true thing rather than nothing (P18) — this row is not firing yet, and

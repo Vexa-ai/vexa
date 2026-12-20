@@ -15,8 +15,11 @@ supplies the production implementations; the module's tests supply in-process fa
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from typing import Any, Optional, Protocol, runtime_checkable
+import os
+from datetime import datetime, timedelta, timezone
+from typing import Any, Callable, Optional, Protocol, runtime_checkable
+
+from .. import runtime_fault
 
 
 @runtime_checkable
@@ -63,11 +66,31 @@ class MeetingRepo(Protocol):
     async def find_active_by_userdata(self, userdata_s3_path: str) -> Optional[dict]:
         """Any user's ACTIVE meeting whose spawn carried this ``userdata_s3_path``
         (``meeting.data.auth_userdata_path``), or ``None``. The per-identity serialization
-        boundary for authenticated bots: one stored browser session = one Google identity =
-        one live cookie jar, so a second concurrent spawn against the same path is refused
-        (→ HTTP 409, ``AuthSessionBusy``) — running one identity from N containers/IPs at
-        once is both an account-risk signal and a write-back race. Cross-user by design:
-        the identity is deployment-scoped, not per-user."""
+        boundary for the deployment-wide ``BOT_AUTHENTICATED`` profile: a second concurrent spawn on
+        it is refused (→ HTTP 409, ``AuthSessionBusy``). Bot accounts (``bot-account:<id>``) are NOT
+        serialized: they are capped by ``count_active_by_userdata``.
+        Cross-user by design: the identity is deployment-scoped, not per-user. A row with a
+        ``WORKLOAD_LEFT`` still holds the profile, whatever its status: that workload may run."""
+        ...
+
+    async def count_active_by_userdata(self, userdata_s3_path: str,
+                                       exclude_meeting_id: Optional[int] = None) -> int:
+        """How many live meetings (any user) carry this ``auth_userdata_path`` — the load on one bot
+        account, for the per-account cap. A row with a ``WORKLOAD_LEFT`` is one of them."""
+        ...
+
+    async def bot_hot_launches(self, fingerprint: str, *, content: Optional[str] = None, limit: int,
+                               since: Optional[datetime] = None, until: Optional[datetime] = None) -> list:
+        """Any user's launches that were given the hot run ``fingerprint`` (``data.bot_hot.fingerprint``), or, with ``content``,
+        any run of that content under any name (``data.bot_hot.content``), newest first, also
+        those of a meeting that was continued since: ``{launched_at, user_id, platform, native_meeting_id, status, active,
+        stop_requested, reason, chosen, ran}``, what bot_hot's automatic stop counts. ``ran`` is None for a bot that reported
+        nothing; ``active``: some run of the row was in the meeting. ``since`` is never earlier than HOT_LAUNCHES_WINDOW ago."""
+        ...
+
+    async def latest_bot_hot_rollout(self) -> Optional[tuple]:
+        """``(rev, sha256)`` of the newest rollout a launch was made by (``data.bot_hot_used``), or None: an older signed rollout, and
+        another one under its revision, are refused. The sha256 is None where no launch recorded one."""
         ...
 
     async def latest_auth_session(self, userdata_s3_path: str) -> Optional[dict]:
@@ -99,8 +122,12 @@ class MeetingRepo(Protocol):
         data: dict,
         max_concurrent: Optional[int] = None,
         exclude_meeting_id: Optional[int] = None,
+        session_uid: Optional[str] = None,
     ) -> dict:
         """ATOMIC dedup + cap-check + insert — the TOCTOU-safe spawn primitive (ROB1/ROB2).
+
+        ``session_uid`` is the run's ``MeetingSession``, written with the row: a start that dies after
+        this leaves a row the sweeps can see and end.
 
         A ``max_concurrent <= 0`` means the user's quota is DEPLETED (0 = no bots, never
         "unlimited"): raise ``MaxBotsExceeded`` immediately, before any of the steps below.
@@ -117,16 +144,28 @@ class MeetingRepo(Protocol):
         The real (SQLAlchemy) adapter serializes concurrent spawns for the SAME user with a per-user
         ``pg_advisory_xact_lock`` and backstops dedup with a unique partial index on active rows; the
         in-memory fake performs the check+insert with no ``await`` between them so the race closes
-        offline too. Replaces the old separate ``find_active`` + ``count_active_bots`` +
+        offline too.
+
+        The account's ``stale_requested`` rows for the room block nothing: they are ended in the same
+        transaction (``ENDED_BY_START``), so a start that is refused ends none. The answer carries
+        them as ``ended_stale``, a list of rows; the caller deletes their workloads (``WORKLOAD_LEFT``).
+
+        Replaces the old separate ``find_active`` + ``count_active_bots`` +
         ``create_meeting`` pre-check sequence on the fresh-insert path."""
         ...
 
     async def reopen_meeting(
-        self, *, meeting_id: int, data_patch: Optional[dict] = None
+        self, *, meeting_id: int, user_id: int, max_concurrent: Optional[int] = None,
+        data_patch: Optional[dict] = None, session_uid: Optional[str] = None,
     ) -> dict:
         """Reset a TERMINAL meeting row back to ``requested`` for a continued run (``continue_meeting``):
         clear the prior terminal attribution, keep the row id (so transcripts/recordings keyed by it
-        survive), and freeze the new session's service-selection facts. Returns the updated row."""
+        survive), and freeze the new session's service-selection facts. Returns the updated row.
+
+        A continued run is a start: ``max_concurrent`` is counted in the same transaction, under the
+        per-user lock ``create_meeting_guarded`` takes, and a full account gets ``MaxBotsExceeded``.
+        ``session_uid`` is the run's session, written with it. The account's other rows for the room are
+        treated, and answered as ``ended_stale``, as in ``create_meeting_guarded``."""
         ...
 
     async def create_session(self, *, meeting_id: int, session_uid: str) -> None:
@@ -144,6 +183,14 @@ class MeetingRepo(Protocol):
         """Record the kernel-assigned workload id/name on the meeting and return the updated row."""
         ...
 
+    async def note_start(self, *, bot_container_id: str, heard: str) -> Optional[dict]:
+        """Keep on the row that names this workload what its start ``heard`` (``START_HEARD``), under the
+        row's lock: ``{"meeting_id", "session_uid", "both"}``, ``both`` once ``NO_ANSWER`` and
+        ``START_FAILED`` are known of this same workload; then the workload is also a ``WORKLOAD_LEFT``,
+        which the caller deletes. None, and nothing is written, when its bot has
+        reported (``meet_respawn.bot_not_heard``) or no row names it any more."""
+        ...
+
     async def fail_meeting(
         self,
         *,
@@ -152,12 +199,17 @@ class MeetingRepo(Protocol):
         failure_stage: Optional[str] = "requested",
         completion_reason: str = "start_failed",
         data: Optional[dict] = None,
+        only_if: Optional[Callable[[str, Optional[dict]], bool]] = None,
+        unstarted_only: bool = False,
+        workload: Optional[str] = None,
     ) -> Optional[dict]:
         """Mark a meeting ``failed`` BY ID (no session_uid), stamping ``reason``/``failure_stage`` into
         ``meeting.data`` — the spawn-time failure path (#718). A workload dead on arrival is refused
         BEFORE the ``MeetingSession`` exists, so the session-keyed ``update_meeting_status`` cannot
         reach the row; this fails it directly so no ``requested`` row lingers for the reaper to flip
-        reason-less. Returns the updated row (or ``None`` for an unknown id).
+        reason-less. Returns the updated row (or ``None`` for an unknown id). ``only_if`` and
+        ``unstarted_only`` (still ``requested``, no session, naming ``workload`` and no
+        other; with one, unchanged for ``REQUESTED_STALE_S``) are checked under the row lock; a row that fails them is left alone (``None``).
 
         ``completion_reason`` defaults to the spawn path's ``start_failed``. The USER-STOP terminals
         pass ``stopped`` — and whatever the caller passes, ``stop_requested`` on the row (or in
@@ -166,7 +218,10 @@ class MeetingRepo(Protocol):
 
         ``failure_stage=None`` writes NO stage: a PLANNED row that is cancelled before any bot
         existed has no stage to attribute, and inventing one ("requested") would claim a spawn that
-        never happened. ``data`` merges extra keys (the stop path's ``stop_requested``)."""
+        never happened. ``data`` merges extra keys (the stop path's ``stop_requested``).
+
+        ``only_if(status, data)`` is asked under the row lock; when it says no, nothing is written and
+        the answer is ``None``. A caller that decided on an earlier read passes it."""
         ...
 
     async def get_meeting(self, meeting_id: int) -> Optional[dict]:
@@ -235,10 +290,15 @@ class MeetingRepo(Protocol):
     async def get_lifecycle_state_by_session(self, *, session_uid: str) -> Optional[dict]:
         """Return the persisted lifecycle state needed to restore the FSM after restart.
 
-        Shape: ``{"status": str, "data": dict}``. The transition trail is part of the durable
+        Shape: ``{"status": str, "data": dict, "user_id": int}``. The transition trail is part of the durable
         lifecycle fact: restoring only the current status would erase the producer-observed
         admission time when the terminal callback arrives after a process restart.
         """
+        ...
+
+    async def is_newest_session(self, *, session_uid: str) -> Optional[bool]:
+        """Whether ``session_uid`` is its meeting's newest session (every launch, respawn and continued run makes one);
+        ``None`` for a session no meeting has. A report of an older one is not the meeting's any more."""
         ...
 
     async def update_meeting_status(
@@ -249,6 +309,7 @@ class MeetingRepo(Protocol):
         completion_reason: Optional[str] = None,
         failure_stage: Optional[str] = None,
         data: Optional[dict] = None,
+        only_from: Optional[str] = None,
     ) -> Optional[dict]:
         """Persist a bot ``lifecycle.v1`` advance to the DB meeting row + RETURN the updated row dict
         (incl. ``data`` — so the lifecycle callback can deliver the per-user webhook from
@@ -257,7 +318,8 @@ class MeetingRepo(Protocol):
         ``meeting.data`` JSONB. Maps ``session_uid`` (== the bot's ``connectionId``) → meeting via
         ``meeting_sessions``; a no-op for an unknown session (e.g. a self-host bot). So the live FSM is
         DURABLE + QUERYABLE (``GET /meetings`` reflects it, survives a restart) — not only the
-        in-process ``MeetingStore``."""
+        in-process ``MeetingStore``. ``only_from``: write nothing, and return ``None``, unless the row
+        still has that status, under its lock."""
         ...
 
 
@@ -309,6 +371,11 @@ class MaxBotsExceeded(Exception):
         super().__init__(f"User has reached the maximum concurrent bot limit ({cap}).")
 
 
+#: What a caller is told of it. The exception's own text names the settings, for the operator's log and boot.
+AUTH_SESSION_SENTENCE = ("Signed-in bots are not set up correctly on this server. Whoever runs this server has to "
+                         "fix it.")
+
+
 class AuthSessionNotConfigured(Exception):
     """``BOT_AUTHENTICATED=true`` without a complete userdata store config — HTTP 503.
 
@@ -339,7 +406,19 @@ class SpawnFailed(Exception):
 
     ALSO raised (ROB3) when a post-spawn DB write fails AFTER the workload was created: the orphaned
     workload is torn down (``RuntimeClient.delete_workload``) and the spawn is re-raised as this, so
-    the route maps it to 502 and no inconsistent half-spawned state is left behind."""
+    the route maps it to 502 and no inconsistent half-spawned state is left behind.
+
+    ``str()`` is always the fixed sentence of its ``kind`` (``runtime_fault``), safe on a row, in an
+    answer or in a webhook. The HTTP ``status`` and the ``text_length`` of the runtime's answer are for the
+    log (``runtime_fault.for_log``)."""
+
+    def __init__(self, *, kind: str = runtime_fault.NOT_STARTED, reference: str = "",
+                 status: Optional[int] = None, text_length: Optional[int] = None) -> None:
+        super().__init__(runtime_fault.sentence(kind, reference))
+        self.kind = kind
+        self.reference = reference
+        self.status = status
+        self.text_length = text_length
 
 
 class WorkloadUnknown(Exception):
@@ -356,9 +435,19 @@ class WorkloadUnknown(Exception):
         super().__init__(f"runtime does not know workload {workload_id!r} (termination unconfirmed)")
 
 
-class TranscriptionNotConfigured(Exception):
-    """transcribe_enabled=true but no transcription backend resolved (Settings nor env)."""
+#: Why a bot that should transcribe was not started, as its caller is told. What is wrong with a configured
+#: backend (its kind and status) is the operator's: the log has it, the answer does not.
+_NOT_STARTED = "The bot was not started: {} on this server. Whoever runs this server has to fix it."
+TRANSCRIPTION_NOT_SET_UP = _NOT_STARTED.format("transcription is not set up")
+TRANSCRIPTION_NOT_WORKING = _NOT_STARTED.format("transcription is not working")
 
+
+class TranscriptionNotConfigured(Exception):
+    """``transcribe_enabled`` and no working transcription backend — HTTP 503 with a fixed sentence."""
+
+    def __init__(self, kind: str = "not_configured"):
+        self.kind = kind
+        super().__init__(TRANSCRIPTION_NOT_SET_UP if kind == "not_configured" else TRANSCRIPTION_NOT_WORKING)
 
 
 # ── shared row-shaping helpers (here, not in adapters, so the in-memory fakes reuse the
@@ -373,6 +462,133 @@ def _stopped_reopen_detail(meeting_id) -> str:
         f"meeting {meeting_id} was stopped by the user and cannot be continued — "
         f"POST /bots again (without continue_meeting) to start a new bot"
     )
+
+
+def merge_data(data: dict, patch: Optional[dict]) -> dict:
+    """``patch`` over a meeting's ``data``, in place; None removes the key. ``bot_hot_used`` only rises. Every repo method that
+    writes a launch to an existing row merges with this, SQL and fake; the SQL ones call it on the row they hold locked."""
+    patch = {**(patch or {}), **newest_used(data, patch)}
+    for key, value in patch.items():
+        if value is None:
+            data.pop(key, None)
+        else:
+            data[key] = value
+    return data
+
+
+def newest_used(data: dict, patch: Optional[dict]) -> dict:
+    """The ``bot_hot_used`` a row with ``data`` has after ``patch``, as a patch; empty when ``patch`` brings none."""
+    from ..bot_hot import newer_used
+
+    given = (patch or {}).get("bot_hot_used")
+    return {"bot_hot_used": newer_used(data.get("bot_hot_used"), given)} if given else {}
+
+
+_HOT_BEFORE_CAP = 20
+HOT_LAUNCHES_WINDOW = timedelta(days=30)      # how far back the automatic stop reads
+
+
+def _archive_hot_launch(data: dict, status: str) -> dict:
+    """Keep the hot launch that ends here in ``data.bot_hot_before``, in the keys the row itself has it in. Called by both
+    ``reopen_meeting`` implementations: the automatic stop counts launches, and the next one takes this one's place on the row."""
+    chosen, ran = data.get("bot_hot"), data.get("bot_hot_ran")
+    if not isinstance(chosen, dict) or (not ran and _was_active(data)):
+        return data
+    kept = {
+        "bot_hot": {k: chosen[k] for k in ("variant", "reason", "rollout_rev", "fingerprint", "launched", "join", "capture", "stopped")
+                    if k in chosen},
+        **({"bot_hot_ran": {k: ran[k] for k in ("join", "capture", "joined", "confirm", "audio_ms", "no_audio_ms") if k in ran}}
+           if ran else {}),
+        "status": status, "completion_reason": data.get("completion_reason"),
+    }
+    data["bot_hot_before"] = [*(data.get("bot_hot_before") or []), kept][-_HOT_BEFORE_CAP:]
+    return data
+
+
+def _claim_earlier_run(data: dict) -> dict:
+    """A plan (``idle``/``scheduled``) a launch claims can hold a run that ended before PUT …/intent made it a plan again.
+    Called by both ``create_meeting_guarded`` claims: that run is kept as ``reopen_meeting`` keeps it, and the launch that
+    claims the row starts without its choice, its report or its ending, so what the bot reports next is of this launch."""
+    _archive_hot_launch(data, _run_status(data, "idle"))
+    data.pop("bot_hot", None)
+    data.pop("bot_hot_ran", None)
+    _archive_completion(data)
+    return data
+
+
+def _run_status(data: dict, status: str) -> str:
+    """The status of the run on a row: a plan's (``idle``/``scheduled``) is how its run ended, if it ran."""
+    if status not in ("idle", "scheduled"):
+        return status
+    last = (data.get("status_transition") or [None])[-1]
+    return last["to"] if isinstance(last, dict) and last.get("to") in ("completed", "failed") else status
+
+
+def _mark_trail(data: dict) -> dict:
+    """A launch on a reused row (reopened or claimed) notes in its ``bot_hot`` where its own part of the row's
+    ``status_transition`` begins: the trail of the runs before stays on the row, and is not this launch's."""
+    chosen = data.get("bot_hot")
+    if isinstance(chosen, dict):
+        data["bot_hot"] = {**chosen, "trail_from": len(data.get("status_transition") or [])}
+    return data
+
+
+def _was_active(data: dict) -> bool:
+    """Whether the launch on the row was in the meeting, by its own part of ``status_transition``."""
+    chosen = data.get("bot_hot") if isinstance(data.get("bot_hot"), dict) else {}
+    start = chosen.get("trail_from", 0) if isinstance(chosen.get("trail_from", 0), int) else 0
+    return any(isinstance(t, dict) and t.get("to") == "active" for t in (data.get("status_transition") or [])[start:])
+
+
+def _joined_at(data: dict) -> Optional[datetime]:
+    """When the launch on the row first reached ``active``, by its own part of ``status_transition``, as naive UTC; None
+    when it did not, or the time does not read."""
+    chosen = data.get("bot_hot") if isinstance(data.get("bot_hot"), dict) else {}
+    start = chosen.get("trail_from", 0) if isinstance(chosen.get("trail_from", 0), int) else 0
+    for t in (data.get("status_transition") or [])[start:]:
+        if isinstance(t, dict) and t.get("to") == "active" and isinstance(t.get("timestamp"), str):
+            try:
+                at = datetime.fromisoformat(t["timestamp"].replace("Z", "+00:00"))
+            except ValueError:
+                return None
+            return (at.astimezone(timezone.utc) if at.tzinfo else at).replace(tzinfo=None)
+    return None
+
+
+HOT_LAUNCH_AHEAD = timedelta(seconds=60)      # how far ahead of this process's clock a launch's own time may be
+
+
+def hot_launches(rows: list, fingerprint: str, *, content: Optional[str] = None, limit: int, since: Optional[datetime] = None,
+                 until: Optional[datetime] = None, now: Optional[datetime] = None) -> list:
+    """``bot_hot_launches``' answer from meeting rows that hold such a launch, now or in ``bot_hot_before``. A launch is
+    dated by the clock of the process that made it: one dated more than HOT_LAUNCH_AHEAD after now is left out, or it
+    would stay the newest, and a join there would hold off the automatic stop until its time came."""
+    latest = (now or datetime.now(timezone.utc).replace(tzinfo=None)) + HOT_LAUNCH_AHEAD
+    out, ahead = [], []
+    for m in rows:
+        d = m["data"]
+        now = {"status": _run_status(d, m["status"]), "active": _was_active(d), "joined_at": _joined_at(d), **{
+            k: d.get(k) for k in ("bot_hot", "bot_hot_ran", "completion_reason", "stop_requested")}}
+        for one in (now, *(d.get("bot_hot_before") or [])):
+            chosen = one.get("bot_hot") or {}
+            if chosen.get("fingerprint") != fingerprint and (content is None or chosen.get("content") != content):
+                continue
+            at = datetime.fromtimestamp(chosen.get("launched") or 0, timezone.utc).replace(tzinfo=None)
+            if at > latest:
+                ahead.append(at)
+                continue
+            if (since is None or at >= since) and (until is None or at <= until):
+                out.append({"launched_at": at, "user_id": m["user_id"], "platform": m["platform"],
+                            "native_meeting_id": m["native_meeting_id"], "status": one["status"], "active": one.get("active", False),
+                            "stop_requested": one.get("stop_requested"), "reason": one.get("completion_reason"),
+                            "chosen": chosen, "ran": one.get("bot_hot_ran"), "joined_at": one.get("joined_at")})
+    if ahead:
+        from ..obs import log_event
+
+        log_event("bot_hot_launch_ahead_of_clock", audience="ops", level="warning", span="bots.hot",
+                  fields={"fingerprint": fingerprint, "left_out": len(ahead),
+                          "ahead_s": int((max(ahead) - latest + HOT_LAUNCH_AHEAD).total_seconds())})
+    return sorted(out, key=lambda r: r["launched_at"], reverse=True)[:limit]
 
 
 # The terminal attribution ``reopen_meeting`` used to DELETE. A continued run is a second run on one
@@ -402,8 +618,8 @@ def _archive_completion(data: dict) -> dict:
 class MeetingStopped(Exception):
     """The user's STOP applies to this meeting, so no bot may be started on it → HTTP 409.
 
-    Two spawn paths raise it, both from the same rule (founder ruling 2026-08-17, *"explicit stop
-    must be stop, evict"*):
+    Two spawn paths raise it, both from the same rule (an explicit stop is final: it stops the bot
+    and no new bot is started on the meeting):
 
       * **the spawn fence** — a DELETE landed while this very spawn was in flight. Stage rev 193
         (row 26313): DELETE 0.4s after POST answered 200 and flagged the row, then the workload was
@@ -414,6 +630,10 @@ class MeetingStopped(Exception):
 
     A stopped meeting is not a broken one: a fresh ``POST /bots`` (without ``continue_meeting``)
     starts a new run on a new row, and that is the documented path. The detail string says so."""
+
+
+class StartsBusy(Exception):
+    """The account's starts could not be counted in time: another one holds the lock → HTTP 503, retry."""
 
 
 class DuplicateMeeting(Exception):
@@ -428,6 +648,86 @@ class DuplicateMeeting(Exception):
 # parked in a waiting room reports `awaiting_admission` once and then polls silently for the whole
 # lobby budget the control plane handed it — so they carry their OWN (longer) reconcile window.
 PRE_ACTIVE_MEETING_STATUSES = frozenset({"requested", "joining", "awaiting_admission"})
+
+
+#: ``data`` key: when the user's stop was recorded, beside ``stop_requested``.
+STOP_REQUESTED_AT = "stop_requested_at"
+
+
+#: ``data`` key: when the stopping bot last wrote to its row itself (a recording chunk).
+BOT_WROTE_AT = "bot_wrote_at"
+
+#: ``data`` key: a workload that nothing may run as any more, until the runtime deleted it or does not know
+#: it: the one named by a row that a new start ended (``ENDED_BY_START``), and one that the runtime reported
+#: or refused as not started (its own call to the substrate may only have had no answer). Whoever writes it
+#: deletes it after the commit, and the reconcile sweep goes on with what is left.
+WORKLOAD_LEFT = "workload_left"
+
+#: ``data`` key: what a start heard of the workload it asked for, ``{"workload", "heard"}``. ``NO_ANSWER``:
+#: its create call got no answer. ``START_FAILED``: the runtime reported that it did not start. Whoever
+#: writes the second of the two ends the row. It stays on the ended row: a bot that reports from this
+#: workload all the same is stopped (``lifecycle/mount.py``).
+START_HEARD = "start_heard"
+NO_ANSWER, START_FAILED = "no_answer", "start_failed"
+
+
+def both_heard(data: dict, workload: str, heard: str) -> bool:
+    """Add ``heard`` of ``workload`` to a row's ``data``; True, with ``WORKLOAD_LEFT``, once both are
+    there. What was heard of an earlier workload of the row goes."""
+    was = data.get(START_HEARD)
+    known = set(was.get("heard") or ()) if isinstance(was, dict) and was.get("workload") == workload else set()
+    known.add(heard)
+    data[START_HEARD] = {"workload": workload, "heard": sorted(known)}
+    both = known >= {NO_ANSWER, START_FAILED}
+    if both:
+        data[WORKLOAD_LEFT] = workload
+    return both
+
+
+def not_started(workload: str) -> dict:
+    """The marks of a row whose start the runtime refused."""
+    return {START_HEARD: {"workload": workload, "heard": [START_FAILED]}, WORKLOAD_LEFT: workload}
+
+
+#: The ``failure_reason`` of an account's own ``stale_requested`` rows that its new start in the room ends,
+#: as its owner's stop would.
+ENDED_BY_START = "ended by a new start in the same room; no bot had joined"
+
+#: However long a stopping bot keeps writing, its row is reconciled this many seconds after the stop
+#: (``STOP_RECONCILE_MAX_S`` sets another number). The default is the longest a healthy stop takes by
+#: the bot's own bounds: 25 s for the last transcription (STOP_TRANSCRIBE_BUDGET_MS) + 8 s to leave
+#: the room + 91.5 s for one recording chunk (three tries of 30 s and their backoff). A longer STOP_RECONCILE_GRACE_S wins.
+DEFAULT_STOP_MAX_S = 125.0
+
+
+def stop_max_s() -> float:
+    try:
+        value = float(os.getenv("STOP_RECONCILE_MAX_S") or DEFAULT_STOP_MAX_S)
+    except ValueError:
+        return DEFAULT_STOP_MAX_S
+    return value if value > 0 else DEFAULT_STOP_MAX_S
+
+
+def _instant(value: Any) -> Optional[datetime]:
+    try:
+        at = value if isinstance(value, datetime) else datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except (AttributeError, ValueError):
+        return None
+    return at if at.tzinfo else at.replace(tzinfo=timezone.utc)
+
+
+def quiet_since(status: Optional[str], updated_at: Any, data: Any, grace: float) -> Optional[datetime]:
+    """When a row's ``grace`` started. A ``stopping`` row's is its stop, or its bot's own last write after
+    it, so that the row is due at most ``stop_max_s()`` after the stop. A stop recorded before the time was
+    kept has only ``updated_at``, as has every other status."""
+    data = data if isinstance(data, dict) else {}
+    stopped = _instant(data.get(STOP_REQUESTED_AT)) if status == "stopping" else None
+    if stopped is None:
+        return _instant(updated_at)
+    wrote = _instant(data.get(BOT_WROTE_AT))
+    if wrote is None or wrote <= stopped:
+        return stopped
+    return min(wrote, stopped + timedelta(seconds=max(0.0, stop_max_s() - grace)))
 
 
 def reconcile_grace_for_status(

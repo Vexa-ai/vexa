@@ -32,13 +32,14 @@ import {
   makeEphemeralProfileDir,
   removeProfileDir,
   restrictNavigation,
+  withStoredSession,
   authenticatedNavigationDomains,
   withSiteIsolation,
   type AuthPlatform,
   type Page,
   type BrowserContext,
 } from '@vexa/remote-browser';
-import { getJoinBrowserArgs } from '@vexa/join';
+import { getJoinBrowserArgs, describeZoomSignInCookies } from '@vexa/join';
 import type { RecordingMasterFormat } from '@vexa/recording';
 import { isMixedLanePlatform, isPerTrackLanePlatform, type Invocation } from './config.js';
 import type { BotPipeline } from './pipeline.js';
@@ -46,8 +47,9 @@ import type { BotRecordingSink } from './recording.js';
 import type { TelemetrySink } from './ports.js';
 import type { RemoteAudioActivityTap } from './aloneness.js';
 import { createTtsPlayback } from './tts-playback.js';
-import { writeBackSession } from './session-writeback.js';
+import { writeBackSession, shouldWriteBack, type SignInEvidence } from './session-writeback.js';
 import { restoreSession } from './session-restore.js';
+import { BROWSER_UTILS_PATH, type CaptureScript } from './capture-loader.js';
 import { guardMeetingNavigation, meetingNavigationPolicy, pinMeetingHostArgs, type NavigationGuard } from './meeting-navigation.js';
 
 /** Float32 PCM → base64 of its little-endian bytes — the EXACT codec wire payload, so a stored
@@ -177,7 +179,7 @@ export interface ObservationRecord {
   type: 'observation';
   /** Epoch ms — the same clock the frames, hints, captions and transitions carry. */
   t: number;
-  /** Which producer emitted it: 'teams-speakers' · 'teams-captions' · 'mixed' · 'csrc' · 'bot'. */
+  /** Which producer emitted it: 'teams-speakers' · 'teams-captions' · 'teams-codec' · 'mixed' · 'csrc' · 'bot'. */
   source: string;
   lane: 'gmeet' | 'mixed';
   observation: Record<string, unknown>;
@@ -555,11 +557,9 @@ export async function runTeamsCaptionEnable(
   return last;
 }
 
-/** Path (in the bot container image) to the prebuilt page-side capture bundle that defines
- *  window.VexaBrowserUtils (createGmeetCapture / createGmeetSpeakers / mixed taps). Mirrors
- *  production's browser-utils.global.js; injected via addInitScript so it is present on every
- *  navigation. Overridable by env for the VM harness. */
-const BROWSER_UTILS_PATH = process.env.VEXA_BROWSER_UTILS_PATH ?? '/app/browser-utils.global.js';
+/** Document-start script that installs the Teams codec guard from the bundle (every frame). */
+export const TEAMS_CODEC_GUARD_INIT =
+  `try { window.VexaBrowserUtils && window.VexaBrowserUtils.installTeamsCodecGuard && window.VexaBrowserUtils.installTeamsCodecGuard({}); } catch (e) {}`;
 
 /** A handle to the live browser the bot drives. The composition root closes it on teardown. */
 export interface BrowserSession {
@@ -585,7 +585,24 @@ const AUTH_PLATFORM: Partial<Record<Invocation['platform'], AuthPlatform>> = {
   zoom: 'zoom',
 };
 
-export async function launchBrowser(inv: Invocation): Promise<BrowserSession> {
+export interface LaunchBrowserOptions {
+  /** Whether this run got past sign-in (session-writeback.ts shouldWriteBack). No evidence ⇒ no write-back. */
+  signInEvidence?: () => SignInEvidence;
+  /** The page capture script of this launch (capture-loader.ts). Absent: the image's file. */
+  captureScript?: Promise<CaptureScript>;
+}
+
+/** One evidence line about a signed-in Zoom bot's named sign-in cookies (never a value), at `moment`. */
+async function logZoomSignInCookies(inv: Invocation, context: BrowserContext, moment: string): Promise<void> {
+  if (!inv.authenticated || inv.platform !== 'zoom') return;
+  try {
+    console.log(`[bot] zoom sign-in cookies ${moment}: ${describeZoomSignInCookies(await context.cookies())}`);
+  } catch (e) {
+    console.log(`[bot] zoom sign-in cookies ${moment}: unavailable (${String((e as Error)?.name || 'error')})`);
+  }
+}
+
+export async function launchBrowser(inv: Invocation, opts: LaunchBrowserOptions = {}): Promise<BrowserSession> {
   // Every bot gets its OWN profile dir — concurrent bots sharing one dir die on Chromium's
   // SingletonLock (#478: joining → failed <1s, "Opening in existing browser session").
   // Authenticated: restore the stored session into this bot's dir before launch (index.ts:2313–2347),
@@ -631,9 +648,14 @@ export async function launchBrowser(inv: Invocation): Promise<BrowserSession> {
   // getAuthenticatedBrowserArgs() is the minimal clean set remote-browser uses for signed-in
   // joins; getJoinBrowserArgs() adds the fake-device / autoplay flags the join lane needs. The
   // join args win on conflict (later wins in Chromium arg parsing).
-  const baseArgs = [...getAuthenticatedBrowserArgs(), ...getJoinBrowserArgs()];
+  // The join flags include --incognito (right for a guest: nothing of one meeting reaches the
+  // next). A signed-in bot runs on its restored profile, which an incognito window never reads.
+  const joinArgs = inv.authenticated ? withStoredSession(getJoinBrowserArgs()) : getJoinBrowserArgs();
+  const baseArgs = [...getAuthenticatedBrowserArgs(), ...joinArgs];
   const args = [...(authDomains ? withSiteIsolation(baseArgs) : baseArgs), ...pinArgs];
   const { context, page } = await launchPersistentBrowser({ dataDir, args });
+  // What the stored profile gives Chromium, before any navigation (the launch only blanked its page).
+  await logZoomSignInCookies(inv, context, 'at launch (restored profile, before navigation)');
   const navigation = await guardMeetingNavigation(context, navigationPolicy);
 
   // ...and its navigations are held to those domains from before the first one.
@@ -644,7 +666,7 @@ export async function launchBrowser(inv: Invocation): Promise<BrowserSession> {
   // Voice-agent gate the page reads to decide whether to keep the mic hot (production parity).
   await context.addInitScript(`window.__vexa_voice_agent_enabled = ${!!inv.voiceAgentEnabled};`);
   // Inject the page-side capture bundle on every navigation (defines window.VexaBrowserUtils).
-  await context.addInitScript({ path: BROWSER_UTILS_PATH }).catch(() => {
+  await context.addInitScript(await (opts.captureScript ?? { path: BROWSER_UTILS_PATH })).catch(() => {
     // The bundle may be loaded by other means in some images; capture wiring degrades to the
     // inline fallback below. Never fatal at launch.
   });
@@ -677,6 +699,15 @@ export async function launchBrowser(inv: Invocation): Promise<BrowserSession> {
     });
   })();`).catch(() => { /* never fatal at launch */ });
 
+  // Teams' calling config (`/config/v<N>/`) can switch a call to Microsoft's own audio codecs
+  // (`audioWasmCodec`: SATIN/MUCH, SDP `audio/L16`), which Teams decodes itself through insertable
+  // streams — the native remote track the hook below mirrors then carries packets and no samples,
+  // and the bot records silence. The guard rewrites that config so the call stays on Opus. It wraps
+  // fetch, so it MUST be in place before Teams' own scripts run: document start, every frame.
+  if (inv.platform === 'teams') {
+    await context.addInitScript(TEAMS_CODEC_GUARD_INIT).catch(() => { /* non-fatal */ });
+  }
+
   // Zoom/Teams expose NO per-participant <audio> in the DOM — install the WebRTC hook so each
   // remote audio track is mirrored into a hidden <audio> element (→ __vexaCapturedRemoteAudioStreams)
   // the mixed lane combines. Jitsi rides the same hook: its remote audio also arrives as WebRTC
@@ -704,6 +735,9 @@ export async function launchBrowser(inv: Invocation): Promise<BrowserSession> {
     page,
     navigation,
     async close() {
+      const writeBackWanted = inv.authenticated && (inv.userdataS3Path || inv.sessionRestoreUrl);
+      // What a write-back would save, read while the context is still open.
+      if (writeBackWanted) await logZoomSignInCookies(inv, context, 'before write-back');
       await context.close().catch(() => { /* best-effort */ });
       // Write-back on clean teardown (#725): Google rotates session cookies during use, so the
       // durable copy is refreshed from the LIVE profile dir after the context flushes — the next
@@ -713,7 +747,12 @@ export async function launchBrowser(inv: Invocation): Promise<BrowserSession> {
       // session; no URL in the invocation, no write-back. Clean teardown only: a
       // SIGKILL never reaches close(), so a hard-killed meeting keeps the last durable copy.
       // Failures are attributed warnings, one bounded attempt — teardown never hangs on it.
-      if (inv.authenticated && (inv.userdataS3Path || inv.sessionRestoreUrl)) {
+      // Only a bot that got past sign-in writes back (lobby reached or admitted): one that sat on the
+      // sign-in page holds a signed-out cookie set and would overwrite the account's good one.
+      if (inv.authenticated && (inv.userdataS3Path || inv.sessionRestoreUrl)
+        && !shouldWriteBack(inv.authenticated, opts.signInEvidence?.() ?? { lobbyReached: false, admitted: false })) {
+        console.log('[bot] session write-back withheld: this run never got past sign-in (no lobby, no admission)');
+      } else if (inv.authenticated && (inv.userdataS3Path || inv.sessionRestoreUrl)) {
         try {
           const r = await writeBackSession(inv, dataDir);
           console.log(r.skipped
@@ -1173,7 +1212,10 @@ export async function startCaptureBridge(
             // speaker-hint binder align frames to hints; without it ~3/4 of hints missed → misattribution.
             w.__vexaPerSpeakerAudioData(0, Array.from(pcm), tsMs);
           };
-          Promise.resolve(w.VexaBrowserUtils.createMixedAudioCapture(w.__vexaMixDest.stream, meterAndForward))
+          // The capture's own lines go to the bot log: "capture clock re-anchored +N ms (audio lost
+          // upstream)" is the only place a meeting says how much audio the browser dropped.
+          Promise.resolve(w.VexaBrowserUtils.createMixedAudioCapture(w.__vexaMixDest.stream, meterAndForward,
+            { log: (m: string) => w.logBot?.(`[mixed] ${m}`) }))
             .then((cap: any) => {
               w.__vexaMixedCapture = cap;
               // THE CLOCK STARTS WHEN CAPTURE STARTS, NOT WHEN AUDIO ARRIVES.
@@ -1234,6 +1276,21 @@ export async function startCaptureBridge(
       }
 
       if (isTeams) {
+        // Which codec the meeting's audio actually arrived in (getStats on the hooked peer
+        // connections). A join where Teams decodes in its own codec reads `audio/L16` with 0 decoded
+        // samples; logged with the codec guard's counters so a silent recording names its cause.
+        // Observation only — nothing here restarts or reroutes capture.
+        if (w.VexaBrowserUtils?.startInboundCodecWatch && !w.__vexaCodecWatch) {
+          try {
+            w.__vexaCodecWatch = w.VexaBrowserUtils.startInboundCodecWatch({
+              log: (m: string) => w.logBot?.(m),
+              onObservation: (o: Record<string, unknown>) => w.__vexaObservation?.('teams-codec', o, Date.now()),
+            });
+          } catch (e: any) {
+            w.__vexaCodecWatch = null;
+            w.logBot?.('[TeamsCodec] watch init failed — continuing without codec observation: ' + String(e));
+          }
+        }
         // Teams contributes the WHO signal the mixed audio can't carry: the voice-level
         // "blue-square" outline watcher (@vexa/teams-capture — the SAME module the desktop
         // extension runs) emits debounced speaking start/stop per participant; each crosses
@@ -1388,6 +1445,7 @@ export async function startCaptureBridge(
       // closes in the tape instead of dangling open — the caption reader's flush, for the same
       // reason: the tail survives here or nowhere.
       try { w.__vexaCsrcPoll?.destroy?.(); w.__vexaCsrcPoll = null; } catch { /* best-effort */ }
+      try { w.__vexaCodecWatch?.stop?.(); w.__vexaCodecWatch = null; } catch { /* best-effort */ }
       try { w.__vexaJitsiSpeakers?.destroy?.(); w.__vexaJitsiSpeakers = null; } catch { /* best-effort */ }
       try { w.__vexaJitsiChat?.destroy?.(); w.__vexaJitsiChat = null; } catch { /* best-effort */ }
       try { w.__vexaZoomSpeakers?.destroy?.(); w.__vexaZoomSpeakers = null; } catch { /* best-effort */ }

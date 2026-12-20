@@ -266,8 +266,8 @@ def test_stop_tears_down_an_evicted_siblings_workload():
     )
 
 
-def test_stop_marks_a_row_that_has_no_session_yet():
-    """A row spawned so recently that its session write has not landed still has to carry the user
+def test_stop_ends_a_row_with_no_session_and_no_workload_and_marks_it():
+    """No bot runs there and no sweep would ever end it, so the stop does. The row carries the user
     intent — the flag is the only durable evidence, and without it the calendar recreates the
     occurrence and sends another bot."""
     repo, pub = InMemoryMeetingRepo(), InMemoryCommandPublisher()
@@ -278,8 +278,8 @@ def test_stop_marks_a_row_that_has_no_session_yet():
 
     r = TestClient(app).delete("/bots/google_meet/nosess", headers={"x-user-id": "7"})
     assert r.status_code == 200, r.text
-    rows = {row["id"]: row for row in asyncio.run(repo.find_active_rows(7, "google_meet", "nosess"))}
-    assert (rows[sessionless["id"]]["data"] or {}).get("stop_requested") is True
+    row = asyncio.run(repo.get_meeting(sessionless["id"]))
+    assert row["status"] == "failed" and row["data"]["stop_requested"] is True
 
 
 def test_stop_answers_before_the_booting_workload_teardown_finishes():
@@ -364,3 +364,9 @@ def test_an_already_stopped_meeting_of_another_user_is_still_404():
     asyncio.run(repo.update_meeting_status(session_uid=f"sess-{m['id']}", status="completed"))
     r = TestClient(app).delete("/bots/google_meet/theirs", headers={"x-user-id": "8"})
     assert r.status_code == 404
+
+
+def test_the_stored_stop_time_is_not_in_a_customers_webhook():
+    from meeting_api.webhooks.delivery import clean_meeting_data
+
+    assert clean_meeting_data({"stop_requested": True, "stop_requested_at": "x"}) == {"stop_requested": True}

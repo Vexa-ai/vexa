@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Dict, Optional
 from uuid import uuid4
 
+from ..runtime_fault import safe_row_data
 from .ssrf import SSRFError, validate_webhook_url
 
 # Frozen wire constants (match webhook.v1 + the parent).
@@ -42,6 +43,18 @@ _INTERNAL_DATA_KEYS = frozenset({
     # Stored on the meeting for readers that ask (prod-cutover R4); a 0.12 webhook receiver gets the
     # payload it always got.
     "transcript_gaps",
+    # When a stop was first asked for, and the bot's last write after it: read by the sweeps only.
+    "stop_requested_at", "bot_wrote_at",
+    # A runtime workload still to be deleted (``bot_spawn.ports``).
+    "workload_left",
+    # What a start heard of its workload (``bot_spawn.ports``).
+    "start_heard",
+    # Which hot code and values the bot ran (bot_hot): the operator's, not the customer's.
+    "bot_hot", "bot_hot_ran", "bot_hot_used", "bot_hot_before",
+    # The booking stamp the auto-join sweep writes for the capacity reserve (``bot_spawn.booking``).
+    "booking",
+    # A queued request's replay, which carries the meeting passcode (``bot_spawn.admission_queue``).
+    "queued_request",
 })
 
 
@@ -70,7 +83,7 @@ def clean_meeting_data(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     """Strip internal keys from meeting.data before it ships in a payload."""
     if not data:
         return {}
-    return {k: v for k, v in data.items() if k not in _INTERNAL_DATA_KEYS}
+    return {k: v for k, v in safe_row_data(data).items() if k not in _INTERNAL_DATA_KEYS}
 
 
 def sign_payload(payload_bytes: bytes, secret: str, timestamp: str) -> str:

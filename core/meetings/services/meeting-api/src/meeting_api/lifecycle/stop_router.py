@@ -29,14 +29,19 @@ injects the real ``redis_client.publish``.
 """
 from __future__ import annotations
 
+from . import meet_respawn
+
 import asyncio
 import json
+from datetime import datetime, timezone
 from typing import Any, Optional, Protocol, runtime_checkable
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 
-from ..bot_spawn.ports import MeetingRepo, WorkloadUnknown
+from ..bot_spawn.ports import STOP_REQUESTED_AT, WORKLOAD_LEFT, MeetingRepo, WorkloadUnknown, quiet_since
 from ..regime import live_bot_guard
+from ..runtime_fault import for_log
+from ..sessions import REQUESTED_STALE_S
 from .stop import leave_command_channel, leave_command_payload
 
 
@@ -82,7 +87,7 @@ _BOOTING_STATUSES = {"requested", "joining", "awaiting_admission"}
 # sweep's due-filter is a rate rule, `lifecycle.occurrence`'s eligibility rule only classifies
 # TERMINAL rows, and between the two a flagged-but-scheduled row was due exactly as before. That
 # zombie is F1 (stage rev 193 row 26306: stop accepted 200, pod spawned 02:52:16, bot joined).
-_PLANNED_STATUSES = {"scheduled", "idle"}
+_PLANNED_STATUSES = {"scheduled", "idle", "queued"}
 
 # Where a stopped meeting ends (``machine._TERMINAL``): a stop that finds the room here has nothing
 # left to do and answers ``already_stopped``.
@@ -109,7 +114,8 @@ _SUPPORTED_PLATFORMS = frozenset({"google_meet", "zoom", "teams", "jitsi", "brow
 _spawned: set = set()
 
 
-def build_stop_router(repo: MeetingRepo, publisher: CommandPublisher, runtime=None) -> APIRouter:
+def build_stop_router(repo: MeetingRepo, publisher: CommandPublisher, runtime=None,
+                      system_webhook_sink=None) -> APIRouter:
     """The user-stop route over the injected ``MeetingRepo`` + ``CommandPublisher`` (+ optional runtime
     ``RuntimeClient`` for the direct-teardown guarantee) ports."""
     router = APIRouter()
@@ -173,6 +179,11 @@ def build_stop_router(repo: MeetingRepo, publisher: CommandPublisher, runtime=No
         # sibling — spawned after the first stop — must still take it down.
         pending = [row for row in rows if not (row.get("data") or {}).get("stop_requested")]
         if not pending:
+            # A row an earlier stop only flagged, and that has no session, is ended by this one.
+            for row in rows:
+                if row.get("status") == "requested":
+                    await _end_unstarted(repo, row)
+            _spawn_teardown(repo, runtime, [], _named_by_stale(rows))
             raise HTTPException(status_code=404, detail="No active meeting for this bot")
         meeting = pending[0]
         meeting_id = meeting["id"]
@@ -184,9 +195,17 @@ def build_stop_router(repo: MeetingRepo, publisher: CommandPublisher, runtime=No
         live = [row for row in pending if row.get("status") not in _PLANNED_STATUSES]
         # Reported separately from `cancelled`: `also_stopped` means "another RUNNING bot was taken
         # down too", which is the operational surprise worth surfacing. A cancelled plan is not one.
-        siblings = [row for row in pending[1:] if row not in planned]
+        taken = []
         for row in planned:
-            await _cancel_planned(repo, row)
+            if not await _cancel_planned(repo, row):
+                # A start took the plan between our read and the write: there is a bot to stop.
+                taken.append(row)
+                fresh = await _reread(repo, row)
+                if fresh.get("status") not in _PLANNED_STATUSES | _TERMINAL_STATUSES:
+                    live.append(fresh)
+        planned = [row for row in planned if row not in taken]
+        live_ids = {row["id"] for row in live}
+        siblings = [row for row in pending[1:] if row["id"] in live_ids]
 
         # Mark EVERY pending LIVE row stop-requested BEFORE publishing anything, and before reading
         # anything back. The flag is the durable record of user intent: the exit classifier reads it
@@ -195,8 +214,14 @@ def build_stop_router(repo: MeetingRepo, publisher: CommandPublisher, runtime=No
         # Redis outage below (503) still leaves every row correctly attributed for the reconcile
         # sweep to converge — AND it is the write half of the spawn interlock (see the re-read below
         # and ``bot_spawn.service``'s post-spawn check).
+        live = [row for row in [await _mark_stop_requested(repo, r, system_webhook_sink) for r in live]
+                if row.get("status") not in _TERMINAL_STATUSES]
+        # A `requested` row with neither session nor workload has no bot to ask: it ends here. One that
+        # names a workload ends in the teardown below, once that workload is known to be gone.
         for row in live:
-            await _mark_stop_requested(repo, row)
+            if row.get("status") == "requested":
+                await _end_unstarted(repo, row)
+        stale = _named_by_stale(row for row in rows if row["id"] in {r["id"] for r in live})
 
         # Publish the leave command — an ACTIVE (listening) bot honours it, leaves, emits its terminal
         # event. One command per row: each bot listens on its OWN meeting-scoped channel, so evicting a
@@ -215,6 +240,8 @@ def build_stop_router(repo: MeetingRepo, publisher: CommandPublisher, runtime=No
         except HTTPException:
             raise
         except Exception as e:  # noqa: BLE001 — Redis unreachable → narrow, retryable failure
+            # An error answer runs no BackgroundTasks.
+            _spawn_teardown(repo, runtime, live, stale)
             raise HTTPException(
                 status_code=503,
                 detail="stop command bus (redis) unavailable; the stop is recorded and will "
@@ -241,13 +268,10 @@ def build_stop_router(repo: MeetingRepo, publisher: CommandPublisher, runtime=No
         # wait (the MCP edge gives up at 10 s): held here, a stop that had already worked answered
         # 504. It never decided the answer anyway — best-effort, logged, reconcile backstops — and
         # the interlock above only needs the read to come after OUR write, which it still does.
-        if runtime is not None:
-            if background is not None:
-                background.add_task(_teardown_booting, repo, runtime, list(live))
-            else:   # a meeting delete stopping the bot: after this call, in the same loop
-                _spawned.add(t := asyncio.get_running_loop().create_task(
-                    _teardown_booting(repo, runtime, list(live))))
-                t.add_done_callback(_spawned.discard)
+        if background is not None:
+            background.add_task(_teardown_stopped, repo, runtime, list(live), stale)
+        else:   # a meeting delete stopping the bot: after this call, in the same loop
+            _spawn_teardown(repo, runtime, live, stale)
 
         if siblings:
             _log_stop_evicted(meeting_id, [row["id"] for row in siblings], native_meeting_id)
@@ -308,17 +332,89 @@ async def _active_rows(repo, user_id: int, platform: str, native_meeting_id: str
     return [single] if single else []
 
 
-async def _teardown_booting(repo, runtime, live: list) -> None:
-    """Tear down the workload of every stopped row whose bot is still BOOTING — re-read fresh (the
-    F2 interlock's read half). Runs after the stop has answered; a failure is logged, never raised."""
+#: Between tries to delete a workload whose row ends once it is gone.
+_TEARDOWN_RETRY_S = (1.0, 5.0, 15.0)
+
+
+def _named_by_stale(rows) -> dict:
+    """``{meeting id: workload}`` of the ``requested`` rows with no change for ``REQUESTED_STALE_S``
+    before this stop that name a workload. Whether one has a session is asked under the row lock."""
+    now = datetime.now(timezone.utc)
+    return {row["id"]: row["bot_container_id"] for row in rows
+            if row.get("status") == "requested" and row.get("bot_container_id")
+            and (since := quiet_since("requested", row.get("updated_at"), None, 0)) is not None
+            and (now - since).total_seconds() > REQUESTED_STALE_S}
+
+
+async def _teardown_stopped(repo, runtime, live: list, stale: dict) -> None:
+    """Delete the workload of every stopped row whose bot is still BOOTING — re-read fresh (the stop
+    interlock's read half). A row that has no bot of its own to report its end is ended here, after the
+    delete: a Meet meeting between two bot pods (lifecycle/meet_respawn.py), and a ``stale`` one
+    (``_named_by_stale``). While the runtime does not answer, the row keeps its status and its workload,
+    and the reconcile sweep or the next stop goes on. Runs after the stop has answered; never raises."""
     for row in live:
         fresh = await _reread(repo, row)
-        container = fresh.get("bot_container_id")
-        if container and fresh.get("status") in _BOOTING_STATUSES:
+        data, container = fresh.get("data"), fresh.get("bot_container_id")
+        between = meet_respawn.waiting_on_respawn(data)
+        if fresh.get("status") not in _BOOTING_STATUSES or row["id"] in stale:
+            continue
+        if between and not meet_respawn.next_is_due(data) and (
+                not container or meet_respawn.retired_workload(data, container)):
+            continue      # the next pod is starting and not named yet: that start reads the stop and ends the row
+        gone = await _delete(runtime, row["id"], container, retry=between)
+        if between and (gone == _DELETED or (gone == _UNKNOWN and meet_respawn.next_is_due(data))):
+            await _end_between_pods(repo, fresh)
+    for meeting_id, container in stale.items():
+        fresh = await _reread(repo, {"id": meeting_id, "status": "requested"})
+        if fresh.get("status") == "requested" and await _delete(runtime, meeting_id, container, retry=True):
+            await _end_unstarted(repo, {"id": meeting_id}, workload=container)
+
+
+_DELETED, _UNKNOWN = "deleted", "unknown"
+
+
+async def _delete(runtime, meeting_id, container, *, retry: bool) -> Optional[str]:
+    """``_DELETED`` (nothing to delete counts), ``_UNKNOWN`` to the runtime, or ``None``: no answer, after
+    ``_TEARDOWN_RETRY_S`` where ``retry`` is asked for."""
+    if not container or runtime is None:
+        return _DELETED
+    for wait in (*(_TEARDOWN_RETRY_S if retry else ()), None):
+        try:
+            await runtime.delete_workload(container)
+            return _DELETED
+        except Exception as e:  # noqa: BLE001 — best-effort; reconcile backstops
+            if isinstance(e, WorkloadUnknown) and retry:
+                return _UNKNOWN
+            if wait is None:
+                _log_stop_teardown_failed(meeting_id, container, e)
+            else:
+                await asyncio.sleep(wait)
+    return None
+
+
+def _spawn_teardown(repo, runtime, live: list, stale: dict) -> None:
+    if live or stale:
+        _spawned.add(t := asyncio.get_running_loop().create_task(
+            _teardown_stopped(repo, runtime, list(live), stale)))
+        t.add_done_callback(_spawned.discard)
+
+
+async def _delete_left(repo, runtime, left: dict) -> None:
+    """Delete the workloads named by rows a new start has ended. What does not work here is on the row
+    (``WORKLOAD_LEFT``), and the reconcile sweep goes on with it. Never raises."""
+    for meeting_id, workload in left.items():
+        if runtime is not None and await _delete(runtime, meeting_id, workload, retry=True):
             try:
-                await runtime.delete_workload(container)
-            except Exception as e:  # noqa: BLE001 — best-effort; reconcile backstops
-                _log_stop_teardown_failed(row["id"], container, e)
+                await repo.merge_meeting_data(meeting_id, {WORKLOAD_LEFT: None}, quiet=True)
+            except Exception as e:  # noqa: BLE001 — the sweep asks the runtime once more
+                _log_stop_teardown_failed(meeting_id, workload, e)
+
+
+def spawn_delete_left(repo, runtime, left: dict) -> None:
+    """``_delete_left`` on a task of its own: a start does not wait for it."""
+    if left:
+        _spawned.add(t := asyncio.get_running_loop().create_task(_delete_left(repo, runtime, left)))
+        t.add_done_callback(_spawned.discard)
 
 
 async def _reread(repo, row: dict) -> dict:
@@ -337,7 +433,7 @@ async def _reread(repo, row: dict) -> dict:
     return fresh if isinstance(fresh, dict) else row
 
 
-async def _cancel_planned(repo, row: dict) -> None:
+async def _cancel_planned(repo, row: dict) -> bool:
     """Terminalize a PLANNED occurrence the user stopped — ``failed`` / ``stopped``, immediately.
 
     There is no bot: nothing to publish a leave to, no workload to tear down, no session to key a
@@ -347,14 +443,21 @@ async def _cancel_planned(repo, row: dict) -> None:
 
     See ``_CANCELLED_REASON`` above for why the terminal is ``failed`` and not a new ``cancelled``
     state. ``failure_stage`` is deliberately absent: no bot ever ran, so there is no stage to
-    attribute, and stamping ``requested`` would claim a spawn that never happened."""
-    await repo.fail_meeting(
+    attribute, and stamping ``requested`` would claim a spawn that never happened.
+
+    False when the row is no longer a plan."""
+    ended = await repo.fail_meeting(
         meeting_id=row["id"],
         reason="cancelled by the user before the bot was dispatched",
         failure_stage=None,
         completion_reason=_CANCELLED_REASON,
-        data={"stop_requested": True},
+        # A queued request's stored start (it carries the meeting passcode) goes in the same write,
+        # whatever status the row was read with: it may have been queued since that read.
+        data={"stop_requested": True, "queued_request": None},
+        only_if=lambda status, data: status in _PLANNED_STATUSES,
     )
+    if ended is None:
+        return False
     try:
         from ..obs import log_event
 
@@ -366,10 +469,83 @@ async def _cancel_planned(repo, row: dict) -> None:
         )
     except Exception:  # noqa: BLE001 — logging never fails a stop
         pass
+    return True
 
 
-async def _mark_stop_requested(repo, row: dict) -> None:
-    """Persist the user-stop intent on one row, keyed by its latest session.
+async def _end_unstarted(repo, row: dict, workload: Optional[str] = None) -> None:
+    """End a stopped ``requested`` row that has no session and names ``workload`` (``None``: none),
+    checked under the row lock."""
+    await repo.fail_meeting(
+        meeting_id=row["id"],
+        reason="stopped by the user before any bot started",
+        failure_stage="requested",
+        completion_reason="stopped",
+        data={"stop_requested": True},
+        unstarted_only=True,
+        workload=workload,
+    )
+
+
+async def _end_between_pods(repo, row: dict) -> None:
+    """Terminalize a Meet meeting stopped while it waited for its next bot pod: ``failed`` /
+    ``stopped`` at ``joining`` (no bot was ever admitted), its respawn block ``cancelled``. Asked again
+    under the row lock: a meeting whose next bot has reported since is stopped like any live one."""
+    block = dict(((row.get("data") or {}).get(meet_respawn.KEY)) or {})
+    block["state"] = meet_respawn.CANCELLED
+    block.pop("next_at", None)
+    await repo.fail_meeting(
+        meeting_id=row["id"],
+        reason="stopped by the user while the next bot was due (Google Meet refused the last one)",
+        failure_stage="joining",
+        completion_reason="stopped",
+        data={"stop_requested": True, meet_respawn.KEY: block},
+        only_if=lambda status, data: (status in _BOOTING_STATUSES
+                                      and meet_respawn.waiting_on_respawn(data)
+                                      and meet_respawn.next_is_due(data) == meet_respawn.next_is_due(
+                                          row.get("data"))),
+    )
+
+
+_STOPPING_SENDS: set = set()
+
+
+def _announce_stopping(sink, row: dict, session_uid, old_status) -> None:
+    """meeting.status_change -> stopping to the named system targets, on its own task (every status
+    is announced). The stop never waits for it; any fault is contained here."""
+    if sink is None or not hasattr(sink, "takes"):
+        return
+    try:
+        import asyncio
+        from datetime import datetime
+
+        from ..webhooks import deliver_pre_active
+        from .webhook import build_system_status_envelope
+
+        def iso(v):
+            return v.isoformat().replace("+00:00", "Z") if isinstance(v, datetime) else v
+
+        meeting = {k: iso(row.get(k)) for k in (
+            "id", "user_id", "platform", "native_meeting_id", "start_time", "end_time", "created_at")}
+        meeting["data"] = row.get("data") if isinstance(row.get("data"), dict) else {}
+        envelope = build_system_status_envelope(
+            meeting, connection_id=session_uid, new_status="stopping", old_status=old_status,
+            transition_source="user_stop")
+        if not sink.takes(envelope):
+            return
+        task = asyncio.ensure_future(deliver_pre_active(
+            sink, envelope, label=f"meeting:{row.get('id')}", meeting_id=row.get("id"), span="bots.stop"))
+        _STOPPING_SENDS.add(task)
+        task.add_done_callback(_STOPPING_SENDS.discard)
+        from ..webhooks import track_send
+        track_send(task)
+    except Exception:  # noqa: BLE001 — the stop already happened; announcing it is best-effort
+        pass
+
+
+async def _mark_stop_requested(repo, row: dict, system_webhook_sink=None) -> dict:
+    """Persist the user-stop intent on one row, keyed by its latest session, and return the row as the
+    write met it. The write holds only over the status it was decided on, checked under the row lock: one
+    that moved since is read again, and one that has ended is left as it ended.
 
     `stopping` is written ONLY over a status where the bot actually reached the meeting. It means
     "a live bot is being asked to leave", and the whole terminal chain reads it that way:
@@ -386,18 +562,32 @@ async def _mark_stop_requested(repo, row: dict) -> None:
     to carry the flag — it is the only durable evidence the user said no, and without it the
     calendar would recreate this occurrence and send another bot. Fall back to a direct data merge.
     """
-    status = row.get("status")
+    stopped = {"stop_requested": True, STOP_REQUESTED_AT: datetime.now(timezone.utc).isoformat()}
     sessions = await repo.list_sessions(meeting_id=row["id"])
-    if sessions:
-        await repo.update_meeting_status(
+    while sessions:
+        status = row.get("status")
+        new_status = status if status in _BOOTING_STATUSES else "stopping"
+        written = await repo.update_meeting_status(
             session_uid=sessions[-1],
-            status=status if status in _BOOTING_STATUSES else "stopping",
-            data={"stop_requested": True},
+            status=new_status,
+            data=stopped,
+            only_from=status,
         )
-        return
+        if written is None:
+            fresh = await _reread(repo, row)
+            if fresh.get("status") == status:
+                break   # not a move: the row or its session is gone
+            row = fresh
+            if row.get("status") in _TERMINAL_STATUSES:
+                return row
+            continue
+        if new_status == "stopping" and status != "stopping":
+            _announce_stopping(system_webhook_sink, row, sessions[-1], status)
+        return row
     merge = getattr(repo, "merge_meeting_data", None)
     if merge is not None:
-        await merge(row["id"], {"stop_requested": True})
+        await merge(row["id"], stopped, quiet=True)
+    return row
 
 
 def _log_stop_evicted(meeting_id, sibling_ids, native_meeting_id) -> None:
@@ -428,7 +618,7 @@ def _log_stop_teardown_failed(meeting_id, workload_id, err) -> None:
             audience="system",
             level="error" if unconfirmed else "warning",
             span="bots.stop",
-            fields={"meeting_id": meeting_id, "workload_id": workload_id, "error": str(err)},
+            fields={"meeting_id": meeting_id, "workload_id": workload_id, **for_log(err)},
         )
     except Exception:
         pass

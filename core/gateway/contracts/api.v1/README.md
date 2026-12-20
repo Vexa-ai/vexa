@@ -19,8 +19,11 @@ tale — it must be reconciled to the shapes below).
   `MeetingListResponse`, `TranscriptionResponse`, `TranscriptionSegment`,
   `BotStatusResponse`. One additive field since the capture: `MeetingResponse.data.artifact_deletion`
   (`ArtifactDeletion`, `state: pending | completed`) — the stamp meeting-api writes when the owner
-  deletes a meeting's transcript and recordings, which agent-api and the terminal read. Canonical `MeetingStatus` enum =
-  `[requested, joining, awaiting_admission, active, needs_human_help, stopping, completed, failed]`.
+  deletes a meeting's transcript and recordings, which agent-api and the terminal read. Additive too:
+  `POST /bots` answers `202` with a `queued` meeting and `data.admission_queue` (`AdmissionQueueEntry`)
+  when the account is at its bot ceiling and the deployment's admission queue is on. Canonical
+  `MeetingStatus` enum =
+  `[requested, joining, awaiting_admission, active, needs_human_help, stopping, completed, failed, queued]`.
 
 ## The seam (what conforms to this)
 | Consumer | How |

@@ -29,6 +29,8 @@ from .pod_scheduling import PodScheduling
 from .workload_env import CODEX_HOME_ENV, WORKER_CODEX_HOME, WORKER_FORWARD_ENV
 
 
+#: The env var a meeting bot reads the node it runs on from (k8s backend, downward API).
+NODE_NAME_ENV = "VEXA_NODE_NAME"
 #: The label a workload's class rides on, on every substrate (container labels, Pod labels). The
 #: chart's NetworkPolicies select on it. Its values are profile data (``default_registry``) — never
 #: taken from the caller's spec or workload id.
@@ -87,6 +89,10 @@ class Runnable:
     #: Where the k8s backend places this workload's Pods (node selector, tolerations, priority
     #: class, image pull secrets) — operator configuration read at boot, never from a spec.
     scheduling: PodScheduling = field(default_factory=PodScheduling)
+    #: The env var the k8s backend fills with the node the Pod runs on (downward API
+    #: ``spec.nodeName``), so the workload can report it; ``None`` ⇒ none. A meeting bot reports it on
+    #: a join failure, and meeting-api places the next attempt on another node.
+    node_name_env: Optional[str] = None
     #: The credential files the runtime hands this workload (see :class:`CredentialFile`).
     credential_files: tuple[CredentialFile, ...] = ()
     #: Settings a container workload that receives credentials is given, unless its spec sets them
@@ -142,6 +148,15 @@ class Profile:
     # renders it per profile). Applied at create() when the caller emits no resources of its own;
     # an explicit spec.resources always wins. None ⇒ unsized (the optional contract preserved).
     resources: Optional[Resources] = None
+    # The sizing of a spec's ``resourceClass``, for the classes the deployment sizes on their own; any
+    # other class, or none, takes ``resources``.
+    resources_by_class: dict[str, Optional[Resources]] = field(default_factory=dict)
+
+    def resources_for(self, resource_class: Optional[str]) -> Optional[Resources]:
+        """The deployment's sizing for a spawn of ``resource_class``."""
+        if resource_class and resource_class in self.resources_by_class:
+            return self.resources_by_class[resource_class]
+        return self.resources
 
 
 class ProfileRegistry:
@@ -232,14 +247,41 @@ def _numeric_env(key: str, cast):
 MIN_CPU = 0.001
 
 
-def _profile_resources(profile: str) -> Optional[Resources]:
-    cpu_key, mem_key = _RESOURCE_ENV[profile]
+#: The meeting-bot classes (a spawn's platform) the deployment may size on their own:
+#: ``RUNTIME_BOT_CPU_<CLASS>``, ``RUNTIME_BOT_CPU_LIMIT_<CLASS>`` and ``RUNTIME_BOT_MEMORY_MB_<CLASS>``,
+#: each falling back to its key without the class. A class none of them names is sized as the profile.
+#: A ``test_room_<platform>`` class is a test-room bot (meeting-api names it only for the one account
+#: its operator configures): sized by its own keys (``RUNTIME_BOT_CPU_TEST_ROOM_GOOGLE_MEET`` …), with
+#: the same fallback, and placed by ``pod_scheduling``'s test-room settings.
+BOT_RESOURCE_CLASSES = ("google_meet", "teams", "zoom",
+                        "test_room_google_meet", "test_room_teams", "test_room_zoom")
+
+
+def _class_key(key: str, resource_class: Optional[str]) -> str:
+    """``key`` for ``resource_class`` when the runtime's env sets it, else ``key`` itself."""
+    if not resource_class:
+        return key
+    own = f"{key}_{resource_class.upper()}"
+    return own if os.environ.get(own, "").strip() else key
+
+
+def _classes_sized(profile: str) -> dict[str, Optional[Resources]]:
+    """The sizing of each class the runtime's env names a key of its own for (meeting bot only)."""
+    if profile != "meeting-bot":
+        return {}
+    keys = (*_RESOURCE_ENV[profile], _CPU_LIMIT_ENV[profile])
+    return {c: _profile_resources(profile, c) for c in BOT_RESOURCE_CLASSES
+            if any(_class_key(k, c) != k for k in keys)}
+
+
+def _profile_resources(profile: str, resource_class: Optional[str] = None) -> Optional[Resources]:
+    cpu_key, mem_key = (_class_key(k, resource_class) for k in _RESOURCE_ENV[profile])
     cpu = _numeric_env(cpu_key, float)
     if cpu is not None and 0 < cpu < MIN_CPU:
         # it would be declared as "0m": a Pod that asks for no CPU, not the small one asked for
         raise ValueError(f"{cpu_key} must be 0 (unset) or at least {MIN_CPU} (1m), got {cpu!r}")
     memory_mb = _numeric_env(mem_key, int)
-    limit_key = _CPU_LIMIT_ENV.get(profile)
+    limit_key = _class_key(_CPU_LIMIT_ENV[profile], resource_class) if profile in _CPU_LIMIT_ENV else None
     cpu_limit = _numeric_env(limit_key, float) if limit_key else None
     if cpu_limit is not None:
         # Fatal at boot, never at spawn: Kubernetes rejects a Pod whose CPU request exceeds its
@@ -333,10 +375,45 @@ def configured_credentials(env: Optional[Mapping[str, str]] = None) -> tuple[Cre
 WORKER_CAPABILITIES = ("CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "KILL", "SETGID", "SETUID")
 
 
+#: The profile a SIGNED-IN meeting bot and a browser session run as: the meeting-bot
+#: profile with its own image, ``SIGNED_IN_BROWSER_IMAGE``. Registered only when that image is named, so
+#: a deployment that names none has exactly the profiles it had; every other bot keeps ``BROWSER_IMAGE``.
+SIGNED_IN_PROFILE = "meeting-bot-signed-in"
+
+
+def _meeting_bot_profile(name: str, image: str, bot_tuning_env: dict) -> "Profile":
+    """The meeting-bot profile under ``name`` with ``image``: placement and resources stay the
+    meeting-bot's (``_profile_scheduling`` / ``_profile_resources`` keyed "meeting-bot")."""
+    return Profile(
+        name=name,
+        runnable=Runnable(
+            image=image,
+            command=None,
+            # A meeting bot joins DOCKER_NETWORK (meeting-api for its callbacks and uploads,
+            # redis for its streams) and is given no model credential.
+            labels={CLASS_LABEL: "bot"},
+            # The node an attempt ran on, for the join retry's placement (k8s only).
+            node_name_env=NODE_NAME_ENV,
+            # As a process-backend child it joins no host group: it brings up its own
+            # display and audio server (deploy/lite/bin/vexa-bot-launch). It may create user
+            # namespaces, which its browser's sandbox needs; no other child may.
+            scheduling=_profile_scheduling("meeting-bot"),
+            user_namespaces=True,
+            # The bot image runs as a non-root uid (Chromium will not sandbox a root browser).
+            run_as_non_root=True,
+        ),
+        idle_timeout_sec=0,  # 0 ⇒ managed externally; enforcement skips it
+        base_env=bot_tuning_env,
+        resources=_profile_resources("meeting-bot"),
+        resources_by_class=_classes_sized("meeting-bot"),
+    )
+
+
 def default_registry() -> ProfileRegistry:
     """The real, deployment-shaped registry. Images come from env (no `:latest` fallback — a missing
     image surfaces as an empty string the backend rejects, matching 0.11's fail-visible stance)."""
     browser_image = os.environ.get("BROWSER_IMAGE", "")
+    signed_in_image = os.environ.get("SIGNED_IN_BROWSER_IMAGE", "").strip()
     agent_image = os.environ.get("AGENT_IMAGE", "")
     # Workers run their OWN image (see worker_image_for — core/agent/worker/Dockerfile, not the
     # agent-api image). The Docker backend ensures it is present at startup, pulling it when absent
@@ -356,6 +433,12 @@ def default_registry() -> ProfileRegistry:
             "BOT_TRANSCRIPTION_LATENCY",
             "BOT_STT_CONFIDENCE_FILTER",
             "BOT_TRANSCRIPT_RECONFIRM_SEC",
+            # Google Meet knock policy: Meet refuses a share of anonymous knocks at random;
+            # how many knocks, the extra wait between them and the guest-state wipe are deployment
+            # settings, so they change without a new bot image (core/meetings/modules/join refusal.ts).
+            "VEXA_GOOGLE_JOIN_MAX_KNOCKS",
+            "VEXA_GOOGLE_REKNOCK_BACKOFF_MS",
+            "VEXA_GOOGLE_REKNOCK_WIPE",
         )
         if os.environ.get(key, "").strip()
     }
@@ -371,26 +454,9 @@ def default_registry() -> ProfileRegistry:
             # empty makes docker (omit Cmd) and k8s (omit --command) both boot the image entrypoint
             # identically. The process backend (lite) never uses this default — it sets BOT_COMMAND
             # to its in-container launcher (deploy/lite/bin/vexa-bot-launch), applied below.
-            "meeting-bot": Profile(
-                name="meeting-bot",
-                runnable=Runnable(
-                    image=browser_image,
-                    command=None,
-                    # A meeting bot joins DOCKER_NETWORK (meeting-api for its callbacks and uploads,
-                    # redis for its streams) and is given no model credential.
-                    labels={CLASS_LABEL: "bot"},
-                    # As a process-backend child it joins no host group: it brings up its own
-                    # display and audio server (deploy/lite/bin/vexa-bot-launch). It may create user
-                    # namespaces, which its browser's sandbox needs; no other child may.
-                    scheduling=_profile_scheduling("meeting-bot"),
-                    user_namespaces=True,
-                    # The bot image runs as a non-root uid (Chromium will not sandbox a root browser).
-                    run_as_non_root=True,
-                ),
-                idle_timeout_sec=0,  # 0 ⇒ managed externally; enforcement skips it
-                base_env=bot_tuning_env,
-                resources=_profile_resources("meeting-bot"),
-            ),
+            "meeting-bot": _meeting_bot_profile("meeting-bot", browser_image, bot_tuning_env),
+            **({SIGNED_IN_PROFILE: _meeting_bot_profile(SIGNED_IN_PROFILE, signed_in_image, bot_tuning_env)}
+               if signed_in_image else {}),
             # Claude Code agent — the in-container worker harness (worker): consumes the
             # dispatch from env, runs the governed turn over the mounted workspace, XADDs UnitEvents to
             # unit:<id>:out, serves unit:<id>:in until idle. Continuity is the session file in the
@@ -435,6 +501,7 @@ def default_registry() -> ProfileRegistry:
 # venv/PYTHONPATH/cwd before exec'ing the same workload (the process backend requires a command).
 _COMMAND_OVERRIDE_ENV = {
     "meeting-bot": "BOT_COMMAND",
+    SIGNED_IN_PROFILE: "BOT_COMMAND",
     "agent": "AGENT_WORKER_COMMAND",
 }
 

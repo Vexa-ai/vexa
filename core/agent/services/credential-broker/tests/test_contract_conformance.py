@@ -30,6 +30,7 @@ MODELS = {
     "SensorGrantRequest": models.SensorGrantBody,
     "SignalsModelKeyRequest": models.SignalsModelKeyBody,
     "MailCredentialRequest": models.MailCredentialBody,
+    "DefaultCredentialRequest": models.DefaultCredentialBody,
 }
 
 

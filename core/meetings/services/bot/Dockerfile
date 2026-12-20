@@ -23,6 +23,15 @@
 # ==============================================================================
 
 # ------------------------------------------------------------------------------
+# The Ed25519 keys this image accepts a hot bundle signed by, and where it may fetch one from
+# (src/signed-bundle.ts). The repository's file is empty: such an image runs only its own code.
+# A deployment brings its own without touching the tree:
+#   docker build --build-context hotkeys=<dir holding keys.json> …
+# ------------------------------------------------------------------------------
+FROM scratch AS hotkeys
+COPY core/meetings/services/bot/hot/keys.json /keys.json
+
+# ------------------------------------------------------------------------------
 # Stage 1: builder — install + build the workspace slice @vexa/bot depends on.
 # ------------------------------------------------------------------------------
 FROM vexa/meet-join-env:dev AS builder
@@ -162,6 +171,7 @@ WORKDIR /app
 # in runtime. The bot is run from its package dir so its relative schema-path
 # (src→../../../contracts/invocation.v1) and pnpm-linked deps resolve.
 COPY --from=builder /build /app
+COPY --from=hotkeys /keys.json /app/core/meetings/services/bot/hot/keys.json
 
 # The page-side capture bundle, at the EXACT path capture-bridge.ts injects via
 # addInitScript: BROWSER_UTILS_PATH = '/app/browser-utils.global.js'. It is already

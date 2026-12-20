@@ -127,8 +127,7 @@ Default spawns resolve `transcribe_enabled=true`. When no STT backend is configu
 refuses **before** writing a meeting row:
 
 ```text
-no transcription backend configured — set it in Settings or environment variables
-TRANSCRIPTION_SERVICE_URL + TRANSCRIPTION_SERVICE_TOKEN
+The bot was not started: transcription is not set up on this server. Whoever runs this server has to fix it.
 ```
 
 That is intentional (refuse loud). Fixes:
@@ -138,8 +137,10 @@ That is intentional (refuse loud). Fixes:
 - Spawn capture-only with `{"transcribe_enabled": false}`, or set `TRANSCRIBE_ENABLED=false` for
   the deployment.
 
-If STT *is* set but the live probe says the backend is wrong, the 503 detail names the probe
-reason instead — fix the URL/token and re-probe (`GET /health?force=1`).
+If STT *is* set but its probe says the backend is wrong, the 503 says that transcription is not working
+on this server. The operator's log line `bot_spawn_stt_backend_unhealthy` says why: its `kind` is
+`unauthorized` (the token), `exhausted` (the account's credit) or `invalid_endpoint` (the URL), with the HTTP
+`status`. Fix that setting and restart meeting-api.
 
 ## Bot joins but there's no transcript
 

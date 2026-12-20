@@ -1523,12 +1523,9 @@
           "pattern": "LIVE_STATUSES = new Set\\(\\[([^\\]]*)\\]"
         },
         {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/collector/transcript_import.py",
-          "pattern": "IN_FLIGHT_STATUSES = frozenset\\(\\{([^}]*)\\}"
-        },
-        {
-          "path": "core/meetings/services/meeting-api/src/meeting_api/bot_spawn/auto_join.py",
-          "pattern": "LIVE_STATUSES = \\(([^)]*)\\)"
+          "path": "core/meetings/services/meeting-api/src/meeting_api/statuses.py",
+          "pattern": "BOT_RUNNING_STATUSES = frozenset\\(\\{([^}]*)\\}",
+          "note": "meeting-api's one set: the intent route, the auto-join sweep, reconciliation, the live feed, the bundle export and the transcript import all read it"
         },
         {
           "path": "core/meetings/services/meeting-api/src/meeting_api/bot_spawn/service.py",
@@ -1559,7 +1556,7 @@
         {
           "value": "active · awaiting_admission · joining · needs_help · needs_human_help · requested · stopping",
           "sites": [
-            "core/meetings/services/meeting-api/src/meeting_api/bot_spawn/auto_join.py"
+            "core/meetings/services/meeting-api/src/meeting_api/statuses.py"
           ]
         },
         {
@@ -1570,7 +1567,6 @@
             "core/agent/control_plane/meeting_steering.py",
             "core/agent/control_plane/scaffolds.py",
             "core/agent/control_plane/schedule_digest.py",
-            "core/meetings/services/meeting-api/src/meeting_api/collector/transcript_import.py",
             "deploy/dogfood/bin/blank-instance.sh",
             "deploy/dogfood/rehearse/doors.py"
           ]

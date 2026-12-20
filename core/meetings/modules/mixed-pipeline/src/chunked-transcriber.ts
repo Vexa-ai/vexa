@@ -58,7 +58,7 @@ import { hallucinationRule, type SuppressedSegment } from './hallucination-gate.
 
 const SAMPLE_RATE = 16000;
 /** Near-silent spans are dropped before Whisper (desktop's DROP_RMS). */
-const DROP_RMS = 0.006;
+const DROP_RMS = Number((typeof process !== 'undefined' && process.env?.VEXA_DROP_RMS) || 0.006);
 /** Ring capacity — must hold a full unconfirmed window plus segmenter lag. */
 const RING_MS = 120_000;
 /** Cap on the prompt fed to the next call (Whisper prompt window is small). */
@@ -71,7 +71,7 @@ const MAX_UNRESOLVED = 100;
  *  its job is the warm-up/restart backward-reach (name the opening seg_N turns once the
  *  first hint lands), which the symmetric window-match can't reach. Bounded so it stays
  *  within the recent gap and never sweeps an older, different speaker's region. */
-const CLAIM_WINDOW_MS = 8000;
+const CLAIM_WINDOW_MS = Number((typeof process !== 'undefined' && process.env?.VEXA_CLAIM_WINDOW_MS) || 8000);
 /** A real silence at least this long resets the in-memory Whisper prompt: a fresh
  *  utterance shouldn't inherit the prior context, and any silence-hallucination
  *  poison ("Продолжение следует") is cleared before it can feed back and loop.
@@ -81,7 +81,7 @@ const CLAIM_WINDOW_MS = 8000;
 const SILENCE_PROMPT_RESET_MS = 3000;
 /** Cap on the UNCONFIRMED window — if stability stalls this long, the open turn
  *  force-rolls into a fresh turn (everything confirms). Inside Whisper's input. */
-const TURN_MAX_MS = 28_000;
+const TURN_MAX_MS = Number((typeof process !== 'undefined' && process.env?.VEXA_TURN_MAX_MS) || 28_000);
 /** PROVISIONAL CUT. A continuous monologue produces no boundary, so its first FINAL used to wait
  *  for the speaker to pause — measured at ~9 s on a live meeting, which is the founder's latency
  *  complaint. Past this much unconfirmed audio the open turn is rolled: everything so far confirms
@@ -99,22 +99,22 @@ const SILENCE_CLOSE_CONTEXT_MS = Number((typeof process !== 'undefined' && proce
  *  continuous live-mixed audio), commit the pending now instead of waiting. Pairs
  *  with the stricter 3-pass agreement so it never strands text. Above natural
  *  sentence pauses, below an awkward wait. */
-const CONFIRM_TTL_MS = 2500;
+const CONFIRM_TTL_MS = Number((typeof process !== 'undefined' && process.env?.VEXA_CONFIRM_TTL_MS) || 2500);
 /** Don't bother Whisper with unconfirmed windows shorter than this unless
  *  the turn is closing. */
-const MIN_SUBMIT_MS = 800;
+const MIN_SUBMIT_MS = Number((typeof process !== 'undefined' && process.env?.VEXA_MIN_SUBMIT_MS) || 800);
 /** GAP RECLAIM bounds. A gap between two turns shorter than MIN is boundary jitter and
  *  already covered by the close pad; longer than MAX is a real pause, and dragging it
  *  into the next Whisper window would cost latency and invite silence hallucination.
  *  Between them the gap is submitted with the next turn if it carries energy — the
  *  segmenter's false negatives stop deleting speech. Tunable via VEXA_GAP_RECLAIM_MAX_MS. */
-const GAP_RECLAIM_MIN_MS = 400;
+const GAP_RECLAIM_MIN_MS = Number((typeof process !== 'undefined' && process.env?.VEXA_GAP_RECLAIM_MIN_MS) || 400);
 const GAP_RECLAIM_MAX_MS = Number((typeof process !== 'undefined' && process.env?.VEXA_GAP_RECLAIM_MAX_MS) || 10_000);
 /** Time-based resubmission cadence for the OPEN turn (the bot's
  *  submitInterval): pending refreshes and LocalAgreement stability build at
  *  this pace instead of waiting for the next boundary (which can be 10s away
  *  inside a monologue). Pending ≈ tick + RTT; confirm ≈ 2 ticks. */
-const SUBMIT_TICK_MS = 2000;
+const SUBMIT_TICK_MS = Number((typeof process !== 'undefined' && process.env?.VEXA_SUBMIT_TICK_MS) || 2000);
 /** A short isolated active-speaker UI switch (Zoom/Teams) right after a different
  *  published speaker is held provisional rather than stamped — without acoustic
  *  evidence a brief tile flip is more likely a stale/echoed hint than a real,

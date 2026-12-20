@@ -22,6 +22,7 @@ DOORS = [
     ("get", "/internal/users/by-email/member@example.com", None),
     ("get", "/internal/users/1/model-config", None),
     ("get", "/internal/users/1/bot-context", None),
+    ("get", "/internal/users/1/api-keys/5", None),
     ("get", "/internal/calendar-configs", None),
     ("get", "/internal/settings/signin", None),
     ("put", "/internal/settings/signin", {"allow": "*"}),

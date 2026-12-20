@@ -58,6 +58,10 @@ export interface JoinSignals {
   reachedLobby?: boolean;
   /** The raw platform signal that triggered the verdict — the DOM state or the thrown message. */
   detail?: string;
+  /** What the platform itself returned at a refusal: the refusing call, its HTTP status and
+   *  body, and the refusal element's text. Same shape for every platform; meeting-api redacts it. */
+  platformResponse?: { call?: string; status?: number; body?: string; page_text?: string;
+    refused_at?: string; cta?: string };
 }
 
 /** Drives the platform join. The real adapter wraps @vexa/join.joinMeeting + admission
@@ -81,6 +85,9 @@ export interface JoinDriver {
    *  pre-active ABORT (the user stopped us mid-lobby, so the join never returns at all). MUST NOT
    *  throw — the orchestrator calls it while already handling a failure. */
   lastSignals?(): JoinSignals | undefined;
+  /** A PNG of the page as it is now, for the join-failure evidence (join-screenshot.ts). OPTIONAL —
+   *  a driver with no page (a call, a voice note) has none. MUST NOT throw. */
+  screenshot?(): Promise<Buffer | undefined>;
 }
 
 /** The capture → lane → STT → transcript/recording engine. The orchestrator starts/stops

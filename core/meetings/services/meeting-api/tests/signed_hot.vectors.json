@@ -1,0 +1,286 @@
+{
+ "format": "signed-hot.v1",
+ "about": "Cases for every implementation of signed-hot.v1 (meeting_api/signed_hot/README.md). accepted_rev: the revision a fresh reader with this min_rev uses, or null. The private keys were not kept.",
+ "schema": "signed-hot-example.v1",
+ "keys": [
+  {
+   "id": "example",
+   "ed25519_public_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAK0OHk7qFDfzqBHfvsmc7EpJ19o+zx6BM/8Ts0FDvPKs=\n-----END PUBLIC KEY-----\n"
+  }
+ ],
+ "cases": [
+  {
+   "name": "valid",
+   "why": "signed by a trusted key for this schema",
+   "min_rev": 0,
+   "accepted_rev": 5,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiA1fSIsICJrZXlfaWQiOiAiZXhhbXBsZSIsICJzaWduYXR1cmUiOiAiWFpaMmoxYWtWWGk1aU1zSzZ6WkFkQXo1TU1NS2ZWU0dhNWVOR01uVFUvaTMwS2V3K3RUVndFa0xIdHZIWkZCZFRDcTZyZ3VaSlVIN2dzbnZKQjZURHc9PSJ9"
+  },
+  {
+   "name": "valid-not-ascii",
+   "why": "the signed bytes are UTF-8",
+   "min_rev": 0,
+   "accepted_rev": 5,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiA1LCBcIm5vdGVcIjogXCLQgdC80LrQvtGB0YLRjCDwn6SWXCJ9IiwgImtleV9pZCI6ICJleGFtcGxlIiwgInNpZ25hdHVyZSI6ICJsckt2ZGdYalJ4SzJFcE5uUG0zemF5TWw5NkFyTkYzR0VnOUdxSU4yUDJ5YmFlSm5zNHZOVnVOWEc0UStqQTY0Qk5yYkhFbmQ5TnBlQzRPTFQ4dkNEdz09In0="
+  },
+  {
+   "name": "valid-newline-after-the-envelope",
+   "why": "white space around the envelope is not signed",
+   "min_rev": 0,
+   "accepted_rev": 5,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiA1fSIsICJrZXlfaWQiOiAiZXhhbXBsZSIsICJzaWduYXR1cmUiOiAiWFpaMmoxYWtWWGk1aU1zSzZ6WkFkQXo1TU1NS2ZWU0dhNWVOR01uVFUvaTMwS2V3K3RUVndFa0xIdHZIWkZCZFRDcTZyZ3VaSlVIN2dzbnZKQjZURHc9PSJ9Cg=="
+  },
+  {
+   "name": "valid-newline-inside-the-signed-payload",
+   "why": "the payload is signed as it stands",
+   "min_rev": 0,
+   "accepted_rev": 5,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiA1fVxuIiwgImtleV9pZCI6ICJleGFtcGxlIiwgInNpZ25hdHVyZSI6ICJUVFZsSjBOYmFDWXByUUVwZlZFQUhsbGNKSWhJV3lzMmUzWW9DWCtPNnlSaklSUmtrUC80R0ZmeVNoU2FYRldSNnRyK09wY2xqdVUzTHplUE9wRDJDQT09In0="
+  },
+  {
+   "name": "valid-same-rev-again",
+   "why": "the same revision is not older",
+   "min_rev": 5,
+   "accepted_rev": 5,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiA1fSIsICJrZXlfaWQiOiAiZXhhbXBsZSIsICJzaWduYXR1cmUiOiAiWFpaMmoxYWtWWGk1aU1zSzZ6WkFkQXo1TU1NS2ZWU0dhNWVOR01uVFUvaTMwS2V3K3RUVndFa0xIdHZIWkZCZFRDcTZyZ3VaSlVIN2dzbnZKQjZURHc9PSJ9"
+  },
+  {
+   "name": "valid-extra-envelope-member",
+   "why": "other members are ignored",
+   "min_rev": 0,
+   "accepted_rev": 5,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiA1fSIsICJrZXlfaWQiOiAiZXhhbXBsZSIsICJzaWduYXR1cmUiOiAiWFpaMmoxYWtWWGk1aU1zSzZ6WkFkQXo1TU1NS2ZWU0dhNWVOR01uVFUvaTMwS2V3K3RUVndFa0xIdHZIWkZCZFRDcTZyZ3VaSlVIN2dzbnZKQjZURHc9PSIsICJjb21tZW50IjogIngifQ=="
+  },
+  {
+   "name": "rev-older-than-one-used",
+   "why": "a replay of an older document",
+   "min_rev": 6,
+   "accepted_rev": null,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiA1fSIsICJrZXlfaWQiOiAiZXhhbXBsZSIsICJzaWduYXR1cmUiOiAiWFpaMmoxYWtWWGk1aU1zSzZ6WkFkQXo1TU1NS2ZWU0dhNWVOR01uVFUvaTMwS2V3K3RUVndFa0xIdHZIWkZCZFRDcTZyZ3VaSlVIN2dzbnZKQjZURHc9PSJ9"
+  },
+  {
+   "name": "rev-true",
+   "why": "a boolean is not a revision",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiB0cnVlfSIsICJrZXlfaWQiOiAiZXhhbXBsZSIsICJzaWduYXR1cmUiOiAiZ0tmeDFrY1dTMzZMb2wzajM5NGZFYjhzR0Yvdy9xc3pacDV6Y0xOaU5WaEJicmtURTRjQlFId0J4WU1CVmw3SjhlYklnWmUwclVqdk1kbjd3UTZyRFE9PSJ9"
+  },
+  {
+   "name": "rev-string",
+   "why": "a string is not a revision",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiBcIjVcIn0iLCAia2V5X2lkIjogImV4YW1wbGUiLCAic2lnbmF0dXJlIjogIlVkbzBjV1dnYnhHTXpGaHlBV0VSckI5NzBxMnBidFBMMjVzNnZxUGhrTUZLKzlnTFpNVmM1ZFdSdTZqYUhDQldTUElCTXJVQ3k4WHBlYlNlSFJkU0RBPT0ifQ=="
+  },
+  {
+   "name": "rev-missing",
+   "why": "no revision",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwifSIsICJrZXlfaWQiOiAiZXhhbXBsZSIsICJzaWduYXR1cmUiOiAiR3pPYzFJZlAxMnY4OGxZM2l6bXA3QmM1QkhOQjFoaitpNDNzcHNja0NicnAza2xYbzNtaFRWWS9pSVVnL2pCdUo5eWJETGVFV3lkWnM2SmFiTStUQVE9PSJ9"
+  },
+  {
+   "name": "rev-negative",
+   "why": "below 0",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiAtMX0iLCAia2V5X2lkIjogImV4YW1wbGUiLCAic2lnbmF0dXJlIjogIkZ0L1BHRkJlT1VJZ2JxWkprNzM4Q1BnM0xFOVIwKzZsemRBbTF6Tm13aDVhc2IvOS92SDNkMkZxRWtuc0J2bVFOTC9EQUtnZ1EyUXhVTHpVRmRONEJRPT0ifQ=="
+  },
+  {
+   "name": "rev-fraction",
+   "why": "not whole",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiA1LjV9IiwgImtleV9pZCI6ICJleGFtcGxlIiwgInNpZ25hdHVyZSI6ICJ3SjFjTS91aThhLzlwVWh0VWpXS0RTUFpnMGV6Qk5xM1hWU3pvK1hwenRqYU5DbjJzcS9IUXFOdDRsZUpSamdwYjNNalVkNlN2MzhGKzhXN3paUUtCZz09In0="
+  },
+  {
+   "name": "rev-too-large",
+   "why": "above 2^53 - 1",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiA5MDA3MTk5MjU0NzQwOTkyfSIsICJrZXlfaWQiOiAiZXhhbXBsZSIsICJzaWduYXR1cmUiOiAiRWJNRXcrVVg1R09rczV3Z2VzMEpzbmlwSlE3VktXL2I4MGJwalZFTnlSbGVYajJqeFRlTGlZdU9kblFQcEdyeHYvL2ZDV3c2V1o1eWFDUnJlRWlqQUE9PSJ9"
+  },
+  {
+   "name": "signature-of-another-key",
+   "why": "a trusted key_id with another key's signature",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiA1fSIsICJrZXlfaWQiOiAiZXhhbXBsZSIsICJzaWduYXR1cmUiOiAiUCtTMUxvanZwTFJYd1BtVTMwZlFQU0tQWnkra1dkQ295YUMwTFErNWpxZUlOaVZob2o0YU0xWlU5R2QrNFZLZGhkUUV3b0txRUkwZk1Ed2NmbWpMQ3c9PSJ9"
+  },
+  {
+   "name": "key-id-unknown",
+   "why": "not a trusted key",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiA1fSIsICJrZXlfaWQiOiAib3RoZXIiLCAic2lnbmF0dXJlIjogIlhaWjJqMWFrVlhpNWlNc0s2elpBZEF6NU1NTUtmVlNHYTVlTkdNblRVL2kzMEtldyt0VFZ3RWtMSHR2SFpGQmRUQ3E2cmd1WkpVSDdnc252SkI2VER3PT0ifQ=="
+  },
+  {
+   "name": "signature-for-another-schema",
+   "why": "the signed prefix is the reader's schema",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiA1fSIsICJrZXlfaWQiOiAiZXhhbXBsZSIsICJzaWduYXR1cmUiOiAiZk9WT29iUExKenZYZXY1MEllY3NsQ3hEZzVSTUZvczZndStCSjVMa1Y5QTliY1ozODhrZHFGR3hrMGNFUXdZRHQzY1JWWElGcjZKTGxlTUZodnQ0RFE9PSJ9"
+  },
+  {
+   "name": "schema-in-the-payload-is-another",
+   "why": "the payload names another schema",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcIm90aGVyLnYxXCIsIFwicmV2XCI6IDV9IiwgImtleV9pZCI6ICJleGFtcGxlIiwgInNpZ25hdHVyZSI6ICIyc0YvWWIyK1NsQmFkNmJhSFFoT1BsRWFGWUN1UDJTTkJVWldiZkJXWmQ2elpVQTA0RzJlL01jOGZUWDJLdzJPamZkUXJZNWE1ckJWR2JvUi9WK1hDQT09In0="
+  },
+  {
+   "name": "payload-changed",
+   "why": "changed after signing",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiA2fSIsICJrZXlfaWQiOiAiZXhhbXBsZSIsICJzaWduYXR1cmUiOiAiWFpaMmoxYWtWWGk1aU1zSzZ6WkFkQXo1TU1NS2ZWU0dhNWVOR01uVFUvaTMwS2V3K3RUVndFa0xIdHZIWkZCZFRDcTZyZ3VaSlVIN2dzbnZKQjZURHc9PSJ9"
+  },
+  {
+   "name": "payload-newline-added",
+   "why": "one byte more than was signed",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiA1fVxuIiwgImtleV9pZCI6ICJleGFtcGxlIiwgInNpZ25hdHVyZSI6ICJYWloyajFha1ZYaTVpTXNLNnpaQWRBejVNTU1LZlZTR2E1ZU5HTW5UVS9pMzBLZXcrdFRWd0VrTEh0dkhaRkJkVENxNnJndVpKVUg3Z3NudkpCNlREdz09In0="
+  },
+  {
+   "name": "signature-newline-added",
+   "why": "not strict base64",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiA1fSIsICJrZXlfaWQiOiAiZXhhbXBsZSIsICJzaWduYXR1cmUiOiAiWFpaMmoxYWtWWGk1aU1zSzZ6WkFkQXo1TU1NS2ZWU0dhNWVOR01uVFUvaTMwS2V3K3RUVndFa0xIdHZIWkZCZFRDcTZyZ3VaSlVIN2dzbnZKQjZURHc9PVxuIn0="
+  },
+  {
+   "name": "signature-space-inside",
+   "why": "not strict base64",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiA1fSIsICJrZXlfaWQiOiAiZXhhbXBsZSIsICJzaWduYXR1cmUiOiAiWFpaMmoxYWtWWCBpNWlNc0s2elpBZEF6NU1NTUtmVlNHYTVlTkdNblRVL2kzMEtldyt0VFZ3RWtMSHR2SFpGQmRUQ3E2cmd1WkpVSDdnc252SkI2VER3PT0ifQ=="
+  },
+  {
+   "name": "signature-without-padding",
+   "why": "not strict base64",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiA1fSIsICJrZXlfaWQiOiAiZXhhbXBsZSIsICJzaWduYXR1cmUiOiAiWFpaMmoxYWtWWGk1aU1zSzZ6WkFkQXo1TU1NS2ZWU0dhNWVOR01uVFUvaTMwS2V3K3RUVndFa0xIdHZIWkZCZFRDcTZyZ3VaSlVIN2dzbnZKQjZURHcifQ=="
+  },
+  {
+   "name": "signature-empty",
+   "why": "not signed",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiA1fSIsICJrZXlfaWQiOiAiZXhhbXBsZSIsICJzaWduYXR1cmUiOiAiIn0="
+  },
+  {
+   "name": "signature-missing",
+   "why": "not signed",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiA1fSIsICJrZXlfaWQiOiAiZXhhbXBsZSJ9"
+  },
+  {
+   "name": "payload-an-object",
+   "why": "the payload is a string",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "eyJwYXlsb2FkIjogeyJzY2hlbWEiOiAic2lnbmVkLWhvdC1leGFtcGxlLnYxIiwgInJldiI6IDV9LCAia2V5X2lkIjogImV4YW1wbGUiLCAic2lnbmF0dXJlIjogIlhaWjJqMWFrVlhpNWlNc0s2elpBZEF6NU1NTUtmVlNHYTVlTkdNblRVL2kzMEtldyt0VFZ3RWtMSHR2SFpGQmRUQ3E2cmd1WkpVSDdnc252SkI2VER3PT0ifQ=="
+  },
+  {
+   "name": "payload-a-list",
+   "why": "the payload is a JSON object",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "eyJwYXlsb2FkIjogIlsxXSIsICJrZXlfaWQiOiAiZXhhbXBsZSIsICJzaWduYXR1cmUiOiAiTjVvb3RJOTd6bkZreFBWSXpOSzhJQTVpemcweUgxbUIvV2d1R2tQTHZVREJRUmVvWlFkRXdxTEtZZXJMcDRtZGJySklwK1N4djZLTXFpb0YyUW5mQWc9PSJ9"
+  },
+  {
+   "name": "payload-not-json",
+   "why": "the payload is JSON",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "eyJwYXlsb2FkIjogInJldiA1IiwgImtleV9pZCI6ICJleGFtcGxlIiwgInNpZ25hdHVyZSI6ICJha2d5SWd0Vkkwd2dnNjBNNzVpWFJtSDBHbklJWjUzYTZIQ1BNcGJ4N20veU5YekJwUHoyb3ZNd0FZdVpwQmFhS3VUbUxjK1FGNnk4U2VuU2FUNFpCZz09In0="
+  },
+  {
+   "name": "byte-order-mark",
+   "why": "UTF-8 without a byte order mark",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "77u/eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiA1fSIsICJrZXlfaWQiOiAiZXhhbXBsZSIsICJzaWduYXR1cmUiOiAiWFpaMmoxYWtWWGk1aU1zSzZ6WkFkQXo1TU1NS2ZWU0dhNWVOR01uVFUvaTMwS2V3K3RUVndFa0xIdHZIWkZCZFRDcTZyZ3VaSlVIN2dzbnZKQjZURHc9PSJ9"
+  },
+  {
+   "name": "utf-16",
+   "why": "UTF-8 only",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "ewAiAHAAYQB5AGwAbwBhAGQAIgA6ACAAIgB7AFwAIgBzAGMAaABlAG0AYQBcACIAOgAgAFwAIgBzAGkAZwBuAGUAZAAtAGgAbwB0AC0AZQB4AGEAbQBwAGwAZQAuAHYAMQBcACIALAAgAFwAIgByAGUAdgBcACIAOgAgADUAfQAiACwAIAAiAGsAZQB5AF8AaQBkACIAOgAgACIAZQB4AGEAbQBwAGwAZQAiACwAIAAiAHMAaQBnAG4AYQB0AHUAcgBlACIAOgAgACIAWABaAFoAMgBqADEAYQBrAFYAWABpADUAaQBNAHMASwA2AHoAWgBBAGQAQQB6ADUATQBNAE0ASwBmAFYAUwBHAGEANQBlAE4ARwBNAG4AVABVAC8AaQAzADAASwBlAHcAKwB0AFQAVgB3AEUAawBMAEgAdAB2AEgAWgBGAEIAZABUAEMAcQA2AHIAZwB1AFoASgBVAEgANwBnAHMAbgB2AEoAQgA2AFQARAB3AD0APQAiAH0A"
+  },
+  {
+   "name": "byte-after-the-envelope",
+   "why": "one JSON value",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiA1fSIsICJrZXlfaWQiOiAiZXhhbXBsZSIsICJzaWduYXR1cmUiOiAiWFpaMmoxYWtWWGk1aU1zSzZ6WkFkQXo1TU1NS2ZWU0dhNWVOR01uVFUvaTMwS2V3K3RUVndFa0xIdHZIWkZCZFRDcTZyZ3VaSlVIN2dzbnZKQjZURHc9PSJ9eA=="
+  },
+  {
+   "name": "empty",
+   "why": "nothing",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": ""
+  },
+  {
+   "name": "rev-whole-written-as-a-fraction",
+   "why": "written with a fraction; many parsers hide it",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiA1LjB9IiwgImtleV9pZCI6ICJleGFtcGxlIiwgInNpZ25hdHVyZSI6ICJoN1UzaDZiL1FZcjNHSG9OMUlrbFVNS1phZzRLYzV1OHFleHZ5WStlRFVsa2FQN095MDJnVEZuMi96UWNZakhRWjMvUThka1lBd0pURk8wcHZxalRCQT09In0="
+  },
+  {
+   "name": "rev-written-with-an-exponent",
+   "why": "written with an exponent; many parsers hide it",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiA1ZTB9IiwgImtleV9pZCI6ICJleGFtcGxlIiwgInNpZ25hdHVyZSI6ICJ6R3VWekg5Y2JBZ3N6QmFHak9BeGRDUHVCU1NkWnRBVERuckFLU1pURS9wRThHM3JkRlFodXcyQWFSKzJNRFJNbE00YUJxeXBDSVRLUVE3aE9XWXZCdz09In0="
+  },
+  {
+   "name": "payload-nan",
+   "why": "NaN is not JSON",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiA1LCBcImNhcFwiOiBOYU59IiwgImtleV9pZCI6ICJleGFtcGxlIiwgInNpZ25hdHVyZSI6ICJEQjduYkk2SUFOMStjbWZmbGZSZmVVd1E5YURZditvRW90NkV6cmxRTlRQeXMxM2t1YzZZdkdPL284YkxrOXVSMXd1ajJ6dENNR2o3YnpnUkRQR1hCdz09In0="
+  },
+  {
+   "name": "payload-infinity",
+   "why": "Infinity is not JSON",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiA1LCBcImNhcFwiOiAtSW5maW5pdHl9IiwgImtleV9pZCI6ICJleGFtcGxlIiwgInNpZ25hdHVyZSI6ICJsNEJjNzBOTmI1U0FtVkl3dFhjTGFsUnViTk5mSStacDJ2MnZIR3FVUWlLOVpKVEVzcFY1MUJhYm9ZSDVDZS9DWkVvSlhIbGFZTkNXU0xVOGJ4ZHdEZz09In0="
+  },
+  {
+   "name": "envelope-nan",
+   "why": "NaN is not JSON, in an ignored member too",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiA1fSIsICJrZXlfaWQiOiAiZXhhbXBsZSIsICJzaWduYXR1cmUiOiAiWFpaMmoxYWtWWGk1aU1zSzZ6WkFkQXo1TU1NS2ZWU0dhNWVOR01uVFUvaTMwS2V3K3RUVndFa0xIdHZIWkZCZFRDcTZyZ3VaSlVIN2dzbnZKQjZURHc9PSIsICJ4IjogTmFOfQ=="
+  },
+  {
+   "name": "member-name-in-another-case",
+   "why": "names are exact",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "eyJQYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiA1fSIsICJrZXlfaWQiOiAiZXhhbXBsZSIsICJzaWduYXR1cmUiOiAiWFpaMmoxYWtWWGk1aU1zSzZ6WkFkQXo1TU1NS2ZWU0dhNWVOR01uVFUvaTMwS2V3K3RUVndFa0xIdHZIWkZCZFRDcTZyZ3VaSlVIN2dzbnZKQjZURHc9PSJ9"
+  },
+  {
+   "name": "valid-replacement-character",
+   "why": "an ordinary character",
+   "min_rev": 0,
+   "accepted_rev": 5,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiA1LCBcIm5vdGVcIjogXCJh77+9YlwifSIsICJrZXlfaWQiOiAiZXhhbXBsZSIsICJzaWduYXR1cmUiOiAiY0h4VDA2SG9jSHp0YWpKa0N0MEY1ZFp6TEtPbEw4SzExdUJmYVNoMnFPV2IxNXhNRXRDeUNQZFRPWStlaFcxcERacXFNY09xa1l3UFk1cTF2VUhHQnc9PSJ9"
+  },
+  {
+   "name": "payload-half-a-surrogate-pair",
+   "why": "encoding it would turn it into the signed replacement character",
+   "min_rev": 0,
+   "accepted_rev": null,
+   "object_base64": "eyJwYXlsb2FkIjogIntcInNjaGVtYVwiOiBcInNpZ25lZC1ob3QtZXhhbXBsZS52MVwiLCBcInJldlwiOiA1LCBcIm5vdGVcIjogXCJhXHVkODAwYlwifSIsICJrZXlfaWQiOiAiZXhhbXBsZSIsICJzaWduYXR1cmUiOiAiY0h4VDA2SG9jSHp0YWpKa0N0MEY1ZFp6TEtPbEw4SzExdUJmYVNoMnFPV2IxNXhNRXRDeUNQZFRPWStlaFcxcERacXFNY09xa1l3UFk1cTF2VUhHQnc9PSJ9"
+  }
+ ]
+}

@@ -33,6 +33,14 @@ class CallsNotDeployed(Exception):
     """This deployment runs no LiveKit server (no LIVEKIT_URL)."""
 
 
+class CallsMisconfigured(Exception):
+    """A ``CALL_*`` setting is no usable number. The text is fixed; ``setting`` and ``minimum`` are for the log."""
+
+    def __init__(self, setting: str, minimum: int):
+        super().__init__("Calls are not set up correctly on this server. Whoever runs this server has to fix it.")
+        self.setting, self.minimum = setting, minimum
+
+
 class CallRooms(Protocol):
     async def create_room(self, room: str, *, metadata: dict, empty_timeout_sec: int,
                           departure_timeout_sec: int, max_participants: int) -> dict: ...
@@ -72,9 +80,12 @@ def _env_int(name: str, default: int, minimum: int = 1) -> int:
     raw = (os.getenv(name) or "").strip()
     if not raw:
         return default
-    value = int(raw)
-    if value < minimum:
-        raise ValueError(f"{name} must be at least {minimum}, got {value}")
+    try:
+        value = int(raw)
+    except ValueError:
+        value = None
+    if value is None or value < minimum:
+        raise CallsMisconfigured(name, minimum)
     return value
 
 
@@ -205,7 +216,7 @@ def new_room_name() -> str:
 
 async def prepare_call(calls: Optional[Calls], *, user_id: int, session_id: Optional[str],
                        transcribe: Optional[bool], limits: Optional[CallLimits] = None) -> PreparedCall:
-    """Create the room and the listener's block. Raises CallsNotDeployed, or ValueError with a
+    """Create the room and the listener's block. Raises CallsNotDeployed, CallsMisconfigured, or ValueError with a
     message a 422 can carry."""
     if calls is None:
         raise CallsNotDeployed("calls are not deployed here: no LiveKit server is configured")

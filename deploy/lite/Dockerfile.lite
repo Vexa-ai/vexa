@@ -238,6 +238,9 @@ RUN cd /app/mcp && PYTHONPATH=/app/mcp/src /opt/venvs/mcp/bin/python -c "import 
 # meeting-api (PYTHONPATH=/app/meeting-api/src; repo_root walk-up == /app/meeting-api)
 COPY core/meetings/services/meeting-api/src /app/meeting-api/src
 COPY core/meetings/contracts/invocation.v1/invocation.schema.json /app/meeting-api/meetings/contracts/invocation.v1/invocation.schema.json
+COPY core/meetings/modules/join/src/join-policy.bounds.json /app/meeting-api/meetings/modules/join/src/join-policy.bounds.json
+COPY core/meetings/services/bot/hot/settings.bounds.json /app/meeting-api/meetings/services/bot/hot/settings.bounds.json
+COPY core/meetings/contracts/bot-hot.v1/bot-hot.schema.json /app/meeting-api/meetings/contracts/bot-hot.v1/bot-hot.schema.json
 COPY core/meetings/contracts/lifecycle.v1/lifecycle.schema.json   /app/meeting-api/meetings/contracts/lifecycle.v1/lifecycle.schema.json
 COPY core/meetings/contracts/webhook.v1/webhook.schema.json       /app/meeting-api/meetings/contracts/webhook.v1/webhook.schema.json
 COPY core/meetings/contracts/transcription-language.v1/catalog.json /app/meeting-api/meetings/contracts/transcription-language.v1/catalog.json

@@ -34,6 +34,10 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    case,
+    event,
+    exists,
+    inspect,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import declarative_base, relationship
@@ -149,11 +153,13 @@ class Transcription(Base):
 
 
 class MeetingSession(Base):
-    """N sessions per meeting, keyed by ``session_uid`` (one per bot connection/reconnect).
+    """N sessions per meeting, keyed by ``session_uid``: one per launch, and only the spawn creates them.
 
-    ``bot_spawn`` eager-creates a row on spawn (``session_uid`` == the ``connectionId`` minted into
-    the bot's invocation); ``recordings`` looks the row up by ``session_uid`` when the bot uploads
-    a chunk, so the upload finds its meeting even before the bot reports ``active``.
+    ``bot_spawn.request_bot`` creates the row for every launch it makes (a first launch, a Meet respawn's pod, a continued
+    meeting, a claimed plan), with ``session_uid`` == the ``connectionId`` minted into the bot's invocation; a bot that
+    reconnects keeps its session. The newest row is the bot that runs the meeting: the lifecycle callback applies only its
+    reports. ``recordings`` looks the row up by ``session_uid`` when the bot uploads a chunk, so the upload finds its
+    meeting even before the bot reports ``active``.
     """
 
     __tablename__ = "meeting_sessions"
@@ -170,3 +176,16 @@ class MeetingSession(Base):
     __table_args__ = (
         UniqueConstraint("meeting_id", "session_uid", name="_meeting_session_uc"),
     )
+
+
+@event.listens_for(Meeting, "before_update")
+def _keep_the_age_of_a_start(mapper, connection, m) -> None:
+    """``sessions.stale_requested`` judges a ``requested`` row with no session by ``updated_at``, the time of
+    its start. A write that leaves it ``requested`` (a title, a calendar's event, a mark of a sweep) does
+    not renew that time, whoever writes it."""
+    columns = inspect(m).attrs
+    if m.status != "requested" or columns.status.history.has_changes() or columns.updated_at.history.added:
+        return
+    m.updated_at = case(
+        (exists().where(MeetingSession.meeting_id == Meeting.id), func.now()),
+        else_=func.coalesce(Meeting.updated_at, func.now()))

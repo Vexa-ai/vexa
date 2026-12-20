@@ -525,6 +525,25 @@
       "shared": "allow"
     },
     {
+      "method": "GET",
+      "path": "/link/events",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "allow"
+    },
+    {
+      "method": "GET",
+      "path": "/transcripts/{platform}/{native_meeting_id}/signal",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "mcp_reentry": true,
+      "shared": "allow"
+    },
+    {
       "method": "POST",
       "path": "/transcripts/{platform}/{native_meeting_id}/share",
       "scopes": [

@@ -168,6 +168,19 @@ def _transcription_language_at_boot(env: "os._Environ | dict | None" = None) -> 
         raise ConfigError(f"meeting-api refuses to boot: {e}") from None
 
 
+def _bot_hot_source_at_boot() -> None:
+    """``VEXA_BOT_HOT_SOURCE``, loaded once at boot (bot_hot/port.py). Unset: hot bots are off. A source that is named
+    but malformed, not importable, or whose factory raises refuses the boot naming it; a source that cannot read
+    later is not a boot failure (the last good rollout serves)."""
+    from .bot_hot.store import at_boot
+    from .config_preflight import ConfigError
+
+    try:
+        at_boot()
+    except Exception as e:  # noqa: BLE001 — whatever the named source raises, the service does not start
+        raise ConfigError(f"meeting-api refuses to boot: VEXA_BOT_HOT_SOURCE: {type(e).__name__}: {e}") from None
+
+
 def _identity_key():
     """gateway-identity.v1 — the gateway's Ed25519 public key, or a refused boot. A file that is
     unreadable, or is anything but an Ed25519 public key (the private key included: a verifier that
@@ -225,6 +238,7 @@ def build_production_app():
     _auto_join_block_at_boot()  # a malformed auto-join block list refuses the boot
     _meeting_host_allow_at_boot()  # a malformed meeting-host allowance refuses the boot
     _transcription_language_at_boot()  # a refused default language stops the boot, not the first spawn
+    _bot_hot_source_at_boot()  # a hot bots source that cannot be loaded stops the boot, not the first spawn
     from .removed_config import warn_at_boot
 
     warn_at_boot()  # a configuration key this release does not read is named at every boot
@@ -380,7 +394,7 @@ def build_production_app():
     # this Redis, workloads over the same runtime.
     from .bot_accounts import build_bot_accounts_from_env
 
-    bot_accounts = build_bot_accounts_from_env(runtime_client, redis_client)
+    bot_accounts = build_bot_accounts_from_env(runtime_client, redis_client, authority=service_authority)
 
     app = create_app(
         bot_accounts=bot_accounts,
@@ -504,6 +518,7 @@ def _attach_background_loops(
     # presumed lost (runtime restart on the process backend / external removal) and advanced to
     # `failed` with the evidence note, instead of retrying an error + dead DELETE every sweep forever.
     untracked_grace = float(os.getenv("MEETING_UNTRACKED_GRACE_SEC", "600"))
+    end_old_unstarted = os.getenv("RECONCILE_END_OLD_UNSTARTED", "").strip().lower() in ("1", "true", "yes", "on")
     service_authority_interval = float(
         os.getenv("SERVICE_AUTHORITY_SWEEP_INTERVAL_S", "15")
     )
@@ -633,9 +648,9 @@ def _attach_background_loops(
                 return await client.post(url, content=body, headers=headers)
 
         async def _tick():
+            # Customer retries only. Each operator system target drains in its own loop
+            # (_system_webhook_drain_loops), so a dead target never stalls this queue.
             await drain_retry_queue(redis_client, _transport)
-            if system_webhook_sink is not None:
-                await system_webhook_sink.drain()
 
         while True:
             try:
@@ -645,6 +660,25 @@ def _attach_background_loops(
             except Exception:
                 log.exception("webhook retry-drain tick failed")
             await asyncio.sleep(webhook_interval)
+
+    def _system_webhook_drain_tasks() -> list:
+        from .webhooks import run_system_drain_loop, system_target_sinks
+
+        def _on_error(sink) -> None:
+            log.exception("system webhook retry-drain tick failed (target=%s)", sink.name)
+
+        return [
+            asyncio.create_task(
+                run_system_drain_loop(
+                    sink,
+                    interval=webhook_interval,
+                    guard=_guarded,
+                    on_error=_on_error,
+                ),
+                name=f"system-webhook-drain:{sink.name}",
+            )
+            for sink in system_target_sinks(system_webhook_sink)
+        ]
 
     async def _stop_reconcile_loop() -> None:
         # Complete meetings stuck in `stopping` past the grace window AND kill any orphan workload (CC6 /
@@ -656,6 +690,8 @@ def _attach_background_loops(
         from .lifecycle.reconcile import (
             reconcile_stale_nonterminal_sweep,
             reconcile_stale_stopping_sweep,
+            unstarted_sweep,
+            workloads_left_sweep,
         )
 
         # Drive the sweep's synthetic terminals through the in-process lifecycle entry — NOT an httpx
@@ -689,6 +725,8 @@ def _attach_background_loops(
             await reconcile_stale_stopping_sweep(
                 meeting_repo, runtime, _post_lifecycle, stop_grace=stop_grace, log=log,
             )
+            await unstarted_sweep(meeting_repo, runtime, end_old=end_old_unstarted, log=log)
+            await workloads_left_sweep(meeting_repo, runtime, log=log)
 
         while True:
             try:
@@ -800,6 +838,103 @@ def _attach_background_loops(
             except Exception:
                 log.exception("auto-join tick failed")
             await asyncio.sleep(auto_join_interval)
+
+    # Booking warm-up (bot_spawn/booking.py): every replica counts the booked bots that start within
+    # VEXA_BOT_BOOKING_WARM_AHEAD_S and publishes the count on /metrics, so any replica a reader reaches
+    # answers the same number. Reads only; returns at once while bookings or warming are off.
+    booking_warm_interval = float(os.getenv("VEXA_BOT_BOOKING_WARM_INTERVAL_S", "30"))
+
+    async def _booking_warm_loop() -> None:
+        from .bot_spawn import booking
+
+        if booking.warm_ahead_s() is None or meeting_repo is None \
+                or not hasattr(meeting_repo, "list_scheduled_meetings"):
+            return
+        while True:
+            try:
+                await booking.warm_tick(meeting_repo)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("booking warm tick failed")
+            await asyncio.sleep(booking_warm_interval)
+
+    # Admission queue (bot_spawn/admission_queue.py): admit queued bot requests as their accounts'
+    # seats free, expire those past their max wait. Single-flighted across replicas. One read of the
+    # queued rows per interval; with the queue off nothing is ever queued and the read finds none.
+    admission_queue_interval = float(os.getenv("VEXA_BOT_ADMISSION_QUEUE_INTERVAL_S", "5"))
+
+    async def _admission_queue_loop() -> None:
+        if meeting_repo is None or runtime is None or not hasattr(meeting_repo, "list_queued_heads"):
+            return
+        from .bot_spawn import admission_queue
+        from .bot_spawn.service import admit_queued_request
+        from .lifecycle.reconfigure_router import workspace_roles_from_env
+
+        roles = workspace_roles_from_env()
+        keys = admission_queue.api_keys_from_env()
+
+        async def _admit(row):
+            return await admit_queued_request(
+                meeting_repo, runtime, row,
+                workspace_roles=roles,
+                api_keys=keys,
+                bot_accounts=getattr(app.state, "bot_accounts", None),
+                authority=service_authority,
+                redis_grant=bot_redis.grant if bot_redis is not None else None,
+            )
+
+        async def _tick():
+            await admission_queue.admit_tick(meeting_repo, _admit)
+
+        while True:
+            try:
+                await _guarded("admission-queue", _tick)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("admission-queue tick failed")
+            await asyncio.sleep(admission_queue_interval)
+
+    # Google Meet respawn (lifecycle/meet_respawn.py): start the next bot pod for every meeting whose
+    # last bot Meet refused, once its wait is over. The row's `next_at` is the schedule; this sweep,
+    # single-flighted across replicas, is the only thing that acts on it.
+    meet_respawn_interval = float(os.getenv("MEET_RESPAWN_INTERVAL_S", "5"))
+
+    async def _meet_respawn_loop() -> None:
+        if meeting_repo is None or runtime is None or not hasattr(meeting_repo, "list_meet_respawns"):
+            return
+        from .lifecycle.meet_respawn import respawn_due
+
+        async def _tick():
+            await respawn_due(
+                meeting_repo, runtime,
+                authority=service_authority,
+                token_secret=os.getenv("ADMIN_TOKEN") or None,
+                redis_url=os.getenv("REDIS_URL"),
+                redis_grant=bot_redis.grant if bot_redis is not None else None,
+                resolve_account=_signed_in_account,
+            )
+
+        async def _signed_in_account(row):
+            # The pod after an anonymous refusal joins as a free company Meet account.
+            accounts = getattr(app.state, "bot_accounts", None)
+            if accounts is None:
+                return None
+
+            async def _load(account):
+                return await meeting_repo.count_active_by_userdata(f"bot-account:{account['id']}")
+            return await accounts.resolve_for_spawn(row["user_id"], row["platform"], "default",
+                                                    room="needs_sign_in", load=_load)
+
+        while True:
+            try:
+                await _guarded("meet-respawn", _tick)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("meet-respawn tick failed")
+            await asyncio.sleep(meet_respawn_interval)
 
     # Calendar sync: each sweep discovers every user with a connected ICS feed (admin-api internal
     # edge), fetches it over the SSRF-pinned transport, and upserts planned meetings (one row per
@@ -944,30 +1079,54 @@ def _attach_background_loops(
                 "until the next boot retries it"
             )
 
+    from .bot_spawn.env_flags import env_flag as _env_flag
+    # MEETING_API_FTS_BOOT_INDEX (default on): whether this process builds the transcript FTS index at
+    # boot. Off where the serving role does not own `transcriptions` (prod: CREATE INDEX fails on every
+    # boot) and where serving processes run no DDL.
+    fts_boot_index = _env_flag("MEETING_API_FTS_BOOT_INDEX", default=True)
+
     @asynccontextmanager
     async def lifespan(_app):
         tasks = [
             asyncio.create_task(_segment_consumer_loop(), name="segment-consumer"),
             asyncio.create_task(_db_writer_loop(), name="db-writer"),
             asyncio.create_task(_webhook_drain_loop(), name="webhook-drain"),
+            *_system_webhook_drain_tasks(),
             asyncio.create_task(_stop_reconcile_loop(), name="stop-reconcile"),
             asyncio.create_task(
                 _service_authority_loop(),
                 name="service-authority",
             ),
             asyncio.create_task(_auto_join_loop(), name="auto-join"),
+            asyncio.create_task(_meet_respawn_loop(), name="meet-respawn"),
+            asyncio.create_task(_booking_warm_loop(), name="booking-warm"),
+            asyncio.create_task(_admission_queue_loop(), name="admission-queue"),
             asyncio.create_task(_calendar_sync_loop(), name="calendar-sync"),
             asyncio.create_task(_signal_tape_janitor_loop(), name="signal-tape-janitor"),
             *([asyncio.create_task(_bot_redis_restore_loop(), name="bot-redis-restore")]
               if bot_redis is not None else []),
             *([asyncio.create_task(_bot_accounts_reaper_loop(), name="bot-accounts-reaper")]
               if bot_accounts_live else []),
-            asyncio.create_task(_ensure_fts_index_once(), name="ensure-fts-index"),
+            *([asyncio.create_task(_ensure_fts_index_once(), name="ensure-fts-index")]
+              if fts_boot_index else []),
         ]
+        if not fts_boot_index:
+            log.info("transcript FTS boot index task not started: MEETING_API_FTS_BOOT_INDEX is off "
+                     "(the schema owner builds ix_transcription_text_fts; a serving process runs no DDL)")
         log.info("meeting-api background loops started: %s", [t.get_name() for t in tasks])
         try:
             yield
         finally:
+            # the system sends still in flight get a short, bounded chance to land (or queue for
+            # retry) before the loops stop; a target that hangs past it is cut as before
+            try:
+                from .webhooks import drain_system_sends
+
+                left = await drain_system_sends(float(os.getenv("SYSTEM_WEBHOOK_DRAIN_ON_SHUTDOWN_S", "5")))
+                if left:
+                    log.warning("system webhook sends still in flight at shutdown: %d", left)
+            except Exception:  # noqa: BLE001 — shutdown always proceeds
+                pass
             for t in tasks:
                 t.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)

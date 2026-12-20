@@ -17,6 +17,8 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Dict, List, Optional
 
+from ..runtime_fault import safe_text
+
 
 # Cap forensics so a runaway ring-buffer can't bloat meeting.data (parent callbacks.py caps
 # bot_logs at 50 KiB, trimming the OLDEST lines first). 50 * 1024 bytes.
@@ -43,6 +45,10 @@ class CompletionReason(str, Enum):
     EVICTED = "evicted"
     AWAITING_ADMISSION_TIMEOUT = "awaiting_admission_timeout"
     AWAITING_ADMISSION_REJECTED = "awaiting_admission_rejected"
+    # The platform refused the bot before any host saw a request (Google Meet: CreateMeetingDevice
+    # 403, "You can't join this video call"), on every bot pod tried. Ours to absorb:
+    # graded system_fault, never a host decision.
+    PLATFORM_JOIN_REFUSED = "platform_join_refused"
     JOIN_FAILURE = "join_failure"
     AUTH_SESSION_MISSING = "auth_session_missing"
     VALIDATION_ERROR = "validation_error"
@@ -299,6 +305,12 @@ class MeetingRecord:
     #: `join_evidence.JoinFailureReason` plus the stage, the stage timings, and the platform's own
     #: signal. Set on a `failed` terminal only; see `data` below for how it lands in the JSONB.
     join_evidence: Optional[Dict[str, Any]] = None
+    #: What the bot ran of its hot configuration (bot-hot.v1 Report), reported on every event. Kept at
+    #: ``meeting.data.bot_hot_ran`` beside the choice (``data.bot_hot``, bot_hot).
+    bot_hot_ran: Optional[Dict[str, Any]] = None
+    #: This bot was in the meeting: ``data.bot_hot_ran.joined``. ``status_transition`` cannot say it: a meeting that is
+    #: continued keeps the trail of the runs before.
+    bot_hot_joined: bool = False
     # User intent (parent's `meeting.data.stop_requested`) — set by the DELETE/stop path, read
     # first by the exit classifier so a user stop is never mis-attributed as a failure.
     stop_requested: bool = False
@@ -340,6 +352,8 @@ class MeetingRecord:
             d["reason"] = self.reason
         if self.join_evidence is not None:
             d["join_evidence"] = dict(self.join_evidence)
+        if self.bot_hot_ran is not None:
+            d["bot_hot_ran"] = {**self.bot_hot_ran, **({"joined": True} if self.bot_hot_joined else {})}
         if self.error_details is not None:
             d["last_error"] = {
                 "exit_code": self.exit_code,
@@ -462,6 +476,9 @@ class MeetingStore:
         # terminal was written with the bot's own `join_failure`.
         if isinstance(persisted_data, dict) and persisted_data.get("stop_requested"):
             rec.stop_requested = True
+        # a launch clears data.bot_hot_ran, so what stands there is of this run; only ever raised, as above
+        if isinstance(persisted_data, dict) and (persisted_data.get("bot_hot_ran") or {}).get("joined") is True:
+            rec.bot_hot_joined = True
         if rec.status is None or replace_stale:
             seeded = bot_status_from_persisted(persisted_status)
             if seeded is not None:
@@ -495,12 +512,15 @@ class StatusChange:
     # FSM did not actually advance. The HTTP seam returns 200 (not 409) but skips the side effects
     # that should fire ONLY on a genuine advance (re-persist / re-deliver are harmless but pointless).
     no_op: bool = False
+    # A repeated ``active`` that brought the bot's hot report with the first audio (``audio_ms``) not yet on the
+    # record: a no-op for the FSM, kept on ``record.bot_hot_ran`` for the automatic stop (bot_hot/autostop.py).
+    hot_report: bool = False
 
     def to_webhook_payload(self) -> Dict[str, Any]:
         return {
             "old_status": self.old_status.value if self.old_status is not None else None,
             "new_status": self.new_status.value,
-            "reason": self.reason,
+            "reason": safe_text(self.reason),
             "transition_source": self.transition_source.value,
         }
 
@@ -577,6 +597,15 @@ class LifecycleSink:
         # replay (rec.is_terminal and rec.status == to). A DIFFERENT terminal on an already-terminal
         # record is still genuinely illegal (handled below).
         if rec.status == to:
+            hot_report = False
+            if to is BotStatus.ACTIVE and event.get("bot_hot") is not None:
+                from ..bot_hot import sanitize_report
+
+                report = sanitize_report(event["bot_hot"])
+                if (report and isinstance(report.get("audio_ms"), int)
+                        and not isinstance((rec.bot_hot_ran or {}).get("audio_ms"), int)):
+                    rec.bot_hot_ran = report
+                    hot_report = True
             return StatusChange(
                 record=rec,
                 old_status=rec.status,
@@ -584,6 +613,7 @@ class LifecycleSink:
                 reason=rec.reason,
                 transition_source=transition_source,
                 no_op=True,
+                hot_report=hot_report,
             )
 
         if rec.is_terminal:
@@ -614,6 +644,10 @@ class LifecycleSink:
             rec.exit_code = event["exit_code"]
         if event.get("error_details") is not None:
             rec.error_details = str(event["error_details"])
+        if event.get("bot_hot") is not None:
+            from ..bot_hot import sanitize_report
+
+            rec.bot_hot_ran = sanitize_report(event["bot_hot"]) or rec.bot_hot_ran
 
         if to is BotStatus.COMPLETED:
             rec.completion_reason = self._terminal_reason(rec, event)
@@ -657,6 +691,7 @@ class LifecycleSink:
                 _count_transcript_gaps(rec.connection_id, gaps)
 
         rec.status = to
+        rec.bot_hot_joined = rec.bot_hot_joined or to == BotStatus.ACTIVE
         rec.history.append(to)
         rec.last_transition_source = transition_source
 

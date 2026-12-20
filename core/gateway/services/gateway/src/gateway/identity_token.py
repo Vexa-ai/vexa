@@ -81,6 +81,9 @@ CLAIM_HEADERS = {
     # THE CREDENTIAL CLASS (0.13.4): `session` (the terminal's signed-in browser), `key` (every
     # other API key) or `delegation` (a worker), as identity's /internal/validate stated it.
     "credential_class": "x-user-credential-class",
+    # The API key's row id as identity stated it (never the key); absent for a delegation token. A
+    # service that acts later on the request asks identity whether that key is still live.
+    "key_id": "x-user-key-id",
 }
 #: The three credential classes identity answers (identity.v1 ValidateResponse `credential_class`).
 #: A value outside them is never carried, so a reader sees one of these words or nothing.
@@ -144,6 +147,13 @@ def is_delegated(headers: Mapping[str, str]) -> bool:
     ``x-user-regime`` included: the identity door writes them only from a signed ``delegation``
     claim, and a person's own credential and the internal tier carry none."""
     return any(name in headers for name in DELEGATION_HEADERS.values())
+
+
+def key_id_of(headers: Mapping[str, str]) -> Optional[int]:
+    """The caller's API key id, from ``x-user-key-id`` — trustworthy only where the guard rebuilt it
+    from a verified identity. None when absent (a delegation, an older identity, the internal tier)."""
+    raw = (headers.get(CLAIM_HEADERS["key_id"]) or "").strip()
+    return int(raw) if raw.isdigit() and int(raw) > 0 else None
 
 
 def credential_class_of(headers: Mapping[str, str]) -> str:
@@ -413,6 +423,10 @@ def claims_from_validation(user: Mapping[str, Any]) -> dict:
     cc = user.get("credential_class")
     if isinstance(cc, str) and cc in CREDENTIAL_CLASSES:
         claims["credential_class"] = cc
+    kid = user.get("key_id")
+    if (isinstance(kid, int) and not isinstance(kid, bool) and kid > 0
+            and not isinstance(user.get("delegation"), Mapping)):
+        claims["key_id"] = kid
     dlg = user.get("delegation")
     if isinstance(dlg, Mapping):
         ws = dlg.get("workspaces")

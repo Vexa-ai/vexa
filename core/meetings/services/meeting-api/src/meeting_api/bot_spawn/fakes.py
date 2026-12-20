@@ -16,9 +16,12 @@ fully in-process.
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any, Optional
 
+from ..statuses import BOT_RUNNING_STATUSES
 from ..lifecycle.machine import dominant_completion_reason
+from ..sessions import REQUESTED_STALE_S
 from .ports import (
     DuplicateMeeting,
     MaxBotsExceeded,
@@ -26,13 +29,30 @@ from .ports import (
     QuotaExceeded,
     SpawnFailed,
     WorkloadUnknown,
+    ENDED_BY_START,
+    STOP_REQUESTED_AT,
+    WORKLOAD_LEFT,
     _archive_completion,
+    both_heard,
+    _archive_hot_launch,
+    _claim_earlier_run,
+    _mark_trail,
+    hot_launches,
+    merge_data,
+    newest_used,
     _stopped_reopen_detail,
+    quiet_since,
     reconcile_grace_for_status,
 )
 
-_ACTIVE_STATUSES = ("requested", "joining", "awaiting_admission", "active")
+_ACTIVE_STATUSES = ("requested", "joining", "awaiting_admission", "needs_help", "active")
 _TERMINAL_STATUSES = ("completed", "failed")
+
+
+def _respawn_retired(data, workload_id) -> bool:
+    from ..lifecycle.meet_respawn import retired_workload
+
+    return retired_workload(data if isinstance(data, dict) else {}, workload_id)
 
 
 class InMemoryMeetingRepo:
@@ -81,11 +101,26 @@ class InMemoryMeetingRepo:
     async def find_active_by_userdata(self, userdata_s3_path) -> Optional[dict]:
         for m in self._meetings.values():
             if (
-                m["status"] in _ACTIVE_STATUSES
+                (m["status"] in _ACTIVE_STATUSES or WORKLOAD_LEFT in (m.get("data") or {}))
                 and m.get("data", {}).get("auth_userdata_path") == userdata_s3_path
             ):
                 return dict(m)
         return None
+
+    async def count_active_by_userdata(self, userdata_s3_path, exclude_meeting_id=None) -> int:
+        return sum(1 for m in self._meetings.values()
+                   if (m["status"] in (*_ACTIVE_STATUSES, "stopping") or WORKLOAD_LEFT in (m.get("data") or {}))
+                   and m.get("data", {}).get("auth_userdata_path") == userdata_s3_path
+                   and (exclude_meeting_id is None or m.get("id") != exclude_meeting_id))
+
+    async def bot_hot_launches(self, fingerprint, *, content=None, limit, since=None, until=None) -> list:
+        return hot_launches([{**m, "data": m.get("data") or {}} for m in self._meetings.values()], fingerprint,
+                            content=content, limit=limit, since=since, until=until)
+
+    async def latest_bot_hot_rollout(self) -> Optional[tuple]:
+        used = [(u["rev"], u["sha256"]) for m in self._meetings.values()
+                if (u := (m.get("data") or {}).get("bot_hot_used"))]
+        return max(used, key=lambda u: (u[0], u[1] is not None), default=None)
 
     async def latest_auth_session(self, userdata_s3_path) -> Optional[dict]:
         # self.sessions is append-ordered, i.e. session-start order.
@@ -95,6 +130,19 @@ class InMemoryMeetingRepo:
                 return {"meeting_id": m["id"], "session_uid": s["session_uid"], "status": m["status"],
                         "end_time": m.get("end_time"), "updated_at": m.get("updated_at")}
         return None
+
+    async def room_history(self, platform, native_meeting_id, since) -> list:
+        from datetime import datetime, timezone
+
+        from .room_memory import HISTORY_LIMIT
+
+        def created(m):
+            t = datetime.fromisoformat(str(m["created_at"]).replace("Z", "+00:00"))
+            return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+        rows = [dict(m) for m in self._meetings.values()
+                if m["platform"] == platform and m["native_meeting_id"] == native_meeting_id
+                and created(m) >= since]
+        return sorted(rows, key=lambda m: (created(m), m["id"]), reverse=True)[:HISTORY_LIMIT]
 
     async def find_latest(self, user_id, platform, native_meeting_id) -> Optional[dict]:
         rows = [
@@ -127,9 +175,35 @@ class InMemoryMeetingRepo:
         self._meetings[mid] = row
         return dict(row)
 
+    def _stale_requested(self, m) -> bool:
+        """Mirror of ``sessions.stale_requested``."""
+        from datetime import datetime, timezone
+
+        u = quiet_since("requested", m.get("updated_at"), None, 0)
+        return (m["status"] == "requested" and u is not None
+                and (datetime.now(timezone.utc) - u).total_seconds() > REQUESTED_STALE_S
+                and not any(s["meeting_id"] == m["id"] for s in self.sessions))
+
+    def _count_seats(self, user_id, exclude_meeting_id=None) -> int:
+        return sum(
+            1 for m in self._meetings.values()
+            if m["user_id"] == user_id
+            and m["status"] in _ACTIVE_STATUSES
+            and not self._stale_requested(m)
+            and m["platform"] != "browser_session"   # infra excluded (parent meetings.py:1091)
+            and m["id"] != exclude_meeting_id
+        )
+
+    def _require_free_seat(self, user_id, max_concurrent, exclude_meeting_id=None) -> None:
+        """Mirror of the SQL adapter's: no ``await``, so no other start runs between it and the write."""
+        if max_concurrent is None:
+            return
+        if max_concurrent <= 0 or self._count_seats(user_id, exclude_meeting_id) >= max_concurrent:
+            raise MaxBotsExceeded(user_id, max_concurrent)
+
     async def create_meeting_guarded(
         self, *, user_id, platform, native_meeting_id, data, max_concurrent=None,
-        exclude_meeting_id=None,
+        exclude_meeting_id=None, session_uid=None,
     ) -> dict:
         """ATOMIC dedup + cap + insert (ROB1/ROB2). The check and the insert run with NO ``await``
         between them, so even ``SlowRepo`` (which adds ``await asyncio.sleep(0)`` inside the SEPARATE
@@ -146,21 +220,14 @@ class InMemoryMeetingRepo:
                 and m["platform"] == platform
                 and m["native_meeting_id"] == native_meeting_id
                 and m["status"] in _ACTIVE_STATUSES
+                and not self._stale_requested(m)
             ):
                 raise DuplicateMeeting(
                     f"An active meeting already exists for {platform}/{native_meeting_id}"
                 )
         # 2. cap — count the user's ACTIVE bots (browser_session excluded); reject the N+1th (429).
-        if max_concurrent is not None:
-            active = sum(
-                1 for m in self._meetings.values()
-                if m["user_id"] == user_id
-                and m["status"] in _ACTIVE_STATUSES
-                and m["platform"] != "browser_session"
-                and m["id"] != exclude_meeting_id
-            )
-            if active >= max_concurrent:
-                raise MaxBotsExceeded(user_id, max_concurrent)
+        self._require_free_seat(user_id, max_concurrent, exclude_meeting_id)
+        ended = self._end_stale_in_room(user_id, platform, native_meeting_id)
         # 2b. claim — a PLANNED row (intent status) for the same (user, platform, native) is
         #     UPGRADED in place, mirroring the real adapter: spawn keys merge OVER the planned
         #     data (title / scheduled_at / workspace_id / auto_join / calendar_uid survive).
@@ -184,8 +251,11 @@ class InMemoryMeetingRepo:
             # is a new one. (Post-fix, a stop terminalizes the planned row, so it is not claimable
             # at all — this only ever meets rows written by an older build.)
             planned.pop("stop_requested", None)
-            row["data"] = {**planned, **dict(data or {})}
-            return dict(row)
+            planned.pop(STOP_REQUESTED_AT, None)
+            _claim_earlier_run(planned)
+            row["data"] = _mark_trail({**planned, **dict(data or {}), **newest_used(planned, data)})
+            self._add_session(row["id"], session_uid)
+            return {**row, "ended_stale": ended}
         # 3. insert — NO await before this point since the dedup read, so the check+insert is atomic.
         mid = self._next_id
         self._next_id += 1
@@ -204,7 +274,35 @@ class InMemoryMeetingRepo:
             "updated_at": "2026-06-20T09:00:00Z",
         }
         self._meetings[mid] = row
-        return dict(row)
+        self._add_session(mid, session_uid)
+        return {**row, "ended_stale": ended}
+
+    def _add_session(self, meeting_id, session_uid) -> None:
+        if session_uid:
+            self.sessions.append({"meeting_id": meeting_id, "session_uid": session_uid})
+
+    def _end_stale_in_room(self, user_id, platform, native_meeting_id) -> list:
+        """Mirror of the SQL adapter's."""
+        from datetime import datetime, timezone
+
+        rows = [m for m in self._meetings.values()
+                if (m["user_id"], m["platform"], m["native_meeting_id"]) == (
+                    user_id, platform, native_meeting_id) and self._stale_requested(m)]
+        for m in rows:
+            m["status"] = "failed"
+            m["data"].update({
+                "stop_requested": True, STOP_REQUESTED_AT: datetime.now(timezone.utc).isoformat(),
+                "failure_stage": "requested", "failure_reason": ENDED_BY_START, "completion_reason": "stopped",
+                **({WORKLOAD_LEFT: m["bot_container_id"]} if m.get("bot_container_id") else {})})
+        return [{**m, "data": dict(m["data"])} for m in rows]
+
+    async def list_workloads_left(self) -> list:
+        return [(m["id"], m["data"][WORKLOAD_LEFT]) for m in self._meetings.values()
+                if WORKLOAD_LEFT in (m.get("data") or {})]
+
+    async def list_unstarted(self) -> list:
+        return [(m["id"], m.get("bot_container_id") or None) for m in self._meetings.values()
+                if self._stale_requested(m)]
 
     async def list_scheduled_meetings(self) -> list:
         return [
@@ -224,15 +322,31 @@ class InMemoryMeetingRepo:
             and m["platform"] not in (None, "", "unknown")
         ]
 
-    async def merge_meeting_data(self, meeting_id, patch) -> None:
+    async def get_meeting_by_session(self, *, session_uid) -> Optional[dict]:
+        sess = next((s for s in self.sessions if s["session_uid"] == session_uid), None)
+        if sess is None:
+            return None
+        row = self._meetings.get(sess["meeting_id"])
+        if row is None:
+            return None
+        latest = next(
+            (s["session_uid"] for s in reversed(self.sessions) if s["meeting_id"] == row["id"]), None
+        )
+        return {**dict(row), "data": dict(row.get("data") or {}), "latest_session_uid": latest}
+
+    async def list_meet_respawns(self) -> list:
+        return [
+            {"id": m["id"], "block": dict(m["data"]["meet_respawn"])}
+            for m in self._meetings.values()
+            if m.get("platform") == "google_meet" and m["status"] in ("requested", "joining")
+            and isinstance((m.get("data") or {}).get("meet_respawn"), dict)
+        ]
+
+    async def merge_meeting_data(self, meeting_id, patch, *, quiet=False) -> None:
         m = self._meetings.get(meeting_id)
         if m is None:
             return
-        for k, v in patch.items():
-            if v is None:
-                m["data"].pop(k, None)
-            else:
-                m["data"][k] = v
+        merge_data(m["data"], patch)
 
     async def get_meeting(self, meeting_id) -> Optional[dict]:
         row = self._meetings.get(meeting_id)
@@ -241,7 +355,9 @@ class InMemoryMeetingRepo:
         # very race it exists to close).
         return dict(row) if row else None
 
-    async def reopen_meeting(self, *, meeting_id, data_patch=None) -> dict:
+    async def reopen_meeting(self, *, meeting_id, user_id, max_concurrent=None, data_patch=None,
+                             session_uid=None) -> dict:
+        self._require_free_seat(user_id, max_concurrent, meeting_id)
         row = self._meetings[meeting_id]
         data = row.get("data") or {}
         if data.get("stop_requested"):
@@ -252,19 +368,97 @@ class InMemoryMeetingRepo:
         )
         if row.get("status") not in ("completed", "failed") or deletion_pending:
             raise DuplicateMeeting("Terminal meeting is no longer reusable")
+        ended = self._end_stale_in_room(user_id, row["platform"], row["native_meeting_id"])
+        _archive_hot_launch(row["data"], row["status"])
         row["status"] = "requested"
         row["end_time"] = None
         row["bot_container_id"] = None
         # KEEP the row + its transcripts/recordings, and keep the prior run's ENDING too — archived,
         # not erased (the SAME helper the SQL adapter uses).
         _archive_completion(row["data"])
-        for key, value in (data_patch or {}).items():
-            if value is None:
-                row["data"].pop(key, None)
-            else:
-                row["data"][key] = value
+        _mark_trail(merge_data(row["data"], data_patch))
         self.reopened.append(meeting_id)
-        return dict(row)
+        self._add_session(meeting_id, session_uid)
+        return {**row, "ended_stale": ended}
+
+    async def create_meeting_queued(self, *, user_id, platform, native_meeting_id, data,
+                                    max_queued=None) -> dict:
+        """Mirror of the SQL adapter's: dedup against open bots and queued requests, the account's
+        queue limit, claim a plan."""
+        room = (user_id, platform, native_meeting_id)
+        for m in self._meetings.values():
+            if ((m["user_id"], m["platform"], m["native_meeting_id"]) == room
+                    and (m["status"] == "queued"
+                         or (m["status"] in _ACTIVE_STATUSES and not self._stale_requested(m)))):
+                raise DuplicateMeeting(
+                    f"An active meeting already exists for {platform}/{native_meeting_id}")
+        if max_queued is not None and sum(
+                1 for m in self._meetings.values()
+                if m["user_id"] == user_id and m["status"] == "queued") >= max_queued:
+            raise MaxBotsExceeded(user_id, max_queued)
+        ended = self._end_stale_in_room(user_id, platform, native_meeting_id)
+        planned = [m for m in self._meetings.values()
+                   if (m["user_id"], m["platform"], m["native_meeting_id"]) == room
+                   and m["status"] in ("idle", "scheduled")]
+        if planned:
+            row = max(planned, key=lambda m: m["id"])
+            kept = dict(row["data"])
+            kept.pop("stop_requested", None)
+            kept.pop(STOP_REQUESTED_AT, None)
+            row.update(status="queued", end_time=None, bot_container_id=None,
+                       data={**kept, **dict(data or {})})
+            return {**row, "ended_stale": ended}
+        mid = self._next_id
+        self._next_id += 1
+        row = {
+            "id": mid, "user_id": user_id, "platform": platform,
+            "native_meeting_id": native_meeting_id, "platform_specific_id": native_meeting_id,
+            "status": "queued", "bot_container_id": None, "start_time": None, "end_time": None,
+            "data": dict(data or {}),
+            "created_at": "2026-06-20T09:00:00Z", "updated_at": "2026-06-20T09:00:00Z",
+        }
+        self._meetings[mid] = row
+        return {**row, "ended_stale": ended}
+
+    async def admit_queued(self, *, meeting_id, user_id, max_concurrent=None, data_patch=None,
+                           session_uid=None) -> dict:
+        """Mirror of the SQL adapter's."""
+        if max_concurrent is not None and max_concurrent <= 0:
+            raise MaxBotsExceeded(user_id, max_concurrent)
+        row = self._meetings.get(meeting_id)
+        if row is None or row["user_id"] != user_id or row["status"] != "queued":
+            raise DuplicateMeeting("This request is no longer queued")
+        if (row.get("data") or {}).get("stop_requested"):
+            raise MeetingStopped(_stopped_reopen_detail(meeting_id))
+        self._require_free_seat(user_id, max_concurrent, meeting_id)
+        row["status"] = "requested"
+        _mark_trail(merge_data(row["data"], data_patch))
+        self._add_session(meeting_id, session_uid)
+        return {**row, "ended_stale": []}
+
+    async def list_queued_heads(self, *, limit: int = 2000) -> list:
+        heads: dict = {}
+        for m in sorted(self._meetings.values(), key=lambda m: m["id"]):
+            if m["status"] == "queued":
+                heads.setdefault(m["user_id"], m)
+        rows = sorted(heads.values(), key=lambda m: m["id"])[:limit]
+        return [{**m, "data": dict(m["data"])} for m in rows]
+
+    async def list_expired_queued(self, *, before: str, limit: int = 2000) -> list:
+        rows = [m for m in sorted(self._meetings.values(), key=lambda m: m["id"])
+                if m["status"] == "queued"
+                and str(((m.get("data") or {}).get("admission_queue") or {}).get("deadline") or "~") <= before]
+        return [{**m, "data": dict(m["data"])} for m in rows[:limit]]
+
+    async def count_queued(self) -> int:
+        return sum(1 for m in self._meetings.values() if m["status"] == "queued")
+
+    async def admission_queue_view(self, *, user_id, since) -> dict:
+        queued = sorted(m["id"] for m in self._meetings.values()
+                        if m["user_id"] == user_id and m["status"] == "queued")
+        admitted = [((m.get("data") or {}).get("admission_queue") or {}).get("admitted_at")
+                    for m in self._meetings.values() if m["user_id"] == user_id]
+        return {"queued": queued, "admitted_at": [a for a in admitted if a]}
 
     async def create_session(self, *, meeting_id, session_uid) -> None:
         self.sessions.append({"meeting_id": meeting_id, "session_uid": session_uid})
@@ -279,10 +473,14 @@ class InMemoryMeetingRepo:
 
     async def fail_meeting(
         self, *, meeting_id, reason, failure_stage="requested",
-        completion_reason="start_failed", data=None,
+        completion_reason="start_failed", data=None, only_if=None, unstarted_only=False, workload=None,
     ) -> Optional[dict]:
         row = self._meetings.get(meeting_id)
-        if row is None:
+        if row is None or (only_if is not None and not only_if(row["status"], row.get("data"))):
+            return None
+        if unstarted_only and (row["status"] != "requested" or (row.get("bot_container_id") or None) != workload
+                               or (workload and not self._stale_requested(row))
+                               or any(s["meeting_id"] == meeting_id for s in self.sessions)):
             return None
         row["status"] = "failed"
         row["data"].update(dict(data or {}))
@@ -311,7 +509,24 @@ class InMemoryMeetingRepo:
         return {
             "status": row["status"],
             "data": dict(row.get("data") or {}),
+            "user_id": row.get("user_id"),
         }
+
+    async def note_start(self, *, bot_container_id, heard) -> Optional[dict]:
+        from ..lifecycle.meet_respawn import bot_not_heard
+
+        row = next((m for m in self._meetings.values() if m.get("bot_container_id") == bot_container_id), None)
+        if row is None or not bot_not_heard(row["status"], row["data"]):
+            return None
+        sid = next((s["session_uid"] for s in reversed(self.sessions) if s["meeting_id"] == row["id"]), None)
+        return {"meeting_id": row["id"], "session_uid": sid,
+                "both": both_heard(row["data"], bot_container_id, heard)}
+
+    async def is_newest_session(self, *, session_uid) -> Optional[bool]:
+        sess = next((s for s in self.sessions if s["session_uid"] == session_uid), None)
+        if sess is None:
+            return None
+        return [s for s in self.sessions if s["meeting_id"] == sess["meeting_id"]][-1] is sess
 
     async def find_by_container(self, *, bot_container_id) -> Optional[dict]:
         row = next(
@@ -327,16 +542,18 @@ class InMemoryMeetingRepo:
             "status": row["status"],
             "session_uid": sid,
             "stop_requested": bool((row.get("data") or {}).get("stop_requested")),
+            "respawn_retired": _respawn_retired(row.get("data"), bot_container_id),
         }
 
     async def update_meeting_status(
-        self, *, session_uid, status, completion_reason=None, failure_stage=None, data=None
+        self, *, session_uid, status, completion_reason=None, failure_stage=None, data=None,
+        only_from=None,
     ) -> None:
         sess = next((s for s in self.sessions if s["session_uid"] == session_uid), None)
         if sess is None:
             return  # unknown session — no-op (mirrors the SQL adapter)
         row = self._meetings.get(sess["meeting_id"])
-        if row is None:
+        if row is None or (only_from is not None and row["status"] != only_from):
             return
         row["status"] = status
         if completion_reason is not None:
@@ -348,13 +565,7 @@ class InMemoryMeetingRepo:
         return dict(row)
 
     async def count_active_bots(self, *, user_id, exclude_meeting_id=None) -> int:
-        return sum(
-            1 for m in self._meetings.values()
-            if m["user_id"] == user_id
-            and m["status"] in _ACTIVE_STATUSES
-            and m["platform"] != "browser_session"   # infra excluded (parent meetings.py:1091)
-            and m["id"] != exclude_meeting_id
-        )
+        return self._count_seats(user_id, exclude_meeting_id)
 
     async def list_service_authority_sessions(self) -> list[dict]:
         """Active rows carrying a per-run authority identity."""
@@ -374,6 +585,8 @@ class InMemoryMeetingRepo:
         request,
         decision,
     ) -> bool:
+        from datetime import datetime, timezone
+
         row = self._meetings.get(meeting_id)
         if row is None:
             return False
@@ -392,8 +605,6 @@ class InMemoryMeetingRepo:
                 )
             return False
         if metadata.get("last_boundary_at"):
-            from datetime import datetime
-
             previous = datetime.fromisoformat(
                 metadata["last_boundary_at"].replace("Z", "+00:00")
             )
@@ -409,6 +620,7 @@ class InMemoryMeetingRepo:
         ):
             metadata["teardown_confirmed"] = False
             row["data"]["stop_requested"] = True
+            row["data"][STOP_REQUESTED_AT] = datetime.now(timezone.utc).isoformat()
             row["status"] = "stopping"
         return True
 
@@ -509,9 +721,7 @@ class InMemoryMeetingRepo:
         stale; a row whose ``updated_at`` is recent is NOT listed."""
         from datetime import datetime, timezone
 
-        non_terminal = {
-            "requested", "joining", "awaiting_admission", "needs_help", "active", "stopping",
-        }
+        non_terminal = BOT_RUNNING_STATUSES
         now = datetime.now(timezone.utc)
         out: dict = {}
         # latest session per meeting (mirror the SQL adapter's MeetingSession.id desc)
@@ -522,18 +732,12 @@ class InMemoryMeetingRepo:
             row = self._meetings.get(mid)
             if row is None or row["status"] not in non_terminal:
                 continue
-            upd = row.get("updated_at")
-            try:
-                u = datetime.fromisoformat(str(upd).replace("Z", "+00:00")) if upd else None
-            except ValueError:
-                u = None
-            if u is None:
-                continue
-            if u.tzinfo is None:
-                u = u.replace(tzinfo=timezone.utc)
             grace = reconcile_grace_for_status(
                 row["status"], stop_grace, active_grace, preactive_grace
             )
+            u = quiet_since(row["status"], row.get("updated_at"), row.get("data"), grace)
+            if u is None:
+                continue
             if (now - u).total_seconds() < grace:
                 continue
             stop_req = bool(row.get("data", {}).get("stop_requested"))
@@ -571,7 +775,7 @@ class FakeRuntimeClient:
         if self._quota_exceeded:
             raise QuotaExceeded("owner quota exceeded")
         if self._fail:
-            raise SpawnFailed("kernel could not start the workload")
+            raise SpawnFailed()
         if self._dead_on_arrival:
             return {"workloadId": spec["workloadId"], "state": "stopped", "stopReason": "start_failed"}
         return {"workloadId": spec["workloadId"], "state": "starting"}

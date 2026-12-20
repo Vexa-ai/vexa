@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from fastapi.testclient import TestClient
 
 from meeting_api.collector import create_app
@@ -87,6 +88,20 @@ def test_intent_scheduled_requires_at():
 def test_intent_requires_intent_field():
     client, _store, _redis, _mid = _client()
     assert client.put(f"/meetings/{PLAT}/{NID}/intent", json={}, headers=H).status_code == 422
+
+
+# ---- only a plan is written (409) --------------------------------------------------
+
+@pytest.mark.parametrize("status", ["requested", "joining", "awaiting_admission", "needs_help", "active",
+                                    "stopping", "completed", "failed"])
+def test_intent_refuses_a_meeting_that_is_not_a_plan(status):
+    client, store, redis, mid = _client(status=status)
+    for body in ({"intent": "idle"}, {"intent": "scheduled", "at": AT}):
+        r = client.put(f"/meetings/{PLAT}/{NID}/intent", json=body, headers=H)
+        assert r.status_code == 409, r.text
+        assert ("ended" in r.json()["detail"]) == (status in ("completed", "failed"))
+    assert store._meetings[mid]["status"] == status
+    assert redis.published == []
 
 
 # ---- owner scoping / identity ------------------------------------------------------
@@ -166,3 +181,27 @@ def test_published_frame_conforms_to_ws_v1_golden():
     assert frame["native"] == NID
     assert frame["when"] == AT
     assert frame["meeting_id"] == mid
+
+
+# ---- a meeting a bot runs is not planned again ---------------------------------------
+
+def test_intent_refuses_a_meeting_a_bot_is_running():
+    """Planned again while its bot runs, the row could be taken by the next launch and that bot would run on
+    untracked. Refused as a meeting with a bot in it, and nothing is written or published."""
+    for running in ("requested", "joining", "awaiting_admission", "needs_help", "needs_human_help", "active", "stopping"):
+        client, store, redis, mid = _client(status=running)
+        r = client.put(f"/meetings/{PLAT}/{NID}/intent", json={"intent": "idle"}, headers=H)
+        assert r.status_code == 409 and "ended" not in r.json()["detail"], (running, r.text)
+        assert store._meetings[mid]["status"] == running and not redis.published, running
+
+
+def test_every_reader_of_a_running_bot_uses_the_one_set():
+    from meeting_api.bot_spawn import auto_join
+    from meeting_api.bundle import service as bundle_service
+    from meeting_api.collector import link_events, ports, transcript_import
+    from meeting_api.statuses import BOT_RUNNING_STATUSES
+
+    assert "needs_human_help" in BOT_RUNNING_STATUSES and not {"idle", "scheduled", "completed", "failed"} & BOT_RUNNING_STATUSES
+    for one in (ports.BOT_RUNNING_STATUSES, bundle_service._LIVE_STATUSES, transcript_import.IN_FLIGHT_STATUSES,
+                set(auto_join.LIVE_STATUSES), set(link_events.RUNNING)):
+        assert set(one) == BOT_RUNNING_STATUSES

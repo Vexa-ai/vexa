@@ -80,6 +80,10 @@ def erased_meeting_cache_keys(meeting_id) -> tuple[str, ...]:
     return (f"meeting:{meeting_id}:segments", f"proc:meeting:{meeting_id}", f"tc:meeting:{meeting_id}")
 
 
+# A bot runs the meeting: the lifecycle owns its status.
+from ..statuses import BOT_RUNNING_STATUSES  # noqa: E402,F401 — the one shared set
+
+
 @runtime_checkable
 class TranscriptStore(Protocol):
     """Read a meeting's transcript; list a user's meetings; append a segment; authorize a
@@ -107,6 +111,18 @@ class TranscriptStore(Protocol):
         latest — the terminal can't address an OLDER row's notes. This by-ROW-id path lets the
         terminal fetch EXACTLY the row it is displaying (each row is a distinct meeting run). Still
         owner-scoped: a row owned by another user returns ``None`` (404), never another tenant's data."""
+        ...
+
+    async def listen_calls(
+        self, user_id: int, *, member_workspaces: "Optional[set[str]]" = None,
+        held_ids: "tuple | list | set" = (), statuses: "tuple | list" = (),
+    ) -> "list[dict]":
+        """The listening tick's one narrow read (``link_events``): the caller's calls in ``statuses``
+        on each access branch, plus every ``held_ids`` call whatever its state, each as ``{id, user_id,
+        status, platform, native_meeting_id, title, workspace_id, access, mark}`` — ``access`` the
+        three-way label (``share_access.access_of``) or None, ``mark`` where its transcript last moved
+        (None: unknown, read it). Never the transcript, never the ``data`` blob. A held call the caller
+        cannot read comes back as ``{id, access: None}`` and nothing else."""
         ...
 
     async def list_meetings(
@@ -298,7 +314,9 @@ class TranscriptStore(Protocol):
         """Write an INTENT status (``idle`` / ``scheduled`` ONLY) onto the owned meeting's
         ``meetings.status`` column — the user is the source of truth for these pre-FSM states.
         For ``scheduled`` the ISO8601 ``scheduled_at`` is stamped into ``meeting.data``; for
-        ``idle`` it is cleared. NEVER reaches the bot FSM / ``LifecycleSink.apply_change``.
+        ``idle`` it is cleared. NEVER reaches the bot FSM / ``LifecycleSink.apply_change``: a row
+        that is not a plan (a bot owns it, or it ended) is left as it is and answers
+        ``{"error": "conflict", "status": …}``, decided under the row lock.
 
         Returns a small dict ``{id, user_id, platform, native_id, status, scheduled_at, changed}``
         describing the row after the write (``changed`` is False when the status was already the

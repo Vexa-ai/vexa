@@ -29,6 +29,17 @@ this shape.
   states admitted/departed time, bot outcome, transcription provider/outcome, and lifecycle
   contract version. It contains no endpoint URL, token, credential, meeting title, or transcript.
   Absence means provenance is unresolved; consumers must not infer it from legacy intent flags.
+- **The admission's billing treatment.** When the deciding service stated one
+  (`service-authority.v1`), it is frozen in `data.meeting.data.service_authority.billing_treatment`;
+  the meeting block's shape is otherwise unchanged. A named system target (below) receives it as
+  `data.meeting.billing_treatment` (`metered` · `included` · `commitment`, or `null` when unstated);
+  a ledger rates a meeting by this value, never by the account's plan at the end.
+- **An operator may configure several system targets.** The default target receives the full
+  envelope. Each additional named target receives the same envelope shape reduced to an allow-list
+  (envelope frame; meeting id, user_id, platform, native_meeting_id, status, start/end time,
+  billing_treatment; provenance admitted/departed times, transcription provider/outcome, lifecycle
+  version) — never `meeting.data` — signed with that target's own secret and retried from its own
+  queue. The `event_id` is the same for every target.
 
 ## Shapes (`$defs`)
 - **`Envelope`** — `event_id · event_type · api_version · created_at · data`. The body POSTed is

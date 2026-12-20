@@ -22,7 +22,7 @@ path); it derives none.
 |---|---|
 | `Authorization: Bearer <MeetingToken>` admitted for exactly `session_uid` (`meeting_token.admit_session`) | 401 |
 | `BOT_AUTHENTICATED` on, store complete, bots' pair not a storage root key or secret (`bot_spawn.auth_session_config`) | 409 off · 503 misconfigured |
-| the session is the newest one spawned on the identity (`MeetingRepo.latest_auth_session`), of the token's meeting, and the meeting is live or ended < `WRITEBACK_GRACE_S` (600 s) ago | 403 |
+| the session is the newest one of the token's meeting (a bot account: `MeetingRepo.get_meeting_by_session`; the `BOT_AUTHENTICATED` profile: the newest spawned on the identity, `MeetingRepo.latest_auth_session`), and the meeting is live or ended < `WRITEBACK_GRACE_S` (600 s) ago | 403 |
 | body ≤ `MAX_BODY_BYTES` | 413 |
 | every entry exactly `{path, data}`; every path a SESSION_PROFILE path named once (no traversal, absolute, backslash or control characters); each file ≤ `maxFileBytes`; all ≤ `maxFiles` / `maxTotalBytes` — one bad entry refuses the whole body | 422 |
 
@@ -36,7 +36,11 @@ writes back to **that account in the credential broker**, not to the userdata st
 "bot accounts are configured" (409 otherwise) instead of `BOT_AUTHENTICATED`, step 3 matches the newest
 session spawned on `bot-account:<id>`, and the body rules are the same. A bot whose meeting ended
 `auth_session_missing` (the account found signed out) is refused (409): its profile is not written over
-the account. The matching restore (`GET /internal/browser-session/{session_uid}`, the contract's
+the account. So is a bot spawned from an older sign-in (409): the spawn records the account's
+`verified_at` as `meeting.data.bot_account_verified_at`, and the broker stores the write-back only while
+the account is `ok` and still at that `verified_at` (credential-broker.v1 `if_verified_at`), keeping it, so
+bots from one sign-in keep rotating and none from before an admin's new sign-in overwrites it. A bot with
+no recorded sign-in (spawned before this rule) is refused too. The matching restore (`GET /internal/browser-session/{session_uid}`, the contract's
 second route) lives in `bot_accounts/router.py`.
 
 ## The profile

@@ -7,6 +7,8 @@ seam); env-level tri-state tests pass explicit env dicts (pure, no monkeypatchin
 """
 from __future__ import annotations
 
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -260,10 +262,8 @@ def test_spawn_503_when_stt_fully_unset(monkeypatch):
                            json={"platform": "google_meet", "native_meeting_id": "no-stt"})
     assert r.status_code == 503
     detail = r.json()["detail"]
-    # the typed resolver reason — actionable for BOTH config paths (wizard Settings and env)
-    assert "no transcription backend configured" in detail
-    assert "Settings" in detail
-    assert "TRANSCRIPTION_SERVICE_URL" in detail and "TRANSCRIPTION_SERVICE_TOKEN" in detail
+    assert detail == ("The bot was not started: transcription is not set up on this server. "
+                      "Whoever runs this server has to fix it.")
     # #504 review finding 1: the refusal fires BEFORE the meeting-row write — a refused spawn
     # leaves no orphaned `requested` row, so the post-config retry cannot 409 on the dedup guard.
     assert repo._meetings == {}, f"refused spawn wrote a meeting row: {repo._meetings}"
@@ -383,7 +383,7 @@ def test_probe_accepts_a_full_path_url_without_double_pathing():
     assert requested == [_STT_PATH], f"expected exactly one un-doubled request, got {requested}"
 
 
-# ── C3 (#511): a spawn against a SET-but-BROKEN backend refuses with the probe's reason ─────────
+# ── C3 (#511): a spawn against a SET-but-BROKEN backend refuses with one sentence ─────────────────
 
 
 def _seed_stt_verdict(result: dict):
@@ -392,21 +392,26 @@ def _seed_stt_verdict(result: dict):
     cp._probe_cache["stt"] = {"at": _t.monotonic(), "result": result}
 
 
-def test_spawn_503_when_the_probe_says_the_backend_is_broken(monkeypatch):
-    """A3: set env + a cached FAILING verdict ⇒ typed 503 carrying the probe's reason, and NO
-    meeting row (the refusal precedes the write, so the retry after a fix cannot 409)."""
-    monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "http://stt.test")
+@pytest.mark.parametrize("kind,status", [("unauthorized", 401), ("exhausted", 402), ("invalid_endpoint", 404)])
+def test_spawn_503_when_the_probe_says_the_backend_is_broken(monkeypatch, capsys, caplog, kind, status):
+    """Set env + a cached FAILING verdict ⇒ 503 with the same fixed sentence, the log has the kind and the
+    status, and NO meeting row (the refusal precedes the write, so the retry after a fix cannot 409)."""
+    url = "http://stt.test/k/planted-key/v1"
+    caplog.set_level("DEBUG")
+    monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", url)
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "bad-token")
     monkeypatch.delenv("ADMIN_API_URL", raising=False)  # no Settings backend → env is the resolved one
-    _seed_stt_verdict({"ok": False, "status": 401, "kind": "unauthorized",
-                       "reason": "unauthorized — the configured token was REJECTED by the endpoint"})
+    _seed_stt_verdict({"ok": False, "status": status, "kind": kind, "reason": f"{kind} at {url} with bad-token"})
     repo = InMemoryMeetingRepo()
     r = _client(repo).post("/bots", headers=HEADERS,
                            json={"platform": "google_meet", "native_meeting_id": "broken-stt"})
     assert r.status_code == 503, f"{r.status_code} {r.text}"
-    detail = r.json()["detail"]
-    assert "REJECTED" in detail, f"the 503 must carry the probe's own reason: {detail}"
-    assert "/health?force=1" in detail, "the refusal must tell the operator how to re-test now"
+    assert r.json() == {"detail": "The bot was not started: transcription is not working on this server. "
+                                  "Whoever runs this server has to fix it."}
+    out = capsys.readouterr().out
+    (line,) = [x for x in map(json.loads, out.splitlines()) if x["event"] == "bot_spawn_stt_backend_unhealthy"]
+    assert line["fields"] == {"kind": kind, "status": status}
+    assert not any(s in r.text + out + caplog.text for s in ("planted-key", "bad-token", "stt.test"))
     assert repo._meetings == {}, f"refused spawn wrote a meeting row: {repo._meetings}"
 
 

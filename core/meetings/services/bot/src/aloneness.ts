@@ -30,6 +30,9 @@ export const CAPTURE_FAULT_LOG_INTERVAL_MS = 60_000;
 export interface RemoteAudioActivitySnapshot {
   available: boolean;
   lastRemoteAudioAt?: number;
+  /** The first remote frame with energy this bot ever captured: when audio first flowed. Kept across
+   *  capture restarts and failures, as it is a fact about the run. */
+  firstRemoteAudioAt?: number;
   /** Last DELIVERED remote frame, whatever its energy — the capture chain's liveness, as opposed to
    *  `lastRemoteAudioAt` which is presence. A zero-energy frame moves this and not that. */
   lastRemoteFrameAt?: number;
@@ -102,7 +105,8 @@ export function createRemoteAudioActivityTap(options: {
       state = { ...state, lastRemoteFrameAt: now(), framesDelivered: (state.framesDelivered ?? 0) + 1 };
       // Digital silence (or a nonsense reading) is not presence; every other delivered frame is.
       if (energy <= 0 || energy < energyFloor) return;
-      state = { ...state, lastRemoteAudioAt: now() };
+      const at = now();
+      state = { ...state, lastRemoteAudioAt: at, firstRemoteAudioAt: state.firstRemoteAudioAt ?? at };
     },
     unavailable(): void {
       // What the PAGE said about the room is not invalidated by our capture dying, so the presence
@@ -110,6 +114,7 @@ export function createRemoteAudioActivityTap(options: {
       // `available: false` is the fail-closed state, and it short-circuits every adapter.
       state = {
         available: false,
+        firstRemoteAudioAt: state.firstRemoteAudioAt,
         streamsConnected: state.streamsConnected,
         streamsObservedAt: state.streamsObservedAt,
         streamsPresentAt: state.streamsPresentAt,

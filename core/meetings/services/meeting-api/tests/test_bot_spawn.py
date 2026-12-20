@@ -140,6 +140,63 @@ def test_workload_spec_conforms_to_runtime_v1():
     assert json.loads(spec["env"]["BOT_CONFIG"])["connectionId"] == "conn-1"
 
 
+def test_a_bot_names_its_platform_for_its_sizing_only_when_asked_to(monkeypatch):
+    """Off (the default), the spec is the one an older runtime accepts; on, it names the platform as its resourceClass."""
+    inv = build_invocation(
+        meeting_id=1, platform="teams", meeting_url="https://teams.microsoft.com/meet/1?p=x",
+        bot_name="VexaBot", token="t", native_meeting_id="1", connection_id="conn-1",
+        redis_url="redis://redis:6379/0",
+    )
+    monkeypatch.delenv("VEXA_BOT_RESOURCES_BY_PLATFORM", raising=False)
+    assert "resourceClass" not in build_workload_spec(workload_id="mtg-1-conn", invocation=inv)
+    for off in ("", "false", "0"):
+        monkeypatch.setenv("VEXA_BOT_RESOURCES_BY_PLATFORM", off)
+        assert "resourceClass" not in build_workload_spec(workload_id="mtg-1-conn", invocation=inv)
+    monkeypatch.setenv("VEXA_BOT_RESOURCES_BY_PLATFORM", "true")
+    spec = build_workload_spec(workload_id="mtg-1-conn", invocation=inv)
+    conforms_workload_spec(spec)
+    assert spec["resourceClass"] == "teams"
+
+
+def _inv(platform: str = "google_meet") -> dict:
+    return build_invocation(
+        meeting_id=1, platform=platform, meeting_url="https://meet.google.com/abc-defg-hij",
+        bot_name="VexaBot", token="t", native_meeting_id="abc-defg-hij", connection_id="conn-1",
+        redis_url="redis://redis:6379/0",
+    )
+
+
+@pytest.mark.parametrize("platform", ["google_meet", "teams", "zoom"])
+def test_the_test_room_users_bot_names_its_test_room_class(monkeypatch, platform):
+    """VEXA_TEST_ROOM_USER_ID's bots name test_room_<platform>, whatever VEXA_BOT_RESOURCES_BY_PLATFORM says."""
+    monkeypatch.setenv("VEXA_TEST_ROOM_USER_ID", "77")
+    for by_platform in (None, "true", "false"):
+        if by_platform is None:
+            monkeypatch.delenv("VEXA_BOT_RESOURCES_BY_PLATFORM", raising=False)
+        else:
+            monkeypatch.setenv("VEXA_BOT_RESOURCES_BY_PLATFORM", by_platform)
+        for uid in (77, "77"):
+            spec = build_workload_spec(workload_id="mtg-1-conn", invocation=_inv(platform), user_id=uid)
+            conforms_workload_spec(spec)
+            assert spec["resourceClass"] == f"test_room_{platform}"
+
+
+@pytest.mark.parametrize("test_room", [None, "", "77"])
+def test_every_other_users_spec_is_unchanged(monkeypatch, test_room):
+    """Unset, empty, or naming someone else: another user's spec is byte-identical to one built without it."""
+    monkeypatch.delenv("VEXA_BOT_RESOURCES_BY_PLATFORM", raising=False)
+    monkeypatch.delenv("VEXA_TEST_ROOM_USER_ID", raising=False)
+    baseline = json.dumps(build_workload_spec(workload_id="mtg-1-conn", invocation=_inv(), user_id=5), sort_keys=True)
+    if test_room is not None:
+        monkeypatch.setenv("VEXA_TEST_ROOM_USER_ID", test_room)
+    for uid in (5, None, 770, "7"):
+        spec = build_workload_spec(workload_id="mtg-1-conn", invocation=_inv(), user_id=uid)
+        assert json.dumps(spec, sort_keys=True) == baseline
+        assert "resourceClass" not in spec
+    monkeypatch.setenv("VEXA_BOT_RESOURCES_BY_PLATFORM", "true")
+    assert build_workload_spec(workload_id="mtg-1-conn", invocation=_inv(), user_id=5)["resourceClass"] == "google_meet"
+
+
 def test_meeting_token_roundtrips_under_secret():
     from meeting_api.meeting_token import verify_meeting_token
 
@@ -251,14 +308,14 @@ async def test_request_bot_dead_on_arrival_fails_the_row(monkeypatch):
     with pytest.raises(SpawnFailed) as ei:
         await request_bot(repo, runtime, user_id=USER, platform="google_meet",
                           native_meeting_id="dead", redis_url="r", token_secret=SECRET)
-    assert "start_failed" in str(ei.value)
     # exactly one row, and it is FAILED with the reason — not a lingering `requested`.
     rows = list(repo._meetings.values())
     assert len(rows) == 1
     row = rows[0]
     assert row["status"] == "failed"
     assert row["data"]["completion_reason"] == "start_failed"
-    assert "start_failed" in row["data"]["failure_reason"]
+    assert row["data"]["failure_reason"] == str(ei.value)
+    assert runtime.specs[0]["workloadId"] in str(ei.value)
     assert [s["meeting_id"] for s in repo.sessions] == [row["id"]], "the session row is committed before the spawn"
 
 
@@ -294,6 +351,60 @@ def test_post_bots_201(monkeypatch):
                     json={"platform": "google_meet", "native_meeting_id": "abc-defg-hij"})
     assert r.status_code == 201, r.text
     assert r.json()["status"] == "requested"
+
+
+def _test_room_env(monkeypatch):
+    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.vexa.ai")
+    monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "tok-test")
+    monkeypatch.delenv("VEXA_BOT_RESOURCES_BY_PLATFORM", raising=False)
+    monkeypatch.setenv("VEXA_TEST_ROOM_USER_ID", "77")
+
+
+def test_post_bots_names_the_test_room_class_for_the_authenticated_test_room_user(monkeypatch):
+    """The class follows the identity the gateway resolved from the API key (x-user-id), end to end."""
+    _test_room_env(monkeypatch)
+    runtime = FakeRuntimeClient()
+    r = _client(runtime=runtime).post("/bots", headers={"x-user-id": "77"},
+                                      json={"platform": "google_meet", "native_meeting_id": "abc-defg-hij"})
+    assert r.status_code == 201, r.text
+    assert runtime.specs[0]["resourceClass"] == "test_room_google_meet"
+
+
+BODY_TRIES = (
+    {"resourceClass": "test_room_google_meet"},
+    {"resource_class": "test_room_google_meet"},
+    {"user_id": 77},
+    {"userId": "77"},
+    {"test_room": True},
+    {"bot_config": {"resourceClass": "test_room_google_meet"}},
+)
+HEADER_TRIES = (
+    {"x-vexa-test-room-user-id": "77"},
+    {"x-test-room": "true"},
+    {"x-resource-class": "test_room_google_meet"},
+)
+
+
+@pytest.mark.parametrize("body", BODY_TRIES)
+def test_a_customer_cannot_pick_the_test_room_class_from_the_body(monkeypatch, body):
+    _test_room_env(monkeypatch)
+    runtime = FakeRuntimeClient()
+    r = _client(runtime=runtime).post("/bots", headers=HEADERS,
+                                      json={"platform": "google_meet", "native_meeting_id": "abc-defg-hij", **body})
+    # Refused outright or spawned as an ordinary bot: never a test-room spec.
+    assert all("resourceClass" not in spec for spec in runtime.specs), runtime.specs
+    assert r.status_code in (201, 400, 422), r.text
+
+
+@pytest.mark.parametrize("extra", HEADER_TRIES)
+def test_a_customer_cannot_pick_the_test_room_class_from_a_header(monkeypatch, extra):
+    _test_room_env(monkeypatch)
+    runtime = FakeRuntimeClient()
+    r = _client(runtime=runtime).post("/bots", headers={**HEADERS, **extra},
+                                      json={"platform": "google_meet", "native_meeting_id": "abc-defg-hij"})
+    assert r.status_code == 201, r.text
+    assert "resourceClass" not in runtime.specs[0]
 
 
 def test_post_bots_forwards_automatic_leave_to_invocation(monkeypatch):
@@ -444,7 +555,7 @@ def test_post_bots_429_on_quota(monkeypatch):
 
 
 def test_post_bots_502_when_workload_dead_on_arrival(monkeypatch):
-    """Route level (#718 A1): a workload dead at start → POST /bots is 502 naming the reason, and the
+    """Route level (#718 A1): a workload dead at start → POST /bots is 502 with a reference, and the
     meeting row is ``failed`` (NOT a lingering ``requested`` that would 409 the user's retry)."""
     monkeypatch.setenv("ADMIN_TOKEN", SECRET)
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.vexa.ai")
@@ -454,7 +565,7 @@ def test_post_bots_502_when_workload_dead_on_arrival(monkeypatch):
     r = client.post("/bots", headers=HEADERS,
                     json={"platform": "google_meet", "native_meeting_id": "dead-201"})
     assert r.status_code == 502, f"a dead-at-start spawn must not 201; got {r.status_code}"
-    assert "start_failed" in r.json()["detail"]
+    assert runtime.specs[0]["workloadId"] in r.json()["detail"]
     rows = list(repo._meetings.values())
     assert len(rows) == 1 and rows[0]["status"] == "failed"
 
@@ -477,7 +588,7 @@ def test_post_bots_transcribe_without_stt_fails_loud(monkeypatch):
     r = client.post("/bots", headers=HEADERS,
                     json={"platform": "google_meet", "native_meeting_id": "no-stt"})
     assert r.status_code == 503
-    assert "no transcription backend configured" in r.text
+    assert "transcription is not set up on this server" in r.text
 
 
 def test_post_bots_transcribe_with_settings_stt_passes(monkeypatch):
@@ -685,7 +796,7 @@ async def test_continue_meeting_never_reopens_an_artifact_deletion_tombstone(mon
     repo.set_status(first["id"], "completed")
     repo._meetings[first["id"]]["data"]["artifact_deletion"] = {"state": "pending"}
     with pytest.raises(DuplicateMeeting):
-        await repo.reopen_meeting(meeting_id=first["id"])
+        await repo.reopen_meeting(meeting_id=first["id"], user_id=first["user_id"])
 
     continued = await request_bot(
         repo, runtime, user_id=USER, platform="google_meet",

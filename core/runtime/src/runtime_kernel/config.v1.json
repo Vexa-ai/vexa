@@ -6,7 +6,7 @@
       "key": "RUNTIME_BACKEND",
       "class": "defaulted",
       "default": "docker",
-      "description": "spawn backend: docker (host socket API), k8s (Pods via kubectl under the runtime's RBAC), process (child processes — lite)",
+      "description": "spawn backend: docker (host socket API), k8s (Pods through the API server under the runtime's ServiceAccount and RBAC), process (child processes — lite)",
       "targets": [
         "helm",
         "lite"
@@ -68,7 +68,7 @@
     {
       "key": "POD_NAMESPACE",
       "class": "defaulted",
-      "default": "(unset — kubectl's current namespace)",
+      "default": "(unset — the runtime Pod's own namespace, from its ServiceAccount)",
       "description": "k8s backend namespace, injected via the downward API",
       "targets": [
         "helm"
@@ -158,7 +158,7 @@
       "key": "RUNTIME_K8S_TOLERATIONS",
       "class": "defaulted",
       "default": "(chart's global.tolerations, JSON — the runtime's own tolerations)",
-      "description": "k8s backend: JSON array of toleration objects stamped onto every SPAWNED Pod's spec so a bare `kubectl run` bot/agent Pod (not a Deployment child) tolerates the same taints the runtime does — else it strands Pending forever on an all-tainted pool (#673). Empty [] ⇒ no tolerations; malformed JSON is fatal at spawn (a silently dropped constraint is the bug)",
+      "description": "k8s backend: JSON array of toleration objects stamped onto every SPAWNED Pod's spec so a bare bot/agent Pod (not a Deployment child) tolerates the same taints the runtime does — else it strands Pending forever on an all-tainted pool (#673). Empty [] ⇒ no tolerations; malformed JSON is fatal at spawn (a silently dropped constraint is the bug)",
       "targets": [
         "helm"
       ]
@@ -176,7 +176,7 @@
       "key": "RUNTIME_K8S_NODE_SELECTOR",
       "class": "defaulted",
       "default": "(chart's global.nodeSelector, JSON — the runtime's own nodeSelector)",
-      "description": "k8s backend: JSON object of node-label selectors stamped onto every SPAWNED Pod's spec so a bare `kubectl run` bot/agent Pod schedules onto the same pool the runtime does. Empty {} ⇒ no selector; malformed JSON is fatal at spawn (#673)",
+      "description": "k8s backend: JSON object of node-label selectors stamped onto every SPAWNED Pod's spec so a bare bot/agent Pod schedules onto the same pool the runtime does. Empty {} ⇒ no selector; malformed JSON is fatal at spawn (#673)",
       "targets": [
         "helm"
       ]
@@ -207,6 +207,174 @@
       "targets": [
         "helm"
       ]
+    },
+    {
+      "key": "RUNTIME_BOT_CPU_GOOGLE_MEET",
+      "class": "defaulted",
+      "default": "(unset: a google_meet bot takes RUNTIME_BOT_CPU)",
+      "description": "k8s backend: RUNTIME_BOT_CPU for a meeting-bot spawn whose WorkloadSpec resourceClass is google_meet (meeting-api sends its platform when VEXA_BOT_RESOURCES_BY_PLATFORM is on). Each key falls back on its own to RUNTIME_BOT_CPU, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
+      "targets": []
+    },
+    {
+      "key": "RUNTIME_BOT_CPU_LIMIT_GOOGLE_MEET",
+      "class": "defaulted",
+      "default": "(unset: a google_meet bot takes RUNTIME_BOT_CPU_LIMIT)",
+      "description": "k8s backend: RUNTIME_BOT_CPU_LIMIT for a meeting-bot spawn whose WorkloadSpec resourceClass is google_meet (meeting-api sends its platform when VEXA_BOT_RESOURCES_BY_PLATFORM is on). Each key falls back on its own to RUNTIME_BOT_CPU_LIMIT, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
+      "targets": []
+    },
+    {
+      "key": "RUNTIME_BOT_MEMORY_MB_GOOGLE_MEET",
+      "class": "defaulted",
+      "default": "(unset: a google_meet bot takes RUNTIME_BOT_MEMORY_MB)",
+      "description": "k8s backend: RUNTIME_BOT_MEMORY_MB for a meeting-bot spawn whose WorkloadSpec resourceClass is google_meet (meeting-api sends its platform when VEXA_BOT_RESOURCES_BY_PLATFORM is on). Each key falls back on its own to RUNTIME_BOT_MEMORY_MB, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
+      "targets": []
+    },
+    {
+      "key": "RUNTIME_BOT_CPU_TEAMS",
+      "class": "defaulted",
+      "default": "(unset: a teams bot takes RUNTIME_BOT_CPU)",
+      "description": "k8s backend: RUNTIME_BOT_CPU for a meeting-bot spawn whose WorkloadSpec resourceClass is teams (meeting-api sends its platform when VEXA_BOT_RESOURCES_BY_PLATFORM is on). Each key falls back on its own to RUNTIME_BOT_CPU, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
+      "targets": []
+    },
+    {
+      "key": "RUNTIME_BOT_CPU_LIMIT_TEAMS",
+      "class": "defaulted",
+      "default": "(unset: a teams bot takes RUNTIME_BOT_CPU_LIMIT)",
+      "description": "k8s backend: RUNTIME_BOT_CPU_LIMIT for a meeting-bot spawn whose WorkloadSpec resourceClass is teams (meeting-api sends its platform when VEXA_BOT_RESOURCES_BY_PLATFORM is on). Each key falls back on its own to RUNTIME_BOT_CPU_LIMIT, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
+      "targets": []
+    },
+    {
+      "key": "RUNTIME_BOT_MEMORY_MB_TEAMS",
+      "class": "defaulted",
+      "default": "(unset: a teams bot takes RUNTIME_BOT_MEMORY_MB)",
+      "description": "k8s backend: RUNTIME_BOT_MEMORY_MB for a meeting-bot spawn whose WorkloadSpec resourceClass is teams (meeting-api sends its platform when VEXA_BOT_RESOURCES_BY_PLATFORM is on). Each key falls back on its own to RUNTIME_BOT_MEMORY_MB, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
+      "targets": []
+    },
+    {
+      "key": "RUNTIME_BOT_CPU_ZOOM",
+      "class": "defaulted",
+      "default": "(unset: a zoom bot takes RUNTIME_BOT_CPU)",
+      "description": "k8s backend: RUNTIME_BOT_CPU for a meeting-bot spawn whose WorkloadSpec resourceClass is zoom (meeting-api sends its platform when VEXA_BOT_RESOURCES_BY_PLATFORM is on). Each key falls back on its own to RUNTIME_BOT_CPU, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
+      "targets": []
+    },
+    {
+      "key": "RUNTIME_BOT_CPU_LIMIT_ZOOM",
+      "class": "defaulted",
+      "default": "(unset: a zoom bot takes RUNTIME_BOT_CPU_LIMIT)",
+      "description": "k8s backend: RUNTIME_BOT_CPU_LIMIT for a meeting-bot spawn whose WorkloadSpec resourceClass is zoom (meeting-api sends its platform when VEXA_BOT_RESOURCES_BY_PLATFORM is on). Each key falls back on its own to RUNTIME_BOT_CPU_LIMIT, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
+      "targets": []
+    },
+    {
+      "key": "RUNTIME_BOT_MEMORY_MB_ZOOM",
+      "class": "defaulted",
+      "default": "(unset: a zoom bot takes RUNTIME_BOT_MEMORY_MB)",
+      "description": "k8s backend: RUNTIME_BOT_MEMORY_MB for a meeting-bot spawn whose WorkloadSpec resourceClass is zoom (meeting-api sends its platform when VEXA_BOT_RESOURCES_BY_PLATFORM is on). Each key falls back on its own to RUNTIME_BOT_MEMORY_MB, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
+      "targets": []
+    },
+    {
+      "key": "RUNTIME_BOT_CPU_TEST_ROOM_GOOGLE_MEET",
+      "class": "defaulted",
+      "default": "(unset: a test_room_google_meet bot takes RUNTIME_BOT_CPU)",
+      "description": "k8s backend: RUNTIME_BOT_CPU for a meeting-bot spawn whose WorkloadSpec resourceClass is test_room_google_meet (meeting-api names it only for the user VEXA_TEST_ROOM_USER_ID names). Each key falls back on its own to RUNTIME_BOT_CPU, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
+      "targets": []
+    },
+    {
+      "key": "RUNTIME_BOT_CPU_LIMIT_TEST_ROOM_GOOGLE_MEET",
+      "class": "defaulted",
+      "default": "(unset: a test_room_google_meet bot takes RUNTIME_BOT_CPU_LIMIT)",
+      "description": "k8s backend: RUNTIME_BOT_CPU_LIMIT for a meeting-bot spawn whose WorkloadSpec resourceClass is test_room_google_meet (meeting-api names it only for the user VEXA_TEST_ROOM_USER_ID names). Each key falls back on its own to RUNTIME_BOT_CPU_LIMIT, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
+      "targets": []
+    },
+    {
+      "key": "RUNTIME_BOT_MEMORY_MB_TEST_ROOM_GOOGLE_MEET",
+      "class": "defaulted",
+      "default": "(unset: a test_room_google_meet bot takes RUNTIME_BOT_MEMORY_MB)",
+      "description": "k8s backend: RUNTIME_BOT_MEMORY_MB for a meeting-bot spawn whose WorkloadSpec resourceClass is test_room_google_meet (meeting-api names it only for the user VEXA_TEST_ROOM_USER_ID names). Each key falls back on its own to RUNTIME_BOT_MEMORY_MB, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
+      "targets": []
+    },
+    {
+      "key": "RUNTIME_BOT_CPU_TEST_ROOM_TEAMS",
+      "class": "defaulted",
+      "default": "(unset: a test_room_teams bot takes RUNTIME_BOT_CPU)",
+      "description": "k8s backend: RUNTIME_BOT_CPU for a meeting-bot spawn whose WorkloadSpec resourceClass is test_room_teams (meeting-api names it only for the user VEXA_TEST_ROOM_USER_ID names). Each key falls back on its own to RUNTIME_BOT_CPU, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
+      "targets": []
+    },
+    {
+      "key": "RUNTIME_BOT_CPU_LIMIT_TEST_ROOM_TEAMS",
+      "class": "defaulted",
+      "default": "(unset: a test_room_teams bot takes RUNTIME_BOT_CPU_LIMIT)",
+      "description": "k8s backend: RUNTIME_BOT_CPU_LIMIT for a meeting-bot spawn whose WorkloadSpec resourceClass is test_room_teams (meeting-api names it only for the user VEXA_TEST_ROOM_USER_ID names). Each key falls back on its own to RUNTIME_BOT_CPU_LIMIT, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
+      "targets": []
+    },
+    {
+      "key": "RUNTIME_BOT_MEMORY_MB_TEST_ROOM_TEAMS",
+      "class": "defaulted",
+      "default": "(unset: a test_room_teams bot takes RUNTIME_BOT_MEMORY_MB)",
+      "description": "k8s backend: RUNTIME_BOT_MEMORY_MB for a meeting-bot spawn whose WorkloadSpec resourceClass is test_room_teams (meeting-api names it only for the user VEXA_TEST_ROOM_USER_ID names). Each key falls back on its own to RUNTIME_BOT_MEMORY_MB, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
+      "targets": []
+    },
+    {
+      "key": "RUNTIME_BOT_CPU_TEST_ROOM_ZOOM",
+      "class": "defaulted",
+      "default": "(unset: a test_room_zoom bot takes RUNTIME_BOT_CPU)",
+      "description": "k8s backend: RUNTIME_BOT_CPU for a meeting-bot spawn whose WorkloadSpec resourceClass is test_room_zoom (meeting-api names it only for the user VEXA_TEST_ROOM_USER_ID names). Each key falls back on its own to RUNTIME_BOT_CPU, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
+      "targets": []
+    },
+    {
+      "key": "RUNTIME_BOT_CPU_LIMIT_TEST_ROOM_ZOOM",
+      "class": "defaulted",
+      "default": "(unset: a test_room_zoom bot takes RUNTIME_BOT_CPU_LIMIT)",
+      "description": "k8s backend: RUNTIME_BOT_CPU_LIMIT for a meeting-bot spawn whose WorkloadSpec resourceClass is test_room_zoom (meeting-api names it only for the user VEXA_TEST_ROOM_USER_ID names). Each key falls back on its own to RUNTIME_BOT_CPU_LIMIT, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
+      "targets": []
+    },
+    {
+      "key": "RUNTIME_BOT_MEMORY_MB_TEST_ROOM_ZOOM",
+      "class": "defaulted",
+      "default": "(unset: a test_room_zoom bot takes RUNTIME_BOT_MEMORY_MB)",
+      "description": "k8s backend: RUNTIME_BOT_MEMORY_MB for a meeting-bot spawn whose WorkloadSpec resourceClass is test_room_zoom (meeting-api names it only for the user VEXA_TEST_ROOM_USER_ID names). Each key falls back on its own to RUNTIME_BOT_MEMORY_MB, and the result is held to the same rules, fatal at boot (a CPU limit below its request, a non-numeric value)",
+      "targets": []
+    },
+    {
+      "key": "RUNTIME_K8S_TEST_ROOM_BOT_NODE_SELECTOR",
+      "class": "defaulted",
+      "default": "(unset: a test-room bot Pod takes the meeting-bot node selector)",
+      "description": "k8s backend: a JSON object; the nodeSelector of every Pod whose spawn's resourceClass is test_room_*, replacing the profile's and the runtime-wide one for those Pods only. Validated at boot. No other Pod is affected",
+      "targets": []
+    },
+    {
+      "key": "RUNTIME_K8S_TEST_ROOM_BOT_TOLERATIONS",
+      "class": "defaulted",
+      "default": "(unset: a test-room bot Pod takes the meeting-bot tolerations)",
+      "description": "k8s backend: a JSON array; the tolerations of every Pod whose spawn's resourceClass is test_room_*, replacing the profile's and the runtime-wide ones for those Pods only. Validated at boot by the same rules; refused without RUNTIME_K8S_TEST_ROOM_BOT_NODE_SELECTOR. No other Pod is affected",
+      "targets": []
+    },
+    {
+      "key": "RUNTIME_K8S_TEST_ROOM_PACKING_WEIGHT",
+      "class": "defaulted",
+      "default": "(unset or 0: off)",
+      "description": "k8s backend: an integer 1-100; every test_room_* bot Pod prefers a node that already runs test-room bot Pods (a preferred podAffinity on vexa.role=bot and vexa.ai/test-room=true, topologyKey kubernetes.io/hostname). A Pod with avoidNodes gets no such term. Validated at boot. No other Pod is affected",
+      "targets": []
+    },
+    {
+      "key": "RUNTIME_K8S_BOT_PACKING_WEIGHT",
+      "class": "defaulted",
+      "default": "(unset or 0: off)",
+      "description": "k8s backend: an integer 1-100; every meeting-bot Pod prefers the node that already runs the most meeting-bot Pods (a preferred podAffinity on vexa.role=bot, topologyKey kubernetes.io/hostname), so busy nodes fill first and emptier ones can empty out. A Pod with avoidNodes, and a test_room_* Pod (which packs by RUNTIME_K8S_TEST_ROOM_PACKING_WEIGHT), gets no such term. Validated at boot. Agent workers are not affected",
+      "targets": []
+    },
+    {
+      "key": "RUNTIME_K8S_BOT_DRAIN_WEIGHT",
+      "class": "defaulted",
+      "default": "(unset or 0: off)",
+      "description": "k8s backend: an integer 1-100; every meeting-bot Pod prefers nodes that do not carry the node label RUNTIME_K8S_BOT_DRAIN_LABEL (a preferred nodeAffinity, operator DoesNotExist). Soft: a Pod still lands on a marked node when nothing else fits, and running Pods are never moved. Validated at boot. Agent workers are not affected",
+      "targets": []
+    },
+    {
+      "key": "RUNTIME_K8S_BOT_DRAIN_LABEL",
+      "class": "defaulted",
+      "default": "vexa.ai/bot-drain",
+      "description": "k8s backend: the node label key that marks a node new meeting bots should avoid when RUNTIME_K8S_BOT_DRAIN_WEIGHT is set. A label key; a malformed one is fatal at boot",
+      "targets": []
     },
     {
       "key": "RUNTIME_AGENT_WORKER_CPU",
@@ -375,6 +543,13 @@
       "description": "the meeting-bot image the `meeting-bot` profile spawns (vexaai/vexa-bot:v012)"
     },
     {
+      "key": "SIGNED_IN_BROWSER_IMAGE",
+      "class": "defaulted",
+      "default": "(unset: no meeting-bot-signed-in profile; every bot runs BROWSER_IMAGE)",
+      "targets": [],
+      "description": "the image of the meeting-bot-signed-in profile (profiles.py): the bot a company bot account signs in as, and the browser session it is signed in through. Unset, that profile does not exist and meeting-api never asks for it (VEXA_SIGNED_IN_BOT_PROFILE unset)."
+    },
+    {
       "key": "BOT_ALONE_SILENCE_WINDOW_MS",
       "class": "defaulted",
       "default": "600000",
@@ -478,6 +653,39 @@
       "class": "defaulted",
       "default": "10",
       "description": "show fast, then reconfirm: spawned bots show each window at once as a draft and replace a speaker's drafts with one segment transcribed again with context when the speaker pauses or this many seconds accumulate; 0 turns reconfirmation off; forwarded to spawned bots",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
+      "key": "VEXA_GOOGLE_JOIN_MAX_KNOCKS",
+      "class": "defaulted",
+      "default": "(unset \u2014 bot default 10)",
+      "description": "Google Meet: knocks per join when Meet refuses the knock (integer 1..20; invalid \u2192 10); forwarded to spawned bots",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
+      "key": "VEXA_GOOGLE_REKNOCK_BACKOFF_MS",
+      "class": "defaulted",
+      "default": "(unset \u2014 no extra wait)",
+      "description": "Google Meet: comma-separated extra wait in ms before knocks 2..n, last value repeats (each 0..120000, total <= 600000; invalid \u2192 none); forwarded to spawned bots",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
+      "key": "VEXA_GOOGLE_REKNOCK_WIPE",
+      "class": "defaulted",
+      "default": "(unset \u2014 off)",
+      "description": "Google Meet: 1 or true wipes the anonymous guest's Google cookies and storage before a re-knock; forwarded to spawned bots",
       "targets": [
         "compose",
         "helm",
@@ -718,6 +926,20 @@
       "class": "defaulted",
       "default": "<tempdir>/vexa-workloads (a root runtime: /var/lib/vexa-runtime/logs)",
       "description": "process-backend workload log dir — per-workload stdout/stderr capture (the process analog of docker logs); under a root runtime it must be root's own (made 0700, files 0600); fail-open to DEVNULL if unusable",
+      "targets": []
+    },
+    {
+      "key": "KUBERNETES_SERVICE_HOST",
+      "class": "defaulted",
+      "default": "",
+      "description": "the API server's address, set by the kubelet in every Pod; read only by the k8s backend, which refuses to start without it",
+      "targets": []
+    },
+    {
+      "key": "KUBERNETES_SERVICE_PORT",
+      "class": "defaulted",
+      "default": "443",
+      "description": "the API server's port, set by the kubelet in every Pod; read only by the k8s backend",
       "targets": []
     }
   ],

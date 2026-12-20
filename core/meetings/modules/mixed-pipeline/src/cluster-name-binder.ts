@@ -41,14 +41,19 @@ const KIND_LAG_MS: Record<HintKind, number> = {
   'dom-outline': 200,
 };
 
+const envNumber = (name: string, fallback: number): number => {
+  const raw = typeof process !== 'undefined' ? process.env?.[name] : undefined;
+  const n = raw !== undefined ? Number(raw) : NaN;
+  return Number.isFinite(n) ? n : fallback;
+};
 /** How long an OPEN hint turn (no successor / no explicit end) stays valid past
  *  its start. The capture layer re-asserts the active speaker every ~2s (the Zoom/
  *  Teams heartbeat), so a speaker who is STILL talking keeps refreshing this window;
  *  one who STOPPED decays after this grace and no longer out-votes the new speaker.
  *  Must exceed the heartbeat interval (tolerate a missed beat) — 2× = 4s. This is
  *  what gives a NEW active speaker priority over the previous one's lingering hint. */
-const OPEN_TURN_GRACE_MS = 4000;
-const DEFAULT_MATCH_TOLERANCE_MS = 2500;
+const OPEN_TURN_GRACE_MS = envNumber('VEXA_OPEN_TURN_GRACE_MS', 4000);
+const DEFAULT_MATCH_TOLERANCE_MS = envNumber('VEXA_MATCH_TOLERANCE_MS', 2500);
 /** Overlap difference (ms) within which two candidate names count as a "tie" and
  *  recency decides — prevents a previous speaker's still-open hint turn from
  *  out-voting the current speaker before the latter's own hint has accumulated. */
@@ -56,12 +61,7 @@ const RECENCY_TIE_MS = 1000;
 const DEFAULT_HINT_LOG_LIMIT = 2000;
 /** Vote-count lead a challenger name needs over the cluster's current name to
  *  flip it — hysteresis against hint flicker (continuous re-resolve). */
-const NAME_SWITCH_MARGIN = 2;
-const envNumber = (name: string, fallback: number): number => {
-  const raw = typeof process !== 'undefined' ? process.env?.[name] : undefined;
-  const n = raw !== undefined ? Number(raw) : NaN;
-  return Number.isFinite(n) ? n : fallback;
-};
+const NAME_SWITCH_MARGIN = envNumber('VEXA_NAME_SWITCH_MARGIN', 2);
 /** A hint must cover enough of the actual commit span before it is allowed to
  *  name a turn. The ±match tolerance decides which hint turns are candidates,
  *  but support is measured mostly inside the speech span so a stale/incorrect UI

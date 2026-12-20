@@ -1,0 +1,28 @@
+{
+  "settings": {
+    "names": {
+      "claimMinShare": 0.7
+    }
+  },
+  "problems": [
+    "settings.mixed.turnMaxMs=90000: out of bounds"
+  ],
+  "join": {
+    "source": "bundle",
+    "version": "join-7",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "key_id": "hot-2026-12",
+    "load_ms": 210
+  },
+  "capture": {
+    "source": "image",
+    "version": "image",
+    "requested": {
+      "version": "capture-3",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "fallback": "download_failed",
+    "fallback_detail": "HTTP 403",
+    "load_ms": 90
+  }
+}

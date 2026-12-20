@@ -96,7 +96,15 @@ export type GmeetCompatibleSubmissionTrigger =
   | 'input-gap'
   | 'deferred-final';
 
+/** The window values one language may have of its own. */
+export type WindowTuning = Partial<Pick<GmeetCompatibleBufferConfig, 'minAudioDuration' | 'submitInterval' | 'confirmThreshold' | 'maxBufferDuration' | 'idleTimeoutSec'>>;
+
 export interface GmeetCompatibleBufferConfig {
+  /** Window values per language (a code such as `en`); what a language does not name is the value above.
+   *  They apply from the moment the language is known. Default: none, every language runs the same. */
+  byLanguage?: Record<string, WindowTuning>;
+  /** The language the meeting is set to, read live; undefined while it is detected. */
+  language?: () => string | undefined;
   /** Minimum unconfirmed audio before submission (seconds). Default: 2 */
   minAudioDuration?: number;
   /** Interval between submissions (seconds). Default: 2 */
@@ -147,11 +155,12 @@ export function rms(samples: Float32Array): number {
 export class GmeetCompatibleBuffer {
   private buffers: Map<string, SpeakerBuffer> = new Map();
   private timers: Map<string, ReturnType<typeof setInterval>> = new Map();
-  private minAudioDuration: number;
-  private submitInterval: number;
-  private confirmThreshold: number;
-  private maxBufferDuration: number;
-  private idleTimeoutSec: number;
+  private tuning: Required<WindowTuning>;
+  private languageTuning = new Map<string, Required<WindowTuning>>();
+  private language: (() => string | undefined) | undefined;
+  /** The language last heard from anyone: what a stream starts with until its own is known. */
+  private heardLanguage: string | undefined;
+  private timerMs: Map<string, number> = new Map();
   private sampleRate: number;
   private silenceRmsThreshold: number;
   private publishTrailingDraftAfterPrefix: boolean;
@@ -183,11 +192,15 @@ export class GmeetCompatibleBuffer {
   onSegmentPending: ((speakerId: string, speakerName: string, text: string, bufferStartMs: number, language?: string) => void) | null = null;
 
   constructor(config?: GmeetCompatibleBufferConfig) {
-    this.minAudioDuration = config?.minAudioDuration ?? 2;
-    this.submitInterval = config?.submitInterval ?? 2;
-    this.confirmThreshold = config?.confirmThreshold ?? 2;
-    this.maxBufferDuration = config?.maxBufferDuration ?? 30;
-    this.idleTimeoutSec = config?.idleTimeoutSec ?? 15;
+    this.tuning = {
+      minAudioDuration: config?.minAudioDuration ?? 2,
+      submitInterval: config?.submitInterval ?? 2,
+      confirmThreshold: config?.confirmThreshold ?? 2,
+      maxBufferDuration: config?.maxBufferDuration ?? 30,
+      idleTimeoutSec: config?.idleTimeoutSec ?? 15,
+    };
+    for (const [code, own] of Object.entries(config?.byLanguage ?? {})) this.languageTuning.set(code, { ...this.tuning, ...own });
+    this.language = config?.language;
     this.sampleRate = config?.sampleRate ?? 16000;
     this.silenceRmsThreshold = config?.silenceRmsThreshold ?? 0.0025;
     this.publishTrailingDraftAfterPrefix = config?.publishTrailingDraftAfterPrefix ?? false;
@@ -196,6 +209,24 @@ export class GmeetCompatibleBuffer {
     this.now = config?.now ?? Date.now;
     this.log = config?.logger ?? (() => undefined);
     this.isHallucination = config?.isHallucination ?? ((text) => !text?.trim());
+  }
+
+  /** The values this stream runs with now: its language's, else everyone's. */
+  private tuningOf(buffer: SpeakerBuffer): Required<WindowTuning> {
+    if (!this.languageTuning.size) return this.tuning;
+    const code = (this.language?.() ?? buffer.lastLanguage ?? this.heardLanguage ?? '').toLowerCase().split('-')[0];
+    return this.languageTuning.get(code) ?? this.tuning;
+  }
+
+  /** (Re)start a stream's submission timer when its interval is not the one it runs at. */
+  private armTimer(buffer: SpeakerBuffer): void {
+    const { speakerId } = buffer;
+    const ms = this.tuningOf(buffer).submitInterval * 1000;
+    if (this.timerMs.get(speakerId) === ms) return;
+    const running = this.timers.get(speakerId);
+    if (running) clearInterval(running);
+    this.timers.set(speakerId, setInterval(() => this.trySubmit(speakerId), ms));
+    this.timerMs.set(speakerId, ms);
   }
 
   addSpeaker(speakerId: string, speakerName: string): void {
@@ -208,7 +239,7 @@ export class GmeetCompatibleBuffer {
       chunks: [],
       totalSamples: 0,
       confirmedSamples: 0,
-      nextManualSubmitAtMs: now + this.submitInterval * 1000,
+      nextManualSubmitAtMs: now,
       lastTranscript: '',
       confirmCount: 0,
       lastWords: [],
@@ -226,9 +257,10 @@ export class GmeetCompatibleBuffer {
       pendingDraftStartMs: now,
     });
 
+    const added = this.buffers.get(speakerId)!;
+    added.nextManualSubmitAtMs = now + this.tuningOf(added).submitInterval * 1000;
     if (this.scheduleSubmissions) {
-      const timer = setInterval(() => this.trySubmit(speakerId), this.submitInterval * 1000);
-      this.timers.set(speakerId, timer);
+      this.armTimer(added);
     }
 
     this.log(`[SpeakerStreams] Added speaker "${speakerName}" (${speakerId})`);
@@ -322,7 +354,10 @@ export class GmeetCompatibleBuffer {
 
     // The window's language (STT-detected, or the forced code the service echoes back). Stamped
     // now — before any emit path below — so the very confirm this result triggers carries it.
-    if (language) buffer.lastLanguage = language;
+    if (language) {
+      buffer.lastLanguage = this.heardLanguage = language;
+      if (this.scheduleSubmissions) this.armTimer(buffer);
+    }
 
     // Segmentation closed this buffer while this request was in flight: the
     // text covers the pre-trim window (may include the next segment's audio).
@@ -464,7 +499,7 @@ export class GmeetCompatibleBuffer {
       buffer.confirmCount = 1;
     }
 
-    if (buffer.confirmCount >= this.confirmThreshold) {
+    if (buffer.confirmCount >= this.tuningOf(buffer).confirmThreshold) {
       // CONFIRMED — emit and advance offset to Whisper's segment boundary.
       this.emitSegment(buffer, trimmed);
       this.advanceOffset(buffer, segmentEndSec);
@@ -483,6 +518,7 @@ export class GmeetCompatibleBuffer {
     const timer = this.timers.get(speakerId);
     if (timer) clearInterval(timer);
     this.timers.delete(speakerId);
+    this.timerMs.delete(speakerId);
 
     const buffer = this.buffers.get(speakerId);
     if (buffer) {
@@ -539,9 +575,9 @@ export class GmeetCompatibleBuffer {
     const buffer = this.buffers.get(speakerId);
     if (!buffer || buffer.inFlight) return false;
     if (!force && this.now() < buffer.nextManualSubmitAtMs) return false;
-    if (!force && this.unconfirmedSamples(buffer) / this.sampleRate < this.minAudioDuration) return false;
+    if (!force && this.unconfirmedSamples(buffer) / this.sampleRate < this.tuningOf(buffer).minAudioDuration) return false;
     const requested = await this.submitBuffer(buffer, force ? 'forced' : 'manual');
-    if (requested) buffer.nextManualSubmitAtMs = this.now() + this.submitInterval * 1000;
+    if (requested) buffer.nextManualSubmitAtMs = this.now() + this.tuningOf(buffer).submitInterval * 1000;
     return requested;
   }
 
@@ -667,7 +703,7 @@ export class GmeetCompatibleBuffer {
     const idleMs = this.now() - buffer.lastAudioTimestamp;
 
     // Idle timeout
-    if (idleMs > this.idleTimeoutSec * 1000 && this.unconfirmedSamples(buffer) > 0) {
+    if (idleMs > this.tuningOf(buffer).idleTimeoutSec * 1000 && this.unconfirmedSamples(buffer) > 0) {
       if (!buffer.idleSubmitted) {
         buffer.idleSubmitted = true;
         this.log(`[SpeakerStreams] Idle submit for "${buffer.speakerName}" (${(idleMs/1000).toFixed(1)}s idle, final submission)`);
@@ -686,12 +722,12 @@ export class GmeetCompatibleBuffer {
     }
 
     // Buffer too large — force-flush or trim
-    if (totalSec > this.maxBufferDuration) {
+    if (totalSec > this.tuningOf(buffer).maxBufferDuration) {
       if (buffer.confirmedSamples === 0) {
         // Nothing confirmed — confirmation never triggered. Force-flush whatever
         // transcript we have to prevent monolith segments (e.g. 120s+ buffer).
         if (buffer.lastTranscript) {
-          this.log(`[SpeakerStreams] Hard cap force-flush for "${buffer.speakerName}" (${totalSec.toFixed(1)}s > ${this.maxBufferDuration}s, no confirmation)`);
+          this.log(`[SpeakerStreams] Hard cap force-flush for "${buffer.speakerName}" (${totalSec.toFixed(1)}s > ${this.tuningOf(buffer).maxBufferDuration}s, no confirmation)`);
           this.emitSegment(buffer, buffer.lastTranscript);
         }
         this.fullReset(buffer);
@@ -701,7 +737,7 @@ export class GmeetCompatibleBuffer {
     }
 
     // Submit if enough unconfirmed audio
-    if (unconfirmedSec >= this.minAudioDuration) {
+    if (unconfirmedSec >= this.tuningOf(buffer).minAudioDuration) {
       await this.submitBuffer(buffer, 'interval');
     }
   }

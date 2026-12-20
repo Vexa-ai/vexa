@@ -1,0 +1,5 @@
+{
+  "//": "The Ed25519 keys this bot image accepts a hot bundle signed by (src/signed-bundle.ts): the @vexa/join module and the page capture script. A launch can never add one. Empty: every named bundle falls back to the image's own code. `bundle_urls`: the URL prefixes (scheme://host[:port]/path/) this image downloads bundles from, e.g. \"https://store.example/vexa-bot-hot/bundles/\". Empty: nothing is downloaded. A build brings its own file with `--build-context hotkeys=<dir holding keys.json>`.",
+  "keys": [],
+  "bundle_urls": []
+}

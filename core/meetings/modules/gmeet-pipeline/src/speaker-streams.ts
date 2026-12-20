@@ -159,7 +159,15 @@ interface SpeakerBuffer {
   capCutSample?: number;
 }
 
+/** The window values one language may have of its own. */
+export type WindowTuning = Partial<Pick<SpeakerStreamManagerConfig, 'minAudioDuration' | 'submitInterval' | 'confirmThreshold' | 'maxBufferDuration' | 'idleTimeoutSec' | 'minFinalAudioSec' | 'pauseFinalMs'>>;
+
 export interface SpeakerStreamManagerConfig {
+  /** Window values per language (a code such as `en`); what a language does not name is the value above.
+   *  They apply from the moment the language is known. Default: none, every language runs the same. */
+  byLanguage?: Record<string, WindowTuning>;
+  /** The language the meeting is set to, read live; undefined while it is detected. */
+  language?: () => string | undefined;
   /** Minimum unconfirmed audio before submission (seconds). Default: 2 */
   minAudioDuration?: number;
   /** Interval between submissions (seconds). Default: 2 */
@@ -268,7 +276,7 @@ export function rms(samples: Float32Array): number {
 }
 
 /** Window RMS at or above which the audio is speech, not near-silence (short answers are then real). */
-const VOICED_RMS = 0.01;
+const VOICED_RMS = Number((typeof process !== 'undefined' && process.env?.VEXA_VOICED_RMS) || 0.01);
 
 const wordKey = (w: string) => w.toLowerCase().replace(/[^\p{L}\p{N}']+/gu, '');
 
@@ -298,15 +306,15 @@ export class SpeakerStreamManager {
   static readonly MAX_DETACHED_PER_SPEAKER = 4;
   private buffers: Map<string, SpeakerBuffer> = new Map();
   private timers: Map<string, ReturnType<typeof setInterval>> = new Map();
-  private minAudioDuration: number;
-  private submitInterval: number;
-  private confirmThreshold: number;
-  private maxBufferDuration: number;
-  private idleTimeoutSec: number;
+  private tuning: Required<WindowTuning>;
+  private languageTuning = new Map<string, Required<WindowTuning>>();
+  private language: (() => string | undefined) | undefined;
+  /** The language last heard from anyone: what a stream starts with until its own is known. */
+  private heardLanguage: string | undefined;
+  private timerMs: Map<string, number> = new Map();
   private sampleRate: number;
   private silenceRmsThreshold: number;
   private callbackStampedFrames: boolean;
-  private minFinalAudioSec: number;
   private maxHeldAudioSec: number;
   private sttStallMinMs: number;
   private sttStallFactor: number;
@@ -314,7 +322,6 @@ export class SpeakerStreamManager {
   private finalRetryBaseMs: number;
   private finalRetryMaxMs: number;
   private orderHoldMs: number;
-  private pauseFinalMs: number;
   private pipelineDrafts: boolean;
   private speechGateSec: number;
   /** Per speaker: a slowly adapting noise floor (frame RMS), the baseline the speech gate measures against. */
@@ -355,15 +362,20 @@ export class SpeakerStreamManager {
   onSegmentPending: ((speakerId: string, speakerName: string, text: string, bufferStartMs: number, language?: string) => void) | null = null;
 
   constructor(config?: SpeakerStreamManagerConfig) {
-    this.minAudioDuration = config?.minAudioDuration ?? 2;
-    this.submitInterval = config?.submitInterval ?? 2;
-    this.confirmThreshold = config?.confirmThreshold ?? 2;
-    this.maxBufferDuration = config?.maxBufferDuration ?? 30;
-    this.idleTimeoutSec = config?.idleTimeoutSec ?? 15;
+    this.tuning = {
+      minAudioDuration: config?.minAudioDuration ?? 2,
+      submitInterval: config?.submitInterval ?? 2,
+      confirmThreshold: config?.confirmThreshold ?? 2,
+      maxBufferDuration: config?.maxBufferDuration ?? 30,
+      idleTimeoutSec: config?.idleTimeoutSec ?? 15,
+      minFinalAudioSec: config?.minFinalAudioSec ?? 1,
+      pauseFinalMs: config?.pauseFinalMs ?? 0,
+    };
+    for (const [code, own] of Object.entries(config?.byLanguage ?? {})) this.languageTuning.set(code, { ...this.tuning, ...own });
+    this.language = config?.language;
     this.sampleRate = config?.sampleRate ?? 16000;
     this.silenceRmsThreshold = config?.silenceRmsThreshold ?? 0.0025;
     this.callbackStampedFrames = config?.callbackStampedFrames ?? false;
-    this.minFinalAudioSec = config?.minFinalAudioSec ?? 1;
     this.maxHeldAudioSec = config?.maxHeldAudioSec ?? 300;
     this.sttStallMinMs = config?.sttStallMinMs ?? 10_000;
     this.sttStallFactor = config?.sttStallFactor ?? 2;
@@ -371,7 +383,6 @@ export class SpeakerStreamManager {
     this.finalRetryBaseMs = config?.finalRetryBaseMs ?? 5000;
     this.finalRetryMaxMs = config?.finalRetryMaxMs ?? 60_000;
     this.orderHoldMs = config?.orderHoldMs ?? 120_000;
-    this.pauseFinalMs = config?.pauseFinalMs ?? 0;
     this.pipelineDrafts = config?.pipelineDrafts ?? false;
     this.speechGateSec = config?.speechGateSec ?? 0.25;
     this.sttPressure = config?.sttPressure;
@@ -449,6 +460,24 @@ export class SpeakerStreamManager {
     return true;
   }
 
+  /** The values this stream runs with now: its language's, else everyone's. */
+  private tuningOf(buffer: SpeakerBuffer): Required<WindowTuning> {
+    if (!this.languageTuning.size) return this.tuning;
+    const code = (this.language?.() ?? buffer.lastLanguage ?? this.heardLanguage ?? '').toLowerCase().split('-')[0];
+    return this.languageTuning.get(code) ?? this.tuning;
+  }
+
+  /** (Re)start a stream's submission timer when its interval is not the one it runs at. */
+  private armTimer(buffer: SpeakerBuffer): void {
+    const { speakerId } = buffer;
+    const ms = this.tuningOf(buffer).submitInterval * 1000;
+    if (this.timerMs.get(speakerId) === ms) return;
+    const running = this.timers.get(speakerId);
+    if (running) clearInterval(running);
+    this.timers.set(speakerId, setInterval(() => this.trySubmit(speakerId), ms));
+    this.timerMs.set(speakerId, ms);
+  }
+
   addSpeaker(speakerId: string, speakerName: string, orderGroup?: string): void {
     if (this.buffers.has(speakerId)) return;
 
@@ -492,8 +521,7 @@ export class SpeakerStreamManager {
     this.buffers.set(speakerId, fresh);
     this.routes.set(routeKey, fresh);
 
-    const timer = setInterval(() => this.trySubmit(speakerId), this.submitInterval * 1000);
-    this.timers.set(speakerId, timer);
+    this.armTimer(fresh);
 
     log(`[SpeakerStreams] Added speaker "${speakerName}" (${speakerId})`);
   }
@@ -595,7 +623,7 @@ export class SpeakerStreamManager {
     if (atMs !== undefined) buffer.lastFedEndMs = atMs + (audioData.length / this.sampleRate) * 1000;
     buffer.lastAudioTimestamp = Date.now();
     buffer.idleSubmitted = false;
-    if (this.pauseFinalMs > 0) {
+    if (this.tuningOf(buffer).pauseFinalMs > 0) {
       if (rms(audioData) >= this.silenceRmsThreshold) { buffer.quietSinceMs = undefined; buffer.voicedSinceFinal = true; }
       else if (buffer.quietSinceMs === undefined) buffer.quietSinceMs = atMs ?? Date.now();
     }
@@ -631,7 +659,11 @@ export class SpeakerStreamManager {
 
     // The window's language (STT-detected, or the forced code the service echoes back). Stamped
     // now — before any emit path below — so the very confirm this result triggers carries it.
-    if (language) buffer.lastLanguage = language;
+    if (language) {
+      buffer.lastLanguage = this.heardLanguage = language;
+      const live = this.buffers.get(buffer.speakerId);
+      if (live) this.armTimer(live);
+    }
 
     // Segmentation closed this buffer while this request was in flight: the
     // text covers the pre-trim window (may include the next segment's audio).
@@ -769,7 +801,7 @@ export class SpeakerStreamManager {
     }
     buffer.lastTranscriptEndSample = buffer.submittedEndSample;
 
-    if (buffer.confirmCount >= this.confirmThreshold) {
+    if (buffer.confirmCount >= this.tuningOf(buffer).confirmThreshold) {
       // CONFIRMED — emit and advance offset to Whisper's segment boundary.
       this.emitSegment(buffer, trimmed);
       this.advanceOffset(buffer, segmentEndSec);
@@ -788,6 +820,7 @@ export class SpeakerStreamManager {
     const timer = this.timers.get(speakerId);
     if (timer) clearInterval(timer);
     this.timers.delete(speakerId);
+    this.timerMs.delete(speakerId);
 
     const buffer = this.buffers.get(speakerId);
     if (buffer) {
@@ -974,9 +1007,9 @@ export class SpeakerStreamManager {
     // Only a stretch that is short AS A WHOLE is skipped: the sub-second tail of a longer turn (left
     // after its confirmed prefix) is real speech with context and is always sent.
     const stretch = buffer.absBase + buffer.totalSamples;
-    if (stretch / this.sampleRate < this.minFinalAudioSec) {
+    if (stretch / this.sampleRate < this.tuningOf(buffer).minFinalAudioSec) {
       log(`[SpeakerStreams] [SHORT-SKIP] "${buffer.speakerName}" ${(held / this.sampleRate).toFixed(1)}s final window (${why}) ` +
-          `under ${this.minFinalAudioSec}s — not submitting (sub-second fragments only produce filtered phrases)`);
+          `under ${this.tuningOf(buffer).minFinalAudioSec}s — not submitting (sub-second fragments only produce filtered phrases)`);
       if (buffer.lastTranscript) this.emitSegment(buffer, buffer.lastTranscript);
       this.finalizePendingDraft(buffer);
       this.fullReset(buffer, buffer.lastTranscript ? 'transcribed' : 'short');
@@ -1087,7 +1120,7 @@ export class SpeakerStreamManager {
 
   private ensureSweep(): void {
     if (this.sweepTimer) return;
-    this.sweepTimer = setInterval(() => this.sweep(), Math.max(50, this.submitInterval * 1000));
+    this.sweepTimer = setInterval(() => this.sweep(), Math.max(50, this.tuning.submitInterval * 1000));
     (this.sweepTimer as { unref?: () => void }).unref?.();
   }
 
@@ -1272,10 +1305,11 @@ export class SpeakerStreamManager {
   private async trySubmit(speakerId: string): Promise<void> {
     const buffer = this.buffers.get(speakerId);
     if (!buffer) return;
+    const tuning = this.tuningOf(buffer);
     // End of utterance: quiet for pauseFinalMs after speech → send what was said once, as a final.
-    if (this.pauseFinalMs > 0 && buffer.voicedSinceFinal && buffer.quietSinceMs !== undefined && !buffer.idleSubmitted
-        && (buffer.lastFedEndMs ?? Date.now()) - buffer.quietSinceMs >= this.pauseFinalMs
-        && this.unconfirmedSamples(buffer) >= this.minFinalAudioSec * this.sampleRate) {
+    if (tuning.pauseFinalMs > 0 && buffer.voicedSinceFinal && buffer.quietSinceMs !== undefined && !buffer.idleSubmitted
+        && (buffer.lastFedEndMs ?? Date.now()) - buffer.quietSinceMs >= tuning.pauseFinalMs
+        && this.unconfirmedSamples(buffer) >= tuning.minFinalAudioSec * this.sampleRate) {
       const detachedNow = [...this.routes.values()].filter((b) => b.retired && b.speakerId === speakerId).length;
       if (detachedNow < SpeakerStreamManager.MAX_DETACHED_PER_SPEAKER) {
         buffer.voicedSinceFinal = false;
@@ -1288,7 +1322,7 @@ export class SpeakerStreamManager {
     // Behind: the audio waiting has outgrown one request's window (a request is in flight, or a long
     // one just answered). Split the oldest window off and send it on its own, so no request carries
     // more than maxBufferDuration and several windows are transcribed at once.
-    const cap = Math.floor(this.maxBufferDuration * this.sampleRate);
+    const cap = Math.floor(tuning.maxBufferDuration * this.sampleRate);
     // At the cap with nothing in flight the hard-cap path below cuts the window (its tests pin that);
     // past cap + 4 s, or behind a request in flight, the oldest window is split off here instead.
     while (this.unconfirmedSamples(buffer) > cap && !buffer.idleSubmitted && !buffer.pendingFinal && buffer.capCutSample === undefined
@@ -1307,7 +1341,7 @@ export class SpeakerStreamManager {
       // Pipelined drafts: a newer window goes out beside the one in flight when audio has grown.
       if (this.pipelineDrafts && !this.sttPressure?.backingOff() && !buffer.idleSubmitted && !buffer.pendingFinal && buffer.capCutSample === undefined
           && buffer.outstanding.size < this.maxInFlight && (buffer.submittedEndSample ?? 0) < buffer.totalSamples
-          && this.unconfirmedSamples(buffer) / this.sampleRate >= this.minAudioDuration
+          && this.unconfirmedSamples(buffer) / this.sampleRate >= tuning.minAudioDuration
           && this.unconfirmedSamples(buffer) <= cap) {
         await this.submitBuffer(buffer);
       }
@@ -1319,7 +1353,7 @@ export class SpeakerStreamManager {
     const idleMs = Date.now() - buffer.lastAudioTimestamp;
 
     // Idle timeout
-    if (idleMs > this.idleTimeoutSec * 1000 && this.unconfirmedSamples(buffer) > 0) {
+    if (idleMs > tuning.idleTimeoutSec * 1000 && this.unconfirmedSamples(buffer) > 0) {
       if (!buffer.idleSubmitted) {
         log(`[SpeakerStreams] Idle submit for "${buffer.speakerName}" (${(idleMs/1000).toFixed(1)}s idle, final submission)`);
         await this.finalSubmit(buffer, 'idle');
@@ -1337,7 +1371,7 @@ export class SpeakerStreamManager {
     }
 
     // Buffer too large — force-flush or trim
-    if (totalSec > this.maxBufferDuration) {
+    if (totalSec > tuning.maxBufferDuration) {
       if (buffer.confirmedSamples === 0) {
         // A callback-stamped feeder finalizes the capped window from its own request, cut at the
         // quietest frame of its last 4 s, and keeps the audio after the cut. The force-flush below
@@ -1368,7 +1402,7 @@ export class SpeakerStreamManager {
         // Nothing confirmed — confirmation never triggered. Force-flush whatever
         // transcript we have to prevent monolith segments (e.g. 120s+ buffer).
         if (buffer.lastTranscript) {
-          log(`[SpeakerStreams] Hard cap force-flush for "${buffer.speakerName}" (${totalSec.toFixed(1)}s > ${this.maxBufferDuration}s, no confirmation)`);
+          log(`[SpeakerStreams] Hard cap force-flush for "${buffer.speakerName}" (${totalSec.toFixed(1)}s > ${tuning.maxBufferDuration}s, no confirmation)`);
           this.emitSegment(buffer, buffer.lastTranscript);
         }
         this.fullReset(buffer, buffer.lastTranscript ? 'transcribed' : 'no-speech');
@@ -1378,7 +1412,7 @@ export class SpeakerStreamManager {
     }
 
     // Submit if enough unconfirmed audio
-    if (unconfirmedSec >= this.minAudioDuration) {
+    if (unconfirmedSec >= tuning.minAudioDuration) {
       await this.submitBuffer(buffer);
     }
   }

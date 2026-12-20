@@ -37,7 +37,8 @@ const headersOk = ajv.compile({ $ref: `${schema.$id}#/$defs/Headers` });
 // Python's json.dumps of a flat object: ", " and ": " separators.
 const CLAIM_HEADERS = { sub: "x-user-id", email: "x-user-email", scopes: "x-user-scopes", limits: "x-user-limits",
   workspaces: "x-user-workspaces", writable_workspaces: "x-user-writable-workspaces", webhook_url: "x-user-webhook-url", webhook_secret: "x-user-webhook-secret",
-  webhook_events: "x-user-webhook-events", credential_class: "x-user-credential-class" };
+  webhook_events: "x-user-webhook-events", credential_class: "x-user-credential-class",
+  key_id: "x-user-key-id" };
 const pyDumps = (v) => v && typeof v === "object" && !Array.isArray(v)
   ? `{${Object.entries(v).map(([k, x]) => `${JSON.stringify(k)}: ${pyDumps(x)}`).join(", ")}}`
   : Array.isArray(v) ? `[${v.map(pyDumps).join(", ")}]` : JSON.stringify(v);

@@ -28,7 +28,8 @@ import time
 from datetime import datetime
 from typing import Any, Awaitable, Callable, Optional
 
-from ..bot_spawn.ports import WorkloadUnknown
+from ..bot_spawn.ports import WORKLOAD_LEFT, WorkloadUnknown
+from ..runtime_fault import for_log
 from .machine import dominant_completion_reason
 
 
@@ -149,6 +150,11 @@ async def _probe_bot_workload(
     return "gone", info
 
 
+#: runtime.v1's RuntimeState and StopReason.
+_WORKLOAD_STATES = ("starting", "running", "stopping", "stopped", "destroyed")
+_STOP_REASONS = ("completed", "stopped", "idle_timeout", "failed", "oom", "start_failed", "max_lifetime")
+
+
 def _workload_evidence(bot_container_id: Optional[str], info: Optional[dict]) -> str:
     """The probe's answer, rendered for the terminal transition's ``reason``. This is what replaces
     the manufactured "bot gone while {status}": a reader learns WHAT the kernel reported (state,
@@ -157,12 +163,13 @@ def _workload_evidence(bot_container_id: Optional[str], info: Optional[dict]) ->
         return "no workload recorded for this meeting"
     if not info:
         return f"workload {bot_container_id}: no runtime evidence (probe inconclusive)"
-    parts = [f"workload {bot_container_id} state={info.get('state') or 'unknown'}"]
+    # This lands on the row: the runtime's enum values and a number.
+    state, stop_reason = info.get("state"), info.get("stopReason") or info.get("stop_reason")
+    parts = [f"workload {bot_container_id} state={state if state in _WORKLOAD_STATES else 'unknown'}"]
     code = info.get("exitCode", info.get("exit_code"))
-    if code is not None:
+    if isinstance(code, int):
         parts.append(f"exitCode={code}")
-    stop_reason = info.get("stopReason") or info.get("stop_reason")
-    if stop_reason:
+    if stop_reason in _STOP_REASONS:
         parts.append(f"stopReason={stop_reason}")
     return " ".join(parts)
 
@@ -353,7 +360,9 @@ async def reconcile_stale_nonterminal_sweep(
         # incident advanced a live, capturing meeting to `completed` on exactly that 404). `stopping`
         # is exempt (a stop was requested → it converges on its grace, gated on a CONFIRMED teardown
         # below).
-        if status in _LIVENESS_GATED and bot_container_id:
+        # A bot its user stopped on its way in is meant to be gone as well: asked to die, not probed.
+        stopped_early = stop_requested and status in _PRE_ACTIVE_STATUSES
+        if status in _LIVENESS_GATED and bot_container_id and not stopped_early:
             probe, probe_info = await _probe_bot_workload(runtime, bot_container_id, log=log)
             if probe == "untracked":
                 _log_workload_untracked(meeting_id, status, bot_container_id)
@@ -453,6 +462,75 @@ async def reconcile_stale_nonterminal_sweep(
     return reconciled
 
 
+async def unstarted_sweep(repo: Any, runtime: Any = None, *, end_old: bool, log: Any,
+                          last: Optional[dict] = None) -> int:
+    """``requested`` rows with no session and no change for ``REQUESTED_STALE_S``.
+
+    They hold no seat and have no bot, and they are customers' records: they are counted in the log and
+    left alone unless ``end_old`` (``RECONCILE_END_OLD_UNSTARTED``) is on. One that names a workload is
+    ended once the runtime deleted it or does not know it, and waits while the runtime does not answer.
+    Returns how many were ended."""
+    if repo is None or not hasattr(repo, "list_unstarted"):
+        return 0
+    last = _UNSTARTED_LAST if last is None else last
+    try:
+        found = await repo.list_unstarted()
+    except Exception:
+        log.exception("unstarted-reconcile: list_unstarted failed")
+        return 0
+    if not end_old:
+        if last.get("left") != len(found):      # once a change, not once a tick
+            last["left"] = len(found)
+            log.warning("unstarted-reconcile: %d old `requested` rows with no session were left alone "
+                        "(RECONCILE_END_OLD_UNSTARTED is off)", len(found))
+        return 0
+    ended = 0
+    for meeting_id, workload in found:
+        try:
+            if workload and runtime is not None:
+                try:
+                    await runtime.delete_workload(workload)
+                except WorkloadUnknown:
+                    pass
+            if await repo.fail_meeting(
+                    meeting_id=meeting_id, failure_stage="requested", unstarted_only=True, workload=workload,
+                    reason="the start ended before any bot existed") is not None:
+                ended += 1
+        except Exception:
+            log.exception("unstarted-reconcile failed for meeting %s", meeting_id)
+    if ended:
+        log.warning("unstarted-reconcile: ended %d old `requested` rows with no session", ended)
+    return ended
+
+
+_UNSTARTED_LAST: dict = {}
+
+
+async def workloads_left_sweep(repo: Any, runtime: Any, *, log: Any) -> int:
+    """Delete the workloads that a new start could not delete with the rows it ended
+    (``WORKLOAD_LEFT``). One the runtime does not know is gone; while it does not answer, the next tick
+    asks again. Returns how many are gone."""
+    if runtime is None or not hasattr(repo, "list_workloads_left"):
+        return 0
+    try:
+        left = await repo.list_workloads_left()
+    except Exception:
+        log.exception("workloads-left: list failed")
+        return 0
+    gone = 0
+    for meeting_id, workload in left:
+        try:
+            try:
+                await runtime.delete_workload(workload)
+            except WorkloadUnknown:
+                pass
+            await repo.merge_meeting_data(meeting_id, {WORKLOAD_LEFT: None}, quiet=True)
+            gone += 1
+        except Exception:
+            log.exception("workloads-left: workload of meeting %s is not deleted yet", meeting_id)
+    return gone
+
+
 def _log_orphan_kill_failed(meeting_id, workload_id, err, *, unconfirmed: bool = False) -> None:
     try:
         from ..obs import log_event
@@ -463,7 +541,7 @@ def _log_orphan_kill_failed(meeting_id, workload_id, err, *, unconfirmed: bool =
             audience="system",
             level="error" if unconfirmed else "warning",
             span="reconcile.stop",
-            fields={"meeting_id": meeting_id, "workload_id": workload_id, "error": str(err)},
+            fields={"meeting_id": meeting_id, "workload_id": workload_id, **for_log(err)},
         )
     except Exception:
         pass
@@ -584,6 +662,12 @@ async def synthesize_terminal_for_dead_workload(
         log.warning("runtime-callback: find_by_container failed for %s: %s", workload_id, e)
         return False
     if not info or not info.get("session_uid"):
+        return False
+    if info.get("respawn_retired"):
+        # A pod Google Meet refused, while the meeting waits for its next pod (meet_respawn.py):
+        # this workload's end is that attempt's end, not the meeting's.
+        log.info("runtime-callback: workload %s is a refused Meet attempt; meeting %s awaits its next pod",
+                 workload_id, info.get("meeting_id"))
         return False
     status = info.get("status")
     stop_requested = bool(info.get("stop_requested"))

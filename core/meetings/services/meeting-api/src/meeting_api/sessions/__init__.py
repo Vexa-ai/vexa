@@ -36,6 +36,29 @@ def new_session(meeting_id: int, session_uid: str) -> Any:
     )
 
 
+#: A ``requested`` row with no session and no change for this long has no bot: a start stores its session
+#: with its row, so nothing on its way has this shape. Such a row holds no seat of its account. A stored
+#: sign-in it names stays taken: its workload may still run.
+REQUESTED_STALE_S = 3600.0
+
+
+def stale_requested(*, aged: bool = True) -> Any:
+    """The SQL condition on ``Meeting`` for such a row (``aged=False``: of any age). Never NULL, so it can
+    be negated."""
+    from datetime import timedelta
+
+    from sqlalchemy import and_, exists, func, true
+
+    from .models import Meeting, MeetingSession
+
+    cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=REQUESTED_STALE_S)
+    return and_(
+        func.coalesce(Meeting.status, "") == "requested",
+        func.coalesce(Meeting.updated_at, func.timezone("UTC", func.now())) < cutoff if aged else true(),
+        ~exists().where(MeetingSession.meeting_id == Meeting.id),
+    )
+
+
 def __getattr__(name: str):  # PEP 562 — lazy model re-export (keeps SQLAlchemy off the import path)
     if name in ("Base", "Meeting", "Transcription", "MeetingSession"):
         from . import models
@@ -44,4 +67,5 @@ def __getattr__(name: str):  # PEP 562 — lazy model re-export (keeps SQLAlchem
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-__all__ = ["Base", "Meeting", "Transcription", "MeetingSession", "new_session"]
+__all__ = ["Base", "Meeting", "Transcription", "MeetingSession", "new_session",
+           "REQUESTED_STALE_S", "stale_requested"]

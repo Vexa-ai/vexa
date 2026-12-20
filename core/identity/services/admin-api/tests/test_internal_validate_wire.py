@@ -64,7 +64,7 @@ def _client(monkeypatch, *, data=None, scopes=("bot",), expires_at=None):
     monkeypatch.setenv("DEV_MODE", "false")
     monkeypatch.delenv("VEXA_ADMIN_EMAILS", raising=False)
     user = User(id=42, email="ada@example.com", max_concurrent_bots=2, data=data or {})
-    tok = APIToken(token=KEY, user_id=42, scopes=list(scopes) if scopes is not None else None,
+    tok = APIToken(id=5, token=KEY, user_id=42, scopes=list(scopes) if scopes is not None else None,
                    expires_at=expires_at)
     session = _Session({KEY: (tok, user)}, {42: user})
     app = create_app()
@@ -83,7 +83,7 @@ def _validate(client, body):
 def test_the_response_model_declares_the_whole_wire_in_one_place():
     assert set(validate_mod.ValidatedIdentity.model_fields) == BASE_FIELDS | {
         "webhook_url", "webhook_secret", "webhook_events", "workspaces", "writable_workspaces", "delegation",
-        "person_is_admin", "person_admin_account"}
+        "person_is_admin", "person_admin_account", "key_id"}
     assert set(validate_mod.DelegationCeiling.model_fields) == {"regime", "workspaces", "target", "unit", "shared",
                                                                  "audience", "grants", "flow",
                                                                  "principal_kind", "principal_workspace",
@@ -104,7 +104,7 @@ def test_an_api_key_answers_the_base_fields_and_nothing_that_does_not_apply(monk
     assert r.status_code == 200, r.text
     assert r.json() == {"user_id": 42, "scopes": ["bot"], "max_concurrent": 2,
                         "email": "ada@example.com", "is_admin": False, "admin_account": False,
-                        "email_verified": False, "credential_class": "key"}
+                        "email_verified": False, "credential_class": "key", "key_id": 5}
     assert session.commits == 1, "every hit bumps last_used_at"
 
 
@@ -115,7 +115,7 @@ def test_webhook_and_memberships_appear_only_when_the_account_has_them(monkeypat
         "memberships": [{"workspace_id": "ws_1"}, {"role": "viewer"}, "junk"],
         "is_admin": True})
     body = _validate(client, {"token": KEY}).json()
-    assert set(body) == BASE_FIELDS | {"webhook_url", "webhook_secret", "webhook_events", "workspaces"}
+    assert set(body) == BASE_FIELDS | {"key_id", "webhook_url", "webhook_secret", "webhook_events", "workspaces"}
     assert body["webhook_events"] == {"meeting.completed": True}
     assert body["workspaces"] == ["ws_1"]
     assert body["is_admin"] is True
@@ -123,7 +123,7 @@ def test_webhook_and_memberships_appear_only_when_the_account_has_them(monkeypat
 
 def test_a_webhook_secret_without_a_url_is_not_disclosed(monkeypatch):
     client, _ = _client(monkeypatch, data={"webhook_secret": "orphan-secret"})
-    assert set(_validate(client, {"token": KEY}).json()) == BASE_FIELDS
+    assert set(_validate(client, {"token": KEY}).json()) == BASE_FIELDS | {"key_id"}
 
 
 def test_an_unscoped_key_reads_as_legacy(monkeypatch):

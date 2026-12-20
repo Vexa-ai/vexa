@@ -65,6 +65,39 @@ def test_the_credential_class_is_stamped_from_validate(cls):
     assert identity_token.credential_class_of(fwd) == cls
 
 
+def test_the_key_id_is_stamped_from_validate():
+    """identity's `key_id` (the key's row id, never the key) rides signed and as `x-user-key-id`."""
+    client, downstream = _client(user={**USER, "key_id": 17})
+    client.get("/meetings", headers=AUTH)
+    fwd = downstream.last["headers"]
+    assert identity_token.verify(VERIFY_KEY, fwd[identity_token.HEADER])["key_id"] == 17
+    assert fwd["x-user-key-id"] == "17"
+    assert identity_token.key_id_of(fwd) == 17
+
+
+@pytest.mark.parametrize("kid", [None, 0, -3, "17", True, 1.5])
+def test_a_key_id_that_is_not_a_positive_integer_is_not_carried(kid):
+    user = {**USER, "key_id": kid} if kid is not None else dict(USER)
+    client, downstream = _client(user=user)
+    client.get("/meetings", headers=AUTH)
+    fwd = downstream.last["headers"]
+    assert "key_id" not in identity_token.verify(VERIFY_KEY, fwd[identity_token.HEADER])
+    assert "x-user-key-id" not in fwd
+    assert identity_token.key_id_of(fwd) is None
+
+
+def test_a_delegation_carries_no_key_id():
+    claims = identity_token.claims_from_validation(
+        {"user_id": 42, "key_id": 17, "delegation": {"regime": "human", "workspaces": []}})
+    assert "key_id" not in claims
+
+
+def test_a_client_sent_key_id_is_stripped():
+    client, downstream = _client(user=dict(USER))
+    client.get("/meetings", headers={**AUTH, "x-user-key-id": "99"})
+    assert "x-user-key-id" not in downstream.last["headers"]
+
+
 @pytest.mark.parametrize("cls", [None, "", "admin", "Session "])
 def test_a_credential_class_outside_the_three_words_is_not_carried(cls):
     user = {**USER, "credential_class": cls} if cls is not None else dict(USER)

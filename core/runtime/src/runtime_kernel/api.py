@@ -22,6 +22,7 @@ from pydantic import BaseModel
 
 from .caller_auth import SIGNATURE_HEADER, bearer_guard, sign_callback
 from .callbacks import CallbackQueue
+from . import metrics as _metrics
 from .kernel import QuotaExceeded, Runtime, StartFailed
 from .models import RuntimeEvent, StopReason, WorkloadSpec
 from .obs import TraceMiddleware, log_event
@@ -74,7 +75,7 @@ def create_app(
     *,
     caller_token: str,
 ) -> FastAPI:
-    """``caller_token`` is the bearer credential every route but ``/health`` requires. There is no
+    """``caller_token`` is the bearer credential every route but ``/health`` and ``/metrics`` requires. There is no
     unauthenticated mode: an empty token raises before any route exists."""
     guard = bearer_guard(caller_token)   # refuses an empty token before anything is built
     rt = runtime or Runtime()
@@ -120,10 +121,24 @@ def create_app(
                 "capabilities": capability_health()}
         return JSONResponse(body, status_code=200 if healthy else 503)
 
+    @app.get("/metrics", include_in_schema=False)
+    def metrics_text():
+        # Counts only, by profile, lane and outcome (metrics.py); scraped inside the cluster, like /health.
+        from fastapi.responses import PlainTextResponse
+
+        return PlainTextResponse(_metrics.render(), media_type=_metrics.CONTENT_TYPE)
+
     @guarded.post("/workloads", status_code=201)
     def create(spec: WorkloadSpec):
+        labels = ("other", "default")
+        began = time.monotonic()
         try:
+            try:
+                labels = _metrics.labels_for(spec.profile, spec.resourceClass, rt.profiles.names())
+            except Exception:  # noqa: BLE001 — a metric never fails a create
+                pass
             status = rt.create(spec)
+            _metrics.workload_started(*labels, "started", time.monotonic() - began)
             # SYSTEM event: a workload was spawned for the calling control-plane request. Only logged
             # on the success path — a workload that failed to START raises StartFailed below, so
             # `workload_spawned` never fires over a dead workload (#718).
@@ -146,8 +161,10 @@ def create_app(
                 span="workloads.create",
                 fields={"workload_id": spec.workloadId, "profile": spec.profile, "error": str(e)},
             )
+            _metrics.workload_started(*labels, "start_failed")
             raise HTTPException(status_code=502, detail=str(e))
         except QuotaExceeded as e:
+            _metrics.workload_started(*labels, "quota_refused")
             log_event(
                 "workload_quota_exceeded",
                 audience="user",
@@ -157,6 +174,7 @@ def create_app(
             )
             raise HTTPException(status_code=429, detail=str(e))
         except ValueError as e:
+            _metrics.workload_started(*labels, "invalid")
             raise HTTPException(status_code=400, detail=str(e))
 
     @guarded.get("/workloads")

@@ -7,5 +7,6 @@
   "email": "admin@example.com",
   "is_admin": true,
   "admin_account": false,
-  "credential_class": "key"
+  "credential_class": "key",
+  "key_id": 19
 }

@@ -12,6 +12,7 @@ HTTP status the gateway forwards verbatim:
 """
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import logging
 import os
@@ -26,6 +27,7 @@ from ..collector.meeting_link import parse_meeting_url
 from ..meeting_url_redaction import redact_url, strip_host_tokens
 from .. import identity_token
 from ..regime import require_person_or_granted, shared_bot_workspace
+from ..obs import log_event
 from ..workspace_write import require_writable, writable_workspaces
 from ..service_authority import (
     ServiceAuthorityDenied,
@@ -35,6 +37,7 @@ from .env_flags import InvalidFlagValue, resolve_spawn_flag
 from .meeting_host import MeetingHostRefused, meeting_host_allowance
 from .ports import (
     AuthSessionBusy,
+    AUTH_SESSION_SENTENCE,
     AuthSessionNotConfigured,
     MaxBotsExceeded,
     MeetingRepo,
@@ -42,6 +45,7 @@ from .ports import (
     QuotaExceeded,
     RuntimeClient,
     SpawnFailed,
+    StartsBusy,
     TranscriptionNotConfigured,
 )
 from .invocation import SPAWNABLE_PLATFORMS
@@ -65,6 +69,11 @@ NATIVE_MEETING_ID_MAX_LEN = 255
 #: unbounded name used to ride the whole spawn path into the runtime (a 12 MB name failed there
 #: with a 502 and left a created container behind; a 5,000-char one spawned a bot).
 BOT_NAME_MAX_LEN = 100
+
+#: Max length of a meeting passcode, sent or read off the link. A Zoom passcode is at most 10
+#: characters and the token its links carry instead (``?pwd=``) is 34; Teams' are under 20; a Jitsi
+#: room password has no limit of its own, so the bound leaves room for a passphrase.
+PASSCODE_MAX_LEN = 128
 
 #: The words that keep a bot's meeting private to the caller, whatever workspace their chat works in.
 PRIVATE_WORKSPACE_WORDS = frozenset({"personal", "desk"})
@@ -280,6 +289,7 @@ def build_router(
     redis_grant: "Optional[Callable[[str, int], Awaitable[str]]]" = None,
     calls=None,
     bot_accounts=None,
+    system_webhook_sink=None,
 ) -> APIRouter:
     """The bot-spawn routes over the injected ``MeetingRepo`` + ``RuntimeClient`` + authority ports.
 
@@ -292,6 +302,82 @@ def build_router(
     while each fetcher's comment claimed to be the only one. The name now comes out of the context
     the service already has (``service._bot_name_from_context``)."""
     router = APIRouter()
+    # requested sends to the operator's named system targets still in flight; held only so the
+    # tasks are not collected before they finish. Nothing waits on them.
+    requested_sends: set = set()
+
+    def _announce_requested(meeting: dict) -> None:
+        """meeting.status_change → requested to the named system targets, on its own task.
+
+        The 201 never waits for it and no fault here reaches the caller: the spawn already
+        happened. Only a row that is still ``requested`` is announced."""
+        if system_webhook_sink is None or not hasattr(system_webhook_sink, "takes"):
+            return
+        try:
+            if not isinstance(meeting, dict) or meeting.get("status") != "requested":
+                return
+            sessions = (meeting.get("data") or {}).get("sessions") or []
+            connection_id = sessions[-1] if sessions else f"meeting:{meeting.get('id')}"
+            from ..lifecycle.webhook import build_requested_envelope
+            from ..webhooks import deliver_pre_active
+
+            # The envelope is stamped with the moment the row was created, not the moment this
+            # send is built: the requested fact is then never newer than the bot's own joining
+            # (which may reach a target first, the bot being already spawned), so a receiver that
+            # keeps the newest status by envelope time never steps back to requested.
+            created_at = meeting.get("created_at")
+            envelope = build_requested_envelope(
+                {key: meeting.get(key) for key in (
+                    "id", "user_id", "platform", "native_meeting_id", "status",
+                    "start_time", "end_time", "created_at", "data")},
+                connection_id=connection_id,
+                created_at=created_at if isinstance(created_at, str) and created_at else None,
+            )
+            if not system_webhook_sink.takes(envelope):
+                return
+            task = asyncio.ensure_future(deliver_pre_active(
+                system_webhook_sink, envelope,
+                label=f"meeting:{meeting.get('id')}",
+                meeting_id=meeting.get("id"),
+                span="bots.create",
+            ))
+            requested_sends.add(task)
+            task.add_done_callback(requested_sends.discard)
+            from ..webhooks import track_send
+            track_send(task)
+        except Exception as e:  # noqa: BLE001 — the bot is spawned; announcing it is best-effort
+            logging.getLogger(__name__).warning(
+                "system webhook requested not sent: %s", type(e).__name__)
+
+    def _announce_queued(meeting: dict) -> None:
+        """meeting.status_change → queued to the named system targets, on its own task; best-effort
+        like ``_announce_requested``."""
+        if system_webhook_sink is None or not hasattr(system_webhook_sink, "takes"):
+            return
+        try:
+            from ..lifecycle.webhook import build_system_status_envelope
+            from ..webhooks import deliver_pre_active, track_send
+
+            created_at = meeting.get("created_at")
+            envelope = build_system_status_envelope(
+                {key: meeting.get(key) for key in (
+                    "id", "user_id", "platform", "native_meeting_id", "status",
+                    "start_time", "end_time", "created_at", "data")},
+                connection_id=f"meeting:{meeting.get('id')}",
+                new_status="queued", old_status=None, transition_source="creation",
+                created_at=created_at if isinstance(created_at, str) and created_at else None,
+            )
+            if not system_webhook_sink.takes(envelope):
+                return
+            task = asyncio.ensure_future(deliver_pre_active(
+                system_webhook_sink, envelope, label=f"meeting:{meeting.get('id')}",
+                meeting_id=meeting.get("id"), span="bots.create"))
+            requested_sends.add(task)
+            task.add_done_callback(requested_sends.discard)
+            track_send(task)
+        except Exception as e:  # noqa: BLE001 — the request is queued; announcing it is best-effort
+            logging.getLogger(__name__).warning(
+                "system webhook queued not sent: %s", type(e).__name__)
 
     # A worker dispatched without a person does not put a bot into a meeting (`regime.py`) — unless
     # it is a routine its person granted `bot.request` when they made it (flows phase 0).
@@ -395,12 +481,16 @@ def build_router(
                     detail="a vexa_call is a room we create: send no meeting_url, passcode, "
                            "teams_base_host or native_meeting_id",
                 )
-            from ..calls import CallsNotDeployed, prepare_call
+            from ..calls import CallsMisconfigured, CallsNotDeployed, prepare_call
             try:
                 prepared_call = await prepare_call(calls, user_id=user_id, session_id=body.get("session_id"),
                                                    transcribe=body.get("transcribe"))
             except CallsNotDeployed as e:
                 raise HTTPException(status_code=503, detail={"error": "calls_not_deployed", "message": str(e)})
+            except CallsMisconfigured as e:
+                log_event("bot_spawn_calls_misconfigured", audience="system", level="error", span="bots.create",
+                          fields={"setting": e.setting, "minimum": e.minimum})
+                raise HTTPException(status_code=503, detail=str(e))
             except ValueError as e:
                 raise HTTPException(status_code=422, detail=str(e))
             native_meeting_id = prepared_call.native_meeting_id
@@ -465,6 +555,13 @@ def build_router(
             platform = derived_platform
             if not passcode:
                 passcode = _passcode_from_url(meeting_url)
+        if passcode is not None and not isinstance(passcode, str):
+            raise HTTPException(status_code=422, detail="passcode must be a string")
+        if passcode and len(passcode) > PASSCODE_MAX_LEN:
+            raise HTTPException(
+                status_code=422,
+                detail=f"passcode is {len(passcode)} characters; the maximum is {PASSCODE_MAX_LEN}",
+            )
         if not platform or (not native_meeting_id and not meeting_url):
             raise HTTPException(
                 status_code=422,
@@ -528,6 +625,7 @@ def build_router(
         # sailed past the constructibility guard below, wrote its `requested` meeting row, and then
         # died inside build_invocation's schema validation: a 500, plus an ORPHANED active row that
         # 409s the user's retry on the dedup guard. The refusal names the real state of the world.
+        request.state.bot_platform = platform    # the launch metric's label (metrics.py bounds it)
         if platform not in SPAWNABLE_PLATFORMS:
             supported = ", ".join(sorted(SPAWNABLE_PLATFORMS))
             raise HTTPException(
@@ -577,7 +675,16 @@ def build_router(
             from ..bot_accounts import BotAccountRefused
 
             try:
-                bot_account = await bot_accounts.resolve_for_spawn(user_id, platform, bot_account_choice)
+                from .room_memory import room_verdict
+
+                room = (await room_verdict(repo, platform, native_meeting_id)
+                        if bot_account_choice in (None, "default") else None)
+
+                async def _load(account):
+                    return await repo.count_active_by_userdata(f"bot-account:{account['id']}")
+
+                bot_account = await bot_accounts.resolve_for_spawn(user_id, platform, bot_account_choice,
+                                                                   room=room, load=_load)
             except BotAccountRefused as e:
                 raise HTTPException(status_code=e.status, detail=e.detail)
         elif bot_account_choice not in (None, "default", "none"):
@@ -683,7 +790,13 @@ def build_router(
                     call_invocation=prepared_call.invocation if prepared_call else None,
                     call_data=prepared_call.data if prepared_call else None,
                     bot_account=bot_account,
+                    bot_account_choice=bot_account_choice,
                     room_principal=room_principal,
+                    # Only a person's own API key waits in the queue: admit asks identity whether
+                    # that key is still live, by its id. A worker's delegation, or a request with no
+                    # key id, is answered 429 as without the queue.
+                    queue_when_full=not identity_token.is_delegated(request.headers),
+                    key_id=identity_token.key_id_of(request.headers),
                 )
             except Exception:
                 # The room exists before the meeting does; a spawn refused or failed takes it away.
@@ -706,7 +819,9 @@ def build_router(
         except AuthSessionNotConfigured as e:
             # Deployment misconfiguration (BOT_AUTHENTICATED without a complete userdata store) —
             # a service-side 503 like the transcription gate, never a silent anonymous join.
-            raise HTTPException(status_code=503, detail=str(e))
+            log_event("bot_spawn_auth_session_not_configured", audience="system", level="error",
+                      span="bots.create", fields={"reason": str(e)})
+            raise HTTPException(status_code=503, detail=AUTH_SESSION_SENTENCE)
         except AuthSessionBusy as e:
             # One stored session, one live bot: the second concurrent authenticated spawn is
             # refused naming the conflicting meeting (per-identity serialization, #725).
@@ -745,11 +860,19 @@ def build_router(
             raise HTTPException(status_code=409, detail=str(e))
         except DuplicateMeeting as e:
             raise HTTPException(status_code=409, detail=str(e))
+        except StartsBusy as e:
+            raise HTTPException(status_code=503, detail=str(e), headers={"Retry-After": "5"})
         except (MaxBotsExceeded, QuotaExceeded) as e:
             raise HTTPException(status_code=429, detail=str(e) or "Bot concurrency limit reached")
         except SpawnFailed as e:
-            raise HTTPException(status_code=502, detail=str(e) or "Failed to start bot workload")
+            raise HTTPException(status_code=502, detail=str(e))
 
+        if meeting.get("status") == "queued":
+            # Over the account's ceiling with the admission queue on: accepted, not started. The
+            # answer carries the queue entry (position, expected admit time, deadline).
+            _announce_queued(meeting)
+            return JSONResponse(status_code=202, content=meeting)
+        _announce_requested(meeting)
         return JSONResponse(status_code=201, content=meeting)
 
     return router

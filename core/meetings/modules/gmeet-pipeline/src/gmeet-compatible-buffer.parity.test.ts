@@ -39,13 +39,13 @@ function check(name: string, condition: boolean, detail?: unknown): void {
 }
 
 function defaults(factory: Factory): Record<string, unknown> {
-  const manager = factory() as unknown as Record<string, unknown>;
+  const manager = factory() as unknown as Record<string, unknown> & { tuning: Record<string, number> };
   const result = {
-    minAudioDuration: manager.minAudioDuration,
-    submitInterval: manager.submitInterval,
-    confirmThreshold: manager.confirmThreshold,
-    maxBufferDuration: manager.maxBufferDuration,
-    idleTimeoutSec: manager.idleTimeoutSec,
+    minAudioDuration: manager.tuning.minAudioDuration,
+    submitInterval: manager.tuning.submitInterval,
+    confirmThreshold: manager.tuning.confirmThreshold,
+    maxBufferDuration: manager.tuning.maxBufferDuration,
+    idleTimeoutSec: manager.tuning.idleTimeoutSec,
     sampleRate: manager.sampleRate,
     silenceRmsThreshold: manager.silenceRmsThreshold,
   };

@@ -41,6 +41,9 @@ from . import sessions as S
 from .relay import VNC_PORT, view_path_refusal
 from .service import BotAccountRefused, BotAccounts, userdata_key
 
+#: The header the gateway forwards a view ticket in (from the socket's `vexa.ticket.<t>` subprotocol); never logged.
+TICKET_HEADER = "x-vexa-view-ticket"
+
 _TERMINAL = ("completed", "failed")
 
 
@@ -128,6 +131,15 @@ def build_router(ba: BotAccounts, *, meeting_repo: Any = None, token_secret: Opt
         except BotAccountRefused as e:
             raise _http(e)
 
+    @router.post("/bot-accounts/sessions/{session_id}/ticket", status_code=201, dependencies=[Depends(require_person)])
+    async def browser_session_ticket(session_id: str, x_user_id: Optional[str] = Header(default=None)):
+        user_id = _user(x_user_id)
+        try:
+            out = await ba.ticket_for(user_id, session_id)
+        except BotAccountRefused as e:
+            raise _http(e)
+        return JSONResponse(status_code=201, content=out, headers={"cache-control": "no-store"})
+
     @router.get("/bot-accounts/sessions/{session_id}/view/{path:path}")
     async def view_browser_session(session_id: str, path: str,
                                    x_user_id: Optional[str] = Header(default=None)):
@@ -154,16 +166,25 @@ def build_router(ba: BotAccounts, *, meeting_repo: Any = None, token_secret: Opt
 
     @router.websocket("/bot-accounts/sessions/{session_id}/vnc")
     async def relay_browser_session(websocket: WebSocket, session_id: str):
-        try:
-            user_id = int(websocket.headers.get("x-user-id") or "")
-        except ValueError:
-            await websocket.close(code=4401)
-            return
-        try:
-            rec = await ba.owned_session(user_id, session_id)
-        except BotAccountRefused:
-            await websocket.close(code=4404)
-            return
+        ticket = websocket.headers.get(TICKET_HEADER)
+        if ticket is not None:
+            # A ticket-admitted view (the brain's page; the gateway forwards the ticket and NO identity): the person is
+            # the ticket record's alone, any x-user-* header is ignored, and the ticket is used up here, whatever happens.
+            rec = await ba.take_ticket(session_id, ticket)
+            if rec is None:
+                await websocket.close(code=4404)
+                return
+        else:
+            try:
+                user_id = int(websocket.headers.get("x-user-id") or "")
+            except ValueError:
+                await websocket.close(code=4401)
+                return
+            try:
+                rec = await ba.owned_session(user_id, session_id)
+            except BotAccountRefused:
+                await websocket.close(code=4404)
+                return
         if rec.get("status") not in S.OPEN_STATUSES:
             await websocket.close(code=4404)
             return
@@ -226,6 +247,21 @@ def build_router(ba: BotAccounts, *, meeting_repo: Any = None, token_secret: Opt
         except BotAccountRefused as e:
             raise _http(e)
         return JSONResponse(status_code=202, content=out)
+
+    @router.put("/bot-accounts/{account_id}/default", dependencies=[Depends(require_person)])
+    async def default_bot_account(account_id: str, request: Request, x_user_id: Optional[str] = Header(default=None)):
+        """The person's Default bot account for its platform: {"on": true|false}."""
+        user_id = _user(x_user_id)
+        try:
+            body = await request.json()
+        except Exception:
+            body = None
+        if not isinstance(body, dict) or not isinstance(body.get("on"), bool) or set(body) != {"on"}:
+            raise HTTPException(status_code=422, detail="body must be {\"on\": true or false}")
+        try:
+            return await ba.set_default(user_id, account_id, body["on"])
+        except BotAccountRefused as e:
+            raise _http(e)
 
     @router.delete("/bot-accounts/{account_id}", dependencies=[Depends(require_person)])
     async def delete_bot_account(account_id: str, x_user_id: Optional[str] = Header(default=None)):
@@ -299,9 +335,12 @@ def build_router(ba: BotAccounts, *, meeting_repo: Any = None, token_secret: Opt
         account_id = ((meeting or {}).get("data") or {}).get("bot_account_id")
         if not account_id:
             raise HTTPException(status_code=404, detail="this session was not spawned with a bot account")
-        latest = await meeting_repo.latest_auth_session(userdata_key(account_id))
-        if (latest is None or latest.get("session_uid") != session_uid
-                or int(latest.get("meeting_id") or 0) != meeting_id
+        # Many bots may share one account (no per-account limit): the restore belongs to the live bot of
+        # THIS meeting, its newest session, not to the account's newest bot anywhere.
+        latest = await meeting_repo.get_meeting_by_session(session_uid=session_uid)
+        if (latest is None or latest.get("latest_session_uid") != session_uid
+                or int(latest.get("id") or 0) != meeting_id
+                or ((latest.get("data") or {}).get("bot_account_id")) != account_id
                 or latest.get("status") in _TERMINAL):
             log_event("bot_account_restore_refused", audience="system", level="warning",
                       span="bot_accounts", meeting_id=str(meeting_id),

@@ -194,6 +194,7 @@ const SPEAKER_STREAM_ENV: Array<[Exclude<keyof SpeakerStreamManagerConfig, 'call
   ['maxBufferDuration', 'BOT_SPEAKER_MAX_BUFFER_SEC'],
   ['idleTimeoutSec', 'BOT_SPEAKER_IDLE_TIMEOUT_SEC'],
   ['minFinalAudioSec', 'BOT_SPEAKER_MIN_FINAL_AUDIO_SEC'],
+  ['pauseFinalMs', 'BOT_SPEAKER_PAUSE_FINAL_MS'],
 ];
 
 /** Per-request STT timeout (ms) from `BOT_STT_TIMEOUT_SEC`, or undefined for the client default
@@ -248,6 +249,18 @@ export function withLatencyProfile(
     : { pauseFinalMs: 500, idleTimeoutSec: 1, submitInterval: 1, maxBufferDuration: 10, confirmThreshold: 1,
         pipelineDrafts: true, minAudioDuration: 0.75 };
   return { ...base, ...(config ?? {}) };
+}
+
+/** The per-channel lane's tuning: this launch's, and what each language has of its own (hot-env.ts). */
+export function speakerLaneConfig(
+  platform: string,
+  env: NodeJS.ProcessEnv = process.env,
+  envByLanguage: Record<string, Record<string, string>> = {},
+): SpeakerStreamManagerConfig | undefined {
+  const config = withLatencyProfile(platform, speakerStreamConfigFromEnv(env), env);
+  const byLanguage = Object.fromEntries(Object.entries(envByLanguage)
+    .map(([code, own]) => [code, speakerStreamConfigFromEnv(own)] as const).filter(([, c]) => c !== undefined));
+  return Object.keys(byLanguage).length ? { ...config, byLanguage } as SpeakerStreamManagerConfig : config;
 }
 
 /** Read optional Meet speaker-stream tuning knobs from the bot environment. */

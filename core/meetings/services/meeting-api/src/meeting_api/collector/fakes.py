@@ -16,6 +16,7 @@ run OFFLINE (no docker), exactly like the gateway lane's port-fakes.
 from __future__ import annotations
 
 import json
+import zlib
 from typing import Optional
 
 from . import share_access
@@ -202,21 +203,49 @@ class InMemoryTranscriptStore:
         if m is None:
             return None
         data = m.get("data") if isinstance(m.get("data"), dict) else {}
-        deletion = data.get("artifact_deletion") or {}
-        if deletion and deletion.get("state", "completed") == "completed":
+        if share_access.deleted(data):
             return None
-        is_owner = share_access.owns(m.get("user_id"), m.get("data"), user_id)
-        authorized = (
-            is_owner
-            or user_id in (data.get("transcript_viewers") or [])
-            or (bool(member_workspaces) and data.get("workspace_id") in member_workspaces)
-        )
+        access = share_access.access_of(m.get("user_id"), data, user_id, member_workspaces)
         # Same decision, two uses: whether the read is allowed, and which tier of ``data`` it carries.
-        return await self._transcript_doc(mid, viewer_is_owner=is_owner) if authorized else None
+        if access is None:
+            return None
+        return await self._transcript_doc(mid, viewer_is_owner=access == share_access.OWNER)
+
+    async def listen_calls(self, user_id, *, member_workspaces=None, held_ids=(),
+                           statuses=()) -> "list[dict]":
+        """Mirror of the SqlAlchemy store's narrow listening read: running calls on each access branch
+        plus the held ids, each with its access label and a feed mark. The fake's mark is a digest of
+        the call's segments (the durable dict and the live hash), so a test that edits a segment in
+        place moves it exactly as a feed append does in production."""
+        held = {int(i) for i in (held_ids or ())}
+        out = []
+        for mid, m in sorted(self._meetings.items()):
+            data = m.get("data") if isinstance(m.get("data"), dict) else {}
+            access = None if share_access.deleted(data) else share_access.access_of(
+                m.get("user_id"), data, user_id, member_workspaces)
+            running = m["status"] in tuple(statuses or ())
+            if mid not in held and not (running and access):
+                continue
+            if access is None:
+                out.append({"id": mid, "access": None})   # held, not theirs: its id alone
+                continue
+            mark = None
+            if access and running:
+                parts = json.dumps(m.get("segments") or {}, sort_keys=True, default=str)
+                if self._redis is not None:
+                    raw = await self._redis.hgetall(f"meeting:{mid}:segments")
+                    parts += json.dumps({str(k): str(v) for k, v in (raw or {}).items()}, sort_keys=True)
+                mark = format(zlib.crc32(parts.encode()), "08x")
+            out.append({"id": mid, "user_id": m.get("user_id"), "status": m["status"],
+                        "platform": m["platform"], "native_meeting_id": m["native_meeting_id"],
+                        "title": data.get("title") or "", "workspace_id": data.get("workspace_id"),
+                        "access": access, "mark": mark})
+        return out
 
     async def list_meetings(self, user_id, *, status=None, platform=None, limit=None, offset=None,
                             member_workspaces=None, list_view=False, meeting_id=None, slim=False,
-                            metadata_filter=None):
+                            metadata_filter=None, live=False):
+        from ..runtime_fault import Budget
         from .projection import DEFAULT_LIST_LIMIT, list_order_key, project_list_data
         mws = member_workspaces or set()
 
@@ -268,6 +297,8 @@ class InMemoryTranscriptStore:
                 rows = rows[:limit]
             has_more = False
 
+        budget = Budget.of_a_list()
+
         def _row(mid, m):
             # One ownership decision per row, feeding both `shared` and the projection's viewer tier
             # (mirrors the real store's `_row`).
@@ -291,7 +322,7 @@ class InMemoryTranscriptStore:
                 # #584 list_view / #803 slim: both drop the heavy detail keys and keep the light
                 # metadata. Only a caller that genuinely renders full `data` leaves both off.
                 # The response omissions are viewer-aware — the owner keeps their own webhook config.
-                "data": project_list_data(m["data"], viewer_is_owner=is_owner) if (list_view or slim)
+                "data": project_list_data(m["data"], viewer_is_owner=is_owner, budget=budget) if (list_view or slim)
                 else m["data"],
             }
             return row
@@ -494,6 +525,8 @@ class InMemoryTranscriptStore:
         if mid is None:
             return None
         m = self._meetings[mid]
+        if m.get("status") not in ("idle", "scheduled"):
+            return {"error": "conflict", "status": m.get("status")}
         data = m["data"]
         prev_status = m.get("status")
         prev_at = data.get("scheduled_at")

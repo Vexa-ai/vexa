@@ -124,6 +124,23 @@ async def test_incomplete_config_refuses_before_any_db_write(monkeypatch):
     assert runtime.specs == []           # nothing spawned
 
 
+def test_the_caller_is_told_one_fixed_sentence(monkeypatch, capsys):
+    """The settings' names are in the operator's log, not in the answer."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from meeting_api.bot_spawn import AUTH_SESSION_SENTENCE, build_router
+
+    _set_auth_env(monkeypatch, BOT_S3_BUCKET=None)
+    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    app = FastAPI()
+    app.include_router(build_router(repo=InMemoryMeetingRepo(), runtime=FakeRuntimeClient()))
+    r = TestClient(app).post("/bots", headers={"x-user-id": "7"},
+                             json={"platform": "google_meet", "native_meeting_id": "abc-defg-hij"})
+    assert r.status_code == 503 and r.json() == {"detail": AUTH_SESSION_SENTENCE}
+    assert not any(name in r.text for name in ("BOT_", "S3", "make login"))
+    assert "bot_spawn_auth_session_not_configured" in capsys.readouterr().out
+
+
 # ── per-identity serialization (#725 C2): one stored session, one live bot ───────────────────────
 
 async def test_second_concurrent_authenticated_spawn_refused(monkeypatch):
