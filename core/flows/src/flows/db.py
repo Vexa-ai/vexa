@@ -144,20 +144,24 @@ def postgres_db(url: str):  # pragma: no cover — production composition; lazy 
             if self._schema_applied:
                 return
             self._schema_applied = True
-            self._run_script(SCHEMA)
+            from . import migrations
+            # Both schema transactions bound their lock waits (`migrations.lock_statement`), so a
+            # table lock held elsewhere fails this step fast instead of queuing live traffic.
+            self._run_script(SCHEMA, lock=migrations.lock_statement())
             # Columns added since a table was created (`migrations`): one transaction, so a
             # half-swapped key is never what the next boot finds.
-            from . import migrations
             with engine.begin() as c:
                 migrations.apply(lambda sql, params=None: (
                     lambda res: [tuple(r) for r in res] if res.returns_rows else [])(
                         c.execute(text(sql), params or {})))
 
-        def _run_script(self, sql: str) -> None:
+        def _run_script(self, sql: str, lock: str | None = None) -> None:
             # strip comment lines BEFORE splitting on ';' — comments legitimately contain
             # semicolons and a naive split feeds Postgres mid-sentence fragments
             clean = "\n".join(l for l in sql.splitlines() if not l.strip().startswith("--"))
             with engine.begin() as c:
+                if lock:
+                    c.execute(text(lock))
                 for stmt in clean.split(";"):
                     if stmt.strip():
                         c.execute(text(stmt))

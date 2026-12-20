@@ -140,6 +140,11 @@ DECLARED: dict[str, tuple[str, object, str]] = {
         "core/flows/tests/sqlite_double.py, constructed directly there and never through this "
         "key."),
     "VEXA_FLOWS_API_PORT": ("defaulted", "18200", "the port flows-api binds."),
+    "VEXA_MIGRATION_LOCK_TIMEOUT_MS": (
+        "defaulted", "5000",
+        "milliseconds each schema transaction waits for a table lock before it fails and rolls back "
+        "(`SET LOCAL lock_timeout`, `flows.migrations`); an integer 1..10000, anything else refuses "
+        "the schema step."),
     "VEXA_FLOWS_API_HOST": (
         "defaulted", "127.0.0.1",
         "the interface flows-api binds. Loopback by default because this process also runs as a "

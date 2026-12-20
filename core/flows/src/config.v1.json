@@ -52,6 +52,16 @@
       ]
     },
     {
+      "key": "VEXA_MIGRATION_LOCK_TIMEOUT_MS",
+      "class": "defaulted",
+      "description": "Milliseconds every schema transaction waits for a table lock before it fails and rolls back (`SET LOCAL lock_timeout`, in `flows.migrations`). The engine applies its schema on first database use; `ALTER TABLE` takes ACCESS EXCLUSIVE, and a statement queued for it holds every later reader of the table behind it. Bounded, so a lock held elsewhere fails the step fast instead of stalling traffic. An integer, 1..10000; anything else refuses the schema step.",
+      "default": "5000",
+      "targets": [
+        "compose",
+        "helm"
+      ]
+    },
+    {
       "key": "VEXA_FLOWS_API_KEY",
       "class": "required-explicit",
       "description": "The operator key gating `POST /flows` and `POST /events` on flows-api — PRD decision 4's whole access model. No default: a weak one makes an unconfigured deployment look configured (F95).",
