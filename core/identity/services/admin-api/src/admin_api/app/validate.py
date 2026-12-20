@@ -109,7 +109,8 @@ class ValidatedIdentity(BaseModel):
     only when they apply."""
     user_id: int
     scopes: List[str]
-    # the per-user bot cap; None when the bot limit switch is off (no cap: meeting-api runs no pre-check)
+    # the per-user bot cap; None for a pay-as-you-go account while the bot limit switch is off (no cap:
+    # meeting-api runs no pre-check)
     max_concurrent: Optional[int]
     email: str
     # THE admin test (signin_allow.is_admin) for an API key; always False for a worker's delegation.
@@ -151,21 +152,33 @@ class ValidatedIdentity(BaseModel):
     email_verified: bool = False
 
 
-def bot_limits_on() -> bool:
-    """The bot limit switch (VEXA_BOT_LIMITS, config.v1): exactly «on» enforces each user's
-    max_concurrent_bots; any other value, or unset, answers no cap. Off by default."""
-    return os.getenv("VEXA_BOT_LIMITS") == "on"
+#: The one subscription tier the bot limit switch can lift: pay-as-you-go, billed per bot-hour.
+UNCAPPED_TIER = "bot_service"
+
+
+def bot_limits_off() -> bool:
+    """The bot limit switch (VEXA_BOT_LIMITS, config.v1): exactly "off" lifts the cap of
+    pay-as-you-go accounts. Any other value, or unset, enforces every account's cap."""
+    return os.getenv("VEXA_BOT_LIMITS") == "off"
+
+
+def is_pay_as_you_go(data: Any) -> bool:
+    """Whether the account's subscription tier is pay-as-you-go (``data["subscription_tier"]``)."""
+    return isinstance(data, dict) and data.get("subscription_tier") == UNCAPPED_TIER
 
 
 def bot_cap(cap: Optional[int], *, is_account: bool = False, data: Any = None) -> Optional[int]:
     """The cap to answer. The admin account's 0 always, and a cap of 0 or below always (no bots: a
-    guard, not a limit), whatever the switch says. Otherwise, with the switch on, the user's cap or an
-    operator's live raise above it (app/bot_limits.py), and None (no cap) with it off."""
+    guard, not a limit), whatever the switch says. A pay-as-you-go account answers None (no cap)
+    while the switch is off. Every other answer is the user's cap or an operator's live raise above
+    it (app/bot_limits.py)."""
     if is_account:
         return admin_account.MAX_CONCURRENT_BOTS
     if cap is not None and cap <= 0:
         return 0
-    return bot_limits.effective_cap(cap, data) if bot_limits_on() else None
+    if bot_limits_off() and is_pay_as_you_go(data):
+        return None
+    return bot_limits.effective_cap(cap, data)
 
 
 def identity_of(user: User, *, scopes: List[str], is_admin: bool) -> Dict[str, Any]:

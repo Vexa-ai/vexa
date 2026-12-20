@@ -149,10 +149,10 @@ def cap_of(user) -> int:
     """The account's cap as it is today. The instance admin account launches no bot.
 
     It does not follow VEXA_BOT_LIMITS: bot-limits.v1 states this as an integer, and meetings reads
-    it only while admission is shadow or on, as the floor of the ceiling it computes. With admission
-    off (the default) the cap a start is counted against is bot-context's ``max_concurrent``, which
-    does follow the switch (validate.bot_cap). So with the switch off, admission must stay off for
-    accounts to have no cap; switching admission on enforces at least this cap again."""
+    it only while admission is shadow or on, as the floor of the ceiling it computes, and only when the
+    caller passed a cap. The cap a start is counted against is bot-context's ``max_concurrent``, which
+    follows the switch (validate.bot_cap): a pay-as-you-go account with the switch off passes no cap, so
+    admission counts none for it either."""
     data = user.data if isinstance(user.data, dict) else {}
     if admin_account.is_admin_account(user.email, data):
         return admin_account.MAX_CONCURRENT_BOTS

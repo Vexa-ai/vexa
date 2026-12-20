@@ -178,8 +178,8 @@
   {
    "key": "VEXA_BOT_LIMITS",
    "class": "defaulted",
-   "default": "off",
-   "description": "the per-user bot cap switch: exactly 'on' makes /internal/validate and bot-context answer each user's max_concurrent_bots, or an operator's live raise above it (meeting-api enforces it, 429 at the cap); any other value, or unset, lifts the per-account cap for every account, except a cap of 0 or below (no bots), which still refuses, as does the admin account's 0.",
+   "default": "on",
+   "description": "the per-user bot cap switch: exactly 'off' lifts the per-account cap of pay-as-you-go accounts (subscription_tier bot_service), so /internal/validate and bot-context answer no cap for them; any other value, or unset, makes them answer each user's max_concurrent_bots, or an operator's live raise above it (meeting-api enforces it, 429 at the cap). Every other tier keeps its cap either way, and a cap of 0 or below (no bots) still refuses, as does the admin account's 0.",
    "targets": []
   },
   {

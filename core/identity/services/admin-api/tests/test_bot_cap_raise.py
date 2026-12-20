@@ -1,6 +1,6 @@
 """An operator's temporary raise of one account's bot cap (app/bot_limits.py): the pure rule, then the routes.
 It only raises, it ends by itself, it never lifts a blocked or the admin account, it needs the admin credential,
-it is invisible while the switch is off, and no route a person's own token reaches can set one."""
+it is invisible for a pay-as-you-go account while the switch is off, and no route a person's own token reaches can set one."""
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -84,12 +84,16 @@ def test_raise_lifts_the_cap_and_clear_ends_it(client):
 
 
 @requires_docker
-def test_raise_is_invisible_with_the_switch_off(client, monkeypatch):
+def test_switch_off_lifts_pay_as_you_go_and_keeps_the_raise_for_others(client, monkeypatch):
+    from test_stack_admin_api import _admin
     uid = _mk(client, PERSON)
     own = _caps(client, uid)[0]
     assert _raise(client, uid, own + 4).status_code == 200
     monkeypatch.setenv("VEXA_BOT_LIMITS", "off")
-    assert _caps(client, uid) == (None, None)
+    assert _caps(client, uid) == (own + 4, own + 4)                       # no tier: capped, raise held
+    r = client.patch(f"/admin/users/{uid}", json={"data": {"subscription_tier": "bot_service"}}, headers=_admin())
+    assert r.status_code == 200, r.text
+    assert _caps(client, uid) == (None, None)                             # pay-as-you-go: no cap
 
 
 @requires_docker

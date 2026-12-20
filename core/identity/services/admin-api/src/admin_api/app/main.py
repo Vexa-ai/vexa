@@ -1940,7 +1940,7 @@ def create_app() -> FastAPI:
         data = user.data if isinstance(user.data, dict) else {}
         resp: dict = {
             # The admin account launches no bot, whatever its row says (app/admin_account.py).
-            # With the bot limit switch off: None, no cap (validate.bot_cap).
+            # A pay-as-you-go account with the bot limit switch off: None, no cap (validate.bot_cap).
             "max_concurrent": validate_mod.bot_cap(
                 user.max_concurrent_bots, is_account=admin_account.is_admin_account(user.email, data),
                 data=data),
