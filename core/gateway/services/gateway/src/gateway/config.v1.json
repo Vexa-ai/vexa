@@ -6,6 +6,10 @@
       "description": "Whether this deployment fronts the optional CRM (ADR-0047) under /crm/*, for the terminal's record page.",
       "when_unconfigured": "No /crm/* route is registered, so a request there is 404. The CRM's agent tools are the MCP's and absent with it."
     },
+    "account_domain": {
+      "description": "Whether this deployment fronts the hosted account door (core/account/routes.v1.json) under /account/*: the caller's own balance, plan, billing, usage and API key list, plus a Stripe Checkout address to add funds, served by the hosted webapp. Nothing on it moves money or makes keys.",
+      "when_unconfigured": "No /account/* route is registered, so a request there is 404. Self-hosted deployments have no billing and never name it."
+    },
     "agent_domain": {
       "description": "Whether this deployment fronts the AGENT domain (PRD decision 40.7: meetings, agents and flows work independently and in any configuration, identity being the only shared dependency). Presence is a configuration fact \u2014 whether the deployment named the door \u2014 never a probe: a probe makes \"agent-api is restarting\" and \"there is no agent-api\" the same answer, and the second is a shipped product.",
       "when_unconfigured": "The edge registers no /agent/* route and assembles no agent rows into its scope table, so a request to /agent/anything is 404 \u2014 this deployment does not serve it \u2014 rather than a 401 about a route that is not here. Everything else is unchanged: this is the `no-agents` product of decision 40.6 (gateway + meetings + flows + identity), not a degraded gateway."
@@ -72,6 +76,15 @@
       "description": "The optional CRM's base URL (ADR-0047); the edge fronts its read, history and review under /crm/* (routes.v1 `forward`) for the terminal's record page. UNSET MEANS NO CRM IS DEPLOYED: no /crm/* route is registered and a request there is 404.",
       "targets": [
         "compose",
+        "helm"
+      ]
+    },
+    {
+      "key": "ACCOUNT_API_URL",
+      "class": "capability",
+      "capability": "account_domain",
+      "description": "The hosted webapp's base URL for the account door; the edge fronts /account/* onto its /api/internal/gateway/account/* (routes.v1 `forward`). UNSET MEANS NO ACCOUNT DOOR (every self-hosted deployment): no /account/* route is registered and a request there is 404.",
+      "targets": [
         "helm"
       ]
     },

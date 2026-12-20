@@ -544,10 +544,14 @@ def headers_from_claims(claims: Mapping[str, Any]) -> dict:
 
 
 def signed_headers(signing_key: Ed25519PrivateKey, user: Mapping[str, Any], *,
-                   now: Optional[int] = None) -> dict:
+                   now: Optional[int] = None, aud: Optional[str] = None) -> dict:
     """Everything the gateway stamps onto a forward for a resolved ``user``: the plain headers and
-    the token that makes them believable."""
+    the token that makes them believable. ``aud`` names the one upstream the token is for, where that
+    upstream requires it (the hosted account door refuses a token without ``aud: "account"``, so a token
+    forwarded to any other upstream cannot be replayed there)."""
     claims = claims_from_validation(user)
+    if aud:
+        claims["aud"] = str(aud)
     return {**headers_from_claims(claims), HEADER: sign(signing_key, claims, now=now)}
 
 

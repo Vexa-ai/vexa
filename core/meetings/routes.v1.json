@@ -45,6 +45,15 @@
       "shared": "refuse"
     },
     {
+      "method": "POST",
+      "path": "/bot-accounts/sessions/{session_id}/ticket",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
       "method": "GET",
       "path": "/bot-accounts/sessions/{session_id}/view/{path:path}",
       "scopes": [
@@ -56,6 +65,15 @@
     {
       "method": "DELETE",
       "path": "/bot-accounts/{account_id}",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
+      "method": "PUT",
+      "path": "/bot-accounts/{account_id}/default",
       "scopes": [
         "bot",
         "tx"

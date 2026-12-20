@@ -390,9 +390,10 @@ def claims_from_validation(user: Mapping[str, Any]) -> dict:
     if user.get("email"):
         claims["email"] = str(user["email"])
     claims["scopes"] = [str(s) for s in (user.get("scopes") or [])]
-    # 0 is a real limit (quota depleted) and an absent field is identity's default of 3; anything
-    # that is not a number states no limit at all, which meeting-api reads as "no pre-check".
-    limits = user.get("max_concurrent", 3)
+    # 0 is a real limit (quota depleted); None (the bot limit switch off), an absent field or anything
+    # that is not a number states no limit at all, which meeting-api reads as "no pre-check". The
+    # gateway never invents a cap: identity alone answers it.
+    limits = user.get("max_concurrent")
     if isinstance(limits, int) and not isinstance(limits, bool):
         claims["limits"] = limits
     if user.get("workspaces"):
@@ -544,10 +545,14 @@ def headers_from_claims(claims: Mapping[str, Any]) -> dict:
 
 
 def signed_headers(signing_key: Ed25519PrivateKey, user: Mapping[str, Any], *,
-                   now: Optional[int] = None) -> dict:
+                   now: Optional[int] = None, aud: Optional[str] = None) -> dict:
     """Everything the gateway stamps onto a forward for a resolved ``user``: the plain headers and
-    the token that makes them believable."""
+    the token that makes them believable. ``aud`` names the one upstream the token is for, where that
+    upstream requires it (the hosted account door refuses a token without ``aud: "account"``, so a token
+    forwarded to any other upstream cannot be replayed there)."""
     claims = claims_from_validation(user)
+    if aud:
+        claims["aud"] = str(aud)
     return {**headers_from_claims(claims), HEADER: sign(signing_key, claims, now=now)}
 
 

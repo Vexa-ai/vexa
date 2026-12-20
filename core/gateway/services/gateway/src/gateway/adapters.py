@@ -281,6 +281,8 @@ def build_production_app(
     agent_api_url = os.getenv("AGENT_API_URL", "")
     # The optional CRM (ADR-0047): fronted under /crm/* only where its door is named.
     crm_api_url = os.getenv("CRM_API_URL", "")
+    # The optional hosted account door: fronted under /account/* only where the webapp is named.
+    account_api_url = os.getenv("ACCOUNT_API_URL", "")
     # #795: the MCP service, fronted at the gateway edge under /mcp (streamable-HTTP transport).
     mcp_url = os.getenv("MCP_URL", "http://mcp:8010")
     redis_url = redis_url or os.getenv("REDIS_URL", "redis://redis:6379/0")
@@ -307,6 +309,7 @@ def build_production_app(
         meeting_api_url=meeting_api_url,
         agent_api_url=agent_api_url,  # P20·Stage 2: the agent control plane fronted under /api/*
         crm_api_url=crm_api_url,      # ADR-0047: the record page's read, history and review
+        account_api_url=account_api_url,  # the hosted account door (core/account/routes.v1.json)
         admin_api_url=admin_api_url,  # /user/webhook self-serve proxies to identity (admin-api)
         mcp_url=mcp_url,              # #795: the MCP streamable-HTTP front door under /mcp
         # gateway-identity.v1: the resolved identity is signed onto every forward with the key loaded

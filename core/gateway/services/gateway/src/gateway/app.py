@@ -29,6 +29,8 @@ from __future__ import annotations
 from urllib.parse import quote
 
 import json
+import os
+import re
 from contextlib import AsyncExitStack
 from typing import Dict, FrozenSet, List, Literal, Optional, Tuple
 
@@ -349,12 +351,14 @@ def create_app(
     meeting_api_url: str = _DEFAULT_MEETING_API_URL,
     agent_api_url: Optional[str] = None,
     crm_api_url: Optional[str] = None,
+    account_api_url: Optional[str] = None,
     admin_api_url: str = _DEFAULT_ADMIN_API_URL,
     mcp_url: str = _DEFAULT_MCP_URL,
     identity_key=None,
     rate_limiter=None,
     voice_note_dialer=None,
     vnc_connect=None,
+    vnc_ticket_origins: Optional[str] = None,
     agent_allow: Optional[str] = None,
     taint_marker=None,
     connect_limiter=None,
@@ -377,6 +381,8 @@ def create_app(
                       at CONNECT_REFILL_PER_SEC, remembering at most CONNECT_MAX_ADDRESSES addresses.
     ``vnc_connect`` — opens the upstream websocket of a bot-account sign-in session's live view
                       (``vnc_relay.py``); ``None`` is the ``websockets`` client, a test injects a fake.
+    ``vnc_ticket_origins`` — the page origins a view ticket is admitted from (comma-separated, exact);
+                      ``None`` reads ``VEXA_VNC_TICKET_ORIGINS``; empty admits no ticket.
     """
     # M7: a credential in a query string (`/ws?api_key=…`, refused) never reaches a log line.
     from . import log_scrub as _log_scrub  # noqa: PLC0415
@@ -409,6 +415,12 @@ def create_app(
     _crm_present = bool((crm_api_url or "").strip())
     if _crm_present:
         _present.add("crm")
+    # The optional hosted ACCOUNT door (core/account/routes.v1.json) on the same terms: named means the
+    # hosted webapp is fronted under /account/* for the caller's own account; unnamed (every self-hosted
+    # deployment) means /account/* is a 404. There is no default.
+    _account_present = bool((account_api_url or "").strip())
+    if _account_present:
+        _present.add("account")
     _assembly = routes_manifest.load(_present)
     # Which people the agent tier is enabled for: read once, applied in `_authorize` to the agent
     # domain's rows only, so a meetings, identity or MCP row is unchanged for everyone.
@@ -459,7 +471,7 @@ def create_app(
             "user_id": user_data["user_id"],
             "email": user_data.get("email", ""),
             "scopes": user_data.get("scopes", []),
-            "max_concurrent": user_data.get("max_concurrent", 3),
+            "max_concurrent": user_data.get("max_concurrent"),
             "is_admin": is_admin,
             "admin_account": admin_account,
         }
@@ -667,8 +679,15 @@ def create_app(
         # believe these headers only with the signature beside them — `X-Vexa-Identity`, an Ed25519
         # signature over the same claims with a short expiry, made with a private key only this edge
         # holds — so a process that reaches them past this edge cannot name a user.
+        _for_account = _assembly.owner_of.get(_route_key(request)) == "account"
+        if _for_account:
+            # The hosted account door reads the person only from the signed identity: the caller's raw key
+            # and cookie never travel to the webapp, and the token names this door alone (aud).
+            headers.pop("x-api-key", None)
+            headers.pop("cookie", None)
         if identity_key is not None:
-            headers.update(identity_token.signed_headers(identity_key, user_data))
+            headers.update(identity_token.signed_headers(
+                identity_key, user_data, aud="account" if _for_account else None))
         else:
             headers.update(identity_token.headers_from_claims(
                 identity_token.claims_from_validation(user_data)))
@@ -873,6 +892,12 @@ def create_app(
     async def open_bot_account_session(request: Request):
         return await _forward_meeting(request)
 
+    # A fresh one-use view ticket for the owner's own open session (vnc_relay.py: the ticket path).
+    @app.post("/bot-accounts/sessions/{session_id}/ticket", status_code=201)
+    async def bot_account_session_ticket(request: Request,
+                                         session_id: str = Path(pattern=_HEX32)):
+        return await _forward_meeting(request)
+
     @app.get("/bot-accounts/sessions/{session_id}")
     async def get_bot_account_session(request: Request,
                                       session_id: str = Path(pattern=_HEX32)):
@@ -892,6 +917,11 @@ def create_app(
 
     @app.delete("/bot-accounts/{account_id}")
     async def delete_bot_account(request: Request, account_id: str = Path(pattern=_HEX32)):
+        return await _forward_meeting(request)
+
+    # The person's Default bot account (served by meeting-api): {"on": true|false}.
+    @app.put("/bot-accounts/{account_id}/default")
+    async def default_bot_account(request: Request, account_id: str = Path(pattern=_HEX32)):
         return await _forward_meeting(request)
 
     @app.post("/bot-accounts/{account_id}/verify", status_code=202)
@@ -1540,6 +1570,8 @@ def create_app(
         _register_forwarded("agent", agent_api_url)
     if _crm_present:
         _register_forwarded("crm", crm_api_url)
+    if _account_present:
+        _register_forwarded("account", account_api_url)
 
     # ---- the MCP front door (#795): the streamable-HTTP transport, fronted at the edge ----
     # MCP streamable-HTTP is ONE endpoint driven by two methods with opposite lifetimes:
@@ -1648,11 +1680,15 @@ def create_app(
     # ---- the sign-in session's live view: a websocket relayed to meeting-api's (vnc_relay.py) ----
     # Not a manifest row (routes.v1 declares HTTP verbs); held to the scopes of the session's own
     # GET row, authenticated as /ws is, and stamped with the identity an HTTP forward carries.
+    _ticket_origins = frozenset(o.strip().rstrip("/") for o in (
+        os.environ.get("VEXA_VNC_TICKET_ORIGINS", "") if vnc_ticket_origins is None else vnc_ticket_origins).split(",")
+        if re.fullmatch(r"https://[a-z0-9.-]+(:[0-9]{1,5})?|http://localhost(:[0-9]{1,5})?", o.strip().rstrip("/")))
+
     @app.websocket("/bot-accounts/sessions/{session_id}/vnc")
     async def bot_account_session_vnc(ws: WebSocket, session_id: str):
         await run_vnc_relay(ws, session_id, authorizer=authorizer, route_scopes=_route_scopes,
                             meeting_api_url=meeting_api_url, identity_key=identity_key,
-                            connect=vnc_connect)
+                            connect=vnc_connect, ticket_origins=_ticket_origins)
 
     # ---- deny by default, at BUILD time ----
     # The route table is now complete, so every route must have declared its scopes. Refusing to

@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1.27@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
 # Gateway (v0.12 P4) — the production edge: auth · routing · /ws fan-out.
 #
 # BUILD CONTEXT: THE REPOSITORY ROOT (root .dockerignore keeps it light), like meeting-api and
@@ -40,6 +40,7 @@ COPY core/gateway/services/mcp/routes.v1.json    ./core/gateway/services/mcp/rou
 COPY core/identity/routes.v1.json                 ./core/identity/routes.v1.json
 COPY core/agent/routes.v1.json                    ./core/agent/routes.v1.json
 COPY core/crm/routes.v1.json                      ./core/crm/routes.v1.json
+COPY core/account/routes.v1.json                  ./core/account/routes.v1.json
 
 # An unprivileged user runs the service: it writes nothing outside /tmp, and reads its mounted keys
 # through the group the deploy surfaces give it (compose's key one-shot, the chart's fsGroup).

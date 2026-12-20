@@ -39,10 +39,12 @@ CASES = [
     ("POST", "/bot-accounts/sessions", "/bot-accounts/sessions"),
     ("GET", "/bot-accounts/sessions/0123456789abcdef0123456789abcdef", "/bot-accounts/sessions/{session_id}"),
     ("DELETE", "/bot-accounts/sessions/0123456789abcdef0123456789abcdef", "/bot-accounts/sessions/{session_id}"),
+    ("POST", "/bot-accounts/sessions/0123456789abcdef0123456789abcdef/ticket", "/bot-accounts/sessions/{session_id}/ticket"),
     ("GET", "/bot-accounts/sessions/0123456789abcdef0123456789abcdef/view/vnc.html",
      "/bot-accounts/sessions/{session_id}/view/{path:path}"),
     ("DELETE", "/bot-accounts/fedcba9876543210fedcba9876543210", "/bot-accounts/{account_id}"),
     ("POST", "/bot-accounts/fedcba9876543210fedcba9876543210/verify", "/bot-accounts/{account_id}/verify"),
+    ("PUT", "/bot-accounts/fedcba9876543210fedcba9876543210/default", "/bot-accounts/{account_id}/default"),
 
     ("GET", "/bots", "/bots"),
     ("POST", "/bots", "/bots"),

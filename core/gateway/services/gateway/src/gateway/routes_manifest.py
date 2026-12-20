@@ -120,6 +120,7 @@ def manifest_paths(repo_root: pathlib.Path) -> Dict[str, pathlib.Path]:
         "agent": repo_root / "core/agent/routes.v1.json",
         # The optional CRM (ADR-0047): present only where CRM_API_URL names its door.
         "crm": repo_root / "core/crm/routes.v1.json",
+        "account": repo_root / "core/account/routes.v1.json",
     }
 
 
