@@ -18,7 +18,7 @@
       ],
       "properties": {
         "user_id": { "type": "integer", "minimum": 1 },
-        "action": { "enum": ["admit", "continue"] },
+        "action": { "enum": ["admit", "continue", "probe"] },
         "request_id": { "type": "string", "minLength": 1 },
         "service_identity": { "type": "string", "minLength": 1 },
         "service_mode": { "const": "bot" },
@@ -42,7 +42,7 @@
       "allOf": [
         {
           "if": {
-            "properties": { "action": { "const": "admit" } },
+            "properties": { "action": { "enum": ["admit", "probe"] } },
             "required": ["action"]
           },
           "then": {
@@ -83,11 +83,20 @@
         "request_id": { "type": "string", "minLength": 1 },
         "service_identity": { "type": "string", "minLength": 1 },
         "allow": { "type": "boolean" },
-        "reason": { "type": "string", "minLength": 1 },
+        "reason": {
+          "description": "Opaque to the consumer, with one declared value. \"concurrency_limit_reached\" on a denied admit or probe means: refused only because the account is at its concurrent bot cap; the caller may queue the request and ask again. Every other value is opaque and is never branched on.",
+          "type": "string",
+          "minLength": 1
+        },
         "decided_at": { "type": "string", "format": "date-time" },
         "stop_scope": {
           "type": ["string", "null"],
           "enum": ["billable_service", null]
+        },
+        "billing_treatment": {
+          "description": "Optional, allowed decisions only: how the deciding service bills the service it admits (metered from prepaid credit, included in a plan, or under a commitment contract). The consumer freezes the admission's value and reports it on its terminal system webhook; it never interprets it.",
+          "type": ["string", "null"],
+          "enum": ["metered", "included", "commitment", null]
         }
       },
       "allOf": [
@@ -98,6 +107,15 @@
           },
           "then": {
             "properties": { "stop_scope": { "type": "null" } }
+          }
+        },
+        {
+          "if": {
+            "properties": { "allow": { "const": false } },
+            "required": ["allow"]
+          },
+          "then": {
+            "properties": { "billing_treatment": { "type": "null" } }
           }
         }
       ]

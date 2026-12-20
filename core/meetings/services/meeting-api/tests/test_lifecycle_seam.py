@@ -1436,7 +1436,7 @@ def test_dead_lobby_workload_is_attributed_to_the_admission_wait_with_evidence()
     m = _seed(repo, status="awaiting_admission")
     repo._meetings[m["id"]]["bot_container_id"] = "wl-dead"
     runtime = FakeRuntimeClient(
-        workloads={"wl-dead": {"workloadId": "wl-dead", "state": "exited", "exitCode": 137}}
+        workloads={"wl-dead": {"workloadId": "wl-dead", "state": "stopped", "exitCode": 137}}
     )
     client = TestClient(create_app(open_callbacks=True, meeting_repo=repo))
 
@@ -1451,7 +1451,7 @@ def test_dead_lobby_workload_is_attributed_to_the_admission_wait_with_evidence()
     # the row is RETRY-ELIGIBLE again (left_alone is _PERMANENT; this reason is TRANSIENT)
     assert classify_retry(CompletionReason(reason_code)) is RetryClass.TRANSIENT
     note = _terminal_reason(repo, m["id"])
-    assert "exited" in note and "137" in note, f"reason must carry the probe evidence: {note!r}"
+    assert "state=stopped" in note and "137" in note, f"reason must carry the probe evidence: {note!r}"
     assert "bot gone" not in note, f"the manufactured phrase must be gone: {note!r}"
     assert "wl-dead" in runtime.deleted, "a confirmed-dead workload is still torn down"
 
@@ -1466,7 +1466,7 @@ def test_dead_joining_workload_is_attributed_to_join_failure():
     m = _seed(repo, status="joining")
     repo._meetings[m["id"]]["bot_container_id"] = "wl-crash"
     runtime = FakeRuntimeClient(
-        workloads={"wl-crash": {"workloadId": "wl-crash", "state": "crashed", "exitCode": 1}}
+        workloads={"wl-crash": {"workloadId": "wl-crash", "state": "stopped", "exitCode": 1}}
     )
     client = TestClient(create_app(open_callbacks=True, meeting_repo=repo))
 
@@ -1476,7 +1476,7 @@ def test_dead_joining_workload_is_attributed_to_join_failure():
     assert row["data"].get("completion_reason") == "join_failure"
     assert row["data"].get("failure_stage") == "joining"
     assert classify_retry(CompletionReason("join_failure")) is RetryClass.TRANSIENT
-    assert "crashed" in _terminal_reason(repo, m["id"])
+    assert "state=stopped" in _terminal_reason(repo, m["id"])
 
 
 def test_user_stopped_pre_active_reap_is_never_retried():

@@ -28,6 +28,7 @@ import re
 import pytest
 
 import runtime_kernel.k8s_backend as k8s_backend
+from k8s_fake import FakeApi
 from runtime_kernel import Runtime
 from runtime_kernel.k8s_backend import K8sBackend, build_pod, resource_requirements
 from runtime_kernel.models import Resources, WorkloadSpec
@@ -201,49 +202,25 @@ def test_pod_without_resources_omits_the_field_entirely():
 def test_runtime_scheduling_env_shapes_the_pod_without_becoming_container_config(monkeypatch):
     """The runtime's OWN scheduling knobs must reach the Pod spec and STOP there — a workload's
     container env is the producer's contract, not a dumping ground for the backend's config."""
-    calls: list[dict] = []
-
-    def fake_kubectl(*args, check=True, stdin=None):
-        calls.append({"args": list(args), "stdin": stdin})
-
-        class _R:
-            returncode = 0
-            stdout = json.dumps({"metadata": {"uid": "pod-uid"}}) if args[:1] == ("create",) else ""
-            stderr = ""
-
-        return _R()
-
-    monkeypatch.setattr(k8s_backend, "_kubectl", fake_kubectl)
+    api = FakeApi().install(monkeypatch)
     monkeypatch.setenv(k8s_backend.TOLERATIONS_ENV, json.dumps([{"key": "vexa", "operator": "Exists"}]))
     monkeypatch.setenv(k8s_backend.NODE_SELECTOR_ENV, json.dumps({"pool": "bots"}))
     K8sBackend(namespace="ns").start("mtg-6", Runnable(image="img"), env={"LOG_LEVEL": "b"})
-    pod = json.loads(calls[0]["stdin"])
+    pod = api.submitted[0]
     assert pod["spec"]["tolerations"] == [{"key": "vexa", "operator": "Exists"}]
     assert pod["spec"]["nodeSelector"] == {"pool": "bots"}
     assert pod["spec"]["containers"][0]["env"] == [{"name": "LOG_LEVEL", "value": "b"}]
 
 
 def test_k8s_start_submits_the_pod_via_create_stdin(monkeypatch):
-    """The spawn submits a complete manifest on stdin (`kubectl create -f -`) — not a partial
+    """The spawn submits a complete manifest (`POST /api/v1/namespaces/<ns>/pods`) — not a partial
     `--overrides` merge, which json-merge-REPLACES the generated containers list."""
-    calls: list[dict] = []
-
-    def fake_kubectl(*args, check=True, stdin=None):
-        calls.append({"args": list(args), "stdin": stdin})
-
-        class _R:
-            returncode = 0
-            stdout = json.dumps({"metadata": {"uid": "pod-uid"}}) if args[:1] == ("create",) else ""
-            stderr = ""
-
-        return _R()
-
-    monkeypatch.setattr(k8s_backend, "_kubectl", fake_kubectl)
+    api = FakeApi().install(monkeypatch)
     K8sBackend(namespace="ns").start(
         "mtg-5", Runnable(image="img"), env={"LOG_LEVEL": "b"}, resources=Resources(cpu=2, memoryMb=4096),
     )
-    assert calls[0]["args"] == ["create", "-f", "-", "-n", "ns"]
-    pod = json.loads(calls[0]["stdin"])
+    method, path, _, pod = api.calls[0]
+    assert (method, path) == ("POST", "/api/v1/namespaces/ns/pods")
     assert pod["spec"]["containers"][0]["resources"]["requests"] == {"cpu": "2000m", "memory": "4096Mi"}
     assert pod["spec"]["containers"][0]["resources"]["limits"] == {"cpu": "2000m", "memory": "4096Mi"}
 
@@ -298,7 +275,9 @@ def test_malformed_profile_sizing_is_fatal_at_boot(monkeypatch):
 
 # ── C4 · the meeting bot's CPU limit can sit above its request ───────────────────────────────
 _SIZING_ENV = ("RUNTIME_BOT_CPU", "RUNTIME_BOT_CPU_LIMIT", "RUNTIME_BOT_MEMORY_MB",
-               "RUNTIME_AGENT_WORKER_CPU", "RUNTIME_AGENT_WORKER_MEMORY_MB")
+               "RUNTIME_AGENT_WORKER_CPU", "RUNTIME_AGENT_WORKER_MEMORY_MB",
+               *(f"{k}_{p}" for k in ("RUNTIME_BOT_CPU", "RUNTIME_BOT_CPU_LIMIT", "RUNTIME_BOT_MEMORY_MB")
+                 for p in ("GOOGLE_MEET", "TEAMS", "ZOOM")))
 
 
 def _sized_registry(monkeypatch, **env):
@@ -314,24 +293,13 @@ def _sized_registry(monkeypatch, **env):
 
 def _spawned_pod(monkeypatch, registry, spec: WorkloadSpec) -> dict:
     """The Pod manifest the k8s backend submits for ``spec``: env → profile → kernel → backend,
-    end to end, with only kubectl faked."""
-    calls: list[dict] = []
-
-    def fake_kubectl(*args, check=True, stdin=None):
-        calls.append({"args": list(args), "stdin": stdin})
-
-        class _R:
-            returncode = 0
-            # `create` answers with the Pod's uid: the env Secret is owned by the Pod it feeds.
-            stdout = json.dumps({"metadata": {"uid": "pod-uid"}}) if args[:1] == ("create",) else ""
-            stderr = ""
-
-        return _R()
-
-    monkeypatch.setattr(k8s_backend, "_kubectl", fake_kubectl)
+    end to end, with only the API server faked (a created Pod answers with its uid: the env
+    Secret is owned by the Pod it feeds)."""
+    api = FakeApi().install(monkeypatch)
     _runtime(K8sBackend(namespace="ns"), registry).create(spec)
-    assert calls[0]["args"][:3] == ["create", "-f", "-"]
-    return json.loads(calls[0]["stdin"])
+    # (a create first looks the id up by its label: another runtime instance may hold its Pod)
+    assert [c[:2] for c in api.calls if c[0] != "GET"][0] == ("POST", "/api/v1/namespaces/ns/pods")
+    return api.submitted[0]
 
 
 _TODAY_BOT_RESOURCES = {
@@ -460,3 +428,58 @@ def test_a_sub_millicore_cpu_is_fatal_at_boot(monkeypatch, key):
         default_registry()
     monkeypatch.setenv(key, "0.001")
     default_registry()
+
+
+# ── C5 · a meeting bot sized by its platform ───────────────────────────────────────────────────
+def _class_spec(resource_class, wid="mtg-c5"):
+    return WorkloadSpec(workloadId=wid, profile="meeting-bot", env={}, resourceClass=resource_class)
+
+
+def test_no_per_platform_key_sizes_every_platform_as_today(monkeypatch):
+    """Unset per-platform keys: every class, and none, gets exactly the profile's sizing, byte for byte."""
+    reg = _sized_registry(monkeypatch, RUNTIME_BOT_CPU="1", RUNTIME_BOT_MEMORY_MB="2560")
+    assert reg.get("meeting-bot").resources_by_class == {}
+    def same(manifest: dict) -> str:
+        return re.sub(r'-env-[0-9a-f]+"', '-env-<nonce>"', json.dumps(manifest))
+    today = same(_spawned_pod(monkeypatch, reg, _class_spec(None)))
+    for platform in ("google_meet", "teams", "zoom", "jitsi"):
+        assert same(_spawned_pod(monkeypatch, reg, _class_spec(platform))) == today
+
+
+def test_a_platform_s_own_keys_size_its_bots_and_no_other(monkeypatch):
+    reg = _sized_registry(monkeypatch, RUNTIME_BOT_CPU="1", RUNTIME_BOT_MEMORY_MB="2560",
+                          RUNTIME_BOT_CPU_TEAMS="1.5", RUNTIME_BOT_CPU_LIMIT_TEAMS="3", RUNTIME_BOT_MEMORY_MB_TEAMS="3584",
+                          RUNTIME_BOT_MEMORY_MB_ZOOM="3072")
+    by_class = reg.get("meeting-bot").resources_by_class
+    assert set(by_class) == {"teams", "zoom"}
+    teams = _spawned_pod(monkeypatch, reg, _class_spec("teams"))["spec"]["containers"][0]["resources"]
+    assert teams == {"requests": {"cpu": "1500m", "memory": "3584Mi"}, "limits": {"cpu": "3000m", "memory": "3584Mi"}}
+    zoom = _spawned_pod(monkeypatch, reg, _class_spec("zoom"))["spec"]["containers"][0]["resources"]
+    assert zoom == {"requests": {"cpu": "1000m", "memory": "3072Mi"}, "limits": {"cpu": "1000m", "memory": "3072Mi"}}
+    for other in ("google_meet", None):
+        assert _spawned_pod(monkeypatch, reg, _class_spec(other))["spec"]["containers"][0]["resources"] == _TODAY_BOT_RESOURCES
+    for r in (teams, zoom):
+        assert r["requests"]["memory"] == r["limits"]["memory"]
+
+
+def test_a_spec_s_own_resources_still_win_over_its_platform(monkeypatch):
+    reg = _sized_registry(monkeypatch, RUNTIME_BOT_CPU="1", RUNTIME_BOT_CPU_TEAMS="2")
+    spec = WorkloadSpec(workloadId="mtg-c5c", profile="meeting-bot", env={}, resourceClass="teams",
+                        resources=Resources(cpu=4.0))
+    assert _spawned_pod(monkeypatch, reg, spec)["spec"]["containers"][0]["resources"]["limits"]["cpu"] == "4000m"
+
+
+@pytest.mark.parametrize("env, needle", [
+    ({"RUNTIME_BOT_CPU": "1", "RUNTIME_BOT_CPU_LIMIT": "1.5", "RUNTIME_BOT_CPU_ZOOM": "2"}, "RUNTIME_BOT_CPU_LIMIT"),
+    ({"RUNTIME_BOT_CPU_TEAMS": "two"}, "RUNTIME_BOT_CPU_TEAMS"),
+    ({"RUNTIME_BOT_CPU_LIMIT_GOOGLE_MEET": "2"}, "RUNTIME_BOT_CPU_LIMIT_GOOGLE_MEET"),
+])
+def test_a_platform_s_sizing_is_held_to_the_same_rules_at_boot(monkeypatch, env, needle):
+    with pytest.raises(ValueError, match=needle):
+        _sized_registry(monkeypatch, **env)
+
+
+@pytest.mark.parametrize("bad", ["Teams", "zoom-1", "", "x" * 41])
+def test_a_resource_class_is_a_plain_name(bad):
+    with pytest.raises(ValueError):
+        WorkloadSpec(workloadId="w", profile="meeting-bot", env={}, resourceClass=bad)

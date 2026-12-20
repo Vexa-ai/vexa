@@ -41,6 +41,7 @@ import {
 import { TranscriptionClient, confidenceFilterFromEnv, type SttPressure, type TranscriptionResult } from '@vexa/transcribe-whisper';
 import { isMixedLanePlatform, isPerTrackLanePlatform, reconfirmSecFromEnv, sttTimeoutMsFromEnv, type Invocation, type Platform } from './config.js';
 import type { TranscriptSegment } from './contracts.js';
+import { hotLaunch } from './hot-env.js';
 import type { Pipeline, TranscriptSink } from './ports.js';
 import {
   createLanguageControl,
@@ -325,6 +326,28 @@ function createGmeetBotPipeline(
   };
 }
 
+/** The Teams lane's window. It is not the Meet/Zoom lane and does not read BOT_SPEAKER_*: these are its own
+ *  variables (hot settings group `teams`), and the defaults are what its window has always run with. */
+const TEAMS_TUNING = {
+  buffer: {
+    minAudioDuration: Number(process.env.BOT_TEAMS_MIN_AUDIO_SEC || 2),
+    submitInterval: Number(process.env.BOT_TEAMS_SUBMIT_INTERVAL_SEC || 2),
+    confirmThreshold: Number(process.env.BOT_TEAMS_CONFIRM_THRESHOLD || 2),
+    maxBufferDuration: Number(process.env.BOT_TEAMS_MAX_BUFFER_SEC || 30),
+    idleTimeoutSec: Number(process.env.BOT_TEAMS_IDLE_TIMEOUT_SEC || 15),
+  },
+  persistTimeoutMs: Number(process.env.BOT_TEAMS_PERSIST_TIMEOUT_MS || 4000),
+  onsetGapMs: Number(process.env.BOT_TEAMS_ONSET_GAP_MS || 1000),
+};
+const TEAMS_WINDOW_ENV = {
+  minAudioDuration: 'BOT_TEAMS_MIN_AUDIO_SEC', submitInterval: 'BOT_TEAMS_SUBMIT_INTERVAL_SEC',
+  confirmThreshold: 'BOT_TEAMS_CONFIRM_THRESHOLD', maxBufferDuration: 'BOT_TEAMS_MAX_BUFFER_SEC',
+  idleTimeoutSec: 'BOT_TEAMS_IDLE_TIMEOUT_SEC',
+} as const;
+/** What each language has of its own in the Teams window (hot-env.ts); empty unless a rollout says so. */
+const TEAMS_BY_LANGUAGE = Object.fromEntries(Object.entries(hotLaunch.envByLanguage).map(([code, own]) =>
+  [code, Object.fromEntries(Object.entries(TEAMS_WINDOW_ENV).filter(([, name]) => own[name]).map(([knob, name]) => [knob, Number(own[name])]))]));
+
 /** Build the Teams-only CSRC virtual-channel lane. The shared GMeet-compatible buffer owns
  * cadence, prompt feedback, LocalAgreement and terminal fallback. This adapter owns only the bot
  * ports: mixed PCM/identity evidence in, transcript.v1 publish/retract out. */
@@ -336,11 +359,14 @@ function createTeamsBotPipeline(
   onObservation?: (source: string, obs: Record<string, unknown>, tMs?: number) => void,
   selfName?: string,
   stopBudgetMs: number = STOP_TRANSCRIBE_BUDGET_MS,
+  language?: () => string | undefined,
 ): BotPipeline {
   const hintCounters: HintCounters = { received: 0, matched: 0, missed: 0 };
   const reportError = onError ?? ((error: unknown) => console.error(`[bot] pipeline(teams-csrc): ${String(error)}`));
 
   const transcriber = createTranscriber({
+    ...TEAMS_TUNING,
+    ...(Object.keys(TEAMS_BY_LANGUAGE).length ? { buffer: { ...TEAMS_TUNING.buffer, byLanguage: TEAMS_BY_LANGUAGE, language } } : {}),
     transcribe: (pcm, prompt) => transcribe(pcm, prompt),
     // Give up a window inside the stop budget, so it is reported missing on the terminal event.
     finalPassMs: Math.max(0, stopBudgetMs - 5_000),
@@ -571,6 +597,7 @@ export function createBotPipeline(
   if (inv.platform === 'teams') {
     return createTeamsBotPipeline(
       transcribe, sink, opts.onError, opts.createTeamsTranscriber, opts.onObservation, inv.botName, stopBudgetMs,
+      () => pinnedLanguage(languageControl.get()),
     );
   }
   // Zoom rides the per-channel (gmeet) lane per-track; only Jitsi remains on the legacy mixed
@@ -583,7 +610,8 @@ export function createBotPipeline(
     );
   }
   return createGmeetBotPipeline(
-    transcribe, sink, perChannelLaneConfig(inv.platform, opts.config), opts.onError, perChannelOnsetGapMs(inv.platform),
+    transcribe, sink, perChannelLaneConfig(inv.platform, opts.config?.byLanguage
+      ? { ...opts.config, language: () => pinnedLanguage(languageControl.get()) } : opts.config), opts.onError, perChannelOnsetGapMs(inv.platform),
     stopBudgetMs, opts.reconfirmSec ?? reconfirmSecFromEnv(),
   );
 }
@@ -591,7 +619,7 @@ export function createBotPipeline(
 /** A per-track (Zoom) channel carries one participant, so its turn gap only decides when a stretch
  *  of speech is finalized. A starved page loses capture callbacks for 1–2 s inside speech; a 2 s gap
  *  keeps such a stretch whole. Google Meet keeps the lane default (channels rotate between people). */
-export const PER_TRACK_ONSET_GAP_MS = 2000;
+export const PER_TRACK_ONSET_GAP_MS = Number(process.env.VEXA_PER_TRACK_ONSET_GAP_MS || 2000);
 
 /** The per-channel lane's turn-onset gap for one platform; undefined keeps the lane default. */
 export function perChannelOnsetGapMs(platform: Platform | string): number | undefined {

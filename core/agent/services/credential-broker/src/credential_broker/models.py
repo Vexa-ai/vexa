@@ -172,6 +172,31 @@ class GitSecretBody(Strict):
     value: Optional[str] = Field(default=None, max_length=32768)
 
 
+DEFAULT_OWNER = r"^[a-z][a-z0-9_-]{0,31}(:[A-Za-z0-9_-]{1,64})?$"
+DEFAULT_PROVIDER = r"^[a-z][a-z0-9_-]{0,31}$"
+DEFAULT_ID = r"^[A-Za-z0-9_-]{1,128}$"
+
+
+class DefaultCredentialBody(Strict):
+    """A service role's default credential for one owner and one provider (routes_defaults.py)."""
+    action: Literal["set", "clear", "read"]
+    owner: str = Field(pattern=DEFAULT_OWNER)
+    provider: Optional[str] = Field(default=None, pattern=DEFAULT_PROVIDER)
+    id: Optional[str] = Field(default=None, pattern=DEFAULT_ID)
+    #: clear only: remove the default only while it is this id (a compare-and-clear under the broker's lock).
+    if_id: Optional[str] = Field(default=None, pattern=DEFAULT_ID)
+
+    @model_validator(mode="after")
+    def _fields_for_action(self):
+        if self.if_id is not None and self.action != "clear":
+            raise ValueError("if_id is for clear only")
+        if self.action in ("set", "clear") and self.provider is None:
+            raise ValueError("set and clear need a provider")
+        if (self.action == "set") != (self.id is not None):
+            raise ValueError("set needs an id, and only set takes one")
+        return self
+
+
 BOT_ACCOUNT_ID = r"^[a-f0-9]{32}$"
 BOT_ACCOUNT_OWNER = r"^(user:[0-9]{1,20}|company)$"
 
@@ -212,6 +237,9 @@ class BotAccountBody(Strict):
     account: Optional[BotAccountSpec] = None
     files: Optional[list[BotAccountFile]] = Field(default=None, max_length=128)
     state: Optional[Literal["ok", "signed_out"]] = None
+    #: put only, a bot's write-back: store only while the account is ``ok`` and its ``verified_at`` is
+    #: still this one (the sign-in the bot started from), and keep that ``verified_at``.
+    if_verified_at: Optional[str] = Field(default=None, min_length=1, max_length=64)
 
     @model_validator(mode="after")
     def _fields_for_action(self):
@@ -224,6 +252,8 @@ class BotAccountBody(Strict):
             raise ValueError("put needs account and files")
         if self.action == "state" and self.state is None:
             raise ValueError("state needs state")
+        if self.if_verified_at is not None and self.action != "put":
+            raise ValueError("if_verified_at is for put only")
         return self
 
 

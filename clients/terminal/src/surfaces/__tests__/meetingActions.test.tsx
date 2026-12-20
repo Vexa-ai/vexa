@@ -174,6 +174,20 @@ describe("actionsFor — each action fires the correct endpoint+body", () => {
     expect(onFailure.mock.calls[0][0].message).toBe("That meeting already has a bot.");
   });
 
+  it("a 409 on Cancel says the plan is over and re-snapshots the list", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const onFailure = vi.fn();
+    fetchMock.mockResolvedValueOnce({
+      ok: false, status: 409, statusText: "Conflict", url: `/api/meetings/google_meet/${NATIVE}/intent`,
+      json: async () => ({ detail: "A bot is in this meeting." }),
+    } as unknown as Response);
+
+    await actionsFor(row("scheduled")).find((a) => a.id === "cancel")!.run(onFailure);
+
+    expect(onFailure.mock.calls[0][0].message).toMatch(/already started or ended/);
+    expect(fetchMock.mock.calls.some((c) => String(c[0]) === "/api/meetings" || String(c[0]).startsWith("/api/meetings?"))).toBe(true);
+  });
+
   it("idle→Schedule PUTs intent:scheduled with an ISO `at`", () => {
     const at = "2026-06-25T18:00:00.000Z";
     vi.spyOn(window, "prompt").mockReturnValue("2026-06-25 18:00");

@@ -322,11 +322,15 @@ async function main(): Promise<void> {
     let legacyMixedFactoryCalled = false;
     const pipe = createBotPipeline(baseInv({ platform: 'teams' }), sink, {
       createTeamsTranscriber: factory,
+      // what withLatencyProfile gives every platform: the Meet/Zoom lane's, never the Teams one's
+      config: { minAudioDuration: 0.75, submitInterval: 1, confirmThreshold: 1, idleTimeoutSec: 1 },
       createMixedTranscriber: async () => {
         legacyMixedFactoryCalled = true;
         throw new Error('Teams must not construct the legacy mixed lane');
       },
     });
+    check('teams: the Meet/Zoom tuning does not reach its window, which keeps two matching answers',
+      JSON.stringify(options!.buffer) === JSON.stringify({ minAudioDuration: 2, submitInterval: 2, confirmThreshold: 2, maxBufferDuration: 30, idleTimeoutSec: 15 }), JSON.stringify(options!.buffer));
     await pipe.start();
     pipe.feedMixedAudio(FRAME, 1_000);
     pipe.recordTransportEvent?.({ csrc: 201, active: true, tMs: 1_000 });

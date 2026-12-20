@@ -49,10 +49,10 @@ later. The same live check runs at three surfaces, and all three name the same c
 |---|---|
 | Setup wizard — **Save & test** | Red with the endpoint's own status: `Token REJECTED by … (HTTP 401)` or `No transcriptions endpoint at … (HTTP 404)`. A green here means a bot will transcribe — the wizard verifies with the exact request a bot's first audio chunk makes. |
 | Boot log + `GET /health` | The `stt` capability row reads `misconfigured` with a `probe.reason`, instead of `configured`. A failing probe warns loudly but never blocks boot. |
-| `POST /bots` | `503` carrying that same reason, **before** any meeting row is written — never a bot that joins and silently transcribes nothing. |
+| `POST /bots` | `503` that says what is wrong (access refused, no credit, wrong address), **before** any meeting row is written — never a bot that joins and silently transcribes nothing. |
 
-The verdict is cached for 60s, so after fixing the value either wait a minute or call
-`GET /health?force=1` to re-probe immediately.
+The verdict is cached for 60s and counts for no longer, so after fixing the value wait a minute, or restart
+meeting-api.
 
 <Note>
 A `404` from the transcriptions path is treated as a **wrong URL**, not as proof of life: a real
@@ -102,10 +102,13 @@ API caller or meeting payload, and receives only `meeting.completed` and `bot.fa
 | `VEXA_SYSTEM_WEBHOOK_SECRET` | — | HMAC-SHA256 secret for the exact timestamped envelope bytes. Required with the URL and stored only in the deployment secret store. |
 | `VEXA_SYSTEM_WEBHOOK_ALLOW_PRIVATE_HTTP` | `false` | Explicitly permits a private/in-cluster HTTP destination such as a billing service on the Compose/Kubernetes network. It does not change customer webhook SSRF protection. |
 | `VEXA_SYSTEM_WEBHOOK_TIMEOUT_S` | `10` | Bounded delivery timeout, greater than zero and at most 60 seconds. |
+| `VEXA_SYSTEM_WEBHOOK_TARGETS` | — | Optional JSON list of further operator endpoints, each `{"name", "url", "allow_private_http"?, "timeout_s"?}`. The same rules as the URL above apply to each. Each named target receives only an allow-listed subset of the envelope (identifiers, status, times, completion reason, failure stage, segment count, one transcription language code, service provenance, billing treatment), never `meeting.data`. A named target also receives `meeting.started` and `meeting.status_change` for the statuses before active (`requested` when POST /bots creates the meeting, `joining`, `awaiting_admission`), reduced the same way and never waited on by the bot's path; the URL above stays terminal-only. |
+| `VEXA_SYSTEM_WEBHOOK_TARGET_SECRETS` | — | JSON object mapping each target name to its own HMAC secret. Required with the targets; no two targets may share a secret. |
 
-Transient delivery failures enter a dedicated retry/dead-letter queue and retain the same
+Every target is delivered concurrently and has its own retry/dead-letter queue, so a slow or
+failing target never delays another. Transient delivery failures retain the same
 deterministic event ID. Customer webhook destinations continue through DNS/IP validation and cannot
-redirect this operator callback. Leave all four values unset for the stock OSS behavior.
+redirect this operator callback. Leave all of these unset for the stock OSS behavior.
 
 ## Secrets & identity
 

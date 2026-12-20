@@ -46,14 +46,16 @@ import os
 from datetime import datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable, Optional
 
+from ..statuses import BOT_RUNNING_STATUSES
 from ..obs import log_event
 from ..service_authority import (
     ServiceAuthorityDenied,
     ServiceAuthorityUnavailable,
 )
+from . import booking
 from .auto_join_block import blocked_reason, parse_block
 from .env_flags import resolve_spawn_flag
-from .ports import MaxBotsExceeded, MeetingStopped, QuotaExceeded, SpawnFailed
+from .ports import MaxBotsExceeded, MeetingStopped, QuotaExceeded, SpawnFailed, StartsBusy
 from .meeting_host import MeetingHostRefused
 from .service import DuplicateMeeting, request_bot
 
@@ -132,10 +134,7 @@ def due_rows(rows: list[dict], *, now: datetime,
 # Every status in which a bot OWNS the room. A due row whose (user, platform, native) is held by
 # one of these on ANOTHER row must never spawn: two Vexa bots in one meeting is customer-visible
 # and never correct, however the two rows came to exist.
-LIVE_STATUSES = (
-    "requested", "joining", "awaiting_admission", "active",
-    "needs_help", "needs_human_help", "stopping",
-)
+LIVE_STATUSES = tuple(sorted(BOT_RUNNING_STATUSES))
 
 
 def live_keys(rows: Optional[list]) -> dict[tuple, Any]:
@@ -232,6 +231,9 @@ async def auto_join_tick(
     gate = transcribe_gate if transcribe_gate is not None else _production_transcribe_gate
 
     rows = await repo.list_scheduled_meetings()
+    # Bookings (bot_spawn/booking.py): mark each start time the first time it is seen, for the
+    # warm-up count and the no-show count. A no-op while bookings are off.
+    await booking.mark_rows(repo, rows, now)
     due = due_rows(rows, now=now, lead_s=lead_s, grace_s=grace_s,
                    retry_backoff_s=retry_backoff_s)
     counters = {"due": len(due), "spawned": 0, "already": 0, "errors": 0,
@@ -374,7 +376,7 @@ async def auto_join_tick(
                       user_id=user_id, meeting_id=str(row["id"]),
                       fields={"reason": "the user stopped this meeting while the bot was starting"})
             continue
-        except (MaxBotsExceeded, QuotaExceeded) as e:
+        except (MaxBotsExceeded, QuotaExceeded, StartsBusy) as e:
             await _stamp_error(row, str(e) or "bot concurrency limit reached")
             continue
         except ServiceAuthorityDenied as e:
@@ -387,13 +389,16 @@ async def auto_join_tick(
             await _stamp_error(row, "service authority unavailable")
             continue
         except SpawnFailed as e:
-            await _stamp_error(row, str(e) or "bot workload failed to start")
+            await _stamp_error(row, str(e))
             continue
         except MeetingHostRefused as e:
             # The link's host is not the platform's, or reaches inside the deployment's network.
             await _stamp_error(row, str(e))
             continue
         counters["spawned"] += 1
+        spawned = booking.spawned_patch(row, now)
+        if spawned is not None:
+            await repo.merge_meeting_data(row["id"], spawned, quiet=True)
         if data.get("auto_join_error"):
             # a prior failure resolved — clear the stamp so the row reads clean
             await repo.merge_meeting_data(row["id"], {

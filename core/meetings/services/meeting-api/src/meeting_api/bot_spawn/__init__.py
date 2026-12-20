@@ -30,6 +30,7 @@ from __future__ import annotations
 from .auth_session import AuthSessionConfig, auth_session_config, storage_root_reuse
 from .invocation import build_invocation, build_workload_spec, mint_meeting_token
 from .ports import (
+    AUTH_SESSION_SENTENCE,
     AuthSessionNotConfigured,
     MaxBotsExceeded,
     MeetingRepo,
@@ -42,6 +43,7 @@ from .router import build_router
 from .service import DuplicateMeeting, construct_meeting_url, request_bot
 
 __all__ = [
+    "AUTH_SESSION_SENTENCE",
     "build_router",
     "request_bot",
     "construct_meeting_url",

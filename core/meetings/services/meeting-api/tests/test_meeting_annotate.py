@@ -264,3 +264,23 @@ def test_a_realistic_annotation_still_fits():
 def test_bounds_hold_regardless_of_unknown_flags():
     client, _store, _mid = _client()
     assert _annotate(client, {"metadata": {"blob": "x" * 20000}}, replace="true").status_code == 413
+
+
+# ---- the answer is the owner's row through the response-edge projection --------------
+
+def test_both_annotate_routes_answer_without_the_internal_keys():
+    """The owner reads back his own row, as GET /meetings/{id} gives it: never the webhook secret,
+    nor which hot variant his bot got and what other accounts' launches did (bot_hot_*)."""
+    store = InMemoryTranscriptStore()
+    internal = {"webhook_secret": "s", "bot_hot": {"variant": "v"}, "bot_hot_ran": {"joined": True},
+                "bot_hot_used": {"rev": 3}, "bot_hot_before": [{"status": "failed"}]}
+    mid = store.seed_meeting(user_id=USER, platform=PLAT, native_meeting_id=NID,
+                             data={**internal, "webhook_url": "https://example.test/hook"})
+    client = TestClient(create_app(store, redis=_NullRedis()))
+    for r in (_annotate(client, {"title": "by native id"}),
+              client.post(f"/meetings/{mid}/annotate", json={"title": "by row id"}, headers=H)):
+        assert r.status_code == 200, r.text
+        data = r.json()["data"]
+        assert not internal.keys() & data.keys(), sorted(data)
+        assert data["webhook_url"] == "https://example.test/hook" and data["title"]   # the owner's own config stays
+    assert internal.keys() <= store._meetings[mid]["data"].keys()                     # the stored row keeps them

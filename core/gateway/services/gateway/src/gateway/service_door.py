@@ -515,6 +515,7 @@ def create_door_app(*, flows_key: str, internal_secret: str, upstreams: Mapping[
                 return _refuse(403, "subject_unknown", method, target, domain=domain)
             user = {**user, "scopes": list(DOOR_SCOPES)}
             user.pop("credential_class", None)
+            user.pop("key_id", None)
             if identity_key is not None:
                 headers.update(identity_token.signed_headers(identity_key, user))
             else:

@@ -9,7 +9,7 @@
 import type { Page } from "playwright";
 import { joinGoogleMeeting } from "./googlemeet/join";
 import { waitForGoogleMeetingAdmission, checkForGoogleAdmissionSilent } from "./googlemeet/admission";
-import { knockUntilGoogleAccepts } from "./googlemeet/refusal";
+import { knockUntilGoogleAccepts, googleKnockConfig } from "./googlemeet/refusal";
 import { prepareForRecording, leaveGoogleMeet } from "./googlemeet/leave";
 import { startGoogleRemovalMonitor } from "./googlemeet/removal";
 import { joinMicrosoftTeams } from "./msteams/join";
@@ -27,7 +27,8 @@ import { waitForJitsiMeetingAdmission, checkForJitsiAdmissionSilent } from "./ji
 import { leaveJitsiMeeting } from "./jitsi/leave";
 import { startJitsiRemovalMonitor } from "./jitsi/removal";
 import { startDebugView } from "./shared/escalation";
-import { setHooks, type BotConfig, type Hooks, type JoinState } from "./_host";
+import { setHooks, setJoinPolicy, joinPolicy, type BotConfig, type Hooks, type JoinState } from "./_host";
+import { DEFAULT_JOIN_POLICY, normalizeJoinPolicy, type JoinPolicy, type JoinPolicyInput } from "./policy";
 import { JOIN_BROWSER_ARGS, getJoinBrowserArgs } from "./browser-args";
 import { AuthSessionError } from "./googlemeet/join";
 import { TeamsJoinRedirectError } from "./msteams/auth-redirect";
@@ -36,8 +37,22 @@ import {
 } from "./shared/ui-locale";
 import { redactMeetingUrl } from "./shared/url-redaction";
 
-export type { BotConfig, Hooks, JoinState };
+export type { BotConfig, Hooks, JoinState, JoinPolicy, JoinPolicyInput };
 export { startDebugView, setHooks };
+// join_policy (policy.ts): every retry, wait and timeout of this module, handed in per launch.
+export { DEFAULT_JOIN_POLICY, normalizeJoinPolicy, setJoinPolicy, joinPolicy };
+
+/**
+ * The surface an embedder may rely on, versioned. A hot join bundle (bot-hot.v1, published by
+ * services/bot/scripts/bot-hot.ts) is signed with this number, and the bot loads a bundle only when it is
+ * the one it was built against — a bundle with a different surface falls back to the baked-in module.
+ * Bump it when an export the bot uses changes shape or goes away.
+ */
+export const JOIN_API_VERSION = 1;
+/** Set by the bundle build (esbuild define); "baked" when this module is the one inside the image. */
+declare const __JOIN_BUNDLE_VERSION__: string | undefined;
+export const JOIN_BUNDLE_VERSION: string =
+  typeof __JOIN_BUNDLE_VERSION__ === "string" ? __JOIN_BUNDLE_VERSION__ : "baked";
 // Canonical browser launch args — the vexa-bot service and the debug harness both
 // build on this ONE set (browser-args.ts), so join↔bot flags never drift.
 export { JOIN_BROWSER_ARGS, getJoinBrowserArgs };
@@ -64,6 +79,9 @@ export interface JoinOptions {
   waitingRoomTimeoutMs?: number;
   /** turn on the live debug view (VNC pixels on Linux, CDP control anywhere) */
   debug?: boolean;
+  /** this launch's join_policy (any subset; merged over DEFAULT_JOIN_POLICY, out-of-bounds fields
+   *  keep their default and are logged). Absent: the defaults. */
+  joinPolicy?: JoinPolicyInput;
   hooks?: Partial<Hooks>;
 }
 
@@ -117,6 +135,7 @@ async function uiLocaleVerdict(page: Page, platform: string, e: unknown): Promis
 
 export async function joinMeeting(page: Page, opts: JoinOptions): Promise<JoinResult> {
   if (opts.hooks) setHooks(opts.hooks);
+  setJoinPolicy(opts.joinPolicy);
 
   const platform = opts.platform ?? resolvePlatform(opts.meetingUrl);
   const botConfig: BotConfig = {
@@ -153,11 +172,13 @@ export async function joinMeeting(page: Page, opts: JoinOptions): Promise<JoinRe
       );
     } else if (platform === "google_meet") {
       // Meet can refuse a knock outright ("You can't join this video call"); that refusal is
-      // flaky, so knock again within the same lobby budget (googlemeet/refusal.ts).
+      // flaky, so knock again within the same lobby budget, waiting longer each time and, for an
+      // anonymous bot, as a fresh guest (googlemeet/refusal.ts).
+      const knock = googleKnockConfig();
       admitted = await knockUntilGoogleAccepts(page, botConfig.automaticLeave!.waitingRoomTimeout!, async (remainingMs) => {
         await joinGoogleMeeting(page, opts.meetingUrl, botConfig.botName!, botConfig);
         return waitForGoogleMeetingAdmission(page, remainingMs, botConfig);
-      });
+      }, Date.now, { freshen: !botConfig.authenticated && knock.wipe, backoffMs: knock.backoffMs, maxKnocks: knock.maxKnocks });
     } else {
       // Explicit refusal, never a fallthrough: an unknown platform used to silently run the GOOGLE
       // MEET join flow against whatever URL it was handed — the wrong flow on the wrong site, failing
@@ -187,8 +208,8 @@ export { joinGoogleMeeting, waitForGoogleMeetingAdmission, checkForGoogleAdmissi
 // collapsed into a transient (retried) `join_failure` (G1).
 export { AdmissionError } from "./shared/admission";
 // Meet refusing the knock itself ("You can't join this video call") — a typed `denial` whose message
-// starts with GOOGLE_JOIN_REFUSED, after GOOGLE_JOIN_MAX_KNOCKS knocks (googlemeet/refusal.ts).
-export { GoogleJoinRefusedError, GOOGLE_JOIN_REFUSED, GOOGLE_JOIN_MAX_KNOCKS } from "./googlemeet/refusal";
+// starts with GOOGLE_JOIN_REFUSED, after join_policy google_meet.maxKnocks knocks (googlemeet/refusal.ts).
+export { GoogleJoinRefusedError, GOOGLE_JOIN_REFUSED, googleKnockConfig } from "./googlemeet/refusal";
 export type { AdmissionOutcome } from "./shared/admission";
 export { AuthSessionError };
 // The English pin and its check (shared/ui-locale.ts): a meeting page rendered in another language
@@ -215,4 +236,7 @@ export {
 } from "./msteams/prejoin-blocked";
 export { joinZoomMeeting, buildZoomWebClientUrl, waitForZoomMeetingAdmission, checkForZoomAdmissionSilent, leaveZoomMeeting, dismissZoomPopups, startZoomRemovalMonitor };
 export { stopZoomIncomingVideo, incomingVideoStep, ZOOM_INCOMING_VIDEO_SELECTORS };
+// Evidence about a Zoom sign-in from the cookie jar — named sign-in cookies, lifetimes, flags; never a value.
+export { describeZoomSignInCookies, ZOOM_SIGNIN_COOKIE_NAMES } from "./zoom/session-diagnostic";
+export type { JarCookie } from "./zoom/session-diagnostic";
 export { joinJitsiMeeting, buildJitsiMeetingUrl, waitForJitsiMeetingAdmission, checkForJitsiAdmissionSilent, leaveJitsiMeeting, startJitsiRemovalMonitor };

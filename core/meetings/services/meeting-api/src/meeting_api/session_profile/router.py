@@ -9,8 +9,9 @@ rotated session reaches the store. Four checks, in this order, each before the n
    (``meeting_token.admit_session``, the rule the lifecycle callback and the uploads apply). 401.
 2. **Authenticated mode** — ``BOT_AUTHENTICATED`` with a complete store (``auth_session_config``).
    Off: 409. Misconfigured, or the bots' pair reusing a storage root key: 503.
-3. **The live authenticated bot** — the token's session must be the newest session spawned on the
-   deployment's identity (``MeetingRepo.latest_auth_session``) and belong to the token's meeting;
+3. **The live authenticated bot** — the token's session must be the newest session of the token's
+   meeting (a bot account: ``get_meeting_by_session``; many bots may share one account) or, for the
+   deployment-wide profile, the newest spawned on its identity (``MeetingRepo.latest_auth_session``);
    its meeting must be live, or have ended less than ``WRITEBACK_GRACE_S`` ago (the bot writes back
    on teardown, after its terminal callback). A bot superseded by a later spawn, or one whose
    meeting ended long ago, is refused. 403.
@@ -29,7 +30,7 @@ from typing import Any, Callable, Optional
 
 from fastapi import APIRouter, Header, HTTPException, Request
 
-from ..bot_spawn import AuthSessionConfig, AuthSessionNotConfigured, auth_session_config
+from ..bot_spawn import AUTH_SESSION_SENTENCE, AuthSessionConfig, AuthSessionNotConfigured, auth_session_config
 from ..meeting_token import InvalidMeetingToken, admit_session
 from ..obs import log_event
 from .profile import MAX_BODY_BYTES, SESSION_WRITEBACK_ROUTE, InvalidSessionProfile, parse_profile_upload
@@ -87,7 +88,7 @@ def build_router(
     clock: Optional[Callable[[], datetime]] = None,
     bot_accounts: Any = None,
 ) -> APIRouter:
-    """The write-back route over the meeting repo (``latest_auth_session``) and a session writer.
+    """The write-back route over the meeting repo (``get_meeting_by_session`` / ``latest_auth_session``) and a session writer.
 
     ``bot_accounts`` (``meeting_api.bot_accounts.BotAccounts``): a meeting spawned with a bot account
     (``meeting.data.bot_account_id``) writes back to that account in the credential broker instead
@@ -114,10 +115,13 @@ def build_router(
 
         # 2. where this session's profile lives: its bot account, or the deployment's userdata store
         account_id = None
+        signed_in_at = None
         if bot_accounts is not None and getattr(meeting_repo, "get_meeting", None) is not None:
             meeting = await meeting_repo.get_meeting(meeting_id)
             meeting_data = (meeting or {}).get("data") or {}
             account_id = meeting_data.get("bot_account_id")
+            # The account's sign-in this bot was spawned from (its verified_at then; bot_spawn records it).
+            signed_in_at = meeting_data.get("bot_account_verified_at")
             if account_id and (
                 (meeting_data.get("bot_account") or {}).get("state") == "signed_out"
                 or meeting_data.get("completion_reason") == "auth_session_missing"
@@ -139,14 +143,26 @@ def build_router(
             try:
                 cfg = auth_session_config()
             except AuthSessionNotConfigured as e:
-                raise HTTPException(status_code=503, detail=str(e))
+                log_event("session_profile_not_configured", audience="system", level="error",
+                          span="session_profile.put", fields={"reason": str(e)})
+                raise HTTPException(status_code=503, detail=AUTH_SESSION_SENTENCE)
             if cfg is None:
                 raise HTTPException(status_code=409,
                                     detail="authenticated-bot mode is off: there is no stored session to write")
             identity_key = cfg.userdata_path
 
         # 3. the live authenticated bot
-        latest = await meeting_repo.latest_auth_session(identity_key)
+        if account_id:
+            # Many bots may share one account: the write-back belongs to the live bot of THIS meeting
+            # (its newest session). Concurrent write-backs on one account: the last one wins, and each
+            # is a whole signed-in profile.
+            row = await meeting_repo.get_meeting_by_session(session_uid=session_uid)
+            latest = None if row is None else {
+                "session_uid": row.get("latest_session_uid"), "meeting_id": row.get("id"),
+                "status": row.get("status"), "end_time": row.get("end_time"),
+                "updated_at": row.get("updated_at")}
+        else:
+            latest = await meeting_repo.latest_auth_session(identity_key)
         if (
             latest is None
             or latest.get("session_uid") != session_uid
@@ -177,9 +193,21 @@ def build_router(
             raise HTTPException(status_code=422, detail=str(e))
 
         if account_id:
+            # Many bots may share one account. Each uploads a WHOLE signed-in profile that replaces the stored one
+            # in one put, and every live bot's profile is valid, so the last write simply wins: no deferral (a
+            # deferral starved an always-busy account of any write-back). Only bots spawned
+            # from the account's CURRENT sign-in write back: one spawned before an admin
+            # signed it in again, or one on an account since signed out, gets 409 and writes nothing.
             try:
-                await bot_accounts.write_back(account_id, files)
-            except Exception as e:  # noqa: BLE001 — any store failure is one attributed 502
+                await bot_accounts.write_back(account_id, files, signed_in_at=signed_in_at)
+            except Exception as e:  # noqa: BLE001 — a 409 refusal is the account's answer; any other is one 502
+                if getattr(e, "status", None) == 409:
+                    # BotAccountRefused(409): signed in again or signed out since this bot started, or a bot
+                    # from before the rule. An old profile never replaces a newer sign-in.
+                    log_event("session_writeback_refused", audience="system", level="warning",
+                              span="session.writeback", meeting_id=str(meeting_id),
+                              fields={"reason": "not the account's current sign-in", "bot_account_id": account_id})
+                    raise HTTPException(status_code=409, detail=str(getattr(e, "detail", e)))
                 log_event("session_writeback_store_failed", audience="system", level="error",
                           span="session.writeback", meeting_id=str(meeting_id),
                           fields={"written": 0, "of": len(files), "error": type(e).__name__})

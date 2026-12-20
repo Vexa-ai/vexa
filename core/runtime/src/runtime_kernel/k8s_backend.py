@@ -1,9 +1,12 @@
-"""K8sBackend — runs a workload as a real Kubernetes Pod (the cluster substrate). Uses the kubectl CLI
-via subprocess (no client lib), matching the DockerBackend approach. Implements the same Backend port,
-so the kernel's runtime.v1 lifecycle is identical to process/docker. A workload is a bare Pod with
-restart=Never; the kernel owns restart policy, so the Pod must not resurrect itself.
+"""K8sBackend — runs a workload as a real Kubernetes Pod (the cluster substrate). It calls the API
+server itself, over HTTPS with the runtime Pod's ServiceAccount (token, CA, namespace), through
+``requests`` — no client library and no kubectl binary in the image, as the DockerBackend speaks the
+engine's socket API. Four calls, all core v1: create (a Pod, a Secret), get (a Pod), list (Pods by
+label), delete (a Pod). Implements the same Backend port, so the kernel's runtime.v1 lifecycle is
+identical to process/docker. A workload is a bare Pod with restart=Never; the kernel owns restart
+policy, so the Pod must not resurrect itself.
 
-The spawn submits a COMPLETE Pod manifest (``build_pod`` → ``kubectl create -f -``). Owning the whole
+The spawn submits a COMPLETE Pod manifest (``build_pod`` → ``POST …/pods``). Owning the whole
 object is what lets a container carry CPU/memory requests and limits — the declaration a namespace
 ResourceQuota admits on — WITHOUT a partial ``kubectl run --overrides`` containers entry, whose JSON
 merge replaces the generated container wholesale and strips its image, env and command."""
@@ -11,18 +14,19 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 import secrets
-import subprocess
 import time
 from typing import Optional
+from urllib.parse import quote
 
 from . import pod_scheduling, workload_env
 from .backend import WorkloadHandle
 from .models import Resources
 from .mounts import k8s_volume_mounts
-from .profiles import MODEL_ROUTE_ENV, ROUTE_SUBSCRIPTION, ProfileResources, Runnable
+from .profiles import CLASS_LABEL, MODEL_ROUTE_ENV, ROUTE_SUBSCRIPTION, ProfileResources, Runnable
 from .workload_env import forwarded_env
 
 MANAGED_LABEL = "runtime.managed"
@@ -41,6 +45,28 @@ TERMINAL_PHASES = ("Succeeded", "Failed")
 #: The workload id rides both a label (selectable, so it must be a valid label value) and an
 #: annotation of the same key (the id verbatim, whatever its shape). Adoption reads the annotation.
 WORKLOAD_ID_LABEL = "runtime.workload_id"
+#: Read by the Kubernetes cluster autoscaler: "false" keeps the Pod's node out of scale-down.
+SAFE_TO_EVICT_ANNOTATION = "cluster-autoscaler.kubernetes.io/safe-to-evict"
+
+#: A sign-in browser session (meeting-api's bot-accounts brick spawns it as ``bs-<session id>``) is the
+#: one workload another service dials: meeting-api probes its noVNC on 6080 and relays the view. A bare
+#: Pod name resolves to nothing in cluster DNS, so such a Pod gets ``hostname`` = its name and
+#: ``subdomain`` = the chart's headless Service (``vexa-bs``), which publishes
+#: ``<pod>.vexa-bs.<namespace>.svc.cluster.local``. ``SUBDOMAIN_LABEL`` is what that Service selects on.
+#: No other workload gets an address.
+BROWSER_SESSION_PREFIX = "bs-"
+SUBDOMAIN_ENV = "RUNTIME_BROWSER_SESSION_SUBDOMAIN"
+DEFAULT_SUBDOMAIN = "vexa-bs"
+SUBDOMAIN_LABEL = "runtime.subdomain"
+
+
+def browser_session_subdomain(workload_id: str, env: Optional[dict] = None) -> Optional[str]:
+    """The headless Service a workload is published under, or None (every workload but a sign-in
+    browser session). The name is operator configuration (the chart's Service), default ``vexa-bs``."""
+    if not workload_id.startswith(BROWSER_SESSION_PREFIX):
+        return None
+    name = ((env if env is not None else os.environ).get(SUBDOMAIN_ENV) or "").strip() or DEFAULT_SUBDOMAIN
+    return name
 
 # A workload id is the caller's (a chat unit is `agent-<subject>-chat-scaffold-<token_urlsafe>`:
 # capitals, `_`, past 63 characters), but a Pod name, a container name and a label value are not.
@@ -76,14 +102,14 @@ GPU_RESOURCE = "nvidia.com/gpu"
 
 # The runtime's OWN scheduling constraints, serialized as JSON by the chart from
 # global.tolerations / global.nodeSelector (see deployment-runtime.yaml). A spawned workload is a bare
-# `kubectl run` Pod — NOT a Deployment child — so it inherits none of the runtime Deployment's
+# Pod — NOT a Deployment child — so it inherits none of the runtime Deployment's
 # scheduling directives; on an all-tainted pool it sits Pending forever and the meeting silently fails.
 # These knobs let the spawn override carry the runtime's own constraints so the Pod schedules wherever
 # the runtime itself is allowed to run.
 TOLERATIONS_ENV = "RUNTIME_K8S_TOLERATIONS"      # JSON array of toleration objects
 NODE_SELECTOR_ENV = "RUNTIME_K8S_NODE_SELECTOR"  # JSON object of node-label selectors
 # File-shaped credentials for spawned workloads: a harness that reads a SUBSCRIPTION file (codex:
-# ~/.codex/auth.json) gets it from a Secret, since a bare `kubectl run` Pod inherits no mounts. JSON
+# ~/.codex/auth.json) gets it from a Secret, since a bare Pod inherits no mounts. JSON
 # array of {"secret": <name>, "file": <the one key>, "mountPath": <the file's path>}, mounted read-only
 # — a token refresh cannot persist, so keep the Secret fresh operator-side.
 #
@@ -293,11 +319,77 @@ def _runtime_scheduling_env() -> dict[str, str]:
             if os.environ.get(k)}
 
 
-def _kubectl(*args: str, check: bool = True, stdin: Optional[str] = None) -> subprocess.CompletedProcess:
-    r = subprocess.run(["kubectl", *args], capture_output=True, text=True, input=stdin)
-    if check and r.returncode != 0:
-        raise RuntimeError(f"kubectl {' '.join(args)} failed: {r.stderr.strip()}")
-    return r
+log = logging.getLogger("runtime_kernel.k8s")
+
+#: The runtime Pod's ServiceAccount, as the kubelet mounts it: the bearer token (rotated by the
+#: kubelet, so it is read for every call), the cluster CA the API server's certificate is checked
+#: against, and the Pod's namespace.
+SA_DIR = "/var/run/secrets/kubernetes.io/serviceaccount"
+#: One API call never waits longer than this (connect + read).
+API_TIMEOUT_S = 30.0
+
+
+class ApiError(RuntimeError):
+    """The API server answered a call with an error status (its Status object's reason and message)."""
+
+    def __init__(self, method: str, path: str, status: int, obj: dict) -> None:
+        self.status = status
+        self.reason = str(obj.get("reason") or "")
+        super().__init__(f"k8s API {method} {path}: {status} {self.reason}: {obj.get('message') or ''}".rstrip(": "))
+
+
+def _api_base() -> str:
+    """The API server inside the cluster: the kubernetes Service the kubelet names in every Pod's env."""
+    host = (os.environ.get("KUBERNETES_SERVICE_HOST") or "").strip()
+    if not host:
+        raise RuntimeError("k8s backend: KUBERNETES_SERVICE_HOST is unset; the runtime reaches the API "
+                           "server only from inside the cluster, under its ServiceAccount")
+    port = (os.environ.get("KUBERNETES_SERVICE_PORT") or "443").strip()
+    return f"https://[{host}]:{port}" if ":" in host else f"https://{host}:{port}"
+
+
+def _sa_namespace() -> str:
+    """The runtime Pod's own namespace, from its ServiceAccount. Missing or empty refuses by name:
+    a runtime that guessed `default` would spawn, list and delete Pods in a namespace not its own."""
+    path = os.path.join(SA_DIR, "namespace")
+    try:
+        with open(path) as f:
+            ns = f.read().strip()
+    except OSError as exc:
+        raise RuntimeError(f"k8s backend: no namespace given (POD_NAMESPACE) and none in {path}: {exc}") from exc
+    if not ns:
+        raise RuntimeError(f"k8s backend: no namespace given (POD_NAMESPACE) and {path} is empty")
+    return ns
+
+
+def _api(method: str, path: str, *, body: Optional[object] = None,
+         params: Optional[dict] = None, content_type: Optional[str] = None) -> tuple[int, dict]:
+    """One call to the API server: (HTTP status, the decoded JSON body, {} when there is none). An
+    error status is returned, not raised: each caller decides what it means. A call that never got an
+    answer (connection, TLS, timeout) raises. ``content_type`` names a PATCH's kind (merge or JSON
+    patch); the body is JSON either way."""
+    import requests                                      # the image's HTTP client (uv.lock)
+
+    with open(os.path.join(SA_DIR, "token")) as f:
+        token = f.read().strip()
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+    if content_type:
+        headers["Content-Type"] = content_type
+    # trust_env=False: no HTTPS_PROXY/NO_PROXY, no ~/.netrc (which would replace the bearer token)
+    # and no REQUESTS_CA_BUNDLE from the environment; the API server is reached directly, under this
+    # ServiceAccount, checked against the cluster CA.
+    with requests.Session() as session:
+        session.trust_env = False
+        try:
+            r = session.request(method, _api_base() + path, json=body, params=params, timeout=API_TIMEOUT_S,
+                                verify=os.path.join(SA_DIR, "ca.crt"), headers=headers)
+        except requests.RequestException as exc:
+            raise RuntimeError(f"k8s API {method} {path}: {exc}") from exc
+    try:
+        obj = r.json()
+    except ValueError:
+        obj = {}
+    return r.status_code, obj if isinstance(obj, dict) else {}
 
 
 def _secret_class(env: dict[str, str]) -> set[str]:
@@ -322,6 +414,14 @@ def _stop_grace_sec() -> int:
         return 30
 
 
+#: The only Pod-level keys the env-derived overlay (``pod_overrides``) may set, and the only
+#: container keys it may merge onto the generated container. Anything else it carried would be
+#: dropped by ``build_pod``: the overlay can never set a Pod's service account, its token mount,
+#: its service-link env or its pull secrets.
+OVERLAY_SPEC_KEYS = ("volumes", "tolerations", "nodeSelector")
+OVERLAY_CONTAINER_KEYS = ("volumeMounts",)
+
+
 def pod_overrides(env: dict[str, str], *, container_name: str,
                   credential_mounts: bool = False) -> Optional[dict]:
     """The env-derived OVERLAY ``build_pod`` merges onto a spawned Pod's spec. It carries two
@@ -330,7 +430,7 @@ def pod_overrides(env: dict[str, str], *, container_name: str,
       * the workspace store mount set (WP-A1.1): the store PVC (``VEXA_WORKSPACE_MOUNT_SOURCE`` = the
         claim name on k8s) exposes every in-store workspace via per-mount subPath volumeMounts;
       * the runtime's scheduling constraints (``RUNTIME_K8S_TOLERATIONS`` / ``RUNTIME_K8S_NODE_SELECTOR``)
-        so the bare ``kubectl run`` Pod — which inherits none of the runtime Deployment's scheduling —
+        so the bare Pod — which inherits none of the runtime Deployment's scheduling —
         lands where the runtime itself is allowed to run instead of stranding Pending on a tainted pool.
 
     The overlay is built whenever EITHER seam is present; returns None only when neither is (nothing
@@ -338,7 +438,7 @@ def pod_overrides(env: dict[str, str], *, container_name: str,
     PVC, so a volumes-only early return would silently drop its tolerations and re-create the bug.
     ``credential_mounts`` (the profile's, never the spec's) decides whether the runtime's
     credential-file Secrets are mounted, and only into a workload whose model route is the
-    subscription (``profiles.hands_subscription``). Pure/env-driven → unit-tested offline (no kubectl)."""
+    subscription (``profiles.hands_subscription``). Pure/env-driven → unit-tested offline (no cluster)."""
     pvc = env.get("VEXA_WORKSPACE_MOUNT_SOURCE")
     root = env.get("VEXA_WORKSPACE_MOUNT_TARGET")
     volumes, volume_mounts = k8s_volume_mounts(env, pvc_name=pvc or "", store_target=root or "")
@@ -440,6 +540,9 @@ def build_pod(
     overlay_env: Optional[dict[str, str]] = None,
     instance: str = "",
     secret_env: Optional[tuple[str, tuple[str, ...]]] = None,
+    avoid_nodes: tuple[str, ...] = (),
+    test_room: Optional[pod_scheduling.PlacementForTestRooms] = None,
+    bot_placement: Optional[pod_scheduling.BotPlacement] = None,
 ) -> dict:
     """The COMPLETE Pod object a spawn submits — every field the workload needs, in one manifest.
 
@@ -489,11 +592,15 @@ def build_pod(
         "labels": {MANAGED_LABEL: "true", WORKLOAD_ID_LABEL: k8s_label_value(workload_id),
                    **({INSTANCE_LABEL: k8s_label_value(instance)} if instance else {}),
                    **runnable.labels},
-        # The id verbatim — the label above may be its safe form.
-        "annotations": {WORKLOAD_ID_LABEL: workload_id},
+        # The id verbatim — the label above may be its safe form. The cluster autoscaler never
+        # removes the node under a running workload (it is not restartable elsewhere).
+        "annotations": {WORKLOAD_ID_LABEL: workload_id, SAFE_TO_EVICT_ANNOTATION: "false"},
     }
     if namespace:
         metadata["namespace"] = namespace
+    subdomain = browser_session_subdomain(workload_id)
+    if subdomain:
+        metadata["labels"][SUBDOMAIN_LABEL] = subdomain
 
     # restart=Never: the kernel owns restart policy, so the Pod must not resurrect itself.
     # A workload is not a cluster client: it gets no ServiceAccount token, and no service-link env
@@ -505,23 +612,45 @@ def build_pod(
         "spec": {"containers": [container], "restartPolicy": "Never",
                  "automountServiceAccountToken": False, "enableServiceLinks": False},
     }
+    if subdomain:
+        # ``name`` is already a DNS-1123 label (k8s_name), so it is a valid hostname as it stands.
+        pod["spec"]["hostname"] = name
+        pod["spec"]["subdomain"] = subdomain
 
     overlay_source = env if overlay_env is None else overlay_env
     overlay = (pod_overrides(overlay_source, container_name=name,
                              credential_mounts=runnable.credential_mounts) or {}).get("spec", {})
-    for key in ("volumes", "tolerations", "nodeSelector"):
+    # An explicit allow-list: only these overlay keys reach the Pod; any other is dropped.
+    for key in OVERLAY_SPEC_KEYS:
         if overlay.get(key):
             pod["spec"][key] = overlay[key]
     for overlay_container in overlay.get("containers", []):
         if overlay_container.get("name") != name:
             continue                                       # merge BY NAME — never by position
-        for key, value in overlay_container.items():
-            if key != "name":
-                container[key] = value
+        for key in OVERLAY_CONTAINER_KEYS:
+            if key in overlay_container:
+                container[key] = overlay_container[key]
     # The profile's own placement (operator configuration, validated at boot): its node selector
     # and tolerations, when set, replace the runtime-wide ones above; its priority class and pull
     # secrets have no runtime-wide counterpart. Nothing here comes from the workload's env.
     runnable.scheduling.apply(pod["spec"])
+    # The one caller placement hint: a join retry's preferred anti-affinity to the nodes the
+    # meeting's earlier attempts ran on (pod_scheduling.apply_avoid_nodes). Merged, never replacing.
+    pod_scheduling.apply_avoid_nodes(pod["spec"], avoid_nodes)
+    # A test-room bot (its spawn's resourceClass is test_room_*): its own node selector, tolerations
+    # and packing preference, which no other Pod gets. None ⇒ not a test-room bot.
+    if test_room is not None:
+        test_room.apply(pod, runnable.labels, avoid_nodes)
+    # A meeting bot: pack onto the busiest node with room and steer away from nodes marked as
+    # draining (pod_scheduling.BotPlacement). Soft preferences only; both off unless configured.
+    if bot_placement is not None:
+        bot_placement.apply(pod["spec"], runnable.labels, avoid_nodes, test_room is not None)
+    # The node this Pod lands on, for the workload to report (downward API). The runtime's value,
+    # never the caller's: a literal of the same name in the spec env is dropped.
+    if runnable.node_name_env:
+        container["env"] = [e for e in container.get("env", []) if e.get("name") != runnable.node_name_env]
+        container["env"].append({"name": runnable.node_name_env,
+                                 "valueFrom": {"fieldRef": {"fieldPath": "spec.nodeName"}}})
     # Hardening, last so no overlay replaces it: every capability dropped but the ones the profile
     # keeps (the operator may narrow them per class, e.g. to none under OpenShift's restricted SCC),
     # no privilege escalation, the runtime's default seccomp profile unless the operator names the
@@ -537,6 +666,10 @@ def build_pod(
     if runnable.run_as_non_root:
         security["runAsNonRoot"] = True
     container["securityContext"] = security
+    # The Pod's identity, last of the placement steps: no ServiceAccount token, no service-link env,
+    # the namespace's default ServiceAccount, and no pull secret but the class's configured ones
+    # (RUNTIME_K8S_<CLASS>_IMAGE_PULL_SECRETS), whatever any step above did.
+    pin_pod_identity(pod["spec"], runnable.scheduling.image_pull_secrets)
     # The Secret-mounted keys' content, after hardening so the init container copies it.
     apply_secret_mount_check(pod["spec"], container)
     # Corporate TLS inspection: the operator's CA, after hardening so the init container copies it.
@@ -544,6 +677,21 @@ def build_pod(
     if ca:
         apply_extra_ca(pod["spec"], container, ca)
     return pod
+
+
+def pin_pod_identity(pod_spec: dict, image_pull_secrets: tuple[str, ...]) -> None:
+    """Hold a spawned Pod's ``spec`` (in place) to: ``automountServiceAccountToken`` false,
+    ``enableServiceLinks`` false, no ``serviceAccountName`` / ``serviceAccount`` (the namespace's
+    default, whose token is not mounted), and ``imagePullSecrets`` exactly the configured
+    ``image_pull_secrets`` (absent when none is configured)."""
+    pod_spec["automountServiceAccountToken"] = False
+    pod_spec["enableServiceLinks"] = False
+    pod_spec.pop("serviceAccountName", None)
+    pod_spec.pop("serviceAccount", None)
+    if image_pull_secrets:
+        pod_spec["imagePullSecrets"] = [{"name": n} for n in image_pull_secrets]
+    else:
+        pod_spec.pop("imagePullSecrets", None)
 
 
 class K8sBackend:
@@ -561,13 +709,41 @@ class K8sBackend:
         # The runtime-wide placement every spawned Pod carries is held to the profiles' rules here,
         # at boot, so a bad value stops the runtime by name instead of placing Pods.
         pod_scheduling.validate_runtime_wide(os.environ)
+        # Test-room bots' own placement (RUNTIME_K8S_TEST_ROOM_*), validated here at boot too.
+        self._test_room = pod_scheduling.room_placement_from_env(os.environ)
+        # Meeting bots' packing and draining-node preferences (RUNTIME_K8S_BOT_PACKING_WEIGHT, …).
+        self._bot_placement = pod_scheduling.bot_placement_from_env(os.environ)
         extra_ca(dict(os.environ))                       # a malformed extra CA stops the boot by name
 
     def _pname(self, workload_id: str) -> str:
         return k8s_name(f"{self._prefix}{workload_id}")  # always a DNS-1123 label (the container's too)
 
-    def _ns_args(self) -> list[str]:
-        return ["-n", self._ns] if self._ns else []
+    def _path(self, resource: str, name: Optional[str] = None) -> str:
+        """``/api/v1/namespaces/<ns>/<resource>[/<name>]``: the namespace given, else the Pod's own."""
+        ns = self._ns or _sa_namespace()
+        return f"/api/v1/namespaces/{quote(ns, safe='')}/{resource}" + (f"/{quote(name, safe='')}" if name else "")
+
+    def _post(self, resource: str, obj: dict) -> dict:
+        """Create one object (verb create); any error status raises ApiError (409 AlreadyExists too)."""
+        path = self._path(resource)
+        status, out = _api("POST", path, body=obj)
+        if status not in (200, 201, 202):
+            raise ApiError("POST", path, status, out)
+        return out
+
+    def _delete_pod(self, name: str, grace_sec: Optional[int] = None) -> None:
+        """Delete a Pod (verb delete) without waiting for it to go; gone already is fine. ``grace_sec``
+        0 is the forced delete; None is the Pod's own grace period. Never raises: every caller treats
+        a delete as best effort and reads the Pod back when it needs to know."""
+        path = self._path("pods", name)
+        try:
+            status, out = _api("DELETE", path, body=None if grace_sec is None else
+                               {"apiVersion": "v1", "kind": "DeleteOptions", "gracePeriodSeconds": int(grace_sec)})
+        except Exception as exc:  # noqa: BLE001
+            log.warning("delete pod %s: %s", name, exc)
+            return
+        if status not in (200, 202, 404):
+            log.warning("%s", ApiError("DELETE", path, status, out))
 
     def start(
         self,
@@ -575,8 +751,12 @@ class K8sBackend:
         runnable: Runnable,
         env: dict[str, str],
         resources: Optional[Resources] = None,
+        avoid_nodes: tuple[str, ...] = (),
+        test_room: bool = False,
     ) -> WorkloadHandle:
-        """Submit the workload's complete Pod manifest. ``resources`` (the kernel's effective sizing:
+        """Submit the workload's complete Pod manifest. ``avoid_nodes`` becomes a preferred
+        anti-affinity to those nodes (a join retry placed away from the earlier attempts).
+        ``test_room`` (a test-room bot's spawn) lays on the test-room placement. ``resources`` (the kernel's effective sizing:
         the spec's own, else the profile's chart-configured default) becomes the container's
         requests+limits, which is what a namespace ResourceQuota admits on."""
         if not runnable.image:
@@ -609,14 +789,16 @@ class K8sBackend:
             overlay_env={**full, **_runtime_scheduling_env()},
             instance=self._instance,
             secret_env=(secret_name, tuple(sorted(hidden))) if hidden else None,
+            avoid_nodes=tuple(avoid_nodes),
+            test_room=self._test_room if test_room else None,
+            bot_placement=(self._bot_placement if runnable.labels.get(CLASS_LABEL) == "bot" else None),
         )
-        manifest = json.dumps(pod)
         self._exited.pop(name, None)
         try:
-            self._create(name, workload_id, manifest, secret_name, hidden)
+            self._create(name, workload_id, pod, secret_name, hidden)
             return WorkloadHandle(id=workload_id, impl=name)
-        except RuntimeError as exc:
-            if "AlreadyExists" not in str(exc):
+        except ApiError as exc:
+            if exc.status != 409:                        # 409 AlreadyExists: the name is taken
                 raise
         # The name is deterministic, so a workload id that ran before (a chat's next turn) finds its
         # previous Pod still there. Ours and finished: remove it and start again. Ours and still
@@ -629,21 +811,20 @@ class K8sBackend:
             if (existing.get("status") or {}).get("phase") not in TERMINAL_PHASES:
                 return WorkloadHandle(id=workload_id, impl=name)
             self._delete_and_wait(name)
-        self._create(name, workload_id, manifest, secret_name, hidden)
+        self._create(name, workload_id, pod, secret_name, hidden)
         return WorkloadHandle(id=workload_id, impl=name)
 
-    def _create(self, name: str, workload_id: str, manifest: str, secret_name: Optional[str],
+    def _create(self, name: str, workload_id: str, pod: dict, secret_name: Optional[str],
                 hidden: dict[str, str]) -> None:
         """Create the Pod, then (when it has secret-class env) its Secret, owned by the Pod so the
         cluster deletes it with the Pod. The Pod's container waits for the Secret it references; a
         Secret that cannot be created takes the Pod down with it. The Secret is named per
         incarnation, so the runtime only ever creates Secrets: it never reads or deletes one."""
+        created = self._post("pods", pod)
         if not secret_name:
-            _kubectl("create", "-f", "-", *self._ns_args(), stdin=manifest)
             return
-        r = _kubectl("create", "-f", "-", "-o", "json", *self._ns_args(), stdin=manifest)
         try:
-            uid = ((json.loads(r.stdout or "{}").get("metadata") or {}).get("uid")
+            uid = ((created.get("metadata") or {}).get("uid")
                    or ((self._pod(name) or {}).get("metadata") or {}).get("uid"))
             if not uid:
                 raise RuntimeError(f"pod {name} has no uid to own its env Secret")
@@ -657,19 +838,22 @@ class K8sBackend:
                 },
                 "stringData": dict(hidden),
             }
-            _kubectl("create", "-f", "-", *self._ns_args(), stdin=json.dumps(secret))
+            self._post("secrets", secret)
         except Exception:
-            _kubectl("delete", "pod", name, "--ignore-not-found", "--wait=false", *self._ns_args(), check=False)
+            self._delete_pod(name)
             raise
 
     def _pod(self, name: str) -> Optional[dict]:
-        r = _kubectl("get", "pod", name, "-o", "json", *self._ns_args(), check=False)
-        if r.returncode != 0:
-            return None
+        """The Pod object (verb get), or None when the API server does not answer it with one."""
+        path = self._path("pods", name)
         try:
-            return json.loads(r.stdout)
-        except ValueError:
+            status, obj = _api("GET", path)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("get pod %s: %s", name, exc)
             return None
+        if status not in (200, 404):
+            log.warning("%s", ApiError("GET", path, status, obj))
+        return obj if status == 200 and obj else None
 
     def _ours(self, pod: dict, workload_id: str) -> bool:
         """Spawned by this runtime for this workload: the managed label, this workload id (the
@@ -685,8 +869,7 @@ class K8sBackend:
         return labels.get(INSTANCE_LABEL) in (None, k8s_label_value(self._instance))
 
     def _delete_and_wait(self, name: str, timeout: float = 60.0) -> None:
-        _kubectl("delete", "pod", name, "--ignore-not-found", "--wait=true", f"--timeout={int(timeout)}s",
-                 *self._ns_args(), check=False)
+        self._delete_pod(name)
         deadline = time.time() + timeout
         while self._pod(name) is not None:
             if time.time() > deadline:
@@ -697,12 +880,11 @@ class K8sBackend:
         """Re-derive a handle for a workload whose in-process handle was lost (restart): the Pod
         name is deterministic (``prefix + workload_id``); an existing Pod (any phase) is found."""
         name = self._pname(workload_id)
-        r = _kubectl("get", "pod", name, "-o", "name", *self._ns_args(), check=False)
-        if r.returncode != 0:
+        if self._pod(name) is None:
             return None
         return WorkloadHandle(id=workload_id, impl=name)
 
-    def list_workload_containers(self) -> list[dict]:
+    def list_workload_containers(self, workload_id: Optional[str] = None) -> list[dict]:
         """Discover the workload Pods THIS backend spawned — for boot re-adoption. Label-selected
         only (``runtime.managed=true`` and this runtime's ``runtime.instance``): a name-prefix
         fallback is unsafe in a shared namespace (the chart's own service Pods can share the prefix),
@@ -713,10 +895,12 @@ class K8sBackend:
         as this runtime's (find/stop reach it), so adoption takes it too — otherwise meeting-api
         sees the live bot as untracked and, after its escalation window, fails the meeting under it.
         ``RUNTIME_K8S_ADOPT_UNLABELLED=false`` leaves them out (two releases sharing a namespace
-        across an upgrade)."""
+        across an upgrade). ``workload_id`` narrows both selectors to that workload's label."""
         selectors = [f"{MANAGED_LABEL}=true,{INSTANCE_LABEL}={k8s_label_value(self._instance)}"]
         if adopt_unlabelled():
             selectors.append(f"{MANAGED_LABEL}=true,!{INSTANCE_LABEL}")
+        if workload_id is not None:
+            selectors = [f"{s},{WORKLOAD_ID_LABEL}={k8s_label_value(workload_id)}" for s in selectors]
         out: list[dict] = []
         seen: set[str] = set()
         for selector in selectors:
@@ -728,15 +912,11 @@ class K8sBackend:
 
     def _list_by_selector(self, selector: str) -> list[dict]:
         try:
-            r = _kubectl(
-                "get", "pods", "-l", selector,
-                "-o", "json",
-                *self._ns_args(), check=False,
-            )
-            if r.returncode != 0:
+            status, listed = _api("GET", self._path("pods"), params={"labelSelector": selector})
+            if status != 200:
                 return []
             out = []
-            for pod in json.loads(r.stdout).get("items", []):
+            for pod in listed.get("items") or []:
                 meta = pod.get("metadata", {})
                 # The annotation carries the id verbatim; the label may be its safe form (and a Pod
                 # from before the annotation carries only the label, which was then the id itself).
@@ -767,10 +947,20 @@ class K8sBackend:
         name = h._impl  # type: ignore[attr-defined]
         if name in self._exited:
             return self._exited[name]
-        r = _kubectl("get", "pod", name, "-o", "json", *self._ns_args(), check=False)
-        if r.returncode != 0:
+        path = self._path("pods", name)
+        try:
+            code_http, pod = _api("GET", path)
+        except Exception as exc:  # noqa: BLE001 — no answer: unknown, not gone
+            log.warning("get pod %s: %s; its state is unknown, asked again on the next poll", name, exc)
+            return None
+        if code_http == 404:
             return 0                                     # gone (deleted/never-found) → no longer running
-        status = json.loads(r.stdout).get("status", {})
+        if code_http != 200:
+            # A 5xx or a refusal says nothing about the Pod: reporting it gone (exit 0) would end a
+            # live workload's record during a short API outage. Unknown is "still running".
+            log.warning("%s; the pod's state is unknown, asked again on the next poll", ApiError("GET", path, code_http, pod))
+            return None
+        status = pod.get("status", {})
         phase = status.get("phase")
         if phase not in TERMINAL_PHASES:
             return None                                  # still scheduling / running
@@ -785,17 +975,14 @@ class K8sBackend:
         # The exit is now observed (the kernel records it from this answer): the finished Pod is
         # removed so finished workloads do not pile up, and its code is kept for later polls.
         self._exited[name] = code
-        _kubectl("delete", "pod", name, "--ignore-not-found", "--wait=false", *self._ns_args(), check=False)
+        self._delete_pod(name)
         return code
 
     def terminate(self, h: WorkloadHandle) -> None:      # graceful: SIGTERM + grace, then SIGKILL
-        _kubectl("delete", "pod", h._impl, f"--grace-period={_stop_grace_sec()}", "--wait=false",
-                 *self._ns_args(), check=False)  # type: ignore[attr-defined]
+        self._delete_pod(h._impl, grace_sec=_stop_grace_sec())  # type: ignore[attr-defined]
 
     def kill(self, h: WorkloadHandle) -> None:           # force: immediate SIGKILL + drop the object
-        _kubectl("delete", "pod", h._impl, "--grace-period=0", "--force", "--wait=false",
-                 *self._ns_args(), check=False)  # type: ignore[attr-defined]
+        self._delete_pod(h._impl, grace_sec=0)  # type: ignore[attr-defined]
 
     def cleanup(self, h: WorkloadHandle) -> None:
-        _kubectl("delete", "pod", h._impl, "--ignore-not-found", "--grace-period=0", "--force",
-                 "--wait=false", *self._ns_args(), check=False)  # type: ignore[attr-defined]
+        self._delete_pod(h._impl, grace_sec=0)  # type: ignore[attr-defined]

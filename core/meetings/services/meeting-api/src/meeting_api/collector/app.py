@@ -31,14 +31,16 @@ gateway's contextvars (the cross-hop trace ``test_tracing.py`` asserts).
 """
 from __future__ import annotations
 
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Literal, Optional
 
+import asyncio
 import json
 import re
+import time
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 
 from ..regime import require_person, shared_meeting_readable
 from ..workspace_write import require_writable
@@ -51,6 +53,73 @@ from .obs import TraceMiddleware as _DefaultTraceMiddleware
 from .obs import log_event as _default_log_event
 from .ports import RedisBus, TranscriptStore
 
+
+#: `wait_for_signal`: a line ADDRESSES Claude when it says its name as a word, either spelling.
+ADDRESSED = re.compile(r"(?<!\w)(?:claude|клод)(?!\w)", re.IGNORECASE)
+#: `wait_for_signal` with `notes=1`: a line is NOTED when it carries what the meeting page should keep —
+#: a decision, a commitment, a price, a date, or a name not heard before in the call. Word rules, no
+#: model (a Claude-door account spends none), English and Russian.
+_DAYS = (r"monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|"
+         r"понедельник\w*|вторник\w*|сред[ауые]|четверг\w*|пятниц\w*|суббот\w*|воскресень\w*|завтра")
+NOTED_RULES = (
+    ("decision", re.compile(
+        r"\b(?:decided|decide on|agreed|agree on|let's go with|we(?:'ll| will) go with|approved|signed off|"
+        r"settled on|договорились|решили|решено|согласовали|утвердили|остановимся на|остановились на)\b",
+        re.IGNORECASE)),
+    ("commitment", re.compile(
+        r"\b(?:i(?:'ll| will)|we(?:'ll| will)|i'm going to) (?:send|share|do|prepare|write|draft|check|"
+        r"follow|get|set up|book|call|email|review|fix|ship|own|handle|take)\b|\baction items?\b|"
+        r"\bnext steps?\b|\bfollow[- ]up\b|\bby (?:" + _DAYS + r"|end of (?:the )?(?:day|week|month))\b|"
+        r"\b(?:беру на себя|сделаю|пришлю|отправлю|подготовлю|напишу|проверю|созвонимся)\b|"
+        r"\bдо (?:" + _DAYS + r")\b", re.IGNORECASE)),
+    ("price", re.compile(
+        r"[$€£₽]\s?\d|\b\d[\d,.]*\s?(?:k|dollars?|euros?|bucks|usd|eur|gbp|percent|руб\w*|тыс\w*|"
+        r"долл\w*|евро|процент\w*)\b|\d\s?%", re.IGNORECASE)),
+    ("date", re.compile(
+        r"\b(?:" + _DAYS + r"|january|february|march|april|june|july|august|september|october|"
+        r"november|december|next (?:week|month|quarter)|deadline|q[1-4]|январ\w*|феврал\w*|март\w*|"
+        r"апрел\w*|ма[йяе]|июн\w*|июл\w*|август\w*|сентябр\w*|октябр\w*|ноябр\w*|декабр\w*|"
+        r"дедлайн|срок\w*)\b|\b\d{1,2}(?:st|nd|rd|th)\b", re.IGNORECASE)),
+)
+#: A name: a capitalized word in the middle of a sentence (people, companies, projects).
+_MID_SENTENCE_NAME = re.compile(r"(?<=[\w,;:] )([A-ZА-ЯЁ][\w'’-]{2,})")
+_NOT_NAMES = frozenset({"claude", "клод", "i'm", "i'll", "i've", "i'd", "okay", "ok", "vexa"})
+#: The fewest seconds between two `noted` answers for one meeting: what is noted in between waits and
+#: comes in the next answer, so the agent updates the page about once a minute, not on every line.
+NOTED_MIN_GAP_S = 60
+#: The most noted lines one answer carries (the newest; the first answer may catch up a whole call).
+NOTED_MAX_LINES = 40
+
+
+def _names(text: str) -> set:
+    date = NOTED_RULES[-1][1]
+    return {m.lower() for m in _MID_SENTENCE_NAME.findall(text)
+            if m.lower() not in _NOT_NAMES and not date.fullmatch(m)}
+
+
+def noted_lines(segments: list, start: int) -> list:
+    """The lines from `start` on that carry something for the meeting page, each with its kinds."""
+    known: set = set()
+    found = []
+    for i, seg in enumerate(segments):
+        text = str(seg.get("text") or "")
+        names = _names(text)
+        if i >= start:
+            kinds = [kind for kind, rule in NOTED_RULES if rule.search(text)]
+            if names - known:
+                kinds.append("new")
+            if kinds:
+                found.append({"index": i, "speaker": seg.get("speaker"), "text": seg.get("text"),
+                              "start": seg.get("start"), "kinds": kinds})
+        known |= names | {str(seg.get("speaker") or "").lower()}
+    return found[-NOTED_MAX_LINES:]
+
+
+#: The longest one wait may block. Under the gateway's buffered forward (30 s), so the gateway's
+#: answer, not its timeout, is what a caller sees.
+SIGNAL_WAIT_MAX_S = 25
+#: How often a waiting call re-reads the transcript.
+SIGNAL_POLL_S = 2.0
 
 #: What `DELETE /meetings/...` does while the meeting's bot is still in it or finishing.
 DELETE_LIVE_ENV = "VEXA_MEETING_DELETE_LIVE"
@@ -146,6 +215,14 @@ async def _publish_user_meeting_status(
                       span="meetings.intent.publish", fields={"error": str(e), "channel": channel})
 
 
+def _own_row(row: dict) -> dict:
+    """A stored row as its owner's write answers with it: every route that echoes a row goes through
+    the one response-edge projection (tests/test_rows_at_the_edge.py walks them)."""
+    from .projection import project_response_data
+
+    return {**row, "data": project_response_data(row.get("data"), viewer_is_owner=True)}
+
+
 def _resolve_user_id(x_user_id: Optional[str]) -> int:
     """The gateway injects ``x-user-id`` after it resolves ``x-api-key`` (anti-spoofing: it
     strips any client-supplied identity header first). Missing → 401 fail-closed."""
@@ -174,6 +251,7 @@ def build_router(
     fixture_object_deleter: Optional[Callable] = None,
     reader_email: Optional[Callable] = None,
     meeting_stopper: Optional[Callable] = None,
+    meeting_deleted: Optional[Callable] = None,
 ) -> APIRouter:
     """The collector's READ-side + authorizer routes as a mountable ``APIRouter``.
 
@@ -309,20 +387,20 @@ def build_router(
         )
         return JSONResponse(content={"query": q, "hits": hits, "count": len(hits)})
 
-    # --- GET /transcripts/{platform}/{native_meeting_id} → api.v1 TranscriptionResponse ---
-    @router.get("/transcripts/{platform}/{native_meeting_id}")
-    async def get_transcript(
-        platform: str,
-        native_meeting_id: str,
-        request: Request,
-        include_gaps: bool = Query(False, description=(
-            "Add a top-level `gaps` list: stretches of captured audio that were never transcribed, "
-            "with their place on the meeting's clock. Off by default, so the document is unchanged.")),
-        x_user_id: Optional[str] = Header(default=None),
-        x_user_workspaces: Optional[str] = Header(default=None),
-    ):
-        user_id = _resolve_user_id(x_user_id)
+    async def _room_transcript(user_id, platform: str, native_meeting_id: str,
+                               x_user_workspaces: Optional[str], span: str) -> dict:
+        """The transcript document a room link names for this caller — 404 when there is none."""
+        doc, _owned = await _room_transcript_owned(user_id, platform, native_meeting_id,
+                                                   x_user_workspaces, span)
+        return doc
+
+    async def _room_transcript_owned(user_id, platform: str, native_meeting_id: str,
+                                     x_user_workspaces: Optional[str], span: str) -> "tuple[dict, bool]":
+        """``_room_transcript`` and whether the caller is the meeting's personal OWNER: the
+        native-keyed read matches the caller's own rows only (``_owned``), so a document found there
+        is theirs; one found through the access union (a share, a workspace) is not."""
         doc = await store.get_transcript(user_id, platform, native_meeting_id)
+        owned = doc is not None
         if doc is None:
             # A MEETING SENT INTO A WORKSPACE IS ITS MEMBERS' TOO (#1783, founder's call 2026-10-14):
             # a member asking by the meeting link got 404, because the link resolves to the caller's
@@ -342,7 +420,7 @@ def build_router(
                 "transcript_not_found",
                 audience="system",
                 level="warning",
-                span="transcripts.get",
+                span=span,
                 user_id=user_id,
                 meeting_id=f"{platform}/{native_meeting_id}",
             )
@@ -350,6 +428,23 @@ def build_router(
                 status_code=404,
                 detail=f"Meeting not found for platform {platform} and ID {native_meeting_id}",
             )
+        return doc, owned
+
+    # --- GET /transcripts/{platform}/{native_meeting_id} → api.v1 TranscriptionResponse ---
+    @router.get("/transcripts/{platform}/{native_meeting_id}")
+    async def get_transcript(
+        platform: str,
+        native_meeting_id: str,
+        request: Request,
+        include_gaps: bool = Query(False, description=(
+            "Add a top-level `gaps` list: stretches of captured audio that were never transcribed, "
+            "with their place on the meeting's clock. Off by default, so the document is unchanged.")),
+        x_user_id: Optional[str] = Header(default=None),
+        x_user_workspaces: Optional[str] = Header(default=None),
+    ):
+        user_id = _resolve_user_id(x_user_id)
+        doc = await _room_transcript(user_id, platform, native_meeting_id, x_user_workspaces,
+                                     "transcripts.get")
         shared_meeting_readable(request, doc)
         if include_gaps:
             await _attach_gaps(doc)
@@ -363,6 +458,113 @@ def build_router(
             fields={"segments": len(doc.get("segments", []))},
         )
         return JSONResponse(content=doc)
+
+    # --- GET /transcripts/{platform}/{native_meeting_id}/signal → wait for Claude to be addressed.
+    # The connector-only listener (no Claude Code plugin): one call blocks until a line names Claude,
+    # the meeting ends, or the wait is over — so an agent wakes a few times a minute, not per poll.
+    # Deterministic on purpose: no model reads the lines here (a Claude-door account spends none).
+    @router.get("/transcripts/{platform}/{native_meeting_id}/signal")
+    async def wait_for_signal(
+        platform: str,
+        native_meeting_id: str,
+        request: Request,
+        since_index: int = Query(0, ge=0, description=(
+            "The first segment index not yet seen: 0 to start, then the `next_index` of the "
+            "previous answer.")),
+        timeout_sec: int = Query(SIGNAL_WAIT_MAX_S, ge=1, le=SIGNAL_WAIT_MAX_S, description=(
+            f"How long to wait for a line addressed to Claude (1-{SIGNAL_WAIT_MAX_S} s).")),
+        listener: bool = Query(False, description=(
+            "This call is a listener's (`vexa-listen`): stamp the meeting's `listener_state` / "
+            "`listener_ts` so the panel shows it is being listened to.")),
+        notes: bool = Query(False, description=(
+            "Also wake with `noted` on decisions, commitments, prices, dates and new names, at most "
+            f"once per {NOTED_MIN_GAP_S} s per meeting (the meeting's owner only): so the agent "
+            "keeps the meeting page and its entities current during the call.")),
+        format: Literal["json", "text"] = Query("json", description=(
+            "`text`: the first line is `<signal> <next_index>`, then one `speaker: text` line per "
+            "addressed line, or `[kinds] speaker: text` per noted line — for a shell script.")),
+        x_user_id: Optional[str] = Header(default=None),
+        x_user_workspaces: Optional[str] = Header(default=None),
+    ):
+        """Wait until someone in a live meeting addresses Claude by name, then return those lines.
+
+        Follow a live call without polling: call it in a loop, passing `next_index` back as
+        `since_index`, and speak only when `signal` is `addressed`. It blocks up to `timeout_sec`
+        and answers with ONE of: `addressed` — `lines` holds only the new lines that say "Claude"
+        (or «Клод») as a word; `quiet` — nothing addressed Claude, `new_lines` counts what was said;
+        `ended` — the meeting is over (any addressed lines in the last stretch included). With
+        `notes`, also `noted` — `noted` holds the new lines worth keeping on the meeting page, each
+        with its `kinds` (decision, commitment, price, date, new); at most one such answer a minute,
+        the lines in between batched into it. Read the whole transcript with get_meeting_transcript
+        when you need the context."""
+        # Anyone the call is shared with listens: its owner,
+        # a person it was shared with, a member of the workspace it is bound to — the finished-
+        # transcript rule, re-checked on every re-read, so a removed person gets 404 within one tick.
+        # `listener` and `notes` write onto the meeting, so they act only for its OWNER (`owned`); for
+        # anyone else they are ignored. (The docstring is the MCP tool's text: kept as the slice has it.)
+        user_id = _resolve_user_id(x_user_id)
+        deadline = time.monotonic() + timeout_sec
+        # Where noting stands for this meeting lives on the meeting itself (`listener_noted_index`,
+        # `listener_noted_ts`), so a restarted script, or another chat, carries on where it left off.
+        notes_from: Optional[int] = None
+        notes_ready = False
+        noted: list = []
+        while True:
+            doc, owned = await _room_transcript_owned(user_id, platform, native_meeting_id,
+                                                      x_user_workspaces, "transcripts.signal")
+            shared_meeting_readable(request, doc)
+            if notes and owned and notes_from is None and doc.get("id") is not None:
+                row = await store.annotate_meeting(user_id, int(doc["id"]), metadata={})
+                meta = ((row or {}).get("data") or {}).get("metadata") or {}
+                notes_from = int(meta.get("listener_noted_index") or 0)
+                notes_ready = row is not None and "error" not in row
+                last = int(meta.get("listener_noted_ts") or 0)
+            segments = doc.get("segments") or []
+            start = min(since_index, len(segments))
+            addressed = [{"index": i, "speaker": seg.get("speaker"), "text": seg.get("text"),
+                          "start": seg.get("start")}
+                         for i, seg in enumerate(segments[start:], start)
+                         if ADDRESSED.search(str(seg.get("text") or ""))]
+            ended = doc.get("status") in ("completed", "failed")
+            if notes_ready and time.time() * 1000 - last >= NOTED_MIN_GAP_S * 1000:
+                noted = noted_lines(segments, min(notes_from or 0, len(segments)))
+            if addressed or ended or noted or time.monotonic() >= deadline:
+                break
+            await asyncio.sleep(min(SIGNAL_POLL_S, max(0.0, deadline - time.monotonic())))
+        signal = "addressed" if addressed else "ended" if ended else "noted" if noted else "quiet"
+        stamp: dict = {}
+        if listener and owned:
+            # The listener's heartbeat: every call (at most SIGNAL_WAIT_MAX_S apart) restamps it.
+            stamp.update({"listener_state": "off" if ended else "listening",
+                          "listener_ts": int(time.time() * 1000), "listener_mode": "script"})
+        if signal == "noted" and owned:
+            stamp.update({"listener_noted_index": len(segments),
+                          "listener_noted_ts": int(time.time() * 1000)})
+        if stamp and doc.get("id") is not None:
+            try:
+                await store.annotate_meeting(user_id, int(doc["id"]), metadata=stamp)
+            except Exception:  # noqa: BLE001 — the signal is answered whether or not the stamp lands
+                pass
+        log_event("transcript_signal", audience="user", span="transcripts.signal", user_id=user_id,
+                  meeting_id=f"{platform}/{native_meeting_id}",
+                  fields={"signal": signal, "new_lines": len(segments) - start})
+        if format == "text":
+            body = "\n".join([f"{signal} {len(segments)}"]
+                              + [f"{a['speaker'] or '?'}: {a['text'] or ''}" for a in addressed]
+                              + ([f"[{','.join(n['kinds'])}] {n['speaker'] or '?'}: {n['text'] or ''}"
+                                  for n in noted] if signal == "noted" else []))
+            return PlainTextResponse(body + "\n")
+        return JSONResponse(content={
+            "platform": platform, "native_meeting_id": native_meeting_id,
+            "status": doc.get("status"), "signal": signal, "lines": addressed,
+            "noted": noted if signal == "noted" else [],
+            "new_lines": len(segments) - start, "next_index": len(segments)})
+
+    # vexa-link's one stream of the person's calls (`link_events.py`).
+    from . import link_events as _link_events
+    # The per-person open-read count lives in the store's Redis (shared by every replica).
+    _link_events.install(router, store=store, resolve_user=_resolve_user_id, log_event=log_event,
+                         counter=getattr(store, "_redis", None))
 
     # A planned meeting belongs to schedule/preparation surfaces until a bot run claims it.
     # Keep the set explicit so list pagination can exclude plans in SQL rather than making
@@ -457,7 +659,7 @@ def build_router(
         # meant a running-bots badge materialized every meeting they ever had, with full `data` —
         # hundreds of MB for a heavy account, and an OOM under concurrent polls.
         running = await store.list_meetings(
-            user_id, status=_RUNNING_STATUSES, platform=platform, slim=True,
+            user_id, status=_RUNNING_STATUSES, platform=platform, slim=True, live=True,
         )
         log_event(
             "bots_status", audience="user", span="bots.status",
@@ -633,7 +835,7 @@ def build_router(
             redis, user_id=user_id, meeting_id=row.get("id"), native_id=native_id,
             status=row.get("status"), when=scheduled_at, log_event=log_event,
         )
-        return JSONResponse(status_code=201, content=row)
+        return JSONResponse(status_code=201, content=_own_row(row))
 
     # --- PATCH /meetings/{meeting_id} → EDIT a PLANNED meeting by ROW id (title / time / link /
     # workspace / auto_join). Owner-scoped; refused (409) once the row advanced into the bot FSM —
@@ -655,8 +857,6 @@ def build_router(
     # --- the ROW-id PATCH/DELETE bodies, factored out so the native-keyed aliases (#579 C1) forward
     # to the SAME owner-scoped, FSM-refusing logic once they have resolved (platform, native) → row. ---
     async def _apply_meeting_patch(user_id: int, meeting_id: int, payload, headers) -> dict:
-        from .projection import project_response_data
-
         if not isinstance(payload, dict):
             raise HTTPException(status_code=422, detail="body must be an object")
 
@@ -741,7 +941,7 @@ def build_router(
         # selects `WHERE Meeting.id == meeting_id AND Meeting.user_id == user_id` (the fake mirrors it
         # with the same guard) and returns None otherwise, so a non-owner never reaches this line —
         # PATCH has no share or workspace branch. The echo is the owner reading their own row back.
-        return {**row, "data": project_response_data(row.get("data"), viewer_is_owner=True)}
+        return _own_row(row)
 
     async def _delete_when_ended(user_id: int, meeting_id: int) -> Optional[dict]:
         """The bot is still running or finishing: ask it to leave and record the deletion, which
@@ -764,7 +964,34 @@ def build_router(
         )
         return {"kind": "deferred"}
 
+    async def _owned_row(user_id: int, meeting_id: int) -> Optional[dict]:
+        """The caller's OWN row by id, read before a delete so its announcement can name the meeting (a
+        planned row is gone after). Only when someone listens; None on any failure or a row not theirs."""
+        if meeting_deleted is None:
+            return None
+        try:   # slim: the light projection, never a full meetings.data read on the delete path
+            got = await store.list_meetings(user_id, meeting_id=meeting_id, limit=5, slim=True)
+        except Exception:  # noqa: BLE001 — the announcement then names the meeting by id and user only
+            return None
+        for row in list(got[0] if isinstance(got, tuple) else (got or [])):
+            if isinstance(row, dict) and row.get("id") == meeting_id and row.get("user_id") == user_id:
+                return row
+        return None
+
+    def _announce_deleted(row: Optional[dict], user_id: int, meeting_id: int) -> None:
+        # A deleted meeting tells the named system targets, so it leaves the owner's list. Only a
+        # COMPLETED delete is announced (never a deferred one: that announces when it completes at the end).
+        if meeting_deleted is None:
+            return
+        try:
+            meeting_deleted(row, user_id=user_id, meeting_id=meeting_id)
+        except Exception as e:  # noqa: BLE001 — the delete already happened; announcing it is best-effort
+            log_event("meeting_deleted_announce_failed", audience="system", level="warning",
+                      span="meetings.delete", user_id=user_id, meeting_id=str(meeting_id),
+                      fields={"error_type": type(e).__name__})
+
     async def _apply_meeting_delete(user_id: int, meeting_id: int, *, may_defer: bool = True) -> dict:
+        before = await _owned_row(user_id, meeting_id)
         result = await store.delete_planned_meeting(user_id, meeting_id)
         if result is None:
             raise HTTPException(status_code=404, detail="Meeting not found")
@@ -815,6 +1042,7 @@ def build_router(
                 fields={"recordings": len(recordings), "objects": deleted_objects,
                         "already_deleted": bool(plan.get("already_deleted"))},
             )
+            _announce_deleted(before, user_id, meeting_id)
             return {
                 "kind": "artifacts", "objects_deleted": deleted_objects,
                 "already_deleted": bool(plan.get("already_deleted")),
@@ -827,6 +1055,7 @@ def build_router(
             redis, user_id=user_id, meeting_id=meeting_id, native_id=None,
             status="deleted", when=None, log_event=log_event,
         )
+        _announce_deleted(before, user_id, meeting_id)
         return {"kind": "plan"}
 
     # --- The OWNER's side of a share: who can read this meeting, and taking it back.
@@ -1065,7 +1294,7 @@ def build_router(
                     "metadata_keys": sorted(metadata.keys()) if metadata else [],
                     "status": row.get("status")},
         )
-        return JSONResponse(content=row)
+        return JSONResponse(content=_own_row(row))
 
     @router.post("/meetings/{platform}/{native_meeting_id}/annotate")
     async def annotate_native_meeting(
@@ -1680,7 +1909,7 @@ def build_router(
     # The user dropdown is the source of truth for the pre-FSM states `idle` / `scheduled`. Writes
     # meetings.status to `idle`|`scheduled` ONLY; rejects (422) any FSM-owned value. For `scheduled`
     # with `at`, the ISO8601 time is stamped into meeting.data['scheduled_at'] (scheduler wiring is a
-    # later track). Owner-scoped. On a genuine change, publishes the flat frame to u:{user_id}:meetings.
+    # later track). A meeting that is not a plan (a bot owns it, or it ended) is 409. Owner-scoped. On a genuine change, publishes the flat frame to u:{user_id}:meetings.
     @router.put("/meetings/{platform}/{native_meeting_id}/intent")
     async def set_intent(
         platform: str,
@@ -1722,6 +1951,15 @@ def build_router(
             raise HTTPException(
                 status_code=404,
                 detail=f"Meeting not found for platform {platform} and ID {native_meeting_id}",
+            )
+        if result.get("error") == "conflict":
+            ended = result.get("status") in ("completed", "failed")
+            raise HTTPException(
+                status_code=409,
+                detail=("This meeting has ended. Plan a new one with POST /meetings." if ended else
+                        "The bot is leaving this meeting." if result.get("status") == "stopping" else
+                        "A bot is on this meeting. Stop it with "
+                        f"DELETE /bots/{platform}/{native_meeting_id}."),
             )
         log_event(
             "meeting_intent_set", audience="user", span="meetings.intent.set",

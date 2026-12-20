@@ -191,12 +191,16 @@ class SqlAlchemyRecordingRepo:
             data = m.data if isinstance(m.data, dict) else {}
             return list(data.get("recordings", []))
 
-    async def mutate_recordings(self, meeting_id, mutator):
+    async def mutate_recordings(self, meeting_id, mutator, *, by_bot=False):
         """Atomic read→modify→write under ONE ``SELECT … FOR UPDATE`` row lock (G3). The lock spans the
         whole mutation (held from the read through commit), so concurrent chunk-upload / finalize calls
         serialize instead of clobbering each other (the old get+put released the lock between).
         An erased meeting raises ``MeetingErased`` before the mutator runs; nothing is committed."""
+        from datetime import datetime, timezone
+
         from sqlalchemy.orm.attributes import flag_modified
+
+        from ..bot_spawn.ports import BOT_WROTE_AT
 
         async with self._session_factory() as db:
             m = await self._meeting(db, meeting_id)  # SELECT … FOR UPDATE
@@ -204,6 +208,8 @@ class SqlAlchemyRecordingRepo:
             recordings = list(data.get("recordings", []))
             new_recordings, result = mutator(recordings)
             data["recordings"] = list(new_recordings)
+            if by_bot and m.status == "stopping":
+                data[BOT_WROTE_AT] = datetime.now(timezone.utc).isoformat()
             m.data = data
             flag_modified(m, "data")
             await db.commit()
@@ -269,15 +275,20 @@ class SqlAlchemyRecordingRepo:
         """Index-backed like the meetings list's access union (#800): the viewer branch is the
         ``transcript_viewers`` GIN containment, the workspace branch the bound-workspace column; the
         permission (``share_settings.recording``) is then decided per row by ``shared_access``."""
-        from sqlalchemy import cast, func, or_, select
+        from sqlalchemy import String, func, literal_column, or_, select
         from sqlalchemy.dialects.postgresql import JSONB
 
         from ..sessions.models import Meeting
         from .shared_access import may_read_shared_recording
 
-        access = [cast(Meeting.data["transcript_viewers"], JSONB).op("@>")(func.to_jsonb(user_id))]
+        # Literal-key `->` / `->>`: the exact expressions of ix_meeting_transcript_viewers_gin and the
+        # workspace indexes, so the OR plans as a BitmapOr (#1968). `data["k"]` renders the PG14
+        # subscript `data['k']` on SQLAlchemy 2.0.54, which no index matches (a seq scan per call).
+        viewers = Meeting.data.op("->", return_type=JSONB)(literal_column("'transcript_viewers'"))
+        access = [viewers.op("@>")(func.to_jsonb(user_id))]
         if member_workspaces:
-            access.append(Meeting.data["workspace_id"].astext.in_(list(member_workspaces)))
+            workspace = Meeting.data.op("->>", return_type=String)(literal_column("'workspace_id'"))
+            access.append(workspace.in_(list(member_workspaces)))
         stmt = select(Meeting).where(or_(*access), Meeting.user_id != user_id)
         if meeting_id is not None:
             stmt = stmt.where(Meeting.id == int(meeting_id))

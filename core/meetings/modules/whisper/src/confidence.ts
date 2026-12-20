@@ -21,10 +21,10 @@ export type ConfidenceFilterMode = 'off' | 'strict';
 /** Strict mode applies only to requests carrying at least this much audio (s). It was measured on
  *  10 s windows; on the sub-second to few-second windows of pause finals real speech scores lower
  *  (app.dev 2026-10-15: 62 drops in 9 min of a live call), so shorter requests keep the base rule. */
-export const STRICT_MIN_AUDIO_SEC = 8;
+export const STRICT_MIN_AUDIO_SEC = Number((typeof process !== 'undefined' && process.env?.VEXA_STRICT_MIN_AUDIO_SEC) || 8);
 
 /** Strict mode: a window decoded below this average log-probability is not trusted. */
-export const STRICT_MIN_AVG_LOGPROB = -1.0;
+export const STRICT_MIN_AVG_LOGPROB = Number((typeof process !== 'undefined' && process.env?.VEXA_STRICT_MIN_AVG_LOGPROB) || -1.0);
 
 export function isLowConfidenceSegment(
   s: { avg_logprob?: number; no_speech_prob?: number; compression_ratio?: number },

@@ -22,19 +22,28 @@
  * terminal `failed` (join_failure) rather than crashing the root — same disposability as the
  * lazy redis connect.
  */
+// FIRST, before any lane: it puts this launch's hot settings where the lanes read them as they load.
+import { hotLaunch, type HotValues } from './hot-env.js';
 import { createClient } from 'redis';
-import { isMixedLanePlatform, loadInvocation, InvocationError, speakerStreamConfigFromEnv, withLatencyProfile, type Invocation } from './config.js';
+import { isMixedLanePlatform, loadInvocation, InvocationError, speakerLaneConfig, type Invocation } from './config.js';
 import type { Act, LifecycleEvent, TranscriptSegment } from './contracts.js';
 import { createOrchestrator } from './orchestrator.js';
 import { createHttpLifecycleSink } from './adapters/lifecycle-http.js';
+import { createSignInEvidence, observeLifecycle } from './session-writeback.js';
 import { createRedisTranscriptSink, redisClientFrom } from './adapters/transcript-redis.js';
 import { createRedisActsSource, redisActsClientFrom } from './adapters/acts-redis.js';
 import { createBrowserJoinDriver } from './join-driver.js';
+import { loadJoinModule } from './join-loader.js';
+import { loadCaptureScript } from './capture-loader.js';
+import { confirmHotLaunch, type ConfirmedLaunch, type ConfirmStatus } from './hot-confirm.js';
+import { audioReport, watchFirstAudio } from './hot-report.js';
+import type { BundleReport } from './signed-bundle.js';
 import { createBotPipeline, createLivePipeline, createTranscribe, languageControlFrom, serr, type BotPipeline } from './pipeline.js';
 import { languageActHandler, observationOf, summarize, type LanguageObservation } from './transcription-language.js';
 import { createBotRecordingSink } from './recording.js';
 import { createCaptureSignalRecorder, startBotLogSidecar, wrapTranscribeWithTap, wrapTranscriptWithSnapshot, type CaptureSignalRecorder } from './telemetry.js';
 import { uploadSignalTapes } from './signal-upload.js';
+import { uploadJoinFailureScreenshot } from './join-screenshot.js';
 import { describeGaps, mergeDegraded, transcriptGapsReport } from './transcript-gaps.js';
 import { createSttFaultReporter } from './stt-faults.js';
 import { withNavigationRefusal } from './meeting-navigation.js';
@@ -176,9 +185,39 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
 
   // lifecycle.v1: HTTP POST to meeting-api when a callback URL is configured; console-only for
   // self-host (no callback). The HTTP sink retries/backs off and never throws out of emit.
-  const lifecycle: LifecycleSink = inv.meetingApiCallbackUrl
+  const lifecycleSink: LifecycleSink = inv.meetingApiCallbackUrl
     ? createHttpLifecycleSink({ callbackUrl: inv.meetingApiCallbackUrl, token: inv.token })
     : consoleLifecycleSink();
+  // Every status the bot reports also tells whether it got past sign-in (lobby or admission): only
+  // then does a signed-in bot write its profile back (session-writeback.ts shouldWriteBack).
+  const signIn = createSignInEvidence();
+  const observed = observeLifecycle(lifecycleSink, (status) => signIn.observe(status));
+  // What this launch actually ran (bot-hot.v1 Report), on every lifecycle.v1 event as `bot_hot`
+  // (additive, like infra_fault): meeting-api keeps it at meetings.data.bot_hot_ran, so a variant is
+  // judged by the code and values that ran, fallbacks included. No hot configuration: nothing is added.
+  // A bot with a hot configuration and a meeting-api to tell also sends its report once more when audio first flows
+  // (hot-report.ts watchFirstAudio), and says so on every report (`audio_signal`).
+  const audioSignal = hotLaunch.received && !!inv.meetingApiCallbackUrl;
+  const hotRan: { settings: HotValues; settings_by_language: Record<string, HotValues>; problems: string[]; join?: BundleReport; capture?: BundleReport; confirm?: ConfirmStatus; audio_signal?: true } = {
+    settings: hotLaunch.settings, settings_by_language: hotLaunch.settingsByLanguage, problems: hotLaunch.problems,
+    ...(audioSignal ? { audio_signal: true as const } : {}) };
+  // When audio first flowed after joining (hot-report.ts), from the capture's activity tap once it exists.
+  let joinedAt: number | undefined;
+  let firstAudioAt: () => number | undefined = () => undefined;
+  // the bot's own `active` event, sent again as it is (its time included) when audio first flows
+  let activeEvent: LifecycleEvent | undefined;
+  let stopAudioWatch: () => void = () => { /* not started */ };
+  const stamp = (e: LifecycleEvent): LifecycleEvent => {
+    if (!hotLaunch.received) return e;
+    if (e.status === 'active') { joinedAt ??= Date.now(); activeEvent ??= e; }
+    else if (joinedAt !== undefined) stopAudioWatch();     // past `active`: a repeated one would come too late
+    return { ...e, bot_hot: { ...hotRan, ...audioReport(joinedAt, firstAudioAt(), Date.now()) } } as LifecycleEvent;
+  };
+  const lifecycle: LifecycleSink = {
+    ...observed,
+    emit: (e) => observed.emit(stamp(e)),
+    ...(observed.emitReachable ? { emitReachable: (e: LifecycleEvent) => observed.emitReachable!(stamp(e)) } : {}),
+  };
 
   // transcript.v1 + acts.v1: redis. Connect LAZILY — constructing the clients does NOT dial
   // redis, so an unreachable broker doesn't crash the composition root; the first publish/
@@ -234,8 +273,16 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
   // Counts STT failures across the meeting so the terminal lifecycle event can carry WHY a
   // transcript is short or empty, instead of leaving it indistinguishable from a silent room.
   const sttFaults = createSttFaultReporter();
-  const speakerStreamConfig = withLatencyProfile(inv.platform, speakerStreamConfigFromEnv(env), env);
+  const speakerStreamConfig = speakerLaneConfig(inv.platform, env, hotLaunch.envByLanguage);
   const remoteAudioActivity = createRemoteAudioActivityTap();
+  firstAudioAt = () => remoteAudioActivity.snapshot().firstRemoteAudioAt;
+  if (audioSignal) {
+    stopAudioWatch = watchFirstAudio({
+      joined: () => activeEvent !== undefined,
+      firstAudioAt,
+      send: () => { if (activeEvent) void lifecycle.emit(activeEvent).catch(() => { /* best-effort */ }); },
+    });
+  }
   const aloneSilenceWindowMs = resolveAloneSilenceWindowMs(inv.automaticLeave?.everyoneLeftTimeout, env);
   // #1192: the guard's one repair attempt, resolved late — the aloneness monitor is built before
   // the browser exists, and the restart needs the live page. Unset until the session launches
@@ -335,8 +382,29 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
     pipeline = createCallPipeline({ source, engine });
     console.log(`[bot] call: listening in room ${c.room} (cap ${c.maxDurationSec}s)`);
   } else try {
-    session = await launchBrowser(inv);                                   // L4 (O6/VM)
-    join = withNavigationRefusal(createBrowserJoinDriver(session.page, inv), session.navigation);
+    // The signed join module and page capture script this launch runs, verified — or the image's own,
+    // with the reason. A launch that names a bundle first asks meeting-api what to run now (hot-confirm.ts):
+    // only the bundles of its answer run. Fetched while the browser starts. None of it ever throws.
+    const confirming: Promise<ConfirmedLaunch> = hotLaunch.join || hotLaunch.capture
+      ? confirmHotLaunch(hotLaunch, { callbackUrl: inv.meetingApiCallbackUrl, token: inv.token, connectionId: inv.connectionId })
+      : Promise.resolve({ status: 'same', joinPolicy: hotLaunch.joinPolicy });
+    void confirming.then((c) => {
+      if (hotLaunch.join || hotLaunch.capture) {
+        hotRan.confirm = c.status;
+        console.log(`[bot-hot] confirm: ${c.status}${c.detail ? ` (${c.detail})` : ''}`);
+        if (c.problems?.length) {
+          hotRan.problems = [...hotRan.problems, ...c.problems];
+          console.log(`[bot-hot] confirm: kept the image's join value for: ${c.problems.join('; ')}`);
+        }
+      }
+    });
+    const joining = confirming.then((c) => loadJoinModule(c.join));
+    const capturing = confirming.then((c) => loadCaptureScript(c.capture));
+    void joining.then((r) => { hotRan.join = r.report; });
+    void capturing.then((r) => { hotRan.capture = r.report; });
+    session = await launchBrowser(inv, { signInEvidence: signIn.evidence, captureScript: capturing.then((r) => r.script) });
+    const joinModule = await joining;
+    join = withNavigationRefusal(createBrowserJoinDriver(session.page, inv, Date.now, joinModule.join, (await confirming).joinPolicy), session.navigation);
     botPipeline = createBotPipeline(inv, transcript, {
       // When recording, every STT round-trip is teed to <session>.stt.jsonl (the capture/STT/assembly
       // bisect); every settled one also tells the deaf-lane guard the lane is alive.
@@ -440,6 +508,13 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
     aloneness: noBrowser ? voiceAloneness : aloneness,
     recording: recording as RecordingSink | undefined,
     reachability,
+    // The node this pod runs on (downward API), and the one picture of a failed join, so the
+    // platform retry can place the next attempt elsewhere and a human can see what the bot saw.
+    nodeName: process.env.VEXA_NODE_NAME || undefined,
+    failureScreenshot: () => uploadJoinFailureScreenshot({
+      inv,
+      capture: join.screenshot ? () => join.screenshot!() : undefined,
+    }),
     // What degraded the meeting, on the terminal event: the STT faults AND every stretch of audio a
     // lane will never transcribe (prod-cutover R4: a loss is a recorded gap, never silent).
     degraded: () => {

@@ -81,12 +81,13 @@ class RecordingRepo(Protocol):
         """The current ``meeting.data['recordings']`` list (under the same read the writer locks)."""
         ...
 
-    async def mutate_recordings(self, meeting_id: int, mutator):
+    async def mutate_recordings(self, meeting_id: int, mutator, *, by_bot: bool = False):
         """ATOMIC read→modify→write of ``meeting.data['recordings']`` under a SINGLE row lock (G3).
         ``mutator(recordings) -> (new_recordings, result)`` runs while the lock is held — a separate
         read and write-back (the port's old ``put_recordings``, now gone) released the lock between
         them, so a concurrent chunk-upload / finalize clobbered the other (lost update). It is the
-        only write of the list. Returns ``result``.
+        only write of the list. Returns ``result``. ``by_bot`` is the bot's own chunk: after a stop it
+        is what keeps the bot's teardown waiting (``bot_spawn.ports.quiet_since``).
 
         Raises ``MeetingErased`` — without calling ``mutator`` — when the locked row is gone or
         carries an ``ArtifactDeletion`` stamp."""

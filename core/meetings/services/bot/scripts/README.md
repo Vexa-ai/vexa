@@ -1,5 +1,8 @@
 # bot/scripts
 
+[`bot-hot.ts`](bot-hot.ts) (`pnpm --filter @vexa/bot bot-hot`) — publish hot bot code and choose what
+each share of launches runs: [`bot-hot.v1`](../../../contracts/bot-hot.v1/README.md).
+
 [`check-isolation.js`](check-isolation.js) — the service's `gate:isolation` (P2) check: every
 `src/` import must be intra-package, a Node builtin, or a declared dep (the composed bricks
 `@vexa/{join, remote-browser, recording, record-chunker, gmeet-pipeline, mixed-pipeline,

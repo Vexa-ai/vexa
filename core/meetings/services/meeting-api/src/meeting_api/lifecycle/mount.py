@@ -13,6 +13,9 @@ them drive:
 """
 from __future__ import annotations
 
+from . import meet_respawn
+
+import asyncio
 from collections import deque
 from typing import TYPE_CHECKING, Optional
 
@@ -21,6 +24,7 @@ from fastapi.responses import JSONResponse
 
 from .. import events as _flows_events
 from .. import meeting_token
+from ..bot_spawn.ports import START_FAILED, START_HEARD, WORKLOAD_LEFT
 from .machine import LifecycleSink
 
 if TYPE_CHECKING:
@@ -66,6 +70,7 @@ def mount_lifecycle(
     bot_account_terminal: "object" = None,
     meeting_ended: "object" = None,
     call_ended: "object" = None,
+    runtime: "object" = None,
 ) -> None:
     """Register the lifecycle.v1 callback route on the unified app (the lifecycle receiver's
     ``/bots/internal/callback/lifecycle`` handler, sharing the app's TraceMiddleware).
@@ -126,6 +131,9 @@ def mount_lifecycle(
 
     app.state.status_change_webhooks = deque(maxlen=_ENVELOPE_LOG_CAP)
     app.state.typed_webhooks = deque(maxlen=_ENVELOPE_LOG_CAP)
+    # meeting.started sends to named system targets that are still in flight. Held here only so
+    # the tasks are not collected before they finish; nothing waits on them.
+    app.state.system_started_sends = set()
 
     async def _apply_lifecycle_event(
         body: dict,
@@ -165,6 +173,21 @@ def mount_lifecycle(
         # first makes active/stopping → completed a legal transition again. Best-effort: a DB hiccup
         # must never fail the callback (we fall back to the in-process record as-is).
         connection_id = body.get("connection_id")
+        # A meeting follows its newest bot only. The run before a continued, claimed or respawned one can still report
+        # late; applied, its `active` would be the new launch's (bot_hot_ran.joined) and its terminal would end the
+        # new run. Acknowledged, so the bot stops retrying, and not applied. A failed read applies as before.
+        newest = getattr(meeting_repo, "is_newest_session", None)
+        if connection_id and newest is not None:
+            try:
+                is_newest = await newest(session_uid=connection_id)
+            except Exception as e:  # noqa: BLE001 — the check is best-effort, like the rehydration below
+                is_newest = None
+                log_event("lifecycle_newest_check_failed", audience="system", level="warning",
+                          span="lifecycle.callback", fields={"error": str(e)})
+            if is_newest is False:
+                log_event("lifecycle_event_superseded", audience="system", span="lifecycle.callback",
+                          fields={"status": body.get("status")})
+                return (200, {"status": "ignored", "detail": "a newer bot runs this meeting"})
         if connection_id:
             existing = sink.store.get(connection_id)
             # A TERMINAL event also re-reads the row, even for a record this process already
@@ -269,6 +292,27 @@ def mount_lifecycle(
             except Exception as e:  # noqa: BLE001 — persistence is best-effort
                 log_event("lifecycle_persist_failed", audience="system", level="warning",
                           span="lifecycle.callback", fields={"error": str(e)})
+        if isinstance(meeting_row, dict):
+            from .. import metrics as _metrics
+            _metrics.bot_status_changed(meeting_row.get("platform"), change.old_status, rec.status,
+                                        meeting_row.get("created_at"), rec.failure_stage)
+        # The first audio of a hot launch (bot_hot/autostop.py), on a repeated `active`: only its report is written, and
+        # only while the row is still `active`. Off unless VEXA_BOT_HOT_AUDIO_WITHIN_S is set: then the redelivery
+        # stays the no-op it always was.
+        if change.no_op and change.hot_report and rec.bot_hot_ran is not None:
+            from ..bot_hot import autostop as _autostop
+
+            if _autostop.AUDIO_LIVE_MS is not None:
+                try:
+                    await meeting_repo.update_meeting_status(
+                        session_uid=rec.connection_id,
+                        status="active",
+                        data={"bot_hot_ran": {**rec.bot_hot_ran, "joined": True}},
+                        only_from="active",
+                    )
+                except Exception as e:  # noqa: BLE001 — a report, best-effort like the persist above
+                    log_event("bot_hot_audio_persist_failed", audience="system", level="warning",
+                              span="lifecycle.callback", fields={"error": str(e)})
         # COMPLETION FINALIZATION — the moment the FSM lands on a terminal status, flush the
         # meeting's remaining live redis segments to the durable store (threshold 0: the mutable
         # tail included, no more updates are coming) and persist the processed doc into
@@ -343,9 +387,10 @@ def mount_lifecycle(
             except Exception as e:  # noqa: BLE001
                 log_event("call_room_end_failed", audience="system", level="warning",
                           span="lifecycle.callback", fields={"error": type(e).__name__})
-        if terminal_advanced and bot_redis is not None:
+        if terminal_advanced and bot_redis is not None and not (meeting_row.get("data") or {}).get(WORKLOAD_LEFT):
             # The session is over: its bot's Redis user goes with it (best-effort — the grant path
-            # also removes any user older than its MeetingToken).
+            # also removes any user older than its MeetingToken). Where a workload may still run, its
+            # user goes when that is destroyed: a running bot does not leave because its user is gone.
             try:
                 await bot_redis.revoke(rec.connection_id)
             except Exception as e:  # noqa: BLE001
@@ -481,58 +526,117 @@ def mount_lifecycle(
                     except Exception:  # noqa: BLE001 — a publish edge is not a dependency
                         pass
         # The operator callback is a separate trust boundary from a customer's
-        # webhook. It receives terminal service facts only, through a destination
-        # frozen by deployment config. A transient failure is retained by the
+        # webhook. It receives terminal service facts (and, for a named target, the start),
+        # through a destination frozen by deployment config. A transient failure is retained by the
         # sink's dedicated retry queue; it never falls back to a user URL.
-        if (
-            system_webhook_sink is not None
-            and typed_envelope is not None
-            and typed_envelope.get("event_type") in {
-                "meeting.completed",
-                "bot.failed",
-            }
-        ):
-            try:
-                result = await system_webhook_sink.deliver(
-                    typed_envelope,
-                    label=f"meeting:{meeting_row.get('id')}"
-                    if isinstance(meeting_row, dict)
-                    else f"session:{rec.connection_id}",
+        # Sent CONCURRENTLY with the customer webhook below and awaited after it: a slow or dead
+        # operator target never delays the customer's delivery, and the callback still answers
+        # only once every system target has delivered or queued the event (no fire-and-forget,
+        # so a crash cannot lose a terminal fact the bot will not resend).
+        async def _deliver_system() -> None:
+            if (
+                system_webhook_sink is not None
+                and typed_envelope is not None
+                # Each target names the events it takes: terminal facts for every target, plus
+                # meeting.started for a named target (which only ever gets the allow-listed body).
+                and typed_envelope.get("event_type") in getattr(
+                    system_webhook_sink,
+                    "event_types",
+                    ("meeting.completed", "bot.failed"),
                 )
-                if result is not None:
+            ):
+                try:
+                    outcome = await system_webhook_sink.deliver(
+                        typed_envelope,
+                        label=f"meeting:{meeting_row.get('id')}"
+                        if isinstance(meeting_row, dict)
+                        else f"session:{rec.connection_id}",
+                    )
+                    # A fanout answers one (target, result) pair per target; a
+                    # single sink answers its one result.
+                    target_results = (
+                        outcome
+                        if isinstance(outcome, list)
+                        else [(getattr(system_webhook_sink, "name", "default"), outcome)]
+                    )
+                    for target_name, result in target_results:
+                        if result is None or result.status == "suppressed":
+                            # A target that does not take this event (the legacy target on
+                            # meeting.started) was sent nothing; there is no delivery to log.
+                            continue
+                        log_event(
+                            "system_webhook_delivery",
+                            audience="system",
+                            level=(
+                                "info"
+                                if result.status == "delivered"
+                                else "warning"
+                            ),
+                            span="lifecycle.callback",
+                            meeting_id=(
+                                meeting_row.get("id")
+                                if isinstance(meeting_row, dict)
+                                else None
+                            ),
+                            fields={
+                                "outcome": result.status,
+                                "event_type": typed_envelope.get("event_type"),
+                                "status_code": result.status_code,
+                                "target": target_name,
+                            },
+                        )
+                except Exception as e:  # noqa: BLE001 — terminal fact stays in meeting storage
                     log_event(
-                        "system_webhook_delivery",
+                        "system_webhook_delivery_failed",
                         audience="system",
-                        level=(
-                            "info"
-                            if result.status == "delivered"
-                            else "warning"
-                        ),
+                        level="warning",
                         span="lifecycle.callback",
                         meeting_id=(
                             meeting_row.get("id")
                             if isinstance(meeting_row, dict)
                             else None
                         ),
-                        fields={
-                            "outcome": result.status,
-                            "event_type": typed_envelope.get("event_type"),
-                            "status_code": result.status_code,
-                        },
+                        fields={"error_type": type(e).__name__},
                     )
-            except Exception as e:  # noqa: BLE001 — terminal fact stays in meeting storage
-                log_event(
-                    "system_webhook_delivery_failed",
-                    audience="system",
-                    level="warning",
-                    span="lifecycle.callback",
-                    meeting_id=(
-                        meeting_row.get("id")
-                        if isinstance(meeting_row, dict)
-                        else None
-                    ),
-                    fields={"error_type": type(e).__name__},
+            return None
+
+        system_task = asyncio.ensure_future(_deliver_system())
+        # EVERY STATUS FOR THE OPERATOR'S NAMED TARGETS. Each real
+        # advance (joining, awaiting_admission, active, needs_help, completed, failed) goes to a named
+        # system target as meeting.status_change, alongside the typed event where there is one, carrying the persisted row's
+        # meeting block (id, user_id, platform, native id, status, created_at), so a ledger knows
+        # the meeting before it starts. A SEPARATE envelope from the customer's status_change
+        # (which keeps the FSM-record block it always had, byte for byte), with the same event_id.
+        # Like meeting.started it runs on its own: neither the bot's answer nor the live status
+        # below waits on it, and a fault stays inside deliver_pre_active.
+        if (
+            system_webhook_sink is not None
+            and not change.no_op
+            and isinstance(meeting_row, dict)
+            and rec.status is not None
+            and hasattr(system_webhook_sink, "takes")
+        ):
+            try:
+                pre_active = build_status_change_envelope(
+                    change, meeting=_meeting_projection_from_row(meeting_row),
                 )
+                if system_webhook_sink.takes(pre_active):
+                    from ..webhooks import deliver_pre_active
+
+                    pre_task = asyncio.ensure_future(deliver_pre_active(
+                        system_webhook_sink, pre_active,
+                        label=f"meeting:{meeting_row.get('id')}",
+                        meeting_id=meeting_row.get("id"),
+                        span="lifecycle.callback",
+                    ))
+                    app.state.system_started_sends.add(pre_task)
+                    pre_task.add_done_callback(app.state.system_started_sends.discard)
+                    from ..webhooks import track_send as _track_send
+                    _track_send(pre_task)
+            except Exception as e:  # noqa: BLE001 — never fail the bot's lifecycle callback
+                log_event("system_webhook_delivery_failed", audience="system", level="warning",
+                          span="lifecycle.callback", meeting_id=meeting_row.get("id"),
+                          fields={"error_type": type(e).__name__})
         # Deliver the sealed webhook.v1 envelopes (meeting.status_change + the typed event, if any)
         # to the user's configured endpoint (per-user config rides on meeting.data — set at spawn
         # from identity via the gateway; NO users-table read). The sink's per-user event filter
@@ -600,6 +704,17 @@ def mount_lifecycle(
                     except Exception as e:  # noqa: BLE001 — delivery is best-effort
                         log_event("webhook_deliver_failed", audience="system", level="warning",
                                   span="lifecycle.callback", fields={"error": str(e)})
+        if typed_envelope is not None and typed_envelope.get("event_type") == "meeting.started":
+            # The start is not a terminal fact: the live status below and the bot's answer never
+            # wait on an operator target. The send runs on its own; its outcome is logged and its
+            # failure contained inside _deliver_system, and a send the target refuses is retried
+            # from that target's own queue. Terminal events keep waiting, as before.
+            app.state.system_started_sends.add(system_task)
+            system_task.add_done_callback(app.state.system_started_sends.discard)
+            from ..webhooks import track_send as _track_send
+            _track_send(system_task)
+        else:
+            await system_task
         # Publish each persisted FSM advance to bm:meeting:{id}:status in the canonical 0.10.6 WS
         # contract shape (the source of truth; api-gateway forwards the redis payload verbatim):
         #   {type:"meeting.status", meeting:{id,platform,native_id}, payload:{status}, user_id, ts}
@@ -777,10 +892,89 @@ def mount_lifecycle(
                       span="lifecycle.callback", fields={"reason": refusal})
             return JSONResponse(status_code=401,
                                 content={"status": "error", "detail": "bot session credential required"})
+        # A GOOGLE MEET BOT THAT FAILED BEFORE THE LOBBY (refused, or any other dead end) and the meeting
+        # has a next pod (lifecycle/meet_respawn.py): the meeting stays `joining` and the next bot is due.
+        # The terminal is acknowledged, not applied. Every other terminal closes the meeting's block.
+        if isinstance(body, dict) and body.get("status") in ("failed", "completed"):
+            scheduled = None
+            if meeting_repo is not None:
+                try:
+                    conforms(body, "LifecycleEvent")
+                    scheduled = await meet_respawn.on_bot_terminal(meeting_repo, body)
+                except jsonschema.ValidationError:
+                    scheduled = None   # the normal path answers the schema violation
+            if scheduled is not None:
+                return JSONResponse(status_code=200, content={
+                    "status": "accepted", "respawn": "scheduled",
+                    "next_at": scheduled.get("next_at"),
+                })
+            # The last pod, or a meeting with none left: a refusal is the meeting's terminal, typed.
+            if meet_respawn.is_meet_refusal(body):
+                body = meet_respawn.as_final_refusal(body)
         status_code, content = await _apply_lifecycle_event(
             body, transition_source=TransitionSource.BOT_CALLBACK
         )
+        if status_code == 409 and body.get("status") not in ("failed", "completed"):
+            await _stop_a_bot_that_came_after_its_end(body)
         return JSONResponse(status_code=status_code, content=content)
+
+    @app.post("/bots/internal/hot/launch")
+    async def hot_launch(request: Request) -> JSONResponse:
+        """What a starting bot runs now (bot_hot): the run recorded at its spawn, as the rollout in force resolves it,
+        with fresh bundle links. Asked with the same credential as the bot's lifecycle events, for its own session.
+        Answers ``{"launch": <bot-hot.v1 Launch>, "same": <it is the run recorded>}``; a session that is not its
+        meeting's newest, or hot bots that are off, answer the image."""
+        from ..bot_hot import default_hot_bots
+
+        try:
+            body = await request.json()
+        except Exception:  # noqa: BLE001 — not JSON
+            body = None
+        refusal = _bot_callback_refusal(request, body)
+        if refusal is not None:
+            log_event("bot_hot_confirm_rejected", audience="system", level="warning",
+                      span="bots.hot", fields={"reason": refusal})
+            return JSONResponse(status_code=401,
+                                content={"status": "error", "detail": "bot session credential required"})
+        connection_id = body.get("connection_id") if isinstance(body, dict) else None
+        image = {"launch": {"schema": "bot-hot.v1"}, "same": False}
+        hot_bots = default_hot_bots()
+        if not connection_id or meeting_repo is None or hot_bots is None:
+            return JSONResponse(status_code=200, content=image)
+        try:
+            if await meeting_repo.is_newest_session(session_uid=connection_id) is False:
+                return JSONResponse(status_code=200, content=image)
+            state = await meeting_repo.get_lifecycle_state_by_session(session_uid=connection_id)
+        except Exception as e:  # noqa: BLE001 — the bot runs its image
+            log_event("bot_hot_confirm_failed", audience="ops", level="error", span="bots.hot",
+                      fields={"error": f"{type(e).__name__}: {e}"[:300]})
+            return JSONResponse(status_code=200, content=image)
+        if not state:
+            return JSONResponse(status_code=200, content=image)
+        launch, same = await hot_bots.confirm(
+            meeting_repo, (state.get("data") or {}).get("bot_hot"), user_id=state.get("user_id"))
+        return JSONResponse(status_code=200, content={"launch": launch, "same": same})
+
+    async def _stop_a_bot_that_came_after_its_end(body: dict) -> None:
+        """The runtime said that this bot's workload did not start, its row ended, and the bot reports all
+        the same: its workload is deleted. The row stays ended. Never raises."""
+        from .stop_router import spawn_delete_left
+
+        try:
+            row = await meeting_repo.get_meeting_by_session(session_uid=body["connection_id"])
+            data, workload = (row or {}).get("data") or {}, (row or {}).get("bot_container_id")
+            heard = data.get(START_HEARD) or {}
+            if (runtime is None or not workload or row["status"] != "failed" or data.get(WORKLOAD_LEFT)
+                    or heard.get("workload") != workload or START_FAILED not in heard.get("heard", ())
+                    or row.get("latest_session_uid") != body["connection_id"]):
+                return
+            await meeting_repo.merge_meeting_data(row["id"], {WORKLOAD_LEFT: workload}, quiet=True)
+            spawn_delete_left(meeting_repo, runtime, {row["id"]: workload})
+            log_event("bot_after_its_end_deleted", audience="system", level="warning", span="lifecycle.callback",
+                      meeting_id=str(row["id"]), fields={"workload_id": workload, "reported": body.get("status")})
+        except Exception as e:  # noqa: BLE001 — the bot reports again
+            log_event("bot_after_its_end_not_deleted", audience="system", level="error",
+                      span="lifecycle.callback", fields={"error": type(e).__name__})
 
     @app.post("/runtime/callback")
     async def runtime_callback(request: Request) -> JSONResponse:
@@ -847,8 +1041,16 @@ def mount_lifecycle(
 
             from .machine import TransitionSource as _TS
             from .reconcile import synthesize_terminal_for_dead_workload
+            from .stop_router import spawn_delete_left
 
             async def _drive_terminal(event: dict):
+                # A Meet bot whose pod died before the lobby without its own report (a crash, an OOM)
+                # is a pre-lobby failure like any other: the next pod may follow (meet_respawn.py).
+                try:
+                    if await meet_respawn.on_bot_terminal(meeting_repo, event) is not None:
+                        return 200
+                except Exception:  # noqa: BLE001 — the terminal applies as before
+                    pass
                 # In-process — no network hop. The runtime-destroy source forces the terminal edge past
                 # a stale non-terminal FSM record; returns the HTTP-equivalent status code for the log.
                 status_code, _content = await _apply_lifecycle_event(
@@ -858,11 +1060,25 @@ def mount_lifecycle(
                 )
                 return status_code
 
-            await synthesize_terminal_for_dead_workload(
-                meeting_repo, workload_id, state, _drive_terminal,
-                event_at=body.get("at"),
-                log=_logging.getLogger("meeting_api.runtime.callback"),
-            )
+            # `start_failed` is also the answer to the create call, which may still be open: the start that
+            # made it ends its own row, with the runtime's reason, unless that call got no answer.
+            heard = None
+            if body.get("stopReason") == START_FAILED:
+                heard = await meeting_repo.note_start(bot_container_id=workload_id, heard=START_FAILED)
+            if body.get("stopReason") != START_FAILED or (heard and heard["both"]):
+                await synthesize_terminal_for_dead_workload(
+                    meeting_repo, workload_id, state, _drive_terminal,
+                    event_at=body.get("at"),
+                    log=_logging.getLogger("meeting_api.runtime.callback"),
+                )
+                if heard:
+                    spawn_delete_left(meeting_repo, runtime, {heard["meeting_id"]: workload_id})
+            if state == "destroyed" and bot_redis is not None:
+                # Its bot is gone, and so is the bot's Redis user, where the row ended without it.
+                info = await meeting_repo.find_by_container(bot_container_id=workload_id)
+                session_uid = (info or {}).get("session_uid")
+                if session_uid and info["status"] in ("failed", "completed") and workload_id.endswith(session_uid[:8]):
+                    await bot_redis.revoke(session_uid)
         except Exception as e:  # noqa: BLE001 — the runtime ACK must never fail on the terminal backstop
             log_event("runtime_callback_terminal_error", audience="system", level="warning",
                       span="runtime.callback", fields={"error": str(e)})

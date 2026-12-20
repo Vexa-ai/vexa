@@ -27,9 +27,13 @@ from typing import Any, Dict, Optional
 import jsonschema
 from referencing import Registry, Resource
 
+from ..runtime_fault import safe_row_data, safe_text
 from .machine import BotStatus, StatusChange
 
 WEBHOOK_API_VERSION = "2026-03-01"
+# The status a meeting row is created in (api.v1 MeetingStatus); the lifecycle FSM (BotStatus)
+# starts after it, so it is not a BotStatus member.
+REQUESTED_STATUS = "requested"
 
 # FSM status → the TYPED webhook event that transition ALSO emits (webhook.v1 EventType).
 # Mirrors the parent's STATUS_TO_EVENT (webhooks.py) plus the completion event the parent's
@@ -114,9 +118,77 @@ def build_status_change_envelope(
     return envelope
 
 
+def build_requested_envelope(
+    meeting: Dict[str, Any],
+    *,
+    connection_id: Any,
+    created_at: Optional[str] = None,
+) -> Dict[str, Any]:
+    """The ``meeting.status_change`` for a meeting row's creation by POST /bots (→ ``requested``).
+
+    The FSM never transitions INTO ``requested`` (it is the state a row is created in), so no
+    lifecycle callback ever builds this one; the spawn route does, for the operator's system
+    targets only. It uses the sealed webhook.v1 ``meeting.status_change`` type (no new event
+    type), with ``old_status`` null and ``transition_source`` ``creation``. Its ``event_id`` is
+    derived like every other (connection, type, status), so a re-send presents the same id.
+    """
+    ts = created_at or datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    envelope = {
+        "event_id": derive_event_id(connection_id, "meeting.status_change", REQUESTED_STATUS),
+        "event_type": "meeting.status_change",
+        "api_version": WEBHOOK_API_VERSION,
+        "created_at": ts,
+        "data": {
+            "meeting": meeting,
+            "status_change": {
+                "old_status": None,
+                "new_status": REQUESTED_STATUS,
+                "reason": None,
+                "transition_source": "creation",
+            },
+        },
+    }
+    _conforms(envelope, "Envelope")
+    return envelope
+
+
+def build_system_status_envelope(
+    meeting: Dict[str, Any],
+    *,
+    connection_id: Any,
+    new_status: str,
+    old_status: Optional[str],
+    transition_source: str,
+    created_at: Optional[str] = None,
+) -> Dict[str, Any]:
+    """``meeting.status_change`` for a status written outside the FSM (e.g. ``stopping`` on a user
+    stop), for the operator's system targets only. Same shape and event_id rule as every other."""
+    ts = created_at or datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    envelope = {
+        "event_id": derive_event_id(connection_id, "meeting.status_change", new_status),
+        "event_type": "meeting.status_change",
+        "api_version": WEBHOOK_API_VERSION,
+        "created_at": ts,
+        "data": {
+            "meeting": {**meeting, "status": new_status},
+            "status_change": {
+                "old_status": old_status,
+                "new_status": new_status,
+                "reason": None,
+                "transition_source": transition_source,
+            },
+        },
+    }
+    _conforms(envelope, "Envelope")
+    return envelope
+
+
 def _minimal_meeting_projection(change: StatusChange) -> Dict[str, Any]:
     """The DB-free meeting block: `{connection_id, status, completion_reason, failure_stage, data}`
-    built from the FSM record, so the eval can drive the builders with no DB."""
+    built from the FSM record, so the eval can drive the builders with no DB. Its data is stripped of
+    the internal keys exactly as the delivered payload is (webhooks.clean_meeting_data)."""
+    from ..webhooks import clean_meeting_data  # noqa: PLC0415 — lifecycle reaches webhooks lazily, as mount does
+
     rec = change.record
     return {
         "connection_id": rec.connection_id,
@@ -127,7 +199,7 @@ def _minimal_meeting_projection(change: StatusChange) -> Dict[str, Any]:
         "failure_stage": (
             rec.failure_stage.value if rec.failure_stage is not None else None
         ),
-        "data": {k: v for k, v in rec.data.items() if k != "transcript_gaps"},
+        "data": clean_meeting_data(rec.data),
     }
 
 
@@ -172,7 +244,7 @@ def build_typed_envelope(
         data["status_change"] = {
             "from": change.old_status.value if change.old_status is not None else None,
             "to": change.new_status.value,
-            "reason": change.reason,
+            "reason": safe_text(change.reason),
             "timestamp": ts,
             "transition_source": change.transition_source.value,
         }

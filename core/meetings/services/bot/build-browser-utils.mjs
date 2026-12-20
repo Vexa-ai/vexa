@@ -84,6 +84,8 @@ import {
   selectTeamsMixStreams,
   mainAudioProvedSilent,
   createCsrcPoll,
+  installTeamsCodecGuard,
+  startInboundCodecWatch,
 } from ${JSON.stringify(MIXED)};
 import {
   createRecordingTap,
@@ -121,6 +123,8 @@ const VexaBrowserUtils = {
   selectTeamsMixStreams,     // capture-bridge.ts setupMix: Teams mix vs fail-open (one impl, unit-tested)
   mainAudioProvedSilent,     // capture-bridge.ts setupMix: presence is not liveness — abandon a silent mix
   createCsrcPoll,            // capture-bridge.ts: the transport sensor (RTP contributing sources → transitions)
+  installTeamsCodecGuard,    // capture-bridge.ts launchBrowser: Teams calling config never enables a proprietary audio codec
+  startInboundCodecWatch,    // capture-bridge.ts Teams lane: logs the negotiated inbound audio codec
   // ── recording (all platforms): MediaRecorder → recording.v1 chunks ──
   createRecordingTap,        // capture-bridge.ts: w.VexaBrowserUtils.createRecordingTap
   // ── jitsi lane (dominant-speaker naming hints + chat over the app's own state) ──
@@ -178,6 +182,7 @@ console.log('  - createGmeetCapture / createGmeetSpeakers / createGmeetCaptureV1
 console.log('  - GmeetChannelBinder / createPcmCaptureNode');
 console.log('  - createGmeetChat / sendGmeetChatMessage / openGmeetChatPanel / prepareGmeetChatSend / awaitGmeetChatLanded');
 console.log('  - createMixedAudioCapture / installRemoteAudioHook / selectTeamsMixStreams / createCsrcPoll');
+console.log('  - installTeamsCodecGuard / startInboundCodecWatch');
 console.log('  - createJitsiSpeakers / createJitsiChat / sendJitsiChatMessage');
 console.log('  - createTeamsSpeakers / createTeamsCaptions / createZoomSpeakers / createTrackNameResolver');
 console.log('  - window.performLeaveAction');

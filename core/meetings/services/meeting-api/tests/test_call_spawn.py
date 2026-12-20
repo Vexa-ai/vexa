@@ -119,6 +119,19 @@ def test_a_call_nobody_joins_ends_within_seconds_not_minutes(env, monkeypatch):
     assert json.loads(runtime.specs[-1]["env"]["VEXA_BOT_CONFIG"])["call"]["firstJoinTimeoutSec"] <= 30
 
 
+@pytest.mark.parametrize("value", ["planted-1", "0", "-5"])
+@pytest.mark.parametrize("setting", ["CALL_MAX_DURATION_SEC", "CALL_FIRST_JOIN_TIMEOUT_SEC", "CALL_MAX_PARTICIPANTS"])
+def test_a_wrong_setting_is_a_503_with_a_fixed_sentence(env, monkeypatch, capsys, setting, value):
+    monkeypatch.setenv(setting, value)
+    client, runtime, rooms = env
+    resp = client.post("/bots", headers=USER, json={"platform": "vexa_call", "session_id": SID})
+    assert resp.status_code == 503 and not rooms.rooms and not runtime.specs
+    assert resp.json() == {"detail": "Calls are not set up correctly on this server. Whoever runs this server has to fix it."}
+    out = capsys.readouterr().out
+    (line,) = [x for x in map(json.loads, out.splitlines()) if x["event"] == "bot_spawn_calls_misconfigured"]
+    assert line["fields"] == {"setting": setting, "minimum": 1} and "planted" not in out
+
+
 def test_no_livekit_means_no_calls(monkeypatch):
     monkeypatch.setenv("ADMIN_TOKEN", SECRET)
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "http://stt:8000/v1/audio/transcriptions")

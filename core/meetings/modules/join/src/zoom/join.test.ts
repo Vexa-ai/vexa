@@ -128,5 +128,75 @@ expect(
   'https://example.com/just-a-bare-page',
 );
 
+console.log('\n=== buildZoomWebClientUrl — /j/, /s/ and /w/ links ===');
+
+// A refused link is a failed case, not the end of the run.
+function expectUrl(name: string, link: string, expected: string) {
+  let actual: string;
+  try { actual = buildZoomWebClientUrl(link); } catch (e: any) { actual = `threw: ${e.message}`; }
+  expect(name, actual, expected);
+}
+
+const ID = '81234567890';
+const JOIN = `https://app.zoom.us/wc/${ID}/join`;
+
+for (const form of ['j', 's', 'w']) {
+  for (const host of ['zoom.us', 'us02web.zoom.us', 'example-org.zoom.us']) {
+    const link = `https://${host}/${form}/${ID}`;
+    expectUrl(`${host} /${form}/ bare`, link, JOIN);
+    expectUrl(`${host} /${form}/ with pwd`, `${link}?pwd=TESTPASS.1`, `${JOIN}?pwd=TESTPASS.1`);
+    expectUrl(`${host} /${form}/ with tk — not forwarded`, `${link}?tk=TESTTK.1`, JOIN);
+    expectUrl(
+      `${host} /${form}/ with tk and pwd — only pwd kept`,
+      `${link}?tk=TESTTK.1&pwd=TESTPASS.1`,
+      `${JOIN}?pwd=TESTPASS.1`,
+    );
+  }
+
+  const link = `https://us02web.zoom.us/${form}/${ID}`;
+  expectUrl(`/${form}/ trailing slash`, `${link}/?pwd=TESTPASS`, `${JOIN}?pwd=TESTPASS`);
+  expectUrl(`/${form}/ extra path parts`, `${link}/extra/123456789?pwd=TESTPASS`, `${JOIN}?pwd=TESTPASS`);
+  expectUrl(`/${form}/ hash dropped`, `${link}?pwd=TESTPASS#success`, `${JOIN}?pwd=TESTPASS`);
+  expectUrl(
+    `/${form}/ upper-case scheme, host and path`,
+    `HTTPS://US02WEB.ZOOM.US/${form.toUpperCase()}/${ID}?pwd=TestPass`,
+    `${JOIN}?pwd=TestPass`,
+  );
+  expectUrl(`/${form}/ host token zak — never forwarded`, `${link}?zak=TESTZAK&pwd=TESTPASS`, `${JOIN}?pwd=TESTPASS`);
+  expectUrl(`/${form}/ "/wc/" in a query value is not a web client link`, `${link}?zak=TEST/wc/ZAK`, JOIN);
+  for (const id of ['812345678', '8123456789', '81234567890']) {
+    expectUrl(`/${form}/ ${id.length}-digit id`, `https://zoom.us/${form}/${id}`, `https://app.zoom.us/wc/${id}/join`);
+  }
+  expectUrl(`/${form}/ pwd is URL-encoded`, `${link}?pwd=a%2Bb%26c`, `${JOIN}?pwd=a%2Bb%26c`);
+}
+
+console.log('\n=== buildZoomWebClientUrl — links that still fail ===');
+
+for (const [name, link] of [
+  ['8-digit id', 'https://zoom.us/s/81234567'],
+  ['12-digit id — not cut down to 11', 'https://zoom.us/w/812345678901'],
+  ['no id', 'https://zoom.us/s/'],
+  ['id is not a number', 'https://zoom.us/w/example'],
+  ['id only in the query', `https://zoom.us/s/?id=${ID}`],
+  ['id only in the hash', `https://zoom.us/w/#/j/${ID}`],
+  ['form deeper in the path', `https://zoom.us/rec/s/${ID}`],
+  ['form is the end of a longer word', `https://zoom.us/events/${ID}`],
+  ['another one-letter form', `https://zoom.us/x/${ID}`],
+  ['personal link', 'https://zoom.us/my/example.room'],
+  ['registration page', `https://zoom.us/meeting/register/${ID}`],
+  ['user info in front of the host', `https://user:TESTPASS@zoom.us/j/${ID}`],
+  ['user name in front of the host', `https://zoom.us@zoom.us/s/${ID}`],
+] as const) {
+  expectThrows(name, () => buildZoomWebClientUrl(link), 'Cannot extract meeting ID');
+}
+
+// Not a Zoom host: never rewritten to the web client, handled like any other non-Zoom link.
+for (const host of ['zoom.us.evil.example', 'evilzoom.us', 'evil-zoom.us', 'zoom.us@evil.example', 'evil.example/zoom.us']) {
+  for (const form of ['j', 's', 'w']) {
+    const link = `https://${host}/${form}/${ID}?pwd=TESTPASS`;
+    expectUrl(`look-alike ${host} /${form}/ is not read as Zoom`, link, link);
+  }
+}
+
 console.log(`\n=== summary: ${passed} passed, ${failed} failed ===`);
 process.exit(failed > 0 ? 1 : 0);

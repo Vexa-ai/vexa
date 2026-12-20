@@ -126,6 +126,13 @@
    "targets": []
   },
   {
+   "key": "VEXA_BOT_LIMITS_REQUIRED",
+   "class": "defaulted",
+   "default": "off",
+   "description": "on: a spawn whose bot-context carries no bot_limits (identity too old, or unreachable) is refused with 503 instead of being counted against the caller's cap (bot_spawn/admission.py). Off keeps the caller's cap; admission itself is switched by admin-api's VEXA_BOT_ADMISSION_MODE, stated on the bot-context",
+   "targets": []
+  },
+  {
    "key": "REDIS_URL",
    "class": "defaulted",
    "default": "redis://redis:6379/0",
@@ -614,6 +621,13 @@
    "targets": []
   },
   {
+   "key": "STOP_RECONCILE_MAX_S",
+   "class": "defaulted",
+   "default": "125",
+   "description": "longest (s) after its stop that a stopping meeting whose bot still uploads its recording waits for that bot: each chunk renews STOP_RECONCILE_GRACE_S up to here. The default is the bot's own longest stop: 25 s for the last transcription, 8 s to leave, 91.5 s for one chunk with its retries. A longer STOP_RECONCILE_GRACE_S wins",
+   "targets": []
+  },
+  {
    "key": "STOP_RECONCILE_INTERVAL_S",
    "class": "defaulted",
    "default": "15",
@@ -639,6 +653,13 @@
    "class": "defaulted",
    "default": "900",
    "description": "lobby budget (s) issued to every spawned bot as automatic_leave.waitingRoomTimeout — how long it may wait for admission before reporting awaiting_admission_timeout. 15 min so an auto-joined bot outwaits a late host (#1208); the reconcile pre-active grace derives from it, so raising it never leaves a waiter reaped by a shorter watchdog. An explicit automatic_leave.max_wait_for_admission on POST /bots still wins.",
+   "targets": []
+  },
+  {
+   "key": "RECONCILE_END_OLD_UNSTARTED",
+   "class": "defaulted",
+   "default": "false",
+   "description": "set 1 to let the reconcile sweep end (status failed) every `requested` meeting that has no session and no change for an hour. Off, the sweep only logs how many it left alone. They hold no seat either way",
    "targets": []
   },
   {
@@ -713,10 +734,40 @@
    ]
   },
   {
+   "key": "SYSTEM_WEBHOOK_DRAIN_ON_SHUTDOWN_S",
+   "class": "defaulted",
+   "default": "5",
+   "description": "Seconds meeting-api waits at shutdown for system webhook sends still in flight before it stops; the ones left are logged by count.",
+   "targets": []
+  },
+  {
    "key": "VEXA_SYSTEM_WEBHOOK_TIMEOUT_S",
    "class": "defaulted",
    "default": "10",
    "description": "Bounded HTTP timeout in seconds for the operator-owned terminal callback; must be greater than 0 and at most 60.",
+   "targets": [
+    "compose",
+    "helm",
+    "lite"
+   ]
+  },
+  {
+   "key": "VEXA_SYSTEM_WEBHOOK_TARGETS",
+   "class": "defaulted",
+   "default": "(unset — only the VEXA_SYSTEM_WEBHOOK_URL target, if any)",
+   "description": "Credential-free JSON list of further operator-owned terminal callbacks, each {\"name\", \"url\", optional \"allow_private_http\" (bool), optional \"timeout_s\" (0 < n <= 60)}. Names match [a-z][a-z0-9-]{0,31}; 'default' is reserved. Each target gets the signed meeting.started / meeting.completed / bot.failed envelope, plus meeting.status_change for requested (POST /bots), joining and awaiting_admission only (the URL target above gets neither meeting.started nor any status_change) reduced to an allow-list (event_id/type/api_version/created_at; meeting id, user_id, platform, native_meeting_id, status, start/end time, billing_treatment, created_at, completion_reason, failure_stage, segments_captured, transcription_language as one language code; provenance admitted/departed times, transcription provider/outcome, lifecycle version, bot_outcome; never meeting.data), with its own secret and its own retry, processing and dead-letter queues (webhook:system:<name>:*), delivered concurrently so one slow or failing target never delays another.",
+   "targets": [
+    "compose",
+    "helm",
+    "lite"
+   ]
+  },
+  {
+   "key": "VEXA_SYSTEM_WEBHOOK_TARGET_SECRETS",
+   "class": "defaulted",
+   "default": "(unset — required when VEXA_SYSTEM_WEBHOOK_TARGETS is set)",
+   "secret": true,
+   "description": "JSON object mapping each VEXA_SYSTEM_WEBHOOK_TARGETS name to its own HMAC secret; must name exactly those targets, and no two targets (the URL target included) may share a secret.",
    "targets": [
     "compose",
     "helm",
@@ -759,10 +810,94 @@
    ]
   },
   {
+   "key": "VEXA_BOT_BOOKING",
+   "class": "defaulted",
+   "default": "off",
+   "description": "on: planned meetings are bookings (bot_spawn/booking.py): the auto-join sweep marks each start time when first seen and each booked start, for the warm-up count and the no-show count. A booked bot is admitted like any other bot of its account. off: none of this runs",
+   "targets": []
+  },
+  {
+   "key": "VEXA_BOT_BOOKING_WARM_AHEAD_S",
+   "class": "defaulted",
+   "default": "",
+   "description": "With VEXA_BOT_BOOKING=on, seconds ahead the warm-up looks: every replica publishes the booked bots that start within it as the gauge vexa_bot_bookings_warm on /metrics, which the capacity reserve adds to its placeholder count. Unset: no warm-up and no gauge",
+   "targets": []
+  },
+  {
+   "key": "VEXA_BOT_ADMISSION_QUEUE_MAX_WAIT_S",
+   "class": "defaulted",
+   "default": "900",
+   "description": "Seconds a bot request may wait in the admission queue before it fails (bot_spawn/admission_queue.py). The queue itself is switched by admin-api's VEXA_BOT_ADMISSION_QUEUE, stated on the bot-context",
+   "targets": []
+  },
+  {
+   "key": "VEXA_BOT_ADMISSION_QUEUE_MAX_PER_ACCOUNT",
+   "class": "defaulted",
+   "default": "",
+   "description": "The most bot requests one account may have waiting in the admission queue; past it a start is refused with 429 as without the queue (bot_spawn/admission_queue.py). Unset: no limit",
+   "targets": []
+  },
+  {
+   "key": "VEXA_BOT_ADMISSION_QUEUE_INTERVAL_S",
+   "class": "defaulted",
+   "default": "5",
+   "description": "admission queue admit sweep cadence (s)",
+   "targets": []
+  },
+  {
+   "key": "VEXA_BOT_BOOKING_WARM_INTERVAL_S",
+   "class": "defaulted",
+   "default": "30",
+   "description": "booking warm-up count cadence (s)",
+   "targets": []
+  },
+  {
+   "key": "VEXA_BOT_BOOKING_NOSHOW_MAX",
+   "class": "defaulted",
+   "default": "",
+   "description": "No-shows (booked bots that never joined, owner did not stop them) at which an account's bookings are no longer warmed. Unset: no account is held",
+   "targets": []
+  },
+  {
+   "key": "VEXA_BOT_BOOKING_NOSHOW_WINDOW_DAYS",
+   "class": "defaulted",
+   "default": "7",
+   "description": "days of bookings the no-show count reads",
+   "targets": []
+  },
+  {
    "key": "AUTO_JOIN_SWEEP_INTERVAL_S",
    "class": "defaulted",
    "default": "30",
    "description": "auto-join sweep cadence (s) — how often scheduled meetings are checked for a due start",
+   "targets": []
+  },
+  {
+   "key": "VEXA_MEET_RESPAWN_PODS",
+   "class": "defaulted",
+   "default": "3",
+   "description": "Google Meet refusal: bot pods per meeting, the first included (1..5; 1 turns the respawn off). When Meet refuses an anonymous bot's join (google_meet_join_refused) the meeting stays joining and a new pod is started on the same row (lifecycle/meet_respawn.py)",
+   "targets": []
+  },
+  {
+   "key": "VEXA_MEET_RESPAWN_DELAYS_S",
+   "class": "defaulted",
+   "default": "30,60",
+   "description": "Google Meet refusal: comma-separated wait (s) before pod 2, pod 3, …; the last value repeats (each 0..300; invalid → default)",
+   "targets": []
+  },
+  {
+   "key": "VEXA_MEET_RESPAWN_WINDOW_S",
+   "class": "defaulted",
+   "default": "900",
+   "description": "Google Meet refusal: no new pod starts later than this (s) after the meeting's first spawn (60..1800); past it the refusal is the meeting's terminal",
+   "targets": []
+  },
+  {
+   "key": "MEET_RESPAWN_INTERVAL_S",
+   "class": "defaulted",
+   "default": "5",
+   "description": "Google Meet refusal: cadence (s) of the single-flight sweep that starts a meeting's next pod once its wait is over",
    "targets": []
   },
   {
@@ -924,12 +1059,27 @@
   {"key": "VEXA_BOT_ACCOUNTS_BROKER_URL", "class": "capability", "capability": "bot_accounts", "targets": ["compose", "helm"], "description": "the credential broker's base URL (credential-broker.v1, role `bots`): where meeting-api keeps bot accounts — saved signed-in browser profiles a meeting bot joins as (ADR-0049). Set together with VEXA_BOT_ACCOUNTS_KEY_FILE; either unset, every bot-account route answers 409 \"bot accounts are not configured on this deployment\" and POST /bots spawns guest bots as before"},
   {"key": "VEXA_BOT_ACCOUNTS_KEY_FILE", "class": "capability", "capability": "bot_accounts", "secret": true, "targets": ["compose", "helm"], "description": "path of the broker's `bots` role key (at least 32 bytes; the connections-keys `bots` key, mounted read-only). meeting-api signs every bot-account request with it (X-Vexa-Assertion). A file that is unreadable, too short or one of the contract's published fixture keys refuses the boot"},
   {"key": "VEXA_COMPANY_BOT_USE", "class": "defaulted", "default": "admins", "description": "who may send a meeting bot as a COMPANY bot account: `all`, `admins` (the instance admins and the admin account) or `none`; an unknown value reads as `admins`. The company's statement of this rule is `_global/POLICIES.md` `company_bot_use`; this env carries it to meeting-api until meeting-api reads policies. Creating and deleting company accounts is the admin account's alone, whatever this says", "targets": []},
+  {"key": "VEXA_BROWSER_BOTS_WHO", "class": "defaulted", "default": "all", "targets": [], "description": "who may open a browser session or check a stored bot account while browser_bots is on (bot_accounts/service.py): `all` (default) or `admin_account` (the deployment's admin account alone; everyone else is refused 403 before any workload starts; any other value reads as admin_account). VEXA_COMPANY_BOT_USE also takes `admin_account`: company accounts open to the admin account alone."},
+  {"key": "VEXA_BOT_RESOURCES_BY_PLATFORM", "class": "defaulted", "default": "(unset: a bot's workload spec carries no resourceClass)", "targets": [], "description": "set to true: every bot's runtime.v1 WorkloadSpec names its platform as its resourceClass (bot_spawn/invocation.py build_workload_spec), so the runtime sizes it by platform where its RUNTIME_BOT_CPU_<PLATFORM>, RUNTIME_BOT_CPU_LIMIT_<PLATFORM> or RUNTIME_BOT_MEMORY_MB_<PLATFORM> is set. Turn it on only after the runtime knows the field: an older runtime refuses a spec that carries it."},
+  {"key": "VEXA_TEST_ROOM_USER_ID", "class": "defaulted", "default": "(unset: no bot is a test-room bot)", "targets": [], "description": "the id of the one user whose bots are test-room bots: their runtime.v1 WorkloadSpec names test_room_<platform> as its resourceClass (bot_spawn/invocation.py resource_class), so the runtime sizes and places them by its test_room_* settings only. Independent of VEXA_BOT_RESOURCES_BY_PLATFORM, which decides every other bot's class. Set it only once the runtime knows resourceClass: an older runtime refuses a spec that carries it."},
+  {"key": "VEXA_SIGNED_IN_BOT_PROFILE", "class": "defaulted", "default": "(unset: every bot runs as meeting-bot)", "targets": [], "description": "the runtime profile a bot signed in as a bot account, and a browser session, run as (bot_spawn/invocation.py bot_profile): set to the runtime's meeting-bot-signed-in so only those bots get the signed-in image (the runtime's SIGNED_IN_BROWSER_IMAGE) and every other bot keeps BROWSER_IMAGE. Unset: every bot is meeting-bot, as before."},
   {"key": "VEXA_BOT_ACCOUNTS_SESSION_TIMEOUT_S", "class": "defaulted", "default": "900", "description": "how long a browser session (the sign-in workload a person signs a bot account in through) stays open before the reaper closes it and stops its workload", "targets": []},
   {"key": "VEXA_BOT_SIGNIN_EXTRA_HOSTS", "class": "defaulted", "default": "", "targets": ["compose", "helm", "lite"], "description": "hosts the bot-account sign-in browser may navigate to beside the platform's own sign-in hosts: a company identity provider the platform hands the sign-in to (a bank's ADFS for its Teams account). Comma-separated exact host names, https only; empty (default) = the platform's hosts only. An entry that is a wildcard (*.example.com), an IP literal, a single label, localhost or a metadata name refuses the boot; a host that resolves to an internal address (or not at all) is left out of the session and logged browser_session_extra_host_refused"},
   {"key": "VEXA_BOT_ACCOUNTS_CHECK_TIMEOUT_S", "class": "defaulted", "default": "180", "description": "how long a bot-account verify check may run before the reaper closes it and stops its workload", "targets": []},
   {"key": "VEXA_BOT_ACCOUNTS_WORKLOAD_HOST", "class": "defaulted", "default": "vexa-{workload_id}", "description": "how a browser-session workload is named on the bots network, as a template over {workload_id}: the runtime's container (docker backend, prefix `vexa-`) or Pod name. meeting-api relays the live view to http://<host>:6080 and ws://<host>:6080/websockify", "targets": []},
+  {"key": "MEETING_API_FTS_BOOT_INDEX", "class": "defaulted", "default": "true", "description": "whether meeting-api builds the transcript FTS index (ix_transcription_text_fts, CREATE INDEX CONCURRENTLY) once at boot; false: the task is not started and one line is logged. Set false where the serving role does not own transcriptions or serving processes run no DDL (prod); search works without the index, only slower", "targets": []},
   {"key": "BOT_ACCOUNTS_REAPER_INTERVAL_S", "class": "defaulted", "default": "30", "description": "how often (s) meeting-api closes expired browser sessions and verify checks and stops their workloads; runs only when the bot-account store is configured", "targets": []},
-  {"key": "VEXA_FEATURES", "class": "defaulted", "default": "(empty — the release default: every switchable feature off)", "description": "the install's switched-on features (core/agent/control_plane/features.py rules): empty = the release default, every unproven feature off; `all` = every one on (a dev stack); a comma list switches on just those; `all,-name` takes one back. meeting-api answers `browser_bots`: off, every public /bot-accounts… route refuses 403 `feature_disabled` (bot_accounts/feature.py); /internal/… is untouched", "targets": ["compose", "helm", "lite"]}
+  {"key": "VEXA_FEATURES", "class": "defaulted", "default": "(empty — the release default: every switchable feature off)", "description": "the install's switched-on features (core/agent/control_plane/features.py rules): empty = the release default, every unproven feature off; `all` = every one on (a dev stack); a comma list switches on just those; `all,-name` takes one back. meeting-api answers `browser_bots`: off, every public /bot-accounts… route refuses 403 `feature_disabled` (bot_accounts/feature.py); /internal/… is untouched", "targets": ["compose", "helm", "lite"]},
+  {
+   "key": "VEXA_EVIDENCE_DIGEST_KEY",
+   "targets": [],
+   "class": "defaulted",
+   "default": "(unset — no digest is stored; join evidence keeps only call, status, fixed-list codes and known refusal text)",
+   "secret": true,
+   "description": "HMAC key for the digests in join_evidence.platform_response (body_digest, page_text_digest): lets two refusals be compared as equal or different without storing what the platform returned. Unset is a documented degrade, never a failure: the digests are simply omitted."
+  },
+  {"key": "VEXA_BOT_HOT_SOURCE", "class": "defaulted", "default": "(unset: hot bots off, every bot runs its image)", "targets": ["compose"], "description": "hot bots (bot_hot/, contract bot-hot.v1): the source a deployment provides, as `module:factory` (bot_hot/port.py HotSource: read(key) and link(key)). Set: each launch's join code, page capture code and joining, transcription and naming values come from the signed rollout the source holds, are sent to the bot in VEXA_BOT_HOT_CONFIG and recorded in meetings.data.bot_hot. Set but malformed, not importable, or a factory that raises: meeting-api does not start. Unset, or with no readable rollout: every bot runs its image"},
+  {"key": "VEXA_BOT_HOT_KEYS", "class": "defaulted", "default": "(empty: no rollout is accepted)", "targets": ["compose"], "description": "the PUBLIC Ed25519 keys a rollout may be signed by, a JSON list of {\"id\", \"ed25519_public_pem\"}, as in the bot image's hot/keys.json"}
  ],
  "capabilities": {
   "calls": {

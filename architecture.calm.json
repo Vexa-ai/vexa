@@ -699,6 +699,18 @@
    ]
   },
   {
+   "unique-id": "bot-hot.v1",
+   "node-type": "contract",
+   "name": "bot-hot.v1",
+   "description": "bot-hot.v1 \u2014 sealed: what a deployment changes about its meeting bots without a new image. The signed rollout meeting-api reads, the launch document one bot receives in VEXA_BOT_HOT_CONFIG (signed join and page capture bundles, bounded joining, transcription and naming values), and the bot's report of what it ran, `bot_hot` on lifecycle.v1 events (meetings)",
+   "metadata": [
+    {
+     "path": "core/meetings/contracts/bot-hot.v1",
+     "domain": "meetings"
+    }
+   ]
+  },
+  {
    "unique-id": "flagged-issue.v1",
    "node-type": "contract",
    "name": "flagged-issue.v1",
@@ -1213,6 +1225,17 @@
    "metadata": [
     {
      "stage": "audio"
+    }
+   ]
+  },
+  {
+   "unique-id": "bot-hot-blob",
+   "node-type": "data-asset",
+   "name": "hot bots bucket (blob)",
+   "description": "rollout.json (bot-hot.v1 SignedRollout), its history and the signed bundles; a bucket of its own, written only by the operator who holds the signing key, outside every running service (the bot package's scripts/bot-hot.ts)",
+   "metadata": [
+    {
+     "stage": "session"
     }
    ]
   },
@@ -2670,6 +2693,7 @@
       "whisper",
       "zoom-capture",
       "acts.v1",
+      "bot-hot.v1",
       "captured-signal.v1",
       "flagged-issue.v1",
       "invocation.v1",
@@ -2688,6 +2712,7 @@
       "bot-commands",
       "segments-table",
       "recording-blob",
+      "bot-hot-blob",
       "userdata-blob",
       "sdk-join.v1",
       "zoom-sdk-capture",
@@ -2949,6 +2974,46 @@
    "metadata": [
     {
      "access": "write"
+    }
+   ]
+  },
+  {
+   "unique-id": "bot-hot-bundles",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "bot"
+     },
+     "destination": {
+      "node": "bot-hot-blob"
+     }
+    }
+   },
+   "description": "downloads the bundles its launch names, at the URLs meeting-api gives it, made by the deployment's source and only under the prefixes in its image; runs one only when its sha256 and signature check out, else the image's own code",
+   "protocol": "HTTPS",
+   "metadata": [
+    {
+     "access": "read"
+    }
+   ]
+  },
+  {
+   "unique-id": "ma-hot-rollout",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "bot-hot-blob"
+     }
+    }
+   },
+   "description": "reads rollout.json through the source the deployment provides (VEXA_BOT_HOT_SOURCE, bot_hot/port.py), and nothing in it unless its signature is by a key in VEXA_BOT_HOT_KEYS",
+   "protocol": "HTTPS",
+   "metadata": [
+    {
+     "access": "read"
     }
    ]
   },
@@ -4306,7 +4371,7 @@
      }
     }
    },
-   "description": "the bot's calls back: every lifecycle.v1 event to POST /bots/internal/callback/lifecycle and every recording chunk to POST /internal/recordings/upload, each with Authorization: Bearer <MeetingToken> (invocation.v1 token), bound to the bot's own session; meeting-api refuses another session's token with 401. An authenticated bot's session write-back is the third call, on its own edge (bot-session-writeback)",
+   "description": "the bot's calls back: every lifecycle.v1 event to POST /bots/internal/callback/lifecycle, the start-time bot-hot.v1 confirm of a launch that names a hot bundle to POST /bots/internal/hot/launch (which run to load now: the recorded one, the default's, or none), and every recording chunk to POST /internal/recordings/upload, each with Authorization: Bearer <MeetingToken> (invocation.v1 token), bound to the bot's own session; meeting-api refuses another session's token with 401. An authenticated bot's session write-back is the third call, on its own edge (bot-session-writeback)",
    "protocol": "HTTP",
    "metadata": [
     {

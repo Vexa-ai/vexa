@@ -25,6 +25,8 @@ from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from typing import BinaryIO, Callable, Optional
 
+from ..runtime_fault import safe_text
+from ..statuses import BOT_RUNNING_STATUSES
 from .codec import (
     BundleRefused,
     MediaBlob,
@@ -38,7 +40,7 @@ from .codec import (
 # (the same discrimination the transcript read applies — ``collector.adapters._fill_absolute_times``).
 _EPOCH_THRESHOLD_S = 1_000_000_000
 # The meeting statuses with a bot in flight: there is no finished meeting to export yet.
-_LIVE_STATUSES = frozenset({"requested", "joining", "awaiting_admission", "needs_help", "active", "stopping"})
+_LIVE_STATUSES = BOT_RUNNING_STATUSES
 #: The annotation key the duplicate check reads: flat, so a containment filter finds it on any store.
 BUNDLE_ID_KEY = "imported_bundle_id"
 PROVENANCE_KEY = "imported_from"
@@ -180,7 +182,7 @@ def _context(row: dict, data: dict, base: Optional[datetime], end: Optional[date
         "joined_at": _first_at(trail, ("joining",)),
         "admitted_at": _first_at(trail, ("active",)),
         "left_at": _first_at(trail, ("stopping", "completed", "failed")),
-        "exit_reason": clean_text(data.get("completion_reason") or data.get("reason"), 64) or None,
+        "exit_reason": clean_text(data.get("completion_reason") or safe_text(data.get("reason")), 64) or None,
     }
     return {
         "duration_seconds": duration,

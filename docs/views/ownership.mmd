@@ -8,6 +8,7 @@ flowchart LR
   segments_table[("transcription_segments (table)")]
   recording_blob[("recordings bucket (blob)")]
   style recording_blob stroke-dasharray: 5 5,stroke-width:3px
+  bot_hot_blob[("hot bots bucket (blob)")]
   userdata_blob[("userdata bucket (blob)")]
   style userdata_blob stroke-dasharray: 5 5,stroke-width:3px
   model_routes[("mproxy:route:{id} + mproxy:unit-route:{unit} (redis keys)")]
@@ -56,6 +57,8 @@ flowchart LR
   terminal -.->|read| tc_stream
   terminal -.->|read| out_stream
   bot -->|write| recording_blob
+  bot -.->|read| bot_hot_blob
+  meeting_api -.->|read| bot_hot_blob
   bot -.->|read| userdata_blob
   meeting_api -->|write| userdata_blob
   remote_browser -->|write| userdata_blob

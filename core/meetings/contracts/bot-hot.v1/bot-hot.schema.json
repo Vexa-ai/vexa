@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vexa.ai/contracts/bot-hot.v1",
+  "title": "bot-hot.v1",
+  "description": "What a deployment changes about its meeting bots without a new image. Launch: meeting-api to one bot, in the environment variable VEXA_BOT_HOT_CONFIG, beside (never inside) invocation.v1. A bot image that predates it ignores the variable, so it can never stop a bot from starting. Report: what the bot actually ran, on every lifecycle.v1 event as `bot_hot`. Rollout: the signed document meeting-api reads from the object store.",
+  "$defs": {
+    "Values": {
+      "type": "object",
+      "maxProperties": 20,
+      "description": "group -> name -> value. The names, types and bounds are not repeated here: join_policy is bounded by core/meetings/modules/join/src/join-policy.bounds.json and settings by core/meetings/services/bot/hot/settings.bounds.json. A value outside them keeps the image's own",
+      "additionalProperties": {
+        "type": "object",
+        "maxProperties": 100,
+        "additionalProperties": {
+          "oneOf": [
+            { "type": "number" },
+            { "type": "boolean" },
+            { "type": "string", "maxLength": 200 },
+            { "type": "array", "maxItems": 200, "items": { "type": ["number", "string"], "maxLength": 200 } }
+          ]
+        }
+      }
+    },
+    "LanguageValues": {
+      "type": "object",
+      "maxProperties": 50,
+      "propertyNames": { "pattern": "^[a-z]{2,3}$" },
+      "additionalProperties": { "$ref": "#/$defs/Values" },
+      "description": "language code -> settings that language has of its own; what it does not name is the value in `settings`. Only settings the table marks per_language, held to the same bounds. The bot uses them once the meeting's language is known: the one it is set to, else the one detected"
+    },
+    "Bundle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "sha256", "url", "signature", "keyId", "api"],
+      "description": "Signed code the bot runs instead of the image's own. It is used only when the image trusts keyId, the URL is under one of the image's bundle_urls, the bytes hash to sha256, the signature verifies and api is the one the image was built for; otherwise the image's own code runs and the report says why",
+      "properties": {
+        "version": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,120}$" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "url": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "signature": { "type": "string", "minLength": 1, "maxLength": 200, "description": "base64 Ed25519 over the UTF-8 message `<kind>-bundle.v1\\n<sha256>\\n<version>\\n<api>`, kind = join | capture" },
+        "keyId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "api": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "Launch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema"],
+      "properties": {
+        "schema": { "const": "bot-hot.v1" },
+        "joinPolicy": { "$ref": "#/$defs/Values" },
+        "settings": { "$ref": "#/$defs/Values" },
+        "settingsByLanguage": { "$ref": "#/$defs/LanguageValues" },
+        "join": { "$ref": "#/$defs/Bundle", "description": "the @vexa/join module" },
+        "capture": { "$ref": "#/$defs/Bundle", "description": "the page capture script (window.VexaBrowserUtils)" }
+      }
+    },
+    "BundleReport": {
+      "type": "object",
+      "required": ["source", "version"],
+      "properties": {
+        "source": { "enum": ["bundle", "image"] },
+        "version": { "type": "string" },
+        "sha256": { "type": "string" },
+        "key_id": { "type": "string" },
+        "requested": { "type": "object", "required": ["version", "sha256"], "properties": { "version": { "type": "string" }, "sha256": { "type": "string" } } },
+        "fallback": { "enum": ["untrusted_key", "url_not_allowed", "download_failed", "too_large", "sha256_mismatch", "bad_signature", "api_mismatch", "load_failed", "missing_exports", "version_mismatch"] },
+        "fallback_detail": { "type": "string" },
+        "load_ms": { "type": "number" }
+      }
+    },
+    "Report": {
+      "type": "object",
+      "required": ["settings", "problems"],
+      "properties": {
+        "settings": { "$ref": "#/$defs/Values", "description": "the settings applied" },
+        "settings_by_language": { "$ref": "#/$defs/LanguageValues" },
+        "problems": { "type": "array", "items": { "type": "string" } },
+        "join": { "$ref": "#/$defs/BundleReport" },
+        "capture": { "$ref": "#/$defs/BundleReport" },
+        "confirm": {
+          "enum": ["same", "changed", "unanswered"],
+          "description": "what meeting-api answered when the bot asked, as it started, what to run: the run recorded at its spawn, another one (that variant was stopped or is gone), or nothing (the bot ran the image's code)"
+        },
+        "audio_ms": { "type": "integer", "minimum": 0, "description": "from the join to the first captured remote audio with energy; 0 when it flowed before the join was reported" },
+        "no_audio_ms": { "type": "integer", "minimum": 0, "description": "joined and no audio yet: how long the bot has been in the meeting without it" },
+        "audio_signal": { "const": true, "description": "this bot sends its report again, as a repeated active lifecycle event, the moment audio first flows after the join" }
+      }
+    },
+    "Artifact": {
+      "type": "object",
+      "required": ["kind", "sha256", "api", "key", "signature", "key_id"],
+      "properties": {
+        "kind": { "enum": ["join", "capture"] },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "api": { "type": "integer", "minimum": 1 },
+        "key": { "type": "string", "pattern": "^bundles/[0-9a-f]{64}\\.js$" },
+        "signature": { "type": "string", "minLength": 1 },
+        "key_id": { "type": "string", "minLength": 1 }
+      }
+    },
+    "Run": {
+      "type": "object",
+      "description": "what a launch runs; a missing field of a variant is the default's, and `image` is the image's own code",
+      "properties": {
+        "join": { "type": "string", "description": "`image` or the name of a join artifact" },
+        "capture": { "type": "string", "description": "`image` or the name of a capture artifact" },
+        "join_policy": { "$ref": "#/$defs/Values" },
+        "settings": { "$ref": "#/$defs/Values" },
+        "settings_by_language": { "$ref": "#/$defs/LanguageValues" }
+      }
+    },
+    "Variant": {
+      "allOf": [{ "$ref": "#/$defs/Run" }],
+      "type": "object",
+      "required": ["name", "percent", "match"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,60}$" },
+        "percent": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "match": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "test_rooms": { "type": "boolean" },
+            "users": { "type": "array", "items": { "type": "integer" } },
+            "workspaces": { "type": "array", "items": { "type": "string" } },
+            "platforms": { "type": "array", "items": { "type": "string" } },
+            "everyone": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    "Rollout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "rev", "off", "artifacts", "default", "variants", "test_rooms"],
+      "description": "the whole truth of a deployment's hot bots, one revision. It pins every artifact it names by sha256",
+      "properties": {
+        "schema": { "const": "bot-hot-rollout.v1" },
+        "rev": { "type": "integer", "minimum": 1 },
+        "off": { "type": "boolean", "description": "true: every bot runs the image's own code and values" },
+        "artifacts": { "type": "object", "propertyNames": { "pattern": "^[A-Za-z0-9._-]{1,120}$" }, "additionalProperties": { "$ref": "#/$defs/Artifact" } },
+        "default": { "$ref": "#/$defs/Run" },
+        "variants": { "type": "array", "maxItems": 20, "items": { "$ref": "#/$defs/Variant" } },
+        "test_rooms": { "type": "array", "items": { "type": "object", "required": ["platform", "native_meeting_id"], "properties": { "platform": { "type": "string" }, "native_meeting_id": { "type": "string" } } } },
+        "updated_at": { "type": "string" },
+        "updated_by": { "type": "string" },
+        "note": { "type": ["string", "null"] }
+      }
+    },
+    "SignedRollout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["payload", "signature", "key_id"],
+      "description": "rollout.json as stored. payload is the Rollout document as a JSON string; signature is base64 Ed25519 over `bot-hot-rollout.v1\\n` + payload. meeting-api reads nothing from an unsigned document",
+      "properties": {
+        "payload": { "type": "string", "maxLength": 1000000 },
+        "signature": { "type": "string", "minLength": 1 },
+        "key_id": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

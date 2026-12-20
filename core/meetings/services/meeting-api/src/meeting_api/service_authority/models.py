@@ -13,8 +13,14 @@ _log = logging.getLogger("meeting_api.service_authority.models")
 
 AUTHORITY_VERSION = "service-authority.v1"
 LIFECYCLE_CONTRACT_VERSION = "2026-07-28"
-Action = Literal["admit", "continue"]
+Action = Literal["admit", "continue", "probe"]
 TranscriptionProvider = Literal["vexa", "customer", "none"]
+# How the deciding service will bill the service it admits, fixed at admission. meeting-api never
+# interprets it: it freezes the admission's value on the meeting and carries it on the terminal
+# system webhook, so a downstream ledger rates a meeting by its admission and not by whatever plan
+# the account is on when the meeting ends.
+BillingTreatment = Literal["metered", "included", "commitment"]
+BILLING_TREATMENTS = frozenset({"metered", "included", "commitment"})
 
 
 def _utc(value: datetime) -> datetime:
@@ -102,7 +108,7 @@ class ServiceAuthorityRequest:
             or self.user_id <= 0
         ):
             raise ValueError("user_id must be a positive integer")
-        if self.action not in ("admit", "continue"):
+        if self.action not in ("admit", "continue", "probe"):
             raise ValueError("unsupported service-authority action")
         if (
             not isinstance(self.request_id, str)
@@ -123,7 +129,7 @@ class ServiceAuthorityRequest:
             or self.active_concurrency < 0
         ):
             raise ValueError("active_concurrency must be a non-negative integer")
-        if self.action == "admit" and (
+        if self.action in ("admit", "probe") and (
             self.admitted_at is not None or self.boundary_at is not None
         ):
             raise ValueError("admission cannot carry active-service timestamps")
@@ -155,6 +161,30 @@ class ServiceAuthorityRequest:
         return cls(
             user_id=user_id,
             action="admit",
+            request_id=request_id,
+            service_identity=service_identity,
+            service_mode="bot",
+            transcription_provider=transcription_provider,
+            lifecycle_contract_version=LIFECYCLE_CONTRACT_VERSION,
+            active_concurrency=active_concurrency,
+        )
+
+    @classmethod
+    def probe(
+        cls,
+        *,
+        user_id: int,
+        request_id: str,
+        service_identity: str,
+        transcription_provider: TranscriptionProvider,
+        active_concurrency: int,
+    ) -> "ServiceAuthorityRequest":
+        """«May this person start a bot?» with no side effect on the deciding service: no decision row, no billing bootstrap,
+        no product event (service-authority.v1 action «probe»). The same fields as an
+        admission; the answer is the same decision shape and admits nothing. Used before a bot-account sign-in or check browser."""
+        return cls(
+            user_id=user_id,
+            action="probe",
             request_id=request_id,
             service_identity=service_identity,
             service_mode="bot",
@@ -227,6 +257,8 @@ _DECISION_KEYS = frozenset({
     # caller became "authority unavailable" — a 503 in place of an actionable 403.
     "message",
     "action_url",
+    # Optional, allowed decisions only: the billing treatment fixed at admission.
+    "billing_treatment",
 })
 # THIS SET IS NOW THE CONTRACT'S CENSUS, NOT A GATE. `from_wire` ignores what it does not find here
 # (see its docstring); only `from_wire(..., strict=True)` — the contract test — refuses. Adding a
@@ -234,7 +266,24 @@ _DECISION_KEYS = frozenset({
 # customer their meeting.
 
 # Present-but-empty is the same as absent everywhere below, so the required set is spelled once.
-_OPTIONAL_DECISION_KEYS = frozenset({"stop_scope", "message", "action_url"})
+_OPTIONAL_DECISION_KEYS = frozenset({
+    "stop_scope", "message", "action_url", "billing_treatment",
+})
+
+
+def clean_billing_treatment(value: Any, *, allow: Any) -> Optional[str]:
+    """The admission's billing treatment, or None.
+
+    Tolerant like the courtesy fields: a value this meeting-api does not know (a newer decider)
+    becomes None — the downstream ledger then treats the meeting as unresolved — rather than turning
+    an admission into "authority unavailable". A denied decision admits nothing, so it carries none.
+    """
+    if value is None or allow is not True:
+        return None
+    if isinstance(value, str) and value in BILLING_TREATMENTS:
+        return value
+    _log.debug("service-authority billing_treatment not understood — ignored")
+    return None
 
 
 @dataclass(frozen=True)
@@ -252,6 +301,7 @@ class ServiceAuthorityDecision:
     # sanitising) and never interpreted here.
     message: Optional[str] = None
     action_url: Optional[str] = None
+    billing_treatment: Optional[BillingTreatment] = None
 
     def __post_init__(self) -> None:
         if self.authority_version != AUTHORITY_VERSION:
@@ -273,6 +323,15 @@ class ServiceAuthorityDecision:
             raise ValueError("unsupported service-authority stop scope")
         if self.allow and self.stop_scope is not None:
             raise ValueError("an allowed decision cannot carry a stop scope")
+        if self.billing_treatment is not None and (
+            not self.allow
+            or not isinstance(self.billing_treatment, str)
+            or self.billing_treatment not in BILLING_TREATMENTS
+        ):
+            raise ValueError(
+                "service-authority billing_treatment must be a known treatment "
+                "on an allowed decision"
+            )
         for field_name in ("message", "action_url"):
             value = getattr(self, field_name)
             if value is not None and not isinstance(value, str):
@@ -338,6 +397,10 @@ class ServiceAuthorityDecision:
             enforced=enforced,
             message=clean_message(value.get("message")),
             action_url=clean_action_url(value.get("action_url")),
+            billing_treatment=clean_billing_treatment(
+                value.get("billing_treatment"),
+                allow=value.get("allow"),
+            ),
         )
         if (
             decision.request_id != request.request_id
@@ -346,7 +409,7 @@ class ServiceAuthorityDecision:
             raise ValueError(
                 "service-authority response is bound to another request"
             )
-        if request.action == "admit" and decision.stop_scope is not None:
+        if request.action in ("admit", "probe") and decision.stop_scope is not None:
             raise ValueError(
                 "an admission decision cannot carry a stop scope"
             )

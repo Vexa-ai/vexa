@@ -143,6 +143,116 @@ export function isSessionProfilePath(rel: string): boolean {
   return SESSION_PROFILE.leveldbDirs.includes(dir) && LEVELDB_FILE.test(parts[parts.length - 1]);
 }
 
+// ── What a stored session carries ─────────────────────────────────────────
+
+/** LevelDB dirs of the contract's profile that no copy of a session carries any more: Session
+ *  Storage is per-tab state of the browser session that wrote it (the meeting page's included) and
+ *  feeds tab/session restore; a sign-in never needs it. The contract still ALLOWS these paths (an
+ *  older bot or an already-saved account may hold them), so they are dropped here, in every
+ *  direction: never collected for a write-back or an upload, never written on a restore. */
+export const SESSION_STATE_DIRS: readonly string[] = Object.freeze(['Default/Session Storage']);
+
+/** Files of the contract's profile that hold CREDENTIALS, not a session: saved passwords (Login Data,
+ *  the account-scoped Login Data For Account, their journals) and autofill / payment data (Web Data).
+ *  A bot account carries a session, never a credential: these are never collected for a write-back
+ *  or an upload and never written on a restore — an already-saved profile holding them is restored
+ *  without them. The contract still ALLOWS the paths (fewer of them are sent; it is unchanged). */
+export const CREDENTIAL_FILES: readonly string[] = Object.freeze([
+  'Default/Login Data', 'Default/Login Data-journal',
+  'Default/Login Data For Account', 'Default/Login Data For Account-journal',
+  'Default/Web Data', 'Default/Web Data-journal',
+]);
+
+/** True when `rel` is a SESSION_PROFILE path a stored session still carries (not Session Storage,
+ *  not a credential file). */
+export function isCarriedProfilePath(rel: string): boolean {
+  return isSessionProfilePath(rel) && !CREDENTIAL_FILES.includes(rel)
+    && !SESSION_STATE_DIRS.includes(rel.split('/').slice(0, -1).join('/'));
+}
+
+const PREFERENCES = 'Default/Preferences';
+/** Chromium's `session.restore_on_startup` value for "continue where you left off". */
+const RESTORE_CONTINUE = 1;
+
+/**
+ * The profile's Preferences with the keys that make Chromium bring back an earlier session's PAGES
+ * reset: `profile.exit_type` "Normal" and `profile.exited_cleanly` true (no crashed-session restore)
+ * and no `session.startup_urls` (no pinned URLs reopened). `session.restore_on_startup` is set to
+ * "continue" (1), because that is what keeps SESSION-ONLY cookies across a relaunch: with any other
+ * value Chromium deletes them at start, and Zoom's sign-in cookies (`_zm_ssid`, `_zm_page_auth`,
+ * `cred`) are session-only — measured on a test host: a session-only cookie set in run 1 was present in
+ * run 2 with Normal/1 and gone with Normal/5 (an earlier value, which signed a saved account out).
+ * "Continue" reopens no earlier tab here: the tab state (`Sessions/`, Session Storage) is never
+ * carried, and the launch keeps exactly one page on about:blank (browser.ts keepOneBlankPage).
+ * Every other key (the sign-in's account and settings state) is kept as it is. Bytes that are not a
+ * JSON object, or need no change, come back unchanged.
+ */
+export function normalizePreferences(data: Buffer): Buffer {
+  let prefs: any;
+  try { prefs = JSON.parse(data.toString('utf8')); } catch { return data; }
+  if (!prefs || typeof prefs !== 'object' || Array.isArray(prefs)) return data;
+  const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});
+  const profile = obj(prefs.profile);
+  const session = obj(prefs.session);
+  const autofill = obj(prefs.autofill);
+  if (profile.exit_type === 'Normal' && profile.exited_cleanly === true
+    && session.restore_on_startup === RESTORE_CONTINUE && !('startup_urls' in session)
+    && hasNoCredentialPrefs(prefs)) return data;
+  prefs.profile = { ...profile, exit_type: 'Normal', exited_cleanly: true, password_manager_leak_detection: false };
+  const { startup_urls: _dropped, ...rest } = session;
+  prefs.session = { ...rest, restore_on_startup: RESTORE_CONTINUE };
+  prefs.credentials_enable_service = false;
+  prefs.credentials_enable_autosignin = false;
+  prefs.autofill = { ...autofill, profile_enabled: false, credit_card_enabled: false };
+  return Buffer.from(JSON.stringify(prefs), 'utf8');
+}
+
+/**
+ * A bot browser never saves or offers a password, an address or a card: Chromium's own prefs
+ * (names checked in the Chromium binary the bots run): `credentials_enable_service` (offer to
+ * save passwords), `credentials_enable_autosignin`, `profile.password_manager_leak_detection`,
+ * `autofill.profile_enabled`, `autofill.credit_card_enabled` — all false. Prefs only: nothing about
+ * how the browser presents itself to a site changes.
+ */
+function hasNoCredentialPrefs(prefs: any): boolean {
+  return prefs.credentials_enable_service === false && prefs.credentials_enable_autosignin === false
+    && prefs.profile?.password_manager_leak_detection === false
+    && prefs.autofill?.profile_enabled === false && prefs.autofill?.credit_card_enabled === false;
+}
+
+/**
+ * A fresh sign-in profile (the person types the password there) gets the same Preferences a restore
+ * gets — no password manager, no autofill — before the browser opens on it. An existing Preferences
+ * keeps every other key; a missing one is created. Never throws: a profile it cannot write is logged.
+ */
+export function prepareSignInProfile(dataDir: string): void {
+  try {
+    mkdirSync(join(dataDir, 'Default'), { recursive: true });
+    if (!realDirChain(dataDir, 'Default')) { console.log('[session-store] sign-in profile: Default is not a real directory; prefs not set'); return; }
+    const abs = join(dataDir, 'Default', 'Preferences');
+    let before = Buffer.from('{}');
+    if (existsSync(abs)) {
+      if (!lstatSync(abs).isFile()) { console.log('[session-store] sign-in profile: Preferences is not a regular file; prefs not set'); return; }
+      before = readFileSync(abs);
+    }
+    const after = normalizePreferences(before);
+    if (after !== before || !existsSync(abs)) writeFileSync(abs, after, { mode: 0o600 });
+  } catch (e: any) {
+    console.log(`[session-store] sign-in profile: prefs not set (${String(e?.code || e?.name || 'error')})`);
+  }
+}
+
+/** normalizePreferences on the Preferences file of a profile dir, in place (a regular file only). */
+export function normalizeProfileDir(dataDir: string): void {
+  const abs = join(dataDir, ...PREFERENCES.split('/'));
+  try {
+    if (!realDirChain(dataDir, 'Default') || !lstatSync(abs).isFile()) return;
+    const before = readFileSync(abs);
+    const after = normalizePreferences(before);
+    if (after !== before) writeFileSync(abs, after, { mode: 0o600 });
+  } catch { /* no Preferences: nothing to reset */ }
+}
+
 /** One SESSION_PROFILE file found in a profile dir. */
 export interface ProfileFile {
   /** profile-relative, '/'-separated */
@@ -177,7 +287,7 @@ export function collectSessionProfile(dataDir: string): ProfileFile[] {
   const out: ProfileFile[] = [];
   let total = 0;
   const consider = (rel: string): void => {
-    if (!isSessionProfilePath(rel)) return;
+    if (!isCarriedProfilePath(rel)) return;   // no Session Storage, no credential file
     if (!realDirChain(dataDir, rel.split('/').slice(0, -1).join('/'))) return;
     const abs = join(dataDir, ...rel.split('/'));
     let st;
@@ -199,6 +309,7 @@ export function collectSessionProfile(dataDir: string): ProfileFile[] {
   };
   for (const f of SESSION_PROFILE.files) consider(f);
   for (const d of SESSION_PROFILE.leveldbDirs) {
+    if (SESSION_STATE_DIRS.includes(d)) continue;   // carried by no copy (isCarriedProfilePath)
     if (!realDirChain(dataDir, d)) continue;
     let names: string[];
     try { names = readdirSync(join(dataDir, ...d.split('/'))).sort(); } catch { continue; }
@@ -215,6 +326,7 @@ export function readSessionProfile(dataDir: string): Array<{ path: string; data:
     let data: Buffer;
     try { data = readFileSync(f.abs); } catch { continue; }
     if (data.length > SESSION_PROFILE.maxFileBytes) continue;
+    if (f.path === PREFERENCES) data = normalizePreferences(data);
     out.push({ path: f.path, data });
   }
   return out;
@@ -227,7 +339,9 @@ export function readSessionProfile(dataDir: string): Array<{ path: string; data:
  * traversal, no absolute or backslash names), every file within `maxFileBytes`, at most `maxFiles`
  * and `maxTotalBytes` together. Directories are created as real directories; an existing symlink,
  * directory or device in the way refuses the write. Throws SessionSyncError('session-restore');
- * returns the number of files written.
+ * returns the number of files written. Of an accepted set, Session Storage (SESSION_STATE_DIRS) is
+ * not written, and Preferences is written normalised (normalizePreferences): an account saved before
+ * either rule opens clean on its next use, with no new sign-in.
  */
 export function writeSessionProfile(dataDir: string, files: ReadonlyArray<{ path: string; data: Buffer }>): number {
   const refuse = (detail: string): never => { throw new SessionSyncError('session-restore', detail); };
@@ -245,7 +359,9 @@ export function writeSessionProfile(dataDir: string, files: ReadonlyArray<{ path
   });
   if (total > SESSION_PROFILE.maxTotalBytes) refuse(`the restored profile is over ${SESSION_PROFILE.maxTotalBytes} bytes`);
   mkdirSync(dataDir, { recursive: true });
+  let written = 0;
   for (const f of files) {
+    if (!isCarriedProfilePath(f.path)) continue;
     const parts = f.path.split('/');
     let cur = dataDir;
     for (const part of parts.slice(0, -1)) {
@@ -259,9 +375,10 @@ export function writeSessionProfile(dataDir: string, files: ReadonlyArray<{ path
     let st;
     try { st = lstatSync(abs); } catch { st = undefined; }
     if (st && !st.isFile()) refuse(`${f.path} exists and is not a regular file`);
-    writeFileSync(abs, f.data, { mode: 0o600 });
+    writeFileSync(abs, f.path === PREFERENCES ? normalizePreferences(f.data) : f.data, { mode: 0o600 });
+    written++;
   }
-  return files.length;
+  return written;
 }
 
 // ── S3 backend ────────────────────────────────────────────────────────────
@@ -372,16 +489,17 @@ export function syncBrowserDataFromS3(config: S3Config, dataDir: string = BROWSE
   let ignored = 0;
   for (const { key, size } of listStoredSession(config, `${base}/`)) {
     const rel = key.startsWith(`${base}/`) ? key.slice(base.length + 1) : '';
-    if (isSessionProfilePath(rel) && size <= SESSION_PROFILE.maxFileBytes) wanted.push(rel);
+    if (isCarriedProfilePath(rel) && size <= SESSION_PROFILE.maxFileBytes) wanted.push(rel);
     else ignored++;
   }
-  if (ignored) console.log(`[s3-sync] ${ignored} stored object(s) outside the session profile left in place, not restored`);
+  if (ignored) console.log(`[s3-sync] ${ignored} stored object(s) a session does not carry (outside the profile, or Session Storage) left in place, not restored`);
   if (!wanted.length) {
     console.log(`[s3-sync] no session profile stored at s3://${config.s3Bucket}/${base}/`);
     return;
   }
   wanted.sort();
   s3Sync(dataDir, base, config, 'down', ['*'], wanted);
+  normalizeProfileDir(dataDir);
 }
 
 /**
@@ -436,6 +554,7 @@ export function loadSessionLocal(srcDir: string, destDataDir: string = BROWSER_D
   if (!existsSync(srcDir)) { console.log(`[session-store] no saved session at ${srcDir}`); return 0; }
   mkdirSync(destDataDir, { recursive: true });
   const n = copyProfile(srcDir, destDataDir, 'load');
+  normalizeProfileDir(destDataDir);
   console.log(`[session-store] Loaded ${n} session profile file(s) ← ${srcDir}`);
   return n;
 }

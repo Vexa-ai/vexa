@@ -144,6 +144,10 @@ class ValidatedIdentity(BaseModel):
     # API key (legacy rows included), `delegation` for a worker's `vxd_` token. A decision that must
     # be a person's own act asks for `session`; a resolver that finds it missing reads "not one".
     credential_class: Literal["session", "key", "delegation"]
+    # THE KEY, by its row id (never the key itself) — stated for an API key or a session, absent for a
+    # worker's delegation token. A service that acts on a request later asks
+    # `/internal/users/{id}/api-keys/{key_id}` whether the key is still live.
+    key_id: Optional[int] = None
     # THE ADDRESS WAS PROVEN: `email` is the address a sign-in proved the person holds — an
     # emailed link they redeemed, or a provider that vouched for it (`public_profile.email_verified`,
     # kept with the address it proves). Always stated, positive evidence: an account made with an
@@ -451,4 +455,8 @@ async def validate_token(payload: ValidateRequest, request: Request,
     from .sessions import credential_class_of  # noqa: PLC0415
     resp = identity_of(user, scopes=scopes, is_admin=is_admin)
     resp["credential_class"] = credential_class_of(api_token)
+    # Which key this is, by its row id (never the key): a service that acts later on this request
+    # asks /internal/users/{id}/api-keys/{key_id} whether it is still live.
+    if api_token.id is not None:
+        resp["key_id"] = api_token.id
     return ValidatedIdentity.model_validate(resp)

@@ -1,5 +1,5 @@
 import { Page } from "playwright";
-import { log, callAwaitingAdmissionCallback } from "../_host";
+import { log, callAwaitingAdmissionCallback, joinPolicy } from "../_host";
 import { BotConfig } from "../_host";
 import { checkEscalation, triggerEscalation, getEscalationExtensionMs } from "../shared/escalation";
 import { fillPasswordPromptIfPresent } from "./password";
@@ -237,9 +237,10 @@ export async function checkForJitsiAdmissionSilent(page: Page): Promise<boolean>
   if (!page) return false;
   // Retry with a short delay — the jitsi UI briefly unmounts controls during
   // layout transitions (filmstrip resize, notification stacking) after admission.
-  for (let attempt = 0; attempt < 3; attempt++) {
+  const tries = joinPolicy().jitsi.admissionCheckTries;
+  for (let attempt = 0; attempt < tries; attempt++) {
     if (await isAdmitted(page)) return true;
-    if (attempt < 2) {
+    if (attempt < tries - 1) {
       await page.waitForTimeout(1000);
     }
   }

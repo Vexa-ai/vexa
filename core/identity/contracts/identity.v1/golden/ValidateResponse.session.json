@@ -10,5 +10,6 @@
   "is_admin": false,
   "admin_account": false,
   "email_verified": true,
-  "credential_class": "session"
+  "credential_class": "session",
+  "key_id": 18
 }

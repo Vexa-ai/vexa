@@ -18,6 +18,7 @@ continue_meeting / max-bots / join-retry are P3 — NOT here; ``request_bot`` le
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any, Optional
 
@@ -200,12 +201,52 @@ def build_invocation(
     return invocation
 
 
+SIGNED_IN_PROFILE_ENV = "VEXA_SIGNED_IN_BOT_PROFILE"
+
+
+def bot_profile(*, signed_in: bool, env: Optional[dict] = None) -> str:
+    """The runtime profile a bot runs as: ``meeting-bot``, or, for a bot signed in as a bot account (and
+    a browser session), the profile ``VEXA_SIGNED_IN_BOT_PROFILE`` names (the runtime's
+    ``meeting-bot-signed-in``, its own image). Unset: every bot is ``meeting-bot``, as before."""
+    env = os.environ if env is None else env
+    named = (env.get(SIGNED_IN_PROFILE_ENV) or "").strip()
+    return named if (signed_in and named) else "meeting-bot"
+
+
+#: Set to ``true``: a bot's workload spec names its platform as its ``resourceClass``, so the runtime sizes it by
+#: platform where the deployment does (``RUNTIME_BOT_CPU_<PLATFORM>`` …). Unset: the spec is as before, which an
+#: older runtime requires (its WorkloadSpec refuses a field it does not know).
+RESOURCES_BY_PLATFORM_ENV = "VEXA_BOT_RESOURCES_BY_PLATFORM"
+
+#: The id of the one user whose bots are test-room bots: their workload spec names ``test_room_<platform>`` as its
+#: ``resourceClass``, so the runtime sizes and places them by its ``test_room_*`` settings and no other bot's. Independent
+#: of ``VEXA_BOT_RESOURCES_BY_PLATFORM``. Unset: no bot is a test-room bot.
+TEST_ROOM_USER_ENV = "VEXA_TEST_ROOM_USER_ID"
+TEST_ROOM_CLASS_PREFIX = "test_room_"
+
+
+def resource_class(platform: Optional[str], user_id: Optional[object] = None,
+                   env: Optional[dict] = None) -> Optional[str]:
+    """The ``resourceClass`` a bot's workload spec names, or ``None`` for none (the spec as before)."""
+    env = os.environ if env is None else env
+    if not platform:
+        return None
+    test_room_user = (env.get(TEST_ROOM_USER_ENV) or "").strip()
+    if test_room_user and user_id is not None and str(user_id).strip() == test_room_user:
+        return TEST_ROOM_CLASS_PREFIX + platform
+    if (env.get(RESOURCES_BY_PLATFORM_ENV) or "").strip().lower() in ("1", "true"):
+        return platform
+    return None
+
+
 def build_workload_spec(
     *,
     workload_id: str,
     invocation: dict,
     callback_url: Optional[str] = None,
     extra_env: Optional[dict[str, str]] = None,
+    avoid_nodes: Optional[list[str]] = None,
+    user_id: Optional[object] = None,
 ) -> dict:
     """Wrap ``invocation`` as the bot's ONE config env var (``VEXA_BOT_CONFIG``) inside a ``runtime.v1``
     ``WorkloadSpec`` (``profile="meeting-bot"``). The bot image resolves from the kernel's profile
@@ -221,10 +262,18 @@ def build_workload_spec(
         env.update({k: str(v) for k, v in extra_env.items()})
     spec: dict[str, Any] = {
         "workloadId": workload_id,
-        "profile": "meeting-bot",
+        "profile": bot_profile(signed_in=bool(invocation.get("authenticated"))),
         "env": env,
     }
     if callback_url:
         spec["callbackUrl"] = callback_url
+    # The launching user's id decides only the test-room class (resource_class); it never reaches the spec otherwise.
+    klass = resource_class(invocation.get("platform"), user_id)
+    if klass:
+        spec["resourceClass"] = klass
+    # Nodes a refused earlier attempt ran on (lifecycle/meet_respawn.py): the runtime prefers others,
+    # never requires it. Sent only on a respawn, so a first spawn's spec is unchanged.
+    if avoid_nodes:
+        spec["avoidNodes"] = list(dict.fromkeys(avoid_nodes))[-10:]
     conforms_workload_spec(spec)
     return spec

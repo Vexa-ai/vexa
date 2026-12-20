@@ -61,7 +61,15 @@ and the assertion's session is recorded as sent.
 | `human` | the terminal's server routes, for a signed-in person | everything `agent` may, plus store a credential, save an OAuth application, start and complete consent, disconnect, delete |
 | `git` | agent-api's Git credential store, for the person in the forwarded `X-Vexa-Identity` | read and write that person's Git credentials (`pat/<person>`, `deploy/user-<person>.*`) and the deploy keys of the shared workspaces among the memberships signed with them (`deploy/ws-<id>.*`), nothing else |
 | `sensors` | flows' sensor pool, for the person whose sensor it is (no `X-Vexa-Identity`; actor `<uid>`) | `POST /api/internal/sensor/calendar-changes` under a live sensor grant that person issued; `POST /api/internal/mail/smtp-credential` (actor `flows-mail`). It cannot issue a grant |
-| `bots` | meeting-api, for a bot (no `X-Vexa-Identity`; actor `user:<id>`, `company` or `meeting-api`) | `POST /api/internal/bot-account` only: list, read, save, re-state and delete saved signed-in browser profiles (bot accounts) |
+| `bots` | meeting-api, for a bot (no `X-Vexa-Identity`; actor `user:<id>`, `company` or `meeting-api`) | `POST /api/internal/bot-account`: list, read, save, re-state and delete saved signed-in browser profiles (bot accounts); `POST /api/internal/default-credential` (below) |
+
+## Default credential (service roles)
+
+`POST /api/internal/default-credential` takes a `DefaultCredentialRequest` and answers a `DefaultCredentialResponse`. A service
+role (`git`, `bots`, `sensors`, `signals`; never `agent` or `human`) keeps, per owner and per provider, which credential id is that
+owner's default: **set**, **clear** (with `if_id`: only while it is that id) and **read**. Each role has its own map and sees only
+its own. The broker does not check the id or what a default is for: the calling service owns that meaning and treats a default
+that names nothing usable as none. Every action is audited as `default.<action>`.
 
 ## Bot accounts (role `bots`)
 
@@ -69,7 +77,10 @@ and the assertion's session is recorded as sent.
 (`accounts`, plus `files` only for `get`). **list** returns the accounts whose owner is among
 `owners`, metadata only. **get** returns one account and its profile files, 404 when absent.
 **put** creates the account, or replaces the profile of an existing id; the stored owner and platform
-must match the request's, else 409; the state becomes `ok` and `verified_at` now. **state** sets
+must match the request's, else 409; the state becomes `ok` and `verified_at` now. A **put** with
+`if_verified_at` is a bot's write-back: it stores only while the account is `ok` and its `verified_at`
+equals that value (412 otherwise, nothing written), and it keeps `verified_at`, so every bot started
+from one sign-in rotates its cookies and none from an older sign-in overwrites a newer one. **state** sets
 `ok` or `signed_out` (`verified_at` now when `ok`). **delete** destroys every stored version and
 the index entry, and is idempotent (200 with the deleted account, or `accounts: []`).
 

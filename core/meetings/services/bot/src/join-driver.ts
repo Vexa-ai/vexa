@@ -6,14 +6,10 @@
  * services/vexa-bot_new/src/adapters/join-vexa.ts onto the v0.12 ports/contracts.)
  */
 import type { Page } from '@vexa/remote-browser';
-import {
-  joinMeeting,
-  AdmissionError,
-  leaveGoogleMeet, leaveMicrosoftTeams, leaveZoomMeeting, leaveJitsiMeeting,
-  startGoogleRemovalMonitor, startTeamsRemovalMonitor, startZoomRemovalMonitor, startJitsiRemovalMonitor,
-  stopZoomIncomingVideo,
-  type JoinState, type Platform as JoinPlatform, type AdmissionOutcome,
-} from '@vexa/join';
+import * as bakedJoin from '@vexa/join';
+import type { JoinState, Platform as JoinPlatform, AdmissionOutcome } from '@vexa/join';
+import type { JoinModule } from './join-loader.js';
+import { legacyJoinPolicyFromEnv, withHotPolicy } from './join-loader.js';
 import type { BotStatus } from './contracts.js';
 import type { Invocation } from './config.js';
 import type { JoinDriver, JoinOutcome, JoinResult, JoinSignals } from './ports.js';
@@ -105,7 +101,19 @@ export function createJoinTimer(now: () => number = Date.now) {
 
 export function createBrowserJoinDriver(
   page: Page, inv: Invocation, now: () => number = Date.now,
+  /** the join module this launch runs: a verified bundle (join-loader.ts) or the baked one */
+  join: JoinModule = bakedJoin,
+  /** the launch's join_policy (bot-hot.v1 joinPolicy), when meeting-api sent one */
+  hotPolicy?: Record<string, Record<string, unknown>>,
 ): JoinDriver {
+  const {
+    joinMeeting, AdmissionError,
+    leaveGoogleMeet, leaveMicrosoftTeams, leaveZoomMeeting, leaveJitsiMeeting,
+    startGoogleRemovalMonitor, startTeamsRemovalMonitor, startZoomRemovalMonitor, startJitsiRemovalMonitor,
+    stopZoomIncomingVideo,
+  } = join;
+  // The launch's join_policy: meeting-api's choice, field by field, over the deployment's knock env.
+  const joinPolicy = withHotPolicy(legacyJoinPolicyFromEnv(), hotPolicy);
   const platform = joinPlatform(inv.platform);
   // The deadline the CONTROL PLANE issued for this run. A lobby wait is only an "expiry" relative
   // to the budget we ourselves handed the bot (#862) — without it, the classifier can say the bot
@@ -133,6 +141,7 @@ export function createBrowserJoinDriver(
           passcode: inv.passcode,                      // zoom passcode screen / jitsi room password
           authenticated: inv.authenticated,            // join as a signed-in user (persistent context)
           waitingRoomTimeoutMs: inv.automaticLeave?.waitingRoomTimeout,
+          joinPolicy: joinPolicy as any,
           hooks: {
             onState: (s: JoinState) => {
               // Stamp the lobby arrival BEFORE reporting: `report` is fire-and-forget and may be
@@ -158,7 +167,7 @@ export function createBrowserJoinDriver(
           return {
             outcome: admissionOutcomeToJoinOutcome(e.outcome),
             reason: e.message,
-            signals: signals({ detail: e.message }),
+            signals: signals({ detail: e.message, ...(e.platformResponse ? { platformResponse: e.platformResponse } : {}) }),
           };
         }
         signals({ detail: String(e) });   // park them for the orchestrator's catch, then re-raise
@@ -179,6 +188,15 @@ export function createBrowserJoinDriver(
       return { outcome, reason: detail, signals: signals({ detail }) };
     },
     lastSignals: () => lastSignals,
+    async screenshot() {
+      // The screen the join ended on (Meet's "You can't join this video call", the lobby, a 404).
+      // Short bound: the terminal report waits for this, and a wedged page must not hold it.
+      try {
+        return await page.screenshot({ type: 'png', timeout: 2_000 });
+      } catch {
+        return undefined;
+      }
+    },
     onRemoval(cb) {
       if (platform === 'teams') return startTeamsRemovalMonitor(page, cb);
       if (platform === 'zoom')  return startZoomRemovalMonitor(page, cb);

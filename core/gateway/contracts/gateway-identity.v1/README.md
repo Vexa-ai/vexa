@@ -82,6 +82,7 @@ what re-entry IS; which routes accept it is the owning domain's declaration, not
 | `workspaces` | `x-user-workspaces` (comma-joined) |
 | `webhook_url` · `webhook_secret` · `webhook_events` | `x-user-webhook-*` |
 | `credential_class` | `x-user-credential-class` — `session` · `key` · `delegation` (D13, 0.13.4) |
+| `key_id` | `x-user-key-id` — the API key's row id (never the key); absent for a delegation |
 | `delegation.regime` · `.workspaces` · `.target` · `.unit` | `x-user-regime` · `x-user-delegation-workspaces` · `x-user-delegation-target` · `x-user-delegation-unit` (the agent session; correlation only — logevent.v1 `session`, the broker's `audit.session`) |
 | `typ` · `iat` · `exp` | — |
 

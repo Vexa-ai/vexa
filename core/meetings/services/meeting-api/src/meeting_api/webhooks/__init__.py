@@ -14,7 +14,10 @@ in `meetings/contracts/webhook.v1`.
 * ``WebhookSink`` — the port: build → SSRF-guard → filter → deliver → enqueue-on-failure.
 * ``RetryQueue`` — the fakeredis-backed exponential-backoff retry queue.
 * ``drain_retry_queue`` — the retry-worker sweep (the worker loop's one tick).
-* ``SystemWebhookSink`` — one boot-frozen operator destination for terminal service facts.
+* ``SystemWebhookSink`` — one boot-frozen operator destination for terminal service facts
+  (a named target also gets ``meeting.started`` and the pre-active ``meeting.status_change``
+  (requested / joining / awaiting_admission), through the same allow-list).
+* ``SystemWebhookFanout`` — several such destinations, each with its own secret and queues.
 * ``WEBHOOK_API_VERSION`` / ``RETRY_QUEUE_KEY`` / ``BACKOFF_SCHEDULE`` — frozen constants.
 """
 from .delivery import (
@@ -43,11 +46,21 @@ from .retry import (
 )
 from .ssrf import SSRFError, validate_webhook_url
 from .system import (
+    PRE_ACTIVE_STATUSES,
+    STATUS_CHANGE_STATUSES,
     SYSTEM_DEAD_LETTER_KEY,
     SYSTEM_PROCESSING_KEY,
     SYSTEM_RETRY_QUEUE_KEY,
+    SystemWebhookFanout,
     SystemWebhookSink,
     build_system_webhook_from_env,
+    deliver_pre_active,
+    drain_system_sends,
+    track_send,
+    minimal_terminal_envelope,
+    run_system_drain_loop,
+    system_queue_keys,
+    system_target_sinks,
 )
 
 __all__ = [
@@ -74,6 +87,16 @@ __all__ = [
     "SYSTEM_DEAD_LETTER_KEY",
     "SYSTEM_PROCESSING_KEY",
     "SYSTEM_RETRY_QUEUE_KEY",
+    "SystemWebhookFanout",
     "SystemWebhookSink",
     "build_system_webhook_from_env",
+    "system_queue_keys",
+    "run_system_drain_loop",
+    "minimal_terminal_envelope",
+    "system_target_sinks",
+    "PRE_ACTIVE_STATUSES",
+    "STATUS_CHANGE_STATUSES",
+    "deliver_pre_active",
+    "drain_system_sends",
+    "track_send",
 ]

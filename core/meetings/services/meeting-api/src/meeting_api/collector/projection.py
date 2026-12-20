@@ -45,6 +45,8 @@ import json
 
 from typing import Any, Dict, Optional
 
+from ..runtime_fault import Budget, safe_row_data
+
 # Heavy per-meeting ``data`` keys the list NEVER renders — dropped from list rows. Everything else
 # (title, docs, scheduled_at, calendar_connection_id, calendar_uid, workspace_id,
 # constructed_meeting_url, recording/transcribe flags, …) rides along, because the list DOES render
@@ -87,6 +89,16 @@ SENSITIVE_OMIT_KEYS = frozenset({
     # S3 path of the authenticated browser-session userdata used for authenticated spawns — a
     # pointer to a live browser session's cookies.
     "auth_userdata_path",
+    # Which hot code and values the bot ran (bot_hot): the operator's rollout, not the meeting's content.
+    "bot_hot",
+    "bot_hot_ran",
+    "bot_hot_used",
+    "bot_hot_before",
+    # The booking stamp the auto-join sweep writes for the capacity reserve (bot_spawn.booking): the
+    # operator's capacity bookkeeping, not the meeting's content.
+    "booking",
+    # A queued request's replay (bot_spawn.admission_queue): it carries the meeting passcode.
+    "queued_request",
 })
 
 # ── Response-edge omissions · TIER 2: the OWNER's, and only the owner's ──────────────────────────
@@ -124,6 +136,12 @@ OPT_IN_KEYS = frozenset({
     # Captured audio the bot never transcribed (prod-cutover R4): the lifecycle receiver persists the
     # bot's report here; the transcript routes render it on request (``collector.gaps``).
     "transcript_gaps",
+    # When a stop was asked for and when the stopping bot last wrote: read by the sweeps (``bot_spawn.ports``).
+    "stop_requested_at", "bot_wrote_at",
+    # A runtime workload still to be deleted (``bot_spawn.ports``).
+    "workload_left",
+    # What a start heard of its workload (``bot_spawn.ports``).
+    "start_heard",
 })
 
 # What a NON-OWNER's response drops explicitly: both tiers. Kept as one name because that is the
@@ -273,7 +291,7 @@ def project_response_data(
     ``data`` projects to ``{}``.
     """
     omit = omitted_keys(viewer_is_owner=viewer_is_owner)
-    projected = project_calendar_sources(data)
+    projected = safe_row_data(project_calendar_sources(data))
     out = {
         k: v for k, v in projected.items()
         if k not in omit and k not in OPT_IN_KEYS and not is_sensitive_key(k)
@@ -300,7 +318,7 @@ def visible_recordings(data: Optional[Dict[str, Any]], *, viewer_is_owner: bool)
 
 
 def project_list_data(
-    data: Optional[Dict[str, Any]], *, viewer_is_owner: bool = False,
+    data: Optional[Dict[str, Any]], *, viewer_is_owner: bool = False, budget: Optional[Budget] = None,
 ) -> Dict[str, Any]:
     """Return ``data`` with the heavy :data:`LIST_OMIT_KEYS` dropped; every light key kept.
 
@@ -313,6 +331,8 @@ def project_list_data(
     ``webhook_url`` back from ``GET /meetings`` (``test_10_user_webhook_config_flow``), so this edge
     is where the v0.10 webhook-config contract actually lives.
 
+    The rows of one list share ``budget`` (``Budget.of_a_list()``), so the whole answer is bounded.
+
     Pure and non-mutating (builds a new dict), so the caller's stored ``data`` is untouched. A
     non-dict ``data`` projects to ``{}``.
     """
@@ -323,6 +343,7 @@ def project_list_data(
     projected = {k: v for k, v in data.items()
                  if k not in LIST_OMIT_KEYS and k != "calendar_sources"
                  and k not in omit and k not in OPT_IN_KEYS and not is_sensitive_key(k)}
+    projected = safe_row_data(projected, budget)  # after the heavy keys are out
     if isinstance(sources, list):
         projected["calendar_sources"] = sources
     return projected

@@ -1,0 +1,46 @@
+{
+  "schema": "bot-hot.v1",
+  "joinPolicy": {
+    "google_meet": {
+      "maxKnocks": 5,
+      "reknockBackoffMs": [],
+      "reknockWipe": false
+    }
+  },
+  "settings": {
+    "transcription": {
+      "submitIntervalSec": 1.5,
+      "confidenceFilter": "strict",
+      "droppedPhrases": [
+        "thanks for watching"
+      ]
+    },
+    "names": {
+      "claimMinShare": 0.7
+    }
+  },
+  "settingsByLanguage": {
+    "en": {
+      "teams": {
+        "minAudioSec": 0.75,
+        "submitIntervalSec": 1
+      }
+    }
+  },
+  "join": {
+    "version": "join-7",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "url": "https://objects.example.com/vexa-bot-hot/bundles/0000000000000000000000000000000000000000000000000000000000000000.js?X-Amz-Signature=PLACEHOLDER",
+    "signature": "SIGNATURE_PLACEHOLDER",
+    "keyId": "hot-2026-12",
+    "api": 1
+  },
+  "capture": {
+    "version": "capture-3",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "url": "https://objects.example.com/vexa-bot-hot/bundles/0000000000000000000000000000000000000000000000000000000000000000.js?X-Amz-Signature=PLACEHOLDER",
+    "signature": "SIGNATURE_PLACEHOLDER",
+    "keyId": "hot-2026-12",
+    "api": 1
+  }
+}

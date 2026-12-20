@@ -23,6 +23,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+from ..statuses import BOT_RUNNING_STATUSES
+
 # The declared origins of an import. ``import`` is a person bringing a transcript from elsewhere;
 # ``seed`` is the rehearsal rig's capture double. They differ ONLY in the provenance recorded on
 # the row — a reader can always tell a double from a real import, which is the whole point of
@@ -162,6 +164,4 @@ def occurrence_window(
 # landing under a running bot would interleave two capture sources on one meeting. Terminal
 # (`completed`/`failed`) is NOT here — a finished row may be re-imported (idempotently), and the
 # intent statuses (`idle`/`scheduled`) are the normal case: a planned row that has now happened.
-IN_FLIGHT_STATUSES = frozenset({
-    "requested", "joining", "awaiting_admission", "needs_help", "active", "stopping",
-})
+IN_FLIGHT_STATUSES = BOT_RUNNING_STATUSES

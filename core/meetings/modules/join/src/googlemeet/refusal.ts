@@ -16,21 +16,80 @@
  *
  * The 403 is FLAKY on Google's side, not deterministic: on the harness (bbb, our own Meet rooms,
  * 29 Oct 16:18-16:52Z) 9 of 22 knocks that reached the click were refused, and every refused bot got
- * through on its second or third knock (same room, same browser). So the bot re-knocks a bounded
- * number of times, and when Meet keeps refusing it fails fast with a typed `denial` whose message
- * names the refusal — never a lobby wait, never "nobody admitted the bot".
+ * through on its second or third knock (same room, same browser). In prod refusals came
+ * in runs: three knocks seconds apart were all refused, while a fresh bot a minute later got in. So the
+ * bot re-knocks a bounded number of times with growing waits and a fresh guest state, and when Meet
+ * keeps refusing it fails with a typed `denial` whose message names the refusal — never a lobby wait,
+ * never "nobody admitted the bot".
  */
 import { Page } from "playwright";
-import { log } from "../_host";
-import { AdmissionError } from "../shared/admission";
+import { log, joinPolicy } from "../_host";
+import type { GoogleMeetJoinPolicy } from "../policy";
+import { AdmissionError, PLATFORM_RESPONSE_MAX_CHARS, type PlatformResponse } from "../shared/admission";
 import { googleJoinRefusedIndicators } from "./selectors";
 
 /** Reason code at the head of every refusal message; join evidence reads it as a platform refusal. */
 export const GOOGLE_JOIN_REFUSED = "google_meet_join_refused";
 
-/** Knocks per join, the first included. Meet's refusal is flaky; a meeting that refuses every one of
- *  these is reported as refused rather than knocked on until the lobby budget runs out. */
-export const GOOGLE_JOIN_MAX_KNOCKS = 3;
+export interface GoogleKnockConfig {
+  maxKnocks: number;
+  /** Extra wait before knocks 2..n; the last value repeats. Empty = no extra wait. */
+  backoffMs: readonly number[];
+  /** Wipe the anonymous guest's Google cookies and storage before a re-knock. */
+  wipe: boolean;
+}
+
+/**
+ * This launch's knock settings: join_policy `google_meet.maxKnocks`, `reknockBackoffMs`,
+ * `reknockWipe` (policy.ts holds their defaults and bounds). Meet's refusal is independent per knock
+ * (join matrix: ~48% of knocks refused on a test host, ~64% in prod, no difference by node,
+ * egress IP, image or fresh browser), so the knock count is the lever: at 64%, 3 knocks fail 26% and
+ * 10 knocks fail ~1%. The default adds no wait between knocks: the re-knock itself (navigate, fill,
+ * click) takes ~11 s, and longer waits plus the wipe did worse in that matrix (13 of 20 in vs 15 of 20).
+ */
+export function googleKnockConfig(policy: GoogleMeetJoinPolicy = joinPolicy().google_meet): GoogleKnockConfig {
+  return { maxKnocks: policy.maxKnocks, backoffMs: policy.reknockBackoffMs, wipe: policy.reknockWipe };
+}
+
+/** The origins whose cookies and storage make up an anonymous guest's Google identity. */
+const GOOGLE_ORIGINS = ["https://meet.google.com", "https://accounts.google.com", "https://www.google.com"];
+
+/**
+ * Drop the anonymous guest's Google state before a re-knock, so the next knock reaches Meet as a new
+ * guest would: the context's cookies, plus every storage kind of the Google origins (Chromium, via CDP).
+ * Never called for a signed-in bot, whose persistent profile is its identity. Best effort: a wipe that
+ * fails leaves the knock as it was before this change, so it is logged, never thrown.
+ */
+export async function freshenGoogleGuestState(page: Page): Promise<void> {
+  try {
+    await page.context().clearCookies();
+  } catch (e) {
+    log(`⚠️ could not clear cookies before the re-knock: ${(e as Error)?.message ?? e}`);
+  }
+  try {
+    const cdp = await page.context().newCDPSession(page);
+    for (const origin of GOOGLE_ORIGINS) {
+      await cdp.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" }).catch(() => {});
+    }
+    await cdp.detach().catch(() => {});
+  } catch (e) {
+    log(`⚠️ could not clear Google site storage before the re-knock: ${(e as Error)?.message ?? e}`);
+  }
+}
+
+export interface KnockOptions {
+  /** Wipe the guest's Google state between knocks (anonymous bots only). */
+  freshen?: boolean;
+  /** Waits before knocks 2..n (default: the policy's reknockBackoffMs). */
+  backoffMs?: readonly number[];
+  /** Knocks per join, the first included (default: the policy's maxKnocks). */
+  maxKnocks?: number;
+  /** Injected for tests. */
+  sleep?: (ms: number) => Promise<void>;
+  freshenState?: (page: Page) => Promise<void>;
+}
+
+const sleepFor = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 // The two calls whose 403 is Meet refusing this join. Group 1 names the call in the evidence.
 const REFUSING_RPC = /(MeetingSpaceService\/ResolveMeetingSpace|MeetingDeviceService\/CreateMeetingDevice)/;
@@ -38,6 +97,25 @@ const REFUSING_RPC = /(MeetingSpaceService\/ResolveMeetingSpace|MeetingDeviceSer
 // Per page: the refused call of the CURRENT knock ("<call> answered HTTP 403"), and whether the
 // response listener is already attached. WeakMap/WeakSet so nothing outlives the page.
 const refusedCall = new WeakMap<object, string>();
+// Per page: what the refusing call answered (call, status, body), for the evidence.
+const refusedAnswer = new WeakMap<object, PlatformResponse>();
+const bodyRead = new WeakMap<object, Promise<void>>();
+// Per page: the lobby button this knock found (a selector key, never page text).
+const lobbyCta = new WeakMap<object, NonNullable<PlatformResponse["cta"]>>();
+
+/** The selector key of a lobby button the join flow matched: which offer the room made. */
+export function ctaKeyOf(selector: string): NonNullable<PlatformResponse["cta"]> {
+  if (/Ask to join/.test(selector)) return "ask_to_join";
+  if (/Switch here/.test(selector)) return "switch_here";
+  if (/Join now|has-text\("Join"\)/.test(selector)) return "join_now";
+  return "other";
+}
+
+/** The join flow found the lobby's button (call right after waitForLobbyCta returns). */
+export function noteLobbyCta(page: Page, selector: string): void {
+  try { lobbyCta.set(page as unknown as object, ctaKeyOf(selector)); } catch { /* never breaks a join */ }
+}
+const cap = (s: string) => s.slice(0, PLATFORM_RESPONSE_MAX_CHARS);
 const watched = new WeakSet<object>();
 
 /**
@@ -56,6 +134,11 @@ export function watchGoogleJoinRefusal(page: Page): void {
         const what = `${call.split("/")[1]} answered HTTP 403`;
         refusedCall.set(key, what);
         log(`🚫 Google Meet refused the join: ${what}`);
+        const answer: PlatformResponse = { call: call.split("/")[1], status: 403 };
+        refusedAnswer.set(key, answer);
+        bodyRead.set(key, Promise.resolve().then(() => response.text())
+          .then((t) => { if (typeof t === "string" && t) answer.body = cap(t); })
+          .catch(() => { /* a body we cannot read is simply absent */ }));
       }
     } catch { /* a response we cannot read is not evidence */ }
   });
@@ -64,6 +147,31 @@ export function watchGoogleJoinRefusal(page: Page): void {
 /** Forget the previous knock's refusal before knocking again on the same page. */
 export function resetGoogleJoinRefusal(page: Page): void {
   refusedCall.delete(page as unknown as object);
+  refusedAnswer.delete(page as unknown as object);
+  bodyRead.delete(page as unknown as object);
+  lobbyCta.delete(page as unknown as object);
+}
+
+/** What Meet returned for the current knock's refusal: the refusing answer and the refusal element's text. */
+export async function googleJoinRefusalResponse(page: Page): Promise<PlatformResponse | undefined> {
+  const key = page as unknown as object;
+  // the body is read off the network answer; wait for it briefly, never past 2 s
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([bodyRead.get(key) ?? Promise.resolve(), new Promise((r) => { timer = setTimeout(r, 2000); })]);
+  if (timer) clearTimeout(timer);
+  const out: PlatformResponse = { ...(refusedAnswer.get(key) ?? {}) };
+  const cta = lobbyCta.get(key);
+  out.refused_at = cta ? "after_cta" : "before_cta";
+  out.cta = cta ?? "none";
+  for (const selector of googleJoinRefusedIndicators) {
+    const el = page.locator(selector).first();
+    if (await el.isVisible().catch(() => false)) {
+      const t = await el.innerText({ timeout: 500 }).catch(() => "");
+      if (t && t.trim()) out.page_text = cap(t.trim());
+      break;
+    }
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 /** What shows Meet refused this knock, or null. Either signal alone is enough. */
@@ -99,22 +207,28 @@ export async function throwIfGoogleJoinRefused(page: Page, context: string): Pro
   const evidence = await checkForGoogleJoinRefused(page);
   if (evidence) {
     log(`🚫 Google Meet refused the join (${evidence}, ${context})`);
-    throw new GoogleJoinRefusedError(evidence);
+    const err = new GoogleJoinRefusedError(evidence);
+    err.platformResponse = await googleJoinRefusalResponse(page).catch(() => undefined);
+    throw err;
   }
 }
 
 /**
  * Run one knock (`knock` = join click + admission wait) and knock again while Meet refuses it, up to
- * GOOGLE_JOIN_MAX_KNOCKS. Any other outcome — admitted, denied by the host, a lobby timeout, a crash
- * — ends the loop as it is. `knock` receives the lobby budget still left, so re-knocks never extend
- * the wait the control plane issued.
+ * join_policy maxKnocks, waiting reknockBackoffMs before each re-knock and, for an
+ * anonymous bot, starting it from a fresh Google state. Any other outcome — admitted, denied by the
+ * host, a lobby timeout, a crash — ends the loop as it is. `knock` receives the lobby budget still
+ * left, so neither the waits nor the re-knocks extend the wait the control plane issued.
  */
 export async function knockUntilGoogleAccepts(
   page: Page,
   timeoutMs: number,
   knock: (remainingMs: number) => Promise<boolean>,
   now: () => number = Date.now,
+  opts: KnockOptions = {},
 ): Promise<boolean> {
+  const sleep = opts.sleep ?? sleepFor;
+  const freshenState = opts.freshenState ?? freshenGoogleGuestState;
   const deadline = now() + timeoutMs;
   for (let attempt = 1; ; attempt++) {
     resetGoogleJoinRefusal(page);
@@ -122,10 +236,18 @@ export async function knockUntilGoogleAccepts(
       return await knock(Math.max(deadline - now(), 0));
     } catch (e) {
       if (!(e instanceof GoogleJoinRefusedError)) throw e;
-      if (attempt >= GOOGLE_JOIN_MAX_KNOCKS || deadline - now() <= 0) {
-        throw new GoogleJoinRefusedError(e.evidence, attempt);
+      const backoff = opts.backoffMs ?? googleKnockConfig().backoffMs;
+      const wait = backoff.length ? backoff[Math.min(attempt - 1, backoff.length - 1)] : 0;
+      const maxKnocks = opts.maxKnocks ?? googleKnockConfig().maxKnocks;
+      // A wait that would use up the budget leaves no time to knock: report the refusal now.
+      if (attempt >= maxKnocks || deadline - now() <= wait) {
+        const last = new GoogleJoinRefusedError(e.evidence, attempt);
+        last.platformResponse = e.platformResponse;   // the last knock's answer, as Meet gave it
+        throw last;
       }
-      log(`🔁 Google Meet refused knock ${attempt} of ${GOOGLE_JOIN_MAX_KNOCKS} (${e.evidence}); knocking again`);
+      log(`🔁 Google Meet refused knock ${attempt} of ${maxKnocks} (${e.evidence}); knocking again${wait ? ` in ${Math.round(wait / 1000)} s` : ""}${opts.freshen ? " as a fresh guest" : ""}`);
+      if (wait > 0) await sleep(wait);
+      if (opts.freshen) await freshenState(page);
     }
   }
 }

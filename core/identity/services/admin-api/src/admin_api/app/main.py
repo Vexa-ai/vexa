@@ -1685,6 +1685,20 @@ def create_app() -> FastAPI:
         data = user.data if isinstance(user.data, dict) else {}
         return {"memberships": data.get("memberships", [])}
 
+    # --- internal tier: is one of a person's API keys still live? Read-only: it stamps no last-used
+    #     time. meeting-api asks it before it starts a bot request that waited in its admission
+    #     queue, naming the key by the id /internal/validate answered as `key_id` (never the key).
+    @app.get("/internal/users/{user_id}/api-keys/{key_id}", include_in_schema=False)
+    async def internal_api_key_state(user_id: int, key_id: int, request: Request,
+                                     db: AsyncSession = Depends(get_db)):
+        check_internal_no_dev_bypass(request)
+        row = (await db.execute(
+            select(APIToken.id, APIToken.expires_at)
+            .where(APIToken.id == key_id, APIToken.user_id == user_id)
+        )).first()
+        active = row is not None and (row.expires_at is None or row.expires_at >= datetime.utcnow())
+        return {"active": active}
+
     @app.post("/internal/users/{user_id}/memberships", include_in_schema=False)
     async def upsert_membership(user_id: str, payload: dict, request: Request,
                                 db: AsyncSession = Depends(get_db)):
@@ -1953,6 +1967,10 @@ def create_app() -> FastAPI:
         # ALWAYS present in the response — a missing key downstream is indistinguishable from an
         # unreachable identity, and bot_spawn must default ON in BOTH cases, so it is stated here
         # rather than inferred there.
+        # guest_prelobby_failure: person > organisation (platform `meet_join`) > default.
+        person = data.get("person_settings") if isinstance(data.get("person_settings"), dict) else {}
+        resp["guest_prelobby_failure"] = platform_settings_mod.guest_prelobby_failure(
+            person.get("guest_prelobby_failure"), await read_platform_setting("meet_join", db))
         resp["capture_signal"] = _resolve_capture_signal(
             data, await read_platform_setting("diagnostics", db)
         )

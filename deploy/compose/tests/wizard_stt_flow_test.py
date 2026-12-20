@@ -73,7 +73,7 @@ def test_wizard_stt_flow(stack):
             pytest.skip("stack has env STT configured — RED leg impossible")
         assert code == 503, f"unconfigured spawn must 503, got {code} {body}"
         detail = str(body.get("detail") if isinstance(body, dict) else body)
-        assert "no transcription backend configured" in detail, f"typed reason missing: {detail}"
+        assert "transcription is not set up on this server" in detail, f"typed reason missing: {detail}"
         assert _meeting(stack, user_id, native_id) is None, (
             "refused spawn left an orphaned meeting row — the gate must fire before the DB write"
         )

@@ -108,6 +108,16 @@ async function main() {
     ["zoom-lfx.platform.linuxfoundation.org/meeting/91234567890"]);
   noSecret("buildZoomWebClientUrl: no meeting id", await capture(() => buildZoomWebClientUrl(`https://zoom.us/x/abc?pwd=${SECRET}`)),
     ["zoom.us/x/abc"]);
+  for (const form of ["j", "s", "w"]) {
+    const link = `https://us02web.zoom.us/${form}/81234567890?tk=${SECRET}&pwd=${SECRET}`;
+    noSecret(`joinZoomMeeting /${form}/ link with tk and pwd`, await capture(() => joinZoomMeeting(failingPage(), link, "Vexa", cfg)),
+      ["app.zoom.us/wc/81234567890/join"]);
+    noSecret(`buildZoomWebClientUrl: /${form}/ without a valid id, with tk and pwd`,
+      await capture(() => buildZoomWebClientUrl(`https://us02web.zoom.us/${form}/812?tk=${SECRET}&pwd=${SECRET}`)),
+      [`us02web.zoom.us/${form}/812`]);
+  }
+  noSecret("buildZoomWebClientUrl: user info", await capture(() => buildZoomWebClientUrl(`https://user:${SECRET}@zoom.us/j/81234567890`)),
+    ["zoom.us/j/81234567890"]);
   noSecret("describeZoomPreJoin: unparseable url fallback",
     await capture(() => log(describeZoomPreJoin({ url: `not a url?pwd=${SECRET}`, title: "t", text: "x", hold: null } as any))),
     ["not a url"]);

@@ -19,6 +19,8 @@
  * available to the bot — same contract as the other capture bricks.
  */
 
+import { createCaptureClock } from './capture-clock.js';
+
 export interface MixedAudioCapture {
   /** Stop re-play + capture and release resources. */
   stop(): void;
@@ -47,18 +49,14 @@ export async function createMixedAudioCapture(
   const ctx = new AudioContext({ sampleRate: SR });
   const source = ctx.createMediaStreamSource(stream);
   const proc = ctx.createScriptProcessor(4096, 1, 1);
-  // Accumulated-audio-time clock: stamp each frame with the wall-clock of the AUDIO it holds
-  // (anchor + samples-so-far / rate), NOT Date.now() at callback time. The ScriptProcessor fires a
-  // buffer-length (~256ms) AFTER the audio was captured, and that latency + event-loop jitter is
-  // exactly what pushed frames out of the speaker-hint binder's match window (misattribution). Count
-  // ALL processed samples — silent frames included — so the clock never drifts from real time. It's
-  // the same page clock the active-speaker hints carry, so the binder can align them.
-  const startMs = Date.now();
-  let processedSamples = 0;
+  // Each frame carries the UTC time of its first sample (capture-clock.ts): the smooth sample clock,
+  // re-anchored to UTC when the engine has really dropped audio, so speaker hints and transport
+  // events — both UTC — line up with it for the whole meeting.
+  const clock = createCaptureClock({ sampleRate: SR });
   proc.onaudioprocess = (e: AudioProcessingEvent) => {
     const input = e.inputBuffer.getChannelData(0);
-    const tsMs = startMs + (processedSamples / SR) * 1000;   // wall-clock of this frame's first sample
-    processedSamples += input.length;
+    const { tsMs, resyncedMs } = clock.stamp(input.length);   // count silent frames too
+    if (resyncedMs !== undefined) log(`capture clock re-anchored +${Math.round(resyncedMs)} ms (audio lost upstream)`);
     let maxVal = 0;
     for (let i = 0; i < input.length; i++) { const a = Math.abs(input[i]); if (a > maxVal) maxVal = a; }
     if (maxVal > SILENCE) onPcm(new Float32Array(input), tsMs);   // copy — the buffer is reused

@@ -482,6 +482,9 @@ services:
       - BOT_TRANSCRIPTION_LATENCY=${BOT_TRANSCRIPTION_LATENCY:-}
       - BOT_STT_CONFIDENCE_FILTER=${BOT_STT_CONFIDENCE_FILTER:-}
       - BOT_TRANSCRIPT_RECONFIRM_SEC=${BOT_TRANSCRIPT_RECONFIRM_SEC:-}
+      - VEXA_GOOGLE_JOIN_MAX_KNOCKS=${VEXA_GOOGLE_JOIN_MAX_KNOCKS:-}
+      - VEXA_GOOGLE_REKNOCK_BACKOFF_MS=${VEXA_GOOGLE_REKNOCK_BACKOFF_MS:-}
+      - VEXA_GOOGLE_REKNOCK_WIPE=${VEXA_GOOGLE_REKNOCK_WIPE:-}
       - VEXA_AGENT_SRC_MOUNT=${VEXA_AGENT_SRC_MOUNT:-}
       - REDIS_URL=redis://:${REDIS_PASSWORD:-}@redis:6379/0
       # The deployment's model SUBSCRIPTION file, mounted into each worker for the vendor's own CLI
@@ -971,6 +974,8 @@ services:
       - VEXA_SYSTEM_WEBHOOK_SECRET=${VEXA_SYSTEM_WEBHOOK_SECRET:-}
       - VEXA_SYSTEM_WEBHOOK_ALLOW_PRIVATE_HTTP=${VEXA_SYSTEM_WEBHOOK_ALLOW_PRIVATE_HTTP:-false}
       - VEXA_SYSTEM_WEBHOOK_TIMEOUT_S=${VEXA_SYSTEM_WEBHOOK_TIMEOUT_S:-10}
+      - VEXA_SYSTEM_WEBHOOK_TARGETS=${VEXA_SYSTEM_WEBHOOK_TARGETS:-}
+      - VEXA_SYSTEM_WEBHOOK_TARGET_SECRETS=${VEXA_SYSTEM_WEBHOOK_TARGET_SECRETS:-}
       # Voice notes (/minutes/voice-notes): the longest note in seconds of audio, and the idle wait.
       - VOICE_NOTE_MAX_DURATION_SEC=${VOICE_NOTE_MAX_DURATION_SEC:-1800}
       - VOICE_NOTE_IDLE_TIMEOUT_SEC=${VOICE_NOTE_IDLE_TIMEOUT_SEC:-120}
@@ -993,6 +998,9 @@ services:
       - MINIO_SECRET_KEY=${MINIO_SECRET_KEY:-}
       - MINIO_BUCKET=${MINIO_BUCKET:-vexa}
       - MINIO_SECURE=${MINIO_SECURE:-false}
+      # Hot bots (core/meetings/contracts/bot-hot.v1): off unless a source is named.
+      - VEXA_BOT_HOT_SOURCE=${VEXA_BOT_HOT_SOURCE:-}
+      - VEXA_BOT_HOT_KEYS=${VEXA_BOT_HOT_KEYS:-}
       - LOG_LEVEL=${LOG_LEVEL:-info}
       # Bot accounts (ADR-0049): saved signed-in browser profiles, kept in the credential broker.
       # meeting-api signs as the broker's `bots` role (credential-broker.v1); the key is generated

@@ -18,5 +18,6 @@
   ],
   "admin_account": false,
   "email_verified": false,
-  "credential_class": "key"
+  "credential_class": "key",
+  "key_id": 17
 }

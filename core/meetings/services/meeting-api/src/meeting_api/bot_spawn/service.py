@@ -23,12 +23,15 @@ The flow (parent ``meetings.py`` lines ~1010-1403, reduced to the standard-bot b
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import uuid
+from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Optional
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
+from .. import runtime_fault
 from ..config_preflight import CONFIG_FAULT_KINDS, cached_probe_verdict
 from ..obs import log_event
 from ..service_authority import (
@@ -42,6 +45,7 @@ from .invocation import build_invocation, build_workload_spec, mint_meeting_toke
 from .meeting_host import TEAMS_HOST_SUFFIXES, allowance_entries, check_meeting_url_async
 from . import transcription_language as tlang
 from .workload_redis import voice_note_stream
+from . import admission, admission_queue
 from .ports import (
     AuthSessionBusy,
     DuplicateMeeting,
@@ -51,7 +55,12 @@ from .ports import (
     QuotaExceeded,
     RuntimeClient,
     SpawnFailed,
+    StartsBusy,
+    WorkloadUnknown,
     TranscriptionNotConfigured,
+    NO_ANSWER,
+    WORKLOAD_LEFT,
+    not_started,
     _stopped_reopen_detail,
 )
 
@@ -438,6 +447,43 @@ def _voice_note_limits() -> tuple[int, int]:
     return max_duration_sec(), idle_timeout_sec()
 
 
+#: Keys of a start's ``data`` that belong to a launch, not to a request still waiting for one: the
+#: admitted start writes its own.
+_LAUNCH_KEYS = ("service_authority", "bot_hot", "bot_hot_used", "meet_respawn")
+
+
+def _may_queue(*, queue_when_full: bool, admit_queued: Optional[dict], no_page: bool,
+               key_id: Optional[int], bot_context: Any) -> bool:
+    """Whether a start that finds no free seat waits in the admission queue instead of being refused:
+    a new meeting from a person's own API key, with the queue on for the account."""
+    return (queue_when_full and admit_queued is None and not no_page and key_id is not None
+            and admission_queue.enabled(bot_context))
+
+
+async def _enqueue(repo: MeetingRepo, *, user_id: int, platform: str, native_meeting_id: str,
+                   meeting_data: dict, cap: Optional[int], replay: dict) -> dict:
+    """Write the start as a ``queued`` row and answer it (bot_spawn/admission_queue.py)."""
+    now = datetime.now(timezone.utc)
+    data = {k: v for k, v in meeting_data.items() if k not in _LAUNCH_KEYS}
+    data[admission_queue.INFO_KEY] = admission_queue.entry_info(now)
+    data[admission_queue.REQUEST_KEY] = replay
+    limit = admission_queue.max_queued_per_account()
+    try:
+        row = await repo.create_meeting_queued(
+            user_id=user_id, platform=platform, native_meeting_id=native_meeting_id, data=data,
+            max_queued=limit)
+    except MaxBotsExceeded:
+        log_event("bot_admission_queue_full", audience="user", level="warning", span="bots.create",
+                  user_id=user_id, fields={"max_queued": limit})
+        raise
+    row.pop("ended_stale", None)
+    log_event("bot_admission_queued", audience="user", span="bots.create", user_id=user_id,
+              meeting_id=str(row["id"]), fields={"cap": cap})
+    response = _meeting_response(row)
+    response["data"][admission_queue.INFO_KEY] = await admission_queue.describe(repo, row, now)
+    return response
+
+
 async def request_bot(
     repo: MeetingRepo,
     runtime: RuntimeClient,
@@ -502,12 +548,30 @@ async def request_bot(
     # from meeting-api (sessionRestoreUrl) instead of the userdata store, writes it back to the
     # account, and is serialized per account (`auth_userdata_path` = "bot-account:<id>").
     bot_account: Optional[dict] = None,
+    # The caller's own ``bot_account`` choice (an id, "default", "none" or None). Only "none" matters
+    # here: the person asked for a guest bot, so a failed guest is never retried with an account.
+    bot_account_choice: Optional[str] = None,
     # A ROOM'S BOT (D2): ``{"principal", "principal_workspace"}`` when a room's turn — a workspace
     # principal — asked for it. The row is keyed to the account that pays (``user_id``), and this
     # records that it is the room's: ``data.room_principal`` (collector.share_access.ROOM_PRINCIPAL),
     # so no personal credential of the payer's is its owner. A continued meeting is reopened only
     # when it is the same principal's (or, with none, nobody's room meeting).
     room_principal: Optional[dict] = None,
+    # A GOOGLE MEET RESPAWN (lifecycle/meet_respawn.py): the row of a meeting whose last bot Meet
+    # refused. The next bot starts on THAT row — a new session and workload, no dedup, no insert,
+    # no cap (the meeting is already one of the person's bots) — and the row stays `joining`.
+    respawn_of: Optional[dict] = None,
+    # Nodes the refused attempts ran on; the runtime prefers others (WorkloadSpec.avoidNodes).
+    avoid_nodes: Optional[list] = None,
+    # THE ADMISSION QUEUE (bot_spawn/admission_queue.py). ``queue_when_full``: a new meeting over the
+    # account's ceiling is written as a ``queued`` row and answered as such, when identity's limits
+    # turn the queue on (POST /bots only). ``admit_queued``: the queued row this start runs on; its
+    # seat is counted under the account lock and the row moves to ``requested`` only if one is free.
+    queue_when_full: bool = False,
+    admit_queued: Optional[dict] = None,
+    # The caller's API key id (gateway-identity.v1 ``key_id``, never the key), recorded on a queued
+    # request so admit can ask identity whether that key is still live. No id: never queued.
+    key_id: Optional[int] = None,
 ) -> dict:
     """Run the spawn flow and return a MeetingResponse-shaped dict.
 
@@ -521,6 +585,8 @@ async def request_bot(
     means no cap was provided, so no pre-check.
     """
     authority = authority or AllowAllServiceAuthority()
+    from ..lifecycle import meet_respawn
+    from ..bot_hot import ENV_VAR as BOT_HOT_ENV, default_hot_bots
     # 0. The meeting tier of the transcription language (transcription-language.v1), checked before
     #    anything else: a refused value raises ``LanguageRefused`` (the router's 422) with no lookup,
     #    row or workload behind it.
@@ -553,6 +619,19 @@ async def request_bot(
     # same meeting — they differ only in carrying the credential (#892 A1/A4).
     join_url = apply_join_passcode(platform, constructed_url, passcode)
 
+    # 1a. HOT BOTS (bot_hot): the join code, page capture code and values this launch runs, from the
+    #     signed rollout — on every spawn path (POST /bots, calendar auto-join, a Meet respawn). None: hot
+    #     bots are off, there is no rollout, or it says off; the bot runs its image and nothing is sent.
+    hot_bots = default_hot_bots() if not no_page else None
+    hot = await hot_bots.launch(
+        repo, user_id=user_id, platform=platform, native_meeting_id=native_meeting_id,
+        workspace_id=workspace_id) if hot_bots is not None else None
+    hot_record = hot[0].record() if hot is not None else None
+    if hot_bots is not None:
+        from .. import metrics as _metrics
+        _metrics.hot_launch(platform, hot[0] if hot is not None else None)
+    hot_used = hot_bots.to_remember(hot[0], user_id) if hot is not None else {}
+
     # 1b. Resolve the transcription backend and gate BEFORE any DB write (C1, reorder not
     #     duplicate): the old router gate refused pre-insert; resolving here keeps that property —
     #     a refused spawn must not leave an orphaned `requested` meeting row (whose retry after
@@ -567,6 +646,15 @@ async def request_bot(
     transcription_service_token = os.getenv("TRANSCRIPTION_SERVICE_TOKEN") or None
     transcription_model = os.getenv("TRANSCRIPTION_MODEL") or None
     bot_context = await _fetch_bot_context(user_id)
+    # THE CAP THIS SPAWN COUNTS AGAINST (bot_spawn/admission.py): the caller's, unless identity's
+    # bot_limits turn admission on. Before any row exists, so a refusal leaves nothing behind.
+    if admit_queued is not None:
+        # A queued start is counted against the account's cap as it is NOW, read from this same
+        # bot-context, never the one captured when it was queued. An unreadable cap keeps it queued.
+        max_concurrent = admission_queue.account_cap(bot_context)
+        if max_concurrent is None:
+            raise admission.AdmissionUnavailable("the account's bot cap is unavailable; still queued")
+    max_concurrent = (await admission.admit(bot_context, max_concurrent, user_id=user_id, repo=repo)).cap
     configured = _transcription_from_context(bot_context)
     # O-TEL-1 fixture collection, resolved from the SAME best-effort lookup (one hop, two readers).
     # Default ON: only an explicit false from identity stops the tape.
@@ -618,13 +706,10 @@ async def request_bot(
         # without provenance, and guessing there could turn an unknown service into a Vexa charge.
         transcription_provider = "vexa"
     if transcribe_enabled and not transcription_service_url:
-        raise TranscriptionNotConfigured(
-            "no transcription backend configured — set it in Settings or environment variables "
-            "TRANSCRIPTION_SERVICE_URL + TRANSCRIPTION_SERVICE_TOKEN"
-        )
+        raise TranscriptionNotConfigured("not_configured")
     # 1b-ii. SET-but-MISCONFIGURED is the other half of the same gate (#511 C3): a URL/token that is
     #     present but rejected (or points at a 404) used to spawn a bot that joined, captured, and
-    #     transcribed NOTHING. Refuse it here, with the probe's own named reason, before the DB
+    #     transcribed NOTHING. Refuse it here, with one fixed sentence, before the DB
     #     write. Three bounds keep the refusal honest:
     #       * CACHED verdicts only (boot preflight seeds them, /health refreshes them per ttl) — no
     #         probe I/O rides the spawn path;
@@ -639,13 +724,9 @@ async def request_bot(
             log_event(
                 "bot_spawn_stt_backend_unhealthy", audience="user", level="warning",
                 span="bots.create", user_id=user_id,
-                fields={"reason": verdict.get("reason"), "status": verdict.get("status")},
+                fields={"kind": verdict["kind"], "status": verdict.get("status")},
             )
-            raise TranscriptionNotConfigured(
-                f"the configured transcription backend is not working: {verdict.get('reason')} — "
-                f"fix TRANSCRIPTION_SERVICE_URL / TRANSCRIPTION_SERVICE_TOKEN; this re-tests within "
-                f"{int(_STT_VERDICT_MAX_AGE_S)}s, or call /health?force=1 to re-probe now"
-            )
+            raise TranscriptionNotConfigured(verdict["kind"])
 
     # 1c. Authenticated-bot mode (#724, deployment-scoped knob — Q1-A): when BOT_AUTHENTICATED is
     #     set, EVERY spawn carries the sealed invocation.v1 auth block, so the bot restores the
@@ -661,11 +742,16 @@ async def request_bot(
     # consulted (its store is not where this bot's profile lives). A spawn with no page (a voice
     # note, a call) signs nothing in either way.
     bot_account_id: Optional[str] = None if no_page else ((bot_account or {}).get("id") or None)
+    # The account's sign-in this bot starts from: its write-back is stored only while that is still the
+    # account's (session_profile/router.py).
+    bot_account_verified_at: Optional[str] = ((bot_account or {}).get("verified_at") or None) if bot_account_id else None
     auth_cfg = None if (no_page or bot_account_id is not None) else auth_session_config()
     authenticated = auth_cfg is not None or bot_account_id is not None
     auth_userdata_path: Optional[str] = (
         f"bot-account:{bot_account_id}" if bot_account_id else (auth_cfg.userdata_path if auth_cfg else None)
     )
+    if respawn_of is not None and authenticated and bot_account_id is None:
+        raise ValueError("a Meet respawn is anonymous or joins as a bot account")
     auth_s3: dict[str, Optional[str]] = {}
     if auth_cfg is not None:
         auth_s3 = {
@@ -680,7 +766,7 @@ async def request_bot(
     #     stays a plain query — the reused-row path reopens an existing terminal row (no NEW active row
     #     is inserted), so it is not part of the dedup/cap TOCTOU window.
     reused_row: Optional[dict] = None
-    if continue_meeting:
+    if continue_meeting and respawn_of is None and admit_queued is None:
         latest = await repo.find_latest(user_id, platform, native_meeting_id)
         latest_data = (latest or {}).get("data") or {}
         if ((latest_data.get("room_principal") or {}).get("principal")
@@ -726,7 +812,10 @@ async def request_bot(
     #     (the issue's default); it runs just before the row insert, so the remaining window is a
     #     single request interleaving — the storage-side lock fork stays available if a multi-
     #     replica deployment ever witnesses it.
-    if authenticated and auth_userdata_path:
+    # A company/own BOT ACCOUNT is not serialized (no per-account limit): one Google
+    # account may sit in any number of meetings at once; only the deployment-wide BOT_AUTHENTICATED
+    # profile keeps one live bot.
+    if authenticated and auth_userdata_path and not auth_userdata_path.startswith("bot-account:"):
         conflict = await repo.find_active_by_userdata(auth_userdata_path)
         if conflict is not None and (reused_row is None or conflict["id"] != reused_row["id"]):
             log_event(
@@ -746,7 +835,8 @@ async def request_bot(
     active_concurrency = await repo.count_active_bots(
         user_id=user_id,
         exclude_meeting_id=(
-            reused_row["id"] if reused_row is not None else None
+            reused_row["id"] if reused_row is not None
+            else respawn_of["id"] if respawn_of is not None else None
         ),
     )
     if transcription_provider is None and authority.configured:
@@ -761,16 +851,28 @@ async def request_bot(
         active_concurrency=active_concurrency,
     )
     authority_decision = await authority.decide(authority_request)
+    # The deciding service may refuse a start only because the account already runs as many bots as
+    # it allows. That is the queue's case too: a new meeting that may queue waits, and a queued start
+    # asked again stays queued (until its max wait) while the answer is the same.
+    authority_full = False
     if (
         authority_decision.enforced
         and not authority_decision.allow
     ):
-        raise ServiceAuthorityDenied(
-            authority_decision.reason,
-            authority_decision.decision_id,
-            message=authority_decision.message,
-            action_url=authority_decision.action_url,
-        )
+        full = (authority_decision.reason == admission_queue.AUTHORITY_FULL_REASON
+                and respawn_of is None and reused_row is None)
+        if full and admit_queued is not None:
+            raise MaxBotsExceeded(user_id, max_concurrent)
+        if full and _may_queue(queue_when_full=queue_when_full, admit_queued=admit_queued,
+                               no_page=no_page, key_id=key_id, bot_context=bot_context):
+            authority_full = True
+        else:
+            raise ServiceAuthorityDenied(
+                authority_decision.reason,
+                authority_decision.decision_id,
+                message=authority_decision.message,
+                action_url=authority_decision.action_url,
+            )
     authority_record = {
         **authority_decision.to_record(),
         "mode": authority.mode,
@@ -782,26 +884,40 @@ async def request_bot(
         "last_decision_id": authority_decision.decision_id,
         "teardown_confirmed": False,
     }
+    # Frozen at admission and never overwritten by a continuation (continuations merge
+    # `to_record()`, which does not carry it): the terminal system webhook reports the treatment
+    # this run was ADMITTED under, which is what the meeting is rated by.
+    if authority_decision.billing_treatment is not None:
+        authority_record["billing_treatment"] = authority_decision.billing_treatment
 
-    if reused_row is not None:
-        # continue_meeting reopens an EXISTING terminal row (no new active row inserted), so it is not
-        # part of the fresh-insert TOCTOU window — but the per-user cap still applies (a continued run
-        # is an active bot). Keep the original pre-check here, excluding the row being reopened from the
-        # count, to preserve the P3e semantics (test_max_bots.test_continue_meeting_session_counts_against_cap).
-        if max_concurrent is not None:
-            # cap <= 0 = depleted: reject without counting (0 >= cap holds for any cap <= 0).
-            active = 0
-            if max_concurrent > 0:
-                active = await repo.count_active_bots(
-                    user_id=user_id, exclude_meeting_id=reused_row["id"],
-                )
-            if active >= max_concurrent:
-                log_event(
-                    "bot_spawn_max_bots_exceeded", audience="user", level="warning",
-                    span="bots.create", user_id=user_id,
-                    fields={"active": active, "cap": max_concurrent},
-                )
-                raise MaxBotsExceeded(user_id, max_concurrent)
+    # The Meet respawn block a qualifying first spawn starts with (lifecycle/meet_respawn.py).
+    respawn_block = (
+        meet_respawn.initial_block({
+            "bot_name": bot_name, "language": language, "allowed_languages": allowed_languages,
+            "task": task, "transcription_tier": transcription_tier, "automatic_leave": automatic_leave,
+        }, rule=(bot_context or {}).get(meet_respawn.POLICY_KEY), account_choice=bot_account_choice)
+        if respawn_of is None and not no_page and meet_respawn.qualifies(
+            platform, authenticated, hot_record)
+        else None
+    )
+    if respawn_of is not None:
+        # The meeting already exists and is already counted: only this run's admission is new.
+        # A signed-in pod records its account on the row, as a first spawn does: the busy check,
+        # the signed-out hook and the room memory read it there.
+        await repo.merge_meeting_data(respawn_of["id"], {
+            "service_authority": authority_record,
+            **({"auth_userdata_path": auth_userdata_path, "bot_account_id": bot_account_id,
+                "bot_account_verified_at": bot_account_verified_at}
+               if bot_account_id else {}),
+            # the new pod's own choice and report; None clears the refused pod's
+            **({"bot_hot": hot_record, "bot_hot_ran": None}
+               if hot_record is not None or "bot_hot" in (respawn_of.get("data") or {}) else {}),
+            **hot_used,
+        })
+        row = respawn_of
+    elif reused_row is not None:
+        # continue_meeting reopens an EXISTING terminal row. The continued run is an active bot, so
+        # reopen_meeting counts the cap under the per-user lock, as create_meeting_guarded does.
         reopen_patch: dict[str, Any] = {
             "transcription_language": transcription_language,
             "transcribe_enabled": transcribe_enabled,
@@ -819,7 +935,31 @@ async def request_bot(
         # The account this run joins as; None clears a prior run's, so a continued guest run is not
         # mistaken for an account's bot by the restore, the write-back or the signed-out hook.
         reopen_patch["bot_account_id"] = bot_account_id
-        row = await repo.reopen_meeting(meeting_id=reused_row["id"], data_patch=reopen_patch)
+        reopen_patch["bot_account_verified_at"] = bot_account_verified_at
+        # A continued run starts its own respawn budget. A run with none (signed-in) closes the prior
+        # run's block but KEEPS its attempts: they are the room's memory.
+        prior_block = (reused_row.get("data") or {}).get(meet_respawn.KEY)
+        if respawn_block is not None:
+            reopen_patch[meet_respawn.KEY] = respawn_block
+        elif isinstance(prior_block, dict):
+            closed = {k: v for k, v in prior_block.items() if k != "next_at"}
+            reopen_patch[meet_respawn.KEY] = {**closed, "state": meet_respawn.EXHAUSTED}
+        # This run's hot choice; None clears a prior run's, and its report.
+        reopen_patch["bot_hot"] = hot_record
+        reopen_patch["bot_hot_ran"] = None
+        reopen_patch.update(hot_used)
+        try:
+            row = await repo.reopen_meeting(
+                meeting_id=reused_row["id"], user_id=user_id, max_concurrent=max_concurrent,
+                data_patch=reopen_patch, session_uid=connection_id,
+            )
+        except MaxBotsExceeded:
+            log_event(
+                "bot_spawn_max_bots_exceeded", audience="user", level="warning",
+                span="bots.create", user_id=user_id,
+                fields={"cap": max_concurrent},
+            )
+            raise
     else:
         meeting_data: dict[str, Any] = {}
         if constructed_url:
@@ -849,6 +989,13 @@ async def request_bot(
             meeting_data["auth_userdata_path"] = auth_userdata_path
         if bot_account_id:
             meeting_data["bot_account_id"] = bot_account_id
+            meeting_data["bot_account_verified_at"] = bot_account_verified_at
+        if respawn_block is not None:
+            meeting_data[meet_respawn.KEY] = respawn_block
+        # WHICH VARIANT this launch is (bot_hot); the bot adds what it ran (data.bot_hot_ran).
+        if hot_record is not None:
+            meeting_data["bot_hot"] = hot_record
+            meeting_data.update(hot_used)
         # Per-user webhook config carried on the meeting (delivered by the lifecycle callback).
         # Stripped from any outbound meeting projection (webhooks.delivery._INTERNAL_DATA_KEYS). At
         # the API response edge the treatment splits (collector.projection): `webhook_secret` is
@@ -862,14 +1009,50 @@ async def request_bot(
             if webhook_events:
                 meeting_data["webhook_events"] = webhook_events
         try:
-            row = await repo.create_meeting_guarded(
-                user_id=user_id,
-                platform=platform,
-                native_meeting_id=native_meeting_id,
-                data=meeting_data,
-                max_concurrent=max_concurrent,
-            )
+            if authority_full:
+                # Refused by the deciding service for concurrency alone: queued like a start over
+                # this service's own ceiling, below.
+                raise MaxBotsExceeded(user_id, max_concurrent)
+            if admit_queued is not None:
+                entry = (admit_queued.get("data") or {}).get(admission_queue.INFO_KEY) or {}
+                row = await repo.admit_queued(
+                    meeting_id=admit_queued["id"],
+                    user_id=user_id,
+                    max_concurrent=max_concurrent,
+                    data_patch={
+                        **meeting_data,
+                        admission_queue.REQUEST_KEY: None,
+                        admission_queue.INFO_KEY: {
+                            **entry, "admitted_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")},
+                    },
+                    session_uid=connection_id,
+                )
+            else:
+                row = await repo.create_meeting_guarded(
+                    user_id=user_id,
+                    platform=platform,
+                    native_meeting_id=native_meeting_id,
+                    data=meeting_data,
+                    max_concurrent=max_concurrent,
+                    session_uid=connection_id,
+                )
         except MaxBotsExceeded:
+            if _may_queue(queue_when_full=queue_when_full, admit_queued=admit_queued,
+                          no_page=no_page, key_id=key_id, bot_context=bot_context):
+                return await _enqueue(
+                    repo, user_id=user_id, platform=platform, native_meeting_id=native_meeting_id,
+                    meeting_data=meeting_data, cap=max_concurrent,
+                    replay=admission_queue.replay_of({
+                        "bot_name": bot_name, "passcode": passcode, "meeting_url": meeting_url,
+                        "teams_base_host": teams_base_host, "language": language,
+                        "allowed_languages": allowed_languages, "task": task,
+                        "transcription_tier": transcription_tier,
+                        "recording_enabled": recording_enabled,
+                        "transcribe_enabled": transcribe_enabled,
+                        "automatic_leave": automatic_leave,
+                        "bot_account_choice": bot_account_choice, "key_id": key_id,
+                    }),
+                )
             log_event(
                 "bot_spawn_max_bots_exceeded", audience="user", level="warning",
                 span="bots.create", user_id=user_id,
@@ -877,6 +1060,17 @@ async def request_bot(
             )
             raise
     meeting_id = row["id"]
+    from ..lifecycle.stop_router import spawn_delete_left
+
+    if ended := row.pop("ended_stale", None):
+        log_event(
+            "bot_spawn_ended_stale_rows", audience="user", span="bots.create", user_id=user_id,
+            meeting_id=str(meeting_id), fields={"ended": [r["id"] for r in ended]},
+        )
+        spawn_delete_left(repo, runtime, {
+            r["id"]: r["data"][WORKLOAD_LEFT] for r in ended if WORKLOAD_LEFT in r["data"]})
+    if hot_used:
+        hot_bots.remembered(hot[0], user_id)
 
     # 3b. Fresh-meeting stream hygiene (see the param doc): a brand-new row must start on an EMPTY
     # transcript stream. Row ids are monotonic, so tc:meeting:{id} normally doesn't exist yet — but if
@@ -885,7 +1079,7 @@ async def request_bot(
     # "Meeting ended" before the first word. Purge on the FRESH insert only (reused_row is None);
     # continue_meeting KEEPS the reused row's stream for continuity. Best-effort — a purge failure must
     # never block the spawn (the collector is the stream's writer and appends after this).
-    if reused_row is None and transcript_stream_purge is not None:
+    if reused_row is None and respawn_of is None and transcript_stream_purge is not None:
         try:
             await transcript_stream_purge(meeting_id)
         except Exception as _e:  # noqa: BLE001 — best-effort; never fail the spawn on a purge error
@@ -904,7 +1098,9 @@ async def request_bot(
         try:
             redis_url = await redis_grant(connection_id, meeting_id)
         except Exception as e:  # noqa: BLE001
-            reason = "the bot's Redis credential could not be issued"
+            failed = SpawnFailed(kind=runtime_fault.CREDENTIAL,
+                                 reference=f"mtg-{meeting_id}-{connection_id[:8]}")
+            reason = str(failed)
             try:
                 await repo.fail_meeting(meeting_id=meeting_id, reason=reason, failure_stage="requested")
             except Exception:  # noqa: BLE001 — failing the row is best-effort; never mask the cause
@@ -912,7 +1108,7 @@ async def request_bot(
             log_event("bot_spawn_failed", audience="system", level="error", span="bots.create",
                       user_id=user_id, meeting_id=str(meeting_id),
                       fields={"reason": reason, "error": type(e).__name__})
-            raise SpawnFailed(reason) from e
+            raise failed from e
     # STT creds were resolved and gated at step 1b (before the meeting-row write); the resolved
     # transcription_service_url/token/model flow into the invocation below. Without either the bot
     # joins + captures but cannot transcribe — None-safe: omitted from the invocation when unset
@@ -997,19 +1193,44 @@ async def request_bot(
                   fields={"phase": "before_workload_create"})
         raise MeetingStopped(_stopped_spawn_detail(meeting_id))
 
-    # 5. Commit the MeetingSession (connectionId == session_uid) BEFORE the workload exists: the bot's
+    # 5. The MeetingSession (connectionId == session_uid) is committed BEFORE the workload exists: the bot's
     #    callbacks and uploads resolve their meeting by it, so it must not depend on the runtime call
     #    returning (27 Oct, meeting 241: the create timed out after the kernel had started the bot, the
     #    row was never written, the meeting sat `requested` and its recordings 404'd). For a continued
     #    meeting this APPENDS a session to the reused row — N sessions per meeting (P3c).
-    await repo.create_session(meeting_id=meeting_id, session_uid=connection_id)
+    #    A new or reopened row got it in its own transaction; only a Meet respawn adds one here.
+    if respawn_of is not None:
+        await repo.create_session(meeting_id=meeting_id, session_uid=connection_id)
 
     # 6. Spawn over runtime.v1.
+    #    Only the API key's own account can be the test-room account. A workspace principal's bot runs
+    #    under its payer's user_id, so a room's bot (asked now, or the row it respawns) is never one.
+    room_bot = room_principal is not None or bool(((row or {}).get("data") or {}).get("room_principal"))
     spec = build_workload_spec(
         workload_id=f"mtg-{meeting_id}-{connection_id[:8]}",
         invocation=invocation,
         callback_url=f"{meeting_api_url}/runtime/callback",
+        # beside the invocation, never inside it: an older bot image ignores a variable it does not know
+        extra_env=({BOT_HOT_ENV: hot[1]} if hot is not None and hot[1] else None),
+        avoid_nodes=avoid_nodes,
+        user_id=None if room_bot else user_id,
     )
+    #    The workload's id is on the row BEFORE the workload exists: a stop and the sweeps ask the runtime
+    #    about the workload the row names. A write that fails starts nothing.
+    workload_id = spec["workloadId"]
+    try:
+        row = await repo.set_bot_container(meeting_id=meeting_id, bot_container_id=workload_id)
+    except Exception as e:  # noqa: BLE001
+        failed = SpawnFailed(kind=runtime_fault.NOT_WRITTEN, reference=workload_id)
+        reason = str(failed)
+        try:
+            await repo.fail_meeting(meeting_id=meeting_id, reason=reason, failure_stage="requested")
+        except Exception:  # noqa: BLE001 — failing the row is best-effort; never mask the cause
+            pass
+        log_event("bot_spawn_failed", audience="system", level="error", span="bots.create",
+                  user_id=user_id, meeting_id=str(meeting_id),
+                  fields={"reason": reason, "error": type(e).__name__})
+        raise failed from e
     try:
         result = await runtime.create_workload(spec)
         # Defense in depth at the service/port seam (#718 C2): the adapter already refuses a dead
@@ -1018,51 +1239,77 @@ async def request_bot(
         # no code path proceeds to a 201 over a workload that never came up.
         spawned_state = result.get("state")
         if spawned_state in ("stopped", "destroyed"):
-            raise SpawnFailed(f"workload dead on spawn: {result.get('stopReason') or spawned_state}")
+            raise SpawnFailed(reference=spec["workloadId"])
     except QuotaExceeded:
         log_event(
             "bot_spawn_quota_exceeded", audience="user", level="warning",
             span="bots.create", user_id=user_id, meeting_id=str(meeting_id),
         )
+        try:
+            await repo.set_bot_container(meeting_id=meeting_id, bot_container_id=None)   # refused: none exists
+        except Exception:  # noqa: BLE001 — the sweep asks the runtime about it instead
+            pass
         raise
     except SpawnFailed as e:
         # No workload came up. Mark the just-inserted meeting row `failed` with the reason so no
         # `requested` row lingers for the 5-minute reaper to flip reason-less (#718): the failure and
         # its cause are on the row NOW, and POST /bots answers 502 with the same reason. The row is
-        # failed BY ID.
-        reason = str(e) or "bot workload failed to start"
+        # failed BY ID. ``str(e)`` is a fixed sentence. The runtime refuses in the same words when its own
+        # call had no answer, so the workload is deleted all the same.
+        reason = str(e)
         try:
-            await repo.fail_meeting(meeting_id=meeting_id, reason=reason, failure_stage="requested")
+            await repo.fail_meeting(meeting_id=meeting_id, reason=reason, failure_stage="requested",
+                                    data=not_started(spec["workloadId"]))
+            spawn_delete_left(repo, runtime, {meeting_id: spec["workloadId"]})
         except Exception as fail_err:  # noqa: BLE001 — failing the row is best-effort; never mask the spawn error
             log_event(
                 "bot_spawn_fail_row_error", audience="system", level="error",
                 span="bots.create", user_id=user_id, meeting_id=str(meeting_id),
-                fields={"error": str(fail_err)},
+                fields={"error": type(fail_err).__name__},
             )
         log_event(
             "bot_spawn_failed", audience="system", level="error",
             span="bots.create", user_id=user_id, meeting_id=str(meeting_id),
-            fields={"reason": reason},
+            fields={"workload_id": spec["workloadId"], **runtime_fault.for_log(e)},
         )
         raise
     except Exception as e:  # noqa: BLE001 — no answer (timeout, dropped connection) is not a refusal
-        # The kernel may still start the workload after we gave up, so keep the row and its session and
-        # record the workload id the spec named: a bot that comes up reports in and a stop can reach it.
-        # One that never does is terminalized by the runtime callback / stale sweeps.
+        # The kernel may still start the workload after we gave up, so keep the row, its session and the
+        # workload id the spec named: a bot that comes up reports in and a stop can reach it.
+        # One that the runtime reports as not started, before or after this, ends the row; one that is
+        # never heard of is terminalized by the stale sweeps.
         log_event(
             "bot_spawn_outcome_unknown", audience="system", level="warning",
             span="bots.create", user_id=user_id, meeting_id=str(meeting_id),
-            fields={"workload_id": spec["workloadId"], "error": repr(e)},
+            fields={"workload_id": spec["workloadId"], **runtime_fault.for_log(e)},
         )
         result = {}
+        try:
+            heard = await repo.note_start(bot_container_id=spec["workloadId"], heard=NO_ANSWER)
+        except Exception as note_err:  # noqa: BLE001 — the sweep ends the row later
+            heard = None
+            log_event("bot_spawn_note_failed", audience="system", level="warning", span="bots.create",
+                      user_id=user_id, meeting_id=str(meeting_id), fields={"error": type(note_err).__name__})
+        if heard is not None and heard["both"]:
+            # The runtime's `start_failed` came before our timeout: a start that it refused.
+            failed = SpawnFailed(reference=spec["workloadId"])
+            reason = str(failed)
+            try:
+                await repo.fail_meeting(meeting_id=meeting_id, reason=reason, failure_stage="requested")
+            except Exception:  # noqa: BLE001 — failing the row is best-effort; never mask the cause
+                pass
+            spawn_delete_left(repo, runtime, {meeting_id: spec["workloadId"]})
+            log_event("bot_spawn_failed", audience="system", level="error", span="bots.create",
+                      user_id=user_id, meeting_id=str(meeting_id), fields={"reason": reason, "error": type(e).__name__})
+            raise failed from e
 
-    workload_id = result.get("workloadId") or result.get("name") or spec["workloadId"]
-
-    # 7. Write the kernel workload id back as bot_container_id. The workload is ALREADY running, so a
-    #    failure here would orphan it — ROB3: tear the just-created workload DOWN (best-effort) and
+    # 7. A kernel that answers with an id of its own names it on the row. The workload is ALREADY running,
+    #    so a failure here would orphan it — ROB3: tear the just-created workload DOWN (best-effort) and
     #    re-raise as SpawnFailed so the route maps it to 502 and no half-spawned state is left behind.
+    workload_id = result.get("workloadId") or result.get("name") or spec["workloadId"]
     try:
-        row = await repo.set_bot_container(meeting_id=meeting_id, bot_container_id=workload_id)
+        if workload_id != spec["workloadId"]:
+            row = await repo.set_bot_container(meeting_id=meeting_id, bot_container_id=workload_id)
     except Exception as e:  # noqa: BLE001 — any post-spawn DB failure must trigger compensation
         try:
             await runtime.delete_workload(workload_id)
@@ -1070,16 +1317,14 @@ async def request_bot(
             log_event(
                 "bot_spawn_orphan_teardown_failed", audience="system", level="error",
                 span="bots.create", user_id=user_id, meeting_id=str(meeting_id),
-                fields={"workload_id": workload_id, "error": str(teardown_err)},
+                fields={"workload_id": workload_id, **runtime_fault.for_log(teardown_err)},
             )
         log_event(
             "bot_spawn_post_spawn_db_failed", audience="system", level="error",
             span="bots.create", user_id=user_id, meeting_id=str(meeting_id),
-            fields={"workload_id": workload_id, "error": str(e)},
+            fields={"workload_id": workload_id, "error": type(e).__name__},
         )
-        raise SpawnFailed(
-            f"post-spawn DB write failed; workload {workload_id} torn down"
-        ) from e
+        raise SpawnFailed(kind=runtime_fault.NOT_RECORDED, reference=workload_id) from e
 
     # THE INTERLOCK — the half of the fence that has no TOCTOU hole (F2).
     #
@@ -1087,7 +1332,7 @@ async def request_bot(
     # land between that read and `create_workload`. What closes it is the ORDER the two paths write
     # and read in, which is a plain flag-then-check interlock:
     #
-    #     spawn:  write bot_container_id (committed, above)  →  read stop_requested (here)
+    #     spawn:  write bot_container_id, create the workload  →  read stop_requested (here)
     #     stop:   write stop_requested   (committed)         →  read bot_container_id (stop_router)
     #
     # Each side PUBLISHES its own fact before READING the other's, so at least one of the two reads
@@ -1101,6 +1346,7 @@ async def request_bot(
     raced_status = (raced or {}).get("status")
     raced_stop = bool(((raced or {}).get("data") or {}).get("stop_requested"))
     if raced_stop or raced_status in ("stopping", "completed", "failed"):
+        torn_down = True
         try:
             await runtime.delete_workload(workload_id)
             log_event("bot_spawn_raced_stop_torn_down", audience="system", level="warning",
@@ -1108,14 +1354,17 @@ async def request_bot(
                       fields={"workload_id": workload_id, "raced_status": raced_status,
                               "stop_requested": raced_stop})
         except Exception as teardown_err:  # noqa: BLE001 — teardown is best-effort, never masks the spawn
+            torn_down = isinstance(teardown_err, WorkloadUnknown)
             log_event("bot_spawn_raced_stop_teardown_failed", audience="system", level="error",
                       span="bots.create", user_id=user_id, meeting_id=str(meeting_id),
-                      fields={"workload_id": workload_id, "error": str(teardown_err)})
+                      fields={"workload_id": workload_id, **runtime_fault.for_log(teardown_err)})
         if raced_stop:
             # The run is over before it began, and the row must SAY SO now rather than sit
             # non-terminal until a reaper guesses. Truthfully: `failed` (the FSM's only legal
-            # pre-active terminal) with the user's own reason.
-            await _terminalize_as_stopped(repo, meeting_id, raced_status)
+            # pre-active terminal) with the user's own reason. While its workload may still run, the row
+            # keeps it, and the sweep deletes the one and ends the other.
+            if torn_down:
+                await _terminalize_as_stopped(repo, meeting_id, raced_status)
             raise MeetingStopped(_stopped_spawn_detail(meeting_id))
 
     # The response lists the meeting's sessions (P3c) — all session_uids that ran against this row.
@@ -1128,6 +1377,97 @@ async def request_bot(
         fields={
             "platform": platform, "status": row.get("status", "requested"),
             "continued": reused_row is not None, "session_count": len(sessions),
+            "respawn": respawn_of is not None,
         },
     )
     return _meeting_response(row, sessions=sessions)
+
+
+async def admit_queued_request(repo: MeetingRepo, runtime: RuntimeClient, row: dict, *,
+                               workspace_roles: Any = None, api_keys: Any = None,
+                               bot_accounts: Any = None, **spawn: Any) -> dict:
+    """Run a queued request's start again on its row (bot_spawn/admission_queue.py's sweep).
+
+    What the request was allowed when it was made is asked again now: the API key that made it is
+    still live (``api_keys``), the requester can still write to the meeting's workspace
+    (``workspace_roles``), the bot account is resolved again from the caller's choice with every rule
+    the route applies (``bot_accounts``), and the account's cap and ceiling are read from identity's
+    bot-context (in ``request_bot``). A check that fails raises ``admission_queue.Refused``. Raises ``admission_queue.StillQueued`` while its
+    account has no free seat, the runtime has no room or identity cannot answer; any other refusal
+    is final for that request. ``spawn`` carries the deployment wiring the sweep holds (authority,
+    token secret, Redis URL and grant)."""
+    data = row.get("data") or {}
+    replay = data.get(admission_queue.REQUEST_KEY)
+    if not isinstance(replay, dict):
+        raise ValueError("the queued request has nothing to start from")
+    user_id = row["user_id"]
+    await admission_queue.check_key(
+        api_keys if api_keys is not None else admission_queue.api_keys_from_env(),
+        user_id, replay.get("key_id"))
+    if data.get("workspace_id"):
+        if workspace_roles is None:
+            from ..lifecycle.reconfigure_router import workspace_roles_from_env
+            workspace_roles = workspace_roles_from_env()
+        await admission_queue.check_workspace(workspace_roles, user_id, data.get("workspace_id"))
+    bot_account = await _resolve_queued_account(
+        repo, bot_accounts, user_id, row["platform"],
+        row.get("native_meeting_id") or row.get("platform_specific_id"),
+        replay.get("bot_account_choice"))
+    try:
+        return await request_bot(
+            repo, runtime,
+            user_id=row["user_id"],
+            platform=row["platform"],
+            native_meeting_id=row.get("native_meeting_id") or row.get("platform_specific_id"),
+            bot_name=replay.get("bot_name"),
+            passcode=replay.get("passcode"),
+            meeting_url=replay.get("meeting_url"),
+            teams_base_host=replay.get("teams_base_host"),
+            language=replay.get("language"),
+            allowed_languages=replay.get("allowed_languages"),
+            task=replay.get("task"),
+            transcription_tier=replay.get("transcription_tier") or "realtime",
+            recording_enabled=bool(replay.get("recording_enabled", False)),
+            transcribe_enabled=bool(replay.get("transcribe_enabled", True)),
+            automatic_leave=replay.get("automatic_leave"),
+            workspace_id=data.get("workspace_id"),
+            room_principal=data.get("room_principal"),
+            webhook_url=data.get("webhook_url"),
+            webhook_secret=data.get("webhook_secret"),
+            webhook_events=data.get("webhook_events"),
+            bot_account=bot_account,
+            bot_account_choice=replay.get("bot_account_choice"),
+            admit_queued=row,
+            **spawn,
+        )
+    except (MaxBotsExceeded, QuotaExceeded, StartsBusy, AuthSessionBusy) as e:
+        # Still queued only while the row is: a refusal after the row moved to ``requested`` (the
+        # runtime's own quota) is that start's outcome, handled as for any start.
+        now_row = await repo.get_meeting(row["id"])
+        if now_row is not None and now_row.get("status") == admission_queue.STATUS:
+            raise admission_queue.StillQueued(str(e)) from e
+        raise
+
+
+async def _resolve_queued_account(repo: MeetingRepo, bot_accounts: Any, user_id: int, platform: str,
+                                  native_meeting_id: Optional[str], choice: Optional[str]) -> Optional[dict]:
+    """The bot account a queued request joins as, resolved now as ``POST /bots`` resolves it: the
+    same visibility, usability, platform and sign-in rules, the room's verdict and the per-account
+    load. An account that may no longer be used fails the request."""
+    if bot_accounts is None:
+        if choice not in (None, "default", "none"):
+            raise admission_queue.Refused("bot_account_unavailable")
+        return None
+    from ..bot_accounts import BotAccountRefused
+    from .room_memory import room_verdict
+
+    room = (await room_verdict(repo, platform, native_meeting_id)
+            if choice in (None, "default") else None)
+
+    async def _load(account):
+        return await repo.count_active_by_userdata(f"bot-account:{account['id']}")
+
+    try:
+        return await bot_accounts.resolve_for_spawn(user_id, platform, choice, room=room, load=_load)
+    except BotAccountRefused as e:
+        raise admission_queue.Refused("bot_account_unavailable") from e

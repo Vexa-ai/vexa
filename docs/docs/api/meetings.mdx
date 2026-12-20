@@ -71,7 +71,8 @@ the Teams web clients are rejected with `422`. Sending the full `meeting_url` se
 passcode together.
 
 Only `passcode` is read. `password`, `meeting_password` and similar aliases are rejected with a
-`422` naming the right field, rather than accepted and dropped.
+`422` naming the right field, rather than accepted and dropped. A passcode is a
+string of at most 128 characters; a longer one, sent or read off the link, is a `422`.
 
 For `jitsi`, the full `meeting_url` is **required** (like Zoom): a Jitsi room name is scoped
 to a deployment — `MyRoom` exists on meet.jit.si *and* on every self-hosted instance — so only
@@ -198,6 +199,10 @@ curl -X PUT "$API_BASE/meetings/google_meet/abc-defg-hij/intent" \
 |---|---|
 | `intent` | `idle` or `scheduled` only. Any FSM-owned status (`requested`, `active`, `completed`, …) is refused with `422`. |
 | `at` | ISO-8601 string. **Required** when `intent` is `scheduled`; ignored for `idle`. |
+
+Only a planned meeting can be changed. While a bot is in the meeting, or once it has ended, the
+answer is `409` and nothing is written: stop the bot with `DELETE /bots/{platform}/{native_meeting_id}`,
+or plan a new meeting with `POST /meetings`.
 
 Returns `200` with `{meeting_id, status, scheduled_at}`. `404` for a record you don't own. The write
 is idempotent — setting the status it already holds changes nothing and emits no WebSocket frame.
@@ -352,7 +357,7 @@ curl -H "X-API-Key: $API_KEY" "$API_BASE/transcription/languages"
 reported its model), `configured` (the configured model id) or `assumed` (no model known: every accepted
 code). Scope `bot` or `tx`. Details:
 [Transcription language](/how-to/transcription-language#which-languages-you-can-choose).
-<ParamField body="transcribe_enabled" type="boolean">Whether this spawn should request transcription. **Resolution:** an explicit value wins; else the deployment env `TRANSCRIBE_ENABLED`; else `true`. Non-boolean values (other than the common string forms `true`/`false`/`1`/`0`/`yes`/`no`/`on`/`off`) are refused with `422` (`transcribe_enabled must be a boolean`). When the resolved value is `true` and no STT backend is configured, `POST /bots` answers **503** with a detail naming the unset keys, e.g. `no transcription backend configured — set it in Settings or environment variables TRANSCRIPTION_SERVICE_URL + TRANSCRIPTION_SERVICE_TOKEN`. "Settings" there means [`PUT /user/transcription`](/api/settings#transcription-backend); that save is checked against the endpoint itself and answers `422` (`transcription_endpoint_rejected`) when it rejects the token, can't pay or has a wrong path, so a bot is never sent to an endpoint that was broken when it was saved. Set `false` for **capture-only** (bot may still join; no STT client is constructed).</ParamField>
+<ParamField body="transcribe_enabled" type="boolean">Whether this spawn should request transcription. **Resolution:** an explicit value wins; else the deployment env `TRANSCRIBE_ENABLED`; else `true`. Non-boolean values (other than the common string forms `true`/`false`/`1`/`0`/`yes`/`no`/`on`/`off`) are refused with `422` (`transcribe_enabled must be a boolean`). When the resolved value is `true` and no STT backend is configured, `POST /bots` answers **503** and says so (`The bot was not started: transcription is not set up on this server. …`). Set one for the deployment, or for yourself with [`PUT /user/transcription`](/api/settings#transcription-backend); that save is checked against the endpoint itself and answers `422` (`transcription_endpoint_rejected`) when it rejects the token, can't pay or has a wrong path, so a bot is never sent to an endpoint that was broken when it was saved. Set `false` for **capture-only** (bot may still join; no STT client is constructed).</ParamField>
 <ParamField body="recording_enabled" type="boolean">Whether this spawn should persist an **audio** recording (see [Recordings](/how-to/recordings) — there is no video recording path). Same resolution pattern as `transcribe_enabled` against env `RECORDING_ENABLED` (default `true` at the env resolver; the service default when callers omit it follows the request/env chain). Capture-only (`transcribe_enabled=false`) is **not** the same as recorded — recording is gated separately.</ParamField>
 
 ```bash POST /bots

@@ -7,8 +7,10 @@
  *
  * The monolith previously supplied these via ../../utils, ../../types,
  * ../../index and ./recording. Here they are reduced to: a logger, a tiny
- * config shape, and a Hooks object the embedder installs to observe state.
+ * config shape, a Hooks object the embedder installs to observe state, and the
+ * launch's join_policy (policy.ts, which imports only its own bounds table).
  */
+import { DEFAULT_JOIN_POLICY, normalizeJoinPolicy, type JoinPolicy } from "./policy";
 
 // ── Config: only the fields the join layer actually reads ──────────────
 export interface BotConfig {
@@ -54,6 +56,18 @@ const defaultHooks: Hooks = {
 };
 let hooks: Hooks = { ...defaultHooks };
 export function setHooks(h: Partial<Hooks>): void { hooks = { ...defaultHooks, ...h }; }
+
+// ── join_policy: every retry/wait/timeout, installed by the embedder ──
+// The module reads its numbers through joinPolicy() only (policy.ts holds the bounds and defaults).
+let policy: JoinPolicy = DEFAULT_JOIN_POLICY as JoinPolicy;
+/** Install the launch's policy (merged over the defaults); returns what was ignored and why. */
+export function setJoinPolicy(input: unknown): string[] {
+  const { policy: p, problems } = normalizeJoinPolicy(input);
+  policy = p;
+  for (const msg of problems) log(`⚠️ ${msg}`);
+  return problems;
+}
+export function joinPolicy(): JoinPolicy { return policy; }
 
 // ── The exact symbols the copied files import ──────────────────────────
 export async function callJoiningCallback(_botConfig: BotConfig): Promise<void> {

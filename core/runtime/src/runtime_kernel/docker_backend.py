@@ -221,8 +221,10 @@ class DockerBackend:
         runnable: Runnable,
         env: dict[str, str],
         resources: Optional[Resources] = None,
+        avoid_nodes: tuple[str, ...] = (),
+        test_room: bool = False,
     ) -> WorkloadHandle:
-        """``resources`` is accepted and NOT enforced here — the enforcement boundary is k8s-only,
+        """``avoid_nodes`` and ``test_room`` are accepted and ignored: this substrate is one host. ``resources`` is accepted and NOT enforced here — the enforcement boundary is k8s-only,
         and this backend claims no parity with it. Compose/Lite have no admission controller
         demanding a declared request+limit, and translating the intent into ``HostConfig.Memory``
         would introduce an OOM-kill ceiling on live meeting bots that run unbounded today: a
@@ -350,7 +352,7 @@ class DockerBackend:
             return None  # exists, but it is ANOTHER stack's container — not ours to touch
         return WorkloadHandle(id=workload_id, impl=name)
 
-    def list_workload_containers(self) -> list[dict]:
+    def list_workload_containers(self, workload_id: Optional[str] = None) -> list[dict]:
         """Discover the workload containers THIS backend spawned — running or exited — for boot
         re-adoption (the orphaned-live-bot fix): every ``start()`` stamps ``runtime.managed=true`` +
         ``runtime.workload_id``, so a label filter recovers them after the runtime process was
@@ -396,7 +398,7 @@ class DockerBackend:
                             break
         except Exception as e:  # noqa: BLE001 — discovery is a boot aid; it must never crash the boot
             logger.warning("workload container discovery failed: %s", e)
-        return list(found.values())
+        return [info for wid, info in found.items() if workload_id is None or wid == workload_id]
 
     def _adoptable(self, workload_id: str, c: dict) -> dict:
         """Shape one /containers/json entry as an adoption record for the kernel."""

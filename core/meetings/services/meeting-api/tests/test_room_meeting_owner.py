@@ -1,4 +1,4 @@
-"""A room's meeting has no personal owner (security gate 0.13.4, Low row "room bot owner").
+"""A room's meeting has no personal owner.
 
 A room's turn runs as its workspace principal, whose own account runs no bot, so the bot it asks for
 is keyed to the account that pays for the room (`bills_to`, D2): row, concurrency count and spend.
@@ -47,6 +47,25 @@ async def test_a_room_s_bot_never_reopens_the_payer_s_own_meeting():
     again = await request_bot(repo, runtime, user_id=PAYER, platform=PLAT, native_meeting_id=NID,
                               continue_meeting=True, **KW)
     assert again["id"] != room["id"]
+
+
+async def test_a_room_s_bot_never_gets_the_test_room_class_even_when_the_payer_is_the_test_room_account(monkeypatch):
+    """The test-room class follows the API key's own account only: a workspace principal's bot runs
+    under its payer's id, and that payer being the test-room account must not make it a test-room bot."""
+    monkeypatch.delenv("VEXA_BOT_RESOURCES_BY_PLATFORM", raising=False)
+    monkeypatch.setenv("VEXA_TEST_ROOM_USER_ID", str(PAYER))
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+    room = await request_bot(repo, runtime, user_id=PAYER, platform=PLAT, native_meeting_id=NID,
+                             workspace_id="ws_1", room_principal=ROOM, **KW)
+    assert "resourceClass" not in runtime.specs[-1]
+    # its respawn (the room's row, no room_principal passed) is not one either
+    repo.set_status(room["id"], "active")
+    await request_bot(repo, runtime, user_id=PAYER, platform=PLAT, native_meeting_id=NID,
+                      respawn_of=room, avoid_nodes=["lke100001-200002-0a1b2c3d0000"], **KW)
+    assert len(runtime.specs) == 2 and "resourceClass" not in runtime.specs[-1]
+    # the same account's own bot, asked with its own key, is
+    await request_bot(repo, runtime, user_id=PAYER, platform=PLAT, native_meeting_id="xyz-abcd-efg", **KW)
+    assert runtime.specs[-1]["resourceClass"] == "test_room_google_meet"
 
 
 def _h(uid, *workspaces):

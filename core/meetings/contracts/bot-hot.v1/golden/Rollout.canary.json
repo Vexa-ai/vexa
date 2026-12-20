@@ -1,0 +1,49 @@
+{
+  "schema": "bot-hot-rollout.v1",
+  "rev": 4,
+  "off": false,
+  "artifacts": {
+    "join-7": {
+      "kind": "join",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "api": 1,
+      "key": "bundles/0000000000000000000000000000000000000000000000000000000000000000.js",
+      "signature": "SIGNATURE_PLACEHOLDER",
+      "key_id": "hot-2026-12"
+    },
+    "capture-3": {
+      "kind": "capture",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "api": 1,
+      "key": "bundles/0000000000000000000000000000000000000000000000000000000000000000.js",
+      "signature": "SIGNATURE_PLACEHOLDER",
+      "key_id": "hot-2026-12"
+    }
+  },
+  "default": {
+    "join": "image",
+    "capture": "image"
+  },
+  "variants": [
+    {
+      "name": "join-7",
+      "join": "join-7",
+      "percent": 50,
+      "match": {
+        "test_rooms": true,
+        "platforms": [
+          "google_meet"
+        ]
+      }
+    }
+  ],
+  "test_rooms": [
+    {
+      "platform": "google_meet",
+      "native_meeting_id": "abc-defg-hij"
+    }
+  ],
+  "updated_at": "2026-12-15T20:00:00Z",
+  "updated_by": "publisher",
+  "note": "join-7 to the test room"
+}

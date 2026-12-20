@@ -147,7 +147,7 @@ async def upload_chunk(
         return others + [payload], (payload, transitioned_)
 
     try:
-        rec_payload, transitioned = await repo.mutate_recordings(meeting_id, _fold)
+        rec_payload, transitioned = await repo.mutate_recordings(meeting_id, _fold, by_bot=True)
     except _RecordingDeleted:
         await storage.delete(key)
         return _no_session(session_uid, is_final)

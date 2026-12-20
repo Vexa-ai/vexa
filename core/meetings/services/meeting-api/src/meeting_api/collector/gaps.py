@@ -12,6 +12,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
+from ..runtime_fault import safe_text
+
 
 def _epoch(iso: Any) -> Optional[float]:
     if isinstance(iso, datetime):
@@ -54,7 +56,7 @@ def render_gaps(raw: Any, meeting_start: Any) -> List[Dict[str, Any]]:
             "end": end,
             "absolute_start_time": g.get("absolute_start_time"),
             "absolute_end_time": g.get("absolute_end_time"),
-            "reason": g.get("reason") or "unspecified",
+            "reason": safe_text(g.get("reason")) or "unspecified",
         }
         if g.get("speaker"):
             item["speaker"] = g["speaker"]

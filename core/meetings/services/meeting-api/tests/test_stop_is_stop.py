@@ -26,6 +26,7 @@ loop. A fix that merely narrowed the window would still fail them at the later r
 """
 from __future__ import annotations
 
+import copy
 import httpx
 import pytest
 
@@ -192,9 +193,13 @@ class _StopRacingRepo(InMemoryMeetingRepo):
         await self._fire_stop("after_insert")
         return row
 
-    async def create_session(self, **kw):
-        await super().create_session(**kw)
-        await self._fire_stop("after_session")
+    async def get_meeting(self, meeting_id):
+        row = copy.deepcopy(await super().get_meeting(meeting_id))   # the fence's read, already taken
+        if self.at == "after_fence":
+            self.at = None                                           # the stop reads the row too
+            self.stop_response = await self._client.delete(
+                f"/bots/{PLATFORM}/{NATIVE}", headers={"x-user-id": str(USER)})
+        return row
 
     async def set_bot_container(self, **kw):
         row = await super().set_bot_container(**kw)
@@ -224,7 +229,7 @@ class _StopRacingRuntime(FakeRuntimeClient):
         # is that it does not survive. This is rev 193's exact interleaving: the stop could not see
         # a container id (not written yet), so only the spawn side can catch it.
         ("during_create", True),
-        ("after_session", True),
+        ("after_fence", True),
         # The container id is committed before the spawn reads the flag; the stop's own re-read sees
         # it too. Either side may do the teardown — the assertion is that one of them did.
         ("after_container", True),
@@ -447,4 +452,4 @@ async def test_f4_the_repo_refuses_the_reopen_too():
     repo = InMemoryMeetingRepo()
     stopped = await _seed_terminal(repo, data={"stop_requested": True})
     with pytest.raises(MeetingStopped):
-        await repo.reopen_meeting(meeting_id=stopped["id"])
+        await repo.reopen_meeting(meeting_id=stopped["id"], user_id=stopped["user_id"])
