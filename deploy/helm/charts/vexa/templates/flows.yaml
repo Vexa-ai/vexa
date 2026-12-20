@@ -35,6 +35,10 @@ stringData:
   VEXA_FLOWS_MAIL_RATE_WINDOW_S: {{ .Values.flows.mailRate.windowSeconds | quote }}
   # captured facts expire (finished reactions, quarantined mail): days after the run finished, 0 keeps all
   VEXA_FLOWS_FACT_RETENTION_DAYS: {{ .Values.flows.factRetentionDays | quote }}
+  {{- /* Milliseconds a schema transaction waits for a table lock; empty is the code default. */}}
+  {{- with .Values.flows.migrationLockTimeoutMs }}
+  VEXA_MIGRATION_LOCK_TIMEOUT_MS: {{ . | toString | quote }}
+  {{- end }}
   {{- /* The flows tier's remaining dials. Each is rendered only when set, so an empty value is the
   code default and flows.extraEnv (an explicit env entry, which wins over this envFrom) still
   overrides any of them. */}}

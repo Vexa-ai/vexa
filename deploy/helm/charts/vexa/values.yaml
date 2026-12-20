@@ -1504,6 +1504,9 @@ flows:
   # scratch, receipts and signals), a quarantined mail and an old mail turn are kept before the
   # flows-worker removes them; spent keyed schedules lose their payload. "0" keeps everything.
   factRetentionDays: "90"
+  # Milliseconds every schema transaction waits for a table lock before it fails and rolls back
+  # (VEXA_MIGRATION_LOCK_TIMEOUT_MS, an integer 1..10000). Empty: the code default, 5000.
+  migrationLockTimeoutMs: ""
   # A read-only key that opens GET /timeline for one named subject (VEXA_FLOWS_TIMELINE_KEY, rendered
   # into the flows Secret). Empty: only the operator key opens it.
   timelineKey: ""
