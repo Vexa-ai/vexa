@@ -176,6 +176,13 @@
    "targets": []
   },
   {
+   "key": "VEXA_BOT_LIMITS",
+   "class": "defaulted",
+   "default": "off",
+   "description": "the per-user bot cap switch: exactly 'on' makes /internal/validate and bot-context answer each user's max_concurrent_bots, or an operator's live raise above it (meeting-api enforces it, 429 at the cap); any other value, or unset, lifts the per-account cap for every account, except a cap of 0 or below (no bots), which still refuses, as does the admin account's 0.",
+   "targets": []
+  },
+  {
    "key": "LOG_LEVEL",
    "class": "defaulted",
    "default": "info",
@@ -377,6 +384,14 @@
   },
   {"key": "VEXA_FEATURES", "class": "defaulted", "default": "(empty — the release default: every switchable feature off)", "targets": ["compose", "helm", "lite"], "description": "the install's switched-on features (core/agent/control_plane/features.py rules). admin-api answers `public_profiles` only, and only when it is NAMED (`all` does not switch an explicit feature on): off, /user/profile*, /user/directory/*, /user/company-verification* and /internal/profiles/* refuse 403 `feature_disabled` (app/public_profile.py)"},
   {"key": "VEXA_DIRECTORY_READS_PER_MINUTE", "class": "defaulted", "default": "30", "targets": [], "description": "directory reads (search or one profile) one person may make a minute, per admin-api process; past it the door answers 429 (app/profile_doors.py)"},
-  {"key": "VEXA_DNS_RESOLVER", "class": "defaulted", "default": "(empty — the first nameserver in /etc/resolv.conf)", "targets": [], "description": "the DNS server the company-domain verification asks for the domain's TXT records (app/profile_doors.py)"}
+  {"key": "VEXA_DNS_RESOLVER", "class": "defaulted", "default": "(empty — the first nameserver in /etc/resolv.conf)", "targets": [], "description": "the DNS server the company-domain verification asks for the domain's TXT records (app/profile_doors.py)"},
+  {"key": "VEXA_BOT_ADMISSION_MODE", "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "off, shadow or on: whether meeting-api enforces bot admission instead of the fixed per-account cap; set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"},
+  {"key": "VEXA_BOT_ADMISSION_QUEUE", "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "off or on: whether a bot start over the admission ceiling waits in a queue instead of being refused; set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"},
+  {"key": "VEXA_BOT_ADMISSION_FLOOR", "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "the smallest admission ceiling of any account (unset: the account's own cap); set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"},
+  {"key": "VEXA_BOT_ADMISSION_PEAK_FACTOR", "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "the admission ceiling grows to this multiple of the account's peak concurrent bots; set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"},
+  {"key": "VEXA_BOT_ADMISSION_PEAK_WINDOW_DAYS", "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "how many days back the account's peak concurrent bots is read; set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"},
+  {"key": "VEXA_BOT_ADMISSION_BOOKING_MIN_LEAD_S", "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "a booked bot created at least this many seconds before its start is not counted against the ceiling; set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"},
+  {"key": "VEXA_BOT_ADMISSION_MAX_BOOKED_PER_SLOT", "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "booked bots of one account that may start in one slot; set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"},
+  {"key": "VEXA_BOT_ADMISSION_BOOKINGS_PER_HOUR", "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "booked bots one account may create per hour; set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"}
  ]
 }

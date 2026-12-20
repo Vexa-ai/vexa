@@ -40,6 +40,7 @@ from .. import obs
 from ..schema.models import APIToken, User
 from . import delegation_revocation as revocation
 from . import admin_account
+from . import bot_limits
 from . import public_profile
 from . import signin_allow
 from .db import get_db
@@ -108,7 +109,8 @@ class ValidatedIdentity(BaseModel):
     only when they apply."""
     user_id: int
     scopes: List[str]
-    max_concurrent: int
+    # the per-user bot cap; None when the bot limit switch is off (no cap: meeting-api runs no pre-check)
+    max_concurrent: Optional[int]
     email: str
     # THE admin test (signin_allow.is_admin) for an API key; always False for a worker's delegation.
     # The terminal's admin gate reads this and holds no list of its own.
@@ -149,6 +151,23 @@ class ValidatedIdentity(BaseModel):
     email_verified: bool = False
 
 
+def bot_limits_on() -> bool:
+    """The bot limit switch (VEXA_BOT_LIMITS, config.v1): exactly «on» enforces each user's
+    max_concurrent_bots; any other value, or unset, answers no cap. Off by default."""
+    return os.getenv("VEXA_BOT_LIMITS") == "on"
+
+
+def bot_cap(cap: Optional[int], *, is_account: bool = False, data: Any = None) -> Optional[int]:
+    """The cap to answer. The admin account's 0 always, and a cap of 0 or below always (no bots: a
+    guard, not a limit), whatever the switch says. Otherwise, with the switch on, the user's cap or an
+    operator's live raise above it (app/bot_limits.py), and None (no cap) with it off."""
+    if is_account:
+        return admin_account.MAX_CONCURRENT_BOTS
+    if cap is not None and cap <= 0:
+        return 0
+    return bot_limits.effective_cap(cap, data) if bot_limits_on() else None
+
+
 def identity_of(user: User, *, scopes: List[str], is_admin: bool) -> Dict[str, Any]:
     """The fields of a `ValidatedIdentity` for `user` — only the ones that apply."""
     data_blob = user.data if isinstance(user.data, dict) else {}
@@ -157,7 +176,7 @@ def identity_of(user: User, *, scopes: List[str], is_admin: bool) -> Dict[str, A
         "user_id": user.id,
         "scopes": scopes,
         # The admin account launches no bot, whatever its row says: 0 is meeting-api's "no bots".
-        "max_concurrent": admin_account.MAX_CONCURRENT_BOTS if is_account else user.max_concurrent_bots,
+        "max_concurrent": bot_cap(user.max_concurrent_bots, is_account=is_account, data=data_blob),
         "email": user.email,
         "is_admin": is_admin,
         "admin_account": is_account,
@@ -264,7 +283,9 @@ async def _validate_delegation(token: str, db: AsyncSession) -> Dict[str, Any]:
         # A ROOM'S BOTS ARE ITS PAYER'S (int-s1): meeting-api keys a principal's bot to `bills_to`,
         # so the concurrency cap it pre-checks is the payer's, never the principal account's 0.
         payer = (await db.execute(select(User).where(User.id == int(ws_row.bills_to)))).scalar_one_or_none()
-        resp["max_concurrent"] = int(payer.max_concurrent_bots) if payer is not None else 0
+        # No payer row: 0, no bots (fail closed), whatever the switch says.
+        resp["max_concurrent"] = (bot_cap(int(payer.max_concurrent_bots), data=payer.data)
+                                  if payer is not None else 0)
     if claims.get("target"):
         resp["delegation"]["target"] = str(claims["target"])
     # THE SESSION, from inside the signature (Vexa-ai/vexa#1783): the unit agent-api minted the token

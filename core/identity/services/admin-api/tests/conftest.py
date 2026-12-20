@@ -146,3 +146,10 @@ def revocation_store(monkeypatch):
     store = FakeRevocationStore()
     monkeypatch.setattr(delegation_revocation, "_client", store)
     return store
+
+
+@pytest.fixture(autouse=True)
+def bot_limits_on(monkeypatch):
+    """Suites run with the bot limit switch on, as production does, so every cap they read is the
+    user's own; test_bot_limits_switch.py sets it off or unset itself to test the other side."""
+    monkeypatch.setenv("VEXA_BOT_LIMITS", "on")

@@ -42,6 +42,7 @@ from .. import obs
 from .db import get_db
 from . import events as events_mod
 from . import person_settings as person_settings_mod
+from . import bot_limits
 from . import notification_policy as notification_policy_mod
 from . import person_doors as person_doors_mod
 from . import workspace_registry as workspace_registry_mod
@@ -51,6 +52,7 @@ from . import profile_doors as profile_doors_mod
 from . import orgs as orgs_mod
 from . import claim_code
 from . import admin_account
+from . import bot_admission as bot_admission_mod
 from . import signin_allow
 from . import signin_wire
 from . import platform_settings as platform_settings_mod
@@ -782,6 +784,49 @@ def create_app() -> FastAPI:
         await db.refresh(user)
         return UserResponse.model_validate(user)
 
+    @app.put("/admin/users/{user_id}/bot-limits/raise", response_model=UserResponse,
+             dependencies=[Depends(verify_admin_token)])
+    async def raise_bot_cap(user_id: int, asked: bot_limits.RaiseRequest, db: AsyncSession = Depends(get_db)):
+        """RAISE this account's concurrent-bot cap until a given time (app/bot_limits.py). Admin credential
+        only. Refused for a blocked account (own cap 0) or the admin account (409), and for a max at or below
+        the account's own cap (422). Replaces any raise the account holds. It ends by itself at ``until``."""
+        from sqlalchemy.orm import attributes
+
+        user = (await db.execute(select(User).where(User.id == user_id).with_for_update())).scalar_one_or_none()
+        if not user:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, detail="User not found")
+        own = int(user.max_concurrent_bots or 0)
+        data = user.data if isinstance(user.data, dict) else {}
+        if own <= 0 or admin_account.is_admin_account(user.email, data):
+            raise HTTPException(status.HTTP_409_CONFLICT,
+                                detail="a blocked account (cap 0) or the admin account is never raised")
+        if asked.max_concurrent_bots <= own:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+                                detail=f"a raise must be above the account's own cap ({own})")
+        user.data = bot_limits.with_raise(data, asked)
+        attributes.flag_modified(user, "data")
+        await db.commit()
+        await db.refresh(user)
+        logger.info("bot cap raised: user=%s from=%s to=%s until=%s set_by=%r reason=%r",
+                    user_id, own, asked.max_concurrent_bots, asked.until, asked.set_by, asked.reason)
+        return UserResponse.model_validate(user)
+
+    @app.delete("/admin/users/{user_id}/bot-limits/raise", response_model=UserResponse,
+                dependencies=[Depends(verify_admin_token)])
+    async def clear_bot_cap_raise(user_id: int, db: AsyncSession = Depends(get_db)):
+        """END this account's raise now; its own cap holds again. Admin credential only."""
+        from sqlalchemy.orm import attributes
+
+        user = (await db.execute(select(User).where(User.id == user_id).with_for_update())).scalar_one_or_none()
+        if not user:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, detail="User not found")
+        user.data = bot_limits.without_raise(user.data)
+        attributes.flag_modified(user, "data")
+        await db.commit()
+        await db.refresh(user)
+        logger.info("bot cap raise cleared: user=%s", user_id)
+        return UserResponse.model_validate(user)
+
     @app.put("/admin/users/{user_id}/models", dependencies=[Depends(verify_admin_token)])
     async def set_user_models_as_admin(user_id: int, update: ModelPrefsUpdate,
                                        db: AsyncSession = Depends(get_db)):
@@ -975,6 +1020,10 @@ def create_app() -> FastAPI:
         # every /admin/users read, so no stored credential (webhook secret, model key, transcription
         # token, calendar feed URL) is in it.
         record = UserResponse.model_validate(user).model_dump(mode="json")
+        # An operator's bot cap raise (who set it, why) is the operator's record, not the person's: it is
+        # read on /admin/users only (app/bot_limits.py).
+        if isinstance(record.get("data"), dict):
+            record["data"].pop(bot_limits.KEY, None)
         return {**record, **_webhook_view(user.data if isinstance(user.data, dict) else {})}
 
     @app.get("/user/webhook")
@@ -1891,9 +1940,10 @@ def create_app() -> FastAPI:
         data = user.data if isinstance(user.data, dict) else {}
         resp: dict = {
             # The admin account launches no bot, whatever its row says (app/admin_account.py).
-            "max_concurrent": (admin_account.MAX_CONCURRENT_BOTS
-                               if admin_account.is_admin_account(user.email, data)
-                               else user.max_concurrent_bots),
+            # With the bot limit switch off: None, no cap (validate.bot_cap).
+            "max_concurrent": validate_mod.bot_cap(
+                user.max_concurrent_bots, is_account=admin_account.is_admin_account(user.email, data),
+                data=data),
             "bot_name": data.get("calendar_bot_name") or "Vexa",
             # The owner's auto-join block list, enforced by meeting-api's sweep. Always stated, so
             # the sweep never has to tell "no list" from "an older identity".
@@ -1906,6 +1956,9 @@ def create_app() -> FastAPI:
         resp["capture_signal"] = _resolve_capture_signal(
             data, await read_platform_setting("diagnostics", db)
         )
+        # The account's bot limits (bot-limits.v1): always stated, so meetings can tell an identity
+        # that has none from one too old to send them. Admission comes from the environment only.
+        resp[bot_admission_mod.KEY] = bot_admission_mod.resolve(user)
         if data.get("webhook_url"):
             resp["webhook_url"] = data["webhook_url"]
             if data.get("webhook_secret"):
