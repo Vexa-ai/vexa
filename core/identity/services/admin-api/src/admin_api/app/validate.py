@@ -280,7 +280,7 @@ async def _validate_delegation(token: str, db: AsyncSession) -> Dict[str, Any]:
         resp["delegation"]["principal_workspace"] = ws_row.workspace_id
         resp["delegation"]["on_behalf_of"] = principal["on_behalf_of"]
         resp["delegation"]["bills_to"] = int(ws_row.bills_to)
-        # A ROOM'S BOTS ARE ITS PAYER'S (int-s1): meeting-api keys a principal's bot to `bills_to`,
+        # A ROOM'S BOTS ARE ITS PAYER'S: meeting-api keys a principal's bot to `bills_to`,
         # so the concurrency cap it pre-checks is the payer's, never the principal account's 0.
         payer = (await db.execute(select(User).where(User.id == int(ws_row.bills_to)))).scalar_one_or_none()
         # No payer row: 0, no bots (fail closed), whatever the switch says.

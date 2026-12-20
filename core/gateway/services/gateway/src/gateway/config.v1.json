@@ -84,9 +84,7 @@
       "class": "capability",
       "capability": "account_domain",
       "description": "The hosted webapp's base URL for the account door; the edge fronts /account/* onto its /api/internal/gateway/account/* (routes.v1 `forward`). UNSET MEANS NO ACCOUNT DOOR (every self-hosted deployment): no /account/* route is registered and a request there is 404.",
-      "targets": [
-        "helm"
-      ]
+      "targets": []
     },
     {
       "key": "VEXA_FLOWS_SERVICE_KEY",
@@ -315,6 +313,13 @@
       "targets": [
         "compose"
       ]
+    },
+    {
+      "key": "VEXA_VNC_TICKET_ORIGINS",
+      "class": "defaulted",
+      "default": "",
+      "description": "Comma-separated page origins (exact match) allowed to open a bot-account sign-in session's live view (/bot-accounts/sessions/{id}/vnc) with a one-use view ticket. Unset or empty admits no ticket, so the view needs an API key.",
+      "targets": []
     },
     {
       "key": "GUARD_REDIS_PREFIX",

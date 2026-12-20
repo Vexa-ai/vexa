@@ -1,7 +1,7 @@
 """THE ADMIN ACCOUNT — the one identity that controls the company layer, `_global`.
 
-Product decision: *"let's change so that admin is a special account that has global only
-and this being the only one that has control to global"*.
+Design: the admin is a special account. It alone controls `_global`, and controlling `_global` is
+all it does.
 
 WHAT IT IS. A dedicated account, not a person's everyday one. It is the only identity that writes
 `_global` (files, flows, `POLICIES.md`, its reset), and it does nothing else: no desk, no shared

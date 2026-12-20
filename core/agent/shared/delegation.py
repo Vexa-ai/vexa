@@ -36,14 +36,14 @@ DERIVED from ``unit.v1.trigger`` (``message`` ⇒ human; ``scheduled``/``event``
 autonomous) — the same field the contract uses to derive input-trust, so the two trust axes cannot
 drift apart.
 
-SHARED IS THE OTHER AXIS (ADR-0048 decision 4). ``scope.shared`` is present, and true, when the turn
+SHARED IS THE OTHER AXIS. ``scope.shared`` is present, and true, when the turn
 answers into a conversation other people read. The regime still says whether a person is in the loop;
 ``shared`` says the answer is not that person's alone, so the services refuse every person-wide read
 (mail, calendar, any other connection, the person's meetings, transcripts and recordings) to such a
 token: only what every reader can read may reach the answer. Absent on every other token, which is
 therefore byte-identical to the one it has always been.
 
-A WORKSPACE PRINCIPAL (D2, 0.13.4). A room's turn runs as its workspace's agent, not as any
+A WORKSPACE PRINCIPAL (0.13.4). A room's turn runs as its workspace's agent, not as any
 person. identity keeps a numeric principal of kind ``workspace`` per workspace (admin-api
 ``principals``: its id is a dedicated account row that owns nothing of any person's, and it names the
 account it ``bills_to``). The token's ``sub`` is that id — an ordinary numeric subject, so every
@@ -55,7 +55,7 @@ anything else, and refuses the three claims on a person's token. identity checks
 its table (kind, workspace, status) and answers the payer as ``delegation.bills_to``. A verifier
 that predates the kind answers the principal's own account, which owns nothing a person owns.
 
-GRANTS ARE A ROUTINE'S DELEGATED AUTHORITY (flows phase 0, founder 2026-10-14). A routine runs with
+GRANTS ARE A ROUTINE'S DELEGATED AUTHORITY. A routine runs with
 nobody in the loop, so the services refuse it every verb that needs a person (``human_session_required``).
 A routine a person made to do one such thing ("send a bot to this meeting at 12:13") could therefore
 never do it. ``scope.grants`` names, from :data:`UNATTENDED_GRANTS` only, the verbs the person granted
@@ -243,7 +243,7 @@ def is_cross_org(scope: object) -> bool:
     return isinstance(scope, dict) and scope.get("audience") == AUDIENCE_CROSS_ORG
 
 
-#: The one non-person principal kind a token can name (D2).
+#: The one non-person principal kind a token can name.
 PRINCIPAL_KIND_WORKSPACE = "workspace"
 
 
@@ -315,7 +315,7 @@ def mint_delegation(
     minted only for an ``autonomous`` turn and only together — a grant with no routine, or on a turn
     a person is watching, raises ``ValueError``. Omitted when there are none.
 
-    ``principal_kind="workspace"`` makes ``subject`` a WORKSPACE principal's numeric id (D2): it
+    ``principal_kind="workspace"`` makes ``subject`` a WORKSPACE principal's numeric id: it
     needs ``principal_workspace`` and ``on_behalf_of`` (a person), ``shared``, an explicit ceiling
     and no grants. Either of those two fields without the kind raises."""
     if not secret:
@@ -348,7 +348,7 @@ def mint_delegation(
     if shared:
         scope["shared"] = True
     if audience:
-        # WHO READS THE ANSWER, BEYOND "OTHER PEOPLE" (rooms, 2026-10-16): ``cross_org`` when some
+        # WHO READS THE ANSWER, BEYOND "OTHER PEOPLE" (rooms): ``cross_org`` when some
         # of them are outside the org whose CRM the turn reads. A narrowing, so it is part of the
         # ceiling; only beside ``shared`` (a private turn has one reader, from its own org).
         if audience != AUDIENCE_CROSS_ORG:

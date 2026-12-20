@@ -1,4 +1,5 @@
-"""PUBLIC PROFILE — what a person declares about themselves for everyone ("the only cross-org layer is what an entity declares about itself").
+"""PUBLIC PROFILE — what a person declares about themselves for everyone. It is the only layer
+visible across orgs: what an entity declares about itself.
 
 IDENTITY IS THE ONE WRITER. The profile lives in the person's own row (``users.data["public_profile"]``)
 and only the person changes it, field by field:

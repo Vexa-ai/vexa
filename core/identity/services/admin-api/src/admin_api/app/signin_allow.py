@@ -293,7 +293,7 @@ def decide(email, *, user_exists: bool, is_admin: bool, admin_claimed: bool,
         return True, WHY_EXISTING_USER
     if matches(e, allow):
         return True, WHY_ALLOW_LIST
-    # AN INVITE IS A WAY IN ("the seeded default is invite").
+    # AN INVITE IS A WAY IN (a new deployment admits invited addresses by default).
     # `invited` is the terminal's join POST, made only after agent-api spent the sign-in half of an
     # invite this deployment MAILED to this exact address — the mailbox is proven and a member of a
     # workspace asked for this person. The operator can close it (`VEXA_SIGNIN_INVITES_ADMIT=0`).

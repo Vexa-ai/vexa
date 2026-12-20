@@ -4,7 +4,7 @@ terminal's ``clients/terminal/src/surfaces/meetingId.ts`` (same id formats, same
 Used by ``POST /meetings`` / ``PATCH /meetings/{id}`` (a planned meeting created from a pasted
 link) and by ``calendar_sync`` (extracting the joinable link out of an ICS event's LOCATION /
 DESCRIPTION). Pure string logic — no I/O, no framework imports; the one config read is
-``VEXA_JITSI_HOSTS`` (P14, declared in config.v1.json), consulted per call so tests and
+``VEXA_JITSI_HOSTS`` (declared in config.v1.json), consulted per call so tests and
 reloads see the live env.
 
 Id formats (mirrors the dashboard join-form):

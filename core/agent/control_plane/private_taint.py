@@ -20,7 +20,7 @@ commit body (`llm/private_writes.py`). A held write is refused (409 ``private_so
 with a typed fault, a short confirmation code, the surface and who else reads it; its content is
 kept ENCRYPTED in agent-api (`held_store.py`), off every desk mount, for the person's share card.
 
-HELD ONLY FOR WHAT IT CARRIES (frictions 1+2, 2026-10-16, merged onto D6 at int-s1). A read whose
+HELD ONLY FOR WHAT IT CARRIES. A read whose
 answer agent-api served itself (the connection routes) is also FINGERPRINTED
 (``shared/private_fingerprint.py``: digests of its identifiers and runs of words, never the text),
 persisted beside the mark. A write whose ``content`` is known is then held only when what it ADDS
@@ -470,7 +470,7 @@ def refusal(*, code: str, workspace: str, path: str, readers: list[str], found, 
             surface: str = "page", kept: Optional[bool] = None, carried: Optional[list] = None) -> dict:
     who = ", ".join(sorted(readers)[:5]) + (" and others" if len(readers) > 5 else "")
     kinds = ", ".join(sorted(found))
-    # the workspace by its NAME in what the agent says (founder 2026-10-16: it said a slug)
+    # the workspace by its NAME in what the agent says (it once said a slug)
     name = str(name or "").strip() or workspace
     where = _SURFACE_WORDS.get(surface, "{path}").format(path=path, name=name)
     unverifiable = UNVERIFIABLE in set(found)

@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Admin-api (v0.12 P4) — the identity service: user/token CRUD + /internal/validate (the gateway's
+# Admin-api — the identity service: user/token CRUD + /internal/validate (the gateway's
 # authz oracle). Runs ensure_schema() on startup to converge the identity + meeting tables.
 # Build context: identity/services/admin-api (pyproject.toml + uv.lock + src/).
 FROM python:3.12-slim@sha256:05cda9777409a9c3ffddd94a4c476b79f0769a0b4857f0c7ed9226b6800b0d6f
