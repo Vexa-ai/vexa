@@ -1,4 +1,4 @@
-"""idp_tokens.py — a sign-in's ID token, verified by identity itself (Vexa-ai/vexa#1783, UI 15g).
+"""idp_tokens.py — a sign-in's ID token, verified by identity itself (Vexa-ai/vexa#1783).
 
 WHY IDENTITY VERIFIES. A person's provider photo is read from their sign-in's `picture` claim. If the
 address came as a parameter, anyone holding INTERNAL_API_SECRET could put any picture on anybody.

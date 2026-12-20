@@ -1,4 +1,4 @@
-"""person_photos.py — a person's photo, kept by identity, the one writer (Vexa-ai/vexa#1783, UI 15g).
+"""person_photos.py — a person's photo, kept by identity, the one writer (Vexa-ai/vexa#1783).
 
 WHERE A PERSON'S FACE COMES FROM, in order, and nowhere else:
 
