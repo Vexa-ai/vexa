@@ -5,11 +5,11 @@ existing per-user rate limiter (``ratelimit.py``): per-IP rate limiting, auto-IP
 and optional IP/geo/cloud blocking (all env-driven, default off).
 
 Two things are intentionally disabled here and handled by Vexa's own middleware
-instead (or, on the 0.12 carve, NOT yet shipped — the rulings stay so a future
+instead (or, on the 0.12 carve, NOT yet shipped — the settings stay so a future
 addition can't double up), to avoid duplicates / conflicting headers:
 
 * CORS — Vexa already runs ``CORSMiddleware`` on the 0.10.x gateway. The 0.12 carve
-  ships NEITHER CORS nor security-headers today, but the rulings are kept OFF so a
+  ships NEITHER CORS nor security-headers today, but the settings are kept OFF so a
   future addition at this edge can't double up (guard OFF + a new CORS layer ON, not
   both ON).
 * Security headers — Vexa's ``SecurityHeadersMiddleware`` (0.10.x) carries Vexa-specific
@@ -306,7 +306,7 @@ def resolve_ws_client_ip(ws: WebSocket, config: SecurityConfig) -> str:
 
     When the TCP peer is NOT a trusted proxy, the XFF header is ignored and the
     peer IP is used — so a spoofed XFF from an untrusted source does NOT rotate
-    the rate-limit/ban budget (the A4 spoofed-XFF sub-case).
+    the rate-limit/ban budget (the spoofed-XFF sub-case).
 
     When the peer IS a trusted proxy, the client IP is taken from the
     ``X-Forwarded-For`` chain at depth ``config.trusted_proxy_depth`` counting

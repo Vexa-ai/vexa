@@ -1,4 +1,4 @@
-"""Per-user request rate limiting (WS-6) — the gateway edge's DoS guard.
+"""Per-user request rate limiting — the gateway edge's DoS guard.
 
 A valid API key could otherwise fire UNLIMITED REST requests; the only prior cap was
 ``max_concurrent_bots`` (a resource cap on active bots, NOT a request-rate cap). This is a per-user

@@ -119,9 +119,9 @@ async def run_multiplex(ws: WebSocket, authorizer: Authorizer, redis: RedisBus, 
                         route_scopes: "dict | None" = None) -> None:
     """The ``/ws`` control loop + fan-in, carved verbatim from main.websocket_multiplex.
 
-    PUBLIC (P2 follow-up): the conformance ws-harness drives this directly to exercise the SHIPPED
+    PUBLIC: the conformance ws-harness drives this directly to exercise the SHIPPED
     multiplex against its fakes — exposed on the front door (``gateway.run_multiplex``) so the
-    harness no longer reaches for a private (the P1-flagged smell).
+    harness no longer reaches for a private (a smell).
 
     guard (PRE-accept, opt-in) → accept → authenticate (missing key → error + close 4401; a key in
       the URL is still taken, deprecated, and logged) →

@@ -1,4 +1,4 @@
-"""sessions.py — the `session` credential class (PRD 0.13.4 D13; MIGRATION-0010).
+"""sessions.py — the `session` credential class (MIGRATION-0010).
 
 A signed-in browser and a self-serve API key used to be the same row: the terminal's sign-in minted
 an ordinary `bot,tx,browser` key through `/admin/users/{id}/tokens`, exactly what `/api/tokens`
@@ -98,7 +98,7 @@ def build_router() -> APIRouter:
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail="User not found")
         from . import principals as principals_mod  # noqa: PLC0415
         if principals_mod.is_principal_account(user):
-            # A workspace principal (D2) never signs in: nobody is at its keyboard.
+            # A workspace principal never signs in: nobody is at its keyboard.
             raise HTTPException(status.HTTP_403_FORBIDDEN,
                                 detail="a workspace principal holds no session")
         lifetime = min(body.expires_in, SESSION_LIFETIME_SECONDS) if body.expires_in else SESSION_LIFETIME_SECONDS

@@ -4,7 +4,7 @@ These are the wiring used when the gateway runs for real: an ``httpx.AsyncClient
 admin-api token-validation hop, the meeting-api forward, and the ``/ws`` subscribe-authorization
 hop; a ``redis.asyncio`` client for the ``/ws`` fan-in.
 
-v0.12 P2 folded the transcription-collector INTO meeting-api (one modular monolith), so both the
+v0.12 folded the transcription-collector INTO meeting-api (one modular monolith), so both the
 proxy forward AND the ``/ws/authorize-subscribe`` hop target meeting-api — there is no longer a
 separate collector URL.
 
@@ -92,7 +92,7 @@ class AdminApiAuthorizer:
 
     ``resolve`` POSTs ``/internal/validate`` to admin-api (carrying ``X-Internal-Secret`` when
     configured, the delegation declaration, and the request trace_id); ``authorize_subscribe`` POSTs
-    ``/ws/authorize-subscribe`` to meeting-api (which now hosts the folded-in collector, P2) with
+    ``/ws/authorize-subscribe`` to meeting-api (which now hosts the folded-in collector) with
     the resolved user identity.
     """
 
@@ -213,7 +213,7 @@ def build_auth_and_downstream(admin_api_url: str, meeting_api_url: str, *, ident
     pools, and return ``(authorizer, downstream)``. This is the load-bearing decision the whole fix
     turns on — extracted here so it is unit-testable WITHOUT redis (build_production_app needs redis;
     this does not). Reverting to a single shared client (the pre-#495 bug) means editing this one
-    function, which turns ``test_build_wires_separate_pools`` RED — the genuine A1 negative control.
+    function, which turns ``test_build_wires_separate_pools`` RED — the genuine negative control.
 
     The single shared pool was the root cause: long forwards to a slow meeting-api (timeout up to
     30s) saturated the pool's 10 connections, so the ~5ms admin-api validation POST queued, timed
@@ -255,7 +255,7 @@ def build_production_app(
     Lazy-imports ``httpx`` and ``redis`` so the package can be imported (and unit-tested with
     fakes) without those runtime deps installed in the test venv.
 
-    v0.12 P2: there is ONE downstream control plane — meeting-api (it hosts the folded-in
+    Since v0.12 there is ONE downstream control plane — meeting-api (it hosts the folded-in
     collector). Both the proxy forward and the ``/ws/authorize-subscribe`` hop target it.
     """
     import redis.asyncio as aioredis
@@ -273,13 +273,13 @@ def build_production_app(
 
     admin_api_url = admin_api_url or os.getenv("ADMIN_API_URL", "http://admin-api:8001")
     meeting_api_url = meeting_api_url or os.getenv("MEETING_API_URL", "http://meeting-api:8080")
-    # THE AGENT DOMAIN'S PRESENCE SIGNAL (PRD decisions 40.6 + 40.7). Unset means the deployment
+    # THE AGENT DOMAIN'S PRESENCE SIGNAL. Unset means the deployment
     # does not run agents — the `no-agents` product — and the edge then registers no `/agent/*`
     # route and loads no `core/agent/routes.v1.json`, so a request there is a 404. A URL default
     # here would assert the domain exists and make absence unsayable, which is the same defect a
     # host-port default has one layer down. Every shipped deployment names it: compose, helm, lite.
     agent_api_url = os.getenv("AGENT_API_URL", "")
-    # The optional CRM (ADR-0047): fronted under /crm/* only where its door is named.
+    # The optional CRM: fronted under /crm/* only where its door is named.
     crm_api_url = os.getenv("CRM_API_URL", "")
     # The optional hosted account door: fronted under /account/* only where the webapp is named.
     account_api_url = os.getenv("ACCOUNT_API_URL", "")
@@ -307,17 +307,17 @@ def build_production_app(
         downstream,
         redis_client,
         meeting_api_url=meeting_api_url,
-        agent_api_url=agent_api_url,  # P20·Stage 2: the agent control plane fronted under /api/*
-        crm_api_url=crm_api_url,      # ADR-0047: the record page's read, history and review
+        agent_api_url=agent_api_url,  # the agent control plane fronted under /api/*
+        crm_api_url=crm_api_url,      # the optional CRM: the record page's read, history and review
         account_api_url=account_api_url,  # the hosted account door (core/account/routes.v1.json)
         admin_api_url=admin_api_url,  # /user/webhook self-serve proxies to identity (admin-api)
         mcp_url=mcp_url,              # #795: the MCP streamable-HTTP front door under /mcp
         # gateway-identity.v1: the resolved identity is signed onto every forward with the key loaded
         # above, so this is never None in production.
         identity_key=identity_key,
-        # D6: the privacy mark — a worker's session marked from the label on every private read.
+        # the privacy mark — a worker's session marked from the label on every private read.
         taint_marker=_TaintMarker(redis_client),
-        rate_limiter=_rate_limiter_from_env(),  # WS-6: per-user DoS guard (generous defaults; env-tunable)
+        rate_limiter=_rate_limiter_from_env(),  # per-user DoS guard (generous defaults; env-tunable)
     )
 
     # --- fastapi-guard: per-IP rate limiting, IP allow/deny + auto-ban (edge_guard.py) ---
@@ -376,7 +376,7 @@ class WebsocketsDialer:
         return _cm()
 
 
-# ── ASGI entrypoint (P4) ─────────────────────────────────────────────────────────────────────
+# ── ASGI entrypoint ─────────────────────────────────────────────────────────────────────
 # ``uvicorn gateway.adapters:app`` (the compose CMD) resolves this. Exposed LAZILY via PEP 562 so
 # merely importing this module never constructs the production app (which needs httpx + redis — the
 # latter is NOT in the offline gate venv). uvicorn touches ``adapters.app`` at startup → the app is

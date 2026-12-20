@@ -1,6 +1,6 @@
 """``create_app(authorizer, downstream, redis, ...) -> FastAPI`` — the PRODUCTION gateway.
 
-This is the single source of the proxy + multiplex logic for the v0.12 gateway lane. Its
+This is the single source of the proxy + multiplex logic for the v0.12 gateway. Its
 behavior is the v0.12 carve of the deployed ``services/api-gateway/main.py``:
 
   * the ``forward_request`` auth middleware — ``x-api-key`` resolved via the ``Authorizer``
@@ -93,7 +93,7 @@ def _auth_unavailable_response(exc: Exception, *, span: str) -> Response:
     )
 
 # --- the scope model -------------------------------------------------------------------------
-# ONE KEY DOES EVERYTHING ITS OWNER MAY DO (#1922, the founder's one_key_scope ruling). Every
+# ONE KEY DOES EVERYTHING ITS OWNER MAY DO (#1922, one_key_scope). Every
 # scoped row in every domain manifest declares exactly ["bot","tx"] (test_route_manifests.py guards
 # it), so `bot` and `tx` are the same capability: any key holding either one sends bots and reads,
 # streams and deletes the meetings, transcripts and recordings its user owns or sees through a
@@ -101,12 +101,12 @@ def _auth_unavailable_response(exc: Exception, *, span: str) -> Response:
 #   browser   grants NO gateway route. This edge serves no browser-tool surface, so a browser-only
 #             key can authenticate (GET /auth/me) and do nothing else — the one key the scope gate
 #             still refuses.
-# ── THE TABLE IS ASSEMBLED, NOT WRITTEN HERE (PRD decisions 40.5 + 40.7) ─────────────────────
+# ── THE TABLE IS ASSEMBLED, NOT WRITTEN HERE ─────────────────────
 #
 # This used to be a 92-line literal holding all 69 rows, seven of them the agent domain's. That
-# made the EDGE the place a domain's route list was written down, which 40.5 forbids in as many
+# made the EDGE the place a domain's route list was written down, which the composition rule forbids in as many
 # words — *"the gateway still owns nothing: it composes, strips authority, re-stamps, forwards"* —
-# and which 40.7 makes concretely wrong rather than untidy: agents are OPTIONAL, and a table that
+# and which optional domains make concretely wrong rather than untidy: agents are OPTIONAL, and a table that
 # names `/agent/*` unconditionally cannot describe a deployment that has none.
 #
 # Each domain now declares its own routes and their scopes in a `routes.v1.json` beside its
@@ -167,16 +167,16 @@ def undeclared_routes(app: FastAPI, table=None, unscoped=None) -> List[Tuple[str
 #: held equal to it by tests/test_meeting_paths.py. A handler types its `platform` with it, so any
 #: other value is refused with the 422 api.v1 declares for these routes, before the caller is
 #: authorized and before anything is forwarded.
-#: A bot account's or sign-in session's id (ADR-0049): 32 lowercase hex, else the 422 before any forward.
+#: A bot account's or sign-in session's id: 32 lowercase hex, else the 422 before any forward.
 _HEX32 = r"^[a-f0-9]{32}$"
 
 MeetingPlatform = Literal["google_meet", "zoom", "teams", "jitsi", "browser_session", "voice_note", "vexa_call"]
 
 # Default sentinel base URL. The DownstreamClient (real httpx or the fake ASGI transport) resolves
-# it; what matters is the PATH the gateway forwards to (verbatim from the route). v0.12 P2 folded
+# it; what matters is the PATH the gateway forwards to (verbatim from the route). v0.12 folded
 # the transcription-collector INTO meeting-api (one modular monolith), so /transcripts + /meetings
 # now forward to the SAME target as /bots — the standalone collector URL is gone.
-# A SERVICE BEING REPLACED IS NOT A FAILED REQUEST (Vexa-ai/vexa#1783, friction 2026-10-14).
+# A SERVICE BEING REPLACED IS NOT A FAILED REQUEST (Vexa-ai/vexa#1783).
 # A deploy recreates a service's container; for those seconds no connection opens and the buffered
 # forward used to answer 502 at once — a person's `workspace_remove` failed twice while agent-api
 # was swapped. A connect that never opened SENT NOTHING, so trying again is safe for every method:
@@ -191,7 +191,7 @@ async def _retry_sleep(seconds: float) -> None:
     await asyncio.sleep(seconds)
 
 
-#: WHICH HOP FAILED, said in the body (Vexa-ai/vexa#1783, frictions 2026-10-13). A connection test
+#: WHICH HOP FAILED, said in the body (Vexa-ai/vexa#1783). A connection test
 #: answered a bare `upstream timeout` and nobody could tell whether Vexa, the credential broker or
 #: the connected service was slow. `detail` stays as it was (clients and docs read it); beside it the
 #: hop, that the service is Vexa's own, and a sentence a tool result renders first.
@@ -216,7 +216,7 @@ def _upstream_fault(url: str, exc: Optional[Exception]) -> Response:
 _DEFAULT_MEETING_API_URL = "http://meeting-api"
 # The AGENT control plane (agent-api): chat · sessions · routines · workspace · models · history.
 # The gateway fronts it under /api/* so the SAME edge resolves the key → user and injects X-User-Id;
-# agent-api (Stage 1) derives its `subject` from that header (never from the client). Sentinel base —
+# agent-api derives its `subject` from that header (never from the client). Sentinel base —
 # the DownstreamClient resolves it; what matters is the /api/<path> the gateway forwards verbatim.
 _DEFAULT_AGENT_API_URL = "http://agent-api"
 # The identity control plane (admin-api): the self-serve /user/webhook config lives there
@@ -309,7 +309,7 @@ def _required_scopes(request: Request, table=None) -> Optional[FrozenSet[str]]:
     return (ROUTE_SCOPES if table is None else table).get(key) if key else None
 
 
-# ── the authority-header strip (F95) ─────────────────────────────────────────────
+# ── the authority-header strip ─────────────────────────────────────────────
 # Downstream services trust a small vocabulary of headers as AUTHORITY: ``x-user-*`` is the identity
 # the gateway resolved from the api-key, ``x-vexa-identity`` is the signature that makes it believable
 # (gateway-identity.v1 — agent-api and meeting-api refuse an ``x-user-*`` header without it),
@@ -367,7 +367,7 @@ def create_app(
 
     ``authorizer``  — resolves ``x-api-key`` → user/scopes (admin-api ``/internal/validate``).
     ``downstream``  — forwards proxied HTTP requests to meeting-api (the unified control plane:
-                      /bots + /transcripts + /meetings + /recordings all live there now, P2).
+                      /bots + /transcripts + /meetings + /recordings all live there now).
     ``redis``       — pub/sub bus for the ``/ws`` fan-in.
     ``identity_key`` — the Ed25519 PRIVATE key that signs the resolved identity onto every forward
                       (gateway-identity.v1, ``X-Vexa-Identity``). The gateway is its only holder. The
@@ -384,14 +384,14 @@ def create_app(
     ``vnc_ticket_origins`` — the page origins a view ticket is admitted from (comma-separated, exact);
                       ``None`` reads ``VEXA_VNC_TICKET_ORIGINS``; empty admits no ticket.
     """
-    # M7: a credential in a query string (`/ws?api_key=…`, refused) never reaches a log line.
+    # a credential in a query string (`/ws?api_key=…`, refused) never reaches a log line.
     from . import log_scrub as _log_scrub  # noqa: PLC0415
     _log_scrub.install()
-    # ── WHICH DOMAINS THIS DEPLOYMENT FRONTS (PRD decisions 40.6 + 40.7) ─────────────────────
+    # ── WHICH DOMAINS THIS DEPLOYMENT FRONTS ─────────────────────
     #
     # Presence is a CONFIGURATION FACT — whether the deployment named the door — never a probe. A
     # probe makes "agent-api is restarting" and "there is no agent-api" the same answer, and the
-    # second is a shipped product: `no-agents` is gateway + meetings + flows + identity (40.6).
+    # second is a shipped product: `no-agents` is gateway + meetings + flows + identity.
     #
     # An absent domain's routes are not registered AND not in the table, and that pairing is the
     # whole point. Declared-but-unregistered would be a dead row; registered-but-undeclared would
@@ -410,7 +410,7 @@ def create_app(
     _agent_present = bool((agent_api_url or "").strip())
     if _agent_present:
         _present.add("agent")
-    # The optional CRM (ADR-0047) on the same terms: named means fronted under /crm/*, unnamed is a
+    # The optional CRM on the same terms: named means fronted under /crm/*, unnamed is a
     # deployment without it and /crm/* is a 404. There is no default — a build never assumes a CRM.
     _crm_present = bool((crm_api_url or "").strip())
     if _crm_present:
@@ -479,7 +479,7 @@ def create_app(
     # --- /internal/mcp/taint — the MCP reports the label of a read it made DIRECTLY (crm, flows), on
     # its signed re-entry with the worker's own token; the unit comes from the identity this edge
     # resolved, never from the MCP. With no `sources` it only answers the session's current mark
-    # (the MCP forwards it to the service as `X-Vexa-Taint`). Marking only: no decision here (D6).
+    # (the MCP forwards it to the service as `X-Vexa-Taint`). Marking only: no decision here.
     @app.post("/internal/mcp/taint")
     async def mcp_taint(request: Request):
         api_key = request.headers.get("x-api-key")
@@ -567,7 +567,7 @@ def create_app(
         # …and the agent session, when the bearer is a worker's delegation token (Vexa-ai/vexa#1783).
         set_session(session_of_validation(user_data))
 
-        # Per-user request rate limit (WS-6) — a valid key could otherwise fire unlimited requests at
+        # Per-user request rate limit — a valid key could otherwise fire unlimited requests at
         # the control plane (the max_concurrent_bots cap bounds active bots, not request rate). 429 when
         # the per-user token bucket is empty; the bucket refills continuously (Retry-After: 1s).
         if rate_limiter is not None and not rate_limiter.allow(str(user_id)):
@@ -595,11 +595,11 @@ def create_app(
                 return None, reentry_unlisted_response(method, request.url.path)
             return None, delegated_route_response()
 
-        # D3 — DEFAULT-DENY FOR SHARED TOKENS, AT THE EDGE. A delegation whose turn other people read
-        # (a room's or a shared chat's, `delegation.shared`; or a workspace principal, D2) reaches only
+        # DEFAULT-DENY FOR SHARED TOKENS, AT THE EDGE. A delegation whose turn other people read
+        # (a room's or a shared chat's, `delegation.shared`; or a workspace principal) reaches only
         # the rows its domain's routes.v1 declares `"shared": "allow"`. This is the boundary: the MCP
         # manifest filter is a narrowing of what the model is offered, and a worker can present its
-        # bearer to this edge directly (security review H5). Each service keeps its own check too.
+        # bearer to this edge directly. Each service keeps its own check too.
         if is_delegated(client_key, user_data) and shared_delegation(user_data) \
                 and _route_key(request) not in _assembly.shared_allow:
             log_event("request_denied_shared_route", audience="user", level="warning", span="auth",
@@ -672,9 +672,9 @@ def create_app(
         headers["x-api-key"] = client_key
         # THE RESOLVED IDENTITY, RE-STAMPED (gateway-identity.v1). Every value comes from /internal/validate,
         # never from the client: the user id; the verified email agent-api's membership redeem checks
-        # for RESTRICTED invites (Lane M); the scopes and the bot limit `POST /bots` enforces; the
-        # shared-workspace memberships meeting-api authorizes a member's transcript subscribe against
-        # (Lane A); the per-user webhook bot_spawn persists into meeting.data (identity owns it); and,
+        # for RESTRICTED invites; the scopes and the bot limit `POST /bots` enforces; the
+        # shared-workspace memberships meeting-api authorizes a member's transcript subscribe against;
+        # the per-user webhook bot_spawn persists into meeting.data (identity owns it); and,
         # for a worker's delegation token, the dispatch's ceiling. The services behind this edge
         # believe these headers only with the signature beside them — `X-Vexa-Identity`, an Ed25519
         # signature over the same claims with a short expiry, made with a private key only this edge
@@ -692,7 +692,7 @@ def create_app(
             headers.update(identity_token.headers_from_claims(
                 identity_token.claims_from_validation(user_data)))
         headers[TRACE_HEADER] = get_trace_id() or ""
-        # THE PRIVACY MARK (D6, `taint.py`): a worker's request carries its session's current mark to
+        # THE PRIVACY MARK (`taint.py`): a worker's request carries its session's current mark to
         # the service (a service with no Redis holds from it), and its answer marks the session.
         unit = session_of_validation(user_data) if is_delegated(client_key, user_data) else None
         if unit:
@@ -881,7 +881,7 @@ def create_app(
                                  media_type=up.get("content-type") or "application/json", headers=relayed)
 
     # ---- CORE routes (each forwards to the matching downstream path, per main's route table) ----
-    # Bot accounts (ADR-0049): saved signed-in browser profiles a meeting bot can join as, and the
+    # Bot accounts: saved signed-in browser profiles a meeting bot can join as, and the
     # short-lived sign-in sessions a person makes one through. meeting-api owns them; a session is
     # readable only by the person who opened it, which meeting-api decides. Ids are 32 hex.
     @app.get("/bot-accounts")
@@ -952,20 +952,20 @@ def create_app(
     async def speak(platform: MeetingPlatform, native_meeting_id: str, request: Request):
         return await _forward_meeting(request)
 
-    # P0 (cross-tenant leak fix): the by-ROW-id transcript read the terminal uses to fetch EXACTLY the
+    # Cross-tenant leak fix: the by-ROW-id transcript read the terminal uses to fetch EXACTLY the
     # row it displays (owner-scoped downstream). Registered BEFORE the native route so `by-id` is not
     # matched as a {platform}. Forwarded verbatim; the auth/identity prep (X-User-Id) is shared.
     @app.get("/transcripts/by-id/{meeting_id}")
     async def transcript_by_id(meeting_id: int, request: Request):
         return await _forward_meeting(request)
 
-    # Redeem an INDEPENDENT transcript share token (Lane A / M0). Declared BEFORE the {platform}/{native}
+    # Redeem an INDEPENDENT transcript share token. Declared BEFORE the {platform}/{native}
     # GET so `share/accept` is not matched as a 2-segment transcript path.
     @app.post("/transcripts/share/accept")
     async def accept_transcript_share(request: Request):
         return await _forward_meeting(request)
 
-    # native-keyed share MINT alias (#579 C3): the 0.10 api.v1 share path. The mint MOVED to
+    # native-keyed share MINT alias (#579): the 0.10 api.v1 share path. The mint MOVED to
     # POST /meetings/{platform}/{native}/share in 0.12; alias the old transcripts path to it so a
     # 0.10 client no longer 404s. NOTE (signed): the 0.12 mint returns the capability-token share
     # shape ({id, token, mode, expires_at}), NOT the sealed TranscriptShareResponse public-URL shape
@@ -1020,7 +1020,7 @@ def create_app(
     async def get_recording_media_raw(recording_id: int, media_file_id: int, request: Request):
         return await _forward_meeting(request)
 
-    # native download alias (#579 C3): the sealed api.v1 media-download path a 0.10 client calls.
+    # native download alias (#579): the sealed api.v1 media-download path a 0.10 client calls.
     # 0.12 renamed the media byte route to .../raw (finalize-on-read master stream); alias .../download
     # to it so recording playback no longer 404s. Forwarded verbatim (Range headers preserved).
     @app.get("/recordings/{recording_id}/media/{media_file_id}/download")
@@ -1060,7 +1060,7 @@ def create_app(
         return await _forward_meeting_bundle(request)
 
     # A room's planned call as an iCalendar file, for its creator to send from their own calendar
-    # (rooms, F1). The text/calendar body and its Content-Disposition pass through verbatim.
+    # (rooms). The text/calendar body and its Content-Disposition pass through verbatim.
     @app.get("/meetings/{meeting_id}/ics")
     async def planned_meeting_ics(meeting_id: int, request: Request):
         return await _forward_meeting_bundle(request)
@@ -1076,7 +1076,7 @@ def create_app(
 
     # User-owned scheduling intent (schedule/cancel) — the Meetings surface's Schedule/Cancel action
     # PUTs here; forwards to meeting-api's PUT /meetings/{platform}/{native}/intent (owner-scoped).
-    # Mint an INDEPENDENT transcript share link for a meeting (owner) — Lane A / M0.
+    # Mint an INDEPENDENT transcript share link for a meeting (owner).
     # The caller's own description of a meeting — title + arbitrary metadata — writable in ANY
     # status (meeting-api refuses nothing here; nothing in the dispatch pipeline reads it).
     @app.post("/meetings/{platform}/{native_meeting_id}/annotate")
@@ -1135,7 +1135,7 @@ def create_app(
     async def mint_transcript_share(platform: MeetingPlatform, native_meeting_id: str, request: Request):
         return await _forward_meeting(request)
 
-    # Bind a meeting to a shared workspace (owner) — Lane A (optional convenience).
+    # Bind a meeting to a shared workspace (owner) — an optional convenience.
     @app.post("/meetings/{platform}/{native_meeting_id}/workspace")
     async def bind_meeting_workspace(platform: MeetingPlatform, native_meeting_id: str, request: Request):
         return await _forward_meeting(request)
@@ -1150,7 +1150,7 @@ def create_app(
     async def set_meeting_intent(platform: MeetingPlatform, native_meeting_id: str, request: Request):
         return await _forward_meeting(request)
 
-    # native-keyed mutate (#579 C1): the sealed api.v1 PATCH/DELETE a 0.10 client (incl. the shipped
+    # native-keyed mutate (#579): the sealed api.v1 PATCH/DELETE a 0.10 client (incl. the shipped
     # dashboard) calls by (platform, native_meeting_id). Thin passthrough — meeting-api resolves
     # (platform, native) → the caller's newest OWNED row and forwards to the same row-id handler
     # (unknown/unowned native → 404, FSM-owned row → 409). Additive: the by-ROW-id int routes above
@@ -1187,7 +1187,7 @@ def create_app(
     # Authorizer), injects identity headers, and returns the downstream body + status verbatim.
     # Scoped BOT_OR_TX: the webhook is account config for the two service domains, so a key that
     # owns either may manage it — but a key that owns NEITHER may not. Until rc.18 this route had
-    # no entry at all, and "no entry" meant "no check" (sweep finding B2).
+    # no entry at all, and "no entry" meant "no check".
     def _admin(path: str) -> str:
         return f"{admin_api_url}{path}"
 
@@ -1279,7 +1279,7 @@ def create_app(
     async def set_user_workspace_regime(request: Request):
         return await _forward("PUT", _admin("/user/workspace-regime"), request)
 
-    # ---- the person's own photo (identity keeps it; UI 15g). The person's own key only: these rows
+    # ---- the person's own photo (identity keeps it). The person's own key only: these rows
     # admit neither a delegation nor the MCP's re-entry — an agent may suggest a photo, never set one.
     @app.get("/user/photo")
     async def get_user_photo(request: Request):
@@ -1292,7 +1292,7 @@ def create_app(
     @app.delete("/user/photo")
     async def delete_user_photo(request: Request):
         return await _forward("DELETE", _admin("/user/photo"), request)
-    # ---- the person's notification policy (identity; PRD 0.13.4 S6 Settings → Notifications). The
+    # ---- the person's notification policy (identity; Settings → Notifications). The
     # person's own key only: no delegation, no MCP re-entry — how a person is interrupted is theirs.
     @app.get("/user/notifications")
     async def get_user_notifications(request: Request):
@@ -1302,7 +1302,7 @@ def create_app(
     async def set_user_notifications(request: Request):
         return await _forward("PUT", _admin("/user/notifications"), request)
 
-    # ---- the person's PUBLIC PROFILE, company verification and the directory (R4; identity is the
+    # ---- the person's PUBLIC PROFILE, company verification and the directory (identity is the
     # one writer, admin-api refuses all of it unless `public_profiles` is switched on by name). ----
     @app.get("/user/profile")
     async def get_user_profile(request: Request):
@@ -1410,7 +1410,7 @@ def create_app(
     async def get_user_transcription(request: Request):
         return await _forward("GET", _admin("/user/transcription"), request)
 
-    # ---- the AGENT domain (P20·Stage 2): fronted wholesale under the prefix its manifest declares
+    # ---- the AGENT domain: fronted wholesale under the prefix its manifest declares
     # (`forward`), so the SAME edge resolves key → user and injects X-User-Id; agent-api derives
     # `subject` from it (never the client). The terminal therefore talks ONLY to the gateway.
     # The agent SSE routes (chat turn · live meeting feed) must be STREAMED, not buffered like the JSON
@@ -1582,7 +1582,7 @@ def create_app(
     #               read timeout, and answers a gateway-manufactured 5xx the MCP service never sees
     #               (#795 — 8 × 503 on GET at the edge, 0 at the service, POST 116/116 fine).
     # The two legs are therefore declared separately: GET streams, everything else buffers.
-    # ONE MCP server (ADR-0037 §2): every bearer — a person's API key, a worker's delegation token —
+    # ONE MCP server (§2): every bearer — a person's API key, a worker's delegation token —
     # reaches the same assembled surface, authenticated by the same `_authorize`.
     def _mcp(path: str, request: Request) -> str:
         return f"{mcp_url.rstrip('/')}{path}"

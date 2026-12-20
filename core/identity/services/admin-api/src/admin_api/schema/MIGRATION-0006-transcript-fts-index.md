@@ -1,4 +1,4 @@
-# MIGRATION-0006 — `ix_transcription_text_fts` (transcript full-text search) (F191)
+# MIGRATION-0006 — `ix_transcription_text_fts` (transcript full-text search)
 
 **Status:** the index-build code (`ensure_fts_index`,
 `meeting-api/.../collector/adapters.py::SqlAlchemyTranscriptStore`) existed and was never called

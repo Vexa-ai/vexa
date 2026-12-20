@@ -1,7 +1,7 @@
-"""The workspace registry's internal doors (MIGRATION-0009, PRD 0.13.4 D5).
+"""The workspace registry's internal doors (MIGRATION-0009).
 
 Membership, visibility, connections and invites leave the workspace's git tree, where a
-contributor's page write made them owner (security review C3), and become rows here:
+contributor's page write made them owner, and become rows here:
 ``workspaces``, ``memberships``, ``invites`` (``schema/models.py``). Identity is their ONE writer;
 agent-api, which has no database, reads and writes them over these doors with the internal secret —
 the same edge as the membership index. Git keeps a workspace's content only.
@@ -29,7 +29,7 @@ ROLES = ("viewer", "contributor", "owner")
 VISIBILITIES = ("open", "closed")
 KINDS = ("normal", "pair")
 WORKSPACE = "workspace:"
-#: A CLOSED room's members (0.13.4 S4, D36). An open room's are derived from its workspace's roster
+#: A CLOSED room's members (0.13.4). An open room's are derived from its workspace's roster
 #: by agent-api and never written here.
 ROOM = "room:"
 ROOM_ROLES = ("owner", "member", "viewer")
@@ -162,7 +162,7 @@ def build_router() -> APIRouter:
         return {"memberships": [{"workspace_id": m.resource[len(WORKSPACE):], "role": m.role,
                                  "added_at": m.added_at} for m in rows]}
 
-    # ── closed rooms (0.13.4 S4, D36) ─────────────────────────────────────────────────────────
+    # ── closed rooms (0.13.4) ─────────────────────────────────────────────────────────
     @router.get("/rooms/{room_id}/members")
     async def read_room(room_id: str, request: Request, db: AsyncSession = Depends(get_db)):
         """A closed room's member rows; 404 when the registry holds none for it (never "nobody")."""

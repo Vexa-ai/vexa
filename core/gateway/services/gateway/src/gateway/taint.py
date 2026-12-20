@@ -1,4 +1,4 @@
-"""taint.py — the edge MARKS a worker's session when a read it forwarded returned private data (D6).
+"""taint.py — the edge MARKS a worker's session when a read it forwarded returned private data.
 
 The service that answers a read labels it (``X-Vexa-Privacy: private; class=crm`` or ``none``). For a
 worker's request (a delegation token naming a unit) the edge writes the mark into Redis — the unit and

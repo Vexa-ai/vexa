@@ -1,4 +1,4 @@
-"""vnc_relay.py — the live view of a bot-account sign-in session, relayed to meeting-api (ADR-0049).
+"""vnc_relay.py — the live view of a bot-account sign-in session, relayed to meeting-api.
 
 A person signs a bot account in by driving a short-lived browser through noVNC in the page. The
 browser's websocket opens ``/bot-accounts/sessions/{session_id}/vnc`` at this edge; the edge

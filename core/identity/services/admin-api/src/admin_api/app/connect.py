@@ -4,7 +4,7 @@
                     answer ConnectResponse {user_id, key, key_expires_at, bound}
 
 WHO CALLS IT. The credential broker, as the last step of a person's sign-in to another Vexa product
-(the brain's Google sign-in): the broker got the ID token from Google itself, for that person, in
+(a client app's Google sign-in): the broker got the ID token from Google itself, for that person, in
 their browser. The gateway serves this one route with no key (`gateway/app.py`, `_forward_no_key`):
 the raw ID token is the ONLY credential, and it is verified here. No admin key, no internal secret,
 and an email is never taken as a parameter — the address is read only from the verified token.

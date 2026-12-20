@@ -16,7 +16,7 @@
    "key": "INTERNAL_API_SECRET",
    "class": "required-explicit",
    "secret": true,
-   "description": "shared internal secret the /internal/validate endpoint requires (fail-closed guard, main.py). Unset, gateway's validation hop 503s and every API-key check fails — so the boot refuses instead of coming up green and rejecting every call (the 2026-04-23 failure shape, #526). The same value gates /internal/bootstrap-admin and /internal/users/by-email, so a published placeholder is refused outright (F95).",
+   "description": "shared internal secret the /internal/validate endpoint requires (fail-closed guard, main.py). Unset, gateway's validation hop 503s and every API-key check fails — so the boot refuses instead of coming up green and rejecting every call (the 2026-04-23 failure shape, #526). The same value gates /internal/bootstrap-admin and /internal/users/by-email, so a published placeholder is refused outright.",
    "forbidden_values": [
      "vexa-internal-secret",
      "lite-internal-secret",
@@ -32,7 +32,7 @@
    "class": "defaulted",
    "default": "(unset — POST /internal/sessions answers 503 and no session credential is minted)",
    "secret": true,
-   "description": "the terminal's own second secret for POST /internal/sessions (app/sessions.py, PRD 0.13.4 D13), the one door that mints the `session` credential class (api_tokens.kind = 'session'). Compared in constant time with the X-Terminal-Session-Secret header, beside the internal tier. INTERNAL_API_SECRET alone is shared by every service in the deployment; this one only the terminal holds, so a compromised peer cannot mint a person's session. Unset, the terminal's sign-in falls back to an ordinary key and every decision that needs a session is refused (fail closed). Set the same value on the terminal.",
+   "description": "the terminal's own second secret for POST /internal/sessions (app/sessions.py), the one door that mints the `session` credential class (api_tokens.kind = 'session'). Compared in constant time with the X-Terminal-Session-Secret header, beside the internal tier. INTERNAL_API_SECRET alone is shared by every service in the deployment; this one only the terminal holds, so a compromised peer cannot mint a person's session. Unset, the terminal's sign-in falls back to an ordinary key and every decision that needs a session is refused (fail closed). Set the same value on the terminal.",
    "forbidden_values": [
      "vexa-internal-secret",
      "lite-internal-secret",
@@ -48,7 +48,7 @@
    "class": "defaulted",
    "default": "(unset — the admin surface then answers 500 'Admin authentication is not configured')",
    "secret": true,
-   "description": "admin bearer for the privileged admin surface (main.py:_admin_token → os.getenv, NO code default; every /admin route and the key-minting surface behind it). It read 'changeme' here, which described the deploy surfaces rather than the code — and that is exactly what a published default is: this token MINTS AN API KEY FOR ANY USER, so a stack left on the literal hands the whole account plane to anyone who read the repository. Same refusal INTERNAL_API_SECRET got in F95, for a strictly larger blast radius (A19). The list adds every default and example this repository has shipped for the admin key (compose's dev-admin-token, the chart's CHANGE_ME, the CI and test values, the old docs' placeholders); meeting-api's ADMIN_TOKEN refuses the same list (flows does not hold the key) (fact admin-token-placeholders).",
+   "description": "admin bearer for the privileged admin surface (main.py:_admin_token → os.getenv, NO code default; every /admin route and the key-minting surface behind it). It read 'changeme' here, which described the deploy surfaces rather than the code — and that is exactly what a published default is: this token MINTS AN API KEY FOR ANY USER, so a stack left on the literal hands the whole account plane to anyone who read the repository. Same refusal INTERNAL_API_SECRET got, for a strictly larger blast radius. The list adds every default and example this repository has shipped for the admin key (compose's dev-admin-token, the chart's CHANGE_ME, the CI and test values, the old docs' placeholders); meeting-api's ADMIN_TOKEN refuses the same list (flows does not hold the key) (fact admin-token-placeholders).",
    "forbidden_values": [
      "vexa-internal-secret",
      "lite-internal-secret",
@@ -199,7 +199,7 @@
    "key": "VEXA_SIGNIN_INVITES_ADMIT",
    "class": "defaulted",
    "default": "1",
-   "description": "Whether a workspace invite this deployment MAILED admits its one address to sign in (PRD 0.13.4 S2). On (default): the invitee's one click on the join page signs in a new account — the terminal asks POST /internal/signin-admission with via_invite only after agent-api spent the invite's sign-in half. 0/false/off: only existing users, admins and the allow-list sign in, and an invitee outside them is refused like any stranger.",
+   "description": "Whether a workspace invite this deployment MAILED admits its one address to sign in. On (default): the invitee's one click on the join page signs in a new account — the terminal asks POST /internal/signin-admission with via_invite only after agent-api spent the invite's sign-in half. 0/false/off: only existing users, admins and the allow-list sign in, and an invitee outside them is refused like any stranger.",
    "targets": ["compose"]
   },
   {
@@ -220,14 +220,14 @@
    "key": "VEXA_ADMIN_ACCOUNT",
    "class": "defaulted",
    "default": "(empty — there is no admin account, and nobody writes the company layer _global; everybody reads it)",
-   "description": "The deployment's dedicated ADMIN ACCOUNT (founder ruling 2026-10-11), normally one exact address (at most 5; no @domain, no *). It is the only identity that writes the company layer _global — its files, flows, POLICIES.md and its reset — and it does nothing else: no desk, no shared workspaces, no meetings (its bot cap is always 0). An account is the admin account only when BOTH hold: its row was CREATED while this key named the address (users.data.account = admin, stamped by POST /admin/users in the creating transaction, never on an existing row), and this key still names it. So naming an address that already belongs to somebody's everyday account promotes nothing (the boot warns), and removing the address revokes the account at the next restart. A named address is admitted to sign in (why: admin-account). Answered on /internal/validate (admin_account, person_admin_account) and /internal/users/{id}/is-admin (admin_account); agent-api, the gateway and the terminal hold no list of their own (app/admin_account.py). A malformed entry refuses the boot. Not the same as VEXA_ADMIN_EMAILS: those are people, who administer Settings and read _global like everybody else.",
+   "description": "The deployment's dedicated ADMIN ACCOUNT, normally one exact address (at most 5; no @domain, no *). It is the only identity that writes the company layer _global — its files, flows, POLICIES.md and its reset — and it does nothing else: no desk, no shared workspaces, no meetings (its bot cap is always 0). An account is the admin account only when BOTH hold: its row was CREATED while this key named the address (users.data.account = admin, stamped by POST /admin/users in the creating transaction, never on an existing row), and this key still names it. So naming an address that already belongs to somebody's everyday account promotes nothing (the boot warns), and removing the address revokes the account at the next restart. A named address is admitted to sign in (why: admin-account). Answered on /internal/validate (admin_account, person_admin_account) and /internal/users/{id}/is-admin (admin_account); agent-api, the gateway and the terminal hold no list of their own (app/admin_account.py). A malformed entry refuses the boot. Not the same as VEXA_ADMIN_EMAILS: those are people, who administer Settings and read _global like everybody else.",
    "targets": ["compose", "helm", "lite"]
   },
   {
    "key": "CRM_ORG_ID",
    "class": "defaulted",
    "default": "(empty — the default org is not bound to a CRM organisation yet; orgs.crm_org_id stays NULL)",
-   "description": "The CRM organisation the install's default org is tied to (MIGRATION-0008, architecture A1): the same value crm-api runs as (its CRM_ORG_ID, the org_id key of every crm_* row). admin-api's schema convergence stamps it on the default org's orgs.crm_org_id while that is still unset, and never overwrites a set value. Nothing reads it yet; GET /internal/orgs/{id} and GET /internal/users/{id}/org answer it.",
+   "description": "The CRM organisation the install's default org is tied to (MIGRATION-0008): the same value crm-api runs as (its CRM_ORG_ID, the org_id key of every crm_* row). admin-api's schema convergence stamps it on the default org's orgs.crm_org_id while that is still unset, and never overwrites a set value. Nothing reads it yet; GET /internal/orgs/{id} and GET /internal/users/{id}/org answer it.",
    "targets": ["compose", "helm"]
   },
   {
@@ -241,7 +241,7 @@
    "key": "VEXA_FLOWS_API_URL",
    "class": "publish-edge",
    "publishes_events": ["onboarding.completed"],
-   "description": "flows' intake, told that a person finished onboarding. IDENTITY TELLS FLOWS; IT DOES NOT ASK IT — the publish is best-effort, bounded at 2s and swallowed, so a deployment with no flows domain onboards people exactly as one with a flows domain does, and so does one where flows is simply down. Unset is therefore not a degraded state, it is a profile. The fact itself is stamped on the person in the same transaction as the account, so the record survives a publish that never lands (app/events.py, app/main.py POST /admin/users). Spelled bare FLOWS_API_URL until F208 — the only one of the three flows publishers not carrying the VEXA_ prefix this repo uses for its own keys; app/events.py still reads that name for one release, with a boot warning, so an unmigrated deployment keeps publishing.",
+   "description": "flows' intake, told that a person finished onboarding. IDENTITY TELLS FLOWS; IT DOES NOT ASK IT — the publish is best-effort, bounded at 2s and swallowed, so a deployment with no flows domain onboards people exactly as one with a flows domain does, and so does one where flows is simply down. Unset is therefore not a degraded state, it is a profile. The fact itself is stamped on the person in the same transaction as the account, so the record survives a publish that never lands (app/events.py, app/main.py POST /admin/users). Spelled bare FLOWS_API_URL until the rename — the only one of the three flows publishers not carrying the VEXA_ prefix this repo uses for its own keys; app/events.py still reads that name for one release, with a boot warning, so an unmigrated deployment keeps publishing.",
    "targets": ["compose", "helm"]
   },
   {
@@ -359,7 +359,7 @@
    "class": "defaulted",
    "default": "(unset \u2014 the connect route accepts no Google sign-in)",
    "targets": [],
-   "description": "the connect route (app/connect.py, POST /connect): the Google client ids, comma-separated, whose sign-in ID tokens it accepts as an audience. The operator's to set; for the brain, the client id of its Google sign-in Connection."
+   "description": "the connect route (app/connect.py, POST /connect): the Google client ids, comma-separated, whose sign-in ID tokens it accepts as an audience. The operator's to set: the client id of the calling app's Google sign-in."
   },
   {
    "key": "VEXA_OIDC_ISSUER",

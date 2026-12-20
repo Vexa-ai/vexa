@@ -5,7 +5,7 @@ how they want to be contacted. They lived in `.settings.json`, a file in a works
 domain, written by the control MCP and read by flows. That made two domains depend on a third for a
 fact about a person — so a deployment without the agent domain had people with no timezone and no
 mail preferences, and flows could neither state a time in their clock nor honour "stop mailing me
-minutes". Identity is the only domain everyone may depend on (founder ruling, 2026-09-02), and this
+minutes". Identity is the only domain everyone may depend on (a product decision), and this
 is the kind of fact that belongs to it.
 
 WHAT IS NOT HERE, DELIBERATELY. `bot_name`. A bot default is a fact about the BOT, and the bot is

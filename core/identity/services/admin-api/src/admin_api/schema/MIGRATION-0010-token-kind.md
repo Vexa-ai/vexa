@@ -14,7 +14,7 @@ Every existing row reads `key`; nothing anybody sees changes until the terminal 
 ## How it works
 
 - A signed-in browser and an API key used to be the same row (`bot,tx,browser`, named
-  `terminal-login`), so `browser` proved nothing about who was at the keyboard (PRD 0.13.4 D13).
+  `terminal-login`), so `browser` proved nothing about who was at the keyboard.
 - `POST /internal/sessions` (`app/sessions.py`) is the one door that writes `kind = 'session'`.
   - It needs the internal tier with no dev-mode escape, AND `X-Terminal-Session-Secret` equal to
     `VEXA_TERMINAL_SESSION_SECRET` (constant-time). Unset → 503; wrong or missing → 403.
@@ -35,6 +35,6 @@ decisions that need one are refused, never granted.
 
 | Rule | How | Enforced by |
 |---|---|---|
-| P4 | identity.v1 `ValidateResponse` gains `credential_class`; gateway-identity.v1 gains the claim. Re-sealed. | `gate:schema`, `gate:contract-version` |
-| P23 | identity is the column's one writer; the terminal holds the only second secret. | `tests/test_session_credential.py` |
+| Contracts | identity.v1 `ValidateResponse` gains `credential_class`; gateway-identity.v1 gains the claim. Re-sealed. | `gate:schema`, `gate:contract-version` |
+| One writer | identity is the column's one writer; the terminal holds the only second secret. | `tests/test_session_credential.py` |
 | no unreviewed DB change | `schema.seal.json` re-sealed with this column. | `gate:db-schema` |

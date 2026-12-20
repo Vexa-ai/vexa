@@ -1,4 +1,4 @@
-"""principals.py — the workspace principal (PRD 0.13.4 D2; MIGRATION-0009).
+"""principals.py — the workspace principal (MIGRATION-0009).
 
 A room's turn runs as its WORKSPACE's agent. identity gives each workspace that needs one a numeric
 principal of kind ``workspace`` (``schema/models.py`` ``Principal``): its id is a dedicated account

@@ -79,7 +79,7 @@ def _admin_token() -> Optional[str]:
 def normalise_email(email: str) -> str:
     """The address as this service STORES it, for a row it is creating now.
 
-    An address is one account whatever case it was typed in (R-B08), and every lookup here already
+    An address is one account whatever case it was typed in, and every lookup here already
     folds case. Folding on the READ side alone leaves two holes the folding cannot close:
 
       * two concurrent `POST /admin/users` with `Anna@x` and `anna@x` both miss the lookup and both
@@ -172,7 +172,7 @@ async def get_current_person(request: Request,
         ident = await validate_mod._validate_delegation(api_key, db)
         dlg = ident.get("delegation") or {}
         if dlg.get("shared") is True or dlg.get("principal_kind") == "workspace":
-            # D3 / BL-3: a turn other people read (a room's or a shared chat's, or a WORKSPACE
+            # A turn other people read (a room's or a shared chat's, or a WORKSPACE
             # principal) reaches none of a person's settings, regime or profile — the gateway
             # refuses it first (routes.v1 `shared: refuse`); this is the same answer here.
             raise HTTPException(status.HTTP_403_FORBIDDEN, detail=SHARED_REFUSAL)
@@ -418,7 +418,7 @@ class ModelPrefsUpdate(BaseModel):
     extra_body: Optional[str] = None
     effort: Optional[str] = None  # claude-code reasoning-effort pin (low|medium|high|xhigh); empty = unset
     runner: Optional[str] = None  # the harness that runs workspace turns; empty = the deployment's
-    # the model-catalog id (ADR-0043) new and unpicked chats run on; empty = the organisation's
+    # the model-catalog id new and unpicked chats run on; empty = the organisation's
     # default, else the catalog's
     default_model: Optional[str] = None
 
@@ -604,7 +604,7 @@ def mint_key(db: AsyncSession, *, user_id: int, scopes: List[str], name: Optiona
              expires_at: Optional[datetime], created_at: Optional[datetime] = None) -> APIToken:
     """THE ONE PLACE A KEY IS MINTED — `POST /admin/users/{id}/tokens` and `POST /connect`
     (app/connect.py) both call it. One `api_tokens` row, its value prefixed by its first scope, added
-    to the caller's transaction (the caller commits). Always a KEY (D13): nothing here reaches
+    to the caller's transaction (the caller commits). Always a KEY: nothing here reaches
     `kind`; a session is minted only by `POST /internal/sessions` (app/sessions.py)."""
     tok = APIToken(token=generate_prefixed_token(scopes[0]), user_id=user_id, scopes=list(scopes),
                    name=name, created_at=created_at or datetime.utcnow(), expires_at=expires_at,
@@ -631,7 +631,7 @@ def create_app() -> FastAPI:
               dependencies=[Depends(verify_admin_token)])
     async def create_user(user_in: UserCreate, response: Response,
                           db: AsyncSession = Depends(get_db)):
-        # CASE-FOLDED, like the sign-in lookup two hundred lines down (R-B08). An exact match
+        # CASE-FOLDED, like the sign-in lookup two hundred lines down. An exact match
         # here means `Anna.Smith@acme.com` does not find the account `anna.smith@acme.com`, so
         # this route CREATES A SECOND ONE — a ghost with an empty desk that then receives the
         # meeting report while the real account gets nothing. Email is case-insensitive in its
@@ -729,7 +729,7 @@ def create_app() -> FastAPI:
     @app.get("/admin/users/email/{email}", response_model=UserResponse,
              dependencies=[Depends(verify_admin_token)])
     async def get_user_by_email(email: str, db: AsyncSession = Depends(get_db)):
-        # Case-folded (R-B08) — see `create_user`. This is the ASKING half of the same question,
+        # Case-folded — see `create_user`. This is the ASKING half of the same question,
         # and the two disagreeing is what mints the ghost: flows asks here, is told "no such
         # user", and creates one.
         # ORDER BY id — the same oldest-wins rule as `create_user`, and it has to be the SAME rule:
@@ -834,7 +834,7 @@ def create_app() -> FastAPI:
 
         The self-serve route takes the caller's own identity, which is exactly right for a person
         editing their own Settings and exactly wrong for the one caller that has to bind a config
-        to somebody else: the rehearsal harness (PRD decision 38) pins a scratch subject under the
+        to somebody else: the rehearsal harness pins a scratch subject under the
         test domain to a runner and an endpoint, and it must be able to do that WITHOUT holding
         that subject's credential and WITHOUT touching the deployment-wide platform setting, which
         would change the model for every person on the instance.
@@ -863,7 +863,7 @@ def create_app() -> FastAPI:
 
         WHY IT HAS TO EXIST. There was no per-user delete anywhere in the product, so the only way
         to remove somebody was `blank-instance.sh`, which deletes EVERY person on the stack — the
-        instrument for "reset one test subject" was a wipe of the whole instance. PRD decision 38.3
+        instrument for "reset one test subject" was a wipe of the whole instance. The rule
         (`subject_reset`) is the caller that needs it: a state re-entered in seconds, the instance
         never blanked.
 
@@ -1346,12 +1346,12 @@ def create_app() -> FastAPI:
     # The person's OWN settings and workspace regime, and identity's MCP tool manifest
     # (Vexa-ai/vexa#1783) — `person_doors.py`.
     app.include_router(person_doors_mod.build_router(get_current_person, get_current_person_for_update))
-    # THE WORKSPACE REGISTRY (MIGRATION-0009, PRD 0.13.4 D5): workspaces, memberships and invites,
+    # THE WORKSPACE REGISTRY (MIGRATION-0009): workspaces, memberships and invites,
     # identity their one writer, agent-api their caller over the internal tier — `workspace_registry.py`.
     app.include_router(workspace_registry_mod.build_router())
-    # A person's photo (UI 15g): their own upload/remove, the sign-in capture, the bytes for agent-api.
+    # A person's photo: their own upload/remove, the sign-in capture, the bytes for agent-api.
     app.include_router(person_photo_doors_mod.build_router(get_current_person))
-    # PUBLIC PROFILES (R4, `public_profile.py`): the one writer of a person's public profile, the
+    # PUBLIC PROFILES (`public_profile.py`): the one writer of a person's public profile, the
     # directory and the internal doors crm-api reads live; all refused unless `public_profiles` is on.
     app.include_router(profile_doors_mod.build_router(get_current_person, get_current_person_for_update))
     profile_doors_mod.gate(app)
@@ -1380,11 +1380,11 @@ def create_app() -> FastAPI:
     # --- internal tier: the org (MIGRATION-0008) — an account's home org and role, read-only.
     app.include_router(orgs_mod.build_router(_load_user))
 
-    # --- internal tier: the workspace principal (PRD 0.13.4 D2, MIGRATION-0009).
+    # --- internal tier: the workspace principal (MIGRATION-0009).
     from . import principals as principals_mod  # noqa: PLC0415
     app.include_router(principals_mod.build_router())
 
-    # --- internal tier + the terminal's second secret: the `session` credential (D13, MIGRATION-0010).
+    # --- internal tier + the terminal's second secret: the `session` credential (MIGRATION-0010).
     from . import sessions as sessions_mod  # noqa: PLC0415
     app.include_router(sessions_mod.build_router())
 
@@ -1399,7 +1399,7 @@ def create_app() -> FastAPI:
     async def _instance_state(db: AsyncSession) -> dict:
         """THE INSTANCE STATE, computed in exactly ONE place: does this instance have an admin — a
         claimed one, or the addresses VEXA_ADMIN_EMAILS names? It used to carry the company-layer
-        gate as well; that gate is gone (founder ruling 2026-10-08)."""
+        gate as well; that gate is gone."""
         admins, _ = signin_allow.admin_emails()
         return {"admin_exists": bool(admins) or await _admin_exists(db)}
 
@@ -1571,7 +1571,7 @@ def create_app() -> FastAPI:
     async def internal_user_id_by_email(email: str, request: Request,
                                         db: AsyncSession = Depends(get_db)):
         check_internal_no_dev_bypass(request)
-        # Case-folded (R-B08) — the mount path reads this one, so an exact match here silently
+        # Case-folded — the mount path reads this one, so an exact match here silently
         # drops a mixed-case signup out of every meeting room they are actually in.
         user = (await db.execute(
             select(User).where(func.lower(User.email) == email.lower())
@@ -1674,10 +1674,10 @@ def create_app() -> FastAPI:
                 body["claim_code"] = code
         return body
 
-    # --- internal tier: workspace membership index (Lane M) — the DERIVED users.data.memberships[]
+    # --- internal tier: workspace membership index — the DERIVED users.data.memberships[]
     #     mirror of the authoritative policy/members.json in each shared workspace's git repo. agent-api
     #     (no DB) POSTs mirror updates here over the same X-Internal-Secret internal edge as /internal/
-    #     validate. The git file is the source of truth (Q6): this index is a rebuildable listing cache.
+    #     validate. The git file is the source of truth: this index is a rebuildable listing cache.
     @app.get("/internal/users/{user_id}/memberships", include_in_schema=False)
     async def list_memberships(user_id: str, request: Request, db: AsyncSession = Depends(get_db)):
         check_internal_no_dev_bypass(request)
@@ -1756,7 +1756,7 @@ def create_app() -> FastAPI:
         check_internal_no_dev_bypass(request)
         user = await _load_user(user_id, db)
         data = user.data if isinstance(user.data, dict) else {}
-        # + the notification policy the delivery gate reads (PRD 0.13.4 D15, S6): one read, the
+        # + the notification policy the delivery gate reads: one read, the
         # same door, so flows never has to ask twice before it decides whether to mail somebody.
         return {**person_settings_mod.read_person_facts(data),
                 notification_policy_mod.KEY: notification_policy_mod.read(data)}
@@ -1949,7 +1949,7 @@ def create_app() -> FastAPI:
             # the sweep never has to tell "no list" from "an older identity".
             "auto_join_block": list(data.get("auto_join_block") or []),
         }
-        # Fixture collection (O-TEL-1): whether this spawn tapes its raw captured-signal stream.
+        # Fixture collection: whether this spawn tapes its raw captured-signal stream.
         # ALWAYS present in the response — a missing key downstream is indistinguishable from an
         # unreachable identity, and bot_spawn must default ON in BOTH cases, so it is stated here
         # rather than inferred there.

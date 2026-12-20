@@ -39,7 +39,7 @@ PERSONAL_ORG_PREFIX = "p-"
 
 
 class Org(Base):
-    """The org as a first-class object (MIGRATION-0008, architecture decision A1).
+    """The org as a first-class object (MIGRATION-0008).
 
     Identity is its one writer. One row per install for now (`DEFAULT_ORG_ID`, created by the
     convergence); the columns are what later per-org policy, CRM and billing hang on, so a second org
@@ -132,7 +132,7 @@ class User(Base):
 
 
 class Principal(Base):
-    """WHO A TOKEN ACTS AS when it is not a person (MIGRATION-0009, PRD 0.13.4 D2).
+    """WHO A TOKEN ACTS AS when it is not a person (MIGRATION-0009).
 
     A room's turn runs as its WORKSPACE, not as any member: a numeric principal of kind
     ``workspace``, so every consumer that coerces a subject to ``int`` keeps working while nothing
@@ -147,7 +147,7 @@ class Principal(Base):
       beside the principal; it never widens what the principal reaches.
     - ``status``: ``active`` or ``disabled``. identity refuses a disabled principal's tokens.
 
-    There is no persons table: the human is the CRM person record (crm-api, ADR-0047 d3)."""
+    There is no persons table: the human is the CRM person record (crm-api)."""
     __tablename__ = "principals"
 
     id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
@@ -163,7 +163,7 @@ class Principal(Base):
 
 
 # --------------------------------------------------------------------------- #
-# the workspace registry (MIGRATION-0009, PRD 0.13.4 D5): membership leaves git
+# the workspace registry (MIGRATION-0009): membership leaves git
 # --------------------------------------------------------------------------- #
 class Workspace(Base):
     """A workspace as a governed object: who owns it, whether it is open, what it is connected to.
@@ -234,7 +234,7 @@ class PlatformSetting(Base):
 
 
 class PersonPhoto(Base):
-    """A person's photo, one row per source (Vexa-ai/vexa#1783, UI 15g): ``upload`` (the person's
+    """A person's photo, one row per source (Vexa-ai/vexa#1783): ``upload`` (the person's
     own), ``provider`` (their sign-in provider's picture) or ``gravatar``. The first present in that
     order is shown (`app/person_photos.py`). Identity is the one writer. The BYTES are not here: they
     live in the install's object store under ``person-photos/<user id>/`` (`app/photo_storage.py`),
@@ -265,7 +265,7 @@ class APIToken(Base):
     created_at = Column(DateTime, server_default=func.now())
     last_used_at = Column(DateTime, nullable=True)
     expires_at = Column(DateTime, nullable=True)
-    # MIGRATION-0010 (D13): the credential class. `key` — every API key, self-serve or admin-minted;
+    # MIGRATION-0010: the credential class. `key` — every API key, self-serve or admin-minted;
     # `session` — the terminal's signed-in browser, minted only by `POST /internal/sessions`.
     kind = Column(String(16), nullable=False, server_default=text("'key'"))
 

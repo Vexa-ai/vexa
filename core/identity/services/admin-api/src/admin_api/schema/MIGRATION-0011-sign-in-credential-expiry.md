@@ -4,7 +4,7 @@
 on every admin-api boot, after the default org and before the index sync. Data only: no column,
 index or table changes, so `schema.seal.json` is unchanged.
 
-## What it fixes (B1)
+## What it fixes
 
 A browser's sign-in credential is carried by a 30-day cookie, but two kinds of row outlived it:
 

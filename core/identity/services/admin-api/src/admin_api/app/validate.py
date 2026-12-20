@@ -88,15 +88,15 @@ class DelegationCeiling(BaseModel):
     workspaces: Union[Literal["*"], List[str]]    # "*" (human regime) or the isolation set
     target: Optional[str] = None                  # the chat's default workspace; omitted when none
     unit: Optional[str] = None                    # the agent unit (session) it was minted for
-    # a turn other people read (delegation.v1 scope.shared, ADR-0048); omitted on a private turn
+    # a turn other people read (delegation.v1 scope.shared); omitted on a private turn
     shared: Optional[Literal[True]] = None
     # some readers of that shared turn are outside the org (delegation.v1 scope.audience, rooms)
     audience: Optional[Literal["cross_org"]] = None
-    # a routine's delegated authority (delegation.v1 scope.grants + scope.flow, flows phase 0):
+    # a routine's delegated authority (delegation.v1 scope.grants + scope.flow):
     # the unattended verbs its person granted it, and the routine they belong to; omitted when none
     grants: Optional[List[str]] = None
     flow: Optional[str] = None
-    # D2 (0.13.4): the token named a WORKSPACE principal (a room's turn); `user_id` is then that
+    # Since 0.13.4 the token may name a WORKSPACE principal (a room's turn); `user_id` is then that
     # principal's own id, `bills_to` the account it debits. Omitted for a person's worker.
     principal_kind: Optional[Literal["workspace"]] = None
     principal_workspace: Optional[str] = None
@@ -138,12 +138,12 @@ class ValidatedIdentity(BaseModel):
     # worker is never the account; `person_admin_account` says whether its person is.
     admin_account: Optional[bool] = None
     person_admin_account: Optional[bool] = None
-    # THE CREDENTIAL CLASS (D13, MIGRATION-0010) — always stated, positive evidence: `session` for the
+    # THE CREDENTIAL CLASS (MIGRATION-0010) — always stated, positive evidence: `session` for the
     # terminal's signed-in browser (minted only by `POST /internal/sessions`), `key` for every other
     # API key (legacy rows included), `delegation` for a worker's `vxd_` token. A decision that must
     # be a person's own act asks for `session`; a resolver that finds it missing reads "not one".
     credential_class: Literal["session", "key", "delegation"]
-    # THE ADDRESS WAS PROVEN (R4): `email` is the address a sign-in proved the person holds — an
+    # THE ADDRESS WAS PROVEN: `email` is the address a sign-in proved the person holds — an
     # emailed link they redeemed, or a provider that vouched for it (`public_profile.email_verified`,
     # kept with the address it proves). Always stated, positive evidence: an account made with an
     # API call, or one whose address changed since, is `false`. Anything keyed by the address alone
@@ -225,7 +225,7 @@ async def _validate_delegation(token: str, db: AsyncSession) -> Dict[str, Any]:
     except (TypeError, ValueError):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="Invalid delegation: malformed")
     ceiling = _ceiling(claims.get("scope"))
-    # WHO THE TOKEN ACTS AS (D2): a person, or a WORKSPACE principal (a room's turn). A workspace
+    # WHO THE TOKEN ACTS AS: a person, or a WORKSPACE principal (a room's turn). A workspace
     # principal's `sub` is its own numeric id — an account row that owns nothing of a person's — so
     # every service keyed on an account keeps working and none of them reaches a member's things.
     # The claims must agree with identity's table (kind, workspace, active, a payer that exists).
@@ -295,7 +295,7 @@ async def _validate_delegation(token: str, db: AsyncSession) -> Dict[str, Any]:
         obs.set_session(resp["delegation"]["unit"])
     obs.log_event("delegation_validated", audience="system", user_id=str(uid),
                   fields={"regime": ceiling["regime"], **({"principal_kind": "workspace"} if is_ws else {})})
-    # A WORKSPACE IS NEVER THE ADMIN (D2): the payer's admin bit is not the room's to borrow.
+    # A WORKSPACE IS NEVER THE ADMIN: the payer's admin bit is not the room's to borrow.
     resp["person_is_admin"] = False if is_ws else signin_allow.is_admin(
         user.email, user.data, signin_allow.admin_emails()[0])
     resp["person_admin_account"] = False if is_ws else bool(resp["admin_account"])
@@ -413,7 +413,7 @@ async def validate_token(payload: ValidateRequest, request: Request,
     if not row:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=INVALID_TOKEN)
     api_token, user = row
-    # A WORKSPACE PRINCIPAL's account (D2) is never a key holder: nothing mints one, and a row that
+    # A WORKSPACE PRINCIPAL's account is never a key holder: nothing mints one, and a row that
     # somehow carries one is refused rather than answered as a person.
     from . import principals as principals_mod  # noqa: PLC0415
     if principals_mod.is_principal_account(user):

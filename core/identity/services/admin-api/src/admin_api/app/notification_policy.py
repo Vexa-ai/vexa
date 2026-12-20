@@ -1,18 +1,18 @@
-"""THE PERSON'S NOTIFICATION POLICY — identity owns it, flows' delivery gate reads it (PRD 0.13.4 D15, S6).
+"""THE PERSON'S NOTIFICATION POLICY — identity owns it, flows' delivery gate reads it.
 
-D15: "recipient working hours and preferences live in identity person settings". It is stored as the
+The rule: "recipient working hours and preferences live in identity person settings". It is stored as the
 person setting ``notifications`` (``users.data.person_settings.notifications``), so the internal read
 flows already makes before it mails anybody (``GET /internal/users/{id}/settings``) carries it, and
 the person changes it from Settings → Notifications through ``GET``/``PUT /user/notifications``.
 
 The shape (a PUT may send any subset of the top-level keys; nested objects merge):
 
-    channels   {"email": bool, "whatsapp": false}     WhatsApp is shown as coming — 0.13.5 (decision 8)
+    channels   {"email": bool, "whatsapp": false}     WhatsApp is shown as coming — 0.13.5
     idle_min   int                                    minutes unseen before the one email
     digest     "hourly" | "daily" | "off"
     digest_at  "HH:MM"                                the daily digest's local time
     quiet      {"on": bool, "from": "HH:MM", "to": "HH:MM"}
-    budget     int                                    deliveries outside the Inbox per local day (D32)
+    budget     int                                    deliveries outside the Inbox per local day
     rooms      {"room:<id>" | "ws:<slug>": "all" | "mentions" | "none"}
     sounds     {"on", "chime", "tick", "ring": bool, "volume": 0..1}
 

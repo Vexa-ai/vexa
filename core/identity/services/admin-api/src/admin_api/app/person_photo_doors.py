@@ -1,4 +1,4 @@
-"""The doors to a person's photo (Vexa-ai/vexa#1783, UI 15g). The rules are `person_photos.py`.
+"""The doors to a person's photo (Vexa-ai/vexa#1783). The rules are `person_photos.py`.
 
 The person's own, through the gateway (identity `routes.v1`), with their own credential:
 

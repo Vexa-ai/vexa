@@ -1,4 +1,4 @@
-"""admin-api — the v0.12 identity service carve + the Group-1 backing-stack evals.
+"""admin-api — the v0.12 identity service carve + the backing-stack evals.
 
 Public surface:
   - schema.models : the v0.12 SQLAlchemy source-of-truth (identity + meeting tables)
@@ -7,7 +7,7 @@ Public surface:
   - token_scope   : vxa_<scope>_ token minting
 """
 
-# Front door (P6): the public submodules/subpackages. Self-contained (no cross-package imports),
+# Front door: the public submodules/subpackages. Self-contained (no cross-package imports),
 # so eager-importing them here is safe (matches the meeting_api / transcription_collector convention).
 from . import app, schema, token_scope
 

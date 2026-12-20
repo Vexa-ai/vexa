@@ -49,7 +49,7 @@ After the meeting-api of this release is live in `vexa-production`:
 The same selection, as SQL, through the read-only path:
 
 ```bash
-~/dev/vexa-secrets/bin/prod-db-read scrub-dryrun <<'SQL'
+psql "$READ_ONLY_DATABASE_URL" <<'SQL'
 WITH p AS (SELECT 'https?://[^[:space:]"''<>`\\]*([?&#]|&amp;)zak=' AS host,
                   'https?://[^[:space:]"''<>`\\]*([?&#]|&amp;)(pwd|password|passcode|p|tk|token|jwt)=[^*&#[:space:]"\\]' AS pass)
 SELECT count(*) FILTER (WHERE data::text ~* p.host) AS host_token_rows,

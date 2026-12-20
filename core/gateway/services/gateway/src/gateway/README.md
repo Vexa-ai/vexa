@@ -21,11 +21,11 @@ The production edge logic, injectable. Modules:
 - **`paths.py`** — path parameters and catch-all tails, re-encoded as opaque segments or refused
   before any downstream hop.
 - **`routes_manifest.py`** — assembles the route table from each deployed domain's `routes.v1.json`.
-- **D3 at the edge** (`app.py` `_authorize`, `delegation.py` `shared_delegation`): a delegation
+- **Shared-delegation default-deny at the edge** (`app.py` `_authorize`, `delegation.py` `shared_delegation`): a delegation
   whose turn other people read (or a workspace principal) is refused, with `shared_conversation`,
   on every routes.v1 row not declared `"shared": "allow"`, in every domain, before any forward.
   `routes_manifest.Assembly.shared_allow` holds the allowed rows.
-- **`log_scrub.py`** — M7: a logging filter on the uvicorn loggers that redacts a credential query
+- **`log_scrub.py`** — a logging filter on the uvicorn loggers that redacts a credential query
   value (`api_key`, `token`, …) before any access or WebSocket line is formatted. `create_app`
   installs it. `/ws` still takes the `?api_key=` parameter, deprecated (`ws_auth.py`).
 - **`ws_auth.py`** — where a websocket's key comes from: the `x-api-key` header, else a
@@ -48,7 +48,7 @@ The production edge logic, injectable. Modules:
 - **`adapters.py`** — the real `httpx` + `redis` implementations of the ports, and
   `build_production_app(...)` (the prod entrypoint that wires them from env). Lazy-imports
   `httpx`/`redis` so the package imports cleanly in the test venv.
-- **`obs.py`** — the lane's `logevent.v1` trace emitter: `TraceMiddleware` (mint/read/forward
+- **`obs.py`** — the gateway's `logevent.v1` trace emitter: `TraceMiddleware` (mint/read/forward
   `X-Trace-Id`), `log_event` bound to `service="gateway"`, and the `make_*` factories the
   downstream conformance hop reuses for `service="meeting-api"`.
 

@@ -14,7 +14,7 @@ CREATE INDEX ix_users_email_lower ON users (lower(email));
 
 ## Why it exists
 
-Every email lookup in admin-api folds case (R-B08):
+Every email lookup in admin-api folds case:
 
 - `POST /admin/users` — `select(User).where(func.lower(User.email) == user_in.email.lower())`
 - `GET /admin/users/email/{email}` — the same predicate

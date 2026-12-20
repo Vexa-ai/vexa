@@ -1,5 +1,4 @@
-"""PUBLIC PROFILE — what a person declares about themselves for everyone (R4; registry ADR, founder
-2026-10-15: "the only cross-org layer is what an entity declares about itself").
+"""PUBLIC PROFILE — what a person declares about themselves for everyone ("the only cross-org layer is what an entity declares about itself").
 
 IDENTITY IS THE ONE WRITER. The profile lives in the person's own row (``users.data["public_profile"]``)
 and only the person changes it, field by field:
@@ -35,7 +34,7 @@ import time
 from typing import Any, Iterable, Mapping, Optional, Tuple
 
 DATA_KEY = "public_profile"
-#: RETIRED (PRD 0.13.4 D35, 2026-10-17): THE profile is the person's claimed CRM record. This module's
+#: RETIRED: THE profile is the person's claimed CRM record. This module's
 #: write path is closed; its reads answer for one release with where the profile moved.
 MOVED_TO = "/api/person/profile"
 HANDLE_RE = re.compile(r"^[A-Za-z0-9_-]{16,64}$")

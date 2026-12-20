@@ -349,7 +349,7 @@ def _ensure_default_org(conn: Connection):
                      {"id": DEFAULT_ORG_ID, "crm": crm})
 
 
-# MIGRATION-0011 — every sign-in credential ends with the cookie that carries it (B1).
+# MIGRATION-0011 — every sign-in credential ends with the cookie that carries it.
 #
 # A session minted before sessions had a lifetime, and the `terminal-login` KEY a browser was signed
 # in with before sessions existed (or on a deployment without them), have `expires_at` NULL: a

@@ -1,4 +1,4 @@
-"""``python -m gateway`` — the production run entrypoint (P4 compose CMD).
+"""``python -m gateway`` — the production run entrypoint (compose CMD).
 
 Serves the gateway edge built by ``adapters.build_production_app()`` (real httpx + redis adapters
 from env: ADMIN_API_URL / MEETING_API_URL / REDIS_URL). Equivalent to

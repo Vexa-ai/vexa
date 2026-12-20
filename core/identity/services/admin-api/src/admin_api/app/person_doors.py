@@ -3,7 +3,7 @@
 The doors the one MCP binds `settings`, `settings_set`, `workspace_regime` and
 `workspace_regime_set` to. The caller's own credential names the person — there is no user id in the
 path to type — so these are the public twins of the internal settings doors in `main.py`, which
-flows reads by id with the internal secret. The dogfood control rig used to call those internal
+flows reads by id with the internal secret. An internal test rig used to call those internal
 doors on the caller's behalf, and kept the regime in a store of its own.
 
 `build_router` takes main's two credential dependencies rather than importing them, so this module
@@ -25,7 +25,7 @@ from . import person_settings as person_settings_mod
 from . import workspace_regime as workspace_regime_mod
 from .db import get_db
 
-#: Identity's MCP tool manifest (ADR-0037), served at `/.well-known/mcp-tools.json`. It sits inside
+#: Identity's MCP tool manifest, served at `/.well-known/mcp-tools.json`. It sits inside
 #: the package so the image, whose build context is this service, carries it.
 _MCP_MANIFEST = Path(__file__).resolve().parents[1] / "mcp.tools.v1.json"
 
@@ -111,7 +111,7 @@ def build_router(get_current_user: Callable, get_current_user_for_update: Callab
 
     @router.get("/user/notifications")
     async def get_user_notifications(user: User = Depends(get_current_user)):
-        """How Vexa reaches THIS person outside the app (Settings → Notifications; PRD 0.13.4 S6):
+        """How Vexa reaches THIS person outside the app (Settings → Notifications):
         channels, the idle delay before the one email, the digest, quiet hours, the daily attention
         budget, the per-room and per-workspace bell, and sounds. Answers the whole policy with its
         defaults filled, the clock it is stated in, and the global limits the delivery gate keeps."""

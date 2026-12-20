@@ -7,7 +7,7 @@ internal `X-Internal-Secret`) and assembles the routers below.
   admin-claim doors, the person and membership doors, bot-context and model-config.
 - `internal_tier.py` — the two `X-Internal-Secret` checks every `/internal/*` door uses (one with the
   dev-mode escape, one without).
-- `principals.py` — the workspace principal (PRD 0.13.4 D2, MIGRATION-0009): the numeric account a
+- `principals.py` — the workspace principal (MIGRATION-0009): the numeric account a
   room's turn runs as, made idempotently by `POST /internal/principals/workspace` and checked by
   `validate.py` when a delegation token names `principal_kind: "workspace"`.
 - `validate.py` — the gateway's fail-closed authz oracle `POST /internal/validate`: an API key or a
@@ -36,4 +36,4 @@ internal `X-Internal-Secret`) and assembles the routers below.
   write, and the one-shot import off `.settings.json`.
 - `events.py` — the best-effort publish of `onboarding.completed` into flows.
 
-_Governed by `docs/docs/governance/architecture.mdx` (P1–P12). This folder owns one concern; its public surface is its `index`/contract; it may depend only on what the dependency-rules allow._
+_Governed by `docs/docs/governance/architecture.mdx`. This folder owns one concern; its public surface is its `index`/contract; it may depend only on what the dependency-rules allow._

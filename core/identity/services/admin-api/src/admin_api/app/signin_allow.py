@@ -1,6 +1,6 @@
 """WHO MAY SIGN IN — the instance's sign-in allow-list, and the one decision every door asks.
 
-WHY THIS EXISTS. Removing the company-layer gate (Vexa-ai/vexa#1783, founder ruling 2026-10-08)
+WHY THIS EXISTS. Removing the company-layer gate (Vexa-ai/vexa#1783)
 removed the only thing that controlled who could sign in. Every sign-in door — the emailed link,
 Google, Microsoft — ends in find-or-create, so anybody who could finish one got an account, an API
 token, agent turns on the instance's model credentials and bot launches. A self-hosted instance
@@ -249,7 +249,7 @@ def stored_wildcard(setting_value) -> bool:
 def boot_problems() -> List[str]:
     """Every malformed entry in the two sign-in lists the deployment sets, each naming its key.
 
-    The boot refuses on any of them (`__main__.build_production_app`, P14 "validate at boot, fail
+    The boot refuses on any of them (`__main__.build_production_app`, "validate at boot, fail
     fast"). A malformed entry never matches anything, so left alone it fails silently and in the
     worst direction: a typo in `VEXA_ADMIN_EMAILS` leaves the instance without the admin it names
     while still closing the claim, and a typo in `VEXA_SIGNIN_ALLOW` turns away the people it was
@@ -293,7 +293,7 @@ def decide(email, *, user_exists: bool, is_admin: bool, admin_claimed: bool,
         return True, WHY_EXISTING_USER
     if matches(e, allow):
         return True, WHY_ALLOW_LIST
-    # AN INVITE IS A WAY IN (PRD 0.13.4 S2; founder decision 9: "the seeded default is invite").
+    # AN INVITE IS A WAY IN ("the seeded default is invite").
     # `invited` is the terminal's join POST, made only after agent-api spent the sign-in half of an
     # invite this deployment MAILED to this exact address — the mailbox is proven and a member of a
     # workspace asked for this person. The operator can close it (`VEXA_SIGNIN_INVITES_ADMIT=0`).

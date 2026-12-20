@@ -1,6 +1,6 @@
 """Structured, trace-correlated logging — conforms to ``logevent.v1``.
 
-This is the gateway lane's PRODUCTION emitter (promoted out of the conformance harness).
+This is the gateway's PRODUCTION emitter (promoted out of the conformance harness).
 The SHARED SSOT is the ``logevent.v1`` CONTRACT, not shared code: the real ``meeting-api``
 and ``runtime`` services each carry their OWN equivalent emitter bound to their own service
 name — duplicated ~by design so no cross-domain Python import crosses the ``services/`` seam.
@@ -161,7 +161,7 @@ def make_trace_middleware(log_event: Callable[..., dict]) -> type:
     return TraceMiddleware
 
 
-# ---- This lane's binding: the gateway edge (service = "gateway") ----
+# ---- This service's binding: the gateway edge (service = "gateway") ----
 SERVICE = "gateway"
 log_event = make_log_event(SERVICE)
 TraceMiddleware = make_trace_middleware(log_event)

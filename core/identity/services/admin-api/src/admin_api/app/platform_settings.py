@@ -42,15 +42,15 @@ MODEL_MODES = ("subscription", "custom")
 # via {"chat_template_kwargs": {"enable_thinking": false}} — without this field such an endpoint
 # could only be configured deployment-wide, never through BYOT.
 # effort: the claude-code reasoning-effort pin (low|medium|high|xhigh) — see ModelPrefsUpdate.
-# runner: WHICH HARNESS runs this subject's workspace turns (PRD decision 37). Stored here as an
+# runner: WHICH HARNESS runs this subject's workspace turns. Stored here as an
 # opaque slug and never validated against a list — agent-api's `llm/registry.HARNESS_RUNNERS`
 # is the one authority on what a runner name means, and it drops an unknown one back to the
 # deployment default the way a non-allowlisted model is dropped. A second copy of that
 # vocabulary in this service would be a second thing to keep in step, and the copy that goes
 # stale is always the one furthest from the code that uses it.
 # The copilot's second model dial is deliberately absent — it went with the in-product
-# inference pipeline (PRD decision 34).
-# default_model: the model-catalog id (ADR-0043) a person runs on before they pick one in a chat —
+# inference pipeline.
+# default_model: the model-catalog id a person runs on before they pick one in a chat —
 # per user, or the organisation's on the platform tier. Stored here as an opaque catalog id, shape-
 # checked and never validated against a list: the catalog is agent-api's (VEXA_MODEL_CATALOG), and
 # agent-api skips a stored default that is gone or not the person's, the way it drops a stale runner.
@@ -219,7 +219,7 @@ async def put_platform_setting(key: str, payload: dict, request: Request,
     # it was still at step 1, rendered its full-screen overlay INSTEAD of the workbench — so the
     # chat it had just handed off to could never mount — and the admin was returned to the
     # beginning. From the outside the button "did nothing"; underneath, every layer reported
-    # success. It cost the founder a live rehearsal.
+    # success. It broke a live first-run setup.
     #
     # The lesson generalises past the missing tuple entry: an API that accepts a write, changes
     # nothing, and says 200 is indistinguishable from one that worked, and no amount of care at

@@ -1,4 +1,4 @@
-"""``python -m admin_api`` — the production admin-api (P4 compose CMD).
+"""``python -m admin_api`` — the production admin-api (compose CMD).
 
 Builds the admin-api FastAPI surface (``admin_api.app.main.create_app``), binds the injectable DB
 wiring to the compose Postgres from ``DB_*`` env (the 0.11 var names), and runs the idempotent
@@ -130,14 +130,14 @@ def build_production_app():
         logger.warning("VEXA_SIGNIN_ALLOW contains '*': ANY email address may sign in to this "
                        "instance and get an account. Meant for dev/demo stacks only.")
 
-    # F208: FLOWS_API_URL was the one flows publish-edge key spelled without the VEXA_ prefix
-    # meeting-api and agent-api already used — a dogfood stage worker had to open each service's
+    # FLOWS_API_URL was the one flows publish-edge key spelled without the VEXA_ prefix
+    # meeting-api and agent-api already used — a staging worker had to open each service's
     # config.v1.json in turn to learn what to set. Honoured for one release; named at boot, never
     # per-request (events.py's _flows_base() reads it on every onboarding).
     _legacy_flows_var = deprecated_flows_url_env_in_use()
     if _legacy_flows_var:
         logger.warning(
-            "%s is DEPRECATED — rename it to %s, the name every flows publisher now uses (F208). "
+            "%s is DEPRECATED — rename it to %s, the name every flows publisher now uses. "
             "Honoured this release, removed next.",
             _legacy_flows_var, FLOWS_API_URL_ENV,
         )

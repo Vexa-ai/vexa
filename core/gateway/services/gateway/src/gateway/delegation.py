@@ -48,7 +48,7 @@ def is_delegated(client_key: str, user_data: Mapping) -> bool:
 
 def shared_delegation(user_data: Mapping) -> bool:
     """Is this worker's turn read by other people? identity's answer says `delegation.shared`, or
-    names a WORKSPACE principal (`delegation.principal_kind: "workspace"`, D2), which is shared by
+    names a WORKSPACE principal (`delegation.principal_kind: "workspace"`), which is shared by
     construction. An answer that is not a mapping is not one."""
     dlg = user_data.get("delegation") if isinstance(user_data, Mapping) else None
     if not isinstance(dlg, Mapping):
@@ -57,7 +57,7 @@ def shared_delegation(user_data: Mapping) -> bool:
 
 
 def shared_route_response() -> Response:
-    """D3: the one refusal every service gives a shared turn, given at the edge before any forward."""
+    """The one refusal every service gives a shared turn, given at the edge before any forward."""
     return Response(content=json.dumps({"detail": identity_token.SHARED_REFUSAL}),
                     status_code=403, media_type="application/json")
 
@@ -73,8 +73,8 @@ def delegated_route_response() -> Response:
 def reentry_unlisted_response(method: str, path: str) -> Response:
     """The refusal of a VALID re-entry on a row without `"mcp_reentry": true`. Same refusal, before
     any forward — but the MCP is the caller, so a tool calls this route, and the likeliest reason is
-    an edge whose manifests are older than the service that published the tool (friction
-    2026-10-13 21:46: `workspace_forget` refused while the gateway still carried the previous
+    an edge whose manifests are older than the service that published the tool (once,
+    `workspace_forget` refused while the gateway still carried the previous
     routes.v1). Said that way, so the agent reports a deployment fault instead of a permission."""
     return Response(
         content=json.dumps({"detail": {

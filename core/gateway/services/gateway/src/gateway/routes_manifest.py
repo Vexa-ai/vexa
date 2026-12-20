@@ -1,9 +1,9 @@
 """routes_manifest.py — the edge assembles its route table; it does not own one.
 
-PRD decision 40.5: *"The gateway still owns nothing: it composes, strips authority, re-stamps,
+The composition rule: *"The gateway still owns nothing: it composes, strips authority, re-stamps,
 forwards."* `ROUTE_SCOPES` was a 92-line literal in `app.py` holding all 69 rows — including the
 agent domain's seven, which made the edge the place where a domain's route list was written down.
-Decision 40.7 then makes that concretely wrong rather than merely untidy: **agents are optional**,
+Optional domains then make that concretely wrong rather than merely untidy: **agents are optional**,
 and a table that names `/agent/*` unconditionally cannot describe a deployment that has no agents.
 
 So each domain declares its own routes beside its service, in a `routes.v1.json` — the same shape
@@ -52,7 +52,7 @@ meeting-api checks the scopes the edge checked (`meeting_api/route_scopes.py`) f
       names a parameter the row lacks
     a forward with a malformed prefix       ->  a mapping that rewrites paths nobody declared
     a forwarded row outside its forward     ->  a route the edge would have to serve by name
-    shared that is not allow|refuse         ->  a shared caller's reach read two ways (D3); a
+    shared that is not allow|refuse         ->  a shared caller's reach read two ways (shared default-deny); a
                                                 row that declares nothing refuses a shared caller
 
 DENY-BY-DEFAULT SURVIVES THE MOVE. The assembled table is still exhaustive and still enforced as
@@ -99,7 +99,7 @@ class Assembly:
     mcp_reentry: Set[RouteKey] = field(default_factory=set)
     #: the literal rows relayed as server-sent events (`"stream": true`).
     stream: Set[RouteKey] = field(default_factory=set)
-    #: D3: the rows a SHARED delegation (a room's or a shared chat's turn, or a workspace principal)
+    #: The rows a SHARED delegation (a room's or a shared chat's turn, or a workspace principal)
     #: may reach (`"shared": "allow"`). Every other row refuses such a caller at this edge.
     shared_allow: Set[RouteKey] = field(default_factory=set)
     #: domain -> (edge_prefix, upstream_prefix), for each domain forwarded wholesale.
@@ -118,7 +118,7 @@ def manifest_paths(repo_root: pathlib.Path) -> Dict[str, pathlib.Path]:
         "identity": repo_root / "core/identity/routes.v1.json",
         "mcp": repo_root / "core/gateway/services/mcp/routes.v1.json",
         "agent": repo_root / "core/agent/routes.v1.json",
-        # The optional CRM (ADR-0047): present only where CRM_API_URL names its door.
+        # The optional CRM: present only where CRM_API_URL names its door.
         "crm": repo_root / "core/crm/routes.v1.json",
         "account": repo_root / "core/account/routes.v1.json",
     }
@@ -363,7 +363,7 @@ def load_carried(candidates: Iterable[str], *, repo_root: Optional[pathlib.Path]
     does not include. Module scope asserting all five were on disk is what made `import gateway`
     raise in the open-core cut and take every test module in the gateway conformance package
     down at COLLECTION: an import-time hard requirement on optional substrate, the same class as
-    the import-time prompts read that decision 18 removed.
+    the import-time prompts read that was removed.
 
     A quietly absent manifest cannot widen anything. It can only make the published table
     describe a smaller product — which is what a smaller product should publish.

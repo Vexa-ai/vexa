@@ -1,6 +1,6 @@
 """The org as a first-class object: who belongs to which org, in what role (MIGRATION-0008).
 
-Identity is the one writer of `orgs` and `org_members` (P23). One org per install for now: every
+Identity is the one writer of `orgs` and `org_members`. One org per install for now: every
 account's home org is the default org, so every answer here is the answer the install gave before
 orgs existed. What this module adds is the SHAPE that later per-org policy, CRM and billing hang on:
 

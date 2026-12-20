@@ -1,4 +1,4 @@
-"""The PUBLIC PROFILE doors (R4, ``public_profile.py``). Every door answers 403 ``feature_disabled``
+"""The PUBLIC PROFILE doors (``public_profile.py``). Every door answers 403 ``feature_disabled``
 unless ``public_profiles`` is switched on BY NAME (``VEXA_FEATURES``; ``all`` does not).
 
     The person, with their own credential:
@@ -167,7 +167,7 @@ def build_router(get_person: Callable, get_person_for_update: Callable) -> APIRo
     def _data(user) -> dict:
         return dict(user.data) if isinstance(getattr(user, "data", None), dict) else {}
 
-    # ── RETIRED (PRD 0.13.4 D35, coordinator ruling 2026-10-17): THE profile is the person's claimed
+    # ── RETIRED: THE profile is the person's claimed
     # CRM record (crm-api `/person/profile`, terminal `/api/person/profile`, public page `/p/<handle>`).
     # One writer: this profile's write path is closed; its reads stay for one release, marked retired,
     # and its values move into the claimed profile when the person claims (`/internal/users/{id}/

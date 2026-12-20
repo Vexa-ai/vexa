@@ -1,7 +1,7 @@
 """PUBLISHING A FACT INTO FLOWS — identity tells, it does not ask.
 
 `onboarding.completed` is the fact this module exists for. A person entering is identity's to know,
-and a paid deployment bills on it (founder ruling, 2026-09-02), so it is a contract rather than a
+and a paid deployment bills on it (a product decision), so it is a contract rather than a
 convenience: ONE producer, an exact payload, exactly once, in every configuration, with no other
 domain's code on the path.
 
@@ -16,7 +16,7 @@ So `VEXA_FLOWS_API_URL` on this service is declared as a publish edge in `config
 `gate:domain-doors` reads it as one: the rule is *a domain's doors are identity, runtime and itself*
 for CALLS, and a publish is not a call. Without that distinction the sanctioned coupling mechanism
 would fail its own gate, and the only way to satisfy the gate would be to stop telling anyone
-anything. Spelled bare `FLOWS_API_URL` until F208 — the only one of the three flows publishers not
+anything. Spelled bare `FLOWS_API_URL` until the rename — the only one of the three flows publishers not
 carrying the `VEXA_` prefix this repo uses for its own keys, while meeting-api and agent-api already
 did. `_flows_base()` below still reads the old name for one release, with a boot warning naming the
 new one (`__main__.build_production_app`).
@@ -63,11 +63,11 @@ DEFAULT_SEAT = "member"
 TIMEOUT_S = 2.0
 
 
-#: The canonical name (config.v1.json, F208) — matches meeting-api's and agent-api's own
+#: The canonical name (config.v1.json) — matches meeting-api's and agent-api's own
 #: config.v1.json spelling of the same publish-edge key.
 FLOWS_API_URL_ENV = "VEXA_FLOWS_API_URL"
 #: Honoured for one release, with a boot warning (`__main__.build_production_app`). This is the
-#: name every deployment set before F208, when admin-api was the one flows publisher spelling the
+#: name every deployment set before the rename, when admin-api was the one flows publisher spelling the
 #: key bare while meeting-api and agent-api already carried the `VEXA_` prefix.
 FLOWS_API_URL_ENV_DEPRECATED = ("FLOWS_API_URL",)
 
@@ -133,7 +133,7 @@ async def publish(event_type: str, source_event_id: str, subject_refs: dict,
     if key:
         # X-Flows-OPERATOR-Key: this is flows-api's own operator key (VEXA_FLOWS_API_KEY, read
         # above), never admin-api's token. The header used to be spelled `X-Flows-Admin-Key`, and
-        # naming this service's own token in another service's header is precisely how a lane came
+        # naming this service's own token in another service's header is precisely how a service came
         # to run on `changeme`. flows accepts the old name for one release.
         headers["X-Flows-Operator-Key"] = key
     import httpx
@@ -161,7 +161,7 @@ def onboarding_source_id(subject) -> str:
 
 
 def onboarding_refs(subject, org, seat) -> dict:
-    """`{subject, org, seat}` — the founder's three fields.
+    """`{subject, org, seat}` — the three billing fields.
 
     `seat` is what a billing domain charges for and `org` is what it charges; both are STATED here
     rather than left for a consumer to infer, because a consumer that infers them is a second place

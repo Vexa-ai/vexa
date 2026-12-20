@@ -1,4 +1,4 @@
-"""log_scrub.py — a credential in a query string never reaches a log line (security review 2026-10-17, M7).
+"""log_scrub.py — a credential in a query string never reaches a log line.
 
 The VNC relay refuses a key in the URL (`?api_key=<key>`), and `/ws` still takes one from 0.12 clients
 until `changed.COMPAT_REMOVED_IN` (`ws_auth.py`); either way the request that carried it is logged:

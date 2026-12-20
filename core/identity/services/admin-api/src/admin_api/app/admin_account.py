@@ -1,6 +1,6 @@
 """THE ADMIN ACCOUNT — the one identity that controls the company layer, `_global`.
 
-Founder ruling, 2026-10-11: *"let's change so that admin is a special account that has global only
+Product decision: *"let's change so that admin is a special account that has global only
 and this being the only one that has control to global"*.
 
 WHAT IT IS. A dedicated account, not a person's everyday one. It is the only identity that writes
@@ -23,10 +23,10 @@ Removing the address from the env revokes the account at the next restart; the s
 enough. Nothing configured means no admin account, and then nobody writes `_global`.
 
 WHY NOT A ROLE ON AN EXISTING ACCOUNT. The instance admin (``users.data.is_admin``, claimed at first
-sign-in) is a person: it is the founder's own account on every instance we run. A role that took the
+sign-in) is a person: it is the operator's own account on every instance. A role that took the
 desk and meetings away from whoever held it could not be granted to a person at all, and a role that
 left them would make the person's everyday chats able to rewrite what every agent carries — the
-thing the ruling removes. So the admin account is its own kind of account, created for the purpose.
+thing this design removes. So the admin account is its own kind of account, created for the purpose.
 
 WHO READS IT. This service answers it on its existing doors and nothing else decides it:
 ``/internal/validate`` (``admin_account`` / ``person_admin_account``, identity.v1), which the gateway

@@ -12,7 +12,7 @@ on that workspace room's first turn (`VEXA_ROOM_WS_PRINCIPAL`, on by default).
 
 ## How it works
 
-- A room's turn runs as its workspace's agent (PRD 0.13.4 D2). `POST /internal/principals/workspace`
+- A room's turn runs as its workspace's agent. `POST /internal/principals/workspace`
   is internal-tier and idempotent: `{workspace_id, bills_to}` returns the workspace's one principal.
   - On the first ask it writes a dedicated `users` row: email `ws-<id>@principal.invalid`,
     `max_concurrent_bots` 0, `data.principal_kind = "workspace"`.
@@ -31,6 +31,6 @@ on that workspace room's first turn (`VEXA_ROOM_WS_PRINCIPAL`, on by default).
 
 | Rule | How | Enforced by |
 |---|---|---|
-| P20 | A room's token names an account that owns nothing of a person's. Its claims must agree with the table. | `tests/test_workspace_principal.py` |
-| P4 | `identity.v1` `ValidateDelegation` and `delegation.v1` `Claims` gain optional fields only, re-sealed. | `gate:schema`, `gate:contract-version` |
-| P23 | identity is the table's one writer. | `gate:dataflow` |
+| Isolation | A room's token names an account that owns nothing of a person's. Its claims must agree with the table. | `tests/test_workspace_principal.py` |
+| Contracts | `identity.v1` `ValidateDelegation` and `delegation.v1` `Claims` gain optional fields only, re-sealed. | `gate:schema`, `gate:contract-version` |
+| One writer | identity is the table's one writer. | `gate:dataflow` |

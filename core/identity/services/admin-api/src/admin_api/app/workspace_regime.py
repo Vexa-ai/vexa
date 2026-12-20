@@ -1,8 +1,8 @@
 """WHERE A PERSON'S OWN WORKSPACE LIVES — `cloud` (server-side, the default) or `local` (a directory
-on their own machine that their agent manages with its native file tools). ADR-0036 decision 5.
+on their own machine that their agent manages with its native file tools).
 
 A fact about the PERSON, so identity keeps it beside their settings (`person_settings.py`). The
-dogfood control rig kept it in a rig-local store, which meant no other surface could read it and it
+internal test rig kept it in a rig-local store, which meant no other surface could read it and it
 was lost with the rig (Vexa-ai/vexa#1783).
 
 Group workspaces are unaffected in either mode: they are shared and the server writes into them.
