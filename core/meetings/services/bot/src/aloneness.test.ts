@@ -394,6 +394,29 @@ function fixture(windowMs = 1_000, extra: {
     && DEFAULT_STREAM_PRESENCE_STALENESS_MS === 30_000);
 }
 
+{
+  const clock = new FakeClock();
+  const tap = createRemoteAudioActivityTap({ now: clock.now });
+  tap.ready();
+  tap.observeRemoteEnergy(loudEnergy);
+  clock.advance(30_000);
+  tap.observeStreamPresence?.(1, true);
+  clock.advance(570_000);
+  tap.observeStreamPresence?.(1);
+  const stale = tap.snapshot();
+  check('quiet evidence before a stall cannot suppress repair at the silence deadline',
+    deafCaptureGuardAdapter.evaluate(stale, 600_000, 600_000) === 'capture-fault');
+  tap.observeStreamPresence?.(1, true);
+  const fresh = tap.snapshot();
+  check('recent receiver progress proves silence without advancing either PCM clock',
+    deafCaptureGuardAdapter.evaluate(fresh, 600_000, 600_000) === 'alone' &&
+    fresh.lastRemoteAudioAt === 0 && fresh.lastRemoteFrameAt === 0 && fresh.framesDelivered === 1);
+  check('quiet evidence expires even with a long silence window',
+    deafCaptureGuardAdapter.evaluate(fresh, 605_000, 600_000) === 'capture-fault');
+  tap.ready();
+  check('a restart clears receiver evidence', tap.snapshot().quietReceiverAt === undefined);
+}
+
 // The tap's two clocks: arrival (capture liveness) and presence (someone spoke) move independently.
 {
   const clock = new FakeClock();

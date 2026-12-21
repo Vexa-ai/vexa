@@ -838,7 +838,9 @@ export async function startCaptureBridge(
   // arrival alone cannot separate an emptied room and a dead capture chain; this is the bit that
   // separates them, and it exists only on the page. Optional by design — the gmeet lane never
   // calls it, so its aloneness behaviour is unchanged.
-  await page.exposeFunction('__vexaStreamPresence', (count: number): void => activity?.observeStreamPresence?.(count)).catch((e: Error) => {
+  await page.exposeFunction('__vexaStreamPresence', (count: number, quiet = false): void => {
+    activity?.observeStreamPresence?.(count, inv.platform === 'teams' && quiet === true);
+  }).catch((e: Error) => {
     if (!String(e.message).includes('already registered')) throw e;
   });
   // In-meeting chat (google_meet + jitsi readers) → the embedder's sink (a transcript.v1 `chat`
@@ -1064,7 +1066,9 @@ export async function startCaptureBridge(
             }
           } catch { /* a stream may have been torn down mid-walk */ }
         }
-        try { w.__vexaStreamPresence?.(live); } catch { /* presence must never break capture */ }
+        const quiet = w.__vexaQuietAt != null && performance.now() - w.__vexaQuietAt < 3000;
+        w.__vexaQuietAt = null;
+        try { w.__vexaStreamPresence?.(live, quiet); } catch { /* presence must never break capture */ }
       };
       const setupMix = (): void => {
         reportStreamPresence();
@@ -1173,7 +1177,13 @@ export async function startCaptureBridge(
             // speaker-hint binder align frames to hints; without it ~3/4 of hints missed → misattribution.
             w.__vexaPerSpeakerAudioData(0, Array.from(pcm), tsMs);
           };
-          Promise.resolve(w.VexaBrowserUtils.createMixedAudioCapture(w.__vexaMixDest.stream, meterAndForward))
+          Promise.resolve(w.VexaBrowserUtils.createMixedAudioCapture(w.__vexaMixDest.stream, meterAndForward,
+            {
+              quietReceiver: isTeams ? {
+                streams: w.__vexaMixStreamRefs,
+                notify: () => { w.__vexaQuietAt = performance.now(); },
+              } : undefined,
+            }))
             .then((cap: any) => {
               w.__vexaMixedCapture = cap;
               // THE CLOCK STARTS WHEN CAPTURE STARTS, NOT WHEN AUDIO ARRIVES.
@@ -1425,6 +1435,7 @@ export async function restartMixedCapture(page: Page): Promise<boolean> {
     try {
       if (w.__vexaMixedCapture && typeof w.__vexaMixedCapture.stop === 'function') w.__vexaMixedCapture.stop();
     } catch { /* best-effort: the guard re-runs if this did not take */ }
+    w.__vexaQuietAt = null;
     w.__vexaMixedCapture = null;            // the rescan re-creates it (and re-signals ready)
     w.logBot?.('[mixed] capture restart requested (deaf-capture guard)');
     return true;

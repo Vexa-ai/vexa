@@ -1,3 +1,5 @@
+import { quietReceiverProbe } from './quiet-receiver.js';
+
 /**
  * Mixed-audio capture — capture a MIXED audio MediaStream (e.g. a tabCapture
  * stream for Zoom / Teams web) into 16 kHz PCM AND re-play it to the speakers so
@@ -29,6 +31,8 @@ export interface MixedAudioOptions {
   sampleRate?: number;
   /** Skip near-silent frames below this peak amplitude. Default 0.005. */
   silenceThreshold?: number;
+  /** Optional liveness signal for filtered frames. No PCM crosses this boundary. */
+  quietReceiver?: { streams: MediaStream[]; notify: () => void };
   /** Re-play the stream to the speakers (un-mute the captured tab). Default true. */
   replay?: boolean;
   log?: (msg: string) => void;
@@ -55,6 +59,7 @@ export async function createMixedAudioCapture(
   // the same page clock the active-speaker hints carry, so the binder can align them.
   const startMs = Date.now();
   let processedSamples = 0;
+  const quiet = opts.quietReceiver && quietReceiverProbe(opts.quietReceiver.streams, opts.quietReceiver.notify);
   proc.onaudioprocess = (e: AudioProcessingEvent) => {
     const input = e.inputBuffer.getChannelData(0);
     const tsMs = startMs + (processedSamples / SR) * 1000;   // wall-clock of this frame's first sample
@@ -62,6 +67,7 @@ export async function createMixedAudioCapture(
     let maxVal = 0;
     for (let i = 0; i < input.length; i++) { const a = Math.abs(input[i]); if (a > maxVal) maxVal = a; }
     if (maxVal > SILENCE) onPcm(new Float32Array(input), tsMs);   // copy — the buffer is reused
+    else if (quiet) void quiet.sample();
   };
   source.connect(proc);
   proc.connect(ctx.destination);                           // pull the processor (outputs silence)
@@ -84,6 +90,7 @@ export async function createMixedAudioCapture(
 
   return {
     stop(): void {
+      quiet?.stop();
       try { proc.disconnect(); proc.onaudioprocess = null; } catch { /* */ }
       try { playCtx?.close(); } catch { /* */ }
       try { cloned?.stop(); } catch { /* */ }

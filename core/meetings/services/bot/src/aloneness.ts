@@ -33,6 +33,8 @@ export interface RemoteAudioActivitySnapshot {
   /** Last DELIVERED remote frame, whatever its energy — the capture chain's liveness, as opposed to
    *  `lastRemoteAudioAt` which is presence. A zero-energy frame moves this and not that. */
   lastRemoteFrameAt?: number;
+  /** Independent, short-lived proof of an advancing silent receiver. */
+  quietReceiverAt?: number;
   /** Delivered remote frames since capture became ready (0 with a live stream => deaf, not silent). */
   framesDelivered?: number;
   /** Remote streams the page reported as CURRENTLY connected and carrying data. `undefined` means
@@ -61,7 +63,7 @@ export interface RemoteAudioActivityTap extends RemoteAudioActivitySource {
    *  data (#1192). OPTIONAL by design, on both sides: the gmeet lane never calls it (presence stays
    *  unknown), and a tap that does not implement it — a test double, an embedder's own — keeps
    *  compiling and keeps today's behaviour. */
-  observeStreamPresence?(count: number): void;
+  observeStreamPresence?(count: number, quiet?: boolean): void;
 }
 
 /** `capture-fault` = "these streams are connected and we are hearing NOTHING from them" — the bot is
@@ -92,7 +94,7 @@ export function createRemoteAudioActivityTap(options: {
     ready(): void {
       // Frame bookkeeping restarts with capture; the page's stream reports do NOT — they are a fact
       // about the ROOM, not about our capture chain, and survive a capture restart.
-      state = { ...state, available: true, lastRemoteAudioAt: now(), lastRemoteFrameAt: undefined, framesDelivered: 0 };
+      state = { ...state, available: true, lastRemoteAudioAt: now(), lastRemoteFrameAt: undefined, quietReceiverAt: undefined, framesDelivered: 0 };
     },
     observeRemoteEnergy(energy: number): void {
       if (!state.available || !Number.isFinite(energy)) return;
@@ -115,11 +117,12 @@ export function createRemoteAudioActivityTap(options: {
         streamsPresentAt: state.streamsPresentAt,
       };
     },
-    observeStreamPresence(count: number): void {
+    observeStreamPresence(count: number, quiet = false): void {
       if (!Number.isFinite(count) || count < 0) return;
       const at = now();
       state = {
         ...state,
+        quietReceiverAt: state.available && count === 1 ? (quiet ? at : state.quietReceiverAt) : undefined,
         streamsConnected: count,
         streamsObservedAt: at,
         streamsPresentAt: count > 0 ? at : state.streamsPresentAt,
@@ -191,6 +194,9 @@ export function createDeafCaptureGuardAdapter(options: { stalenessMs?: number } 
       if (now - snapshot.streamsObservedAt > stalenessMs) return 'alone';        // presence stale
       if (snapshot.streamsPresentAt === undefined) return 'alone';               // never any stream (row 2)
       if (now - snapshot.streamsPresentAt > stalenessMs) return 'alone';         // streams are gone (row 2)
+      // Two receiver polls plus jitter. An earlier quiet period cannot mask a later stall.
+      if (snapshot.streamsConnected === 1 && snapshot.quietReceiverAt !== undefined &&
+          now >= snapshot.quietReceiverAt && now - snapshot.quietReceiverAt < 5000) return 'alone';
       if (snapshot.lastRemoteFrameAt !== undefined && now - snapshot.lastRemoteFrameAt < windowMs) {
         return 'alone';                                                          // capture is delivering
       }
