@@ -1171,6 +1171,19 @@ def test_teams_short_id_plus_passcode_builds_the_passcode_bearing_join_url(monke
     assert inv["passcode"] == TEAMS_PASSCODE
 
 
+@pytest.mark.parametrize("code", ["abc-defg-hij", "ABC-defG-HIJ"])
+def test_teams_meet_code_rejected_before_spawn(monkeypatch, code):
+    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    runtime = FakeRuntimeClient()
+    repo = InMemoryMeetingRepo()
+    r = _client(repo, runtime).post("/bots", headers=HEADERS, json={
+        "platform": "teams", "native_meeting_id": code,
+    })
+    assert r.status_code == 422, r.text
+    assert "google_meet" in r.json()["detail"]
+    assert not repo._meetings and not repo.sessions and not runtime.specs
+
+
 def test_teams_bare_thread_id_is_refused_at_the_door(monkeypatch):
     """A `19:…@thread.v2` id ALONE is not joinable: Teams needs the organizer's tenant from the
     deep link's `context` and otherwise sends the browser to the Microsoft sign-in page (prod,

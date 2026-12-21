@@ -16,6 +16,7 @@ import asyncio
 import ipaddress
 import logging
 import os
+import re
 import secrets
 from typing import Awaitable, Callable, Optional
 from urllib.parse import parse_qs, urlparse
@@ -605,6 +606,12 @@ def build_router(
                         "'passcode' or supply the full 'meeting_url' instead"
                     ),
                 )
+        if (platform == "teams" and not meeting_url
+                and re.fullmatch(r"[a-zA-Z]{3}-[a-zA-Z]{4}-[a-zA-Z]{3}", native_meeting_id or "")):
+            raise HTTPException(
+                status_code=422,
+                detail="This looks like a Google Meet code. Use platform 'google_meet' or supply a Teams join link.",
+            )
         # A Teams THREAD id without its link is an address Teams answers with a sign-in page: the
         # tenant that makes it joinable rides in the link's `context`, not in the id
         # (`service._TEAMS_THREAD_ID`). Accepting it was a 201 for a bot that could only end
