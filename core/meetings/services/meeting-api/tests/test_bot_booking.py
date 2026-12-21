@@ -153,14 +153,25 @@ def test_no_bypass_is_left():
 
 # ── no-shows ─────────────────────────────────────────────────────────────────────────────────────
 
+def test_mark_only_future_auto_joins():
+    future = (NOW + timedelta(minutes=5)).isoformat()
+    for data in ({"scheduled_at": future, "auto_join": False},
+                 {"scheduled_at": future, "stop_requested": True},
+                 {"scheduled_at": (NOW - timedelta(days=1)).isoformat()}):
+        assert booking.mark_patch({"data": data}, NOW) is None
+    assert booking.mark_patch({"data": {"scheduled_at": future}}, NOW)
+
+
 def test_is_no_show():
     at = NOW - timedelta(hours=1)
     mark = {"at": at.isoformat(), "seen": (at - timedelta(days=1)).isoformat()}
     spawned = {**mark, "spawned": at.isoformat()}
 
     def row(status, m, start=None, **data):
-        return {"status": status, "start_time": start, "data": {"booking": m, **data}}
+        return {"status": status, "start_time": start, "data": {"booking": m, "scheduled_at": m["at"], **data}}
 
+    assert not booking.is_no_show(row("scheduled", mark, auto_join=False), NOW)
+    assert not booking.is_no_show(row("scheduled", mark, scheduled_at=NOW.isoformat()), NOW)
     assert booking.is_no_show(row("failed", spawned), NOW)
     assert booking.is_no_show(row("completed", spawned), NOW)
     assert not booking.is_no_show(row("completed", spawned, start=at.isoformat()), NOW)   # joined

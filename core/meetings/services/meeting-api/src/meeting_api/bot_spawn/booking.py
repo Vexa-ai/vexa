@@ -100,7 +100,10 @@ def mark_patch(row: dict, now: datetime) -> Optional[dict]:
     (or it has none)."""
     data = _data(row)
     at = data.get("scheduled_at")
-    if parse_iso(at) is None:
+    start = parse_iso(at)
+    if data.get("auto_join") is False or data.get("stop_requested"):
+        return None
+    if start is None or start <= now:
         return None
     mark = mark_of(data)
     if mark is not None and mark.get("at") == at:
@@ -126,7 +129,9 @@ def is_no_show(row: dict, now: datetime, grace_s: float = DEFAULT_GRACE_S) -> bo
     mark = mark_of(data)
     if mark is None:
         return False
-    if data.get("stop_requested") or data.get("completion_reason") == "stopped":
+    if data.get("auto_join") is False or data.get("stop_requested") or data.get("completion_reason") == "stopped":
+        return False
+    if data.get("scheduled_at") != mark.get("at"):
         return False
     status = row.get("status")
     if status == "scheduled":
@@ -173,7 +178,8 @@ async def _read_noshows(session_factory, user_id: int, days: int, grace_s: float
     since = now.replace(tzinfo=None) - timedelta(days=days)
     stmt = (
         select(Meeting.status, Meeting.start_time, Meeting.data[MARK],
-               Meeting.data["stop_requested"], Meeting.data["completion_reason"])
+               Meeting.data["stop_requested"], Meeting.data["completion_reason"],
+               Meeting.data["auto_join"], Meeting.data["scheduled_at"])
         .where(Meeting.user_id == user_id,
                Meeting.created_at >= since,
                Meeting.data.has_key(MARK))
@@ -182,9 +188,10 @@ async def _read_noshows(session_factory, user_id: int, days: int, grace_s: float
     )
     async with session_factory() as db:
         rows = (await db.execute(stmt)).all()
-    return sum(1 for status, start, mark, stopped, reason in rows if is_no_show(
+    return sum(1 for status, start, mark, stopped, reason, auto_join, scheduled_at in rows if is_no_show(
         {"status": status, "start_time": start,
-         "data": {MARK: mark, "stop_requested": stopped, "completion_reason": reason}},
+         "data": {MARK: mark, "stop_requested": stopped, "completion_reason": reason,
+                  "auto_join": auto_join, "scheduled_at": scheduled_at}},
         now, grace_s))
 
 
@@ -222,7 +229,7 @@ async def is_held(repo: Any, user_id: int) -> bool:
 # ── the sweep's hooks ────────────────────────────────────────────────────────────────────────────
 
 async def mark_rows(repo: Any, rows: Iterable[dict], now: datetime) -> int:
-    """Mark every scheduled row whose current start time is not marked yet. Returns how many."""
+    """Mark eligible future starts once. Returns how many."""
     if not enabled():
         return 0
     marked = 0
