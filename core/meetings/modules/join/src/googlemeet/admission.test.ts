@@ -329,6 +329,32 @@ async function outcomeOf(run: Promise<unknown>, watchdogMs = 10_000): Promise<st
     false,
   );
 
+  // A terminal message can appear during the last polling interval while lobby text remains.
+  for (const [label, marker, expected] of [
+    ['explicit denial', 'text=denied your request', 'denial'],
+    ['platform refusal', "text=You can't join this video call", 'denial'],
+    ['retry button without denial', 'button:has-text("Try again")', 'lobby_timeout'],
+    ['unchanged lobby', '', 'lobby_timeout'],
+  ]) {
+    resetEscalation();
+    const visible = ['text=Asking to be let in'];
+    const page = mockPage(visible);
+    const savedNow = Date.now;
+    let elapsed = 0;
+    try {
+      Date.now = () => elapsed;
+      page.waitForTimeout = async (ms: number) => {
+        elapsed += ms;
+        if (marker) visible.push(marker);
+      };
+      const got = await outcomeOf(waitForGoogleMeetingAdmission(page, 2000, {} as any));
+      check('last poll with stale lobby: ' + label, got === 'AdmissionError:' + expected, true, got);
+    } finally {
+      Date.now = savedNow;
+      resetEscalation();
+    }
+  }
+
   // 11. CONTROL — same participant tiles without the consent prompt → admitted.
   await check(
     'participant tiles, no consent prompt → admitted (control)',

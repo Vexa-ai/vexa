@@ -532,6 +532,11 @@ export async function waitForGoogleMeetingAdmission(
       const finalWaitingCheck = await checkForWaitingRoomIndicators(page);
       
       if (finalWaitingCheck) {
+        // A denial can arrive during the last sleep while the lobby text remains visible.
+        const verdict = await classifyGoogleRejection(page);
+        if (verdict.rejected && verdict.reason === "host_denial") {
+          throw new AdmissionError("denial", REJECTION_MESSAGE.host_denial);
+        }
         throw new AdmissionError("lobby_timeout", "Bot is still in the Google Meet waiting room after timeout - not admitted to the meeting");
       }
     } else {
