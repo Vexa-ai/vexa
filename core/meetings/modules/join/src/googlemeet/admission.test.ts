@@ -355,6 +355,38 @@ async function outcomeOf(run: Promise<unknown>, watchdogMs = 10_000): Promise<st
     }
   }
 
+  // The page can enter the lobby after the first poll. Keep one waiting deadline.
+  for (const [label, marker, expected, immediate] of [
+    ['immediate lobby', '', 'AdmissionError:lobby_timeout', true],
+    ['still waiting', '', 'AdmissionError:lobby_timeout', false],
+    ['denied on last poll', 'text=denied your request', 'AdmissionError:denial', false],
+    ['admitted on last poll', 'admitted', 'resolved', false],
+  ] as const) {
+    resetEscalation();
+    const visible: string[] = immediate ? ['text=Asking to be let in'] : [];
+    const participants: string[] = [];
+    const page = mockPage(visible, false, participants);
+    const savedNow = Date.now;
+    let elapsed = 0;
+    try {
+      Date.now = () => elapsed;
+      page.waitForTimeout = async (ms: number) => {
+        elapsed += ms;
+        if (!immediate && elapsed === 2000) visible.push('text=Asking to be let in');
+        if (elapsed >= 3500 && marker === 'admitted') {
+          visible.length = 0;
+          participants.push('Participant');
+        } else if (elapsed >= 3500 && marker) visible.push(marker);
+      };
+      const got = await outcomeOf(waitForGoogleMeetingAdmission(page, 3500, {} as any));
+      check('lobby outcome: ' + label, got === expected, true, got);
+      check('shared polling deadline: ' + label, elapsed === 3500, true, String(elapsed));
+    } finally {
+      Date.now = savedNow;
+      resetEscalation();
+    }
+  }
+
   // 11. CONTROL — same participant tiles without the consent prompt → admitted.
   await check(
     'participant tiles, no consent prompt → admitted (control)',

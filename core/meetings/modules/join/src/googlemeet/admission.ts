@@ -481,15 +481,21 @@ export async function waitForGoogleMeetingAdmission(
     }
     
     // If we're in waiting room, wait for the full timeout period for admission
+    const startTime = Date.now();
+    const checkInterval = 2000;
+    // Switching to the lobby consumes the same budget, including any escalation extension.
+    const remainingMs = () => timeout + getEscalationExtensionMs() - (Date.now() - startTime);
+    const waitForNextPoll = async () => {
+      const delay = Math.min(checkInterval, remainingMs());
+      if (delay > 0) await page.waitForTimeout(delay);
+    };
+
     if (stillInWaitingRoom) {
       log(`Bot is in Google Meet waiting room. Waiting for ${timeout}ms for admission...`);
 
-      const checkInterval = 2000; // Check every 2 seconds for faster detection
-      const startTime = Date.now();
       let unknownStateDuration = 0;
-      const effectiveTimeout = () => timeout + getEscalationExtensionMs();
 
-      while (Date.now() - startTime < effectiveTimeout()) {
+      while (remainingMs() > 0) {
         // Host denial can leave stale waiting-room text in the DOM. Check the
         // terminal rejection state before treating the page as still waiting.
         await throwIfGoogleJoinRefused(page, "waiting-room polling");
@@ -524,7 +530,7 @@ export async function waitForGoogleMeetingAdmission(
         }
 
         // Wait before next check
-        await page.waitForTimeout(checkInterval);
+        await waitForNextPoll();
         log(`Still in Google Meet waiting room... ${Math.round((Date.now() - startTime) / 1000)}s elapsed`);
       }
       
@@ -542,11 +548,8 @@ export async function waitForGoogleMeetingAdmission(
     } else {
       // Not in waiting room and not admitted yet: actively poll during the timeout
       log(`No waiting room detected. Polling for admission for up to ${timeout}ms...`);
-      const checkInterval = 2000;
-      const startTime = Date.now();
       let unknownStateDuration2 = 0;
-      const effectiveTimeout2 = () => timeout + getEscalationExtensionMs();
-      while (Date.now() - startTime < effectiveTimeout2()) {
+      while (remainingMs() > 0) {
         // #444 — the `blocked` state is wired (callBlockedCallback), but NOT emitted yet.
         // hasRecaptchaChallenge() detects a VISIBLE, challenge-sized widget, which is the
         // narrow half of the signal; the blank block page half needs a run that actually
@@ -592,15 +595,12 @@ export async function waitForGoogleMeetingAdmission(
           await triggerEscalation(botConfig, escalation.reason);
         }
 
-        await page.waitForTimeout(checkInterval);
+        await waitForNextPoll();
         log(`Polling for Google Meet admission... ${Math.round((Date.now() - startTime) / 1000)}s elapsed`);
       }
 
       if (stillInWaitingRoom) {
-        // Re-run the waiting room loop with the remaining time
-        const checkInterval = 2000;
-        const startTime2 = Date.now();
-        while (Date.now() - startTime2 < timeout) {
+        while (remainingMs() > 0) {
           await throwIfGoogleJoinRefused(page, "late waiting-room polling");
           await throwIfGoogleAdmissionRejected(page, "late waiting-room polling");
           await throwIfGoogleKnockExpired(page, "late waiting-room polling");
@@ -610,7 +610,7 @@ export async function waitForGoogleMeetingAdmission(
             const admissionFound2 = await checkForGoogleAdmissionIndicators(page);
             if (admissionFound2) return true;
           }
-          await page.waitForTimeout(checkInterval);
+          await waitForNextPoll();
         }
       }
     }
