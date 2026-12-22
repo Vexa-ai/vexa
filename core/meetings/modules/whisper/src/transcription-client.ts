@@ -2,8 +2,9 @@ import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { log } from './log.js';
 import { SsrfError, guardedLookup, validateUrl, type Resolver } from './url-guard.js';
-import { isLowConfidenceSegment, STRICT_MIN_AUDIO_SEC, type ConfidenceFilterMode } from './confidence.js';
+import { isLowConfidenceSegment, STRICT_MIN_AUDIO_SEC, isSureOfQuietVoice, quietVoiceSegments, type ConfidenceFilterMode } from './confidence.js';
 import { encodeFlac } from './flac.js';
+import { voicedSeconds } from './voice.js';
 import { SttGate, bodySaysOverloaded, parseRetryAfter, type SttPressure } from './stt-gate.js';
 
 export interface TranscriptionWord {
@@ -29,6 +30,14 @@ export interface TranscriptionResult {
   language_probability?: number;
   duration: number;
   segments: TranscriptionSegment[];
+}
+
+export interface TranscribeOptions {
+  /** This audio is under the caller's level gates and was sent only because a voice was heard in it.
+   *  Its answer counts only as segments that lie in the audio and carry a good score: text without
+   *  segments, a segment without a start or an end, or one without a score is left out, and no
+   *  segment ends past the end of the audio sent. */
+  quietVoiceOnly?: boolean;
 }
 
 export interface TranscriptionClientConfig {
@@ -90,10 +99,18 @@ export interface TranscriptionClientConfig {
   /** 'strict' also drops segments Whisper decoded with a low average log-probability (see
    *  confidence.ts for the measured rule); 'off' keeps only the always-on rule. Default 'off'. */
   confidenceFilter?: ConfidenceFilterMode;
+  /** On a request marked `quietVoiceOnly`, keep text over audio quieter than a normal voice when that
+   *  audio holds a voice (voice.ts) and the STT gave it a score that is not low; without a score it is
+   *  dropped. Unmarked requests are not affected. Default false: any text over audio that quiet is
+   *  dropped. */
+  keepQuietVoice?: boolean;
 }
 
 /** Segment audio RMS below which the STT's text for it is treated as invented over silence. */
 const SILENT_SEGMENT_RMS = Number((typeof process !== 'undefined' && process.env?.VEXA_SILENT_SEGMENT_RMS) || 0.004);
+
+/** The quietest step that can count as a voice (see `keepQuietVoice`). */
+const QUIET_VOICE_RMS = 0.0025;
 
 /** Default per-request STT timeout (ms) — sized to a remote, realtime-tier STT's measured tail. */
 export const DEFAULT_STT_REQUEST_TIMEOUT_MS = 90_000;
@@ -188,6 +205,7 @@ export class TranscriptionClient {
   private resolveHost: Resolver | undefined;
   private responseFormat: 'verbose_json' | 'json' = 'verbose_json';
   private confidenceFilter: ConfidenceFilterMode;
+  private keepQuietVoice: boolean;
   private gate: SttGate;
   constructor(config: TranscriptionClientConfig) {
     // Ensure serviceUrl ends with the transcriptions endpoint
@@ -208,6 +226,7 @@ export class TranscriptionClient {
     this.minSilenceDurationMs = config.minSilenceDurationMs;
     this.model = config.model ?? 'whisper-1';
     this.confidenceFilter = config.confidenceFilter ?? 'off';
+    this.keepQuietVoice = config.keepQuietVoice ?? false;
     this.publicOnly = config.publicOnly ?? false;
     this.resolveHost = config.resolveHost;
     this.gate = config.gate ?? new SttGate({
@@ -226,7 +245,7 @@ export class TranscriptionClient {
    * Converts to WAV, POSTs to transcription-service, returns parsed result.
    * Retries on transient failures (503, network errors).
    */
-  async transcribe(audioData: Float32Array, language?: string, prompt?: string): Promise<TranscriptionResult> {
+  async transcribe(audioData: Float32Array, language?: string, prompt?: string, opts: TranscribeOptions = {}): Promise<TranscriptionResult> {
     const audioSec = audioData.length / this.sampleRate;
     const requestId = ++this.requestSeq;
     let format = this.audioFormat;
@@ -246,12 +265,12 @@ export class TranscriptionClient {
         const release = await this.gate.acquire();
         let result: TranscriptionResult;
         try {
-          result = await this.sendRequest(body, language, prompt, timeoutMs, format, audioSec);
+          result = await this.sendRequest(body, language, prompt, timeoutMs, format, audioSec, opts.quietVoiceOnly === true);
         } finally {
           release();
         }
         this.gate.onSuccess();
-        return this.dropSilentSegments(result, audioData);
+        return this.dropSilentSegments(result, audioData, this.keepQuietVoice && opts.quietVoiceOnly === true);
       } catch (err: any) {
         // Normalize anything non-HTTP (abort/network) into a typed fault too, so the
         // thrown value is ALWAYS a TranscriptionError the consumer can attribute (P18).
@@ -352,7 +371,7 @@ export class TranscriptionClient {
    */
   /** Drop segments the STT placed over near-silence (the "Thank you." / "Продолжение следует…" it
    *  invents at the end of a window), checked against the audio itself, and rebuild the text. */
-  private dropSilentSegments(result: TranscriptionResult, audio: Float32Array): TranscriptionResult {
+  private dropSilentSegments(result: TranscriptionResult, audio: Float32Array, keepQuietVoice: boolean): TranscriptionResult {
     if (!result.segments.length) return result;
     const kept = result.segments.filter((seg) => {
       const a = Math.max(0, Math.floor(seg.start * this.sampleRate));
@@ -360,7 +379,9 @@ export class TranscriptionClient {
       if (b <= a) return true;                    // no usable span: keep, judge elsewhere
       let sum = 0;
       for (let i = a; i < b; i++) sum += audio[i] * audio[i];
-      return Math.sqrt(sum / (b - a)) >= SILENT_SEGMENT_RMS;
+      if (Math.sqrt(sum / (b - a)) >= SILENT_SEGMENT_RMS) return true;
+      if (!keepQuietVoice || !isSureOfQuietVoice(seg.avg_logprob)) return false;
+      return voicedSeconds(audio.subarray(a, b), this.sampleRate, QUIET_VOICE_RMS) >= Math.min(0.25, (b - a) / this.sampleRate / 3);
     });
     if (kept.length === result.segments.length) return result;
     log(`[STT] dropped ${result.segments.length - kept.length}/${result.segments.length} segment(s) placed over silence`);
@@ -379,7 +400,7 @@ export class TranscriptionClient {
   }
 
   private async sendRequest(audioBody: Buffer, language?: string, prompt?: string,
-      timeoutMs: number = this.requestTimeoutMs, format: 'flac' | 'wav' = 'wav', audioSec = Infinity): Promise<TranscriptionResult> {
+      timeoutMs: number = this.requestTimeoutMs, format: 'flac' | 'wav' = 'wav', audioSec = Infinity, quietVoiceOnly = false): Promise<TranscriptionResult> {
     // Strict applies only to windows as long as the ones it was measured on: a short window's
     // average log-probability is lower for real speech too.
     const filterMode = audioSec >= STRICT_MIN_AUDIO_SEC ? this.confidenceFilter : 'off';
@@ -487,7 +508,12 @@ export class TranscriptionClient {
 
       const data = await response.json() as any;
 
-      const allSegments = (data.segments || []).map((s: any) => ({
+      const answered: any[] = data.segments || [];
+      // Judged as the STT sent it: below, a missing start or end reads as 0.
+      // A quiet voice's segment ends no later than the audio sent: what comes after was never heard.
+      const counted: any[] = quietVoiceOnly ? quietVoiceSegments(answered, audioSec) : answered;
+      if (counted.length < answered.length) log(`[STT] quiet voice: left out ${answered.length - counted.length}/${answered.length} segment(s) without usable times, words or a good score`);
+      const allSegments = counted.map((s: any) => ({
         start: s.start || 0,
         end: s.end || 0,
         text: s.text || '',
@@ -498,11 +524,11 @@ export class TranscriptionClient {
       }));
       // Drop low-confidence (hallucinated / faint-bleed) segments at the source and
       // rebuild the text from what survives, so phantoms never reach the pipeline.
-      // If the model returned no segments we can't score, so keep its text as-is.
+      // If the model returned no segments we can't score, so keep its text as-is (never for a quiet voice).
       const segments = allSegments.filter((s: any) => !isLowConfidenceSegment(s, filterMode));
       const text = allSegments.length
         ? segments.map((s: any) => (s.text || '').trim()).filter(Boolean).join(' ')
-        : (data.text || '');
+        : quietVoiceOnly ? '' : (data.text || '');
       if (allSegments.length && segments.length < allSegments.length) {
         log(`[STT] dropped ${allSegments.length - segments.length}/${allSegments.length} low-confidence segment(s)`);
         if (filterMode === 'strict') {

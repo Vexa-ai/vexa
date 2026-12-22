@@ -16,7 +16,7 @@
  *
  * Pure: no browser, no redis, no network. The STT round-trip is injected.
  */
-import type { TranscriptionResult } from '@vexa/transcribe-whisper';
+import type { TranscribeOptions, TranscriptionResult } from '@vexa/transcribe-whisper';
 import type { Act } from './contracts.js';
 
 /** A language code as transcription-language.v1 states it. */
@@ -183,10 +183,13 @@ export function detectedCode(language: unknown): string {
 }
 
 /** The STT round-trip as the transcription client exposes it. */
-export type SttCall = (pcm: Float32Array, language?: string, prompt?: string) => Promise<TranscriptionResult>;
+export type SttCall = (pcm: Float32Array, language?: string, prompt?: string, opts?: TranscribeOptions) => Promise<TranscriptionResult>;
+
+/** What the lane says about one request: the speaker's language once settled, and how its answer is judged. */
+export interface LaneHint extends TranscribeOptions { language?: string }
 
 export interface LanguageAwareTranscribe {
-  (pcm: Float32Array, prompt?: string, hint?: { language?: string }): Promise<TranscriptionResult>;
+  (pcm: Float32Array, prompt?: string, hint?: LaneHint): Promise<TranscriptionResult>;
   /** How many calls were re-run pinned because the detection fell outside the list. */
   readonly fallbacks: number;
 }
@@ -196,12 +199,15 @@ export interface LanguageAwareTranscribe {
  * stands when each call starts.
  */
 export function languageAwareTranscribe(
-  stt: SttCall,
+  call: SttCall,
   control: LanguageControl,
   log: (line: string) => void = (line) => console.log(line),
 ): LanguageAwareTranscribe {
   let fallbacks = 0;
-  const transcribe = async (pcm: Float32Array, prompt?: string, hint?: { language?: string }): Promise<TranscriptionResult> => {
+  const transcribe = async (pcm: Float32Array, prompt?: string, hint?: LaneHint): Promise<TranscriptionResult> => {
+    // Whichever language a request goes out with, a quiet voice's answer is judged as one.
+    const stt = (audio: Float32Array, language?: string, context?: string) =>
+      hint?.quietVoiceOnly ? call(audio, language, context, { quietVoiceOnly: true }) : call(audio, language, context);
     const setting = control.get();
     const pinned = pinnedLanguage(setting);
     // Auto: the lane's per-speaker pin (detected with agreement) replaces per-window re-detection.

@@ -1,5 +1,6 @@
 import { log } from './log.js';
 import { isHallucination } from './hallucination-filter.js';
+import { voicedSeconds } from '@vexa/transcribe-whisper';
 import { longestCommonWordPrefix } from '@vexa/transcribe-buffer';
 
 /**
@@ -37,6 +38,8 @@ interface PendingRequest {
   superseded: boolean;
   /** Sent again beside a stalled request. A stream has at most one of these owed at a time. */
   duplicate?: boolean;
+  /** Under the level gates: sent only because a voice was heard in it (see `quietVoice`). */
+  quietVoiceOnly: boolean;
 }
 
 /** The STT client's back-pressure, as the lane reads it (structural; the client's shared gate). */
@@ -82,6 +85,10 @@ interface SpeakerBuffer {
   /** Samples already confirmed and emitted — next submission starts here */
   confirmedSamples: number;
   lastTranscript: string;
+  /** The answer being handled now is to a request sent only for a quiet voice (see `quietVoice`)… */
+  answerQuiet: boolean;
+  /** …and that request carried this many samples from `confirmedSamples`. */
+  answerSamples: number;
   confirmCount: number;
   /** Word-level prefix confirmation: words from previous Whisper submission */
   lastWords: string[];
@@ -235,6 +242,17 @@ export interface SpeakerStreamManagerConfig {
    *  hum, a far keyboard — never reaches STT, which otherwise invents text for it. 0 disables.
    *  Default 0.25. */
   speechGateSec?: number;
+  /** Also send a window the speech gate or silenceRmsThreshold rejects when it holds a quarter second
+   *  (or speechGateSec, if longer) of a voice, judged by pitch and not by loudness. For a lane whose
+   *  speakers' silence is never delivered: a short turn there may hold no quiet frame, the noise floor
+   *  stays at its assumed start, and a quiet microphone is taken for room noise. Such a window goes out
+   *  only as a final (idle, turn close, hard cap), and only when none of it has text yet; its request is
+   *  marked (`onSegmentReady`'s quietVoiceOnly). One answer for it is used: published from its own
+   *  segments, each ending within the audio sent, or not at all; never as a draft and never compared
+   *  with another answer. A request may still go out more than once (a stalled one sent again beside
+   *  it, a deferred close, a retried fault), and the first answer accepted confirms that audio, so no
+   *  later answer is used for it. Default false. */
+  quietVoice?: boolean;
   /** The STT client's back-pressure. While it is backing off no window is sent again beside a
    *  stalled one and no pipelined draft goes out, and a request's stall clock starts no earlier than
    *  the end of the hold — time spent held is not a slow STT. */
@@ -270,6 +288,9 @@ export interface CoverageStats {
 }
 
 type Outcome = 'transcribed' | 'no-speech' | 'short' | 'dropped' | 'moved';
+
+/** The least voice a quiet window must hold to be sent (see `quietVoice`). */
+const QUIET_VOICE_SEC = 0.25;
 
 /** Root-mean-square energy of a PCM window in [-1,1]; the near-silent oracle (#617). */
 export function rms(samples: Float32Array): number {
@@ -328,6 +349,7 @@ export class SpeakerStreamManager {
   private orderHoldMs: number;
   private pipelineDrafts: boolean;
   private speechGateSec: number;
+  private quietVoice: boolean;
   /** Per speaker: a slowly adapting noise floor (frame RMS), the baseline the speech gate measures against. */
   private noiseFloor = new Map<string, number>();
   private sttPressure: SttPressureView | undefined;
@@ -355,11 +377,13 @@ export class SpeakerStreamManager {
   /** Audio carried forward from a flushed short segment — prepended to the next feedAudio call */
   private carryForward: Float32Array[] = [];
 
-  /** Called when unconfirmed audio needs transcription. */
-  onSegmentReady: ((speakerId: string, speakerName: string, audioBuffer: Float32Array, requestId: number) => void) | null = null;
+  /** Called when unconfirmed audio needs transcription. `quietVoiceOnly`: the level gates would have
+   *  held this final window back; only text with times and a good score may be taken from its answer. */
+  onSegmentReady: ((speakerId: string, speakerName: string, audioBuffer: Float32Array, requestId: number, quietVoiceOnly: boolean) => void) | null = null;
 
-  /** Called when a segment is confirmed and should be published. */
-  onSegmentConfirmed: ((speakerId: string, speakerName: string, transcript: string, bufferStartMs: number, bufferEndMs: number, segmentId: string, language?: string) => void) | null = null;
+  /** Called when a segment is confirmed and should be published. `quietVoiceOnly`: one segment of the
+   *  answer to such a request, its times its own; it is final as it is. */
+  onSegmentConfirmed: ((speakerId: string, speakerName: string, transcript: string, bufferStartMs: number, bufferEndMs: number, segmentId: string, language: string | undefined, quietVoiceOnly: boolean) => void) | null = null;
 
   /** Called with the UNCONFIRMED forming tail after each submission (the "pending"
    *  draft) — parity with ChunkedTranscriber's publishPending, so the multistream
@@ -391,6 +415,7 @@ export class SpeakerStreamManager {
     this.orderHoldMs = config?.orderHoldMs ?? 120_000;
     this.pipelineDrafts = config?.pipelineDrafts ?? false;
     this.speechGateSec = config?.speechGateSec ?? 0.25;
+    this.quietVoice = config?.quietVoice ?? false;
     this.sttPressure = config?.sttPressure;
   }
 
@@ -505,6 +530,8 @@ export class SpeakerStreamManager {
       totalSamples: 0,
       confirmedSamples: 0,
       lastTranscript: '',
+      answerQuiet: false,
+      answerSamples: 0,
       confirmCount: 0,
       lastWords: [],
       inFlight: false,
@@ -541,9 +568,13 @@ export class SpeakerStreamManager {
    *             segment times reflect speech time, not feed time. Live
    *             streamers omit it (feed time ≈ speech time).
    */
-  feedAudio(speakerId: string, audioData: Float32Array, atMs?: number): void {
+  /** Buffer a frame of `speakerId`'s audio. Returns the time of its first sample on the clock this
+   *  lane stamps its segments with (the frame's own stamp with `callbackStampedFrames`; otherwise the
+   *  window start plus the samples buffered before it, which runs behind capture time by any capture
+   *  gaps since the last reset), or undefined when the frame was not buffered. */
+  feedAudio(speakerId: string, audioData: Float32Array, atMs?: number): number | undefined {
     const buffer = this.buffers.get(speakerId);
-    if (!buffer) return;
+    if (!buffer) return undefined;
 
     // Gap guard for batch feeders: turns of one speaker arrive separated by
     // other speakers' turns. Concatenating non-contiguous audio into one
@@ -614,7 +645,7 @@ export class SpeakerStreamManager {
         this.lastCapLossLogMs = now;
         this.capLossSinceLog = 0;
       }
-      return;
+      return undefined;
     }
 
     // Set window start on first audio after reset — this ensures the segment's
@@ -626,7 +657,10 @@ export class SpeakerStreamManager {
     }
 
     // A stamped frame starts at its stamp; an unstamped one continues the buffered audio.
-    buffer.chunkStartMs.push(atMs ?? this.bufferedEndMs(buffer));
+    const startMs = atMs ?? this.bufferedEndMs(buffer);
+    const laneMs = this.callbackStampedFrames ? startMs
+      : buffer.windowStartMs + ((buffer.totalSamples - buffer.confirmedSamples) / this.sampleRate) * 1000;
+    buffer.chunkStartMs.push(startMs);
     buffer.chunks.push(audioData);
     buffer.totalSamples += audioData.length;
     if (atMs !== undefined) buffer.lastFedEndMs = atMs + (audioData.length / this.sampleRate) * 1000;
@@ -636,6 +670,7 @@ export class SpeakerStreamManager {
       if (rms(audioData) >= this.silenceRmsThreshold) { buffer.quietSinceMs = undefined; buffer.voicedSinceFinal = true; }
       else if (buffer.quietSinceMs === undefined) buffer.quietSinceMs = atMs ?? Date.now();
     }
+    return laneMs;
   }
 
   /**
@@ -686,6 +721,12 @@ export class SpeakerStreamManager {
       }
       log(`[SpeakerStreams] Final resubmit for "${buffer.speakerName}" after deferred close (${(this.unconfirmedSamples(buffer) / this.sampleRate).toFixed(1)}s audio)`);
       void this.finalSubmit(buffer, 'deferred close');
+      return false;
+    }
+
+    // A quiet voice's final: its own segments or nothing, and this answer confirms its audio.
+    if (buffer.answerQuiet) {
+      this.finishQuietWindow(buffer, segments);
       return false;
     }
 
@@ -1094,11 +1135,11 @@ export class SpeakerStreamManager {
     return isHallucination(text, { voiced: buffer.lastSubmitVoiced === true });
   }
 
-  private publishConfirmed(buffer: SpeakerBuffer, raw: string, startMs: number, endMs: number, segmentId: string): void {
+  private publishConfirmed(buffer: SpeakerBuffer, raw: string, startMs: number, endMs: number, segmentId: string, quiet = false): void {
     const text = cleanRepeats(raw, buffer.lastConfirmedText);
     if (!text) return;
     const lang = buffer.lastLanguage;
-    const deliver = () => this.onSegmentConfirmed?.(buffer.speakerId, buffer.speakerName, text, startMs, endMs, segmentId, lang);
+    const deliver = () => this.onSegmentConfirmed?.(buffer.speakerId, buffer.speakerName, text, startMs, endMs, segmentId, lang, quiet);
     if (this.isBlocked(buffer)) { this.held.push({ buffer, deliver }); return; }
     deliver();
   }
@@ -1242,6 +1283,7 @@ export class SpeakerStreamManager {
     if (!req) {
       if (requestId !== undefined) return 'stale';   // superseded by a reset, then forgotten
       // Nothing recorded (a caller driving the manager by hand): the generation guard alone.
+      buffer.answerQuiet = false;
       this.syncInFlight(buffer);
       const submitGen = buffer.submitGeneration;
       return submitGen !== undefined && submitGen < buffer.generation ? 'stale' : 'ok';
@@ -1251,6 +1293,8 @@ export class SpeakerStreamManager {
       || req.baseAbs !== buffer.absBase + buffer.confirmedSamples;
     if (!stale && answered) {
       buffer.lastAcceptedSeq = req.seq;
+      buffer.answerQuiet = req.quietVoiceOnly;
+      buffer.answerSamples = Math.round(req.audioSec * this.sampleRate);
       for (const r of buffer.outstanding.values()) if (r.seq < req.seq) r.superseded = true;
     }
     this.syncInFlight(buffer);
@@ -1461,7 +1505,15 @@ export class SpeakerStreamManager {
     // it was never implemented. Skip the submission (never set inFlight): the buffer stays, so a
     // later louder window submits normally, and the idle path (trySubmit) still emits any earlier
     // lastTranscript and resets. The phrase-list filter remains the language-agnostic backstop.
-    if (rms(combined) < this.silenceRmsThreshold || !this.hasSpeech(buffer.speakerId, combined)) {
+    const quietVoiceOnly = rms(combined) < this.silenceRmsThreshold || !this.hasSpeech(buffer.speakerId, combined);
+    // A quiet voice goes out only in a final, and only when none of the window has text yet: a window
+    // with drafts keeps them, as before, and no quiet text is ever compared with or replaces another.
+    const final = buffer.idleSubmitted || endSample !== undefined;
+    const quietSent = quietVoiceOnly && this.quietVoice && final && !buffer.lastTranscript && !buffer.pendingDraftText
+      && voicedSeconds(combined, this.sampleRate, this.silenceRmsThreshold) >= Math.max(QUIET_VOICE_SEC, this.speechGateSec);
+    // Held for its final, not skipped: the final sends it, or logs the skip and its level below.
+    if (quietVoiceOnly && this.quietVoice && !final) return false;
+    if (quietVoiceOnly && !quietSent) {
       this.loudestSkippedRms = Math.max(this.loudestSkippedRms, rms(combined));
       log(`[SpeakerStreams] [SILENT-SKIP] "${buffer.speakerName}" ${(unconfirmed / this.sampleRate).toFixed(1)}s window ` +
           `below RMS ${this.silenceRmsThreshold} — not submitting (no hallucination surface)`);
@@ -1477,7 +1529,7 @@ export class SpeakerStreamManager {
     buffer.outstanding.set(seq, {
       seq, generation: buffer.generation, baseAbs: buffer.absBase + buffer.confirmedSamples,
       sentAtMs: Date.now(), audioSec: unconfirmed / this.sampleRate, superseded: false,
-      duplicate: buffer.markNextDuplicate === true,
+      duplicate: buffer.markNextDuplicate === true, quietVoiceOnly,
     });
     buffer.markNextDuplicate = false;
     buffer.inFlight = true;
@@ -1490,7 +1542,7 @@ export class SpeakerStreamManager {
     }
 
     try {
-      this.onSegmentReady(buffer.routeKey, buffer.speakerName, combined, seq);
+      this.onSegmentReady(buffer.routeKey, buffer.speakerName, combined, seq, quietVoiceOnly);
     } catch (err: any) {
       buffer.outstanding.delete(seq);
       this.syncInFlight(buffer);
@@ -1757,6 +1809,48 @@ export class SpeakerStreamManager {
       pos += chunk.length;
     }
     return Math.max(1, Math.min(cut, to));
+  }
+
+  /** A quiet voice's final answered (see `quietVoice`): publish each of its own segments, timed within
+   *  the audio its request carried, and confirm exactly that audio. Audio fed after it was sent (or
+   *  past a hard cap's cut) stays for the next window; with none, the buffer is reset as after a final. */
+  private finishQuietWindow(buffer: SpeakerBuffer, segments: WhisperSegment[] | undefined): void {
+    const end = Math.min(buffer.confirmedSamples + buffer.answerSamples, buffer.capCutSample ?? Infinity, buffer.totalSamples);
+    const at = (sample: number) => this.callbackStampedFrames ? this.captureTimeAt(buffer, sample)
+      : buffer.windowStartMs + ((sample - buffer.confirmedSamples) / this.sampleRate) * 1000;
+    // The whole answer is judged as a final's text is; each segment then only by the rules that do not
+    // depend on its length (known phrases, credits, repetition).
+    const own = (segments ?? []).filter((seg) => (seg.text || '').trim());
+    const whole = own.map((seg) => seg.text.trim()).join(' ');
+    let published = 0;
+    for (const seg of whole && !this.junk(buffer, whole) ? own : []) {
+      const text = seg.text.trim();
+      const from = Math.max(buffer.confirmedSamples, buffer.confirmedSamples + Math.floor(seg.start * this.sampleRate));
+      const to = Math.min(end, buffer.confirmedSamples + Math.floor(seg.end * this.sampleRate));
+      if (!(to > from) || isHallucination(text, { voiced: true }) || text === buffer.lastConfirmedText || !this.onSegmentConfirmed) continue;
+      this.publishConfirmed(buffer, text, at(from), at(to), `${buffer.speakerId}:${buffer.sequenceNumber}`, true);
+      buffer.sequenceNumber++;
+      buffer.lastConfirmedText = text;
+      published++;
+    }
+    log(`[SpeakerStreams] Quiet voice final for "${buffer.speakerName}": ${published} segment(s) published ` +
+        `over ${((end - buffer.confirmedSamples) / this.sampleRate).toFixed(1)}s`);
+    buffer.capCutSample = undefined;
+    const outcome: Outcome = published ? 'transcribed' : 'no-speech';
+    if (end >= buffer.totalSamples) { this.fullReset(buffer, outcome); return; }
+    this.account(buffer, outcome, end - buffer.confirmedSamples);
+    const retainedStartMs = at(end);
+    buffer.confirmedSamples = end;
+    this.trimBuffer(buffer);
+    // Anything still in flight was cut from the old window start; the rest is a fresh window.
+    this.supersedeAll(buffer);
+    buffer.idleSubmitted = false;
+    buffer.lastTranscript = '';
+    buffer.lastTranscriptEndSample = undefined;
+    buffer.confirmCount = 0;
+    buffer.lastWords = [];
+    buffer.windowStartMs = retainedStartMs;
+    buffer.pendingDraftText = '';
   }
 
   /** The hard-cap request answered: publish its text as the confirmed segment for the capped window,

@@ -26,6 +26,27 @@ export const STRICT_MIN_AUDIO_SEC = Number((typeof process !== 'undefined' && pr
 /** Strict mode: a window decoded below this average log-probability is not trusted. */
 export const STRICT_MIN_AVG_LOGPROB = Number((typeof process !== 'undefined' && process.env?.VEXA_STRICT_MIN_AVG_LOGPROB) || -1.0);
 
+/** The lowest average log-probability at which text over a voice quieter than the level gates is
+ *  kept. The strict threshold can raise it, never lower it. */
+const QUIET_VOICE_MIN_AVG_LOGPROB = STRICT_MIN_AVG_LOGPROB > -1 ? STRICT_MIN_AVG_LOGPROB : -1;
+
+/** Whether the STT gave this text a score, and one that is good enough for a quiet voice. */
+export function isSureOfQuietVoice(score: unknown): boolean {
+  return typeof score === 'number' && Number.isFinite(score) && score >= QUIET_VOICE_MIN_AVG_LOGPROB;
+}
+
+/** The segments of an answer to a request sent only for a quiet voice that may become text: those with
+ *  a start and an end, in that order, beginning inside the `audioSec` seconds sent, holding words and
+ *  scored by `isSureOfQuietVoice`, each ending no later than the audio sent. */
+export function quietVoiceSegments<S extends { start?: unknown; end?: unknown; text?: unknown; avg_logprob?: unknown }>(
+  segments: readonly S[], audioSec: number): (S & { start: number; end: number; text: string })[] {
+  return segments.filter((s): s is S & { start: number; end: number; text: string } =>
+    Number.isFinite(s.start) && Number.isFinite(s.end)
+    && (s.start as number) >= 0 && (s.end as number) > (s.start as number) && (s.start as number) < audioSec
+    && typeof s.text === 'string' && s.text.trim() !== '' && isSureOfQuietVoice(s.avg_logprob))
+    .map((s) => ({ ...s, end: Math.min(s.end, audioSec) }));
+}
+
 export function isLowConfidenceSegment(
   s: { avg_logprob?: number; no_speech_prob?: number; compression_ratio?: number },
   mode: ConfidenceFilterMode = 'off',
