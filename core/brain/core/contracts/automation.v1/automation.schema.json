@@ -1,0 +1,465 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:brain:contract:automation.v1",
+ "title": "automation.v1 · what an automation is: data only, nothing in it runs",
+ "description": "The body of an Automation node `in` worker:automations, and the facts the worker writes about it (cause, last run, request answers). The worker knows no kind and no product: it matches what an automation declares and runs only the six fixed actions below. There is no code or script anywhere in this shape; the one expression is a value's op tree ($defs/op_tree), a fixed op set over values, no I/O.",
+ "type": "object",
+ "$ref": "#/$defs/automation",
+ "$defs": {
+  "uuid": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
+  "seed": {"type": "string", "pattern": "^@seed:[a-z0-9][a-z0-9:_.-]{0,127}$", "description": "a seed key, resolved to the operator's node at core_key_id"},
+  "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"},
+  "time": {"type": "string", "format": "date-time", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"},
+
+  "path": {
+   "type": "string",
+   "pattern": "^(record|prev|fact|answer|failure|trigger)(\\.[A-Za-z_][A-Za-z0-9_]{0,63}){1,6}$",
+   "description": "a copied value, never computed. record = the trigger node's body as the run began; prev = its body before this change (change triggers); fact = the trigger fact's body (fact triggers); answer = the kept answer of this run's latest request step (30 Nov 2026); trigger.person = the person a grant trigger fired for (9 Dec 2026). Dotted names only: no index, no filter, no arithmetic."
+  },
+  "copy": {
+   "anyOf": [
+    {"type": "object", "required": ["copy"], "additionalProperties": false, "properties": {"copy": {"$ref": "#/$defs/path"}}},
+    {"type": "object", "required": ["copy"], "additionalProperties": false, "properties": {"copy": {"const": "node"}},
+     "description": "the trigger node's own id (30 Nov 2026)"},
+    {"type": "object", "required": ["copy", "as"], "additionalProperties": false,
+     "properties": {"copy": {"$ref": "#/$defs/path"}, "as": {"enum": ["epoch_ms", "at_host"]}},
+     "description": "a copied value through one fixed converter (30 Nov 2026). epoch_ms: whole thousandths of a second since 1970 as an RFC 3339 UTC time; at_host (12 Dec 2026): the text after a text's one @, lowercased, when it is a host name; anything else is absent"},
+    {"type": "object", "required": ["copy", "as", "hosts"], "additionalProperties": false,
+     "properties": {"copy": {"$ref": "#/$defs/path"}, "as": {"const": "link"},
+                    "hosts": {"type": "array", "minItems": 1, "maxItems": 8, "uniqueItems": true,
+                              "items": {"type": "string", "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?){1,8}$"}},
+                    "path_prefix": {"type": "string", "pattern": "^/[A-Za-z0-9._~/-]{0,99}$"}},
+     "description": "link (12 Dec 2026): the first https link, in order, in the texts under the path (a text, or a list's or object's values) whose host is one of hosts or under one, and whose path starts with path_prefix (default /) and goes on past it; anything else is absent"}
+   ],
+   "description": "an object whose key is `copy` is always a copy, never a literal"
+  },
+  "new": {
+   "type": "object", "required": ["new"], "additionalProperties": false,
+   "properties": {"new": {"const": "uuid"}, "name": {"$ref": "#/$defs/fieldname"}},
+   "description": "a fresh uuid fixed by the work item (30 Nov 2026): a uuid5 of (item, step, path), or with name of (item, name), so one id is shared by name across the item's steps; a retry of the item gets the same id"
+  },
+  "now": {
+   "type": "object", "required": ["now"], "additionalProperties": false,
+   "properties": {"now": {"const": "time"}, "plus_days": {"type": "integer", "minimum": 1}, "plus_minutes": {"type": "integer", "minimum": 1}},
+   "not": {"required": ["plus_days", "plus_minutes"]},
+   "description": "the time the worker runs this step, as an RFC 3339 UTC time to the second (1 Dec 2026: when a read last ran); with plus_days (2 Dec 2026) that time N whole days ahead, a bounded window end; with plus_minutes (13 Dec 2026) N whole minutes ahead, not with plus_days (tops: the Limits record's now_plus_days, now_plus_minutes). Never a literal, never copied; a retry gets its own time"
+  },
+  "period": {
+   "type": "object", "required": ["period"], "additionalProperties": false,
+   "properties": {"period": {"const": true}, "prefix": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"}},
+   "description": "19 Dec 2026, back-compatible: a create's key under an every() trigger of whole minutes (README rule 28): the start of the slot the run belongs to, in UTC to the minute (2026-12-21T00:00Z), after prefix and a colon when given; not the clock, so a late or retried run of the slot gets the same key"
+  },
+  "period_like": {
+   "type": "object", "required": ["period"], "properties": {"period": {"const": true}}, "propertyNames": {"enum": ["period", "prefix"]},
+   "$comment": "what a value may not be (README rule 28): a period key belongs to a create's key alone"
+  },
+  "create_period": {
+   "type": "object", "required": ["action", "key"], "properties": {"action": {"const": "create"}, "key": {"$ref": "#/$defs/period_like"}},
+   "$comment": "a create step keyed by period (used only by the condition on `automation`)"
+  },
+  "literal": {
+   "not": {"anyOf": [{"type": "object", "required": ["copy"]}, {"type": "object", "required": ["op", "args"], "maxProperties": 2}]},
+   "description": "any JSON value that is not a copy and not an op tree (an object whose keys are exactly op and args)"
+  },
+  "value": {"not": {"$ref": "#/$defs/period_like"}, "anyOf": [{"$ref": "#/$defs/copy"}, {"$ref": "#/$defs/times"}, {"$ref": "#/$defs/multiplied"}, {"$ref": "#/$defs/new"}, {"$ref": "#/$defs/now"}, {"$ref": "#/$defs/op_tree"}, {"$ref": "#/$defs/literal"}]},
+  "op_tree": {"type": "object", "required": ["op", "args"], "additionalProperties": false, "properties": {"op": {"type": "string"}, "args": {"type": "array", "items": {"$ref": "#/$defs/value"}}}, "anyOf": [{"properties": {"op": {"enum": ["abs", "avg", "compact", "count", "count_distinct", "dec", "dec_int", "email_domain", "epoch", "first", "flatten", "is_null", "keys", "last", "len", "lower", "max_of", "min_of", "not", "now_plus", "reverse", "sort", "sum", "time_of", "to_bool", "to_int", "to_text", "trim", "type_of", "unique", "upper", "url_host", "var"]}, "args": {"minItems": 1, "maxItems": 1}}}, {"properties": {"op": {"enum": ["coalesce", "concat", "list"]}, "args": {"minItems": 1, "maxItems": 63}}}, {"properties": {"op": {"enum": ["at", "contains", "count_by", "dec_cmp", "dec_round", "dec_sub", "div", "ends_with", "eq", "ge", "group_count", "gt", "has", "in", "index_of", "join", "latest_by", "le", "lt", "max_by", "min_by", "mod", "ne", "null_if", "pluck", "split", "starts_with", "sub", "sum_by", "time_add", "time_add_months", "time_diff", "time_part", "time_trunc"]}, "args": {"minItems": 2, "maxItems": 2}}}, {"properties": {"op": {"enum": ["slice"]}, "args": {"minItems": 2, "maxItems": 3}}}, {"properties": {"op": {"enum": ["add", "and", "dec_add", "dec_mul", "max", "merge", "min", "mul", "or"]}, "args": {"minItems": 2, "maxItems": 63}}}, {"properties": {"op": {"enum": ["all", "any", "clamp", "dec_div", "filter", "if", "let", "map", "pad_left", "replace", "sort_by"]}, "args": {"minItems": 3, "maxItems": 3}}}, {"properties": {"op": {"enum": ["case"]}, "args": {"minItems": 3, "maxItems": 63}}}, {"properties": {"op": {"const": "field"}, "args": {"minItems": 2, "maxItems": 2, "prefixItems": [true, {"type": "string", "pattern": "^[A-Za-z_$][A-Za-z0-9_$-]{0,63}(\\.[A-Za-z_$][A-Za-z0-9_$-]{0,63}){0,7}$"}]}}}, {"properties": {"op": {"const": "get"}, "args": {"minItems": 1, "maxItems": 1, "items": {"$ref": "#/$defs/path"}}}}], "description": "an op tree (14 Dec 2026, back-compatible): {op, args}, one op of a fixed set (core/api/automations_ops.py and automations_ops_time.py, closed: whole-number arithmetic, exact decimals as text, text, parsing, the worker's clock, lists, get, if, coalesce, comparisons, logic) over args that are values, so ops nest; no I/O, no service name. get's one arg is a path, read as a copy. At most 64 nodes (each op and each arg) and 8 ops deep, always (a guard, not a limit); the code checks those two, this shape cannot. Anything that does not compute is absent: never a guess"},
+  "times": {
+   "type": "object", "required": ["copy", "times"], "additionalProperties": false,
+   "properties": {"copy": {"$ref": "#/$defs/path"}, "times": {"enum": [10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000, 1000000000]}},
+   "$comment": "a whole number >= 0 copied (a JSON integer or a string of decimal digits) and multiplied by a literal power of ten, exactly, at most 2^53 (added 25 Nov 2026; back-compatible). Not a whole number: in a create or write_fact body the step is refused, nothing written"
+  },
+  "multiplied": {
+   "type": "object", "required": ["copy"], "additionalProperties": false, "anyOf": [{"required": ["by"]}, {"required": ["per"]}],
+   "properties": {"copy": {"$ref": "#/$defs/path"}, "by": {"type": "array", "maxItems": 3, "items": {"$ref": "#/$defs/path"}},
+                  "times": {"enum": [10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000, 1000000000]},
+                  "per": {"type": "integer", "minimum": 1, "maximum": 1000000}},
+   "$comment": "whole numbers >= 0 copied (copy and each of by) and multiplied, times 10^k, floor-divided by per, exactly, every step at most 2^53 (14 Dec 2026; back-compatible): Absent or not a whole number: as times, the step is refused, nothing written"
+  },
+  "fields": {
+   "type": "object", "maxProperties": 32,
+   "propertyNames": {"$ref": "#/$defs/fieldname"},
+   "additionalProperties": {"$ref": "#/$defs/value"}
+  },
+  "fieldname": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"},
+  "each_linked": {
+   "type": "object", "required": ["each_linked"], "additionalProperties": false,
+   "properties": {"each_linked": {
+    "type": "object", "required": ["to", "link", "direction", "kind"], "additionalProperties": false,
+    "properties": {"to": {"$ref": "#/$defs/target"}, "link": {"type": "integer", "minimum": 100, "maximum": 32767},
+                   "direction": {"enum": ["out", "in"]}, "kind": {"$ref": "#/$defs/kindname"},
+                   "where": {"type": "object", "minProperties": 1, "maxProperties": 8, "propertyNames": {"$ref": "#/$defs/fieldname"},
+                             "additionalProperties": {"$ref": "#/$defs/literal"}},
+                   "items": {"type": "integer", "minimum": 1}}}},
+   "description": "each node linked to `to` by link kind `link` (100 and up) in `direction` (out: to -> node; in: node -> to) whose body has kind `kind` and every `where` field equal to its literal; read as run_as, so a link or a node run_as may not see is never reached, and each write is checked by the core as run_as's. At most 50 nodes per work item over all its fan-out steps, in link order, each once; the rest is noted on the work item and not written. Added 25 Nov 2026, back-compatible. 2 Dec 2026, back-compatible: `items` (default 1, at most the Limits record's fanout_items) lets the rest of a capped step go on as new work items of the same automation, same trigger and chain, depth 1 only, each running only this step (and the require steps before it) from the link after the last one taken"
+  },
+  "targets": {
+   "description": "write_fact.on and set_field.on: one target, or each_linked (one write per node)",
+   "anyOf": [{"$ref": "#/$defs/target"}, {"$ref": "#/$defs/each_linked"}]
+  },
+  "target": {
+   "description": "a node: the trigger node, a node id copied from one of its fields, a seed key, or a node id",
+   "anyOf": [{"const": "record"}, {"$ref": "#/$defs/copy"}, {"$ref": "#/$defs/seed"}, {"$ref": "#/$defs/uuid"}, {"$ref": "#/$defs/keyed"}]
+  },
+  "keyed": {
+   "type": "object", "required": ["key", "space", "prefix"], "additionalProperties": false,
+   "properties": {"key": {"$ref": "#/$defs/value"}, "prefix": {"$ref": "#/$defs/fieldname"}, "via": {"$ref": "#/$defs/fieldname"},
+                  "by": {"$ref": "#/$defs/uuid"},
+                  "space": {"anyOf": [{"const": "record"}, {"$ref": "#/$defs/copy"}, {"$ref": "#/$defs/seed"}, {"$ref": "#/$defs/uuid"}]}},
+   "dependentRequired": {"by": ["via"]},
+   "$comment": "a node found by its key in a group's key space: core_space_key_id(space, prefix:key) (core/sql/37-space-keys.sql, schema step 26; added 25 Nov 2026, back-compatible). With via: the node id that node carries in that field (one hop). As create's key: made there, only by a member of the group (the core refuses anyone else); the group has change on it. With by (added 27 Nov 2026, back-compatible): the hop is followed only when that node's current revision was written by exactly this identity"
+  },
+  "account": {
+   "type": "object", "required": ["account", "of", "grant"], "additionalProperties": false,
+   "properties": {"account": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$"},
+                  "of": {"anyOf": [{"$ref": "#/$defs/copy"}, {"allOf": [{"$ref": "#/$defs/keyed"}, {"required": ["via", "by"]}]}]},
+                  "grant": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"}},
+   "$comment": "a Collection at a fixed key in the key space of a Person's own account group, worked out and checked by the worker (README rule 23; added 27 Nov 2026, back-compatible). Only create's `in` takes it; a copied `of` only under a hook fact trigger, a mapped one that copies exactly fact.fields.person, or a for_each {kind: Person, grant} schedule that copies exactly node (12 Dec 2026)"
+  },
+
+  "automation": {
+   "type": "object",
+   "required": ["kind", "name", "run_as", "scope", "trigger", "steps"],
+   "additionalProperties": false,
+   "properties": {
+    "kind": {"const": "Automation"},
+    "name": {"type": "string", "minLength": 1, "maxLength": 120},
+    "run_as": {"$ref": "#/$defs/uuid", "description": "its own identity, created with this automation; every step runs as it and the core checks it like any caller"},
+    "scope": {"anyOf": [{"$ref": "#/$defs/uuid"}, {"$ref": "#/$defs/seed"},
+                        {"type": "object", "required": ["account"], "additionalProperties": false, "properties": {"account": {"$ref": "#/$defs/fieldname"}},
+                         "description": "12 Dec 2026, event triggers only: the collection at <account> in any person's own account group's key space (the worker derives its id from the key), counted only where an account.right:<account>:<group> run_as is in grants it"}],
+              "description": "the collection it watches (any depth); its last run is visible to whoever sees this collection"},
+    "trigger": {"$ref": "#/$defs/trigger"},
+    "when": {"$ref": "#/$defs/when1"},
+    "steps": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/step"}},
+    "on_fail": {"type": "array", "minItems": 1, "items": {"anyOf": [{"$ref": "#/$defs/step"}, {"type": "object", "required": ["when", "step"], "additionalProperties": false, "properties": {"when": {"$ref": "#/$defs/when1"}, "step": {"oneOf": [{"$ref": "#/$defs/write_fact"}, {"$ref": "#/$defs/set_field"}, {"$ref": "#/$defs/link"}, {"$ref": "#/$defs/end"}]}}}]},
+                "description": "run once, in order, when a step ends failed or refused; on_fail steps themselves have no on_fail"},
+    "needs": {"type": "object", "minProperties": 1, "additionalProperties": {"type": "integer", "minimum": 1}, "propertyNames": {"$ref": "#/$defs/fieldname"}}
+   },
+   "if": {"anyOf": [{"required": ["steps"], "properties": {"steps": {"contains": {"type": "object", "required": ["action"], "properties": {"action": {"enum": ["snapshot", "put_copies"]}}}}}},
+                    {"required": ["on_fail"], "properties": {"on_fail": {"contains": {"type": "object", "required": ["action"], "properties": {"action": {"enum": ["snapshot", "put_copies"]}}}}}}]},
+   "then": {"properties": {"steps": {"items": {"$ref": "#/$defs/sealed_step"}}, "on_fail": {"items": {"$ref": "#/$defs/sealed_step"}}}},
+   "allOf": [
+    {"if": {"anyOf": [{"required": ["steps"], "properties": {"steps": {"contains": {"$ref": "#/$defs/create_period"}}}},
+                      {"required": ["on_fail"], "properties": {"on_fail": {"contains": {"$ref": "#/$defs/create_period"}}}}]},
+     "then": {"required": ["trigger"], "properties": {"trigger": {"required": ["every"], "properties": {"every": {"type": "integer", "multipleOf": 60}}}}},
+     "$comment": "README rule 28 (19 Dec 2026): a create keyed by period only under an every() trigger of whole minutes"},
+    {"if": {"anyOf": [{"required": ["steps"], "properties": {"steps": {"contains": {"$ref": "#/$defs/create_copied_of"}}}},
+                      {"required": ["on_fail"], "properties": {"on_fail": {"contains": {"$ref": "#/$defs/create_copied_of"}}}}]},
+     "then": {"properties": {"trigger": {"anyOf": [{"required": ["on", "fact_kind"], "properties": {"on": {"const": "fact"}, "fact_kind": {"enum": ["hook", "mapped"]}}},
+                                                   {"required": ["every", "for_each"], "properties": {"for_each": {"required": ["kind", "grant"], "properties": {"kind": {"const": "Person"}}}}}]}}}},
+    {"if": {"required": ["trigger"], "properties": {"trigger": {"required": ["every"]}}},
+     "then": {"properties": {
+       "steps": {"items": {"if": {"type": "object", "required": ["action", "in"], "properties": {"action": {"const": "create"}, "in": {"type": "object", "required": ["of"], "properties": {"of": {"type": "object", "required": ["copy"]}}}}},
+                           "then": {"properties": {"in": {"properties": {"of": {"const": {"copy": "node"}}}}}}}},
+       "on_fail": {"items": {"if": {"type": "object", "required": ["action", "in"], "properties": {"action": {"const": "create"}, "in": {"type": "object", "required": ["of"], "properties": {"of": {"type": "object", "required": ["copy"]}}}}},
+                             "then": {"properties": {"in": {"properties": {"of": {"const": {"copy": "node"}}}}}}}}}},
+     "$comment": "R23 (12 Dec 2026): on a schedule, a copied `of` is only the slot's own Person under for_each {kind: Person, grant}; that `in`'s grant is for_each's grant (automations.check: not expressible here)"},
+    {"if": {"required": ["trigger"], "properties": {"trigger": {"required": ["fact_kind"], "properties": {"fact_kind": {"const": "mapped"}}}}},
+     "then": {"properties": {
+       "steps": {"items": {"if": {"$ref": "#/$defs/create_copied_of"}, "then": {"properties": {"in": {"properties": {"of": {"const": {"copy": "fact.fields.person"}}}}}}}},
+       "on_fail": {"items": {"if": {"$ref": "#/$defs/create_copied_of"}, "then": {"properties": {"in": {"properties": {"of": {"const": {"copy": "fact.fields.person"}}}}}}}}}}},
+    {"if": {"required": ["trigger"], "properties": {"trigger": {"required": ["fact_kind"], "properties": {"fact_kind": {"const": "mapped"}}}}},
+     "then": {"properties": {
+       "steps": {"items": {"if": {"type": "object", "required": ["action"], "properties": {"action": {"const": "grant"}}},
+                           "then": {"properties": {"to": {"patternProperties": {".": {"properties": {"copy": {"const": "fact.fields.person"}}}}}}}}},
+       "on_fail": {"items": {"if": {"type": "object", "required": ["action"], "properties": {"action": {"const": "grant"}}},
+                             "then": {"properties": {"to": {"patternProperties": {".": {"properties": {"copy": {"const": "fact.fields.person"}}}}}}}}}}}},
+    {"if": {"anyOf": [{"required": ["steps"], "properties": {"steps": {"contains": {"type": "object", "required": ["action"], "properties": {"action": {"const": "map"}}}}}},
+                      {"required": ["on_fail"], "properties": {"on_fail": {"contains": {"type": "object", "required": ["action"], "properties": {"action": {"const": "map"}}}}}}]},
+     "then": {"properties": {"trigger": {"required": ["on", "fact_kind"], "properties": {"on": {"const": "fact"}, "fact_kind": {"const": "hook"}}}}}},
+    {"if": {"anyOf": [{"required": ["steps"], "properties": {"steps": {"contains": {"type": "object", "required": ["action"], "properties": {"action": {"const": "grant"}}}}}},
+                      {"required": ["on_fail"], "properties": {"on_fail": {"contains": {"type": "object", "required": ["action"], "properties": {"action": {"const": "grant"}}}}}}]},
+     "then": {"properties": {"trigger": {"required": ["on", "fact_kind"], "properties": {"on": {"const": "fact"}, "fact_kind": {"enum": ["hook", "mapped"]}}}}}}
+   ],
+   "$comment": "a sealed automation (one with a snapshot or put_copies step) does nothing else: every step and on_fail step is snapshot, put_copies or verify. A create whose `in` is an account with a copied `of` (README rule 23; added 27 Nov 2026) is allowed only under a hook fact trigger, under a mapped fact trigger that copies exactly fact.fields.person (30 Nov 2026), or under a schedule with for_each {kind: Person, grant} that copies exactly node, the slot's own Person (12 Dec 2026)"
+  },
+  "create_copied_of": {
+   "type": "object", "required": ["action", "in"],
+   "properties": {"action": {"const": "create"}, "in": {"type": "object", "required": ["account", "of"], "properties": {"of": {"type": "object", "required": ["copy"]}}}},
+   "$comment": "a create step whose `in` is an account with a copied `of` (used only by the condition on `automation`)"
+  },
+
+  "trigger_grant": {"$ref": "#/$defs/name", "description": "a connection name: the trigger also fires on a record of a person whose Grant on it names run_as and is good now (the record filed in one of their own collections, or their Person); trigger.person names them (9 Dec 2026)"},
+  "trigger": {
+   "if": {"required": ["fact_kind"], "properties": {"fact_kind": {"const": "hook"}}}, "then": {"not": {"required": ["grant"]}},
+   "$comment": "a hook trigger has no grant: the hook names its own person (9 Dec 2026)",
+   "oneOf": [
+    {"type": "object", "required": ["on", "kind"], "additionalProperties": false,
+     "properties": {"on": {"const": "create"}, "kind": {"$ref": "#/$defs/kindname"}, "grant": {"$ref": "#/$defs/trigger_grant"}}},
+    {"type": "object", "required": ["on", "kind"], "additionalProperties": false,
+     "properties": {"on": {"const": "change"}, "kind": {"$ref": "#/$defs/kindname"}, "field": {"$ref": "#/$defs/fieldname"}, "grant": {"$ref": "#/$defs/trigger_grant"}}},
+    {"type": "object", "required": ["on", "kind", "fact_kind"], "additionalProperties": false,
+     "properties": {"on": {"const": "fact"}, "kind": {"$ref": "#/$defs/kindname"}, "fact_kind": {"$ref": "#/$defs/fieldname"}, "grant": {"$ref": "#/$defs/trigger_grant"}},
+     "description": "a fact whose body.kind is fact_kind lands on a node of this kind; a webhook is this trigger on the broker's hook fact"},
+    {"type": "object", "required": ["on", "kind"], "additionalProperties": false,
+     "properties": {"on": {"const": "end"}, "kind": {"$ref": "#/$defs/kindname"}, "grant": {"$ref": "#/$defs/trigger_grant"}},
+     "$comment": "the core's end fact (node.end) is written on a node of this kind"},
+    {"type": "object", "required": ["on", "kind"], "additionalProperties": false,
+     "properties": {"on": {"const": "unlink"}, "kind": {"$ref": "#/$defs/kindname"}, "link": {"type": "integer", "minimum": 1, "maximum": 32767}, "grant": {"$ref": "#/$defs/trigger_grant"}},
+     "$comment": "a link touching a node of this kind is removed (the core's link.remove half on that node)"},
+    {"type": "object", "required": ["every"], "additionalProperties": false,
+     "properties": {"every": {"type": "integer", "minimum": 1}, "retry": {"type": "integer", "minimum": 60, "$comment": "11 Dec 2026: after a failed run, the slot runs again every retry seconds until one is done or the next slot comes; none: no retry (not with for_each)"},
+                    "for_each": {"type": "object", "required": ["kind"], "additionalProperties": false,
+                                 "properties": {"kind": {"$ref": "#/$defs/kindname"}, "when": {"$ref": "#/$defs/when1"}, "space": {"anyOf": [{"$ref": "#/$defs/uuid"}, {"$ref": "#/$defs/seed"}]},
+                                                "grant": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$", "$comment": "12 Dec 2026: a connection name; each node of kind among the records of every person whose live Grant on it names run_as (as a grant trigger finds them); not with space"},
+                                                "due": {"type": "object", "required": ["field", "lead"], "additionalProperties": false,
+                                                        "properties": {"field": {"$ref": "#/$defs/fieldname"},
+                                                                       "lead": {"anyOf": [{"type": "integer", "minimum": 0},
+                                                                                          {"type": "object", "required": ["on", "field", "default"], "additionalProperties": false,
+                                                                                           "properties": {"on": {"$ref": "#/$defs/target"}, "field": {"$ref": "#/$defs/fieldname"}, "default": {"type": "integer", "minimum": 0}},
+                                                                                           "$comment": "2 Dec 2026: the lead in whole seconds read (as run_as) from field of the node on names, at most due_lead_seconds; default when absent, unreadable or no whole number >= 0 (default's top: the Limits record)"}]}}}},
+                                 "not": {"required": ["space", "grant"]},
+                                 "description": "30 Nov 2026: each slot, one item per node of kind in the scope (or, 2 Dec 2026, keyed in the Group space names) that run_as sees, whose body meets when and whose due field (a time) is at most lead seconds away or past; at most for_each_nodes a slot (the Limits record); record is that node"}},
+     "description": "a schedule in seconds; one item per slot (floor(now/every)), or per slot and node with for_each; a slot missed while the worker was off is not run late"}
+   ]
+  },
+  "kindname": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"},
+
+  "op": {"enum": ["eq", "ne", "lt", "le", "gt", "ge", "in", "contains", "starts_with", "exists", "missing", "past", "future"],
+         "$comment": "past / future (added 25 Nov 2026; back-compatible): the path is a time (RFC 3339 with a zone, or whole Unix seconds) at or before / after the worker's clock; not a time: false"},
+  "leaf": {
+   "type": "object", "required": ["path", "op"], "additionalProperties": false,
+   "properties": {"path": {"$ref": "#/$defs/path"}, "op": {"$ref": "#/$defs/op"}, "value": {"$ref": "#/$defs/literal"}},
+   "if": {"properties": {"op": {"enum": ["exists", "missing", "past", "future"]}}},
+   "then": {"not": {"required": ["value"]}},
+   "else": {"required": ["value"]},
+   "description": "mismatched types compare false; a missing path compares false except for `missing`"
+  },
+  "when1": {"type": "object", "minProperties": 1, "maxProperties": 1, "additionalProperties": false,
+            "$comment": "a condition is a leaf, or (14 Dec 2026, back-compatible) an op tree ($defs/op_tree, the value's own op set) met when its value is true: false, absent or anything else is not",
+            "properties": {"all": {"$ref": "#/$defs/list1"}, "any": {"$ref": "#/$defs/list1"}}},
+  "list1": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"anyOf": [{"$ref": "#/$defs/leaf"}, {"$ref": "#/$defs/op_tree"}, {"$ref": "#/$defs/when2"}]}},
+  "when2": {"type": "object", "minProperties": 1, "maxProperties": 1, "additionalProperties": false,
+            "properties": {"all": {"$ref": "#/$defs/list2"}, "any": {"$ref": "#/$defs/list2"}}},
+  "list2": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"anyOf": [{"$ref": "#/$defs/leaf"}, {"$ref": "#/$defs/op_tree"}, {"$ref": "#/$defs/when3"}]}},
+  "when3": {"type": "object", "minProperties": 1, "maxProperties": 1, "additionalProperties": false,
+            "properties": {"all": {"$ref": "#/$defs/list3"}, "any": {"$ref": "#/$defs/list3"}}},
+  "list3": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"anyOf": [{"$ref": "#/$defs/leaf"}, {"$ref": "#/$defs/op_tree"}]}},
+
+  "step": {
+   "oneOf": [
+    {"$ref": "#/$defs/write_fact"}, {"$ref": "#/$defs/set_field"}, {"$ref": "#/$defs/create"},
+    {"$ref": "#/$defs/link"}, {"$ref": "#/$defs/request"}, {"$ref": "#/$defs/sweep"}, {"$ref": "#/$defs/snapshot"}, {"$ref": "#/$defs/put_copies"}, {"$ref": "#/$defs/verify"},
+    {"$ref": "#/$defs/tally"}, {"$ref": "#/$defs/grant"}, {"$ref": "#/$defs/require"}, {"$ref": "#/$defs/end"},
+    {"$ref": "#/$defs/fetch_url"}, {"$ref": "#/$defs/keep_file_from"}, {"$ref": "#/$defs/map"}, {"$ref": "#/$defs/reduce"}
+   ]
+  },
+  "bodypath": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}(\\.[A-Za-z_][A-Za-z0-9_]{0,63}){0,5}$", "$comment": "a dotted path inside a node's own body"},
+  "plain": {"anyOf": [{"type": ["string", "boolean", "number", "null"]}, {"type": "array", "maxItems": 32, "items": {"type": ["string", "boolean", "number", "null"]}}]},
+  "agg_tree": {
+   "type": "object", "required": ["op", "args"], "additionalProperties": false,
+   "properties": {"op": {"enum": ["abs", "add", "all", "and", "any", "at", "avg", "case", "clamp", "coalesce", "compact", "concat", "contains", "count", "count_by", "count_distinct", "dec", "dec_add", "dec_cmp", "dec_div", "dec_int", "dec_mul", "dec_round", "dec_sub", "div", "email_domain", "ends_with", "epoch", "eq", "field", "filter", "first", "flatten", "ge", "get", "group_count", "gt", "has", "if", "in", "index_of", "is_null", "join", "keys", "last", "latest_by", "le", "len", "let", "list", "lower", "lt", "map", "max", "max_by", "max_of", "merge", "min", "min_by", "min_of", "mod", "mul", "ne", "not", "null_if", "or", "pad_left", "pluck", "replace", "reverse", "slice", "sort", "sort_by", "split", "starts_with", "sub", "sum", "sum_by", "time_add", "time_add_months", "time_diff", "time_of", "time_part", "time_trunc", "to_bool", "to_int", "to_text", "trim", "type_of", "unique", "upper", "url_host", "var"]}, "args": {"type": "array", "minItems": 1, "maxItems": 63}},
+   "if": {"properties": {"op": {"const": "get"}}},
+   "then": {"properties": {"args": {"maxItems": 1, "items": {"enum": ["matched", "read", "values"]}}}},
+   "else": {"properties": {"args": {"items": {"anyOf": [{"$ref": "#/$defs/agg_tree"}, {"$ref": "#/$defs/plain"}]}}}},
+   "$comment": "15 Dec 2026, back-compatible: reduce's agg as an op tree (op_tree's ops and arities, no clock) over matched and read (whole numbers: the nodes where holds on, the nodes run_as read) and values (take). Only under unreadable skip. A tree that does not compute: the step is refused, nothing written"
+  },
+  "reduce": {
+   "type": "object", "required": ["action", "on", "link", "dir", "agg", "where", "write", "default"], "additionalProperties": false,
+   "dependentRequired": {"detail": ["write_detail"], "write_detail": ["detail"]},
+   "properties": {
+    "action": {"const": "reduce"},
+    "on": {"anyOf": [{"$ref": "#/$defs/target"}, {"allOf": [{"$ref": "#/$defs/each_linked"}, {"properties": {"each_linked": {"not": {"required": ["items"]}}}}]}]},
+    "link": {"type": "integer", "minimum": 100, "maximum": 32767},
+    "dir": {"enum": ["out", "in"]},
+    "agg": {"anyOf": [{"enum": ["any", "all", "count"]}, {"$ref": "#/$defs/agg_tree"}]},
+    "take": {"$ref": "#/$defs/bodypath", "$comment": "15 Dec 2026: values, in an op-tree agg, is this path's value on each matching node, in link order; a node without it adds none"},
+    "where": {"oneOf": [
+      {"type": "object", "required": ["path", "op", "value"], "additionalProperties": false,
+       "properties": {"path": {"$ref": "#/$defs/bodypath"}, "op": {"enum": ["eq", "ne", "lt", "gt", "in"]}, "value": {"$ref": "#/$defs/plain"}},
+       "if": {"properties": {"op": {"const": "in"}}}, "then": {"properties": {"value": {"type": "array"}}}, "else": {"properties": {"value": {"not": {"type": "array"}}}}},
+      {"type": "object", "required": ["age_over"], "additionalProperties": false,
+       "properties": {"age_over": {"type": "object", "required": ["time", "span"], "additionalProperties": false,
+                                   "properties": {"time": {"$ref": "#/$defs/bodypath"}, "span": {"$ref": "#/$defs/bodypath"}}}}}]},
+    "write": {"allOf": [{"$ref": "#/$defs/fieldname"}, {"not": {"const": "kind"}}]},
+    "default": {"type": ["string", "boolean", "number", "null"]},
+    "detail": {"$ref": "#/$defs/bodypath"},
+    "write_detail": {"allOf": [{"$ref": "#/$defs/fieldname"}, {"not": {"const": "kind"}}]},
+    "unreadable": {"enum": ["match", "skip"]}
+   },
+   "if": {"properties": {"agg": {"anyOf": [{"const": "count"}, {"type": "object"}]}}}, "then": {"required": ["unreadable"], "properties": {"unreadable": {"const": "skip"}}},
+   "dependentSchemas": {"take": {"properties": {"agg": {"type": "object"}}}},
+   "$comment": "13 Dec 2026, back-compatible (a new action): the nodes linked to `on` by link kind `link` in `dir` that run_as may read, each checked by `where` on its own body (age_over: now - body[time] > body[span] seconds; a missing time is over), aggregated any | all | count and written to `on`'s field `write` (default when there are none), with `detail` (the path's value on the first matching node) in `write_detail`. A linked node run_as may not read is not read at all: unreadable match (default) counts it as matching, skip leaves it out; agg count must say unreadable skip, and then no hidden link is counted at all; detail does not come from it. One edit at the revision read, none when the fields are the result already; run_as needs change on `on`. write_detail differs from write"
+  },
+  "map": {
+   "type": "object", "required": ["action", "mapping", "from"], "additionalProperties": false,
+   "properties": {"action": {"const": "map"}, "mapping": {"anyOf": [{"$ref": "#/$defs/uuid"}, {"$ref": "#/$defs/seed"}]},
+                  "from": {"type": "object", "required": ["copy"], "additionalProperties": false,
+                           "properties": {"copy": {"allOf": [{"$ref": "#/$defs/path"}, {"pattern": "^fact\\."}]}}}},
+   "$comment": "12 Dec 2026, back-compatible (a new action): a Mapping (mapping.v1) applied to the value at `from` in the broker's hook fact, as a request step's mapping is applied to its answer: the same converters, max_items and skipped. Only under a hook fact trigger (README rule 27). The connection is the hook fact's source broker:<connection>; the same hook maps once (its id and the step index); a Mapping with next, cursor or per_person is refused at run time; nothing leaves the brain"
+  },
+  "https_loc": {"anyOf": [{"type": "string", "pattern": "^https://[^\\s]{1,1992}$"}, {"$ref": "#/$defs/copy"}],
+   "$comment": "12 Dec 2026: an https location, or copied (checked again with the guard when the step runs)"},
+  "fetch_url": {
+   "type": "object", "required": ["action", "url"], "additionalProperties": false,
+   "properties": {"action": {"const": "fetch_url"}, "url": {"$ref": "#/$defs/https_loc"}},
+   "$comment": "12 Dec 2026: one guarded GET (https, port 443, every resolved IP public on every hop, at most 2 redirects, 1 MiB, 10 s a hop, no cookie, no key, one fixed User-Agent). Its answer is answer.* for the next steps: {final, status, content_type, bytes, head?: {title?, meta, link, links, ld_json}, anchors?}; meta and link keys folded to [a-z0-9_]. Writes nothing"
+  },
+  "keep_file_from": {
+   "type": "object", "required": ["action", "url", "in", "key", "body"], "additionalProperties": false,
+   "properties": {"action": {"const": "keep_file_from"}, "url": {"$ref": "#/$defs/https_loc"}, "in": {"$ref": "#/$defs/target"}, "also_in": {"$ref": "#/$defs/target"},
+                  "key": {"anyOf": [{"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9:_.-]{0,127}$"}, {"$ref": "#/$defs/copy"}, {"allOf": [{"$ref": "#/$defs/keyed"}, {"not": {"required": ["via"]}}]}]},
+                  "body": {"allOf": [{"$ref": "#/$defs/fields"}, {"required": ["kind"], "properties": {"kind": {"$ref": "#/$defs/kindname"}}},
+                                     {"not": {"anyOf": [{"required": ["content"]}, {"required": ["encoding"]}, {"required": ["content_type"]}]}}]},
+                  "types": {"type": "array", "minItems": 1, "maxItems": 7, "uniqueItems": true, "items": {"enum": ["image/png", "image/jpeg", "image/webp", "image/gif", "image/x-icon", "application/pdf", "text/plain"]}},
+                  "max_px": {"type": "integer", "minimum": 16, "maximum": 4096}},
+   "$comment": "12 Dec 2026: the same guarded GET, kept as create keeps a node (in, key, body, also_in), the body given content (base64), encoding and content_type, which the bytes door serves. Only a content type in types (default the four images) whose first bytes agree with it; an image larger than max_px a side is shrunk, or the step fails when no image library is here. answer.*: {id, final, content_type, bytes}"
+  },
+  "require": {
+   "type": "object", "required": ["action", "on", "value"], "additionalProperties": false,
+   "properties": {"action": {"const": "require"}, "on": {"$ref": "#/$defs/target"}, "field": {"$ref": "#/$defs/fieldname"},
+                  "fact": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"}, "value": {"$ref": "#/$defs/literal"}},
+   "oneOf": [{"required": ["field"], "not": {"required": ["fact"]}},
+             {"required": ["fact"], "not": {"required": ["field"]}, "properties": {"value": {"enum": [null, "exists"]}}}],
+   "description": "a guard (30 Nov 2026): one field of one node, read as run_as, is this literal; else the run stops refused. Writes nothing. 12 Dec 2026, back-compatible: or {fact, value}: the node has a fact of that body kind run_as may read (value \"exists\") or has none (value null); else the run stops, nothing done"
+  },
+  "sealed_step": {"oneOf": [{"$ref": "#/$defs/snapshot"}, {"$ref": "#/$defs/put_copies"}, {"$ref": "#/$defs/verify"}]},
+  "list": {
+   "type": "object", "required": ["of", "field"], "additionalProperties": false,
+   "properties": {"of": {"$ref": "#/$defs/target"}, "field": {"$ref": "#/$defs/fieldname"}},
+   "$comment": "a list held in one field of one node (read as run_as)"
+  },
+  "snapshot": {
+   "$comment": "copy the bodies of the nodes a list names into new nodes, each with its sha256, and write an index of them, all in one write at rev 1 (added 25 Nov 2026, back-compatible). The list's items are {name, node, ...}: name (1 to 128 characters: letters, digits and : _ . / -), node (the node whose body is copied, read as run_as), any other scalar fields kept on the index item. Each copy is {kind: kind, from: node, name, sha256, body: the node's body text} at key <key>/<name>; the index is {kind: index_kind, from: the list's node, items: [{name, node: the copy, sha256, ...}], hash: sha256 of the items, and the list node's fields named in carry} at key, both under run_as and `in` in. An existing key is refused and nothing is written. report: {kind: snapshot, index, count} in the same write, or {kind: snapshot_refused, reason}",
+   "type": "object", "required": ["action", "list", "kind", "index_kind", "key", "in"], "additionalProperties": false,
+   "properties": {"action": {"const": "snapshot"}, "list": {"$ref": "#/$defs/list"}, "kind": {"$ref": "#/$defs/kindname"}, "index_kind": {"$ref": "#/$defs/kindname"},
+                  "key": {"anyOf": [{"$ref": "#/$defs/copy"}, {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9:_.-]{0,127}$"}]}, "in": {"$ref": "#/$defs/target"},
+                  "carry": {"type": "array", "minItems": 1, "maxItems": 16, "uniqueItems": true, "items": {"allOf": [{"$ref": "#/$defs/fieldname"}, {"not": {"enum": ["kind", "from", "items", "hash"]}}]}},
+                  "report": {"$ref": "#/$defs/target"}}
+  },
+  "put_copies": {
+   "$comment": "write copies onto their targets, all in one write or none (added 25 Nov 2026). The list's items are {node: a copy snapshot wrote, target}. A copy counts only when the self-held identity of a sealed automation wrote it, never edited (rev 1), and the sha256 it names is its body's. A target is written at the revision read only if run_as alone has change on it (no other holder, in no collection), it is not run_as itself, its kind is the copy's, and the sha256 of its body is the one its newest `put` fact by run_as names, or it has none (the first time); else refused (drift), nothing written. Each written target gets {kind: put, copy, sha256, from_rev, to_rev}; report gets {kind: put_report, count, written} in the same write, or {kind: put_refused, reason}",
+   "type": "object", "required": ["action", "list"], "additionalProperties": false,
+   "properties": {"action": {"const": "put_copies"}, "list": {"$ref": "#/$defs/list"}, "report": {"$ref": "#/$defs/target"}}
+  },
+  "verify": {
+   "$comment": "compare (added 25 Nov 2026): for each item {node: a copy, target} of the list, the sha256 of the target's body (read as run_as) against the copy's; report gets {kind: verified, count} or {kind: drift, names: [at most 50 item names that differ or could not be read], count}. Reads, and writes that one fact",
+   "type": "object", "required": ["action", "list", "report"], "additionalProperties": false,
+   "properties": {"action": {"const": "verify"}, "list": {"$ref": "#/$defs/list"}, "report": {"$ref": "#/$defs/target"}}
+  },
+  "sweep": {
+   "description": "fixed code on the Types' own rules (core/api/states.py, a rule interpreter): check_states writes a finding once per illegal state (each item's Type's derived.broken) with one claimable item in queue and the move its rule names, a resolved fact when it clears; project writes the eta, eta_slip, incident and pace_alarm facts (each group Type's derived.eta) and the group's eta, eta_slip and pace fields. type: the name of the Type (type:<name>, written by the operator) whose derived.broken.terms name the kinds, groups and link codes the walk follows; every rule and word is that data, none is in the code. from: record (the trigger node and its neighbours) or a group node. The rules are never the automation's",
+   "type": "object", "required": ["action", "type", "from", "queue"], "additionalProperties": false,
+   "properties": {"action": {"enum": ["check_states", "project"]}, "type": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"}, "from": {"$ref": "#/$defs/target"}, "queue": {"$ref": "#/$defs/target"}}
+  },
+  "write_fact": {
+   "type": "object", "required": ["action", "on", "body"], "additionalProperties": false,
+   "properties": {"action": {"const": "write_fact"}, "on": {"$ref": "#/$defs/targets"}, "body": {"$ref": "#/$defs/fields"},
+                  "source": {"type": "object", "required": ["copy"], "additionalProperties": false,
+                             "properties": {"copy": {"type": "string", "pattern": "^(record|fact)\\.[A-Za-z_][A-Za-z0-9_]{0,63}$"}},
+                             "$comment": "added 14 Dec 2026; back-compatible: the written fact's source copied from ONE field of the trigger record (not a literal or a template). At run time the value must be a string of review: or build: then 3..200 of [A-Za-z0-9._/:#-], the whole value; anything else refuses the step, nothing written"}},
+   "description": "one fact on a node; its source is automation:<id> (or, with source, the trigger record's field as checked), by run_as, and the record carries the cause"
+  },
+  "set_field": {
+   "type": "object", "required": ["action", "on", "field", "value"], "additionalProperties": false,
+   "properties": {"action": {"const": "set_field"}, "on": {"$ref": "#/$defs/targets"}, "field": {"allOf": [{"$ref": "#/$defs/fieldname"}, {"not": {"const": "kind"}}]},
+                  "value": {"$ref": "#/$defs/value"}, "from": {"$ref": "#/$defs/literal"},
+                  "newer": {"type": "object", "required": ["field", "value"], "additionalProperties": false,
+                            "properties": {"field": {"allOf": [{"$ref": "#/$defs/fieldname"}, {"not": {"const": "kind"}}]}, "value": {"$ref": "#/$defs/value"}},
+                            "$comment": "only when newer (added 25 Nov 2026; back-compatible): set field and this guard field only if value (a time) is later than the time in the guard field; an older or equal one writes nothing and the step is done"}},
+   "description": "read the node, set one field, edit at the revision read; with `from` only if the field still holds it; a stale revision is 409 and nothing is written. `kind` cannot be set."
+  },
+  "create": {
+   "type": "object", "required": ["action", "in", "key", "body"], "additionalProperties": false,
+   "properties": {"action": {"const": "create"}, "in": {"anyOf": [{"$ref": "#/$defs/target"}, {"$ref": "#/$defs/account"}]}, "also_in": {"$ref": "#/$defs/target"},
+                  "key": {"anyOf": [{"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9:_.-]{0,127}$"}, {"$ref": "#/$defs/copy"}, {"$ref": "#/$defs/period"}, {"allOf": [{"$ref": "#/$defs/keyed"}, {"not": {"required": ["via"]}}]}]},
+                  "body": {"allOf": [{"$ref": "#/$defs/fields"}, {"required": ["kind"], "properties": {"kind": {"$ref": "#/$defs/kindname"}}}]}},
+   "description": "a node at core_key_id(key) as run_as, linked `in` the collection; the same key again writes nothing"
+  },
+  "link": {
+   "type": "object", "required": ["action", "src", "dst", "kind"], "additionalProperties": false,
+   "properties": {"action": {"enum": ["link", "unlink"]}, "src": {"$ref": "#/$defs/target"}, "dst": {"$ref": "#/$defs/target"},
+                  "kind": {"anyOf": [{"type": "integer", "minimum": 100, "maximum": 32767}, {"const": "see"}]}},
+   "if": {"required": ["kind"], "properties": {"kind": {"const": "see"}}}, "then": {"properties": {"action": {"const": "unlink"}}},
+   "description": "only link kinds >= 100: member, see, change and in (grants) are never an automation's to give or take, save the one see of rule 24 (the grant step) and an unlink of see"
+  },
+  "end": {
+   "type": "object", "required": ["action", "on", "reason"], "additionalProperties": false,
+   "properties": {"action": {"enum": ["end", "unend"]}, "on": {"$ref": "#/$defs/target"},
+                  "reason": {"type": "string", "pattern": "^[a-z][a-z_]{0,31}$"}},
+   "$comment": "end the target node through the core (op end), or bring it back (op unend); the reason is one word"
+  },
+  "grant": {
+   "$comment": "rule 24 (added 28 Nov 2026, back-compatible: a new action, every v1 automation keeps its verdict): see for the account group of the Person a hook fact names, on one node whose current revision run_as wrote and that run_as may change; only under a hook fact trigger, or a mapped one whose grant copies exactly fact.fields.person (automations.check); a live see the group holds already is done",
+   "type": "object", "required": ["action", "on", "to", "kind"], "additionalProperties": false,
+   "properties": {"action": {"const": "grant"}, "on": {"$ref": "#/$defs/target"},
+                  "to": {"type": "object", "required": ["account_group"], "additionalProperties": false,
+                         "properties": {"account_group": {"allOf": [{"$ref": "#/$defs/copy"}, {"properties": {"copy": {"pattern": "^fact\\."}}}],
+                                                          "description": "the Person, copied from the broker's hook fact only (fact.*), never from the trigger node (record.*, prev.*)"}}},
+                  "kind": {"const": "see"}}
+  },
+  "request": {
+   "type": "object", "required": ["action", "connection", "call"], "additionalProperties": false,
+   "properties": {
+    "action": {"const": "request"},
+    "connection": {"anyOf": [{"$ref": "#/$defs/name"}, {"$ref": "#/$defs/copy"}], "description": "a name, or copied from the node (checked as a name at run time)"},
+    "call": {"anyOf": [{"type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"}, {"$ref": "#/$defs/copy"}]},
+    "args": {"type": "object", "maxProperties": 32, "propertyNames": {"$ref": "#/$defs/argname"},
+             "additionalProperties": {"anyOf": [{"$ref": "#/$defs/value"}, {"$ref": "#/$defs/cursor"}]}},
+    "as": {"anyOf": [{"const": "self"}, {"$ref": "#/$defs/copy"}, {"$ref": "#/$defs/uuid"}],
+           "description": "whose grant the broker uses: self (the automation's own or a public connection) or a person; the core signs a person only under that person's grant naming this run_as (broker.v1 grant)"},
+    "mapping": {"anyOf": [{"$ref": "#/$defs/uuid"}, {"$ref": "#/$defs/seed"}], "description": "a Mapping node (mapping.v1); without one only the answer fact is written"},
+    "on": {"$ref": "#/$defs/target", "description": "a node run_as may change, named in a per_person mapping's fields; the answer fact lands on the run's work item"}
+   },
+   "description": "one call through the broker (broker.v1). Every answer, ok or not, is written back as an answer fact."
+  },
+  "tally": {
+   "$comment": "a total from a table node's data (added 25 Nov 2026, back-compatible). The table is data: unit (a plain name, a-z 1..16), factors [{what, per_minute: a whole number}], choose {inputs: {name: {value: count|zero|none}}, uses: [{factor, when?: {name: [values]}}]}, and variants choose.<variant> = {inputs?, uses}. The action only uses whole minutes (given, or end - start rounded UP once, each time cut to its whole ms first: 28 Nov 2026), or microminutes (given; total = microminutes x factors / 10^6, half-up once, refused unless microminutes x factors is whole in thousandths: 28 Nov 2026), adds the per-minute factors that apply and multiplies, exactly (no division, no rounding). Writes state (tallied | nothing | needs reconciliation), reason, minutes, <unit>_per_minute, total_<unit>, table. An input whose value is none, or 0 minutes: nothing (total 0). An input missing or with an unlisted value, missing or conflicting times, or a factor the table lacks: needs reconciliation, total 0. A target is tallied once: the same answer again writes nothing, another is refused. on: the node the answer is written on (run_as needs change on it); table: its current revision must be the operator's; close: only from state open, once, after that it stays closed, and an answer that needs reconciliation keeps the open total; outcome: written on the target when it closes; only: only these factor names may apply",
+   "type": "object", "required": ["action", "on", "table", "inputs"], "additionalProperties": false,
+   "oneOf": [{"required": ["start", "end"], "not": {"anyOf": [{"required": ["minutes"]}, {"required": ["microminutes"]}]}},
+             {"required": ["minutes"], "not": {"anyOf": [{"required": ["start"]}, {"required": ["end"]}, {"required": ["microminutes"]}]}},
+             {"required": ["microminutes"], "not": {"anyOf": [{"required": ["start"]}, {"required": ["end"]}, {"required": ["minutes"]}]}}],
+   "dependentRequired": {"outcome": ["close"]},
+   "properties": {
+    "action": {"const": "tally"},
+    "on": {"$ref": "#/$defs/target"},
+    "table": {"$ref": "#/$defs/target"},
+    "start": {"$ref": "#/$defs/value"}, "end": {"$ref": "#/$defs/value"},
+    "minutes": {"$ref": "#/$defs/value"},
+    "microminutes": {"$ref": "#/$defs/value"},
+    "variant": {"$ref": "#/$defs/fieldname"},
+    "close": {"const": true},
+    "outcome": {"$ref": "#/$defs/fieldname"},
+    "inputs": {"type": "object", "minProperties": 1, "maxProperties": 8, "propertyNames": {"$ref": "#/$defs/fieldname"},
+               "additionalProperties": {"$ref": "#/$defs/value"}},
+    "only": {"type": "array", "minItems": 1, "maxItems": 8, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 64}}
+   }
+  },
+  "argname": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,63}$",
+              "not": {"pattern": "[Cc][Oo][Oo][Kk][Ii][Ee]|[Ss][Ee][Ss][Ss][Ii][Oo][Nn]"},
+              "description": "no cookie or browser-session argument, ever"},
+  "cursor": {"type": "object", "required": ["copy"], "additionalProperties": false, "properties": {"copy": {"const": "cursor"}},
+             "description": "the cursor this step's mapping kept last time (a fact on the automation); absent on the first run"},
+
+  "cause": {
+   "type": "object", "required": ["automation", "rev", "item", "depth"], "additionalProperties": false,
+   "properties": {"automation": {"$ref": "#/$defs/uuid"}, "rev": {"type": "integer", "minimum": 1}, "item": {"$ref": "#/$defs/uuid"},
+                  "event": {"type": "integer", "minimum": 0, "description": "the fact id that queued the item; absent for a schedule"},
+                  "depth": {"type": "integer", "minimum": 1},
+                  "chain": {"type": "object", "required": ["id", "by", "seen"], "additionalProperties": false,
+                            "properties": {"id": {"type": "string", "pattern": "^[A-Za-z0-9:/_.-]{1,200}$"}, "by": {"$ref": "#/$defs/uuid"},
+                                           "seen": {"type": "array", "items": {"type": "string", "pattern": "^[0-9a-f]{16}$"}}}}},
+   "description": "on every record fact a step's write makes, and on the stream event: why it happened. depth = the triggering write's depth + 1 (0 for a person's write), with no top (2 Dec 2026). chain: id, the outside event that started it; by, whose cap a minute it counts on; seen, the fingerprints of the writes made in it so far. A chain is stopped by a loop (the same automation writing the same value on the same node again in it) or its starter's cap a minute, never by its length"
+  },
+  "run": {
+   "type": "object", "required": ["kind", "state", "at", "rev"], "additionalProperties": false,
+   "properties": {"kind": {"const": "run"}, "state": {"enum": ["done", "refused", "failed"]},
+                  "reason": {"type": "string", "maxLength": 500}, "step": {"type": "integer", "minimum": 0, "maximum": 9},
+                  "at": {"$ref": "#/$defs/time"}, "item": {"$ref": "#/$defs/uuid"}, "items": {"const": 0}, "rev": {"type": "integer", "minimum": 1},
+                  "started": {"type": "string", "maxLength": 40}, "ended": {"type": "string", "maxLength": 40}, "ok": {"type": "boolean"},
+                  "writes": {"type": "integer", "minimum": 0}, "wrote": {"type": "integer", "minimum": 0}, "error": {"type": "string", "maxLength": 500}, "retry": {"const": true}},
+   "if": {"properties": {"state": {"enum": ["refused", "failed"]}}}, "then": {"required": ["reason"], "properties": {"wrote": {"const": 0}}},
+   "oneOf": [{"required": ["item"], "not": {"required": ["items"]}},
+             {"required": ["items"], "not": {"required": ["item"]}, "properties": {"state": {"const": "done"}, "wrote": {"const": 0}}}],
+   "description": "the last run, as a fact on the Automation node (source worker), so everyone who sees the automation sees it; the newest one is the last run. 11 Dec 2026, additive: started, ended, ok (state done), writes (the nodes created and edited by its steps), error (on a refused or failed run: the reason word, as reason; the full text stays on the item's run-detail), retry (a run queued by trigger.retry). 12 Dec 2026, additive: wrote, the ops its steps applied (a repeat at a key, the same link again, a set_field that leaves the node as it was, an end of an ended node apply nothing), summed over its steps; a mapping counts its answer's written; always 0 on a refused or failed run (the steps before the one that stopped it stay applied: found by their cause). An every under an hour files a done run only when ok flips or on its first run in each clock hour; a refused or failed run is always filed. 12 Dec 2026, additive: items 0 and no item, a done run of a for_each schedule slot that found no node (ok, wrote 0), filed at most once an hour (none while the newest run fact is such a run younger than an hour)"
+  },
+  "answer": {
+   "type": "object", "required": ["kind", "request_id", "connection", "call", "status"], "additionalProperties": false,
+   "properties": {"kind": {"const": "answer"}, "request_id": {"$ref": "#/$defs/uuid"}, "connection": {"$ref": "#/$defs/name"},
+                  "call": {"type": "string"}, "status": {"enum": ["ok", "refused", "failed"]}, "reason": {"type": "string", "maxLength": 500},
+                  "written": {"type": "integer", "minimum": 0, "description": "facts the mapping wrote (write fields: the items whose node it wrote)"},
+                  "skipped_older": {"type": "integer", "minimum": 0, "description": "12 Dec 2026, a map step's write fields: the fields left out because their newer rule's time was not later than the guard"}},
+   "description": "every request's answer written back as a fact on the run's work item, the worker's own; the answer body itself is never stored here, only what the mapping keeps. A map step (12 Dec 2026) writes one too: call map, status ok, connection the hook's, request_id from the hook fact and the step"
+  }
+ }
+}

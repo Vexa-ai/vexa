@@ -1,0 +1,20 @@
+{
+ "face": "http",
+ "title": "put node: a collection",
+ "door": "POST /v1/node",
+ "request": {
+  "method": "POST",
+  "path": "/v1/node",
+  "body": {
+   "body": {
+    "kind": "Collection",
+    "name": "Docs"
+   }
+  }
+ },
+ "status": 201,
+ "response": {
+  "id": "01a204df-f2eb-705f-8ff5-e8eea08caa5b",
+  "rev": 1
+ }
+}

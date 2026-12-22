@@ -1,0 +1,47 @@
+{
+ "title": "Kind/2: a Thing whose stage moves from open to done, with a link code and a natural key",
+ "schema": "kind.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "kind": "Kind",
+  "name": "Thing",
+  "shape": "Kind/2",
+  "mode": "refuse",
+  "fields": {
+   "title": {
+    "type": "string",
+    "max": 200,
+    "required": true
+   },
+   "stage": {
+    "values": [
+     "open",
+     "done"
+    ]
+   }
+  },
+  "moves": {
+   "field": "stage",
+   "start": [
+    "open"
+   ],
+   "to": {
+    "open": [
+     "done"
+    ]
+   }
+  },
+  "links": {
+   "150": {
+    "name": "points_at",
+    "to": [
+     "Thing"
+    ]
+   }
+  },
+  "key": {
+   "field": "title",
+   "prefix": "thing:"
+  }
+ }
+}

@@ -1,0 +1,12 @@
+{
+ "title": "depth 0",
+ "schema": "automation.schema.json#/$defs/cause",
+ "verdict": "refuse",
+ "value": {
+  "automation": "77777777-7777-4777-8777-777777777777",
+  "rev": 3,
+  "item": "55555555-5555-4555-8555-555555555555",
+  "depth": 0
+ },
+ "why": "minimum 1"
+}

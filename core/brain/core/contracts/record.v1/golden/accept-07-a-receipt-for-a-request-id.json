@@ -1,0 +1,19 @@
+{
+ "title": "a receipt for a request id",
+ "schema": "record.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "source": "core",
+  "body": {
+   "kind": "receipt",
+   "request": "req-2026-12-05:a1",
+   "ops": "9f2c000000000000000000000000000000000000000000000000000000000000",
+   "answer": [
+    {
+     "id": "11111111-2222-4333-8444-555555555555",
+     "rev": 1
+    }
+   ]
+  }
+ }
+}

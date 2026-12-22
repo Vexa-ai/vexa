@@ -155,6 +155,27 @@ system signals  # transcript signals: a small company-chosen model listens to li
   data-asset sig-annotations [writers: signals-service]
   data-asset signals-state [writers: signals-service]
 
+system brain  # the state core: every record is a node with links and facts in PostgreSQL, under one access model; owns its own schema (core/brain/core/sql) and schema steps (core/brain/deploy)
+  service brain-api
+  service brain-broker
+  service brain-pkg
+  data-asset brain-records
+  contract brain-edge.v1
+  contract guard.v1
+  contract brain-api.v1
+  contract brain-automation.v1
+  contract brain-broker.v1
+  contract brain-kind.v1
+  contract brain-limits.v1
+  contract brain-mapping.v1
+  contract brain-predicate.v1
+  contract brain-record.v1
+  contract brain-sql.v1
+  contract brain-toolstep.v1
+  contract brain-worker.v1
+  contract brain-credential-broker.v1
+  contract brain-held-connections.v1
+
 edges:
   bot -write-> segments-stream
   bot -write-> tc-mutable
@@ -294,6 +315,8 @@ edges:
   model-proxy -call-> model-provider  # an agent turn's model request, forwarded by the model proxy with the turn route's credential: the prompt with its meeting grounding (transcript excerpts) and the workspace context the turn reads
   agent-api -call-> model-provider  # the one model call a home composition may make (core/agent/control_plane/home_model.py): the cheapest catalog model orders the cards it is handed, at most once per composition
   meeting-api -call-> customer-webhook  # signed webhook.v1 delivery of meeting lifecycle, recording and transcription-ready events to the customer's registered URL
+  brain-api -req-> brain-broker  # brain-api asks the broker to use a held credential for a declared outside call, each call signed with a role assertion (broker.v1, credential-broker.v1)
+  brain-pkg -req-> brain-api  # an install is one batch of writes through the API, as the installing identity
   bot, agent-worker deployed-in runtime
   gateway, meeting-api, agent-api, model-proxy, admin-api, runtime, redis, postgres, object-store, transcription deployed-in deploy
   flows-api, flows-worker deployed-in deploy

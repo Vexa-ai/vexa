@@ -1,0 +1,1 @@
+{"method": "GET", "target": "/icon.svg", "expect": "brain", "why": "door 30: a root-named shell file"}

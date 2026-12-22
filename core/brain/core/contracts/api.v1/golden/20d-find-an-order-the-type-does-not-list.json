@@ -1,0 +1,14 @@
+{
+ "face": "http",
+ "title": "find: an order the Type does not list",
+ "door": "GET /v1/find",
+ "request": {
+  "method": "GET",
+  "path": "/v1/find?kind=Item&order=record.title",
+  "body": null
+ },
+ "status": 400,
+ "response": {
+  "error": "order is seq, at, or record.<field> where kind's Type lists the field in list_orders"
+ }
+}

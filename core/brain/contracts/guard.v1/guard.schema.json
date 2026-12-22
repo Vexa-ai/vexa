@@ -1,0 +1,300 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://brain.vexa.ai/contracts/guard.v1/guard.schema.json",
+ "title": "Guard",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "kind",
+  "mode",
+  "ip",
+  "enforce",
+  "global",
+  "exempt",
+  "doors",
+  "bans",
+  "emergency"
+ ],
+ "properties": {
+  "kind": {
+   "const": "Guard"
+  },
+  "mode": {
+   "enum": [
+    "shadow",
+    "enforce"
+   ]
+  },
+  "ip": {
+   "enum": [
+    "hint",
+    "proven"
+   ]
+  },
+  "enforce": {
+   "type": "array",
+   "uniqueItems": true,
+   "items": {
+    "$ref": "#/$defs/door_id"
+   }
+  },
+  "global": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "hits",
+    "per_s",
+    "ban_hits",
+    "ban_s",
+    "deny"
+   ],
+   "properties": {
+    "hits": {
+     "$ref": "#/$defs/count"
+    },
+    "per_s": {
+     "$ref": "#/$defs/seconds"
+    },
+    "ban_hits": {
+     "$ref": "#/$defs/count"
+    },
+    "ban_s": {
+     "$ref": "#/$defs/seconds"
+    },
+    "deny": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/cidr"
+     }
+    }
+   }
+  },
+  "exempt": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/cidr"
+   }
+  },
+  "doors": {
+   "type": "object",
+   "propertyNames": {
+    "$ref": "#/$defs/door_id"
+   },
+   "additionalProperties": {
+    "$ref": "#/$defs/door"
+   }
+  },
+  "bans": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "probe",
+    "severe",
+    "attack",
+    "flood"
+   ],
+   "properties": {
+    "probe": {
+     "$ref": "#/$defs/pair"
+    },
+    "severe": {
+     "$ref": "#/$defs/pair"
+    },
+    "attack": {
+     "$ref": "#/$defs/pair"
+    },
+    "flood": {
+     "$ref": "#/$defs/pair"
+    }
+   }
+  },
+  "emergency": {
+   "oneOf": [
+    {
+     "type": "null"
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "until",
+      "allow"
+     ],
+     "properties": {
+      "until": {
+       "type": "string",
+       "format": "date-time"
+      },
+      "allow": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/cidr"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ "$defs": {
+  "door_id": {
+   "type": "string",
+   "pattern": "^(root|[hwc]:[a-z_]+(:/[A-Za-z0-9/_.-]*)?|v1:[a-z-]+)$"
+  },
+  "count": {
+   "type": "integer",
+   "minimum": 1,
+   "maximum": 1000000
+  },
+  "seconds": {
+   "type": "integer",
+   "minimum": 1,
+   "maximum": 604800
+  },
+  "bytes": {
+   "type": "integer",
+   "minimum": 0,
+   "maximum": 8388608
+  },
+  "pair": {
+   "type": "array",
+   "prefixItems": [
+    {
+     "$ref": "#/$defs/count"
+    },
+    {
+     "$ref": "#/$defs/seconds"
+    }
+   ],
+   "items": false,
+   "minItems": 2
+  },
+  "cidr": {
+   "type": "string",
+   "pattern": "^[0-9a-fA-F:.]+/[0-9]{1,3}$"
+  },
+  "act": {
+   "enum": [
+    "ban",
+    "alert",
+    "log"
+   ]
+  },
+  "door": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "cap": {
+     "$ref": "#/$defs/pair"
+    },
+    "total": {
+     "$ref": "#/$defs/pair"
+    },
+    "body_max": {
+     "$ref": "#/$defs/bytes"
+    },
+    "types": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "pattern": "^([a-z]+/[a-z0-9.+-]+)?$"
+     }
+    },
+    "trap": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "pattern": "^[a-z_]+$"
+     }
+    },
+    "refusals": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "status",
+       "hits",
+       "per_s",
+       "act"
+      ],
+      "properties": {
+       "status": {
+        "type": "integer",
+        "minimum": 400,
+        "maximum": 599
+       },
+       "hits": {
+        "$ref": "#/$defs/count"
+       },
+       "per_s": {
+        "$ref": "#/$defs/seconds"
+       },
+       "act": {
+        "$ref": "#/$defs/act"
+       }
+      }
+     }
+    },
+    "use": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "hits",
+      "per_s",
+      "act"
+     ],
+     "properties": {
+      "hits": {
+       "$ref": "#/$defs/count"
+      },
+      "per_s": {
+       "$ref": "#/$defs/seconds"
+      },
+      "act": {
+       "$ref": "#/$defs/act"
+      }
+     }
+    },
+    "allow_ip": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/cidr"
+     }
+    },
+    "https": {
+     "type": "boolean"
+    },
+    "ua": {
+     "enum": [
+      "browser",
+      "any"
+     ]
+    },
+    "scan": {
+     "enum": [
+      "off",
+      "path",
+      "body"
+     ]
+    },
+    "skip": {
+     "type": "array",
+     "items": {
+      "enum": [
+       "all",
+       "scan",
+       "cap"
+      ]
+     }
+    },
+    "clouds": {
+     "type": "boolean"
+    },
+    "flood": {
+     "$ref": "#/$defs/pair"
+    }
+   }
+  }
+ }
+}

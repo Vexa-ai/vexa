@@ -1,0 +1,64 @@
+{
+ "face": "http",
+ "title": "walk ordered: newest first by a field the Type declares (a node without it comes last; another shape sorts by its text)",
+ "door": "GET /v1/walk",
+ "request": {
+  "method": "GET",
+  "path": "/v1/walk?node=01a22804-f307-7b2a-8081-65fbfc814c02&kind=in&dir=in&type=Item&order=when&lim=10",
+  "body": null
+ },
+ "status": 200,
+ "response": {
+  "node": "01a22804-f307-7b2a-8081-65fbfc814c02",
+  "kind": "in",
+  "dir": "in",
+  "type": "Item",
+  "order": "when",
+  "results": [
+   {
+    "id": "01a22804-f4d7-749f-8228-dd4ada2ad801",
+    "path": [
+     "01a22804-f4d7-749f-8228-dd4ada2ad801"
+    ],
+    "depth": 1,
+    "body": "{\"kind\":\"Item\",\"title\":\"b\",\"when\":\"2026-11-29T11:00:00Z\"}",
+    "rev": 1,
+    "by": "efc11500-495d-8604-8db8-304eaa9ad692",
+    "at": "2026-11-29T15:55:43.189954+00:00"
+   },
+   {
+    "id": "01a22804-f42f-785b-b3dc-4197d2270974",
+    "path": [
+     "01a22804-f42f-785b-b3dc-4197d2270974"
+    ],
+    "depth": 1,
+    "body": "{\"kind\":\"Item\",\"title\":\"a\",\"when\":\"2026-11-29T09:00:00Z\"}",
+    "rev": 1,
+    "by": "efc11500-495d-8604-8db8-304eaa9ad692",
+    "at": "2026-11-29T15:55:42.940894+00:00"
+   },
+   {
+    "id": "01a22804-f4a8-7a70-931e-0632fcacf26b",
+    "path": [
+     "01a22804-f4a8-7a70-931e-0632fcacf26b"
+    ],
+    "depth": 1,
+    "body": "{\"kind\":\"Item\",\"title\":\"c\",\"when\":\"2026-11-29 10:00:00+00\"}",
+    "rev": 1,
+    "by": "efc11500-495d-8604-8db8-304eaa9ad692",
+    "at": "2026-11-29T15:55:43.143185+00:00"
+   },
+   {
+    "id": "01a22804-f47b-7b63-a612-739e470c3b1e",
+    "path": [
+     "01a22804-f47b-7b63-a612-739e470c3b1e"
+    ],
+    "depth": 1,
+    "body": "{\"kind\":\"Item\",\"title\":\"d\"}",
+    "rev": 1,
+    "by": "efc11500-495d-8604-8db8-304eaa9ad692",
+    "at": "2026-11-29T15:55:43.097990+00:00"
+   }
+  ]
+ }
+}

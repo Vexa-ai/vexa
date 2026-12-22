@@ -1,0 +1,20 @@
+{
+ "face": "mcp",
+ "title": "search",
+ "method": "tools/call",
+ "tool": "search",
+ "request": {
+  "method": "tools/call",
+  "params": {
+   "name": "search",
+   "arguments": {
+    "q": "edited",
+    "lim": 5
+   }
+  }
+ },
+ "status": 200,
+ "response": {
+  "_shortened_text": "{\n \"jsonrpc\": \"2.0\",\n \"id\": 11,\n \"result\": {\n  \"content\": [\n   {\n    \"type\": \"text\",\n    \"text\": \"{\\\"q\\\": \\\"edited\\\", \\\"results\\\": [{\\\"id\\\": \\\"01a204df-f4eb-7540-84f2-7bac1922bbb4\\\", \\\"body\\\": \\\"{\\\\\\\"kind\\\\\\\":\\\\\\\"Note\\\\\\\",\\\\\\\"title\\\\\\\":\\\\\\\"edited\\\\\\\"}\\\"}, {\\\"id\\\": \\\"402b5126-8520-83be-928b-dec46c2f752e\\\", \\\"body\\\": \\\"{\\\\\\\"kind\\\\\\\":\\\\\\\"ShellFile\\\\\\\",\\\\\\\"name\\\\\\\":\\\\\\\"panel shell /panel/_next/static/css/69a5dcc717ed352a.css\\\\\\\",\\\\\\\"content_type\\\\\\\":\\\\\\\"text/css; charset=utf-8\\\\\\\",\\\\\\\"content\\\\\\\":\\\\\\\".vx-id{position:relative;flex:none;display:inline-grid;place-i\\\"}, {\\\"id\\\": \\\"9abc26cf-b07c-8c58-876d-2b936adc52b3\\\", \\\"body\\\": \\\"{\\\\\\\"kind\\\\\\\":\\\\\\\"ShellFile\\\\\\\",\\\\\\\"name\\\\\\\":\\\\\\\"panel shell /panel/_next/static/chunks/3379.d3bcc211ab0ec61a.js\\\\\\\",\\\\\\\"content_type\\\\\\\":\\\\\\\"text/javascript; charset=utf-8\\\\\\\",\\\\\\\"content\\\\\\\":\\\\\\\"\\\\\\\\\\\\\\\"use strict\\\\\\\\\\\\\\\";(self.webpackChunk_N_E=self.webpa\\\"}, {\\\"id\\\": \\\"062f0223-b456-8c0e-8fca-d99f15eea5b0\\\", \\\"body\\\": \\\"{\\\\\\\"kind\\\\\\\":\\\\\\\"ShellFile\\\\\\\",\\\\\\\"name\\\\\\\":\\\\\\\"panel shell /panel/_next/static/chunks/app/panel/[[...rest]]/page-9887d4cecc033bfe.js\\\\\\\",\\\\\\\"content_type\\\\\\\":\\\\\\\"text/javascript; charset=utf-8\\\\\\\",\\\\\\\"content\\\\\\\":\\\\\\\"(self.webpackChunk_N_E=sel\\\"}]}\"\n   }\n  ],\n  \"structuredContent\": {\n   \"q\": \"edited\",\n   \"results\": [\n    {\n     \"id\": \"01a204df-f4eb-7540-84f2-7bac1922bbb4\",\n     \"body\": \"{\\\"kind\\\":\\\"Note\\\",\\\"title\\\":\\\"edited\\\"}\"\n    },\n    {\n     \"id\": \"402b5126-8520-83be-928b-dec46c2f752e\",\n     \"body\": \"{\\\"kind\\\":\\\"ShellFile\\\",\\\"name\\"
+ }
+}

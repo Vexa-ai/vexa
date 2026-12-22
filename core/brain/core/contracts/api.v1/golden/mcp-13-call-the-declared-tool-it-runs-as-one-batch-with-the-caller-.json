@@ -1,0 +1,38 @@
+{
+ "face": "mcp",
+ "title": "call the declared tool: it runs as one batch with the caller's own rights",
+ "method": "tools/call",
+ "tool": "new_memo",
+ "request": {
+  "method": "tools/call",
+  "params": {
+   "name": "new_memo",
+   "arguments": {
+    "title": "a memo"
+   }
+  }
+ },
+ "status": 200,
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 14,
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"tool\": \"01a204df-f562-7f7d-9763-15fef5b60fd4\", \"results\": [{\"id\": \"01a204df-f5dc-738e-b8a8-3f9a692bd861\", \"rev\": 1}]}"
+    }
+   ],
+   "structuredContent": {
+    "tool": "01a204df-f562-7f7d-9763-15fef5b60fd4",
+    "results": [
+     {
+      "id": "01a204df-f5dc-738e-b8a8-3f9a692bd861",
+      "rev": 1
+     }
+    ]
+   },
+   "isError": false
+  }
+ }
+}

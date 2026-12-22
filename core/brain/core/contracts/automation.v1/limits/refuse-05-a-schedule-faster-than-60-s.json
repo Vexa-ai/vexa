@@ -1,0 +1,28 @@
+{
+ "title": "a schedule faster than 60 s",
+ "schema": "automation.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Automation",
+  "name": "Lisbon weather",
+  "run_as": "11111111-1111-4111-8111-111111111111",
+  "scope": "@seed:feeds",
+  "trigger": {
+   "every": 30
+  },
+  "steps": [
+   {
+    "action": "request",
+    "connection": "open-meteo",
+    "call": "forecast",
+    "args": {
+     "latitude": 38.72,
+     "longitude": -9.14
+    },
+    "as": "self",
+    "mapping": "44444444-4444-4444-8444-444444444444"
+   }
+  ]
+ },
+ "why": "minimum 60"
+}

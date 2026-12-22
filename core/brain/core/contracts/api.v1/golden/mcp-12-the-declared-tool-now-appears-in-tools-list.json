@@ -1,0 +1,16 @@
+{
+ "face": "mcp-protocol",
+ "title": "the declared tool now appears in tools/list",
+ "method": "tools/list",
+ "tool": null,
+ "request": {
+  "method": "tools/list",
+  "params": {}
+ },
+ "status": 200,
+ "response": {
+  "declared": [
+   "new_memo"
+  ]
+ }
+}

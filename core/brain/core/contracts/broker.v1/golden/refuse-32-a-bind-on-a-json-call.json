@@ -1,0 +1,38 @@
+{
+ "title": "a bind on a json call",
+ "schema": "broker.schema.json#/$defs/connection",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Connection",
+  "name": "example-files",
+  "host": "api.example.com",
+  "auth": "person",
+  "key_header": "X-API-Key",
+  "calls": {
+   "record.get": {
+    "method": "GET",
+    "path": "/records/{id}",
+    "args": [
+     "id"
+    ],
+    "keep": [
+     "files.id",
+     "files.rec"
+    ]
+   },
+   "file.raw": {
+    "method": "GET",
+    "path": "/x",
+    "args": [
+     "a"
+    ],
+    "bind": {
+     "a": {
+      "call": "record.get",
+      "at": "files.id"
+     }
+    }
+   }
+  }
+ }
+}

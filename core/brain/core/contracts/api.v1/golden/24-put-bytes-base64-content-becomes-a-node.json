@@ -1,0 +1,20 @@
+{
+ "face": "http",
+ "title": "put bytes: base64 content becomes a node",
+ "door": "POST /v1/bytes",
+ "request": {
+  "method": "POST",
+  "path": "/v1/bytes",
+  "body": {
+   "content": "aGVsbG8gYnl0ZXM=",
+   "content_type": "text/plain"
+  }
+ },
+ "status": 201,
+ "response": {
+  "id": "01a204df-f360-7748-b183-1264ca7f85b2",
+  "rev": 1,
+  "size": 11,
+  "sha256": "5608b71da2b2228faf1aa9fcfdfca682607045d650b3a984b4c752991f97b86d"
+ }
+}

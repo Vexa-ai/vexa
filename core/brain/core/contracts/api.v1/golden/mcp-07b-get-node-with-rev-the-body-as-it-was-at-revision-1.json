@@ -1,0 +1,36 @@
+{
+ "face": "mcp",
+ "title": "get_node with rev: the body as it was at revision 1",
+ "method": "tools/call",
+ "tool": "get_node",
+ "request": {
+  "method": "tools/call",
+  "params": {
+   "name": "get_node",
+   "arguments": {
+    "id": "01a2450f-729e-7879-8253-efdf02f6f02e",
+    "rev": 1
+   }
+  }
+ },
+ "status": 200,
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 8,
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"id\": \"01a2450f-729e-7879-8253-efdf02f6f02e\", \"rev\": 1, \"sha256\": \"1c0d66e9a4da645c415678f68bb70150ce87b6208c71807b6ed0268149ab52c3\", \"body\": \"{\\\"kind\\\":\\\"Item\\\",\\\"title\\\":\\\"first\\\"}\"}"
+    }
+   ],
+   "structuredContent": {
+    "id": "01a2450f-729e-7879-8253-efdf02f6f02e",
+    "rev": 1,
+    "sha256": "1c0d66e9a4da645c415678f68bb70150ce87b6208c71807b6ed0268149ab52c3",
+    "body": "{\"kind\":\"Item\",\"title\":\"first\"}"
+   },
+   "isError": false
+  }
+ }
+}

@@ -1,0 +1,567 @@
+{
+ "title": "a declared Tool's step as its author writes it: the placeholders it may carry ($in, $open, $account, $own) and where, what existing may say, a create's key of inputs, and an edit's computed values (op trees, $field, check)",
+ "$ref": "#/$defs/step",
+ "$defs": {
+  "plain": {
+   "anyOf": [
+    {
+     "type": [
+      "string",
+      "number",
+      "boolean",
+      "null"
+     ]
+    },
+    {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/plain"
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "$in"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "$in": {
+       "type": "string"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "$open"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "$open": {
+       "enum": [
+        "id",
+        "rev"
+       ]
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "now"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "now": {
+       "const": "time"
+      },
+      "plus_minutes": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "plus_days": {
+       "type": "integer",
+       "minimum": 1
+      }
+     },
+     "not": {
+      "required": [
+       "plus_minutes",
+       "plus_days"
+      ]
+     }
+    },
+    {
+     "type": "object",
+     "not": {
+      "anyOf": [
+       {
+        "required": [
+         "$in"
+        ]
+       },
+       {
+        "required": [
+         "$open"
+        ]
+       },
+       {
+        "required": [
+         "$account"
+        ]
+       },
+       {
+        "required": [
+         "$own"
+        ]
+       },
+       {
+        "required": [
+         "now"
+        ],
+        "properties": {
+         "now": {
+          "const": "time"
+         }
+        },
+        "propertyNames": {
+         "enum": [
+          "now",
+          "plus_days",
+          "plus_minutes"
+         ]
+        }
+       },
+       {
+        "required": [
+         "$field"
+        ]
+       }
+      ]
+     },
+     "additionalProperties": {
+      "$ref": "#/$defs/plain"
+     }
+    }
+   ]
+  },
+  "step": {
+   "type": "object",
+   "required": [
+    "op"
+   ],
+   "properties": {
+    "op": {
+     "type": "string"
+    }
+   },
+   "oneOf": [
+    {
+     "properties": {
+      "op": {
+       "enum": [
+        "end",
+        "unend"
+       ]
+      },
+      "id": {
+       "anyOf": [
+        {
+         "type": "object",
+         "required": [
+          "$own"
+         ],
+         "additionalProperties": false,
+         "properties": {
+          "$own": {
+           "type": "string",
+           "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+          }
+         }
+        },
+        {
+         "$ref": "#/$defs/plain"
+        }
+       ]
+      },
+      "existing": false
+     },
+     "required": [
+      "op"
+     ],
+     "additionalProperties": {
+      "$ref": "#/$defs/plain"
+     }
+    },
+    {
+     "$comment": "an edit: its set values, and a patch entry's set and is, may be computed (value); a patch entry {check, say} is a guard",
+     "properties": {
+      "op": {
+       "const": "edit"
+      },
+      "set": {
+       "additionalProperties": {
+        "$ref": "#/$defs/value"
+       }
+      },
+      "patch": {
+       "if": {
+        "type": "array"
+       },
+       "then": {
+        "items": {
+         "if": {
+          "type": "object",
+          "required": [
+           "check"
+          ]
+         },
+         "then": {
+          "required": [
+           "check"
+          ],
+          "additionalProperties": false,
+          "properties": {
+           "check": {
+            "allOf": [
+             {
+              "$ref": "#/$defs/value"
+             },
+             {
+              "type": "object",
+              "anyOf": [
+               {
+                "required": [
+                 "$field"
+                ]
+               },
+               {
+                "required": [
+                 "op"
+                ]
+               }
+              ]
+             }
+            ]
+           },
+           "say": {
+            "type": "string",
+            "pattern": "^[\\s\\S]{1,200}$"
+           }
+          }
+         },
+         "else": {
+          "properties": {
+           "set": {
+            "$ref": "#/$defs/value"
+           },
+           "is": {
+            "$ref": "#/$defs/value"
+           }
+          },
+          "additionalProperties": {
+           "$ref": "#/$defs/plain"
+          }
+         }
+        }
+       },
+       "else": {
+        "$ref": "#/$defs/plain"
+       }
+      },
+      "existing": false
+     },
+     "required": [
+      "op"
+     ],
+     "additionalProperties": {
+      "anyOf": [
+       {
+        "type": "object",
+        "required": [
+         "$own"
+        ],
+        "additionalProperties": false,
+        "properties": {
+         "$own": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+         }
+        }
+       },
+       {
+        "$ref": "#/$defs/plain"
+       }
+      ]
+     }
+    },
+    {
+     "$ref": "#/$defs/create"
+    },
+    {
+     "properties": {
+      "op": {
+       "const": "link"
+      },
+      "dst": {
+       "anyOf": [
+        {
+         "type": "object",
+         "required": [
+          "$account"
+         ],
+         "additionalProperties": false,
+         "properties": {
+          "$account": {
+           "type": "string",
+           "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+          }
+         }
+        },
+        {
+         "$ref": "#/$defs/plain"
+        }
+       ]
+      },
+      "existing": false
+     },
+     "if": {
+      "required": [
+       "dst"
+      ],
+      "properties": {
+       "dst": {
+        "type": "object",
+        "required": [
+         "$account"
+        ]
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "enum": [
+         "in",
+         5
+        ]
+       }
+      }
+     },
+     "required": [
+      "op"
+     ],
+     "additionalProperties": {
+      "$ref": "#/$defs/plain"
+     }
+    },
+    {
+     "properties": {
+      "op": {
+       "not": {
+        "enum": [
+         "end",
+         "unend",
+         "edit",
+         "node",
+         "link"
+        ]
+       }
+      },
+      "existing": false
+     },
+     "required": [
+      "op"
+     ],
+     "additionalProperties": {
+      "$ref": "#/$defs/plain"
+     }
+    }
+   ],
+   "if": {
+    "required": [
+     "key"
+    ],
+    "properties": {
+     "key": {
+      "type": "object",
+      "anyOf": [
+       {
+        "required": [
+         "args"
+        ]
+       },
+       {
+        "required": [
+         "field"
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "op": {
+      "const": "node"
+     }
+    }
+   }
+  },
+  "create": {
+   "properties": {
+    "op": {
+     "const": "node"
+    },
+    "existing": {
+     "const": "unend"
+    }
+   },
+   "dependentSchemas": {
+    "existing": {
+     "required": [
+      "key"
+     ],
+     "properties": {
+      "key": {
+       "not": {
+        "type": "null"
+       }
+      }
+     },
+     "not": {
+      "required": [
+       "space"
+      ],
+      "properties": {
+       "space": {
+        "not": {
+         "type": "null"
+        }
+       }
+      }
+     }
+    }
+   },
+   "required": [
+    "op"
+   ],
+   "additionalProperties": {
+    "$ref": "#/$defs/plain"
+   },
+   "if": {
+    "required": [
+     "key"
+    ],
+    "properties": {
+     "key": {
+      "type": "object",
+      "anyOf": [
+       {
+        "required": [
+         "args"
+        ]
+       },
+       {
+        "required": [
+         "field"
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "key": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "args": {
+        "type": "array",
+        "not": {
+         "const": []
+        },
+        "uniqueItems": true,
+        "items": {
+         "type": "string",
+         "not": {
+          "const": ""
+         }
+        }
+       },
+       "field": {
+        "type": "object",
+        "required": [
+         "arg",
+         "path"
+        ],
+        "additionalProperties": false,
+        "properties": {
+         "arg": {
+          "type": "string",
+          "not": {
+           "const": ""
+          }
+         },
+         "path": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}(\\.[A-Za-z_][A-Za-z0-9_]{0,63}){0,7}$"
+         }
+        }
+       }
+      }
+     },
+     "existing": false,
+     "id": {
+      "type": "null"
+     },
+     "space": {
+      "type": "null"
+     }
+    }
+   }
+  },
+  "value": {
+   "$comment": "a value an edit writes, compares or checks (core/api/toolfield.py): a field leaf {$field: <one top-level field of the record the edit is on>}, an op tree {op, args} of the automations' op set but get (its args are such values), or a plain value that is not op-shaped. The code also checks the op names, their arities, the node count and depth (64, 8) and the literal args; this shape checks only the count of args of an op (63 at most)",
+   "anyOf": [
+    {
+     "type": "object",
+     "required": [
+      "$field"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "$field": {
+       "type": "string",
+       "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "args"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "type": "string",
+       "not": {
+        "const": "get"
+       }
+      },
+      "args": {
+       "type": "array",
+       "maxItems": 63,
+       "items": {
+        "$ref": "#/$defs/value"
+       }
+      }
+     }
+    },
+    {
+     "allOf": [
+      {
+       "$ref": "#/$defs/plain"
+      },
+      {
+       "not": {
+        "type": "object",
+        "required": [
+         "op",
+         "args"
+        ],
+        "maxProperties": 2
+       }
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

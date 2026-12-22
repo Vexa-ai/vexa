@@ -1,0 +1,27 @@
+{
+ "face": "http",
+ "title": "a patch whose old text occurs twice is refused: text_mismatch, count 2",
+ "door": "PUT /v1/node/{id}",
+ "request": {
+  "method": "PUT",
+  "path": "/v1/node/01a204df-f3a1-7c11-9a2e-5b0c7d4e8f10",
+  "body": {
+   "rev": 2,
+   "patch": [
+    {
+     "path": [
+      "w"
+     ],
+     "old": "ab",
+     "new": "x"
+    }
+   ]
+  }
+ },
+ "status": 409,
+ "response": {
+  "error": "old occurs 2 times at [\"w\"] (exactly once is needed)",
+  "reason": "text_mismatch",
+  "count": 2
+ }
+}

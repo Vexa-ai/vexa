@@ -1,0 +1,69 @@
+#!/bin/bash
+# deploy/imagecheck.sh · the image must start. Called by ./check (skip with IMAGE_CHECK=0); runs alone from the repository root.
+#   1. builds the image from this tree (deploy/Dockerfile),
+#   2. starts a throwaway postgres:17.12 (production's major; the schema seal is recorded on it and deploy/bin/seal refuses any
+#      other major) on docker's DEFAULT bridge (no custom network: the build host has no free pools),
+#   3. creates core_app WITH a password the way the chart's Postgres does (deploy/postgres-local.yaml): migrate never sets it
+#      (core/sql/01-roles.sql creates core_app without one), so without this step the API cannot log in,
+#   4. runs `migrate` on the empty database with FIRST_OPERATOR_EMAIL (the real install path, not the stand fixture); the operator
+#      is the id migrate prints,
+#   4b. digests the fresh schema and requires it equal to schema.seal.json (deploy/bin/seal check-schema),
+#   5. starts `api` with BRAIN_DSN as core_app and requires /readyz 200 with schema == deploy/SCHEMA_SEQ and /healthz 200,
+#   6. and a read as the owner (GET /v1/node/<owner>) on that empty brain refused 503 for want of the operator's Limits record
+#      (step 54 NODATA: the limits stay the operator:limits record, limits.py; a missing record stops work loudly).
+# Everything is capped (--cpus/--memory), uniquely named, removed on exit, and has a self-delete timer (IMAGECHECK_TTL s, 900).
+# KEEP=1 leaves the containers and prints their names (they still self-delete at the TTL). Exit 0 = PASS.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+N=imgchk-$(date -u +%H%M%S)-$$; IMG=brain-imgchk:$N; TTL=${IMAGECHECK_TTL:-900}
+PW=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n'); APW=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
+TMP=$(mktemp -d); SEQ=$(cat deploy/SCHEMA_SEQ)
+say() { echo "imagecheck: $*"; }
+cleanup() { [ "${KEEP:-}" = 1 ] && { say "KEEP=1: $N-pg $N-api $IMG left (self-delete in ${TTL}s)"; return; }
+  docker rm -f $N-pg $N-api >/dev/null 2>&1; docker rmi $IMG >/dev/null 2>&1; rm -rf "$TMP"; }
+trap cleanup EXIT
+fail() { say "FAIL $*"; docker logs --tail 20 $N-api 2>&1 | sed 's/^/  api: /'; exit 1; }
+# self-delete even if this shell dies: a detached timer removes only our two names and our image tag
+nohup sh -c "sleep $TTL; docker rm -f $N-pg $N-api; docker rmi $IMG" >/dev/null 2>&1 &
+
+python3 deploy/bin/seal check || fail "seal (deploy/bin/seal check): the core differs from its seal"   # FIRST: the closed core, before anything is built
+docker build -q --memory 2g -f deploy/Dockerfile --build-arg BRAIN_BUILD=$N -t $IMG . >"$TMP/build.log" 2>&1 || { cat "$TMP/build.log"; fail "image build"; }
+docker run -d --name $N-pg --cpus 1 --memory 1g --memory-swap 1g -e POSTGRES_PASSWORD=$PW -e POSTGRES_DB=state \
+  ${PGIMAGE:-postgres:17.12} ${PGARGS_EXTRA:-} -c synchronous_commit=on >/dev/null || fail "postgres start"
+for i in $(seq 60); do docker exec $N-pg pg_isready -U postgres -d state -q 2>/dev/null && break; [ $i = 60 ] && fail "postgres not ready"; sleep 1; done
+sleep 2   # the image's entrypoint restarts postgres once after initdb
+for i in $(seq 30); do docker exec $N-pg psql -U postgres -d state -Atqc "select 1" >/dev/null 2>&1 && break; sleep 1; done
+python3 deploy/bin/seal pg-major "$(docker exec $N-pg psql -U postgres -d state -Atqc 'show server_version_num')" || fail "PostgreSQL major (PGIMAGE=${PGIMAGE:-postgres:17.12}): not the one the schema seal is pinned to"
+IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' $N-pg); [ -n "$IP" ] || fail "no bridge address"
+docker exec $N-pg psql -U postgres -d state -qc "CREATE ROLE core_app LOGIN CONNECTION LIMIT 40 PASSWORD '$APW'" || fail "core_app"
+
+docker run --rm --name $N-mig --cpus 1 --memory 512m -e MIGRATE_DSN="host=$IP dbname=state user=postgres password=$PW" \
+  -e FIRST_OPERATOR_EMAIL=owner@imagecheck.example $IMG migrate >"$TMP/migrate.log" 2>&1 || { cat "$TMP/migrate.log"; fail "migrate"; }
+say "$(tail -1 "$TMP/migrate.log")"
+ADMIN=$(sed -n 's/^migrate: first operator \([0-9a-f-]\{36\}\) named by .*/\1/p' "$TMP/migrate.log"); [ -n "$ADMIN" ] || { cat "$TMP/migrate.log"; fail "migrate printed no operator id"; }
+[ "$(docker exec $N-pg psql -U postgres -d state -Atqc "SELECT value #>> '{}' FROM core_setting WHERE key = 'operator_email'")" = owner@imagecheck.example ] \
+  && [ "$(docker exec $N-pg psql -U postgres -d state -Atqc "SELECT core_operator_member('$ADMIN'::uuid) AND (SELECT id FROM core_operator_id) = '$ADMIN'::uuid")" = t ] \
+  || fail "the install did not name the operator by its address (core setting operator_email, the operator, its group's first member)"
+# the schema seal: the fresh install's tables, columns and functions equal schema.seal.json (deploy/bin/schemadigest, deploy/bin/seal)
+docker run --rm --cpus 0.5 --memory 256m --entrypoint python $IMG deploy/bin/schemadigest "host=$IP dbname=state user=postgres password=$PW" \
+  >"$TMP/schema.json" 2>"$TMP/schema.err" || { cat "$TMP/schema.err"; fail "schema digest"; }
+[ -n "${SCHEMA_DIGEST_OUT:-}" ] && cp "$TMP/schema.json" "$SCHEMA_DIGEST_OUT"
+python3 deploy/bin/seal check-schema "$TMP/schema.json" || fail "schema seal (schema.seal.json): the database's tables, columns or functions changed"
+
+chmod 777 "$TMP"; docker run --rm --cpus 0.5 --memory 256m -v "$TMP":/k --entrypoint python $IMG core/api/testsigner.py keygen /k >/dev/null || fail "keygen"
+docker run -d --name $N-api --cpus 1 --memory 512m -v "$TMP/signer.pub":/keys/signer.pub:ro \
+  -e BRAIN_DSN="host=$IP dbname=state user=core_app password=$APW" -e BRAIN_PUBKEY=/keys/signer.pub $IMG api >/dev/null || fail "api start"
+AIP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' $N-api)
+for i in $(seq 60); do
+  R=$(curl -s -m 3 -w ' %{http_code}' http://$AIP:8080/readyz 2>/dev/null); [ "${R##* }" = 200 ] && break
+  docker inspect -f '{{.State.Running}}' $N-api 2>/dev/null | grep -q true || fail "api exited: $R"; sleep 1; done
+[ "${R##* }" = 200 ] || fail "/readyz never 200: $R"
+echo "$R" | grep -q "\"schema\": *$SEQ[,}]" || fail "/readyz 200 but not at step $SEQ: $R"
+H=$(curl -s -m 3 -w ' %{http_code}' http://$AIP:8080/healthz); [ "${H##* }" = 200 ] || fail "/healthz: $H"
+# step 54 NODATA: the limits stay the operator's Limits record (limits.py), so an empty
+# brain (bootstrap only: the owner, "all" and the operator's group, no Limits record) refuses a read 503, naming the unreadable limits
+TOK=$(docker run --rm --cpus 0.5 --memory 256m -v "$TMP":/k --entrypoint python $IMG core/api/testsigner.py issue /k/signer.key $ADMIN 600) || fail "token"
+RD=$(curl -s -m 5 -w ' %{http_code}' -H "Authorization: Bearer $TOK" http://$AIP:8080/v1/node/$ADMIN)
+[ "${RD##* }" = 503 ] && echo "$RD" | grep -q "limits are unreadable" \
+  || fail "a read on the empty brain (GET /v1/node/<owner>) must refuse 503 for want of the Limits record: $RD"
+say "PASS image $(docker image ls $IMG --format '{{.Size}}'), core_app logs in, /readyz ${R% *}"

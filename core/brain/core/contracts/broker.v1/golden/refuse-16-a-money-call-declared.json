@@ -1,0 +1,18 @@
+{
+ "title": "a money call declared",
+ "schema": "broker.schema.json#/$defs/connection",
+ "verdict": "refuse",
+ "value": {
+  "name": "gmail",
+  "host": "gmail.googleapis.com",
+  "auth": "person",
+  "calls": {
+   "charge": {
+    "method": "POST",
+    "path": "/v1/charges",
+    "money": true
+   }
+  }
+ },
+ "why": "money const false"
+}

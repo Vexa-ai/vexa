@@ -1,0 +1,12 @@
+{
+ "title": "a status outside ok, refused, failed",
+ "schema": "broker.schema.json#/$defs/answer",
+ "verdict": "refuse",
+ "value": {
+  "v": 1,
+  "request_id": "66666666-6666-4666-8666-666666666666",
+  "status": "cached",
+  "reason": "x"
+ },
+ "why": "status enum"
+}

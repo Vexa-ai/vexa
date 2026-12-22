@@ -1,0 +1,41 @@
+{
+ "face": "mcp",
+ "title": "whoami",
+ "method": "tools/call",
+ "tool": "whoami",
+ "request": {
+  "method": "tools/call",
+  "params": {
+   "name": "whoami",
+   "arguments": {}
+  }
+ },
+ "status": 200,
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 4,
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"caller\": \"99f22d7c-ad2a-42ba-b598-447df9cf5eb8\", \"node\": {\"body\": \"{\\\"kind\\\":\\\"Person\\\",\\\"name\\\":\\\"Mo Example\\\"}\", \"rev\": 1}, \"groups\": [], \"space\": [{\"id\": \"99f22d7c-ad2a-42ba-b598-447df9cf5eb8\", \"body\": \"{\\\"kind\\\":\\\"Person\\\",\\\"name\\\":\\\"Mo Example\\\"}\"}]}"
+    }
+   ],
+   "structuredContent": {
+    "caller": "99f22d7c-ad2a-42ba-b598-447df9cf5eb8",
+    "node": {
+     "body": "{\"kind\":\"Person\",\"name\":\"Mo Example\"}",
+     "rev": 1
+    },
+    "groups": [],
+    "space": [
+     {
+      "id": "99f22d7c-ad2a-42ba-b598-447df9cf5eb8",
+      "body": "{\"kind\":\"Person\",\"name\":\"Mo Example\"}"
+     }
+    ]
+   },
+   "isError": false
+  }
+ }
+}

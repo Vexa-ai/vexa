@@ -1,0 +1,18 @@
+{
+ "title": "a relay request from the owner's relay door: answered, never kept",
+ "schema": "broker.schema.json#/$defs/request",
+ "verdict": "accept",
+ "value": {
+  "v": 1,
+  "request_id": "66666666-6666-4666-8666-666666666666",
+  "connection": "example-feed",
+  "call": "item.get",
+  "args": {
+   "item_id": "7"
+  },
+  "as": "22222222-2222-4222-8222-222222222222",
+  "grant": "88888888-8888-4888-8888-888888888888",
+  "relay": true,
+  "sent_at": "2026-12-08T16:00:00Z"
+ }
+}

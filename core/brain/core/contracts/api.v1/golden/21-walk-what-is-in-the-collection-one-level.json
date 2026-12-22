@@ -1,0 +1,26 @@
+{
+ "face": "http",
+ "title": "walk: what is in the collection, one level",
+ "door": "GET /v1/walk",
+ "request": {
+  "method": "GET",
+  "path": "/v1/walk?node=01a204df-f2eb-705f-8ff5-e8eea08caa5b&kind=in&dir=in&depth=1&lim=10",
+  "body": null
+ },
+ "status": 200,
+ "response": {
+  "node": "01a204df-f2eb-705f-8ff5-e8eea08caa5b",
+  "kind": "in",
+  "dir": "in",
+  "results": [
+   {
+    "id": "01a204df-f307-79e4-970c-fa20790f4240",
+    "path": [
+     "01a204df-f307-79e4-970c-fa20790f4240"
+    ],
+    "depth": 1,
+    "body": "{\"kind\":\"Note\",\"title\":\"in a batch\"}"
+   }
+  ]
+ }
+}

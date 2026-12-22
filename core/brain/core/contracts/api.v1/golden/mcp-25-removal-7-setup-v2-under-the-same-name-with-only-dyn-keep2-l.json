@@ -1,0 +1,95 @@
+{
+ "face": "mcp",
+ "title": "removal 7: Setup v2 under the same name, with only dyn_keep2, landed on the caller",
+ "method": "tools/call",
+ "tool": "batch",
+ "request": {
+  "method": "tools/call",
+  "params": {
+   "name": "batch",
+   "arguments": {
+    "ops": [
+     {
+      "op": "node",
+      "as": "s2",
+      "body": {
+       "kind": "Setup",
+       "name": "Removal probe",
+       "version": 2
+      }
+     },
+     {
+      "op": "node",
+      "as": "t2",
+      "body": {
+       "kind": "Tool",
+       "name": "dyn_keep2",
+       "description": "The tool of v2.",
+       "input_schema": {
+        "type": "object",
+        "properties": {}
+       },
+       "calls": [
+        {
+         "op": "node",
+         "body": {
+          "kind": "Memo",
+          "title": "keep2"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "op": "link",
+      "src": "t2",
+      "dst": "s2",
+      "kind": "in"
+     },
+     {
+      "op": "link",
+      "src": "1f7c9079-1a9a-474a-a352-994fe454ae9c",
+      "dst": "s2",
+      "kind": 110
+     }
+    ]
+   }
+  }
+ },
+ "status": 200,
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 25,
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"results\": [{\"id\": \"01a25229-d287-79e2-be0f-7a5287bd5fcb\", \"rev\": 1}, {\"id\": \"01a25229-d28c-74d0-9d46-95d009352c35\", \"rev\": 1}, {\"src\": \"01a25229-d28c-74d0-9d46-95d009352c35\", \"dst\": \"01a25229-d287-79e2-be0f-7a5287bd5fcb\", \"kind\": \"in\"}, {\"src\": \"1f7c9079-1a9a-474a-a352-994fe454ae9c\", \"dst\": \"01a25229-d287-79e2-be0f-7a5287bd5fcb\", \"kind\": 110}]}"
+    }
+   ],
+   "structuredContent": {
+    "results": [
+     {
+      "id": "01a25229-d287-79e2-be0f-7a5287bd5fcb",
+      "rev": 1
+     },
+     {
+      "id": "01a25229-d28c-74d0-9d46-95d009352c35",
+      "rev": 1
+     },
+     {
+      "src": "01a25229-d28c-74d0-9d46-95d009352c35",
+      "dst": "01a25229-d287-79e2-be0f-7a5287bd5fcb",
+      "kind": "in"
+     },
+     {
+      "src": "1f7c9079-1a9a-474a-a352-994fe454ae9c",
+      "dst": "01a25229-d287-79e2-be0f-7a5287bd5fcb",
+      "kind": 110
+     }
+    ]
+   },
+   "isError": false
+  }
+ }
+}

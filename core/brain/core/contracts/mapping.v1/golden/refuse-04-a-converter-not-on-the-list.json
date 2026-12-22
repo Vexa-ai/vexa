@@ -1,0 +1,27 @@
+{
+ "title": "a converter not on the list",
+ "schema": "mapping.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Mapping",
+  "name": "Google calendar events to items",
+  "each": "items[*]",
+  "key": "id",
+  "cursor": "nextSyncToken",
+  "node": {
+   "in": "@seed:people:meetings",
+   "kind": "Item",
+   "match": "external_id"
+  },
+  "fields": {
+   "start": "start.dateTime",
+   "title": "summary",
+   "status": "status",
+   "link": "hangoutLink"
+  },
+  "as": {
+   "start": "eval"
+  }
+ },
+ "why": "converter enum"
+}

@@ -1,0 +1,41 @@
+{
+ "face": "http",
+ "title": "batch: several writes in one transaction, a later op names an earlier one by «as»",
+ "door": "POST /v1/batch",
+ "request": {
+  "method": "POST",
+  "path": "/v1/batch",
+  "body": {
+   "ops": [
+    {
+     "op": "node",
+     "as": "n",
+     "body": {
+      "kind": "Note",
+      "title": "in a batch"
+     }
+    },
+    {
+     "op": "link",
+     "src": "n",
+     "dst": "01a204df-f2eb-705f-8ff5-e8eea08caa5b",
+     "kind": "in"
+    }
+   ]
+  }
+ },
+ "status": 200,
+ "response": {
+  "results": [
+   {
+    "id": "01a204df-f307-79e4-970c-fa20790f4240",
+    "rev": 1
+   },
+   {
+    "src": "01a204df-f307-79e4-970c-fa20790f4240",
+    "dst": "01a204df-f2eb-705f-8ff5-e8eea08caa5b",
+    "kind": "in"
+   }
+  ]
+ }
+}

@@ -1,0 +1,37 @@
+{
+ "face": "mcp",
+ "title": "add_fact",
+ "method": "tools/call",
+ "tool": "add_fact",
+ "request": {
+  "method": "tools/call",
+  "params": {
+   "name": "add_fact",
+   "arguments": {
+    "node": "01a204df-f4eb-7540-84f2-7bac1922bbb4",
+    "body": {
+     "said": "hi"
+    },
+    "source": "docs-example"
+   }
+  }
+ },
+ "status": 200,
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 9,
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"node\": \"01a204df-f4eb-7540-84f2-7bac1922bbb4\", \"id\": 3866}"
+    }
+   ],
+   "structuredContent": {
+    "node": "01a204df-f4eb-7540-84f2-7bac1922bbb4",
+    "id": 3866
+   },
+   "isError": false
+  }
+ }
+}

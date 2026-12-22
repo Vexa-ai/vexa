@@ -1,0 +1,32 @@
+{
+ "title": "a links entry with a pattern (no pattern language)",
+ "schema": "mapping.schema.json",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Mapping",
+  "each": "items[*]",
+  "key": "id",
+  "node": {
+   "in": "@seed:t:items",
+   "kind": "Item",
+   "match": "item_id"
+  },
+  "fields": {
+   "item_id": "id",
+   "x_link": "conf.points",
+   "x_word": "conf.points"
+  },
+  "as": {
+   "x_link": "link",
+   "x_word": "link_word"
+  },
+  "links": [
+   {
+    "host": "b.example",
+    "path": "/j/",
+    "word": "beta",
+    "find": "https://.*b.*"
+   }
+  ]
+ }
+}

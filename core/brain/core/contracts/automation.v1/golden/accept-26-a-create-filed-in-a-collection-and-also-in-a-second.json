@@ -1,0 +1,29 @@
+{
+ "title": "a create filed in a Collection and also in a second Collection",
+ "schema": "automation.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "kind": "Automation",
+  "name": "a node in two Collections",
+  "run_as": "11111111-1111-4111-8111-111111111111",
+  "scope": "33333333-3333-4333-8333-333333333333",
+  "trigger": {
+   "on": "create",
+   "kind": "Item"
+  },
+  "steps": [
+   {
+    "action": "create",
+    "in": "44444444-4444-4444-8444-444444444444",
+    "also_in": "66666666-6666-4666-8666-666666666666",
+    "key": "item:1",
+    "body": {
+     "kind": "Item",
+     "name": {
+      "copy": "record.name"
+     }
+    }
+   }
+  ]
+ }
+}

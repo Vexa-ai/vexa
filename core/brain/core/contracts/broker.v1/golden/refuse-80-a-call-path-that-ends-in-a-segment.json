@@ -1,0 +1,69 @@
+{
+ "title": "a call path that ends in a .. segment",
+ "schema": "broker.schema.json#/$defs/connection",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Connection",
+  "name": "google-calendar",
+  "host": "www.googleapis.com",
+  "auth": "person",
+  "credential": {
+   "provider": "google_calendar",
+   "oauth2": {
+    "client": "google",
+    "authorize": "https://accounts.google.com/o/oauth2/v2/auth",
+    "token": "https://oauth2.googleapis.com/token",
+    "scopes": [
+     "https://www.googleapis.com/auth/calendar.events.readonly",
+     "https://www.googleapis.com/auth/calendar.calendarlist.readonly"
+    ],
+    "params": {
+     "access_type": "offline",
+     "prompt": "select_account consent"
+    },
+    "account": {
+     "call": "calendar.primary",
+     "at": "id"
+    }
+   }
+  },
+  "grant_days": 365,
+  "calls": {
+   "calendar.primary": {
+    "method": "GET",
+    "path": "/calendar/v3/users/me/calendarList/primary",
+    "args": [],
+    "money": false,
+    "keep": [
+     "id"
+    ]
+   },
+   "calendar.events": {
+    "method": "GET",
+    "path": "/calendar/v3/calendars/{resource}/events",
+    "args": [
+     "resource",
+     "timeMin",
+     "timeMax"
+    ],
+    "money": false,
+    "cap": {
+     "n": 120,
+     "per": "hour"
+    },
+    "keep": [
+     "items.id",
+     "items.summary",
+     "nextPageToken"
+    ]
+   },
+   "extra": {
+    "method": "GET",
+    "path": "/calendar/v3/users/me/calendarList/..",
+    "args": [],
+    "money": false
+   }
+  }
+ },
+ "why": "no . or .. segment: the client would resolve it"
+}

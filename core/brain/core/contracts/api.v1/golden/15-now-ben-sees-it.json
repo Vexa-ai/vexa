@@ -1,0 +1,46 @@
+{
+ "face": "http",
+ "title": "now Ben sees it",
+ "door": "GET /v1/node/{id}",
+ "request": {
+  "method": "GET",
+  "path": "/v1/node/01a204df-f225-79de-bcb5-f4b1aff4344b",
+  "body": null
+ },
+ "status": 200,
+ "response": {
+  "id": "01a204df-f225-79de-bcb5-f4b1aff4344b",
+  "body": "{\"kind\":\"Note\",\"title\":\"first, edited\"}",
+  "rev": 2,
+  "by": "38342b07-08e1-460d-b241-dd4a429ea08c",
+  "at": "2026-11-22T20:08:35.197070+00:00",
+  "can_change": false,
+  "facts": [],
+  "links": [],
+  "grants": [
+   {
+    "dst": "01a204df-f225-79de-bcb5-f4b1aff4344b",
+    "holder": "31a41e5d-3a8b-4b2a-af3d-3a2497bc7ab3",
+    "kind": "see",
+    "until": null,
+    "by": "38342b07-08e1-460d-b241-dd4a429ea08c",
+    "at": "2026-11-22T20:08:35.238121+00:00",
+    "readable": true,
+    "holder_ended": false
+   }
+  ],
+  "meter": [],
+  "filed_in": [],
+  "grants_hidden": [
+   {
+    "kind": "change",
+    "holder_kind": "person",
+    "count": 1
+   }
+  ],
+  "vouched": false,
+  "facts_next": null,
+  "links_next": null,
+  "grants_next": null
+ }
+}

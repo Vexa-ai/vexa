@@ -1,0 +1,16 @@
+{
+ "title": "the broker's own connect event, after active on the Grant",
+ "schema": "broker.schema.json#/$defs/event",
+ "verdict": "accept",
+ "value": {
+  "kind": "hook",
+  "connection": "example-feed",
+  "event_id": "connect:88888888-8888-4888-8888-888888888888",
+  "body": {
+   "event_type": "grant.connected",
+   "person": "22222222-2222-4222-8222-222222222222",
+   "grant": "88888888-8888-4888-8888-888888888888",
+   "account": 1523
+  }
+ }
+}

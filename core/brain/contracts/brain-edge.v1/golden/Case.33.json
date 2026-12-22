@@ -1,0 +1,1 @@
+{"method": "POST", "target": "http:x://y/dev/token", "expect": "edge-400", "why": "opaque target to the token mint"}

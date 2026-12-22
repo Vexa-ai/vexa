@@ -1,0 +1,35 @@
+{
+ "face": "mcp",
+ "title": "…and ends it",
+ "method": "tools/call",
+ "tool": "put_link",
+ "request": {
+  "method": "tools/call",
+  "params": {
+   "name": "put_link",
+   "arguments": {
+    "src": "99f22d7c-ad2a-42ba-b598-447df9cf5eb8",
+    "dst": "01a204df-f4eb-7540-84f2-7bac1922bbb4",
+    "kind": "see",
+    "end": true
+   }
+  }
+ },
+ "status": 200,
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 17,
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"ended\": true}"
+    }
+   ],
+   "structuredContent": {
+    "ended": true
+   },
+   "isError": false
+  }
+ }
+}

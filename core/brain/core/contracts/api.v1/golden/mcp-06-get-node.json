@@ -1,0 +1,19 @@
+{
+ "face": "mcp",
+ "title": "get_node",
+ "method": "tools/call",
+ "tool": "get_node",
+ "request": {
+  "method": "tools/call",
+  "params": {
+   "name": "get_node",
+   "arguments": {
+    "id": "01a204df-f4eb-7540-84f2-7bac1922bbb4"
+   }
+  }
+ },
+ "status": 200,
+ "response": {
+  "_shortened_text": "{\n \"jsonrpc\": \"2.0\",\n \"id\": 6,\n \"result\": {\n  \"content\": [\n   {\n    \"type\": \"text\",\n    \"text\": \"{\\\"id\\\": \\\"01a204df-f4eb-7540-84f2-7bac1922bbb4\\\", \\\"body\\\": \\\"{\\\\\\\"kind\\\\\\\":\\\\\\\"Note\\\\\\\",\\\\\\\"title\\\\\\\":\\\\\\\"via MCP\\\\\\\"}\\\", \\\"rev\\\": 1, \\\"by\\\": \\\"99f22d7c-ad2a-42ba-b598-447df9cf5eb8\\\", \\\"at\\\": \\\"2026-11-22T20:08:35.817828+00:00\\\", \\\"can_change\\\": true, \\\"facts\\\": [{\\\"id\\\": 3864, \\\"body\\\": {\\\"op\\\": \\\"node.create\\\", \\\"rev\\\": 1}, \\\"source\\\": \\\"core\\\", \\\"by\\\": \\\"99f22d7c-ad2a-42ba-b598-447df9cf5eb8\\\", \\\"at\\\": \\\"2026-11-22T20:08:35.817828+00:00\\\"}, {\\\"id\\\": 3863, \\\"body\\\": {\\\"op\\\": \\\"link.add\\\", \\\"lid\\\": 1409, \\\"kind\\\": 3, \\\"side\\\": \\\"dst\\\"}, \\\"source\\\": \\\"core\\\", \\\"by\\\": \\\"99f22d7c-ad2a-42ba-b598-447df9cf5eb8\\\", \\\"at\\\": \\\"2026-11-22T20:08:35.817828+00:00\\\"}], \\\"links\\\": [], \\\"grants\\\": [{\\\"dst\\\": \\\"01a204df-f4eb-7540-84f2-7bac1922bbb4\\\", \\\"holder\\\": \\\"99f22d7c-ad2a-42ba-b598-447df9cf5eb8\\\", \\\"kind\\\": \\\"change\\\", \\\"until\\\": null, \\\"by\\\": \\\"99f22d7c-ad2a-42ba-b598-447df9cf5eb8\\\", \\\"at\\\": \\\"2026-11-22T20:08:35.817828+00:00\\\", \\\"readable\\\": true, \\\"holder_ended\\\": false}], \\\"meter\\\": [], \\\"filed_in\\\": [], \\\"grants_hidden\\\": [], \\\"vouched\\\": false, \\\"facts_next\\\": null, \\\"links_next\\\": null, \\\"grants_next\\\": null}\"\n   }\n  ],\n  \"structuredContent\": {\n   \"id\": \"01a204df-f4eb-7540-84f2-7bac1922bbb4\",\n   \"body\": \"{\\\"kind\\\":\\\"Note\\\",\\\"title\\\":\\\"via MCP\\\"}\",\n   \"rev\": 1,\n   \"by\": \"99f22d7c-ad2a-42ba-b598-447df9cf5eb8\",\n   \"at\": \"2026-11-22T20:08:35.817828+00:00\",\n   \"can_change\": true,\n   \"fact"
+ }
+}

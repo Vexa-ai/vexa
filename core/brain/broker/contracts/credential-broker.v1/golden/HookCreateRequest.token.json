@@ -1,0 +1,5 @@
+{
+  "label": "Pinged changes",
+  "scheme": "token",
+  "spec": {"token_header": "x-goog-channel-token", "id_headers": ["x-goog-channel-id", "x-goog-message-number"], "keep_headers": ["x-goog-channel-id", "x-goog-resource-state"]}
+}

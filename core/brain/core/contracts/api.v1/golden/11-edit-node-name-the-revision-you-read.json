@@ -1,0 +1,21 @@
+{
+ "face": "http",
+ "title": "edit node: name the revision you read",
+ "door": "PUT /v1/node/{id}",
+ "request": {
+  "method": "PUT",
+  "path": "/v1/node/01a204df-f225-79de-bcb5-f4b1aff4344b",
+  "body": {
+   "rev": 1,
+   "body": {
+    "kind": "Note",
+    "title": "first, edited"
+   }
+  }
+ },
+ "status": 200,
+ "response": {
+  "id": "01a204df-f225-79de-bcb5-f4b1aff4344b",
+  "rev": 2
+ }
+}

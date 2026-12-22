@@ -1,0 +1,29 @@
+{
+ "title": "the last form mixed with the offset form",
+ "schema": "mapping.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Mapping",
+  "each": "results[*]",
+  "key": "id",
+  "node": {
+   "in": "44444444-4444-4444-8444-444444444444",
+   "kind": "Pageview",
+   "match": "event_id"
+  },
+  "fields": {
+   "path": "properties.$pathname",
+   "at": "timestamp"
+  },
+  "as": {
+   "at": "time"
+  },
+  "max_items": 1000,
+  "next": {
+   "last": "timestamp",
+   "arg": "after",
+   "offset": "offset"
+  }
+ },
+ "why": "one form of next: last and offset do not go together"
+}

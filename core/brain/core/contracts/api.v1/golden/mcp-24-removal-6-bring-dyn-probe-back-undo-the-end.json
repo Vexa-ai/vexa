@@ -1,0 +1,43 @@
+{
+ "face": "mcp",
+ "title": "removal 6: bring dyn_probe back (undo the end)",
+ "method": "tools/call",
+ "tool": "batch",
+ "request": {
+  "method": "tools/call",
+  "params": {
+   "name": "batch",
+   "arguments": {
+    "ops": [
+     {
+      "op": "unend",
+      "id": "01a25229-c64c-70ba-95dd-8e0f39bb1737",
+      "reason": "person"
+     }
+    ]
+   }
+  }
+ },
+ "status": 200,
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 24,
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"results\": [{\"id\": \"01a25229-c64c-70ba-95dd-8e0f39bb1737\", \"unend\": 66}]}"
+    }
+   ],
+   "structuredContent": {
+    "results": [
+     {
+      "id": "01a25229-c64c-70ba-95dd-8e0f39bb1737",
+      "unend": 66
+     }
+    ]
+   },
+   "isError": false
+  }
+ }
+}

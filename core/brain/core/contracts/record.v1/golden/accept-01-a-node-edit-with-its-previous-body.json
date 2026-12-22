@@ -1,0 +1,13 @@
+{
+ "title": "a node edit with its previous body",
+ "schema": "record.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "source": "core",
+  "body": {
+   "op": "node.edit",
+   "rev": 3,
+   "prev": "{\"kind\":\"Memo\",\"title\":\"a\"}"
+  }
+ }
+}

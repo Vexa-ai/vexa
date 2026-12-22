@@ -1,0 +1,1 @@
+{"method": "POST", "target": "/dev/token", "expect": "edge-404", "why": "door 34: the stand-only token mint"}

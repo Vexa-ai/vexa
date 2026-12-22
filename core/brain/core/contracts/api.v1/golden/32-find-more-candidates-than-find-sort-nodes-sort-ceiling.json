@@ -1,0 +1,16 @@
+{
+ "face": "http",
+ "title": "find: more candidates than find_sort_nodes (sort_ceiling)",
+ "door": "GET /v1/find",
+ "request": {
+  "method": "GET",
+  "path": "/v1/find?kind=Item&order=at",
+  "body": null
+ },
+ "status": 400,
+ "response": {
+  "error": "find: more than 5000 candidates to sort; name a narrower set",
+  "reason": "sort_ceiling",
+  "ceiling": 5000
+ }
+}

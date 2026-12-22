@@ -1,0 +1,64 @@
+{
+ "title": "a node written in a group's key space with a multiplied whole number, linked to the node an outside id points at",
+ "schema": "automation.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "kind": "Automation",
+  "name": "an entry from an outside event",
+  "run_as": "11111111-1111-4111-8111-111111111111",
+  "scope": "33333333-3333-4333-8333-333333333333",
+  "trigger": {
+   "on": "fact",
+   "kind": "Connection",
+   "fact_kind": "hook"
+  },
+  "steps": [
+   {
+    "action": "create",
+    "in": "33333333-3333-4333-8333-333333333333",
+    "key": {
+     "key": {
+      "copy": "fact.body.data.object.id"
+     },
+     "space": "44444444-4444-4444-8444-444444444444",
+     "prefix": "entry"
+    },
+    "body": {
+     "kind": "Entry",
+     "value": {
+      "copy": "fact.body.data.object.value",
+      "times": 10000
+     }
+    }
+   },
+   {
+    "action": "link",
+    "src": {
+     "key": {
+      "copy": "fact.body.data.object.id"
+     },
+     "space": "44444444-4444-4444-8444-444444444444",
+     "prefix": "entry"
+    },
+    "dst": {
+     "key": {
+      "copy": "fact.body.data.object.owner"
+     },
+     "space": "44444444-4444-4444-8444-444444444444",
+     "prefix": "outside",
+     "via": "node"
+    },
+    "kind": 109
+   }
+  ],
+  "when": {
+   "all": [
+    {
+     "path": "fact.body.type",
+     "op": "eq",
+     "value": "entry.created"
+    }
+   ]
+  }
+ }
+}

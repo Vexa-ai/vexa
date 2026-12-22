@@ -1,0 +1,30 @@
+#!/bin/bash
+# brain-verify · run every core check function present in the database (public.core_*_check), as the owner-capable role.
+#   VERIFY_DSN  libpq conninfo (state database). Exit 0 when each returns no fault rows; exit 1 naming each fault.
+set -uo pipefail
+P() { psql "$VERIFY_DSN" -X -q -At -v ON_ERROR_STOP=1 "$@"; }
+# step 18: the narrow login (core_verify) runs core_report.verify_report() and nothing else; the owner path stays for older steps
+if rep=$(P -F' ' -c "SELECT name, faults FROM core_report.verify_report()" 2>/dev/null); then
+  bad=0
+  while read -r f n; do
+    if [ "$f" = synchronous_commit ]; then
+      [ "$n" = 0 ] && echo "verify: database synchronous_commit = on" || { echo "verify: FAULT: the database does not set synchronous_commit = on"; bad=1; }
+    elif [ "$f" = core_ended_grants ]; then
+      echo "verify: $f $n (listed: grants an ended identity gave stay in force, C16)"
+    elif [ "$n" = 0 ]; then echo "verify: $f ok (0)"; else echo "verify: FAULT: $f = $n (rows that differ from what it re-derives)"; bad=1; fi
+  done <<< "$rep"
+  [ -n "$rep" ] || { echo "verify: FAULT: the report returned nothing"; bad=1; }
+  [ $bad = 0 ] && echo "verify: PASS" || echo "verify: FAIL"; [ $bad = 0 ]; exit
+fi
+fns=$(P -c "SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname ~ '^core_[a-z_]*check$' AND p.pronargs=0 ORDER BY 1") || { echo "verify: FAULT: database unreachable"; exit 1; }
+[ -z "$fns" ] && { echo "verify: FAULT: no core_*_check function found"; exit 1; }
+bad=0
+for f in $fns; do
+  # the checks are core_owner's: SET ROLE to it, no inherited rights needed (step 13)
+  out=$(P -c "SET ROLE core_owner" -c "SELECT $f()" 2>&1) || { echo "verify: FAULT: $f failed: $out"; bad=1; continue; }
+  if [ "$out" = 0 ]; then echo "verify: $f ok (0)"; else echo "verify: FAULT: $f = $out (rows that differ from what it re-derives)"; bad=1; fi
+done
+sc=$(P -c "SELECT coalesce((SELECT 'on' FROM pg_db_role_setting s JOIN pg_database d ON d.oid = s.setdatabase AND s.setrole = 0 WHERE d.datname = current_database() AND 'synchronous_commit=on' = ANY (s.setconfig)), 'missing')")
+if [ "$sc" = on ]; then echo "verify: database synchronous_commit = on"; else echo "verify: FAULT: the database does not set synchronous_commit = on (step 13: a managed server's default may be off)"; bad=1; fi
+[ $bad = 0 ] && echo "verify: PASS" || echo "verify: FAIL"
+exit $bad

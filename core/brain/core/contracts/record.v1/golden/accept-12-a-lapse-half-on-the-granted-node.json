@@ -1,0 +1,16 @@
+{
+ "title": "a lapse half on the granted node",
+ "schema": "record.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "source": "core",
+  "body": {
+   "op": "link.until",
+   "lid": 7,
+   "kind": 2,
+   "until": "2026-12-05T10:00:00+00:00",
+   "lapsed": true,
+   "side": "dst"
+  }
+ }
+}

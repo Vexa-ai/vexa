@@ -1,0 +1,6 @@
+{
+  "label": "Signed payments",
+  "scheme": "hmac",
+  "secret": "whsec_fixture-not-a-real-secret",
+  "spec": {"format": "t-v1", "signature_header": "stripe-signature", "id_field": "id"}
+}

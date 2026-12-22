@@ -1,0 +1,77 @@
+"""connections_reader_test.py · a declared read tool's `connection` step (connections.reader_read, 10 Dec 2026: an agent reads a
+call's transcript over MCP), offline: it runs the door's reader path for one node and nothing more. Only a reader call the settings
+name, whoever the caller is; the node as node_owner finds it, a refusal recorded and answered "not found"; the args the node's own
+body fields, never the caller's; the request worker.door_request's, under the owner's Grant, by the caller; pick/after/lim slice
+the answer; with connections off, nothing.
+  python3 core/api/connections_reader_test.py"""
+import os, sys, types
+sys.path.insert(0, os.path.dirname(__file__))
+from client import fid, Checks
+
+C = Checks()
+
+
+class FakeServer:
+    class Fail(Exception):
+        def __init__(s, status, msg, **extra): s.status, s.msg, s.extra = status, msg, extra
+
+
+import connections
+connections.S = FakeServer
+ME, OWNER, NODE = fid(7), fid(8), fid(9)
+SETTINGS = {"connection": "vexa-meetings", "automation": fid(2), "broker": "b", "kind": "Transcript",
+            "reader_calls": {"transcript.get": {"platform": "platform", "native_meeting_id": "native_meeting_id"}}}
+BODY = {"kind": "Transcript", "platform": "zoom", "native_meeting_id": "91492872876"}
+SENT, REFUSED = [], []
+OWNERS = {NODE: (OWNER, "u1", BODY)}
+connections.CFG = {"on": True}
+connections.door_settings = lambda: SETTINGS
+connections.node_owner = lambda me, tid, d, want_body=False: OWNERS.get(tid, (None, "none"))
+connections.record_refusal = lambda me, st: REFUSED.append((me, st)) or True
+fake_worker = types.ModuleType("worker")
+SEGS = [{"speaker": "A", "start": i, "text": "line %d" % i} for i in range(450)]
+def door_request(person, connection, call, args, automation, broker, press=None, by=None, relay=False):
+    SENT.append({"person": person, "connection": connection, "call": call, "args": args, "by": by, "press": press})
+    return 200, {"id": 1, "segments": SEGS}
+fake_worker.door_request = door_request
+sys.modules["worker"] = fake_worker
+
+
+def fails(f, status):
+    try: f()
+    except FakeServer.Fail as e: return e.status == status
+    return False
+
+
+# a call the settings do not name for a reader: refused before anything is sent, whoever asks (bot.start, a list, a live stream)
+C.add("a write call (bot.start) is refused, nothing sent", fails(lambda: connections.reader_read(ME, NODE, "bot.start"), 404) and not SENT)
+C.add("a call the settings do not name is refused", fails(lambda: connections.reader_read(ME, NODE, "meetings.list"), 404) and not SENT)
+C.add("the owner too reads only a reader call", fails(lambda: connections.reader_read(OWNER, NODE, "bot.stop"), 404) and not SENT)
+# a node the caller may not read (or not one node_owner resolves): recorded, "not found", nothing sent
+C.add("an unknown node is refused and recorded", fails(lambda: connections.reader_read(ME, fid(99), "transcript.get"), 404)
+        and REFUSED == [(ME, "none")] and not SENT)
+C.add("a node that is not an id is refused", fails(lambda: connections.reader_read(ME, "zoom/91492872876", "transcript.get"), 400) and not SENT)
+# the node's own fields are the args; the owner's Grant carries it, the caller is by
+a = connections.reader_read(ME, NODE, "transcript.get")
+C.add("one request, as the owner, by the caller", len(SENT) == 1 and SENT[0]["person"] == OWNER and SENT[0]["by"] == ME and SENT[0]["press"] is None)
+C.add("its args are the node's own fields", SENT[0]["args"] == {"platform": "zoom", "native_meeting_id": "91492872876"})
+C.add("the whole answer without pick", a == {"id": 1, "segments": SEGS})
+# a node whose body lacks a bound field: not found, nothing sent
+OWNERS[fid(10)] = (OWNER, "u1", {"kind": "Transcript", "platform": "zoom"})
+SENT.clear()
+C.add("a node missing a bound field is refused", fails(lambda: connections.reader_read(ME, fid(10), "transcript.get"), 404) and not SENT)
+# pick, after, lim
+p = connections.reader_read(ME, NODE, "transcript.get", "/segments")
+C.add("pick: the first 200 by default, total and next", len(p["items"]) == 200 and p["total"] == 450 and p["next"] == 200 and p["items"][0]["start"] == 0)
+p = connections.reader_read(ME, NODE, "transcript.get", "/segments", 400, 100)
+C.add("after and lim: the tail, no next", [x["start"] for x in p["items"]] == list(range(400, 450)) and p["next"] is None)
+C.add("a lim past 500 falls back to 200", len(connections.reader_read(ME, NODE, "transcript.get", "/segments", 0, 9999)["items"]) == 200)
+C.add("a pick that names no list is refused", fails(lambda: connections.reader_read(ME, NODE, "transcript.get", "/id"), 404))
+C.add("a pick that is not a pointer is refused", fails(lambda: connections.reader_read(ME, NODE, "transcript.get", "segments[0]"), 400))
+# the broker's refusal comes back as the core's
+fake_worker.door_request = lambda *x, **k: (409, {"error": "connect first"})
+C.add("no Grant: the door's 409 comes back", fails(lambda: connections.reader_read(ME, NODE, "transcript.get"), 409))
+# connections off: nothing at all
+connections.CFG = None
+C.add("connections off: not found", fails(lambda: connections.reader_read(ME, NODE, "transcript.get"), 404))
+C.done("connections_reader_test")

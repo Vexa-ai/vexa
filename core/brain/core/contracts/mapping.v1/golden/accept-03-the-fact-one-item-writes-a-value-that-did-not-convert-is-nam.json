@@ -1,0 +1,17 @@
+{
+ "title": "the fact one item writes; a value that did not convert is named",
+ "schema": "mapping.schema.json#/$defs/mapped",
+ "verdict": "accept",
+ "value": {
+  "kind": "mapped",
+  "mapping": "44444444-4444-4444-8444-444444444444",
+  "request_id": "66666666-6666-4666-8666-666666666666",
+  "fields": {
+   "start": "2026-11-25T09:00:00Z",
+   "title": "OeNB weekly"
+  },
+  "skipped": [
+   "link"
+  ]
+ }
+}

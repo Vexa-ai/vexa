@@ -1,0 +1,16 @@
+{
+ "title": "a grant written with its end already past",
+ "schema": "record.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "source": "core",
+  "body": {
+   "op": "link.add",
+   "lid": 42,
+   "kind": 2,
+   "until": "2026-12-01T00:00:00+00:00",
+   "lapsed": true,
+   "side": "dst"
+  }
+ }
+}

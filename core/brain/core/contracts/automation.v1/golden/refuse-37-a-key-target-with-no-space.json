@@ -1,0 +1,40 @@
+{
+ "title": "a key target without its space",
+ "schema": "automation.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Automation",
+  "name": "tally",
+  "run_as": "11111111-1111-4111-8111-111111111111",
+  "scope": "33333333-3333-4333-8333-333333333333",
+  "trigger": {
+   "on": "fact",
+   "kind": "Connection",
+   "fact_kind": "hook"
+  },
+  "steps": [
+   {
+    "action": "tally",
+    "on": {
+     "key": {
+      "copy": "fact.x"
+     },
+     "prefix": "entry"
+    },
+    "table": "22222222-2222-4222-8222-222222222222",
+    "start": {
+     "copy": "fact.body.run.started_at"
+    },
+    "end": {
+     "copy": "fact.body.run.ended_at"
+    },
+    "inputs": {
+     "source": {
+      "copy": "fact.body.run.source"
+     }
+    },
+    "close": true
+   }
+  ]
+ }
+}

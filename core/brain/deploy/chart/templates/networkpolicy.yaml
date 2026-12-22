@@ -1,0 +1,115 @@
+{{- if .Values.networkPolicy.enabled }}
+# brain-api: ingress only from the peers the install names (none by default) and from this release's worker; egress only to the
+# database and DNS. migrate and verify: egress to the database and DNS only. The database rule is the address /32, or, with
+# networkPolicy.dbEgressPortOnly and no dbCidr, the port to any address (the platform's own egress-external-db posture).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "brain.fullname" . }}-api
+  labels:
+    {{- include "brain.labels" . | nindent 4 }}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}api}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+  - from:
+    - podSelector: {matchLabels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}worker}}
+    {{- if .Values.edge.enabled }}
+    - podSelector: {matchLabels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}edge}}
+    {{- end }}
+    {{- if and .Values.broker.enabled (or .Values.broker.hookFacts .Values.broker.identity) }}
+    - podSelector: {matchLabels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}broker}}   # hook facts (chart 0.2.14), request door (0.2.17)
+    {{- end }}
+    {{- with .Values.networkPolicy.apiIngressFrom }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+    ports: [{port: {{ .Values.api.port }}, protocol: TCP}]
+  {{- if and .Values.webapp.enabled .Values.edge.enabled }}
+  - from:
+    - podSelector: {matchLabels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}edge}}
+    ports: [{port: {{ .Values.webapp.port }}, protocol: TCP}]   # the webapp origin: from the edge only
+  {{- end }}
+  {{- if and .Values.confirm.enabled .Values.edge.enabled }}
+  - from:
+    - podSelector: {matchLabels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}edge}}
+    ports: [{port: {{ .Values.confirm.port }}, protocol: TCP}]   # the confirm origin: from the edge only
+  {{- end }}
+  egress:
+  {{- if or (eq (toString .Values.networkPolicy.dbCidr) "0.0.0.0/32") (eq (toString .Values.networkPolicy.dbCidr) "0.0.0.0/0") }}{{ fail "networkPolicy.dbCidr: the managed server's address as /32, read at install time" }}{{ end }}
+  {{- with .Values.networkPolicy.dbCidr }}{{ if not (regexMatch "^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])/32$" (toString .)) }}{{ fail "networkPolicy.dbCidr: exactly one IPv4 address as /32 (review C2)" }}{{ end }}{{ end }}
+  {{- if include "brain.viaPooler" . }}
+  # brain-pooler (templates/pooler.yaml), from apiVia pooler on (step 1, direct, leaves this policy as it was); with pooler-only it
+  # is brain-api's only way to the database
+  - to: [{podSelector: {matchLabels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}pooler}}}]
+    ports: [{port: {{ .Values.pooler.port }}, protocol: TCP}]
+  {{- end }}
+  {{- if not (and .Values.pooler.enabled (eq (toString .Values.pooler.apiVia) "pooler-only")) }}
+  {{- if and .Values.networkPolicy.dbEgressPortOnly (not .Values.networkPolicy.dbCidr) }}
+  - ports: [{port: {{ required "networkPolicy.dbPort" .Values.networkPolicy.dbPort }}, protocol: TCP}]
+  {{- else }}
+  - to: [{ipBlock: {cidr: {{ required "networkPolicy.dbCidr" .Values.networkPolicy.dbCidr | quote }}}}]
+    ports: [{port: {{ required "networkPolicy.dbPort" .Values.networkPolicy.dbPort }}, protocol: TCP}]
+  {{- end }}
+  {{- end }}
+  - to: [{namespaceSelector: {}}]
+    ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+  {{- if .Values.googleSignin.enabled }}
+  # Google sign-in: TCP 443 to public addresses only, for Google's token door (the code calls only
+  # https://oauth2.googleapis.com/token); no private, loopback, link-local or CGNAT range, so nothing in the cluster or the VPC
+  - to: [{ipBlock: {cidr: 0.0.0.0/0, except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, 169.254.0.0/16, 100.64.0.0/10, 0.0.0.0/8]}}]
+    ports: [{port: 443, protocol: TCP}]
+  {{- end }}
+  {{- if .Values.broker.enabled }}
+  # the credential broker (core/api/connections.py): this release's brain-broker on 8100 only
+  - to: [{podSelector: {matchLabels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}broker}}}]
+    ports: [{port: 8100, protocol: TCP}]
+  {{- end }}
+{{- if .Values.pooler.enabled }}
+---
+# brain-pooler: ingress only from this release's brain-api on the pooler port; egress only to the database and DNS
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "brain.fullname" . }}-pooler
+  labels:
+    {{- include "brain.labels" . | nindent 4 }}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}pooler}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+  - from:
+    - podSelector: {matchLabels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}api}}
+    ports: [{port: {{ .Values.pooler.port }}, protocol: TCP}]
+  egress:
+  {{- if and .Values.networkPolicy.dbEgressPortOnly (not .Values.networkPolicy.dbCidr) }}
+  - ports: [{port: {{ required "networkPolicy.dbPort" .Values.networkPolicy.dbPort }}, protocol: TCP}]
+  {{- else }}
+  - to: [{ipBlock: {cidr: {{ required "networkPolicy.dbCidr" .Values.networkPolicy.dbCidr | quote }}}}]
+    ports: [{port: {{ required "networkPolicy.dbPort" .Values.networkPolicy.dbPort }}, protocol: TCP}]
+  {{- end }}
+  - to: [{namespaceSelector: {}}]
+    ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+{{- end }}
+{{- if or .Values.migrate.enabled .Values.verify.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "brain.fullname" . }}-jobs
+  labels:
+    {{- include "brain.labels" . | nindent 4 }}
+spec:
+  podSelector: {matchExpressions: [{key: job-name, operator: Exists}, {key: app.kubernetes.io/instance, operator: In, values: [{{ include "brain.fullname" . | quote }}]}]}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+  {{- if and .Values.networkPolicy.dbEgressPortOnly (not .Values.networkPolicy.dbCidr) }}
+  - ports: [{port: {{ .Values.networkPolicy.dbPort }}, protocol: TCP}]
+  {{- else }}
+  - to: [{ipBlock: {cidr: {{ .Values.networkPolicy.dbCidr | quote }}}}]
+    ports: [{port: {{ .Values.networkPolicy.dbPort }}, protocol: TCP}]
+  {{- end }}
+  - to: [{namespaceSelector: {}}]
+    ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+{{- end }}
+{{- end }}

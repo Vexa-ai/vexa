@@ -1,0 +1,11 @@
+{
+ "title": "refused, kept 24 h",
+ "schema": "broker.schema.json#/$defs/answer",
+ "verdict": "accept",
+ "value": {
+  "v": 1,
+  "request_id": "66666666-6666-4666-8666-666666666666",
+  "status": "refused",
+  "reason": "the grant was revoked"
+ }
+}

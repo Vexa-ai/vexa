@@ -1,0 +1,13 @@
+{
+ "title": "a failed run with no reason",
+ "schema": "automation.schema.json#/$defs/run",
+ "verdict": "refuse",
+ "value": {
+  "kind": "run",
+  "state": "failed",
+  "at": "2026-11-24T16:00:00Z",
+  "item": "55555555-5555-4555-8555-555555555555",
+  "rev": 3
+ },
+ "why": "reason required"
+}

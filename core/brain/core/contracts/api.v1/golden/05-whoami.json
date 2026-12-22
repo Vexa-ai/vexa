@@ -1,0 +1,27 @@
+{
+ "face": "http",
+ "title": "whoami",
+ "door": "GET /v1/whoami",
+ "request": {
+  "method": "GET",
+  "path": "/v1/whoami",
+  "body": null
+ },
+ "status": 200,
+ "response": {
+  "session_tools": [],
+  "caller": "38342b07-08e1-460d-b241-dd4a429ea08c",
+  "node": {
+   "body": "{\"kind\":\"Person\",\"name\":\"Ana Example\"}",
+   "rev": 1
+  },
+  "groups": [],
+  "space": [
+   {
+    "id": "38342b07-08e1-460d-b241-dd4a429ea08c",
+    "body": "{\"kind\":\"Person\",\"name\":\"Ana Example\"}"
+   }
+  ],
+  "elevated": false
+ }
+}

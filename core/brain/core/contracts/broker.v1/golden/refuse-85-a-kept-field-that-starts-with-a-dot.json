@@ -1,0 +1,8 @@
+{
+ "title": "a kept field that starts with a dot (.$x)",
+ "schema": "broker.schema.json#/$defs/keep",
+ "verdict": "refuse",
+ "value": [
+  ".$x"
+ ]
+}

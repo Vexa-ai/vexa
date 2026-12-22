@@ -1,0 +1,12 @@
+{
+ "title": "the offset kept for one work item",
+ "schema": "mapping.schema.json#/$defs/cursor_fact",
+ "verdict": "accept",
+ "value": {
+  "kind": "cursor",
+  "mapping": "44444444-4444-4444-8444-444444444444",
+  "request_id": "66666666-6666-4666-8666-666666666666",
+  "value": "300",
+  "item": "77777777-7777-4777-8777-777777777777"
+ }
+}

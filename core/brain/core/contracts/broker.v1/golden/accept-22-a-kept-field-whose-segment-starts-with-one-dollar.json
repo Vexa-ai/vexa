@@ -1,0 +1,10 @@
+{
+ "title": "a kept field whose segment starts with one $ (results.properties.$host)",
+ "schema": "broker.schema.json#/$defs/keep",
+ "verdict": "accept",
+ "value": [
+  "results.id",
+  "results.properties.$host",
+  "results.properties.$pathname"
+ ]
+}

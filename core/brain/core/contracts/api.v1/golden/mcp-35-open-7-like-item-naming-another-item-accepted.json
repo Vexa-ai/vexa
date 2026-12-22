@@ -1,0 +1,20 @@
+{
+ "face": "mcp",
+ "title": "open 7: like_item naming another item: accepted",
+ "method": "tools/call",
+ "tool": "like_item",
+ "request": {
+  "method": "tools/call",
+  "params": {
+   "name": "like_item",
+   "arguments": {
+    "other": "01a25238-3187-7e0b-a2e1-0c7ab338a134"
+   }
+  }
+ },
+ "status": 200,
+ "response": {
+  "isError": false,
+  "steps": 1
+ }
+}

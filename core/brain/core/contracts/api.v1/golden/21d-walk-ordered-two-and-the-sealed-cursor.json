@@ -1,0 +1,43 @@
+{
+ "face": "http",
+ "title": "walk ordered: two results and the sealed cursor (no total, no position)",
+ "door": "GET /v1/walk",
+ "request": {
+  "method": "GET",
+  "path": "/v1/walk?node=01a22804-f307-7b2a-8081-65fbfc814c02&kind=in&dir=in&type=Item&order=when&lim=2",
+  "body": null
+ },
+ "status": 200,
+ "response": {
+  "node": "01a22804-f307-7b2a-8081-65fbfc814c02",
+  "kind": "in",
+  "dir": "in",
+  "type": "Item",
+  "order": "when",
+  "results": [
+   {
+    "id": "01a22804-f4d7-749f-8228-dd4ada2ad801",
+    "path": [
+     "01a22804-f4d7-749f-8228-dd4ada2ad801"
+    ],
+    "depth": 1,
+    "body": "{\"kind\":\"Item\",\"title\":\"b\",\"when\":\"2026-11-29T11:00:00Z\"}",
+    "rev": 1,
+    "by": "efc11500-495d-8604-8db8-304eaa9ad692",
+    "at": "2026-11-29T15:55:43.189954+00:00"
+   },
+   {
+    "id": "01a22804-f42f-785b-b3dc-4197d2270974",
+    "path": [
+     "01a22804-f42f-785b-b3dc-4197d2270974"
+    ],
+    "depth": 1,
+    "body": "{\"kind\":\"Item\",\"title\":\"a\",\"when\":\"2026-11-29T09:00:00Z\"}",
+    "rev": 1,
+    "by": "efc11500-495d-8604-8db8-304eaa9ad692",
+    "at": "2026-11-29T15:55:42.940894+00:00"
+   }
+  ],
+  "cursor": "gAAAAABrDEsAsoeKfOMJcCnFJfmkDfsgREInPyEGRAJ8qtjOoQpQOq1rQ1HN-xDvfQW3-PVO4csZMcfGxPI_lUJoRvougW0MlXhA9BfXRyzcfY4leSo5MCunEU8PwIa3hBx8BnMQwWAhbmfipFhMq4X8NEh7faomQQQceAGdHwThh2jE0Nd2Uuibx2GpGmPZbBVY4fm1dPVMKUfP4dbX5RBwja-IhVUU-xM77IVE2nREvU4bHHpHoIDfYHw9rjThBFz9n2mFsPa-aI_JDv9seco3He7wUxxk3Fzl9UtfnykflLOfhcASuYqD4DvdTPDsyv0atjYtHdEk"
+ }
+}

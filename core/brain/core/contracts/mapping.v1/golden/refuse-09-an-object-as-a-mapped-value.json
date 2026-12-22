@@ -1,0 +1,16 @@
+{
+ "title": "an object as a mapped value",
+ "schema": "mapping.schema.json#/$defs/mapped",
+ "verdict": "refuse",
+ "value": {
+  "kind": "mapped",
+  "mapping": "44444444-4444-4444-8444-444444444444",
+  "request_id": "66666666-6666-4666-8666-666666666666",
+  "fields": {
+   "start": {
+    "dateTime": "x"
+   }
+  }
+ },
+ "why": "scalars only"
+}

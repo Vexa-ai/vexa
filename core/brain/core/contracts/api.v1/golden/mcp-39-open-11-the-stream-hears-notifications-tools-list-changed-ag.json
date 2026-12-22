@@ -1,0 +1,14 @@
+{
+ "face": "mcp-protocol",
+ "title": "open 11: the stream hears notifications/tools/list_changed again",
+ "method": "GET /mcp (text/event-stream)",
+ "tool": null,
+ "request": {
+  "method": "GET /mcp (text/event-stream)",
+  "params": {}
+ },
+ "status": 200,
+ "response": {
+  "list_changed": true
+ }
+}

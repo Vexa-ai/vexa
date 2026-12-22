@@ -1,0 +1,132 @@
+{
+ "face": "mcp",
+ "title": "removal 1: a Setup v1 with two declared tools, landed on the caller",
+ "method": "tools/call",
+ "tool": "batch",
+ "request": {
+  "method": "tools/call",
+  "params": {
+   "name": "batch",
+   "arguments": {
+    "ops": [
+     {
+      "op": "node",
+      "as": "s",
+      "body": {
+       "kind": "Setup",
+       "name": "Removal probe",
+       "version": 1
+      }
+     },
+     {
+      "op": "node",
+      "as": "t",
+      "body": {
+       "kind": "Tool",
+       "name": "dyn_probe",
+       "description": "A probe tool.",
+       "input_schema": {
+        "type": "object",
+        "properties": {}
+       },
+       "calls": [
+        {
+         "op": "node",
+         "body": {
+          "kind": "Memo",
+          "title": "probe"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "op": "node",
+      "as": "k",
+      "body": {
+       "kind": "Tool",
+       "name": "dyn_keep",
+       "description": "A tool that stays.",
+       "input_schema": {
+        "type": "object",
+        "properties": {}
+       },
+       "calls": [
+        {
+         "op": "node",
+         "body": {
+          "kind": "Memo",
+          "title": "keep"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "op": "link",
+      "src": "t",
+      "dst": "s",
+      "kind": "in"
+     },
+     {
+      "op": "link",
+      "src": "k",
+      "dst": "s",
+      "kind": "in"
+     },
+     {
+      "op": "link",
+      "src": "1f7c9079-1a9a-474a-a352-994fe454ae9c",
+      "dst": "s",
+      "kind": 110
+     }
+    ]
+   }
+  }
+ },
+ "status": 200,
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 20,
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"results\": [{\"id\": \"01a25229-c649-7646-af14-3fa7135cfc83\", \"rev\": 1}, {\"id\": \"01a25229-c64c-70ba-95dd-8e0f39bb1737\", \"rev\": 1}, {\"id\": \"01a25229-c64f-7976-893a-95c35dc7ff5e\", \"rev\": 1}, {\"src\": \"01a25229-c64c-70ba-95dd-8e0f39bb1737\", \"dst\": \"01a25229-c649-7646-af14-3fa7135cfc83\", \"kind\": \"in\"}, {\"src\": \"01a25229-c64f-7976-893a-95c35dc7ff5e\", \"dst\": \"01a25229-c649-7646-af14-3fa7135cfc83\", \"kind\": \"in\"}, {\"src\": \"1f7c9079-1a9a-474a-a352-994fe454ae9c\", \"dst\": \"01a25229-c649-7646-af14-3fa7135cfc83\", \"kind\": 110}]}"
+    }
+   ],
+   "structuredContent": {
+    "results": [
+     {
+      "id": "01a25229-c649-7646-af14-3fa7135cfc83",
+      "rev": 1
+     },
+     {
+      "id": "01a25229-c64c-70ba-95dd-8e0f39bb1737",
+      "rev": 1
+     },
+     {
+      "id": "01a25229-c64f-7976-893a-95c35dc7ff5e",
+      "rev": 1
+     },
+     {
+      "src": "01a25229-c64c-70ba-95dd-8e0f39bb1737",
+      "dst": "01a25229-c649-7646-af14-3fa7135cfc83",
+      "kind": "in"
+     },
+     {
+      "src": "01a25229-c64f-7976-893a-95c35dc7ff5e",
+      "dst": "01a25229-c649-7646-af14-3fa7135cfc83",
+      "kind": "in"
+     },
+     {
+      "src": "1f7c9079-1a9a-474a-a352-994fe454ae9c",
+      "dst": "01a25229-c649-7646-af14-3fa7135cfc83",
+      "kind": 110
+     }
+    ]
+   },
+   "isError": false
+  }
+ }
+}

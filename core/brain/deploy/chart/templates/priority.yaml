@@ -1,0 +1,16 @@
+{{- if .Values.priority.enabled }}
+{{- /* brain-api yields to the platform's meetings: below the capacity-reserve placeholder (-1) and the bot pods (0, no class), so the
+       scheduler preempts a brain-api pod for a bot or a placeholder, never the reverse; preemptionPolicy Never, so brain-api itself
+       never evicts anything. brain-pooler, brain-broker and brain-edge keep the default 0. Cluster-scoped: the name carries the namespace, as the platform's own placeholder class does. */ -}}
+{{- if or (ge (int .Values.priority.value) -1) (lt (int .Values.priority.value) -10) }}{{ fail "priority.value: below -1 (the platform's capacity-reserve placeholder) and not below -10 (the cluster autoscaler's expendable cutoff: a pending pod below it gets no new node)" }}{{ end }}
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: {{ include "brain.priorityClass" . }}
+  labels:
+    {{- include "brain.labels" . | nindent 4 }}
+value: {{ int .Values.priority.value }}
+globalDefault: false
+preemptionPolicy: Never
+description: "brain-api yields to meeting bots and the capacity reserve"
+{{- end }}

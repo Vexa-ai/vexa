@@ -1,0 +1,15 @@
+{
+ "title": "a link remove keeps no until",
+ "schema": "record.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "source": "core",
+  "body": {
+   "op": "link.remove",
+   "lid": 42,
+   "kind": 3,
+   "side": "dst",
+   "until": "2026-12-04T10:00:00+00:00"
+  }
+ }
+}

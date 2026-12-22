@@ -1,0 +1,11 @@
+{
+ "title": "the person revokes it",
+ "schema": "broker.schema.json#/$defs/grant_state",
+ "verdict": "accept",
+ "value": {
+  "kind": "grant",
+  "state": "revoked",
+  "at": "2026-11-24T16:00:00Z",
+  "reason": "disconnected in settings"
+ }
+}

@@ -1,0 +1,12 @@
+{
+ "title": "other keys of the node are not read",
+ "schema": "limits.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "kind": "Limits",
+  "name": "Limits",
+  "read_by": "the core",
+  "values": {},
+  "shape": "Limits/1"
+ }
+}

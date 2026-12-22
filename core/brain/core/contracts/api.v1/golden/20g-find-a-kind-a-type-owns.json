@@ -1,0 +1,24 @@
+{
+ "face": "http",
+ "title": "find: a kind a Type owns",
+ "door": "GET /v1/find",
+ "request": {
+  "method": "GET",
+  "path": "/v1/find?kind=Thing&q=marker",
+  "body": null
+ },
+ "status": 200,
+ "response": {
+  "results": [
+   {
+    "id": "01a26adf-c3b5-73dc-900b-9560415248b2",
+    "kind": "Thing",
+    "rev": 1,
+    "by": "ae5d219e-e2ff-44e9-9908-51f1d8ba9315",
+    "at": "2026-12-12T15:29:39.252729+00:00",
+    "body": "{\"kind\":\"Thing\",\"title\":\"marker\"}",
+    "owned_by": "ee38988a-a494-8350-8e6f-f825e7209de6"
+   }
+  ]
+ }
+}

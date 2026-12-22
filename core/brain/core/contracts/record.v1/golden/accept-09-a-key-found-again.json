@@ -1,0 +1,12 @@
+{
+ "title": "a key found again",
+ "schema": "record.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "source": "core",
+  "body": {
+   "op": "node.key",
+   "key": "k:2"
+  }
+ }
+}

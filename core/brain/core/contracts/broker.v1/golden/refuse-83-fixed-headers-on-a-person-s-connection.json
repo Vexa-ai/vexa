@@ -1,0 +1,30 @@
+{
+ "title": "fixed headers on a person's connection",
+ "schema": "broker.schema.json#/$defs/connection",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Connection",
+  "name": "example-bookings",
+  "host": "api.example.com",
+  "auth": "person",
+  "calls": {
+   "bookings.list": {
+    "method": "GET",
+    "path": "/v2/bookings",
+    "args": [
+     "skip"
+    ],
+    "fixed": {
+     "take": "100"
+    },
+    "keep": [
+     "data.uid"
+    ]
+   }
+  },
+  "headers": {
+   "example-api-version": "2024-08-13"
+  }
+ },
+ "why": "fixed_headers"
+}

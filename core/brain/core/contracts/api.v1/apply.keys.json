@@ -1,0 +1,37 @@
+{
+ "v": 1,
+ "about": "every key apply's answer can carry, for commit_if_only: a fact of the diff, an access fact as access.<name>, an op kind as op:<kind>, and the two checks read only for commit_if_only. A name outside this list is refused (400 apply_key_unknown); a key the answer carries outside it does not commit.",
+ "facts": [
+  "adopted",
+  "unowned_after",
+  "lists_unreadable",
+  "misfits",
+  "removed_fields",
+  "frozen",
+  "declarations",
+  "held_ids",
+  "writers",
+  "retired_touched"
+ ],
+ "access": [
+  "grants",
+  "members",
+  "filings",
+  "outside",
+  "unknown",
+  "setup_changed_by"
+ ],
+ "ops": [
+  "create",
+  "unend",
+  "edit",
+  "link",
+  "grant",
+  "retire",
+  "land"
+ ],
+ "checks": [
+  "kind_changed",
+  "rev_differs"
+ ]
+}

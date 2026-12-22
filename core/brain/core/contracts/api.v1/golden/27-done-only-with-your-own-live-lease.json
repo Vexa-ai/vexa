@@ -1,0 +1,21 @@
+{
+ "face": "http",
+ "title": "done: only with your own live lease",
+ "door": "POST /v1/done",
+ "request": {
+  "method": "POST",
+  "path": "/v1/done",
+  "body": {
+   "item": "01a204df-f37b-7735-a978-0e41e4322e26",
+   "lease": "01a204df-f397-7d30-aaf1-3a1f2ea7f109",
+   "result": {
+    "ok": true
+   }
+  }
+ },
+ "status": 200,
+ "response": {
+  "item": "01a204df-f37b-7735-a978-0e41e4322e26",
+  "done": true
+ }
+}

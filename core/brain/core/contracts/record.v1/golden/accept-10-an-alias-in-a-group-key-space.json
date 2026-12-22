@@ -1,0 +1,13 @@
+{
+ "title": "an alias in a group key space",
+ "schema": "record.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "source": "core",
+  "body": {
+   "op": "key.alias",
+   "key": "k:3",
+   "space": "66666666-7777-4888-9999-aaaaaaaaaaaa"
+  }
+ }
+}

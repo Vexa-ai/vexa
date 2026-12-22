@@ -1,0 +1,23 @@
+{
+ "title": "an erase receipt",
+ "schema": "record.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "source": "erase",
+  "body": {
+   "op": "erase",
+   "hash": "ab12",
+   "nodes": 2,
+   "links": 5,
+   "facts": 9,
+   "acts_by_others": [
+    {
+     "by": "66666666-7777-4888-9999-aaaaaaaaaaaa",
+     "op": "fact",
+     "kind": null,
+     "at": "2026-12-01T09:00:00+00:00"
+    }
+   ]
+  }
+ }
+}

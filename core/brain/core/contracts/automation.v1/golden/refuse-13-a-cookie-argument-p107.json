@@ -1,0 +1,36 @@
+{
+ "title": "a cookie argument (P107)",
+ "schema": "automation.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Automation",
+  "name": "calendar sync for one person",
+  "run_as": "11111111-1111-4111-8111-111111111111",
+  "scope": "@seed:people:meetings",
+  "trigger": {
+   "every": 300
+  },
+  "steps": [
+   {
+    "action": "request",
+    "connection": "site",
+    "call": "page",
+    "args": {
+     "Cookie": "sid=1"
+    },
+    "as": "22222222-2222-4222-8222-222222222222"
+   }
+  ],
+  "on_fail": [
+   {
+    "action": "write_fact",
+    "on": "@seed:worker:automations",
+    "body": {
+     "kind": "attention",
+     "what": "calendar sync failed"
+    }
+   }
+  ]
+ },
+ "why": "argname"
+}

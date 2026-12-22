@@ -1,0 +1,44 @@
+{
+ "face": "http",
+ "title": "two clients race under one request id: the one that waited answers replayed",
+ "door": "POST /v1/batch",
+ "request": {
+  "method": "POST",
+  "path": "/v1/batch",
+  "body": {
+   "ops": [
+    {
+     "op": "node",
+     "as": "$n",
+     "body": {
+      "kind": "Item",
+      "name": "one"
+     }
+    },
+    {
+     "op": "link",
+     "src": "$n",
+     "dst": "01a204df-f3a2-7d22-8b3f-6c1d8e5f9a21",
+     "kind": "in"
+    }
+   ],
+   "request_id": "r-0d4e7b1c9a2f6e3d8b5c"
+  }
+ },
+ "status": 200,
+ "response": {
+  "results": [
+   {
+    "id": "01a204df-f3a1-7c11-9a2e-5b0c7d4e8f10",
+    "rev": 1,
+    "replayed": true
+   },
+   {
+    "src": "01a204df-f3a1-7c11-9a2e-5b0c7d4e8f10",
+    "dst": "01a204df-f3a2-7d22-8b3f-6c1d8e5f9a21",
+    "kind": "in",
+    "replayed": true
+   }
+  ]
+ }
+}

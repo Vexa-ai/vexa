@@ -1,0 +1,290 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:vexa-brain:contract:broker.v1",
+ "title": "broker.v1 · the only way out of the brain and the only way in from outside",
+ "description": "Between brain-api (the core and its worker) and brain-broker. Out: a request the core signs; back: an answer. In: an outside event (a webhook) the broker writes as a fact. A grant says which automation may act for which person on which connection. The broker holds every outside credential; the core never sends a URL or a secret; nobody holds a cookie or a browser session.",
+ "$defs": {
+  "uuid": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
+  "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"},
+  "call": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$",
+           "not": {"pattern": "(^|[._-])send([._-]|$)"},
+           "description": "no call named send is ever declared: mail and messages are drafts only"},
+  "time": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"},
+  "nocookie": {"type": "string", "not": {"pattern": "[Cc][Oo][Oo][Kk][Ii][Ee]|[Ss][Ee][Ss][Ss][Ii][Oo][Nn]"},
+               "description": "no name anywhere in this contract carries a cookie or a browser session"},
+  "fixed_headers": {"type": "object", "maxProperties": 2,
+                    "propertyNames": {"allOf": [{"pattern": "^[A-Za-z][A-Za-z0-9-]{0,56}[Vv][Ee][Rr][Ss][Ii][Oo][Nn]$"}, {"$ref": "#/$defs/nocookie"},
+                                                {"not": {"pattern": "^([Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]|.*([Kk][Ee][Yy]|[Tt][Oo][Kk][Ee][Nn]|[Aa][Uu][Tt][Hh]|[Ss][Ee][Cc][Rr][Ee][Tt]|[Oo][Vv][Ee][Rr][Rr][Ii][Dd][Ee]|[Ff][Oo][Rr][Ww][Aa][Rr][Dd]|[Pp][Rr][Oo][Xx][Yy]).*)$"}},
+                                                {"not": {"pattern": "^([Hh][Oo][Ss][Tt]|[Cc][Oo][Nn][Tt][Ee][Nn][Tt]-.*)$"}}]},
+                    "additionalProperties": {"type": "string", "pattern": "^[A-Za-z0-9._-]{1,40}$"},
+                    "description": "at most two fixed version headers sent beside the key, such as {\"example-api-version\": \"2024-08-13\"}: values fixed in the declaration, not a caller argument; not the key's header, a credential, a cookie, a reroute, Host or Content-*. The one shape a declared service Connection and a person's own KeyConnection share; also refused at admission: a name equal to key_header, and two names equal in any case"},
+  "argname": {"allOf": [{"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,63}$"}, {"$ref": "#/$defs/nocookie"},
+                         {"not": {"pattern": "^[Ss][Ee][Nn][Dd]([Uu][Pp][Dd][Aa][Tt][Ee][Ss]|[Nn][Oo][Tt][Ii][Ff][Ii][Cc][Aa][Tt][Ii][Oo][Nn][Ss])$"}, "description": "never a parameter that makes the service mail people (sendUpdates, sendNotifications), any case"}]},
+  "scalar": {"type": ["string", "integer", "number", "boolean", "null"]},
+  "path": {"type": "string", "pattern": "^\\$?[A-Za-z0-9_]{1,64}(\\.\\$?[A-Za-z0-9_]{1,64}){0,15}$",
+           "description": "a dotted path of a JSON answer or event, each segment with at most one leading $ ($host); where a step meets a list, the rest of the path is taken from each item"},
+  "keep": {"type": "array", "minItems": 1, "maxItems": 64, "uniqueItems": true, "items": {"$ref": "#/$defs/path"},
+           "description": "the fields to keep: only these paths of the answer or event leave the broker, nested as they were; every other field is dropped"},
+  "args": {
+   "type": "object", "maxProperties": 32,
+   "propertyNames": {"$ref": "#/$defs/argname"},
+   "additionalProperties": {"anyOf": [{"$ref": "#/$defs/scalar"},
+                                      {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/scalar"}}]},
+   "description": "the call's declared arguments, filled; values are scalars or lists of scalars, never a URL the broker would follow (the connection's host is fixed in its declaration)"
+  },
+  "cause": {
+   "type": "object", "required": ["automation", "rev", "item", "depth"], "additionalProperties": false,
+   "properties": {"automation": {"$ref": "#/$defs/uuid"}, "rev": {"type": "integer", "minimum": 1}, "item": {"$ref": "#/$defs/uuid"},
+                  "event": {"type": "integer", "minimum": 0}, "depth": {"type": "integer", "minimum": 1}},
+   "description": "= automation.v1 cause; the broker logs it and puts it in the outside call's metadata where the service has a place for it"
+  },
+
+  "request": {
+   "type": "object",
+   "required": ["v", "request_id", "connection", "call", "args", "as", "sent_at"],
+   "dependentRequired": {"run_as": ["cause"], "cause": ["run_as"]},
+   "additionalProperties": false,
+   "properties": {
+    "v": {"const": 1},
+    "request_id": {"$ref": "#/$defs/uuid", "description": "an automation's request: uuid5(item, step), so the same step of the same item is always the same request. A request from the connections door: a fresh id for each press"},
+    "connection": {"$ref": "#/$defs/name"},
+    "call": {"$ref": "#/$defs/call"},
+    "args": {"$ref": "#/$defs/args"},
+    "as": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/uuid"}],
+           "description": "null: the connection's own (service) credential or a public connection with none; a person: their grant's credential"},
+    "grant": {"$ref": "#/$defs/uuid", "description": "the Grant node the core checked; required when `as` names a person"},
+    "run_as": {"$ref": "#/$defs/uuid", "description": "the automation's identity the request is made for. Left out, with cause, only by the core's connections door, for the signed-in person named in `as`"},
+    "cause": {"$ref": "#/$defs/cause"},
+    "relay": {"const": true, "description": "the owner's relay door (8 Dec 2026): the answer is passed on to the person and the broker keeps no copy; only for a call the broker's pin lists as a relay call of that connection, for a person (`as`), never with run_as"},
+    "sent_at": {"$ref": "#/$defs/time"}
+   },
+   "dependentSchemas": {"relay": {"not": {"required": ["run_as"]}, "properties": {"as": {"type": "string"}}}},
+   "if": {"properties": {"as": {"type": "string"}}, "required": ["as"]},
+   "then": {"required": ["grant"]},
+   "else": {"required": ["run_as", "cause"]},
+   "description": "POST /request on the broker's private address. The body's exact bytes are signed Ed25519 with the core's key; header `Brain-Signature: ed25519=<base64url signature>`, and optionally `Brain-Signature-PQ: mldsa65=<signature>` (ML-DSA-65 over the same bytes, domain tag `brain/request/v2`; checked only when VEXA_PQ_MODE is accept or require). The broker holds only the core's public key, refuses a bad signature (401), and a sent_at more than 60 s away from its clock (401)."
+  },
+
+  "answer": {
+   "type": "object", "required": ["v", "request_id", "status"], "additionalProperties": false,
+   "properties": {
+    "v": {"const": 1},
+    "request_id": {"$ref": "#/$defs/uuid"},
+    "status": {"enum": ["ok", "refused", "failed"],
+               "description": "ok: the call answered; refused: it will never succeed as asked (undeclared connection or call, no or expired or revoked grant, `as` not in the grant, a private address, the service said no for good); failed: it might succeed later (network, timeout, the service's 5xx or 429)"},
+    "answer": {"description": "the service's JSON answer, present only on ok, at most 1 MiB"},
+    "reason": {"type": "string", "maxLength": 500, "description": "present on refused and failed; plain words, never a credential"},
+    "retry_after": {"type": "integer", "minimum": 1, "maximum": 3600, "description": "on failed: seconds before the core may send the same request again"}
+   },
+   "allOf": [
+    {"if": {"properties": {"status": {"const": "ok"}}}, "then": {"required": ["answer"], "not": {"required": ["reason"]}}},
+    {"if": {"properties": {"status": {"enum": ["refused", "failed"]}}}, "then": {"required": ["reason"], "not": {"required": ["answer"]}}}
+   ],
+   "description": "within 20 s. ok and refused are kept at least 24 h per request_id: the same request_id gets the same answer and the service is not called again. failed is never kept: the same request_id sent again is tried again, and the broker sends the service an idempotency key derived from the request_id (sha256(\"vexa-broker:\" || request_id) as hex), so a call that did land is not repeated by the service"
+  },
+
+  "stream": {
+   "type": "object",
+   "required": ["v", "stream_id", "connection", "call", "args", "as", "grant", "sent_at"],
+   "additionalProperties": false,
+   "properties": {
+    "v": {"const": 1},
+    "stream_id": {"$ref": "#/$defs/uuid"},
+    "connection": {"$ref": "#/$defs/name"},
+    "call": {"$ref": "#/$defs/call", "description": "a call the connection lists as a stream call"},
+    "args": {"$ref": "#/$defs/args"},
+    "as": {"$ref": "#/$defs/uuid", "description": "the owner: the feed is read with this person's own key, kept under their grant"},
+    "grant": {"$ref": "#/$defs/uuid"},
+    "after": {"type": "integer", "minimum": 0, "description": "the replay mark: lines after this one"},
+    "sent_at": {"$ref": "#/$defs/time"}
+   },
+   "description": "POST /stream on the broker's private address, signed as a request is, by the core's connections door. One upstream socket for each (connection, as, args), however many stream calls name it. The broker sends the call's opening message, reads no message, and passes each on as one line with a replay mark. It never answers a credential."
+  },
+
+  "bytes": {
+   "type": "object",
+   "required": ["v", "bytes_id", "connection", "call", "args", "as", "grant", "sent_at"],
+   "additionalProperties": false,
+   "properties": {
+    "v": {"const": 1},
+    "bytes_id": {"$ref": "#/$defs/uuid"},
+    "connection": {"$ref": "#/$defs/name"},
+    "call": {"$ref": "#/$defs/call", "description": "a call the connection declares with answer bytes"},
+    "args": {"$ref": "#/$defs/args"},
+    "as": {"$ref": "#/$defs/uuid", "description": "the owner: read with this person's own key, kept under their grant"},
+    "grant": {"$ref": "#/$defs/uuid"},
+    "range": {"type": "string", "pattern": "^bytes=[0-9]{1,12}-([0-9]{1,12})?$", "description": "one HTTP byte range, passed to the service as it is"},
+    "sent_at": {"$ref": "#/$defs/time"}
+   },
+   "description": "POST /bytes, signed as a request is, by the core's connections door. The call's bind calls are checked first, then the service's bytes pass on as they arrive: status 200 or 206, a Content-Type of the call's types, Content-Length and Content-Range as the service gave them, at most max_bytes. A refusal or a failure is {status, reason} as in an answer, with no bytes"
+  },
+
+  "event": {
+   "type": "object", "required": ["kind", "connection", "event_id", "body"], "additionalProperties": false,
+   "properties": {
+    "kind": {"const": "hook"},
+    "connection": {"$ref": "#/$defs/name"},
+    "event_id": {"type": "string", "minLength": 1, "maxLength": 200, "description": "the service's own event id; for the broker's own connect event, connect:<grant id>"},
+    "body": {"type": "object", "description": "the event's JSON after the broker checked its signature with the connection's signing secret; never headers, never the secret"}
+   },
+   "description": "a fact the broker writes as its own identity through /v1/batch on that connection's node, source broker:<connection>. One fact per (connection node, event_id): a replay is 409 and writes nothing. The broker's identity may change only its own connection nodes."
+  },
+
+  "grant": {
+   "type": "object", "required": ["kind", "connection", "person", "automation", "expires"], "additionalProperties": false,
+   "properties": {
+    "kind": {"const": "Grant"},
+    "connection": {"$ref": "#/$defs/name"},
+    "person": {"$ref": "#/$defs/uuid"},
+    "automation": {"$ref": "#/$defs/uuid", "description": "the automation identity (its run_as) that may act for this person on this connection, and no other"},
+    "expires": {"$ref": "#/$defs/time", "description": "at most 365 days after it was written"},
+    "calls": {"type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": {"$ref": "#/$defs/call"},
+              "description": "optional narrowing: only these declared calls"}
+   },
+   "description": "a Grant node in the connection's collection, written by the person themselves (the node's `by` is the person; a grant written by anyone else is void). Connect: the person writes it, then completes the connection's sign-in at the broker with the grant id; the broker keeps the credential under that id and writes a grant_state fact `active`. The core signs a request with `as` = person only when this node exists, was written by that person, names the request's connection and run_as, has not expired and its newest grant_state is active. The broker checks the same and refuses otherwise."
+  },
+  "grant_state": {
+   "type": "object", "required": ["kind", "state", "at"], "additionalProperties": false,
+   "properties": {
+    "kind": {"const": "grant"},
+    "state": {"enum": ["active", "expired", "revoked"]},
+    "at": {"$ref": "#/$defs/time"},
+    "reason": {"type": "string", "maxLength": 200}
+   },
+   "description": "a fact on the Grant node. active: only the broker, after sign-in. expired: the broker at `expires` or when the service ends the credential. revoked: the person (or the operator) at any time; the broker then deletes the credential. After expired or revoked nothing signs or answers under it again; a new connect is a new Grant."
+  },
+
+  "oauth2": {
+   "type": "object", "required": ["client", "authorize", "token", "scopes", "account"], "additionalProperties": false,
+   "properties": {
+    "client": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$", "enum": ["google", "microsoft"],
+               "description": "the client whose id and secret the broker keeps (never the brain or a package); each client has its own endpoints and scopes below, and the broker holds the same allow-list and a scope ceiling of its own"},
+    "authorize": {"$ref": "#/$defs/https"},
+    "token": {"$ref": "#/$defs/https"},
+    "scopes": {"type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z0-9:/._-]{1,200}$"}},
+    "params": {"type": "object", "maxProperties": 16,
+               "propertyNames": {"allOf": [{"$ref": "#/$defs/argname"},
+                                           {"not": {"enum": ["client_id", "redirect_uri", "response_type", "scope", "state", "code_challenge", "code_challenge_method"]}}]},
+               "additionalProperties": {"type": "string", "maxLength": 200}},
+    "account": {"type": "object", "required": ["call", "at"], "additionalProperties": false,
+                "properties": {"call": {"$ref": "#/$defs/call"}, "at": {"$ref": "#/$defs/path"}}}
+   },
+   "allOf": [
+    {"if": {"properties": {"client": {"const": "google"}}, "required": ["client"]},
+     "then": {"properties": {"authorize": {"const": "https://accounts.google.com/o/oauth2/v2/auth"},
+                             "token": {"const": "https://oauth2.googleapis.com/token"},
+                             "scopes": {"items": {"enum": ["https://www.googleapis.com/auth/calendar.readonly", "https://www.googleapis.com/auth/calendar.events.readonly", "https://www.googleapis.com/auth/calendar.calendarlist.readonly", "https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.compose", "openid", "email", "profile"]}}}}},
+    {"if": {"properties": {"client": {"const": "microsoft"}}, "required": ["client"]},
+     "then": {"properties": {"authorize": {"enum": ["https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+                                                    "https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize",
+                                                    "https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize"]},
+                             "token": {"enum": ["https://login.microsoftonline.com/common/oauth2/v2.0/token",
+                                                "https://login.microsoftonline.com/organizations/oauth2/v2.0/token",
+                                                "https://login.microsoftonline.com/consumers/oauth2/v2.0/token"]},
+                             "scopes": {"items": {"enum": ["https://graph.microsoft.com/Mail.Read", "https://graph.microsoft.com/Mail.ReadWrite", "https://graph.microsoft.com/Calendars.Read", "https://graph.microsoft.com/User.Read", "offline_access", "openid", "profile", "email"]}}}}}
+   ],
+   "description": "how a person's grant is made, per client: Google (Calendar, Gmail) has one authorize and one token endpoint; Microsoft (Graph: Outlook mail and calendar) the common, organizations or consumers endpoints of login.microsoftonline.com. Each client's scopes are an enumerated allow-list: a scope not listed (gmail.send, gmail.modify, gmail.settings.*, gmail.insert, chat.*, Mail.Send, MailboxSettings.*, Chat.*, *.Shared) is refused. gmail.compose and Mail.ReadWrite can send a draft: for them the call path rule is the send barrier"
+  },
+  "https": {"type": "string", "maxLength": 512, "pattern": "^https://[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*\\.[a-z]{2,63}(/[A-Za-z0-9_./~-]{0,255})?$"},
+
+  "connection": {
+   "type": "object", "required": ["name", "host", "auth", "calls"], "additionalProperties": false,
+   "properties": {
+    "kind": {"const": "Connection", "description": "the node's kind: a Connection is a node in the brain"},
+    "name": {"$ref": "#/$defs/name"},
+    "host": {"type": "string", "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*\\.[a-z]{2,63}$",
+             "description": "one public DNS name, https only; no IP literal, no port, no path. The broker resolves it per call and refuses loopback, private, link-local and metadata addresses"},
+    "auth": {"enum": ["none", "service", "person"],
+             "description": "none: public, `as` must be null; service: the connection's own key, `as` null; person: a person's grant, `as` required. There is no cookie or session kind"},
+    "key_header": {"allOf": [{"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9-]{0,63}$", "not": {"pattern": "^([Hh][Oo][Ss][Tt]|[Cc][Oo][Nn][Tt][Ee][Nn][Tt]-.*)$"}},
+                             {"$ref": "#/$defs/nocookie"}],
+                   "description": "the header the key goes in; left out: `Authorization: Bearer <key>`"},
+    "headers": {"$ref": "#/$defs/fixed_headers"},
+    "grant_days": {"type": "integer", "minimum": 1, "maximum": 365, "description": "the longest life of a Grant on this connection, in days"},
+    "credential": {"type": "object", "required": ["provider"], "additionalProperties": false,
+                   "properties": {"provider": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
+                                  "oauth2": {"$ref": "#/$defs/oauth2"}}},
+    "sign_in": {
+     "type": "object", "additionalProperties": false,
+     "properties": {
+      "signed_in": {"type": "object", "required": ["field", "value"], "additionalProperties": false,
+                  "properties": {"call": {"$ref": "#/$defs/call", "description": "a call of this connection; left out: the identity the sign-in gave"},
+                                 "field": {"$ref": "#/$defs/path"},
+                                 "value": {"type": "string", "minLength": 1, "maxLength": 320, "description": "the value it must have"}},
+                  "description": "the check of who signed in; a sign-in that fails it keeps nothing"},
+      "key": {"type": "object", "required": ["call", "field"], "additionalProperties": false,
+              "properties": {"call": {"$ref": "#/$defs/call"}, "field": {"$ref": "#/$defs/path"},
+                             "account": {"$ref": "#/$defs/path", "description": "the field of the same answer that carries the account id the broker's connect event names"}},
+              "description": "the call made after sign-in with the identity it gave, and the field of its answer kept as the person's key"}
+     },
+     "description": "how a person connects a Grant: Google sign-in with the deployment's client, as the broker signs in a Gmail Grant (no sign-in address or sign-in connection is named here), the check of who signed in, and the call whose answer carries the key. When no call needs anything from the sign-in, it is for identity only"
+    },
+    "hook": {"type": "object", "required": ["path"], "additionalProperties": false,
+             "properties": {"path": {"type": "string", "pattern": "^/hooks/[a-z0-9][a-z0-9_.-]{0,63}$"},
+                            "signature": {"enum": ["t-v1", "webhook.v1"],
+                                          "description": "how a signature is checked. t-v1: a header t=<unix>,v1=<hex HMAC-SHA256 of t.body>; webhook.v1: X-Webhook-Signature sha256= over X-Webhook-Timestamp and the body"},
+                            "keep": {"$ref": "#/$defs/keep"}},
+             "description": "where the front door forwards this connection's webhooks; the signing secret is held by the broker"},
+    "calls": {
+     "type": "object", "minProperties": 1, "maxProperties": 64,
+     "propertyNames": {"$ref": "#/$defs/call"},
+     "additionalProperties": {
+      "type": "object", "required": ["method", "path"], "additionalProperties": false,
+      "properties": {
+       "method": {"enum": ["GET", "POST", "PUT", "PATCH", "DELETE"]},
+       "path": {"type": "string", "pattern": "^/[A-Za-z0-9_./{}:-]{0,255}$",
+                "not": {"anyOf": [{"pattern": "[/:.]([Ss][Ee][Nn][Dd]|[Ss][Ee][Nn][Dd][Mm][Aa][Ii][Ll]|[Rr][Ee][Pp][Ll][Yy]|[Rr][Ee][Pp][Ll][Yy][Aa][Ll][Ll]|[Ff][Oo][Rr][Ww][Aa][Rr][Dd]|[Ff][Oo][Rr][Ww][Aa][Rr][Dd][Ii][Nn][Gg][Aa][Dd][Dd][Rr][Ee][Ss][Ss][Ee][Ss]|[Aa][Uu][Tt][Oo][Ff][Oo][Rr][Ww][Aa][Rr][Dd][Ii][Nn][Gg]|[Mm][Ee][Ss][Ss][Aa][Gg][Ee][Rr][Uu][Ll][Ee][Ss]|[Aa][Cc][Cc][Ee][Pp][Tt]|[Dd][Ee][Cc][Ll][Ii][Nn][Ee]|[Tt][Ee][Nn][Tt][Aa][Tt][Ii][Vv][Ee][Ll][Yy][Aa][Cc][Cc][Ee][Pp][Tt]|[Cc][Aa][Nn][Cc][Ee][Ll]|(\\$|%24)?[Bb][Aa][Tt][Cc][Hh])([/:.?]|$)|[/:.]([Cc][Hh][Aa][Tt][Ss]|[Cc][Hh][Aa][Nn][Nn][Ee][Ll][Ss])[/:.](.*[/:.])?[Mm][Ee][Ss][Ss][Aa][Gg][Ee][Ss]([/:.?]|$)"}, {"pattern": "(^|/)\\.{1,2}(/|$)"}]},
+                "description": "on the fixed host; {name} is filled from args, URL-encoded, and may not hold / or ... No segment sends or reaches past one call (send, sendMail, reply, replyAll, forward, accept, decline, tentativelyAccept, cancel, forwardingAddresses, autoForwarding, messageRules, batch, $batch or %24batch; any case, after / or : or ., so microsoft.graph.sendMail too), and no chat's or channel's messages: mail and messages are drafts only, whatever the call is named. No `.` or `..` segment: the client would resolve it, sending another path than the one checked. The broker checks the filled path the same way, decoded, refuses a value that is or holds a dot segment, / or \\, raw or decoded, or that starts or ends with a space, and sends only when the URL path the client sends is the checked one"},
+       "args": {"type": "array", "maxItems": 32, "uniqueItems": true, "items": {"$ref": "#/$defs/argname"}, "description": "the only arguments it takes; any other is refused"},
+       "money": {"const": false, "description": "v1 declares no call that moves money: a money call needs the operator's approval and its own caps first"},
+       "stream": {"type": "boolean", "description": "true: made with a stream call and never with a request"},
+       "open": {"type": "string", "maxLength": 1024, "description": "a stream call's one opening message; {name} is filled from args as in a path"},
+       "fixed": {"type": "object", "maxProperties": 16, "propertyNames": {"$ref": "#/$defs/argname"},
+                 "additionalProperties": {"$ref": "#/$defs/scalar"},
+                 "description": "values the broker always sends with this call; an argument may not name one"},
+       "needs": {"type": "array", "maxItems": 16, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z0-9:/._-]{1,200}$"},
+                 "description": "what the call needs from the sign-in; every call of one Grant needs the same"},
+       "cap": {"type": "object", "required": ["n", "per"], "additionalProperties": false,
+               "properties": {"n": {"type": "integer", "minimum": 1, "maximum": 10000}, "per": {"enum": ["second", "minute", "hour"]}},
+               "description": "at most n calls per second, minute or hour for each person"},
+       "keep": {"$ref": "#/$defs/keep"},
+       "form": {"enum": ["read", "compose"], "description": "the standard message form (RFC 5322): read, an answer read as one; compose, the call's arguments put together as one"},
+       "answer": {"enum": ["json", "bytes"],
+                  "description": "json (left out): the service's JSON answer, cut to keep, at most 1 MiB, through /request. bytes: the service's bytes as they are, streamed through /bytes and never through /request; a bytes call declares types and max_bytes and keeps nothing"},
+       "types": {"type": "array", "minItems": 1, "maxItems": 16, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z]+/[a-z0-9.+-]{1,64}$"},
+                 "description": "a bytes call: the only content types its answer may have (the type, no parameters); any other answer is failed and nothing is passed on"},
+       "max_bytes": {"type": "integer", "minimum": 1, "maximum": 536870912,
+                     "description": "a bytes call: the most bytes one answer may carry, counted while streaming, under the contract's ceiling of 512 MiB; past it the stream is cut"},
+       "bind": {"type": "object", "minProperties": 1, "maxProperties": 4, "propertyNames": {"$ref": "#/$defs/argname"},
+                "additionalProperties": {
+                 "type": "object", "required": ["call", "at"], "additionalProperties": false,
+                 "properties": {
+                  "call": {"$ref": "#/$defs/call", "description": "a JSON call of this connection, called first for the same person with the values of the args both calls declare"},
+                  "at": {"$ref": "#/$defs/path", "description": "where the argument's value must appear in that answer (a list is searched item by item); not found: refused, nothing more is sent"},
+                  "take": {"type": "object", "maxProperties": 4, "propertyNames": {"$ref": "#/$defs/argname"}, "additionalProperties": {"$ref": "#/$defs/path"},
+                           "description": "arguments filled from the same answer, from the item that matched (the deepest list item that at and the path share); a caller never sends them"}}},
+                "description": "arguments that must be found in another declared call's answer before this call is made: a caller names only what that answer names, never a value it guesses"}
+      },
+      "if": {"properties": {"stream": {"const": true}}, "required": ["stream"]},
+      "then": {"required": ["open"]},
+      "else": {"not": {"required": ["open"]}},
+      "dependentSchemas": {
+       "answer": {"if": {"properties": {"answer": {"const": "bytes"}}},
+                  "then": {"required": ["types", "max_bytes"], "not": {"anyOf": [{"required": ["keep"]}, {"required": ["form"]}, {"required": ["stream"]}, {"required": ["open"]}]}},
+                  "else": {"not": {"anyOf": [{"required": ["types"]}, {"required": ["max_bytes"]}, {"required": ["bind"]}]}}},
+       "types": {"required": ["answer"]}, "max_bytes": {"required": ["answer"]}, "bind": {"required": ["answer"]}
+      }
+     }
+    }
+   },
+   "allOf": [
+    {"if": {"required": ["credential"]},
+     "then": {"properties": {"auth": {"const": "person"},
+                             "calls": {"additionalProperties": {"properties": {"args": {"not": {"contains": {"const": "account"}}}}}}},
+              "not": {"anyOf": [{"required": ["key_header"]}, {"required": ["sign_in"]}]}}},
+    {"if": {"required": ["headers"]}, "then": {"properties": {"auth": {"const": "service"}}}}
+   ],
+   "description": "the body of a Connection node. The broker reads it from the core and runs it only when the core answers it vouched; the core never sends one in a request. `credential` (auth person only, with no key_header and no sign_in): the key is one of the person's own OAuth grants, kept under the opaque store name `provider` and named per request; `oauth2` says how such a grant is made (the client's name, whose pair the deployment keeps; two https endpoints; the scopes; extra authorize parameters, none the engine sets; and the one GET call of these calls, made with no arguments, whose answer names the grant's owner at `at`), and the deployment pins it"
+  }
+ }
+}

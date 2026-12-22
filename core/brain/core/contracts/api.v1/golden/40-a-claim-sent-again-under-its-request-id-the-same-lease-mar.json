@@ -1,0 +1,23 @@
+{
+ "face": "http",
+ "title": "a claim sent again under its request id: the same lease, marked replayed",
+ "door": "POST /v1/claim",
+ "request": {
+  "method": "POST",
+  "path": "/v1/claim",
+  "body": {
+   "queue": "01a204df-f37a-7cdc-a905-c68f5b68fe99",
+   "seconds": 60,
+   "request_id": "r-9a3b5c7d1e2f4a6b8c0d"
+  }
+ },
+ "status": 200,
+ "response": {
+  "item": "01a204df-f37b-7735-a978-0e41e4322e26",
+  "lease": "01a204df-f3b0-7e44-b051-7d2e9f6a0b32",
+  "until": "2026-12-01T09:01:00+00:00",
+  "body": "{\"kind\":\"Item\",\"name\":\"work\"}",
+  "rev": 1,
+  "replayed": true
+ }
+}

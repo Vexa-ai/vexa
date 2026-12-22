@@ -1,0 +1,229 @@
+{{- /* chart 0.2.17 · the core's broker.v1 signing key (sign-in): api.brokerSigningKeyRef.secret names an EXISTING Secret holding the
+       core's Ed25519 private key PEM under api.brokerSigningKeyRef.key (default broker-signing.pem). Set: that one key is mounted read-only
+       into brain-api ONLY, at /keys/broker-signing, and BRAIN_BROKER_SIGNING_KEY names the file. "" (default) = no env line, no mount.
+       It needs broker.enabled and broker.identity (the broker's request door, which checks the signature); a bad Secret or key name
+       stops the render. */ -}}
+{{- $pk := toString ((.Values.api.personKeysRef | default dict).secret | default "") }}
+{{- if and $pk (or (gt (len $pk) 253) (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$" $pk))) }}{{ fail "api.personKeysRef.secret: a Secret name (lower-case DNS name)" }}{{ end }}
+{{- $skv := .Values.api.brokerSigningKeyRef | default dict }}
+{{- $sk := toString ($skv.secret | default "") }}
+{{- $skKey := toString ($skv.key | default "broker-signing.pem") }}
+{{- if $sk }}
+{{- if or (gt (len $sk) 253) (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$" $sk)) }}{{ fail "api.brokerSigningKeyRef.secret: a Secret name (lower-case DNS name)" }}{{ end }}
+{{- if or (not (regexMatch "^[A-Za-z0-9._-]{1,253}$" $skKey)) (eq $skKey ".") (eq $skKey "..") }}{{ fail "api.brokerSigningKeyRef.key: a Secret key (letters, digits, . _ -)" }}{{ end }}
+{{- if not .Values.broker.enabled }}{{ fail "api.brokerSigningKeyRef: needs broker.enabled (the core signs its requests to brain-broker)" }}{{ end }}
+{{- if not .Values.broker.identity }}{{ fail "api.brokerSigningKeyRef: needs broker.identity (the broker's request door checks the signature)" }}{{ end }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "brain.fullname" . }}-api
+  labels:
+    {{- include "brain.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.api.replicas }}
+  strategy: {type: RollingUpdate, rollingUpdate: {maxUnavailable: 0, maxSurge: 1}}
+  selector: {matchLabels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}api}}
+  template:
+    metadata: {labels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}api}}
+    spec:
+      terminationGracePeriodSeconds: 20
+      {{- if .Values.priority.enabled }}
+      priorityClassName: {{ include "brain.priorityClass" . }}
+      {{- end }}
+      {{- include "brain.podCommon" . | nindent 6 }}
+      containers:
+      - name: api
+        image: {{ include "brain.image" . }}
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        args: [api]
+        {{- include "brain.secCtx" . | nindent 8 }}
+        ports: [{containerPort: {{ .Values.api.port }}, name: http}{{ if .Values.devMockSignin.enabled }}, {containerPort: {{ .Values.devMockSignin.webappPort }}, name: webapp}{{ else if .Values.webapp.enabled }}, {containerPort: {{ .Values.webapp.port }}, name: webapp}{{ end }}{{ if .Values.confirm.enabled }}, {containerPort: {{ .Values.confirm.port }}, name: confirm}{{ end }}]
+        env:
+        {{- with .Values.api.liveAgentPeople }}
+        {{- if not $.Values.migrate.firstAdmin }}{{ fail "live agents need the API worker" }}{{ end }}
+        {{- if not (regexMatch "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$" .) }}{{ fail "live agents need one person" }}{{ end }}
+        - {name: LIVE_AGENT_PEOPLE, value: {{ . | quote }}}
+        {{- end }}
+        - {name: API_PORT, value: "{{ .Values.api.port }}"}
+        {{- $pool := ternary .Values.pooler.apiPool .Values.api.pool (eq (include "brain.viaPooler" .) "true") }}
+        - {name: BRAIN_POOL_MIN, value: "{{ $pool.min }}"}
+        - {name: BRAIN_POOL_MAX, value: "{{ $pool.max }}"}
+        - {name: BRAIN_PUBKEY, value: /keys/pub/{{ .Values.secrets.signerPub.key }}}
+        {{- if $pk }}
+        - {name: BRAIN_PERSON_KEYS, value: /keys/persons}   # the person-key registry (core/api/doors.py): <person id>.pub files, public halves only
+        {{- end }}
+        {{- if not .Values.migrate.enabled }}{{ $_ := required "migrate.firstAdmin: with migrate off, brain-api is its only reader" .Values.migrate.firstAdmin }}{{ end }}
+        {{- with .Values.migrate.firstAdmin }}
+        - {name: BRAIN_OPERATOR, value: {{ . | quote }}}   # step 12: seed ids derive from the operator (core_key_id), so brain-api must know it
+        {{- end }}
+        {{- $e2eOwner := toString ((.Values.broker.e2e | default dict).owner | default "") }}
+        {{- if and .Values.broker.enabled $e2eOwner }}
+        - {name: BRAIN_TEST_E2E_PERSON, value: {{ $e2eOwner | quote }}}   # chart 0.2.33 · core test_e2e.py: whose press gets an end-to-end account (broker.e2e)
+        {{- end }}
+        - name: BRAIN_DSN
+          {{- if include "brain.viaPooler" . }}
+          valueFrom: {secretKeyRef: {name: {{ .Values.pooler.authSecret.name }}, key: {{ .Values.pooler.authSecret.dsnKey }}}}   # through brain-pooler
+          {{- else }}
+          valueFrom: {secretKeyRef: {name: {{ required "secrets.appDsn.name" .Values.secrets.appDsn.name }}, key: {{ .Values.secrets.appDsn.key }}}}
+          {{- end }}
+        {{- if include "brain.listenDirect" . }}
+        - name: BRAIN_LISTEN_DSN   # pool-leader B: the change listener and the worker's session lock on a direct connection (core/api/listen.py)
+          valueFrom: {secretKeyRef: {name: {{ required "secrets.appDsn.name" .Values.secrets.appDsn.name }}, key: {{ .Values.secrets.appDsn.key }}}}
+        - {name: BRAIN_LISTEN_SSLROOTCERT, value: /keys/dbca/{{ .Values.secrets.dbCa.key }}}
+        {{- end }}
+        {{- include "brain.apiDbTlsEnv" . | nindent 8 }}
+        {{- if .Values.secrets.cursorKey.name }}
+        - name: BRAIN_CURSOR_KEY
+          valueFrom: {secretKeyRef: {name: {{ .Values.secrets.cursorKey.name }}, key: {{ .Values.secrets.cursorKey.key }}}}
+        {{- end }}
+        {{- with .Values.api.panelOrigin }}
+        - {name: PANEL_ORIGIN, value: {{ . | quote }}}
+        {{- end }}
+        {{- with .Values.api.mcpSsePollS }}
+        {{- if not (regexMatch "^[1-9][0-9]{0,3}$" (toString .)) }}{{ fail "api.mcpSsePollS: whole seconds, 1-9999" }}{{ end }}
+        - {name: MCP_SSE_POLL_S, value: {{ . | toString | quote }}}   # seconds between tool-list rebuilds per open GET /mcp stream (core/api/mcp.py sse)
+        {{- end }}
+        {{- with .Values.api.panelConnectSrc }}
+        {{- if not (regexMatch "^wss://[a-z0-9.-]+(:[0-9]{1,5})?( wss://[a-z0-9.-]+(:[0-9]{1,5})?)*$" (toString .)) }}{{ fail "api.panelConnectSrc: space-separated wss://<host>[:port] origins, nothing else" }}{{ end }}
+        - {name: BRAIN_PANEL_CONNECT_SRC, value: {{ . | quote }}}   # chart 0.2.20: extra connect-src origins of the panel page (core/api/server.py PANEL_CONNECT_SRC)
+        {{- end }}
+        {{- with .Values.api.deleteDelaySeconds }}
+        {{- $d := ternary (toString (int64 .)) (toString .) (kindIs "float64" .) }}   {{- /* an unquoted YAML number arrives as a float; 1000000 and up would print as 1e+06 */}}
+        {{- if or (not (regexMatch "^[1-9][0-9]{4,6}$" $d)) (and (kindIs "float64" .) (ne (float64 (int64 .)) .)) (lt (int64 $d) 86400) (gt (int64 $d) 7776000) }}{{ fail "api.deleteDelaySeconds: whole seconds, 86400-7776000" }}{{ end }}
+        - {name: BRAIN_DELETE_DELAY_SECONDS, value: {{ $d | quote }}}   # chart 0.2.34 · core own_delete.py: a confirmed Delete runs this long after (the code's default: 7 days)
+        {{- end }}
+        {{- with .Values.api.fastDeleteMarker }}
+        {{- if not (regexMatch "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" (toString .)) }}{{ fail "api.fastDeleteMarker: one Person id (a lower-case uuid)" }}{{ end }}
+        - {name: BRAIN_FAST_DELETE_MARKER, value: {{ . | quote }}}   # chart 0.2.34 · core own_delete.py: the one Person whose own record marks the persons whose Delete runs within seconds
+        {{- end }}
+        {{- with .Values.broker.identity }}
+        - {name: BRAIN_BROKER_IDENTITY, value: {{ . | quote }}}   # chart 0.2.26: the broker's identity for the core when the core setting broker_identity is unset (connections.broker_identity)
+        {{- end }}
+        {{- if .Values.googleSignin.enabled }}
+        {{- $g := .Values.googleSignin }}
+        {{- if not (hasPrefix "https://" (toString .Values.api.panelOrigin)) }}{{ fail "googleSignin: api.panelOrigin must be this site's https origin" }}{{ end }}
+        {{- if .Values.devMockSignin.enabled }}{{ fail "googleSignin and devMockSignin never together" }}{{ end }}
+        - {name: BRAIN_GOOGLE_CLIENT_ID, value: {{ required "googleSignin.clientId" $g.clientId | quote }}}
+        - {name: BRAIN_GOOGLE_ALLOW, value: {{ required "googleSignin.allow" $g.allow | quote }}}
+        - {name: BRAIN_GOOGLE_HD, value: {{ required "googleSignin.hd" $g.hd | quote }}}
+        {{- with $g.operator }}
+        - {name: BRAIN_GOOGLE_OPERATOR, value: {{ . | quote }}}
+        {{- end }}
+        - {name: BRAIN_GOOGLE_SECRET_FILE, value: /keys/google/{{ $g.clientSecret.key }}}
+        - {name: BRAIN_SESSION_KEY_FILE, value: /keys/session/{{ $g.sessionKey.key }}}
+        - {name: BRAIN_SESSION_EPOCH, value: {{ required "googleSignin.epoch: one value per release (Argo renders Release.Revision as 1)" $g.epoch | quote }}}
+        - {name: BRAIN_SESSION_SECONDS, value: {{ $g.sessionSeconds | quote }}}
+        {{- with $g.open }}
+        {{- if not (has (toString .) (list "0" "invited" "1")) }}{{ fail "googleSignin.open: \"0\", \"invited\" or \"1\"" }}{{ end }}
+        - {name: BRAIN_OPEN_SIGNIN, value: {{ . | toString | quote }}}   # core/api/signin.py configure: open sign-in mode (off by default)
+        {{- end }}
+        {{- end }}
+        {{- if .Values.broker.enabled }}
+        # the core stands in for the signed-in person at the broker (core/api/connections.py): its human and sensors keys only
+        - {name: BRAIN_BROKER, value: "http://{{ include "brain.fullname" . }}-broker:8100"}
+        - {name: BRAIN_BROKER_HUMAN_KEY_FILE, value: /keys/broker/human.key}
+        - {name: BRAIN_BROKER_SENSORS_KEY_FILE, value: /keys/broker/sensors.key}
+        # the core's own broker.v1 requests (core/api/worker.py signed: POST <BRAIN_BROKER_URL>/request, signed with the key file in
+        # BRAIN_BROKER_SIGNING_KEY; without it the core answers "no broker signing key")
+        - {name: BRAIN_BROKER_URL, value: "http://{{ include "brain.fullname" . }}-broker:8100"}
+        {{- end }}
+        {{- if $sk }}
+        - {name: BRAIN_BROKER_SIGNING_KEY, value: /keys/broker-signing/{{ $skKey }}}   # the core's Ed25519 private key (PEM), brain-api only
+        {{- end }}
+        {{- if .Values.devMockSignin.enabled }}
+        - {name: DEV_MOCK_SIGNIN, value: "1"}
+        - {name: BRAIN_SIGNER_KEY, value: /keys/dev/{{ .Values.devMockSignin.signerKey.key | default "signer.key" }}}
+        - {name: WEBAPP_PORT, value: "{{ .Values.devMockSignin.webappPort }}"}
+        # STAND ONLY: the fake Stripe stand-in (billing/) calls this same pod's API as the operator
+        - {name: BRAIN_API, value: "http://127.0.0.1:{{ .Values.api.port }}"}
+        {{- with .Values.devMockSignin.webappOrigin }}
+        - {name: WEBAPP_ORIGIN, value: {{ . | quote }}}
+        {{- end }}
+        {{- end }}
+        {{- if and .Values.webapp.enabled (not .Values.devMockSignin.enabled) }}
+        {{- if not (regexMatch "^https://[a-z0-9.-]+$" (toString .Values.webapp.origin)) }}{{ fail "webapp.origin: https://<host>" }}{{ end }}
+        {{- if not (hasPrefix "https://" (toString .Values.api.panelOrigin)) }}{{ fail "webapp: api.panelOrigin must be the panel's https origin" }}{{ end }}
+        - {name: WEBAPP_PORT, value: "{{ .Values.webapp.port }}"}
+        - {name: WEBAPP_ORIGIN, value: {{ .Values.webapp.origin | quote }}}
+        {{- end }}
+        {{- if .Values.confirm.enabled }}
+        {{- $c := .Values.confirm }}
+        {{- if not .Values.googleSignin.enabled }}{{ fail "confirm: needs googleSignin (the press is the person's own Google sign-in)" }}{{ end }}
+        {{- if .Values.devMockSignin.enabled }}{{ fail "confirm and devMockSignin never together" }}{{ end }}
+        {{- if not (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$" (toString $c.host)) }}{{ fail "confirm.host: one lowercase DNS name" }}{{ end }}
+        {{- if eq (toString $c.host) (toString .Values.edge.host) }}{{ fail "confirm.host: its own host, not edge.host" }}{{ end }}
+        {{- if or (eq (int $c.port) (int .Values.api.port)) (eq (int $c.port) (int .Values.webapp.port)) }}{{ fail "confirm.port: its own port" }}{{ end }}
+        {{- if eq (toString $c.sessionKey.name) (toString .Values.googleSignin.sessionKey.name) }}{{ fail "confirm.sessionKey: its own Secret, not the main origin's session key" }}{{ end }}
+        - {name: CONFIRM_ORIGIN, value: {{ printf "https://%s" $c.host | quote }}}
+        - {name: CONFIRM_PORT, value: "{{ $c.port }}"}
+        - {name: CONFIRM_SESSION_KEY_FILE, value: /keys/confirm/{{ $c.sessionKey.key }}}
+        {{- end }}
+        # a pod stops getting traffic before it stops serving: the endpoint is removed, then the process gets SIGTERM
+        lifecycle: {preStop: {exec: {command: [python, -c, "import time; time.sleep(5)"]}}}
+        livenessProbe: {httpGet: {path: /healthz, port: http}, periodSeconds: 10, failureThreshold: 3}
+        readinessProbe: {httpGet: {path: /readyz, port: http}, periodSeconds: 3, failureThreshold: 2}
+        resources: {{- toYaml .Values.api.resources | nindent 10 }}
+        volumeMounts:
+        - {name: pub, mountPath: /keys/pub, readOnly: true}
+        {{- if $pk }}
+        - {name: persons, mountPath: /keys/persons, readOnly: true}
+        {{- end }}
+        {{- include "brain.apiDbTlsMount" . | nindent 8 }}
+        {{- if .Values.googleSignin.enabled }}
+        - {name: google, mountPath: /keys/google, readOnly: true}
+        - {name: session, mountPath: /keys/session, readOnly: true}
+        {{- end }}
+        {{- if .Values.broker.enabled }}
+        - {name: broker, mountPath: /keys/broker, readOnly: true}
+        {{- end }}
+        {{- if $sk }}
+        - {name: broker-signing, mountPath: /keys/broker-signing, readOnly: true}
+        {{- end }}
+        {{- if .Values.confirm.enabled }}
+        - {name: confirm, mountPath: /keys/confirm, readOnly: true}
+        {{- end }}
+        {{- if .Values.devMockSignin.enabled }}
+        - {name: dev, mountPath: /keys/dev, readOnly: true}
+        {{- end }}
+      volumes:
+      - {name: pub, secret: {secretName: {{ required "secrets.signerPub.name" .Values.secrets.signerPub.name }}}}
+      {{- if $pk }}
+      - {name: persons, secret: {secretName: {{ $pk | quote }}}}
+      {{- end }}
+      {{- include "brain.apiDbTlsVolume" . | nindent 6 }}
+      {{- if .Values.googleSignin.enabled }}
+      - {name: google, secret: {secretName: {{ required "googleSignin.clientSecret.name" .Values.googleSignin.clientSecret.name }}}}
+      - {name: session, secret: {secretName: {{ required "googleSignin.sessionKey.name" .Values.googleSignin.sessionKey.name }}}}
+      {{- end }}
+      {{- if .Values.broker.enabled }}
+      - {name: broker, secret: {secretName: {{ required "broker.keysSecretName" .Values.broker.keysSecretName | quote }}, items: [{key: human.key, path: human.key}, {key: sensors.key, path: sensors.key}]}}
+      {{- end }}
+      {{- if $sk }}
+      - {name: broker-signing, secret: {secretName: {{ $sk | quote }}, items: [{key: {{ $skKey | quote }}, path: {{ $skKey | quote }}}]}}
+      {{- end }}
+      {{- if .Values.confirm.enabled }}
+      - {name: confirm, secret: {secretName: {{ required "confirm.sessionKey.name" .Values.confirm.sessionKey.name }}, items: [{key: {{ .Values.confirm.sessionKey.key }}, path: {{ .Values.confirm.sessionKey.key }}}]}}
+      {{- end }}
+      {{- if .Values.devMockSignin.enabled }}
+      - {name: dev, secret: {secretName: {{ required "devMockSignin.signerKey.name" .Values.devMockSignin.signerKey.name }}}}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "brain.fullname" . }}-api
+  labels:
+    {{- include "brain.labels" . | nindent 4 }}
+spec:
+  selector: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}api}
+  ports:
+  - {name: http, port: {{ .Values.api.port }}, targetPort: http}
+  {{- if .Values.devMockSignin.enabled }}
+  - {name: webapp, port: {{ .Values.devMockSignin.webappPort }}, targetPort: webapp}
+  {{- else if .Values.webapp.enabled }}
+  - {name: webapp, port: {{ .Values.webapp.port }}, targetPort: webapp}
+  {{- end }}
+  {{- if .Values.confirm.enabled }}
+  - {name: confirm, port: {{ .Values.confirm.port }}, targetPort: confirm}
+  {{- end }}

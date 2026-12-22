@@ -1,0 +1,212 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://vexa.ai/schemas/brain-edge.v1",
+ "title": "brain-edge.v1",
+ "description": "The brain's own front door: one public hostname, its own TLS and certificate store, its own cloud load balancer, forwarding ONLY the listed doors to the brain core's one door (brain-api, schema step 18). An allow list: a request target that is not an absolute path is refused 400 first, the refused paths 404, the allowed doors forwarded, anything else 404, all at the edge. No authentication of its own: the core's bearer check (one Ed25519 key) is the only identity check. No rate limit.",
+ "$defs": {
+  "Rule": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "path",
+    "doors"
+   ],
+   "properties": {
+    "path": {
+     "type": "string",
+     "pattern": "^(/|\\^/)"
+    },
+    "doors": {
+     "type": "string"
+    }
+   }
+  },
+  "Edge": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "host",
+    "upstream",
+    "tls",
+    "order",
+    "allow",
+    "refuse",
+    "not_passed",
+    "open_without_a_token",
+    "limits",
+    "rate_limit",
+    "access_log",
+    "touches"
+   ],
+   "properties": {
+    "host": {
+     "const": "brain.vexa.ai"
+    },
+    "upstream": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "service",
+      "port"
+     ],
+     "properties": {
+      "service": {
+       "const": "brain-api.vexa-production.svc.cluster.local"
+      },
+      "port": {
+       "const": 8080
+      }
+     }
+    },
+    "tls": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "terminates",
+      "issuer",
+      "store",
+      "http",
+      "protocols",
+      "host_must_match_sni",
+      "hsts"
+     ],
+     "properties": {
+      "terminates": {
+       "type": "string"
+      },
+      "issuer": {
+       "type": "string"
+      },
+      "store": {
+       "type": "string"
+      },
+      "http": {
+       "type": "string"
+      },
+      "protocols": {
+       "type": "string"
+      },
+      "host_must_match_sni": {
+       "type": "string"
+      },
+      "hsts": {
+       "type": "string"
+      }
+     }
+    },
+    "order": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "minItems": 4,
+     "maxItems": 4
+    },
+    "allow": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/Rule"
+     },
+     "minItems": 1
+    },
+    "refuse": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/Rule"
+     },
+     "minItems": 1
+    },
+    "not_passed": {
+     "type": "string"
+    },
+    "open_without_a_token": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "limits": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "max_request_body",
+      "response_header_timeout",
+      "read_header_timeout",
+      "idle_timeout",
+      "streams"
+     ],
+     "properties": {
+      "max_request_body": {
+       "const": "4MB"
+      },
+      "response_header_timeout": {
+       "const": "60s"
+      },
+      "read_header_timeout": {
+       "const": "10s"
+      },
+      "idle_timeout": {
+       "const": "5m"
+      },
+      "streams": {
+       "type": "string"
+      }
+     }
+    },
+    "rate_limit": {
+     "const": null
+    },
+    "access_log": {
+     "type": "string"
+    },
+    "touches": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "Case": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "method",
+    "target",
+    "expect",
+    "why"
+   ],
+   "properties": {
+    "method": {
+     "enum": [
+      "GET",
+      "POST",
+      "PUT",
+      "DELETE",
+      "OPTIONS",
+      "CONNECT"
+     ]
+    },
+    "target": {
+     "type": "string",
+     "minLength": 1
+    },
+    "host": {
+     "type": "string"
+    },
+    "expect": {
+     "enum": [
+      "brain",
+      "edge-400",
+      "edge-404",
+      "edge-421"
+     ]
+    },
+    "why": {
+     "type": "string",
+     "minLength": 3
+    }
+   }
+  }
+ }
+}

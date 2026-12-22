@@ -1,0 +1,21 @@
+{
+ "face": "http",
+ "title": "Ben does the same",
+ "door": "POST /v1/node",
+ "request": {
+  "method": "POST",
+  "path": "/v1/node",
+  "body": {
+   "id": "31a41e5d-3a8b-4b2a-af3d-3a2497bc7ab3",
+   "body": {
+    "kind": "Person",
+    "name": "Ben Example"
+   }
+  }
+ },
+ "status": 201,
+ "response": {
+  "id": "31a41e5d-3a8b-4b2a-af3d-3a2497bc7ab3",
+  "rev": 1
+ }
+}

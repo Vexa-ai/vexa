@@ -1,0 +1,80 @@
+{
+ "title": "a Microsoft authorize address on a tenant host outside the allow-list",
+ "schema": "broker.schema.json#/$defs/connection",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Connection",
+  "name": "outlook-mail",
+  "host": "graph.microsoft.com",
+  "auth": "person",
+  "credential": {
+   "provider": "outlook_mail",
+   "oauth2": {
+    "client": "microsoft",
+    "authorize": "https://login.example.com/common/oauth2/v2.0/authorize",
+    "token": "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+    "scopes": [
+     "https://graph.microsoft.com/Mail.ReadWrite",
+     "https://graph.microsoft.com/User.Read",
+     "offline_access"
+    ],
+    "params": {
+     "prompt": "select_account"
+    },
+    "account": {
+     "call": "me",
+     "at": "id"
+    }
+   }
+  },
+  "grant_days": 365,
+  "calls": {
+   "me": {
+    "method": "GET",
+    "path": "/v1.0/me",
+    "args": [],
+    "money": false,
+    "keep": [
+     "id",
+     "mail"
+    ]
+   },
+   "mail.messages": {
+    "method": "GET",
+    "path": "/v1.0/me/messages",
+    "args": [],
+    "money": false,
+    "keep": [
+     "value.id",
+     "value.subject",
+     "value.conversationId"
+    ]
+   },
+   "mail.drafts.create": {
+    "method": "POST",
+    "path": "/v1.0/me/messages",
+    "args": [
+     "subject",
+     "body.content",
+     "toRecipients"
+    ],
+    "money": false,
+    "keep": [
+     "id",
+     "conversationId"
+    ]
+   },
+   "mail.reply.draft": {
+    "method": "POST",
+    "path": "/v1.0/me/messages/{id}/createReply",
+    "args": [
+     "id"
+    ],
+    "money": false,
+    "keep": [
+     "id"
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,12 @@
+{
+ "title": "failed, never kept: send the same request_id again after retry_after",
+ "schema": "broker.schema.json#/$defs/answer",
+ "verdict": "accept",
+ "value": {
+  "v": 1,
+  "request_id": "66666666-6666-4666-8666-666666666666",
+  "status": "failed",
+  "reason": "google answered 503",
+  "retry_after": 30
+ }
+}

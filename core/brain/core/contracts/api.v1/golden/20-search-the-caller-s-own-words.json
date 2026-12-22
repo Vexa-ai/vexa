@@ -1,0 +1,21 @@
+{
+ "face": "http",
+ "title": "search the caller's own words",
+ "door": "GET /v1/search",
+ "request": {
+  "method": "GET",
+  "path": "/v1/search?q=edited&lim=5",
+  "body": null
+ },
+ "status": 200,
+ "response": {
+  "q": "edited",
+  "results": [
+   {
+    "id": "01a26adf-c2e8-7382-b170-97180e5c6c07",
+    "body": "{\"kind\":\"Note\",\"title\":\"first, edited\"}",
+    "owned_by": null
+   }
+  ]
+ }
+}

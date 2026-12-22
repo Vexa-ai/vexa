@@ -1,0 +1,175 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:brain:contract:mapping.v1",
+ "title": "mapping.v1 · how an outside answer becomes facts",
+ "description": "The body of a Mapping node, and the fact it writes. A mapping is data: copied paths and a fixed list of converters. It never computes and never guesses a missing value. By default what it maps lands as facts, the newest fact being the current value; 12 Dec 2026, back-compatible: with write fields (13 Dec 2026: whichever step applies it, automation.v1), it sets the node's own fields instead, per field rules once and newer.",
+ "type": "object",
+ "$ref": "#/$defs/mapping",
+ "$defs": {
+  "uuid": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
+  "seed": {"type": "string", "pattern": "^@seed:[a-z0-9][a-z0-9:_.-]{0,127}$"},
+  "fieldname": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"},
+  "kindname": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"},
+  "seg": {"type": "string", "pattern": "^[A-Za-z_$][A-Za-z0-9_$-]{0,63}$"},
+  "op_tree": {"type": "object", "required": ["op", "args"], "additionalProperties": false, "properties": {"op": {"type": "string"}, "args": {"type": "array", "items": {"$ref": "#/$defs/oparg"}}}, "anyOf": [{"properties": {"op": {"enum": ["abs", "avg", "compact", "count", "count_distinct", "dec", "dec_int", "email_domain", "epoch", "first", "flatten", "is_null", "keys", "last", "len", "lower", "max_of", "min_of", "not", "now_plus", "reverse", "sort", "sum", "time_of", "to_bool", "to_int", "to_text", "trim", "type_of", "unique", "upper", "url_host", "var"]}, "args": {"minItems": 1, "maxItems": 1}}}, {"properties": {"op": {"enum": ["coalesce", "concat", "list"]}, "args": {"minItems": 1, "maxItems": 63}}}, {"properties": {"op": {"enum": ["at", "contains", "count_by", "dec_cmp", "dec_round", "dec_sub", "div", "ends_with", "eq", "ge", "group_count", "gt", "has", "in", "index_of", "join", "latest_by", "le", "lt", "max_by", "min_by", "mod", "ne", "null_if", "pluck", "split", "starts_with", "sub", "sum_by", "time_add", "time_add_months", "time_diff", "time_part", "time_trunc"]}, "args": {"minItems": 2, "maxItems": 2}}}, {"properties": {"op": {"enum": ["slice"]}, "args": {"minItems": 2, "maxItems": 3}}}, {"properties": {"op": {"enum": ["add", "and", "dec_add", "dec_mul", "max", "merge", "min", "mul", "or"]}, "args": {"minItems": 2, "maxItems": 63}}}, {"properties": {"op": {"enum": ["all", "any", "clamp", "dec_div", "filter", "if", "let", "map", "pad_left", "replace", "sort_by"]}, "args": {"minItems": 3, "maxItems": 3}}}, {"properties": {"op": {"enum": ["case"]}, "args": {"minItems": 3, "maxItems": 63}}}, {"properties": {"op": {"const": "field"}, "args": {"minItems": 2, "maxItems": 2, "prefixItems": [true, {"type": "string", "pattern": "^[A-Za-z_$][A-Za-z0-9_$-]{0,63}(\\.[A-Za-z_$][A-Za-z0-9_$-]{0,63}){0,7}$"}]}}}, {"properties": {"op": {"const": "get"}, "args": {"minItems": 1, "maxItems": 1, "items": {"$ref": "#/$defs/path"}}}}], "description": "an op tree (14 Dec 2026, back-compatible): the fixed op set of automation.v1's $defs/op_tree over one item; get's one arg is a path inside the item; any other arg is an op, a literal (a string of at most 120, a number, a bool or null) or a list of at most 64 literals. At most 64 nodes and 8 ops deep, always (the code checks those two). Absent: the field is not written; then the field's converter, if `as` names one"},
+  "oparg": {"anyOf": [{"$ref": "#/$defs/op_tree"}, {"anyOf": [{"type": "string", "maxLength": 120}, {"type": ["number", "boolean", "null"]}]}, {"type": "array", "maxItems": 64, "items": {"anyOf": [{"type": "string", "maxLength": 120}, {"type": ["number", "boolean", "null"]}]}}]},
+  "path": {
+   "type": "string",
+   "pattern": "^[A-Za-z_$][A-Za-z0-9_$-]{0,63}(\\.[A-Za-z_$][A-Za-z0-9_$-]{0,63}){0,7}$",
+   "description": "dotted names inside one item (or the answer's root for `cursor`); no index, no filter, no wildcard"
+  },
+  "each": {
+   "type": "string",
+   "pattern": "^(([A-Za-z_$][A-Za-z0-9_$-]{0,63}\\.){0,7}[A-Za-z_$][A-Za-z0-9_$-]{0,63})?\\[\\*\\]$",
+   "description": "where the items are: a dotted path ending in [*], or a bare [*] when the answer's root is the array; the only place [*] may appear. Without `each` the answer's root is one item"
+  },
+  "converter": {"enum": ["string", "int", "time", "bool", "url", "self_status", "link", "link_word", "int_list"],
+                "description": "string: any scalar as text; int: a whole JSON number or a decimal-digit string; time: an RFC 3339 string, kept in UTC; bool: true/false only; url: the first https link in a text (30 Nov 2026); self_status: a list of attendees -> the responseStatus (accepted, tentative, declined, needsAction) of the one entry with self true (cal.2, 1 Dec 2026); link: the first https link, in the strings under the path (a text, or a list's or object's values, in order), that an entry of the mapping's `links` names: its host is `host` (or, with `sub`, any host under it) and its path starts with `path`; no pattern language (2 Dec 2026); link_word: that entry's `word`; int_list: a list of at most 64 whole numbers, each as int reads it (12 Dec 2026). Anything that does not convert is left out and named in `skipped`"},
+
+  "mapping": {
+   "type": "object",
+   "required": ["kind", "key", "node", "fields"],
+   "additionalProperties": false,
+   "dependentRequired": {"next": ["each"]},
+   "dependentSchemas": {"next": {"not": {"required": ["cursor"]}},
+                        "rules": {"required": ["write"], "properties": {"write": {"const": "fields"}}},
+                        "nodes": {"properties": {"node": {"required": ["key"]}}}},
+   "properties": {
+    "kind": {"const": "Mapping"},
+    "name": {"type": "string", "maxLength": 120},
+    "each": {"$ref": "#/$defs/each"},
+    "key": {"$ref": "#/$defs/path", "description": "the item's outside id; an item without it is skipped"},
+    "cursor": {"$ref": "#/$defs/path", "description": "a path in the answer's root kept as a cursor fact on the automation and sent back as {\"copy\": \"cursor\"} in the next request"},
+    "node": {
+     "type": "object", "required": ["in", "kind", "match"], "additionalProperties": false,
+     "properties": {
+      "in": {"anyOf": [{"$ref": "#/$defs/uuid"}, {"$ref": "#/$defs/seed"}, {"$ref": "#/$defs/account"}], "description": "the collection the nodes live in; 12 Dec 2026: or an account target, as create's `in` takes it (automation.v1 rule 23)"},
+      "key": {"type": "object", "required": ["space", "prefix"], "additionalProperties": false,
+              "properties": {"space": {"anyOf": [{"$ref": "#/$defs/uuid"}, {"$ref": "#/$defs/seed"}]}, "prefix": {"$ref": "#/$defs/fieldname"}},
+              "description": "12 Dec 2026: the node at core_space_key_id(space, <prefix>:<item key>), as a keyed create makes it (automation.v1 rule 19), in place of <connection>:<match>:<key>"},
+      "kind": {"$ref": "#/$defs/kindname"},
+      "match": {"$ref": "#/$defs/fieldname", "description": "the body field holding the outside id; the node is created, or found again, at core_key_id(<connection>:<match>:<key>) as the automation's identity, with body {kind, <match>: key}"}
+     }
+    },
+    "fields": {
+     "type": "object", "minProperties": 1, "maxProperties": 32,
+     "propertyNames": {"allOf": [{"$ref": "#/$defs/fieldname"}, {"not": {"enum": ["kind", "source", "request_id", "mapping", "skipped"]}}]},
+     "additionalProperties": {"anyOf": [{"$ref": "#/$defs/path"}, {"$ref": "#/$defs/op_tree"}, {"type": "object", "required": ["value"], "additionalProperties": false, "properties": {"value": {"anyOf": [{"type": "string", "maxLength": 120}, {"type": ["number", "boolean", "null"]}]}}, "$comment": "13 Dec 2026: a field's literal value, as it is (through the field's converter, if `as` names one): a string of at most 120, a number, a bool, or null (null writes nothing); no object, list, template or formula"}]}
+    },
+    "links": {
+     "type": "array", "minItems": 1, "maxItems": 32,
+     "items": {"type": "object", "required": ["host", "path", "word"], "additionalProperties": false,
+               "properties": {"host": {"type": "string", "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?){1,8}$"},
+                              "path": {"type": "string", "pattern": "^/[A-Za-z0-9._~/-]{0,99}$"},
+                              "word": {"$ref": "#/$defs/fieldname"},
+                              "sub": {"type": "boolean"}}}
+    },
+    "as": {
+     "type": "object", "maxProperties": 32,
+     "propertyNames": {"$ref": "#/$defs/fieldname"},
+     "additionalProperties": {"$ref": "#/$defs/converter"},
+     "description": "a converter per field; a field without one is kept as the JSON scalar it is (an object or array is skipped)"
+    },
+    "per_person": {"const": true,
+                   "description": "rows are per person: the node is at <connection>:<match>:<person>:<key>, and the mapped fact's fields carry `person` (who the request ran as) and `on` (the node the request ran on), written by the worker, never from the answer; a mapping may not name a field person or on. R23 lets a create copy that one field (30 Nov 2026)"},
+    "carry": {"type": "array", "minItems": 1, "maxItems": 4, "uniqueItems": true, "items": {"$ref": "#/$defs/fieldname"},
+              "description": "per_person only: arguments of the request itself (as the automation sent them) the worker copies into each row's fields, e.g. which key holder a list was read for (30 Nov 2026)"},
+    "write": {"enum": ["facts", "fields"],
+              "description": "12 Dec 2026 (13 Dec 2026: whatever step applies the mapping): facts (the default) writes today's mapped fact per item; fields edits the node's own body, one edit per item at the revision read (a 409 is tried once more on a fresh read, then refused); a null or missing value writes no field and refuses nothing; kind and the match field are never set"},
+    "rules": {"type": "object", "minProperties": 1, "maxProperties": 32,
+              "propertyNames": {"$ref": "#/$defs/fieldname"},
+              "additionalProperties": {"oneOf": [
+               {"type": "object", "required": ["once"], "additionalProperties": false, "properties": {"once": {"const": true}},
+                "description": "the field is written only while the node holds none; a held value skips the field, never refused"},
+               {"type": "object", "required": ["newer", "at"], "additionalProperties": false,
+                "properties": {"newer": {"allOf": [{"$ref": "#/$defs/fieldname"}, {"not": {"const": "kind"}}]}, "at": {"$ref": "#/$defs/path"}},
+                "description": "the field, and its guard field `newer` set to the time at `at` (a path in the item, read by the time converter), are written only when that time is later than the guard holds; equal or older skips the field (skipped_older), never refused. The guard is a field the mapping does not map, never kind or the match field (the checker's)"}]},
+              "description": "12 Dec 2026, only with write fields: per-field write rules; each key names a field of fields (the checker's)"},
+    "nodes": {"type": "array", "not": {"maxItems": 0}, "maxItems": 2,
+              "items": {"type": "object", "required": ["key", "target", "kind", "fields"], "additionalProperties": false,
+                        "properties": {
+                         "key": {"type": "object", "required": ["prefix"], "additionalProperties": false,
+                                 "properties": {"prefix": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"}}},
+                         "target": {},
+                         "kind": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"},
+                         "fields": {"type": "object", "not": {"maxProperties": 0}, "maxProperties": 32},
+                         "about": {"type": "object", "required": ["key", "space", "prefix"], "additionalProperties": false,
+                                   "properties": {"key": {}, "space": {}, "prefix": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"}}}}},
+              "$comment": "19 Dec 2026, back-compatible: 1 to 2 extra nodes per item, with node.key. Each is at core_space_key_id(node.key.space, <prefix>:<the item's key>), its prefix its own (not node.key's nor another's), filed in target as node.in is (target: the forms of node.in), of kind, with its own fields (the grammar of fields), written only to it whatever write says; about: automation.v1's keyed target {key, space, prefix} (no hop), read as run_as with answer the item, linked to when run_as sees it, else skipped and counted. target, fields, about's key and space and the prefixes are checked in full by the checker (automations_mapping.mp_nodes). README: nodes"},
+    "max_items": {"type": "integer", "minimum": 1,
+                  "description": "items past this in one answer are not written; the answer fact says how many were"},
+    "next": {"oneOf": [
+     {"type": "object", "required": ["more", "offset"], "additionalProperties": false,
+      "properties": {
+       "more": {"$ref": "#/$defs/path"},
+       "offset": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,63}$"},
+       "limit": {"type": "integer", "minimum": 1},
+       "resume": {"const": true}
+      }},
+     {"type": "object", "required": ["token", "arg"], "additionalProperties": false,
+      "description": "cal.2 (1 Dec 2026): page tokens: each piece sends the previous answer's token (at path token) in argument arg; the last piece names none",
+      "properties": {
+       "token": {"$ref": "#/$defs/path"},
+       "arg": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,63}$"},
+       "limit": {"type": "integer", "minimum": 1},
+       "resume": {"const": true}
+      }},
+     {"type": "object", "required": ["last", "arg"], "additionalProperties": false,
+      "description": "14 Dec 2026: keyset: each piece sends the previous piece's last item's value (at path last, inside the item) in argument arg, the order fixed in the call; another piece follows while the piece carried items and, when more is named, the answer's root has there neither null, false nor an empty text",
+      "properties": {
+       "last": {"$ref": "#/$defs/path"},
+       "arg": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,63}$"},
+       "more": {"$ref": "#/$defs/path"},
+       "limit": {"type": "integer", "minimum": 1},
+       "resume": {"const": true}
+      }},
+     {"type": "object", "required": ["cursor", "arg"], "additionalProperties": false, "dependentRequired": {"keep": ["resume"]},
+      "description": "15 Dec 2026: the next piece's argument as an op tree over this piece: a get reads answer (this piece), items (its each list) or cursor (the text this piece was sent, absent on the first), each alone or with a path. A text of 1 to 2048 characters or a whole number goes on; null, false or an empty text ends the list; anything else, or a tree that does not compute, is refused, and so is a cursor equal to the one sent. as int: sent as a whole number. keep (with resume): what is kept at the end of the list. No clock in either",
+      "properties": {
+       "cursor": {"$ref": "#/$defs/op_tree"},
+       "arg": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,63}$"},
+       "as": {"const": "int"},
+       "keep": {"$ref": "#/$defs/op_tree"},
+       "limit": {"type": "integer", "minimum": 1},
+       "resume": {"const": true}
+      }}
+    ]}
+   }
+  },
+
+  "account": {
+   "type": "object", "required": ["account", "of", "grant"], "additionalProperties": false,
+   "properties": {"account": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$"},
+                  "of": {"anyOf": [{"type": "object", "required": ["copy"], "additionalProperties": false,
+                                    "properties": {"copy": {"type": "string", "pattern": "^(record|prev|fact|answer|failure|trigger)(\\.[A-Za-z_][A-Za-z0-9_]{0,63}){1,6}$"}}},
+                                   {"type": "object", "required": ["key", "space", "prefix", "via", "by"], "additionalProperties": false,
+                                    "properties": {"key": {}, "space": {}, "prefix": {"$ref": "#/$defs/fieldname"}, "via": {"$ref": "#/$defs/fieldname"}, "by": {"$ref": "#/$defs/uuid"}}}]},
+                  "grant": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"}},
+   "$comment": "automation.v1's account target (rule 23), as create's `in` takes it; `of` is checked in full by the checker (automations._account)"
+  },
+
+  "mapped": {
+   "type": "object",
+   "required": ["kind", "mapping", "request_id", "fields"],
+   "additionalProperties": false,
+   "properties": {
+    "kind": {"const": "mapped"},
+    "mapping": {"$ref": "#/$defs/uuid"},
+    "request_id": {"$ref": "#/$defs/uuid"},
+    "fields": {"type": "object", "maxProperties": 32, "propertyNames": {"$ref": "#/$defs/fieldname"},
+               "additionalProperties": {"type": ["string", "integer", "number", "boolean"]}},
+    "skipped": {"type": "array", "maxItems": 32, "items": {"$ref": "#/$defs/fieldname"}, "description": "fields whose path was present but did not convert"}
+   },
+   "description": "the one fact written per item on its node, source broker:<connection>. A missing path writes no field; it is never filled."
+  },
+  "cursor_fact": {
+   "type": "object", "required": ["kind", "mapping", "request_id", "value"], "additionalProperties": false,
+   "properties": {"kind": {"type": "string", "pattern": "^cursor(:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$"}, "mapping": {"$ref": "#/$defs/uuid"}, "request_id": {"$ref": "#/$defs/uuid"},
+                  "value": {"type": "string", "maxLength": 2048},
+                  "item": {"$ref": "#/$defs/uuid"},
+                  "node": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}},
+   "if": {"required": ["node"]}, "then": {"properties": {"kind": {"pattern": "^cursor:"}}}, "else": {"properties": {"kind": {"const": "cursor"}}},
+   "description": "on the automation, source worker; the newest one is sent back"
+  }
+ }
+}

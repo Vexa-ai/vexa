@@ -1,0 +1,23 @@
+{
+ "face": "http",
+ "title": "an edit after the caller's change grant ended: grant_ended, with its end",
+ "door": "PUT /v1/node/{id}",
+ "request": {
+  "method": "PUT",
+  "path": "/v1/node/01a204df-f3a1-7c11-9a2e-5b0c7d4e8f10",
+  "body": {
+   "rev": 2,
+   "body": {
+    "kind": "Item",
+    "name": "x"
+   }
+  }
+ },
+ "status": 403,
+ "response": {
+  "error": "may not change this node: the caller's grant on it ended at 2026-12-01T09:00:00+00:00",
+  "id": "01a204df-f3a1-7c11-9a2e-5b0c7d4e8f10",
+  "reason": "grant_ended",
+  "ended": "2026-12-01T09:00:00+00:00"
+ }
+}

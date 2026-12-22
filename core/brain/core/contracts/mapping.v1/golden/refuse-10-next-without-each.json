@@ -1,0 +1,22 @@
+{
+ "title": "next without each: there is nothing to count the pieces in",
+ "schema": "mapping.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Mapping",
+  "key": "id",
+  "next": {
+   "more": "has_more",
+   "offset": "offset"
+  },
+  "node": {
+   "in": "44444444-4444-4444-8444-444444444444",
+   "kind": "Row",
+   "match": "outside_id"
+  },
+  "fields": {
+   "status": "status"
+  }
+ },
+ "why": "next needs each"
+}

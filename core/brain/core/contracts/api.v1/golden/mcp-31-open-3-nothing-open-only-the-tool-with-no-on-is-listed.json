@@ -1,0 +1,16 @@
+{
+ "face": "mcp-protocol",
+ "title": "open 3: nothing open: only the tool with no on is listed",
+ "method": "tools/list",
+ "tool": null,
+ "request": {
+  "method": "tools/list",
+  "params": {}
+ },
+ "status": 200,
+ "response": {
+  "listed": [
+   "open_record"
+  ]
+ }
+}

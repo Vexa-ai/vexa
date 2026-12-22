@@ -1,0 +1,1 @@
+{"method": "GET", "target": "/v1/../dev/signin", "expect": "edge-404", "why": "cleaned path"}

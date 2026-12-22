@@ -1,0 +1,44 @@
+{
+ "title": "link code 110 is not a code a kind may name",
+ "schema": "kind.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Kind",
+  "name": "Thing",
+  "shape": "Kind/2",
+  "mode": "refuse",
+  "fields": {
+   "title": {
+    "type": "string",
+    "max": 200,
+    "required": true
+   },
+   "stage": {
+    "values": [
+     "open",
+     "done"
+    ]
+   }
+  },
+  "moves": {
+   "field": "stage",
+   "start": [
+    "open"
+   ],
+   "to": {
+    "open": [
+     "done"
+    ]
+   }
+  },
+  "links": {
+   "110": {
+    "name": "points_at"
+   }
+  },
+  "key": {
+   "field": "title",
+   "prefix": "thing:"
+  }
+ }
+}

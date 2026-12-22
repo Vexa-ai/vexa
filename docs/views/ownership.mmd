@@ -46,6 +46,7 @@ flowchart LR
   crm_records[("crm_* tables")]
   sig_annotations[("sig:meeting:{row} | sig:chat:{session} (streams)")]
   signals_state[("sig:state|seen|lease|live:*")]
+  brain_records[("brain records")]
   bot -->|write| segments_stream
   bot -->|write| tc_mutable
   meeting_api -.->|read| segments_stream

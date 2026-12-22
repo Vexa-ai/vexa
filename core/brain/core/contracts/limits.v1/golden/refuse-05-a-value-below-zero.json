@@ -1,0 +1,11 @@
+{
+ "title": "a value below zero",
+ "schema": "limits.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Limits",
+  "values": {
+   "later_name": -1
+  }
+ }
+}

@@ -1,0 +1,20 @@
+{
+ "face": "http",
+ "title": "put link: share it (a see grant from Ben to the note)",
+ "door": "POST /v1/link",
+ "request": {
+  "method": "POST",
+  "path": "/v1/link",
+  "body": {
+   "src": "31a41e5d-3a8b-4b2a-af3d-3a2497bc7ab3",
+   "dst": "01a204df-f225-79de-bcb5-f4b1aff4344b",
+   "kind": "see"
+  }
+ },
+ "status": 201,
+ "response": {
+  "src": "31a41e5d-3a8b-4b2a-af3d-3a2497bc7ab3",
+  "dst": "01a204df-f225-79de-bcb5-f4b1aff4344b",
+  "kind": "see"
+ }
+}

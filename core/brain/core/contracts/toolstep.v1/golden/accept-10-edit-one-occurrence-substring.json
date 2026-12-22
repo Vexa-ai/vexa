@@ -1,0 +1,57 @@
+{
+ "title": "an edit that replaces old_text with new_text in the target's own text, guarded so old_text occurs exactly once there",
+ "schema": "toolstep.schema.json#/$defs/step",
+ "verdict": "accept",
+ "value": {
+  "op": "edit",
+  "id": {
+   "$in": "section"
+  },
+  "rev": {
+   "$in": "rev"
+  },
+  "patch": [
+   {
+    "check": {
+     "op": "eq",
+     "args": [
+      {
+       "op": "len",
+       "args": [
+        {
+         "op": "split",
+         "args": [
+          {
+           "$field": "text"
+          },
+          {
+           "$in": "old_text"
+          }
+         ]
+        }
+       ]
+      },
+      2
+     ]
+    },
+    "say": "old_text must occur exactly once in the text"
+   }
+  ],
+  "set": {
+   "text": {
+    "op": "replace",
+    "args": [
+     {
+      "$field": "text"
+     },
+     {
+      "$in": "old_text"
+     },
+     {
+      "$in": "new_text"
+     }
+    ]
+   }
+  }
+ }
+}

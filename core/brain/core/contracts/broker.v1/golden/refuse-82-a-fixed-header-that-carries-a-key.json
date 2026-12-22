@@ -1,0 +1,30 @@
+{
+ "title": "a fixed header that carries a key",
+ "schema": "broker.schema.json#/$defs/connection",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Connection",
+  "name": "example-bookings",
+  "host": "api.example.com",
+  "auth": "service",
+  "calls": {
+   "bookings.list": {
+    "method": "GET",
+    "path": "/v2/bookings",
+    "args": [
+     "skip"
+    ],
+    "fixed": {
+     "take": "100"
+    },
+    "keep": [
+     "data.uid"
+    ]
+   }
+  },
+  "headers": {
+   "Authorization": "Bearer x"
+  }
+ },
+ "why": "fixed_headers"
+}

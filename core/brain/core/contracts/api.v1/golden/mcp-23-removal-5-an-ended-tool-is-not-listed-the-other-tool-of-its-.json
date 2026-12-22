@@ -1,0 +1,16 @@
+{
+ "face": "mcp-protocol",
+ "title": "removal 5: an ended Tool is not listed; the other tool of its Setup is",
+ "method": "tools/list",
+ "tool": null,
+ "request": {
+  "method": "tools/list",
+  "params": {}
+ },
+ "status": 200,
+ "response": {
+  "listed": [
+   "dyn_keep"
+  ]
+ }
+}

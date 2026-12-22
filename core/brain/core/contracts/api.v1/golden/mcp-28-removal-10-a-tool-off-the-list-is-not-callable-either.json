@@ -1,0 +1,31 @@
+{
+ "face": "mcp",
+ "title": "removal 10: a tool off the list is not callable either",
+ "method": "tools/call",
+ "tool": "dyn_probe",
+ "request": {
+  "method": "tools/call",
+  "params": {
+   "name": "dyn_probe",
+   "arguments": {}
+  }
+ },
+ "status": 200,
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 27,
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"status\": 404, \"error\": \"no such tool 'dyn_probe' for this caller\"}"
+    }
+   ],
+   "structuredContent": {
+    "status": 404,
+    "error": "no such tool 'dyn_probe' for this caller"
+   },
+   "isError": true
+  }
+ }
+}

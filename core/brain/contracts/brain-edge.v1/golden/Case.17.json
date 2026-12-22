@@ -1,0 +1,1 @@
+{"method": "GET", "target": "http://brain.vexa.ai/healthz", "expect": "brain", "why": "absolute-form, an allowed path"}

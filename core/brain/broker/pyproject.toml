@@ -1,0 +1,32 @@
+[project]
+name = "vexa-credential-broker"
+version = "0.13.3"
+description = "The Connections credential broker: holds third-party credentials behind signed role assertions (credential-broker.v1) and uses them on the caller's behalf without returning them."
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.110,<1",
+    "uvicorn>=0.29,<1",
+    "httpx>=0.27,<1",
+    "pydantic>=2,<3",
+    # AES-256-GCM for the local encrypted store (ADR-0040). Apache-2.0 OR BSD-3-Clause.
+    "cryptography>=51.0.1,<52",
+    "fastapi-guard==8.1.2",
+]
+
+[dependency-groups]
+# test runner only — kept out of the image (uv sync --no-dev in the Dockerfile)
+dev = ["pytest>=9.0.3", "jsonschema>=4,<5", "pytest-cov>=7,<8"]
+
+[tool.uv]
+package = false
+
+[tool.coverage.run]
+source = ["credential_broker"]
+data_file = "../results/.broker-coverage"   # outside broker/: the broker seal hashes every file in it
+
+[tool.coverage.report]
+fail_under = 85   # the floor: 85.11% on Linux, 85.16% on macOS (13 Dec 2026); CI runs pytest --cov; raise it as coverage rises
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

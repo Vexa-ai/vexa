@@ -1,0 +1,29 @@
+{
+ "names": {
+  "core/api/brain_tools.py \\bCard\\b": 2,
+  "core/api/connections.py account\\.new": 5,
+  "core/api/connections.py first_grant": 22,
+  "core/api/docs_examples.py \\bTicket\\b": 5,
+  "core/api/server.py worker:automations": 4,
+  "core/api/signin.py account\\.new": 1,
+  "core/api/signin.py first_grant": 6,
+  "core/api/states.py \\bCard\\b": 2,
+  "core/api/worker.py worker:automations": 8,
+  "core/sql/03-tables.sql \\bin_depth\\b": 1,
+  "core/sql/04-closure.sql \\bin_depth\\b": 1,
+  "core/sql/21-b2-rules.sql \\bin_depth\\b": 2,
+  "core/sql/54-worker-id.sql worker:automations": 2,
+  "core/sql/64-declarations.sql \\bin_depth\\b": 2,
+  "core/sql/64-declarations.sql account\\.new": 6,
+  "core/sql/64-declarations.sql first_grant": 4
+ },
+ "oversize": {
+  "core/api/automations.py": 1124,
+  "core/api/connections.py": 1474,
+  "core/api/mcp.py": 1185,
+  "core/api/server.py": 2428,
+  "core/api/signin.py": 1398,
+  "core/api/states.py": 1108,
+  "core/api/worker.py": 2231
+ }
+}

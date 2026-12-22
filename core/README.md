@@ -1,6 +1,6 @@
-# core — the platform backend (runtime · meetings · agent · identity · gateway)
+# core — the platform backend (runtime · meetings · agent · identity · gateway · brain)
 
-The five backend domains live here so the tree reads itself: **`core/` is the runnable platform**;
+The backend domains live here so the tree reads itself: **`core/` is the runnable platform**;
 everything else in the repo (`clients/`, `sdks/`, `integrations/`, `deploy/`, `tools/`) consumes it
 across a published contract seam.
 
@@ -11,6 +11,7 @@ across a published contract seam.
 | [`agent/`](agent/) | ③ **execution** — agent-api · sandboxed worker (scoped identity + a mounted workspace) |
 | [`identity/`](identity/) | access · accounts · tokens · audit — authN/authZ |
 | [`gateway/`](gateway/) | the edge — auth · routing · WS fan-out |
+| [`brain/`](brain/) | the **state core** — records as nodes, links and facts in PostgreSQL · brain-api (HTTP + MCP) · its credential broker · the package installer |
 
 ## `core/` is an ORGANIZING folder, not a domain
 

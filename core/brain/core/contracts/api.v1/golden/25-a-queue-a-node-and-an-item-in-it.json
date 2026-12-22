@@ -1,0 +1,52 @@
+{
+ "face": "http",
+ "title": "a queue (a node) and an item in it",
+ "door": "POST /v1/batch",
+ "request": {
+  "method": "POST",
+  "path": "/v1/batch",
+  "body": {
+   "ops": [
+    {
+     "op": "node",
+     "as": "q",
+     "body": {
+      "kind": "Queue"
+     }
+    },
+    {
+     "op": "node",
+     "as": "i",
+     "body": {
+      "kind": "Work",
+      "title": "one item"
+     }
+    },
+    {
+     "op": "link",
+     "src": "i",
+     "dst": "q",
+     "kind": "in"
+    }
+   ]
+  }
+ },
+ "status": 200,
+ "response": {
+  "results": [
+   {
+    "id": "01a204df-f37a-7cdc-a905-c68f5b68fe99",
+    "rev": 1
+   },
+   {
+    "id": "01a204df-f37b-7735-a978-0e41e4322e26",
+    "rev": 1
+   },
+   {
+    "src": "01a204df-f37b-7735-a978-0e41e4322e26",
+    "dst": "01a204df-f37a-7cdc-a905-c68f5b68fe99",
+    "kind": "in"
+   }
+  ]
+ }
+}

@@ -1,0 +1,37 @@
+{
+ "title": "links: the links a mapping knows, read by link and link_word",
+ "schema": "mapping.schema.json",
+ "verdict": "accept",
+ "value": {
+  "kind": "Mapping",
+  "each": "items[*]",
+  "key": "id",
+  "node": {
+   "in": "@seed:t:items",
+   "kind": "Item",
+   "match": "item_id"
+  },
+  "fields": {
+   "item_id": "id",
+   "x_link": "conf.points",
+   "x_word": "conf.points"
+  },
+  "as": {
+   "x_link": "link",
+   "x_word": "link_word"
+  },
+  "links": [
+   {
+    "host": "a.example",
+    "path": "/",
+    "word": "alpha"
+   },
+   {
+    "host": "b.example",
+    "path": "/j/",
+    "word": "beta",
+    "sub": true
+   }
+  ]
+ }
+}

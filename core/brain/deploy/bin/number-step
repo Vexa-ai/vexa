@@ -1,0 +1,20 @@
+#!/bin/bash
+# deploy/bin/number-step <n> · gives the pending schema step its number. Runs from a checkout, no database.
+# A tree may carry one step with no number (deploy/pending-step.sql and deploy/SCHEMA_PENDING, the hash of core/sql after it) when the
+# number is not known where the step is written. deploy/bin/migrate refuses to run in that state. This command, and nothing else, numbers it:
+#   <n> must be deploy/SCHEMA_SEQ + 1 (take every earlier step into the tree first, and set the pending step's from_sql to the last one's hash);
+#   core/sql must hash to deploy/SCHEMA_PENDING and the step's from_sql must be the ledger's last hash.
+# Then: deploy/pending-step.sql -> deploy/migrations/<n>.sql, deploy/SCHEMA_SEQ = <n>, "<n> <hash>" appended to deploy/SCHEMA_SQL,
+# deploy/SCHEMA_PENDING removed. Re-record the seals after it (deploy/bin/seal write).
+set -euo pipefail
+cd "${SQLGUARD_ROOT:-$(dirname "$0")/../..}"
+n=${1:-}; [[ "$n" =~ ^[1-9][0-9]*$ ]] || { echo "usage: deploy/bin/number-step <n>"; exit 2; }
+[ -e deploy/SCHEMA_PENDING ] && [ -f deploy/pending-step.sql ] || { echo "number-step: REFUSED: no pending step in this tree"; exit 1; }
+seq=$(cat deploy/SCHEMA_SEQ); pend=$(cat deploy/SCHEMA_PENDING)
+[ "$n" = $((seq+1)) ] || { echo "number-step: REFUSED: the tree is at step $seq, so the pending step can only be $((seq+1)), not $n"; exit 1; }
+SQLGUARD_ROOT=$PWD bash deploy/bin/sqlguard >/dev/null || { SQLGUARD_ROOT=$PWD bash deploy/bin/sqlguard || true; echo "number-step: REFUSED: sqlguard fails on the pending step"; exit 1; }
+[ ! -e deploy/migrations/$n.sql ] || { echo "number-step: REFUSED: deploy/migrations/$n.sql exists"; exit 1; }
+mv deploy/pending-step.sql deploy/migrations/$n.sql
+echo "$n" > deploy/SCHEMA_SEQ; echo "$n $pend" >> deploy/SCHEMA_SQL; rm deploy/SCHEMA_PENDING
+SQLGUARD_ROOT=$PWD bash deploy/bin/sqlguard
+echo "number-step: the pending step is step $n ($pend)"

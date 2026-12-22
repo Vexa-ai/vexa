@@ -1,0 +1,39 @@
+{{- if .Values.verify.enabled }}
+# verify.enabled=false (production first install): no CronJob, no reference to the admin DSN.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "brain.fullname" . }}-verify
+  labels:
+    {{- include "brain.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.verify.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        metadata: {labels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}verify}}
+        spec:
+          restartPolicy: Never
+          {{- include "brain.podCommon" . | nindent 10 }}
+          containers:
+          - name: verify
+            image: {{ include "brain.image" . }}
+            imagePullPolicy: {{ .Values.image.pullPolicy }}
+            args: [verify]
+            {{- include "brain.secCtx" . | nindent 12 }}
+            env:
+            - name: VERIFY_DSN   # secrets.verifyDsn when set (a narrow read-only login, docs/rollout.md), else the migrate DSN
+              valueFrom: {secretKeyRef: {name: {{ required "verify.enabled needs secrets.verifyDsn.name or secrets.migrateDsn.name" (.Values.secrets.verifyDsn.name | default .Values.secrets.migrateDsn.name) }}, key: {{ ternary .Values.secrets.verifyDsn.key .Values.secrets.migrateDsn.key (ne .Values.secrets.verifyDsn.name "") }}}}
+            {{- include "brain.dbcaEnv" . | nindent 12 }}
+            resources: {{- toYaml .Values.verify.resources | nindent 14 }}
+            volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            {{- include "brain.dbcaMount" . | nindent 12 }}
+          volumes:
+          - {name: tmp, emptyDir: {sizeLimit: 16Mi}}
+          {{- include "brain.dbcaVolume" . | nindent 10 }}
+{{- end }}

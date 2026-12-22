@@ -1,0 +1,13 @@
+{
+ "title": "the offset kept for one for_each node across slots (next.resume)",
+ "schema": "mapping.schema.json#/$defs/cursor_fact",
+ "verdict": "accept",
+ "value": {
+  "kind": "cursor:88888888-8888-4888-8888-888888888888:44444444-4444-4444-8444-444444444444",
+  "mapping": "44444444-4444-4444-8444-444444444444",
+  "request_id": "66666666-6666-4666-8666-666666666666",
+  "value": "400",
+  "item": "77777777-7777-4777-8777-777777777777",
+  "node": "88888888-8888-4888-8888-888888888888"
+ }
+}

@@ -2582,6 +2582,248 @@
      "type": "api"
     }
    ]
+  },
+  {
+   "unique-id": "brain",
+   "node-type": "system",
+   "name": "brain",
+   "description": "the state core: every record is a node with links and facts in PostgreSQL, under one access model; owns its own schema (core/brain/core/sql) and schema steps (core/brain/deploy)",
+   "metadata": [
+    {
+     "path": "core/brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-api",
+   "node-type": "service",
+   "name": "brain-api",
+   "description": "the state core's one door: the HTTP API and its MCP face over the schema, sign-in, the worker that runs declared automations, and the panel frame",
+   "metadata": [
+    {
+     "path": "core/brain/core/api"
+    }
+   ],
+   "interfaces": [
+    {
+     "unique-id": "brain-api-http",
+     "type": "api"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-broker",
+   "node-type": "service",
+   "name": "brain-broker",
+   "description": "the brain's credential broker (credential-broker.v1): holds Connections' credentials and uses them for the caller without returning them; calls only pinned outside hosts",
+   "metadata": [
+    {
+     "path": "core/brain/broker"
+    }
+   ],
+   "interfaces": [
+    {
+     "unique-id": "brain-broker-rest",
+     "type": "api"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-pkg",
+   "node-type": "service",
+   "name": "brain-pkg",
+   "description": "the package installer: compiles a package's declarations into records and writes them through brain-api as one batch",
+   "metadata": [
+    {
+     "path": "core/brain/pkg"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-records",
+   "node-type": "data-asset",
+   "name": "brain records",
+   "description": "the state core's tables (node, link, fact and what derives from them), in its own PostgreSQL database; written only through the functions of core/brain/core/sql, called by brain-api's database role"
+  },
+  {
+   "unique-id": "brain-edge.v1",
+   "node-type": "contract",
+   "name": "brain-edge.v1",
+   "description": "brain-edge.v1 — the brain's own front door: which paths the edge refuses and which it forwards. Unsealed",
+   "metadata": [
+    {
+     "path": "core/brain/contracts/brain-edge.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "guard.v1",
+   "node-type": "contract",
+   "name": "guard.v1",
+   "description": "guard.v1 — request screening policy as data. Unsealed",
+   "metadata": [
+    {
+     "path": "core/brain/contracts/guard.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-api.v1",
+   "node-type": "contract",
+   "name": "api.v1",
+   "description": "api.v1 — the state core's HTTP API: routes, bodies and refusals, pinned by core/brain/core.seal.json",
+   "metadata": [
+    {
+     "path": "core/brain/core/contracts/api.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-automation.v1",
+   "node-type": "contract",
+   "name": "automation.v1",
+   "description": "automation.v1 — what an automation is: data only",
+   "metadata": [
+    {
+     "path": "core/brain/core/contracts/automation.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-broker.v1",
+   "node-type": "contract",
+   "name": "broker.v1",
+   "description": "broker.v1 — the wire between the state core and its credential broker",
+   "metadata": [
+    {
+     "path": "core/brain/core/contracts/broker.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-kind.v1",
+   "node-type": "contract",
+   "name": "kind.v1",
+   "description": "kind.v1 — what a landed Kind declaration does to every write",
+   "metadata": [
+    {
+     "path": "core/brain/core/contracts/kind.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-limits.v1",
+   "node-type": "contract",
+   "name": "limits.v1",
+   "description": "limits.v1 — the operator's Limits record",
+   "metadata": [
+    {
+     "path": "core/brain/core/contracts/limits.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-mapping.v1",
+   "node-type": "contract",
+   "name": "mapping.v1",
+   "description": "mapping.v1 — how an outside answer becomes facts",
+   "metadata": [
+    {
+     "path": "core/brain/core/contracts/mapping.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-predicate.v1",
+   "node-type": "contract",
+   "name": "predicate.v1",
+   "description": "predicate.v1 — find's condition on node fields",
+   "metadata": [
+    {
+     "path": "core/brain/core/contracts/predicate.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-record.v1",
+   "node-type": "contract",
+   "name": "record.v1",
+   "description": "record.v1 — the facts the core writes itself",
+   "metadata": [
+    {
+     "path": "core/brain/core/contracts/record.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-sql.v1",
+   "node-type": "contract",
+   "name": "sql.v1",
+   "description": "sql.v1 — what the API's database role may call and read",
+   "metadata": [
+    {
+     "path": "core/brain/core/contracts/sql.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-toolstep.v1",
+   "node-type": "contract",
+   "name": "toolstep.v1",
+   "description": "toolstep.v1 — a declared tool's step: its placeholders",
+   "metadata": [
+    {
+     "path": "core/brain/core/contracts/toolstep.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-worker.v1",
+   "node-type": "contract",
+   "name": "worker.v1",
+   "description": "worker.v1 — the fact stream as the worker reads it in process",
+   "metadata": [
+    {
+     "path": "core/brain/core/contracts/worker.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-credential-broker.v1",
+   "node-type": "contract",
+   "name": "credential-broker.v1",
+   "description": "credential-broker.v1 — the brain broker's copy of credential-broker.v1 (a later revision of the same wire; the contract's README says why two copies exist), pinned by core/brain/broker.seal.json",
+   "metadata": [
+    {
+     "path": "core/brain/broker/contracts/credential-broker.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-held-connections.v1",
+   "node-type": "contract",
+   "name": "held-connections.v1",
+   "description": "held-connections.v1 — list, secret and state over a Connection the broker holds for an owner",
+   "metadata": [
+    {
+     "path": "core/brain/broker/contracts/held-connections.v1",
+     "domain": "brain"
+    }
+   ]
   }
  ],
  "relationships": [
@@ -5618,6 +5860,67 @@
      ]
     }
    }
+  },
+  {
+   "unique-id": "brain-composed",
+   "relationship-type": {
+    "composed-of": {
+     "container": "brain",
+     "nodes": [
+      "brain-api",
+      "brain-broker",
+      "brain-pkg",
+      "brain-records",
+      "brain-edge.v1",
+      "guard.v1",
+      "brain-api.v1",
+      "brain-automation.v1",
+      "brain-broker.v1",
+      "brain-kind.v1",
+      "brain-limits.v1",
+      "brain-mapping.v1",
+      "brain-predicate.v1",
+      "brain-record.v1",
+      "brain-sql.v1",
+      "brain-toolstep.v1",
+      "brain-worker.v1",
+      "brain-credential-broker.v1",
+      "brain-held-connections.v1"
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "brain-api-broker",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "brain-api"
+     },
+     "destination": {
+      "node": "brain-broker",
+      "interface": "brain-broker-rest"
+     }
+    }
+   },
+   "description": "brain-api asks the broker to use a held credential for a declared outside call, each call signed with a role assertion (broker.v1, credential-broker.v1)",
+   "protocol": "HTTP"
+  },
+  {
+   "unique-id": "brain-pkg-api",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "brain-pkg"
+     },
+     "destination": {
+      "node": "brain-api",
+      "interface": "brain-api-http"
+     }
+    }
+   },
+   "description": "an install is one batch of writes through the API, as the installing identity",
+   "protocol": "HTTP"
   }
  ],
  "flows": [

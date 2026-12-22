@@ -1,0 +1,159 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "acts": {
+  "batch": [
+   "ops"
+  ],
+  "erase": [
+   "who"
+  ],
+  "join": [
+   "person",
+   "group"
+  ]
+ },
+ "auth": {
+  "bearer": "Authorization: Bearer <b64url payload>.<b64url Ed25519 signature>, payload {v, sub, exp, agent?}, checked with BRAIN_PUBKEY. Form v2, when BRAIN_PQ_MODE is accept or require: <payload>.<Ed25519 signature>.<ML-DSA-65 signature>, same encoding as v1, both signatures over the payload bytes (the ML-DSA one under the domain string brain/bearer/v2), payload {v: 2, kid, sub, exp, agent?}, kid the first 8 bytes (hex) of sha256 of the ML-DSA public key's SubjectPublicKeyInfo, checked with BRAIN_PUBKEY_PQ; each must verify",
+  "confirm-session": "the confirm origin only (CONFIRM_ORIGIN; rows CROUTES): Cookie __Host-brain-confirm (brain-confirm on loopback), an HMAC-SHA256 seal with a key derived for this origin from the sign-in key, set at the end of a Google sign-in on that origin; read only there, never with an Authorization header; POST /v1/confirm also needs that origin's Origin and Sec-Fetch-Site: same-origin; the one way a confirm record is written (core.via = 'confirm')",
+  "connector": "/mcp, and the /v1 doors whose auth is «connector»: Authorization: Bearer vxa.<HMAC-SHA256 seal of {p, e, hd, c, aud, x}>, issued by POST /api/oauth/token (mcpauth.py) after a Google sign-in; the person must still be admitted; carries the agent claim «connector». A test token (POST /v1/test-account): the same form, sealed {p, m: t, w, n, o, aud, gi, x}, its test person while the owner's credential o (its ids only) lives and neither is erased, 1 h at most",
+  "none": "no token: the caller is «all»; only on a door whose auth is none or optional",
+  "press": "an act's signature: Ed25519 over the exact content with the signer's own key (BRAIN_PERSON_KEYS/<id>.pub). Form v2, when BRAIN_PQ_MODE is accept or require: content {v: 2, ...} and sig_pq, ML-DSA-65 over the same text under the domain string brain/press/v2 with the key BRAIN_PERSON_KEYS/<id>.mldsa65.pub, beside sig; each must verify, and a person with that key file must send both",
+  "session": "Cookie __Host-brain-session (brain-session on loopback): HMAC-SHA256 seal of {g, p, e, hd, x, s}, set at the end of a Google sign-in (GET /api/auth/callback/google); read only on /v1 doors whose auth is required and only with no Authorization header; a write needs this site's Origin; carries the agent claim «browser»"
+ },
+ "ops": {
+  "alias": [
+   "key",
+   "node",
+   "space?"
+  ],
+  "edit": [
+   "id",
+   "rev",
+   "body?",
+   "set?",
+   "unset?",
+   "patch?"
+  ],
+  "end": [
+   "id",
+   "reason?"
+  ],
+  "fact": [
+   "node",
+   "body",
+   "source"
+  ],
+  "install": [],
+  "link": [
+   "src",
+   "dst",
+   "kind",
+   "until?"
+  ],
+  "node": [
+   "body",
+   "key?",
+   "id?",
+   "as?",
+   "space?"
+  ],
+  "unend": [
+   "id",
+   "reason?"
+  ],
+  "unlink": [
+   "src",
+   "dst",
+   "kind"
+  ]
+ },
+ "pins": {
+  "C.do_OPTIONS": "1ef2d735d9f7e944",
+  "C.route": "53a5712892bc1e78",
+  "H._route": "46065536a0ec1e0c",
+  "H.caller": "e0a9f64a56956be7",
+  "H.do_OPTIONS": "5639b3641b9e8a78",
+  "H.jbody": "a850a7f76ea30612",
+  "H.mcp": "57ea144be6f817b3",
+  "H.route": "fee8f7da9d7e1900",
+  "H.send_error": "f538434744c6bb05",
+  "W.do_OPTIONS": "595b54057ec67007",
+  "W.route": "b68e35e3791410e4",
+  "confirm._check_origin": "6d5324a460471302",
+  "confirm._check_port": "93c58785f736be84",
+  "confirm._read_bound": "83eba9282a1915a2",
+  "confirm._read_freed": "54d3d315882d0c02",
+  "confirm._session_keys": "db57be8797c9d87c",
+  "confirm._view_info": "c98ce06f51835d48",
+  "confirm._view_state": "d4bd755b9509c5a5",
+  "confirm.configure": "001480d69940b06b",
+  "confirm.same_origin_post": "88431dae6a9410df",
+  "confirm.session_caller": "d348a62d44e82d76",
+  "connections._answer_doors": "422deedc061b51d9",
+  "connections._session_press": "1156d15d38ca1e18",
+  "connections.configure": "abc7df23691a467c",
+  "connections_doors.door_refusal": "41495322a3e0683f",
+  "connections_doors.feed_get": "e0719b1f8a145f29",
+  "connections_doors.feed_right": "6d20776605b56016",
+  "connections_doors.group_owners": "e897452275b2ce4d",
+  "connections_doors.owner_node": "cb41beedfa47a549",
+  "connections_doors.reader_calls_ok": "ff6c92552791c73b",
+  "connections_hooks.answer_body": "9465126c05ea6f13",
+  "connections_hooks.grant_read": "55092402c324ac76",
+  "connections_hooks.hook_read": "47a34c8142bb7dd4",
+  "connections_hooks.hook_write": "c177b9976ebc3e83",
+  "connections_hooks.sensor_actor": "ba66c38017917481",
+  "connections_hooks.state_invalid": "33c0c3a6fe5ca0ea",
+  "connections_hooks.state_reused": "4a20abf432c66435",
+  "connections_press.answered_ok": "df7dbea81a062045",
+  "connections_press.press_input": "d15ee64d51dac0d7",
+  "connections_press.press_ok": "8eba7cea1fbe8a1b",
+  "connections_press.server_number_ok": "894d7b903288e426",
+  "connections_press.server_press_ok": "d1a040063176ac06",
+  "connections_press.server_target_ok": "fc71a1e11a187d61",
+  "connections_setup.press_key": "8f60d4c2e7f3f124",
+  "door": "360014445964ebf7",
+  "doors.verify_press": "761b4ae4f0721911",
+  "main": "deb01d355332dfc5",
+  "mcp.call_tool": "3d9c6ca7fc8a4d58",
+  "mcp.handle": "66773ca1dd6025b2",
+  "mcpauth._cimd_addrs": "1db9a9f8bfec0cc0",
+  "mcpauth._cimd_doc": "120c9b7af5c2929a",
+  "mcpauth._grant_code": "bde1bb0cf181b357",
+  "mcpauth._grant_refresh": "0872259b3328e858",
+  "mcpauth.bearer_caller": "e048ddf61329c604",
+  "mcpauth.configure": "e6eac0ea98972c84",
+  "own_keys._callback_failed": "beeac15e225d0089",
+  "own_keys._callback_used": "85e5bcdb81316bfe",
+  "own_keys._callback_valid": "db2b26c10821dc00",
+  "own_keys._door_key": "4f9e2daf8cdb0cc6",
+  "own_keys._door_save": "d42ead0fc78841af",
+  "own_keys._door_session": "25a19d485875eb7d",
+  "own_keys._door_sign_in": "89a0ca142b299ee7",
+  "own_keys._read_check": "734e7c0e85417c1f",
+  "own_keys._read_signed": "331705c10657a13d",
+  "pick": "5c24c3fa4e65ab45",
+  "signin._pair_route": "204008052a7249ab",
+  "signin.configure": "23d6b0c3322854b5",
+  "signin.session": "0341567d025fb12b",
+  "signin.session_caller": "981d5288231ca98e",
+  "signin_callback.state_bad": "edb191844b4b8368",
+  "signin_callback.state_used": "3765bbf793cdc345",
+  "signin_config.cfg_door": "e0e4883583faf391",
+  "signin_config.cfg_keys": "3129d2eaab74ecdb",
+  "signin_config.cfg_lists": "db81e3e820ab960f",
+  "signin_config.cfg_open": "01e0d9bf38d0a0cc",
+  "signin_config.cfg_origin": "ca4a842c6e43881f",
+  "signin_config.cfg_people": "a71039ad43767be5",
+  "signin_pair.pair_session": "5f6b187a06ca6185",
+  "signin_pair.pair_take": "0355aac9161203ec",
+  "signin_redeem.redeem_link": "d3dadb8d85fbddfc",
+  "signin_redeem.redeem_owner": "fff25a6965c41fa7",
+  "signin_redeem.redeem_use": "91755d52142cfa99",
+  "signin_session.signout": "fef7e7be8d27d30e",
+  "testsigner.agent_of": "febc4dec67b6b7ce",
+  "testsigner.check": "0d7024aef9c690f7",
+  "testsigner.verify": "c87fcdbb3363540b"
+ },
+ "title": "brain core writes, acts, callers, pins"
+}

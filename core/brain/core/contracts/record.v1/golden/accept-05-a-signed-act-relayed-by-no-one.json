@@ -1,0 +1,16 @@
+{
+ "title": "a signed act relayed by no one",
+ "schema": "record.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "source": "sign",
+  "body": {
+   "op": "signed-act",
+   "hash": "cd34",
+   "act": "erase",
+   "ops": 1,
+   "result": "done",
+   "relayed_by": null
+  }
+ }
+}

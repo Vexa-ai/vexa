@@ -1,0 +1,17 @@
+{
+ "title": "a keyed create in the caller's own space that re-presses",
+ "schema": "toolstep.schema.json#/$defs/step",
+ "verdict": "accept",
+ "value": {
+  "op": "node",
+  "as": "c",
+  "key": "tool:@tool:k",
+  "body": {
+   "kind": "Thing",
+   "says": {
+    "$in": "says"
+   }
+  },
+  "existing": "unend"
+ }
+}

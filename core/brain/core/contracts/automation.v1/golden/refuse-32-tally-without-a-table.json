@@ -1,0 +1,44 @@
+{
+ "title": "tally without a table node: no logic lives in the step",
+ "schema": "automation.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Automation",
+  "name": "tally",
+  "run_as": "11111111-1111-4111-8111-111111111111",
+  "scope": "33333333-3333-4333-8333-333333333333",
+  "trigger": {
+   "on": "create",
+   "kind": "Entry"
+  },
+  "steps": [
+   {
+    "action": "tally",
+    "on": "record",
+    "start": {
+     "copy": "record.started_at"
+    },
+    "end": {
+     "copy": "record.ended_at"
+    },
+    "inputs": {
+     "phase": {
+      "copy": "record.phase"
+     },
+     "mode": {
+      "copy": "record.mode"
+     },
+     "result": {
+      "copy": "record.result"
+     },
+     "source": {
+      "copy": "record.source"
+     }
+    },
+    "only": [
+     "base"
+    ]
+   }
+  ]
+ }
+}

@@ -1,0 +1,37 @@
+{
+ "face": "mcp",
+ "title": "count",
+ "method": "tools/call",
+ "tool": "count",
+ "request": {
+  "method": "tools/call",
+  "params": {
+   "name": "count",
+   "arguments": {
+    "node": "99f22d7c-ad2a-42ba-b598-447df9cf5eb8",
+    "kind": "see",
+    "dir": "out"
+   }
+  }
+ },
+ "status": 200,
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 10,
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"node\": \"99f22d7c-ad2a-42ba-b598-447df9cf5eb8\", \"kind\": \"see\", \"dir\": \"out\", \"count\": 0}"
+    }
+   ],
+   "structuredContent": {
+    "node": "99f22d7c-ad2a-42ba-b598-447df9cf5eb8",
+    "kind": "see",
+    "dir": "out",
+    "count": 0
+   },
+   "isError": false
+  }
+ }
+}

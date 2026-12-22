@@ -1,0 +1,18 @@
+{
+ "title": "a request from the connections door for a person, under their grant",
+ "schema": "broker.schema.json#/$defs/request",
+ "verdict": "accept",
+ "value": {
+  "v": 1,
+  "request_id": "66666666-6666-4666-8666-666666666666",
+  "connection": "google-calendar",
+  "call": "events.list",
+  "args": {
+   "calendarId": "primary",
+   "syncToken": "abc"
+  },
+  "as": "22222222-2222-4222-8222-222222222222",
+  "grant": "88888888-8888-4888-8888-888888888888",
+  "sent_at": "2026-11-24T16:00:00Z"
+ }
+}

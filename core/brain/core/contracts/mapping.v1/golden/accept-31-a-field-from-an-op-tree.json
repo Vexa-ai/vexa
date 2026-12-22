@@ -1,0 +1,33 @@
+{
+ "title": "a field computed over the item by an op tree: the lowercased host of a link",
+ "schema": "mapping.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "kind": "Mapping",
+  "each": "data[*]",
+  "key": "id",
+  "node": {
+   "in": "@seed:x",
+   "kind": "E",
+   "match": "eid"
+  },
+  "fields": {
+   "host": {
+    "op": "lower",
+    "args": [
+     {
+      "op": "url_host",
+      "args": [
+       {
+        "op": "get",
+        "args": [
+         "links.home"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  }
+ }
+}

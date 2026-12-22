@@ -1,0 +1,21 @@
+{
+ "face": "http",
+ "title": "create your own person node first (its id is your token's subject)",
+ "door": "POST /v1/node",
+ "request": {
+  "method": "POST",
+  "path": "/v1/node",
+  "body": {
+   "id": "38342b07-08e1-460d-b241-dd4a429ea08c",
+   "body": {
+    "kind": "Person",
+    "name": "Ana Example"
+   }
+  }
+ },
+ "status": 201,
+ "response": {
+  "id": "38342b07-08e1-460d-b241-dd4a429ea08c",
+  "rev": 1
+ }
+}

@@ -1,0 +1,20 @@
+{
+ "face": "http",
+ "title": "put node: a new node (the core gives the id)",
+ "door": "POST /v1/node",
+ "request": {
+  "method": "POST",
+  "path": "/v1/node",
+  "body": {
+   "body": {
+    "kind": "Note",
+    "title": "first"
+   }
+  }
+ },
+ "status": 201,
+ "response": {
+  "id": "01a204df-f225-79de-bcb5-f4b1aff4344b",
+  "rev": 1
+ }
+}

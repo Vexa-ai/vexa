@@ -1,0 +1,14 @@
+{
+ "face": "mcp-protocol",
+ "title": "removal 4: a live GET /mcp stream hears notifications/tools/list_changed for the end",
+ "method": "GET /mcp (text/event-stream)",
+ "tool": null,
+ "request": {
+  "method": "GET /mcp (text/event-stream)",
+  "params": {}
+ },
+ "status": 200,
+ "response": {
+  "list_changed": true
+ }
+}

@@ -1,0 +1,14 @@
+{
+ "face": "http",
+ "title": "whoami without a token",
+ "door": "GET /v1/whoami",
+ "request": {
+  "method": "GET",
+  "path": "/v1/whoami",
+  "body": null
+ },
+ "status": 401,
+ "response": {
+  "error": "no signed statement of who is calling"
+ }
+}

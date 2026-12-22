@@ -1,0 +1,14 @@
+{
+ "schema": "record.schema.json#",
+ "title": "a node unend by a person",
+ "value": {
+  "body": {
+   "because": null,
+   "op": "node.unend",
+   "reason": "person",
+   "undoes": 7
+  },
+  "source": "core"
+ },
+ "verdict": "accept"
+}

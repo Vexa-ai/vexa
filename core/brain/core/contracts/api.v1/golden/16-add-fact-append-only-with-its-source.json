@@ -1,0 +1,21 @@
+{
+ "face": "http",
+ "title": "add fact: append-only, with its source",
+ "door": "POST /v1/fact",
+ "request": {
+  "method": "POST",
+  "path": "/v1/fact",
+  "body": {
+   "node": "01a204df-f225-79de-bcb5-f4b1aff4344b",
+   "body": {
+    "said": "hello"
+   },
+   "source": "docs-example"
+  }
+ },
+ "status": 201,
+ "response": {
+  "node": "01a204df-f225-79de-bcb5-f4b1aff4344b",
+  "id": 3833
+ }
+}

@@ -1,0 +1,90 @@
+{{- if .Values.pooler.enabled }}
+{{- /* brain-pooler: PgBouncer in TRANSACTION mode between brain-api and the state database.
+   The database sees at most (pooler.replicas + 1 surge) x pooler.poolSize connections of core_app, however many API pods run and
+   however large their own pools are. Every API pod's pool and its change listener (core/api/listen.py, which only asks
+   core_stream_changes 4 times a second, autocommit: no LISTEN, no session state) connect here.
+   Transaction mode is safe for the core: the caller is set per transaction (set_config(..., true)), locks are pg_advisory_xact_*,
+   the temp tables (closure, queue_open, search) are ON COMMIT DROP, and the API's protocol-level prepared statements are tracked (max_prepared_statements).
+   brain-api moves over with pooler.apiVia (direct -> pooler -> pooler-only); rollback walks back, then pooler.enabled false. */ -}}
+{{- $p := .Values.pooler }}
+{{- $_ := required "pooler.server.host" $p.server.host }}
+{{- if not $p.authSecret.name }}{{ fail "pooler.authSecret.name: the Secret holding brain-api's pooled dsn, the pooler's auth file, its TLS key and certificate and their CA" }}{{ end }}
+{{- if lt (int $p.poolSize) 1 }}{{ fail "pooler.poolSize: at least 1" }}{{ end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "brain.fullname" . }}-pooler
+  labels:
+    {{- include "brain.labels" . | nindent 4 }}
+data:
+  pgbouncer.ini: |
+    {{- include "brain.poolerIni" . | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "brain.fullname" . }}-pooler
+  labels:
+    {{- include "brain.labels" . | nindent 4 }}
+spec:
+  replicas: {{ $p.replicas }}
+  strategy: {type: RollingUpdate, rollingUpdate: {maxUnavailable: 0, maxSurge: 1}}
+  selector: {matchLabels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}pooler}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}pooler}
+      annotations: {brain/pooler-config: {{ include "brain.poolerIni" . | sha256sum | trunc 16 | quote }}}   # a config change rolls the pods
+    spec:
+      terminationGracePeriodSeconds: 40
+      {{- include "brain.podCommonPooler" . | nindent 6 }}
+      containers:
+      - name: pooler
+        image: {{ include "brain.poolerImage" . }}
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        args: [/etc/pgbouncer/pgbouncer.ini]
+        {{- include "brain.secCtx" . | nindent 8 }}
+        ports: [{containerPort: {{ $p.port }}, name: pg}]
+        # out of the Service first (5 s), then SIGINT: PgBouncer's safe shutdown waits for running transactions, then exits; preStop
+        # blocks until it has, so the kubelet's SIGTERM comes after (its SIGTERM alone would wait for every client to disconnect,
+        # and API pools never do). terminationGracePeriodSeconds bounds it.
+        lifecycle: {preStop: {exec: {command: [sh, -c, "sleep 5; kill -INT 1; while kill -0 1 2>/dev/null; do sleep 1; done"]}}}
+        readinessProbe: {tcpSocket: {port: pg}, periodSeconds: 3, failureThreshold: 2}
+        livenessProbe: {tcpSocket: {port: pg}, periodSeconds: 10, failureThreshold: 3}
+        resources: {{- toYaml $p.resources | nindent 10 }}
+        volumeMounts:
+        - {name: config, mountPath: /etc/pgbouncer, readOnly: true}
+        - {name: auth, mountPath: /etc/pgbouncer/auth, readOnly: true}
+        {{- include "brain.dbcaMount" . | nindent 8 }}
+      volumes:
+      - {name: config, configMap: {name: {{ include "brain.fullname" . }}-pooler, items: [{key: pgbouncer.ini, path: pgbouncer.ini}]}}
+      - name: auth
+        secret:
+          secretName: {{ $p.authSecret.name | quote }}
+          defaultMode: 0440   # with fsGroup 10001: the pooler reads them, nobody else in the pod
+          items:
+          - {key: {{ $p.authSecret.userlistKey }}, path: {{ $p.authSecret.userlistKey }}}
+          - {key: {{ $p.authSecret.tlsKeyKey }}, path: {{ $p.authSecret.tlsKeyKey }}}
+          - {key: {{ $p.authSecret.tlsCertKey }}, path: {{ $p.authSecret.tlsCertKey }}}
+      {{- include "brain.dbcaVolume" . | nindent 6 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "brain.fullname" . }}-pooler
+  labels:
+    {{- include "brain.labels" . | nindent 4 }}
+spec:
+  selector: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}pooler}
+  ports:
+  - {name: pg, port: {{ $p.port }}, targetPort: pg}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "brain.fullname" . }}-pooler
+  labels:
+    {{- include "brain.labels" . | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector: {matchLabels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}pooler}}
+{{- end }}

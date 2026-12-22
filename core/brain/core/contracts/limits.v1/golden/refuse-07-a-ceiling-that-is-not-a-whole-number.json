@@ -1,0 +1,12 @@
+{
+ "title": "a ceiling that is not a whole number",
+ "schema": "limits.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Limits",
+  "values": {},
+  "ceilings": {
+   "later_name": "9"
+  }
+ }
+}

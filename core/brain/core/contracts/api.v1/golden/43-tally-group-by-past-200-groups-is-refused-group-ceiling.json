@@ -1,0 +1,16 @@
+{
+ "face": "http",
+ "title": "tally group_by past 200 groups is refused (group_ceiling)",
+ "door": "GET /v1/tally",
+ "request": {
+  "method": "GET",
+  "path": "/v1/tally?kind=Item&group_by=record.owner",
+  "body": null
+ },
+ "status": 400,
+ "response": {
+  "error": "tally: more than 200 groups; name a narrower where or fewer group_by fields",
+  "reason": "group_ceiling",
+  "ceiling": 200
+ }
+}

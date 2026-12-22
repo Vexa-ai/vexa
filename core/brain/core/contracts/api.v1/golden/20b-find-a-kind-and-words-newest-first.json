@@ -1,0 +1,34 @@
+{
+ "face": "http",
+ "title": "find: a kind and words, newest first",
+ "door": "GET /v1/find",
+ "request": {
+  "method": "GET",
+  "path": "/v1/find?kind=Item&q=plain&lim=2",
+  "body": null
+ },
+ "status": 200,
+ "response": {
+  "results": [
+   {
+    "id": "01a2551e-ec98-721f-9b6d-93463f48e348",
+    "kind": "Item",
+    "rev": 1,
+    "by": "15b65d4d-0cdf-43b6-99fd-dacc2174ce38",
+    "at": "2026-12-08T10:06:59.735833+00:00",
+    "body": "{\"kind\":\"Item\",\"title\":\"plain two\"}",
+    "owned_by": null
+   },
+   {
+    "id": "01a2551e-ec75-7511-8646-4d835fdb4fd2",
+    "kind": "Item",
+    "rev": 1,
+    "by": "15b65d4d-0cdf-43b6-99fd-dacc2174ce38",
+    "at": "2026-12-08T10:06:59.699881+00:00",
+    "body": "{\"kind\":\"Item\",\"title\":\"plain one\"}",
+    "owned_by": null
+   }
+  ],
+  "cursor": "gAAAAABrF9bbYcIRqgVx5U1-ponIs9D9taoTkOLwvR86KakpFqB7btMlg5c8v4b5gqL2DDC7w15eIBmZYS4D_SwjheEcH5t6RLrdmdIFzoRqw26lZrZzihddpZ7WIAJ8T--mZUCMhXGN1WdFaRJmbJiyljO77QBpAFhaLE1zLbVHlo6TIN4-rP5wOhllRkqCdgAx5uiT9tiOfs3Er3vFUOGufD08gttMluvCiF8-0__o_zfEn4INCVg="
+ }
+}

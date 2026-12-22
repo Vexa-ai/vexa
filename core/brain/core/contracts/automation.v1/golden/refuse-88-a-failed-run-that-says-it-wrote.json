@@ -1,0 +1,15 @@
+{
+ "title": "a failed run that says it wrote",
+ "schema": "automation.schema.json#/$defs/run",
+ "verdict": "refuse",
+ "value": {
+  "kind": "run",
+  "state": "failed",
+  "reason": "the core refused the write (503)",
+  "at": "2026-12-12T10:00:00Z",
+  "item": "55555555-5555-4555-8555-555555555555",
+  "rev": 3,
+  "wrote": 1
+ },
+ "why": "a refused or failed run wrote 0"
+}

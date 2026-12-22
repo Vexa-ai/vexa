@@ -1,0 +1,81 @@
+{"id": "c01", "kind": "check", "name": "create: the node has a change link from its creator before the transaction ends", "expect": "holds"}
+{"id": "c02", "kind": "check", "name": "create: by is the caller, rev is 1", "expect": "holds"}
+{"id": "w01", "kind": "refused", "name": "create, then delete its change link, same transaction", "expect": "refused: no change link"}
+{"id": "c03", "kind": "check", "name": "...and that transaction left no node behind", "expect": "holds"}
+{"id": "w02", "kind": "refused", "name": "create by a caller that is not a node", "caller": "999999", "statement": "INSERT INTO node (id, body) VALUES (13, 'x')", "expect": "refused: foreign key"}
+{"id": "w03", "kind": "refused", "name": "1 stale edit (expects rev 2, current 1)", "caller": "2", "statement": "UPDATE node SET body = 'v', rev = 3 WHERE id = 10", "expect": "refused: stale edit"}
+{"id": "w04", "kind": "refused", "name": "1 edit that states no revision", "caller": "2", "statement": "UPDATE node SET body = 'v' WHERE id = 10", "expect": "refused: stale edit"}
+{"id": "w05", "kind": "refused", "name": "1 edit that goes backwards (rev = 0)", "caller": "2", "statement": "UPDATE node SET body = 'v', rev = 0 WHERE id = 10", "expect": "refused: stale edit"}
+{"id": "c04", "kind": "check", "name": "1 correct edit succeeds, rev +1 exactly, by = the editor", "expect": "holds"}
+{"id": "w06", "kind": "refused", "name": "1 the same edit again (now stale)", "caller": "2", "statement": "UPDATE node SET body = 'v2b', rev = 2 WHERE id = 10", "expect": "refused: stale edit"}
+{"id": "c05", "kind": "check", "name": "1 two editors, same expected revision, second waits then is refused", "expect": "holds"}
+{"id": "c06", "kind": "check", "name": "1 50 races of two editors: exactly one wins each time", "expect": "holds"}
+{"id": "w07", "kind": "refused", "name": "2 in cycle: self", "caller": "2", "statement": "INSERT INTO link (src, dst, kind) VALUES (20, 20, 1)", "expect": "refused: in cycle"}
+{"id": "c07", "kind": "check", "name": "2 positive: an in link is accepted", "expect": "holds"}
+{"id": "w08", "kind": "refused", "name": "2 in cycle: 2-step", "caller": "2", "statement": "INSERT INTO link (src, dst, kind) VALUES (21, 20, 1)", "expect": "refused: in cycle"}
+{"id": "w09", "kind": "refused", "name": "2 in cycle: long (10 steps)", "caller": "2", "statement": "INSERT INTO link (src, dst, kind) VALUES (30, 20, 1)", "expect": "refused: in cycle"}
+{"id": "w10", "kind": "refused", "name": "2 in cycle closed in one multi-row statement", "caller": "2", "statement": "INSERT INTO link (src, dst, kind) VALUES (30, 31, 1), (31, 25, 1)", "expect": "refused: in cycle"}
+{"id": "w11", "kind": "refused", "name": "2 an in link into 'all'", "caller": "2", "statement": "INSERT INTO link (src, dst, kind) VALUES (20, 1, 1)", "expect": "refused: implicit"}
+{"id": "w12", "kind": "refused", "name": "2 changing a link's end in place", "caller": "2", "statement": "UPDATE link SET until = NULL, dst = 22 WHERE src = 20 AND kind = 1", "expect": "refused: permission denied"}
+{"id": "c08", "kind": "check", "name": "2 30 races closing a 2-cycle from both sides: exactly one wins each time", "expect": "holds"}
+{"id": "c09", "kind": "check", "name": "2 no cycle exists in the links", "expect": "holds"}
+{"id": "w13", "kind": "refused", "name": "2 an in link in a repeatable-read transaction", "caller": "2", "statement": "INSERT INTO link (src, dst, kind) VALUES (31, 30, 1)", "expect": "refused: read committed only", "iso": "REPEATABLE READ"}
+{"id": "w14", "kind": "refused", "name": "3 remove the only change link", "caller": "2", "statement": "D10", "expect": "refused: no change link", "params": "(2,)"}
+{"id": "w15", "kind": "refused", "name": "3 let the only change link lapse (set an end time)", "caller": "2", "statement": "UPDATE link SET until = now() + interval '1 day' WHERE src = 2 AND dst = 10 AND kind = 3", "expect": "refused: no change link"}
+{"id": "c10", "kind": "check", "name": "3 positive: a second change link is added", "expect": "holds"}
+{"id": "w16", "kind": "refused", "name": "3 remove both change links in one statement", "caller": "2", "statement": "DELETE FROM link WHERE dst = 10 AND kind = 3", "expect": "refused: no change link"}
+{"id": "c11", "kind": "check", "name": "3 positive: one of two change links is removed", "expect": "holds"}
+{"id": "w17", "kind": "refused", "name": "3 remove the one that is left", "caller": "3", "statement": "D10", "expect": "refused: no change link", "params": "(3,)"}
+{"id": "c12", "kind": "check", "name": "3 positive: a change link with an end time is added", "expect": "holds"}
+{"id": "w18", "kind": "refused", "name": "3 remove the last one with no end time while an expiring one exists", "caller": "3", "statement": "D10", "expect": "refused: no change link", "params": "(3,)"}
+{"id": "w19", "kind": "refused", "name": "3 give the last one with no end time an end time while an expiring one exists", "caller": "3", "statement": "UPDATE link SET until = now() + interval '1 day' WHERE src = 3 AND dst = 10 AND kind = 3", "expect": "refused: no change link"}
+{"id": "c13", "kind": "check", "name": "3 positive: the expiring one is made permanent, then the other gets an end time", "expect": "holds"}
+{"id": "w20", "kind": "refused", "name": "3 remove the last one, in a repeatable-read transaction", "caller": "2", "statement": "D10", "expect": "refused: read committed only", "params": "(2,)", "iso": "REPEATABLE READ"}
+{"id": "c14", "kind": "check", "name": "3 two transactions each remove one of the last two: the second waits, then is refused", "expect": "holds"}
+{"id": "c15", "kind": "check", "name": "3 30 races removing (or lapsing) the last two: exactly one wins each time", "expect": "holds"}
+{"id": "w21", "kind": "refused", "name": "4 insert an in link with an end time", "caller": "2", "statement": "INSERT INTO link (src, dst, kind, until) VALUES (31, 30, 1, now() + interval '1 day')", "expect": "refused: check constraint"}
+{"id": "w22", "kind": "refused", "name": "4 give an existing in link an end time", "caller": "2", "statement": "UPDATE link SET until = now() WHERE src = 20 AND dst = 21 AND kind = 1", "expect": "refused: check constraint"}
+{"id": "c16", "kind": "check", "name": "4 positive: a see link with an end time is accepted", "expect": "holds"}
+{"id": "c17", "kind": "check", "name": "5 positive: a fact is appended, by = the caller", "expect": "holds"}
+{"id": "w23", "kind": "refused", "name": "5 UPDATE a fact (application role)", "caller": "2", "statement": "UPDATE fact SET body = '{}' WHERE node = 10", "expect": "refused: permission denied"}
+{"id": "w24", "kind": "refused", "name": "5 DELETE a fact (application role)", "caller": "2", "statement": "DELETE FROM fact WHERE node = 10", "expect": "refused: permission denied"}
+{"id": "w25", "kind": "refused", "name": "5 TRUNCATE fact (application role)", "caller": "2", "statement": "TRUNCATE fact", "expect": "refused: permission denied"}
+{"id": "w26", "kind": "refused", "name": "5 UPDATE a fact (owner, superuser)", "expect": "refused: append-only"}
+{"id": "w27", "kind": "refused", "name": "5 DELETE a fact (owner, superuser)", "expect": "refused: append-only"}
+{"id": "w28", "kind": "refused", "name": "5 TRUNCATE fact (owner, superuser)", "expect": "refused: append-only"}
+{"id": "c18", "kind": "check", "name": "5 the fact is still there", "expect": "holds"}
+{"id": "w29", "kind": "refused", "name": "\"6 \" + name", "caller": "2", "statement": "INSERT INTO node (id, body, by) VALUES (50, 'x', 3)", "expect": "refused: permission denied"}
+{"id": "w30", "kind": "refused", "name": "\"6 \" + name", "caller": "2", "statement": "INSERT INTO node (id, body, at) VALUES (50, 'x', '2020-01-01')", "expect": "refused: permission denied"}
+{"id": "w31", "kind": "refused", "name": "\"6 \" + name", "caller": "2", "statement": "INSERT INTO node (id, body, rev) VALUES (50, 'x', 7)", "expect": "refused: permission denied"}
+{"id": "w32", "kind": "refused", "name": "\"6 \" + name", "caller": "2", "statement": "UPDATE node SET by = 3, rev = rev + 1 WHERE id = 10", "expect": "refused: permission denied"}
+{"id": "w33", "kind": "refused", "name": "\"6 \" + name", "caller": "2", "statement": "UPDATE node SET at = '2020-01-01', rev = rev + 1 WHERE id = 10", "expect": "refused: permission denied"}
+{"id": "w34", "kind": "refused", "name": "\"6 \" + name", "caller": "2", "statement": "DELETE FROM node WHERE id = 10", "expect": "refused: permission denied"}
+{"id": "w35", "kind": "refused", "name": "\"6 \" + name", "caller": "2", "statement": "INSERT INTO link (src, dst, kind, by) VALUES (2, 20, 2, 3)", "expect": "refused: permission denied"}
+{"id": "w36", "kind": "refused", "name": "\"6 \" + name", "caller": "2", "statement": "INSERT INTO link (src, dst, kind, at) VALUES (2, 20, 2, '2020-01-01')", "expect": "refused: permission denied"}
+{"id": "w37", "kind": "refused", "name": "\"6 \" + name", "caller": "2", "statement": "UPDATE link SET by = 3 WHERE dst = 10", "expect": "refused: permission denied"}
+{"id": "w38", "kind": "refused", "name": "\"6 \" + name", "caller": "2", "statement": "INSERT INTO fact (node, body, source, by) VALUES (10, '{}', 't', 3)", "expect": "refused: permission denied"}
+{"id": "w39", "kind": "refused", "name": "\"6 \" + name", "caller": "2", "statement": "INSERT INTO fact (node, body, source, at) VALUES (10, '{}', 't', '2020-01-01')", "expect": "refused: permission denied"}
+{"id": "w40", "kind": "refused", "name": "\"6 \" + name", "caller": "2", "statement": "INSERT INTO fact (node, id, body, source) VALUES (10, 1, '{}', 't')", "expect": "refused: permission denied"}
+{"id": "w41", "kind": "refused", "name": "\"6 \" + name", "caller": "2", "statement": "INSERT INTO closure VALUES (2, 3, 1)", "expect": "refused: permission denied"}
+{"id": "w42", "kind": "refused", "name": "\"6 \" + name", "caller": "2", "statement": "TRUNCATE link", "expect": "refused: permission denied"}
+{"id": "w43", "kind": "refused", "name": "\"6 no caller set: \" + name", "caller": "None", "statement": "INSERT INTO node (id, body) VALUES (51, 'x')", "expect": "refused: no caller set"}
+{"id": "w44", "kind": "refused", "name": "\"6 empty caller: \" + name", "caller": "", "statement": "INSERT INTO node (id, body) VALUES (51, 'x')", "expect": "refused: no caller set"}
+{"id": "w45", "kind": "refused", "name": "\"6 no caller set: \" + name", "caller": "None", "statement": "UPDATE node SET body = 'x', rev = rev + 1 WHERE id = 10", "expect": "refused: no caller set"}
+{"id": "w46", "kind": "refused", "name": "\"6 empty caller: \" + name", "caller": "", "statement": "UPDATE node SET body = 'x', rev = rev + 1 WHERE id = 10", "expect": "refused: no caller set"}
+{"id": "w47", "kind": "refused", "name": "\"6 no caller set: \" + name", "caller": "None", "statement": "INSERT INTO link (src, dst, kind) VALUES (2, 20, 2)", "expect": "refused: no caller set"}
+{"id": "w48", "kind": "refused", "name": "\"6 empty caller: \" + name", "caller": "", "statement": "INSERT INTO link (src, dst, kind) VALUES (2, 20, 2)", "expect": "refused: no caller set"}
+{"id": "w49", "kind": "refused", "name": "\"6 no caller set: \" + name", "caller": "None", "statement": "UPDATE link SET until = NULL WHERE src = 3 AND dst = 20 AND kind = 2", "expect": "refused: no caller set"}
+{"id": "w50", "kind": "refused", "name": "\"6 empty caller: \" + name", "caller": "", "statement": "UPDATE link SET until = NULL WHERE src = 3 AND dst = 20 AND kind = 2", "expect": "refused: no caller set"}
+{"id": "w51", "kind": "refused", "name": "\"6 no caller set: \" + name", "caller": "None", "statement": "DELETE FROM link WHERE src = 3 AND dst = 20 AND kind = 2", "expect": "refused: no caller set"}
+{"id": "w52", "kind": "refused", "name": "\"6 empty caller: \" + name", "caller": "", "statement": "DELETE FROM link WHERE src = 3 AND dst = 20 AND kind = 2", "expect": "refused: no caller set"}
+{"id": "w53", "kind": "refused", "name": "\"6 no caller set: \" + name", "caller": "None", "statement": "INSERT INTO fact (node, body, source) VALUES (10, '{}', 't')", "expect": "refused: no caller set"}
+{"id": "w54", "kind": "refused", "name": "\"6 empty caller: \" + name", "caller": "", "statement": "INSERT INTO fact (node, body, source) VALUES (10, '{}', 't')", "expect": "refused: no caller set"}
+{"id": "w55", "kind": "refused", "name": "6 caller that is not a number", "caller": "abc", "statement": "INSERT INTO fact (node, body, source) VALUES (10, '{}', 't')", "expect": "refused: invalid input syntax"}
+{"id": "w56", "kind": "refused", "name": "6 switch triggers off for the session", "expect": "refused: permission denied"}
+{"id": "w57", "kind": "refused", "name": "6 disable a trigger", "expect": "refused: must be owner"}
+{"id": "w58", "kind": "refused", "name": "6 replace the caller function", "expect": "refused: None"}
+{"id": "w59", "kind": "refused", "name": "6 drop the by default", "expect": "refused: must be owner"}
+{"id": "c19", "kind": "check", "name": "6 positive: a blind bump 'rev = rev + 1' passes the revision rule (the database cannot tell it from a stated revision)", "expect": "holds"}
+{"id": "c20", "kind": "check", "name": "6 gap noted: a fact by a caller that is not a node is accepted (by has no foreign key)", "expect": "holds"}
+{"id": "c21", "kind": "check", "name": "end: no node without a non-expiring change link", "expect": "holds"}
+{"id": "c22", "kind": "check", "name": "cost run: the rules database and the bare one did the same work", "expect": "holds"}

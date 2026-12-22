@@ -1,0 +1,18 @@
+{
+ "face": "mcp-protocol",
+ "title": "open 6: an item open: the Item tools are listed, the Entry tool is not",
+ "method": "tools/list",
+ "tool": null,
+ "request": {
+  "method": "tools/list",
+  "params": {}
+ },
+ "status": 200,
+ "response": {
+  "listed": [
+   "open_record",
+   "item_mark",
+   "like_item"
+  ]
+ }
+}

@@ -1,0 +1,43 @@
+{
+ "title": "rules with write facts: a rule decides a node field, and facts edit none",
+ "schema": "mapping.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Mapping",
+  "key": "data.item.id",
+  "node": {
+   "in": {
+    "account": "items",
+    "of": {
+     "copy": "fact.body.person"
+    },
+    "grant": "items-hook"
+   },
+   "kind": "Item",
+   "match": "outside_id",
+   "key": {
+    "space": "@seed:items:group",
+    "prefix": "item"
+   }
+  },
+  "write": "facts",
+  "fields": {
+   "status": "data.item.status",
+   "opened_at": "data.item.opened_at",
+   "language": "data.item.language"
+  },
+  "as": {
+   "opened_at": "time"
+  },
+  "rules": {
+   "status": {
+    "newer": "status_at",
+    "at": "created_at"
+   },
+   "language": {
+    "once": true
+   }
+  }
+ },
+ "why": "rules only with write fields"
+}

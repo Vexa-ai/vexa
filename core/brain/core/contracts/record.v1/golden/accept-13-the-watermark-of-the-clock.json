@@ -1,0 +1,13 @@
+{
+ "title": "the watermark of the clock",
+ "schema": "record.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "source": "clock",
+  "body": {
+   "op": "lapse.mark",
+   "until": "2026-12-05T10:00:00+00:00",
+   "tx": "123456"
+  }
+ }
+}
