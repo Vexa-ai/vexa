@@ -169,6 +169,79 @@ def test_parse_exdate_matches_after_a_dst_change():
     assert ev["scheduled_at"] == "2026-07-15T13:00:00+00:00"  # the excluded 08.07 is skipped
 
 
+# A weekly 15:00 Madrid series whose first instance is in summer: in winter it runs at 14:00Z.
+WINTER = datetime(2026, 12, 22, 12, 0, 0, tzinfo=timezone.utc)
+SUMMER_START = {"start": "20260701T150000", "tzid": "Europe/Madrid"}
+
+
+def _starts(*events: str, now: datetime) -> list:
+    return [ev["scheduled_at"] for ev in parse_ics(_ics(*events), now=now)["events"]]
+
+
+@pytest.mark.parametrize("now, expected", [
+    (NOW, "2026-07-12T22:30:00+00:00"),
+    (WINTER, "2026-12-27T23:30:00+00:00"),
+])
+def test_parse_byday_is_the_weekday_of_the_events_own_zone(now, expected):
+    # Monday 00:30 in Madrid is still Sunday in UTC. A rule that reads BYDAY=MO in UTC lands a day late.
+    assert _starts(_event(start="20260706T003000", tzid="Europe/Madrid",
+                          rrule="FREQ=WEEKLY;BYDAY=MO"), now=now) == [expected]
+
+
+def test_parse_moved_instance_replaces_its_original_after_a_dst_change():
+    series = _event(rrule="FREQ=WEEKLY;BYDAY=WE", **SUMMER_START)
+    moved = _event(start="20261223T170000", tzid="Europe/Madrid").replace(
+        "END:VEVENT", "RECURRENCE-ID;TZID=Europe/Madrid:20261223T150000\r\nEND:VEVENT")
+    assert _starts(series, moved, now=WINTER) == ["2026-12-23T16:00:00+00:00"]
+
+
+def test_parse_exdate_on_the_last_instance_ends_the_series_after_a_dst_change():
+    last = _event(rrule="FREQ=WEEKLY;BYDAY=WE;UNTIL=20261223T140000Z", **SUMMER_START)
+    assert _starts(last, now=WINTER) == ["2026-12-23T14:00:00+00:00"]
+    cancelled = last.replace(
+        "END:VEVENT", "EXDATE;TZID=Europe/Madrid:20261223T150000\r\nEND:VEVENT")
+    assert _starts(cancelled, now=WINTER) == []
+
+
+def test_parse_date_only_until_is_not_expanded():
+    # UNTIL of a zoned series is a UTC time (RFC 5545, 3.3.10). A bare date is refused by the
+    # expansion, whichever zone it runs in, so the series does not import.
+    assert _starts(_event(rrule="FREQ=WEEKLY;BYDAY=WE;UNTIL=20270331", **SUMMER_START), now=WINTER) == []
+
+
+def test_parse_hourly_series_plans_its_next_hour_across_a_dst_change():
+    assert _starts(_event(rrule="FREQ=HOURLY", **SUMMER_START),
+                   now=WINTER + timedelta(minutes=20)) == ["2026-12-22T13:00:00+00:00"]
+
+
+@pytest.mark.parametrize("with_definition", [False, True])
+def test_parse_outlook_zone_name_keeps_the_wall_clock_across_dst(with_definition):
+    # Outlook names zones its own way and usually ships the definition along.
+    definition = (
+        "BEGIN:VTIMEZONE\r\nTZID:W. Europe Standard Time\r\n"
+        "BEGIN:STANDARD\r\nDTSTART:16010101T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\n"
+        "RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=10\r\nEND:STANDARD\r\n"
+        "BEGIN:DAYLIGHT\r\nDTSTART:16010101T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\n"
+        "RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=3\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\n"
+    ) if with_definition else ""
+    assert _starts(definition, _event(start="20260701T150000", tzid="W. Europe Standard Time",
+                                      rrule="FREQ=WEEKLY;BYDAY=WE"), now=WINTER) == [
+        "2026-12-23T14:00:00+00:00"]
+
+
+@pytest.mark.parametrize("now, expected", [
+    # 29 March: 02:30 does not exist, the offset before the gap applies (RFC 5545, 3.3.5)
+    (datetime(2026, 3, 28, 12, 0, tzinfo=timezone.utc), "2026-03-29T01:30:00+00:00"),
+    # 25 October: 02:30 happens twice, the first one counts
+    (datetime(2026, 10, 24, 12, 0, tzinfo=timezone.utc), "2026-10-25T00:30:00+00:00"),
+    # and the day after it is winter time
+    (datetime(2026, 10, 25, 12, 0, tzinfo=timezone.utc), "2026-10-26T01:30:00+00:00"),
+])
+def test_parse_daily_series_through_the_missing_and_the_doubled_hour(now, expected):
+    assert _starts(_event(start="20260110T023000", tzid="Europe/Madrid", rrule="FREQ=DAILY"),
+                   now=now) == [expected]
+
+
 def test_parse_cancelled_event_surfaces_as_cancellation():
     parsed = parse_ics(_ics(_event(status="CANCELLED")), now=NOW)
     assert parsed["events"] == []
