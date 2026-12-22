@@ -1732,6 +1732,13 @@ class SqlAlchemyTranscriptStore:
                     data["auto_join_user_set"] = True
                 else:
                     data.pop("auto_join_user_set", None)
+            # The sweep's stamps for ONE occurrence — calendar sync clears them when it moves the row to another.
+            for key in ("auto_join_error", "auto_join_last_attempt", "auto_join_next_retry"):
+                if key in updates:
+                    if updates[key]:
+                        data[key] = updates[key]
+                    else:
+                        data.pop(key, None)
             if "calendar_uid" in updates:
                 if updates["calendar_uid"]:
                     data["calendar_uid"] = updates["calendar_uid"]
