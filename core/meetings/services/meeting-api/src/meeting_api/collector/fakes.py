@@ -20,6 +20,7 @@ from typing import Optional
 
 from . import share_access
 from .ports import ARTIFACT_DELETION_FIELD, deletion_stamp
+from ..retained_context import list_fields, observed_names
 
 
 def _segment_to_api(seg: dict) -> dict:
@@ -293,6 +294,7 @@ class InMemoryTranscriptStore:
                 # The response omissions are viewer-aware — the owner keeps their own webhook config.
                 "data": project_list_data(m["data"], viewer_is_owner=is_owner) if (list_view or slim)
                 else m["data"],
+                **(list_fields(m["data"]) if (list_view or slim) else {}),
             }
             return row
 
@@ -337,6 +339,7 @@ class InMemoryTranscriptStore:
             "meeting_id": mid,
             "invited": attendees if isinstance(attendees, list) else [],
             "speakers": sorted(first_at, key=lambda n: (first_at[n], n)),
+            "observed": observed_names(m.get("data")),
         }
 
     async def bind_workspace(self, user_id, platform, native_meeting_id, workspace_id):
@@ -872,7 +875,7 @@ class InMemoryTranscriptStore:
             return False
         m["segments"] = {}
         data = dict(m.get("data") or {})
-        for key in ("recordings", "processed", "notes", "share_grants", "transcript_viewers"):
+        for key in ("recordings", "processed", "notes", "share_grants", "transcript_viewers", "retained_context"):
             data.pop(key, None)
         data[ARTIFACT_DELETION_FIELD] = deletion_stamp(
             "completed", at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))

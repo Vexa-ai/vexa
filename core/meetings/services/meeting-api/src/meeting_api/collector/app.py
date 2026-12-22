@@ -488,6 +488,7 @@ def build_router(
         x_user_id: Optional[str] = Header(default=None),
         x_user_workspaces: Optional[str] = Header(default=None),
     ):
+        from ..retained_context import detail_fields
         from .projection import project_response_data
 
         user_id = _resolve_user_id(x_user_id)
@@ -509,6 +510,7 @@ def build_router(
         return JSONResponse(content={
             **meeting,
             "data": project_response_data(meeting.get("data"), viewer_is_owner=viewer_is_owner),
+            **detail_fields(meeting.get("data")),
         })
 
     # --- POST /meetings → CREATE a PLANNED meeting (intent status, NO bot spawned). The user plans a
@@ -1170,7 +1172,7 @@ def build_router(
     # the 0.12 core actually KNOWS. Owner-scoped (404 on someone else's meeting — never an empty roster,
     # which would confirm the row exists across a tenant boundary).
     #
-    # The honest shape matters more than the convenient one. Two sources are persisted today and they
+    # The honest shape matters more than the convenient one. Three sources are persisted and they
     # answer DIFFERENT questions, so every row says which one it came from:
     #   `invite`  — the calendar invitation's ATTENDEE lines (meeting.data['attendees']). Who was ASKED.
     #               Includes people who never spoke — but only when the meeting arrived via a connected
@@ -1178,19 +1180,17 @@ def build_router(
     #   `speaker` — DISTINCT transcriptions.speaker. Who was HEARD and named. A silent participant is
     #               absent by construction; so is a speaker whose platform tile never yielded a name.
     #
-    # Neither is attendance, and this route does NOT pretend otherwise: `observed_roster` is the flat
-    # statement that nobody recorded who was actually present. The 0.12 platform modules observe only
-    # tiles emitting a SPEAKING signal (msteams-speakers.ts's `hasRequiredSignal` gate; gmeet-speakers'
-    # `t.speaking` filter), and no producer writes a roster to any store — there is no `participants`
-    # table and `lifecycle.v1`'s `speaker_events` has had no writer since the 0.12 cutover
-    # (Vexa-ai/vexa#861). So an EMPTY `participants` here means "we never recorded this", which is why
-    # the field is present and constant rather than absent: a consumer must be able to tell "nobody
-    # attended" (never true from this data) from "attendance was never captured" (always true today).
+    #   `observed` — the participants the bot saw in the meeting (meeting.data['retained_context']).
+    #               Google Meet and Teams include silent people; elsewhere only who was shown speaking.
     #
-    # NO identity resolution is done. A person who was both invited and heard appears TWICE, once per
+    # `observed_roster` says whether that third source exists for this meeting. A bot that never got
+    # in, or that died before its terminal report, leaves none, and then an EMPTY `participants` means
+    # "we never recorded this": a consumer must be able to tell that from "nobody attended".
+    #
+    # NO identity resolution is done. A person who was both invited and heard appears once per
     # source, because matching a voice label to an invitee is a guess and the wrong guess silently
-    # merges two humans. #861's preparation forbids promoting transcript speakers into a roster; keeping
-    # the sources side by side is how this route obeys that while still answering the question. ---
+    # merges two humans. Transcript speakers are never promoted into the
+    # observed roster (#861); the sources stay side by side. ---
     @router.get("/meetings/{platform}/{native_meeting_id}/participants")
     async def get_meeting_participants(
         platform: str,
@@ -1227,6 +1227,9 @@ def build_router(
             participants.append(row)
         for name in found.get("speakers") or []:
             participants.append({"name": name, "email": None, "source": "speaker"})
+        observed = found.get("observed")
+        for name in observed or []:
+            participants.append({"name": name, "email": None, "source": "observed"})
 
         sources = sorted({p["source"] for p in participants})
         log_event(
@@ -1240,8 +1243,7 @@ def build_router(
             "native_meeting_id": native_meeting_id,
             "participants": participants,
             "sources": sources,
-            # Constant on 0.12 — see the block above. Becomes meaningful when a roster producer exists.
-            "observed_roster": "not_recorded",
+            "observed_roster": "not_recorded" if observed is None else "recorded",
         })
 
     # --- POST /meetings/{platform}/{native_meeting_id}/workspace → BIND the meeting to a shared workspace

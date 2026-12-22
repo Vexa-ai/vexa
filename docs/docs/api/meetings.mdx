@@ -156,7 +156,8 @@ curl -X DELETE "$API_BASE/meetings/12345" -H "X-API-Key: $API_KEY"
 
 - For an `idle`/`scheduled` plan, it deletes the plan row.
 - For a `completed`/`failed` meeting, it deletes durable transcript rows, transcript-derived
-  notes/shares, recording objects from primary object storage, and recording metadata. The terminal
+  notes/shares, the retained participants and speaker events, recording objects from primary object
+  storage, and recording metadata. The terminal
   meeting row remains as lifecycle evidence, but transcript reads return `404`.
 
 Both answer an owner-indistinguishable `404` for an unknown or unowned record.
@@ -438,7 +439,8 @@ curl -H "X-API-Key: $API_KEY" "$API_BASE/transcripts/by-id/12345"
 
 Both forms return the meeting record alongside its `segments` — `id`, `platform`,
 `native_meeting_id`, `status`, `start_time`, `end_time`, `constructed_meeting_url`, `notes`,
-`recordings`, and the full `data` detail. `404` for an unknown record or one you don't own.
+`recordings`, and the full `data` detail, plus [`retained_context`](#who-was-there-and-who-was-shown-speaking).
+`404` for an unknown record or one you don't own.
 
 ## Manage the bot
 
@@ -562,36 +564,80 @@ curl "$API_BASE/meetings/google_meet/abc-defg-hij/participants" -H "X-API-Key: $
   "participants": [
     {"name": "Alice Example", "email": "alice@example.com", "source": "invite", "response_status": "accepted"},
     {"name": "Bob Silent",   "email": "bob@example.com",   "source": "invite", "response_status": "accepted"},
-    {"name": "Alice Example", "email": null, "source": "speaker"}
+    {"name": "Alice Example", "email": null, "source": "speaker"},
+    {"name": "Alice Example", "email": null, "source": "observed"},
+    {"name": "Room Hamburg",  "email": null, "source": "observed"}
   ],
-  "sources": ["invite", "speaker"],
-  "observed_roster": "not_recorded"
+  "sources": ["invite", "observed", "speaker"],
+  "observed_roster": "recorded"
 }
 ```
 
-Every row says where it came from, because the two sources answer different questions:
+Every row says where it came from, because the sources answer different questions:
 
 | `source` | What it is | What it misses |
 |---|---|---|
 | `invite` | The calendar invitation's attendee list, from the feed you connected under [Calendar sync](#calendar-sync). Carries `email` and, when the feed supplied one, `response_status`. | Only exists for meetings imported from a calendar. Lists who was **asked** — an invitee who never showed up still appears. |
 | `speaker` | Distinct speaker names heard in the transcript, ordered by first utterance. | Only people who **spoke and were named**. A silent participant is absent; so is a speaker the binder could not name (see [Speaker-attributed transcripts](#speaker-attributed-transcripts)). |
+| `observed` | The participants the bot saw in the meeting, by the display name the platform showed. | On Google Meet and Teams silent people are included; on Zoom and Jitsi only those who were shown speaking. Two people of one name are one row. |
 
 `404` for a meeting you don't own — not an empty list. `sources` names only the sources that
-actually contributed, so `[]` means neither did.
+actually contributed, so `[]` means none did.
 
 <Note>
-**`observed_roster` is always `"not_recorded"` today, and that is the important field.** Nothing in
-the current core records who was *present* in a meeting: the bot's platform modules watch only tiles
-that emit a speaking signal, so a participant who joins and never speaks leaves no trace anywhere
-(tracked as [#861](https://github.com/Vexa-ai/vexa/issues/861)). So an empty `participants` means
-**attendance was never captured** — it can never mean "nobody attended", and your client should not
-render it that way. Today the only route to a complete list including silent people is the `invite`
-source, i.e. connecting the calendar the meeting came from.
+**`observed_roster` says whether the bot recorded who was present.** `"not_recorded"` — a meeting from
+before this was recorded, a bot that never got in, or one that died before its final report — means
+**attendance was never captured**. An empty `participants` can then not mean "nobody attended", and
+your client should not render it that way.
 
-**No identity resolution is performed.** Someone both invited and heard appears **twice**, once per
+**No identity resolution is performed.** Someone invited, heard and seen appears once per
 source, as Alice does above. Matching a voice label to an invitee is a guess, and the wrong guess
 silently merges two people — so the API hands you both layers, labelled, and leaves the join to you.
 </Note>
+
+## Who was there, and who was shown speaking
+
+`GET /meetings/{meeting_id}` returns what the bot saw of the meeting's participants once the meeting has
+ended:
+
+```json
+{
+  "retained_context_status": "recorded",
+  "retained_context": {
+    "schema_version": 1,
+    "participants": [
+      {"participant_key": "p_0123456789abcdef01234567", "display_name": "Alice Example",
+       "identity_quality": "ephemeral",
+       "first_seen_at": "2026-07-28T10:00:02.000Z", "last_seen_at": "2026-07-28T10:29:40.000Z"}
+    ],
+    "speaker_events": [
+      {"seq": 1, "participant_key": "p_0123456789abcdef01234567", "kind": "started_speaking",
+       "at": "2026-07-28T10:03:00.000Z", "source": "dom-outline"},
+      {"seq": 2, "participant_key": "p_0123456789abcdef01234567", "kind": "stopped_speaking",
+       "at": "2026-07-28T10:03:12.500Z", "source": "dom-outline"}
+    ],
+    "truncated": false, "participants_dropped": 0, "speaker_events_dropped": 0
+  }
+}
+```
+
+- **A name belongs to a connection, not to a voice.** `started_speaking` means the platform
+  highlighted that participant. A meeting room with one microphone is one participant and several
+  people, so check a name against the audio before you put it on a speaker.
+- **Not recorded is `null`**, with `"retained_context_status": "not_recorded"`. It never means that
+  nobody attended.
+- **Placing events on the recording:** subtract the audio file's `capture_started_at_ms` (under
+  `data.recordings[].media_files[]`, and on `GET /recordings`) from `at`.
+- `participant_key` holds inside this one meeting only. Platform ids, emails and avatars are not
+  stored. With `"identity_quality": "ephemeral"` two people of one display name share a key.
+- Pauses of up to a second do not end a turn (up to four seconds in a very lively meeting). A turn
+  without `stopped_speaking` ended no later than the participant's `last_seen_at`.
+- At most 256 participants, 1,024 events and 128 KiB are kept. Beyond that events are dropped from the
+  middle of the meeting: `truncated` is `true`, the counters say how many, and `seq` jumps there.
+
+List rows (`GET /meetings`, `GET /bots`) carry `participant_count`, `speaker_event_count` and
+`retained_context_truncated` instead, and only when a context was recorded. Webhooks do not carry it.
+Whoever may read the transcript may read it, and deleting the meeting's artifacts deletes it.
 
 ## Recordings
 

@@ -45,6 +45,7 @@ import { createDeafLaneMonitor, createRemoteAudioActivityTap, deafLaneFault, cre
 import { installSignalHandlers } from './signals.js';
 import { createVoiceNoteJoinDriver, createVoiceNotePipeline, createVoiceNoteSource, voiceNoteIdleMs, voiceNoteMaxActiveMs } from './voice-note.js';
 import { createRedisAudioStreamReader, redisStreamClientFrom, type LiveRedisStreamClient } from './adapters/voice-note-redis.js';
+import { createRetainedContextCollector } from './retained-context.js';
 import { createSessionEnd } from './adapters/redis-terminal.js';
 import { callMaxActiveMs, createCallJoinDriver, createCallPipeline, createCallSource } from './call.js';
 import { createLiveKitRoom, type LiveKitSdk } from './adapters/livekit-room.js';
@@ -235,6 +236,11 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
   // Counts STT failures across the meeting so the terminal lifecycle event can carry WHY a
   // transcript is short or empty, instead of leaving it indistinguishable from a silent room.
   const sttFaults = createSttFaultReporter();
+  const retainedContext = createRetainedContextCollector({
+    selfName: inv.botName,
+    source: inv.platform === 'teams' ? 'dom-outline' : 'dom-active',
+    oneAtATime: inv.platform === 'zoom',
+  });
   const speakerStreamConfig = withLatencyProfile(inv.platform, speakerStreamConfigFromEnv(env), env);
   const remoteAudioActivity = createRemoteAudioActivityTap();
   const aloneSilenceWindowMs = resolveAloneSilenceWindowMs(inv.automaticLeave?.everyoneLeftTimeout, env);
@@ -395,7 +401,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
     // each failure surfaces LOUD via onFault (console with a full-fidelity serr(e)) instead of
     // throwing into the orchestrator's leave-on-fail backstop (which would hang the bot up).
     pipeline = createLivePipeline({
-      startCapture: () => startCaptureBridge(sess.page, inv, bp, signalRecorder?.sink, publishChat, remoteAudioActivity),   // on the live meeting page
+      startCapture: () => startCaptureBridge(sess.page, inv, bp, signalRecorder?.sink, publishChat, remoteAudioActivity, retainedContext),   // on the live meeting page
       startRecording: rec ? () => startRecording(sess.page, inv, rec) : undefined,          // MediaRecorder → recording.v1
       engine: bp,
       onFault: (stage, e) => {
@@ -456,6 +462,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
       if (line) console.error(line);
       return mergeDegraded(sttFaults.report(), transcriptGapsReport(ranges));
     },
+    retainedContext: () => retainedContext.report(),
   });
 
   // Disposability (P7): a termination signal ends the active phase gracefully (leave → flush →

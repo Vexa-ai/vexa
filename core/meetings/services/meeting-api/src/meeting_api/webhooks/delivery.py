@@ -42,6 +42,9 @@ _INTERNAL_DATA_KEYS = frozenset({
     # Stored on the meeting for readers that ask (prod-cutover R4); a 0.12 webhook receiver gets the
     # payload it always got.
     "transcript_gaps",
+    # Names and speaking times of everybody in the meeting (#861). They stay where the owner can
+    # erase them; a copy at a webhook receiver is out of Vexa's reach.
+    "retained_context",
 })
 
 
