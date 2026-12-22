@@ -23,6 +23,9 @@ export const REMOTE_AUDIO_ENERGY_FLOOR = 0;
  *  treated as UNKNOWN and aloneness behaves exactly as it did before the deaf guard existed — a
  *  page whose rescan loop died must not be able to hold a bot open on a stale "streams connected". */
 export const DEFAULT_STREAM_PRESENCE_STALENESS_MS = 30_000;
+/** How long a page-side roster scan stays trustworthy. Teams rescans every 5 s, so beyond this the scan
+ *  loop is dead and the roster is UNKNOWN, not empty. */
+export const DEFAULT_ROSTER_STALENESS_MS = 30_000;
 /** How often a persisting capture-fault re-states itself in the log (it is a live incident, not a
  *  one-shot event: a bot that has been deaf for 40 minutes should say so more than once). */
 export const CAPTURE_FAULT_LOG_INTERVAL_MS = 60_000;
@@ -44,6 +47,28 @@ export interface RemoteAudioActivitySnapshot {
    *  remote track legitimately flaps `muted` between talk spurts (DTX): a bot must not conclude the
    *  room emptied because it sampled the gap. */
   streamsPresentAt?: number;
+  /** When the last roster scan arrived. `undefined` means the lane has no roster: unknown, not empty. */
+  rosterObservedAt?: number;
+  /** Since when every scan has shown nobody but the bot; `undefined` while anybody else may be there. */
+  rosterEmptySince?: number;
+}
+
+/** One page-side head count. `participants` leaves out surfaces recognised as the bot's own and counts
+ *  every surface that resolved no name; `selfSeen` says whether the bot's own was recognised. */
+export interface RosterScan {
+  participants: number;
+  named: number;
+  selfSeen: boolean;
+}
+
+/** Does this scan show nobody but the bot?
+ *
+ *  An emptied Teams room renders ONE surface, and it may carry no name the self filter can match: the
+ *  scan then reads participants=1, named=0. That lone unnamed surface is the bot, unless the bot was
+ *  recognised separately — then it is somebody else. No surface at all is a page we cannot read. */
+export function isBotOnlyRoster(scan: RosterScan): boolean {
+  if (scan.named > 0) return false;
+  return scan.participants === (scan.selfSeen ? 0 : 1);
 }
 
 export interface RemoteAudioActivitySource {
@@ -62,6 +87,8 @@ export interface RemoteAudioActivityTap extends RemoteAudioActivitySource {
    *  unknown), and a tap that does not implement it — a test double, an embedder's own — keeps
    *  compiling and keeps today's behaviour. */
   observeStreamPresence?(count: number): void;
+  /** Page-side report: the head count of one roster scan. Optional for the same reasons. */
+  observeRosterScan?(scan: RosterScan): void;
 }
 
 /** `capture-fault` = "these streams are connected and we are hearing NOTHING from them" — the bot is
@@ -83,8 +110,13 @@ export interface TimerScheduler {
 export function createRemoteAudioActivityTap(options: {
   now?: () => number;
   energyFloor?: number;
+  rosterStalenessMs?: number;
 } = {}): RemoteAudioActivityTap {
   const now = options.now ?? Date.now;
+  const rosterStalenessMs = options.rosterStalenessMs ?? DEFAULT_ROSTER_STALENESS_MS;
+  /** The roster has named a participant in this run, so its going empty is a change we can believe. A
+   *  page whose names never resolved looks the same with people in the room. */
+  let rosterHasNamed = false;
   const energyFloor = options.energyFloor ?? REMOTE_AUDIO_ENERGY_FLOOR;
   let state: RemoteAudioActivitySnapshot = { available: false };
 
@@ -113,6 +145,8 @@ export function createRemoteAudioActivityTap(options: {
         streamsConnected: state.streamsConnected,
         streamsObservedAt: state.streamsObservedAt,
         streamsPresentAt: state.streamsPresentAt,
+        rosterObservedAt: state.rosterObservedAt,
+        rosterEmptySince: state.rosterEmptySince,
       };
     },
     observeStreamPresence(count: number): void {
@@ -123,6 +157,19 @@ export function createRemoteAudioActivityTap(options: {
         streamsConnected: count,
         streamsObservedAt: at,
         streamsPresentAt: count > 0 ? at : state.streamsPresentAt,
+      };
+    },
+    observeRosterScan(scan: RosterScan): void {
+      if (!Number.isFinite(scan?.participants) || !Number.isFinite(scan?.named)) return;
+      const at = now();
+      if (scan.named > 0) rosterHasNamed = true;
+      const empty = rosterHasNamed && isBotOnlyRoster(scan);
+      // Emptiness is only continuous across scans that actually arrived.
+      const continuous = state.rosterObservedAt !== undefined && at - state.rosterObservedAt <= rosterStalenessMs;
+      state = {
+        ...state,
+        rosterObservedAt: at,
+        rosterEmptySince: !empty ? undefined : (continuous ? state.rosterEmptySince ?? at : at),
       };
     },
     snapshot(): RemoteAudioActivitySnapshot {
@@ -138,6 +185,16 @@ export const silenceAlonenessAdapter: AlonenessAdapter = {
     return now - snapshot.lastRemoteAudioAt >= windowMs ? 'alone' : 'not-alone';
   },
 };
+
+/** How long the roster has shown nobody but the bot, or `undefined` when it cannot say so now. */
+export function rosterEmptyForMs(
+  snapshot: RemoteAudioActivitySnapshot,
+  now: number,
+  stalenessMs: number = DEFAULT_ROSTER_STALENESS_MS,
+): number | undefined {
+  if (snapshot.rosterObservedAt === undefined || now - snapshot.rosterObservedAt > stalenessMs) return undefined;
+  return snapshot.rosterEmptySince === undefined ? undefined : now - snapshot.rosterEmptySince;
+}
 
 /**
  * The deaf-leave guard (#1192): connected streams delivering NOTHING are a broken capture chain,
@@ -165,10 +222,14 @@ export const silenceAlonenessAdapter: AlonenessAdapter = {
  *   | yes              | 0                | none            | empty room (#866)    | -> `left_alone` |
  *   | yes              | >=1              | yes             | someone there        | silence window |
  *   | yes              | >=1              | none for a window| deaf bot (#1192)    | HOLD + report  |
+ *   | yes              | >=1, roster empty| none for a window| empty room (#1377)  | -> `left_alone` |
  *   | yes              | unknown (gmeet)  | —               | no presence oracle   | silence window |
  *
  * Row 2 is #887's; row 4 is this guard's; the guard is written so row 2 stays correct whether #887
  * has landed or not (before it, the row is simply unreachable — never wrong).
+ *
+ * The roster row exists because Teams keeps its server mix connected after the last participant left:
+ * the page's silence gate drops every frame of it, so by audio alone the empty room IS row 4.
  *
  * It is a VETO-ONLY adapter and returns `alone` to mean "no objection" — abstaining, not voting to
  * leave. Composed with the silence adapter (the shipped default) that reads correctly; alone in an
@@ -179,9 +240,15 @@ export const silenceAlonenessAdapter: AlonenessAdapter = {
  *   - the last report is staler than `stalenessMs` (a dead page must not hold a bot open);
  *   - no stream has been reported present recently (the room really did empty — row 2);
  *   - frames are still arriving inside the window (capture is alive; silence is the room's, and a
- *     zero-energy frame keeps counting as silence exactly as before).
+ *     zero-energy frame keeps counting as silence exactly as before);
+ *   - a fresh roster has shown nobody but the bot for longer than its own staleness (#1377). An unknown
+ *     or stale roster changes nothing.
  */
-export function createDeafCaptureGuardAdapter(options: { stalenessMs?: number } = {}): AlonenessAdapter {
+export function createDeafCaptureGuardAdapter(options: {
+  stalenessMs?: number;
+  rosterStalenessMs?: number;
+} = {}): AlonenessAdapter {
+  const rosterStalenessMs = options.rosterStalenessMs ?? DEFAULT_ROSTER_STALENESS_MS;
   const stalenessMs = options.stalenessMs ?? DEFAULT_STREAM_PRESENCE_STALENESS_MS;
   return {
     name: 'deaf-capture-guard',
@@ -194,6 +261,8 @@ export function createDeafCaptureGuardAdapter(options: { stalenessMs?: number } 
       if (snapshot.lastRemoteFrameAt !== undefined && now - snapshot.lastRemoteFrameAt < windowMs) {
         return 'alone';                                                          // capture is delivering
       }
+      const emptyForMs = rosterEmptyForMs(snapshot, now, rosterStalenessMs);
+      if (emptyForMs !== undefined && emptyForMs >= rosterStalenessMs) return 'alone';   // nobody left to hear
       return 'capture-fault';
     },
   };
@@ -291,7 +360,8 @@ export function createSilenceAlonenessSource(options: {
         captureFaultLoggedAt = null;
         fired = true;
         stop();
-        log(`aloneness: silence verdict (last_remote_audio_at=${snapshot.lastRemoteAudioAt}, window_ms=${options.windowMs})`);
+        log(`aloneness: silence verdict (last_remote_audio_at=${snapshot.lastRemoteAudioAt}, window_ms=${options.windowMs},`
+          + ` roster_empty_for_ms=${rosterEmptyForMs(snapshot, at) ?? 'unknown'})`);
         callback();
       };
 

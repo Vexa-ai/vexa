@@ -219,6 +219,10 @@ finishes as `completed(left_alone)`. The same rule covers an empty room and a ro
 notetakers: it listens to the remote-audio signal and does not identify participants by name. Bot-generated
 speech is not part of that signal.
 
+When remote streams are connected but deliver nothing for the whole window, the bot suspects its own capture
+and stays. On Microsoft Teams the participant list settles that case: Teams keeps its audio stream connected
+after the last participant has left, so a list that shows nobody but the bot lets it leave.
+
 Set a per-meeting window with `automatic_leave.max_time_left_alone` (milliseconds):
 
 ```bash

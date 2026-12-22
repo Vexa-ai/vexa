@@ -9,6 +9,7 @@ import {
   deafCaptureGuardAdapter,
   deafLaneFault,
   resolveAloneSilenceWindowMs,
+  rosterEmptyForMs,
   silenceAlonenessAdapter,
 } from './aloneness.js';
 import { createSttFaultReporter } from './stt-faults.js';
@@ -294,6 +295,68 @@ function fixture(windowMs = 1_000, extra: {
   f.clock.advance(1); f.activity.observeStreamPresence(0);   // and then everyone leaves
   f.clock.advance(501); f.scheduler.tick();                  // past the sticky-presence window
   check('a healed capture returns to the plain silence verdict', fired === 1);
+}
+
+// The Teams room that empties without being ended (#1377): the server mix stays connected, the page's
+// silence gate drops every frame of it, and the roster is the only signal that separates this room
+// from a deaf bot. Scan shapes are the ones a real run recorded: 4/4 named, then one unnamed surface.
+{
+  const full = { participants: 4, named: 4, selfSeen: false };
+  const empty = { participants: 1, named: 0, selfSeen: false };
+  /** A minute of meeting with sound, then `minutes` of a connected mix that delivers no frame. */
+  const run = (after: typeof full | null, opts: { minutes?: number; before?: typeof full; scansStopAtMs?: number } = {}) => {
+    const f = fixture(600_000);
+    let fired: number | null = null;
+    f.activity.ready();
+    f.source.onAlone(() => { fired = f.clock.now() - 60_000; });
+    for (let t = 0; t < 60_000 + (opts.minutes ?? 30) * 60_000; t += 5_000) {
+      f.activity.observeStreamPresence?.(1);
+      const quiet = t >= 60_000;
+      if (!quiet) f.activity.observeRemoteEnergy(loudEnergy);
+      const scan = quiet ? after : (opts.before ?? full);
+      if (scan && t < (opts.scansStopAtMs ?? Infinity)) f.activity.observeRosterScan?.(scan);
+      f.scheduler.tick();
+      f.clock.advance(5_000);
+    }
+    return { firedAfterMs: fired as number | null, logs: f.logs };
+  };
+  const left = run(empty);
+  check('#1377: an emptied room leaves at the silence window', left.firedAfterMs !== null && left.firedAfterMs <= 600_000,
+    `firedAfterMs=${left.firedAfterMs}`);
+  check('…without ever suspecting the capture', !left.logs.some((l) => l.includes('capture-fault')), JSON.stringify(left.logs));
+  check('…and the verdict states the roster evidence', left.logs.some((l) => /roster_empty_for_ms=\d+/.test(l)), JSON.stringify(left.logs));
+  check('the bot recognised by name and nobody else is the same empty room',
+    run({ participants: 0, named: 0, selfSeen: true }).firedAfterMs !== null);
+
+  const held = (name: string, r: ReturnType<typeof run>): void => check(name,
+    r.firedAfterMs === null && r.logs.some((l) => l.includes('capture-fault suspected')),
+    `firedAfterMs=${r.firedAfterMs}`);
+  held('#1192 stands: people on the roster hold the meeting', run(full));
+  held('one named participant left holds', run({ participants: 1, named: 1, selfSeen: false }));
+  held('an unnamed surface beside the recognised bot is somebody, and holds', run({ participants: 1, named: 0, selfSeen: true }));
+  held('a page showing no surface at all is unreadable, not empty', run({ participants: 0, named: 0, selfSeen: false }));
+  held('no roster signal holds', run(null, { before: undefined }));
+  held('a roster that never named anybody cannot report an empty room', run(empty, { before: empty }));
+  held('an empty roster whose scans stopped is stale, and holds', run(empty, { scansStopAtMs: 90_000 }));
+}
+{
+  // Emptiness is one unbroken stretch: somebody returning, or a gap in the scans, starts it over.
+  const clock = new FakeClock();
+  const tap = createRemoteAudioActivityTap({ now: clock.now });
+  const scan = (at: number, participants: number, named: number): void => {
+    clock.nowMs = at; tap.observeRosterScan?.({ participants, named, selfSeen: false });
+  };
+  scan(0, 2, 2); scan(5_000, 1, 0); scan(10_000, 1, 0);
+  check('emptiness counts from the first empty scan', rosterEmptyForMs(tap.snapshot(), 12_000) === 7_000);
+  scan(15_000, 1, 1);
+  check('somebody returning ends it', rosterEmptyForMs(tap.snapshot(), 15_000) === undefined);
+  scan(20_000, 1, 0); scan(60_000, 1, 0);
+  check('a gap in the scans starts it over', rosterEmptyForMs(tap.snapshot(), 60_000) === 0);
+  tap.ready(); tap.unavailable();
+  check('a capture restart keeps what the page said about the room', rosterEmptyForMs(tap.snapshot(), 61_000) === 1_000);
+  check('a scan gone stale says nothing', rosterEmptyForMs(tap.snapshot(), 60_000 + 30_001) === undefined);
+  tap.observeRosterScan?.({ participants: NaN, named: 0, selfSeen: false });
+  check('a nonsense scan is ignored', tap.snapshot().rosterObservedAt === 60_000);
 }
 
 // (g) The single repair attempt: one restart per subscription, never a restart loop.
