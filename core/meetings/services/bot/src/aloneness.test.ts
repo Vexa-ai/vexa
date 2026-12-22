@@ -649,12 +649,14 @@ console.log('deaf-lane guard — audio keeps arriving, no STT round-trip settles
     const monitor = createDeafLaneMonitor({
       activity: f.activity, audibleMs: 1_000, now: f.clock.now, pollMs: 10,
       setInterval: f.scheduler.setInterval, clearInterval: f.scheduler.clearInterval,
-      log: () => {}, onDeaf: (i) => faults.record(deafLaneFault(i)),
+      log: () => {}, onDeaf: (i) => faults.record(deafLaneFault(i, '[COVERAGE] captured=2s loudest=0.004')),
     });
     monitor.start();
     f.activity.ready();
     f.speakFor(1_500);
-    const report = faults.report() as { stt_fault?: { kinds: Array<{ kind: string; count: number }> }; reason?: string } | undefined;
+    const report = faults.report() as { stt_fault?: { kinds: Array<{ kind: string; count: number; detail?: string }> }; reason?: string } | undefined;
+    check('with what the lane did with the audio it heard',
+      !!report?.stt_fault?.kinds[0].detail?.endsWith('; [COVERAGE] captured=2s loudest=0.004'), JSON.stringify(report));
     check('a deaf lane is carried as stt_fault kind lane_deaf',
       report?.stt_fault?.kinds.length === 1 && report.stt_fault.kinds[0].kind === 'lane_deaf' && report.stt_fault.kinds[0].count === 1,
       JSON.stringify(report));

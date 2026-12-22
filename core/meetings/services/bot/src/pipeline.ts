@@ -22,6 +22,7 @@
  */
 import {
   createGmeetPipeline,
+  formatCoverage,
   type TranscriptSink as LaneTranscriptSink,
   type TranscriptSegment as LaneSegment,
   type SpeakerStreamManagerConfig,
@@ -156,6 +157,8 @@ export interface BotPipeline extends Pipeline {
    *  epoch ms. Read after stop() for the terminal lifecycle event — a loss is a recorded gap in the
    *  meeting, never silent. */
   missingRanges?(): MissingRange[];
+  /** One line on where the captured audio went so far (seconds sent, skipped, lost; loudest level). */
+  coverageLine?(): string;
 }
 
 export type { MissingRange };
@@ -323,6 +326,7 @@ function createGmeetBotPipeline(
     feedMixedAudio() { /* not the gmeet lane */ },
     recordHint() { /* not the gmeet lane */ },
     missingRanges: () => lane.missingRanges(),
+    coverageLine: () => formatCoverage(lane.coverage()),
   };
 }
 

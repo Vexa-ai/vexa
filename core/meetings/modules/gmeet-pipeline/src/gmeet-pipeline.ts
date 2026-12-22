@@ -118,7 +118,7 @@ export interface GmeetPipeline {
 export function formatCoverage(c: CoverageStats): string {
   const pct = c.capturedSec > 0 ? Math.round((c.transcribedSec / c.capturedSec) * 100) : 0;
   return `[COVERAGE] captured=${c.capturedSec}s submitted=${c.submittedSec}s transcribed=${c.transcribedSec}s ` +
-    `(${pct}% of captured) no_speech=${c.noSpeechSec}s short=${c.shortSec}s dropped=${c.droppedSec}s`;
+    `(${pct}% of captured) no_speech=${c.noSpeechSec}s short=${c.shortSec}s dropped=${c.droppedSec}s loudest=${c.loudestRms} loudest_skipped=${c.loudestSkippedRms}`;
 }
 
 export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {

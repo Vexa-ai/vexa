@@ -263,6 +263,10 @@ export interface CoverageStats {
   shortSec: number;
   /** Lost: an STT fault after retries, the held-audio cap, or removal with untranscribed audio. */
   droppedSec: number;
+  /** RMS of the loudest frame captured. */
+  loudestRms: number;
+  /** RMS of the loudest window skipped as holding no speech: silence, or something worth a look. */
+  loudestSkippedRms: number;
 }
 
 type Outcome = 'transcribed' | 'no-speech' | 'short' | 'dropped' | 'moved';
@@ -343,6 +347,8 @@ export class SpeakerStreamManager {
   private routes: Map<string, SpeakerBuffer> = new Map();
   private routeSeq = 0;
   private stats = { captured: 0, submitted: 0, transcribed: 0, noSpeech: 0, short: 0, dropped: 0 };
+  private loudestRms = 0;
+  private loudestSkippedRms = 0;
   /** Rate limit for the held-audio-cap loss line (ms timestamp of the last one). */
   private lastCapLossLogMs = 0;
   private capLossSinceLog = 0;
@@ -445,6 +451,8 @@ export class SpeakerStreamManager {
       noSpeechSec: sec(this.stats.noSpeech),
       shortSec: sec(this.stats.short),
       droppedSec: sec(this.stats.dropped),
+      loudestRms: Math.round(this.loudestRms * 1e4) / 1e4,
+      loudestSkippedRms: Math.round(this.loudestSkippedRms * 1e4) / 1e4,
     };
   }
 
@@ -584,6 +592,7 @@ export class SpeakerStreamManager {
 
     this.stats.captured += audioData.length;
     const level = rms(audioData);
+    this.loudestRms = Math.max(this.loudestRms, level);
     if (level >= this.silenceRmsThreshold) this.lastVoicedAtMs = Date.now();
     // Noise floor: follows quiet frames at once, rises only slowly (speech never becomes the floor).
     const floor = this.noiseFloor.get(speakerId);
@@ -1453,6 +1462,7 @@ export class SpeakerStreamManager {
     // later louder window submits normally, and the idle path (trySubmit) still emits any earlier
     // lastTranscript and resets. The phrase-list filter remains the language-agnostic backstop.
     if (rms(combined) < this.silenceRmsThreshold || !this.hasSpeech(buffer.speakerId, combined)) {
+      this.loudestSkippedRms = Math.max(this.loudestSkippedRms, rms(combined));
       log(`[SpeakerStreams] [SILENT-SKIP] "${buffer.speakerName}" ${(unconfirmed / this.sampleRate).toFixed(1)}s window ` +
           `below RMS ${this.silenceRmsThreshold} — not submitting (no hallucination surface)`);
       return false;
