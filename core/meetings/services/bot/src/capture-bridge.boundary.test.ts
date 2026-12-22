@@ -24,6 +24,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchPersistentBrowser, type BrowserContext } from '@vexa/remote-browser';
 import { startCaptureBridge } from './capture-bridge.js';
+import { isBotOnlyRoster, type RosterScan } from './aloneness.js';
 import type { BotPipeline, HintCounters } from './pipeline.js';
 import type { Invocation } from './config.js';
 
@@ -95,10 +96,12 @@ async function main(): Promise<void> {
     await page.evaluate('globalThis.__name = globalThis.__name || ((t, v) => t);');
     let readyCalls = 0;
     let unavailableCalls = 0;
+    const rosterScans: RosterScan[] = [];
     const activity = {
       ready() { readyCalls++; },
       unavailable() { unavailableCalls++; },
       observeRemoteEnergy() { /* unused — empty-room latch must not need energy */ },
+      observeRosterScan(scan: RosterScan) { rosterScans.push(scan); },
       snapshot() { return { available: readyCalls > 0 }; },
     };
     const stop = await startCaptureBridge(page, inv, pipeline, undefined, undefined, activity);
@@ -116,6 +119,10 @@ async function main(): Promise<void> {
     await sleep(900);   // 200ms hysteresis + 300ms debounce + margin
     await page.evaluate(`document.getElementById('alice-outline').classList.remove('vdi-frame-occlusion')`);
     await sleep(900);
+    // Everyone leaves: one surface without a name is all the page still shows. Two 5 s rescans, so an
+    // unchanged room is seen to be reported again.
+    await page.evaluate(`document.body.innerHTML = '<div data-tid="participant-tile"></div>'`);
+    await sleep(10_500);
     await stop();
     check('teardown reports unavailable (fail-closed; no spurious alone after stop) (#866 A4)',
       unavailableCalls >= 1, `unavailableCalls=${unavailableCalls}`);
@@ -133,6 +140,10 @@ async function main(): Promise<void> {
     check('bot self-name and the signal-less 1:1 tile emit NO hints',
       !hints.some((h) => h.name.includes('Vexa') || h.name === 'Bob OneToOne'), JSON.stringify(hints));
     check('pipeline-received counter moved with the arrivals', hintCounters.received === hints.length && hintCounters.received > 0, JSON.stringify(hintCounters));
+    check('roster scans crossed with both participants counted',
+      rosterScans[0]?.participants === 2 && rosterScans[0]?.named === 2, JSON.stringify(rosterScans));
+    check('an emptied room crosses as the bot alone, on every scan and not only on change',
+      rosterScans.filter(isBotOnlyRoster).length >= 2, JSON.stringify(rosterScans));
 
     // ── 4) the per-track lane (Zoom) reports ready in an empty room too, and zero streams ──
     const zoomPage = await context.newPage();
