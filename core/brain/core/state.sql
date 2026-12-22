@@ -1663,7 +1663,9 @@ BEGIN
     FROM (SELECT n.id, public.b2_json(n.body) AS b FROM public.node n WHERE n.id IN (SELECT h.node FROM public.node_head h WHERE h.kind = ANY (todo))
           UNION ALL SELECT n.id, public.b2_json(n.body) FROM public.node n
            WHERE headless IS NOT FALSE AND NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = n.id)
-             AND (NOT (todo <@ ARRAY(SELECT t FROM unnest(todo) t WHERE t ~ '^[A-Za-z0-9_]+$'))   -- a name JSON may escape: read all
+             AND ((cardinality(todo) > 4   -- step 115: past a few names, parsing each such body costs less than searching it for every name;
+                    AND NOT EXISTS (SELECT 1 FROM unnest(todo) t WHERE pg_input_is_valid(t, 'jsonb')))   -- not for a name a bare value spells (5, true)
+              OR NOT (todo <@ ARRAY(SELECT t FROM unnest(todo) t WHERE t ~ '^[A-Za-z0-9_]+$'))   -- a name JSON may escape: read all
               OR strpos(n.body, chr(92) || 'u') > 0                                        -- a name it may spell escaped: read it
               OR EXISTS (SELECT 1 FROM unnest(todo) t WHERE strpos(n.body, '"' || t || '"') > 0)) OFFSET 0) x
     JOIN public.landed_kind lk ON lk.kname = x.b->>'kind'
@@ -10033,7 +10035,7 @@ DECLARE me uuid := public.core_caller(); everyone CONSTANT uuid := '00000000-000
         towns text[]; unread jsonb; mwhy text;
         adopted jsonb := '[]';                        -- step 106: records taken into the manager in this apply (core_apply_adoptable)
         adopt jsonb;                                  -- step 106: core_apply_adoptable's answer for one record
-        headless boolean;                             -- step 105: a node with no head yet (set once per call, below)
+        headless jsonb;                               -- step 115: kind -> ids of the nodes with no head (read once per call, below)
 BEGIN
   IF me IS NULL OR NOT public.core_is_operator(public.core_caller()) THEN
     RAISE EXCEPTION 'apply is the operator''s: a member of the operator''s group, acting for itself' USING ERRCODE = '42501';
@@ -10223,7 +10225,8 @@ BEGIN
 
   -- 3. what the landing alters (only when a setup other than M's landed one is landed): kinds, declarations, held ids
   IF landing THEN
-    -- Probe for missing heads only before a record scan. Both loops share the same snapshot.
+    -- The nodes with no head (written before step 103) are read once a call, before the first kind whose records are needed, and their ids
+    -- kept by kind (step 115). A kind then reads its own records only. Both loops share the same snapshot.
     FOR k IN SELECT e->'body' AS b, e->'body'->>'name' AS name, e->'body'->>'shape' AS shape
                FROM jsonb_array_elements(items) WITH ORDINALITY t(e, o)
               WHERE t.o > 1 AND e->'body'->>'kind' = 'Kind' AND e->'body'->>'name' IS NOT NULL AND ids[t.o::int] = ANY (filed)
@@ -10241,14 +10244,18 @@ BEGIN
                                         AND lk.fields IS NOT DISTINCT FROM flds AND lk.spec IS NOT DISTINCT FROM kspec
                                         AND lk.mode = CASE WHEN k.shape = 'Kind/2' THEN coalesce(k.b->>'mode', 'warn') ELSE 'refuse' END);
       IF headless IS NULL THEN
-        headless := EXISTS (SELECT 1 FROM public.node n WHERE NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = n.id));
+        headless := coalesce((SELECT jsonb_object_agg(x.kind, x.ids)
+                                FROM (SELECT y.kind, jsonb_agg(y.id) AS ids
+                                        FROM (SELECT n.id, public.b2_json(n.body)->>'kind' AS kind FROM public.node n
+                                               WHERE NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = n.id) OFFSET 0) y
+                                       WHERE y.kind IS NOT NULL GROUP BY y.kind) x), '{}');
       END IF;
       -- b2_land_kinds' check, record by record (OFFSET 0 keeps the parse inside the read)
       SELECT count(*), count(*) FILTER (WHERE public.core_may_see(x.id)), (array_agg(x.id ORDER BY x.id) FILTER (WHERE public.core_may_see(x.id)))[1:5]
         INTO cnt, vis, few
         FROM (SELECT n.id, public.b2_json(n.body) AS b FROM public.node n WHERE n.id IN (SELECT h.node FROM public.node_head h WHERE h.kind = k.name)
-               UNION ALL SELECT n.id, public.b2_json(n.body) FROM public.node n WHERE headless IS NOT FALSE AND strpos(n.body, k.name) > 0
-                 AND NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = n.id) OFFSET 0) x
+               UNION ALL SELECT n.id, public.b2_json(n.body) FROM public.node n WHERE strpos(n.body, k.name) > 0
+                 AND n.id IN (SELECT i::uuid FROM jsonb_array_elements_text(headless->k.name) i) OFFSET 0) x
        WHERE x.b->>'kind' = k.name
          AND (CASE WHEN kspec IS NOT NULL THEN cardinality(public.b2_shape(x.b, kspec, x.b)) > 0 ELSE false END
               OR EXISTS (SELECT 1 FROM jsonb_object_keys(x.b) f WHERE f NOT IN ('kind', 'shape') AND f <> ALL (flds)));
@@ -10261,8 +10268,8 @@ BEGIN
         SELECT coalesce(jsonb_object_agg(g.f, g.c), '{}') INTO held FROM (
           SELECT u AS f, count(*) FILTER (WHERE coalesce(jsonb_typeof(x.b->u), 'null') <> 'null') AS c
             FROM unnest(gone) u CROSS JOIN (SELECT n.id, public.b2_json(n.body) AS b FROM public.node n WHERE n.id IN (SELECT h.node FROM public.node_head h WHERE h.kind = k.name)
-               UNION ALL SELECT n.id, public.b2_json(n.body) FROM public.node n WHERE headless IS NOT FALSE AND strpos(n.body, k.name) > 0
-                 AND NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = n.id) OFFSET 0) x
+               UNION ALL SELECT n.id, public.b2_json(n.body) FROM public.node n WHERE strpos(n.body, k.name) > 0
+                 AND n.id IN (SELECT i::uuid FROM jsonb_array_elements_text(headless->k.name) i) OFFSET 0) x
            WHERE x.b->>'kind' = k.name GROUP BY u) g WHERE g.c > 0;
         IF held <> '{}' THEN removed := removed || jsonb_build_object('kind', k.name, 'fields', held); END IF;
       END IF;
@@ -10272,11 +10279,15 @@ BEGIN
               WHERE cur IS NOT NULL AND lk.scope = everyone AND lk.setup = cur AND lk.fields IS NOT NULL AND lk.kname <> ALL (carried)
               ORDER BY 1 LOOP
       IF headless IS NULL THEN
-        headless := EXISTS (SELECT 1 FROM public.node n WHERE NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = n.id));
+        headless := coalesce((SELECT jsonb_object_agg(x.kind, x.ids)
+                                FROM (SELECT y.kind, jsonb_agg(y.id) AS ids
+                                        FROM (SELECT n.id, public.b2_json(n.body)->>'kind' AS kind FROM public.node n
+                                               WHERE NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = n.id) OFFSET 0) y
+                                       WHERE y.kind IS NOT NULL GROUP BY y.kind) x), '{}');
       END IF;
       SELECT count(*) INTO cnt FROM (SELECT public.b2_json(n.body) AS b FROM public.node n WHERE n.id IN (SELECT h.node FROM public.node_head h WHERE h.kind = k.name)
-               UNION ALL SELECT public.b2_json(n.body) FROM public.node n WHERE headless IS NOT FALSE AND strpos(n.body, k.name) > 0
-                 AND NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = n.id) OFFSET 0) x
+               UNION ALL SELECT public.b2_json(n.body) FROM public.node n WHERE strpos(n.body, k.name) > 0
+                 AND n.id IN (SELECT i::uuid FROM jsonb_array_elements_text(headless->k.name) i) OFFSET 0) x
        WHERE x.b->>'kind' = k.name;
       frozen := frozen || jsonb_build_object('kind', k.name, 'nodes', cnt);
     END LOOP;

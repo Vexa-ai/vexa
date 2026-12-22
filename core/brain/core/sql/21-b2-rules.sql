@@ -302,7 +302,9 @@ BEGIN
     FROM (SELECT n.id, public.b2_json(n.body) AS b FROM public.node n WHERE n.id IN (SELECT h.node FROM public.node_head h WHERE h.kind = ANY (todo))
           UNION ALL SELECT n.id, public.b2_json(n.body) FROM public.node n
            WHERE headless IS NOT FALSE AND NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = n.id)
-             AND (NOT (todo <@ ARRAY(SELECT t FROM unnest(todo) t WHERE t ~ '^[A-Za-z0-9_]+$'))   -- a name JSON may escape: read all
+             AND ((cardinality(todo) > 4   -- step 115: past a few names, parsing each such body costs less than searching it for every name;
+                    AND NOT EXISTS (SELECT 1 FROM unnest(todo) t WHERE pg_input_is_valid(t, 'jsonb')))   -- not for a name a bare value spells (5, true)
+              OR NOT (todo <@ ARRAY(SELECT t FROM unnest(todo) t WHERE t ~ '^[A-Za-z0-9_]+$'))   -- a name JSON may escape: read all
               OR strpos(n.body, chr(92) || 'u') > 0                                        -- a name it may spell escaped: read it
               OR EXISTS (SELECT 1 FROM unnest(todo) t WHERE strpos(n.body, '"' || t || '"') > 0)) OFFSET 0) x
     JOIN public.landed_kind lk ON lk.kname = x.b->>'kind'
