@@ -1100,6 +1100,66 @@ async def test_adopting_a_manual_plan_for_another_occurrence_drops_its_attempt()
         assert key not in data
 
 
+# ---- a finished occurrence and its link ---------------------------------------------------
+
+FINISHED = {"calendar_uid": "uid-1", "scheduled_at": "2026-07-08T15:00:00+00:00", "auto_join": True}
+
+
+@pytest.mark.parametrize("by_hand", [True, False])
+@pytest.mark.parametrize("status, ended", [
+    ("completed", {}),
+    ("failed", {"completion_reason": "stopped"}),
+    ("failed", {"completion_reason": "join_failure", "auto_join": False, "auto_join_user_set": True}),
+])
+async def test_a_finished_occurrence_takes_over_no_other_plan_on_its_link(status, ended, by_hand):
+    """One link, a finished call and a plan for another day: by hand, or another event of the calendar. Moved
+    to the finished call, the plan would send a bot where the visit is over."""
+    store, friday = InMemoryTranscriptStore(), "2026-07-10T09:00:00+00:00"
+    store.seed_meeting(user_id=USER, platform="google_meet", native_meeting_id="abc-defg-hij", status=status,
+                       data={**FINISHED, **ended})
+    plan = store.seed_meeting(
+        user_id=USER, platform="google_meet", native_meeting_id="abc-defg-hij", status="scheduled",
+        data={"scheduled_at": friday, "auto_join": True, **({} if by_hand else {"calendar_uid": "uid-2"})})
+    feed = parse_ics(_ics(_event(), *([] if by_hand else [_event(uid="uid-2", start="20260710T090000Z")])), now=NOW)
+    for _ in range(2):
+        await sync_user(store, USER, feed)
+        row = store._meetings[plan]
+        assert (row["status"], row["data"]["scheduled_at"]) == ("scheduled", friday)
+        assert row["data"].get("calendar_uid") == (None if by_hand else "uid-2")
+        assert len(store._meetings) == 2
+
+
+async def test_a_bot_sent_again_by_hand_belongs_to_the_finished_occurrence():
+    store = InMemoryTranscriptStore()
+    store.seed_meeting(user_id=USER, platform="google_meet", native_meeting_id="abc-defg-hij", status="failed",
+                       data={**FINISHED, "completion_reason": "stopped"})
+    live = store.seed_meeting(user_id=USER, platform="google_meet", native_meeting_id="abc-defg-hij",
+                              status="active", data={})
+    await sync_user(store, USER, parse_ics(_ics(_event()), now=NOW))
+    assert store._meetings[live]["data"]["calendar_uid"] == "uid-1"
+    assert len(store._meetings) == 2
+
+
+@pytest.mark.parametrize("auto_join, user_set, planned", [
+    (False, True, False),   # the person switched it off
+    (True, True, True),     # the person switched it on
+    (False, False, True),   # the calendar had it off: the new row follows the calendar
+])
+async def test_a_failed_run_does_not_bring_back_a_bot_the_person_switched_off(auto_join, user_set, planned):
+    """A bot sent by hand on a switched-off meeting could not join. A new row would be armed by the calendar."""
+    store = InMemoryTranscriptStore()
+    store.seed_meeting(user_id=USER, platform="google_meet", native_meeting_id="abc-defg-hij", status="failed",
+                       data={**FINISHED, "completion_reason": "join_failure",
+                             "auto_join": auto_join, "auto_join_user_set": user_set})
+    weekly = _ics(_event(start="20260701T150000Z", rrule="FREQ=WEEKLY"))
+    result = await sync_user(store, USER, parse_ics(weekly, now=NOW))
+    assert len(result["created"]) == planned
+    # the week after is another occurrence
+    await sync_user(store, USER, parse_ics(weekly, now=NOW + timedelta(hours=4)))
+    (row,) = [row for row in await store.list_meetings(USER) if row["status"] == "scheduled"]
+    assert (row["data"]["scheduled_at"], row["data"]["auto_join"]) == ("2026-07-15T15:00:00+00:00", True)
+
+
 # ---- one event's snapshot is ONE event's (live 2026-08-17: 4 UIDs in one snapshot) -----------
 
 def test_event_snapshot_holds_only_its_own_properties():

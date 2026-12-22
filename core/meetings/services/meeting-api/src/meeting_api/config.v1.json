@@ -985,6 +985,20 @@
    "description": "largest calendar (ICS) feed in bytes; the body streams and is abandoned past this. A secret iCal address exports the whole calendar, past events included, so raise it when a real calendar is refused as too large. Up to four users sync at a time, each holding at most this much feed text."
   },
   {
+   "key": "VEXA_CALENDAR_LOCAL_TIME_FROM",
+   "class": "defaulted",
+   "default": "(empty — always the event's own timezone)",
+   "targets": [],
+   "description": "for a deployment that planned repeating calendar events by stepping them in UTC: an ISO-8601 time with an offset (2027-01-01T04:00:00Z). The dates of a series before it keep the time stepping in UTC gives them, the dates from it on have their time in the event's own timezone; of a date's two times the earlier one counts. The date decides, not the clock, so replicas agree as long as the setting reaches all of them before that time, with a sync interval and the auto-join lead to spare (ten minutes at the defaults). A planned meeting that ended at a date's other time counts as that date and is not planned again. Do not change a time that has passed, except to move over again once VEXA_CALENDAR_LOCAL_TIME_UNTIL is two days past. Anything but a time with an offset refuses the boot."
+  },
+  {
+   "key": "VEXA_CALENDAR_LOCAL_TIME_UNTIL",
+   "class": "defaulted",
+   "default": "(empty — for good)",
+   "targets": [],
+   "description": "the way back from VEXA_CALENDAR_LOCAL_TIME_FROM: the dates of a series from this time on are stepped in UTC again. An ISO-8601 time with an offset that every replica has the setting by, with the same ten minutes to spare. It may be earlier than VEXA_CALENDAR_LOCAL_TIME_FROM: every date is then stepped in UTC. Without VEXA_CALENDAR_LOCAL_TIME_FROM, or when it is anything else, it refuses the boot."
+  },
+  {
    "key": "VEXA_CALENDAR_FEED_ALLOW",
    "class": "defaulted",
    "default": "(empty — no internal feed is reachable)",
