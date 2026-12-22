@@ -375,7 +375,7 @@ def configured_credentials(env: Optional[Mapping[str, str]] = None) -> tuple[Cre
 WORKER_CAPABILITIES = ("CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "KILL", "SETGID", "SETUID")
 
 
-#: The profile a SIGNED-IN meeting bot and a browser session run as: the meeting-bot
+#: The profile a SIGNED-IN meeting bot and a browser session run as (prod rung MVP0): the meeting-bot
 #: profile with its own image, ``SIGNED_IN_BROWSER_IMAGE``. Registered only when that image is named, so
 #: a deployment that names none has exactly the profiles it had; every other bot keeps ``BROWSER_IMAGE``.
 SIGNED_IN_PROFILE = "meeting-bot-signed-in"
@@ -433,7 +433,7 @@ def default_registry() -> ProfileRegistry:
             "BOT_TRANSCRIPTION_LATENCY",
             "BOT_STT_CONFIDENCE_FILTER",
             "BOT_TRANSCRIPT_RECONFIRM_SEC",
-            # Google Meet knock policy: Meet refuses a share of anonymous knocks at random;
+            # Google Meet knock policy (2 Nov 2026): Meet refuses a share of anonymous knocks at random;
             # how many knocks, the extra wait between them and the guest-state wipe are deployment
             # settings, so they change without a new bot image (core/meetings/modules/join refusal.ts).
             "VEXA_GOOGLE_JOIN_MAX_KNOCKS",

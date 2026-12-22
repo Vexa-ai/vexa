@@ -78,12 +78,9 @@ CLAIM_HEADERS = {
     "webhook_url": "x-user-webhook-url",
     "webhook_secret": "x-user-webhook-secret",
     "webhook_events": "x-user-webhook-events",
-    # THE CREDENTIAL CLASS (0.13.4): `session` (the terminal's signed-in browser), `key` (every
+    # THE CREDENTIAL CLASS (D13, 0.13.4): `session` (the terminal's signed-in browser), `key` (every
     # other API key) or `delegation` (a worker), as identity's /internal/validate stated it.
     "credential_class": "x-user-credential-class",
-    # The API key's row id as identity stated it (never the key); absent for a delegation token. A
-    # service that acts later on the request asks identity whether that key is still live.
-    "key_id": "x-user-key-id",
 }
 #: The three credential classes identity answers (identity.v1 ValidateResponse `credential_class`).
 #: A value outside them is never carried, so a reader sees one of these words or nothing.
@@ -100,11 +97,11 @@ DELEGATION_HEADERS = {
     # The agent unit (session) the worker runs as — correlation, never a grant (Vexa-ai/vexa#1783).
     "unit": "x-user-delegation-unit",
     "shared": "x-user-delegation-shared",
-    # A ROUTINE'S DELEGATED AUTHORITY (delegation.v1 scope.grants + scope.flow): the
+    # A ROUTINE'S DELEGATED AUTHORITY (delegation.v1 scope.grants + scope.flow, flows phase 0): the
     # unattended verbs its person granted it, comma-joined, and the routine they belong to.
     "grants": "x-user-delegation-grants",
     "flow": "x-user-delegation-flow",
-    # A WORKSPACE PRINCIPAL (0.13.4): a room's turn runs as its workspace's agent, a numeric
+    # A WORKSPACE PRINCIPAL (D2, 0.13.4): a room's turn runs as its workspace's agent, a numeric
     # principal of kind `workspace` (identity's `principals`) — `x-user-id` is that principal's own
     # account, which owns nothing of a person's. These say what it is, which workspace it is the
     # agent of, the person it answered, and the account its spend debits.
@@ -149,13 +146,6 @@ def is_delegated(headers: Mapping[str, str]) -> bool:
     return any(name in headers for name in DELEGATION_HEADERS.values())
 
 
-def key_id_of(headers: Mapping[str, str]) -> Optional[int]:
-    """The caller's API key id, from ``x-user-key-id`` — trustworthy only where the guard rebuilt it
-    from a verified identity. None when absent (a delegation, an older identity, the internal tier)."""
-    raw = (headers.get(CLAIM_HEADERS["key_id"]) or "").strip()
-    return int(raw) if raw.isdigit() and int(raw) > 0 else None
-
-
 def credential_class_of(headers: Mapping[str, str]) -> str:
     """The caller's credential class, from ``x-user-credential-class`` — trustworthy only where the
     guard rebuilt it from a verified identity. A delegated identity always reads ``delegation``,
@@ -170,7 +160,7 @@ def credential_class_of(headers: Mapping[str, str]) -> str:
 
 #: The answer a service gives a worker whose turn other people read (``delegation.shared``) when it
 #: asks for something only its person may see: their mail, calendar or other connections, their
-#: meetings, transcripts or recordings. One body everywhere, like REFUSAL.
+#: meetings, transcripts or recordings (ADR-0048 decision 4). One body everywhere, like REFUSAL.
 SHARED_REFUSAL = {
     "status": "refused",
     "reason": "shared_conversation",
@@ -188,7 +178,7 @@ def is_shared(headers: Mapping[str, str]) -> bool:
 
 
 def principal_kind_of(headers: Mapping[str, str]) -> str:
-    """``"workspace"`` when a delegated worker runs as a WORKSPACE principal (a room's turn),
+    """``"workspace"`` when a delegated worker runs as a WORKSPACE principal (D2, a room's turn),
     from ``x-user-principal-kind``; ``""`` for a person and a worker that acts as its person."""
     if not is_delegated(headers):
         return ""
@@ -400,10 +390,9 @@ def claims_from_validation(user: Mapping[str, Any]) -> dict:
     if user.get("email"):
         claims["email"] = str(user["email"])
     claims["scopes"] = [str(s) for s in (user.get("scopes") or [])]
-    # 0 is a real limit (quota depleted); None (the bot limit switch off), an absent field or anything
-    # that is not a number states no limit at all, which meeting-api reads as "no pre-check". The
-    # gateway never invents a cap: identity alone answers it.
-    limits = user.get("max_concurrent")
+    # 0 is a real limit (quota depleted) and an absent field is identity's default of 3; anything
+    # that is not a number states no limit at all, which meeting-api reads as "no pre-check".
+    limits = user.get("max_concurrent", 3)
     if isinstance(limits, int) and not isinstance(limits, bool):
         claims["limits"] = limits
     if user.get("workspaces"):
@@ -419,14 +408,10 @@ def claims_from_validation(user: Mapping[str, Any]) -> dict:
             claims["webhook_secret"] = str(user["webhook_secret"])
         if user.get("webhook_events"):
             claims["webhook_events"] = user["webhook_events"]
-    # The credential class, carried only when it is one of the three words identity answers.
+    # The credential class (D13), carried only when it is one of the three words identity answers.
     cc = user.get("credential_class")
     if isinstance(cc, str) and cc in CREDENTIAL_CLASSES:
         claims["credential_class"] = cc
-    kid = user.get("key_id")
-    if (isinstance(kid, int) and not isinstance(kid, bool) and kid > 0
-            and not isinstance(user.get("delegation"), Mapping)):
-        claims["key_id"] = kid
     dlg = user.get("delegation")
     if isinstance(dlg, Mapping):
         ws = dlg.get("workspaces")
@@ -559,14 +544,10 @@ def headers_from_claims(claims: Mapping[str, Any]) -> dict:
 
 
 def signed_headers(signing_key: Ed25519PrivateKey, user: Mapping[str, Any], *,
-                   now: Optional[int] = None, aud: Optional[str] = None) -> dict:
+                   now: Optional[int] = None) -> dict:
     """Everything the gateway stamps onto a forward for a resolved ``user``: the plain headers and
-    the token that makes them believable. ``aud`` names the one upstream the token is for, where that
-    upstream requires it (the hosted account door refuses a token without ``aud: "account"``, so a token
-    forwarded to any other upstream cannot be replayed there)."""
+    the token that makes them believable."""
     claims = claims_from_validation(user)
-    if aud:
-        claims["aud"] = str(aud)
     return {**headers_from_claims(claims), HEADER: sign(signing_key, claims, now=now)}
 
 

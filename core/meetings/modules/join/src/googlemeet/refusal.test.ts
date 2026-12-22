@@ -53,7 +53,7 @@ const fast = { sleep: async () => {} };
       /never received a request/.test(err.message), err?.message);
   }
 
-  // What Meet returned rides the refusal — the refusing call, its status and body, and the refusal
+  // D367: what Meet returned rides the refusal — the refusing call, its status and body, and the refusal
   // element's text only; and the last knock's answer survives the re-knock loop.
   {
     let onResponse: ((r: any) => void) | undefined;
@@ -77,9 +77,9 @@ const fast = { sleep: async () => {} };
     check('… the body is capped in the browser', (err2?.platformResponse?.body ?? '').length === 2000, String(err2?.platformResponse?.body?.length));
   }
 
-  // Where the refusal came relative to the lobby's button, and which button: an OPEN room reached from a
-  // cloud host is refused at ResolveMeetingSpace, before any button; a room that lets guests knock offers
-  // «Ask to join» first.
+  // D367 1c: where the refusal came relative to the lobby's button, and which button (doc:meet-joining-what-happens
+  // section 0: an OPEN room from bbb is refused at ResolveMeetingSpace, before any button; a room that lets
+  // guests knock offers «Ask to join» first).
   {
     let onResponse: ((r: any) => void) | undefined;
     const mk = (): any => ({

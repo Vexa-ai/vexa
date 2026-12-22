@@ -184,11 +184,17 @@ export function useLiveTranscripts(
       } catch {}
     }
 
-    // Browsers can't set WS headers, so the key rides the subprotocol list (ws.v1 § Connect).
-    console.log("[LiveTranscripts] Connecting to:", wsUrl);
+    // Append auth token as query parameter if available
+    // Vexa uses X-API-Key header for REST, but browsers can't set WS headers
+    // So we pass it as api_key query parameter
+    if (authToken) {
+      const separator = wsUrl.includes("?") ? "&" : "?";
+      wsUrl = `${wsUrl}${separator}api_key=${encodeURIComponent(authToken)}`;
+    }
+    console.log("[LiveTranscripts] Connecting to:", wsUrl.replace(/api_key=([^&]+)/, "api_key=***"));
 
     try {
-      const ws = new WebSocket(wsUrl, authToken ? ["vexa.v1", `vexa.key.${authToken}`] : undefined);
+      const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
 
       ws.onopen = () => {
@@ -298,7 +304,7 @@ export function useLiveTranscripts(
         // Only log if we have useful information, otherwise rely on onclose for details
         const errorInfo = {
           readyState: ws.readyState,
-          url: ws.url,
+          url: ws.url?.replace(/api_key=[^&]+/, 'api_key=***'),
           protocol: ws.protocol,
           extensions: ws.extensions,
           eventType: event.type,

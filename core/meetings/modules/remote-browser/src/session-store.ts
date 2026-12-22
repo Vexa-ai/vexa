@@ -180,8 +180,8 @@ const RESTORE_CONTINUE = 1;
  * and no `session.startup_urls` (no pinned URLs reopened). `session.restore_on_startup` is set to
  * "continue" (1), because that is what keeps SESSION-ONLY cookies across a relaunch: with any other
  * value Chromium deletes them at start, and Zoom's sign-in cookies (`_zm_ssid`, `_zm_page_auth`,
- * `cred`) are session-only — measured on a test host: a session-only cookie set in run 1 was present in
- * run 2 with Normal/1 and gone with Normal/5 (an earlier value, which signed a saved account out).
+ * `cred`) are session-only — measured 10 Nov on bbb: a session-only cookie set in run 1 was present in
+ * run 2 with Normal/1 and gone with Normal/5 (c1481fa2's value, which signed a saved account out).
  * "Continue" reopens no earlier tab here: the tab state (`Sessions/`, Session Storage) is never
  * carried, and the launch keeps exactly one page on about:blank (browser.ts keepOneBlankPage).
  * Every other key (the sign-in's account and settings state) is kept as it is. Bytes that are not a
@@ -209,7 +209,7 @@ export function normalizePreferences(data: Buffer): Buffer {
 
 /**
  * A bot browser never saves or offers a password, an address or a card: Chromium's own prefs
- * (names checked in the Chromium binary the bots run): `credentials_enable_service` (offer to
+ * (names checked in the Chromium binary the bots run, 10 Nov): `credentials_enable_service` (offer to
  * save passwords), `credentials_enable_autosignin`, `profile.password_manager_leak_detection`,
  * `autofill.profile_enabled`, `autofill.credit_card_enabled` — all false. Prefs only: nothing about
  * how the browser presents itself to a site changes.

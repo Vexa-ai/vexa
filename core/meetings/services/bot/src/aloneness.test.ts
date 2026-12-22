@@ -1,6 +1,8 @@
 /** Deterministic proof for silence-based active-phase aloneness. */
 import {
   DEFAULT_ALONE_SILENCE_WINDOW_MS,
+  type CaptureFaultIncident,
+  captureFaultLeaveFault,
   DEFAULT_STREAM_PRESENCE_STALENESS_MS,
   createDeafCaptureGuardAdapter,
   createDeafLaneMonitor,
@@ -44,6 +46,7 @@ const quietEnergy = 0.001;
 function fixture(windowMs = 1_000, extra: {
   adapters?: Parameters<typeof createSilenceAlonenessSource>[0]['adapters'];
   onCaptureFault?: () => void;
+  onCaptureFaultLeave?: (incident: CaptureFaultIncident) => void;
 } = {}) {
   const clock = new FakeClock();
   const scheduler = new FakeScheduler();
@@ -54,6 +57,7 @@ function fixture(windowMs = 1_000, extra: {
     windowMs,
     adapters: extra.adapters,
     onCaptureFault: extra.onCaptureFault,
+    onCaptureFaultLeave: extra.onCaptureFaultLeave,
     now: clock.now,
     pollMs: 10,
     setInterval: scheduler.setInterval,
@@ -216,9 +220,12 @@ function fixture(windowMs = 1_000, extra: {
     f.logs.some((m) => m.includes('capture-fault suspected') && m.includes('streams=2')),
     JSON.stringify(f.logs));
   check('the guard keeps polling instead of terminating', f.scheduler.activeCount === 1);
-  // ...and it stays held while the fault persists, rather than expiring into a leave.
-  f.clock.advance(10_000); f.scheduler.tick();
-  check('a persisting capture-fault never converts into left_alone', fired === 0);
+  // ...and it stays held for one further window, then leaves rather than running to the ceiling.
+  f.clock.advance(999); f.scheduler.tick();
+  check('a capture-fault is held for one window after it starts', fired === 0);
+  f.clock.advance(1); f.scheduler.tick(); f.scheduler.tick();
+  check('a capture-fault persisting a full window converts into exactly one leave', fired === 1);
+  check('the leave stops polling', f.scheduler.activeCount === 0);
 }
 
 // (b) No connected streams: the room really did empty — today's verdict, unchanged.
@@ -307,7 +314,125 @@ function fixture(windowMs = 1_000, extra: {
   f.clock.advance(1_000); f.scheduler.tick();
   f.clock.advance(5_000); f.scheduler.tick(); f.scheduler.tick();
   check('capture restart is attempted exactly once', restarts === 1);
-  check('the restart attempt does not release left_alone', fired === 0);
+  check('a fault that outlives the restart by a window leaves', fired === 1);
+}
+
+// (g2) Zero frames ever, streams connected: the bot leaves after ~2 windows (one to suspect the
+// fault, one more after the repair attempt) instead of running to the maxActiveMs ceiling, and
+// the leave carries the typed capture fault.
+{
+  const windowMs = 1_000;
+  let restarts = 0;
+  const incidents: CaptureFaultIncident[] = [];
+  const f = fixture(windowMs, {
+    onCaptureFault: () => { restarts++; },
+    onCaptureFaultLeave: (i) => { incidents.push(i); },
+  });
+  let fired = 0;
+  f.activity.ready();
+  f.activity.observeStreamPresence(2);
+  f.source.onAlone(() => fired++);
+  for (let t = 0; t < 2 * windowMs; t += 100) {
+    f.clock.advance(100); f.activity.observeStreamPresence(2); f.scheduler.tick();
+  }
+  check('zero-frame room: the repair was attempted before the leave', restarts === 1);
+  check('zero-frame room leaves after two windows', fired === 1, `fired=${fired} t=${f.clock.nowMs}`);
+  check('zero-frame room: exactly one capture-fault incident is reported',
+    incidents.length === 1 && incidents[0].deafForMs === windowMs
+      && incidents[0].streamsConnected === 2 && incidents[0].framesDelivered === 0,
+    JSON.stringify(incidents));
+  check('zero-frame room: the leave is logged as a capture-fault',
+    f.logs.some((m) => m.includes('capture-fault persisted after the repair attempt')), f.logs.join(' | '));
+  // The typed fault lands on the terminal event as a degradation, with left_alone unchanged.
+  const reporter = createSttFaultReporter(() => { /* quiet */ });
+  reporter.record(captureFaultLeaveFault(incidents[0]));
+  const report = reporter.report() as { stt_fault: { kinds: { kind: string; count: number }[] }; reason: string } | undefined;
+  check('the capture fault is reported on the terminal event',
+    !!report && report.stt_fault.kinds[0].kind === 'capture_fault' && report.reason.includes('capture_fault'),
+    JSON.stringify(report));
+}
+
+// (g3) Frames resume after the repair attempt: the capture is alive again, the room is speaking,
+// and the bot stays — however long the meeting runs.
+{
+  const windowMs = 1_000;
+  let left = 0;
+  let f: ReturnType<typeof fixture>;
+  f = fixture(windowMs, {
+    onCaptureFault: () => { f.activity.ready(); },        // the restart re-latches ready, as the page does
+    onCaptureFaultLeave: () => { left++; },
+  });
+  let fired = 0;
+  f.activity.ready();
+  f.activity.observeStreamPresence(2);
+  f.source.onAlone(() => fired++);
+  f.clock.advance(windowMs); f.scheduler.tick();          // fault suspected, restart attempted
+  check('(fault suspected)', f.logs.some((m) => m.includes('capture-fault suspected')));
+  for (let t = 0; t < 10 * windowMs; t += 250) {
+    f.clock.advance(250);
+    f.activity.observeRemoteEnergy(loudEnergy);
+    f.activity.observeStreamPresence(2);
+    f.scheduler.tick();
+  }
+  check('a room whose frames resume does not leave', fired === 0 && left === 0, `fired=${fired} left=${left}`);
+}
+
+// (g3b) A restart that re-latches ready but brings no frames: the re-latch holds the leave for
+// its window, without restarting the incident clock, so the bot still leaves at ~2 windows.
+{
+  const windowMs = 1_000;
+  const incidents: CaptureFaultIncident[] = [];
+  let f: ReturnType<typeof fixture>;
+  f = fixture(windowMs, {
+    onCaptureFault: () => { f.activity.ready(); },
+    onCaptureFaultLeave: (i) => { incidents.push(i); },
+  });
+  let fired = 0;
+  f.activity.ready();
+  f.activity.observeStreamPresence(2);
+  f.source.onAlone(() => fired++);
+  for (let t = 0; t < 2 * windowMs - 100; t += 100) {
+    f.clock.advance(100); f.activity.observeStreamPresence(2); f.scheduler.tick();
+  }
+  check('re-latched restart, no frames: no leave before two windows', fired === 0);
+  f.clock.advance(100); f.activity.observeStreamPresence(2); f.scheduler.tick();
+  check('re-latched restart, no frames: leaves at two windows', fired === 1 && incidents.length === 1,
+    `fired=${fired} incidents=${JSON.stringify(incidents)}`);
+}
+
+// (g4) A healed fault resets the incident clock: a second, later fault gets its own full hold
+// rather than inheriting the first one's elapsed time.
+{
+  const windowMs = 1_000;
+  const f = fixture(windowMs);
+  let fired = 0;
+  f.activity.ready();
+  f.activity.observeStreamPresence(2);
+  f.source.onAlone(() => fired++);
+  f.clock.advance(windowMs); f.scheduler.tick();          // first fault begins
+  f.clock.advance(500);
+  f.activity.observeRemoteEnergy(loudEnergy); f.activity.observeStreamPresence(2);
+  f.scheduler.tick();                                     // healed
+  f.clock.advance(windowMs); f.activity.observeStreamPresence(2); f.scheduler.tick();  // second fault begins
+  check('a second fault is not timed from the first', fired === 0);
+  f.clock.advance(windowMs); f.activity.observeStreamPresence(2); f.scheduler.tick();
+  check('…and gets its own full window before leaving', fired === 1);
+}
+
+// (g5) The ordinary alone path is untouched by the capture-fault leave: an emptied room still
+// leaves after one window, without a capture-fault report.
+{
+  let left = 0;
+  const f = fixture(1_000, { onCaptureFaultLeave: () => { left++; } });
+  let fired = 0;
+  f.activity.ready();
+  f.activity.observeStreamPresence(0);
+  f.source.onAlone(() => fired++);
+  f.clock.advance(999); f.scheduler.tick();
+  check('alone path: no leave before the window', fired === 0);
+  f.clock.advance(1); f.scheduler.tick();
+  check('alone path: leaves at exactly one window with no capture-fault report', fired === 1 && left === 0);
+  check('alone path: logged as the silence verdict', f.logs.some((m) => m.startsWith('aloneness: silence verdict')));
 }
 
 // (h) Stale presence: the page stopped reporting (its rescan died). A stale bit must not be able to
@@ -392,6 +517,29 @@ function fixture(windowMs = 1_000, extra: {
   check('the shipped guard defaults to a 30s presence staleness',
     deafCaptureGuardAdapter.evaluate({ ...base, streamsObservedAt: 10_000 - DEFAULT_STREAM_PRESENCE_STALENESS_MS - 1, streamsPresentAt: 0 }, 10_000, 1_000) === 'alone'
     && DEFAULT_STREAM_PRESENCE_STALENESS_MS === 30_000);
+}
+
+{
+  const clock = new FakeClock();
+  const tap = createRemoteAudioActivityTap({ now: clock.now });
+  tap.ready();
+  tap.observeRemoteEnergy(loudEnergy);
+  clock.advance(30_000);
+  tap.observeStreamPresence?.(1, true);
+  clock.advance(570_000);
+  tap.observeStreamPresence?.(1);
+  const stale = tap.snapshot();
+  check('quiet evidence before a stall cannot suppress repair at the silence deadline',
+    deafCaptureGuardAdapter.evaluate(stale, 600_000, 600_000) === 'capture-fault');
+  tap.observeStreamPresence?.(1, true);
+  const fresh = tap.snapshot();
+  check('recent receiver progress proves silence without advancing either PCM clock',
+    deafCaptureGuardAdapter.evaluate(fresh, 600_000, 600_000) === 'alone' &&
+    fresh.lastRemoteAudioAt === 0 && fresh.lastRemoteFrameAt === 0 && fresh.framesDelivered === 1);
+  check('quiet evidence expires even with a long silence window',
+    deafCaptureGuardAdapter.evaluate(fresh, 605_000, 600_000) === 'capture-fault');
+  tap.ready();
+  check('a restart clears receiver evidence', tap.snapshot().quietReceiverAt === undefined);
 }
 
 // The tap's two clocks: arrival (capture liveness) and presence (someone spoke) move independently.

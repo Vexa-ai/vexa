@@ -227,7 +227,7 @@ def test_terminate_deletes_with_the_stop_grace_and_kill_and_cleanup_with_zero(mo
 
 
 def test_an_api_outage_is_an_unknown_state_never_an_exit(monkeypatch, caplog):
-    """A 5xx or no answer while polling says nothing about the Pod: exit_code is None (still
+    """L1: a 5xx or no answer while polling says nothing about the Pod: exit_code is None (still
     running, asked again), never 0; only a 404 is gone."""
     api = FakeApi().install(monkeypatch)
     be = K8sBackend(namespace="ns")

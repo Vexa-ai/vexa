@@ -49,7 +49,7 @@ import { createSttFaultReporter } from './stt-faults.js';
 import { withNavigationRefusal } from './meeting-navigation.js';
 import { launchBrowser, startCaptureBridge, startRecording, restartMixedCapture, createSpeakController, createChatSender, type BrowserSession } from './capture-bridge.js';
 import { createActDispatch } from './act-dispatch.js';
-import { createDeafLaneMonitor, createRemoteAudioActivityTap, deafLaneFault, createSilenceAlonenessSource, resolveAloneSilenceWindowMs } from './aloneness.js';
+import { captureFaultLeaveFault, createDeafLaneMonitor, createRemoteAudioActivityTap, deafLaneFault, createSilenceAlonenessSource, resolveAloneSilenceWindowMs } from './aloneness.js';
 import { installSignalHandlers } from './signals.js';
 import { createVoiceNoteJoinDriver, createVoiceNotePipeline, createVoiceNoteSource, voiceNoteIdleMs, voiceNoteMaxActiveMs } from './voice-note.js';
 import { createRedisAudioStreamReader, redisStreamClientFrom, type LiveRedisStreamClient } from './adapters/voice-note-redis.js';
@@ -106,6 +106,8 @@ function meetingChannelId(inv: Invocation): string | number {
  *  GENEROUS backstop (default 4h, override with BOT_MAX_ACTIVE_MS in ms). We floor it at the largest
  *  configured lifecycle timeout + 60s so it cannot undercut a more specific lifecycle verdict. */
 const DEFAULT_MAX_ACTIVE_MS = 4 * 60 * 60 * 1000; // 4 hours
+/** Room past the active cap for the engine start and the teardown before the process deadline. */
+const PROCESS_DEADLINE_MARGIN_MS = 30 * 60 * 1000;
 function deriveMaxActiveMs(inv: Invocation, everyoneLeftMs: number, env: NodeJS.ProcessEnv = process.env): number {
   const al = inv.automaticLeave ?? {};
   const noOneJoined = al.noOneJoinedTimeout ?? 600_000;
@@ -286,12 +288,15 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
   const aloneSilenceWindowMs = resolveAloneSilenceWindowMs(inv.automaticLeave?.everyoneLeftTimeout, env);
   // #1192: the guard's one repair attempt, resolved late — the aloneness monitor is built before
   // the browser exists, and the restart needs the live page. Unset until the session launches
-  // (and after a launch failure), in which case the guard just holds and keeps checking.
+  // (and after a launch failure), in which case the guard holds for its window and then leaves.
   let restartCapture: (() => void) | undefined;
   const aloneness = createSilenceAlonenessSource({
     activity: remoteAudioActivity,
     windowMs: aloneSilenceWindowMs,
     onCaptureFault: () => restartCapture?.(),
+    // A capture-fault that outlives its repair ends the meeting as left_alone; the typed fault on
+    // the terminal event is what tells that leave apart from a room that emptied.
+    onCaptureFaultLeave: (i) => sttFaults.record(captureFaultLeaveFault(i)),
   });
   console.log(`[bot] aloneness: silence adapter + deaf-capture guard enabled (window_ms=${aloneSilenceWindowMs})`);
   // The deaf-lane guard: audio keeps arriving and no STT round-trip settles. Its incident is a
@@ -402,7 +407,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
     const capturing = confirming.then((c) => loadCaptureScript(c.capture));
     void joining.then((r) => { hotRan.join = r.report; });
     void capturing.then((r) => { hotRan.capture = r.report; });
-    session = await launchBrowser(inv, { signInEvidence: signIn.evidence, captureScript: capturing.then((r) => r.script) });
+    session = await launchBrowser(inv, { signInEvidence: signIn.evidence, captureScript: capturing.then((r) => r.script) }); // L4 (O6/VM)
     const joinModule = await joining;
     join = withNavigationRefusal(createBrowserJoinDriver(session.page, inv, Date.now, joinModule.join, (await confirming).joinPolicy), session.navigation);
     botPipeline = createBotPipeline(inv, transcript, {
@@ -538,7 +543,18 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
   try {
     const maxActiveMs = isVoiceNote ? voiceNoteMaxActiveMs(inv)
       : isCall ? callMaxActiveMs(inv) : deriveMaxActiveMs(inv, aloneSilenceWindowMs, env);
-    const result = await orchestrator.run({ maxActiveMs });
+    // Process deadline, armed when the session turns active: the capped active phase and the teardown
+    // together never outlive the cap plus a margin. Past it the worker exits 1, whatever await is
+    // still pending, and the control plane reaps the session on the worker's exit. The join phase
+    // keeps its own admission and lobby timeouts. Unref'd: it never holds the process.
+    const onActive = maxActiveMs > 0 ? () => {
+      const deadlineMs = maxActiveMs + PROCESS_DEADLINE_MARGIN_MS;
+      setTimeout(() => {
+        console.error(`[bot] process deadline ${Math.round(deadlineMs / 60_000)} min after active passed — force exit 1`);
+        process.exit(1);
+      }, deadlineMs).unref();
+    } : undefined;
+    const result = await orchestrator.run({ maxActiveMs, onActive });
     // Per speaker: frames and seconds of audio the room delivered (the E2E reads this line).
     if (callStats) console.log(`[bot] call: speakers ${JSON.stringify(callStats())}`);
     return result.exitCode;

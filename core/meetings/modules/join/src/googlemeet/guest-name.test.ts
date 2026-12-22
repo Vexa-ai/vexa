@@ -1,4 +1,4 @@
-// ensureGuestName: a guest bot never knocks with an empty or wrong name.
+// ensureGuestName: a guest bot never knocks with an empty or wrong name (prod 38828, 17 Nov 2026).
 import { ensureGuestName, GOOGLE_NAME_NOT_SET } from "./join";
 
 let failures = 0;

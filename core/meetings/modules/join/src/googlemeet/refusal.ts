@@ -16,7 +16,7 @@
  *
  * The 403 is FLAKY on Google's side, not deterministic: on the harness (bbb, our own Meet rooms,
  * 29 Oct 16:18-16:52Z) 9 of 22 knocks that reached the click were refused, and every refused bot got
- * through on its second or third knock (same room, same browser). In prod refusals came
+ * through on its second or third knock (same room, same browser). In prod (31 Oct-1 Nov) refusals came
  * in runs: three knocks seconds apart were all refused, while a fresh bot a minute later got in. So the
  * bot re-knocks a bounded number of times with growing waits and a fresh guest state, and when Meet
  * keeps refusing it fails with a typed `denial` whose message names the refusal — never a lobby wait,
@@ -42,7 +42,7 @@ export interface GoogleKnockConfig {
 /**
  * This launch's knock settings: join_policy `google_meet.maxKnocks`, `reknockBackoffMs`,
  * `reknockWipe` (policy.ts holds their defaults and bounds). Meet's refusal is independent per knock
- * (join matrix: ~48% of knocks refused on a test host, ~64% in prod, no difference by node,
+ * (bbb join matrix, 2 Nov 2026: ~48% of knocks refused on bbb, ~64% in prod, no difference by node,
  * egress IP, image or fresh browser), so the knock count is the lever: at 64%, 3 knocks fail 26% and
  * 10 knocks fail ~1%. The default adds no wait between knocks: the re-knock itself (navigate, fill,
  * click) takes ~11 s, and longer waits plus the wipe did worse in that matrix (13 of 20 in vs 15 of 20).
@@ -97,10 +97,10 @@ const REFUSING_RPC = /(MeetingSpaceService\/ResolveMeetingSpace|MeetingDeviceSer
 // Per page: the refused call of the CURRENT knock ("<call> answered HTTP 403"), and whether the
 // response listener is already attached. WeakMap/WeakSet so nothing outlives the page.
 const refusedCall = new WeakMap<object, string>();
-// Per page: what the refusing call answered (call, status, body), for the evidence.
+// Per page: what the refusing call answered (call, status, body), for the evidence (D367).
 const refusedAnswer = new WeakMap<object, PlatformResponse>();
 const bodyRead = new WeakMap<object, Promise<void>>();
-// Per page: the lobby button this knock found (a selector key, never page text).
+// Per page: the lobby button this knock found (a selector key, never page text), D367 1c.
 const lobbyCta = new WeakMap<object, NonNullable<PlatformResponse["cta"]>>();
 
 /** The selector key of a lobby button the join flow matched: which offer the room made. */

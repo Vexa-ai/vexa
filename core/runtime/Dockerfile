@@ -21,7 +21,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 FROM python:3.12-slim@sha256:05cda9777409a9c3ffddd94a4c476b79f0769a0b4857f0c7ed9226b6800b0d6f
 
-# The base's Debian packages that have security fixes, at the exact versions (checked against Debian 13
+# The base's Debian packages that have security fixes, at the exact versions (checked 16 Nov, Debian 13
 # security and updates). Pinned rather than `apt-get upgrade`, so the image changes only when this list
 # does. Debian keeps only the newest build of a package in its archive: when one of these is superseded
 # the build fails at this line, and the fix is to bump that pin here.

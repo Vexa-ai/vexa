@@ -1,6 +1,6 @@
 /**
- * Google Meet «Continue as guest» pre-join step (without it a join fails with
- * «Could not locate name input … after 120000ms»).
+ * Google Meet «Continue as guest» pre-join step (seen in prod 12 Nov 2026: 12 joins failed with
+ * «Could not locate name input … after 120000ms»; an outside user posted the screen the same morning).
  *
  * WHAT THIS FILE PINS
  *   1. When the guest step is on screen, the bot presses «Continue as guest» once, then finds the name field.

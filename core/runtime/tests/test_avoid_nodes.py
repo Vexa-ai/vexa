@@ -1,7 +1,7 @@
 """A meeting's join retry lands away from the nodes its earlier attempts ran on (WorkloadSpec.avoidNodes).
 
 Google Meet refuses some anonymous knocks outright (HTTP 403, "You can't join this video call"). The
-platform retries the join from a different node before telling the
+founder ruled on 1 Nov 2026 that the platform retries the join from a different node before telling the
 user it failed: meeting-api spawns the next attempt and names the nodes already tried. The runtime turns
 that into a PREFERRED anti-affinity (never required: with every node tried, the Pod still schedules and
 the autoscaler is not asked for a node), merged with whatever placement the operator configured. A bot
@@ -29,7 +29,7 @@ from _profiles import agent, bot
 
 CONTRACT = Path(__file__).resolve().parents[1] / "contracts" / "runtime.v1"
 SCHEMA = json.loads((CONTRACT / "runtime.schema.json").read_text())
-NODES = ["lke100001-200002-0a1b2c3d0000", "lke100001-200002-4e5f6a7b0000"]
+NODES = ["lke590708-865130-0a1b2c3d0000", "lke590708-865130-4e5f6a7b0000"]
 TERM = {"weight": 100, "preference": {"matchExpressions": [
     {"key": "kubernetes.io/hostname", "operator": "NotIn", "values": NODES}]}}
 
@@ -67,7 +67,7 @@ def test_the_field_is_optional():
     ["-starts-with-dash"],
     [""],
     ["a" * 254],                      # over 253
-    "lke100001-200002-0a1b2c3d0000",  # a string, not a list
+    "lke590708-865130-0a1b2c3d0000",  # a string, not a list
 ])
 def test_a_value_that_is_not_a_node_name_refuses_the_spec(bad):
     with pytest.raises(ValidationError) as exc:

@@ -536,7 +536,7 @@ export async function joinGoogleMeeting(
     await page.screenshot({ path: '/app/storage/screenshots/bot-checkpoint-0-name-field-found.png', fullPage: true });
 
     await fillField(nameHandle!, nameFieldSelector, botName, "name");
-    // Never knock as «Anonymous» (a guest bot named «Vexa» was shown as Anonymous):
+    // Never knock as «Anonymous» (prod 38828, 17 Nov 2026: a guest bot named «Vexa» showed as Anonymous):
     // the field must hold the bot's name before any join click; one plain refill, then a typed failure
     // before the lobby, which meeting-api answers with its guest_prelobby_failure policy.
     await ensureGuestName(

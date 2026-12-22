@@ -97,7 +97,7 @@ def build(b: Broker) -> APIRouter:
                         existing is None or existing.get("state") != "ok"
                         or existing.get("verified_at") != body.if_verified_at):
                     # A bot's write-back from an older sign-in, or onto a signed-out account, never
-                    # replaces the stored profile (ADR-0049).
+                    # replaces the stored profile (ADR-0049, review C1).
                     raise HTTPException(412, "Bot account was signed in again or signed out since this bot started")
                 now = _now()
                 account = {

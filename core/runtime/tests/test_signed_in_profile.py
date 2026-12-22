@@ -1,4 +1,4 @@
-"""The signed-in bot profile: its own image, registered only when named."""
+"""The signed-in bot profile (prod rung MVP0): its own image, registered only when named."""
 from runtime_kernel import profiles
 
 

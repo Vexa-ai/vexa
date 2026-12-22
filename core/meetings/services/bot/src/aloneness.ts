@@ -36,6 +36,8 @@ export interface RemoteAudioActivitySnapshot {
   /** Last DELIVERED remote frame, whatever its energy — the capture chain's liveness, as opposed to
    *  `lastRemoteAudioAt` which is presence. A zero-energy frame moves this and not that. */
   lastRemoteFrameAt?: number;
+  /** Independent, short-lived proof of an advancing silent receiver. */
+  quietReceiverAt?: number;
   /** Delivered remote frames since capture became ready (0 with a live stream => deaf, not silent). */
   framesDelivered?: number;
   /** Remote streams the page reported as CURRENTLY connected and carrying data. `undefined` means
@@ -64,12 +66,13 @@ export interface RemoteAudioActivityTap extends RemoteAudioActivitySource {
    *  data (#1192). OPTIONAL by design, on both sides: the gmeet lane never calls it (presence stays
    *  unknown), and a tap that does not implement it — a test double, an embedder's own — keeps
    *  compiling and keeps today's behaviour. */
-  observeStreamPresence?(count: number): void;
+  observeStreamPresence?(count: number, quiet?: boolean): void;
 }
 
 /** `capture-fault` = "these streams are connected and we are hearing NOTHING from them" — the bot is
- *  deaf, not alone. It is not a leave verdict and not a veto of one: it suppresses `left_alone` and
- *  says so loudly (#1192). */
+ *  deaf, not alone. It is not an immediate leave verdict and not a veto of one: it holds `left_alone`
+ *  for one repair attempt and one further window, says so loudly, and then leaves with the fault
+ *  recorded (#1192). */
 export type AlonenessVerdict = 'alone' | 'not-alone' | 'unavailable' | 'capture-fault';
 
 /** One deployment-selectable rule. Future presence checks can veto by returning not-alone. */
@@ -95,7 +98,7 @@ export function createRemoteAudioActivityTap(options: {
     ready(): void {
       // Frame bookkeeping restarts with capture; the page's stream reports do NOT — they are a fact
       // about the ROOM, not about our capture chain, and survive a capture restart.
-      state = { ...state, available: true, lastRemoteAudioAt: now(), lastRemoteFrameAt: undefined, framesDelivered: 0 };
+      state = { ...state, available: true, lastRemoteAudioAt: now(), lastRemoteFrameAt: undefined, quietReceiverAt: undefined, framesDelivered: 0 };
     },
     observeRemoteEnergy(energy: number): void {
       if (!state.available || !Number.isFinite(energy)) return;
@@ -120,11 +123,12 @@ export function createRemoteAudioActivityTap(options: {
         streamsPresentAt: state.streamsPresentAt,
       };
     },
-    observeStreamPresence(count: number): void {
+    observeStreamPresence(count: number, quiet = false): void {
       if (!Number.isFinite(count) || count < 0) return;
       const at = now();
       state = {
         ...state,
+        quietReceiverAt: state.available && count === 1 ? (quiet ? at : state.quietReceiverAt) : undefined,
         streamsConnected: count,
         streamsObservedAt: at,
         streamsPresentAt: count > 0 ? at : state.streamsPresentAt,
@@ -169,7 +173,8 @@ export const silenceAlonenessAdapter: AlonenessAdapter = {
  *   | no               | —                | —               | not hearing yet      | fail closed    |
  *   | yes              | 0                | none            | empty room (#866)    | -> `left_alone` |
  *   | yes              | >=1              | yes             | someone there        | silence window |
- *   | yes              | >=1              | none for a window| deaf bot (#1192)    | HOLD + report  |
+ *   | yes              | >=1              | none for a window| deaf bot (#1192)    | hold, repair,  |
+ *   |                  |                  |                 |                      | then leave     |
  *   | yes              | unknown (gmeet)  | —               | no presence oracle   | silence window |
  *
  * Row 2 is #887's; row 4 is this guard's; the guard is written so row 2 stays correct whether #887
@@ -196,6 +201,9 @@ export function createDeafCaptureGuardAdapter(options: { stalenessMs?: number } 
       if (now - snapshot.streamsObservedAt > stalenessMs) return 'alone';        // presence stale
       if (snapshot.streamsPresentAt === undefined) return 'alone';               // never any stream (row 2)
       if (now - snapshot.streamsPresentAt > stalenessMs) return 'alone';         // streams are gone (row 2)
+      // Two receiver polls plus jitter. An earlier quiet period cannot mask a later stall.
+      if (snapshot.streamsConnected === 1 && snapshot.quietReceiverAt !== undefined &&
+          now >= snapshot.quietReceiverAt && now - snapshot.quietReceiverAt < 5000) return 'alone';
       if (snapshot.lastRemoteFrameAt !== undefined && now - snapshot.lastRemoteFrameAt < windowMs) {
         return 'alone';                                                          // capture is delivering
       }
@@ -205,6 +213,26 @@ export function createDeafCaptureGuardAdapter(options: { stalenessMs?: number } 
 }
 
 export const deafCaptureGuardAdapter: AlonenessAdapter = createDeafCaptureGuardAdapter();
+
+/** A capture-fault that outlived its repair attempt and one further window, ending the meeting. */
+export interface CaptureFaultIncident {
+  /** How long the capture-fault verdict has held. */
+  deafForMs: number;
+  /** Remote streams the page last reported as connected. */
+  streamsConnected?: number;
+  framesDelivered: number;
+}
+
+/** The typed fault a capture-fault leave is recorded as, on the same accumulator (and so the same
+ *  terminal lifecycle `stt_fault` and `reason`) every other degradation reaches. The completion
+ *  reason stays `left_alone`; this is what tells that leave apart from an emptied room. */
+export function captureFaultLeaveFault(i: CaptureFaultIncident): { source: 'capture'; kind: 'capture_fault'; detail: string } {
+  return {
+    source: 'capture', kind: 'capture_fault',
+    detail: `no remote frames from ${i.streamsConnected ?? 'unknown'} connected stream(s) for`
+      + ` ${Math.round(i.deafForMs / 1000)}s after the capture repair attempt (frames_delivered=${i.framesDelivered})`,
+  };
+}
 
 export function resolveAloneSilenceWindowMs(
   explicitEveryoneLeftTimeout: number | undefined,
@@ -236,8 +264,11 @@ export function createSilenceAlonenessSource(options: {
   log?: (message: string) => void;
   /** Called AT MOST ONCE per subscription, the first time a capture-fault is suspected (#1192):
    *  the one cheap repair attempt (restart the page-side capture). Optional — with no hook the
-   *  guard still holds the meeting open and keeps checking. */
+   *  guard holds for the same window and then leaves. */
   onCaptureFault?: () => void;
+  /** Called once, just before the aloneness callback, when a capture-fault ends the meeting: the
+   *  fault outlived the repair attempt by a full window. Lets the caller record why the bot left. */
+  onCaptureFaultLeave?: (incident: CaptureFaultIncident) => void;
 }): AlonenessSource {
   const now = options.now ?? Date.now;
   const pollMs = options.pollMs ?? DEFAULT_ALONENESS_POLL_MS;
@@ -267,23 +298,57 @@ export function createSilenceAlonenessSource(options: {
         const at = now();
         const snapshot = options.activity.snapshot();
         let captureFault = false;
+        let held = false;
         for (const adapter of adapters) {
           const verdict = adapter.evaluate(snapshot, at, options.windowMs);
-          // A deaf capture is not a leave and not a veto: it withholds the verdict and reports.
+          // A deaf capture is not an immediate leave and not a veto: it withholds the verdict for
+          // a bounded time and reports.
           if (verdict === 'capture-fault') { captureFault = true; continue; }
-          if (verdict !== 'alone') return;
+          if (verdict !== 'alone') { held = true; break; }
         }
+        // The incident ends only when the capture delivers a frame again. A capture restart
+        // re-latches ready, which makes the silence adapter object for one window without any
+        // frame arriving; that objection holds the leave but does not restart the incident clock.
+        const delivered = captureFaultSince !== null
+          && snapshot.lastRemoteFrameAt !== undefined && snapshot.lastRemoteFrameAt >= captureFaultSince;
+        if (delivered || (!held && !captureFault)) {
+          captureFaultSince = null;
+          captureFaultLoggedAt = null;
+        }
+        if (held) return;
         if (captureFault) {
           // Streams are connected and delivering nothing — the bot is deaf, not alone (#1192).
-          // Hold the meeting open and keep checking; the orchestrator's maxActiveMs ceiling still
-          // bounds the run, so holding can never mean running forever.
+          // Hold the meeting open, attempt one capture restart, and keep checking. A fault that
+          // persists one full window after that attempt ends the meeting: a capture that is still
+          // silent by then is not coming back, and holding longer only runs the bot to the
+          // orchestrator's maxActiveMs ceiling with nothing captured.
           if (captureFaultSince === null) captureFaultSince = at;
+          const deafForMs = at - captureFaultSince;
+          if (deafForMs >= options.windowMs) {
+            captureFaultSince = null;
+            captureFaultLoggedAt = null;
+            fired = true;
+            stop();
+            log(`aloneness: capture-fault persisted after the repair attempt — leaving`
+              + ` (streams=${snapshot.streamsConnected}, frames_delivered=${snapshot.framesDelivered ?? 0},`
+              + ` last_frame_at=${snapshot.lastRemoteFrameAt ?? 'never'}, window_ms=${options.windowMs},`
+              + ` deaf_for_ms=${deafForMs})`);
+            try {
+              options.onCaptureFaultLeave?.({
+                deafForMs,
+                streamsConnected: snapshot.streamsConnected,
+                framesDelivered: snapshot.framesDelivered ?? 0,
+              });
+            } catch { /* recording the reason must never block the leave */ }
+            callback();
+            return;
+          }
           if (captureFaultLoggedAt === null || at - captureFaultLoggedAt >= CAPTURE_FAULT_LOG_INTERVAL_MS) {
             captureFaultLoggedAt = at;
             log(`aloneness: capture-fault suspected (streams=${snapshot.streamsConnected}, no frames for window)`
               + ` — holding left_alone (frames_delivered=${snapshot.framesDelivered ?? 0},`
               + ` last_frame_at=${snapshot.lastRemoteFrameAt ?? 'never'}, window_ms=${options.windowMs},`
-              + ` deaf_for_ms=${at - captureFaultSince})`);
+              + ` deaf_for_ms=${deafForMs})`);
           }
           if (!captureFaultRepairAttempted && options.onCaptureFault) {
             captureFaultRepairAttempted = true;
@@ -292,8 +357,6 @@ export function createSilenceAlonenessSource(options: {
           }
           return;
         }
-        captureFaultSince = null;
-        captureFaultLoggedAt = null;
         fired = true;
         stop();
         log(`aloneness: silence verdict (last_remote_audio_at=${snapshot.lastRemoteAudioAt}, window_ms=${options.windowMs})`);

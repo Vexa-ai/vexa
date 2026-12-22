@@ -389,7 +389,7 @@ export const googleMicrophoneButtonSelectors: string[] = [
 // could not fill its name. The lobby has exactly one editable text input, so
 // match by structure/role; keep the English aria-label + placeholder as
 // fallbacks.
-// Guest step: some pre-join pages show «Continue as guest» / «Or sign in to join»
+// Guest step (seen 12 Nov 2026): some pre-join pages show «Continue as guest» / «Or sign in to join»
 // BEFORE the name field. It is the button a person presses to join as a guest; pressing it changes
 // nothing about how the bot presents itself. English text: the UI locale is pinned (#856).
 export const googleContinueAsGuestSelectors: string[] = [

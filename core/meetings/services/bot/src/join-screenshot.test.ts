@@ -2,7 +2,8 @@
  * The join-failure screenshot (join-screenshot.ts) and the attempt evidence (node + screenshot_key)
  * the orchestrator puts on a failed join's terminal event.
  *
- * The screen a production bot was refused on could not be shown: the checkpoints never left the pod. A refused join must leave exactly one retrievable picture,
+ * Founder, 1 Nov 2026: he asked to see the screen a prod bot was refused on and nobody could show
+ * it — the checkpoints never left the pod. A refused join must leave exactly one retrievable picture,
  * and a failed upload must never change how the attempt ended.
  * Run: npx tsx src/join-screenshot.test.ts
  */
@@ -60,14 +61,14 @@ async function main(): Promise<void> {
     let calls = 0;
     const res = await createOrchestrator(inv(), {
       lifecycle: lc, join: mockJoin('rejected'), pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness(),
-      nodeName: 'lke100001-200002-a',
+      nodeName: 'lke590708-865130-a',
       failureScreenshot: async () => { calls++; return 'join-evidence/7/sess-uid.png'; },
     }).run();
     const ev = last(lc.events);
     check('refused join → failed, awaiting_admission_rejected (outcome unchanged)',
       res.status === 'failed' && ev.completion_reason === 'awaiting_admission_rejected', JSON.stringify(ev));
     check('… exactly one screenshot upload', calls === 1, `calls=${calls}`);
-    check('… evidence names the node', ev.join_evidence?.node === 'lke100001-200002-a', JSON.stringify(ev.join_evidence));
+    check('… evidence names the node', ev.join_evidence?.node === 'lke590708-865130-a', JSON.stringify(ev.join_evidence));
     check('… evidence names the stored screenshot', ev.join_evidence?.screenshot_key === 'join-evidence/7/sess-uid.png', JSON.stringify(ev.join_evidence));
   }
   {

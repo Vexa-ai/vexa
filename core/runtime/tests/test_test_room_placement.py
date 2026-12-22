@@ -40,14 +40,14 @@ TEST_ROOM_ENV = {
 }
 #: The production sizing every bot has today, which the customer Pods must keep.
 CUSTOMER_ENV = {"RUNTIME_BOT_CPU": "1", "RUNTIME_BOT_MEMORY_MB": "2560",
-                "RUNTIME_K8S_BOT_NODE_SELECTOR": json.dumps({"lke.linode.com/pool-id": "200002"})}
+                "RUNTIME_K8S_BOT_NODE_SELECTOR": json.dumps({"lke.linode.com/pool-id": "865130"})}
 CUSTOMER_SPAWNS = [  # (profile, resourceClass, avoidNodes)
     ("meeting-bot", None, None),
     ("meeting-bot", "google_meet", None),
     ("meeting-bot", "teams", None),
     ("meeting-bot", "zoom", None),
     ("meeting-bot", "unknown", None),
-    ("meeting-bot", "google_meet", ["lke100001-200002-0a1b2c3d0000"]),
+    ("meeting-bot", "google_meet", ["lke590708-865130-0a1b2c3d0000"]),
     ("meeting-bot-signed-in", "teams", None),
     ("agent", None, None),
 ]
@@ -104,7 +104,7 @@ def test_a_customer_bot_keeps_todays_sizing_and_placement(monkeypatch):
     container = pod["spec"]["containers"][0]
     assert container["resources"] == {"requests": {"cpu": "1000m", "memory": "2560Mi"},
                                       "limits": {"cpu": "1000m", "memory": "2560Mi"}}
-    assert pod["spec"]["nodeSelector"] == {"lke.linode.com/pool-id": "200002"}
+    assert pod["spec"]["nodeSelector"] == {"lke.linode.com/pool-id": "865130"}
     assert "tolerations" not in pod["spec"] and "affinity" not in pod["spec"]
 
 
@@ -136,11 +136,11 @@ def test_a_signed_in_test_room_bot_is_placed_the_same(monkeypatch):
 
 def test_a_test_room_retry_keeps_the_pool_and_drops_the_packing_term(monkeypatch):
     _set(monkeypatch, TEST_ROOM_ENV)
-    pod = _spawn(monkeypatch, "meeting-bot", "test_room_google_meet", avoid=["lke100001-200002-0a1b2c3d0000"])
+    pod = _spawn(monkeypatch, "meeting-bot", "test_room_google_meet", avoid=["lke590708-865130-0a1b2c3d0000"])
     assert pod["spec"]["nodeSelector"] == POOL and pod["spec"]["tolerations"] == [TAINT]
     assert "podAffinity" not in pod["spec"]["affinity"]
     assert pod["spec"]["affinity"]["nodeAffinity"]["preferredDuringSchedulingIgnoredDuringExecution"][0][
-        "preference"]["matchExpressions"][0]["values"] == ["lke100001-200002-0a1b2c3d0000"]
+        "preference"]["matchExpressions"][0]["values"] == ["lke590708-865130-0a1b2c3d0000"]
 
 
 def test_packing_off_leaves_the_test_room_pod_without_affinity(monkeypatch):
@@ -191,7 +191,7 @@ def test_a_spec_env_cannot_set_the_test_room_placement(monkeypatch):
     hostile = {key: value for key, value in TEST_ROOM_ENV.items() if key.startswith("RUNTIME_K8S_")}
     pod = _spawn(monkeypatch, "meeting-bot", "test_room_google_meet", env=hostile)
     assert "nodeSelector" not in json.dumps(pod["spec"]["containers"])
-    assert pod["spec"].get("nodeSelector") == {"lke.linode.com/pool-id": "200002"}
+    assert pod["spec"].get("nodeSelector") == {"lke.linode.com/pool-id": "865130"}
     assert "tolerations" not in pod["spec"] and "affinity" not in pod["spec"]
     assert not {e["name"] for e in pod["spec"]["containers"][0]["env"]} & set(hostile)
 
@@ -200,7 +200,7 @@ def test_a_spec_env_cannot_set_the_test_room_placement(monkeypatch):
 
 IDENTITY_SPAWNS = CUSTOMER_SPAWNS + [
     ("meeting-bot", "test_room_google_meet", None),
-    ("meeting-bot", "test_room_zoom", ["lke100001-200002-0a1b2c3d0000"]),
+    ("meeting-bot", "test_room_zoom", ["lke590708-865130-0a1b2c3d0000"]),
     ("meeting-bot-signed-in", "test_room_teams", None),
 ]
 

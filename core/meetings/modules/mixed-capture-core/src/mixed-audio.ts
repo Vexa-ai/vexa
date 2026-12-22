@@ -19,6 +19,7 @@
  * available to the bot — same contract as the other capture bricks.
  */
 
+import { quietReceiverProbe } from './quiet-receiver.js';
 import { createCaptureClock } from './capture-clock.js';
 
 export interface MixedAudioCapture {
@@ -31,6 +32,8 @@ export interface MixedAudioOptions {
   sampleRate?: number;
   /** Skip near-silent frames below this peak amplitude. Default 0.005. */
   silenceThreshold?: number;
+  /** Optional liveness signal for filtered frames. No PCM crosses this boundary. */
+  quietReceiver?: { streams: MediaStream[]; notify: () => void };
   /** Re-play the stream to the speakers (un-mute the captured tab). Default true. */
   replay?: boolean;
   log?: (msg: string) => void;
@@ -53,6 +56,7 @@ export async function createMixedAudioCapture(
   // re-anchored to UTC when the engine has really dropped audio, so speaker hints and transport
   // events — both UTC — line up with it for the whole meeting.
   const clock = createCaptureClock({ sampleRate: SR });
+  const quiet = opts.quietReceiver && quietReceiverProbe(opts.quietReceiver.streams, opts.quietReceiver.notify);
   proc.onaudioprocess = (e: AudioProcessingEvent) => {
     const input = e.inputBuffer.getChannelData(0);
     const { tsMs, resyncedMs } = clock.stamp(input.length);   // count silent frames too
@@ -60,6 +64,7 @@ export async function createMixedAudioCapture(
     let maxVal = 0;
     for (let i = 0; i < input.length; i++) { const a = Math.abs(input[i]); if (a > maxVal) maxVal = a; }
     if (maxVal > SILENCE) onPcm(new Float32Array(input), tsMs);   // copy — the buffer is reused
+    else if (quiet) void quiet.sample();
   };
   source.connect(proc);
   proc.connect(ctx.destination);                           // pull the processor (outputs silence)
@@ -82,6 +87,7 @@ export async function createMixedAudioCapture(
 
   return {
     stop(): void {
+      quiet?.stop();
       try { proc.disconnect(); proc.onaudioprocess = null; } catch { /* */ }
       try { playCtx?.close(); } catch { /* */ }
       try { cloned?.stop(); } catch { /* */ }

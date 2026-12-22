@@ -80,7 +80,7 @@ function defaults(): JoinPolicy {
   return out as JoinPolicy;
 }
 
-/** The policy a launch runs when none is handed in. Values = the behaviour before join_policy existed. */
+/** The policy a launch runs when none is handed in. Values = what prod ran before join_policy. */
 export const DEFAULT_JOIN_POLICY: Readonly<JoinPolicy> = Object.freeze(defaults());
 
 function fieldOk(b: Bound, v: unknown, policyForTotals: any, platform: string): boolean {

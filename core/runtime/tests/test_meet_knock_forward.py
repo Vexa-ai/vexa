@@ -1,4 +1,4 @@
-"""The Google Meet knock settings reach every meeting bot from the runtime environment.
+"""The Google Meet knock settings reach every meeting bot from the runtime environment (2 Nov 2026).
 
 Meet refuses a share of anonymous knocks at random, so how many knocks a bot takes, the extra wait
 between them and the guest-state wipe are deployment settings: set on the runtime (chart

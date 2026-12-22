@@ -7,7 +7,7 @@ so what can go wrong is what the two answer and send. Before the fix, B knew onl
 at boot: a bot A spawned after that was a 404 on B (meeting-api's reconcile reads that as "untracked",
 and its DELETE could never confirm a teardown once A was gone), and a keep-alive create of it routed to
 B made a second record with the callbackUrl, so B re-sent `starting`/`running` and both instances sent
-the bot's exit."""
+the bot's exit. The kind run of the same scenario: ~/ci/l5-runtime-gate-1116/kind/rollout_overlap.py."""
 from __future__ import annotations
 
 from collections import Counter

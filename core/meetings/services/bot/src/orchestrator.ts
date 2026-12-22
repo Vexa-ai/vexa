@@ -78,6 +78,10 @@ export interface OrchestratorDeps {
  *  join failure (exit 1). */
 export const CONTROL_PLANE_UNREACHABLE_EXIT = 3;
 
+/** The longest the teardown waits for the engine to stop (ms). The engine's own transcription stop
+ *  budget is shorter; this bound only cuts a stop that never settles. */
+export const PIPELINE_STOP_BOUND_MS = 60_000;
+
 /** The infra-fault tag / reason-text discriminator for the control-plane-unreachable terminal
  *  (#530). NOT a lifecycle.v1 CompletionReason — the sealed enum stays untouched; attribution
  *  rides `failure_stage:"requested"` + `infra_fault` + this text + exit 3 (the C2 fork-4
@@ -168,6 +172,9 @@ export interface RunOptions {
   /** A hard cap on the active phase (ms). Resolves the run with max_bot_time_exceeded.
    *  Defaults to off (0) — the live composition root derives it from automaticLeave. */
   maxActiveMs?: number;
+  /** Called once, when the session enters the active phase (as the cap is armed). The composition
+   *  root arms its process deadline here, so no admission or lobby wait counts against it. */
+  onActive?: () => void;
 }
 
 /** Required ports — missing any of these used to surface as a raw TypeError deep in `run()`. */
@@ -405,10 +412,22 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps) {
     }
     if (cur !== 'active') await emit('active');   // the join driver may already have reported active
 
-    // ── active: start the engine, wire removal + aloneness + the optional time cap (acts already subscribed) ──
+    // ── active: arm the time cap first, so it bounds the engine start as well as the session ──
+    const cap = opts.maxActiveMs && opts.maxActiveMs > 0
+      ? setTimeout(() => signalEnd?.('max_bot_time_exceeded'), opts.maxActiveMs)
+      : null;
+    try { opts.onActive?.(); } catch { /* a hook must never change the session's course */ }
+
+    // Start the engine, raced against the end signal: a start that never settles still ends at the
+    // cap (or on a leave/stop), instead of holding the bot in `active` with nothing armed.
+    let started: 'started' | 'ended';
     try {
-      await deps.pipeline.start();
+      started = await Promise.race([
+        deps.pipeline.start().then(() => 'started' as const),
+        ended.then(() => 'ended' as const),
+      ]);
     } catch (e) {
+      if (cap) clearTimeout(cap);
       // Already admitted (the browser is seated in the meeting) → LEAVE before exiting, or we
       // strand a ghost participant. Best-effort; never masks the failure.
       deps.recording?.close(recordingKey);
@@ -417,11 +436,10 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps) {
       await emit('failed', { failure_stage: 'active', completion_reason: 'join_failure', reason: String(e), exit_code: 1 });
       return { exitCode: 1, status: 'failed', completionReason: 'join_failure' };
     }
-    const stopRemoval = deps.join.onRemoval(() => signalEnd?.('evicted'));
-    const stopAloneness = deps.aloneness.onAlone(() => signalEnd?.('left_alone'));
-    const cap = opts.maxActiveMs && opts.maxActiveMs > 0
-      ? setTimeout(() => signalEnd?.('max_bot_time_exceeded'), opts.maxActiveMs)
-      : null;
+    if (started === 'ended') console.error('[bot] orchestrator: session ended before the engine finished starting');
+    // Removal and aloneness are wired once the engine runs (both observe the live session).
+    const stopRemoval = started === 'started' ? deps.join.onRemoval(() => signalEnd?.('evicted')) : () => { /* not wired */ };
+    const stopAloneness = started === 'started' ? deps.aloneness.onAlone(() => signalEnd?.('left_alone')) : () => { /* not wired */ };
 
     const reason = await ended;
 
@@ -430,7 +448,14 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps) {
     unsubscribe();
     stopAloneness();
     stopRemoval();
-    await deps.pipeline.stop().catch(() => { /* best-effort */ });
+    // Bound the engine stop: its own transcription budget is shorter, so this only cuts a stop that
+    // never settles (a dead capture or connection), which would otherwise hold the bot forever.
+    let stopTimer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      deps.pipeline.stop().catch(() => { /* best-effort */ }),
+      new Promise<void>((resolve) => { stopTimer = setTimeout(resolve, PIPELINE_STOP_BOUND_MS); }),
+    ]);
+    if (stopTimer) clearTimeout(stopTimer);
     deps.recording?.close(recordingKey);
     // Bound the leave: a hung platform leave (e.g. a slow Zoom web-client teardown) must not stall
     // the disposable worker past its SIGKILL grace — that would cut off the recording-master
