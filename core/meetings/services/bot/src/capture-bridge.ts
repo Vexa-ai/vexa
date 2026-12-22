@@ -43,6 +43,7 @@ import { getJoinBrowserArgs, describeZoomSignInCookies } from '@vexa/join';
 import type { RecordingMasterFormat } from '@vexa/recording';
 import { isMixedLanePlatform, isPerTrackLanePlatform, type Invocation } from './config.js';
 import type { BotPipeline } from './pipeline.js';
+import type { ParticipantObserver } from './retained-context.js';
 import type { BotRecordingSink } from './recording.js';
 import { wantsVideoCapture } from './video-recording.js';
 import type { TelemetrySink } from './ports.js';
@@ -109,6 +110,8 @@ export function makeSpeakerHintSink(
    *  attribution offline. Teed with the post-guard `t`, so the stored hint carries the clock the
    *  pipeline actually saw. */
   telemetry?: TelemetrySink,
+  /** Hears every hint after the pipeline has it, with the same post-guard time. */
+  retain?: (name: string, tMs: number, isEnd: boolean) => void,
 ): { sink: (name: string, tMs?: number, isEnd?: boolean) => void; crossed: () => number } {
   let crossed = 0;
   return {
@@ -126,6 +129,7 @@ export function makeSpeakerHintSink(
         catch { /* telemetry must not break capture */ }
       }
       pipeline.recordHint(name, t, isEnd);
+      try { retain?.(name, t, isEnd === true); } catch { /* never breaks capture */ }
     },
   };
 }
@@ -815,6 +819,8 @@ export async function startCaptureBridge(
   onChat?: (sender: string, text: string) => void,
   /** Active-phase silence signal. It remains unavailable until page capture reports ready. */
   activity?: RemoteAudioActivityTap,
+  /** Who is in the room and who the platform shows speaking, for the meeting record. */
+  participants?: ParticipantObserver,
 ): Promise<() => Promise<void>> {
   const mixed = isMixedLanePlatform(inv.platform);
   const perTrack = isPerTrackLanePlatform(inv.platform);   // Zoom: per-track through the per-channel lane
@@ -856,7 +862,10 @@ export async function startCaptureBridge(
   };
   // mixed lane "who is lit" hint (Zoom/Teams active-speaker → the namer's time window).
   // Epoch-clock-guarded + counted; see makeSpeakerHintSink for the clock contract.
-  const { sink: onSpeakerHint, crossed: hintsBridgeCrossed } = makeSpeakerHintSink(pipeline, undefined, telemetry);
+  const { sink: onSpeakerHint, crossed: hintsBridgeCrossed } = makeSpeakerHintSink(
+    pipeline, undefined, telemetry,
+    (name, tMs, isEnd) => participants?.speaking(name, tMs, isEnd),
+  );
   // Teams live captions: Teams' own ASR names the speaker, which is a second, independent naming
   // source beside the voice-level outline. The AUTHOR (never the text) is now offered to the lane
   // as evidence for a transport TRACK — still not to pipeline.recordHint, because a caption is not
@@ -877,7 +886,10 @@ export async function startCaptureBridge(
   // Node-side ones (the caption-enable outcome) call this sink directly.
   const { sink: onObservation, crossed: obsBridgeCrossed } = makeObservationSink(
     lane, telemetry, undefined,
-    mixed ? (name, tMs) => pipeline.recordRosterName?.(name, tMs) : undefined,
+    (name, tMs) => {
+      if (mixed) pipeline.recordRosterName?.(name, tMs);
+      participants?.seen(name, tMs);
+    },
     mixed ? (named, participants, tMs) => pipeline.recordRosterCoverage?.(named, participants, tMs) : undefined,
   );
   // C1: the four hint hops on one periodic, cumulative counter line —
@@ -896,6 +908,14 @@ export async function startCaptureBridge(
   });
   await page.exposeFunction('__vexaNamedAudioData', onNamedAudio).catch(() => { /* optional */ });
   await page.exposeFunction('__vexaSpeakerHint', onSpeakerHint).catch(() => { /* optional */ });
+  // gmeet: the tile glow as a meeting-record observation. It never reaches the pipeline — this lane
+  // names a channel from the glow stamped on its audio, not from hints.
+  await page.exposeFunction('__vexaParticipantSeen', (name: string): void => {
+    participants?.seen(name, Date.now());
+  }).catch(() => { /* optional */ });
+  await page.exposeFunction('__vexaParticipantSpeaking', (name: string, isEnd: boolean): void => {
+    participants?.speaking(name, Date.now(), isEnd === true);
+  }).catch(() => { /* optional */ });
   await page.exposeFunction('__vexaTeamsCaption', onTeamsCaption).catch(() => { /* optional */ });
   await page.exposeFunction('__vexaCsrc', onCsrc).catch(() => { /* optional */ });
   await page.exposeFunction('__vexaObservation', onObservation).catch(() => { /* optional */ });
@@ -1479,7 +1499,11 @@ export async function startCaptureBridge(
     }
     if (w.VexaBrowserUtils?.createGmeetCapture && !w.__vexaGmeetCapture) {
       w.__vexaGmeetSpeakers = w.__vexaGmeetSpeakers
-        ?? w.VexaBrowserUtils.createGmeetSpeakers?.({ log: (m: string) => w.logBot?.('[PerSpeaker] ' + m) });
+        ?? w.VexaBrowserUtils.createGmeetSpeakers?.({
+          log: (m: string) => w.logBot?.('[PerSpeaker] ' + m),
+          onParticipant: (name: string) => { void w.__vexaParticipantSeen?.(name); },
+          onSpeaking: (name: string, isEnd: boolean) => { void w.__vexaParticipantSpeaking?.(name, isEnd); },
+        });
       w.__vexaGmeetCapture = w.VexaBrowserUtils.createGmeetCapture({
         log: (m: string) => w.logBot?.('[PerSpeaker] ' + m),
         onAudio: (index: number, pcm: Float32Array) => {

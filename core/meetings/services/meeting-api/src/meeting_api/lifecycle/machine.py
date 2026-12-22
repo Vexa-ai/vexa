@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Dict, List, Optional
 
+from ..retained_context import sanitize_retained_context
 from ..runtime_fault import safe_text
 
 
@@ -301,6 +302,9 @@ class MeetingRecord:
     #: speaker?, reason}]``, epoch seconds. Persisted at ``meeting.data.transcript_gaps`` — and kept
     #: OFF every response edge unless a reader asks (``collector.projection.OPT_IN_KEYS``).
     transcript_gaps: Optional[List[Dict[str, Any]]] = None
+    #: Who was in the meeting and when the platform showed them speaking (#861), reported once on the
+    #: terminal event. Persisted at ``meeting.data.retained_context``; see ``meeting_api.retained_context``.
+    retained_context: Optional[Dict[str, Any]] = None
     #: WHY a pre-active run never reached the meeting (#1059/#1058) — the typed
     #: `join_evidence.JoinFailureReason` plus the stage, the stage timings, and the platform's own
     #: signal. Set on a `failed` terminal only; see `data` below for how it lands in the JSONB.
@@ -371,6 +375,8 @@ class MeetingRecord:
             d["stt_fault"] = dict(self.stt_fault)
         if self.transcript_gaps:
             d["transcript_gaps"] = [dict(g) for g in self.transcript_gaps]
+        if self.retained_context is not None:
+            d["retained_context"] = dict(self.retained_context)
         return d
 
 
@@ -689,6 +695,10 @@ class LifecycleSink:
             if gaps:
                 rec.transcript_gaps = gaps
                 _count_transcript_gaps(rec.connection_id, gaps)
+            # WHO was there (#861). Contract-shaped and bounded by the sanitizer; absent stays absent.
+            context = sanitize_retained_context(event.get("retained_context"))
+            if context is not None:
+                rec.retained_context = context
 
         rec.status = to
         rec.bot_hot_joined = rec.bot_hot_joined or to == BotStatus.ACTIVE

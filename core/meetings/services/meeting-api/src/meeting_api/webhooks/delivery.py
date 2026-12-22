@@ -55,6 +55,9 @@ _INTERNAL_DATA_KEYS = frozenset({
     "booking",
     # A queued request's replay, which carries the meeting passcode (``bot_spawn.admission_queue``).
     "queued_request",
+    # Names and speaking times of everybody in the meeting (#861). They stay where the owner can
+    # erase them; a copy at a webhook receiver is out of Vexa's reach.
+    "retained_context",
 })
 
 
