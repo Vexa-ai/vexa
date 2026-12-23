@@ -52,11 +52,32 @@ def former(entry: Mapping[str, Any]) -> dict:
     return listed if isinstance(listed, dict) else dict.fromkeys(listed)
 
 
+def former_spelling(entry: Mapping[str, Any], raw: str) -> Optional[str]:
+    """The former value that `raw` is, as it is listed, or None.
+
+    A switch is read without regard to case, so `YES` is the listed `yes`; the exact spelling goes first. Only
+    `true` and `false` themselves need it: where `TRUE` is listed, an earlier release took `true` alone as on."""
+    listed = former(entry)
+    if raw in listed:
+        return raw
+    if entry.get("type") != "boolean" or raw in ("true", "false"):
+        return None
+    return next((old for old in listed if old.lower() == raw.lower()), None)
+
+
 def meaning(text: str, kind: str) -> Any:
     """What a former value meant. An address and an unlimited number (`inf`) may mean themselves."""
     if kind == "address":
         return text
     return float(text) if kind == "number" else read(text, kind)
+
+
+def allowed(entry: Mapping[str, Any]) -> str:
+    """What a declaration with a `type` asks of a value, its range included."""
+    low, high = entry.get("minimum"), entry.get("maximum")
+    span = {(True, True): f", from {low} to {high}", (True, False): f", {low} or more",
+            (False, True): f", {high} or less", (False, False): ""}[low is not None, high is not None]
+    return f"must be {TYPES[entry['type']][1]}{span}"
 
 
 def mistake(entry: Mapping[str, Any], raw: str) -> Optional[str]:
