@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
@@ -15,6 +17,8 @@ from meeting_api.transcribe import (
     PreviousTranscripts, TranscribeFault, build_router, every_master_resolver, restore_transcript, service,
     transcribe_meeting,
 )
+
+GOLDENS = Path(__file__).resolve().parents[4] / "gateway/contracts/api.v1/golden"
 
 OLD = [
     {"segment_id": "s1", "start": 0.0, "end": 2.0, "text": "old words", "speaker": "Ann", "source": "audio"},
@@ -250,6 +254,23 @@ def test_the_route_replaces_only_with_both_settings_on(monkeypatch):
     assert post("recording_transcribe", {"restore": True}).json()["detail"]["feature"] == "recording_retranscribe"
     assert post(both, {"restore": True, "replace": True}).status_code == 422
     assert post(both, {"restore": True}).json() == {"meeting_id": mid, "segments_stored": 1, "restored": True}
+
+
+@pytest.mark.parametrize("golden", sorted(GOLDENS.glob("TranscribeRequest.*.json")), ids=lambda p: p.name)
+def test_the_route_takes_every_body_the_contract_shows(golden, monkeypatch):
+    monkeypatch.setenv("VEXA_FEATURES", "recording_transcribe,recording_retranscribe")
+    store, mid = seeded()
+    app = FastAPI()
+
+    async def stt_for(user_id):
+        return Stt(heard("new words"))
+
+    app.include_router(build_router(store, stt_for, None, one_master, PreviousTranscripts(InMemoryStorage())))
+    answer = TestClient(app).post(f"/meetings/{mid}/transcribe", json=json.loads(golden.read_text()),
+                                  headers={"x-user-id": "7"})
+    expected = {"language": (409, "already_transcribed"), "replace": (200, None), "restore": (404, "no_previous")}
+    status, reason = expected[golden.name.split(".")[1]]
+    assert answer.status_code == status and (reason is None or answer.json()["detail"]["reason"] == reason)
 
 
 # --- the replaced transcript: kept, put back, erased with the meeting ------------------------------------

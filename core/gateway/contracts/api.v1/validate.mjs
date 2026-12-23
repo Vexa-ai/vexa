@@ -87,5 +87,12 @@ for (const f of readdirSync(dir).filter((n) => n.endsWith(".json"))) {
   }
 }
 
+// ── 6) TRANSCRIBE — replacing and putting back are one or the other ──
+{
+  const request = ajv.getSchema(`${BASE}#/components/schemas/TranscribeRequest`);
+  check("TranscribeRequest refuses replace together with restore", !request({ replace: true, restore: true }));
+  check("TranscribeRequest accepts an empty body", request({}));
+}
+
 console.log(failed ? `\napi.v1: ${failed} check(s) FAILED` : `\napi.v1: all checks pass`);
 process.exit(failed ? 1 : 0);
