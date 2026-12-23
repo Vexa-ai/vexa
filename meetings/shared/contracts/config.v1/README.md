@@ -58,9 +58,11 @@ value.
 **`type`, `minimum`, `maximum`, `former_values`** say what a set value must be: a whole number, a number, a
 switch (`true`, `1`, `yes`, `on` and their opposites) or an http(s) address, and its range. A value that is not
 that refuses the boot, and one message names every such key together with the missing ones, never a value. Empty
-is unset. A value an earlier release read otherwise goes into `former_values` and keeps its meaning, with a
+is unset. `former_values` are the values an earlier release read otherwise. Each keeps the meaning it had, with a
 warning: a list when each meant the default, or an object that says what each meant, such as
-`{"1": "false", "2m": null, "inf": "inf"}` (null is the default). Only `vexa_shared.settings_check` reads these four; `preflight.py` ignores them.
+`{"1": "false", "2m": null, "inf": "inf"}` (null is the default; a required setting has none, so there such a value
+refuses the boot). An empty one is refused, since empty is unset. A yes/no setting's `former_values` hold in any
+letter case; only `true` and `false` themselves are matched as written. Only `vexa_shared.settings_check` reads these four; `preflight.py` ignores them.
 
 ```json
 {
