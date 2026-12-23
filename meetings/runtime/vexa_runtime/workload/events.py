@@ -1,29 +1,27 @@
-"""Durable RuntimeEvent callback delivery. 0.11's `lifecycle._deliver_callback` left a pending record
-in Redis on burst-exhaustion so `idle_loop` could retry every tick — that is the single mechanism
-making exit-callback delivery eventually-complete across consumer outages. We reimplement that here as
-a small queue + sweep so the kernel's API doesn't fire-once-and-forget.
-
-  • enqueue(url, event)  — record a pending delivery.
-  • sweep()              — try every pending delivery once; drop the ones the receiver acked (2xx/3xx),
-                          KEEP the ones that failed so the next sweep retries them.
-
-The transport is injectable: production posts with httpx; the eval supplies a fake receiver. The
-backing store is a PendingStore Protocol (in-memory by default; a Redis adapter mirrors 0.11's
-`runtime:callback:*` keys)."""
+"""Delivery of RuntimeEvents to a workload's `callbackUrl`. An event is kept until the receiver answers
+2xx or 3xx, for at most `KEEP_SEC`, so a receiver that is down for a while still hears everything.
+"""
 from __future__ import annotations
 
 import json
 import logging
+import threading
 from typing import Callable, Optional, Protocol
+from uuid import uuid4
 
-logger = logging.getLogger("vexa_runtime.workload.events")
+from vexa_runtime.workload.clock import Clock, SystemClock
 
+logger = logging.getLogger("vexa_runtime.events")
 
-# A poster returns the HTTP status code (or raises on transport failure).
-Poster = Callable[[str, dict, dict], int]
+Poster = Callable[[str, dict, dict], int]   # (url, json body, headers) → HTTP status
+Signer = Callable[[str, dict], dict]        # (url, event) → the headers of one attempt
+
+KEEP_SEC = 3600   # an event not accepted by then is dropped, with the log line `runtime_event_dropped`
 
 
 class PendingStore(Protocol):
+    """Where undelivered events wait."""
+
     def put(self, key: str, value: dict) -> None: ...
     def get_all(self) -> dict[str, dict]: ...
     def delete(self, key: str) -> None: ...
@@ -44,17 +42,13 @@ class InMemoryPendingStore:
 
 
 class RedisPendingStore:
-    """Mirrors 0.11's `runtime:callback:*` pending-callback keys."""
+    """Pending deliveries under `runtime:callback:*`, each with a time to live."""
 
     PREFIX = "runtime:callback:"
 
-    def __init__(self, redis, ttl: int = 3600) -> None:
+    def __init__(self, redis, ttl: int = KEEP_SEC) -> None:
         self._r = redis
         self._ttl = ttl
-
-    @staticmethod
-    def _s(v) -> str:
-        return v.decode() if isinstance(v, (bytes, bytearray)) else v
 
     def put(self, key: str, value: dict) -> None:
         self._r.set(f"{self.PREFIX}{key}", json.dumps(value), ex=self._ttl)
@@ -62,78 +56,104 @@ class RedisPendingStore:
     def get_all(self) -> dict[str, dict]:
         out: dict[str, dict] = {}
         for raw_key in self._r.scan_iter(match=f"{self.PREFIX}*"):
-            k = self._s(raw_key)
-            raw = self._r.get(k)
-            if raw is None:
+            key = _text(raw_key)[len(self.PREFIX):]
+            if ":" in key:   # not a delivery: a receiver keeps the signatures it has seen under `…seen:`
                 continue
-            out[k[len(self.PREFIX):]] = json.loads(self._s(raw))
+            raw = self._r.get(f"{self.PREFIX}{key}")
+            if raw is not None:
+                out[key] = json.loads(_text(raw))
         return out
 
     def delete(self, key: str) -> None:
         self._r.delete(f"{self.PREFIX}{key}")
 
 
-def _http_poster(url: str, payload: dict, headers: dict) -> int:
-    import httpx
-
-    return httpx.post(url, json=payload, headers=headers, timeout=10.0).status_code
-
-
 class CallbackQueue:
+    """`enqueue` records a delivery and tries it once; `sweep` retries everything still pending.
+
+    Every attempt is signed when it is made: a receiver refuses a signature that is old or already seen,
+    so an event is stored without one. The same event can arrive twice, when an answer is lost."""
+
     def __init__(
         self,
         poster: Optional[Poster] = None,
         store: Optional[PendingStore] = None,
         max_attempts: int = 0,
+        sign: Optional[Signer] = None,
+        clock: Optional[Clock] = None,
     ) -> None:
-        self.poster = poster or _http_poster
+        self.poster = poster or http_poster
         self.store = store or InMemoryPendingStore()
-        # 0 ⇒ retry forever (until acked or TTL expiry, matching 0.11's durable stance).
-        self.max_attempts = max_attempts
-        self._seq = 0
-        #: Headers made afresh for each delivery attempt from (url, event) — the signature, whose
-        #: timestamp a receiver bounds, so a retry is signed when it is sent, not when it was queued.
-        self.signer: Optional[Callable[[str, dict], dict]] = None
+        self.max_attempts = max_attempts   # 0: as often as KEEP_SEC allows
+        self.sign = sign
+        self.clock: Clock = clock or SystemClock()
+        self._sending: set[str] = set()    # an event being sent now is not sent by a sweep beside it
+        self._lock = threading.Lock()
 
-    def enqueue(self, url: str, event: dict, headers: Optional[dict] = None) -> str:
-        self._seq += 1
-        key = f"cb-{self._seq}"
-        self.store.put(key, {"url": url, "headers": headers or {}, "event": event, "attempts": 0})
-        # Best-effort immediate attempt; whatever doesn't ack stays queued for the sweep.
-        self._attempt(key)
+    def enqueue(self, url: str, event: dict) -> str:
+        # A key no other process makes: a store may outlive this one, or serve two at once.
+        key = uuid4().hex
+        record = {"url": url, "event": event, "attempts": 0, "queued_at": self.clock.now()}
+        with self._lock:
+            self._sending.add(key)
+        try:
+            self.store.put(key, record)
+            self._attempt(key, record)
+        finally:
+            self._sent(key)
         return key
 
-    def _attempt(self, key: str) -> bool:
-        rec = self.store.get_all().get(key)
-        if rec is None:
-            return True
-        rec["attempts"] = rec.get("attempts", 0) + 1
-        try:
-            headers = dict(rec.get("headers") or {})
-            if self.signer is not None:
-                headers.update(self.signer(rec["url"], rec["event"]))
-            code = self.poster(rec["url"], rec["event"], headers)
-            if code < 400:
-                self.store.delete(key)
-                logger.info("callback %s delivered (attempt %d) -> %s", key, rec["attempts"], code)
-                return True
-            logger.warning("callback %s got %d (attempt %d)", key, code, rec["attempts"])
-        except Exception as e:  # noqa: BLE001 — transport failures are retryable
-            logger.warning("callback %s delivery failed (attempt %d): %s", key, rec["attempts"], e)
-
-        # Not acked. Give up only if a finite cap is set and reached; else keep for retry.
-        if self.max_attempts and rec["attempts"] >= self.max_attempts:
-            logger.error("callback %s exhausted %d attempts; dropping", key, self.max_attempts)
-            self.store.delete(key)
-            return False
-        self.store.put(key, rec)
-        return False
-
     def sweep(self) -> int:
-        """Retry every still-pending delivery once. Returns how many remain pending afterward."""
-        for key in list(self.store.get_all()):
-            self._attempt(key)
+        """Retry every still-pending delivery once, the oldest first. Returns how many remain pending
+        afterward."""
+        pending = self.store.get_all()
+        for key in sorted(pending, key=lambda k: pending[k].get("queued_at", 0)):
+            with self._lock:
+                if key in self._sending:
+                    continue
+                self._sending.add(key)
+            try:
+                self._attempt(key, pending[key])
+            finally:
+                self._sent(key)
         return self.pending_count()
 
     def pending_count(self) -> int:
         return len(self.store.get_all())
+
+    def _sent(self, key: str) -> None:
+        with self._lock:
+            self._sending.discard(key)
+
+    def _attempt(self, key: str, record: dict) -> None:
+        record["attempts"] = record.get("attempts", 0) + 1
+        try:
+            headers = self.sign(record["url"], record["event"]) if self.sign else {}
+            code = self.poster(record["url"], record["event"], headers)
+            if code < 400:
+                self.store.delete(key)
+                logger.info("callback %s delivered (attempt %d) -> %s", key, record["attempts"], code)
+                return
+            logger.warning("callback %s got %d (attempt %d)", key, code, record["attempts"])
+        except Exception as e:  # noqa: BLE001 — whatever stopped the delivery, it is tried again
+            logger.warning("callback %s delivery failed (attempt %d): %s", key, record["attempts"], e)
+
+        age = self.clock.now() - record.setdefault("queued_at", self.clock.now())
+        if age >= KEEP_SEC or (self.max_attempts and record["attempts"] >= self.max_attempts):
+            event = record["event"]
+            logger.error("runtime_event_dropped workload=%s state=%s attempts=%d age_sec=%d",
+                         event.get("workloadId"), event.get("state"), record["attempts"], age)
+            self.store.delete(key)
+            return
+        self.store.put(key, record)
+
+
+def http_poster(url: str, payload: dict, headers: dict) -> int:
+    """POST the event with httpx and return the status."""
+    import httpx
+
+    return httpx.post(url, json=payload, headers=headers, timeout=10.0).status_code
+
+
+def _text(value) -> str:
+    return value.decode() if isinstance(value, (bytes, bytearray)) else value

@@ -164,7 +164,7 @@ def test_a_retried_callback_is_signed_when_it_is_sent():
 
     sent, now = [], [1000]
     queue = CallbackQueue(poster=lambda url, body, headers: sent.append(headers[SIGNATURE_HEADER]) or 503)
-    queue.signer = lambda url, event: {SIGNATURE_HEADER: f"t={now[0]},v2=x"}
+    queue.sign = lambda url, event: {SIGNATURE_HEADER: f"t={now[0]},v2=x"}
     queue.enqueue("http://meeting-api:8080/runtime/callback", {"workloadId": "w", "state": "stopped"})
     now[0] = 2000
     queue.sweep()

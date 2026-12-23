@@ -9,8 +9,11 @@ Two layers:
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
-from vexa_runtime import CallbackQueue, Runtime
+import fakeredis
+
+from vexa_runtime import CallbackQueue, FakeClock, RedisPendingStore, Runtime
 from vexa_runtime.app import create_app
+from vexa_runtime.workload.events import KEEP_SEC
 
 from _caller import TOKEN, caller_client
 
@@ -92,3 +95,76 @@ def test_api_delivers_lifecycle_event_durably():
     assert len(state["received"]) >= 1  # the lifecycle event was durably delivered
 
     client.post("/workloads/w1/stop")  # cleanup child process
+
+
+# ── events kept in Redis ─────────────────────────────────────────────────────────────────────────
+
+
+def _redis():
+    return fakeredis.FakeStrictRedis(decode_responses=True)
+
+
+def test_an_event_outlives_the_process_that_queued_it():
+    redis, delivered = _redis(), []
+    CallbackQueue(poster=lambda *a: 503, store=RedisPendingStore(redis)).enqueue(
+        "http://receiver/cb", {"workloadId": "w1", "state": "stopped"})
+
+    restarted = CallbackQueue(poster=lambda url, event, headers: delivered.append((url, event)) or 200,
+                              store=RedisPendingStore(redis))
+    assert restarted.sweep() == 0
+    assert delivered == [("http://receiver/cb", {"workloadId": "w1", "state": "stopped"})]
+
+
+def test_two_processes_never_overwrite_each_others_events():
+    redis = _redis()
+    for state in ("running", "stopped"):
+        CallbackQueue(poster=lambda *a: 503, store=RedisPendingStore(redis)).enqueue(
+            "http://receiver/cb", {"workloadId": "w1", "state": state})
+    assert {r["event"]["state"] for r in RedisPendingStore(redis).get_all().values()} == {"running", "stopped"}
+
+
+def test_a_receivers_own_keys_are_left_alone():
+    """The receiver of these events may keep the signatures it has seen in the same Redis, under
+    `runtime:callback:seen:`. They are not deliveries: never sent, never removed."""
+    redis, delivered = _redis(), []
+    redis.set("runtime:callback:seen:0a1b", "1")
+    queue = CallbackQueue(poster=lambda *a: delivered.append(a) or 200, store=RedisPendingStore(redis))
+    assert queue.pending_count() == 0 and queue.sweep() == 0
+    assert delivered == [] and redis.get("runtime:callback:seen:0a1b") == "1"
+
+
+def test_pending_events_are_retried_oldest_first():
+    clock, down, sent = FakeClock(start=0.0), [True], []
+    queue = CallbackQueue(poster=lambda url, event, h: 503 if down[0] else sent.append(event["state"]) or 200,
+                          store=RedisPendingStore(_redis()), clock=clock)
+    for state in ("starting", "running", "stopping", "stopped"):
+        queue.enqueue("http://receiver/cb", {"workloadId": "w1", "state": state})
+        clock.advance(1)
+    down[0] = False
+    assert queue.sweep() == 0
+    assert sent == ["starting", "running", "stopping", "stopped"]
+
+
+def test_an_event_nobody_accepts_is_dropped_after_its_time_and_logged(caplog):
+    clock = FakeClock(start=0.0)
+    queue = CallbackQueue(poster=lambda *a: 503, store=RedisPendingStore(_redis()), clock=clock)
+    queue.enqueue("http://receiver/cb", {"workloadId": "w1", "state": "stopped"})
+    clock.advance(KEEP_SEC - 1)
+    assert queue.sweep() == 1
+    clock.advance(1)
+    assert queue.sweep() == 0
+    assert "runtime_event_dropped workload=w1 state=stopped attempts=3" in caplog.text
+
+
+def test_a_sweep_does_not_send_what_is_being_sent():
+    sent = []
+
+    def poster(url, event, headers):
+        sent.append(event)
+        if len(sent) == 1:
+            queue.sweep()          # the sweep of another thread, while the first attempt is on its way
+        return 200
+
+    queue = CallbackQueue(poster=poster)
+    queue.enqueue("http://receiver/cb", {"workloadId": "w1", "state": "stopped"})
+    assert len(sent) == 1 and queue.pending_count() == 0

@@ -42,7 +42,7 @@ def _queue_deliver(rt: Runtime, queue: CallbackQueue, caller_token: str) -> Call
     token (``X-Runtime-Signature``) so the receiver can tell a runtime event from anyone else's POST.
     The queue posts immediately and keeps anything the receiver hasn't acked, so a later sweep()
     retries it."""
-    queue.signer = lambda url, event: {SIGNATURE_HEADER: sign_callback(caller_token, event, url, int(time.time()))}
+    queue.sign = lambda url, event: {SIGNATURE_HEADER: sign_callback(caller_token, event, url, int(time.time()))}
 
     def deliver(ev: RuntimeEvent) -> None:
         record = rt.store.get(ev.workloadId)
