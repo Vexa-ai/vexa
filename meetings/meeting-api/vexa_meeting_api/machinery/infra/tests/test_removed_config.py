@@ -40,4 +40,4 @@ def test_the_production_boot_calls_it():
     from vexa_meeting_api import __main__ as entry
 
     src = inspect.getsource(entry.build_production_app)
-    assert "from .removed_config import warn_at_boot" in src and "warn_at_boot()" in src
+    assert "from vexa_meeting_api.machinery.infra.removed_config import warn_at_boot" in src and "warn_at_boot()" in src
