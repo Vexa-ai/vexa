@@ -31,7 +31,7 @@ const ROOT = sandboxTree();
 // planted here is compared against a real ceiling. agent-api is a real service dir that is NOT
 // declared — a create_async_engine there is what a phantom-service error would be read from.
 const TEST_FILE = "meetings/identity/tests/test_zz_planted_pool.py";
-const PROD_FILE = "meetings/identity/src/admin_api/zz_planted_pool.py";
+const PROD_FILE = "meetings/identity/vexa_identity/zz_planted_pool.py";
 const PHANTOM_TEST_FILE = "core/agent/services/agent-api/tests/test_zz_planted_engine.py";
 
 // two literals on ONE line, both far above every declared ceiling: if either is counted the gate
@@ -96,7 +96,7 @@ test("a path that spells a literal is not parsed as one (the match is the record
   // The file must CONTAIN a real literal or git grep emits no record for it at all and the parse is
   // never reached — the fixture has to produce `…/pool_size=99_zz.py:1:pool_size=3`. pool_size=3 is
   // UNDER the declared 5, so this can only red if the parse reads the 99 out of the path.
-  const weird = "meetings/identity/src/admin_api/pool_size=99_zz.py";
+  const weird = "meetings/identity/vexa_identity/pool_size=99_zz.py";
   const r = withPlanted(weird, "configure(url, pool_size=3)\n", runDbBudget);
   assert.equal(r.green, true, `the "99" in the path was parsed as a declared pool:\n${r.out}`);
 });
@@ -104,14 +104,14 @@ test("a path that spells a literal is not parsed as one (the match is the record
 // ── the population's edges: filename heuristics have counterexamples in this tree ───────────────
 
 test("a production file whose path merely CONTAINS test_ is still counted (latest_pool.py)", () => {
-  const prod = "meetings/identity/src/admin_api/latest_pool_zz.py";
+  const prod = "meetings/identity/vexa_identity/latest_pool_zz.py";
   const r = withPlanted(prod, POOL_LITERALS, runDbBudget);
   assert.equal(r.green, false, `"latest_pool_zz.py" was read as a test — a production pool literal
     dropped out of the production budget, the one direction this gate must not fail:\n${r.out}`);
 });
 
 test("a production file using the *_test.py suffix is still counted (config_test.py's shape)", () => {
-  const prod = "meetings/identity/src/admin_api/zz_config_test.py";
+  const prod = "meetings/identity/vexa_identity/zz_config_test.py";
   const r = withPlanted(prod, POOL_LITERALS, runDbBudget);
   assert.equal(r.green, false, `"zz_config_test.py" was read as a test, but core/agent/control_plane/
     config_test.py proves that suffix names production source in this tree:\n${r.out}`);

@@ -1,7 +1,7 @@
 """O-STACK-3 — Admin-api backing-stack eval (testcontainers-PG + FastAPI TestClient).
 
 The golden identity flow against an ephemeral Postgres, asserting the REAL admin-api surface
-(carved into v0.12 at admin_api.app.main):
+(vexa_identity.app):
 
   create user → mint scoped token → /internal/validate (correct user_id + scopes + webhook
   config; HMAC internal-secret REQUIRED + FAIL-CLOSED) → revoke → expired-token rejected →
@@ -16,10 +16,10 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
-from admin_api.app import db as app_db
-from admin_api.app.main import create_app
-from admin_api.schema.models import Base
-from admin_api.schema.sync import ensure_schema_sync
+from vexa_identity import db as app_db
+from vexa_identity.app import create_app
+from vexa_identity.schema.models import Base
+from vexa_identity.schema.sync import ensure_schema_sync
 
 from conftest import requires_docker
 
@@ -49,7 +49,6 @@ def client(pg_url, pg_async_url, monkeypatch):
 
     monkeypatch.setenv("ADMIN_API_TOKEN", ADMIN_TOKEN)
     monkeypatch.setenv("INTERNAL_API_SECRET", INTERNAL_SECRET)
-    monkeypatch.setenv("DEV_MODE", "false")
 
     app_db.configure(pg_async_url)
     app = create_app()
@@ -69,7 +68,7 @@ def _data(resp_or_dict):
 
     Every account now carries `onboarding_completed_at`, written in the same transaction as the
     account itself so the record that this person was onboarded survives a publish that never lands
-    (`app/events.py`). These assertions are about entitlement, webhooks and side-effect-freedom, so
+    (`events.py`). These assertions are about entitlement, webhooks and side-effect-freedom, so
     they compare the rest — one helper rather than the stamp appearing in seven literals."""
     d = resp_or_dict if isinstance(resp_or_dict, dict) else resp_or_dict.json()
     d = d.get("data", d) if isinstance(d, dict) else d
@@ -333,7 +332,8 @@ def test_admin_patch_serializes_with_concurrent_foreign_data_update(
             )
             waiting = False
             deadline = time.monotonic() + 5
-            with engine.connect() as observer:
+            # Autocommit: inside one transaction pg_stat_activity keeps answering what the first read saw.
+            with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as observer:
                 while time.monotonic() < deadline:
                     waiting = bool(observer.execute(text(
                         "SELECT EXISTS ("
@@ -416,7 +416,8 @@ def test_user_webhook_serializes_with_concurrent_platform_billing_update(
             )
             waiting = False
             deadline = time.monotonic() + 5
-            with engine.connect() as observer:
+            # Autocommit: inside one transaction pg_stat_activity keeps answering what the first read saw.
+            with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as observer:
                 while time.monotonic() < deadline:
                     waiting = bool(observer.execute(text(
                         "SELECT EXISTS ("
@@ -549,7 +550,6 @@ def test_internal_validate_fail_closed_when_secret_unset(pg_url, pg_async_url, m
     sync_engine.dispose()
 
     monkeypatch.delenv("INTERNAL_API_SECRET", raising=False)
-    monkeypatch.setenv("DEV_MODE", "false")
     monkeypatch.setenv("ADMIN_API_TOKEN", ADMIN_TOKEN)
 
     app_db.configure(pg_async_url)

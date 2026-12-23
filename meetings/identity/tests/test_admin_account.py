@@ -1,4 +1,4 @@
-"""THE ADMIN ACCOUNT (app/admin_account.py) — the one identity that writes `_global`.
+"""THE ADMIN ACCOUNT (signin/admin_account.py) — the one identity that writes `_global`.
 
 The admin account has the global layer only, and is the only account that controls it. Identity owns the answer; these are its deny tests:
 
@@ -12,8 +12,8 @@ The pure half runs anywhere; the route half is the same testcontainers-PG harnes
 """
 import pytest
 
-from admin_api.app import admin_account as aa
-from admin_api.app import signin_allow as sa
+from vexa_identity.signin import admin_account as aa
+from vexa_identity.signin import admission
 
 ADMIN = "admin@example.com"
 PERSON = "person@example.com"
@@ -56,12 +56,12 @@ def test_a_malformed_designation_refuses_the_boot(monkeypatch, raw):
 
 
 def test_a_named_admin_account_may_sign_in_to_be_created():
-    ok, why = sa.decide(ADMIN, user_exists=False, is_admin=False, admin_claimed=True, allow=[],
+    ok, why = admission.decide(ADMIN, user_exists=False, is_admin=False, admin_claimed=True, allow=[],
                         admin_accounts=[ADMIN])
-    assert (ok, why) == (True, sa.WHY_ADMIN_ACCOUNT)
+    assert (ok, why) == (True, admission.WHY_ADMIN_ACCOUNT)
     # …and nobody else rides on it
-    assert sa.decide(PERSON, user_exists=False, is_admin=False, admin_claimed=True, allow=[],
-                     admin_accounts=[ADMIN]) == (False, sa.WHY_NOT_ALLOWED)
+    assert admission.decide(PERSON, user_exists=False, is_admin=False, admin_claimed=True, allow=[],
+                     admin_accounts=[ADMIN]) == (False, admission.WHY_NOT_ALLOWED)
 
 
 # ── the routes, on a real database ──────────────────────────────────────────────────────────
@@ -77,10 +77,10 @@ def client(pg_url, pg_async_url, monkeypatch):
     from fastapi.testclient import TestClient
     from sqlalchemy import create_engine
 
-    from admin_api.app import db as app_db
-    from admin_api.app.main import create_app
-    from admin_api.schema.models import Base
-    from admin_api.schema.sync import ensure_schema_sync
+    from vexa_identity import db as app_db
+    from vexa_identity.app import create_app
+    from vexa_identity.schema.models import Base
+    from vexa_identity.schema.sync import ensure_schema_sync
     from test_stack_admin_api import ADMIN_TOKEN, INTERNAL_SECRET, _dispose_async_engine
 
     sync_engine = create_engine(pg_url)
@@ -89,7 +89,6 @@ def client(pg_url, pg_async_url, monkeypatch):
     sync_engine.dispose()
     monkeypatch.setenv("ADMIN_API_TOKEN", ADMIN_TOKEN)
     monkeypatch.setenv("INTERNAL_API_SECRET", INTERNAL_SECRET)
-    monkeypatch.setenv("DEV_MODE", "false")
     monkeypatch.delenv("VEXA_ADMIN_EMAILS", raising=False)
     monkeypatch.delenv("VEXA_SIGNIN_ALLOW", raising=False)
     monkeypatch.delenv(aa.ENV_KEY, raising=False)

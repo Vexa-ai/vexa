@@ -17,7 +17,7 @@
  * The v0.12 Python packages and their src/ module names. A package is a pyproject.toml over a src/,
  * and a package may hold MORE THAN ONE top-level module — every one of them is a sibling name:
  *   vexa_runtime · vexa_transcription · vexa_shared · vexa_gateway · conformance · meeting_api ·
- *   admin_api · identity_core · agent_api ·
+ *   vexa_identity · identity_core · agent_api ·
  *   core/flows, one package over seven: flows · flows_defs · flows_integrations · flows_schema ·
  *     flows_steps · flows_timeline · flows_worker
  * (P2 folded the standalone transcription_collector INTO meeting_api — that package is gone.)
@@ -57,13 +57,13 @@ const ALLOWED_EDGES = {
     vexa_meeting_api: "test→prod: the same meeting-api under its package's name",
     meeting_api: "test→prod: conformance drives the shipped, unified meeting_api.create_app (folded-in collector, one hop downstream)",
   },
-  // PRE-ALLOWED shared-DB-models edge: meeting-api MAY re-export admin_api.schema.models (the
+  // PRE-ALLOWED shared-DB-models edge: meeting-api MAY re-export vexa_identity.schema.models (the
   // SQLAlchemy source-of-truth). Kept declared so the gate stays green should that edge land, but
   // meeting-api currently does NOT take it — it mirrors the models in meeting_api.sessions.models
-  // (the self-contained per-service mirror, like obs.py), so no real meeting_api → admin_api edge
+  // (the self-contained per-service mirror, like obs.py), so no real meeting_api → vexa_identity edge
   // exists today (gate:graph reports zero such edge).
   meeting_api: {
-    admin_api: "shared SQLAlchemy models — admin_api.schema.models is the DB source-of-truth (pre-allowed; currently mirrored, not imported)",
+    vexa_identity: "shared SQLAlchemy models — vexa_identity.schema.models is the DB source-of-truth (pre-allowed; currently mirrored, not imported)",
   },
 };
 

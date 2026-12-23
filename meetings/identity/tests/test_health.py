@@ -5,7 +5,7 @@ Postgres. Readiness (DB reachable) is a separate concern covered by the stack ev
 """
 from fastapi.testclient import TestClient
 
-from admin_api.app.main import create_app
+from vexa_identity.app import create_app
 
 
 def test_health_ok():

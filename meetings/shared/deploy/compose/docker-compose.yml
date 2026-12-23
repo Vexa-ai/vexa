@@ -188,8 +188,8 @@ services:
     # deploy can start each new version beside the old one instead of stopping it first.
     # admin-api still converges on boot too; on an unchanged schema both are no-ops.
     build:
-      context: ../../../identity
-      dockerfile: Dockerfile
+      context: ../../../..
+      dockerfile: meetings/identity/Dockerfile
     image: vexaai/vexa-admin-api:${IMAGE_TAG:-dev}
     command: ["python", "-m", "admin_api.migrate"]
     depends_on:
@@ -347,8 +347,8 @@ services:
   # ─── Core services ────────────────────────────────────────────────────────────────────────────
   admin-api:
     build:
-      context: ../../../identity
-      dockerfile: Dockerfile
+      context: ../../../..
+      dockerfile: meetings/identity/Dockerfile
     image: vexaai/vexa-admin-api:${IMAGE_TAG:-dev}
     ports:
       - "127.0.0.1:${ADMIN_API_PORT:-18057}:8001"

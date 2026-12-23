@@ -205,7 +205,7 @@ def test_workspace_attach_puts_the_workspace_in_the_path_and_the_repo_in_the_bod
 
 # ── identity: the person's settings and workspace regime (rig `settings`, `workspace_regime`) ───
 
-IDENTITY_PKG = REPO / "meetings" / "identity" / "src" / "admin_api"
+IDENTITY_PKG = REPO / "meetings" / "identity" / "vexa_identity"
 IDENTITY_MANIFEST = json.loads((IDENTITY_PKG / "mcp.tools.v1.json").read_text())
 IDENTITY_OPENAPI = json.loads((IDENTITY_PKG / "mcp.tools.v1.openapi.json").read_text())
 

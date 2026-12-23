@@ -6,7 +6,7 @@ slim image from `<service>/Dockerfile`:
 
 | service      | build context                          | host port | entrypoint                         |
 |--------------|----------------------------------------|-----------|------------------------------------|
-| admin-api    | `meetings/identity`     | 18057     | `python -m admin_api`              |
+| admin-api    | `meetings/identity`     | 18057     | `python -m vexa_identity`          |
 | runtime      | `meetings/runtime`                         | 18090     | `python -m vexa_runtime`         |
 | meeting-api  | `meetings/meeting-api`   | 18080     | `python -m meeting_api`            |
 | agent-api    | `core/agent/services/agent-api`        | 18100     | `uvicorn control_plane.api`        |

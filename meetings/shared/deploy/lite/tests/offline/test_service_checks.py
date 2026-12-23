@@ -2,7 +2,7 @@
 
 ``service_checks.py`` finds that function as the one ``/internal/validate`` awaits on the delegation
 module and calls it inside the booted container. This offline half fails on a rename the moment it
-lands: validate.py awaits exactly one function there, the module defines it, and it is not private.
+lands: delegation_tokens.py awaits exactly one function there, the module defines it, and it is not private.
 """
 from __future__ import annotations
 
@@ -11,12 +11,12 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[6]
-APP = ROOT / "meetings" / "identity" / "src" / "admin_api" / "app"
+APP = ROOT / "meetings" / "identity" / "vexa_identity" / "validation"
 CHECK = (Path(__file__).resolve().parents[1] / "live" / "service_checks.py").read_text()
 
 
 def test_validate_admits_through_one_public_function_the_module_defines():
-    called = sorted(set(re.findall(r"await revocation\.([a-z_]+)\(", (APP / "validate.py").read_text())))
+    called = sorted(set(re.findall(r"await revocation\.([a-z_]+)\(", (APP / "delegation_tokens.py").read_text())))
     assert len(called) == 1, called
     (name,) = called
     assert not name.startswith("_")

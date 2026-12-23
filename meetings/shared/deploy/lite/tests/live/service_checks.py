@@ -3,7 +3,7 @@
 * the admin key the services run with is none of the values admin-api refuses as published (its own
   config.v1 `forbidden_values`, read from the image);
 * admin-api reads its delegation store the way it admits a worker's token: the function its
-  /internal/validate awaits on the delegation module (found in validate.py, so a rename fails this
+  /internal/validate awaits on the delegation module (found in delegation_tokens.py, so a rename fails this
   check by name instead of passing on a stale one), run with admin-api's own environment, admits a
   probe token only while its live record exists, refuses it once a revocation key exists too, and
   refuses one never recorded (an unreachable store makes /internal/validate refuse every worker's
@@ -17,14 +17,14 @@ import subprocess
 import sys
 
 CONF = "/etc/supervisor/conf.d/vexa.conf"
-ADMIN_CONFIG = "/app/admin-api/src/admin_api/config.v1.json"
-VALIDATE = "/app/admin-api/src/admin_api/app/validate.py"
+ADMIN_CONFIG = "/app/admin-api/src/vexa_identity/config.v1.json"
+VALIDATE = "/app/admin-api/src/vexa_identity/validation/delegation_tokens.py"
 #: Run in admin-api's venv with its REDIS_URL: the delegation module alone (not the app), its own
 #: key prefixes, a probe token never issued, then held live, then revoked; every key removed after.
 PROBE = """
 import asyncio, importlib.util, os, secrets
 import redis.asyncio as aioredis
-spec = importlib.util.spec_from_file_location("rev", "/app/admin-api/src/admin_api/app/delegation_revocation.py")
+spec = importlib.util.spec_from_file_location("rev", "/app/admin-api/src/vexa_identity/validation/delegation_revocation.py")
 r = importlib.util.module_from_spec(spec); spec.loader.exec_module(r)
 admit = getattr(r, "@FUNC@")
 jti = "r4check-" + secrets.token_hex(8)

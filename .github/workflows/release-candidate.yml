@@ -474,7 +474,7 @@ jobs:
             echo "== $ref"
             docker pull -q "$ref"
             case "$img" in
-              vexaai/vexa-admin-api)    probe "$ref" python -c "import admin_api" ;;
+              vexaai/vexa-admin-api)    probe "$ref" python -c "import vexa_identity, admin_api" ;;
               vexaai/vexa-runtime)      probe "$ref" python -c "import vexa_runtime" ;;
               vexaai/vexa-agent-worker)
                 # The per-dispatch claude-in-container harness — NOT the control plane. It must
@@ -1010,7 +1010,7 @@ jobs:
             echo "== $ref"
             docker pull -q --platform linux/arm64 "$ref"
             case "$img" in
-              vexaai/vexa-admin-api)    probe "$ref" python -c "import admin_api" ;;
+              vexaai/vexa-admin-api)    probe "$ref" python -c "import vexa_identity, admin_api" ;;
               vexaai/vexa-runtime)      probe "$ref" python -c "import vexa_runtime" ;;
               vexaai/vexa-agent-worker)
                 probe "$ref" python -c "import worker, llm"

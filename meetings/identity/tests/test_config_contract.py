@@ -9,32 +9,33 @@ from __future__ import annotations
 
 import pytest
 
-from admin_api import config_preflight as cp
+from vexa_identity.declared_settings import settings
+from vexa_shared.settings_check import ConfigError
 
 
 def test_declaration_loads_and_internal_secret_is_required():
-    decl = cp.load_declaration()
+    decl = settings.declaration
     assert decl["service"] == "admin-api"
     required = {k["key"] for k in decl["keys"] if k["class"] == "required-explicit"}
     assert "INTERNAL_API_SECRET" in required, "the fail-closed guard's key must refuse a secretless boot"
 
 
 def test_preflight_refuses_boot_without_internal_api_secret():
-    with pytest.raises(cp.ConfigError) as ei:
-        cp.preflight({})  # a deploy that forgot the secret
+    with pytest.raises(ConfigError) as ei:
+        settings.preflight({})  # a deploy that forgot the secret
     assert "INTERNAL_API_SECRET" in str(ei.value)
 
 
 def test_preflight_passes_when_required_set():
     # defaulted keys (DB_HOST…, ADMIN_API_TOKEN, LOG_LEVEL, …) never block; only the required ones do.
-    cp.preflight({"INTERNAL_API_SECRET": "a-real-secret", "DB_PASSWORD": "a-real-db-password"})
+    settings.preflight({"INTERNAL_API_SECRET": "a-real-secret", "DB_PASSWORD": "a-real-db-password"})
 
 
 def test_db_pool_keys_declared_defaulted():
     # #635: DB_POOL_SIZE / DB_MAX_OVERFLOW are read in __main__ (an env read scanned by
     # gate:config-contract), so they must be declared — class defaulted, defaults 5/10 matching
     # meetings/shared/deploy/db-budget.json. (Contract leg of the config triangle for the values db-budget audits.)
-    decl = cp.load_declaration()
+    decl = settings.declaration
     by_key = {k["key"]: k for k in decl["keys"]}
     for key, default in (("DB_POOL_SIZE", "5"), ("DB_MAX_OVERFLOW", "10")):
         assert key in by_key, f"{key} must be declared (it is read in __main__)"
@@ -52,8 +53,8 @@ def test_preflight_refuses_the_published_placeholder():
     configured deployment, so it refuses the same way an unset one does — and the message names the
     KEY, never the value."""
     for placeholder in ("vexa-internal-secret", "lite-internal-secret", "changeme"):
-        with pytest.raises(cp.ConfigError) as ei:
-            cp.preflight({"DB_PASSWORD": "a-real-db-password", "INTERNAL_API_SECRET": placeholder})
+        with pytest.raises(ConfigError) as ei:
+            settings.preflight({"DB_PASSWORD": "a-real-db-password", "INTERNAL_API_SECRET": placeholder})
         assert "INTERNAL_API_SECRET" in str(ei.value)
         assert placeholder not in str(ei.value), "a refusal must never echo the value"
 
@@ -74,7 +75,7 @@ PUBLISHED_ADMIN_TOKENS = (
 
 
 def test_the_admin_token_declaration_forbids_every_published_value():
-    decl = {k["key"]: k for k in cp.load_declaration()["keys"]}
+    decl = {k["key"]: k for k in settings.declaration["keys"]}
     assert set(PUBLISHED_ADMIN_TOKENS) <= set(decl["ADMIN_API_TOKEN"]["forbidden_values"])
 
 
@@ -84,8 +85,8 @@ def test_preflight_refuses_every_published_admin_token(published):
     but a value this repository published is no secret: the boot refuses it by name and never
     echoes it."""
     for value in (published, f" {published} "):
-        with pytest.raises(cp.ConfigError) as ei:
-            cp.preflight({"DB_PASSWORD": "a-real-db-password", "INTERNAL_API_SECRET": "a-real-secret",
+        with pytest.raises(ConfigError) as ei:
+            settings.preflight({"DB_PASSWORD": "a-real-db-password", "INTERNAL_API_SECRET": "a-real-secret",
                           "ADMIN_API_TOKEN": value})
         said = str(ei.value)
         assert "ADMIN_API_TOKEN" in said
@@ -94,7 +95,7 @@ def test_preflight_refuses_every_published_admin_token(published):
 
 
 def test_preflight_keeps_a_real_admin_token():
-    cp.preflight({"DB_PASSWORD": "a-real-db-password", "INTERNAL_API_SECRET": "a-real-secret",
+    settings.preflight({"DB_PASSWORD": "a-real-db-password", "INTERNAL_API_SECRET": "a-real-secret",
                   "ADMIN_API_TOKEN": "0123456789abcdef" * 4})
 
 
@@ -111,17 +112,17 @@ def test_the_flows_publish_edge_is_declared_and_never_blocks_the_boot():
     So the class says the true thing instead, and the consequence is stated here rather than left
     to be inferred from the preflight's silence: a deployment that runs no flows domain boots
     exactly as one that does. The facts are dropped; nothing else changes."""
-    decl = cp.load_declaration()
+    decl = settings.declaration
     by_key = {k["key"]: k for k in decl["keys"]}
     edge = by_key.get("VEXA_FLOWS_API_URL")
-    assert edge, "VEXA_FLOWS_API_URL is read in app/events.py and must be declared"
+    assert edge, "VEXA_FLOWS_API_URL is read in events.py and must be declared"
     assert edge["class"] == "publish-edge"
     assert edge["publishes_events"] == ["onboarding.completed"]
     assert "default" not in edge, "a fallback address to publish to, invented by us — absent means absent"
     assert by_key["VEXA_FLOWS_API_KEY"]["secret"] is True
 
     # The boot with nothing but the genuinely-required values. No flows, no key, no error.
-    cp.preflight({"INTERNAL_API_SECRET": "a-real-secret", "DB_PASSWORD": "a-real-db-password"})
+    settings.preflight({"INTERNAL_API_SECRET": "a-real-secret", "DB_PASSWORD": "a-real-db-password"})
 
     required = {k["key"] for k in decl["keys"] if k["class"] == "required-explicit"}
     assert not ({"VEXA_FLOWS_API_URL", "VEXA_FLOWS_API_KEY"} & required), \
@@ -133,10 +134,10 @@ def test_the_flows_url_key_matches_meeting_api_and_agent_api():
     and agent-api already declare it, or a deployer is back to reading three files to learn what to
     set. Pinned properly for drift across all three by shared/checks/parity.json's
     flows-publish-edge-url-key fact (gate:fact-parity); this is the admin-api-local half."""
-    decl = cp.load_declaration()
+    decl = settings.declaration
     by_key = {k["key"]: k for k in decl["keys"]}
     assert "FLOWS_API_URL" not in by_key, \
-        "the bare name is retired from the declaration — app/events.py still reads it for one " \
+        "the bare name is retired from the declaration — events.py still reads it for one " \
         "release as a deprecated fallback, but it is not a first-class declared key"
     assert by_key["VEXA_FLOWS_API_URL"]["class"] == "publish-edge"
 
@@ -149,7 +150,7 @@ REQUIRED = {"INTERNAL_API_SECRET": "a-real-secret", "DB_PASSWORD": "a-real-db-pa
 
 
 def test_db_password_is_required_explicit_with_no_published_default():
-    entry = {k["key"]: k for k in cp.load_declaration()["keys"]}["DB_PASSWORD"]
+    entry = {k["key"]: k for k in settings.declaration["keys"]}["DB_PASSWORD"]
     assert entry["class"] == "required-explicit"
     assert entry["secret"] is True
     assert "default" not in entry, "a declared default password is a published password"
@@ -157,15 +158,15 @@ def test_db_password_is_required_explicit_with_no_published_default():
 
 
 def test_preflight_refuses_a_boot_with_no_db_password():
-    with pytest.raises(cp.ConfigError) as ei:
-        cp.preflight({"INTERNAL_API_SECRET": "a-real-secret"})
+    with pytest.raises(ConfigError) as ei:
+        settings.preflight({"INTERNAL_API_SECRET": "a-real-secret"})
     assert "DB_PASSWORD" in str(ei.value)
 
 
 @pytest.mark.parametrize("published", PUBLISHED_DB_PASSWORDS)
 def test_preflight_refuses_a_published_db_password_without_echoing_it(published):
-    with pytest.raises(cp.ConfigError) as ei:
-        cp.preflight({**REQUIRED, "DB_PASSWORD": published})
+    with pytest.raises(ConfigError) as ei:
+        settings.preflight({**REQUIRED, "DB_PASSWORD": published})
     assert "DB_PASSWORD" in str(ei.value)
     assert f"'{published}'" not in str(ei.value) and f'"{published}"' not in str(ei.value)
 
@@ -173,20 +174,20 @@ def test_preflight_refuses_a_published_db_password_without_echoing_it(published)
 def test_the_boot_refuses_the_published_db_password(monkeypatch):
     """The process, not just the declaration: `build_production_app` runs the preflight before it
     builds a database URL, so a stack on the published password never connects with it."""
-    from admin_api.__main__ import build_production_app
+    from vexa_identity.__main__ import build_production_app
 
     monkeypatch.setenv("INTERNAL_API_SECRET", "a-real-secret")
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.setenv("DB_PASSWORD", "postgres")
-    with pytest.raises(cp.ConfigError):
+    with pytest.raises(ConfigError):
         build_production_app()
     monkeypatch.delenv("DB_PASSWORD")
-    with pytest.raises(cp.ConfigError):
+    with pytest.raises(ConfigError):
         build_production_app()
 
 
 def test_the_database_url_has_no_password_fallback(monkeypatch):
-    from admin_api.__main__ import _database_url
+    from vexa_identity.__main__ import _database_url
 
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.setenv("DB_PASSWORD", "a-real-db-password")

@@ -9,7 +9,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from . import endpoint as s3
 from .endpoint import code_of, say
 
-#: Where admin-api keeps people's photos (admin_api/app/photo_storage.py PREFIX), and all it may do there.
+#: Where admin-api keeps people's photos (vexa_identity/person/photo/storage.py PREFIX), and all it may do there.
 PHOTOS_PREFIX = "person-photos"
 PHOTOS_ACTIONS = ("s3:ListBucket", "s3:GetObject", "s3:PutObject", "s3:DeleteObject")
 

@@ -1,106 +1,90 @@
-# admin-api — users + API tokens (Python)
+# Identity
 
-The identity control plane: the `User` + `APIToken` source-of-truth and the HTTP surface that
-mints, resolves, and **validates** scoped tokens. Its one job is to be the **gateway's authz
-oracle** — `/internal/validate` turns a raw token into `{user_id, scopes, email, …}` so every other
-service stays out of the identity business. Python because it carves the parent admin-api
-(`libs/admin-models` + FastAPI) clean onto the v0.12 backing stack.
+Identity answers two questions for every other service: who is this caller, and what may they do.
 
-## Seams
+## Why it exists
 
-| Direction | Neighbour | Via | What crosses |
-|---|---|---|---|
-| **calls** | terminal / dashboard login | `GET /admin/users/email/{email}` | resolve a returning user by email (find-or-create) |
-| **calls** | terminal / dashboard login | `POST /admin/users` · `POST /admin/users/{id}/tokens` | create user · mint a scoped session token |
-| **consumes** | terminal sign-in doors | `POST /internal/signin-admission` | `{email}` → `{admitted, why}`: an existing user, the admin, or an address on the sign-in allow-list (`VEXA_SIGNIN_ALLOW` + the `signin.allow` setting); anybody while no admin is claimed (Vexa-ai/vexa#1783) |
-| **consumes** | the terminal's OAuth door | `PUT /internal/users/{id}/provider-subject` | `ProviderSubjectBindRequest {subject}` (`google:<sub>`, `microsoft:<tid>:<oid>`) → `{bound: first\|same}`; `409` when the account is bound to another identity of that provider (signin.v1, `app/provider_subjects.py`). The first Google or Microsoft sign-in to an account records the subject in `users.data.provider_subjects`; a later one must carry the same |
-| **consumes** | the terminal's redeem door | `POST /internal/signin-links/redeem` | `SigninLinkRedeemRequest {jti, expires_at}` → `{first: true}` the first time; `409` already redeemed or expired; `503` the record could not be written (signin.v1, `app/signin_links.py`). The record is `vexa:signin-link:redeemed:<jti>` in the service Redis until the link expires, so an emailed link signs in once across every terminal replica |
-| **consumes** | the gateway, flows, the terminal's server | `POST /internal/validate` | `ValidateRequest {token}` → `ValidatedIdentity {user_id, scopes, max_concurrent, email, email_verified, is_admin, webhook_*?, workspaces?}` (fail-closed; `app/validate.py`). A worker's delegation token (`vxd_…`, verified with `VEXA_MCP_DELEGATION_SECRET`) answers the same shape with scopes `bot`+`tx`, no admin role, the dispatch's ceiling as `delegation`, and `person_is_admin` — whether the person it acts for is the instance admin (a fact about them, never a role the worker holds) |
-| **consumes** | the terminal's admin settings editor | `GET/PUT /internal/settings/{key}` | the platform-wide defaults (`models`, `transcription`, `setup`, `diagnostics`, `signin`) → `PlatformSettingResponse {key, value, env?, env_problems?}` (`app/platform_settings.py`) |
-| **calls** | bot/worker clients | `X-API-Key` on `/user/*` | user-tier self-serve (webhook config in `user.data`) |
-| **produces** | the MCP edge (`meetings/clients/mcp`) | `GET /.well-known/mcp-tools.json` (open) + `/openapi.json` | identity's tool manifest, [`src/admin_api/mcp.tools.v1.json`](src/admin_api/mcp.tools.v1.json): `settings`, `settings_set`, `workspace_regime`, `workspace_regime_set` on `GET/PUT /user/settings` and `/user/workspace-regime` |
-| **produces** | Postgres (backing stack) | SQLAlchemy `users` · `api_tokens` | the identity tables (one `Base`, FK `api_tokens.user_id → users.id`) |
-| **reads** | agent-api, through the service Redis (`REDIS_URL`) | `EXISTS vexa:delegation:live:<jti>`, `EXISTS vexa:delegation:revoked:<jti>` | whether agent-api still holds a worker's delegation token live and has not revoked it when its unit ended (`app/delegation_revocation.py`); a token without its live key is refused; asked only for a `vxd_` whose signature verified, and a store it cannot read refuses that token with 503 — API keys never read it |
+Without Identity, every service would keep its own table of keys and its own idea of who a person is.
+Here there is one place that knows accounts and their API keys, one rule for who may sign in, and one
+route, `POST /internal/validate`, that checks a credential. The Gateway asks that route for every
+request, so no other service holds a key table.
 
-## Contracts
+The folder holds two packages:
 
-**Owns:** [`meetings/shared/contracts/identity.v1`](../shared/contracts/identity.v1) — `ScopedToken`
-(`subject`, `scopes[]` ∈ `{bot,tx,browser}`, `expires_at`), `AccessDecision` (default-deny verdict),
-`ResourceKind` — and [`meetings/shared/contracts/signin.v1`](../shared/contracts/signin.v1), the sign-in
-admission and admin-claim wire (`app/signin_wire.py` is generated from it). Both sealed in
-[`meetings/shared/checks/seals/contracts.json`](../shared/checks/seals/contracts.json).
-Token prefix/scope rules live in `src/admin_api/token_scope.py` (`VALID_SCOPES`, `vxa_<scope>_…`).
-A presented key is found by its SHA-256 (`src/admin_api/token_hash.py`); the values stay stored until an
-operator runs `python -m admin_api.erase_key_values`, which has no way back
-([MIGRATION-0013](src/admin_api/schema/MIGRATION-0013-token-hash.md)).
+- `vexa_identity` is the running service. It owns the database tables and every route.
+- `vexa_auth` is a library with no database: every signature one service makes and another checks. The
+  Gateway, the Runtime and the Meeting API still carry their own copies of this code until they import it.
 
-**Consumes:** none — this is the root of the identity domain; it produces the token others validate.
+## How it works
 
-## Isolated evaluation
+1. A client calls the Gateway with a key or a token. The Gateway hands it to `POST /internal/validate`.
+2. An API key or a browser session is found by the hash of what was presented. A delegation token (a
+   short-lived token that lets a program act for one person) is verified by its signature, and refused
+   unless the service that made it still holds it live. On any doubt the answer is a refusal.
+3. The answer goes back in one declared shape: the account, its scopes, whether it is the administrator.
+   The Gateway signs it into a header and forwards the request.
+4. The Meeting API checks the signed header. It holds only the public key, so it can check the
+   signature and cannot make one.
+5. When a person signs in with Google or Microsoft, the raw ID token is checked against the provider's
+   published keys. The admission rule says whether this address may sign in, and then the account is
+   found or created.
+6. A person's settings, webhook, calendar connections, model and transcription choices, photo and
+   public profile are kept here. Other services read them by account id.
+7. The rows are in Postgres. The service brings the tables up to date at start, adding what is missing.
 
-`tests/` are the Group-1 backing-stack evals — ephemeral testcontainers Postgres + Redis, no live
-stack (`conftest.py` skips if Docker is absent). `test_stack_admin_api.py` drives the full surface;
-`test_health.py` is the pure-liveness probe.
+## The tree
 
-```bash
-uv run pytest -q     # L3 integration (testcontainers Postgres) · L1 health
+```
+meetings/identity/
+├── vexa_identity/     the running service; its README names every file
+├── vexa_auth/         the library: what one service signs and another checks
+├── admin_api/         the command names of earlier releases, each starting the same module of vexa_identity
+├── routes.v1.json     the rows the Gateway serves for Identity: /user/* and /connect
+├── doubles/           small images that more than one test uses
+├── tests/             what proves the service as a whole
+├── identity-core/     an earlier library that no service imports
+├── conftest.py        starts Postgres and Valkey for the tests that need them
+└── Dockerfile         the image; it is made from the root of the repository
 ```
 
-## Status
+Inside the service, a file named for a noun holds the rules and a file ending in `doors.py` holds the
+routes that serve them. The tests of a folder's files lie in its own `tests/` subfolder.
 
-- ✅ delivered — `User` + `APIToken` tables (one `Base`, v0.12 carve)
-- ✅ delivered — admin tier: `POST /admin/users`, `GET /admin/users/email/{email}`, `POST /admin/users/{id}/tokens`, `DELETE /admin/tokens/{id}`
-- ✅ delivered — `/internal/validate` authz oracle → `ValidatedIdentity`, fail-closed, expiry-rejecting, `last_used_at` bump; also resolves a worker's delegation token
-- ✅ delivered — sign-in allow-list: `POST /internal/signin-admission` + the `signin` platform setting (`app/signin_allow.py`; exact addresses and `@domain` entries; env `VEXA_SIGNIN_ALLOW` merged in)
-- ✅ delivered — scoped/multi-scope/expiring token mint (`vxa_<scope>_…`, `VALID_SCOPES`)
-- ✅ delivered — user tier self-serve: `/user/webhook`, `/user/calendar(s)`, `/user/models`, `/user/transcription`
-- ⬜ planned — `/internal/validate` also returns the canonical `subject` (`u_<user_id>`)
-- ⬜ planned — the find-or-create-user + mint-token flow backs the terminal login (Google + dev type-any-email)
+## Doors and seams
 
-## The identity lane
+| Direction | The other side | By which contract |
+|---|---|---|
+| in | The Gateway and other services ask who a key or token belongs to: `POST /internal/validate` | [`identity.v1`](../shared/contracts/identity.v1); a delegation token follows [`delegation.v1`](../shared/contracts/delegation.v1) |
+| in | The Gateway forwards a person's own routes (`/user/...`) and `POST /connect` | the rows of `routes.v1.json` |
+| in | Sign-in pages ask before anyone is created: admission (`POST /admin/signin-admission` answers a caller with the admin key, and only about a new account), the administrator claim, one-time links, the binding to a provider's identity | [`signin.v1`](../shared/contracts/signin.v1) |
+| in | The Meeting API reads an account's limits and bot settings before a bot starts, and calendar connections for its calendar sync: `/internal/...` | the internal secret guards it |
+| in | Other services read and set the deployment-wide defaults: `GET` and `PUT /internal/settings/{key}` | the internal secret guards it |
+| in | The operator creates, changes and deletes users and keys: `/admin/...` | the operator's key guards it |
+| in | The MCP service reads the settings tools Identity offers: `GET /.well-known/mcp-tools.json` | `vexa_identity/mcp.tools.v1.json` |
+| out | The Meeting API erases what it stores for a person before their account is deleted | `POST /internal/users/{id}/erase` |
+| out, optional | An events service: a new person finished onboarding (`onboarding.completed`) | the address in `VEXA_FLOWS_API_URL`; nothing is sent when it is empty |
+| out | Sign-in providers: their published keys, to check an ID token | OpenID Connect |
+| out | Postgres: every table of the service, the meeting tables included | [`vexa_identity/schema/`](vexa_identity/schema/README.md) |
+| out | Valkey: which one-time links were used, the sign-in rate budget, which delegation tokens are still live | the key names in `signin/links.py` and `validation/delegation_revocation.py` |
+| out | S3: the bytes of a person's photo | `person/photo/storage.py` |
 
-### Purpose
-The identity lane owns **who you are** and **what you may do** for the whole platform: it
-authenticates opaque API tokens to a `User`, decides ownership/scope access (default-deny, P20),
-and brokers scoped credentials. It has two parts — the live DB-backed
-`meetings/identity` (users · scoped tokens · `/internal/validate`, the one auth oracle) and the
-pure, DB-free `src/identity_core` reference library — both honoring the frozen `identity.v1` wire
-shape. Python because the gate stack (`gate:python` / `gate:stack`) and the admin-api token model
-already live here.
+## What it does not do
 
-### Seams
-| Direction | Neighbour | Via | What crosses |
-|---|---|---|---|
-| produces | `meetings/gateway` (+ any hop) | HTTP `POST /internal/validate` (`X-Internal-Secret`, fail-closed) | raw token → `{user_id, scopes, max_concurrent, email, webhook}`; gateway injects `X-User-ID` downstream |
-| consumes | end users / dashboard | HTTP `X-API-Key` (user tier) / `X-Admin-API-Key` (admin tier) | self-serve token use; user/token CRUD |
-| produces | any guarded read path | `identity.v1` `AccessDecision` (`canAccess` port) | allow/deny verdict + stable `reason` for `meeting_transcript \| recording \| ws_subscribe` |
-| produces | workers needing credentials | `src/identity_core/secrets.py` `SecretsPort` (P15) | a scoped credential whose raw value never hits repr/logs/audit |
-| produces | `core/agent`, `meetings/runtime` consumers | `identity.v1` `ScopedToken` value object | validated subject + scopes + expiry — the identity that travels in a worker's `env` |
+- It does not route or forward requests, and it does not sign the identity header. The Gateway does both.
+- It does not enforce bot limits. It states the values; the Meeting API decides what they mean.
+- It does not check emailed sign-in links. It only records that a link was used once.
+- It has no developer mode: an internal route without the internal secret is refused on every deployment.
+- It finds a key by its hash, but the values of keys stay stored until the operator runs
+  `python -m admin_api.erase_key_values`, which has no way back
+  ([MIGRATION-0013](vexa_identity/schema/MIGRATION-0013-token-hash.md)).
 
-### Contracts
-**Owns**, each sealed in `meetings/shared/checks/seals/contracts.json`, with goldens beside the schema:
+## Run and check it alone
 
-- [`identity.v1`](../shared/contracts/identity.v1) — `ScopedToken`, `AccessDecision`, `ResourceKind`.
-- [`delegation.v1`](../shared/contracts/delegation.v1) — the short-lived token a worker presents as the person it
-  acts for; agent-api mints it, identity verifies it.
-- [`signin.v1`](../shared/contracts/signin.v1) — sign-in admission and the administrator claim, between the
-  terminal's server and admin-api.
+```bash
+cd meetings/identity
+python -m vexa_identity            # start the service
+python -m vexa_identity.migrate    # bring the tables up to date once, then exit
+uv run pytest -q                   # the tests; those that need Postgres and Valkey are skipped without Docker
+```
 
-**Consumes:** none — identity is the root of the trust graph; it reads no other lane's `*.v1`.
-
-### Isolated evaluation
-- **`tests/`** — pure `identity_core` evals (L1 contract · L2 unit): access deny-tests, token
-  mint/validate, secrets-broker non-leak, `identity.v1` golden conformance. Run from `identity/`:
-  ```bash
-  uv run pytest -q
-  ```
-- **`meetings/identity/tests/`** — the service's own suite; the tests that need Postgres or Redis start
-  them with testcontainers and skip when Docker is absent:
-  ```bash
-  cd meetings/identity && uv run pytest -q     # or: pnpm gate:stack
-  ```
-
-## The identity services
-
-Long-running identity-domain services (each its own deployable). Today: `admin-api/` — users,
-scoped API tokens, and the gateway's `/internal/validate` authz oracle.
+`python -m admin_api` and `python -m admin_api.migrate` do the same.

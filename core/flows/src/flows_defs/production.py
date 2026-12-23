@@ -132,8 +132,8 @@ FRICTION_REPORTED = EventType("friction.reported")
 #: sibling rather than behind the agent-only half this module hands off to at the bottom.
 FRICTION_FIXED = EventType("friction.fixed")
 
-#: PUBLISHED BY IDENTITY at account creation — `meetings/identity/src/admin_api/
-#: app/events.py`, one producer, exactly once, in every configuration. Its refs are the founder's
+#: PUBLISHED BY IDENTITY at account creation — `meetings/identity/
+#: vexa_identity/events.py`, one producer, exactly once, in every configuration. Its refs are the founder's
 #: three fields `{subject, org, seat}`: `subject` is the platform uid and there is NO `uid` key on
 #: this fact, which is why `_subject_uid` below reads both names rather than one.
 ONBOARDED = EventType("onboarding.completed")

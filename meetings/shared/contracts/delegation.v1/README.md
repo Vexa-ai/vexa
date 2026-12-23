@@ -122,7 +122,7 @@ The whole lifecycle — minting, refresh, revocation and admission — is descri
 ## Files
 
 - `delegation.py` — the minter and the verifier. Standard library only, and **vendored byte for
-  byte** into `core/agent/shared/` and `meetings/identity/src/admin_api/`;
+  byte** into `core/agent/shared/` and `meetings/identity/vexa_identity/`;
   `gate:fact-parity` (fact `delegation-token`) compares the three. Edit this one and copy it out.
 - `delegation.schema.json` — the header, the claims, the refusal reasons and the vector shapes.
 - `golden/` — claims, minting vectors and refusal vectors, made with a published test key.

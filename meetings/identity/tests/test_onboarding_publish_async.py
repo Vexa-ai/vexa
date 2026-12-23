@@ -21,7 +21,7 @@ import time
 import httpx
 import pytest
 
-from admin_api.app import events as events_mod
+from vexa_identity import events as events_mod
 
 
 @pytest.fixture()

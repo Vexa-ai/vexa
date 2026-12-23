@@ -2,11 +2,13 @@
 
 The internal wire between a client's sign-in server and admin-api, which holds every
 input and decides (`app/signin_allow.py`, `app/claim_code.py`). The client asks and obeys; it holds
-no list of its own. Internal tier only (`X-Internal-Secret`), except `POST /connect`, which takes a raw ID token and no secret.
+no list of its own. Internal tier only (`X-Internal-Secret`), except `POST /admin/signin-admission`, which takes the admin key, and
+`POST /connect`, which takes a raw ID token and no secret.
 
 | Route | Request | Response |
 |---|---|---|
 | `POST /internal/signin-admission` | `SigninAdmissionRequest` | `SigninAdmissionResponse` |
+| `POST /admin/signin-admission` (admin key) | `NewAccountRequest` | `NewAccountAnswer`: may a new account be made for this address, and is a sign-in list set; it does not tell whether the address has an account |
 | `POST /internal/bootstrap-admin` | `AdminClaimRequest` | `AdminClaimResponse` |
 | `POST /internal/admin-claim/check` | `ClaimCodeCheckRequest` | `ClaimCodeCheckResponse` |
 | `GET /internal/instance` | — | `InstanceState` |

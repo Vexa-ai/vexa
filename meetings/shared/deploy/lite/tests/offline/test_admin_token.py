@@ -22,7 +22,7 @@ ENTRYPOINT = entrypoint()
 
 
 def _services_list() -> set[str]:
-    keys = json.loads((ROOT / "meetings/identity/src/admin_api/config.v1.json").read_text())["keys"]
+    keys = json.loads((ROOT / "meetings/identity/vexa_identity/config.v1.json").read_text())["keys"]
     return set(next(k["forbidden_values"] for k in keys if k["key"] == "ADMIN_API_TOKEN"))
 
 
