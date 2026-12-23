@@ -2725,6 +2725,30 @@
      "domain": "brain"
     }
    ]
+  },
+  {
+   "unique-id": "brain-agent-jobs.v1",
+   "node-type": "contract",
+   "name": "agent-jobs.v1",
+   "description": "agent-jobs.v1 \u2014 the jobs the cloud agent claims from the core, and what it reports back",
+   "metadata": [
+    {
+     "path": "brain/shared/contracts/agent-jobs.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-inference.v1",
+   "node-type": "contract",
+   "name": "inference.v1",
+   "description": "inference.v1 \u2014 the model calls the cloud agent makes through the broker",
+   "metadata": [
+    {
+     "path": "brain/shared/contracts/inference.v1",
+     "domain": "brain"
+    }
+   ]
   }
  ],
  "relationships": [
@@ -5688,7 +5712,9 @@
       "brain-toolstep.v1",
       "brain-worker.v1",
       "brain-credential-broker.v1",
-      "brain-held-connections.v1"
+      "brain-held-connections.v1",
+      "brain-agent-jobs.v1",
+      "brain-inference.v1"
      ]
     }
    }

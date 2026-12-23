@@ -46,7 +46,7 @@ S.may_see = lambda me, node: (str(me), str(node)) in SEEN
 S.not_ended = lambda me: me
 
 
-def write(me, ops, pre=None, post=None, rid=None, dry=False, sent=None):
+def write(me, ops, pre=None, post=None, rid=None, dry=False, sent=None, make=None, *, account_folders=()):
     WRITTEN.append({"me": me, "ops": ops, "agent": S.AGENT.v, "repress": S.AGENT.repress, "session": S.AGENT.session})
     return [{"id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd", "rev": 1}]
 

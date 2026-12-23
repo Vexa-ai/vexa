@@ -7,6 +7,8 @@ import glob, os, re, sys
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 ALLOW = {   # key (a literal, or the fixed part of a built one) -> why the core may read it
     "operator:group": "the operator's group: bootstrap makes it (operator rights are that group's), no package",
+    "operator:limits": "the limits every call runs under: bootstrap writes the record (core/bootstrap.sql), the operator changes it, no package",
+    "operator:delete-queue": "the deletes people asked for on themselves: sign-in makes and reads it as the operator (own_delete.py), no package",
     "core:worker": "the worker's own identity: the worker makes it at its first start (54-worker-id.sql)",
     "core:lapse": "the worker's own clock record: the worker makes it at its first call (55-end.sql)",
     "worker:queue": "the worker's own records are core state, not package records",
