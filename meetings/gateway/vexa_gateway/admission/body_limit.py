@@ -1,13 +1,8 @@
-"""Request-body size limit at the edge.
+"""Refuse an over-size request body with 413 before any route reads it.
 
-Every JSON route behind this gateway takes small bodies (bot requests, chat turns, settings).
-Unbounded, a 12 MB ``POST /bots`` body was read whole, forwarded to meeting-api, and failed
-only in the runtime (a 502 after a container was already created). The edge refuses an
-over-size body with a typed **413** before anything downstream sees it.
-
-The cap applies to structured bodies only: JSON, text, url-encoded forms, or a body that names no
-type. File bodies (multipart uploads, a `meeting-bundle.v1` zip on `POST /meetings/import`, audio)
-are the routes built to take large bodies, and the services behind them bound them.
+The cap holds for structured bodies: JSON, text, url-encoded forms, or a body that names no type. File
+bodies (multipart uploads, a ``meeting-bundle.v1`` zip, audio) belong to routes made for large bodies,
+and the services behind them bound them.
 """
 
 from __future__ import annotations
@@ -37,6 +32,7 @@ class BodyLimitMiddleware:
         self.max_bytes = max_bytes
 
     async def __call__(self, scope, receive, send):
+        """Answer 413 for a body over the cap, by its declared length or as it is read."""
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         headers = {k.lower(): v for k, v in scope.get("headers") or []}

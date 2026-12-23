@@ -1,20 +1,13 @@
-"""admission/ws_auth.py — where a websocket's API key comes from (ws.v1 § Connect).
+"""Where a websocket's key comes from: a header, a subprotocol entry for browsers, or the deprecated
+query parameter (ws.v1 § Connect).
 
-A browser's `WebSocket` cannot set a header, so ws.v1 offers it the SUBPROTOCOL list instead:
+A browser's ``WebSocket`` cannot set a header, so it names the key in the subprotocol list:
 
     new WebSocket("wss://<host>/ws", ["vexa.v1", "vexa.key." + key])
 
-The key then travels in `Sec-WebSocket-Protocol`, a request header — never in the URL, so no access
-log, proxy log or browser history holds it. The edge answers with `vexa.v1` (never with the key's
-own entry). The order a key is taken in:
-
-  1. the `x-api-key` header (servers, the terminal's own proxy);
-  2. a `vexa.key.<key>` subprotocol entry (browsers);
-  3. the `?api_key=` query parameter: DEPRECATED, kept so 0.12 clients keep working, and removed in
-     `changed.COMPAT_REMOVED_IN`. Each use is logged (`ws_query_key_deprecated`, without the value;
-     logs/scrub.py redacts the URL in the access log).
-
-A key whose characters cannot form a subprotocol token uses the header.
+The key then travels in a request header, never in the URL, so no access log, proxy log or browser
+history holds it. The answer names ``vexa.v1``, never the key's own entry. A key whose characters
+cannot form a subprotocol token uses the ``x-api-key`` header.
 """
 from __future__ import annotations
 
@@ -27,6 +20,7 @@ KEY_SUBPROTOCOL_PREFIX = "vexa.key."
 
 
 class WsCredential(NamedTuple):
+    """The key a websocket presented, the subprotocol to accept with, and where the key was found."""
     key: Optional[str]
     #: the subprotocol the edge accepts with (`vexa.v1` when the client offered it), or None
     subprotocol: Optional[str]
@@ -35,6 +29,7 @@ class WsCredential(NamedTuple):
 
 
 def offered(scope_subprotocols: Optional[Iterable[str]]) -> list:
+    """The subprotocols an upgrade offered, trimmed, empties dropped."""
     return [str(p).strip() for p in (scope_subprotocols or []) if str(p).strip()]
 
 
@@ -52,11 +47,15 @@ async def accept(ws, subprotocol: Optional[str]) -> None:
 
 
 def requested_subprotocols(ws) -> list:
+    """The subprotocols this socket's upgrade offered."""
     scope = getattr(ws, "scope", None)
     return offered(scope.get("subprotocols") if isinstance(scope, dict) else None)
 
 
 def ws_credential(ws) -> WsCredential:
+    """The key this socket presented: the x-api-key header first, then a subprotocol entry, then the
+    deprecated ``api_key`` query parameter, which ``/ws`` takes until ``removed_forms.COMPAT_REMOVED_IN``
+    and whose every use is logged without its value."""
     protocols = requested_subprotocols(ws)
     answer = SUBPROTOCOL if SUBPROTOCOL in protocols else None
     header = ws.headers.get("x-api-key")

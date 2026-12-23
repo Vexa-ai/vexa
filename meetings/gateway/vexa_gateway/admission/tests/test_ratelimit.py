@@ -1,5 +1,5 @@
 """WS-6 — per-user token-bucket rate limiter (the gateway DoS guard), pure-logic module tests."""
-from vexa_gateway.admission.ratelimit import PerUserRateLimiter, from_env
+from vexa_gateway.admission.ratelimit import PerUserRateLimiter, rate_limiter_from_env
 
 
 def test_token_bucket_allows_burst_then_blocks():
@@ -39,11 +39,11 @@ def test_invalid_config_raises():
 
 def test_from_env_disabled_returns_none():
     env = {"GATEWAY_RATE_LIMIT_DISABLED": "1"}
-    assert from_env(lambda k, d="": env.get(k, d)) is None
+    assert rate_limiter_from_env(lambda k, d="": env.get(k, d)) is None
 
 
 def test_from_env_builds_a_generous_limiter_by_default():
-    rl = from_env(lambda k, d="": d)  # all defaults
+    rl = rate_limiter_from_env(lambda k, d="": d)  # all defaults
     assert rl is not None
     assert rl.allow("u") is True
 

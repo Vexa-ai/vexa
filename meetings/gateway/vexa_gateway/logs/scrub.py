@@ -1,14 +1,8 @@
-"""logs/scrub.py — a credential in a query string never reaches a log line.
+"""Keys never reach a log line: a credential in a logged URL is replaced by [redacted].
 
-The VNC relay refuses a key in the URL (`?api_key=<key>`), and `/ws` still takes one from 0.12 clients
-until `changed.COMPAT_REMOVED_IN` (`admission/ws_auth.py`); either way the request that carried it is logged:
-uvicorn's access line and its WebSocket line both print the full path with its query, so a client that
-puts its key there would leave it in every access log it passes.
-
-This filter rewrites those records before any handler formats them: the VALUE of `api_key`, `token`,
-`access_token`, `key` and `apikey` query parameters becomes `[redacted]`, in the message and in every
-string argument. It is installed on the uvicorn loggers once, by `create_app`; installing it twice is
-a no-op.
+``/ws`` still takes a key in the URL and the live-view relay refuses one; either way the web server's own
+lines print the full path with its query. The filter rewrites those records before any handler formats
+them, in the message and in every string argument.
 """
 from __future__ import annotations
 
@@ -32,6 +26,7 @@ class QueryCredentialFilter(logging.Filter):
     """Rewrites a record's message and string arguments; never drops a record."""
 
     def filter(self, record: logging.LogRecord) -> bool:
+        """Replace a credential in the record's message and arguments; the record is always kept."""
         if isinstance(record.msg, str):
             record.msg = scrub(record.msg)
         if isinstance(record.args, tuple):

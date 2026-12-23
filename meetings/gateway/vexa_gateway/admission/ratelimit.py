@@ -1,23 +1,15 @@
-"""Per-user request rate limiting — the gateway edge's DoS guard.
+"""The per-user token bucket: a valid key may not fire unlimited requests.
 
-A valid API key could otherwise fire UNLIMITED REST requests; the only prior cap was
-``max_concurrent_bots`` (a resource cap on active bots, NOT a request-rate cap). This is a per-user
-token bucket: ``capacity`` burst tokens, refilled at ``refill_per_sec``; one token per request, a 429
-when the bucket is empty. Pure + clock-injectable, so it unit-tests without real time.
-
-Wired at the single REST funnel (``app._forward``, keyed by the resolved ``user_id``) and constructed
-from env in ``adapters.build_production_app``. Injectable into ``create_app`` so tests drive a tight
-bucket; ``None`` (the default) disables it — existing harnesses that build ``create_app`` directly are
-unaffected.
+One token per request, a 429 when the user's bucket is empty. It counts by the resolved user, so a
+person's keys share one bucket. No limiter given to ``create_app`` means no limit.
 """
 from __future__ import annotations
 
+import os
 import time
 from typing import Callable, Dict, Optional
 
-# The single source of truth for "truthy" env values (case-insensitive). Shared by
-# ``edge_guard._env_bool`` and ``app.py``'s ``GUARD_WS_ENABLED`` check so the three env-bool
-# readers (guard enable, WS guard enable, rate-limit disable) agree on what "on" means.
+#: What an on/off setting may say for "on", the same for this limiter and the address guard.
 _ENV_TRUTHY = frozenset(("1", "true", "yes", "on"))
 
 
@@ -27,6 +19,7 @@ def env_truthy(raw: str | None) -> bool:
 
 
 class _Bucket:
+    """One user's tokens and when they were last refilled."""
     __slots__ = ("tokens", "last")
 
     def __init__(self, tokens: float, last: float):
@@ -47,6 +40,7 @@ class PerUserRateLimiter:
         self._buckets: Dict[str, _Bucket] = {}
 
     def allow(self, key: str, cost: float = 1.0) -> bool:
+        """Take ``cost`` tokens from ``key``'s bucket; False when it holds fewer."""
         now = self._clock()
         b = self._buckets.get(key)
         if b is None:
@@ -61,15 +55,13 @@ class PerUserRateLimiter:
         return False
 
 
-def from_env(getenv: Callable[[str, str], str] = None) -> Optional["PerUserRateLimiter"]:
+def rate_limiter_from_env(getenv: Callable[[str, str], str] = None) -> Optional["PerUserRateLimiter"]:
     """Build the production limiter from env (generous per-user defaults), or ``None`` when disabled.
 
-    ``GATEWAY_RATE_LIMIT_DISABLED=1`` → off. Else a per-user bucket of ``GATEWAY_RATE_LIMIT_BURST``
-    (default 120) tokens refilled at ``GATEWAY_RATE_LIMIT_RPS`` (default 40)/s — high enough for normal
-    dashboards, low enough to stop a single key from hammering the control plane."""
-    import os as _os
-
-    g = getenv or _os.getenv
+    ``GATEWAY_RATE_LIMIT_DISABLED`` truthy means none. Else each user has ``GATEWAY_RATE_LIMIT_BURST``
+    tokens (default 120), refilled at ``GATEWAY_RATE_LIMIT_RPS`` a second (default 40).
+    """
+    g = getenv or os.getenv
     if env_truthy(g("GATEWAY_RATE_LIMIT_DISABLED", "")):
         return None
     burst = float(g("GATEWAY_RATE_LIMIT_BURST", "120"))

@@ -1,12 +1,11 @@
-"""admission/removed_forms.py — what an old-style call is told, so whoever made it can fix its own call.
+"""Request forms and settings the gateway does not take, and what each caller is told to use instead.
 
-A request in a form this release no longer takes is refused with one machine-readable frame:
+A refused request gets one machine-readable frame:
 
     {"type": "error", "error": "<code>", "changed_in": "0.13.4",
      "do_instead": "<one line>", "docs": "https://docs.vexa.ai/changes-0-13-4-auth"}
 
-A configuration key this release no longer reads is named at boot (``config_key_removed``) and has
-no effect.
+A setting this release does not read is named at start (``config_key_removed``) and has no effect.
 """
 from __future__ import annotations
 

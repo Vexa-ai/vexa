@@ -303,7 +303,7 @@ def build_production_app(
     )
 
     from vexa_gateway.routing.maintenance import RedisMaintenanceStore, apply_maintenance_header
-    from vexa_gateway.admission.ratelimit import from_env as _rate_limiter_from_env
+    from vexa_gateway.admission.ratelimit import rate_limiter_from_env
     from vexa_gateway.admission.taint import TaintMarker as _TaintMarker
 
     app = create_app(
@@ -321,7 +321,7 @@ def build_production_app(
         identity_key=identity_key,
         # the privacy mark — a worker's session marked from the label on every private read.
         taint_marker=_TaintMarker(redis_client),
-        rate_limiter=_rate_limiter_from_env(),  # per-user DoS guard (generous defaults; env-tunable)
+        rate_limiter=rate_limiter_from_env(),  # per-user DoS guard (generous defaults; env-tunable)
         # #1964: /status reads the operator's maintenance record through the same redis.
         maintenance_store=RedisMaintenanceStore(redis_client),
     )

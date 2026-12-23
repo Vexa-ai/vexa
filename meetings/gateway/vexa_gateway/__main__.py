@@ -28,7 +28,7 @@ def main() -> None:
         return
 
     from vexa_gateway.adapters import build_production_app, load_signing_key
-    from vexa_gateway.service_door.app import build_door_app, door_port
+    from vexa_gateway.service_door import build_door_app, door_port
 
     edge = build_production_app()
     door = build_door_app(identity_key=load_signing_key(
