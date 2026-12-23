@@ -10,7 +10,9 @@ import requests
 from k8s_fake import FakeApi
 
 from vexa_runtime.backends.k8s import backend as k8s_backend
-from vexa_runtime.backends.k8s.backend import ApiError, K8sBackend
+from vexa_runtime.backends.k8s import api_server
+from vexa_runtime.backends.k8s.api_server import ApiError
+from vexa_runtime.backends.k8s.backend import K8sBackend
 from vexa_runtime.profiles.runnable import Runnable
 
 
@@ -30,7 +32,7 @@ def sa(tmp_path, monkeypatch):
     (tmp_path / "token").write_text("tok-1\n")
     (tmp_path / "ca.crt").write_text("-----BEGIN CERTIFICATE-----\n")
     (tmp_path / "namespace").write_text("vexa-ns\n")
-    monkeypatch.setattr(k8s_backend, "SA_DIR", str(tmp_path))
+    monkeypatch.setattr(api_server, "SA_DIR", str(tmp_path))
     monkeypatch.setenv("KUBERNETES_SERVICE_HOST", "10.96.0.1")
     monkeypatch.setenv("KUBERNETES_SERVICE_PORT", "443")
     return tmp_path
@@ -56,33 +58,33 @@ def wire(monkeypatch):
 def test_a_call_goes_to_the_api_server_with_the_service_accounts_token_and_ca(sa, wire):
     sent, answers = wire
     answers.append(_Resp(200, {"kind": "Pod"}))
-    assert k8s_backend._api("GET", "/api/v1/namespaces/n/pods/p", params={"labelSelector": "a=b"}) == (200, {"kind": "Pod"})
+    assert api_server.call("GET", "/api/v1/namespaces/n/pods/p", params={"labelSelector": "a=b"}) == (200, {"kind": "Pod"})
     (r,) = sent
     assert r["method"] == "GET" and r["url"] == "https://10.96.0.1:443/api/v1/namespaces/n/pods/p"
     assert r["headers"]["Authorization"] == "Bearer tok-1"
     assert r["verify"] == str(sa / "ca.crt")               # the cluster CA, never verify=False
-    assert r["timeout"] == k8s_backend.API_TIMEOUT_S and r["params"] == {"labelSelector": "a=b"}
+    assert r["timeout"] == api_server.API_TIMEOUT_S and r["params"] == {"labelSelector": "a=b"}
 
 
 def test_the_token_is_read_for_every_call(sa, wire):
     """The kubelet rotates a projected token: a call never reuses one it read before."""
     sent, _ = wire
-    k8s_backend._api("GET", "/x")
+    api_server.call("GET", "/x")
     (sa / "token").write_text("tok-2")
-    k8s_backend._api("GET", "/x")
+    api_server.call("GET", "/x")
     assert [r["headers"]["Authorization"] for r in sent] == ["Bearer tok-1", "Bearer tok-2"]
 
 
 def test_an_ipv6_service_host_is_bracketed(sa, wire, monkeypatch):
     monkeypatch.setenv("KUBERNETES_SERVICE_HOST", "fd00::1")
-    k8s_backend._api("GET", "/x")
+    api_server.call("GET", "/x")
     assert wire[0][0]["url"] == "https://[fd00::1]:443/x"
 
 
 def test_outside_a_cluster_the_call_refuses_by_name(sa, wire, monkeypatch):
     monkeypatch.delenv("KUBERNETES_SERVICE_HOST")
     with pytest.raises(RuntimeError, match="KUBERNETES_SERVICE_HOST is unset"):
-        k8s_backend._api("GET", "/x")
+        api_server.call("GET", "/x")
     assert wire[0] == []
 
 
@@ -90,9 +92,9 @@ def test_a_call_with_no_answer_raises_and_a_body_that_is_not_json_is_empty(sa, w
     _, answers = wire
     answers.append(requests.ConnectionError("refused"))
     with pytest.raises(RuntimeError, match="k8s API GET /x: refused"):
-        k8s_backend._api("GET", "/x")
+        api_server.call("GET", "/x")
     answers.append(_Resp(503, text_only=True))
-    assert k8s_backend._api("GET", "/x") == (503, {})
+    assert api_server.call("GET", "/x") == (503, {})
 
 
 def test_the_environment_cannot_reroute_the_call_or_replace_the_token(sa, wire, monkeypatch, tmp_path):
@@ -101,7 +103,7 @@ def test_the_environment_cannot_reroute_the_call_or_replace_the_token(sa, wire, 
     monkeypatch.setenv("REQUESTS_CA_BUNDLE", "/tmp/other-ca.pem")
     (tmp_path / ".netrc").write_text("machine 10.96.0.1 login x password stolen\n")
     monkeypatch.setenv("HOME", str(tmp_path))
-    k8s_backend._api("GET", "/x")
+    api_server.call("GET", "/x")
     (r,) = wire[0]
     assert r["trust_env"] is False and "proxies" not in r
     assert r["headers"]["Authorization"] == "Bearer tok-1" and r["verify"] == str(sa / "ca.crt")
@@ -187,7 +189,7 @@ def test_get_refused_or_failing_is_none_and_logged_but_404_is_quiet(monkeypatch,
 def test_get_with_no_answer_is_none_and_logged(monkeypatch, caplog):
     def broken(method, path, **kw):
         raise RuntimeError("k8s API GET: timed out")
-    monkeypatch.setattr(k8s_backend, "_api", broken)
+    monkeypatch.setattr(api_server, "call", broken)
     with caplog.at_level(logging.WARNING, logger="vexa_runtime.k8s"):
         assert K8sBackend(namespace="ns")._pod("p") is None
     assert "timed out" in caplog.text
@@ -215,7 +217,7 @@ def test_list_refused_is_empty_never_a_crash(monkeypatch):
 
 def test_terminate_deletes_with_the_stop_grace_and_kill_and_cleanup_with_zero(monkeypatch):
     api = FakeApi().install(monkeypatch)
-    monkeypatch.setattr(k8s_backend, "_stop_grace_sec", lambda: 25)
+    monkeypatch.setattr(k8s_backend, "stop_grace_sec", lambda: 25)
     be = K8sBackend(namespace="ns")
     for verb in ("terminate", "kill", "cleanup"):
         h = be.start(f"w-{verb}", Runnable(image="img"), {})
@@ -239,7 +241,7 @@ def test_an_api_outage_is_an_unknown_state_never_an_exit(monkeypatch, caplog):
 
     def no_answer(method, path, **kw):
         raise RuntimeError("k8s API GET: timed out")
-    monkeypatch.setattr(k8s_backend, "_api", no_answer)
+    monkeypatch.setattr(api_server, "call", no_answer)
     assert be.exit_code(h) is None
     api.install(monkeypatch)
     del api.fail[("GET", "pods")]

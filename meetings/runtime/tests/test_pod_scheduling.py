@@ -16,11 +16,12 @@ import json
 
 import pytest
 
-import vexa_runtime.backends.k8s.backend as k8s_backend
+from vexa_runtime.backends.k8s import pod as k8s_pod
 from k8s_fake import FakeApi
 from vexa_runtime import Runtime
 from vexa_runtime.app import create_app
-from vexa_runtime.backends.k8s.backend import K8sBackend, build_pod
+from vexa_runtime.backends.k8s.backend import K8sBackend
+from vexa_runtime.backends.k8s.pod import build_pod
 from vexa_runtime.spec.shapes import WorkloadSpec
 from vexa_runtime.backends.k8s.placement import PodScheduling
 from vexa_runtime.profiles.runnable import Runnable
@@ -66,8 +67,8 @@ def _clean(monkeypatch):
         for suffix in ("NODE_SELECTOR", "TOLERATIONS", "PRIORITY_CLASS_NAME", "IMAGE_PULL_SECRETS",
                        "SCHEDULER_NAME"):
             monkeypatch.delenv(prefix + suffix, raising=False)
-    monkeypatch.delenv(k8s_backend.TOLERATIONS_ENV, raising=False)
-    monkeypatch.delenv(k8s_backend.NODE_SELECTOR_ENV, raising=False)
+    monkeypatch.delenv(k8s_pod.TOLERATIONS_ENV, raising=False)
+    monkeypatch.delenv(k8s_pod.NODE_SELECTOR_ENV, raising=False)
 
 
 def _pod(profile: str, overlay_env=None) -> dict:
@@ -101,8 +102,8 @@ def test_unset_or_empty_adds_nothing_to_the_pod(monkeypatch, profile, rendered_e
 
 
 def test_unset_keeps_the_runtime_wide_placement(monkeypatch):
-    runtime_wide = {k8s_backend.TOLERATIONS_ENV: json.dumps([{"key": "main", "operator": "Exists"}]),
-                    k8s_backend.NODE_SELECTOR_ENV: json.dumps({"pool": "main"})}
+    runtime_wide = {k8s_pod.TOLERATIONS_ENV: json.dumps([{"key": "main", "operator": "Exists"}]),
+                    k8s_pod.NODE_SELECTOR_ENV: json.dumps({"pool": "main"})}
     spec = _pod("meeting-bot", overlay_env=runtime_wide)["spec"]
     assert spec["tolerations"] == [{"key": "main", "operator": "Exists"}]
     assert spec["nodeSelector"] == {"pool": "main"}
@@ -128,8 +129,8 @@ def test_each_class_gets_its_own_placement(monkeypatch):
 
 def test_a_class_value_replaces_the_runtime_wide_one_for_that_field_only(monkeypatch):
     monkeypatch.setenv(BOT + "NODE_SELECTOR", json.dumps({"vexa.ai/pool": "stealth"}))
-    runtime_wide = {k8s_backend.TOLERATIONS_ENV: json.dumps([{"key": "main", "operator": "Exists"}]),
-                    k8s_backend.NODE_SELECTOR_ENV: json.dumps({"pool": "main"})}
+    runtime_wide = {k8s_pod.TOLERATIONS_ENV: json.dumps([{"key": "main", "operator": "Exists"}]),
+                    k8s_pod.NODE_SELECTOR_ENV: json.dumps({"pool": "main"})}
     bot = _pod("meeting-bot", overlay_env=runtime_wide)["spec"]
     assert bot["nodeSelector"] == {"vexa.ai/pool": "stealth"}               # replaced, not merged
     assert bot["tolerations"] == [{"key": "main", "operator": "Exists"}]  # untouched
@@ -239,8 +240,8 @@ def test_a_spec_env_cannot_place_the_pod(monkeypatch):
         BOT + "TOLERATIONS": json.dumps([{"operator": "Exists"}]),
         BOT + "IMAGE_PULL_SECRETS": json.dumps(["someone-elses"]),
         BOT + "SCHEDULER_NAME": "someone-elses-scheduler",
-        k8s_backend.NODE_SELECTOR_ENV: json.dumps({"pool": "customer"}),
-        k8s_backend.TOLERATIONS_ENV: json.dumps([{"operator": "Exists"}]),
+        k8s_pod.NODE_SELECTOR_ENV: json.dumps({"pool": "customer"}),
+        k8s_pod.TOLERATIONS_ENV: json.dumps([{"operator": "Exists"}]),
     }
     rt.create(WorkloadSpec(workloadId="mtg-2", profile="meeting-bot", env=hostile))
     pod = submitted[0]
@@ -358,7 +359,7 @@ def test_the_operator_narrows_a_class_capabilities(monkeypatch):
 
 
 def test_a_profile_whose_image_runs_non_root_requires_it():
-    from vexa_runtime.backends.k8s.backend import build_pod
+    from vexa_runtime.backends.k8s.pod import build_pod
     from vexa_runtime.profiles.runnable import Runnable
 
     pod = build_pod(name="p", workload_id="w", runnable=Runnable(image="i", run_as_non_root=True), env={},

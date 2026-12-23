@@ -15,10 +15,11 @@ import re
 
 import pytest
 
-import vexa_runtime.backends.k8s.backend as k8s_backend
+from vexa_runtime.backends.k8s import pod as k8s_pod
 from k8s_fake import FakeApi
 from vexa_runtime.backends.docker.backend import DockerBackend, docker_name
-from vexa_runtime.backends.k8s.backend import K8sBackend, k8s_label_value, k8s_name
+from vexa_runtime.backends.k8s.backend import K8sBackend
+from vexa_runtime.backends.k8s.pod import k8s_label_value, k8s_name
 from vexa_runtime.profiles.runnable import Runnable
 
 DNS1123 = re.compile(r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$")
@@ -42,7 +43,7 @@ def _k8s_valid(pod: dict) -> None:
     assert len(name) <= 63 and DNS1123.match(name), name
     container = pod["spec"]["containers"][0]["name"]
     assert len(container) <= 63 and DNS1123.match(container), container
-    label = pod["metadata"]["labels"][k8s_backend.WORKLOAD_ID_LABEL]
+    label = pod["metadata"]["labels"][k8s_pod.WORKLOAD_ID_LABEL]
     assert len(label) <= 63 and LABEL_VALUE.match(label), label
 
 
@@ -50,8 +51,8 @@ def _k8s_valid(pod: dict) -> None:
 def test_every_submitted_name_is_one_kubernetes_accepts(monkeypatch, workload_id):
     pod = _submit(monkeypatch, workload_id)
     _k8s_valid(pod)
-    assert pod["metadata"]["annotations"] == {k8s_backend.WORKLOAD_ID_LABEL: workload_id,
-                                              k8s_backend.SAFE_TO_EVICT_ANNOTATION: "false"}
+    assert pod["metadata"]["annotations"] == {k8s_pod.WORKLOAD_ID_LABEL: workload_id,
+                                              k8s_pod.SAFE_TO_EVICT_ANNOTATION: "false"}
 
 
 @pytest.mark.parametrize("workload_id", VALID)
@@ -59,7 +60,7 @@ def test_an_id_kubernetes_already_accepts_keeps_its_names(monkeypatch, workload_
     pod = _submit(monkeypatch, workload_id)
     assert pod["metadata"]["name"] == f"vexa-{workload_id}"
     assert pod["spec"]["containers"][0]["name"] == f"vexa-{workload_id}"
-    assert pod["metadata"]["labels"][k8s_backend.WORKLOAD_ID_LABEL] == workload_id
+    assert pod["metadata"]["labels"][k8s_pod.WORKLOAD_ID_LABEL] == workload_id
     assert k8s_name(f"vexa-{workload_id}") == f"vexa-{workload_id}"
 
 

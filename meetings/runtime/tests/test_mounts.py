@@ -14,7 +14,7 @@ import pytest
 
 from vexa_runtime.spec.mounts import MountBind, k8s_volume_mounts, mount_set, workspace_binds
 from vexa_runtime.backends.docker.backend import DockerBackend  # for the docker bind-string shape
-from vexa_runtime.backends.k8s.backend import build_pod, pod_overrides
+from vexa_runtime.backends.k8s.pod import build_pod, pod_overrides
 from vexa_runtime.profiles.runnable import Runnable
 
 import _profiles
@@ -247,7 +247,7 @@ def test_k8s_start_overlays_runtime_process_scheduling_env(monkeypatch):
     """start() overlays the runtime's OWN process env (RUNTIME_K8S_* set by the chart on the runtime
     Deployment) onto the spawn override — spec.env, built per-workload by meeting-api/agent-api, cannot
     carry these. Proven via _runtime_scheduling_env without a cluster."""
-    from vexa_runtime.backends.k8s.backend import _runtime_scheduling_env
+    from vexa_runtime.backends.k8s.pod import runtime_scheduling_env as _runtime_scheduling_env
     monkeypatch.setenv("RUNTIME_K8S_TOLERATIONS", json.dumps(_TOL))
     monkeypatch.setenv("RUNTIME_K8S_NODE_SELECTOR", json.dumps(_SEL))
     overlay = _runtime_scheduling_env()

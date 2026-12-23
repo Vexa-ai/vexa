@@ -331,7 +331,7 @@ def test_the_codex_credential_lands_where_the_worker_looks(monkeypatch):
     import pathlib
     import re
 
-    from vexa_runtime.backends.k8s.backend import build_pod
+    from vexa_runtime.backends.k8s.pod import build_pod
     from vexa_runtime.spec.env import CODEX_HOME_ENV, WORKER_CODEX_HOME
 
     monkeypatch.setenv("HOST_CODEX_CREDENTIALS", "/host/.codex/auth.json")

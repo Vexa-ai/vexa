@@ -12,7 +12,7 @@ import pytest
 
 from vexa_runtime import Runtime
 from vexa_runtime.app import create_app
-from vexa_runtime.backends.k8s.backend import build_pod
+from vexa_runtime.backends.k8s.pod import build_pod
 from vexa_runtime.spec.mounts import workspace_binds
 from vexa_runtime.backends.process.backend import ProcessBackend
 from dataclasses import replace

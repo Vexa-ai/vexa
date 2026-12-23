@@ -13,7 +13,7 @@ import json
 import pytest
 
 from k8s_fake import FakeApi
-from vexa_runtime.backends.k8s import backend as k8s_backend
+from vexa_runtime.backends.k8s import api_server
 from vexa_runtime.backends.k8s.backend import K8sBackend
 from vexa_runtime.profiles.runnable import Runnable
 from vexa_runtime.spec.env import child_environment
@@ -162,6 +162,6 @@ def test_the_secret_class_comes_from_the_config_contract(runtime_env, monkeypatc
 
 def test_a_secret_that_cannot_be_created_takes_its_pod_down(runtime_env, monkeypatch):
     api = FakeApi(fail={("POST", "secrets"): (403, "Forbidden")}).install(monkeypatch)
-    with pytest.raises(k8s_backend.ApiError, match="403 Forbidden"):
+    with pytest.raises(api_server.ApiError, match="403 Forbidden"):
         K8sBackend().start("agent-1-chat", RUNNABLE, dict(SPEC))
     assert [n for n, _ in api.deletes] == [api.submitted[0]["metadata"]["name"]] and not api.pods

@@ -11,7 +11,8 @@ import pytest
 
 from k8s_fake import FakeApi
 from vexa_runtime import Runtime
-from vexa_runtime.backends.k8s.backend import K8sBackend, apply_shm
+from vexa_runtime.backends.k8s.backend import K8sBackend
+from vexa_runtime.backends.k8s.pod import apply_shm
 from vexa_runtime.spec.shapes import WorkloadSpec
 from vexa_runtime.profiles.deployment import default_registry
 from vexa_runtime.spec.env import StoreConfig

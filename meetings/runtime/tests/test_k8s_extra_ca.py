@@ -10,8 +10,9 @@ from k8s_fake import FakeApi
 
 import pytest
 
-from vexa_runtime.backends.k8s.backend import (CA_BUNDLE_FILE, EXTRA_CA_ENV, EXTRA_CA_FILE, EXTRA_CA_SCRIPT,
-                                        K8sBackend, build_pod, extra_ca)
+from vexa_runtime.backends.k8s.secrets import CA_BUNDLE_FILE, EXTRA_CA_ENV, EXTRA_CA_FILE, EXTRA_CA_SCRIPT, extra_ca
+from vexa_runtime.backends.k8s.backend import K8sBackend
+from vexa_runtime.backends.k8s.pod import build_pod
 from vexa_runtime.spec.shapes import Resources
 from vexa_runtime.profiles.runnable import Runnable
 

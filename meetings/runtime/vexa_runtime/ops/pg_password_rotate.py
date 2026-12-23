@@ -2,7 +2,7 @@
 (meetings/shared/deploy/helm/charts/vexa/templates/job-postgres-password.yaml), run in the runtime image under the
 hook's own ServiceAccount: it moves the bundled database's role off a published password.
 
-It speaks to the API server the way the K8sBackend does (``k8s_backend._api``: HTTPS, the Pod's
+It speaks to the API server the way the K8sBackend does (``api_server.call``: HTTPS, the Pod's
 ServiceAccount token and CA), and runs ``psql`` inside the postgres Pod through the exec subresource
 over a WebSocket (``v4.channel.k8s.io``). The new password only ever travels in a request body or on
 the exec's stdin, never in a URL or a command line, and is never printed.
@@ -28,8 +28,8 @@ from datetime import datetime, timezone
 from typing import Optional
 from urllib.parse import quote, urlencode
 
-from vexa_runtime.backends.k8s import backend as k8s_backend
-from vexa_runtime.backends.k8s.backend import ApiError
+from vexa_runtime.backends.k8s import api_server
+from vexa_runtime.backends.k8s.api_server import ApiError
 
 NEXT, CURRENT = "POSTGRES_PASSWORD_NEXT", "POSTGRES_PASSWORD"
 EXEC_TIMEOUT_S = 60.0
@@ -48,7 +48,7 @@ def _check(method: str, path: str, status: int, obj: dict, ok=(200, 201)) -> dic
 
 def read_field(ns: str, secret: str, key: str) -> str:
     path = _ns_path(ns, f"secrets/{quote(secret, safe='')}")
-    obj = _check("GET", path, *k8s_backend._api("GET", path))
+    obj = _check("GET", path, *api_server.call("GET", path))
     raw = (obj.get("data") or {}).get(key)
     return base64.b64decode(raw).decode() if raw else ""
 
@@ -56,13 +56,13 @@ def read_field(ns: str, secret: str, key: str) -> str:
 def set_field(ns: str, secret: str, key: str, value: str) -> None:
     path = _ns_path(ns, f"secrets/{quote(secret, safe='')}")
     body = {"data": {key: base64.b64encode(value.encode()).decode()}}
-    _check("PATCH", path, *k8s_backend._api("PATCH", path, body=body, content_type="application/merge-patch+json"))
+    _check("PATCH", path, *api_server.call("PATCH", path, body=body, content_type="application/merge-patch+json"))
 
 
 def remove_field(ns: str, secret: str, key: str) -> None:
     path = _ns_path(ns, f"secrets/{quote(secret, safe='')}")
     patch = [{"op": "remove", "path": f"/data/{key}"}]
-    _check("PATCH", path, *k8s_backend._api("PATCH", path, body=patch, content_type="application/json-patch+json"))
+    _check("PATCH", path, *api_server.call("PATCH", path, body=patch, content_type="application/json-patch+json"))
 
 
 def restart(ns: str, deployment: str, now: Optional[str] = None) -> None:
@@ -70,14 +70,14 @@ def restart(ns: str, deployment: str, now: Optional[str] = None) -> None:
     path = _ns_path(ns, f"deployments/{quote(deployment, safe='')}", group="apis/apps/v1")
     stamp = now or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     body = {"spec": {"template": {"metadata": {"annotations": {"kubectl.kubernetes.io/restartedAt": stamp}}}}}
-    _check("PATCH", path, *k8s_backend._api("PATCH", path, body=body, content_type="application/merge-patch+json"))
+    _check("PATCH", path, *api_server.call("PATCH", path, body=body, content_type="application/merge-patch+json"))
 
 
 def _connect(url: str, token: str, cafile: str):
     from websockets.sync.client import connect          # in uv.lock (runtime dependency)
 
     # proxy=None: websockets >= 15 reads HTTPS_PROXY from the environment by default; the exec goes
-    # straight to the API server, as every other call does (k8s_backend._api: trust_env=False).
+    # straight to the API server, as every other call does (api_server.call: trust_env=False).
     return connect(url, ssl=ssl.create_default_context(cafile=cafile), subprotocols=["v4.channel.k8s.io"],
                    additional_headers={"Authorization": f"Bearer {token}"}, open_timeout=30, close_timeout=5,
                    proxy=None)
@@ -90,12 +90,12 @@ def exec_stdin(ns: str, pod: str, container: str, command: list[str], stdin: byt
     and the statement carries the password)."""
     params = [("container", container), ("stdin", "true"), ("stdout", "true"), ("stderr", "true")]
     params += [("command", c) for c in command]
-    url = k8s_backend._api_base().replace("https://", "wss://", 1) + _ns_path(ns, f"pods/{quote(pod, safe='')}/exec") \
+    url = api_server._api_base().replace("https://", "wss://", 1) + _ns_path(ns, f"pods/{quote(pod, safe='')}/exec") \
         + "?" + urlencode(params)
-    with open(os.path.join(k8s_backend.SA_DIR, "token")) as f:
+    with open(os.path.join(api_server.SA_DIR, "token")) as f:
         token = f.read().strip()
     deadline = time.monotonic() + timeout
-    with _connect(url, token, os.path.join(k8s_backend.SA_DIR, "ca.crt")) as ws:
+    with _connect(url, token, os.path.join(api_server.SA_DIR, "ca.crt")) as ws:
         ws.send(b"\x00" + stdin)                         # channel 0: stdin
         while True:
             left = deadline - time.monotonic()

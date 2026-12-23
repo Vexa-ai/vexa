@@ -41,11 +41,11 @@ def test_k8s_backend_reads_pod_namespace(monkeypatch):
 
 
 def test_k8s_backend_with_no_namespace_refuses_to_boot(monkeypatch, tmp_path):
-    from vexa_runtime.backends.k8s import backend as k8s_backend
+    from vexa_runtime.backends.k8s import api_server
 
     monkeypatch.setenv("RUNTIME_BACKEND", "k8s")
     monkeypatch.delenv("POD_NAMESPACE", raising=False)
-    monkeypatch.setattr(k8s_backend, "SA_DIR", str(tmp_path))      # no ServiceAccount namespace file
+    monkeypatch.setattr(api_server, "SA_DIR", str(tmp_path))      # no ServiceAccount namespace file
     with pytest.raises(RuntimeError, match="no namespace given"):
         _build_backend()
     (tmp_path / "namespace").write_text("vexa-sa\n")

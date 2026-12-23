@@ -110,11 +110,11 @@ def _build_backend(network_envs: tuple[str, ...] = ()):
     if kind == "k8s":
         from vexa_runtime.backends.k8s.backend import K8sBackend
 
-        from vexa_runtime.backends.k8s.backend import _sa_namespace
+        from vexa_runtime.backends.k8s.api_server import namespace
 
         # Namespace: the downward API's POD_NAMESPACE, else the Pod's own (its ServiceAccount's),
         # resolved at boot so a runtime with neither refuses to start instead of guessing.
-        return K8sBackend(namespace=os.getenv("POD_NAMESPACE") or _sa_namespace())
+        return K8sBackend(namespace=os.getenv("POD_NAMESPACE") or namespace())
     if kind == "process":
         from vexa_runtime.backends.process.backend import ProcessBackend
 

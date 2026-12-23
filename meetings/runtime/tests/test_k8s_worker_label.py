@@ -7,7 +7,7 @@ the workload. The caller's workload id plays no part: an agent-profile Pod is a 
 is called, and a bot is a bot even when its id starts with `agent-`.
 """
 from vexa_runtime import default_registry
-from vexa_runtime.backends.k8s.backend import build_pod
+from vexa_runtime.backends.k8s.pod import build_pod
 from vexa_runtime.profiles.runnable import CLASS_LABEL as ROLE_LABEL, Runnable
 
 

@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from vexa_runtime.backends.k8s import backend as k8s_backend
+from vexa_runtime.backends.k8s import api_server
 from vexa_runtime.ops import pg_password_rotate as rot
 
 NS, SECRET, POD = "vexa", "postgres-credentials", "vexa-vexa-postgres-0"
@@ -53,7 +53,7 @@ class Cluster:
 @pytest.fixture
 def cluster(monkeypatch):
     c = Cluster({"POSTGRES_PASSWORD": "postgres", "POSTGRES_USER": "vexa", "POSTGRES_DB": "vexa"})
-    monkeypatch.setattr(k8s_backend, "_api", c)
+    monkeypatch.setattr(api_server, "call", c)
     monkeypatch.setattr(rot.time, "sleep", lambda s: None)
     return c
 
@@ -134,7 +134,7 @@ class FakeWs:
 def sa(tmp_path, monkeypatch):
     (tmp_path / "token").write_text("tok")
     (tmp_path / "ca.crt").write_text("ca")
-    monkeypatch.setattr(k8s_backend, "SA_DIR", str(tmp_path))
+    monkeypatch.setattr(api_server, "SA_DIR", str(tmp_path))
     monkeypatch.setenv("KUBERNETES_SERVICE_HOST", "10.96.0.1")
     monkeypatch.setenv("KUBERNETES_SERVICE_PORT", "443")
     return tmp_path

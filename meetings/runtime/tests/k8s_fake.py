@@ -1,5 +1,5 @@
 """An in-memory stand-in for the four Kubernetes API calls the K8sBackend makes (create a Pod or a
-Secret, get a Pod, list Pods by label, delete a Pod), installed in place of ``k8s_backend._api``.
+Secret, get a Pod, list Pods by label, delete a Pod), installed in place of ``api_server.call``.
 
 It answers the way the API server does — 201 with the stored object (a uid added), 409
 AlreadyExists, 200 or 404 Status objects — and records every call, so a test asserts both what
@@ -10,7 +10,7 @@ import copy
 import re
 from typing import Optional
 
-from vexa_runtime.backends.k8s import backend as k8s_backend
+from vexa_runtime.backends.k8s import api_server
 
 _PATH = re.compile(r"^/api/v1/namespaces/(?P<ns>[^/]+)/(?P<res>pods|secrets|configmaps)(?:/(?P<name>[^/]+))?$")
 
@@ -60,8 +60,8 @@ class FakeApi:
         return [(c[1].rsplit("/", 1)[1], c[3]) for c in self.calls if c[0] == "DELETE"]
 
     def install(self, monkeypatch) -> "FakeApi":
-        monkeypatch.setattr(k8s_backend, "_api", self)
-        monkeypatch.setattr(k8s_backend, "_sa_namespace", lambda: "sa-ns")
+        monkeypatch.setattr(api_server, "call", self)
+        monkeypatch.setattr(api_server, "namespace", lambda: "sa-ns")
         return self
 
     def __call__(self, method: str, path: str, *, body: Optional[dict] = None,

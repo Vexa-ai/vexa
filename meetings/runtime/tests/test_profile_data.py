@@ -16,7 +16,7 @@ import tokenize
 
 import pytest
 
-from vexa_runtime.backends.k8s.backend import build_pod
+from vexa_runtime.backends.k8s.pod import build_pod
 from vexa_runtime.backends.process.backend import ProcessBackend
 from vexa_runtime.profiles.runnable import CredentialFile, Runnable
 
