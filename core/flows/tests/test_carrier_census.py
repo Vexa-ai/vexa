@@ -31,6 +31,7 @@ DECLARATIONS = sorted(REPO.glob("core/*/services/*/src/*/config.v1.json")) + \
                sorted(REPO.glob("core/*/*/config.v1.json")) + \
                sorted(REPO.glob("core/*/src/*/config.v1.json")) + \
                sorted(REPO.glob("meetings/*/src/*/config.v1.json")) + \
+               sorted(REPO.glob("meetings/*/vexa_*/config.v1.json")) + \
                sorted(REPO.glob("meetings/clients/*/src/*/config.v1.json"))
 
 
