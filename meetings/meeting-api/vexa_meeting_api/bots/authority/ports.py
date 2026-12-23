@@ -1,58 +1,69 @@
-"""In-process ports consumed by the service-authority application logic."""
+"""What the module needs from outside: the authority itself, the meeting rows that carry a session's
+admission, and the runtime that can tear a bot's workload down."""
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Optional, Protocol, runtime_checkable
 
-from vexa_meeting_api.bots.authority.models import ServiceAuthorityDecision, ServiceAuthorityRequest
+from vexa_meeting_api.bots.authority.decision import ServiceAuthorityDecision
+from vexa_meeting_api.bots.authority.request import ServiceAuthorityRequest
 
 
 @runtime_checkable
 class ServiceAuthority(Protocol):
     configured: bool
-    mode: str
+    mode: str           # "enforce", "observe", or "unconfigured"
     #: Whether a bot already in its meeting stays while the authority is unreachable, its minutes
     #: asked about later. False: it is stopped.
     continue_when_unavailable: bool
 
-    async def decide(
-        self,
-        request: ServiceAuthorityRequest,
-    ) -> ServiceAuthorityDecision:
+    async def decide(self, request: ServiceAuthorityRequest) -> ServiceAuthorityDecision:
+        """The decision for one request. Raises ServiceAuthorityUnavailable when none can be trusted."""
         ...
 
 
-class ServiceAuthorityDenied(Exception):
-    """A configured authority returned an enforced deny."""
+class AuthoritySessions(Protocol):
+    """The sessions and their decisions, on the meeting rows."""
 
-    def __init__(
-        self,
-        reason: str,
-        decision_id: str,
-        message: Optional[str] = None,
-        action_url: Optional[str] = None,
-    ) -> None:
-        self.reason = reason
-        self.decision_id = decision_id
-        # Carried so the HTTP edge can hand the caller the deciding service's own words. Default
-        # None keeps every existing raiser (and every test that constructs this by hand) valid.
-        self.message = message
-        self.action_url = action_url
-        super().__init__(reason)
+    async def list_service_authority_sessions(self) -> list[dict]:
+        """Every active meeting whose ``data.service_authority`` records an admission."""
+        ...
 
-    def caller_fields(self) -> dict:
-        """The present caller-facing fields, absent ones omitted."""
-        fields = {}
-        if self.message is not None:
-            fields["message"] = self.message
-        if self.action_url is not None:
-            fields["action_url"] = self.action_url
-        return fields
+    async def list_service_authority_debt_sessions(self) -> list[dict]:
+        """Rows in any status that still carry a minute the authority never answered."""
+        ...
+
+    async def count_active_bots(self, *, user_id: int) -> int:
+        ...
+
+    async def record_service_authority_decision(
+        self, *, meeting_id: int, request: ServiceAuthorityRequest, decision: ServiceAuthorityDecision
+    ) -> bool:
+        """Persists one boundary's decision, and with an enforced deny the intent to stop. False when
+        this boundary already has one."""
+        ...
+
+    async def record_service_authority_debt(self, *, meeting_id: int, request: ServiceAuthorityRequest) -> bool:
+        """Books one minute the authority did not answer. False when it is already booked."""
+        ...
+
+    async def list_service_authority_teardowns(self) -> list[dict]:
+        """Meetings with a stop decided and not yet confirmed."""
+        ...
+
+    async def claim_service_authority_teardown(
+        self, *, meeting_id: int, claim_id: str, claimed_at: datetime, lease_seconds: int
+    ) -> Optional[dict]:
+        """Takes one pending stop for ``lease_seconds``; None when another replica holds it."""
+        ...
+
+    async def confirm_service_authority_teardown(
+        self, *, meeting_id: int, decision_id: str, claim_id: str
+    ) -> bool:
+        ...
 
 
-class ServiceAuthorityUnavailable(Exception):
-    """A configured authority could not return a trustworthy decision."""
-
-
-class ServiceAuthorityUnreachable(ServiceAuthorityUnavailable):
-    """It gave no answer at all: no connection, a timeout, or a 5xx. Only this may keep a bot in its
-    meeting; an answer that cannot be trusted never does."""
+class Workloads(Protocol):
+    async def delete_workload(self, workload_id: str) -> None:
+        """Tears the bot's workload down. Raises WorkloadUnknown when the runtime does not track it."""
+        ...

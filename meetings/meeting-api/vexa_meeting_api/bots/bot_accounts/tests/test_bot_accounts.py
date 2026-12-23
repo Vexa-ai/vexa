@@ -1508,7 +1508,7 @@ class _Authority:
     async def decide(self, req):
         from datetime import datetime, timezone
         from vexa_meeting_api.bots.authority import ServiceAuthorityUnavailable
-        from vexa_meeting_api.bots.authority.models import ServiceAuthorityDecision
+        from vexa_meeting_api.bots.authority import ServiceAuthorityDecision
         self.asked.append(req)
         if self.unavailable:
             raise ServiceAuthorityUnavailable("down")

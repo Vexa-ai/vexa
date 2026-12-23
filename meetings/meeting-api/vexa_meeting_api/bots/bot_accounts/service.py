@@ -407,7 +407,7 @@ class BotAccounts:
         if a is None or not getattr(a, "configured", False):
             return
         from vexa_meeting_api.bots.authority import ServiceAuthorityUnavailable
-        from vexa_meeting_api.bots.authority.models import ServiceAuthorityRequest
+        from vexa_meeting_api.bots.authority import ServiceAuthorityRequest
         ident = f"bot-account-{record}"
         try:
             # PROBE, not admit: an admit writes a decision row, may bootstrap a billing account and
