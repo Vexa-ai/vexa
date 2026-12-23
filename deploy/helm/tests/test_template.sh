@@ -136,16 +136,16 @@ fi
 envval() { grep -A1 -E "name: $1\$" <<< "$2" | grep 'value:' | sed -E 's/^[[:space:]]*value: //'; }
 placement_ok=1
 for class in BOT AGENT_WORKER; do
-  for pair in 'NODE_SELECTOR="{}"' 'TOLERATIONS="[]"' 'PRIORITY_CLASS_NAME=""' 'IMAGE_PULL_SECRETS="[]"'; do
+  for pair in 'NODE_SELECTOR="{}"' 'TOLERATIONS="[]"' 'PRIORITY_CLASS_NAME=""' 'IMAGE_PULL_SECRETS="[]"' 'SCHEDULER_NAME=""'; do
     key="RUNTIME_K8S_${class}_${pair%%=*}"; want="${pair#*=}"
     got="$(envval "$key" "$RENDER")"
     if [ "$got" != "$want" ]; then echo "  FAIL: $key default — want $want got '${got}'"; placement_ok=0; fi
   done
 done
-[ "$placement_ok" -eq 1 ] && echo "  OK: per-class placement keys render empty by default (8)" || fail=1
+[ "$placement_ok" -eq 1 ] && echo "  OK: per-class placement keys render empty by default (10)" || fail=1
 RENDER_PLACE="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
   --set-json 'global.nodeSelector={"vexa.ai/pool":"main"}' \
-  --set-json 'runtime.workloadScheduling.meetingBot={"nodeSelector":{"vexa.ai/pool":"stealth"},"tolerations":[{"key":"vexa.ai/pool","operator":"Equal","value":"stealth","effect":"NoSchedule"}],"priorityClassName":"vexa-stealth","imagePullSecrets":["regcred"]}' \
+  --set-json 'runtime.workloadScheduling.meetingBot={"nodeSelector":{"vexa.ai/pool":"stealth"},"tolerations":[{"key":"vexa.ai/pool","operator":"Equal","value":"stealth","effect":"NoSchedule"}],"priorityClassName":"vexa-stealth","imagePullSecrets":["regcred"],"schedulerName":"vexa-packing"}' \
   --set runtime.workloadScheduling.agentWorker.priorityClassName=vexa-stealth-worker \
   --set-json 'runtime.workloadScheduling.agentWorker.imagePullSecrets=[{"name":"worker-reg"}]')"
 place_ok=1
@@ -157,12 +157,14 @@ check_place RUNTIME_K8S_BOT_NODE_SELECTOR '"{\"vexa.ai/pool\":\"stealth\"}"'
 check_place RUNTIME_K8S_BOT_TOLERATIONS '"[{\"effect\":\"NoSchedule\",\"key\":\"vexa.ai/pool\",\"operator\":\"Equal\",\"value\":\"stealth\"}]"'
 check_place RUNTIME_K8S_BOT_PRIORITY_CLASS_NAME '"vexa-stealth"'
 check_place RUNTIME_K8S_BOT_IMAGE_PULL_SECRETS '"[\"regcred\"]"'
+check_place RUNTIME_K8S_BOT_SCHEDULER_NAME '"vexa-packing"'
+check_place RUNTIME_K8S_AGENT_WORKER_SCHEDULER_NAME '""'
 check_place RUNTIME_K8S_AGENT_WORKER_NODE_SELECTOR '"{}"'
 check_place RUNTIME_K8S_AGENT_WORKER_TOLERATIONS '"[]"'
 check_place RUNTIME_K8S_AGENT_WORKER_PRIORITY_CLASS_NAME '"vexa-stealth-worker"'
 check_place RUNTIME_K8S_AGENT_WORKER_IMAGE_PULL_SECRETS '"[{\"name\":\"worker-reg\"}]"'
 check_place RUNTIME_K8S_NODE_SELECTOR '"{\"vexa.ai/pool\":\"main\"}"'
-if grep -qE '^[[:space:]]+priorityClassName: |regcred|worker-reg' <<< "$(grep -vE '^[[:space:]]+value: ' <<< "$RENDER_PLACE")"; then
+if grep -qE '^[[:space:]]+priorityClassName: |regcred|worker-reg|vexa-packing' <<< "$(grep -vE '^[[:space:]]+value: ' <<< "$RENDER_PLACE")"; then
   echo "  FAIL: per-class placement leaked onto the chart's own Pods"; place_ok=0
 fi
 [ "$place_ok" -eq 1 ] && echo "  OK: per-class placement reaches its own keys only, as JSON" || fail=1
@@ -2606,4 +2608,63 @@ if command -v openssl >/dev/null 2>&1; then
   tb "a changed subjectTickets.agent.signingKey rolls agent-api and the gateway, not meeting-api or the flows Deployments" \
     'python3 -c "$CK_PY" moved "$ckf/A.yaml" "$ckf/TK.yaml" vexa-vexa-agent-api,vexa-vexa-gateway vexa-vexa-meeting-api,vexa-vexa-flows-worker,vexa-vexa-flows-mailbox,vexa-vexa-flows-api >/dev/null'
 fi
+# ── system pods leave a lost node; bots never do (global.systemPods.nodeLossTolerationSeconds) ──
+# Every system pod that carries global.tolerations also carries the NoExecute not-ready/unreachable
+# pair at the configured seconds; spawned bot / agent-worker Pods (the runtime's RUNTIME_K8S_*
+# tolerations env and the bot-seccomp DaemonSet) carry none; empty renders no tolerationSeconds at all.
+echo "=== gate:helm — system pods tolerate node loss; bots never do ==="
+NL_ARGS=(--set flows.enabled=true --set flows.mail.address=minutes@example.com
+  --set livekit.enabled=true --set livekit.url=wss://calls.example --set dashboard.enabled=true
+  --set runtime.botSandbox.enabled=true --set runtime.botSandbox.installer.enabled=true
+  --set-json 'global.tolerations=[{"key":"pool","operator":"Equal","value":"main","effect":"NoSchedule"}]')
+nlf="$(mktemp -d)"
+helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}" "${NL_ARGS[@]}" > "$nlf/off.yaml"
+helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}" "${NL_ARGS[@]}" \
+  --set global.systemPods.nodeLossTolerationSeconds=30 > "$nlf/on.yaml"
+NL_PY='import json, sys, yaml
+NL = {"node.kubernetes.io/not-ready", "node.kubernetes.io/unreachable"}
+mode, path = sys.argv[1], sys.argv[2]
+docs = [d for d in yaml.safe_load_all(open(path)) if d and d.get("kind")]
+def spec(d):
+    s = d.get("spec") or {}
+    if d["kind"] == "CronJob": return s["jobTemplate"]["spec"]["template"]["spec"]
+    if d["kind"] in ("Deployment", "StatefulSet", "DaemonSet", "Job"): return s["template"]["spec"]
+bad, seen, bots = [], 0, 0
+for d in docs:
+    s = spec(d)
+    if s is None: continue
+    name, tols = d["metadata"]["name"], s.get("tolerations") or []
+    nl = {t["key"]: t for t in tols if t.get("key") in NL}
+    is_bot_ds = d["kind"] == "DaemonSet" and "seccomp" in name
+    for c in s.get("containers") or []:
+        for e in c.get("env") or []:
+            if e.get("name", "").startswith("RUNTIME_K8S_") and e.get("name", "").endswith("TOLERATIONS"):
+                bots += 1
+                if {t.get("key") for t in json.loads(e.get("value") or "[]") or []} & NL:
+                    bad.append("%s %s carries a node-loss key" % (name, e["name"]))
+    if is_bot_ds:
+        bots += 1
+        if nl: bad.append(name + " (bot node DaemonSet) carries a node-loss toleration")
+        continue
+    if mode == "off":
+        if any("tolerationSeconds" in t for t in tols): bad.append(name + " renders tolerationSeconds with the value empty")
+        continue
+    if not any(t.get("key") == "pool" for t in tols): continue   # not a global-scheduled pod
+    seen += 1
+    if set(nl) != NL or any(t.get("tolerationSeconds") != 30 or t.get("effect") != "NoExecute" or t.get("operator") != "Exists" for t in nl.values()):
+        bad.append(name + " lacks the node-loss pair at 30s")
+print(mode, "system pods:", seen, "bot surfaces:", bots, "bad:", bad)
+sys.exit(1 if bad or (mode == "on" and seen < 8) or bots < 4 else 0)'
+tb "value empty: no pod renders tolerationSeconds; bots carry no node-loss key" \
+  'python3 -c "$NL_PY" off "$nlf/off.yaml"'
+tb "value 30: every global-scheduled system pod carries both node-loss tolerations at 30s; bots none" \
+  'python3 -c "$NL_PY" on "$nlf/on.yaml"'
+rm -rf "$nlf"
+# ── a disruption budget never blocks the drain of a node (one replica: maxUnavailable) ──
+echo "=== gate:helm — disruption budgets follow the replica count ==="
+PDB1="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}" -s templates/pdb.yaml \
+  --set podDisruptionBudgets.meetingApi.enabled=true --set meetingApi.replicaCount=1 \
+  --set podDisruptionBudgets.gateway.enabled=true --set gateway.replicaCount=2)"
+tb "one replica: meeting-api's budget is maxUnavailable 1; two replicas: minAvailable 1 as configured" \
+  'grep -A9 "component: meeting-api" <<< "$PDB1" | grep -q "maxUnavailable: 1" && grep -A9 "component: gateway" <<< "$PDB1" | grep -q "minAvailable: 1"'
 [ "$fail" -eq 0 ] && { echo "gate:helm PASS"; exit 0; } || { echo "gate:helm FAIL"; exit 1; }

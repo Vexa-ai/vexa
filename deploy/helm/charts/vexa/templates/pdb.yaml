@@ -2,15 +2,13 @@
 PodDisruptionBudget templates.
 
 Rendered once per service block under .Values.podDisruptionBudgets
-when that block has `enabled: true`. Disabled by default on all
-services so `helm install` on a single-replica / single-node cluster
-doesn't block `kubectl drain` during development.
+when that block has `enabled: true`.
 
-On multi-node production clusters, flip `enabled: true` per service
-and raise `replicaCount` + `minAvailable` together — a PDB with
-minAvailable: 1 on a replicaCount: 1 deployment WILL block node
-drains indefinitely, which is typically the opposite of what you
-want.
+A component with one replica always gets `maxUnavailable: 1`, whatever
+its block says: `minAvailable: 1` there allows no eviction, so a node
+drain waits forever and protects nothing. The keys of
+podDisruptionBudgets are the component value keys, so the component's
+own replicaCount is looked up by name.
 */}}
 {{- range $name, $cfg := .Values.podDisruptionBudgets }}
 {{- if $cfg.enabled }}
@@ -23,7 +21,9 @@ metadata:
     {{- include "vexa.labels" $ | nindent 4 }}
     app.kubernetes.io/component: {{ $name | kebabcase }}
 spec:
-  {{- if hasKey $cfg "minAvailable" }}
+  {{- if lt (int (default 1 (default dict (index $.Values $name)).replicaCount)) 2 }}
+  maxUnavailable: 1
+  {{- else if hasKey $cfg "minAvailable" }}
   minAvailable: {{ $cfg.minAvailable }}
   {{- else if hasKey $cfg "maxUnavailable" }}
   maxUnavailable: {{ $cfg.maxUnavailable }}

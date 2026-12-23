@@ -31,7 +31,12 @@ root to hold the engine's socket. agent-api runs as root (it moves workspace tre
 
 The bundled postgres and redis each have a startup probe; liveness checks begin only after it passes. The first-start budget is `periodSeconds × failureThreshold` under `postgres.probes.startup` (10 min) and `redis.probes.startup` (5 min). Raise it if postgres's initdb or redis's append-only replay runs longer on your nodes.
 Containers have all capabilities dropped, with PodDisruptionBudgets on the control plane and
-rolling updates that never take the last replica down.
+rolling updates that never take the last replica down. A component you run with one replica gets a budget
+that lets its node drain.
+
+When a node is lost, Kubernetes waits 300 s before it moves the pods bound to it. To move the chart's own
+pods sooner, set `global.systemPods.nodeLossTolerationSeconds` (for example `30`). Spawned bots never get
+it: a bot is one live meeting, which a new pod cannot resume.
 
 The chart generates the gateway's identity keypair on first install and keeps it across upgrades: the
 Ed25519 private key in the `<release>-identity-signing-key` Secret, mounted by the gateway alone, and
@@ -494,6 +499,7 @@ runtime:
 | `nodeSelector` | `RUNTIME_K8S_BOT_NODE_SELECTOR` / `RUNTIME_K8S_AGENT_WORKER_NODE_SELECTOR` | `spec.nodeSelector`, replacing the runtime-wide one |
 | `tolerations` | `RUNTIME_K8S_BOT_TOLERATIONS` / `RUNTIME_K8S_AGENT_WORKER_TOLERATIONS` | `spec.tolerations`, replacing the runtime-wide ones |
 | `priorityClassName` | `RUNTIME_K8S_BOT_PRIORITY_CLASS_NAME` / `RUNTIME_K8S_AGENT_WORKER_PRIORITY_CLASS_NAME` | `spec.priorityClassName`; Kubernetes' own `system-*` classes are refused |
+| `schedulerName` | `RUNTIME_K8S_BOT_SCHEDULER_NAME` / `RUNTIME_K8S_AGENT_WORKER_SCHEDULER_NAME` | `spec.schedulerName`: a scheduler you run (for example a bin-packing profile) places the class's Pods; empty means `default-scheduler` |
 | `imagePullSecrets` | `RUNTIME_K8S_BOT_IMAGE_PULL_SECRETS` / `RUNTIME_K8S_AGENT_WORKER_IMAGE_PULL_SECRETS` | `spec.imagePullSecrets`. Kubernetes then skips the ServiceAccount's own pull secrets for that Pod |
 | `capabilities` | `RUNTIME_K8S_BOT_CAPABILITIES` / `RUNTIME_K8S_AGENT_WORKER_CAPABILITIES` | the Linux capabilities the class's containers keep; every other one is dropped. `null` (the default) keeps the profile's own — none for a bot; `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `FSETID`, `KILL`, `SETGID`, `SETUID` for a worker, which a root worker needs to give the model's tools a user of their own. `[]` keeps none (OpenShift's restricted SCC) |
 | `seccompProfile` | `RUNTIME_K8S_BOT_SECCOMP_PROFILE` / `RUNTIME_K8S_AGENT_WORKER_SECCOMP_PROFILE` | a `Localhost` seccomp profile for the class's containers, a path under the kubelet's seccomp root; empty means `RuntimeDefault`. For bots the chart sets it from `runtime.botSandbox` (below) while that is on |

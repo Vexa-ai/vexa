@@ -34,6 +34,18 @@ global:
   #       topologyKey: kubernetes.io/hostname
   #       whenUnsatisfiable: ScheduleAnyway
   topologySpreadConstraints: []
+  # How long a SYSTEM pod stays bound to a node that went NotReady/Unreachable before Kubernetes
+  # evicts it and schedules a replacement: the NoExecute tolerationSeconds for
+  # node.kubernetes.io/not-ready and node.kubernetes.io/unreachable, rendered by
+  # `vexa.systemTolerations` onto every component, stateful and Job pod after `tolerations` above.
+  # Empty (the default) leaves Kubernetes' own 300 s and renders nothing. Spawned bot and agent
+  # worker Pods never get it: their tolerations come from runtime.workloadScheduling /
+  # runtime.tolerations only, because a bot is one live meeting that a reschedule cannot resume.
+  # Example — leave a lost node after 30 s:
+  #   systemPods:
+  #     nodeLossTolerationSeconds: 30
+  systemPods:
+    nodeLossTolerationSeconds: ""
   # Every Pod the chart renders runs under the container runtime's default seccomp profile, which
   # Pod Security `restricted` requires (the requirements table, row K5). Third-party images
   # (postgres, redis, pgbouncer) take only this profile from here, never a uid. Set
@@ -810,6 +822,7 @@ runtime:
   #   imagePullSecrets — Secret names (or {name: …}) in this namespace. When set they replace the
   #     ServiceAccount's own pull secrets on these Pods (Kubernetes adds the ServiceAccount's only to
   #     a Pod that names none).
+  #   schedulerName — a scheduler you run (e.g. a bin-packing profile); "" ⇒ default-scheduler.
   # Empty everywhere (the default) renders nothing new on the Pods.
   workloadScheduling:
     # Tolerations with no key (they tolerate every taint) or for control-plane/system taints
@@ -821,6 +834,7 @@ runtime:
       tolerations: []
       priorityClassName: ""
       imagePullSecrets: []
+      schedulerName: ""
       # Linux capabilities the class's containers keep; every other one is dropped. null keeps the
       # profile's own (none for a bot); [] keeps none.
       capabilities: null
@@ -829,6 +843,7 @@ runtime:
       tolerations: []
       priorityClassName: ""
       imagePullSecrets: []
+      schedulerName: ""
       # null keeps the profile's own (CHOWN, DAC_OVERRIDE, FOWNER, FSETID, KILL, SETGID, SETUID: a
       # root worker gives the model's tools a user of their own). OpenShift restricted SCC: [].
       capabilities: null
@@ -1357,6 +1372,7 @@ ingress:
 # ---------- PodDisruptionBudgets (optional) ----------
 # Stateless services default on (paired with replicaCount 2). Keys are the component value keys;
 # kebabcase maps to the component label (e.g. agentApi → agent-api). State-bearing infra stays off.
+# At replicaCount 1 the budget is maxUnavailable: 1 whatever is set here, so it never blocks a node drain.
 podDisruptionBudgets:
   gateway:
     enabled: true
