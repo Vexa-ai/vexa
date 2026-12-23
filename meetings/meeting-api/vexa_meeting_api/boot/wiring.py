@@ -18,6 +18,7 @@ from vexa_meeting_api.boot.settings import Settings, read_settings
 from vexa_meeting_api.boot.status_frames import entry_publisher
 from vexa_meeting_api.bots.authority import build_service_authority_from_env
 from vexa_meeting_api.bots.bot_accounts import build_bot_accounts_from_env
+from vexa_meeting_api.bots.commands import ActResults
 from vexa_meeting_api.bots.spawn.sql.meeting_repo import SqlAlchemyMeetingRepo
 from vexa_meeting_api.bots.spawn.workload_redis import BotRedisUsers
 from vexa_meeting_api.bots.workloads.http import HttpRuntimeClient, runtime_caller_headers
@@ -57,6 +58,8 @@ def build_production_app(settings: Optional[Settings] = None):
     authority = build_service_authority_from_env()
     bot_accounts = build_bot_accounts_from_env(runtime, redis, authority=authority)
     bot_redis = _bot_redis_users(settings, redis)
+    # A bot answers on its stream, which one replica reads; whoever sent the command may be on another.
+    act_results = ActResults(redis)
     system_webhook_sink = webhooks.build_system_webhook_from_env(redis)
 
     async def transcript_finalizer(meeting_id: int) -> int:
@@ -84,6 +87,7 @@ def build_production_app(settings: Optional[Settings] = None):
         storage=storage,
         token_secret=creds.token_secret,
         command_publisher=redis,    # the Redis client is the command publisher: it has publish()
+        act_results=act_results,
         webhook_sink=webhooks.WebhookSink(webhooks.pinned_transport, queue=webhooks.RetryQueue(redis)),
         system_webhook_sink=system_webhook_sink,
         delivery_ledger=webhooks.RedisDeliveryLedger(redis),
@@ -105,6 +109,7 @@ def build_production_app(settings: Optional[Settings] = None):
         transcript_store=transcript_store, segment_bus=segment_bus, session_factory=session_factory,
         meeting_repo=meeting_repo, runtime=runtime, storage=storage, service_authority=authority,
         system_webhook_sink=system_webhook_sink, bot_accounts=bot_accounts, bot_redis=bot_redis,
+        act_results=act_results,
     ))
     return app
 

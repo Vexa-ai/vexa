@@ -32,6 +32,7 @@ import socket
 from datetime import datetime, timezone
 from typing import Optional
 
+from vexa_meeting_api.bots.commands import ActResults
 from vexa_meeting_api.machinery.infra.env_flags import env_flag
 from vexa_meeting_api.outputs.transcripts import segment_entry
 from vexa_meeting_api.outputs.chat.segments import chat_channel, chat_frame, is_chat
@@ -331,7 +332,8 @@ async def _live_rows(store: TranscriptStore, meeting_id: int) -> Optional[dict]:
     return rows if isinstance(rows, dict) else None
 
 
-async def ingest(store: TranscriptStore, redis: RedisBus, message: dict) -> int:
+async def ingest(store: TranscriptStore, redis: RedisBus, message: dict, *,
+                 act_results: Optional[ActResults] = None) -> int:
     """Process ONE ``transcription_segments`` stream message.
 
     ``message`` is the decoded stream fields (``{"payload": "<json>"}``). Parses the payload,
@@ -340,6 +342,9 @@ async def ingest(store: TranscriptStore, redis: RedisBus, message: dict) -> int:
 
     ``meeting_id`` comes from the payload; the stream-facing callers admit an entry only when its
     session's MeetingToken names that meeting (``_admitted``).
+
+    ``act_results`` keeps what the bot answered to a command it cannot carry out; without it such an
+    answer is ignored.
     """
     payload_raw = message.get("payload")
     if not payload_raw:
@@ -451,6 +456,20 @@ async def ingest(store: TranscriptStore, redis: RedisBus, message: dict) -> int:
         except Exception as e:  # noqa: BLE001 — best-effort, like every typed bus message
             _log_publish_failure(meeting_id, e)
         return 0
+    if msg_type == "act_result":
+        # The bot could not carry out a command. Kept for whoever sent it; not a word anyone said, so
+        # it is neither stored nor published with the transcript. A fault never aborts the batch.
+        try:
+            meeting_id = int(data.get("meeting_id"))
+        except (TypeError, ValueError):
+            return 0
+        if act_results is not None:
+            try:
+                await act_results.keep(meeting_id, str(data.get("action") or ""),
+                                       str(data.get("outcome") or ""))
+            except Exception as e:  # noqa: BLE001 — best-effort, like every typed bus message
+                _log_publish_failure(meeting_id, e)
+        return 0
     if msg_type not in ("transcription", "transcript"):
         # session_start / speaker events are out of scope for this segment unit.
         return 0
@@ -560,6 +579,7 @@ async def consume_segments(
     store: TranscriptStore,
     redis: RedisBus,
     *,
+    act_results: Optional[ActResults] = None,
     stream: str = STREAM_NAME,
     group: str = CONSUMER_GROUP,
     consumer: str = CONSUMER_NAME,
@@ -573,7 +593,7 @@ async def consume_segments(
     acked: list[str] = []
     for message_id, fields in batch:
         if _admitted(fields):
-            total += await ingest(store, redis, fields)
+            total += await ingest(store, redis, fields, act_results=act_results)
         else:
             _log_refused(message_id)
         acked.append(message_id)
@@ -586,6 +606,7 @@ async def reclaim_segments(
     store: TranscriptStore,
     redis: RedisBus,
     *,
+    act_results: Optional[ActResults] = None,
     stream: str = STREAM_NAME,
     group: str = CONSUMER_GROUP,
     consumer: str = CONSUMER_NAME,
@@ -611,7 +632,7 @@ async def reclaim_segments(
     acked: list[str] = []
     for message_id, fields in reclaimed:
         if _admitted(fields):
-            total += await ingest(store, redis, fields)
+            total += await ingest(store, redis, fields, act_results=act_results)
         else:
             _log_refused(message_id)
         acked.append(message_id)

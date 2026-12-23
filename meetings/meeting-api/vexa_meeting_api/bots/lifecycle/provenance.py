@@ -1,4 +1,8 @@
-"""Privacy-safe service facts derived at the meeting lifecycle boundary."""
+"""Privacy-safe facts about the service a meeting received, enough to rate it.
+
+Who provided transcription is frozen at spawn and never worked out afterwards from a URL, a
+token or a current setting.
+"""
 from __future__ import annotations
 
 from typing import Any, Dict, Optional
@@ -7,36 +11,7 @@ from vexa_meeting_api.machinery.infra.env_flags import env_flag
 
 
 LIFECYCLE_CONTRACT_VERSION = "2026-07-28"
-_PROVIDERS = frozenset({"vexa", "customer", "none"})
-
-
-def _latest_session(transitions: list[dict]) -> list[dict]:
-    """Return only the last bot run carried by a continued meeting row."""
-    for index in range(len(transitions) - 1, -1, -1):
-        if transitions[index].get("to") == "joining":
-            return transitions[index:]
-    return transitions
-
-
-def _transition(transitions: list[dict], status: str) -> Optional[dict]:
-    for transition in reversed(transitions):
-        if transition.get("to") == status:
-            return transition
-    return None
-
-
-def _producer_time(transition: Optional[dict]) -> Optional[str]:
-    if not transition or transition.get("timestamp_source") != "producer":
-        return None
-    timestamp = transition.get("timestamp")
-    return timestamp if isinstance(timestamp, str) else None
-
-
-def _segments_captured(data: Dict[str, Any]) -> int:
-    try:
-        return max(int(data.get("segments_captured") or 0), 0)
-    except (TypeError, ValueError):
-        return 0
+PROVIDERS = frozenset({"vexa", "customer", "none"})
 
 
 def partial_outcome_enabled() -> bool:
@@ -67,15 +42,16 @@ def transcription_outcome_of(provider: Any, data: Dict[str, Any]) -> str:
 
 
 def build_service_provenance(meeting: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """Return facts sufficient to rate delivered service, or ``None`` for legacy custody.
+    """The facts, or None for a meeting that carries no frozen provider.
 
-    Provider ownership is frozen at spawn. It is deliberately never reconstructed from a URL,
-    token, current user setting, or the old ``transcribe_enabled`` intent flag. A meeting without
-    that frozen discriminator predates this contract and remains unresolved downstream.
+    Keys: `bot_admitted_at`, `bot_departed_at`, `bot_outcome` (never_admitted | failed | served),
+    `transcription_provider`, `transcription_outcome` (`transcription_outcome_of`),
+    `lifecycle_contract_version`. Times are the bot's own: an admitted session without them
+    returns None, since the receiver's time includes retry delay.
     """
     data = meeting.get("data") if isinstance(meeting.get("data"), dict) else {}
     provider = data.get("transcription_provider")
-    if provider not in _PROVIDERS:
+    if provider not in PROVIDERS:
         return None
 
     transitions = data.get("status_transition")
@@ -98,8 +74,6 @@ def build_service_provenance(meeting: Dict[str, Any]) -> Optional[Dict[str, Any]
         bot_outcome = "never_admitted"
         departed_at = None
     elif admitted_at is None or departed_at is None:
-        # A mixed-version bot can omit producer time. Receiver time is operationally useful but
-        # retry latency makes it unfit for rating, so an admitted legacy session stays unresolved.
         return None
     elif terminal_status == "failed":
         bot_outcome = "failed"
@@ -142,3 +116,34 @@ def settle_finalize_retry_data(
                 rebuilt["transcription_outcome_was"] = previous.get("transcription_outcome")
             out["service_provenance"] = rebuilt
     return out
+
+
+def _latest_session(transitions: list[dict]) -> list[dict]:
+    """Only the last bot run of a meeting row that was continued."""
+    for index in range(len(transitions) - 1, -1, -1):
+        if transitions[index].get("to") == "joining":
+            return transitions[index:]
+    return transitions
+
+
+def _transition(transitions: list[dict], status: str) -> Optional[dict]:
+    """The transition into `status`, or None."""
+    for transition in reversed(transitions):
+        if transition.get("to") == status:
+            return transition
+    return None
+
+
+def _producer_time(transition: Optional[dict]) -> Optional[str]:
+    """The time the bot itself stamped on the transition, or None."""
+    if not transition or transition.get("timestamp_source") != "producer":
+        return None
+    timestamp = transition.get("timestamp")
+    return timestamp if isinstance(timestamp, str) else None
+
+
+def _segments_captured(data: Dict[str, Any]) -> int:
+    try:
+        return max(int(data.get("segments_captured") or 0), 0)
+    except (TypeError, ValueError):
+        return 0

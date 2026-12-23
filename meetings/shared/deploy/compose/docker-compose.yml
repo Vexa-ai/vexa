@@ -1058,7 +1058,7 @@ services:
       # Hot bots (meetings/shared/contracts/bot-hot.v1): off unless a source is named.
       - VEXA_BOT_HOT_SOURCE=${VEXA_BOT_HOT_SOURCE:-}
       - VEXA_BOT_HOT_KEYS=${VEXA_BOT_HOT_KEYS:-}
-      # Read only by the S3 source (VEXA_BOT_HOT_SOURCE=vexa_meeting_api.bots.hot.s3_source:S3Source).
+      # Read only by the S3 source (VEXA_BOT_HOT_SOURCE=s3).
       - BOT_HOT_BUCKET=${BOT_HOT_BUCKET:-}
       - BOT_HOT_S3_ACCESS_KEY=${BOT_HOT_S3_ACCESS_KEY:-}
       - BOT_HOT_S3_SECRET_KEY=${BOT_HOT_S3_SECRET_KEY:-}

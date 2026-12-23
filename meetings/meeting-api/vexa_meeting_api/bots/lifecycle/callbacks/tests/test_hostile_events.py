@@ -30,12 +30,9 @@ from fastapi.testclient import TestClient
 
 from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn.fakes import InMemoryMeetingRepo
-from vexa_meeting_api.bots.lifecycle.machine import (
-    BotStatus,
-    LifecycleSink,
-    MeetingStore,
-    can_transition,
-)
+from vexa_meeting_api.bots.lifecycle.record import MeetingStore
+from vexa_meeting_api.bots.lifecycle.sink import LifecycleSink
+from vexa_meeting_api.bots.lifecycle.status import BotStatus, can_transition
 
 ENDPOINT = "/bots/internal/callback/lifecycle"
 
@@ -545,7 +542,7 @@ def test_no_extra_webhook_envelope_on_idempotent_replay():
     """The idempotent redelivery (no_op) advances NOTHING, so it must NOT add another
     status_change envelope to app.state.status_change_webhooks.
 
-    BUG: lifecycle.mount.mount_lifecycle appended the envelope UNCONDITIONALLY, BEFORE the
+    BUG: mount_lifecycle appended the envelope UNCONDITIONALLY, BEFORE the
     `change.no_op` guard that gates the persist + ws-publish. So the in-process envelope log
     double-counts a no-op replay even though no real advance (and no real webhook delivery / ws
     publish) occurred. The redis path (test_no_ws_publish_on_idempotent_replay) is correctly gated;
@@ -1273,7 +1270,7 @@ def test_idempotent_terminal_replay_does_not_double_reap():
 # ── #807: the FULL user-stop chain for a bot that never reached the meeting ──────────────────────
 # The unit rows above seed a pre-active status DIRECTLY, so they always passed — the defect lived in
 # the hop they skip. Going through DELETE /bots is what exposed it: the stop wrote `stopping` over
-# `awaiting_admission`, `_WAS_ACTIVE_STATUSES` then read that as "the bot was live", and the meeting
+# `awaiting_admission`, `WAS_ACTIVE_STATUSES` then read that as "the bot was live", and the meeting
 # was persisted `completed` with zero transcript — over an `awaiting_admission → completed` edge
 # LEGAL_TRANSITIONS does not contain. In prod this was 49% of all zero-segment `completed` meetings.
 
@@ -1318,7 +1315,7 @@ def test_user_stop_before_admission_is_never_retried():
     (retry.py), so attributing a deliberate cancellation to it would re-spawn the bot three times
     against a meeting the user already walked away from — spending their quota to do it."""
     from vexa_meeting_api.bots.lifecycle.retry import RetryClass, classify_retry
-    from vexa_meeting_api.bots.lifecycle.machine import CompletionReason
+    from vexa_meeting_api.bots.lifecycle.status import CompletionReason
 
     for stage in ("requested", "joining", "awaiting_admission"):
         row = _stop_then_destroy(stage)
@@ -1332,7 +1329,7 @@ def test_a_timed_out_admission_is_still_transient_and_still_retried():
     """No-regression: without a user stop, an admission wait that dies on its own keeps the
     TRANSIENT reason — the retry behaviour this fix must not disturb."""
     from vexa_meeting_api.bots.lifecycle.retry import RetryClass, classify_retry
-    from vexa_meeting_api.bots.lifecycle.machine import CompletionReason
+    from vexa_meeting_api.bots.lifecycle.status import CompletionReason
 
     repo = _ReconcileRepo()
     m = _seed(repo, status="awaiting_admission")
@@ -1365,20 +1362,20 @@ def test_status_change_envelope_log_is_bounded_under_sustained_callbacks():
     BUG (pre-fix): the capture was ``[]`` — its length equalled the number of advances forever.
     Expected: after cap+N genuine advances the capture holds at most the cap, and it holds the most
     RECENT envelopes (ring semantics every reader relies on)."""
-    from vexa_meeting_api.bots.lifecycle.callbacks.router import _ENVELOPE_LOG_CAP
+    from vexa_meeting_api.bots.lifecycle.callbacks.ports import ENVELOPE_LOG_CAP
 
     repo = InMemoryMeetingRepo()
     app = create_app(open_callbacks=True, meeting_repo=repo)
     client = TestClient(app)
 
-    overshoot = _ENVELOPE_LOG_CAP + 50
+    overshoot = ENVELOPE_LOG_CAP + 50
     for i in range(overshoot):
         uid = f"leak-sess-{i}"
         _seed(repo, status="requested", session_uid=uid)
         r = client.post(ENDPOINT, json={"connection_id": uid, "status": "joining"})
         assert r.status_code == 200, r.text
 
-    cap = _ENVELOPE_LOG_CAP
+    cap = ENVELOPE_LOG_CAP
     assert len(app.state.status_change_webhooks) == cap, (
         f"envelope capture unbounded: {overshoot} advances retained "
         f"{len(app.state.status_change_webhooks)} envelopes (expected cap {cap})"
@@ -1454,7 +1451,7 @@ def test_dead_lobby_workload_is_attributed_to_the_admission_wait_with_evidence()
     (`awaiting_admission` → `awaiting_admission_timeout`) and carries the probe's own evidence
     (workload state + exit code). No more manufactured `left_alone`/"bot gone while …", which was
     written with zero liveness evidence AND is `_PERMANENT` — it cancelled the legitimate re-spawn."""
-    from vexa_meeting_api.bots.lifecycle.machine import CompletionReason
+    from vexa_meeting_api.bots.lifecycle.status import CompletionReason
     from vexa_meeting_api.bots.lifecycle.retry import RetryClass, classify_retry
 
     repo = InMemoryMeetingRepo()
@@ -1484,7 +1481,7 @@ def test_dead_lobby_workload_is_attributed_to_the_admission_wait_with_evidence()
 def test_dead_joining_workload_is_attributed_to_join_failure():
     """The earlier pre-active stages never reached the waiting room → `join_failure` (also
     TRANSIENT), not the admission-timeout reason and not `left_alone`."""
-    from vexa_meeting_api.bots.lifecycle.machine import CompletionReason
+    from vexa_meeting_api.bots.lifecycle.status import CompletionReason
     from vexa_meeting_api.bots.lifecycle.retry import RetryClass, classify_retry
 
     repo = InMemoryMeetingRepo()
@@ -1508,7 +1505,7 @@ def test_user_stopped_pre_active_reap_is_never_retried():
     """`stop_requested` still overrides the stage attribution (#807): a deliberate cancellation
     seals as the PERMANENT `stopped`, so the re-spawn machinery never spends the user's quota
     re-joining a meeting they walked away from."""
-    from vexa_meeting_api.bots.lifecycle.machine import CompletionReason
+    from vexa_meeting_api.bots.lifecycle.status import CompletionReason
     from vexa_meeting_api.bots.lifecycle.retry import RetryClass, classify_retry
 
     repo = InMemoryMeetingRepo()
@@ -1661,7 +1658,7 @@ def test_default_pre_active_grace_is_derived_from_the_issued_lobby_budget(monkey
     someone lengthens it, the floor follows too — which is what keeps #862 shut while #1208 raises
     the budget to 15 minutes."""
     monkeypatch.delenv("VEXA_LOBBY_BUDGET_S", raising=False)
-    from vexa_meeting_api.bots.spawn.service import DEFAULT_LOBBY_BUDGET_S, LOBBY_BUDGET_MS, lobby_budget_ms
+    from vexa_meeting_api.bots.spawn.request_options import DEFAULT_LOBBY_BUDGET_S, LOBBY_BUDGET_MS, lobby_budget_ms
     from vexa_meeting_api.bots.lifecycle.reconcile import default_preactive_grace
 
     assert DEFAULT_LOBBY_BUDGET_S == 900

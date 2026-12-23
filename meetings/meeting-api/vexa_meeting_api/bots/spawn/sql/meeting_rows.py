@@ -7,7 +7,7 @@ from typing import Callable, Optional
 from sqlalchemy import select
 from sqlalchemy.orm.attributes import flag_modified
 
-from vexa_meeting_api.bots.lifecycle.machine import dominant_completion_reason
+from vexa_meeting_api.bots.lifecycle.status import dominant_completion_reason
 from vexa_meeting_api.bots.lifecycle.meet_respawn.decision import bot_not_heard, retired_workload
 from vexa_meeting_api.bots.spawn.hot_launches import merge_data
 from vexa_meeting_api.bots.spawn.ports.meeting_rows import both_heard

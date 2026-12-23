@@ -39,7 +39,8 @@ from vexa_meeting_api.outputs import recordings as _recordings
 from vexa_meeting_api.doors.inbound import route_scopes
 from vexa_meeting_api.outputs.transcripts.app import build_router as _build_collector_router
 from vexa_meeting_api.outputs.transcripts.ports import RedisBus, TranscriptStore
-from vexa_meeting_api.bots.lifecycle.machine import LifecycleSink, MeetingStore
+from vexa_meeting_api.bots.lifecycle.record import MeetingStore
+from vexa_meeting_api.bots.lifecycle.sink import LifecycleSink
 from vexa_meeting_api.bots.lifecycle.callbacks.router import mount_lifecycle
 from vexa_meeting_api.machinery.infra.logs import TraceMiddleware
 from vexa_meeting_api.release_version import VERSION
@@ -64,6 +65,8 @@ def create_app(
     token_secret: Optional[str] = None,
     # user-stop (DELETE /bots) and live-change (PUT /bots/.../config) redis command publisher
     command_publisher: Optional["object"] = None,
+    # what a bot answered to a command it cannot carry out (bots.commands.ActResults). None → in this process
+    act_results: Optional["object"] = None,
     # the caller's role in a meeting's workspace, for the live language change (lifecycle.
     # reconfigure_router.WorkspaceRoles). None → identity's admin-api from ADMIN_API_URL /
     # INTERNAL_API_SECRET, or, without them, a reader that confirms no member's role.
@@ -296,6 +299,12 @@ def create_app(
     if command_publisher is None:
         command_publisher = InMemoryCommandPublisher()
     app.state.command_publisher = command_publisher
+
+    if act_results is None:
+        from vexa_meeting_api.bots.commands import ActResults
+
+        act_results = ActResults()
+    app.state.act_results = act_results
     # The stop router also gets the runtime client so a stop can directly tear down a still-booting bot's
     # workload (the leave command alone is fire-and-forget — a booting bot may never receive it → orphan).
     stop_router = build_stop_router(meeting_repo, command_publisher, runtime,

@@ -1,21 +1,7 @@
-"""Join-retry as a control-plane re-spawn (P3d).
+"""Trying a failed join again with a new bot: which reasons are worth it, how often, how far apart.
 
-On a **TRANSIENT** join-failure the control plane schedules a FRESH bot as a NEW ``meeting_session``
-via the runtime scheduler (reusing the proven exponential-backoff + bounded-attempt machinery), then
-stops. On a **PERMANENT** reason there is NO retry — the meeting goes straight to ``failed``.
-
-The taxonomy is DERIVED FROM the sealed lifecycle.v1 ``CompletionReason`` values (the plan's P3d
-classification — NB: the PARENT meeting-api has no join-retry; this is NEW control-plane behaviour,
-modelled on the parent's closest precedent, ``post_meeting.AggregationFailureClass``'s
-transient/permanent split):
-
-  * **TRANSIENT → retry**: ``awaiting_admission_timeout``, ``join_failure`` (network / transient error).
-  * **PERMANENT → no retry → failed**: ``awaiting_admission_rejected``, ``evicted``,
-    ``validation_error``, ``max_bot_time_exceeded``, ``auth_session_missing`` (a re-spawn hits the
-    same signed-out profile), and the user terminal ``stopped``.
-
-Bounded to a few attempts (config, default 3). Each attempt is its OWN ``meeting_session`` (a fresh
-``connectionId``) — the scheduler fires a ``POST /bots`` re-spawn request for the next attempt.
+Nothing in the service calls the controller: a refused Google Meet join is retried by `meet_respawn`, and a
+calendar occurrence by the auto-join sweep, whose rule is `occurrence`.
 """
 from __future__ import annotations
 
@@ -23,7 +9,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable, Dict, List, Optional
 
-from vexa_meeting_api.bots.lifecycle.machine import CompletionReason
+from vexa_meeting_api.bots.lifecycle.status import CompletionReason
+from vexa_meeting_api.bots.lifecycle.occurrence import TRANSIENT_REASONS
 
 
 class RetryClass(str, Enum):
@@ -33,33 +20,9 @@ class RetryClass(str, Enum):
     PERMANENT = "permanent"
 
 
-# The P3d taxonomy, keyed by the sealed lifecycle.v1 CompletionReason.
-_TRANSIENT: frozenset[CompletionReason] = frozenset(
-    {
-        CompletionReason.AWAITING_ADMISSION_TIMEOUT,
-        CompletionReason.JOIN_FAILURE,
-    }
-)
-_PERMANENT: frozenset[CompletionReason] = frozenset(
-    {
-        CompletionReason.AWAITING_ADMISSION_REJECTED,
-        CompletionReason.PLATFORM_JOIN_REFUSED,  # already retried on new pods (meet_respawn.py)
-        CompletionReason.EVICTED,
-        CompletionReason.VALIDATION_ERROR,
-        CompletionReason.MAX_BOT_TIME_EXCEEDED,
-        CompletionReason.STOPPED,        # user stop is terminal — never retried
-        CompletionReason.AUTH_SESSION_MISSING,  # signed-out profile — a re-spawn hits the same dead profile
-        CompletionReason.MEETING_NOT_FOUND,  # no such meeting — a re-spawn opens the same dead link
-        CompletionReason.STARTUP_ALONE,  # alone-on-start is a real outcome, not a transient fault
-        CompletionReason.LEFT_ALONE,     # a normal completion, not a failure
-    }
-)
-
-
 def classify_retry(reason: Optional[CompletionReason]) -> RetryClass:
-    """Map a CompletionReason to its retry class. Unknown / None → PERMANENT (fail-safe: never
-    retry something we cannot positively class as transient)."""
-    if reason in _TRANSIENT:
+    """The class of a reason. None, or one not known, is permanent."""
+    if reason in TRANSIENT_REASONS:
         return RetryClass.TRANSIENT
     return RetryClass.PERMANENT
 
@@ -70,13 +33,13 @@ def is_transient(reason: Optional[CompletionReason]) -> bool:
 
 @dataclass
 class RetryPolicy:
-    """Bounded exponential backoff (mirrors the scheduler's Retry shape)."""
+    """How many tries in all, and the seconds before each."""
 
     max_attempts: int = 3
     backoff: List[float] = field(default_factory=lambda: [30.0, 120.0, 300.0])
 
     def delay_for(self, attempt: int) -> float:
-        """Backoff for the 1-indexed ``attempt`` (the last entry is reused past its length)."""
+        """The wait before try `attempt`, counted from 1; the last wait serves every later one."""
         idx = max(0, min(attempt - 1, len(self.backoff) - 1))
         return self.backoff[idx]
 
@@ -92,20 +55,14 @@ class RetryOutcome:
     job_id: Optional[str] = None
 
 
-# A re-spawn request builder: given (meeting_id, attempt) returns the schedule.v1 `request` dict the
-# scheduler fires (a POST /bots re-spawn that mints a NEW session). Injected so the eval captures it.
+#: (meeting id, try) -> the schedule.v1 request that starts a new bot.
 RespawnRequestBuilder = Callable[[int, int], Dict[str, Any]]
 
 
 class JoinRetryController:
-    """Drive bounded join-retries through the runtime scheduler.
+    """Schedules a new bot after a join that failed for a transient reason, up to the policy's tries.
 
-    ``on_join_failure(meeting_id, reason, attempt)`` is called when a meeting terminates ``failed``
-    with a join-failure reason. If the reason is TRANSIENT and we are under the attempt cap, it
-    schedules a fresh re-spawn (a new ``meeting_session``) at ``now + backoff`` and returns
-    ``scheduled_retry``; if the cap is hit it returns ``exhausted``; a PERMANENT reason returns
-    ``permanent`` (no schedule). The scheduler + clock are injected (FakeClock + capture in the eval).
-    """
+    `on_join_failure` answers `scheduled_retry`, `exhausted` or `permanent`; the last two schedule nothing."""
 
     def __init__(
         self,
@@ -127,7 +84,7 @@ class JoinRetryController:
 
         next_attempt = attempt + 1
         if next_attempt >= self.policy.max_attempts:
-            # The original spawn is attempt 0; we allow up to max_attempts total tries.
+            # The first bot is attempt 0.
             return RetryOutcome(action="exhausted", attempt=attempt, reason=reason_v)
 
         delay = self.policy.delay_for(next_attempt)

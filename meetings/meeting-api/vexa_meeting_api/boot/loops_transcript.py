@@ -39,11 +39,13 @@ def segment_consumer(parts: BootParts) -> Optional[Pass]:
 
     async def one_pass() -> None:
         nonlocal passes
-        await ingest.consume_segments(parts.transcript_store, parts.segment_bus)
+        await ingest.consume_segments(
+            parts.transcript_store, parts.segment_bus, act_results=parts.act_results)
         passes += 1
         if passes % every_n == 0:
             await ingest.reclaim_segments(
-                parts.transcript_store, parts.segment_bus, min_idle_ms=ingest.RECLAIM_MIN_IDLE_MS)
+                parts.transcript_store, parts.segment_bus, act_results=parts.act_results,
+                min_idle_ms=ingest.RECLAIM_MIN_IDLE_MS)
 
     return one_pass
 

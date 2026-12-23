@@ -29,13 +29,9 @@ import pytest
 
 from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn.fakes import InMemoryMeetingRepo
-from vexa_meeting_api.bots.lifecycle.machine import (
-    BotStatus,
-    IllegalTransition,
-    LifecycleSink,
-    MeetingStore,
-    TransitionSource,
-)
+from vexa_meeting_api.bots.lifecycle.record import MeetingStore
+from vexa_meeting_api.bots.lifecycle.sink import LifecycleSink
+from vexa_meeting_api.bots.lifecycle.status import BotStatus, IllegalTransition, TransitionSource
 
 LIFECYCLE = "/bots/internal/callback/lifecycle"
 RUNTIME = "/runtime/callback"
@@ -278,7 +274,7 @@ def test_runtime_destroy_pre_active_before_admission_is_join_failure_e2e(callbac
 def test_pre_active_attribution_is_retry_neutral():
     """RETRY PARITY (the "no behavior change" guard): both pre-active teardown reasons are TRANSIENT,
     so status-accurate attribution never flips a destroy-path bot's retry class."""
-    from vexa_meeting_api.bots.lifecycle.machine import CompletionReason
+    from vexa_meeting_api.bots.lifecycle.status import CompletionReason
     from vexa_meeting_api.bots.lifecycle.retry import RetryClass, classify_retry
 
     assert (
@@ -352,7 +348,7 @@ def test_force_terminal_on_destroy_is_legal_from_any_nonterminal(stale, to, reas
     sink.store.get_or_create("c").status = stale
 
     # A bot-driven edge that is not in LEGAL_TRANSITIONS must STILL raise (machine not loosened).
-    from vexa_meeting_api.bots.lifecycle.machine import can_transition
+    from vexa_meeting_api.bots.lifecycle.status import can_transition
 
     if not can_transition(stale, to):
         with pytest.raises(IllegalTransition):

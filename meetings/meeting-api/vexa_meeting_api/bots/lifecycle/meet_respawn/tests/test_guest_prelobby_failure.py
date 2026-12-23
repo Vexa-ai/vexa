@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from vexa_meeting_api.bots.lifecycle.meet_respawn import decision as meet_respawn
+from vexa_meeting_api.bots.lifecycle import meet_respawn
 from vexa_meeting_api.bots.lifecycle.meet_respawn.tests.test_respawn import (  # noqa: F401 — the fixtures and helpers of the respawn suite
     ACCOUNT, LIFECYCLE, _company, _due, _event, _joining, _refused, _session, _spawn, world,
 )

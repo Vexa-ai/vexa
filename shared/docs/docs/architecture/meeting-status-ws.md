@@ -28,15 +28,15 @@ this via `useLiveMeetingsConnection()` gating the meeting-header `BotControls`).
 - A DB-level partial unique index enforces **at most one non-terminal meeting** per
   `(user, platform, native_id)`: `postgresql_where=text("status NOT IN ('completed','failed')")`
   — `models.py:82-87`. Terminal = `completed` / `failed`.
-- The **bot FSM** lives in `lifecycle/machine.py`. `BotStatus` =
+- The **bot FSM** lives in `lifecycle/status.py`. `BotStatus` =
   `joining · awaiting_admission · active · needs_help · completed · failed`
-  — `machine.py:26-35`. Legal edges: `None→joining`, `joining→{awaiting_admission,active,needs_help,failed}`,
+  — `status.py`. Legal edges: `None→joining`, `joining→{awaiting_admission,active,needs_help,failed}`,
   `awaiting_admission→{active,needs_help,failed}`, `needs_help→{awaiting_admission,active,failed}`,
-  `active→{completed,failed}` — `machine.py:78-90`. `completed`/`failed` terminal.
+  `active→{completed,failed}` — `status.py`. `completed`/`failed` terminal.
 - The **server-side** status superset adds `requested` and `stopping`, which are NOT
   bot states: the rehydration map `_PERSISTED_STATUS_TO_BOTSTATUS` treats
   `requested → None` (the FSM's pre-`joining` entry) and `stopping → ACTIVE`
-  — `machine.py:102-111`. So the real persisted vocabulary today is:
+  — `status.py`. So the real persisted vocabulary today is:
   **`requested · joining · awaiting_admission · needs_help · active · stopping · completed · failed`**.
 - **Who writes each transition** (the ONE `meetings.status` column):
   - `requested` — written at spawn: `m.status = "requested"`
@@ -47,7 +47,7 @@ this via `useLiveMeetingsConnection()` gating the meeting-header `BotControls`).
   - `stopping` — written by the **user-stop** path (DELETE /bots):
     `repo.update_meeting_status(... status="stopping", data={"stop_requested": True})`
     — `lifecycle/stop_router.py:106-107`. The bot's terminal (`completed`) then lands
-    normally because `stopping→ACTIVE→completed` stays legal (`machine.py:108`).
+    normally because `stopping→ACTIVE→completed` stays legal (`status.py`).
   - There is **no idle/scheduled writer** anywhere today.
 
 ### 0.2 The existing `/ws` (gateway)
@@ -144,10 +144,10 @@ column. No second status column, no dual source of truth.
 ### The two NEW states sit BEFORE `requested` and never flow through the FSM
 
 `idle` and `scheduled` are **pure intent**. The FSM's entry edge is `None → joining`
-and its pre-entry is `requested → None` (`machine.py:79,102`). `idle`/`scheduled` live
+and its pre-entry is `requested → None` (`status.py`). `idle`/`scheduled` live
 *before* `requested`; they are **never** passed to `LifecycleSink.apply_change`, never
 appear in `_PERSISTED_STATUS_TO_BOTSTATUS`, and `bot_status_from_persisted` returns
-`None` for them (its `.get` default — `machine.py:122`), which is the correct "pre-joining"
+`None` for them (its `.get` default — `status.py`), which is the correct "pre-joining"
 seed. **The bot FSM is byte-for-byte untouched.**
 
 ### Source-of-truth rule (per transition, on the one column)
@@ -156,7 +156,7 @@ seed. **The bot FSM is byte-for-byte untouched.**
   edges**: `idle ↔ scheduled`, and `scheduled/idle → requested` (the "send now" hand-off
   that triggers the existing spawn). The user may also trigger `* → stopping` (existing
   DELETE /bots).
-- **BOT FSM writes** everything from `joining` onward (`machine.py` + the lifecycle
+- **BOT FSM writes** everything from `joining` onward (`status.py` + the lifecycle
   callback). The user **cannot** set `joining/awaiting/active/completed/failed` directly.
 - **Invariant:** a status is writable by the user **iff** it is `idle`, `scheduled`, or a
   spawn/stop *trigger*. Once `requested` is written, the row is FSM-owned until terminal.
@@ -315,7 +315,7 @@ Suggested order: **G + M in parallel first** (transport + producer), then **T**,
 
 ## E. Open questions / risks
 
-1. **`awaiting_admission` visibility.** It's a real FSM state (`machine.py:30`) but the
+1. **`awaiting_admission` visibility.** It's a real FSM state (`status.py`) but the
    list currently buckets only `{active,joining,requested}` as live (`liveMeetings.ts:28`,
    `api.py:283`). Surface it as a distinct "Awaiting admission" chip (Stop-only) or fold
    into "live"? Recommend distinct — it's the highest-signal state for the user.
@@ -325,7 +325,7 @@ Suggested order: **G + M in parallel first** (transport + producer), then **T**,
    scheduler fire don't double-spawn (the partial unique index `models.py:82-87` already
    blocks a second non-terminal row → second spawn 409s → benign).
 3. **Idempotency.** The bot publish is already `no_op`-gated (`app.py:251`,
-   `machine.py:354-362`). The intent endpoint must be idempotent too: `PUT intent` to the
+   `lifecycle/sink.py`). The intent endpoint must be idempotent too: `PUT intent` to the
    current state is a 200 no-op and **does not** re-publish (mirror the FSM's discipline),
    else a reconnect storm of identical frames hits every socket.
 4. **Reconnect.** WS gives no replay. On (re)connect the terminal does **one** snapshot

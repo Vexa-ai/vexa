@@ -15,7 +15,8 @@ from fastapi.testclient import TestClient
 from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn import request_bot
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
-from vexa_meeting_api.bots.lifecycle.meet_respawn import decision as meet_respawn
+from vexa_meeting_api.bots.lifecycle import meet_respawn
+from vexa_meeting_api.bots.spawn.respawn_sweep import respawn_due
 from vexa_meeting_api.bots.lifecycle.stop.router import InMemoryCommandPublisher
 
 SECRET = "test-admin-token"
@@ -62,7 +63,7 @@ async def _company(_row):
 
 def _due(repo, runtime, *, after_s=120, resolve_account=_company):
     later = datetime.now(timezone.utc) + timedelta(seconds=after_s)
-    return _run(meet_respawn.respawn_due(repo, runtime, token_secret=SECRET, redis_url="r", now=later,
+    return _run(respawn_due(repo, runtime, token_secret=SECRET, redis_url="r", now=later,
                                          resolve_account=resolve_account))
 
 

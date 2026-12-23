@@ -27,6 +27,7 @@ Read `request_bot.py` first: its body is the flow.
 | `planned_claim.py` | whose occurrence a start serves when it runs on a planned row |
 | `language_catalog.py` | `GET /transcription/languages` |
 | `meeting_host.py` | where a bot's browser may be sent |
+| `respawn_sweep.py` | starts the next pod for every Google Meet meeting whose respawn is due |
 | `room_memory.py` | how a Google Meet room admitted bots before |
 | `workload_redis.py` | the Redis user a bot connects as |
 | `auth_session.py` | the deployment's stored browser session, read the same way by a start and by its write-back |
@@ -40,7 +41,6 @@ Read `request_bot.py` first: its body is the flow.
 | `ports/` | the meeting repository cut by what callers ask of it (own README) |
 | `sql/` | the Postgres side of each port, same file names (own README) |
 | `fakes/` | the stand-in side of each port, same file names, so the folder runs alone (own README) |
-| `adapters.py`, `service.py` | the old names of `sql/` and `request_bot.py`, for importers that still use them |
 
 ## What a request may count on
 

@@ -10,7 +10,7 @@ import logging
 
 import pytest
 
-from vexa_meeting_api.bots.lifecycle.stop import router as stop_router
+from vexa_meeting_api.bots.lifecycle.stop import teardown
 from tests.postgres.test_seat_count import H, USER, _run, pytestmark  # noqa: F401
 
 A, B = "aaa-aaaa-aaa", "bbb-bbbb-bbb"
@@ -28,7 +28,7 @@ async def _old(c, mid):
 
 async def _stop(c, native):
     r = await c.client.delete(f"/bots/google_meet/{native}", headers=H)
-    while stop_router._spawned:       # what the stop does after its answer
+    while teardown.RUNNING:       # what the stop does after its answer
         await asyncio.sleep(0.01)
     return r
 
@@ -36,7 +36,7 @@ async def _stop(c, native):
 async def _sweep(c, **kw):
     """One pass of the general sweep and of the one for rows without a session."""
     from vexa_meeting_api.bots.lifecycle import reconcile
-    from vexa_meeting_api.bots.lifecycle.machine import TransitionSource
+    from vexa_meeting_api.bots.lifecycle.status import TransitionSource
 
     apply = c.client._transport.app.state.apply_lifecycle_event
 
@@ -139,7 +139,7 @@ def test_old_rows_are_counted_and_left_alone_until_the_switch(caplog):
 def test_a_stop_during_a_respawn_stops_the_next_bot(monkeypatch, deletes_that_fail):
     from vexa_meeting_api.bots.lifecycle.meet_respawn import decision as meet_respawn
 
-    monkeypatch.setattr(stop_router, "_TEARDOWN_RETRY_S", (0.0,))
+    monkeypatch.setattr(teardown, "TEARDOWN_RETRY_S", (0.0,))
 
     async def body(c):
         delete, left = c.runtime.delete_workload, [deletes_that_fail]
@@ -300,7 +300,7 @@ class _Runtime:
     """What the runtime answers about the workload a row names."""
 
     def __init__(self, c, answer, monkeypatch):
-        monkeypatch.setattr(stop_router, "_TEARDOWN_RETRY_S", (0.0,))
+        monkeypatch.setattr(teardown, "TEARDOWN_RETRY_S", (0.0,))
         self.asked, self.answer, self._delete = [], answer, c.runtime.delete_workload
         c.runtime.delete_workload = self
 
@@ -572,7 +572,7 @@ class _Kernel:
 
 
 async def _settled():
-    while stop_router._spawned:
+    while teardown.RUNNING:
         await asyncio.sleep(0.01)
 
 
@@ -677,7 +677,7 @@ def test_a_report_after_any_other_end_deletes_nothing(data):
 @pytest.mark.parametrize("why", ["another workload", "its bot is joining", "its bot is in the lobby",
                                  "the row went on to another workload"])
 def test_a_create_that_started_late_is_not_ended_by_a_start_failed(why):
-    from vexa_meeting_api.bots.lifecycle.machine import TransitionSource
+    from vexa_meeting_api.bots.lifecycle.status import TransitionSource
 
     redis = _RedisUsers()
 

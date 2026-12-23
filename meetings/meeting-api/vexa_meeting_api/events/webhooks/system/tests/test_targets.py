@@ -975,7 +975,7 @@ def test_a_language_block_holding_personal_text_in_a_dict_is_dropped():
 
 
 def test_the_closed_vocabularies_match_the_lifecycle_enums():
-    from vexa_meeting_api.bots.lifecycle.machine import CompletionReason, FailureStage
+    from vexa_meeting_api.bots.lifecycle.status import CompletionReason, FailureStage
     from vexa_meeting_api.events.webhooks.system import envelope as system
 
     from vexa_meeting_api.bots.lifecycle.occurrence import START_FAILED

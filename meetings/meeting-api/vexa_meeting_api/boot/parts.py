@@ -31,6 +31,7 @@ class BootParts:
     service_authority: Optional[object] = None
     system_webhook_sink: Optional[object] = None
     bot_accounts: Optional[object] = None
+    act_results: Optional[object] = None            # what bots answered to commands they cannot carry out
     bot_redis: Optional[object] = None              # None when bots share the service's Redis user
 
     @property

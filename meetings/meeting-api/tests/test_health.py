@@ -5,7 +5,7 @@ store holds. Liveness only (no external dependency), so it is green without dock
 """
 from fastapi.testclient import TestClient
 
-from vexa_meeting_api.bots.lifecycle.receiver import create_app
+from vexa_meeting_api.bots.lifecycle.callbacks.alone import create_app
 
 
 def test_health_ok():

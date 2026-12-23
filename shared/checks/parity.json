@@ -842,7 +842,7 @@
           "pattern": "f\"(tc:meeting:)\\{[a-z_]+\\}\""
         },
         {
-          "path": "meetings/meeting-api/vexa_meeting_api/bots/lifecycle/callbacks/router.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/bots/lifecycle/callbacks/announce.py",
           "pattern": "f\"(tc:meeting:)\\{[a-z_]+\\}\"",
           "all": true,
           "note": "the erase paths"
@@ -1895,12 +1895,12 @@
       "fact": "the channel a meeting bot takes acts.v1 commands from, bot_commands:meeting:{meeting id}",
       "kind": "literal",
       "enforced": true,
-      "canonical": "meetings/meeting-api/vexa_meeting_api/bots/lifecycle/stop/user_stop.py — the publisher",
+      "canonical": "meetings/meeting-api/vexa_meeting_api/bots/commands/channel.py — the publisher",
       "how_to_agree": "rename it in the publisher, the bot and the grant in one change",
       "why": "meeting-api publishes on it, the bot subscribes, and the bot's Redis user is granted it by literal (architecture pass 4, S51).",
       "sites": [
         {
-          "path": "meetings/meeting-api/vexa_meeting_api/bots/lifecycle/stop/user_stop.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/bots/commands/channel.py",
           "pattern": "return f\"(bot_commands:meeting:)\\{[a-z_]+\\}\""
         },
         {
