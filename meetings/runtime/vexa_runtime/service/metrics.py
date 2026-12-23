@@ -20,6 +20,8 @@ import bisect
 import threading
 from typing import Iterable, Optional
 
+from fastapi.responses import PlainTextResponse
+
 CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
 OUTCOMES = frozenset({"started", "start_failed", "quota_refused", "invalid"})
 START_BUCKETS = (0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0)
@@ -91,3 +93,11 @@ def render() -> str:
         out.append(f"vexa_runtime_workload_start_seconds_sum{_labels(base)} {_num(s[-2])}")
         out.append(f"vexa_runtime_workload_start_seconds_count{_labels(base)} {s[-1]}")
     return "\n".join(out) + "\n"
+
+
+def route():
+    """The `/metrics` handler."""
+    def metrics_text():
+        return PlainTextResponse(render(), media_type=CONTENT_TYPE)
+
+    return metrics_text
