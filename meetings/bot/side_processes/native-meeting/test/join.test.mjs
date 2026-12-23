@@ -5,8 +5,10 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createSdkJoinSession} from '@vexa/join/node';
 import {createNativeMeetingRuntime} from '../session.mjs';
-function joinSdk(config,options){const runtime=createNativeMeetingRuntime({...options,leaveTimeoutMs:80});const session=createSdkJoinSession(runtime,config,options);session.admitted.catch(()=>runtime.dispose());return {...session,closed:runtime.closed,stop:async()=>{try{await session.leave();}catch{}finally{await runtime.dispose();}}};}
+function joinSdk(config,options){const runtime=createNativeMeetingRuntime(options);const session=createSdkJoinSession(runtime,config,options);session.admitted.catch(()=>runtime.dispose());return {...session,closed:runtime.closed,stop:async()=>{try{await session.leave();}catch{}finally{await runtime.dispose();}}};}
 const config={meetingId:'12345678901',displayName:'Test',jwt:'private-test-jwt',onBehalfToken:'private-obf',zak:'private-zak'};
+// Every deadline is generous: starting and ending a process takes far longer on a busy machine, and a deadline
+// that passes there kills a healthy worker. Only the test of a hung worker waits for its deadlines to pass.
 function fixture(t,scenario) {
  const dir=mkdtempSync(join(tmpdir(),'sdk-join-test-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
  writeFileSync(join(dir,'libmeetingsdk.so'),'fixture only');
@@ -20,7 +22,7 @@ function fixture(t,scenario) {
  leaveMeeting(){${scenario==='stuck'?'while(true){}':'fs.writeFileSync('+JSON.stringify(join(dir,'left'))+',"yes");this.status({status:"ended"});'}}
  cleanup(){fs.writeFileSync(${JSON.stringify(join(dir,'cleaned'))},'yes')}
  };`);
- return {dir,sdkDir:dir,addonPath,timeoutMs:1500,cleanupTimeoutMs:100};
+ return {dir,sdkDir:dir,addonPath,timeoutMs:60000,leaveTimeoutMs:30000,cleanupTimeoutMs:30000};
 }
 test('admission waits for native callback; credentials forwarded; explicit leave cleans runtime',async t=>{
  const options=fixture(t,'success'),states=[];
@@ -32,7 +34,7 @@ test('admission waits for native callback; credentials forwarded; explicit leave
  assert.ok(!JSON.stringify(states).includes('private-'));
 });
 for(const [scenario,expected] of [['auth','authentication_failed'],['native','native_error'],['crash','process_exit'],['wait','timeout']])test(scenario+' rejects admission',async t=>{
- const options=fixture(t,scenario);const session=joinSdk(config,{...options,timeoutMs:scenario==='wait'?200:1500});
+ const options=fixture(t,scenario);const session=joinSdk(config,{...options,...(scenario==='wait'?{timeoutMs:200}:{})});
  await assert.rejects(session.admitted,{code:expected});await session.closed;
 });
 test('abort during waiting room cleans and rejects',async t=>{
@@ -45,7 +47,8 @@ test('pre-abort never creates worker',async t=>{
  const session=joinSdk(config,{...options,signal:controller.signal});await assert.rejects(session.admitted,{code:'cancelled'});await session.closed;
 });
 test('hung native leave is killed within cleanup deadline',async t=>{
- const session=joinSdk(config,fixture(t,'stuck'));await session.admitted;await session.stop();
+ const session=joinSdk(config,{...fixture(t,'stuck'),leaveTimeoutMs:80,cleanupTimeoutMs:100});await session.admitted;await session.stop();
+ assert.equal((await session.closed).forced,true);
 });
 test('missing runtime provides actionable failure',()=>{
  assert.throws(()=>joinSdk(config,{sdkDir:'/missing-sdk',addonPath:'/missing.node'}),{code:'runtime_missing'});
