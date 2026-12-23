@@ -1,7 +1,8 @@
-"""Every setting, read once at the start. Without a token the service does not start."""
+"""Every setting, read once at the start. A missing token, or a value of the wrong kind, stops the start
+and is named; nothing is replaced by a default because of a typo."""
 from __future__ import annotations
 
-import logging
+import math
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,11 +10,10 @@ from typing import Mapping, Optional
 
 from vexa_shared.settings_check import ConfigError, SettingsCheck
 
-logger = logging.getLogger(__name__)
+check = SettingsCheck(Path(__file__).with_name("config.v1.json"))
 
-preflight = SettingsCheck(Path(__file__).with_name("config.v1.json")).preflight
-
-TRUE_WORDS = ("1", "true", "yes", "y", "on")
+BOOLEANS = {**dict.fromkeys(("1", "true", "yes", "y", "on"), True),
+            **dict.fromkeys(("0", "false", "no", "n", "off"), False)}
 
 
 @dataclass(frozen=True)
@@ -74,48 +74,52 @@ class Settings:
 
 
 def read_settings(env: Optional[Mapping[str, str]] = None) -> Settings:
-    """The settings of `env`, the process's own by default. ConfigError when the token is missing or is a
-    placeholder from an example file."""
+    """The settings of `env`, the process's own by default. ConfigError names every value that cannot be
+    read, or the token when it is missing or is a placeholder from an example file."""
     env = os.environ if env is None else env
-    preflight(env)
-    device = env.get("DEVICE", "cuda").strip().lower()
-    return Settings(
+    read = _Reader(env)
+    check.preflight(env)
+    device = read.text("DEVICE", "cuda").lower()
+    settings = Settings(
         api_token=env["API_TOKEN"].strip(),
         model=ModelSettings(
-            size=env.get("MODEL_SIZE", "large-v3-turbo"),
+            size=read.text("MODEL_SIZE", "large-v3-turbo"),
             device=device,
-            compute_type=env.get("COMPUTE_TYPE", "").strip().lower() or "int8",
-            cpu_threads=int(env.get("CPU_THREADS", "0")),
-            worker_id=env.get("WORKER_ID", "1"),
-            warm_up=_boolean(env, "WARMUP", False),
+            compute_type=read.text("COMPUTE_TYPE", "int8").lower(),
+            cpu_threads=read.integer("CPU_THREADS", 0),
+            worker_id=read.text("WORKER_ID", "1"),
+            warm_up=read.boolean("WARMUP", False),
         ),
         decoding=DecodingSettings(
-            beam_size=_integer(env, "BEAM_SIZE", 5),
-            best_of=_integer(env, "BEST_OF", 5),
-            compression_ratio_threshold=_number(env, "COMPRESSION_RATIO_THRESHOLD", 1.8),
-            log_prob_threshold=_number(env, "LOG_PROB_THRESHOLD", -1.0),
-            no_speech_threshold=_number(env, "NO_SPEECH_THRESHOLD", 0.6),
-            condition_on_previous_text=_boolean(env, "CONDITION_ON_PREVIOUS_TEXT", False),
-            prompt_reset_on_temperature=_number(env, "PROMPT_RESET_ON_TEMPERATURE", 0.3),
-            repetition_penalty=_number(env, "REPETITION_PENALTY", 1.1),
-            no_repeat_ngram_size=_integer(env, "NO_REPEAT_NGRAM_SIZE", 3),
-            vad_filter=_boolean(env, "VAD_FILTER", True),
-            vad_threshold=_number(env, "VAD_FILTER_THRESHOLD", 0.5),
-            vad_min_silence_ms=_integer(env, "VAD_MIN_SILENCE_DURATION_MS", 160),
-            vad_max_speech_s=_number(env, "VAD_MAX_SPEECH_DURATION_S", 15.0),
-            temperature_fallback=_boolean(env, "USE_TEMPERATURE_FALLBACK", False),
+            beam_size=read.integer("BEAM_SIZE", 5),
+            best_of=read.integer("BEST_OF", 5),
+            compression_ratio_threshold=read.number("COMPRESSION_RATIO_THRESHOLD", 1.8),
+            log_prob_threshold=read.number("LOG_PROB_THRESHOLD", -1.0),
+            no_speech_threshold=read.number("NO_SPEECH_THRESHOLD", 0.6),
+            condition_on_previous_text=read.boolean("CONDITION_ON_PREVIOUS_TEXT", False),
+            prompt_reset_on_temperature=read.number("PROMPT_RESET_ON_TEMPERATURE", 0.3),
+            repetition_penalty=read.number("REPETITION_PENALTY", 1.1),
+            no_repeat_ngram_size=read.integer("NO_REPEAT_NGRAM_SIZE", 3),
+            vad_filter=read.boolean("VAD_FILTER", True),
+            vad_threshold=read.number("VAD_FILTER_THRESHOLD", 0.5),
+            vad_min_silence_ms=read.integer("VAD_MIN_SILENCE_DURATION_MS", 160),
+            vad_max_speech_s=read.number("VAD_MAX_SPEECH_DURATION_S", 15.0),
+            temperature_fallback=read.boolean("USE_TEMPERATURE_FALLBACK", False),
         ),
         load=LoadSettings(
-            max_active=_integer(env, "MAX_ACTIVE_REQUESTS",
-                                _integer(env, "MAX_CONCURRENT_TRANSCRIPTIONS", default_max_active(device))),
-            max_waiting=_integer(env, "MAX_QUEUE_SIZE", 10),
-            fail_fast=_boolean(env, "FAIL_FAST_WHEN_BUSY", True),
-            retry_after_s=_integer(env, "BUSY_RETRY_AFTER_S", 1),
-            realtime_reserved=_integer(env, "REALTIME_RESERVED_SLOTS", 1),
-            time_limit_s=_number(env, "TRANSCRIPTION_TIMEOUT_S", 120.0),
+            max_active=read.integer("MAX_ACTIVE_REQUESTS", read.integer("MAX_CONCURRENT_TRANSCRIPTIONS",
+                                                                        default_max_active(device))),
+            max_waiting=read.integer("MAX_QUEUE_SIZE", 10),
+            fail_fast=read.boolean("FAIL_FAST_WHEN_BUSY", True),
+            retry_after_s=read.integer("BUSY_RETRY_AFTER_S", 1),
+            realtime_reserved=read.integer("REALTIME_RESERVED_SLOTS", 1),
+            time_limit_s=read.number("TRANSCRIPTION_TIMEOUT_S", 120.0),
         ),
-        public_docs=env.get("VEXA_ENV", "development") != "production",
+        public_docs=read.text("VEXA_ENV", "development") != "production",
     )
+    if read.faults:
+        raise ConfigError(f"transcription is misconfigured and refuses to boot — {'; '.join(read.faults)}")
+    return settings
 
 
 def default_max_active(device: str) -> int:
@@ -124,31 +128,41 @@ def default_max_active(device: str) -> int:
     return 20 if device == "cuda" else 2
 
 
-def _boolean(env: Mapping[str, str], name: str, default: bool) -> bool:
-    raw = env.get(name)
-    return default if raw is None else raw.strip().lower() in TRUE_WORDS
+class _Reader:
+    """Values by kind. An empty one means the default; one that cannot be read is noted in `faults`."""
+
+    def __init__(self, env: Mapping[str, str]) -> None:
+        self._env = env
+        self.faults: list[str] = []
+
+    def text(self, name: str, default: str) -> str:
+        return (self._env.get(name) or "").strip() or default
+
+    def integer(self, name: str, default: int) -> int:
+        return self._read(name, default, int, "a whole number")
+
+    def number(self, name: str, default: float) -> float:
+        return self._read(name, default, _finite, "a number")
+
+    def boolean(self, name: str, default: bool) -> bool:
+        return self._read(name, default, lambda raw: BOOLEANS[raw.lower()], "true or false")
+
+    def _read(self, name, default, kind, must_be):
+        raw = self.text(name, "")
+        if not raw:
+            return default
+        try:
+            return kind(raw)
+        except (ValueError, KeyError):
+            self.faults.append(f"{name} must be {must_be}, not {raw!r}")
+            return default
 
 
-def _integer(env: Mapping[str, str], name: str, default: int) -> int:
-    raw = env.get(name)
-    if raw is None or raw.strip() == "":
-        return default
-    try:
-        return int(raw)
-    except ValueError:
-        logger.warning(f"Invalid int env {name}={raw!r}, using default {default}")
-        return default
-
-
-def _number(env: Mapping[str, str], name: str, default: float) -> float:
-    raw = env.get(name)
-    if raw is None or raw.strip() == "":
-        return default
-    try:
-        return float(raw)
-    except ValueError:
-        logger.warning(f"Invalid float env {name}={raw!r}, using default {default}")
-        return default
+def _finite(raw: str) -> float:
+    value = float(raw)
+    if not math.isfinite(value):
+        raise ValueError(raw)
+    return value
 
 
 __all__ = ["ConfigError", "DecodingSettings", "LoadSettings", "ModelSettings", "Settings", "default_max_active",

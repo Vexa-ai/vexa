@@ -4,8 +4,10 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+from conftest import settings_of
 from vexa_transcription import __main__ as start
-from vexa_transcription.settings import ConfigError, read_settings
+from vexa_transcription import settings as settings_file
+from vexa_transcription.settings import ConfigError, DecodingSettings, LoadSettings, ModelSettings, read_settings
 
 
 @pytest.mark.parametrize("env", [{}, {"API_TOKEN": ""}, {"API_TOKEN": "  "}])
@@ -27,3 +29,34 @@ def test_the_served_app_asks_for_the_token_of_its_environment():
     # Let in, and then refused for the empty file.
     assert client.post("/v1/audio/transcriptions", headers={"X-API-Key": "example-token"}, **ask).status_code == 400
     assert client.get("/health").status_code == 503
+
+
+def test_every_value_that_cannot_be_read_is_named_at_once():
+    with pytest.raises(ConfigError) as refused:
+        settings_of(BEAM_SIZE="five", VAD_FILTER="ja", TRANSCRIPTION_TIMEOUT_S="2m", CPU_THREADS="1.5",
+                    REPETITION_PENALTY="nan")
+    said = str(refused.value)
+    assert said.startswith("transcription is misconfigured and refuses to boot — ")
+    for fault in ("BEAM_SIZE must be a whole number, not 'five'", "VAD_FILTER must be true or false, not 'ja'",
+                  "TRANSCRIPTION_TIMEOUT_S must be a number, not '2m'",
+                  "CPU_THREADS must be a whole number, not '1.5'", "REPETITION_PENALTY must be a number, not 'nan'"):
+        assert fault in said
+
+
+def test_an_empty_setting_means_its_default():
+    names = [key["key"] for key in settings_file.check.declaration["keys"] if key["key"] != "API_TOKEN"]
+    assert settings_of(**dict.fromkeys(names, " ")) == settings_of()
+
+
+def test_the_defaults_are_those_of_a_service_nobody_tuned():
+    settings = settings_of()
+    assert settings.model == ModelSettings()
+    assert settings.decoding == DecodingSettings()
+    assert settings.load == LoadSettings(max_active=20)
+    assert settings.public_docs is True
+
+
+@pytest.mark.parametrize("word,value", [("1", True), ("Yes", True), (" on ", True), ("0", False), ("off", False),
+                                        ("FALSE", False)])
+def test_the_words_for_true_and_false(word, value):
+    assert settings_of(VAD_FILTER=word).decoding.vad_filter is value
