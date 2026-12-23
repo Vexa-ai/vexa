@@ -57,12 +57,16 @@ The typed events are additive: `meeting.status_change` still fires for the same 
 
 ## Payload
 
-`data.meeting.data` is the meeting's own stored detail: its title, notes, `scheduled_at` and whatever
-`metadata` you set. It never carries what a reader other than the owner is refused: `webhook_secret`,
-share-link grants, the list of people a transcript is shared with, a stored browser sign-in, or any key
-named like a credential (`…_token`, `…_secret`, `…_api_key`, `…_password`), at any depth. A calendar source
-comes without the raw event, and a recording without its storage paths. Read those through the API
-with the owner's key.
+`data.meeting.data` is the meeting's own stored detail: its title, notes, `scheduled_at`, its recordings, and
+the `metadata` you set, which comes back exactly as you sent it. It never carries `webhook_secret`, share-link
+grants, the list of people a transcript is shared with, or a stored browser sign-in.
+
+For a meeting from a connected calendar, `attendees` lists the people the invitation names, **with their email
+addresses**: whoever receives your webhook receives them. `calendar_sources` names the calendar and the event's
+`uid`, without the raw calendar event, which is an unfiltered copy of the calendar service's own object.
+
+A recording's `storage_path` names where the file lies in this deployment's storage and opens nothing by itself:
+read the audio through the [recordings API](/api/meetings).
 
 ## Signature
 

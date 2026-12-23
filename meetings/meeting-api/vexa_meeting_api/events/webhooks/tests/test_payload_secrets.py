@@ -1,16 +1,18 @@
-"""A delivered webhook body carries no credential and no reader of the meeting: ``clean_meeting_data``
-drops every key that a response to someone other than the owner drops."""
+"""A delivered webhook body carries no credential of the service and no reader of the meeting, and it
+carries whole what the owner put on the meeting (``clean_meeting_data``)."""
 from __future__ import annotations
 
 import asyncio
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
+from jsonschema import Draft202012Validator
 
 from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn.fakes import InMemoryMeetingRepo
-from vexa_meeting_api.meeting.record.projection import RESPONSE_OMIT_KEYS
+from vexa_meeting_api.meeting.record.projection import RESPONSE_OMIT_KEYS, SENSITIVE_KEY_SUFFIXES
 from vexa_meeting_api.events.webhooks.sink import DeliveryResult
 from vexa_meeting_api.events.webhooks import WebhookSink, clean_meeting_data
 from vexa_meeting_api.events.webhooks.envelope import build_envelope
@@ -39,6 +41,49 @@ def test_every_key_withheld_from_another_reader_is_withheld_from_a_webhook():
 def test_a_name_that_only_contains_a_sensitive_word_is_kept():
     data = {"token_count": 41, "secret_santa_notes": "n", "tokenizer": "whisper"}
     assert clean_meeting_data(data) == data
+
+
+def test_the_callers_own_metadata_comes_back_as_it_was_sent():
+    metadata = {"crm_token": "deal-7", "api_key": "k", "nested": {"client_secret": "s", "list": [{"password": "p"}]}}
+    assert clean_meeting_data({"metadata": metadata, "session_token": "x"}) == {"metadata": metadata}
+
+
+def test_a_recording_comes_whole_with_its_storage_path():
+    recordings = [{"id": 1, "status": "completed", "media_files": [
+        {"id": 2, "type": "audio", "storage_path": "recordings/7/1/s/audio/master.webm"}]}]
+    assert clean_meeting_data({"recordings": recordings}) == {"recordings": recordings}
+
+
+def test_a_calendar_source_comes_as_stored_but_without_its_raw_event():
+    source = {"id": "c1", "name": "Work", "uid": "weekly@example.test", "auto_join": True, "bot_name": "Notes"}
+    stored = {"calendar_sources": [{**source, "event": {"summary": "LEAK"}}]}
+    assert clean_meeting_data(stored) == {"calendar_sources": [source]}
+    assert "event" in stored["calendar_sources"][0], "the stored row must keep its event"
+
+
+def _contract():
+    folder = Path("meetings") / "shared" / "contracts" / "webhook.v1"
+    folder = next(up / folder for up in Path(__file__).resolve().parents if (up / folder).is_dir())
+    schema = json.loads((folder / "webhook.schema.json").read_text())
+    check = Draft202012Validator({"$ref": "#/$defs/MeetingData", "$defs": schema["$defs"]})
+    return check, json.loads((folder / "golden" / "MeetingData.calendar-meeting.json").read_text())
+
+
+def test_the_contracts_example_is_what_a_webhook_sends():
+    check, example = _contract()
+    stored = {**example, **WITHHELD, **{k: "x" for k in RESPONSE_OMIT_KEYS - {"bot_logs", "bot_logs_truncated"}}}
+    stored["calendar_sources"] = [{**s, "event": {"summary": "LEAK"}} for s in example["calendar_sources"]]
+    assert not check.is_valid(stored)
+    assert clean_meeting_data(stored) == example
+    check.validate(example)
+
+
+def test_every_key_the_contract_refuses_is_left_out():
+    check, _ = _contract()
+    named, _ = check.schema["$defs"]["MeetingData"]["propertyNames"]["not"]["anyOf"]
+    for key in [*named["enum"], *SENSITIVE_KEY_SUFFIXES, *(f"a_{s}" for s in SENSITIVE_KEY_SUFFIXES)]:
+        assert not check.is_valid({key: "x"}), key
+        assert clean_meeting_data({key: "x"}) == {}, key
 
 
 def test_the_posted_bytes_carry_none_of_them():

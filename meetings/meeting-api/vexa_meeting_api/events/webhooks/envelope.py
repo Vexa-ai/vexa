@@ -57,30 +57,19 @@ def clean_meeting_data(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     """Strip internal keys from meeting.data before it ships in a payload."""
     if not data:
         return {}
-    # A delivered body leaves the service, so it carries no key that a reader other than the owner
-    # is refused: share-link hashes, the readers of a shared transcript, a signed-in browser
-    # profile's path, the raw calendar event, and any key named like a credential, at any depth. A
-    # failed bot's console lines are the owner's, and the endpoint is too: they stay, masked.
+    # What is sent and what never is: webhook.v1, README "What `meeting.data` holds" and `$defs/MeetingData`.
     # Imported here: the meeting's record imports webhooks.
-    from vexa_meeting_api.meeting.record.projection import RESPONSE_OMIT_KEYS, is_sensitive_key, project_calendar_sources
+    from vexa_meeting_api.meeting.record.projection import RESPONSE_OMIT_KEYS, is_sensitive_key
 
-    def narrow(value: Any) -> Any:
-        if isinstance(value, dict):
-            return {k: narrow(v) for k, v in value.items() if not is_sensitive_key(str(k))}
-        return [narrow(v) for v in value] if isinstance(value, list) else value
+    sources = data.get("calendar_sources")
+    if isinstance(sources, list):
+        data = {**data, "calendar_sources": [
+            {k: v for k, v in s.items() if k != "event"} if isinstance(s, dict) else s for s in sources]}
 
-    body = {
-        k: narrow(v) for k, v in safe_row_data(project_calendar_sources(data)).items()
+    # The name rule is for keys a service writes on the row. A caller cannot write one there: what a caller
+    # sends lies under `metadata`, and comes back whole, whatever its keys are called.
+    return {
+        k: v for k, v in safe_row_data(data).items()
         if k not in INTERNAL_DATA_KEYS and not is_sensitive_key(k)
         and (k not in RESPONSE_OMIT_KEYS or k in _OWNER_LOG_KEYS)
     }
-    if isinstance(body.get("recordings"), list):
-        body["recordings"] = [_without_storage_paths(r) for r in body["recordings"]]
-    return body
-
-
-def _without_storage_paths(value: Any) -> Any:
-    """A recording as the receiver needs it: its ids, times and states, not where the bytes are kept."""
-    if isinstance(value, dict):
-        return {k: _without_storage_paths(v) for k, v in value.items() if k != "storage_path"}
-    return [_without_storage_paths(v) for v in value] if isinstance(value, list) else value
