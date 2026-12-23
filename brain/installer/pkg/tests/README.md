@@ -15,7 +15,6 @@ App↔Custom seam, copies) are not pkg's: their caller runs them beside the pack
     python3 pkg/tests/origin_test.py       which brain: --brain, else $VEXA_BRAIN, else the one sign-in's origin; no default
     python3 pkg/tests/kind_shape_test.py   every Kind/2 and seeded record against the core's b2_kind_bad and b2_shape
     python3 -m pytest pkg/tests/fits_test.py
-    python3 pkg/tests/licence_test.py  vexa-licence.v1: accepted, and each refusal (form, key, signature, expired, install, product, instances), with keys made in memory
     python3 pkg/tests/tool_own_keyed_test.py  a tool's keyed create in the caller's own space (own_key), its re-press
                                                     (existing="unend"), its filing in the caller's own collection ($account), do.end(on=it)
     python3 pkg/tests/now_minutes_test.py     the clock value: now(), now(days=N), now(minutes=N) in automations, now() and
