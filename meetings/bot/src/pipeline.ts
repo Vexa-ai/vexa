@@ -22,6 +22,7 @@
  */
 import {
   createGmeetPipeline,
+  formatCoverage,
   type TranscriptSink as LaneTranscriptSink,
   type TranscriptSegment as LaneSegment,
   type SpeakerStreamManagerConfig,
@@ -47,13 +48,14 @@ import {
   createLanguageControl,
   languageAwareTranscribe,
   pinnedLanguage,
+  type LaneHint,
   type LanguageControl,
   type SttCall,
 } from './transcription-language.js';
 
 /** transcription.v1 round-trip — real adapter = TranscriptionClient.transcribe; L2/L3 = a mock. The lane
  *  supplies only audio + prompt; the closure carries the live transcription-language setting. */
-export type Transcribe = (pcm: Float32Array, prompt?: string, hint?: { language?: string }) => Promise<TranscriptionResult>;
+export type Transcribe = (pcm: Float32Array, prompt?: string, hint?: LaneHint) => Promise<TranscriptionResult>;
 
 /** Each platform's TRUE hint kind — the binder's lag correction is per-kind
  *  (cluster-name-binder KIND_LAG_MS), so the label must survive the bot's wiring:
@@ -156,6 +158,8 @@ export interface BotPipeline extends Pipeline {
    *  epoch ms. Read after stop() for the terminal lifecycle event — a loss is a recorded gap in the
    *  meeting, never silent. */
   missingRanges?(): MissingRange[];
+  /** One line on where the captured audio went so far (seconds sent, skipped, lost; loudest level). */
+  coverageLine?(): string;
 }
 
 export type { MissingRange };
@@ -327,6 +331,7 @@ function createGmeetBotPipeline(
     feedMixedAudio() { /* not the gmeet lane */ },
     recordHint() { /* not the gmeet lane */ },
     missingRanges: () => lane.missingRanges(),
+    coverageLine: () => formatCoverage(lane.coverage()),
   };
 }
 
@@ -554,9 +559,10 @@ export function createTranscribe(
     // BOT_STT_HOTWORDS / BOT_STT_PROMPT (forwarded by the runtime): sent with every request to the
     // deployment's own backend.
     ...sttBiasFromEnv(env, inv.transcriptionServiceOwner),
+    keepQuietVoice: hearsQuietVoice(inv.platform),
   });
   const transcribe: Transcribe & { sttPressure?: SttPressure } =
-    languageAwareTranscribe((pcm, language, prompt, task) => client.transcribe(pcm, language, prompt, task), control);
+    languageAwareTranscribe((pcm, language, prompt, opts) => client.transcribe(pcm, language, prompt, opts), control);
   // The client's shared gate (one per bot): the per-channel lane reads it so it never sends a
   // window again while the client is backing off from an overloaded STT.
   transcribe.sttPressure = client.pressure();
@@ -631,6 +637,10 @@ export function createBotPipeline(
   );
 }
 
+/** Google Meet delivers nothing for a speaker's silence, so a quiet microphone there can look like room
+ *  noise to the lane's level gates; a voice found by its pitch is sent and its text kept as well. */
+export const hearsQuietVoice = (platform: Platform | string): boolean => platform === 'google_meet';
+
 /** A per-track (Zoom) channel carries one participant, so its turn gap only decides when a stretch
  *  of speech is finalized. A starved page loses capture callbacks for 1–2 s inside speech; a 2 s gap
  *  keeps such a stretch whole. Google Meet keeps the lane default (channels rotate between people). */
@@ -650,6 +660,7 @@ export function perChannelLaneConfig(
   platform: Platform | string,
   config?: SpeakerStreamManagerConfig,
 ): SpeakerStreamManagerConfig | undefined {
+  if (hearsQuietVoice(platform)) return { quietVoice: true, ...config };
   return isPerTrackLanePlatform(platform) ? { ...config, callbackStampedFrames: true } : config;
 }
 
