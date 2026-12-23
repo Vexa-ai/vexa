@@ -1,4 +1,4 @@
-"""python3 pkg/tests/apply_adopt_words_test.py · apply's facts.adopted (core step 106), as pkg's words read it.
+"""python3 installer/pkg/tests/apply_adopt_words_test.py · apply's facts.adopted (core step 106), as pkg's words read it.
 
 A record written before apply existed and taken into the manager's Setup by the core (core_apply_adoptable) is said in the
 install's line, with words that name a filing and access, so the caller notes it and logs it for a later review. A core

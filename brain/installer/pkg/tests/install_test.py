@@ -1,4 +1,4 @@
-"""python3 pkg/tests/install_test.py · the install of brain/app's packages, end to end, with no brain.
+"""python3 installer/pkg/tests/install_test.py · the install of brain/app's packages, end to end, with no brain.
 
 A fake brain stands in for the core: it answers the install's reads and applies its ops the way write() would. Base, Shell and
 Sample are installed onto it, then everything the compiler and the install must refuse is tried, then the data policy

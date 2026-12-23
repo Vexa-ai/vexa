@@ -1,5 +1,5 @@
 """Package(identity=...): a package's automations run as an identity the running brain already has, adopted in place.
-Run: python3 pkg/tests/identity_test.py"""
+Run: python3 installer/pkg/tests/identity_test.py"""
 import json, os, re, shutil, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import where  # noqa: F401

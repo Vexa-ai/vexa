@@ -1,6 +1,6 @@
-"""python3 pkg/tests/behaviour_test.py · Flows, keys, Connections and Automations, end to end, with no brain.
+"""python3 installer/pkg/tests/behaviour_test.py · Flows, keys, Connections and Automations, end to end, with no brain.
 
-Feed (pkg/tests/packages/1_feed) is installed on Base in a fake brain: a Type on a Flow, made from outside with its key; a
+Feed (installer/pkg/tests/packages/1_feed) is installed on Base in a fake brain: a Type on a Flow, made from outside with its key; a
 Connection; a Mapping; and the automations that map its events. Each compiled part is checked against its sealed contract, then
 everything the compiler must refuse is tried.
 """

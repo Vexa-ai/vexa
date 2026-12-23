@@ -1,4 +1,4 @@
-"""The broker's pin file against the packages (pkg/pins.py): python3 pkg/tests/pins_test.py, or python3 -m pkg.tests.pins_test
+"""The broker's pin file against the packages (pkg/pins.py): python3 installer/pkg/tests/pins_test.py, or python3 -m pkg.tests.pins_test
 from open/. Small fixtures first: what --write may refresh (hashes), and what it names and leaves to a reviewer (a call or caller no
 package declares, another host, key header or identity, a call nobody pinned asks for). Then the list the broker's image ships."""
 import copy

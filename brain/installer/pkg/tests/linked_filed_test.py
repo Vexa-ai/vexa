@@ -1,6 +1,6 @@
 """linked_filed_test.py · a linked column (Shell view.linked) may name the core's Filed link: the compiler writes "in", which the
 Shell reads by link_kind=in (Shell 2.3.5); a LinkKind with a code still compiles to its code, and any other core-only one is refused.
-Run from brain/: PYTHONPATH=.:core/api python3 pkg/tests/linked_filed_test.py"""
+Run from brain/: PYTHONPATH=.:core/api python3 installer/pkg/tests/linked_filed_test.py"""
 import os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

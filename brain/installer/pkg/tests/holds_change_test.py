@@ -1,7 +1,7 @@
 """holds_change_test.py · the install's "could never write there" check reads change as the core does: a grant the identity holds,
 or one a Group it is a member of holds (one hop). The connectors identity writes its Collections through the connectors Group, so
 Calendar (which adopts that identity) was refused at plan though every one of its automations writes there today.
-Run from brain/: python3 pkg/tests/holds_change_test.py"""
+Run from brain/: python3 installer/pkg/tests/holds_change_test.py"""
 import json, os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

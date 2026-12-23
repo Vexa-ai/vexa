@@ -1,4 +1,4 @@
-"""python3 pkg/tests/sidebar_test.py · the sidebar a package declares (Entry), the words and icons the Shell declares
+"""python3 installer/pkg/tests/sidebar_test.py · the sidebar a package declares (Entry), the words and icons the Shell declares
 (Words, ui/icons): what load and the compiler refuse by name, and what they write into the release."""
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

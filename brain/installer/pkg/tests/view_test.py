@@ -1,4 +1,4 @@
-"""python3 pkg/tests/view_test.py · pkg.view: a View written in Python compiles to the page and projection the Shell reads, and refuses what it cannot draw."""
+"""python3 installer/pkg/tests/view_test.py · pkg.view: a View written in Python compiles to the page and projection the Shell reads, and refuses what it cannot draw."""
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from where import PACKAGES, SAMPLES, tree_range

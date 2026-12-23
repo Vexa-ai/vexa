@@ -1,4 +1,4 @@
-"""python3 pkg/tests/kind_shape_test.py · every compiled Kind/2 against the core's own shape checker.
+"""python3 installer/pkg/tests/kind_shape_test.py · every compiled Kind/2 against the core's own shape checker.
 
 The core checks every write against a Kind/2 with b2_kind_bad (the Kind itself, at landing) and b2_shape (each body). Both are
 plain SQL functions; this test lifts them word for word out of the core's sql (brain/core/sql when materialised, else core/sql),

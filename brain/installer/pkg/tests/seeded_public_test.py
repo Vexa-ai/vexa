@@ -1,4 +1,4 @@
-"""python3 pkg/tests/seeded_public_test.py · Seeded public = True: that one seeded record is seen by "all" (see ["all"]), never
+"""python3 installer/pkg/tests/seeded_public_test.py · Seeded public = True: that one seeded record is seen by "all" (see ["all"]), never
 its Collection. Refused with once; a Collection has no public, and its readers never name "all". The access plan says it per
 record ("public: <key>"); a later install that drops the word, or the record, ends "all"'s see, and so does uninstall."""
 import json

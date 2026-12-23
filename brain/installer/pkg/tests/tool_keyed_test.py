@@ -1,7 +1,7 @@
 """A tool's create keyed by its inputs (pkg/tools.py: keyed, keyed_by): what it compiles to, and what the compiler refuses: an
 input the Tool does not declare, keyed_by on a Field, keyed() in an Automation, a key mixed with own_key.
 
-    python3 pkg/tests/tool_keyed_test.py
+    python3 installer/pkg/tests/tool_keyed_test.py
 """
 import ast, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)

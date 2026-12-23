@@ -1,7 +1,7 @@
 """view_total_test.py · a View's total(...) read (Shell 1.84, the billing page's ledger): the core's sum of one number field over
 the records linked to the page's record by one package link, of one kind, as a composition.v1 read {call: sum}. The link is a
 declared LinkKind or its bare code (100-999), never a core link; dir in or out; field and of are names.
-Run from brain/: python3 pkg/tests/view_total_test.py"""
+Run from brain/: python3 installer/pkg/tests/view_total_test.py"""
 import ast, os, sys
 BRAIN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 sys.path[:0] = [os.path.join(BRAIN, "installer"), os.path.join(BRAIN, "core", "api")]

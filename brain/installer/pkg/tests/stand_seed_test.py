@@ -1,12 +1,19 @@
-"""python3 pkg/tests/stand_seed_test.py · shared/stand/fixtures/dev-stand/seed.py's package install (pkg.hot.everything) refuses an API
+"""python3 installer/pkg/tests/stand_seed_test.py · shared/stand/fixtures/dev-stand/seed.py's package install (pkg.hot.everything) refuses an API
 that is not a stand before any call: seed.py never marks its own API a stand ($VEXA_STAND_ORIGIN is the stand launcher's)."""
 import importlib.util
 import os
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from where import OPEN                                   # noqa: E402  (makes `import pkg` work)
 from pkg import hot, wire                                # noqa: E402
+
+if not os.environ.get("PKG_SEED"):                        # seed.py imports the stand seed's load.py, which this tree does not hold
+    LOADER = tempfile.TemporaryDirectory()
+    with open(os.path.join(LOADER.name, "load.py"), "w") as f:
+        f.write('"""a loader with the operator\'s id alone: the refusals come before anything else of it"""\nOP = "operator"\n')
+    os.environ["PKG_SEED"] = LOADER.name
 
 ROOT = OPEN                                              # shared/stand/fixtures/ beside installer/
 failures = 0

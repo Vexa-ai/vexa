@@ -1,4 +1,4 @@
-"""python3 pkg/tests/viewwords_test.py · Seeded and ViewWords (Packages' musts 2 and 4): a package seeds a ViewWords into
+"""python3 installer/pkg/tests/viewwords_test.py · Seeded and ViewWords (Packages' musts 2 and 4): a package seeds a ViewWords into
 its own Collection, `on` compiles to the key of a Type a package it uses declares, pkg stamps package and layer (the Shell's merge
 order), and anything but words and the Waits only / not_on is refused at compile."""
 import json, os, sys

@@ -1,4 +1,4 @@
-"""python3 pkg/tests/workers_env_test.py · VEXA_PKG_WORKERS sets how many records pkg reads at once (1..16, else 8)."""
+"""python3 installer/pkg/tests/workers_env_test.py · VEXA_PKG_WORKERS sets how many records pkg reads at once (1..16, else 8)."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import where  # noqa: F401  (makes `import pkg` work)

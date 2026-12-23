@@ -1,4 +1,4 @@
-"""python3 pkg/tests/seeded_owns_test.py · a once-seeded record's owned fields (Seeded owns): a later install that
+"""python3 installer/pkg/tests/seeded_owns_test.py · a once-seeded record's owned fields (Seeded owns): a later install that
 changed them writes them as the package's new default, one version on; nothing else of the record moves, and an unchanged
 default writes nothing. Email's triage practice owns its base."""
 import json, os, sys

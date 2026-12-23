@@ -1,7 +1,7 @@
 """<Seeded>.<field>: a Seeded record's body field read at load where a step needs the same text, so a practiced job's name is
 written once, in its JobPractice's body. Read from the package's own Seeded, from one it imports from another package, and in a
 template's default; refused: a field the body does not hold, a field that is no literal text, a name that is no Seeded.
-python3 pkg/tests/seeded_read_test.py"""
+python3 installer/pkg/tests/seeded_read_test.py"""
 import json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.dirname(os.path.dirname(HERE)), HERE]
 from pkg import load as L

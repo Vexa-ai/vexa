@@ -1,7 +1,7 @@
 """A record key is written once at the top of package.py, NAME = Key("<group key>", "<prefix>"), and called with the key's
 value where a step names the record: NAME(copy(...)) is read as {"key": copy(...), "space": seed("<group key>"),
 "prefix": "<prefix>"}, with "via" and "by" after them when given. load.py expands it before anything else reads the file, so
-what compiles is the dict written out by hand. python3 pkg/tests/key_test.py"""
+what compiles is the dict written out by hand. python3 installer/pkg/tests/key_test.py"""
 import ast, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.dirname(os.path.dirname(HERE)), HERE]
 from pkg import automations as A

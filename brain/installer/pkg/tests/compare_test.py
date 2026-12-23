@@ -1,4 +1,4 @@
-"""python3 pkg/tests/compare_test.py (or python3 -m pytest pkg/tests/compare_test.py) · the empty brain from main against production, record by record"""
+"""python3 installer/pkg/tests/compare_test.py (or python3 -m pytest installer/pkg/tests/compare_test.py) · the empty brain from main against production, record by record"""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import where  # noqa: F401

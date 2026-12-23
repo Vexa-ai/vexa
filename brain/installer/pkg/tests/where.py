@@ -3,7 +3,7 @@
     OPEN       brain/: the core, the installer
     INSTALLER  brain/installer: pkg
     PACKAGES   the packages folder the caller names (PKG_PACKAGES, pkg.corepath.packages_root()): one folder per package, <layer>_<name>
-    SAMPLES    pkg/tests/packages: Sample, the package the tests install on Base and Shell
+    SAMPLES    installer/pkg/tests/packages: Sample, the package the tests install on Base and Shell
 """
 import os, sys
 
