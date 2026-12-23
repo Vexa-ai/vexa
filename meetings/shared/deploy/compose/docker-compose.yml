@@ -1567,54 +1567,6 @@ services:
     # Google and to the HTTPS services a person approved.
     networks: [connections, connections-egress]
     restart: unless-stopped
-  # Transcript signals (profile `signals`): a small company-chosen model listens to live meetings
-  # against the listening brief the meeting's agent wrote and wakes it through the company's flow.
-  # It does nothing until `_global/POLICIES.md` says `transcript_signals: on` and names a
-  # `model_signals`. The model's key lives in the credential broker (`python -m
-  # credential_broker.signals_key put <name>` in that container); SIGNALS_OPENROUTER_API_KEY is read
-  # only with VEXA_ENV=dev. shared/docs/docs/transcript-signals.mdx.
-  signals:
-    profiles: ["signals"]
-    build:
-      context: ../../../../core/signals
-      dockerfile: Dockerfile
-    image: vexaai/vexa-signals:${IMAGE_TAG:-dev}
-    environment:
-      - REDIS_URL=redis://:${REDIS_PASSWORD:-}@redis:6379/0
-      - SIGNALS_AGENT_API_URL=${SIGNALS_AGENT_API_URL:-http://agent-api:8100}
-      - INTERNAL_API_SECRET=${INTERNAL_API_SECRET:-}
-      # The wake goes to flows THROUGH THE GATEWAY'S SERVICE DOOR (/to-flows): the door checks the
-      # internal secret and forwards with the flows key, so flows never receives it.
-      - VEXA_FLOWS_API_URL=http://gateway:8002/to-flows
-      - VEXA_SIGNALS_BROKER_URL=http://credential-broker:8100
-      - VEXA_SIGNALS_BROKER_KEY_FILE=/run/vexa-connections/signals/key
-      # `dev` alone lets SIGNALS_OPENROUTER_API_KEY stand in for the broker; SIGNALS_VEXA_ENV sets it for
-      # signals without changing the stack-wide profile word.
-      - VEXA_ENV=${SIGNALS_VEXA_ENV:-${VEXA_ENV:-}}
-      - SIGNALS_OPENROUTER_API_KEY=${SIGNALS_OPENROUTER_API_KEY:-}
-      # Internal hosts (exact names) and networks (CIDR) the signal model's base_url (_global/POLICIES.md)
-      # may reach — an on-prem model server. Empty: only public addresses. Never loopback or metadata.
-      - VEXA_SIGNALS_MODEL_ALLOW=${VEXA_SIGNALS_MODEL_ALLOW:-}
-    volumes:
-      - connections-signals-key:/run/vexa-connections/signals:ro
-    read_only: true
-    tmpfs: [/tmp]
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8310/health', timeout=3)"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
-    depends_on:
-      connections-keys:
-        condition: service_completed_successfully
-      redis:
-        condition: service_healthy
-    # `vexa` for redis, agent-api, flows-api and the model endpoint; `connections` for the broker.
-    networks: [vexa, connections]
-    restart: unless-stopped
   # ── calls (#1783, ADR-0048 decision 6) — the self-hosted LiveKit media server (Apache-2.0) ──────
   # OFF by default. A session's Call button joins a room here; meeting-api creates the room and its
   # listener (a bot, on `bots`) transcribes each participant's track. Turn it on with:

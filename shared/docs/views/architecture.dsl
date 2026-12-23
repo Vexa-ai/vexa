@@ -112,12 +112,6 @@ system crm  # ADR-0047: the optional CRM — the organisation's stable entities 
   contract crm.v1
   data-asset crm-records [writers: crm-api]
 
-system signals  # transcript signals: a small company-chosen model listens to live sources (a meeting's verified transcript first) against the listening brief the meeting's agent wrote, and wakes the agent through the company's flow; owns the sig:* keys
-  service signals-service
-  contract signals.v1
-  data-asset sig-annotations [writers: signals-service]
-  data-asset signals-state [writers: signals-service]
-
 system brain  # the state core: every record is a node with links and facts in PostgreSQL, under one access model; owns its own schema (brain/core/sql) and schema steps (brain/shared/deploy)
   service brain-api
   service brain-broker
@@ -211,11 +205,7 @@ edges:
   mcp -req-> crm-api  # boot assembly and tool calls: GET /.well-known/mcp-tools.json + /openapi.json, then the crm_*, desktop_* and card_* tools with the caller's own credential; present only where CRM_API_URL is set
   gateway -req-> crm-api  # the edge's /crm/* forward (routes.v1 `forward`): the record page's read, history and review, the desktop's desk/read, desk/arrange, desk/proposal and desk/undo (served while `desktop` is on), and the cards' card/list, card/read, card/create, card/update, card/members and card/membership (served while `desktop_cards` is on), with the caller's own key, present only where CRM_API_URL is set — and, on the service door, the flows tier's POST /internal/references and /internal/cards/offer over the internal tier
   gateway -req-> flows-api  # the service door's inbound leg (/to-flows): the internal-tier callers of flows-api (the signals service's POST /events/signal, a web client's POST /mail/sign-in) present X-Internal-Secret to the door, which forwards the allow-listed calls (FLOWS_INBOUND) with X-Vexa-Service-Key, so flows never receives the internal secret
-  signals-service -read-> redis
-  signals-service -req-> flows-api  # POST /events/signal through the gateway's service door (/to-flows: the door checks X-Internal-Secret and forwards with the flows key, so flows never receives the secret; X-Vexa-Service: signals): one event.v1 meeting.signal per wake, data = the buffer; the company's _global flow decides what a wake does. A publish edge: no flows, no wakes
   crm-api -req-> flows-api  # the crm outbox (python -m crm.outbox --watch, the crm-outbox process of the crm image): POST /events with the CRM's publish key (X-Flows-Publisher-Key, VEXA_FLOWS_CRM_PUBLISH_KEY: the CRM's own facts, no other flows route), one crm.record.changed per revision with its event.v2 envelope signed with the CRM's own Ed25519 key (VEXA_FACT_SEAL_KEY_FILE; flows verifies under its public half); marked delivered only on a 202. A publish edge: no flows, rows stay pending
-  signals-service -req-> credentials-broker
-  signals-service -call-> signal-model  # one call per confirmed line: the line, up to 24 lines before it and the brief's questions; answers a 0..1 score per label, parsed strictly
   meeting-api -call-> customer-webhook  # signed webhook.v1 delivery of meeting lifecycle, recording and transcription-ready events to the customer's registered URL
   brain-api -req-> brain-broker  # brain-api asks the broker to use a held credential for a declared outside call, each call signed with a role assertion (broker.v1, credential-broker.v1)
   brain-pkg -req-> brain-api  # an install is one batch of writes through the API, as the installing identity

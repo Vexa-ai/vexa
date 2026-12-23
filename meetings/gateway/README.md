@@ -23,7 +23,6 @@ ports so the same shipped `create_app` runs in prod and under the conformance ha
 | **calls** | `admin-api` | HTTP `POST /internal/validate`, every 15 s per open socket | the socket's key RE-RESOLVED: a key that no longer resolves closes the socket (`4401`); a changed membership re-derives its workspace status channels |
 | **calls** | `meeting-api` | WS `/bot-accounts/sessions/{session_id}/vnc` (`src/gateway/vnc_relay.py`) | a bot-account sign-in session's live view (ADR-0049): the client's frames relayed verbatim both ways, opened with the same signed identity headers an HTTP forward stamps |
 | **consumes** | `redis` (producers: meeting-api + collector) | sub `tc:meeting:{id}:mutable` · `bm:meeting:{id}:status` · `va:meeting:{id}:chat` | raw transcript / status / chat payloads, forwarded unchanged to the socket |
-| **consumes** | `redis` stream (producer: signals) | read `sig:meeting:{id}` (only for a subscription that named `streams:["signals"]`, for the row the authorize hop granted) | transcript-signal annotations, sent as `meeting.signals` frames |
 | **produces** | clients (dashboard, SDKs) | WS `/ws` (`ws.v1`) | `subscribed`/`unsubscribed`/`pong`/`error` control + type-tagged live data frames |
 | **produces** | clients | HTTP `/bots`, `/meetings`, `/transcripts`, `/recordings`, `/auth/me`, `/health` (`api.v1`) | the frozen public REST surface |
 | **publishes** | log sink | stdout, one JSON line per log | `logevent.v1` envelopes (auth + proxy spans) carrying the `X-Trace-Id` |
@@ -145,7 +144,6 @@ L2 unit / L3 in-process integration: `test_health`, `test_proxy` (fail-closed au
 - ✅ delivered — CORE REST proxy to meeting-api (verbatim body/status, identity-header injection, 502/504 upstream mapping)
 - ✅ delivered — `/auth/me` caller identity + `/health` liveness
 - ✅ delivered — `/ws` multiplex: subscribe-authz, per-meeting redis fan-in, unsubscribe/ping, error vocabulary
-- ✅ delivered — `/ws` transcript signals: `streams:["signals"]` on subscribe follows `sig:meeting:{row}` for the row the authorize hop granted (`meeting.signals` frames); same access, re-authorization and revocation as the transcript
 - ✅ delivered — `logevent.v1` tracing (`TraceMiddleware`, `X-Trace-Id` forwarding) + per-user rate limit
 - ✅ delivered — fastapi-guard edge layer (`edge_guard.py`): per-IP throttle + auto-ban at the edge (REST-scoped; optional `/ws` hook via `GUARD_WS_ENABLED`). Off-by-default for self-hosted (`GUARD_ENABLED=false` on deploy surfaces; code default ON for deployments that set no value). The `/ws` guard is in-memory per-process: it does NOT share ban/rate-limit state with the Redis-backed HTTP `SecurityMiddleware`, and under `uvicorn --workers N>1` each worker keeps an independent WS ban set. With `GUARD_ENABLE_REDIS=false` AND `uvicorn --workers N>1` the HTTP rate-limit buckets and auto-bans are likewise per-process: the effective limit becomes `N × GUARD_RATE_LIMIT_RPM` and bans do not propagate across workers. Default OFF; opt-in via `GUARD_WS_ENABLED=true`.
 - ⬜ planned — user-scoped `/ws` (auto-subscribe to `u:{user_id}:*` on auth)

@@ -25,14 +25,11 @@ flowchart LR
     credentials_broker["credential-broker"]
     credentials_vault["OpenBao (optional)"]
     crm_api["crm-api"]
-    signals_service["signals"]
     brain_api["brain-api"]
     brain_broker["brain-broker"]
     brain_pkg["brain-pkg"]
   end
   transcription["transcription"]
   bot ==>|"audio -> tenant-hosted"| transcription
-  signal_model["signal model"]
-  signals_service ==>|"transcript -> external-saas"| signal_model
   customer_webhook["customer webhook"]
   meeting_api ==>|"metadata -> external-saas"| customer_webhook

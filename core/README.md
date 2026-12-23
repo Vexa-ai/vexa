@@ -8,7 +8,6 @@ The domains around the meeting services: each groups its own code and publishes 
 | [`workspaces/`](workspaces/) | the workspace store an agent works in |
 | [`flows/`](flows/) | reactions to events: the flows API, its worker and the mailbox |
 | [`crm/`](crm/) | the customer records service |
-| [`signals/`](signals/) | live signals read from a transcript |
 | [`account/`](account/) | the routes of the account surface |
 | [`seam/`](seam/) | an offline check of the seam between services |
 

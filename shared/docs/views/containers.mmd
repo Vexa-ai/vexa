@@ -38,9 +38,6 @@ flowchart LR
   subgraph crm["crm"]
     crm_api["crm-api"]
   end
-  subgraph signals["signals"]
-    signals_service["signals"]
-  end
   subgraph brain["brain"]
     brain_api["brain-api"]
     brain_broker["brain-broker"]
@@ -51,7 +48,6 @@ flowchart LR
   claude_plugin["claude-plugin"]
   dashboard["dashboard"]
   credentials_vault["OpenBao (optional)"]
-  signal_model["signal model"]
   customer_webhook["customer webhook"]
   meeting_api -->|"write"| segments_table
   bot -->|"HTTP"| meeting_api
@@ -92,11 +88,7 @@ flowchart LR
   mcp -->|"HTTP"| crm_api
   gateway -->|"HTTP"| crm_api
   gateway -->|"HTTP"| flows_api
-  signals_service -->|"TCP"| redis
-  signals_service -->|"HTTP"| flows_api
   crm_api -->|"HTTP"| flows_api
-  signals_service -->|"HTTP"| credentials_broker
-  signals_service -->|"HTTPS"| signal_model
   meeting_api -->|"HTTPS"| customer_webhook
   brain_api -->|"HTTP"| brain_broker
   brain_pkg -->|"HTTP"| brain_api

@@ -190,8 +190,7 @@ spec:
 ---
 {{- end }}
 {{- end }}
-{{- /* THE GATEWAY'S SERVICE DOOR (8002): the flows tier, and the internal-tier callers of flows-api
-(the signals service) — nobody else. The front-door policy above opens 8000 only. */}}
+{{- /* THE GATEWAY'S SERVICE DOOR (8002): the flows tier and nobody else. The front-door policy above opens 8000 only. */}}
 {{- if and $.Values.gateway.enabled $.Values.flows.enabled }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -216,7 +215,7 @@ spec:
             matchExpressions:
               - key: app.kubernetes.io/component
                 operator: In
-                values: [flows-worker, flows-api, flows-mailbox, signals]
+                values: [flows-worker, flows-api, flows-mailbox]
 ---
 {{- end }}
 {{- /* internal services the chart's own Pods call. admin-api and crm-api admit the components that

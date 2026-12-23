@@ -184,7 +184,7 @@ certs() { # the corporate CA and every certificate it issues; each made once per
 ro_containers() { # the containers the chart itself renders with a read-only root filesystem
   helm template "$NS" "$CHART" -n "$NS" -f "$CHART/values-openshift.yaml" -f "$(bank_values)" \
     --set global.securityContext.deliver=true --set global.imageTag="$IMAGE_TAG" \
-    --set secrets.internalApiSecret=render-only --set "signals.enabled=true" 2>/dev/null \
+    --set secrets.internalApiSecret=render-only 2>/dev/null \
   | python3 -c '
 import sys, yaml
 names = set()

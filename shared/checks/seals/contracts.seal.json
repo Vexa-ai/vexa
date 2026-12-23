@@ -17,7 +17,6 @@
   "core/crm/contracts/crm.v1": "a3d67e058a859670028fed97c353bd1aecae076f4834b8257e220f2ee11fad55",
   "core/flows/contracts/event.v2": "5d2e2a94e39bc954e35123170009c9d193dc4d1c203bff93c79dc402fd8c4177",
   "core/flows/contracts/flows.v1": "2bdc4a8443c6f6f0195043e6d6a53268afacd253dd96ebcf6e8ba5418ddf901a",
-  "core/signals/contracts/signals.v1": "a9de6a55356bca13e60a1c95f8919e18ea6ecc7b335813c2aa98a8e5def66401",
   "meetings/shared/contracts/acts.v1": "ce80f76fe0449338312987d4c27b7b3cdf64cead7292a34718174cfc69ea9ef8",
   "meetings/shared/contracts/api.v1": "07848c7ad3a1e849512754a3cf2465429c6aa05df4a7b25a447c80d7c08c0124",
   "meetings/shared/contracts/bot-hot.v1": "591e768c58c48acfecac00d7d97804b3705b961629a057ab51eba18c7a05d85f",
@@ -48,5 +47,5 @@
   "meetings/shared/contracts/transcription-language.v1": "bd045f0335fce7edb9e993d0ab5f8d20706381d6b2372c1eb81db5f0251933c1",
   "meetings/shared/contracts/transcription.v1": "97efb967bdc04688d9117237dd3dd69f02e7a401a96476ee9265b6b1508b9853",
   "meetings/shared/contracts/webhook.v1": "7d5b9d674544cf8ce7bdeda85b5156907be7c4d3e9be359366cc2ab1665bafba",
-  "meetings/shared/contracts/ws.v1": "bc40735c1695057816841d885b1c7cab66363d34d4e3839b99e3f8c71fa12348"
+  "meetings/shared/contracts/ws.v1": "336606cd613a2710fe2ba864c9ed514ec45518fb3465616890f1110395bbe70c"
 }

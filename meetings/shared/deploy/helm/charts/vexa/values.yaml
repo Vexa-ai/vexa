@@ -766,23 +766,6 @@ crm:
 # Holds the sign-ins saved for meeting bots and uses them without handing a credential over.
 # meeting-api signs as the `bots` role (bot accounts); a NetworkPolicy admits only its callers, and
 # no Pod the runtime spawns ever mounts a key.
-signals:
-  # Transcript signals (shared/docs/docs/transcript-signals.mdx). Off by default; even when enabled it calls
-  # no model until _global/POLICIES.md sets transcript_signals: on and a model_signals. Needs the
-  # credential broker (the signal model's key is a company secret there).
-  # No release publishes a vexa-signals image: to turn it on, build core/signals/Dockerfile, push it
-  # to your registry and set signals.image.repository and signals.image.tag.
-  enabled: false
-  replicaCount: 1               # more are safe: one replica holds each live meeting under a lease
-  image:
-    repository: vexaai/vexa-signals
-    tag: ""                 # empty → the chart's release, v<appVersion> (never a moving tag)
-  # flows-api's address, where wakes go (POST /events/signal). Empty: no flows here, wakes are dropped.
-  flowsApiUrl: ""
-  # Internal hosts (exact names) and networks (CIDR) the signal model's base_url (_global/POLICIES.md)
-  # may reach — an on-prem model server — as VEXA_SIGNALS_MODEL_ALLOW. Empty: public addresses only.
-  modelAllow: ""
-  resources: {}
 credentialBroker:
   enabled: true
   image:

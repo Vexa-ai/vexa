@@ -1597,7 +1597,7 @@ tb "postgres.probes is operator-tunable" '[ "$(startup_budget "$(helm template v
 # Corporate TLS inspection (global.extraCA). Unset renders nothing new; set, every Vexa Deployment and
 # Job writes image bundle + operator PEM into an emptyDir before the app starts and points every
 # runtime's trust env at it, and the runtime hands the same to the Pods it spawns.
-XCA_FULL=(--set flows.enabled=true,crm.enabled=true,crm.orgId=x,dashboard.enabled=true,flows.mail.enabled=true,flows.mail.address=a@b.c,flows.databaseName=flows,migrations.enabled=true,signals.enabled=true)
+XCA_FULL=(--set flows.enabled=true,crm.enabled=true,crm.orgId=x,dashboard.enabled=true,flows.mail.enabled=true,flows.mail.address=a@b.c,flows.databaseName=flows,migrations.enabled=true)
 xca_check() { python3 -c '
 import sys, json, yaml
 mode = sys.argv[1]; docs = [d for d in yaml.safe_load_all(sys.stdin) if d]
@@ -1670,10 +1670,10 @@ SCR_OFF="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --sh
 tb "calls.transcribeSharedScreen=false (a boolean) renders \"false\"" 'grep -A1 "name: CALL_TRANSCRIBE_SHARED_SCREEN$" <<< "$SCR_OFF" | has -F "value: \"false\""'
 # The flows tier's one credential is VEXA_FLOWS_SERVICE_KEY, and it opens only the gateway's service
 # door: a ClusterIP Service on 8002 that exists only with flows on, never a port on the public gateway
-# Service, reachable only from flows-* and signals. Flows holds no admin token and no
+# Service, reachable only from flows-*. Flows holds no admin token and no
 # internal secret.
-DOOR_ON="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true,signals.enabled=true,flows.mail.enabled=true,flows.mail.address=a@b.c,crm.enabled=true,crm.orgId=x)"
-DOOR_OFF="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=false,signals.enabled=true)"
+DOOR_ON="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true,flows.mail.enabled=true,flows.mail.address=a@b.c,crm.enabled=true,crm.orgId=x)"
+DOOR_OFF="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=false)"
 door_check() { python3 -c '
 import sys, yaml
 mode = sys.argv[1]; docs = [d for d in yaml.safe_load_all(sys.stdin) if d]
@@ -1705,7 +1705,7 @@ if check == "service":
     assert 8002 not in [p["port"] for p in pub["spec"]["ports"]], pub["spec"]["ports"]
     assert 8002 in gw_ports and gw_env["VEXA_FLOWS_SERVICE_KEY"]["valueFrom"]["secretKeyRef"]["key"] == "VEXA_FLOWS_SERVICE_KEY"
 elif check == "netpol":
-    assert comps(np) == {"flows-api", "flows-worker", "flows-mailbox", "signals"}, comps(np)
+    assert comps(np) == {"flows-api", "flows-worker", "flows-mailbox"}, comps(np)
     assert [p["port"] for i in np["spec"]["ingress"] for p in i.get("ports", [])] == [8002], np["spec"]["ingress"]
 elif check == "flows":
     seen = 0
@@ -1721,15 +1721,11 @@ elif check == "flows":
             assert env[k]["value"] == "http://vexa-vexa-gateway-door:8002" + v, (name, k, env[k])
         seen += 1
     assert seen == 3
-elif check == "signals":
-    sg = {e["name"]: e for e in by[("Deployment", "vexa-vexa-signals")]["spec"]["template"]["spec"]["containers"][0].get("env", [])}
-    assert sg["VEXA_FLOWS_API_URL"]["value"] == "http://vexa-vexa-gateway-door:8002/to-flows", sg["VEXA_FLOWS_API_URL"]
 print("ok")
 ' "$@"; }
 tb "flows door: gateway-door is a ClusterIP Service on 8002 only, the public gateway Service has no 8002, the gateway serves it with the flows key" 'door_check on service <<< "$DOOR_ON" >/dev/null'
-tb "flows door: gateway-door-ingress admits exactly flows-api, flows-worker, flows-mailbox, signals on 8002" 'door_check on netpol <<< "$DOOR_ON" >/dev/null'
+tb "flows door: gateway-door-ingress admits exactly flows-api, flows-worker, flows-mailbox on 8002" 'door_check on netpol <<< "$DOOR_ON" >/dev/null'
 tb "flows door: every flows container sources VEXA_FLOWS_SERVICE_KEY, reaches identity/meetings/crm through the door, and holds no ADMIN_API_TOKEN or INTERNAL_API_SECRET" 'door_check on flows <<< "$DOOR_ON" >/dev/null'
-tb "flows door: signals hands its facts to flows through the door's /to-flows" 'door_check on signals <<< "$DOOR_ON" >/dev/null'
 tb "flows off (negative control): no door Service, no door NetworkPolicy, and the gateway holds no flows key and no 8002 port" 'door_check off <<< "$DOOR_OFF" >/dev/null'
 FSK_RE='^  VEXA_FLOWS_SERVICE_KEY: "[A-Za-z0-9]{32,}"$'
 tb "the chart's Secret renders a generated VEXA_FLOWS_SERVICE_KEY" '[ "$(grep -cE "$FSK_RE" <<< "$DOOR_ON")" -eq 1 ]'
@@ -1991,7 +1987,7 @@ tb "runtime: the OpenShift profile renders no runtime securityContext" \
 # P24 / K5: every Pod the chart renders, with every optional component on, runs under a seccomp
 # profile (RuntimeDefault, or the bots' Localhost one), as Pod Security `restricted` requires; the
 # third-party datastores take the profile and nothing else; OpenShift (deliver: false) renders none.
-ALL_ON=(-f "$CHART/values-test.yaml" --set crm.enabled=true --set crm.orgId=org1 --set signals.enabled=true
+ALL_ON=(-f "$CHART/values-test.yaml" --set crm.enabled=true --set crm.orgId=org1
   --set dashboard.enabled=true --set livekit.enabled=true --set livekit.url=wss://calls.example
   --set migrations.enabled=true --set pgbouncer.enabled=true --set flows.enabled=true --set flows.mail.enabled=true)
 seccomp_check() { python3 -c '
@@ -2089,7 +2085,7 @@ tb "N3 (control): networkPolicy.controlPlane.anyAddress=true renders the open ru
 # fullnameOverride=vexa names the admin-api Service vexa-admin-api, and Kubernetes' service-link env
 # would hand every Pod VEXA_ADMIN_API_PORT=tcp://… — the services' own VEXA_* settings. No Pod gets them.
 SL="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set fullnameOverride=vexa "${CRM[@]}" \
-  --set flows.enabled=true --set signals.enabled=true --set livekit.enabled=true --set livekit.url=wss://calls.example --set dashboard.enabled=true \
+  --set flows.enabled=true --set livekit.enabled=true --set livekit.url=wss://calls.example --set dashboard.enabled=true \
   --set migrations.enabled=true --set migrations.image.repository=vexaai/vexa-admin-api)"
 tb "no Pod template takes service-link env (enableServiceLinks: false on every workload)" \
   'python3 -c "import sys,yaml; w=[d for d in yaml.safe_load_all(sys.stdin) if d and d[\"kind\"] in (\"Deployment\",\"StatefulSet\",\"DaemonSet\",\"Job\")]; bad=[d[\"metadata\"][\"name\"] for d in w if d[\"spec\"][\"template\"][\"spec\"].get(\"enableServiceLinks\") is not False]; print(len(w), bad); sys.exit(1 if bad or len(w) < 15 else 0)" <<< "$SL" >/dev/null'

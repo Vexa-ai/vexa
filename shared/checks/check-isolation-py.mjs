@@ -40,7 +40,7 @@ const skippable = (n) => n.startsWith(".") || SKIP.has(n);
 // were the only Python in `core/` that gate:isolation-py, gate:graph-py and gate:test-isolation had
 // never read — the domain whose own README states the strictest boundary rule in the tree ("the
 // engine imports stdlib only at module scope") was the one nothing checked.
-const ROOTS = ["meetings", "core/flows", "core/signals"];
+const ROOTS = ["meetings", "core/flows"];
 
 // ── allowed cross-package edges ───────────────────────────────────────────────────────────────
 // importer-module → set of sibling modules it MAY import (src→src). Each edge carries a reason so

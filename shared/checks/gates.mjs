@@ -1332,15 +1332,6 @@ const CONFIG_ADOPTED = [
     compose: "credential-broker", helm: ["deployment-credential-broker.yaml"], lite: null,
   },
   {
-    // Transcript signals: adopted the day it entered the tree. lite is null: Lite carries no
-    // credential broker, and the signal model's key lives only there.
-    service: "signals",
-    decl: "core/signals/src/meeting_signals/config.v1.json",
-    preflight: "core/signals/src/meeting_signals/config_preflight.py",
-    scan: ["core/signals/src"],
-    compose: "signals", helm: ["deployment-signals.yaml"], lite: null,
-  },
-  {
     // THE DASHBOARD, ADOPTED BY FAMILY. It is TypeScript, so there is no vendored Python preflight to
     // compare and its reads are scanned as `process.env.KEY`. Checks 4 and 5 hold the key families
     // named in `families`: the sign-in mail, the Microsoft provider and who may register. Widening the

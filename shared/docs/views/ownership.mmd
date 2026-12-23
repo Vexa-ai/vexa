@@ -22,8 +22,6 @@ flowchart LR
   acl_bots_index[("vexa:acl:bots (redis hash)")]
   meeting_bundle_file[("meeting bundle (portable file)")]
   crm_records[("crm_* tables")]
-  sig_annotations[("sig:meeting:{row} | sig:chat:{session} (streams)")]
-  signals_state[("sig:state|seen|lease|live:*")]
   brain_records[("brain records")]
   bot -->|write| segments_stream
   bot -->|write| tc_mutable

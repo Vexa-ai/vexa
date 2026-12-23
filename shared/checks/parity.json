@@ -147,9 +147,6 @@
         },
         {
           "path": "core/flows/src/flows_sensors/broker_assertion.py"
-        },
-        {
-          "path": "core/signals/src/meeting_signals/broker_assertion.py"
         }
       ]
     },
@@ -217,7 +214,7 @@
       "enforced": true,
       "canonical": "meetings/shared/contracts/outbound-url.v1/ssrf.py",
       "how_to_agree": "edit the canonical copy in the contract directory and copy it VERBATIM over every other site",
-      "why": "Several services fetch user- or admin-supplied URLs (meeting-api's webhook guard, identity's checks, the credential broker, the signal model endpoint), in separately-built images that may not import each other (P2). Copies that read a different subset of address notations let one of them reach a private address, so the module is vendored and byte-compared (ADR-0044); its canonical copy lives with the rule, in outbound-url.v1.",
+      "why": "Several services fetch user- or admin-supplied URLs (meeting-api's webhook guard, identity's checks and the credential broker), in separately-built images that may not import each other (P2). Copies that read a different subset of address notations let one of them reach a private address, so the module is vendored and byte-compared (ADR-0044); its canonical copy lives with the rule, in outbound-url.v1.",
       "sites": [
         {
           "path": "meetings/shared/contracts/outbound-url.v1/ssrf.py"
@@ -230,9 +227,6 @@
         },
         {
           "path": "meetings/credential-broker/src/credential_broker/ssrf.py"
-        },
-        {
-          "path": "core/signals/src/meeting_signals/ssrf.py"
         }
       ]
     },

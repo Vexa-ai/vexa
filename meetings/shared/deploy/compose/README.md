@@ -58,9 +58,7 @@ this file by `gate:config-contract`.
 Flows holds no `INTERNAL_API_SECRET` and no `ADMIN_TOKEN`. Its one credential,
 `VEXA_FLOWS_SERVICE_KEY` (the gateway holds the same value), opens the gateway's **service door**
 on port 8002 of the compose network — never published. The door forwards only the calls on the
-flows allow-list (`meetings/gateway/src/gateway/service_door.py`) and refuses the rest;
-the signals service reaches flows-api through the same door (`/to-flows`), so flows
-never receives the internal secret.
+flows allow-list (`meetings/gateway/src/gateway/service_door.py`) and refuses the rest.
 
 **First run.** `make up` creates the account `self-host@vexa.ai` and prints its API key.
 `make signin-link` prints a dashboard sign-in link for it, valid for 15 minutes;
