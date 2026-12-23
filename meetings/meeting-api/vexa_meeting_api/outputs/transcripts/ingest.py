@@ -20,10 +20,17 @@ from vexa_meeting_api.outputs.transcripts.ports import RedisBus, TranscriptStore
 Handler = Callable[[TranscriptStore, RedisBus, dict], Awaitable[int]]
 
 
-async def ingest(store: TranscriptStore, redis: RedisBus, message: dict) -> int:
+async def ingest(store: TranscriptStore, redis: RedisBus, message: dict, *,
+                 written_at: Optional[datetime] = None) -> int:
     """Process one stream message (``{"payload": "<json>"}``). Returns how many segments were
-    stored. A malformed message, or one of a kind that has no handler, stores nothing."""
+    stored. A malformed message, or one of a kind that has no handler, stores nothing. A store that
+    does not answer raises.
+
+    ``written_at``, for a message that is taken again: when the bot wrote it. Only what is still news
+    since then is taken in (``_still_news``)."""
     data = _decode_payload(message)
+    if data is not None and written_at is not None:
+        data = await _still_news(store, data, written_at)
     if data is None:
         return 0
     kind = data.get("type", "transcription")
@@ -266,6 +273,31 @@ async def _live_rows(store: TranscriptStore, meeting_id: int) -> Optional[dict]:
         _log_publish_failure(meeting_id, e)
         return None
     return rows if isinstance(rows, dict) else None
+
+
+async def _still_news(store: TranscriptStore, data: dict, written_at: datetime) -> Optional[dict]:
+    """A message taken again, without what the meeting has moved past, or ``None``.
+
+    Newer messages may have been stored while this one waited. A finished segment stays out when it
+    was stored or withdrawn after this message was written. A draft always stays out: it was a line
+    being spoken, its finished form may carry another id, and both would show the words twice. A
+    withdrawal leaves alone a segment stored finished after it. A progress report describes a moment
+    that is over."""
+    kind = data.get("type", "transcription")
+    if kind == "transcription_progress":
+        return None
+    meeting_id, segments = _meeting_id(data), data.get("segments")
+    withdrawn = data.get("segment_ids")
+    if kind == "transcript_retract" and meeting_id is not None and isinstance(withdrawn, list):
+        ids = [str(i) for i in withdrawn if i]
+        known = await store.changed_after(meeting_id, ids, written_at)
+        return {**data, "segment_ids": [i for i in ids if i not in known]}
+    if kind not in ("transcription", "transcript") or meeting_id is None or not isinstance(segments, list):
+        return data
+    finished = [s for s in segments
+                if isinstance(s, dict) and s.get("segment_id") and (s.get("completed") or is_chat(s))]
+    known = await store.changed_after(meeting_id, [str(s["segment_id"]) for s in finished], written_at)
+    return {**data, "segments": [s for s in finished if str(s["segment_id"]) not in known]}
 
 
 async def _native_identity(store: TranscriptStore, meeting_id: int,

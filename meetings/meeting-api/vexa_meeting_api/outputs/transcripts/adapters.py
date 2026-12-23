@@ -25,7 +25,7 @@ from typing import Optional
 
 from vexa_meeting_api.meeting.sharing import access_list as share_access
 from vexa_meeting_api.meeting.sharing.grant import build_share_grant, secret_hash, validate_transcript_grant
-from vexa_meeting_api.outputs.transcripts.cursor import RETRACTED_TTL_SEC, changed_since, iso, retracted_key
+from vexa_meeting_api.outputs.transcripts.cursor import RETRACTED_TTL_SEC, changed_after, changed_since, iso, retracted_key
 from vexa_meeting_api.outputs.transcripts.ports import ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, RedisBus, TranscriptStore, deletion_stamp
 from vexa_meeting_api.outputs.transcripts.segment_time import EPOCH_THRESHOLD_S, in_time_order
 
@@ -63,6 +63,10 @@ def _owned(Meeting, user_id):
 def _deletable(Meeting, user_id, account: bool):
     """The SQL of ``share_access.deletable``."""
     return Meeting.user_id == user_id if account else _owned(Meeting, user_id)
+
+
+def _text(v):
+    return v.decode() if isinstance(v, bytes) else v
 
 
 def _now() -> datetime:
@@ -1150,6 +1154,24 @@ class SqlAlchemyTranscriptStore:
             pipe.hset(hash_key, segment["segment_id"], json.dumps(segment))
             pipe.expire(hash_key, ttl)
             await pipe.execute()
+
+    async def changed_after(self, meeting_id, segment_ids, moment) -> "set[str]":
+        if not segment_ids:
+            return set()
+        withdrawn = await self._redis.hgetall(retracted_key(meeting_id)) if self._redis is not None else {}
+        withdrawn = {_text(k): _text(v) for k, v in (withdrawn or {}).items()}
+        found = changed_after(await self.live_rows(meeting_id), withdrawn, segment_ids, moment)
+        from sqlalchemy import select
+
+        from vexa_meeting_api.outputs.transcripts.models import Transcription
+
+        # created_at is when the row was last written, in UTC without a zone.
+        async with self._session_factory() as db:
+            stored = (await db.execute(select(Transcription.segment_id).where(
+                Transcription.meeting_id == int(meeting_id), Transcription.segment_id.in_(segment_ids),
+                Transcription.created_at > moment.astimezone(timezone.utc).replace(tzinfo=None),
+            ))).scalars().all()
+        return found | set(stored)
 
     async def live_rows(self, meeting_id) -> dict:
         """The live tail (one HGETALL of ``meeting:{id}:segments``), JSON-decoded."""
@@ -2271,6 +2293,12 @@ class RedisStreamBus:
                 return []
             raise
         return _decode_claimed(resp)
+
+    async def times_delivered(self, *, group, stream, message_id) -> int:
+        """XPENDING for the one entry: Redis counts each time it hands an entry out."""
+        waiting = await self._client.xpending_range(
+            name=stream, groupname=group, min=message_id, max=message_id, count=1)
+        return int(waiting[0]["times_delivered"]) if waiting else 0
 
     async def list_consumers(self, *, group, stream):
         """#660: XINFO CONSUMERS → ``[{"name", "pending", "idle"}, ...]`` (idle in ms), the seam the

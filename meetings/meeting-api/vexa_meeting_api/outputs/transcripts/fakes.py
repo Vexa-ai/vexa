@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from vexa_meeting_api.meeting.sharing import access_list as share_access
-from vexa_meeting_api.outputs.transcripts.cursor import changed_since, iso, parse_instant
+from vexa_meeting_api.outputs.transcripts.cursor import changed_after, changed_since, iso, parse_instant
 from vexa_meeting_api.outputs.transcripts.ports import ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, deletion_stamp
 from vexa_meeting_api.outputs.transcripts.segment_time import in_time_order
 
@@ -1023,6 +1023,10 @@ class InMemoryTranscriptStore:
             return
         self._row_or_placeholder(meeting_id)["segments"][segment["segment_id"]] = segment
 
+    async def changed_after(self, meeting_id, segment_ids, moment) -> "set[str]":
+        rows = {**self._row_or_placeholder(meeting_id)["segments"], **await self.live_rows(meeting_id)}
+        return changed_after(rows, self._retracted.get(int(meeting_id), {}), segment_ids, moment)
+
     async def live_rows(self, meeting_id) -> dict:
         """The live tail — HGETALL of the redis hash in prod-topology mode, else the row's dict."""
         if self._redis is not None:
@@ -1266,6 +1270,12 @@ class FakeRedisBus:
             min_idle_time=min_idle_ms, start_id="0-0", count=count,
         )
         return _decode_claimed(resp)
+
+    async def times_delivered(self, *, group, stream, message_id) -> int:
+        """XPENDING for the one entry: Redis counts each time it hands an entry out."""
+        waiting = await self._client.xpending_range(
+            name=stream, groupname=group, min=message_id, max=message_id, count=1)
+        return int(waiting[0]["times_delivered"]) if waiting else 0
 
     async def list_consumers(self, *, group, stream):
         """#660: mirror of ``RedisStreamBus.list_consumers`` over ``fakeredis.aioredis`` (which

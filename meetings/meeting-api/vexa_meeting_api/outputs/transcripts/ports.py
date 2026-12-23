@@ -345,6 +345,11 @@ class TranscriptStore(Protocol):
         persistence)."""
         ...
 
+    async def changed_after(self, meeting_id: int, segment_ids: list[str], moment: datetime) -> set[str]:
+        """Which of these segments were stored finished, or withdrawn, after ``moment``. Ingest asks
+        it before it takes in a message that waited, so an old version never replaces a newer one."""
+        ...
+
     async def live_rows(self, meeting_id: int) -> dict:
         """OPTIONAL: the live tail, ``{segment_id: row}`` from the ``meeting:{id}:segments`` hash
         (rows the db-writer has not flushed yet). Ingest reads it to publish a speaker's COMPLETE open-draft
@@ -652,6 +657,10 @@ class RedisBus(Protocol):
         replica's orphaned batch is otherwise never re-delivered; this is the seam a surviving
         replica uses to pick it up. One bounded call per tick (XAUTOCLAIM returns a continuation
         cursor; the next tick continues) — never loops-to-exhaustion inside one call."""
+        ...
+
+    async def times_delivered(self, *, group: str, stream: str, message_id: str) -> int:
+        """How many times an unacknowledged entry was handed out; 0 when it is not waiting."""
         ...
 
     async def list_consumers(

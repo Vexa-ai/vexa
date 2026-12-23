@@ -38,6 +38,21 @@ async def test_since_reads_only_rows_flushed_after_it():
         await engine.dispose()
 
 
+async def test_a_message_that_waited_is_told_which_segments_were_stored_since():
+    engine, sf, _, store = await _store()
+    try:
+        mine, other = await _seed(sf, [(ME, "active", "mine-late", {}), (ME, "active", "other-late", {})])
+        seg = {"start": 1.0, "end": 2.0, "text": "words", "segment_id": "s1"}
+        await store.upsert_segments(mine, [seg])
+        now = datetime.now(timezone.utc)
+        assert await store.changed_after(mine, ["s1", "s2"], now - timedelta(minutes=5)) == {"s1"}
+        assert await store.changed_after(mine, ["s1"], now + timedelta(minutes=5)) == set()
+        assert await store.changed_after(other, ["s1"], now - timedelta(minutes=5)) == set()
+        assert await store.changed_after(mine, [], now) == set()
+    finally:
+        await engine.dispose()
+
+
 async def test_the_ending_counts_and_the_changed_later_list():
     engine, sf, _, store = await _store()
     try:

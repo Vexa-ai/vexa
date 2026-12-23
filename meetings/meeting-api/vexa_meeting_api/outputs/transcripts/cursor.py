@@ -73,3 +73,15 @@ class Cursor:
         doc["resynced"] = self.since is None
         doc["retracted_segment_ids"] = [] if self.since is None else sorted(
             sid for sid, at in retracted.items() if sid not in present and changed_since(at, self.since))
+
+
+def changed_after(live: dict, withdrawn: dict, segment_ids: list, moment: datetime) -> set:
+    """The ids whose finished form entered the live rows, or that were withdrawn, after ``moment``."""
+    def later(stamp) -> bool:
+        try:
+            return datetime.fromisoformat(stamp) > moment
+        except (TypeError, ValueError):
+            return False
+
+    return {i for i in segment_ids
+            if later(withdrawn.get(i)) or (live.get(i, {}).get("completed") and later(live[i].get("updated_at")))}
