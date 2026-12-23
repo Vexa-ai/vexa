@@ -693,6 +693,13 @@
       ]
     },
     {
+      "key": "VEXA_BOT_FAILURE_LOGS",
+      "class": "defaulted",
+      "default": "(unset \u2014 off)",
+      "description": "1 or true: a meeting bot that fails sends its last console lines (at most 50 KiB, link secrets and its own credentials masked) with its terminal callback, kept at meeting.data.bot_logs; the lines can name what the meeting page showed. Forwarded to spawned bots",
+      "targets": []
+    },
+    {
       "key": "BOT_STT_CONFIDENCE_FILTER",
       "class": "defaulted",
       "default": "(unset — the always-on low-confidence rule only)",

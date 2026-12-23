@@ -68,6 +68,10 @@ export interface OrchestratorDeps {
    *  Consulted on a failed join (not admitted, or the join threw) before the terminal report.
    *  MUST NOT throw and must settle quickly — it delays the terminal by at most its own bound. */
   failureScreenshot?: () => Promise<string | undefined>;
+  /** Optional — the bot's own recent console lines, read once when a `failed` terminal is built and
+   *  attached as lifecycle.v1 `bot_logs`. FAILURE ONLY: a clean `completed` carries no tail.
+   *  Returns `undefined`/`[]` when there is nothing to carry. MUST NOT throw. */
+  logTail?: () => string[] | undefined;
   /** Producer clock for lifecycle facts. Injected by tests; each logical event is stamped once
    *  before the lifecycle adapter performs any HTTP retry. */
   now?: () => string;
@@ -223,6 +227,15 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps) {
   let lobbyReported = false;
   const eventTime = (): string => deps.now?.() ?? new Date().toISOString();
 
+  /** The console tail to attach to a FAILED terminal, or `{}` when there is none. Never throws — a
+   *  diagnostic must not be able to change how the meeting ended. */
+  const failureLogs = (): { bot_logs?: string[] } => {
+    try {
+      const t = deps.logTail?.();
+      return Array.isArray(t) && t.length > 0 ? { bot_logs: t } : {};
+    } catch { return {}; }
+  };
+
   const emit = async (status: BotStatus, extra: Partial<LifecycleEvent> = {}): Promise<void> => {
     if (status !== cur && !canTransition(cur, status)) {
       throw new Error(`lifecycle.v1: illegal transition ${cur} → ${status}`);
@@ -242,6 +255,7 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps) {
       timestamp: extra.timestamp ?? eventTime(),
       ...extra,
       ...(degraded ?? {}),
+      ...(status === 'failed' ? failureLogs() : {}),
     }));
   };
 
@@ -319,6 +333,7 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps) {
           // was down. `control_plane_unreachable` is a navigation marker, so this classifies
           // `navigation_failure` → `system_fault` and lands in the gate metric where it belongs.
           ...joinEvidenceFor('error', 'requested', { reachedLobby: false }, unreachableDetail),
+          ...failureLogs(),
         }).catch(() => { /* the channel that would carry this is the one that is down */ });
         return { exitCode: CONTROL_PLANE_UNREACHABLE_EXIT, status: 'failed', completionReason: 'join_failure' };
       }

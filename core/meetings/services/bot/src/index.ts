@@ -46,6 +46,7 @@ import { uploadSignalTapes } from './signal-upload.js';
 import { uploadJoinFailureScreenshot } from './join-screenshot.js';
 import { describeGaps, mergeDegraded, transcriptGapsReport } from './transcript-gaps.js';
 import { createSttFaultReporter } from './stt-faults.js';
+import { failureLogsEnabled, startBotLogRing } from './log-ring.js';
 import { withNavigationRefusal } from './meeting-navigation.js';
 import { launchBrowser, startCaptureBridge, startRecording, restartMixedCapture, createSpeakController, createChatSender, type BrowserSession } from './capture-bridge.js';
 import { createActDispatch } from './act-dispatch.js';
@@ -184,6 +185,12 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
 
   // ── build the LIVE transports → the pure orchestrator ──
   const meetingId = meetingChannelId(inv);
+
+  // The bot's own commentary, kept in memory so a FAILED terminal can carry it out. Started before
+  // the transports and the browser, because the lines that explain a failed join come first.
+  const logRing = failureLogsEnabled(env)
+    ? startBotLogRing({ secrets: [inv.passcode, inv.token, inv.transcriptionServiceToken, inv.s3AccessKey, inv.s3SecretKey] })
+    : undefined;
 
   // lifecycle.v1: HTTP POST to meeting-api when a callback URL is configured; console-only for
   // self-host (no callback). The HTTP sink retries/backs off and never throws out of emit.
@@ -522,6 +529,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
     }),
     // What degraded the meeting, on the terminal event: the STT faults AND every stretch of audio a
     // lane will never transcribe (prod-cutover R4: a loss is a recorded gap, never silent).
+    logTail: () => logRing?.tail(),
     degraded: () => {
       const ranges = botPipeline?.missingRanges?.() ?? [];
       const line = describeGaps(ranges);
@@ -575,6 +583,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
     // no diagnostic. The log tap is released first so the snapshot's own line lands in the file.
     await snapshot?.writeSnapshot().catch(() => { /* best-effort */ });
     botLog?.stop();
+    logRing?.stop();   // last of the two taps: each wraps the method it found, so restore is LIFO
     // O-TEL-1: ship the tape AFTER close() (the file is flushed and finalized there) and BEFORE the
     // process exits, because the container's disk dies with it. Best-effort by construction —
     // uploadSignalTapes never throws and never rejects, so nothing here can revise the exit code the

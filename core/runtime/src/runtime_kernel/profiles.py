@@ -439,6 +439,8 @@ def default_registry() -> ProfileRegistry:
             "VEXA_GOOGLE_JOIN_MAX_KNOCKS",
             "VEXA_GOOGLE_REKNOCK_BACKOFF_MS",
             "VEXA_GOOGLE_REKNOCK_WIPE",
+            # A failed bot's last console lines on its terminal callback (bot log-ring.ts).
+            "VEXA_BOT_FAILURE_LOGS",
         )
         if os.environ.get(key, "").strip()
     }
