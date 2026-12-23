@@ -10,7 +10,7 @@ Build `@vexa/join`, then run `node meetings/bot/side_processes/native-meeting/pr
 
 `bot.mjs` is the worker entry of an operator's private bot image, chosen there with `BOT_WORKER_ENTRY`;
 no stock entry starts it. It runs the bot's own `main` with `backend.mjs` injected for Zoom, through the
-seam in `src/meeting-backend.ts`. `backend.mjs` is a `JoinDriver` over `@vexa/join/node` plus a capture
+seam in `src/wiring/meeting-backend.ts`. `backend.mjs` is a `JoinDriver` over `@vexa/join/node` plus a capture
 over `@vexa/zoom-sdk-capture`; the lane, STT, transcript and lifecycle sinks, silence window and stop
 are the bot's. `credentials.mjs` reads the operator's app credentials and signs the JWT; the subprocess
 gets only the JWT. `speaker_key` is the native participant id, as in the audio pipeline below.
