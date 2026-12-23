@@ -23,9 +23,9 @@ existing value is kept.
   membership in a second org.
 - An individual account's home org is its own org of one, `p-<id>`, kind `personal`. Deleting the
   account deletes that org; a company org is never deleted with an account.
-- agent-api resolves every policy read through the org (`control_plane/orgs.py`): the default org's
-  `policy_source` is `_global`, so `system_mounts.global_root` answers exactly what it did before.
-  A workspace's org is the `org` on its record, else the default org; no workspace file is rewritten.
+- The default org's `policy_source` is `_global`, so a reader that resolves its policy through the org
+  gets exactly what it got before. A workspace's org is the `org` on its record, else the default org;
+  no workspace file is rewritten.
 
 ## Why it is safe on a live database
 

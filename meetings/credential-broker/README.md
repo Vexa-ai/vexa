@@ -10,7 +10,7 @@ a bot's saved sign-in), never a stored credential it has no role for. Decision r
 
 In this tree one service calls it: meeting-api, for saved bot accounts. The `agent`, `human`, `git`,
 `sensors` and `signals` roles are part of the contract and have no caller here; a deployment that
-brings its own assistant or panel signs with their keys.
+brings its own assistant, panel or flows engine signs with their keys.
 
 A separate service rather than a meeting-api module (P10) because its force is trust isolation: the
 human key — the authority to consent and store — must live in no process an automated caller can
@@ -29,8 +29,9 @@ reach.
 | stores | its state volume, or an operator's OpenBao | `store.py` | encrypted credential versions |
 | reads once | a retired `<workspaces>/.secrets/` directory (operator-run) | `import_git_legacy.py` | Git credentials older releases kept there, moved into `git/<name>` |
 
-The broker is reachable only from meeting-api: compose puts it on a network nothing
-else joins, and the chart ships a NetworkPolicy.
+Who can open a connection to the broker: on Compose meeting-api alone, over a network nothing else
+joins. On Helm, by its NetworkPolicy, meeting-api when bot accounts are on, and the Pods of a flows
+engine you run when `flows.apiUrl` and `networkPolicy.flows.peers` name it; with neither, nothing.
 
 Two probes answer without an assertion: `GET /health` is liveness (the process answers; it stays
 ok while the store is down, since a restart does not bring a store back) and `GET /ready` is

@@ -19,7 +19,7 @@ import pytest
 from credential_broker import faults, secret_service
 
 ENDPOINT = "https://chat.service.test/api/v10/users/@me"
-AGENT_BUDGET_S = 25.0  # control_plane.routers.connections.BROKER_BUDGET_S
+AGENT_BUDGET_S = 25.0  # how long a caller with the agent role waits for an answer
 
 
 def _custom(signed, connection, ready, label, endpoint=ENDPOINT):
