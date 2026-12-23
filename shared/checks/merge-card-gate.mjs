@@ -86,7 +86,7 @@ const RUNTIME_PREFIXES = ["core/", "meetings/", "brain/", "libs/"];
 const NOT_RUNTIME = [
   "meetings/clients/dashboard/", "meetings/clients/transcript-rendering/", "meetings/clients/extension/", "meetings/clients/python/",
   "meetings/transcription/deploy/", "meetings/shared/deploy/helm/", "meetings/shared/deploy/storage/",
-  "meetings/shared/deploy/bank-profile/", "meetings/shared/deploy/bin/",
+  "meetings/shared/deploy/bank-profile/",
 ];
 const RUNTIME_FILES = ["package.json", "pnpm-lock.yaml"];
 

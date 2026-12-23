@@ -137,7 +137,6 @@ For every adopted service (meeting-api · runtime · agent-api — the three pla
 |---|---|---|
 | meeting-api | `meetings/meeting-api/src/meeting_api/config.v1.json` | `__main__._require_config` → `preflight()` |
 | runtime | `meetings/runtime/src/runtime_kernel/config.v1.json` | `__main__.build_production_app` → `preflight()` |
-| agent-api | `core/agent/control_plane/config.v1.json` | `api._build_production_app` → `preflight()` |
 
 | dashboard (by family) | `meetings/clients/dashboard/config.v1.json` | none — TypeScript; reads scanned as `process.env.KEY` |
 

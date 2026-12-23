@@ -75,7 +75,7 @@ already live here.
 | consumes | end users / dashboard | HTTP `X-API-Key` (user tier) / `X-Admin-API-Key` (admin tier) | self-serve token use; user/token CRUD |
 | produces | any guarded read path | `identity.v1` `AccessDecision` (`canAccess` port) | allow/deny verdict + stable `reason` for `meeting_transcript \| recording \| ws_subscribe` |
 | produces | workers needing credentials | `src/identity_core/secrets.py` `SecretsPort` (P15) | a scoped credential whose raw value never hits repr/logs/audit |
-| produces | `core/agent`, `meetings/runtime` consumers | `identity.v1` `ScopedToken` value object | validated subject + scopes + expiry — the identity that travels in a worker's `env` |
+| produces | `meetings/runtime` consumers | `identity.v1` `ScopedToken` value object | validated subject + scopes + expiry — the identity that travels in a worker's `env` |
 
 ### Contracts
 **Owns**, each sealed in the root `shared/checks/seals/contracts.seal.json`, with goldens beside the schema:

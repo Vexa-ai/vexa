@@ -1,15 +1,15 @@
 {
   "contract": "mcp.tools.v1",
-  "domain": "agent",
+  "domain": "meetings",
   "source": "oss",
-  "owner": "core/agent",
-  "base_url_env": "AGENT_API_URL",
+  "owner": "core/meetings",
+  "base_url_env": "MEETING_API_URL",
   "served_at": "/.well-known/mcp-tools.json",
   "depends_on": [
     "identity"
   ],
   "forward": {
-    "edge_prefix": "/agent/",
+    "edge_prefix": "/meetings/",
     "upstream_prefix": "/api/"
   },
   "tools": [
@@ -19,7 +19,7 @@
       "auth": "subject",
       "requires": [
         "identity",
-        "agent"
+        "meetings"
       ],
       "route": {
         "method": "GET",
@@ -36,7 +36,7 @@
       "auth": "subject",
       "requires": [
         "identity",
-        "agent"
+        "meetings"
       ],
       "route": {
         "method": "GET",
@@ -52,7 +52,7 @@
       "auth": "subject",
       "requires": [
         "identity",
-        "agent"
+        "meetings"
       ],
       "route": {
         "method": "GET",

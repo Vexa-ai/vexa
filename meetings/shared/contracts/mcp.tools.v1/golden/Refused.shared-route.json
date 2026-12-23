@@ -2,12 +2,12 @@
   "why": "one route, one name: a second name declares alias_of the first",
   "manifest": {
     "contract": "mcp.tools.v1",
-    "domain": "agent",
+    "domain": "meetings",
     "source": "oss",
     "depends_on": [
       "identity"
     ],
-    "base_url_env": "AGENT_API_URL",
+    "base_url_env": "MEETING_API_URL",
     "tools": [
       {
         "name": "a",
@@ -15,7 +15,7 @@
         "auth": "subject",
         "requires": [
           "identity",
-          "agent"
+          "meetings"
         ],
         "route": {
           "method": "GET",
@@ -28,7 +28,7 @@
         "auth": "subject",
         "requires": [
           "identity",
-          "agent"
+          "meetings"
         ],
         "route": {
           "method": "GET",

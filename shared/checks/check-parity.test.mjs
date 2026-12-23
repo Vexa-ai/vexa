@@ -336,18 +336,6 @@ test("the seed's unwritten marker: every seed file and flows' copy must match co
   } finally { rmSync(clean, { recursive: true, force: true }); rmSync(drifted, { recursive: true, force: true }); }
 });
 
-test("the Claude Code pin: the worker and Lite images install the same version", () => {
-  const { clean, drifted } = realFixture("claude-code-pin", (f) => ({
-    "meetings/shared/deploy/lite/Dockerfile.lite": f["meetings/shared/deploy/lite/Dockerfile.lite"].replace(/claude-code@[0-9.]+/, "claude-code@2.0.0"),
-  }));
-  try {
-    assert.deepEqual(run(clean).errs, []);
-    const e = run(drifted).errs;
-    assert.equal(e.length, 1);
-    assert.match(e[0], /2\.0\.0/);
-  } finally { rmSync(clean, { recursive: true, force: true }); rmSync(drifted, { recursive: true, force: true }); }
-});
-
 test("forbid_elsewhere sweeps Dockerfiles, which carry no extension", () => {
   const facts = [{
     id: "pin", fact: "the pin", kind: "literal", enforced: true, canonical: "core/worker/Dockerfile",

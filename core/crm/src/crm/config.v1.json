@@ -41,7 +41,7 @@
       "class": "defaulted",
       "default": "(unset — the desk's default limits)",
       "description": "agent-api's door, where crm-api reads `_global/POLICIES.md` for the desk's limits with the internal secret (narrow-only, cached 30 s). Unset or unreachable, the defaults apply",
-      "targets": ["compose", "helm"]
+      "targets": ["compose"]
     },
     {
       "key": "FLOWS_API_URL",

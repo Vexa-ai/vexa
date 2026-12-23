@@ -5,7 +5,6 @@ The domains around the meeting services: each groups its own code and publishes 
 
 | Domain | Role |
 |---|---|
-| [`agent/`](agent/) | **execution** — agent-api · sandboxed worker (scoped identity + a mounted workspace) |
 | [`workspaces/`](workspaces/) | the workspace store an agent works in |
 | [`flows/`](flows/) | reactions to events: the flows API, its worker and the mailbox |
 | [`crm/`](crm/) | the customer records service |

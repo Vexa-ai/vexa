@@ -2,14 +2,13 @@
 
 ``browser_bots`` off ⇒ browser_session_open, bot_accounts_list and bot_account_verify are not
 registered; ``crm`` off ⇒ no assembled tool of domain crm is, even if crm-api's manifest names them.
-``all`` (or the feature's name) serves them as before. The parse is agent-api's
-(``core/agent/control_plane/features.py`` ``install_defaults``), copied — read here by path only.
+``all`` (or the feature's name) serves them as before. Every service carries a
+copy of the parse; the cases below are its rules.
 """
 from __future__ import annotations
 
 import json
 import pathlib
-import re
 
 import httpx
 import pytest
@@ -22,7 +21,6 @@ from vexa_mcp import manifest as m
 from conftest import GATEWAY_URL, meetings_assembly
 
 CORE = pathlib.Path(__file__).resolve().parents[4] / "core"
-AGENT_FEATURES = CORE / "agent" / "control_plane" / "features.py"
 CRM = json.loads((CORE / "crm" / "mcp.tools.v1.json").read_text())
 CRM_TOOLS = {t["name"] for t in CRM["tools"]}
 
@@ -62,20 +60,8 @@ def _tools(raw, *, crm=False):
     ("crm", "browser_bots", False), ("browser_bots, crm", "browser_bots", True),
     ("all,-crm", "crm", False), ("all,-crm", "browser_bots", True), ("-crm,all", "crm", True),
 ])
-def test_the_parse_is_agent_apis(raw, name, on):
+def test_the_parse(raw, name, on):
     assert features.switched_on(name, {} if raw is None else {"VEXA_FEATURES": raw}) is on
-
-
-def test_parity_with_the_registry_it_copies():
-    if not AGENT_FEATURES.is_file():
-        pytest.skip("agent-api is not in this tree")
-    text = AGENT_FEATURES.read_text()
-    assert re.search(r'^ENV = "VEXA_FEATURES"$', text, re.M)
-    for name in (features.CRM, features.BROWSER_BOTS):
-        block = re.search(rf'"{name}": \{{(.*?)\n    \}}', text, re.S)
-        assert block and '"scope": "install"' in block.group(1), name
-    bots = re.search(r'"browser_bots": \{(.*?)\n    \}', text, re.S).group(1)
-    assert "browser_session_open" in bots and "bot_accounts_" in bots
 
 
 @pytest.mark.parametrize("raw", [None, "", "crm"])

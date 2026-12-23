@@ -47,7 +47,7 @@ const nextConfig: NextConfig = {
   },
   // Allow dev access from nginx-proxied domains
   allowedDevOrigins: ["https://dashboard.dev.vexa.ai"],
-  // Proxy /b/ routes to the agentic gateway for VNC/CDP (supports WebSocket upgrade)
+  // Proxy /b/ routes to the gateway for VNC/CDP (supports WebSocket upgrade)
   async rewrites() {
     return [
       {

@@ -29,7 +29,7 @@ def test_with_a_crm_the_three_verbs_reach_its_own_paths_with_the_callers_key():
     down = FakeDownstream(body={"id": "r"})
     app = create_app(FakeAuthorizer(), down, FakeRedis(), crm_api_url="http://crm-api:8300")
     assert CRM_ROWS <= _registered(app)
-    present = routes_manifest.load({"gateway", "meetings", "identity", "mcp", "agent", "crm"})
+    present = routes_manifest.load({"gateway", "meetings", "identity", "mcp", "crm"})
     assert undeclared_routes(app, present.scopes, present.unscoped) == []
     client = TestClient(app)
     r = client.post("/crm/read", json={"record_id": "r"}, headers={"x-api-key": VALID_KEY})
@@ -61,7 +61,7 @@ def test_the_persons_workspace_settings_reach_crm_apis_desk_paths_with_the_calle
     down = FakeDownstream(body={"workspaces": {}})
     app = create_app(FakeAuthorizer(), down, FakeRedis(), crm_api_url="http://crm-api:8300")
     assert SETTINGS_ROWS <= _registered(app)
-    present = routes_manifest.load({"gateway", "meetings", "identity", "mcp", "agent", "crm"})
+    present = routes_manifest.load({"gateway", "meetings", "identity", "mcp", "crm"})
     assert undeclared_routes(app, present.scopes, present.unscoped) == []
     client = TestClient(app)
     for verb in ("read", "set"):

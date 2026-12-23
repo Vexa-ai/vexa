@@ -60,8 +60,6 @@ spec:
             {{- include "vexa.redisPasswordEnv" . | nindent 12 }}
             - name: REDIS_URL
               value: {{ include "vexa.redisUrl" . | quote }}
-            - name: SIGNALS_AGENT_API_URL
-              value: "http://{{ include "vexa.componentName" (list . "agent-api") }}:{{ .Values.agentApi.service.port }}"
             - name: INTERNAL_API_SECRET
               valueFrom:
                 secretKeyRef:

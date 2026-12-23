@@ -6,9 +6,9 @@ its own ``environment=``. So:
 
 * the runtime starts from a cleared environment (``bin/vexa-runtime`` keeps only the keys the
   runtime's config.v1 declaration names plus host plumbing), and no service secret reaches it or any
-  bot or worker it spawns;
+  bot it spawns;
 * the runtime caller credential is not exported at all: the entrypoint renders it into the
-  ``environment=`` of the runtime, agent-api and meeting-api only, in a root-only copy of the
+  ``environment=`` of the runtime and meeting-api only, in a root-only copy of the
   supervisor config (``bin/render-supervisord``) that supervisord runs.
 
 These tests compute each program's effective environment from the rendered config. The live
@@ -29,7 +29,7 @@ ENTRYPOINT = ROOT / "meetings" / "shared" / "deploy" / "lite" / "entrypoint.sh"
 DOCKERFILE = ROOT / "meetings" / "shared" / "deploy" / "lite" / "Dockerfile.lite"
 RENDERER = ROOT / "meetings" / "shared" / "deploy" / "lite" / "bin" / "render-supervisord"
 TOKEN = "t" * 64
-HOLDERS = {"runtime", "agent-api", "meeting-api"}
+HOLDERS = {"runtime", "meeting-api"}
 
 
 def _load(path: Path, name: str):
@@ -84,7 +84,7 @@ def test_no_instance_secret_survives_into_the_runtime():
     env = _launcher().runtime_environment(inherited, str(RUNTIME_SRC))
     for secret in ("ADMIN_API_TOKEN", "INTERNAL_API_SECRET", "DB_PASSWORD", "VEXA_MCP_DELEGATION_SECRET",
                    "NEXTAUTH_SECRET", "MINIO_SECRET_KEY", "VEXA_SERVICE_AUTHORITY_SECRET",
-                   "VEXA_SYSTEM_WEBHOOK_SECRET", "SMTP_PASS", "VEXA_DISPATCH_SIGNING_KEY",
+                   "VEXA_SYSTEM_WEBHOOK_SECRET", "SMTP_PASS",
                    "REDIS_PASSWORD", "VEXA_TERMINAL_SESSION_SECRET"):
         assert secret in inherited, f"the entrypoint no longer exports {secret}; update this test"
         assert secret not in env, f"{secret} reaches the runtime"
@@ -95,15 +95,10 @@ def test_the_runtime_keeps_what_it_declares_and_what_its_children_need():
     inherited = {**inherited, "PATH": "/usr/bin", "HOME": "/root", "PYTHONPATH": str(RUNTIME_SRC),
                  "PLAYWRIGHT_BROWSERS_PATH": "/ms-playwright", "VEXA_HF_CACHE": "/opt/hf-cache"}
     env = _launcher().runtime_environment(inherited, str(RUNTIME_SRC))
-    for key in ("RUNTIME_API_TOKEN", "BOT_COMMAND", "AGENT_WORKER_COMMAND", "HOST_CLAUDE_CREDENTIALS",
-                "BOT_SPEAKER_MIN_AUDIO_SEC", "VEXA_WORKSPACE_MOUNT_TARGET", "PATH", "HOME", "PYTHONPATH",
+    for key in ("RUNTIME_API_TOKEN", "BOT_COMMAND",
+                "BOT_SPEAKER_MIN_AUDIO_SEC", "PATH", "HOME", "PYTHONPATH",
                 "PLAYWRIGHT_BROWSERS_PATH", "VEXA_HF_CACHE"):
         assert env.get(key) == inherited[key], key
-    # no model API key reaches the runtime, nor any worker it starts (H5/W1)
-    leaked = {**inherited, "ANTHROPIC_API_KEY": "sk-ant-api03-x", "VEXA_LLM_API_KEY": "sk-x",
-              "VEXA_MODEL_PROXY_SECRET": "s" * 64}
-    env = _launcher().runtime_environment(leaked, str(RUNTIME_SRC))
-    assert not {"ANTHROPIC_API_KEY", "VEXA_LLM_API_KEY", "VEXA_MODEL_PROXY_SECRET"} & set(env)
 
 
 def test_supervisord_starts_the_runtime_through_the_launcher():
@@ -111,7 +106,7 @@ def test_supervisord_starts_the_runtime_through_the_launcher():
     assert command.endswith("/usr/local/bin/vexa-runtime")
 
 
-def test_only_the_runtime_and_its_two_callers_hold_the_caller_credential():
+def test_only_the_runtime_and_its_caller_hold_the_caller_credential():
     programs = _rendered_programs()
     assert HOLDERS <= set(programs)
     holders = {name for name, (_cmd, env) in programs.items() if "RUNTIME_API_TOKEN" in env}

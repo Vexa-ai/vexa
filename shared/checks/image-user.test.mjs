@@ -22,10 +22,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 /** Images that run as root, each with the reason it must. */
 const ROOT_BY_DESIGN = {
-  "core/agent/services/agent-api/Dockerfile":
-    "moves and re-homes workspace trees that root-run workers and per-subject uids write in the shared store",
-  "core/agent/worker/Dockerfile":
-    "starts as root to stage the turn, then runs every tool as the tools uid (the root-plus-tools-uid design)",
   "meetings/transcription/Dockerfile":
     "self-built GPU image whose model cache volume existing installs hold as root",
   "meetings/transcription/Dockerfile.cpu":
@@ -48,7 +44,7 @@ const HELM_COMPONENTS = {
   "meetings/clients/mcp/Dockerfile": ["mcp"],
   "meetings/clients/dashboard/Dockerfile": ["dashboard"],
   "core/flows/Dockerfile": ["flows-worker", "flows-mailbox", "flows-api"],
-  "core/agent/services/credential-broker/Dockerfile": ["credential-broker"],
+  "meetings/credential-broker/Dockerfile": ["credential-broker"],
   // values-test.yaml runs the k8s backend; the docker backend's pod asks for uid 0 (test_template.sh).
   "meetings/runtime/Dockerfile": ["runtime"],
 };

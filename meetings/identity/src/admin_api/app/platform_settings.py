@@ -56,7 +56,7 @@ MODEL_MODES = ("subscription", "custom")
 # agent-api skips a stored default that is gone or not the person's, the way it drops a stale runner.
 MODELS_FIELDS = ("mode", "model", "base_url", "api_key", "extra_body", "effort", "runner",
                  "default_model")
-#: models.v1 ModelId — a catalog id's shape (core/agent/contracts/models.v1; a fact-parity site).
+#: models.v1 ModelId — a catalog id's shape.
 MODEL_ID_SOURCE = r"^[a-z0-9][a-z0-9._-]{0,63}$"
 TRANSCRIPTION_FIELDS = ("url", "token")
 # "setup" tracks the admin first-run wizard: per-step state ("done" / "skipped") + overall

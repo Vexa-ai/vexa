@@ -21,11 +21,9 @@
             "meetings",
             "identity",
             "flows",
-            "agent",
             "gateway",
             "rehearse",
             "billing",
-            "workspaces",
             "crm"
           ]
         },
@@ -200,11 +198,9 @@
               "meetings",
               "identity",
               "flows",
-              "agent",
               "gateway",
               "rehearse",
               "billing",
-              "workspaces",
               "crm"
             ]
           }
@@ -353,11 +349,9 @@
             "meetings",
             "identity",
             "flows",
-            "agent",
             "gateway",
             "rehearse",
             "billing",
-            "workspaces",
             "crm"
           ]
         },

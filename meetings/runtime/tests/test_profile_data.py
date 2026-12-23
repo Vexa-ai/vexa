@@ -1,6 +1,6 @@
 """What a kind of workload is given beyond its spec is profile data, applied the same way by every
 backend: labels, the network setting it joins, the runtime settings forwarded into it, and the
-credential files and settings it receives. No backend knows what a bot or an agent is, or which
+credential files and settings it receives. No backend knows what a bot is, or which
 harness reads which credential — a profile it has never heard of gets exactly what its data says,
 and a bare runnable gets nothing.
 """
@@ -20,7 +20,7 @@ from runtime_kernel.k8s_backend import build_pod
 from runtime_kernel.process_backend import ProcessBackend
 from runtime_kernel.profiles import CredentialFile, Runnable
 
-from test_worker_image import _create_payload
+from test_docker_create import _create_payload
 
 TUNED = Runnable(image="tuned:1", labels={"tier": "batch"}, network_env="TUNED_NETWORK",
                  forward_env=("TUNED_DIAL",), credential_mounts=True,
@@ -100,7 +100,6 @@ def test_the_shipped_profiles_carry_the_class_label_the_chart_selects_on():
     from runtime_kernel.profiles import CLASS_LABEL
 
     registry = default_registry()
-    assert registry.get("agent").runnable.labels == {CLASS_LABEL: "worker"}
     assert registry.get("meeting-bot").runnable.labels == {CLASS_LABEL: "bot"}
 
 
@@ -121,31 +120,12 @@ def _code_tokens(path: pathlib.Path) -> list[str]:
 
 
 def test_no_backend_knows_a_harness():
-    """Which harness reads which credential file is profile data (``profiles.configured_credentials``);
+    """Which harness reads which credential file is profile data ;
     the backends and the process isolation only apply it."""
     src = pathlib.Path(__file__).resolve().parents[1] / "src" / "runtime_kernel"
     for name in ("docker_backend.py", "k8s_backend.py", "process_backend.py", "isolation.py"):
         named = [t for t in _code_tokens(src / name) if re.search(r"claude|codex", t, flags=re.I)]
         assert not named, (name, named)
-
-
-def test_the_shipped_agent_profile_carries_the_configured_credentials(monkeypatch):
-    from runtime_kernel import default_registry
-    from runtime_kernel.workload_env import CODEX_HOME_ENV, WORKER_CODEX_HOME
-
-    monkeypatch.setenv("HOST_CLAUDE_DIR", "/host/.claude")
-    monkeypatch.setenv("HOST_CODEX_CREDENTIALS", "/host/.codex/auth.json")
-    registry = default_registry()
-    agent, bot = registry.get("agent").runnable, registry.get("meeting-bot").runnable
-    assert agent.credential_files == (
-        CredentialFile("/host/.claude/.credentials.json", "/root/.claude/.credentials.json",
-                       ".claude/.credentials.json"),
-        CredentialFile("/host/.codex/auth.json", f"{WORKER_CODEX_HOME}/auth.json", ".codex/auth.json"),
-    )
-    assert agent.credential_env == {CODEX_HOME_ENV: WORKER_CODEX_HOME}
-    assert not bot.credential_mounts and bot.credential_files == () and bot.process_groups == ()
-    # only a meeting bot may create user namespaces (its browser's sandbox); a worker may not
-    assert bot.user_namespaces is True and agent.user_namespaces is False
 
 
 def test_a_bot_starts_without_the_profile_when_it_cannot_be_read(monkeypatch):
@@ -202,13 +182,12 @@ def test_the_process_backend_stages_credential_files_only_for_a_profile_that_ask
 
 def test_docker_drops_every_capability_but_the_profiles(monkeypatch):
     """A spawned container keeps only its profile's capabilities and can gain none: a meeting bot
-    keeps none (its browser, display and audio run without), an agent worker the few its tools user
-    needs."""
+    keeps none (its browser, display and audio run without), a worker the few its profile names."""
     import _profiles
-    from runtime_kernel.profiles import WORKER_CAPABILITIES
+    from _profiles import WORKER_CAPABILITIES
 
     bot = _create_payload(monkeypatch, _profiles.bot("bot:1"), "mtg-1")["HostConfig"]
-    worker = _create_payload(monkeypatch, _profiles.agent("img"), "agent-1-chat")["HostConfig"]
+    worker = _create_payload(monkeypatch, _profiles.worker("img"), "job-1")["HostConfig"]
     for hc in (bot, worker):
         assert hc["CapDrop"] == ["ALL"] and hc["SecurityOpt"][0] == "no-new-privileges"
     assert "CapAdd" not in bot and worker["CapAdd"] == list(WORKER_CAPABILITIES)

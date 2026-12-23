@@ -36,7 +36,7 @@ ACCEPTS_DELEGATION_VALUE = "1"
 
 
 class HttpxDownstreamClient:
-    """``DownstreamClient`` over ``httpx.AsyncClient``\\ s — forwards to meeting-api / agent-api /
+    """``DownstreamClient`` over ``httpx.AsyncClient``\\ s — forwards to meeting-api /
     admin-api / mcp and returns the response (status + content + headers) verbatim.
 
     TWO clients, because the two legs have opposite notions of "healthy":
@@ -74,7 +74,7 @@ class HttpxDownstreamClient:
             yield resp
 
     async def stream(self, method, url, *, headers=None, params=None, content=None):
-        """The byte relay over ``open_stream`` — the caller mints its own envelope (agent SSE)."""
+        """The byte relay over ``open_stream`` — the caller mints its own envelope (server-sent events)."""
         async with self.open_stream(
             method, url, headers=headers, params=params, content=content
         ) as resp:
@@ -189,7 +189,7 @@ class AdminApiAuthorizer:
 def load_signing_key(path: str):
     """gateway-identity.v1 — the gateway's Ed25519 signing key, or a refused boot.
 
-    This process is the ONE holder of the private key: agent-api, meeting-api and the credential
+    This process is the ONE holder of the private key: meeting-api and the credential
     broker hold only its public half, so they verify and cannot sign. The boot preflight refuses an
     unset path; a file that is unreadable or is not an Ed25519 private key refuses the boot here,
     naming the fault and never the key."""
@@ -204,8 +204,8 @@ def load_signing_key(path: str):
 
 #: The buffered forward's deadline. THE HOPS ARE ORDERED (Vexa-ai/vexa#1783): each inner hop gives
 #: up before the one that called it, so the hop that was slow is the one that says so — the MCP
-#: tool call waits 35 s (vexa_mcp.register.TOOL_TIMEOUT_S), this forward 30 s, agent-api's whole
-#: budget for the credential broker 25 s, the broker's call to a connected service 12 s.
+#: tool call waits 35 s (vexa_mcp.register.TOOL_TIMEOUT_S), this forward 30 s, the credential
+#: broker's call to a connected service 12 s.
 FORWARD_TIMEOUT_S = 30.0
 
 def build_auth_and_downstream(admin_api_url: str, meeting_api_url: str, *, identity_key=None):
@@ -273,12 +273,6 @@ def build_production_app(
 
     admin_api_url = admin_api_url or os.getenv("ADMIN_API_URL", "http://admin-api:8001")
     meeting_api_url = meeting_api_url or os.getenv("MEETING_API_URL", "http://meeting-api:8080")
-    # THE AGENT DOMAIN'S PRESENCE SIGNAL. Unset means the deployment
-    # does not run agents — the `no-agents` product — and the edge then registers no `/agent/*`
-    # route and loads no `core/agent/routes.v1.json`, so a request there is a 404. A URL default
-    # here would assert the domain exists and make absence unsayable, which is the same defect a
-    # host-port default has one layer down. Every shipped deployment names it: compose, helm, lite.
-    agent_api_url = os.getenv("AGENT_API_URL", "")
     # The optional CRM: fronted under /crm/* only where its door is named.
     crm_api_url = os.getenv("CRM_API_URL", "")
     # The optional hosted account door: fronted under /account/* only where the webapp is named.
@@ -300,23 +294,19 @@ def build_production_app(
     )
 
     from .ratelimit import from_env as _rate_limiter_from_env
-    from .taint import TaintMarker as _TaintMarker
 
     app = create_app(
         authorizer,
         downstream,
         redis_client,
         meeting_api_url=meeting_api_url,
-        agent_api_url=agent_api_url,  # the agent control plane fronted under /api/*
         crm_api_url=crm_api_url,      # the optional CRM: the record page's read, history and review
-        account_api_url=account_api_url,  # the hosted account door (core/account/routes.v1.json)
+        account_api_url=account_api_url,  # the hosted account door (meetings/gateway/account/routes.v1.json)
         admin_api_url=admin_api_url,  # /user/webhook self-serve proxies to identity (admin-api)
         mcp_url=mcp_url,              # #795: the MCP streamable-HTTP front door under /mcp
         # gateway-identity.v1: the resolved identity is signed onto every forward with the key loaded
         # above, so this is never None in production.
         identity_key=identity_key,
-        # the privacy mark — a worker's session marked from the label on every private read.
-        taint_marker=_TaintMarker(redis_client),
         rate_limiter=_rate_limiter_from_env(),  # per-user DoS guard (generous defaults; env-tunable)
     )
 

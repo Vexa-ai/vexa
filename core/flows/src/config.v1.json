@@ -172,10 +172,7 @@
       "class": "capability",
       "description": "agent-api, through the gateway's service door: `http://<gateway>:8002/agent`. The door forwards only the agent calls on the flows allow-list, over the internal tier. UNSET MEANS THE AGENT DOMAIN IS NOT DEPLOYED (PRD 40.7) — a supported product, not a misconfiguration, which is exactly what the `capability` class means.",
       "capability": "agent_domain",
-      "targets": [
-        "compose",
-        "helm"
-      ]
+      "targets": ["compose"]
     },
     {
       "key": "VEXA_FLOWS_CRM_API_URL",

@@ -14,7 +14,6 @@ overrides:
   protobufjs@>=7.5.0 <7.6.5: ^7.6.5
   undici@>=7.0.0 <7.30.1: ^7.30.1
   source-map-js@<1.2.2: ^1.2.2
-  dompurify@<3.4.17: ^3.4.17
 
 importers:
 

@@ -17,7 +17,7 @@ echo "=============================================="
 
 # ─── Redis (internal by default; an external REDIS_URL is honored) ────────────────────────────────
 # The internal valkey's default user requires a password, minted per boot unless given. The services
-# connect with it; a bot or worker never does — each connects as a Redis user of its own.
+# connect with it; a bot never does — each connects as a Redis user of its own.
 export REDIS_PASSWORD="${REDIS_PASSWORD:-$(python3 -c "import secrets; print(secrets.token_hex(32))")}"
 if [ -z "${REDIS_URL:-}" ]; then
     export REDIS_HOST="${REDIS_HOST:-localhost}"
@@ -47,16 +47,14 @@ export DB_PASSWORD="${DB_PASSWORD}"
 # ─── Defaults for every var supervisord interpolates (empty is fine; must be SET) ─────────────────
 export LOG_LEVEL="${LOG_LEVEL:-info}"
 export DISPLAY="${DISPLAY:-:99}"
-# Unproven features (agent-api, mcp and meeting-api read it; the list is
-# core/agent/control_plane/features.py). Empty = the release default, every one off; `all` switches
+# Unproven features (mcp and meeting-api read it; the list is in
+# shared/docs/docs/configuration.mdx). Empty = the release default, every one off; `all` switches
 # every one on (a dev box), a comma list just those. Pass it with `docker run -e VEXA_FEATURES=all …`.
 export VEXA_FEATURES="${VEXA_FEATURES:-}"
 # Which MCP tools a caller is shown and may call (vexa_mcp/visibility.py). Empty = every tool.
 export VEXA_MCP_TOOLS_ALLOW="${VEXA_MCP_TOOLS_ALLOW:-}"
 export VEXA_MCP_TOOLS_DENY="${VEXA_MCP_TOOLS_DENY:-}"
 export VEXA_MCP_TOOLS_COHORT="${VEXA_MCP_TOOLS_COHORT:-}"
-# The kill switch for model calls (agent-api, control_plane/llm_budget.py): 1 refuses every turn.
-export VEXA_LLM_KILL_SWITCH="${VEXA_LLM_KILL_SWITCH:-}"
 # Who may sign in through identity's own sign-in besides existing users and admins (admin-api reads it;
 # the dashboard does not: ALLOW_REGISTRATIONS below decides who may create an account there).
 export VEXA_SIGNIN_ALLOW="${VEXA_SIGNIN_ALLOW:-}"
@@ -80,13 +78,6 @@ export AZURE_AD_CLIENT_SECRET="${AZURE_AD_CLIENT_SECRET:-${MICROSOFT_CLIENT_SECR
 export AZURE_AD_TENANT_ID="${AZURE_AD_TENANT_ID:-${MICROSOFT_TENANT_ID:-}}"
 # Closed by default: only accounts that exist may sign in at the dashboard.
 export ALLOW_REGISTRATIONS="${ALLOW_REGISTRATIONS:-false}"
-# A chat turn continues past its tool-call budget into a fresh window, at most this many times
-# (agent-api validates both and stamps them into every worker; see meetings/shared/deploy/compose/.env.example).
-export VEXA_AGENT_AUTO_CONTINUE_CHAT="${VEXA_AGENT_AUTO_CONTINUE_CHAT:-1}"
-export VEXA_AGENT_MAX_CHAT_CONTINUATIONS="${VEXA_AGENT_MAX_CHAT_CONTINUATIONS:-4}"
-# A room's turn runs as its workspace's own principal (D2), asked of admin-api on localhost; false
-# runs it as the owner's account, narrowed by its ceiling and the shared-route table.
-export VEXA_ROOM_WS_PRINCIPAL="${VEXA_ROOM_WS_PRINCIPAL:-true}"
 # The admin tier, on the same terms as the internal tier below and for a LARGER blast radius:
 # this token mints an API key for ANY user and HS256-signs every per-spawn MeetingToken. It
 # defaulted to the published literal `changeme`, so every lite stack nobody configured shared one
@@ -105,23 +96,18 @@ case "$ADMIN_API_TOKEN" in
 esac
 # The internal tier. lite is ONE container, so every service that shares this secret shares this
 # process's environment — which means the fallback can be MINTED per boot instead of shipped as
-# a literal. `lite-internal-secret` was published in this repository and was the exact value
-# agent-api's _internal_caller compared against, so anyone who could reach the port was the
-# internal tier. A random per-boot value keeps the one-command quickstart working and is
+# a literal. `lite-internal-secret` is published in this repository, so anyone who could reach the
+# port would be the internal tier. A random per-boot value keeps the one-command quickstart working and is
 # nobody's to guess; set INTERNAL_API_SECRET explicitly when something outside talks in.
 export INTERNAL_API_SECRET="${INTERNAL_API_SECRET:-$(python3 -c "import secrets; print(secrets.token_hex(32))")}"
 # The runtime caller credential: the runtime refuses every workload/schedule call without it. It is
 # NOT exported — every supervisord program inherits supervisord's environment — but rendered into the
-# environment= of the runtime, agent-api and meeting-api only (bin/render-supervisord, below). Minted
+# environment= of the runtime and meeting-api only (bin/render-supervisord, below). Minted
 # per boot like the internal tier; pass RUNTIME_API_TOKEN to fix it.
 runtime_api_token="${RUNTIME_API_TOKEN:-$(python3 -c "import secrets; print(secrets.token_hex(32))")}"
 unset RUNTIME_API_TOKEN
-# The worker toolbelt: agent-api signs each worker's delegation token, admin-api verifies it.
+# The key admin-api verifies delegation tokens with (delegation.v1).
 export VEXA_MCP_DELEGATION_SECRET="${VEXA_MCP_DELEGATION_SECRET:-$(python3 -c "import secrets; print(secrets.token_hex(32))")}"
-# The model proxy's sealing key (H5/W1): agent-api seals each turn's model route with it before the
-# route rests in Redis, and the model proxy opens it. Minted per boot like the two above; a restart
-# ends every worker, and with them every route sealed under the old key.
-export VEXA_MODEL_PROXY_SECRET="${VEXA_MODEL_PROXY_SECRET:-$(python3 -c "import secrets; print(secrets.token_hex(32))")}"
 # The secret a client presents to mint a SESSION credential at admin-api (POST /internal/sessions).
 # Minted per boot like the two above; sessions end with the boot's key.
 export VEXA_TERMINAL_SESSION_SECRET="${VEXA_TERMINAL_SESSION_SECRET:-$(python3 -c "import secrets; print(secrets.token_hex(32))")}"
@@ -192,42 +178,9 @@ unset storage_key
 export GUARD_ENABLED="${GUARD_ENABLED:-true}"
 export GUARD_WS_ENABLED="${GUARD_WS_ENABLED:-false}"
 
-# Process-backend launchers — DEFAULTS ONLY: an operator-provided BOT_COMMAND /
-# AGENT_WORKER_COMMAND on the container env wins. supervisord interpolates these into the
-# runtime program via %(ENV_…)s — never hardcode them there (that clobbers operator env).
+# Process-backend launcher — a DEFAULT ONLY: an operator-provided BOT_COMMAND on the container env
+# wins. supervisord interpolates it into the runtime program via %(ENV_…)s — never hardcode it there (that clobbers operator env).
 export BOT_COMMAND="${BOT_COMMAND:-/usr/local/bin/vexa-bot-launch}"
-export AGENT_WORKER_COMMAND="${AGENT_WORKER_COMMAND:-/usr/local/bin/vexa-agent-worker}"
-
-# Agent control plane + worker (BYO inference; credentials brokered by the runtime).
-# (VEXA_DISPATCH_SIGNING_KEY is set below, once the state directory is known.)
-export VEXA_BOT_API_KEY="${VEXA_BOT_API_KEY:-}"
-export VEXA_AGENT_MODEL="${VEXA_AGENT_MODEL:-}"
-# The model catalog (ADR-0043): the models people pick per chat, one JSON object on one line of .env,
-# exactly as in compose. agent-api inherits it from supervisord and refuses a bad one at boot. A
-# provider's secret_ref (env:VEXA_MODEL_SECRET_<NAME>) names a variable set in .env too, which agent-api inherits the same
-# way; the runtime starts from a cleared environment, so no worker or bot sees either.
-export VEXA_MODEL_CATALOG="${VEXA_MODEL_CATALOG:-}"
-# HOST_CLAUDE_CREDENTIALS (config.v1 `model_inference`): path of a claude credentials JSON as seen
-# INSIDE this lite container. Mount only that FILE, into the root-only /var/lib/vexa/host-claude —
-# `make up` does
-#   -v ~/.claude/.credentials.json:/var/lib/vexa/host-claude/.credentials.json:ro
-#   -e HOST_CLAUDE_CREDENTIALS=/var/lib/vexa/host-claude/.credentials.json
-# — never the whole ~/.claude, which holds the operator's own transcripts and history. The runtime
-# copies the file into each worker's private HOME for the claude CLI to read (a consumer subscription
-# is never moved into the model proxy); its config.v1 file probe verifies it on /health. The API keys
-# below reach no worker (H5/W1): agent-api seals them into the turn's route for the model proxy.
-# A single-file bind pins the inode it was created with, and the CLI refreshes a token by rename(2)-ing
-# a new file over it: after the host CLI refreshes, re-create the container (`make up`).
-# Alternative: leave empty and set ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN instead.
-export HOST_CLAUDE_CREDENTIALS="${HOST_CLAUDE_CREDENTIALS:-}"
-export CLAUDE_CODE_OAUTH_TOKEN="${CLAUDE_CODE_OAUTH_TOKEN:-}"
-export ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY:-}"
-export ANTHROPIC_AUTH_TOKEN="${ANTHROPIC_AUTH_TOKEN:-}"
-export ANTHROPIC_BASE_URL="${ANTHROPIC_BASE_URL:-}"
-export ANTHROPIC_MODEL="${ANTHROPIC_MODEL:-}"
-export ANTHROPIC_DEFAULT_OPUS_MODEL="${ANTHROPIC_DEFAULT_OPUS_MODEL:-}"
-export ANTHROPIC_DEFAULT_SONNET_MODEL="${ANTHROPIC_DEFAULT_SONNET_MODEL:-}"
-export ANTHROPIC_DEFAULT_HAIKU_MODEL="${ANTHROPIC_DEFAULT_HAIKU_MODEL:-}"
 
 # The dashboard. With no mail and no OAuth configured, the first-run door is a sign-in link the
 # container prints at start (provision-key.sh); `docker exec <container> vexa-signin-link` prints a
@@ -241,31 +194,17 @@ export DASHBOARD_PUBLIC_URL="${DASHBOARD_PUBLIC_URL:-http://localhost:3001}"
 lite_state_dir="${VEXA_LITE_STATE_DIR:-/var/lib/vexa/state}"
 export VEXA_LITE_STATE_DIR="$lite_state_dir"
 # gateway-identity.v1 — the gateway signs the identity it resolved with an Ed25519 PRIVATE key;
-# agent-api and meeting-api verify with the PUBLIC key and cannot sign. The pair is generated on the
+# meeting-api verifies with the PUBLIC key and cannot sign. The pair is generated on the
 # first boot into $VEXA_LITE_STATE_DIR/identity (0700, the private key 0600) and reused on every
 # later one, so a restart keeps it; mount a volume there to keep it across re-creating the
 # container. supervisord names the signing key to [program:gateway] alone and the public key to
-# agent-api and meeting-api. Every Lite program is a root process in one container, so the file
-# mode, not a mount, is what keeps the agent workers (non-root) away from it. Delete
+# meeting-api. Every Lite program is a root process in one container, so the file
+# mode, not a mount, is what keeps the bots (non-root) away from it. Delete
 # identity/signing-key.pem and restart to rotate. Prints which file it wrote, never a key.
 mkdir -p -m 0700 "$lite_state_dir/identity"
 /opt/venvs/gateway/bin/python /app/gateway/src/gateway/identity_token.py keygen \
     "$lite_state_dir/identity/signing-key.pem" "$lite_state_dir/identity/public-key.pem"
 export NEXTAUTH_SECRET="${NEXTAUTH_SECRET:-$(/usr/local/bin/persisted-secret "$lite_state_dir/nextauth-secret")}"
-# The key agent-api signs each dispatch's identity token with. Its old default was published in this
-# repository and agent-api refuses to boot on it. Unset, it is minted on the first boot and kept in
-# $VEXA_LITE_STATE_DIR like the dashboard's secret. A .env seeded from an older compose .env may still
-# carry the published value; that one is set aside for the kept key, with a warning.
-if [ "${VEXA_DISPATCH_SIGNING_KEY:-}" = "dev-dispatch-signing-key" ]; then
-    echo "WARNING: VEXA_DISPATCH_SIGNING_KEY holds the value published in the Vexa repository; using the key kept in $lite_state_dir instead." >&2
-    unset VEXA_DISPATCH_SIGNING_KEY
-fi
-export VEXA_DISPATCH_SIGNING_KEY="${VEXA_DISPATCH_SIGNING_KEY:-$(/usr/local/bin/persisted-secret "$lite_state_dir/dispatch-signing-key")}"
-
-# The mounted model credential's directory is root's alone (the runtime copies the file into each
-# worker's HOME; no child reads it here).
-mkdir -p /var/lib/vexa/host-claude && chmod 0700 /var/lib/vexa/host-claude 2>/dev/null || true
-
 # Root's runtime directory (the rendered supervisor config, Valkey's config, the self-host keys), its
 # mode set at every start, before anything writes into it: a restarted container keeps the directory
 # and whatever mode it had. Nothing but root reads it, and every file already in it is root's alone.
@@ -279,12 +218,10 @@ chmod -R go-rwx /run/vexa/*  2>/dev/null || true
 rm -rf /tmp/.X11-unix /tmp/.X*-lock
 mkdir -m 1777 /tmp/.X11-unix
 
-# Workspace store for the agent (shared dir; the worker runs in-process, no volume bind). Writable by
-# root alone: every agent worker runs as its subject's own uid, and the runtime hands each subject its
-# own 0700 tree under it. The Valkey data directory holds every stream of every tenant: root's only.
-mkdir -p /workspaces /var/lib/redis /var/run/redis
-{ chown root:root /workspaces /var/lib/redis && chmod 0755 /workspaces && chmod 0700 /var/lib/redis; } \
-    || echo "WARNING: could not make /workspaces and /var/lib/redis root's own; the runtime refuses agent dispatches into a store root does not own." >&2
+# The Valkey data directory holds every stream of every tenant: root's only.
+mkdir -p /var/lib/redis /var/run/redis
+{ chown root:root /var/lib/redis && chmod 0700 /var/lib/redis; } \
+    || echo "WARNING: could not make /var/lib/redis root's own." >&2
 
 echo "Configuration:"
 echo "  - Redis URL:        $(printf '%s' "$REDIS_URL" | sed -E 's#//[^@/]*@#//***@#')"
@@ -307,41 +244,6 @@ if [ -n "$DB_HOST" ]; then
     done
     echo ""
 fi
-
-# ─── The session store (ADR-0048): its own database role and its own bucket ─────────────────────
-# agent-api never holds the database admin credential or the storage root pair. Here, with both,
-# the store's role is made (grants on agent_session* only) and, on the bundled storage, its bucket
-# and a key scoped to it. Its secrets are minted once into $VEXA_LITE_STATE_DIR (or pass them). A
-# step that fails leaves the store off — chats keep the workspace layout — and never stops Lite.
-# With no object storage (MINIO_ENDPOINT unset) the store is off: transcripts go to S3 only.
-export VEXA_SESSIONS_DB_USER="${VEXA_SESSIONS_DB_USER:-vexa_agent_sessions}"
-export VEXA_SESSIONS_S3_BUCKET="${VEXA_SESSIONS_S3_BUCKET:-vexa-sessions}"
-export VEXA_SESSIONS_S3_ENDPOINT="${VEXA_SESSIONS_S3_ENDPOINT:-$MINIO_ENDPOINT}"
-sessions_operator_key=false
-if [ -n "${VEXA_SESSIONS_S3_ACCESS_KEY:-}" ]; then sessions_operator_key=true; fi
-if [ -z "${VEXA_SESSIONS_DB_PASSWORD:-}" ]; then
-    VEXA_SESSIONS_DB_PASSWORD="$(/usr/local/bin/persisted-secret "$lite_state_dir/sessions-db-password")"
-fi
-export VEXA_SESSIONS_DB_PASSWORD="$VEXA_SESSIONS_DB_PASSWORD"
-if [ -n "$VEXA_SESSIONS_S3_ENDPOINT" ]; then
-    export VEXA_SESSIONS_S3_ACCESS_KEY="${VEXA_SESSIONS_S3_ACCESS_KEY:-vexa-sessions-$(/usr/local/bin/persisted-secret "$lite_state_dir/sessions-s3-access" | cut -c1-24)}"
-    export VEXA_SESSIONS_S3_SECRET_KEY="${VEXA_SESSIONS_S3_SECRET_KEY:-$(/usr/local/bin/persisted-secret "$lite_state_dir/sessions-s3-secret")}"
-    case "$VEXA_SESSIONS_S3_ENDPOINT" in http://*|https://*) storage_url="$VEXA_SESSIONS_S3_ENDPOINT";;
-        *) if [ "$MINIO_SECURE" = "true" ]; then storage_url="https://$VEXA_SESSIONS_S3_ENDPOINT"; else storage_url="http://$VEXA_SESSIONS_S3_ENDPOINT"; fi;; esac
-    VEXA_SESSIONS_S3_OPERATOR_KEY="$sessions_operator_key" STORAGE_ENDPOINT="$storage_url" /opt/venvs/meeting/bin/python /app/storage-tools/storage_init.py --sessions-only \
-        || { echo "WARNING: the session store's bucket and key are not ready; chats keep the workspace layout." >&2
-             VEXA_SESSIONS_S3_ACCESS_KEY=""; VEXA_SESSIONS_S3_SECRET_KEY=""; }
-    unset storage_url
-else
-    export VEXA_SESSIONS_S3_ACCESS_KEY=""
-    export VEXA_SESSIONS_S3_SECRET_KEY=""
-fi
-if [ -n "$DB_HOST" ]; then
-    PYTHONPATH=/app/agent /opt/venvs/agent/bin/python -m control_plane.session_schema init \
-        || { echo "WARNING: the session store's database role is not ready; chats keep the workspace layout." >&2
-             VEXA_SESSIONS_DB_PASSWORD=""; }
-fi
-unset sessions_operator_key
 
 # Background: once admin-api is up, print the first sign-in link. Only meaningful for the supervisord CMD (the real bring-up).
 case "$*" in

@@ -53,15 +53,6 @@ REDIS_PASSWORD env entry (vexa.redisPasswordEnv) BEFORE it, which Kubernetes exp
 {{- end }}
 {{- end -}}
 
-{{/*
-The workspace store's path inside agent-api and inside every worker — agent-api's VEXA_WORKSPACES_DIR,
-its store mountPath, and the runtime's VEXA_WORKSPACE_MOUNT_TARGET. They must be equal, or every
-dispatch is refused, so all three are rendered from here.
-*/}}
-{{- define "vexa.workspacesDir" -}}
-/workspaces
-{{- end -}}
-
 {{- define "vexa.redisHost" -}}
 {{- if .Values.redis.enabled -}}
 {{- printf "%s.%s.svc.%s" (include "vexa.componentName" (list . "redis")) .Release.Namespace .Values.global.clusterDomain -}}
@@ -234,7 +225,7 @@ deployment has ONE relay and an operator configures it once.
 credential broker with the broker's sensors key, mounted below. Set, it is the only source. */}}
 {{- if $own.passwordRef }}
 {{- if not (include "vexa.credentialBrokerEnabled" .) }}
-{{- fail "flows.mail.smtp.passwordRef needs the credential broker (agentApi.enabled and credentialBroker.enabled)" -}}
+{{- fail "flows.mail.smtp.passwordRef needs the credential broker (credentialBroker.enabled)" -}}
 {{- end }}
 {{- if not (regexMatch "^broker:mail/[a-z0-9][a-z0-9_.-]{0,62}$" $own.passwordRef) }}
 {{- fail "flows.mail.smtp.passwordRef must be broker:mail/<name> (lowercase name)" -}}
@@ -332,29 +323,6 @@ The instance's administrators for admin-api's VEXA_ADMIN_EMAILS: `adminApi.admin
 {{- printf "vexaai/vexa-bot:%s" .Values.global.imageTag -}}
 {{- else -}}
 {{- printf "vexaai/vexa-bot:%s" (include "vexa.releaseTag" .) -}}
-{{- end -}}
-{{- end -}}
-
-{{/* The agent-api image ref (AGENT_IMAGE the runtime spawns workers from). global.imageTag wins. */}}
-{{- define "vexa.agentImage" -}}
-{{- if .Values.global.imageTag -}}
-{{- printf "%s:%s" .Values.agentApi.image.repository .Values.global.imageTag -}}
-{{- else -}}
-{{- .Values.runtime.agentImage | default (printf "%s:%s" .Values.agentApi.image.repository (.Values.agentApi.image.tag | default (include "vexa.releaseTag" .))) -}}
-{{- end -}}
-{{- end -}}
-
-{{/* The agent-worker image ref (AGENT_WORKER_IMAGE; the dedicated worker build — core/agent/worker/Dockerfile — NOT the agent-api image).
-global.imageTag replaces the TAG only: the repository is runtime.agentWorkerImage's, so an install that
-mirrors the images (Harbor, a GitLab registry) and pins one tag gets its workers from the mirror, like
-every other image. It used to be a literal Docker Hub `agent-worker:<tag>` reference, so a mirrored install
-spawned every chat worker from Docker Hub and, offline, none started. */}}
-{{- define "vexa.agentWorkerImage" -}}
-{{- $img := .Values.runtime.agentWorkerImage | default (printf "vexaai/vexa-agent-worker:%s" (include "vexa.releaseTag" .)) -}}
-{{- if .Values.global.imageTag -}}
-{{- printf "%s:%s" (regexReplaceAll "(@sha256:[a-f0-9]+|:[^:/]+)$" $img "") .Values.global.imageTag -}}
-{{- else -}}
-{{- $img -}}
 {{- end -}}
 {{- end -}}
 
@@ -789,9 +757,9 @@ securityContext:
 {{- end -}}
 {{- end -}}
 
-{{/* Connections (ADR-0040): the broker deploys with agent-api, never without it. */}}
+{{/* The credential broker (ADR-0040). */}}
 {{- define "vexa.credentialBrokerEnabled" -}}
-{{- if and .Values.agentApi.enabled .Values.credentialBroker.enabled -}}true{{- end -}}
+{{- if .Values.credentialBroker.enabled -}}true{{- end -}}
 {{- end -}}
 
 {{/* Bot accounts (ADR-0049): meeting-api keeps saved signed-in browser profiles in the broker. */}}
@@ -830,38 +798,6 @@ boot on it.
 {{- end -}}
 
 {{/*
-The session store (ADR-0048). vexa.agentSessions resolves agentApi.sessions with defaults, nil-safe
-for --reuse-values from a chart without the block; `active` is true only when the store's own scoped
-key is named (the chart creates no bucket). The role's password Secret is generated once and kept.
-*/}}
-{{- define "vexa.agentSessions" -}}
-{{- $a := (.Values.agentApi | default dict).sessions | default dict -}}
-{{- $s3 := $a.s3 | default dict -}}
-{{- $gen := include "vexa.componentName" (list . "agent-sessions-db") -}}
-dbUser: {{ $a.dbUser | default "vexa_agent_sessions" | quote }}
-dbSecret: {{ $a.existingSecret | default $gen | quote }}
-dbSecretGenerated: {{ not $a.existingSecret }}
-bucket: {{ $s3.bucket | default "vexa-sessions" | toString | trim | quote }}
-existingSecret: {{ $s3.existingSecret | default "" | toString | trim | quote }}
-accessKeyIdKey: {{ $s3.accessKeyIdKey | default "AWS_ACCESS_KEY_ID" | quote }}
-secretAccessKeyKey: {{ $s3.secretAccessKeyKey | default "AWS_SECRET_ACCESS_KEY" | quote }}
-active: {{ and .Values.agentApi.enabled (ne ($s3.existingSecret | default "" | toString | trim) "") }}
-{{- end -}}
-
-{{- define "vexa.agentSessions.validate" -}}
-{{- $ss := include "vexa.agentSessions" . | fromYaml -}}
-{{- if $ss.active -}}
-{{- $s3 := include "vexa.s3" . | fromYaml -}}
-{{- if eq $ss.bucket $s3.bucket -}}
-{{- fail (printf "agentApi.sessions.s3.bucket is the recordings bucket (%s). The session store needs its own bucket on storage.s3's endpoint, reached with a key scoped to it (ADR-0048)." $s3.bucket) -}}
-{{- end -}}
-{{- if eq $ss.existingSecret $s3.existingSecret -}}
-{{- fail "agentApi.sessions.s3.existingSecret names the recordings key Secret (storage.s3.existingSecret). The session store needs its own key pair, scoped to its own bucket (ADR-0048)." -}}
-{{- end -}}
-{{- end -}}
-{{- end -}}
-
-{{/*
 People's photos (admin-api, UI 15g). The bytes live in storage.s3's endpoint and bucket under
 person-photos/, signed with admin-api's OWN key (adminApi.photos.existingSecret), scoped by the
 operator to <bucket>/person-photos/* — never the recordings key. `active` only when that key is named
@@ -888,7 +824,7 @@ active: {{ and .Values.meetingApi.enabled (ne ($s3.existingSecret | default "" |
 {{/*
 Corporate TLS inspection: global.extraCA (a ConfigMap OR a Secret holding the PEM root CA, under
 `key`). When set, every Vexa workload Pod — the chart's Deployments and Jobs, and through the runtime
-(RUNTIME_K8S_EXTRA_CA) every bot and agent worker Pod it spawns — gets:
+(RUNTIME_K8S_EXTRA_CA) every bot Pod it spawns — gets:
   * the PEM mounted read-only at /etc/vexa/extra-ca/ca.crt;
   * an init container that writes the image's system bundle plus that PEM into an emptyDir,
     mounted read-only at /etc/vexa/ca-bundle/ca-bundle.crt (no root, no writable root filesystem);

@@ -179,11 +179,11 @@ test("schema 3 names the credential broker as the twelfth; schema 2 stays eleven
     name: "credential-broker",
     repository: "vexa-credential-broker",
     legacy_repository: "v012-credential-broker",
-    context: "core/agent/services/credential-broker",
-    dockerfile: "core/agent/services/credential-broker/Dockerfile",
+    context: "meetings/credential-broker",
+    dockerfile: "meetings/credential-broker/Dockerfile",
     use_registry_cache: true,
   });
-  assert.deepEqual(RUNTIME_INPUTS_BY_IMAGE[CREDENTIAL_BROKER_IMAGE], ["core/agent/services/credential-broker"]);
+  assert.deepEqual(RUNTIME_INPUTS_BY_IMAGE[CREDENTIAL_BROKER_IMAGE], ["meetings/credential-broker"]);
 });
 
 test("schema 4 renames the same twelve to vexaai/vexa-<service>; schema 3 keeps the v012- names", () => {

@@ -17,8 +17,6 @@ export const NAMESPACE = "vexaai";
 export const SERVICES = [
   "admin-api",
   "runtime",
-  "agent-worker",
-  "agent-api",
   "meeting-api",
   "gateway",
   "mcp",

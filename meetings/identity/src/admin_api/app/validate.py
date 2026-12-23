@@ -5,8 +5,8 @@ table or the delegation key. Two kinds of bearer answer the same shape, `Validat
 
   * an API key (`vxa_…`): the account behind it, its scopes (`["legacy"]` for an unscoped row) and
     THE admin test (`signin_allow.is_admin`). An expired key is 401; every hit bumps `last_used_at`.
-  * a worker's delegation token (`vxd_…`), minted per dispatch by agent-api (`core/agent/shared/
-    delegation.py`, vendored here byte for byte) and verified with `VEXA_MCP_DELEGATION_SECRET`. It
+  * a delegation token (`vxd_…`, delegation.v1), minted per dispatch by a service that holds the
+    same key and verified with `VEXA_MCP_DELEGATION_SECRET`. It
     says WHO the worker acts for and the ceiling the dispatch was granted. The account must still
     exist: a token minted for a deleted user names nobody. Scopes are the two service domains a
     person's agent acts in (`bot`, `tx`) — never `browser`, never admin — and the ceiling travels on

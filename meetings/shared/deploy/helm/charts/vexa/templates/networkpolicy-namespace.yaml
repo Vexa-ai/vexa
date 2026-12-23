@@ -12,12 +12,11 @@ networkpolicy-workloads.yaml and networkpolicy-credential-broker.yaml add to the
   INGRESS
     gateway, dashboard               from anywhere, on their own port — they are the front doors
     admin-api, mcp, pgbouncer        from the chart's Pods
-    flows-api                        from the chart's Pods and agent workers (the timeline)
-    agent-api, meeting-api, runtime  their own policies (named callers only)
-    credential-broker                its own policy (agent-api and meeting-api)
-    model-proxy                      its own policy (agent workers only)
+    flows-api                        from the chart's Pods
+    meeting-api, runtime             their own policies (named callers only)
+    credential-broker                its own policy (meeting-api)
     postgres                         from the services that hold its credentials: admin-api,
-                                     meeting-api, agent-api (the session store, ADR-0048),
+                                     meeting-api,
                                      pgbouncer, the flows tier, the migrations Job, and with the CRM
                                      on crm-api and its outbox
     redis                            from the chart's Pods and the Pods the runtime spawns
@@ -224,9 +223,9 @@ spec:
 call them by name (each one's ADMIN_API_URL / CRM_API_URL in this chart): flows reaches both only
 through the gateway's service door, and no other Pod calls them. */}}
 {{- $crmOn := and $.Values.crm $.Values.crm.enabled }}
-{{- $adminCallers := list "gateway" "dashboard" "mcp" "agent-api" "meeting-api" }}
+{{- $adminCallers := list "gateway" "dashboard" "mcp" "meeting-api" }}
 {{- if $crmOn }}{{ $adminCallers = concat $adminCallers (list "crm-api" "crm-outbox") }}{{ end }}
-{{- $crmCallers := list "gateway" "mcp" "agent-api" "admin-api" }}
+{{- $crmCallers := list "gateway" "mcp" "admin-api" }}
 {{- range $svc := list (dict "c" "admin-api" "on" $.Values.adminApi.enabled "port" 8001 "callers" $adminCallers "extra" ($.Values.networkPolicy.adminApi | default dict).extraFrom) (dict "c" "mcp" "on" $.Values.mcp.enabled "port" 8010) (dict "c" "pgbouncer" "on" $.Values.pgbouncer.enabled "port" 5432) (dict "c" "crm-api" "on" $crmOn "port" 8300 "callers" $crmCallers "extra" ($.Values.networkPolicy.crmApi | default dict).extraFrom) }}
 {{- if $svc.on }}
 apiVersion: networking.k8s.io/v1
@@ -282,10 +281,6 @@ spec:
           protocol: TCP
       from:
         {{- toYaml $chartPods | nindent 8 }}
-        - podSelector:
-            matchLabels:
-              runtime.managed: "true"
-              vexa.role: worker
 ---
 {{- end }}
 {{- if .Values.postgres.enabled }}
@@ -312,7 +307,7 @@ spec:
             matchExpressions:
               - key: app.kubernetes.io/component
                 operator: In
-                values: [admin-api, meeting-api, agent-api, pgbouncer, migrations{{ if and .Values.crm .Values.crm.enabled }}, crm-api{{ if .Values.flows.enabled }}, crm-outbox{{ end }}{{ end }}]
+                values: [admin-api, meeting-api, pgbouncer, migrations{{ if and .Values.crm .Values.crm.enabled }}, crm-api{{ if .Values.flows.enabled }}, crm-outbox{{ end }}{{ end }}]
         - podSelector:
             matchLabels:
               {{- toYaml $sel | nindent 14 }}

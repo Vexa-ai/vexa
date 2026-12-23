@@ -34,7 +34,6 @@ on:
       - "!meetings/shared/deploy/helm/**"
       - "!meetings/shared/deploy/storage/**"
       - "!meetings/shared/deploy/bank-profile/**"
-      - "!meetings/shared/deploy/bin/**"
       - "libs/**"
       - "package.json"
       - "pnpm-lock.yaml"

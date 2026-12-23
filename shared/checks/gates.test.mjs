@@ -28,11 +28,11 @@ guardTree();
 const ROOT = sandboxTree();
 
 // admin-api is declared in meetings/shared/deploy/db-budget.json (pool_size 5 / max_overflow 10), so a literal
-// planted here is compared against a real ceiling. agent-api is a real service dir that is NOT
+// planted here is compared against a real ceiling. The gateway is a real service dir that is NOT
 // declared — a create_async_engine there is what a phantom-service error would be read from.
 const TEST_FILE = "meetings/identity/tests/test_zz_planted_pool.py";
 const PROD_FILE = "meetings/identity/src/admin_api/zz_planted_pool.py";
-const PHANTOM_TEST_FILE = "core/agent/services/agent-api/tests/test_zz_planted_engine.py";
+const PHANTOM_TEST_FILE = "meetings/gateway/tests/test_zz_planted_engine.py";
 
 // two literals on ONE line, both far above every declared ceiling: if either is counted the gate
 // must red, and the pair also pins that neither hides behind the other.
@@ -110,18 +110,17 @@ test("a production file whose path merely CONTAINS test_ is still counted (lates
     dropped out of the production budget, the one direction this gate must not fail:\n${r.out}`);
 });
 
-test("a production file using the *_test.py suffix is still counted (config_test.py's shape)", () => {
+test("a production file using the *_test.py suffix is still counted (production source may carry it)", () => {
   const prod = "meetings/identity/src/admin_api/zz_config_test.py";
   const r = withPlanted(prod, POOL_LITERALS, runDbBudget);
-  assert.equal(r.green, false, `"zz_config_test.py" was read as a test, but core/agent/control_plane/
-    config_test.py proves that suffix names production source in this tree:\n${r.out}`);
+  assert.equal(r.green, false, `"zz_config_test.py" was read as a test; that suffix alone does not make one:\n${r.out}`);
 });
 
 // ── the sibling scan reads the same population (shared _isTestPath) ─────────────────────────────
 
 test("a test-only create_async_engine does not invent a service in the budget", () => {
   const r = withPlanted(PHANTOM_TEST_FILE, "engine = create_async_engine(FAKE_URL)\n", runDbBudget);
-  assert.equal(r.green, true, `a test fixture phantomed agent-api into the connection budget:\n${r.out}`);
+  assert.equal(r.green, true, `a test fixture phantomed the gateway into the connection budget:\n${r.out}`);
 });
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════
@@ -657,19 +656,19 @@ function withChart(edit, fn) {
   }
 }
 
-test("dataflow: SET/HSET/SADD carriers are seen and attributed to the service whose code writes them", () => {
+test("dataflow: PUBLISH and XADD carriers are seen and attributed to the service whose code writes them", () => {
   const { green, out } = runGate("dataflow");
   assert.ok(green, out);
-  for (const carrier of ["delegation-revoked", "delegation-records", "delegation-current", "unit-delegation", "unit-fault"])
-    assert.match(out, new RegExp(`${carrier}<-\\{agent-api\\}`), `${carrier} not detected as written by agent-api:\n${out}`);
+  for (const carrier of ["tc-stream", "u-meetings", "va-chat"])
+    assert.match(out, new RegExp(`${carrier}<-\\{meeting-api\\}`), `${carrier} not detected as written by meeting-api:\n${out}`);
 });
 
 test("dataflow RED: a carrier whose op the gate cannot grep for is refused, not passed unseen", () => {
   const { green, out } = withChart(
-    (s) => s.replace('"match": "fault_key\\\\(",\n        "op": "set"', '"match": "fault_key\\\\(",\n        "op": "frobnicate"'),
+    (s) => s.replace('"match": "u:.*:meetings",\n        "op": "publish"', '"match": "u:.*:meetings",\n        "op": "frobnicate"'),
     () => runGate("dataflow"));
   assert.equal(green, false, out);
-  assert.match(out, /carrier unit-fault: op 'frobnicate' is not one gate:dataflow can see/);
+  assert.match(out, /carrier u-meetings: op 'frobnicate' is not one gate:dataflow can see/);
 });
 
 // ── gate:calm — every control the chart names resolves ─────────────────────────────────────────────

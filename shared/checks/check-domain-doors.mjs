@@ -16,7 +16,7 @@
  * THE RULE (ADR-0037 § The design; the ruling that runtime is a
  * primitive):
  *
- *   A DOMAIN (meetings/identity · meetings · core/flows · core/agent) may name
+ *   A DOMAIN (meetings/identity · meetings · core/flows) may name
  *     - its own door,
  *     - identity's door        (the one shared dependency),
  *     - runtime's door         (a primitive: *→runtime is allowed exactly like *→identity),
@@ -79,18 +79,9 @@ export const UNITS = [
   // assembled at the gateway from domain-owned manifests, ADR-0037). Listed BEFORE meetings so the
   // longest-prefix rule classes it correctly.
   { unit: "mcp", kind: "edge", root: "meetings/clients/mcp" },
-  // ADR-0037: once the one MCP server is assembled at the gateway, a worker's
-  // VEXA_MCP_URL is an ordinary CLIENT edge to that edge — the same relationship a user interface
-  // has, not the agent domain reaching a sibling's door. Listed BEFORE core/agent so the
-  // longest-prefix rule classes it correctly; core/agent/control_plane (the dispatcher that MINTS
-  // the worker's env, including this URL) stays domain-kind on purpose — it is agent's own
-  // config surface, not the client itself.
-  { unit: "agent-worker", kind: "client", root: "core/agent/worker" },
   { unit: "identity", kind: "domain", root: "meetings/identity" },
   { unit: "meetings", kind: "domain", root: "meetings" },
   { unit: "flows", kind: "domain", root: "core/flows" },
-  { unit: "workspaces", kind: "domain", root: "core/workspaces" },
-  { unit: "agent", kind: "domain", root: "core/agent" },
   { unit: "gateway", kind: "edge", root: "meetings/gateway" },
   { unit: "runtime", kind: "primitive", root: "meetings/runtime" },
   { unit: "extension", kind: "client", root: "meetings/clients/extension" },
@@ -110,10 +101,9 @@ export const DOOR_TOKENS = [
   [/(^|_)ADMIN_API(_|$)|(^|_)IDENTITY_API(_|$)/, "identity"],
   [/(^|_)MEETING_API(_|$)|(^|_)MEETINGS_API(_|$)|(^|_)TRANSCRIPTION_SERVICE(_|$)/, "meetings"],
   [/(^|_)AGENT_API(_|$)|(^|_)AGENTS_API(_|$)/, "agent"],
-  // The Connections credential broker (core/agent/services/credential-broker, ADR-0040) is an
-  // agent-domain service. Its two door keys carry no service token of their own, so until this row
-  // the gate did not count them at all (0.13.2 architecture pass, S1).
-  [/(^|_)CONNECTIONS_BROKER(_|$)|(^|_)GIT_STORE_BROKER(_|$)|(^|_)CREDENTIAL_BROKER(_|$)/, "agent"],
+  // The credential broker (meetings/credential-broker, ADR-0040) is a meetings service whose door keys
+  // carry no service token of their own.
+  [/(^|_)CONNECTIONS_BROKER(_|$)|(^|_)GIT_STORE_BROKER(_|$)|(^|_)CREDENTIAL_BROKER(_|$)/, "meetings"],
   [/(^|_)FLOWS_API(_|$)/, "flows"],
   [/(^|_)RUNTIME_API(_|$)/, "runtime"],
   [/(^|_)MCP(_|$)/, "mcp"],
@@ -137,8 +127,7 @@ export const LITERAL_SERVICES = {
   "meeting-api": "meetings",
   "transcription-collector": "meetings",
   "agent-api": "agent",
-  "agent-worker": "agent",
-  "credential-broker": "agent",
+  "credential-broker": "meetings",
   "flows-api": "flows",
   "runtime": "runtime",
   gateway: "gateway",
@@ -162,7 +151,7 @@ const DOOR_NAME_RES = [
 ];
 // pydantic-settings declares its doors as TYPED LOWERCASE FIELDS and derives the env name from an
 // `env_prefix` — `meeting_api_url: str = "http://meeting-api:8080"` IS the VEXA_MEETING_API_URL
-// door, and core/agent opens three of its four this way. A scanner that reads only string literals
+// door. A scanner that reads only string literals
 // sees the one door that happens to carry a literal default and none of the others.
 // Only inside a CLASS BODY: `def build_production_app(*, meeting_api_url: Optional[str] = None)`
 // is a parameter, not a door — the gateway naming its own forwarding parameter is not the gateway
@@ -266,7 +255,6 @@ export function doorSites(root = DEFAULT_ROOT) {
 export const CONTRACTS = {
   identity: { form: "config.v1", path: "meetings/identity/src/admin_api/config.v1.json" },
   meetings: { form: "config.v1", path: "meetings/meeting-api/src/meeting_api/config.v1.json" },
-  agent: { form: "config.v1", path: "core/agent/control_plane/config.v1.json" },
   flows: { form: "flows-table", path: "core/flows/src/flows_config.py" },
   gateway: { form: "config.v1", path: "meetings/gateway/src/gateway/config.v1.json" },
   mcp: { form: "config.v1", path: "meetings/clients/mcp/src/vexa_mcp/config.v1.json" },

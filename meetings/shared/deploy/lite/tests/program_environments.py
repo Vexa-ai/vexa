@@ -1,10 +1,10 @@
 """Run INSIDE a booted Lite container (`make -C meetings/shared/deploy/lite test` pipes it to `docker exec -i … python3 -`):
-read every process's environment and check that the runtime caller credential is held by the runtime,
-agent-api and meeting-api — and by nothing else: not supervisord, not any other program, not a bot or
-worker the runtime spawned. Exits 1 with the offending programs named; never prints a value.
+read every process's environment and check that the runtime caller credential is held by the runtime
+and meeting-api — and by nothing else: not supervisord, not any other program, not a bot
+the runtime spawned. Exits 1 with the offending programs named; never prints a value.
 
 Stdlib only; reads /proc as root (the container's own processes). A process the kernel will not show
-(a worker that dropped to its tenant uid is not dumpable) is skipped: the runtime builds every child's
+(a bot that dropped to its own uid is not dumpable) is skipped: the runtime builds every child's
 environment from scratch, which meetings/runtime's tests prove offline.
 """
 import os
@@ -14,7 +14,7 @@ import sys
 import time
 
 KEY = b"RUNTIME_API_TOKEN="
-HOLDERS = {"runtime", "agent-api", "meeting-api"}
+HOLDERS = {"runtime", "meeting-api"}
 CONF = "/etc/supervisor/conf.d/vexa.conf"
 
 
@@ -62,8 +62,8 @@ def main() -> int:
                 node = parent(node)
         except (FileNotFoundError, ProcessLookupError, PermissionError):
             continue                                   # exited while we looked
-        # A holder program's own process holds it; so may agent-api's and meeting-api's helpers. A
-        # child of the runtime is a bot or a worker and must not.
+        # A holder program's own process holds it; so may meeting-api's helpers. A
+        # child of the runtime is a bot and must not.
         if owner in HOLDERS and (pid in progs or owner != "runtime"):
             held_by.add(owner)
         else:
@@ -72,7 +72,7 @@ def main() -> int:
         print(f"  ✗ RUNTIME_API_TOKEN held by {sorted(offenders)}; holders seen {sorted(held_by)}",
               file=sys.stderr)
         return 1
-    print("  ✓ RUNTIME_API_TOKEN: held by the runtime, agent-api and meeting-api only")
+    print("  ✓ RUNTIME_API_TOKEN: held by the runtime and meeting-api only")
     return 0
 
 

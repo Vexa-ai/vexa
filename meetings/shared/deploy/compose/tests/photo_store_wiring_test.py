@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 import subprocess
 
-from workspace_store_wiring_test import ROOT, _service
+from compose_file import ROOT, _service
 
 MINT = ROOT / "meetings" / "shared" / "deploy" / "compose" / "mint-dev-env.sh"
 EXAMPLE = ROOT / "meetings" / "shared" / "deploy" / "compose" / ".env.example"

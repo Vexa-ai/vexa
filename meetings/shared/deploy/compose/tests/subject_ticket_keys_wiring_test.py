@@ -18,7 +18,6 @@ COMPOSE = ROOT / "meetings" / "shared" / "deploy" / "compose" / "docker-compose.
 
 PRIVATE = {
     "subject-ticket-meetings-key": {"meeting-api"},
-    "subject-ticket-agent-key": {"agent-api"},
     "subject-ticket-mail-key": {"flows-mailbox", "flows-worker"},
 }
 PUBLIC = "subject-ticket-verify-keys"
@@ -92,7 +91,7 @@ def test_flows_api_mounts_no_ticket_key():
 
 
 def test_the_producers_read_the_key_where_it_is_mounted():
-    for s in ("meeting-api", "agent-api"):
+    for s in ("meeting-api",):
         assert _env(SERVICES[s])["VEXA_SUBJECT_TICKET_KEY_FILE"] == "/run/vexa-subject-ticket/key.pem"
     for s in ("flows-api", "flows-mailbox", "flows-worker"):
         assert _env(SERVICES[s])["VEXA_FLOWS_MAIL_TICKET_KEY_FILE"] == "/run/vexa-subject-ticket/key.pem"
@@ -102,15 +101,15 @@ def test_the_one_shot_writes_every_pair_offline_and_hands_the_keys_to_their_uid(
     block = SERVICES[ONE_SHOT]
     assert "network_mode: none" in block and 'user: "0:0"' in block
     assert set(_mounts(block)) == set(PRIVATE) | {PUBLIC}
-    for issuer in ("meetings", "agent", "mail"):
+    for issuer in ("meetings", "mail"):
         assert f"subject-ticket-{issuer}-key:/keys/{issuer}" in block
-    assert "for i in meetings agent mail" in block
+    assert "for i in meetings mail" in block
     assert "identity_token.py keygen /keys/$$i/key.pem /keys/public/$$i.pem" in block
-    # meeting-api and the flows lanes run as uid 10001; agent-api as root
+    # meeting-api and the flows lanes run as uid 10001
     assert "chown 10001:10001 /keys/meetings/key.pem /keys/mail/key.pem" in block
 
 
-@pytest.mark.parametrize("service", ["meeting-api", "agent-api", "gateway"])
+@pytest.mark.parametrize("service", ["meeting-api", "gateway"])
 def test_the_key_holders_start_after_the_one_shot(service):
     block = SERVICES[service]
     m = re.search(rf"^      {ONE_SHOT}:\n\s+condition: (\S+)", block, re.M)

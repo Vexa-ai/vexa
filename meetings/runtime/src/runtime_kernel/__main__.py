@@ -1,10 +1,10 @@
 """``python -m runtime_kernel`` — the production runtime API (P4 compose CMD).
 
 Serves ``runtime_kernel.api.create_app(Runtime(backend=<env-selected>, profiles=default_registry()))``
-— the runtime.v1 operation surface that spawns bot/agent workloads. The backend is chosen by
+— the runtime.v1 operation surface that spawns the workloads. The backend is chosen by
 ``RUNTIME_BACKEND`` (default ``docker``): ``docker`` talks to the host socket API (compose mounts
 ``/var/run/docker.sock``), ``k8s`` spawns Pods through the API server under the runtime's ServiceAccount/RBAC
-(meetings/shared/deploy/helm), ``process`` runs child processes. Images come from env (BROWSER_IMAGE / AGENT_IMAGE).
+(meetings/shared/deploy/helm), ``process`` runs child processes. Images come from env (BROWSER_IMAGE / SIGNED_IN_BROWSER_IMAGE).
 
 Exposed via ``app`` (PEP 562, built on first access) so ``uvicorn runtime_kernel.api:app`` /
 ``python -m runtime_kernel`` both resolve it without constructing the app at mere import time.
@@ -136,14 +136,13 @@ def build_production_app():
     from .caller_auth import load_caller_token
     from .config_preflight import preflight
     from .kernel import Runtime
-    from .profiles import apply_command_overrides, default_registry, network_envs, worker_image_for
+    from .profiles import apply_command_overrides, default_registry, network_envs
     from .workload_env import StoreConfig
 
     # config.v1 boot preflight (ADR-0026): RUNTIME_API_TOKEN is required-explicit and must not hold a
     # published placeholder, so a runtime nobody gave a caller credential refuses to boot instead of
     # serving its workload API open. The run also logs the capability tri-states (scheduler ·
-    # bot_spawn · agent_spawn · model_inference, incl. the credentials-file probe that catches a SET
-    # HOST_CLAUDE_CREDENTIALS whose host file is absent) so a deploy's config completeness is visible
+    # bot_spawn) so a deploy's config completeness is visible
     # in the boot log and on /health BEFORE any workload runs. Capabilities never block boot.
     preflight()
     caller_token = load_caller_token()
@@ -153,27 +152,10 @@ def build_production_app():
     # The networks the profiles' workloads join scope docker discovery; they are profile data and do
     # not depend on the images resolved below.
     backend = _build_backend(network_envs(default_registry()))
-    # The agent worker is its OWN image (core/agent/worker/Dockerfile — claude-code + node + the
-    # `worker` package), NOT a rename of the agent-api image. With the Docker backend we ensure that
-    # image is present up front — pulling it when absent, since the socket create API never
-    # implicit-pulls and the compose agent-worker service is a build-only profile `up` skips. On
-    # failure the worker name is still pinned so a dispatch fails loudly with 'No such image' rather
-    # than silently spawning agent-api bytes that die with 'No module named worker'. Other backends
-    # (k8s/process) pull by full ref themselves, so we just derive AGENT_WORKER_IMAGE.
-    agent_image = os.getenv("AGENT_IMAGE", "")
-    if agent_image:
-        target = worker_image_for(agent_image)
-        if hasattr(backend, "ensure_worker_image"):
-            try:
-                target = backend.ensure_worker_image(target)
-            except Exception as e:  # noqa: BLE001 — startup image ensure must never crash the boot
-                logger.warning("worker image ensure failed: %s; keeping %s", e, target)
-        os.environ["AGENT_WORKER_IMAGE"] = target
-
     scheduler = _build_scheduler()
     if scheduler is not None:
         _start_ticker(scheduler)
-    # apply_command_overrides is a no-op unless BOT_COMMAND / AGENT_WORKER_COMMAND are set (the
+    # apply_command_overrides is a no-op unless BOT_COMMAND is set (the
     # process-backend / `lite` case) — docker/k8s keep the image entrypoints unchanged.
     profiles = apply_command_overrides(default_registry())
     runtime = Runtime(backend=backend, profiles=profiles, grace_sec=_kernel_grace_sec(),

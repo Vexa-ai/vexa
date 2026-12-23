@@ -93,16 +93,15 @@ stack-test-client-compat:
 ## up — the INSTALL entrypoint: PULLS the published, release-validated images (#569 — what users
 ## run must be the bytes the release machinery proved; a local build must never shadow a published
 ## release tag). Seeds .env from .env.example if absent and mints every secret the services refuse
-## to boot without (mint-dev-env.sh — never overwrites a value already set), pulls everything (services + the
-## build-only agent-worker profile + the bot), brings the stack up WITHOUT building, then mints +
+## to boot without (mint-dev-env.sh — never overwrites a value already set), pulls everything (the services
+## and the bot), brings the stack up WITHOUT building, then mints +
 ## prints an API key. Building from source is `make dev` (images tagged :dev, never a release tag).
 up:
 	@$(MAKE) --no-print-directory _preflight
 	@./mint-dev-env.sh .env
 	$(COMPOSE) pull
 	@_tag=$$(grep -E '^IMAGE_TAG=' .env | head -1 | cut -d= -f2- | tr -d '[:space:]'); _tag=$${_tag:-$$(grep -E '^IMAGE_TAG=' .env.example | head -1 | cut -d= -f2-)}; \
-	 echo "→ pulling spawn-time images (agent-worker is a build-only compose profile pull skips)"; \
-	 docker pull "vexaai/vexa-agent-worker:$$_tag"; \
+	 echo "→ pulling the spawn-time bot image"; \
 	 _bi=$$(grep -E '^BROWSER_IMAGE=' .env | head -1 | cut -d= -f2- | sed -E 's/[[:space:]]+#.*$$//; s/[[:space:]]+$$//'); \
 	 _bi=$$(printf '%s' "$$_bi" | sed "s/\$${IMAGE_TAG}/$$_tag/; s/\$$IMAGE_TAG/$$_tag/"); \
 	 case "$$_bi" in vexaai/*) docker pull "$$_bi";; esac
@@ -114,17 +113,15 @@ up:
 
 ## dev — build the whole stack FROM THIS CHECKOUT, tagged :dev (the repo-wide 'dev = locally-built'
 ## convention) so a source build can never impersonate a published release image. The running stack's
-## interpolated refs (AGENT_WORKER_IMAGE etc.) follow IMAGE_TAG=dev coherently.
+## interpolated refs (BROWSER_IMAGE etc.) follow IMAGE_TAG=dev coherently.
 dev:
 	@$(MAKE) --no-print-directory _preflight
 	@./mint-dev-env.sh .env
 	IMAGE_TAG=dev $(COMPOSE) up -d --build || { $(MAKE) --no-print-directory _storage_note; exit 1; }
 	@$(MAKE) --no-print-directory _storage_note
-	@# Every remaining step must RUN and the target must exit non-zero naming EVERY gap. A failed
-	@# agent-worker build (a transient apt flake, #716) must NOT abort BEFORE the bot-image check —
-	@# that is exactly how a stack came up "healthy" but spawned dead bots with no signal (#718 C4).
+	@# Every remaining step must RUN and the target must exit non-zero naming EVERY gap. A missing
+	@# bot image must not hide behind a stack that came up "healthy" (#718 C4).
 	@fail=""; \
-	 IMAGE_TAG=dev $(COMPOSE) build agent-worker || fail="$$fail agent-worker-build"; \
 	 $(MAKE) --no-print-directory _bot_check BOT_CHECK_STRICT=1 || fail="$$fail bot-image-missing"; \
 	 $(MAKE) --no-print-directory _creds_check; \
 	 $(MAKE) --no-print-directory _access; \
@@ -152,9 +149,8 @@ digest-audit:
 	 done; \
 	 [ "$$fail" = 0 ] && echo "✓ digest audit clean — every $$_tag image on this host is the published artifact" || exit 1
 
-## _preflight — fail fast on a too-old Docker engine: agent workers mount workspaces via the Mounts
-## API's named-volume Subpath, which needs engine ≥ v26 — an older engine fails every worker create
-## AFTER the stack looks healthy, which is far harder to diagnose than failing here.
+## _preflight — fail fast on a too-old Docker engine: this stack is
+## run and tested on engine ≥ v26; a refusal here is easier to read than one after start.
 _preflight:
 	@v=$$(docker version --format '{{.Server.Version}}' 2>/dev/null); v=$${v#v}; \
 	 if [ -z "$$v" ]; then echo "✗ cannot reach the Docker engine — is Docker running?"; exit 1; fi; \
@@ -164,8 +160,6 @@ _preflight:
 	   *) if [ "$$major" -lt 26 ]; then \
 	        echo ""; \
 	        echo "✗ Docker engine v$$v is too old — this stack requires engine ≥ v26."; \
-	        echo "  Agent workers mount workspaces with named-volume subpaths (Mounts API"; \
-	        echo "  VolumeOptions.Subpath); older engines reject the container create."; \
 	        echo "  Upgrade Docker, then re-run: make all"; \
 	        exit 1; \
 	      fi;; \
@@ -223,30 +217,18 @@ _bot_check:
 	 fi
 
 ## _creds_check — WARN (never fail) when .env leaves a capability unconfigured: empty STT creds mean
-## bots join + record but produce NO transcript; no model credential means agent chat refuses at first
-## use. Mirrors agent-api's config.v1 `model_inference` capability (mode=any: any ONE key configures it).
+## bots join + record but produce NO transcript.
 _creds_check:
 	@_envv() { grep -E "^$$1=" .env 2>/dev/null | head -1 | cut -d= -f2- | sed -E 's/[[:space:]]+#.*$$//; s/[[:space:]]+$$//'; }; \
 	 stt=1; [ -n "$$(_envv TRANSCRIPTION_SERVICE_URL)" ] && [ -n "$$(_envv TRANSCRIPTION_SERVICE_TOKEN)" ] && stt=0; \
-	 model=1; for k in CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN HOST_CLAUDE_CREDENTIALS; do \
-	   [ -n "$$(_envv $$k)" ] && model=0; done; \
-	 if [ $$stt -eq 1 ] || [ $$model -eq 1 ]; then \
+	 if [ $$stt -eq 1 ]; then \
 	   echo ""; \
 	   echo "═══════════════════════════════════════════════════════════"; \
-	   if [ $$stt -eq 1 ]; then \
-	     echo "  ⚠️  transcription is NOT configured (TRANSCRIPTION_SERVICE_URL /"; \
-	     echo "      TRANSCRIPTION_SERVICE_TOKEN empty in .env)."; \
-	     echo "      Bots will join and record but produce NO transcript."; \
-	     echo "      Get a free token at https://vexa.ai/account (or self-host"; \
-	     echo "      meetings/transcription/deploy), set both, then: make all"; \
-	   fi; \
-	   if [ $$stt -eq 1 ] && [ $$model -eq 1 ]; then echo "  ─────────────────────────────────────────────────────────"; fi; \
-	   if [ $$model -eq 1 ]; then \
-	     echo "  ⚠️  no model credential is configured — agent chat will refuse to run."; \
-	     echo "      Set ONE of CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY,"; \
-	     echo "      ANTHROPIC_AUTH_TOKEN or HOST_CLAUDE_CREDENTIALS"; \
-	     echo "      in .env, then: make all — or configure Settings → Models in the UI."; \
-	   fi; \
+	   echo "  ⚠️  transcription is NOT configured (TRANSCRIPTION_SERVICE_URL /"; \
+	   echo "      TRANSCRIPTION_SERVICE_TOKEN empty in .env)."; \
+	   echo "      Bots will join and record but produce NO transcript."; \
+	   echo "      Get a free token at https://vexa.ai/account (or self-host"; \
+	   echo "      meetings/transcription/deploy), set both, then: make all"; \
 	   echo "═══════════════════════════════════════════════════════════"; \
 	   echo ""; \
 	 fi
@@ -287,16 +269,16 @@ down:
 destroy:
 ifeq ($(DESTROY),yes)
 	$(COMPOSE) down -v --remove-orphans
-	@echo "Deleted stack volumes: $(PROJECT)_redis-data $(PROJECT)_postgres-data $(PROJECT)_storage-data $(PROJECT)_agent-workspaces"
+	@echo "Deleted stack volumes: $(PROJECT)_redis-data $(PROJECT)_postgres-data $(PROJECT)_storage-data"
 else
-	@echo "Refusing to delete data volumes. Use make destroy DESTROY=yes to delete the database, recordings, Redis data and agent workspaces."
+	@echo "Refusing to delete data volumes. Use make destroy DESTROY=yes to delete the database, recordings and Redis data."
 	@exit 1
 endif
 
 help:
 	@echo "  make up                         # pull and start the stack"
 	@echo "  make down                       # stop/remove containers; keep data volumes"
-	@echo "  make destroy DESTROY=yes        # delete stack data volumes (database, recordings, Redis, agent workspaces)"
+	@echo "  make destroy DESTROY=yes        # delete stack data volumes (database, recordings, Redis)"
 	@echo "  make migrate-storage            # copy and verify recordings from an older MinIO install"
 
 ## _access — wait for admin-api, mint the self-host API key, print it + the URLs (used by `up`).
@@ -320,10 +302,7 @@ _access:
 	      echo "                  make -s provision-token ADMIN_TOKEN=<your ADMIN_TOKEN>"; fi; \
 	 echo "    Sign in     : make -C meetings/shared/deploy/compose signin-link EMAIL=$(EMAIL)"; \
 	 STT=1; [ -n "$$(_envv TRANSCRIPTION_SERVICE_URL)" ] && [ -n "$$(_envv TRANSCRIPTION_SERVICE_TOKEN)" ] && STT=0; \
-	 MODEL=1; for k in CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN HOST_CLAUDE_CREDENTIALS; do \
-	   [ -n "$$(_envv $$k)" ] && MODEL=0; done; \
 	 if [ $$STT -eq 1 ]; then echo "    ⚠ transcription: not configured — bots record, NO transcript"; fi; \
-	 if [ $$MODEL -eq 1 ]; then echo "    ⚠ agent chat  : no model credential — chat will refuse"; fi; \
 	 echo "═══════════════════════════════════════════════════════════"
 build:
 	$(COMPOSE) build

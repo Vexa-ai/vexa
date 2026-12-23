@@ -1,250 +1,4 @@
 {
-  "core/agent/control_plane/session_store.py": {
-    "agent_session": {
-      "UNIQUE (owner, name)": "UNIQUE (owner, name)",
-      "channel": "channel TEXT",
-      "created": "created DOUBLE PRECISION NOT NULL",
-      "flow": "flow TEXT",
-      "head_key": "head_key TEXT",
-      "head_version": "head_version INTEGER NOT NULL DEFAULT 0",
-      "id": "id TEXT PRIMARY KEY",
-      "last_active": "last_active DOUBLE PRECISION NOT NULL",
-      "name": "name TEXT NOT NULL",
-      "owner": "owner TEXT NOT NULL",
-      "title": "title TEXT NOT NULL DEFAULT ''",
-      "workspaces": "workspaces TEXT NOT NULL DEFAULT '[]'"
-    },
-    "agent_session_attachment": {
-      "PRIMARY KEY (session_id, path, poster)": "PRIMARY KEY (session_id, path, poster)",
-      "created": "created DOUBLE PRECISION NOT NULL",
-      "name": "name TEXT NOT NULL DEFAULT ''",
-      "path": "path TEXT NOT NULL",
-      "poster": "poster TEXT NOT NULL",
-      "session_id": "session_id TEXT NOT NULL"
-    },
-    "agent_session_call": {
-      "PRIMARY KEY (session_id, room)": "PRIMARY KEY (session_id, room)",
-      "ended": "ended DOUBLE PRECISION",
-      "meeting_id": "meeting_id INTEGER NOT NULL",
-      "owner": "owner TEXT NOT NULL",
-      "room": "room TEXT NOT NULL",
-      "session_id": "session_id TEXT NOT NULL",
-      "share_token": "share_token TEXT NOT NULL",
-      "shared_with": "shared_with TEXT",
-      "started": "started DOUBLE PRECISION NOT NULL"
-    },
-    "agent_session_call_change": {
-      "after_digest": "after_digest TEXT NOT NULL",
-      "at": "at DOUBLE PRECISION NOT NULL",
-      "base": "base TEXT",
-      "id": "id TEXT PRIMARY KEY",
-      "meeting_id": "meeting_id INTEGER",
-      "on_behalf_of": "on_behalf_of TEXT",
-      "path": "path TEXT NOT NULL",
-      "room": "room TEXT NOT NULL",
-      "session_id": "session_id TEXT NOT NULL",
-      "undone_at": "undone_at DOUBLE PRECISION",
-      "undone_by": "undone_by TEXT",
-      "unit": "unit TEXT NOT NULL",
-      "workspace": "workspace TEXT NOT NULL"
-    },
-    "agent_session_filing": {
-      "PRIMARY KEY (owner, row_key)": "PRIMARY KEY (owner, row_key)",
-      "filed": "filed DOUBLE PRECISION NOT NULL",
-      "folder": "folder TEXT NOT NULL",
-      "owner": "owner TEXT NOT NULL",
-      "position": "position DOUBLE PRECISION NOT NULL DEFAULT 0",
-      "row_key": "row_key TEXT NOT NULL"
-    },
-    "agent_session_folder": {
-      "PRIMARY KEY (owner, id)": "PRIMARY KEY (owner, id)",
-      "collapsed": "collapsed INTEGER NOT NULL DEFAULT 0",
-      "created": "created DOUBLE PRECISION NOT NULL",
-      "id": "id TEXT NOT NULL",
-      "name": "name TEXT NOT NULL",
-      "owner": "owner TEXT NOT NULL",
-      "position": "position INTEGER NOT NULL DEFAULT 0"
-    },
-    "agent_session_home_composition": {
-      "composed_at": "composed_at DOUBLE PRECISION NOT NULL",
-      "customer": "customer TEXT NOT NULL DEFAULT '{}'",
-      "id": "id TEXT PRIMARY KEY",
-      "inputs": "inputs TEXT NOT NULL DEFAULT '{}'",
-      "model": "model TEXT NOT NULL DEFAULT ''",
-      "next_due": "next_due DOUBLE PRECISION NOT NULL",
-      "owner": "owner TEXT NOT NULL",
-      "stage": "stage TEXT NOT NULL DEFAULT ''",
-      "trigger": "trigger TEXT NOT NULL",
-      "view": "view TEXT NOT NULL"
-    },
-    "agent_session_home_event": {
-      "at": "at DOUBLE PRECISION NOT NULL",
-      "card": "card TEXT NOT NULL",
-      "chat": "chat TEXT NOT NULL DEFAULT ''",
-      "composition": "composition TEXT NOT NULL DEFAULT ''",
-      "event": "event TEXT NOT NULL",
-      "id": "id TEXT PRIMARY KEY",
-      "kind": "kind TEXT NOT NULL DEFAULT ''",
-      "owner": "owner TEXT NOT NULL",
-      "page": "page TEXT NOT NULL DEFAULT ''",
-      "people": "people TEXT NOT NULL DEFAULT '[]'",
-      "reason": "reason TEXT NOT NULL DEFAULT ''",
-      "state": "state TEXT NOT NULL DEFAULT ''",
-      "title": "title TEXT NOT NULL DEFAULT ''"
-    },
-    "agent_session_note": {
-      "PRIMARY KEY (session_id, seq)": "PRIMARY KEY (session_id, seq)",
-      "author": "author TEXT NOT NULL",
-      "created": "created DOUBLE PRECISION NOT NULL",
-      "heard": "heard INTEGER NOT NULL DEFAULT 0",
-      "seq": "seq INTEGER NOT NULL",
-      "session_id": "session_id TEXT NOT NULL",
-      "text": "text TEXT NOT NULL"
-    },
-    "agent_session_notification": {
-      "acted": "acted TEXT",
-      "actor": "actor TEXT NOT NULL",
-      "actor_name": "actor_name TEXT NOT NULL DEFAULT ''",
-      "created": "created DOUBLE PRECISION NOT NULL",
-      "expires_at": "expires_at DOUBLE PRECISION",
-      "id": "id TEXT PRIMARY KEY",
-      "kind": "kind TEXT NOT NULL",
-      "object_id": "object_id TEXT NOT NULL",
-      "object_kind": "object_kind TEXT NOT NULL",
-      "object_name": "object_name TEXT NOT NULL DEFAULT ''",
-      "read_at": "read_at DOUBLE PRECISION",
-      "recipient": "recipient TEXT NOT NULL",
-      "source": "source TEXT",
-      "text": "text TEXT NOT NULL",
-      "url": "url TEXT"
-    },
-    "agent_session_participant": {
-      "PRIMARY KEY (session_id, principal)": "PRIMARY KEY (session_id, principal)",
-      "added": "added DOUBLE PRECISION NOT NULL",
-      "kind": "kind TEXT NOT NULL",
-      "principal": "principal TEXT NOT NULL",
-      "role": "role TEXT NOT NULL",
-      "session_id": "session_id TEXT NOT NULL"
-    },
-    "agent_session_proposal": {
-      "body": "body TEXT NOT NULL",
-      "created": "created DOUBLE PRECISION NOT NULL",
-      "decided": "decided DOUBLE PRECISION",
-      "decided_by": "decided_by TEXT",
-      "id": "id TEXT PRIMARY KEY",
-      "kind": "kind TEXT NOT NULL",
-      "meeting_id": "meeting_id INTEGER",
-      "owner": "owner TEXT NOT NULL",
-      "path": "path TEXT",
-      "session_id": "session_id TEXT NOT NULL",
-      "status": "status TEXT NOT NULL",
-      "title": "title TEXT NOT NULL DEFAULT ''",
-      "workspace": "workspace TEXT"
-    },
-    "agent_session_room": {
-      "agent_on": "agent_on INTEGER",
-      "created_by": "created_by TEXT",
-      "cross_org": "cross_org INTEGER",
-      "level": "level TEXT",
-      "listen": "listen TEXT NOT NULL DEFAULT '{}'",
-      "listen_version": "listen_version INTEGER NOT NULL DEFAULT 0",
-      "org_id": "org_id TEXT",
-      "proactivity": "proactivity TEXT NOT NULL",
-      "session_id": "session_id TEXT PRIMARY KEY",
-      "switch_asks": "switch_asks TEXT",
-      "transcribe": "transcribe INTEGER",
-      "updated": "updated DOUBLE PRECISION NOT NULL",
-      "visibility": "visibility TEXT NOT NULL",
-      "workspace": "workspace TEXT"
-    },
-    "agent_session_schema": {
-      "version": "version INTEGER NOT NULL"
-    },
-    "agent_session_version": {
-      "PRIMARY KEY (session_id, version)": "PRIMARY KEY (session_id, version)",
-      "bytes": "bytes INTEGER NOT NULL",
-      "created": "created DOUBLE PRECISION NOT NULL",
-      "object_key": "object_key TEXT NOT NULL",
-      "session_id": "session_id TEXT NOT NULL",
-      "version": "version INTEGER NOT NULL"
-    }
-  },
-  "core/agent/services/credential-broker/src/credential_broker/metadata.py": {
-    "assertion_nonces": {
-      "expires": "REAL",
-      "nonce": "TEXT PRIMARY KEY"
-    },
-    "audit": {
-      "action": "TEXT",
-      "actor": "TEXT",
-      "at": "REAL",
-      "connection": "TEXT",
-      "operation_id": "TEXT",
-      "outcome": "TEXT",
-      "receipt": "TEXT",
-      "seq": "INTEGER PRIMARY KEY",
-      "session": "TEXT",
-      "vault_request_id": "TEXT",
-      "version": "INTEGER"
-    },
-    "broker_meta": {
-      "key": "TEXT PRIMARY KEY",
-      "value": "TEXT NOT NULL"
-    },
-    "connections": {
-      "account": "TEXT NOT NULL DEFAULT ''",
-      "actor": "TEXT",
-      "approved_host": "TEXT NOT NULL DEFAULT ''",
-      "created": "REAL",
-      "grants": "TEXT NOT NULL DEFAULT ''",
-      "id": "TEXT PRIMARY KEY",
-      "label": "TEXT",
-      "oauth_app_version": "INTEGER NOT NULL DEFAULT 0",
-      "provider": "TEXT NOT NULL DEFAULT 'custom_secret'",
-      "session": "TEXT",
-      "setup_request": "TEXT NOT NULL DEFAULT ''",
-      "setup_spec": "TEXT NOT NULL DEFAULT ''",
-      "status": "TEXT",
-      "touched": "REAL NOT NULL DEFAULT 0",
-      "version": "INTEGER DEFAULT 0"
-    },
-    "draft_requests": {
-      "actor": "TEXT",
-      "connection": "TEXT",
-      "fingerprint": "TEXT",
-      "id": "TEXT PRIMARY KEY",
-      "result": "TEXT"
-    },
-    "drafts": {
-      "actor": "TEXT NOT NULL",
-      "connection": "TEXT NOT NULL",
-      "created": "REAL NOT NULL",
-      "draft_id": "TEXT PRIMARY KEY"
-    },
-    "oauth_states": {
-      "actor": "TEXT",
-      "connection": "TEXT",
-      "expires": "REAL",
-      "grant_name": "TEXT NOT NULL DEFAULT ''",
-      "session": "TEXT",
-      "state_hash": "TEXT PRIMARY KEY"
-    },
-    "preferences": {
-      "actor": "TEXT PRIMARY KEY",
-      "updated": "REAL NOT NULL",
-      "value": "TEXT NOT NULL"
-    },
-    "sensor_grants": {
-      "actor": "TEXT NOT NULL",
-      "connection": "TEXT NOT NULL",
-      "created": "REAL NOT NULL",
-      "expires": "REAL NOT NULL",
-      "id": "TEXT PRIMARY KEY",
-      "issued_via": "TEXT NOT NULL DEFAULT ''",
-      "revoked": "REAL NOT NULL DEFAULT 0",
-      "scope": "TEXT NOT NULL"
-    }
-  },
   "core/flows/schema.sql": {
     "delivery": {
       "CONSTRAINT delivery_stage CHECK (stage IN ('armed','notified','digest','done'))": "CONSTRAINT delivery_stage CHECK (stage IN ('armed','notified','digest','done'))",
@@ -458,6 +212,82 @@
       "reaction_id": "reaction_id TEXT NOT NULL",
       "reason": "reason TEXT",
       "signal_id": "signal_id TEXT NOT NULL"
+    }
+  },
+  "meetings/credential-broker/src/credential_broker/metadata.py": {
+    "assertion_nonces": {
+      "expires": "REAL",
+      "nonce": "TEXT PRIMARY KEY"
+    },
+    "audit": {
+      "action": "TEXT",
+      "actor": "TEXT",
+      "at": "REAL",
+      "connection": "TEXT",
+      "operation_id": "TEXT",
+      "outcome": "TEXT",
+      "receipt": "TEXT",
+      "seq": "INTEGER PRIMARY KEY",
+      "session": "TEXT",
+      "vault_request_id": "TEXT",
+      "version": "INTEGER"
+    },
+    "broker_meta": {
+      "key": "TEXT PRIMARY KEY",
+      "value": "TEXT NOT NULL"
+    },
+    "connections": {
+      "account": "TEXT NOT NULL DEFAULT ''",
+      "actor": "TEXT",
+      "approved_host": "TEXT NOT NULL DEFAULT ''",
+      "created": "REAL",
+      "grants": "TEXT NOT NULL DEFAULT ''",
+      "id": "TEXT PRIMARY KEY",
+      "label": "TEXT",
+      "oauth_app_version": "INTEGER NOT NULL DEFAULT 0",
+      "provider": "TEXT NOT NULL DEFAULT 'custom_secret'",
+      "session": "TEXT",
+      "setup_request": "TEXT NOT NULL DEFAULT ''",
+      "setup_spec": "TEXT NOT NULL DEFAULT ''",
+      "status": "TEXT",
+      "touched": "REAL NOT NULL DEFAULT 0",
+      "version": "INTEGER DEFAULT 0"
+    },
+    "draft_requests": {
+      "actor": "TEXT",
+      "connection": "TEXT",
+      "fingerprint": "TEXT",
+      "id": "TEXT PRIMARY KEY",
+      "result": "TEXT"
+    },
+    "drafts": {
+      "actor": "TEXT NOT NULL",
+      "connection": "TEXT NOT NULL",
+      "created": "REAL NOT NULL",
+      "draft_id": "TEXT PRIMARY KEY"
+    },
+    "oauth_states": {
+      "actor": "TEXT",
+      "connection": "TEXT",
+      "expires": "REAL",
+      "grant_name": "TEXT NOT NULL DEFAULT ''",
+      "session": "TEXT",
+      "state_hash": "TEXT PRIMARY KEY"
+    },
+    "preferences": {
+      "actor": "TEXT PRIMARY KEY",
+      "updated": "REAL NOT NULL",
+      "value": "TEXT NOT NULL"
+    },
+    "sensor_grants": {
+      "actor": "TEXT NOT NULL",
+      "connection": "TEXT NOT NULL",
+      "created": "REAL NOT NULL",
+      "expires": "REAL NOT NULL",
+      "id": "TEXT PRIMARY KEY",
+      "issued_via": "TEXT NOT NULL DEFAULT ''",
+      "revoked": "REAL NOT NULL DEFAULT 0",
+      "scope": "TEXT NOT NULL"
     }
   },
   "meetings/identity/src/admin_api/schema/models.py": {

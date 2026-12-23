@@ -6,12 +6,8 @@ The edge answers two install-scope switches, at boot, before ``FastApiMCP`` deri
     so ``tools/list`` does not name them (meeting-api refuses their routes anyway);
   * ``crm`` off ⇒ no assembled tool of domain ``crm`` is bound (crm-api lists none and refuses).
 
-Agent-domain tools are not filtered here: agent-api's served manifest already leaves out the tools of
-every feature that is off for it, and a second filter would be a second answer.
-
-The registry and the parse rules are agent-api's, ``core/agent/control_plane/features.py``
-(``install_defaults``); a domain may not import another, so this is a copy of that parse, held to it
-by ``tests/test_features.py``:
+Every service reads ``VEXA_FEATURES`` with the same rules; a service may not import another, so each
+carries its own copy of the parse, and its tests hold the cases:
 
     empty or unset  every feature off (the release default)
     ``all``         every feature on (a dev stack)
@@ -35,7 +31,7 @@ FEATURE_DOMAINS = {CRM: CRM}
 
 
 def switched_on(name: str, env: Optional[Mapping[str, str]] = None) -> bool:
-    """``name``'s answer from ``VEXA_FEATURES``, by agent-api's ``install_defaults`` rules."""
+    """``name``'s answer from ``VEXA_FEATURES``, by the rules above."""
     raw = str((env if env is not None else os.environ).get(ENV) or "")
     on = False
     for token in (t.strip().lower() for t in raw.split(",")):

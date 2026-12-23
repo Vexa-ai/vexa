@@ -48,7 +48,6 @@ DOMAIN_URL_ENV = {
     "identity": "ADMIN_API_URL",
     "meetings": "MEETING_API_URL",
     "flows": "FLOWS_API_URL",
-    "agent": "AGENT_API_URL",
     # The optional CRM (ADR-0047): absent unless the deployment names crm-api's door.
     "crm": "CRM_API_URL",
 }
@@ -151,7 +150,7 @@ def fetch(client: httpx.Client, url: str) -> Optional[dict]:
 #: The domains a deployment may name whose tools are OPTIONAL to the edge: one that is down at boot is
 #: recorded as pending (when the caller passes ``pending``) and joins later (``late.py``), instead of
 #: failing the boot and taking the meeting tools down with it. Identity and meetings stay required.
-OPTIONAL_DOMAINS = frozenset({"flows", "agent", "crm", "meetings"})
+OPTIONAL_DOMAINS = frozenset({"flows", "crm", "meetings"})
 #: Domains whose "no manifest here" answer is itself a transient state: meetings always publishes one,
 #: so a 404 from it means an older or still-rolling meeting-api answered, and it is asked again
 #: (``late.py``) rather than leaving the meeting tools out until the next restart.

@@ -112,8 +112,7 @@ data:
 # with its entity types, then exits. crm-api waits for it (initContainer) and never holds the admin
 # credential. Compose runs the same command as `crm-init`.
 #
-# A release resource, not a Helm hook, named after a hash of its own spec — the agent-sessions-schema
-# Job's pattern (job-agent-sessions.yaml). Helm creates a hook only on the events it names, so a
+# A release resource, not a Helm hook, named after a hash of its own spec. Helm creates a hook only on the events it names, so a
 # `pre-upgrade` hook never ran on `helm install` and crm-api waited in its initContainer forever; a
 # `pre-install` hook would run before the chart's Postgres exists, and a `post-install` one would
 # deadlock `helm install --wait`. As a release resource it runs beside the Pods that wait for it; a
@@ -188,11 +187,6 @@ spec:
             {{- include "vexa.crmEnv" . | nindent 12 }}
             - name: VEXA_FEATURES
               value: {{ .Values.features | default "" | quote }}
-            {{- if .Values.agentApi.enabled }}
-            # where the desk's limits are read (_global/POLICIES.md); unset = the defaults
-            - name: CRM_AGENT_API_URL
-              value: "http://{{ include "vexa.componentName" (list . "agent-api") }}:{{ .Values.agentApi.service.port }}"
-            {{- end }}
           readinessProbe:
             httpGet: {path: /health, port: http}
             periodSeconds: 10

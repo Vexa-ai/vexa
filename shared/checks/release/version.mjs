@@ -24,9 +24,7 @@ export const VERSION_FILE = "VERSION";
 // must not rewrite them.
 export const PYTHON_PROJECTS = [
   "meetings/clients/python",
-  "core/agent",
-  "core/agent/services/agent-api",
-  "core/agent/services/credential-broker",
+  "meetings/credential-broker",
   "core/crm",
   "core/flows",
   "meetings/gateway/tests/conformance",
@@ -37,7 +35,7 @@ export const PYTHON_PROJECTS = [
   "meetings/meeting-api",
   "meetings/transcription",
   "meetings/runtime",
-  "core/seam/meeting-status-ws",
+  "meetings/gateway/tests/meeting-status-ws",
   "core/signals",
   "meetings/shared/deploy/compose/tests",
   "deploy/dogfood/rehearse",
@@ -48,7 +46,6 @@ export const PYTHON_PROJECTS = [
 // The module a service reads its reported version from. An image carries the service's own source and
 // not the repository root, so each service has a copy, byte-identical to the others (shared/checks/parity.json).
 export const SERVICE_MODULES = [
-  "core/agent/shared/release_version.py",
   "core/crm/src/crm/release_version.py",
   "core/flows/src/flows_integrations/release_version.py",
   "meetings/meeting-api/src/meeting_api/release_version.py",

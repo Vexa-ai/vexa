@@ -69,7 +69,7 @@ function render() {
     "",
     "Per-service module structure (each a front-doored brick, independently testable): `meeting-api` =",
     "`{lifecycle · bot_spawn · collector · recordings · webhooks · scheduling · sessions · obs}`; `runtime` =",
-    "the kernel (imports nothing above); `gateway`/`identity`/`agent-api` per their domains. The test lane is",
+    "the kernel (imports nothing above); `gateway`/`identity` per their domains. The test lane is",
     "gated too (`gate:test-isolation`) — a test cannot reach across a module boundary where prod imports can't.",
     "",
   ].join("\n");

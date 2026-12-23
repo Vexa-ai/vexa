@@ -1,6 +1,6 @@
 """The runtime HTTP API — realizes runtime.v1's operations (create/get/list/stop/destroy) + delivers
 RuntimeEvents to each workload's callbackUrl. A thin FastAPI surface over the kernel; the control plane
-(meeting-api, agent-api) calls this to spawn workloads. The API IS runtime.v1's operation surface.
+(meeting-api) calls this to spawn workloads. The API IS runtime.v1's operation surface.
 
 O-RT-2 additions:
   • /health — 200 when the backend + store are reachable and the scheduler (if wired) is live; 503 otherwise.
@@ -97,7 +97,7 @@ def create_app(
     app.state.callback_queue = queue
     app.state.scheduler = scheduler
     # Reuse the control-plane caller's X-Trace-Id so workload-spawn logs (logevent.v1) join
-    # the same trace as the meeting-api/agent-api request that asked for the workload.
+    # the same trace as the meeting-api request that asked for the workload.
     app.add_middleware(TraceMiddleware)
     dump = lambda s: s.model_dump(exclude_none=True)
     # The control-plane surface: every route registered on `guarded` requires the caller credential.
@@ -113,7 +113,7 @@ def create_app(
                 results[name] = False
         healthy = all(results.values())
         # ADDITIVE config.v1 rows (ADR-0026): the declared capability tri-states (scheduler ·
-        # bot_spawn · agent_spawn · model_inference, incl. the credentials-file probe). They never
+        # bot_spawn). They never
         # affect `status`/`checks` or the status code — existing consumers keep working; an
         # unconfigured capability degrades a FEATURE, not the process.
         from .config_preflight import capability_health
@@ -212,8 +212,7 @@ def create_app(
     @guarded.post("/schedule", status_code=201)
     def schedule_job(spec: dict):
         """Register a schedule.v1 job (one-shot ``execute_at`` or re-arming ``cron``). The job's
-        ``request`` is the HTTP call fired when due — for a routine, a unit.v1 Invocation POSTed to
-        agent-api ``/invocations``. The runtime knows nothing about units (clean isolation)."""
+        ``request`` is the HTTP call fired when due. The runtime knows nothing about what it asks for (clean isolation)."""
         sched = _require_scheduler()
         try:
             return sched.schedule(spec)

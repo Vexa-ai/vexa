@@ -121,8 +121,8 @@ function findFile(dir, re) {
   }
   return false;
 }
-// a Python service that stands up a FastAPI app (→ must answer gate:health). A worker carve
-// (agent-api: spawned by the runtime, liveness = workload lifecycle) builds no app → exempt.
+// a Python service that stands up a FastAPI app (→ must answer gate:health). A package
+// that builds no app is exempt.
 const hasFastApiApp = (d) => existsSync(join(d, "src")) && findFile(join(d, "src"), /\.py$/) &&
   (() => { try { execFileSync("grep", ["-rql", "FastAPI(", join(d, "src")], { stdio: "pipe" }); return true; } catch { return false; } })();
 const pyPackages = () => walkDirs().filter((d) => existsSync(join(d, "pyproject.toml")) && existsSync(join(d, "tests")));
@@ -852,8 +852,8 @@ function gateRuntimeParity() {
 
 // gate:health (P-ops) — every long-running HTTP service answers a conforming liveness /health.
 // Discovers Python service packages that build a FastAPI app; each MUST ship tests/test_health.py
-// and it MUST pass (asserting GET /health → 200 {status:"ok", service}). A worker carve with no
-// app (agent-api) is correctly out of scope. NOT green-on-empty for a service that has an app but
+// and it MUST pass (asserting GET /health → 200 {status:"ok", service}). A package with no
+// app is correctly out of scope. NOT green-on-empty for a service that has an app but
 // no health eval — that's a RED (a standing service with no liveness probe is a gap).
 function gateHealth() {
   const svcs = pyPackages().filter(hasFastApiApp);
@@ -988,7 +988,6 @@ function gateEval() {
     ["scheduling",        /^test_.*schedul.*\.py$/,                     ["meetings/meeting-api"]],
     ["api-surface",       /^test_api.*\.py$/,                           ["meetings/gateway/tests/conformance"]],
     ["ws-protocol",       /^test_.*ws.*\.py$/,                          ["meetings/gateway/tests/conformance"]],
-    ["agents",            /^test_.*\.py$/,                              ["core/agent/tests"]],
     ["telemetry-tap",     /^telemetry\.test\.ts$/,                      ["meetings/bot"]],
     ["replay",            /^replay\.test\.ts$/,                         ["meetings/bot"]],
     ["bug-flag",          /^flag\.test\.mjs$/,                          ["meetings/shared/checks/eval"]],
@@ -1094,7 +1093,7 @@ function gateDataflow() {
   if (lsdirs("meetings/gateway/tests").includes("conformance")) required.add("meetings/gateway/tests/conformance");
   for (const base of ["meetings/shared/contracts", "brain/shared/contracts"])
     for (const c of lsdirs(base)) if (/\.v\d+$/.test(c)) required.add(`${base}/${c}`);
-  // a client that is composed-of (a "mapped" client, e.g. terminal) must register every src/* concern
+  // a client that is composed-of (a "mapped" client) must register every src/* concern
   // module too, so its internal modularity can't drift either; unmapped clients stay opaque webclients.
   const containers = new Set(rels.filter((r) => r["relationship-type"]?.["composed-of"]).map((r) => r["relationship-type"]["composed-of"].container));
   for (const cl of lsdirs("clients")) {
@@ -1107,8 +1106,7 @@ function gateDataflow() {
   for (const n of nodes) for (const m of (n.metadata || [])) if (m.path && !existsSync(join(ROOT, m.path))) errs.push(`completeness: node '${n["unique-id"]}' points at missing path '${m.path}'`);
 
   // path -> owning node (longest-prefix wins). EVERY path a node names counts, not only its first:
-  // a service whose image is built from code outside its own directory (agent-api's is
-  // core/agent/control_plane) names that code too, so its writes are attributed to it and not to
+  // a service whose image is built from code outside its own directory names that code too, so its writes are attributed to it and not to
   // the domain around it.
   const paths = nodes.flatMap((n) => (n.metadata || []).filter((m) => m.path)
     .map((m) => ({ id: n["unique-id"], path: m.path })))
@@ -1190,7 +1188,7 @@ function gateDataflow() {
 }
 
 // gate:config-contract (ADR-0026) — the config.v1 deployment-config contract holds for every ADOPTED
-// service (the three planes: meeting-api · runtime · agent-api). Five checks per service:
+// service (each entry of CONFIG_ADOPTED). Five checks per service:
 //   1. its config.v1.json declaration conforms to the sealed schema (the contract's validate.mjs);
 //   2. its vendored config_preflight.py is byte-identical to the canonical contract copy;
 //   3. declaration → surfaces: every declared key appears in each deploy surface its `targets` names
@@ -1214,16 +1212,8 @@ const CONFIG_CONTRACT_DIR = join(ROOT, "meetings", "shared", "contracts", "confi
 // process-plumbing vars a surface may set without a declaration entry (kept TIGHT + documented):
 // interpreter/runtime wiring only, never product config.
 // An entry here is a hole in the SSOT, so it earns its place by a surface that actually sets it and
-// a service that actually reads it. `HOME` and `TMPDIR` were added by 01-foundation with neither and
-// were removed again on the 0.12.27 candidate: no deploy surface sets them and no adopted service
-// reads them, so all they did was pre-authorise two undeclared reads of values an operator controls.
-// HOME and TMPDIR are back (0.12.27). The candidate dropped them as dead entries, and that was
-// true of ITS tree and false of the merged one: `core/agent/llm/claude_code.py` reads HOME to
-// find `~/.claude`, and `core/agent/worker/friction.py` reads TMPDIR for its fallback log —
-// both line-only files, both with a literal fallback. Neither is deployment configuration: a
-// process environment every OS supplies is exactly what this allow-list is for, and declaring
-// them in a service config.v1 would assert an operator must set them.
-const CONFIG_SURFACE_ALLOW = new Set(["PYTHONUNBUFFERED", "PYTHONPATH", "DISPLAY", "NODE_ENV", "HOSTNAME", "TZ", "PGTZ", "HOME", "TMPDIR"]);
+// a service that actually reads it.
+const CONFIG_SURFACE_ALLOW = new Set(["PYTHONUNBUFFERED", "PYTHONPATH", "DISPLAY", "NODE_ENV", "HOSTNAME", "TZ", "PGTZ"]);
 // Chart plumbing the Helm reader sees once it follows `include` into _helpers.tpl, set on EVERY
 // component by a shared helper and consumed by the process or by Kubernetes itself, never read as
 // product config: `vexa.extraCA.env` points each runtime's trust store at the operator's CA bundle,
@@ -1272,20 +1262,6 @@ const CONFIG_ADOPTED = [
     compose: "runtime", helm: ["deployment-runtime.yaml"], lite: "runtime",
   },
   {
-    service: "agent-api",
-    decl: "core/agent/control_plane/config.v1.json",
-    preflight: "core/agent/control_plane/config_preflight.py",
-    // The WORKER and the HARNESS adapters are part of this service's config surface. agent-api
-    // does not read their keys itself - it STAMPS them into every worker spec env (build_unit_env)
-    // - so scanning only the control plane made every dial the turn actually runs on invisible to
-    // the contract, and VEXA_LLM_EXTRA_BODY was declared nowhere at all.
-    scan: ["core/agent/control_plane", "core/agent/shared", "core/agent/llm", "core/agent/worker"],
-    // The model proxy (H5/W1) is this image under another command, reading this declaration: its
-    // compose lane and chart template are part of the same surface.
-    compose: ["agent-api", "model-proxy"], helm: ["deployment-agent-api.yaml", "deployment-model-proxy.yaml"],
-    lite: "agent-api",
-  },
-  {
     // #526: the two services carrying today's fail-closed INTERNAL_API_SECRET guard.
     service: "admin-api",
     decl: "meetings/identity/src/admin_api/config.v1.json",
@@ -1295,7 +1271,7 @@ const CONFIG_ADOPTED = [
   },
   {
     // the MCP surface a person's own agent connects to, and (ADR-0037) the ONE
-    // MCP server every agent worker's toolbelt reaches through the gateway. Adopted late: it shipped
+    // MCP server the gateway relays /mcp to. Adopted late: it shipped
     // with ELEVEN env keys and no declaration and no preflight, so the one service whose whole job
     // is to be the product's front door was the one service nothing checked. Deployed on every
     // surface now — compose, the chart's deployment-mcp.yaml and lite's [program:mcp].
@@ -1347,13 +1323,12 @@ const CONFIG_ADOPTED = [
     compose: "gateway", helm: ["deployment-gateway.yaml"], lite: "gateway",
   },
   {
-    // Connections (ADR-0040). Adopted the day it entered the product tree. lite is null on
-    // purpose: Lite spawns agent workers as child processes of the one container, so no process
-    // boundary could keep the human key from a worker, and Lite does not carry Connections.
+    // The credential broker (ADR-0040): the store of bot accounts. lite is null on purpose: Lite runs
+    // everything as root in one container, so no process boundary could keep the human key from a bot.
     service: "credential-broker",
-    decl: "core/agent/services/credential-broker/src/credential_broker/config.v1.json",
-    preflight: "core/agent/services/credential-broker/src/credential_broker/config_preflight.py",
-    scan: ["core/agent/services/credential-broker/src"],
+    decl: "meetings/credential-broker/src/credential_broker/config.v1.json",
+    preflight: "meetings/credential-broker/src/credential_broker/config_preflight.py",
+    scan: ["meetings/credential-broker/src"],
     compose: "credential-broker", helm: ["deployment-credential-broker.yaml"], lite: null,
   },
   {
@@ -1715,15 +1690,9 @@ function gateDbSchema() {
 // A file is a test when it sits under a tests/ dir or its BASENAME starts with test_ — not merely
 // when "test_" occurs somewhere in the path, which would drop production files (latest_pool.py) out
 // of a production budget: the one direction this gate must never fail. pytest's other convention,
-// the *_test.py suffix, is deliberately NOT a rule: core/agent/control_plane/config_test.py is
-// production source (it implements the Settings → Models "Test" buttons), and excluding it would
-// under-count for real. Filename heuristics have counterexamples in this tree; both are checked.
+// the *_test.py suffix, is deliberately NOT a rule: production source may carry it (a module that
+// implements a "test this setting" button), and excluding it would under-count.
 const _isTestPath = (p) => /(^|\/)tests?\//.test(p) || /(^|\/)test_[^/]*$/.test(p);
-
-// Services whose source does not sit under `services/<name>/` but which hold a Postgres connection
-// of their own: agent-api's control plane opens one DB-API connection for the session store
-// (ADR-0048, `pg8000.dbapi.connect`).
-const DB_SERVICE_ROOTS = [["core/agent/control_plane/", "agent-api"]];
 
 // The service a file belongs to: `core/<domain>/services/<name>/…` or `meetings/<name>/…`. The identity
 // service is deployed, and budgeted, as admin-api.
@@ -1741,9 +1710,7 @@ function _dbHoldingServices() {
   for (const path of out.split("\n")) {
     if (!path || _isTestPath(path)) continue;
     const svc = _serviceOf(path);
-    if (svc) { svcs.add(svc); continue; }
-    const root = DB_SERVICE_ROOTS.find(([prefix]) => path.startsWith(prefix));
-    if (root) svcs.add(root[1]);
+    if (svc) svcs.add(svc);
   }
   return svcs;
 }

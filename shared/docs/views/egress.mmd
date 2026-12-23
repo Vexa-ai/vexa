@@ -1,7 +1,6 @@
 %% GENERATED — pnpm arch:dsl --write
 flowchart LR
   subgraph tenant["tenant boundary"]
-    agent_api["agent-api"]
     conformance["conformance"]
     gateway["gateway"]
     admin_api["admin-api"]
@@ -16,8 +15,6 @@ flowchart LR
     claude_plugin["claude-plugin"]
     segments_table["transcription_segments (table)"]
     runtime["runtime"]
-    model_proxy["model-proxy"]
-    agent_worker["agent-worker"]
     redis["redis"]
     postgres["postgres"]
     object_store["object-store"]
@@ -37,8 +34,5 @@ flowchart LR
   bot ==>|"audio -> tenant-hosted"| transcription
   signal_model["signal model"]
   signals_service ==>|"transcript -> external-saas"| signal_model
-  model_provider["model provider"]
-  model_proxy ==>|"transcript -> external-saas"| model_provider
-  agent_api ==>|"transcript -> external-saas"| model_provider
   customer_webhook["customer webhook"]
   meeting_api ==>|"metadata -> external-saas"| customer_webhook

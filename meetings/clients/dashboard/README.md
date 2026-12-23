@@ -146,7 +146,7 @@ Runs vitest against `tests/` — covers `parseMeetingInput`, `parseUTCTimestamp`
 ### Verified 2026-04-05 (compose mode)
 
 All backend calls validated from inside the dashboard container:
-- GET: gateway root → 200, /meetings → 401 (correct — needs auth), /bots/status → 401, admin /users → 200, agent-api health → 200, internal auth → 200
+- GET: gateway root → 200, /meetings → 401 (correct — needs auth), /bots/status → 401, admin /users → 200, internal auth → 200
 - POST: /api/vexa/bots (browser_session) → 201, /api/vexa/bots (meeting join) → 201
 - Dashboard serving on port 3001 (dev) / 3000 (production Docker)
 

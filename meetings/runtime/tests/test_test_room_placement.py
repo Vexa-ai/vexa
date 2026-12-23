@@ -49,7 +49,6 @@ CUSTOMER_SPAWNS = [  # (profile, resourceClass, avoidNodes)
     ("meeting-bot", "unknown", None),
     ("meeting-bot", "google_meet", ["lke100001-200002-0a1b2c3d0000"]),
     ("meeting-bot-signed-in", "teams", None),
-    ("agent", None, None),
 ]
 
 
@@ -60,7 +59,6 @@ def _clean(monkeypatch):
             monkeypatch.delenv(key)
     monkeypatch.setenv("BROWSER_IMAGE", "bot:test")
     monkeypatch.setenv("SIGNED_IN_BROWSER_IMAGE", "bot-signed-in:test")
-    monkeypatch.setenv("AGENT_IMAGE", "vexaai/vexa-agent-api:test")
     for key, value in CUSTOMER_ENV.items():
         monkeypatch.setenv(key, value)
 
@@ -210,13 +208,11 @@ def test_every_pod_keeps_no_token_no_service_links_and_only_its_pull_secret(monk
                                                                             resource_class, avoid):
     _set(monkeypatch, TEST_ROOM_ENV)
     monkeypatch.setenv("RUNTIME_K8S_BOT_IMAGE_PULL_SECRETS", '["bot-reg"]')
-    monkeypatch.setenv("RUNTIME_K8S_AGENT_WORKER_IMAGE_PULL_SECRETS", '["worker-reg"]')
     spec = _spawn(monkeypatch, profile, resource_class, avoid)["spec"]
     assert spec["automountServiceAccountToken"] is False
     assert spec["enableServiceLinks"] is False
     assert "serviceAccountName" not in spec and "serviceAccount" not in spec
-    want = "worker-reg" if profile == "agent" else "bot-reg"
-    assert spec["imagePullSecrets"] == [{"name": want}]
+    assert spec["imagePullSecrets"] == [{"name": "bot-reg"}]
 
 
 def test_no_pull_secret_configured_means_none_on_the_pod(monkeypatch):

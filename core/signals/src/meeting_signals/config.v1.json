@@ -13,7 +13,7 @@
       "key": "SIGNALS_AGENT_API_URL",
       "class": "required-explicit",
       "description": "agent-api's internal door: each meeting's listening brief and the company's signal policy, in one answer (GET /internal/meetings/{row}/listen?subject=<owner>). Without it signals cannot know it is switched on, so it refuses to boot rather than idle silently",
-      "targets": ["compose", "helm"]
+      "targets": ["compose"]
     },
     {
       "key": "INTERNAL_API_SECRET",

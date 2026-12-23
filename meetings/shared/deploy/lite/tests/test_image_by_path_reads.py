@@ -2,9 +2,7 @@
 
 A service that resolves a file from its own location — ``Path(__file__).resolve().parents[N] /
 "name"`` or ``Path(__file__).with_name("name")`` — finds it only if the image put that file at the
-same place relative to the code. The agent-api image COPYs ``core/agent/mcp.tools.v1.json`` for
-``routers/health.py``; the Lite image, which roots the agent tree at ``/app/agent``, did not, so
-Lite's agent-api answered 503 for its tool manifest and Lite's MCP service crash-looped waiting on it.
+same place relative to the code. A missing one stops the service at import, on every boot.
 
 This test derives the requirement from source and from ``Dockerfile.lite`` itself: it walks every
 Python file the image COPYs, finds those reads, maps each to the path it resolves to INSIDE the image
@@ -90,7 +88,6 @@ def _requirements():
 
 def test_the_scan_sees_the_reads_it_exists_for():
     required = {img for _src, img in _requirements()}
-    assert "/app/agent/mcp.tools.v1.json" in required
     assert "/app/runtime/src/runtime_kernel/config.v1.json" in required
 
 

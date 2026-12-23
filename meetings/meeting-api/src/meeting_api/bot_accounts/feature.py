@@ -6,9 +6,9 @@ OFF: every public ``/bot-accounts…`` route then answers 403 with one typed bod
 are not the feature's door and stay served, so a profile already saved stays readable. Saved accounts
 stay in the broker and are listed again when the feature is switched on.
 
-The registry and the parse rules are agent-api's, ``core/agent/control_plane/features.py``
-(``install_defaults``); a domain may not import another, so this is a copy of that parse for the one
-name this service answers, held to it by ``tests/test_bot_accounts_feature.py``:
+The parse rules are the same in every service that reads the variable; a service may not import
+another, so this is the parse for the one name this service answers, pinned by
+``tests/test_bot_accounts_feature.py``:
 
     empty or unset    every feature off (the release default)
     ``all``           every feature on (a dev stack)
@@ -34,7 +34,7 @@ PUBLIC_ROUTES = re.compile(r"^/bot-accounts(/.*)?$")
 
 
 def switched_on(name: str = FEATURE, env: Optional[Mapping[str, str]] = None) -> bool:
-    """``name``'s answer from ``VEXA_FEATURES``, by agent-api's ``install_defaults`` rules."""
+    """``name``'s answer from ``VEXA_FEATURES``, by the rules above."""
     raw = str((env if env is not None else os.environ).get(ENV) or "")
     on = False
     for token in (t.strip().lower() for t in raw.split(",")):
@@ -48,7 +48,7 @@ def switched_on(name: str = FEATURE, env: Optional[Mapping[str, str]] = None) ->
 
 
 def refusal(name: str = FEATURE, summary: str = SUMMARY) -> dict:
-    """The one body every switched-off route answers with (agent-api's ``features.refusal``)."""
+    """The one body every switched-off route answers with."""
     return {
         "status": "refused",
         "reason": REASON,

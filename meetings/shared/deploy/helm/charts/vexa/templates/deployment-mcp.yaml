@@ -1,7 +1,7 @@
 {{- if .Values.mcp.enabled }}
 # The ONE MCP server (ADR-0037 §2). The gateway relays /mcp here; at boot this service asks each
 # deployed domain for its tool manifest (/.well-known/mcp-tools.json) and OpenAPI and serves the
-# union, so a person's own client and a cloud worker's toolbelt see the same tools. Every tool call
+# union, for a person's own MCP client. Every tool call
 # goes back out through the gateway with the caller's own bearer — this service holds no identity.
 apiVersion: apps/v1
 kind: Deployment
@@ -60,10 +60,6 @@ spec:
               value: "http://{{ include "vexa.componentName" (list . "admin-api") }}:{{ .Values.adminApi.service.port }}"
             - name: MEETING_API_URL
               value: "http://{{ include "vexa.componentName" (list . "meeting-api") }}:{{ .Values.meetingApi.service.port }}"
-            {{- if .Values.agentApi.enabled }}
-            - name: AGENT_API_URL
-              value: "http://{{ include "vexa.componentName" (list . "agent-api") }}:{{ .Values.agentApi.service.port }}"
-            {{- end }}
             {{- if .Values.crm.enabled }}
             - name: CRM_API_URL
               value: "http://{{ include "vexa.componentName" (list . "crm-api") }}:8300"

@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from workspace_store_wiring_test import COMPOSE, ROOT, _env, _service
+from compose_file import COMPOSE, ROOT, _env, _service
 
 MINT = ROOT / "meetings" / "shared" / "deploy" / "compose" / "mint-dev-env.sh"
 EXAMPLE = ROOT / "meetings" / "shared" / "deploy" / "compose" / ".env.example"

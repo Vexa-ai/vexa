@@ -16,8 +16,8 @@ services:
     # name, REDIS_URL, and every consumer stay put; only the engine changes (#653).
     image: valkey/valkey:8-alpine@sha256:081c2f5cb575efc901aa80ff9cdbd1ec6a301682fd35e1ebb4b0990a4a4a8507
     # A PASSWORD ON THE DEFAULT USER, and none is no start. The services connect with it; a spawned
-    # bot or worker never sees it — each connects as a Redis user of its own, limited to its own
-    # keys, which agent-api and meeting-api define per spawn (REDIS_WORKLOAD_ACL).
+    # bot never sees it — each connects as a Redis user of its own, limited to its own
+    # keys, which meeting-api defines per spawn (REDIS_WORKLOAD_ACL).
     # mint-dev-env.sh (`make up` / `make all`) mints REDIS_PASSWORD into .env; hex, so it is URL-safe.
     entrypoint:
       - /bin/sh
@@ -41,7 +41,7 @@ services:
       retries: 5
     volumes:
       - redis-data:/data
-    networks: [vexa, bots, workers]   # bots and workers keep their streams here
+    networks: [vexa, bots]   # bots keep their streams here
     restart: unless-stopped
 
   postgres:
@@ -102,7 +102,7 @@ services:
     # start, so the next `up` restarts it with the new pair over the same volume, and the new root reads
     # every bucket the old one created. Bots reach this service only to restore an authenticated bot's
     # saved session, with the scoped account storage-init makes (BOT_S3_*, read-only on its own
-    # prefix); a bot's rotated session comes back through meeting-api. No bot or worker is ever given
+    # prefix); a bot's rotated session comes back through meeting-api. No bot is ever given
     # the root pair.
     image: versity/versitygw:v1.10.0@sha256:89cad13cc981986ee284cbafea4613f9533ce6fd5f37a2c96c4c4fb8adb3a316
     entrypoint:
@@ -168,11 +168,6 @@ services:
       - BOT_S3_ACCESS_KEY=${BOT_S3_ACCESS_KEY:-}
       - BOT_S3_SECRET_KEY=${BOT_S3_SECRET_KEY:-}
       - BOT_USERDATA_S3_PATH=${BOT_USERDATA_S3_PATH:-}
-      # The session store's own bucket and scoped key (ADR-0048): made here on the bundled storage.
-      - VEXA_SESSIONS_S3_ENDPOINT=${VEXA_SESSIONS_S3_ENDPOINT:-}
-      - VEXA_SESSIONS_S3_BUCKET=${VEXA_SESSIONS_S3_BUCKET:-vexa-sessions}
-      - VEXA_SESSIONS_S3_ACCESS_KEY=${VEXA_SESSIONS_S3_ACCESS_KEY:-}
-      - VEXA_SESSIONS_S3_SECRET_KEY=${VEXA_SESSIONS_S3_SECRET_KEY:-}
       # admin-api's own photos account: made here on the bundled storage, scoped to person-photos/.
       - VEXA_PHOTOS_S3_ACCESS_KEY=${VEXA_PHOTOS_S3_ACCESS_KEY:-}
       - VEXA_PHOTOS_S3_SECRET_KEY=${VEXA_PHOTOS_S3_SECRET_KEY:-}
@@ -200,30 +195,6 @@ services:
       - DB_NAME=${DB_NAME:-vexa}
       - DB_USER=${DB_USER:-postgres}
       - DB_PASSWORD=${DB_PASSWORD:-}
-    networks: [vexa]
-    restart: "no"
-
-  agent-sessions-init:
-    # The session store's migrations path (ADR-0048): with the instance's admin credential, creates
-    # (or re-asserts) the store's own login role — no superuser, no createdb/createrole, grants on
-    # the agent_session* tables only — and the tables themselves, then exits. agent-api waits for it
-    # and logs in as that role; it never holds the admin credential and runs no DDL.
-    build:
-      context: ../../../..
-      dockerfile: core/agent/services/agent-api/Dockerfile
-    image: vexaai/vexa-agent-api:${IMAGE_TAG:-dev}
-    command: ["python", "-m", "control_plane.session_schema", "init"]
-    depends_on:
-      postgres:
-        condition: service_healthy
-    environment:
-      - DB_HOST=postgres
-      - DB_PORT=5432
-      - DB_NAME=${DB_NAME:-vexa}
-      - DB_USER=${DB_USER:-postgres}
-      - DB_PASSWORD=${DB_PASSWORD:-}
-      - VEXA_SESSIONS_DB_USER=${VEXA_SESSIONS_DB_USER:-vexa_agent_sessions}
-      - VEXA_SESSIONS_DB_PASSWORD=${VEXA_SESSIONS_DB_PASSWORD:-}
     networks: [vexa]
     restart: "no"
 
@@ -368,10 +339,10 @@ services:
       - VEXA_TERMINAL_SESSION_SECRET=${VEXA_TERMINAL_SESSION_SECRET:-}
       # Unproven features (VEXA_FEATURES): identity answers `public_profiles` (by name only; `all` does not).
       - VEXA_FEATURES=${VEXA_FEATURES:-}
-      # identity resolves a worker's delegation token (vxd_) in /internal/validate, so the gateway and
-      # flows authenticate a worker's tool calls without holding this key (agent_delegation).
+      # identity resolves a delegation token (vxd_, delegation.v1) in /internal/validate, so the gateway
+      # authenticates one without holding this key. Unset = none is accepted.
       - VEXA_MCP_DELEGATION_SECRET=${VEXA_MCP_DELEGATION_SECRET:-}
-      # agent-api revokes a worker's delegation token here when its unit ends; /internal/validate
+      # The live and revocation records of delegation tokens; /internal/validate
       # refuses a vxd_ bearer it cannot check against it (API keys never read it).
       - REDIS_URL=redis://:${REDIS_PASSWORD:-}@redis:6379/0
       - LOG_LEVEL=${LOG_LEVEL:-info}
@@ -452,21 +423,13 @@ services:
       - "${DOCKER_GID:-0}"
     ports:
       - "127.0.0.1:${RUNTIME_API_PORT:-18090}:8090"
-    # The worker dials (turn ceilings, search endpoint, output cap) reach the runtime from .env, which
-    # it forwards into each worker. NO MODEL API KEY does (H5/W1): model routes and keys are agent-api's,
-    # sealed for the model-proxy service below, and a worker receives only its turn's token to that
-    # proxy. Every API key .env carries is blanked in the environment block below, so the runtime does
-    # not hold it either; the subscription FILE is the one model credential it still mounts.
+    # .env may carry optional bot settings the block below does not name.
     env_file:
       # required:false — a fresh checkout (CI, gate worktree) has no .env.
       - path: .env
         required: false
     environment:
       - BROWSER_IMAGE=${BROWSER_IMAGE:-vexaai/vexa-bot:${IMAGE_TAG:-dev}}
-      # The per-dispatch WORKER image the runtime spawns (control-plane ⊥ worker split). AGENT_WORKER_IMAGE
-      # is set EXPLICITLY (no suffix derivation); AGENT_IMAGE now matches the built control-plane tag.
-      - AGENT_IMAGE=${AGENT_IMAGE:-vexaai/vexa-agent-api:${IMAGE_TAG:-dev}}
-      - AGENT_WORKER_IMAGE=${AGENT_WORKER_IMAGE:-vexaai/vexa-agent-worker:${IMAGE_TAG:-dev}}
       # Optional low-latency tuning for the Google Meet speaker-stream pipeline. Empty values keep
       # the bot defaults; runtime forwards configured values to spawned bot containers.
       - BOT_ALONE_SILENCE_WINDOW_MS=${BOT_ALONE_SILENCE_WINDOW_MS:-}
@@ -483,80 +446,22 @@ services:
       - VEXA_GOOGLE_JOIN_MAX_KNOCKS=${VEXA_GOOGLE_JOIN_MAX_KNOCKS:-}
       - VEXA_GOOGLE_REKNOCK_BACKOFF_MS=${VEXA_GOOGLE_REKNOCK_BACKOFF_MS:-}
       - VEXA_GOOGLE_REKNOCK_WIPE=${VEXA_GOOGLE_REKNOCK_WIPE:-}
-      - VEXA_AGENT_SRC_MOUNT=${VEXA_AGENT_SRC_MOUNT:-}
       - REDIS_URL=redis://:${REDIS_PASSWORD:-}@redis:6379/0
-      # The deployment's model SUBSCRIPTION file, mounted into each worker for the vendor's own CLI
-      # to read from its own path (a consumer credential is never moved into the model proxy). API
-      # keys are not the runtime's: agent-api seals them for the model proxy (H5/W1).
-      - HOST_CLAUDE_CREDENTIALS=${HOST_CLAUDE_CREDENTIALS:-}
-      # The DIRECTORY holding it (~/.claude). Same credential, inode-stable delivery — see the
-      # volumes: block below and .env.example. The docker backend derives the worker's credential
-      # bind from this when HOST_CLAUDE_CREDENTIALS is unset.
-      - HOST_CLAUDE_DIR=${HOST_CLAUDE_DIR:-}
-      - HOST_CODEX_CREDENTIALS=${HOST_CODEX_CREDENTIALS:-}
-      - VEXA_MIDTURN_INJECT=${VEXA_MIDTURN_INJECT:-}
-      # The runtime caller credential: every route but /health requires it, and agent-api and
-      # meeting-api present it. No default — the runtime refuses to boot without one (mint-dev-env.sh
+      # The runtime caller credential: every route but /health requires it, and
+      # meeting-api presents it. No default — the runtime refuses to boot without one (mint-dev-env.sh
       # mints it into .env). No spawned workload receives it.
       - RUNTIME_API_TOKEN=${RUNTIME_API_TOKEN:-}
-      # The env_file above carries the whole .env, so every credential the runtime has no use for is
-      # blanked here: the LiveKit API secret, every model-provider API key (and the subscription
-      # OAuth token, which agent-api stamps for a subscription route itself), and the model proxy's
-      # sealing key — agent-api and the model proxy hold those.
+      # The env_file above carries the whole .env, so the credential the runtime has no use for is
+      # blanked here.
       - LIVEKIT_API_SECRET=
-      - ANTHROPIC_API_KEY=
-      - ANTHROPIC_AUTH_TOKEN=
-      - CLAUDE_CODE_OAUTH_TOKEN=
-      - OPENAI_API_KEY=
-      - CODEX_API_KEY=
-      - VEXA_LLM_API_KEY=
-      - VEXA_MODEL_PROXY_SECRET=
-      # The workspace store as the RUNTIME serves it: what backs it (the named volume agent-api also
-      # mounts) and where it sits inside a worker. A workload spec cannot move either; every mount a
-      # spec declares must sit under the target. The target must equal agent-api's
-      # VEXA_WORKSPACES_DIR and its mount of agent-workspaces (meetings/shared/deploy/compose/tests hold them equal).
-      # The only out-of-store source a spec may name is agent-api's _global tier, when an operator
-      # keeps it outside the store (RUNTIME_EXTRA_MOUNT_SOURCES).
-      # s3 workspace backend: VEXA_WORKSPACE_RUNTIME_SOURCE=emptyDir: — workers bind nothing and
-      # hydrate their own mounts from agent-api.
-      - VEXA_WORKSPACE_MOUNT_SOURCE=${VEXA_WORKSPACE_RUNTIME_SOURCE:-${COMPOSE_PROJECT_NAME:-vexa-v012}_agent-workspaces}
-      - VEXA_WORKSPACE_MOUNT_TARGET=/workspaces
-      - RUNTIME_EXTRA_MOUNT_SOURCES=${VEXA_GLOBAL_SYSTEM_WORKSPACE_PATH:-}
       - LOG_LEVEL=${LOG_LEVEL:-info}
       # Spawned workloads never join the control-plane network. A meeting bot joins `bots`
-      # (meeting-api for its callbacks and uploads, redis, storage); an agent worker joins `workers`
-      # (the gateway's /mcp, redis, flows-api, and the opt-in llm-shim / searxng). Neither reaches
-      # the runtime, postgres, admin-api, agent-api or the terminal. Each must equal the
-      # project-prefixed network name (DockerBackend → HostConfig.NetworkMode).
+      # (meeting-api for its callbacks and uploads, redis, storage) and does not reach the runtime,
+      # postgres or admin-api. This must equal the project-prefixed network name (DockerBackend →
+      # HostConfig.NetworkMode).
       - DOCKER_NETWORK=${COMPOSE_PROJECT_NAME:-vexa-v012}_bots
-      - DOCKER_WORKER_NETWORK=${COMPOSE_PROJECT_NAME:-vexa-v012}_workers
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      # THE CREDENTIAL MIRROR, TWO SHAPES. The probe reads the DIRECTORY one first (config.v1
-      # `model_inference` fallback_paths) and only falls back to the file.
-      #
-      #   ~/.claude          → /var/lib/vexa/host-claude:ro              ← use this one
-      #   ~/.claude/.credentials.json → /var/lib/vexa/host-claude-credentials:ro   ← legacy
-      #
-      # WHY THE DIRECTORY: a single-FILE bind is resolved once, at container create, and pinned to
-      # that INODE. The claude CLI refreshes an expiring OAuth token by writing a temp file and
-      # rename(2)-ing it over .credentials.json — a new inode — so a LONG-LIVED container keeps
-      # reading the pre-refresh token until it is recreated. That is 32h of dead agents on the
-      # dogfood stack (2026-08-31 → 09-01): `claude` worked fine on the host the whole time.
-      # A directory bind tracks the directory and resolves the filename live, so the refresh is
-      # visible immediately. Spawned workers were never affected (a fresh bind per container).
-      #
-      # The file mount is KEPT so deployments that only set HOST_CLAUDE_CREDENTIALS keep working;
-      # it is simply second in line. /dev/null when unset — the probe skips then (an ANTHROPIC_*
-      # key may be the credential path instead), and a MISSING host path would otherwise arrive as
-      # an empty DIRECTORY, which is the 'Model inference failed: Not logged in' signature the
-      # probe exists to catch.
-      - ${HOST_CLAUDE_DIR:-/dev/null}:/var/lib/vexa/host-claude:ro
-      - ${HOST_CLAUDE_CREDENTIALS:-/dev/null}:/var/lib/vexa/host-claude-credentials:ro
-      - ${HOST_CODEX_CREDENTIALS:-/dev/null}:/var/lib/vexa/host-codex-credentials:ro
-      # The _global org tier: bound at the SAME path inside this container so the control plane's
-      # exists()-check and the worker's host-side bind agree on one path string.
-      - ${VEXA_GLOBAL_SYSTEM_WORKSPACE_PATH:-/dev/null}:${VEXA_GLOBAL_SYSTEM_WORKSPACE_PATH:-/var/lib/vexa/no-global}:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8090/health').status==200 else 1)"]
       interval: 10s
@@ -568,308 +473,6 @@ services:
       redis:
         condition: service_healthy
     networks: [vexa]
-    restart: unless-stopped
-
-  # Build-only: the per-dispatch WORKER image the runtime spawns (claude-in-container; NOT a long-running
-  # service). Built via `docker compose build agent-worker`; the runtime references it by AGENT_WORKER_IMAGE.
-  # `profiles` keeps it out of `up`; `command: true` makes an accidental start a no-op.
-  agent-worker:
-    build:
-      context: ../../../..
-      dockerfile: core/agent/worker/Dockerfile
-    image: vexaai/vexa-agent-worker:${IMAGE_TAG:-dev}
-    profiles: ["build-only"]
-    command: ["true"]
-
-  agent-api:
-    # The unit control plane — POST /invocations (dispatch → runtime.v1 agent spawn), /api/chat (SSE),
-    # /api/sessions, /health. Wider build context (the carve root) to vendor the sealed schemas it
-    # validates by path. The unit WORKER is a separate runtime.v1 `agent` workload (claude-in-container).
-    build:
-      context: ../../../..
-      dockerfile: core/agent/services/agent-api/Dockerfile
-    image: vexaai/vexa-agent-api:${IMAGE_TAG:-dev}
-    ports:
-      - "127.0.0.1:${AGENT_API_PORT:-18100}:8100"
-    # Provider auth (ANTHROPIC_AUTH_TOKEN + ANTHROPIC_BASE_URL) is sourced from .env via env_file so it is
-    # a SINGLE SOURCE OF TRUTH that the ambient shell cannot shadow. env_file values are NOT interpolated
-    # through the host shell (unlike `environment:` ${VAR} entries), which is exactly the prod-401 fix.
-    env_file:
-      # required:false — a fresh checkout (CI, gate worktree) has no .env; the proof stack
-      # must boot without LLM auth. On a real deploy the file exists and wins as before.
-      - path: .env
-        required: false
-    environment:
-      - VEXA_AGENT_API_PORT=8100
-      - VEXA_RUNTIME_API_URL=http://runtime:8090
-      # P0 SSE ownership: agent-api verifies meeting-row ownership before opening /api/meeting/stream (owner-scoped like /ws).
-      - VEXA_MEETING_API_URL=http://meeting-api:8080
-      # How the runtime's scheduler reaches this service's /invocations sink when a routine fires (MVP2).
-      - VEXA_AGENT_API_SELF_URL=http://agent-api:8100
-      - VEXA_AGENT_PROFILE=agent
-      # What GET /api/version reports, and what the dashboard shows as the version. It is a
-      # property of the CONTAINER, not of the source tree — an image knows nothing about the repo it
-      # was built from — so the deployment stamps it. Defaults to the image tag, which is right for a
-      # plain `up -d`; the blue/green deploy sets it explicitly to the tag it is rolling out.
-      # Unset reads as "unknown" and the bar simply never fires.
-      - VEXA_BUILD_SHA=${VEXA_BUILD_SHA:-${IMAGE_TAG:-dev}}
-      - VEXA_WORKSPACES_DIR=/workspaces
-      # WHERE WORKSPACE REPOSITORIES LIVE (WS-S3). volume (default): the agent-workspaces volume is
-      # the truth. s3: the bucket below is the single durable truth and the volume only a cache;
-      # a write is acknowledged once durable in the bucket, the boot self-tests the bucket and stops
-      # on a misconfiguration. Set VEXA_WORKSPACE_RUNTIME_SOURCE=emptyDir: on the runtime as well.
-      - VEXA_WORKSPACE_BACKEND=${VEXA_WORKSPACE_BACKEND:-volume}
-      - VEXA_WORKSPACE_S3_ENDPOINT=${VEXA_WORKSPACE_S3_ENDPOINT:-}
-      - VEXA_WORKSPACE_S3_BUCKET=${VEXA_WORKSPACE_S3_BUCKET:-}
-      - VEXA_WORKSPACE_S3_PREFIX=${VEXA_WORKSPACE_S3_PREFIX:-workspaces/}
-      - VEXA_WORKSPACE_S3_REGION=${VEXA_WORKSPACE_S3_REGION:-}
-      - VEXA_WORKSPACE_S3_PATH_STYLE=${VEXA_WORKSPACE_S3_PATH_STYLE:-true}
-      - VEXA_WORKSPACE_S3_CA_BUNDLE=${VEXA_WORKSPACE_S3_CA_BUNDLE:-}
-      - VEXA_WORKSPACE_S3_ACCESS_KEY=${VEXA_WORKSPACE_S3_ACCESS_KEY:-}
-      - VEXA_WORKSPACE_S3_SECRET_KEY=${VEXA_WORKSPACE_S3_SECRET_KEY:-}
-      - VEXA_WORKSPACE_CACHE_MAX_BYTES=${VEXA_WORKSPACE_CACHE_MAX_BYTES:-0}
-      # DEPRECATED, migration only: the key an older build sealed saved Git tokens and deploy keys
-      # with on this volume. They now live in the credential broker (below); agent-api reads this
-      # only to move what is still here, and the boot log counts what is left.
-      - VEXA_SECRETS_KEY=${VEXA_SECRETS_KEY:-}
-      # Self-hosted git hosts and the provider each runs, so a typed token is presented the way the
-      # host expects: `gitlab.example.com=gitlab,git.example.org=basic:svc-user`. Unlisted hosts keep
-      # GitHub's bare-token form. A malformed value stops agent-api at boot.
-      - VEXA_GIT_PROVIDERS=${VEXA_GIT_PROVIDERS:-}
-      # Internal git hosts (exact names) and networks (CIDR) a workspace repository may be cloned from,
-      # fetched from or pushed to — a mirror inside your network. Empty: only public addresses.
-      # Loopback and cloud metadata are never admitted; a malformed value stops agent-api at boot.
-      - VEXA_GIT_ALLOWED_INTERNAL_HOSTS=${VEXA_GIT_ALLOWED_INTERNAL_HOSTS:-}
-      # IDENTITY over the internal tier: the workspace registry (who is in a workspace or a closed
-      # room), the membership index, orgs, presence, and the principal a room's turn runs as.
-      - VEXA_ADMIN_API_URL=http://admin-api:8001
-      # A room's turn runs as its workspace's own principal (D2); false runs it as the owner's account.
-      - VEXA_ROOM_WS_PRINCIPAL=${VEXA_ROOM_WS_PRINCIPAL:-true}
-      # NO PLACEHOLDER FALLBACK. The published `vexa-internal-secret` default was removed from
-      # every service that REFUSES it at boot; this line kept it, so an unconfigured stack still
-      # PRESENTED the published literal as internal-tier authority. Unset is unset (A19). The KEY
-      # NAME is the canonical one: `core/agent/control_plane/config.v1.json` declares
-      # `INTERNAL_API_SECRET` and marks `VEXA_INTERNAL_API_SECRET` DEPRECATED ("no deploy surface
-      # sets it on agent-api any more"), so the A19 fix rides the spelling this service reads.
-      - INTERNAL_API_SECRET=${INTERNAL_API_SECRET:-}
-      # The runtime caller credential agent-api presents on every runtime.v1 / schedule.v1 call.
-      # Required; the same value the runtime and meeting-api hold.
-      - RUNTIME_API_TOKEN=${RUNTIME_API_TOKEN:-}
-      # gateway-identity.v1: the gateway's PUBLIC key, which verifies its X-Vexa-Identity. agent-api
-      # believes an x-user-* header only with that signature (or from the internal tier above), can
-      # check it and cannot make one, and forwards it unchanged to the credential broker. Written by
-      # the `identity-keys` one-shot; this service mounts the public half only.
-      - VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE=/run/vexa-identity/public/key.pem
-      # subject-ticket.v1: agent-api's OWN Ed25519 private key (issuer `agent`). A routine the
-      # person turns on carries a grant signed with it, a message to a person's chat an event
-      # ticket; the gateway's service door verifies them. Written by `subject-ticket-keys`;
-      # mounted here and nowhere else.
-      - VEXA_SUBJECT_TICKET_KEY_FILE=/run/vexa-subject-ticket/key.pem
-      # The post-meeting room resolves a participant's email to a subject through admin-api. There
-      # is no narrow door yet — the internal-secret tier exposes no by-email lookup, and
-      # GET /admin/users/email/{email} sits behind this much broader credential, which can also
-      # create and patch users. So it is DELIBERATELY EMPTY BY DEFAULT: unset, the room resolves no
-      # participant and mounts zero desks, which is the safe degradation. It never falls back to
-      # matching a person by name. Delete this once admin-api serves
-      # GET /internal/users/by-email/{email} returning only {id} — agent-api already prefers it.
-      - VEXA_ADMIN_API_TOKEN=${ADMIN_TOKEN:-}
-      - VEXA_AGENT_MODEL=${VEXA_AGENT_MODEL:-}
-      # Where a person's Settings → Models endpoint may point (model_endpoint.py). Interpolated so a
-      # stack started with its own --env-file (deploy/dogfood) sets it from that file too.
-      - VEXA_MODEL_BASE_URL_ALLOW=${VEXA_MODEL_BASE_URL_ALLOW:-}
-      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
-      # ANTHROPIC_AUTH_TOKEN + ANTHROPIC_BASE_URL come from env_file (below), NOT environment: — an
-      # `environment:` entry interpolates the AMBIENT SHELL first, so a host `export ANTHROPIC_BASE_URL`
-      # silently shadowed meetings/shared/deploy/compose/.env and a prod 401 followed (OpenRouter token → api.anthropic.com).
-      # env_file reads the value literally from .env; the shell can no longer override it (single source of truth).
-      - ANTHROPIC_MODEL=${ANTHROPIC_MODEL:-}
-      - ANTHROPIC_DEFAULT_OPUS_MODEL=${ANTHROPIC_DEFAULT_OPUS_MODEL:-}
-      - ANTHROPIC_DEFAULT_SONNET_MODEL=${ANTHROPIC_DEFAULT_SONNET_MODEL:-}
-      - ANTHROPIC_DEFAULT_HAIKU_MODEL=${ANTHROPIC_DEFAULT_HAIKU_MODEL:-}
-      - VEXA_LOG_LEVEL=${LOG_LEVEL:-info}
-      # Stream primitive — the per-dispatch redis Streams the control plane relays (unit:<id>:out → SSE).
-      - VEXA_REDIS_URL=redis://:${REDIS_PASSWORD:-}@redis:6379/0
-      # Three-tier mount stack (AMENDMENT 4): the platform-owned GLOBAL SYSTEM workspace (_global) mounted
-      # into every worker (behaviour/skills/tools). OPTIONAL: empty = the in-store /workspaces/_global,
-      # created empty at boot; set it only to manage `_global` as a separate host repo OUTSIDE the
-      # store. REF pins it to a branch/tag/sha for safe rollout, empty = HEAD.
-      - VEXA_GLOBAL_SYSTEM_WORKSPACE_PATH=${VEXA_GLOBAL_SYSTEM_WORKSPACE_PATH:-}
-      - VEXA_GLOBAL_SYSTEM_WORKSPACE_REF=${VEXA_GLOBAL_SYSTEM_WORKSPACE_REF:-}
-      # The shared key the control plane signs per-dispatch tokens with (dev tier; k8s → SPIRE).
-      # No default: the old one was published here. mint-dev-env.sh (`make up`) mints it into .env,
-      # and agent-api refuses to boot on an unset or published value.
-      - VEXA_DISPATCH_SIGNING_KEY=${VEXA_DISPATCH_SIGNING_KEY:-}
-      # THE WORKER'S TOOLBELT (capability worker_toolbelt). agent-api mints a short-lived, scoped
-      # delegation token per dispatch with this secret; the worker presents it at the gateway's /mcp,
-      # where the ONE assembled MCP server serves the meetings, agent and flows tools (ADR-0037), and
-      # identity verifies it with the same secret (admin-api above). A worker never holds a durable
-      # user credential. mint-dev-env.sh generates the secret; with it empty no toolbelt is attached
-      # and every spawn says so in the log.
-      - VEXA_MCP_URL=${VEXA_MCP_URL:-http://gateway:8000/mcp}
-      - VEXA_MCP_DELEGATION_SECRET=${VEXA_MCP_DELEGATION_SECRET:-}
-      # NO WORKER HOLDS A MODEL-PROVIDER KEY (H5/W1). agent-api resolves each turn's model route from
-      # the keys in .env, seals it with this secret for the model-proxy service, and hands the worker
-      # a per-turn token to the proxy instead. mint-dev-env.sh generates the secret; with it empty no
-      # worker gets a model credential at all and every turn says so.
-      - VEXA_MODEL_PROXY_URL=${VEXA_MODEL_PROXY_URL:-http://model-proxy:8102}
-      - VEXA_MODEL_PROXY_SECRET=${VEXA_MODEL_PROXY_SECRET:-}
-      # THE SCAFFOLD's link origin. The SAME variable the flows lane reads, on purpose:
-      # one deployment fact, one name. Unset, POST /internal/scaffolds refuses to mint rather than
-      # handing a step a url with no origin — every deeplink the rig ever minted pointed at a port
-      # nothing serves because this variable was set NOWHERE, and that failure is only
-      # visible at the click unless the mint refuses.
-      - VEXA_UI_URL=${VEXA_UI_URL:-}
-      # 'Add bot from URL': agent-api forwards POST /api/meeting/bot → the gateway POST /bots.
-      - VEXA_GATEWAY_URL=http://gateway:8000
-      - VEXA_BOT_API_KEY=${VEXA_BOT_API_KEY:-}
-      # ── Connections (credential-broker.v1, ADR-0040) ──────────────────────────────────────
-      # agent-api signs as the `agent` role: request, list and USE a person's connections, never
-      # consent or store. The key is generated by `connections-keys` and mounted below; no worker
-      # ever mounts it. Set VEXA_CONNECTIONS_BROKER_URL empty to run without Connections.
-      - VEXA_CONNECTIONS_BROKER_URL=${VEXA_CONNECTIONS_BROKER_URL-http://credential-broker:8100}
-      - VEXA_CONNECTIONS_AGENT_KEY_FILE=/run/vexa-connections/agent/key
-      # Saved Git tokens and deploy keys live in the broker, never on this service's volume:
-      # agent-api signs as the `git` role for the person a request acts for. Set the URL empty
-      # and saving one is refused (a token typed for one operation still works).
-      - VEXA_GIT_STORE_BROKER_URL=${VEXA_GIT_STORE_BROKER_URL-http://credential-broker:8100}
-      - VEXA_GIT_STORE_KEY_FILE=/run/vexa-connections/git/key
-      # ── the publish edge (config.v1 class `publish-edge`) ─────────────────────────────────
-      # The agent domain hands `desk.unscaffolded` and `claim.proposed` to flows here — the two
-      # desk cards. A PUBLISH IS NOT A DEPENDENCY: the calls are bounded at 2s and swallowed, and
-      # this service provisions desks and records claims identically with the variable empty.
-      #
-      # DEFAULTS TO THE SERVICE, unlike admin-api's edge a few blocks up, and the difference is
-      # deliberate — it is the `mcp` block's rule, not a second opinion: flows-api is a service in
-      # THIS FILE, so an empty default would mean the full stack publishes nothing by default and
-      # the queue would be empty on a plain `up -d` with every part of the mechanism green. Set it
-      # empty to run a deployment that genuinely does not carry the flows domain.
-      - VEXA_FLOWS_API_URL=${VEXA_FLOWS_API_URL:-http://flows-api:8200}
-      # ADR-0047 d5: publish each workspace's links to CRM records per commit (0 = off: no CRM)
-      - VEXA_CRM_REFERENCES_POLL_S=${VEXA_CRM_REFERENCES_POLL_S:-0}
-      # one Person, many addresses (POST /internal/persons); unset = no CRM
-      - CRM_API_URL=${CRM_API_URL:-}
-      # The same operator key flows-api itself reads, passed through and never re-defaulted to a
-      # literal. flows' POST /events is not open, so a target without its credential is a
-      # target that always 401s — which looks exactly like a deployment running no flows, and is
-      # not one. Empty here and empty on flows-api is a stack whose intake refuses everybody,
-      # which is the fail-closed shape #1453 chose on purpose.
-      - VEXA_FLOWS_API_KEY=${VEXA_FLOWS_API_KEY:-}
-      # ── the session store (ADR-0048): conversations apart from workspaces, ON by default ─────
-      # Session rows, participants and heads in the instance's Postgres (agent_session* tables),
-      # logged in as the store's OWN role — agent-sessions-init creates it with grants on those
-      # tables only; agent-api never holds the instance's admin credential. Each turn's transcript
-      # is one object in the store's OWN bucket (vexa-sessions), with a key storage-init scopes to
-      # that bucket alone — never the recordings bucket or the storage root pair. Workers never hold
-      # these: the conversation travels on their own unit's streams. mint-dev-env.sh mints both.
-      - DB_HOST=postgres
-      - DB_PORT=5432
-      - DB_NAME=${DB_NAME:-vexa}
-      - VEXA_SESSIONS_DB_USER=${VEXA_SESSIONS_DB_USER:-vexa_agent_sessions}
-      - VEXA_SESSIONS_DB_PASSWORD=${VEXA_SESSIONS_DB_PASSWORD:-}
-      - VEXA_SESSIONS_S3_ENDPOINT=${VEXA_SESSIONS_S3_ENDPOINT:-${S3_ENDPOINT:-${MINIO_ENDPOINT:-storage:9000}}}
-      - VEXA_SESSIONS_S3_SECURE=${MINIO_SECURE:-false}
-      - VEXA_SESSIONS_S3_BUCKET=${VEXA_SESSIONS_S3_BUCKET:-vexa-sessions}
-      - VEXA_SESSIONS_S3_ACCESS_KEY=${VEXA_SESSIONS_S3_ACCESS_KEY:-}
-      - VEXA_SESSIONS_S3_SECRET_KEY=${VEXA_SESSIONS_S3_SECRET_KEY:-}
-      # Calls (ADR-0048 decision 6): agent-api mints participants' room tokens on the `calls` profile's
-      # LiveKit server; the same four values meeting-api reads. Unset LIVEKIT_URL ⇒ no Call button.
-      - LIVEKIT_URL=${LIVEKIT_URL:-}
-      - LIVEKIT_INTERNAL_URL=${LIVEKIT_INTERNAL_URL:-}
-      - LIVEKIT_API_KEY=${LIVEKIT_API_KEY:-}
-      - LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET:-}
-      # The credential is MOUNTED below, but the capability oracle reads this env to know a
-      # subscription path is CONFIGURED at all. Without the pair, a correctly-mounted credential
-      # reports "No model credentials are configured" and the turn is refused before dispatch
-      # (found by dogfooding 2026-08-30).
-      - HOST_CLAUDE_CREDENTIALS=${HOST_CLAUDE_CREDENTIALS:-}
-      - HOST_CLAUDE_DIR=${HOST_CLAUDE_DIR:-}
-      # Unproven features (VEXA_FEATURES): empty = the release default, every one off; `all` on a dev stack.
-      - VEXA_FEATURES=${VEXA_FEATURES:-}
-      # Who is served the agent tier (VEXA_AGENT_ALLOW): empty = everyone; else ids, emails, @domain.
-      - VEXA_AGENT_ALLOW=${VEXA_AGENT_ALLOW:-}
-      # THE KILL SWITCH for model calls (control_plane/llm_budget.py): 1 refuses every agent turn.
-      # The spend caps are _global/POLICIES.md keys (llm_budget_*), not env.
-      - VEXA_LLM_KILL_SWITCH=${VEXA_LLM_KILL_SWITCH:-}
-    volumes:
-      # The Workspace store backing (dev): the worker mounts the subject's subdir; agent-api reads the tree.
-      - agent-workspaces:/workspaces
-      # Settings → Models "Test" button: /api/models/test inspects the SAME subscription credential
-      # the runtime brokers into workers (existence + expiry check — surfaces the stale-Keychain
-      # 401 with its remedy instead of failing the next chat turn). Both shapes, DIRECTORY first —
-      # see the runtime service above for why the single-file bind goes stale on a token refresh
-      # (inode pinning) and why this surface then reports a live token as expired. /dev/null when
-      # unset, same convention as the runtime's probe mount.
-      - ${HOST_CLAUDE_DIR:-/dev/null}:/var/lib/vexa/host-claude:ro
-      - ${HOST_CLAUDE_CREDENTIALS:-/dev/null}:/var/lib/vexa/host-claude-credentials:ro
-      # _global org tier. UNSET (the default) it lives in the agent-workspaces volume at
-      # /workspaces/_global, which agent-api creates EMPTY at boot — nothing to configure
-      # (`_global` may be empty). There is deliberately NO bind onto
-      # /workspaces/_global: binding /dev/null there made docker leave an empty `_global` FILE in
-      # the volume, which then blocked the directory. Only an operator-supplied OUT-OF-STORE path is
-      # bound, at its own host path, where the control plane's exists() check runs.
-      - ${VEXA_GLOBAL_SYSTEM_WORKSPACE_PATH:-/dev/null}:${VEXA_GLOBAL_SYSTEM_WORKSPACE_PATH:-/var/lib/vexa/no-global2}:ro
-      # The agent and git role keys. Nothing else of the broker's: never the human key, never
-      # the store key (Connections, ADR-0040).
-      - connections-agent-key:/run/vexa-connections/agent:ro
-      - connections-git-key:/run/vexa-connections/git:ro
-      # gateway-identity.v1: the gateway's public key (never the signing key).
-      - identity-public-key:/run/vexa-identity/public:ro
-      # subject-ticket.v1: agent-api's own ticket key (issuer `agent`), mounted by no other service.
-      - subject-ticket-agent-key:/run/vexa-subject-ticket:ro
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8100/health').status==200 else 1)"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
-    init: true
-    depends_on:
-      runtime:
-        condition: service_healthy
-      connections-keys:
-        condition: service_completed_successfully
-      identity-keys:
-        condition: service_completed_successfully
-      subject-ticket-keys:
-        condition: service_completed_successfully
-      # the session store (ADR-0048): its role and tables, its bucket and scoped key
-      agent-sessions-init:
-        condition: service_completed_successfully
-      storage-init:
-        condition: service_completed_successfully
-    # `connections` reaches the credential broker; spawned workers join `vexa` only and cannot.
-    networks: [vexa, connections]
-    restart: unless-stopped
-
-  # ─── The model-provider key proxy (H5/W1) ─────────────────────────────────────────────────────
-  # The agent-api image, run as the one process that sends a model request with a real credential.
-  # A worker's harness is pointed here (its base URL) with its turn's token; the proxy opens the
-  # turn's sealed route from Redis, checks the token is live, the model in scope and the turn under
-  # its ceiling, swaps the token for the route's key and streams the answer back. It holds no trust
-  # header and no key of its own: API keys arrive sealed in the route. The harness's MCP toolbelt
-  # goes the same way, so the delegation bearer is never in a file the model's shell can read. A
-  # SUBSCRIPTION route does not come here for its model calls: a consumer credential is read only by
-  # the vendor's own CLI (shared/docs/docs/model-credentials-licensing.mdx).
-  model-proxy:
-    image: vexaai/vexa-agent-api:${IMAGE_TAG:-dev}
-    command: ["python", "-m", "control_plane.model_proxy"]
-    environment:
-      - VEXA_REDIS_URL=redis://:${REDIS_PASSWORD:-}@redis:6379/0
-      - VEXA_MODEL_PROXY_SECRET=${VEXA_MODEL_PROXY_SECRET:-}
-      - VEXA_LOG_LEVEL=${LOG_LEVEL:-info}
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8102/health').status==200 else 1)"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 10s
-    init: true
-    depends_on:
-      redis:
-        condition: service_healthy
-    # `workers` is where every spawned worker reaches it; `vexa` is its way to Redis and out to the
-    # model providers. It joins nothing else.
-    networks: [vexa, workers]
     restart: unless-stopped
 
   meeting-api:
@@ -891,7 +494,7 @@ services:
       - REDIS_URL=redis://:${REDIS_PASSWORD:-}@redis:6379/0
       - RUNTIME_API_URL=http://runtime:8090
       # The runtime caller credential meeting-api presents on every runtime.v1 call. Required; the
-      # same value the runtime and agent-api hold. Never placed in a bot invocation.
+      # same value the runtime holds. Never placed in a bot invocation.
       - RUNTIME_API_TOKEN=${RUNTIME_API_TOKEN:-}
       - INTERNAL_API_SECRET=${INTERNAL_API_SECRET}
       # gateway-identity.v1: the gateway's PUBLIC key — the owner, bot limit, memberships and webhook
@@ -1044,7 +647,7 @@ services:
 
   gateway:
     build:
-      # THE REPO ROOT, like meeting-api and agent-api. The edge reads each domain's
+      # THE REPO ROOT, like meeting-api. The edge reads each domain's
       # routes.v1.json BY PATH at import (routes_manifest.py), so the image must carry the
       # manifests of the domains it fronts; a context scoped to the service cannot reach them.
       context: ../../../..
@@ -1060,26 +663,9 @@ services:
       # NOT a depends_on: mcp itself depends on the gateway (GATEWAY_URL), and compose refuses a
       # dependency cycle. The forward simply 502s until mcp is up, like any other upstream.
       - MCP_URL=http://mcp:8010
-      # THE AGENT DOMAIN'S PRESENCE SIGNAL. This full profile runs agents, so it
-      # names the door and the edge fronts `/agent/*`. The `no-agents` profile sets it EMPTY —
-      # the gateway then registers no /agent route and assembles no agent rows into its scope
-      # table, so a request there is 404 rather than a 401 about a route this stack does not have.
-      # It was a CODE default before, which made a deployment unable to say it has no agents.
-      #
-      # THE COMPOSE DEFAULT IS THE SERVICE, and moving it from a code default to here is what lets
-      # a deployment run without the agent domain — but the move shipped with `:-` and NO default,
-      # so `agent-api` kept
-      # running in the default profile while every `/agent/*` route silently 404'd for every
-      # self-hoster: seven routes that worked at v0.12.26, gone, with nothing anywhere to read.
-      # `.env.example` never set it either. An OPT-OUT (set it empty) is a deployment saying it has
-      # no agents; a MISSING default was nobody saying anything and the product answering "no".
-      - AGENT_API_URL=${AGENT_API_URL:-http://agent-api:8100}
       # The optional CRM (ADR-0047): the edge fronts the record page's verbs under /crm/* only where
       # this names crm-api; empty is a deployment without it.
       - CRM_API_URL=${CRM_API_URL:-}
-      # Who the agent tier is enabled for (empty = everyone a key scope admits; `*`; or ids, emails,
-      # `@domain`). agent-api reads the same value; the edge refuses a caller it does not name.
-      - VEXA_AGENT_ALLOW=${VEXA_AGENT_ALLOW:-}
       - REDIS_URL=redis://:${REDIS_PASSWORD:-}@redis:6379/0
       - INTERNAL_API_SECRET=${INTERNAL_API_SECRET}
       # THE SERVICE DOOR (gateway/service_door.py), on port 8002 of the compose network and never
@@ -1089,11 +675,11 @@ services:
       - VEXA_FLOWS_SERVICE_KEY=${VEXA_FLOWS_SERVICE_KEY:-}
       - FLOWS_API_URL=${VEXA_FLOWS_API_URL:-http://flows-api:8200}
       # gateway-identity.v1: the Ed25519 PRIVATE key the gateway signs the identity it resolved with,
-      # onto every forward. This is the only service that mounts it; agent-api, meeting-api and the
+      # onto every forward. This is the only service that mounts it; meeting-api and the
       # credential broker get the public half and can verify but never sign. Written once by the
       # `identity-keys` one-shot below.
       - VEXA_GATEWAY_IDENTITY_SIGNING_KEY_FILE=/run/vexa-identity/signing/key.pem
-      # subject-ticket.v1: the ticket producers' PUBLIC keys (`meetings.pem`, `agent.pem`,
+      # subject-ticket.v1: the ticket producers' PUBLIC keys (`meetings.pem`,
       # `mail.pem`, written by `subject-ticket-keys`). The service door forwards a flows call that
       # acts for a person only with a ticket one of them verifies; the gateway's own tickets are
       # signed with its identity key. Public halves only: the gateway cannot sign for a producer.
@@ -1143,17 +729,17 @@ services:
         condition: service_completed_successfully
       subject-ticket-keys:
         condition: service_completed_successfully
-    networks: [vexa, workers]   # workers reach their toolbelt at /mcp here
+    networks: [vexa]
     restart: unless-stopped
 
   # ─── gateway-identity.v1: the gateway's signing keypair ─────────────────────────────────────────
   # One-shot: generates an Ed25519 keypair the first time the stack starts and leaves it alone
   # afterwards — an existing signing key is kept and its public half rewritten from it, so a lost
   # public volume heals. The PRIVATE key goes to `identity-signing-key`, which only the gateway
-  # mounts; the PUBLIC key to `identity-public-key`, which agent-api, meeting-api and the credential
+  # mounts; the PUBLIC key to `identity-public-key`, which meeting-api and the credential
   # broker mount read-only. No other service mounts either. Same image as the gateway: the
   # generator is the gateway's own vendored gateway-identity.v1 module. To rotate, remove
-  # `identity-signing-key` and restart the stack (the four services then reload the new pair).
+  # `identity-signing-key` and restart the stack (the three services then reload the new pair).
   # The gateway runs as uid 10001 (its Dockerfile USER), so the signing key is handed to that uid —
   # still 0600, still mounted by the gateway alone; re-applied on every start, so a key an older
   # stack wrote as root is handed over too.
@@ -1171,14 +757,14 @@ services:
     restart: "no"
 
   # ─── subject-ticket.v1: the ticket producers' keypairs ─────────────────────────────────────────
-  # One-shot: an Ed25519 keypair per ticket producer — `meetings` (meeting-api), `agent`
-  # (agent-api), `mail` (the flows mail intake and the worker's mailbox sensor) — generated the
+  # One-shot: an Ed25519 keypair per ticket producer — `meetings` (meeting-api),
+  # `mail` (the flows mail intake and the worker's mailbox sensor) — generated the
   # first time the stack starts and left alone afterwards (an existing private key is kept and its
   # public half rewritten from it). Each PRIVATE key goes to its producer's own volume, mounted by
   # that producer alone; the PUBLIC halves go to `subject-ticket-verify-keys` as `<issuer>.pem`,
   # which only the gateway mounts (read-only) for its service door. Same image and generator as
   # `identity-keys`. meeting-api and the flows lanes run as uid 10001, so their keys are handed to
-  # that uid, still 0600; agent-api runs as root and keeps root's. To rotate one producer, remove
+  # that uid, still 0600. To rotate one producer, remove
   # its volume and restart the stack (that producer and the gateway then load the new pair).
   subject-ticket-keys:
     build:
@@ -1186,10 +772,9 @@ services:
       dockerfile: meetings/gateway/Dockerfile
     image: vexaai/vexa-gateway:${IMAGE_TAG:-dev}
     user: "0:0"
-    command: ["sh", "-c", "for i in meetings agent mail; do python /app/src/gateway/identity_token.py keygen /keys/$$i/key.pem /keys/public/$$i.pem || exit 1; done && chown 10001:10001 /keys/meetings/key.pem /keys/mail/key.pem"]
+    command: ["sh", "-c", "for i in meetings mail; do python /app/src/gateway/identity_token.py keygen /keys/$$i/key.pem /keys/public/$$i.pem || exit 1; done && chown 10001:10001 /keys/meetings/key.pem /keys/mail/key.pem"]
     volumes:
       - subject-ticket-meetings-key:/keys/meetings
-      - subject-ticket-agent-key:/keys/agent
       - subject-ticket-mail-key:/keys/mail
       - subject-ticket-verify-keys:/keys/public
     network_mode: none
@@ -1379,7 +964,7 @@ services:
     volumes:
       - connections-sensors-key:/run/vexa-connections/sensors:ro   # sensor_test reads through the broker
       - fact-verify-keys:/run/vexa-fact-verify:ro
-    networks: [vexa, workers, connections]   # workers read the timeline here; the broker for sensors
+    networks: [vexa, connections]   # the broker for sensors
     restart: unless-stopped
 
   # flows-mailbox — the inbound mail lane: IMAP poll → `POST /events` on the engine. Same image,
@@ -1746,15 +1331,11 @@ services:
       # The domains this deployment carries. A domain whose URL is set is ASKED for its tool
       # manifest at /.well-known/mcp-tools.json and its tools join the one MCP surface; a domain
       # whose URL is unset is never asked and its tools are simply absent. That is the whole of the
-      # eight-configuration story — identity plus any subset of meetings, flows and agent — and it
+      # eight-configuration story — identity plus any subset of meetings and flows — and it
       # needs no profile name, because a profile name would be a second place to say what these
       # URLs already say.
       - ADMIN_API_URL=http://admin-api:8001
       - MEETING_API_URL=http://meeting-api:8080
-      # The agent domain — the same presence signal (and the same default) the gateway reads: this
-      # full profile runs agents, so its tools (Connections, the person's clock, chat naming, the
-      # workspace verbs) join the surface every worker's toolbelt reaches. Empty = no-agents.
-      - AGENT_API_URL=${AGENT_API_URL:-http://agent-api:8100}
       # DEFAULTS TO THE SERVICE. It used to default to empty, so a stack that ran flows still
       # assembled without its tools unless somebody supplied a URL by hand — which is how a
       # docker bridge address came to be the answer. Override to point at a flows elsewhere;
@@ -1826,10 +1407,6 @@ services:
       # on, and `FLOWS_API_URL=` is still how you say you do not carry the domain).
       flows-api:
         condition: service_healthy
-      # Same reason, for the agent domain's tools: an agent-api still starting when this boots would
-      # cost every worker its agent tools for the life of the process.
-      agent-api:
-        condition: service_healthy
     networks: [vexa]
     restart: unless-stopped
 
@@ -1895,17 +1472,16 @@ services:
     networks: [vexa]
     restart: unless-stopped
   # ─── Connections: the credential broker (credential-broker.v1, ADR-0040) ────────────────────────
-  # One-shot: generates the four role keys and the store key, each into its own volume, the first
+  # One-shot: generates the role keys and the store key, each into its own volume, the first
   # time the stack starts, and leaves them alone afterwards. Each consumer mounts only its own:
-  # agent-api the agent key (and the git key while the Git store is on),
-  # meeting-api the bots key, the broker all of them. No worker mounts any of them. To rotate a key, remove its volume and
+  # meeting-api the bots key, the broker all of them. To rotate a key, remove its volume and
   # restart the stack (rotating the store key also makes every stored credential unreadable —
   # reconnect them).
   connections-keys:
     # Same image as credential-broker (its Python is all this needs); the build is repeated so a
     # fresh `up --build` resolves it locally whichever of the two compose creates first.
     build:
-      context: ../../../../core/agent/services/credential-broker
+      context: ../../../../meetings/credential-broker
       dockerfile: Dockerfile
     image: vexaai/vexa-credential-broker:${IMAGE_TAG:-dev}
     user: "0:0"
@@ -1931,7 +1507,7 @@ services:
     restart: "no"
   credential-broker:
     build:
-      context: ../../../../core/agent/services/credential-broker
+      context: ../../../../meetings/credential-broker
       dockerfile: Dockerfile
     image: vexaai/vexa-credential-broker:${IMAGE_TAG:-dev}
     environment:
@@ -1958,8 +1534,7 @@ services:
       - VEXA_CONNECTIONS_GOOGLE_CLIENT_ID=${VEXA_CONNECTIONS_GOOGLE_CLIENT_ID:-}
       - VEXA_CONNECTIONS_GOOGLE_CLIENT_SECRET=${VEXA_CONNECTIONS_GOOGLE_CLIENT_SECRET:-}
       - VEXA_CONNECTIONS_PRODUCT_REDIRECT=${VEXA_CONNECTIONS_PRODUCT_REDIRECT:-}
-      # gateway-identity.v1: an agent-role call must carry the gateway's signature over the person,
-      # forwarded by agent-api; the broker verifies it with this public key and cannot sign.
+      # gateway-identity.v1: a call for a person must carry the gateway's signature over them; the broker verifies it with this public key and cannot sign.
       - VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE=/run/vexa-identity/public/key.pem
     volumes:
       - connections-state:/state
@@ -1987,7 +1562,7 @@ services:
         condition: service_completed_successfully
       identity-keys:
         condition: service_completed_successfully
-    # `connections` is internal: only agent-api and meeting-api join it, so a worker container
+    # `connections` is internal: only meeting-api joins it, so a spawned bot
     # cannot open a socket to the broker. `connections-egress` is the broker's own way out to
     # Google and to the HTTPS services a person approved.
     networks: [connections, connections-egress]
@@ -2040,94 +1615,6 @@ services:
     # `vexa` for redis, agent-api, flows-api and the model endpoint; `connections` for the broker.
     networks: [vexa, connections]
     restart: unless-stopped
-  # ─── The Anthropic front door (opt-in) ────────────────────────────────────────────────────────
-  # The workspace agent's harness speaks the ANTHROPIC dialect (/v1/messages); self-hosted model
-  # servers (vLLM, Ollama, llama.cpp) speak only the OPENAI dialect (/v1/chat/completions). Hosted
-  # gateways such as OpenRouter serve both, so they need nothing here. This service is the missing
-  # front door for a deployment running its OWN model — the whole product on your own hardware,
-  # with no traffic leaving the estate.
-  #
-  # OFF by default: most deployments point at an endpoint that already serves both dialects.
-  #     docker compose --profile llm-shim up -d llm-shim
-  # See ./llm-shim/README.md — especially the extra_body block, load-bearing for a Qwen upstream.
-  llm-shim:
-    profiles: ["llm-shim"]
-    # PINNED, deliberately: this is a third-party compatibility surface we vouch for, and both
-    # dialects move. Bump it on purpose, never implicitly.
-    image: ${LLM_SHIM_IMAGE:-litellm/litellm:v1.103.9@sha256:e5173d12ab1bbfaac623a499716d69a7a134f4732fa0faa527ee07861468f22f}
-    networks: [vexa, workers]     # MUST match the stack: workers resolve it on `workers`
-    ports:
-      - "127.0.0.1:${LLM_SHIM_PORT:-14000}:4000"
-    volumes:
-      - ${LLM_SHIM_CONFIG:-./llm-shim/config.yaml}:/app/config.yaml:ro
-    command: ["--config", "/app/config.yaml", "--port", "4000"]
-    environment:
-      - LLM_SHIM_MODEL=${LLM_SHIM_MODEL:-local-model}
-      - LLM_SHIM_UPSTREAM=${LLM_SHIM_UPSTREAM:-http://host.docker.internal:8899/v1}
-      - LLM_SHIM_UPSTREAM_KEY=${LLM_SHIM_UPSTREAM_KEY:-none}
-      # A deployment may override the whole shim config with its own file:
-      #   LLM_SHIM_CONFIG=./llm-shim/config.local.yaml docker compose --profile llm-shim up -d
-      # Consumed only by that local file's fallback leg; empty (and unused) in a shipped deployment.
-      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
-      - LLM_SHIM_FALLBACK_MODEL=${LLM_SHIM_FALLBACK_MODEL:-google/gemini-2.5-flash-lite}
-    extra_hosts:
-      - "host.docker.internal:host-gateway"   # so an endpoint on the HOST is reachable from here
-    healthcheck:
-      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:4000/health/liveliness', timeout=3).status==200 else 1)\""]
-      interval: 10s
-      timeout: 5s
-      retries: 12
-      start_period: 40s
-    restart: unless-stopped
-
-  # ─── The operator's search endpoint (opt-in) ──────────────────────────────────────────────────
-  # SearXNG — the metasearch program that answers `WebSearch` for the openai-agent harness.
-  #
-  # SearXNG is AGPL-3.0 and is NOT part of Vexa. This block PINS an UNMODIFIED upstream image that
-  # the OPERATOR pulls from SearXNG's own registry and runs as a SIDECAR, a separate service beside
-  # the stack. No search code is built into, or redistributed inside, any vexaai/* artifact, so no
-  # AGPL source-offer obligation attaches to Vexa's Apache-2.0 images — the obligation rests with
-  # the upstream image the operator runs. A deliberate, reviewed sidecar allowance, declared in
-  # shared/docs/licenses/image-licenses.json (ADR-0004).
-  #
-  # OFF by default: the harness speaks to ANY endpoint of this shape, and plenty of deployments
-  # already run one or pay for Brave instead. Start it explicitly:
-  #     docker compose --profile search up -d searxng
-  # Then name it to the harness in .env (the runtime forwards these into every spawned worker):
-  #     VEXA_SEARCH_URL=http://searxng:8080
-  #     VEXA_SEARCH_DIALECT=searxng
-  # See shared/docs/docs/agent-web-search.mdx. Kubernetes operators run their own; there is no chart
-  # component for this, by the same reasoning.
-  searxng:
-    profiles: ["search"]
-    # PINNED BY DIGEST, deliberately: an unmodified third-party artifact we vouch for by its exact
-    # bytes, not by a moving tag. Bump it on purpose, never implicitly.
-    image: ${SEARXNG_IMAGE:-searxng/searxng:2026.10.24-ef0ec03da@sha256:7c7cbe509429e82755104b2a95f52085a98633c95d53f44e4e905fa3a59f08c8}
-    networks: [vexa, workers]     # MUST match the stack: workers resolve it on `workers`
-    ports:
-      - "127.0.0.1:${SEARXNG_HOST_PORT:-18481}:8080"
-    volumes:
-      # Read-only: the settings are ours to state, not the container's to rewrite. The image's
-      # entrypoint only generates a settings.yml when none is mounted, so this file wins outright.
-      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
-    environment:
-      # The image defaults granian to `::`. A docker network without IPv6 has no `::` to bind to and
-      # the server dies at socket init — the container comes up, stays up, and the port answers
-      # nothing. Bind v4 explicitly; this line is load-bearing, not a preference.
-      - GRANIAN_HOST=0.0.0.0
-      # SearXNG reads the secret from the ENVIRONMENT and overrides server.secret_key with it. It
-      # does NOT expand ${...} inside the mounted settings.yml, which is why the secret lives here
-      # (docker does expand this) — see ./searxng/settings.yml. Override in .env for any deployment
-      # that is not a local stack.
-      - SEARXNG_SECRET=${SEARXNG_SECRET:-dev-searxng-secret}
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 6
-      start_period: 20s
-    restart: unless-stopped
-
   # ── calls (#1783, ADR-0048 decision 6) — the self-hosted LiveKit media server (Apache-2.0) ──────
   # OFF by default. A session's Call button joins a room here; meeting-api creates the room and its
   # listener (a bot, on `bots`) transcribes each participant's track. Turn it on with:
@@ -2159,7 +1646,7 @@ services:
       - ${LIVEKIT_TURN_CERT_FILE:-/dev/null}:/etc/livekit/turn/tls.crt:ro
       - ${LIVEKIT_TURN_KEY_FILE:-/dev/null}:/etc/livekit/turn/tls.key:ro
     environment:
-      # "<key>: <secret>" — the same pair meeting-api and agent-api sign room tokens with.
+      # "<key>: <secret>" — the same pair meeting-api signs room tokens with.
       - "LIVEKIT_KEYS=${LIVEKIT_API_KEY:-}: ${LIVEKIT_API_SECRET:-}"
       - |
         LIVEKIT_CONFIG=port: 7880
@@ -2191,7 +1678,6 @@ volumes:
   redis-data:
   postgres-data:
   storage-data:
-  agent-workspaces:
   # Connections: the broker's state, and one volume per key so each service mounts only its own.
   connections-state:
   connections-agent-key:
@@ -2210,23 +1696,18 @@ volumes:
   # subject-ticket.v1: each producer's private key (that producer only) and their public halves
   # (the gateway only).
   subject-ticket-meetings-key:
-  subject-ticket-agent-key:
   subject-ticket-mail-key:
   subject-ticket-verify-keys:
 
 networks:
-  # The control plane. No spawned bot or worker joins it.
+  # The control plane. No spawned bot joins it.
   vexa:
     driver: bridge
   # Where the runtime puts meeting bots (DOCKER_NETWORK): meeting-api, redis and storage only.
   bots:
     driver: bridge
-  # Where the runtime puts agent workers (DOCKER_WORKER_NETWORK): the gateway, the model proxy, redis,
-  # flows-api and the opt-in llm-shim / searxng only.
-  workers:
-    driver: bridge
-  # Connections: agent-api, meeting-api, signals and the broker only. internal = no route out, and no
-  # worker container joins it.
+  # Connections: meeting-api, signals and the broker only. internal = no route out, and no
+  # spawned bot joins it.
   connections:
     driver: bridge
     internal: true

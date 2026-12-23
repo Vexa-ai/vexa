@@ -24,8 +24,8 @@ FILE check (``file``: regular readable non-empty JSON ⇒ ok; a directory — do
 MISSING host path — or unreadable/non-JSON ⇒ misconfigured). Probes run only when the env-level
 state is already ``configured``: once at boot (logged, never boot-blocking) and lazily on ``/health``
 when the cached result is older than the probe's ``ttl_s``. This is what turns the silent-401 STT
-token and the absent claude-credentials mount into a visible ``misconfigured`` row BEFORE any
-meeting/agent runs.
+token and an absent credentials mount into a visible ``misconfigured`` row BEFORE any meeting
+runs.
 
 Any declaration class may also carry **forbidden_values** — the placeholder literals a stock deploy
 surface once supplied. A boot whose env holds one raises :class:`ConfigError` beside the missing-key
@@ -182,9 +182,8 @@ def _probe_wav() -> bytes:
 
 def audio_probe_body(model: str = "whisper-1") -> tuple:
     """The audio round-trip's (content_type, body) — the ONE definition of "ask the STT backend the
-    real question", shared with the terminal's Test button (``core/agent/control_plane/config_test``)
-    exactly as ``probe_url`` shares the URL rule. Both must ask identically, or the wizard greens
-    what the boot refuses."""
+    real question", public so another check of the same setting asks it identically,
+    exactly as ``probe_url`` shares the URL rule."""
     return _multipart({"model": model, "response_format": "json"}, "probe.wav", _probe_wav())
 
 

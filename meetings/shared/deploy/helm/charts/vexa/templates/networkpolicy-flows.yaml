@@ -3,7 +3,7 @@
 WHERE THE FLOWS PODS (flows-api, flows-worker, flows-mailbox) MAY CONNECT.
 
   DNS                  wherever the cluster serves it (kube-dns, NodeLocal DNSCache, OpenShift DNS)
-  the gateway's door   gateway Pods on 8002: every call flows makes to agent-api, admin-api,
+  the gateway's door   gateway Pods on 8002: every call flows makes to admin-api,
                        meeting-api and the CRM goes through it
   the database         pgbouncer when it is on, else the in-chart postgres; an external database on
                        database.port at networkPolicy.flows.databaseEgress (any address when empty)

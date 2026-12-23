@@ -4,7 +4,7 @@ no SQLAlchemy import, no database. stdlib ``ast`` only, so it runs on the CI run
 installed.
 
 The authoritative schema is admin-api's models (it owns the tables; its ``ensure_schema`` creates
-them) plus meeting-api's byte-faithful mirror, agent-api's session store DDL, the flows unit's
+them) plus meeting-api's byte-faithful mirror, the flows unit's
 ``schema.sql`` and each service-private SQLite whose DDL is a source constant (``SQLITE_DDL_FILES``:
 the credential broker's ``metadata.sqlite``). ``gate:db-schema`` diffs this digest against
 ``shared/checks/seals/schema.seal.json``; ANY table/column add, drop, or change trips the gate and requires a deliberate
@@ -35,17 +35,11 @@ MODEL_FILES = [
 # are read with `ast.literal_eval` (never imported) and built in an in-memory SQLite, so what is
 # sealed is what SQLite makes of the DDL: each column's declared type, NOT NULL, default and key.
 SQLITE_DDL_FILES = [
-    {"path": "core/agent/services/credential-broker/src/credential_broker/metadata.py",
+    {"path": "meetings/credential-broker/src/credential_broker/metadata.py",
      "script": "_SCHEMA", "columns": "_COLUMNS", "columns_table": "connections",
      "other_columns": "_OTHER_COLUMNS"},
 ]
 
-
-# Services that own tables through plain DDL rather than SQLAlchemy models: the module-level `_DDL`
-# tuple of `CREATE TABLE IF NOT EXISTS` statements is the schema of record (ADR-0048's session store).
-DDL_FILES = [
-    "core/agent/control_plane/session_store.py",
-]
 
 # Services whose schema of record is a `.sql` file of `CREATE TABLE IF NOT EXISTS` statements (the
 # flows unit: flows-api, flows-worker and the mailbox share it), each with the module that carries its
@@ -55,16 +49,6 @@ DDL_FILES = [
 SQL_FILES = {
     "core/flows/schema.sql": "core/flows/src/flows/migrations.py",
 }
-
-
-def _ddl_tables(rel: str) -> dict:
-    """``{table: {column: "<normalized definition>"}}`` from a module's ``_DDL`` statements."""
-    tree = ast.parse((ROOT / rel).read_text(), filename=rel)
-    stmts: list = []
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "_DDL" for t in node.targets):
-            stmts = [e.value for e in getattr(node.value, "elts", []) if isinstance(e, ast.Constant)]
-    return _create_tables(stmts)
 
 
 def _sql_tables(rel: str) -> dict:
@@ -185,8 +169,6 @@ def digest() -> dict:
                 if tn:
                     tables[tn] = dict(sorted(_columns(node).items()))
         out[rel] = dict(sorted(tables.items()))
-    for rel in DDL_FILES:
-        out[rel] = _ddl_tables(rel)
     for rel in SQL_FILES:
         out[rel] = _sql_tables(rel)
     return out

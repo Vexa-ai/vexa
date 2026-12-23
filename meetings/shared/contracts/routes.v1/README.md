@@ -1,7 +1,7 @@
 # routes.v1 — the routes a domain asks the gateway to serve, and their policy
 
 Each domain declares its routes in a `routes.v1.json` beside its service (`meetings/meeting-api/routes.v1.json`,
-`core/agent/routes.v1.json`, …). The gateway assembles its route table from the manifests of the domains
+`meetings/identity/routes.v1.json`, …). The gateway assembles its route table from the manifests of the domains
 a deployment runs (`meetings/gateway/src/gateway/routes_manifest.py`): it owns no route list
 of its own, and a domain that is not deployed contributes no rows, so its routes answer 404.
 

@@ -27,7 +27,7 @@ def test_a_browser_session_pod_gets_its_name_as_hostname_under_the_headless_serv
 
 def test_other_workloads_get_no_address():
     for wid, profile in (("bc-0123", "meeting-bot"), ("meeting-bot-1234", "meeting-bot"),
-                         ("agent-58-chat", "agent"), ("xbs-1", "meeting-bot")):
+                         ("xbs-1", "meeting-bot")):
         pod = _pod(wid, profile)
         assert "hostname" not in pod["spec"] and "subdomain" not in pod["spec"], wid
         assert SUBDOMAIN_LABEL not in pod["metadata"]["labels"], wid

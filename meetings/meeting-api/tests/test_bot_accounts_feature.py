@@ -2,21 +2,15 @@
 
 Off, every public ``/bot-accounts…`` route answers 403 ``feature_disabled`` (the live-view socket is
 closed 4403) and the ``/internal/…`` routes are untouched; ``all`` or ``browser_bots`` serves them.
-The parse is agent-api's (``core/agent/control_plane/features.py`` ``install_defaults``), copied —
-read here by path only.
+The parse's cases are pinned here.
 """
 from __future__ import annotations
-
-import pathlib
-import re
 
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
 from meeting_api.bot_accounts import feature
 from test_bot_accounts import OWNER, Rig
-
-AGENT_FEATURES = (pathlib.Path(__file__).resolve().parents[3] / "core" / "agent" / "control_plane" / "features.py")
 
 PUBLIC = [
     ("GET", "/bot-accounts"),
@@ -40,22 +34,11 @@ def env(monkeypatch):
 
 
 @pytest.mark.parametrize("raw,on", [
-    (None, False), ("", False), ("all", True), ("browser_bots", True), ("crm, browser_bots", True),
-    ("crm", False), ("all,-browser_bots", False), ("-browser_bots,all", True), ("nonsense", False),
+    (None, False), ("", False), ("all", True), ("browser_bots", True), ("public_profiles, browser_bots", True),
+    ("public_profiles", False), ("all,-browser_bots", False), ("-browser_bots,all", True), ("nonsense", False),
 ])
-def test_the_parse_is_agent_apis(raw, on):
+def test_the_parse(raw, on):
     assert feature.switched_on(feature.FEATURE, {} if raw is None else {"VEXA_FEATURES": raw}) is on
-
-
-def test_parity_with_the_registry_it_copies():
-    if not AGENT_FEATURES.is_file():
-        pytest.skip("agent-api is not in this tree")
-    text = AGENT_FEATURES.read_text()
-    assert re.search(r'^ENV = "VEXA_FEATURES"$', text, re.M)
-    assert re.search(r'^REASON = "feature_disabled"$', text, re.M)
-    block = re.search(r'"browser_bots": \{(.*?)\n    \}', text, re.S)
-    assert block and '"scope": "install"' in block.group(1)
-    assert feature.SUMMARY in block.group(1)
 
 
 @pytest.mark.parametrize("method,path", PUBLIC)

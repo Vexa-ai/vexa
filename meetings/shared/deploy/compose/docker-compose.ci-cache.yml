@@ -1,8 +1,8 @@
 # CI build-cache overlay (wall-clock law) — pr-value builds the stack FROM THE PR TREE, which is
-# the point, but without cache every run recompiles all 8 images (~7 of its ~13 min). The release
+# the point, but without cache every run recompiles every image (~7 of its ~13 min). The release
 # pipeline already maintains registry build caches (vexaai/*:buildcache, mode=max, public — pullable
 # anonymously, so the secretless fork-run design is untouched). This overlay points compose builds
-# at them: a typical PR touches 1-2 services, the other 6-7 become cache hits.
+# at them: a typical PR touches 1-2 services, the others become cache hits.
 #
 # Used ONLY by CI (pr-value sets COMPOSE_EXTRA_FILES); local `make dev` is unaffected.
 # A cache miss costs nothing — the build just proceeds cold, exactly as before.
@@ -11,10 +11,6 @@ services:
     build: { cache_from: ["vexaai/vexa-admin-api:buildcache"] }
   runtime:
     build: { cache_from: ["vexaai/vexa-runtime:buildcache"] }
-  agent-worker:
-    build: { cache_from: ["vexaai/vexa-agent-worker:buildcache"] }
-  agent-api:
-    build: { cache_from: ["vexaai/vexa-agent-api:buildcache"] }
   meeting-api:
     build: { cache_from: ["vexaai/vexa-meeting-api:buildcache"] }
   gateway:

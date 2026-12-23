@@ -1,4 +1,4 @@
-"""The live service check exercises the function admin-api really admits a worker token with.
+"""The live service check exercises the function admin-api really admits a delegation token with.
 
 ``service_checks.py`` finds that function as the one ``/internal/validate`` awaits on the delegation
 module and calls it inside the booted container. This offline half fails on a rename the moment it

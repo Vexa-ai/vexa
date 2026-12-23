@@ -2,8 +2,7 @@
 refuses delegation tokens, never API keys.
 
 agent-api writes `vexa:delegation:live:<jti>` when it records a token and, when the unit a token was
-minted for ends, deletes it and writes `vexa:delegation:revoked:<jti>`
-(core/agent/control_plane/delegation_revocation.py). `/internal/validate` admits a `vxd_` bearer whose
+minted for ends, deletes it and writes `vexa:delegation:revoked:<jti>`. `/internal/validate` admits a `vxd_` bearer whose
 signature verified only while its live key exists and its revoked key does not, and answers 503 when
 it cannot read the store, so neither a dead Redis nor a lost key reads as "not revoked".
 

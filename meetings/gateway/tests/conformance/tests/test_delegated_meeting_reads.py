@@ -8,7 +8,7 @@ bound to one of the identity's `workspaces`.
 
 Identity answers a delegation with the person's memberships narrowed to the dispatch's ceiling, by
 the delegation contract's rule (`ceiling_reads`, loaded here by path from
-`meetings/shared/contracts/delegation.v1/delegation.py`, the file identity and agent-api vendor). The
+`meetings/shared/contracts/delegation.v1/delegation.py`, the file identity vendors). The
 SHIPPED gateway and the SHIPPED meeting-api run in process; the MCP's own hop is the request below.
 
 The person (uid 42) is a member of `ws_alpha` and `ws_beta`; a colleague (uid 9) owns two meetings,

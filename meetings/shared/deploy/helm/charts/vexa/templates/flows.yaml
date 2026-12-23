@@ -231,18 +231,6 @@ spec:
               value: {{ include "vexa.flowsDatabaseName" . | quote }}
             - name: VEXA_FLOWS_GATEWAY_URL
               value: "http://{{ include "vexa.componentName" (list . "gateway-door") }}:8002/meetings"
-            {{- /* AGENT DOMAIN PRESENCE (F-D5 item 4): unset means "no agent domain deployed" to
-            flows_config.py (a `capability` key, degrades via flows_steps.common.domain_present) —
-            NOT a URL pointed at a Service that does not exist in a no-agents estate.
-            THE GUARD AND THE VALUE WERE INVERTED (A12): the key rendered as an EMPTY STRING
-            exactly when agentApi.enabled, and `_is_set` reads "" as UNSET — so a chart that runs
-            the agent domain told flows it does not, and every agent step answered `not_present`
-            on an estate where agent-api was up. The guard was right; the value was the empty
-            half of it. Omitted when disabled, the SERVICE ADDRESS when enabled. */}}
-            {{- if .Values.agentApi.enabled }}
-            - name: VEXA_FLOWS_AGENT_API_URL
-              value: "http://{{ include "vexa.componentName" (list . "gateway-door") }}:8002/agent"
-            {{- end }}
             {{- if .Values.crm.enabled }}
             # The optional CRM's door for the flows_defs.crm pack (ADR-0047).
             - name: VEXA_FLOWS_CRM_API_URL
@@ -402,10 +390,6 @@ spec:
               value: {{ include "vexa.flowsDatabaseName" . | quote }}
             - name: VEXA_FLOWS_GATEWAY_URL
               value: "http://{{ include "vexa.componentName" (list . "gateway-door") }}:8002/meetings"
-            {{- if .Values.agentApi.enabled }}
-            - name: VEXA_FLOWS_AGENT_API_URL
-              value: "http://{{ include "vexa.componentName" (list . "gateway-door") }}:8002/agent"
-            {{- end }}
             {{- if .Values.crm.enabled }}
             # The optional CRM's door for the flows_defs.crm pack (ADR-0047).
             - name: VEXA_FLOWS_CRM_API_URL
@@ -585,10 +569,6 @@ spec:
               value: "http://{{ include "vexa.componentName" (list . "gateway-door") }}:8002/identity"
             - name: VEXA_FLOWS_GATEWAY_URL
               value: "http://{{ include "vexa.componentName" (list . "gateway-door") }}:8002/meetings"
-            {{- if .Values.agentApi.enabled }}
-            - name: VEXA_FLOWS_AGENT_API_URL
-              value: "http://{{ include "vexa.componentName" (list . "gateway-door") }}:8002/agent"
-            {{- end }}
             {{- if .Values.crm.enabled }}
             # The optional CRM's door for the flows_defs.crm pack (ADR-0047).
             - name: VEXA_FLOWS_CRM_API_URL

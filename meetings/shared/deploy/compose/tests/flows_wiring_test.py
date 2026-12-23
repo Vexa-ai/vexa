@@ -52,7 +52,7 @@ def test_flows_api_listens_on_the_network_not_its_own_loopback():
 def test_flows_api_has_a_healthcheck_and_depends_on_identity_and_the_door_only():
     """`depends_on` names what flows-api cannot start without: its database, the identity it
     authenticates against, and the gateway whose service door is its only way to every other domain.
-    NOT meeting-api, NOT agent-api — flows reaches those at step time and the whole point of
+    NOT meeting-api — flows reaches those at step time and the whole point of
     the assembly is that a deployment may choose not to run them at all. A depends_on there would
     make an optional domain a boot requirement."""
     block = _service("flows-api")
@@ -60,7 +60,7 @@ def test_flows_api_has_a_healthcheck_and_depends_on_identity_and_the_door_only()
 
     deps = _depends_on(block)
     assert {"postgres", "admin-api", "gateway"} <= set(deps), deps
-    for optional in ("meeting-api", "agent-api", "mcp"):
+    for optional in ("meeting-api", "mcp"):
         assert optional not in deps, f"{optional} is not something flows-api needs to BOOT"
 
 
@@ -175,63 +175,3 @@ def test_the_host_port_is_overridable_and_bound_to_loopback():
     box's public interfaces, and overridable so two stacks can share a host."""
     block = _service("flows-api")
     assert re.search(r'"127\.0\.0\.1:\$\{FLOWS_API_HOST_PORT:-\d+\}:8200"', block), block
-
-
-def _agent_carriers_are_private() -> bool:
-    """The OSS cut carries no producer for the two desk carriers: `core/flows/contracts/flows.v1/
-    carriers.json` marks `desk.unscaffolded` and `claim.proposed` as `published_by: "private"`
-    (the producer lives in the private tree). While that flag stands, the honest assertion is the
-    OPPOSITE of the one below: agent-api declares NO publish edge and compose sets none. The moment
-    a producer lands here and the flag comes off, the original assertions apply unchanged."""
-    census = json.loads((ROOT / "core/flows/contracts/flows.v1/carriers.json").read_text())
-    entries = census.get("carriers", census)
-    items = entries.values() if isinstance(entries, dict) else entries
-    agent = [c for c in items if isinstance(c, dict) and c.get("owner") == "agent"]
-    return bool(agent) and all(c.get("published_by") == "private" for c in agent)
-
-
-def test_the_agent_domain_carries_the_publish_edge_it_declares():
-    """THE DESK CARDS EXIST ON THE WIRE, or they exist only in the tests.
-
-    agent-api declares `desk.unscaffolded` and `claim.proposed` as a `publish-edge`, and a publish
-    edge that no deployment configures is a publisher that never publishes. `targets: []` is how
-    that passes every gate: gate:config-contract checks a key against the surfaces the key's own
-    `targets` names, so an empty list asks it to check nothing — the edge was declared, gated and
-    unit-tested, and set in no deployment we ship.
-
-    The KEYS ARE READ FROM THE DECLARATION rather than named here, so a third key added to the edge
-    is covered the moment it is declared."""
-    decl = json.loads((ROOT / "core/agent/control_plane/config.v1.json").read_text())
-    edge = [k["key"] for k in decl["keys"] if k.get("class") == "publish-edge"]
-    block = _service("agent-api")
-    if _agent_carriers_are_private():
-        assert not edge, (
-            "the census says the desk carriers are published privately, yet agent-api declares a "
-            "publish edge here — take the flag off carriers.json or drop the declaration")
-        assert "VEXA_FLOWS_API_URL=" not in block, (
-            "compose sets a flows publish door on agent-api although the OSS cut has no producer")
-        return
-    assert edge, "agent-api declares no publish edge — the desk cards have no producer"
-    for key in edge:
-        assert f"- {key}=" in block, (
-            f"agent-api declares {key} as part of its publish edge and the compose service sets "
-            f"it nowhere; the two desk facts are dropped in the stack we actually ship")
-
-
-def test_the_agent_publish_edge_points_at_the_flows_service_by_default():
-    """Same rule as the assembler above, and the same reason: flows-api is a service in THIS FILE.
-
-    admin-api's edge defaults to EMPTY, which is right there — identity onboards people in
-    deployments that carry no flows at all. Here an empty default would mean a plain `up -d` of
-    the full stack publishes nothing, the queue shows no desk cards, and every part of the
-    mechanism reports itself healthy. Set it empty to run a deployment that genuinely has no
-    flows domain."""
-    if _agent_carriers_are_private():
-        pytest.skip("desk carriers are published privately in this cut — no agent publish edge to point anywhere")
-    block = _service("agent-api")
-    assert re.search(r"VEXA_FLOWS_API_URL=\$\{VEXA_FLOWS_API_URL:-http://flows-api:8200\}", block), \
-        "agent-api has no default route to the flows service, so the desk facts go nowhere"
-    # The credential travels as the SAME variable flows-api itself reads — one operator key, passed
-    # through, never re-defaulted to a literal. A target without its credential 401s, which
-    # looks exactly like a deployment running no flows and is not one.
-    assert "VEXA_FLOWS_API_KEY=${VEXA_FLOWS_API_KEY:-}" in block

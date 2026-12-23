@@ -9,7 +9,6 @@ slim image from `<service>/Dockerfile`:
 | admin-api    | `meetings/identity`     | 18057     | `python -m admin_api`              |
 | runtime      | `meetings/runtime`                         | 18090     | `python -m runtime_kernel`         |
 | meeting-api  | `meetings/meeting-api`   | 18080     | `python -m meeting_api`            |
-| agent-api    | `core/agent/services/agent-api`        | 18100     | `uvicorn control_plane.api`        |
 | gateway      | `meetings/gateway`        | 18056     | `python -m gateway`                |
 | dashboard    | repo root, `meetings/clients/dashboard/Dockerfile` | 13000 | the web interface (Next.js) |
 | mcp          | `meetings/clients/mcp`           | 18010     | the MCP transport                  |
@@ -19,11 +18,9 @@ slim image from `<service>/Dockerfile`:
 ### Networks
 
 The control plane shares the `vexa` network. Nothing the runtime spawns joins it: meeting bots go on
-`bots` (`DOCKER_NETWORK` — meeting-api, redis, storage) and agent workers on `workers`
-(`DOCKER_WORKER_NETWORK` — the gateway, redis, flows-api, and the optional `llm-shim` / `searxng`).
-Neither reaches the runtime, Postgres, admin-api, agent-api or the dashboard. A service you add that a
-bot or worker must reach joins the matching network. The runtime's own API requires
-`RUNTIME_API_TOKEN`, which only agent-api and meeting-api hold, and Postgres refuses to start on an
+`bots` (`DOCKER_NETWORK` — meeting-api, redis, storage) and reach neither the runtime, Postgres, admin-api
+nor the dashboard. A service you add that a bot must reach joins that network. The runtime's own API requires
+`RUNTIME_API_TOKEN`, which only meeting-api holds, and Postgres refuses to start on an
 empty or published `DB_PASSWORD` (`make rotate-db-password` moves an existing install off one).
 
 ### flows, and what it replaces
@@ -79,8 +76,7 @@ Every service answers `GET /health` and carries a compose healthcheck; `depends_
 `condition: service_healthy` so the bring-up is ordered. The `runtime` mounts
 `/var/run/docker.sock` and spawns the bot (`BROWSER_IMAGE=vexaai/vexa-bot:${IMAGE_TAG}`, published — a
 reference, never built here; never point it at the published `vexaai/vexa-bot:dev`, which is the
-old 0.10 line and incompatible with this stack's `lifecycle.v1`) on demand and the per-dispatch
-agent worker (`vexaai/vexa-agent-worker:${IMAGE_TAG}`, a `build-only` compose profile); neither is a
+old 0.10 line and incompatible with this stack's `lifecycle.v1`) on demand; it is not a
 long-running compose service.
 
 Each bot container is created by the runtime, not by compose, so its hardening is set there (the
@@ -102,7 +98,7 @@ docker compose -f meetings/shared/deploy/compose/docker-compose.yml down
 ```
 
 `make -C meetings/shared/deploy/compose down` removes containers and keeps data volumes. To deliberately delete
-the database, recordings, Redis data and agent workspaces, use
+the database, recordings and Redis data, use
 `make -C meetings/shared/deploy/compose destroy DESTROY=yes`. `make -C meetings/shared/deploy/compose help` lists both commands.
 
 Storage readiness checks the same endpoint as meeting-api (`S3_ENDPOINT`, else `MINIO_ENDPOINT`
@@ -113,7 +109,7 @@ recordings stay in the old volume and do not play back from the new storage unti
 in the [upgrade guide](../../../../shared/docs/docs/upgrade-from-minio.mdx).
 
 `.env.example` documents every variable (faithful to the 0.11 `meetings/shared/deploy/compose` names: `DB_*`,
-`REDIS_URL`, `ADMIN_TOKEN`, `INTERNAL_API_SECRET`, `MINIO_*`, `BROWSER_IMAGE`/`AGENT_IMAGE`,
+`REDIS_URL`, `ADMIN_TOKEN`, `INTERNAL_API_SECRET`, `MINIO_*`, `BROWSER_IMAGE`,
 `DOCKER_GID`, `*_HOST_PORT`).
 
 ## Smoke probe — "is this install actually working?"

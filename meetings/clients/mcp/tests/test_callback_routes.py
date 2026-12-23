@@ -33,14 +33,11 @@ GATEWAY_HOST = "gateway.test"
 MANIFESTS = {
     "gateway": REPO / "meetings" / "gateway" / "routes.v1.json",
     "meetings": REPO / "meetings" / "meeting-api" / "routes.v1.json",
-    "agent": REPO / "core" / "agent" / "routes.v1.json",
     "identity": REPO / "meetings" / "identity" / "routes.v1.json",
 }
 IDENTITY_PKG = REPO / "meetings" / "identity" / "src" / "admin_api"
 IDENTITY_TOOLS = IDENTITY_PKG / "mcp.tools.v1.json"
 IDENTITY_OPENAPI = IDENTITY_PKG / "mcp.tools.v1.openapi.json"
-AGENT_TOOLS = REPO / "core" / "agent" / "mcp.tools.v1.json"
-AGENT_OPENAPI = REPO / "core" / "agent" / "mcp.tools.v1.openapi.json"
 CATCH_ALL = "{path:path}"
 
 Row = Tuple[str, str]
@@ -170,50 +167,8 @@ def test_every_hand_written_tool_lands_on_a_row_that_admits_the_re_entry(monkeyp
 def test_every_flagged_meetings_and_gateway_row_is_one_a_tool_calls(monkeypatch):
     domains = ("gateway", "meetings")
     called = {_row_for(m, p, domains) for m, p in _hand_written_calls(monkeypatch)}
-    # D6: the privacy report is called by every DIRECT assembled tool behind the gateway, not by a
-    # hand-written one; `test_privacy_report.py` drives that call.
-    called.add(_row_for("POST", "/internal/mcp/taint", domains))
     assert _flagged(domains) == called, {"flagged, never called": sorted(_flagged(domains) - called),
                                          "called, not flagged": sorted(called - _flagged(domains))}
-
-
-@pytest.mark.skipif(not (AGENT_TOOLS.exists() and MANIFESTS["agent"].exists()),
-                    reason="this cut ships no agent domain")
-def test_every_assembled_agent_tool_lands_on_a_row_that_admits_the_re_entry_and_no_other_row_does():
-    tools = json.loads(AGENT_TOOLS.read_text())
-    openapi = json.loads(AGENT_OPENAPI.read_text())
-
-    def boot(request: httpx.Request) -> httpx.Response:
-        url = str(request.url)
-        if not url.startswith("http://agent"):
-            return httpx.Response(404)
-        if url.endswith("/.well-known/mcp-tools.json"):
-            return httpx.Response(200, json=tools)
-        if url.endswith("/openapi.json"):
-            return httpx.Response(200, json=openapi)
-        return httpx.Response(404)
-
-    rec = Recorder()
-    app = create_app(f"http://{GATEWAY_HOST}", transport=httpx.MockTransport(rec.handler),
-                     assembly_env={"ADMIN_API_URL": "http://identity", "AGENT_API_URL": "http://agent"},
-                     assembly_transport=httpx.MockTransport(boot))
-    client = TestClient(app)
-    for t in tools["tools"]:
-        route = t["route"]
-        params = {seg[1:-1]: "op/../1" for seg in route["path"].split("/")
-                  if seg.startswith("{") and seg.endswith("}")}
-        r = client.request(route["method"], f"/tools/{t['name']}", params=params, headers=AUTH,
-                           json={} if route["method"] in ("POST", "PUT", "PATCH") else None)
-        assert r.status_code == 200, (t["name"], r.status_code, r.text)
-
-    sent = rec.to_gateway()
-    assert len(sent) == len(tools["tools"]), "every agent tool goes back through the gateway"
-    called = set()
-    for method, path in sent:
-        row = _row_for(method, path, ("agent",))
-        assert row is not None and row in _flagged(("agent",)), (method, path, row)
-        called.add(row)
-    assert called == _flagged(("agent",))
 
 
 @pytest.mark.skipif(not (IDENTITY_TOOLS.exists() and MANIFESTS["identity"].exists()),

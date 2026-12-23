@@ -109,7 +109,7 @@ def test_adoption_reads_the_id_from_the_annotation(monkeypatch):
 def test_docker_keeps_every_name_it_already_accepts():
     for raw in ["vexa-" + SCAFFOLD, "vexa-" + LONG, "vexa-worker-58-chat", "vexa-mtg-9"]:
         assert docker_name(raw) == raw
-    assert DockerBackend()._cname(SCAFFOLD) == "vexa-worker-7-chat-scaffold-" + SCAFFOLD.split("scaffold-")[1]
+    assert DockerBackend()._cname(SCAFFOLD) == "vexa-" + SCAFFOLD
 
 
 @pytest.mark.parametrize("session", ["a b", "a/b", "x:y", "émoji", "../up"])

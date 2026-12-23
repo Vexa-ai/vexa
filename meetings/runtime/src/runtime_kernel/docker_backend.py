@@ -7,7 +7,7 @@ kernel's lifecycle is identical regardless of substrate.
 
 Host config (how the spawned container runs) comes from the runtime service's env and the workload's
 profile, never from the workload env: a profile names the runtime setting that holds its network
-(``Runnable.network_env`` — `DOCKER_WORKER_NETWORK` for the agent profile), and `DOCKER_NETWORK` is
+(``Runnable.network_env``), and `DOCKER_NETWORK` is
 the network of every workload whose profile names none (a meeting bot: meeting-api and redis). Each
 kind of workload reaches only the services on its own network. `DOCKER_SHM_SIZE` gives chromium a
 real `/dev/shm`.
@@ -62,41 +62,11 @@ def _stop_grace_sec() -> int:
         return 30
 
 
-def _worker_naming(workload_id: str) -> tuple[str, dict[str, str]]:
-    """Map an agent-dispatch workload id to its container leaf name + worker grouping labels.
-
-    Agent workers carry an ``agent-…`` workload id (minted by ``agent_api.units.dispatch_id``). For
-    Docker visibility we rename the *container* leaf from ``agent-*`` to ``worker-*`` (the workload id,
-    Stream topics, and reaper keys are UNTOUCHED — only the cosmetic container name changes) and stamp
-    ``vexa.role=worker`` plus a ``vexa.kind`` (meet | chat | event) so the ephemeral workers can be
-    filtered/grouped apart from the compose-owned ``agent-api`` service. Non-agent workloads (e.g.
-    ``meeting-bot``) pass through unchanged with no extra labels.
-    """
-    if not workload_id.startswith("agent-"):
-        return workload_id, {}
-    rest = workload_id[len("agent-"):]
-    if rest.startswith("meet-"):
-        kind = "meet"
-    elif rest.endswith("-chat"):
-        kind = "chat"
-    else:
-        kind = "event"
-    return f"worker-{rest}", {"vexa.role": "worker", "vexa.kind": kind}
-
-
 def docker_name(raw: str) -> str:
     """A container name for ``raw`` (``workload_env.name_component``: unchanged when Docker accepts
     it, else made valid with a hash of ``raw``). The id itself rides the ``runtime.workload_id``
     label, which takes any string. Docker has no 63-character limit, so long ids keep their names."""
     return name_component(raw)
-
-
-def _workload_id_from_leaf(leaf: str) -> str:
-    """Reverse ``_worker_naming`` for the label-less name-match fallback: a ``worker-*`` container
-    leaf maps back to its ``agent-*`` workload id; anything else IS the workload id."""
-    if leaf.startswith("worker-"):
-        return f"agent-{leaf[len('worker-'):]}"
-    return leaf
 
 
 def _workload_network(network_env: Optional[str]) -> Optional[str]:
@@ -162,8 +132,7 @@ class DockerBackend:
         self._session = requests_unixsocket.Session()
 
     def _cname(self, workload_id: str) -> str:
-        leaf, _labels = _worker_naming(workload_id)
-        return docker_name(f"{self._prefix}{leaf}")
+        return docker_name(f"{self._prefix}{workload_id}")
 
     def _req(self, method: str, path: str, *, timeout: int = 30, **kw):
         return self._session.request(method, f"{self._url}{path}", timeout=timeout, **kw)
@@ -171,49 +140,6 @@ class DockerBackend:
     def _image_exists(self, ref: str) -> bool:
         r = self._req("GET", f"/images/{ref}/json")
         return r.status_code == 200
-
-    def ensure_worker_image(self, target: str) -> str:
-        """Ensure ``target`` (the agent-worker image) is PRESENT on the daemon, PULLING it from its
-        registry when absent. The daemon's create API never implicit-pulls, and the compose
-        ``agent-worker`` service is a build-only profile that ``up``/``pull`` skip — so on a
-        published-images deployment nothing else ever fetches this image.
-
-        This REPLACES the pre-0.12.0 tag ALIAS that re-tagged the agent-api image under this name:
-        the worker is a DIFFERENT build (claude-code + node + the ``worker`` package —
-        core/agent/worker/Dockerfile), so aliasing agent-api bytes made every dispatch die with
-        ``No module named worker`` and left an impostor local tag masquerading as the published image.
-
-        Idempotent (no-op when ``target`` is already local — the compose-built ``:dev`` path).
-        FAIL-VISIBLE: if the pull fails, ``target`` is still returned so the spawn fails loudly with
-        ``No such image: <target>`` — never silently running the wrong bytes. Never raises."""
-        if not target:
-            return target
-        try:
-            if self._image_exists(target):
-                return target  # already local (built or previously pulled) — no-op
-            repo, _, tag = target.partition(":")
-            logger.info("worker image %s not present locally; pulling", target)
-            r = self._req(
-                "POST",
-                f"/images/create?fromImage={quote(repo, safe='')}&tag={quote(tag or 'latest', safe='')}",
-                timeout=600,
-            )
-            # /images/create streams pull progress and can report errors mid-stream with a 200 —
-            # only a re-check of the local store proves the pull landed.
-            if r.status_code == 200 and self._image_exists(target):
-                logger.info("worker image pulled: %s", target)
-                return target
-            logger.error(
-                "worker image %s could not be pulled (%s): %s — agent dispatch will fail with "
-                "'No such image' until it is pulled or built (docker compose build agent-worker)",
-                target, r.status_code, r.text.strip()[:300],
-            )
-        except Exception as e:  # noqa: BLE001 — image ensure must NEVER break the boot
-            logger.error(
-                "worker image %s pull errored: %s — agent dispatch will fail until it is present",
-                target, e,
-            )
-        return target
 
     def start(
         self,
@@ -233,11 +159,9 @@ class DockerBackend:
         if not runnable.image:
             raise ValueError("docker backend requires an image")
         name = self._cname(workload_id)
-        _leaf, worker_labels = _worker_naming(workload_id)
 
         # Hardening: every capability dropped but the ones the profile keeps, and no privilege a
-        # set-uid program could add (a meeting bot keeps none; an agent worker the few its tools
-        # user needs — profiles.WORKER_CAPABILITIES).
+        # set-uid program could add (a meeting bot keeps none).
         host_config: dict[str, Any] = {"CapDrop": ["ALL"], "SecurityOpt": ["no-new-privileges"]}
         if runnable.capabilities:
             host_config["CapAdd"] = list(runnable.capabilities)
@@ -308,7 +232,7 @@ class DockerBackend:
         payload: dict[str, Any] = {
             "Image": runnable.image,
             "Env": [f"{k}={v}" for k, v in spawn_env.items()],
-            "Labels": {MANAGED_LABEL: "true", WORKLOAD_ID_LABEL: workload_id, **worker_labels,
+            "Labels": {MANAGED_LABEL: "true", WORKLOAD_ID_LABEL: workload_id,
                        **runnable.labels},
             "HostConfig": host_config,
         }
@@ -393,7 +317,7 @@ class DockerBackend:
                     for raw in c.get("Names") or []:
                         leaf = raw.lstrip("/")
                         if leaf.startswith(self._prefix):
-                            wid = _workload_id_from_leaf(leaf[len(self._prefix):])
+                            wid = leaf[len(self._prefix):]
                             found.setdefault(wid, self._adoptable(wid, c))
                             break
         except Exception as e:  # noqa: BLE001 — discovery is a boot aid; it must never crash the boot

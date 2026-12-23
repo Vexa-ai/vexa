@@ -1,8 +1,6 @@
 {
   "_doc": "P24 ledger (shared/checks/check-host-demands.mjs): every (file, demand) pair an install makes of the operator's platform, each pointing at the row of the platform-requirements table in shared/docs/docs/deployment-kubernetes.mdx that says why and how to avoid it. Keyed on the pair, never a line. Only shrinks: a pair that disappears must be dropped.",
   "entries": [
-    { "file": "core/agent/control_plane/session_schema.py", "demand": "db-createrole", "row": "D2",
-      "reason": "creates the agent session store's own login role (ADR-0048) so agent-api never holds the admin credential; a pre-created role needs no CREATEROLE" },
     { "file": "core/crm/src/crm/migrate.py", "demand": "db-createrole", "row": "D2",
       "reason": "creates the CRM's own login role (ADR-0047), limited to the CRM tables; only with crm.enabled; a pre-created role needs no CREATEROLE" },
     { "file": "meetings/shared/deploy/helm/charts/vexa/dashboards/reporting-role.sql", "demand": "db-createrole", "row": "D4",
@@ -22,7 +20,7 @@
     { "file": "meetings/shared/deploy/helm/charts/vexa/templates/deployment-runtime.yaml", "demand": "host-path", "row": "F3",
       "reason": "the docker socket mount, only with runtime.backend=docker" },
     { "file": "meetings/shared/deploy/compose/docker-compose.yml", "demand": "docker-socket", "row": "F3",
-      "reason": "the Compose runtime spawns bot and worker containers through the host's Docker socket" },
+      "reason": "the Compose runtime spawns bot containers through the host's Docker socket" },
     { "file": "meetings/shared/deploy/compose/mint-dev-env.sh", "demand": "docker-socket", "row": "X1",
       "reason": "reads the socket's group into DOCKER_GID so the runtime reaches it as uid 10001; mounts nothing" },
     { "file": "meetings/shared/deploy/compose/docker-compose.yml", "demand": "root-user", "row": "X2",

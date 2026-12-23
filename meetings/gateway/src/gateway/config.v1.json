@@ -3,16 +3,12 @@
   "service": "gateway",
   "capabilities": {
     "crm_domain": {
-      "description": "Whether this deployment fronts the optional CRM under /crm/*, for the terminal's record page.",
+      "description": "Whether this deployment fronts the optional CRM under /crm/*,.",
       "when_unconfigured": "No /crm/* route is registered, so a request there is 404. The CRM's agent tools are the MCP's and absent with it."
     },
     "account_domain": {
-      "description": "Whether this deployment fronts the hosted account door (core/account/routes.v1.json) under /account/*: the caller's own balance, plan, billing, usage and API key list, plus a Stripe Checkout address to add funds, served by the hosted webapp. Nothing on it moves money or makes keys.",
+      "description": "Whether this deployment fronts the hosted account door (meetings/gateway/account/routes.v1.json) under /account/*: the caller's own balance, plan, billing, usage and API key list, plus a Stripe Checkout address to add funds, served by the hosted webapp. Nothing on it moves money or makes keys.",
       "when_unconfigured": "No /account/* route is registered, so a request there is 404. Self-hosted deployments have no billing and never name it."
-    },
-    "agent_domain": {
-      "description": "Whether this deployment fronts the AGENT domain (meetings, agents and flows work independently and in any configuration, identity being the only shared dependency). Presence is a configuration fact \u2014 whether the deployment named the door \u2014 never a probe: a probe makes \"agent-api is restarting\" and \"there is no agent-api\" the same answer, and the second is a shipped product.",
-      "when_unconfigured": "The edge registers no /agent/* route and assembles no agent rows into its scope table, so a request to /agent/anything is 404 \u2014 this deployment does not serve it \u2014 rather than a 401 about a route that is not here. Everything else is unchanged: this is the `no-agents` product (gateway + meetings + flows + identity), not a degraded gateway."
     },
     "flows_service_door": {
       "description": "This deployment runs a flows tier, and the gateway serves its service door (service_door.py): the only way the flows services reach another domain, and the only way the internal tier reaches flows-api.",
@@ -30,7 +26,7 @@
       "key": "INTERNAL_API_SECRET",
       "class": "required-explicit",
       "secret": true,
-      "description": "shared internal secret attached as X-Internal-Secret on the admin-api /internal/validate hop (adapters.py:67-69). Unset, admin-api rejects validation and EVERY API-key check 503s (fail-closed) \u2014 so the boot refuses instead of coming up green and 503ing every call (the 2026-04-23 failure shape, #526). It is ALSO the internal-tier authority agent-api's _internal_caller and admin-api's _check_internal compare against, which is why a published placeholder is refused outright.",
+      "description": "shared internal secret attached as X-Internal-Secret on the admin-api /internal/validate hop (adapters.py:67-69). Unset, admin-api rejects validation and EVERY API-key check 503s (fail-closed) \u2014 so the boot refuses instead of coming up green and 503ing every call (the 2026-04-23 failure shape, #526). It is ALSO the internal-tier authority admin-api's _check_internal compares against, which is why a published placeholder is refused outright.",
       "forbidden_values": [
         "vexa-internal-secret",
         "lite-internal-secret",
@@ -44,7 +40,7 @@
     {
       "key": "VEXA_GATEWAY_IDENTITY_SIGNING_KEY_FILE",
       "class": "required-explicit",
-      "description": "gateway-identity.v1 signing key: a file holding the gateway's Ed25519 PRIVATE key (PKCS#8 PEM). The gateway signs the identity it resolved onto every forward (X-Vexa-Identity, short expiry); agent-api, meeting-api and the credential broker hold only the public half and can verify but never sign. No other service mounts this file. Unset, or not an Ed25519 private key, the boot refuses. Generated at install: compose's identity-keys one-shot, the Helm identity-keys Secret, the Lite entrypoint (persisted in its state directory)."
+      "description": "gateway-identity.v1 signing key: a file holding the gateway's Ed25519 PRIVATE key (PKCS#8 PEM). The gateway signs the identity it resolved onto every forward (X-Vexa-Identity, short expiry); meeting-api and the credential broker hold only the public half and can verify but never sign. No other service mounts this file. Unset, or not an Ed25519 private key, the boot refuses. Generated at install: compose's identity-keys one-shot, the Helm identity-keys Secret, the Lite entrypoint (persisted in its state directory)."
     },
     {
       "key": "ADMIN_API_URL",
@@ -59,21 +55,10 @@
       "description": "meeting-api base URL \u2014 the proxy forward target and the /ws/authorize-subscribe hop"
     },
     {
-      "key": "AGENT_API_URL",
-      "class": "capability",
-      "capability": "agent_domain",
-      "description": "agent control-plane base URL; the edge fronts it under /agent/*, forwarded onto its /api/* (routes.v1 `forward`). UNSET MEANS THE AGENT DOMAIN IS NOT DEPLOYED (no-agents: domains are independent): the edge registers no /agent/* route and assembles no agent rows into its scope table, so a request there is 404 \u2014 this deployment does not serve it \u2014 rather than a 401 about a route that is not here. A URL default would assert the domain exists and make its absence unsayable.",
-      "targets": [
-        "compose",
-        "helm",
-        "lite"
-      ]
-    },
-    {
       "key": "CRM_API_URL",
       "class": "capability",
       "capability": "crm_domain",
-      "description": "The optional CRM's base URL; the edge fronts its read, history and review under /crm/* (routes.v1 `forward`) for the terminal's record page. UNSET MEANS NO CRM IS DEPLOYED: no /crm/* route is registered and a request there is 404.",
+      "description": "The optional CRM's base URL; the edge fronts its read, history and review under /crm/* (routes.v1 `forward`). UNSET MEANS NO CRM IS DEPLOYED: no /crm/* route is registered and a request there is 404.",
       "targets": [
         "compose",
         "helm"
@@ -152,16 +137,6 @@
         "helm",
         "lite"
       ]
-    },
-    {
-      "key": "VEXA_AGENT_ALLOW",
-      "class": "defaulted",
-      "default": "",
-      "targets": [
-        "compose",
-        "helm"
-      ],
-      "description": "Who the agent tier (every /agent/* row) is enabled for. Empty: everyone a key scope admits (no restriction). '*': everyone. Otherwise a comma-separated list of user ids and/or email addresses, compared without case; an entry starting with '@' admits every address at that domain. A caller it does not name is answered 403 agent_tier_not_enabled before anything is forwarded; a worker's delegation token is admitted by the person it acts for. agent-api reads the same setting the same way."
     },
     {
       "key": "REDIS_URL",
