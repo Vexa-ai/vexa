@@ -34,8 +34,8 @@ that used it, a person-fact store lived in an agent workspace, and the support s
 not work" was agent-api state — which meant a deployment without agents could not have one. Each
 of those is a different symptom of the same absence: **there was no written statement of which
 door a domain is allowed to open, so no gate could be written and every crossing looked local and
-reasonable at its own call site.** This ADR is that statement. It is the design the founder
-approved on 2026-09-03 (*"0. The design — looks correct"*) and it is the reference shape, not a
+reasonable at its own call site.** This ADR is that statement. It is the design
+accepted on 2026-09-03 and it is the reference shape, not a
 description of the tree: the distance between the picture below and the code is the backlog.
 
 ## The design

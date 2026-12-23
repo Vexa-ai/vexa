@@ -51,7 +51,7 @@ banked as standing regressions — a regression that re-introduces the orphan tu
 
 ## Consequences
 
-- The POST→immediate-DELETE orphan is closed and **L4-verified live on bbb** (POST then DELETE → no
+- The POST→immediate-DELETE orphan is closed and **L4-verified live on a Docker host** (POST then DELETE → no
   orphan container). The graceful leave is preserved for the only case where it adds value (a confirmed
   `active` bot finalizing its recording).
 - Trade-off: the stop path now needs the `runtime` (`RuntimeClient`) port injected — a destructive

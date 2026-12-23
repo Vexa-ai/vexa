@@ -2,8 +2,8 @@
 
 **Status:** proposed · 2026-10-14 · amended 2026-10-14 (decision 6: user-owned script sensors) · next sprint (not 0.13.3) · builds on ADR-0046 (flows own time,
 flows are scoped), ADR-0040 (credential broker), ADR-0041 (the edge signs identity), ADR-0048
-(sessions) · founder: *"we will have thousands of scripts that check for new calendar events every
-minute … flexible about things we plan and schedule, triggers, and things that chain triggers."*
+(sessions) · goal: thousands of scripts that check for new calendar events every
+minute, with flexible plans, schedules, triggers and chains of triggers.
 
 ## Context
 
@@ -34,7 +34,7 @@ What exists and what does not (checked at 993eb9748):
 | Budgets | Environment (`config.v1`), not `_global/POLICIES.md`; POLICIES carries allow-lists and permissions only. |
 | Kill switch | `event_agents_pause` retires every person flow with no cron — sinks included (`flows_api.py:1345-1356`). |
 
-Frictions on app.dev, 2026-10-14: no agent-less poll/diff step and minute cron (08:47); proposals
+Frictions on a development deployment, 2026-10-14: no agent-less poll/diff step and minute cron (08:47); proposals
 for user-event ingest and a hosted probe (08:49–08:50); no future-start bot (10:35); a bot that
 follows a rescheduled event in one step (10:39); no Microsoft calendar (09:44).
 
@@ -193,7 +193,7 @@ Agents create everything with tools; the chat is the UI.
   a teaching card on connecting a calendar offers one chip, *"Send Vexa to my video meetings"*,
   which is a `flows_submit` call.
 
-### 0. The principle (founder, 2026-10-14): flows is messaging
+### 0. The principle (2026-10-14): flows is messaging
 
 Flows owns ALL asynchronous messaging in the system:
 * **in**: sensors and event ingest;
@@ -216,7 +216,7 @@ Flows is the connector between bots, agents and everything else.
 4. Critical paths need a direct fallback, idempotency keys and per-key ordering (sign-in mail,
    webhooks).
 
-**Migration plan** (connector audit of build 373c5db7b, `~/dev/biz/drafts/2026-10-14-flows-connector-audit.md`):
+**Migration plan** (from an audit of the connectors at build 373c5db7b):
 
 | # | today | moves to |
 |---|---|---|
@@ -230,7 +230,7 @@ Flows is the connector between bots, agents and everything else.
 | 8 | agent-api's `/events` ingress, dormant with no producer | removed, or routed through flows |
 | 9 | `run_meeting` polls bot status every 6–8 s inside a step | Wait on the `meeting.*` events |
 
-### 6.0 Sensor ownership by lifetime (founder, 2026-10-14)
+### 6.0 Sensor ownership by lifetime (2026-10-14)
 
 1. **Always-on sensors are FLOW-MANAGED.** These sensors outlive any agent run, are event-driven, and
    wake agents through events. Flows owns their schedule, cursor and state, health, enable and
@@ -258,7 +258,7 @@ written once into the global account's store and never overwritten on upgrade (t
 offered as a diff). The global agent changes them from chat: test, approve the capability diff,
 enable, or roll back. `invite_join` is the first.
 
-### 6. Amendment (founder, 2026-10-14) — a sensor is a user-owned script
+### 6. Amendment (2026-10-14) — a sensor is a user-owned script
 
 This amends decision 1. Where it and decision 1 disagree, this wins.
 
@@ -333,7 +333,7 @@ Design only. It is built after the tier-1 basics. The ADR's earlier phrase "a se
 is replaced by "a sensor never acts".
 
 **6.5b Design only: a meeting is a source, and agents own their sensor layer.**
-1. *The live transcript processor is NOT a flow (founder, 2026-10-14).* It is an agent-managed
+1. *The live transcript processor is NOT a flow (2026-10-14).* It is an agent-managed
    working check (decision 6.0, point 3).
    * **What it is.** A script in the global repository, `_global/scripts/live-watch/`. It is a seed the
      global account owns, and people can fork it.
@@ -416,7 +416,7 @@ The person says it in a chat; the agent calls `flows_submit` once:
 
 **Model calls per meeting: zero.** The one agent turn is the person's sentence that created the flow.
 
-## Spike (bbb, 2026-10-14) — `core/flows/eval/sensors-spike/spike.py`
+## Spike (2026-10-14) — `core/flows/eval/sensors-spike/spike.py`
 
 No test account with a Google Calendar connection was used; the spike runs a **fake provider** in its
 own process that implements the Calendar incremental contract (`syncToken` → changed items +
@@ -438,7 +438,7 @@ matcher and the keyed-schedule firer, on Postgres 17 (throwaway container, tmpfs
   (only ticks that found a change write). A no-change tick writes nothing.
 * **What the spike does not show:** real provider round-trips (100–300 ms with TLS) — the pool must
   be async or wider, which changes wall time, not CPU; provider quota (the binding constraint, hence
-  push); the first-run spike measured 410 ms/tick with one commit per statement on bbb's saturated
+  push); the first-run spike measured 410 ms/tick with one commit per statement on the test host's saturated
   disk, fixed by one transaction per changed tick — production needs the same.
 
 ## Design-fit gate (roadmap-post-0133)
@@ -449,7 +449,7 @@ matcher and the keyed-schedule firer, on Postgres 17 (throwaway container, tmpfs
 | 2 | One writer, one source of truth | **yes, with a migration** — broker owns tokens and provider calls, flows-sensors owns cursors, flows owns time. Holds only once meeting-api's ICS sync and auto-join sweep move into flows (otherwise two clocks). |
 | 3 | Policy decides usage | **yes** — budgets and intervals become `_global/POLICIES.md` keys with conservative defaults; this moves today's env budgets there. |
 | 4 | Leak rule, least privilege | **yes** — sensors read only the owner's connection; events are about the owner; user payloads are untrusted data; non-LLM steps act only as the owner and within `user_flow_steps`; event agents stay proposal-only. |
-| 5 | Flag + proof | **yes** — flags `flow_triggers_v2`, `flow_sensors`, `user_events_ingest`, `flow_scripts`; off until the worked example runs on app.dev against a real calendar. |
+| 5 | Flag + proof | **yes** — flags `flow_triggers_v2`, `flow_sensors`, `user_events_ingest`, `flow_scripts`; off until the worked example runs on a development deployment against a real calendar. |
 | 6 | Cost and limits | **yes** — zero model calls per sensed change; spike ≈ 1 ms CPU per tick; separate light-run budget; quota handled by push and a central bucket. |
 | 7 | Explicit UI state | **needs feature review** — the strip must show the sensor (push/poll/degraded) and the next fire times before ship; designed here, not yet drawn. |
 | 8 | Lifecycle / home model | **yes** — discovered at connection time (teaching chip) and from the chat; serves the "Vexa attends my meetings" stage. |
@@ -459,14 +459,14 @@ matcher and the keyed-schedule firer, on Postgres 17 (throwaway container, tmpfs
 | phase | content | size |
 |---|---|---|
 | **A** triggers | `event` filter, `at`, `relative` + `keyed_schedule`, 1 s pass for sub-minute non-LLM cron, light-run budget, POLICIES keys, user-allowed `request_meeting_bot` / `post_message` / `emit_event` / `stop_bot`, `flows_preview`, `request_meeting_bot(start_at)`, cycle check | M (~1.5 wk) |
-| **B** calendar sensor | flows-sensors process (shard leases + heap), broker `calendar.changes`, `calendar.event.*` carriers, worked example on app.dev with a real Google account; invite intake follows reschedules | M (~1.5 wk) |
+| **B** calendar sensor | flows-sensors process (shard leases + heap), broker `calendar.changes`, `calendar.event.*` carriers, worked example on a development deployment with a real Google account; invite intake follows reschedules | M (~1.5 wk) |
 | **C** push | gateway `/hooks/google`, `events.watch` + renewal, Gmail `users.watch` (Pub/Sub topic) + `mail.received`, safety-poll fallback, `sensors_status` | S–M (~1 wk) |
 | **D** probe + ingest | `probe` sensor with guarded fetcher, `POST /v1/events` + ingest tokens, kill-switch split | S–M (~1 wk) |
 | **E** Microsoft | broker Microsoft OAuth (calendar + mail), Graph delta + subscriptions; Teams meeting creation is a separate item | M (~1.5 wk) |
 | **F** one clock | ICS sync as a sensor, auto-join sweep retired, meeting-api one-shot compiler removed | S |
 | **G** scripts | sandboxed pool for workspace scripts (isolate technology spike first) | L (~3 wk) |
 
-## Migration note — the four live routines on app.dev (2026-10-14), written, not applied
+## Migration note — the four live routines (2026-10-14), written, not applied
 
 Each is one `agent_run` on a cron today. Rewritten against this ADR:
 

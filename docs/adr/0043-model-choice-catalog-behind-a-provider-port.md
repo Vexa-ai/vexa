@@ -49,7 +49,7 @@ The route itself was already decided in one place: `dispatch.overlay_model_confi
 
    Every catalog entry is a real model, named by its id at the provider. There is no placeholder
    kind: an earlier `custom` kind put "your own endpoint" in the picker as if it were a model, and
-   was removed before release (founder, 2026-10-11). A catalog that still declares it is refused at
+   was removed before release (2026-10-11). A catalog that still declares it is refused at
    boot with a sentence naming the fix.
 
    Adding a kind means adding an adapter module and its `models.v1` enum entry. A test holds the

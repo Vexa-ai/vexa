@@ -1,6 +1,6 @@
 # ADR-0039 — Operator-supplied native meeting backend
 
-Status: **Accepted** · 2026-10-09 · founder decision: the SDK is not a dependency but an option; an
+Status: **Accepted** · 2026-10-09 · the SDK is not a dependency but an option; an
 operator who needs it downloads it. Amends P17 in `docs/docs/governance/architecture.mdx` and records a
 licence decision (Qt5Core) under [ADR-0004](0004-open-source-dependency-and-license-policy.md).
 Amended 2026-10-10: Qt5Core is LGPL, which FINOS lists as Category X, so it is logged as part of the

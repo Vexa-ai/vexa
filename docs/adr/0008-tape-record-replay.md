@@ -31,7 +31,7 @@ regression test.**
 
 - Pipeline bugs (oversegmentation, mis-attribution, loss) become **deterministically reproducible offline**
   with zero secrets and no live meeting — the L4 debug loop is record → analyze-live → replay → fix → re-replay.
-- Tapes are local debug artifacts (under `~/vexa-test-rig/tapes/`), not committed goldens; they may contain
+- Tapes are local debug artifacts (under the folder `VEXA_RECORD_TAPE` names), not committed goldens; they may contain
   meeting audio, so they live outside the repo and are git-ignored.
 - The recorder is a thin, env-gated tee in `desktop.ts`; it adds no coupling to the pipeline and is off
   unless `VEXA_RECORD_TAPE` is set.

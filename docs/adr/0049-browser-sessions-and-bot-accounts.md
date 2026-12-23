@@ -2,7 +2,7 @@
 
 **Status:** proposed · 2026-10-13 · for v0.13.3 ([#1783](https://github.com/Vexa-ai/vexa/issues/1783)) ·
 builds on ADR-0040 (one credential store) and the admin account (#1835, #1841) · defaults marked
-*founder may strike* are open
+*may change* are open
 
 ## Context
 
@@ -68,7 +68,7 @@ What already existed, checked in the tree on 2026-10-13:
    remedy (`browser_session_open`) so the agent can offer "sign in again" in one tap.
 4. **The company bot** is a bot account owned by `company`. The admin account creates and deletes
    it. Who may use it is the company's policy `company_bot_use: all | admins | none`, default
-   `admins` (*founder may strike*). Users never see its profile; they see its name and state.
+   `admins` (*may change*). Users never see its profile; they see its name and state.
 5. **The Company profile.** An instance administrator's account menu offers *Switch to Company*. The
    terminal opens the admin account's session on that tab (a token minted named
    `company:<person id>`, twelve hours, counted only when identity answers `admin_account` for it)

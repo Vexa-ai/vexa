@@ -116,7 +116,7 @@ sha:
     by hand); it waits out a run in flight, so it can hold a runner for up to about 25 minutes;
     and GitHub re-runs a run only within 30 days of it.
 
-**Why.** Founder ruling 2026-10-08: the architecture and security checks are obligatory at PR
+**Why.** Since 2026-10-08 the architecture and security checks are obligatory at PR
 level. Until now they were review practice (D-S, TAKE step 3), so a PR could merge without either.
 
 **Consequences.**
@@ -128,7 +128,7 @@ level. Until now they were review practice (D-S, TAKE step 3), so a PR could mer
 
 ## Amendment 2026-10-30 — the value-signed label is retired (#1935)
 
-**Ruling.** Founder, 30 Oct ~21:17 UTC: remove the value-signed label and the needless obstacles (#1935).
+**Goal.** Remove the value-signed label and the needless obstacles (#1935).
 
 **Decision.** The `state: value-signed` label is retired; `merge-card-gate.mjs` no longer reads it.
 The Value row is `value-fsm` green on the head sha alone: `success` passes; any other terminal

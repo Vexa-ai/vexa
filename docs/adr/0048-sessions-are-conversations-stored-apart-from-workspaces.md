@@ -1,7 +1,7 @@
 # ADR 0048 — Sessions are conversations, stored apart from workspaces
 
-**Status:** accepted · 2026-10-12 · founder · [#1783](https://github.com/Vexa-ai/vexa/issues/1783)
-· decision 5 is a default the founder may strike; decision 6 is the founder's (2026-10-12) ·
+**Status:** accepted · 2026-10-12 · [#1783](https://github.com/Vexa-ai/vexa/issues/1783)
+· decision 5 is a default that may change ·
 builds on ADR-0038 (S3 everywhere) and ADR-0046 (flows absorb routines) · applies P3, P11, P18,
 P20 and P23
 
@@ -24,7 +24,7 @@ folder is gitignored and hidden from every file view, and the rail is a per-pers
 So a conversation is anchored to one person's workspace. It cannot be shared without sharing that
 workspace, a second person's turn cannot continue it, and a routine thread (ADR-0046 decision 12) or
 an agent-to-agent message (decision 13) addresses something whose storage belongs to a desk. The
-founder's direction: sessions are stored on their own, so a chat can gain people and agents and
+direction: sessions are stored on their own, so a chat can gain people and agents and
 behave like a channel, and a call becomes one more thing a session can hold.
 
 ## Decision
@@ -76,7 +76,7 @@ behave like a channel, and a call becomes one more thing a session can hold.
      decides what the agent may read and write in that turn.
    - Sharing a session never grants a workspace. A participant's turn runs without the workspaces
      that participant cannot reach.
-   - **What a newcomer sees is the owner's choice** *(founder, 2026-10-13: "share this chat" means
+   - **What a newcomer sees is the owner's choice** *(2026-10-13: sharing a chat shares
      the chat, with its history)*. When the owner shares a session only they are in, they choose
      `history`: `all` (the person joins it in place, history included), `from:<turn>` (a new
      session carrying the visible text from that turn on), or `none` (a new empty session). Named
@@ -103,14 +103,14 @@ behave like a channel, and a call becomes one more thing a session can hold.
      per-turn share is a workspace page, which agent-api reads with the speaker's own access and
      puts into the prompt; no grant comes with it.
 
-5. **When the agent speaks** *(default; the founder may strike)*. In a one-person session, on every
+5. **When the agent speaks** *(default; may change)*. In a one-person session, on every
    message. With two or more people, only when mentioned (`@vexa` or an agent's name) or asked
    directly. An admin changes the default for the whole deployment with the policy key
    `session_agent_speaks` (`always` | `mentioned`) in `_global/POLICIES.md`; there is no
    per-workspace setting.
 
-6. **Calls** *(founder, 2026-10-12: LiveKit — "building own [calls] is wrong … port an open source
-   service provider")*. A session can start an ad-hoc call on a self-hosted LiveKit server
+6. **Calls** *(2026-10-12: LiveKit — integrate an open source
+   call server rather than build one)*. A session can start an ad-hoc call on a self-hosted LiveKit server
    (Apache-2.0), an optional deployable module; audio first (Opus with redundancy, DTX, adaptive
    jitter; in-browser noise suppression with RNNoise, BSD), video available through the same server.
    We operate a media server; we do not build one. The call is a meeting attached to the session and
@@ -126,7 +126,7 @@ behave like a channel, and a call becomes one more thing a session can hold.
      everyone else. *Share to the room* posts one chosen message from it into the shared chat;
      nothing crosses automatically.
 
-   - **A meeting started from a chat is that chat's** *(founder, 2026-10-13, the routine rule)*. A
+   - **A meeting started from a chat is that chat's** *(2026-10-13, the routine rule)*. A
      bot sent from a chat (by the model, or by the express lane while a turn runs) and a voice note
      recorded from it bind the meeting to that session; a call is the session's by construction.
      The chat's header shows the bound meeting — state, Stop bot, its transcript page — the meeting
@@ -145,7 +145,7 @@ behave like a channel, and a call becomes one more thing a session can hold.
 
 8. **Everything else addresses sessions**: mentions, requests, agent-to-agent messages
    (ADR-0046 decision 13), and the session's trace and audit.
-   - **Agents read the person's own chats** *(founder, 2026-10-13)*: `chats_search` and `chat_read`
+   - **Agents read the person's own chats** *(2026-10-13)*: `chats_search` and `chat_read`
      (agent-api `/api/chats/…`, through the gateway) return the person's words and the agent's
      replies from the turn records of conversations the speaker can read (gate 1). In a shared turn
      only conversations every current participant can read, else `shared_conversation`; a run with
@@ -154,8 +154,8 @@ behave like a channel, and a call becomes one more thing a session can hold.
    - **Meeting links and bot commands never wait.** While a turn runs, a meeting link or a bot command
      at the head of the queue is carried out beside it, with one line of its own; a bot sent so binds
      to that chat like any other. A queued message can be sent now, which stops the running turn.
-   - **People are added by @-mention** *(founder, 2026-10-13: "adding people to conversation should
-     be with @ symbol in chat instead")*. The composer offers only the people the speaker shares a
+   - **People are added by @-mention** *(2026-10-13: people are added to a
+     conversation with the @ symbol in the chat)*. The composer offers only the people the speaker shares a
      group workspace with, and a mention carries the person's account id. On Enter, a mention of
      someone not in the session asks once whether to share it: in place with its history, or as a
      new chat with them (decision 4). The header only shows who is in it. The agent can make
@@ -167,9 +167,9 @@ behave like a channel, and a call becomes one more thing a session can hold.
 9. **Gap list**, built after the foundation: unread state, reactions, edit and delete, pins,
    presence and typing, mobile push, one search across messages, retention and legal hold, guests
    and cross-organisation participants.
-   - **Notifications — built** *(founder, 2026-10-13: "we need notifications popup in UI when people
-     invite each other etc, and if a chat session is shared it should appear in their chats as
-     shared")*. One store: a table in the session store's database, `agent_session_notification`,
+   - **Notifications — built** *(2026-10-13: a person sees a notification when someone
+     invites them, and a chat shared with them appears in their chats as
+     shared)*. One store: a table in the session store's database, `agent_session_notification`,
      one row per recipient (id, kind, actor, object, text, created, read). Not the flows timeline:
      that is another domain's read-only history with no per-person read state, and every kind here
      is an act an agent-api route performs, so agent-api is the one writer — through the store's own
@@ -207,7 +207,7 @@ and owner review (7) are built in a separate change on top of this foundation.
 
 - **Keep transcripts in the workspace and share the workspace.** Rejected: sharing a conversation
   would hand over a desk, and a second person's turn still could not continue it.
-- **Build our own call layer, or Jitsi as the call layer.** Rejected for calls (founder, 2026-10-12): media is a service to operate, not to write; Jitsi would keep a browser bot in the capture path, LiveKit gives per-participant tracks to a server-side listener.
+- **Build our own call layer, or Jitsi as the call layer.** Rejected for calls (2026-10-12): media is a service to operate, not to write; Jitsi would keep a browser bot in the capture path, LiveKit gives per-participant tracks to a server-side listener.
 - **Transcripts in the database.** Rejected: transcripts are large, append-shaped and per-turn
   versioned; object storage is the store every install already has for that shape.
 - **Merge concurrent turns.** Rejected: two harness transcripts cannot be merged meaningfully. One

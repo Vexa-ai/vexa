@@ -71,8 +71,7 @@ when the endpoint failed its test before saving; nothing is saved. See
 [Settings → transcription backend](/api/settings#transcription-backend).
 
 **Agent API** (`/agent/*`) — **not served on the hosted service or on Kubernetes**; every route
-answers `502 {"detail":"upstream unreachable: ConnectError"}` there
-([vexa-platform#324](https://github.com/Vexa-ai/vexa-platform/issues/324)). On a deployment that does
+answers `502 {"detail":"upstream unreachable: ConnectError"}` there. On a deployment that does
 run agent-api:
 - `POST /invocations` → `400` if the `unit.v1` envelope is non-conformant.
 - `POST /events` → `400` if the `event.v1` event is non-conformant; **`422` if the event carries no plan**.
@@ -89,7 +88,7 @@ problems **in-band** as SSE frames, not as a status code:
 
 On the hosted service and on Kubernetes both streams open `200` and close with **zero bytes** —
 no frame at all, because agent-api is not deployed. Do not read a successfully-opened stream as a
-healthy one ([vexa-platform#324](https://github.com/Vexa-ai/vexa-platform/issues/324)).
+healthy one.
 
 ## Rate limits
 

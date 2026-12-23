@@ -42,7 +42,7 @@ rewritten merely to add sign-offs.
 
 ## Addendum 2026-10-02 — declared once per contributor
 
-Founder ruling: the choice is made once per contributor, not on every pull request. The gate now
+The choice is made once per contributor, not on every pull request. The gate now
 passes a pull request without a selection when an earlier merged pull request by the same author
 carried an independent declaration with no unresolved review and a body edited only by that author.
 Nobody maintains independent contributors by hand. The `contributors` map in

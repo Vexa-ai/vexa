@@ -6,7 +6,7 @@
 
 Two sessions sharing **one working tree** collided: a `meetings/services/meeting-api` package appeared
 mid-session from *another* chat (a surprise this session nearly overwrote), and earlier a write-capable
-audit agent **destroyed the uncommitted `bot/` brick** on the shared dirty tree (Learning #7). Same class:
+audit agent **destroyed the uncommitted `bot/` brick** on the shared dirty tree. Same class:
 concurrent chats on one working tree don't isolate uncommitted state, and shared files (the constitution,
 `scripts/gates.mjs`, the lockfile) race.
 

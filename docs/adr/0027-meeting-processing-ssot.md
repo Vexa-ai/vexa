@@ -3,7 +3,7 @@
 **Status:** SUPERSEDED · 2026-09-02 · was accepted 2026-07-08, applying **P4/P8/P22/P23** to the
 live-meeting processing path
 
-> **Superseded by PRD decision 34 — one intelligence.** Everything below governs a pipeline that no
+> **Superseded by one intelligence: the chat's agent.** Everything below governs a pipeline that no
 > longer exists: the per-meeting copilot dispatch, the `proc:meeting:{row}` cleaned-notes stream and
 > its `view_end` marker, the `processed-notes.v1` contract, the processing opt-in flag and its
 > cursor, and the `processed_pending` re-drain. The product runs no model calls of its own beside

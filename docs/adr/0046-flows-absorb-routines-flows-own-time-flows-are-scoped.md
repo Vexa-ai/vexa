@@ -1,8 +1,8 @@
 # ADR 0046 — Flows absorb routines; flows own time; flows are scoped to a user or the instance
 
-**Status:** accepted · 2026-10-12 · founder: "implement" · [#1783](https://github.com/Vexa-ai/vexa/issues/1783)
+**Status:** accepted · 2026-10-12 · [#1783](https://github.com/Vexa-ai/vexa/issues/1783)
 · builds on ADR-0037 decisions 5 and 7 · applies P3, P11, P18, P20 and P23
-· **amended 2026-10-13** (founder: "fix the old paths to make it clean"): the old routine paths are
+· **amended 2026-10-13**: the old routine paths are
 removed in this release, not kept for one — decision 5, *Users of `schedule.v1`*, *Consequences*
 and *Migration order* below
 
@@ -106,10 +106,10 @@ no owner, so a person cannot have a flow of their own, and a routine cannot reac
     params) beside the carrier census, re-sealed as a back-compatible change. `routine.v1` is retired
     after the adapter release. `schedule.v1` retires with the scheduler.
 
-12. **A routine's agent is a long-lived chat in the person's list** (founder, 2026-10-12). The same rule now holds for
+12. **A routine's agent is a long-lived chat in the person's list** (2026-10-12). The same rule now holds for
     meetings (ADR-0048 decision 6): a meeting started from a chat is that chat's session.
     `agent_run` targets a chat THREAD, not a one-off job. **A chat is a standing concern that owns
-    routines** (founder, 2026-10-13): it may own several (`routine_claim` moves one into it — the
+    routines** (2026-10-13): it may own several (`routine_claim` moves one into it — the
     active version's chat binding changes, no new version; `routine_add_trigger` adds a timer), each
     wake is a turn there with the chat's history as memory, and a wake that finds nothing new
     answers one `Checked —` line, drawn as a muted tick. A **routine** is a flow on a schedule; an
@@ -145,7 +145,7 @@ no owner, so a person cannot have a flow of their own, and a routine cannot reac
     From the thread the person pauses, resumes or retires the flow (`flow_lifecycle`, ownership
     checked); deleting the chat asks whether to retire the flow too and never does either silently.
 
-13. **Agents speak to each other through flows** (founder, 2026-10-12). An agent's address is its
+13. **Agents speak to each other through flows** (2026-10-12). An agent's address is its
     chat thread id — a person's chat or a routine's thread. The `message_agent(thread, text)` tool
     (agent domain) publishes the carrier `thread.message`; an instance flow delivers it into the
     target thread as a queued turn marked as from the sending agent (its thread, and its flow or
