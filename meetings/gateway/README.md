@@ -43,7 +43,7 @@ Two things do not follow steps 2 to 6:
 services reach each other through it, on its own port, by a closed list of calls; without the key there is no port and no
 door.
 
-Inside, each part may use only the parts below it: `app.py` uses `routing` and `forward`, which use `admission`.
+Inside, each part may use only the parts below it: `app.py` wires `routing`, which uses `forward` and `admission`.
 
 **Logs** writes one structured line per event and removes any key from a logged address.
 
@@ -55,21 +55,22 @@ meetings/gateway/
 ├── vexa_gateway/             the service's package
 │   ├── __init__.py           the package's front door: create_app, run_multiplex, the route table, the ports
 │   ├── __main__.py           python -m vexa_gateway: serve the Gateway
-│   ├── app.py                create_app: the routes, how a request is admitted, and the forwards over HTTP
+│   ├── app.py                create_app: puts the parts together; refuses to start with a route that has no row
 │   ├── ports.py              what the Gateway needs from outside, as interfaces: Identity, the services behind it, the bus
 │   ├── adapters.py           the real clients behind the ports, and the production app wired from the environment
-│   ├── routes.v1.json        the Gateway's own rows: /health, /status, /version, /auth/me, /internal/mcp/taint
+│   ├── routes.v1.json        the Gateway's own rows: /health, /status, /version, /auth/me
 │   ├── config.v1.json        the declaration of every setting the Gateway reads
 │   ├── declared_settings.py  that declaration and the shared check on it
 │   ├── route_table/          which calls exist, and what a key needs for each?
-│   │   └── manifest.py       reads each service's routes.v1.json and assembles the table
-│   ├── routing/              what the routes pass on, and the public status
+│   │   ├── manifest.py       reads each service's routes.v1.json and assembles the table
+│   │   └── table.py          finds the row a request matches
+│   ├── routing/              the routes, what they pass on, and the public status
+│   │   ├── routes/           one module per part of the public surface, in the order requests are matched
 │   │   ├── maintenance.py    GET /status, and a header on every reply while maintenance is announced
 │   │   └── paths.py          a value in a path is forwarded as exactly one segment
 │   ├── admission/            who is calling, and may they?
+│   │   ├── admission.py      one request decided: its key, its row's scopes, the headers of the next hop
 │   │   ├── identity_token.py the signed identity, a copy of the shared file
-│   │   ├── agent_admission.py which people may reach the agent's routes, where a deployment limits them
-│   │   ├── taint.py          the privacy mark of a worker's session
 │   │   ├── delegation.py     a token that lets a worker act for one person, and the MCP server's signed call back
 │   │   ├── ws_auth.py        where a websocket's key comes from
 │   │   ├── ratelimit.py      a limit per user: a valid key may not send unlimited calls
@@ -77,11 +78,14 @@ meetings/gateway/
 │   │   ├── body_limit.py     refuses an over-size body with a 413 before any route reads it
 │   │   └── removed_forms.py  request forms and settings the Gateway does not take: what to use instead
 │   ├── forward/              send the call on, hand the answer back
+│   │   ├── http.py           the forwards over HTTP: buffered, streamed, an event stream; names the hop that failed
 │   │   ├── multiplex.py      /ws: one socket on which a client follows the meetings it subscribes to
 │   │   ├── vnc_relay.py      the live view of a bot-account sign-in session, relayed to the Meeting API
 │   │   └── voice_relay.py    a voice note's audio, relayed to the Meeting API
 │   ├── service_door/         optional: the door between this deployment and a separate flows engine
-│   │   ├── app.py            the door as an app on its own port, and every call it lets through
+│   │   ├── app.py            the door as an app on its own port
+│   │   ├── calls.py          every call the door lets through
+│   │   ├── tickets.py        the tickets it asks for: whose, for which call, used before or not
 │   │   ├── meeting_link.py   reads a pasted meeting link, a copy of the Meeting API's file
 │   │   └── subject_ticket.py proof that a person's own event caused a call
 │   └── logs/                 what the Gateway writes down
@@ -104,7 +108,7 @@ The contracts are kept in `meetings/shared/contracts/`.
 | out | Identity: `POST /connect` and most of `/user/*`, forwarded | the call as the client sent it |
 | out | Meeting API: a forwarded call with the signed identity | `gateway-identity.v1` for the identity; `api.v1` for the call |
 | out | Meeting API: may this socket follow this meeting? | an HTTP call, no versioned contract |
-| in, out | A separate flows engine, on port 8002, when `VEXA_FLOWS_SERVICE_KEY` is set | the lists in `service_door/app.py`; `subject-ticket.v1` |
+| in, out | A separate flows engine, on port 8002, when `VEXA_FLOWS_SERVICE_KEY` is set | the lists in `service_door/calls.py`; `subject-ticket.v1` |
 | reads | Valkey: the live transcript, bot status and chat the services publish | forwarded to the socket as `ws.v1` frames |
 | out | The MCP server, behind `/mcp` | forwarded with the same key as any other call |
 | out | The log, one line per event | `logevent.v1` |
@@ -115,7 +119,7 @@ The contracts are kept in `meetings/shared/contracts/`.
 - It does not decide who owns a meeting. The service behind the row checks ownership.
 - It keeps no accounts and no keys. Identity answers whose key a call carries.
 - It does not declare other services' routes. Each service declares its own rows; the Gateway's own rows are only
-  the ones it answers itself: `/health`, `/status`, `/version`, `/auth/me` and `/internal/mcp/taint`.
+  the ones it answers itself: `/health`, `/status`, `/version` and `/auth/me`.
 - It does not change an answer. Status and body go back as the service sent them.
 - It does not start or stop bots and knows nothing of the Runtime, the Bot or Transcription.
 - It does not send webhooks. The Meeting API calls the client's webhook itself.

@@ -33,6 +33,38 @@ def test_preflight_passes_when_required_set():
     cp.preflight(dict(REQUIRED))
 
 
+#: Settings of the routes the gateway no longer has. An installation's file may still name them.
+RETIRED = {"AGENT_API_URL": "http://agent-api:8100", "CRM_API_URL": "http://crm-api:8300", "VEXA_AGENT_ALLOW": "@example.com"}
+
+
+def test_settings_of_the_removed_routes_do_not_stop_the_start():
+    cp.preflight({**REQUIRED, **RETIRED})
+    cp.preflight({**REQUIRED, **dict.fromkeys(RETIRED, "")})
+    assert not RETIRED.keys() & {k["key"] for k in cp.declaration["keys"]}
+
+
+def test_the_app_loads_with_the_settings_of_the_removed_routes_still_set(tmp_path):
+    """The whole import, in a process of its own: the same routes with those settings as without."""
+    import json
+    import os
+    import pathlib
+    import subprocess
+    import sys
+
+    here = pathlib.Path(__file__).resolve()
+    path = os.pathsep.join([str(here.parents[1]), str(here.parents[2] / "shared" / "library")])
+    code = ("import json; from vexa_gateway.app import create_app; from vexa_gateway import ROUTE_SCOPES;"
+            "print(json.dumps(sorted(map(str, ROUTE_SCOPES))))")
+
+    def routes(extra):
+        env = {"PATH": os.environ["PATH"], "PYTHONPATH": path, **REQUIRED, **extra}
+        done = subprocess.run([sys.executable, "-c", code], env=env, cwd=tmp_path, capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr
+        return json.loads(done.stdout.splitlines()[-1])
+
+    assert routes(RETIRED) == routes({}) != []
+
+
 def test_preflight_refuses_boot_without_the_identity_signing_key():
     """gateway-identity.v1 — every forward is signed; with no key nothing behind the edge can authenticate a
     request, so the gateway refuses to boot rather than forward identities nobody will believe."""

@@ -15,7 +15,8 @@ from fastapi.testclient import TestClient
 
 from vexa_gateway import create_app
 from vexa_gateway.admission import identity_token
-from conftest import (AGENT_CARRIED, SIGNING_KEY, VERIFY_KEY, FakeAuthorizer, FakeDownstream,
+from conftest import forwarding  # noqa: F401 (a fixture)
+from conftest import (SIGNING_KEY, VERIFY_KEY, FakeAuthorizer, FakeDownstream,
                       FakeRedis, VALID_KEY)
 
 DELEGATED = "vxd_header.payload.signature"
@@ -76,8 +77,6 @@ def test_a_delegation_bearer_is_refused_on_rest_routes_called_directly():
     routes = [("GET", "/meetings"), ("DELETE", "/meetings/1"), ("POST", "/bots"),
               ("POST", "/meetings/1/share"), ("POST", "/bots/google_meet/abc/speak"),
               ("GET", "/user/webhook")]
-    if AGENT_CARRIED:
-        routes += [("GET", "/agent/sessions"), ("POST", "/agent/chat"), ("POST", "/agent/chat/submit")]
     for method, path in routes:
         r = client.request(method, path, headers={"X-API-Key": DELEGATED}, json={})
         assert r.status_code == 403, (method, path, r.status_code)
@@ -108,10 +107,6 @@ def test_a_valid_re_entry_is_refused_on_a_route_the_mcp_does_not_call_back():
               ("DELETE", "/meetings/google_meet/abc-defg-hij"),
               ("POST", "/transcripts/by-id/1/share"), ("GET", "/user/webhook"),
               ("PUT", "/user/webhook"), ("DELETE", "/recordings/1"), ("POST", "/meetings")]
-    if AGENT_CARRIED:
-        routes += [("GET", "/agent/sessions"), ("POST", "/agent/chat"), ("POST", "/agent/chat/submit"),
-                   ("POST", "/agent/routines"), ("PUT", "/agent/workspace/tree"),
-                   ("GET", "/agent/workspace/tree/x")]
     for method, path in routes:
         r = client.request(method, path, json={}, headers={"X-API-Key": DELEGATED,
                                                            "X-Vexa-Internal-Mcp-Identity": _reentry()})
@@ -133,12 +128,6 @@ def test_a_valid_re_entry_is_admitted_on_the_routes_the_mcp_declares_it_calls_ba
               ("GET", "/meetings/1"), ("DELETE", "/meetings/1"),
               ("GET", "/meetings/google_meet/abc-defg-hij/participants"),
               ("GET", "/user/settings"), ("PUT", "/user/workspace-regime")]
-    if AGENT_CARRIED:
-        routes += [("GET", "/agent/workspace/tree"), ("POST", "/agent/page/open"), ("PUT", "/agent/workspace/file"),
-                   ("GET", "/agent/workspace/import/op-1/status"),
-                   # two tools a worker was once refused: forget, and reading the person's chats
-                   ("POST", "/agent/workspace/forget"), ("GET", "/agent/chats/search"),
-                   ("GET", "/agent/chats/pchat-abc/turns"), ("GET", "/agent/chat/folders")]
     for method, path in routes:
         r = client.request(method, path, json={}, headers={"X-API-Key": DELEGATED,
                                                            "X-Vexa-Internal-Mcp-Identity": _reentry()})
@@ -212,18 +201,17 @@ def test_create_app_has_no_second_mcp_upstream():
     assert "agent_mcp_url" not in inspect.signature(create_app).parameters
 
 
-def test_the_worker_harness_files_friction_with_its_token_and_that_is_the_only_rest_door():
-    """`worker/friction.py` posts a turn's friction straight to `/agent/friction` with the dispatch's
-    token. That one route is admitted; its neighbours are not."""
-    if not AGENT_CARRIED:
-        return
-    client, downstream = _client()
-    r = client.post("/agent/friction", headers={"X-API-Key": DELEGATED}, json={"what_happened": "x"})
+def test_a_row_that_says_delegation_is_the_only_rest_door_of_its_domain(forwarding):
+    """A row with `"delegation": true` admits a worker's token; its neighbours do not."""
+    downstream = FakeDownstream()
+    client = TestClient(forwarding(downstream, FakeAuthorizer(user=DELEGATED_USER, valid_key=DELEGATED),
+                                   identity_key=SIGNING_KEY))
+    r = client.post("/account/report", headers={"X-API-Key": DELEGATED}, json={"what_happened": "x"})
     assert r.status_code == 200
-    assert downstream.last["url"] == "http://agent-api/api/friction"
+    assert downstream.last["url"] == "http://account-api/api/report"
     assert identity_token.verify(VERIFY_KEY, downstream.last["headers"][identity_token.HEADER])["sub"] == "42"
-    for method, path in (("GET", "/agent/friction"), ("POST", "/agent/friction/x"),
-                         ("POST", "/agent/frictions"), ("DELETE", "/agent/friction")):
+    for method, path in (("GET", "/account/report"), ("POST", "/account/report/x"),
+                         ("POST", "/account/reports"), ("DELETE", "/account/report")):
         assert client.request(method, path, headers={"X-API-Key": DELEGATED}).status_code == 403, path
 
 

@@ -37,9 +37,10 @@ package = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "vexa_gateway"]
-# tests/conformance is a package of its own (its pyproject.toml, its lock) and runs from its folder.
+# tests/conformance and tests/meeting-status-ws are packages of their own (a pyproject.toml, a lock)
+# and run from their folders.
 # The other names are pytest's defaults, which this setting replaces.
-norecursedirs = ["conformance", "*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}"]
+norecursedirs = ["conformance", "meeting-status-ws", "*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}"]
 # "tests" holds the shared fakes (conftest.py); test_address_guard.py lends its guard settings.
 pythonpath = [".", "tests", "vexa_gateway/admission/tests", "../shared/library"]
 asyncio_mode = "auto"

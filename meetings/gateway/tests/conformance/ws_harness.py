@@ -3,7 +3,7 @@ ports, driving `vexa_gateway.run_multiplex` (the SHIPPED control loop + fan-in).
 
 Before the carve `WSMultiplexHarness.run` re-implemented `main.websocket_multiplex` by hand.
 It is now a **thin driver**: `run()` calls the production `run_multiplex` (the public front-door
-entry — no longer the private `vexa_gateway.app._run_multiplex`) against these fakes, so every ws.v1
+entry — no longer the private `_run_multiplex`) against these fakes, so every ws.v1
 assertion in `test_ws_protocol.py` exercises the shipped multiplex.
 
 The fakes:

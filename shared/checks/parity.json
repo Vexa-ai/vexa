@@ -1713,7 +1713,7 @@
       "enforced": true,
       "canonical": "meetings/shared/contracts/routes.v1/routes.schema.json — Route.method",
       "how_to_agree": "change the schema and the loader together",
-      "why": "routes.v1 is the sealed statement of what a manifest may say; routes_manifest.py is what the gateway refuses at boot. A vocabulary the two spell differently is a manifest the gate passes and the edge refuses, or the reverse (architecture pass 4, N50).",
+      "why": "routes.v1 is the sealed statement of what a manifest may say; route_table/manifest.py is what the gateway refuses at boot. A vocabulary the two spell differently is a manifest the gate passes and the edge refuses, or the reverse (architecture pass 4, N50).",
       "sites": [
         {
           "path": "meetings/shared/contracts/routes.v1/routes.schema.json",

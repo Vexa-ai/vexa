@@ -686,24 +686,15 @@ fi
 #    just key NAMES: every defect below rendered a key with the right name and the wrong content,
 #    and the name-only greps above all passed while the tier could not boot.
 
-# A2 — AGENT_API_URL is what puts `agent` in the gateway's present set, and the present set is
-# loaded strictly (a named domain with no routes.v1 manifest is a ManifestError at import, i.e. a
-# crash-loop). It was rendered unconditionally, so a chart with agentApi.enabled=false named a
-# Service that does not exist in that release. BOTH branches asserted.
-GW_NO_AGENT="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
-  --set agentApi.enabled=false --show-only templates/gateway/deployment.yaml)"
-if grep -q 'AGENT_API_URL' <<< "$GW_NO_AGENT"; then
-  echo "  FAIL: gateway still names AGENT_API_URL under agentApi.enabled=false — strict manifest load, crash-loop (#A2)"; fail=1
-else
-  echo "  OK: gateway omits AGENT_API_URL under agentApi.enabled=false (#A2)"
-fi
-GW_AGENT="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
-  --show-only templates/gateway/deployment.yaml)"
-if grep -A1 'name: AGENT_API_URL' <<< "$GW_AGENT" | has 'value: "http://vexa-vexa-agent-api:8100"'; then
-  echo "  OK: gateway names the agent-api Service under the default agentApi.enabled=true (#A2)"
-else
-  echo "  FAIL: gateway does not name the agent-api Service under the default agentApi.enabled=true (#A2)"; fail=1
-fi
+# The gateway fronts the meetings product only: whatever else the release runs, it names neither the
+# agent service nor the CRM, and no list of who may use the agent.
+for gw_args in "--set agentApi.enabled=false" "--set agentApi.enabled=true --set crm.enabled=true --set crm.orgId=acme --set crm.existingSecret=crm-db --set gateway.agentAllow=*"; do
+  # shellcheck disable=SC2086
+  GW_ENV="$(set -f; helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" $gw_args --show-only templates/gateway/deployment.yaml)"
+  if grep -q 'name: MEETING_API_URL' <<< "$GW_ENV" && ! grep -qE 'AGENT_API_URL|CRM_API_URL|VEXA_AGENT_ALLOW' <<< "$GW_ENV"; then
+    echo "  OK: the gateway is given no agent or CRM setting ($gw_args)"
+  else echo "  FAIL: the gateway is given an agent or CRM setting ($gw_args)"; fail=1; fi
+done
 
 # A12.1 — VEXA_FLOWS_AGENT_API_URL was rendered as an EMPTY STRING exactly when the agent domain
 # WAS enabled, and flows' `_is_set` reads "" as unset: the guard and the value were inverted, so
@@ -1847,7 +1838,7 @@ else echo "  FAIL: the session store may be pointed at the recordings bucket ($r
 
 # ADR-0047: the optional CRM. Off by default — no crm-api, and no service names its door. On: crm-api
 # logs in as its own role (never the admin credential), the crm-schema Job makes the role, and the
-# gateway and the MCP name its door.
+# MCP names its door.
 crm_off="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml")"
 if ! grep -q 'crm-api' <<< "$crm_off" && ! grep -q 'name: CRM_API_URL' <<< "$crm_off"; then
   echo "  OK: the CRM is off by default and nothing names its door"
@@ -1859,11 +1850,10 @@ if grep -q 'crm.migrate", "init"' <<< "$crm_on" && grep -q 'crm.migrate", "check
    && [ "$(grep -c 'key: POSTGRES_PASSWORD' <<< "$crm_on")" -eq 1 ]; then
   echo "  OK: crm-api reaches Postgres as its own role; only the crm-schema Job holds the admin credential"
 else echo "  FAIL: the CRM's database wiring is not its own role"; fail=1; fi
-gw_on="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}" --show-only templates/gateway/deployment.yaml)"
 mcp_on="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}" --show-only templates/mcp/deployment.yaml)"
-if grep -q 'name: CRM_API_URL' <<< "$gw_on" && grep -q 'name: CRM_API_URL' <<< "$mcp_on"; then
-  echo "  OK: with the CRM on, the gateway fronts it and the MCP assembles its tools"
-else echo "  FAIL: the gateway or the MCP does not name the CRM's door"; fail=1; fi
+if grep -q 'name: CRM_API_URL' <<< "$mcp_on"; then
+  echo "  OK: with the CRM on, the MCP assembles its tools"
+else echo "  FAIL: the MCP does not name the CRM's door"; fail=1; fi
 if ! helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set crm.enabled=true >/dev/null 2>&1; then
   echo "  OK: rendering refuses a CRM with no organisation"
 else echo "  FAIL: the CRM renders without crm.orgId"; fail=1; fi

@@ -15,14 +15,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 from vexa_gateway.admission import identity_token
-from vexa_gateway.service_door.app import (BOUND, FLOWS_INBOUND, FLOWS_OUTBOUND, build_door_app,
-                                  create_door_app, usable_key)
+from vexa_gateway.service_door.app import build_door_app, create_door_app, usable_key
+from vexa_gateway.service_door.calls import BOUND, FLOWS_INBOUND, FLOWS_OUTBOUND
 
 FLOWS_KEY = "flows-key-0123456789abcdef0123456789abcdef"
 INTERNAL = "internal-0123456789abcdef0123456789abcdef"
 SIGNING_KEY = identity_token.generate_signing_key()
-UPSTREAMS = {"agent": "http://agent-api:8100", "identity": "http://admin-api:8001",
-             "meetings": "http://meeting-api:8080", "crm": "http://crm-api:8200"}
+UPSTREAMS = {"identity": "http://admin-api:8001",
+             "meetings": "http://meeting-api:8080"}
 IDENTITY_OF_7 = {"user_id": 7, "scopes": [], "max_concurrent": 2, "email": "ann@acme.test",
                  "is_admin": False, "admin_account": False, "workspaces": ["ws-1"],
                  "writable_workspaces": ["ws-1"]}
@@ -83,15 +83,10 @@ def test_the_flows_credential_cannot_obtain_a_token_for_anybody(door):
 
 def test_the_flows_credential_cannot_read_a_calendar(door):
     """A person's calendar and mail are reached only through the person's own connection — flows
-    has no route to them at all: not agent-api's connections, not the gateway's /agent rows, not the
-    calendar sync, under any subject."""
+    has no route to them at all: not the settings, not the calendar sync, under any subject."""
     c, up = door
-    for method, path in [("POST", "/agent/api/connections/calendar/events"),
-                         ("GET", "/agent/api/connections/calendar/events"),
-                         ("POST", "/agent/api/connections/gmail/search"),
-                         ("POST", "/agent/api/connections/service/call"),
-                         ("GET", "/agent/agent/connections/calendar/events"),
-                         ("GET", "/meetings/user/calendar"),
+    for method, path in [("GET", "/meetings/user/calendar"),
+                         ("PUT", "/meetings/user/calendar"),
                          ("POST", "/meetings/user/calendar/sync")]:
         r = c.request(method, path, headers=_flows(**{"X-User-Id": "7"}))
         assert r.status_code == 403, (method, path, r.status_code)
@@ -99,22 +94,14 @@ def test_the_flows_credential_cannot_read_a_calendar(door):
 
 
 @pytest.mark.parametrize("method,path", [
-    ("POST", "/agent/invocations"),                       # dispatch any unit as anyone
-    ("GET", "/agent/api/admin/overview"),
-    ("POST", "/agent/internal/policy/decide"),
-    ("POST", "/agent/internal/invites/signin-claim"),
-    ("DELETE", "/agent/api/workspace/file"),
-    ("POST", "/agent/api/workspace/delete"),
-    ("POST", "/agent/api/workspace/invite"),
-    ("GET", "/agent/api/notifications"),
+    ("PUT", "/agent/api/workspace/file"),                 # no such domain at this door
+    ("POST", "/agent/api/chat/submit"),
     ("POST", "/meetings/meetings/import"),
     ("GET", "/meetings/recordings"),
     ("DELETE", "/meetings/recordings/3"),
     ("PUT", "/meetings/bots/zoom/123/config"),
     ("POST", "/meetings/bots/zoom/123/speak"),
     ("GET", "/meetings/meetings/3/export"),
-    ("POST", "/crm/internal/orgs/p-7/erase"),
-    ("POST", "/crm/internal/persons"),
     ("GET", "/broker/api/internal/sensor/calendar-changes"),
 ])
 def test_routes_off_the_list_are_refused(door, method, path):
@@ -126,9 +113,9 @@ def test_routes_off_the_list_are_refused(door, method, path):
 
 def test_a_path_cannot_climb_out_of_a_listed_route(door):
     c, up = door
-    for path in ["/agent/api/workspace/file/../../internal/policy/decide",
-                 "/agent/api/workspace/%2e%2e/connections/calendar/events",
-                 "/agent/api/sessions/x%2F..%2F..%2Fadmin%2Foverview/history",
+    for path in ["/identity/internal/users/7/settings/../../../admin/users/7",
+                 "/identity/internal/users/%2e%2e/identity/settings",
+                 "/identity/internal/users/x%2F..%2F..%2Fadmin%2Fusers/email",
                  "/meetings/meetings/3%2Fexport/share"]:
         r = c.get(path, headers=_flows(**{"X-User-Id": "7"}))
         assert r.status_code in (400, 403, 404), (path, r.status_code)
@@ -139,8 +126,7 @@ def test_no_key_a_wrong_key_or_the_internal_secret_opens_nothing(door):
     c, up = door
     for headers in [{}, {"X-Vexa-Service-Key": "nope"}, {"X-Internal-Secret": INTERNAL},
                     {"X-Vexa-Service-Key": INTERNAL}]:
-        r = c.get("/agent/api/workspace/file", headers={**headers, "X-User-Id": "7"},
-                  params={"path": "x"})
+        r = c.get("/identity/internal/users/7/settings", headers={**headers, "X-User-Id": "7"})
         assert r.status_code == 403, (headers, r.status_code)
         assert r.json()["reason"] == "service_key_required"
     assert up.seen == []
@@ -173,11 +159,11 @@ def test_only_the_subject_crosses_never_a_scope_a_class_or_a_delegation(door):
               "X-User-Regime": "attended", "X-User-Delegation-Grants": "bot.request",
               "X-Vexa-Identity": "forged", "X-Admin-API-Key": "x", "X-Internal-Secret": "x",
               "Authorization": "Bearer x", "X-API-Key": "x"}
-    c.get("/agent/api/workspace/file", params={"path": "a"},
+    c.get("/identity/internal/users/7/settings",
           headers=_flows(**{"X-User-Id": "7", **forged}))
     c.get("/meetings/meetings", headers=_flows(**{"X-User-Id": "7", **forged}))
-    agent, meetings = up.forwarded()
-    for req in (agent, meetings):
+    identity, meetings = up.forwarded()
+    for req in (identity, meetings):
         h = {k.lower(): v for k, v in req.headers.items()}
         assert "x-vexa-service-key" not in h
         assert "authorization" not in h and "x-api-key" not in h and "x-admin-api-key" not in h
@@ -185,7 +171,7 @@ def test_only_the_subject_crosses_never_a_scope_a_class_or_a_delegation(door):
         assert h.get("x-user-regime") is None and h.get("x-user-delegation-grants") is None
         assert h.get("x-user-scopes") in (None, "bot,tx")
         assert "ws-9" not in json.dumps(h)
-    assert {k.lower(): v for k, v in agent.headers.items()}["x-internal-secret"] == INTERNAL
+    assert {k.lower(): v for k, v in identity.headers.items()}["x-internal-secret"] == INTERNAL
 
 
 # ── what still crosses: every call flows makes ──────────────────────────────────────────────────
@@ -211,16 +197,16 @@ def test_every_listed_call_crosses_to_its_own_route(door, domain, method, templa
         assert json.loads(sent.content) == {"a": 1}
 
 
-def test_an_internal_tier_call_carries_the_secret_the_subject_and_the_flow_headers(door):
+def test_an_internal_tier_call_carries_the_secret_the_subject_and_the_trace(door):
     c, up = door
-    c.post("/agent/api/sessions/s-1/proposals", json={"m": 1}, headers=_flows(**{
+    c.post("/identity/internal/users", json={"m": 1}, headers=_flows(**{
         "X-User-Id": "7", "X-Vexa-Flow-Regime": "autonomous", "X-Vexa-Flow-Grants": "bot.request",
         "X-Vexa-Message-From-Uid": "9", "X-Trace-Id": "t-1"}))
     (sent,) = up.forwarded()
     h = {k.lower(): v for k, v in sent.headers.items()}
     assert h["x-internal-secret"] == INTERNAL and h["x-user-id"] == "7"
-    assert h["x-vexa-flow-regime"] == "autonomous" and h["x-vexa-flow-grants"] == "bot.request"
-    assert h["x-vexa-message-from-uid"] == "9" and h["x-trace-id"] == "t-1"
+    assert h["x-trace-id"] == "t-1"
+    assert not [k for k in h if k.startswith(("x-vexa-flow", "x-vexa-message"))]
 
 
 def test_a_meetings_call_carries_the_subject_s_signed_identity_with_the_door_s_scopes(door):
@@ -241,23 +227,23 @@ def test_a_meetings_call_carries_the_subject_s_signed_identity_with_the_door_s_s
 def test_the_inbound_leg_forwards_with_the_flows_key_never_the_secret(door, method, path):
     c, up = door
     r = c.request(method, f"/to-flows{path}", json={"e": 1},
-                  headers={"X-Internal-Secret": INTERNAL, "X-Vexa-Service": "signals",
+                  headers={"X-Internal-Secret": INTERNAL, "X-Vexa-Service": "wake",
                            "X-User-Id": "7"})
     assert r.status_code == 200
     (sent,) = up.seen
     h = {k.lower(): v for k, v in sent.headers.items()}
     assert str(sent.url) == f"http://flows-api:8090{path}"
-    assert h["x-vexa-service-key"] == FLOWS_KEY and h["x-vexa-service"] == "signals"
+    assert h["x-vexa-service-key"] == FLOWS_KEY and h["x-vexa-service"] == "wake"
     assert "x-internal-secret" not in h and "x-user-id" not in h
 
 
 def test_an_undeployed_domain_is_a_404_not_a_forward():
     up = Upstream()
     app = create_door_app(flows_key=FLOWS_KEY, internal_secret=INTERNAL,
-                          upstreams={**UPSTREAMS, "crm": ""},
+                          upstreams={**UPSTREAMS, "meetings": ""},
                           client=httpx.AsyncClient(transport=httpx.MockTransport(up)))
     with TestClient(app) as c:
-        r = c.post("/crm/internal/references", headers=_flows(), json={})
+        r = c.get("/meetings/meetings", headers=_flows(**{"X-User-Id": "7"}))
     assert r.status_code == 404 and r.json()["reason"] == "domain_not_deployed"
     assert up.seen == []
 

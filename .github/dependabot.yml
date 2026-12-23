@@ -20,13 +20,13 @@ updates:
       - /core/agent/services/credential-broker
       - /core/crm
       - /core/flows
-      - /core/seam/meeting-status-ws
       - /core/signals
       - /deploy/dogfood/rehearse
       - /meetings/clients/mcp
       - /meetings/clients/python
       - /meetings/gateway
       - /meetings/gateway/tests/conformance
+      - /meetings/gateway/tests/meeting-status-ws
       - /meetings/identity
       - /meetings/identity/identity-core
       - /meetings/meeting-api

@@ -16,12 +16,14 @@ import contextlib
 import os
 import signal
 
+from vexa_gateway import declared_settings
+
 
 def main() -> None:
     import uvicorn
 
     host = os.getenv("HOST", "0.0.0.0")
-    port = int(os.getenv("PORT", "8000"))
+    port = declared_settings.integer("PORT", 8000)
     log_level = os.getenv("LOG_LEVEL", "info").lower()
     if not (os.getenv("VEXA_FLOWS_SERVICE_KEY") or "").strip():
         uvicorn.run("vexa_gateway.adapters:app", host=host, port=port, log_level=log_level)

@@ -1126,29 +1126,9 @@ services:
       # NOT a depends_on: mcp itself depends on the gateway (GATEWAY_URL), and compose refuses a
       # dependency cycle. The forward simply 502s until mcp is up, like any other upstream.
       - MCP_URL=http://mcp:8010
-      # THE AGENT DOMAIN'S PRESENCE SIGNAL. This full profile runs agents, so it
-      # names the door and the edge fronts `/agent/*`. The `no-agents` profile sets it EMPTY —
-      # the gateway then registers no /agent route and assembles no agent rows into its scope
-      # table, so a request there is 404 rather than a 401 about a route this stack does not have.
-      # It was a CODE default before, which made a deployment unable to say it has no agents.
-      #
-      # THE COMPOSE DEFAULT IS THE SERVICE, and moving it from a code default to here is what lets
-      # a deployment run without the agent domain — but the move shipped with `:-` and NO default,
-      # so `agent-api` kept
-      # running in the default profile while every `/agent/*` route silently 404'd for every
-      # self-hoster: seven routes that worked at v0.12.26, gone, with nothing anywhere to read.
-      # `.env.example` never set it either. An OPT-OUT (set it empty) is a deployment saying it has
-      # no agents; a MISSING default was nobody saying anything and the product answering "no".
-      - AGENT_API_URL=${AGENT_API_URL:-http://agent-api:8100}
-      # The optional CRM (ADR-0047): the edge fronts the record page's verbs under /crm/* only where
-      # this names crm-api; empty is a deployment without it.
-      - CRM_API_URL=${CRM_API_URL:-}
-      # Who the agent tier is enabled for (empty = everyone a key scope admits; `*`; or ids, emails,
-      # `@domain`). agent-api reads the same value; the edge refuses a caller it does not name.
-      - VEXA_AGENT_ALLOW=${VEXA_AGENT_ALLOW:-}
       - REDIS_URL=redis://:${REDIS_PASSWORD:-}@redis:6379/0
       - INTERNAL_API_SECRET=${INTERNAL_API_SECRET}
-      # THE SERVICE DOOR (gateway/service_door.py), on port 8002 of the compose network and never
+      # THE SERVICE DOOR (vexa_gateway/service_door/app.py), on port 8002 of the compose network and never
       # published: the flows lanes' one way into the other domains (a fixed allow-list), and the
       # internal tier's way into flows-api (/to-flows/*) so flows never receives the internal
       # secret. Empty key = no door, for a stack that runs no flows.

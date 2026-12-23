@@ -119,9 +119,9 @@ function declaredDeps(pkgDir) {
 
 // Folders beside the modules of a flat package that are no module of it.
 const NOT_MODULES = new Set(["tests", "doubles"]);
-// Projects that hold tests and scripts of a deployment and no module of a service.
+// Projects that hold tests and scripts and no module of a service.
 const NO_MODULES = new Set(["core/agent/services/agent-api", "meetings/shared/deploy/compose/tests",
-  "meetings/shared/deploy/lite", "meetings/shared/deploy/storage"]);
+  "meetings/shared/deploy/lite", "meetings/shared/deploy/storage", "meetings/gateway/tests/meeting-status-ws"]);
 // Its tests drive several domains together on purpose; only its code is held to the rule.
 const TESTS_ACROSS = new Set(["core/agent"]);
 const unread = [];        // projects found with no module to read: a gate that skips one in silence proves nothing

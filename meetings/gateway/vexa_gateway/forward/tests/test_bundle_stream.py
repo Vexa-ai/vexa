@@ -17,7 +17,7 @@ import httpx
 
 from conftest import VALID_KEY, FakeAuthorizer, FakeDownstream, FakeRedis
 from vexa_gateway import create_app
-from vexa_gateway.app import BUNDLE_TIMEOUT
+from vexa_gateway.routing.routes.meetings import BUNDLE_TIMEOUT
 
 
 class _Recording(FakeDownstream):

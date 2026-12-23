@@ -1,6 +1,6 @@
 """gateway-identity.v1 at the edge — the gateway signs the identity it resolved onto every forward.
 
-agent-api and meeting-api believe `x-user-*` only with a valid `X-Vexa-Identity` beside it, so
+meeting-api believes `x-user-*` only with a valid `X-Vexa-Identity` beside it, so
 these pin the producer half: every leg that stamps an identity (the buffered REST forward, the SSE
 forward, the MCP relay, the `/ws` subscribe-authorization hop) carries a signature over exactly the
 identity /internal/validate answered, and a client can neither supply one nor keep one.
@@ -14,8 +14,9 @@ from fastapi.testclient import TestClient
 
 from vexa_gateway import create_app
 from vexa_gateway.admission import identity_token
+from conftest import forwarding  # noqa: F401 (a fixture)
 from conftest import (SIGNING_KEY, VERIFY_KEY, VALID_KEY, VALID_USER, FakeAuthorizer, FakeDownstream,
-                      FakeRedis, needs_agent)
+                      FakeRedis)
 
 AUTH = {"x-api-key": VALID_KEY}
 USER = {**VALID_USER, "workspaces": ["ws_a", "ws_b"], "webhook_url": "https://hooks.example/x",
@@ -113,8 +114,8 @@ def test_a_credential_class_outside_the_three_words_is_not_carried(cls):
 @pytest.mark.parametrize("key", [SIGNING_KEY, None])
 def test_a_client_sent_credential_class_is_stripped(key):
     """`x-user-credential-class` is an `x-user-*` authority header: a client can never claim a session."""
-    from vexa_gateway.app import _is_authority_header
-    assert _is_authority_header("X-User-Credential-Class")
+    from vexa_gateway.admission import is_authority_header
+    assert is_authority_header("X-User-Credential-Class")
     client, downstream = _client(key=key, user={**USER, "credential_class": "key"})
     client.get("/meetings", headers={**AUTH, "X-User-Credential-Class": "session"})
     assert downstream.last["headers"]["x-user-credential-class"] == "key"
@@ -138,10 +139,10 @@ def test_a_limit_of_zero_is_carried_as_zero():
     assert downstream.last["headers"]["x-user-limits"] == "0"
 
 
-@needs_agent
-def test_the_agent_sse_forward_is_signed_too():
-    client, downstream = _client()
-    client.post("/agent/chat", headers=AUTH, json={"prompt": "hi"})
+def test_a_streamed_forward_is_signed_too(forwarding):
+    downstream = FakeDownstream()
+    client = TestClient(forwarding(downstream, identity_key=SIGNING_KEY))
+    client.post("/account/feed", headers=AUTH, json={"prompt": "hi"})
     assert identity_token.verify(VERIFY_KEY, downstream.last["headers"][identity_token.HEADER])["sub"] == "7"
 
 

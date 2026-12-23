@@ -18,9 +18,9 @@ import httpx
 import pytest
 
 from conftest import VALID_KEY, FakeAuthorizer, FakeDownstream, FakeRedis
-from vexa_gateway import app as gateway_app
+from vexa_gateway.forward import http as forward_http
 from vexa_gateway import create_app
-from vexa_gateway.app import MEDIA_TIMEOUT
+from vexa_gateway.routing.routes.meetings import MEDIA_TIMEOUT
 
 AUTH = {"X-API-Key": VALID_KEY}
 
@@ -58,7 +58,7 @@ class _Media(FakeDownstream):
 def _fast(monkeypatch):
     async def _no_wait(_s):
         return None
-    monkeypatch.setattr(gateway_app, "_retry_sleep", _no_wait)
+    monkeypatch.setattr(forward_http, "_retry_sleep", _no_wait)
 
 
 def _client(down):

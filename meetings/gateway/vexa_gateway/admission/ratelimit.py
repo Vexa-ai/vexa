@@ -9,6 +9,8 @@ import os
 import time
 from typing import Callable, Dict, Optional
 
+from vexa_gateway import declared_settings
+
 #: What an on/off setting may say for "on", the same for this limiter and the address guard.
 _ENV_TRUTHY = frozenset(("1", "true", "yes", "on"))
 
@@ -64,6 +66,6 @@ def rate_limiter_from_env(getenv: Callable[[str, str], str] = None) -> Optional[
     g = getenv or os.getenv
     if env_truthy(g("GATEWAY_RATE_LIMIT_DISABLED", "")):
         return None
-    burst = float(g("GATEWAY_RATE_LIMIT_BURST", "120"))
-    rps = float(g("GATEWAY_RATE_LIMIT_RPS", "40"))
-    return PerUserRateLimiter(capacity=burst, refill_per_sec=rps)
+    env = {key: g(key, "") for key in ("GATEWAY_RATE_LIMIT_BURST", "GATEWAY_RATE_LIMIT_RPS")}
+    return PerUserRateLimiter(capacity=declared_settings.number("GATEWAY_RATE_LIMIT_BURST", 120.0, env),
+                              refill_per_sec=declared_settings.number("GATEWAY_RATE_LIMIT_RPS", 40.0, env))

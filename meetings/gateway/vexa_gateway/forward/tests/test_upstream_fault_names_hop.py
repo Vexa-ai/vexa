@@ -1,7 +1,6 @@
 """A gateway fault says which hop failed (Vexa-ai/vexa#1783).
 
-A connection test answered `upstream timeout`, and the agent could not tell whether Vexa, the
-credential broker or the third-party service was slow. The gateway's own answers keep `detail` as
+A bare `upstream timeout` does not tell whether Vexa or a connected service was slow. The gateway's own answers keep `detail` as
 it was (clients and docs read it) and say beside it, typed: the hop (`gateway → <service>`), that
 the service is Vexa's own, and a sentence a tool result renders first (`reason: message`).
 
@@ -13,11 +12,10 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from vexa_gateway import app as gateway_app
+from vexa_gateway.forward import http as forward_http
 from vexa_gateway import create_app
-from conftest import VALID_KEY, FakeAuthorizer, FakeDownstream, FakeRedis, needs_agent
+from conftest import VALID_KEY, FakeAuthorizer, FakeDownstream, FakeRedis
 
-pytestmark = needs_agent
 AUTH = {"x-api-key": VALID_KEY}
 
 
@@ -34,30 +32,30 @@ class _Failing(FakeDownstream):
 def _fast(monkeypatch):
     async def _no_wait(_s):
         return None
-    monkeypatch.setattr(gateway_app, "_retry_sleep", _no_wait)
+    monkeypatch.setattr(forward_http, "_retry_sleep", _no_wait)
 
 
 def _client(ds):
-    return TestClient(create_app(FakeAuthorizer(), ds, FakeRedis(), agent_api_url="http://agent-api:8100"))
+    return TestClient(create_app(FakeAuthorizer(), ds, FakeRedis(), meeting_api_url="http://meeting-api:8080"))
 
 
 def test_a_slow_service_is_named_as_the_hop_that_timed_out():
     r = _client(_Failing(httpx.ReadTimeout("slow"))).post(
-        "/agent/connections/service/call", headers=AUTH, json={"connection_id": "a" * 32})
+        "/bots", headers=AUTH, json={"platform": "google_meet", "native_meeting_id": "abc"})
     assert r.status_code == 504
     body = r.json()
     assert body["detail"] == "upstream timeout"
     assert body["reason"] == "upstream_timeout" and body["source"] == "vexa"
-    assert body["hop"] == "gateway → agent-api"
-    assert "agent-api" in body["message"] and "not the connected service" in body["message"]
+    assert body["hop"] == "gateway → meeting-api"
+    assert "meeting-api" in body["message"] and "not the connected service" in body["message"]
 
 
 def test_an_unreachable_service_is_named_too():
-    r = _client(_Failing(httpx.ReadError("reset"))).get("/agent/connections/status", headers=AUTH)
+    r = _client(_Failing(httpx.ReadError("reset"))).get("/bots/status", headers=AUTH)
     assert r.status_code == 502
     body = r.json()
     assert body["detail"] == "upstream unreachable: ReadError"
-    assert body["reason"] == "upstream_unreachable" and body["hop"] == "gateway → agent-api"
+    assert body["reason"] == "upstream_unreachable" and body["hop"] == "gateway → meeting-api"
 
 
 def test_the_gateway_forward_gives_up_before_the_mcp_tool_call():
