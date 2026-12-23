@@ -507,11 +507,14 @@ meeting. The deployment needs a TTS endpoint (`TTS_SERVICE_URL`, see
 
 | Field | Rule |
 |---|---|
-| `text` | Required. Not blank, at most **500** characters (about thirty seconds of speech). |
+| `text` | The line to say: not blank, at most **500** characters (about thirty seconds of speech). Send this or `audio_base64`, not both. |
 | `voice` | Optional TTS preset id (`^[A-Za-z0-9_.-]{1,64}$`), passed to the TTS server. Absent or `"auto"`: the deployment's `TTS_VOICE`. |
-| `audio_base64`, `audio_url` | Refused with `422` — supplied audio is not served by this route ([#514](https://github.com/Vexa-ai/vexa/issues/514)). |
+| `audio_base64` | Your own audio, base64: an uncompressed WAV, mono or stereo, or raw mono 16-bit little-endian PCM with `"format": "pcm"`. At most **60** seconds, and it needs no TTS endpoint. |
+| `format`, `sample_rate` | With `audio_base64`: `wav` (default) or `pcm`; the rate of `pcm`, 8000 to 96000 (default 24000). |
+| `audio_url` | Refused with `422`. |
 
-The whole body is at most 16 KiB. Other fields are ignored.
+The whole body is at most 16 KiB, or 1 MiB with `audio_base64` (about sixteen seconds of 24 kHz mono 16-bit
+audio). Other fields are ignored.
 
 `200` means a bot in the meeting **received** the line — not that it has finished playing:
 
@@ -520,13 +523,15 @@ The whole body is at most 16 KiB. Other fields are ignored.
  "platform": "google_meet", "native_meeting_id": "abc-defg-hij", "chars": 29}
 ```
 
+For `audio_base64` the answer has `seconds` in place of `chars`.
+
 The bot's log lines for the utterance carry the same `request_id`. It plays one line at a time and holds
 at most three more; a fourth is dropped, never played late.
 
 | Code | When |
 |---|---|
 | `401` | No caller identity. |
-| `413` | Body over 16 KiB. |
+| `413` | Body over the size above. |
 | `422` | A platform with no call to speak into (only `google_meet`, `teams`, `zoom`, `jitsi`), or a body that breaks the rules above. |
 | `404` | No running bot in this meeting that you own or that is bound to a workspace you can edit. |
 | `403` | You are a member of the meeting's workspace but not an `owner` or `contributor` (the answer names your role). |

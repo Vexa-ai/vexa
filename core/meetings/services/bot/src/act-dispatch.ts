@@ -34,7 +34,7 @@ export function createActDispatch(c: ActControllers): (act: Act) => Promise<void
   return async (act) => {
     // The act's id is meeting-api's request_id: every log line about the utterance carries it.
     if (act.action === 'speak') await c.speak.speak(act.text, act.voice, act.id);
-    else if (act.action === 'speak_audio' && act.audioBase64) await c.speak.speakAudio(act.audioBase64);
+    else if (act.action === 'speak_audio' && act.audioBase64) await c.speak.speakAudio(act.audioBase64, act.id);
     else if (act.action === 'speak_stop') await c.speak.stop();
     else if (act.action === 'chat_send') {
       const id = typeof act.id === 'string' && act.id ? act.id : undefined;

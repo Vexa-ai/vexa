@@ -17,7 +17,7 @@ assumed on.
   * ``401`` — no signed caller identity.
   * ``403`` — a turn with nobody in the loop (``regime.LIVE_BOT_VERBS``), as for chat.
   * ``422`` — a platform with no meeting to speak into (``SPEAK_PLATFORMS``).
-  * ``413`` — a body over ``MAX_SPEAK_BODY_BYTES``.
+  * ``413`` — a body over ``MAX_SPEAK_BODY_BYTES``, or over ``MAX_SPEAK_AUDIO_BODY_BYTES`` with audio.
   * ``422`` — the body is not a JSON object; ``text`` missing, blank or over ``MAX_SPEAK_CHARS``;
     ``voice`` malformed; or ``audio_url``. ``audio_base64`` (a WAV, or mono
     s16le PCM with ``format: "pcm"``) is taken instead of ``text`` (#514).
@@ -70,7 +70,10 @@ SPEAK_PLATFORMS = frozenset({"google_meet", "teams", "zoom", "jitsi"})
 #: About thirty seconds of speech — one utterance, not a monologue.
 MAX_SPEAK_CHARS = 500
 MAX_SPEAK_BODY_BYTES = 16384
-_MAX_AUDIO_BYTES = 10 * 1024 * 1024
+#: A body that carries audio: as much as the gateway lets through (its body_limit.py), about sixteen
+#: seconds of 24 kHz mono.
+MAX_SPEAK_AUDIO_BODY_BYTES = 1024 * 1024
+MAX_SPEAK_AUDIO_SEC = 60
 
 SPEAK_POSTS_PER_WINDOW = 6
 SPEAK_WINDOW_SEC = 60
@@ -95,9 +98,9 @@ def speak_payload(text: str, request_id: str, voice: Optional[str]) -> dict:
     return act
 
 
-def speak_audio_payload(audio_base64: str) -> dict:
+def speak_audio_payload(audio_base64: str, request_id: str) -> dict:
     """The ``acts.v1`` ``SpeakAudio`` body."""
-    return {"action": "speak_audio", "audioBase64": audio_base64}
+    return {"action": "speak_audio", "audioBase64": audio_base64, "id": request_id}
 
 
 class _Refused(HTTPException):
@@ -113,56 +116,62 @@ def _decode_audio(value: object) -> bytes:
     if not isinstance(value, str) or not value:
         raise _Refused(422, "bad_audio", "audio_base64 must be a non-empty base64 string")
     try:
-        decoded = base64.b64decode(value, validate=True)
+        return base64.b64decode(value, validate=True)
     except (binascii.Error, ValueError) as error:
         raise _Refused(422, "bad_audio", "audio_base64 is not valid base64") from error
-    if len(decoded) > _MAX_AUDIO_BYTES:
-        raise _Refused(413, "audio_too_large", "decoded audio exceeds the 10 MiB limit")
-    return decoded
 
 
-def _wav_from_pcm(pcm: bytes, sample_rate: object) -> bytes:
-    if not isinstance(sample_rate, int) or isinstance(sample_rate, bool) or not 8000 <= sample_rate <= 96000:
-        raise _Refused(422, "bad_audio", "sample_rate must be an integer from 8000 to 96000")
-    if len(pcm) % 2:
-        raise _Refused(422, "bad_audio", "PCM audio must contain complete s16le samples")
+def _wav(frames: bytes, *, channels: int, width: int, rate: int) -> bytes:
     output = io.BytesIO()
     with wave.open(output, "wb") as wav:
-        wav.setnchannels(1)
-        wav.setsampwidth(2)
-        wav.setframerate(sample_rate)
-        wav.writeframes(pcm)
+        wav.setnchannels(channels)
+        wav.setsampwidth(width)
+        wav.setframerate(rate)
+        wav.writeframes(frames)
     return output.getvalue()
 
 
-def _validate_wav(payload: bytes) -> None:
+def _read_wav(payload: bytes) -> tuple[bytes, int, int, int]:
+    """The samples of an uncompressed WAV with their channels, sample width and rate."""
     try:
         with wave.open(io.BytesIO(payload), "rb") as wav:
-            if wav.getnchannels() < 1 or wav.getsampwidth() < 1 or wav.getframerate() < 1:
-                raise wave.Error("invalid format")
-    except (wave.Error, EOFError) as error:
-        raise _Refused(422, "bad_audio", "audio_base64 is not a valid WAV file") from error
+            return (wav.readframes(wav.getnframes()), wav.getnchannels(), wav.getsampwidth(),
+                    wav.getframerate())
+    except (wave.Error, EOFError, ValueError) as error:
+        raise _Refused(422, "bad_audio", "audio_base64 is not an uncompressed (PCM) WAV file") from error
 
 
-def _parse_audio(body: dict) -> dict:
-    """The act that plays the caller's own WAV or mono s16le PCM."""
+def _parse_audio(body: dict, request_id: str) -> tuple[dict, dict]:
+    """The act that plays the caller's own WAV or mono s16le PCM, and its length in seconds. What the
+    bot's player gets is a WAV written here from the samples, never the caller's file."""
     raw = _decode_audio(body.get("audio_base64"))
     audio_format = body.get("format", "wav")
     if audio_format == "pcm":
-        raw = _wav_from_pcm(raw, body.get("sample_rate", 24000))
+        frames, channels, width, rate = raw, 1, 2, body.get("sample_rate", 24000)
+        if not isinstance(rate, int) or isinstance(rate, bool):
+            raise _Refused(422, "bad_audio", "sample_rate must be an integer")
     elif audio_format == "wav":
-        _validate_wav(raw)
+        frames, channels, width, rate = _read_wav(raw)
     else:
-        raise _Refused(422, "bad_audio", "audio format must be wav or pcm")
-    return speak_audio_payload(base64.b64encode(raw).decode("ascii"))
+        raise _Refused(422, "bad_audio", "'format' must be wav or pcm")
+    if not 8000 <= rate <= 96000 or channels not in (1, 2):
+        raise _Refused(422, "bad_audio", "the audio must be mono or stereo, 8000 to 96000 samples a second")
+    if not frames or len(frames) % (channels * width):
+        raise _Refused(422, "bad_audio", "the audio is empty or ends in the middle of a sample")
+    seconds = round(len(frames) / (channels * width * rate), 1)
+    if seconds > MAX_SPEAK_AUDIO_SEC:
+        raise _Refused(422, "audio_too_long",
+                       f"the audio is longer than {MAX_SPEAK_AUDIO_SEC} seconds — split it")
+    wav = _wav(frames, channels=channels, width=width, rate=rate)
+    return speak_audio_payload(base64.b64encode(wav).decode("ascii"), request_id), {"seconds": seconds}
 
 
-def _parse(raw: bytes, request_id: str) -> dict:
-    """The act to publish: ``speak`` for ``text``, ``speak_audio`` for ``audio_base64``; or a 413/422."""
-    if len(raw) > MAX_SPEAK_BODY_BYTES and b'"audio_base64"' not in raw:
+def _parse(raw: bytes, request_id: str) -> tuple[dict, dict]:
+    """The act to publish — ``speak`` for ``text``, ``speak_audio`` for ``audio_base64`` — and its
+    length as the answer and the audit line state it; or a 413/422."""
+    if len(raw) > MAX_SPEAK_AUDIO_BODY_BYTES:
         raise _Refused(413, "body_too_large",
-                       f"the request body is larger than {MAX_SPEAK_BODY_BYTES} bytes — send only "
-                       "the text to speak")
+                       f"the request body is larger than {MAX_SPEAK_AUDIO_BODY_BYTES} bytes")
     try:
         body = json.loads(raw or b"null")
     except ValueError:
@@ -171,11 +180,15 @@ def _parse(raw: bytes, request_id: str) -> dict:
         raise _Refused(422, "bad_body", "the body must be a JSON object: {\"text\": \"…\"}")
     provided = sum(body.get(k) not in (None, "") for k in ("text", "audio_base64", "audio_url"))
     if provided > 1:
-        raise _Refused(422, "bad_body", "provide exactly one of text, audio_base64, or audio_url")
+        raise _Refused(422, "bad_body", "send either 'text' or 'audio_base64', not both")
     if body.get("audio_url") is not None:
-        raise _Refused(422, "audio_input", "audio_url is not supported; send WAV or PCM as audio_base64")
+        raise _Refused(422, "audio_input", "audio_url is not supported — send a WAV, or PCM, as audio_base64")
     if body.get("audio_base64") is not None:
-        return _parse_audio(body)
+        return _parse_audio(body, request_id)
+    if len(raw) > MAX_SPEAK_BODY_BYTES:
+        raise _Refused(413, "body_too_large",
+                       f"the request body is larger than {MAX_SPEAK_BODY_BYTES} bytes — send only "
+                       "the text to speak")
     text = body.get("text")
     if not isinstance(text, str) or not text.strip():
         raise _Refused(422, "bad_text", "'text' must be a non-empty string — send the sentence to say")
@@ -188,7 +201,7 @@ def _parse(raw: bytes, request_id: str) -> dict:
         raise _Refused(422, "bad_voice",
                        "'voice' must be a TTS preset id: letters, digits, '_', '.' or '-', at most "
                        "64 characters — or leave it out to use the server's default voice")
-    return speak_payload(text, request_id, None if voice in (None, "auto") else voice)
+    return speak_payload(text, request_id, None if voice in (None, "auto") else voice), {"chars": len(text)}
 
 
 def _check_platform(platform: str) -> None:
@@ -245,7 +258,7 @@ def build_speak_router(repo, publisher: CommandPublisher, roles: WorkspaceRoles,
             _check_platform(platform)
             # One read: the size check needs the raw bytes, and `request.json()` after `body()` would
             # read the stream twice.
-            act = _parse(await request.body(), request_id)
+            act, size = _parse(await request.body(), request_id)
             rows, role = await _resolve(repo, roles, user_id, platform, native_meeting_id,
                                         x_user_workspaces)
             meeting = next(
@@ -292,8 +305,6 @@ def build_speak_router(repo, publisher: CommandPublisher, roles: WorkspaceRoles,
                  {"reason": refused.reason, "status": refused.status_code, "role": role})
             raise
 
-        size = ({"chars": len(act["text"])} if act["action"] == "speak"
-                else {"audio_bytes": len(base64.b64decode(act["audioBase64"]))})
         _log("bot_speak_queued", user_id, meeting_id,
              {"request_id": request_id, "role": role, **size})
         return {

@@ -35,8 +35,8 @@ const run = async (act: Act) => { calls.length = 0; await dispatch(act); return 
   check('speak still routes to the SpeakController', JSON.stringify(got) === JSON.stringify(['speak:say this:alloy']), JSON.stringify(got));
 }
 {
-  const got = await run({ action: 'speak_audio', audioBase64: 'UklGRg==' });
-  check('speak_audio routes to the SpeakController', JSON.stringify(got) === JSON.stringify(['audio:UklGRg==']), JSON.stringify(got));
+  const got = await run({ action: 'speak_audio', audioBase64: 'UklGRg==', id: 'a1' });
+  check('speak_audio routes to the SpeakController with its id', JSON.stringify(got) === JSON.stringify(['audio:UklGRg==:a1']), JSON.stringify(got));
 }
 {
   // #1866: the act's id (meeting-api's request_id) reaches the SpeakController, so its log lines carry it.

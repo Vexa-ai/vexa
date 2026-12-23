@@ -188,14 +188,19 @@ export function createTtsPlayback(log: (m: string) => void = () => { /* */ }, po
     }
     return new Promise<TtsOutcome>((resolve) => {
       const started = now();
-      setMute(false);
+      setMute(false);                                     // open the mic only during playback
       const p = startPlayer(['--device=tts_sink']);
+      // A player that hangs must not hold the lines behind it.
+      const deadline = setTimeout(() => { log('[tts] the audio took too long'); kill(); proc = p; done(1); },
+        ports.deadlineMs ?? PLAY_DEADLINE_MS);
+      deadline.unref?.();
       proc = p;
-      settle = resolve;
+      settle = (o) => { clearTimeout(deadline); resolve(o); };
       const done = (code: number | null): void => {
         if (proc !== p) return;                           // stopped: `stop()` has settled it
         proc = null;
         settle = null;
+        clearTimeout(deadline);
         setMute(true);
         resolve(code === 0 ? { ok: true, ms: Math.max(1, now() - started) } : { ok: false, reason: 'playback_failed' });
       };
