@@ -1946,7 +1946,7 @@ function gateBankProfile() {
     return true;
   }
   if (!process.env.IMAGE_TAG) return fail(["gate:bank-profile — BANK_PROFILE=1 needs IMAGE_TAG (the release's vexaai/* images and vexaai/mock-bot at that tag)"]);
-  const r = spawnSync(join(ROOT, "meetings", "shared", "deploy", "bank-profile", "run.sh"), ["all"], { cwd: ROOT, stdio: "inherit" });
+  const r = spawnSync(join(ROOT, "meetings", "shared", "deploy", "helm", "tests", "hardened-cluster", "run.sh"), ["all"], { cwd: ROOT, stdio: "inherit" });
   if (r.status !== 0) return fail([`gate:bank-profile — the bank profile is red (exit ${r.status}); the report is in the run's output above`]);
   console.log("  ✓ gate:bank-profile — bank profile green: install, posture, sign-in, workspace, chat and meeting on both database paths");
   return true;

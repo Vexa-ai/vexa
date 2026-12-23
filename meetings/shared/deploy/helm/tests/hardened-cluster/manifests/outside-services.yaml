@@ -16,7 +16,7 @@ spec:
         - name: model
           image: __STUB_IMAGE__
           imagePullPolicy: IfNotPresent
-          command: ["python3", "-u", "/stub/stub.py", "model"]
+          command: ["python3", "-u", "/stub/server.py", "model"]
           ports: [{containerPort: 8443}]
           readinessProbe: {tcpSocket: {port: 8443}, periodSeconds: 2}
           volumeMounts: [{name: stub, mountPath: /stub}, {name: tls, mountPath: /tls}]
@@ -42,7 +42,7 @@ spec:
         - name: stt
           image: __STUB_IMAGE__
           imagePullPolicy: IfNotPresent
-          command: ["python3", "-u", "/stub/stub.py", "stt"]
+          command: ["python3", "-u", "/stub/server.py", "stt"]
           ports: [{containerPort: 8443}]
           readinessProbe: {tcpSocket: {port: 8443}, periodSeconds: 2}
           volumeMounts: [{name: stub, mountPath: /stub}, {name: tls, mountPath: /tls}]
@@ -68,7 +68,7 @@ spec:
         - name: idp
           image: __STUB_IMAGE__
           imagePullPolicy: IfNotPresent
-          command: ["python3", "-u", "/stub/stub.py", "idp"]
+          command: ["python3", "-u", "/stub/server.py", "idp"]
           env:
             - {name: IDP_ISSUER, value: "https://idp.bank-ext.svc.cluster.local/adfs"}
             - {name: IDP_CLIENT_ID, value: "vexa-terminal"}
@@ -105,7 +105,7 @@ spec:
         - name: lb
           image: __STUB_IMAGE__
           imagePullPolicy: IfNotPresent
-          command: ["python3", "-u", "/stub/stub.py", "lb"]
+          command: ["python3", "-u", "/stub/server.py", "lb"]
           env:
             - {name: LB_UPSTREAM, value: "http://vexa-terminal.vexa.svc.cluster.local:3000"}
           ports: [{containerPort: 8443}]

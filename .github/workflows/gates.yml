@@ -151,7 +151,7 @@ jobs:
           stack=true lite=true
           if [ "$GITHUB_EVENT_NAME" = pull_request ] && files="$(git diff --name-only HEAD^1 HEAD)"; then
             printf '%s\n' "$files" | grep -E '^(core|meetings|brain)/|^(package\.json|pnpm-lock\.yaml)$' \
-              | grep -qvE '^meetings/(clients/(dashboard|transcript-rendering|extension|python)|transcription/deploy|shared/deploy/(helm|storage|bank-profile|bin))/' \
+              | grep -qvE '^meetings/(clients/(dashboard|transcript-rendering|extension|python)|transcription/deploy|shared/deploy/(helm|storage|bin))/' \
               || stack=false
             printf '%s\n' "$files" | grep -qE '^(core/|brain/|meetings/(shared/deploy/lite|bot|clients/mcp|desktop|gateway|identity|meeting-api|runtime|shared/checks/eval|shared/contracts|transcription)/|(package\.json|pnpm-lock\.yaml)$)' \
               || lite=false

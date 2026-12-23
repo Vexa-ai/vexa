@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# meetings/shared/deploy/bank-profile/run.sh — the bank profile: Vexa installed and used the way a bank's cluster
+# meetings/shared/deploy/helm/tests/hardened-cluster/run.sh — the bank profile: Vexa installed and used the way a bank's cluster
 # allows, on a kind cluster of its own. bank-ready = this run green on the exact release sha.
 #
 #   run.sh all              up → for each database variant (a, b): db → install → check → journey
@@ -27,7 +27,7 @@
 # =============================================================================
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(cd "$HERE/../../../.." && pwd)"
+ROOT="$(cd "$HERE/../../../../../.." && pwd)"
 CHART="$ROOT/meetings/shared/deploy/helm/charts/vexa"
 CLUSTER="${BANK_CLUSTER:-bank-profile}"
 NET="$CLUSTER"
@@ -131,7 +131,7 @@ YAML
   python3 -c 'import sys,yaml; print("---\n".join(yaml.safe_dump(d) for d in yaml.safe_load_all(open(sys.argv[1])) if d and d["kind"]=="Namespace"))' \
     "$WORK/platform.yaml" | k apply -f - >/dev/null
   for ns in bank-platform bank-ext bank-users; do
-    k -n "$ns" create configmap bank-stub --from-file="$HERE/stub/stub.py" --from-file="$HERE/stub/journey.py" \
+    k -n "$ns" create configmap bank-stub --from-file="$HERE/stub/server.py" --from-file="$HERE/stub/journey.py" \
       --dry-run=client -o yaml | k apply -f - >/dev/null
     k -n "$ns" create configmap corp-root-ca --from-file=ca.crt="$WORK/ca.crt" --dry-run=client -o yaml | k apply -f - >/dev/null
   done
@@ -146,7 +146,7 @@ YAML
     --from-literal=AWS_SECRET_ACCESS_KEY="$(secret s3-key)" --dry-run=client -o yaml | k apply -f - >/dev/null
   k apply -f "$WORK/platform.yaml" >/dev/null
   sed -e "s|__STUB_IMAGE__|$STUB_IMAGE|g" -e "s|__PG_IMAGE__|$PG_IMAGE|g" -e "s|__USER_EMAIL__|$USER_EMAIL|g" \
-    "$HERE/manifests/bank-ext.yaml" | k apply -f - >/dev/null
+    "$HERE/manifests/outside-services.yaml" | k apply -f - >/dev/null
   k -n bank-ext apply -f "$ROOT/meetings/shared/deploy/helm/tests/s3-fixture.yaml" >/dev/null
   sed -e 's/s3-fixture-bucket/s3-sessions-bucket/g' -e 's/--bucket vexa-recordings/--bucket vexa-sessions/' \
     "$ROOT/meetings/shared/deploy/helm/tests/s3-fixture.yaml" | python3 -c 'import sys,yaml; print(yaml.safe_dump([d for d in yaml.safe_load_all(sys.stdin) if d and d["kind"]=="Job"][0]))' \
@@ -196,9 +196,9 @@ for d in yaml.safe_load_all(sys.stdin):
 print(",".join(sorted(names)))'
 }
 
-bank_values() { # values-bank.yaml with this cluster's API server address filled in
+bank_values() { # values.yaml with this cluster's API server address filled in
   local apiserver; apiserver="$(cat "$WORK/apiserver" 2>/dev/null || echo 127.0.0.1)"
-  sed "s|__APISERVER__|$apiserver|" "$HERE/values-bank.yaml" > "$WORK/values-bank.yaml"
+  sed "s|__APISERVER__|$apiserver|" "$HERE/values.yaml" > "$WORK/values-bank.yaml"
   echo "$WORK/values-bank.yaml"
 }
 

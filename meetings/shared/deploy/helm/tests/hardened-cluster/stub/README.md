@@ -1,6 +1,6 @@
-# meetings/shared/deploy/bank-profile/stub — the bank's services, and the person, in stdlib Python
+# meetings/shared/deploy/helm/tests/hardened-cluster/stub — the bank's services, and the person, in stdlib Python
 
-- `stub.py <mode>` — `model` (OpenAI-compatible `chat/completions` with tool calling and SSE),
+- `server.py <mode>` — `model` (OpenAI-compatible `chat/completions` with tool calling and SSE),
   `stt` (an audio/transcriptions endpoint), `idp` (OIDC with RS256 ID tokens that carry no
   `email_verified`, PKCE checked), `scc` (an admission webhook doing what OpenShift's
   `restricted-v2` SCC does). Each serves TLS from a certificate the profile's corporate CA issued.

@@ -1,4 +1,4 @@
-# meetings/shared/deploy/bank-profile — the restricted reference environment (the release's bank-ready leg)
+# meetings/shared/deploy/helm/tests/hardened-cluster — the restricted reference environment (the release's bank-ready leg)
 
 **Concern:** prove that Vexa installs and works where a bank's platform allows only what a bank
 allows. It is an operator-run release gate: **bank-ready = `run.sh all` green on the exact release
@@ -10,14 +10,14 @@ reach from any Vexa Pod.
 | # | Constraint | How it is enforced here |
 |---|---|---|
 | 1 | The app's database user is not a superuser | The bank's own Postgres 16 (`bank-db`). Variant **a**: `vexa` has `CREATEROLE` only. Variant **b**: the DB team pre-creates `vexa_agent_sessions` and `vexa_crm`; `vexa` holds no role privilege. Both run the schema Jobs. |
-| 2 | Non-root under a restricted policy, like OpenShift `restricted-v2` | Pod Security Admission `restricted` (enforce) on the namespace, plus a mutating webhook (`stub.py scc`) that does what restricted-v2 does: refuses privileged, host namespaces, hostPath, added capabilities, a uid outside the namespace's random range and any seccomp but `RuntimeDefault`; then injects that uid, `runAsNonRoot`, no escalation, `drop: [ALL]`, `RuntimeDefault` and `fsGroup`. Containers the chart renders read-only get a read-only root filesystem. The chart runs with `values-openshift.yaml` (`deliver: false`). |
-| 3 | No egress except declared endpoints | Calico (kindnet enforces no NetworkPolicy). A platform `default-deny` egress in the namespace, and the chart's own policies with every public address excepted (`values-bank.yaml`): DNS, the release's own Pods, the bank's services and the API server (runtime) only. |
+| 2 | Non-root under a restricted policy, like OpenShift `restricted-v2` | Pod Security Admission `restricted` (enforce) on the namespace, plus a mutating webhook (`server.py scc`) that does what restricted-v2 does: refuses privileged, host namespaces, hostPath, added capabilities, a uid outside the namespace's random range and any seccomp but `RuntimeDefault`; then injects that uid, `runAsNonRoot`, no escalation, `drop: [ALL]`, `RuntimeDefault` and `fsGroup`. Containers the chart renders read-only get a read-only root filesystem. The chart runs with `values-openshift.yaml` (`deliver: false`). |
+| 3 | No egress except declared endpoints | Calico (kindnet enforces no NetworkPolicy). A platform `default-deny` egress in the namespace, and the chart's own policies with every public address excepted (`values.yaml`): DNS, the release's own Pods, the bank's services and the API server (runtime) only. |
 | 4 | A corporate CA | A self-signed CA, given as `global.extraCA`. The model, STT and IdP serve certificates it issued and nothing else. |
-| 5 | OIDC without `email_verified` | An ADFS-like IdP (`stub.py idp`) whose ID token has no `email_verified`; the terminal runs with `requireEmailVerified: "0"` and `signinMethods: oidc`. |
+| 5 | OIDC without `email_verified` | An ADFS-like IdP (`server.py idp`) whose ID token has no `email_verified`; the terminal runs with `requireEmailVerified: "0"` and `signinMethods: oidc`. |
 | 6 | No Anthropic endpoint | `models.runner: openai-agent` against an OpenAI-compatible model stub in the cluster; STT is a stub too. |
 
 The deployer is a ServiceAccount with exactly the Role in
-[Required permissions](../../../../shared/docs/docs/deployment-kubernetes.mdx) — nothing cluster-scoped.
+[Required permissions](../../../../../../shared/docs/docs/deployment-kubernetes.mdx) — nothing cluster-scoped.
 
 ## The journey (each a PASS/FAIL row in the report)
 
@@ -35,7 +35,7 @@ The deployer is a ServiceAccount with exactly the Role in
 
 ```bash
 docker build -f meetings/bot/Dockerfile.mock -t vexaai/mock-bot:$TAG .   # plus the release images at $TAG
-IMAGE_TAG=$TAG BANK_CLUSTER=bank-profile meetings/shared/deploy/bank-profile/run.sh all
+IMAGE_TAG=$TAG BANK_CLUSTER=bank-profile meetings/shared/deploy/helm/tests/hardened-cluster/run.sh all
 # or: make bank-profile IMAGE_TAG=$TAG
 ```
 
@@ -56,10 +56,10 @@ cluster and network.
 | File | Role |
 |---|---|
 | `run.sh` | the whole gate |
-| `values-bank.yaml` | the operator's values, layered after `values-openshift.yaml` |
+| `values.yaml` | the operator's values, layered after `values-openshift.yaml` |
 | `manifests/platform.yaml` | what the cluster admin sets up: namespaces, PSA labels, the restricted-v2 webhook, egress default-deny, the deployer |
-| `manifests/bank-ext.yaml` | the bank's services: model, STT, IdP, Postgres, and the workstation |
-| `stub/stub.py` | the model, STT, IdP and restricted-v2 stand-ins (stdlib Python, TLS) |
+| `manifests/outside-services.yaml` | the bank's services: model, STT, IdP, Postgres, and the workstation |
+| `stub/server.py` | the model, STT, IdP and restricted-v2 stand-ins (stdlib Python, TLS) |
 | `stub/journey.py` | the person's side of the journey, run from the workstation |
 
 ## What it does not enforce

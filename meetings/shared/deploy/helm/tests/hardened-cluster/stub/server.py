@@ -1,4 +1,4 @@
-"""The bank profile's stand-ins for what a bank runs beside Vexa: python3 stub.py <mode>.
+"""The bank profile's stand-ins for what a bank runs beside Vexa: python3 server.py <mode>.
 
   model  an OpenAI-compatible chat/completions endpoint (no Anthropic endpoint anywhere)
   stt    a speech-to-text endpoint (OpenAI audio/transcriptions shape)

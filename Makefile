@@ -31,8 +31,8 @@ bot:                 ## build the meeting bot from source → vexa/vexa-bot:dev 
 probe:               ## full-journey smoke probe (spawn→…→stop + log sweep) of a running install — see meetings/shared/deploy/$(SURFACE)/probe.sh
 	@./meetings/shared/deploy/$(SURFACE)/probe.sh
 
-bank-profile:        ## bank-ready gate: kind + Calico + PSA restricted/restricted-v2 + egress allowlist + corp CA + OIDC — see meetings/shared/deploy/bank-profile
-	@./meetings/shared/deploy/bank-profile/run.sh all
+bank-profile:        ## bank-ready gate: kind + Calico + PSA restricted/restricted-v2 + egress allowlist + corp CA + OIDC — see meetings/shared/deploy/helm/tests/hardened-cluster
+	@./meetings/shared/deploy/helm/tests/hardened-cluster/run.sh all
 
 login:               ## provision an authenticated-bot session — sign in once, persist it (docs: /authenticated-bots)
 	@pnpm --filter @vexa/remote-browser login
