@@ -8,6 +8,9 @@ metrics and its log lines.
 | `__init__.py` | makes the folder a package |
 | `caller_auth.py` | who may drive the Runtime, and the signature on the events it sends |
 | `config.v1.json` | the settings this service reads, each with its kind and its default |
-| `declared_settings.py` | this service's settings, declared in `config.v1.json` beside this file, and the shared check on them |
+| `declared_settings.py` | the shared check of the settings, applied to `config.v1.json` |
+| `health.py` | `/health`: the backend, the store and the scheduler |
 | `logs.py` | this service's log lines: the shared log (`vexa_shared.logs`) under the name `runtime` |
 | `metrics.py` | counts of workload starts, served at `GET /metrics` in Prometheus text format |
+| `schedules.py` | the schedule routes |
+| `workloads.py` | the workload routes: one HTTP answer for each failure |

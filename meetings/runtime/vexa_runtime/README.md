@@ -7,12 +7,12 @@ The Runtime: starts, watches and ends workloads (runtime.v1), and fires schedule
 |---|---|
 | `__init__.py` | the door: the names other folders use |
 | `__main__.py` | `python -m vexa_runtime`: reads the settings, chooses the backend and serves |
-| `app.py` | the routes, and the delivery of a workload's events to its `callbackUrl` |
+| `app.py` | every route on one screen, and what signs an outgoing event |
 | `backends/` | how a workload actually runs: a container, a Pod or a child process |
 | `ops/` | deploy hooks that run in the runtime image |
 | `profiles/` | what a kind of workload is given beyond its spec |
 | `scheduler/` | an HTTP call kept until it is due, then fired |
-| `service/` | the credential, the check of the settings, the metrics and the log lines |
+| `service/` | the handlers behind the routes, the credential, the check of the settings, the metrics and the log lines |
 | `spec/` | the caller's part of a workload: its shapes, its env, its mounts |
 | `version.py` | the version the service says it is |
 | `workload/` | a workload's life: its states, its record, its limits and its events |

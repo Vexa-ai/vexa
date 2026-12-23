@@ -5,5 +5,8 @@ settings, sizing, placement. All of it is data that every backend applies the sa
 
 | File | Why it exists |
 |---|---|
-| `__init__.py` | makes the folder a package |
-| `deployment.py` | what a profile is, this deployment's profiles, and their sizing from the runtime's settings |
+| `__init__.py` | the door: the names other folders use |
+| `deployment.py` | this deployment's profiles: the meeting bots and the agent worker |
+| `registry.py` | profile name → profile |
+| `runnable.py` | the data a backend applies to run one kind of workload |
+| `sizing.py` | CPU and memory for a profile, and for a meeting bot per platform, from the runtime's settings |

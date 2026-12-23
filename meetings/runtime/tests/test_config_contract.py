@@ -238,8 +238,8 @@ def test_an_unlimited_reclaim_wait_still_means_the_longest_one(monkeypatch):
     assert _reclaim_confirm_sec() == 120.0
 
 
-@pytest.mark.parametrize("word,adopts", [("", True), ("true", True), ("1", True), ("n", True), ("false", False),
-                                         ("0", False), ("no", False), ("off", False)])
+@pytest.mark.parametrize("word,adopts", [("", True), ("true", True), ("1", True), ("n", True), ("N", True), ("false", False),
+                                         ("False", False), ("0", False), ("no", False), ("NO", False), ("off", False)])
 def test_the_adoption_switch_keeps_the_meaning_of_every_word(monkeypatch, word, adopts):
     from vexa_runtime.backends.k8s.backend import adopt_unlabelled
     monkeypatch.setenv("RUNTIME_K8S_ADOPT_UNLABELLED", word)
