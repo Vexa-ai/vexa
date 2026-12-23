@@ -63,6 +63,7 @@ export { DEFAULT_JOIN_POLICY, normalizeJoinPolicy, setJoinPolicy, joinPolicy };
  * Bump it when an export the bot uses changes shape or goes away, or when an older bundle would take
  * joining behaviour away that this image has.
  * 3: Vexa 1.0. The bots before it carry 1 or 2; a bundle made for either is refused, and the bot runs its own.
+ * An older bundle can also start a display server when admission is delayed.
  */
 export const JOIN_API_VERSION = 3;
 /** Set by the bundle build (esbuild define); "baked" when this module is the one inside the image. */

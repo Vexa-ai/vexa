@@ -20,7 +20,7 @@
  *
  * Pure: no browser, no redis, no network. The STT round-trip is injected.
  */
-import type { TranscriptionResult } from '@vexa/transcribe-whisper';
+import type { TranscribeOptions, TranscriptionResult } from '@vexa/transcribe-whisper';
 import { modeOf, settingProblem, type Act, type LanguageSetting } from '../config/index.js';
 
 /** What the speech-to-text service does with the audio. */
@@ -172,10 +172,13 @@ export function detectedCode(language: unknown): string {
 }
 
 /** The STT round-trip as the transcription client exposes it. */
-export type SttCall = (pcm: Float32Array, language?: string, prompt?: string, task?: SttTask) => Promise<TranscriptionResult>;
+export type SttCall = (pcm: Float32Array, language?: string, prompt?: string, opts?: TranscribeOptions) => Promise<TranscriptionResult>;
+
+/** What the lane says about one request: the speaker's language once settled, and how its answer is judged. */
+export interface LaneHint extends Pick<TranscribeOptions, 'quietVoiceOnly'> { language?: string }
 
 export interface LanguageAwareTranscribe {
-  (pcm: Float32Array, prompt?: string, hint?: { language?: string }): Promise<TranscriptionResult>;
+  (pcm: Float32Array, prompt?: string, hint?: LaneHint): Promise<TranscriptionResult>;
   /** How many calls were re-run pinned because the detection fell outside the list. */
   readonly fallbacks: number;
 }
@@ -185,25 +188,28 @@ export interface LanguageAwareTranscribe {
  * stands when each call starts.
  */
 export function languageAwareTranscribe(
-  stt: SttCall,
+  call: SttCall,
   control: LanguageControl,
   log: (line: string) => void = (line) => console.log(line),
 ): LanguageAwareTranscribe {
   let fallbacks = 0;
-  const transcribe = async (pcm: Float32Array, prompt?: string, hint?: { language?: string }): Promise<TranscriptionResult> => {
-    const setting = control.get();
+  const transcribe = async (pcm: Float32Array, prompt?: string, hint?: LaneHint): Promise<TranscriptionResult> => {
+    // Whichever language a request goes out with, a quiet voice's answer is judged as one.
     const task = control.task();
+    const stt = (audio: Float32Array, language?: string, context?: string) =>
+      call(audio, language, context, hint?.quietVoiceOnly ? { task, quietVoiceOnly: true } : { task });
+    const setting = control.get();
     const pinned = pinnedLanguage(setting);
     // Auto: the lane's per-speaker pin (detected with agreement) replaces per-window re-detection.
-    if (pinned || modeOf(setting) === 'auto') return stt(pcm, pinned ?? hint?.language, prompt, task);
-    if (hint?.language && setting.allowedLanguages.includes(hint.language)) return stt(pcm, hint.language, prompt, task);
-    const result = await stt(pcm, undefined, prompt, task);
+    if (pinned || modeOf(setting) === 'auto') return stt(pcm, pinned ?? hint?.language, prompt);
+    if (hint?.language && setting.allowedLanguages.includes(hint.language)) return stt(pcm, hint.language, prompt);
+    const result = await stt(pcm, undefined, prompt);
     const detected = detectedCode(result.language);
     if (setting.allowedLanguages.includes(detected)) return result;
     const fallback = fallbackLanguage(setting)!;
     fallbacks++;
     log(`[bot] transcription language: detected ${detected ? `"${detected}"` : 'nothing'} outside [${setting.allowedLanguages.join(',')}] → re-run pinned to ${fallback} (fallback #${fallbacks})`);
-    return stt(pcm, fallback, prompt, task);
+    return stt(pcm, fallback, prompt);
   };
   Object.defineProperty(transcribe, 'fallbacks', { get: () => fallbacks, enumerable: true });
   return transcribe as LanguageAwareTranscribe;
