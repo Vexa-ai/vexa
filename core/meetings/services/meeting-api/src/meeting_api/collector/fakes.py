@@ -856,20 +856,25 @@ class InMemoryTranscriptStore:
             data["calendar_managed"] = bool(updates["calendar_managed"])
         return self._planned_row(meeting_id)
 
-    async def delete_planned_meeting(self, user_id, meeting_id):
+    async def account_meetings(self, user_id):
+        return [{"id": mid, "status": m["status"], "platform": m["platform"],
+                 "native_meeting_id": m["native_meeting_id"]}
+                for mid, m in sorted(self._meetings.items()) if m.get("user_id") == user_id]
+
+    async def delete_planned_meeting(self, user_id, meeting_id, *, account=False):
         m = self._meetings.get(meeting_id)
-        if m is None or not share_access.owns(m["user_id"], m.get("data"), user_id):
+        if m is None or not share_access.deletable(m["user_id"], m.get("data"), user_id, account):
             return None
         if m["status"] not in ("idle", "scheduled"):
             return False
         del self._meetings[meeting_id]
         return True
 
-    async def prepare_completed_artifact_deletion(self, user_id, meeting_id):
+    async def prepare_completed_artifact_deletion(self, user_id, meeting_id, *, account=False):
         from datetime import datetime, timezone
 
         m = self._meetings.get(meeting_id)
-        if m is None or not share_access.owns(m["user_id"], m.get("data"), user_id):
+        if m is None or not share_access.deletable(m["user_id"], m.get("data"), user_id, account):
             return None
         if m["status"] not in ("completed", "failed"):
             return {"error": "conflict"}
@@ -908,11 +913,11 @@ class InMemoryTranscriptStore:
         return bool(m is not None and share_access.owns(m["user_id"], m.get("data"), user_id)
                     and (m.get("data") or {}).get(DELETE_WHEN_ENDED_FIELD))
 
-    async def finalize_completed_artifact_deletion(self, user_id, meeting_id):
+    async def finalize_completed_artifact_deletion(self, user_id, meeting_id, *, account=False):
         from datetime import datetime, timezone
 
         m = self._meetings.get(meeting_id)
-        if m is None or not share_access.owns(m["user_id"], m.get("data"), user_id):
+        if m is None or not share_access.deletable(m["user_id"], m.get("data"), user_id, account):
             return None
         if m["status"] not in ("completed", "failed"):
             return False

@@ -480,6 +480,13 @@ def create_app(
     _deferred_delete.append(collector_router.complete_deferred_delete)
     app.include_router(collector_router)
 
+    # --- account delete: identity has this service erase what it stores for the person, first ---
+    from .account_erase import build_router as _build_account_erase_router
+
+    app.include_router(_build_account_erase_router(
+        transcript_store, storage, erase_meeting=collector_router.erase_meeting,
+        meeting_stopper=stop_router.stop_meeting, internal_secret=internal_secret or ""))
+
     # --- recordings: chunk upload + finalize → meeting.data JSONB (recording.v1) ---
     if recording_repo is None:
         recording_repo = _recordings_fakes().InMemoryRecordingRepo()

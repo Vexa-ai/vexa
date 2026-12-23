@@ -198,6 +198,7 @@ NO_ROW = {
     ("WS", "/voice-notes/{native_meeting_id}/stream"): "takes audio in",
     ("POST", "/voice-notes/recorder"): "a fixed instruction to open the recorder",
     ("POST", "/internal/recordings/upload"): _DOOR,
+    ("POST", "/internal/users/{user_id}/erase"): "account delete, for identity: a count, no meeting content",
     ("POST", "/internal/join-evidence/screenshot"): _DOOR,
     ("PUT", "/internal/browser-session/{session_uid}"): _DOOR,
     ("POST", "/bots/internal/callback/lifecycle"): _DOOR,

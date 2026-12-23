@@ -1030,13 +1030,14 @@ def build_router(
                       span="meetings.delete", user_id=user_id, meeting_id=str(meeting_id),
                       fields={"error_type": type(e).__name__})
 
-    async def _apply_meeting_delete(user_id: int, meeting_id: int, *, may_defer: bool = True) -> dict:
+    async def _apply_meeting_delete(user_id: int, meeting_id: int, *, may_defer: bool = True,
+                                    account: bool = False) -> dict:
         before = await _owned_row(user_id, meeting_id)
-        result = await store.delete_planned_meeting(user_id, meeting_id)
+        result = await store.delete_planned_meeting(user_id, meeting_id, account=account)
         if result is None:
             raise HTTPException(status_code=404, detail="Meeting not found")
         if result is False:
-            plan = await store.prepare_completed_artifact_deletion(user_id, meeting_id)
+            plan = await store.prepare_completed_artifact_deletion(user_id, meeting_id, account=account)
             if plan is None:
                 raise HTTPException(status_code=404, detail="Meeting not found")
             # VEXA_MEETING_DELETE_LIVE: `refuse` (default) keeps the 0.12 answer, 409 while the
@@ -1046,7 +1047,7 @@ def build_router(
                 deferred = await _delete_when_ended(user_id, meeting_id)
                 if deferred is not None:
                     return deferred
-                plan = await store.prepare_completed_artifact_deletion(user_id, meeting_id)
+                plan = await store.prepare_completed_artifact_deletion(user_id, meeting_id, account=account)
                 if plan is None:
                     raise HTTPException(status_code=404, detail="Meeting not found")
             if plan.get("error") == "conflict":
@@ -1068,7 +1069,7 @@ def build_router(
                 raise HTTPException(status_code=503, detail="Fixture storage deletion unavailable")
             deleted_objects += len(await fixture_object_deleter(user_id, meeting_id))
 
-            finalized = await store.finalize_completed_artifact_deletion(user_id, meeting_id)
+            finalized = await store.finalize_completed_artifact_deletion(user_id, meeting_id, account=account)
             if finalized is None:
                 raise HTTPException(status_code=404, detail="Meeting not found")
             if finalized is False:
@@ -2110,6 +2111,7 @@ def build_router(
             return None
         return await _apply_meeting_delete(user_id, meeting_id, may_defer=False)
 
+    router.erase_meeting = _apply_meeting_delete
     router.complete_deferred_delete = complete_deferred_delete   # type: ignore[attr-defined]
     return router
 

@@ -395,6 +395,8 @@ services:
       - VEXA_ADMIN_ACCOUNT=${VEXA_ADMIN_ACCOUNT:-}
       # the default org's CRM organisation (MIGRATION-0008): the same value crm-api runs as
       - CRM_ORG_ID=${CRM_ORG_ID:-}
+      # account delete erases the person's meetings and recording files through meeting-api's door
+      - MEETING_API_URL=http://meeting-api:8080
       # account delete erases a person's own CRM (an individual's org of one) through the CRM's door
       - CRM_API_URL=${CRM_API_URL:-}
       # ── the publish edge (config.v1 class `publish-edge`) ──────────────────────────────────

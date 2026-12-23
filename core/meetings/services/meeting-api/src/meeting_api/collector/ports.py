@@ -476,14 +476,22 @@ class TranscriptStore(Protocol):
         row (→ 404). Never returns a conflict: there is no state in which annotating is refused."""
         ...
 
-    async def delete_planned_meeting(self, user_id: int, meeting_id: int) -> Optional[bool]:
+    async def account_meetings(self, user_id: int) -> list[dict]:
+        """``{id, status, platform, native_meeting_id}`` of EVERY meeting keyed to this account, a room's
+        included: what deleting the account erases. The three deletion methods below reach the same rows
+        with ``account=True``; without it they stay owner-scoped."""
+        ...
+
+    async def delete_planned_meeting(
+        self, user_id: int, meeting_id: int, *, account: bool = False
+    ) -> Optional[bool]:
         """OWNER-scoped delete of a PLANNED (``idle``/``scheduled``) row. Returns ``True`` on
         delete, ``None`` when the user owns no such row (→ 404), ``False`` when the row is
         FSM-owned (→ 409). An FSM row is never deletable from here."""
         ...
 
     async def prepare_completed_artifact_deletion(
-        self, user_id: int, meeting_id: int
+        self, user_id: int, meeting_id: int, *, account: bool = False
     ) -> Optional[dict]:
         """OWNER-scoped snapshot for a completed/failed meeting's artifact erasure.
 
@@ -506,7 +514,7 @@ class TranscriptStore(Protocol):
         ...
 
     async def finalize_completed_artifact_deletion(
-        self, user_id: int, meeting_id: int
+        self, user_id: int, meeting_id: int, *, account: bool = False
     ) -> Optional[bool]:
         """After object deletion succeeds, erase transcript rows and recording metadata atomically.
 

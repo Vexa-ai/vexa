@@ -52,7 +52,7 @@ fi
 # must stay green, the env ref is optional:true).
 need 1 'key: CLAUDE_CODE_OAUTH_TOKEN' "agent-api CLAUDE_CODE_OAUTH_TOKEN secret ref"
 need 1 'key: ANTHROPIC_AUTH_TOKEN'    "ANTHROPIC_AUTH_TOKEN secret ref (agent-api only: no worker holds it, H5/W1)"
-need 2 'name: MEETING_API_URL' "MEETING_API_URL set on gateway AND meeting-api"
+need 3 'name: MEETING_API_URL' "MEETING_API_URL set on gateway, admin-api AND meeting-api"
 # A terminating meeting-api must stay alive until EndpointSlice/kube-proxy stops routing its IP.
 # Without this drain, deleting co-located replicas produces immediate connection refusals even
 # while another replica remains Ready.

@@ -113,6 +113,26 @@ curl "$ADMIN/admin/users/1/tokens" -H "X-Admin-API-Key: $ADMIN_TOKEN"
 — the `terminal-login`-named entries are login sessions (capped, not unbounded), while any
 differently-named entries are self-serve keys the user minted and are never pruned by login.
 
+### Delete an account
+
+```bash
+curl -X DELETE "$ADMIN/admin/users/1" -H "X-Admin-API-Key: $ADMIN_TOKEN"
+```
+
+`204` means the account is gone, with its meetings, transcripts, recordings and keys. The meetings service
+erases the recording files first and confirms; only then are the rows deleted. It cannot be undone, and
+copies in your own backups expire by your backup policy.
+
+| Answer | What it means |
+|---|---|
+| `409` | A bot of this person is in a meeting. Nothing was deleted: stop the bot and call again. With `VEXA_MEETING_DELETE_LIVE=stop` on meeting-api the bot is asked to leave, and you call again once it has. |
+| `502` | The meetings service (or the CRM, if you run it) did not confirm. The account stays. Some files may already be erased; calling again finishes the rest. |
+
+admin-api finds the meetings service at `MEETING_API_URL`, which compose, Helm and Lite set. If you run
+admin-api without it, the rows are deleted but the recording files stay in your object store, and each
+delete logs a warning that says so. Signed-in bot accounts are kept by the secret store: remove them first
+with `DELETE /bot-accounts/{id}`.
+
 ## Who may sign in to the terminal
 
 The terminal's sign-in doors — the emailed link, Google, Microsoft and your own OIDC provider — each end by creating an

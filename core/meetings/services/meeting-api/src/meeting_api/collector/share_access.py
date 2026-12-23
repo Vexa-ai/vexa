@@ -42,6 +42,12 @@ def owns(row_user_id, data, user_id) -> bool:
     return row_user_id == user_id and not (isinstance(data, dict) and data.get(ROOM_PRINCIPAL))
 
 
+def deletable(row_user_id, data, user_id, account: bool = False) -> bool:
+    """May this delete reach the row? A person deletes what they own; deleting their ACCOUNT takes every
+    meeting keyed to it, a room's included (``adapters._deletable`` is the same rule in SQL)."""
+    return row_user_id == user_id if account else owns(row_user_id, data, user_id)
+
+
 #: How a caller reads a meeting: its personal owner, a person it was shared with (a redeemed grant,
 #: ``transcript_viewers``), or a member of the workspace it is bound to. The finished-transcript rule
 #: (``adapters.get_transcript_by_id``: a · c · b) is the listening rule too:

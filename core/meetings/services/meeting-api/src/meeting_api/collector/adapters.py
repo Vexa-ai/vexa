@@ -59,6 +59,11 @@ def _owned(Meeting, user_id):
     return and_(Meeting.user_id == user_id, Meeting.data[share_access.ROOM_PRINCIPAL].astext.is_(None))
 
 
+def _deletable(Meeting, user_id, account: bool):
+    """The SQL of ``share_access.deletable``."""
+    return Meeting.user_id == user_id if account else _owned(Meeting, user_id)
+
+
 def _sha(s: str) -> str:
     return hashlib.sha256(s.encode()).hexdigest()
 
@@ -1870,14 +1875,26 @@ class SqlAlchemyTranscriptStore:
             await db.refresh(meeting)
             return self._planned_row(meeting)
 
-    async def delete_planned_meeting(self, user_id, meeting_id) -> "Optional[bool]":
+    async def account_meetings(self, user_id):
+        from sqlalchemy import select
+
+        from .models import Meeting
+
+        async with self._session_factory() as db:
+            rows = (await db.execute(
+                select(Meeting.id, Meeting.status, Meeting.platform, Meeting.platform_specific_id)
+                .where(Meeting.user_id == user_id).order_by(Meeting.id))).all()
+        return [{"id": r.id, "status": r.status, "platform": r.platform,
+                 "native_meeting_id": r.platform_specific_id} for r in rows]
+
+    async def delete_planned_meeting(self, user_id, meeting_id, *, account=False) -> "Optional[bool]":
         from sqlalchemy import select
 
         from .models import Meeting
 
         async with self._session_factory() as db:
             meeting = (await db.execute(
-                select(Meeting).where(Meeting.id == meeting_id, _owned(Meeting, user_id))
+                select(Meeting).where(Meeting.id == meeting_id, _deletable(Meeting, user_id, account))
                 .with_for_update()
             )).scalars().first()
             if meeting is None:
@@ -1888,7 +1905,7 @@ class SqlAlchemyTranscriptStore:
             await db.commit()
             return True
 
-    async def prepare_completed_artifact_deletion(self, user_id, meeting_id) -> "Optional[dict]":
+    async def prepare_completed_artifact_deletion(self, user_id, meeting_id, *, account=False) -> "Optional[dict]":
         from datetime import datetime, timezone
 
         from sqlalchemy import select
@@ -1898,7 +1915,7 @@ class SqlAlchemyTranscriptStore:
 
         async with self._session_factory() as db:
             meeting = (await db.execute(
-                select(Meeting).where(Meeting.id == meeting_id, _owned(Meeting, user_id))
+                select(Meeting).where(Meeting.id == meeting_id, _deletable(Meeting, user_id, account))
                 .with_for_update()
             )).scalars().first()
             if meeting is None:
@@ -1962,7 +1979,7 @@ class SqlAlchemyTranscriptStore:
             )).scalars().first()
             return bool(isinstance(data, dict) and data.get(DELETE_WHEN_ENDED_FIELD))
 
-    async def finalize_completed_artifact_deletion(self, user_id, meeting_id) -> "Optional[bool]":
+    async def finalize_completed_artifact_deletion(self, user_id, meeting_id, *, account=False) -> "Optional[bool]":
         from datetime import datetime, timezone
 
         from sqlalchemy import delete, select
@@ -1972,7 +1989,7 @@ class SqlAlchemyTranscriptStore:
 
         async with self._session_factory() as db:
             meeting = (await db.execute(
-                select(Meeting).where(Meeting.id == meeting_id, _owned(Meeting, user_id))
+                select(Meeting).where(Meeting.id == meeting_id, _deletable(Meeting, user_id, account))
                 .with_for_update()
             )).scalars().first()
             if meeting is None:
