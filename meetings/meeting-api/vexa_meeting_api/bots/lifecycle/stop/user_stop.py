@@ -19,8 +19,9 @@ is a port (``LeaveCommandPublisher``) so the eval drives it with fakeredis / an 
 from __future__ import annotations
 
 import json
-from typing import Any, Optional, Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
+from vexa_meeting_api.bots.commands.channel import bot_command_channel
 from vexa_meeting_api.bots.lifecycle.machine import (
     USER_STOP_REASON,
     BotStatus,
@@ -40,9 +41,8 @@ __all__ = [
 ]
 
 
-def leave_command_channel(meeting_id: Any) -> str:
-    """The redis pub/sub channel the bot listens on for commands (parent's exact key)."""
-    return f"bot_commands:meeting:{meeting_id}"
+#: The name other folders import from here.
+leave_command_channel = bot_command_channel
 
 
 def leave_command_payload(meeting_id: Any) -> dict:

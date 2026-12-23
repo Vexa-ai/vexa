@@ -34,37 +34,22 @@ from vexa_meeting_api.bots.lifecycle.meet_respawn import decision as meet_respaw
 import asyncio
 import json
 from datetime import datetime, timezone
-from typing import Any, Optional, Protocol, runtime_checkable
+from typing import Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 
+from vexa_meeting_api.bots.commands import (
+    SUPPORTED_PLATFORMS,
+    CommandPublisher,
+    InMemoryCommandPublisher,  # noqa: F401  other folders import it from here
+    active_rows,
+)
 from vexa_meeting_api.bots.spawn.ports import STOP_REQUESTED_AT, WORKLOAD_LEFT, MeetingRepo, WorkloadUnknown, quiet_since
 from vexa_meeting_api.doors.inbound.regime import live_bot_guard
 from vexa_meeting_api.doors.outbound.runtime_fault import for_log
 from vexa_meeting_api.meeting.tables import REQUESTED_STALE_S
 from vexa_meeting_api.meeting.tables.statuses import PRE_ACTIVE_STATUSES
 from vexa_meeting_api.bots.lifecycle.stop.user_stop import leave_command_channel, leave_command_payload
-
-
-@runtime_checkable
-class CommandPublisher(Protocol):
-    """The redis pub/sub side of the stop path — ``redis_client.publish(channel, message)``.
-
-    ``redis.asyncio``'s client satisfies this directly; an in-memory capture satisfies it in tests."""
-
-    async def publish(self, channel: str, message: str) -> Any:
-        ...
-
-
-class InMemoryCommandPublisher:
-    """Default capture publisher (the app-factory fake / tests)."""
-
-    def __init__(self) -> None:
-        self.published: list[tuple[str, str]] = []
-
-    async def publish(self, channel: str, message: str) -> Any:
-        self.published.append((channel, message))
-        return 0
 
 
 def _resolve_user_id(x_user_id: Optional[str]) -> int:
@@ -104,11 +89,9 @@ _TERMINAL_STATUSES = frozenset({"completed", "failed"})
 # runs, so the calendar never re-arms the occurrence.
 _CANCELLED_REASON = "stopped"
 
-# The sealed api.v1 `Platform` enum — the DELETE path param is typed as this enum in the contract, so an
-# unsupported platform is a VALIDATION error (422), not a missing-resource (404). Mirrors the POST /bots
-# platform guard (A1/A3): reject a non-enum platform up front, BEFORE the find_active lookup (which would
-# otherwise miss and 404 — drifting from the contract a client must code against).
-_SUPPORTED_PLATFORMS = frozenset({"google_meet", "zoom", "teams", "jitsi", "browser_session", "voice_note", "vexa_call"})
+# The names other folders import from here.
+_SUPPORTED_PLATFORMS = SUPPORTED_PLATFORMS
+_active_rows = active_rows
 
 
 #: Teardowns started outside a request's BackgroundTasks, held until done (a bare task can be collected).
@@ -317,20 +300,6 @@ async def _already_stopped(repo, user_id: int, platform: str, native_meeting_id:
         "also_stopped": [],
         "cancelled": [],
     }
-
-
-async def _active_rows(repo, user_id: int, platform: str, native_meeting_id: str) -> list:
-    """Every non-terminal row for the room, newest first — via ``find_active_rows`` when the repo
-    offers it, else the single-row ``find_active`` it supersedes.
-
-    The fallback is not decoration: ``MeetingRepo`` is a Protocol with several implementations, and
-    a stop that raised AttributeError against an older one would be a worse failure than a stop that
-    covers one row. Where the port is present the eviction is complete."""
-    lister = getattr(repo, "find_active_rows", None)
-    if lister is not None:
-        return list(await lister(user_id, platform, native_meeting_id) or ())
-    single = await repo.find_active(user_id, platform, native_meeting_id)
-    return [single] if single else []
 
 
 #: Between tries to delete a workload whose row ends once it is gone.
