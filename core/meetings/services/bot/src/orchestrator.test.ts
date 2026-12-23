@@ -227,6 +227,37 @@ async function main(): Promise<void> {
     check('pipeline-fail: events conform', allConform(lc.events));
   }
 
+  // ── the meeting page crashes while active → failed(active, join_failure), not a quiet left_alone ──
+  {
+    const lc = recordingSink();
+    const pipe = noopPipeline();
+    let left = 0;
+    const o = createOrchestrator(inv(), {
+      lifecycle: lc, join: { ...mockJoin('admitted'), async leave() { left++; } }, pipeline: pipe, acts: noopActs(), aloneness: noopAloneness(),
+    });
+    o.crash('too early');
+    const runP = o.run();
+    setTimeout(() => { o.crash('the meeting page crashed'); o.stop('stopped'); }, 5);
+    const res = await runP;
+    const t = last(lc.events);
+    check('crash: failed(active, join_failure) with the cause, exit 1',
+      res.exitCode === 1 && t.status === 'failed' && t.failure_stage === 'active' && t.completion_reason === 'join_failure'
+        && t.reason === 'the meeting page crashed', JSON.stringify(t));
+    check('crash: no Leave is pressed on a dead page', left === 0);
+    check('crash: events conform', allConform(lc.events));
+  }
+  {
+    const lc = recordingSink();
+    const o = createOrchestrator(inv(), {
+      lifecycle: lc, join: { ...mockJoin('admitted'), async leave() { o.crash('closing'); } }, pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness(),
+    });
+    const runP = o.run();
+    setTimeout(() => o.stop('stopped'), 5);
+    const res = await runP;
+    check('crash: a page that dies during the teardown does not turn a completed meeting into a failure',
+      res.status === 'completed' && last(lc.events).completion_reason === 'stopped', JSON.stringify(last(lc.events)));
+  }
+
   // ── host removal while active → completed(evicted) ──
   {
     const lc = recordingSink();
