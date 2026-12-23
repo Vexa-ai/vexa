@@ -289,21 +289,53 @@ def test_admission_reads_the_env_and_the_settings_lists_together(make_client, mo
     assert _ask(c, "bob@example.com").json() == {"admitted": False, "why": "not-allowed"}
 
 
-def test_the_admin_key_gets_the_same_decision_and_whether_a_list_is_set(make_client, monkeypatch):
-    ask = lambda c, email, key=ADMIN: c.post(  # noqa: E731
-        "/admin/signin-admission", headers={"X-Admin-API-Key": key}, json={"email": email})
-    c = make_client(FakeDB(users={"member@example.com"}))
-    assert ask(c, "member@example.com").json() == {
-        "admitted": True, "why": "existing-user", "list_set": False}
-    assert ask(c, "bob@example.com").json() == {
-        "admitted": False, "why": "not-allowed", "list_set": False}
-    assert ask(c, "bob@example.com", key="wrong").status_code in (401, 403)
-    stored = make_client(FakeDB(signin_allow="alice@example.com"))
-    assert ask(stored, "alice@example.com").json() == {
-        "admitted": True, "why": "allow-list", "list_set": True}
+def _new_account(client, email, key=ADMIN):
+    return client.post("/admin/signin-admission", headers={"X-Admin-API-Key": key}, json={"email": email})
+
+
+def test_a_new_account_is_answered_yes_or_no_by_the_list(make_client, monkeypatch):
     monkeypatch.setenv("VEXA_SIGNIN_ALLOW", "@bank.example")
-    assert ask(c, "anna@bank.example").json() == {"admitted": True, "why": "allow-list", "list_set": True}
-    assert ask(c, "bob@example.com").json() == {"admitted": False, "why": "not-allowed", "list_set": True}
+    c = make_client(FakeDB(signin_allow="alice@example.com"))
+    for listed in ("anna@bank.example", "alice@example.com"):
+        assert _new_account(c, listed).json() == {"admitted": True, "list_set": True}
+    assert _new_account(c, "bob@example.com").json() == {"admitted": False, "list_set": True}
+
+
+def test_the_new_account_answer_tells_neither_the_list_nor_whether_an_account_exists(make_client, monkeypatch):
+    c = make_client(FakeDB(users={"member@example.com"}, admins={"boss@example.com"}))
+    for allow in ("", "listed-entry@bank.example"):
+        monkeypatch.setenv("VEXA_SIGNIN_ALLOW", allow)
+        answers = [_new_account(c, e) for e in
+                   ("member@example.com", "boss@example.com", "stranger@example.com")]
+        assert len({a.text for a in answers}) == 1
+        assert set(answers[0].json()) == {"admitted", "list_set"}
+
+
+def test_without_a_list_the_new_account_answer_says_so(make_client):
+    """The dashboard then goes by its own ALLOW_REGISTRATIONS, as an installation without a list always did."""
+    assert _new_account(make_client(FakeDB()), "bob@example.com").json() == {
+        "admitted": False, "list_set": False}
+
+
+def test_asking_about_a_new_account_writes_nothing(make_client, monkeypatch):
+    monkeypatch.setenv("VEXA_SIGNIN_ALLOW", "@bank.example")
+    db = FakeDB(users={"member@example.com"})
+
+    def written(*_a, **_k):
+        raise AssertionError("the question wrote to the database")
+
+    for verb in ("add", "add_all", "delete", "flush", "commit", "merge"):
+        monkeypatch.setattr(db, verb, written, raising=False)
+    c = make_client(db)
+    for email in ("anna@bank.example", "member@example.com", "bob@example.com"):
+        assert _new_account(c, email).status_code == 200
+
+
+def test_the_new_account_answer_needs_the_admin_key_and_one_address(make_client):
+    c = make_client(FakeDB())
+    assert _new_account(c, "bob@example.com", key="wrong").status_code in (401, 403)
+    assert c.post("/admin/signin-admission", json={"email": "bob@example.com"}).status_code in (401, 403)
+    assert _new_account(c, ["a@example.com", "b@example.com"]).status_code == 422
 
 
 def _live_code(db: FakeDB, code: str = "ABCD-EFGH-JKMN-PQRS") -> str:

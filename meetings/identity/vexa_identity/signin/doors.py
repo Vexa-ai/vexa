@@ -17,13 +17,14 @@ from sqlalchemy import text as sa_text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import attributes
 
+from vexa_identity import allow_list
 from vexa_identity.callers.admin_key import verify_admin_token
 from vexa_identity.callers.internal_secret import check_internal
 from vexa_identity.db import get_db
 from vexa_identity.deployment_settings.settings import read_platform_setting
 from vexa_identity.people.load import load_user
-from vexa_identity.signin import (admin_claim, admission, claim_code, provider_subjects as provider_subjects_mod,
-                                  wire as signin_wire)
+from vexa_identity.signin import (admin_account, admin_claim, admission, claim_code,
+                                  provider_subjects as provider_subjects_mod, wire as signin_wire)
 from vexa_identity.signin.admin_claim import (ADMIN_CLAIM_LOCK, admin_claimed, claim_record, issue_admin_claim_code,
                                               write_claim_record)
 from vexa_identity.signin.allowed_now import effective_allow
@@ -50,7 +51,13 @@ class SigninAdmissionResponse(BaseModel):
         return self
 
 
-class SigninDecision(SigninAdmissionResponse):
+class NewAccountRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: str = Field(max_length=allow_list.MAX_ENTRY_LEN)
+
+
+class NewAccountAnswer(BaseModel):
+    admitted: bool
     #: Is a sign-in list set at all? Without one a door that has a rule of its own goes by that.
     list_set: bool
 
@@ -179,15 +186,17 @@ async def signin_admission(payload: SigninAdmissionRequest, request: Request,
     return {"admitted": admitted, "why": why}
 
 
-@router.post("/admin/signin-admission", include_in_schema=False, response_model=SigninDecision,
-          dependencies=[Depends(verify_admin_token)])
-async def signin_admission_for_admin_key(payload: SigninAdmissionRequest,
-                                         db: AsyncSession = Depends(get_db)):
-    """The same decision for a door that holds the admin key and not the internal secret: the
-    dashboard, before it makes an account. An admin key can look an address up anyway."""
-    admitted, why = await admission.admit(payload.email, db, claim_code_value=payload.claim_code,
-                                     via_invite=bool(payload.via_invite))
-    return {"admitted": admitted, "why": why, "list_set": bool(await effective_allow(db))}
+@router.post("/admin/signin-admission", include_in_schema=False, response_model=NewAccountAnswer,
+             dependencies=[Depends(verify_admin_token)])
+async def new_account_admission(payload: NewAccountRequest, db: AsyncSession = Depends(get_db)):
+    """MAY THIS ADDRESS GET AN ACCOUNT BY SIGNING IN? For a door that holds the admin key and not
+    the internal secret: the dashboard asks before it makes an account. The answer is the same
+    whether the address has an account or not, names no entry of the list and changes nothing."""
+    allow = await effective_allow(db)
+    admitted, _ = admission.decide(
+        payload.email, user_exists=False, is_admin=False, admin_claimed=True, allow=allow,
+        admins=admin_claim.admin_emails()[0], admin_accounts=admin_account.designated()[0])
+    return {"admitted": admitted, "list_set": bool(allow)}
 
 
 @router.post("/internal/admin-claim/check", include_in_schema=False,

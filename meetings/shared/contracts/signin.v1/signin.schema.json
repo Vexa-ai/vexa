@@ -69,22 +69,19 @@
         }
       ]
     },
-    "SigninDecision": {
-      "description": "POST /admin/signin-admission — the same verdict for a caller that holds the admin key, and whether a sign-in list is set at all: without one, a door with a rule of its own goes by that.",
-      "oneOf": [
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["admitted", "why", "list_set"],
-          "properties": { "admitted": { "const": true }, "why": { "$ref": "#/$defs/AdmittedReason" }, "list_set": { "type": "boolean" } }
-        },
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["admitted", "why", "list_set"],
-          "properties": { "admitted": { "const": false }, "why": { "$ref": "#/$defs/RefusedReason" }, "list_set": { "type": "boolean" } }
-        }
-      ]
+    "NewAccountRequest": {
+      "description": "POST /admin/signin-admission — may this address get an account by signing in? For a caller that holds the admin key.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["email"],
+      "properties": { "email": { "type": "string", "maxLength": 254 } }
+    },
+    "NewAccountAnswer": {
+      "description": "Yes or no by the sign-in list, and whether a list is set at all: without one, a door with a rule of its own goes by that. The answer is the same whether the address has an account or not, and gives no reason.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["admitted", "list_set"],
+      "properties": { "admitted": { "type": "boolean" }, "list_set": { "type": "boolean" } }
     },
     "AdminClaimRequest": {
       "description": "POST /internal/bootstrap-admin — make this user the administrator, if admin-api's claim rule allows it.",

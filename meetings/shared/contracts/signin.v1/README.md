@@ -8,7 +8,7 @@ no list of its own. Internal tier only (`X-Internal-Secret`), except `POST /admi
 | Route | Request | Response |
 |---|---|---|
 | `POST /internal/signin-admission` | `SigninAdmissionRequest` | `SigninAdmissionResponse` |
-| `POST /admin/signin-admission` (admin key) | `SigninAdmissionRequest` | `SigninDecision`: the same verdict, and whether a sign-in list is set |
+| `POST /admin/signin-admission` (admin key) | `NewAccountRequest` | `NewAccountAnswer`: may a new account be made for this address, and is a sign-in list set; it does not tell whether the address has an account |
 | `POST /internal/bootstrap-admin` | `AdminClaimRequest` | `AdminClaimResponse` |
 | `POST /internal/admin-claim/check` | `ClaimCodeCheckRequest` | `ClaimCodeCheckResponse` |
 | `GET /internal/instance` | — | `InstanceState` |
