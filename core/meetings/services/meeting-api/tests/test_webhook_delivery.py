@@ -115,3 +115,16 @@ async def test_permanent_failure_exhausts_schedule(receiver, fake_redis):
         clock += 100_000  # always past next_retry_at
         await drain_retry_queue(fake_redis, receiver, now=clock)
     assert await queue.depth() == 0  # exhausted → dropped, not stuck forever
+
+
+def test_a_body_carries_no_raw_event_storage_path_or_nested_credential():
+    from meeting_api.webhooks import clean_meeting_data
+
+    body = clean_meeting_data({
+        "title": "Weekly", "metadata": {"ticket": "A-1", "crm": {"api_key": "x", "id": 7}},
+        "calendar_sources": [{"id": "c1", "event": {"attendees": ["someone@example.test"]}}],
+        "recordings": [{"id": 5, "media_files": [{"type": "audio", "storage_path": "recordings/7/5/master.webm"}]}],
+    })
+    assert body["metadata"] == {"ticket": "A-1", "crm": {"id": 7}}
+    assert body["calendar_sources"] == [{"id": "c1"}]
+    assert body["recordings"] == [{"id": 5, "media_files": [{"type": "audio"}]}]

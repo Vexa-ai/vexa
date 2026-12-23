@@ -60,7 +60,8 @@ The typed events are additive: `meeting.status_change` still fires for the same 
 `data.meeting.data` is the meeting's own stored detail: its title, notes, `scheduled_at` and whatever
 `metadata` you set. It never carries what a reader other than the owner is refused: `webhook_secret`,
 share-link grants, the list of people a transcript is shared with, a stored browser sign-in, or any key
-named like a credential (`…_token`, `…_secret`, `…_api_key`, `…_password`). Read those through the API
+named like a credential (`…_token`, `…_secret`, `…_api_key`, `…_password`), at any depth. A calendar source
+comes without the raw event, and a recording without its storage paths. Read those through the API
 with the owner's key.
 
 ## Signature

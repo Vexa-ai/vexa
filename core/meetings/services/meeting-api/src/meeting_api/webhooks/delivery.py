@@ -57,6 +57,8 @@ _INTERNAL_DATA_KEYS = frozenset({
     "queued_request",
 })
 
+_OWNER_LOG_KEYS = frozenset({"bot_logs", "bot_logs_truncated"})
+
 
 def build_envelope(event_type: str, data: Dict[str, Any], event_id: Optional[str] = None) -> Dict[str, Any]:
     """Build the standardized webhook.v1 Envelope.
@@ -85,13 +87,31 @@ def clean_meeting_data(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         return {}
     # A delivered body leaves the service, so it carries no key that a reader other than the owner
     # is refused: share-link hashes, the readers of a shared transcript, a signed-in browser
-    # profile's path, and any key named like a credential. Imported here: collector imports webhooks.
-    from ..collector.projection import RESPONSE_OMIT_KEYS, is_sensitive_key
+    # profile's path, the raw calendar event, and any key named like a credential, at any depth. A
+    # failed bot's console lines are the owner's, and the endpoint is too: they stay, masked.
+    # Imported here: collector imports webhooks.
+    from ..collector.projection import RESPONSE_OMIT_KEYS, is_sensitive_key, project_calendar_sources
 
-    return {
-        k: v for k, v in safe_row_data(data).items()
-        if k not in _INTERNAL_DATA_KEYS and k not in RESPONSE_OMIT_KEYS and not is_sensitive_key(k)
+    def narrow(value: Any) -> Any:
+        if isinstance(value, dict):
+            return {k: narrow(v) for k, v in value.items() if not is_sensitive_key(str(k))}
+        return [narrow(v) for v in value] if isinstance(value, list) else value
+
+    body = {
+        k: narrow(v) for k, v in safe_row_data(project_calendar_sources(data)).items()
+        if k not in _INTERNAL_DATA_KEYS and not is_sensitive_key(k)
+        and (k not in RESPONSE_OMIT_KEYS or k in _OWNER_LOG_KEYS)
     }
+    if isinstance(body.get("recordings"), list):
+        body["recordings"] = [_without_storage_paths(r) for r in body["recordings"]]
+    return body
+
+
+def _without_storage_paths(value: Any) -> Any:
+    """A recording as the receiver needs it: its ids, times and states, not where the bytes are kept."""
+    if isinstance(value, dict):
+        return {k: _without_storage_paths(v) for k, v in value.items() if k != "storage_path"}
+    return [_without_storage_paths(v) for v in value] if isinstance(value, list) else value
 
 
 def sign_payload(payload_bytes: bytes, secret: str, timestamp: str) -> str:
