@@ -24,7 +24,7 @@ at load time — so a token MACed with the public key as a secret, or signed wit
 is refused like a forgery.
 
 Keys are PEM: the signing key PKCS#8 (``openssl genpkey -algorithm ed25519``), the verification
-key SubjectPublicKeyInfo (``openssl pkey -pubout``). ``python admission/identity_token.py keygen SIGNING
+key SubjectPublicKeyInfo (``openssl pkey -pubout``). ``python identity_token.py keygen SIGNING
 PUBLIC`` writes a pair, or derives the public half from a signing key that already exists. A key
 published as a test vector (``PUBLISHED_TEST_KEYS``) is refused wherever a service loads the key it
 is configured with, so no deployment can boot with one.
@@ -649,10 +649,10 @@ class IdentityGuard:
 
 
 def _main(argv: list) -> int:
-    """``admission/identity_token.py keygen SIGNING PUBLIC`` — the install-time generator (compose's one-shot,
+    """``identity_token.py keygen SIGNING PUBLIC`` — the install-time generator (compose's one-shot,
     the Lite entrypoint). Prints which file it wrote, never a key."""
     if len(argv) != 4 or argv[1] != "keygen":
-        print("usage: admission/identity_token.py keygen <signing-key.pem> <public-key.pem>", file=sys.stderr)
+        print("usage: identity_token.py keygen <signing-key.pem> <public-key.pem>", file=sys.stderr)
         return 2
     try:
         generated = write_keypair(argv[2], argv[3])
