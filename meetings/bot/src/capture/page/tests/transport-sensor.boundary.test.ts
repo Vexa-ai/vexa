@@ -18,13 +18,13 @@
  *
  * `ontrack` is defined as a PROTOTYPE ACCESSOR because that is what it is on a real
  * RTCPeerConnection: declared as a plain instance field, the hook's setter wrapper silently never
- * installs (webrtc-dedup.test.ts's lesson), and the stub would then be testing a browser that does
+ * installs (tests/remote-audio-hook.test.ts's lesson), and the stub would then be testing a browser that does
  * not exist. `getContributingSources` sits on a receiver returned by `getReceivers()`, for the
  * same reason — the sensor must walk the real path, not a convenience one.
  *
  * Where headless Chromium cannot launch (no playwright browser in the env) the test SKIPS LOUDLY
  * with exit 0 — the same green-or-skip shape as gate:stack.
- * Run: npx tsx src/csrc-capture.boundary.test.ts
+ * Run: npx tsx src/capture/page/tests/transport-sensor.boundary.test.ts
  */
 import { execSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -35,7 +35,7 @@ import { launchPersistentBrowser, type BrowserContext } from '@vexa/remote-brows
 import { startCaptureBridge } from '../../bridge.js';
 import { createCaptureSignalRecorder } from '../../../telemetry/recorder.js';
 import type { BotPipeline, HintCounters } from '../../../transcription/bot-pipeline.js';
-import type { Invocation } from '../../../config/config.js';
+import type { Invocation } from '../../../config/index.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BOT_DIR = join(HERE, '../../../..');

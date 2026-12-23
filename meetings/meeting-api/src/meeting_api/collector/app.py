@@ -54,7 +54,7 @@ from .meeting_link import parse_meeting_url
 from ..meeting_url_redaction import strip_host_tokens
 from .obs import TraceMiddleware as _DefaultTraceMiddleware
 from .obs import log_event as _default_log_event
-from .ports import RedisBus, TranscriptStore
+from .ports import BOT_RUNNING_STATUSES, RedisBus, TranscriptStore
 
 
 #: `wait_for_signal`: a line ADDRESSES Claude when it says its name as a word, either spelling.
@@ -282,6 +282,7 @@ def build_router(
     calendar_sync_now: Optional[Callable] = None,
     calendar_sync_status: Optional[Callable] = None,
     artifact_object_deleter: Optional[Callable] = None,
+    artifact_store_check: Optional[Callable] = None,
     fixture_object_deleter: Optional[Callable] = None,
     reader_email: Optional[Callable] = None,
     meeting_stopper: Optional[Callable] = None,
@@ -722,9 +723,8 @@ def build_router(
         return JSONResponse(content={"meetings": meetings, "has_more": has_more})
 
     # --- GET /bots/status → the caller's currently-running bots (api/meetings.mdx "Running bots").
-    # Running == any non-terminal FSM status (requested·joining·awaiting_admission·active·stopping);
-    # terminal (completed·failed) rows are excluded. Owner-scoped via X-User-Id. ---
-    _RUNNING_STATUSES = ("requested", "joining", "awaiting_admission", "active", "stopping")
+    # Running == BOT_RUNNING_STATUSES, every status in which a bot runs the meeting, a bot that waits
+    # for a person's help included; terminal rows are excluded. Owner-scoped via X-User-Id. ---
 
     @router.get("/bots/status")
     async def bots_status(
@@ -738,7 +738,7 @@ def build_router(
         # meant a running-bots badge materialized every meeting they ever had, with full `data` —
         # hundreds of MB for a heavy account, and an OOM under concurrent polls.
         running = await store.list_meetings(
-            user_id, status=_RUNNING_STATUSES, platform=platform, slim=True, live=True,
+            user_id, status=BOT_RUNNING_STATUSES, platform=platform, slim=True, live=True,
         )
         log_event(
             "bots_status", audience="user", span="bots.status",
@@ -769,6 +769,7 @@ def build_router(
         x_user_id: Optional[str] = Header(default=None),
         x_user_workspaces: Optional[str] = Header(default=None),
     ):
+        from ..retained_context import detail_fields
         from .projection import project_response_data
 
         user_id = _resolve_user_id(x_user_id)
@@ -790,6 +791,7 @@ def build_router(
         return JSONResponse(content={
             **meeting,
             "data": project_response_data(meeting.get("data"), viewer_is_owner=viewer_is_owner),
+            **detail_fields(meeting.get("data")),
         })
 
     # --- POST /meetings → CREATE a PLANNED meeting (intent status, NO bot spawned). The user plans a
@@ -1065,7 +1067,8 @@ def build_router(
         """The bot is still running or finishing: ask it to leave and record the deletion, which
         completes when the lifecycle ends (``complete_deferred_delete``). ``None`` = it ended
         meanwhile, so the caller deletes now."""
-        marked = await store.mark_delete_when_ended(user_id, meeting_id)
+        marked = await store.mark_delete_when_ended(
+            user_id, meeting_id, check_recording=artifact_store_check)
         if marked is None:
             raise HTTPException(status_code=404, detail="Meeting not found")
         if marked.get("terminal"):
@@ -1115,7 +1118,8 @@ def build_router(
         if result is None:
             raise HTTPException(status_code=404, detail="Meeting not found")
         if result is False:
-            plan = await store.prepare_completed_artifact_deletion(user_id, meeting_id, account=account)
+            plan = await store.prepare_completed_artifact_deletion(
+                user_id, meeting_id, account=account, check_recording=artifact_store_check)
             if plan is None:
                 raise HTTPException(status_code=404, detail="Meeting not found")
             # VEXA_MEETING_DELETE_LIVE: `refuse` (default) keeps the 0.12 answer, 409 while the
@@ -1125,7 +1129,8 @@ def build_router(
                 deferred = await _delete_when_ended(user_id, meeting_id)
                 if deferred is not None:
                     return deferred
-                plan = await store.prepare_completed_artifact_deletion(user_id, meeting_id, account=account)
+                plan = await store.prepare_completed_artifact_deletion(
+                    user_id, meeting_id, account=account, check_recording=artifact_store_check)
                 if plan is None:
                     raise HTTPException(status_code=404, detail="Meeting not found")
             if plan.get("error") == "conflict":
@@ -1527,7 +1532,7 @@ def build_router(
     # the 0.12 core actually KNOWS. Owner-scoped (404 on someone else's meeting — never an empty roster,
     # which would confirm the row exists across a tenant boundary).
     #
-    # The honest shape matters more than the convenient one. Two sources are persisted today and they
+    # The honest shape matters more than the convenient one. Three sources are persisted and they
     # answer DIFFERENT questions, so every row says which one it came from:
     #   `invite`  — the calendar invitation's ATTENDEE lines (meeting.data['attendees']). Who was ASKED.
     #               Includes people who never spoke — but only when the meeting arrived via a connected
@@ -1535,19 +1540,17 @@ def build_router(
     #   `speaker` — DISTINCT transcriptions.speaker. Who was HEARD and named. A silent participant is
     #               absent by construction; so is a speaker whose platform tile never yielded a name.
     #
-    # Neither is attendance, and this route does NOT pretend otherwise: `observed_roster` is the flat
-    # statement that nobody recorded who was actually present. The 0.12 platform modules observe only
-    # tiles emitting a SPEAKING signal (msteams-speakers.ts's `hasRequiredSignal` gate; gmeet-speakers'
-    # `t.speaking` filter), and no producer writes a roster to any store — there is no `participants`
-    # table and `lifecycle.v1`'s `speaker_events` has had no writer since the 0.12 cutover
-    # (Vexa-ai/vexa#861). So an EMPTY `participants` here means "we never recorded this", which is why
-    # the field is present and constant rather than absent: a consumer must be able to tell "nobody
-    # attended" (never true from this data) from "attendance was never captured" (always true today).
+    #   `observed` — the participants the bot saw in the meeting (meeting.data['retained_context']).
+    #               Silent people are included.
     #
-    # NO identity resolution is done. A person who was both invited and heard appears TWICE, once per
+    # `observed_roster` says whether that third source exists for this meeting. A bot that never got
+    # in, or that died before its terminal report, leaves none, and then an EMPTY `participants` means
+    # "we never recorded this": a consumer must be able to tell that from "nobody attended".
+    #
+    # NO identity resolution is done. A person who was both invited and heard appears once per
     # source, because matching a voice label to an invitee is a guess and the wrong guess silently
-    # merges two humans. #861's preparation forbids promoting transcript speakers into a roster; keeping
-    # the sources side by side is how this route obeys that while still answering the question. ---
+    # merges two humans. Transcript speakers are never promoted into the
+    # observed roster (#861); the sources stay side by side. ---
     @router.get("/meetings/{platform}/{native_meeting_id}/participants")
     async def get_meeting_participants(
         platform: str,
@@ -1584,6 +1587,9 @@ def build_router(
             participants.append(row)
         for name in found.get("speakers") or []:
             participants.append({"name": name, "email": None, "source": "speaker"})
+        observed = found.get("observed")
+        for name in observed or []:
+            participants.append({"name": name, "email": None, "source": "observed"})
 
         sources = sorted({p["source"] for p in participants})
         log_event(
@@ -1597,8 +1603,7 @@ def build_router(
             "native_meeting_id": native_meeting_id,
             "participants": participants,
             "sources": sources,
-            # Constant on 0.12 — see the block above. Becomes meaningful when a roster producer exists.
-            "observed_roster": "not_recorded",
+            "observed_roster": "not_recorded" if observed is None else "recorded",
         })
 
     # --- POST /meetings/{platform}/{native_meeting_id}/workspace → BIND the meeting to a shared workspace

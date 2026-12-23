@@ -8,13 +8,13 @@
  *   • a malformed (non-JSON) message and an unknown-action message are IGNORED, not thrown,
  *     and never reach the handler;
  *   • the returned unsubscribe fn calls the client's unsubscribe.
- * Run: npx tsx src/adapters/acts-redis.test.ts
+ * Run: npx tsx src/adapters/tests/acts-redis.test.ts
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRedisActsSource, type RedisActsClient } from '../acts-redis.js';
-import { actsChannel, type Act } from '../../config/contracts.js';
+import { actsChannel, type Act } from '../../config/index.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail = '') => {

@@ -17,20 +17,21 @@ import {
 import { AdmissionError } from "../shared/admission";
 
 // The join notice on the page (selectors.ts), if any, and its "Join now". The one place that reads what a
-// notice says: a dialog that names recording or transcription is a `recording` notice whatever else it
-// says, and while one is up no other notice is offered.
+// notice says: a dialog that names recording or transcription, and none of notes being taken, Gemini or
+// sharing with a notetaker, is a `recording` notice, and while one is up no other notice is offered.
 async function readMeetNotice(page: Page): Promise<{ kind: "recording" | "notes"; joinNow: Locator } | null> {
   try {
     const dialogs = page.locator(googleNoticeDialogSelector);
-    const recording = dialogs.filter({ hasText: googleRecordingNoticeText }).locator(googleNoticeJoinNowSelector).first();
+    const recording = dialogs.filter({ hasText: googleRecordingNoticeText, hasNotText: googleNotesNoticeText })
+      .locator(googleNoticeJoinNowSelector).first();
     if (await recording.isVisible()) return { kind: "recording", joinNow: recording };
     // An icon or the dialog itself can say it only to a screen reader.
-    const labelled = page.locator(googleRecordingNoticeLabelSelector).locator(googleNoticeJoinNowSelector).first();
-    if (await labelled.isVisible()) return { kind: "recording", joinNow: labelled };
-    // The locator is resolved again at the click, so it excludes the recording text itself: a dialog
-    // whose text changed in between is not clicked.
-    const notes = dialogs.filter({ hasText: googleNotesNoticeText, hasNotText: googleRecordingNoticeText })
+    const labelled = page.locator(googleRecordingNoticeLabelSelector).filter({ hasNotText: googleNotesNoticeText })
       .locator(googleNoticeJoinNowSelector).first();
+    if (await labelled.isVisible()) return { kind: "recording", joinNow: labelled };
+    // The locator is resolved again at the click: a dialog whose text turned into a recording notice in
+    // between is not clicked.
+    const notes = dialogs.filter({ hasText: googleNotesNoticeText }).locator(googleNoticeJoinNowSelector).first();
     if (await notes.isVisible()) return { kind: "notes", joinNow: notes };
   } catch {
     // An unreadable page shows no notice the bot could answer.
@@ -59,7 +60,7 @@ export async function hasConsentPrompt(page: Page): Promise<boolean> {
 
 // Answer a Meet JOIN NOTICE by clicking the "Join now" inside it — exactly what a human joiner clicks.
 // Never "Leave", which would drop the bot. Returns true when it clicked, false when there is no notice
-// it may answer (the caller holds): one that names recording or transcription needs `acceptRecordingNotice`.
+// it may answer (the caller holds): one about recording or transcription only needs `acceptRecordingNotice`.
 const NOTICE_CLICK_MS = 2_000;
 
 export async function acknowledgeJoinNotice(page: Page, acceptRecordingNotice = false): Promise<boolean> {

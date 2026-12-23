@@ -9,9 +9,9 @@
  *   • recording → a real multipart chunk POSTed to the backend's /internal/recordings/upload
  * So this proves the control plane at L3 with no browser/STT/GPU. Scenario via env `MOCK_SCENARIO`.
  */
-import { loadInvocation, InvocationError, type Invocation } from '../src/config/config.js';
-import type { Act, LifecycleEvent } from '../src/config/contracts.js';
-import { createOrchestrator } from '../src/orchestrator/orchestrator.js';
+import { loadInvocation, InvocationError, type Invocation, type Act, type LifecycleEvent } from '../src/config/index.js';
+import { createOrchestrator } from '../src/orchestrator/index.js';
+import { buildJoinEvidence } from '../src/join/evidence.js';
 import { createHttpLifecycleSink } from '../src/adapters/lifecycle-http.js';
 import { createRedisTranscriptSink, redisClientFrom } from '../src/adapters/transcript-redis.js';
 import { createRedisActsSource, redisActsClientFrom } from '../src/adapters/acts-redis.js';
@@ -59,7 +59,7 @@ async function uploadMockChunk(inv: Invocation, log: (m: string) => void): Promi
   if (!res.ok) throw new Error(`recording upload ${res.status}`);
 }
 
-/** Tee the live acts source so a `speak` act publishes a marker transcript segment (proves the
+/** Tee the live acts source so a `speak`/`speak_audio` act publishes a marker segment (proves the
  *  acts.v1 round-trip end-to-end through the backend), while `leave` still reaches the orchestrator. */
 function teeSpeak(source: ActsSource, transcript: TranscriptSink, inv: Invocation): ActsSource {
   return {
@@ -67,6 +67,7 @@ function teeSpeak(source: ActsSource, transcript: TranscriptSink, inv: Invocatio
       return source.subscribe((act: Act) => {
         void Promise.resolve(handler(act)).catch(() => {});
         if (act.action === 'speak') void transcript.publish(mockSegment(inv, 999, `[mock spoke: ${act.text ?? ''}]`)).catch(() => {});
+        if (act.action === 'speak_audio') void transcript.publish(mockSegment(inv, 1000, '[mock played audio]')).catch(() => {});
       });
     },
   };
@@ -117,7 +118,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
       })
     : { onAlone() { return () => {}; } };
   if (scenario.silenceAlone) activity.ready();
-  const orchestrator = createOrchestrator(inv, { lifecycle, join, pipeline, acts, aloneness });
+  const orchestrator = createOrchestrator(inv, { evidence: buildJoinEvidence, lifecycle, join, pipeline, acts, aloneness });
   stopRef = orchestrator.stop;
 
   const onSignal = () => orchestrator.stop('stopped');

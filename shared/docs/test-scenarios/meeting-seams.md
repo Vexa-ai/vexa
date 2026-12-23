@@ -9,8 +9,8 @@ Add a row per known failure class; a row is "done" when every named probe is gre
 - id: admission-denial-is-permanent-not-retried
   status: green
   seam: "@vexa/join AdmissionError -> join-driver -> orchestrator -> lifecycle -> retry"
-  module_probe: meetings/bot/src/join-driver.test.ts   # admissionOutcomeToJoinOutcome
-  seam_probe: meetings/bot/src/orchestrator.test.ts    # outcome 'rejected' -> awaiting_admission_rejected
+  module_probe: meetings/bot/src/join/tests/driver.test.ts   # admissionOutcomeToJoinOutcome
+  seam_probe: meetings/bot/src/orchestrator/tests/orchestrator.test.ts    # outcome 'rejected' -> awaiting_admission_rejected
   expected:
     join_outcome: rejected
     failure_stage: awaiting_admission
@@ -23,7 +23,7 @@ Add a row per known failure class; a row is "done" when every named probe is gre
 - id: admission-lobby-timeout-is-transient
   status: green
   seam: "@vexa/join AdmissionError -> join-driver -> orchestrator -> lifecycle -> retry"
-  module_probe: meetings/bot/src/join-driver.test.ts
+  module_probe: meetings/bot/src/join/tests/driver.test.ts
   expected:
     join_outcome: timeout
     completion_reason: awaiting_admission_timeout
@@ -105,7 +105,7 @@ Add a row per known failure class; a row is "done" when every named probe is gre
   note: concurrent dedup/cap MULTI-PROCESS correctness is the PG advisory-lock+unique-index → L4 (compose-stress).
 - id: stress-bot-orchestrator
   status: green
-  module_probe: meetings/bot/src/stress.test.ts
+  module_probe: meetings/bot/src/orchestrator/tests/stress.test.ts
   expected:
     act_flood: 200 leave acts → exactly one clean terminal
     report_flood: 500 rapid reports → still legal, reaches active→completed

@@ -39,15 +39,24 @@ def _conforms_invocation(obj: dict) -> None:
 
 def test_registry_resolves_meeting_bot_and_agent():
     reg = default_registry()
-    assert set(reg.names()) == {"meeting-bot", "agent"}
-    for name in ("meeting-bot", "agent"):
+    assert set(reg.names()) == {"meeting-bot", "nextcloud-talk-bot", "agent", "discord-bot"}
+    for name in ("meeting-bot", "agent", "discord-bot"):
         runnable = reg.resolve(name)
         assert isinstance(runnable, Runnable)
     # The agent carries an explicit launch argv; the meeting-bot deliberately carries NO command so
     # every container backend execs the shipped bot image's own ENTRYPOINT (#675).
     assert reg.resolve("agent").command == ["python", "-m", "worker"]
     assert reg.resolve("meeting-bot").command is None
+    # discord-bot (#875) is a plain Python entrypoint like "agent" — no externally-built image
+    # ENTRYPOINT to lean on — so it carries an explicit launch argv too.
+    assert reg.resolve("discord-bot").command == ["python", "-m", "discord_bot"]
     assert reg.resolve("does-not-exist") is None
+
+
+def test_every_bot_profile_is_swept_when_it_has_ended(monkeypatch):
+    monkeypatch.setenv("SIGNED_IN_BROWSER_IMAGE", "signed-in:1")
+    from runtime_kernel.profiles import MEETING_BOT_PROFILES
+    assert set(MEETING_BOT_PROFILES) == set(default_registry().names()) - {"agent"}
 
 
 def test_meeting_bot_uses_browser_image_from_env(monkeypatch):
@@ -69,6 +78,43 @@ def test_meeting_bot_forwards_the_transcription_hints_only_when_set(monkeypatch)
     assert [base_env[name] for name in names] == ["Robin, review queue", "A meeting about the project."]
 
 
+def test_discord_bot_uses_discord_bot_image_from_env(monkeypatch):
+    monkeypatch.setenv("DISCORD_BOT_IMAGE", "registry.example.com/vexa-discord-bot:0.12")
+    reg = default_registry()
+    assert reg.resolve("discord-bot").image == "registry.example.com/vexa-discord-bot:0.12"
+    # Lifetime is managed externally by meeting-api (leave / stop), exactly like meeting-bot.
+    assert reg.get("discord-bot").idle_timeout_sec == 0
+
+
+def test_discord_bot_image_defaults_empty_when_env_unset(monkeypatch):
+    monkeypatch.delenv("DISCORD_BOT_IMAGE", raising=False)
+    reg = default_registry()
+    # No `:latest` fallback — a missing image surfaces as "" the backend rejects (fail-visible).
+    assert reg.resolve("discord-bot").image == ""
+
+
+def test_discord_bot_forwards_token_into_base_env(monkeypatch):
+    monkeypatch.setenv("DISCORD_TOKEN", "test-discord-token")
+    reg = default_registry()
+    assert reg.get("discord-bot").base_env == {"DISCORD_TOKEN": "test-discord-token"}
+
+
+def test_discord_bot_base_env_empty_when_token_unset(monkeypatch):
+    monkeypatch.delenv("DISCORD_TOKEN", raising=False)
+    reg = default_registry()
+    assert reg.get("discord-bot").base_env == {}
+
+
+def test_only_the_discord_bot_holds_the_discord_token(monkeypatch):
+    """The token enters every server the bot was added to: no other workload may carry it."""
+    monkeypatch.setenv("DISCORD_TOKEN", "test-discord-token")
+    reg = default_registry()
+    assert [n for n in reg.names() if "test-discord-token" in str(reg.get(n))] == ["discord-bot"]
+    bot, discord = reg.resolve("meeting-bot"), reg.resolve("discord-bot")
+    assert (discord.labels, discord.run_as_non_root) == (bot.labels, bot.run_as_non_root)
+    assert not discord.user_namespaces
+
+
 def test_meeting_bot_forwards_speaker_stream_tuning(monkeypatch):
     monkeypatch.setenv("BOT_ALONE_SILENCE_WINDOW_MS", "60000")
     monkeypatch.setenv("BOT_MAX_ACTIVE_MS", "43200000")
@@ -78,6 +124,11 @@ def test_meeting_bot_forwards_speaker_stream_tuning(monkeypatch):
     monkeypatch.setenv("VEXA_SCREENSHOT_DIR", "/data/pictures")
     monkeypatch.setenv("BOT_SPEAKER_MIN_AUDIO_SEC", "1")
     monkeypatch.setenv("BOT_SPEAKER_CONFIRM_THRESHOLD", "1")
+    monkeypatch.setenv("VEXA_CSRC_INACTIVE_MS", "1200")
+    monkeypatch.setenv("BOT_HIDE_AUTOMATION", "false")
+    monkeypatch.setenv("RECORD_VIDEO", "true")
+    monkeypatch.setenv("VIDEO_HWACCEL", "")
+    monkeypatch.setenv("RETAIN_PARTICIPANTS", "true")
     monkeypatch.delenv("BOT_SPEAKER_SUBMIT_INTERVAL_SEC", raising=False)
     reg = default_registry()
     assert reg.get("meeting-bot").base_env == {
@@ -89,7 +140,51 @@ def test_meeting_bot_forwards_speaker_stream_tuning(monkeypatch):
         "VEXA_SCREENSHOT_DIR": "/data/pictures",
         "BOT_SPEAKER_MIN_AUDIO_SEC": "1",
         "BOT_SPEAKER_CONFIRM_THRESHOLD": "1",
+        # the CSRC window override must actually reach the spawned bot's process env —
+        # capture-bridge guards the value; the kernel's job is only to carry it
+        "VEXA_CSRC_INACTIVE_MS": "1200",
+        "BOT_HIDE_AUTOMATION": "false",
+        "RECORD_VIDEO": "true",
+        "RETAIN_PARTICIPANTS": "true",
     }
+
+
+def test_only_the_talk_bot_carries_the_nextcloud_login(monkeypatch):
+    monkeypatch.setenv("BOT_ALONE_SILENCE_WINDOW_MS", "30000")
+    monkeypatch.setenv("NEXTCLOUD_BOT_USER", "note-taker")
+    monkeypatch.setenv("NEXTCLOUD_BOT_PASSWORD", "app-password")
+    monkeypatch.setenv("VEXA_NEXTCLOUD_HOSTS", "cloud.example.org")
+    reg = default_registry()
+    talk = reg.get("nextcloud-talk-bot")
+    assert talk.locked_env["NEXTCLOUD_BOT_PASSWORD"] == "app-password"
+    assert talk.base_env["BOT_ALONE_SILENCE_WINDOW_MS"] == "30000"
+    assert talk.runnable == reg.get("meeting-bot").runnable
+    assert not any(k.startswith("NEXTCLOUD_") for k in reg.get("meeting-bot").base_env)
+
+
+def test_meeting_bot_forwards_the_tts_settings_so_a_voice_bot_can_speak(monkeypatch):
+    """#1866 C6: an armed bot synthesises speech with the deployment's OpenAI-compatible TTS. The
+    three settings reach every spawned bot when set, and are absent (not empty) when not."""
+    for key in ("BOT_ALONE_SILENCE_WINDOW_MS", "BOT_SPEAKER_MIN_AUDIO_SEC", "BOT_SPEAKER_CONFIRM_THRESHOLD"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("TTS_SERVICE_URL", "http://tts:8880")
+    monkeypatch.setenv("TTS_API_TOKEN", "tts-token-0123")
+    monkeypatch.setenv("TTS_VOICE", "af_bella")
+    reg = default_registry()
+    assert reg.get("meeting-bot").base_env == {
+        "TTS_SERVICE_URL": "http://tts:8880",
+        "TTS_API_TOKEN": "tts-token-0123",
+        "TTS_VOICE": "af_bella",
+    }
+    # An agent worker never speaks in a meeting and is never handed the TTS credential.
+    assert "TTS_API_TOKEN" not in reg.get("agent").base_env
+
+
+def test_meeting_bot_without_tts_settings_carries_none(monkeypatch):
+    for key in ("TTS_SERVICE_URL", "TTS_API_TOKEN", "TTS_VOICE"):
+        monkeypatch.setenv(key, "  ")
+    reg = default_registry()
+    assert not {"TTS_SERVICE_URL", "TTS_API_TOKEN", "TTS_VOICE"} & set(reg.get("meeting-bot").base_env)
 
 
 def test_meeting_bot_forwards_the_tts_settings_so_a_voice_bot_can_speak(monkeypatch):
@@ -209,12 +304,15 @@ def test_agent_profile_honors_worker_image_override(monkeypatch):
 
 # ── command overrides (process-backend / lite) ────────────────────────────────────────────────────
 def test_command_overrides_noop_without_env(monkeypatch):
-    """No BOT_COMMAND / AGENT_WORKER_COMMAND set ⇒ the image entrypoints are untouched (docker/k8s)."""
+    """No BOT_COMMAND / AGENT_WORKER_COMMAND / DISCORD_BOT_COMMAND set ⇒ the image entrypoints
+    (or explicit launch argv) are untouched (docker/k8s)."""
     monkeypatch.delenv("BOT_COMMAND", raising=False)
     monkeypatch.delenv("AGENT_WORKER_COMMAND", raising=False)
+    monkeypatch.delenv("DISCORD_BOT_COMMAND", raising=False)
     reg = apply_command_overrides(default_registry())
     assert reg.resolve("meeting-bot").command is None  # image ENTRYPOINT is authoritative (#675)
     assert reg.resolve("agent").command == ["python", "-m", "worker"]
+    assert reg.resolve("discord-bot").command == ["python", "-m", "discord_bot"]
 
 
 def test_command_overrides_replace_commands(monkeypatch):
@@ -222,10 +320,13 @@ def test_command_overrides_replace_commands(monkeypatch):
     images + timeouts are preserved (only the command is replaced)."""
     monkeypatch.setenv("BOT_COMMAND", "/usr/local/bin/vexa-bot-launch")
     monkeypatch.setenv("AGENT_WORKER_COMMAND", "/usr/local/bin/vexa-agent-worker --flag")
+    monkeypatch.setenv("DISCORD_BOT_COMMAND", "/usr/local/bin/vexa-discord-bot-launch")
     reg = apply_command_overrides(default_registry())
     assert reg.resolve("meeting-bot").command == ["/usr/local/bin/vexa-bot-launch"]
     assert reg.resolve("agent").command == ["/usr/local/bin/vexa-agent-worker", "--flag"]
+    assert reg.resolve("discord-bot").command == ["/usr/local/bin/vexa-discord-bot-launch"]
     assert reg.get("agent").idle_timeout_sec == 300  # untouched
+    assert reg.get("discord-bot").idle_timeout_sec == 0  # untouched
 
 
 def test_command_overrides_ignore_blank_env(monkeypatch):
@@ -233,9 +334,11 @@ def test_command_overrides_ignore_blank_env(monkeypatch):
     must behave like an unset one: never replace a profile command with an empty argv."""
     monkeypatch.setenv("BOT_COMMAND", "")
     monkeypatch.setenv("AGENT_WORKER_COMMAND", "   ")
+    monkeypatch.setenv("DISCORD_BOT_COMMAND", "")
     reg = apply_command_overrides(default_registry())
     assert reg.resolve("meeting-bot").command is None  # image ENTRYPOINT is authoritative (#675)
     assert reg.resolve("agent").command == ["python", "-m", "worker"]
+    assert reg.resolve("discord-bot").command == ["python", "-m", "discord_bot"]
 
 
 @pytest.mark.parametrize("invocation, given", [

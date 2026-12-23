@@ -4,15 +4,15 @@
  * Everything here is about ONE property: fixture collection is default ON in prod, so the tape must
  * be incapable of harming the meeting it is taping. That splits into two halves:
  *
- *   • the CAP (telemetry.ts) — a runaway tape stops writing and the meeting carries on. A bot that
+ *   • the CAP (telemetry/recorder.ts) — a runaway tape stops writing and the meeting carries on. A bot that
  *     dies of a full disk is a lost MEETING; a capped tape is only a shorter fixture.
- *   • the UPLOAD (signal-upload.ts) — every failure path is logged and dropped: no rethrow, no
+ *   • the UPLOAD (telemetry/upload.ts) — every failure path is logged and dropped: no rethrow, no
  *     retry, no change to the exit path, and no upload at all when collection is off.
  *
  * The uploader's real transport is exercised against a loopback http server (no network, no
  * mocks of node:http) so the multipart framing, the media_type=signal metadata, the streaming
  * and the timeout are proven as shipped rather than as described.
- * Run: npx tsx src/signal-upload.test.ts
+ * Run: npx tsx src/telemetry/tests/upload.test.ts
  */
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
@@ -20,13 +20,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   DEFAULT_UPLOAD_TIMEOUT_MS,
-  sttTapePath,
-  streamingTapeUploader,
   uploadSignalTapes,
-  type TapePart,
 } from '../upload.js';
-import { createCaptureSignalRecorder, resolveMaxTapeBytes, DEFAULT_MAX_TAPE_BYTES } from '../recorder.js';
-import type { Invocation } from '../../config/config.js';
+import { streamingTapeUploader } from '../upload-transport.js';
+import { sttTapePath, type TapePart } from '../parts.js';
+import { resolveMaxTapeBytes, DEFAULT_MAX_TAPE_BYTES } from '../cap.js';
+import { createCaptureSignalRecorder } from '../recorder.js';
+import type { Invocation } from '../../config/index.js';
 import type { CapturedFrame } from '../../orchestrator/ports.js';
 import type { CsrcRecord, ObservationRecord, TeamsCaptionRecord } from '../../capture/bridge.js';
 

@@ -4,7 +4,7 @@
  * A muted PulseAudio source delivers no frames. Google Meet then replaces the microphone button with
  * "Microphone problem", the lobby's mute click finds nothing, and the bot joins unmuted. Drives the real
  * TTS adapter against stand-ins for `pactl` and `paplay`, and reads both launchers that set the graph up.
- * Run: npx tsx src/tts-mute.test.ts
+ * Run: npx tsx src/recording/tests/tts-mute.test.ts
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';

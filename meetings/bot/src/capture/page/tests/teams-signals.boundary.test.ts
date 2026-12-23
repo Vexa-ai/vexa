@@ -27,8 +27,8 @@
  *      carries no signal.
  *
  * Where headless Chromium cannot launch the test SKIPS LOUDLY with exit 0 — the
- * same green-or-skip shape as capture-bridge.boundary.test.ts and gate:stack.
- * Run: npx tsx src/teams-speaker-animation.boundary.test.ts
+ * same green-or-skip shape as capture/tests/bridge.boundary.test.ts and gate:stack.
+ * Run: npx tsx src/capture/page/tests/teams-signals.boundary.test.ts
  */
 import { execSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
@@ -38,7 +38,7 @@ import { fileURLToPath } from 'node:url';
 import { launchPersistentBrowser, type BrowserContext } from '@vexa/remote-browser';
 import { startCaptureBridge } from '../../bridge.js';
 import type { BotPipeline, HintCounters } from '../../../transcription/bot-pipeline.js';
-import type { Invocation } from '../../../config/config.js';
+import type { Invocation } from '../../../config/index.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BOT_DIR = join(HERE, '../../../..');

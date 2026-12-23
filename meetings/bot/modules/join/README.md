@@ -1,6 +1,6 @@
 # @vexa/join — the isolated meeting-joining layer
 
-_meetings/ · module (brick) · Google Meet + MS Teams + Zoom **web client** + Jitsi Meet._
+_meetings/ · module (brick) · Google Meet + MS Teams + Zoom **web client** + Jitsi Meet + Nextcloud Talk + Yandex Telemost._
 
 **One concern:** drive a browser into a meeting and report its **admission verdict** —
 nothing else. The embedder hands in a logged-in (or guest) Playwright `Page`; the brick
@@ -54,7 +54,8 @@ permanent, `meeting_not_found` → permanent.
 ## Hot bundle
 This module also ships as a signed bundle a bot loads at start, so a join fix reaches bots without an
 image build. `JOIN_API_VERSION` (`src/index.ts`) versions the surface the bot relies on: raise it when an
-export the bot uses changes shape or goes away. Publishing, trust and rollout:
+export the bot uses changes shape or goes away, or when an older bundle would take joining behaviour away.
+It is 3 since Vexa 1.0: a bundle signed for 1 or 2 is refused (`api_mismatch`) and the bot runs its own code. Publishing, trust and rollout:
 [`bot-hot.v1`](../../../shared/contracts/bot-hot.v1/README.md).
 
 ## Depends on

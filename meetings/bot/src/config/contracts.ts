@@ -10,6 +10,8 @@
  * executable (lifecycle.v1/README.md) — the impl enforces what the contract documents.
  */
 
+import type { RetainedMeetingContext } from '../orchestrator/retained-context.js';
+
 // ── lifecycle.v1 ──────────────────────────────────────────────────────────────────────
 
 export type BotStatus =
@@ -51,6 +53,9 @@ export interface LifecycleEvent {
   bot_logs?: string[];
   bot_resources?: { peak_memory_bytes?: number; cpu_usage_usec?: number; [k: string]: unknown };
   speaker_events?: unknown[];
+  /** Who was in the meeting and when the platform showed them speaking, on the TERMINAL event only.
+   *  Absent when nobody was observed. meeting-api persists it at `meeting.data.retained_context`. */
+  retained_context?: RetainedMeetingContext;
   /** Machine-readable infra-fault tag on a pre-join control-plane-unreachable abort (#530).
    *  Additive field: lifecycle.v1 ingests liberally (additionalProperties:true), so this rides
    *  the SEALED contract WITHOUT a schema/seal bump — it carries the attribution the sealed
@@ -60,7 +65,7 @@ export interface LifecycleEvent {
    *  meeting-api callback and/or redis). Additive; same liberal-ingestion rationale. */
   unreachable_channels?: string[];
   /** TYPED join-failure evidence on a pre-active `failed` terminal (#1059, #1058): what happened,
-   *  who it belongs to, the stage timings, and the platform's own signal. See `join-evidence.ts`.
+   *  who it belongs to, the stage timings, and the platform's own signal. See `join/evidence.ts`.
    *  Additive on lifecycle.v1 exactly as `infra_fault`/`stt_fault` are — the sealed contract
    *  ingests liberally, so no schema bump is needed to carry it. The control plane persists it at
    *  `meeting.data.join_evidence`; a bot that omits it still gets a derived verdict there. */
@@ -122,7 +127,7 @@ export type Act =
   | { action: 'leave' }
   | { action: 'reconfigure'; language?: string | null; task?: string | null; allowedLanguages?: string[] }
   | { action: 'speak'; text: string; voice?: string; id?: string }
-  | { action: 'speak_audio'; url?: string; audioBase64?: string }
+  | { action: 'speak_audio'; url?: string; audioBase64?: string; id?: string }
   | { action: 'speak_stop' }
   | { action: 'chat_send'; text: string; id?: string }
   | { action: 'chat_read' }

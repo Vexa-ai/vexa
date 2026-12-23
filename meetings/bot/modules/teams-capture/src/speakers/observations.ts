@@ -77,6 +77,18 @@ export interface TeamsRosterCoverageObservation {
   tMs: number;
 }
 
+/** One scan's head count. Unlike `roster-coverage`, which is reported on change, it is delivered on
+ *  every scan: a consumer deciding on it must tell an unchanged room from a scan loop that died. */
+export interface TeamsRosterScan {
+  /** Participants this scan matched, the bot excluded. */
+  participants: number;
+  /** Of those, how many resolved a name. */
+  named: number;
+  /** Whether a surface was recognised as the bot's own. False means one of the unnamed surfaces may
+   *  be the bot itself. */
+  selfSeen: boolean;
+}
+
 /** The watcher has no way to name anybody: no observable tile, no roster name. Once per window. */
 export interface TeamsNameSourcesAbsentObservation {
   type: 'name-sources-absent';

@@ -12,4 +12,4 @@ Deployment-agnostic, zero-npm-dep (ESM + Python, global `fetch`):
 - [`flag-store.mjs`](flag-store.mjs) — the O-TEL-3 flag store + system queue + `routeToReplay` (flag→store→surface→replay-routing).
 
 The O-TEL-2/3 eval RUNNERS (which use ajv, hoisted at the repo root) live one level up:
-`../flag.test.mjs` (O-TEL-3) and `meetings/bot/src/replay.test.ts` (O-TEL-2 / `gate:replay`).
+`../flag.test.mjs` (O-TEL-3) and `meetings/bot/src/transcription/tests/replay.test.ts` (O-TEL-2 / `gate:replay`).

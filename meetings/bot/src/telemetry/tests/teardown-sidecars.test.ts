@@ -15,15 +15,13 @@
  *   • the transcript snapshot is a FOLD, not a copy of the stream: a draft that was retracted must
  *     be absent, and a renamed segment must appear once, under its final name.
  *
- * Run: npx tsx src/teardown-sidecars.test.ts
+ * Run: npx tsx src/telemetry/tests/teardown-sidecars.test.ts
  */
 import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startBotLogSidecar, wrapTranscriptWithSnapshot, createCaptureSignalRecorder } from '../recorder.js';
-import { uploadSignalTapes } from '../upload.js';
-import type { Invocation } from '../../config/config.js';
-import type { TranscriptSegment } from '../../config/contracts.js';
+import { startBotLogSidecar, wrapTranscriptWithSnapshot, createCaptureSignalRecorder, uploadSignalTapes } from '../index.js';
+import type { Invocation, TranscriptSegment } from '../../config/index.js';
 import type { TranscriptSink } from '../../orchestrator/ports.js';
 
 let failed = 0;

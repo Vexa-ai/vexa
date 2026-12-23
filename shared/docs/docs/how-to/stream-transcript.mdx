@@ -23,7 +23,9 @@ const ws = new WebSocket("ws://localhost:18056/ws", ["vexa.v1", `vexa.key.${API_
 A key in the URL (`?api_key=<API_KEY>`) is deprecated: still accepted until 0.13.6, then refused. Use
 the header. See [What changed in 0.13.4: auth](/changes-0-13-4-auth).
 
-A missing key gets a `missing_api_key` error frame; an invalid key is rejected with close code **4401**.
+A missing key gets a `missing_api_key` error frame, an invalid one `invalid_api_key`; both close the socket
+with code **4401**. If the key cannot be checked at that moment, the frame says `auth_unavailable`: connect again
+later with the same key.
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
 account and copy your key from [your account page](https://vexa.ai/account).
@@ -48,6 +50,10 @@ The gateway authorizes each meeting against your key and acks with what you're n
 Transcript segments then stream in as frames. **Live drafts arrive as `completed: false`** and are
 replaced by `completed: true` confirmations — render the draft, then overwrite it when the confirmation
 lands. `health` frames surface engine/no-signal faults in-band.
+
+A frame's `pending` list holds the drafts that changed. A client that replaces all of a speaker's drafts with
+`pending` can lose one that did not change. `VEXA_LIVE_FULL_DRAFTS=true` in the environment of the meeting-api
+container makes `pending` carry every open draft of the speaker, and sends a frame when a draft is withdrawn.
 
 ## Unsubscribe and keepalive
 
@@ -80,10 +86,14 @@ ws.on("message", (raw) => {
 
 | `error` | Meaning |
 |---|---|
-| `missing_api_key` | no key supplied |
+| `missing_api_key` | no key supplied (socket closes 4401) |
 | `invalid_api_key` | key rejected (socket closes 4401) |
+| `auth_unavailable` | the key could not be checked now (socket closes 4503); connect again later |
 | `invalid_json` | payload wasn't a JSON object |
 | `invalid_subscribe_payload` | `meetings` missing, empty, or has no valid `{platform, native_id}` |
+| `invalid_unsubscribe_payload` | the same, for `unsubscribe` |
+| `authorization_call_failed` | access to the meetings could not be checked; subscribe again |
+| `subscription_revoked` | you no longer have access to a meeting you were subscribed to |
 | `unknown_action` | `action` wasn't `subscribe` / `unsubscribe` / `ping` |
 
 Prefer pull-based? Stick with [polling the transcript endpoint](/how-to/send-a-bot#2-read-the-transcript).

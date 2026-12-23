@@ -3,10 +3,10 @@
  * microphone tracks only, participants already present, and a disconnect — and it subscribes only to
  * what it reads. Offline: a fake SDK.
  *
- * Run: tsx src/adapters/livekit-room.test.ts
+ * Run: tsx src/adapters/tests/livekit-room.test.ts
  */
 import { createLiveKitRoom, type LiveKitSdk, type LkParticipant, type LkPublication } from '../livekit-room.js';
-import type { CallAudioFrame } from '../../orchestrator/call/session.js';
+import type { CallAudioFrame } from '../../orchestrator/call/index.js';
 
 let passed = 0, failed = 0;
 const check = (name: string, cond: boolean, detail = '') => {

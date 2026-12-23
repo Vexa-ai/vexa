@@ -7,13 +7,12 @@
  *   • composition: an acts.v1 reconfigure through the tee reaches the transcribe the lane holds
  *     (real TranscriptionClient, stubbed fetch — observed at the wire);
  *   • the mixed lane's segment stamp follows a live change (real ChunkedTranscriber, fake cutter).
- * Run: npx tsx src/transcription-language.test.ts
+ * Run: npx tsx src/transcription/tests/language.test.ts
  */
 import { ChunkedTranscriber, type BoundarySource, type ChunkedTranscriberCallbacks, type TeamsCsrcGmeetPipelineOptions } from '@vexa/mixed-pipeline';
 import type { TranscriptionResult } from '@vexa/transcribe-whisper';
-import { parseInvocation, InvocationError, type Invocation } from '../../config/config.js';
-import type { Act, TranscriptSegment } from '../../config/contracts.js';
-import { teeActs } from '../../index.js';
+import { parseInvocation, InvocationError, type Invocation, type Act, type TranscriptSegment } from '../../config/index.js';
+import { teeActs } from '../../orchestrator/index.js';
 import { createBotPipeline, createTranscribe, languageControlFrom } from '../bot-pipeline.js';
 import type { ActsSource, TranscriptSink } from '../../orchestrator/ports.js';
 import {

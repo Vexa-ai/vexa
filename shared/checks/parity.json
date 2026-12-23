@@ -823,7 +823,7 @@
           "pattern": "\"sig\": \"([0-9a-f]{64})\""
         },
         {
-          "path": "meetings/bot/src/adapters/transcript-redis.test.ts",
+          "path": "meetings/bot/src/adapters/tests/transcript-redis.test.ts",
           "pattern": "vector\\.sig === '([0-9a-f]{64})'"
         },
         {
@@ -1925,7 +1925,7 @@
           "pattern": "f\"&(bot_commands:meeting:)\\{[a-z_]+\\}\""
         },
         {
-          "path": "meetings/bot/src/contracts.ts",
+          "path": "meetings/bot/src/config/contracts.ts",
           "pattern": "`(bot_commands:meeting:)\\$\\{[a-zA-Z_]+\\}`"
         }
       ]

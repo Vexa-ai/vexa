@@ -8,7 +8,7 @@
  */
 import { createDiagnostics } from './diagnostics.js';
 import { createIndicatorDetector } from './indicators.js';
-import type { TeamsNameUnresolvedObservation, TeamsProducerObservation, TeamsSpeakerHealth } from './observations.js';
+import type { TeamsNameUnresolvedObservation, TeamsProducerObservation, TeamsRosterScan, TeamsSpeakerHealth } from './observations.js';
 import { createParticipants } from './participants.js';
 import { createScanner, participantSurfacesIn } from './scan.js';
 import { teamsMeetingContainerSelectors, voiceOutlineOf } from './selectors.js';
@@ -23,6 +23,8 @@ export interface TeamsSpeakersOptions {
   onNameUnresolved?: (observation: TeamsNameUnresolvedObservation) => void;
   /** Every diagnostic, name-unresolved included. Never turn one into a hint. */
   onObservation?: (observation: TeamsProducerObservation) => void;
+  /** Head count of every scan (about 5 s apart), changed or not. */
+  onRosterScan?: (scan: TeamsRosterScan) => void;
   log?: (msg: string) => void;
   /** How long a state change must hold before it is emitted (ms). Default 300. */
   debounceMs?: number;
@@ -102,6 +104,7 @@ export function createTeamsSpeakers(opts: TeamsSpeakersOptions): TeamsSpeakers {
     detector,
     diagnostics,
     observe: tiles.observe,
+    onRosterScan: opts.onRosterScan,
     log,
     now,
   });

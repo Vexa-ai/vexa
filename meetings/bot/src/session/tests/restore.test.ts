@@ -11,7 +11,7 @@
  *     the composition root treats like a failed S3 restore (and none of them leaks the profile bytes);
  *   • launchBrowser's restore + write-back conditions name sessionRestoreUrl (source check: the launch
  *     itself is browser-resident, L4).
- * Run: npx tsx src/session-restore.test.ts
+ * Run: npx tsx src/session/tests/restore.test.ts
  */
 import { createServer, type IncomingMessage } from 'node:http';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, existsSync } from 'node:fs';
@@ -21,7 +21,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SessionSyncError, readSessionProfile, CREDENTIAL_FILES } from '@vexa/remote-browser';
 import { restoreSession } from '../restore.js';
-import { parseInvocation, type Invocation } from '../../config/config.js';
+import { parseInvocation, type Invocation } from '../../config/index.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const GOLDEN = join(HERE, '..', '..', '..', '..', 'shared', 'contracts', 'session-profile.v1', 'golden');

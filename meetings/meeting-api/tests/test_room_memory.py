@@ -113,6 +113,7 @@ def _ba(accounts):
     from meeting_api.bot_accounts.service import BotAccounts
     ba = BotAccounts.__new__(BotAccounts)
     ba.broker, ba.admin, ba.policy = _Broker(accounts), _Admin(), (lambda: "admins")
+    ba.feature_on = lambda: True
     return ba
 
 

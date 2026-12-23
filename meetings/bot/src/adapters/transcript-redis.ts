@@ -21,8 +21,8 @@
  */
 import { createHmac } from 'node:crypto';
 import { createClient } from 'redis';
-import type { TranscriptSegment } from '../config/contracts.js';
-import type { ChatSendReport, TranscriptionProgressReport, TranscriptSink } from '../orchestrator/ports.js';
+import type { TranscriptSegment } from '../config/index.js';
+import type { ActReport, ChatSendReport, TranscriptionProgressReport, TranscriptSink } from '../orchestrator/ports.js';
 import { makeLazyConnect } from './redis-lazy-connect.js';
 import { botReconnectStrategy, type BotRedisOptions } from './redis-session-end.js';
 
@@ -66,10 +66,12 @@ export interface RedisTranscriptSinkOptions {
   liveEnvelope?: 'segment' | 'speaker-snapshot';
 }
 
-/** The live sink: the transcript, plus the chat-send outcome that rides the same signed stream. */
+/** The live sink: the transcript, plus the outcomes of commands that ride the same signed stream. */
 export interface RedisTranscriptSink extends TranscriptSink {
   /** Report one chat send's outcome to meeting-api (transcript.v1 `ChatSendResult`). */
   chatSendResult(r: ChatSendReport): Promise<void>;
+  /** Answer a command the bot cannot carry out (transcript.v1 `ActResult`). */
+  actResult(r: ActReport): Promise<void>;
 }
 
 /** Build the live transcript sink. `publish` XADDs the durable feed AND publishes the live
@@ -200,7 +202,13 @@ export function createRedisTranscriptSink(opts: RedisTranscriptSinkOptions): Red
     await client.xAdd(TRANSCRIPTION_STREAM, '*', { payload, ...entryAuth(token, payload) });
   }
 
-  return { publish, retract, progress, chatSendResult };
+  /** The answer to a command the bot cannot carry out, on the same signed stream; never on the live channel. */
+  async function actResult(r: ActReport): Promise<void> {
+    const payload = JSON.stringify({ type: 'act_result', meeting_id: meetingId, action: r.action, outcome: r.outcome });
+    await client.xAdd(TRANSCRIPTION_STREAM, '*', { payload, ...entryAuth(token, payload) });
+  }
+
+  return { publish, retract, progress, chatSendResult, actResult };
 }
 
 /** A live transcript client that also exposes connect/quit so the composition root can
@@ -214,7 +222,7 @@ export type LiveRedisTranscriptClient = RedisTranscriptClient & {
  *  connects on first use so the composition root can construct it before redis is reachable
  *  (the connection error surfaces on the first publish, not at construction). */
 export function redisClientFrom(redisUrl: string, opts: BotRedisOptions = {}): LiveRedisTranscriptClient {
-  // Stops reconnecting once the session is over (`redis-terminal.ts`): a revoked credential ends it.
+  // Stops reconnecting once the session is over (`adapters/redis-session-end.ts`): a revoked credential ends it.
   const client = createClient({ url: redisUrl, socket: { reconnectStrategy: botReconnectStrategy(opts.session) } });
   // node-redis emits 'error' events; without a listener an unreachable server throws unhandled.
   client.on('error', (err: unknown) => {

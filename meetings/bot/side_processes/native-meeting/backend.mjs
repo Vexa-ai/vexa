@@ -1,4 +1,4 @@
-/** Native SDK join and capture behind the bot's own seam (src/meeting-backend.ts).
+/** Native SDK join and capture behind the bot's own seam (src/wiring/meeting-backend.ts).
  *
  * It joins, reports the bot's statuses and hands over each participant's audio. The lane, STT,
  * transcript sink, lifecycle events and stop belong to the bot. Every reason it returns is a fixed

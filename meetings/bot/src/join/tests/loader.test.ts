@@ -2,13 +2,13 @@
  * join-loader: a named bundle runs only when it is signed by a key the image trusts and is the bytes
  * that were named; every other case runs the baked module and says why.
  *
- * Run: tsx src/join-loader.test.ts
+ * Run: tsx src/join/tests/loader.test.ts
  */
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import * as baked from '@vexa/join';
-import { loadJoinModule, legacyJoinPolicyFromEnv, withHotPolicy, REQUIRED_EXPORTS } from '../loader.js';
+import { joinModuleFor, loadJoinModule, legacyJoinPolicyFromEnv, withHotPolicy, REQUIRED_EXPORTS } from '../loader.js';
 import { bundleMessage, bundleUrlRefusal, readBundleUrls, type TrustedKey } from '../../hot/signed-bundle.js';
 
 let passed = 0, failed = 0;
@@ -111,6 +111,14 @@ const quiet = { log: () => {}, bundleUrls: BUNDLE_URLS };
     const r = await loadJoinModule(spec(bytes, 'v-api', { api: API + 1 }), { keys, fetchImpl: serve(bytes), ...quiet });
     check('a bundle for another join api → baked, api_mismatch', r.join === baked && r.report.fallback === 'api_mismatch');
   }
+  check('the image states join api 3', API === 3, String(API));
+  for (const older of [1, 2]) {
+    const bytes = bundleSource('v-before-1-0', older);
+    const r = await loadJoinModule(spec(bytes, 'v-before-1-0', { api: older }), { keys, fetchImpl: serve(bytes), ...quiet });
+    check(`correctly signed for join api ${older} → the bot runs its own code and says why`,
+      r.join === baked && r.report.source === 'image' && r.report.fallback === 'api_mismatch'
+        && r.report.fallback_detail === `bundle api ${older}, this image is built for 3`, JSON.stringify(r.report));
+  }
   {
     const bytes = bundleSource('v-miss', API, ['leaveZoomMeeting']);
     const r = await loadJoinModule(spec(bytes, 'v-miss'), { keys, fetchImpl: serve(bytes), ...quiet });
@@ -182,6 +190,13 @@ const quiet = { log: () => {}, bundleUrls: BUNDLE_URLS };
     const env = legacyJoinPolicyFromEnv({ VEXA_GOOGLE_JOIN_MAX_KNOCKS: '5' });
     check('a hot policy changes only the fields it names', JSON.stringify(withHotPolicy(env, { google_meet: { selectorPollMs: 200 }, teams: { avModalTries: 4 } }))
       === JSON.stringify({ google_meet: { maxKnocks: 5, selectorPollMs: 200 }, teams: { avModalTries: 4 } }) && withHotPolicy(env, undefined) === env);
+  }
+  {
+    const older = Object.fromEntries(REQUIRED_EXPORTS.map((k) => [k, baked[k]])) as unknown as typeof baked;
+    check('a bundle older than a platform still joins the others, and the image joins that one',
+      joinModuleFor('zoom', older) === older && joinModuleFor('nextcloud_talk', older)?.leaveNextcloudTalkMeeting === baked.leaveNextcloudTalkMeeting
+      && joinModuleFor('telemost', older)?.leaveTelemostMeeting === baked.leaveTelemostMeeting);
+    check('a bundle that knows the platform joins it', joinModuleFor('nextcloud_talk', { ...baked, JOIN_BUNDLE_VERSION: 'x' }).JOIN_BUNDLE_VERSION === 'x');
   }
   console.log(`=== summary: ${passed} passed, ${failed} failed ===`);
   if (failed) process.exit(1);

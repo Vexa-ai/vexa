@@ -5,12 +5,12 @@
  * completion does not, non-terminal events never do, the ring evicts the OLDEST line first at its
  * byte budget, credentials are masked, and neither a throwing tap nor an empty ring can perturb the
  * exit.
- * Run: npx tsx src/log-ring.test.ts
+ * Run: npx tsx src/telemetry/tests/log-ring.test.ts
  */
 import { startBotLogRing, failureLogsEnabled, launchSecrets, BOT_LOG_TAIL_BYTE_BUDGET } from '../log-ring.js';
-import { createOrchestrator, CONTROL_PLANE_UNREACHABLE_EXIT } from '../../orchestrator/orchestrator.js';
-import type { Invocation } from '../../config/config.js';
-import type { LifecycleEvent } from '../../config/contracts.js';
+import { createOrchestrator, CONTROL_PLANE_UNREACHABLE_EXIT } from '../../orchestrator/index.js';
+import { buildJoinEvidence } from '../../join/evidence.js';
+import type { Invocation, LifecycleEvent } from '../../config/index.js';
 import type { JoinDriver, Pipeline, ActsSource, LifecycleSink } from '../../orchestrator/ports.js';
 import { noopAloneness } from '../../orchestrator/tests/test-doubles.js';
 
@@ -47,7 +47,7 @@ function fakes(events: LifecycleEvent[], outcome: 'admitted' | 'blocked' = 'admi
   };
   const pipeline: Pipeline = { async start() { /* */ }, async stop() { /* */ } };
   const acts: ActsSource = { subscribe() { return () => { /* */ }; } };
-  return { lifecycle, join, pipeline, acts, aloneness: noopAloneness() };
+  return { lifecycle, join, evidence: buildJoinEvidence, pipeline, acts, aloneness: noopAloneness() };
 }
 
 /** Run to a terminal, ending the active phase with a `leave` act when the bot gets admitted. */
@@ -209,6 +209,7 @@ async function main(): Promise<void> {
     const events: LifecycleEvent[] = [];
     const base = fakes(events, 'blocked');
     const o = createOrchestrator(inv, {
+      evidence: buildJoinEvidence,
       ...base,
       lifecycle: { ...base.lifecycle, async emitReachable(e) { events.push(e); return 'unreachable'; } },
       reachability: { async probeSecondary() { return false; } },

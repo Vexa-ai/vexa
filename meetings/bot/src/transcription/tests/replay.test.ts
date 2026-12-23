@@ -20,8 +20,8 @@
  * no server, no model, no network — exactly what gate:replay requires. It lives in the bot package
  * because that is where @vexa/gmeet-pipeline + ajv resolve; the fixture lives in meetings/shared/checks/eval.
  *
- * Run (the gate:replay command):  npx tsx src/replay.test.ts   (from meetings/bot)
- *   equivalently:  pnpm --filter @vexa/bot exec tsx src/replay.test.ts   (from the repo root)
+ * Run (the gate:replay command):  npx tsx src/transcription/tests/replay.test.ts   (from meetings/bot)
+ *   equivalently:  pnpm --filter @vexa/bot exec tsx src/transcription/tests/replay.test.ts   (from the repo root)
  */
 import Ajv2020, { type ValidateFunction } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';

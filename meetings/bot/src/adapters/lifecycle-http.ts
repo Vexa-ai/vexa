@@ -16,7 +16,7 @@
  * throws fatally out of `emit`. (A dropped status report is regrettable but must not strand a
  * seated bot or mask the terminal exit.)
  */
-import type { LifecycleEvent } from '../config/contracts.js';
+import type { LifecycleEvent } from '../config/index.js';
 import type { LifecycleSink, PrimaryReachability } from '../orchestrator/ports.js';
 
 /** The minimal fetch shape we depend on (a subset of the WHATWG `fetch`), so the test can

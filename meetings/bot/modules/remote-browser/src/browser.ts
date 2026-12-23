@@ -11,13 +11,21 @@ import type { BrowserContext, Page } from 'playwright';
 import { BROWSER_DATA_DIR } from './session/profile-dir';
 import { browserEnv, launchWithSandbox, NO_SANDBOX_ARGS } from './sandbox';
 
-// Anti-detection: register the stealth evasions ONCE at module load — playwright-extra's `chromium`
-// then applies them to every launchPersistentContext below. The two launch flags we already set
+// Anti-detection: register the stealth evasions ONCE — playwright-extra's `chromium` then applies
+// them to every launchPersistentContext below. The two launch flags we already set
 // (--disable-blink-features=AutomationControlled + stripping --enable-automation) only mask
 // navigator.webdriver; the stealth plugin patches the rest of the fingerprint surface Google Meet's
 // anti-abuse reads to bucket a bot into "With potential risks" — navigator.plugins/languages,
 // WebGL vendor/renderer, chrome.runtime, permissions, iframe.contentWindow, and more.
-chromium.use(StealthPlugin());
+let stealthRegistered = false;
+
+/** Whether the bot's browser hides that it is automated. The operator's choice (BOT_HIDE_AUTOMATION):
+ *  on unless it is set to 0, false, no or off. Off, meeting pages see the browser as it is. */
+export function hidesAutomation(env: NodeJS.ProcessEnv = process.env): boolean {
+  return !['0', 'false', 'no', 'off'].includes((env.BOT_HIDE_AUTOMATION ?? '').trim().toLowerCase());
+}
+
+const AUTOMATION_FLAG = '--disable-blink-features=AutomationControlled';
 
 /** How to launch a browser on a profile. */
 export interface LaunchPersistentOptions {
@@ -48,12 +56,18 @@ export async function launchPersistentBrowser(
   const dataDir = opts.dataDir ?? BROWSER_DATA_DIR;
   const locale = opts.locale ?? 'en-US';
   const callerOff = opts.args.includes('--no-sandbox');
+  const hide = hidesAutomation();
+  if (hide && !stealthRegistered) {
+    chromium.use(StealthPlugin());
+    stealthRegistered = true;
+  }
+  const args = hide ? opts.args : opts.args.filter((a) => a !== AUTOMATION_FLAG);
   const { result: context, sandboxed } = await launchWithSandbox(opts.args, (sandbox) =>
     chromium.launchPersistentContext(dataDir, {
       headless: opts.headless ?? false,
       chromiumSandbox: sandbox,
       ignoreDefaultArgs: ['--enable-automation'],
-      args: [...(sandbox || callerOff ? [] : NO_SANDBOX_ARGS), ...opts.args],
+      args: [...(sandbox || callerOff ? [] : NO_SANDBOX_ARGS), ...args],
       env: browserEnv(),
       viewport: null,
       locale,
@@ -61,7 +75,7 @@ export async function launchPersistentBrowser(
     }));
   // Anti-detection the stealth plugin misses under playwright-extra. Measured live (with stealth
   // active) that the bot's browser still leaks the tells below; patch them on every frame/navigation.
-  await context.addInitScript(() => {
+  if (hide) await context.addInitScript(() => {
     const g: any = globalThis;
     // WebGL: the container has NO GPU, so ANGLE falls back to SwiftShader — a strong "server/VM/bot"
     // signal Google Meet's anti-abuse reads (and the reason toggling hardware-acceleration can't help:

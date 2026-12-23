@@ -14,7 +14,7 @@
  *   • only a bot that got past sign-in writes back: admitted or lobby reached ⇒ write; never past
  *     joining / needs_help from joining ⇒ no write; a guest ⇒ no write. The evidence comes from the
  *     lifecycle statuses the bot emits, and launchBrowser's teardown asks for it.
- * Run: npx tsx src/session-writeback.test.ts
+ * Run: npx tsx src/session/tests/writeback.test.ts
  */
 import { createServer, type IncomingMessage } from 'node:http';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { isSessionProfilePath } from '@vexa/remote-browser';
 import { writeBackSession, shouldWriteBack, createSignInEvidence, observeLifecycle } from '../writeback.js';
-import { parseInvocation, type Invocation } from '../../config/config.js';
+import { parseInvocation, type Invocation } from '../../config/index.js';
 
 // src/ → ../../shared/contracts/session-profile.v1 (meetings/bot/src → meetings/shared/contracts/…)
 const CONTRACT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', 'shared', 'contracts', 'session-profile.v1');

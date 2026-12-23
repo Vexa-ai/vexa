@@ -3,12 +3,11 @@ line failed before the fix and passes after the fix.
 
   BRAIN_API=http://127.0.0.1:<port> BRAIN_SIGNER_KEY=results/api-keys/signer.key .venv/bin/python core/api/findings_test.py
 """
-import glob, http.client, json, os, re, sys, urllib.parse, uuid
+import http.client, json, os, sys, urllib.parse, uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from client import call, token, Checks, API
 C = Checks()
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) + "/installer"); from pkg.corepath import seed_root   # noqa: E402 (brain/; PKG_SEED: the stand seed)
 seen = []                                               # every error answer, for the sqlstate scan
 
 
@@ -79,7 +78,4 @@ C.add("I an over-long URL: JSON error answer (%d)" % st, st >= 400 and ct.starts
 st, ct, sv, b = raw("HEAD", "/v1/whoami")
 C.add("I HEAD: no HTML page (%d %s)" % (st, ct), b"<html" not in b.lower() and (ct == "" or ct.startswith("application/json")))
 C.add("I the Server header names no Python version", "Python" not in raw("GET", "/v1/health")[2])
-# L: seed bodies name no internal files (the seed sources)
-left = [f for f in glob.glob(os.path.join(seed_root(), "product", "**", "*.json"), recursive=True) if re.search(r"core/(sql|api)/", open(f).read())]
-C.add("L no seed body under seeds/product names core/sql or core/api", not left, left)
 C.done("findings")

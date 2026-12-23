@@ -21,7 +21,7 @@ export { DEFAULT_JOIN_POLICY, normalizeJoinPolicy } from "./policy";
 export type { JoinPolicy, JoinPolicyInput } from "./policy";
 
 // The browser the join expects: launch flags and the English pin.
-export { JOIN_BROWSER_ARGS, getJoinBrowserArgs } from "./browser-args";
+export { JOIN_BROWSER_ARGS, getJoinBrowserArgs, getDisplayFillBrowserArgs } from "./browser-args";
 export {
   PINNED_UI_LOCALE, UI_LOCALE_MISMATCH, UiLocaleMismatchError, classifyUiLanguage, checkUiLocale,
 } from "./shared/ui-locale";
@@ -75,12 +75,29 @@ export { leaveJitsiMeeting } from "./jitsi/leave";
 export { startJitsiRemovalMonitor } from "./jitsi/removal";
 export { askFrame, framesOf, resolveConferenceFrame } from "./jitsi/frame";
 
+export { joinNextcloudTalkMeeting } from "./nextcloudtalk/join";
+export { waitForNextcloudTalkMeetingAdmission } from "./nextcloudtalk/admission";
+export { leaveNextcloudTalkMeeting } from "./nextcloudtalk/leave";
+export { startNextcloudTalkRemovalMonitor } from "./nextcloudtalk/removal";
+// The capture bridge names per-track channels from these tiles.
+export { talkTileSelector, talkTileNameSelector } from "./nextcloudtalk/selectors";
+
+export { joinTelemostMeeting, buildTelemostMeetingUrl, isTelemostHost } from "./telemost/join";
+export { waitForTelemostMeetingAdmission, checkForTelemostAdmissionSilent } from "./telemost/admission";
+export { leaveTelemostMeeting } from "./telemost/leave";
+export { startTelemostRemovalMonitor } from "./telemost/removal";
+// The frame Telemost renders the call in (a same-origin iframe inside the messenger shell): an
+// embedder's page-side capture must run there.
+export { callFrame as telemostCallFrame } from "./telemost/admission";
+
 /**
  * The version of this surface. A hot join bundle (bot-hot.v1) is signed with this number and a bot
  * loads a bundle only when it matches the one it was compiled against; otherwise it runs the module
- * inside its image. Raise it when an export the bot uses changes shape or goes away.
+ * inside its image. Raise it when an export the bot uses changes shape or goes away, or when an older
+ * bundle would take joining behaviour away that this image has.
+ * 3: Vexa 1.0. The bots before it carry 1 or 2; a bundle made for either is refused, and the bot runs its own.
  */
-export const JOIN_API_VERSION = 1;
+export const JOIN_API_VERSION = 3;
 
 /** Filled in when the module is packed as a hot bundle; "baked" when it is the copy inside the image. */
 declare const __JOIN_BUNDLE_VERSION__: string | undefined;

@@ -443,14 +443,12 @@ def test_reached_lobby_is_derived_from_history_not_the_payload():
 
 
 def test_needs_help_is_only_proof_of_a_lobby_when_it_was_entered_from_one():
-    """``needs_help`` implies a waiting room only while the FSM can be reached from nowhere else.
+    """``needs_help`` implies a waiting room only when it was entered from one.
 
-    #1251 adds ``joining -> needs_help`` so a PRE-lobby blocker (a consent gate, a captcha) can
-    escalate. Reading the mere presence of ``needs_help`` as proof of a lobby would then stamp a bot
+    A PRE-lobby blocker (a consent gate, a captcha) escalates straight from ``joining`` (#1251). Reading the mere presence of ``needs_help`` as proof of a lobby would then stamp a bot
     that never saw a waiting room as ``awaiting_admission_timeout`` / ``host_action`` — filed as *the host
     did not let us in*, and excluded from ``system_failure_rate``: the metric under-reporting our own
-    defects in exactly the cohort #1251 exists to investigate. Driven at the function, because
-    ``LEGAL_TRANSITIONS`` still forbids the edge that makes it reachable.
+    defects in exactly the cohort #1251 exists to investigate.
     """
     from meeting_api.lifecycle.machine import (
         BotStatus,
@@ -462,7 +460,7 @@ def test_needs_help_is_only_proof_of_a_lobby_when_it_was_entered_from_one():
     event = {"completion_reason": "join_failure", "reason": "blocked before the waiting room"}
 
     pre_lobby = MeetingRecord(connection_id="sess-blocked")
-    pre_lobby.history = [BotStatus.JOINING, BotStatus.NEEDS_HELP]   # the post-#1251 path
+    pre_lobby.history = [BotStatus.JOINING, BotStatus.NEEDS_HELP]
     pre_lobby.failure_stage = FailureStage.JOINING
     ev = _capture_join_evidence(pre_lobby, event, BotStatus.NEEDS_HELP)
     assert ev["reason"] == "never_reached_lobby"
@@ -669,7 +667,7 @@ _FIXTURES = [
 # The control-plane-unreachable abort (#530) has no HTTP fixture ON PURPOSE: that terminal is emitted
 # precisely when the callback channel is down, so it can never be replayed through the callback. Its
 # classification is pinned at the unit level instead (see the `_CLASSIFY_CASES` row), and end to end
-# on the bot side (`meetings/bot/src/join-evidence.test.ts`), where the event is actually built.
+# on the bot side (`meetings/bot/src/join/tests/evidence.test.ts`), where the event is actually built.
 
 
 def test_control_plane_unreachable_abort_is_a_system_fault():
@@ -900,11 +898,11 @@ def test_the_bot_and_control_plane_speak_the_same_vocabulary():
     root = Path(__file__).resolve()
     ts = None
     for parent in root.parents:
-        candidate = parent / "meetings" / "bot" / "src" / "join-evidence.ts"
+        candidate = parent / "meetings" / "bot" / "src" / "join/evidence.ts"
         if candidate.is_file():
             ts = candidate.read_text()
             break
-    assert ts is not None, "bot join-evidence.ts not found from the meeting-api tests"
+    assert ts is not None, "bot join/evidence.ts not found from the meeting-api tests"
 
     assert _bot_union_members(ts, "JoinFailureReason") == {r.value for r in JoinFailureReason}
     assert _bot_union_members(ts, "JoinFailureAttribution") == {a.value for a in JoinFailureAttribution}
@@ -914,7 +912,7 @@ def test_the_two_implementations_agree_on_the_lobby_expiry_boundary():
     """The single most consequential shared constant: it is what splits #1058's two populations."""
     root = Path(__file__).resolve()
     for parent in root.parents:
-        candidate = parent / "meetings" / "bot" / "src" / "join-evidence.ts"
+        candidate = parent / "meetings" / "bot" / "src" / "join/evidence.ts"
         if candidate.is_file():
             ts = candidate.read_text()
             break

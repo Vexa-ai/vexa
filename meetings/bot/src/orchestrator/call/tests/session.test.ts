@@ -3,7 +3,7 @@
  * participant's audio track, and the source feeds it into the per-channel lane, one channel per
  * participant, named by the participant. Offline: a scripted room stands in for LiveKit.
  *
- * Run: tsx src/call.test.ts
+ * Run: tsx src/orchestrator/call/tests/session.test.ts
  */
 import {
   LEAVE_GRACE_MS,
@@ -15,10 +15,9 @@ import {
   SHARED_SCREEN_SUFFIX,
   type CallRoom,
   type CallRoomHandlers,
-} from '../session.js';
+} from '../index.js';
 import { createBotPipeline } from '../../../transcription/bot-pipeline.js';
-import type { Invocation } from '../../../config/config.js';
-import type { TranscriptSegment } from '../../../config/contracts.js';
+import type { Invocation, TranscriptSegment } from '../../../config/index.js';
 
 let passed = 0, failed = 0;
 const check = (name: string, cond: boolean, detail = '') => {

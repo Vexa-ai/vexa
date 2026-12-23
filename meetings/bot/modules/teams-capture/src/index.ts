@@ -35,6 +35,7 @@ export type {
   TeamsIndicatorFiredObservation,
   TeamsIndicatorSilentObservation,
   TeamsProducerObservation,
+  TeamsRosterScan,
 } from './speakers/observations.js';
 export type { TeamsSpeakingIndicator } from './speakers/indicators.js';
 export {

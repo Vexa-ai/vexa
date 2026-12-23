@@ -8,7 +8,7 @@
  * failed join attempt to meeting-api (`POST /internal/join-evidence/screenshot`), which stores it
  * beside the meeting's recordings and answers with the object key the terminal evidence then names.
  *
- * Shaped by the same rule as the signal-tape upload (signal-upload.ts): **it must not be able to
+ * Shaped by the same rule as the signal-tape upload (telemetry/upload.ts): **it must not be able to
  * change how the attempt ended.**
  *   • Best effort: every failure (no URL, no picture, oversize, HTTP error, timeout) is logged and
  *     yields `undefined`. It never throws and never rejects.
@@ -18,7 +18,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { SCREENSHOT_DIR } from '@vexa/join/screenshot-dir';
-import type { Invocation } from '../config/config.js';
+import type { Invocation } from '../config/index.js';
 
 /** meeting-api refuses a larger picture (JOIN_SCREENSHOT_MAX_BYTES); skip it here instead of sending it. */
 export const MAX_SCREENSHOT_BYTES = 2 * 1024 * 1024;

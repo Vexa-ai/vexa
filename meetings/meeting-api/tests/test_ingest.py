@@ -159,6 +159,18 @@ async def test_ingest_ignores_non_segment_messages(store, bus):
     assert await ingest(store, bus, {"payload": "not-json{"}) == 0
 
 
+async def test_an_answer_to_a_command_is_no_transcript_and_stops_nothing(store, bus):
+    # The bot's answer to a command it cannot carry out (transcript.v1 ``ActResult``).
+    await signed_xadd(bus, {"type": "act_result", "meeting_id": "1", "action": "screen_show",
+                            "outcome": "not_supported"})
+    await signed_xadd(bus, {"type": "transcription", "meeting_id": "1",
+                            "segments": [{"segment_id": "a", "start": 0.0, "end": 1.0,
+                                          "text": "one", "completed": True}]})
+    assert await consume_segments(store, bus) == 1
+    doc = await store.get_transcript(7, "google_meet", "abc-defg-hij")
+    assert [s["text"] for s in doc["segments"]] == ["one"]
+
+
 async def test_consume_segments_drains_a_fakeredis_batch(store, bus):
     # enqueue two stream messages, then drain the batch via XREADGROUP + XACK
     await signed_xadd(bus, {"type": "transcription", "meeting_id": "1",

@@ -7,6 +7,7 @@
  */
 import type { Coverage, Diagnostics } from './diagnostics.js';
 import type { IndicatorDetector } from './indicators.js';
+import type { TeamsRosterScan } from './observations.js';
 import { isSelfDisplayName, isTeamsDisplayNameCandidate } from './name-guard.js';
 import type { TeamsNameCandidateContext } from './name-guard.js';
 import { canonicalParticipantSurface } from './participants.js';
@@ -26,6 +27,8 @@ export interface ScannerOptions {
   diagnostics: Diagnostics;
   /** Called for each participant that carries the voice-level outline. */
   observe: (surface: HTMLElement) => void;
+  /** Told the head count of every scan, changed or not. */
+  onRosterScan?: (scan: TeamsRosterScan) => void;
   log: (msg: string) => void;
   now: () => number;
 }
@@ -37,7 +40,7 @@ export interface Scanner {
    *   2. collapse every selector match onto its canonical surface, each counted once;
    *   3. skip the bot's own tile for names; read every other tile's name, or count it unresolved;
    *   4. observe a surface that has the outline, report `signal-absent` for one that has not;
-   *   5. report each roster name (bounded) and `roster-coverage` when it changed;
+   *   5. report each roster name (bounded), `roster-coverage` when it changed, and the head count;
    *   6. let diagnostics check coverage and whether any source of names exists.
    */
   scan(): Coverage;
@@ -75,6 +78,10 @@ export function createScanner(opts: ScannerOptions): Scanner {
     log(`[TeamsSpeakers] roster-coverage named=${named} participants=${participants}`);
   }
 
+  function deliverRosterScan(count: TeamsRosterScan): void {
+    try { opts.onRosterScan?.(count); } catch { log('[TeamsSpeakers] roster-scan-delivery-failed'); }
+  }
+
   return {
     scan() {
       const panel = readPanel();
@@ -82,10 +89,12 @@ export function createScanner(opts: ScannerOptions): Scanner {
       const namesThisScan = new Set<string>();
       let observable = 0;
       let unresolvedSurfaces = 0;
+      let selfSeen = panel.entries.some((name) => !!name && isSelfDisplayName(name, selfName));
 
       const surfaces = participantSurfacesIn(document);
       for (const surface of surfaces) {
-        if (!isSelfParticipantSurface(surface, selfName)) {
+        if (isSelfParticipantSurface(surface, selfName)) selfSeen = true;
+        else {
           const name = extractTeamsSpeakerName(surface, { nameContext });
           if (name) namesThisScan.add(name);
           else unresolvedSurfaces++;
@@ -100,9 +109,11 @@ export function createScanner(opts: ScannerOptions): Scanner {
       for (const name of panel.names) if (!isSelfDisplayName(name, selfName)) namesThisScan.add(name);
 
       for (const name of namesThisScan) reportName(name, nameContext);
-      reportRosterCoverage(rosterCoverage({
+      const count = rosterCoverage({
         namesThisScan, unresolvedSurfaces, panelEntries: panel.entries, selfName, nameContext,
-      }));
+      });
+      reportRosterCoverage(count);
+      deliverRosterScan({ participants: count.participants, named: count.named, selfSeen });
 
       const found = surfaces.length;
       coverage = { found, observable, roster: sightings.size };

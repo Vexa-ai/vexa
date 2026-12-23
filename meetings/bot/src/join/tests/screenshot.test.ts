@@ -1,20 +1,20 @@
 /**
- * The join-failure screenshot (join-screenshot.ts) and the attempt evidence (node + screenshot_key)
+ * The join-failure screenshot (join/screenshot.ts) and the attempt evidence (node + screenshot_key)
  * the orchestrator puts on a failed join's terminal event.
  *
  * Without it, nobody can show the screen a production bot was refused on, because the join
  * checkpoints never leave the pod. A refused join must leave exactly one retrievable picture,
  * and a failed upload must never change how the attempt ended.
- * Run: npx tsx src/join-screenshot.test.ts
+ * Run: npx tsx src/join/tests/screenshot.test.ts
  */
 import http from 'node:http';
 import { mkdtempSync, writeFileSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createOrchestrator } from '../../orchestrator/orchestrator.js';
+import { createOrchestrator } from '../../orchestrator/index.js';
+import { buildJoinEvidence } from '../evidence.js';
 import type { JoinDriver, JoinOutcome, LifecycleSink } from '../../orchestrator/ports.js';
-import type { LifecycleEvent } from '../../config/contracts.js';
-import type { Invocation } from '../../config/config.js';
+import type { LifecycleEvent, Invocation } from '../../config/index.js';
 import { noopAloneness, noopPipeline, noopActs } from '../../orchestrator/tests/test-doubles.js';
 import {
   screenshotUploadUrl, uploadJoinFailureScreenshot, MAX_SCREENSHOT_BYTES,
@@ -60,6 +60,7 @@ async function main(): Promise<void> {
     const lc = sink();
     let calls = 0;
     const res = await createOrchestrator(inv(), {
+      evidence: buildJoinEvidence,
       lifecycle: lc, join: mockJoin('rejected'), pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness(),
       nodeName: 'lke100001-200002-a',
       failureScreenshot: async () => { calls++; return 'join-evidence/7/sess-uid.png'; },
@@ -74,6 +75,7 @@ async function main(): Promise<void> {
   {
     const lc = sink();
     const res = await createOrchestrator(inv(), {
+      evidence: buildJoinEvidence,
       lifecycle: lc, join: mockJoin('rejected'), pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness(),
       nodeName: 'node-b',
       failureScreenshot: async () => { throw new Error('upload exploded'); },
@@ -87,6 +89,7 @@ async function main(): Promise<void> {
     const lc = sink();
     let calls = 0;
     const res = await createOrchestrator(inv(), {
+      evidence: buildJoinEvidence,
       lifecycle: lc, join: mockJoin('throw'), pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness(),
       failureScreenshot: async () => { calls++; return 'join-evidence/7/sess-uid.png'; },
     }).run();
@@ -98,6 +101,7 @@ async function main(): Promise<void> {
   {
     let calls = 0;
     const o = createOrchestrator(inv(), {
+      evidence: buildJoinEvidence,
       lifecycle: sink(), join: mockJoin('admitted'), pipeline: noopPipeline(), acts: noopActs((f) => { setTimeout(() => f({ action: 'leave' }), 5); }),
       aloneness: noopAloneness(),
       failureScreenshot: async () => { calls++; return 'x'; },

@@ -32,6 +32,13 @@ pactl load-module module-null-sink sink_name=tts_sink \
 pactl load-module module-remap-source master=tts_sink.monitor source_name=virtual_mic \
   source_properties=device.description="VirtualMicrophone" 2>/dev/null || true
 pactl set-default-source virtual_mic 2>/dev/null || true
+# Screen recording (RECORD_VIDEO, off by default): the browser plays into a sink of its own, whose
+# monitor the recorder reads. The bot's speech keeps going to tts_sink by name.
+case "${RECORD_VIDEO:-}" in 1|true|yes|on)
+  pactl load-module module-null-sink sink_name=record_sink rate=48000 channels=2 \
+    sink_properties=device.description="RecordSink" 2>/dev/null || true
+  pactl set-default-sink record_sink 2>/dev/null || true;;
+esac
 # Mute the sink only, which already silences the microphone. A muted source delivers no frames, and
 # Google Meet then shows "Microphone problem" in place of the mute button the bot has to press.
 pactl set-sink-mute tts_sink 1 2>/dev/null || true
@@ -66,9 +73,9 @@ fi
 # unit-testable outside the image (entrypoint.test.ts drives a stub worker through it), and so an
 # image an operator derives from this one can name a worker entry of its own.
 cd "${BOT_APP_DIR:-/app/meetings/bot}" || exit 1
-# The native meeting process stood under runtime/ before 1.0: a derived image that still names it there starts it.
+# side_processes/ was called runtime/ before 1.0: a derived image that names its worker by the old folder starts it.
 case "${BOT_WORKER_ENTRY:-}" in
-  runtime/native-meeting/*)
+  runtime/*)
     [ -e "${BOT_WORKER_ENTRY}" ] || BOT_WORKER_ENTRY="side_processes/${BOT_WORKER_ENTRY#runtime/}" ;;
 esac
 echo "[entrypoint] Starting @vexa/bot worker (node ${BOT_WORKER_ENTRY:-dist/index.js}, DISPLAY=${DISPLAY})..."

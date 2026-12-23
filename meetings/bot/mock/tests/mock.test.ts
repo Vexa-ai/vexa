@@ -7,17 +7,20 @@
  *   • every published transcript.v1 segment conforms to transcript.schema.json;
  *   • the recording leg fires exactly for the recording scenarios.
  * This is the instrument's self-proof, runnable with no docker/redis/browser (on any host).
- * Run: npx tsx mock/mock.test.ts
+ * Run: npx tsx mock/tests/mock.test.ts
  */
 import Ajv2020, { type ValidateFunction } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createOrchestrator } from '../../src/orchestrator/orchestrator.js';
-import { canTransition, type Act, type BotStatus, type CompletionReason, type LifecycleEvent, type TranscriptSegment } from '../../src/config/contracts.js';
+import { createOrchestrator } from '../../src/orchestrator/index.js';
+import { buildJoinEvidence } from '../../src/join/evidence.js';
+import {
+  canTransition, type Act, type BotStatus, type CompletionReason, type LifecycleEvent, type TranscriptSegment,
+  type Invocation,
+} from '../../src/config/index.js';
 import type { ActsSource, LifecycleSink, TranscriptSink } from '../../src/orchestrator/ports.js';
-import type { Invocation } from '../../src/config/config.js';
 import { SCENARIOS, type Scenario, type ScenarioName, fakeJoinDriver, fakePipeline, mockSegment } from '../scenarios.js';
 import { createRemoteAudioActivityTap, createSilenceAlonenessSource } from '../../src/orchestrator/aloneness/monitor.js';
 
@@ -84,7 +87,7 @@ async function drive(sc: Scenario, exp: Expect) {
     ? createSilenceAlonenessSource({ activity, windowMs: 15, pollMs: 1, log: () => {} })
     : { onAlone() { return () => {}; } };
   if (sc.silenceAlone) activity.ready();
-  const o = createOrchestrator(INV, { lifecycle, join, pipeline, acts, aloneness });
+  const o = createOrchestrator(INV, { evidence: buildJoinEvidence, lifecycle, join, pipeline, acts, aloneness });
   stopRef = o.stop;
   const runP = o.run();
   if (exp.leaveAfter != null) setTimeout(() => { void o.handle({ action: 'leave' } as Act); }, exp.leaveAfter);

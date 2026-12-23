@@ -8,14 +8,14 @@
  * On only where the deployment asks (`VEXA_BOT_FAILURE_LOGS`): the lines can name what the page
  * showed and what the bot sent to the chat, so they belong to a meeting's record by choice.
  *
- * Distinct from `telemetry.ts`'s `startBotLogSidecar`, which writes a file beside a capture tape.
+ * Distinct from `telemetry/bot-log.ts`'s `startBotLogSidecar`, which writes a file beside a capture tape.
  * Both tap `console` by wrapping the previous method, so they compose. Restore is LIFO: stop the
  * sidecar first, this second.
  *
  * A log tap must never break the bot: every write is swallowed, and `tail()` cannot throw.
  */
 import { redactUrlsIn } from '@vexa/join/url-redaction';
-import type { Invocation } from '../config/config.js';
+import type { Invocation } from '../config/index.js';
 
 /** Is the failure log on for this bot? */
 export function failureLogsEnabled(env: NodeJS.ProcessEnv): boolean {

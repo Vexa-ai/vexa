@@ -17,12 +17,12 @@
  *     seq order, with the default retry policy (a hole in the recording otherwise).
  *   • what is missing (a restart, a lost or failed chunk, a recorder dead at the end) is reported on
  *     every later upload, and an unbroken recording reports nothing.
- * Run: npx tsx src/recording.test.ts
+ * Run: npx tsx src/recording/tests/chunk-sink.test.ts
  */
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createBotRecordingSink, type ChunkUploader } from '../chunk-sink.js';
-import type { Invocation } from '../../config/config.js';
+import type { Invocation } from '../../config/index.js';
 import type { RecordingContinuity, RecordingMasterFormat } from '@vexa/recording';
 
 let failed = 0;

@@ -51,9 +51,9 @@ def _final_stage(dockerfile: str) -> str:
 
 
 def test_lite_ships_the_aws_cli_that_restores_a_signed_in_bots_session():
-    """The bot restores its stored browser session with `aws s3` (remote-browser session-store.ts), so
+    """The bot restores its stored browser session with `aws s3` (remote-browser session/profile.ts), so
     the image that runs the bot carries the CLI, installed by the one script the bot's own image runs."""
-    bot_df = (ROOT / "core" / "meetings" / "services" / "bot" / "Dockerfile").read_text()
+    bot_df = (ROOT / "meetings" / "bot" / "Dockerfile").read_text()
     for dockerfile in (bot_df, LITE_DF):
         stage = _final_stage(dockerfile) if dockerfile is LITE_DF else dockerfile
         assert "awscli.amazonaws.com" not in dockerfile
@@ -64,7 +64,7 @@ def test_lite_ships_the_aws_cli_that_restores_a_signed_in_bots_session():
 
 
 def test_the_aws_cli_runs_only_after_aws_signature_on_it_is_checked():
-    script = (ROOT / "deploy" / "aws-cli" / "install.sh").read_text()
+    script = (ROOT / "meetings" / "shared" / "deploy" / "aws-cli" / "install.sh").read_text()
     code = "\n".join(line for line in script.splitlines() if not line.startswith("#"))
     assert "set -eu" in code
     steps = ['"$url.sig"', "gpgv --keyring", "unzip -q", "/aws/install"]
@@ -74,7 +74,7 @@ def test_the_aws_cli_runs_only_after_aws_signature_on_it_is_checked():
 
 def test_the_key_it_is_checked_against_is_the_one_aws_publishes():
     """The fingerprint AWS prints beside the key: SHA-1 over the version 4 key packet (RFC 4880 12.2)."""
-    armor = (ROOT / "deploy" / "aws-cli" / "aws-cli-team.asc").read_text().splitlines()
+    armor = (ROOT / "meetings" / "shared" / "deploy" / "aws-cli" / "aws-cli-team.asc").read_text().splitlines()
     assert armor[0] == "-----BEGIN PGP PUBLIC KEY BLOCK-----" and armor[-1] == "-----END PGP PUBLIC KEY BLOCK-----"
     key = base64.b64decode("".join(l for l in armor[1:-1] if l and not l.startswith("=")), validate=True)
     assert key[0] == 0x99  # a public-key packet with a two-byte length

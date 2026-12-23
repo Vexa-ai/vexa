@@ -108,8 +108,9 @@ import { check, mockPage, notice, outcomeOf, type Dialog, finish } from "./admis
   Date.now = () => realNow() + skewMs;
   const TRANSCRIBED = 'This video call is being transcribed';
   const RECORDED = 'This video call is being recorded';
-  // One dialog can say both: what it says about recording or transcription decides.
+  // One dialog can say both: notes being taken or sharing with a notetaker decides, and the bot clicks.
   const COMBINED = [
+    'This video call is being recorded for Gemini',
     'This video call is being recorded and Gemini is taking notes',
     'Gemini is taking notes. A transcript is saved to the organizer\'s Drive',
     'This video call is being transcribed. The transcript will be shared with the host',
@@ -119,6 +120,7 @@ import { check, mockPage, notice, outcomeOf, type Dialog, finish } from "./admis
   for (const [text, config] of [
     [GEMINI, {}],
     [SHARED, {}],
+    ...COMBINED.map((t) => [t, {}] as const),
     ...[TRANSCRIBED, RECORDED, ...COMBINED].map((t) => [t, { acceptRecordingNotice: true }] as const),
   ] as const) {
     resetEscalation();
@@ -131,7 +133,7 @@ import { check, mockPage, notice, outcomeOf, type Dialog, finish } from "./admis
   //      clicks nothing, asks for a person, and ends with the notice as the reason. The same whether the
   //      notice comes over the lobby text, with no lobby at all, or is there from the start. A lobby the
   //      bot saw is reported before the person is asked for; one it did not see is never reported.
-  for (const text of [TRANSCRIBED, RECORDED, ...COMBINED]) {
+  for (const text of [TRANSCRIBED, RECORDED]) {
     for (const [where, lobby, opensAfterMs] of [
       ['over the lobby text', [LOBBY_BEHIND], 10_000],
       ['with no lobby, after 10 s', [], 10_000],
@@ -170,10 +172,17 @@ import { check, mockPage, notice, outcomeOf, type Dialog, finish } from "./admis
     await check('a notes notice beside a recording notice, no setting → held, no click',
       !(await checkForGoogleAdmissionIndicators(page)) && clicks.length === 0, true, JSON.stringify(clicks));
   }
+  // A notes notice stays one when only a label names the recording.
+  {
+    const clicks: string[] = [];
+    const page = mockPage([{ ...notice(GEMINI), label: 'Recording is on' }], false, ['John Doe'], undefined, clicks);
+    await check('a notes notice whose label names the recording, no setting → "Join now"',
+      await acknowledgeJoinNotice(page) && clicks.length === 1, true, JSON.stringify(clicks));
+  }
   // What the notice says is read again right before the click, and what it says only in a label counts.
   for (const [what, dialog] of [
     ['a notes notice that turns into a recording one while its button is covered', { ...notice(GEMINI), becomes: RECORDED }],
-    ['a notes notice whose label names the recording', { ...notice(GEMINI), label: 'Recording is on' }],
+    ['a notice whose label alone names the recording', { ...notice('Before you join'), label: 'Recording is on' }],
   ] as const) {
     const clicks: string[] = [];
     await check(`${what}, no setting → no click`, await acknowledgeJoinNotice(mockPage([dialog], false, ['John Doe'], undefined, clicks)), false);

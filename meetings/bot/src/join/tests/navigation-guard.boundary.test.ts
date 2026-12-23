@@ -1,6 +1,6 @@
 /**
  * L3 boundary — every bot's browser stays on its meeting's hosts and on public addresses
- * (meeting-navigation.ts guardMeetingNavigation), in real headless Chromium.
+ * (join/navigation.ts guardMeetingNavigation), in real headless Chromium.
  *
  * Chromium resolves every *.test name to a local server (--host-resolver-rules); the guard's own
  * resolver is a table, so a name can "resolve" privately for the guard while the browser would
@@ -14,7 +14,7 @@
  *   4. a direct navigation and a subresource to an internal literal never leave the browser;
  *   5. a redirect to an operator-listed on-prem host (resolving privately) is followed.
  * Where headless Chromium cannot launch the test SKIPS LOUDLY with exit 0, like the other boundary
- * tests. Run: npx tsx src/meeting-navigation.boundary.test.ts
+ * tests. Run: npx tsx src/join/tests/navigation-guard.boundary.test.ts
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -22,7 +22,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { launchPersistentBrowser, type BrowserContext, type Page } from '@vexa/remote-browser';
-import { guardMeetingNavigation, meetingNavigationPolicy, MEETING_HOST_REFUSED } from '../navigation.js';
+import { meetingNavigationPolicy, MEETING_HOST_REFUSED } from '../navigation.js';
+import { guardMeetingNavigation } from '../navigation-guard.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail = '') => {

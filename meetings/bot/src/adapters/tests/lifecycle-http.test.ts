@@ -7,10 +7,10 @@
  *   • `token` omitted → no `authorization` header, and never an `x-internal-secret`;
  *   • a transient failure (network throw + non-2xx) is RETRIED with backoff, then succeeds;
  *   • a permanent failure does NOT throw out of `emit` (the bot must not crash).
- * Run: npx tsx src/adapters/lifecycle-http.test.ts
+ * Run: npx tsx src/adapters/tests/lifecycle-http.test.ts
  */
 import { createHttpLifecycleSink, type FetchLike } from '../lifecycle-http.js';
-import type { LifecycleEvent } from '../../config/contracts.js';
+import type { LifecycleEvent } from '../../config/index.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail = '') => {

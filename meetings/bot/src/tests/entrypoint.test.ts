@@ -9,7 +9,7 @@
  *   • SIGTERM to the entrypoint reaches the WORKER (its handler runs a graceful "leave");
  *   • the entrypoint exits with the WORKER's exit code (0 for a clean leave) — not 143/137;
  *   • a normal worker exit still propagates its code unchanged (breadcrumbs preserved).
- * Needs bash + node on PATH (the image has both). Run: npx tsx src/entrypoint.test.ts
+ * Needs bash + node on PATH (the image has both). Run: npx tsx src/tests/entrypoint.test.ts
  */
 import { spawn } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -115,10 +115,10 @@ const main = async () => {
   }
   {
     const r = await runEntrypoint(PLAIN_EXIT_WORKER,
-      { entry: 'runtime/native-meeting/bot.cjs', workerAt: 'side_processes/native-meeting/bot.cjs' });
-    check('an image that names the native meeting process at its old place still starts it', r.code === 7, r.stdout.slice(-400));
+      { entry: 'runtime/own/bot.cjs', workerAt: 'side_processes/own/bot.cjs' });
+    check('an image that names its worker by the old folder still starts it', r.code === 7, r.stdout.slice(-400));
     const own = await runEntrypoint(PLAIN_EXIT_WORKER,
-      { entry: 'runtime/native-meeting/bot.cjs', workerAt: 'runtime/native-meeting/bot.cjs' });
+      { entry: 'runtime/own/bot.cjs', workerAt: 'runtime/own/bot.cjs' });
     check('a file an image keeps at the old place is the one that runs', own.code === 7, own.stdout.slice(-400));
   }
 };

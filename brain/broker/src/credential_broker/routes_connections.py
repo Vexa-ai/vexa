@@ -157,7 +157,7 @@ def build(b: Broker) -> APIRouter:
         # its own checked exchange; never this function's providers.tokens path
         gmail = getattr(b, "gmail_connect", None)
         if gmail is not None and gmail.owns(state):
-            from . import brain_gmail  # noqa: PLC0415
+            from . import brain_gmail
             try:
                 return gmail.complete(who, state, code, error)
             except brain_gmail.Refused as exc:
@@ -264,7 +264,7 @@ def build(b: Broker) -> APIRouter:
 def _revoke_ended(b, provider: str, grant: list) -> None:
     """an ended connection's grant, revoked at the revoke endpoint that the reviewed own-OAuth provider list names for the
     connection's exchange endpoint, in a thread after the lock; none named: the credential is deleted, nothing is revoked"""
-    from .own_oauth import PROVIDERS, OwnOAuth  # noqa: PLC0415
+    from .own_oauth import PROVIDERS, OwnOAuth
     try:
         _node, o, client = b.oauth(provider)
     except Exception:  # noqa: BLE001 — a provider no longer offered

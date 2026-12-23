@@ -11,7 +11,7 @@
  * The factory `redisActsClientFrom(url)` wraps a node-redis v4 SUBSCRIBER connection.
  */
 import { createClient } from 'redis';
-import { actsChannel, parseAct, type Act } from '../config/contracts.js';
+import { actsChannel, parseAct, type Act } from '../config/index.js';
 import type { ActsSource } from '../orchestrator/ports.js';
 import { makeLazyConnect } from './redis-lazy-connect.js';
 import { botReconnectStrategy, type BotRedisOptions } from './redis-session-end.js';
@@ -80,7 +80,7 @@ export type LiveRedisActsClient = RedisActsClient & {
  *  needs its own dedicated connection (v4 reserves a subscribed client for pub/sub), so this is
  *  a separate client from the transcript writer. Connects lazily on first subscribe. */
 export function redisActsClientFrom(redisUrl: string, opts: BotRedisOptions = {}): LiveRedisActsClient {
-  // Stops reconnecting once the session is over (`redis-terminal.ts`): a revoked credential ends it.
+  // Stops reconnecting once the session is over (`adapters/redis-session-end.ts`): a revoked credential ends it.
   const client = createClient({ url: redisUrl, socket: { reconnectStrategy: botReconnectStrategy(opts.session) } });
   client.on('error', (err: unknown) => {
     console.error(`[bot] redis (acts) error: ${(err as Error)?.message ?? String(err)}`);

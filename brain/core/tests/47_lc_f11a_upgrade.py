@@ -1,7 +1,6 @@
-"""F11 (a) · an upgrade leaves the old version behind (lifecycle-as-built § 3 F11), the limit half; F11 (b) is 47_lc_f11b_upgrade.py.
+"""F11 (a) · an upgrade leaves the old version behind (lifecycle-as-built § 3 F11), the limit half.
   (a) "a Gate dropped by a newer version keeps its old limit fact" (21:10, limit (f)): land v1 with a Gate, then v2 without it.
-The loader half (stand-seed/load.py:131-134 never removes a seed dropped from git, never edits one that exists) is
-packages/load_lifecycle_test.py. Expected to FAIL today."""
+Expected to FAIL today."""
 from lc import *
 
 C = Checks(); numbers = {}

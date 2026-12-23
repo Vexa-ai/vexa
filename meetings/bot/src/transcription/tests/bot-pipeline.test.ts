@@ -9,7 +9,7 @@
  *     transcript.schema.json — same pattern as transcript-redis.test.ts) and correctly attributed;
  *   • two overlapping channels transcribe independently with no cross-channel mislabel;
  *   • stop() disposes the lane (flush every turn → finalize).
- * Run: npx tsx src/pipeline.test.ts
+ * Run: npx tsx src/transcription/tests/bot-pipeline.test.ts
  */
 import Ajv2020, { type ValidateFunction } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
@@ -17,8 +17,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createBotPipeline, createTranscribe, perChannelLaneConfig, perChannelOnsetGapMs, PER_TRACK_ONSET_GAP_MS } from '../bot-pipeline.js';
-import type { Invocation } from '../../config/config.js';
-import type { TranscriptSegment } from '../../config/contracts.js';
+import type { Invocation, TranscriptSegment } from '../../config/index.js';
 import type { TranscriptSink } from '../../orchestrator/ports.js';
 import type { TranscriptionResult } from '@vexa/transcribe-whisper';
 import type { ChunkedTranscriberCallbacks, TeamsCsrcGmeetPipelineOptions } from '@vexa/mixed-pipeline';

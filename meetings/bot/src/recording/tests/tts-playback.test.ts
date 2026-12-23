@@ -5,7 +5,7 @@
  * plays, an unreachable server is `tts_unreachable`; the token goes as both `Authorization: Bearer`
  * and `X-API-Key`; the voice falls back to TTS_VOICE, then `alloy`; the PulseAudio chain is unmuted
  * only while audio plays; `stop()` kills the player at once; one player at a time.
- * Run: npx tsx src/tts-playback.test.ts
+ * Run: npx tsx src/recording/tests/tts-playback.test.ts
  */
 import { PassThrough, Writable } from 'node:stream';
 import { EventEmitter } from 'node:events';
@@ -194,6 +194,48 @@ const URL_ENV = { TTS_SERVICE_URL: 'http://tts.local:8880/', TTS_API_TOKEN: 'tok
   const o = await tts.play('x');
   check('a server that goes silent ends the line as tts_unreachable', !o.ok && o.reason === 'tts_unreachable', JSON.stringify(o));
   check('…with the mic closed', mutes[mutes.length - 1] === true, JSON.stringify(mutes));
+}
+
+{
+  const never: TtsHttp = () => new Promise(() => { /* never answers */ });
+  const tts = createTtsPlayback(() => { /* */ }, { request: never, setMute: () => { /* */ }, env: { TTS_SERVICE_URL: 'http://tts' }, deadlineMs: 20 });
+  const keep = setTimeout(() => { /* the deadline does not hold the process */ }, 1000);
+  const o = await tts.play('hello');
+  clearTimeout(keep);
+  check('a server that never answers does not hold the queue', !o.ok && o.reason === 'playback_failed', JSON.stringify(o));
+}
+
+const WAV = Buffer.concat([Buffer.from('RIFF\0\0\0\0WAVE'), Buffer.alloc(16, 7)]);
+{
+  const { tts, h, p, mutes } = harness({});
+  const line = tts.playAudio(WAV.toString('base64'));
+  await tick();
+  check('supplied audio reaches the player as it is, with no speech service', Buffer.concat(p.made[0].got).equals(WAV) && h.sent.length === 0);
+  check('…with the chain open while it plays', mutes[mutes.length - 1] === false);
+  p.made[0].proc.emit('exit', 0);
+  const o = await line;
+  check('…and muted after', o.ok && mutes[mutes.length - 1] === true, JSON.stringify(o));
+}
+{
+  const { tts, p } = harness({});
+  const o = await tts.playAudio(Buffer.from('not audio, not audio').toString('base64'));
+  check('a payload that is no WAV is not played', !o.ok && p.made.length === 0, JSON.stringify(o));
+}
+{
+  const { tts, p, mutes } = harness({});
+  const line = tts.playAudio(WAV.toString('base64'));
+  await tick();
+  tts.stop();
+  const o = await line;
+  check('stop cuts supplied audio', !o.ok && o.reason === 'stopped' && p.made[0].killed && mutes[mutes.length - 1] === true, JSON.stringify(o));
+}
+{
+  const p = fakePlayers();
+  const tts = createTtsPlayback(() => { /* */ }, { player: p.player, setMute: () => { /* */ }, env: {}, deadlineMs: 20 });
+  const keep = setTimeout(() => { /* the deadline does not hold the process */ }, 1000);
+  const o = await tts.playAudio(WAV.toString('base64'));
+  clearTimeout(keep);
+  check('a player that hangs does not hold the queue', !o.ok && o.reason === 'playback_failed' && p.made[0].killed, JSON.stringify(o));
 }
 
 if (failed) { console.error(`\n❌ tts-playback: ${failed} check(s) failed`); process.exit(1); }

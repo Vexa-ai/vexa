@@ -1,6 +1,6 @@
 /**
  * capture-loader: a signed page capture script is injected only when it offers everything the image's own
- * does. Run: tsx src/capture-loader.test.ts
+ * does. Run: tsx src/capture/tests/capture-loader.test.ts
  */
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

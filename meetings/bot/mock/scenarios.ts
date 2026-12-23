@@ -14,8 +14,7 @@
  * emit-n-segments · slow-join · recording · silence-left-alone. Selected by env `MOCK_SCENARIO`.
  */
 import type { JoinDriver, JoinOutcome, Pipeline, TranscriptSink } from '../src/orchestrator/ports.js';
-import type { CompletionReason, TranscriptSegment } from '../src/config/contracts.js';
-import type { Invocation } from '../src/config/config.js';
+import type { CompletionReason, TranscriptSegment, Invocation } from '../src/config/index.js';
 
 export type ScenarioName =
   | 'normal' | 'join-timeout' | 'reject' | 'crash' | 'immediate-stop'

@@ -6,6 +6,7 @@ respawn sweep over the in-memory fakes (no DB, no kernel).
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -129,6 +130,17 @@ def test_other_platforms_and_a_disabled_policy_carry_no_block(world, monkeypatch
 
 
 # ── a refusal schedules the next pod; the meeting stays joining ─────────────────────────────────
+
+def test_a_bot_that_may_speak_still_may_after_a_respawn(world):
+    repo, runtime, client = world
+    m = _spawn(repo, runtime, voice_agent_enabled=True)
+    sid = _session(repo, m["id"])
+    client.post(LIFECYCLE, json=_event(sid, "joining"))
+    client.post(LIFECYCLE, json=_refused(sid, node="node-a"))
+    _due(repo, runtime)
+    assert len(runtime.specs) == 2
+    assert json.loads(runtime.specs[1]["env"]["BOT_CONFIG"])["voiceAgentEnabled"] is True
+
 
 def test_refusal_keeps_the_meeting_joining_and_the_next_pod_avoids_the_node(world):
     repo, runtime, client = world

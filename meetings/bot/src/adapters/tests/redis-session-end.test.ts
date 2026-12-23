@@ -8,7 +8,7 @@
  * publish) never settled, `quit()` queued a QUIT that could never be sent, teardown never finished
  * and the process never exited.
  *
- * Run: tsx src/adapters/redis-terminal.test.ts
+ * Run: tsx src/adapters/tests/redis-session-end.test.ts
  */
 import net from 'node:net';
 import { botReconnectStrategy, createSessionEnd, isRedisAuthError } from '../redis-session-end.js';
