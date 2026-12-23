@@ -1,0 +1,30 @@
+{
+ "title": "the action a package declares for its tasks",
+ "schema": "agent-jobs.schema.json#/$defs/action",
+ "verdict": "accept",
+ "value": {
+  "id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+  "by": "99999999-9999-4999-8999-999999999999",
+  "rev": 1,
+  "at": "2026-12-23T04:26:40+00:00",
+  "body": {
+   "kind": "McpAction",
+   "creator": "request_task",
+   "queue": "PageTask",
+   "practice": "example:practice",
+   "instruction": "example:instruction",
+   "rules": "task_rules",
+   "rule_kind": "TaskRule",
+   "receipt": "task_receipt",
+   "claim": "claim_task",
+   "report": "report_task",
+   "finish": "finish_task",
+   "fail": "fail_task",
+   "profiles": [
+    "tasks",
+    "default"
+   ]
+  },
+  "vouched": true
+ }
+}

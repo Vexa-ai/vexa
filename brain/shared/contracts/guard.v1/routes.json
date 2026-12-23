@@ -20,6 +20,7 @@
  "h:auth:/api/auth/test/enter",
  "h:auth:/api/auth/test/new",
  "h:auth:/api/auth/test/switch",
+ "h:auth_added",
  "h:connect",
  "h:dev",
  "h:mcp",

@@ -21,10 +21,11 @@ few helpers stood in by S below (tx is lib's As; limit answers the test's own nu
    no derived terms, no done mark). find (each order and scope above, read to the end), search and core_search answer as the filled
    index does, with nothing filled, half filled, and after writes in the gap (a body edit, grants and `in` added and dropped, a new
    node); core_search_fill as core_app then ends at the rebuild: check 0, done written, and one more call answers NULL."""
-import ast, importlib.util, json, os, time, types, uuid
+import ast, importlib.util, json, os, sys, time, types, uuid
 from lib import *
 
 AUTO = os.path.join(REPO, "core", "api", "automations.py")
+sys.path.insert(0, os.path.dirname(AUTO))                         # it imports its own parts
 spec = importlib.util.spec_from_file_location("automations", AUTO); A = importlib.util.module_from_spec(spec); spec.loader.exec_module(A)
 spec = importlib.util.spec_from_file_location("reads", os.path.join(REPO, "core", "api", "reads.py")); R = importlib.util.module_from_spec(spec); spec.loader.exec_module(R)
 SRV = os.path.join(REPO, "core", "api", "server.py")

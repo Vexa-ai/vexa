@@ -383,16 +383,58 @@
   {
    "key": "RECORDING_BUCKET",
    "class": "defaulted",
-   "default": "recordings",
-   "description": "recordings bucket for the standalone recordings composition (the unified app uses MINIO_BUCKET first)",
+   "default": "vexa",
+   "description": "recordings bucket when MINIO_BUCKET is unset",
    "targets": []
   },
   {
    "key": "STORAGE_BACKEND",
    "class": "defaulted",
    "default": "minio",
-   "description": "storage-backend label stamped into the recording's meeting.data JSONB; helm sets s3",
+   "description": "where recordings are stored, stamped on each recording: azure is Azure Blob Storage, gcs is Google Cloud Storage, minio and s3 are the S3-compatible store of the MINIO_*/S3_* keys; helm sets it from storage.backend",
    "targets": [
+    "compose",
+    "helm"
+   ]
+  },
+  {
+   "key": "AZURE_STORAGE_CONNECTION_STRING",
+   "class": "defaulted",
+   "default": "(unset)",
+   "secret": true,
+   "description": "with STORAGE_BACKEND=azure: the storage account's connection string; used before AZURE_STORAGE_ACCOUNT_URL. Boot refuses when azure is chosen and both are unset",
+   "targets": [
+    "compose",
+    "helm"
+   ]
+  },
+  {
+   "key": "AZURE_STORAGE_ACCOUNT_URL",
+   "class": "defaulted",
+   "default": "(unset)",
+   "description": "with STORAGE_BACKEND=azure: the account's blob endpoint (https://<account>.blob.core.windows.net), reached with the workload's own Azure identity instead of a stored key",
+   "targets": [
+    "compose",
+    "helm"
+   ]
+  },
+  {
+   "key": "AZURE_STORAGE_CONTAINER",
+   "class": "defaulted",
+   "default": "vexa",
+   "description": "with STORAGE_BACKEND=azure: the existing blob container recordings are written to",
+   "targets": [
+    "compose",
+    "helm"
+   ]
+  },
+  {
+   "key": "GCS_BUCKET",
+   "class": "defaulted",
+   "default": "(unset)",
+   "description": "with STORAGE_BACKEND=gcs: the existing Google Cloud Storage bucket recordings are written to, reached with Application Default Credentials. Boot refuses when gcs is chosen and it is unset",
+   "targets": [
+    "compose",
     "helm"
    ]
   },

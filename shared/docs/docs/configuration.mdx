@@ -240,10 +240,72 @@ Compose.
 | `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` | none (minted) | The S3 key pair meeting-api uses. In Lite and Compose it is also the bundled storage server's root key pair, so it has no default: the storage refuses to start on an unset pair or on the old published `vexa-access-key` / `vexa-secret-key`, and `make up` / `make lite` mint one into `.env` (replacing a published one). No bot or worker is given this pair. |
 | `MINIO_BUCKET` | `vexa` | Bucket holding recordings; created on bring-up if missing (Compose `storage-init`, Lite `make up`). |
 | `MINIO_SECURE` | `false` | Use `https://` when `MINIO_ENDPOINT` is a bare `host:port`. |
+| `STORAGE_BACKEND` | `minio` | Where recordings go. `minio` and `s3` are the store above; `azure` is [Azure Blob Storage](#recordings-in-azure-blob-storage), `gcs` is [Google Cloud Storage](#recordings-in-google-cloud-storage). The value is stamped on each recording. |
 | `STORAGE_HOST_PORT` | `18900` | Compose only: the storage S3 port on `127.0.0.1` (see [Ports](#ports)). |
 
 Upgrading an install that ran MinIO: [Upgrade from MinIO](/upgrade-from-minio). Backups:
 [Recordings → Backups](/how-to/recordings#backups).
+
+### Recordings in Azure Blob Storage
+
+With `STORAGE_BACKEND=azure`, meeting-api writes recordings and
+[captured-signal tapes](#captured-signal-tapes) to a container in your own storage account. Nothing
+else moves: people's photos, chat files and the saved session of
+[authenticated bots](/authenticated-bots) stay in the S3-compatible store.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `AZURE_STORAGE_CONTAINER` | `vexa` | The container. It must exist, without public access. |
+| `AZURE_STORAGE_CONNECTION_STRING` | none | The account's connection string (an account key or a SAS). Used first when both are set. |
+| `AZURE_STORAGE_ACCOUNT_URL` | none | `https://<account>.blob.core.windows.net`, reached with the identity the container runs as (`DefaultAzureCredential`: a workload or managed identity), so no key is stored. The identity needs *Storage Blob Data Contributor* on the container. |
+
+meeting-api does not start when `azure` is chosen and neither the connection string nor the account
+URL is set. Changing `STORAGE_BACKEND` moves nothing: copy the objects under the same names first, or
+recordings already made cannot be played.
+
+Each recording says which store it is in. Deleting one that is in another store than the configured
+one, or a meeting that has one, is refused with `503` and changes nothing in either store, because the
+objects there would stay. Copying does not change what a recording says: the originals are still in
+the old store. To delete it, set `STORAGE_BACKEND` back to that store and delete it there. That removes
+nothing from the other store: if you had copied the objects, remove the copies yourself, those under
+`recordings/<user id>/<recording id>/`.
+
+A recording that was being uploaded when the setting changed has parts in both stores, and neither
+setting deletes it. Its entry in the meeting's `data` names the store that got the last part in
+`storage_backend` and the ones before it in `earlier_stores`. To delete it:
+
+1. Remove its objects from each store in `earlier_stores` with that store's own tool. They are under
+   `recordings/<user id>/<recording id>/`.
+2. Take the note off the entry. The two numbers in the path are the positions of the recording and of
+   the media file, counted from 0; repeat it for each media file that has the note:
+
+   ```sql
+   SELECT jsonb_pretty(data->'recordings') FROM meetings WHERE id = <meeting id>;
+   UPDATE meetings SET data = data #- '{recordings,0,media_files,0,earlier_stores}' WHERE id = <meeting id>;
+   ```
+3. With `STORAGE_BACKEND` set to the store in `storage_backend`, delete the recording or the meeting.
+
+[Captured-signal tapes](#captured-signal-tapes) and the screenshot of a failed join do not say which
+store they are in. Deleting a meeting removes those in the configured store only, and is not refused
+for the others: after a change of store, remove them from the former one yourself, under
+`signal/<user id>/<meeting id>/` and `join-evidence/<meeting id>/`.
+
+### Recordings in Google Cloud Storage
+
+With `STORAGE_BACKEND=gcs`, meeting-api writes the same objects to your own bucket, `GCS_BUCKET`,
+which must exist. What stays in the S3-compatible store, and what changing `STORAGE_BACKEND` means for
+recordings already made, is as for [Azure](#recordings-in-azure-blob-storage).
+
+There is no key setting: meeting-api uses
+[Application Default Credentials](https://cloud.google.com/docs/authentication/application-default-credentials),
+the service account of the machine or Pod it runs on. That account needs *Storage Object User* on the
+bucket. On a machine outside Google Cloud, mount a credentials file into the container and name it in
+`GOOGLE_APPLICATION_CREDENTIALS`.
+
+meeting-api does not start when `gcs` is chosen without a bucket.
+
+With either store, the `object_storage` row of meeting-api's `GET /health` names it (`"store": "azure"`)
+and is `configured` when that store's settings are present. It does not check that they work.
 
 ### Object storage on Kubernetes
 
@@ -258,7 +320,9 @@ when `meetingApi.extraEnv` also sets one of them.
 | `MINIO_BUCKET` | `storage.s3.bucket` |
 | `S3_ACCESS_KEY`, `MINIO_ACCESS_KEY` | the `storage.s3.accessKeyIdKey` key of the `storage.s3.existingSecret` Secret |
 | `S3_SECRET_KEY`, `MINIO_SECRET_KEY` | the `storage.s3.secretAccessKeyKey` key of the same Secret |
-| `STORAGE_BACKEND` | `s3` — the label stamped on each new recording's metadata |
+| `STORAGE_BACKEND` | `storage.backend` (`s3` unless set) — where recordings go, stamped on each |
+| `AZURE_STORAGE_*` | `storage.azure`, with `storage.backend: azure` |
+| `GCS_BUCKET` | `storage.gcs.bucket`, with `storage.backend: gcs` |
 | `AWS_CONFIG_FILE` | `/etc/vexa/s3/config`, a mounted file with `storage.s3.region`, the addressing style from `storage.s3.forcePathStyle` and, when set, `storage.s3.caBundle` |
 
 ### Captured-signal tapes

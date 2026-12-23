@@ -1,5 +1,6 @@
 {{- if .Values.meetingApi.enabled }}
 {{- $s3 := include "vexa.s3" . | fromYaml }}
+{{- $backend := include "vexa.storage.backend" . }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -18,6 +19,9 @@ spec:
       labels:
         {{- include "vexa.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: meeting-api
+        {{- with .Values.meetingApi.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
       annotations:
         # Roll the pods when storage.s3 changes: boto3 reads its config file once per process.
         checksum/storage-s3: {{ include "vexa.s3" . | sha256sum }}
@@ -30,6 +34,9 @@ spec:
         {{- end }}
     spec:
       enableServiceLinks: false
+      {{- with .Values.meetingApi.serviceAccountName }}
+      serviceAccountName: {{ . | quote }}
+      {{- end }}
       terminationGracePeriodSeconds: {{ .Values.meetingApi.terminationGracePeriodSeconds | default 30 }}
       {{- include "vexa.nonRootPodSecurityContext" . | nindent 6 }}
       {{- with .Values.global.imagePullSecrets }}
@@ -177,8 +184,9 @@ spec:
               value: {{ .Values.meetingApi.voiceNoteMaxDurationSeconds | default "1800" | quote }}
             - name: VOICE_NOTE_IDLE_TIMEOUT_SEC
               value: {{ .Values.meetingApi.voiceNoteIdleTimeoutSeconds | default "120" | quote }}
+            {{- if $s3.existingSecret }}
             # Object storage: storage.s3, the operator's own bucket (vexa.storage.validate refuses to
-            # render without it). meeting-api's own names for it: S3_ENDPOINT/S3_*_KEY are the
+            # render without it while recordings go there). meeting-api's own names for it: S3_ENDPOINT/S3_*_KEY are the
             # explicit S3 settings; MINIO_BUCKET is the bucket it reads first, and MINIO_ACCESS_KEY/
             # MINIO_SECRET_KEY are the keys its config.v1 `object_storage` capability (the /health
             # row) is declared on. Each pair carries the same value, from the same Secret key.
@@ -210,10 +218,31 @@ spec:
                 secretKeyRef:
                   name: {{ $s3.existingSecret | quote }}
                   key: {{ $s3.secretAccessKeyKey | quote }}
-            # The storage label stamped on each new recording's metadata (informational; reads do
-            # not route on it). Recordings made with the built-in MinIO keep their "minio" label.
+            {{- end }}
+            {{- if eq $backend "azure" }}
+            # storage.azure: the recordings go to this container.
+            - name: AZURE_STORAGE_CONTAINER
+              value: {{ .Values.storage.azure.container | quote }}
+            {{- if .Values.storage.azure.existingSecret }}
+            - name: AZURE_STORAGE_CONNECTION_STRING
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.storage.azure.existingSecret | quote }}
+                  key: {{ .Values.storage.azure.connectionStringKey | default "AZURE_STORAGE_CONNECTION_STRING" | quote }}
+            {{- else }}
+            - name: AZURE_STORAGE_ACCOUNT_URL
+              value: {{ .Values.storage.azure.accountUrl | quote }}
+            {{- end }}
+            {{- end }}
+            {{- if eq $backend "gcs" }}
+            # storage.gcs: the recordings go to this bucket, as the Pod's own service account.
+            - name: GCS_BUCKET
+              value: {{ .Values.storage.gcs.bucket | quote }}
+            {{- end }}
+            # Which store recordings go to, stamped on each new recording's metadata. Recordings made
+            # with the built-in MinIO keep their "minio" label.
             - name: STORAGE_BACKEND
-              value: "s3"
+              value: {{ $backend | quote }}
             # boto3 reads the addressing style, signing region and CA bundle from this file.
             - name: AWS_CONFIG_FILE
               value: /etc/vexa/s3/config

@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import jwt from "jsonwebtoken";
 import { registrationRefusal } from "@/lib/registration";
 import { findUserByEmail, createUser, createUserToken, type ApiError } from "@/lib/vexa-admin-api";
+import { getAuthCookieName, getUserInfoCookieName } from "@/lib/auth-cookies";
 import { JWT_SECRET_NOT_CONFIGURED, getJwtSecret } from "@/lib/jwt-secret";
 
 function isSecureRequest(): boolean {
@@ -191,7 +192,7 @@ export async function POST(request: NextRequest) {
 
     // Step 5: Set token in HTTP-only cookie
     const cookieStore = await cookies();
-    cookieStore.set("vexa-token", apiToken, {
+    cookieStore.set(getAuthCookieName(), apiToken, {
       httpOnly: true,
       secure: isSecureRequest(),
       sameSite: "lax",
@@ -199,7 +200,7 @@ export async function POST(request: NextRequest) {
       path: "/",
     });
     // Set the user-info cookie (display details only; identity comes from the token)
-    cookieStore.set("vexa-user-info", JSON.stringify({ email: user!.email, name: user!.name }), {
+    cookieStore.set(getUserInfoCookieName(), JSON.stringify({ email: user!.email, name: user!.name }), {
       httpOnly: true,
       secure: isSecureRequest(),
       sameSite: "lax",
