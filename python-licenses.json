@@ -86,8 +86,10 @@
     "propcache==0.5.2": "Apache-2.0",
     "propcache==0.5.4": "Apache-2.0",
     "protobuf==7.35.1": "BSD-3-Clause",
+    "psycopg-binary==3.3.5": "LGPL-3.0-only",
     "psycopg-binary==3.3.9": "LGPL-3.0-only",
     "psycopg-pool==3.3.3": "LGPL-3.0-only",
+    "psycopg==3.3.5": "LGPL-3.0-only",
     "psycopg==3.3.9": "LGPL-3.0-only",
     "pycparser==3.0": "BSD-3-Clause",
     "pycparser==3.1": "BSD-3-Clause",
@@ -160,6 +162,25 @@
     "yarl==1.25.1": "Apache-2.0"
   },
   "installs": {
+    "- :: annotated-doc==0.0.5 annotated-types==0.8.0 anyio==4.15.1 click==8.5.0 fastapi==0.141.1 greenlet==3.5.5 h11==0.16.0 idna==3.19 psycopg-binary==3.3.5 psycopg[binary]==3.3.5 pydantic==2.13.5 pydantic_core==2.46.5 sqlalchemy==2.0.52 starlette==1.6.0 typing-inspection==0.4.4 typing_extensions==4.16.0 uvicorn==0.52.4": [
+      "annotated-doc==0.0.5",
+      "annotated-types==0.8.0",
+      "anyio==4.15.1",
+      "click==8.5.0",
+      "fastapi==0.141.1",
+      "greenlet==3.5.5",
+      "h11==0.16.0",
+      "idna==3.19",
+      "psycopg-binary==3.3.5",
+      "psycopg==3.3.5",
+      "pydantic-core==2.46.5",
+      "pydantic==2.13.5",
+      "sqlalchemy==2.0.52",
+      "starlette==1.6.0",
+      "typing-extensions==4.16.0",
+      "typing-inspection==0.4.4",
+      "uvicorn==0.52.4"
+    ],
     "- :: Pillow==13.0.0 cryptography==51.0.1 psycopg-binary==3.3.9 psycopg-pool==3.3.3 psycopg==3.3.9": [
       "cffi==2.1.1",
       "cryptography==51.0.1",
