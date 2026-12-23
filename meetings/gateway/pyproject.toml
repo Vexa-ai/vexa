@@ -37,9 +37,9 @@ package = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# tests/conformance and tests/meeting-status-ws are packages of their own (a pyproject.toml, a lock)
-# and run from their folders.
+# tests/conformance, tests/meeting-status-ws and tests/webhook-signing are packages of their own (a
+# pyproject.toml, a lock) and run from their folders.
 # The other names are pytest's defaults, which this setting replaces.
-norecursedirs = ["conformance", "meeting-status-ws", "*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}"]
+norecursedirs = ["conformance", "meeting-status-ws", "webhook-signing", "*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}"]
 pythonpath = ["src", "tests"]
 asyncio_mode = "auto"
