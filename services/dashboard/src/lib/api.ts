@@ -8,6 +8,7 @@ import type {
   RecordingData,
 } from "@/types/vexa";
 import { type RawMeeting, mapRawMeeting } from "@/lib/meeting-list";
+import { useAuthStore } from "@/stores/auth-store";
 
 class VexaAPIError extends Error {
   constructor(
@@ -22,6 +23,9 @@ class VexaAPIError extends Error {
 
 async function handleResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
+    // The key this browser signed in with may have been deleted or have ended. Ask the server; if it
+    // has, the auth provider opens the sign-in page instead of leaving an error on every screen.
+    if (response.status === 401) void useAuthStore.getState().checkAuth();
     const errorText = await response.text();
     let details: unknown;
     let errorMessage = `API request failed: ${response.statusText}`;
