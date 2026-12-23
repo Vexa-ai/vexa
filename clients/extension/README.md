@@ -1,51 +1,62 @@
-# extension — in-tab Google Meet capture driver (MV3)
+# extension — in-tab capture driver (Chrome, Manifest V3)
 
 _Governed by `docs/docs/governance/architecture.mdx` (P1–P12). A client app, not a library — `"private": true`, so the exports gate skips it._
 
-The live **page-audio capture driver** for the Vexa desktop host. It runs inside
-the Google Meet tab you are already in (no bot, no waiting room), captures each
-participant's audio per-channel plus your own mic, and streams **capture.v1** over
-a WebSocket to the desktop's ingest at `ws://localhost:9099/ingest`. The
-transcript itself is read on the dashboard.
+Transcribes the meeting tab you are already in: no bot, no waiting room. It captures audio in your own
+tab, streams **capture.v1** over a WebSocket to an ingest (the Vexa desktop by default), and shows the
+live transcript in its side panel.
 
-Google-Meet-only by design: it consumes exactly two v0.12 bricks —
-`@vexa/gmeet-capture` (per-participant capture + the glow active-speaker → the
-name bound onto each channel at the source) and `@vexa/capture-codec` (the
-capture.v1 binary-frame + JSON-event wire codec). There is no zoom/teams/recording
-path here.
+## Platforms
+
+| Platform | Capture | Speaker names |
+|---|---|---|
+| Google Meet | one channel per participant, plus your mic | bound to each channel in the page |
+| Zoom (web client), Microsoft Teams (web) | the tab's mixed audio | active-speaker hints read from the page |
+| YouTube | the tab's mixed audio | none |
+
+The side panel also records a voice note from the mic, with no tab involved.
 
 ## Capture → ingest chain
 
 ```
-Meet tab (MAIN world)      inpage.ts   per-participant <audio> → AudioWorklet → 16 kHz PCM
-        │ window.postMessage('audio', { index, pcm, speakerName })
+Google Meet tab            inpage.ts     per-participant audio → AudioWorklet → 16 kHz PCM
+Zoom / Teams tab           inpage.ts     active-speaker hints only
+        │ window.postMessage
         ▼
-content script (isolated)  content.ts  chrome.runtime.sendMessage → background
+content script             content.ts    → background
+offscreen document         offscreen.ts  tab audio (Zoom, Teams, YouTube) or the voice-note mic → 16 kHz PCM → background
         ▼
-service worker             background.ts  encodeAudioFrame(@vexa/capture-codec) → WebSocket
+service worker             background.ts capture.v1 frames and events → WebSocket
         ▼
-        ws://localhost:9099/ingest   (the desktop)
+        the ingest: ws://localhost:9099/ingest
 ```
 
-The WebSocket lives in `src/background.ts`; `encodeAudioFrame` /
-`encodeEvent` are called there. The default ingest URL is
-`ws://localhost:9099/ingest` (overridable in the side-panel settings).
+`src/endpoints.ts` holds the two deployment presets; the side-panel settings pick one or override
+either URL:
+
+| Preset | Ingest | Gateway (transcript) |
+|---|---|---|
+| `desktop` (default) | `ws://localhost:9099/ingest` | `http://localhost:8056` |
+| `cloud` | `ws://localhost:8092/ingest` | `http://localhost:8056` |
 
 ## Build
 
 ```bash
 node build.mjs          # one-shot build → dist/
-node build.mjs --watch  # rebuild on change (extension hot-reloads via build-stamp.txt)
+node build.mjs --watch  # rebuild on change (the loaded extension reloads itself via build-stamp.txt)
 ```
 
-esbuild bundles the two v0.12 bricks in via the `alias` map in `build.mjs`
-(pointed at each brick's `src/index.ts`). No bundling of zoom/teams/recording.
+esbuild bundles the source of the capture packages it uses (`@vexa/gmeet-capture`,
+`@vexa/mixed-capture-core`, `@vexa/zoom-capture`, `@vexa/teams-capture`, `@vexa/record-chunker`,
+`@vexa/capture-codec`) and of `@vexaai/transcript-rendering`, through the `alias` map in `build.mjs`.
+`tsconfig.json` carries the same paths, and `scripts/check-isolation.js` fails on an import that is
+neither declared nor in that map.
 
 ## Load it in Chrome
 
 1. `node build.mjs` to produce `dist/`.
-2. Chrome → `chrome://extensions` → enable **Developer mode** → **Load unpacked**
-   → pick the `dist/` folder.
-3. Start the Vexa desktop so something is listening on `ws://localhost:9099/ingest`.
-4. Open the side panel (click the Vexa toolbar icon), set your **API key** in
-   settings, join a Google Meet, and press **Start** (or leave auto-start on).
+2. Chrome → `chrome://extensions` → enable **Developer mode** → **Load unpacked** → pick `dist/`.
+3. Start the Vexa desktop so something is listening on the ingest URL.
+4. Open the side panel (click the Vexa toolbar icon on the meeting tab), set your **API key** in
+   settings and press **Start**. For Zoom, Teams and YouTube the toolbar click on that tab is what
+   grants access to its audio; repeat it after the tab reloads.

@@ -17,7 +17,8 @@
       "@vexa/mixed-capture-core": ["../../core/meetings/modules/mixed-capture-core/src/index.ts"],
       "@vexa/zoom-capture": ["../../core/meetings/modules/zoom-capture/src/index.ts"],
       "@vexa/teams-capture": ["../../core/meetings/modules/teams-capture/src/index.ts"],
-      "@vexa/record-chunker": ["../../core/meetings/modules/record-chunker/src/index.ts"]
+      "@vexa/record-chunker": ["../../core/meetings/modules/record-chunker/src/index.ts"],
+      "@vexaai/transcript-rendering": ["../../packages/transcript-rendering/src/index.ts"]
     }
   },
   "include": ["src/**/*.ts"]

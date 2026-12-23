@@ -1,6 +1,6 @@
 # extension/src — MV3 source (esbuild entry points)
 
-One file per build entry, plus the shared meeting-detection helper. esbuild
+One file per build entry, plus the shared modules they import. esbuild
 (`../build.mjs`) bundles each `.ts` to `dist/<name>.js`; the `.html` files are
 copied alongside.
 
@@ -9,11 +9,12 @@ copied alongside.
   offscreen's recording.v1 chunks (`RECORDING_CHUNK`) verbatim over the SAME WS;
   orchestrates Start/Stop/Pause, auto-start, tab re-inject, telemetry, and the dev stamp-watch reload.
 - `content.ts` — isolated-world bridge. Relays audio/hint messages inpage → background
-  and Start/Stop commands background → inpage; triggers auto-start on a Meet URL.
-- `inpage.ts` — MAIN-world capture loop. Wires each Meet participant's `<audio>` and
+  and Start/Stop commands background → inpage; triggers auto-start on a meeting URL.
+- `inpage.ts` — MAIN-world capture loop. On Google Meet, wires each participant's `<audio>` and
   the local mic into the gmeet captor; emits `postMessage('audio', { index, pcm, speakerName })`.
-- `offscreen.ts` — offscreen mic capture (voice-notepad) + mixed tab-audio capture
-  (YouTube/Zoom). Also tees that captured tab stream into `@vexa/record-chunker` →
+  On Zoom and Teams it captures no audio and emits active-speaker hints (`speaker_activity`).
+- `offscreen.ts` — offscreen mic capture (voice note) + mixed tab-audio capture
+  (YouTube, Zoom, Teams). Also tees that captured tab stream into `@vexa/record-chunker` →
   recording.v1 chunks (`encodeRecordingChunk`) → `RECORDING_CHUNK` messages (the ACQUIRE
   adapter; the desktop's `RecordingSink` assembles the master — ADR-0005). The ch1000
   mic AudioWorklet loads from `chrome.runtime.getURL('vexa-pcm-worklet.js')` (a
@@ -21,6 +22,11 @@ copied alongside.
   in script/worker-src. `build.mjs` emits `dist/vexa-pcm-worklet.js` from
   `@vexa/gmeet-capture`'s `WORKLET_SRC` (the SSOT) and it is declared web-accessible in the manifest.
 - `mic-permission.ts` — one-time getUserMedia grant page (offscreen docs can't prompt).
-- `sidepanel.ts` — capture-control UI (Start/Pause/Stop, settings, status). No transcript brick.
-- `meeting.ts` — Google-Meet URL → `{ platform, nativeMeetingId }` detection, shared by background + content.
+- `sidepanel.ts` — capture-control UI (Start/Pause/Stop, settings, status) and the live transcript,
+  grouped by `@vexaai/transcript-rendering`.
+- `meeting.ts` — tab URL → `{ platform, nativeMeetingId }` for Google Meet, Zoom, Teams and YouTube.
+- `endpoints.ts` — the deployment presets and overrides → the ingest and gateway URLs.
+- `capture-liveness.ts` — the capture status rules: capturing only once an audio frame was seen,
+  `no-signal` when frames stop.
+- `meeting.test.ts` / `endpoints.test.ts` / `capture-liveness.test.ts` — unit tests (`pnpm test`).
 - `sidepanel.html` / `offscreen.html` / `mic-permission.html` — page shells for the above.

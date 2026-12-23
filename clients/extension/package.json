@@ -1,7 +1,7 @@
 {
   "name": "@vexa/extension",
   "version": "0.1.0",
-  "description": "In-tab Google Meet transcription — the live page-audio capture driver for the desktop. Captures per-participant audio in the user's own meeting tab and streams capture.v1 to the desktop ingest. No bot, no admission.",
+  "description": "In-tab transcription for Google Meet, Zoom, Microsoft Teams and YouTube — the live capture driver for the desktop. Captures audio in the user's own tab and streams capture.v1 to the desktop ingest. No bot, no admission.",
   "private": true,
   "type": "module",
   "scripts": {

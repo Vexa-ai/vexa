@@ -16,9 +16,9 @@ const SRC = join(ROOT, "src");
 const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
 const deps = new Set([...Object.keys(pkg.dependencies || {}), ...Object.keys(pkg.devDependencies || {})]);
 const builtins = new Set(builtinModules);
-// the @vexa specifiers explicitly wired for source-bundling in build.mjs
+// the @vexa and @vexaai specifiers explicitly wired for source-bundling in build.mjs
 const buildMjs = readFileSync(join(ROOT, "build.mjs"), "utf8");
-const wired = new Set([...buildMjs.matchAll(/['"](@vexa\/[^'"]+)['"]\s*:/g)].map((m) => m[1]));
+const wired = new Set([...buildMjs.matchAll(/['"](@vexa(?:ai)?\/[^'"]+)['"]\s*:/g)].map((m) => m[1]));
 let files = 0;
 const violations = [];
 (function walk(d) {

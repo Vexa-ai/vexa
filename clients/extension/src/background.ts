@@ -1,5 +1,5 @@
 /**
- * Background service worker — GOOGLE MEET ONLY.
+ * Background service worker — every supported platform.
  *
  * Owns the single WebSocket to the desktop ingest (ws://localhost:9099/ingest).
  * Because it runs in the extension's own context with host permissions, its

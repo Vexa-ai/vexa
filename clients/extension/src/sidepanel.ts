@@ -1,16 +1,16 @@
 /**
- * Side panel UI — capture control for the in-tab Google Meet driver.
+ * Side panel UI — capture control and live transcript for the in-tab driver.
  *
  * This panel drives the capture session (Start / Pause / Stop / settings /
- * status) through the background worker (START/STOP/STATUS messages). The live
- * transcript itself is read on the Vexa dashboard (the "Dashboard ↗" button) —
- * the panel intentionally does NOT bundle the transcript-rendering brick.
+ * status) through the background worker (START/STOP/STATUS messages), and shows
+ * the live transcript from the gateway's /ws, grouped by
+ * @vexaai/transcript-rendering.
  *
  * Capture flows: panel Start → background opens the ingest WS
- * (ws://localhost:9099/ingest, the desktop) → tells the Meet tab's content
- * script to begin per-participant capture.
+ * (ws://localhost:9099/ingest, the desktop) → tells the tab's content
+ * script to begin capture.
  */
-import { createTranscriptManager, groupSegments, type TranscriptSegment } from './transcript-rendering';
+import { createTranscriptManager, groupSegments, type TranscriptSegment } from '@vexaai/transcript-rendering';
 import { type CaptureStatus, isActive } from './capture-liveness';
 import { resolveEndpoints, normalizeDeployment, DEFAULT_DEPLOYMENT } from './endpoints';
 
@@ -59,7 +59,7 @@ let captureStartMs: number | null = null;
 
 // ── Live transcript — rendered INLINE, the 0.11 way ─────────────
 // Feed the desktop gateway's /ws through the SAME grouping brick the 0.11 dashboard
-// uses (@vexaai/transcript-rendering, vendored): dedup + speaker-grouped turns.
+// uses (@vexaai/transcript-rendering): dedup + speaker-grouped turns.
 type Seg = TranscriptSegment & { speaker?: string; completed?: boolean };
 const mgr = createTranscriptManager<Seg>();
 let txSegs: Seg[] = [];
