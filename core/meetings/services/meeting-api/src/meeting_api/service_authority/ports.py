@@ -10,6 +10,9 @@ from .models import ServiceAuthorityDecision, ServiceAuthorityRequest
 class ServiceAuthority(Protocol):
     configured: bool
     mode: str
+    #: Whether a bot already in its meeting stays when a decision cannot be had, its minutes asked
+    #: about later. False: it is stopped.
+    continue_when_unavailable: bool
 
     async def decide(
         self,

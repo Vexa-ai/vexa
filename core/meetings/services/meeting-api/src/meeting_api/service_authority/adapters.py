@@ -71,6 +71,9 @@ class ServiceAuthorityConfig:
     mode: str
     contract_version: str = AUTHORITY_VERSION
     failure_policy: str = "closed"
+    #: What happens to a bot already in its meeting when the authority cannot be reached: "stop" it,
+    #: or "continue" and ask about those minutes once the authority answers again.
+    continuation_on_unavailable: str = "stop"
 
     def __post_init__(self) -> None:
         _safe_url(self.url)
@@ -81,6 +84,10 @@ class ServiceAuthorityConfig:
         if self.failure_policy != "closed":
             raise ValueError(
                 "service-authority failure_policy must be closed"
+            )
+        if self.continuation_on_unavailable not in ("stop", "continue"):
+            raise ValueError(
+                "service-authority continuation_on_unavailable must be stop or continue"
             )
         if self.mode not in ("enforce", "observe"):
             raise ValueError(
@@ -109,6 +116,7 @@ class AllowAllServiceAuthority:
 
     configured = False
     mode = "unconfigured"
+    continue_when_unavailable = False
 
     async def decide(
         self,
@@ -140,6 +148,7 @@ class HttpServiceAuthority:
     ) -> None:
         self.config = config
         self.mode = config.mode
+        self.continue_when_unavailable = config.continuation_on_unavailable == "continue"
         self._client = client
 
     async def decide(
@@ -219,6 +228,7 @@ def build_service_authority_from_env(
         "timeout_ms",
         "response_max_age_seconds",
         "failure_policy",
+        "continuation_on_unavailable",
         "mode",
     }
     if set(body) - allowed:
@@ -248,5 +258,6 @@ def build_service_authority_from_env(
             AUTHORITY_VERSION,
         ),
         failure_policy=body.get("failure_policy", "closed"),
+        continuation_on_unavailable=body.get("continuation_on_unavailable", "stop"),
     )
     return HttpServiceAuthority(config)
