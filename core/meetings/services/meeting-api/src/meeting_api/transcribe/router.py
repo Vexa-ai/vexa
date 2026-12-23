@@ -10,7 +10,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Body, Header, HTTPException
 
-from ..bot_accounts import feature
+from .. import features
 from ..obs import log_event
 from .service import TranscribeFault, restore_transcript, transcribe_meeting
 
@@ -65,17 +65,17 @@ def build_router(store, stt_for, resolve_master, every_master=None, versions=Non
         the result replace the transcript the meeting has, and ``{"restore": true}`` transcribes nothing and puts the
         replaced transcript back, both where FEATURE_AGAIN is on."""
         user_id = _resolve_user_id(x_user_id)
-        if not feature.switched_on(FEATURE):
-            raise HTTPException(status_code=403, detail=feature.refusal(FEATURE, SUMMARY))
+        if not features.switched_on(FEATURE):
+            raise HTTPException(status_code=403, detail=features.refusal(FEATURE, SUMMARY))
         if authority_configured:
             raise HTTPException(status_code=403, detail="this deployment's service authority admits bots only")
         language = (body or {}).get("language")
         if language is not None and (not isinstance(language, str) or len(language) > 16):
             raise HTTPException(status_code=422, detail="'language' is not a language code")
-        again = feature.switched_on(FEATURE_AGAIN)
+        again = features.switched_on(FEATURE_AGAIN)
         replace, restore = ((body or {}).get(k) is True for k in ("replace", "restore"))
         if restore and not again:
-            raise HTTPException(status_code=403, detail=feature.refusal(FEATURE_AGAIN, SUMMARY_AGAIN))
+            raise HTTPException(status_code=403, detail=features.refusal(FEATURE_AGAIN, SUMMARY_AGAIN))
         if restore and replace:
             raise HTTPException(status_code=422, detail="'replace' and 'restore' exclude each other")
         try:

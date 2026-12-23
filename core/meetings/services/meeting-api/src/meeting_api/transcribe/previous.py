@@ -6,7 +6,6 @@ whole until the replacement is committed. ``meeting.data.transcription_run.previ
 from __future__ import annotations
 
 import json
-from typing import Optional
 
 from ..obs import log_event
 from ..recordings.ports import Storage
@@ -42,16 +41,10 @@ class PreviousTranscripts:
         except Exception as e:  # noqa: BLE001
             raise TranscribeFault("unavailable", f"the previous transcript cannot be read: {type(e).__name__}") from e
 
-    async def drop(self, user_id: int, meeting_id: int, *, version: Optional[str] = None,
-                   but: Optional[str] = None) -> None:
-        """Remove one ``version``, or every one ``but`` the named. What a storage fault leaves behind goes
-        with the next replacement, or with the meeting."""
-        prefix = _prefix(user_id, meeting_id)
+    async def drop(self, user_id: int, meeting_id: int, version: str) -> None:
+        """Remove one version. What a storage fault leaves behind goes with the meeting."""
         try:
-            for key in await self._storage.list(prefix):
-                name = key.removeprefix(prefix).removesuffix(".json")
-                if name == version or (version is None and name != but):
-                    await self._storage.delete(key)
+            await self._storage.delete(f"{_prefix(user_id, meeting_id)}{version}.json")
         except Exception as e:  # noqa: BLE001
             log_event("previous_transcript_not_removed", audience="system", level="warning",
                       span="transcribe", user_id=user_id, meeting_id=str(meeting_id),

@@ -273,10 +273,12 @@ async def _swap(store: Any, versions: Versions, user_id: int, meeting_id: int, r
         meeting_id, run_id, segments, replaced=kept["rows"], outcome=outcome)
     if refused:
         # Also what removes a version written while the meeting was being erased.
-        await versions.drop(user_id, meeting_id, version=run_id)
+        await versions.drop(user_id, meeting_id, run_id)
         raise TranscribeFault(refused, f"meeting {meeting_id} was deleted, went live or changed meanwhile")
-    if kept["rows"]:
-        await versions.drop(user_id, meeting_id, but=run_id)
+    old = kept["run"].get("previous")
+    if kept["rows"] and old:
+        # That one by name: the next change may have kept its own version already.
+        await versions.drop(user_id, meeting_id, old["id"])
 
 
 async def _transcribe_locked(

@@ -297,6 +297,33 @@ async def test_the_replaced_text_is_kept_once_and_put_back():
     assert "second" in await texts(store, mid)
 
 
+async def test_two_quick_restores_lose_no_text():
+    """The second change keeps its version after the first is stored and before the first tidies up."""
+    store, mid = seeded()
+    storage = InMemoryStorage()
+    versions = PreviousTranscripts(storage)
+    await run(store, mid, Stt(heard("second")), storage=storage)
+    tidy, between = versions.drop, []
+
+    async def drop(user_id, meeting_id, version):
+        if not between:
+            between.append(version)
+            await restore(store, mid, storage)
+        await tidy(user_id, meeting_id, version)
+
+    versions.drop = drop
+    await restore_transcript(store=store, versions=versions, user_id=7, meeting_id=mid)
+    assert between and "second" in await texts(store, mid)
+    await restore(store, mid, storage)
+    assert "old words" in await texts(store, mid)
+
+
+async def test_a_reader_with_since_is_told_what_was_withdrawn():
+    store, mid = seeded()
+    await run(store, mid, Stt(heard("new")))
+    assert set(await store.retracted_segments(mid)) == {"s1"}
+
+
 async def test_putting_back_is_the_owners_and_outside_the_daily_bound():
     store, mid = seeded()
     storage = InMemoryStorage()
