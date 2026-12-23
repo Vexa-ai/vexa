@@ -1,0 +1,10 @@
+{
+ "title": "top from a position",
+ "schema": "worker.schema.json#/$defs/top_call",
+ "verdict": "accept",
+ "value": {
+  "caller": "11111111-1111-4111-8111-111111111111",
+  "lo": "4100",
+  "lim": 100
+ }
+}

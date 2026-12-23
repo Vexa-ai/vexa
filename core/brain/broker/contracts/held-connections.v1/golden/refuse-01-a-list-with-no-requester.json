@@ -1,0 +1,11 @@
+{
+ "title": "a list with no requester",
+ "schema": "held-connections.schema.json#/$defs/list",
+ "verdict": "refuse",
+ "value": {
+  "v": 1,
+  "call_id": "66666666-6666-4666-8666-666666666666",
+  "caller": "host-a",
+  "sent_at": "2026-12-01T10:00:00Z"
+ }
+}

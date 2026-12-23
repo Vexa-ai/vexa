@@ -1,0 +1,186 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "urn:brain:contract:worker.v1",
+ "title": "worker.v1 · the stream, as the worker reads it in process",
+ "$comment": "Three Python calls of core/api/flow.py: the arguments of each by name (<name>_call) and its answer as JSON (<name>_answer; a tuple is a list). deploy/bin/contractgoldens checks both against flow.py.",
+ "$defs": {
+  "id": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+  },
+  "position": {
+   "type": "string",
+   "pattern": "^[0-9]+$",
+   "description": "a position in the stream, a transaction number as digits"
+  },
+  "time": {
+   "type": "string",
+   "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{6})?[+-]\\d{2}:\\d{2}$",
+   "description": "ISO 8601 with its offset; six digits of a second, or none when they are all zero"
+  },
+  "event": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "id",
+    "node",
+    "body",
+    "source",
+    "by",
+    "at"
+   ],
+   "properties": {
+    "id": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "the fact's number: a later call starts after it"
+    },
+    "node": {
+     "$ref": "#/$defs/id"
+    },
+    "body": {
+     "description": "the fact's body, any JSON"
+    },
+    "source": {
+     "type": "string"
+    },
+    "by": {
+     "$ref": "#/$defs/id",
+     "description": "the identity that wrote it"
+    },
+    "at": {
+     "$ref": "#/$defs/time"
+    }
+   },
+   "description": "one fact"
+  },
+  "mark_call": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "caller"
+   ],
+   "properties": {
+    "caller": {
+     "$ref": "#/$defs/id"
+    }
+   }
+  },
+  "mark_answer": {
+   "type": "array",
+   "prefixItems": [
+    {
+     "$ref": "#/$defs/position",
+     "description": "every transaction below it has ended"
+    },
+    {
+     "$ref": "#/$defs/time",
+     "description": "the time of the call"
+    }
+   ],
+   "items": false,
+   "minItems": 2
+  },
+  "window_call": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "caller",
+    "lo",
+    "hi",
+    "t",
+    "after",
+    "nodes",
+    "lim"
+   ],
+   "properties": {
+    "caller": {
+     "$ref": "#/$defs/id",
+     "description": "only facts this identity may see are answered"
+    },
+    "lo": {
+     "$ref": "#/$defs/position",
+     "description": "the first transaction of the window"
+    },
+    "hi": {
+     "$ref": "#/$defs/position",
+     "description": "the first transaction after the window"
+    },
+    "t": {
+     "$ref": "#/$defs/time",
+     "description": "passed on, not read"
+    },
+    "after": {
+     "type": "integer",
+     "description": "only facts numbered above it; 0 at first"
+    },
+    "nodes": {
+     "anyOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/id"
+       }
+      }
+     ],
+     "description": "only facts on these nodes; null or empty: on every node"
+    },
+    "lim": {
+     "type": "integer",
+     "description": "at most this many facts; below 1 reads as 1, above 1000 as 1000"
+    }
+   }
+  },
+  "window_answer": {
+   "type": "array",
+   "maxItems": 1000,
+   "items": {
+    "$ref": "#/$defs/event"
+   },
+   "description": "oldest first"
+  },
+  "top_call": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "caller",
+    "lo",
+    "lim"
+   ],
+   "properties": {
+    "caller": {
+     "$ref": "#/$defs/id"
+    },
+    "lo": {
+     "$ref": "#/$defs/position"
+    },
+    "lim": {
+     "type": "integer",
+     "description": "at most this many facts; below 1 reads as 1, above 1000 as 1000"
+    }
+   }
+  },
+  "top_answer": {
+   "type": "array",
+   "prefixItems": [
+    {
+     "$ref": "#/$defs/position",
+     "description": "the top of a window from lo"
+    },
+    {
+     "$ref": "#/$defs/time",
+     "description": "the time of the call"
+    },
+    {
+     "type": "boolean",
+     "description": "true when the window stops below what mark would answer now"
+    }
+   ],
+   "items": false,
+   "minItems": 3
+  }
+ }
+}

@@ -4,6 +4,14 @@ Three generic verbs of the brain broker over a **held Connection**: one secret t
 handed only to the callers its pin names, under the owner's Grant.
 Code: `broker/src/credential_broker/routes_held.py`.
 
+| File | What is in it |
+|---|---|
+| `held-connections.schema.json` | `$defs`: every request, answer, the hand-out Grant's body and the `held_state` fact; `x-routes`: each route's request shapes, body limit and answer shapes per status |
+| `golden/accept-*.json`, `golden/refuse-*.json` | bodies that must validate and that must not, checked by `deploy/bin/contractgoldens` |
+
+`broker/tests/test_held.py` holds the code to the schema: the routes, the body limits, the refusal and failure words, the verdict
+on every request golden, and every answer its tests get.
+
 ## Wire (as `/request`, `/stream`, `/bytes`)
 - `POST` with a JSON body; header `Brain-Signature: ed25519=<base64url>` over the exact body bytes. Optionally a second header,
   `Brain-Signature-PQ: mldsa65=<base64url>` (ML-DSA-65, context `brain/request/v2`, same bytes), checked against the caller's `pq_key`
@@ -13,6 +21,8 @@ Code: `broker/src/credential_broker/routes_held.py`.
   contract `held_callers.v1`). An unknown caller, a bad signature, `sent_at` more than 60 s off, or a signature seen
   before: `401 {"detail": "Signature refused"}`.
 - Not the shape below: `400 {"detail": "Not a held call"}`.
+- A body past the route's limit: `413 {"detail": "Body too large"}`; a `Content-Length` that is no number: `400 {"detail": "Bad length"}`.
+- No callers file on the broker: `503 {"detail": "No held door configured"}` on every route.
 - Refused (never succeeds as asked): `409 {"status": "refused", "reason": <word>}`.
 - Failed (may succeed later): `503 {"status": "failed", "reason": <word>, "retry_after": <s>}`.
 - The signature is checked first, over the raw bytes, against each caller's key; only then is the body parsed, and its
@@ -85,7 +95,7 @@ the Grant node (so the owner's page shows it), then stores it; the same state ag
 ## Refusal words
 `unknown_connection`, `kind_not_pinned`, `caller_not_pinned`, `grant_missing`, `grant_mismatch`, `grant_void`,
 `grant_caller`, `grant_call`, `grant_requester`, `grant_expired`, `grant_inactive`, `owner_mismatch`, `version_conflict`, `connection_exists`,
-`too_large`. Failed: `core_unavailable`, `core_bad_answer`, `store_unavailable`, `store_busy`.
+and the ticket words below. Failed: `core_unavailable`, `core_bad_answer`, `core_refused` (the core did not take the `held_state` fact), `store_unavailable`, `store_busy`.
 
 ## Tickets: POST /held/ticket, POST /held/redeem
 A caller asks a **ticket** for one launch, and the process that runs the launch (a bot, which holds no standing key) redeems

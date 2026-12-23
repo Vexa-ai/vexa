@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """guard.v1 checks.
-  python3 validate.py              schema: default.json is a Guard record; every door it names is in routes.json; enforce names only known doors
+  python3 validate.py              schema: default.json is a Guard record; every golden gets its verdict; every door it names is in routes.json; enforce names only known doors
   python3 validate.py --tables     and routes.json equals the ids derived from brain-api's own tables (imports core/api/server.py)
   python3 validate.py --write      rewrite routes.json from the tables"""
-import json, os, sys
+import glob, json, os, sys
 from jsonschema import Draft202012Validator
 H = os.path.dirname(os.path.abspath(__file__))
 S = json.load(open(os.path.join(H, "guard.schema.json"))); Draft202012Validator.check_schema(S)
@@ -36,9 +36,9 @@ unknown = sorted(set(D.get("doors", {})) - set(R))
 out(not unknown, "every door in default.json is a known id: %s" % (unknown or "yes"))
 out(not (set(D.get("enforce", [])) - set(R)), "enforce names only known ids")
 out(D.get("mode") == "shadow" and D.get("ip") == "hint", "the default record is shadow, and the client ip is a hint")
-for bad_rec, why in (({**D, "mode": "on"}, "an unknown mode"), ({**D, "extra": 1}, "an unknown key"),
-                     ({**D, "global": {**D["global"], "hits": 0}}, "a zero cap")):
-    out(any(True for _ in Draft202012Validator(S).iter_errors(bad_rec)), "the schema refuses " + why)
+for f in sorted(glob.glob(os.path.join(H, "golden", "*.json"))):
+    c = json.load(open(f))
+    out((c["verdict"] == "accept") == Draft202012Validator(S).is_valid(c["value"]), "the schema must %s %s" % (c["verdict"], c["title"]))
 if "--tables" in a:
     t = ids_from_tables()
     out(t == R, "routes.json = the ids from brain-api's tables, both ways: %s" % (sorted(set(t) ^ set(R)) or "equal"))

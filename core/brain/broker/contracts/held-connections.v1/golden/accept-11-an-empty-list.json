@@ -1,0 +1,8 @@
+{
+ "title": "an empty list",
+ "schema": "held-connections.schema.json#/$defs/list_answer",
+ "verdict": "accept",
+ "value": {
+  "connections": []
+ }
+}

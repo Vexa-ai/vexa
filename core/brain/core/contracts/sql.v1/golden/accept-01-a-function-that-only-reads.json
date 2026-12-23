@@ -1,0 +1,12 @@
+{
+ "title": "a function that only reads",
+ "schema": "sql.schema.json#/$defs/function",
+ "verdict": "accept",
+ "value": {
+  "returns": "boolean",
+  "caller": "any",
+  "refuses": [],
+  "writes": [],
+  "sql": 12
+ }
+}
