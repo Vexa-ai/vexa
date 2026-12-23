@@ -7,7 +7,7 @@ control-plane callback. The kernel never interprets it (ADR-0001: separate chann
 ```
 joining            → awaiting_admission · active · needs_help · failed
 awaiting_admission → active · needs_help · failed
-needs_help         → active · failed
+needs_help         → awaiting_admission · active · failed
 active             → completed · failed
 completed          ∅   (terminal)
 failed             ∅   (terminal)
@@ -16,7 +16,9 @@ failed             ∅   (terminal)
 Meet's "Gemini is taking notes" dialog, a captcha, an unreadable lobby). It can appear before the
 waiting room, so it is reachable from `joining`; it is not evidence of a lobby. The event carries
 the escalation's `reason` (`consent_required`, `unknown_blocking_state`, …), which the control plane
-keeps on that hop of `data.status_transition[]`. A `failed` entered from `needs_help` records the
+keeps on that hop of `data.status_transition[]`. When the waiting room shows after such a request the
+bot reports `awaiting_admission`; if what it asked help for still stands, it reports `needs_help`
+again after it. A `failed` entered from `needs_help` records the
 stage the run actually reached: `awaiting_admission` if it ever reported the lobby, else `joining`.
 
 `completed` carries a `completion_reason`; `failed` carries a `failure_stage`. Pre-active teardown

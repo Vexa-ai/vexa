@@ -96,7 +96,9 @@ export const LIFECYCLE_TRANSITIONS: Record<BotStatus, readonly BotStatus[]> = {
   // being dropped as illegal while the bot polls out its whole admission budget.
   joining: ['awaiting_admission', 'active', 'needs_help', 'failed'],
   awaiting_admission: ['active', 'needs_help', 'failed'],
-  needs_help: ['active', 'failed'],
+  // Back to `awaiting_admission`: help asked for in front of the waiting room (Meet's slow pre-join
+  // page reads as an unknown block after 10 s) is over once the waiting room shows.
+  needs_help: ['awaiting_admission', 'active', 'failed'],
   active: ['completed', 'failed'],
   completed: [],
   failed: [],

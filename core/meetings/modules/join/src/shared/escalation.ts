@@ -38,7 +38,7 @@ export function checkEscalation(
 
 /**
  * Trigger escalation: start VNC stack and notify meeting-api.
- * Idempotent — only fires once per admission attempt.
+ * Idempotent — only fires once until `settleEscalationAtLobby` ends the request.
  */
 export async function triggerEscalation(botConfig: any, reason: string): Promise<void> {
   if (escalationTriggered) return;
@@ -47,6 +47,17 @@ export async function triggerEscalation(botConfig: any, reason: string): Promise
   log(`[Escalation] Triggered: ${reason}`);
   await startVncStack();
   await callNeedsHumanHelpCallback(botConfig, reason);
+}
+
+/**
+ * The waiting room was just reported, which replaces `needs_human_help` as the bot's state. If what the
+ * bot asked help for still stands (`standing`, its reason), ask again, or the request is lost under the
+ * waiting room. Otherwise the request is over, and a later blocker may ask anew.
+ */
+export async function settleEscalationAtLobby(botConfig: any, standing?: string): Promise<void> {
+  if (!escalationTriggered) return;
+  if (standing) await callNeedsHumanHelpCallback(botConfig, standing);
+  else escalationTriggered = false;
 }
 
 /**

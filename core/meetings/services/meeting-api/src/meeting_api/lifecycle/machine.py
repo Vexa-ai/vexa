@@ -138,6 +138,9 @@ class TransitionSource(str, Enum):
 # (Google Meet's "Gemini is taking notes" dialog, a captcha). The join layer escalates the moment it
 # sees one, so the user can help while the admission budget still runs. `needs_help` is therefore NOT
 # evidence of a lobby on its own — see `_reached_lobby`.
+# `needs_help -> awaiting_admission`: the waiting room showed after the bot had asked for help in front
+# of it (Meet's slow pre-join page reads as an unknown block after 10 s). A request that still stands
+# is reported again, as a new `needs_help`.
 LEGAL_TRANSITIONS: Dict[Optional[BotStatus], frozenset[BotStatus]] = {
     None: frozenset({BotStatus.JOINING}),  # initial: a record's first event must be `joining`
     BotStatus.JOINING: frozenset(
@@ -146,7 +149,9 @@ LEGAL_TRANSITIONS: Dict[Optional[BotStatus], frozenset[BotStatus]] = {
     BotStatus.AWAITING_ADMISSION: frozenset(
         {BotStatus.ACTIVE, BotStatus.NEEDS_HELP, BotStatus.FAILED}
     ),
-    BotStatus.NEEDS_HELP: frozenset({BotStatus.ACTIVE, BotStatus.FAILED}),
+    BotStatus.NEEDS_HELP: frozenset(
+        {BotStatus.AWAITING_ADMISSION, BotStatus.ACTIVE, BotStatus.FAILED}
+    ),
     BotStatus.ACTIVE: frozenset({BotStatus.COMPLETED, BotStatus.FAILED}),
     BotStatus.COMPLETED: frozenset(),  # terminal
     BotStatus.FAILED: frozenset(),  # terminal
@@ -703,6 +708,8 @@ class LifecycleSink:
             rec.container_id = event["container_id"]
         if event.get("reason") is not None:
             rec.reason = event["reason"]
+        elif frm is BotStatus.NEEDS_HELP and to is BotStatus.AWAITING_ADMISSION:
+            rec.reason = None  # why it asked for help is on that hop, and is not why it waits now
         if event.get("exit_code") is not None:
             rec.exit_code = event["exit_code"]
         if event.get("error_details") is not None:

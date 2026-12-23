@@ -6,7 +6,7 @@
  * whole control flow is unit-testable offline (L2): inject fakes and assert the emitted
  * lifecycle.v1 sequence conforms to the schema + state machine.
  *
- *   joining ─► [join driver: awaiting_admission ─(needs_help)─► active] ─► pipeline.start
+ *   joining ─► [join driver: awaiting_admission ◄─(needs_help)─► active] ─► pipeline.start
  *           ─► subscribe acts ─► await end ─► leave ─► completed
  *
  * End signals while active: an acts.v1 `leave` (→ stopped), host removal (→ evicted), or a

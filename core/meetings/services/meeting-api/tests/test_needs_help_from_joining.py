@@ -6,7 +6,8 @@ waiting room.
 
 Pinned here, end to end on the receiver:
 
-  * the machine accepts `joining -> needs_help`;
+  * the machine accepts `joining -> needs_help`, and `needs_help -> awaiting_admission` when the waiting
+    room shows late;
   * the escalation reason survives the terminal on the `needs_help` hop of `status_transition[]`;
   * a `failed` off a PRE-lobby `needs_help` is staged `joining` and evidenced `never_reached_lobby` /
     `system_fault`, never "the host did not admit" (`awaiting_admission_timeout` / `host_action`);
@@ -64,8 +65,10 @@ def _failed_no_indicators(client: TestClient) -> None:
 
 def test_machine_accepts_joining_to_needs_help():
     assert can_transition(BotStatus.JOINING, BotStatus.NEEDS_HELP)
-    # Unchanged neighbours: the escalation still resolves only to active/failed.
-    assert not can_transition(BotStatus.NEEDS_HELP, BotStatus.AWAITING_ADMISSION)
+    assert can_transition(BotStatus.NEEDS_HELP, BotStatus.AWAITING_ADMISSION)
+    # Never the other way round: a bot in the meeting does not ask for help to get in.
+    assert not can_transition(BotStatus.ACTIVE, BotStatus.NEEDS_HELP)
+    assert not can_transition(BotStatus.NEEDS_HELP, BotStatus.JOINING)
     assert not can_transition(BotStatus.NEEDS_HELP, BotStatus.COMPLETED)
 
 
@@ -117,6 +120,37 @@ def test_lobby_escalation_still_stages_awaiting_admission():
     assert data["failure_stage"] == "awaiting_admission"
     assert data["status_transition"][2]["reason"] == "waiting_room_timeout_approaching"
     assert data["join_evidence"]["reason"] == "awaiting_admission_timeout"
+
+
+def test_a_waiting_room_that_shows_after_the_request_is_the_status_and_the_stage():
+    repo = InMemoryMeetingRepo()
+    m = _seed(repo, status="requested")
+    client = TestClient(create_app(open_callbacks=True, meeting_repo=repo))
+
+    _post(client, status="joining")
+    _post(client, status="needs_help", reason="unknown_blocking_state")
+    _post(client, status="awaiting_admission")
+    assert repo._meetings[m["id"]]["status"] == "awaiting_admission"
+    # A dialog over the waiting room: the bot asks again, and that is the status.
+    _post(client, status="needs_help", reason="consent_required")
+    assert repo._meetings[m["id"]]["status"] == "needs_help"
+    _post(client, status="failed", exit_code=1, completion_reason="awaiting_admission_timeout",
+          reason="Bot is still in the Google Meet waiting room after timeout")
+
+    data = repo._meetings[m["id"]]["data"]
+    assert [(e["to"], e.get("reason")) for e in data["status_transition"]][:4] == [
+        ("joining", None), ("needs_help", "unknown_blocking_state"),
+        ("awaiting_admission", None), ("needs_help", "consent_required")]
+    assert data["failure_stage"] == "awaiting_admission"
+    assert data["join_evidence"]["attribution"] == "host_action"
+
+
+def test_the_waiting_room_is_not_announced_with_the_reason_of_the_request():
+    sink = LifecycleSink(store=MeetingStore())
+    sink.apply({"connection_id": "c", "status": "joining"})
+    sink.apply({"connection_id": "c", "status": "needs_help", "reason": "unknown_blocking_state"})
+    change = sink.apply_change({"connection_id": "c", "status": "awaiting_admission"})
+    assert (change.new_status, change.reason) == (BotStatus.AWAITING_ADMISSION, None)
 
 
 def test_needs_help_without_reason_records_no_reason_key():

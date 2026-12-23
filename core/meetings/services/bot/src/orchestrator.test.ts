@@ -536,7 +536,7 @@ async function main(): Promise<void> {
   // and the terminal must still say the bot never got past `joining` (ours, not a host who didn't admit).
   {
     check('contract: joining → needs_help is legal', canTransition('joining', 'needs_help'));
-    check('contract: needs_help → awaiting_admission stays illegal (unchanged)', !canTransition('needs_help', 'awaiting_admission'));
+    check('contract: active → needs_help stays illegal (help is asked only on the way in)', !canTransition('active', 'needs_help'));
     const lc = recordingSink();
     const consentGate: JoinDriver = {
       async join(report) {

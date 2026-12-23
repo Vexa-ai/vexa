@@ -171,6 +171,7 @@ async function main(): Promise<void> {
     ['helped in through the live view, then admitted ⇒ write', true, ['joining', 'needs_help', 'active', 'completed'], true],
     ['never past joining ⇒ no write', true, ['joining', 'failed'], false],
     ['needs_help entered from joining, then ended ⇒ no write', true, ['joining', 'needs_help', 'failed'], false],
+    ['the waiting room shows after the bot asked for help ⇒ write', true, ['joining', 'needs_help', 'awaiting_admission', 'failed'], true],
     ['nothing reported ⇒ no write', true, [], false],
     ['guest invocation ⇒ no write, even admitted', false, ['joining', 'active'], false],
   ];

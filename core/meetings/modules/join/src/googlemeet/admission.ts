@@ -1,7 +1,7 @@
 import { Page } from "playwright";
 import { log, callAwaitingAdmissionCallback, callBlockedCallback } from "../_host";
 import { BotConfig } from "../_host";
-import { checkEscalation, triggerEscalation, getEscalationExtensionMs } from "../shared/escalation";
+import { checkEscalation, triggerEscalation, getEscalationExtensionMs, settleEscalationAtLobby } from "../shared/escalation";
 import {
   googleInitialAdmissionIndicators,
   googleWaitingRoomIndicators,
@@ -399,6 +399,18 @@ async function throwIfGoogleKnockExpired(page: Page, context: string): Promise<v
   }
 }
 
+// Report the waiting room. A consent prompt over it still needs a human, so that request is repeated;
+// any other request made before the waiting room showed is over.
+async function reportWaitingRoom(page: Page, botConfig: BotConfig): Promise<void> {
+  try {
+    await callAwaitingAdmissionCallback(botConfig);
+    log("Awaiting admission callback sent successfully");
+    await settleEscalationAtLobby(botConfig, (await hasConsentPrompt(page)) ? "consent_required" : undefined);
+  } catch (callbackError: any) {
+    log(`Warning: Failed to send awaiting admission callback: ${callbackError.message}. Continuing with admission wait...`);
+  }
+}
+
 // New function to wait for Google Meet meeting admission (canonical Teams-style)
 export async function waitForGoogleMeetingAdmission(
   page: Page,
@@ -470,12 +482,7 @@ export async function waitForGoogleMeetingAdmission(
       log("📸 Screenshot taken: Bot confirmed in waiting room");
       
       // --- Call awaiting admission callback to notify meeting-api that bot is waiting ---
-      try {
-        await callAwaitingAdmissionCallback(botConfig);
-        log("Awaiting admission callback sent successfully");
-      } catch (callbackError: any) {
-        log(`Warning: Failed to send awaiting admission callback: ${callbackError.message}. Continuing with admission wait...`);
-      }
+      await reportWaitingRoom(page, botConfig);
       
       stillInWaitingRoom = true;
     }
@@ -567,12 +574,7 @@ export async function waitForGoogleMeetingAdmission(
           log("ℹ️ Waiting room appeared during polling. Switching to waiting-room monitoring...");
 
           // --- Call awaiting admission callback when waiting room appears during polling ---
-          try {
-            await callAwaitingAdmissionCallback(botConfig);
-            log("Awaiting admission callback sent successfully (during polling)");
-          } catch (callbackError: any) {
-            log(`Warning: Failed to send awaiting admission callback: ${callbackError.message}. Continuing...`);
-          }
+          await reportWaitingRoom(page, botConfig);
 
           stillInWaitingRoom = true;
           unknownStateDuration2 = 0;
@@ -605,6 +607,8 @@ export async function waitForGoogleMeetingAdmission(
             const admissionFound2 = await checkForGoogleAdmissionIndicators(page);
             if (admissionFound2) return true;
           }
+          const escalation = checkEscalation(Date.now() - startTime2, timeout, 0);
+          if (escalation) await triggerEscalation(botConfig, escalation.reason);
           await page.waitForTimeout(checkInterval);
         }
       }

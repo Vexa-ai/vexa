@@ -30,8 +30,8 @@ this via `useLiveMeetingsConnection()` gating the meeting-header `BotControls`).
   — `models.py:82-87`. Terminal = `completed` / `failed`.
 - The **bot FSM** lives in `lifecycle/machine.py`. `BotStatus` =
   `joining · awaiting_admission · active · needs_help · completed · failed`
-  — `machine.py:26-35`. Legal edges: `None→joining`, `joining→{awaiting_admission,active,failed}`,
-  `awaiting_admission→{active,needs_help,failed}`, `needs_help→{active,failed}`,
+  — `machine.py:26-35`. Legal edges: `None→joining`, `joining→{awaiting_admission,active,needs_help,failed}`,
+  `awaiting_admission→{active,needs_help,failed}`, `needs_help→{awaiting_admission,active,failed}`,
   `active→{completed,failed}` — `machine.py:78-90`. `completed`/`failed` terminal.
 - The **server-side** status superset adds `requested` and `stopping`, which are NOT
   bot states: the rehydration map `_PERSISTED_STATUS_TO_BOTSTATUS` treats
