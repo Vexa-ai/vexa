@@ -597,6 +597,14 @@ _FIXTURES = [
         ("awaiting_admission_rejected", "exogenous_platform"),
     ),
     (
+        "teams-takes-no-anonymous-guests",
+        ["joining"],
+        {"status": "failed", "exit_code": 1, "completion_reason": "awaiting_admission_rejected",
+         "reason": "teams_anonymous_join_refused: this Teams meeting does not allow anonymous guests; "
+                   "the host never received a request to admit the bot"},
+        ("awaiting_admission_rejected", "exogenous_platform"),
+    ),
+    (
         "meet-refused-every-pod",
         ["joining"],
         {"status": "failed", "exit_code": 1, "completion_reason": "awaiting_admission_rejected",

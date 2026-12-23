@@ -227,6 +227,8 @@ _PLATFORM_POLICY_MARKERS = (
     "bot detection",
     "bot-detection",
     "unusual traffic",
+    # The Teams meeting takes no anonymous guests; no request reached the host.
+    "teams_anonymous_join_refused",
 )
 
 #: Producer-message markers that positively identify OUR admission flow as the thing that broke —

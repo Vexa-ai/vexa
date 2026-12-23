@@ -17,6 +17,7 @@
  */
 
 import { waitForTeamsMeetingAdmission } from "./admission";
+import { TEAMS_ANONYMOUS_JOIN_REFUSED, watchTeamsAnonymousRefusal } from "./anonymous-refusal";
 import { AdmissionError } from "../shared/admission";
 import { resetEscalation } from "../shared/escalation";
 
@@ -94,6 +95,35 @@ async function main() {
     const got = await outcomeOf(waitForTeamsMeetingAdmission(page, 0, cfg));
     check("indeterminate state stays a plain Error (transient join_failure at the driver)",
       got.startsWith("Error:"), got);
+  }
+
+  console.log("\n=== Teams refuses an anonymous guest: only the page console says so ===");
+  const REFUSED = "Failed to get observable call. error=Create/Join conversation failed because Anonymous Join is disabled. ccCode: 403, ccSubCode: 5761, resultCategory: ExpectedError";
+  // Where the refusal arrives: before the wait, in the lobby wait, while polling, in the late lobby wait.
+  const stages: Array<[string, (sel: string, reads: number) => boolean, number]> = [
+    ["before the wait", (sel) => sel.includes("Join now"), 0],
+    ["in the lobby wait", (sel) => sel.includes("Join now"), 20],
+    ["while polling", () => false, 40],
+    ["in the late lobby wait", (sel, reads) => reads > 40 && sel.includes(LOBBY), 60],
+  ];
+  for (const [stage, visible, at] of stages) {
+    resetEscalation();
+    let say: (msg: any) => void = () => {};
+    let reads = 0;
+    const page = makePage((sel) => {
+      if (++reads === at) say({ text: () => REFUSED });
+      return visible(sel, reads);
+    });
+    page.on = (event: string, fn: any) => { if (event === "console") say = fn; };
+    watchTeamsAnonymousRefusal(page);
+    say({ text: () => "waitForCallRegion failed with error: Call disconnected, ccSubCode: 57610" });
+    if (at === 0) say({ text: () => REFUSED });
+    let error: any = null;
+    // Unfixed, the lobby waits spin on their whole budget: 2 s is enough to tell the two apart.
+    try { await waitForTeamsMeetingAdmission(page, 2_000, cfg); } catch (e) { error = e; }
+    check(`refused ${stage} → a typed denial that names it, at once`,
+      error instanceof AdmissionError && error.outcome === "denial" && error.message.startsWith(`${TEAMS_ANONYMOUS_JOIN_REFUSED}: `)
+        && reads >= at && reads < at + 200, `${error?.message} after ${reads} reads`);
   }
 
   console.log(`\n${passed} passed, ${failed} failed`);

@@ -22,6 +22,7 @@ import {
   redactUrl,
 } from "./auth-redirect";
 import { TeamsPreJoinBlockedError, teamsDisplayNameDisallowedChars } from "./prejoin-blocked";
+import { watchTeamsAnonymousRefusal } from "./anonymous-refusal";
 import { checkUiLocale } from "../shared/ui-locale";
 import { rethrowRedacted } from '../shared/url-redaction';
 
@@ -221,6 +222,7 @@ export async function joinMicrosoftTeams(
   // `?p=` query, and bot logs are read by humans and shipped off-box. Same rule the redirect
   // errors already follow — the query is dropped whole rather than filtered key by key.
   log(`Step 1: Navigating to Teams meeting: ${redactUrl(meetingUrl)}`);
+  watchTeamsAnonymousRefusal(page);
   await page.goto(meetingUrl, { waitUntil: 'domcontentloaded', timeout: 60000 }).catch(rethrowRedacted);
   await page.waitForTimeout(500);
 
