@@ -32,7 +32,7 @@ Add a row per known failure class; a row is "done" when every named probe is gre
 - id: gmeet-error-page-is-blocked-not-host-denial
   status: open                      # contract change + detection follow-up
   seam: "join detection -> bot-orchestrator -> lifecycle"
-  module_probe: meetings/bot/modules/join/src/googlemeet/admission.test.ts
+  module_probe: meetings/bot/modules/join/src/googlemeet/tests/admission.test.ts
   seam_probe: bot orchestrator fake join driver
   expected:
     failure_stage: awaiting_admission
