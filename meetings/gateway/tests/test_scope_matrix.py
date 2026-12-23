@@ -25,7 +25,7 @@ import vexa_gateway.app as app_module
 from vexa_gateway import ROUTE_SCOPES, UNSCOPED_ROUTES, create_app, undeclared_routes
 from vexa_gateway import app as gateway_app
 from vexa_gateway.route_table import manifest as routes_manifest
-from conftest import AGENT_CARRIED, VALID_KEY, FakeAuthorizer, FakeDownstream, FakeRedis, needs_agent
+from conftest import VALID_KEY, FakeAuthorizer, FakeDownstream, FakeRedis
 
 AUTH = {"x-api-key": VALID_KEY}
 
@@ -148,123 +148,6 @@ CASES = [
     ("GET", "/user/directory/profiles", "/user/directory/profiles"),
     ("GET", "/user/directory/profiles/h1", "/user/directory/profiles/{handle}"),
 
-    ("POST", "/agent/chat", "/agent/chat"),
-    ("GET", "/agent/meeting/stream", "/agent/meeting/stream"),
-    ("POST", "/agent/friction", "/agent/friction"),
-    ("GET", "/agent/sessions", "/agent/{path:path}"),
-    ("POST", "/agent/routines", "/agent/{path:path}"),
-    ("PUT", "/agent/workspace/swap", "/agent/{path:path}"),
-    ("PATCH", "/agent/routines/x/enabled", "/agent/{path:path}"),
-    ("DELETE", "/agent/routines/x", "/agent/{path:path}"),
-    # the routes the agent's MCP tools call back into, each a row of its own (`mcp_reentry`)
-    ("GET", "/agent/chats/search", "/agent/chats/search"),
-    ("GET", "/agent/chats/s-1/turns", "/agent/chats/{session}/turns"),
-    ("GET", "/agent/chat/folders", "/agent/chat/folders"),
-    ("POST", "/agent/chat/folders", "/agent/chat/folders"),
-    ("POST", "/agent/chat/folders/delete", "/agent/chat/folders/delete"),
-    ("POST", "/agent/chat/folders/update", "/agent/chat/folders/update"),
-    ("POST", "/agent/chat/move", "/agent/chat/move"),
-    ("GET", "/agent/notifications", "/agent/notifications"),
-    ("POST", "/agent/notifications/read", "/agent/notifications/read"),
-    ("POST", "/agent/notifications/notify", "/agent/notifications/notify"),
-    ("POST", "/agent/notifications/act", "/agent/notifications/act"),
-    ("POST", "/agent/workspace/invite-link", "/agent/workspace/invite-link"),
-    ("GET", "/agent/workspace/invite-links", "/agent/workspace/invite-links"),
-    ("POST", "/agent/workspace/invite-link/revoke", "/agent/workspace/invite-link/revoke"),
-    ("POST", "/agent/workspace/policy/proposals", "/agent/workspace/policy/proposals"),
-    ("GET", "/agent/workspace-store/fetch", "/agent/workspace-store/fetch"),
-    ("POST", "/agent/workspace-store/push", "/agent/workspace-store/push"),
-    ("GET", "/agent/refs/resolve", "/agent/refs/resolve"),
-    ("GET", "/agent/home/history", "/agent/home/history"),
-    ("GET", "/agent/home/customer", "/agent/home/customer"),
-    ("POST", "/agent/home/customer/correct", "/agent/home/customer/correct"),
-    ("POST", "/agent/home/item", "/agent/home/item"),
-    ("GET", "/agent/budgets", "/agent/budgets"),
-    ("GET", "/agent/budgets/usage", "/agent/budgets/usage"),
-    ("GET", "/agent/usage", "/agent/usage"),
-    ("GET", "/agent/models/levels", "/agent/models/levels"),
-    ("GET", "/agent/people/followups", "/agent/people/followups"),
-    ("GET", "/agent/people/discover", "/agent/people/discover"),
-    ("POST", "/agent/chat/name/agent", "/agent/chat/name/agent"),
-    ("GET", "/agent/claims", "/agent/claims"),
-    ("POST", "/agent/claims", "/agent/claims"),
-    ("POST", "/agent/claims/verdicts", "/agent/claims/verdicts"),
-    ("GET", "/agent/connections", "/agent/connections"),
-    ("POST", "/agent/agents/message", "/agent/agents/message"),
-    ("POST", "/agent/connections/calendar/event/cancel", "/agent/connections/calendar/event/cancel"),
-    ("POST", "/agent/connections/calendar/event/create", "/agent/connections/calendar/event/create"),
-    ("POST", "/agent/connections/calendar/event/update", "/agent/connections/calendar/event/update"),
-    ("POST", "/agent/connections/calendar/events", "/agent/connections/calendar/events"),
-    ("POST", "/agent/connections/gmail/draft", "/agent/connections/gmail/draft"),
-    ("POST", "/agent/connections/gmail/draft/update", "/agent/connections/gmail/draft/update"),
-    ("POST", "/agent/connections/gmail/inbox", "/agent/connections/gmail/inbox"),
-    ("POST", "/agent/connections/gmail/read", "/agent/connections/gmail/read"),
-    ("POST", "/agent/connections/gmail/search", "/agent/connections/gmail/search"),
-    ("POST", "/agent/connections/gmail/thread", "/agent/connections/gmail/thread"),
-    ("GET", "/agent/connections/policy", "/agent/connections/policy"),
-    ("PUT", "/agent/connections/policy", "/agent/connections/policy"),
-    ("POST", "/agent/connections/request", "/agent/connections/request"),
-    ("POST", "/agent/connections/sensor-grant", "/agent/connections/sensor-grant"),
-    ("GET", "/agent/connections/sensor-grants", "/agent/connections/sensor-grants"),
-    ("POST", "/agent/connections/sensor-grant/revoke", "/agent/connections/sensor-grant/revoke"),
-    ("POST", "/agent/connections/service/call", "/agent/connections/service/call"),
-    ("POST", "/agent/global/ready", "/agent/global/ready"),
-    ("POST", "/agent/meeting/terms/scan", "/agent/meeting/terms/scan"),
-    ("POST", "/agent/meeting/note/attach", "/agent/meeting/note/attach"),
-    ("GET", "/agent/models/catalog", "/agent/models/catalog"),
-    ("POST", "/agent/onboarding/research", "/agent/onboarding/research"),
-    ("POST", "/agent/page/open", "/agent/page/open"),
-    ("POST", "/agent/meeting/listen", "/agent/meeting/listen"),
-    ("GET", "/agent/time", "/agent/time"),
-    ("PUT", "/agent/time/zone", "/agent/time/zone"),
-    ("GET", "/agent/sessions/s-1/participants", "/agent/sessions/{session}/participants"),
-    ("POST", "/agent/sessions/s-1/participants", "/agent/sessions/{session}/participants"),
-    ("GET", "/agent/rooms/list", "/agent/rooms/list"),
-    ("POST", "/agent/rooms/call", "/agent/rooms/call"),
-    ("DELETE", "/agent/sessions/s-1/participants/u-1", "/agent/sessions/{session}/participants/{principal}"),
-    ("POST", "/agent/sessions/s-1/call/show", "/agent/sessions/{session}/call/show"),
-    ("POST", "/agent/sessions/s-1/call/highlight", "/agent/sessions/{session}/call/highlight"),
-    ("POST", "/agent/workspace/asset", "/agent/workspace/asset"),
-    ("GET", "/agent/workspaces/w-1/identity/state", "/agent/workspaces/{slug}/identity/state"),
-    ("PUT", "/agent/workspaces/w-1/identity/icon", "/agent/workspaces/{slug}/identity/icon"),
-    ("POST", "/agent/workspace/entity", "/agent/workspace/entity"),
-    ("GET", "/agent/workspace/file", "/agent/workspace/file"),
-    ("PUT", "/agent/workspace/file", "/agent/workspace/file"),
-    ("POST", "/agent/workspace/import", "/agent/workspace/import"),
-    ("GET", "/agent/workspace/import/op-1/status", "/agent/workspace/import/{operation_id}/status"),
-    ("GET", "/agent/workspace/folder/p-1/status", "/agent/workspace/folder/{plan_id}/status"),
-    ("POST", "/agent/workspace/invite", "/agent/workspace/invite"),
-    ("GET", "/agent/workspace/members", "/agent/workspace/members"),
-    ("POST", "/agent/workspace/members/add", "/agent/workspace/members/add"),
-    ("POST", "/agent/workspace/membership", "/agent/workspace/membership"),
-    ("POST", "/agent/workspace/move", "/agent/workspace/move"),
-    ("POST", "/agent/workspace/new", "/agent/workspace/new"),
-    ("POST", "/agent/workspace/rename", "/agent/workspace/rename"),
-    ("POST", "/agent/workspace/forget", "/agent/workspace/forget"),
-    ("DELETE", "/agent/workspace/scratch", "/agent/workspace/{slug}"),
-    ("POST", "/agent/workspace/pull", "/agent/workspace/pull"),
-    ("POST", "/agent/workspace/push", "/agent/workspace/push"),
-    ("POST", "/agent/workspace/publish", "/agent/workspace/publish"),
-    ("GET", "/agent/workspace/git-providers", "/agent/workspace/git-providers"),
-    ("POST", "/agent/workspace/status", "/agent/workspace/status"),
-    ("GET", "/agent/workspace/purpose", "/agent/workspace/purpose"),
-    ("POST", "/agent/workspace/remove", "/agent/workspace/remove"),
-    ("GET", "/agent/workspace/shared", "/agent/workspace/shared"),
-    ("POST", "/agent/workspace/shared/ws-1/attach", "/agent/workspace/shared/{workspace_id}/attach"),
-    ("POST", "/agent/workspace/target", "/agent/workspace/target"),
-    ("POST", "/agent/workspace/propose-target", "/agent/workspace/propose-target"),
-    ("GET", "/agent/workspace/states", "/agent/workspace/states"),
-    ("POST", "/agent/workspace/state", "/agent/workspace/state"),
-    ("POST", "/agent/workspace/defaults", "/agent/workspace/defaults"),
-    ("GET", "/agent/workspace/profiles", "/agent/workspace/profiles"),
-    ("POST", "/agent/workspace/profile", "/agent/workspace/profile"),
-    ("POST", "/agent/workspace/profiles/edit", "/agent/workspace/profiles/edit"),
-    ("POST", "/agent/workspace/profiles/delete", "/agent/workspace/profiles/delete"),
-    ("GET", "/agent/workspace/templates", "/agent/workspace/templates"),
-    ("POST", "/agent/workspace/create", "/agent/workspace/create"),
-    ("POST", "/agent/workspace/templates/save", "/agent/workspace/templates/save"),
-    ("GET", "/agent/workspace/tree", "/agent/workspace/tree"),
-
     ("GET", "/mcp", "/mcp"),
     ("POST", "/mcp", "/mcp"),
     ("PUT", "/mcp", "/mcp"),
@@ -281,24 +164,8 @@ CASES = [
 
 SCOPES = ["bot", "tx", "browser"]
 
-# CASES IS THE FULL PRODUCT'S DECLARATION LIST AND STAYS WHOLE — it is reviewed once, above, and a
-# list that shrinks with the tree is a list that cannot catch a row going missing. What varies is
-# which rows THIS BUILD can exercise: a build with no agent manifest serves no /agent route, so
-# those rows are marked `needs_agent` and pytest reports them SKIPPED, with the reason, instead of
-# vanishing from the count.
-def _agent_row(template):
-    return template.startswith("/agent")
-
-
-#: The rows this build actually serves. Used by the tests that sweep every route, so their
-#: expectation is DERIVED from the tree rather than asserted against a table it does not have.
-#: Without this, `test_a_bot_and_tx_key_reaches_every_route` passes vacuously in a no-agent build:
-#: it asserts `!= 403`, and an absent route answers 404.
-CARRIED_CASES = [c for c in CASES if AGENT_CARRIED or not _agent_row(c[2])]
-
 MATRIX = [
     pytest.param(method, url, template, scope,
-                 marks=[needs_agent] if _agent_row(template) else [],
                  id=f"{method} {url} [{scope}]")
     for method, url, template in CASES
     for scope in SCOPES
@@ -347,7 +214,7 @@ def test_browser_only_key_reaches_no_route_at_all():
     ``POST /bots``, which really did schedule a container on staging.
     """
     client = _client(["browser"])
-    for method, url, _template in CARRIED_CASES:
+    for method, url, _template in CASES:
         assert _request(client, method, url).status_code == 403, f"{method} {url} let a browser key in"
 
 
@@ -384,10 +251,9 @@ def test_bot_scope_still_runs_the_bot_lifecycle():
 
 
 def test_a_bot_and_tx_key_reaches_every_route():
-    """The shape every real key has (the terminal mints bot+tx+browser; the docs' own mint example
-    is bot+tx) is unaffected end to end — no route in the matrix regresses to 403."""
+    """The shape every real key has (the docs' own mint example is bot+tx) is unaffected end to end — no route in the matrix regresses to 403."""
     client = _client(["bot", "tx"])
-    for method, url, _template in CARRIED_CASES:
+    for method, url, _template in CASES:
         assert _request(client, method, url).status_code != 403, f"{method} {url} regressed"
 
 
@@ -461,13 +327,8 @@ def test_an_undeclared_route_cannot_be_built(monkeypatch):
 
 def test_matrix_covers_every_declared_route():
     """The matrix above is exhaustive over ROUTE_SCOPES — no declaration goes unexercised, and no
-    stale CASES row survives a route being removed.
-
-    Both sides are read from the same build: `ROUTE_SCOPES` is what this build publishes, and
-    `CARRIED_CASES` is the rows it can exercise. So this stays an EXACT equality in a build that
-    fronts four domains (83 rows) as much as in one that fronts five (148) — it never degrades to a
-    subset check, which would be the one way for a declaration to go unexercised unnoticed."""
-    covered = {(method, template) for method, _url, template in CARRIED_CASES}
+    stale CASES row survives a route being removed."""
+    covered = {(method, template) for method, _url, template in CASES}
     assert covered == set(ROUTE_SCOPES), (
         f"declared but unexercised: {sorted(set(ROUTE_SCOPES) - covered)}; "
         f"exercised but undeclared: {sorted(covered - set(ROUTE_SCOPES))}"
@@ -476,11 +337,10 @@ def test_matrix_covers_every_declared_route():
 
 def test_unscoped_routes_are_identity_only():
     """The escape hatch stays small and deliberate: only /health (the LB probe), /status (the
-    public maintenance read, #1964), /version (the running release, #1136), /auth/me (who am I), /internal/mcp/taint (the MCP's
-    privacy-label report) and /connect (its bearer is an account setup token, which identity
+    public maintenance read, #1964), /version (the running release, #1136), /auth/me (who am I) and /connect (its bearer is an account setup token, which identity
     answers) may carry no scope."""
     assert UNSCOPED_ROUTES == frozenset({("GET", "/health"), ("GET", "/status"), ("GET", "/version"), ("GET", "/auth/me"),
-                                         ("POST", "/internal/mcp/taint"), ("POST", "/connect")})
+                                         ("POST", "/connect")})
 
 
 def test_scope_lookup_denies_when_the_matched_route_is_unknowable():
@@ -516,7 +376,7 @@ def test_the_delete_matrix_covers_every_delete_row():
 
 
 @pytest.mark.parametrize("method,url,template,scopes", [
-    pytest.param(m, u, t, s, marks=[needs_agent] if _agent_row(t) else [], id=f"{m} {u} {s}")
+    pytest.param(m, u, t, s, id=f"{m} {u} {s}")
     for m, u, t in DELETE_CASES
     for s in (["bot"], ["tx"], ["browser"], [])
 ])

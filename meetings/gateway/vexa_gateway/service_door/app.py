@@ -1,11 +1,11 @@
-"""service_door/app.py — the flows tier's one way into the other domains, on a listener of its own.
+"""service_door/app.py — an external flows engine's one way into the other domains, on a listener of its
+own.
 
-The flows services (api, worker, mailbox) act for people: they read a meeting's transcript for its
-owner, write a desk, post a notice into a chat, put an invite's attendees on the platform. They hold
-no credential that can do any of that for an arbitrary person on an arbitrary route — not
-`INTERNAL_API_SECRET` (the whole internal tier, every `/internal/*` and every `/api/*` route as any
-`X-User-Id`), not the admin key (mints any person's tokens). They hold `VEXA_FLOWS_SERVICE_KEY`, and
-that key opens exactly this door:
+A flows engine acts for people: it reads a meeting's transcript for its owner, sends a bot to a
+meeting somebody was invited to, puts an invite's attendees on the platform. It holds no credential
+that can do any of that for an arbitrary person on an arbitrary route — not `INTERNAL_API_SECRET`
+(the whole internal tier, every `/internal/*` route as any `X-User-Id`), not the admin key (mints
+any person's tokens). It holds `VEXA_FLOWS_SERVICE_KEY`, and that key opens exactly this door:
 
 * **Outbound** — ``/{domain}/{path}``: a fixed allow-list of the calls flows makes, per domain
   (`FLOWS_OUTBOUND`). A call on the list is forwarded to that domain's service over the internal
@@ -13,26 +13,26 @@ that key opens exactly this door:
   The meetings domain is reached with the subject's identity SIGNED by this edge, exactly as the
   edge stamps it for the person's own key, with the door's fixed scopes (`DOOR_SCOPES`) in place of
   a token's — so meeting-api checks scopes, limits and workspace writes as it does for anyone.
-* **Inbound** — ``/to-flows/{path}``: the internal-tier callers of flows-api (the signals service's
-  wake, the terminal's sign-in mail) present `X-Internal-Secret` HERE, never to flows, and the door
-  forwards the allow-listed calls (`FLOWS_INBOUND`) with the flows key. A flows process therefore
-  never receives the internal secret either.
+* **Inbound** — ``/to-flows/{path}``: the internal-tier callers of flows-api present
+  `X-Internal-Secret` HERE, never to flows, and the door forwards the allow-listed calls
+  (`FLOWS_INBOUND`) with the flows key. A flows process therefore never receives the internal secret
+  either.
 
 The door is not the public edge: it listens on its own port (`VEXA_GATEWAY_SERVICE_DOOR_PORT`),
 which no deploy surface publishes, and it exists only where `VEXA_FLOWS_SERVICE_KEY` is set.
 
 Subject tickets (`service_door/subject_ticket.py`, subject-ticket.v1): on the calls that act FOR a person
 (`BOUND`) the subject flows names is not enough. The call must carry a ticket signed by the producer
-of that person's fact or grant — meeting-api, agent-api, the mail intake, or this gateway for a
-bearer the person presented — that names the subject, lists the call's class, matches the meeting
+of that person's fact or grant — meeting-api, the mail intake, or this gateway for a bearer the
+person presented — that names the subject, lists the call's class, matches the meeting
 the call addresses, has not expired and, for a `once` class, has not been used. The door holds only
 those producers' PUBLIC keys (`VEXA_SUBJECT_TICKET_KEYS_DIR/<issuer>.pem`); its own issuer is the
 identity key it already signs identities with. Without a matching ticket the call is a 403 that
 never leaves this process.
 
-Headers: only the ones a listed call needs cross (`OUTBOUND_HEADERS`, `OUTBOUND_PREFIXES`); every
-other `x-user-*` (scopes, credential class, delegation, workspaces) and every authority header the
-caller sent is dropped, so the subject is the ONLY identity fact flows can name.
+Headers: only the ones a listed call needs cross (`OUTBOUND_HEADERS`); every other `x-user-*` (scopes,
+credential class, delegation, workspaces) and every authority header the caller sent is dropped, so
+the subject is the ONLY identity fact flows can name.
 """
 from __future__ import annotations
 
@@ -67,28 +67,6 @@ _S = "{}"   # exactly one path segment
 #: THE ALLOW-LIST — every call the flows tier makes, and nothing else. `{}` is one opaque segment.
 #: A call absent here is refused at the door; adding one is a reviewed change to this table.
 FLOWS_OUTBOUND: Dict[str, Tuple[Tuple[str, str], ...]] = {
-    "agent": (
-        ("POST", "/internal/scaffolds"),                 # mint_scaffold: a mail's sign-in link
-        ("POST", "/internal/notifications"),             # the bell: notify_in_app, delivery notices
-        ("POST", "/internal/notifications/state"),       # the delivery gate's read of a bell
-        ("GET", "/internal/meetings/{}/listen"),         # meeting_signal: is the room listening
-        ("POST", "/events"),                             # meeting_signal: the wake's event.v1
-        ("GET", "/api/workspace/file"),                  # desks, prompts, policies, mail templates
-        ("PUT", "/api/workspace/file"),                  # desk writes, the mail admin's templates
-        ("POST", "/api/workspace/init"),                 # an attendee's desk
-        ("GET", "/api/workspace/git"),                   # process_meeting: the desk's head
-        ("POST", "/api/workspace/git/reset"),            # process_meeting: reset_desk
-        ("GET", "/api/sessions/{}/history"),             # dispatch_turn's read-back
-        ("POST", "/api/sessions/{}/proposals"),          # post_meeting: propose_call_changes
-        ("POST", "/api/chat"),                           # dispatch_turn (autonomous regime)
-        ("POST", "/api/chat/submit"),                    # routines: turns, messages, notices
-        ("GET", "/api/chat/pending"),                    # routines: thread_state
-        ("GET", "/api/chat/turn-outcome"),               # routines: await_outcome
-        ("POST", "/api/meeting/note"),                   # meeting_prep: the meeting note
-        ("POST", "/api/proposals"),                      # post_meeting: commitments
-        ("POST", "/api/home/compose"),                   # home_compose
-        ("POST", "/api/rooms/calendar-sync"),            # the calendar sensor's room calls
-    ),
     "identity": (
         ("GET", "/internal/users/by-email/{}"),          # platform_user_id: an address → an id
         ("GET", "/internal/users/{}/email"),             # address_for_uid: an id → its address
@@ -108,10 +86,6 @@ FLOWS_OUTBOUND: Dict[str, Tuple[Tuple[str, str], ...]] = {
         ("POST", "/bots"),
         ("DELETE", "/bots/{}/{}"),
     ),
-    "crm": (
-        ("POST", "/internal/references"),                # the crm pack: workspace references
-        ("POST", "/internal/cards/offer"),               # post_meeting: the follow-up cards
-    ),
 }
 T = subject_ticket
 #: THE BOUND ROWS — the calls that act for a person, the class a ticket must open for each, and how
@@ -119,13 +93,6 @@ T = subject_ticket
 #: `{}` are platform and native id), `native_body` (the body's `meeting_url`). `subject` is where the
 #: person is named when it is not `X-User-Id`. Every other row is a lookup or a system call.
 BOUND: Dict[Tuple[str, str, str], Dict[str, str]] = {
-    ("agent", "PUT", "/api/workspace/file"): {"cls": T.DESK_WRITE},
-    ("agent", "POST", "/api/workspace/init"): {"cls": T.DESK_WRITE},
-    ("agent", "POST", "/api/workspace/git/reset"): {"cls": T.DESK_WRITE},
-    ("agent", "POST", "/api/chat"): {"cls": T.CHAT_AUTONOMOUS},
-    ("agent", "POST", "/api/chat/submit"): {"cls": T.ROUTINE_TURN},
-    ("agent", "GET", "/api/chat/pending"): {"cls": T.ROUTINE_TURN},
-    ("agent", "GET", "/api/chat/turn-outcome"): {"cls": T.ROUTINE_TURN},
     ("identity", "POST", "/internal/principals/workspace"): {"cls": T.ROOM_BILLS_TO,
                                                              "subject": "bills_to"},
     ("meetings", "POST", "/meetings"): {"cls": T.BOT_DISPATCH, "meeting": "native_body"},
@@ -138,9 +105,10 @@ BOUND: Dict[Tuple[str, str, str], Dict[str, str]] = {
 #: The issuers whose keys the door reads from `VEXA_SUBJECT_TICKET_KEYS_DIR` (`<issuer>.pem`). The
 #: gateway issuer is this process's own identity key.
 KEYS_DIR_ENV = "VEXA_SUBJECT_TICKET_KEYS_DIR"
-FILE_ISSUERS = (T.MEETINGS, T.AGENT, T.MAIL)
+FILE_ISSUERS = (T.MEETINGS, T.MAIL)
 #: What the door's own ticket opens for a person who presented their bearer to flows-api, and how
-#: long; a session asking for a routine grant gets `GRANT_CLASSES` for `T.MAX_LIFETIME`.
+#: long; a session asking for a routine grant gets `GRANT_CLASSES` for `T.MAX_LIFETIME`. A class that
+#: no row of `BOUND` names opens nothing at this door.
 GATEWAY_EVENT_CLASSES = (T.DESK_WRITE, T.ROUTINE_TURN, T.BOT_DISPATCH)
 GATEWAY_EVENT_TTL = 600
 GRANT_CLASSES = (T.ROUTINE_TURN, T.BOT_DISPATCH)
@@ -150,16 +118,15 @@ _ROUTINE = re.compile(r"^user:(\d+)/[A-Za-z0-9._-]{1,128}$")
 
 #: The internal-tier calls INTO flows-api, made through the door so flows never sees the secret.
 FLOWS_INBOUND: Tuple[Tuple[str, str], ...] = (
-    ("POST", "/events/signal"),                          # the signals service's wake
-    ("POST", "/mail/sign-in"),                           # the terminal's emailed sign-in link
+    ("POST", "/events/signal"),                          # a wake for a run that waits on a signal
+    ("POST", "/mail/sign-in"),                           # an emailed sign-in link
     ("POST", "/mail/send"),                              # platform mail kinds
 )
 
 #: The request headers an outbound call carries across the door. The subject (`x-user-id`) is the
-#: only identity fact; the flow headers say which flow and step a turn belongs to.
+#: only identity fact.
 OUTBOUND_HEADERS = frozenset({"content-type", "accept", "x-user-id", "x-trace-id",
                               "x-vexa-internal-accepts-delegation"})
-OUTBOUND_PREFIXES = ("x-vexa-flow", "x-vexa-message-", "x-vexa-concern")
 INBOUND_HEADERS = frozenset({"content-type", "accept", "x-trace-id", "x-vexa-service"})
 _RESPONSE_DROP = frozenset({"content-length", "transfer-encoding", "connection", "content-encoding"})
 
@@ -268,21 +235,16 @@ def _refuse(status: int, reason: str, method: str, path: str, **extra) -> Respon
                           "method": method, "path": path, **extra})
 
 
-def _pick(headers: Iterable[Tuple[str, str]], names: frozenset, prefixes: Tuple[str, ...] = ()) -> dict:
-    out = {}
-    for k, v in headers:
-        lk = k.lower()
-        if lk in names or (prefixes and lk.startswith(prefixes)):
-            out[lk] = v
-    return out
+def _pick(headers: Iterable[Tuple[str, str]], names: frozenset) -> dict:
+    return {k.lower(): v for k, v in headers if k.lower() in names}
 
 
 def create_door_app(*, flows_key: str, internal_secret: str, upstreams: Mapping[str, str],
                     flows_api_url: str = "", client: Optional[httpx.AsyncClient] = None,
                     identity_key=None, checks: Optional[Mapping[str, Any]] = None,
                     seen: Optional[SeenTickets] = None, clock=None) -> FastAPI:
-    """The door over its ports. `upstreams` maps a domain (`agent`, `identity`, `meetings`, `crm`)
-    to its service's base URL; a domain with no URL is not deployed and answers 404."""
+    """The door over its ports. `upstreams` maps a domain (`identity`, `meetings`) to its
+    service's base URL; a domain with no URL is not deployed and answers 404."""
     flows_key = usable_key(flows_key)
     if not flows_key:
         raise RuntimeError(f"{FLOWS_KEY_ENV} is unset or a published placeholder — the service door "
@@ -408,10 +370,9 @@ def create_door_app(*, flows_key: str, internal_secret: str, upstreams: Mapping[
                 why.append("class_not_granted")
                 continue
             ok = bool(c["sub"]) and c["sub"] == subject
-            if not ok and (c.get("addr") or (cls in T.PEER_CLASSES and c.get("peers"))):
+            if not ok and c.get("addr"):
                 addr = await _address_of(subject, cache)
-                ok = bool(addr) and (addr == c.get("addr")
-                                     or (cls in T.PEER_CLASSES and addr in (c.get("peers") or ())))
+                ok = bool(addr) and addr == c.get("addr")
             if not ok:
                 why.append("other_subject")
                 continue
@@ -504,7 +465,7 @@ def create_door_app(*, flows_key: str, internal_secret: str, upstreams: Mapping[
             refusal, once = await _admit(domain, method, row[0], row[1], target, request)
             if refusal is not None:
                 return refusal
-        headers = _pick(request.headers.items(), OUTBOUND_HEADERS, OUTBOUND_PREFIXES)
+        headers = _pick(request.headers.items(), OUTBOUND_HEADERS)
         if domain != "identity":
             headers.pop("x-vexa-internal-accepts-delegation", None)
         if domain == "meetings":
@@ -546,10 +507,8 @@ def build_door_app(env: Optional[Mapping[str, str]] = None, *, identity_key=None
     if not key:
         raise RuntimeError(f"{FLOWS_KEY_ENV} is a published placeholder — refusing to open the door")
     upstreams = {
-        "agent": env.get("AGENT_API_URL", ""),
         "identity": env.get("ADMIN_API_URL", "http://admin-api:8001"),
         "meetings": env.get("MEETING_API_URL", "http://meeting-api:8080"),
-        "crm": env.get("CRM_API_URL", ""),
     }
     checks = ticket_checks(env.get(KEYS_DIR_ENV, ""), identity_key)
     return create_door_app(flows_key=key, internal_secret=env.get("INTERNAL_API_SECRET", ""),

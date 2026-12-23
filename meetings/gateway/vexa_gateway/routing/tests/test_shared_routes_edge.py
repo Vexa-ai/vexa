@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from vexa_gateway import create_app
 from vexa_gateway.admission import identity_token
 from vexa_gateway.route_table import manifest as routes_manifest
-from conftest import AGENT_CARRIED, SIGNING_KEY, FakeAuthorizer, FakeDownstream, FakeRedis
+from conftest import SIGNING_KEY, FakeAuthorizer, FakeDownstream, FakeRedis
 
 DELEGATED = "vxd_header.payload.signature"
 SHARED = {"user_id": 42, "scopes": ["bot", "tx"], "max_concurrent": 3, "email": "ada@example.com",
@@ -33,12 +33,8 @@ REPO = pathlib.Path(__file__).resolve().parents[5]
 
 def _rows():
     out = []
-    for p in sorted(p for top in ("core", "meetings") for p in (REPO / top).rglob("routes.v1.json")):
-        if "node_modules" in p.parts:
-            continue
+    for p in sorted(p for p in routes_manifest.manifest_paths(REPO).values() if p.exists()):
         doc = json.loads(p.read_text())
-        if doc.get("domain") == "agent" and not AGENT_CARRIED:
-            continue
         for r in doc["routes"]:
             if r.get("mcp_reentry") or r.get("delegation"):
                 out.append((r["method"], r["path"], r.get("shared")))
@@ -67,9 +63,7 @@ def _call(client, user, method, path):
 
 
 def test_every_manifest_row_declares_shared():
-    for p in sorted(p for top in ("core", "meetings") for p in (REPO / top).rglob("routes.v1.json")):
-        if "node_modules" in p.parts:
-            continue
+    for p in sorted(p for p in routes_manifest.manifest_paths(REPO).values() if p.exists()):
         for r in json.loads(p.read_text())["routes"]:
             assert r.get("shared") in ("allow", "refuse"), (p.name, r["method"], r["path"])
 

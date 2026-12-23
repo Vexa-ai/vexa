@@ -204,27 +204,6 @@ async def test_connect_auto_subscribes_user_channel_and_forwards():
     await task
 
 
-async def test_connect_also_fans_in_the_persons_own_notifications():
-    """#1783: the socket hears `u:{user_id}:notifications` — the person's own notifications and rail
-    frames — with no subscribe frame, and never another person's channel."""
-    ws = _WS(inbound=[], api_key=API_KEY, close_when_drained=False)
-    redis, auth = _redis_and_auth()
-    task = asyncio.ensure_future(_run_multiplex(ws, auth, redis))
-    for _ in range(10):
-        await asyncio.sleep(0)
-    mine = {"type": "notification", "notification": {"id": "n-1", "kind": "chat_added", "text": "x"}}
-    theirs = {"type": "notification", "notification": {"id": "n-2", "kind": "chat_added", "text": "y"}}
-    await redis.publish("u:7:notifications", json.dumps(mine))
-    await redis.publish("u:8:notifications", json.dumps(theirs))
-    await redis.publish("u:7:notifications", json.dumps({"type": "rail", "change": "added", "session": "s-1"}))
-    for _ in range(10):
-        await asyncio.sleep(0)
-    got = [f for f in ws.sent if f.get("type") in ("notification", "rail")]
-    assert [f.get("notification", {}).get("id") or f["type"] for f in got] == ["n-1", "rail"], ws.sent
-    ws.disconnect()
-    await task
-
-
 # ── /ws takes the REST rows' scopes, all ["bot","tx"] (#1922, one_key_scope) ─────────────────────
 #
 # Any key holding bot or tx opens the socket and subscribes; WHICH meetings it gets is the authorize
@@ -360,5 +339,3 @@ async def test_the_socket_reads_its_scopes_from_the_route_table(monkeypatch):
     assert auth.asked == 0
     ws.disconnect()
     await asyncio.wait_for(task, timeout=2)
-
-

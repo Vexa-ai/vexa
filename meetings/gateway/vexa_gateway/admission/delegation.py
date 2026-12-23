@@ -33,8 +33,8 @@ from vexa_gateway.admission import identity_token
 
 MCP_REENTRY_HEADER = "x-vexa-internal-mcp-identity"
 #: The prefix every delegation token carries — `PREFIX` in the identity domain's `delegation.py`
-#: (admin-api and its agent-api twin), which mint and verify the token. Spelled here once, by name,
-#: so the three sites can be held equal.
+#: (admin-api), which mints and verifies the token. Spelled here once, by name,
+#: so the two sites can be held equal.
 DELEGATION_TOKEN_PREFIX = "vxd_"
 
 

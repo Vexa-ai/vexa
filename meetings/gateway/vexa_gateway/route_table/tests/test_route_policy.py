@@ -3,11 +3,11 @@
 Two facts a domain used to leave the gateway to spell:
 
   * WHERE A WORKER'S DELEGATION TOKEN IS ADMITTED. A `routes.v1` row says `"delegation": true` when
-    a worker's own bearer may call it — the MCP front door, and the agent's friction report — and
+    a worker's own bearer may call it — the MCP front door — and
     `"mcp_reentry": true` when the MCP's tools call it back with that bearer (admitted only on the
     MCP's re-entry, `admission/delegation.py`). Every other row refuses that bearer, re-entry or not.
-  * HOW A FORWARDED DOMAIN'S PUBLIC PATHS MAP ONTO ITS SERVICE. The agent domain declares
-    `"forward": {"edge_prefix": "/agent/", "upstream_prefix": "/api/"}`; the edge registers the
+  * HOW A FORWARDED DOMAIN'S PUBLIC PATHS MAP ONTO ITS SERVICE. A domain declares
+    `"forward": {"edge_prefix": "/account/", "upstream_prefix": "/api/"}`; the edge registers the
     domain's rows from its manifest (a literal row is a route of its own, `"stream": true` relays
     server-sent events, a `{path:path}` row is the catch-all) and forwards each under the declared
     upstream prefix.
@@ -26,7 +26,9 @@ from vexa_gateway import ROUTE_SCOPES, create_app
 from vexa_gateway.route_table import manifest as routes_manifest
 from vexa_gateway.route_table.manifest import ManifestError
 
-from conftest import FakeAuthorizer, FakeDownstream, FakeRedis, VALID_KEY, needs_agent
+from conftest import forwarding  # noqa: F401 (a fixture)
+from conftest import (FakeAuthorizer, FakeDownstream, FakeRedis, VALID_KEY, manifest_tree,
+                      with_forwarded_rows)
 
 DELEGATED = "vxd_header.payload.signature"
 DELEGATED_USER = {"user_id": 42, "scopes": ["bot", "tx"], "max_concurrent": 3,
@@ -75,48 +77,48 @@ def test_the_delegation_rows_are_exactly_the_declared_ones():
 
 
 @pytest.mark.parametrize("forward", [
-    {"edge_prefix": "agent/", "upstream_prefix": "/api/"},
-    {"edge_prefix": "/agent", "upstream_prefix": "/api/"},
-    {"edge_prefix": "/agent/", "upstream_prefix": ""},
-    {"edge_prefix": "/agent/"},
-    "/agent/ -> /api/",
+    {"edge_prefix": "account/", "upstream_prefix": "/api/"},
+    {"edge_prefix": "/account", "upstream_prefix": "/api/"},
+    {"edge_prefix": "/account/", "upstream_prefix": ""},
+    {"edge_prefix": "/account/"},
+    "/account/ -> /api/",
 ])
 def test_a_forward_names_two_absolute_prefixes(forward):
     with pytest.raises(ManifestError) as e:
-        routes_manifest.assemble([_doc("agent", [{"method": "GET", "path": "/agent/{path:path}",
+        routes_manifest.assemble([_doc("account", [{"method": "GET", "path": "/account/{path:path}",
                                                   "scopes": ["bot"]}], forward=forward)])
     assert "forward" in str(e.value)
 
 
-@pytest.mark.parametrize("path", ["/agents/x", "/api/x", "/agent/{id:path}/x", "/agent/x{id}",
-                                  "/agent/{id}/{id}", "/agent/{1d}/x", "/agent/x/{path:path}"])
+@pytest.mark.parametrize("path", ["/accounts/x", "/api/x", "/account/{id:path}/x", "/account/x{id}",
+                                  "/account/{id}/{id}", "/account/{1d}/x", "/account/x/{path:path}"])
 def test_a_forwarded_domain_declares_only_rows_its_forward_can_serve(path):
     """Every row of a forwarded domain is a path under the edge prefix — literal segments and whole
     `{name}` parameters — or the prefix's catch-all; anything else is a route the edge would have to
     know how to serve by name."""
     with pytest.raises(ManifestError):
-        routes_manifest.assemble([_doc("agent", [{"method": "GET", "path": path, "scopes": ["bot"]}],
-                                       forward={"edge_prefix": "/agent/", "upstream_prefix": "/api/"})])
+        routes_manifest.assemble([_doc("account", [{"method": "GET", "path": path, "scopes": ["bot"]}],
+                                       forward={"edge_prefix": "/account/", "upstream_prefix": "/api/"})])
 
 
 def test_stream_is_a_boolean_on_a_literal_row():
     with pytest.raises(ManifestError):
-        routes_manifest.assemble([_doc("agent", [{"method": "GET", "path": "/agent/{path:path}",
+        routes_manifest.assemble([_doc("account", [{"method": "GET", "path": "/account/{path:path}",
                                                   "scopes": ["bot"], "stream": True}],
-                                       forward={"edge_prefix": "/agent/", "upstream_prefix": "/api/"})])
+                                       forward={"edge_prefix": "/account/", "upstream_prefix": "/api/"})])
     with pytest.raises(ManifestError):
-        routes_manifest.assemble([_doc("agent", [{"method": "GET", "path": "/agent/x",
+        routes_manifest.assemble([_doc("account", [{"method": "GET", "path": "/account/x",
                                                   "scopes": ["bot"], "stream": "sse"}],
-                                       forward={"edge_prefix": "/agent/", "upstream_prefix": "/api/"})])
+                                       forward={"edge_prefix": "/account/", "upstream_prefix": "/api/"})])
 
 
 def test_a_forwarded_row_may_name_whole_segment_parameters():
-    a = routes_manifest.assemble([_doc("agent", [{"method": "GET", "path": "/agent/jobs/{job_id}/status",
+    a = routes_manifest.assemble([_doc("account", [{"method": "GET", "path": "/account/jobs/{job_id}/status",
                                                   "scopes": ["bot"]}],
-                                       forward={"edge_prefix": "/agent/", "upstream_prefix": "/api/"})])
-    assert ("GET", "/agent/jobs/{job_id}/status") in a.scopes
-    assert routes_manifest.params_of("/agent/jobs/{job_id}/status") == ("job_id",)
-    assert routes_manifest.params_of("/agent/{path:path}") == ()
+                                       forward={"edge_prefix": "/account/", "upstream_prefix": "/api/"})])
+    assert ("GET", "/account/jobs/{job_id}/status") in a.scopes
+    assert routes_manifest.params_of("/account/jobs/{job_id}/status") == ("job_id",)
+    assert routes_manifest.params_of("/account/{path:path}") == ()
 
 
 @pytest.mark.parametrize("value", ["yes", 1, None, []])
@@ -151,9 +153,9 @@ def test_mcp_reentry_on_a_catch_all_refuses_to_boot():
     """A catch-all admits every path under its prefix; an MCP tool calls one route. The flag on a
     catch-all would admit the re-entry everywhere behind it, so the row is refused at load."""
     with pytest.raises(ManifestError) as e:
-        routes_manifest.assemble([_doc("agent", [{"method": "GET", "path": "/agent/{path:path}",
+        routes_manifest.assemble([_doc("account", [{"method": "GET", "path": "/account/{path:path}",
                                                   "scopes": ["bot", "tx"], "mcp_reentry": True}],
-                                       forward={"edge_prefix": "/agent/", "upstream_prefix": "/api/"})])
+                                       forward={"edge_prefix": "/account/", "upstream_prefix": "/api/"})])
     assert "catch-all" in str(e.value)
 
 
@@ -179,9 +181,9 @@ def test_an_upstream_names_only_the_row_s_own_parameters():
 
 def test_a_forwarded_domain_carries_no_upstream():
     with pytest.raises(ManifestError) as e:
-        routes_manifest.assemble([_doc("agent", [{"method": "GET", "path": "/agent/jobs",
+        routes_manifest.assemble([_doc("account", [{"method": "GET", "path": "/account/jobs",
                                                   "scopes": ["bot"], "upstream": "/api/other"}],
-                                       forward={"edge_prefix": "/agent/", "upstream_prefix": "/api/"})])
+                                       forward={"edge_prefix": "/account/", "upstream_prefix": "/api/"})])
     assert "forward" in str(e.value)
 
 
@@ -212,7 +214,7 @@ def test_the_mcp_reentry_rows_are_exactly_the_declared_ones():
 #: `tests/test_callback_routes.py` drives every one of those tools and holds each URL it sends to
 #: a row in this set — so neither side can move without the other noticing.
 MCP_CALLBACKS = {
-    ("GET", "/auth/me"), ("POST", "/internal/mcp/taint"),
+    ("GET", "/auth/me"),
     ("GET", "/bot-accounts"), ("POST", "/bot-accounts/sessions"),
     ("POST", "/bot-accounts/{account_id}/verify"),
     ("POST", "/bots"), ("GET", "/bots/status"),
@@ -236,21 +238,15 @@ MCP_CALLBACKS = {
 
 
 def test_the_shipped_manifests_admit_the_mcp_re_entry_on_its_callback_routes_only():
-    a = routes_manifest.load(routes_manifest.carried({"gateway", "meetings", "identity", "mcp", "agent"}))
-    assert {k for k in a.mcp_reentry if a.owner_of[k] != "agent"} == MCP_CALLBACKS
-    agent = {k for k in a.mcp_reentry if a.owner_of[k] == "agent"}
-    # no catch-all ever carries it: re-entry on `/agent/{path:path}` would be every agent route
-    assert not [k for k in agent if k[1].endswith(routes_manifest.CATCH_ALL)]
+    a = routes_manifest.load({"gateway", "meetings", "identity", "mcp", "account"})
+    assert a.mcp_reentry == MCP_CALLBACKS
     assert not (a.mcp_reentry & a.delegation)
 
 
-@needs_agent
-def test_the_shipped_manifests_admit_a_worker_on_the_mcp_door_and_the_friction_report_only():
-    a = routes_manifest.load({"gateway", "meetings", "identity", "mcp", "agent"})
-    # + the workspace store's two worker routes (WS-S3): a worker fetches and pushes its own mounts
-    assert a.delegation == {k for k, d in a.owner_of.items() if d == "mcp"} | {("POST", "/agent/friction"),
-        ("GET", "/agent/workspace-store/fetch"), ("POST", "/agent/workspace-store/push")}
-    assert a.forwards == {"agent": ("/agent/", "/api/")}
+def test_the_shipped_manifests_admit_a_worker_on_the_mcp_door_only():
+    a = routes_manifest.load({"gateway", "meetings", "identity", "mcp", "account"})
+    assert a.delegation == {k for k, d in a.owner_of.items() if d == "mcp"}
+    assert a.forwards == {"account": ("/account/", "/api/internal/gateway/account/")}
 
 
 # ── the edge follows the data ────────────────────────────────────────────────────────────────────
@@ -269,7 +265,7 @@ def test_a_delegation_bearer_is_admitted_exactly_where_a_row_says_so():
     """Generated over the whole table: a worker's own bearer, with no re-entry, is refused on
     every route but the declared ones."""
     declared = routes_manifest.load(
-        routes_manifest.carried({"gateway", "meetings", "identity", "mcp", "agent"})).delegation
+        routes_manifest.carried({"gateway", "meetings", "identity", "mcp"})).delegation
     downstream = FakeDownstream()
     client = TestClient(create_app(FakeAuthorizer(user=DELEGATED_USER, valid_key=DELEGATED),
                                    downstream, FakeRedis()))
@@ -290,7 +286,7 @@ def test_the_mcp_re_entry_is_admitted_exactly_where_a_row_says_so():
     from vexa_gateway.admission import identity_token
     from conftest import SIGNING_KEY
 
-    a = routes_manifest.load(routes_manifest.carried({"gateway", "meetings", "identity", "mcp", "agent"}))
+    a = routes_manifest.load(routes_manifest.carried({"gateway", "meetings", "identity", "mcp"}))
     admitted = a.delegation | a.mcp_reentry
     marker = identity_token.signed_headers(SIGNING_KEY, DELEGATED_USER)[identity_token.HEADER]
     client = TestClient(create_app(FakeAuthorizer(user=DELEGATED_USER, valid_key=DELEGATED),
@@ -306,82 +302,53 @@ def test_the_mcp_re_entry_is_admitted_exactly_where_a_row_says_so():
     assert checked == len(ROUTE_SCOPES) and refused_n and a.mcp_reentry
 
 
-def _tree(tmp_path, agent_doc=None, mcp_doc=None, **docs):
-    """A repo root carrying the real manifests, with the agent, mcp or any named one replaced."""
-    docs = {**docs, "agent": agent_doc, "mcp": mcp_doc}
-    for d, path in routes_manifest.manifest_paths(_REAL_ROOT).items():
-        if not path.exists():
-            continue
-        dst = tmp_path / path.relative_to(_REAL_ROOT)
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        doc = json.loads(path.read_text())
-        if docs.get(d) is not None:
-            doc = docs[d](doc)
-        dst.write_text(json.dumps(doc))
-    return tmp_path
-
-
 def _client(monkeypatch, root, user=DELEGATED_USER, key=DELEGATED):
     monkeypatch.setattr(routes_manifest, "_repo_root", lambda: root)
     downstream = FakeDownstream()
     app = create_app(FakeAuthorizer(user=user, valid_key=key), downstream, FakeRedis(),
-                     agent_api_url="http://agent-api")
+                     account_api_url="http://account-api")
     return TestClient(app), downstream
 
 
-@needs_agent
-def test_without_the_flag_the_friction_report_refuses_a_worker(tmp_path, monkeypatch):
-    def unflag(doc):
-        for row in doc["routes"]:
-            row.pop("delegation", None)
-        return doc
-
-    client, downstream = _client(monkeypatch, _tree(tmp_path, agent_doc=unflag))
-    r = client.post("/agent/friction", headers={"X-API-Key": DELEGATED}, json={})
-    assert (r.status_code, r.json()) == (403, REFUSED)
-    assert downstream.last is None
-
-
-@needs_agent
 def test_a_new_literal_row_is_a_route_of_its_own_with_its_own_policy(tmp_path, monkeypatch):
     def add(doc):
-        doc["routes"].append({"method": "POST", "path": "/agent/notes", "scopes": ["bot", "tx"],
+        doc = with_forwarded_rows(doc)
+        doc["routes"].append({"method": "POST", "path": "/account/notes", "scopes": ["bot", "tx"],
                               "delegation": True})
         return doc
 
-    client, downstream = _client(monkeypatch, _tree(tmp_path, agent_doc=add))
-    r = client.post("/agent/notes", headers={"X-API-Key": DELEGATED}, json={"a": 1})
+    client, downstream = _client(monkeypatch, manifest_tree(tmp_path, account=add))
+    r = client.post("/account/notes", headers={"X-API-Key": DELEGATED}, json={"a": 1})
     assert r.status_code == 200
-    assert downstream.last["url"] == "http://agent-api/api/notes"
+    assert downstream.last["url"] == "http://account-api/api/notes"
     # its catch-all neighbour still refuses the worker
-    assert client.post("/agent/notes/x", headers={"X-API-Key": DELEGATED}, json={}).status_code == 403
+    assert client.post("/account/notes/x", headers={"X-API-Key": DELEGATED}, json={}).status_code == 403
 
 
-@needs_agent
 def test_the_mcp_door_is_the_mcp_manifest_s_declaration(tmp_path, monkeypatch):
     def unflag(doc):
         for row in doc["routes"]:
             row.pop("delegation", None)
         return doc
 
-    client, downstream = _client(monkeypatch, _tree(tmp_path, mcp_doc=unflag))
+    client, downstream = _client(monkeypatch, manifest_tree(tmp_path, mcp=unflag))
     r = client.post("/mcp", headers={"Authorization": f"Bearer {DELEGATED}"}, json={})
     assert (r.status_code, r.json()) == (403, REFUSED)
     assert downstream.last is None
 
 
-@needs_agent
-def test_the_agent_domain_is_forwarded_under_its_declared_upstream_prefix(tmp_path, monkeypatch):
+def test_a_domain_is_forwarded_under_its_declared_upstream_prefix(tmp_path, monkeypatch):
     def move(doc):
-        doc["forward"] = {"edge_prefix": "/agent/", "upstream_prefix": "/v2/"}
+        doc = with_forwarded_rows(doc)
+        doc["forward"] = {"edge_prefix": "/account/", "upstream_prefix": "/v2/"}
         return doc
 
-    client, downstream = _client(monkeypatch, _tree(tmp_path, agent_doc=move), user=PERSON,
+    client, downstream = _client(monkeypatch, manifest_tree(tmp_path, account=move), user=PERSON,
                                  key=VALID_KEY)
-    assert client.get("/agent/sessions", headers={"X-API-Key": VALID_KEY}).status_code == 200
-    assert downstream.last["url"] == "http://agent-api/v2/sessions"
-    assert client.post("/agent/friction", headers={"X-API-Key": VALID_KEY}, json={}).status_code == 200
-    assert downstream.last["url"] == "http://agent-api/v2/friction"
+    assert client.get("/account/sessions", headers={"X-API-Key": VALID_KEY}).status_code == 200
+    assert downstream.last["url"] == "http://account-api/v2/sessions"
+    assert client.post("/account/report", headers={"X-API-Key": VALID_KEY}, json={}).status_code == 200
+    assert downstream.last["url"] == "http://account-api/v2/report"
 
 
 def _unflag_reentry(doc):
@@ -410,14 +377,14 @@ def _reentry_client(monkeypatch, root):
 def test_without_the_flag_the_mcp_s_callback_refuses_its_re_entry(tmp_path, monkeypatch):
     """The data decides: take `mcp_reentry` off the meetings rows and the MCP's own
     `get_meeting_transcript` hop is refused, re-entry identity and all."""
-    client, downstream = _reentry_client(monkeypatch, _tree(tmp_path, meetings=_unflag_reentry))
+    client, downstream = _reentry_client(monkeypatch, manifest_tree(tmp_path, meetings=_unflag_reentry))
     r = client.get("/transcripts/google_meet/abc-defg-hij", headers=_reentry_headers())
     assert _refused_reentry(r), r.text     # the deploy-skew case: a tool's route this edge does not list
     assert downstream.last is None
 
 
 def test_without_the_flag_the_identity_read_refuses_the_re_entry(tmp_path, monkeypatch):
-    client, _ = _reentry_client(monkeypatch, _tree(tmp_path, gateway=_unflag_reentry))
+    client, _ = _reentry_client(monkeypatch, manifest_tree(tmp_path, gateway=_unflag_reentry))
     assert client.get("/auth/me", headers=_reentry_headers()).status_code == 403
 
 
@@ -428,35 +395,30 @@ def test_a_new_flagged_row_admits_the_re_entry_and_its_neighbour_does_not(tmp_pa
                 row["mcp_reentry"] = True
         return doc
 
-    client, downstream = _reentry_client(monkeypatch, _tree(tmp_path, meetings=flag))
+    client, downstream = _reentry_client(monkeypatch, manifest_tree(tmp_path, meetings=flag))
     assert client.post("/meetings/1/share", headers=_reentry_headers(), json={}).status_code == 200
     assert client.post("/transcripts/by-id/1/share", headers=_reentry_headers(),
                        json={}).status_code == 403
 
 
-@needs_agent
-def test_a_parameterised_agent_row_forwards_its_segment_re_encoded(tmp_path, monkeypatch):
-    """`/agent/workspace/import/{operation_id}/status` is a route of its own: what fills the segment
-    arrives downstream as one opaque segment, and a dot segment is refused as the catch-all
-    refuses it."""
-    client, downstream = _client(monkeypatch, _tree(tmp_path), user=PERSON, key=VALID_KEY)
-    r = client.get("/agent/workspace/import/op%3Fx%23y/status", headers={"X-API-Key": VALID_KEY})
+def test_a_parameterised_row_forwards_its_segment_re_encoded(forwarding):
+    """What fills a `{name}` segment arrives downstream as one opaque segment."""
+    downstream = FakeDownstream()
+    r = TestClient(forwarding(downstream)).get("/account/jobs/op%3Fx%23y/status",
+                                               headers={"X-API-Key": VALID_KEY})
     assert r.status_code == 200
-    assert downstream.last["url"] == "http://agent-api/api/workspace/import/op%3Fx%23y/status"
+    assert downstream.last["url"] == "http://account-api/api/jobs/op%3Fx%23y/status"
 
 
-@needs_agent
-@pytest.mark.parametrize("target", ["/agent/workspace/import/%2E%2E/status",
-                                    "/agent/workspace/import/./status",
-                                    "/agent/workspace%2Ftree", "/agent%2Ffriction"])
-async def test_a_forwarded_row_refuses_what_its_catch_all_refuses(target):
-    """Starlette matches on the DECODED path, so `/agent/workspace%2Ftree` reaches the literal row
-    `/agent/workspace/tree`. The row holds the catch-all's rule — an encoded separator or a dot
+@pytest.mark.parametrize("target", ["/account/jobs/%2E%2E/status", "/account/jobs/./status",
+                                    "/account/jobs%2Flist", "/account%2Freport"])
+async def test_a_forwarded_row_refuses_what_its_catch_all_refuses(forwarding, target):
+    """Starlette matches on the DECODED path, so `/account/jobs%2Flist` reaches the literal row
+    `/account/jobs/list`. The row holds the catch-all's rule — an encoded separator or a dot
     segment is a 400 — so a path answers the same whichever of the domain's rows it matched."""
     from urllib.parse import unquote
     downstream = FakeDownstream()
-    app = create_app(FakeAuthorizer(user=PERSON, valid_key=VALID_KEY), downstream, FakeRedis(),
-                     agent_api_url="http://agent-api")
+    app = forwarding(downstream)
     sent = []
 
     async def receive():
@@ -465,7 +427,7 @@ async def test_a_forwarded_row_refuses_what_its_catch_all_refuses(target):
     async def send(message):
         sent.append(message)
 
-    method = "POST" if target.endswith("friction") else "GET"
+    method = "POST" if target.endswith("report") else "GET"
     await app({"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": method,
                "scheme": "http", "root_path": "", "query_string": b"", "path": unquote(target),
                "raw_path": target.encode(), "client": ("127.0.0.1", 1), "server": ("t", 80),

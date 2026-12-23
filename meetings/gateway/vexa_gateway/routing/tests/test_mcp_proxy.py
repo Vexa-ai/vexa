@@ -32,7 +32,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from vexa_gateway import create_app
-from conftest import FakeAuthorizer, FakeDownstream, FakeRedis, VALID_KEY, needs_agent
+from conftest import forwarding  # noqa: F401 (a fixture)
+from conftest import FakeAuthorizer, FakeDownstream, FakeRedis, VALID_KEY
 
 AUTH = {"x-api-key": VALID_KEY}
 SSE_ACCEPT = {"accept": "text/event-stream"}
@@ -393,16 +394,14 @@ def test_mcp_client_supplied_user_id_is_stripped_then_reinjected():
     assert ds.buffered_calls[-1]["headers"]["x-user-id"] == "7"
 
 
-# ------------------------------------------------- the agent SSE leg is untouched (row 4 anchor)
-@needs_agent
-def test_agent_sse_mints_its_own_envelope_over_an_upstream_stream():
-    """The agent chat SSE reads the upstream HEAD (`open_stream`, as the MCP leg does) and, for an
+# ------------------------------------------------- a `stream` row keeps its own envelope
+def test_a_stream_row_mints_its_own_envelope_over_an_upstream_stream(forwarding):
+    """A forwarded `stream` row reads the upstream HEAD (`open_stream`, as the MCP leg does) and, for an
     upstream event stream, relays it under the gateway's own SSE envelope."""
     ds = FakeDownstream(content_type="text/event-stream",
                         stream_chunks=[b'data: {"type":"token","text":"hi"}\n\n'])
-    app = create_app(FakeAuthorizer(), ds, FakeRedis(), agent_api_url="http://agent-api")
-    client = TestClient(app)
-    r = client.post("/agent/chat", headers=AUTH, json={"prompt": "hi"})
+    client = TestClient(forwarding(ds))
+    r = client.post("/account/feed", headers=AUTH, json={"prompt": "hi"})
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("text/event-stream")
     assert '"type":"token"' in r.text

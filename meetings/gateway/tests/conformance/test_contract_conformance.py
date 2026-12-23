@@ -12,7 +12,7 @@ asserts the UNION of the two apps that own the public REST surface — the SHIPP
 the downstream the gateway forwards to) — registers it, OR the route is explicitly accounted for in the
 audited ledger ``meetings/shared/contracts/api.v1/KNOWN_GAPS.json``:
 
-  * ``owned_elsewhere`` — a prefix forwarded to ANOTHER service (admin-api, agent-api, the mcp service)
+  * ``owned_elsewhere`` — a prefix forwarded to ANOTHER service (admin-api, the mcp service)
     or a gateway-local concern; NOT this pair's responsibility. Reported LOUDLY as ``OWNED-ELSEWHERE``,
     never silently dropped.
   * ``known_gaps`` — a specific (method, path) the 0.12 core genuinely cannot serve (no backend). Reported

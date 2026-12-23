@@ -1,9 +1,7 @@
 """A service being replaced is not a failed request (Vexa-ai/vexa#1783).
 
-`workspace_remove` on a workspace answered `502 upstream unreachable` twice in one second: the
-gateway accepted the DELETE while agent-api's container was being swapped by a deploy, and no
-connection could be opened. Nothing had reached agent-api — a connect that never opened sent
-nothing — so trying again for a few seconds is safe for EVERY method, and turns a swap window into
+While a deploy swaps a service's container, no connection to it can be opened. Nothing reached the
+service — a connect that never opened sent nothing — so trying again for a few seconds is safe for EVERY method, and turns a swap window into
 a slower answer instead of an error. A failure after bytes may have been sent is NOT retried: a
 DELETE or POST is not repeated on a guess.
 """
@@ -13,9 +11,8 @@ from fastapi.testclient import TestClient
 
 from vexa_gateway import app as gateway_app
 from vexa_gateway import create_app
-from conftest import VALID_KEY, FakeAuthorizer, FakeDownstream, FakeRedis, needs_agent
+from conftest import VALID_KEY, FakeAuthorizer, FakeDownstream, FakeRedis
 
-pytestmark = needs_agent
 AUTH = {"x-api-key": VALID_KEY}
 
 
@@ -39,24 +36,24 @@ def _fast(monkeypatch):
 
 
 def _client(ds):
-    return TestClient(create_app(FakeAuthorizer(), ds, FakeRedis(), agent_api_url="http://agent-api"))
+    return TestClient(create_app(FakeAuthorizer(), ds, FakeRedis()))
 
 
 def test_a_connect_failure_during_a_swap_is_retried_and_succeeds():
     ds = _Flaky(2, httpx.ConnectError("connection refused"))
-    r = _client(ds).delete("/agent/workspace/finos", headers=AUTH)
+    r = _client(ds).delete("/meetings/42", headers=AUTH)
     assert r.status_code == 200 and r.json() == {"deleted": True}
     assert ds.calls == 3
 
 
 def test_a_connect_failure_that_outlasts_the_window_is_still_502():
     ds = _Flaky(10_000, httpx.ConnectError("connection refused"))
-    r = _client(ds).delete("/agent/workspace/finos", headers=AUTH)
+    r = _client(ds).delete("/meetings/42", headers=AUTH)
     assert r.status_code == 502 and r.json()["detail"] == "upstream unreachable: ConnectError"
     assert 1 < ds.calls < 10_000
 
 
 def test_a_failure_after_the_request_may_have_been_sent_is_not_repeated():
     ds = _Flaky(1, httpx.ReadError("connection reset"))
-    r = _client(ds).delete("/agent/workspace/finos", headers=AUTH)
+    r = _client(ds).delete("/meetings/42", headers=AUTH)
     assert r.status_code == 502 and ds.calls == 1
