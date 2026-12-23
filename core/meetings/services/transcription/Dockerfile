@@ -24,7 +24,9 @@ RUN apt-get update \
 RUN pip3 install --no-cache-dir uv==0.13.4
 # The cuda base ships system python 3.10, but faster-whisper's onnxruntime needs cp311+.
 # uv fetches a managed CPython 3.12 (UV_PYTHON) and builds /opt/venv on it.
-RUN uv python install 3.12
+# uv installs the packages, so the pip inside its CPython is not needed.
+RUN uv python install 3.12 \
+    && rm -r "$(uv python find --managed-python 3.12 | xargs readlink -f | xargs dirname)"/../lib/python3.12/site-packages/pip*
 
 WORKDIR /app
 

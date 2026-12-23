@@ -16,8 +16,11 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get inst
         curl libsndfile1 ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 RUN pip install --no-cache-dir uv==0.13.4
-# The service runs on uv's CPython 3.12: the base's own pip, setuptools and wheel are not needed after this.
-RUN uv python install 3.12 && pip uninstall -y --root-user-action=ignore setuptools wheel pip
+# The service runs on uv's CPython 3.12. The base's own pip, setuptools and wheel, and the pip inside uv's CPython,
+# are not needed after this.
+RUN uv python install 3.12 \
+    && rm -r "$(uv python find --managed-python 3.12 | xargs readlink -f | xargs dirname)"/../lib/python3.12/site-packages/pip* \
+    && pip uninstall -y --root-user-action=ignore setuptools wheel pip
 
 WORKDIR /app
 
