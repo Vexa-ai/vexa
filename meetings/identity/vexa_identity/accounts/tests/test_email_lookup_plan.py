@@ -61,7 +61,12 @@ def test_the_email_index_is_not_unique_and_says_why():
 
 
 def _handler(app, method, path):
-    for route in app.routes:
+    def flat(routes):
+        for route in routes:
+            inner = getattr(route, "original_router", None)
+            yield from flat(inner.routes) if inner is not None else (route,)
+
+    for route in flat(app.routes):
         if getattr(route, "path", None) == path and method in (getattr(route, "methods", None) or ()):
             return route.endpoint
     raise AssertionError(f"{method} {path} is not routed")

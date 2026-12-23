@@ -10,15 +10,23 @@ sign-in is admitted when the address is one of:
   * on an instance nobody has claimed and nothing has been configured for, the holder of the one-time
     claim code, because that sign-in is the claim.
 
-An instance is closed by default. The sign-in pages only ask and obey; nothing here reads the database.
+An instance is closed by default. The sign-in pages only ask and obey: `admit` gathers what the service knows about the address, `decide` is the rule.
 """
 from __future__ import annotations
 
 import os
-from typing import Iterable, List, Tuple
+from typing import Iterable, List, Optional, Tuple
 
+from sqlalchemy import func
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.future import select
+
+from vexa_identity import allow_list
 from vexa_identity.allow_list import ENV_KEY, WILDCARD, env_entries, is_address, matches, normalize_email
-from vexa_identity.signin.admin_claim import ADMIN_EMAILS_ENV, admin_emails
+from vexa_identity.signin.admin_claim import ADMIN_EMAILS_ENV, admin_claimed, admin_emails, claim_record
+from vexa_identity.schema.models import User
+from vexa_identity.signin import admin_account, admin_claim, claim_code
+from vexa_identity.signin.allowed_now import effective_allow
 
 # The admission reasons. Named, so a log line and a test read the same word.
 WHY_ADMIN = "admin"
@@ -94,3 +102,37 @@ def decide(email, *, user_exists: bool, is_admin: bool, admin_claimed: bool,
 def invites_admit() -> bool:
     """`VEXA_SIGNIN_INVITES_ADMIT` — on unless the operator set it to 0/false/off."""
     return (os.getenv("VEXA_SIGNIN_INVITES_ADMIT", "1") or "1").strip().lower() not in ("0", "false", "off", "no")
+
+
+async def admit(email: str, db: AsyncSession, *, claim_code_value: Optional[str] = None,
+                via_invite: bool = False) -> "tuple[bool, str]":
+    """(admitted, why) for this address — THE decision every sign-in door asks, here and from
+    `POST /connect` (`connect.py`, which presents no claim code and no invite)."""
+    email = allow_list.normalize_email(email)
+    if not allow_list.is_address(email):
+        return False, WHY_NOT_ALLOWED
+    user = (await db.execute(
+        select(User).where(func.lower(User.email) == email).limit(1)
+    )).scalars().first()
+    data = user.data if user is not None and isinstance(user.data, dict) else {}
+    admins, _ = admin_claim.admin_emails()
+    allow = await effective_allow(db)
+    # The claim-code door is only consulted when nothing else could admit and it is open at all
+    # (nobody claimed, nothing configured) — two queries fewer on the common path.
+    admin_claimed_now, code_ok = True, False
+    if user is None and not admins and not allow:
+        admin_claimed_now = await admin_claimed(db)
+        if not admin_claimed_now:
+            code_ok = claim_code.matches(claim_code_value, await claim_record(db))
+    return decide(
+        email,
+        user_exists=user is not None,
+        is_admin=data.get("is_admin") is True,
+        admins=admins,
+        admin_claimed=admin_claimed_now,
+        allow=allow,
+        claim_code_ok=code_ok,
+        admin_accounts=admin_account.designated()[0],
+        invited=via_invite,
+        invites_admit=invites_admit(),
+    )

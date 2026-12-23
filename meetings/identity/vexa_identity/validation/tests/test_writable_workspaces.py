@@ -55,7 +55,6 @@ def test_a_workers_write_set_is_narrowed_by_its_ceiling(client):
     assert body["writable_workspaces"] == ["ws_edit"]
 
 
-
 def test_a_worker_cannot_write_into_global_because_its_person_edits_it(monkeypatch):
     """`_global` is in every subject's READ set; a worker whose ceiling does not name it
     must not get it in its WRITE set, whatever role its person holds there."""

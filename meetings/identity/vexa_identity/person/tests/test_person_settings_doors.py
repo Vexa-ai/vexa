@@ -44,7 +44,12 @@ def client(monkeypatch):
 
 
 def _routes(app):
-    return {(m, r.path) for r in app.routes for m in getattr(r, "methods", set()) or set()}
+    def flat(routes):
+        for route in routes:
+            inner = getattr(route, "original_router", None)
+            yield from flat(inner.routes) if inner is not None else (route,)
+
+    return {(m, r.path) for r in flat(app.routes) for m in getattr(r, "methods", set()) or set()}
 
 
 # ── the doors exist at all (the A17 defect was an absence, not a bug) ──────────────────────────

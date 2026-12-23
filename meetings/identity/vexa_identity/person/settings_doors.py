@@ -1,15 +1,10 @@
-"""The person's OWN settings and workspace regime, and identity's MCP tool manifest (Vexa-ai/vexa#1783).
+"""The routes over a person's settings: their own, by their credential; the reads and the write other
+services make by user id, with the internal secret; the operator's one-time import; and identity's MCP
+tool manifest.
 
-The doors the one MCP binds `settings`, `settings_set`, `workspace_regime` and
-`workspace_regime_set` to. The caller's own credential names the person — there is no user id in the
-path to type — so these are the public twins of the internal settings doors in `main.py`, which
-flows reads by id with the internal secret. An internal test rig used to call those internal
-doors on the caller's behalf, and kept the regime in a store of its own.
-
-`build_router` takes main's two credential dependencies rather than importing them, so this module
-never imports `main` (which includes it).
+`build_router` holds the person's own routes. The caller's credential names the person, so no path there
+carries a user id. `router` holds the rest.
 """
-
 import json as _json
 from pathlib import Path
 from typing import Callable
@@ -17,6 +12,7 @@ from typing import Callable
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.future import select
 
 from vexa_identity import delegation as delegation_mod
 from vexa_identity.schema.models import User
@@ -24,6 +20,9 @@ from vexa_identity.person import notification_policy as notification_policy_mod
 from vexa_identity.person import settings as person_settings_mod
 from vexa_identity.person import workspace_regime as workspace_regime_mod
 from vexa_identity.db import get_db
+from vexa_identity.callers.admin_key import verify_admin_token
+from vexa_identity.callers.internal_secret import check_internal
+from vexa_identity.people.load import load_user
 
 #: Identity's MCP tool manifest, served at `/.well-known/mcp-tools.json`. It sits inside
 #: the package so the image, whose build context is this service, carries it.
@@ -176,3 +175,149 @@ def build_router(get_current_user: Callable, get_current_user_for_update: Callab
                                 detail=f"this build carries no tool manifest: {e}") from e
 
     return router
+
+
+router = APIRouter()
+
+
+#: The most people one `/internal/presence` read answers — a desktop's members, bounded.
+PRESENCE_IDS_MAX = 200
+
+
+@router.get("/internal/users/{user_id}/settings", include_in_schema=False)
+async def get_user_settings_internal(user_id: str, request: Request,
+                                     db: AsyncSession = Depends(get_db)):
+    """This person's settings, for flows. An allowed door: flows may call identity, and reading
+    `.settings.json` off agent-api — which is what this replaces — was not.
+
+    An unknown user is a 404 and never a defaulted answer: "defaults for somebody who exists"
+    and "defaults for somebody who does not" are opposite facts, and the second one means a flow
+    is about to mail a person who is not there.
+
+    The person is named in the PATH by the caller, so an unauthenticated answer here would be a
+    cross-user read of somebody's private preferences."""
+    check_internal(request)
+    user = await load_user(user_id, db)
+    data = user.data if isinstance(user.data, dict) else {}
+    # + the notification policy the delivery gate reads: one read, the
+    # same door, so flows never has to ask twice before it decides whether to mail somebody.
+    return {**person_settings_mod.read_person_facts(data),
+            notification_policy_mod.KEY: notification_policy_mod.read(data)}
+
+
+@router.get("/internal/presence", include_in_schema=False)
+async def get_presence_internal(request: Request, ids: str = "",
+                                db: AsyncSession = Depends(get_db)):
+    """Each named person's own `presence` choice, for agent-api composing a desktop or the
+    home's people strip: ``{"presence": {"<id>": true | false | null}}``. ``null`` is "never
+    chosen" (shown by default) — agent-api needs that once, to carry an opt-out recorded before
+    this setting existed without overriding a later choice. An unknown id, or one that is not
+    an id, is ABSENT and never defaulted; the caller treats absence as hidden.
+
+    One read answers at most ``PRESENCE_IDS_MAX`` people. It names other
+    people's choices."""
+    check_internal(request)
+    wanted = []
+    for part in (ids or "").split(","):
+        part = part.strip()
+        if part.isdigit() and int(part) not in wanted:
+            wanted.append(int(part))
+    if len(wanted) > PRESENCE_IDS_MAX:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail=f"at most {PRESENCE_IDS_MAX} ids per read")
+    if not wanted:
+        return {"presence": {}}
+    rows = (await db.execute(select(User).where(User.id.in_(wanted)))).scalars().all()
+    return {"presence": {str(u.id): person_settings_mod.presence_choice(
+        u.data if isinstance(u.data, dict) else {}) for u in rows}}
+
+
+@router.put("/internal/users/{user_id}/settings", include_in_schema=False)
+async def put_user_settings_internal(user_id: str, payload: dict, request: Request,
+                                     db: AsyncSession = Depends(get_db)):
+    """SET this person's settings — the write half of the door above.
+
+    WHY IT HAD TO EXIST. The read door shipped alone: `person_settings.apply` had no caller
+    anywhere, so identity could only ever answer DEFAULTS. Every person who had turned their
+    minutes off, or who lives outside UTC, silently reverted on upgrade — mail resumed, in the
+    wrong clock — and the vocabulary that was moved here to end "mail everybody everything, in
+    UTC" produced exactly that. A read-only settings store is not a settings store.
+
+    Partial: only the keys sent are changed. VALIDATED ALL-OR-NOTHING by `apply` — a
+    half-applied change is a person who believes they turned two things off and turned one.
+    Refusals name the vocabulary (422) rather than ignoring the key, because a setting that
+    silently does nothing is worse than an error.
+
+    `bot_name` IS REFUSED HERE, deliberately. It is a fact about the BOT, the meetings domain
+    owns it, and it already has a door (`/internal/users/{id}/bot-context`, backed by the same
+    `users.data.calendar_bot_name` this service stores). Accepting it on the PERSON's settings
+    door would be a second name for one fact. The one-shot importer below still carries it into
+    that store, which is what a migration off the old file has to do."""
+    check_internal(request)
+    if not isinstance(payload, dict):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail="body must be an object of settings to change")
+    if person_settings_mod.BOT_NAME_KEY in payload:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail={
+            "refused": "bot_name is not a person setting",
+            "why": ("a bot default is a fact about the bot; meetings owns it and resolves it "
+                    "on every spawn path through /internal/users/{id}/bot-context"),
+            "the_settings_that_exist": person_settings_mod.read_person_facts({}),
+        })
+    from sqlalchemy.orm import attributes
+
+    user = await load_user(user_id, db, for_update=True)
+    try:
+        user.data = person_settings_mod.apply(
+            user.data if isinstance(user.data, dict) else {}, payload)
+    except person_settings_mod.Refused as refused:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail=refused.detail)
+    attributes.flag_modified(user, "data")
+    db.add(user)
+    await db.commit()
+    await db.refresh(user)
+    return person_settings_mod.read_person_facts(
+        user.data if isinstance(user.data, dict) else {})
+
+
+@router.post("/admin/users/{user_id}/settings/import", include_in_schema=False,
+          dependencies=[Depends(verify_admin_token)])
+async def import_user_settings(user_id: str, payload: dict,
+                               db: AsyncSession = Depends(get_db)):
+    """THE ONE-SHOT MIGRATION off `.settings.json`, driven by an operator.
+
+    The body is that file's own shape — a flat object, e.g.
+    ``{"timezone": "Europe/Lisbon", "mail_minutes": false, "bot_name": "Notes"}``. An operator
+    who still has those files (they lived in each person's workspace in the AGENT domain) POSTs
+    each one here; `plan_import` decides, and its three rules are the migration's whole
+    contract: a key the person has ALREADY set through the write door is KEPT (so the sweep is
+    re-runnable across an estate where somebody has since changed a preference), `bot_name` goes
+    into the BOT's own store and only when that store is empty (nobody's bot changes name in
+    either direction), and an unknown key is DROPPED rather than refused (a migration that stops
+    on one odd key leaves half the estate on the old store, and there is no second run that
+    fixes that).
+
+    ADMIN-TIER, not internal: it is an operator act on a named person, and the operator token is
+    the credential an operator has. The response says what happened to every key — imported,
+    kept, dropped — because a migration whose result you cannot read is a migration nobody can
+    confirm ran."""
+    if not isinstance(payload, dict):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail="body must be the old .settings.json object")
+    from sqlalchemy.orm import attributes
+
+    user = await load_user(user_id, db, for_update=True)
+    new_data, imported, kept, dropped = person_settings_mod.plan_import(
+        user.data if isinstance(user.data, dict) else {}, payload)
+    user.data = new_data
+    attributes.flag_modified(user, "data")
+    db.add(user)
+    await db.commit()
+    await db.refresh(user)
+    return {
+        "imported": sorted(imported),
+        "kept": kept,
+        "dropped": dropped,
+        "settings": person_settings_mod.read(
+            user.data if isinstance(user.data, dict) else {}),
+    }

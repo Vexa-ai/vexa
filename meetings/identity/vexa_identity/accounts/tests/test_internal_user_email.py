@@ -45,7 +45,6 @@ def test_anyone_else_is_refused(client, headers):
     assert "reader@example.test" not in r.text
 
 
-
 def test_dev_mode_does_not_open_the_door(monkeypatch):
     """A person's address by path id is not readable without the secret, dev mode or not."""
     monkeypatch.setenv("DEV_MODE", "true")
