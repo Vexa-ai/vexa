@@ -18,51 +18,18 @@ import time
 from datetime import datetime, timezone
 from typing import Callable, Optional
 
-from vexa_runtime.spec import shapes
 from vexa_runtime.backends.port import Backend, TellsOomKill, WorkloadHandle
-from vexa_runtime.workload.clock import Clock, SystemClock
-from vexa_runtime.spec.shapes import RuntimeEvent, RuntimeState, StopReason, WorkloadSpec, WorkloadStatus
 from vexa_runtime.backends.process.backend import ProcessBackend
-from vexa_runtime.profiles.runnable import Profile, Runnable
-from vexa_runtime.profiles.registry import ProfileRegistry
 from vexa_runtime.profiles.deployment import default_registry
+from vexa_runtime.profiles.registry import ProfileRegistry
+from vexa_runtime.profiles.runnable import Profile, Runnable
+from vexa_runtime.spec import shapes
 from vexa_runtime.spec.env import StoreConfig, workload_env
-from vexa_runtime.workload.store import (
-    InMemoryStore,
-    OwnerResolver,
-    WorkloadRecord,
-    WorkloadStore,
-    default_owner,
-)
-
-
-class QuotaExceeded(Exception):
-    """Raised by create() when an owner is already at their active-workload cap."""
-
-    def __init__(self, owner: str, cap: int) -> None:
-        self.owner = owner
-        self.cap = cap
-        super().__init__(f"owner {owner!r} at quota cap ({cap})")
-
-
-class StartFailed(Exception):
-    """Raised by create() when the backend could not START the workload (e.g. the docker
-    image is absent → a 404 on container create). The honest ``stopped``/``start_failed``
-    record is persisted and its RuntimeEvent emitted BEFORE this raises, so ``GET /workloads``
-    and the callback stream still tell the truth; the raise carries the backend's own reason
-    text so the API answers a non-201 that NAMES the cause instead of a false ``spawned`` 201
-    over a workload that never came up."""
-
-    def __init__(self, workload_id: str, reason: str) -> None:
-        self.workload_id = workload_id
-        self.reason = reason
-        super().__init__(reason)
-
-
-def _exit_reason(code: Optional[int], oom: bool) -> StopReason:
-    if oom:
-        return StopReason.oom
-    return StopReason.completed if code == 0 else StopReason.failed
+from vexa_runtime.spec.shapes import RuntimeEvent, RuntimeState, StopReason, WorkloadSpec, WorkloadStatus
+from vexa_runtime.workload.clock import Clock, SystemClock
+from vexa_runtime.workload.errors import QuotaExceeded, StartFailed
+from vexa_runtime.workload.states import exit_reason
+from vexa_runtime.workload.store import InMemoryStore, OwnerResolver, WorkloadRecord, WorkloadStore, default_owner
 
 
 class Runtime:
@@ -176,7 +143,7 @@ class Runtime:
                 status.state = RuntimeState.stopped
                 status.exitCode = code
                 status.stoppedAt = self._now()
-                status.stopReason = _exit_reason(code, bool(info.get("oom")))
+                status.stopReason = exit_reason(code, bool(info.get("oom")))
             self._persist(spec, status)
             adopted += 1
         return adopted
@@ -275,7 +242,7 @@ class Runtime:
                 status.state = RuntimeState.stopped
                 status.exitCode = code
                 status.stoppedAt = self._now()
-                status.stopReason = _exit_reason(code, isinstance(self.backend, TellsOomKill) and self.backend.oom_killed(handle))
+                status.stopReason = exit_reason(code, isinstance(self.backend, TellsOomKill) and self.backend.oom_killed(handle))
                 self._persist(record.spec, status)
                 self._emit(workload_id, RuntimeState.stopped, exitCode=code, stopReason=status.stopReason)
         return status

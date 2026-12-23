@@ -1,5 +1,6 @@
 """The runtime kernel — implements runtime.v1 (spawn/execute workloads through the lifecycle)."""
-from vexa_runtime.workload.runtime import Runtime, QuotaExceeded, StartFailed
+from vexa_runtime.workload.runtime import Runtime
+from vexa_runtime.workload.errors import QuotaExceeded, StartFailed
 from vexa_runtime.spec.shapes import WorkloadSpec, WorkloadStatus, RuntimeEvent, RuntimeState, StopReason, BackendKind
 from vexa_runtime.profiles.runnable import Runnable, Profile
 from vexa_runtime.profiles.registry import ProfileRegistry

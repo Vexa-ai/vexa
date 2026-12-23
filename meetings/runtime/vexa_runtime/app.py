@@ -23,7 +23,8 @@ from pydantic import BaseModel
 from vexa_runtime.service.caller_auth import SIGNATURE_HEADER, CallerTokenError, bearer_guard, sign_callback
 from vexa_runtime.workload.events import CallbackQueue
 from vexa_runtime.service import metrics as _metrics
-from vexa_runtime.workload.runtime import QuotaExceeded, Runtime, StartFailed
+from vexa_runtime.workload.errors import QuotaExceeded, StartFailed
+from vexa_runtime.workload.runtime import Runtime
 from vexa_runtime.spec.shapes import RuntimeEvent, StopReason, WorkloadSpec
 from vexa_runtime.service.logs import TraceMiddleware, log_event
 from vexa_runtime.version import VERSION
