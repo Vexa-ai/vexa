@@ -15,8 +15,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from vexa_gateway.admission import identity_token
-from vexa_gateway.service_door.app import (BOUND, FLOWS_INBOUND, FLOWS_OUTBOUND, build_door_app,
-                                  create_door_app, usable_key)
+from vexa_gateway.service_door.app import build_door_app, create_door_app, usable_key
+from vexa_gateway.service_door.calls import BOUND, FLOWS_INBOUND, FLOWS_OUTBOUND
 
 FLOWS_KEY = "flows-key-0123456789abcdef0123456789abcdef"
 INTERNAL = "internal-0123456789abcdef0123456789abcdef"

@@ -18,7 +18,9 @@ from fastapi.testclient import TestClient
 
 from vexa_gateway.admission import identity_token
 from vexa_gateway.service_door import subject_ticket as T
-from vexa_gateway.service_door.app import (BOUND, GRANT_RESPONSE_HEADER, create_door_app, ticket_checks)
+from vexa_gateway.service_door.app import create_door_app
+from vexa_gateway.service_door.calls import BOUND
+from vexa_gateway.service_door.tickets import GRANT_RESPONSE_HEADER, ticket_checks
 
 FLOWS_KEY = "flows-key-0123456789abcdef0123456789abcdef"
 INTERNAL = "internal-0123456789abcdef0123456789abcdef"
@@ -98,8 +100,8 @@ def call(c, domain, method, template, headers, *, args=("42", "43"), body=None):
 
 #: A ticket that opens each bound row for subject 7, and the body the row needs.
 def opener(domain, method, template):
-    cls = BOUND[(domain, method, template)]["cls"]
-    meeting = BOUND[(domain, method, template)].get("meeting", "")
+    cls = BOUND[(domain, method, template)].ticket_class
+    meeting = BOUND[(domain, method, template)].meeting
     body = {"a": 1}
     if cls == T.BOT_DISPATCH:
         if meeting == "native_body":
@@ -119,7 +121,7 @@ ROWS = sorted(BOUND)
 @pytest.mark.parametrize("domain,method,template", ROWS)
 def test_a_valid_service_key_and_no_ticket_opens_no_bound_call(door, domain, method, template):
     c, up = door
-    body = {"bills_to": "7"} if BOUND[(domain, method, template)].get("subject") else {"a": 1}
+    body = {"bills_to": "7"} if BOUND[(domain, method, template)].subject_field else {"a": 1}
     r = call(c, domain, method, template, hdr("7"), body=body)
     assert r.status_code == 403 and r.json()["reason"] == "subject_ticket_required", r.text
     assert up.forwarded() == []
@@ -148,7 +150,7 @@ def test_each_bound_call_opens_for_its_own_person_with_its_own_ticket(door, doma
     tok, body = opener(domain, method, template)
     args = ("42", "43")
     if template in ("/transcripts/{}/{}", "/bots/{}/{}"):
-        args = ("google_meet", "abc-defg-hij") if BOUND[(domain, method, template)]["cls"] \
+        args = ("google_meet", "abc-defg-hij") if BOUND[(domain, method, template)].ticket_class \
             == T.BOT_DISPATCH else ("google_meet", "42")
     r = call(c, domain, method, template, hdr("7", tok), body=body, args=args)
     assert r.status_code == 200, r.text

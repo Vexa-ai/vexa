@@ -104,7 +104,7 @@ The contracts are kept in `meetings/shared/contracts/`.
 | out | Identity: `POST /connect` and most of `/user/*`, forwarded | the call as the client sent it |
 | out | Meeting API: a forwarded call with the signed identity | `gateway-identity.v1` for the identity; `api.v1` for the call |
 | out | Meeting API: may this socket follow this meeting? | an HTTP call, no versioned contract |
-| in, out | A separate flows engine, on port 8002, when `VEXA_FLOWS_SERVICE_KEY` is set | the lists in `service_door/app.py`; `subject-ticket.v1` |
+| in, out | A separate flows engine, on port 8002, when `VEXA_FLOWS_SERVICE_KEY` is set | the lists in `service_door/calls.py`; `subject-ticket.v1` |
 | reads | Valkey: the live transcript, bot status and chat the services publish | forwarded to the socket as `ws.v1` frames |
 | out | The MCP server, behind `/mcp` | forwarded with the same key as any other call |
 | out | The log, one line per event | `logevent.v1` |
