@@ -457,6 +457,18 @@ def create_app(
         return JSONResponse(status_body(state, record, maintenance_cache.updated_at),
                             headers={"Cache-Control": "max-age=15"})
 
+    # --- /version (#1136): the release this deployment runs, so a UI can ask instead of naming the
+    # one its own build knew. Public like /health, no downstream call, read on every request. The
+    # deployment names the release; one that does not is answered "unknown", never a constant.
+    @app.get("/version")
+    async def version():
+        release = os.getenv("VEXA_VERSION", "").strip()
+        return JSONResponse(
+            {"service": "gateway",
+             "version": re.sub(r"^v(?=\d)", "", release) or "unknown",
+             "revision": os.getenv("VEXA_REVISION", "").strip() or "unknown"},
+            headers={"Cache-Control": "no-store"})
+
     # --- /auth/me — caller identity from the API key (GET /auth/me with x-api-key →
     # user_id/email/scopes); the dashboard's login + session-validation resolve the user via this.
     # Uses the SAME authorizer (admin-api /internal/validate) as the proxy — no new dependency.

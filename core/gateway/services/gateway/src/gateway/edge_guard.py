@@ -68,6 +68,7 @@ _GUARD_EXCLUDE_PATHS = [
     "/health",
     "/status",  # #1964: the public maintenance read is polled like /health (prefix-safe: no
                 # other gateway route starts with /status; /bots/status starts with /bots)
+    "/version",  # #1136: a dashboard asks it on page load through one server address
 ]
 
 

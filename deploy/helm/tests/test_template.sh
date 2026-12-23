@@ -2612,4 +2612,11 @@ tb "no runtime.tts → an empty TTS_SERVICE_URL and no TTS_API_TOKEN" \
   '[ "$(envval TTS_SERVICE_URL "$CK_A")" = "\"\"" ] && ! grep -q "name: TTS_API_TOKEN" "$ckf/A.yaml"'
 tb "runtime.tts reaches the runtime, the token by Secret reference" \
   '[ "$(envval TTS_SERVICE_URL "$(cat "$ckf/TTS.yaml")")" = "\"http://tts:8880\"" ] && grep -A4 "name: TTS_API_TOKEN" "$ckf/TTS.yaml" | grep -q "name: \"my-tts\""'
+# GET /version answers the release the chart names, whatever tag the images carry.
+VER_OUT="$(ck --set global.imageTag=vOTHER)"
+APP_VER="$(sed -n 's/^appVersion: *"\(.*\)"$/\1/p' "$CHART/Chart.yaml")"
+tb "VEXA_VERSION is the chart's appVersion, not the image tag" \
+  '[ -n "$APP_VER" ] && [ "$(envval VEXA_VERSION "$VER_OUT")" = "\"$APP_VER\"" ]'
+tb "global.releaseVersion names the release" \
+  '[ "$(envval VEXA_VERSION "$(ck --set global.releaseVersion=1.2.3)")" = "\"1.2.3\"" ]'
 [ "$fail" -eq 0 ] && { echo "gate:helm PASS"; exit 0; } || { echo "gate:helm FAIL"; exit 1; }

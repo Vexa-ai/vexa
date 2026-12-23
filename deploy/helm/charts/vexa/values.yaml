@@ -13,6 +13,10 @@
 
 global:
   imageTag: ""              # When set, overrides every service image tag (build-once promotion).
+  # What the gateway answers at GET /version. Empty = the chart's appVersion; name the release here
+  # when imageTag deploys another one. releaseRevision is an optional git revision shown beside it.
+  releaseVersion: ""
+  releaseRevision: ""
   imagePullPolicy: Always
   imagePullSecrets: []
   clusterDomain: cluster.local

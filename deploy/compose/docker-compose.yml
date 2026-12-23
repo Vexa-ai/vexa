@@ -1108,6 +1108,9 @@ services:
       - VEXA_SUBJECT_TICKET_KEYS_DIR=/run/vexa-subject-ticket-verify
       # the door holds a bot dispatch to the meeting a ticket names with meeting-api's link parser
       - VEXA_JITSI_HOSTS=${VEXA_JITSI_HOSTS:-}
+      # What GET /version answers: the release this stack was pulled as, and optionally its revision.
+      - VEXA_VERSION=${VEXA_VERSION:-${IMAGE_TAG:-}}
+      - VEXA_REVISION=${VEXA_REVISION:-}
       - LOG_LEVEL=${LOG_LEVEL:-info}
       # fastapi-guard edge layer (edge_guard.py): per-IP throttle + auto-ban at the edge.
       # ON by default with generous limits (protection that ships dark protects

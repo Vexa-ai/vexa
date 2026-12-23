@@ -39,6 +39,18 @@ curl -s "$API/status"
 
 The body exposes no versions, hosts, counts or internal names.
 
+## `GET /version`
+
+Public: no `X-API-Key`, no downstream call. It names the release this deployment runs:
+
+```json
+{ "service": "gateway", "version": "0.13.4", "revision": "unknown" }
+```
+
+`version` is `IMAGE_TAG` on Compose and Lite and the chart's `appVersion` on Helm (`global.releaseVersion`
+overrides it); `VEXA_VERSION` sets it anywhere. `revision` is `VEXA_REVISION`. A deployment that names
+neither answers `unknown`.
+
 ## The `X-Vexa-Maintenance` header
 
 While a record is active, **every** HTTP reply from the gateway carries
