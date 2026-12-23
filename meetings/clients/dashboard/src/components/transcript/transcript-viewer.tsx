@@ -99,7 +99,7 @@ interface TranscriptViewerProps {
   isPlaybackActive?: boolean;
   onSegmentClick?: (startTimeSeconds: number, absoluteStartTime?: string) => void;
   onTranscribeComplete?: () => void;
-  /** Offer to transcribe the recording again and replace the transcript shown. */
+  /** Offer to transcribe the recording: again, or for the first time when no text came. */
   canRetranscribe?: boolean;
 }
 
@@ -686,11 +686,12 @@ export function TranscriptViewer({
             </Button>
           )}
 
-          {canRetranscribe && segments.length > 0 && (
+          {canRetranscribe && (
             <RetranscribeButton
               // A record that moved on starts the button from what it says now.
               key={`${meeting.id}:${latestRun?.id}:${latestRun?.state}`}
               meeting={meeting}
+              hasText={segments.length > 0}
               onDone={onTranscribeComplete}
             />
           )}

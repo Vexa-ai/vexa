@@ -21,7 +21,14 @@ import type { Meeting } from "@/types/vexa";
 
 const POLL_MS = 5000;
 
-export function RetranscribeButton({ meeting, onDone }: { meeting: Meeting; onDone?: () => void }) {
+interface RetranscribeButtonProps {
+  meeting: Meeting;
+  /** There is a text that a run would replace. */
+  hasText: boolean;
+  onDone?: () => void;
+}
+
+export function RetranscribeButton({ meeting, hasText, onDone }: RetranscribeButtonProps) {
   const [language, setLanguage] = useState("auto");
   const [run, setRun] = useState<TranscriptionRun | null>(() => transcriptionRun(meeting.data));
   const [requesting, setRequesting] = useState(false);
@@ -81,14 +88,14 @@ export function RetranscribeButton({ meeting, onDone }: { meeting: Meeting; onDo
       {running ? (
         <span className="flex items-center gap-1.5">
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          Replacing the transcript...
+          {hasText ? "Replacing the transcript..." : "Transcribing the recording..."}
         </span>
       ) : (
         <>
           {failure ? (
             <span className="flex items-center gap-1.5 text-destructive">
               <AlertCircle className="h-3.5 w-3.5" />
-              {failure} The transcript was not changed.
+              {failure}{hasText && " The transcript was not changed."}
             </span>
           ) : run?.state === "done" ? (
             <span className="flex items-center gap-1.5">
@@ -111,23 +118,25 @@ export function RetranscribeButton({ meeting, onDone }: { meeting: Meeting; onDo
             <AlertDialogTrigger asChild>
               <Button variant="outline" size="sm" className="h-7 lg:h-8 gap-1.5 text-xs lg:text-sm">
                 <RefreshCw className="h-3.5 w-3.5" />
-                Transcribe again
+                {hasText ? "Transcribe again" : "Transcribe the recording"}
               </Button>
             </AlertDialogTrigger>
             <AlertDialogContent>
               <AlertDialogHeader>
-                <AlertDialogTitle>Transcribe the recording again?</AlertDialogTitle>
+                <AlertDialogTitle>{hasText ? "Transcribe the recording again?" : "Transcribe the recording?"}</AlertDialogTitle>
                 <AlertDialogDescription>
-                  The present text will be replaced once the new one is complete. It is then kept as the
-                  previous version, and you can put it back. Only one version is kept: a version from an
-                  earlier run is deleted. Speaker names are carried over where the times match; other
-                  lines have no name. A run that takes longer than 10.5 minutes stops and changes nothing.
+                  {hasText
+                    ? "The present text will be replaced once the new one is complete. It is then kept as the previous version, and you can put it back. Only one version is kept: a version from an earlier run is deleted. Speaker names are carried over where the times match; other lines have no name."
+                    : "This meeting has a recording and no text. The lines will have no speaker names."}{" "}
+                  A run that takes longer than 10.5 minutes stops and changes nothing.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <LanguagePicker value={language} onValueChange={setLanguage} />
               <AlertDialogFooter>
                 <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction onClick={() => start(transcribe)}>Replace the transcript</AlertDialogAction>
+                <AlertDialogAction onClick={() => start(transcribe)}>
+                  {hasText ? "Replace the transcript" : "Transcribe"}
+                </AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
