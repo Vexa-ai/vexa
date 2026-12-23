@@ -14,7 +14,7 @@
  * Run: npx tsx src/ingest-subprotocol.test.ts
  */
 import { WebSocket } from 'ws';
-import { startDesktop } from './desktop.js';
+import { startDesktop } from '../desktop.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail = ''): void => {

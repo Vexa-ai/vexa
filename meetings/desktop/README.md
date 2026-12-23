@@ -34,7 +34,7 @@ or set `VEXA_DESKTOP_HOST=0.0.0.0` (the option wins over the env).
 
 ## Isolated evaluation
 
-Tests live alongside the source in `src/*.test.ts`. Run with `pnpm test` (the package's `test` script
+Tests live in `src/tests/`. Run with `pnpm test` (the package's `test` script
 runs each via `tsx`):
 
 - **L2 unit** — `recording-sink.test.ts`, `transcript-store.test.ts`, `health.test.ts`, `access.test.ts`

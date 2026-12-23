@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { WebSocket } from 'ws';
 import { encodeRecordingChunk } from '@vexa/capture-codec';
 import { buildRecordingMaster } from '@vexa/recording';
-import { startDesktop } from './desktop.js';
+import { startDesktop } from '../desktop.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail = '') => { console.log(`  ${cond ? '✅' : '❌'} ${name}${cond ? '' : '  — ' + detail}`); if (!cond) failed++; };

@@ -16,8 +16,8 @@
  * Run: npx tsx src/access.test.ts
  */
 import { WebSocket } from 'ws';
-import { startDesktop } from './desktop.js';
-import { ownerOnly } from './access.js';
+import { startDesktop } from '../desktop.js';
+import { ownerOnly } from '../access.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail = ''): void => {

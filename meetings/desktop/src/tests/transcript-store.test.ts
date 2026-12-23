@@ -7,7 +7,7 @@
  * in place, not accumulate a duplicate — otherwise GET /transcripts returns the stale
  * empty-speaker "ghost" alongside the named segment (the dropped-attribution bug).
  */
-import { upsertSegment } from './desktop.js';
+import { upsertSegment } from '../desktop.js';
 import type { TranscriptSegment } from '@vexa/gmeet-pipeline';
 
 let failed = 0;

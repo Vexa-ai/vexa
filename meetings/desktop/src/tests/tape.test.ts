@@ -29,7 +29,7 @@ async function main() {
   // The directory a traversal needs to resolve outside `dir` on Linux/macOS.
   mkdirSync(join(dir, 'tape-google_meet-..'));
   process.env.VEXA_RECORD_TAPE = dir;
-  const { startDesktop } = await import('./desktop.js');
+  const { startDesktop } = await import('../desktop.js');
   const desk = await startDesktop({ ingestPort: 0, gatewayPort: 0, quiet: true, recordingsDir: join(base, 'rec') });
   try {
     for (const native of ['../../../escape', '..%2F..%2F..%2Fescape2']) {

@@ -9,7 +9,7 @@
  */
 import * as net from 'node:net';
 import { networkInterfaces } from 'node:os';
-import { startDesktop } from './desktop.js';
+import { startDesktop } from '../desktop.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail = '') => { console.log(`  ${cond ? '✅' : '❌'} ${name}${cond ? '' : '  — ' + detail}`); if (!cond) failed++; };

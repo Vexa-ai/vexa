@@ -35,7 +35,7 @@
 - `meetings/bot/modules/gmeet-pipeline/src/pipeline-realstt.live.test.ts`
     L3: * channel-routed pipeline + real STT (transcription.vexa.ai) and assert it emits glow-attributed
     L20:const URL = process.env.VEXA_TX_URL || "https://transcription.vexa.ai";
-- `meetings/desktop/src/desktop-e2e.live.test.ts`
+- `meetings/desktop/src/tests/desktop-e2e.live.test.ts`
     L18:const URL = process.env.VEXA_TX_URL || "https://transcription.vexa.ai";
 - `meetings/meeting-api/tests/test_bot_spawn.py`
     L54:    inv = build_invocation(**base, transcription_service_url="https://transcription.vexa.ai",

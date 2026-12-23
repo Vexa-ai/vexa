@@ -6,7 +6,7 @@
  * the same `turn:<n>:<k>` sequence. The store upserts by segment_id, so equal ids from the two
  * lanes must stay distinct: a mic turn may never replace a remote speaker's confirmed turn.
  */
-import { mixedLaneSegment, upsertSegment } from './desktop.js';
+import { mixedLaneSegment, upsertSegment } from '../desktop.js';
 import type { TranscriptSegment } from '@vexa/gmeet-pipeline';
 import type { ChunkSegment } from '@vexa/mixed-pipeline';
 

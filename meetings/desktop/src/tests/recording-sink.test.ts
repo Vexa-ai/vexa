@@ -7,7 +7,7 @@
  * the L2 seam (P5) that exists because assembly lives behind the port.
  * Run: npx tsx src/recording-sink.test.ts
  */
-import { createRecordingSink, type RecordingMaster } from './recording-sink.js';
+import { createRecordingSink, type RecordingMaster } from '../recording-sink.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail = '') => {
