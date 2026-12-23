@@ -1,8 +1,8 @@
-"""F-D20 (c) — `provision-token` may not guess which stack it is talking to.
+"""`provision-token` may not guess which stack it is talking to.
 
 `ADMIN_API="${ADMIN_API_URL:-http://127.0.0.1:18057}"`. On a host that runs one stack that default
-is right and invisible; on a host that runs several — which is every developer machine and the
-dogfood box — 18057 is A DIFFERENT DEPLOYMENT'S admin-api, and this script does not read from it,
+is right and invisible; on a host that runs several — which is every developer machine and
+any shared test host — 18057 is A DIFFERENT DEPLOYMENT'S admin-api, and this script does not read from it,
 it CREATES A USER AND MINTS A SCOPED TOKEN. So the failure is not a wrong answer, it is a real
 account with a live `bot,tx` token on somebody else's stack, and the operator is handed the token
 as though it were theirs.
