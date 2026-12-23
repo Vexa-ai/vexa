@@ -10,7 +10,7 @@
  *
  * Run: npx tsx src/track-namer.smoke.test.ts
  */
-import { normalizeNameForIdentity, TrackNamer, speakerLabel } from '../track-namer.js';
+import { normalizeNameForIdentity, TrackNamer, speakerLabel } from '../index.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail?: string): void => {

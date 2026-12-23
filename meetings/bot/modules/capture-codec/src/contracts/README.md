@@ -9,7 +9,7 @@ capture serialization (binary audio frame + JSON event frame).
   back-compat rule.
 - [`golden/`](golden/) — the golden vectors. The codec ([`../index.ts`](../index.ts))
   is pinned to these byte-for-byte (both directions) by
-  [`../capture-v1-golden.test.ts`](../capture-v1-golden.test.ts).
+  [`../tests/capture-v1-golden.test.ts`](../tests/capture-v1-golden.test.ts).
 
 (The `REC1` recording-chunk frame rides the same ingest WS but belongs to
 `recording.v1` and is golden-pinned in `modules/recording` — not here.)

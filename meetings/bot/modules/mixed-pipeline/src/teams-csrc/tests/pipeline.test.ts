@@ -2,7 +2,7 @@ import {
   spanFitsCsrcOwnership,
   TeamsCsrcGmeetPipeline,
   type TeamsCsrcTranscriptSegment,
-} from '../pipeline.js';
+} from '../index.js';
 
 let failed = 0;
 const check = (name: string, condition: boolean, detail = ''): void => {

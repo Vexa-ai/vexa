@@ -5,6 +5,7 @@ import { log } from './log.js';
 import { SsrfError, guardedLookup, validateUrl, type Resolver } from './url-guard.js';
 import { isLowConfidenceSegment, STRICT_MIN_AUDIO_SEC, isSureOfQuietVoice, quietVoiceSegments, type ConfidenceFilterMode } from './confidence.js';
 import { encodeFlac } from './flac.js';
+import { postAudio } from './post-audio.js';
 import { voicedSeconds } from './voice.js';
 import { SttGate, bodySaysOverloaded, parseRetryAfter, type SttPressure } from './stt-gate.js';
 
@@ -587,12 +588,7 @@ export class TranscriptionClient {
     try {
       const response = this.publicOnly
         ? await this.guardedPost(headers, body, controller.signal)
-        : await fetch(this.serviceUrl, {
-          method: 'POST',
-          headers,
-          body,
-          signal: controller.signal,
-        });
+        : await postAudio(this.serviceUrl, { headers, body, signal: controller.signal });
 
       if (!response.ok) {
         const errorText = await response.text().catch(() => 'Unable to read error response');

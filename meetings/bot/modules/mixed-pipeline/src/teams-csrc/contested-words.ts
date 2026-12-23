@@ -1,3 +1,14 @@
+/**
+ * Detect a phrase that two lanes both transcribed from the same mixed audio.
+ *
+ * A phrase is contested only when rows from different sources meet all three conditions:
+ *   1. their routed audio overlaps in time;
+ *   2. their text holds the same contiguous phrase, long enough;
+ *   3. the word times of that phrase are close across the two lanes.
+ *
+ * This finds a duplicate; it does not say whose words they were. Missing or distant word times
+ * mean no contest, never a wider guess.
+ */
 import type { TranscriptionSegment } from '@vexa/transcribe-whisper';
 
 export interface TeamsContestRow {
@@ -10,13 +21,15 @@ export interface TeamsContestRow {
   completed: boolean;
 }
 
+/** One transcription result for a turn, kept for its word times. */
 export interface TeamsContestSubmission {
   sourceKey: string;
   segments: TranscriptionSegment[];
-  /** Pipeline-only retention clock; the detector deliberately ignores it. */
+  /** When it was observed; used only to bound retention. The detector ignores it. */
   observedAtMs?: number;
 }
 
+/** A stretch of mixed audio that was routed to one source's lane. */
 export interface TeamsRoutedSpan {
   csrc: number;
   startMs: number;
@@ -44,154 +57,20 @@ export interface TeamsContestConfig {
   maxMedianWordDeltaMs?: number;
 }
 
-interface Token {
-  raw: string;
-  normalized: string;
-  start: number;
-  end: number;
-}
+/** A word of a row, with its character positions. */
+interface Token { normalized: string; start: number; end: number }
+interface WordInterval { startMs: number; endMs: number }
 
-interface WordInterval {
-  startMs: number;
-  endMs: number;
-}
-
-interface WordTrace {
-  mapped: Map<number, WordInterval>;
-}
-
-const normalize = (value: unknown): string => String(value ?? '')
-  .toLocaleLowerCase()
-  .replace(/[’]/g, "'")
-  .replace(/[^\p{L}\p{N}']/gu, '');
-
-export function tokenizeTeamsContestText(text: string): Token[] {
-  const tokens: Token[] = [];
-  const pattern = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu;
-  for (const match of text.matchAll(pattern)) {
-    const raw = match[0];
-    const normalized = normalize(raw);
-    if (!normalized) continue;
-    tokens.push({ raw, normalized, start: match.index, end: match.index + raw.length });
-  }
-  return tokens;
-}
-
-function longestCommonContiguous(left: Token[], right: Token[]): {
-  leftStart: number;
-  rightStart: number;
-  length: number;
-} {
-  let best = { leftStart: 0, rightStart: 0, length: 0 };
-  let previous = new Uint16Array(right.length + 1);
-  for (let leftIndex = 0; leftIndex < left.length; leftIndex++) {
-    const current = new Uint16Array(right.length + 1);
-    for (let rightIndex = 0; rightIndex < right.length; rightIndex++) {
-      if (left[leftIndex].normalized !== right[rightIndex].normalized) continue;
-      const length = previous[rightIndex] + 1;
-      current[rightIndex + 1] = length;
-      if (length > best.length) {
-        best = { leftStart: leftIndex - length + 1, rightStart: rightIndex - length + 1, length };
-      }
-    }
-    previous = current;
-  }
-  return best;
-}
-
-const median = (values: number[]): number => {
-  if (!values.length) return Number.POSITIVE_INFINITY;
-  const ordered = values.slice().sort((left, right) => left - right);
-  const middle = Math.floor(ordered.length / 2);
-  return ordered.length % 2 ? ordered[middle] : (ordered[middle - 1] + ordered[middle]) / 2;
+const DEFAULT_CONTEST_CONFIG: Required<TeamsContestConfig> = {
+  minSharedRoutedMs: 250,
+  minMatchedTokens: 2,
+  minMatchedCharacters: 10,
+  /** Two rows that are each one identical word of at least this length also count. */
+  minSingleMatchedCharacters: 6,
+  maxMedianWordDeltaMs: 1500,
 };
 
-const flattenedWords = (segments: TranscriptionSegment[]): Array<{
-  normalized: string;
-  start: number;
-  end: number;
-}> => segments.flatMap((segment) => (segment.words ?? [])
-  .map((word) => ({ normalized: normalize(word.word), start: Number(word.start), end: Number(word.end) }))
-  .filter((word) => word.normalized && Number.isFinite(word.start) && Number.isFinite(word.end)));
-
-function consensusWordTrace(row: TeamsContestRow, submissions: TeamsContestSubmission[]): WordTrace | null {
-  const rowTokens = tokenizeTeamsContestText(row.text);
-  const candidates: Array<Map<number, WordInterval>> = [];
-  for (const submission of submissions) {
-    const words = flattenedWords(submission.segments);
-    if (!words.length) continue;
-    const wordTokens: Token[] = words.map((word) => ({
-      raw: word.normalized,
-      normalized: word.normalized,
-      start: 0,
-      end: word.normalized.length,
-    }));
-    const match = longestCommonContiguous(rowTokens, wordTokens);
-    const minimumTraceTokens = Math.min(3, rowTokens.length);
-    if (match.leftStart !== 0 || match.length < Math.max(minimumTraceTokens, Math.ceil(rowTokens.length * 0.6))) {
-      continue;
-    }
-    const baseMs = row.startMs - words[match.rightStart].start * 1000;
-    const mapped = new Map<number, WordInterval>();
-    for (let index = 0; index < match.length; index++) {
-      const word = words[match.rightStart + index];
-      mapped.set(index, { startMs: baseMs + word.start * 1000, endMs: baseMs + word.end * 1000 });
-    }
-    candidates.push(mapped);
-  }
-  if (!candidates.length) return null;
-  const mapped = new Map<number, WordInterval>();
-  for (let tokenIndex = 0; tokenIndex < rowTokens.length; tokenIndex++) {
-    const starts = candidates.map((candidate) => candidate.get(tokenIndex)?.startMs)
-      .filter((value): value is number => Number.isFinite(value));
-    const ends = candidates.map((candidate) => candidate.get(tokenIndex)?.endMs)
-      .filter((value): value is number => Number.isFinite(value));
-    if (starts.length && ends.length) mapped.set(tokenIndex, { startMs: median(starts), endMs: median(ends) });
-  }
-  return { mapped };
-}
-
-function phraseInterval(trace: WordTrace, start: number, length: number): WordInterval | null {
-  const words = Array.from({ length }, (_, index) => trace.mapped.get(start + index));
-  if (words.some((word) => !word)) return null;
-  return { startMs: words[0]!.startMs, endMs: words[words.length - 1]!.endMs };
-}
-
-function mergedIntervals(spans: TeamsRoutedSpan[], csrc: number): Array<{ start: number; end: number }> {
-  const rows = spans.filter((span) => span.csrc === csrc)
-    .map((span) => ({ start: span.startMs, end: span.endMs }))
-    .filter((span) => Number.isFinite(span.start) && Number.isFinite(span.end) && span.end >= span.start)
-    .sort((left, right) => left.start - right.start);
-  const merged: Array<{ start: number; end: number }> = [];
-  for (const row of rows) {
-    const last = merged[merged.length - 1];
-    if (last && row.start <= last.end + 20) last.end = Math.max(last.end, row.end);
-    else merged.push({ ...row });
-  }
-  return merged;
-}
-
-function sharedRoutedMs(
-  spans: TeamsRoutedSpan[],
-  leftCsrc: number,
-  rightCsrc: number,
-  floor: number,
-  ceiling: number,
-): number {
-  const left = mergedIntervals(spans, leftCsrc);
-  const right = mergedIntervals(spans, rightCsrc);
-  let leftIndex = 0;
-  let rightIndex = 0;
-  let total = 0;
-  while (leftIndex < left.length && rightIndex < right.length) {
-    total += Math.max(0, Math.min(left[leftIndex].end, right[rightIndex].end, ceiling)
-      - Math.max(left[leftIndex].start, right[rightIndex].start, floor));
-    if (left[leftIndex].end < right[rightIndex].end) leftIndex++;
-    else rightIndex++;
-  }
-  return total;
-}
-
+/** The contested phrase between two completed rows of different sources, or null. */
 export function detectTeamsWordContest(
   left: TeamsContestRow,
   right: TeamsContestRow,
@@ -200,45 +79,34 @@ export function detectTeamsWordContest(
   options: TeamsContestConfig = {},
 ): TeamsWordContest | null {
   if (!left.completed || !right.completed || left.csrc === right.csrc) return null;
-  const floor = Math.max(left.startMs, right.startMs);
-  const ceiling = Math.min(left.endMs, right.endMs);
-  if (!(ceiling > floor)) return null;
-  const config = {
-    minSharedRoutedMs: options.minSharedRoutedMs ?? 250,
-    minMatchedTokens: options.minMatchedTokens ?? 2,
-    minMatchedCharacters: options.minMatchedCharacters ?? 10,
-    minSingleMatchedCharacters: options.minSingleMatchedCharacters ?? 6,
-    maxMedianWordDeltaMs: options.maxMedianWordDeltaMs ?? 1500,
-  };
-  const routedMs = sharedRoutedMs(spans, left.csrc, right.csrc, floor, ceiling);
+  const floorMs = Math.max(left.startMs, right.startMs);
+  const ceilingMs = Math.min(left.endMs, right.endMs);
+  if (!(ceilingMs > floorMs)) return null;
+  const config = { ...DEFAULT_CONTEST_CONFIG, ...options };
+  const routedMs = sharedRoutedMs(spans, left.csrc, right.csrc, floorMs, ceilingMs);
   if (routedMs < config.minSharedRoutedMs) return null;
 
-  const leftTokens = tokenizeTeamsContestText(left.text);
-  const rightTokens = tokenizeTeamsContestText(right.text);
+  const leftTokens = tokenize(left.text);
+  const rightTokens = tokenize(right.text);
   const match = longestCommonContiguous(leftTokens, rightTokens);
-  const contestedText = match.length
-    ? left.text.slice(leftTokens[match.leftStart].start, leftTokens[match.leftStart + match.length - 1].end)
-    : '';
-  const matchedCharacters = contestedText.replace(/\s+/g, '').length;
-  const ordinaryMatch = match.length >= config.minMatchedTokens && matchedCharacters >= config.minMatchedCharacters;
-  const exactSingleWord = match.length === 1 && leftTokens.length === 1 && rightTokens.length === 1
-    && matchedCharacters >= config.minSingleMatchedCharacters;
-  if (!ordinaryMatch && !exactSingleWord) return null;
+  if (!match.length) return null;
+  const contestedText = left.text.slice(leftTokens[match.leftStart].start, leftTokens[match.leftStart + match.length - 1].end);
+  const characters = contestedText.replace(/\s+/g, '').length;
+  const isPhrase = match.length >= config.minMatchedTokens && characters >= config.minMatchedCharacters;
+  const isOneSameWord = leftTokens.length === 1 && rightTokens.length === 1 && characters >= config.minSingleMatchedCharacters;
+  if (!isPhrase && !isOneSameWord) return null;
 
-  const leftTrace = consensusWordTrace(left, submissions.filter((row) => row.sourceKey === left.sourceKey));
-  const rightTrace = consensusWordTrace(right, submissions.filter((row) => row.sourceKey === right.sourceKey));
-  if (!leftTrace || !rightTrace) return null;
+  const leftTimes = wordTimes(left, submissions);
+  const rightTimes = wordTimes(right, submissions);
   const deltas: number[] = [];
-  for (let index = 0; index < match.length; index++) {
-    const leftWord = leftTrace.mapped.get(match.leftStart + index);
-    const rightWord = rightTrace.mapped.get(match.rightStart + index);
-    if (!leftWord || !rightWord) continue;
-    deltas.push(Math.abs((leftWord.startMs + leftWord.endMs - rightWord.startMs - rightWord.endMs) / 2));
+  for (let i = 0; i < match.length; i++) {
+    const a = leftTimes.get(match.leftStart + i);
+    const b = rightTimes.get(match.rightStart + i);
+    if (!a || !b) return null;
+    deltas.push(Math.abs((a.startMs + a.endMs - b.startMs - b.endMs) / 2));
   }
   const medianWordDeltaMs = median(deltas);
-  if (deltas.length < match.length || medianWordDeltaMs > config.maxMedianWordDeltaMs) return null;
-  if (!phraseInterval(leftTrace, match.leftStart, match.length)
-      || !phraseInterval(rightTrace, match.rightStart, match.length)) return null;
+  if (medianWordDeltaMs > config.maxMedianWordDeltaMs) return null;
 
   return {
     leftSegmentId: left.segmentId,
@@ -254,27 +122,115 @@ export function detectTeamsWordContest(
   };
 }
 
-function wrapTokenRange(text: string, tokenStart: number, tokenLength: number, csrc: number, rivalCsrc: number): string {
-  const tokens = tokenizeTeamsContestText(text);
-  if (!tokens[tokenStart] || !tokens[tokenStart + tokenLength - 1]) return text;
-  const start = tokens[tokenStart].start;
-  const end = tokens[tokenStart + tokenLength - 1].end;
-  return `${text.slice(0, start)}⟦${text.slice(start, end)}⟧{CSRC ${csrc}↔CSRC ${rivalCsrc}}${text.slice(end)}`;
-}
-
+/** The row's text with each contested phrase wrapped as ⟦phrase⟧{CSRC a↔CSRC b}. Evaluation
+ *  only: this notation never enters a published row. */
 export function markTeamsWordContests(row: TeamsContestRow, contests: TeamsWordContest[]): string {
-  const relevant = contests.filter((contest) => contest.leftSegmentId === row.segmentId
-    || contest.rightSegmentId === row.segmentId);
-  const ranges = relevant.map((contest) => contest.leftSegmentId === row.segmentId
-    ? { start: contest.leftTokenStart, length: contest.tokenLength, rival: contest.rightCsrc }
-    : { start: contest.rightTokenStart, length: contest.tokenLength, rival: contest.leftCsrc })
-    .sort((left, right) => right.start - left.start || right.length - left.length);
+  const ranges = contests.flatMap((contest) => {
+    if (contest.leftSegmentId === row.segmentId) return [{ start: contest.leftTokenStart, length: contest.tokenLength, rival: contest.rightCsrc }];
+    if (contest.rightSegmentId === row.segmentId) return [{ start: contest.rightTokenStart, length: contest.tokenLength, rival: contest.leftCsrc }];
+    return [];
+  }).sort((a, b) => b.start - a.start || b.length - a.length);
+  // From the last phrase to the first, so that the positions of the words before it still hold.
+  const tokens = tokenize(row.text);
   let text = row.text;
-  let lastStart = Number.POSITIVE_INFINITY;
-  for (const range of ranges) {
-    if (range.start + range.length > lastStart) continue;
-    text = wrapTokenRange(text, range.start, range.length, row.csrc, range.rival);
-    lastStart = range.start;
+  let marked = Infinity;
+  for (const { start, length, rival } of ranges) {
+    const first = tokens[start];
+    const last = tokens[start + length - 1];
+    if (start + length > marked) continue;
+    marked = start;
+    if (first && last) text = `${text.slice(0, first.start)}⟦${text.slice(first.start, last.end)}⟧{CSRC ${row.csrc}↔CSRC ${rival}}${text.slice(last.end)}`;
   }
   return text;
+}
+
+/** A text's words, normalized for comparison. */
+function tokenize(text: string): Token[] {
+  return [...text.matchAll(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu)].map((match) =>
+    ({ normalized: normalize(match[0]), start: match.index, end: match.index + match[0].length }));
+}
+
+const normalize = (word: unknown): string => String(word ?? '')
+  .toLocaleLowerCase()
+  .replace(/[’]/g, "'")
+  .replace(/[^\p{L}\p{N}']/gu, '');
+
+// ── the three conditions, in the order they are tested ──────────────────────────────────────────
+
+/** 1. Time inside [floorMs, ceilingMs] during which audio was routed to both sources. */
+function sharedRoutedMs(spans: TeamsRoutedSpan[], leftCsrc: number, rightCsrc: number, floorMs: number, ceilingMs: number): number {
+  const left = mergedIntervals(spans, leftCsrc);
+  const right = mergedIntervals(spans, rightCsrc);
+  let leftIndex = 0;
+  let rightIndex = 0;
+  let total = 0;
+  while (leftIndex < left.length && rightIndex < right.length) {
+    total += Math.max(0, Math.min(left[leftIndex].end, right[rightIndex].end, ceilingMs)
+      - Math.max(left[leftIndex].start, right[rightIndex].start, floorMs));
+    if (left[leftIndex].end < right[rightIndex].end) leftIndex++;
+    else rightIndex++;
+  }
+  return total;
+}
+
+/** A source's routed audio as separate intervals, oldest first; frames 20 ms apart or less are joined. */
+function mergedIntervals(spans: TeamsRoutedSpan[], csrc: number): Array<{ start: number; end: number }> {
+  const rows = spans.filter((span) => span.csrc === csrc)
+    .map((span) => ({ start: span.startMs, end: span.endMs }))
+    .filter((span) => Number.isFinite(span.start) && Number.isFinite(span.end) && span.end >= span.start)
+    .sort((left, right) => left.start - right.start);
+  const merged: Array<{ start: number; end: number }> = [];
+  for (const row of rows) {
+    const last = merged[merged.length - 1];
+    if (last && row.start <= last.end + 20) last.end = Math.max(last.end, row.end);
+    else merged.push({ ...row });
+  }
+  return merged;
+}
+
+/** 2. The longest run of identical consecutive words in both rows. */
+function longestCommonContiguous(left: Array<{ normalized: string }>, right: Array<{ normalized: string }>): { leftStart: number; rightStart: number; length: number } {
+  let best = { leftStart: 0, rightStart: 0, length: 0 };
+  /** For each word of `right`, how long the run ending there was with the previous word of `left`. */
+  let runs = new Uint16Array(right.length + 1);
+  left.forEach((word, l) => {
+    const next = new Uint16Array(right.length + 1);
+    right.forEach((other, r) => {
+      if (word.normalized !== other.normalized) return;
+      const length = next[r + 1] = runs[r] + 1;
+      if (length > best.length) best = { leftStart: l - length + 1, rightStart: r - length + 1, length };
+    });
+    runs = next;
+  });
+  return best;
+}
+
+/** 3. Where each word of a row sat in time: the median over that turn's transcription results. A result that
+ *  does not hold most of the row from its first word says nothing; a word no result holds is absent. */
+function wordTimes(row: TeamsContestRow, submissions: TeamsContestSubmission[]): Map<number, WordInterval> {
+  const rowTokens = tokenize(row.text);
+  const seen = rowTokens.map((): WordInterval[] => []);
+  for (const { sourceKey, segments } of submissions) {
+    if (sourceKey !== row.sourceKey) continue;
+    const words = segments.flatMap((segment) => segment.words ?? [])
+      .map((word) => ({ normalized: normalize(word.word), start: Number(word.start), end: Number(word.end) }))
+      .filter((word) => word.normalized && Number.isFinite(word.start) && Number.isFinite(word.end));
+    const match = longestCommonContiguous(rowTokens, words);
+    const enough = Math.max(Math.min(3, rowTokens.length), Math.ceil(rowTokens.length * 0.6));
+    if (!match.length || match.leftStart !== 0 || match.length < enough) continue;
+    const heard = words.slice(match.rightStart, match.rightStart + match.length);
+    const zeroMs = row.startMs - heard[0].start * 1000;
+    heard.forEach((word, i) => seen[i].push({ startMs: zeroMs + word.start * 1000, endMs: zeroMs + word.end * 1000 }));
+  }
+  const times = new Map<number, WordInterval>();
+  seen.forEach((at, i) => {
+    if (at.length) times.set(i, { startMs: median(at.map((t) => t.startMs)), endMs: median(at.map((t) => t.endMs)) });
+  });
+  return times;
+}
+
+function median(values: number[]): number {
+  const ordered = values.slice().sort((a, b) => a - b);
+  const middle = Math.floor(ordered.length / 2);
+  return ordered.length % 2 ? ordered[middle] : (ordered[middle - 1] + ordered[middle]) / 2;
 }

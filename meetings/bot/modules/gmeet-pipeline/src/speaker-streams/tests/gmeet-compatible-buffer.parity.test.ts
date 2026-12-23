@@ -39,17 +39,19 @@ function check(name: string, condition: boolean, detail?: unknown): void {
 }
 
 function defaults(factory: Factory): Record<string, unknown> {
-  const manager = factory() as unknown as Record<string, unknown> & { tuning: Record<string, number> };
+  type Settings = Record<string, unknown> & { tuning: Record<string, number> };
+  const manager = factory() as unknown as Settings & { config?: Settings } & ManagerLike;
+  const settings = manager.config ?? manager;
   const result = {
-    minAudioDuration: manager.tuning.minAudioDuration,
-    submitInterval: manager.tuning.submitInterval,
-    confirmThreshold: manager.tuning.confirmThreshold,
-    maxBufferDuration: manager.tuning.maxBufferDuration,
-    idleTimeoutSec: manager.tuning.idleTimeoutSec,
-    sampleRate: manager.sampleRate,
-    silenceRmsThreshold: manager.silenceRmsThreshold,
+    minAudioDuration: settings.tuning.minAudioDuration,
+    submitInterval: settings.tuning.submitInterval,
+    confirmThreshold: settings.tuning.confirmThreshold,
+    maxBufferDuration: settings.tuning.maxBufferDuration,
+    idleTimeoutSec: settings.tuning.idleTimeoutSec,
+    sampleRate: settings.sampleRate,
+    silenceRmsThreshold: settings.silenceRmsThreshold,
   };
-  (manager as unknown as ManagerLike).removeAll();
+  manager.removeAll();
   return result;
 }
 

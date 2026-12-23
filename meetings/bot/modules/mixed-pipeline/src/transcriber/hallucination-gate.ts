@@ -1,32 +1,24 @@
 /**
- * hallucination-gate — the mixed lane's suppression of STT output that no one said.
+ * Names the rule that condemns a piece of text speech-to-text invented, or says to publish it.
  *
- * Whisper invents text on non-speech, and the lane's windows are short, so it invents more
- * than a one-shot transcription does. Measured on a 270s clean fixture: four rows of
- * "Субтитры сделал DimaTorzok" / "Продолжение следует" that the same file transcribed straight
- * through never produced. Those windows carry HEALTHY metrics (no_speech_prob 0.0,
- * avg_logprob -0.31) and their energy matches real speech — the fixture's non-speech is music,
- * louder than the talking — so neither the confidence gates nor an RMS floor can see them.
- * What identifies them is the STRING.
+ * Invented text arrives with healthy confidence and real energy (the non-speech is often music),
+ * so only the string identifies it. The phrase list is this lane's own, `../hallucinations/mixed.txt`:
+ * it holds only media artifacts, never short replies such as "Yeah." that people really say.
  *
- * Matching semantics are the gmeet lane's (`gmeet-pipeline/src/hallucination-filter.ts`):
- * exact, then punctuation-normalised, plus the repetition-loop rule. The PHRASE SET is not:
- * the gmeet list carries "Yeah.", "Okay.", "I don't know." — on the m24 Teams tape those
- * suppress real speech, and this lane's rows are a one-shot mixed stream with nothing to
- * re-derive them from. `hallucinations/mixed.txt` therefore holds only the media-artifact
- * family, and pins its own subset relationship to the gmeet files in a test.
+ * The per-channel lane has the same matching rules; the two modules may not import each other, so
+ * they are stated here again.
  *
- * The two lanes cannot import each other (gate:isolation, scripts/check-isolation.js), which
- * is why the semantics are restated here rather than imported.
- *
- * Off switch: VEXA_MIXED_HALLUCINATION_GATE=off. A suppression is never silent — the caller
- * receives a typed observation and the lane logs it.
+ * Off switch: VEXA_MIXED_HALLUCINATION_GATE=off.
  */
+
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { resolve, join, dirname } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export type HallucinationRule = 'phrase' | 'pattern' | 'repetition';
+export type HallucinationRule =
+  | 'phrase'       // the whole text is a listed phrase, exactly or with punctuation ignored
+  | 'pattern'      // a listed pattern matches
+  | 'repetition';  // the text opens with one short unit said over and over
 
 export interface SuppressedSegment {
   text: string;
@@ -35,96 +27,86 @@ export interface SuppressedSegment {
   rule: HallucinationRule;
 }
 
-const here = dirname(fileURLToPath(import.meta.url));
-let phrases: Set<string> | null = null;
+const UNIT_LENGTHS = [3, 4, 5, 6];
+const MIN_REPEATS = 3;
+
+let lists: Set<string> | null = null;
 let patterns: RegExp[] = [];
 
-/** VEXA_HALLUCINATION_EXTRA: a JSON list of further exact phrases to drop (a hot setting, droppedPhrases). */
+/** Which rule condemns this text, or null to publish it. There is no "single short word" rule:
+ *  it would remove a real meeting's "Yep." and "Right.". */
+export function hallucinationRule(text: string): HallucinationRule | null {
+  if (typeof process !== 'undefined' && process.env?.VEXA_MIXED_HALLUCINATION_GATE === 'off') return null;
+  const trimmed = (text ?? '').trim();
+  if (!trimmed) return null;
+  const phrases = load();
+  const lower = trimmed.toLowerCase();
+  const bare = lower.replace(/[.!?…]+$/, '');
+  if (phrases.has(lower)) return 'phrase';
+  if (bare !== lower && [bare, `${bare}.`, `${bare}...`].some((form) => phrases.has(form))) return 'phrase';
+  if (patterns.some((pattern) => pattern.test(trimmed))) return 'pattern';
+  return repetitionLoop(trimmed) ? 'repetition' : null;
+}
+
+/** The same for a growing window: repetition condemns the window only when the repeated prefix
+ *  is at least 80% of the whole result, so one stutter at the start does not cost the sentence. */
+export function teamsWindowHallucinationRule(text: string): HallucinationRule | null {
+  const rule = hallucinationRule(text);
+  if (rule !== 'repetition') return rule;
+  const words = text.trim().split(/\s+/);
+  for (const unit of UNIT_LENGTHS) {
+    const said = unitsOf(words, unit);
+    const others = said.findIndex((phrase) => phrase !== said[0]);
+    const repeats = others < 0 ? said.length : others;
+    if (repeats >= MIN_REPEATS && (repeats * unit) / words.length >= 0.8) return 'repetition';
+  }
+  return null;
+}
+
+/** Forget the loaded lists, so a test can point the loader at another folder. */
+export function resetHallucinationCache(): void { lists = null; patterns = []; }
+
+/** The phrases of every list beside this module (`src/hallucinations`, copied to `dist/`), read once. A
+ *  list that cannot be read, or a pattern that does not parse, is skipped: the gate never fails a turn. */
+function load(): Set<string> {
+  if (lists) return lists;
+  lists = new Set();
+  const dir = resolve(dirname(fileURLToPath(import.meta.url)), '../hallucinations');
+  try {
+    for (const file of existsSync(dir) ? readdirSync(dir) : []) {
+      if (!file.endsWith('.txt')) continue;
+      for (const line of readFileSync(join(dir, file), 'utf-8').split('\n').map((l) => l.trim())) {
+        if (!line || line.startsWith('#')) continue;
+        if (!line.startsWith('re:')) lists.add(line.toLowerCase());
+        else try { patterns.push(new RegExp(line.slice(3), 'i')); } catch { /* skip this pattern */ }
+      }
+    }
+  } catch { /* no list, no gate */ }
+  for (const phrase of extraPhrases()) lists.add(phrase);
+  return lists;
+}
+
+/** VEXA_HALLUCINATION_EXTRA: a JSON list of further exact phrases to drop. */
 function extraPhrases(): string[] {
   try {
     const list = JSON.parse((typeof process !== 'undefined' && process.env?.VEXA_HALLUCINATION_EXTRA) || '[]');
     return Array.isArray(list) ? list.filter((p) => typeof p === 'string' && p.trim()).map((p: string) => p.trim().toLowerCase()) : [];
-  } catch { return []; }
+  } catch {
+    return [];
+  }
 }
 
-function load(): Set<string> {
-  if (phrases) return phrases;
-  phrases = new Set();
-  const dir = resolve(here, '../hallucinations');   // src/hallucinations (tsx) ‖ dist/hallucinations (built)
-  try {
-    if (existsSync(dir)) {
-      for (const file of readdirSync(dir)) {
-        if (!file.endsWith('.txt')) continue;
-        for (const line of readFileSync(join(dir, file), 'utf-8').split('\n')) {
-          const t = line.trim();
-          if (!t || t.startsWith('#')) continue;
-          if (t.startsWith('re:')) { try { patterns.push(new RegExp(t.slice(3), 'i')); } catch { /* skip a bad line, never crash the lane */ } }
-          else phrases.add(t.toLowerCase());
-        }
-      }
-    }
-  } catch { /* an unreadable list means no gate, never a failed turn */ }
-  for (const p of extraPhrases()) phrases.add(p);
-  return phrases;
-}
-
-/** Same repetition-loop rule as the gmeet filter: a 3–6 word phrase repeated 3+ times.
- *  Language-agnostic and structural, so it carries over unchanged. */
+/** Does the text open with a unit of 3 to 6 words that it says three times or more? */
 function repetitionLoop(text: string): boolean {
-  const words = text.trim().split(/\s+/);
-  if (words.length < 9) return false;
-  for (let len = 3; len <= 6; len++) {
-    const phrase = words.slice(0, len).join(' ').toLowerCase();
-    let count = 0;
-    for (let i = 0; i <= words.length - len; i += len) {
-      if (words.slice(i, i + len).join(' ').toLowerCase() === phrase) count++;
-    }
-    if (count >= 3) return true;
-  }
-  return false;
+  const words = text.split(/\s+/);
+  return UNIT_LENGTHS.some((unit) => {
+    const said = unitsOf(words, unit);
+    return said.filter((phrase) => phrase === said[0]).length >= MIN_REPEATS;
+  });
 }
 
-/**
- * A growing Whisper window may begin with a genuine repeated acknowledgement and then continue
- * with minutes of real speech. The legacy repetition rule intentionally spots a loop at the
- * beginning, but condemning the WHOLE growing window for that prefix creates a transcript gap.
- * Teams' GMeet-compatible window therefore suppresses repetition only when the repeated prefix
- * accounts for at least 80% of the complete result. Exact media-artifact phrases and patterns
- * remain fail-closed through `hallucinationRule`.
- */
-export function teamsWindowHallucinationRule(text: string): HallucinationRule | null {
-  const rule = hallucinationRule(text);
-  if (rule !== 'repetition') return rule;
-
-  const words = text.trim().split(/\s+/).filter(Boolean);
-  for (let len = 3; len <= 6; len++) {
-    const phrase = words.slice(0, len).join(' ').toLowerCase();
-    let count = 0;
-    for (let i = 0; i <= words.length - len; i += len) {
-      if (words.slice(i, i + len).join(' ').toLowerCase() !== phrase) break;
-      count++;
-    }
-    if (count >= 3 && (count * len) / words.length >= 0.8) return 'repetition';
-  }
-  return null;
+/** The words in groups of `unit`, lower case; a rest shorter than that is left out. */
+function unitsOf(words: string[], unit: number): string[] {
+  return Array.from({ length: Math.floor(words.length / unit) }, (_, i) =>
+    words.slice(i * unit, (i + 1) * unit).join(' ').toLowerCase());
 }
-
-/** Which rule condemns this text, or null to publish it. Deliberately NOT included: the gmeet
- *  filter's "single word under 10 chars" rule — on the m24 tape that eats "Yeah.", "Yep.",
- *  "Right." and the rest of a real meeting's backchannel. */
-export function hallucinationRule(text: string): HallucinationRule | null {
-  if (typeof process !== 'undefined' && process.env?.VEXA_MIXED_HALLUCINATION_GATE === 'off') return null;
-  const trimmed = (text ?? '').trim();
-  if (!trimmed) return null;   // empty text is the caller's business, not a hallucination
-  const db = load();
-  const lower = trimmed.toLowerCase();
-  if (db.has(lower)) return 'phrase';
-  const stripped = lower.replace(/[.!?…]+$/g, '').replace(/\.{2,}$/g, '');
-  if (stripped !== lower && (db.has(stripped) || db.has(stripped + '.') || db.has(stripped + '...'))) return 'phrase';
-  for (const re of patterns) if (re.test(trimmed)) return 'pattern';
-  if (repetitionLoop(trimmed)) return 'repetition';
-  return null;
-}
-
-/** Test seam: forget the loaded lists (so a test can point the loader at a different dir). */
-export function resetHallucinationCache(): void { phrases = null; patterns = []; }

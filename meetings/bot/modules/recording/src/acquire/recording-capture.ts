@@ -5,14 +5,13 @@
  * clock, and writes fragmented-MP4 HLS: `init.mp4`, `chunk-<NNNNN>.m4s` and a growing `playlist.m3u8`.
  * Each file is handed to `onFile` once it is safe to upload, so a bot that is killed leaves a playable
  * recording behind. HLS plays natively in Safari and iOS and through hls.js elsewhere.
- *
- * The encoder is RECORD_VIDEO_CODEC × VIDEO_HWACCEL; a pair that cannot encode is refused at start.
  */
 import { spawn, ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { log } from '../log';
+import { videoEncoderArgs } from './video-encoder';
 
 export interface RecordingCaptureOptions {
   /** Called with each file's name and path: segments and init once, the playlist on every change. */
@@ -20,46 +19,11 @@ export interface RecordingCaptureOptions {
   env?: NodeJS.ProcessEnv;
 }
 
-type VideoCodec = 'h264' | 'hevc' | 'vp9' | 'av1';
-
 const SEGMENT_SECONDS = '15';
 const FRAMES_PER_SECOND = '10';
 /** The size both bot images start their X display with. */
 const DISPLAY_SIZE = '1920x1080';
 export const RECORD_AUDIO_SOURCE = 'record_sink.monitor';
-
-/** The ffmpeg output arguments for a codec and an accelerator. Throws on a pair that does not exist. */
-export function videoEncoderArgs(codec: string, hwaccel: string): string[] {
-  const MATRIX: Record<VideoCodec, Record<string, string[] | null>> = {
-    h264: {
-      none:  ['-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-crf', '28', '-pix_fmt', 'yuv420p'],
-      nvenc: ['-c:v', 'h264_nvenc', '-preset', 'p2', '-cq', '28', '-pix_fmt', 'yuv420p'],
-      vaapi: ['-vf', 'format=nv12,hwupload', '-c:v', 'h264_vaapi', '-qp', '28'],
-    },
-    hevc: {
-      // hvc1 tag is REQUIRED for Apple/Safari HLS playback (hev1 won't play natively).
-      none:  ['-c:v', 'libx265', '-preset', 'ultrafast', '-crf', '28', '-pix_fmt', 'yuv420p', '-tag:v', 'hvc1'],
-      nvenc: ['-c:v', 'hevc_nvenc', '-preset', 'p2', '-cq', '28', '-pix_fmt', 'yuv420p', '-tag:v', 'hvc1'],
-      vaapi: ['-vf', 'format=nv12,hwupload', '-c:v', 'hevc_vaapi', '-qp', '28', '-tag:v', 'hvc1'],
-    },
-    vp9: {
-      none:  ['-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '32', '-deadline', 'realtime', '-cpu-used', '8', '-pix_fmt', 'yuv420p'],
-      nvenc: null, // NVENC has no VP9 encoder
-      vaapi: ['-vf', 'format=nv12,hwupload', '-c:v', 'vp9_vaapi', '-qp', '32'],
-    },
-    av1: {
-      none:  ['-c:v', 'libsvtav1', '-preset', '10', '-crf', '32', '-pix_fmt', 'yuv420p'],
-      nvenc: ['-c:v', 'av1_nvenc', '-preset', 'p2', '-cq', '32', '-pix_fmt', 'yuv420p'], // RTX 40-series+
-      vaapi: ['-vf', 'format=nv12,hwupload', '-c:v', 'av1_vaapi', '-qp', '32'],           // Intel Arc+
-    },
-  };
-  const byHw = MATRIX[codec as VideoCodec];
-  if (!byHw) throw new Error(`RECORD_VIDEO_CODEC="${codec}" not supported (h264|hevc|vp9|av1)`);
-  const args = byHw[hwaccel];
-  if (args === null) throw new Error(`VIDEO_HWACCEL="${hwaccel}" cannot encode ${codec}`);
-  if (!args) throw new Error(`VIDEO_HWACCEL="${hwaccel}" unknown (none|nvenc|vaapi)`);
-  return args;
-}
 
 /** The whole ffmpeg command line for one recording into `dir`. */
 export function captureArgs(dir: string, env: NodeJS.ProcessEnv): string[] {

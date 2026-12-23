@@ -1,7 +1,7 @@
 /**
  * The confirm-loop golden — pins LocalAgreement-N (the shared confirmation core).
- * Moved down from the pipeline now that the engine lives here (@vexa/transcribe-buffer).
- * Run: npm test  (or npx tsx src/local-agreement.test.ts)
+ * The rule against its golden cases.
+ * Run: npm test  (or npx tsx src/tests/local-agreement.test.ts)
  */
 import {
   words, longestCommonWordPrefix, commonWordPrefix, localAgreement,

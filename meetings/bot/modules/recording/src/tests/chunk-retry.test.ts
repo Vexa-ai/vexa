@@ -13,7 +13,8 @@
  */
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { RecordingService, isTransientUploadError } from '../deliver/recording-service';
+import { RecordingService } from '../deliver/recording-service';
+import { isTransientUploadError } from '../deliver/retry';
 import { setLoggers } from '../log';
 
 setLoggers({ log: () => undefined, logJSON: () => undefined });
