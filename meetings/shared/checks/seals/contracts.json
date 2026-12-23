@@ -63,5 +63,5 @@
   "meetings/shared/contracts/transcription-language.v1": "bd045f0335fce7edb9e993d0ab5f8d20706381d6b2372c1eb81db5f0251933c1",
   "meetings/shared/contracts/transcription.v1": "97efb967bdc04688d9117237dd3dd69f02e7a401a96476ee9265b6b1508b9853",
   "meetings/shared/contracts/webhook.v1": "7d5b9d674544cf8ce7bdeda85b5156907be7c4d3e9be359366cc2ab1665bafba",
-  "meetings/shared/contracts/ws.v1": "27ec6810425ea643dfcc329b83d61796c9ee775054a49ef09a956f03db54b033"
+  "meetings/shared/contracts/ws.v1": "94be269f3df176bc5661c0826ec0ab513cab5c9bbeca63422d2c531a1669a6c3"
 }

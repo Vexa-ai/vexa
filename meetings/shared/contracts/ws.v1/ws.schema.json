@@ -20,8 +20,8 @@
         "action": { "const": "subscribe" },
         "meetings": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/MeetingRef" } },
         "streams": {
-          "type": "array", "minItems": 1, "items": { "enum": ["transcript", "signals"] },
-          "description": "optional, additive: which live streams to fan in. Absent = [\"transcript\"] (the 0.12 channels: transcript, meeting.status, chat_message). \"signals\" adds MeetingSignals for the row the authorize hop grants."
+          "type": "array", "minItems": 1, "items": { "enum": ["transcript"] },
+          "description": "optional: which live streams to fan in. Absent = [\"transcript\"], the one there is (transcript, meeting.status and chat_message). Any other name, or an empty list, is answered with invalid_subscribe_payload and subscribes nothing. \"signals\", a stream 0.14 had, was removed in 1.0: its answer also carries changed_in, do_instead and docs."
         }
       }
     },
@@ -115,33 +115,6 @@
         "type": { "const": "chat_message" },
         "sender": { "type": ["string", "null"] },
         "text": { "type": "string" }
-      }
-    },
-    "MeetingSignals": {
-      "type": "object",
-      "description": "server → client: transcript signals for one meeting, from the redis stream sig:meeting:{id} (the signals service is its one writer), sent to a subscription that named streams:[\"signals\"] — the newest entries first, then each new batch live. Same access as the transcript: the row the authorize hop granted. Each annotation scores one transcript segment against the meeting's listening brief: scores = {label: 0..1}, words = {word: significance 0..1}.",
-      "required": ["type", "meeting", "annotations"],
-      "properties": {
-        "type": { "const": "meeting.signals" },
-        "meeting": {
-          "type": "object", "required": ["id", "platform", "native_id"],
-          "properties": { "id": { "type": "string" }, "platform": { "type": "string" }, "native_id": { "type": "string" } }
-        },
-        "annotations": {
-          "type": "array",
-          "items": {
-            "type": "object", "required": ["id", "segment_id", "scores", "words"],
-            "properties": {
-              "id": { "type": "string", "description": "the stream entry id (a reconnect drops what it already has)" },
-              "segment_id": { "type": "string" },
-              "scores": { "type": "object", "additionalProperties": { "type": "number", "minimum": 0, "maximum": 1 } },
-              "words": { "type": "object", "additionalProperties": { "type": "number", "minimum": 0, "maximum": 1 } },
-              "model": { "type": "string" },
-              "brief_version": { "type": "integer" },
-              "at": { "type": "number" }
-            }
-          }
-        }
       }
     },
     "Notice": {

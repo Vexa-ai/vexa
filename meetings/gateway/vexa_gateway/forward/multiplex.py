@@ -11,12 +11,13 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-from typing import Dict, List, Set, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 from fastapi import WebSocket, WebSocketDisconnect
 
 from vexa_gateway import declared_settings
-from vexa_gateway.admission.removed_forms import COMPAT_REMOVED_IN, SCOPE_HOW, count_compat_use, refusal
+from vexa_gateway.admission.removed_forms import (COMPAT_REMOVED_IN, SCOPE_HOW, SIGNALS_REFUSAL, count_compat_use,
+                                                  refusal)
 from vexa_gateway.admission.delegation import is_delegated
 from vexa_gateway.logs import log_event, set_user_id
 from vexa_gateway.admission.ws_auth import accept, ws_credential
@@ -48,6 +49,22 @@ if not 0 < WS_REAUTH_INTERVAL_SEC <= WS_REAUTH_INTERVAL_MAX_SEC:
     raise ValueError(f"WS_REAUTH_INTERVAL_SEC must be above 0 and at most {WS_REAUTH_INTERVAL_MAX_SEC:g} seconds")
 #: Consecutive failed authorize hops after which per-meeting subscriptions are dropped (fail closed).
 WS_REAUTH_MAX_FAILURES = 2
+
+#: What a subscribe may name in ``streams``; one that names nothing gets the same.
+STREAM_NAMES = ["transcript"]
+
+
+def streams_refusal(streams: object) -> Optional[dict]:
+    """The error frame for a subscribe's ``streams``, or None when it can be served. A client that asks for a stream
+    there is not is told so: an ack would let it wait for frames that never come."""
+    if streams is None:
+        return None
+    if isinstance(streams, list) and "signals" in streams:
+        return SIGNALS_REFUSAL
+    if isinstance(streams, list) and streams and all(name in STREAM_NAMES for name in streams):
+        return None
+    return {"type": "error", "error": "invalid_subscribe_payload",
+            "details": f"'streams' must be a non-empty list of {STREAM_NAMES}"}
 
 
 def _assembled_scopes() -> dict:
@@ -355,6 +372,10 @@ async def run_multiplex(ws: WebSocket, authorizer: Authorizer, redis: RedisBus, 
                     await ws.send_text(json.dumps({
                         "type": "error", "error": "invalid_subscribe_payload",
                         "details": "no valid meeting objects"}))
+                    continue
+                refused_streams = streams_refusal(msg.get("streams"))
+                if refused_streams:
+                    await ws.send_text(json.dumps(refused_streams))
                     continue
                 if not held & transcript_scopes:
                     log_event("request_denied_scope", audience="user", level="warning", span="ws",
