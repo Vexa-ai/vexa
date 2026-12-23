@@ -1,14 +1,12 @@
 """What the bundle needs from outside. It owns no table and no store method of its own: an import
 is the writes the product already makes, in order.
 
-Recordings and object storage are ``vexa_meeting_api.outputs.recordings.RecordingRepo`` and ``Storage``.
+Recordings and object storage are ``RecordingRepo`` and ``Storage`` of ``vexa_meeting_api.outputs.recordings``.
 """
 from __future__ import annotations
 
 from datetime import datetime
 from typing import Awaitable, Callable, Optional, Protocol, runtime_checkable
-
-from vexa_meeting_api.outputs.recordings import RecordingRepo, Storage
 
 #: ``recordings.finalize_master``: make a recording's master current and return its object key.
 Finalize = Callable[..., Awaitable[Optional[str]]]
