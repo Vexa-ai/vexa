@@ -1,7 +1,6 @@
 """The broker's pin file against the packages (pkg/pins.py): python3 pkg/tests/pins_test.py, or python3 -m pkg.tests.pins_test
 from open/. Small fixtures first: what --write may refresh (hashes), and what it names and leaves to a reviewer (a call or caller no
-package declares, another host, key header or identity, a call nobody pinned asks for). Then the real pin file and packages: every
-pinned id, hash and identity is what the packages declare."""
+package declares, another host, key header or identity, a call nobody pinned asks for). Then the list the broker's image ships."""
 import copy
 import json
 import os
@@ -96,15 +95,15 @@ check("--write refreshes one Connection and leaves the one a reviewer must settl
       code == 1 and after["gone"] == both["connections"]["gone"]
       and after["example"]["service"]["callers"][AUTO]["sha256"] == pins.digest(changed), said)
 
-# Pinned and declared by no package, kept until the broker's own count shows nobody uses them. The change
-# that drops them from the pin file empties this list: a line that is settled, or a new one, fails here.
-HELD = ["pins: stripe-payments caller b1d7fad4-b473-811b-b7c3-0ea55469cdb2: no package declares this automation",
-        "pins: stripe-payments caller e37141ed-3670-83c7-bfa7-19588cf59844: no package declares this automation",
-        "pins: stripe-payments: call customers.list is pinned and no pinned caller asks for it",
-        "pins: stripe-payments: call invoices.list is pinned and no pinned caller asks for it",
-        "pins: stripe-payments: call payments.list is pinned and no pinned caller asks for it"]
 said = []
-pins.main([], out=said.append)
-check("the real pin file is what the packages declare", said == HELD, said)
+check("the list the image ships agrees with the packages here", pins.main([], out=said.append) == 0 and said == [], said)
+with tempfile.TemporaryDirectory() as d:
+    own = os.path.join(d, "pins.json")
+    with open(own, "w") as f:
+        json.dump({"connections": {"example": PIN}}, f)
+    os.environ["VEXA_CONNECTIONS_PINS_FILE"] = own
+    said = []
+    check("a deployment's own list is read; callers with no installer named are refused", pins.main([], out=said.append) == 1 and "installer" in said[0], said)
+    del os.environ["VEXA_CONNECTIONS_PINS_FILE"]
 print("pins: %s" % ("FAIL" if bad else "PASS"))
 sys.exit(1 if bad else 0)

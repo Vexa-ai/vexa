@@ -20,10 +20,10 @@ from test_hooks import STRIPE_SECRET, hook, stripe_header  # noqa: F401 (hook: t
 NODE = "01a21230-0000-7000-8000-00000000c0de"
 CONN_NODE = "01a21230-0000-7000-8000-00000000c011"
 TOKEN = "fixture-broker-identity-token"
-# the paths stand-seed/billing's stripe-credit, stripe-reversal and stripe-status automations read
+# what a billing package's automations read
 KEEP = ["id", "type", "created", "data.object.id", "data.object.customer", "data.object.name", "data.object.status",
         "data.object.amount.monetary.currency", "data.object.amount.monetary.value", "data.object.metadata.purpose",
-        "data.object.metadata.commitment_provider_effect_id", "data.object.voided_at", "data.object.expires_at"]
+        "data.object.metadata.effect_id", "data.object.voided_at", "data.object.expires_at"]
 
 
 class Core:

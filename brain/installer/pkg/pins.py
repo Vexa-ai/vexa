@@ -13,7 +13,7 @@ and compares. The broker, its image and shared/deploy/run read only the committe
 host, the key header, the identity a caller runs as, or the calls and callers themselves differ from the packages, that Connection
 is named and left as it is; the others are refreshed.
 
-The pin file's `installer` is the identity that installs the packages: a record's id is computed from it and the record's key.
+The pin file is the one VEXA_CONNECTIONS_PINS_FILE names, else the one the broker's image ships. Its `installer` is the identity that installs the packages: a record's id is computed from it and the record's key.
 A Connection listed in broker/tests/declarations_unpackaged.json has no package on this branch yet, so its callers are not checked.
 """
 import hashlib
@@ -34,6 +34,7 @@ from .install import resolve, seed_id
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))     # brain/: broker/ beside installer/
 PINS = os.path.join("broker", "vexa_broker", "connection_pins.v1.json")
+NOBODY = "00000000-0000-0000-0000-000000000000"      # a list that pins no caller needs no installer
 UNPACKAGED = os.path.join("broker", "tests", "declarations_unpackaged.json")
 
 
@@ -188,7 +189,7 @@ def show(name, connections, records):
 
 
 def main(argv, repo=REPO, out=print, packages=None):
-    path = os.path.join(repo, PINS)
+    path = os.environ.get("VEXA_CONNECTIONS_PINS_FILE") or os.path.join(repo, PINS)      # the file the broker reads
     with open(path, encoding="utf-8") as f:
         text = f.read()
     file = json.loads(text)
@@ -196,7 +197,10 @@ def main(argv, repo=REPO, out=print, packages=None):
     if os.path.exists(os.path.join(repo, UNPACKAGED)):
         with open(os.path.join(repo, UNPACKAGED), encoding="utf-8") as f:
             unpackaged = set(json.load(f)["connections"])
-    connections, records = declared(packages or packages_root(), file["installer"])
+    if not file.get("installer") and any("service" in pin for pin in file["connections"].values()):
+        out("pins: the file pins callers and names no `installer`, so their ids cannot be worked out")
+        return 1
+    connections, records = declared(packages or packages_root(), file.get("installer") or NOBODY)
     if len(argv) == 2 and argv[0] == "--show":
         if argv[1] not in connections:
             out("pins: no package declares " + argv[1])

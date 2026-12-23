@@ -10,7 +10,7 @@ and its body fits broker.v1 (`fits`). One that fails either is not run, and its 
 Two Connections with one name: neither runs. The core never sends a Connection in a request.
 
 Pinned hosts (security HIGH 1 of): a Connection runs only when its name is in the
-image's connection_pins.v1.json and its host and key_header equal that pin (`pinned`). The brain says what a Connection may
+deployment's connection_pins.v1.json (VEXA_CONNECTIONS_PINS_FILE, else the image's own) and its host and key_header equal that pin (`pinned`). The brain says what a Connection may
 call; where a Person's key goes is the broker's reviewed config, so an edit of the Connection node cannot move it. `get` checks
 the pin again on every use.
 
@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import threading
 import time
@@ -114,7 +115,8 @@ FRESH = 2 * EVERY + 30
 #: when it is not current, a use reads the brain again, at most once per this many seconds
 REREAD = 10
 _RELAY_PATH = re.compile(r"/[A-Za-z0-9_./{}-]{0,200}")
-PINS_FILE = Path(__file__).with_name("connection_pins.v1.json")
+#: the deployment's own list, else the one the image ships
+PINS_FILE = Path(os.environ.get("VEXA_CONNECTIONS_PINS_FILE") or Path(__file__).with_name("connection_pins.v1.json"))
 
 
 def _pin_ok(name, p) -> bool:

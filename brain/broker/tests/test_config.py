@@ -31,7 +31,7 @@ def env_for(tmp_path, **over):
 
 def test_every_key_settings_reads_is_declared():
     read = set(re.findall(r'"(VEXA_(?:(?:CONNECTIONS|GATEWAY_IDENTITY|OAUTH)_[A-Z_<>]+|PQ_MODE))"',
-                          (SRC / "settings.py").read_text() + (SRC / "main.py").read_text()))
+                          "".join((SRC / f).read_text() for f in ("settings.py", "main.py", "connections.py"))))
     assert read and read <= DECLARED
     assert DECLARED <= read, "a declared key nobody reads is a dead surface"
 
