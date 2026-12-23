@@ -210,6 +210,6 @@
   "broker/tests/test_stream.py": "10adf2b6787956979776443da22daf4566aef337664676b711227df40b18cc07",
   "broker/tests/test_unwatched_regime.py": "51d6205bef8203c8359bee4b2aff091e7f4111f1d77b1993bd50d0cbef1f4737",
   "broker/tests/test_upstream_faults.py": "5b7be8026ac4c24a65592b5122dc8f4f4b22c7181597176e452489fcd2f06ebc",
-  "broker/uv.lock": "938d787c16cdcc938649a8113eb9726183b9d4e7ddc184f5a4bf7478ba510a15"
+  "broker/uv.lock": "eb24a70be1539f4d6defe3adaca3cb7ce588c1f8fa9ca771a4f4ec0dd31dd80a"
  }
 }
