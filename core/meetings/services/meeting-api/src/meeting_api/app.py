@@ -40,6 +40,7 @@ from . import recordings as _recordings
 from . import route_scopes
 from .collector.app import build_router as _build_collector_router
 from .collector.ports import RedisBus, TranscriptStore
+from .health_rows import CapabilityRows
 from .lifecycle.machine import LifecycleSink, MeetingStore
 from .lifecycle.mount import mount_lifecycle
 from .obs import TraceMiddleware
@@ -263,12 +264,13 @@ def create_app(
     # --- shared liveness probe (gate:health): the unified process is up. No auth. The ADDITIVE
     # `capabilities` rows are the config.v1 tri-states (stt · object_storage) incl. the cached STT
     # live auth probe (ADR-0026) — existing consumers key on `status` only and keep working; the
-    # rows never flip `status` (an unconfigured capability degrades a FEATURE, not the process). ---
+    # rows never flip `status` (an unconfigured capability degrades a FEATURE, not the process).
+    # The probe runs off the event loop (health_rows). ---
+    capability_rows = CapabilityRows()
+
     @app.get("/health")
     async def health():
-        from .config_preflight import capability_health
-
-        body = {"status": "ok", "service": "meeting-api", "capabilities": capability_health()}
+        body = {"status": "ok", "service": "meeting-api", "capabilities": await capability_rows.read()}
         # #527: additive `pipeline` section — present ONLY when the background loops are wired
         # (build_production_app sets app.state.pipeline_ticks). On the bare app-factory path (unit
         # tests, conformance) the section is omitted and status stays "ok" — existing /health
