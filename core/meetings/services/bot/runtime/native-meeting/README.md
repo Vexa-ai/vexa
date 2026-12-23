@@ -2,9 +2,21 @@
 
 The bot owns one native meeting session and injects its join port into `@vexa/join/node`. The join module owns admission, waiting, timeout and cancellation. The runtime owns process start, IPC validation and destruction. IPC validation is the sealed `sdk-join.v1` and `sdk-capture.v1` schemas, compiled at load by `protocol.cjs`; the runtime keeps no hand copy of either wire, and `test/protocol.test.mjs` holds it to their goldens. `leave()` waits for the native ended callback; `dispose()` destroys the process with a bounded forced-exit fallback. Leaving does not dispose the runtime. The composition root stops capture before leaving, then disposes the runtime.
 
-`join-probe.mjs` is a joining-only composition root. It reads JoinConfig JSON from stdin, uses `ZOOM_SDK_DIR` and `ZOOM_SDK_ADDON`, reports observed admission and departure, and always disposes the runtime. It does not join audio or request recording. Production bot routing is unchanged. The separate @vexa/zoom-sdk-capture adapter owns conversion to the shared media contract; this joining-only probe does not start it.
+`join-probe.mjs` is a joining-only composition root. It reads JoinConfig JSON from stdin, uses `ZOOM_SDK_DIR` and `ZOOM_SDK_ADDON`, reports observed admission and departure, and always disposes the runtime. It does not join audio or request recording. Stock bot routing is unchanged. The separate @vexa/zoom-sdk-capture adapter owns conversion to the shared media contract; this joining-only probe does not start it.
 
 Build `@vexa/join`, then run `node core/meetings/services/bot/runtime/native-meeting/join-probe.mjs` with private JSON stdin. Credentials never belong in arguments or logs. Missing external runtime fails with `runtime_missing`; install the SDK separately and build the Vexa-owned wrapper in `native/` using node-gyp and an external `zoom_sdk_dir`. Vendor files and built addons stay outside the repository and published images. The wrapper is not a separate service or an SDK module.
+
+## Bot entry
+
+`bot.mjs` is the worker entry of an operator's private bot image, chosen there with `BOT_WORKER_ENTRY`;
+no stock entry starts it. It runs the bot's own `main` with `backend.mjs` injected for Zoom, through the
+seam in `src/meeting-backend.ts`. `backend.mjs` is a `JoinDriver` over `@vexa/join/node` plus a capture
+over `@vexa/zoom-sdk-capture`; the lane, STT, transcript and lifecycle sinks, silence window and stop
+are the bot's. `credentials.mjs` reads the operator's app credentials and signs the JWT; the subprocess
+gets only the JWT. `speaker_key` is the native participant id, as in the audio pipeline below.
+
+The `dist/` of this package must be current, since the entry imports it: compile the bot before running
+`test/bot.test.mjs`, which starts the entry as a process against `test/fixtures/stand-in-sdk.cjs`.
 
 Tests: `node --test core/meetings/services/bot/runtime/native-meeting/test/*.test.mjs`. Fixtures run through a real child process. The optional SDK runtime has no network address and is shipped neither as a stock image nor a vendored dependency.
 
@@ -30,7 +42,7 @@ Browser defaults and the transcript schema are unchanged.
 for 30 seconds, then flushes/stops capture, leaves, and disposes. It requires
 `VEXA_TX_URL` and, when the service requires it, `VEXA_TX_KEY`. Logs contain counts
 and failures, never participant names, speech text, or audio. This is an opt-in
-probe composition; production bot dispatch is not switched to SDK by this change.
+probe composition; the bot entry above does not use it.
 
 The optional `test/audio-pipeline.live.test.mjs` accepts `SDK_PCM_FIXTURE` (raw
 32 kHz signed-16-bit little-endian mono), `SDK_EXPECT_WORDS` (comma-separated
