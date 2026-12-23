@@ -1,7 +1,7 @@
 {
  "_README": "the core is closed: sha256 of every file of the core (deploy/bin/seal CORE_FILES); pinned in contracts.seal.json",
  "files": {
-  "check": "1ea6c3d2ee71a46b29e484977454b3064ed068918a81997dde15661e7cd0fa0c",
+  "check": "ff0e57b3ea57cc31d4ec64616d37ad2e4c03691c0615d45d0cebf74d98881f15",
   "core/api/README.md": "32c691c424ded8ee60de280fd392fdb9be2b8c77a866d374bb34674cc298010e",
   "core/api/apply.py": "223ed9e67e77bd26d114f4a9bbe9798935916b18136df016a0b4859e511cfd04",
   "core/api/automations.py": "64db5e15956cf95cea8214f318e7cdf2f57d9c4841386b89defa0e8932599ddb",
@@ -848,7 +848,7 @@
   "deploy/seal/coremin.json": "a724ceda66120fa494811b9266cc56d48d2aec5cb3f911063deeb1a887df5a22",
   "deploy/seal/goldens.py": "16af8686fff9afdef02bcec28022e4f7e660331eb85d1ec33f09a62a2c704329",
   "deploy/seal/quality.json": "c89d60f90c1f71c666c7a99cdd2d14b658ce3ab6fa0906087e141cf3c5a983c6",
-  "deploy/seal/red.json": "e44ac8c5244d61603b2a61d3c89c32f94ba5593a5bfa1a2c1544f80b2d5ea35b",
+  "deploy/seal/red.json": "1543b6c49458833185d6398d9cda0380a725a7ab1b947b9f91d916f732679431",
   "deploy/seal/words.json": "fc18ad9cb8689dbb1a1a7f155871e7935738a5bd64ff09f76248117abb1f231a",
   "deploy/signin/README.md": "e2a2bcbecc45c873c133cb61dac08420a713412fefc97833e35d42fa0af6443a",
   "deploy/signin/google.json": "806819ce0c2cb9a2db9a101a9fc6722b3da89c6c5211c38911e74d76001cde9a",
