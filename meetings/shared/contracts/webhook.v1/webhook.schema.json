@@ -51,7 +51,8 @@
               "enum": [
                 "webhook_url", "webhook_events", "webhook_delivery", "webhook_deliveries",
                 "share_grants", "transcript_viewers", "share_viewers", "share_removed",
-                "auth_userdata_path", "transcription_run", "transcript_gaps", "outbound_events"
+                "auth_userdata_path", "transcription_run", "transcript_gaps", "retained_context",
+                "outbound_events"
               ]
             },
             { "pattern": "(^|_)([Ss][Ee][Cc][Rr][Ee][Tt][Ss]?|[Tt][Oo][Kk][Ee][Nn][Ss]?|[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]|[Cc][Rr][Ee][Dd][Ee][Nn][Tt][Ii][Aa][Ll][Ss]?|[Aa][Pp][Ii]_[Kk][Ee][Yy]|[Aa][Pp][Ii][Kk][Ee][Yy]|[Pp][Rr][Ii][Vv][Aa][Tt][Ee]_[Kk][Ee][Yy]|[Ss][Ii][Gg][Nn][Ii][Nn][Gg]_[Kk][Ee][Yy]|[Aa][Cc][Cc][Ee][Ss][Ss]_[Kk][Ee][Yy])$" }
