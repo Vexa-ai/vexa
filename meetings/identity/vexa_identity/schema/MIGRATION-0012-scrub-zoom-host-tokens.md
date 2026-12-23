@@ -40,13 +40,14 @@ meeting-api pod of this release (it reads the same database settings the service
 Output is counts and key names only, never a token, a passcode or a URL. Proven on Postgres by
 `meetings/meeting-api/tests/test_scrub_host_tokens_postgres.py`.
 
-## Production rollout
+## Rollout
 
-After the meeting-api of this release is live in `vexa-production`:
+After the meeting-api of this release is live. `NAMESPACE` is the Kubernetes namespace of your installation;
+on Docker Compose run the same module with `docker compose exec meeting-api python -m …`.
 
 ### 1. Pre-flight count (read-only)
 
-The same selection, as SQL, through the read-only path:
+The same selection, as SQL, with a login that may only read:
 
 ```bash
 psql "$READ_ONLY_DATABASE_URL" <<'SQL'
@@ -62,10 +63,10 @@ SQL
 ### 2. Dry run, then apply
 
 ```bash
-POD=$(kubectl -n vexa-production get pod -l app.kubernetes.io/component=meeting-api \
+POD=$(kubectl -n "$NAMESPACE" get pod -l app.kubernetes.io/component=meeting-api \
       -o jsonpath='{.items[0].metadata.name}')
-kubectl -n vexa-production exec "$POD" -- python -m meeting_api.scrub_host_tokens          # counts only
-kubectl -n vexa-production exec "$POD" -- python -m meeting_api.scrub_host_tokens --apply  # rewrites
+kubectl -n "$NAMESPACE" exec "$POD" -- python -m meeting_api.scrub_host_tokens          # counts only
+kubectl -n "$NAMESPACE" exec "$POD" -- python -m meeting_api.scrub_host_tokens --apply  # rewrites
 ```
 
 `--apply` prints `{"after": {"rows": 0, ...}, "changed_rows": N, ...}` and exits 0. Re-run step 1:
