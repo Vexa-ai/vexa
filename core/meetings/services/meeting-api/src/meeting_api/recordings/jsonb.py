@@ -32,8 +32,8 @@ def session_recording_numeric_id(session_uid: str) -> int:
     """The 12-digit id of a bot session's one recording, derived from the session.
 
     A chunk object is stored under this id before the JSONB fold takes its row lock, so every upload
-    of the session must arrive at it without reading the row: the first chunks of several media
-    types (``audio``, ``ch0``, …) come at the same moment."""
+    of the session must arrive at it without reading the row: the first ``audio`` and
+    ``video`` chunks come at the same moment."""
     digest = int.from_bytes(hashlib.sha256(session_uid.encode("utf-8")).digest()[:8], "big")
     return digest % 900000000000 + 100000000000
 
