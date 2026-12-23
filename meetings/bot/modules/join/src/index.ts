@@ -50,9 +50,11 @@ export { DEFAULT_JOIN_POLICY, normalizeJoinPolicy, setJoinPolicy, joinPolicy };
  * The surface an embedder may rely on, versioned. A hot join bundle (bot-hot.v1, published by
  * meetings/bot/scripts/bot-hot.ts) is signed with this number, and the bot loads a bundle only when it is
  * the one it was built against — a bundle with a different surface falls back to the baked-in module.
- * Bump it when an export the bot uses changes shape or goes away.
+ * Bump it when an export the bot uses changes shape or goes away, or when an older bundle would take
+ * joining behaviour away that this image has.
+ * 2: Vexa 1.0. A bundle made from the join code before it (1) is refused, and the bot runs its own.
  */
-export const JOIN_API_VERSION = 1;
+export const JOIN_API_VERSION = 2;
 /** Set by the bundle build (esbuild define); "baked" when this module is the one inside the image. */
 declare const __JOIN_BUNDLE_VERSION__: string | undefined;
 export const JOIN_BUNDLE_VERSION: string =

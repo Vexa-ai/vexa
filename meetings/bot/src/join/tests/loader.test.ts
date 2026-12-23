@@ -112,6 +112,14 @@ const quiet = { log: () => {}, bundleUrls: BUNDLE_URLS };
     check('a bundle for another join api → baked, api_mismatch', r.join === baked && r.report.fallback === 'api_mismatch');
   }
   {
+    const bytes = bundleSource('v-before-1-0', 1);
+    const r = await loadJoinModule(spec(bytes, 'v-before-1-0', { api: 1 }), { keys, fetchImpl: serve(bytes), ...quiet });
+    check('the image states join api 2', API === 2, String(API));
+    check('correctly signed for join api 1 → the bot runs its own code and says why',
+      r.join === baked && r.report.source === 'image' && r.report.fallback === 'api_mismatch'
+        && r.report.fallback_detail === 'bundle api 1, this image is built for 2', JSON.stringify(r.report));
+  }
+  {
     const bytes = bundleSource('v-miss', API, ['leaveZoomMeeting']);
     const r = await loadJoinModule(spec(bytes, 'v-miss'), { keys, fetchImpl: serve(bytes), ...quiet });
     check('an export the bot calls is missing → baked, missing_exports', r.join === baked && r.report.fallback === 'missing_exports' && r.report.fallback_detail === 'leaveZoomMeeting');
