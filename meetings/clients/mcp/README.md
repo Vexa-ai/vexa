@@ -124,7 +124,7 @@ and off by default**, so a self-hoster who sets nothing gets a clean 503 rather 
 | `VEXA_TICKET_SINK_URL` | yes, to enable the tool | webhook this service POSTs each ticket to. Unset → `report_issue` returns 503 with a message pointing at GitHub issues. |
 | `VEXA_TICKET_SINK_TOKEN` | optional | sent to the sink as `Authorization: Bearer <token>` — authenticates *this hop*, not the caller. |
 | `VEXA_TICKET_SINK_FORMAT` | optional | `raw` (default) or `github`. See *Sink formats* below. Any other value falls back to `raw`. |
-| `VEXA_TICKET_SINK_LABELS` | optional | `github` only: comma-separated labels applied to each filed issue. Default `state: incoming`. |
+| `VEXA_TICKET_SINK_LABELS` | optional | `github` only: comma-separated labels applied to each filed issue. Default `bug`. |
 | `VEXA_TICKET_FINGERPRINT_SALT` | recommended | salt for `caller_fingerprint`. Set a deployment-specific value so fingerprints are not comparable across deployments. |
 
 ### Sink formats

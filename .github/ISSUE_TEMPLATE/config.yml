@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Vexa Discord
+  - name: Question
     url: https://discord.gg/Ga9duGkVz9
-    about: Questions, live help, and the community.
+    about: Ask on Discord.
+  - name: Security problem
+    url: https://github.com/Vexa-ai/vexa/blob/main/.github/SECURITY.md
+    about: Please report it privately.

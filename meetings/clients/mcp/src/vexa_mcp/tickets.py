@@ -77,7 +77,7 @@ def _description_of(data: "ReportIssue") -> str:
 # only the wire shape of this one hop does.
 _SINK_FORMAT_RAW = "raw"
 _SINK_FORMAT_GITHUB = "github"
-_DEFAULT_SINK_LABELS = "state: incoming"
+_DEFAULT_SINK_LABELS = "bug"
 _GITHUB_API_VERSION = "2022-11-28"
 
 
@@ -88,7 +88,7 @@ def _sink_format() -> str:
 
 
 def _sink_labels() -> List[str]:
-    """Labels applied to a github-format ticket. Comma-separated; default `state: incoming`."""
+    """Labels applied to a github-format ticket. Comma-separated; default `bug`."""
     raw = os.getenv("VEXA_TICKET_SINK_LABELS")
     if raw is None or not raw.strip():
         raw = _DEFAULT_SINK_LABELS

@@ -702,17 +702,17 @@ def test_github_body_states_when_no_meeting_was_supplied(client, gateway: FakeGa
     assert "none supplied" in md
 
 
-def test_github_labels_default_to_state_incoming(client, gateway: FakeGateway, auth, monkeypatch):
+def test_github_labels_default_to_bug(client, gateway: FakeGateway, auth, monkeypatch):
     _gh(monkeypatch)
     client.post("/report-issue", headers=auth, json=TICKET)
-    assert json.loads(_sink_requests(gateway)[-1].content)["labels"] == ["state: incoming"]
+    assert json.loads(_sink_requests(gateway)[-1].content)["labels"] == ["bug"]
 
 
 def test_github_labels_are_configurable(client, gateway: FakeGateway, auth, monkeypatch):
-    _gh(monkeypatch, VEXA_TICKET_SINK_LABELS="state: incoming, agent-filed ,bug")
+    _gh(monkeypatch, VEXA_TICKET_SINK_LABELS="needs info, agent-filed ,bug")
     client.post("/report-issue", headers=auth, json=TICKET)
     assert json.loads(_sink_requests(gateway)[-1].content)["labels"] == [
-        "state: incoming", "agent-filed", "bug",
+        "needs info", "agent-filed", "bug",
     ]
 
 
