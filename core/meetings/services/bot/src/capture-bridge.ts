@@ -263,6 +263,8 @@ export function makeCsrcSink(
    *  sidecar can never disagree about when an edge happened — which is the whole basis on which a
    *  replay reproduces a live run. Optional: the gmeet lane has no server-side mix to consult. */
   consume?: (ev: { csrc: number; active: boolean; tMs: number; audioLevel?: number }) => void,
+  /** Aloneness: a source that starts to sound is a remote person, whatever the captured PCM reads. */
+  activity?: RemoteAudioActivityTap,
 ): {
   sink: (csrc: number, active: boolean, tMs?: number, audioLevel?: number, rtpTimestamp?: number) => void;
   crossed: () => number;
@@ -294,6 +296,8 @@ export function makeCsrcSink(
       // fixture does not contain is an edge no replay can ever reproduce.
       try { consume?.({ csrc, active, tMs: t, ...(typeof audioLevel === 'number' ? { audioLevel } : {}) }); }
       catch { /* the spine must not break capture either */ }
+      // Level 0 is a source the mixer lists and nobody can hear.
+      if (active && audioLevel !== 0) activity?.observeRemoteSource?.();
     },
   };
 }
@@ -653,7 +657,7 @@ export async function launchBrowser(inv: Invocation, opts: LaunchBrowserOptions 
   const joinArgs = inv.authenticated ? withStoredSession(getJoinBrowserArgs()) : getJoinBrowserArgs();
   const baseArgs = [...getAuthenticatedBrowserArgs(), ...joinArgs];
   const args = [...(authDomains ? withSiteIsolation(baseArgs) : baseArgs), ...pinArgs];
-  const { context, page } = await launchPersistentBrowser({ dataDir, args });
+  const { context, page } = await launchPersistentBrowser({ dataDir, args, ownSignals: true });   // signals.ts leaves first
   // What the stored profile gives Chromium, before any navigation (the launch only blanked its page).
   await logZoomSignInCookies(inv, context, 'at launch (restored profile, before navigation)');
   const navigation = await guardMeetingNavigation(context, navigationPolicy);
@@ -849,6 +853,7 @@ export async function startCaptureBridge(
   const { sink: onCsrc, crossed: csrcBridgeCrossed } = makeCsrcSink(
     telemetry, undefined,
     mixed ? (ev) => pipeline.recordTransportEvent?.(ev) : undefined,
+    activity,
   );
   // Every typed observation the capture path produces, teed to the fixture instead of dying with
   // the pod. Page-side producers call __vexaObservation alongside their existing log line; the

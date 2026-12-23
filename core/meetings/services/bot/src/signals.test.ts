@@ -25,23 +25,14 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 class FakeProc {
   handlers = new Map<string, Array<() => void>>();
   exits: number[] = [];
-  once(event: string, handler: () => void) {
-    // Mirror Node's EventEmitter.once: wrap for one-shot delivery, but remember the original so
-    // `off(event, original)` (what release() calls) removes the wrapper — exactly like process.off.
-    const wrapped = () => {
-      this.off(event, handler);
-      handler();
-    };
-    (wrapped as { original?: () => void }).original = handler;
+  on(event: string, handler: () => void) {
     if (!this.handlers.has(event)) this.handlers.set(event, []);
-    this.handlers.get(event)!.push(wrapped);
+    this.handlers.get(event)!.push(handler);
     return this;
   }
   off(event: string, handler: () => void) {
     const hs = this.handlers.get(event) ?? [];
-    this.handlers.set(event, hs.filter(
-      (h) => h !== handler && (h as { original?: () => void }).original !== handler,
-    ));
+    this.handlers.set(event, hs.filter((h) => h !== handler));
     return this;
   }
   emit(event: string) {
@@ -71,7 +62,8 @@ const main = async () => {
     check('wedged leave → force exit(1) within the grace', proc.exits.length === 1 && proc.exits[0] === 1,
       JSON.stringify(proc.exits));
     proc.emit('SIGTERM');
-    check('second signal is a no-op (once + single watchdog)', stops.length === 1 && proc.exits.length === 1);
+    check('second signal is a no-op (single stop + single watchdog)', stops.length === 1 && proc.exits.length === 1);
+    check('and still has a listener, so Node does not end the process on it', proc.listenerCount('SIGTERM') === 1);
   }
 
   // ── a leave that COMPLETES inside the grace: release() detaches, normal exit path wins ──

@@ -78,6 +78,8 @@ spec:
               value: {{ include "vexa.agentWorkerImage" . | quote }}
             - name: BOT_ALONE_SILENCE_WINDOW_MS
               value: {{ .Values.runtime.aloneSilenceWindowMs | default "" | quote }}
+            - name: BOT_MAX_ACTIVE_MS
+              value: {{ .Values.runtime.maxActiveMs | default "" | quote }}
             - name: BOT_SPEAKER_MIN_AUDIO_SEC
               value: {{ .Values.runtime.speakerStream.minAudioSec | default "" | quote }}
             - name: BOT_SPEAKER_SUBMIT_INTERVAL_SEC
@@ -102,6 +104,8 @@ spec:
               value: {{ .Values.runtime.sttHotwords | default "" | quote }}
             - name: BOT_STT_PROMPT
               value: {{ .Values.runtime.sttPrompt | default "" | quote }}
+            - name: BOT_LANGUAGE_RECHECK_SEC
+              value: {{ .Values.runtime.speakerStream.languageRecheckSec | default "" | quote }}
             # Google Meet knock policy, forwarded into each new meeting-bot Pod (values: runtime.googleMeetKnock).
             - name: VEXA_GOOGLE_JOIN_MAX_KNOCKS
               value: {{ .Values.runtime.googleMeetKnock.maxKnocks | default "" | quote }}

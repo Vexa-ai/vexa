@@ -230,6 +230,11 @@ check(
   ) === 'exogenous_platform',
 );
 check(
+  'a Teams meeting that takes no anonymous guests is exogenous, not the host declining',
+  attributeJoinFailure('awaiting_admission_rejected', 'teams_anonymous_join_refused: this Teams meeting does not allow anonymous guests')
+    === 'exogenous_platform',
+);
+check(
   'a refused Meet knock classifies as a rejection, whatever the timing',
   classifyJoinFailure('rejected', { detail: 'google_meet_join_refused: Google Meet refused the join on 3 of 3 knocks', reachedLobby: false }) === 'awaiting_admission_rejected',
 );

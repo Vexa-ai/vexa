@@ -593,6 +593,17 @@
       ]
     },
     {
+      "key": "BOT_MAX_ACTIVE_MS",
+      "class": "defaulted",
+      "default": "14400000",
+      "description": "longest time a bot stays active in one meeting before completed(max_bot_time_exceeded), never shorter than the bot's own silence, lobby and nobody-joined timeouts plus a minute; forwarded to spawned bots when set",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
       "key": "BOT_SPEAKER_MIN_AUDIO_SEC",
       "class": "defaulted",
       "default": "(unset — bot default)",
@@ -685,6 +696,17 @@
       "class": "defaulted",
       "default": "10",
       "description": "show fast, then reconfirm: spawned bots show each window at once as a draft and replace a speaker's drafts with one segment transcribed again with context when the speaker pauses or this many seconds accumulate; 0 turns reconfirmation off; forwarded to spawned bots",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
+      "key": "BOT_LANGUAGE_RECHECK_SEC",
+      "class": "defaulted",
+      "default": "(unset — a detected language stays for the meeting)",
+      "description": "how often, in seconds (at least 10), spawned bots test the language they detected for a speaker against that speaker's current speech, and change it when two windows agree on another; unset or 0 keeps the first one; forwarded to spawned bots",
       "targets": [
         "compose",
         "helm",

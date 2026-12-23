@@ -575,6 +575,10 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
     if (reason === 'left_alone') aloneHook?.();
     else orchestrator.stop('stopped');
   };
+  session?.page.on('crash', () => {
+    console.error('[bot] the meeting page crashed');
+    orchestrator.crash('the meeting page crashed (the browser tab died, usually out of memory)');
+  });
   const releaseSignals = installSignalHandlers({ stop: (reason) => orchestrator.stop(reason) });
   try {
     const maxActiveMs = isVoiceNote ? voiceNoteMaxActiveMs(inv)

@@ -28,6 +28,7 @@ import {
   startCaptureBridge, makeCsrcSink, makeObservationSink,
   type CsrcRecord, type CsrcCapableSink, type ObservationRecord, type ObservationCapableSink,
 } from './capture-bridge.js';
+import { createRemoteAudioActivityTap } from './aloneness.js';
 import type { Invocation } from './config.js';
 import type { BotPipeline } from './pipeline.js';
 
@@ -62,6 +63,21 @@ const check = (name: string, cond: boolean, detail?: string) => {
   noStore.sink(1, true, Date.now());
   check('csrc sink: a recorder without captureCsrc degrades to log-only (0 stored, no throw)',
     noStore.crossed() === 1 && noStore.stored() === 0);
+}
+{
+  let now = 1_000;
+  const activity = createRemoteAudioActivityTap({ now: () => now });
+  const { sink } = makeCsrcSink(undefined, () => { /* quiet */ }, undefined, activity);
+  sink(7, false, Date.now(), 0.3);
+  sink(7, true, Date.now(), 0);
+  check('csrc sink: a source that stops, or sounds at level 0, is not presence',
+    activity.snapshot().lastRemoteSourceAt === undefined);
+  now = 2_000;
+  sink(7, true, Date.now(), 0.3);
+  check('csrc sink: a source that starts to sound is presence for aloneness', activity.snapshot().lastRemoteSourceAt === 2_000);
+  now = 3_000;
+  sink(8, true, Date.now());
+  check('csrc sink: so is one that carries no level', activity.snapshot().lastRemoteSourceAt === 3_000);
 }
 {
   const stored: ObservationRecord[] = [];
@@ -168,7 +184,8 @@ const telemetry: CsrcCapableSink & ObservationCapableSink = {
 const inv = { platform: 'teams', botName: 'Vexa Bot', connectionId: 'test' } as unknown as Invocation;
 
 const t0 = Date.now();
-const stop = await startCaptureBridge(page, inv, pipeline, telemetry);
+const activity = createRemoteAudioActivityTap();
+const stop = await startCaptureBridge(page, inv, pipeline, telemetry, undefined, activity);
 const tick = (n = 1) => { for (const cb of [...intervals]) for (let i = 0; i < n; i++) cb(); };
 
 check('the mixed lane started the transport sensor (teams — the shared init, not a per-track branch)',
@@ -189,6 +206,8 @@ check('an activation crossed page→Node with the transport fields intact',
 check('the transition timestamp is epoch ms (the performance clock was converted, not carried)',
   transitions[0] !== undefined && transitions[0].t >= t0 && transitions[0].t <= Date.now() + 1000,
   JSON.stringify(transitions.map((x) => x.t)));
+
+check('and reached aloneness as presence', activity.snapshot().lastRemoteSourceAt !== undefined);
 
 tick(3);
 check('steady speech emits nothing further (transitions only, across the boundary too)',

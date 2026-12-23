@@ -10,6 +10,7 @@ import {
   teamsJoinButtonSelectors
 } from "./selectors";
 import { dismissTeamsAvConfirmModal, isTeamsAvConfirmModalVisible } from "./modals";
+import { throwIfTeamsAnonymousRefused } from "./anonymous-refusal";
 
 // Clear the Teams "Continue without audio or video" confirm modal if present,
 // then re-click "Join now". This modal can keep the pre-join "Join now" button
@@ -85,6 +86,7 @@ export async function waitForTeamsMeetingAdmission(
 ): Promise<boolean> {
   try {
     log("Waiting for Teams meeting admission...");
+    throwIfTeamsAnonymousRefused(page);
 
     // Belt-and-suspenders: Teams' anonymous light-meeting confirm modal
     // ("Are you sure you don't want audio or video?") can still be on screen
@@ -177,6 +179,7 @@ export async function waitForTeamsMeetingAdmission(
       const effectiveTimeout = () => timeout + getEscalationExtensionMs();
 
       while (Date.now() - startTime < effectiveTimeout()) {
+        throwIfTeamsAnonymousRefused(page);
         // If the only reason we look "stuck in waiting room" is the AV-confirm
         // modal pinning the pre-join "Join now" button, clear it and re-join.
         if (await isTeamsAvConfirmModalVisible(page)) {
@@ -297,6 +300,7 @@ export async function waitForTeamsMeetingAdmission(
 
       while (Date.now() - pollStart < pollTimeout) {
         await page.waitForTimeout(pollInterval);
+        throwIfTeamsAnonymousRefused(page);
 
         // Check for rejection first
         const isRejected = await checkForTeamsRejection(page);
@@ -327,6 +331,7 @@ export async function waitForTeamsMeetingAdmission(
           // Wait for admission in the lobby
           const lobbyStart = Date.now();
           while (Date.now() - lobbyStart < timeout) {
+            throwIfTeamsAnonymousRefused(page);
             if (await isTeamsAvConfirmModalVisible(page)) {
               await clearAvConfirmModalAndRejoin(page);
               await page.waitForTimeout(500);

@@ -245,6 +245,13 @@ export function sttBiasFromEnv(env: NodeJS.ProcessEnv = process.env, owner?: Inv
   return { ...(hotwords ? { hotwords } : {}), ...(initialPrompt ? { initialPrompt } : {}) };
 }
 
+/** How often a speaker's detected language is tested again (per-channel lane, auto-detection).
+ *  BOT_LANGUAGE_RECHECK_SEC (forwarded by the runtime); unset or 0 → never; at least 10. */
+export function languageRecheckMsFromEnv(env: NodeJS.ProcessEnv = process.env): number {
+  const v = Number((env.BOT_LANGUAGE_RECHECK_SEC ?? '').trim());
+  return Number.isFinite(v) && v > 0 ? Math.max(v, 10) * 1000 : 0;
+}
+
 /** The lane tuning. ONE pipeline by default — show fast, then reconfirm: a pause of 500–700 ms ends
  *  an utterance and sends it once, one answer confirms it as a DRAFT shown at once, windows stay
  *  under 10 s, and per-participant tracks pipeline a fresh draft about every second; the drafts are

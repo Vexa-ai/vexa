@@ -14,6 +14,7 @@ import {
 } from "./selectors";
 import { HumanizedInteractor, MOCAP_LIBRARY } from "./humanized";
 import { AdmissionError } from "../shared/admission";
+import { checkpoint } from "../shared/checkpoint";
 import { PINNED_UI_LOCALE, checkUiLocale } from "../shared/ui-locale";
 import { redactMeetingUrl } from "../shared/url-redaction";
 import { gotoMeetingPage } from "../shared/navigation";
@@ -197,9 +198,8 @@ export async function describeSelectorMiss(
   label: string,
   candidateLabels: string[] | null
 ): Promise<string> {
-  const shot = `/app/storage/screenshots/bot-checkpoint-${label.replace(/[^a-z0-9]+/gi, "-")}-not-found.png`;
-  try { await page.screenshot({ path: shot, fullPage: true }); } catch { /* best-effort */ }
-  log(`📸 Screenshot: ${label} not found by any of ${selectors.length} selectors (tried: ${selectors.join(" | ")})`);
+  await checkpoint(page, `${label.replace(/[^a-z0-9]+/gi, "-")}-not-found`);
+  log(`${label} not found by any of ${selectors.length} selectors (tried: ${selectors.join(" | ")})`);
   const context = await observedPageContext(page);
   const seen = candidateLabels === null
     ? ""
@@ -388,12 +388,15 @@ export async function joinGoogleMeeting(
     await throwIfGoogleJoinRefused(page, stage);
   };
   const navUrl = withPinnedMeetLocale(meetingUrl, PINNED_UI_LOCALE);
-  await gotoMeetingPage(page, navUrl, { waitUntil: "domcontentloaded" });
+  // Meet's first page can take longer than Playwright's 30 s to parse on a cold, busy host. An answered
+  // navigation is enough to go on: every step below waits for its own control.
+  await gotoMeetingPage(page, navUrl, { waitUntil: "commit", timeout: 60_000 });
+  await page.waitForLoadState("domcontentloaded", { timeout: 30_000 })
+    .catch(() => log("Meet's page is still loading after 30 s; going on to wait for the lobby"));
   await page.bringToFront();
 
   // Take screenshot after navigation
-  await page.screenshot({ path: '/app/storage/screenshots/bot-checkpoint-0-after-navigation.png', fullPage: true });
-  log("📸 Screenshot taken: After navigation to meeting URL");
+  await checkpoint(page, "0-after-navigation");
 
   // --- Call joining callback to notify meeting-api that bot is joining ---
   // Fix 2: Propagate JOINING callback failure — bot must NOT proceed if server rejected
@@ -416,8 +419,8 @@ export async function joinGoogleMeeting(
     humanizer = new HumanizedInteractor(MOCAP_LIBRARY, {
       log,
       onMissScreenshot: async (p, reason) => {
-        await p.screenshot({ path: '/app/storage/screenshots/bot-checkpoint-humanized-click-miss.png', fullPage: true });
-        log(`📸 Screenshot: humanized click abandoned as off-target — ${reason}`);
+        await checkpoint(p, "humanized-click-miss");
+        log(`Humanized click abandoned as off-target — ${reason}`);
       },
     });
     if (!(await humanizer.available())) {
@@ -469,8 +472,7 @@ export async function joinGoogleMeeting(
     await page.waitForTimeout(5000);
 
     // Diagnostic screenshot to see what the lobby shows
-    await page.screenshot({ path: '/app/storage/screenshots/bot-checkpoint-auth-lobby.png', fullPage: true });
-    log("📸 Diagnostic screenshot: auth lobby state");
+    await checkpoint(page, "auth-lobby");
     await throwIfGoogleMeetingNotFound(page, meetingUrl, "authenticated lobby");
 
     // Mute mic and camera if visible
@@ -510,8 +512,7 @@ export async function joinGoogleMeeting(
     // guard holds on non-English lobbies too. A signed-in account that is
     // merely not pre-admitted shows no name input and proceeds to knock.
     if (await isGoogleSignedOutLobby(page)) {
-      await page.screenshot({ path: '/app/storage/screenshots/bot-checkpoint-auth-signed-out.png', fullPage: true });
-      log("📸 Screenshot: authenticated mode but browser profile is signed out (guest lobby).");
+      await checkpoint(page, "auth-signed-out");
       throw new AuthSessionError(
         "Browser profile signed out — cannot authenticate with Google. Re-authenticate the profile and retry."
       );
@@ -520,8 +521,7 @@ export async function joinGoogleMeeting(
     await clickHandle(ctaHandle, "authenticated_join");
     log(`Bot clicked the authenticated join CTA (via ${ctaSelector}).`);
 
-    await page.screenshot({ path: '/app/storage/screenshots/bot-checkpoint-0-after-join-now.png', fullPage: true });
-    log("📸 Screenshot taken: After join click (authenticated)");
+    await checkpoint(page, "0-after-join-now");
   } else {
     // Anonymous flow: enter bot name and ask to join
     log("Attempting to find name input field...");
@@ -541,7 +541,7 @@ export async function joinGoogleMeeting(
     );
     log("Name input field found.");
 
-    await page.screenshot({ path: '/app/storage/screenshots/bot-checkpoint-0-name-field-found.png', fullPage: true });
+    await checkpoint(page, "0-name-field-found");
 
     await fillField(nameHandle!, nameFieldSelector, botName, "name");
     // Never knock as «Anonymous» (prod 38828, 17 Nov 2026: a guest bot named «Vexa» showed as Anonymous):
@@ -579,7 +579,6 @@ export async function joinGoogleMeeting(
     await clickHandle(joinHandle!, "ask_to_join");
     log(`${botName} joined the Google Meet Meeting.`);
 
-    await page.screenshot({ path: '/app/storage/screenshots/bot-checkpoint-0-after-ask-to-join.png', fullPage: true });
-    log("📸 Screenshot taken: After clicking 'Ask to join'");
+    await checkpoint(page, "0-after-ask-to-join");
   }
 }

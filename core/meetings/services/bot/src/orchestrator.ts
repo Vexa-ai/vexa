@@ -277,6 +277,8 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps) {
   // The end signal: a `leave` act, host removal, or a timeout all resolve the active phase.
   let signalEnd: ((r: CompletionReason) => void) | null = null;
   const ended = new Promise<CompletionReason>((res) => { signalEnd = res; });
+  // Set by crash(): what ended the active phase as a failure.
+  let crashText: string | undefined;
 
   // The PRE-ACTIVE abort signal (Bug 2 — the waiting-room-orphan fix): a stop/SIGTERM that arrives
   // while the bot is still `joining`/`awaiting_admission` (blocked inside `deps.join.join()`, waiting
@@ -480,6 +482,10 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps) {
     ]);
     if (stopTimer) clearTimeout(stopTimer);
     deps.recording?.close(recordingKey);
+    if (reason === 'join_failure') {   // only crash() ends the phase so: there is no page left to press Leave on
+      await emit('failed', { failure_stage: 'active', completion_reason: reason, reason: crashText, exit_code: 1 });
+      return { exitCode: 1, status: 'failed', completionReason: reason };
+    }
     // Bound the leave: a hung platform leave (e.g. a slow Zoom web-client teardown) must not stall
     // the disposable worker past its SIGKILL grace — that would cut off the recording-master
     // assembly + the `completed` callback flush. Best-effort, raced against an 8s cap.
@@ -514,5 +520,13 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps) {
     }
   }
 
-  return { run, handle, stop };
+  /** The meeting page died under an active bot. Nothing else reports it: the removal watch reads that page,
+   *  and the silence it leaves would end the meeting as `left_alone`. Before `active` the join itself throws. */
+  function crash(text: string): void {
+    if (cur !== 'active') return;
+    crashText ??= text;
+    signalEnd?.('join_failure');
+  }
+
+  return { run, handle, stop, crash };
 }

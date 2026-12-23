@@ -17,6 +17,7 @@ import {
 // AdmissionError + AdmissionOutcome moved to ../shared/admission so every platform (jitsi/zoom/
 // teams) throws the SAME typed error the JoinDriver maps, without one platform depending on another.
 import { AdmissionError } from "../shared/admission";
+import { checkpoint } from "../shared/checkpoint";
 import { redactMeetingUrl } from "../shared/url-redaction";
 import { throwIfGoogleJoinRefused, checkForGoogleJoinRefused, GoogleKnockExpiredError } from "./refusal";
 
@@ -196,15 +197,12 @@ export async function dumpAdmissionState(page: Page, tag: string): Promise<void>
   try {
     const url = redactMeetingUrl(page.url());
     const wr = await checkForWaitingRoomIndicators(page).catch(() => null);
-    const pid = await page.locator("[data-participant-id]").evaluateAll(
-      els => els.map(e => ({ id: e.getAttribute("data-participant-id"), label: e.getAttribute("aria-label") || (e.textContent || "").trim().slice(0, 30) })),
-    ).catch(() => []);
-    const self = await page.locator("[data-self-name]").evaluateAll(
-      els => els.map(e => e.getAttribute("data-self-name") || ""),
-    ).catch(() => []);
+    // Counts only: the tiles carry participants' names, which do not belong in a log.
+    const tiles = await page.locator("[data-participant-id]").evaluateAll(els => els.length).catch(() => 0);
+    const self = await page.locator("[data-self-name]").evaluateAll(els => els.length).catch(() => 0);
     const recaptchaFrames = page.frames().filter(f => (f.url() || "").includes("/recaptcha/")).length;
     const realTiles = await countRealParticipantTiles(page);
-    log(`🔎 [ADMIT-DUMP ${tag}] url=${url} waitingRoom=${wr} realTiles=${realTiles} participantTiles=${pid.length} ${JSON.stringify(pid)} selfName=${self.length}${self.length ? " " + JSON.stringify(self) : ""} recaptchaFrames=${recaptchaFrames}`);
+    log(`🔎 [ADMIT-DUMP ${tag}] url=${url} waitingRoom=${wr} realTiles=${realTiles} participantTiles=${tiles} selfName=${self} recaptchaFrames=${recaptchaFrames}`);
   } catch (e: any) {
     log(`🔎 [ADMIT-DUMP ${tag}] dump error: ${e?.message}`);
   }
@@ -465,8 +463,7 @@ export async function waitForGoogleMeetingAdmission(
     log("Waiting for Google Meet meeting admission...");
     
     // Take screenshot at start of admission check
-    await page.screenshot({ path: '/app/storage/screenshots/bot-checkpoint-1-admission-start.png', fullPage: true });
-    log("📸 Screenshot taken: Start of admission check");
+    await checkpoint(page, "1-admission-start");
     
     // FIRST: Check if bot is already admitted (no waiting room needed)
     log("Checking if bot is already admitted to the Google Meet meeting...");
@@ -479,8 +476,7 @@ export async function waitForGoogleMeetingAdmission(
       log(`Found Google Meet admission indicator: visible meeting controls - Bot is already admitted to the meeting!`);
       
       // Take screenshot when already admitted
-      await page.screenshot({ path: '/app/storage/screenshots/bot-checkpoint-2-admitted.png', fullPage: true });
-      log("📸 Screenshot taken: Bot confirmed already admitted to meeting");
+      await checkpoint(page, "2-admitted");
       
       // --- Call awaiting admission callback even for immediate admission ---
       try {
@@ -509,8 +505,7 @@ export async function waitForGoogleMeetingAdmission(
       log(`Found Google Meet waiting room indicator - Bot is still in waiting room`);
       
       // Take screenshot when waiting room indicator found
-      await page.screenshot({ path: '/app/storage/screenshots/bot-checkpoint-4-waiting-room.png', fullPage: true });
-      log("📸 Screenshot taken: Bot confirmed in waiting room");
+      await checkpoint(page, "4-waiting-room");
       
       // --- Call awaiting admission callback to notify meeting-api that bot is waiting ---
       await reportWaitingRoom(page, botConfig);
@@ -658,8 +653,7 @@ export async function waitForGoogleMeetingAdmission(
     const finalAdmissionFound = await checkForGoogleAdmissionIndicators(page, botConfig.acceptRecordingNotice);
     const finalLobbyVisible = await checkForWaitingRoomIndicators(page);
     if (finalAdmissionFound && !finalLobbyVisible) {
-      await page.screenshot({ path: '/app/storage/screenshots/bot-checkpoint-2-admitted.png', fullPage: true });
-      log("📸 Screenshot taken: Bot confirmed admitted to meeting");
+      await checkpoint(page, "2-admitted");
       log("Successfully admitted to the Google Meet meeting");
       return true;
     }
@@ -672,8 +666,7 @@ export async function waitForGoogleMeetingAdmission(
 
     // Distinguish lobby-timeout from join-failure by checking waiting-room state
     const lobbyStillVisible = await checkForWaitingRoomIndicators(page);
-    await page.screenshot({ path: '/app/storage/screenshots/bot-checkpoint-3-no-indicators.png', fullPage: true });
-    log("📸 Screenshot taken: No meeting indicators found after timeout");
+    await checkpoint(page, "3-no-indicators");
     await throwIfRecordingNoticeUnanswered(page);
     if (lobbyStillVisible) {
       throw new AdmissionError("lobby_timeout", "Bot is still in the Google Meet waiting room after timeout — host did not admit");

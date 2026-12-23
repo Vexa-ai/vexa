@@ -39,7 +39,7 @@ import {
   type TurnSourceObservation,
 } from '@vexa/mixed-pipeline';
 import { TranscriptionClient, confidenceFilterFromEnv, type SttPressure, type TranscriptionResult } from '@vexa/transcribe-whisper';
-import { isMixedLanePlatform, isPerTrackLanePlatform, hintCutsTurnsFor, reconfirmSecFromEnv, sttBiasFromEnv, sttTimeoutMsFromEnv, type Invocation, type Platform } from './config.js';
+import { isMixedLanePlatform, isPerTrackLanePlatform, hintCutsTurnsFor, languageRecheckMsFromEnv, reconfirmSecFromEnv, sttBiasFromEnv, sttTimeoutMsFromEnv, type Invocation, type Platform } from './config.js';
 import type { TranscriptSegment } from './contracts.js';
 import { hotLaunch } from './hot-env.js';
 import type { Pipeline, TranscriptSink } from './ports.js';
@@ -307,6 +307,7 @@ function createGmeetBotPipeline(
     transcribe, sink: laneSink(sink, onError), config, onError, onsetGapMs, reconfirmSec,
     // A channel with an identity of its own was not named by the page's speaking indicator.
     ...(channelKey ? { channelKey, speakerSource: null } : {}),
+    languageRecheckMs: languageRecheckMsFromEnv(),
     // Under overload a reconfirmation waits; it must still end inside the stop budget.
     reconfirmHoldMs: Math.min(15_000, Math.max(1_000, stopBudgetMs - 10_000)),
     // The final pass ends inside the stop budget, so the terminal report goes out with what is left.
@@ -522,7 +523,7 @@ function createMixedBotPipeline(
 
 /** The live language setting a lane runs with, seeded from invocation.v1. */
 export function languageControlFrom(inv: Invocation): LanguageControl {
-  return createLanguageControl({ language: inv.language, allowedLanguages: inv.allowedLanguages });
+  return createLanguageControl({ language: inv.language, allowedLanguages: inv.allowedLanguages, task: inv.task });
 }
 
 /** Build the real STT transcribe closure from invocation.v1. The language is decided per call by
@@ -555,7 +556,7 @@ export function createTranscribe(
     ...sttBiasFromEnv(env, inv.transcriptionServiceOwner),
   });
   const transcribe: Transcribe & { sttPressure?: SttPressure } =
-    languageAwareTranscribe((pcm, language, prompt) => client.transcribe(pcm, language, prompt), control);
+    languageAwareTranscribe((pcm, language, prompt, task) => client.transcribe(pcm, language, prompt, task), control);
   // The client's shared gate (one per bot): the per-channel lane reads it so it never sends a
   // window again while the client is backing off from an overloaded STT.
   transcribe.sttPressure = client.pressure();

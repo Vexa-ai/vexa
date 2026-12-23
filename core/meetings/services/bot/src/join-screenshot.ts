@@ -1,7 +1,8 @@
 /**
  * The join-failure screenshot — the one picture of WHY a bot did not get in, moved off the pod.
  *
- * The join layer writes checkpoint screenshots to `/app/storage/screenshots/` inside the container.
+ * The join layer writes checkpoint screenshots to `/app/storage/screenshots/` inside the container
+ * (`VEXA_SCREENSHOT_DIR` names another folder).
  * Nothing uploaded them, so they died with the pod, and there was no
  * way to show the screen a production bot was refused on. This uploads ONE picture per
  * failed join attempt to meeting-api (`POST /internal/join-evidence/screenshot`), which stores it
@@ -18,8 +19,8 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Invocation } from './config.js';
 
-/** Where @vexa/join writes its checkpoint screenshots (join.ts, Dockerfile). */
-export const SCREENSHOT_DIR = '/app/storage/screenshots';
+/** Where @vexa/join writes its checkpoint screenshots (its shared/checkpoint.ts, Dockerfile). */
+export const SCREENSHOT_DIR = process.env.VEXA_SCREENSHOT_DIR || '/app/storage/screenshots';
 /** meeting-api refuses a larger picture (JOIN_SCREENSHOT_MAX_BYTES); skip it here instead of sending it. */
 export const MAX_SCREENSHOT_BYTES = 2 * 1024 * 1024;
 /** The whole step — capture + upload — waits at most this long before the terminal report goes out. */

@@ -33,6 +33,9 @@ export interface LaunchPersistentOptions {
    *  shared/ui-locale.ts), byte-identical to the --lang launch flag the caller
    *  passes in args. */
   locale?: string;
+  /** The caller handles SIGTERM/SIGINT/SIGHUP and closes the browser itself. Playwright otherwise closes
+   *  Chromium on the signal, before a bot has left its meeting. */
+  ownSignals?: boolean;
 }
 
 /**
@@ -55,6 +58,7 @@ export async function launchPersistentBrowser(
       env: browserEnv(),
       viewport: null,
       locale,
+      ...(opts.ownSignals ? { handleSIGTERM: false, handleSIGINT: false, handleSIGHUP: false } : {}),
     }));
   // Anti-detection the stealth plugin misses under playwright-extra. Measured live (with stealth
   // active) that the bot's browser still leaks the tells below; patch them on every frame/navigation.

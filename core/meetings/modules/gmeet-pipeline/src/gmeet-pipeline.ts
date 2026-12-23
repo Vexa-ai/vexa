@@ -33,6 +33,12 @@ export interface GmeetPipelineOptions {
    *  re-detecting per window — re-detection on a quiet stretch is where invented languages come from.
    *  The host decides whether a hint is honoured (auto mode). Default true. */
   pinLanguage?: boolean;
+  /** How often (ms) a pinned language is put to the test: one window of the speaker goes out without
+   *  the pin. A sure answer in another language is used as it is, and a second one from different audio
+   *  moves the pin; an unsure one is asked again with the pin, so a check costs at most one request
+   *  more. Without it a speaker who changes language, or the next person on a reused channel, stays
+   *  pinned to the first language. 0 or absent: a pin never moves. */
+  languageRecheckMs?: number;
   /** Where transcript.v1 segments + drafts land (consumer = collector/rendering). */
   sink: TranscriptSink;
   /** Named attribution source. Null omits browser provenance for native identities. */
@@ -155,8 +161,51 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
   // Each request carries its number back, so several requests for one speaker (a stalled one and the
   // window sent again beside it) are told apart and only the newest valid answer is used.
   // Per channel (successive turns share it): the pinned language, or the streak towards one.
-  const langs = new Map<string, { pinned?: string; last?: string; streak: number }>();
+  type ChannelLanguage = {
+    pinned?: string; last?: string; streak: number;
+    /** When the pin was set or last tested. */
+    checkedAt?: number;
+    /** Set while a sure answer spoke against the pin: requests go out without it until this settles. */
+    doubt?: { lang: string; key: string; samples: number };
+  };
+  const langs = new Map<string, ChannelLanguage>();
   const channelOf = (key: string) => key.replace(/#\d+$/, '').replace(/:\d+$/, '');
+  /** The pin a request carries: none while the pin is in doubt. */
+  const pinOf = (key: string): { language: string } | undefined => {
+    const st = langs.get(channelOf(key));
+    return st?.pinned && !st.doubt ? { language: st.pinned } : undefined;
+  };
+  const RECHECK_MS = Math.max(0, opts.languageRecheckMs ?? 0);
+  const RECHECK_MIN_SAMPLES = 16_000;      // under a second of audio is too little to detect from
+  const RECHECK_MIN_PROB = 0.8;
+  /** One live window through the STT, testing the pin when it is due. */
+  const transcribeWindow = async (key: string, pcm: Float32Array, prompt: string | undefined): Promise<TranscriptionResult> => {
+    const st = langs.get(channelOf(key));
+    const due = RECHECK_MS > 0 && !!st?.pinned && pcm.length >= RECHECK_MIN_SAMPLES
+      && (!!st.doubt || Date.now() - (st.checkedAt ?? 0) >= RECHECK_MS);
+    if (!st || !due) return opts.transcribe(pcm, prompt, pinOf(key));
+    st.checkedAt = Date.now();
+    const r = await opts.transcribe(pcm, prompt, undefined);
+    const lang = langOf(r?.language);
+    if (lang === st.pinned) { st.doubt = undefined; return r; }
+    const words = (r?.text || '').trim().split(/\s+/).filter(Boolean).length;
+    const prob = r?.language_probability || 1;   // absent or 0: this STT reports none
+    if (!lang || words < 3 || prob < RECHECK_MIN_PROB) {
+      st.doubt = undefined;
+      return opts.transcribe(pcm, prompt, { language: st.pinned! });
+    }
+    const seen = st.doubt;
+    if (seen?.lang !== lang) {
+      st.doubt = { lang, key, samples: pcm.length };
+    } else if (seen.key !== key || pcm.length < seen.samples) {
+      // Another turn, or a window whose front has moved on: not the same audio sent again.
+      log(`[gmeet-pipeline] language pin moved for ${channelOf(key)}: ${st.pinned} → ${lang}`);
+      st.pinned = lang; st.doubt = undefined;
+    } else {
+      seen.samples = pcm.length;
+    }
+    return r;
+  };
   const observeLanguage = (key: string, r: TranscriptionResult | undefined) => {
     if (opts.pinLanguage === false || !r) return;
     const lang = langOf(r.language);
@@ -166,14 +215,13 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
     if (st.pinned) return;
     st.streak = st.last === lang ? st.streak + 1 : 1;
     st.last = lang;
-    if (st.streak >= 2) { st.pinned = lang; log(`[gmeet-pipeline] language pinned for ${channelOf(key)}: ${lang}`); }
+    if (st.streak >= 2) { st.pinned = lang; st.checkedAt = Date.now(); log(`[gmeet-pipeline] language pinned for ${channelOf(key)}: ${lang}`); }
     langs.set(channelOf(key), st);
   };
   mgr.onSegmentReady = (speakerId, _name, audio, requestId) => {
     const p = (async () => {
       try {
-        const pinned = langs.get(channelOf(speakerId))?.pinned;
-        const r = await opts.transcribe(audio, mgr.getLastConfirmedText(speakerId) || undefined, pinned ? { language: pinned } : undefined);
+        const r = await transcribeWindow(speakerId, audio, mgr.getLastConfirmedText(speakerId) || undefined);
         observeLanguage(speakerId, r);
         const segs = r?.segments;
         mgr.handleTranscriptionResult(speakerId, (r?.text || '').trim(), segs?.[segs.length - 1]?.end, segs, langOf(r?.language), requestId);
@@ -228,9 +276,8 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
     if (sttPressure?.backingOff()) { promote(g, 'stt backing off'); return; }
     try {
       reconfirmCalls++;
-      const pinned = langs.get(channelOf(g.key))?.pinned;
       const prompt = lastReconfirmed.get(channelOf(g.key));
-      const r = await opts.transcribe(pcm, prompt || undefined, pinned ? { language: pinned } : undefined);
+      const r = await opts.transcribe(pcm, prompt || undefined, pinOf(g.key));
       if (g.settled) return;                    // abandoned while in flight: the drafts were confirmed
       const text = (r?.text ?? '').replace(/\s+/g, ' ').trim();
       if (!text || isHallucination(text, { voiced: true })) { promote(g, 'empty answer'); return; }

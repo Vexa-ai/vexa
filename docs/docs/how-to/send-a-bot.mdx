@@ -132,7 +132,8 @@ near-misses are refused with a `422` naming the field to use — a passcode we c
 passcode the bot would join without, and a `201` that means "joined nothing" costs more to debug
 than an error does.
 
-Optional: `language` (ISO code) and `task` (`transcribe` default, or `translate`). Language works in
+Optional: `language` (ISO code) and `task` (`transcribe` default, or `translate`, which
+writes the transcript in [English](/how-to/transcription-language#translate-into-english)). Language works in
 two modes:
 
 - **Auto (omit `language`)** — the STT unit detects the language of each transcription window
@@ -237,7 +238,8 @@ curl -X POST "$API_BASE/bots" \
 An explicit stop still leaves immediately. Removal by the meeting host finishes as `evicted`, and the
 four-hour active-phase cap remains a backstop. A participant who stays but says nothing for the entire
 silence window will also be left; increase the window when silent attendance is expected. Self-hosters can
-change the deployment fallback with `BOT_ALONE_SILENCE_WINDOW_MS`; an explicit per-meeting value wins.
+change the deployment fallback with `BOT_ALONE_SILENCE_WINDOW_MS`; an explicit per-meeting value wins. They can
+change the four-hour cap with `BOT_MAX_ACTIVE_MS`.
 
 ## Next
 

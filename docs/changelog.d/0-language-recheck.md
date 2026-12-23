@@ -1,0 +1,1 @@
+- **Follow a speaker who changes language (`BOT_LANGUAGE_RECHECK_SEC`).** With automatic detection on Google Meet and Zoom, the first language detected for a speaker stayed for the whole meeting. With this set, the bot tests it again every so many seconds and changes it when two separate stretches of speech agree. Off by default.

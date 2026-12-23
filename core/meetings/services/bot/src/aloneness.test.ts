@@ -690,6 +690,39 @@ console.log('deaf-lane guard — audio keeps arriving, no STT round-trip settles
   }
 }
 
+// A remote source the transport reports as sounding is presence of its own: Teams can name the people it
+// mixes while the captured PCM reads digital silence and no frame passes the page's gate.
+{
+  let repairs = 0;
+  const f = fixture(1_000, { onCaptureFault: () => repairs++ });
+  let fired = 0;
+  f.activity.ready();
+  f.source.onAlone(() => fired++);
+  for (let t = 0; t < 5_000; t += 500) {
+    f.clock.advance(500);
+    f.activity.observeStreamPresence?.(1);
+    f.activity.observeRemoteSource?.();
+    f.scheduler.tick();
+  }
+  check('speaking sources hold the bot past five silent windows', fired === 0);
+  check('the dead capture behind them is still reported and repaired once', repairs === 1
+    && f.logs.some((m) => m.includes('capture-fault suspected')), `${repairs} | ${f.logs.join(' | ')}`);
+  check('a source is not captured audio', f.activity.snapshot().firstRemoteAudioAt === undefined
+    && f.activity.snapshot().lastRemoteAudioAt === 0, JSON.stringify(f.activity.snapshot()));
+  f.clock.advance(999); f.scheduler.tick();
+  check('(still held inside the window)', fired === 0);
+  f.clock.advance(1); f.scheduler.tick();
+  check('one window after the last source sounds, the bot leaves', fired === 1);
+}
+{
+  const f = fixture();
+  let fired = 0;
+  f.activity.observeRemoteSource?.();
+  f.source.onAlone(() => fired++);
+  f.clock.advance(10_000); f.scheduler.tick();
+  check('a source heard before capture is ready does not make aloneness available', fired === 0 && !f.activity.snapshot().available);
+}
+
 console.log(failed
   ? `\n❌ aloneness: ${failed} failed`
   : '\n✅ aloneness (L2): scripted remote-audio timelines prove silence, reset, fail-closed, exactly-once, and timeout precedence.');

@@ -251,9 +251,10 @@ export class TranscriptionClient {
   /**
    * Transcribe a Float32Array audio buffer.
    * Converts to WAV, POSTs to transcription-service, returns parsed result.
-   * Retries on transient failures (503, network errors).
+   * Retries on transient failures (503, network errors). `task: 'translate'` asks the service to
+   * write English whatever is spoken; the result's `language` stays the one spoken.
    */
-  async transcribe(audioData: Float32Array, language?: string, prompt?: string): Promise<TranscriptionResult> {
+  async transcribe(audioData: Float32Array, language?: string, prompt?: string, task?: 'transcribe' | 'translate'): Promise<TranscriptionResult> {
     const audioSec = audioData.length / this.sampleRate;
     const requestId = ++this.requestSeq;
     let format = this.audioFormat;
@@ -275,7 +276,7 @@ export class TranscriptionClient {
         this.lastBodyBytes = body.length;
         const shape = `${format}/${this.responseFormat}`;
         if (!request || shape !== builtAs) {
-          request = this.buildRequest(body, language, prompt, format);
+          request = this.buildRequest(body, language, prompt, format, task);
           builtAs = shape;
         }
         // Every request waits its turn at the bot's shared gate: bounded in flight, held while the
@@ -415,7 +416,7 @@ export class TranscriptionClient {
   /** One request as every attempt puts it on the wire: the multipart body, and headers that carry its
    *  `Idempotency-Key` (a UUID; the hosted transcription API requires 1 to 255 characters). */
   private buildRequest(audioBody: Buffer, language: string | undefined, prompt: string | undefined,
-      format: 'flac' | 'wav'): SttRequest {
+      format: 'flac' | 'wav', task?: 'transcribe' | 'translate'): SttRequest {
     // Build multipart form data manually (no external dependency needed)
     const boundary = `----FormBoundary${Date.now().toString(36)}`;
 
@@ -450,6 +451,15 @@ export class TranscriptionClient {
         `--${boundary}\r\n` +
         `Content-Disposition: form-data; name="language"\r\n\r\n` +
         `${language}\r\n`
+      ));
+    }
+
+    // Task part, only when it is not the service's default, so a plain request is unchanged.
+    if (task === 'translate') {
+      parts.push(Buffer.from(
+        `--${boundary}\r\n` +
+        `Content-Disposition: form-data; name="task"\r\n\r\n` +
+        `${task}\r\n`
       ));
     }
 

@@ -66,9 +66,19 @@ export function buildZoomWebClientUrl(meetingUrl: string, opts: { passcode?: str
       return meetingUrl;
     }
 
-    // Already a web client URL — return as-is. The path decides: a query value that happens to
-    // contain "/wc/" must not send the bot to the original link.
-    if (url.pathname.includes('/wc/')) return meetingUrl;
+    // Already a web client URL. The path decides: a query value that happens to contain "/wc/" must
+    // not send the bot to the original link. A link copied from a browser's address bar carries that
+    // browser's session (fromPWA, _x_zm_rtaid, wpk), and Zoom answers those with its app launcher, which has no
+    // name field: on Zoom's own hosts only the meeting id and `pwd` are kept. Any other form stays as it is.
+    if (url.pathname.includes('/wc/')) {
+      const wcId = isZoomHost(url.hostname)
+        && url.pathname.match(/^\/wc\/(?:join\/)?(\d{9,11})(?:\/(?:join|start)?)?$/)?.[1];
+      if (!wcId) return meetingUrl;
+      const clean = new URL(`https://${zoomWebClientHost(url.hostname)}/wc/${wcId}/join`);
+      const wcPwd = url.searchParams.get('pwd');
+      if (wcPwd) clean.searchParams.set('pwd', wcPwd);
+      return clean.toString();
+    }
 
     // For Zoom's own hosts (hosts.ts: exact or a subdomain, NOT
     // zoom-lfx.platform.linuxfoundation.org) we rewrite to the web-client

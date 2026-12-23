@@ -5,7 +5,8 @@ Enter a Teams meeting (teams.microsoft.com / teams.live.com) and resolve admissi
 `auth-redirect.ts` (origin guard: a meetup-join bounced to the Microsoft sign-in host is a typed
 terminal, never an admission timeout), `prejoin-blocked.ts` (pre-join gate: a "Join now" button
 Teams keeps disabled, for example because it refused the display name, is a typed terminal, never
-a lobby wait).
+a lobby wait), `anonymous-refusal.ts` (a meeting that takes no anonymous guests: Teams says so only in
+the page console, and the admission wait ends as a typed denial).
 Imports host symbols from `../_host`, `playwright`, and Node builtins only.
 
 ## The pre-join gate (`prejoin-blocked.ts`, #1780)

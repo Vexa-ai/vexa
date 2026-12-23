@@ -53,6 +53,10 @@ curl -H "X-API-Key: $API_KEY" "$API_BASE/bots/status"
   [Bot participant name](/configuration#bot-participant-name). How the check works:
   [A name Teams refuses](/troubleshooting/completion-reasons#a-name-teams-refuses-teams_prejoin_blocked). Older bots reported this case as
   waiting in the lobby until `max_wait_for_admission` ran out.
+- **Teams meeting takes no anonymous guests (`teams_anonymous_join_refused`)**: the organizer requires
+  guests to verify by email code or sign in. Teams refuses the bot without asking the host, so nobody
+  can admit it. The run ends at once as `awaiting_admission_rejected`, attributed to the platform. Ask
+  the organizer to allow anonymous guests in the meeting options.
 - **Concurrency cap** — a user can run at most `max_concurrent_bots` bots at once (set when the user was
   created). Stop an existing bot or raise the cap.
 

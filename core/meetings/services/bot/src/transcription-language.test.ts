@@ -131,9 +131,14 @@ const quiet = () => { /* swallow the fallback log line in unit cases */ };
 
   const untouchedLogs = logs.length;
   handle({ action: 'reconfigure', task: 'translate' });
-  check('task-only act leaves the setting and says task is unsupported', logs.length === untouchedLogs && /task "translate" is not supported/.test(errors[errors.length - 1]), JSON.stringify(errors.slice(-1)));
+  check('a task alone changes the task and leaves the language', control.task() === 'translate' && logs.length === untouchedLogs + 1 && /transcribe → translate/.test(logs[logs.length - 1]) && summarize(control.get()) === before, JSON.stringify(logs.slice(-1)));
+  handle({ action: 'reconfigure', task: 'summarize' });
+  check('an unknown task is reported and changes nothing', control.task() === 'translate' && /task "summarize" is not supported/.test(errors[errors.length - 1]), JSON.stringify(errors.slice(-1)));
+  handle({ action: 'reconfigure', language: 'fr', task: 'transcribe' });
+  check('a refused act does not change the task either', control.task() === 'translate', control.task());
+  const beforeLeave = logs.length;
   handle({ action: 'leave' } as Act);
-  check('other acts are ignored', logs.length === untouchedLogs);
+  check('other acts are ignored', logs.length === beforeLeave);
 
   // in-flight calls finish with the setting they started with
   let release: () => void = () => {};
@@ -170,9 +175,12 @@ const quiet = () => { /* swallow the fallback log line in unit cases */ };
   };
   const realFetch = globalThis.fetch;
   const wireLanguages: Array<string | null> = [];
+  const wireTasks: Array<string | null> = [];
   (globalThis as any).fetch = async (_url: unknown, init: { body: Buffer }) => {
     const m = Buffer.from(init.body).toString('latin1').match(/name="language"\r\n\r\n([^\r]*)\r\n/);
     wireLanguages.push(m ? m[1] : null);
+    const t = Buffer.from(init.body).toString('latin1').match(/name="task"\r\n\r\n([^\r]*)\r\n/);
+    wireTasks.push(t ? t[1] : null);
     return new Response(JSON.stringify({ text: 'ok', language: m ? m[1] : 'en', duration: 0.1, segments: [] }), { status: 200 });
   };
   try {
@@ -202,6 +210,17 @@ const quiet = () => { /* swallow the fallback log line in unit cases */ };
     check('wire: invocation language, then the reconfigured one, then none',
       JSON.stringify(wireLanguages) === '["en","de",null]', JSON.stringify(wireLanguages));
     check('the orchestrator still sees every act', orchestratorSaw.length === 2);
+    fire({ action: 'reconfigure', task: 'translate' });
+    await sleep(5);
+    await laneTranscribe!(PCM);
+    fire({ action: 'reconfigure', task: 'transcribe' });
+    await sleep(5);
+    await laneTranscribe!(PCM);
+    check('wire: no task part unless translate is asked for, live both ways',
+      JSON.stringify(wireTasks) === '[null,null,null,"translate",null]', JSON.stringify(wireTasks));
+    await createTranscribe({ ...inv, task: 'translate' })(PCM);
+    check('wire: a bot started with task translate sends it from the first call', wireTasks[wireTasks.length - 1] === 'translate', JSON.stringify(wireTasks));
+    check('a bot started with an unknown task transcribes', languageControlFrom({ ...inv, task: 'summarize' }).task() === 'transcribe');
   } finally {
     (globalThis as any).fetch = realFetch;
   }

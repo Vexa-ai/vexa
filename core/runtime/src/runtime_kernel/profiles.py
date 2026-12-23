@@ -444,6 +444,7 @@ def default_registry() -> ProfileRegistry:
         key: os.environ[key]
         for key in (
             "BOT_ALONE_SILENCE_WINDOW_MS",
+            "BOT_MAX_ACTIVE_MS",
             "BOT_SPEAKER_MIN_AUDIO_SEC",
             "BOT_SPEAKER_SUBMIT_INTERVAL_SEC",
             "BOT_SPEAKER_CONFIRM_THRESHOLD",
@@ -456,6 +457,7 @@ def default_registry() -> ProfileRegistry:
             "BOT_TRANSCRIPT_RECONFIRM_SEC",
             "BOT_STT_HOTWORDS",
             "BOT_STT_PROMPT",
+            "BOT_LANGUAGE_RECHECK_SEC",
             # Google Meet knock policy (2 Nov 2026): Meet refuses a share of anonymous knocks at random;
             # how many knocks, the extra wait between them and the guest-state wipe are deployment
             # settings, so they change without a new bot image (core/meetings/modules/join refusal.ts).

@@ -227,6 +227,19 @@ for (const host of ['zoom.us.evil.example', 'evilzoom.us', 'evil-zoom.us', 'zoom
 // The debug harness takes the links the module takes: it names no Zoom domain of its own.
 const harness = readFileSync(join(__dirname, '../../scripts/debug-join.ts'), 'utf8');
 expect('scripts/debug-join.ts reads the one host list', String(/isZoomHost\(/.test(harness) && !/zoom(\.us|-x\.de)/.test(harness)), 'true');
+console.log('\n=== a web client link copied from the address bar ===');
+{
+  const stale = 'fromPWA=1&ref_from=launch&_x_zm_rtaid=TEST&_x_zm_rhtaid=1&zak=TEST';
+  expectUrl('session parameters are dropped, the passcode kept', `https://app.zoom.us/wc/${ID}/join?${stale}&pwd=abc.1`, `${JOIN}?pwd=abc.1`);
+  expectUrl('without a passcode', `https://app.zoom.us/wc/${ID}/join?${stale}`, JOIN);
+  expectUrl('on the government cloud it stays there', `https://www.zoomgov.com/wc/${ID}/join?${stale}&pwd=abc.1`, `https://www.zoomgov.com/wc/${ID}/join?pwd=abc.1`);
+  expectUrl('/wc/join/<id>', `https://us05web.zoom.us/wc/join/${ID}?${stale}`, JOIN);
+  expectUrl('a host start link joins as a participant', `https://app.zoom.us/wc/${ID}/start?${stale}`, JOIN);
+  for (const link of [`https://portal.example.com/wc/${ID}/join?x=1`, `https://zoom.us.example.com/wc/${ID}/join?x=1`,
+    'https://app.zoom.us/wc/home?x=1', `https://app.zoom.us/wc/${ID}/other?x=1`]) {
+    expectUrl(`left as it is: ${link}`, link, link);
+  }
+}
 
 console.log(`\n=== summary: ${passed} passed, ${failed} failed ===`);
 process.exit(failed > 0 ? 1 : 0);

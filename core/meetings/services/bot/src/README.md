@@ -41,8 +41,9 @@ The setting is `{language, allowedLanguages}` (`transcription-language.v1`); a c
 boot with `validation_error`. An `acts.v1` `reconfigure` replaces each field it carries — a present
 `language` sets it (`null` clears), a present `allowedLanguages` sets it (`[]` clears), an absent key
 keeps that field. The next STT call uses the new setting; calls in flight finish with the old one. A
-malformed act is refused with a `console.error` naming why and changes nothing. `task` is not
-supported (transcribe only): a non-`transcribe` task is reported and ignored. The mixed (Jitsi) lane
+malformed act is refused with a `console.error` naming why and changes nothing. `task: translate`,
+from the invocation or a `reconfigure`, asks the STT for English; an absent `task` keeps the running
+one, and an unknown one is reported and ignored. The mixed (Jitsi) lane
 reads the pinned language per turn for its segment stamp and language-probability gate.
 
 Log lines: `[bot] transcription language: <summary> (invocation)` at boot and

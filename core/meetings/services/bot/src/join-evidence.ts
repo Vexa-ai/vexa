@@ -162,6 +162,8 @@ const PLATFORM_POLICY_MARKERS = [
   // @vexa/join GoogleJoinRefusedError: Meet answered the knock with "You can't join this video call"
   // (CreateMeetingDevice 403). No request reached the host.
   'google_meet_join_refused',
+  // @vexa/join: the Teams meeting takes no anonymous guests. No request reached the host.
+  'teams_anonymous_join_refused',
 ];
 
 /** Markers that identify a meeting that does not admit a guest from a browser at all (@vexa/join

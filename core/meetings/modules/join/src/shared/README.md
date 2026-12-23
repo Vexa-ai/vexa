@@ -6,6 +6,9 @@ block). Imports host symbols from `../_host` and Node builtins only.
 
 `admission.ts` — `AdmissionError`, the typed admission outcome every platform throws.
 
+`checkpoint.ts` — the pictures the Google Meet join takes on its way in, written to
+`VEXA_SCREENSHOT_DIR` (default `/app/storage/screenshots`). A picture that fails never ends a join.
+
 `ui-locale.ts` — the English pin (`PINNED_UI_LOCALE = "en-US"`, used by `browser-args.ts` and
 Meet's `hl=`) and its check. `checkUiLocale` reads the meeting page's language after load
 (`<html lang>`, else an English landmark in the visible text) on every platform and logs a
