@@ -38,4 +38,6 @@ def test_the_entrypoint_makes_the_role_and_bucket_before_supervisord():
     bucket = text.index("storage_init.py --sessions-only")
     assert init < text.index('exec "$@"') and bucket < text.index('exec "$@"')
     assert 'VEXA_SESSIONS_S3_BUCKET="${VEXA_SESSIONS_S3_BUCKET:-vexa-sessions}"' in text
-    assert "COPY meetings/shared/deploy/storage/storage_init.py /app/storage-tools/storage_init.py" in (LITE / "Dockerfile.lite").read_text()
+    dockerfile = (LITE / "Dockerfile.lite").read_text()
+    for part in ("storage_init.py", "steps"):
+        assert f"COPY meetings/shared/deploy/storage/{part} /app/storage-tools/{part}\n" in dockerfile
