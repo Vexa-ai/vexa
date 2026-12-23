@@ -1,4 +1,4 @@
-# deploy/aws-cli — the AWS CLI in the images that run a bot
+# aws-cli — the AWS CLI in the images that run a bot
 
 A signed-in bot restores its stored browser session with `aws s3`. The bot image
 (`meetings/bot/Dockerfile`) and the Lite image (`meetings/shared/deploy/lite/Dockerfile.lite`) both run
