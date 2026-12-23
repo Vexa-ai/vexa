@@ -15,9 +15,17 @@ from .models import (
     ServiceAuthorityRequest,
     parse_time,
 )
-from .ports import ServiceAuthority, ServiceAuthorityUnavailable
+from .ports import (
+    ServiceAuthority,
+    ServiceAuthorityUnavailable,
+    ServiceAuthorityUnreachable,
+)
 
 logger = logging.getLogger(__name__)
+
+#: This many meetings in a row without an answer mean the authority is down, not that something is
+#: wrong with one of them: the rest of the tick asks no more.
+UNREACHABLE_IN_A_ROW = 3
 
 
 @dataclass(frozen=True)
@@ -89,6 +97,13 @@ def _stop_pending(metadata: dict[str, Any]) -> bool:
     )
 
 
+def _asking_order(rows: list[dict[str, Any]], observed_at: datetime) -> list[dict[str, Any]]:
+    """The rows in an order that differs from tick to tick, so meetings that never get an answer
+    cannot keep the same others from being asked."""
+    salt = observed_at.isoformat()
+    return sorted(rows, key=lambda row: hashlib.sha256(f"{salt}:{row.get('id')}".encode()).digest())
+
+
 def _pending_minutes(
     debt: dict[str, dict[str, Any]],
     last_boundary: datetime,
@@ -154,15 +169,17 @@ async def run_service_authority_sweep(
     before the teardown therefore leaves a visible pending intent that the next
     sweep resumes; a confirmed teardown is never invoked again.
 
-    When the authority is unavailable, an admitted session is stopped, unless
-    the operator set ``continuation_on_unavailable: continue``.  Then the bot
-    keeps running, the minute is booked as debt
+    When no trustworthy decision can be had, an admitted session is stopped.
+    With ``continuation_on_unavailable: continue`` that still holds for an
+    answer that cannot be trusted, but while the authority is unreachable
+    (``ServiceAuthorityUnreachable``) the bot keeps running, the minute is booked as debt
     (``record_service_authority_debt``) and no decision is recorded, so
     ``last_boundary_at`` stays put and the same boundary, with the same
     ``request_id``, is asked again on every later tick until the authority
-    answers.  Once one call fails in such a tick, no further authority call is
-    made in it: the outage costs one timeout per sweep, not one per due minute
-    per live meeting.  New admissions fail closed in the router (503) either way.
+    answers.  A meeting left without an answer is not asked about again in that
+    tick, and after ``UNREACHABLE_IN_A_ROW`` such meetings no other is either:
+    an outage costs a few timeouts per sweep, not one per due minute per live
+    meeting, and one meeting that never gets an answer holds up no other.  New admissions fail closed in the router (503) either way.
 
     Debt outlives the session: a row stopped by a catch-up deny, or ended
     during the outage, is still listed (``list_service_authority_debt_sessions``)
@@ -180,8 +197,8 @@ async def run_service_authority_sweep(
     faults = 0
     debt_settled = 0
     debt_open = False
-    # Per-tick circuit: set on the first ServiceAuthorityUnavailable.
-    outage = False
+    # Per-tick circuit: meetings in a row the authority was unreachable for.
+    unreachable = 0
 
     sessions = await repo.list_service_authority_sessions()
     live_ids = {row.get("id") for row in sessions}
@@ -191,7 +208,10 @@ async def run_service_authority_sweep(
         for row in await repo.list_service_authority_debt_sessions()
         if row.get("id") not in live_ids
     ]
-    for row, live in [(r, True) for r in sessions] + [(r, False) for r in indebted]:
+    for row, live in (
+        [(r, True) for r in _asking_order(sessions, observed_at)]
+        + [(r, False) for r in _asking_order(indebted, observed_at)]
+    ):
         metadata = (
             row.get("data", {}).get("service_authority")
             if isinstance(row.get("data"), dict)
@@ -236,6 +256,7 @@ async def run_service_authority_sweep(
             faults += 1
             debt_open = True
             continue
+        unanswered = False
         for boundary in pending:
             service_identity = metadata.get("service_identity")
             provider = metadata.get("transcription_provider")
@@ -256,16 +277,19 @@ async def run_service_authority_sweep(
                 debt_entry=debt.get(boundary_key),
             )
             decision = None
-            if not outage:
+            if not unanswered and unreachable < UNREACHABLE_IN_A_ROW:
                 try:
                     decision = await authority.decide(request)
-                except ServiceAuthorityUnavailable:
-                    # One fault per tick for the outage, not one per minute.
+                    unreachable = 0
+                except ServiceAuthorityUnavailable as exc:
+                    # One fault per meeting and tick, not one per minute.
                     faults += 1
-                    if authority.continue_when_unavailable or not live:
-                        outage = True
-                    else:
+                    reached = not isinstance(exc, ServiceAuthorityUnreachable)
+                    if live and (reached or not authority.continue_when_unavailable):
                         decision = _unavailable_decision(request, observed_at)
+                    else:
+                        unanswered = True
+                        unreachable = 0 if reached else unreachable + 1
             if decision is None:
                 if not live:
                     # Its minutes are already booked; nothing new this tick.

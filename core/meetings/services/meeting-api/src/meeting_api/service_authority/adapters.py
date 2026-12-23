@@ -19,7 +19,7 @@ from .models import (
     ServiceAuthorityDecision,
     ServiceAuthorityRequest,
 )
-from .ports import ServiceAuthorityUnavailable
+from .ports import ServiceAuthorityUnavailable, ServiceAuthorityUnreachable
 
 
 def _safe_url(value: str) -> str:
@@ -185,6 +185,10 @@ class HttpServiceAuthority:
                     headers=headers,
                     timeout=self.config.timeout_seconds,
                 )
+            if response.status_code >= 500:
+                raise ServiceAuthorityUnreachable(
+                    f"authority returned HTTP {response.status_code}"
+                )
             if response.status_code < 200 or response.status_code >= 300:
                 raise ValueError(
                     f"authority returned HTTP {response.status_code}"
@@ -199,9 +203,13 @@ class HttpServiceAuthority:
             return decision
         except ServiceAuthorityUnavailable:
             raise
-        except Exception as exc:
+        except httpx.TransportError as exc:      # no connection, a broken one, or a timeout
+            raise ServiceAuthorityUnreachable(
+                "configured service authority is unreachable"
+            ) from exc
+        except Exception as exc:                 # a refusal of the call, or an answer not to be trusted
             raise ServiceAuthorityUnavailable(
-                "configured service authority is unavailable"
+                "configured service authority gave no trustworthy decision"
             ) from exc
 
 

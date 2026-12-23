@@ -9,7 +9,7 @@ from datetime import timedelta
 import pytest
 
 from meeting_api.bot_spawn.fakes import FakeRuntimeClient
-from meeting_api.service_authority import ServiceAuthorityUnavailable, run_service_authority_sweep
+from meeting_api.service_authority import ServiceAuthorityUnreachable, run_service_authority_sweep
 from test_room_history_postgres import _EVENT_TIME
 from test_service_authority import ADMITTED_AT, RecordingAuthority, _decision
 
@@ -54,7 +54,7 @@ def test_debt_minutes_survive_the_meeting_and_are_settled_once(ended, answer, st
                 return m.status, m.data
 
         repo, runtime = SqlAlchemyMeetingRepo(sf), FakeRuntimeClient()
-        authority = RecordingAuthority(continuation=ServiceAuthorityUnavailable("down"),
+        authority = RecordingAuthority(continuation=ServiceAuthorityUnreachable("down"),
                                        continue_when_unavailable=True)
 
         async def sweep(minute):

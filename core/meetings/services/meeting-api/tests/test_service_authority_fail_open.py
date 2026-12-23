@@ -1,20 +1,24 @@
 """With ``continuation_on_unavailable: continue`` an authority outage never cuts an admitted bot (#1923).
 
-Debt minutes are booked without moving the boundary, the outage costs one
-authority call per tick, recovery settles each debt minute exactly once, a
+Only an authority that cannot be reached counts as an outage; an answer that cannot be trusted stops
+the bot. Debt minutes are booked without moving the boundary, an outage costs a few calls per tick,
+one meeting that never gets an answer holds up no other, recovery settles each debt minute exactly once, a
 catch-up deny still stops the bot, and the debt of a meeting that stopped or
 ended first is still replayed (never over a pending stop).
 """
 from __future__ import annotations
 
 import json
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
+import httpx
 import pytest
 
 from meeting_api.bot_spawn.ports import WorkloadUnknown
 from meeting_api.service_authority import (
-    ServiceAuthorityUnavailable,
+    HttpServiceAuthority,
+    ServiceAuthorityConfig,
+    ServiceAuthorityUnreachable,
     build_service_authority_from_env,
     run_service_authority_sweep,
 )
@@ -37,11 +41,11 @@ def _continue_requests(authority):
 
 
 @pytest.mark.asyncio
-async def test_outage_costs_one_authority_call_per_tick() -> None:
+async def test_outage_costs_one_authority_call_per_meeting_and_tick() -> None:
     # Two live meetings, three due minutes each, authority down: the
-    # sweep asks once, trips the per-tick circuit, and books the rest as debt.
+    # sweep asks once about each and books every minute as debt.
     authority = RecordingAuthority(
-        continuation=ServiceAuthorityUnavailable("fixture outage"),
+        continuation=ServiceAuthorityUnreachable("fixture outage"),
         continue_when_unavailable=True,
     )
     repo, runtime, first = await _active(authority)
@@ -58,7 +62,7 @@ async def test_outage_costs_one_authority_call_per_tick() -> None:
         repo, runtime, authority, now=_minute(3) + timedelta(seconds=1),
     )
 
-    assert len(_continue_requests(authority)) == 1
+    assert len(_continue_requests(authority)) == 2
     assert observed.decisions == 0
     assert observed.debt_open is True
     for row in (first, second):
@@ -70,11 +74,11 @@ async def test_outage_costs_one_authority_call_per_tick() -> None:
         assert row["status"] == "active"
     assert runtime.deleted == []
 
-    # The next tick, still down, asks once more and books only the new minute.
+    # The next tick, still down, asks once more about each and books only the new minute.
     again = await run_service_authority_sweep(
         repo, runtime, authority, now=_minute(4) + timedelta(seconds=1),
     )
-    assert len(_continue_requests(authority)) == 2
+    assert len(_continue_requests(authority)) == 4
     assert again.decisions == 0
     assert len(first["data"]["service_authority"]["debt_boundaries"]) == 4
 
@@ -85,7 +89,7 @@ async def test_recovery_settles_each_debt_minute_once() -> None:
     # replays b1..b3 with the same request_ids and the stored concurrency,
     # each debt entry is settled exactly once, and the boundary catches up.
     authority = RecordingAuthority(
-        continuation=ServiceAuthorityUnavailable("fixture outage"),
+        continuation=ServiceAuthorityUnreachable("fixture outage"),
         continue_when_unavailable=True,
     )
     repo, runtime, row = await _active(authority)
@@ -163,7 +167,7 @@ async def test_catch_up_deny_after_outage_stops_live_bot() -> None:
     # so b3 is still replayed and settled on the next tick, without a second
     # teardown.
     authority = ScriptedAuthority(
-        {}, continuation=ServiceAuthorityUnavailable("fixture outage"),
+        {}, continuation=ServiceAuthorityUnreachable("fixture outage"),
         continue_when_unavailable=True,
     )
     repo, runtime, row = await _active(authority)
@@ -253,7 +257,7 @@ async def test_meeting_ended_during_outage_still_settles_debt() -> None:
     # and settled, although the row is no longer live; a deny on such a minute
     # settles it without a stop, since there is nothing left to tear down.
     authority = RecordingAuthority(
-        continuation=ServiceAuthorityUnavailable("fixture outage"),
+        continuation=ServiceAuthorityUnreachable("fixture outage"),
         continue_when_unavailable=True,
     )
     repo, runtime, row = await _active(authority)
@@ -306,7 +310,7 @@ async def test_pending_stop_outranks_debt_replay() -> None:
     # its stop intent on the row. The later debt minute is not replayed until
     # the teardown confirms, so an allow can never overwrite the pending stop.
     authority = ScriptedAuthority(
-        {}, continuation=ServiceAuthorityUnavailable("fixture outage"),
+        {}, continuation=ServiceAuthorityUnreachable("fixture outage"),
         continue_when_unavailable=True,
     )
     repo, runtime, row = await _active(authority)
@@ -369,7 +373,7 @@ async def test_pending_stop_outranks_debt_replay() -> None:
 @pytest.mark.asyncio
 async def test_debt_already_booked_is_settled_after_the_setting_is_off_again() -> None:
     authority = RecordingAuthority(
-        continuation=ServiceAuthorityUnavailable("fixture outage"),
+        continuation=ServiceAuthorityUnreachable("fixture outage"),
         continue_when_unavailable=True,
     )
     repo, runtime, row = await _active(authority)
@@ -404,3 +408,115 @@ def test_any_other_value_refuses_to_start() -> None:
                 {"url": "http://billing/authority", "continuation_on_unavailable": "maybe"}),
             "VEXA_SERVICE_AUTHORITY_SECRET": "fixture-secret",
         })
+
+
+# --- through the HTTP adapter ---------------------------------------------------------------------
+
+def _answer(body: dict, **changes) -> httpx.Response:
+    return httpx.Response(200, json={
+        "authority_version": "service-authority.v1", "decision_id": f"d-{body['request_id']}",
+        "request_id": body["request_id"], "service_identity": body["service_identity"],
+        "allow": True, "reason": "allowed", "decided_at": datetime.now(UTC).isoformat(),
+        "stop_scope": None, **changes})
+
+
+def _raise(exc_type):
+    def answer(request, _body):
+        raise exc_type("fixture", request=request)
+    return answer
+
+
+async def _meetings(count: int, answer):
+    """``count`` running meetings and an authority whose HTTP answers come from ``answer``."""
+    asked: list[str] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(await request.aread())
+        if body["action"] == "admit":
+            return _answer(body)
+        asked.append(body["service_identity"])
+        return answer(request, body)
+
+    authority = HttpServiceAuthority(ServiceAuthorityConfig(
+        url="http://billing/authority", secret="fixture-secret", timeout_seconds=2,
+        response_max_age_seconds=30, mode="enforce", continuation_on_unavailable="continue",
+    ), client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    repo, runtime, first = await _active(authority)
+    rows = [first]
+    for n in range(1, count):
+        _r, _rt, made = await _spawn(authority, repo=repo, runtime=runtime, native_meeting_id=f"fixture-{n}")
+        row = repo._meetings[made["id"]]
+        row["status"] = "active"
+        row["data"]["status_transition"] = list(first["data"]["status_transition"])
+        rows.append(row)
+    return repo, runtime, authority, rows, asked
+
+
+def _identity(row) -> str:
+    return row["data"]["service_authority"]["service_identity"]
+
+
+@pytest.mark.parametrize("answer", [
+    _raise(httpx.ConnectError), _raise(httpx.ReadTimeout), _raise(httpx.RemoteProtocolError),
+    lambda _r, _b: httpx.Response(500), lambda _r, _b: httpx.Response(503, text="down"),
+], ids=["no connection", "timeout", "broken connection", "500", "503"])
+@pytest.mark.asyncio
+async def test_a_bot_stays_while_the_authority_cannot_be_reached(answer) -> None:
+    repo, runtime, authority, (row,), _asked = await _meetings(1, answer)
+    seen = await run_service_authority_sweep(repo, runtime, authority, now=_minute(2) + timedelta(seconds=1))
+    assert row["status"] == "active" and runtime.deleted == []
+    assert (seen.decisions, seen.faults, seen.debt_open) == (0, 1, True)
+
+
+@pytest.mark.parametrize("answer", [
+    lambda _r, _b: httpx.Response(401), lambda _r, _b: httpx.Response(404),
+    lambda _r, _b: httpx.Response(429), lambda _r, _b: httpx.Response(302, headers={"location": "/x"}),
+    lambda _r, _b: httpx.Response(200, text="<html>"), lambda _r, _b: httpx.Response(200, json={"allow": True}),
+    lambda _r, b: _answer(b, request_id="another"), lambda _r, b: _answer(b, service_identity="another"),
+    lambda _r, b: _answer(b, decided_at=(datetime.now(UTC) - timedelta(minutes=5)).isoformat()),
+], ids=["401", "404", "429", "302", "not json", "incomplete", "other request", "other meeting", "stale"])
+@pytest.mark.asyncio
+async def test_an_answer_that_cannot_be_trusted_stops_the_bot(answer) -> None:
+    repo, runtime, authority, (row,), _asked = await _meetings(1, answer)
+    await run_service_authority_sweep(repo, runtime, authority, now=_minute(1) + timedelta(seconds=1))
+    kept = row["data"]["service_authority"]
+    assert row["status"] == "stopping" and runtime.deleted == [row["bot_container_id"]]
+    assert kept["reason"] == "service_authority_unavailable" and not kept.get("debt_boundaries")
+
+
+@pytest.mark.parametrize("failing", [1, 4])
+@pytest.mark.asyncio
+async def test_meetings_that_never_get_an_answer_do_not_keep_a_denied_one_running(failing) -> None:
+    fails: set[str] = set()
+
+    def answer(_request, body):
+        if body["service_identity"] in fails:
+            return httpx.Response(500)
+        return _answer(body, allow=False, reason="no_credit", stop_scope="billable_service")
+
+    repo, runtime, authority, rows, asked = await _meetings(failing + 1, answer)
+    fails.update(_identity(row) for row in rows[:failing])
+    denied = rows[-1]
+    for minute in range(1, 31):
+        await run_service_authority_sweep(
+            repo, runtime, authority, now=_minute(minute) + timedelta(seconds=1))
+        if denied["status"] != "active":
+            break
+    # Up to three failures are asked about in one tick, so with one the denial is immediate.
+    assert denied["status"] == "stopping" and runtime.deleted == [denied["bot_container_id"]]
+    assert failing > 1 or minute == 1
+    assert all(row["status"] == "active" for row in rows[:failing])
+
+
+@pytest.mark.asyncio
+async def test_a_full_outage_asks_about_a_few_meetings_and_not_always_the_same() -> None:
+    repo, runtime, authority, rows, asked = await _meetings(8, _raise(httpx.ConnectTimeout))
+    seen: set[str] = set()
+    for minute in range(1, 21):
+        asked.clear()
+        await run_service_authority_sweep(
+            repo, runtime, authority, now=_minute(minute) + timedelta(seconds=1))
+        assert len(asked) == 3
+        seen.update(asked)
+    assert seen == {_identity(row) for row in rows}
+    assert all(len(row["data"]["service_authority"]["debt_boundaries"]) == 20 for row in rows)

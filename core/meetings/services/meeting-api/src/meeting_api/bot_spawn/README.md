@@ -95,10 +95,10 @@ runtime teardown and converges after restart; repeated sweeps never apply the sa
 Observe-only sessions are never later reinterpreted as enforced sessions.
 
 No config means explicit stock OSS allow-all. Once configured, malformed, stale, or cross-bound
-decisions fail closed. An unavailable authority also fails closed at admission (503) and stops an
-admitted bot, unless `continuation_on_unavailable` is `"continue"`: then the bot stays, and the
-minute is booked as debt and replayed once on recovery, also when the meeting has stopped or ended
-by then (`list_service_authority_debt_sessions`; an enforced deny moves only a live row to
+decisions fail closed, and so does any answer that is not 2xx or 5xx. An unreachable authority (no
+connection, a timeout, a 5xx) also fails closed at admission (503) and stops an admitted bot, unless
+`continuation_on_unavailable` is `"continue"`: then the bot stays, and the minute is booked as debt
+and replayed once on recovery, also when the meeting has stopped or ended by then (`list_service_authority_debt_sessions`; an enforced deny moves only a live row to
 `stopping`). See [`../service_authority/README.md`](../service_authority/README.md). `mode=observe`
 records the authority response but cannot satisfy a hosted hard-spend-cap claim.
 

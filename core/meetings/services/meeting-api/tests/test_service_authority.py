@@ -28,6 +28,7 @@ from meeting_api.service_authority import (
     ServiceAuthorityDenied,
     ServiceAuthorityRequest,
     ServiceAuthorityUnavailable,
+    ServiceAuthorityUnreachable,
     build_service_authority_from_env,
     run_service_authority_sweep,
 )
@@ -587,7 +588,7 @@ async def test_active_boundary_unavailable_fails_open_and_records_debt(
     # the bot keeps running — in enforce AND observe mode.
     authority = RecordingAuthority(
         mode=mode,
-        continuation=ServiceAuthorityUnavailable("fixture outage"),
+        continuation=ServiceAuthorityUnreachable("fixture outage"),
         continue_when_unavailable=True,
     )
     repo, runtime, row = await _active(authority)
