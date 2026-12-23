@@ -723,6 +723,48 @@ NOBOTS_NP="$(awk '/Source: vexa\/templates\/networkpolicy-credential-broker.yaml
 if ! grep -qE 'VEXA_BOT_ACCOUNTS_|VEXA_CONNECTIONS_BOTS_KEY_FILE|bots.key, path' <<< "$NOBOTS" \
    && ! grep -q 'component: meeting-api' <<< "$NOBOTS_NP"; then echo "  OK: botAccounts=false renders no bots role"
 else echo "  FAIL: botAccounts=false still wires the bots role"; fail=1; fi
+# A NetworkPolicy rule whose `from` or `to` is empty or absent admits every address. Every rule the
+# chart renders names its peers, but the front doors' own ports, for each way a peer list can end up
+# empty: bot accounts off, no external flows engine, an engine with no peers named.
+peers_check() { python3 -c '
+import sys, yaml
+want = sys.argv[1]
+open_doors = {("vexa-vexa-gateway-ingress", 8000), ("vexa-vexa-dashboard-ingress", 3000)}
+bad, seen, broker = [], 0, None
+for d in yaml.safe_load_all(sys.stdin):
+    if not d or d.get("kind") != "NetworkPolicy": continue
+    name, spec = d["metadata"]["name"], d["spec"]; seen += 1
+    if name == "vexa-vexa-credential-broker": broker = spec
+    for rule in spec.get("ingress") or []:
+        ports = [p.get("port") for p in rule.get("ports") or []]
+        if not rule.get("from") and not ("from" not in rule and len(ports) == 1 and (name, ports[0]) in open_doors):
+            bad.append((name, "ingress", ports))
+    for rule in spec.get("egress") or []:
+        if not rule.get("to"): bad.append((name, "egress", rule.get("ports")))
+who = sorted({(p["podSelector"]["matchLabels"].get("app.kubernetes.io/component") or p["podSelector"]["matchLabels"].get("app"))
+              for r in (broker or {}).get("ingress") or [] for p in r.get("from") or []})
+ok = not bad and seen and broker is not None and broker.get("policyTypes") == ["Ingress"] and ",".join(who) == want
+if not ok: print(seen, bad, who)
+sys.exit(0 if ok else 1)
+' "$1"; }
+np_case() {  # np_case <label> <the broker's admitted components, sorted> <helm args...>
+  local label="$1" want="$2"; shift 2
+  if helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set dashboard.enabled=true --set pgbouncer.enabled=true "$@" | peers_check "$want"; then
+    echo "  OK: every NetworkPolicy rule names its peers — $label"
+  else echo "  FAIL: a NetworkPolicy rule is open or the broker admits the wrong Pods — $label"; fail=1; fi
+}
+NP_URL=(--set flows.apiUrl="$FLOWS_URL" --set flows.existingSecret=flows-key)
+NP_PEERS=(--set "networkPolicy.flows.peers[0].podSelector.matchLabels.app=flows")
+for bots in true false; do
+  B=(--set credentialBroker.botAccounts=$bots); M=""; [ "$bots" = true ] && M="meeting-api"
+  np_case "botAccounts=$bots, no flows engine" "$M" "${B[@]}"
+  np_case "botAccounts=$bots, peers named without flows.apiUrl" "$M" "${B[@]}" "${NP_PEERS[@]}"
+  np_case "botAccounts=$bots, flows.apiUrl without peers" "$M" "${B[@]}" "${NP_URL[@]}"
+  np_case "botAccounts=$bots, flows.apiUrl and its peers" "flows${M:+,$M}" "${B[@]}" "${NP_URL[@]}" "${NP_PEERS[@]}"
+done
+if printf 'kind: NetworkPolicy\nmetadata: {name: vexa-vexa-credential-broker}\nspec: {policyTypes: [Ingress], ingress: [{from: null, ports: [{port: http}]}]}\n' | peers_check "" >/dev/null; then
+  echo "  FAIL: (control) an empty from must be caught"; fail=1
+else echo "  OK: (control) an empty from is caught"; fi
 OAUTH="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set credentialBroker.productRedirect=https://app.example.test/api/auth/callback/google \
   --set credentialBroker.google.clientId=x.apps.googleusercontent.com --set credentialBroker.google.clientSecret=s)"
 if grep -q 'value: "https://app.example.test/api/auth/callback/google"' <<< "$OAUTH" \
@@ -1083,7 +1125,8 @@ for d in docs:
         if c["name"] == "runtime":
             j = json.loads(env["RUNTIME_K8S_EXTRA_CA"])
             assert j["key"] == "root.pem" and j["awsCaBundle"] == (mode != "s3ca"), j
-assert seen >= 10, seen
+want = {"admin-api", "meeting-api", "gateway", "runtime", "mcp", "credential-broker", "dashboard", "migrations"}
+assert want <= names, ("missing", want - names)
 print("ok", seen, " ".join(sorted(names)))
 ' "$1"; }
 X_OFF="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${XCA_FULL[@]}")"
@@ -1325,7 +1368,7 @@ for d in yaml.safe_load_all(sys.stdin):
             if peers: bad.append(d["metadata"]["name"])
         elif not peers or ns != [want_ns] or ports != want_ports or any("ipBlock" in p for p in peers):
             bad.append(d["metadata"]["name"])
-if bad or n < 3: print(n, bad); sys.exit(1)
+if bad or n != 2: print(n, bad); sys.exit(1)      # control-plane-egress and bot-egress
 ' "$1" "$2"; }
 tb "N4: every DNS egress rule (control plane, bots) goes to kube-dns in kube-system on 53 only" \
   'helm template vexa "$CHART" -n vexa "${ALL_ON[@]}" | dns_check kube-system 53'
@@ -1379,7 +1422,7 @@ SL="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set ful
   --set livekit.enabled=true --set livekit.url=wss://calls.example --set dashboard.enabled=true \
   --set migrations.enabled=true --set migrations.image.repository=vexaai/vexa-admin-api)"
 tb "no Pod template takes service-link env (enableServiceLinks: false on every workload)" \
-  'python3 -c "import sys,yaml; w=[d for d in yaml.safe_load_all(sys.stdin) if d and d[\"kind\"] in (\"Deployment\",\"StatefulSet\",\"DaemonSet\",\"Job\")]; bad=[d[\"metadata\"][\"name\"] for d in w if d[\"spec\"][\"template\"][\"spec\"].get(\"enableServiceLinks\") is not False]; print(len(w), bad); sys.exit(1 if bad or len(w) < 15 else 0)" <<< "$SL" >/dev/null'
+  'python3 -c "import sys,yaml; w=[d for d in yaml.safe_load_all(sys.stdin) if d and d[\"kind\"] in (\"Deployment\",\"StatefulSet\",\"DaemonSet\",\"Job\")]; bad=[d[\"metadata\"][\"name\"] for d in w if d[\"spec\"][\"template\"][\"spec\"].get(\"enableServiceLinks\") is not False]; want={\"vexa-\"+c for c in \"admin-api meeting-api gateway runtime mcp credential-broker dashboard redis livekit postgres\".split()}; names={d[\"metadata\"][\"name\"] for d in w}; lost=sorted(want-names); jobs=[d for d in w if d[\"kind\"]==\"Job\"]; print(len(w), bad, lost); sys.exit(1 if bad or lost or not jobs else 0)" <<< "$SL" >/dev/null'
 # A changed operator value in a chart-rendered Secret rolls the Pods that read it (checksum/* on the
 # pod template), and a render with the same values rolls nothing — generated secrets are random in
 # every `helm template`, so they are never hashed.
@@ -1410,7 +1453,7 @@ tb "a changed secrets.transcriptionServiceToken rolls meeting-api and the dashbo
 tb "a changed secrets.redisPassword rolls redis and its clients, and not livekit" \
   'python3 -c "$CK_PY" moved "$ckf/A.yaml" "$ckf/REDIS.yaml" vexa-vexa-redis,vexa-vexa-meeting-api vexa-vexa-livekit >/dev/null'
 tb "every Deployment that reads the chart Secret carries checksum/secrets" \
-  'python3 -c "import sys,yaml; ds=[d for d in yaml.safe_load_all(open(sys.argv[1])) if d and d[\"kind\"]==\"Deployment\"]; uses=[d for d in ds if \"name: vexa-vexa-secrets\" in yaml.safe_dump(d[\"spec\"][\"template\"][\"spec\"])]; bad=[d[\"metadata\"][\"name\"] for d in uses if \"checksum/secrets\" not in (d[\"spec\"][\"template\"][\"metadata\"].get(\"annotations\") or {})]; print(len(uses), bad); sys.exit(1 if bad or len(uses) < 10 else 0)" "$ckf/A.yaml" >/dev/null'
+  'python3 -c "import sys,yaml; ds=[d for d in yaml.safe_load_all(open(sys.argv[1])) if d and d[\"kind\"]==\"Deployment\"]; uses=[d for d in ds if \"name: vexa-vexa-secrets\" in yaml.safe_dump(d[\"spec\"][\"template\"][\"spec\"])]; bad=[d[\"metadata\"][\"name\"] for d in uses if \"checksum/secrets\" not in (d[\"spec\"][\"template\"][\"metadata\"].get(\"annotations\") or {})]; names=sorted(d[\"metadata\"][\"name\"][10:] for d in uses); print(names, bad); sys.exit(1 if bad or names!=\"admin-api dashboard gateway livekit meeting-api redis runtime\".split() else 0)" "$ckf/A.yaml" >/dev/null'
 # The subject-ticket keys are files their holders read once at start: a pinned
 # subjectTickets.<issuer>.signingKey that changes rolls that producer and the gateway, and no other producer.
 if command -v openssl >/dev/null 2>&1; then
