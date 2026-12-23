@@ -268,7 +268,11 @@ If you use your own database, take a snapshot of it instead.
 
 ## Upgrade
 
-`v1.0.0` below is the release tag.
+Name the release tag first, in the shell you will use. The commands on this page read it:
+
+```bash
+TAG=v1.0.0
+```
 
 ### Docker Compose
 
@@ -277,10 +281,10 @@ The Compose folder moved from `deploy/compose` to `meetings/shared/deploy/compos
 ```bash
 docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml down          # never add -v: it deletes your data
 cp deploy/compose/.env /tmp/vexa.env
-git fetch --tags && git checkout v1.0.0
+git fetch --tags && git checkout "$TAG"
 mv /tmp/vexa.env meetings/shared/deploy/compose/.env
 mv deploy/transcription/.env meetings/transcription/deploy/.env                # only if you run the bundled transcription
-sed -i.bak 's/^IMAGE_TAG=.*/IMAGE_TAG=v1.0.0/' meetings/shared/deploy/compose/.env
+sed -i.bak "s/^IMAGE_TAG=.*/IMAGE_TAG=$TAG/" meetings/shared/deploy/compose/.env
 make up                                                                        # adds missing keys, updates the database
 make -C meetings/shared/deploy/compose signin-link EMAIL=you@example.com       # your way into the dashboard
 ```
@@ -290,8 +294,8 @@ Then open `http://localhost:13000`.
 ### Vexa Lite
 
 ```bash
-git fetch --tags && git checkout v1.0.0
-sed -i.bak 's/^IMAGE_TAG=.*/IMAGE_TAG=v1.0.0/' .env
+git fetch --tags && git checkout "$TAG"
+sed -i.bak "s/^IMAGE_TAG=.*/IMAGE_TAG=$TAG/" .env
 make lite
 docker exec vexa-lite vexa-signin-link you@example.com
 ```
@@ -316,7 +320,7 @@ If you start Lite with your own `docker run`, keep the same volumes, and publish
 3. Upgrade. Do not use `--reuse-values`: it brings back the values of the parts that left.
 
    ```bash
-   git fetch --tags && git checkout v1.0.0
+   git fetch --tags && git checkout "$TAG"
    helm upgrade vexa meetings/shared/deploy/helm/charts/vexa -n vexa -f my-values.yaml
    ```
 
@@ -401,7 +405,7 @@ grep -E '^(AGENT_|ANTHROPIC_|OPENAI_|CODEX_|CLAUDE_|HOST_C|SEARXNG_|TERMINAL_|VE
 Names with `v012-` ended with 0.13.4. If a mirror still copies them, see [Image names](/upgrade-image-names).
 
 ```bash
-for i in admin-api gateway meeting-api runtime mcp bot dashboard credential-broker; do docker pull vexaai/vexa-$i:v1.0.0; done
+for i in admin-api gateway meeting-api runtime mcp bot dashboard credential-broker; do docker pull vexaai/vexa-$i:$TAG; done
 ```
 
 ### Compose services
@@ -449,13 +453,13 @@ turns saved bot accounts off.
 - If you built images from the branch, use the released ones instead:
 
   ```bash
-  sed -i.bak 's/^IMAGE_TAG=.*/IMAGE_TAG=v1.0.0/' meetings/shared/deploy/compose/.env && make up
+  sed -i.bak "s/^IMAGE_TAG=.*/IMAGE_TAG=$TAG/" meetings/shared/deploy/compose/.env && make up
   ```
 
 - If you have patches on the pre-release, move them with git, which follows the renames:
 
   ```bash
-  git -c merge.renameLimit=0 rebase --onto v1.0.0 <old base> <your branch>
+  git -c merge.renameLimit=0 rebase --onto "$TAG" <old base> <your branch>
   ```
 
 ## From 0.12
