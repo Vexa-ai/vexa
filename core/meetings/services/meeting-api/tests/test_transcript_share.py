@@ -104,7 +104,7 @@ def test_visitor_can_LOAD_the_transcript_after_redeem():
 # ── mint by ROW id ───────────────────────────────────────────────────────────────────────────
 # The (platform, native) pair is not an identity. Meeting 97 (2026-09-02) was planned from an
 # invite whose url matched no platform: platform='unknown', platform_specific_id='' — no pair
-# addressed it, `POST /meetings/unknown/96088138284/share` answered 404, and the attendee mail
+# addressed it, `POST /meetings/unknown/96000000084/share` answered 404, and the attendee mail
 # shipped anyway with no capability, so every recipient landed in a chat that said "no meeting
 # with id 97 on my side". The row id always exists; these tests hold that door open.
 def test_mint_by_row_id_gives_the_owner_a_working_token():
@@ -132,7 +132,7 @@ def test_mint_by_row_id_works_on_a_row_NO_pair_can_address():
     client = TestClient(create_app(store, redis=None))
 
     # what actually happened in production: the pair the flow could construct addresses nothing
-    assert client.post("/meetings/unknown/96088138284/share",
+    assert client.post("/meetings/unknown/96000000084/share",
                        json={"mode": "restricted", "allowed_emails": ["a@vexa.ai"]},
                        headers={"x-user-id": str(OWNER)}).status_code == 404
     # the row id still names it

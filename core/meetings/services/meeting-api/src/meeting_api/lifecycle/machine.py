@@ -63,7 +63,7 @@ def dominant_completion_reason(reason: Any, *, stop_requested: bool) -> Any:
     """``stop_requested`` DOMINATES every completion-reason writer — one rule, one place.
 
     A stop that loses a race still ends the run, and the row must record WHY THE USER ENDED IT, not
-    whichever fault the race happened to reach first. Witnessed on stage rev 193 (row 26313): a
+    whichever fault the race happened to reach first. Seen on row 90008: a
     DELETE landed 0.4s after the POST, the bot was torn down before it could join, and the terminal
     was written ``join_failure`` — a reason ``retry.py`` classes TRANSIENT, so the occurrence stayed
     eligible for re-dispatch while ``data.stop_requested`` was true the whole time. The reason is the

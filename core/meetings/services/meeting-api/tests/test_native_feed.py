@@ -93,14 +93,14 @@ async def test_collector_writes_row_keyed_feed_without_store_lookup(bus):
     (the row id is always in the segment envelope). The stamped native rides in the wire for display."""
     store = InMemoryTranscriptStore()  # NO seed_meeting → store.native_for() would miss (irrelevant now)
     msg = {"payload": json.dumps({
-        "type": "transcription", "meeting_id": "1", "native_meeting_id": "gdv-ffkx-vdc",
+        "type": "transcription", "meeting_id": "1", "native_meeting_id": "ggg-hhhh-iii",
         "platform": "google_meet",
         "segments": [{"segment_id": "a", "start": 1.0, "end": 2.0, "text": "hi", "speaker": "Casey",
                       "language": "en", "completed": True}],
     })}
     n = await ingest(store, bus, msg)
     assert n == 1
-    assert await _feed_entries(bus._client, "gdv-ffkx-vdc") == []      # NOT native-keyed
+    assert await _feed_entries(bus._client, "ggg-hhhh-iii") == []      # NOT native-keyed
     entries = await _feed_entries(bus._client, 1)                      # row-keyed
     assert [e["segments"][0]["text"] for e in entries] == ["hi"]
-    assert entries[0]["session_uid"] == "gdv-ffkx-vdc"                 # native rides in the wire (display)
+    assert entries[0]["session_uid"] == "ggg-hhhh-iii"                 # native rides in the wire (display)

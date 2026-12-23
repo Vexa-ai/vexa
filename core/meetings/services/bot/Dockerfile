@@ -201,7 +201,7 @@ RUN chmod +x /app/entrypoint.sh
 # entrypoint's whole bringup dies on it: pulseaudio wants $HOME/.config/pulse, fluxbox wants
 # $HOME/.fluxbox, Chromium wants $HOME/.config + $HOME/.cache, and the aws CLI wants
 # $HOME/.aws. /tmp is mode 1777, so it is writable by every UID without knowing which one.
-# See vexa-delivery docs/engineering/openshift-parity.mdx — "HOME=/tmp is the one-variable fix".
+# HOME=/tmp is the one variable that fixes it.
 ENV HOME=/tmp
 
 # A NON-ROOT uid, because Chromium will not sandbox a browser running as root, and nothing the bot

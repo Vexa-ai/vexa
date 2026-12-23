@@ -17,7 +17,7 @@ from meeting_api.identity_token import SHARED_REFUSAL
 from meeting_api.regime import refuse_shared
 
 OWNER, OTHER = 7, 8
-PLAT, NID = "google_meet", "ojr-rviw-pqz"
+PLAT, NID = "google_meet", "ooo-pppp-qqq"
 
 
 class _NullRedis:

@@ -4,7 +4,7 @@
  * Catches known hallucination phrases, repetition loops, and junk output before it
  * reaches the transcript. Phrase files loaded from hallucinations/*.txt (shipped to
  * dist/ by the build). ESM: the dir is resolved from import.meta.url, so it works
- * the same run-from-src (tsx) and run-from-dist (built).
+ * the same run from source (tsx) and from the build.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve, join, dirname } from 'node:path';

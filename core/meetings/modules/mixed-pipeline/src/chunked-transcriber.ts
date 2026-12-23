@@ -167,7 +167,7 @@ const CONTESTED_HINT_TOLERANCE_MS = Number((typeof process !== 'undefined' && pr
 /** Tile re-assertions a participant must have somewhere in the meeting before the tiles may be used
  *  to rule FOR or AGAINST them in a contested span. */
 const CONTESTED_MIN_TILE_EVIDENCE = Number((typeof process !== 'undefined' && process.env?.VEXA_CONTESTED_MIN_TILE_EVIDENCE) || 3);
-/** Comparison tokens: case- and punctuation-insensitive, so "глюнки." matches "глюнки". */
+/** Comparison tokens: case- and punctuation-insensitive, so "Hello." matches "hello". */
 const tokens = (t: string): string[] => (t.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? []);
 const ORPHAN_ADJACENT_MS = Number((typeof process !== 'undefined' && process.env?.VEXA_ORPHAN_ADJACENT_MS) || 1500);
 
@@ -1356,9 +1356,9 @@ export class ChunkedTranscriber {
       // The window used to advance to the whisper SEGMENT's end, which is routinely earlier than
       // the audio that produced it. The next window therefore re-fed the tail of already-final
       // speech, Whisper re-emitted it as the new row's prefix, and — because only DRAFTS can be
-      // retracted and a confirmed row is immutable — the duplicate published. On m36 that is the
-      // pair "Есть какие-то реал-тайм глюнки." followed by "Есть какие-то реал-тайм глюнки, но, в
-      // основном, …": one pause, one resume, one sentence said twice.
+      // retracted and a confirmed row is immutable — the duplicate published. The shape is a
+      // complete sentence followed by a row that opens with the same sentence and continues it:
+      // one pause, one resume, one sentence said twice.
       //
       // Word timestamps make the boundary exact, so use the last CONFIRMED WORD's end where the
       // decoder gave us one and fall back to the segment's end where it did not. Audio that has

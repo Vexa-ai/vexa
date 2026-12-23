@@ -42,7 +42,7 @@ const validateSegment = schemaOf('transcript', 'TranscriptSegment');
 
 const INV: Invocation = {
   platform: 'google_meet', meetingUrl: 'https://meet.google.com/abc-defg-hij', botName: 'mock-bot',
-  redisUrl: 'redis://r:6379', connectionId: 'sess-mock', container_name: 'mtg-mock-bot', nativeMeetingId: 'abc-defg-hij',
+  redisUrl: 'redis://r:6379', connectionId: 'sess-mock', container_name: 'mock-bot', nativeMeetingId: 'abc-defg-hij',
 };
 
 const seq = (e: LifecycleEvent[]) => e.map((x) => x.status);

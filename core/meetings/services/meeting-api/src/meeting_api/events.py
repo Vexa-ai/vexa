@@ -3,7 +3,7 @@
 F168/F181: an ad hoc bot — one started via the MCP `request_meeting_bot` verb, never through a
 calendar invite — never produced a `post_meeting` reaction. Only `invite_intake` (flows' own flow)
 ever told flows that a meeting started or finished (`emit_started` / `emit_completed`,
-`flows_defs/production.py`, PRD decision 42.2); meeting-api's only outbound door was the operator
+`flows_defs/production.py`); meeting-api's only outbound door was the operator
 webhook (`webhooks/system.py`), and flows does not read it. This module is the missing edge:
 meeting-api telling flows itself, the way identity's `admin_api/app/events.py` already tells it
 about onboarding and agent-api's `control_plane/publish.py` already tells it about desk facts. Copy

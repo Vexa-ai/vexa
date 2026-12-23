@@ -58,10 +58,10 @@ class TestParseExistingPlatformsUnchanged:
         assert parse_meeting_url("https://meet.google.com/abc-defg-hij") == ("google_meet", "abc-defg-hij")
 
     def test_zoom(self):
-        assert parse_meeting_url("https://us05web.zoom.us/j/84335626851?pwd=x") == ("zoom", "84335626851")
+        assert parse_meeting_url("https://us05web.zoom.us/j/84000000051?pwd=x") == ("zoom", "84000000051")
 
     def test_teams_short(self):
-        assert parse_meeting_url("https://teams.live.com/meet/9361792952021?p=abc") == ("teams", "9361792952021")
+        assert parse_meeting_url("https://teams.live.com/meet/9300000000021?p=abc") == ("teams", "9300000000021")
 
 
 class TestFindMeetingLinkJitsi:
@@ -106,7 +106,7 @@ class TestConstructMeetingUrl:
         assert construct_meeting_url("jitsi", "VexaStandup") is None
 
     def test_zoom_still_requires_explicit_url(self):
-        assert construct_meeting_url("zoom", "84335626851") is None
+        assert construct_meeting_url("zoom", "84000000051") is None
 
 
 class TestParseZoomHostedDomain:
@@ -119,11 +119,11 @@ class TestParseZoomHostedDomain:
     the part a hosted front door replaces.
     """
 
-    LFX = ("https://zoom-lfx.platform.linuxfoundation.org/meeting/96088138284"
+    LFX = ("https://zoom-lfx.platform.linuxfoundation.org/meeting/96000000084"
            "?password=placeholder-passcode-not-a-secret")
 
     def test_the_linux_foundation_link(self):
-        assert parse_meeting_url(self.LFX) == ("zoom", "96088138284")
+        assert parse_meeting_url(self.LFX) == ("zoom", "96000000084")
 
     def test_a_host_that_does_not_say_zoom_at_all(self):
         assert parse_meeting_url("https://meetings.example.org/j/98765432101?pwd=placeholder-pwd") == (
@@ -135,7 +135,7 @@ class TestParseZoomHostedDomain:
         assert parse_meeting_url("https://meetings.example.org/meeting/98765432101") is None
 
     def test_an_ordinary_page_with_a_number_in_it_is_not_claimed(self):
-        assert parse_meeting_url("https://news.example.org/article/96088138284?password=x") is None
+        assert parse_meeting_url("https://news.example.org/article/96000000084?password=x") is None
 
     def test_the_ics_free_text_scan_does_not_infer_it(self):
         """``generic_hosts=False`` exists so a calendar description full of arbitrary links does
@@ -146,7 +146,7 @@ class TestParseZoomHostedDomain:
         # The LFX host is a different case and is unaffected: it literally contains "zoom", so the
         # long-standing hostname branch claims it in every mode, free-text scan included.
         assert find_meeting_link(f"join here {self.LFX} thanks") == (
-            "zoom", "96088138284", self.LFX,
+            "zoom", "96000000084", self.LFX,
         )
 
     def test_a_declared_jitsi_host_is_not_overruled(self, monkeypatch):
@@ -180,19 +180,19 @@ class TestHostnameSpoofing:
             "https://teams.live.com.evil.example/l/meetup-join/19:meeting_AbCd@thread.v2"
         ) is None
         assert parse_meeting_url(
-            "https://teams.microsoft.com.evil.example/meet/9361792952021?p=x"
+            "https://teams.microsoft.com.evil.example/meet/9300000000021?p=x"
         ) is None
 
     def test_teams_prefix_spoof_is_not_claimed(self):
-        assert parse_meeting_url("https://eviltteams.live.com/meet/9361792952021?p=x") is None
-        assert parse_meeting_url("https://notteams.microsoft.com/meet/9361792952021?p=x") is None
+        assert parse_meeting_url("https://eviltteams.live.com/meet/9300000000021?p=x") is None
+        assert parse_meeting_url("https://notteams.microsoft.com/meet/9300000000021?p=x") is None
 
     def test_real_teams_subdomains_still_parse(self):
-        assert parse_meeting_url("https://teams.live.com/meet/9361792952021?p=abc") == (
-            "teams", "9361792952021",
+        assert parse_meeting_url("https://teams.live.com/meet/9300000000021?p=abc") == (
+            "teams", "9300000000021",
         )
-        assert parse_meeting_url("https://eu.teams.microsoft.com/meet/9361792952021?p=abc") == (
-            "teams", "9361792952021",
+        assert parse_meeting_url("https://eu.teams.microsoft.com/meet/9300000000021?p=abc") == (
+            "teams", "9300000000021",
         )
 
     def test_google_meet_itself_still_parses(self):

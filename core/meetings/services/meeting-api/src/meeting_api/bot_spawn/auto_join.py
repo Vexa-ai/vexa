@@ -24,7 +24,7 @@ Every dispatch also stamps ``data.auto_join_last_attempt`` BEFORE it is made. Th
 attempt rather than its outcome, so it outlives outcomes this row never gets to write: a spawn
 that succeeds and a bot that then fails to JOIN takes the row terminal, calendar sync creates a
 sibling row for the same occurrence, and without the stamp the sibling was due the instant it
-existed — one bot every sync interval for the whole grace window (live 2026-08-17, user 13820).
+existed — one bot every sync interval for the whole grace window (live 2026-08-17).
 ``calendar_sync`` carries the stamp onto the sibling, and ``due_rows`` honours it, so the ceiling
 is ONE dispatch per backoff interval per occurrence however many rows that occurrence acquires.
 
@@ -34,7 +34,7 @@ comes, opting out is the explicit act.
 The bot that comes is the SAME bot POST /bots sends: recording and transcription resolve through
 ``env_flags.resolve_spawn_flag``, the one resolver the route uses, so a calendar bot records like a
 manual one (#1216). Passing nothing meant inheriting ``request_bot``'s ``recording_enabled=False``
-default, and every calendar-joined meeting on stage rev 194 came back unrecorded while manual ones
+default, and every calendar-joined meeting on one deployment came back unrecorded while manual ones
 recorded — a split default nobody chose.
 
 The tick is a pure-ish function over injected ports (repo, runtime, context fetcher, clock) — the
@@ -91,7 +91,7 @@ def due_rows(rows: list[dict], *, now: datetime,
     rejection, a spawn refusal): when the spawn SUCCEEDED and the bot then failed to join, the row
     went terminal carrying no backoff at all, calendar sync recreated a sibling for the same
     occurrence, and the sibling was immediately due — a fresh bot every sync interval until the
-    grace window closed (measured live 2026-08-17: meeting 26265 failed 20:06:25, sibling 26267
+    grace window closed (measured live 2026-08-17: meeting 90003 failed 20:06:25, sibling 90004
     created 20:06:35, dispatched 20:06:42). ``auto_join_last_attempt`` records the ATTEMPT rather
     than its outcome, so it survives the outcome — and calendar sync carries it onto the sibling it
     creates for the same occurrence, which is how the backoff outlives the row it was earned on.
@@ -100,12 +100,12 @@ def due_rows(rows: list[dict], *, now: datetime,
     for row in rows:
         data = row.get("data") if isinstance(row.get("data"), dict) else {}
         # THE USER SAID NO — checked first, before every rate and window rule below, because none of
-        # them can express "never" (F1, stage rev 193 row 26306: DELETE on a still-`scheduled`
+        # them can express "never" (F1, row 90006: DELETE on a still-`scheduled`
         # occurrence answered 200 and set `stop_requested`, and this sweep dispatched it anyway at
         # 02:52:16 — the bot joined a meeting the user had already cancelled). `occurrence.
         # disposition` enforces the same rule for TERMINAL rows; a scheduled row never reached it,
-        # because a scheduled row is not terminal. Founder ruling 2026-08-17: "explicit stop must be
-        # stop, evict."
+        # because a scheduled row is not terminal. The rule: an explicit stop is a
+        # stop, and it evicts.
         #
         # The stop path now terminalizes a planned row outright (``stop_router``), so a flagged
         # `scheduled` row should no longer exist at all. This stays as the standing guarantee: no
@@ -245,12 +245,12 @@ async def auto_join_tick(
     )
     ctx_cache: dict[int, Optional[dict]] = {}
     uncapped_warned = False
-    # A calendar bot records and transcribes exactly like a manual one (founder ruling
-    # 2026-08-17: the split default is not a policy, it is a bug). `request_bot` defaults
+    # A calendar bot records and transcribes exactly like a manual one: the split
+    # default was a defect, not a policy. `request_bot` defaults
     # `recording_enabled=False` for its own callers' safety, so a sweep that passed nothing spawned
     # every calendar bot with `capture_modes=None` — no recording pipeline, `data.recording_enabled
     # = false`, and a dashboard that says "No audio recording for this meeting" as if that were
-    # normal (#1216; stage rev 194 meeting 26353 auto/0 recordings vs 26354 manual/893KB master.webm,
+    # normal (#1216; meeting 90009 auto/0 recordings vs 90010 manual/893KB master.webm,
     # 10 of 10 auto-joined rows unrecorded). Resolved through the SAME resolver POST /bots uses, so
     # the two spawners cannot drift again; there is no per-user setting today, and this invents none.
     recording_enabled = resolve_spawn_flag("RECORDING_ENABLED", default=True)
@@ -286,7 +286,7 @@ async def auto_join_tick(
         if holder is not None and holder != row.get("id"):
             # A bot is already in this room on another row — the classic shape is a manual
             # "Send bot now" plus a calendar import of the same link that failed to adopt it
-            # (live 2026-08-17: rows 26237 live + 26251 imported, native mjm-dycn-qdp). Refuse
+            # (live 2026-08-17: rows 90001 live + 90002 imported, native mmm-nnnn-ppp). Refuse
             # LOUDLY (P18): the row carries the reason the terminal renders, never a silent skip.
             await _stamp_error(
                 row,

@@ -25,7 +25,7 @@ function check(name: string, ok: boolean, detail = '') {
   else { console.log(`  \x1b[31mFAIL\x1b[0m  ${name}${detail ? ` — ${detail}` : ''}`); failed++; }
 }
 
-const PASSCODE = 'X8hcQVTnGNpGelJLSv';
+const PASSCODE = 'TESTTEAMSPASSCODE4';
 const MEETING_URL = `https://teams.microsoft.com/meet/397421056486982?p=${PASSCODE}`;
 // A sign-in landing ends the flow at step 1b, right after the navigation we are inspecting.
 const LOGIN_URL = 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize?redirect_uri=x';

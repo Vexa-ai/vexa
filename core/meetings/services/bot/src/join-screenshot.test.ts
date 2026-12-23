@@ -61,14 +61,14 @@ async function main(): Promise<void> {
     let calls = 0;
     const res = await createOrchestrator(inv(), {
       lifecycle: lc, join: mockJoin('rejected'), pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness(),
-      nodeName: 'lke590708-865130-a',
+      nodeName: 'lke100001-200002-a',
       failureScreenshot: async () => { calls++; return 'join-evidence/7/sess-uid.png'; },
     }).run();
     const ev = last(lc.events);
     check('refused join → failed, awaiting_admission_rejected (outcome unchanged)',
       res.status === 'failed' && ev.completion_reason === 'awaiting_admission_rejected', JSON.stringify(ev));
     check('… exactly one screenshot upload', calls === 1, `calls=${calls}`);
-    check('… evidence names the node', ev.join_evidence?.node === 'lke590708-865130-a', JSON.stringify(ev.join_evidence));
+    check('… evidence names the node', ev.join_evidence?.node === 'lke100001-200002-a', JSON.stringify(ev.join_evidence));
     check('… evidence names the stored screenshot', ev.join_evidence?.screenshot_key === 'join-evidence/7/sess-uid.png', JSON.stringify(ev.join_evidence));
   }
   {

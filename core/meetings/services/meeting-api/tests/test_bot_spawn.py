@@ -1101,7 +1101,7 @@ def test_native_meeting_id_with_url_chars_is_422_not_join_failure(monkeypatch):
     monkeypatch.setenv("ADMIN_TOKEN", "test-admin-token")
     # The reproduced value from the issue, plus one per URL-structural class + a literal space.
     for bad_id in (
-        "397421056486982?p=X8hcQVTnGNpGelJLSv",  # the reproduced Teams-passcode case
+        "397421056486982?p=TESTTEAMSPASSCODE4",  # the reproduced Teams-passcode case
         "abc?def", "abc&def", "abc=def", "abc/def", "abc#def", "abc def",
     ):
         repo = InMemoryMeetingRepo()
@@ -1125,7 +1125,7 @@ def test_native_meeting_id_with_url_chars_is_422_not_join_failure(monkeypatch):
     repo = InMemoryMeetingRepo()
     ok = _client(repo).post("/bots", headers=HEADERS, json={
         "platform": "teams", "native_meeting_id": "397421056486982",
-        "passcode": "X8hcQVTnGNpGelJLSv",
+        "passcode": "TESTTEAMSPASSCODE4",
     })
     assert ok.status_code == 201, f"bare id + separate passcode was refused: {ok.text}"
 
@@ -1137,7 +1137,7 @@ def test_native_meeting_id_with_url_chars_is_422_not_join_failure(monkeypatch):
 # accepted; only this says the bot was given an address it can join.
 
 TEAMS_SHORT_ID = "397421056486982"
-TEAMS_PASSCODE = "X8hcQVTnGNpGelJLSv"
+TEAMS_PASSCODE = "TESTTEAMSPASSCODE4"
 TEAMS_THREAD_ID = "19:meeting_AbC-dEf_123@thread.v2"
 
 
@@ -1346,7 +1346,7 @@ def test_passcode_is_not_written_onto_non_teams_join_urls(monkeypatch):
     URLs would corrupt a working join, so the URL rewrite is Teams-short-link-only."""
     monkeypatch.setenv("ADMIN_TOKEN", SECRET)
     cases = [
-        ("zoom", "9351274713", "https://zoom.us/j/9351274713"),
+        ("zoom", "9300000013", "https://zoom.us/j/9300000013"),
         ("jitsi", "VexaStandup", "https://meet.jit.si/VexaStandup"),
     ]
     for platform, native_id, url in cases:

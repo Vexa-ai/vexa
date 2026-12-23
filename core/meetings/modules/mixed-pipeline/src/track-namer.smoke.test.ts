@@ -638,7 +638,7 @@ check('identity suffix normalization keeps its existing semantics without a back
   check('the established name is NOT disturbed by the join', n.nameFor('1') === 'Ana');
   // The roster has now been quiet for the settle window and lists everyone the transport can hear.
   n.tick(25_600);
-  // Contrary evidence after the boundary is exactly the 93 %-contrary stream 26424 had to refuse
+  // Contrary evidence after the boundary is exactly the 93 %-contrary stream one meeting had to refuse
   // for 28 minutes: past settle, an accepted name is permanent again.
   for (let t = 30_000; t < 120_000; t += 10_000) {
     n.setTrackActive('2', true, t);

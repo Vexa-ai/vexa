@@ -1132,7 +1132,7 @@ export async function startCaptureBridge(
               silenceMs: mainAudioSilenceMs,
             })) {
               w.__vexaTeamsMainAudioDead = true;
-              // SAY IT. The counters showed a healthy-looking bot for the whole of 26040 while it
+              // SAY IT. The counters showed a healthy-looking bot for the whole of one meeting while it
               // captured nothing; the only trace was a number nobody was reading. A capture that
               // has proved dead is a typed observation, so it lands in the tape beside the silence
               // it is describing and a replay can find it without a human noticing first.

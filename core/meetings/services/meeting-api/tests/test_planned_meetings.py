@@ -237,7 +237,7 @@ def test_parse_meeting_url_formats():
     assert parse_meeting_url(
         "https://teams.microsoft.com/l/meetup-join/19%3ameeting_YWJj%40thread.v2/0"
     ) == ("teams", "19:meeting_YWJj@thread.v2")
-    assert parse_meeting_url("https://teams.microsoft.com/meet/9351274713?p=abc") == ("teams", "9351274713")
+    assert parse_meeting_url("https://teams.microsoft.com/meet/9300000013?p=abc") == ("teams", "9300000013")
     assert parse_meeting_url("https://example.com/whatever") is None
     assert parse_meeting_url("") is None
 

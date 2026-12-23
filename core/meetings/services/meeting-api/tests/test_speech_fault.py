@@ -106,7 +106,7 @@ def test_the_customers_signed_webhook_holds_the_sentence(detail):
         return SimpleNamespace(status_code=200)
 
     repo = InMemoryMeetingRepo()
-    repo._meetings[1] = {"id": 1, "user_id": 7, "platform": "zoom", "native_meeting_id": "84335626851", "status": "active", "data": {
+    repo._meetings[1] = {"id": 1, "user_id": 7, "platform": "zoom", "native_meeting_id": "84000000051", "status": "active", "data": {
         "webhook_url": "https://hooks.example.test/in", "webhook_secret": "test-signing-secret",
         "webhook_events": {"meeting.status_change": True, "meeting.completed": True}}}
     repo.sessions.append({"meeting_id": 1, "session_uid": "sess-x"})

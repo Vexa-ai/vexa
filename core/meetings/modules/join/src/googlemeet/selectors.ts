@@ -107,7 +107,7 @@ export const googleConsentPromptIndicators: string[] = [
   '[role="alertdialog"]:has-text("will be shared with")',
 ];
 
-// The "Join now" inside Meet's JOIN NOTICES: "Gemini is taking notes" (#1251, @jbschooley) and
+// The "Join now" inside Meet's JOIN NOTICES: "Gemini is taking notes" (#1251) and
 // "Your call audio and video will be shared with <notetaker>" (#1727, @manoloalvarez). Both read
 // Leave / Join now, and both tell a joiner that someone else in the call is taking notes; every
 // human participant clicks "Join now" to enter. These notices are the one exception to #429:

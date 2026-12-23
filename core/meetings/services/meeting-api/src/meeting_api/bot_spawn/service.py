@@ -786,8 +786,8 @@ async def request_bot(
         ):
             # F4 — a row the USER STOPPED is never reopened. `continue_meeting` reopens a terminal
             # row IN PLACE (clearing its terminal attribution) with none of the guarded-create path's
-            # protections, so it was the one way back into a run the user had ended: on stage rev
-            # 193 it resurrected 26313 to `requested` with `stop_requested` still true, and the row
+            # protections, so it was the one way back into a run the user had ended: it once
+            # resurrected 90008 to `requested` with `stop_requested` still true, and the row
             # then read as a live meeting nobody had asked for. The 409 names the path that works —
             # a stopped meeting is finished, and a new run is a new POST /bots.
             if (latest.get("data") or {}).get("stop_requested"):
@@ -1180,7 +1180,7 @@ async def request_bot(
         automatic_leave=None if no_page else (automatic_leave or {"waitingRoomTimeout": lobby_budget_ms()}),
     )
 
-    # 4b. THE SPAWN FENCE (F2, stage rev 193 row 26313). Re-read this row's user-stop flag from the
+    # 4b. THE SPAWN FENCE (F2, row 90008). Re-read this row's user-stop flag from the
     #     store — NOT from the snapshot above — immediately before the workload is created. A DELETE
     #     that landed while the token was minted and the invocation built has already committed
     #     `stop_requested`; creating the pod now would put a bot in a meeting the user has already

@@ -470,13 +470,13 @@ def _post(body, answer=ANSWERS["502 echoing the request"]):
     return runtime, TestClient(app).post("/bots", headers=HEADERS, json=body)
 
 
-ZOOM = "https://us02web.zoom.us/j/84335626851"
+ZOOM = "https://us02web.zoom.us/j/84000000051"
 
 
-@pytest.mark.parametrize("passcode", ["1234567890", "fdqOBxbHLR80RmXAPIvVhZVfnyROP1.1", "X8hcQVTnGNpGelJLSv",
+@pytest.mark.parametrize("passcode", ["1234567890", "TESTZOOMPASSCODE.1", "TESTTEAMSPASSCODE4",
                                       "p" * 128, "", None])
 def test_a_passcode_a_platform_gives_reaches_the_runtime(passcode):
-    runtime, r = _post({"platform": "zoom", "native_meeting_id": "84335626851", "meeting_url": ZOOM,
+    runtime, r = _post({"platform": "zoom", "native_meeting_id": "84000000051", "meeting_url": ZOOM,
                         "passcode": passcode})
     assert r.status_code == 502 and len(runtime.specs) == 1
 
@@ -497,7 +497,7 @@ BIG = {"ascii": "".join(_RANDOM.choices(string.ascii_letters + string.digits, k=
 FIELDS = {
     "passcode": lambda v: {**BODY, "passcode": v},
     "passcode in the link": lambda v: {"platform": "zoom", "meeting_url": f"{ZOOM}?pwd={quote(v)}"},
-    "meeting_url": lambda v: {"platform": "zoom", "native_meeting_id": "84335626851",
+    "meeting_url": lambda v: {"platform": "zoom", "native_meeting_id": "84000000051",
                               "meeting_url": f"{ZOOM}?x={quote(v)}"},
     "bot_name": lambda v: {**BODY, "bot_name": v},
     "language": lambda v: {**BODY, "language": v},
@@ -908,11 +908,11 @@ def test_a_late_row_shows_its_ordinary_reason_whatever_the_rows_before_it_hold()
 
 async def test_rows_that_quote_a_long_link_hold_no_other_request(monkeypatch):
     """50 meetings whose browser error quotes the link they were started with; a second request beside the list."""
-    link = "https://zoom.us/j/84335626851?x=" + "zak:" * 2500
+    link = "https://zoom.us/j/84000000051?x=" + "zak:" * 2500
     repo = InMemoryMeetingRepo()
     store = _SharedStore()
     for i in range(50):
-        store.seed_meeting(user_id=USER, platform="zoom", native_meeting_id=str(84335626851 + i), meeting_id=i + 1, status="failed",
+        store.seed_meeting(user_id=USER, platform="zoom", native_meeting_id=str(84000000051 + i), meeting_id=i + 1, status="failed",
                            data={"failure_reason": f"page.goto: net::ERR_FAILED at {link}", "last_error": {"reason": link},
                                  "join_evidence": {"detail": f"navigation to {link} failed", "page": link}}, segments=[])
     app = create_app(transcript_store=store, meeting_repo=repo, runtime=FakeRuntimeClient())

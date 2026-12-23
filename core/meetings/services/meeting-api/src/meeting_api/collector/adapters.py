@@ -1176,7 +1176,7 @@ class SqlAlchemyTranscriptStore:
         on the same user rather than racing it. Inside it: the row lock, the idempotency check, the
         segment upsert, the status/window write. Either the meeting is completed WITH its words or
         neither happened — a half-import (segments under a `scheduled` row) is exactly the shape
-        that made the founder's walk read "MEETING · UPCOMING" over a finished call.
+        that made the list read "MEETING · UPCOMING" over a finished call.
 
         ``start_time``/``end_time`` are written NAIVE UTC, matching the columns (an aware datetime is
         an asyncpg DataError here — see ``bot_spawn.adapters.update_meeting_status``).

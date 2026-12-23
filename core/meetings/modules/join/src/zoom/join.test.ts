@@ -43,26 +43,26 @@ console.log('\n=== buildZoomWebClientUrl — canonical Zoom URLs ===');
 
 expect(
   'us05web subdomain',
-  buildZoomWebClientUrl('https://us05web.zoom.us/j/85173157171?pwd=secret'),
-  'https://app.zoom.us/wc/85173157171/join?pwd=secret',
+  buildZoomWebClientUrl('https://us05web.zoom.us/j/85000000071?pwd=secret'),
+  'https://app.zoom.us/wc/85000000071/join?pwd=secret',
 );
 
 expect(
   'plain zoom.us',
-  buildZoomWebClientUrl('https://zoom.us/j/84335626851?pwd=abc123'),
-  'https://app.zoom.us/wc/84335626851/join?pwd=abc123',
+  buildZoomWebClientUrl('https://zoom.us/j/84000000051?pwd=abc123'),
+  'https://app.zoom.us/wc/84000000051/join?pwd=abc123',
 );
 
 expect(
   'no passcode',
-  buildZoomWebClientUrl('https://zoom.us/j/84335626851'),
-  'https://app.zoom.us/wc/84335626851/join',
+  buildZoomWebClientUrl('https://zoom.us/j/84000000051'),
+  'https://app.zoom.us/wc/84000000051/join',
 );
 
 expect(
   'already web client URL — passthrough',
-  buildZoomWebClientUrl('https://app.zoom.us/wc/85173157171/join?pwd=secret'),
-  'https://app.zoom.us/wc/85173157171/join?pwd=secret',
+  buildZoomWebClientUrl('https://app.zoom.us/wc/85000000071/join?pwd=secret'),
+  'https://app.zoom.us/wc/85000000071/join?pwd=secret',
 );
 
 expect(
@@ -79,7 +79,7 @@ console.log('\n=== buildZoomWebClientUrl — v0.10.5 white-label passthrough ===
 // browser needs to be able to click through it. Canonical zoom.us paths
 // stay rewritten because they have no portal layer.
 const LFX_URL =
-  'https://zoom-lfx.platform.linuxfoundation.org/meeting/96088138284?password=example-passcode';
+  'https://zoom-lfx.platform.linuxfoundation.org/meeting/96000000084?password=example-passcode';
 
 expect(
   'LFX zoom-portal — passthrough so user can VNC into portal page',
@@ -89,27 +89,27 @@ expect(
 
 expect(
   'corporate subdomain (amazon.zoom.us with /j/) — canonical wins',
-  buildZoomWebClientUrl('https://amazon.zoom.us/j/85173157171?pwd=corp'),
-  'https://app.zoom.us/wc/85173157171/join?pwd=corp',
+  buildZoomWebClientUrl('https://amazon.zoom.us/j/85000000071?pwd=corp'),
+  'https://app.zoom.us/wc/85000000071/join?pwd=corp',
 );
 
 expect(
   'white-label /m/ path — passthrough',
-  buildZoomWebClientUrl('https://corp.example.com/m/85173157171?password=xyz'),
-  'https://corp.example.com/m/85173157171?password=xyz',
+  buildZoomWebClientUrl('https://corp.example.com/m/85000000071?password=xyz'),
+  'https://corp.example.com/m/85000000071?password=xyz',
 );
 
 expect(
   'white-label without passcode — passthrough',
-  buildZoomWebClientUrl('https://portal.example.org/meeting/96088138284'),
-  'https://portal.example.org/meeting/96088138284',
+  buildZoomWebClientUrl('https://portal.example.org/meeting/96000000084'),
+  'https://portal.example.org/meeting/96000000084',
 );
 
 expect(
   'tricky: zoom-lfx.platform.linuxfoundation.org is NOT *.zoom.us',
   // Substring "zoom" in hostname — must NOT count as canonical
-  buildZoomWebClientUrl('https://zoom-something.example.com/meeting/96088138284'),
-  'https://zoom-something.example.com/meeting/96088138284',
+  buildZoomWebClientUrl('https://zoom-something.example.com/meeting/96000000084'),
+  'https://zoom-something.example.com/meeting/96000000084',
 );
 
 console.log('\n=== buildZoomWebClientUrl — negative cases (canonical-only) ===');

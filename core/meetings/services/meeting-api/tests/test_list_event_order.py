@@ -56,7 +56,7 @@ def _ids(response):
 
 @pytest.mark.parametrize("path", ["/bots", "/meetings"])
 def test_live_calendar_meeting_leads_the_list(path):
-    """The prod-26298 shape: a calendar row imported on the 16th, live on the 18th, with a pile of
+    """The row-90005 shape: a calendar row imported on the 16th, live on the 18th, with a pile of
     rows created SINCE the import. Under created_at DESC it sat at position 19; it must be row 0."""
     store = InMemoryTranscriptStore()
     live = _seed(store, "live-now", status="active",

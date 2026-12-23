@@ -21,10 +21,10 @@ transcription lanes and the STT filters against a real STT service.
 
 You need:
 
-- a Docker host you reach over ssh (`BBB_HOST` in `config.env`), running the compose stack and holding the
+- a Docker host you reach over ssh (`BOT_HOST` in `config.env`), running the compose stack and holding the
   bot image (`BOT_IMAGE`). `VEXA_NET`, `REDIS_CONTAINER` and `RUNTIME_CONTAINER` name the stack's
   network and containers;
-- a settings file for the speakers (`SECRETS`), as in
+- a settings file for the speakers (`SECRETS`, by default `core/meetings/eval/secrets.env`), as in
   [`secrets.env.example`](../../../eval/secrets.env.example), with the tokens of the accounts that own the
   speaker bots, and the generated clips. Never commit or print the tokens. Without the file the run
   skips the speakers: talk in the meeting yourself, and read the result as a smoke test.

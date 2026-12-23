@@ -237,7 +237,7 @@ async def test_cell_dispatch_through_the_live_seam(cell: Cell):
 # happened to end matter at all?". It must not, for ANY cell — which is why this is a column
 # applied to every row rather than three more rows chosen by whoever wrote them.
 #
-# The storm (2026-08-18, stage rev 193): a DELETE that lost a race left the row terminal as
+# The storm (2026-08-18): a DELETE that lost a race left the row terminal as
 # `join_failure` — a reason `retry.py` classes TRANSIENT — with `stop_requested` true the whole
 # time. Classification alone was not enough: the reason must be dominated at the WRITE, because
 # every reader that keys on `completion_reason` and not on the flag would otherwise re-dispatch.
@@ -268,7 +268,7 @@ def test_stop_dominance_at_the_writers(cell: Cell):
 
     The classifier reads `data`; these produce it. A reason written as `join_failure` on a stopped
     row is re-dispatchable to every consumer that never looks at the flag — including
-    ``retry.py``'s TRANSIENT/PERMANENT taxonomy, which is what actually let 26313 back in."""
+    ``retry.py``'s TRANSIENT/PERMANENT taxonomy, which is what actually let 90008 back in."""
     assert dominant_completion_reason(cell.reason, stop_requested=True) == "stopped"
     # ...while a run nobody stopped keeps its own reason, unchanged.
     assert dominant_completion_reason(cell.reason, stop_requested=False) == cell.reason

@@ -254,7 +254,7 @@ async def test_sync_adopts_manual_plan_on_same_link():
 async def test_sync_adopts_a_LIVE_row_on_the_same_link_and_never_duplicates_it():
     """The live 2026-08-17 defect: a manual bot is already in the room when the calendar imports
     the same Meet. The import must attach to the live row — a sibling row is what the auto-join
-    sweep then sends a SECOND bot for (rows 26237 live + 26251 imported, native mjm-dycn-qdp)."""
+    sweep then sends a SECOND bot for (rows 90001 live + 90002 imported, native mmm-nnnn-ppp)."""
     store = InMemoryTranscriptStore()
     live = store.seed_meeting(
         user_id=USER, platform="google_meet", native_meeting_id="abc-defg-hij",
@@ -773,7 +773,7 @@ async def test_shared_rows_stay_current_across_a_users_calendars():
     assert [entry["id"] for entry in rows] == [row["id"]]
 
 
-# ---- the auto-join retry storm (live 2026-08-17, user 13820) --------------------------------
+# ---- the auto-join retry storm (live 2026-08-17) --------------------------------
 
 class _SharedStore(InMemoryTranscriptStore):
     """The transcript store, over rows the bot-spawn repo also understands.

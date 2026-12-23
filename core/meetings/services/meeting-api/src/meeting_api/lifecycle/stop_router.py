@@ -15,7 +15,7 @@ composition, P2), behaviour-matched to the parent ``meetings.stop_bot``:
      here (``failed``/``stopped``) rather than flagged and left ``scheduled``. Leaving it flagged was
      F1: the auto-join sweep's due-filter is a RATE rule and ``lifecycle.occurrence``'s eligibility
      rule only classifies TERMINAL rows, so a flagged-but-scheduled row fell between the two and was
-     dispatched anyway (rev 193 row 26306 — stop accepted, pod spawned 02:52:16, bot joined).
+     dispatched anyway (row 90006 — stop accepted, pod spawned 02:52:16, bot joined).
   3. For the rows that DO have a bot: mark them ``stopping`` + ``stop_requested`` (so each exit is
      later attributed to a user stop, never a silent failure — and so ``lifecycle.occurrence`` never
      lets the calendar re-dispatch the occurrence), then PUBLISH ``bot_commands:meeting:{id}``
@@ -86,7 +86,7 @@ _BOOTING_STATUSES = {"requested", "joining", "awaiting_admission"}
 # immediately rather than leaving a `scheduled` row wearing a `stop_requested` flag: the auto-join
 # sweep's due-filter is a rate rule, `lifecycle.occurrence`'s eligibility rule only classifies
 # TERMINAL rows, and between the two a flagged-but-scheduled row was due exactly as before. That
-# zombie is F1 (stage rev 193 row 26306: stop accepted 200, pod spawned 02:52:16, bot joined).
+# zombie is F1 (row 90006: stop accepted 200, pod spawned 02:52:16, bot joined).
 _PLANNED_STATUSES = {"scheduled", "idle", "queued"}
 
 # Where a stopped meeting ends (``machine._TERMINAL``): a stop that finds the room here has nothing
@@ -164,7 +164,7 @@ def build_stop_router(repo: MeetingRepo, publisher: CommandPublisher, runtime=No
         # returns one row — enough for the POST dedup, wrong here: a sibling row still waiting in
         # the lobby survived the stop and walked in afterwards. The shapes that produce a sibling
         # are known and live (a manual "Send bot now" plus a calendar import that failed to adopt
-        # it — rows 26237 + 26251 on one native id, 2026-08-17).
+        # it — rows 90001 + 90002 on one native id, 2026-08-17).
         rows = await _active_rows(repo, user_id, platform, native_meeting_id)
         if not rows:
             raise HTTPException(status_code=404, detail="No active meeting for this bot")

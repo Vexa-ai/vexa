@@ -593,7 +593,7 @@ def hot_launches(rows: list, fingerprint: str, *, content: Optional[str] = None,
 
 # The terminal attribution ``reopen_meeting`` used to DELETE. A continued run is a second run on one
 # row, so the first run's ending is history, not noise: erasing it left no record that the row had
-# ever completed, which is how a resurrected row (rev 193, 26313) read as if it had never ended.
+# ever completed, which is how a resurrected row (row 90008) read as if it had never ended.
 _COMPLETION_HISTORY_KEY = "completion_history"
 _ARCHIVED_KEYS = ("completion_reason", "failure_stage", "failure_reason")
 _COMPLETION_HISTORY_CAP = 20
@@ -621,12 +621,12 @@ class MeetingStopped(Exception):
     Two spawn paths raise it, both from the same rule (an explicit stop is final: it stops the bot
     and no new bot is started on the meeting):
 
-      * **the spawn fence** — a DELETE landed while this very spawn was in flight. Stage rev 193
-        (row 26313): DELETE 0.4s after POST answered 200 and flagged the row, then the workload was
+      * **the spawn fence** — a DELETE landed while this very spawn was in flight
+        (row 90008): DELETE 0.4s after POST answered 200 and flagged the row, then the workload was
         created and the bot joined, because the stop's direct teardown targeted a workload that did
         not exist yet and the leave command was published before the bot could subscribe.
       * **``continue_meeting``** — reopening a row the user STOPPED would resurrect exactly the run
-        they ended (rev 193 resurrected 26313 to ``requested`` with ``stop_requested`` still true).
+        they ended (a continue resurrected 90008 to ``requested`` with ``stop_requested`` still true).
 
     A stopped meeting is not a broken one: a fresh ``POST /bots`` (without ``continue_meeting``)
     starts a new run on a new row, and that is the documented path. The detail string says so."""

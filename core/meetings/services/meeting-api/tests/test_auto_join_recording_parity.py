@@ -1,6 +1,6 @@
 """A calendar-joined bot records exactly like a manual one (#1216).
 
-The defect, proven on stage rev 194: the auto-join sweep called ``request_bot`` without
+The defect, proven on one deployment: the auto-join sweep called ``request_bot`` without
 ``recording_enabled``, so it inherited that parameter's ``False`` default → ``capture_modes=None``
 → no recording pipeline at all, ``data.recording_enabled = false``, and a dashboard that renders
 "No audio recording for this meeting" as if that were the normal outcome. The HTTP path resolved
@@ -74,7 +74,7 @@ async def test_sweep_dispatched_bot_records_under_default_env(monkeypatch):
     config, data = await _sweep_bot_config(monkeypatch, RECORDING_ENABLED=None)
     assert config["recordingEnabled"] is True, (
         "a calendar-joined bot must record like a manual one (#1216) — "
-        "recordingEnabled=False is the stage rev 194 defect"
+        "recordingEnabled=False is the defect"
     )
     assert config["captureModes"] == ["audio", "video"], (
         "recording_enabled=False collapses capture_modes to None — no recording pipeline runs"

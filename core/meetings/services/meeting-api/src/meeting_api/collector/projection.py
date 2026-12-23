@@ -176,8 +176,8 @@ DEFAULT_LIST_LIMIT = 50
 
 # #1222: the list orders by the MEETING EVENT time, not row-creation time. A calendar-managed row
 # is created at IMPORT time — possibly days before the meeting — so `created_at DESC` buried a
-# meeting that was live RIGHT NOW under every row created since the import (witnessed in production
-# 2026-08-18: the founder, in the meeting, could not find it in the list). Two-part sort key, shared
+# meeting that was live RIGHT NOW under every row created since the import (seen in production:
+# a person in the meeting could not find it in the list). Two-part sort key, shared
 # verbatim by the real store's SQL (`meeting_event_time()` + the status pin, adapters.py) and the
 # in-memory fake so they can never diverge:
 #   1. non-terminal rows pin ABOVE terminal ones — the meeting happening (or about to happen) always

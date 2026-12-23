@@ -33,7 +33,7 @@ class _NullRedis:
 
 def _seg(i, text):
     return {"segment_id": f"s{i}", "start": 0.0, "end": 2.0, "text": text,
-            "speaker": "Dmitriy", "language": "en"}
+            "speaker": "Casey", "language": "en"}
 
 
 def _recurring():

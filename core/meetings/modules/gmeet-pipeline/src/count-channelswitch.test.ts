@@ -66,7 +66,7 @@ const numsIn = (text: string): number[] =>
 
 /** glowPolicy controls how realistic the speaker signal is:
  *   "named"      — every turn onset has a confident single glow (the ideal capture).
- *   "undefined"  — NO glow ever (the PRODUCTION condition the broken kod-rfjn-fnw.md shows: every
+ *   "undefined"  — NO glow ever (the PRODUCTION condition the broken kkk-llll-mmm.md shows: every
  *                  segment 'Speaker'/provisional). Turns then end ONLY on a silence gap, so two real
  *                  speakers sharing a channel with no gap MERGE — the realistic drop/mislabel surface. */
 async function runScenario(label: string, glowPolicy: "named" | "undefined") {
@@ -149,7 +149,7 @@ async function runScenario(label: string, glowPolicy: "named" | "undefined") {
 }
 
 async function run() {
-  // Ideal capture: every onset glow-bound. Production: NO glow ever (the broken kod-rfjn-fnw.md shape).
+  // Ideal capture: every onset glow-bound. Production: NO glow ever (the broken kkk-llll-mmm.md shape).
   await runScenario("named", "named");
   await runScenario("undefined-glow", "undefined");
 

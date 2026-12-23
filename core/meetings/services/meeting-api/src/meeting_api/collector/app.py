@@ -402,7 +402,7 @@ def build_router(
         doc = await store.get_transcript(user_id, platform, native_meeting_id)
         owned = doc is not None
         if doc is None:
-            # A MEETING SENT INTO A WORKSPACE IS ITS MEMBERS' TOO (#1783, founder's call 2026-10-14):
+            # A MEETING SENT INTO A WORKSPACE IS ITS MEMBERS' TOO (#1783):
             # a member asking by the meeting link got 404, because the link resolves to the caller's
             # own rows only. The newest row on that link the caller reads as a workspace member (or a
             # transcript viewer) is read through the exact-row door, which decides access again.
@@ -1723,7 +1723,7 @@ def build_router(
     # Why it exists: the (platform, native) pair is not an identity. A meeting planned from an invite
     # whose url matched no platform lands as platform='unknown' with an EMPTY platform_specific_id —
     # no pair addresses it, so the pair-keyed mint below answers 404 and every attendee mail for that
-    # meeting went out with no capability at all (row 97, 2026-09-02). The row id always exists.
+    # meeting went out with no capability at all. The row id always exists.
     #
     # Route ordering / shadowing: this path is THREE segments (`meetings/{id}/share`) and the pair
     # route is FOUR — Starlette compiles a full-path regex per route, so on segment count alone

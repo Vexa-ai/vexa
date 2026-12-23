@@ -31,14 +31,14 @@ A **RETRY** occurrence is unserved — the bot never reached the room. When the 
 dispatched for one (``data.auto_join_last_attempt``) and its bot then failed to join, the row goes
 terminal, leaves this module's index, and the very next sweep of the same feed finds an unmatched UID
 and creates a sibling that is due on sight — a fresh bot every sync interval until the grace window
-closes (live 2026-08-17, user 13820). So the replacement row CARRIES that spent attempt forward
+closes (live 2026-08-17). So the replacement row CARRIES that spent attempt forward
 (``_spent_attempt``), scoped to the OCCURRENCE and not the UID: a weekly meeting whose bot failed
 today still sends one tomorrow.
 
 A **SERVED** or **USER_STOPPED** occurrence is finished, and recreating it hands the sweep a row to
-send a second bot on. That is exactly what happened on stage rev 192: meeting 26312 was deliberately
-stopped at 22:28:31, sync recreated the occurrence as 26313 at 22:28:46, and the sweep — its 300s
-backoff since 22:21:01 legitimately elapsed — dispatched a fresh bot at 22:28:47, into the founder's
+send a second bot on. That is exactly what happened on one deployment: meeting 90007 was deliberately
+stopped at 22:28:31, sync recreated the occurrence as 90008 at 22:28:46, and the sweep — its 300s
+backoff since 22:21:01 legitimately elapsed — dispatched a fresh bot at 22:28:47, into the
 meeting, uninvited. So a finished occurrence is NOT recreated (``_finished_row``): it is already in
 the user's list as the terminal meeting that carries its transcript, which is a truer record than an
 empty planned sibling, and no row means nothing for the sweep to arm. Occurrence-scoped like the
@@ -370,7 +370,7 @@ async def _attach_live_source(store, user_id: int, row: dict, ev: dict, *,
     An event whose meeting is ALREADY LIVE (the user sent a bot by hand, or an earlier occurrence
     is still running) must not import as a sibling row: the auto-join sweep would then dispatch a
     SECOND bot into the same room at the scheduled start (observed live 2026-08-17 — rows
-    26237 live + 26251 imported, one native ``mjm-dycn-qdp``, two bots).
+    90001 live + 90002 imported, one native ``mmm-nnnn-ppp``, two bots).
 
     Only the calendar identity keys are merged (``calendar_uid`` + ``calendar_sources`` and the
     singular mirrors). ``auto_join``, ``auto_join_user_set``, ``calendar_managed``, ``scheduled_at``
@@ -422,8 +422,8 @@ def _finished_row(row: Optional[dict], ev: dict) -> Optional[dict]:
     Finished means ``lifecycle.occurrence`` classed the row SERVED (the bot reached the room and the
     visit is over) or USER_STOPPED (the user said no). Either way the occurrence must not be
     recreated: the recreated row is what the auto-join sweep dispatches a SECOND bot on once the
-    backoff elapses (stage rev 192: 26312 completed/stopped 22:28:31 → 26313 recreated 22:28:46 →
-    bot dispatched 22:28:47, uninvited, into a meeting the founder had ended).
+    backoff elapses (90007 completed/stopped 22:28:31 → 90008 recreated 22:28:46 →
+    bot dispatched 22:28:47, uninvited, into a meeting its owner had ended).
 
     Deliberately NOT gated on ``auto_join_last_attempt`` the way ``_spent_attempt`` is. The backoff
     needs positive evidence of a dispatch because it is a rate limit on retries; this is not a retry
@@ -448,8 +448,8 @@ def _spent_attempt(row: dict, ev: dict) -> Optional[dict]:
     the auto-join sweep dispatched a bot for; if the bot then failed to join, the row went terminal
     and dropped out of both the sweep's predicate and this module's ``by_uid`` index — so the very
     next sync saw an unmatched UID and created a sibling, which was due on sight. The result was a
-    fresh bot every sync interval until the grace window expired (live 2026-08-17, user 13820:
-    26265 failed 20:06:25 → 26267 created 20:06:35 → dispatched 20:06:42).
+    fresh bot every sync interval until the grace window expired (live 2026-08-17:
+    90003 failed 20:06:25 → 90004 created 20:06:35 → dispatched 20:06:42).
 
     The fix is to carry the attempt forward, not to suppress the import: the row still appears, the
     terminal still renders it, and it re-arms once the backoff the sweep owns has elapsed.
@@ -683,8 +683,8 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
 
         # This occurrence is FINISHED — the bot came and the visit ended, or the user stopped it.
         # Recreating it hands the auto-join sweep something to dispatch on, which is how an
-        # uninvited bot walked back into a meeting the founder had stopped 15 seconds earlier
-        # (stage rev 192, 26312 → 26313). Nothing to create: the occurrence is already in the
+        # uninvited bot walked back into a meeting its owner had stopped 15 seconds earlier
+        # (90007 → 90008). Nothing to create: the occurrence is already in the
         # user's list as the terminal meeting, carrying its transcript.
         if _finished_row(finished_rows.get(ev["uid"]), ev) is not None:
             continue

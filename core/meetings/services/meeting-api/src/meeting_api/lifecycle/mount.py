@@ -194,7 +194,7 @@ def mount_lifecycle(
             # advanced. The user-stop flag is written to the DB by the stop path and NEVER through
             # this FSM, so an in-process record that has seen `joining` has no way to know a DELETE
             # landed — and it is exactly at the terminal edge that the difference is written down
-            # (F3, stage rev 193 row 26313: terminal recorded `join_failure` with
+            # (F3, row 90008: terminal recorded `join_failure` with
             # `stop_requested=true` on the row). One extra read per meeting, at its last event.
             terminal_event = body.get("status") in ("completed", "failed")
             if (

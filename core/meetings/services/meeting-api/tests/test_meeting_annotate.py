@@ -89,17 +89,17 @@ def test_title_is_capped_at_512_chars():
 
 def test_metadata_merges_key_wise():
     client, store, mid = _client()
-    _annotate(client, {"metadata": {"crm_deal": "acme-42", "owner": "dmitry"}})
+    _annotate(client, {"metadata": {"crm_deal": "acme-42", "owner": "casey"}})
     _annotate(client, {"metadata": {"stage": "discovery"}})
     assert store._meetings[mid]["data"]["metadata"] == {
-        "crm_deal": "acme-42", "owner": "dmitry", "stage": "discovery",
+        "crm_deal": "acme-42", "owner": "casey", "stage": "discovery",
     }
 
 
 def test_explicit_null_deletes_one_key():
     """The only way to take back a single annotation without replacing the whole object."""
     client, store, mid = _client()
-    _annotate(client, {"metadata": {"crm_deal": "acme-42", "owner": "dmitry"}})
+    _annotate(client, {"metadata": {"crm_deal": "acme-42", "owner": "casey"}})
     _annotate(client, {"metadata": {"owner": None}})
     assert store._meetings[mid]["data"]["metadata"] == {"crm_deal": "acme-42"}
 
@@ -109,10 +109,10 @@ def test_there_is_no_whole_object_replace():
     shares one API key, so a replace would let any agent wipe keys written by another agent — or
     by the human. `replace` was removed; the flag is now inert and merge is the only behaviour."""
     client, store, mid = _client()
-    _annotate(client, {"metadata": {"crm_deal": "acme-42", "owner": "dmitry"}})
+    _annotate(client, {"metadata": {"crm_deal": "acme-42", "owner": "casey"}})
     _annotate(client, {"metadata": {"only": "this"}}, replace="true")
     assert store._meetings[mid]["data"]["metadata"] == {
-        "crm_deal": "acme-42", "owner": "dmitry", "only": "this",
+        "crm_deal": "acme-42", "owner": "casey", "only": "this",
     }, "an unknown `replace` flag must not resurrect destructive behaviour"
 
 
@@ -186,7 +186,7 @@ def test_list_filters_by_metadata_containment():
 def test_metadata_filter_is_containment_not_equality():
     """Extra keys on the meeting must not disqualify it — mirrors JSONB `@>`."""
     client, store, _mid = _client()
-    _seed(store, "deal-one", {"crm_deal": "acme-42", "stage": "discovery", "owner": "dmitry"})
+    _seed(store, "deal-one", {"crm_deal": "acme-42", "stage": "discovery", "owner": "casey"})
     r = client.get("/meetings", params={"metadata": '{"stage":"discovery"}'}, headers=H)
     assert [m["native_meeting_id"] for m in r.json()["meetings"]] == ["deal-one"]
 
@@ -253,7 +253,7 @@ def test_a_realistic_annotation_still_fits():
     """The cap must not get in the way of what this field is FOR: join keys, tags, a short summary."""
     client, store, mid = _client()
     r = _annotate(client, {"metadata": {
-        "crm_deal": "acme-42", "owner": "dmitry", "stage": "discovery",
+        "crm_deal": "acme-42", "owner": "casey", "stage": "discovery",
         "tags": ["renewal", "technical"],
         "summary": "They want SSO before renewal. " * 40,
     }})
