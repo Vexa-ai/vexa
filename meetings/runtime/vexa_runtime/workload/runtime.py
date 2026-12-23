@@ -18,7 +18,7 @@ import time
 from datetime import datetime, timezone
 from typing import Callable, Optional
 
-from vexa_runtime.backends.k8s import placement as pod_scheduling
+from vexa_runtime.spec import shapes
 from vexa_runtime.backends.port import Backend, TellsOomKill, WorkloadHandle
 from vexa_runtime.workload.clock import Clock, SystemClock
 from vexa_runtime.spec.shapes import RuntimeEvent, RuntimeState, StopReason, WorkloadSpec, WorkloadStatus
@@ -235,7 +235,7 @@ class Runtime:
             # that predates it (and every test double) is called exactly as before.
             placement = {"avoid_nodes": tuple(spec.avoidNodes)} if spec.avoidNodes else {}
             # A test-room bot's own placement, likewise only when the spec is one.
-            if pod_scheduling.is_test_room_class(spec.resourceClass):
+            if shapes.is_test_room_class(spec.resourceClass):
                 placement["test_room"] = True
             self._handles[spec.workloadId] = self.backend.start(
                 spec.workloadId, runnable, effective_env, effective_resources, **placement,

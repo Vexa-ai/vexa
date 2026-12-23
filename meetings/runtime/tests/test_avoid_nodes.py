@@ -20,8 +20,8 @@ import vexa_runtime.backends.k8s.backend as k8s_backend
 from vexa_runtime import Runtime
 from vexa_runtime.backends.docker.backend import DockerBackend
 from vexa_runtime.backends.k8s.backend import build_pod
-from vexa_runtime.spec.shapes import WorkloadSpec
-from vexa_runtime.backends.k8s.placement import MAX_AVOID_NODES, apply_avoid_nodes
+from vexa_runtime.spec.shapes import MAX_AVOID_NODES, WorkloadSpec
+from vexa_runtime.backends.k8s.affinity import apply_avoid_nodes
 from vexa_runtime.backends.process.backend import ProcessBackend
 from vexa_runtime.profiles.deployment import NODE_NAME_ENV
 from vexa_runtime.profiles.runnable import Runnable

@@ -248,12 +248,12 @@ def test_the_adoption_switch_keeps_the_meaning_of_every_word(monkeypatch, word, 
 
 @pytest.mark.parametrize("word,broad", [("", False), ("false", False), ("true", True), ("TRUE", True)])
 def test_the_broad_tolerations_switch_takes_only_true_and_false(word, broad):
-    from vexa_runtime.backends.k8s import placement
-    assert placement._allow_broad({placement.ALLOW_BROAD_TOLERATIONS: word}) is broad
+    from vexa_runtime.backends.k8s import placement_settings
+    assert placement_settings.broad_tolerations_allowed({placement_settings.ALLOW_BROAD_TOLERATIONS: word}) is broad
 
 
 @pytest.mark.parametrize("word", ["1", "yes", "on"])
 def test_no_other_word_opens_the_system_nodes(word):
-    from vexa_runtime.backends.k8s import placement
+    from vexa_runtime.backends.k8s import placement_settings
     with pytest.raises(ValueError, match="must be true or false"):
-        placement._allow_broad({placement.ALLOW_BROAD_TOLERATIONS: word})
+        placement_settings.broad_tolerations_allowed({placement_settings.ALLOW_BROAD_TOLERATIONS: word})

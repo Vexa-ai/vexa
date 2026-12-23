@@ -64,10 +64,23 @@ already running is never moved. Unset is off, and a bot Pod is then built exactl
 """
 from __future__ import annotations
 
-import json
-import re
 from dataclasses import dataclass, field
 from typing import Mapping, Optional
+
+from vexa_runtime.backends.k8s.affinity import apply_avoid_label, apply_pack
+from vexa_runtime.backends.k8s.placement_settings import (
+    broad_tolerations_allowed,
+    capabilities,
+    node_selector,
+    packing_weight,
+    priority_class,
+    pull_secrets,
+    qualified_name,
+    scheduler_name,
+    seccomp_profile,
+    tolerations,
+)
+
 
 #: Suffixes of the settings, after the profile's prefix (``RUNTIME_K8S_BOT_`` …).
 NODE_SELECTOR = "NODE_SELECTOR"
@@ -79,31 +92,9 @@ SECCOMP_PROFILE = "SECCOMP_PROFILE"
 SCHEDULER_NAME = "SCHEDULER_NAME"
 SUFFIXES = (NODE_SELECTOR, TOLERATIONS, PRIORITY_CLASS_NAME, IMAGE_PULL_SECRETS, CAPABILITIES, SECCOMP_PROFILE,
             SCHEDULER_NAME)
+
 #: The runtime-wide settings, validated at boot by the same rules as a profile's own.
 RUNTIME_WIDE_PREFIX = "RUNTIME_K8S_"
-#: The operator's explicit opt-in to tolerations that reach any node or the cluster's own nodes.
-ALLOW_BROAD_TOLERATIONS = "RUNTIME_K8S_ALLOW_BROAD_TOLERATIONS"
-#: Taints that keep ordinary workloads off control-plane and system nodes. A spawned bot or worker
-#: tolerating them would land beside the cluster's own components.
-_SYSTEM_TAINT_KEYS = frozenset({"node-role.kubernetes.io/control-plane", "node-role.kubernetes.io/master",
-                                "CriticalAddonsOnly"})
-_CAPABILITY = re.compile(r"^[A-Z][A-Z0-9_]*$")
-#: A Localhost seccomp profile's path, relative to the kubelet's seccomp root: plain segments only.
-_LOCALHOST_PROFILE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$")
-
-# Kubernetes' own name rules (apimachinery validation): a DNS-1123 subdomain for object names, a
-# qualified name for label and taint keys, a label value for selector and toleration values.
-_DNS1123_SUBDOMAIN = re.compile(r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$")
-_QUALIFIED_NAME_PART = re.compile(r"^([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9]$")
-_TOLERATION_FIELDS = frozenset({"key", "operator", "value", "effect", "tolerationSeconds"})
-_TOLERATION_OPERATORS = frozenset({"Equal", "Exists"})
-_TAINT_EFFECTS = frozenset({"", "NoSchedule", "PreferNoSchedule", "NoExecute"})
-#: How many nodes one spec may ask to avoid: a meeting's join attempts are bounded far below this.
-MAX_AVOID_NODES = 10
-#: The node label a preferred anti-affinity keys on (set by the kubelet on every node).
-HOSTNAME_LABEL = "kubernetes.io/hostname"
-#: A spawn's ``resourceClass`` that makes it a test-room bot, and the label its Pod carries.
-TEST_ROOM_CLASS_PREFIX = "test_room_"
 TEST_ROOM_LABEL = "vexa.ai/test-room"
 TEST_ROOM_NODE_SELECTOR = "RUNTIME_K8S_TEST_ROOM_BOT_NODE_SELECTOR"
 TEST_ROOM_TOLERATIONS = "RUNTIME_K8S_TEST_ROOM_BOT_TOLERATIONS"
@@ -111,13 +102,9 @@ TEST_ROOM_PACKING_WEIGHT = "RUNTIME_K8S_TEST_ROOM_PACKING_WEIGHT"
 BOT_PACKING_WEIGHT = "RUNTIME_K8S_BOT_PACKING_WEIGHT"
 BOT_DRAIN_WEIGHT = "RUNTIME_K8S_BOT_DRAIN_WEIGHT"
 BOT_DRAIN_LABEL = "RUNTIME_K8S_BOT_DRAIN_LABEL"
+
 #: The node label that marks a node new meeting bots should avoid, unless the operator names another.
 DEFAULT_DRAIN_LABEL = "vexa.ai/bot-drain"
-#: The range Kubernetes allows for a preferred scheduling term's weight.
-MAX_PACKING_WEIGHT = 100
-#: Kubernetes reserves this prefix for its own critical classes (system-node-critical,
-#: system-cluster-critical). A spawned workload must never preempt those.
-_RESERVED_PRIORITY_PREFIX = "system-"
 
 
 @dataclass(frozen=True)
@@ -156,58 +143,6 @@ class PodScheduling:
             pod_spec["schedulerName"] = self.scheduler_name
 
 
-def _dns1123_subdomain(value: object) -> bool:
-    return isinstance(value, str) and 0 < len(value) <= 253 and bool(_DNS1123_SUBDOMAIN.match(value))
-
-
-def validate_avoid_nodes(nodes: object) -> list[str]:
-    """``WorkloadSpec.avoidNodes`` as a clean list, or ``ValueError`` naming what is wrong. A Node's
-    name is a DNS-1123 subdomain (at most 253 characters); duplicates are dropped, order kept."""
-    if not isinstance(nodes, list):
-        raise ValueError("avoidNodes must be a list of Kubernetes node names")
-    if len(nodes) > MAX_AVOID_NODES:
-        raise ValueError(f"avoidNodes names {len(nodes)} nodes; at most {MAX_AVOID_NODES} are allowed")
-    clean: list[str] = []
-    for node in nodes:
-        if not _dns1123_subdomain(node):
-            raise ValueError(f"avoidNodes: {node!r} is not a Kubernetes node name "
-                             f"(a lowercase DNS-1123 subdomain of at most 253 characters)")
-        if node not in clean:
-            clean.append(node)
-    return clean
-
-
-def apply_avoid_nodes(pod_spec: dict, nodes) -> None:
-    """Lay a PREFERRED anti-affinity to ``nodes`` onto a Pod ``spec`` (in place). Merges with any
-    affinity already there: required terms, pod (anti-)affinity and other preferred terms are kept,
-    this term is appended. No nodes ⇒ the spec is left as it is."""
-    if not nodes:
-        return
-    term = {"weight": 100, "preference": {"matchExpressions": [
-        {"key": HOSTNAME_LABEL, "operator": "NotIn", "values": list(nodes)}]}}
-    affinity = pod_spec.setdefault("affinity", {})
-    node_affinity = affinity.setdefault("nodeAffinity", {})
-    node_affinity.setdefault("preferredDuringSchedulingIgnoredDuringExecution", []).append(term)
-
-
-def apply_pack(pod_spec: dict, weight: int, match_labels: Mapping[str, str]) -> None:
-    """Lay a PREFERRED pod affinity onto a Pod ``spec`` (in place): the scheduler favours nodes that
-    already run Pods carrying ``match_labels``, so busy nodes fill first. Merges with any affinity
-    already there; this term is appended. ``weight`` 0, or no labels to match (an empty selector
-    would match every Pod), ⇒ the spec is left as it is."""
-    if not weight or not match_labels:
-        return
-    term = {"weight": int(weight), "podAffinityTerm": {
-        "labelSelector": {"matchLabels": dict(match_labels)}, "topologyKey": HOSTNAME_LABEL}}
-    affinity = pod_spec.setdefault("affinity", {})
-    pod_affinity = affinity.setdefault("podAffinity", {})
-    pod_affinity.setdefault("preferredDuringSchedulingIgnoredDuringExecution", []).append(term)
-
-
-def is_test_room_class(resource_class: Optional[str]) -> bool:
-    return bool(resource_class) and resource_class.startswith(TEST_ROOM_CLASS_PREFIX)
-
-
 @dataclass(frozen=True)
 class PlacementForTestRooms:
     """Where test-room bot Pods land. Every field empty ⇒ only the test-room label is added."""
@@ -227,19 +162,6 @@ class PlacementForTestRooms:
             spec["tolerations"] = [dict(t) for t in self.tolerations]
         if not avoid_nodes and class_labels:
             apply_pack(spec, self.packing_weight, {**class_labels, TEST_ROOM_LABEL: "true"})
-
-
-def apply_avoid_label(pod_spec: dict, weight: int, label_key: str) -> None:
-    """Lay a PREFERRED node affinity to nodes that do NOT carry ``label_key`` onto a Pod ``spec`` (in
-    place). Merges with any affinity already there; this term is appended. ``weight`` 0 or no key ⇒
-    the spec is left as it is."""
-    if not weight or not label_key:
-        return
-    term = {"weight": int(weight), "preference": {"matchExpressions": [
-        {"key": label_key, "operator": "DoesNotExist"}]}}
-    affinity = pod_spec.setdefault("affinity", {})
-    node_affinity = affinity.setdefault("nodeAffinity", {})
-    node_affinity.setdefault("preferredDuringSchedulingIgnoredDuringExecution", []).append(term)
 
 
 @dataclass(frozen=True)
@@ -264,33 +186,20 @@ def bot_placement_from_env(env: Mapping[str, str]) -> BotPlacement:
     """The meeting-bot packing and draining settings in ``env``, validated. Raises
     :class:`ValueError` naming the setting."""
     label = (env.get(BOT_DRAIN_LABEL) or "").strip() or DEFAULT_DRAIN_LABEL
-    if not _qualified_name(label):
+    if not qualified_name(label):
         raise ValueError(f"{BOT_DRAIN_LABEL} is not a valid node label key")
-    return BotPlacement(packing_weight=_packing_weight(env, BOT_PACKING_WEIGHT),
-                        drain_weight=_packing_weight(env, BOT_DRAIN_WEIGHT),
+    return BotPlacement(packing_weight=packing_weight(env, BOT_PACKING_WEIGHT),
+                        drain_weight=packing_weight(env, BOT_DRAIN_WEIGHT),
                         drain_label=label)
-
-
-def _packing_weight(env: Mapping[str, str], key: str) -> int:
-    raw = (env.get(key) or "").strip()
-    if not raw:
-        return 0
-    try:
-        value = int(raw)
-    except ValueError as exc:
-        raise ValueError(f"{key} must be an integer from 0 (off) to {MAX_PACKING_WEIGHT}") from exc
-    if not 0 <= value <= MAX_PACKING_WEIGHT:
-        raise ValueError(f"{key} must be an integer from 0 (off) to {MAX_PACKING_WEIGHT}")
-    return value
 
 
 def room_placement_from_env(env: Mapping[str, str]) -> PlacementForTestRooms:
     """The test-room placement ``env`` describes, validated by the profiles' rules. Raises
     :class:`ValueError` naming the setting."""
     placement = PlacementForTestRooms(
-        node_selector=_node_selector(env, TEST_ROOM_NODE_SELECTOR),
-        tolerations=_tolerations(env, TEST_ROOM_TOLERATIONS),
-        packing_weight=_packing_weight(env, TEST_ROOM_PACKING_WEIGHT),
+        node_selector=node_selector(env, TEST_ROOM_NODE_SELECTOR),
+        tolerations=tolerations(env, TEST_ROOM_TOLERATIONS),
+        packing_weight=packing_weight(env, TEST_ROOM_PACKING_WEIGHT),
     )
     if placement.tolerations and not placement.node_selector:
         raise ValueError(f"{TEST_ROOM_TOLERATIONS} needs {TEST_ROOM_NODE_SELECTOR}: a test-room Pod that "
@@ -298,161 +207,18 @@ def room_placement_from_env(env: Mapping[str, str]) -> PlacementForTestRooms:
     return placement
 
 
-def _qualified_name(value: object) -> bool:
-    """A label or taint key: ``[prefix/]name``, prefix a DNS-1123 subdomain, name ≤ 63."""
-    if not isinstance(value, str) or not value:
-        return False
-    prefix, slash, name = value.rpartition("/")
-    if slash and not _dns1123_subdomain(prefix):
-        return False
-    return len(name) <= 63 and bool(_QUALIFIED_NAME_PART.match(name))
-
-
-def _label_value(value: object) -> bool:
-    return isinstance(value, str) and (value == "" or (len(value) <= 63 and bool(_QUALIFIED_NAME_PART.match(value))))
-
-
-def _json(env: Mapping[str, str], key: str, expected: type) -> Optional[object]:
-    raw = (env.get(key) or "").strip()
-    if not raw:
-        return None
-    try:
-        value = json.loads(raw)
-    except ValueError as exc:
-        raise ValueError(f"{key} is not valid JSON") from exc
-    if not isinstance(value, expected):
-        raise ValueError(f"{key} must be a JSON {expected.__name__}, got {type(value).__name__}")
-    return value
-
-
-def _node_selector(env: Mapping[str, str], key: str) -> dict[str, str]:
-    value = _json(env, key, dict) or {}
-    for label, wanted in value.items():
-        if not _qualified_name(label):
-            raise ValueError(f"{key}: a label key is not valid")
-        if not _label_value(wanted):
-            raise ValueError(f"{key}: a label value is not valid")
-    return dict(value)
-
-
-def _toleration(key: str, i: int, t: object, allow_broad: bool = False) -> dict:
-    where = f"{key}[{i}]"
-    if not isinstance(t, dict):
-        raise ValueError(f"{where} must be a toleration object")
-    unknown = sorted(set(t) - _TOLERATION_FIELDS)
-    if unknown:
-        raise ValueError(f"{where} has unknown field(s) {unknown}")
-    operator = t.get("operator", "Equal")
-    if operator not in _TOLERATION_OPERATORS:
-        raise ValueError(f"{where}.operator must be Equal or Exists")
-    taint_key = t.get("key", "")
-    if taint_key == "":
-        if operator != "Exists":
-            raise ValueError(f"{where}: a toleration without a key must use operator Exists")
-        if not allow_broad:
-            raise ValueError(f"{where}: a toleration with no key tolerates every taint; set "
-                             f"{ALLOW_BROAD_TOLERATIONS}=true to allow it")
-    elif not _qualified_name(taint_key):
-        raise ValueError(f"{where}.key is not a valid taint key")
-    elif taint_key in _SYSTEM_TAINT_KEYS and not allow_broad:
-        raise ValueError(f"{where}: this taint key keeps workloads off control-plane and system nodes; "
-                         f"set {ALLOW_BROAD_TOLERATIONS}=true to allow it")
-    value = t.get("value", "")
-    if operator == "Exists" and value not in ("", None):
-        raise ValueError(f"{where}: operator Exists takes no value")
-    if operator == "Equal" and not _label_value(value):
-        raise ValueError(f"{where}.value is not a valid taint value")
-    effect = t.get("effect", "")
-    if effect not in _TAINT_EFFECTS:
-        raise ValueError(f"{where}.effect must be one of NoSchedule, PreferNoSchedule, NoExecute")
-    if "tolerationSeconds" in t:
-        seconds = t["tolerationSeconds"]
-        if isinstance(seconds, bool) or not isinstance(seconds, int):
-            raise ValueError(f"{where}.tolerationSeconds must be an integer")
-        if effect != "NoExecute":
-            raise ValueError(f"{where}.tolerationSeconds is only valid with effect NoExecute")
-    return dict(t)
-
-
-def _allow_broad(env: Mapping[str, str]) -> bool:
-    raw = (env.get(ALLOW_BROAD_TOLERATIONS) or "").strip().lower()
-    if raw not in ("", "true", "false"):
-        raise ValueError(f"{ALLOW_BROAD_TOLERATIONS} must be true or false")
-    return raw == "true"
-
-
-def _tolerations(env: Mapping[str, str], key: str) -> tuple[dict, ...]:
-    allow_broad = _allow_broad(env)
-    return tuple(_toleration(key, i, t, allow_broad) for i, t in enumerate(_json(env, key, list) or []))
-
-
-def _capabilities(env: Mapping[str, str], key: str) -> Optional[tuple[str, ...]]:
-    if not (env.get(key) or "").strip():
-        return None
-    names = []
-    for i, item in enumerate(_json(env, key, list) or []):
-        name = item[4:] if isinstance(item, str) and item.startswith("CAP_") else item
-        if not isinstance(name, str) or not _CAPABILITY.match(name):
-            raise ValueError(f"{key}[{i}] must be a capability name (e.g. CHOWN)")
-        if name in ("ALL", "SYS_ADMIN", "SYS_PTRACE", "SYS_MODULE", "NET_ADMIN", "SYS_RAWIO", "BPF"):
-            raise ValueError(f"{key}[{i}]: {name} is not a capability a spawned workload may keep")
-        names.append(name)
-    return tuple(dict.fromkeys(names))
-
-
-def _seccomp_profile(env: Mapping[str, str], key: str) -> str:
-    value = (env.get(key) or "").strip()
-    if not value:
-        return ""
-    if len(value) > 253 or ".." in value.split("/") or not _LOCALHOST_PROFILE.match(value):
-        raise ValueError(f"{key} must be a profile path relative to the kubelet's seccomp root "
-                         f"(e.g. vexa/seccomp-userns.json)")
-    return value
-
-
-def _priority_class(env: Mapping[str, str], key: str) -> str:
-    value = (env.get(key) or "").strip()
-    if not value:
-        return ""
-    if not _dns1123_subdomain(value):
-        raise ValueError(f"{key} is not a valid PriorityClass name")
-    if value.startswith(_RESERVED_PRIORITY_PREFIX):
-        raise ValueError(f"{key}: this is one of Kubernetes' own critical classes; "
-                         f"a spawned workload must not preempt those")
-    return value
-
-
-def _scheduler_name(env: Mapping[str, str], key: str) -> str:
-    value = (env.get(key) or "").strip()
-    if value and not _dns1123_subdomain(value):
-        raise ValueError(f"{key} is not a valid scheduler name")
-    return value
-
-
-def _pull_secrets(env: Mapping[str, str], key: str) -> tuple[str, ...]:
-    names = []
-    for i, item in enumerate(_json(env, key, list) or []):
-        # A Secret name, or the Pod spec's own shape {"name": ...}.
-        if isinstance(item, dict) and set(item) == {"name"}:
-            item = item["name"]
-        if not _dns1123_subdomain(item):
-            raise ValueError(f"{key}[{i}] must be a Secret name")
-        names.append(item)
-    return tuple(dict.fromkeys(names))
-
-
 def from_env(prefix: str, env: Mapping[str, str]) -> PodScheduling:
     """The placement the settings ``<prefix>NODE_SELECTOR`` … ``<prefix>IMAGE_PULL_SECRETS`` in
     ``env`` describe. Unset or empty ⇒ that field is empty. Anything malformed raises
     :class:`ValueError` naming the setting (and never echoing a whole value back)."""
     return PodScheduling(
-        node_selector=_node_selector(env, prefix + NODE_SELECTOR),
-        tolerations=_tolerations(env, prefix + TOLERATIONS),
-        priority_class_name=_priority_class(env, prefix + PRIORITY_CLASS_NAME),
-        image_pull_secrets=_pull_secrets(env, prefix + IMAGE_PULL_SECRETS),
-        capabilities=_capabilities(env, prefix + CAPABILITIES),
-        seccomp_profile=_seccomp_profile(env, prefix + SECCOMP_PROFILE),
-        scheduler_name=_scheduler_name(env, prefix + SCHEDULER_NAME),
+        node_selector=node_selector(env, prefix + NODE_SELECTOR),
+        tolerations=tolerations(env, prefix + TOLERATIONS),
+        priority_class_name=priority_class(env, prefix + PRIORITY_CLASS_NAME),
+        image_pull_secrets=pull_secrets(env, prefix + IMAGE_PULL_SECRETS),
+        capabilities=capabilities(env, prefix + CAPABILITIES),
+        seccomp_profile=seccomp_profile(env, prefix + SECCOMP_PROFILE),
+        scheduler_name=scheduler_name(env, prefix + SCHEDULER_NAME),
     )
 
 
@@ -460,6 +226,6 @@ def validate_runtime_wide(env: Mapping[str, str]) -> None:
     """Validate the runtime-wide ``RUNTIME_K8S_NODE_SELECTOR`` / ``RUNTIME_K8S_TOLERATIONS`` (every
     spawned Pod carries them unless its profile sets its own) by the same rules, at boot. Raises
     :class:`ValueError` naming the setting."""
-    _allow_broad(env)
-    _node_selector(env, RUNTIME_WIDE_PREFIX + NODE_SELECTOR)
-    _tolerations(env, RUNTIME_WIDE_PREFIX + TOLERATIONS)
+    broad_tolerations_allowed(env)
+    node_selector(env, RUNTIME_WIDE_PREFIX + NODE_SELECTOR)
+    tolerations(env, RUNTIME_WIDE_PREFIX + TOLERATIONS)

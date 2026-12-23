@@ -2,12 +2,47 @@
 TRUTH (ADR-0001); these hand-written models are validated against it in tests (no codegen pipeline)."""
 from __future__ import annotations
 
+import re
 from enum import Enum
 from typing import Optional
 
 from pydantic import BaseModel, Field, field_validator
 
-from vexa_runtime.backends.k8s.placement import validate_avoid_nodes
+
+# Kubernetes' own name rules (apimachinery validation): a DNS-1123 subdomain for object names, a
+# qualified name for label and taint keys, a label value for selector and toleration values.
+_DNS1123_SUBDOMAIN = re.compile(r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$")
+
+#: How many nodes one spec may ask to avoid: a meeting's join attempts are bounded far below this.
+MAX_AVOID_NODES = 10
+
+#: A spawn's ``resourceClass`` that makes it a test-room bot, and the label its Pod carries.
+TEST_ROOM_CLASS_PREFIX = "test_room_"
+
+
+def dns1123_subdomain(value: object) -> bool:
+    return isinstance(value, str) and 0 < len(value) <= 253 and bool(_DNS1123_SUBDOMAIN.match(value))
+
+
+def validate_avoid_nodes(nodes: object) -> list[str]:
+    """``WorkloadSpec.avoidNodes`` as a clean list, or ``ValueError`` naming what is wrong. A Node's
+    name is a DNS-1123 subdomain (at most 253 characters); duplicates are dropped, order kept."""
+    if not isinstance(nodes, list):
+        raise ValueError("avoidNodes must be a list of Kubernetes node names")
+    if len(nodes) > MAX_AVOID_NODES:
+        raise ValueError(f"avoidNodes names {len(nodes)} nodes; at most {MAX_AVOID_NODES} are allowed")
+    clean: list[str] = []
+    for node in nodes:
+        if not dns1123_subdomain(node):
+            raise ValueError(f"avoidNodes: {node!r} is not a Kubernetes node name "
+                             f"(a lowercase DNS-1123 subdomain of at most 253 characters)")
+        if node not in clean:
+            clean.append(node)
+    return clean
+
+
+def is_test_room_class(resource_class: Optional[str]) -> bool:
+    return bool(resource_class) and resource_class.startswith(TEST_ROOM_CLASS_PREFIX)
 
 
 class RuntimeState(str, Enum):

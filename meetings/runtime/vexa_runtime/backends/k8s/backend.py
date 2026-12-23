@@ -23,6 +23,7 @@ from typing import Mapping, Optional
 from urllib.parse import quote
 
 from vexa_runtime.backends.k8s import bot_keys, placement as pod_scheduling
+from vexa_runtime.backends.k8s import affinity
 from vexa_runtime.service.declared_settings import check as settings
 from vexa_runtime.spec import env as workload_env
 from vexa_runtime.backends.port import WorkloadHandle
@@ -669,8 +670,8 @@ def build_pod(
     # secrets have no runtime-wide counterpart. Nothing here comes from the workload's env.
     runnable.scheduling.apply(pod["spec"])
     # The one caller placement hint: a join retry's preferred anti-affinity to the nodes the
-    # meeting's earlier attempts ran on (pod_scheduling.apply_avoid_nodes). Merged, never replacing.
-    pod_scheduling.apply_avoid_nodes(pod["spec"], avoid_nodes)
+    # meeting's earlier attempts ran on (affinity.apply_avoid_nodes). Merged, never replacing.
+    affinity.apply_avoid_nodes(pod["spec"], avoid_nodes)
     # A test-room bot (its spawn's resourceClass is test_room_*): its own node selector, tolerations
     # and packing preference, which no other Pod gets. None ⇒ not a test-room bot.
     if test_room is not None:
