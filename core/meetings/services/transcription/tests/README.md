@@ -8,5 +8,6 @@ swapped for a sentinel:
 |---|---|
 | `test_health.py` | `/health` → 503 unloaded / 200 loaded; `/` service info |
 | `test_api.py` | `/v1/audio/transcriptions` token auth + multipart validation |
+| `test_contract.py` | the [`transcription.v1`](../../../contracts/transcription.v1) goldens: requests accepted, answers and errors given |
 
 Real model inference is a GPU/integration concern — smoked by the deploy unit, not here.

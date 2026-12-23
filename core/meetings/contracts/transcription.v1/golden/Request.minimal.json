@@ -1,0 +1,11 @@
+{
+  "file": {
+    "filename": "audio.flac",
+    "content_type": "audio/flac"
+  },
+  "fields": {
+    "model": "whisper-1",
+    "response_format": "verbose_json",
+    "timestamp_granularities": "word"
+  }
+}

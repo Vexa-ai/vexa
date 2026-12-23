@@ -4,7 +4,9 @@ The speech-to-text brick. A standalone FastAPI worker wrapping **faster-whisper 
 behind the OpenAI audio API (`POST /v1/audio/transcriptions`). The bot's whisper client
 ([`core/meetings/modules/whisper`](../../modules/whisper)) streams audio windows here and gets
 segments back; meeting-api's `collector` ingests those segments into `transcription_segments`
-and fans them out. Any OpenAI-audio-compatible client works — it is not tied to Vexa.
+and fans them out. What the bot sends and reads back is the
+[`transcription.v1`](../../contracts/transcription.v1) contract. Any OpenAI-audio-compatible client
+works — it is not tied to Vexa.
 
 ## Why it is its own brick, deployed separately
 

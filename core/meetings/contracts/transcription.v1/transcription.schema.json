@@ -1,0 +1,263 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vexa.ai/schemas/transcription.v1",
+  "title": "transcription.v1",
+  "description": "What a meeting bot sends to a transcription service and what it reads from the answer: the part of the OpenAI audio API (POST /v1/audio/transcriptions) that @vexa/transcribe-whisper uses. The other end is this repository's transcription service or any OpenAI-compatible backend. The multipart request is written here as JSON: `file` is the audio part without its bytes, `fields` are the text parts by name, every value a string as it is on the wire.",
+  "x-routes": [
+    {
+      "method": "POST",
+      "path": "/v1/audio/transcriptions",
+      "request": "Request",
+      "response": [
+        "Answer",
+        "TextAnswer"
+      ],
+      "error": "Error"
+    }
+  ],
+  "$defs": {
+    "Request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "fields"
+      ],
+      "description": "One window of speech, as multipart/form-data.",
+      "properties": {
+        "authorization": {
+          "type": "string",
+          "pattern": "^Bearer .+$",
+          "description": "the Authorization header; absent when the backend is configured without a token"
+        },
+        "file": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "filename",
+                "content_type"
+              ],
+              "properties": {
+                "filename": {
+                  "const": "audio.flac"
+                },
+                "content_type": {
+                  "const": "audio/flac"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "filename",
+                "content_type"
+              ],
+              "properties": {
+                "filename": {
+                  "const": "audio.wav"
+                },
+                "content_type": {
+                  "const": "audio/wav"
+                }
+              }
+            }
+          ],
+          "description": "the audio part: 16-bit mono, 16 kHz by default. FLAC first; WAV for this and later requests once a backend refuses FLAC with a 400"
+        },
+        "fields": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "model",
+            "response_format",
+            "timestamp_granularities"
+          ],
+          "properties": {
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "description": "the backend's model id, `whisper-1` when none is configured. This repository's service requires the part and ignores its value"
+            },
+            "response_format": {
+              "enum": [
+                "verbose_json",
+                "json"
+              ],
+              "description": "`verbose_json` first; `json` for this and later requests once a backend refuses verbose_json with a 400"
+            },
+            "timestamp_granularities": {
+              "const": "word",
+              "description": "asks for `words` in each segment"
+            },
+            "language": {
+              "type": "string",
+              "minLength": 1,
+              "description": "the language to transcribe in; absent, the backend detects it"
+            },
+            "prompt": {
+              "type": "string",
+              "minLength": 1,
+              "description": "text already confirmed, as context for this window"
+            },
+            "max_speech_duration_s": {
+              "type": "string",
+              "pattern": "^[0-9]+(\\.[0-9]+)?$",
+              "description": "extension to the OpenAI API: the longest speech segment, in seconds, before a forced split; absent, the service's own default"
+            },
+            "min_silence_duration_ms": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "extension to the OpenAI API: the shortest silence, in milliseconds, that splits a segment; absent, the service's own default"
+            }
+          }
+        }
+      }
+    },
+    "Answer": {
+      "type": "object",
+      "required": [
+        "text",
+        "language",
+        "duration",
+        "segments"
+      ],
+      "description": "The 200 answer to `verbose_json`. Open: a service may send more fields, and the bot reads none of them. A window with no speech is an empty `text` and no segments.",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "the whole window; the bot reads it only when there are no segments, and otherwise joins the segments it keeps"
+        },
+        "language": {
+          "type": "string",
+          "minLength": 1,
+          "description": "the language the window was transcribed in"
+        },
+        "language_probability": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "confidence of the language detection; absent reads as 0, unknown"
+        },
+        "duration": {
+          "type": "number",
+          "minimum": 0,
+          "description": "seconds"
+        },
+        "segments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Segment"
+          }
+        }
+      }
+    },
+    "Segment": {
+      "type": "object",
+      "required": [
+        "start",
+        "end",
+        "text"
+      ],
+      "description": "One stretch of speech. The three scores drive the low-confidence filter; a score that is absent is not judged.",
+      "properties": {
+        "start": {
+          "type": "number",
+          "minimum": 0,
+          "description": "seconds from the start of the window"
+        },
+        "end": {
+          "type": "number",
+          "minimum": 0,
+          "description": "seconds from the start of the window"
+        },
+        "text": {
+          "type": "string"
+        },
+        "avg_logprob": {
+          "type": "number",
+          "description": "average log-probability of the decoded tokens"
+        },
+        "no_speech_prob": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "probability that the segment holds no speech"
+        },
+        "compression_ratio": {
+          "type": "number",
+          "minimum": 0,
+          "description": "compression ratio of the text; a high one is a repetition loop"
+        },
+        "words": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Word"
+          }
+        }
+      }
+    },
+    "Word": {
+      "type": "object",
+      "required": [
+        "word",
+        "start",
+        "end"
+      ],
+      "properties": {
+        "word": {
+          "type": "string",
+          "description": "the word with its leading space, as the model emits it"
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0,
+          "description": "seconds from the start of the window"
+        },
+        "end": {
+          "type": "number",
+          "minimum": 0,
+          "description": "seconds from the start of the window"
+        }
+      }
+    },
+    "TextAnswer": {
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "description": "The 200 answer to `json`, from a backend without verbose_json: the text and nothing to time or score it by.",
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      }
+    },
+    "Error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "body"
+      ],
+      "description": "An answer that is not 2xx. The bot acts on the status and on Retry-After, and reads the body as text, whatever its shape.",
+      "properties": {
+        "status": {
+          "type": "integer",
+          "minimum": 400,
+          "maximum": 599
+        },
+        "retry_after": {
+          "type": "string",
+          "minLength": 1,
+          "description": "the Retry-After header, seconds or an HTTP date: how long an overloaded service (429, 503) asks the bot to hold every request"
+        },
+        "body": {
+          "description": "the JSON body; this repository's service sends `detail`"
+        }
+      }
+    }
+  }
+}
