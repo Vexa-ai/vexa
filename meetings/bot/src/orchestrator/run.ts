@@ -53,5 +53,5 @@ export interface MeetingResult {
   completionReason?: CompletionReason;
 }
 
-/** A promise with its resolver, resolved at most once. */
-export interface Deferred<T> { promise: Promise<T>; resolve(value: T): void }
+/** A promise with its resolver, resolved at most once. `settled` says whether it was. */
+export interface Deferred<T> { promise: Promise<T>; resolve(value: T): void; settled(): boolean }

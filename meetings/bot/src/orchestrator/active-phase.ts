@@ -6,9 +6,8 @@
  * |---|---|
  * | a `leave` act, a termination signal, a stop word in the chat | `stopped` |
  * | the bot was removed | `evicted` |
- * | nobody is left | `left_alone` |
+ * | nobody is left, or the meeting page died | `left_alone` |
  * | the time cap | `max_bot_time_exceeded` |
- * | the meeting page died | `join_failure`, reported as `failed` |
  */
 import type { CompletionReason } from '../config/index.js';
 import type { LifecycleReporter } from './lifecycle-reporter.js';

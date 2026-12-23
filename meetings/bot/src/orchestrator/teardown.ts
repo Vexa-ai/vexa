@@ -16,12 +16,12 @@ export const LEAVE_BOUND_MS = 8000;
 
 export async function tearDown(
   deps: Pick<OrchestratorDeps, 'join' | 'pipeline' | 'recording'>,
-  active: { reason: CompletionReason; release(): void },
+  active: { reason: CompletionReason; pageDied: boolean; release(): void },
   recordingKey: string,
 ): Promise<void> {
   active.release();
   await bounded(deps.pipeline.stop(), PIPELINE_STOP_BOUND_MS);
   deps.recording?.close(recordingKey);
-  // Only a dead meeting page ends the phase as `join_failure`: there is no page left to press Leave on.
-  if (active.reason !== 'join_failure') await bounded(deps.join.leave(active.reason), LEAVE_BOUND_MS);
+  // A dead meeting page leaves nothing to press Leave on.
+  if (!active.pageDied) await bounded(deps.join.leave(active.reason), LEAVE_BOUND_MS);
 }

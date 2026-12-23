@@ -24,7 +24,8 @@ export interface Orchestrator {
    *  on the `completed` event beside the completion reason (a chat stop's `chat_stop:<word>`). */
   stop(reason?: CompletionReason, reasonText?: string): void;
   /** The meeting page died under an active bot. Nothing else reports it: the removal watch reads that page,
-   *  and its silence would end the meeting as `left_alone`. Before `active` the join itself throws. */
+   *  and the meeting would stay open until the silence rule or the time cap ended it. Before `active` the join
+   *  itself throws. A page that dies after the meeting has begun to end changes nothing. */
   crash(text: string): void;
 }
 
@@ -56,7 +57,7 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps): Orc
       if (active.failed) return active.failed;
 
       unsubscribe();
-      await tearDown(deps, active, recordingKey);
+      await tearDown(deps, { ...active, pageDied: crashText !== undefined }, recordingKey);
       return await reportEnd(active.reason);
     } finally {
       unsubscribe();
@@ -65,9 +66,11 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps): Orc
 
   /** The terminal report of a meeting the bot was in. */
   async function reportEnd(reason: CompletionReason): Promise<MeetingResult> {
-    if (reason === 'join_failure') {   // only crash() ends the active phase so
-      await reporter.emit('failed', { failure_stage: 'active', completion_reason: reason, reason: crashText, exit_code: 1 });
-      return { exitCode: 1, status: 'failed', completionReason: reason };
+    // The bot was in the meeting and what it heard is delivered, so a crashed page completes the run, as it does when
+    // the bot's whole workload dies in a meeting (meeting-api's reconcile); `reason` says that the page crashed.
+    if (crashText !== undefined) {
+      await reporter.emit('completed', { completion_reason: reason, reason: crashText, exit_code: 1 });
+      return { exitCode: 1, status: 'completed', completionReason: reason };
     }
     console.error(`[bot] orchestrator: emitting completed (reason=${reason}, from=${reporter.current()})`);
     try {
@@ -91,9 +94,9 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps): Orc
   }
 
   function crash(text: string): void {
-    if (reporter.current() !== 'active') return;
-    crashText ??= text;
-    end.resolve('join_failure');
+    if (reporter.current() !== 'active' || end.settled()) return;
+    crashText = text;
+    end.resolve('left_alone');
   }
 
   return { run, handle, stop, crash };
@@ -111,8 +114,9 @@ function assertRequiredPorts(deps: OrchestratorDeps): void {
 /** Make a promise and its resolver. */
 function deferred<T>(): Deferred<T> {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((r) => { resolve = r; });
-  return { promise, resolve };
+  let settled = false;
+  const promise = new Promise<T>((r) => { resolve = (value) => { settled = true; r(value); }; });
+  return { promise, resolve, settled: () => settled };
 }
 
 /** Make a release function safe to call twice. */

@@ -247,7 +247,7 @@ async function main(): Promise<void> {
     check('pipeline-fail: events conform', allConform(lc.events));
   }
 
-  // ── the meeting page crashes while active → failed(active, join_failure), not a quiet left_alone ──
+  // ── the meeting page crashes while active → completed at once, and the reason names the crash ──
   {
     const lc = recordingSink();
     const pipe = noopPipeline();
@@ -261,23 +261,24 @@ async function main(): Promise<void> {
     setTimeout(() => { o.crash('the meeting page crashed'); o.stop('stopped'); }, 5);
     const res = await runP;
     const t = last(lc.events);
-    check('crash: failed(active, join_failure) with the cause, exit 1',
-      res.exitCode === 1 && t.status === 'failed' && t.failure_stage === 'active' && t.completion_reason === 'join_failure'
-        && t.reason === 'the meeting page crashed', JSON.stringify(t));
+    check('crash: completed(left_alone) with the cause, exit 1',
+      res.exitCode === 1 && res.status === 'completed' && t.status === 'completed' && t.completion_reason === 'left_alone'
+        && t.failure_stage === undefined && t.reason === 'the meeting page crashed', JSON.stringify(t));
     check('crash: no Leave is pressed on a dead page', left === 0);
     check('crash: events conform', allConform(lc.events));
   }
   {
     const lc = recordingSink();
+    // The page dies while the engine stops: after the end signal, before the run decides how it ended.
     const o = createOrchestrator(inv(), {
       evidence: buildJoinEvidence,
-      lifecycle: lc, join: { ...mockJoin('admitted'), async leave() { o.crash('closing'); } }, pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness(),
+      lifecycle: lc, join: mockJoin('admitted'), pipeline: { ...noopPipeline(), async stop() { o.crash('closing'); } }, acts: noopActs(), aloneness: noopAloneness(),
     });
     const runP = o.run();
     setTimeout(() => o.stop('stopped'), 5);
     const res = await runP;
-    check('crash: a page that dies during the teardown does not turn a completed meeting into a failure',
-      res.status === 'completed' && last(lc.events).completion_reason === 'stopped', JSON.stringify(last(lc.events)));
+    check('crash: a page that dies during the teardown does not change how the meeting ended',
+      res.exitCode === 0 && last(lc.events).completion_reason === 'stopped' && last(lc.events).reason === undefined, JSON.stringify(last(lc.events)));
   }
 
   // ── host removal while active → completed(evicted) ──
