@@ -131,16 +131,16 @@ services:
       - RUNTIME_BOT_SECRET_FILE=/etc/vexa/bot-secret
 ```
 
-The runtime mounts that one file read-only into each meeting bot. If it is missing, the bot does not
-start. Remove both settings to go back to the browser.
+The runtime mounts that one file read-only into the bot of each Zoom meeting. If it is missing, that bot
+does not start. Remove both settings to go back to the browser.
 
 `RUNTIME_BOT_SECRET_FILE` works with the Docker runtime only. The Kubernetes runtime mounts no Secret
 into a meeting bot, and Lite starts no container, so neither can run this path today.
 
 ### What your bots do
 
-- **Zoom goes through the SDK; Google Meet, Teams and Jitsi still use the browser.** The secret is
-  mounted for those bots too, since the image and the mount are one setting for all of them.
+- **Zoom goes through the SDK; Google Meet, Teams and Jitsi still use the browser.** Those
+  bots run the same image, but the secret is mounted for Zoom meetings only.
 - **There is no fallback.** A missing SDK, secret or usable meeting id fails the meeting with
   `join_failure` and a reason such as `zoom-sdk: credentials_missing`. The bot never quietly opens a browser.
 - **Statuses are the usual ones.** `awaiting_admission` covers the waiting room and a host who has not
@@ -182,7 +182,8 @@ An `.env` file alone is not automatically read by the probe, and Compose's root
 
 **App credentials are a separate server-side concern.** Store the app's Client
 ID and Client Secret in your secret store. A [private bot image](#run-your-bots-on-the-sdk) reads
-`ZOOM_CLIENT_ID` and `ZOOM_CLIENT_SECRET_FILE` (or `ZOOM_CLIENT_SECRET`, never both) and signs its own
+`ZOOM_CLIENT_ID` and `ZOOM_CLIENT_SECRET_FILE` (or `ZOOM_CLIENT_SECRET`, never both; prefer the file,
+since a value in the environment is also seen by the container's entrypoint and every process beside the bot) and signs its own
 short-lived Meeting SDK JWT. The **probes** do not read them: they accept an already-generated JWT.
 Do not store expiring JWTs, ZAK or OBF tokens as permanent credentials.
 

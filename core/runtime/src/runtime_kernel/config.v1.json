@@ -579,7 +579,7 @@
       "class": "defaulted",
       "default": "(unset: nothing is mounted into a meeting bot)",
       "targets": [],
-      "description": "docker backend: absolute path, on the Docker host, of one file mounted read-only at /run/secrets/vexa-bot in every meeting-bot container (never the signed-in profile). For an operator's private bot image that needs a secret of its own; the stock image reads nothing there. The file must be readable by the bot's uid (10002). A missing file fails the spawn. The k8s and process backends do not use it."
+      "description": "docker backend: absolute path, on the Docker host, of one file mounted read-only at /run/secrets/vexa-bot in the meeting-bot container of a Zoom meeting (no other platform, never the signed-in profile). For an operator's private bot image that needs a secret of its own; the stock image reads nothing there. The file must be readable by the bot's uid (10002). A missing file fails the spawn. The k8s and process backends do not use it."
     },
     {
       "key": "BOT_ALONE_SILENCE_WINDOW_MS",
@@ -707,6 +707,39 @@
       "class": "defaulted",
       "default": "(unset — a detected language stays for the meeting)",
       "description": "how often, in seconds (at least 10), spawned bots test the language they detected for a speaker against that speaker's current speech, and change it when two windows agree on another; unset or 0 keeps the first one; forwarded to spawned bots",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
+      "key": "VEXA_MISSED_OPEN_MS",
+      "class": "defaulted",
+      "default": "(unset — 12000)",
+      "description": "how long, in ms, a bot on a mixed audio stream (Teams, Zoom) lets speech go on without a detected start before it opens a turn itself; forwarded to spawned bots",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
+      "key": "VEXA_CAPTURE_SIGNAL_MAX_BYTES",
+      "class": "defaulted",
+      "default": "(unset — 262144000)",
+      "description": "the size in bytes at which a bot stops writing its captured-signal tape; forwarded to spawned bots",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
+      "key": "VEXA_SCREENSHOT_DIR",
+      "class": "defaulted",
+      "default": "(unset — /app/storage/screenshots)",
+      "description": "the folder inside the bot container for the pictures of a join; it must be writable for the bot; forwarded to spawned bots",
       "targets": [
         "compose",
         "helm",

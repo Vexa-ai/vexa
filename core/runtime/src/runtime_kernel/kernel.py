@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from typing import Callable, Optional
 
 from . import pod_scheduling
-from .backend import Backend, WorkloadHandle
+from .backend import Backend, TellsOomKill, WorkloadHandle
 from .clock import Clock, SystemClock
 from .models import RuntimeEvent, RuntimeState, StopReason, WorkloadSpec, WorkloadStatus
 from .process_backend import ProcessBackend
@@ -272,8 +272,7 @@ class Runtime:
                 status.state = RuntimeState.stopped
                 status.exitCode = code
                 status.stoppedAt = _now()
-                oom_killed = getattr(self.backend, "oom_killed", None)    # only a backend that can tell has it
-                status.stopReason = _exit_reason(code, bool(oom_killed and oom_killed(handle)))
+                status.stopReason = _exit_reason(code, isinstance(self.backend, TellsOomKill) and self.backend.oom_killed(handle))
                 self._persist(record.spec, status)
                 self._emit(workload_id, RuntimeState.stopped, exitCode=code, stopReason=status.stopReason)
         return status

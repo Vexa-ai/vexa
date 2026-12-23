@@ -2,7 +2,7 @@
 lifecycle; a backend just starts/observes/stops a workload. docker/k8s implement this same Protocol."""
 from __future__ import annotations
 
-from typing import Optional, Protocol
+from typing import Optional, Protocol, runtime_checkable
 
 from .models import Resources
 from .profiles import Runnable
@@ -55,4 +55,13 @@ class Backend(Protocol):
         ...
     def cleanup(self, h: WorkloadHandle) -> None:
         """Reclaim resources (destroy)."""
+        ...
+
+
+@runtime_checkable
+class TellsOomKill(Protocol):
+    """What a backend adds when it can tell a kill over the memory limit from another exit (k8s)."""
+
+    def oom_killed(self, h: WorkloadHandle) -> bool:
+        """The exit that ``exit_code`` observed was the kernel killing the workload over its memory."""
         ...

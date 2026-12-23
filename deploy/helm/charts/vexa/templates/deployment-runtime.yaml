@@ -106,6 +106,12 @@ spec:
               value: {{ .Values.runtime.sttPrompt | default "" | quote }}
             - name: BOT_LANGUAGE_RECHECK_SEC
               value: {{ .Values.runtime.speakerStream.languageRecheckSec | default "" | quote }}
+            - name: VEXA_MISSED_OPEN_MS
+              value: {{ .Values.runtime.speakerStream.missedOpenMs | default "" | toString | quote }}
+            - name: VEXA_CAPTURE_SIGNAL_MAX_BYTES
+              value: {{ .Values.runtime.captureSignalMaxBytes | default "" | toString | quote }}
+            - name: VEXA_SCREENSHOT_DIR
+              value: {{ .Values.runtime.screenshotDir | default "" | quote }}
             # Google Meet knock policy, forwarded into each new meeting-bot Pod (values: runtime.googleMeetKnock).
             - name: VEXA_GOOGLE_JOIN_MAX_KNOCKS
               value: {{ .Values.runtime.googleMeetKnock.maxKnocks | default "" | quote }}

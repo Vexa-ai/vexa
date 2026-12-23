@@ -14,6 +14,7 @@ real `/dev/shm`.
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 import time
@@ -25,7 +26,7 @@ import requests_unixsocket
 from .backend import WorkloadHandle
 from .models import Resources
 from .mounts import workspace_binds
-from .profiles import Runnable, hands_subscription
+from .profiles import BOT_SECRET_FILE_ENV, Runnable, hands_subscription
 from .userns import container_profile
 from .workload_env import forwarded_env, name_component
 
@@ -167,6 +168,21 @@ def _shm_bytes() -> Optional[int]:
         return None
 
 
+def _bot_platform(env: dict[str, str]) -> Optional[str]:
+    """The platform of a meeting bot's invocation (``VEXA_BOT_CONFIG``), or None."""
+    try:
+        return json.loads(env.get("VEXA_BOT_CONFIG") or "{}").get("platform")
+    except (ValueError, AttributeError):
+        return None
+
+
+def _said(text: str, runnable: Runnable) -> str:
+    """The daemon's own words, with the operator's file named by its setting: a missing one is refused
+    with its host path, and this text reaches the caller of the spawn."""
+    text = text.strip()
+    return text.replace(runnable.secret_file.source, f"<{BOT_SECRET_FILE_ENV}>") if runnable.secret_file else text
+
+
 class DockerBackend:
     name = "docker"
 
@@ -302,7 +318,8 @@ class DockerBackend:
         # The operator's own file for this profile (RUNTIME_BOT_SECRET_FILE for a meeting bot); unset ⇒
         # no bind. A long-form mount, so a missing file fails the create: the short form would make a
         # directory in its place.
-        if runnable.secret_file:
+        # Only a Zoom bot has a use for it.
+        if runnable.secret_file and _bot_platform(env) == "zoom":
             host_config.setdefault("Mounts", []).append({
                 "Type": "bind", "Source": runnable.secret_file.source,
                 "Target": runnable.secret_file.target, "ReadOnly": True})
@@ -348,7 +365,7 @@ class DockerBackend:
             self._req("DELETE", f"/containers/{name}?force=true")
             r = self._req("POST", f"/containers/create?name={name}", json=payload)
         if r.status_code not in (200, 201):
-            raise RuntimeError(f"docker create {name} failed ({r.status_code}): {r.text.strip()}")
+            raise RuntimeError(f"docker create {name} failed ({r.status_code}): {_said(r.text, runnable)}")
         cid = r.json().get("Id", name)
 
         s = self._req("POST", f"/containers/{cid}/start")
@@ -356,7 +373,7 @@ class DockerBackend:
             # The container was created a moment ago and will never run: remove it here, or every
             # failed start leaves a `Created` container behind (a 12 MB env failed this way, F2).
             self._req("DELETE", f"/containers/{cid}?force=true")
-            raise RuntimeError(f"docker start {name} failed ({s.status_code}): {s.text.strip()}")
+            raise RuntimeError(f"docker start {name} failed ({s.status_code}): {_said(s.text, runnable)}")
         return WorkloadHandle(id=workload_id, impl=name)
 
     def find(self, workload_id: str) -> Optional[WorkloadHandle]:

@@ -777,6 +777,14 @@ runtime:
     # Test a speaker's detected language again every so many seconds (BOT_LANGUAGE_RECHECK_SEC, at least 10);
     # "" = keep the first one for the meeting.
     languageRecheckSec: ""
+    # Teams and Zoom: ms of speech without a detected start before the bot opens a turn itself
+    # (VEXA_MISSED_OPEN_MS); "" = 12000.
+    missedOpenMs: ""
+  # VEXA_CAPTURE_SIGNAL_MAX_BYTES: the size at which a bot stops writing its captured-signal tape, as a
+  # string ("262144000"); "" = 250 MiB.
+  captureSignalMaxBytes: ""
+  # VEXA_SCREENSHOT_DIR: the folder in the bot container for the pictures of a join; "" = /app/storage/screenshots.
+  screenshotDir: ""
   # BOT_STT_HOTWORDS: names and domain words sent as hotwords with every bot transcription request
   # (e.g. "Robin, review queue, pull request"). "" = none.
   sttHotwords: ""
