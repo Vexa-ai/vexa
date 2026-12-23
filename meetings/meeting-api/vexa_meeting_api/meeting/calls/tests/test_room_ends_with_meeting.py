@@ -15,7 +15,9 @@ from fastapi.testclient import TestClient
 
 from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
-from vexa_meeting_api.meeting.calls import Calls, InMemoryCallRooms, LiveKitConfig
+from vexa_meeting_api.meeting.calls import Calls
+from vexa_meeting_api.meeting.calls.fakes import InMemoryCallRooms
+from vexa_meeting_api.meeting.calls.livekit_tokens import LiveKitConfig
 
 SECRET = "test-admin-token"
 USER = {"x-user-id": "7"}

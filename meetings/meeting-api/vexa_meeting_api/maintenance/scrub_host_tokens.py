@@ -5,7 +5,7 @@ Two things written before this release are still in ``meetings.data``:
 
 * **Host tokens.** A host's calendar carries Zoom START links (``…?zak=<token>``): the token starts
   the meeting as its host. Calendar sync, ``POST /bots`` and the planned-meeting routes now drop it
-  on the way in (``meeting_url_redaction.strip_host_tokens``); older rows hold it in
+  on the way in (``doors.outbound.meeting_url.strip_host_tokens``); older rows hold it in
   ``constructed_meeting_url``, the calendar snapshot under ``calendar_sources``, and every
   diagnostic that quoted the link. It is REMOVED wherever it is.
 * **Passcodes in diagnostics.** A bot that failed on a link quoted it — ``pwd``, ``p``, ``jwt``… —

@@ -35,7 +35,7 @@ docker run -d --name "$NAME" -p 127.0.0.1:$REDIS_PORT:6379 valkey/valkey:8-alpin
 "$UV" run --project "$ROOT/meetings/gateway" python \
   "$ROOT/meetings/gateway/src/gateway/identity_token.py" keygen "$WORK/sign.pem" "$WORK/pub.pem"
 
-setsid bash -c 'cd "$1" && PYTHONPATH=. exec "$2" run --group production python "${@:3}"' _ \
+setsid bash -c 'cd "$1" && PYTHONPATH=.:../shared/library exec "$2" run --group production python "${@:3}"' _ \
   "$ROOT/meetings/meeting-api" "$UV" "$HERE/meeting_api_stack.py" --port $MA_PORT --verify-key "$WORK/pub.pem" \
   --bot-dir "$ROOT/meetings/bot" --log-dir "$WORK/bot-logs" >"$WORK/meeting-api.log" 2>&1 & pids+=($!)
 setsid bash -c 'cd "$1" && PYTHONPATH=src exec "$2" run --group production python "${@:3}"' _ \

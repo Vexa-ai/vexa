@@ -48,3 +48,10 @@ def env_flag(name: str, default: bool = True, raw: Optional[str] = None) -> bool
         name, value, "/".join(TRUE_WORDS), "/".join(FALSE_WORDS), default,
     )
     return default
+
+
+def env_switch(name: str, default: bool = False) -> bool:
+    """``name`` as an opt-in switch: unset and empty give ``default``, and any other value is on only
+    when it is a recognized word for yes."""
+    word = (os.getenv(name) or "").strip().lower()
+    return word in TRUE_WORDS if word else default

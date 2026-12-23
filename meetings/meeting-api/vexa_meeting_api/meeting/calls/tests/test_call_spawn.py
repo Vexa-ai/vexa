@@ -14,7 +14,9 @@ from fastapi.testclient import TestClient
 
 from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
-from vexa_meeting_api.meeting.calls import Calls, InMemoryCallRooms, LiveKitConfig
+from vexa_meeting_api.meeting.calls import Calls
+from vexa_meeting_api.meeting.calls.fakes import InMemoryCallRooms
+from vexa_meeting_api.meeting.calls.livekit_tokens import LiveKitConfig
 
 SECRET = "test-admin-token"
 USER = {"x-user-id": "7"}
@@ -108,7 +110,7 @@ def test_transcription_cannot_be_turned_off_unless_the_deployment_allows_it(env,
 
 def test_a_call_nobody_joins_ends_within_seconds_not_minutes(env, monkeypatch):
     """Started and cancelled before anyone joined: the listener and the room go within ~30 s."""
-    from vexa_meeting_api.meeting.calls.spawn import DEFAULT_FIRST_JOIN_TIMEOUT_SEC, CallLimits
+    from vexa_meeting_api.meeting.calls.limits import DEFAULT_FIRST_JOIN_TIMEOUT_SEC, CallLimits
     monkeypatch.delenv("CALL_FIRST_JOIN_TIMEOUT_SEC", raising=False)
     assert DEFAULT_FIRST_JOIN_TIMEOUT_SEC <= 30
     assert CallLimits.from_env().first_join_timeout_sec == DEFAULT_FIRST_JOIN_TIMEOUT_SEC

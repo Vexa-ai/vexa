@@ -60,6 +60,7 @@ const ALLOWED_EDGES = {
   // (the self-contained per-service mirror, like obs.py), so no real vexa_meeting_api → admin_api edge
   // exists today (gate:graph reports zero such edge).
   vexa_meeting_api: {
+    vexa_shared: "the library the meetings services share: the log line, the meeting tables, the URL guard, the settings check",
     admin_api: "shared SQLAlchemy models — admin_api.schema.models is the DB source-of-truth (pre-allowed; currently mirrored, not imported)",
   },
 };

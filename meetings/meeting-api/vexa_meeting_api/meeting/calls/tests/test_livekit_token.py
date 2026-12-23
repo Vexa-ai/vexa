@@ -13,7 +13,7 @@ import json
 
 import pytest
 
-from vexa_meeting_api.meeting.calls.livekit import (
+from vexa_meeting_api.meeting.calls.livekit_tokens import (
     LiveKitConfig,
     admin_token,
     listener_token,

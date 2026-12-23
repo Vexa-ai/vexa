@@ -45,7 +45,7 @@ import json
 
 from typing import Any, Dict, Optional
 
-from vexa_meeting_api.doors.outbound.runtime_fault import Budget, safe_row_data
+from vexa_meeting_api.doors.outbound.stored_text import Budget, safe_row_data
 
 # Heavy per-meeting ``data`` keys the list NEVER renders — dropped from list rows. Everything else
 # (title, docs, scheduled_at, calendar_connection_id, calendar_uid, workspace_id,

@@ -594,7 +594,7 @@ def test_one_refusal_in_the_log_does_not_hide_another(capsys):
 
 
 def test_the_log_does_not_carry_the_caller_that_happened_to_ask(capsys):
-    from vexa_meeting_api.machinery.infra import logs as obs
+    from vexa_shared import logs as obs
 
     async def go():
         obs.set_user_id(42)
