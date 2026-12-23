@@ -34,6 +34,7 @@
  * assembler stays in @vexa/recording (the desktop composition root still uses it) — only the cloud
  * bot's wiring changes.
  */
+import { redactUrlsIn } from '@vexa/join/url-redaction';
 import { RecordingService, type RecordingContinuity, type RecordingMasterFormat } from '@vexa/recording';
 import type { Invocation } from '../config/index.js';
 import type { RecordingSink } from '../orchestrator/ports.js';
@@ -44,6 +45,17 @@ import type { RecordingSink } from '../orchestrator/ports.js';
 export interface BotRecordingSink extends RecordingSink {
   /** One recording.v1 chunk for `key`: monotonic seq, the COMPLETED-signal flag, format, bytes. */
   chunk(key: string, seq: number, isFinal: boolean, format: RecordingMasterFormat, bytes: Uint8Array, startedAtMs?: number, info?: ChunkInfo): void;
+  /** The recorder could not be started in the page; `error` says why. */
+  startFailed(error: unknown): void;
+  /** What the terminal lifecycle event says when the meeting ended and nothing of it was recorded;
+   *  undefined before the end, and for a recording that has any audio. */
+  report(): Record<string, unknown> | undefined;
+}
+
+/** `recording_fault` of the terminal lifecycle event. */
+export interface RecordingFault {
+  kind: 'start_failed' | 'nothing_recorded';
+  detail?: string;
 }
 
 /** What the page's recorder knows about a chunk's place in the recording (@vexa/record-chunker). */
@@ -109,6 +121,8 @@ export function createBotRecordingSink(opts: RecordingSinkOptions): BotRecording
   const timesliceMs = opts.timesliceMs ?? recordingTimesliceMs();
 
   let queue: Promise<void> = Promise.resolve();       // serialize uploads → parts land in seq order
+  let ended = false;                                   // close() was called: the meeting is over
+  let startError: string | undefined;
   let anyChunk = false;                                // did the tap ever deliver a chunk?
   let finalSent = false;                               // has an is_final chunk been sent? (fallback guard)
   let maxSeq = -1;                                     // highest seq seen → the fallback's seq
@@ -217,7 +231,17 @@ export function createBotRecordingSink(opts: RecordingSinkOptions): BotRecording
       if (Number.isFinite(startedAtMs) && startedAtMs! > 0 && recordingStartedAtMs === undefined) recordingStartedAtMs = startedAtMs;
       enqueue(seq, isFinal, format, bytes, info);
     },
+    startFailed: (error) => { startError ??= redactUrlsIn(String(error)).slice(0, FAULT_DETAIL_MAX); },
+    report: () => {
+      if (!ended || lastDataAt !== undefined) return undefined;
+      const fault: RecordingFault = startError ? { kind: 'start_failed', detail: startError } : { kind: 'nothing_recorded' };
+      return {
+        recording_fault: fault,
+        reason: startError ? 'recording_failed: the recorder could not start' : 'recording_failed: nothing was recorded',
+      };
+    },
     close: (_key) => {
+      ended = true;
       // Final-signal FALLBACK: if the live Stop race dropped the trailing is_final chunk, send one
       // empty is_final so the server flips the recording COMPLETED. No-op for a never-fed session
       // (no phantom recording), and at most once (a real is_final already set finalSent).
@@ -226,6 +250,8 @@ export function createBotRecordingSink(opts: RecordingSinkOptions): BotRecording
     },
   };
 }
+
+const FAULT_DETAIL_MAX = 300;
 
 /** True when `bytes` starts a webm container (EBML magic) rather than continuing one. */
 const isWebmHeader = (bytes: Uint8Array): boolean =>

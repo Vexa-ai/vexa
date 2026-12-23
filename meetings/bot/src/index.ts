@@ -569,14 +569,14 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
       inv,
       capture: join.screenshot ? () => join.screenshot!() : undefined,
     }),
-    // What degraded the meeting, on the terminal event: the STT faults AND every stretch of audio a
-    // lane will never transcribe (prod-cutover R4: a loss is a recorded gap, never silent).
     logTail: () => logRing?.tail(),
+    // What degraded the meeting, on the terminal event: a recording that holds nothing, the STT faults, and
+    // every stretch of audio a lane will never transcribe.
     degraded: () => {
       const ranges = botPipeline?.missingRanges?.() ?? [];
       const line = describeGaps(ranges);
       if (line) console.error(line);
-      return mergeDegraded(sttFaults.report(), transcriptGapsReport(ranges));
+      return mergeDegraded(recording?.report(), sttFaults.report(), transcriptGapsReport(ranges));
     },
     retainedContext: () => retainedContext?.report(),
   });
