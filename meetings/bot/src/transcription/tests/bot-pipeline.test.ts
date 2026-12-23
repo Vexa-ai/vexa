@@ -229,6 +229,28 @@ async function main(): Promise<void> {
     check('unset: neither part is sent', !/name="(hotwords|prompt)"/.test(await sent({})));
   }
 
+  // ── 4a) text over a quiet voice is kept on Google Meet, for a request marked as one only, and dropped, as before, everywhere else ──
+  {
+    const realFetch = globalThis.fetch;
+    (globalThis as any).fetch = async () => new Response(JSON.stringify({ text: 'hello', language: 'en', duration: 2,
+      segments: [{ start: 0, end: 2, text: 'hello', avg_logprob: -0.2, no_speech_prob: 0, compression_ratio: 1 }] }), { status: 200 });
+    let phase = 0;
+    const pcm = new Float32Array(2 * 16000).map((_, i) => {
+      phase += (2 * Math.PI * 140 * (1 + 0.2 * Math.sin(i / 2500))) / 16000;
+      const tones = Math.sin(phase) + 0.8 * Math.sin(2 * phase) + 0.6 * Math.sin(3 * phase);
+      return 0.006 * Math.max(0, Math.sin((2 * Math.PI * 4 * i) / 16000)) * tones;
+    });
+    const kept: string[] = [], keptUnmarked: string[] = [];
+    for (const platform of ['google_meet', 'zoom', 'teams', 'jitsi']) {
+      const transcribe = createTranscribe(baseInv({ platform, transcriptionServiceUrl: 'http://stt.test' } as any));
+      if ((await transcribe(pcm, undefined, { quietVoiceOnly: true })).text) kept.push(platform);
+      if ((await transcribe(pcm)).text) keptUnmarked.push(platform);
+    }
+    (globalThis as any).fetch = realFetch;
+    check('text over a quiet voice is kept on google_meet only, for a quiet-voice request', kept.join() === 'google_meet', kept.join());
+    check('a request not marked as a quiet voice drops it everywhere, as before', keptUnmarked.length === 0, keptUnmarked.join());
+  }
+
   // ── 4a) the real transcribe carries the client's shared STT gate, so the lane can see back-off ──
   {
     const t = createTranscribe(baseInv({ transcriptionServiceUrl: 'http://stt.test' })) as { sttPressure?: { backingOff(): boolean } };
@@ -460,8 +482,13 @@ async function main(): Promise<void> {
     check('zoom per-track lane config carries callbackStampedFrames (with and without env tuning)',
       perChannelLaneConfig('zoom', FAST)?.callbackStampedFrames === true && perChannelLaneConfig('zoom', FAST)?.maxBufferDuration === FAST.maxBufferDuration
         && perChannelLaneConfig('zoom')?.callbackStampedFrames === true);
-    check('google_meet lane config is passed through unchanged',
-      perChannelLaneConfig('google_meet', FAST) === FAST && perChannelLaneConfig('google_meet') === undefined);
+    const meet = perChannelLaneConfig('google_meet', FAST);
+    check('google_meet lane config is the given one plus quietVoice, which a given false turns off',
+      JSON.stringify(meet) === JSON.stringify({ quietVoice: true, ...FAST })
+        && perChannelLaneConfig('google_meet', { quietVoice: false })?.quietVoice === false);
+    check('no other platform listens for a quiet voice',
+      ['zoom', 'teams', 'jitsi', 'vexa_call'].every((p) => perChannelLaneConfig(p)?.quietVoice === undefined)
+        && perChannelLaneConfig('vexa_call', FAST) === FAST);
   }
 
   // ── 9) ZOOM PER-TRACK turn gap: a starved page loses capture callbacks for 1–2 s inside speech.

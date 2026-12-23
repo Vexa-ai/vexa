@@ -1,11 +1,10 @@
 /**
- * When a join looks stuck, ask for a person: decide that the moment has come, open the live view,
- * tell the embedder once, and grant the lobby wait extra time for someone to step in.
+ * When a join looks stuck, ask for a person: decide that the moment has come, tell the embedder
+ * once, and grant the lobby wait extra time for someone to step in.
  *
  * Called from every platform's admission loop. The trigger fires once per process.
  */
 import { log, callNeedsHumanHelpCallback } from "../_host";
-import { startVncStack } from "./debug-view";
 
 let escalationTriggered = false;
 
@@ -41,7 +40,7 @@ export function checkEscalation(
 }
 
 /**
- * Trigger escalation: start VNC stack and notify meeting-api.
+ * Extend the admission window and notify the host. Only explicit debug sessions start a display server.
  * Idempotent — only fires once until `settleEscalationAtLobby` ends the request.
  */
 export async function triggerEscalation(botConfig: any, reason: string): Promise<void> {
@@ -49,7 +48,6 @@ export async function triggerEscalation(botConfig: any, reason: string): Promise
   escalationTriggered = true;
 
   log(`[Escalation] Triggered: ${reason}`);
-  await startVncStack();
   await callNeedsHumanHelpCallback(botConfig, reason);
 }
 

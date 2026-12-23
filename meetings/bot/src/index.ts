@@ -296,7 +296,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
   const transcribing = inv.transcribeEnabled !== false && !!inv.transcriptionServiceUrl;
   const deafLane = createDeafLaneMonitor({
     activity: remoteAudioActivity,
-    onDeaf: (i) => sttFaults.record(deafLaneFault(i)),
+    onDeaf: (i) => sttFaults.record(deafLaneFault(i, botPipeline?.coverageLine?.())),
   });
   const stopDeafLane = transcribing ? deafLane.start() : () => { /* nothing to guard */ };
   if (speakerStreamConfig) console.log(`[bot] speaker-stream tuning enabled: ${JSON.stringify(speakerStreamConfig)}`);
