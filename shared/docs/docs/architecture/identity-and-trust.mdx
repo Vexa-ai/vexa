@@ -167,7 +167,7 @@ Revocation therefore lags a unit's end by up to one sweep interval, plus the gra
 ### Admission at identity
 
 The gateway, and flows, resolve every bearer through identity's `POST /internal/validate`
-(`meetings/identity/src/admin_api/app/validate.py`). For a `vxd_` bearer, identity:
+(`meetings/identity/vexa_identity/validation/doors.py`). For a `vxd_` bearer, identity:
 
 1. refuses it like an unknown token (`401 Invalid token`) unless the caller declared it reads
    delegation answers (`X-Vexa-Internal-Accepts-Delegation: 1`), so an older resolver fails closed;

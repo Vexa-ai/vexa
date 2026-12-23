@@ -117,7 +117,7 @@ def test_identity_declares_the_publish_edge_that_carries_onboarding_completed():
     the domain that consumes the census, so the two cannot be silently decoupled by a refactor of
     the gate."""
     decl = json.loads(
-        (REPO / "meetings/identity/src/admin_api/config.v1.json").read_text())
+        (REPO / "meetings/identity/vexa_identity/config.v1.json").read_text())
     edges = [k for k in decl["keys"] if k.get("class") == "publish-edge"]
     assert edges, "admin-api declares no publish edge — identity tells nobody it onboarded anyone"
     assert any("onboarding.completed" in (k.get("publishes_events") or []) for k in edges)
