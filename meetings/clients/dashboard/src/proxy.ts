@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { requiredAccess } from "@/lib/access";
+import { requiredAccess, underLiveView } from "@/lib/access";
 import { ADMIN_COOKIE_NAME, checkAdminSessionValue } from "@/lib/admin-session";
 import { getAuthCookieName, getUserInfoCookieName } from "@/lib/auth-cookies";
+import { mayOpenLiveView } from "@/lib/live-view-socket";
 import { checkSessionToken, type SessionCheck } from "@/lib/session";
 
 /**
@@ -43,6 +44,34 @@ function refuse(status: 401 | 503, body: Record<string, string>): NextResponse {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 }
 
+/**
+ * Next.js closes a WebSocket upgrade that resolves to a route of the app, but
+ * leaves the connection open when the proxy answers it. So a refused upgrade
+ * goes to /api/auth/me, which answers a plain request with 401 as well.
+ */
+function refuseUpgrade(request: NextRequest): NextResponse {
+  const url = request.nextUrl.clone();
+  url.pathname = "/api/auth/me";
+  url.search = "";
+  return NextResponse.rewrite(url);
+}
+
+/** Pass the live view's socket on with the person's key, and nothing else that comes to its address. */
+function liveView(request: NextRequest, token: string): NextResponse {
+  const { pathname } = request.nextUrl;
+  const gateway = process.env.VEXA_API_URL;
+  if (gateway && mayOpenLiveView(pathname, request.headers)) {
+    const headers = new Headers(request.headers);
+    headers.set("x-api-key", token);
+    headers.delete("cookie");
+    // The address is read here, not baked into the image as a rewrite of next.config.ts
+    // is: the key goes to the gateway this deployment names.
+    return NextResponse.rewrite(`${gateway.replace(/\/+$/, "")}${pathname}`, { request: { headers } });
+  }
+  if (request.headers.has("upgrade")) return refuseUpgrade(request);
+  return NextResponse.json({ error: "Not found" }, { status: 404, headers: { "Cache-Control": "no-store" } });
+}
+
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const access = requiredAccess(request.nextUrl.pathname);
   if (access === "public") return NextResponse.next();
@@ -56,17 +85,11 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   const token = request.cookies.get(getAuthCookieName())?.value;
   const check = token ? await checkSession(token) : null;
-  if (check?.status === "valid") return NextResponse.next();
-
-  // Next.js closes a WebSocket upgrade that resolves to a route of the app, but
-  // leaves the connection open when the proxy answers it. So a refused upgrade
-  // goes to /api/auth/me, which answers a plain request with 401 as well.
-  if (request.headers.has("upgrade")) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/api/auth/me";
-    url.search = "";
-    return NextResponse.rewrite(url);
+  if (token && check?.status === "valid") {
+    return underLiveView(request.nextUrl.pathname) ? liveView(request, token) : NextResponse.next();
   }
+
+  if (request.headers.has("upgrade")) return refuseUpgrade(request);
 
   if (!check) return refuse(401, { error: "Not authenticated" });
   if (check.status === "unavailable") {

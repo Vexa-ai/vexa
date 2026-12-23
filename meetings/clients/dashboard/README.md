@@ -12,7 +12,9 @@ The product answers calls and has no page. A person who writes no code needs one
 
 1. A page in `src/app/` draws itself from `src/components/`, and keeps what it knows in `src/stores/`.
 2. It calls the app's own `/api/*` routes. Each forwards to the Gateway with the person's token, which lies in a cookie.
-3. `/ws`, live updates, goes to the Gateway without a route.
+3. `/ws`, live updates, goes to the Gateway without a route. So does the live view of a bot account's sign-in browser,
+   `/bot-accounts/sessions/<id>/vnc`: `src/proxy.ts` adds the person's key to it, since the viewer cannot, and only for a
+   page of this dashboard.
 4. `src/proxy.ts` runs before every request, routes and the rewrite included, and lets none through without the session
    it needs.
 
@@ -24,6 +26,7 @@ The product answers calls and has no page. A person who writes no code needs one
 |---|---|
 | the sign-in routes, `/api/config`, `/api/health` | nothing; each is listed with its reason |
 | any other `/api/*`, `/ws` | a signed-in person |
+| the live view's socket | a signed-in person, and a page of this dashboard (its `Origin`) |
 | `/api/admin/*` | an open admin session |
 | pages and static files | nothing: a page holds no data until a route gives it some |
 

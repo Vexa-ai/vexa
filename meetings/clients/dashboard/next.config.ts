@@ -70,9 +70,32 @@ const nextConfig: NextConfig = {
       { key: "X-Frame-Options", value: "DENY" },
       { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
     ];
+    // The one page shown in a frame, by the dashboard itself: the noVNC client of a
+    // sign-in browser. It loads its own files and opens a socket here, no more.
+    const liveView = [
+      { key: "X-Frame-Options", value: "SAMEORIGIN" },
+      {
+        key: "Content-Security-Policy",
+        value: [
+          "default-src 'self'",
+          "script-src 'self'",
+          "style-src 'self' 'unsafe-inline'",
+          "img-src 'self' data: blob:",
+          "font-src 'self'",
+          "connect-src 'self'",
+          "worker-src 'self' blob:",
+          "object-src 'none'",
+          "base-uri 'self'",
+          "form-action 'none'",
+          "frame-ancestors 'self'",
+        ].join("; "),
+      },
+    ];
     return [
       { source: "/", headers: antiFraming },
       { source: "/:path*", headers: antiFraming },
+      // Last: for the same header the later rule holds.
+      { source: "/api/vexa/bot-accounts/sessions/:id([0-9a-f]{32})/view/:path*", headers: liveView },
     ];
   },
   // /docs and everything under it lead to the documentation site.

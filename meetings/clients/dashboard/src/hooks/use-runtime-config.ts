@@ -12,6 +12,7 @@ interface RuntimeConfig {
   hostedMode?: boolean;
   webappUrl?: string;
   canRetranscribe?: boolean;
+  botAccounts?: boolean;
 }
 
 // Global cache to avoid refetching on every component mount

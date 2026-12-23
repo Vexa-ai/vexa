@@ -85,5 +85,6 @@ export async function GET(request: NextRequest) {
     canRetranscribe: ["recording_transcribe", "recording_retranscribe"].every((name) =>
       featureOn(name, process.env.VEXA_FEATURES)
     ),
+    botAccounts: featureOn("browser_bots", process.env.VEXA_FEATURES),
   });
 }

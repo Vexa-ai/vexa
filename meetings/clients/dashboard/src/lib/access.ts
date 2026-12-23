@@ -1,3 +1,5 @@
+import { LIVE_VIEW_PREFIX } from "@/lib/live-view-socket";
+
 /**
  * Which requests need a session. `src/proxy.ts` applies this to every request
  * before any route or rewrite runs.
@@ -54,6 +56,12 @@ function canonicalPath(pathname: string): string | null {
   }
 }
 
+/** Whether a path, in any spelling, is under the live view's address. */
+export function underLiveView(pathname: string): boolean {
+  const path = canonicalPath(pathname);
+  return path !== null && under(path, LIVE_VIEW_PREFIX);
+}
+
 /** `pathname` is the request path without the base path. */
 export function requiredAccess(pathname: string): Access {
   // Exceptions match the path exactly as written; any other spelling is protected.
@@ -62,7 +70,7 @@ export function requiredAccess(pathname: string): Access {
   const path = canonicalPath(pathname);
   if (path === null) return "user";
   if (under(path, "/api/admin")) return "admin";
-  if (["/api", ...SERVICE_REWRITES].some((prefix) => under(path, prefix))) return "user";
+  if (["/api", LIVE_VIEW_PREFIX, ...SERVICE_REWRITES].some((prefix) => under(path, prefix))) return "user";
 
   // Pages and static files.
   return "public";
