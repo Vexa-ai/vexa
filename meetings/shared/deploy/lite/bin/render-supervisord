@@ -8,8 +8,7 @@ would reach all of them. None is therefore exported: the template names each as 
 ``environment=`` line of each program that reads it, and this writes a copy with the values in place,
 readable by root only (0600 in a 0700 directory). The runtime's two must be at least 32 bytes of URL-safe
 characters (what `secrets.token_hex` and `openssl rand -hex` produce). The other two can be an admin key
-of any shape that an earlier release accepted, so only what would break out of the quoted value, or be
-cut off as a comment, is refused. Prints nothing but errors.
+of any shape that an earlier release accepted, so only what would break out of the quoted value is refused. Prints nothing but errors.
 """
 import os
 import re
@@ -19,7 +18,13 @@ STRICT = ("RUNTIME_API_TOKEN", "RUNTIME_CALLBACK_SECRET")
 NAMES = (*STRICT, "MEETING_TOKEN_SECRET", "BOT_REDIS_PASSWORD_SECRET")
 MIN_BYTES = 32
 SAFE = re.compile(r"[A-Za-z0-9._~+/=-]+")
-BREAKS_OUT = re.compile(r'["\\\x00-\x1f]|\s[;#]')
+BREAKS_OUT = re.compile(r'["\x00-\x1f]')
+
+
+def _written(value: str) -> str:
+    """The value as supervisord reads it back. It takes %% for %, and cuts a line at a space and ; or # before
+    it expands anything: an expansion of no characters stands between the two."""
+    return re.sub(r"(?<=\s)(?=[;#])", "%(program_name).0s", value.replace("%", "%%"))
 
 
 def render(template: str, *values: str) -> str:
@@ -29,13 +34,13 @@ def render(template: str, *values: str) -> str:
                 f"{name} must be at least 32 characters of A-Z a-z 0-9 . _ ~ + / = - "
                 "(openssl rand -hex 32)")
         if not value or BREAKS_OUT.search(value):
-            raise ValueError(f"{name} (or the admin key it is taken from) is empty or holds a double quote, a backslash, "
-                             "a control character, or a space before ; or #. Set another (openssl rand -hex 32)")
+            raise ValueError(f"{name} (or the admin key it is taken from) is empty or holds a double quote "
+                             "or a control character. Set another (openssl rand -hex 32)")
         if f"@{name}@" not in template:
             raise ValueError(f"the supervisor template names no @{name}@")
     given = dict(zip(NAMES, values))
-    # One pass, so that a value is never searched for another's name. supervisord reads %% as %.
-    return re.sub(f"@({'|'.join(NAMES)})@", lambda m: given[m.group(1)].replace("%", "%%"), template)
+    # One pass, so that a value is never searched for another's name.
+    return re.sub(f"@({'|'.join(NAMES)})@", lambda m: _written(given[m.group(1)]), template)
 
 
 def main(argv):

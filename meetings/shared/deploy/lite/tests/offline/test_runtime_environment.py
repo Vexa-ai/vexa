@@ -136,10 +136,12 @@ def test_only_meeting_api_holds_the_two_keys_of_its_bots():
 
 def test_an_older_admin_key_of_any_shape_still_starts_lite():
     render = _load(RENDERER, "render_supervisord").render
-    for old in ("short", "p@ss, w%rd;x#y'z", "@RUNTIME_API_TOKEN@", "%(ENV_X)s"):
+    for old in ("short", "p@ss, w%rd;x#y'z", "@RUNTIME_API_TOKEN@", "%(ENV_X)s", "a\\b", "a ;b #c"):
         text = render(SUPERVISORD.read_text(), TOKEN, CALLBACK_SECRET, old, old)
-        written = old.replace("%", "%%")
-        assert f'MEETING_TOKEN_SECRET="{written}",BOT_REDIS_PASSWORD_SECRET="{written}"' in text
+        written = next(line for line in text.splitlines() if 'MEETING_TOKEN_SECRET="' in line)
+        # As supervisord reads a line: the comment is cut, then the expansions are made.
+        read = re.split(r"\s[;#]", written)[0].split('MEETING_TOKEN_SECRET="')[1].split('"')[0] % {"program_name": "meeting-api"}
+        assert read == old
 
 
 def test_the_rendered_secrets_are_never_exported_or_baked():
@@ -165,7 +167,7 @@ def test_the_renderer_refuses_a_credential_that_could_break_the_config(tmp_path)
             except ValueError:
                 continue
             raise AssertionError(f"rendered with {bad!r}")
-    for bad in ("", 'a"b', "a\\b", "a\nb", "a ;b", "a #b"):
+    for bad in ("", 'a"b', "a\nb"):
         try:
             render(SUPERVISORD.read_text(), TOKEN, CALLBACK_SECRET, bad, "b" * 64)
         except ValueError:
