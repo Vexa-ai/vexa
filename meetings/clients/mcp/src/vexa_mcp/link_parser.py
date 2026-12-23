@@ -26,6 +26,10 @@ class ParseMeetingLinkResponse(BaseModel):
     warnings: List[str] = Field(default_factory=list)
 
 
+_TELEMOST_HOSTS = frozenset({
+    "telemost.yandex.ru", "telemost.yandex.com", "telemost.360.yandex.ru", "telemost.360.yandex.com",
+})
+
 _TEAMS_ENTERPRISE_HOSTS = {
     "teams.microsoft.com",
     "gov.teams.microsoft.us",
@@ -201,6 +205,48 @@ def parse_meeting_url(meeting_url: str) -> ParseMeetingLinkResponse:
         # the bot then sits in a passcode prompt nobody can see.
         passcode = (query.get("pwd") or query.get("password") or [None])[0]
         return ParseMeetingLinkResponse(platform="zoom", native_meeting_id=native_id, passcode=passcode, warnings=warnings)
+
+    # Nextcloud Talk: declared hosts only, https only — the bot signs in there with a deployment
+    # account (the same rule meeting-api's spawn guard applies).
+    nextcloud_hosts = {
+        h.strip().lower() for h in os.getenv("VEXA_NEXTCLOUD_HOSTS", "").split(",") if h.strip()
+    }
+    try:
+        host_port = host + (f":{parsed.port}" if parsed.port else "")
+    except ValueError:
+        host_port = ""
+    if host in nextcloud_hosts or host_port in nextcloud_hosts:
+        m = re.match(r"^(?:/[^?#\s]*?)?(?:/index\.php)?/call/([A-Za-z0-9]{1,64})/?$", path)
+        # A backslash, user info or an undeclared port: Python and the bot's Node can read two hosts.
+        unsafe = "\\" in url or "@" in parsed.netloc or host_port not in nextcloud_hosts
+        if parsed.scheme != "https" or not m or unsafe:
+            raise HTTPException(
+                status_code=422,
+                detail="Unsupported Nextcloud Talk URL format. Expected https://<host>/call/<token>.",
+            )
+        return ParseMeetingLinkResponse(
+            platform="nextcloud_talk", native_meeting_id=m.group(1), passcode=None,
+            meeting_url=url, warnings=warnings,
+        )
+
+    # Yandex Telemost — a hosted service on exact public hosts (Yandex 360 serves the same client
+    # on its own sub-domain), one join path `/j/<digits>`. Checked BEFORE the hosted-Zoom path shape
+    # below, which `/j/<10-11 digits>` would otherwise satisfy. meeting-api carries no URL template
+    # for it, so the canonical link rides along as `meeting_url` for the bot to join.
+    if host in _TELEMOST_HOSTS:
+        m = re.fullmatch(r"(?:/@)?/j/(\d{1,32})/?", path)   # /@/j/<id>: the address-bar form
+        if not m:
+            raise HTTPException(
+                status_code=422,
+                detail="Unsupported Telemost URL format. Expected https://telemost.yandex.ru/j/<id>.",
+            )
+        return ParseMeetingLinkResponse(
+            platform="telemost",
+            native_meeting_id=m.group(1),
+            passcode=None,
+            meeting_url=f"https://{host}/j/{m.group(1)}",
+            warnings=warnings,
+        )
 
     configured_hosts = {
         h.strip().lower() for h in os.getenv("VEXA_JITSI_HOSTS", "").split(",") if h.strip()

@@ -24,7 +24,7 @@ from conftest import VALID_KEY, FakeAuthorizer, FakeDownstream, FakeRedis
 
 #: The rows the always-present domains publish. A count, not a copy of the table: the content is
 #: checked against the routes themselves in `test_the_assembled_table_matches_the_app_exactly`.
-SCOPED, UNSCOPED = 107, 5
+SCOPED, UNSCOPED = 108, 5
 CORE = {"gateway", "meetings", "identity", "mcp"}
 
 
@@ -53,7 +53,7 @@ def test_the_assembled_table_matches_the_app_exactly():
 
 def test_every_domain_declares_its_own_and_only_its_own():
     a = routes_manifest.load(CORE | {"account"})
-    assert a.domains == {"account": 9, "gateway": 4, "identity": 29, "mcp": 12, "meetings": 67}
+    assert a.domains == {"account": 9, "gateway": 4, "identity": 29, "mcp": 12, "meetings": 68}
     # The EDGE declares four routes and they are its own: they forward nothing.
     assert {k for k, d in a.owner_of.items() if d == "gateway"} == {
         ("GET", "/health"), ("GET", "/status"), ("GET", "/version"), ("GET", "/auth/me")}
