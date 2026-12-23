@@ -188,8 +188,10 @@ These nine changes close doors that stood open or make a hidden fault visible. A
 
 - **Who notices:** you, if you send a bot, through its command channel, `chat_read`, `screen_show`, `screen_stop`, `avatar_set` or
   `avatar_reset`. They were accepted and nothing happened. Now the bot answers on its own
-  transcript stream with an `act_result` that holds the name (`action`) and `"outcome": "not_supported"`. The Meeting API keeps it for
-  an hour. No public route sends these commands.
+  transcript stream with an `act_result` that holds the name (`action`) and `"outcome": "not_supported"`. It answers the same to `speak`
+  and `speak_audio` where it has no voice, to `speak_audio` with only a link, and to a `chat_send` without an `id` where it cannot
+  write to the chat. The Meeting API keeps the newest answer to each command for an hour, in Redis under
+  `acts:result:<meeting id>:<action>`. No public route sends the five commands above or reads the answer.
 - **Before you upgrade:** find these commands in your code and treat the answer as final; do not send them again.
 
   ```bash
