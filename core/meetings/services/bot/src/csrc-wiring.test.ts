@@ -30,6 +30,7 @@ import {
 } from './capture-bridge.js';
 import type { Invocation } from './config.js';
 import type { BotPipeline } from './pipeline.js';
+import type { RemoteAudioActivityTap } from './aloneness.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail?: string) => {
@@ -118,7 +119,7 @@ class FakeAudioContext {
   close(): void { /* no-op */ }
 }
 (g as any).AudioContext = FakeAudioContext;
-g.__vexaCapturedRemoteAudioStreams = [{ id: 'stream-1', getAudioTracks: () => [{ id: 'mainAudio-abc' }] }];
+g.__vexaCapturedRemoteAudioStreams = [{ id: 'stream-1', getAudioTracks: () => [{ id: 'mainAudio-abc', readyState: 'live', muted: false }] }];
 
 // The transport, as the sensor sees it: one audio receiver on one peer connection. `timestamp` is
 // the PERFORMANCE clock (what a real UA reports), so this also proves the epoch conversion rather
@@ -168,11 +169,22 @@ const telemetry: CsrcCapableSink & ObservationCapableSink = {
 const inv = { platform: 'teams', botName: 'Vexa Bot', connectionId: 'test' } as unknown as Invocation;
 
 const t0 = Date.now();
-const stop = await startCaptureBridge(page, inv, pipeline, telemetry);
+// Teams must not report stream presence: its single mix track is live in an empty room, so the count
+// is 1 whoever is there and the deaf-capture guard would hold a bot in an empty meeting forever.
+const presence: number[] = [];
+const activity = {
+  observeRemoteEnergy: () => { /* not driven */ },
+  ready: () => { /* not driven */ },
+  unavailable: () => { /* not driven */ },
+  observeStreamPresence: (n: number) => presence.push(n),
+} as unknown as RemoteAudioActivityTap;
+const stop = await startCaptureBridge(page, inv, pipeline, telemetry, undefined, activity);
 const tick = (n = 1) => { for (const cb of [...intervals]) for (let i = 0; i < n; i++) cb(); };
 
 check('the mixed lane started the transport sensor (teams — the shared init, not a per-track branch)',
   !!g.__vexaCsrcPoll, `poll=${!!g.__vexaCsrcPoll}`);
+check('Teams reports no stream presence, so an empty room can resolve left_alone (RED before the fix: reported 1 for a live mix track)',
+  presence.length === 0, JSON.stringify(presence));
 check('the mix topology crossed as DATA, not only as a log line',
   observations.some((o) => o.observation.type === 'mix-topology' && o.observation.streams === 1),
   JSON.stringify(observations));

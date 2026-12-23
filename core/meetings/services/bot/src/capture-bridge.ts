@@ -927,7 +927,8 @@ export async function startCaptureBridge(
       // silent. The mixed branch walks __vexaMixStreamRefs; per-track walks the hook's own array and
       // counts the same bit — an audio track that is `live` and not `muted` (a remote track mutes
       // when packets stop arriving). Reported on every rescan INCLUDING the zero case, because zero
-      // is what row 2 (the genuinely empty room) is made of.
+      // is what row 2 (the genuinely empty room) is made of. Teams is the deliberate exception: it
+      // reports no presence at all (see setupMix), because its one server mix never drops.
       const reportPerTrackPresence = (): void => {
         let live = 0;
         for (const s of (w.__vexaCapturedRemoteAudioStreams || []) as Array<any>) {
@@ -1054,6 +1055,13 @@ export async function startCaptureBridge(
       // not `muted` (a remote track mutes when packets stop arriving). Node-side the count is
       // sticky over a staleness window, so the DTX gap between talk spurts cannot read as an
       // empty room.
+      //
+      // NOT reported on Teams. The Teams client receives exactly ONE audio stream, the server-side
+      // mix, and that track stays `live` and unmuted for as long as the call is up, in an empty room
+      // too. The count is therefore 1 whoever is present, so it cannot tell an emptied room from a
+      // deaf capture. Capture emits no frame for silence, so an empty room also has no frames, and
+      // the guard held the bot forever (observed: a bot stayed until stopped by hand, `streams=1,
+      // no frames for window`). With no report the guard abstains and the silence window decides.
       const reportStreamPresence = (): void => {
         let live = 0;
         for (const s of (w.__vexaMixStreamRefs || []) as Array<any>) {
@@ -1067,7 +1075,7 @@ export async function startCaptureBridge(
         try { w.__vexaStreamPresence?.(live); } catch { /* presence must never break capture */ }
       };
       const setupMix = (): void => {
-        reportStreamPresence();
+        if (!isTeams) reportStreamPresence();
         let streams = (w.__vexaCapturedRemoteAudioStreams || []) as Array<any>;
         if (isTeams && streams.length) {
           // selectTeamsMixStreams (bundled via VexaBrowserUtils) prefers the server mix and FAILS OPEN
