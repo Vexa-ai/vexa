@@ -314,7 +314,7 @@ up: preflight retired-settings storage-up
 ## retired-settings — name a setting that is still given and does nothing, and the one to use.
 retired-settings:
 	@if [ -n "$(strip $(HOST_TERMINAL_PORT))" ] || grep -qE '^[[:space:]]*HOST_TERMINAL_PORT=[^[:space:]]' "$(ENV_FILE)" 2>/dev/null; then \
-		echo "WARNING: HOST_TERMINAL_PORT is set and does nothing: Lite has no terminal. The web client is the dashboard, on port $(HOST_DASHBOARD_PORT); choose its port with HOST_DASHBOARD_PORT."; \
+		echo "WARNING: HOST_TERMINAL_PORT is set and does nothing: Lite has no terminal. The web client is the dashboard, on port $(HOST_DASHBOARD_PORT); choose its port with: make lite HOST_DASHBOARD_PORT=<port>"; \
 	fi
 
 ## storage-where — report an explicit recording store without requiring Docker.
