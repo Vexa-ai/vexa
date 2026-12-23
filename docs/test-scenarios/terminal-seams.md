@@ -118,17 +118,20 @@ deferred to an L4 eval with a frozen transcript fixture.
   status: green
   seam: "user key -> gateway X-User-Id inject -> agent-api subject derive -> canAccess(transcript|proc|workspace)"
   module_probe: core/identity/tests/test_access.py            # canAccess deny
-  seam_probe: core/gateway/services/gateway/tests/test_proxy.py   # X-User-Id injection / anti-spoof + test_meeting_stream_denies_a_meeting_the_user_does_not_own
+  seam_probe: core/gateway/services/gateway/tests/test_proxy.py   # X-User-Id injection / anti-spoof; core/agent/tests/test_api.py covers the per-meeting refusal on the SSE
   expected:
     client_supplied_subject: ignored               # subject derived from header, never body (P20) — GREEN
     sessions_cross_user: deny                       # GREEN (test_chat_subject_is_server_derived_from_header_not_client_body)
     no_key: 401
     wrong_scope: 403
-    meeting_sse_cross_user: deny                    # GREEN (gateway: 403 before the stream opens)
+    meeting_sse_cross_user: deny                    # GREEN (agent-api: test_sse_cross_tenant_meeting_stream_is_refused, test_sse_owned_row_but_foreign_session_uid_is_refused)
   note: >
     Subject-derivation + session cross-user denial are GREEN (test_api.py: server-derived subject, the
-    spoofed body owns nothing). On the live-transcript SSE the gateway asks meeting-api for the
-    requested meeting row as the caller, and opens the stream only when meeting-api returns it.
+    spoofed body owns nothing). On the live-transcript SSE the gateway forwards the caller's identity
+    and the meeting id unchanged (test_agent_proxy.py: test_meeting_stream_is_streamed_with_injected_user);
+    agent-api's `/api/meeting/stream` asks meeting-api for the meeting as the caller, binds `session_uid`
+    to that meeting and answers 403 before any stream opens (core/agent/tests/test_api.py:
+    test_sse_cross_tenant_meeting_stream_is_refused, test_sse_owned_row_but_foreign_session_uid_is_refused).
 
 - id: terminal-fault-surfacing-never-silent
   status: in-flight

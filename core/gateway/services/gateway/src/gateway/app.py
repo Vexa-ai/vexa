@@ -289,11 +289,6 @@ BUNDLE_TIMEOUT = httpx.Timeout(connect=10.0, read=600.0, write=600.0, pool=10.0)
 # is one opaque segment, or a 400 (`paths.py`).
 
 
-#: The forwarded row that streams one meeting's transcript. The edge authorizes the meeting it names
-#: (`_meeting_read_refusal`) before the stream is opened, as the ``/ws`` subscribe does.
-_MEETING_STREAM_ROUTE = ("GET", "/agent/meeting/stream")
-
-
 def _route_key(request: Request) -> Optional[Tuple[str, str]]:
     """(method, route TEMPLATE) of the route this request matched — the key every manifest row uses.
 
@@ -618,8 +613,9 @@ def create_app(
         # all — this is the second wall, for a route registered onto the app after construction.)
         #
         # Per-RESOURCE authorization is separate: this decides WHICH KEYS reach a route, not which
-        # objects they may touch. The meeting named on GET /agent/meeting/stream is authorized at
-        # this edge (`_meeting_read_refusal`); the other agent rows are authorized by agent-api.
+        # objects they may touch. agent-api authorizes the object each agent row names, the
+        # meeting on GET /agent/meeting/stream included; this edge forwards the caller's
+        # identity and the request unchanged.
         required = _required_scopes(request, _route_scopes)
         if required is None:
             log_event(
@@ -1423,44 +1419,8 @@ def create_app(
     # injected by the SAME _authorize the buffered proxy uses (so the streamed turn is scoped identically).
     SSE_HEADERS = {"Content-Type": "text/event-stream", "Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
 
-    async def _meeting_read_refusal(request: Request, headers: dict) -> Optional[Response]:
-        """None when the caller may read the meeting ``meeting_id`` names, else the refusal.
-
-        Like the ``/ws`` subscribe, the decision is meeting-api's access union (owner, share
-        recipient, member of the bound workspace), asked with the caller's resolved identity. The
-        subscribe names a meeting by platform and native id; this route names the ROW, so the
-        question is the row's own read. Anything but that row in the answer refuses."""
-        meeting_id = request.query_params.get("meeting_id")
-        if not meeting_id:
-            return Response(content=json.dumps({"detail": "meeting_id is required"}),
-                            status_code=422, media_type="application/json")
-        if meeting_id.isascii() and meeting_id.isdigit():
-            url = _meeting(f"/meetings/{meeting_id}")
-            try:
-                resp = await downstream.request("GET", url, headers=headers)
-            except httpx.TimeoutException:
-                return _upstream_fault(url, None)
-            except httpx.RequestError as e:
-                return _upstream_fault(url, e)
-            if resp.status_code >= 500:
-                # No verdict on the meeting: the service's own fault, not a refusal of the caller.
-                return Response(content=resp.content, status_code=resp.status_code,
-                                media_type=resp.headers.get("content-type", "application/json"))
-            try:
-                row = json.loads(resp.content) if resp.status_code == 200 else None
-            except ValueError:
-                row = None
-            if isinstance(row, dict) and str(row.get("id")) == meeting_id:
-                return None
-        log_event("request_denied_meeting", audience="user", level="warning", span="auth",
-                  fields={"method": request.method, "path": request.url.path})
-        return Response(content=json.dumps({"detail": "not authorized for this meeting"}),
-                        status_code=403, media_type="application/json")
-
     async def _forward_stream(method: str, url: str, request: Request) -> Response:
         headers, error = await _authorize(method, request)
-        if error is None and _route_key(request) == _MEETING_STREAM_ROUTE:
-            error = await _meeting_read_refusal(request, headers)
         if error is not None:
             return error
         content = await request.body()
