@@ -5,6 +5,8 @@ cd /app
 case "${1:-api}" in
   api)
     : "${BRAIN_SCHEMA_SEQ:=$(cat deploy/SCHEMA_SEQ)}"; export BRAIN_SCHEMA_SEQ
+    # with people named in LIVE_AGENT_PEOPLE the cloud agent runs beside the API, in the same process (core/api/agent); empty = the API alone
+    if [ -n "${LIVE_AGENT_PEOPLE:-}" ]; then export PYTHONPATH=/app/core/api; exec python -m agent; fi
     exec python core/api/server.py;;
   migrate)     exec deploy/bin/migrate;;
   verify)      exec deploy/bin/verify;;

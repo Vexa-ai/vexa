@@ -8,7 +8,9 @@ image:
   pullPolicy: IfNotPresent
   pullSecrets: []    # names of image pull Secrets (production pulls with a named secret)
 api:
-  liveAgentPeople: ""  # optional personal listener identity, still requires a broker grant
+  liveAgentPeople: ""  # LIVE_AGENT_PEOPLE: the one Person id (a lower-case uuid, never the operator) the cloud agent works for (core/api/agent);
+                       # "" (default) = the agent is off. On: needs migrate.firstAdmin, broker.enabled and brokerSigningKeyRef below, and the
+                       # person's own model connection with their consent
   replicas: 2
   port: 8080
   operator: ""       # BRAIN_OPERATOR: the operator's id, printed by migrate at a fresh install; empty (a first install) = brain-api runs without its worker

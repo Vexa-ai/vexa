@@ -1039,6 +1039,253 @@
    "token": 8,
    "topup": 2
   },
+  "core/api/agent/README.md": {
+   "address": 1,
+   "broker": 6,
+   "budget": 1,
+   "connect": 2,
+   "job": 3,
+   "meet": 1,
+   "meeting": 1,
+   "model": 10,
+   "module": 1,
+   "never": 2,
+   "note": 2,
+   "notes": 2,
+   "package": 1,
+   "page": 1,
+   "rule": 2,
+   "seams": 1,
+   "takes": 1,
+   "url": 1,
+   "who": 1
+  },
+  "core/api/agent/__init__.py": {
+   "job": 1,
+   "model": 1,
+   "waiting": 1
+  },
+  "core/api/agent/assignment.py": {
+   "hold": 1,
+   "job": 23,
+   "join": 1,
+   "mcp": 5,
+   "model": 3,
+   "note": 1,
+   "page": 8,
+   "ref": 5,
+   "rule": 15,
+   "sources": 5,
+   "stage": 2,
+   "summary": 17
+  },
+  "core/api/agent/chat.py": {
+   "changes": 1,
+   "draft": 1,
+   "job": 18,
+   "join": 1,
+   "mcp": 4,
+   "model": 17,
+   "opened": 4,
+   "prompt": 6,
+   "stage": 3,
+   "token": 1,
+   "waiting": 2
+  },
+  "core/api/agent/core_door.py": {
+   "job": 1,
+   "mcp": 1,
+   "module": 1
+  },
+  "core/api/agent/live_notes.py": {
+   "connect": 1,
+   "job": 25,
+   "join": 2,
+   "mcp": 2,
+   "meet": 10,
+   "meeting": 14,
+   "model": 23,
+   "never": 1,
+   "note": 11,
+   "notes": 2,
+   "page": 6,
+   "part": 1,
+   "permissions": 1,
+   "prompt": 4,
+   "row": 2,
+   "seen": 4,
+   "short": 2,
+   "stage": 2,
+   "takes": 1,
+   "token": 5,
+   "transcript": 6,
+   "waiting": 4
+  },
+  "core/api/agent/model_door.py": {
+   "address": 1,
+   "broker": 4,
+   "budget": 6,
+   "draft": 2,
+   "hold": 1,
+   "job": 7,
+   "mcp": 2,
+   "model": 13,
+   "module": 1,
+   "support": 1
+  },
+  "core/api/agent/model_loop.py": {
+   "ask": 2,
+   "asked": 1,
+   "description": 2,
+   "mcp": 4,
+   "model": 7,
+   "page": 1,
+   "prompt": 2,
+   "token": 2
+  },
+  "core/api/agent/profiles.py": {
+   "job": 1,
+   "model": 4
+  },
+  "core/api/agent/research.py": {
+   "budget": 2,
+   "finding": 2,
+   "job": 22,
+   "join": 2,
+   "mcp": 1,
+   "meeting": 1,
+   "model": 14,
+   "note": 6,
+   "page": 2,
+   "prompt": 1,
+   "sources": 2,
+   "stage": 2,
+   "summary": 7,
+   "token": 3,
+   "waiting": 2
+  },
+  "core/api/agent/start.py": {
+   "account": 1,
+   "job": 1,
+   "mcp": 1,
+   "note": 1,
+   "notes": 1,
+   "offers": 1
+  },
+  "core/api/agent/tasks.py": {
+   "budget": 2,
+   "job": 19,
+   "mcp": 10,
+   "model": 14,
+   "package": 2,
+   "prompt": 1,
+   "sources": 2,
+   "stage": 3,
+   "summary": 1,
+   "token": 1,
+   "waiting": 2
+  },
+  "core/api/agent/tests/README.md": {
+   "broker": 1,
+   "model": 1,
+   "module": 1,
+   "requirement": 1,
+   "test": 4
+  },
+  "core/api/agent/tests/chat_test.py": {
+   "mcp": 2,
+   "model": 6,
+   "never": 1,
+   "prompt": 1,
+   "rule": 1,
+   "test": 7,
+   "token": 1
+  },
+  "core/api/agent/tests/core_names_test.py": {
+   "mcp": 4,
+   "takes": 25,
+   "test": 4
+  },
+  "core/api/agent/tests/live_notes_test.py": {
+   "claude": 1,
+   "job": 13,
+   "meet": 3,
+   "meeting": 9,
+   "model": 20,
+   "note": 5,
+   "notes": 5,
+   "page": 2,
+   "stage": 1,
+   "test": 5,
+   "token": 2,
+   "transcript": 2,
+   "waiting": 2
+  },
+  "core/api/agent/tests/model_door_test.py": {
+   "ask": 3,
+   "broker": 11,
+   "budget": 2,
+   "draft": 10,
+   "job": 4,
+   "join": 1,
+   "mcp": 1,
+   "model": 5,
+   "module": 1,
+   "shell": 1,
+   "test": 9,
+   "token": 2
+  },
+  "core/api/agent/tests/research_test.py": {
+   "changes": 2,
+   "claude": 1,
+   "finding": 2,
+   "job": 9,
+   "join": 1,
+   "mcp": 1,
+   "model": 4,
+   "page": 2,
+   "prompt": 4,
+   "sources": 2,
+   "stage": 1,
+   "test": 3,
+   "token": 2,
+   "waiting": 1
+  },
+  "core/api/agent/tests/start_test.py": {
+   "never": 1,
+   "note": 1,
+   "notes": 1,
+   "test": 6,
+   "who": 1
+  },
+  "core/api/agent/tests/tasks_test.py": {
+   "context": 1,
+   "job": 9,
+   "mcp": 12,
+   "model": 7,
+   "permissions": 2,
+   "prompt": 3,
+   "ref": 3,
+   "rule": 8,
+   "seen": 6,
+   "sources": 3,
+   "stage": 4,
+   "summary": 9,
+   "test": 14,
+   "waiting": 2
+  },
+  "core/api/agent/tests/turn_test.py": {
+   "ask": 2,
+   "asked": 2,
+   "model": 6,
+   "prompt": 5,
+   "test": 4
+  },
+  "core/api/agent/turn.py": {
+   "mcp": 3,
+   "model": 3,
+   "prompt": 2
+  },
   "core/api/apply.py": {
    "package": 3,
    "plan": 1
@@ -6416,10 +6663,12 @@
    }
   ],
   "outside": [
+   "core/api/agent/",
    "core/api/broker_assertion.py",
    "core/contracts/broker.v1/"
   ],
   "outside_why": {
+   "core/api/agent/": "the cloud agent: it works on a package's jobs beside the API, so it names their records and tools; the core never imports it (deploy/bin/codegate); it reads one environment name, LIVE_AGENT_PEOPLE",
    "core/api/broker_assertion.py": "vendored byte for byte from the credential broker (sha256 pinned)",
    "core/contracts/broker.v1/": "a frozen published contract whose safety fields are named money and mail; a v2 renames them"
   },
