@@ -67,7 +67,7 @@ overrides:
   # es-toolkit <1.53.1: GHSA-mc5p-3gj7-h877. Enters via mermaid, as dompurify does.
   "es-toolkit@<1.53.1": "^1.53.1"
   # vite 8.3.x <8.3.7: GHSA-p4f5-76q4-ffq7. Dev-only (vitest). Held to the 8.3 line.
-  "vite@>=8.3.0 <8.3.7": "~8.3.7"
+  "vite@>=8.3.0 <8.4.5": "~8.4.5"
   # parse5 8.x <8.1.1: GHSA-wp8c-jm64-5g84. Dev-only (jsdom).
   "parse5@>=8.0.0 <8.1.1": "^8.1.1"
   # semver 7.x <7.8.6: GHSA-rfgr-cjwv-66j6.
