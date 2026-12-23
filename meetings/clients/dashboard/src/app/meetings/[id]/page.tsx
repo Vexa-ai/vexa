@@ -1,5 +1,6 @@
 "use client";
 
+import { DEFAULT_ASSISTANT_PROMPT, assistantLink } from "@/lib/assistant-link";
 import { useEffect, useState, useRef, useCallback, useMemo, type CSSProperties } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -160,9 +161,9 @@ export default function MeetingDetailPage() {
   // ChatGPT prompt editing state
   const [chatgptPrompt, setChatgptPrompt] = useState(() => {
     if (typeof window !== "undefined") {
-      return getCookie("vexa-chatgpt-prompt") || "Read from {url} so I can ask questions about it.";
+      return getCookie("vexa-chatgpt-prompt") || DEFAULT_ASSISTANT_PROMPT;
     }
-    return "Read from {url} so I can ask questions about it.";
+    return DEFAULT_ASSISTANT_PROMPT;
   });
   const [isChatgptPromptExpanded, setIsChatgptPromptExpanded] = useState(false);
   const [editedChatgptPrompt, setEditedChatgptPrompt] = useState(chatgptPrompt);
@@ -594,60 +595,20 @@ export default function MeetingDetailPage() {
       return;
     }
 
-    // Prefer link-based flow (like "Read from https://..." in ChatGPT/Perplexity)
-    try {
-      const share = await vexaAPI.createTranscriptShare(
-        currentMeeting.platform,
-        currentMeeting.platform_specific_id,
-        meetingId
-      );
-
-      // If the gateway is accessed via localhost (dev), providers still need a PUBLIC URL.
-      // Allow overriding the public base via NEXT_PUBLIC_TRANSCRIPT_SHARE_BASE_URL.
-      const publicBase = process.env.NEXT_PUBLIC_TRANSCRIPT_SHARE_BASE_URL?.replace(/\/$/, "");
-      const shareUrl =
-        publicBase && share.share_id
-          ? `${publicBase}/public/transcripts/${share.share_id}.txt`
-          : share.url;
-
-      // Use custom prompt from cookie, replacing {url} placeholder
-      const prompt = chatgptPrompt.replace(/{url}/g, shareUrl);
-      
-      let providerUrl: string;
-      if (provider === "chatgpt") {
-        providerUrl = `https://chatgpt.com/?hints=search&q=${encodeURIComponent(prompt)}`;
-      } else {
-        // Perplexity format: https://www.perplexity.ai/search?q={query}
-        providerUrl = `https://www.perplexity.ai/search?q=${encodeURIComponent(prompt)}`;
-      }
-      
-      window.open(providerUrl, "_blank", "noopener,noreferrer");
-      return;
-    } catch (err) {
-      // Fall back to clipboard flow if share-link creation fails
-      console.error("Failed to create transcript share link:", err);
-    }
-
     try {
       const transcriptText = formatTranscriptForChatGPT(currentMeeting, transcripts);
       await navigator.clipboard.writeText(transcriptText);
       toast.success("Transcript copied to clipboard", {
         description: `Opening ${provider === "chatgpt" ? "ChatGPT" : "Perplexity"}. Please paste the transcript when prompted.`,
       });
-      const q = "I've copied a meeting transcript to my clipboard. Please wait while I paste it, then I'll ask questions about it.";
-      let providerUrl: string;
-      if (provider === "chatgpt") {
-        providerUrl = `https://chatgpt.com/?hints=search&q=${encodeURIComponent(q)}`;
-      } else {
-        providerUrl = `https://www.perplexity.ai/search?q=${encodeURIComponent(q)}`;
-      }
+      const providerUrl = assistantLink(provider, chatgptPrompt);
       setTimeout(() => window.open(providerUrl, "_blank", "noopener,noreferrer"), 100);
     } catch (error) {
       toast.error("Failed to copy transcript", {
         description: "Please try again or copy the transcript manually.",
       });
     }
-  }, [currentMeeting, transcripts, formatTranscriptForChatGPT, meetingId, chatgptPrompt]);
+  }, [currentMeeting, transcripts, formatTranscriptForChatGPT, chatgptPrompt]);
 
   // Handle sending transcript to ChatGPT (for main button)
   const handleSendToChatGPT = useCallback(() => {
@@ -1755,12 +1716,12 @@ export default function MeetingDetailPage() {
                     setIsChatgptPromptExpanded(false);
                   }
                 }}
-                placeholder="AI prompt (use {url} for the transcript URL)"
+                placeholder="AI prompt (use {url} for the transcript)"
                 className="min-h-[120px] resize-none text-sm"
                 autoFocus
               />
               <p className="text-xs text-muted-foreground">
-                Use <code className="px-1 py-0.5 bg-muted rounded">{"{url}"}</code> as a placeholder for the transcript URL.
+                Use <code className="px-1 py-0.5 bg-muted rounded">{"{url}"}</code> where the prompt names the transcript. It is copied for you to paste.
               </p>
             </div>
           </div>
