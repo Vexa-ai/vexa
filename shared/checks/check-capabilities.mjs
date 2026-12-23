@@ -84,6 +84,7 @@ function rowErrors(root, row, at) {
     if (p === null && f !== "code") continue;
     if (typeof p !== "string" || !p || p.startsWith("/") || p.split("/").includes("..")) errs.push(`${at}: ${f} must be a path from the repository root`);
     else if (!existsSync(join(root, p))) errs.push(`${at}: ${f} path does not exist: ${p}`);
+    else if (!statSync(join(root, p)).isFile()) errs.push(`${at}: ${f} must name a file, not a folder: ${p}`);
     else if (f === "docs" && !(p.startsWith(DOCS_ROOT) && p.endsWith(".mdx"))) errs.push(`${at}: docs must be a page under ${DOCS_ROOT}: ${p}`);
   }
   return errs;

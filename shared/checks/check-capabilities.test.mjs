@@ -72,6 +72,12 @@ test("an empty register is red, in every shape of empty", () => {
 
 test("an id used twice is red", () => red([ROW, { ...ROW }], /wait-longer: id is used twice/));
 
+test("a code, test or guide path that is a folder is red: it would stay when its files go", () => {
+  red([{ ...ROW, code: "bot" }], /code must name a file, not a folder: bot/);
+  red([{ ...ROW, code: "." }], /code must name a file/);
+  red([{ ...ROW, test: "bot/tests" }], /test must name a file/);
+});
+
 test("a code, test or guide path that does not exist is red", () => {
   red([{ ...ROW, code: "bot/gone.py" }], /code path does not exist: bot\/gone\.py/);
   red([{ ...ROW, test: "bot/tests/gone.py" }], /test path does not exist/);

@@ -447,17 +447,17 @@ How many abilities each area has. The full list, with settings and guides, is on
 
 | Area | Works | Experimental |
 |---|---|---|
-| Meeting platforms | 10 | 3 |
-| The meeting bot | 11 | 3 |
-| Recording | 6 | 0 |
-| Transcription | 13 | 0 |
+| Meeting platforms | 13 | 4 |
+| The meeting bot | 18 | 3 |
+| Recording | 9 | 0 |
+| Transcription | 19 | 0 |
 | Speakers | 4 | 1 |
-| Calendar | 6 | 0 |
-| API and integrations | 13 | 0 |
-| Users and access | 9 | 1 |
-| Dashboard, extension and desktop | 11 | 0 |
-| Brain | 0 | 20 |
-| Installing and running | 10 | 0 |
+| Calendar | 7 | 0 |
+| API and integrations | 20 | 0 |
+| Users and access | 11 | 1 |
+| Dashboard, extension and desktop | 12 | 0 |
+| Brain | 0 | 26 |
+| Installing and running | 17 | 0 |
 
 <!-- capabilities:end -->
 
