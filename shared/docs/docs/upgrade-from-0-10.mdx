@@ -21,7 +21,8 @@ drops nothing, and changes no value that 0.10 wrote. Nothing runs it on its own.
 3. **Keep the recordings where they are.** Point the new install's storage settings at the bucket
    0.10 used. For the bundled MinIO, see [Moving from MinIO](/upgrade-from-minio).
 4. **Set the secrets the new release requires.** See [Configuration](/configuration), and
-   [Required changes](/upgrade-from-0-12#required-changes) for what 0.13 refuses to start without.
+   [Required changes](/upgrade-from-0-12#required-changes) and
+   [Upgrade to 1.0](/upgrade-to-1-0) for what the services refuse to start without.
 
 ## Prepare the database
 
@@ -60,7 +61,7 @@ Start it as in [Deployment](/deployment), [Vexa Lite](/deployment-lite) or
 API key still lists their meetings:
 
 ```bash
-curl -H "X-API-Key: <a 0.10 key>" http://localhost:8056/meetings
+curl -H "X-API-Key: <a 0.10 key>" http://localhost:18056/meetings   # Compose; on Lite the port is 8056
 ```
 
 ## What stays as it was

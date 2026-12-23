@@ -38,8 +38,9 @@ export async function joinNextcloudTalkMeeting(
   const call = parseTalkCallUrl(meetingUrl);
   const creds = talkBotCredentials();
   if (!creds) {
+    log("[NextcloudTalk] NEXTCLOUD_BOT_USER or NEXTCLOUD_BOT_PASSWORD is not set in the bot environment");
     throw new AdmissionError("auth_session_missing",
-      "[NextcloudTalk] NEXTCLOUD_BOT_USER / NEXTCLOUD_BOT_PASSWORD not set in the bot environment");
+      "[NextcloudTalk] this deployment has no Nextcloud account for its bot");
   }
   if (!talkHostAllowed(call.origin)) {
     throw new AdmissionError("auth_session_missing",

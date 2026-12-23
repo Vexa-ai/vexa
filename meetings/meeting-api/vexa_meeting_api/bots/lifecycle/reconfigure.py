@@ -33,7 +33,7 @@ from vexa_meeting_api.bots import transcription_language as tlang
 from vexa_meeting_api.machinery.infra.logs import log_event
 from vexa_meeting_api.doors.inbound.regime import live_bot_guard
 from vexa_meeting_api.bots.lifecycle.stop.user_stop import leave_command_channel
-from vexa_meeting_api.bots.lifecycle.stop.router import CommandPublisher, _resolve_user_id
+from vexa_meeting_api.bots.lifecycle.stop.router import CommandPublisher, resolve_user_id
 
 #: Rows with a bot that may be listening. `stopping` is on its way out and planned rows have no bot.
 _RECONFIGURABLE = ("requested", "joining", "awaiting_admission", "active", "needs_human_help")
@@ -110,7 +110,7 @@ def build_reconfigure_router(repo, publisher: CommandPublisher, roles: Workspace
         x_user_id: Optional[str] = Header(default=None),
         x_user_workspaces: Optional[str] = Header(default=None),
     ):
-        user_id = _resolve_user_id(x_user_id)
+        user_id = resolve_user_id(x_user_id)
         if platform not in _SUPPORTED_PLATFORMS:
             raise HTTPException(status_code=422, detail=(
                 f"unsupported platform '{platform}' — must be one of: "
