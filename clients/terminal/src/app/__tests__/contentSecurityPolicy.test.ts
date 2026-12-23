@@ -37,7 +37,7 @@ describe("the terminal pages' policy", () => {
     expect(d["style-src-elem"]).toEqual(["'self'", "'nonce-abc'", "https://fonts.googleapis.com"]);
     expect(d["style-src-attr"]).toEqual(["'none'"]);
     expect(d["font-src"]).toEqual(["'self'", "https://fonts.gstatic.com"]);
-    expect(d["media-src"]).toEqual(["'self'"]);
+    expect(d["media-src"]).toEqual(["'self'", "blob:"]);
     expect(d["worker-src"]).toEqual(["'self'", "blob:"]);
     expect(d["form-action"]).toEqual(["'self'"]);
     expect(d["frame-ancestors"]).toEqual(["'self'"]);

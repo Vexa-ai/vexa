@@ -95,7 +95,7 @@ async function forward(req: NextRequest, params: Promise<{ path: string[] }>): P
       return new Response(upstream.body, { status: upstream.status, headers: viewHeaders });
     }
 
-    if (/^recordings\/[^/]+\/media\/[^/]+\/raw$/.test(joined)) {
+    if (/^recordings\/[^/]+\/(media\/[^/]+\/raw|hls\/[^/]+)$/.test(joined)) {
       const mediaHeaders = new Headers({ "Cache-Control": "private, no-store" });
       // Content-Disposition carries a `?download=1` save (the server names the file).
       for (const name of ["Content-Type", "Content-Length", "Content-Range", "Accept-Ranges", "Content-Disposition"]) {

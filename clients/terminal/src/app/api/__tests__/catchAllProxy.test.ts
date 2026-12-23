@@ -95,6 +95,14 @@ it("relays a download's attachment header and query so a saved recording keeps i
   expect(res.headers.get("cache-control")).toBe("private, no-store");
 });
 
+it("passes a screen recording's playlist and parts through as sent", async () => {
+  const bytes = new Uint8Array([0, 255, 128, 1]);
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(bytes, { headers: { "Content-Type": "video/mp4" } })));
+  const res = await getRoute(makeReq("GET"), ctx("recordings", "7", "hls", "chunk-00000.m4s"));
+  expect(res.headers.get("content-type")).toBe("video/mp4");
+  expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes);
+});
+
 describe("catch-all proxy — bot accounts", () => {
   const ID = "0123456789abcdef0123456789abcdef";
 

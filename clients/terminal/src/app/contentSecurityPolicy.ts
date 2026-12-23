@@ -122,7 +122,7 @@ export function contentSecurityPolicy(nonce: string, sources: PolicySources = po
     "font-src 'self' https://fonts.gstatic.com",
     `connect-src ${connect.join(" ")}`,
     `img-src ${img.join(" ")}`,
-    "media-src 'self'",
+    "media-src 'self' blob:",   // blob: is the MediaSource hls.js plays a screen recording through
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'none'",
