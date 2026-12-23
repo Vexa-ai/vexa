@@ -39,7 +39,7 @@ import {
   type TurnSourceObservation,
 } from '@vexa/mixed-pipeline';
 import { TranscriptionClient, confidenceFilterFromEnv, type SttPressure, type TranscriptionResult } from '@vexa/transcribe-whisper';
-import { isMixedLanePlatform, isPerTrackLanePlatform, reconfirmSecFromEnv, sttTimeoutMsFromEnv, type Invocation, type Platform } from './config.js';
+import { isMixedLanePlatform, isPerTrackLanePlatform, languageRecheckMsFromEnv, reconfirmSecFromEnv, sttTimeoutMsFromEnv, type Invocation, type Platform } from './config.js';
 import type { TranscriptSegment } from './contracts.js';
 import { hotLaunch } from './hot-env.js';
 import type { Pipeline, TranscriptSink } from './ports.js';
@@ -304,6 +304,7 @@ function createGmeetBotPipeline(
   };
   const lane = createGmeetPipeline({
     transcribe, sink: laneSink(sink, onError), config, onError, onsetGapMs, reconfirmSec,
+    languageRecheckMs: languageRecheckMsFromEnv(),
     // Under overload a reconfirmation waits; it must still end inside the stop budget.
     reconfirmHoldMs: Math.min(15_000, Math.max(1_000, stopBudgetMs - 10_000)),
     // The final pass ends inside the stop budget, so the terminal report goes out with what is left.

@@ -660,6 +660,17 @@
       ]
     },
     {
+      "key": "BOT_LANGUAGE_RECHECK_SEC",
+      "class": "defaulted",
+      "default": "(unset — a detected language stays for the meeting)",
+      "description": "how often, in seconds (at least 10), spawned bots test the language they detected for a speaker against that speaker's current speech, and change it when two windows agree on another; unset or 0 keeps the first one; forwarded to spawned bots",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
       "key": "VEXA_GOOGLE_JOIN_MAX_KNOCKS",
       "class": "defaulted",
       "default": "(unset \u2014 bot default 10)",
