@@ -30,8 +30,8 @@ default_service_settings() {
   export VEXA_MCP_TOOLS_ALLOW="${VEXA_MCP_TOOLS_ALLOW:-}"
   export VEXA_MCP_TOOLS_DENY="${VEXA_MCP_TOOLS_DENY:-}"
   export VEXA_MCP_TOOLS_COHORT="${VEXA_MCP_TOOLS_COHORT:-}"
-  # Who may sign in through identity's own sign-in besides existing users and admins (admin-api reads it;
-  # the dashboard does not: ALLOW_REGISTRATIONS below decides who may create an account there).
+  # Who may sign in besides existing users and admins (admin-api reads it and decides for every sign-in, the
+  # dashboard's included). With no list, ALLOW_REGISTRATIONS below decides who gets an account in the dashboard.
   export VEXA_SIGNIN_ALLOW="${VEXA_SIGNIN_ALLOW:-}"
   # The administrators, comma-separated full addresses (admin-api reads it).
   # Naming them closes the admin claim — set it whenever Lite is reachable from outside.

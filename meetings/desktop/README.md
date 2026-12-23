@@ -1,55 +1,63 @@
-# desktop — the meetings all-in-one capture host (Node/TS)
+# Desktop
 
-`@vexa/desktop` (`startDesktop()`) is the meetings data plane composed into **one local process** —
-no Docker / Postgres / Redis. It accepts the browser extension's `capture.v1` audio over an ingest
-WebSocket, routes it dual-lane (`gmeet-pipeline` per-channel for Google Meet, `mixed-pipeline` for
-zoom/teams/youtube), drives **real STT**, and serves transcripts + assembled recordings over an HTTP
-gateway. TypeScript because it runs the same browser-adjacent bricks the cloud splits across
-meeting-api + collector + gateway, here as a single deployable "modular monolith."
+The whole of meetings as one process on one machine, with no Docker and no database: it takes the sound the browser
+extension captures and gives back the text and the recording.
 
-## Seams
+## Why it exists
 
-| Direction | Neighbour | Via | What crosses |
-|---|---|---|---|
-| consumes | browser extension | ingest `WS :9099` (`capture.v1` frames, codec-discriminated) | audio frames (ch999 mix / ch1000 mic / per-channel gmeet) + active-speaker event hints |
-| consumes | browser extension | `POST /extension/sessions`, `POST /extension/sessions/end`, `POST /telemetry` | session mint / finalize-now (Stop contract) / diagnostics ring buffer |
-| consumes | extension | ingest WS (`recording.v1` chunks, same socket, `REC1`-magic discriminated) | recording chunks → `RecordingSink` |
-| calls | `@vexa/transcribe-whisper` | `TranscriptionClient` over `TRANSCRIPTION_SERVICE_URL` | PCM → `transcription.v1` segments |
-| produces | transcript readers / live UI | gateway `GET /transcripts/{p}/{n}`, `WS /ws` | `transcript.v1`-shaped confirmed/pending segments + `health` frames |
-| produces | recording readers | gateway `GET /recordings/{p}/{n}` (+ `/player`), `GET /bots`, `GET /health` | assembled `recording.v1` master, meeting list, liveness |
+To try meetings, or to work on transcription, a person should not have to run six services. Desktop runs the same modules
+as the Bot in one process. It is not part of the hosted path.
 
-## Contracts
+## The picture
 
-**Owns:** none — the gateway shapes are local HTTP, not a sealed `*.v1` it defines.
-**Consumes:** [`meetings/shared/contracts/transcript.v1`](../shared/contracts/transcript.v1) (the transcript
-envelope it emits over `/ws` + `/transcripts`) and, through `@vexa/transcribe-whisper`,
-[`transcription.v1`](../shared/contracts/transcription.v1); `capture.v1` / `recording.v1` are owned by
-the `@vexa/capture-codec` and `@vexa/recording` packages it composes, not
-by the meetings `contracts/` registry. Access is mediated through one `canAccess` seam (`access.ts`,
-P20 / ADR-0012; default `ownerOnly` = allow-all on single-user localhost).
+None of its own: it takes the place of every service between the extension and transcription.
 
-**Bind:** the gateway (`:8056`) and the ingest WS (`:9099`) listen on `127.0.0.1` only, because `/ingest`
-has no auth and `ownerOnly` allows all. To expose them on the LAN, pass `startDesktop({ host: "0.0.0.0" })`
-or set `VEXA_DESKTOP_HOST=0.0.0.0` (the option wins over the env).
+## How it works
 
-## Isolated evaluation
+1. The extension opens a session and sends sound and events over a socket on port 9099.
+2. Google Meet's sound goes to the per-channel pipeline, any other to the mixed one; both are modules of the Bot.
+3. The text goes out live on `/ws` and is read back at `/transcripts/{platform}/{id}`.
+4. Recording chunks on the same socket are put together into one file, served with a small player page.
 
-Tests live alongside the source in `src/*.test.ts`. Run with `pnpm test` (the package's `test` script
-runs each via `tsx`):
+### Who may reach it
 
-- **L2 unit** — `recording-sink.test.ts`, `transcript-store.test.ts`, `health.test.ts`, `access.test.ts`
-- **L3 bind/tape** — `bind.test.ts` (loopback-only by default; `host`/`VEXA_DESKTOP_HOST` opt-in), `tape.test.ts` (`VEXA_RECORD_TAPE` path stays inside its dir)
-- **L3 integration** — `recording-e2e.test.ts` (synthetic `recording.v1` over the real ingest WS → real file on disk → served by the gateway; no live meeting)
-- **L4 live** — `desktop-e2e.live.test.ts` (real STT; skips without `VEXA_TX_KEY` + `EVAL_CACHE`)
+Both ports, 9099 and 8056, listen on `127.0.0.1` only. Desktop has no sign-in: whoever reaches it reads everything, so
+only this machine reaches it. It answers its own page, a page served from this machine and the extension, and no page of
+another site (`403`, and the sockets do not open). To use it from another machine, open a tunnel to it, or set
+`VEXA_DESKTOP_HOST=0.0.0.0` (`startDesktop({ host })` wins over it) and let everyone on the network in.
 
-`pnpm check:isolation` enforces the brick-boundary rule.
+## The tree
 
-## Status
+```
+desktop/
+├── README.md
+├── scripts/check-isolation.js   every import is this package's, Node's or a declared dependency
+└── src/
+    ├── desktop.ts           startDesktop: the two ports, and what each message starts
+    ├── recording-sink.ts    chunks in, one file out
+    ├── access.ts            which pages may ask, and who may read a meeting: here, the one person at this machine
+    └── tests/               the rules above, among them: another machine is refused, another site's page is refused
+```
 
-- ✅ delivered — dual-lane ingest (gmeet per-channel + mixed pyannote-cut) with real STT
-- ✅ delivered — gateway: sessions mint/end, `/transcripts`, `/bots`, `/health`, telemetry ring buffer, live `/ws`
-- ✅ delivered — `recording.v1` receiver → assembled master + dependency-free `/player`
-- ✅ delivered — `canAccess` mediation seam on every read path (default owner-only)
-- ✅ delivered — P18 fault surfacing (engine fault + no-signal watchdog → `/ws health` · `/telemetry` · log)
-- 🟡 partial — store is in-memory single-process (sqlite persistence is a later refinement)
-- 🟡 partial — access grants are the seam only (`ownerOnly`); real owner/visibility grants land additively (ADR-0003)
+## Doors and seams
+
+| Direction | The other side | By which contract |
+|---|---|---|
+| in | the extension, on this machine | `capture.v1`, `recording.v1` |
+| out | a page or a program on this machine | [`transcript.v1`](../shared/contracts/transcript.v1), over `/ws` and `/transcripts`; a fault or a silent session as a `health` frame |
+| out | a transcription service, at `TRANSCRIPTION_SERVICE_URL` | [`transcription.v1`](../shared/contracts/transcription.v1) |
+
+## What it does not do
+
+- It keeps transcripts in memory only: they end with the process.
+- It sends no bot. It hears only the tab the extension captures.
+- It serves nobody but the person at the machine.
+
+## Run and check it alone
+
+```
+pnpm --filter @vexa/desktop dev
+pnpm --filter @vexa/desktop test
+```
+
+`src/tests/desktop-e2e.live.test.ts` speaks to a real transcription service and skips without `VEXA_TX_KEY` and `EVAL_CACHE`.

@@ -10,7 +10,7 @@ set -euo pipefail
 if [ -f shared/docs/calm/architecture.calm.json ]; then
   python3 - <<'PY'
 import json
-DROP_PATHS = ("clients/dashboard", "meetings/clients/extension", "clients/claude-plugin")  # claude-plugin: not part of the carve
+DROP_PATHS = ("clients/dashboard", "meetings/clients/extension", "meetings/clients/claude-plugin")  # claude-plugin: not part of the carve
 d = json.load(open("shared/docs/calm/architecture.calm.json"))
 nodes = d.get("nodes", [])
 dropped = set()

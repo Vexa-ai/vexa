@@ -11,7 +11,7 @@
 # (NEXT_PUBLIC_VEXA_OSS_VERSION, if passed, must equal it).
 
 # Build stage
-FROM node:22-trixie-slim@sha256:154ba2f4d6fec323d28e4f4bb86bba4677f1223391a1979cf521304e03a98dfa AS builder
+FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS builder
 
 WORKDIR /workspace/meetings/clients/dashboard
 
@@ -55,7 +55,7 @@ ENV VEXA_REPO_ROOT=/repo
 RUN npm run build && npm run assert-release-version
 
 # Production stage
-FROM node:22-trixie-slim@sha256:154ba2f4d6fec323d28e4f4bb86bba4677f1223391a1979cf521304e03a98dfa AS runner
+FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 AS runner
 
 WORKDIR /app
 

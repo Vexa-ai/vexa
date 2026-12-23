@@ -50,7 +50,7 @@
           "path": "meetings/shared/contracts/config.v1/preflight.py"
         },
         {
-          "path": "meetings/clients/mcp/src/vexa_mcp/config_preflight.py"
+          "path": "meetings/clients/mcp/vexa_mcp/config_preflight.py"
         },
         {
           "path": "meetings/meeting-api/src/meeting_api/config_preflight.py"
@@ -283,7 +283,7 @@
           "pattern": "^HEADER = \"([^\"]+)\""
         },
         {
-          "path": "meetings/clients/mcp/src/vexa_mcp/reentry.py",
+          "path": "meetings/clients/mcp/vexa_mcp/reentry.py",
           "pattern": "^INBOUND_HEADER = \"([^\"]+)\""
         }
       ]
@@ -306,7 +306,7 @@
           "pattern": "^MCP_REENTRY_HEADER = \"([^\"]+)\""
         },
         {
-          "path": "meetings/clients/mcp/src/vexa_mcp/reentry.py",
+          "path": "meetings/clients/mcp/vexa_mcp/reentry.py",
           "pattern": "^OUTBOUND_HEADER = \"([^\"]+)\""
         }
       ]
@@ -590,7 +590,7 @@
           "note": "the runtime caller credential's list (RUNTIME_API_TOKEN)"
         },
         {
-          "path": "meetings/clients/mcp/src/vexa_mcp/manifest.py",
+          "path": "meetings/clients/mcp/vexa_mcp/manifest.py",
           "pattern": "PLACEHOLDER_KEYS = \\{([^}]*)\\}",
           "note": "the MCP's refusal of a published operator key for an auth: admin tool"
         }
@@ -882,7 +882,7 @@
           "pattern": "_TEAMS_SHORT_ID = re\\.compile\\(r\"\\^\\\\d\\{(\\d+,\\d+)\\}\\$\"\\)"
         },
         {
-          "path": "meetings/clients/mcp/src/vexa_mcp/link_parser.py",
+          "path": "meetings/clients/mcp/vexa_mcp/link_parser.py",
           "pattern": "/meet/\\(\\\\d\\{(\\d+,\\d+)\\}\\)",
           "all": true,
           "note": "the path, the fragment and the launcher forms"
@@ -988,7 +988,7 @@
           "pattern": "\"event_v2_owner\":\\s*\\{\\s*\"enum\":\\s*\\[([^\\]]*)\\]"
         },
         {
-          "path": "meetings/clients/mcp/src/vexa_mcp/manifest.py",
+          "path": "meetings/clients/mcp/vexa_mcp/manifest.py",
           "pattern": "^DOMAINS = \\{([^}]*)\\}",
           "flags": "m"
         }
@@ -1008,7 +1008,7 @@
           "pattern": "\"identity\":\\s*\\{\\s*\"enum\":\\s*\\[([^\\]]*)\\]"
         },
         {
-          "path": "meetings/clients/mcp/src/vexa_mcp/manifest.py",
+          "path": "meetings/clients/mcp/vexa_mcp/manifest.py",
           "pattern": "^IDENTITIES = \\{([^}]*)\\}",
           "flags": "m"
         }
@@ -1028,7 +1028,7 @@
           "pattern": "\"auth\":\\s*\\{\\s*\"enum\":\\s*\\[([^\\]]*)\\]"
         },
         {
-          "path": "meetings/clients/mcp/src/vexa_mcp/manifest.py",
+          "path": "meetings/clients/mcp/vexa_mcp/manifest.py",
           "pattern": "^AUTHS = \\{([^}]*)\\}",
           "flags": "m"
         }
@@ -1048,7 +1048,7 @@
           "pattern": "\"method\":\\s*\\{\\s*\"enum\":\\s*\\[([^\\]]*)\\]"
         },
         {
-          "path": "meetings/clients/mcp/src/vexa_mcp/manifest.py",
+          "path": "meetings/clients/mcp/vexa_mcp/manifest.py",
           "pattern": "^METHODS = \\{([^}]*)\\}",
           "flags": "m"
         }
@@ -1068,7 +1068,7 @@
           "pattern": "\"CredentialArgument\":\\s*\\{\\s*\"enum\":\\s*\\[([^\\]]*)\\]"
         },
         {
-          "path": "meetings/clients/mcp/src/vexa_mcp/manifest.py",
+          "path": "meetings/clients/mcp/vexa_mcp/manifest.py",
           "pattern": "^CREDENTIAL_ARGUMENTS = \\{([^}]*)\\}",
           "flags": "m"
         }

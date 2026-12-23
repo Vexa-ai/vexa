@@ -28,7 +28,7 @@ import { createGmeetPipeline, type TranscriptSegment } from '@vexa/gmeet-pipelin
 import { ChunkedTranscriber, type ChunkSegment, type HintKind } from '@vexa/mixed-pipeline';
 import { decodeAudioFrame, decodeRecordingChunk } from '@vexa/capture-codec';
 import { createRecordingSink, type RecordingMaster } from './recording-sink.js';
-import { ownerOnly, type CanAccess } from './access.js';
+import { mayAsk, ownerOnly, type CanAccess } from './access.js';
 
 const SAMPLE_RATE = 16000;
 const REC_CONTENT_TYPE: Record<string, string> = { wav: 'audio/wav', webm: 'audio/webm' };
@@ -221,10 +221,14 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
   };
 
   // ── gateway (control plane + history + live WS) ──
-  const CORS: Record<string, string> = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'X-API-Key, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
+  const CORS_COMMON: Record<string, string> = { 'Vary': 'Origin', 'Access-Control-Allow-Headers': 'X-API-Key, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
   const readBody = (req: http.IncomingMessage): Promise<any> => new Promise((r) => { let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => { try { r(b ? JSON.parse(b) : {}); } catch { r({}); } }); });
+  const pageMayAsk = (req: http.IncomingMessage): boolean => mayAsk(req.headers.origin, req.headers.host, host);
   const gateway = http.createServer(async (req, res) => {
+    const allowed = pageMayAsk(req);
+    const CORS = allowed && req.headers.origin ? { ...CORS_COMMON, 'Access-Control-Allow-Origin': req.headers.origin } : CORS_COMMON;
     const send = (o: any, code = 200) => { res.writeHead(code, { 'Content-Type': 'application/json', ...CORS }); res.end(JSON.stringify(o)); };
+    if (!allowed) return send({ error: 'origin_not_allowed' }, 403);
     if (req.method === 'OPTIONS') { res.writeHead(204, CORS); return res.end(); }
     const url = new URL(req.url || '', 'http://localhost');
     if (req.method === 'POST' && url.pathname === '/extension/sessions') {
@@ -321,7 +325,7 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
   });
   // ws.v1 § Connect: the key rides the x-api-key header or the subprotocol list
   // (["vexa.v1", "vexa.key.<key>"], answered "vexa.v1"); never the URL.
-  const wss = new WebSocketServer({ server: gateway, path: '/ws',
+  const wss = new WebSocketServer({ server: gateway, path: '/ws', verifyClient: ({ req }: { req: http.IncomingMessage }) => pageMayAsk(req),
     handleProtocols: (protocols) => (protocols.has('vexa.v1') ? 'vexa.v1' : false) });
   wss.on('connection', (ws, req) => {
     if (new URL(req.url || '', 'http://localhost').searchParams.has('api_key')) {
@@ -357,7 +361,7 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
   // answers one of the offered protocols, so /ingest answers 'vexa.v1' (never the key entry, which
   // would echo the key into a response header). The key is not read or logged here: ingest's access
   // seam is unchanged (access.ts governs the read paths).
-  const ingest = new WebSocketServer({ host, port: opts.ingestPort ?? 9099,
+  const ingest = new WebSocketServer({ host, port: opts.ingestPort ?? 9099, verifyClient: ({ req }: { req: http.IncomingMessage }) => pageMayAsk(req),
     handleProtocols: (protocols) => (protocols.has('vexa.v1') ? 'vexa.v1' : false) });
   await new Promise<void>((r) => ingest.on('listening', () => r()));
   const ingestPort = (ingest.address() as { port: number }).port;

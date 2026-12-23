@@ -39,7 +39,8 @@ the `subject-ticket-mail-key` volume, mounted read-only at `/run/vexa-subject-ti
 it does not exist.
 
 **Who may sign in.** Only accounts that exist, until `ALLOW_REGISTRATIONS=true` lets a sign-in create
-one (`ALLOWED_EMAIL_DOMAINS` narrows that to your domains). The doors are Google and Microsoft,
+one (`ALLOWED_EMAIL_DOMAINS` narrows that to your domains). A sign-in list (`VEXA_SIGNIN_ALLOW`) decides
+instead of both. The doors are Google and Microsoft,
 or, with neither configured, the emailed link (it needs `VEXA_MAIL_SMTP_HOST`, `_USER` and `_PASSWORD`).
 An address Google or Microsoft did not confirm is refused.
 

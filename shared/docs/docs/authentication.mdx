@@ -147,7 +147,8 @@ instance, found by email address, so two things are checked:
   `xms_edov`). A sign-in without that confirmation is refused, and the login page says so.
 - **The account may exist.** Closed by default: only existing accounts sign in. `ALLOW_REGISTRATIONS=true`
   lets anybody with a proven address create one, and `ALLOWED_EMAIL_DOMAINS` (comma-separated) narrows
-  that to your domains.
+  that to your domains. A sign-in list on admin-api (`VEXA_SIGNIN_ALLOW`, and what an administrator added
+  to it) decides instead of both: an address on it gets an account, any other new address is refused.
 
 An administrator makes an account with `POST /admin/users` (above), or by printing a sign-in link for
 it. The link works for 15 minutes, on any instance, with no mail relay:
@@ -161,6 +162,7 @@ kubectl exec deploy/<release>-vexa-dashboard -- node scripts/signin-link.mjs you
 | What the person sees | Meaning |
 |---|---|
 | "Google or Microsoft did not confirm that this email address is yours" | the provider did not vouch for the address (above) |
+| "This address may not sign in here" | a sign-in list is set and does not hold this address |
 | A sentence saying registration is closed | no account for this address, and `ALLOW_REGISTRATIONS` is not `true` |
 | "Invalid or expired" on the link page | the link is older than 15 minutes or was altered |
 

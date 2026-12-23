@@ -748,7 +748,7 @@
    "description": "claude-plugin \u2014 client (Claude Code plugin: manifest, skills, hosted MCP config; no code)",
    "metadata": [
     {
-     "path": "clients/claude-plugin"
+     "path": "meetings/clients/claude-plugin"
     }
    ]
   },

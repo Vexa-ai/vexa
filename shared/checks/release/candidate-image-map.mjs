@@ -101,7 +101,7 @@ const RUNTIME_INPUTS_BY_SERVICE = {
     ".dockerignore",
     "meetings/gateway",
     "meetings/meeting-api/routes.v1.json",
-    "meetings/clients/mcp/routes.v1.json",
+    "meetings/clients/mcp/vexa_mcp/routes.v1.json",
     "meetings/identity/routes.v1.json",
   ],
   "mcp": [

@@ -285,6 +285,22 @@ run as uid 10002. The runtime and agent-api still run as root.
   `VEXA_SIGNIN_ALLOW=*` opens sign-in to everyone; use it only on a dev or demo stack. See
   [Who may sign in](/deployment#who-may-sign-in).
 
+**The dashboard keeps to the sign-in list.**
+
+- **Hits:** installs with `VEXA_SIGNIN_ALLOW` or a stored sign-in list, together with the dashboard.
+- **If you skip it:** a new address that is not on the list gets no account in the dashboard, even with
+  `ALLOW_REGISTRATIONS=true`. An address on the list gets one, even with `false`. Existing accounts keep
+  signing in, and an install without a list is unchanged.
+- **Do:** check the list before the upgrade. Upgrade admin-api together with the dashboard: until both are
+  on the new version, the dashboard makes no new accounts.
+
+**A dashboard run on its own is closed to new accounts by default.**
+
+- **Hits:** a dashboard image started without `ALLOW_REGISTRATIONS`, or with a value other than `true`.
+  Compose, Lite and Helm always pass it.
+- **If you skip it:** only existing accounts sign in; before, a missing value let anybody make one.
+- **Do:** set `ALLOW_REGISTRATIONS=true` if you want that.
+
 **`VEXA_ADMIN_EMAILS` is read by admin-api.**
 
 - **Hits:** Helm installs that set it under `terminal.extraEnv`.
@@ -568,7 +584,9 @@ Nothing to do unless you relied on the old behaviour:
 | Calendar feeds | read up to 10 MB; a larger one fails with its reason | — |
 | Webhook bodies | carry no share grants, viewer lists or raw calendar event; `attendees`, with their email addresses, are still sent ([Webhooks](/webhooks)) | — |
 | Desktop app | listens on `127.0.0.1` only | `VEXA_DESKTOP_HOST` |
+| Desktop app | answers no page of another site: `403 origin_not_allowed` | — |
 | Dashboard | cannot be shown inside another site's frame | — |
+| Dashboard: Google Calendar and Zoom connections, Google and Microsoft sign-in | the admin key signs none of them; without a secret a connection says it is not configured | `NEXTAUTH_SECRET`; for one connection alone `GOOGLE_OAUTH_STATE_SECRET` or `ZOOM_OAUTH_STATE_SECRET` |
 | Helm disruption budgets | see `podDisruptionBudgets` in the chart's values | the same value |
 | A bot killed over its memory limit | ends with the runtime reason `oom` instead of a plain failure | raise the bot's memory |
 | Service authority with `continuation_on_unavailable: "continue"` | minutes that pass while the authority is down are asked about once it answers, so a customer can be charged for them later; while it always answers with a 5xx the bot stays and its minutes stay unsettled | `"stop"` |

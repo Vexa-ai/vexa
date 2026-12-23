@@ -25,7 +25,7 @@ const NEXTAUTH_ROUTE =
   /^\/api\/auth\/(?:providers|session|csrf|error|verify-request|_log|signout|(?:signin|callback)(?:\/[a-z0-9-]+)?)$/;
 
 /** Path prefixes that `next.config.ts` rewrites to a service. */
-export const SERVICE_REWRITES = ["/b", "/ws"] as const;
+export const SERVICE_REWRITES = ["/ws"] as const;
 
 /**
  * - `public`: no session needed.

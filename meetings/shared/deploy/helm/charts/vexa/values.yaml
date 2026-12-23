@@ -502,8 +502,8 @@ adminApi:
   resources:
     requests: { cpu: 100m, memory: 256Mi }
     limits:   { cpu: 500m, memory: 512Mi }
-  # Who may sign in through identity's own sign-in besides existing users and admins (VEXA_SIGNIN_ALLOW;
-  # the dashboard does not read it: dashboard.allowRegistrations decides who may create an account there):
+  # Who may sign in besides existing users and admins (VEXA_SIGNIN_ALLOW). It decides for the dashboard
+  # too; with no list, dashboard.allowRegistrations decides who gets an account there:
   # comma-separated exact addresses and @domain entries, e.g. "@example.com,alice@example.org".
   # `@example.com` admits everyone at exactly that domain (a subdomain needs its own entry).
   # Empty = nobody new once an admin exists. A non-empty list also means only these addresses may
@@ -887,6 +887,7 @@ dashboard:
   publicWsUrl: ""
   # Closed by default: only accounts that exist may sign in. true lets anybody who can receive a
   # sign-in mail or pass the OAuth provider create one; ALLOWED_EMAIL_DOMAINS in extraEnv narrows it.
+  # A sign-in list (adminApi.signinAllow, or the one an admin stored) decides instead of both.
   allowRegistrations: false
   # The mail relay the sign-in link goes through. Host, user and secrets.mailSmtpPassword are all
   # needed. Without them, and with no OAuth, an operator prints a link by running

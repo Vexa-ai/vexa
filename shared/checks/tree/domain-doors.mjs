@@ -252,7 +252,7 @@ export const CONTRACTS = {
   identity: { form: "config.v1", path: "meetings/identity/vexa_identity/config.v1.json" },
   meetings: { form: "config.v1", path: "meetings/meeting-api/src/meeting_api/config.v1.json" },
   gateway: { form: "config.v1", path: "meetings/gateway/vexa_gateway/config.v1.json" },
-  mcp: { form: "config.v1", path: "meetings/clients/mcp/src/vexa_mcp/config.v1.json" },
+  mcp: { form: "config.v1", path: "meetings/clients/mcp/vexa_mcp/config.v1.json" },
 };
 
 /** key -> class, for one unit's contract. Unreadable/absent contract ⇒ empty (everything undeclared). */

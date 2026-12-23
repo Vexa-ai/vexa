@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import jwt from "jsonwebtoken";
 import { sendMagicLinkEmail } from "@/lib/email";
-import { getRegistrationConfig, validateEmailForRegistration } from "@/lib/registration";
+import { registrationRefusal } from "@/lib/registration";
 import { findUserByEmail, createUser, createUserToken } from "@/lib/vexa-admin-api";
 import { cookies } from "next/headers";
 import { getAuthCookieName, getUserInfoCookieName } from "@/lib/auth-cookies";
@@ -98,13 +98,12 @@ async function handleDirectLogin(email: string): Promise<NextResponse> {
     user = findResult.data;
   } else if (findResult.error?.code === "NOT_FOUND") {
     // Check registration restrictions
-    const config = getRegistrationConfig();
-    const validationError = validateEmailForRegistration(email, false, config);
+    const refusal = await registrationRefusal(email);
 
-    if (validationError) {
+    if (refusal) {
       return NextResponse.json(
-        { error: validationError },
-        { status: 403 }
+        { error: refusal.message },
+        { status: refusal.status }
       );
     }
 
@@ -242,13 +241,12 @@ export async function POST(request: NextRequest) {
     }
 
     // Check registration restrictions before sending email
-    const config = getRegistrationConfig();
-    const validationError = validateEmailForRegistration(email, userCheck.exists, config);
+    const refusal = userCheck.exists ? null : await registrationRefusal(email);
 
-    if (validationError) {
+    if (refusal) {
       return NextResponse.json(
-        { error: validationError },
-        { status: 403 }
+        { error: refusal.message },
+        { status: refusal.status }
       );
     }
 

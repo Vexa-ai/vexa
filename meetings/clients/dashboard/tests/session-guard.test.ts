@@ -19,7 +19,6 @@ const routes = (readdirSync(APP_DIR, { recursive: true }) as string[])
 const isPublic = (route: string) => Object.hasOwn(PUBLIC_ROUTES, route);
 const guarded = [
   ...routes.filter(({ route }) => !isPublic(route)),
-  { route: "/b/:path*", sample: "/b/some/path" },
   { route: "/ws", sample: "/ws" },
 ];
 
@@ -136,7 +135,7 @@ describe("public paths", () => {
     "/api%2fvexa/x",
     "/%2561pi/vexa/x",
     "/api/%",
-    "/B/x",
+    "/WS/x",
     "/%77s",
   ])("%s needs a session", (pathname) => {
     expect(requiredAccess(pathname)).toBe("user");
