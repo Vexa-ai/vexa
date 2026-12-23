@@ -27,7 +27,7 @@ from typing import Optional
 
 from . import share_access
 from .cursor import RETRACTED_TTL_SEC, changed_since, iso, retracted_key
-from .ports import ARTIFACT_DELETION_FIELD, RedisBus, TranscriptStore, deletion_stamp
+from .ports import ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, RedisBus, TranscriptStore, deletion_stamp
 
 log = logging.getLogger("meeting_api.collector.adapters")
 
@@ -58,6 +58,11 @@ def _owned(Meeting, user_id):
     from sqlalchemy import and_
 
     return and_(Meeting.user_id == user_id, Meeting.data[share_access.ROOM_PRINCIPAL].astext.is_(None))
+
+
+def _deletable(Meeting, user_id, account: bool):
+    """The SQL of ``share_access.deletable``."""
+    return Meeting.user_id == user_id if account else _owned(Meeting, user_id)
 
 
 def _sha(s: str) -> str:
@@ -621,6 +626,20 @@ class SqlAlchemyTranscriptStore:
                 pass
         return list(rows.values())
 
+    async def find_owned_native_meetings(self, user_id, platform, native_meeting_id):
+        from sqlalchemy import select
+
+        from .models import Meeting
+
+        async with self._session_factory() as db:
+            rows = (await db.execute(
+                select(Meeting.id, Meeting.status, Meeting.created_at).where(
+                    _owned(Meeting, user_id), Meeting.platform == platform,
+                    Meeting.platform_specific_id == native_meeting_id,
+                ).order_by(Meeting.created_at.desc(), Meeting.id.desc()))).all()
+        return [{"id": r.id, "status": r.status,
+                 "created_at": r.created_at.isoformat() if r.created_at else None} for r in rows]
+
     async def list_meetings(self, user_id, *, status=None, platform=None, limit=None, offset=None,
                             member_workspaces=None, list_view=False, meeting_id=None, slim=False,
                             metadata_filter=None, live=False, updated_after=None):
@@ -936,7 +955,7 @@ class SqlAlchemyTranscriptStore:
                 "speakers": [r[0] for r in rows if isinstance(r[0], str) and r[0].strip()],
             }
 
-    async def bind_workspace(self, user_id, platform, native_meeting_id, workspace_id) -> "Optional[str]":
+    async def bind_workspace(self, user_id, platform, native_meeting_id, workspace_id, *, meeting_id=None) -> "Optional[str]":
         """OWNER-scoped: bind the meeting to a shared workspace (``data.workspace_id``) so its members can
         subscribe to the live transcript feed (authorize_subscribe branch b). Many meetings → one workspace
         (Amendment 6). Returns the bound workspace_id, or None if the caller owns no such meeting."""
@@ -953,6 +972,8 @@ class SqlAlchemyTranscriptStore:
                     Meeting.platform_specific_id == native_meeting_id,
                 ).order_by(Meeting.created_at.desc()).limit(1).with_for_update()
             )
+            if meeting_id is not None:
+                stmt = stmt.where(Meeting.id == meeting_id)
             meeting = (await db.execute(stmt)).scalars().first()
             if not meeting:
                 return None
@@ -1362,7 +1383,7 @@ class SqlAlchemyTranscriptStore:
                 "imported_at": data["transcript_import"]["imported_at"],
             }
 
-    async def _mutate_docs(self, user_id, platform, native_meeting_id, mutator):
+    async def _mutate_docs(self, user_id, platform, native_meeting_id, mutator, *, meeting_id=None):
         """Owner-scoped atomic read→modify→write of ``meeting.data['docs']`` under ONE
         ``SELECT … FOR UPDATE`` row lock. Returns the updated docs list, or ``None`` when the
         user owns no such meeting."""
@@ -1383,6 +1404,8 @@ class SqlAlchemyTranscriptStore:
                 .limit(1)
                 .with_for_update()
             )
+            if meeting_id is not None:
+                stmt = stmt.where(Meeting.id == meeting_id)
             meeting = (await db.execute(stmt)).scalars().first()
             if not meeting:
                 return None
@@ -1394,17 +1417,17 @@ class SqlAlchemyTranscriptStore:
             await db.commit()
             return docs
 
-    async def connect_doc(self, user_id, platform, native_meeting_id, doc):
+    async def connect_doc(self, user_id, platform, native_meeting_id, doc, *, meeting_id=None):
         return await self._mutate_docs(
-            user_id, platform, native_meeting_id, lambda docs: _upsert_doc(docs, doc)
+            user_id, platform, native_meeting_id, lambda docs: _upsert_doc(docs, doc), meeting_id=meeting_id
         )
 
-    async def disconnect_doc(self, user_id, platform, native_meeting_id, path):
+    async def disconnect_doc(self, user_id, platform, native_meeting_id, path, *, meeting_id=None):
         return await self._mutate_docs(
-            user_id, platform, native_meeting_id, lambda docs: _remove_doc(docs, path)
+            user_id, platform, native_meeting_id, lambda docs: _remove_doc(docs, path), meeting_id=meeting_id
         )
 
-    async def set_intent(self, user_id, platform, native_meeting_id, status, scheduled_at=None):
+    async def set_intent(self, user_id, platform, native_meeting_id, status, scheduled_at=None, *, meeting_id=None):
         """Owner-scoped atomic write of the INTENT status (``idle`` / ``scheduled``) onto the
         ``meetings.status`` column under ONE ``SELECT … FOR UPDATE`` row lock. Stamps / clears
         ``meeting.data['scheduled_at']``. Only a PLAN is written: a row a bot owns, or an ended one,
@@ -1426,6 +1449,8 @@ class SqlAlchemyTranscriptStore:
                 .limit(1)
                 .with_for_update()
             )
+            if meeting_id is not None:
+                stmt = stmt.where(Meeting.id == meeting_id)
             meeting = (await db.execute(stmt)).scalars().first()
             if not meeting:
                 return None
@@ -1929,14 +1954,47 @@ class SqlAlchemyTranscriptStore:
             await db.refresh(meeting)
             return self._planned_row(meeting)
 
-    async def delete_planned_meeting(self, user_id, meeting_id) -> "Optional[bool]":
+    async def account_meetings(self, user_id):
+        from sqlalchemy import select
+
+        from .models import Meeting
+
+        async with self._session_factory() as db:
+            rows = (await db.execute(
+                select(Meeting.id, Meeting.status, Meeting.platform, Meeting.platform_specific_id,
+                       Meeting.data.has_key(ACCOUNT_ERASED_FIELD).label("erased"))
+                .where(Meeting.user_id == user_id).order_by(Meeting.id))).all()
+        return [{"id": r.id, "status": r.status, "platform": r.platform,
+                 "native_meeting_id": r.platform_specific_id, "erased": bool(r.erased)} for r in rows]
+
+    async def mark_account_erased(self, user_id, meeting_id) -> None:
+        from datetime import datetime, timezone
+
+        from sqlalchemy import select
+        from sqlalchemy.orm.attributes import flag_modified
+
+        from .models import Meeting
+
+        async with self._session_factory() as db:
+            meeting = (await db.execute(
+                select(Meeting).where(Meeting.id == meeting_id, Meeting.user_id == user_id).with_for_update()
+            )).scalars().first()
+            if meeting is None:
+                return
+            data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
+            data[ACCOUNT_ERASED_FIELD] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+            meeting.data = data
+            flag_modified(meeting, "data")
+            await db.commit()
+
+    async def delete_planned_meeting(self, user_id, meeting_id, *, account=False) -> "Optional[bool]":
         from sqlalchemy import select
 
         from .models import Meeting
 
         async with self._session_factory() as db:
             meeting = (await db.execute(
-                select(Meeting).where(Meeting.id == meeting_id, _owned(Meeting, user_id))
+                select(Meeting).where(Meeting.id == meeting_id, _deletable(Meeting, user_id, account))
                 .with_for_update()
             )).scalars().first()
             if meeting is None:
@@ -1947,7 +2005,7 @@ class SqlAlchemyTranscriptStore:
             await db.commit()
             return True
 
-    async def prepare_completed_artifact_deletion(self, user_id, meeting_id) -> "Optional[dict]":
+    async def prepare_completed_artifact_deletion(self, user_id, meeting_id, *, account=False) -> "Optional[dict]":
         from datetime import datetime, timezone
 
         from sqlalchemy import select
@@ -1957,7 +2015,7 @@ class SqlAlchemyTranscriptStore:
 
         async with self._session_factory() as db:
             meeting = (await db.execute(
-                select(Meeting).where(Meeting.id == meeting_id, _owned(Meeting, user_id))
+                select(Meeting).where(Meeting.id == meeting_id, _deletable(Meeting, user_id, account))
                 .with_for_update()
             )).scalars().first()
             if meeting is None:
@@ -2021,7 +2079,7 @@ class SqlAlchemyTranscriptStore:
             )).scalars().first()
             return bool(isinstance(data, dict) and data.get(DELETE_WHEN_ENDED_FIELD))
 
-    async def finalize_completed_artifact_deletion(self, user_id, meeting_id) -> "Optional[bool]":
+    async def finalize_completed_artifact_deletion(self, user_id, meeting_id, *, account=False) -> "Optional[bool]":
         from datetime import datetime, timezone
 
         from sqlalchemy import delete, select
@@ -2031,7 +2089,7 @@ class SqlAlchemyTranscriptStore:
 
         async with self._session_factory() as db:
             meeting = (await db.execute(
-                select(Meeting).where(Meeting.id == meeting_id, _owned(Meeting, user_id))
+                select(Meeting).where(Meeting.id == meeting_id, _deletable(Meeting, user_id, account))
                 .with_for_update()
             )).scalars().first()
             if meeting is None:

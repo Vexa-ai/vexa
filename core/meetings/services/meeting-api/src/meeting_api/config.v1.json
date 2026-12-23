@@ -216,6 +216,13 @@
    "description": "bearer token for the STT service (must match that unit's API_TOKEN)"
   },
   {
+   "key": "TRANSCRIPTION_HEALTH_PROBE",
+   "class": "defaulted",
+   "default": "audio",
+   "description": "Set models on self-hosted OpenAI-compatible endpoints to check model discovery on routine health refreshes. Boot still sends audio.",
+   "targets": ["compose", "lite"]
+  },
+  {
    "key": "TRANSCRIPTION_MODEL",
    "class": "defaulted",
    "default": "(unset — the whisper client sends whisper-1)",
@@ -597,6 +604,13 @@
    "class": "defaulted",
    "default": "refuse",
    "description": "what DELETE /meetings/... does while the meeting's bot is still in it or finishing. refuse (default) = the 0.12 contract: 409, nothing stopped or scheduled. stop = ask the bot to leave, answer 202 deletion_scheduled, and delete the transcript and recordings when the lifecycle is terminal.",
+   "targets": []
+  },
+  {
+   "key": "VEXA_NATIVE_WRITES_AMBIGUOUS",
+   "class": "defaulted",
+   "default": "newest",
+   "description": "what a write addressed by /meetings/{platform}/{native_meeting_id} does when several of the caller's meetings share that link and no ?meeting_id= names one. newest (default) = the newest is changed. refuse = 409 with the candidates, unless exactly one has not ended yet; a delete is refused even then.",
    "targets": []
   },
   {
@@ -1143,6 +1157,10 @@
       404
      ],
      "payload": "audio",
+     "model_refresh": {
+      "mode_key": "TRANSCRIPTION_HEALTH_PROBE",
+      "model_key": "TRANSCRIPTION_MODEL"
+     },
      "exhausted_statuses": [
       402
      ]

@@ -203,9 +203,10 @@ def test_the_probe_spec_is_the_one_meeting_api_declares():
     declared = probe_decl["http"]
     assert probe_mod.PROBE_TIMEOUT_S == float(probe_decl["timeout_s"])
     # Every field the probe uses matches the declaration; the only declared fields it leaves out are
-    # the env-key names (the person's URL and token are passed in, never read from env).
+    # the env-key names (the person's URL and token are passed in, never read from env) and
+    # how the routine check repeats itself (a save probes once, always with audio).
     assert probe_mod.STT_PROBE_SPEC == {k: declared[k] for k in probe_mod.STT_PROBE_SPEC}
-    assert set(declared) - set(probe_mod.STT_PROBE_SPEC) == {"url_key", "auth_key"}
+    assert set(declared) - set(probe_mod.STT_PROBE_SPEC) == {"url_key", "auth_key", "model_refresh"}
 
 
 def test_clearing_the_url_does_not_probe(client, stub):

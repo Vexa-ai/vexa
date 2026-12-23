@@ -15,6 +15,7 @@ WHO MAY REACH agent-api AND meeting-api — derived from the callers in the code
     agent-api     meeting access checks, the schedule digest and annotations, over the internal tier
     mcp           boot discovery of the meetings domain's manifest
     runtime       workload callbacks (/runtime/callback)
+    admin-api     account delete: erase the person's meetings, over the internal tier
     meeting bots  lifecycle callbacks and recording uploads: runtime-managed pods that are not
                   agent workers (`vexa.role: worker`, stamped by the runtime's k8s backend)
     meeting-api   itself
@@ -99,7 +100,7 @@ spec:
         - port: 8080
           protocol: TCP
       from:
-        {{- range $c := list "gateway" "agent-api" "mcp" "runtime" "meeting-api" }}
+        {{- range $c := list "gateway" "agent-api" "mcp" "runtime" "admin-api" "meeting-api" }}
         - podSelector:
             matchLabels:
               {{- $sel | nindent 14 }}

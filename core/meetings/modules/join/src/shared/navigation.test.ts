@@ -24,6 +24,7 @@ const run = async (errors: unknown[]) => {
 
 (async () => {
   check("a refused connection is a network error", networkErrorCode(new Error("net::ERR_CONNECTION_REFUSED at x")) === "net::ERR_CONNECTION_REFUSED");
+  check("a socket that lost its connection is a network error", networkErrorCode(new Error("page.goto: net::ERR_SOCKET_NOT_CONNECTED at x")) === "net::ERR_SOCKET_NOT_CONNECTED");
   check("a Playwright timeout is not", networkErrorCode(new Error("page.goto: Timeout 30000ms exceeded.")) === null);
   check("a navigation the bot's own policy blocked is not", networkErrorCode(new Error("net::ERR_BLOCKED_BY_CLIENT at x")) === null);
 
@@ -32,6 +33,9 @@ const run = async (errors: unknown[]) => {
 
   const second = await run([dns(), dns()]);
   check("two failed lookups, then the page", second.calls === 3 && second.err === null && second.waits.join() === "2000,5000", JSON.stringify(second));
+
+  const socket = await run([new Error(`page.goto: net::ERR_SOCKET_NOT_CONNECTED at ${URL_}`)]);
+  check("a socket that lost its connection, then the page", socket.calls === 2 && socket.err === null, JSON.stringify(socket));
 
   const all = await run([dns(), dns(), dns(), dns()]);
   check("every try fails: 4 navigations, then a typed join_failure",

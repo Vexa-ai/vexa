@@ -13,6 +13,10 @@
 
 global:
   imageTag: ""              # When set, overrides every service image tag (build-once promotion).
+  # What the gateway answers at GET /version. Empty = the chart's appVersion; name the release here
+  # when imageTag deploys another one. releaseRevision is an optional git revision shown beside it.
+  releaseVersion: ""
+  releaseRevision: ""
   imagePullPolicy: Always
   imagePullSecrets: []
   clusterDomain: cluster.local
@@ -790,6 +794,13 @@ runtime:
   sttHotwords: ""
   # BOT_STT_PROMPT: a fixed opening for the prompt of every bot transcription request. "" = none.
   sttPrompt: ""
+  # The speech of bots started with voice_agent_enabled: true (POST /bots/{platform}/{id}/speak).
+  # Empty = such a bot stays silent and logs `speak failed reason=tts_not_configured`.
+  tts:
+    serviceUrl: ""              # TTS_SERVICE_URL: an OpenAI-compatible TTS base URL (24 kHz mono PCM)
+    voice: ""                   # TTS_VOICE: the voice when a request names none; empty = alloy
+    existingSecret: ""          # a Secret holding the TTS credential under tokenKey; empty = none sent
+    tokenKey: TTS_API_TOKEN
   # Active-phase remote-audio silence window. Empty uses the bot's 10-minute default.
   aloneSilenceWindowMs: ""
   # Longest time a bot stays in one meeting, in milliseconds, as a quoted string. Empty uses the bot's 4-hour default.

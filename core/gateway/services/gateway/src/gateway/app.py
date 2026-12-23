@@ -50,12 +50,13 @@ from .multiplex import run_multiplex
 from .vnc_relay import run_vnc_relay
 from .paths import (forwarded_param, forwarded_target_error, invalid_path_param_response,
                     path_segment, tail_path)
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.routing import APIRoute
 
+from .maintenance import MaintenanceCache, status_body
 from .obs import (TRACE_HEADER, TraceMiddleware, get_trace_id, log_event, session_of_validation,
                   set_session, set_user_id)
-from .ports import Authorizer, AuthUnavailable, DownstreamClient, RedisBus
+from .ports import Authorizer, AuthUnavailable, DownstreamClient, MaintenanceStore, RedisBus
 
 # #495: the honest answer when the auth path itself is unreachable — a retryable 503, never a
 # 401 that blames the caller's (valid) key. Shared by /auth/me and the proxy authorizer. Also
@@ -381,6 +382,7 @@ def create_app(
     agent_allow: Optional[str] = None,
     taint_marker=None,
     connect_limiter=None,
+    maintenance_store: Optional[MaintenanceStore] = None,
 ) -> FastAPI:
     """Build the gateway FastAPI app over the injected ports.
 
@@ -402,6 +404,8 @@ def create_app(
                       (``vnc_relay.py``); ``None`` is the ``websockets`` client, a test injects a fake.
     ``vnc_ticket_origins`` — the page origins a view ticket is admitted from (comma-separated, exact);
                       ``None`` reads ``VEXA_VNC_TICKET_ORIGINS``; empty admits no ticket.
+    ``maintenance_store`` — where ``/status`` reads the maintenance record (#1964). ``None`` is a
+                      null store that never holds a record, so the harness and tests see no change.
     """
     # a credential in a query string (`/ws?api_key=…`, refused) never reaches a log line.
     from . import log_scrub as _log_scrub  # noqa: PLC0415
@@ -458,6 +462,31 @@ def create_app(
     @app.get("/health")
     async def health():
         return {"status": "ok", "service": "gateway"}
+
+    # --- /status (#1964): the public maintenance/incident read. No auth, no downstream call;
+    # built from the in-process snapshot (one bounded Redis read per TTL). Public like /health
+    # and excluded from the edge guard the same way. ``apply_maintenance_header`` (adapters)
+    # finds the cache on ``app.state`` to stamp X-Vexa-Maintenance on every reply.
+    maintenance_cache = MaintenanceCache(maintenance_store)
+    app.state.maintenance_cache = maintenance_cache
+
+    @app.get("/status")
+    async def status():
+        state, record = await maintenance_cache.snapshot()
+        return JSONResponse(status_body(state, record, maintenance_cache.updated_at),
+                            headers={"Cache-Control": "max-age=15"})
+
+    # --- /version (#1136): the release this deployment runs, so a UI can ask instead of naming the
+    # one its own build knew. Public like /health, no downstream call, read on every request. The
+    # deployment names the release; one that does not is answered "unknown", never a constant.
+    @app.get("/version")
+    async def version():
+        release = os.getenv("VEXA_VERSION", "").strip()
+        return JSONResponse(
+            {"service": "gateway",
+             "version": re.sub(r"^v(?=\d)", "", release) or "unknown",
+             "revision": os.getenv("VEXA_REVISION", "").strip() or "unknown"},
+            headers={"Cache-Control": "no-store"})
 
     # --- /auth/me — caller identity from the API key (GET /auth/me with x-api-key →
     # user_id/email/scopes); the dashboard's login + session-validation resolve the user via this.
@@ -804,9 +833,10 @@ def create_app(
         # Content-Length from the (already httpx-decoded) body; a stale one would corrupt it.
         # ``mcp-session-id``/``mcp-protocol-version`` join them for the same reason: they are the
         # MCP transport's session binding, and a forward that eats them breaks the handshake.
+        # ``retry-after`` is how a downstream 429 (speak, chat) says when to try again.
         passthrough = {
             k: resp_headers[k]
-            for k in ("content-range", "accept-ranges", "content-disposition") + _MCP_HEADERS
+            for k in ("content-range", "accept-ranges", "content-disposition", "retry-after") + _MCP_HEADERS
             if k in resp_headers
         }
         return Response(
@@ -999,6 +1029,11 @@ def create_app(
 
     @app.post("/bots/{platform}/{native_meeting_id}/speak")
     async def speak(platform: MeetingPlatform, native_meeting_id: str, request: Request):
+        return await _forward_meeting(request)
+
+    # Stop speaking (acts.v1 `speak_stop`): meeting-api resolves the bots and publishes it (#1866).
+    @app.delete("/bots/{platform}/{native_meeting_id}/speak")
+    async def stop_speaking(platform: MeetingPlatform, native_meeting_id: str, request: Request):
         return await _forward_meeting(request)
 
     # Cross-tenant leak fix: the by-ROW-id transcript read the terminal uses to fetch EXACTLY the

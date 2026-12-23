@@ -115,6 +115,12 @@ spec:
             - name: MCP_URL
               value: "http://{{ include "vexa.componentName" (list . "mcp") }}:{{ .Values.mcp.service.port }}"
             {{- end }}
+            # What GET /version answers: the RELEASE (the chart's appVersion unless named), not this
+            # container's image tag, which can stay behind when the gateway did not change.
+            - name: VEXA_VERSION
+              value: {{ .Values.global.releaseVersion | default .Chart.AppVersion | quote }}
+            - name: VEXA_REVISION
+              value: {{ .Values.global.releaseRevision | default "" | quote }}
             - name: LOG_LEVEL
               value: {{ .Values.gateway.logLevel | default "info" | quote }}
             # fastapi-guard edge layer (edge_guard.py): per-IP throttle + auto-ban at the edge.

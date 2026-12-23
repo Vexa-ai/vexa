@@ -156,6 +156,14 @@ class RequestMeetingBot(BaseModel):
             "only admits signed-in users. Omitted, Vexa decides."
         ),
     )
+    voice_agent_enabled: Optional[bool] = Field(
+        None,
+        description=(
+            "true lets this bot speak: speak_in_meeting then says a line out loud in the call. It is "
+            "decided when the bot is sent; a bot sent without it refuses to speak (409). Set it only "
+            "when the person you work for wants the bot to talk. The deployment needs a TTS service."
+        ),
+    )
 
     @model_validator(mode="after")
     def validate_meeting_identity(self):

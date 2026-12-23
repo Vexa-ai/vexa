@@ -473,6 +473,12 @@ def default_registry() -> ProfileRegistry:
             "VEXA_SCREENSHOT_DIR",
             # A failed bot's last console lines on its terminal callback (bot log-ring.ts).
             "VEXA_BOT_FAILURE_LOGS",
+            # The bot's OpenAI-compatible TTS (#1866): a bot spawned with voice_agent_enabled speaks
+            # through it. The token is a deployment credential, like the transcription token the
+            # invocation carries; it is never logged and never put in the invocation.
+            "TTS_SERVICE_URL",
+            "TTS_API_TOKEN",
+            "TTS_VOICE",
         )
         if os.environ.get(key, "").strip()
     }

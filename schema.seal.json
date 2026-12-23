@@ -475,7 +475,7 @@
     "invites": {
       "created_at": "Column(String(40), nullable=True)",
       "created_by": "Column(String(128), nullable=True)",
-      "data": "Column(JSONB, nullable=False, server_default=text(\"'{}'::jsonb\"), default=lambda: {})",
+      "data": "Column(JSONB, nullable=False, server_default=text(\"'{}'::jsonb\"), default=lambda : {})",
       "expires_at": "Column(BigInteger, nullable=False)",
       "id": "Column(String(32), primary_key=True)",
       "max_uses": "Column(Integer, nullable=False, server_default='1', default=1)",
@@ -495,7 +495,7 @@
     "meetings": {
       "bot_container_id": "Column(String(255), nullable=True)",
       "created_at": "Column(DateTime, server_default=func.now(), index=True)",
-      "data": "Column(JSONB, nullable=False, server_default=text(\"'{}'::jsonb\"), default=lambda: {})",
+      "data": "Column(JSONB, nullable=False, server_default=text(\"'{}'::jsonb\"), default=lambda : {})",
       "end_time": "Column(DateTime, nullable=True)",
       "id": "Column(Integer, primary_key=True, index=True)",
       "platform": "Column(String(100), nullable=False)",
@@ -508,7 +508,7 @@
     "memberships": {
       "added_at": "Column(String(40), nullable=True)",
       "added_by": "Column(String(128), nullable=True)",
-      "data": "Column(JSONB, nullable=False, server_default=text(\"'{}'::jsonb\"), default=lambda: {})",
+      "data": "Column(JSONB, nullable=False, server_default=text(\"'{}'::jsonb\"), default=lambda : {})",
       "position": "Column(Integer, nullable=False, server_default='0', default=0)",
       "principal_id": "Column(String(128), primary_key=True)",
       "resource": "Column(String(160), primary_key=True, index=True)",
@@ -524,7 +524,7 @@
       "billing_account": "Column(String(255), nullable=True)",
       "created_at": "Column(DateTime, server_default=func.now(), default=func.now())",
       "crm_org_id": "Column(String(255), nullable=True)",
-      "data": "Column(JSONB, nullable=False, server_default=text(\"'{}'::jsonb\"), default=lambda: {})",
+      "data": "Column(JSONB, nullable=False, server_default=text(\"'{}'::jsonb\"), default=lambda : {})",
       "id": "Column(String(64), primary_key=True)",
       "kind": "Column(String(16), nullable=False, server_default=text(\"'org'\"), default='org')",
       "name": "Column(String(200), nullable=False)",
@@ -544,7 +544,7 @@
     "platform_settings": {
       "key": "Column(String(64), primary_key=True)",
       "updated_at": "Column(DateTime, server_default=func.now(), onupdate=func.now())",
-      "value": "Column(JSONB, nullable=False, server_default=text(\"'{}'::jsonb\"), default=lambda: {})"
+      "value": "Column(JSONB, nullable=False, server_default=text(\"'{}'::jsonb\"), default=lambda : {})"
     },
     "principals": {
       "bills_to": "Column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), nullable=True)",
@@ -569,7 +569,7 @@
     },
     "users": {
       "created_at": "Column(DateTime, server_default=func.now(), default=func.now())",
-      "data": "Column(JSONB, nullable=False, server_default=text(\"'{}'::jsonb\"), default=lambda: {})",
+      "data": "Column(JSONB, nullable=False, server_default=text(\"'{}'::jsonb\"), default=lambda : {})",
       "email": "Column(String(255), unique=True, index=True, nullable=False)",
       "id": "Column(Integer, primary_key=True, index=True)",
       "image_url": "Column(Text)",
@@ -579,7 +579,7 @@
     },
     "workspaces": {
       "archived_at": "Column(DateTime, nullable=True)",
-      "connections": "Column(JSONB, nullable=False, server_default=text(\"'[]'::jsonb\"), default=lambda: [])",
+      "connections": "Column(JSONB, nullable=False, server_default=text(\"'[]'::jsonb\"), default=lambda : [])",
       "id": "Column(String(128), primary_key=True)",
       "kind": "Column(String(16), nullable=False, server_default=text(\"'normal'\"), default='normal')",
       "org_id": "Column(String(64), nullable=False, server_default=text(\"'default'\"), default=DEFAULT_ORG_ID)",
@@ -599,7 +599,7 @@
     "meetings": {
       "bot_container_id": "Column(String(255), nullable=True)",
       "created_at": "Column(DateTime, server_default=func.now(), index=True)",
-      "data": "Column(JSONB, nullable=False, server_default=text(\"'{}'::jsonb\"), default=lambda: {})",
+      "data": "Column(JSONB, nullable=False, server_default=text(\"'{}'::jsonb\"), default=lambda : {})",
       "end_time": "Column(DateTime, nullable=True)",
       "id": "Column(Integer, primary_key=True, index=True)",
       "platform": "Column(String(100), nullable=False)",

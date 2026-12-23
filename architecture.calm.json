@@ -5354,6 +5354,21 @@
    "protocol": "HTTP"
   },
   {
+   "unique-id": "admin-api-meeting-api-account-erase",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "admin-api"
+     },
+     "destination": {
+      "node": "meeting-api"
+     }
+    }
+   },
+   "description": "account delete: POST /internal/users/{id}/erase (internal secret) erases the person's meetings, transcripts and recording files before identity removes the account (capability meeting_data_erase, MEETING_API_URL)",
+   "protocol": "HTTP"
+  },
+  {
    "unique-id": "mcp-crm-discover",
    "relationship-type": {
     "connects": {

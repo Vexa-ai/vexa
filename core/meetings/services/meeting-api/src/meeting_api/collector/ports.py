@@ -29,6 +29,8 @@ from .cursor import retracted_key
 #: ``MeetingResponse.data.artifact_deletion`` (schema ``ArtifactDeletion``), which agent-api and the
 #: terminal read to show the meeting as deleted. ``deletion_stamp`` is its one shape.
 ARTIFACT_DELETION_FIELD = "artifact_deletion"
+#: ``Meeting.data`` key: when deleting the whole account finished with this meeting (ISO-8601, Z).
+ACCOUNT_ERASED_FIELD = "account_erased_at"
 #: api.v1 ``ArtifactDeletion.state`` — both mean the transcript and recordings are gone. Pinned to the
 #: sealed schema by ``tests/test_artifact_deletion_contract.py``.
 ARTIFACT_DELETION_STATES = ("pending", "completed")
@@ -142,6 +144,11 @@ class TranscriptStore(Protocol):
         three-way label (``share_access.access_of``) or None, ``mark`` where its transcript last moved
         (None: unknown, read it). Never the transcript, never the ``data`` blob. A held call the caller
         cannot read comes back as ``{id, access: None}`` and nothing else."""
+    async def find_owned_native_meetings(
+        self, user_id: int, platform: str, native_meeting_id: str,
+    ) -> list[dict]:
+        """``{id, status, created_at}`` of every meeting of this person on that link, newest first;
+        never one shared with them."""
         ...
 
     async def list_meetings(
@@ -176,7 +183,7 @@ class TranscriptStore(Protocol):
         ...
 
     async def bind_workspace(
-        self, user_id: int, platform: str, native_meeting_id: str, workspace_id: str
+        self, user_id: int, platform: str, native_meeting_id: str, workspace_id: str, *, meeting_id: Optional[int] = None
     ) -> "Optional[str]":
         """OWNER-scoped: bind the meeting to a shared workspace (``data.workspace_id``) so its members can
         subscribe to the live feed. Returns the bound id, or ``None`` when the user owns no such meeting."""
@@ -314,7 +321,7 @@ class TranscriptStore(Protocol):
         ...
 
     async def connect_doc(
-        self, user_id: int, platform: str, native_meeting_id: str, doc: dict
+        self, user_id: int, platform: str, native_meeting_id: str, doc: dict, *, meeting_id: Optional[int] = None
     ) -> Optional[list[dict]]:
         """Append a workspace-doc ref ``{workspace, path, title?, kind?}`` to the owned meeting's
         ``meeting.data['docs']`` (created if absent), deduped by ``path`` (idempotent — re-connecting
@@ -324,7 +331,7 @@ class TranscriptStore(Protocol):
         ...
 
     async def disconnect_doc(
-        self, user_id: int, platform: str, native_meeting_id: str, path: str
+        self, user_id: int, platform: str, native_meeting_id: str, path: str, *, meeting_id: Optional[int] = None
     ) -> Optional[list[dict]]:
         """Remove the doc ref with ``path`` from the owned meeting's ``meeting.data['docs']``.
         Returns the updated ``docs`` list (idempotent if absent), or ``None`` when not owned/found."""
@@ -337,6 +344,7 @@ class TranscriptStore(Protocol):
         native_meeting_id: str,
         status: str,
         scheduled_at: Optional[str] = None,
+        *, meeting_id: Optional[int] = None,
     ) -> Optional[dict]:
         """Write an INTENT status (``idle`` / ``scheduled`` ONLY) onto the owned meeting's
         ``meetings.status`` column — the user is the source of truth for these pre-FSM states.
@@ -502,14 +510,28 @@ class TranscriptStore(Protocol):
         row (→ 404). Never returns a conflict: there is no state in which annotating is refused."""
         ...
 
-    async def delete_planned_meeting(self, user_id: int, meeting_id: int) -> Optional[bool]:
+    async def account_meetings(self, user_id: int) -> list[dict]:
+        """``{id, status, platform, native_meeting_id, erased}`` of EVERY meeting keyed to this account, a
+        room's included: what deleting the account erases. ``erased``: ``mark_account_erased`` was called
+        for it. The three deletion methods below reach the same rows
+        with ``account=True``; without it they stay owner-scoped."""
+        ...
+
+    async def mark_account_erased(self, user_id: int, meeting_id: int) -> None:
+        """Record that everything of this meeting is erased for the account's delete, its caches included,
+        so a repeated call goes on with the next one. A row that is gone already is no error."""
+        ...
+
+    async def delete_planned_meeting(
+        self, user_id: int, meeting_id: int, *, account: bool = False
+    ) -> Optional[bool]:
         """OWNER-scoped delete of a PLANNED (``idle``/``scheduled``) row. Returns ``True`` on
         delete, ``None`` when the user owns no such row (→ 404), ``False`` when the row is
         FSM-owned (→ 409). An FSM row is never deletable from here."""
         ...
 
     async def prepare_completed_artifact_deletion(
-        self, user_id: int, meeting_id: int
+        self, user_id: int, meeting_id: int, *, account: bool = False
     ) -> Optional[dict]:
         """OWNER-scoped snapshot for a completed/failed meeting's artifact erasure.
 
@@ -532,7 +554,7 @@ class TranscriptStore(Protocol):
         ...
 
     async def finalize_completed_artifact_deletion(
-        self, user_id: int, meeting_id: int
+        self, user_id: int, meeting_id: int, *, account: bool = False
     ) -> Optional[bool]:
         """After object deletion succeeds, erase transcript rows and recording metadata atomically.
 

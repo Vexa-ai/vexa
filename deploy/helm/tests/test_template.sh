@@ -52,7 +52,7 @@ fi
 # must stay green, the env ref is optional:true).
 need 1 'key: CLAUDE_CODE_OAUTH_TOKEN' "agent-api CLAUDE_CODE_OAUTH_TOKEN secret ref"
 need 1 'key: ANTHROPIC_AUTH_TOKEN'    "ANTHROPIC_AUTH_TOKEN secret ref (agent-api only: no worker holds it, H5/W1)"
-need 2 'name: MEETING_API_URL' "MEETING_API_URL set on gateway AND meeting-api"
+need 3 'name: MEETING_API_URL' "MEETING_API_URL set on gateway, admin-api AND meeting-api"
 # A terminating meeting-api must stay alive until EndpointSlice/kube-proxy stops routing its IP.
 # Without this drain, deleting co-located replicas produces immediate connection refusals even
 # while another replica remains Ready.
@@ -2681,4 +2681,17 @@ for v in "1.2.3-rc.${PRE}aaaaaaaa" "1.2.3-rc.${PRE}a-b" "1.2.3-rc.${PRE}a.bcd" "
   tb "helm.sh/chart is a valid label for version $v" \
     'chart_label "$v" | has -E "^[A-Za-z0-9]([A-Za-z0-9._-]{0,61}[A-Za-z0-9])?$"'
 done
+# Bot speech: off until runtime.tts names a server, and its credential only ever comes from a Secret.
+printf '%s\n' "$(ck --set runtime.tts.serviceUrl=http://tts:8880 --set runtime.tts.voice=af_bella --set runtime.tts.existingSecret=my-tts)" > "$ckf/TTS.yaml"
+tb "no runtime.tts → an empty TTS_SERVICE_URL and no TTS_API_TOKEN" \
+  '[ "$(envval TTS_SERVICE_URL "$CK_A")" = "\"\"" ] && ! grep -q "name: TTS_API_TOKEN" "$ckf/A.yaml"'
+tb "runtime.tts reaches the runtime, the token by Secret reference" \
+  '[ "$(envval TTS_SERVICE_URL "$(cat "$ckf/TTS.yaml")")" = "\"http://tts:8880\"" ] && grep -A4 "name: TTS_API_TOKEN" "$ckf/TTS.yaml" | grep -q "name: \"my-tts\""'
+# GET /version answers the release the chart names, whatever tag the images carry.
+VER_OUT="$(ck --set global.imageTag=vOTHER)"
+APP_VER="$(sed -n 's/^appVersion: *"\(.*\)"$/\1/p' "$CHART/Chart.yaml")"
+tb "VEXA_VERSION is the chart's appVersion, not the image tag" \
+  '[ -n "$APP_VER" ] && [ "$(envval VEXA_VERSION "$VER_OUT")" = "\"$APP_VER\"" ]'
+tb "global.releaseVersion names the release" \
+  '[ "$(envval VEXA_VERSION "$(ck --set global.releaseVersion=1.2.3)")" = "\"1.2.3\"" ]'
 [ "$fail" -eq 0 ] && { echo "gate:helm PASS"; exit 0; } || { echo "gate:helm FAIL"; exit 1; }

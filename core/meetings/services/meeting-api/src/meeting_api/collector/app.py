@@ -14,6 +14,8 @@ v0.12 carve of the deployed ``services/meeting-api/meeting_api/collector/endpoin
     returns ``{authorized:[{platform, native_id, user_id, meeting_id}], errors:[]}`` — the exact
     shape ``gateway.ports.Authorizer.authorize_subscribe`` consumes (``gateway`` adapters POST
     here, ``_run_multiplex`` reads ``authorized[].{platform,native_id,user_id,meeting_id}``).
+  * **Writes by (platform, native id)** take the newest owned row; ``?meeting_id=`` names another one
+    on the same link (``_selected_row``).
   * **/health** — liveness ``{status:"ok", service:"transcription-collector"}`` (gate:health).
 
 The caller's identity arrives in the ``x-user-id`` header the gateway injects after it resolves
@@ -144,6 +146,17 @@ def _since(cursor: Optional[Cursor]) -> dict:
 
 #: What `DELETE /meetings/...` does while the meeting's bot is still in it or finishing.
 DELETE_LIVE_ENV = "VEXA_MEETING_DELETE_LIVE"
+
+#: What a write by (platform, native id) does when several of the caller's meetings share the link.
+AMBIGUOUS_WRITES_ENV = "VEXA_NATIVE_WRITES_AMBIGUOUS"
+
+
+def refuse_ambiguous_writes() -> bool:
+    """``newest`` (default): the write takes the newest. ``refuse``: 409 with the candidates."""
+    import os
+
+    return (os.environ.get(AMBIGUOUS_WRITES_ENV) or "").strip().lower() == "refuse"
+
 
 
 def delete_live_mode() -> str:
@@ -932,6 +945,33 @@ def build_router(
                 return m.get("id")
         return None
 
+    async def _selected_row(user_id: int, platform: str, native_meeting_id: str,
+                            meeting_id: Optional[int], *, deleting: bool = False) -> Optional[int]:
+        """The exact row a write by (platform, native) is for, when the caller names it or must.
+
+        ``meeting_id`` (the query parameter) names it: another person's, or one on another link, is a
+        404. Without it ``None``: the write keeps taking the newest owned row. Under
+        ``VEXA_NATIVE_WRITES_AMBIGUOUS=refuse`` a link with several owned meetings answers 409 with the
+        candidates, unless one of them alone has not ended yet; a delete asks even then."""
+        if meeting_id is None and not refuse_ambiguous_writes():
+            return None
+        rows = await store.find_owned_native_meetings(user_id, platform, native_meeting_id)
+        if meeting_id is not None:
+            if all(r["id"] != meeting_id for r in rows):
+                raise HTTPException(status_code=404,
+                                    detail=f"Meeting {meeting_id} not found for platform {platform} "
+                                           f"and ID {native_meeting_id}")
+            return meeting_id
+        if len(rows) < 2:
+            return None
+        running = [r for r in rows if r["status"] not in ("completed", "failed")]
+        if len(running) == 1 and not deleting:
+            return running[0]["id"]
+        raise HTTPException(status_code=409, detail={
+            "message": "Several of your meetings share this link; name one with ?meeting_id=<id>",
+            "candidates": [{k: r.get(k) for k in ("id", "created_at", "status")} for r in rows],
+        })
+
     # --- the ROW-id PATCH/DELETE bodies, factored out so the native-keyed aliases (#579 C1) forward
     # to the SAME owner-scoped, FSM-refusing logic once they have resolved (platform, native) → row. ---
     async def _apply_meeting_patch(user_id: int, meeting_id: int, payload, headers) -> dict:
@@ -1068,13 +1108,14 @@ def build_router(
                       span="meetings.delete", user_id=user_id, meeting_id=str(meeting_id),
                       fields={"error_type": type(e).__name__})
 
-    async def _apply_meeting_delete(user_id: int, meeting_id: int, *, may_defer: bool = True) -> dict:
+    async def _apply_meeting_delete(user_id: int, meeting_id: int, *, may_defer: bool = True,
+                                    account: bool = False) -> dict:
         before = await _owned_row(user_id, meeting_id)
-        result = await store.delete_planned_meeting(user_id, meeting_id)
+        result = await store.delete_planned_meeting(user_id, meeting_id, account=account)
         if result is None:
             raise HTTPException(status_code=404, detail="Meeting not found")
         if result is False:
-            plan = await store.prepare_completed_artifact_deletion(user_id, meeting_id)
+            plan = await store.prepare_completed_artifact_deletion(user_id, meeting_id, account=account)
             if plan is None:
                 raise HTTPException(status_code=404, detail="Meeting not found")
             # VEXA_MEETING_DELETE_LIVE: `refuse` (default) keeps the 0.12 answer, 409 while the
@@ -1084,7 +1125,7 @@ def build_router(
                 deferred = await _delete_when_ended(user_id, meeting_id)
                 if deferred is not None:
                     return deferred
-                plan = await store.prepare_completed_artifact_deletion(user_id, meeting_id)
+                plan = await store.prepare_completed_artifact_deletion(user_id, meeting_id, account=account)
                 if plan is None:
                     raise HTTPException(status_code=404, detail="Meeting not found")
             if plan.get("error") == "conflict":
@@ -1106,7 +1147,7 @@ def build_router(
                 raise HTTPException(status_code=503, detail="Fixture storage deletion unavailable")
             deleted_objects += len(await fixture_object_deleter(user_id, meeting_id))
 
-            finalized = await store.finalize_completed_artifact_deletion(user_id, meeting_id)
+            finalized = await store.finalize_completed_artifact_deletion(user_id, meeting_id, account=account)
             if finalized is None:
                 raise HTTPException(status_code=404, detail="Meeting not found")
             if finalized is False:
@@ -1293,7 +1334,7 @@ def build_router(
 
     # --- native-keyed PATCH/DELETE /meetings/{platform}/{native_meeting_id} (#579 C1) — the sealed
     # api.v1 mutate routes a 0.10 client (incl. the shipped dashboard) calls. Resolve (platform,
-    # native) → the caller's newest OWNED row, then forward to the SAME row-id logic above (which
+    # native) → the caller's newest OWNED row (or the one ?meeting_id= names), then the SAME row-id logic (which
     # refuses an FSM-owned row with 409). Unknown/unowned native → 404. Additive: the int routes are
     # unchanged. DELETE returns 200 + a small body (the sealed native-delete response), NOT the 204
     # the row-id route returns. ---
@@ -1380,6 +1421,7 @@ def build_router(
         native_meeting_id: str,
         request: Request,
         x_user_id: Optional[str] = Header(default=None),
+        meeting_id: Optional[int] = Query(default=None),
     ):
         user_id = _resolve_user_id(x_user_id)
         try:
@@ -1388,7 +1430,9 @@ def build_router(
             raise HTTPException(status_code=422, detail="invalid JSON body")
         title, metadata = _annotation_from(payload)
 
-        meeting_id = await _resolve_owned_native(user_id, platform, native_meeting_id)
+        meeting_id = await _selected_row(user_id, platform, native_meeting_id, meeting_id)
+        if meeting_id is None:
+            meeting_id = await _resolve_owned_native(user_id, platform, native_meeting_id)
         if meeting_id is None:
             raise HTTPException(
                 status_code=404,
@@ -1403,13 +1447,16 @@ def build_router(
         native_meeting_id: str,
         request: Request,
         x_user_id: Optional[str] = Header(default=None),
+        meeting_id: Optional[int] = Query(default=None),
     ):
         user_id = _resolve_user_id(x_user_id)
         try:
             payload = await request.json()
         except Exception:
             raise HTTPException(status_code=422, detail="invalid JSON body")
-        meeting_id = await _resolve_owned_native(user_id, platform, native_meeting_id)
+        meeting_id = await _selected_row(user_id, platform, native_meeting_id, meeting_id)
+        if meeting_id is None:
+            meeting_id = await _resolve_owned_native(user_id, platform, native_meeting_id)
         if meeting_id is None:
             raise HTTPException(
                 status_code=404,
@@ -1423,9 +1470,12 @@ def build_router(
         platform: str,
         native_meeting_id: str,
         x_user_id: Optional[str] = Header(default=None),
+        meeting_id: Optional[int] = Query(default=None),
     ):
         user_id = _resolve_user_id(x_user_id)
-        meeting_id = await _resolve_owned_native(user_id, platform, native_meeting_id)
+        meeting_id = await _selected_row(user_id, platform, native_meeting_id, meeting_id, deleting=True)
+        if meeting_id is None:
+            meeting_id = await _resolve_owned_native(user_id, platform, native_meeting_id)
         if meeting_id is None:
             raise HTTPException(
                 status_code=404,
@@ -1560,6 +1610,7 @@ def build_router(
         native_meeting_id: str,
         request: Request,
         x_user_id: Optional[str] = Header(default=None),
+        meeting_id: Optional[int] = Query(default=None),
     ):
         user_id = _resolve_user_id(x_user_id)
         try:
@@ -1570,7 +1621,8 @@ def build_router(
         if not workspace_id:
             raise HTTPException(status_code=422, detail="'workspace_id' is required")
         require_writable(workspace_id, request.headers)
-        bound = await store.bind_workspace(user_id, platform, native_meeting_id, workspace_id)
+        meeting_id = await _selected_row(user_id, platform, native_meeting_id, meeting_id)
+        bound = await store.bind_workspace(user_id, platform, native_meeting_id, workspace_id, meeting_id=meeting_id)
         if bound is None:
             raise HTTPException(
                 status_code=404,
@@ -1859,6 +1911,7 @@ def build_router(
         native_meeting_id: str,
         request: Request,
         x_user_id: Optional[str] = Header(default=None),
+        meeting_id: Optional[int] = Query(default=None),
     ):
         user_id = _resolve_user_id(x_user_id)
         try:
@@ -1866,9 +1919,15 @@ def build_router(
         except Exception:
             payload = {}
         mode, emails, ttl = _share_payload(payload)
-        minted = await store.mint_transcript_share(
-            user_id, platform, native_meeting_id, mode=mode, allowed_emails=emails, expires_in_sec=ttl,
-        )
+        meeting_id = await _selected_row(user_id, platform, native_meeting_id, meeting_id)
+        if meeting_id is None:
+            minted = await store.mint_transcript_share(
+                user_id, platform, native_meeting_id, mode=mode, allowed_emails=emails, expires_in_sec=ttl,
+            )
+        else:
+            minted = await store.mint_transcript_share_by_id(
+                user_id, meeting_id, mode=mode, allowed_emails=emails, expires_in_sec=ttl,
+            )
         if minted is None:
             log_event(
                 "transcript_share_mint_failed", audience="system", level="warning",
@@ -1918,6 +1977,7 @@ def build_router(
         native_meeting_id: str,
         request: Request,
         x_user_id: Optional[str] = Header(default=None),
+        meeting_id: Optional[int] = Query(default=None),
     ):
         user_id = _resolve_user_id(x_user_id)
         try:
@@ -1936,7 +1996,8 @@ def build_router(
         for k in ("title", "kind"):
             if payload.get(k) is not None:
                 doc[k] = payload[k]
-        docs = await store.connect_doc(user_id, platform, native_meeting_id, doc)
+        meeting_id = await _selected_row(user_id, platform, native_meeting_id, meeting_id)
+        docs = await store.connect_doc(user_id, platform, native_meeting_id, doc, meeting_id=meeting_id)
         if docs is None:
             raise HTTPException(
                 status_code=404,
@@ -1957,6 +2018,7 @@ def build_router(
         native_meeting_id: str,
         request: Request,
         x_user_id: Optional[str] = Header(default=None),
+        meeting_id: Optional[int] = Query(default=None),
         path: Optional[str] = Query(default=None),
     ):
         user_id = _resolve_user_id(x_user_id)
@@ -1970,7 +2032,8 @@ def build_router(
                 resolved = str(payload.get("path", "")).strip()
         if not resolved:
             raise HTTPException(status_code=422, detail="'path' is required")
-        docs = await store.disconnect_doc(user_id, platform, native_meeting_id, resolved)
+        meeting_id = await _selected_row(user_id, platform, native_meeting_id, meeting_id)
+        docs = await store.disconnect_doc(user_id, platform, native_meeting_id, resolved, meeting_id=meeting_id)
         if docs is None:
             raise HTTPException(
                 status_code=404,
@@ -1994,6 +2057,7 @@ def build_router(
         native_meeting_id: str,
         request: Request,
         x_user_id: Optional[str] = Header(default=None),
+        meeting_id: Optional[int] = Query(default=None),
     ):
         user_id = _resolve_user_id(x_user_id)
         try:
@@ -2022,8 +2086,9 @@ def build_router(
         if intent == "scheduled" and not scheduled_at:
             raise HTTPException(status_code=422, detail="'at' is required when intent is 'scheduled'")
 
+        meeting_id = await _selected_row(user_id, platform, native_meeting_id, meeting_id)
         result = await store.set_intent(
-            user_id, platform, native_meeting_id, intent, scheduled_at=scheduled_at
+            user_id, platform, native_meeting_id, intent, scheduled_at=scheduled_at, meeting_id=meeting_id
         )
         if result is None:
             raise HTTPException(
@@ -2124,6 +2189,7 @@ def build_router(
             return None
         return await _apply_meeting_delete(user_id, meeting_id, may_defer=False)
 
+    router.erase_meeting = _apply_meeting_delete
     router.complete_deferred_delete = complete_deferred_delete   # type: ignore[attr-defined]
     return router
 

@@ -99,7 +99,7 @@
   "broker/src/credential_broker/broker.py": "7bfcee7d1b60a7578ca20abea6af16ee174f3041174da3ea56406aebfcfcd36e",
   "broker/src/credential_broker/calendar_sync.py": "1f34d23a746802f7b8f7550d7011a3de1e019005f1b9c8fe1ae1ce128e994cc4",
   "broker/src/credential_broker/config.v1.json": "573f169ffd2d1c7a91015c4ecf82d61525e4981fcb3a5ba30b85178bfe027985",
-  "broker/src/credential_broker/config_preflight.py": "5445fa391ec0c207e7602aadda90ce688da07bb1a9b0a490fd28c6141d367a62",
+  "broker/src/credential_broker/config_preflight.py": "108fc8e616b9fd7b35bdc49a861b77008404ff6f10830c6a43351d8014f4239c",
   "broker/src/credential_broker/connection_hooks.py": "e7a9c5ed5e3fa141cdb3f979892e961d3e4a39224a80bbf7bef6da54175b21a4",
   "broker/src/credential_broker/connection_pins.v1.json": "c6b4ee57ccfa5cecd65ccc10fbd9247a813c5de3586cab852774d263cee0b7b6",
   "broker/src/credential_broker/connections.py": "8fd526cc899dbee29e8f94e509968faf6bc6efcadd479b57fc9cac40dcff2b84",

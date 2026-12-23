@@ -29,7 +29,7 @@ await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
 process.env.PATH = `${dir}:${process.env.PATH}`;
 process.env.TTS_SERVICE_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
-await createTtsPlayback().speak('hello');
+await createTtsPlayback().play('hello');
 const seen = readFileSync(calls, 'utf8').trim().split('\n');
 check('speech opens the sink, plays, and mutes the sink again',
   JSON.stringify(seen) === JSON.stringify(['set-sink-mute tts_sink 0', 'played', 'set-sink-mute tts_sink 1']), JSON.stringify(seen));

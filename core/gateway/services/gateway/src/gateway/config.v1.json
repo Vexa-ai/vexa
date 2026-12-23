@@ -171,6 +171,18 @@
       "description": "pub/sub bus backing the /ws fan-in"
     },
     {
+      "key": "VEXA_VERSION",
+      "class": "defaulted",
+      "default": "",
+      "description": "the release this deployment runs, as GET /version answers it (a leading v is dropped). Compose passes IMAGE_TAG, Helm the chart's appVersion; empty answers \"unknown\""
+    },
+    {
+      "key": "VEXA_REVISION",
+      "class": "defaulted",
+      "default": "",
+      "description": "optional git revision GET /version answers beside the release; empty answers \"unknown\""
+    },
+    {
       "key": "LOG_LEVEL",
       "class": "defaulted",
       "default": "info",

@@ -49,6 +49,7 @@ from . import workspace_registry as workspace_registry_mod
 from . import person_photo_doors as person_photo_doors_mod
 from . import photo_storage as photo_storage_mod
 from . import profile_doors as profile_doors_mod
+from . import account_erase as account_erase_mod
 from . import orgs as orgs_mod
 from . import claim_code
 from . import admin_account
@@ -888,26 +889,45 @@ def create_app() -> FastAPI:
 
         It does NOT touch the workspace volume, redis, or the flows lanes: those stores belong to
         other services, and a route that reached into them would be this service writing three
-        surfaces it does not own. `subject_reset` clears them through their own owners. The one
-        exception is an individual account's personal CRM: identity asks crm-api to erase it through
-        crm-api's own door (`orgs.erase_personal`), then removes the org of one it owns.
+        surfaces it does not own. `subject_reset` clears them through their own owners. Two
+        exceptions, each asked through the owner's own door before anything is deleted here: the
+        meetings with their recordings (`account_erase.erase_meetings`, meeting-api), and an
+        individual account's personal CRM (`orgs.erase_personal_crm`, crm-api), whose org of one goes too.
+
+        Both owners are waited for with NO transaction open: an erase may take minutes, and a database
+        that ends idle transactions (60 s on Compose and Helm) would fail the delete after it.
         """
+        user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+        if not user:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, detail="User not found")
+        meetings_of = select(Meeting.id).where(Meeting.user_id == user_id)
+        known = {row[0] for row in (await db.execute(meetings_of)).all()}
+        own_crm = await orgs_mod.has_personal(db, user)
+        await db.rollback()   # ends the read's transaction; nothing was written
+        # FIRST: the meeting rows are all that names the recording files.
+        await account_erase_mod.erase_meetings(user_id)
+        if own_crm:
+            await orgs_mod.erase_personal_crm(user_id)
+
         user = (await db.execute(
             select(User).where(User.id == user_id).with_for_update()
+            .execution_options(populate_existing=True)
         )).scalar_one_or_none()
         if not user:
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail="User not found")
-        meeting_ids = [row[0] for row in (await db.execute(
-            select(Meeting.id).where(Meeting.user_id == user_id))).all()]
+        meeting_ids = [row[0] for row in (await db.execute(meetings_of)).all()]
+        if set(meeting_ids) - known or (not own_crm and await orgs_mod.has_personal(db, user)):
+            # Added while the owners were erasing: deleting these rows would leave their files or CRM behind.
+            raise HTTPException(status.HTTP_409_CONFLICT,
+                                detail="something was added to this account while it was being erased; the "
+                                "account was not deleted. Call again")
         if meeting_ids:
             await db.execute(delete(Transcription).where(
                 Transcription.meeting_id.in_(meeting_ids)))
             await db.execute(delete(MeetingSession).where(
                 MeetingSession.meeting_id.in_(meeting_ids)))
             await db.execute(delete(Meeting).where(Meeting.id.in_(meeting_ids)))
-        # An individual's org of one and their whole personal CRM go with the account — the CRM's
-        # rows through the CRM's own erase door, FIRST: if it cannot confirm, nothing is deleted.
-        await orgs_mod.erase_personal(db, user)
+        await orgs_mod.delete_personal(db, user_id)
         await db.execute(delete(APIToken).where(APIToken.user_id == user_id))
         await db.execute(delete(PersonPhoto).where(PersonPhoto.user_id == user_id))
         await db.delete(user)

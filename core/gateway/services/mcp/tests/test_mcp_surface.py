@@ -1,7 +1,10 @@
 """L1 — the MCP surface: the /mcp mount exists, exactly the 18 built-in tools are exposed (plus
 meetings' own when meetings is deployed), and the 4 prompts render."""
+import json
+
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 
 from conftest import MEETINGS_TOOLS, meetings_assembly
 from vexa_mcp import create_app
@@ -113,3 +116,19 @@ def test_every_tool_schema_is_closed():
         "these tools accept undeclared arguments and will silently drop them: "
         f"{open_schemas}"
     )
+
+
+@pytest.mark.parametrize("given, sent", [({}, None), ({"voice_agent_enabled": True}, True)])
+def test_a_bot_can_be_sent_able_to_speak(given, sent):
+    """speak_in_meeting answers 409 for a bot sent without the switch, so this tool must carry it (#1866)."""
+    bodies = []
+
+    def gateway(request):
+        bodies.append(json.loads(request.content))
+        return httpx.Response(201, json={"id": 1})
+
+    app = create_app("http://gateway.test", transport=httpx.MockTransport(gateway))
+    r = TestClient(app).post("/request-meeting-bot", headers={"Authorization": "Bearer k"},
+                             json={"native_meeting_id": "abc-defg-hij", **given})
+    assert r.status_code < 300, r.text
+    assert bodies[0].get("voice_agent_enabled") is sent

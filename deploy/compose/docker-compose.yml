@@ -396,6 +396,8 @@ services:
       - VEXA_ADMIN_ACCOUNT=${VEXA_ADMIN_ACCOUNT:-}
       # the default org's CRM organisation (MIGRATION-0008): the same value crm-api runs as
       - CRM_ORG_ID=${CRM_ORG_ID:-}
+      # account delete erases the person's meetings and recording files through meeting-api's door
+      - MEETING_API_URL=http://meeting-api:8080
       # account delete erases a person's own CRM (an individual's org of one) through the CRM's door
       - CRM_API_URL=${CRM_API_URL:-}
       # ── the publish edge (config.v1 class `publish-edge`) ──────────────────────────────────
@@ -494,6 +496,9 @@ services:
       - VEXA_GOOGLE_REKNOCK_BACKOFF_MS=${VEXA_GOOGLE_REKNOCK_BACKOFF_MS:-}
       - VEXA_GOOGLE_REKNOCK_WIPE=${VEXA_GOOGLE_REKNOCK_WIPE:-}
       - VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE=${VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE:-}
+      - TTS_SERVICE_URL=${TTS_SERVICE_URL:-}
+      - TTS_API_TOKEN=${TTS_API_TOKEN:-}
+      - TTS_VOICE=${TTS_VOICE:-}
       - VEXA_AGENT_SRC_MOUNT=${VEXA_AGENT_SRC_MOUNT:-}
       - REDIS_URL=redis://:${REDIS_PASSWORD:-}@redis:6379/0
       # The deployment's model SUBSCRIPTION file, mounted into each worker for the vendor's own CLI
@@ -941,6 +946,7 @@ services:
       - TRANSCRIPTION_SERVICE_URL=${TRANSCRIPTION_SERVICE_URL:-}
       - TRANSCRIPTION_SERVICE_TOKEN=${TRANSCRIPTION_SERVICE_TOKEN:-}
       - TRANSCRIPTION_MODEL=${TRANSCRIPTION_MODEL:-}
+      - TRANSCRIPTION_HEALTH_PROBE=${TRANSCRIPTION_HEALTH_PROBE:-audio}
       # The deployment's default transcription language, for bots whose request and person set
       # none: one code (de) and/or the codes detection is restricted to (de,en). A refused value
       # stops meeting-api's boot naming the fix.
@@ -1112,6 +1118,9 @@ services:
       - VEXA_SUBJECT_TICKET_KEYS_DIR=/run/vexa-subject-ticket-verify
       # the door holds a bot dispatch to the meeting a ticket names with meeting-api's link parser
       - VEXA_JITSI_HOSTS=${VEXA_JITSI_HOSTS:-}
+      # What GET /version answers: the release this stack was pulled as, and optionally its revision.
+      - VEXA_VERSION=${VEXA_VERSION:-${IMAGE_TAG:-}}
+      - VEXA_REVISION=${VEXA_REVISION:-}
       - LOG_LEVEL=${LOG_LEVEL:-info}
       # fastapi-guard edge layer (edge_guard.py): per-IP throttle + auto-ban at the edge.
       # ON by default with generous limits (protection that ships dark protects

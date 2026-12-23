@@ -46,6 +46,9 @@ export DB_PASSWORD="${DB_PASSWORD}"
 
 # ─── Defaults for every var supervisord interpolates (empty is fine; must be SET) ─────────────────
 export LOG_LEVEL="${LOG_LEVEL:-info}"
+# What the gateway answers at GET /version: the release this container was pulled as.
+export VEXA_VERSION="${VEXA_VERSION:-${IMAGE_TAG:-}}"
+export VEXA_REVISION="${VEXA_REVISION:-}"
 export DISPLAY="${DISPLAY:-:99}"
 # Unproven features (agent-api, mcp and meeting-api read it; the list is
 # core/agent/control_plane/features.py). Empty = the release default, every one off; `all` switches
@@ -154,11 +157,15 @@ export VEXA_GOOGLE_JOIN_MAX_KNOCKS="${VEXA_GOOGLE_JOIN_MAX_KNOCKS:-}"
 export VEXA_GOOGLE_REKNOCK_BACKOFF_MS="${VEXA_GOOGLE_REKNOCK_BACKOFF_MS:-}"
 export VEXA_GOOGLE_REKNOCK_WIPE="${VEXA_GOOGLE_REKNOCK_WIPE:-}"
 export VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE="${VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE:-}"
+export TTS_SERVICE_URL="${TTS_SERVICE_URL:-}"
+export TTS_API_TOKEN="${TTS_API_TOKEN:-}"
+export TTS_VOICE="${TTS_VOICE:-}"
 
 export TRANSCRIPTION_SERVICE_URL="${TRANSCRIPTION_SERVICE_URL:-}"
 export TRANSCRIPTION_SERVICE_TOKEN="${TRANSCRIPTION_SERVICE_TOKEN:-}"
 # STT model id for validating backends (Groq/vLLM); empty → whisper-1.
 export TRANSCRIPTION_MODEL="${TRANSCRIPTION_MODEL:-}"
+export TRANSCRIPTION_HEALTH_PROBE="${TRANSCRIPTION_HEALTH_PROBE:-audio}"
 
 # Optional operator-owned service-authority.v1 boundary. The config stays credential-free; the
 # signing secret remains a separate inherited environment value and is never printed below.

@@ -44,6 +44,10 @@ STATE_VOLUME      ?= vexa-lite-state
 HOST_GATEWAY_PORT   ?= 8056
 HOST_TERMINAL_PORT  ?= 3001
 HOST_AGENT_PORT     ?= 8100
+# The host address the three ports above are published on. Empty: every interface. 127.0.0.1: this
+# machine only.
+HOST_BIND           ?=
+PUBLISH_ON          := $(if $(strip $(HOST_BIND)),$(strip $(HOST_BIND)):)
 # Storage: versitygw (Apache-2.0) with its POSIX backend, pinned by digest. Objects are plain files
 # under data/<bucket>/ in STORAGE_VOLUME; S3 metadata (content type, ETag) rides in extended
 # attributes, so back the volume up with an attribute-preserving copy (rsync -aX, cp -a).
@@ -282,7 +286,7 @@ up: preflight storage-up
 			docker rm -f $(WHISPER_CONTAINER) 2>/dev/null || true; \
 			docker run -d --name $(WHISPER_CONTAINER) --network $(NETWORK) --restart unless-stopped \
 				-e WHISPER__MODEL=$(WHISPER_MODEL) -e WHISPER__INFERENCE_DEVICE=cpu -e WHISPER__TTL=-1 \
-				-p $(HOST_STT_PORT):8000 \
+				-p $(PUBLISH_ON)$(HOST_STT_PORT):8000 \
 				$(WHISPER_IMAGE) > /dev/null; \
 		fi; \
 		echo "  Waiting for the STT model to load (up to 3 min)..."; \
@@ -296,7 +300,7 @@ up: preflight storage-up
 		--security-opt seccomp="$(ROOT)/core/runtime/src/runtime_kernel/seccomp-userns.json" \
 		--env-file $(ENV_FILE) \
 		-v $(STATE_VOLUME):/var/lib/vexa/state \
-		-p $(HOST_GATEWAY_PORT):8056 -p $(HOST_TERMINAL_PORT):3001 -p $(HOST_AGENT_PORT):8100 \
+		-p $(PUBLISH_ON)$(HOST_GATEWAY_PORT):8056 -p $(PUBLISH_ON)$(HOST_TERMINAL_PORT):3001 -p $(PUBLISH_ON)$(HOST_AGENT_PORT):8100 \
 		-e DB_HOST=$(PG_CONTAINER) -e DB_PORT=5432 -e DB_NAME=vexa -e DB_USER=postgres -e DB_PASSWORD="$$DB_PW" \
 		-e ADMIN_API_TOKEN="$$ADMIN_TK" -e ADMIN_TOKEN="$$ADMIN_TK" \
 		-e TRANSCRIPTION_SERVICE_URL="$$TX_URL" -e TRANSCRIPTION_SERVICE_TOKEN="$$TX_TOKEN" \

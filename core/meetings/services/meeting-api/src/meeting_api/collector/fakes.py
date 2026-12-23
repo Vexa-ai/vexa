@@ -22,7 +22,7 @@ from typing import Optional
 
 from . import share_access
 from .cursor import changed_since, iso, parse_instant
-from .ports import ARTIFACT_DELETION_FIELD, deletion_stamp
+from .ports import ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, deletion_stamp
 
 
 def _segment_to_api(seg: dict) -> dict:
@@ -251,6 +251,13 @@ class InMemoryTranscriptStore:
                         "access": access, "mark": mark})
         return out
 
+    async def find_owned_native_meetings(self, user_id, platform, native_meeting_id):
+        rows = [{"id": mid, "status": m["status"], "created_at": m.get("created_at")}
+                for mid, m in self._meetings.items()
+                if share_access.owns(m.get("user_id"), m.get("data"), user_id)
+                and (m["platform"], m["native_meeting_id"]) == (platform, native_meeting_id)]
+        return sorted(rows, key=lambda r: (str(r["created_at"] or ""), r["id"]), reverse=True)
+
     async def list_meetings(self, user_id, *, status=None, platform=None, limit=None, offset=None,
                             member_workspaces=None, list_view=False, meeting_id=None, slim=False,
                             metadata_filter=None, live=False, updated_after=None):
@@ -394,8 +401,14 @@ class InMemoryTranscriptStore:
             "speakers": sorted(first_at, key=lambda n: (first_at[n], n)),
         }
 
-    async def bind_workspace(self, user_id, platform, native_meeting_id, workspace_id):
-        mid = self._find(user_id, platform, native_meeting_id)
+    def _find_selected(self, user_id, platform, native_meeting_id, meeting_id):
+        if meeting_id is None:
+            return self._find(user_id, platform, native_meeting_id)
+        row = self._meetings.get(meeting_id)
+        return meeting_id if row and row["user_id"] == user_id and row["platform"] == platform and row["native_meeting_id"] == native_meeting_id else None
+
+    async def bind_workspace(self, user_id, platform, native_meeting_id, workspace_id, *, meeting_id=None):
+        mid = self._find_selected(user_id, platform, native_meeting_id, meeting_id)
         if mid is None:
             return None
         self._meetings[mid]["data"]["workspace_id"] = workspace_id
@@ -522,10 +535,10 @@ class InMemoryTranscriptStore:
             return share_access.access_view(d, meeting_id=mid, owner_id=owner)
         return self._owned_row_edit(user_id, meeting_id, edit)
 
-    async def connect_doc(self, user_id, platform, native_meeting_id, doc):
+    async def connect_doc(self, user_id, platform, native_meeting_id, doc, *, meeting_id=None):
         from .adapters import _upsert_doc
 
-        mid = self._find(user_id, platform, native_meeting_id)
+        mid = self._find_selected(user_id, platform, native_meeting_id, meeting_id)
         if mid is None:
             return None
         data = self._meetings[mid]["data"]
@@ -533,10 +546,10 @@ class InMemoryTranscriptStore:
         data["docs"] = docs
         return docs
 
-    async def disconnect_doc(self, user_id, platform, native_meeting_id, path):
+    async def disconnect_doc(self, user_id, platform, native_meeting_id, path, *, meeting_id=None):
         from .adapters import _remove_doc
 
-        mid = self._find(user_id, platform, native_meeting_id)
+        mid = self._find_selected(user_id, platform, native_meeting_id, meeting_id)
         if mid is None:
             return None
         data = self._meetings[mid]["data"]
@@ -544,8 +557,8 @@ class InMemoryTranscriptStore:
         data["docs"] = docs
         return docs
 
-    async def set_intent(self, user_id, platform, native_meeting_id, status, scheduled_at=None):
-        mid = self._find(user_id, platform, native_meeting_id)
+    async def set_intent(self, user_id, platform, native_meeting_id, status, scheduled_at=None, *, meeting_id=None):
+        mid = self._find_selected(user_id, platform, native_meeting_id, meeting_id)
         if mid is None:
             return None
         m = self._meetings[mid]
@@ -883,20 +896,34 @@ class InMemoryTranscriptStore:
             data["calendar_managed"] = bool(updates["calendar_managed"])
         return self._planned_row(meeting_id)
 
-    async def delete_planned_meeting(self, user_id, meeting_id):
+    async def account_meetings(self, user_id):
+        return [{"id": mid, "status": m["status"], "platform": m["platform"],
+                 "native_meeting_id": m["native_meeting_id"],
+                 "erased": bool((m.get("data") or {}).get(ACCOUNT_ERASED_FIELD))}
+                for mid, m in sorted(self._meetings.items()) if m.get("user_id") == user_id]
+
+    async def mark_account_erased(self, user_id, meeting_id):
+        from datetime import datetime, timezone
+
         m = self._meetings.get(meeting_id)
-        if m is None or not share_access.owns(m["user_id"], m.get("data"), user_id):
+        if m is not None and m.get("user_id") == user_id:
+            m["data"] = {**(m.get("data") or {}),
+                         ACCOUNT_ERASED_FIELD: datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")}
+
+    async def delete_planned_meeting(self, user_id, meeting_id, *, account=False):
+        m = self._meetings.get(meeting_id)
+        if m is None or not share_access.deletable(m["user_id"], m.get("data"), user_id, account):
             return None
         if m["status"] not in ("idle", "scheduled"):
             return False
         del self._meetings[meeting_id]
         return True
 
-    async def prepare_completed_artifact_deletion(self, user_id, meeting_id):
+    async def prepare_completed_artifact_deletion(self, user_id, meeting_id, *, account=False):
         from datetime import datetime, timezone
 
         m = self._meetings.get(meeting_id)
-        if m is None or not share_access.owns(m["user_id"], m.get("data"), user_id):
+        if m is None or not share_access.deletable(m["user_id"], m.get("data"), user_id, account):
             return None
         if m["status"] not in ("completed", "failed"):
             return {"error": "conflict"}
@@ -935,11 +962,11 @@ class InMemoryTranscriptStore:
         return bool(m is not None and share_access.owns(m["user_id"], m.get("data"), user_id)
                     and (m.get("data") or {}).get(DELETE_WHEN_ENDED_FIELD))
 
-    async def finalize_completed_artifact_deletion(self, user_id, meeting_id):
+    async def finalize_completed_artifact_deletion(self, user_id, meeting_id, *, account=False):
         from datetime import datetime, timezone
 
         m = self._meetings.get(meeting_id)
-        if m is None or not share_access.owns(m["user_id"], m.get("data"), user_id):
+        if m is None or not share_access.deletable(m["user_id"], m.get("data"), user_id, account):
             return None
         if m["status"] not in ("completed", "failed"):
             return False
