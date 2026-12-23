@@ -214,7 +214,8 @@ def check_mounts(env: Mapping[str, str], store: StoreConfig) -> None:
         source = m.get("source")
         if source and (not isinstance(source, str)
                        or _clean_abs(source, what=f"{MOUNTS_ENV} source") not in store.extra_sources):
-            raise MountRefused(f"{MOUNTS_ENV}: mount {m.get('slug')!r} names a source this runtime does not serve")
+            raise MountRefused(f"{MOUNTS_ENV}: mount {m.get('slug')!r} names a source this runtime does not serve "
+                               f"(the operator lists the allowed ones in {EXTRA_SOURCES_ENV})")
         if not _strictly_under(path, store.target):
             raise MountRefused(f"{MOUNTS_ENV}: mount {m.get('slug')!r} is outside the workspace store")
     cwd = env.get(WORKSPACE_PATH_ENV)

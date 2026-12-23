@@ -11,10 +11,15 @@ These never touch a real daemon: the unix-socket session is faked so we can asse
 /images/create pull call. Also exercises the worker create spec using the worker image name."""
 from __future__ import annotations
 
+import json
+
 import pytest
 
+from runtime_kernel import Runtime
 from runtime_kernel.docker_backend import DockerBackend
+from runtime_kernel.models import WorkloadSpec
 from runtime_kernel.profiles import Runnable
+from runtime_kernel.workload_env import MountRefused
 
 import _profiles
 
@@ -227,6 +232,66 @@ def _create_payload(monkeypatch, runnable, workload_id, env=None):
     sess.request = spy
     b.start(workload_id, runnable, env or {})
     return captured
+
+
+def _spawn_with_mounts(monkeypatch, mounts):
+    """Create an agent workload through the kernel, with the store configuration read from the
+    runtime's environment, on a faked daemon that records each container's ``HostConfig``."""
+    monkeypatch.setenv("VEXA_WORKSPACE_MOUNT_SOURCE", "agent-workspaces")
+    monkeypatch.delenv("VEXA_WORKSPACE_MOUNT_TARGET", raising=False)
+    b, sess = _backend({
+        ("POST", "/containers/create"): FakeResp(201, body={"Id": "cid123"}),
+        ("POST", "/containers/cid123/start"): FakeResp(204),
+    })
+    created = []
+    orig = sess.request
+
+    def spy(method, url, **kw):
+        if method == "POST" and "/containers/create" in url:
+            created.append(kw["json"]["HostConfig"])
+        return orig(method, url, **kw)
+
+    sess.request = spy
+    rt = Runtime(backend=b, profiles={"agent": _profiles.agent(TARGET)})
+    spec = WorkloadSpec(workloadId="agent-foo-chat", profile="agent",
+                        env={"VEXA_MOUNTS": json.dumps(mounts)})
+    return rt, spec, created
+
+
+_NAMED = {"slug": "57", "path": "/workspaces/57", "write": True}
+_HOST = {"slug": "_global", "path": "/workspaces/_global", "write": False, "source": "/srv/vexa-global"}
+
+
+@pytest.mark.parametrize("allowed", [None, "", "/srv/other", "/srv"])
+def test_a_host_path_the_operator_did_not_allow_is_never_bound(monkeypatch, allowed):
+    """No host path is served by default, and the allow-list is exact. The error names the setting."""
+    if allowed is None:
+        monkeypatch.delenv("RUNTIME_EXTRA_MOUNT_SOURCES", raising=False)
+    else:
+        monkeypatch.setenv("RUNTIME_EXTRA_MOUNT_SOURCES", allowed)
+    rt, spec, created = _spawn_with_mounts(monkeypatch, [_NAMED, _HOST])
+    with pytest.raises(MountRefused, match="RUNTIME_EXTRA_MOUNT_SOURCES"):
+        rt.create(spec)
+    assert created == []
+
+
+def test_an_allowed_host_path_is_bound_beside_the_named_volume(monkeypatch):
+    monkeypatch.setenv("RUNTIME_EXTRA_MOUNT_SOURCES", "/srv/vexa-global")
+    rt, spec, created = _spawn_with_mounts(monkeypatch, [_NAMED, _HOST])
+    rt.create(spec)
+    (host,) = created
+    assert host["Binds"] == ["/srv/vexa-global:/workspaces/_global:ro"]
+    assert [m["Source"] for m in host["Mounts"]] == ["agent-workspaces"]
+
+
+def test_the_named_volume_store_needs_no_allowed_host_path(monkeypatch):
+    monkeypatch.delenv("RUNTIME_EXTRA_MOUNT_SOURCES", raising=False)
+    rt, spec, created = _spawn_with_mounts(monkeypatch, [_NAMED])
+    rt.create(spec)
+    (host,) = created
+    assert "Binds" not in host
+    assert host["Mounts"] == [{"Type": "volume", "Source": "agent-workspaces", "Target": "/workspaces/57",
+                               "ReadOnly": False, "VolumeOptions": {"Subpath": "57"}}]
 
 
 def test_each_workload_class_joins_its_own_network(monkeypatch):
