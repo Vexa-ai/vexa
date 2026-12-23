@@ -292,7 +292,7 @@ export const PLATFORM_CONFIG = {
     bgColor: "bg-blue-50",
     icon: "video",
     pattern: /^\d{9,11}$/,
-    placeholder: "85173157171",
+    placeholder: "85000000071",
   },
   jitsi: {
     name: "Jitsi Meet",

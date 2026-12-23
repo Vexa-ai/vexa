@@ -18,7 +18,7 @@ from vexa_slim.config import api_key, gateway_url, load_env
 
 load_env()
 slim = Slim(gateway_url(), api_key())
-harvest, doc = await listen_to_meeting(slim, "ety-jhht-nek", seconds=20)
+harvest, doc = await listen_to_meeting(slim, "eee-ffff-ggg", seconds=20)
 print(harvest.counts())          # e.g. {"transcript": 80, "note": 99, "card": 33}
 # the kinds ("note", "card", …) are defined by the agent WORKSPACE TEMPLATE, not the client.
 ```
@@ -29,7 +29,7 @@ print(harvest.counts())          # e.g. {"transcript": 80, "note": 99, "card": 3
 **transcript** flows.
 
 It used to assert a second thing on the same feed — cleaned **notes + cards** from an in-product
-processor, switched on by `process`. PRD decision 34 removed that pipeline: the product runs no model
+processor, switched on by `process`. That pipeline was removed: the product runs no model
 calls of its own beside the agent, so the feed carries the transcript and everything intelligent is a
 `chat` turn carrying an `active` meeting reference.
 

@@ -135,9 +135,9 @@ describe.each([
 describe("Zoom OAuth pending bot request", () => {
   const pendingRequest = {
     platform: "zoom",
-    native_meeting_id: "89237402037",
+    native_meeting_id: "89000000037",
     passcode: "123456",
-    meeting_url: "https://us05web.zoom.us/j/89237402037?pwd=abc",
+    meeting_url: "https://us05web.zoom.us/j/89000000037?pwd=abc",
   };
 
   it("is carried encrypted in an httpOnly cookie and returned on completion", async () => {

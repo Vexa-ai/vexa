@@ -158,7 +158,7 @@ async def _snapshot(native: str) -> dict:
     h = await asyncio.wait_for(harvest(_SLIM, native, seconds=3.0), timeout=8.0)
     return {"counts": h.counts(),
             # The feed carries the transcript and nothing else — the notes/cards lane that used to
-            # share it had one producer, removed by PRD decision 34.
+            # share it had one producer, which was removed.
             "transcript": [{"speaker": e.get("speaker"), "text": e.get("text")}
                            for e in h.of("transcript")][-80:]}
 

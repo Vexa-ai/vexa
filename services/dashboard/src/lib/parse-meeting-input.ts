@@ -29,7 +29,7 @@ export function parseMeetingInput(input: string): ParsedMeetingInput | null {
 
   // Microsoft Teams URL patterns
   // https://teams.microsoft.com/l/meetup-join/...
-  // https://teams.live.com/meet/9387167464734?p=qxJanYOcdjN4d6UlGa
+  // https://teams.live.com/meet/9300000000034?p=TESTTEAMSPASSCODE2
   const teamsUrlRegex = /(?:https?:\/\/)?(?:teams\.microsoft\.com|teams\.live\.com)\/(?:l\/meetup-join|meet)\/([^\s?#]+)/i;
   const teamsMatch = trimmed.match(teamsUrlRegex);
   if (teamsMatch) {
@@ -50,8 +50,8 @@ export function parseMeetingInput(input: string): ParsedMeetingInput | null {
   }
 
   // Zoom URL patterns
-  // https://zoom.us/j/85173157171?pwd=xxx
-  // https://us05web.zoom.us/j/85173157171?pwd=xxx
+  // https://zoom.us/j/85000000071?pwd=xxx
+  // https://us05web.zoom.us/j/85000000071?pwd=xxx
   const zoomUrlRegex = /(?:https?:\/\/)?(?:[\w-]+\.)?zoom\.us\/j\/(\d+)/i;
   const zoomMatch = trimmed.match(zoomUrlRegex);
   if (zoomMatch) {

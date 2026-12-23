@@ -5,7 +5,7 @@ cookbook proof):
 
     python -m vexa_slim.play onboard                       # interactive cold-start interview (you type)
     python -m vexa_slim.play chat "what do you know?"      # one pure chat turn
-    python -m vexa_slim.play chat --meeting ety-jhht-nek   # chat grounded on a meeting's durable doc
+    python -m vexa_slim.play chat --meeting eee-ffff-ggg   # chat grounded on a meeting's durable doc
     python -m vexa_slim.play routine daily-graph --cron "0 18 * * *" --prompt "update kg/entities from today's meetings"
 
 Auth: reads GATEWAY_URL + VEXA_API_KEY/VEXA_BOT_API_KEY (clients/terminal/.env.local), exactly like the rest

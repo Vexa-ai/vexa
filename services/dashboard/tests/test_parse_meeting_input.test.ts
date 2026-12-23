@@ -40,45 +40,45 @@ describe("parseMeetingInput", () => {
 
   describe("Zoom", () => {
     it("parses standard zoom URL", () => {
-      const r = parseMeetingInput("https://zoom.us/j/85173157171?pwd=secret");
+      const r = parseMeetingInput("https://zoom.us/j/85000000071?pwd=secret");
       expect(r?.platform).toBe("zoom");
-      expect(r?.meetingId).toBe("85173157171");
+      expect(r?.meetingId).toBe("85000000071");
       expect(r?.passcode).toBe("secret");
     });
 
     it("returns originalUrl for a zoom URL so meeting_url is forwarded (#897)", () => {
-      const url = "https://zoom.us/j/85173157171?pwd=secret";
+      const url = "https://zoom.us/j/85000000071?pwd=secret";
       const r = parseMeetingInput(url);
       expect(r?.platform).toBe("zoom");
       expect(r?.originalUrl).toBe(url);
     });
 
     it("does not set originalUrl for a bare zoom meeting ID (no URL to forward)", () => {
-      const r = parseMeetingInput("851731571");
+      const r = parseMeetingInput("850000071");
       expect(r?.platform).toBe("zoom");
       expect(r?.originalUrl).toBeUndefined();
     });
 
     it("parses subdomain zoom URL", () => {
-      const r = parseMeetingInput("https://us05web.zoom.us/j/85173157171");
+      const r = parseMeetingInput("https://us05web.zoom.us/j/85000000071");
       expect(r?.platform).toBe("zoom");
-      expect(r?.meetingId).toBe("85173157171");
+      expect(r?.meetingId).toBe("85000000071");
     });
 
     it("parses bare zoom meeting ID (9-11 digits)", () => {
-      const r = parseMeetingInput("851731571");
+      const r = parseMeetingInput("850000071");
       expect(r?.platform).toBe("zoom");
-      expect(r?.meetingId).toBe("851731571");
+      expect(r?.meetingId).toBe("850000071");
     });
   });
 
   describe("Microsoft Teams", () => {
     it("parses teams.live.com URL with passcode", () => {
       const r = parseMeetingInput(
-        "https://teams.live.com/meet/9387167464734?p=qxJanYOcdjN4d6UlGa"
+        "https://teams.live.com/meet/9300000000034?p=TESTTEAMSPASSCODE2"
       );
       expect(r?.platform).toBe("teams");
-      expect(r?.passcode).toBe("qxJanYOcdjN4d6UlGa");
+      expect(r?.passcode).toBe("TESTTEAMSPASSCODE2");
       expect(r?.originalUrl).toBeDefined();
     });
 
@@ -90,7 +90,7 @@ describe("parseMeetingInput", () => {
     });
 
     it("parses bare Teams meeting ID (12+ digits)", () => {
-      const r = parseMeetingInput("938716746473400");
+      const r = parseMeetingInput("930000000003400");
       expect(r?.platform).toBe("teams");
     });
   });
@@ -101,7 +101,7 @@ describe("parseMeetingInput", () => {
   // Path 3 (URL + platform) trust model handles the rest.
   describe("platformNeeded — white-label / enterprise URLs", () => {
     const LFX_URL =
-      "https://zoom-lfx.platform.linuxfoundation.org/meeting/96088138284?password=c9e528a8-3852-4b82-89c2-96d6f22526ad";
+      "https://zoom-lfx.platform.linuxfoundation.org/meeting/96000000084?password=c9e528a8-3852-4b82-89c2-96d6f22526ad";
 
     it("flags LFX zoom-portal URL as platformNeeded with zoom heuristic", () => {
       const r = parseMeetingInput(LFX_URL);
@@ -110,7 +110,7 @@ describe("parseMeetingInput", () => {
       // Heuristic: URL contains "zoom" → default platform=zoom (user can override)
       expect(r?.platform).toBe("zoom");
       // Best-effort numeric ID extraction
-      expect(r?.meetingId).toBe("96088138284");
+      expect(r?.meetingId).toBe("96000000084");
       // Passcode under password= query param
       expect(r?.passcode).toBe("c9e528a8-3852-4b82-89c2-96d6f22526ad");
       expect(r?.originalUrl).toBe(LFX_URL);
@@ -135,7 +135,7 @@ describe("parseMeetingInput", () => {
     });
 
     it("never flags canonical Zoom URL as platformNeeded", () => {
-      const r = parseMeetingInput("https://zoom.us/j/85173157171?pwd=secret");
+      const r = parseMeetingInput("https://zoom.us/j/85000000071?pwd=secret");
       expect(r?.platformNeeded).toBeUndefined();
     });
 

@@ -7,7 +7,7 @@ function transcriptResponse(id: number) {
     json: async () => ({
       id,
       platform: "zoom",
-      native_meeting_id: "89237402037",
+      native_meeting_id: "89000000037",
       status: "active",
       start_time: "2026-07-23T19:31:00Z",
       end_time: null,
@@ -26,7 +26,7 @@ describe("vexaAPI.getMeetingWithTranscripts", () => {
 
     const result = await vexaAPI.getMeetingWithTranscripts(
       "zoom",
-      "89237402037",
+      "89000000037",
       "13614"
     );
 
@@ -37,10 +37,10 @@ describe("vexaAPI.getMeetingWithTranscripts", () => {
   it("retains native-id lookup when no internal meeting id is supplied", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(transcriptResponse(13616)));
 
-    await vexaAPI.getMeetingWithTranscripts("zoom", "89237402037");
+    await vexaAPI.getMeetingWithTranscripts("zoom", "89000000037");
 
     expect(fetch).toHaveBeenCalledWith(
-      "/api/vexa/transcripts/zoom/89237402037"
+      "/api/vexa/transcripts/zoom/89000000037"
     );
   });
 });

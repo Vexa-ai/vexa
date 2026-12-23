@@ -12,9 +12,9 @@ const SECRET = "state-secret-for-tests";
 const NOW = 1_800_000_000;
 const REQUEST: CreateBotRequest = {
   platform: "zoom",
-  native_meeting_id: "89237402037",
+  native_meeting_id: "89000000037",
   passcode: "123456",
-  meeting_url: "https://us05web.zoom.us/j/89237402037?pwd=abc",
+  meeting_url: "https://us05web.zoom.us/j/89000000037?pwd=abc",
   bot_name: "Vexa",
   language: "en",
   transcribe_enabled: true,

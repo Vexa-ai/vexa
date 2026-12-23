@@ -6,7 +6,7 @@ function meetingWithRecording(overrides: Partial<RecordingData>): Meeting {
   return {
     id: "5",
     platform: "google_meet",
-    platform_specific_id: "bvf-rzuj-kwj",
+    platform_specific_id: "rrr-ssss-ttt",
     status: "completed",
     start_time: "2026-05-23T15:55:51Z",
     end_time: "2026-05-23T16:19:14Z",
@@ -15,7 +15,7 @@ function meetingWithRecording(overrides: Partial<RecordingData>): Meeting {
     data: {
       recordings: [
         {
-          id: 591809991140,
+          id: 590000000140,
           meeting_id: 5,
           user_id: 2,
           session_uid: "session-a",
@@ -39,7 +39,7 @@ describe("recordingsStateSignature", () => {
       status: "completed",
       completed_at: "2026-05-23T16:19:14Z",
       playback_url: {
-        audio: "/recordings/591809991140/master?type=audio",
+        audio: "/recordings/590000000140/master?type=audio",
         video: null,
       },
       media_files: [
@@ -47,7 +47,7 @@ describe("recordingsStateSignature", () => {
           id: 191580850820,
           type: "audio",
           format: "webm",
-          storage_path: "recordings/2/591809991140/session-a/audio/master.webm",
+          storage_path: "recordings/2/590000000140/session-a/audio/master.webm",
           storage_backend: "minio",
           file_size_bytes: 3858006,
           duration_seconds: null,
