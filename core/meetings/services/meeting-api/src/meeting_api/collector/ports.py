@@ -368,7 +368,8 @@ class TranscriptStore(Protocol):
         ``updates`` carries only the keys the caller sent (PATCH semantics): ``title`` (None
         clears), ``scheduled_at`` (ISO8601; None clears → status flips to ``idle``; a value flips
         to ``scheduled``), ``platform``+``native_meeting_id``+``constructed_meeting_url`` (from a
-        parsed ``meeting_url``), ``workspace_id`` (None unbinds), ``auto_join`` (bool).
+        parsed ``meeting_url``), ``workspace_id`` (None unbinds), ``auto_join`` (bool),
+        ``auto_join_error`` (calendar sync's reason a row has no link; None clears).
 
         Returns the updated row (``list_meetings`` shape), ``None`` when the user owns no such
         row (→ 404), ``{"error": "conflict"}`` when the row advanced into the FSM (→ 409), or

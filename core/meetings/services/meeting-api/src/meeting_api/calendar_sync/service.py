@@ -17,6 +17,11 @@ the event silently vanishing. A link appearing in a later feed sweep arms the ex
 ``STATUS:CANCELLED`` events and UIDs that vanish from the feed cancel their still-planned row;
 a row the bot FSM owns (live/completed) is NEVER touched by sync.
 
+Two DIFFERENT events on one link (a standing room reused by a second invite) cannot both hold it:
+the active-row index allows one row per link. The armed event that starts first holds it; the other
+keeps a LINK-LESS row whose ``auto_join_error`` names the holder, and takes the link on the sweep
+after the holder is over (``_ranks_before``, ``claim_link``).
+
 Adoption by link is by (platform, native) over EVERY non-terminal row, intent AND live. An
 imported event whose meeting is already running attaches its calendar identity to that live row
 (``_attach_live_source`` — uid/sources only, never ``auto_join``/``scheduled_at``/status) rather
@@ -490,6 +495,49 @@ def _forget(rows: list, meeting_id) -> None:
     rows[:] = [row for row in rows if row.get("id") != meeting_id]
 
 
+def _is_managed(data: dict) -> bool:
+    """Did a calendar CREATE this row? Rows of the singular pre-plural feed carry only
+    ``calendar_uid`` — no sources, no marker — and are the calendar's all the same."""
+    return bool(data.get(
+        "calendar_managed", bool(_calendar_sources(data)) or bool(data.get("calendar_uid")),
+    ))
+
+
+def _is_other_event(row: dict, ev: dict, calendar_id: Optional[str]) -> bool:
+    """Does this row, holding ``ev``'s link, stand for a DIFFERENT calendar event?
+
+    Within one calendar the UID decides. Across calendars one meeting may be listed under two UIDs,
+    so another calendar's row is another event only when it is also at another time. A row with no
+    calendar identity (planned or started by hand) is never another event: it is adopted."""
+    data = row.get("data") if isinstance(row.get("data"), dict) else {}
+    sources = _calendar_sources(data)
+    mine = next((s for s in sources if s.get("id") == calendar_id), None) if calendar_id else None
+    if mine is not None:
+        return mine.get("uid") != ev["uid"]
+    uids = [s.get("uid") for s in sources] or [data.get("calendar_uid")]
+    if not any(uids) or ev["uid"] in uids:
+        return False
+    return not calendar_id or not _same_occurrence(data.get("scheduled_at"), ev["scheduled_at"])
+
+
+def _ranks_before(auto_join: bool, when: Any, other_auto_join: bool, other_when: Any) -> bool:
+    """Which of two planned events holds the link they share: the one a bot is due for, then the
+    earlier one. A tie leaves the link where it is."""
+    if auto_join != other_auto_join:
+        return auto_join
+    a, b = _as_utc(_parse_iso(when)), _as_utc(_parse_iso(other_when))
+    return a is not None and (b is None or a < b)
+
+
+def _link_held_note(title: Any, when: Any) -> str:
+    """What the row without the link tells its owner."""
+    at = _as_utc(_parse_iso(when))
+    name = f'"{title}"' if title else "another meeting"
+    start = f" ({at:%Y-%m-%d %H:%M} UTC)" if at else ""
+    return safe_text(f"{name}{start} has the same meeting link, and a link serves one planned meeting "
+                     f"at a time — this one gets it when that one is over")
+
+
 async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: bool = True,
                     calendar_id: Optional[str] = None,
                     calendar_name: Optional[str] = None,
@@ -586,8 +634,50 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
             by_native.setdefault((row["platform"], row["native_meeting_id"]), row)
 
     out = {"created": [], "updated": [], "cancelled": []}
+    # The earliest first, so a link two events share goes to the next meeting on it.
+    latest = datetime.max.replace(tzinfo=timezone.utc)
+    events = sorted(parsed.get("events", []),
+                    key=lambda ev: _as_utc(_parse_iso(ev["scheduled_at"])) or latest)
+    feed_times = {ev["uid"]: ev["scheduled_at"] for ev in events}
 
-    for ev in parsed.get("events", []):
+    def index_link(row: dict) -> None:
+        for key in [k for k, held in by_native.items() if held["id"] == row["id"]]:
+            del by_native[key]
+        if row.get("native_meeting_id"):
+            by_native[(row["platform"], row["native_meeting_id"])] = row
+
+    def record_update(row: dict) -> None:
+        _remember(rows, row)
+        out["updated"].append({"id": row["id"], "native": row.get("native_meeting_id"),
+                               "status": row.get("status"),
+                               "when": (row.get("data") or {}).get("scheduled_at")})
+
+    async def claim_link(ev: dict, holder: dict, auto_join: bool) -> Optional[str]:
+        """Take ``ev``'s link from the event holding it when ``ev`` ranks before it. ``None`` when the
+        link is free for ``ev``; otherwise the note its link-less row carries. Never taken from a row
+        the bot FSM owns or one the user planned by hand."""
+        held = holder.get("data") if isinstance(holder.get("data"), dict) else {}
+        held_uid = next((s.get("uid") for s in _calendar_sources(held) if s.get("id") == calendar_id),
+                        held.get("calendar_uid"))
+        held_when = feed_times.get(held_uid) or held.get("scheduled_at")
+        if (holder.get("status") in _INTENT and _is_managed(held)
+                and _ranks_before(auto_join, ev["scheduled_at"],
+                                  bool(held.get("auto_join", True)), held_when)):
+            released = await store.update_planned_meeting(user_id, holder["id"], {
+                "platform": "unknown", "native_meeting_id": None, "constructed_meeting_url": None,
+                "auto_join_error": _link_held_note(ev["title"], ev["scheduled_at"]),
+            })
+            if isinstance(released, dict) and not released.get("error"):
+                index_link(released)
+                for uid, known in by_uid.items():
+                    if known["id"] == released["id"]:
+                        by_uid[uid] = released
+                record_update(released)
+                return None
+        return _link_held_note(held.get("title"), held_when)
+
+    for ev in events:
+        link = (ev["platform"], ev["native_meeting_id"])
         row = by_uid.pop(ev["uid"], None)
         if row is not None:
             if row.get("status") not in _INTENT:
@@ -612,9 +702,22 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
             # link updates only when the feed CARRIES a link — a link-less event never strips an
             # armed row's link (and never churns the row back to 'unknown' every sweep)
             if ev["platform"] and (row.get("native_meeting_id") != ev["native_meeting_id"] or row.get("platform") != ev["platform"]):
-                updates["platform"] = ev["platform"]
-                updates["native_meeting_id"] = ev["native_meeting_id"]
-                updates["constructed_meeting_url"] = ev["meeting_url"]
+                holder = by_native.get(link) if ev["native_meeting_id"] else None
+                note = await claim_link(ev, holder, bool(data.get("auto_join", True))) \
+                    if holder is not None else None
+                if note is None:
+                    updates["platform"] = ev["platform"]
+                    updates["native_meeting_id"] = ev["native_meeting_id"]
+                    updates["constructed_meeting_url"] = ev["meeting_url"]
+                    if not row.get("native_meeting_id") and data.get("auto_join_error"):
+                        updates["auto_join_error"] = None
+                else:
+                    if row.get("native_meeting_id"):
+                        updates["platform"] = "unknown"
+                        updates["native_meeting_id"] = None
+                        updates["constructed_meeting_url"] = None
+                    if data.get("auto_join_error") != note:
+                        updates["auto_join_error"] = note
             # attendees follow the feed both ways — an invite list changes right up to the call
             if (data.get("attendees") or []) != (ev.get("attendees") or []):
                 updates["attendees"] = ev.get("attendees") or []
@@ -622,16 +725,15 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
                 continue
             updated = await store.update_planned_meeting(user_id, row["id"], updates)
             if isinstance(updated, dict) and not updated.get("error"):
-                _remember(rows, updated)
-                out["updated"].append({"id": updated["id"], "native": updated.get("native_meeting_id"),
-                                       "status": updated.get("status"),
-                                       "when": (updated.get("data") or {}).get("scheduled_at")})
+                index_link(updated)
+                record_update(updated)
             continue
 
         # no row for this uid — adopt a manual plan on the same link, else create
         # (a link-less event has no native identity to adopt by — always creates)
-        manual = by_native.get((ev["platform"], ev["native_meeting_id"])) if ev["native_meeting_id"] else None
-        if manual is not None:
+        manual = by_native.get(link) if ev["native_meeting_id"] else None
+        shared_with = manual if manual is not None and _is_other_event(manual, ev, calendar_id) else None
+        if manual is not None and shared_with is None:
             if manual.get("status") in _INTENT:
                 manual_data = manual.get("data") or {}
                 sources = _calendar_sources(manual_data)
@@ -647,8 +749,6 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
                     source_patch["calendar_managed"] = bool(
                         manual_data.get("calendar_managed", False)
                     )
-                elif manual_data.get("calendar_uid"):
-                    continue
                 else:
                     source_patch = {"calendar_uid": ev["uid"]}
                 adopted = await store.update_planned_meeting(user_id, manual["id"], {
@@ -689,6 +789,11 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
         if _finished_row(finished_rows.get(ev["uid"]), ev) is not None:
             continue
 
+        link_note = await claim_link(ev, shared_with, auto_join_default) \
+            if shared_with is not None else None
+        if link_note is not None:
+            ev = {**ev, "platform": None, "native_meeting_id": None, "meeting_url": None}
+
         inherited_ws = series_ws.get(ev["uid"])  # None = no binding OR tombstoned — both mean "don't"
         # A NEW OCCURRENCE INHERITS THE SERIES' WORKSPACE ONLY WHILE ITS OWNER MAY STILL WRITE THERE.
         # Binding publishes the meeting to every member, which takes edit access on every
@@ -720,10 +825,10 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
             workspace_source="series" if inherited_ws else None,
             attendees=ev.get("attendees") or None,
             auto_join_last_attempt=(spent or {}).get("auto_join_last_attempt"),
-            auto_join_error=(spent or {}).get("auto_join_error"),
+            auto_join_error=link_note or (spent or {}).get("auto_join_error"),
         )
         if isinstance(created, dict) and not created.get("error"):
-            by_native[(ev["platform"], ev["native_meeting_id"])] = created
+            index_link(created)
             _remember(rows, created)
             out["created"].append({"id": created["id"], "native": created.get("native_meeting_id"),
                                    "status": created.get("status"),
@@ -742,13 +847,9 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
             data = row.get("data") if isinstance(row.get("data"), dict) else {}
             sources = _calendar_sources(data)
             remaining = [source for source in sources if source.get("id") != calendar_id]
-            # A row the calendar CREATED is the calendar's to retire. Rows imported by the
-            # singular pre-plural feed carry only `calendar_uid` — no sources, no marker — and
-            # are managed all the same; defaulting them to manual would strip the stamp and
-            # orphan the row instead of deleting it.
-            managed = bool(data.get(
-                "calendar_managed", bool(sources) or bool(data.get("calendar_uid")),
-            ))
+            # A row the calendar CREATED is the calendar's to retire; one the user planned only
+            # loses its calendar stamp.
+            managed = _is_managed(data)
             if remaining or not managed:
                 patch = _source_updates(
                     remaining, user_set=_auto_join_user_set(data),

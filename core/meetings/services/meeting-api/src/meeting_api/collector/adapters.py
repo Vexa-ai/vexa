@@ -1812,6 +1812,11 @@ class SqlAlchemyTranscriptStore:
                         data[key] = updates[key]
                     else:
                         data.pop(key, None)
+            if "auto_join_error" in updates:
+                if updates["auto_join_error"]:
+                    data["auto_join_error"] = updates["auto_join_error"]
+                else:
+                    data.pop("auto_join_error", None)
             if "auto_join" in updates:
                 data["auto_join"] = bool(updates["auto_join"])
             # The USER's own auto-join choice, marked so calendar sync stops deriving the flag
