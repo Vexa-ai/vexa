@@ -7,7 +7,7 @@ import types
 
 import pytest
 
-import vexa_meeting_api.__main__ as main_mod
+from doubles.attached_loops import attach_loops
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 from vexa_meeting_api.bots.spawn.ports import WORKLOAD_LEFT
 from vexa_meeting_api.boot.tests.test_auto_join_loop import _fake_app, _FakeRedis, _StopLoop
@@ -47,9 +47,9 @@ async def test_one_tick_of_the_loop(monkeypatch, switch, status):
     async def apply(*a, **k):
         return 200, {}
     app.state.apply_lifecycle_event = apply
-    main_mod._attach_background_loops(
+    attach_loops(
         app, transcript_store=types.SimpleNamespace(), segment_bus=types.SimpleNamespace(),
-        redis_client=_FakeRedis(), meeting_repo=repo, runtime=runtime, service_authority=None,
+        redis=_FakeRedis(), meeting_repo=repo, runtime=runtime, service_authority=None,
         system_webhook_sink=None, session_factory=None, storage=None)
     async with app.router.lifespan_context(app):
         await sleep(0.05)

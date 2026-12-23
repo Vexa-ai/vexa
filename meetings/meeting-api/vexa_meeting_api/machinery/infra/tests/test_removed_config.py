@@ -37,7 +37,7 @@ def test_all_three_set_are_all_named():
 
 
 def test_the_production_boot_calls_it():
-    from vexa_meeting_api import __main__ as entry
+    from vexa_meeting_api.boot import settings
 
-    src = inspect.getsource(entry.build_production_app)
-    assert "from vexa_meeting_api.machinery.infra.removed_config import warn_at_boot" in src and "warn_at_boot()" in src
+    src = inspect.getsource(settings.read_settings)
+    assert settings.warn_at_boot is rc.warn_at_boot and "warn_at_boot()" in src

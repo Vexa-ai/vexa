@@ -63,8 +63,8 @@ domain).
   skips the tick, and sync-now answers `503`, never the `404` of a person with no feed.
 
 ## Wiring (entrypoint)
-`meeting_api.__main__._attach_background_loops` runs one sweep per `CALENDAR_SYNC_INTERVAL_S`
-(default 300 s): configs → grouped by user → up to `CALENDAR_SYNC_CONCURRENCY` users at a time,
+The `calendar-sync` loop (`boot/loops_outbound.py`) runs one sweep per `CALENDAR_SYNC_INTERVAL_S`
+(default 300 s): configs → grouped by user → up to `CALENDAR_SYNC_CONCURRENCY` (`sweep.py`) users at a time,
 each reading its meeting rows ONCE and threading them through that user's calendars over one shared
 pinned client (per-user try/except — one bad feed never stalls the sweep) → WS frames per changed
 row → `cal:sync:{user_id}` redis stamp (`last_sync`/`last_error`/counts, read back by the terminal's

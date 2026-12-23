@@ -32,6 +32,7 @@ from vexa_meeting_api.events.webhooks.delivery import (
     verify_signature,
 )
 from vexa_meeting_api.events.webhooks.fakes import InMemoryDeliveryLedger
+from vexa_meeting_api.events.webhooks.http_transport import pinned_transport
 from vexa_meeting_api.events.webhooks.ledger import (
     DEFAULT_MAX_PER_USER,
     RedisDeliveryLedger,
@@ -78,6 +79,7 @@ __all__ = [
     "RETRY_QUEUE_KEY",
     "RetryQueue",
     "drain_retry_queue",
+    "pinned_transport",
     "DEFAULT_MAX_PER_USER",
     "InMemoryDeliveryLedger",
     "RedisDeliveryLedger",

@@ -116,7 +116,7 @@ def test_the_boot_refuses_anything_but_the_gateways_public_key(monkeypatch, tmp_
     """meeting-api verifies with the public key and nothing else: the private key mounted here
     could sign identities, an old shared secret or a missing file verifies nothing, and a published
     test key verifies tokens anybody can sign."""
-    import vexa_meeting_api.__main__ as entry
+    from vexa_meeting_api.boot import settings
     from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
 
     path = tmp_path / "key.pem"
@@ -128,7 +128,7 @@ def test_the_boot_refuses_anything_but_the_gateways_public_key(monkeypatch, tmp_
         path.write_text(identity_token.PUBLISHED_TEST_KEYS["RFC 8032 section 7.1 TEST 1"])
     monkeypatch.setenv("VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE", str(path))
     with pytest.raises(ConfigError) as e:
-        entry._identity_key()
+        settings.identity_key()
     assert "VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE" in str(e.value) and "BEGIN" not in str(e.value)
     path.write_bytes(identity_token.public_key_pem(KEY))
-    assert entry._identity_key() == KEY.public_key()
+    assert settings.identity_key() == KEY.public_key()

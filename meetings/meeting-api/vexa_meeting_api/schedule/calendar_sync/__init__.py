@@ -14,10 +14,16 @@ def __getattr__(name):  # lazy: runner imports back from this package
                 "active_configs"):
         from vexa_meeting_api.schedule.calendar_sync import runner
         return getattr(runner, name)
+    if name == "sync_all_users":
+        from vexa_meeting_api.schedule.calendar_sync import sweep
+        return sweep.sync_all_users
+    if name == "build_user_sync":
+        from vexa_meeting_api.schedule.calendar_sync import sync_now
+        return sync_now.build_user_sync
     raise AttributeError(name)
 
 
 __all__ = ["parse_ics", "sync_user", "fetch_ics", "fetch_configs", "build_ics_client",
            "CalendarConfigsUnavailable", "local_time_changeover",
            "run_user_sync", "aggregate_stamps", "store_stamp", "read_stamp",
-           "active_configs"]
+           "active_configs", "sync_all_users", "build_user_sync"]

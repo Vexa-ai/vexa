@@ -3,7 +3,7 @@
 On 2026-04-26 the persistence consumer froze inside one await for 10h38m: /health kept returning
 200, the k8s probe kept passing, and live WS kept flowing (a separate path) — while zero rows
 reached the DB and 20 meetings' transcripts were lost. These drive the UNIFIED app (meeting_api.
-create_app) and inject the same app.state the background loops set, so the /health decision is
+create_app) and hand it the watch the background loops stamp, so the /health decision is
 proven offline without redis. (tests/test_health.py covers lifecycle.receiver.create_app — a
 DIFFERENT app — so this is the only lane over the unified /health pipeline section.)
 """
@@ -14,6 +14,7 @@ import time
 from fastapi.testclient import TestClient
 
 from vexa_meeting_api import create_app
+from vexa_meeting_api.health import PipelineWatch
 
 
 class _FakeRedis:
@@ -27,18 +28,14 @@ class _FakeRedis:
 
 
 def _client(*, ticks, lag=0, ok=True, stale_s=120, lag_alarm=500):
-    app = create_app()
-    app.state.pipeline_ticks = ticks
-    app.state.pipeline_redis = _FakeRedis(lag=lag, ok=ok)
-    app.state.pipeline_stream = "transcription_segments"
-    app.state.pipeline_group = "collector_group"
-    app.state.pipeline_tick_stale_s = float(stale_s)
-    app.state.pipeline_lag_alarm = int(lag_alarm)
+    app = create_app(pipeline_watch=PipelineWatch(
+        redis=_FakeRedis(lag=lag, ok=ok), stream="transcription_segments", group="collector_group",
+        tick_stale_s=float(stale_s), lag_alarm=int(lag_alarm), ticks=ticks))
     return TestClient(app)
 
 
 def test_bare_app_omits_pipeline_section_and_stays_ok():
-    """Regression guard: the app-factory path (no loops wired → no app.state.pipeline_ticks) keeps
+    """Regression guard: the app-factory path (no loops wired → no pipeline_watch) keeps
     the pre-#527 /health verbatim — status ok, no pipeline section — so every existing consumer works."""
     r = TestClient(create_app()).get("/health")
     assert r.status_code == 200 and r.json()["status"] == "ok"

@@ -71,10 +71,10 @@ def test_the_switch_reads_the_boolean_vocabulary(raw, expected):
 
 @pytest.mark.parametrize("raw", ["flase", "disabled", "2"])
 def test_a_typo_in_the_switch_refuses_the_boot(raw):
-    from vexa_meeting_api.__main__ import _capture_signal_default_at_boot
+    from vexa_meeting_api.boot.settings import check_capture_signal_default
     from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
 
     with pytest.raises(InvalidDeploymentFlag):
         capture_signal_default(raw)
     with pytest.raises(ConfigError, match="VEXA_CAPTURE_SIGNAL_DEFAULT"):
-        _capture_signal_default_at_boot({"VEXA_CAPTURE_SIGNAL_DEFAULT": raw})
+        check_capture_signal_default({"VEXA_CAPTURE_SIGNAL_DEFAULT": raw})

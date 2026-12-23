@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-import vexa_meeting_api.__main__ as main_mod
+from vexa_meeting_api.boot import settings, wiring
 from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
 
 ROOT = {"MINIO_ACCESS_KEY": "minio-root-access-0001", "MINIO_SECRET_KEY": "minio-root-secret-0002"}
@@ -24,7 +24,7 @@ STORE = {"BOT_AUTHENTICATED": "true", "BOT_USERDATA_S3_PATH": "userdata/bot-iden
     {**ROOT, **STORE},                                        # complete, with the bots' own pair
 ])
 def test_a_sound_or_unused_store_boots(env):
-    main_mod._auth_session_at_boot(env)
+    settings.check_auth_session(env)
 
 
 @pytest.mark.parametrize("missing", ["BOT_USERDATA_S3_PATH", "BOT_S3_ENDPOINT", "BOT_S3_BUCKET"])
@@ -32,7 +32,7 @@ def test_an_incomplete_store_refuses_the_boot(missing):
     env = {**ROOT, **STORE}
     del env[missing]
     with pytest.raises(ConfigError, match="refuses to boot.*incomplete"):
-        main_mod._auth_session_at_boot(env)
+        settings.check_auth_session(env)
 
 
 @pytest.mark.parametrize("half,root", [("BOT_S3_ACCESS_KEY", "MINIO_ACCESS_KEY"),
@@ -40,23 +40,21 @@ def test_an_incomplete_store_refuses_the_boot(missing):
 def test_a_bots_pair_that_reuses_a_root_key_refuses_the_boot_naming_no_value(half, root):
     env = {**ROOT, **STORE, half: ROOT[root]}
     with pytest.raises(ConfigError) as exc:
-        main_mod._auth_session_at_boot(env)
+        settings.check_auth_session(env)
     assert f"{half} = {root}" in str(exc.value)
     assert not any(v in str(exc.value) for v in (*ROOT.values(), *STORE.values()) if len(v) > 8)
 
 
 def test_the_production_app_checks_it_before_building_anything(monkeypatch):
     """At BOOT: `build_production_app` raises before it opens a database engine."""
-    monkeypatch.setattr(main_mod, "_require_config", lambda env=None: None)
+    monkeypatch.setattr(settings, "require_config", lambda env=None: None)
     monkeypatch.delenv("REDIS_WORKLOAD_ACL", raising=False)
     for k, v in {**ROOT, **STORE, "BOT_S3_ACCESS_KEY": ROOT["MINIO_ACCESS_KEY"]}.items():
         monkeypatch.setenv(k, v)
 
-    import vexa_meeting_api.machinery.infra.db as db_mod
-
     def _no_engine(*a, **k):  # pragma: no cover — reaching it is the failure
         raise AssertionError("an engine was built before the authenticated-bot store was checked")
 
-    monkeypatch.setattr(db_mod, "build_engine", _no_engine)
+    monkeypatch.setattr(wiring, "build_engine", _no_engine)
     with pytest.raises(ConfigError, match="BOT_S3_ACCESS_KEY = MINIO_ACCESS_KEY"):
-        main_mod.build_production_app()
+        wiring.build_production_app()

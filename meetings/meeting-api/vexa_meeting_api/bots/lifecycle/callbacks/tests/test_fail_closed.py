@@ -99,6 +99,6 @@ def test_a_wired_key_is_checked_even_with_open_doors():
 def test_the_production_entrypoint_never_opens_the_doors():
     import inspect
 
-    import vexa_meeting_api.__main__ as entry
+    from vexa_meeting_api.boot import wiring
 
-    assert "open_callbacks" not in inspect.getsource(entry)
+    assert "open_callbacks" not in inspect.getsource(wiring)

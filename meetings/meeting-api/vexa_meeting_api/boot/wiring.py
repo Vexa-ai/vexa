@@ -1,0 +1,131 @@
+"""build_production_app: the real adapter behind every port, handed to `create_app`.
+
+The only file in the service that names Postgres, Redis, object storage and the runtime together.
+"""
+from __future__ import annotations
+
+import logging
+from typing import Optional
+
+import httpx
+import redis.asyncio as aioredis
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from vexa_meeting_api import create_app
+from vexa_meeting_api.boot.background import attach_background_loops
+from vexa_meeting_api.boot.parts import BootParts
+from vexa_meeting_api.boot.settings import Settings, read_settings
+from vexa_meeting_api.boot.status_frames import entry_publisher
+from vexa_meeting_api.bots.authority import build_service_authority_from_env
+from vexa_meeting_api.bots.bot_accounts import build_bot_accounts_from_env
+from vexa_meeting_api.bots.spawn.sql.meeting_repo import SqlAlchemyMeetingRepo
+from vexa_meeting_api.bots.spawn.workload_redis import BotRedisUsers
+from vexa_meeting_api.bots.workloads.http import HttpRuntimeClient, runtime_caller_headers
+from vexa_meeting_api.events import webhooks
+from vexa_meeting_api.health import PipelineWatch
+from vexa_meeting_api.machinery.infra.db import build_engine
+from vexa_meeting_api.meeting.calls import Calls
+from vexa_meeting_api.outputs.recordings.adapters import SqlAlchemyRecordingRepo, build_storage_from_env
+from vexa_meeting_api.outputs.transcripts.adapters import RedisStreamBus, SqlAlchemyTranscriptStore
+from vexa_meeting_api.outputs.transcripts.db_writer import finalize_meeting
+from vexa_meeting_api.outputs.transcripts.ingest import CONSUMER_GROUP, STREAM_NAME
+from vexa_meeting_api.outputs.voice_notes import RedisAudioStreamWriter
+from vexa_meeting_api.schedule.calendar_sync import build_user_sync
+
+log = logging.getLogger("meeting_api.entrypoint")
+
+#: A bot's Redis user outlives its MeetingToken by this long, then goes on the next spawn.
+BOT_REDIS_USER_SLACK_S = 3600
+
+
+def build_production_app(settings: Optional[Settings] = None):
+    """The app with real adapters and its background loops attached."""
+    settings = settings or read_settings()
+    stores, creds = settings.stores, settings.credentials
+
+    # ---- connections ----
+    session_factory = async_sessionmaker(build_engine(stores.database_url), expire_on_commit=False)
+    redis = _redis_client(stores.redis_url)
+    runtime = HttpRuntimeClient(
+        httpx.AsyncClient(timeout=30.0, headers=runtime_caller_headers()), stores.runtime_api_url)
+
+    # ---- one adapter per port ----
+    transcript_store = SqlAlchemyTranscriptStore(session_factory, redis_client=redis)
+    segment_bus = RedisStreamBus(redis)
+    meeting_repo = SqlAlchemyMeetingRepo(session_factory)
+    storage = build_storage_from_env()
+    authority = build_service_authority_from_env()
+    bot_accounts = build_bot_accounts_from_env(runtime, redis, authority=authority)
+    bot_redis = _bot_redis_users(settings, redis)
+    system_webhook_sink = webhooks.build_system_webhook_from_env(redis)
+
+    async def transcript_finalizer(meeting_id: int) -> int:
+        # A finished meeting's words are in Postgres at once, not at the next db-writer pass.
+        return await finalize_meeting(redis, transcript_store, meeting_id)
+
+    user_sync = build_user_sync(
+        transcript_store, redis,
+        identity_url=creds.identity_url, internal_secret=creds.internal_secret,
+        publish=entry_publisher(redis))
+
+    watch = PipelineWatch(
+        redis=redis, stream=STREAM_NAME, group=CONSUMER_GROUP,
+        tick_stale_s=settings.loops.pipeline_tick_stale,
+        lag_alarm=settings.loops.pipeline_lag_alarm,
+        pending_alarm=settings.loops.pipeline_pending_alarm)
+
+    app = create_app(
+        transcript_store=transcript_store,
+        redis=segment_bus,
+        meeting_repo=meeting_repo,
+        runtime=runtime,
+        service_authority=authority,
+        recording_repo=SqlAlchemyRecordingRepo(session_factory),
+        storage=storage,
+        token_secret=creds.token_secret,
+        command_publisher=redis,    # the Redis client is the command publisher: it has publish()
+        webhook_sink=webhooks.WebhookSink(webhooks.pinned_transport, queue=webhooks.RetryQueue(redis)),
+        system_webhook_sink=system_webhook_sink,
+        delivery_ledger=webhooks.RedisDeliveryLedger(redis),
+        transcript_finalizer=transcript_finalizer,
+        calendar_sync_now=user_sync.now,
+        calendar_sync_status=user_sync.status,
+        identity_key=creds.identity_key,
+        internal_secret=creds.internal_secret,
+        bot_redis=bot_redis,
+        runtime_callback_token=creds.runtime_callback_secret,
+        voice_note_writer=RedisAudioStreamWriter(redis),
+        calls=Calls.from_env(),
+        bot_accounts=bot_accounts,
+        pipeline_watch=watch,
+    )
+
+    attach_background_loops(BootParts(
+        settings=settings, app=app, watch=watch, redis=redis,
+        transcript_store=transcript_store, segment_bus=segment_bus, session_factory=session_factory,
+        meeting_repo=meeting_repo, runtime=runtime, storage=storage, service_authority=authority,
+        system_webhook_sink=system_webhook_sink, bot_accounts=bot_accounts, bot_redis=bot_redis,
+    ))
+    return app
+
+
+def _redis_client(redis_url: str):
+    """One client for the process. Every await is bounded and a dead peer is detected, so a Redis
+    outage is an exception each loop already catches, never a socket that hangs until restart."""
+    return aioredis.from_url(
+        redis_url, decode_responses=True,
+        socket_timeout=10, socket_connect_timeout=5, socket_keepalive=True,
+        health_check_interval=30, retry_on_timeout=True,
+    )
+
+
+def _bot_redis_users(settings: Settings, redis) -> Optional[BotRedisUsers]:
+    """Each bot connects to Redis as its own session's user. None, with a warning, when the
+    deployment chose REDIS_WORKLOAD_ACL=shared: every bot then holds the service credential."""
+    if settings.redis_workload_acl == "shared":
+        log.warning("REDIS_WORKLOAD_ACL=shared — every meeting bot connects to Redis with the "
+                    "service credential")
+        return None
+    return BotRedisUsers(
+        redis, settings.stores.redis_url, secret=settings.credentials.bot_redis_secret,
+        max_age_sec=settings.credentials.meeting_token_ttl_s + BOT_REDIS_USER_SLACK_S)

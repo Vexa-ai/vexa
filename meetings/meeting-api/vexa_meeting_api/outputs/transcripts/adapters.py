@@ -2362,7 +2362,7 @@ def build_production_app(
 
     engine = build_engine(database_url)  # #635: env-steered pool
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
-    # #528: hardened Redis client (see meeting_api/__main__.py) — bounded timeouts + keepalive +
+    # #528: hardened Redis client (see boot/wiring.py) — bounded timeouts + keepalive +
     # health checks so a Redis blip self-heals within socket_timeout instead of hanging the consumer.
     redis_client = aioredis.from_url(
         redis_url, decode_responses=True,

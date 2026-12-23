@@ -1,6 +1,6 @@
 """Shared async-engine construction for meeting-api (#635).
 
-meeting-api opens a Postgres pool at FOUR sites — the unified boot (``__main__.py``) and the three
+meeting-api opens a Postgres pool at FOUR sites — the unified boot (``boot/wiring.py``) and the three
 standalone module runners (``bot_spawn``/``collector``/``recordings`` ``build_production_*``). This
 module is the single seam that reads the pool env (``DB_POOL_SIZE`` / ``DB_MAX_OVERFLOW``) and applies
 it, so every composition honors the same per-pod pool ceiling ``meetings/shared/deploy/db-budget.json`` audits — the

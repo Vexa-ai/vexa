@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import httpx
 import os
-from typing import Optional
+from typing import Awaitable, Callable, Optional
 
 from vexa_meeting_api.bots.spawn.env_flags import capture_signal_default
 
@@ -36,6 +36,28 @@ async def fetch_bot_context(user_id: int) -> dict:
         return body if isinstance(body, dict) else {}
     except Exception:  # noqa: BLE001
         return {}
+
+
+def bot_context_fetcher(identity_url: str, internal_secret: str
+                        ) -> Optional[Callable[[int], Awaitable[Optional[dict]]]]:
+    """The same lookup for a sweep, which spawns outside a request and must know a failed lookup from
+    an empty one: the fetcher answers None when identity does not. None when no identity address or
+    secret is configured."""
+    if not identity_url or not internal_secret:
+        return None
+
+    async def fetch(user_id: int) -> Optional[dict]:
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                r = await client.get(
+                    f"{identity_url}/internal/users/{user_id}/bot-context",
+                    headers={"X-Internal-Secret": internal_secret},
+                )
+            return r.json() if r.status_code == 200 else None
+        except Exception:  # noqa: BLE001 — a preference read never stops a bot joining
+            return None
+
+    return fetch
 
 
 def transcription_from_context(ctx: dict) -> dict:

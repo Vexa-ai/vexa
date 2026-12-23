@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-import vexa_meeting_api.__main__ as main_mod
+from vexa_meeting_api.boot import settings, wiring
 from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
 
 
@@ -21,33 +21,31 @@ from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
     ({"REDIS_WORKLOAD_ACL": "  shared\n"}, "shared"),       # surrounding whitespace is a carrier artefact
 ])
 def test_the_two_modes_and_the_default_are_read(env, mode):
-    assert main_mod._redis_workload_acl(env) == mode
+    assert settings.redis_workload_acl(env) == mode
 
 
 @pytest.mark.parametrize("value", ["Shared", "share", "per_workload", "off", "none", "shared,per-workload"])
 def test_any_other_value_refuses_the_boot(value):
     with pytest.raises(ConfigError) as exc:
-        main_mod._redis_workload_acl({"REDIS_WORKLOAD_ACL": value})
+        settings.redis_workload_acl({"REDIS_WORKLOAD_ACL": value})
     assert repr(value) in str(exc.value)          # the operator is told which value was refused
 
 
 def test_the_production_app_checks_it_before_building_anything(monkeypatch):
     """The refusal is at BOOT: `build_production_app` raises before it opens a database engine or a
     Redis client — a misread mode never reaches a spawn."""
-    monkeypatch.setattr(main_mod, "_require_config", lambda env=None: None)
+    monkeypatch.setattr(settings, "require_config", lambda env=None: None)
     monkeypatch.setenv("REDIS_WORKLOAD_ACL", "Shared")
-
-    import vexa_meeting_api.machinery.infra.db as db_mod
 
     def _no_engine(*a, **k):  # pragma: no cover — reaching it is the failure
         raise AssertionError("an engine was built before REDIS_WORKLOAD_ACL was checked")
 
-    monkeypatch.setattr(db_mod, "build_engine", _no_engine)
+    monkeypatch.setattr(wiring, "build_engine", _no_engine)
     with pytest.raises(ConfigError):
-        main_mod.build_production_app()
+        wiring.build_production_app()
 
 
 def test_the_accepted_set_is_agent_apis():
     """The parity fact `redis-workload-acl-modes` holds the two patterns equal at the gate; this says
     the same thing where a meeting-api developer will see it."""
-    assert main_mod._REDIS_WORKLOAD_ACL.pattern == r"^(per-workload|shared)$"
+    assert settings._REDIS_WORKLOAD_ACL.pattern == r"^(per-workload|shared)$"
