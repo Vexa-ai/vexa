@@ -12,7 +12,7 @@
 import { ChunkedTranscriber, type BoundarySource, type ChunkedTranscriberCallbacks, type TeamsCsrcGmeetPipelineOptions } from '@vexa/mixed-pipeline';
 import type { TranscriptionResult } from '@vexa/transcribe-whisper';
 import { parseInvocation, InvocationError, type Invocation, type Act, type TranscriptSegment } from '../../config/index.js';
-import { teeActs } from '../../index.js';
+import { teeActs } from '../../orchestrator/index.js';
 import { createBotPipeline, createTranscribe, languageControlFrom } from '../bot-pipeline.js';
 import type { ActsSource, TranscriptSink } from '../../orchestrator/ports.js';
 import {

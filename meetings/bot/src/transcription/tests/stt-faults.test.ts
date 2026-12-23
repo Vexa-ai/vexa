@@ -12,7 +12,8 @@
  * Run: npx tsx src/transcription/tests/stt-faults.test.ts
  */
 import { createSttFaultReporter } from '../stt-faults.js';
-import { createOrchestrator } from '../../orchestrator/orchestrator.js';
+import { createOrchestrator } from '../../orchestrator/index.js';
+import { buildJoinEvidence } from '../../join/evidence.js';
 import type { Invocation, LifecycleEvent } from '../../config/index.js';
 import type { JoinDriver, Pipeline, ActsSource, LifecycleSink } from '../../orchestrator/ports.js';
 import { noopAloneness } from '../../orchestrator/tests/test-doubles.js';
@@ -85,7 +86,7 @@ async function main(): Promise<void> {
   {
     const events: LifecycleEvent[] = [];
     const r = createSttFaultReporter(() => { /* quiet */ });
-    const o = createOrchestrator(inv, { ...fakes(events), degraded: () => r.report() });
+    const o = createOrchestrator(inv, { evidence: buildJoinEvidence, ...fakes(events), degraded: () => r.report() });
     r.record(sttError('payment_required', 402, 'Insufficient balance'));
     const run = o.run({ maxActiveMs: 50 });
     const result = await run;
@@ -106,7 +107,7 @@ async function main(): Promise<void> {
   {
     const events: LifecycleEvent[] = [];
     const r = createSttFaultReporter(() => { /* quiet */ });
-    const o = createOrchestrator(inv, { ...fakes(events), degraded: () => r.report() });
+    const o = createOrchestrator(inv, { evidence: buildJoinEvidence, ...fakes(events), degraded: () => r.report() });
     await o.run({ maxActiveMs: 50 });
     check('a meeting with no STT fault emits NO stt_fault field',
       events.every((e) => !(e as any).stt_fault), JSON.stringify(events.map((e) => e.status)));
@@ -116,6 +117,7 @@ async function main(): Promise<void> {
   {
     const events: LifecycleEvent[] = [];
     const o = createOrchestrator(inv, {
+      evidence: buildJoinEvidence,
       ...fakes(events),
       degraded: () => { throw new Error('reporter exploded'); },
     });

@@ -10,7 +10,8 @@
  * So this proves the control plane at L3 with no browser/STT/GPU. Scenario via env `MOCK_SCENARIO`.
  */
 import { loadInvocation, InvocationError, type Invocation, type Act, type LifecycleEvent } from '../src/config/index.js';
-import { createOrchestrator } from '../src/orchestrator/orchestrator.js';
+import { createOrchestrator } from '../src/orchestrator/index.js';
+import { buildJoinEvidence } from '../src/join/evidence.js';
 import { createHttpLifecycleSink } from '../src/adapters/lifecycle-http.js';
 import { createRedisTranscriptSink, redisClientFrom } from '../src/adapters/transcript-redis.js';
 import { createRedisActsSource, redisActsClientFrom } from '../src/adapters/acts-redis.js';
@@ -117,7 +118,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
       })
     : { onAlone() { return () => {}; } };
   if (scenario.silenceAlone) activity.ready();
-  const orchestrator = createOrchestrator(inv, { lifecycle, join, pipeline, acts, aloneness });
+  const orchestrator = createOrchestrator(inv, { evidence: buildJoinEvidence, lifecycle, join, pipeline, acts, aloneness });
   stopRef = orchestrator.stop;
 
   const onSignal = () => orchestrator.stop('stopped');

@@ -30,7 +30,8 @@ import {
   isMixedLanePlatform, loadInvocation, InvocationError, speakerLaneConfig, type Invocation, type Act,
   type LifecycleEvent, type TranscriptSegment,
 } from './config/index.js';
-import { createOrchestrator } from './orchestrator/orchestrator.js';
+import { createOrchestrator, deriveMaxActiveMs, processDeadline, teeActs } from './orchestrator/index.js';
+import { buildJoinEvidence } from './join/evidence.js';
 import { createHttpLifecycleSink } from './adapters/lifecycle-http.js';
 import { createSignInEvidence, observeLifecycle } from './session/writeback.js';
 import { createRedisTranscriptSink, redisClientFrom } from './adapters/transcript-redis.js';
@@ -106,51 +107,6 @@ function noBrowserPipeline(): Pipeline {
  *  numeric id is absent (e.g. self-host paths), so the channels are always well-formed. */
 function meetingChannelId(inv: Invocation): string | number {
   return inv.meeting_id ?? inv.nativeMeetingId ?? inv.connectionId ?? 'session';
-}
-
-/**
- * Derive the hard active-phase cap (ms) from invocation.v1 `automaticLeave`.
- *
- *  `orchestrator.run({ maxActiveMs })` is a HARD ceiling on the active phase that resolves to
- *  `completed(max_bot_time_exceeded)` — a backstop so a bot can never live forever (the granular
- *  silence timeout that maps to left_alone is driven by the injected AlonenessSource). This is a
- *  GENEROUS backstop (default 4h, override with BOT_MAX_ACTIVE_MS in ms). We floor it at the largest
- *  configured lifecycle timeout + 60s so it cannot undercut a more specific lifecycle verdict. */
-const DEFAULT_MAX_ACTIVE_MS = 4 * 60 * 60 * 1000; // 4 hours
-/** Room past the active cap for the engine start and the teardown before the process deadline. */
-const PROCESS_DEADLINE_MARGIN_MS = 30 * 60 * 1000;
-function deriveMaxActiveMs(inv: Invocation, everyoneLeftMs: number, env: NodeJS.ProcessEnv = process.env): number {
-  const al = inv.automaticLeave ?? {};
-  const noOneJoined = al.noOneJoinedTimeout ?? 600_000;
-  const waitingRoom = al.waitingRoomTimeout ?? 300_000;
-  const MARGIN_MS = 60_000; // give the granular timeouts room to fire first
-  const floor = Math.max(everyoneLeftMs, noOneJoined, waitingRoom) + MARGIN_MS;
-  const override = Number(env.BOT_MAX_ACTIVE_MS);
-  const cap = Number.isFinite(override) && override > 0 ? override : DEFAULT_MAX_ACTIVE_MS;
-  return Math.max(cap, floor);
-}
-
-/**
- * Tee an ActsSource so EVERY act reaches the orchestrator (its single `handle`, which owns `leave`)
- * AND each side handler — in-meeting acts (speak / speak_stop / chat_send — act-dispatch.ts),
- * transcription language (reconfigure) — from ONE underlying subscription. The orchestrator stays
- * the pure core (it never imports the page controllers or the language control); the side paths
- * are wired here at the composition root.
- */
-export function teeActs(
-  source: ActsSource,
-  sides: Record<string, (act: Act) => void | Promise<void>>,
-): ActsSource {
-  return {
-    subscribe(handler) {
-      return source.subscribe((act) => {
-        void Promise.resolve(handler(act)).catch((e) => console.error(`[bot] acts: orchestrator handler rejected: ${String(e)}`));
-        for (const [name, side] of Object.entries(sides)) {
-          void Promise.resolve().then(() => side(act)).catch((e) => console.error(`[bot] acts: ${name} handler rejected: ${String(e)}`));
-        }
-      });
-    },
-  };
 }
 
 /**
@@ -600,6 +556,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
   const orchestrator = createOrchestrator(inv, {
     lifecycle,
     join,
+    evidence: buildJoinEvidence,
     pipeline,
     acts,
     aloneness: noBrowser ? voiceAloneness : aloneness,
@@ -640,18 +597,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
   try {
     const maxActiveMs = isVoiceNote ? voiceNoteMaxActiveMs(inv)
       : isCall ? callMaxActiveMs(inv) : deriveMaxActiveMs(inv, aloneSilenceWindowMs, env);
-    // Process deadline, armed when the session turns active: the capped active phase and the teardown
-    // together never outlive the cap plus a margin. Past it the worker exits 1, whatever await is
-    // still pending, and the control plane reaps the session on the worker's exit. The join phase
-    // keeps its own admission and lobby timeouts. Unref'd: it never holds the process.
-    const onActive = maxActiveMs > 0 ? () => {
-      const deadlineMs = maxActiveMs + PROCESS_DEADLINE_MARGIN_MS;
-      setTimeout(() => {
-        console.error(`[bot] process deadline ${Math.round(deadlineMs / 60_000)} min after active passed — force exit 1`);
-        process.exit(1);
-      }, deadlineMs).unref();
-    } : undefined;
-    const result = await orchestrator.run({ maxActiveMs, onActive });
+    const result = await orchestrator.run({ maxActiveMs, onActive: processDeadline(maxActiveMs) });
     // Per speaker: frames and seconds of audio the room delivered (the E2E reads this line).
     if (callStats) console.log(`[bot] call: speakers ${JSON.stringify(callStats())}`);
     return result.exitCode;

@@ -39,7 +39,8 @@ import {
   type JoinFailureReason,
 } from '../evidence.js';
 import { createJoinTimer } from '../driver.js';
-import { createOrchestrator } from '../../orchestrator/orchestrator.js';
+import { createOrchestrator } from '../../orchestrator/index.js';
+import { buildJoinEvidence } from '../evidence.js';
 import type { LifecycleEvent, Invocation } from '../../config/index.js';
 import type { JoinDriver, JoinOutcome, JoinResult, JoinSignals, LifecycleSink } from '../../orchestrator/ports.js';
 import { noopAloneness, noopActs, noopPipeline } from '../../orchestrator/tests/test-doubles.js';
@@ -468,6 +469,7 @@ async function runFixtures(): Promise<void> {
   for (const f of FIXTURES) {
     const lifecycle = recordingSink();
     const orch = createOrchestrator(invocation(), {
+      evidence: buildJoinEvidence,
       lifecycle, join: f.driver, pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness(),
     });
     const result = await orch.run();
@@ -501,6 +503,7 @@ async function runFixtures(): Promise<void> {
                             lobbyBudgetMs: BUDGET_MS }),
     };
     const orch = createOrchestrator(invocation(), {
+      evidence: buildJoinEvidence,
       lifecycle, join: driver, pipeline: noopPipeline(),
       acts: noopActs((fire) => { fireAct = fire as (a: { action: 'leave' }) => void; }),
       aloneness: noopAloneness(),
@@ -536,6 +539,7 @@ async function runFixtures(): Promise<void> {
       lastSignals() { throw new Error('evidence channel is broken'); },
     };
     const orch = createOrchestrator(invocation(), {
+      evidence: buildJoinEvidence,
       lifecycle, join: driver, pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness(),
     });
     const result = await orch.run();

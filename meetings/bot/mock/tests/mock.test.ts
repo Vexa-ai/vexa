@@ -14,7 +14,8 @@ import addFormats from 'ajv-formats';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createOrchestrator } from '../../src/orchestrator/orchestrator.js';
+import { createOrchestrator } from '../../src/orchestrator/index.js';
+import { buildJoinEvidence } from '../../src/join/evidence.js';
 import {
   canTransition, type Act, type BotStatus, type CompletionReason, type LifecycleEvent, type TranscriptSegment,
   type Invocation,
@@ -86,7 +87,7 @@ async function drive(sc: Scenario, exp: Expect) {
     ? createSilenceAlonenessSource({ activity, windowMs: 15, pollMs: 1, log: () => {} })
     : { onAlone() { return () => {}; } };
   if (sc.silenceAlone) activity.ready();
-  const o = createOrchestrator(INV, { lifecycle, join, pipeline, acts, aloneness });
+  const o = createOrchestrator(INV, { evidence: buildJoinEvidence, lifecycle, join, pipeline, acts, aloneness });
   stopRef = o.stop;
   const runP = o.run();
   if (exp.leaveAfter != null) setTimeout(() => { void o.handle({ action: 'leave' } as Act); }, exp.leaveAfter);

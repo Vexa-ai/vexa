@@ -16,7 +16,8 @@ import addFormats from 'ajv-formats';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createOrchestrator, CONTROL_PLANE_UNREACHABLE, CONTROL_PLANE_UNREACHABLE_EXIT, type MeetingResult } from '../orchestrator.js';
+import { createOrchestrator, CONTROL_PLANE_UNREACHABLE, CONTROL_PLANE_UNREACHABLE_EXIT, type MeetingResult } from '../index.js';
+import { buildJoinEvidence } from '../../join/evidence.js';
 import { createLivePipeline } from '../../transcription/bot-pipeline.js';
 import {
   canTransition, type Act, type BotStatus, type LifecycleEvent, type TranscriptSegment, type Invocation,
@@ -83,7 +84,7 @@ async function main(): Promise<void> {
     const lc = recordingSink();
     const pipe = noopPipeline();
     let fireLeave: (a: { action: 'leave' }) => void = () => {};
-    const o = createOrchestrator(inv(), { lifecycle: lc, join: mockJoin('admitted'), pipeline: pipe, acts: noopActs((f) => { fireLeave = f; }), aloneness: noopAloneness() });
+    const o = createOrchestrator(inv(), { evidence: buildJoinEvidence, lifecycle: lc, join: mockJoin('admitted'), pipeline: pipe, acts: noopActs((f) => { fireLeave = f; }), aloneness: noopAloneness() });
     const runP = o.run();
     setTimeout(() => fireLeave({ action: 'leave' }), 5);
     const res = await runP;
@@ -110,6 +111,7 @@ async function main(): Promise<void> {
     let index = 0;
     let fireLeave: (a: { action: 'leave' }) => void = () => {};
     const o = createOrchestrator(inv(), {
+      evidence: buildJoinEvidence,
       lifecycle: lc,
       join: mockJoin('admitted'),
       pipeline: noopPipeline(),
@@ -130,7 +132,7 @@ async function main(): Promise<void> {
   // ── leave via the orchestrator.handle entrypoint (the acts adapter / test surface) ──
   {
     const lc = recordingSink();
-    const o = createOrchestrator(inv(), { lifecycle: lc, join: mockJoin('admitted'), pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() });
+    const o = createOrchestrator(inv(), { evidence: buildJoinEvidence, lifecycle: lc, join: mockJoin('admitted'), pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() });
     const runP = o.run();
     setTimeout(() => { void o.handle({ action: 'leave' }); }, 5);
     const res = await runP;
@@ -141,7 +143,7 @@ async function main(): Promise<void> {
   {
     const lc = recordingSink();
     const join: JoinDriver = { async join() { throw new Error('navigation failed'); }, onRemoval() { return () => {}; }, async leave() {}, async withdraw() {} };
-    const res = await createOrchestrator(inv(), { lifecycle: lc, join, pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() }).run();
+    const res = await createOrchestrator(inv(), { evidence: buildJoinEvidence, lifecycle: lc, join, pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() }).run();
     check('join-error: failed / exit 1', res.status === 'failed' && res.exitCode === 1);
     check('join-error: failure_stage=joining', last(lc.events).failure_stage === 'joining');
     check('join-error: completion_reason=join_failure', last(lc.events).completion_reason === 'join_failure');
@@ -163,7 +165,7 @@ async function main(): Promise<void> {
       async join() { throw new Error(`page.goto: Timeout 60000ms exceeded.\n  - navigating to "${url}", waiting until "domcontentloaded"`); },
       onRemoval() { return () => {}; }, async leave() {}, async withdraw() {},
     };
-    await createOrchestrator(inv({ platform: 'zoom', meetingUrl: url }), { lifecycle: lc, join, pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() }).run();
+    await createOrchestrator(inv({ platform: 'zoom', meetingUrl: url }), { evidence: buildJoinEvidence, lifecycle: lc, join, pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() }).run();
     const wire = JSON.stringify(lc.events);
     check('url-secret: positive control — the thrown text carried the passcode', url.includes(SECRET));
     check('url-secret: no emitted lifecycle event carries the passcode', !wire.includes(SECRET), wire.slice(0, 400));
@@ -177,7 +179,7 @@ async function main(): Promise<void> {
   // ── no meeting behind the link → failed(joining-or-lobby/meeting_not_found) ──
   {
     const lc = recordingSink();
-    await createOrchestrator(inv(), { lifecycle: lc, join: mockJoin('not_found'), pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() }).run();
+    await createOrchestrator(inv(), { evidence: buildJoinEvidence, lifecycle: lc, join: mockJoin('not_found'), pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() }).run();
     check('not_found: completion_reason=meeting_not_found', last(lc.events).completion_reason === 'meeting_not_found');
   }
 
@@ -185,7 +187,7 @@ async function main(): Promise<void> {
   for (const [reports, stage] of [[['needs_help'], 'joining'], [['needs_help', 'awaiting_admission'], 'awaiting_admission']] as [BotStatus[], string][]) {
     const lc = recordingSink();
     const join = { ...mockJoin('blocked'), join: async (report: (s: BotStatus) => Promise<void>) => { for (const s of reports) await report(s); return 'blocked' as JoinOutcome; } };
-    await createOrchestrator(inv(), { lifecycle: lc, join, pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() }).run();
+    await createOrchestrator(inv(), { evidence: buildJoinEvidence, lifecycle: lc, join, pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() }).run();
     check(`blocked: ${reports.join('→')} is reported, stage=${stage}`,
       JSON.stringify(seq(lc.events)) === JSON.stringify(['joining', ...reports, 'failed']) && last(lc.events).failure_stage === stage, JSON.stringify(seq(lc.events)));
     check('blocked: events conform', allConform(lc.events));
@@ -194,7 +196,7 @@ async function main(): Promise<void> {
   // ── admission rejected → failed(awaiting_admission/awaiting_admission_rejected) ──
   {
     const lc = recordingSink();
-    const res = await createOrchestrator(inv(), { lifecycle: lc, join: mockJoin('rejected'), pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() }).run();
+    const res = await createOrchestrator(inv(), { evidence: buildJoinEvidence, lifecycle: lc, join: mockJoin('rejected'), pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() }).run();
     check('rejected: failed', res.status === 'failed');
     check('rejected: failure_stage=awaiting_admission', last(lc.events).failure_stage === 'awaiting_admission');
     check('rejected: completion_reason=awaiting_admission_rejected', last(lc.events).completion_reason === 'awaiting_admission_rejected');
@@ -205,7 +207,7 @@ async function main(): Promise<void> {
   // ── admission timeout → failed(awaiting_admission_timeout) ──
   {
     const lc = recordingSink();
-    const res = await createOrchestrator(inv(), { lifecycle: lc, join: mockJoin('timeout'), pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() }).run();
+    const res = await createOrchestrator(inv(), { evidence: buildJoinEvidence, lifecycle: lc, join: mockJoin('timeout'), pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() }).run();
     check('timeout: completion_reason=awaiting_admission_timeout', last(lc.events).completion_reason === 'awaiting_admission_timeout');
   }
 
@@ -220,7 +222,7 @@ async function main(): Promise<void> {
       async join(report) { await report('awaiting_admission'); return { outcome: 'auth_missing', reason: 'auth_required: meeting host restricted entry to authenticated Zoom users' }; },
       onRemoval() { return () => { /* */ }; }, async leave() { /* */ }, async withdraw() { /* */ },
     };
-    const res = await createOrchestrator(inv({ platform: 'zoom' }), { lifecycle: lc, join: carryingJoin, pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() }).run();
+    const res = await createOrchestrator(inv({ platform: 'zoom' }), { evidence: buildJoinEvidence, lifecycle: lc, join: carryingJoin, pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() }).run();
     const t = last(lc.events);
     check('reasonless#926: exit 1', res.exitCode === 1);
     check('reasonless#926: completion_reason=auth_session_missing', t.completion_reason === 'auth_session_missing');
@@ -229,7 +231,7 @@ async function main(): Promise<void> {
 
     // (b) bare enum (no driver message) → orchestrator STILL stamps a derived reason (never null).
     const lc2 = recordingSink();
-    await createOrchestrator(inv(), { lifecycle: lc2, join: mockJoin('rejected'), pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() }).run();
+    await createOrchestrator(inv(), { evidence: buildJoinEvidence, lifecycle: lc2, join: mockJoin('rejected'), pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() }).run();
     const t2 = last(lc2.events);
     check('reasonless#926: bare enum still gets a non-null reason', typeof t2.reason === 'string' && t2.reason.length > 0);
   }
@@ -238,7 +240,7 @@ async function main(): Promise<void> {
   {
     const lc = recordingSink();
     const pipe: Pipeline = { async start() { throw new Error('capture init failed'); }, async stop() {} };
-    const res = await createOrchestrator(inv(), { lifecycle: lc, join: mockJoin('admitted'), pipeline: pipe, acts: noopActs(), aloneness: noopAloneness() }).run();
+    const res = await createOrchestrator(inv(), { evidence: buildJoinEvidence, lifecycle: lc, join: mockJoin('admitted'), pipeline: pipe, acts: noopActs(), aloneness: noopAloneness() }).run();
     check('pipeline-fail: failed', res.status === 'failed' && res.exitCode === 1);
     check('pipeline-fail: failure_stage=active', last(lc.events).failure_stage === 'active');
     check('pipeline-fail: reached active first', seq(lc.events).includes('active'));
@@ -251,6 +253,7 @@ async function main(): Promise<void> {
     const pipe = noopPipeline();
     let left = 0;
     const o = createOrchestrator(inv(), {
+      evidence: buildJoinEvidence,
       lifecycle: lc, join: { ...mockJoin('admitted'), async leave() { left++; } }, pipeline: pipe, acts: noopActs(), aloneness: noopAloneness(),
     });
     o.crash('too early');
@@ -267,6 +270,7 @@ async function main(): Promise<void> {
   {
     const lc = recordingSink();
     const o = createOrchestrator(inv(), {
+      evidence: buildJoinEvidence,
       lifecycle: lc, join: { ...mockJoin('admitted'), async leave() { o.crash('closing'); } }, pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness(),
     });
     const runP = o.run();
@@ -281,7 +285,7 @@ async function main(): Promise<void> {
     const lc = recordingSink();
     let fireRemoval: () => void = () => {};
     const join = mockJoin('admitted', (fire) => { fireRemoval = fire; });
-    const o = createOrchestrator(inv(), { lifecycle: lc, join, pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() });
+    const o = createOrchestrator(inv(), { evidence: buildJoinEvidence, lifecycle: lc, join, pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() });
     const runP = o.run();
     setTimeout(() => fireRemoval(), 5);
     const res = await runP;
@@ -292,7 +296,7 @@ async function main(): Promise<void> {
   // ── hard time cap → completed(max_bot_time_exceeded) ──
   {
     const lc = recordingSink();
-    const o = createOrchestrator(inv(), { lifecycle: lc, join: mockJoin('admitted'), pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() });
+    const o = createOrchestrator(inv(), { evidence: buildJoinEvidence, lifecycle: lc, join: mockJoin('admitted'), pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() });
     const res = await o.run({ maxActiveMs: 5 });
     check('time-cap: completed(max_bot_time_exceeded)', res.status === 'completed' && last(lc.events).completion_reason === 'max_bot_time_exceeded');
   }
@@ -306,6 +310,7 @@ async function main(): Promise<void> {
     const join = mockJoin('admitted', (fire) => { fireRemoval = fire; });
     const aloneness = controlledAloneness((fire) => { fireAlone = fire; }, () => stopped++);
     const o = createOrchestrator(inv(), {
+      evidence: buildJoinEvidence,
       lifecycle: lc, join, pipeline: noopPipeline(), acts: noopActs(), aloneness,
     });
     const runP = o.run();
@@ -330,7 +335,7 @@ async function main(): Promise<void> {
     const pipe: Pipeline = { async start() { await sink.publish(seg); }, async stop() {} };
     const lc = recordingSink();
     let fireLeave: (a: { action: 'leave' }) => void = () => {};
-    const o = createOrchestrator(inv(), { lifecycle: lc, join: mockJoin('admitted'), pipeline: pipe, acts: noopActs((f) => { fireLeave = f; }), aloneness: noopAloneness() });
+    const o = createOrchestrator(inv(), { evidence: buildJoinEvidence, lifecycle: lc, join: mockJoin('admitted'), pipeline: pipe, acts: noopActs((f) => { fireLeave = f; }), aloneness: noopAloneness() });
     const runP = o.run();
     setTimeout(() => fireLeave({ action: 'leave' }), 5);
     await runP;
@@ -355,7 +360,7 @@ async function main(): Promise<void> {
       onRemoval() { return () => {}; }, async leave() { left++; }, async withdraw() {},
     };
     const pipe: Pipeline = { async start() { throw new Error('capture init failed'); }, async stop() {} };
-    const res = await createOrchestrator(inv(), { lifecycle: lc, join, pipeline: pipe, acts: noopActs(), aloneness: noopAloneness() }).run();
+    const res = await createOrchestrator(inv(), { evidence: buildJoinEvidence, lifecycle: lc, join, pipeline: pipe, acts: noopActs(), aloneness: noopAloneness() }).run();
     check('pipeline-fail: bot LEFT the meeting (no ghost participant)', left === 1);
     check('pipeline-fail: still failed / exit 1', res.status === 'failed' && res.exitCode === 1);
   }
@@ -363,7 +368,7 @@ async function main(): Promise<void> {
   // ── REGRESSION: stop() (the SIGTERM seam) ends the active phase → completed(stopped) ──
   {
     const lc = recordingSink();
-    const o = createOrchestrator(inv(), { lifecycle: lc, join: mockJoin('admitted'), pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() });
+    const o = createOrchestrator(inv(), { evidence: buildJoinEvidence, lifecycle: lc, join: mockJoin('admitted'), pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() });
     const runP = o.run();
     setTimeout(() => o.stop(), 5);
     const res = await runP;
@@ -374,7 +379,7 @@ async function main(): Promise<void> {
   // ── chat stop: stop('stopped', 'chat_stop:<word>') ends the active phase with the reason text ──
   {
     const lc = recordingSink();
-    const o = createOrchestrator(inv(), { lifecycle: lc, join: mockJoin('admitted'), pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() });
+    const o = createOrchestrator(inv(), { evidence: buildJoinEvidence, lifecycle: lc, join: mockJoin('admitted'), pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() });
     const runP = o.run();
     setTimeout(() => o.stop('stopped', 'chat_stop:sluta'), 5);
     const res = await runP;
@@ -385,7 +390,7 @@ async function main(): Promise<void> {
   // ── a plain stop() carries no reason text (negative control) ──
   {
     const lc = recordingSink();
-    const o = createOrchestrator(inv(), { lifecycle: lc, join: mockJoin('admitted'), pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() });
+    const o = createOrchestrator(inv(), { evidence: buildJoinEvidence, lifecycle: lc, join: mockJoin('admitted'), pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() });
     const runP = o.run();
     setTimeout(() => o.stop(), 5);
     await runP;
@@ -403,7 +408,7 @@ async function main(): Promise<void> {
       async join(report) { void report('awaiting_admission'); void report('active'); return 'admitted'; },
       onRemoval() { return () => {}; }, async leave() {}, async withdraw() {},
     };
-    const o = createOrchestrator(inv(), { lifecycle: slowLc, join, pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() });
+    const o = createOrchestrator(inv(), { evidence: buildJoinEvidence, lifecycle: slowLc, join, pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() });
     const runP = o.run();
     setTimeout(() => o.stop(), 30);
     await runP;
@@ -419,7 +424,7 @@ async function main(): Promise<void> {
   {
     const lc = recordingSink();
     const { driver, calls } = lobbyBlockingJoin();
-    const o = createOrchestrator(inv(), { lifecycle: lc, join: driver, pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() });
+    const o = createOrchestrator(inv(), { evidence: buildJoinEvidence, lifecycle: lc, join: driver, pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() });
     const runP = o.run();
     setTimeout(() => o.stop(), 5);   // stop WHILE blocked in the waiting room
     const res = await runP;
@@ -446,7 +451,7 @@ async function main(): Promise<void> {
     const acts: ActsSource = {
       subscribe(handler) { subscribed = true; fireLeave = (a) => void handler(a); return () => { /* */ }; },
     };
-    const o = createOrchestrator(inv(), { lifecycle: lc, join: driver, pipeline: noopPipeline(), acts, aloneness: noopAloneness() });
+    const o = createOrchestrator(inv(), { evidence: buildJoinEvidence, lifecycle: lc, join: driver, pipeline: noopPipeline(), acts, aloneness: noopAloneness() });
     const runP = o.run();
     await new Promise((r) => setTimeout(r, 10));   // let the machine reach awaiting_admission + subscribe
     check('#889: acts subscribed DURING the lobby (before admission)', subscribed, `subscribed=${subscribed}`);
@@ -472,7 +477,7 @@ async function main(): Promise<void> {
       async join(report) { await report('awaiting_admission'); await report('active'); return 'admitted'; },
       onRemoval() { return () => {}; }, async leave() {}, async withdraw() { withdrew++; },
     };
-    const o = createOrchestrator(inv(), { lifecycle: lc, join, pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() });
+    const o = createOrchestrator(inv(), { evidence: buildJoinEvidence, lifecycle: lc, join, pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() });
     const runP = o.run();
     setTimeout(() => o.stop(), 5);
     const res = await runP;
@@ -506,7 +511,7 @@ async function main(): Promise<void> {
       onFault: (stage) => faults.push(stage),
       retry: { attempts: 1, delayMs: 0 },
     });
-    const o = createOrchestrator(inv({ platform: 'teams' }), { lifecycle: lc, join, pipeline, acts: noopActs((f) => { fireLeave = f; }), aloneness: noopAloneness() });
+    const o = createOrchestrator(inv({ platform: 'teams' }), { evidence: buildJoinEvidence, lifecycle: lc, join, pipeline, acts: noopActs((f) => { fireLeave = f; }), aloneness: noopAloneness() });
     const runP = o.run();
     setTimeout(() => fireLeave({ action: 'leave' }), 10);
     const res = await runP;
@@ -534,6 +539,7 @@ async function main(): Promise<void> {
       onRemoval() { return () => {}; }, async leave() {}, async withdraw() {},
     };
     const res = await createOrchestrator(inv(), {
+      evidence: buildJoinEvidence,
       lifecycle: gateSink, join: spyJoin, pipeline: noopPipeline(), acts: noopActs(),
       aloneness: noopAloneness(), reachability: { async probeSecondary() { return false; } },
     }).run();
@@ -563,6 +569,7 @@ async function main(): Promise<void> {
     };
     let fireLeave: (a: { action: 'leave' }) => void = () => {};
     const o = createOrchestrator(inv(), {
+      evidence: buildJoinEvidence,
       lifecycle: gateSink, join: spyJoin, pipeline: noopPipeline(), acts: noopActs((f) => { fireLeave = f; }),
       aloneness: noopAloneness(), reachability: { async probeSecondary() { return true; } },   // redis up
     });
@@ -584,6 +591,7 @@ async function main(): Promise<void> {
     };
     let fireLeave: (a: { action: 'leave' }) => void = () => {};
     const o = createOrchestrator(inv(), {
+      evidence: buildJoinEvidence,
       lifecycle: gateSink, join: mockJoin('admitted'), pipeline: noopPipeline(), acts: noopActs((f) => { fireLeave = f; }),
       aloneness: noopAloneness(), reachability: { async probeSecondary() { secondaryProbed++; return false; } },
     });
@@ -614,7 +622,7 @@ async function main(): Promise<void> {
       async leave() { /* */ },
       async withdraw() { /* */ },
     };
-    const o = createOrchestrator(inv(), { lifecycle: lc, join: consentGate, pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() });
+    const o = createOrchestrator(inv(), { evidence: buildJoinEvidence, lifecycle: lc, join: consentGate, pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() });
     const res = await o.run();
     check('consent gate: sequence joining→needs_help→failed',
       JSON.stringify(seq(lc.events)) === JSON.stringify(['joining', 'needs_help', 'failed']), JSON.stringify(seq(lc.events)));
@@ -643,7 +651,7 @@ async function main(): Promise<void> {
       async leave() { /* */ },
       async withdraw() { /* */ },
     };
-    const o = createOrchestrator(inv(), { lifecycle: lc, join: lobbyThenHelp, pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() });
+    const o = createOrchestrator(inv(), { evidence: buildJoinEvidence, lifecycle: lc, join: lobbyThenHelp, pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() });
     await o.run();
     check('lobby escalation: sequence joining→awaiting_admission→needs_help→failed',
       JSON.stringify(seq(lc.events)) === JSON.stringify(['joining', 'awaiting_admission', 'needs_help', 'failed']), JSON.stringify(seq(lc.events)));
@@ -655,6 +663,7 @@ async function main(): Promise<void> {
     let threw: unknown;
     try {
       createOrchestrator(inv(), {
+        evidence: buildJoinEvidence,
         lifecycle: recordingSink(),
         join: mockJoin('admitted'),
         pipeline: noopPipeline(),
