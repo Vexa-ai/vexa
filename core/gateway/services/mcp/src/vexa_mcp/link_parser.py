@@ -33,6 +33,11 @@ _TEAMS_ENTERPRISE_HOSTS = {
 }
 
 
+# The domains that serve Zoom's own meetings. zoom-x.de is Zoom X, the same service under a
+# reseller's domain.
+_ZOOM_DOMAINS = ("zoom.us", "zoomgov.com", "zoom-x.de")
+
+
 def _host_is(host: str, domain: str) -> bool:
     """True when ``host`` IS ``domain`` or a subdomain of it — never a substring test.
 
@@ -169,10 +174,11 @@ def parse_meeting_url(meeting_url: str) -> ParseMeetingLinkResponse:
             detail="Zoom Events links are not supported. Attendees receive unique per-registrant join links via email; these cannot be shared with a bot.",
         )
 
-    # Zoom: zoom.us and zoomgov.com, apex or ANY subdomain — vanity tenancies (us02web.zoom.us,
-    # company.zoom.us) and the government cloud (frbmeetings.zoomgov.com) are exactly the
-    # ``*.<domain>`` case, which is why the match is exact-or-dot-suffix and not a substring.
-    if _host_is(host, "zoom.us") or _host_is(host, "zoomgov.com"):
+    # Zoom's own domains, apex or ANY subdomain — vanity tenancies (us02web.zoom.us,
+    # company.zoom.us), the government cloud (frbmeetings.zoomgov.com) and Zoom X
+    # (eu02web.zoom-x.de) are exactly the ``*.<domain>`` case, which is why the match is
+    # exact-or-dot-suffix and not a substring.
+    if any(_host_is(host, d) for d in _ZOOM_DOMAINS):
         parts = [p for p in path.split("/") if p]
         native_id = ""
         if len(parts) >= 2 and parts[0] in {"j", "w"}:
@@ -219,8 +225,8 @@ def parse_meeting_url(meeting_url: str) -> ParseMeetingLinkResponse:
         m = re.match(r"^/(?:meeting|j)/(\d{10,11})/?$", path)
         passcode = (query.get("password") or query.get("pwd") or [None])[0]
         if m and passcode:
-            # Always reported, never silent: this host was not RECOGNIZED as Zoom (the zoom.us /
-            # zoomgov branch above already claimed every host that is), it was INFERRED from the
+            # Always reported, never silent: this host was not RECOGNIZED as Zoom (the
+            # _ZOOM_DOMAINS branch above already claimed every host that is), it was INFERRED from the
             # path shape — the same honesty the jitsi inference owes its caller.
             warnings.append(
                 f"'{host}' is not a Zoom hostname; the link was read as a Zoom meeting from its "

@@ -7,6 +7,8 @@
  */
 
 import { buildZoomWebClientUrl } from './join';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { resolvePlatform } from '../index';
 
 let passed = 0;
@@ -210,6 +212,10 @@ for (const host of ['zoom.us.evil.example', 'evilzoom.us', 'evil-zoom.us', 'zoom
     expectUrl(`look-alike ${host} /${form}/ is not read as Zoom`, link, link);
   }
 }
+
+// The debug harness takes the links the module takes: it names no Zoom domain of its own.
+const harness = readFileSync(join(__dirname, '../../scripts/debug-join.ts'), 'utf8');
+expect('scripts/debug-join.ts reads the one host list', String(/isZoomHost\(/.test(harness) && !/zoom(\.us|-x\.de)/.test(harness)), 'true');
 
 console.log(`\n=== summary: ${passed} passed, ${failed} failed ===`);
 process.exit(failed > 0 ? 1 : 0);
