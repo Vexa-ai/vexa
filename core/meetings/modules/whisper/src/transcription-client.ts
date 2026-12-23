@@ -70,9 +70,8 @@ export interface TranscriptionClientConfig {
    *  (Groq, vLLM, gateways) need their served name; the bundled unit ignores it (its model is
    *  the unit's own MODEL_SIZE). Default: "whisper-1". */
   model?: string;
-  /** Request word-level timestamps via `timestamp_granularities`. Some backends (Groq)
-   *  reject this param with 400; the confidence filter does not need words (it scores
-   *  on avg_logprob / no_speech_prob / compression_ratio). Default: false. */
+  /** Ask for word-level timestamps. The mixed pipeline attributes speech to speakers by them, so
+   *  they are on by default; pass false for a backend that refuses the request field. */
   wordTimestamps?: boolean;
   /** The endpoint is the CUSTOMER's (their Settings), not this deployment's: every request is held to
    *  the outbound URL guard — refused when the URL names, or resolves to, an internal or private
@@ -195,20 +194,11 @@ export class TranscriptionClient {
   private gate: SttGate;
   private wordTimestamps: boolean;
   constructor(config: TranscriptionClientConfig) {
-    // Ensure serviceUrl ends with the transcriptions endpoint, accepting BOTH accepted shapes:
-    // a bare base ("https://api.openai.com") and a full endpoint URL
-    // ("https://api.openai.com/v1/audio/transcriptions"). Also handles a base that already
-    // carries the /v1 prefix (e.g. "https://api.groq.com/openai/v1") — appending blindly
-    // would double-path into /v1/v1/... → 404.
-    this.serviceUrl = config.serviceUrl.replace(/\/+$/, '');
-    if (!this.serviceUrl.endsWith('/v1/audio/transcriptions')) {
-      const overlap = '/v1';
-      if (this.serviceUrl.endsWith(overlap)) {
-        this.serviceUrl += '/audio/transcriptions';
-      } else {
-        this.serviceUrl += '/v1/audio/transcriptions';
-      }
-    }
+    // Three shapes name the endpoint: a bare base, a base that already carries /v1, and the full URL.
+    const base = config.serviceUrl.replace(/\/+$/, '');
+    this.serviceUrl = base.endsWith('/v1/audio/transcriptions') ? base
+      : base.endsWith('/v1') ? `${base}/audio/transcriptions`
+      : `${base}/v1/audio/transcriptions`;
     this.apiToken = config.apiToken;
     this.maxRetries = config.maxRetries ?? 3;
     this.retryDelayMs = config.retryDelayMs ?? 1000;
@@ -221,7 +211,7 @@ export class TranscriptionClient {
     this.maxSpeechDurationSec = config.maxSpeechDurationSec;
     this.minSilenceDurationMs = config.minSilenceDurationMs;
     this.model = config.model ?? 'whisper-1';
-    this.wordTimestamps = config.wordTimestamps ?? false;
+    this.wordTimestamps = config.wordTimestamps ?? true;
     this.confidenceFilter = config.confidenceFilter ?? 'off';
     this.publicOnly = config.publicOnly ?? false;
     this.resolveHost = config.resolveHost;
@@ -435,7 +425,7 @@ export class TranscriptionClient {
       ));
     }
 
-    // Request word-level timestamps (only when explicitly enabled — Groq rejects this param)
+    // Request word-level timestamps
     if (this.wordTimestamps) {
       parts.push(Buffer.from(
         `--${boundary}\r\n` +
