@@ -24,20 +24,20 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import type {
-  CsrcRecord, CsrcCapableSink, ObservationRecord, ObservationCapableSink,
-} from '../bridge.js';
+import type { CsrcRecord, CsrcCapableSink } from '../transport-edges.js';
+import type { ObservationRecord, ObservationCapableSink } from '../observations.js';
 import { createRemoteAudioActivityTap } from '../../orchestrator/aloneness/monitor.js';
 import type { Invocation } from '../../config/index.js';
 import type { BotPipeline } from '../../transcription/bot-pipeline.js';
 import { createRemoteAudioActivityTap, deafCaptureGuardAdapter } from '../../orchestrator/aloneness/monitor.js';
 
-// HERMETIC: capture-bridge resolves VEXA_CSRC_INACTIVE_MS at module load, so an ambient override
+// HERMETIC: transport-edges.ts resolves VEXA_CSRC_INACTIVE_MS at module load, so an ambient override
 // in the developer's shell would fail the 800ms assertions below. Scrub BEFORE the module loads —
 // which is why this import is dynamic (a static one hoists above the delete).
 delete process.env.VEXA_CSRC_INACTIVE_MS;
-const { startCaptureBridge, makeCsrcSink, makeObservationSink, resolveCsrcInactiveMs } =
-  await import('../bridge.js');
+const { startCaptureBridge } = await import('../bridge.js');
+const { makeCsrcSink, resolveCsrcInactiveMs } = await import('../transport-edges.js');
+const { makeObservationSink } = await import('../observations.js');
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail?: string) => {

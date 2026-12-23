@@ -55,7 +55,7 @@ import { createSttFaultReporter } from './transcription/stt-faults.js';
 import { failureLogsEnabled, launchSecrets, startBotLogRing } from './telemetry/log-ring.js';
 import { startVideoRecording, stopBoth, wantsVideoCapture } from './recording/video-recording.js';
 import { withNavigationRefusal } from './join/navigation-guard.js';
-import { launchBrowser, startCaptureBridge, startRecording, restartMixedCapture, createSpeakController, createChatSender, type BrowserSession } from './capture/bridge.js';
+import { launchBrowser, startCaptureBridge, startRecording, restartMixedCapture, createSpeakController, createChatSender, type BrowserSession } from './capture/index.js';
 import { createChatConsent, CHAT_STOP_REASON_PREFIX, type ChatConsent } from './orchestrator/chat-consent.js';
 import { createActDispatch } from './orchestrator/act-dispatch.js';
 import { createBackendPipeline, pagelessControllers, type MeetingBackendFactory } from './wiring/meeting-backend.js';

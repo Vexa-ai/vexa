@@ -10,7 +10,8 @@ import {
   RETAINED_MAX_BYTES, RETAINED_MAX_EVENTS, RETAINED_MAX_PARTICIPANTS,
   type RetainedMeetingContext,
 } from '../retained-context.js';
-import { makeObservationSink, makeSpeakerHintSink } from '../../capture/bridge.js';
+import { makeObservationSink } from '../../capture/observations.js';
+import { makeSpeakerHintSink } from '../../capture/speaker-hints.js';
 import { createOrchestrator } from '../index.js';
 import { buildJoinEvidence } from '../../join/evidence.js';
 import type { Invocation, LifecycleEvent } from '../../config/index.js';
@@ -174,7 +175,7 @@ async function run(retainedContext: () => Pick<LifecycleEvent, 'retained_context
 
 // ── gmeet has no hint path, so its page wiring is pinned at the source ──
 {
-  const src = readFileSync(new URL('../../capture/bridge.ts', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../../capture/page/per-channel.ts', import.meta.url), 'utf8');
   check('the gmeet glow and tile roster are wired to the record',
     /onParticipant: \(name: string\) => \{ void w\.__vexaParticipantSeen/.test(src)
     && /onSpeaking: \(name: string, isEnd: boolean\) => \{ void w\.__vexaParticipantSpeaking/.test(src));

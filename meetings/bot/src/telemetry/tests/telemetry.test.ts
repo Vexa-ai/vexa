@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { encodeAudioFrame, decodeAudioFrame } from '@vexa/capture-codec';
-import { makeRemoteAudioEnergyTap, makeTelemetryTap, pcmToBase64, rmsOf } from '../../capture/bridge.js';
+import { makeRemoteAudioEnergyTap, makeTelemetryTap, pcmToBase64, rmsOf } from '../../capture/frame-taps.js';
 import type { CapturedFrame, TelemetrySink } from '../../orchestrator/ports.js';
 
 let failed = 0;

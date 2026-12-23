@@ -16,7 +16,7 @@
 import { hintCutsTurnsFor, type Invocation } from '../../config/index.js';
 import { ChunkedTranscriber, type BoundarySource, type TeamsCsrcGmeetPipelineOptions } from '@vexa/mixed-pipeline';
 import { createBotPipeline, hintKindForPlatform, type BotPipeline } from '../../transcription/bot-pipeline.js';
-import { makeSpeakerHintSink } from '../bridge.js';
+import { makeSpeakerHintSink } from '../speaker-hints.js';
 import type { TranscriptSink } from '../../orchestrator/ports.js';
 
 let failed = 0;

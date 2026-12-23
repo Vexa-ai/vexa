@@ -12,7 +12,7 @@
  * Only another participant's lines reach `onChat` — the chat readers skip the bot's own lines
  * (chat/reader.ts `rememberGmeetChatSent`, the Jitsi chat reader), so the notice can never stop its own bot.
  */
-import type { ChatSendResult } from '../capture/bridge.js';
+import type { ChatSendResult } from './ports.js';
 
 /** The reason text a chat stop puts on the terminal event: `chat_stop:<the stop word as configured>`. */
 export const CHAT_STOP_REASON_PREFIX = 'chat_stop:';
@@ -22,7 +22,7 @@ export interface ChatConsentOptions {
   notice?: string;
   /** Whole lines that make the bot leave, compared after normalizeChatLine. Absent or empty: chat never stops it. */
   stopWords?: string[];
-  /** The meeting-chat sender (capture/bridge.ts createChatSender). */
+  /** The meeting-chat sender (capture/chat-send.ts). */
   send: (text: string) => Promise<ChatSendResult>;
   /** End the meeting; called at most once, with the stop word that matched. */
   stop: (word: string) => void;

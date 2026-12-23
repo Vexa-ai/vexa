@@ -23,7 +23,8 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { startCaptureBridge, createChatSender } from '../bridge.js';
+import { startCaptureBridge } from '../bridge.js';
+import { createChatSender } from '../chat-send.js';
 import type { Invocation } from '../../config/index.js';
 import type { BotPipeline } from '../../transcription/bot-pipeline.js';
 

@@ -14,7 +14,7 @@
  * Pure: the controllers are injected, so the routing is provable without a browser.
  */
 import type { Act, ActAction } from '../config/index.js';
-import type { ChatSendResult } from '../capture/bridge.js';
+import type { ChatSendResult } from './ports.js';
 import type { ActReport, ChatSendReport } from './ports.js';
 
 export interface ActControllers {

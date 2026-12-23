@@ -29,7 +29,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchPersistentBrowser, type BrowserContext } from '@vexa/remote-browser';
-import { TEAMS_CODEC_GUARD_INIT } from '../../bridge.js';
+import { TEAMS_CODEC_GUARD_INIT } from '../../page/install.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BOT_DIR = join(HERE, '../../../..');

@@ -1,6 +1,6 @@
 /** Deterministic proof for chat consent: the notice on admission and the chat stop (chat-consent.ts). */
 import { createChatConsent, matchStopWord, normalizeChatLine, CHAT_STOP_REASON_PREFIX } from '../chat-consent.js';
-import type { ChatSendResult } from '../../capture/bridge.js';
+import type { ChatSendResult } from '../ports.js';
 
 let failed = 0;
 const check = (name: string, condition: boolean, detail = ''): void => {

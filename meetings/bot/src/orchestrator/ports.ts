@@ -238,3 +238,15 @@ export interface TelemetrySink {
    *  fire-and-forget contract as captureFrame. */
   captureHint?(hint: HintEvent): void;
 }
+
+/** Why a chat line did not reach the meeting. */
+export type ChatSendFailure =
+  | 'unsupported_platform'  // the platform's bot has no chat sender
+  | 'no_composer'           // no visible chat composer, even after opening the panel
+  | 'not_landed'            // written and sent, but the line never showed in the message list
+  | 'no_chat_api'           // the page has no sender (bundle missing / jitsi conference API absent)
+  | 'page_error'            // the page-side sender threw
+  | 'empty_text';
+
+/** The outcome of one chat_send: sent only once the line is in the meeting. */
+export type ChatSendResult = { sent: true; via: string } | { sent: false; reason: ChatSendFailure };

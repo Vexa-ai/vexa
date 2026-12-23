@@ -5,7 +5,7 @@
  * Run: npx tsx src/wiring/tests/commands.test.ts
  */
 import { createActDispatch } from '../../orchestrator/act-dispatch.js';
-import { createChatSender } from '../../capture/bridge.js';
+import { createChatSender } from '../../capture/chat-send.js';
 import { ACT_ACTIONS, type Act, type Invocation, type Platform } from '../../config/index.js';
 import { pagelessControllers } from '../meeting-backend.js';
 

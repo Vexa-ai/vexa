@@ -3,7 +3,7 @@
  * orchestrator's RecordingSink port (`close(key)`).
  *
  * recording.v1 has TWO halves (both in @vexa/recording): ACQUIRE (the browser MediaRecorder tap →
- * timeslice chunks, capture/bridge.ts `startRecording`) and DELIVER (this file). #491/#412: the 0.12
+ * timeslice chunks, capture/recording-tap.ts) and DELIVER (this file). #491/#412: the 0.12
  * bot ACCUMULATED every chunk in Node memory (createRecordingAssembler) and uploaded ONE master at
  * graceful close — so a SIGKILL/OOM mid-meeting lost the WHOLE recording (V2/#412), and a multi-hour
  * master rode one 30s-timeout POST that fails permanently on a slow link. This sink instead uploads

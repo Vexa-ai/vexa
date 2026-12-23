@@ -195,9 +195,9 @@ async function main(): Promise<void> {
   try { await noGate.emit({ connection_id: 'c', status: 'active' } as any); } catch { threw = true; }
   check('an observer fault never stops a report', !threw);
   // launchBrowser's teardown asks for the decision before writing back (source check; the launch is L4)
-  const bridge = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../capture/bridge.ts'), 'utf8');
+  const launch = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../capture/browser-launch.ts'), 'utf8');
   check('teardown withholds the write-back without sign-in evidence',
-    /!shouldWriteBack\(inv\.authenticated, opts\.signInEvidence\?\.\(\) \?\? \{ lobbyReached: false, admitted: false \}\)/.test(bridge));
+    /!shouldWriteBack\(inv\.authenticated, opts\.signInEvidence\?\.\(\) \?\? \{ lobbyReached: false, admitted: false \}\)/.test(launch));
   const index = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../index.ts'), 'utf8');
   check('the composition root feeds the lifecycle statuses to the evidence and hands it to the launch',
     /observeLifecycle\(lifecycleSink, \(status\) => signIn\.observe\(status\)\)/.test(index)

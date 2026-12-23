@@ -2,7 +2,7 @@
  * The speak queue — turns acts.v1 `speak` / `speak_stop` into audible speech in the call (#1866 C3).
  *
  * Pure: the meeting-UI mic and the TTS player are injected ports, so every rule here is provable
- * without a browser or PulseAudio (speak-controller.test.ts). capture/bridge.ts supplies the real
+ * without a browser or PulseAudio (speak-controller.test.ts). capture/speak.ts supplies the real
  * ports — the page's mic control and tts-playback.ts — and nothing else.
  *
  * The rules:

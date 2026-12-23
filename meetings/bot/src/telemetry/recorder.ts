@@ -11,11 +11,10 @@ import { appendFileSync, mkdirSync } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Invocation } from '../config/index.js';
-import {
-  rmsOf,
-  type CaptionCapableSink, type CsrcCapableSink, type CsrcRecord,
-  type ObservationCapableSink, type ObservationRecord, type TeamsCaptionRecord,
-} from '../capture/bridge.js';
+import { rmsOf } from '../capture/frame-taps.js';
+import { type CaptionCapableSink, type TeamsCaptionRecord } from '../capture/teams-captions.js';
+import { type CsrcCapableSink, type CsrcRecord } from '../capture/transport-edges.js';
+import { type ObservationCapableSink, type ObservationRecord } from '../capture/observations.js';
 import type { CapturedFrame, HintEvent } from '../orchestrator/ports.js';
 import { createTapeCap, resolveMaxTapeBytes } from './cap.js';
 import { signalEvent } from './events.js';
