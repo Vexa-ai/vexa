@@ -104,6 +104,7 @@ console.log("\nTest 4: X11Input command emission (dryRun)");
   console.log("\nTest 5: navigateAndClick replay (fake page, dryRun)");
   const fakePage = makeFakePage({ left: 800, top: 420, width: 120, height: 44, dpr: 1, screenX: 0, screenY: 0 });
   const interactor = new HumanizedInteractor(MOCAP_LIBRARY, { dryRun: true });
+  fakePage.watch(interactor);
   let threw = false;
   try {
     await interactor.navigateAndClick(fakePage as any, {} as any);
@@ -131,6 +132,7 @@ console.log("\nTest 4: X11Input command emission (dryRun)");
       dryRun: true,
       onMissScreenshot: async (_p, reason) => { shotReason = reason; },
     });
+    offPage.watch(guard);
     let missThrew = false;
     try {
       await guard.navigateAndClick(offPage as any, {} as any);
@@ -141,6 +143,30 @@ console.log("\nTest 4: X11Input command emission (dryRun)");
     assert(/verification FAILED/.test(shotReason), "a miss-screenshot reason is surfaced before abandoning the click");
     const gx11 = (guard as any).x11 as X11Input;
     assert(!gx11.log.some((a) => a.join(" ") === "xdotool mousedown 1"), "no button-down is emitted on a verification failure");
+  }
+
+  // ── 6b. The click lands on the button wherever the page sits on the screen ──
+  console.log("\nTest 6b: the click lands where the page says the pointer is");
+  {
+    const button = { left: 481, top: 252, width: 56, height: 56, dpr: 1, screenX: 10, screenY: 20 };
+    const run = async (m: Partial<FakePageModel>) => {
+      const page = makeFakePage({ ...button, ...m });
+      const it = new HumanizedInteractor(MOCAP_LIBRARY, { dryRun: true });
+      page.watch(it);
+      let error = "";
+      try { await it.navigateAndClick(page as any, {} as any); } catch (e) { error = String(e); }
+      return { page, error };
+    };
+    const chrome = await run({ chromeTop: 139 });
+    assert(!chrome.error && chrome.page.clicks.join() === "true", "browser toolbars above the page → the click is on the button");
+    const late = await run({ chromeTop: 139, eventDelayMs: 250 });
+    assert(!late.error && late.page.clicks.join() === "true", "mouse events that reach the page 250 ms late → the click is on the button");
+    const moved = await run({ chromeTop: 139, movesAfterCalibration: 90 });
+    assert(!moved.error && moved.page.clicks.join() === "true", "a window that moved after calibration → recalibrated, and the click is on the button");
+    assert(moved.page.listeners === 1, "… with one mousemove listener on the page, not one per calibration");
+    const blind = await run({ chromeTop: 139, eventDelayMs: Infinity });
+    assert(/verification FAILED/.test(blind.error) && blind.page.clicks.length === 0,
+      "a page that never sees the pointer → no blind click; the caller falls back to its own");
   }
 
   // ── 7. Locale-agnostic selectors match a Hungarian mock DOM ───
@@ -267,9 +293,45 @@ function attrMatch(el: El, body: string): boolean {
   return false;
 }
 
-// Minimal Playwright Page stand-in: only the calls navigateAndClick makes.
-function makeFakePage(m: { left: number; top: number; width: number; height: number; dpr: number; screenX: number; screenY: number; forceOccluded?: boolean }) {
-  return {
+interface FakePageModel {
+  left: number; top: number; width: number; height: number; dpr: number; screenX: number; screenY: number;
+  /** Height of the browser's own toolbars between the window's top edge and the page. */
+  chromeTop?: number;
+  /** How long a pointer move takes to reach the page; Infinity: it never does. */
+  eventDelayMs?: number;
+  /** The window moves down by this much after the first calibration. */
+  movesAfterCalibration?: number;
+  forceOccluded?: boolean;
+}
+
+// Minimal Playwright Page stand-in: the calls navigateAndClick makes, on a page that sits at a real place on
+// the screen. `watch` ties it to the interactor's simulated pointer: each move becomes a mousemove at the
+// page point under it, and each press is recorded as on the target or not.
+function makeFakePage(m: FakePageModel) {
+  let shift = 0;
+  const origin = () => ({ x: m.screenX * m.dpr, y: (m.screenY + (m.chromeTop ?? 0) + shift) * m.dpr });
+  const events: { at: number; clientX: number; clientY: number }[] = [];
+  let clearedAt = 0;
+  let geometryReads = 0;
+  const page = {
+    clicks: [] as boolean[],
+    listeners: 0,
+    watch(interactor: HumanizedInteractor) {
+      const x11 = (interactor as any).x11 as X11Input;
+      const here = async () => {
+        const p = await x11.getPointer();
+        return { clientX: (p.x - origin().x) / m.dpr, clientY: (p.y - origin().y) / m.dpr };
+      };
+      const moved = async () => { events.push({ at: Date.now() + (m.eventDelayMs ?? 0), ...(await here()) }); };
+      const { moveAbs, moveRel, buttonDown } = x11;
+      x11.moveAbs = async (x, y) => { await moveAbs.call(x11, x, y); await moved(); };
+      x11.moveRel = async (x, y) => { await moveRel.call(x11, x, y); await moved(); };
+      x11.buttonDown = async (b) => {
+        const p = await here();
+        page.clicks.push(p.clientX >= m.left && p.clientX <= m.left + m.width && p.clientY >= m.top && p.clientY <= m.top + m.height);
+        await buttonDown.call(x11, b);
+      };
+    },
     async waitForTimeout(_ms: number) { /* no-op in tests */ },
     async screenshot(_opts: any) { /* no-op in tests */ },
     async evaluate(fn: any, _arg?: any) {
@@ -277,15 +339,22 @@ function makeFakePage(m: { left: number; top: number; width: number; height: num
       if (src.includes("devicePixelRatio") && !src.includes("getBoundingClientRect") && !src.includes("screenX")) {
         return m.dpr; // calibrate(): read dpr
       }
-      if (src.includes("addEventListener")) return undefined; // install listener
+      if (src.includes("addEventListener")) { // install listener
+        if (!src.includes("__vexaMouseListener") || page.listeners === 0) page.listeners++;
+        return undefined;
+      }
+      if (/__vexaLastMouse\s*=\s*null/.test(src)) { clearedAt = Date.now(); return undefined; }
       if (src.includes("window.screenX") && src.includes("innerWidth")) {
-        return { sx: m.screenX, sy: m.screenY, iw: 1920, ih: 1080 };
+        return {
+          sx: m.screenX, sy: m.screenY, iw: 1280, ih: 720, ow: 1280, oh: 720 + (m.chromeTop ?? 0),
+        };
       }
       if (src.includes("__vexaLastMouse")) {
-        // Calibration sample consistent with offset 0, dpr m.dpr.
-        return { clientX: 400, clientY: 300 };
+        const seen = events.filter((e) => e.at <= Date.now() && e.at >= clearedAt).pop();
+        return seen ? { clientX: seen.clientX, clientY: seen.clientY } : null;
       }
       if (src.includes("getBoundingClientRect")) {
+        if (geometryReads++ === 0 && m.movesAfterCalibration) shift = m.movesAfterCalibration;
         return { left: m.left, top: m.top, width: m.width, height: m.height, screenX: m.screenX, screenY: m.screenY, dpr: m.dpr };
       }
       // elementFromPoint: the target resolves unless we force it occluded (the
@@ -294,4 +363,5 @@ function makeFakePage(m: { left: number; top: number; width: number; height: num
       return undefined;
     },
   };
+  return page;
 }
