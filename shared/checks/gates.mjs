@@ -1295,14 +1295,14 @@ const CONFIG_ADOPTED = [
     decl: "meetings/meeting-api/src/meeting_api/config.v1.json",
     preflight: "meetings/meeting-api/src/meeting_api/config_preflight.py",
     scan: ["meetings/meeting-api/src"],
-    compose: "meeting-api", helm: ["deployment-meeting-api.yaml"], lite: "meeting-api",
+    compose: "meeting-api", helm: ["meeting-api/deployment.yaml"], lite: "meeting-api",
   },
   {
     service: "runtime",
     decl: "meetings/runtime/src/runtime_kernel/config.v1.json",
     preflight: "meetings/runtime/src/runtime_kernel/config_preflight.py",
     scan: ["meetings/runtime/src"],
-    compose: "runtime", helm: ["deployment-runtime.yaml"], lite: "runtime",
+    compose: "runtime", helm: ["runtime/deployment.yaml"], lite: "runtime",
   },
   {
     service: "agent-api",
@@ -1324,19 +1324,19 @@ const CONFIG_ADOPTED = [
     decl: "meetings/identity/src/admin_api/config.v1.json",
     preflight: "meetings/identity/src/admin_api/config_preflight.py",
     scan: ["meetings/identity/src"],
-    compose: "admin-api", helm: ["deployment-admin-api.yaml"], lite: "admin-api",
+    compose: "admin-api", helm: ["identity/deployment.yaml"], lite: "admin-api",
   },
   {
     // the MCP surface a person's own agent connects to, and (ADR-0037) the ONE
     // MCP server every agent worker's toolbelt reaches through the gateway. Adopted late: it shipped
     // with ELEVEN env keys and no declaration and no preflight, so the one service whose whole job
     // is to be the product's front door was the one service nothing checked. Deployed on every
-    // surface now — compose, the chart's deployment-mcp.yaml and lite's [program:mcp].
+    // surface now — compose, the chart's mcp/deployment.yaml and lite's [program:mcp].
     service: "mcp",
     decl: "meetings/clients/mcp/src/vexa_mcp/config.v1.json",
     preflight: "meetings/clients/mcp/src/vexa_mcp/config_preflight.py",
     scan: ["meetings/clients/mcp/src"],
-    compose: "mcp", helm: ["deployment-mcp.yaml"], lite: "mcp",
+    compose: "mcp", helm: ["mcp/deployment.yaml"], lite: "mcp",
   },
   {
     // #1453 + the compose-service branch: flows is a DEPLOYABLE DOMAIN now, not a pair of host
@@ -1377,7 +1377,7 @@ const CONFIG_ADOPTED = [
     decl: "meetings/gateway/src/gateway/config.v1.json",
     preflight: "meetings/gateway/src/gateway/config_preflight.py",
     scan: ["meetings/gateway/src"],
-    compose: "gateway", helm: ["deployment-gateway.yaml"], lite: "gateway",
+    compose: "gateway", helm: ["gateway/deployment.yaml"], lite: "gateway",
   },
   {
     // Connections (ADR-0040). Adopted the day it entered the product tree. lite is null on
@@ -1408,7 +1408,7 @@ const CONFIG_ADOPTED = [
     preflight: null,
     scan: [], scanTs: ["meetings/clients/dashboard/src"],
     families: ["SMTP_", "AZURE_AD_", "ALLOW_REGISTRATIONS"],
-    compose: "dashboard", helm: ["deployment-dashboard.yaml"], lite: "dashboard",
+    compose: "dashboard", helm: ["dashboard/deployment.yaml"], lite: "dashboard",
   },
 ];
 

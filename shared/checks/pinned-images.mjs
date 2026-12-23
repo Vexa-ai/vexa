@@ -87,7 +87,7 @@ export function collectPinnedImages(root = DEFAULT_ROOT) {
     .map((f) => join(root, f));
   const deployFiles = [
     ...files.filter((f) => deployDir(f) && /compose[^/]*\.ya?ml$/i.test(basename(f))),
-    ...chartFiles.filter((f) => /^meetings\/shared\/deploy\/helm\/charts\/[^/]+\/(values[^/]*|templates\/[^/]+)\.ya?ml$/.test(f)),
+    ...chartFiles.filter((f) => /^meetings\/shared\/deploy\/helm\/charts\/[^/]+\/(values[^/]*|templates\/.+)\.ya?ml$/.test(f)),
   ].map((f) => join(root, f));
   const found = new Map();
   // Images this repository BUILDS (`docker build … -t name:tag` in a workflow, Makefile or script) are

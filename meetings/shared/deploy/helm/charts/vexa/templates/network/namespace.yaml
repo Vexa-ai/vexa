@@ -6,8 +6,8 @@ THE NAMESPACE DEFAULT: NOTHING IN, NOTHING OUT, EXCEPT WHAT A POLICY ALLOWS.
 application's, or one added by hand — takes no connection and makes none. Install Vexa in a namespace
 of its own, or give those Pods their own policies.
 
-What the chart's Pods are allowed (the per-service policies in networkpolicy.yaml,
-networkpolicy-workloads.yaml and networkpolicy-credential-broker.yaml add to these):
+What the chart's Pods are allowed (the per-service policies in network/ingress-services.yaml,
+network/workloads.yaml and networkpolicy-credential-broker.yaml add to these):
 
   INGRESS
     gateway, dashboard               from anywhere, on their own port — they are the front doors
@@ -31,7 +31,7 @@ networkpolicy-workloads.yaml and networkpolicy-credential-broker.yaml add to the
                                      STT, mail and webhook targets live wherever the operator keeps
                                      them, and the Kubernetes API (runtime, the postgres-password
                                      hook) sits on a private address
-    the Pods the runtime spawns      their own policies (networkpolicy-workloads.yaml)
+    the Pods the runtime spawns      their own policies (network/workloads.yaml)
 
 All of this is inert without a CNI that enforces NetworkPolicy.
 */}}

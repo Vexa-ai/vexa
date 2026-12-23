@@ -190,7 +190,7 @@ test("a mail-family key compose sets on the dashboard without a declaration is R
 });
 
 test("a declared mail-family key missing from a dashboard surface is RED", () => {
-  const r = withEdited("meetings/shared/deploy/helm/charts/vexa/templates/deployment-dashboard.yaml", "- name: SMTP_FROM",
+  const r = withEdited("meetings/shared/deploy/helm/charts/vexa/templates/dashboard/deployment.yaml", "- name: SMTP_FROM",
     "- name: VEXA_MAIL_SMTP_FROM_RENAMED", () => runGate("config-contract"));
   assert.equal(r.green, false, `a declared key the Helm dashboard does not set passed:\n${r.out}`);
   assert.match(r.out, /dashboard: SMTP_FROM declared for helm but absent/);
@@ -289,7 +289,7 @@ test("image-licenses RED: a bundled component under a source-available licence (
   assert.match(r.out, /redis/);
 });
 
-const PGBOUNCER_TPL = "meetings/shared/deploy/helm/charts/vexa/templates/deployment-pgbouncer.yaml";
+const PGBOUNCER_TPL = "meetings/shared/deploy/helm/charts/vexa/templates/stores/pgbouncer-deployment.yaml";
 
 test("image-licenses RED: an undeclared image pinned in a helm TEMPLATE (not just values) reds", () => {
   // The gate must read helm templates, not only compose + values — a literal `image:` in a template

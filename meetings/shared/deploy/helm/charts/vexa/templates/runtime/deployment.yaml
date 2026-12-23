@@ -257,7 +257,7 @@ spec:
               value: {{ if kindIs "invalid" $worker.capabilities }}""{{ else }}{{ $worker.capabilities | toJson | quote }}{{ end }}
             # The Localhost seccomp profile each class's containers run under (empty: RuntimeDefault).
             # Bots: the profile that lets Chromium build its sandbox, installed on the nodes
-            # (runtime.botSandbox; daemonset-bot-seccomp.yaml).
+            # (runtime.botSandbox; runtime/daemonset-bot-seccomp.yaml).
             {{- $sandbox := .Values.runtime.botSandbox | default dict }}
             - name: RUNTIME_K8S_BOT_SECCOMP_PROFILE
               value: {{ if $sandbox.enabled }}{{ $sandbox.localhostProfile | default "vexa/seccomp-userns.json" | quote }}{{ else }}{{ $bot.seccompProfile | default "" | quote }}{{ end }}

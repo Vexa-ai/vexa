@@ -452,7 +452,7 @@ mcp:
 # agent-api; the gateway, agent-api, the MCP service, the runtime and the meeting BOTS (their
 # lifecycle callbacks and recording uploads) for meeting-api. The runtime admits agent-api and
 # meeting-api only. Spawned workloads take no inbound connection and reach only what their class
-# needs (templates/networkpolicy-workloads.yaml): agent WORKERS the gateway, redis and flows-api;
+# needs (templates/network/workloads.yaml): agent WORKERS the gateway, redis and flows-api;
 # meeting BOTS meeting-api and redis; both DNS and addresses outside `privateCidrs`. Pods this chart
 # does not render (an operator's own services) are added with extraFrom, as NetworkPolicy `from`
 # peers, and a workload's in-cluster dependencies (an in-cluster STT, LLM endpoint or S3) with
@@ -474,7 +474,7 @@ networkPolicy:
             k8s-app: kube-dns
     ports: [53]
   # A namespace-wide default-deny (both directions) with explicit allows for the chart's Pods
-  # (templates/networkpolicy-namespace.yaml). It also denies every Pod in the namespace that is not
+  # (templates/network/namespace.yaml). It also denies every Pod in the namespace that is not
   # the chart's, so install Vexa in a namespace of its own or give those Pods their own policies.
   defaultDeny:
     enabled: true

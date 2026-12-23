@@ -1986,17 +1986,17 @@
           "pattern": "^MANAGED_LABEL = \"([^\"]+)\""
         },
         {
-          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy-workloads.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/network/workloads.yaml",
           "pattern": "^\\s+([a-z.]+): \"true\"$",
           "all": true
         },
         {
-          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/network/ingress-services.yaml",
           "pattern": "^\\s+([a-z.]+): \"true\"$",
           "all": true
         },
         {
-          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy-namespace.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/network/namespace.yaml",
           "pattern": "^\\s+([a-z.]+): \"true\"$",
           "all": true
         }
@@ -2020,19 +2020,19 @@
           "pattern": "\\{\"([a-z.]+)\": \"worker\""
         },
         {
-          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy-workloads.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/network/workloads.yaml",
           "pattern": "^\\s+([a-z.]+): worker$"
         },
         {
-          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy-workloads.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/network/workloads.yaml",
           "pattern": "^\\s+- key: ([a-z.]+)\\n\\s+operator: NotIn\\n\\s+values: \\[worker\\]"
         },
         {
-          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/network/ingress-services.yaml",
           "pattern": "^\\s+- key: ([a-z.]+)\\n\\s+operator: NotIn\\n\\s+values: \\[worker\\]"
         },
         {
-          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy-namespace.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/network/namespace.yaml",
           "pattern": "^\\s+([a-z.]+): worker$"
         }
       ]
@@ -2055,19 +2055,19 @@
           "pattern": "\\{\"vexa\\.role\": \"(worker)\""
         },
         {
-          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy-workloads.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/network/workloads.yaml",
           "pattern": "^\\s+vexa\\.role: (worker)$"
         },
         {
-          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy-workloads.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/network/workloads.yaml",
           "pattern": "values: \\[(worker)\\]"
         },
         {
-          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/network/ingress-services.yaml",
           "pattern": "values: \\[(worker)\\]"
         },
         {
-          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy-namespace.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/network/namespace.yaml",
           "pattern": "^\\s+vexa\\.role: (worker)$"
         }
       ]

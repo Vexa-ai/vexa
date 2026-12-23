@@ -62,7 +62,7 @@ need 1 '^[[:space:]]+- "sleep 5"$' "meeting-api preStop endpoint-drain delay ren
 # meeting-api pod starts, so both roll new-beside-old. It is admin-api's own convergence
 # (`python -m admin_api.migrate`, additive) from the admin-api image — the meeting_api.database
 # module the old Job called no longer exists.
-MIG="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set migrations.enabled=true --show-only templates/job-migrations.yaml)"
+MIG="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set migrations.enabled=true --show-only templates/identity/job-migrations.yaml)"
 if grep -q 'admin_api.migrate' <<< "$MIG" && grep -q 'vexa-admin-api' <<< "$MIG" && ! grep -q 'meeting_api.database' <<< "$MIG" \
    && grep -q '"helm.sh/hook": pre-upgrade' <<< "$MIG"; then
   echo "  OK: migrations Job runs admin_api.migrate from the admin-api image, pre-upgrade"
@@ -254,7 +254,7 @@ done
 RENDER_TSC_OV="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
   --set-json 'global.topologySpreadConstraints=[{"maxSkew":1,"topologyKey":"kubernetes.io/hostname","whenUnsatisfiable":"ScheduleAnyway"}]' \
   --set-json 'gateway.topologySpreadConstraints=[{"maxSkew":2,"topologyKey":"topology.kubernetes.io/zone","whenUnsatisfiable":"DoNotSchedule"}]')"
-gw_block="$(awk '/deployment-gateway.yaml/{f=1} f&&/topologySpreadConstraints:/{p=1} p{print} /^---/{if(p)exit}' <<< "$RENDER_TSC_OV")"
+gw_block="$(awk '/gateway/deployment.yaml/{f=1} f&&/topologySpreadConstraints:/{p=1} p{print} /^---/{if(p)exit}' <<< "$RENDER_TSC_OV")"
 if grep -q 'topology.kubernetes.io/zone' <<< "$gw_block" && grep -q 'maxSkew: 2' <<< "$gw_block"; then
   echo "  OK: per-component topologySpreadConstraints override wins on gateway"
 else
@@ -294,7 +294,7 @@ fi
 # The dashboard is the web UI: on by default, from the release's image set.
 RENDER_DASH="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
   --set global.imageTag=vPINNED --set dashboard.mail.smtpHost=relay.corp.example --set dashboard.publicUrl=https://app.example.test \
-  --show-only templates/deployment-dashboard.yaml)"
+  --show-only templates/dashboard/deployment.yaml)"
 if grep -q 'image: "vexaai/vexa-dashboard:vPINNED"' <<< "$RENDER_DASH"; then
   echo "  OK: the dashboard image follows global.imageTag"
 else echo "  FAIL: the dashboard image does not follow global.imageTag"; fail=1; fi
@@ -325,7 +325,7 @@ fi
 # and its signalling port binds the pod's own address, not every interface of the node.
 LK_DEP="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
   --set livekit.enabled=true --set livekit.url=wss://calls.example.test \
-  --show-only templates/deployment-livekit.yaml)"
+  --show-only templates/livekit/deployment.yaml)"
 if grep -q 'runAsNonRoot: true' <<< "$LK_DEP" && grep -q 'allowPrivilegeEscalation: false' <<< "$LK_DEP" \
    && grep -qE '^\s+- ALL$' <<< "$LK_DEP" && grep -q 'fieldPath: status.podIP' <<< "$LK_DEP" \
    && grep -q 'bind_addresses: \["\$(POD_IP)"\]' <<< "$LK_DEP"; then
@@ -335,7 +335,7 @@ else
 fi
 LK_BIND="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
   --set livekit.enabled=true --set livekit.url=wss://calls.example.test \
-  --set 'livekit.bindAddresses={127.0.0.1}' --show-only templates/deployment-livekit.yaml)"
+  --set 'livekit.bindAddresses={127.0.0.1}' --show-only templates/livekit/deployment.yaml)"
 if grep -q 'bind_addresses: \["127.0.0.1"\]' <<< "$LK_BIND"; then
   echo "  OK: livekit.bindAddresses overrides the signalling bind"
 else
@@ -346,7 +346,7 @@ fi
 LK_TLS_ARGS=(--set livekit.enabled=true --set livekit.url=wss://calls.example.test --set livekit.turn.enabled=true
   --set livekit.turn.domain=turn.example.test --set livekit.turn.tlsPort=5349 --set livekit.turn.tlsSecretName=turn-tls)
 LK_TLS="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${LK_TLS_ARGS[@]}" \
-  --show-only templates/deployment-livekit.yaml)"
+  --show-only templates/livekit/deployment.yaml)"
 if ! grep -q 'tls_port' <<< "$LK_DEP" && grep -q 'tls_port: 5349' <<< "$LK_TLS" \
    && grep -q 'cert_file: /etc/livekit/turn/tls.crt' <<< "$LK_TLS" && grep -q 'secretName: turn-tls' <<< "$LK_TLS"; then
   echo "  OK: livekit TURN over TLS is off by default and renders port, certificate and Secret when on"
@@ -371,7 +371,7 @@ fi
 # schema; a rolling-v012 image on a pinned deploy is a schema/code skew): global.imageTag MUST win over the meetingApi/migrations fallback tag.
 MIG_IMG="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
   --set migrations.enabled=true --set global.imageTag=vMIGRATE \
-  --show-only templates/job-migrations.yaml | grep -E '^\s+image:')"
+  --show-only templates/identity/job-migrations.yaml | grep -E '^\s+image:')"
 if grep -qE ':vMIGRATE"?$' <<< "$MIG_IMG"; then
   echo "  OK: migrations Job honors global.imageTag (pinned release image)"
 else
@@ -691,14 +691,14 @@ fi
 # crash-loop). It was rendered unconditionally, so a chart with agentApi.enabled=false named a
 # Service that does not exist in that release. BOTH branches asserted.
 GW_NO_AGENT="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
-  --set agentApi.enabled=false --show-only templates/deployment-gateway.yaml)"
+  --set agentApi.enabled=false --show-only templates/gateway/deployment.yaml)"
 if grep -q 'AGENT_API_URL' <<< "$GW_NO_AGENT"; then
   echo "  FAIL: gateway still names AGENT_API_URL under agentApi.enabled=false — strict manifest load, crash-loop (#A2)"; fail=1
 else
   echo "  OK: gateway omits AGENT_API_URL under agentApi.enabled=false (#A2)"
 fi
 GW_AGENT="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
-  --show-only templates/deployment-gateway.yaml)"
+  --show-only templates/gateway/deployment.yaml)"
 if grep -A1 'name: AGENT_API_URL' <<< "$GW_AGENT" | has 'value: "http://vexa-vexa-agent-api:8100"'; then
   echo "  OK: gateway names the agent-api Service under the default agentApi.enabled=true (#A2)"
 else
@@ -790,7 +790,7 @@ exact 0 'minio-init' "no bucket-init Job"
 exact 1 '^kind: StatefulSet' "exactly one StatefulSet (postgres)"
 exact 0 '^kind: Job' "no Job in the default render (the bucket-init Job is gone)"
 # meeting-api's storage env comes from storage.s3, VALUE-level (values-test points at the fixture).
-MA="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/deployment-meeting-api.yaml)"
+MA="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/meeting-api/deployment.yaml)"
 for kv in 'S3_ENDPOINT|value: "http://s3-fixture:7070"' 'MINIO_ENDPOINT|value: "http://s3-fixture:7070"' \
           'MINIO_BUCKET|value: "vexa-recordings"' 'MINIO_SECURE|value: "false"' \
           'STORAGE_BACKEND|value: "s3"' 'AWS_CONFIG_FILE|value: /etc/vexa/s3/config'; do
@@ -816,11 +816,11 @@ else echo "  OK: no storage credential rendered as a literal value"; fi
 # People's photos: admin-api signs with its OWN key (adminApi.photos.existingSecret), never the
 # recordings key and never a root pair. Unset ⇒ no photos and no storage credential on admin-api;
 # named ⇒ only that Secret; the recordings key Secret named there is refused at render.
-AD_OFF="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/deployment-admin-api.yaml)"
+AD_OFF="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/identity/deployment.yaml)"
 if ! grep -qE 'name: (S3|MINIO|VEXA_PHOTOS_S3|ROOT)_(ACCESS|SECRET)_KEY$' <<< "$AD_OFF" && ! grep -q 's3-fixture-credentials' <<< "$AD_OFF"; then
   echo "  OK: admin-api holds no storage credential when no photos key is named"
 else echo "  FAIL: admin-api holds a storage credential without adminApi.photos.existingSecret"; fail=1; fi
-AD_ON="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set adminApi.photos.existingSecret=vexa-photos-s3 --show-only templates/deployment-admin-api.yaml)"
+AD_ON="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set adminApi.photos.existingSecret=vexa-photos-s3 --show-only templates/identity/deployment.yaml)"
 if grep -A5 'name: VEXA_PHOTOS_S3_ACCESS_KEY$' <<< "$AD_ON" | tr -d '\n' | has -E 'secretKeyRef:[[:space:]]+name: "vexa-photos-s3"[[:space:]]+key: "AWS_ACCESS_KEY_ID"' \
    && grep -A5 'name: VEXA_PHOTOS_S3_SECRET_KEY$' <<< "$AD_ON" | tr -d '\n' | has -E 'secretKeyRef:[[:space:]]+name: "vexa-photos-s3"[[:space:]]+key: "AWS_SECRET_ACCESS_KEY"' \
    && grep -A1 'name: MINIO_BUCKET$' <<< "$AD_ON" | has -F 'value: "vexa-recordings"' \
@@ -832,12 +832,12 @@ if ! helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set admi
 else echo "  FAIL: adminApi.photos.existingSecret may name the recordings key"; fail=1; fi
 # The boto3 shared-config file: path-style by default, virtual when forcePathStyle=false, and a CA
 # bundle only when one is named (ConfigMap or Secret, mounted read-only at the path it names).
-CM="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/configmap-s3-client.yaml)"
+CM="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/meeting-api/configmap-s3-client.yaml)"
 if grep -q 'addressing_style = path' <<< "$CM" && grep -q 'region = us-east-1' <<< "$CM" && ! grep -q ca_bundle <<< "$CM"; then
   echo "  OK: S3 client config defaults (path-style, us-east-1, system CAs)"
 else echo "  FAIL: S3 client config defaults wrong"; fail=1; fi
 CMV="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set storage.s3.forcePathStyle=false \
-  --set storage.s3.region=eu-central-1 --show-only templates/configmap-s3-client.yaml)"
+  --set storage.s3.region=eu-central-1 --show-only templates/meeting-api/configmap-s3-client.yaml)"
 if grep -q 'addressing_style = virtual' <<< "$CMV" && grep -q 'region = eu-central-1' <<< "$CMV"; then
   echo "  OK: forcePathStyle=false → virtual-hosted; region threads through"
 else echo "  FAIL: forcePathStyle=false / region not honored"; fail=1; fi
@@ -848,7 +848,7 @@ if grep -q 'ca_bundle = /etc/vexa/s3-ca/ca.crt' <<< "$CA" && grep -A6 'name: s3-
   echo "  OK: caBundle.configMapName mounts the bundle and names it in the client config"
 else echo "  FAIL: caBundle.configMapName not wired"; fail=1; fi
 CAS="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set storage.s3.caBundle.secretName=corp-ca \
-  --show-only templates/deployment-meeting-api.yaml)"
+  --show-only templates/meeting-api/deployment.yaml)"
 if grep -A3 'name: s3-ca$' <<< "$CAS" | has 'secretName: "corp-ca"'; then
   echo "  OK: caBundle.secretName mounts the bundle from a Secret"
 else echo "  FAIL: caBundle.secretName not wired"; fail=1; fi
@@ -959,7 +959,7 @@ if grep -A1 'name: VEXA_MCP_URL$' <<< "$RENDER" | has 'value: "http://vexa-vexa-
 else
   echo "  FAIL: agent-api VEXA_MCP_URL does not name the gateway's /mcp"; fail=1
 fi
-if grep -A1 'name: AGENT_API_URL$' <<< "$(awk '/deployment-mcp.yaml/{f=1} f{print} f&&/^---/{exit}' <<< "$RENDER")" \
+if grep -A1 'name: AGENT_API_URL$' <<< "$(awk '/mcp/deployment.yaml/{f=1} f{print} f&&/^---/{exit}' <<< "$RENDER")" \
     | has 'vexa-vexa-agent-api:8100'; then
   echo "  OK: the MCP service assembles the agent domain's tools"
 else
@@ -969,7 +969,7 @@ fi
 # callbacks into meeting-api, and agent workers reach neither.
 need 1 'name: vexa-vexa-agent-api-ingress$'   "agent-api ingress NetworkPolicy"
 need 1 'name: vexa-vexa-meeting-api-ingress$' "meeting-api ingress NetworkPolicy"
-np_agent="$(awk '/networkpolicy.yaml/{f=1} f&&/name: vexa-vexa-agent-api-ingress/{p=1} p{print} p&&/^---/{exit}' <<< "$RENDER")"
+np_agent="$(awk '/network/ingress-services.yaml/{f=1} f&&/name: vexa-vexa-agent-api-ingress/{p=1} p{print} p&&/^---/{exit}' <<< "$RENDER")"
 np_meeting="$(awk '/name: vexa-vexa-meeting-api-ingress/{p=1} p{print} p&&/^---/{exit}' <<< "$RENDER")"
 for c in gateway mcp runtime; do
   if grep -q "app.kubernetes.io/component: $c\$" <<< "$np_agent"; then echo "  OK: agent-api admits $c"
@@ -1022,7 +1022,7 @@ if grep -qE 'name: vexa-vexa-(agent-api|meeting-api|runtime|workloads)-ingress|n
 else echo "  OK: networkPolicy.enabled=false renders none of the policies"; fi
 # The runtime caller credential reaches the runtime and its two callers, nothing else.
 holders="$(awk '/^# Source: /{src=$3} /key: RUNTIME_API_TOKEN$/{print src}' <<< "$RENDER" | sort -u | tr '\n' ' ')"
-if [ "$holders" = "vexa/templates/deployment-agent-api.yaml vexa/templates/deployment-meeting-api.yaml vexa/templates/deployment-runtime.yaml " ]; then
+if [ "$holders" = "vexa/templates/deployment-agent-api.yaml vexa/templates/meeting-api/deployment.yaml vexa/templates/runtime/deployment.yaml " ]; then
   echo "  OK: RUNTIME_API_TOKEN reaches the runtime, agent-api and meeting-api only"
 else echo "  FAIL: RUNTIME_API_TOKEN holders are: $holders"; fail=1; fi
 rt_secret="$(awk '/^  RUNTIME_API_TOKEN: /{print $2}' <<< "$RENDER" | tr -d '"')"
@@ -1032,7 +1032,7 @@ refuse_rt="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --
 if grep -q 'secrets.runtimeApiToken must be 32+ bytes' <<< "$refuse_rt"; then echo "  OK: a short secrets.runtimeApiToken is refused"
 else echo "  FAIL: a short secrets.runtimeApiToken rendered"; fail=1; fi
 # The chart's redis requires a password; each of its six clients expands it into its URL.
-redis_dep="$(awk '/deployment-redis.yaml/{f=1} f{print} f&&/^---/{exit}' <<< "$RENDER")"
+redis_dep="$(awk '/stores/redis-deployment.yaml/{f=1} f{print} f&&/^---/{exit}' <<< "$RENDER")"
 if grep -q -- '- "--requirepass"' <<< "$redis_dep" && grep -A1 -- '- "--requirepass"' <<< "$redis_dep" | has '\$(REDIS_PASSWORD)'; then
   echo "  OK: redis requires a password"
 else echo "  FAIL: redis does not require a password"; fail=1; fi
@@ -1053,7 +1053,7 @@ echo "  OK: every redis client defines REDIS_PASSWORD before the URL that expand
 refuse_redis="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set secrets.redisPassword=short 2>&1 || true)"
 if grep -q 'secrets.redisPassword must be 32+' <<< "$refuse_redis"; then echo "  OK: a short secrets.redisPassword is refused"
 else echo "  FAIL: a short secrets.redisPassword rendered"; fail=1; fi
-if grep -A1 'name: INTERNAL_API_SECRET$' <<< "$(awk '/deployment-runtime.yaml/{f=1} f{print} f&&/^---/{exit}' <<< "$RENDER")" | has secretKeyRef; then
+if grep -A1 'name: INTERNAL_API_SECRET$' <<< "$(awk '/runtime/deployment.yaml/{f=1} f{print} f&&/^---/{exit}' <<< "$RENDER")" | has secretKeyRef; then
   echo "  FAIL: the runtime still carries INTERNAL_API_SECRET"; fail=1
 else echo "  OK: the runtime carries no internal-tier secret"; fi
 
@@ -1072,7 +1072,7 @@ cal_env() {  # cal_env <template> <key> [helm args…] → the value line under 
   helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" -s "templates/$t" "$@" \
     | grep -A1 "name: $k\$" | grep 'value:' | sed -n 1p
 }
-for t in deployment-admin-api.yaml deployment-meeting-api.yaml; do
+for t in identity/deployment.yaml meeting-api/deployment.yaml; do
   if [ "$(cal_env $t VEXA_CALENDAR_FEED_ALLOW)" = '              value: ""' ]; then
     echo "  OK: $t VEXA_CALENDAR_FEED_ALLOW empty by default"
   else echo "  FAIL: $t VEXA_CALENDAR_FEED_ALLOW not empty by default"; fail=1; fi
@@ -1081,13 +1081,13 @@ for t in deployment-admin-api.yaml deployment-meeting-api.yaml; do
     echo "  OK: $t carries calendar.internalFeedAllow"
   else echo "  FAIL: $t ignores calendar.internalFeedAllow"; fail=1; fi
 done
-if cal_env deployment-meeting-api.yaml VEXA_AUTO_JOIN_BLOCK --set calendar.autoJoinBlock=gated.example \
+if cal_env meeting-api/deployment.yaml VEXA_AUTO_JOIN_BLOCK --set calendar.autoJoinBlock=gated.example \
      | has 'value: "gated.example"' \
-   && [ "$(cal_env deployment-meeting-api.yaml VEXA_AUTO_JOIN_BLOCK)" = '              value: ""' ]; then
+   && [ "$(cal_env meeting-api/deployment.yaml VEXA_AUTO_JOIN_BLOCK)" = '              value: ""' ]; then
   echo "  OK: meeting-api VEXA_AUTO_JOIN_BLOCK empty by default, carries calendar.autoJoinBlock"
 else echo "  FAIL: meeting-api VEXA_AUTO_JOIN_BLOCK plumbing"; fail=1; fi
 if helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" | has 'VEXA_CALENDAR_FEED_ALLOW' \
-   && ! helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" -s templates/deployment-gateway.yaml \
+   && ! helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" -s templates/gateway/deployment.yaml \
         | has 'VEXA_CALENDAR_FEED_ALLOW'; then
   echo "  OK: the feed allowance reaches no other service (gateway checked)"
 else echo "  FAIL: feed allowance placement"; fail=1; fi
@@ -1278,7 +1278,7 @@ if grep -q 'component: agent-api' <<< "$NP" \
    && grep -q 'component: meeting-api' <<< "$NP" \
    && [ "$(grep -c 'component: ' <<< "$NP")" -eq 4 ]; then echo "  OK: NetworkPolicy admits exactly agent-api + meeting-api"
 else echo "  FAIL: NetworkPolicy ingress is not exactly agent-api + meeting-api"; fail=1; fi
-MAPI="$(awk '/Source: vexa\/templates\/deployment-meeting-api.yaml/,/^---/' <<< "$RENDER")"
+MAPI="$(awk '/Source: vexa\/templates\/meeting-api\/deployment.yaml/,/^---/' <<< "$RENDER")"
 if grep -q 'key: bots.key, path: bots/key' <<< "$MAPI" && ! grep -qE 'key: (agent|human|git|store).key' <<< "$MAPI" \
    && grep -q 'name: VEXA_BOT_ACCOUNTS_BROKER_URL' <<< "$MAPI" && grep -q 'name: VEXA_BOT_ACCOUNTS_KEY_FILE' <<< "$MAPI" \
    && grep -q 'name: VEXA_CONNECTIONS_BOTS_KEY_FILE' <<< "$RENDER"; then
@@ -1314,7 +1314,7 @@ else echo "  FAIL: existingSecret wiring"; fail=1; fi
 # agent-api's VEXA_WORKSPACES_DIR, its store mountPath and the runtime's VEXA_WORKSPACE_MOUNT_TARGET
 # are one path: the runtime refuses every mount outside its target, so a difference refuses every dispatch.
 aa_block="$(awk '/deployment-agent-api.yaml/{f=1} f{print} f&&/^---/{exit}' <<< "$RENDER")"
-rt_block="$(awk '/deployment-runtime.yaml/{f=1} f{print} f&&/^---/{exit}' <<< "$RENDER")"
+rt_block="$(awk '/runtime/deployment.yaml/{f=1} f{print} f&&/^---/{exit}' <<< "$RENDER")"
 ws_dir="$(grep -A1 'name: VEXA_WORKSPACES_DIR$' <<< "$aa_block" | sed -n 's/.*value: "\(.*\)"/\1/p')"
 ws_target="$(grep -A1 'name: VEXA_WORKSPACE_MOUNT_TARGET$' <<< "$rt_block" | sed -n 's/.*value: "\(.*\)"/\1/p')"
 ws_mount="$(grep -B1 'mountPath: ' <<< "$aa_block" | grep -A1 'name: workspaces$' | sed -n 's/.*mountPath: //p')"
@@ -1325,7 +1325,7 @@ else echo "  FAIL: workspace dir '$ws_dir', store mount '$ws_mount', runtime tar
 if grep -A1 'name: RUNTIME_EXTRA_MOUNT_SOURCES$' <<< "$rt_block" | has 'value: ""'; then :
 else echo "  FAIL: the runtime serves an out-of-store mount source nobody configured"; fail=1; fi
 glob_render="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set agentApi.globalSystemWorkspacePath=/srv/global)"
-glob_rt="$(awk '/deployment-runtime.yaml/{f=1} f{print} f&&/^---/{exit}' <<< "$glob_render")"
+glob_rt="$(awk '/runtime/deployment.yaml/{f=1} f{print} f&&/^---/{exit}' <<< "$glob_render")"
 if grep -A1 'name: RUNTIME_EXTRA_MOUNT_SOURCES$' <<< "$glob_rt" | has 'value: "/srv/global"'; then
   echo "  OK: the runtime serves agent-api's _global tier as its one out-of-store mount source"
 else echo "  FAIL: agentApi.globalSystemWorkspacePath does not reach RUNTIME_EXTRA_MOUNT_SOURCES"; fail=1; fi
@@ -1410,7 +1410,7 @@ done
 echo "  OK: an eviction policy for Redis is refused at render"
 
 # The runtime creates each spawned Pod's credential Secret and may do nothing else with Secrets.
-role="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/rbac-runtime.yaml \
+role="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/runtime/rbac.yaml \
   | sed -n '/^kind: Role$/,/^---/p' | grep -v '^ *#')"
 if grep -A1 'resources: \["secrets"\]' <<< "$role" | has 'verbs: \["create"\]$' \
    && [ "$(grep -ci 'secret' <<< "$role")" -eq 1 ]; then
@@ -1658,7 +1658,7 @@ else echo "  OK: flows.mail.ca with both a ConfigMap and a Secret is refused"; f
 # Both services that decide whether a bot tapes (admin-api's last tier, meeting-api's no-answer
 # fallback) get VEXA_CAPTURE_SIGNAL_DEFAULT="false" from the chart defaults; "true" turns it on; any
 # other value stops the render.
-for t in deployment-admin-api.yaml deployment-meeting-api.yaml; do
+for t in identity/deployment.yaml meeting-api/deployment.yaml; do
   doc="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" -s "templates/$t")"
   if grep -A1 'name: VEXA_CAPTURE_SIGNAL_DEFAULT$' <<< "$doc" | has 'value: "false"'; then
     echo "  OK: $t sets VEXA_CAPTURE_SIGNAL_DEFAULT=false by default (no tapes)"
@@ -1813,15 +1813,15 @@ if grep -q 'crm.migrate", "init"' <<< "$crm_on" && grep -q 'crm.migrate", "check
    && [ "$(grep -c 'key: POSTGRES_PASSWORD' <<< "$crm_on")" -eq 1 ]; then
   echo "  OK: crm-api reaches Postgres as its own role; only the crm-schema Job holds the admin credential"
 else echo "  FAIL: the CRM's database wiring is not its own role"; fail=1; fi
-gw_on="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}" --show-only templates/deployment-gateway.yaml)"
-mcp_on="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}" --show-only templates/deployment-mcp.yaml)"
+gw_on="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}" --show-only templates/gateway/deployment.yaml)"
+mcp_on="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}" --show-only templates/mcp/deployment.yaml)"
 if grep -q 'name: CRM_API_URL' <<< "$gw_on" && grep -q 'name: CRM_API_URL' <<< "$mcp_on"; then
   echo "  OK: with the CRM on, the gateway fronts it and the MCP assembles its tools"
 else echo "  FAIL: the gateway or the MCP does not name the CRM's door"; fail=1; fi
 if ! helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set crm.enabled=true >/dev/null 2>&1; then
   echo "  OK: rendering refuses a CRM with no organisation"
 else echo "  FAIL: the CRM renders without crm.orgId"; fail=1; fi
-crm_np="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}" --set networkPolicy.enabled=true --show-only templates/networkpolicy-namespace.yaml)"
+crm_np="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}" --set networkPolicy.enabled=true --show-only templates/network/namespace.yaml)"
 if grep -q 'values: \[admin-api, meeting-api, agent-api, pgbouncer, migrations, crm-api\]' <<< "$crm_np" \
    && grep -q 'name: vexa-vexa-crm-api-ingress' <<< "$crm_np"; then
   echo "  OK: with the CRM on, crm-api reaches Postgres and the chart's pods reach crm-api"
@@ -1881,7 +1881,7 @@ fi
 crm_only="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}")"
 tb "with crm off (or flows off) neither fact-seal object renders" '! grep -qE "vexa-vexa-fact-(seal-crm-key|verify-keys)" <<< "$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true --show-only templates/fact-seal-keys.yaml 2>&1 || true)" && ! grep -qE "^  name: vexa-vexa-fact-(seal-crm-key|verify-keys)$" <<< "$crm_only"'
 tb "with flows off there is no crm outbox" '! grep -q "vexa-vexa-crm-outbox" <<< "$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}")"'
-crm_np_fl="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}" --set flows.enabled=true --set networkPolicy.enabled=true --show-only templates/networkpolicy-namespace.yaml)"
+crm_np_fl="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}" --set flows.enabled=true --set networkPolicy.enabled=true --show-only templates/network/namespace.yaml)"
 tb "with the CRM and flows on, the crm outbox reaches Postgres" 'grep -q "values: \[admin-api, meeting-api, agent-api, pgbouncer, migrations, crm-api, crm-outbox\]" <<< "$crm_np_fl"'
 
 # ── THE SESSION STORE'S SCHEMA JOB RUNS ON A FIRST INSTALL ──────────────────────────────────────────
@@ -1973,10 +1973,10 @@ for c in flows-worker flows-api; do
 done
 tb "gateway Deployment carries gateway.deploymentAnnotations" "[ \"\$(q x \"o['vexa-vexa-gateway']['ann'].get('argocd.argoproj.io/sync-wave')\")\" = 5 ]"
 tb "the seccomp installer renders into installer.namespace" "[ \"\$(q x \"o['vexa-vexa-bot-seccomp']['ns']\")\" = vexa-node-bootstrap ]"
-DEF="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/deployment-gateway.yaml)"
+DEF="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/gateway/deployment.yaml)"
 tb "no annotations block on the gateway Deployment by default" '! awk "/^metadata:/{m=1} /^spec:/{m=0} m" <<< "$DEF" | has "^  annotations:"'
 
-BS="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set meetingApi.botS3ExistingSecret=bot-s3 --show-only templates/deployment-meeting-api.yaml)"
+BS="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set meetingApi.botS3ExistingSecret=bot-s3 --show-only templates/meeting-api/deployment.yaml)"
 tb "meetingApi.botS3ExistingSecret reads the bots' S3 pair from a Secret" 'grep -A3 "name: BOT_S3_ACCESS_KEY" <<< "$BS" | has "name: \"bot-s3\""'
 
 # the relay password by reference, and the recipient allowlist, reach every flows pod
@@ -1992,7 +1992,7 @@ WS=(--set agentApi.workspaces.backend=s3 --set agentApi.workspaces.s3.bucket=vex
     --set agentApi.workspaces.s3.endpoint=https://s3.corp.example --set agentApi.workspaces.s3.existingSecret=ws-key
     --set agentApi.workspaces.s3.caBundle.configMapName=corp-ca --set agentApi.workspaces.workerCacheSize=2Gi)
 WSA="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${WS[@]}" --show-only templates/deployment-agent-api.yaml)"
-WSR="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${WS[@]}" --show-only templates/deployment-runtime.yaml)"
+WSR="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${WS[@]}" --show-only templates/runtime/deployment.yaml)"
 WSV="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/deployment-agent-api.yaml)"
 tb "backend volume (default) mounts the claim and sets VEXA_WORKSPACE_BACKEND=volume" 'grep -q "claimName: vexa-vexa-agent-workspaces" <<< "$WSV" && grep -A1 "name: VEXA_WORKSPACE_BACKEND" <<< "$WSV" | has "\"volume\""'
 tb "backend s3: agent-api caches on an emptyDir, not the claim" 'grep -A1 "name: workspaces$" <<< "$WSA" | has "emptyDir" && ! grep -q "claimName: vexa-vexa-agent-workspaces" <<< "$WSA"'
@@ -2022,8 +2022,8 @@ fi
 # In-chart databases: a startup probe holds liveness off through a slow first start (postgres initdb,
 # redis AOF replay), so a loaded node does not kill the server mid-initialisation; no probe on them
 # times out in under 5 s.
-PGS="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/statefulset-postgres.yaml)"
-RDS="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/deployment-redis.yaml)"
+PGS="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/stores/postgres-statefulset.yaml)"
+RDS="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/stores/redis-deployment.yaml)"
 startup_budget() { awk '/startupProbe:/{f=1} f&&/periodSeconds:/{p=$2} f&&/failureThreshold:/{print p*$2; exit}' <<< "$1"; }
 min_timeout() { grep -E '^[[:space:]]+timeoutSeconds:' <<< "$1" | awk '{print $2}' | sort -n | sed -n 1p; }
 tb "postgres has a pg_isready startup probe" 'grep -A3 "startupProbe:" <<< "$PGS" | has pg_isready'
@@ -2031,7 +2031,7 @@ tb "postgres startup budget covers initdb on a loaded node (>= 300 s)" '[ "$(sta
 tb "postgres liveness has no initialDelay race and a >= 5 s timeout" '! grep -q initialDelaySeconds <<< "$PGS" && [ "$(grep -c timeoutSeconds <<< "$PGS")" -eq 3 ] && [ "$(min_timeout "$PGS")" -ge 5 ]'
 tb "redis has a startup probe with a >= 300 s budget" 'grep -q "startupProbe:" <<< "$RDS" && [ "$(startup_budget "$RDS")" -ge 300 ]'
 tb "redis probes time out in >= 5 s" '[ "$(grep -c timeoutSeconds <<< "$RDS")" -eq 3 ] && [ "$(min_timeout "$RDS")" -ge 5 ]'
-tb "postgres.probes is operator-tunable" '[ "$(startup_budget "$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set postgres.probes.startup.failureThreshold=120 --show-only templates/statefulset-postgres.yaml)")" -eq 1200 ]'
+tb "postgres.probes is operator-tunable" '[ "$(startup_budget "$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set postgres.probes.startup.failureThreshold=120 --show-only templates/stores/postgres-statefulset.yaml)")" -eq 1200 ]'
 
 # Corporate TLS inspection (global.extraCA). Unset renders nothing new; set, every Vexa Deployment and
 # Job writes image bundle + operator PEM into an emptyDir before the app starts and points every
@@ -2092,7 +2092,7 @@ tb "extraCA under the OpenShift profile: the bundle writer brings no securityCon
 tb "extraCA reaches the model proxy and signals (both call a model through the inspection)" 'xca_check on <<< "$X_ON" | has "model-proxy" && xca_check on <<< "$X_ON" | has "signals"'
 X_MIG="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${WS[@]}" --set agentApi.workspaces.s3.migrate.enabled=true --set global.extraCA.secret=corp-ca,global.extraCA.key=root.pem --show-only templates/job-workspaces-s3-migrate.yaml)"
 tb "extraCA reaches the workspace-store migration Job beside its own S3 CA" 'grep -q "name: vexa-ca-bundle" <<< "$X_MIG" && grep -q "name: workspace-s3-ca" <<< "$X_MIG" && grep -A1 "name: SSL_CERT_FILE" <<< "$X_MIG" | has ca-bundle.crt'
-X_ADM="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/deployment-admin-api.yaml \
+X_ADM="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/identity/deployment.yaml \
   --set adminApi.photos.existingSecret=vexa-photos-s3 \
   --set global.extraCA.configMap=corp-ca,global.extraCA.key=root.pem)"
 tb "admin-api: extraCA sits beside its photo store under one volumes key and one volumeMounts key" 'python3 -c "
@@ -2102,13 +2102,13 @@ vols = [v[\"name\"] for v in sp[\"volumes\"]]; mounts = [m[\"name\"] for m in c[
 assert {\"vexa-extra-ca\", \"vexa-ca-bundle\", \"s3-client\"} <= set(vols) and len(vols) == len(set(vols)), vols
 assert {\"vexa-extra-ca\", \"vexa-ca-bundle\", \"s3-client\"} <= set(mounts) and len(mounts) == len(set(mounts)), mounts
 " <<< "$X_ADM" && [ "$(grep -c "^      volumes:" <<< "$X_ADM")" -eq 1 ]'
-X_INJ="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" -f "$CHART/values-openshift.yaml" --set agentApi.workspaces.storageClassName=rwx --set global.extraCA.configMap=trusted-ca,global.extraCA.key=ca-bundle.crt --show-only templates/deployment-runtime.yaml)"
+X_INJ="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" -f "$CHART/values-openshift.yaml" --set agentApi.workspaces.storageClassName=rwx --set global.extraCA.configMap=trusted-ca,global.extraCA.key=ca-bundle.crt --show-only templates/runtime/deployment.yaml)"
 tb "extraCA from an OpenShift injected trusted-CA ConfigMap (key ca-bundle.crt) reaches the runtime and its spawned Pods" 'grep -q "key: \"ca-bundle.crt\", path: ca.crt" <<< "$X_INJ" && grep -A1 "name: RUNTIME_K8S_EXTRA_CA" <<< "$X_INJ" | has "ca-bundle.crt"'
 tb "extraCA naming both a configMap and a secret is refused" '! helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set global.extraCA.configMap=a,global.extraCA.secret=b >/dev/null 2>&1'
 
-SCR_ON="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/deployment-meeting-api.yaml)"
+SCR_ON="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/meeting-api/deployment.yaml)"
 tb "calls.transcribeSharedScreen by default: the shared screen is transcribed" 'grep -A1 "name: CALL_TRANSCRIBE_SHARED_SCREEN$" <<< "$SCR_ON" | has -F "value: \"true\""'
-SCR_OFF="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/deployment-meeting-api.yaml --set meetingApi.calls.transcribeSharedScreen=false)"
+SCR_OFF="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/meeting-api/deployment.yaml --set meetingApi.calls.transcribeSharedScreen=false)"
 tb "calls.transcribeSharedScreen=false (a boolean) renders \"false\"" 'grep -A1 "name: CALL_TRANSCRIBE_SHARED_SCREEN$" <<< "$SCR_OFF" | has -F "value: \"false\""'
 # The flows tier's one credential is VEXA_FLOWS_SERVICE_KEY, and it opens only the gateway's service
 # door: a ClusterIP Service on 8002 that exists only with flows on, never a port on the public gateway
@@ -2644,7 +2644,7 @@ tb "one replica: meeting-api's budget is maxUnavailable 1; two replicas: minAvai
 chart_label() {  # chart_label <version>
   rm -rf "$ckf/chart"; cp -R "$CHART" "$ckf/chart"
   sed -i.bak "s/^version:.*/version: $1/" "$ckf/chart/Chart.yaml"
-  helm template vexa "$ckf/chart" -n vexa -f "$CHART/values-test.yaml" --show-only templates/rbac-runtime.yaml \
+  helm template vexa "$ckf/chart" -n vexa -f "$CHART/values-test.yaml" --show-only templates/runtime/rbac.yaml \
     | sed -n 's/^ *helm\.sh\/chart: *//p' | tr -d '"' | sort -u
 }
 PRE="$(printf 'a%.0s' $(seq 1 47))"   # vexa-1.2.3-rc.<47 a's> is 61 characters
