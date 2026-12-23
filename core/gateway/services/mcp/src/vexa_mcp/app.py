@@ -557,6 +557,10 @@ speak_in_meeting says something out loud to everyone present. Speaking is irreve
 visible to real people — do it only when the person you work for asked you to say that thing, \
 never to test and never on your own initiative.
 
+A bot that is `requested` or `active` means the person is in that meeting now: say so first, and call \
+again before you rely on what you read earlier. If no tool does what they ask, Vexa cannot do it yet: \
+say that plainly, offer the nearest thing a tool does, and file the gap with report_issue.
+
 A meeting with status `active` and zero segments usually means the bot has not been admitted yet, \
 or nobody has spoken — it does not mean transcription is broken.
 """
@@ -1525,6 +1529,9 @@ def create_app(
         schema = getattr(_tool, "inputSchema", None)
         if isinstance(schema, dict) and schema.get("type") == "object":
             schema.setdefault("additionalProperties", False)
+
+    from .annotations import annotate
+    annotate(mcp.tools)
 
     # WHICH TOOLS EACH CALLER IS SHOWN AND MAY CALL (`visibility.py`, VEXA_MCP_TOOLS_*). Innermost on
     # the call path, so a refused call is answered, and then rendered by every wrapper below, exactly

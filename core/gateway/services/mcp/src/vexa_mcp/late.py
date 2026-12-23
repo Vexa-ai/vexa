@@ -37,6 +37,8 @@ def rederive_tools(mcp: Any) -> None:
     call handlers read both attributes per request, so a new route is a new tool from here on."""
     from fastapi_mcp.openapi.convert import convert_openapi_to_mcp_tools
 
+    from .annotations import annotate
+
     app = mcp.fastapi
     schema = get_openapi(title=app.title, version=app.version, openapi_version=app.openapi_version,
                          description=app.description, routes=app.routes)
@@ -48,6 +50,7 @@ def rederive_tools(mcp: Any) -> None:
         s = getattr(tool, "inputSchema", None)
         if isinstance(s, dict) and s.get("type") == "object":
             s.setdefault("additionalProperties", False)
+    annotate(tools)
     mcp.operation_map = op_map
     mcp.tools = tools
 

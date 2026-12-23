@@ -110,6 +110,20 @@ authenticated front door.
 account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
 required. Self-hosted: `make all` prints a key when the stack comes up.
 
+**Claude Code** takes one command. Self-hosted, use your gateway's address, such as
+`http://localhost:18056/mcp`:
+
+```bash
+claude mcp add --scope user --transport http vexa https://api.cloud.vexa.ai/mcp \
+  --header "Authorization: Bearer $VEXA_API_KEY"
+```
+
+Start a new session, then `/mcp` shows whether it connected. The command stores the key itself in its
+configuration file, so keep `--scope user`: `--scope project` writes it to `.mcp.json`, a file you may
+commit.
+
+**Claude Desktop and other clients** take a configuration file:
+
 ```json Hosted
 {
   "mcpServers": {
