@@ -7,10 +7,10 @@
 # Build context: the v0.12 carve root (compose `context: ../..`) — wider than its own dir because the
 # sealed contracts (transcript.v1 / workspace.v1 / unit.v1 / …) are loaded BY PATH at import; those frozen
 # files are vendored under /app so the walk-up resolves repo_root == /app.
-# python:3.12-slim (Debian 13), pinned by digest; uv past its advisories (fixed in 0.11.15).
-FROM python:3.12-slim@sha256:05cda9777409a9c3ffddd94a4c476b79f0769a0b4857f0c7ed9226b6800b0d6f
+# python:3.12-slim (Debian 13), pinned by digest; uv past its advisories (fixed in 0.13.4).
+FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
 
-RUN pip install --no-cache-dir uv==0.11.33
+RUN pip install --no-cache-dir uv==0.13.4
 
 ENV UV_LINK_MODE=copy \
     UV_PROJECT_ENVIRONMENT=/opt/venv \
@@ -31,11 +31,11 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # Pin Claude Code too: the launch passes --setting-sources (llm/claude_code.py), which 2.1.197 lacks,
 # and an unpinned global install is whatever the build cache or npm happened to hold. Node 22: the
 # pinned CLI declares engines.node >= 22.
-# Node comes from the official image, pinned by digest (the same one clients/terminal builds on), not
+# Node comes from the official image, pinned by digest (the same one the mock bot builds on), not
 # from a remote setup script run as root.
-COPY --from=node:22-trixie-slim@sha256:154ba2f4d6fec323d28e4f4bb86bba4677f1223391a1979cf521304e03a98dfa \
+COPY --from=node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 \
      /usr/local/bin/node /usr/local/bin/node
-COPY --from=node:22-trixie-slim@sha256:154ba2f4d6fec323d28e4f4bb86bba4677f1223391a1979cf521304e03a98dfa \
+COPY --from=node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298 \
      /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
     ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx && \
