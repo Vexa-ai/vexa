@@ -62,6 +62,11 @@ async function gatewayRequest(method: "GET" | "PUT", body?: UserWebhookUpdate): 
   if (res.status === 401 || res.status === 403) {
     throw new UserWebhookError("Not authenticated", 401);
   }
+  if (res.status === 422) {
+    // The address or the events were refused: say why, so the person can correct them.
+    const detail = await res.json().then((b) => (b as { detail?: unknown })?.detail, () => undefined);
+    throw new UserWebhookError(typeof detail === "string" ? detail : "The webhook settings were not accepted", 422);
+  }
   if (!res.ok) {
     throw new UserWebhookError(`Gateway returned ${res.status} for ${method} /user/webhook`, 502);
   }

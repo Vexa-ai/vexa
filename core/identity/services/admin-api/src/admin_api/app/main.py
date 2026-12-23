@@ -227,15 +227,23 @@ class PlatformBillingDataPatch(BaseModel):
     billing_catalog_version: Optional[str] = None
     pending_commitment_tier: Optional[str] = None
     pending_commitment_effective_at: Optional[str] = None
-    # What the person answered at sign-up: one fixed word, never free text.
-    signup_want: Optional[Literal["product", "private", "answers", "notes", "agent", "trying", "other"]] = None
 
     model_config = {"extra": "forbid"}
 
 
+class UserDataPatch(PlatformBillingDataPatch):
+    """Everything an admin caller may write into an account's ``data``: the billing fields, the sign-up
+    answer and the dashboard's record of its test webhooks."""
+
+    # What the person answered at sign-up: one fixed word, never free text.
+    signup_want: Optional[Literal["product", "private", "answers", "notes", "agent", "trying", "other"]] = None
+    # The last test webhooks the person sent from the dashboard, newest first; it lists them itself.
+    webhook_deliveries: Optional[List[Dict[str, Any]]] = Field(default=None, max_length=100)
+
+
 class UserAdminPatch(BaseModel):
     max_concurrent_bots: Optional[int] = Field(default=None, ge=0)
-    data: Optional[PlatformBillingDataPatch] = None
+    data: Optional[UserDataPatch] = None
 
     model_config = {"extra": "forbid"}
 

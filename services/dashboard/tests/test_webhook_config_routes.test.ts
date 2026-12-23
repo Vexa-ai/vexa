@@ -139,12 +139,29 @@ describe("PUT /api/webhooks/config", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
-        init?.method === "PUT" ? new Response("bad", { status: 422 }) : fakeGateway(input, init)
+        init?.method === "PUT" ? new Response("bad", { status: 500 }) : fakeGateway(input, init)
       )
     );
     const { PUT } = await import("@/app/api/webhooks/config/route");
     const res = await PUT(putRequest({ endpoint_url: "https://hooks.example.com/v" }));
     expect(res.status).toBe(502);
+  });
+
+  it.each([
+    [JSON.stringify({ detail: "webhook_url must use https" }), "webhook_url must use https"],
+    [JSON.stringify({ detail: [{ loc: ["body"] }] }), "The webhook settings were not accepted"],
+    ["bad", "The webhook settings were not accepted"],
+  ])("passes on why the settings were refused: %s", async (answer, said) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+        init?.method === "PUT" ? new Response(answer, { status: 422 }) : fakeGateway(input, init)
+      )
+    );
+    const { PUT } = await import("@/app/api/webhooks/config/route");
+    const res = await PUT(putRequest({ endpoint_url: "http://hooks.example.com/v" }));
+    expect(res.status).toBe(422);
+    expect((await res.json()).error).toBe(said);
   });
 
   it("is 401 without a session", async () => {

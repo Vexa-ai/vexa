@@ -30,24 +30,24 @@ async function logDelivery(
     if (!userRes.ok) return;
 
     const userData = await userRes.json();
-    const currentData = userData.data || {};
-    const deliveries: Array<Record<string, unknown>> = currentData.webhook_deliveries || [];
+    const deliveries: Array<Record<string, unknown>> = userData.data?.webhook_deliveries || [];
 
     // Prepend new delivery, keep last 100
     deliveries.unshift(delivery);
     if (deliveries.length > 100) deliveries.length = 100;
 
-    // Save back
-    await fetch(`${VEXA_ADMIN_API_URL}/admin/users/${userId}`, {
+    // Only this field: the patch merges, and refuses a field it does not know.
+    const saved = await fetch(`${VEXA_ADMIN_API_URL}/admin/users/${userId}`, {
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
         "X-Admin-API-Key": VEXA_ADMIN_API_KEY,
       },
       body: JSON.stringify({
-        data: { ...currentData, webhook_deliveries: deliveries },
+        data: { webhook_deliveries: deliveries },
       }),
     });
+    if (!saved.ok) console.error(`[webhooks] test delivery not stored: HTTP ${saved.status}`);
   } catch {}
 }
 

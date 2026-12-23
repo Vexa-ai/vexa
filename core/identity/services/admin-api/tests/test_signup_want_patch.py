@@ -14,3 +14,10 @@ def test_a_fixed_answer_is_kept_alone():
 def test_anything_else_is_refused(data):
     with pytest.raises(ValidationError):
         UserAdminPatch(data=data)
+
+
+def test_the_dashboards_test_deliveries_are_kept_and_bounded():
+    rows = [{"id": "t1", "event": "test", "status": "delivered"}]
+    assert UserAdminPatch(data={"webhook_deliveries": rows}).data.model_dump(exclude_unset=True) == {"webhook_deliveries": rows}
+    with pytest.raises(ValidationError):
+        UserAdminPatch(data={"webhook_deliveries": rows * 101})
