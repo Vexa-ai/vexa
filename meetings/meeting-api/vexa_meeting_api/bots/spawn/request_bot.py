@@ -17,7 +17,8 @@ from vexa_meeting_api.bots.spawn import admission_queue, admission_recheck, bot_
 from vexa_meeting_api.bots.spawn.errors import AuthSessionBusy, MaxBotsExceeded, StartsBusy
 from vexa_meeting_api.bots.spawn.ports import MeetingRepo
 from vexa_meeting_api.bots.spawn.steps import (
-    SpawnRequest, ask_authority, bot_invocation, bot_redis_url, bot_workload, choose_hot_launch,
+    SpawnRequest, ask_authority, bot_invocation, bot_redis_url, bot_workload, chat_the_bot_can_use,
+    choose_hot_launch,
     launch_workload, meeting_link, meeting_to_continue, refuse_busy_session, refuse_if_stopped,
     resolve_bot_account, run_facts, seat_cap, sign_in, started_response, take_seat, tear_down_if_stopped,
     transcription_backend, transcription_language,
@@ -46,6 +47,7 @@ async def request_bot(repo: MeetingRepo, runtime: RuntimeClient, *, authority: A
     ask = replace(ask, bot_name=ask.bot_name or identity.bot_name_from_context(context))
     language = await transcription_language(repo, context, asked_language, user_id=ask.user_id)
     signed_in = sign_in(ask)
+    ask = chat_the_bot_can_use(ask, signed_in)
     reused = await meeting_to_continue(repo, ask)
     await refuse_busy_session(repo, signed_in, reused, user_id=ask.user_id)
 

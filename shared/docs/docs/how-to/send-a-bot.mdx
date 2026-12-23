@@ -267,6 +267,8 @@ On Google Meet and Jitsi (the platforms whose bot can write in the meeting chat)
   `reason: chat_stop:<the word>`, on its status and its `meeting.completed` webhook, so your app can tell a
   stop from the room from one of your own.
 - The bot's own lines never count: the chat readers skip what the bot wrote.
+- On a server that runs signed-in bots on an image of their own (`VEXA_SIGNED_IN_BOT_PROFILE`), a request for a
+  signed-in bot that names either field is a `422`: that image cannot carry them out.
 - A malformed value is a `422`, and so is either field on a platform other than Google Meet and Jitsi. Leave both
   out and nothing changes.
 

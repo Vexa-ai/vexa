@@ -31,6 +31,17 @@ class AuthSessionNotConfigured(Exception):
     silently joins anonymous when the operator configured signed-in."""
 
 
+class ChatConsentRefused(Exception):
+    """``chat_notice`` or ``chat_stop_words`` for a bot whose signed-in image cannot carry them out — HTTP 422.
+
+    A caller must not believe the room was told. Raised before anything is written."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "chat_notice and chat_stop_words are not available for a bot that joins signed in on this server; "
+            "leave them out, or ask for a guest bot with bot_account \"none\" where the server allows one")
+
+
 class AuthSessionBusy(Exception):
     """A second concurrent authenticated spawn against the SAME stored session — HTTP 409.
 

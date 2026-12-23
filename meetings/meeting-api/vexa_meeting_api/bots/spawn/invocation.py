@@ -229,13 +229,23 @@ def build_invocation(
 SIGNED_IN_PROFILE_ENV = "VEXA_SIGNED_IN_BOT_PROFILE"
 
 
-def bot_profile(*, signed_in: bool, env: Optional[dict] = None) -> str:
+#: Meeting platforms the signed-in profile's image does not know: their bots run as ``meeting-bot`` always.
+NOT_ON_SIGNED_IN_PROFILE = frozenset({"telemost"})
+
+
+def bot_profile(*, signed_in: bool, platform: Optional[str] = None, env: Optional[dict] = None) -> str:
     """The runtime profile a bot runs as: ``meeting-bot``, or, for a bot signed in as a bot account (and
     a browser session), the profile ``VEXA_SIGNED_IN_BOT_PROFILE`` names (the runtime's
     ``meeting-bot-signed-in``, its own image). Unset: every bot is ``meeting-bot``, as before."""
     env = os.environ if env is None else env
     named = (env.get(SIGNED_IN_PROFILE_ENV) or "").strip()
-    return named if (signed_in and named) else "meeting-bot"
+    return named if (signed_in and named and platform not in NOT_ON_SIGNED_IN_PROFILE) else "meeting-bot"
+
+
+def on_signed_in_profile(platform: str, *, signed_in: bool) -> bool:
+    """Whether this bot runs as the signed-in profile, whose image may be older than this service and refuse
+    an invocation that carries a field it does not know."""
+    return platform not in PLATFORM_PROFILES and bot_profile(signed_in=signed_in, platform=platform) != "meeting-bot"
 
 
 #: Set to ``true``: a bot's workload spec names its platform as its ``resourceClass``, so the runtime sizes it by
@@ -305,7 +315,7 @@ def build_workload_spec(
     spec: dict[str, Any] = {
         "workloadId": workload_id,
         "profile": PLATFORM_PROFILES.get(invocation["platform"])
-        or bot_profile(signed_in=bool(invocation.get("authenticated"))),
+        or bot_profile(signed_in=bool(invocation.get("authenticated")), platform=invocation["platform"]),
         "env": env,
     }
     if callback_url:

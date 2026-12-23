@@ -1,11 +1,12 @@
 """Whether the bot joins signed in, and as whom: a bot account, the deployment's session, or a guest."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Optional
 
 from vexa_meeting_api.bots.spawn.auth_session import auth_session_config
-from vexa_meeting_api.bots.spawn.errors import AuthSessionBusy
+from vexa_meeting_api.bots.spawn.errors import AuthSessionBusy, ChatConsentRefused
+from vexa_meeting_api.bots.spawn.invocation import on_signed_in_profile
 from vexa_meeting_api.bots.spawn.ports import MeetingRepo
 from vexa_meeting_api.bots.spawn.steps.spawn_request import SpawnRequest
 from vexa_meeting_api.machinery.infra.logs import log_event
@@ -50,6 +51,28 @@ def sign_in(ask: SpawnRequest) -> SignIn:
         "s3_access_key": session.s3_access_key,
         "s3_secret_key": session.s3_secret_key,
     })
+
+
+def chat_the_bot_can_use(ask: SpawnRequest, signed_in: SignIn) -> SpawnRequest:
+    """The request without ``chat_notice`` and ``chat_stop_words`` when the bot runs as the signed-in profile,
+    whose image refuses both and would end at its start.
+
+    The caller who names them now is refused (``ChatConsentRefused``). A start with nobody waiting for the
+    answer (from the queue, a calendar or a respawn) goes on without them, with a warning in the log.
+    """
+    if ask.chat_notice is None and ask.chat_stop_words is None:
+        return ask
+    if not on_signed_in_profile(ask.platform, signed_in=signed_in.authenticated):
+        return ask
+    row = ask.admit_queued or ask.respawn_of
+    if row is None and not ask.for_plan:
+        raise ChatConsentRefused()
+    log_event(
+        "bot_spawn_chat_consent_dropped", audience="user", level="warning", span="bots.create",
+        user_id=ask.user_id, meeting_id=str(row["id"]) if row else None,
+        fields={"chat_notice": ask.chat_notice is not None, "chat_stop_words": ask.chat_stop_words is not None},
+    )
+    return replace(ask, chat_notice=None, chat_stop_words=None)
 
 
 async def refuse_busy_session(repo: MeetingRepo, signed_in: SignIn, reused: Optional[dict], *,
