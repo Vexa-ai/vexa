@@ -160,6 +160,13 @@
       "default": "(unset: no person's own OAuth app can be connected; the page shows no redirect URI)",
       "description": "the terminal's public origin, exactly `https://<host>` (no path). A person's own OAuth app (own_oauth.py) registers `<origin>/api/auth/callback/own` as its redirect; the core forwards that callback's state and code to POST /api/own/callback",
       "targets": ["compose", "helm"]
+    },
+    {
+      "key": "VEXA_CONNECTIONS_INTERNAL_GATEWAY",
+      "class": "defaulted",
+      "default": "(unset: a person's own service is reached at public addresses only)",
+      "description": "the one gateway inside this deployment that a person's own key may be sent to, as `http(s)://<name>[:<port>]` with nothing after it. A person's connection whose host is exactly that name is called there, GET only and with no redirect; the name must resolve to private addresses alone. Over plain http the key crosses the deployment's own network unencrypted",
+      "targets": ["compose", "helm"]
     }
   ],
   "capabilities": {

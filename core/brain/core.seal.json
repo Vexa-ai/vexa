@@ -848,7 +848,7 @@
   "deploy/seal/goldens.py": "16af8686fff9afdef02bcec28022e4f7e660331eb85d1ec33f09a62a2c704329",
   "deploy/seal/quality.json": "924a59c4d8214d28cba336ebdc1aedb884f395a93d3e12bbfeac302fae2b756c",
   "deploy/seal/red.json": "0991667eca96007237b2aa1b9f69945176bbd5fe4a3d1d23364f4993283b878c",
-  "deploy/seal/words.json": "d973f4c798c3852f85d1fa287cfa3d6e706e3a41df5e02fa145ab7bd870aca53",
+  "deploy/seal/words.json": "6ca302b003e8609c47658ba07ec4f39f8c40b4cf768005c46996f56a2e4842f2",
   "deploy/signin/README.md": "e2a2bcbecc45c873c133cb61dac08420a713412fefc97833e35d42fa0af6443a",
   "deploy/signin/google.json": "806819ce0c2cb9a2db9a101a9fc6722b3da89c6c5211c38911e74d76001cde9a",
   "deploy/sql/README.md": "758f3efab889bd50d65ec2a2563ccbd7d5b6267ad3633b5f85e4f82301e2c608",

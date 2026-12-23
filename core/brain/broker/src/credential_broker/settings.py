@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 
 from . import pq_sig
 from .config_preflight import ConfigError
+from .internal_gateway import InternalGateway, parse as parse_gateway
 from .store import address_allowed
 
 
@@ -48,6 +49,8 @@ class Settings:
     # broker.v1 Connections (connections.py): the id of the one Collection whose vouched Connection nodes the broker runs.
     # Unset: no Connection is read, and the request door serves Gmail's mailboxes only, as before.
     connections_collection: str = ""
+    # internal_gateway.py: the one address inside this deployment a person's own key may be sent to. None: public addresses only.
+    internal_gateway: Optional[InternalGateway] = None
 
 
 ALLOW_ENV = "VEXA_OAUTH_CLIENTS_FILE"
@@ -152,6 +155,13 @@ def load(env: Optional[Mapping[str, str]] = None) -> Settings:
     if settings.connections_collection and not re.fullmatch(
             r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", settings.connections_collection):
         problems.append("VEXA_CONNECTIONS_COLLECTION must be the Collection's node id (a lower-case uuid)")
+    inside = _env(env, "VEXA_CONNECTIONS_INTERNAL_GATEWAY")
+    if inside:
+        try:
+            settings = replace(settings, internal_gateway=parse_gateway(inside))
+        except ValueError:
+            problems.append("VEXA_CONNECTIONS_INTERNAL_GATEWAY must be http(s)://<name>[:<port>], with nothing after it, and the name of no "
+                            "address, localhost or metadata service")
     # the declaration whose hosts narrow a calendar change's links (link_hosts.py reads it; here only its shape stops a boot)
     which = _env(env, "VEXA_CONNECTIONS_LINK_HOSTS_DECLARATION")
     if which and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}/[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", which):

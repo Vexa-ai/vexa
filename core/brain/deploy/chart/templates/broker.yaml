@@ -14,6 +14,13 @@
 {{- $keys := required "broker.keysSecretName: the Secret with agent.key, human.key, sensors.key, gateway.pub" .Values.broker.keysSecretName }}
 {{- $store := required "broker.storeSecretName: the Secret with store.key" .Values.broker.storeSecretName }}
 {{- $origin := required "api.panelOrigin" .Values.api.panelOrigin }}
+{{- /* the internal gateway: its address, and the pods the broker may open a socket to for it. The namespace and labels are asked for
+       whether or not this chart's network policy is on, so turning the policy on later never cuts the gateway off */ -}}
+{{- $inside := .Values.broker.internalGateway | default dict }}
+{{- if $inside.url }}
+{{- if not (regexMatch "^https?://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$" (toString $inside.url)) }}{{ fail "broker.internalGateway.url: http(s)://<name>[:<port>], nothing after it (the broker refuses anything else at boot)" }}{{ end }}
+{{- if not (and $inside.namespace $inside.podLabels $inside.podPort) }}{{ fail "broker.internalGateway: url needs namespace, podLabels and podPort, the pods the broker may reach" }}{{ end }}
+{{- end }}
 {{- /* chart 0.2.14 · hook facts: the declaration is checked here as the broker checks it at boot (hook_facts.parse), so a bad
        value stops the render instead of a pod that refuses to boot */ -}}
 {{- $hf := .Values.broker.hookFacts | default dict }}
@@ -169,6 +176,10 @@ spec:
         {{- /* chart 0.2.21: the public origin a Connection hook sender (Google Calendar push) posts to; with it the broker makes Connection
              hooks and tells the brain an account was connected (connection_hooks.py); empty: no env line, no Connection hooks */}}
         - {name: VEXA_BROKER_HOOK_BASE, value: {{ . | quote }}}
+        {{- end }}
+        {{- if $inside.url }}
+        # the one gateway inside this deployment a person's own key may be sent to (internal_gateway.py)
+        - {name: VEXA_CONNECTIONS_INTERNAL_GATEWAY, value: {{ $inside.url | quote }}}
         {{- end }}
         # the ONE Google callback: brain-api receives it and forwards a connection consent here, signed
         - {name: VEXA_CONNECTIONS_PRODUCT_REDIRECT, value: {{ printf "%s/api/auth/callback/google" $origin | quote }}}
@@ -329,6 +340,11 @@ spec:
   # chart 0.2.33 · the end-to-end account's runner: the Kubernetes API (its Service address and the control plane's) on 443 and 6443
   - to: [{{- range $i, $c := $e2eApi }}{{ if $i }}, {{ end }}{ipBlock: {cidr: {{ $c | quote }}}}{{ end }}]
     ports: [{port: 443, protocol: TCP}, {port: 6443, protocol: TCP}]
+  {{- end }}
+  {{- if $inside.url }}
+  # the internal gateway: those pods on that port, nothing else inside
+  - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: {{ $inside.namespace | quote }}}}, podSelector: {matchLabels: {{ $inside.podLabels | toJson }}}}]
+    ports: [{port: {{ $inside.podPort | int }}, protocol: TCP}]
   {{- end }}
 {{- end }}
 {{- end }}

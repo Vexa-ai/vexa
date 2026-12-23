@@ -57,6 +57,10 @@ broker:
   keysSecretName: ""      # REQUIRED when on: the Secret with agent.key, human.key, sensors.key (64 hex each), gateway.pub
   storeSecretName: ""     # REQUIRED when on: the Secret with store.key alone (64 hex): the key the stored consents are encrypted with
   hookBase: ""            # chart 0.2.21 · VEXA_BROKER_HOOK_BASE: the public https origin Connection hooks are posted to (for example https://brain.vexa.ai); "" = none
+  # The one gateway inside this deployment that a person's own key may be sent to (VEXA_CONNECTIONS_INTERNAL_GATEWAY). url "" (default):
+  # none, a person's own service is reached at public addresses only. Set: http(s)://<name>[:<port>], and the pods behind it, which are
+  # the only ones the broker's network policy then opens: namespace, podLabels and podPort (the pod's own port, not the Service's).
+  internalGateway: {url: "", namespace: "", podLabels: {}, podPort: ""}
   storage: 10Gi           # its state volume (Linode block storage minimum is 10 GB)
   storageClass: ""
   resources: {requests: {cpu: 20m, memory: 96Mi}, limits: {cpu: 500m, memory: 256Mi}}

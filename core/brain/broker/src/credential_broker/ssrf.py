@@ -146,13 +146,17 @@ def is_blocked_ip(addr: Union[str, IPAddress]) -> bool:
     return ip in _IPV6_RESERVED_LOW and not carried
 
 
+def names_this_machine(hostname: str) -> bool:
+    """True for ``localhost`` (and ``*.localhost``) and the names of cloud metadata services."""
+    host = (hostname or "").strip().rstrip(".").lower()
+    return host in _BLOCKED_HOSTNAMES or host.endswith(".localhost")
+
+
 def is_blocked_hostname(hostname: str) -> bool:
     """True for a name that can only name this deployment: ``localhost`` (and ``*.localhost``), a
     cloud metadata name, or a single label."""
     host = (hostname or "").strip().rstrip(".").lower()
-    if not host:
-        return True
-    if host in _BLOCKED_HOSTNAMES or host.endswith(".localhost"):
+    if not host or names_this_machine(host):
         return True
     return "." not in host and literal_address(host) is None
 

@@ -165,13 +165,13 @@
    "url": 3
   },
   "broker/src/credential_broker/config.v1.json": {
-   "address": 1,
+   "address": 3,
    "ask": 1,
    "broker": 20,
    "calendar": 8,
    "changes": 3,
    "connect": 3,
-   "description": 25,
+   "description": 26,
    "gmail": 3,
    "google": 11,
    "hold": 9,
@@ -518,6 +518,13 @@
    "transcript": 2,
    "url": 19
   },
+  "broker/src/credential_broker/internal_gateway.py": {
+   "address": 15,
+   "hold": 1,
+   "never": 3,
+   "part": 9,
+   "url": 5
+  },
   "broker/src/credential_broker/link_hosts.py": {
    "address": 2,
    "ask": 1,
@@ -608,7 +615,7 @@
    "account": 1,
    "address": 4,
    "ask": 4,
-   "broker": 17,
+   "broker": 18,
    "budget": 20,
    "cal": 1,
    "changes": 4,
@@ -639,7 +646,7 @@
    "takes": 1,
    "test": 1,
    "token": 12,
-   "url": 24,
+   "url": 28,
    "who": 20
   },
   "broker/src/credential_broker/own_oauth.py": {
@@ -894,7 +901,7 @@
    "never": 2
   },
   "broker/src/credential_broker/settings.py": {
-   "address": 3,
+   "address": 6,
    "broker": 5,
    "calendar": 1,
    "connect": 1,

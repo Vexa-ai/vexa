@@ -72,6 +72,14 @@ the architecture rules this service meets and the deny tests that prove each pro
 [`docs/docs/connections.mdx`](../../../../docs/docs/connections.mdx) under "How it works" and
 "Why it complies".
 
+## A gateway inside the deployment
+
+A person's own service is reached at public addresses only. When the deployment's gateway has no public address, the operator
+names it in `VEXA_CONNECTIONS_INTERNAL_GATEWAY` (chart: `broker.internalGateway`), as `http(s)://<name>[:<port>]`. A connection
+whose host is exactly that name is then called there: GET only, no redirect, no proxy, pinned to an address that was checked, and
+only while the name resolves to private addresses alone. Loopback, link-local and metadata addresses stay refused, and every other
+host stays public. Over plain `http` the person's key crosses the deployment's own network unencrypted.
+
 ## Contracts
 
 **Owns:** [`core/agent/contracts/credential-broker.v1`](../../contracts/credential-broker.v1) — the
