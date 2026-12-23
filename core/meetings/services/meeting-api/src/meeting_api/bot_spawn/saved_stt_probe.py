@@ -21,7 +21,7 @@ import httpx
 
 from .. import config_preflight as cp
 from ..webhooks import ssrf
-from .env_flags import env_flag
+from ..env_flags import env_flag
 
 FAULT_KINDS = frozenset(cp.CONFIG_FAULT_KINDS) | {"internal_address"}
 FAULT_TTL_S = 60.0

@@ -32,7 +32,7 @@ import socket
 from datetime import datetime, timezone
 from typing import Optional
 
-from ..bot_spawn.env_flags import env_flag
+from ..env_flags import env_flag
 from . import segment_entry
 from .chat import chat_channel, chat_frame, is_chat
 from .ports import RedisBus, TranscriptStore

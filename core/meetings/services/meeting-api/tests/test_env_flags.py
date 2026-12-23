@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import pytest
 
-from meeting_api.bot_spawn.env_flags import env_flag
+from meeting_api.env_flags import env_flag
 
 
 class TestEmptyIsNotOptOut:

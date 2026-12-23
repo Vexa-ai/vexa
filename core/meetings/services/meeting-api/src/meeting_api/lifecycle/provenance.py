@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
-from ..bot_spawn.env_flags import env_flag
+from ..env_flags import env_flag
 
 
 LIFECYCLE_CONTRACT_VERSION = "2026-07-28"

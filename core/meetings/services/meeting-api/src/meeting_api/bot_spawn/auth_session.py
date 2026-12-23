@@ -21,7 +21,7 @@ import os
 from dataclasses import dataclass
 from typing import Mapping, Optional
 
-from .env_flags import env_flag
+from ..env_flags import env_flag
 from .ports import AuthSessionNotConfigured
 
 #: The storage root pairs a deployment may define: the bundled storage's (``MINIO_*``) and an

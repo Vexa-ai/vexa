@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Dict, List, Optional
 
-from ..bot_spawn.env_flags import env_flag
+from ..env_flags import env_flag
 from ..runtime_fault import safe_text
 
 

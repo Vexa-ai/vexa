@@ -174,7 +174,7 @@ def _production_transcribe_gate() -> Optional[str]:
     refused nothing — the empty value both disabled transcription AND disarmed the alarm meant to
     catch it. That double failure is why the v0.12.5 witness saw silence with no error."""
     from ..config_preflight import CONFIGURED, capability_state, missing_capability_keys
-    from .env_flags import env_flag
+    from ..env_flags import env_flag
 
     if not env_flag("TRANSCRIBE_ENABLED", True):
         return None
