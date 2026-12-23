@@ -19,18 +19,19 @@ console.error = () => { /* the refusals log */ };
 
 const ACTS: Record<string, Act> = {
   speak: { action: 'speak', text: 'hello' }, speak_stop: { action: 'speak_stop' },
-  speak_audio: { action: 'speak_audio' }, chat_send: { action: 'chat_send', text: 'hello' },
+  speak_audio: { action: 'speak_audio', audioBase64: 'AAAA' }, chat_send: { action: 'chat_send', text: 'hello' },
   chat_read: { action: 'chat_read' }, screen_show: { action: 'screen_show', text: 'x' },
   screen_stop: { action: 'screen_stop' }, avatar_set: { action: 'avatar_set', url: 'https://example.test/a.png' },
   avatar_reset: { action: 'avatar_reset' }, reconfigure: { action: 'reconfigure', language: 'en' },
 };
-const NEVER = ['speak_audio', 'chat_read', 'screen_show', 'screen_stop', 'avatar_set', 'avatar_reset'];
+const NEVER = ['chat_read', 'screen_show', 'screen_stop', 'avatar_set', 'avatar_reset'];
 const REFUSED: Record<Platform | 'backend', string[]> = {
   google_meet: NEVER, jitsi: NEVER,
   zoom: [...NEVER, 'chat_send'], teams: [...NEVER, 'chat_send'],
-  backend: [...NEVER, 'speak', 'chat_send'],
-  voice_note: [...NEVER, 'speak', 'chat_send', 'reconfigure'],
-  vexa_call: [...NEVER, 'speak', 'chat_send', 'reconfigure'],
+  telemost: [...NEVER, 'chat_send'], nextcloud_talk: [...NEVER, 'chat_send'],
+  backend: [...NEVER, 'speak', 'speak_audio', 'chat_send'],
+  voice_note: [...NEVER, 'speak', 'speak_audio', 'chat_send', 'reconfigure'],
+  vexa_call: [...NEVER, 'speak', 'speak_audio', 'chat_send', 'reconfigure'],
 };
 
 function bot(platform: string) {
@@ -44,7 +45,7 @@ function bot(platform: string) {
     ? { async send() { done.push('chat_send'); return { sent: true as const, via: 'test' }; } } : real;
   const controllers = platform === 'backend' ? pagelessControllers(platform, to)
     : ['voice_note', 'vexa_call'].includes(platform) ? pagelessControllers(platform, to, ['reconfigure'])
-      : { speak: { async speak() { done.push('speak'); }, async stop() { done.push('speak_stop'); } }, chat, ...to };
+      : { speak: { async speak() { done.push('speak'); }, async speakAudio() { done.push('speak_audio'); }, async stop() { done.push('speak_stop'); } }, chat, ...to };
   return { dispatch: createActDispatch(controllers), done, answered, reported };
 }
 
@@ -56,7 +57,7 @@ for (const [platform, refused] of Object.entries(REFUSED)) {
     await b.dispatch(ACTS[action]!);
     const want = refused.includes(action) ? [`${action}:not_supported`] : [];
     // speak_stop where nothing can play is already done; reconfigure is the language handler's.
-    const performed = want.length ? 0 : ['speak', 'chat_send'].includes(action) ? 1 : b.done.length;
+    const performed = want.length ? 0 : ['speak', 'speak_audio', 'chat_send'].includes(action) ? 1 : b.done.length;
     check(`${platform}: ${action} is ${want.length ? 'answered not_supported, once' : 'carried out, not refused'}`,
       b.answered.join() === want.join() && b.done.length === performed, JSON.stringify({ done: b.done, answered: b.answered }));
   }

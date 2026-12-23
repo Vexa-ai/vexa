@@ -13,7 +13,9 @@ any step before active may end in failed
 |---|---|
 | `ports.ts` | The ports: what the state machine needs from outside. |
 | `orchestrator.ts` | The state machine. |
-| `act-dispatch.ts` | Sends each command received in the meeting to the part that performs it. |
+| `act-dispatch.ts` | Sends each command received in the meeting to the part that performs it, and answers the ones the bot cannot do. |
+| `chat-consent.ts` | Posts a notice in the chat on admission and leaves on a stop word, when the caller asked for them. |
+| `retained-context.ts` | Who was seen in the meeting and when they spoke, for the last lifecycle event. |
 | `signals.ts` | SIGTERM, SIGINT and SIGHUP: leave the meeting first, exit second. |
 | `aloneness/` | When the bot is alone in the meeting. |
 | `call/` | A Vexa call in place of a meeting page. |

@@ -1,0 +1,16 @@
+{
+ "title": "a stream that broke off after a draft",
+ "schema": "inference.schema.json#/$defs/stream",
+ "verdict": "accept",
+ "value": {
+  "drafts": [
+   {
+    "draft": "Hello"
+   }
+  ],
+  "last": {
+   "status": "failed",
+   "reason": "bad_model_response"
+  }
+ }
+}

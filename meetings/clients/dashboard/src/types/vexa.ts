@@ -1,6 +1,6 @@
 // Vexa API Types
 
-export type Platform = "google_meet" | "teams" | "zoom" | "jitsi" | "browser_session";
+export type Platform = "google_meet" | "teams" | "zoom" | "jitsi" | "nextcloud_talk" | "telemost" | "browser_session";
 
 export type MeetingStatus =
   | "idle"
@@ -308,6 +308,23 @@ export const PLATFORM_CONFIG = {
     pattern: /^.+$/,
     placeholder: "meeting-room",
   },
+  nextcloud_talk: {
+    name: "Nextcloud Talk",
+    color: "bg-blue-500",
+    textColor: "text-blue-600",
+    bgColor: "bg-blue-50",
+    icon: "video",
+    placeholder: "abc123xy",
+  },
+  telemost: {
+    name: "Yandex Telemost",
+    color: "bg-blue-500",
+    textColor: "text-blue-600",
+    bgColor: "bg-blue-50",
+    icon: "video",
+    pattern: /^\d{1,32}$/,
+    placeholder: "12345678901234",
+  },
   browser_session: {
     name: "Browser",
     color: "bg-gray-500",
@@ -509,7 +526,7 @@ export interface RecordingMediaFile {
   type: MediaFileType;
   format: string; // wav, webm, opus, mp3, etc.
   storage_path: string;
-  storage_backend: "minio" | "s3" | "local";
+  storage_backend: "minio" | "s3" | "local" | "azure" | "gcs";
   file_size_bytes: number | null;
   duration_seconds: number | null;
   finalized_by?: string | null; // "recording_finalizer.master" when master

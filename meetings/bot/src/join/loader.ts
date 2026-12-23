@@ -21,6 +21,17 @@ export const REQUIRED_EXPORTS = [
   'stopZoomIncomingVideo', 'JOIN_API_VERSION', 'JOIN_BUNDLE_VERSION',
 ] as const;
 
+/** What a platform newer than those needs. A bundle signed before it is still good for every other
+ *  platform; for this one the image's own module joins. */
+const PLATFORM_EXPORTS: Record<string, readonly (keyof JoinModule)[]> = {
+  nextcloud_talk: ['leaveNextcloudTalkMeeting', 'startNextcloudTalkRemovalMonitor'],
+  telemost: ['leaveTelemostMeeting', 'startTelemostRemovalMonitor'],
+};
+
+export function joinModuleFor(platform: string, join: JoinModule): JoinModule {
+  return (PLATFORM_EXPORTS[platform] ?? []).every((k) => join[k] !== undefined) ? join : baked;
+}
+
 /** The directory node resolves the baked @vexa/join's own dependencies from. */
 function bakedPackageDir(): string {
   const req = createRequire(import.meta.url);

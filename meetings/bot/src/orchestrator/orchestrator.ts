@@ -61,6 +61,9 @@ export interface OrchestratorDeps {
    *  additionalProperties:true, so this is additive.
    *  Returns `undefined` when nothing degraded. MUST NOT throw. */
   degraded?: () => Record<string, unknown> | undefined;
+  /** Optional — who was in the meeting and when they were shown speaking (retained-context.ts).
+   *  Consulted once, when a TERMINAL event is built. A fault in it never changes the exit path. */
+  retainedContext?: () => Pick<LifecycleEvent, 'retained_context'> | undefined;
   /** The cluster node this pod runs on (VEXA_NODE_NAME). Rides every pre-active `join_evidence`, so
    *  the control plane can place a retry on another node. Empty/absent ⇒ not reported. */
   nodeName?: string;
@@ -249,6 +252,10 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps) {
     if (isTerminal(status) && deps.degraded) {
       try { degraded = deps.degraded(); } catch { degraded = undefined; }
     }
+    let retained: Pick<LifecycleEvent, 'retained_context'> | undefined;
+    if (isTerminal(status) && deps.retainedContext) {
+      try { retained = deps.retainedContext(); } catch { retained = undefined; }
+    }
     await deps.lifecycle.emit(redactEvent({
       ...base,
       status,
@@ -256,6 +263,7 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps) {
       ...extra,
       ...(degraded ?? {}),
       ...(status === 'failed' ? failureLogs() : {}),
+      ...(retained ?? {}),
     }));
   };
 
@@ -276,6 +284,9 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps) {
 
   // The end signal: a `leave` act, host removal, or a timeout all resolve the active phase.
   let signalEnd: ((r: CompletionReason) => void) | null = null;
+  // The reason TEXT a caller of stop() gave (today: a chat stop's `chat_stop:<word>`), carried onto the
+  // completed event beside the sealed completion_reason — the liberal reason-text path, no seal bump.
+  let endReasonText: string | undefined;
   const ended = new Promise<CompletionReason>((res) => { signalEnd = res; });
   // Set by crash(): what ended the active phase as a failure.
   let crashText: string | undefined;
@@ -496,7 +507,7 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps) {
 
     console.error(`[bot] orchestrator: emitting completed (reason=${reason}, from=${cur})`);
     try {
-      await emit('completed', { completion_reason: reason, exit_code: 0 });
+      await emit('completed', { completion_reason: reason, exit_code: 0, ...(endReasonText ? { reason: endReasonText } : {}) });
       console.error('[bot] orchestrator: completed emitted + flushed');
     } catch (e) {
       console.error(`[bot] orchestrator: completed emit THREW: ${String(e)}`);
@@ -510,7 +521,8 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps) {
    *  completed). If it is still PRE-ACTIVE (`joining`/`awaiting_admission`, blocked in the lobby),
    *  it instead aborts the join so `run()` WITHDRAWS the waiting-room request rather than being
    *  SIGKILLed into a lobby orphan (Bug 2). After the run ended both are no-ops (resolvers fired). */
-  function stop(reason: CompletionReason = 'stopped'): void {
+  function stop(reason: CompletionReason = 'stopped', reasonText?: string): void {
+    if (reasonText && endReasonText === undefined) endReasonText = reasonText;
     if (cur === 'active') {
       signalEnd?.(reason);
     } else {

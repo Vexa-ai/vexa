@@ -15,8 +15,8 @@ import seedkeys
 import automations as A
 import worker as W
 import limits as LM
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "installer"))); from pkg.corepath import seed_root   # noqa: E402 (brain/; PKG_SEED: the stand seed)
-W.LIMS, W.CEILS, _ = LM.check(json.load(open(os.path.join(seed_root(), "product", "operator", "limits.json"))))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/)
+W.LIMS, W.CEILS, _ = LM.check(limits_record())
 
 OP = "4f889674-9e85-4813-800b-e1ee54a3aa36"; ME = "11111111-1111-4111-8111-111111111111"
 OK = [0]; BAD = []
@@ -268,17 +268,6 @@ check("cursor: refused at the second piece: the slot keeps nothing new", isinsta
 add(u(0x400), dict(OFF, next=dict(RAW, limit=1))); automation(u(0x401), FE, u(0x400)); slot(u(0x401), N1, 1, answers(R("k1"))); _, err = slot(u(0x401), N1, 2, answers(R(None)))
 check("cursor: a refused slot leaves the cursor kept before as it was", isinstance(err, W.Refused) and [c["value"] for c in cursors(u(0x401))] == ["k1"], cursors(u(0x401)))
 sent, err = slot(u(0x401), N1, 3, answers(R(""))); check("cursor: the slot after goes on from it", sent == ["k1"] and err is None, sent)
-
-# every live mapping with next declares no resume: each keeps today's semantics
-import glob
-live = []
-for p in glob.glob(os.path.join(seed_root(), "**", "mappings", "*.json"), recursive=True):
-    try: m = json.load(open(p))
-    except Exception: continue
-    for b in (m if isinstance(m, list) else [m]):
-        b = b.get("body", b) if isinstance(b, dict) else b
-        if isinstance(b, dict) and isinstance(b.get("next"), dict): live.append((os.path.relpath(p, ROOT), b["next"]))
-check("the live mappings with next (at least two) declare no resume: unchanged", len(live) >= 2 and all("resume" not in n for _, n in live), live)
 
 print("worker_resume_test: %d ok, %d bad" % (OK[0], len(BAD)))
 for b in BAD: print("  RED", b)

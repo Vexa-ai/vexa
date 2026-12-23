@@ -1,0 +1,12 @@
+{
+ "title": "failed without when to try again",
+ "schema": "inference.schema.json#/$defs/response",
+ "verdict": "refuse",
+ "value": {
+  "http": 503,
+  "body": {
+   "status": "failed",
+   "reason": "too_many"
+  }
+ }
+}

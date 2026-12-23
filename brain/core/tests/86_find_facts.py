@@ -9,10 +9,10 @@ declaration folds its items per a field. Through the door's own code (reads.find
    and a find with a facts where over all 3,000 answers in its time (printed).
 5. inbox per: items fold into one line per distinct value of the field, newest item first, with its count; more when lines pass
    lim; b2_decl_bad takes per as a record field path and refuses record.facts, a non-string and a bad path."""
-import importlib.util, json, os, time, types, uuid
+import importlib.util, json, os, sys, time, types, uuid
 from lib import *
 
-AUTO = os.path.join(REPO, "core", "api", "automations.py")
+AUTO = os.path.join(REPO, "core", "api", "automations.py"); sys.path.insert(0, os.path.dirname(AUTO))   # it imports its own parts
 spec = importlib.util.spec_from_file_location("automations", AUTO); A = importlib.util.module_from_spec(spec); spec.loader.exec_module(A)
 spec = importlib.util.spec_from_file_location("reads", os.path.join(REPO, "core", "api", "reads.py")); R = importlib.util.module_from_spec(spec); spec.loader.exec_module(R)
 spec = importlib.util.spec_from_file_location("inbox", os.path.join(REPO, "core", "api", "inbox.py")); I = importlib.util.module_from_spec(spec); spec.loader.exec_module(I)

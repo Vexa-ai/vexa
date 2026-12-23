@@ -340,7 +340,7 @@ class OwnKeys:
         self._lock = threading.RLock()                  # the index: one broker process writes it
         self._busy: dict[str, int] = {}
         self._hits: dict[str, deque] = {}
-        self._listener_status = {}
+        self._listener_status: dict = {}
         self._tries: dict[str, list] = {}
         from .own_oauth import OwnOAuth  # noqa: PLC0415 — the OAuth kind, on this store, index and way out
         self.oauth = OwnOAuth(self)

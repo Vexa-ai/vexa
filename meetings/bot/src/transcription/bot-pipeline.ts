@@ -39,7 +39,7 @@ import {
   type TurnSourceObservation,
 } from '@vexa/mixed-pipeline';
 import { TranscriptionClient, confidenceFilterFromEnv, type SttPressure, type TranscriptionResult } from '@vexa/transcribe-whisper';
-import { isMixedLanePlatform, isPerTrackLanePlatform, hintCutsTurnsFor, languageRecheckMsFromEnv, reconfirmSecFromEnv, sttBiasFromEnv, sttTimeoutMsFromEnv, type Invocation, type Platform } from '../config/config.js';
+import { isMixedLanePlatform, isPerTrackLanePlatform, hintCutsTurnsFor, languageRecheckMsFromEnv, mixedTurnSourceFor, reconfirmSecFromEnv, sttBiasFromEnv, sttTimeoutMsFromEnv, type Invocation, type Platform } from '../config/config.js';
 import type { TranscriptSegment } from '../config/contracts.js';
 import { hotLaunch } from '../hot/env.js';
 import type { Pipeline, TranscriptSink } from '../orchestrator/ports.js';
@@ -422,6 +422,7 @@ function createMixedBotPipeline(
   selfName?: string,
   stopBudgetMs: number = STOP_TRANSCRIBE_BUDGET_MS,
   hintCutsTurns = false,
+  turnSource: 'auto' | 'pyannote' = 'auto',
 ): BotPipeline {
   let transcriber: MixedTranscriber | null = null;
   let creating: Promise<MixedTranscriber> | null = null;
@@ -475,12 +476,11 @@ function createMixedBotPipeline(
         // C1 hop 4: the binder's instantaneous verdict per hint — a hint with no
         // overlapping turn increments `missed` (loudly, on the periodic counter line).
         onHintOutcome: (o) => { if (o.outcome === 'matched') hintCounters.matched++; else hintCounters.missed++; },
-        // ARM THE TRANSPORT SPINE. 'auto', never 'csrc': a client that does not mix server-side
-        // emits no contributing sources at all, and a spine with nothing to say would produce an
-        // empty transcript rather than a degraded one. So pyannote carries the meeting until the
-        // transport speaks, the transport takes over when it does, and it hands back — mid-meeting,
-        // on the same ring — if it goes silent under continuing speech.
-        turnSource: 'auto',
+        // THE TRANSPORT SPINE, per platform (mixedTurnSourceFor). 'auto', never 'csrc': pyannote
+        // carries the meeting until the transport speaks, the transport takes over when it does, and
+        // it hands back — mid-meeting, on the same ring — if it goes silent under continuing speech.
+        // A platform that does not mix server-side stays on 'pyannote'.
+        turnSource,
         // The platform's start-hints cut turns where the hint is the server's voice verdict
         // (hintCutsTurnsFor) — the pyannote spine alone leaves a no-pause takeover in the previous
         // speaker's turn.
@@ -615,13 +615,13 @@ export function createBotPipeline(
       () => pinnedLanguage(languageControl.get()),
     );
   }
-  // Zoom rides the per-channel (gmeet) lane per-track; only Jitsi remains on the legacy mixed
+  // Zoom rides the per-channel (gmeet) lane per-track; Jitsi and Telemost remain on the legacy mixed
   // segmenter (Teams returned above via its CSRC/GMeet lane).
   if (isMixedLanePlatform(inv.platform) && !isPerTrackLanePlatform(inv.platform)) {
     return createMixedBotPipeline(
       transcribe, sink, hintKindForPlatform(inv.platform),
       () => pinnedLanguage(languageControl.get()), opts.onError, opts.createMixedTranscriber, opts.onObservation,
-      inv.botName, stopBudgetMs, hintCutsTurnsFor(inv.platform),
+      inv.botName, stopBudgetMs, hintCutsTurnsFor(inv.platform), mixedTurnSourceFor(inv.platform),
     );
   }
   return createGmeetBotPipeline(

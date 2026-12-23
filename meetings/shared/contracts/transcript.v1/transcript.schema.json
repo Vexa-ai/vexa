@@ -97,7 +97,7 @@
         "meeting_id": { "type": ["integer", "string"] },
         "action": {
           "enum": ["speak_audio", "chat_read", "screen_show", "screen_stop", "avatar_set", "avatar_reset", "speak", "chat_send", "reconfigure"],
-          "description": "The command's name in acts.v1. No bot carries out the first six; the last three are answered only where the bot has no voice, no chat or no transcription language to change."
+          "description": "The command's name in acts.v1. No bot carries out chat_read, the screen and the avatar commands; the others are answered only where the bot has no voice, no chat or no transcription language to change."
         },
         "outcome": { "enum": ["not_supported"] }
       }

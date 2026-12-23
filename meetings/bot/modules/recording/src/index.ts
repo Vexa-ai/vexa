@@ -17,6 +17,8 @@ export * from "./acquire/audio-pipeline";          // UnifiedRecordingPipeline, 
 export { RecordingService } from "./deliver/recording-service";
 export type { RecordingContinuity } from "./deliver/recording-service";
 export { VideoRecordingService } from "./deliver/video-recording";
+export { RecordingCaptureService, captureArgs, videoEncoderArgs } from "./acquire/recording-capture";
+export type { RecordingCaptureOptions } from "./acquire/recording-capture";
 export { setLoggers } from "./log";
 export { buildRecordingMaster } from "./recording-codec";   // recording.v1 master codec; Python twin = meeting-api/recording_codec.py
 // recording.v1 FINALIZE LIFECYCLE (accumulate-by-seq → drop empty final → build on is_final OR close).

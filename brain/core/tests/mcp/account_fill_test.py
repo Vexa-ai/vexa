@@ -54,7 +54,7 @@ class FakeServer:
     def tx(me): return Cursor()
 
     @classmethod
-    def write(cls, me, ops, pre=None, post=None):
+    def write(cls, me, ops, pre=None, post=None, *, account_folders=()):
         cls.written.append((me, ops))
         return [{"id": "new-1", "rev": 1}, {"ok": True}]
 

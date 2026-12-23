@@ -5,6 +5,7 @@
  * | Act | Goes to | Answered |
  * |---|---|---|
  * | `speak` | `speak.speak(text, voice, id)` | only where the bot has no voice (`cannot`): `not_supported` |
+ * | `speak_audio` | `speak.speakAudio(audioBase64, id)` | where the bot has no voice, or the audio is only a `url`: `not_supported` |
  * | `speak_stop` | `speak.stop()` | no |
  * | `chat_send` | `chat.send(text)` (not gated on the voice agent: a text act) | with an `id`: posted, or the reason it was not. Without one, only `not_supported`, on a platform with no chat sender |
  * | `reconfigure` | nothing here: the transcription language handles it | only where no lane reads the language (`cannot`): `not_supported` |
@@ -17,7 +18,11 @@ import type { ChatSendResult } from '../capture/bridge.js';
 import type { ActReport, ChatSendReport } from './ports.js';
 
 export interface ActControllers {
-  speak: { speak(text: string, voice?: string, id?: string): Promise<void>; stop(): Promise<void> };
+  speak: {
+    speak(text: string, voice?: string, id?: string): Promise<void>;
+    speakAudio(audioBase64: string, id?: string): Promise<void>;
+    stop(): Promise<void>;
+  };
   chat: { send(text: string): Promise<ChatSendResult> };
   /** Where a chat send that carried an `id` reports its outcome. */
   report?: (r: ChatSendReport) => Promise<void>;
@@ -29,7 +34,7 @@ export interface ActControllers {
 
 /** The acts acts.v1 allows and no bot carries out. */
 export const UNSUPPORTED_ACTS: ReadonlySet<ActAction> = new Set<ActAction>([
-  'speak_audio', 'chat_read', 'screen_show', 'screen_stop', 'avatar_set', 'avatar_reset',
+  'chat_read', 'screen_show', 'screen_stop', 'avatar_set', 'avatar_reset',
 ]);
 
 export function createActDispatch(c: ActControllers): (act: Act) => Promise<void> {
@@ -47,7 +52,10 @@ export function createActDispatch(c: ActControllers): (act: Act) => Promise<void
     if (UNSUPPORTED_ACTS.has(act.action) || c.cannot?.includes(act.action)) return notSupported(act.action);
     // The act's id is meeting-api's request_id: every log line about the utterance carries it.
     if (act.action === 'speak') await c.speak.speak(act.text, act.voice, act.id);
-    else if (act.action === 'speak_stop') await c.speak.stop();
+    else if (act.action === 'speak_audio') {
+      if (act.audioBase64) await c.speak.speakAudio(act.audioBase64, act.id);
+      else await notSupported('speak_audio');   // audio named by a link: the bot fetches none
+    } else if (act.action === 'speak_stop') await c.speak.stop();
     else if (act.action === 'chat_send') {
       const id = typeof act.id === 'string' && act.id ? act.id : undefined;
       if (typeof act.text !== 'string' || !act.text.trim()) {

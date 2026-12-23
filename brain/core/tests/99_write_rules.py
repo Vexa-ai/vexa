@@ -88,13 +88,15 @@ for who, k, op, s, d in cases:
     sql = ADD if op == "add" else END
     base, _ = again(who, sql, (s, d, k), None)
     rules(("open", k, op, "broken")); r3, n3 = again(who, sql, (s, d, k), "open"); ran += 1
+    _, shadow = again(who, "SELECT 1 WHERE core_write_rule_says(%s, %s, %s, %s) IS NULL", (k, s, d, op == "add"), "open")   # asked itself: no opinion, and it says why
     if r3 != base: diff.append(("broken", k, op, base, r3))
-    if base == "done" and n3 != ["write-rule class=open kind=%d op=%s error=20000" % (k, op)]: missed.append(("broken", k, op, n3))
+    if n3: loud.append(("broken", k, op, n3))                         # a holder that is no gate's is not read by link_rights (83-write-rule-roles.sql)
+    if _ != "done" or shadow != ["write-rule class=open kind=%d op=%s role=all error=20000" % (k, op)]: missed.append(("broken", k, op, _, shadow))
 broken(False); rules()
 bases = [again(who, ADD if op == "add" else END, (s, d, k), None)[0] for who, k, op, s, d in cases]
 C.add("2 every way ends the same as without a class (%d runs over %d cases)" % (ran, len(cases)), not diff, diff[:5])
 C.add("2 no notice without a rule, and none but the expected one with one", not loud, loud[:5])
-C.add("2 every contradicted or broken rule on a link let through is said", not missed, missed[:5])
+C.add("2 every contradicted rule on a link let through is said, and a broken rule, asked itself, says its error and gives no answer", not missed, missed[:5])
 C.add("2 the cases hold both answers, and both directions of disagreement were said", {"done", "42501"} <= set(bases) and seen_ok > 0 and seen_no > 0,
       ({b: bases.count(b) for b in set(bases)}, seen_ok, seen_no))
 C.add("2 no notice carries an id", not ids, ids[:3])

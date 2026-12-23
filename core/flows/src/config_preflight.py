@@ -221,6 +221,11 @@ def _multipart(fields: Mapping[str, str], filename: str, payload: bytes) -> tupl
     return f"multipart/form-data; boundary={boundary}", bytes(out)
 
 
+#: The client the probe says it is. An endpoint behind a bot filter can refuse urllib's default agent
+#: with a 403 of its own, before the token is read, and that would report a good token as rejected.
+PROBE_USER_AGENT = "vexa-config-preflight/1"
+
+
 def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
     """One authenticated request against the configured endpoint.
 
@@ -264,6 +269,7 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
         content_type, body = audio_probe_body(model or spec.get("payload_model") or "whisper-1")
     req = urllib.request.Request(url, data=None if expected else body,
                                  method="GET" if expected else (spec.get("method") or "POST"))
+    req.add_header("User-Agent", PROBE_USER_AGENT)
     if content_type:
         req.add_header("Content-Type", content_type)
         req.add_header(IDEMPOTENCY_HEADER, new_idempotency_key())
@@ -414,7 +420,7 @@ def capability_health(env: Optional[Mapping[str, str]] = None, force_probe: bool
     return rows
 
 
-def preflight(env: Optional[Mapping[str, str]] = None) -> dict:
+def preflight(env: Optional[Mapping[str, str]] = None, rows_of=None) -> dict:
     """Boot-time validation of the declaration against the environment.
 
     Raises :class:`ConfigError` naming EVERY missing required-explicit key (one actionable message,
@@ -422,6 +428,9 @@ def preflight(env: Optional[Mapping[str, str]] = None) -> dict:
     capability so a deploy's config completeness is visible in the boot log (a failed probe logs a
     WARNING but never blocks boot — capabilities gate endpoints, not the process).
     Returns ``{"service", "capabilities"}`` (the same row shape as :func:`capability_health`).
+
+    ``rows_of`` replaces :func:`capability_health` for a service whose /health reads its rows another
+    way, so the boot log and /health say the same.
     """
     env = os.environ if env is None else env
     decl = load_declaration()
@@ -448,7 +457,7 @@ def preflight(env: Optional[Mapping[str, str]] = None) -> dict:
             "The forbidden literals are declared per key in this service's config.v1 declaration "
             "(config.v1.json, gate:config-contract)."
         )
-    rows = capability_health(env, force_probe=True)
+    rows = (rows_of or capability_health)(env, force_probe=True)
     for name, row in sorted(rows.items()):
         if row["state"] == MISCONFIGURED:
             log.warning("config.v1 capability %s: MISCONFIGURED — %s", name,

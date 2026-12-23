@@ -35,6 +35,7 @@ export type {
   TeamsIndicatorFiredObservation,
   TeamsIndicatorSilentObservation,
   TeamsProducerObservation,
+  TeamsRosterScan,
 } from './speakers/watcher.js';
 export {
   TEAMS_PRODUCER_DOM_TRACE_SCHEMA,

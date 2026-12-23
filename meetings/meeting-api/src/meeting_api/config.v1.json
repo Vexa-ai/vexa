@@ -251,6 +251,15 @@
    ]
   },
   {
+   "key": "VEXA_NEXTCLOUD_HOSTS",
+   "class": "defaulted",
+   "default": "",
+   "description": "Comma-separated Nextcloud (with Talk) hostnames. A nextcloud_talk link (https://<host>/call/<token>) is recognized ONLY on these hosts, and POST /bots refuses a nextcloud_talk meeting_url on any other host \u2014 the bot signs in there with the deployment's Nextcloud account \u2014 unset \u21d2 nextcloud_talk is unusable",
+   "targets": [
+    "compose"
+   ]
+  },
+  {
    "key": "RECORDING_ENABLED",
    "class": "defaulted",
    "default": "true",
@@ -383,16 +392,58 @@
   {
    "key": "RECORDING_BUCKET",
    "class": "defaulted",
-   "default": "recordings",
-   "description": "recordings bucket for the standalone recordings composition (the unified app uses MINIO_BUCKET first)",
+   "default": "vexa",
+   "description": "recordings bucket when MINIO_BUCKET is unset",
    "targets": []
   },
   {
    "key": "STORAGE_BACKEND",
    "class": "defaulted",
    "default": "minio",
-   "description": "storage-backend label stamped into the recording's meeting.data JSONB; helm sets s3",
+   "description": "where recordings are stored, stamped on each recording: azure is Azure Blob Storage, gcs is Google Cloud Storage, minio and s3 are the S3-compatible store of the MINIO_*/S3_* keys; helm sets it from storage.backend",
    "targets": [
+    "compose",
+    "helm"
+   ]
+  },
+  {
+   "key": "AZURE_STORAGE_CONNECTION_STRING",
+   "class": "defaulted",
+   "default": "(unset)",
+   "secret": true,
+   "description": "with STORAGE_BACKEND=azure: the storage account's connection string; used before AZURE_STORAGE_ACCOUNT_URL. Boot refuses when azure is chosen and both are unset",
+   "targets": [
+    "compose",
+    "helm"
+   ]
+  },
+  {
+   "key": "AZURE_STORAGE_ACCOUNT_URL",
+   "class": "defaulted",
+   "default": "(unset)",
+   "description": "with STORAGE_BACKEND=azure: the account's blob endpoint (https://<account>.blob.core.windows.net), reached with the workload's own Azure identity instead of a stored key",
+   "targets": [
+    "compose",
+    "helm"
+   ]
+  },
+  {
+   "key": "AZURE_STORAGE_CONTAINER",
+   "class": "defaulted",
+   "default": "vexa",
+   "description": "with STORAGE_BACKEND=azure: the existing blob container recordings are written to",
+   "targets": [
+    "compose",
+    "helm"
+   ]
+  },
+  {
+   "key": "GCS_BUCKET",
+   "class": "defaulted",
+   "default": "(unset)",
+   "description": "with STORAGE_BACKEND=gcs: the existing Google Cloud Storage bucket recordings are written to, reached with Application Default Credentials. Boot refuses when gcs is chosen and it is unset",
+   "targets": [
+    "compose",
     "helm"
    ]
   },
@@ -1112,6 +1163,8 @@
   {"key": "VEXA_BOT_RESOURCES_BY_PLATFORM", "class": "defaulted", "default": "(unset: a bot's workload spec carries no resourceClass)", "targets": [], "description": "set to true: every bot's runtime.v1 WorkloadSpec names its platform as its resourceClass (bot_spawn/invocation.py build_workload_spec), so the runtime sizes it by platform where its RUNTIME_BOT_CPU_<PLATFORM>, RUNTIME_BOT_CPU_LIMIT_<PLATFORM> or RUNTIME_BOT_MEMORY_MB_<PLATFORM> is set. Turn it on only after the runtime knows the field: an older runtime refuses a spec that carries it."},
   {"key": "VEXA_TEST_ROOM_USER_ID", "class": "defaulted", "default": "(unset: no bot is a test-room bot)", "targets": [], "description": "the id of the one user whose bots are test-room bots: their runtime.v1 WorkloadSpec names test_room_<platform> as its resourceClass (bot_spawn/invocation.py resource_class), so the runtime sizes and places them by its test_room_* settings only. Independent of VEXA_BOT_RESOURCES_BY_PLATFORM, which decides every other bot's class. Set it only once the runtime knows resourceClass: an older runtime refuses a spec that carries it."},
   {"key": "VEXA_SIGNED_IN_BOT_PROFILE", "class": "defaulted", "default": "(unset: every bot runs as meeting-bot)", "targets": [], "description": "the runtime profile a bot signed in as a bot account, and a browser session, run as (bot_spawn/invocation.py bot_profile): set to the runtime's meeting-bot-signed-in so only those bots get the signed-in image (the runtime's SIGNED_IN_BROWSER_IMAGE) and every other bot keeps BROWSER_IMAGE. Unset: every bot is meeting-bot, as before."},
+  {"key": "DISCORD_USERS", "class": "defaulted", "default": "(unset: Discord is off, POST /bots answers 422)", "targets": ["compose"], "description": "who may send a bot into a Discord voice channel (bot_spawn/shared_login.py): user ids, comma-separated, or * for everybody. The bot joins with the deployment's one Discord login (the runtime's DISCORD_TOKEN), so each of these people can bring it into any voice channel of any server that login was added to."},
+  {"key": "NEXTCLOUD_TALK_USERS", "class": "defaulted", "default": "(unset: Nextcloud Talk is off, POST /bots answers 422)", "targets": ["compose"], "description": "who may send a bot into a Nextcloud Talk call (bot_spawn/shared_login.py): user ids, comma-separated, or * for everybody. The bot signs in as the deployment's one Nextcloud user (the runtime's NEXTCLOUD_BOT_USER), so each of these people can bring it into every room that user is a member of."},
   {"key": "VEXA_BOT_ACCOUNTS_SESSION_TIMEOUT_S", "class": "defaulted", "default": "900", "description": "how long a browser session (the sign-in workload a person signs a bot account in through) stays open before the reaper closes it and stops its workload", "targets": []},
   {"key": "VEXA_BOT_SIGNIN_EXTRA_HOSTS", "class": "defaulted", "default": "", "targets": ["compose", "helm", "lite"], "description": "hosts the bot-account sign-in browser may navigate to beside the platform's own sign-in hosts: a company identity provider the platform hands the sign-in to (a bank's ADFS for its Teams account). Comma-separated exact host names, https only; empty (default) = the platform's hosts only. An entry that is a wildcard (*.example.com), an IP literal, a single label, localhost or a metadata name refuses the boot; a host that resolves to an internal address (or not at all) is left out of the session and logged browser_session_extra_host_refused"},
   {"key": "VEXA_BOT_ACCOUNTS_CHECK_TIMEOUT_S", "class": "defaulted", "default": "180", "description": "how long a bot-account verify check may run before the reaper closes it and stops its workload", "targets": []},

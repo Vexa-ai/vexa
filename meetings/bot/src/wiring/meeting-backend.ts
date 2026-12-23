@@ -88,6 +88,7 @@ export function pagelessControllers(name: string, to: Pick<ActControllers, 'repo
   return {
     speak: {
       async speak() { /* never reached: `cannot` holds it */ },
+      async speakAudio() { /* never reached: `cannot` holds it */ },
       async stop() { /* nothing is ever playing */ },
     },
     chat: {
@@ -97,6 +98,6 @@ export function pagelessControllers(name: string, to: Pick<ActControllers, 'repo
       },
     },
     ...to,
-    cannot: ['speak', ...cannot],
+    cannot: ['speak', 'speak_audio', ...cannot],
   };
 }

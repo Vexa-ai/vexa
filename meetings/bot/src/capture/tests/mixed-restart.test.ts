@@ -91,6 +91,8 @@ const inv = { platform: 'jitsi', botName: 'Vexa Bot', connectionId: 'test' } as 
 const stop = await startCaptureBridge(page, inv, pipeline, telemetry as never);
 g.logBot = (m: string) => logs.push(m);
 await settle();
+/** Said when the mix destination is attached and again when capture starts over it. */
+const readyAtStart = ready;
 const stalls = () => observations.filter((o) => o.type === 'capture-stalled');
 const capturing = () => contexts.filter((c) => c.sampleRate === 16000 && !c.closed);
 
@@ -100,7 +102,7 @@ check('contexts that never start are noticed and replaced within 12 s', stalls()
 check('the stall is on the tape with the state of both contexts', stalls()[0]?.mixState === 'suspended' && stalls()[0]?.captureState === 'suspended' && stalls()[0]?.framesSeen === 0, JSON.stringify(stalls()[0]));
 check('the new chain needs no output device and hears the same streams', capturing().length === 2 && capturing().every((c) => c.deviceless) && capturing()[0].connected.join() === 'a,b', JSON.stringify(capturing()));
 check('frames reach the pipeline', frames > 0, String(frames));
-check('recovery is reported, and the silence window starts again only then', observations.some((o) => o.type === 'capture-recovered') && ready === 2, `ready=${ready}`);
+check('recovery is reported, and the silence window starts again only then', observations.some((o) => o.type === 'capture-recovered') && ready === readyAtStart + 1, `ready=${ready}`);
 
 const before = contexts.length;
 await run(60);
@@ -110,12 +112,12 @@ check('a running chain is left alone', contexts.length === before && stalls().le
 for (const c of capturing()) c.broken = true;
 element.error = { code: 3 }; element.paused = true; element.device = false;
 await run(14);
-check('a new chain over dead playback is not called recovered', stalls().length === 2 && ready === 2 && observations.filter((o) => o.type === 'capture-recovered').length === 1, `ready=${ready}`);
+check('a new chain over dead playback is not called recovered', stalls().length === 2 && ready === readyAtStart + 1 && observations.filter((o) => o.type === 'capture-recovered').length === 1, `ready=${ready}`);
 element.error = { code: 3 }; element.paused = true; element.device = true;
 await run(6);
 const heard = frames;
 await run(2);
-check('a chain that dies later is replaced too, and playback is started again', stalls().length === 2 && element.error === null && !element.paused && frames > heard && ready === 3, JSON.stringify({ stalls: stalls().length, heard, frames, ready }));
+check('a chain that dies later is replaced too, and playback is started again', stalls().length === 2 && element.error === null && !element.paused && frames > heard && ready === readyAtStart + 2, JSON.stringify({ stalls: stalls().length, heard, frames, ready }));
 
 streams.push(new FakeMediaStream('c'));
 await run(3);
