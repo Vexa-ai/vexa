@@ -45,6 +45,36 @@ import { check, mockPage, outcomeOf, finish } from "./admission-page";
     true,
   );
 
+  console.log('\n=== one time budget, and a lobby that was seen stays seen ===');
+  {
+    // A clock that moves only when the bot waits; the lobby text is on screen while lobbyAt(ms) says so.
+    const waitWith = async (lobbyAt: (ms: number) => boolean) => {
+      resetEscalation();
+      const visible: string[] = [];
+      const page = mockPage(visible);
+      const realNow = Date.now;
+      let now = 0;
+      const show = () => { visible.length = 0; if (lobbyAt(now)) visible.push('text=Asking to be let in'); };
+      show();
+      page.waitForTimeout = async (ms: number) => { now += ms; show(); };
+      Date.now = () => now;
+      try {
+        const err: any = await waitForGoogleMeetingAdmission(page, 600_000, {} as any).catch((e) => e);
+        return { outcome: err?.outcome, now };
+      } finally { Date.now = realNow; resetEscalation(); }
+    };
+    // Asking for a person's help adds 5 minutes, once, to any wait.
+    const LIMIT = 600_000 + 5 * 60_000 + 4_000;
+    const late = await waitWith((ms) => ms >= 400_000);
+    check('a lobby that shows up late waits only the time that is left', late.outcome === 'lobby_timeout' && late.now <= LIMIT, true, JSON.stringify(late));
+    const gone = await waitWith((ms) => ms < 890_000);
+    check('a lobby seen from the start and gone at the last look → lobby_timeout', gone.outcome === 'lobby_timeout', true, JSON.stringify(gone));
+    const flicker = await waitWith((ms) => ms >= 100_000 && ms < 890_000 && ms % 4_000 === 0);
+    check('a lobby that came late, flickers and is gone at the last look → lobby_timeout', flicker.outcome === 'lobby_timeout', true, JSON.stringify(flicker));
+    const never = await waitWith(() => false);
+    check('no lobby at any time → join_failure (control)', never.outcome === 'join_failure', true, JSON.stringify(never));
+  }
+
   console.log('\n=== the waiting room is reported: is the request for help over? ===');
   {
     const statesOf = async (visible: string[]) => {

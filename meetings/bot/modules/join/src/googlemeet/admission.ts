@@ -98,6 +98,7 @@ export async function waitForGoogleMeetingAdmission(
 
     // Check for waiting room indicators using visibility checks
     let stillInWaitingRoom = false;
+    let lobbySeen = false;
 
     const waitingRoomVisible = await checkForWaitingRoomIndicators(page);
 
@@ -111,18 +112,23 @@ export async function waitForGoogleMeetingAdmission(
       await reportWaitingRoom(page, botConfig);
 
       stillInWaitingRoom = true;
+      lobbySeen = true;
     }
     await answerMeetPrompt(page, botConfig);
 
     if (stillInWaitingRoom) {
       if (await waitInWaitingRoom(page, timeout, botConfig)) return true;
     } else {
+      const startedAt = Date.now();
       const seen = await pollForAdmissionOrWaitingRoom(page, timeout, botConfig);
       if (seen === "admitted") return true;
-      if (seen === "waiting" && await waitInLateWaitingRoom(page, timeout, botConfig)) return true;
+      if (seen === "waiting") {
+        lobbySeen = true;
+        if (await waitInLateWaitingRoom(page, timeout, startedAt, botConfig)) return true;
+      }
     }
 
-    return await finalVerdict(page, botConfig);
+    return await finalVerdict(page, botConfig, lobbySeen);
   } catch (error: any) {
     // Re-throw AdmissionError instances unchanged so callers can inspect outcome.
     if (error instanceof AdmissionError) throw error;
@@ -257,14 +263,15 @@ async function pollForAdmissionOrWaitingRoom(
   return "neither";
 }
 
-/** The waiting room that showed up during the poll: it gets a full `timeout` of its own. True when the bot is let in. */
+/** The waiting room that showed up during the poll: it gets what is left of `timeout`, counted from
+ *  `startedAt`, the start of that poll. True when the bot is let in. */
 async function waitInLateWaitingRoom(
   page: Page,
   timeout: number,
+  startedAt: number,
   botConfig: BotConfig
 ): Promise<boolean> {
-  const startTime = Date.now();
-  while (Date.now() - startTime < timeout + getEscalationExtensionMs()) {
+  while (Date.now() - startedAt < timeout + getEscalationExtensionMs()) {
     await throwIfGoogleJoinRefused(page, "late waiting-room polling");
     await throwIfGoogleAdmissionRejected(page, "late waiting-room polling");
     await throwIfGoogleKnockExpired(page, "late waiting-room polling");
@@ -275,15 +282,19 @@ async function waitInLateWaitingRoom(
       if (admissionFound) return true;
     }
     await answerMeetPrompt(page, botConfig);
-    const escalation = checkEscalation(Date.now() - startTime, timeout, 0);
+    const escalation = checkEscalation(Date.now() - startedAt, timeout, 0);
     if (escalation) await triggerEscalation(botConfig, escalation.reason);
     await page.waitForTimeout(POLL_MS);
   }
   return false;
 }
 
-/** The time ran out: one last read of the page decides between admitted, turned away, still waiting and never there. */
-async function finalVerdict(page: Page, botConfig: BotConfig): Promise<boolean> {
+/**
+ * The time ran out: one last read of the page decides between admitted, turned away, still waiting and
+ * never there. A lobby seen earlier (`lobbySeen`) and missing at this last look is still a request
+ * nobody answered: Meet's lobby text comes and goes while the bot waits.
+ */
+async function finalVerdict(page: Page, botConfig: BotConfig, lobbySeen: boolean): Promise<boolean> {
   // Final check after waiting/polling
   log("Performing final admission check after waiting/polling window...");
   const finalAdmissionFound = await checkForGoogleAdmissionIndicators(page, botConfig.acceptRecordingNotice);
@@ -306,6 +317,9 @@ async function finalVerdict(page: Page, botConfig: BotConfig): Promise<boolean> 
   await throwIfRecordingNoticeUnanswered(page);
   if (lobbyStillVisible) {
     throw new AdmissionError("lobby_timeout", "Bot is still in the Google Meet waiting room after timeout — host did not admit");
+  }
+  if (lobbySeen) {
+    throw new AdmissionError("lobby_timeout", "Bot asked to join the Google Meet meeting and was in its waiting room, and nobody admitted it before the timeout");
   }
   throw new AdmissionError("join_failure", "Bot failed to join the Google Meet meeting — no meeting indicators found within timeout");
 }
