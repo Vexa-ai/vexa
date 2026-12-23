@@ -1,5 +1,10 @@
 import { redirect } from "next/navigation";
+import { homeTarget } from "@/lib/home-target";
 
-export default function HomePage() {
-  redirect("/meetings");
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  redirect(homeTarget((await searchParams).meeting));
 }
