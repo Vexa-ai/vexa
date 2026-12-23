@@ -46,7 +46,7 @@ import { uploadSignalTapes } from './signal-upload.js';
 import { uploadJoinFailureScreenshot } from './join-screenshot.js';
 import { describeGaps, mergeDegraded, transcriptGapsReport } from './transcript-gaps.js';
 import { createSttFaultReporter } from './stt-faults.js';
-import { failureLogsEnabled, startBotLogRing } from './log-ring.js';
+import { failureLogsEnabled, launchSecrets, startBotLogRing } from './log-ring.js';
 import { withNavigationRefusal } from './meeting-navigation.js';
 import { launchBrowser, startCaptureBridge, startRecording, restartMixedCapture, createSpeakController, createChatSender, type BrowserSession } from './capture-bridge.js';
 import { createActDispatch } from './act-dispatch.js';
@@ -189,7 +189,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
   // The bot's own commentary, kept in memory so a FAILED terminal can carry it out. Started before
   // the transports and the browser, because the lines that explain a failed join come first.
   const logRing = failureLogsEnabled(env)
-    ? startBotLogRing({ secrets: [inv.passcode, inv.token, inv.transcriptionServiceToken, inv.s3AccessKey, inv.s3SecretKey] })
+    ? startBotLogRing({ secrets: launchSecrets(inv) })
     : undefined;
 
   // lifecycle.v1: HTTP POST to meeting-api when a callback URL is configured; console-only for

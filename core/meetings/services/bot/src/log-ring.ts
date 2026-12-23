@@ -15,6 +15,7 @@
  * A log tap must never break the bot: every write is swallowed, and `tail()` cannot throw.
  */
 import { redactUrlsIn } from '@vexa/join/url-redaction';
+import type { Invocation } from './config.js';
 
 /** Is the failure log on for this bot? */
 export function failureLogsEnabled(env: NodeJS.ProcessEnv): boolean {
@@ -33,6 +34,33 @@ export interface BotLogRing {
   truncated(): boolean;
   /** Restore the console methods this ring replaced. Idempotent. */
   stop(): void;
+}
+
+/** Every credential a launch carries. The Redis password counts by itself too: a client's error can quote
+ *  it without the URL around it. */
+export function launchSecrets(inv: Partial<Invocation>): (string | undefined)[] {
+  let redisPassword: string | undefined;
+  try { redisPassword = decodeURIComponent(new URL(inv.redisUrl ?? '').password); } catch { /* not a URL */ }
+  return [inv.passcode, inv.token, inv.call?.token, inv.transcriptionServiceToken,
+    inv.s3AccessKey, inv.s3SecretKey, inv.redisUrl, redisPassword];
+}
+
+/** The ways one secret can stand in a line: as it is, URL-encoded (either hex case, or a form's `+` for a
+ *  space), and escaped inside JSON. */
+function spellings(secret: string): string[] {
+  const encoded = encodeURIComponent(secret);
+  return [secret, encoded, encoded.replace(/%[0-9A-F]{2}/g, (hex) => hex.toLowerCase()),
+    new URLSearchParams({ s: secret }).toString().slice(2), JSON.stringify(secret).slice(1, -1)];
+}
+
+/** `user:password@` of a URL of any scheme; redactUrlsIn reads http(s) only. */
+const URL_CREDENTIALS = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/?#"'<>]*@/gi;
+
+/** An Error's own fields are not enumerable, so JSON alone would keep `{}`. */
+function errorText(e: Error): string {
+  const head = `${e.name}: ${e.message}`;
+  if (!e.stack) return head;
+  return e.stack.startsWith(head) ? e.stack : `${head}\n${e.stack}`;
 }
 
 const METHODS = ['log', 'info', 'warn', 'error', 'debug'] as const;
@@ -60,9 +88,12 @@ export function startBotLogRing(
 
   const sizeOf = (line: string): number => Buffer.byteLength(line, 'utf8') + 1; // +1: implicit newline
 
-  const secrets = (opts.secrets ?? []).filter((x): x is string => typeof x === 'string' && x.length >= 4);
+  // Longest first, so a secret that contains another is masked whole.
+  const secrets = [...new Set((opts.secrets ?? [])
+    .filter((x): x is string => typeof x === 'string' && x.length >= 4)
+    .flatMap(spellings))].sort((a, b) => b.length - a.length);
   const clean = (text: string): string =>
-    secrets.reduce((t, secret) => t.split(secret).join('***'), redactUrlsIn(text));
+    secrets.reduce((t, secret) => t.split(secret).join('***'), redactUrlsIn(text)).replace(URL_CREDENTIALS, '$1***@');
 
   const push = (line: string): void => {
     lines.push(line);
@@ -78,7 +109,8 @@ export function startBotLogRing(
   const fmt = (level: string, args: unknown[]): string => {
     const body = args.map((a) => {
       if (typeof a === 'string') return a;
-      try { return JSON.stringify(a); } catch { return String(a); }
+      if (a instanceof Error) return errorText(a);
+      try { return JSON.stringify(a, (_key, v) => (v instanceof Error ? errorText(v) : v)); } catch { return String(a); }
     }).join(' ');
     return `${new Date(opts.now?.() ?? Date.now()).toISOString()} ${level} ${clean(body)}`;
   };

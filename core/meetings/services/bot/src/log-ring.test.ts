@@ -7,7 +7,7 @@
  * exit.
  * Run: npx tsx src/log-ring.test.ts
  */
-import { startBotLogRing, failureLogsEnabled, BOT_LOG_TAIL_BYTE_BUDGET } from './log-ring.js';
+import { startBotLogRing, failureLogsEnabled, launchSecrets, BOT_LOG_TAIL_BYTE_BUDGET } from './log-ring.js';
 import { createOrchestrator, CONTROL_PLANE_UNREACHABLE_EXIT } from './orchestrator.js';
 import type { Invocation } from './config.js';
 import type { LifecycleEvent } from './contracts.js';
@@ -89,6 +89,39 @@ async function main(): Promise<void> {
     check('the kept line masks the link secret and the passcode',
       /pwd=\*\*\* typed \*\*\*$/.test(ring.tail()[0]), ring.tail()[0]);
     check('the console line itself is untouched', /typed example-passcode/.test(seen[0]), seen[0]);
+  }
+
+  // ── 1c) every credential of the launch, however it is spelled, and an Error's own text ──
+  {
+    const launch = {
+      ...inv, passcode: 'p@ss w/rd"1', token: 'session-token', call: { url: 'wss://lk', room: 'r', token: 'call-token', maxDurationSec: 1 },
+      redisUrl: 'redis://bot:redis%2Fpass@redis:6379/0',
+    } as Invocation;
+    const kept = (...args: unknown[]): string => {
+      const { c } = fakeConsole();
+      const ring = startBotLogRing({ console: c, secrets: launchSecrets(launch) });
+      c.error!(...args);
+      ring.stop();
+      return ring.tail()[0].replace(/^\S+ ERROR /, '');
+    };
+    check('the Redis URL is masked', kept(`connect ${launch.redisUrl} failed`) === 'connect *** failed', kept(`connect ${launch.redisUrl} failed`));
+    check('the Redis password alone is masked, decoded or not',
+      kept('AUTH redis/pass or redis%2Fpass') === 'AUTH *** or ***', kept('AUTH redis/pass or redis%2Fpass'));
+    check('credentials in a URL of any scheme are masked', kept('open rediss://u:other@cache:1') === 'open rediss://***@cache:1', kept('open rediss://u:other@cache:1'));
+    check('the call token is masked', kept('room call-token') === 'room ***', kept('room call-token'));
+    const encoded = [encodeURIComponent(launch.passcode!), encodeURIComponent(launch.passcode!).toLowerCase(), 'p%40ss+w%2Frd%221'];
+    check('a URL-encoded passcode is masked in each spelling', encoded.every((e) => kept(`path/${e}`) === 'path/***'), encoded.map((e) => kept(`path/${e}`)).join(' | '));
+    check('a passcode inside JSON is masked', kept({ passcode: launch.passcode }) === '{"passcode":"***"}', kept({ passcode: launch.passcode }));
+
+    class JoinError extends Error { override name = 'JoinError'; }
+    const line = kept('[bot] failed:', new JoinError('no lobby for call-token at https://zoom.example/j/1?pwd=example-pwd'));
+    check('an Error keeps its name and message, masked',
+      line.includes('JoinError: no lobby for *** at https://zoom.example/j/1?pwd=***') && !/call-token|example-pwd/.test(line), line);
+    check('an Error keeps its stack', /\n\s+at .*log-ring\.test/.test(line), line);
+    const nested = kept({ step: 'join', error: new Error('inner call-token') });
+    check('an Error inside an object keeps its text, masked', /"step":"join","error":"Error: inner \*\*\*/.test(nested), nested);
+    const bare = new Error('no stack'); bare.stack = undefined;
+    check('an Error without a stack keeps its name and message', kept(bare) === 'Error: no stack', kept(bare));
   }
 
   // ── 2) the byte budget: OLDEST evicted first, newest always survives ──
