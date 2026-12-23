@@ -96,22 +96,6 @@ system platform  # shared infra backing the services
   service object-store
   service livekit
 
-system flows  # the reaction engine; owns the reaction row and its effect receipts
-  module flows-engine
-  module flows-defs
-  module flows-steps
-  module flows-schema
-  module flows-timeline
-  service flows-api
-  service flows-worker
-  data-asset flows-rows
-  contract flows.v1
-
-system crm  # ADR-0047: the optional CRM — the organisation's stable entities beside workspaces; owns the crm_* tables
-  service crm-api
-  contract crm.v1
-  data-asset crm-records [writers: crm-api]
-
 system brain  # the state core: every record is a node with links and facts in PostgreSQL, under one access model; owns its own schema (brain/core/sql) and schema steps (brain/shared/deploy)
   service brain-api
   service brain-broker
@@ -181,10 +165,7 @@ edges:
   dashboard -req-> gateway  # dashboard → gateway /ws (live transcript view)
   slim -req-> gateway  # Python client; REST via gateway
   extension -req-> gateway  # browser extension client; live WS via gateway
-  flows-worker -write-> flows-rows
-  flows-api -write-> flows-rows  # the second writer, recorded because it is real: POST /events admits a fact in the API process (flows_integrations/flows_api.py → flows.admit → INSERT INTO reaction) and the registry writes flow_version there too. The chart carried only flows-worker, so the one shared carrier in this domain read as single-writer
-  flows-api -read-> flows-rows
-  flows-worker -req-> gateway  # every call a flow step makes into another domain goes through the gateway's SERVICE DOOR (meetings/gateway/src/gateway/service_door.py, port 8002, never published) with the flows tier's one credential VEXA_FLOWS_SERVICE_KEY; flows-api's identity, timeline and mail-admin calls take the same door. The door forwards only its fixed allow-list (FLOWS_OUTBOUND): admin-api and crm-api over the internal tier with the named subject, meeting-api with the subject's identity signed by the gateway (scopes bot+tx); anything else is a 403 at the door. A call made for a person (transcript.read, bot.dispatch, room.bills_to) also carries the subject tickets of the fact or routine that caused it (X-Vexa-Subject-Ticket, subject-ticket.v1), signed by that fact's producer; the door verifies them under the producers' public keys and refuses the call (403 subject_ticket_required / subject_ticket_refused) unless one names that subject, class and meeting. flows holds no INTERNAL_API_SECRET and no admin key, and a domain never knows flows exists
+  flows-api -req-> gateway  # every call the external flows engine makes into another domain goes through the gateway's SERVICE DOOR (meetings/gateway/src/gateway/service_door.py, port 8002, never published) with the flows tier's one credential VEXA_FLOWS_SERVICE_KEY. The door forwards only its fixed allow-list (FLOWS_OUTBOUND): admin-api over the internal tier with the named subject, meeting-api with the subject's identity signed by the gateway (scopes bot+tx); anything else is a 403 at the door. A call made for a person (transcript.read, bot.dispatch, room.bills_to) also carries the subject tickets of the fact or routine that caused it (X-Vexa-Subject-Ticket, subject-ticket.v1), signed by that fact's producer; the door verifies them under the producers' public keys and refuses the call (403 subject_ticket_required / subject_ticket_refused) unless one names that subject, class and meeting. flows holds no INTERNAL_API_SECRET and no admin key, and a domain never knows flows exists
   meeting-api -req-> credentials-broker  # meeting-api to the credential broker, signed role assertions (credential-broker.v1): it stores, lists and removes a person's bot accounts and leases one account to one bot session
   credentials-broker -req-> credentials-vault
   credentials-broker -write-> credentials-store
@@ -199,20 +180,13 @@ edges:
   mcp -req-> admin-api  # boot assembly: GET /.well-known/mcp-tools.json + /openapi.json on identity's door, always configured; a 404 is a domain that publishes no manifest, and contributes no tools
   meeting-api -write-> meeting-bundle-file  # GET /meetings/{meeting_id}/export — the owner's whole meeting as a meeting-bundle.v1 zip
   meeting-api -read-> meeting-bundle-file  # POST /meetings/import — validate a meeting-bundle.v1 zip (manifest, every hash, paths, sizes) and land it as a new meeting the importer owns
-  crm-api -write-> postgres
-  crm-api -req-> admin-api  # POST /internal/validate: who the caller is, their live workspace memberships narrowed to a worker's ceiling, and whether the turn is shared; GET /internal/users/{id}/org (only with personal_crm on): whether the caller is an individual served from their own org of one
-  admin-api -req-> crm-api  # account delete: POST /internal/orgs/p-{id}/erase (internal secret) erases an individual account's personal CRM before identity removes the account (capability personal_crm_erase, CRM_API_URL)
-  mcp -req-> crm-api  # boot assembly and tool calls: GET /.well-known/mcp-tools.json + /openapi.json, then the crm_*, desktop_* and card_* tools with the caller's own credential; present only where CRM_API_URL is set
-  gateway -req-> crm-api  # the edge's /crm/* forward (routes.v1 `forward`): the record page's read, history and review, the desktop's desk/read, desk/arrange, desk/proposal and desk/undo (served while `desktop` is on), and the cards' card/list, card/read, card/create, card/update, card/members and card/membership (served while `desktop_cards` is on), with the caller's own key, present only where CRM_API_URL is set — and, on the service door, the flows tier's POST /internal/references and /internal/cards/offer over the internal tier
   gateway -req-> flows-api  # the service door's inbound leg (/to-flows): the internal-tier callers of flows-api (the signals service's POST /events/signal, a web client's POST /mail/sign-in) present X-Internal-Secret to the door, which forwards the allow-listed calls (FLOWS_INBOUND) with X-Vexa-Service-Key, so flows never receives the internal secret
-  crm-api -req-> flows-api  # the crm outbox (python -m crm.outbox --watch, the crm-outbox process of the crm image): POST /events with the CRM's publish key (X-Flows-Publisher-Key, VEXA_FLOWS_CRM_PUBLISH_KEY: the CRM's own facts, no other flows route), one crm.record.changed per revision with its event.v2 envelope signed with the CRM's own Ed25519 key (VEXA_FACT_SEAL_KEY_FILE; flows verifies under its public half); marked delivered only on a 202. A publish edge: no flows, rows stay pending
   meeting-api -call-> customer-webhook  # signed webhook.v1 delivery of meeting lifecycle, recording and transcription-ready events to the customer's registered URL
   brain-api -req-> brain-broker  # brain-api asks the broker to use a held credential for a declared outside call, each call signed with a role assertion (broker.v1, credential-broker.v1)
   brain-pkg -req-> brain-api  # an install is one batch of writes through the API, as the installing identity
   dashboard -req-> admin-api  # the dashboard's server, with the admin key: finds or makes the account of a person signing in, mints their API key, and the admin pages
   bot deployed-in runtime
   gateway, meeting-api, admin-api, runtime, redis, postgres, object-store, transcription deployed-in deploy
-  flows-api, flows-worker deployed-in deploy
 
 flows:
   live-transcript-flow: bot-writes-segments-stream -> collector-reads-segments -> collector-writes-tc

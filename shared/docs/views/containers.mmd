@@ -31,13 +31,6 @@ flowchart LR
     object_store["object-store"]
     livekit["livekit"]
   end
-  subgraph flows["flows"]
-    flows_api["flows-api"]
-    flows_worker["flows-worker"]
-  end
-  subgraph crm["crm"]
-    crm_api["crm-api"]
-  end
   subgraph brain["brain"]
     brain_api["brain-api"]
     brain_broker["brain-broker"]
@@ -47,6 +40,7 @@ flowchart LR
   extension["extension"]
   claude_plugin["claude-plugin"]
   dashboard["dashboard"]
+  flows_api["flows engine (external)"]
   credentials_vault["OpenBao (optional)"]
   customer_webhook["customer webhook"]
   meeting_api -->|"write"| segments_table
@@ -73,7 +67,7 @@ flowchart LR
   dashboard -->|"WebSocket"| gateway
   slim -->|"HTTPS"| gateway
   extension -->|"WebSocket"| gateway
-  flows_worker -->|""| gateway
+  flows_api -->|""| gateway
   meeting_api -->|"HTTP"| credentials_broker
   credentials_broker -->|"req"| credentials_vault
   bot -->|"HTTP"| meeting_api
@@ -82,13 +76,7 @@ flowchart LR
   mcp -->|"HTTP"| flows_api
   mcp -->|"HTTP"| meeting_api
   mcp -->|"HTTP"| admin_api
-  crm_api -->|"JDBC"| postgres
-  crm_api -->|"HTTP"| admin_api
-  admin_api -->|"HTTP"| crm_api
-  mcp -->|"HTTP"| crm_api
-  gateway -->|"HTTP"| crm_api
   gateway -->|"HTTP"| flows_api
-  crm_api -->|"HTTP"| flows_api
   meeting_api -->|"HTTPS"| customer_webhook
   brain_api -->|"HTTP"| brain_broker
   brain_pkg -->|"HTTP"| brain_api

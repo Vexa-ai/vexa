@@ -4,8 +4,7 @@ no SQLAlchemy import, no database. stdlib ``ast`` only, so it runs on the CI run
 installed.
 
 The authoritative schema is admin-api's models (it owns the tables; its ``ensure_schema`` creates
-them) plus meeting-api's byte-faithful mirror, the flows unit's
-``schema.sql`` and each service-private SQLite whose DDL is a source constant (``SQLITE_DDL_FILES``:
+them) plus meeting-api's byte-faithful mirror and each service-private SQLite whose DDL is a source constant (``SQLITE_DDL_FILES``:
 the credential broker's ``metadata.sqlite``). ``gate:db-schema`` diffs this digest against
 ``shared/checks/seals/schema.seal.json``; ANY table/column add, drop, or change trips the gate and requires a deliberate
 ``pnpm seal:schema`` re-seal — a human review step. So the DB schema cannot drift silently and a
@@ -39,54 +38,6 @@ SQLITE_DDL_FILES = [
      "script": "_SCHEMA", "columns": "_COLUMNS", "columns_table": "connections",
      "other_columns": "_OTHER_COLUMNS"},
 ]
-
-
-# Services whose schema of record is a `.sql` file of `CREATE TABLE IF NOT EXISTS` statements (the
-# flows unit: flows-api, flows-worker and the mailbox share it), each with the module that carries its
-# in-place changes. `CREATE TABLE IF NOT EXISTS` is a no-op on a database that already holds the
-# table, so a column added to an existing table reaches a deployment only through an
-# `ALTER TABLE <t> ADD COLUMN IF NOT EXISTS <c>` there — `migration_gaps` holds the two together.
-SQL_FILES = {
-    "core/flows/schema.sql": "core/flows/src/flows/migrations.py",
-}
-
-
-def _sql_tables(rel: str) -> dict:
-    """The same shape from a `.sql` file: its statements split on `;`, `--` comments dropped."""
-    import re
-
-    text = re.sub(r"--[^\n]*", "", (ROOT / rel).read_text())
-    return _create_tables([s for s in text.split(";") if s.strip()])
-
-
-def _create_tables(stmts: list) -> dict:
-    import re
-
-    tables: dict = {}
-    for sql in stmts:
-        m = re.match(r"\s*CREATE TABLE IF NOT EXISTS (\w+)\s*\((.*)\)\s*$", sql, re.S)
-        if not m:
-            continue
-        cols: dict = {}
-        depth, part, parts = 0, "", []
-        for ch in m.group(2):
-            depth += ch == "("
-            depth -= ch == ")"
-            if ch == "," and depth == 0:
-                parts.append(part)
-                part = ""
-            else:
-                part += ch
-        parts.append(part)
-        for p in parts:
-            p = " ".join(p.split())
-            if not p:
-                continue
-            head = p.split(" ", 1)
-            key = p if head[0].upper() in ("PRIMARY", "UNIQUE", "FOREIGN", "CONSTRAINT", "CHECK") else head[0]
-            cols[key] = p
-        tables[m.group(1)] = dict(sorted(cols.items()))
-    return dict(sorted(tables.items()))
 
 
 def _is_column_call(node: ast.AST) -> bool:
@@ -169,40 +120,8 @@ def digest() -> dict:
                 if tn:
                     tables[tn] = dict(sorted(_columns(node).items()))
         out[rel] = dict(sorted(tables.items()))
-    for rel in SQL_FILES:
-        out[rel] = _sql_tables(rel)
     return out
 
 
-def migration_gaps(sealed: dict) -> list:
-    """Columns a `.sql` schema adds to a table the seal already holds with no
-    `ALTER TABLE <table> ADD COLUMN IF NOT EXISTS <column>` in that schema's migrations module: a
-    column a fresh install gets and an existing deployment never does."""
-    import re
-
-    gaps = []
-    cur = digest()
-    for rel, mig in SQL_FILES.items():
-        text = (ROOT / mig).read_text() if (ROOT / mig).exists() else ""
-        have = {(t.lower(), c.lower()) for t, c in
-                re.findall(r"ALTER TABLE\s+(\w+)\s+ADD COLUMN\s+(?:IF NOT EXISTS\s+)?(\w+)", text, re.I)}
-        for table, cols in cur.get(rel, {}).items():
-            old = (sealed.get(rel) or {}).get(table)
-            if old is None:
-                continue                      # a new table: CREATE TABLE IF NOT EXISTS makes it everywhere
-            for col in cols:
-                if col in old or " " in col:  # sealed already, or a table constraint
-                    continue
-                if (table.lower(), col.lower()) not in have:
-                    gaps.append(f"{rel}: {table}.{col} is new on an existing table and {mig} has no "
-                                f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col}")
-    return gaps
-
-
 if __name__ == "__main__":
-    import sys
-
-    if sys.argv[1:2] == ["--gaps"]:          # gate:db-schema: the sealed digest on stdin
-        print(json.dumps(migration_gaps(json.load(sys.stdin))))
-    else:
-        print(json.dumps(digest(), indent=2, sort_keys=True))
+    print(json.dumps(digest(), indent=2, sort_keys=True))

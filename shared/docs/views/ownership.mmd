@@ -15,13 +15,11 @@ flowchart LR
   bot_commands[("bot_commands:meeting:{id} (pubsub)")]
   va_chat[("va:meeting:{id}:chat (pubsub)")]
   identity_db[("identity (users/api_tokens/orgs)")]
-  flows_rows[("flows-rows")]
   credentials_store[("broker state (metadata.sqlite, secrets.sqlite)")]
   signin_link_redeemed[("vexa:signin-link:redeemed:{jti} (redis key)")]
   redis_acl_users[("Redis ACL users (vexa-unit-*, vexa-bot-*)")]
   acl_bots_index[("vexa:acl:bots (redis hash)")]
   meeting_bundle_file[("meeting bundle (portable file)")]
-  crm_records[("crm_* tables")]
   brain_records[("brain records")]
   bot -->|write| segments_stream
   bot -->|write| tc_mutable
@@ -47,9 +45,6 @@ flowchart LR
   gateway -.->|read| va_chat
   meeting_api -->|write| va_chat
   admin_api -->|write| identity_db
-  flows_worker -->|write| flows_rows
-  flows_api -->|write| flows_rows
-  flows_api -.->|read| flows_rows
   credentials_broker -->|write| credentials_store
   admin_api -->|write| signin_link_redeemed
   meeting_api -->|write| redis_acl_users

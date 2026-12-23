@@ -387,9 +387,7 @@ function gateContractVersion() {
 // `catch (e) { return fail(...) }` used to sit INSIDE this loop, so the first red package
 // returned immediately and every later package was never even invoked — not run, not skipped,
 // just silently absent from the log. The gate under-reported by construction: this is the
-// mechanism behind #1434's "CI never executed core/flows, lite or the rig" (#1473 fixed the one
-// package that happened to be red, not the loop that stopped after it). Collect every package's
-// result, run the WHOLE population every time, then fail once naming every red package — so one
+// mechanism behind #1434's "CI never executed lite or the rig". Collect every package's result, run the WHOLE population every time, then fail once naming every red package — so one
 // `pnpm gate:python` run shows the real blast radius instead of red → fix → push → discover the
 // next one.
 function gatePython() {
@@ -817,7 +815,7 @@ function gateRuntimeParity() {
   // used commands: grep the Python core for `.<cmd>(` against the floor table
   const used = new Set();
   try {
-    const hits = execSync(`grep -rhoiE "\\.(${Object.keys(COMMAND_FLOORS).join("|")})\\(" ${["core", "meetings", "brain"].filter((d) => existsSync(join(ROOT, d))).join(" ")} --include="*.py"`, { cwd: ROOT, stdio: ["ignore", "pipe", "ignore"] }).toString();
+    const hits = execSync(`grep -rhoiE "\\.(${Object.keys(COMMAND_FLOORS).join("|")})\\(" meetings brain --include="*.py"`, { cwd: ROOT, stdio: ["ignore", "pipe", "ignore"] }).toString();
     for (const m of hits.matchAll(/\.([a-z]+)\(/gi)) if (COMMAND_FLOORS[m[1].toLowerCase()]) used.add(m[1].toLowerCase());
   } catch { /* grep exit 1 = no matches: no commands used, gate is vacuously green below */ }
   if (!used.size) { console.log("  ✓ gate:runtime-parity — no cache/stream commands called by the services yet (green-on-empty)"); return true; }
@@ -1064,26 +1062,6 @@ function gateDataflow() {
   const lsdirs = (p) => existsSync(join(ROOT, p)) ? readdirSync(join(ROOT, p)).filter((n) => { try { return statSync(join(ROOT, p, n)).isDirectory(); } catch { return false; } }) : [];
   const required = new Set();
   const modelPaths = new Set(nodes.flatMap((n) => (n.metadata || []).map((m) => m.path).filter(Boolean)));
-  for (const dom of lsdirs("core")) {
-    for (const s of lsdirs(`core/${dom}/services`)) required.add(`core/${dom}/services/${s}`);
-    for (const m of lsdirs(`core/${dom}/modules`)) required.add(`core/${dom}/modules/${m}`);
-    for (const c of lsdirs(`core/${dom}/contracts`)) if (/\.v\d+$/.test(c)) required.add(`core/${dom}/contracts/${c}`);
-    // A domain laid out as a single package — one pyproject.toml over core/<dom>/src/<pkg>… — has
-    // neither services/ nor modules/, so the two loops above ask for NOTHING from it and its modules
-    // could not drift into existence unregistered: they were never required in the first place.
-    // core/flows was exactly that. It holds seven top-level packages and the chart carried three, and
-    // the completeness check — the anti-drift guard — reported nothing, because you cannot detect
-    // drift from a set you never built. Walk core/<dom>/src/* for those domains.
-    //
-    // The one exemption: a domain whose `core/<dom>/src` is ITSELF a registered node (meetings/runtime,
-    // whose `runtime` service node points there) ships its src as one unit, and asking for its
-    // packages as well would demand a second node for the same code. Registering the dir is the
-    // domain saying "this src is one thing"; not registering it is what leaves the packages
-    // individually accountable.
-    if (lsdirs(`core/${dom}/services`).length || lsdirs(`core/${dom}/modules`).length) continue;
-    if (modelPaths.has(`core/${dom}/src`)) continue;
-    for (const p of lsdirs(`core/${dom}/src`)) required.add(`core/${dom}/src/${p}`);
-  }
   // meetings/<service>: each service folder is a node of its own, or its src/ is.
   for (const s of lsdirs("meetings")) {
     if (s === "shared" || s === "clients" || modelPaths.has(`meetings/${s}/src`)) continue;
@@ -1114,7 +1092,7 @@ function gateDataflow() {
   const ownerOf = (f) => (paths.find((p) => f.startsWith(p.path)) || {}).id;
   // Every source file is read once; each pattern below is matched against those lines.
   const OUTSIDE = /node_modules|\/dist\/|\.test\.|\/tests\/(?!conformance\/(?!.*\/?tests\/))|\/eval\//;
-  const sources = sourceFiles(ROOT, ["core", "clients", "meetings", "brain"]).filter((f) => /\.(py|ts|tsx)$/.test(f) && !OUTSIDE.test(f)).flatMap((f) => {
+  const sources = sourceFiles(ROOT, ["clients", "meetings", "brain"]).filter((f) => /\.(py|ts|tsx)$/.test(f) && !OUTSIDE.test(f)).flatMap((f) => {
     try { return lstatSync(join(ROOT, f)).isFile() ? [[f, readFileSync(join(ROOT, f), "utf8")]] : []; } catch { return []; }
   });
   const grepFiles = (re) => { const r = new RegExp(re, "m"); return sources.filter(([, s]) => r.test(s)).map(([f]) => f); };
@@ -1237,7 +1215,7 @@ function carrierOwners() {
   for (const c of JSON.parse(readFileSync(CARRIER_CENSUS, "utf8")).carriers || []) owners.set(c.event, c.owner);
   return owners;
 }
-// A service's DOMAIN is the tree it lives in — `core/flows/…` → flows, `meetings/identity/…` → identity.
+// A service's DOMAIN is the tree it lives in: `meetings/identity/…` → identity.
 // Derived rather than tabulated: a second table of which service is which domain is a second place
 // the answer lives, and the path already says it. The meeting services proper are one domain.
 const MEETING_SERVICES = new Set(["meeting-api", "bot", "desktop", "transcription"]);
@@ -1280,40 +1258,6 @@ const CONFIG_ADOPTED = [
     preflight: "meetings/clients/mcp/src/vexa_mcp/config_preflight.py",
     scan: ["meetings/clients/mcp/src"],
     compose: "mcp", helm: ["deployment-mcp.yaml"], lite: "mcp",
-  },
-  {
-    // #1453 + the compose-service branch: flows is a DEPLOYABLE DOMAIN now, not a pair of host
-    // lanes out of a rig script, and the seam backlog's B7 ("the config-contract gate is green
-    // over less than half the seam") named this brick by hand. `core/flows/src/flows_config.py`
-    // was written to make this adoption a transcription — one table, both directions asserted by
-    // its own test — and this entry is that transcription arriving.
-    // ONE DECLARATION, THREE COMPOSE LANES (`flows-worker` is the third): `flows-api`,
-    // `flows-mailbox` and `flows-worker` are the same image under different commands and carry
-    // the same environment, so the declaration belongs to the domain and the entry binds it to
-    // the API lane — the other two lanes' compose blocks are unchecked by this gate exactly as
-    // `flows-mailbox`'s always was (same reasoning: one declaration, one lane scanned for it).
-    // HELM IS flows.yaml, all three Deployments and the flows Secret read as one surface (the
-    // Secret's stringData, the DSN `export` and the vexa.flowsMail* helpers included, see
-    // helmTextKeys). lite is null: there is no supervisord program for flows.
-    service: "flows-api",
-    decl: "core/flows/src/config.v1.json",
-    preflight: "core/flows/src/config_preflight.py",
-    scan: ["core/flows/src"],
-    compose: "flows-api", helm: ["flows.yaml"], lite: null,
-  },
-  {
-    // The optional CRM (ADR-0047). ONE DECLARATION, THREE PROCESSES of one image: `crm-init` (the
-    // migrations path, admin DB_*), `crm-api` (the service) and `crm-outbox` (delivers each
-    // revision's fact to flows). Unlike flows' lanes they carry DIFFERENT environments — the admin
-    // credential lives in crm-init alone, the flows key and the seal secret in the outbox alone — so
-    // all three compose lanes are named and read as one surface: a declared key must reach one of
-    // them, and every key any of them sets must be declared. Helm is the one template carrying all
-    // three. lite is null: Lite carries no CRM.
-    service: "crm-api",
-    decl: "core/crm/src/crm/config.v1.json",
-    preflight: "core/crm/src/crm/config_preflight.py",
-    scan: ["core/crm/src"],
-    compose: ["crm-init", "crm-api", "crm-outbox"], helm: ["crm.yaml"], lite: null,
   },
   {
     service: "gateway",
@@ -1642,17 +1586,6 @@ function gateDbSchema() {
   for (const k of Object.keys(cur)) if (!(k in old)) errs.push(`ADDED    ${k} = ${cur[k]}`);
   for (const k of Object.keys(old)) if (!(k in cur)) errs.push(`REMOVED  ${k}`);
   for (const k of Object.keys(cur)) if (k in old && cur[k] !== old[k]) errs.push(`CHANGED  ${k}: ${old[k]}  →  ${cur[k]}`);
-  // A column added to a table an existing deployment already holds needs its in-place migration:
-  // `CREATE TABLE IF NOT EXISTS` never adds it there (the flows `friction_occurrence.admitted` case).
-  let gaps = [];
-  try {
-    gaps = JSON.parse(execFileSync("python3", [join(ROOT, "shared", "checks", "schema_digest.py"), "--gaps"],
-      { cwd: ROOT, input: readFileSync(SCHEMA_SEAL, "utf8"), encoding: "utf8" }));
-  } catch (e) { return fail([`gate:db-schema — could not check migrations (schema_digest.py --gaps):\n${errText(e).slice(-600)}`]); }
-  if (gaps.length) return fail([
-    "db-schema — a column added to an existing table has no migration (a fresh install gets it; a deployment never does):",
-    ...gaps.map((e) => "   " + e),
-  ]);
   if (errs.length) return fail([
     "db-schema — the DB schema drifted from schema.seal.json. A deliberate change needs `pnpm seal:schema` + human review (lane:schema):",
     ...errs.map((e) => "   " + e),

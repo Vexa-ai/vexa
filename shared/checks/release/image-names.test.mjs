@@ -7,7 +7,6 @@ import {
   LEGACY_DUAL_PUSH_ENDS_AFTER,
   SERVICE_IMAGES,
   UNPREFIXED_IMAGES,
-  SOURCE_BUILT_IMAGES,
   dualPushes,
   legacyAliasFor,
   serviceOf,
@@ -127,7 +126,7 @@ for (const [surface, files] of [
     const { readFileSync } = await import("node:fs");
     const text = files.map((f) => readFileSync(new URL(`../../../${f}`, import.meta.url), "utf8")).join("\n");
     const named = new Set([...text.matchAll(/vexaai\/vexa-[a-z][a-z-]*[a-z]/g)].map((m) => m[0]));
-    const known = new Set([...SERVICE_IMAGES, ...UNPREFIXED_IMAGES, ...SOURCE_BUILT_IMAGES]);
+    const known = new Set([...SERVICE_IMAGES, ...UNPREFIXED_IMAGES]);
     assert.deepEqual([...named].filter((i) => !known.has(i)).sort(), [], `${surface} names an image image-names.mjs does not`);
     assert.deepEqual(SERVICE_IMAGES.filter((i) => !named.has(i)), [], `${surface} is missing a service image`);
   });

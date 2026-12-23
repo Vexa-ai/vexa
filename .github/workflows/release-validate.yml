@@ -91,7 +91,6 @@ on:
           - vexaai/vexa-gateway
           - vexaai/vexa-mcp
           - vexaai/vexa-dashboard
-          - vexaai/vexa-flows
           - vexaai/vexa-credential-broker
           - vexaai/vexa-bot
           - vexaai/vexa-lite
@@ -118,7 +117,6 @@ env:
     vexaai/vexa-gateway
     vexaai/vexa-mcp
     vexaai/vexa-dashboard
-    vexaai/vexa-flows
     vexaai/vexa-credential-broker
     vexaai/vexa-bot
     vexaai/vexa-lite
@@ -499,11 +497,6 @@ jobs:
               vexaai/vexa-mcp)          probe "$ref" python -c "import vexa_mcp" ;;
               vexaai/vexa-dashboard)
                 probe "$ref" node -e "['server.js','scripts/signin-link.mjs'].forEach(f=>require('fs').accessSync('/app/'+f))" ;;
-              # One image, three entrypoints (worker · mailbox · api) selected by command — so the
-              # identity claim is that all three import, plus the MCP tool manifest flows_api serves
-              # from /.well-known/mcp-tools.json (absent ⇒ that route 503s and the assembled MCP
-              # surface silently loses this domain's tools).
-              vexaai/vexa-flows)        probe "$ref" python -c "import flows_worker, flows_integrations.mailbox, flows_integrations.flows_api, os; assert os.path.exists('/app/mcp.tools.v1.json')" ;;
               # The broker and its vendored contract signer import, and the image runs unprivileged.
               vexaai/vexa-credential-broker) probe "$ref" python -c "import os, credential_broker.app, credential_broker.store, credential_broker.assertion; assert os.getuid() != 0" ;;
               vexaai/vexa-bot)          probe "$ref" bash -c 'test -x /app/entrypoint.sh && test -f /app/browser-utils.global.js' ;;
@@ -1014,7 +1007,6 @@ jobs:
               vexaai/vexa-mcp)          probe "$ref" python -c "import vexa_mcp" ;;
               vexaai/vexa-dashboard)
                 probe "$ref" node -e "['server.js','scripts/signin-link.mjs'].forEach(f=>require('fs').accessSync('/app/'+f))" ;;
-              vexaai/vexa-flows)        probe "$ref" python -c "import flows_worker, flows_integrations.mailbox, flows_integrations.flows_api, os; assert os.path.exists('/app/mcp.tools.v1.json')" ;;
               # The broker and its vendored contract signer import, and the image runs unprivileged.
               vexaai/vexa-credential-broker) probe "$ref" python -c "import os, credential_broker.app, credential_broker.store, credential_broker.assertion; assert os.getuid() != 0" ;;
               vexaai/vexa-lite)         probe "$ref" bash -c 'test -f /etc/supervisor/conf.d/vexa.conf && test -x /entrypoint.sh' ;;

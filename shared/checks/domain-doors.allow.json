@@ -25,38 +25,6 @@
       "from": "identity",
       "to": "flows",
       "ruling": "The retired bare spelling, kept as a one-release deprecated-fallback literal in FLOWS_API_URL_ENV_DEPRECATED (config.v1.json now declares only VEXA_FLOWS_API_URL, matching meeting-api and agent-api). Not a new door: _flows_base() reads it only when VEXA_FLOWS_API_URL is unset, for an unmigrated deployment, and __main__.build_production_app() warns at boot when it fires. The entry closes when the fallback tuple is deleted next release."
-    },
-    {
-      "path": "core/flows/src/flows_steps/common.py",
-      "door": "VEXA_FLOWS_GATEWAY_URL",
-      "line": 34,
-      "from": "flows",
-      "to": "gateway",
-      "ruling": "flows → meetings, 12 call sites via the gateway. THE CAPABILITY DECLARATION HAS LANDED and this entry did NOT close with it — the previous ruling promised it would, and the checker cannot honour that. VEXA_FLOWS_GATEWAY_URL is now class 'capability' with a declared degrade (flows_config.py, config.v1.json capability 'meetings'), and eight production steps answer meetings:not_present — but judge() refuses a DOMAIN naming an EDGE unconditionally, before it ever looks at the class: the capability escape hatch is a domain→domain rule, and doorOwner() resolves this key to the gateway. THE ENTRY CLOSES ON THE DE-HOP, not on a class. And the de-hop is not a rename: the gateway resolves the caller's key and enriches every forward with X-User-Id, X-User-Scopes, X-User-Workspaces and X-User-Limits, and meeting-api's POST /bots derives the per-user concurrent-bot cap from the last of those (meetings/meeting-api/src/meeting_api/bot_spawn/router.py:208 _resolve_max_concurrent). Calling meeting-api directly without carrying those forward drops the cap silently, so this entry closes only when that enrichment has a home."
-    },
-    {
-      "path": "core/flows/src/flows_steps/common.py",
-      "door": "UI_URL",
-      "line": 139,
-      "from": "flows",
-      "to": "terminal",
-      "ruling": "the EDGE mints what a client sees. flows holds VEXA_UI_URL because every mailed link needs an origin; the entry closes when the origin is minted at the edge."
-    },
-    {
-      "path": "core/flows/src/flows_steps/common.py",
-      "door": "VEXA_UI_URL",
-      "line": 253,
-      "from": "flows",
-      "to": "terminal",
-      "ruling": "the EDGE mints what a client sees. flows holds VEXA_UI_URL because every mailed link needs an origin; the entry closes when the origin is minted at the edge."
-    },
-    {
-      "path": "core/flows/src/flows_delivery/ports.py",
-      "door": "VEXA_UI_URL",
-      "line": 66,
-      "from": "flows",
-      "to": "terminal",
-      "ruling": "the EDGE mints what a client sees. The nudge mail links to the card's decision page, so it needs the origin every mailed link needs; the sibling of flows_steps/common.py's entry, closing with it when the origin is minted at the edge."
     }
   ]
 }

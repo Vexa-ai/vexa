@@ -12,8 +12,6 @@ slim image from `<service>/Dockerfile`:
 | gateway      | `meetings/gateway`        | 18056     | `python -m gateway`                |
 | dashboard    | repo root, `meetings/clients/dashboard/Dockerfile` | 13000 | the web interface (Next.js) |
 | mcp          | `meetings/clients/mcp`           | 18010     | the MCP transport                  |
-| flows-api    | repo root, `core/flows/Dockerfile`     | 18200     | `python -m flows_integrations.flows_api` |
-| flows-mailbox| repo root, `core/flows/Dockerfile`     | —         | `python -m flows_integrations.mailbox` (profile `mailbox`) |
 
 ### Networks
 
@@ -23,42 +21,17 @@ nor the dashboard. A service you add that a bot must reach joins that network. T
 `RUNTIME_API_TOKEN`, which only meeting-api holds, and Postgres refuses to start on an
 empty or published `DB_PASSWORD` (`make rotate-db-password` moves an existing install off one).
 
-### flows, and what it replaces
+### An external flows engine
 
-`flows-api` is the reaction engine's HTTP surface and one of the domains the MCP assembly asks for
-a tool manifest: `mcp` fetches `/.well-known/mcp-tools.json` from it, so a stack
-that runs flows serves flows' tools on the one MCP surface, and one that does not simply serves
-fewer. Before this service existed the engine ran as HOST processes beside the stack and `mcp` was
-pointed at the docker BRIDGE ADDRESS of that host lane — a host-specific IP written into a
-deployment, for a service the deployment did not run. `FLOWS_API_URL` now defaults to
-`http://flows-api:8200`; set it to point at a flows elsewhere, or set it EMPTY to run a deployment
-that genuinely does not carry the domain.
+This stack runs no flows engine; it can work with one you run. Set `VEXA_FLOWS_API_URL` to its address
+and `VEXA_FLOWS_API_KEY` to its operator key: `admin-api` and `meeting-api` publish their facts to it, and
+`mcp` lists the tools of its `/.well-known/mcp-tools.json`. Unset (the default), none of that happens.
 
-An existing deployment that reaches flows through such a bridge keeps working: its
-`VEXA_FLOWS_API_URL` override still wins over the new default, so the host lane and any listener
-in front of it retire on the operator's own schedule, after the stack is cut over — not on the day
-this merges.
-
-`flows-mailbox` is the inbound mail lane (IMAP poll → `POST /events`), the same image under a
-different command and with the same environment. It is behind the `mailbox` COMPOSE PROFILE and
-therefore off by default, because mail is an optional intake: a lane started without real IMAP
-credentials restart-loops and reads as a broken stack. Turn it on with `--profile mailbox` (or
-`COMPOSE_PROFILES=mailbox`) once `VEXA_MAIL_ADDR` and `VEXA_MAIL_APP_PASSWORD` are set. It reads any
-IMAP server — `VEXA_MAIL_IMAP_*` names one (an on-premises Exchange, for example); unset is the Gmail
-preset. See `shared/docs/docs/flows/mailbox.mdx`. Do not
-scale it — the IMAP cursor is single-writer by design.
-
-Two things flows will refuse, and both are deliberate: it will not start without
-`VEXA_FLOWS_API_KEY` and `VEXA_FLOWS_SERVICE_KEY` (a weak default makes an unconfigured
-deployment look configured), and it will refuse to compose a mailed link when
-`VEXA_UI_URL` is unset — at the link, not at boot, because a deployment may legitimately have no
-chat page. Every key it reads is declared in `core/flows/src/config.v1.json` and checked against
-this file by `gate:config-contract`.
-
-Flows holds no `INTERNAL_API_SECRET` and no `ADMIN_TOKEN`. Its one credential,
-`VEXA_FLOWS_SERVICE_KEY` (the gateway holds the same value), opens the gateway's **service door**
-on port 8002 of the compose network — never published. The door forwards only the calls on the
-flows allow-list (`meetings/gateway/src/gateway/service_door.py`) and refuses the rest.
+The engine calls back through the gateway's **service door**, port 8002 of the compose network, which is
+never published: attach the engine to the `vexa` network and give it the same `VEXA_FLOWS_SERVICE_KEY` as the
+gateway. The door forwards only the calls on the flows allow-list
+(`meetings/gateway/src/gateway/service_door.py`) and refuses the rest. Its mail intake signs with the key in
+the `subject-ticket-mail-key` volume, mounted read-only at `/run/vexa-subject-ticket`.
 
 **First run.** `make up` creates the account `self-host@vexa.ai` and prints its API key.
 `make signin-link` prints a dashboard sign-in link for it, valid for 15 minutes;

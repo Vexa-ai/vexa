@@ -36,46 +36,6 @@
   },
   "facts": [
     {
-      "id": "fact-envelope",
-      "fact": "event.v2's sealed fact envelope: canonical form, the signed message, seal and verify over injected producer keys (who a fact reaches, D8)",
-      "kind": "file-bytes",
-      "enforced": true,
-      "canonical": "core/flows/contracts/event.v2/fact_envelope.py",
-      "how_to_agree": "edit the contract's fact_envelope.py and copy it VERBATIM over every vendored copy; the crm outbox suite and the flows D8 suite must stay green",
-      "why": "crm seals (the outbox) and flows verifies (POST /events) in two separately-built images that may not import each other (P2). A verifier that drifts from its sealer refuses every card fact — and the crm outbox then stalls on the first refused row — or accepts an envelope it should not, which would let a forged audience start another person's routine. The bytes are compared so neither can happen quietly.",
-      "sites": [
-        {
-          "path": "core/flows/contracts/event.v2/fact_envelope.py"
-        },
-        {
-          "path": "core/crm/src/crm/fact_envelope.py"
-        },
-        {
-          "path": "core/flows/src/flows/fact_envelope.py"
-        }
-      ]
-    },
-    {
-      "id": "fact-keys",
-      "fact": "event.v2's producer keys: each producer's own Ed25519 private key, and the verifier's public keys per producer",
-      "kind": "file-bytes",
-      "enforced": true,
-      "canonical": "core/flows/contracts/event.v2/fact_keys.py",
-      "how_to_agree": "edit the contract's fact_keys.py and copy it VERBATIM over every vendored copy; the crm outbox suite and the flows D8 suite must stay green",
-      "why": "the crm outbox signs with what this file loads and flows-api verifies with what it loads, in two separately-built images (P2). A loader that drifted on one side would refuse every sealed fact, or read a key the other side never wrote.",
-      "sites": [
-        {
-          "path": "core/flows/contracts/event.v2/fact_keys.py"
-        },
-        {
-          "path": "core/crm/src/crm/fact_keys.py"
-        },
-        {
-          "path": "core/flows/src/flows_integrations/fact_keys.py"
-        }
-      ]
-    },
-    {
       "id": "config-preflight",
       "fact": "the config.v1 boot preflight",
       "kind": "file-bytes",
@@ -86,9 +46,6 @@
       "sites": [
         {
           "path": "meetings/shared/contracts/config.v1/preflight.py"
-        },
-        {
-          "path": "core/flows/src/config_preflight.py"
         },
         {
           "path": "meetings/gateway/src/gateway/config_preflight.py"
@@ -144,26 +101,6 @@
         },
         {
           "path": "meetings/meeting-api/src/meeting_api/bot_accounts/broker_assertion.py"
-        },
-        {
-          "path": "core/flows/src/flows_sensors/broker_assertion.py"
-        }
-      ]
-    },
-    {
-      "id": "meeting-url-redaction",
-      "fact": "what a meeting link may look like once it leaves the request: secret query/fragment values masked, host-only tokens (Zoom zak) never stored",
-      "kind": "file-bytes",
-      "enforced": true,
-      "canonical": "meetings/meeting-api/src/meeting_api/meeting_url_redaction.py",
-      "how_to_agree": "edit meetings/meeting-api/src/meeting_api/meeting_url_redaction.py and copy it VERBATIM over core/flows/src/meeting_url_redaction.py",
-      "why": "meeting-api and flows each log or echo a caller's meeting link (Zoom pwd, Teams p, Jitsi jwt, Zoom zak) and are separately built images that may not import each other (P2), so the module is vendored and byte-compared. Its TypeScript twin in @vexa/join is held to the same vector table (fact meeting-url-redaction-vectors).",
-      "sites": [
-        {
-          "path": "meetings/meeting-api/src/meeting_api/meeting_url_redaction.py"
-        },
-        {
-          "path": "core/flows/src/meeting_url_redaction.py"
         }
       ]
     },
@@ -173,7 +110,7 @@
       "kind": "file-bytes",
       "enforced": true,
       "canonical": "meetings/bot/modules/join/src/shared/meeting-url-redaction-vectors.json",
-      "how_to_agree": "edit the @vexa/join copy and copy it VERBATIM over every other site; the join, meeting-api and flows suites must stay green",
+      "how_to_agree": "edit the @vexa/join copy and copy it VERBATIM over every other site; the join and meeting-api suites must stay green",
       "why": "A byte comparison across Python and TypeScript means nothing, so the two redactors share a vector table instead (the outbound-url-vectors pattern). Each suite reads its own copy; this fact keeps the copies one table.",
       "sites": [
         {
@@ -181,9 +118,6 @@
         },
         {
           "path": "meetings/meeting-api/tests/fixtures/meeting-url-redaction-vectors.json"
-        },
-        {
-          "path": "core/flows/tests/fixtures/meeting-url-redaction-vectors.json"
         }
       ]
     },
@@ -323,9 +257,6 @@
         },
         {
           "path": "meetings/meeting-api/src/meeting_api/subject_ticket.py"
-        },
-        {
-          "path": "core/flows/src/flows_steps/subject_ticket.py"
         }
       ]
     },
@@ -412,7 +343,7 @@
       "enforced": true,
       "canonical": "meetings/shared/contracts/delegation.v1/delegation.py — PREFIX",
       "how_to_agree": "change the contract's PREFIX and every site in one change",
-      "why": "The gateway decides from the prefix alone that a bearer is a worker's, before identity answers, and refuses it on every route but /mcp. A gateway that spells the prefix differently from the minter admits a worker's token on a person's routes. The two vendored delegation.py copies are held by delegation-token; these are the other places the prefix is written. flows-api reads it too: a vxd_ bearer whose identity answer lost its delegation is still a worker's there.",
+      "why": "The gateway decides from the prefix alone that a bearer is a worker's, before identity answers, and refuses it on every route but /mcp. A gateway that spells the prefix differently from the minter admits a worker's token on a person's routes. The two vendored delegation.py copies are held by delegation-token; these are the other places the prefix is written.",
       "sites": [
         {
           "path": "meetings/shared/contracts/delegation.v1/delegation.py",
@@ -425,10 +356,6 @@
         {
           "path": "meetings/gateway/src/gateway/delegation.py",
           "pattern": "^DELEGATION_TOKEN_PREFIX = \"([^\"]+)\""
-        },
-        {
-          "path": "core/flows/src/flows_integrations/subject_auth.py",
-          "pattern": "^DELEGATION_TOKEN_PREFIX = \"([^\"]+)\""
         }
       ]
     },
@@ -439,7 +366,7 @@
       "enforced": true,
       "canonical": "meetings/shared/contracts/identity.v1/identity.schema.json — $defs.AcceptsDelegationHeader",
       "how_to_agree": "a new name is a contract change: the schema, admin-api and every resolver that reads delegation in one change, re-sealed",
-      "why": "Identity answers a worker's vxd_ token only to a caller that sends this header, so a resolver that predates delegation fails closed instead of taking the worker for its person. Identity reads it and the gateway and flows-api send it, in three images. A sender that spells it differently is answered 401 for every worker, with each side's own tests green.",
+      "why": "Identity answers a worker's vxd_ token only to a caller that sends this header, so a resolver that predates delegation fails closed instead of taking the worker for its person. Identity reads it and the gateway sends it, in two images. A sender that spells it differently is answered 401 for every worker, with each side's own tests green.",
       "sites": [
         {
           "path": "meetings/shared/contracts/identity.v1/identity.schema.json",
@@ -452,48 +379,6 @@
         {
           "path": "meetings/gateway/src/gateway/adapters.py",
           "pattern": "^ACCEPTS_DELEGATION_HEADER = \"([^\"]+)\""
-        },
-        {
-          "path": "core/flows/src/flows_integrations/subject_auth.py",
-          "pattern": "^ACCEPTS_DELEGATION_HEADER = \"([^\"]+)\""
-        }
-      ]
-    },
-    {
-      "id": "flows-person-refusal",
-      "fact": "the refusal a worker with nobody in the loop reads from flows-api (gateway-identity.v1 REFUSAL, human_session_required)",
-      "kind": "prose",
-      "enforced": true,
-      "canonical": "meetings/shared/contracts/gateway-identity.v1/identity_token.py — REFUSAL",
-      "how_to_agree": "change the contract's REFUSAL (and its vendored copies, fact identity-token) and flows-api's copy in one change",
-      "why": "agent-api and meeting-api answer an unwatched worker with the vendored identity_token.REFUSAL; flows-api resolves its caller through identity itself, not through the gateway's signed identity, so it does not vendor that file and holds a copy. A reworded copy would teach a worker two instructions for one rule.",
-      "sites": [
-        {
-          "path": "meetings/shared/contracts/gateway-identity.v1/identity_token.py",
-          "pattern": "(\"status\": \"refused\",\\s*\"reason\": \"human_session_required\",[\\s\\S]*?will not change it\\.\",\\s*\\})"
-        },
-        {
-          "path": "core/flows/src/flows_integrations/subject_auth.py",
-          "pattern": "(\"status\": \"refused\",\\s*\"reason\": \"human_session_required\",[\\s\\S]*?will not change it\\.\",\\s*\\})"
-        }
-      ]
-    },
-    {
-      "id": "flows-shared-refusal",
-      "fact": "the refusal a worker whose turn other people read gets from flows-api (gateway-identity.v1 SHARED_REFUSAL, shared_conversation)",
-      "kind": "prose",
-      "enforced": true,
-      "canonical": "meetings/shared/contracts/gateway-identity.v1/identity_token.py — SHARED_REFUSAL",
-      "how_to_agree": "change the contract's SHARED_REFUSAL (and its vendored copies, fact identity-token) and flows-api's copy in one change",
-      "why": "agent-api, the credential broker and meeting-api answer a shared worker with the vendored identity_token.SHARED_REFUSAL; flows-api resolves its caller through identity and holds a copy. A reworded copy would teach a worker two instructions for one rule.",
-      "sites": [
-        {
-          "path": "meetings/shared/contracts/gateway-identity.v1/identity_token.py",
-          "pattern": "(\"status\": \"refused\",\\s*\"reason\": \"shared_conversation\",[\\s\\S]*?another way\\.\")"
-        },
-        {
-          "path": "core/flows/src/flows_integrations/subject_auth.py",
-          "pattern": "(\"status\": \"refused\",\\s*\"reason\": \"shared_conversation\",[\\s\\S]*?another way\\.\")"
         }
       ]
     },
@@ -680,17 +565,10 @@
       "fact": "the published placeholder values a deployment's internal secret must never still hold (F95)",
       "kind": "set",
       "enforced": true,
-      "canonical": "core/flows/src/flows_steps/common.py — INTERNAL_SECRET_PLACEHOLDERS (the list with a name; the JSON contracts carry it as data)",
+      "canonical": "meetings/gateway/src/gateway/config.v1.json — INTERNAL_API_SECRET's forbidden_values",
       "how_to_agree": "one list; a contract that adds a placeholder adds it everywhere, or the boot preflight of one service accepts what another refuses",
-      "why": "Ten retypings of one seven-value list across five config.v1 contracts and two Python modules. Unlike every other fact on this page it has NOT drifted — every site is value- and order-identical today — which is exactly why it is enforced rather than laddered: this is the moment the gate costs nothing and buys everything. F95 was one secret with three names shipping the published placeholder as its default; the whole point of the list is that every service refuses the SAME values. There is nothing in meetings/shared/contracts/config.v1 to import from — the schema types forbidden_values as an unconstrained string array — so extracting a shared artefact is a contract change and a design choice, and this PR does not make it. The gate holds the ten in agreement until someone does. Since then the runtime declared a caller credential with the same list (its boot check reads that declaration), and flows-api keeps a fallback copy; both are sites now, so a placeholder added to one list and not another fails here instead of letting one service boot with a value another refuses.",
+      "why": "One seven-value list, retyped across the config.v1 contracts and the MCP's manifest reader. Unlike every other fact on this page it has NOT drifted — every site is value- and order-identical today — which is exactly why it is enforced rather than laddered: this is the moment the gate costs nothing and buys everything. F95 was one secret with three names shipping the published placeholder as its default; the whole point of the list is that every service refuses the SAME values. There is nothing in meetings/shared/contracts/config.v1 to import from — the schema types forbidden_values as an unconstrained string array — so extracting a shared artefact is a contract change and a design choice, and this PR does not make it. The gate holds them in agreement until someone does. The runtime's caller credential carries the same list and is a site too, so a placeholder added to one list and not another fails here instead of letting one service boot with a value another refuses.",
       "sites": [
-        {
-          "path": "core/flows/src/config.v1.json",
-          "pattern": "\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]",
-          "flags": "m",
-          "all": true,
-          "note": "every forbidden_values list in this contract must be the same list (the flows key's and the operator keys')"
-        },
         {
           "path": "meetings/gateway/src/gateway/config.v1.json",
           "pattern": "\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]",
@@ -713,20 +591,11 @@
           "note": "every forbidden_values list on a secret row of this contract must be the same list; the DB_PASSWORD row carries database-password-placeholders instead, and the ADMIN_TOKEN row admin-token-placeholders"
         },
         {
-          "path": "core/flows/src/flows_steps/common.py",
-          "pattern": "INTERNAL_SECRET_PLACEHOLDERS = \\(([^)]*)\\)"
-        },
-        {
           "path": "meetings/runtime/src/runtime_kernel/config.v1.json",
           "pattern": "\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]",
           "flags": "m",
           "all": true,
           "note": "the runtime caller credential's list (RUNTIME_API_TOKEN)"
-        },
-        {
-          "path": "core/flows/src/flows_integrations/flows_api.py",
-          "pattern": "_FALLBACK_PLACEHOLDERS = \\(([^)]*)\\)",
-          "note": "flows-api's fallback when it cannot read the declaration"
         },
         {
           "path": "meetings/clients/mcp/src/vexa_mcp/manifest.py",
@@ -895,47 +764,10 @@
       ]
     },
     {
-      "id": "visibility-sentence",
-      "fact": "the visibility disclosure — the sentence telling a stranger who can see what they keep in a workspace",
-      "kind": "prose",
-      "decision": "WHETHER THE PRODUCTION DATA STATEMENT SAYS WHAT THE OTHERS SAY. Five sites carry the founder-decision-21 sentence identically. Two do not. flows_defs/production.py ships \"Vexa runs on this organisation's own servers.\" — which drops the entire clause about a colleague's workspace being visible to the company's agents, on a live outbound path. That is a materially weaker disclosure, not a wording variant, and only a human can rule on what a stranger must be told. Separately, the rig's copy is written in the third person and uses U+2019 apostrophes where every other copy uses ASCII.",
-      "why": "Seven spellings of one sentence, three of them behind a fallback chain. The five that agree do so by luck: they are five independent retypings and nothing compares them. Recording them here makes the next edit to any one of them visible.",
-      "sites": [
-        {
-          "path": "core/flows/src/flows_steps/mailtext.py",
-          "pattern": "VISIBILITY_SENTENCE = \\(([\\s\\S]*?)\\)\\n"
-        },
-        {
-          "path": "behavior/mail/attendee-head.md",
-          "pattern": "^(Vexa runs on this organisation.s own servers;[^\\n]*)$"
-        },
-        {
-          "path": "core/flows/src/flows_defs/production.py",
-          "pattern": "(\"Vexa runs on this organisation.s own servers\\.\")"
-        }
-      ],
-      "enforced": false,
-      "answers": [
-        {
-          "value": "Vexa runs on this organisation's own servers.",
-          "sites": [
-            "core/flows/src/flows_defs/production.py"
-          ]
-        },
-        {
-          "value": "Vexa runs on this organisation's own servers; what you and your colleagues keep in your workspaces is visible to the company's agents.",
-          "sites": [
-            "behavior/mail/attendee-head.md",
-            "core/flows/src/flows_steps/mailtext.py"
-          ]
-        }
-      ]
-    },
-    {
       "id": "internal-secret-class",
       "fact": "how each service's config contract classes INTERNAL_API_SECRET, and therefore what it does when it is unset",
       "kind": "literal",
-      "decision": "WHETHER ONE ENV VAR MAY HAVE THREE BOOT BEHAVIOURS. Three contracts declare it required-explicit (flows no longer holds it) (boot refuses); meeting-api declares it defaulted (boots, and admits no internal-tier caller); the MCP service does not declare it at all, so gate:config-contract cannot see it there. Whether meeting-api's leniency is correct is a product decision about a security boundary — a service that quietly drops an auth header when a secret is missing is a different failure mode from one that refuses to start, and it is not for a gate to choose.",
+      "decision": "WHETHER ONE ENV VAR MAY HAVE THREE BOOT BEHAVIOURS. Three contracts declare it required-explicit (boot refuses); meeting-api declares it defaulted (boots, and admits no internal-tier caller); the MCP service does not declare it at all, so gate:config-contract cannot see it there. Whether meeting-api's leniency is correct is a product decision about a security boundary — a service that quietly drops an auth header when a secret is missing is a different failure mode from one that refuses to start, and it is not for a gate to choose.",
       "why": "F95 was one secret with three names. This is the same secret with three boot behaviours, and each contract argues its own case in its own description field where no reader compares them.",
       "sites": [
         {
@@ -974,7 +806,7 @@
       "kind": "set",
       "enforced": false,
       "decision": "WHAT COUNTS AS A LIVE MEETING, AND WHERE THAT IS DECIDED. Six answers across fourteen production sites. Three of them are load-bearing disagreements, not spellings: (1) the SQL index predicate that four model files share includes `scheduled` and omits `needs_help`, so the index the live queries were built for covers a different set of rows than the application calls live; (2) the rig calls a `joining` meeting not-live, so a meeting the terminal is showing as starting is invisible to the MCP; (3) `auto_join.py` carries the parent-side alias `needs_human_help` that nothing else does. Making them agree means deciding what live MEANS and then serving it from meeting-api as a phase field, which is a product decision about an API and a database index — not something a gate may pick.",
-      "why": "Fourteen production declarations of one concept, in five packages and two languages, plus a shell script. Nothing compares them and the survey found six distinct memberships. DELIBERATELY EXCLUDED as different questions, not copies of this one: `reconcile._PRE_ACTIVE_STATUSES` and `flows_steps/meeting.py`'s pre-active branch (before-active, not live), `reconcile._LIVENESS_GATED` (which rows the liveness sweep may touch), `collector/app._FSM_OWNED_STATUSES` (includes terminals) and `meeting.tsx` BADGE_STATUSES (rendering). Naming the exclusions here is the point: a manifest that quietly folded them in would be asserting a unification nobody decided.",
+      "why": "Fourteen production declarations of one concept, in five packages and two languages, plus a shell script. Nothing compares them and the survey found six distinct memberships. DELIBERATELY EXCLUDED as different questions, not copies of this one: `reconcile._PRE_ACTIVE_STATUSES` (before-active, not live), `reconcile._LIVENESS_GATED` (which rows the liveness sweep may touch), `collector/app._FSM_OWNED_STATUSES` (includes terminals) and `meeting.tsx` BADGE_STATUSES (rendering). Naming the exclusions here is the point: a manifest that quietly folded them in would be asserting a unification nobody decided.",
       "sites": [
         {
           "path": "meetings/meeting-api/src/meeting_api/statuses.py",
@@ -1018,50 +850,6 @@
             "meetings/meeting-api/src/meeting_api/bot_spawn/service.py"
           ]
         }
-      ]
-    },
-    {
-      "id": "unwritten-marker",
-      "fact": "the marker a seeded `_global` layer file carries until somebody writes it",
-      "kind": "literal",
-      "enforced": true,
-      "canonical": "core/flows/src/flows_steps/mailtext.py",
-      "how_to_agree": "import UNWRITTEN_MARK from shared.marks in core/agent; flows' copy and every seed file must carry the same literal",
-      "why": "It was spelled three times in product code — control_plane/global_layer.py, worker/engine.py and flows_steps/mailtext.py — and once more in each seed file under behavior/global/. The seed WRITES it and three readers TEST for it: the control plane counts a file still carrying it as unwritten, the worker keeps such a file out of a turn's organisation context, and flows keeps the seed's \"# Company\" heading out of a mail. A seed whose comment drifts by one character reads as WRITTEN to all three, so an unfilled placeholder becomes the employer's name on an outbound mail. core/agent now reads it from shared.marks; flows' image carries no core/agent, so its copy is a site here, and so is every seed file.",
-      "sites": [
-        {
-          "path": "core/flows/src/flows_steps/mailtext.py",
-          "pattern": "^UNWRITTEN_MARKER = \"([^\"]+)\""
-        },
-        {
-          "path": "behavior/global/README.md",
-          "pattern": "^<!-- (vexa:[a-z]+) —"
-        },
-        {
-          "path": "behavior/global/PRINCIPLES.md",
-          "pattern": "^<!-- (vexa:[a-z]+) —"
-        },
-        {
-          "path": "behavior/global/OBJECTIVES.md",
-          "pattern": "^<!-- (vexa:[a-z]+) —"
-        },
-        {
-          "path": "behavior/global/STRUCTURE.md",
-          "pattern": "^<!-- (vexa:[a-z]+) —"
-        },
-        {
-          "path": "behavior/global/MISSING.md",
-          "pattern": "^<!-- (vexa:[a-z]+) —"
-        }
-      ],
-      "forbid_elsewhere": "vexa:unwritten",
-      "scan": [
-        "core",
-        "meetings",
-        "brain",
-        "clients",
-        "deploy",
-        "behavior"
       ]
     },
     {
@@ -1422,190 +1210,6 @@
       ]
     },
     {
-      "id": "connection-policy-default-connection-actions",
-      "fact": "the default of the connection policy key connection_actions",
-      "kind": "literal",
-      "enforced": true,
-      "canonical": "core/flows/src/flows_steps/policies.py",
-      "how_to_agree": "change the default in agent-api's DEFAULTS, flows_steps.policies.DEFAULTS, the seeded _global/POLICIES.md and both docs tables in one change",
-      "why": "The connection keys decide what an agent may do with a person's mailbox and calendar. agent-api enforces its own table; the seed is what a new deployment's administrator reads and edits; flows' table is the one list of keys the file may carry; the wizard and the docs tell people what the default is. A default that differs between them is a deployment that does something other than what its file and its docs say.",
-      "sites": [
-        {
-          "path": "core/flows/src/flows_steps/policies.py",
-          "pattern": "^    \"connection_actions\": \"([^\"]+)\","
-        },
-        {
-          "path": "behavior/global/POLICIES.md",
-          "pattern": "^connection_actions: (\\S+)$"
-        },
-        {
-          "path": "shared/docs/docs/connections.mdx",
-          "pattern": "^\\| `connection_actions` \\| `([^`]+)` \\|"
-        }
-      ]
-    },
-    {
-      "id": "connection-policy-default-connection-actions-unattended",
-      "fact": "the default of the connection policy key connection_actions_unattended",
-      "kind": "literal",
-      "enforced": true,
-      "canonical": "core/flows/src/flows_steps/policies.py",
-      "how_to_agree": "change the default in agent-api's DEFAULTS, flows_steps.policies.DEFAULTS, the seeded _global/POLICIES.md and both docs tables in one change",
-      "why": "The connection keys decide what an agent may do with a person's mailbox and calendar. agent-api enforces its own table; the seed is what a new deployment's administrator reads and edits; flows' table is the one list of keys the file may carry; the wizard and the docs tell people what the default is. A default that differs between them is a deployment that does something other than what its file and its docs say.",
-      "sites": [
-        {
-          "path": "core/flows/src/flows_steps/policies.py",
-          "pattern": "^    \"connection_actions_unattended\": \"([^\"]+)\","
-        },
-        {
-          "path": "behavior/global/POLICIES.md",
-          "pattern": "^connection_actions_unattended: (\\S+)$"
-        },
-        {
-          "path": "shared/docs/docs/connections.mdx",
-          "pattern": "^\\| `connection_actions_unattended` \\| `([^`]+)` \\|"
-        }
-      ]
-    },
-    {
-      "id": "connection-policy-default-calendar-attendee-domains",
-      "fact": "the default of the connection policy key calendar_attendee_domains",
-      "kind": "literal",
-      "enforced": true,
-      "canonical": "core/flows/src/flows_steps/policies.py",
-      "how_to_agree": "change the default in agent-api's DEFAULTS, flows_steps.policies.DEFAULTS, the seeded _global/POLICIES.md and both docs tables in one change",
-      "why": "The connection keys decide what an agent may do with a person's mailbox and calendar. agent-api enforces its own table; the seed is what a new deployment's administrator reads and edits; flows' table is the one list of keys the file may carry; the wizard and the docs tell people what the default is. A default that differs between them is a deployment that does something other than what its file and its docs say.",
-      "sites": [
-        {
-          "path": "core/flows/src/flows_steps/policies.py",
-          "pattern": "^    \"calendar_attendee_domains\": \"([^\"]+)\","
-        },
-        {
-          "path": "behavior/global/POLICIES.md",
-          "pattern": "^calendar_attendee_domains: (\\S+)$"
-        },
-        {
-          "path": "shared/docs/docs/connections.mdx",
-          "pattern": "^\\| `calendar_attendee_domains` \\| `([^`]+)` \\|"
-        }
-      ]
-    },
-    {
-      "id": "connection-policy-default-calendar-ids",
-      "fact": "the default of the connection policy key calendar_ids",
-      "kind": "literal",
-      "enforced": true,
-      "canonical": "core/flows/src/flows_steps/policies.py",
-      "how_to_agree": "change the default in agent-api's DEFAULTS, flows_steps.policies.DEFAULTS, the seeded _global/POLICIES.md and both docs tables in one change",
-      "why": "The connection keys decide what an agent may do with a person's mailbox and calendar. agent-api enforces its own table; the seed is what a new deployment's administrator reads and edits; flows' table is the one list of keys the file may carry; the wizard and the docs tell people what the default is. A default that differs between them is a deployment that does something other than what its file and its docs say.",
-      "sites": [
-        {
-          "path": "core/flows/src/flows_steps/policies.py",
-          "pattern": "^    \"calendar_ids\": \"([^\"]+)\","
-        },
-        {
-          "path": "behavior/global/POLICIES.md",
-          "pattern": "^calendar_ids: (\\S+)$"
-        },
-        {
-          "path": "shared/docs/docs/connections.mdx",
-          "pattern": "^\\| `calendar_ids` \\| `([^`]+)` \\|"
-        }
-      ]
-    },
-    {
-      "id": "connection-policy-default-draft-recipient-domains",
-      "fact": "the default of the connection policy key draft_recipient_domains",
-      "kind": "literal",
-      "enforced": true,
-      "canonical": "core/flows/src/flows_steps/policies.py",
-      "how_to_agree": "change the default in agent-api's DEFAULTS, flows_steps.policies.DEFAULTS, the seeded _global/POLICIES.md and both docs tables in one change",
-      "why": "The connection keys decide what an agent may do with a person's mailbox and calendar. agent-api enforces its own table; the seed is what a new deployment's administrator reads and edits; flows' table is the one list of keys the file may carry; the wizard and the docs tell people what the default is. A default that differs between them is a deployment that does something other than what its file and its docs say.",
-      "sites": [
-        {
-          "path": "core/flows/src/flows_steps/policies.py",
-          "pattern": "^    \"draft_recipient_domains\": \"([^\"]+)\","
-        },
-        {
-          "path": "behavior/global/POLICIES.md",
-          "pattern": "^draft_recipient_domains: (\\S+)$"
-        },
-        {
-          "path": "shared/docs/docs/connections.mdx",
-          "pattern": "^\\| `draft_recipient_domains` \\| `([^`]+)` \\|"
-        }
-      ]
-    },
-    {
-      "id": "connection-policy-default-calendar-notify-attendees",
-      "fact": "the default of the connection policy key calendar_notify_attendees",
-      "kind": "flag",
-      "enforced": true,
-      "canonical": "core/flows/src/flows_steps/policies.py",
-      "how_to_agree": "change the default in agent-api's DEFAULTS, flows_steps.policies.DEFAULTS, the seeded _global/POLICIES.md and both docs tables in one change",
-      "why": "The connection keys decide what an agent may do with a person's mailbox and calendar. agent-api enforces its own table; the seed is what a new deployment's administrator reads and edits; flows' table is the one list of keys the file may carry; the wizard and the docs tell people what the default is. A default that differs between them is a deployment that does something other than what its file and its docs say.",
-      "sites": [
-        {
-          "path": "core/flows/src/flows_steps/policies.py",
-          "pattern": "^    \"calendar_notify_attendees\": (True|False),"
-        },
-        {
-          "path": "behavior/global/POLICIES.md",
-          "pattern": "^calendar_notify_attendees: (\\S+)$"
-        },
-        {
-          "path": "shared/docs/docs/connections.mdx",
-          "pattern": "^\\| `calendar_notify_attendees` \\| `([^`]+)` \\|"
-        }
-      ]
-    },
-    {
-      "id": "connection-policy-default-draft-attachments",
-      "fact": "the default of the connection policy key draft_attachments",
-      "kind": "flag",
-      "enforced": true,
-      "canonical": "core/flows/src/flows_steps/policies.py",
-      "how_to_agree": "change the default in agent-api's DEFAULTS, flows_steps.policies.DEFAULTS, the seeded _global/POLICIES.md and both docs tables in one change",
-      "why": "The connection keys decide what an agent may do with a person's mailbox and calendar. agent-api enforces its own table; the seed is what a new deployment's administrator reads and edits; flows' table is the one list of keys the file may carry; the wizard and the docs tell people what the default is. A default that differs between them is a deployment that does something other than what its file and its docs say.",
-      "sites": [
-        {
-          "path": "core/flows/src/flows_steps/policies.py",
-          "pattern": "^    \"draft_attachments\": (True|False),"
-        },
-        {
-          "path": "behavior/global/POLICIES.md",
-          "pattern": "^draft_attachments: (\\S+)$"
-        },
-        {
-          "path": "shared/docs/docs/connections.mdx",
-          "pattern": "^\\| `draft_attachments` / `draft_attachment_max_kb` \\| `([^`]+)` /"
-        }
-      ]
-    },
-    {
-      "id": "connection-policy-default-draft-attachment-max-kb",
-      "fact": "the default of the connection policy key draft_attachment_max_kb",
-      "kind": "literal",
-      "enforced": true,
-      "canonical": "core/flows/src/flows_steps/policies.py",
-      "how_to_agree": "change the default in agent-api's DEFAULTS, flows_steps.policies.DEFAULTS, the seeded _global/POLICIES.md and both docs tables in one change",
-      "why": "The connection keys decide what an agent may do with a person's mailbox and calendar. agent-api enforces its own table; the seed is what a new deployment's administrator reads and edits; flows' table is the one list of keys the file may carry; the wizard and the docs tell people what the default is. A default that differs between them is a deployment that does something other than what its file and its docs say.",
-      "sites": [
-        {
-          "path": "core/flows/src/flows_steps/policies.py",
-          "pattern": "^    \"draft_attachment_max_kb\": \"?(\\d+)\"?,"
-        },
-        {
-          "path": "behavior/global/POLICIES.md",
-          "pattern": "^draft_attachment_max_kb: (\\S+)$"
-        },
-        {
-          "path": "shared/docs/docs/connections.mdx",
-          "pattern": "^\\| `draft_attachments` / `draft_attachment_max_kb` \\| `[^`]+` / `([^`]+)` \\|"
-        }
-      ]
-    },
-    {
       "id": "release-version",
       "fact": "the version a service reports: the product release it is built from",
       "kind": "file-bytes",
@@ -1614,12 +1218,6 @@
       "how_to_agree": "run `node shared/checks/release/version.mjs set <version>`, which writes the number into every copy; edit any other line of meetings/meeting-api/src/meeting_api/release_version.py and copy it VERBATIM over the others",
       "why": "A service image carries the service's own source and not the repository root, so no service can read VERSION at run time; the module is vendored into each service that reports a version (ADR-0044) and shared/checks/release/version.mjs writes them all.",
       "sites": [
-        {
-          "path": "core/crm/src/crm/release_version.py"
-        },
-        {
-          "path": "core/flows/src/flows_integrations/release_version.py"
-        },
         {
           "path": "meetings/meeting-api/src/meeting_api/release_version.py"
         },

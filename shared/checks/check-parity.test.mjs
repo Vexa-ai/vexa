@@ -322,19 +322,6 @@ function realFixture(id, drift) {
   return { fact, clean: fixture([fact], files), drifted: fixture([fact], { ...files, ...drift(files) }) };
 }
 
-test("the seed's unwritten marker: every seed file and flows' copy must match core/agent's", () => {
-  const { fact, clean, drifted } = realFixture("unwritten-marker", (f) => ({
-    "behavior/global/OBJECTIVES.md": f["behavior/global/OBJECTIVES.md"].replace("vexa:unwritten", "vexa:unwriten"),
-  }));
-  try {
-    assert.ok(fact.sites.some((s) => s.path === "core/flows/src/flows_steps/mailtext.py"));
-    assert.ok(fact.sites.filter((s) => s.path.startsWith("behavior/global/")).length >= 5);
-    assert.deepEqual(run(clean).errs, []);
-    const e = run(drifted).errs;
-    assert.equal(e.length, 1);
-    assert.match(e[0], /OBJECTIVES\.md/);
-  } finally { rmSync(clean, { recursive: true, force: true }); rmSync(drifted, { recursive: true, force: true }); }
-});
 
 test("forbid_elsewhere sweeps Dockerfiles, which carry no extension", () => {
   const facts = [{

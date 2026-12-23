@@ -43,7 +43,6 @@ const HELM_COMPONENTS = {
   "meetings/meeting-api/Dockerfile": ["meeting-api", "migrations"],
   "meetings/clients/mcp/Dockerfile": ["mcp"],
   "meetings/clients/dashboard/Dockerfile": ["dashboard"],
-  "core/flows/Dockerfile": ["flows-worker", "flows-mailbox", "flows-api"],
   "meetings/credential-broker/Dockerfile": ["credential-broker"],
   // values-test.yaml runs the k8s backend; the docker backend's pod asks for uid 0 (test_template.sh).
   "meetings/runtime/Dockerfile": ["runtime"],
@@ -89,7 +88,7 @@ test("every image runs as a non-root USER, or is root by a stated design", () =>
 test("the Helm pods running a non-root image ask for that image's uid", { skip: !hasHelm() && "helm not installed" }, () => {
   const chart = join(ROOT, "meetings/shared/deploy/helm/charts/vexa");
   const render = execFileSync("helm", ["template", "vexa", chart, "-n", "vexa", "-f", join(chart, "values-test.yaml"),
-    "--set", "flows.enabled=true", "--set", "flows.mail.enabled=true", "--set", "migrations.enabled=true"], { encoding: "utf8" });
+    "--set", "migrations.enabled=true"], { encoding: "utf8" });
   const pods = podContexts(render);
   for (const [rel, components] of Object.entries(HELM_COMPONENTS)) {
     const uid = uidOf(finalUser(rel));

@@ -211,20 +211,14 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
-          # flows is opt-in (values.yaml: flows.enabled=false) but it is a RELEASE image, so the
-          # pinned-render assertion has to see it: rendered with the tier on, its six containers
-          # must follow global.imageTag like every other component. Until 2026-09-03 flows.image
-          # was a flat string that ignored global.imageTag entirely and defaulted to :dev.
           RENDER="$(helm template vexa meetings/shared/deploy/helm/charts/vexa -n vexa \
-            -f meetings/shared/deploy/helm/charts/vexa/values-test.yaml --set flows.enabled=true \
-            --set flows.mail.enabled=true --set global.imageTag="$VERSION")"
+            -f meetings/shared/deploy/helm/charts/vexa/values-test.yaml \
+            --set global.imageTag="$VERSION")"
           N="$(grep -cE "image: \"vexaai/vexa-[a-z-]+:$VERSION\"" <<<"$RENDER" || true)"
-          [ "$N" -ge 12 ] || { echo "::error ::expected >=12 component images pinned to $VERSION, got $N"; exit 1; }
+          [ "$N" -ge 9 ] || { echo "::error ::expected >=9 component images pinned to $VERSION, got $N"; exit 1; }
           if grep -nE 'vexaai/v012-' <<<"$RENDER"; then
             echo "::error ::the chart still renders a v012- image name (shared/checks/release/image-names.mjs)"; exit 1
           fi
-          F="$(grep -cE "image: \"vexaai/vexa-flows:$VERSION\"" <<<"$RENDER" || true)"
-          [ "$F" -eq 6 ] || { echo "::error ::expected the 6 flows containers pinned to $VERSION, got $F"; exit 1; }
           grep -q "vexaai/vexa-bot:$VERSION" <<<"$RENDER" \
             || { echo "::error ::bot image (runtime BROWSER_IMAGE) does not follow global.imageTag"; exit 1; }
           if grep -nE 'vexaai/[a-z0-9-]+:dev' <<<"$RENDER"; then

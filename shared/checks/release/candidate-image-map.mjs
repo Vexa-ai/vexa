@@ -35,10 +35,8 @@ export const REQUIRED_IMAGES = [
 ];
 
 // schema_version 2 (v0.12.27+): the flows domain ships as its own image — one image, three
-// entrypoints (worker · mailbox · api) — because meetings/shared/deploy/compose and the chart run it as three
-// services. Frozen schema-1 packets keep validating against the ten; a v0.12.27+ map must name
-// eleven. Production runs its own derivative (vexaai/vexa-flows-platform), so the OSS image is
-// oss_only.
+// entrypoints (worker · mailbox · api). Frozen schema-1 packets keep validating against the ten; a v0.12.27+ map must name
+// eleven. It is oss_only.
 export const FLOWS_IMAGE = L("flows");
 export const REQUIRED_IMAGES_V2 = [...REQUIRED_IMAGES, FLOWS_IMAGE];
 
@@ -214,10 +212,6 @@ const BUILD_BY_SERVICE = {
     // The /ws and /b rewrites are compiled into the image; compose's gateway address is the published
     // default. The chart gives the browser the gateway's public address instead (dashboard.publicApiUrl).
     build_args: "VEXA_API_URL=http://gateway:8000",
-  },
-  "flows": {
-    context: ".",
-    dockerfile: "core/flows/Dockerfile",
   },
   // Narrow context: the broker's signer is vendored into its own src/, so nothing outside its
   // directory enters the image.

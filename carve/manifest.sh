@@ -37,7 +37,6 @@ export CARVE_INCLUDE=(
   Makefile
   clients/terminal
   meetings/clients/python
-  behavior                # public behaviour showcase (queue/mail words) baked into the flows image; core/flows reads it
   # meetings/clients/transcript-rendering: shared transcript state library (published as
   # @vexaai/transcript-rendering, dist/ tracked). meetings/shared/checks/eval/mixed-ui serves its
   # dist at runtime and its test suite lstat()s the path — absent from

@@ -1,10 +1,6 @@
 {
   "_doc": "P24 ledger (shared/checks/check-host-demands.mjs): every (file, demand) pair an install makes of the operator's platform, each pointing at the row of the platform-requirements table in shared/docs/docs/deployment-kubernetes.mdx that says why and how to avoid it. Keyed on the pair, never a line. Only shrinks: a pair that disappears must be dropped.",
   "entries": [
-    { "file": "core/crm/src/crm/migrate.py", "demand": "db-createrole", "row": "D2",
-      "reason": "creates the CRM's own login role (ADR-0047), limited to the CRM tables; only with crm.enabled; a pre-created role needs no CREATEROLE" },
-    { "file": "meetings/shared/deploy/helm/charts/vexa/dashboards/reporting-role.sql", "demand": "db-createrole", "row": "D4",
-      "reason": "SQL the operator's DBA runs by hand for the optional adoption panel's read-only Grafana login; no service runs it" },
     { "file": "meetings/shared/deploy/helm/charts/vexa/templates/daemonset-bot-seccomp.yaml", "demand": "daemonset", "row": "F2",
       "reason": "writes the meeting bots' seccomp profile (Chromium's user-namespace sandbox) onto every node bots may land on; off with runtime.botSandbox.installer.enabled=false" },
     { "file": "meetings/shared/deploy/helm/charts/vexa/templates/daemonset-bot-seccomp.yaml", "demand": "root-user", "row": "F2",

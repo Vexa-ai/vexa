@@ -16,7 +16,7 @@
  * THE RULE (ADR-0037 § The design; the ruling that runtime is a
  * primitive):
  *
- *   A DOMAIN (meetings/identity · meetings · core/flows) may name
+ *   A DOMAIN (meetings/identity · meetings) may name
  *     - its own door,
  *     - identity's door        (the one shared dependency),
  *     - runtime's door         (a primitive: *→runtime is allowed exactly like *→identity),
@@ -46,7 +46,7 @@
  * routes its doors through a helper — `flows_steps.common._door("VEXA_FLOWS_GATEWAY_URL")` and a
  * `_DOORS` indirection map, `shared.config` constants — so an `os.getenv`-shaped scanner would see
  * the sloppiest code and miss the tidiest, which is the wrong way round. The declaration files
- * themselves are excluded (DECLARATION_FILES): declaring a door is not opening one.
+ * themselves are JSON, which is not read: declaring a door is not opening one.
  *
  * THE ALLOWLIST. `shared/checks/domain-doors.allow.json` carries the doors that are open on the line
  * TODAY, each keyed on (file, env-key) — never on a line number, which any edit above it moves —
@@ -81,7 +81,8 @@ export const UNITS = [
   { unit: "mcp", kind: "edge", root: "meetings/clients/mcp" },
   { unit: "identity", kind: "domain", root: "meetings/identity" },
   { unit: "meetings", kind: "domain", root: "meetings" },
-  { unit: "flows", kind: "domain", root: "core/flows" },
+  // The flows engine runs outside this repository: a domain others name, with no source here to read.
+  { unit: "flows", kind: "domain", root: null },
   { unit: "gateway", kind: "edge", root: "meetings/gateway" },
   { unit: "runtime", kind: "primitive", root: "meetings/runtime" },
   { unit: "extension", kind: "client", root: "meetings/clients/extension" },
@@ -142,7 +143,7 @@ const LITERAL_RE = new RegExp(
 // A door NAME where it BINDS: a SCREAMING_SNAKE string literal (`os.getenv("X")`, `_door("X")`, a
 // `_DOORS` map value, `flows_config.get("X")` — one rule covers every indirection any of them
 // invents) and TS's dotted `process.env.X`. A bare identifier is NOT a binding: `AGENT_API` used
-// nineteen times in core/flows is one door read once, and reporting nineteen sites would put
+// nineteen times in one package is one door read once, and reporting nineteen sites would put
 // eighteen lines of noise in front of the one that has to change. Quotes must hug the key, so a
 // docstring mentioning MEETING_API_URL in prose is not a door.
 const DOOR_NAME_RES = [
@@ -160,10 +161,6 @@ const DOOR_FIELD_RE = /^ {4}([a-z][a-z0-9_]*_(?:url|api))\s*:\s*[A-Za-z[]/;
 const CLASS_OPEN_RE = /^class\s+\w/;
 const TOP_LEVEL_RE = /^\S/;
 
-// The files that DECLARE doors rather than open them: a contract naming every key it may read is
-// the fix for this gate's findings, not an instance of them.
-const DECLARATION_FILES = new Set(["core/flows/src/flows_config.py"]);
-
 export const doorOwner = (key) => {
   if (DOOR_ALIASES[key]) return DOOR_ALIASES[key];
   if (!DOOR_KEY_SUFFIX.test(key)) return null;
@@ -173,7 +170,7 @@ export const doorOwner = (key) => {
 
 const unitOf = (relPath) => {
   let best = null;
-  for (const u of UNITS) if (relPath === u.root || relPath.startsWith(u.root + "/")) {
+  for (const u of UNITS) if (u.root && (relPath === u.root || relPath.startsWith(u.root + "/"))) {
     if (!best || u.root.length > best.root.length) best = u;
   }
   return best;
@@ -197,6 +194,7 @@ function walkFiles(dir, root, acc) {
 export function doorSites(root = DEFAULT_ROOT) {
   const sites = [];
   for (const u of UNITS) {
+    if (!u.root) continue;
     const abs = join(root, u.root);
     if (!existsSync(abs)) continue;
     const files = walkFiles(abs, root, []);
@@ -205,7 +203,6 @@ export function doorSites(root = DEFAULT_ROOT) {
       const relPath = relative(root, file).replace(/\\/g, "/");
       if (unitOf(relPath)?.unit !== u.unit) continue;   // owned by a longer-prefix unit
       if (UNSCANNED.some((p) => relPath.startsWith(p))) continue;
-      if (DECLARATION_FILES.has(relPath)) continue;
       const text = readFileSync(file, "utf8");
       const lines = text.split("\n");
       const seen = new Set();
@@ -249,13 +246,10 @@ export function doorSites(root = DEFAULT_ROOT) {
 }
 
 // ── declarations ─────────────────────────────────────────────────────────────────────────────
-// Where each domain declares the doors it may open. Two shapes, both read: the sealed
-// `config.v1.json` contract, and core/flows' in-code declaration table (flows_config.DECLARED),
-// which is the same three classes and is the input to its config.v1 adoption (seam backlog B7/B9).
+// Where each unit declares the doors it may open: its sealed `config.v1.json` contract.
 export const CONTRACTS = {
   identity: { form: "config.v1", path: "meetings/identity/src/admin_api/config.v1.json" },
   meetings: { form: "config.v1", path: "meetings/meeting-api/src/meeting_api/config.v1.json" },
-  flows: { form: "flows-table", path: "core/flows/src/flows_config.py" },
   gateway: { form: "config.v1", path: "meetings/gateway/src/gateway/config.v1.json" },
   mcp: { form: "config.v1", path: "meetings/clients/mcp/src/vexa_mcp/config.v1.json" },
 };
@@ -276,11 +270,6 @@ export function declaredKeys(unit, root = DEFAULT_ROOT) {
       out.set(k.key, { cls: k.class, degrade });
     }
     return out;
-  }
-  // flows' table: `"KEY": ("class", default, "why")` — the class is the first tuple element.
-  for (const m of text.matchAll(/"([A-Z][A-Z0-9_]*)"\s*:\s*\(\s*"?([a-z-]+)?"?/g)) {
-    if (!m[2]) continue;
-    out.set(m[1], { cls: m[2], degrade: m[2] === "capability" });
   }
   return out;
 }
@@ -308,7 +297,7 @@ export function routeBindings(root = DEFAULT_ROOT) {
       for (const b of doc.bindings || []) add(b.domain, b.base_url_env, where);
     }
   };
-  for (const top of ["core", "meetings"]) walk(join(root, top));
+  walk(join(root, "meetings"));
   return byDomain;
 }
 
@@ -326,6 +315,8 @@ export function publishers(root = DEFAULT_ROOT) {
 
 // ── the rule ─────────────────────────────────────────────────────────────────────────────────
 const KINDS = Object.fromEntries(UNITS.map((u) => [u.unit, u.kind]));
+// Domains this repository links to and does not carry: they ship no manifest here to bind a route with.
+const EXTERNAL = new Set(UNITS.filter((u) => !u.root).map((u) => u.unit));
 
 /** null when the site is allowed; otherwise the reason it is not, and what would allow it. */
 export function judge(site, ctx) {
@@ -365,6 +356,11 @@ export function judge(site, ctx) {
     if (KINDS[to] === "edge" || KINDS[to] === "client") return null;      // edge↔edge, edge→client mint
     const binding = ctx.bindings.get(to);
     if (binding && binding.envs.has(door)) return null;
+    if (EXTERNAL.has(to)) {
+      const decl = ctx.declared(from).get(door);
+      if (decl && decl.cls === "capability" && decl.degrade) return null;
+      return `the edge names ${to}, which runs outside this repository, without declaring ${door} in ${ctx.contractPath(from)} as class 'capability' with a degrade`;
+    }
     return `the edge forwards to ${to} without a declared route binding — add ${to}'s routes.v1.json / mcp.tools.v1.json declaring base_url_env "${door}" (ADR-0037: the edge assembles routes.v1 and mcp.tools.v1 from the domains present)`;
   }
 
