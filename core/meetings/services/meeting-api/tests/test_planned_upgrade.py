@@ -91,6 +91,41 @@ async def test_claim_preserves_calendar_occurrence_within_admission_wait_budget(
     assert repo._meetings[mid]["data"]["scheduled_at"] == scheduled_iso
 
 
+async def test_a_plan_made_by_hand_or_with_auto_join_off_keeps_its_time():
+    later = "2099-07-10T15:00:00+00:00"
+    for patch in ({"calendar_uid": None}, {"auto_join": False}):
+        repo = InMemoryMeetingRepo()
+        mid = _seed_planned(repo)
+        repo._meetings[mid]["data"].update({"scheduled_at": later, **patch})
+        await request_bot(repo, FakeRuntimeClient(), **_KW)
+        assert repo._meetings[mid]["data"]["scheduled_at"] == later
+
+
+async def test_the_start_of_a_due_plan_keeps_its_time_whatever_the_waiting_budget():
+    repo = InMemoryMeetingRepo()
+    mid = _seed_planned(repo)
+    at = (datetime.now(timezone.utc) + timedelta(minutes=2)).isoformat()
+    repo._meetings[mid]["data"]["scheduled_at"] = at
+    await request_bot(repo, FakeRuntimeClient(), for_plan=True,
+                      automatic_leave={"waitingRoomTimeout": 30_000}, **_KW)
+    assert repo._meetings[mid]["data"]["scheduled_at"] == at
+
+
+async def test_calendar_sync_plans_the_later_occurrence_again_after_a_hand_start():
+    """The reported fault, end to end over the fakes: the run ends, the feed still holds next week."""
+    from meeting_api.calendar_sync.service import _finished_row
+
+    repo = InMemoryMeetingRepo()
+    mid = _seed_planned(repo)
+    later = (datetime.now(timezone.utc) + timedelta(days=7)).isoformat()
+    repo._meetings[mid]["data"]["scheduled_at"] = later
+    event = {"uid": "uid-1", "scheduled_at": later}
+    ended_as_that_occurrence = {**repo._meetings[mid], "status": "completed"}
+    assert _finished_row(ended_as_that_occurrence, event) is not None   # what suppressed it
+    await request_bot(repo, FakeRuntimeClient(), **_KW)
+    assert _finished_row({**repo._meetings[mid], "status": "completed"}, event) is None
+
+
 async def test_claim_works_from_idle_too():
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
     mid = _seed_planned(repo, status="idle")

@@ -347,6 +347,7 @@ async def auto_join_tick(
         try:
             await request_bot(
                 repo, runtime,
+                for_plan=True,
                 authority=authority,
                 user_id=user_id,
                 platform=row["platform"],

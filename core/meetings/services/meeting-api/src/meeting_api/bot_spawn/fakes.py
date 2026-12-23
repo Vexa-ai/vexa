@@ -256,15 +256,9 @@ class InMemoryMeetingRepo:
             planned.pop("stop_requested", None)
             planned.pop(STOP_REQUESTED_AT, None)
             _claim_earlier_run(planned)
-            spawn_data = {**dict(data or {}), **newest_used(planned, data)}
-            if claimed_at is not None and preserve_planned_schedule_until is not None:
-                spawn_data = claimed_plan_data(
-                    planned,
-                    spawn_data,
-                    claimed_at=claimed_at,
-                    preserve_schedule_until=preserve_planned_schedule_until,
-                )
-            row["data"] = _mark_trail({**planned, **spawn_data})
+            row["data"] = _mark_trail(claimed_plan_data(
+                planned, {**dict(data or {}), **newest_used(planned, data)},
+                claimed_at=claimed_at, preserve_schedule_until=preserve_planned_schedule_until))
             self._add_session(row["id"], session_uid)
             return {**row, "ended_stale": ended}
         # 3. insert — NO await before this point since the dedup read, so the check+insert is atomic.
@@ -393,7 +387,8 @@ class InMemoryMeetingRepo:
         return {**row, "ended_stale": ended}
 
     async def create_meeting_queued(self, *, user_id, platform, native_meeting_id, data,
-                                    max_queued=None) -> dict:
+                                    max_queued=None, claimed_at=None,
+                                    preserve_planned_schedule_until=None) -> dict:
         """Mirror of the SQL adapter's: dedup against open bots and queued requests, the account's
         queue limit, claim a plan."""
         room = (user_id, platform, native_meeting_id)
@@ -417,7 +412,9 @@ class InMemoryMeetingRepo:
             kept.pop("stop_requested", None)
             kept.pop(STOP_REQUESTED_AT, None)
             row.update(status="queued", end_time=None, bot_container_id=None,
-                       data={**kept, **dict(data or {})})
+                       data=claimed_plan_data(
+                           kept, dict(data or {}), claimed_at=claimed_at,
+                           preserve_schedule_until=preserve_planned_schedule_until))
             return {**row, "ended_stale": ended}
         mid = self._next_id
         self._next_id += 1

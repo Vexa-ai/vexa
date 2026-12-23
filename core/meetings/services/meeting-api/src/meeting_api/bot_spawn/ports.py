@@ -141,9 +141,9 @@ class MeetingRepo(Protocol):
           2. cap — if ``max_concurrent`` is set and the user already has ``>= max_concurrent`` ACTIVE
              bots (``browser_session`` excluded; ``exclude_meeting_id`` not counted), raise
              ``MaxBotsExceeded`` (→ HTTP 429);
-          3. claim a matching planned row or insert a ``requested`` row and return it. When claim
-             timing is supplied, a plan beyond the bot's admission-wait horizon is attributed to
-             ``claimed_at`` so this run cannot consume a future recurring-calendar occurrence.
+          3. claim the user's planned row for the room, or insert a ``requested`` row, and return it.
+             With ``claimed_at``, a calendar occurrence later than ``preserve_planned_schedule_until``
+             gives up its time to this run (planned_claim.py), so the calendar can still serve it.
 
         The real (SQLAlchemy) adapter serializes concurrent spawns for the SAME user with a per-user
         ``pg_advisory_xact_lock`` and backstops dedup with a unique partial index on active rows; the
