@@ -332,7 +332,8 @@ def test_admin_patch_serializes_with_concurrent_foreign_data_update(
             )
             waiting = False
             deadline = time.monotonic() + 5
-            with engine.connect() as observer:
+            # Autocommit: inside one transaction pg_stat_activity keeps answering what the first read saw.
+            with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as observer:
                 while time.monotonic() < deadline:
                     waiting = bool(observer.execute(text(
                         "SELECT EXISTS ("
@@ -415,7 +416,8 @@ def test_user_webhook_serializes_with_concurrent_platform_billing_update(
             )
             waiting = False
             deadline = time.monotonic() + 5
-            with engine.connect() as observer:
+            # Autocommit: inside one transaction pg_stat_activity keeps answering what the first read saw.
+            with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as observer:
                 while time.monotonic() < deadline:
                     waiting = bool(observer.execute(text(
                         "SELECT EXISTS ("
