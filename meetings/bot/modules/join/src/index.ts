@@ -1,5 +1,6 @@
 /**
- * @vexa/join — the isolated meeting joining layer (Google Meet + MS Teams + Zoom web client + Jitsi Meet).
+ * @vexa/join — the isolated meeting joining layer (Google Meet + MS Teams + Zoom web client + Jitsi Meet
+ * + Nextcloud Talk + Yandex Telemost).
  *
  * Public surface. Everything below imports only from within this package
  * (verify with `npm run check:isolation`). The embedder supplies a Page and
@@ -27,10 +28,19 @@ import { joinJitsiMeeting, buildJitsiMeetingUrl } from "./jitsi/join";
 import { waitForJitsiMeetingAdmission, checkForJitsiAdmissionSilent } from "./jitsi/admission";
 import { leaveJitsiMeeting } from "./jitsi/leave";
 import { startJitsiRemovalMonitor } from "./jitsi/removal";
+import { joinNextcloudTalkMeeting } from "./nextcloudtalk/join";
+import { waitForNextcloudTalkMeetingAdmission } from "./nextcloudtalk/admission";
+import { leaveNextcloudTalkMeeting } from "./nextcloudtalk/leave";
+import { startNextcloudTalkRemovalMonitor } from "./nextcloudtalk/removal";
+import { talkTileSelector, talkTileNameSelector } from "./nextcloudtalk/selectors";
+import { joinTelemostMeeting, buildTelemostMeetingUrl, isTelemostHost } from "./telemost/join";
+import { waitForTelemostMeetingAdmission, checkForTelemostAdmissionSilent, callFrame as telemostCallFrame } from "./telemost/admission";
+import { leaveTelemostMeeting } from "./telemost/leave";
+import { startTelemostRemovalMonitor } from "./telemost/removal";
 import { startDebugView } from "./shared/escalation";
 import { setHooks, setJoinPolicy, joinPolicy, type BotConfig, type Hooks, type JoinState } from "./_host";
 import { DEFAULT_JOIN_POLICY, normalizeJoinPolicy, type JoinPolicy, type JoinPolicyInput } from "./policy";
-import { JOIN_BROWSER_ARGS, getJoinBrowserArgs } from "./browser-args";
+import { JOIN_BROWSER_ARGS, getJoinBrowserArgs, getDisplayFillBrowserArgs } from "./browser-args";
 import { AuthSessionError } from "./googlemeet/join";
 import { TeamsJoinRedirectError } from "./msteams/auth-redirect";
 import {
@@ -59,9 +69,9 @@ export const JOIN_BUNDLE_VERSION: string =
   typeof __JOIN_BUNDLE_VERSION__ === "string" ? __JOIN_BUNDLE_VERSION__ : "baked";
 // Canonical browser launch args — the vexa-bot service and the debug harness both
 // build on this ONE set (browser-args.ts), so join↔bot flags never drift.
-export { JOIN_BROWSER_ARGS, getJoinBrowserArgs };
+export { JOIN_BROWSER_ARGS, getJoinBrowserArgs, getDisplayFillBrowserArgs };
 
-export type Platform = "google_meet" | "teams" | "zoom" | "jitsi";
+export type Platform = "google_meet" | "teams" | "zoom" | "jitsi" | "nextcloud_talk" | "telemost";
 
 export interface JoinResult {
   admitted: boolean;
@@ -108,6 +118,7 @@ export function resolvePlatform(meetingUrl: string): Platform {
     if (host === "teams.microsoft.com" || host.endsWith(".teams.microsoft.com") || host === "teams.live.com") return "teams";
     if (isZoomHost(host)) return "zoom";
     if (host === "meet.jit.si" || host === "8x8.vc" || host.endsWith(".8x8.vc")) return "jitsi";
+    if (isTelemostHost(host)) return "telemost";
   } catch { /* fall through to throw below */ }
   throw new Error(`Cannot infer platform from meeting URL: ${redactMeetingUrl(meetingUrl)}`);
 }
@@ -182,6 +193,16 @@ export async function joinMeeting(page: Page, opts: JoinOptions): Promise<JoinRe
       admitted = await waitForJitsiMeetingAdmission(
         page, botConfig.automaticLeave!.waitingRoomTimeout, botConfig,
       );
+    } else if (platform === "nextcloud_talk") {
+      await joinNextcloudTalkMeeting(page, opts.meetingUrl, botConfig.botName!, botConfig);
+      admitted = await waitForNextcloudTalkMeetingAdmission(
+        page, botConfig.automaticLeave!.waitingRoomTimeout, botConfig,
+      );
+    } else if (platform === "telemost") {
+      await joinTelemostMeeting(page, opts.meetingUrl, botConfig.botName!, botConfig);
+      admitted = await waitForTelemostMeetingAdmission(
+        page, botConfig.automaticLeave!.waitingRoomTimeout, botConfig,
+      );
     } else if (platform === "google_meet") {
       // Meet can refuse a knock outright ("You can't join this video call"); that refusal is
       // flaky, so knock again within the same lobby budget, waiting longer each time and, for an
@@ -196,7 +217,7 @@ export async function joinMeeting(page: Page, opts: JoinOptions): Promise<JoinRe
       // MEET join flow against whatever URL it was handed — the wrong flow on the wrong site, failing
       // minutes later with misattributed selector errors instead of naming the real problem here.
       throw new Error(
-        `Unsupported platform '${platform}' — this join layer drives google_meet, teams, zoom, jitsi`,
+        `Unsupported platform '${platform}' — this join layer drives google_meet, teams, zoom, jitsi, nextcloud_talk, telemost`,
       );
     }
   } catch (e) {
@@ -253,6 +274,13 @@ export { describeZoomSignInCookies, ZOOM_SIGNIN_COOKIE_NAMES } from "./zoom/sess
 export type { JarCookie } from "./zoom/session-diagnostic";
 export { joinJitsiMeeting, buildJitsiMeetingUrl, waitForJitsiMeetingAdmission, checkForJitsiAdmissionSilent, leaveJitsiMeeting, startJitsiRemovalMonitor };
 export { askFrame, framesOf, resolveConferenceFrame } from "./jitsi/frame";
+export { joinNextcloudTalkMeeting, waitForNextcloudTalkMeetingAdmission, leaveNextcloudTalkMeeting, startNextcloudTalkRemovalMonitor };
+// The capture bridge names per-track channels from these tiles.
+export { talkTileSelector, talkTileNameSelector };
+export { joinTelemostMeeting, buildTelemostMeetingUrl, isTelemostHost, waitForTelemostMeetingAdmission, checkForTelemostAdmissionSilent, leaveTelemostMeeting, startTelemostRemovalMonitor };
+// The frame Telemost renders the call in (a same-origin iframe inside the messenger shell) — where
+// an embedder's page-side capture must run for this platform.
+export { telemostCallFrame };
 
 /** The in-meeting microphone control's selectors on `platform` (#1866), for a voice bot that READS
  *  the mic's state before it clicks it. Zoom has none on purpose: its join leaves a voice bot's mic

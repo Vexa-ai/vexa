@@ -33,6 +33,7 @@ export const PYTHON_PROJECTS = [
   "meetings/gateway/tests/conformance",
   "meetings/gateway",
   "meetings/clients/mcp",
+  "meetings/discord-bot",
   "meetings/identity",
   "meetings/identity/identity-core",
   "meetings/meeting-api",

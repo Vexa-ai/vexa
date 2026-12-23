@@ -92,6 +92,35 @@ def _start_ticker(scheduler) -> None:
     threading.Thread(target=_loop, name="scheduler-tick", daemon=True).start()
 
 
+def _start_reaper(runtime) -> bool:
+    """Remove finished meeting-bot workloads in a daemon thread, when the operator asks for it.
+
+    ``RUNTIME_STOPPED_RETENTION_SEC`` is how long an exited bot keeps its container; unset or 0 leaves
+    exited containers in place, with their logs, and starts no thread. ``RUNTIME_REAP_SEC`` is the time
+    between sweeps. Returns whether the thread was started."""
+    retention = float(os.getenv("RUNTIME_STOPPED_RETENTION_SEC") or 0)
+    interval = float(os.getenv("RUNTIME_REAP_SEC") or 60)
+    if retention <= 0:
+        return False
+    from .enforcement import Enforcer
+    from .profiles import MEETING_BOT_PROFILES
+
+    enforcer = Enforcer(runtime)
+
+    def _loop() -> None:
+        while True:
+            time.sleep(max(1.0, interval))
+            try:
+                reaped = enforcer.sweep_stopped(retention, profiles=MEETING_BOT_PROFILES)
+                if reaped:
+                    logger.info("removed %d finished workload(s): %s", len(reaped), reaped)
+            except Exception as e:  # noqa: BLE001 — a bad sweep must not kill the loop
+                logger.warning("reaper sweep error: %s", e)
+
+    threading.Thread(target=_loop, name="runtime-reaper", daemon=True).start()
+    return True
+
+
 def _build_backend(network_envs: tuple[str, ...] = ()):
     """Select the spawn backend from ``RUNTIME_BACKEND`` (default ``docker``). compose/desktop run
     ``docker`` (host socket API); a k8s deployment runs ``k8s`` (spawns Pods through the API server under the
@@ -191,6 +220,7 @@ def build_production_app():
             )
     except Exception as e:  # noqa: BLE001 — adoption is a boot aid; it must never block the boot
         logger.warning("workload re-adoption failed: %s", e)
+    _start_reaper(runtime)  # after adoption, so the sweep sees what was already on the substrate
     return create_app(runtime, scheduler=scheduler, caller_token=caller_token)
 
 

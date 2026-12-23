@@ -6,8 +6,10 @@ with jitsi as the newest row. Pure string logic — no app, no DB.
 """
 from __future__ import annotations
 
+import pytest
+
 from vexa_meeting_api.bots.spawn.service import construct_meeting_url
-from vexa_meeting_api.meeting.record.meeting_link import find_meeting_link, parse_meeting_url
+from vexa_meeting_api.meeting.record.meeting_link import find_meeting_link, find_meeting_links, parse_meeting_url
 
 
 class TestParseJitsi:
@@ -75,6 +77,28 @@ class TestFindMeetingLinkJitsi:
         assert find_meeting_link("agenda: https://eu.meet.example.org/Weekly") is None
 
 
+class TestFindMeetingLinks:
+    """Every recognizable link in the text, in order, each URL once — the calendar reader picks."""
+
+    def test_all_links_in_text_order(self):
+        text = ("Join with Google Meet: https://meet.google.com/abc-defg-hij\n"
+                "Телемост: https://telemost.yandex.ru/j/12345678901234567890")
+        assert find_meeting_links(text) == [
+            ("google_meet", "abc-defg-hij", "https://meet.google.com/abc-defg-hij"),
+            ("telemost", "12345678901234567890", "https://telemost.yandex.ru/j/12345678901234567890"),
+        ]
+
+    def test_repeated_url_listed_once_and_non_meeting_urls_skipped(self):
+        text = ("agenda https://docs.google.com/document/d/abc, room https://meet.jit.si/Standup "
+                "(again: https://meet.jit.si/Standup)")
+        assert find_meeting_links(text) == [("jitsi", "Standup", "https://meet.jit.si/Standup")]
+
+    def test_empty_text_yields_nothing_and_first_link_matches_the_singular(self):
+        assert find_meeting_links("") == []
+        text = "a https://meet.google.com/abc-defg-hij then https://telemost.yandex.ru/j/1"
+        assert find_meeting_link(text) == find_meeting_links(text)[0]
+
+
 class TestConfiguredJitsiHosts:
     def test_declared_host_parses_and_imports(self, monkeypatch):
         monkeypatch.setenv("VEXA_JITSI_HOSTS", "eu.meet.example.org, calls.example.io")
@@ -99,6 +123,15 @@ class TestConfiguredJitsiHosts:
 
 
 class TestConstructMeetingUrl:
+    def test_telemost_canonical_url(self):
+        assert construct_meeting_url("telemost", "1111111111") == (
+            "https://telemost.yandex.ru/j/1111111111"
+        )
+
+    @pytest.mark.parametrize("bad", ["abc", "123/../x", "", "1" * 33])
+    def test_telemost_id_that_is_not_a_number_builds_no_link(self, bad):
+        assert construct_meeting_url("telemost", bad) is None
+
     def test_jitsi_requires_explicit_url(self):
         # A jitsi room name is deployment-scoped — constructing a URL from the bare id
         # would join the PUBLIC meet.jit.si room of that name (the wrong meeting), so
@@ -219,3 +252,65 @@ class TestTeamsThreadIdIsBounded:
         start = time.monotonic()
         assert parse_meeting_url(f"https://teams.microsoft.com/l/meetup-join/{payload}") is None
         assert time.monotonic() - start < 2.0
+
+
+class TestNextcloudTalk:
+    def test_declared_host_call_link(self, monkeypatch):
+        monkeypatch.setenv("VEXA_NEXTCLOUD_HOSTS", "cloud.example.org")
+        assert parse_meeting_url("https://cloud.example.org/call/abc123xy") == ("nextcloud_talk", "abc123xy")
+        assert parse_meeting_url("https://cloud.example.org/index.php/call/abc123xy/") == ("nextcloud_talk", "abc123xy")
+        # Declared hosts are an operator opt-in, so the calendar scan imports them too.
+        got = find_meeting_link("join: https://cloud.example.org/call/abc123xy today")
+        assert got == ("nextcloud_talk", "abc123xy", "https://cloud.example.org/call/abc123xy")
+
+    def test_non_call_path_on_declared_host_is_not_a_meeting(self, monkeypatch):
+        monkeypatch.setenv("VEXA_NEXTCLOUD_HOSTS", "cloud.example.org")
+        assert parse_meeting_url("https://cloud.example.org/apps/files/") is None
+
+    def test_undeclared_host_is_never_talk(self, monkeypatch):
+        monkeypatch.delenv("VEXA_NEXTCLOUD_HOSTS", raising=False)
+        assert parse_meeting_url("https://cloud.example.org/call/abc123xy") is None
+
+
+class TestParseTelemost:
+    """Yandex Telemost: exact public hosts, one ``/j/<digits>`` join path, the digits as the id."""
+
+    def test_canonical_link(self):
+        assert parse_meeting_url("https://telemost.yandex.ru/j/12345678901234") == (
+            "telemost", "12345678901234",
+        )
+
+    def test_yandex_360_host(self):
+        assert parse_meeting_url("https://telemost.360.yandex.ru/j/12345678901234") == (
+            "telemost", "12345678901234",
+        )
+
+    def test_trailing_slash_and_query(self):
+        assert parse_meeting_url("https://telemost.yandex.ru/j/12345678901234/?utm=x") == (
+            "telemost", "12345678901234",
+        )
+
+    def test_address_bar_form(self):
+        assert parse_meeting_url("https://telemost.yandex.ru/@/j/12345678901234") == (
+            "telemost", "12345678901234",
+        )
+
+    def test_non_join_path_rejected(self):
+        assert parse_meeting_url("https://telemost.yandex.ru/") is None
+        assert parse_meeting_url("https://telemost.yandex.ru/j/abc") is None
+
+    def test_ten_digit_id_is_not_read_as_hosted_zoom(self):
+        # `/j/<10-11 digits>` is also Zoom's hosted join path; on a Telemost host it is Telemost.
+        assert parse_meeting_url("https://telemost.yandex.ru/j/1234567890?pwd=x") == (
+            "telemost", "1234567890",
+        )
+
+    def test_look_alike_host_is_not_telemost(self):
+        assert parse_meeting_url("https://telemost.yandex.ru.evil.example/j/12345678901234") is None
+        assert parse_meeting_url("https://xtelemost.yandex.ru/j/12345678901234") is None
+
+    def test_found_in_calendar_text(self):
+        text = "Ссылка на встречу: https://telemost.yandex.ru/j/12345678901234, до связи"
+        assert find_meeting_link(text) == (
+            "telemost", "12345678901234", "https://telemost.yandex.ru/j/12345678901234",
+        )

@@ -9,7 +9,7 @@ import type { Page } from '@vexa/remote-browser';
 import * as bakedJoin from '@vexa/join';
 import type { JoinState, Platform as JoinPlatform, AdmissionOutcome } from '@vexa/join';
 import type { JoinModule } from './join-loader.js';
-import { legacyJoinPolicyFromEnv, withHotPolicy } from './join-loader.js';
+import { joinModuleFor, legacyJoinPolicyFromEnv, withHotPolicy } from './join-loader.js';
 import type { BotStatus } from './contracts.js';
 import type { Invocation } from './config.js';
 import type { JoinDriver, JoinOutcome, JoinResult, JoinSignals } from './ports.js';
@@ -66,9 +66,9 @@ export function joinStateReason(detail: unknown): string | undefined {
   return typeof r === 'string' && r.trim() ? r.trim() : undefined;
 }
 
-/** Map the bot's platform string to @vexa/join's Platform ('teams' | 'zoom' | 'jitsi' | 'google_meet'). */
-function joinPlatform(p: string): JoinPlatform {
-  return (p === 'teams' || p === 'zoom' || p === 'jitsi') ? p : 'google_meet';
+/** Map the bot's platform string to @vexa/join's Platform. */
+export function joinPlatform(p: string): JoinPlatform {
+  return (p === 'teams' || p === 'zoom' || p === 'jitsi' || p === 'nextcloud_talk' || p === 'telemost') ? p : 'google_meet';
 }
 
 /**
@@ -122,10 +122,11 @@ export function createBrowserJoinDriver(
 ): JoinDriver {
   const {
     joinMeeting, AdmissionError,
-    leaveGoogleMeet, leaveMicrosoftTeams, leaveZoomMeeting, leaveJitsiMeeting,
+    leaveGoogleMeet, leaveMicrosoftTeams, leaveZoomMeeting, leaveJitsiMeeting, leaveNextcloudTalkMeeting, leaveTelemostMeeting,
     startGoogleRemovalMonitor, startTeamsRemovalMonitor, startZoomRemovalMonitor, startJitsiRemovalMonitor,
+    startNextcloudTalkRemovalMonitor, startTelemostRemovalMonitor,
     stopZoomIncomingVideo,
-  } = join;
+  } = joinModuleFor(inv.platform, join);
   // The launch's join_policy: meeting-api's choice, field by field, over the deployment's knock env.
   const joinPolicy = withHotPolicy(legacyJoinPolicyFromEnv(), hotPolicy);
   const platform = joinPlatform(inv.platform);
@@ -221,12 +222,16 @@ export function createBrowserJoinDriver(
       if (platform === 'teams') return startTeamsRemovalMonitor(page, cb);
       if (platform === 'zoom')  return startZoomRemovalMonitor(page, cb);
       if (platform === 'jitsi') return startJitsiRemovalMonitor(page, cb);
+      if (platform === 'nextcloud_talk') return startNextcloudTalkRemovalMonitor(page, cb);
+      if (platform === 'telemost') return startTelemostRemovalMonitor(page, cb);
       return startGoogleRemovalMonitor(page, cb);
     },
     async leave(reason) {
       if (platform === 'teams') { await leaveMicrosoftTeams(page, undefined, reason); return; }
       if (platform === 'zoom')  { await leaveZoomMeeting(page, undefined, reason); return; }
       if (platform === 'jitsi') { await leaveJitsiMeeting(page, undefined, reason); return; }
+      if (platform === 'nextcloud_talk') { await leaveNextcloudTalkMeeting(page, undefined, reason); return; }
+      if (platform === 'telemost') { await leaveTelemostMeeting(page, undefined, reason); return; }
       await leaveGoogleMeet(page, undefined, reason);
     },
     async withdraw(reason) {
@@ -244,6 +249,8 @@ export function createBrowserJoinDriver(
         if (platform === 'teams')      await leaveMicrosoftTeams(page, undefined, reason);
         else if (platform === 'zoom')  await leaveZoomMeeting(page, undefined, reason);
         else if (platform === 'jitsi') await leaveJitsiMeeting(page, undefined, reason);
+        else if (platform === 'nextcloud_talk') await leaveNextcloudTalkMeeting(page, undefined, reason);
+        else if (platform === 'telemost') await leaveTelemostMeeting(page, undefined, reason);
         else                           await leaveGoogleMeet(page, undefined, reason);
       } catch { /* best-effort: fall through to the guaranteed page close */ }
       try {

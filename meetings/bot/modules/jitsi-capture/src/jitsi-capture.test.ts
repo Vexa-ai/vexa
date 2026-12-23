@@ -77,6 +77,7 @@ async function main() {
   check("previous speaker ended on self takeover", events.some((e) => e.name === "Bob" && e.isEnd), JSON.stringify(events));
 
   check("speakers mode = redux", speakers.getState().mode === "redux", speakers.getState().mode ?? "null");
+  check("the roster is everybody but the bot, silent people too", speakers.getRoster().sort().join() === "Alice,Bob", speakers.getRoster().join());
   speakers.destroy();
 
   // ── chat: history primes silently; new messages emit once ────────────────────
