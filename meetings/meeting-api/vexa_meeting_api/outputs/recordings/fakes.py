@@ -19,6 +19,8 @@ from vexa_meeting_api.outputs.recordings.errors import MeetingErased, MeetingNot
 class InMemoryStorage:
     """A dict-backed ``Storage`` (key → bytes)."""
 
+    store = "s3"
+
     def __init__(self):
         self.blobs: dict[str, bytes] = {}
         self.content_types: dict[str, str] = {}

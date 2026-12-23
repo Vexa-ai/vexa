@@ -922,7 +922,9 @@ class InMemoryTranscriptStore:
         del self._meetings[meeting_id]
         return True
 
-    async def prepare_completed_artifact_deletion(self, user_id, meeting_id, *, account=False):
+    async def prepare_completed_artifact_deletion(
+        self, user_id, meeting_id, *, account=False, check_recording=None
+    ):
         from datetime import datetime, timezone
 
         m = self._meetings.get(meeting_id)
@@ -931,6 +933,9 @@ class InMemoryTranscriptStore:
         if m["status"] not in ("completed", "failed"):
             return {"error": "conflict"}
         data = dict(m.get("data") or {})
+        if check_recording is not None:
+            for recording in data.get("recordings") or []:
+                check_recording(recording)
         prior = data.get("artifact_deletion") or {}
         already_deleted = bool(prior and prior.get("state", "completed") == "completed")
         if not already_deleted:
@@ -944,7 +949,7 @@ class InMemoryTranscriptStore:
             "already_deleted": already_deleted,
         }
 
-    async def mark_delete_when_ended(self, user_id, meeting_id):
+    async def mark_delete_when_ended(self, user_id, meeting_id, *, check_recording=None):
         from datetime import datetime, timezone
 
         from vexa_meeting_api.outputs.transcripts.ports import DELETE_WHEN_ENDED_FIELD
@@ -954,6 +959,9 @@ class InMemoryTranscriptStore:
         if m["status"] in ("completed", "failed"):
             return {"terminal": True}
         data = dict(m.get("data") or {})
+        if check_recording is not None:
+            for recording in data.get("recordings") or []:
+                check_recording(recording)
         data.setdefault(DELETE_WHEN_ENDED_FIELD, {
             "requested_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")})
         m["data"] = data

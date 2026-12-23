@@ -13,6 +13,7 @@ operator alone; seedkeys.sid is the operator's key_id, the formula of core_key_i
 5. Cost: one Type read per call for the distinct kinds of the answer, never one per result; an empty answer reads none."""
 import importlib.util, json, os, sys, types
 from lib import *
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "api"))   # automations.py imports its neighbours
 
 AUTO = os.path.join(REPO, "core", "api", "automations.py")
 spec = importlib.util.spec_from_file_location("automations", AUTO); A = importlib.util.module_from_spec(spec); spec.loader.exec_module(A)

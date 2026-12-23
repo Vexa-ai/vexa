@@ -4,7 +4,8 @@
   3 dst "own_record": the caller made it (core_creator), may change it, nothing is filed in it, of the rule's node kind; no target: false;
   4 dst "unheld_by_connections": the connections identity holds no live see or change on it or on a collection it is in; no target: false;
   5 the CHECKs: an unknown holder or dst, own_record without a node kind, a node kind on any other dst, are refused; a duplicate too;
-  6 through link_rights: the rule gets the link's target (a see on an own key agrees; on a record of another kind it is said)."""
+  6 through link_rights: a lift row never narrows and is not read there (83-write-rule-roles.sql): the core's answer stands and nothing is
+    said, on an own key and on a record of another kind alike; asked itself, the rule tells the two apart by the link's target."""
 import json, re
 from lib import *
 
@@ -112,8 +113,8 @@ def add(d):
     except psycopg.Rollback: pass
     except psycopg.Error as e: return e.sqlstate, list(heard)
     return "done", list(heard)
-C.add("6 a see from the broker on an own key: allowed, rules agree, nothing said", add(KEY) == ("done", []), add(KEY))
-C.add("6 the same on a record of another kind: allowed, and the rules' refusal is said",
-      add(OTHER) == ("done", ["write-rule class=open kind=2 op=add rules=refuse core=allow"]), add(OTHER))
+C.add("6 a see from the broker on an own key: allowed, nothing said, and the rule says yes", add(KEY) == ("done", []) and says("open", 2, BRK, KEY) is True, add(KEY))
+C.add("6 the same on a record of another kind: allowed, nothing said (a lift is no gate), and the rule asked itself says no",
+      add(OTHER) == ("done", []) and says("open", 2, BRK, OTHER) is False, add(OTHER))
 rules(); broker(None)
 finish("99_write_rule_lifts", C, "lifts-rows: the open fence's lifts as rule rows (holder connections, dst own_record and unheld_by_connections), a shadow")

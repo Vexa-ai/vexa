@@ -1,0 +1,15 @@
+{
+ "title": "a page that sends its own submission",
+ "schema": "agent-jobs.schema.json#/$defs/attest",
+ "verdict": "refuse",
+ "value": {
+  "name": "request_web_update",
+  "args": {
+   "about": "66666666-6666-4666-8666-666666666666",
+   "prompt": "What changed this month?",
+   "request": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+   "submission": "1798000000.a280e762c7a980d74142cf61e713d1b2dad279b8e9c8c0a53a9bc8df2ada672a"
+  },
+  "attest": true
+ }
+}

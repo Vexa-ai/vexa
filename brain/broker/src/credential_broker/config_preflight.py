@@ -1,15 +1,15 @@
-"""config.v1 preflight — the shared boot-time deployment-config validator (ADR-0026).
+"""config.v1 preflight — the shared boot-time deployment-config validator.
 
 CANONICAL COPY: ``meetings/shared/contracts/config.v1/preflight.py``. Every adopted service vendors this
 file VERBATIM as ``config_preflight.py`` next to its ``config.v1.json`` declaration —
 ``gate:config-contract`` enforces byte-equality — so the module is importable inside every image
-without a cross-domain package dependency (P2: the services stay isolated bricks; they share a
+without a cross-domain package dependency (the services stay isolated bricks; they share a
 contract, not a code distribution).
 
 The three declaration classes (see the contract README):
 
 * **required-explicit** — unset/empty at boot ⇒ :class:`ConfigError` (the deploy refuses to boot
-  with ONE message naming every missing key — fail loud, P18/ADR-0010);
+  with ONE message naming every missing key — fail loud);
 * **defaulted** — the documented code default applies; nothing to enforce at boot;
 * **capability** — the key belongs to a named capability whose tri-state is computed from the env:
   ``configured`` / ``not_configured`` / ``misconfigured`` (mode=all: some-but-not-all keys set).
@@ -30,7 +30,7 @@ meeting/agent runs.
 Any declaration class may also carry **forbidden_values** — the placeholder literals a stock deploy
 surface once supplied. A boot whose env holds one raises :class:`ConfigError` beside the missing-key
 refusal, because an unconfigured secret that LOOKS configured is the worse of the two failures: the
-service comes up green and the value is in the public repository (F95).
+service comes up green and the value is in the public repository.
 
 Env-level state is computed AT CALL TIME (no boot-time snapshot), so tests monkeypatching the
 environment and long-lived processes both observe the truth.
@@ -44,6 +44,7 @@ import stat
 import time
 import urllib.error
 import urllib.request
+import uuid
 from functools import lru_cache
 from pathlib import Path
 from typing import List, Mapping, Optional
@@ -56,7 +57,7 @@ MISCONFIGURED = "misconfigured"
 
 
 class ConfigError(RuntimeError):
-    """A deployment-config violation the boot must not survive (fail loud + attributable, P18)."""
+    """A deployment-config violation the boot must not survive (fail loud + attributable)."""
 
 
 @lru_cache(maxsize=1)
@@ -152,7 +153,14 @@ def probe_url(base: str, path: str) -> str:
     base = (base or "").strip().rstrip("/")
     if not path:
         return base
-    return base if base.endswith(path) else base + path
+    if base.endswith(path):
+        return base
+    # A base that already carries the /v1 prefix (e.g. https://api.groq.com/openai/v1)
+    # would double-path into /v1/v1/... — strip the overlap before appending.
+    overlap = "/v1"
+    if base.endswith(overlap) and path.startswith(overlap + "/"):
+        return base + path[len(overlap):]
+    return base + path
 
 
 #: A ~1s 16 kHz mono WAV of a quiet tone — the smallest body that is unambiguously *audio*, so a
@@ -188,6 +196,17 @@ def audio_probe_body(model: str = "whisper-1") -> tuple:
     return _multipart({"model": model, "response_format": "json"}, "probe.wav", _probe_wav())
 
 
+#: The header that names one transcription request. The hosted transcription API refuses (400) a
+#: request without one of 1..255 characters — before it prices the audio — so an audio probe that
+#: omits it can never see the 402 it exists to catch. Shared with the terminal's Test button.
+IDEMPOTENCY_HEADER = "Idempotency-Key"
+
+
+def new_idempotency_key() -> str:
+    """A fresh key for one probe: every probe is its own request, never a retry of an earlier one."""
+    return str(uuid.uuid4())
+
+
 def _multipart(fields: Mapping[str, str], filename: str, payload: bytes) -> tuple:
     """Encode one file + simple fields as multipart/form-data (urllib has no encoder, and this file
     takes no dependencies). Returns (content_type, body)."""
@@ -200,6 +219,11 @@ def _multipart(fields: Mapping[str, str], filename: str, payload: bytes) -> tupl
     out += payload + b"\r\n"
     out += f"--{boundary}--\r\n".encode()
     return f"multipart/form-data; boundary={boundary}", bytes(out)
+
+
+#: The client the probe says it is. An endpoint behind a bot filter can refuse urllib's default agent
+#: with a 403 of its own, before the token is read, and that would report a good token as rejected.
+PROBE_USER_AGENT = "vexa-config-preflight/1"
 
 
 def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
@@ -221,6 +245,9 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
     also makes the verdict independent of WHO the token belongs to: a billing-exempt account and a
     funded one both answer 200, and neither has to be named anywhere. It costs a fraction of a
     minute, so declare a long ``ttl_s`` — usability changes when an operator acts, not by the second.
+    The audio asks for the model the consumer will ask for: ``payload_model_key``'s value when set,
+    else ``payload_model``. A backend that validates model ids answers a model it does not serve
+    with 404, which would otherwise read as ``invalid_endpoint`` for a correctly configured one.
 
     A failure carries ``kind`` because the classes are NOT interchangeable to a consumer:
     ``unauthorized``/``invalid_endpoint``/``exhausted`` are CONFIGURATION faults, true until an
@@ -237,16 +264,20 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
     body = b""
     content_type = None
     if not expected and spec.get("payload") == "audio":
-        content_type, body = audio_probe_body(spec.get("payload_model") or "whisper-1")
+        model_key = spec.get("payload_model_key")
+        model = (env.get(model_key) or "").strip() if model_key else ""
+        content_type, body = audio_probe_body(model or spec.get("payload_model") or "whisper-1")
     req = urllib.request.Request(url, data=None if expected else body,
                                  method="GET" if expected else (spec.get("method") or "POST"))
+    req.add_header("User-Agent", PROBE_USER_AGENT)
     if content_type:
         req.add_header("Content-Type", content_type)
+        req.add_header(IDEMPOTENCY_HEADER, new_idempotency_key())
     token = (env.get(spec["auth_key"]) or "").strip() if spec.get("auth_key") else ""
     if token:
         req.add_header("Authorization", f"Bearer {token}")
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:  # nosec B310  # noqa: S310 — declared endpoint
+        with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 — declared endpoint
             status = int(r.status)
             if expected and status == 200:
                 # Only inspect bounded metadata. Never include response bodies in health reports.
@@ -336,15 +367,12 @@ def _cached_probe(name: str, spec: dict, env: Mapping[str, str], force: bool = F
     ttl = float(spec.get("ttl_s") or 60)
     http = spec.get("http") or {}
     refresh = http.get("model_refresh")
-    if refresh and (env.get(refresh["mode_key"]) or "").strip() == "models":
+    # Boot and explicit checks (``force``) still send audio down the real transcription path.
+    if refresh and not force and (env.get(refresh["mode_key"]) or "").strip() == "models":
         model = (env.get(refresh["model_key"]) or "").strip() or http.get("payload_model") or "whisper-1"
-        if force:
-            # Boot and explicit checks still exercise the real transcription path.
-            spec = {**spec, "http": {**http, "payload_model": model}}
-        else:
-            ttl = min(ttl, 60)
-            spec = {**spec, "timeout_s": min(float(spec.get("timeout_s") or 2), 3),
-                    "http": {**http, "discover_model": model}}
+        ttl = min(ttl, 60)
+        spec = {**spec, "timeout_s": min(float(spec.get("timeout_s") or 2), 3),
+                "http": {**http, "discover_model": model}}
     now = time.monotonic()
     hit = _probe_cache.get(name)
     if not force and hit is not None and (now - hit["at"]) < ttl:
@@ -392,7 +420,7 @@ def capability_health(env: Optional[Mapping[str, str]] = None, force_probe: bool
     return rows
 
 
-def preflight(env: Optional[Mapping[str, str]] = None) -> dict:
+def preflight(env: Optional[Mapping[str, str]] = None, rows_of=None) -> dict:
     """Boot-time validation of the declaration against the environment.
 
     Raises :class:`ConfigError` naming EVERY missing required-explicit key (one actionable message,
@@ -400,6 +428,9 @@ def preflight(env: Optional[Mapping[str, str]] = None) -> dict:
     capability so a deploy's config completeness is visible in the boot log (a failed probe logs a
     WARNING but never blocks boot — capabilities gate endpoints, not the process).
     Returns ``{"service", "capabilities"}`` (the same row shape as :func:`capability_health`).
+
+    ``rows_of`` replaces :func:`capability_health` for a service whose /health reads its rows another
+    way, so the boot log and /health say the same.
     """
     env = os.environ if env is None else env
     decl = load_declaration()
@@ -413,7 +444,7 @@ def preflight(env: Optional[Mapping[str, str]] = None) -> dict:
             "config.v1 declaration (config.v1.json, gate:config-contract); set them and restart."
         )
     # A key sitting on a documented placeholder is UNCONFIGURED wearing a configured face — worse
-    # than unset, because nothing 503s and the value is published (F95). Never echo the value.
+    # than unset, because nothing 503s and the value is published. Never echo the value.
     placeheld = [e["key"] for e in decl.get("keys") or []
                  if e.get("forbidden_values")
                  and (env.get(e["key"]) or "").strip() in set(e["forbidden_values"])]
@@ -426,7 +457,7 @@ def preflight(env: Optional[Mapping[str, str]] = None) -> dict:
             "The forbidden literals are declared per key in this service's config.v1 declaration "
             "(config.v1.json, gate:config-contract)."
         )
-    rows = capability_health(env, force_probe=True)
+    rows = (rows_of or capability_health)(env, force_probe=True)
     for name, row in sorted(rows.items()):
         if row["state"] == MISCONFIGURED:
             log.warning("config.v1 capability %s: MISCONFIGURED — %s", name,

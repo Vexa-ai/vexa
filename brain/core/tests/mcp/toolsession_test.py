@@ -55,7 +55,7 @@ class FakeServer:
     order = []                               # what the last write ran, in order: "pre", "steps", "post"
 
     @staticmethod
-    def write(me, ops, pre=None, post=None):
+    def write(me, ops, pre=None, post=None, *, account_folders=()):
         """one transaction: pre, the steps, then post; anything raised rolls all of it back (nothing is kept in written)"""
         FakeServer.order = []
         if pre: pre(FakeCursor.now); FakeServer.order.append("pre")

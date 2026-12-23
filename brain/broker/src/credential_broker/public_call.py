@@ -90,7 +90,7 @@ def run(door, req: dict) -> dict:
 def answer(door, req: dict, rid: str, failed) -> dict:
     """a v1 answer, not kept"""
     try:
-        out = {"v": 1, "request_id": rid, "status": "ok", "answer": run(door, req)}
+        out: dict = {"v": 1, "request_id": rid, "status": "ok", "answer": run(door, req)}
     except Refused as e:
         out = {"v": 1, "request_id": rid, "status": "refused", "reason": e.reason}
     except Failed as e:

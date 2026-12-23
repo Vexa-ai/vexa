@@ -6,8 +6,9 @@
   4 heard(): only the shadow's own notice is counted; one line the first time, then only the count; seen() for /readyz;
   5 open_guard's refusal: the same 403 whatever the rules answer, also when the question itself fails; counted only when the rules
     would let the link through;
-  6 lifts-rows: a lift's link is let through whatever the rules say; the rules' answer beside it is counted (a disagreement by
-    open_lift), and both sides of the fence are covered when the rules agree (coverage(), /readyz write_rules_coverage).
+  6 lifts-rows: a link the lift rows let through passes the fence, and nothing more is asked or counted; a lift row that says no, no
+    lift row and a failed question all leave the refusal as it was; a refusal the rules agree with is covered (coverage(), /readyz
+    write_rules_coverage).
   lifts-rows also: a connector is "connector" only while it passes connector_files; the class is read before a pool slot is held."""
 import contextlib, glob, importlib.machinery, importlib.util, io, os, re, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -64,7 +65,10 @@ def said(caller):
     """what tx() set core.class to, and how many statements named it"""
     with S.tx(caller): pass
     hits = [(q, a) for q, a in Slot.last.sql if "'core.class'" in q]
-    return (hits[0][1][-1] if hits else None), len(hits), hits and "'core.caller'" in hits[0][0]
+    if not hits: return None, 0, False
+    q, a = hits[0]
+    given = dict(zip(re.findall(r"set_config\('([^']+)', %s", q), a, strict=True))   # each setting the statement takes, by its name
+    return given["core.class"], len(hits), given.get("core.caller") == caller
 
 
 state(limited=P, cred=COOKIE)
@@ -168,27 +172,30 @@ C.add("5 a link the fence lets through asks nothing here (link_rights judges it)
 state(limited=P, cred=CONN); S.AGENT.klass = None
 C.add("5 a connector's refusal is counted as connector", guard(True, GRANT)[2][0]["class"] == "connector", guard(True, GRANT)[2])
 
-# 6 · lifts-rows: coverage beside the open fence, both sides, and the lifts' own answer
+# 6 · lifts-rows: the lift rows alone decide an exception from the fence
 state(limited=P, cred=COOKIE); S.AGENT.klass = None
-def lift(says):
-    W.SEEN.clear(); W.COVER.clear(); c = Cur(says)
-    real_lifts = S.LIFTS
-    S.LIFTS = (("own_see", lambda *a: True),)
+class LiftCur(Cur):
+    """the lift rows answer `lift`; the rules beside a refusal answer `says`"""
+    def __init__(s, lift, says): super().__init__(says); s.lift = lift
+    def execute(s, q, a=()):
+        if "core_write_rule_lift" not in q: return super().execute(q, a)
+        if isinstance(s.lift, Exception): raise s.lift
+        s.r = [(s.lift,)]; return s
+
+
+def lift(answer, says=False):
+    W.SEEN.clear(); W.COVER.clear(); c = LiftCur(answer, says)
     try:
         with contextlib.redirect_stderr(io.StringIO()): S.open_guard(c, P, GRANT, {}); out = "let through"
-    except S.Fail as f: out = f.status
-    finally: S.LIFTS = real_lifts
+    except S.Fail as f: out = (f.status, str(f), f.extra)
     return out, c.asked, W.seen(), W.coverage()
-agree = lift(True)
-C.add("6 a lift with rules that agree: let through, asked once, no disagreement, covered as allow/allow",
-      agree == ("let through", 1, [], [{"class": "open", "kind": 2, "rules": "allow", "actual": "allow", "n": 1}]), agree)
-differ = lift(False)
-C.add("6 a lift with rules that would refuse: still let through; the disagreement is counted by open_lift, and covered",
-      differ[0] == "let through" and differ[2] == [{"class": "open", "kind": 2, "op": "add", "rules": "refuse", "actual": "allow", "by": "open_lift", "n": 1}]
-      and differ[3] == [{"class": "open", "kind": 2, "rules": "refuse", "actual": "allow", "n": 1}], differ)
-C.add("6 a lift with no rule: let through, nothing counted", lift(None)[0] == "let through" and lift(None)[2:] == ([], []), lift(None))
-failing = lift(psycopg.errors.UndefinedFunction("no such function"))
-C.add("6 a lift whose question fails: let through, the failure counted, no coverage", failing[0] == "let through" and failing[2][0]["rules"] == "error:42883" and failing[3] == [], failing)
+for says in (True, False, None):
+    C.add("6 a lift row lets it through: nothing more is asked or counted (rules %s)" % says, lift(True, says) == ("let through", 0, [], []), lift(True, says))
+refusal = guard(None, GRANT)[0]
+for name, answer in (("a lift row that says no", False), ("no lift row", None), ("a question that fails", psycopg.errors.UndefinedFunction("no such function"))):
+    got = lift(answer)
+    C.add("6 %s: refused as without lifts, covered as refuse/refuse" % name, got == (refusal, 1, [], [
+        {"class": "open", "kind": 2, "rules": "refuse", "actual": "refuse", "n": 1}]), got)
 W.COVER.clear(); guard(False, GRANT)
 C.add("6 the fence's refusal with rules that agree is covered as refuse/refuse", W.coverage() == [{"class": "open", "kind": 2, "rules": "refuse", "actual": "refuse", "n": 1}], W.coverage())
 W.SEEN.clear(); W.COVER.clear(); state(); S.Slot = real; S.connector_files = real_files

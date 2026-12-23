@@ -62,9 +62,9 @@ S = types.SimpleNamespace(get_node=st.get_node, write=st.write, Fail=Fail, seedk
                           flow=types.SimpleNamespace(claim=st.claim, done=st.finish))
 import automations as A
 import worker as W
-import limits as LM   # the seeded Limits record (stand-seed/product/operator/limits.json), as worker_identity_test.py L16
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "installer"))); from pkg.corepath import seed_root   # noqa: E402 (brain/; PKG_SEED: the stand seed)
-W.LIMS, W.CEILS, _ = LM.check(json.load(open(os.path.join(seed_root(), "product", "operator", "limits.json"))))
+import limits as LM   # the Limits record a fresh install writes, as worker_identity_test.py L16
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/)
+W.LIMS, W.CEILS, _ = LM.check(limits_record())
 W.setups = lambda op: {}; W.live_ids = lambda op: frozenset(); W.listed = lambda n: True   # every automation here is installed (a live Setup holds its identity)
 W.S = S
 COLL = seedkeys.key_id(OP, "worker:automations"); SCOPE = st.add(u(0x51), {"kind": "Collection"}); st.add(COLL, {"kind": "Collection"})

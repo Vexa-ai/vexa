@@ -27,7 +27,7 @@ import toolsession, writerules, apply, toolfield
 own_keys.S = inbox.S = limits.S = mcp.S = doors.S = reads.S = flow.S = obs.S = signin.S = mcpauth.S = brain_tools.S = connections.S = confirm.S = apply.S = sys.modules[__name__]  # type: ignore[assignment]  # each S is a None placeholder in its file
 toolsession.server = sys.modules[__name__]
 
-SESSION_WORKERS = {}
+SESSION_WORKERS: dict = {}
 VERSION = "v1"
 ALL = "00000000-0000-0000-0000-000000000001"
 KINDS = {"member": 1, "see": 2, "change": 3, "same-as": 4, "in": 5, "owned_by": 6, "keeps": 7}

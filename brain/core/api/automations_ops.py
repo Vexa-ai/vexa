@@ -28,7 +28,7 @@ STR_TOP, LIST_TOP = 65536, 10000        # the cost guard on values (always on, a
                                         # they build, so no tree can grow a value past these, however it nests
 DEC_DIGITS, DEC_SCALE = 38, 18           # an exact decimal: at most 38 digits in all and 18 after the point (SQL's numeric(38, 18) reads it)
 TIME_TOP = 32503680000                  # time_of: whole Unix seconds before the year 3000 (epoch_ms's bound)
-N = NODES - 1                           # the most args an op can hold
+N: int = NODES - 1                      # the most args an op can hold
 ARITY = {
     "add": (2, N), "sub": (2, 2), "mul": (2, N), "div": (2, 2), "mod": (2, 2), "min": (2, N), "max": (2, N),
     "lower": (1, 1), "upper": (1, 1), "trim": (1, 1), "concat": (1, N), "split": (2, 2), "join": (2, 2), "replace": (3, 3),
