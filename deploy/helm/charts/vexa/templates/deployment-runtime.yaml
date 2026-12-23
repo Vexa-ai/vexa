@@ -105,6 +105,9 @@ spec:
               value: {{ .Values.runtime.googleMeetKnock.reknockBackoffMs | default "" | quote }}
             - name: VEXA_GOOGLE_REKNOCK_WIPE
               value: {{ .Values.runtime.googleMeetKnock.reknockWipe | default "" | quote }}
+            # Google Meet's recording notice (values: runtime.googleMeetAcceptRecordingNotice).
+            - name: VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE
+              value: {{ .Values.runtime.googleMeetAcceptRecordingNotice | default "" | quote }}
             # The runtime caller credential: every route but /health requires it as a bearer. The
             # runtime refuses to boot without it.
             - name: RUNTIME_API_TOKEN

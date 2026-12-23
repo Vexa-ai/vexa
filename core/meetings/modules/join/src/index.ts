@@ -78,6 +78,9 @@ export interface JoinOptions {
    *  (e.g. from @vexa/remote-browser); the brick skips guest name-entry. */
   authenticated?: boolean;
   waitingRoomTimeoutMs?: number;
+  /** Google Meet: click "Join now" on "This video call is being transcribed / recorded". Where the
+   *  meeting requires consent that click gives it, so it is the operator's choice; default: no click. */
+  acceptRecordingNotice?: boolean;
   /** turn on the live debug view (VNC pixels on Linux, CDP control anywhere) */
   debug?: boolean;
   /** this launch's join_policy (any subset; merged over DEFAULT_JOIN_POLICY, out-of-bounds fields
@@ -145,6 +148,7 @@ export async function joinMeeting(page: Page, opts: JoinOptions): Promise<JoinRe
     passcode: opts.passcode,
     authenticated: opts.authenticated,
     uiInteractionMode: opts.uiInteractionMode,
+    acceptRecordingNotice: opts.acceptRecordingNotice,
     automaticLeave: { waitingRoomTimeout: opts.waitingRoomTimeoutMs ?? 180_000 },
   };
 

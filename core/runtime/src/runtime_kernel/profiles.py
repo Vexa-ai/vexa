@@ -439,6 +439,8 @@ def default_registry() -> ProfileRegistry:
             "VEXA_GOOGLE_JOIN_MAX_KNOCKS",
             "VEXA_GOOGLE_REKNOCK_BACKOFF_MS",
             "VEXA_GOOGLE_REKNOCK_WIPE",
+            # Whether bots accept, for the operator, that Google Meet records or transcribes the call.
+            "VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE",
         )
         if os.environ.get(key, "").strip()
     }

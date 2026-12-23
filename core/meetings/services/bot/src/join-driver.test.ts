@@ -8,7 +8,7 @@
  * Run: tsx src/join-driver.test.ts
  */
 import { AdmissionError, AuthSessionError, TeamsJoinRedirectError, TEAMS_AUTH_REDIRECT } from '@vexa/join';
-import { admissionOutcomeToJoinOutcome, wantsIncomingVideoOff } from './join-driver.js';
+import { acceptsRecordingNotice, admissionOutcomeToJoinOutcome, wantsIncomingVideoOff } from './join-driver.js';
 import type { JoinOutcome } from './ports.js';
 
 let passed = 0, failed = 0;
@@ -66,6 +66,12 @@ check('zoom, videoReceiveEnabled true → keep video', wantsIncomingVideoOff({ p
 check('google_meet → untouched', wantsIncomingVideoOff({ platform: 'google_meet' }) === false);
 check('teams → untouched', wantsIncomingVideoOff({ platform: 'teams' }) === false);
 check('jitsi → untouched', wantsIncomingVideoOff({ platform: 'jitsi' }) === false);
+
+console.log('\n=== join-driver: accepting Meet\'s recording notice is the operator\'s choice ===');
+check('unset → not accepted', acceptsRecordingNotice({}) === false);
+check('empty, 0, false or a typo → not accepted',
+  ['', '0', 'false', 'yes please'].every((v) => !acceptsRecordingNotice({ VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE: v })));
+check('1 or true → accepted', ['1', 'true', ' TRUE '].every((v) => acceptsRecordingNotice({ VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE: v })));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

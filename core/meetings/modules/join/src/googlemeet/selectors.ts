@@ -73,6 +73,18 @@ export const googleJoinRefusedIndicators: string[] = [
   'text=You can’t join this video call', // typographic apostrophe
 ];
 
+// Meet's own recording or transcription notice: "This video call is being transcribed" / "being
+// recorded", Leave / Join now. Where the meeting's administrator requires consent, "Join now" is how a
+// participant gives it, so the bot clicks it only when its operator chose to
+// (BotConfig.acceptRecordingNotice). Only a dialog with that button is the notice: an in-call "recording"
+// badge or a message to dismiss does not match.
+export const googleRecordingNoticeJoinNowSelectors: string[] = [
+  '[role="dialog"]:has-text("being transcribed") :is(button, [role="button"]):has-text("Join now")',
+  '[role="alertdialog"]:has-text("being transcribed") :is(button, [role="button"]):has-text("Join now")',
+  '[role="dialog"]:has-text("being recorded") :is(button, [role="button"]):has-text("Join now")',
+  '[role="alertdialog"]:has-text("being recorded") :is(button, [role="button"]):has-text("Join now")',
+];
+
 // Google's Gemini "take notes for me" in-call consent prompt (Vexa-ai/vexa#454,
 // @thatditsyboy; issue #429). This is a consent gate, not mere chrome: until a
 // human accepts or declines, the bot is not truly participating, yet the
@@ -105,6 +117,7 @@ export const googleConsentPromptIndicators: string[] = [
   // until it is answered. Dialog-scoped, like "taking notes" above.
   '[role="dialog"]:has-text("will be shared with")',
   '[role="alertdialog"]:has-text("will be shared with")',
+  ...googleRecordingNoticeJoinNowSelectors,
 ];
 
 // The "Join now" inside Meet's JOIN NOTICES: "Gemini is taking notes" (#1251) and

@@ -42,7 +42,7 @@
 // module (which has no CAPTCHA_SOLVE_GRACE_MS) to demonstrate red→green.
 import * as admission from './admission';
 import { AdmissionError } from '../shared/admission';
-import { resetEscalation } from '../shared/escalation';
+import { resetEscalation, wasEscalationTriggered } from '../shared/escalation';
 const {
   checkForGoogleRejection,
   checkForWaitingRoomIndicators,
@@ -380,6 +380,73 @@ async function outcomeOf(run: Promise<unknown>, watchdogMs = 10_000): Promise<st
     const got = await outcomeOf(waitForGoogleMeetingAdmission(page, 20_000, {} as any));
     check('waitForGoogleMeetingAdmission with a Gemini notice → resolved (admitted)', got === 'resolved', true, got);
   }
+
+  console.log('\n=== the notice is up while the lobby text still shows behind it ===');
+
+  // 12f. Meet leaves "Please wait until a meeting host brings you into the call" rendered, dimmed,
+  //      behind a join notice. `noticePage` plays it: the lobby, the notice once the host
+  //      admits the bot, and neither once the notice is answered.
+  const LOBBY_BEHIND = 'text="Please wait until a meeting host brings you into the call"';
+  const noticePage = (copy: string, clicks: string[], opensAfterMs = 10_000) => {
+    const dialog = `[role="dialog"]:has-text("${copy}")`;
+    const joinNow = `${dialog} :is(button, [role="button"]):has-text("Join now")`;
+    const visible = [LOBBY_BEHIND];
+    let opensIn = opensAfterMs;
+    const page = mockPage(visible, false, ['John Doe'], undefined, clicks);
+    const locator = page.locator;
+    page.locator = (sel: string) => {
+      const found = locator(sel);
+      const first = found.first();
+      return { ...found, first: () => ({ ...first, click: async () => { await first.click(); visible.length = 0; } }) };
+    };
+    page.waitForTimeout = async (ms: number) => {
+      skewMs += ms;
+      opensIn -= ms;
+      if (opensIn <= 0 && opensIn > -ms) visible.push(dialog, joinNow);
+    };
+    return { page, joinNow };
+  };
+  // The waits below run on the page's own clock.
+  const realNow = Date.now;
+  let skewMs = 0;
+  Date.now = () => realNow() + skewMs;
+  for (const [copy, config] of [
+    ['taking notes', {}],
+    ['will be shared with', {}],
+    ['being transcribed', { acceptRecordingNotice: true }],
+    ['being recorded', { acceptRecordingNotice: true }],
+  ] as const) {
+    resetEscalation();
+    const clicks: string[] = [];
+    const { page, joinNow } = noticePage(copy, clicks);
+    const got = await outcomeOf(waitForGoogleMeetingAdmission(page, 60_000, config as any));
+    await check(`"${copy}" over the lobby text → admitted`, got === 'resolved', true, got);
+    await check('… with one click, "Join now" inside that notice', clicks.length === 1 && clicks[0] === joinNow, true, JSON.stringify(clicks));
+  }
+  // 12g. Being recorded or transcribed by Meet is the operator's to accept: without the setting the
+  //      bot clicks nothing, asks for a person, and ends with the notice as the reason.
+  for (const copy of ['being transcribed', 'being recorded']) {
+    resetEscalation();
+    const clicks: string[] = [];
+    let message = '';
+    const { page } = noticePage(copy, clicks);
+    const got = await outcomeOf(waitForGoogleMeetingAdmission(page, 60_000, {} as any).catch((e) => { message = e.message; throw e; }));
+    await check(`"${copy}" without the setting → ends as a denial, not a lobby timeout`, got === 'AdmissionError:denial', true, got);
+    await check('… the reason names the notice and the setting',
+      message.startsWith('google_meet_recording_notice:') && message.includes('VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE'), true, message);
+    await check('… nothing was clicked', clicks.length === 0, true, JSON.stringify(clicks));
+    await check('… and a person was asked for', wasEscalationTriggered(), true);
+  }
+  resetEscalation();
+  await check('an in-call "being recorded" dialog without "Join now" does not hold admission',
+    await checkForGoogleAdmissionIndicators(mockPage(['[role="dialog"]:has-text("being recorded")'], false, ['John Doe'])), true);
+  // 12h. CONTROL — a plain lobby is still a lobby with the setting on.
+  {
+    const clicks: string[] = [];
+    const got = await outcomeOf(waitForGoogleMeetingAdmission(mockPage([LOBBY_BEHIND], false, [], undefined, clicks), 0, { acceptRecordingNotice: true } as any));
+    await check('plain lobby, setting on → lobby_timeout, no click', got === 'AdmissionError:lobby_timeout' && clicks.length === 0, true, got);
+  }
+  Date.now = realNow;
 
   console.log('\n=== Meet ended the knock unanswered ("No one responded", lobby test 27 Oct 2026) ===');
 

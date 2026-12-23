@@ -16,6 +16,8 @@ import { DEFAULT_JOIN_POLICY, normalizeJoinPolicy, type JoinPolicy } from "./pol
 export interface BotConfig {
   platform?: "google_meet" | "teams" | "zoom" | "jitsi" | string;
   botName?: string;
+  /** Google Meet: the operator accepts, for the bot, that Meet records or transcribes the call. */
+  acceptRecordingNotice?: boolean;
   /** meeting passcode (zoom passcode screen / jitsi room password) */
   passcode?: string;
   authenticated?: boolean;

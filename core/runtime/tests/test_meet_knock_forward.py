@@ -1,13 +1,15 @@
-"""The Google Meet knock settings reach every meeting bot from the runtime environment (2 Nov 2026).
+"""The Google Meet join settings reach every meeting bot from the runtime environment (2 Nov 2026).
 
 Meet refuses a share of anonymous knocks at random, so how many knocks a bot takes, the extra wait
 between them and the guest-state wipe are deployment settings: set on the runtime (chart
 `vexa.runtime.extraEnv`), forwarded into each new meeting-bot Pod, read by the bot at join time. A
 change needs no new image; it applies to bots spawned after the runtime restarts with it.
+Whether bots accept Meet's recording notice travels the same way.
 """
 from runtime_kernel.profiles import default_registry
 
-KEYS = ("VEXA_GOOGLE_JOIN_MAX_KNOCKS", "VEXA_GOOGLE_REKNOCK_BACKOFF_MS", "VEXA_GOOGLE_REKNOCK_WIPE")
+KEYS = ("VEXA_GOOGLE_JOIN_MAX_KNOCKS", "VEXA_GOOGLE_REKNOCK_BACKOFF_MS", "VEXA_GOOGLE_REKNOCK_WIPE",
+        "VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE")
 
 
 def _clear(monkeypatch):
@@ -20,11 +22,13 @@ def test_set_values_are_forwarded_to_meeting_bots(monkeypatch):
     monkeypatch.setenv("VEXA_GOOGLE_JOIN_MAX_KNOCKS", "10")
     monkeypatch.setenv("VEXA_GOOGLE_REKNOCK_BACKOFF_MS", "5000,10000")
     monkeypatch.setenv("VEXA_GOOGLE_REKNOCK_WIPE", "0")
+    monkeypatch.setenv("VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE", "1")
     env = default_registry().get("meeting-bot").base_env
     assert {k: env[k] for k in KEYS} == {
         "VEXA_GOOGLE_JOIN_MAX_KNOCKS": "10",
         "VEXA_GOOGLE_REKNOCK_BACKOFF_MS": "5000,10000",
         "VEXA_GOOGLE_REKNOCK_WIPE": "0",
+        "VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE": "1",
     }
 
 

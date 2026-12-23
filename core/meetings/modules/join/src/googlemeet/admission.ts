@@ -1,13 +1,14 @@
 import { Page } from "playwright";
 import { log, callAwaitingAdmissionCallback, callBlockedCallback } from "../_host";
 import { BotConfig } from "../_host";
-import { checkEscalation, triggerEscalation, getEscalationExtensionMs } from "../shared/escalation";
+import { checkEscalation, triggerEscalation, getEscalationExtensionMs, wasEscalationTriggered } from "../shared/escalation";
 import {
   googleInitialAdmissionIndicators,
   googleWaitingRoomIndicators,
   googleRejectionIndicators,
   googleConsentPromptIndicators,
   googleJoinNoticeJoinNowSelectors,
+  googleRecordingNoticeJoinNowSelectors,
   googleKnockExpiredIndicators
 } from "./selectors";
 
@@ -207,8 +208,15 @@ export async function dumpAdmissionState(page: Page, tag: string): Promise<void>
   }
 }
 
-export async function checkForGoogleAdmissionIndicators(page: Page): Promise<boolean> {
+export async function checkForGoogleAdmissionIndicators(page: Page, acceptRecordingNotice = false): Promise<boolean> {
   await dumpAdmissionState(page, "check");
+  // 0. A JOIN NOTICE over the call ("Gemini is taking notes", "…will be shared with <notetaker>",
+  // Leave / Join now) is answered with "Join now", as any participant does (these notices are the one
+  // exception to #429). Before the waiting-room guard: Meet keeps the lobby text rendered behind the
+  // notice, so that guard stays true until the notice is answered.
+  const noticeAnswered = await acknowledgeJoinNotice(page, acceptRecordingNotice);
+  if (noticeAnswered) log(`✅ Meet join notice — clicked "Join now" to enter the meeting`);
+
   // 1. NEGATIVE GUARD: If any waiting room indicator is visible,
   // the bot is NOT admitted — lobby toolbar buttons are false positives.
   const inWaitingRoom = await checkForWaitingRoomIndicators(page);
@@ -217,20 +225,12 @@ export async function checkForGoogleAdmissionIndicators(page: Page): Promise<boo
     return false;
   }
 
-  // 1b. A Meet prompt over the call. Meeting controls can be visible behind it, but the bot is
-  // not truly participating until it is answered — reporting admitted here yields "status active,
-  // 0 transcriptions" (Vexa-ai/vexa#429, #1727). A JOIN NOTICE ("Gemini is taking notes", "…will be
-  // shared with <notetaker>", Leave / Join now) is answered with "Join now", as any participant
-  // does (these notices are the one exception to #429); then the checks below run.
-  // Any other prompt (no "Join now" inside it) still suppresses admission for a human.
-  const consentPending = await hasConsentPrompt(page);
-  if (consentPending) {
-    if (await acknowledgeJoinNotice(page)) {
-      log(`✅ Meet join notice (notes being taken) — clicked "Join now" to enter the meeting`);
-    } else {
-      log(`⚠️ Meet consent prompt visible with no "Join now" — suppressing admission (bot not truly in the call)`);
-      return false;
-    }
+  // 1b. Any other Meet prompt over the call. Meeting controls can be visible behind it, but the bot
+  // is not truly participating until a human answers it — reporting admitted here yields "status
+  // active, 0 transcriptions" (Vexa-ai/vexa#429, #1727).
+  if (!noticeAnswered && await hasConsentPrompt(page)) {
+    log(`⚠️ Meet prompt the bot may not answer — suppressing admission (bot not truly in the call)`);
+    return false;
   }
 
   // Wake the UI before probing. Google Meet auto-hides the in-call toolbar
@@ -338,9 +338,13 @@ export async function hasConsentPrompt(page: Page): Promise<boolean> {
 
 // Answer a Meet JOIN NOTICE by clicking the "Join now" inside it (googleJoinNoticeJoinNowSelectors)
 // — exactly what a human joiner clicks. Never "Leave", which would drop the bot. Returns true when
-// it clicked, false when no such button is visible (a different prompt → the caller holds).
-export async function acknowledgeJoinNotice(page: Page): Promise<boolean> {
-  for (const selector of googleJoinNoticeJoinNowSelectors) {
+// it clicked, false when no such button is visible (a different prompt → the caller holds). Meet's own
+// recording or transcription notice is answered only with `acceptRecordingNotice`.
+export async function acknowledgeJoinNotice(page: Page, acceptRecordingNotice = false): Promise<boolean> {
+  const answerable = acceptRecordingNotice
+    ? [...googleJoinNoticeJoinNowSelectors, ...googleRecordingNoticeJoinNowSelectors]
+    : googleJoinNoticeJoinNowSelectors;
+  for (const selector of answerable) {
     try {
       const button = page.locator(selector).first();
       if (await button.isVisible()) {
@@ -352,6 +356,34 @@ export async function acknowledgeJoinNotice(page: Page): Promise<boolean> {
     }
   }
   return false;
+}
+
+// A Meet prompt over the call or the lobby: a JOIN NOTICE is answered with its "Join now" and admission
+// is re-checked on the next pass. Any other prompt is a consent decision the bot does not make: summon
+// a human via needs_human_help and keep polling (mirrors the reCAPTCHA "stay for human solve" handling;
+// #429 still holds there).
+async function answerMeetPrompt(page: Page, botConfig: BotConfig): Promise<void> {
+  if (await acknowledgeJoinNotice(page, botConfig.acceptRecordingNotice)) {
+    log('✅ Meet join notice — clicked "Join now"; re-checking admission');
+  } else if (!wasEscalationTriggered() && await hasConsentPrompt(page)) {
+    log("🧑‍⚖️ Meet prompt the bot may not answer — escalating to needs_human_help; not auto-consenting.");
+    await triggerEscalation(botConfig, "consent_required");
+  }
+}
+
+/** The reason code of a join that ended at Meet's recording or transcription notice. */
+export const GOOGLE_RECORDING_NOTICE = "google_meet_recording_notice";
+
+// The wait is over and Meet's recording or transcription notice is still up: the host did admit the bot,
+// so this is not a lobby timeout, and another bot would stop at the same notice.
+async function throwIfRecordingNoticeUnanswered(page: Page): Promise<void> {
+  for (const selector of googleRecordingNoticeJoinNowSelectors) {
+    if (await page.locator(selector).first().isVisible().catch(() => false)) {
+      throw new AdmissionError("denial",
+        `${GOOGLE_RECORDING_NOTICE}: Google Meet is recording or transcribing this call and asks each participant to accept that before joining; ` +
+        "nobody answered for the bot. Set VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE=1 to let bots accept it");
+    }
+  }
 }
 
 // Terminal admission verdicts carry an honest reason: a host denial says so, and an
@@ -417,7 +449,7 @@ export async function waitForGoogleMeetingAdmission(
     
     // Check for any visible admission indicator (multiple selectors for robustness)
     // If meeting controls are visible, the bot is admitted — lobby indicators are unreliable
-    const initialAdmissionFound = await checkForGoogleAdmissionIndicators(page);
+    const initialAdmissionFound = await checkForGoogleAdmissionIndicators(page, botConfig.acceptRecordingNotice);
 
     if (initialAdmissionFound) {
       log(`Found Google Meet admission indicator: visible meeting controls - Bot is already admitted to the meeting!`);
@@ -438,18 +470,7 @@ export async function waitForGoogleMeetingAdmission(
       return true;
     }
 
-    // A Meet prompt over the call: a JOIN NOTICE is answered with its "Join now" (see 1b in
-    // checkForGoogleAdmissionIndicators) and admission is re-checked on the next pass. A prompt
-    // with no "Join now" is a real consent decision: summon a human via needs_human_help and keep
-    // polling (mirrors the reCAPTCHA "stay for human solve" handling; #429 still holds there).
-    if (await hasConsentPrompt(page)) {
-      if (await acknowledgeJoinNotice(page)) {
-        log('✅ Meet join notice (notes being taken) — clicked "Join now"; re-checking admission');
-      } else {
-        log("🧑‍⚖️ Meet consent prompt with no \"Join now\" — escalating to needs_human_help; not auto-consenting.");
-        await triggerEscalation(botConfig, "consent_required");
-      }
-    }
+    await answerMeetPrompt(page, botConfig);
 
     // Meet may refuse the knock outright ("You can't join this video call", see refusal.ts). Its
     // screen carries "Return to home screen", a waiting indicator, so this runs before that check.
@@ -504,7 +525,7 @@ export async function waitForGoogleMeetingAdmission(
           unknownStateDuration += checkInterval;
 
           // Check for admission indicators since waiting room disappeared and no rejection found
-          const admissionFound = await checkForGoogleAdmissionIndicators(page);
+          const admissionFound = await checkForGoogleAdmissionIndicators(page, botConfig.acceptRecordingNotice);
 
           if (admissionFound) {
             log(`✅ Bot was admitted to the Google Meet meeting: meeting controls confirmed`);
@@ -514,6 +535,8 @@ export async function waitForGoogleMeetingAdmission(
           // Keep waiting if neither admitted nor rejected
         } else {
           unknownStateDuration = 0;
+          // Behind a Meet prompt the lobby text stays rendered.
+          await answerMeetPrompt(page, botConfig);
         }
 
         // Escalation check
@@ -532,6 +555,7 @@ export async function waitForGoogleMeetingAdmission(
       const finalWaitingCheck = await checkForWaitingRoomIndicators(page);
       
       if (finalWaitingCheck) {
+        await throwIfRecordingNoticeUnanswered(page);
         throw new AdmissionError("lobby_timeout", "Bot is still in the Google Meet waiting room after timeout - not admitted to the meeting");
       }
     } else {
@@ -555,7 +579,7 @@ export async function waitForGoogleMeetingAdmission(
 
         // Admission indicators — if meeting controls are visible, bot is admitted
         // regardless of any residual lobby-like elements in the DOM
-        const admissionFound = await checkForGoogleAdmissionIndicators(page);
+        const admissionFound = await checkForGoogleAdmissionIndicators(page, botConfig.acceptRecordingNotice);
         if (admissionFound) {
           log("✅ Bot admitted during polling window (meeting controls visible)");
           return true;
@@ -602,8 +626,10 @@ export async function waitForGoogleMeetingAdmission(
 
           const stillWaiting = await checkForWaitingRoomIndicators(page);
           if (!stillWaiting) {
-            const admissionFound2 = await checkForGoogleAdmissionIndicators(page);
+            const admissionFound2 = await checkForGoogleAdmissionIndicators(page, botConfig.acceptRecordingNotice);
             if (admissionFound2) return true;
+          } else {
+            await answerMeetPrompt(page, botConfig);
           }
           await page.waitForTimeout(checkInterval);
         }
@@ -612,7 +638,7 @@ export async function waitForGoogleMeetingAdmission(
     
     // Final check after waiting/polling
     log("Performing final admission check after waiting/polling window...");
-    const finalAdmissionFound = await checkForGoogleAdmissionIndicators(page);
+    const finalAdmissionFound = await checkForGoogleAdmissionIndicators(page, botConfig.acceptRecordingNotice);
     const finalLobbyVisible = await checkForWaitingRoomIndicators(page);
     if (finalAdmissionFound && !finalLobbyVisible) {
       await page.screenshot({ path: '/app/storage/screenshots/bot-checkpoint-2-admitted.png', fullPage: true });
@@ -631,6 +657,7 @@ export async function waitForGoogleMeetingAdmission(
     const lobbyStillVisible = await checkForWaitingRoomIndicators(page);
     await page.screenshot({ path: '/app/storage/screenshots/bot-checkpoint-3-no-indicators.png', fullPage: true });
     log("📸 Screenshot taken: No meeting indicators found after timeout");
+    await throwIfRecordingNoticeUnanswered(page);
     if (lobbyStillVisible) {
       throw new AdmissionError("lobby_timeout", "Bot is still in the Google Meet waiting room after timeout — host did not admit");
     }
