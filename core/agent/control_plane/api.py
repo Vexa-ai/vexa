@@ -448,11 +448,6 @@ def create_app(
     async def _runtime_fault(_request: Request, fault: RuntimeFault) -> JSONResponse:
         return JSONResponse(status_code=fault.http_status, content=unit_faults_mod.answer(fault))
 
-    # NO WORKSPACE, NO WORKER: a person's first workspace could not be created, so nothing ran.
-    @app.exception_handler(dispatch_mod.WorkspaceUnavailable)
-    async def _workspace_unavailable(_request: Request, exc: Exception) -> JSONResponse:
-        return JSONResponse(status_code=503, content={"detail": dispatch_mod.WorkspaceUnavailable.detail})
-
     # NO GIT CREDENTIAL WITHOUT THE BROKER, AND NEVER A SILENT ANONYMOUS RUN. Git tokens and deploy
     # keys live in the credential broker only (ADR-0040); when it is unconfigured, down, or cannot
     # act for this person, every door that needs one answers this typed refusal.

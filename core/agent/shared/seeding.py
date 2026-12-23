@@ -10,7 +10,6 @@ seeding in the seed-consolidation phase.)
 from __future__ import annotations
 
 import os
-import threading
 from pathlib import Path
 
 from shared.gitexec import run_git
@@ -105,27 +104,12 @@ def _seed_pairs(seed_dir: Path):
         yield src, rel
 
 
-_creation_locks: "dict[str, threading.RLock]" = {}
-_creation_guard = threading.Lock()
-
-
-def creation_lock(ws: Path) -> "threading.RLock":
-    """The one lock of this workspace folder in this process, held while the folder is created: two first
-    requests from one person arrive together, and only one may write the template and the first commit.
-    A caller that asks "did it exist?" before creating holds it around both."""
-    with _creation_guard:
-        return _creation_locks.setdefault(os.path.abspath(ws), threading.RLock())
-
-
 def seed_workspace(ws: Path, seed_dir: "Path | None") -> Path:
     """Initialize `ws` as a git repo seeded from `seed_dir` (the validated template). Idempotent: a
     workspace that already has `.git` is returned untouched. Copies the template tree, then `git init`
-    + a seed commit so a governed turn has a HEAD to commit onto. One caller at a time (`creation_lock`)."""
-    with creation_lock(ws):
-        return ws if (ws / ".git").exists() else _create_workspace(ws, seed_dir)
-
-
-def _create_workspace(ws: Path, seed_dir: "Path | None") -> Path:
+    + a seed commit so a governed turn has a HEAD to commit onto."""
+    if (ws / ".git").exists():
+        return ws
     ws.mkdir(parents=True, exist_ok=True)
     if seed_dir and seed_dir.exists():
         # File-by-file rather than copytree, so the page exclusions above are actually applied —
