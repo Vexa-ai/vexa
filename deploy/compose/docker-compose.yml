@@ -1017,6 +1017,13 @@ services:
       # Hot bots (core/meetings/contracts/bot-hot.v1): off unless a source is named.
       - VEXA_BOT_HOT_SOURCE=${VEXA_BOT_HOT_SOURCE:-}
       - VEXA_BOT_HOT_KEYS=${VEXA_BOT_HOT_KEYS:-}
+      # Read only by the S3 source (VEXA_BOT_HOT_SOURCE=meeting_api.bot_hot.s3_source:S3Source).
+      - BOT_HOT_BUCKET=${BOT_HOT_BUCKET:-}
+      - BOT_HOT_S3_ACCESS_KEY=${BOT_HOT_S3_ACCESS_KEY:-}
+      - BOT_HOT_S3_SECRET_KEY=${BOT_HOT_S3_SECRET_KEY:-}
+      - BOT_HOT_S3_ENDPOINT=${BOT_HOT_S3_ENDPOINT:-}
+      - BOT_HOT_S3_BOT_ENDPOINT=${BOT_HOT_S3_BOT_ENDPOINT:-}
+      - BOT_HOT_S3_REGION=${BOT_HOT_S3_REGION:-us-east-1}
       - LOG_LEVEL=${LOG_LEVEL:-info}
       # Bot accounts (ADR-0049): saved signed-in browser profiles, kept in the credential broker.
       # meeting-api signs as the broker's `bots` role (credential-broker.v1); the key is generated
