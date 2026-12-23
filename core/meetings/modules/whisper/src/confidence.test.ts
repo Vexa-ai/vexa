@@ -1,5 +1,5 @@
 /**
- * stt.v1 low-confidence filter golden — pins isLowConfidenceSegment, the single
+ * transcription.v1 low-confidence filter golden — pins isLowConfidenceSegment, the single
  * chokepoint that drops acoustically-junk faster-whisper segments before they reach
  * the confirm loop. Pure + offline (the HTTP client is exercised by pipeline replay
  * + live L4). Run: npm test  (or npx tsx src/confidence.test.ts)

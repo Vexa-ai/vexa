@@ -8,7 +8,7 @@
  *      ├─ gmeet (per-channel) ─► @vexa/gmeet-pipeline (channel-routed, glow name ON the audio frame)
  *      ├─ mixed (zoom/teams/  ─► @vexa/mixed-pipeline (mix=ch999 + "You"=ch1000, pyannote-cut, named
  *      │   youtube)                                   from active-speaker HINTS on EVENT frames)
- *      ├─ STT egress           @vexa/transcribe-whisper (stt.v1)
+ *      ├─ STT egress           @vexa/transcribe-whisper (transcription.v1)
  *      ├─ recording.v1     ─►   RecordingSink port → @vexa/recording buildRecordingMaster → file
  *      │   (same ingest WS; decodeRecordingChunk discriminates it from an audio frame)
  *      └─ store + deliver  ─►   in-memory + gateway

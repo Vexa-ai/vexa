@@ -3,7 +3,7 @@
  *
  *   gmeet-capture.v1 (named per-channel audio) ─► channel router
  *        ├─ per-channel sliding-window buffer + LocalAgreement confirm (shared engine)
- *        └─ shared/whisper stt.v1 transcribe (injected)
+ *        └─ shared/whisper transcription.v1 transcribe (injected)
  *   ─► transcript.v1 (named segments)
  *
  * Overlap-safe: each participant channel transcribes independently and the speaker
