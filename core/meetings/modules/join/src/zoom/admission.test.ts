@@ -26,7 +26,9 @@ function check(name: string, ok: boolean, detail?: string) {
   else { console.log(`  \x1b[31mFAIL\x1b[0m  ${name}${detail ? ` — ${detail}` : ""}`); failed++; }
 }
 
-/** A page whose DOM is just body text: evaluate() runs the probe in-node, locators see nothing. */
+/** A page whose DOM is just body text: evaluate() runs the probe in-node, locators see nothing. The
+ *  probe is rebuilt from its source, as a browser does, so one that leans on a name from this module
+ *  or from the loader throws here too. */
 function makePage(bodyText: () => string): any {
   const locator = (sel: string): any => ({
     first: () => locator(sel),
@@ -37,7 +39,7 @@ function makePage(bodyText: () => string): any {
   return {
     evaluate: async (fn: any, arg?: any) => {
       (globalThis as any).document = { body: { innerText: bodyText() } };
-      try { return fn(arg); } finally { delete (globalThis as any).document; }
+      try { return new Function(`return (${fn.toString()})`)()(arg); } finally { delete (globalThis as any).document; }
     },
     locator,
     waitForTimeout: async (_ms: number) => {},
@@ -115,7 +117,7 @@ async function main() {
       const admitted = await checkForZoomAdmissionSilent(pageWithShell(text));
       check(`waiting room with ${what} is not read as admitted`, admitted === false, `admitted=${admitted}`);
     }
-    const inMeeting = await checkForZoomAdmissionSilent(pageWithShell("Julian Sanker  Vexa  Participants  Chat  Share Screen"));
+    const inMeeting = await checkForZoomAdmissionSilent(pageWithShell("Robin Example  Vexa  Participants  Chat  Share Screen"));
     check("a meeting shell with no waiting-room text is still admitted", inMeeting === true, `admitted=${inMeeting}`);
   }
 

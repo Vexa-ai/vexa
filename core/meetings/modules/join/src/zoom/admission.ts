@@ -45,6 +45,26 @@ async function detectZoomBotBlock(page: Page): Promise<string | null> {
   }
 }
 
+/** Text compared as Zoom may render it: apostrophes straightened, whitespace collapsed, case ignored. */
+const plainText = (s: string): string =>
+  s.replace(/[\u2018\u2019\u201B\u02BC]/g, "'").replace(/\s+/g, ' ').toLowerCase();
+
+/**
+ * Does the page show one of the waiting-room sentences? Zoom renders "We've let them know you're
+ * here" with a curly apostrophe and in separate elements, which an exact substring match misses,
+ * and a missed waiting room reads as "admitted" through isAdmitted's fallbacks.
+ *
+ * The page function repeats plainText's steps instead of naming a helper: a loader that keeps
+ * function names wraps a named inner function in `__name`, which does not exist in the page.
+ */
+async function bodyHasWaitingRoomText(page: Page): Promise<boolean> {
+  return page.evaluate((texts: string[]) => {
+    const body = (document.body?.innerText || '')
+      .replace(/[\u2018\u2019\u201B\u02BC]/g, "'").replace(/\s+/g, ' ').toLowerCase();
+    return texts.some((t) => body.includes(t));
+  }, zoomWaitingRoomTexts.map(plainText));
+}
+
 /**
  * Check if the bot is confirmed inside the meeting.
  * Primary:   Leave button visible (footer is showing). Strong positive —
@@ -80,15 +100,7 @@ async function isAdmitted(page: Page): Promise<boolean> {
     // Before the weaker fallbacks, rule out the waiting room. The
     // waiting-room text is the most reliable disambiguator — it appears
     // ONLY in the waiting room.
-    // Compared normalised (typographic apostrophes straightened, whitespace collapsed, case ignored): Zoom renders "We've let
-    // them know you're here" with a curly apostrophe and in separate elements, which an exact substring match misses — and a
-    // missed waiting room reads as "admitted" through the fallbacks below.
-    const inWaitingRoom = await page.evaluate((texts: string[]) => {
-      const norm = (s: string) => s.replace(/[\u2018\u2019\u201B\u02BC]/g, "'").replace(/\s+/g, ' ').toLowerCase();
-      const body = norm(document.body?.innerText || '');
-      return texts.some(t => body.includes(norm(t)));
-    }, zoomWaitingRoomTexts).catch(() => false);
-    if (inWaitingRoom) return false;
+    if (await bodyHasWaitingRoomText(page).catch(() => false)) return false;
 
     // Fallback 1: footer may be auto-hidden — check for the meeting app shell
     const meetingApp = page.locator(zoomMeetingAppSelector).first();
@@ -132,11 +144,7 @@ async function isInWaitingRoom(page: Page): Promise<boolean> {
       if (visible) return true;
     }
     // Also check via JS text scan (more reliable for partial matches)
-    return await page.evaluate((texts: string[]) => {
-      const norm = (s: string) => s.replace(/[\u2018\u2019\u201B\u02BC]/g, "'").replace(/\s+/g, ' ').toLowerCase();
-      const body = norm(document.body.innerText || '');
-      return texts.some(t => body.includes(norm(t)));
-    }, zoomWaitingRoomTexts);
+    return await bodyHasWaitingRoomText(page);
   } catch {
     return false;
   }
