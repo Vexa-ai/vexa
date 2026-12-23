@@ -227,8 +227,11 @@ export function reconfirmSecFromEnv(env: NodeJS.ProcessEnv = process.env): numbe
 
 /** What every transcription request is biased with: `BOT_STT_HOTWORDS` (names and domain words the
  *  model should prefer, e.g. "Robin, review queue, pull request") and `BOT_STT_PROMPT` (a fixed
- *  opening for the request's prompt). Unset → nothing is sent. */
-export function sttBiasFromEnv(env: NodeJS.ProcessEnv = process.env): { hotwords?: string; initialPrompt?: string } {
+ *  opening for the request's prompt). Unset → nothing is sent. Nor is it to a person's own endpoint
+ *  (`owner` 'customer'): these are the deployment's words, and a backend that does not know
+ *  `hotwords` may refuse every request that carries it. */
+export function sttBiasFromEnv(env: NodeJS.ProcessEnv = process.env, owner?: Invocation['transcriptionServiceOwner']): { hotwords?: string; initialPrompt?: string } {
+  if (owner === 'customer') return {};
   const hotwords = (env.BOT_STT_HOTWORDS ?? '').trim();
   const initialPrompt = (env.BOT_STT_PROMPT ?? '').trim();
   return { ...(hotwords ? { hotwords } : {}), ...(initialPrompt ? { initialPrompt } : {}) };

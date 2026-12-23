@@ -91,8 +91,8 @@ export interface TranscriptionClientConfig {
    *  confidence.ts for the measured rule); 'off' keeps only the always-on rule. Default 'off'. */
   confidenceFilter?: ConfidenceFilterMode;
   /** Names and domain words the model should prefer when it hears something close ("Robin",
-   *  "review queue"), sent as the `hotwords` form part of every request. A backend without the field
-   *  ignores it. Default: none. */
+   *  "review queue"), sent as the `hotwords` form part of every request. A backend that
+   *  checks its fields may refuse the request. Default: none. */
   hotwords?: string;
   /** A fixed opening for the `prompt` form part of every request (a sentence in the meeting's
    *  vocabulary and style); the per-request context a lane passes follows it. Default: none. */

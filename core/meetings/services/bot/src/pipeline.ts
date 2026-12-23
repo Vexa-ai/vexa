@@ -542,8 +542,9 @@ export function createTranscribe(
     requestTimeoutMs: sttTimeoutMsFromEnv(env),
     // BOT_STT_CONFIDENCE_FILTER=strict (forwarded by the runtime); unset → the always-on rule only.
     confidenceFilter: confidenceFilterFromEnv(env.BOT_STT_CONFIDENCE_FILTER),
-    // BOT_STT_HOTWORDS / BOT_STT_PROMPT (forwarded by the runtime): sent with every request.
-    ...sttBiasFromEnv(env),
+    // BOT_STT_HOTWORDS / BOT_STT_PROMPT (forwarded by the runtime): sent with every request to the
+    // deployment's own backend.
+    ...sttBiasFromEnv(env, inv.transcriptionServiceOwner),
   });
   const transcribe: Transcribe & { sttPressure?: SttPressure } =
     languageAwareTranscribe((pcm, language, prompt) => client.transcribe(pcm, language, prompt), control);

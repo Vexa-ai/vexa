@@ -208,6 +208,28 @@ async function main(): Promise<void> {
     check('BOT_STT_CONFIDENCE_FILTER=strict: the same segment is dropped', strict.text === '' && strict.segments.length === 0, JSON.stringify(strict));
   }
 
+  // ── 4a) BOT_STT_HOTWORDS / BOT_STT_PROMPT reach the deployment's own backend, and nothing is sent
+  // when they are unset ──
+  {
+    const realFetch = globalThis.fetch;
+    const pcm = new Float32Array(16000).fill(0.05);
+    const words = { BOT_STT_HOTWORDS: 'Robin, review queue', BOT_STT_PROMPT: 'A meeting about the project.' };
+    const sent = async (env: NodeJS.ProcessEnv): Promise<string> => {
+      let body = '';
+      (globalThis as any).fetch = async (_url: unknown, init: { body: Buffer }) => {
+        body = Buffer.from(init.body).toString('latin1');
+        return new Response(JSON.stringify({ text: 'ok', language: 'en', duration: 1, segments: [] }), { status: 200 });
+      };
+      await createTranscribe(baseInv({ transcriptionServiceUrl: 'http://stt.test' }), undefined, undefined, env)(pcm);
+      (globalThis as any).fetch = realFetch;
+      return body;
+    };
+    const set = await sent(words);
+    check('BOT_STT_HOTWORDS / BOT_STT_PROMPT set: both ride the request',
+      /name="hotwords"\r\n\r\nRobin, review queue\r\n/.test(set) && /name="prompt"\r\n\r\nA meeting about the project\.\r\n/.test(set));
+    check('unset: neither part is sent', !/name="(hotwords|prompt)"/.test(await sent({})));
+  }
+
   // ── 4a) the real transcribe carries the client's shared STT gate, so the lane can see back-off ──
   {
     const t = createTranscribe(baseInv({ transcriptionServiceUrl: 'http://stt.test' })) as { sttPressure?: { backingOff(): boolean } };

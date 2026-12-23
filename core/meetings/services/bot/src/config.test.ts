@@ -142,6 +142,8 @@ console.log('\n✅ config (L1/L2): the goldens parse, the env helper round-trips
     JSON.stringify(sttBiasFromEnv({ BOT_STT_HOTWORDS: ' Robin, review queue ', BOT_STT_PROMPT: 'A meeting about the project.' }))
       === JSON.stringify({ hotwords: 'Robin, review queue', initialPrompt: 'A meeting about the project.' })
       && JSON.stringify(sttBiasFromEnv({ BOT_STT_HOTWORDS: '  ' })) === '{}' && JSON.stringify(sttBiasFromEnv({})) === '{}');
+  check("a person's own endpoint never gets the deployment's words",
+    JSON.stringify(sttBiasFromEnv({ BOT_STT_HOTWORDS: 'Robin', BOT_STT_PROMPT: 'A meeting.' }, 'customer')) === '{}');
 }
 
 if (failed) { console.error(`\n❌ config env tuning: ${failed} check(s) FAILED.`); process.exit(1); }

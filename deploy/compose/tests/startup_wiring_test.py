@@ -1,4 +1,5 @@
-"""What the first start and the readiness proof lean on in docker-compose.yml (offline — no stack, no docker)."""
+"""What the first start, the readiness proof and the bots' settings lean on in docker-compose.yml
+(offline — no stack, no docker)."""
 from __future__ import annotations
 
 import re
@@ -29,3 +30,9 @@ def test_the_readiness_proof_pins_every_port_a_default_service_publishes():
                  for name in re.findall(r'^      - "127\.0\.0\.1:\$\{(\w+):-\d+\}:\d+"', block, flags=re.M)}
     assert {"POSTGRES_HOST_PORT", "API_GATEWAY_HOST_PORT"} <= published
     assert published <= set(conftest._stack_env()), published - set(conftest._stack_env())
+
+
+def test_the_transcription_hints_reach_the_runtime_and_default_to_nothing():
+    runtime = _service("runtime")
+    for name in ("BOT_STT_HOTWORDS", "BOT_STT_PROMPT"):
+        assert f"      - {name}=${{{name}:-}}\n" in runtime
