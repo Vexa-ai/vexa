@@ -2,7 +2,7 @@
  * late-stream.smoke — the recording tap must not give up when the meeting's first audio arrives late.
  *
  * Zoom web mirrors a participant's remote track into an <audio> element only once that participant's
- * audio actually reaches the bot. On app.dev meeting 144 (zoom, 2026-10-16) the bot was admitted at
+ * audio actually reaches the bot. On one live Zoom meeting (2026-10-16) the bot was admitted at
  * 10:57:38, the tap's bounded first-stream wait expired at 10:57:48 ("no audio streams — cannot
  * record"), and the first remote track appeared at 10:57:59 — so 28 minutes of meeting produced no
  * recording at all while transcription worked. The tap must keep watching and start the recorder

@@ -412,7 +412,7 @@ const ofType = (observations: TeamsProducerObservation[], type: string): TeamsPr
 // The outline itself is the strongest layout-independent anchor. Its ancestor
 // stream wrapper supplies the name even when no outer tile selector matches.
 {
-  const { tile, outline } = makeTile('outline-dmitry', 'Dmitry Grankin', { outline: true });
+  const { tile, outline } = makeTile('outline-casey', 'Casey Example', { outline: true });
   const h = start([tile], { outlineAtomsOnly: true });
   await settle();
 
@@ -429,7 +429,7 @@ const ofType = (observations: TeamsProducerObservation[], type: string): TeamsPr
   frame();
   await settle();
   check('outline-only layout: speaking atom joins to the stream-wrapper name',
-    h.hints.length === 1 && h.hints[0]?.name === 'Dmitry Grankin' && !h.hints[0]?.isEnd,
+    h.hints.length === 1 && h.hints[0]?.name === 'Casey Example' && !h.hints[0]?.isEnd,
     JSON.stringify(h.hints));
   h.watcher.destroy();
 }
@@ -438,11 +438,11 @@ const ofType = (observations: TeamsProducerObservation[], type: string): TeamsPr
 // shape, climb to a stable participant root and use the guarded visible-name
 // leaf fallback; the speaking atom still must never become a nameless hint.
 {
-  const nameLeaf = new FakeEl('div', {}, [], 'Dmitry Grankin');
+  const nameLeaf = new FakeEl('div', {}, [], 'Casey Example');
   const outline = new FakeEl('div', {
     'data-tid': 'voice-level-stream-outline', style: 'height: 0px;',
   });
-  const stableRoot = new FakeEl('div', { 'data-participant-id': 'dmitry-no-stream' }, [
+  const stableRoot = new FakeEl('div', { 'data-participant-id': 'casey-no-stream' }, [
     nameLeaf, outline,
   ]);
   const h = start([stableRoot], { outlineAtomsOnly: true });
@@ -460,7 +460,7 @@ const ofType = (observations: TeamsProducerObservation[], type: string): TeamsPr
   frame();
   await settle();
   check('outline-only fallback: speaking evidence emits the visible human name',
-    h.hints.length === 1 && h.hints[0]?.name === 'Dmitry Grankin', JSON.stringify(h.hints));
+    h.hints.length === 1 && h.hints[0]?.name === 'Casey Example', JSON.stringify(h.hints));
   h.watcher.destroy();
 }
 
@@ -469,7 +469,7 @@ const ofType = (observations: TeamsProducerObservation[], type: string): TeamsPr
 // wrapper while the surrounding participant tile no longer matches any of the
 // broad layout selectors. The wrapper is sufficient evidence by itself.
 {
-  const { tile, outline } = makeTile('dmitry', 'Dmitry Grankin', { outline: true });
+  const { tile, outline } = makeTile('casey', 'Casey Example', { outline: true });
   const h = start([tile], { streamWrappersOnly: true });
   await settle();
 
@@ -479,7 +479,7 @@ const ofType = (observations: TeamsProducerObservation[], type: string): TeamsPr
     JSON.stringify(health));
   const rosterNames = ofType(h.observations, 'roster-name') as any[];
   check('stream-only layout: stable data-tid yields the human name',
-    rosterNames.some((o) => o.name === 'Dmitry Grankin'), JSON.stringify(rosterNames));
+    rosterNames.some((o) => o.name === 'Casey Example'), JSON.stringify(rosterNames));
 
   h.advance(250);
   outline!.setAttribute('style', 'height: 2px;');
@@ -490,7 +490,7 @@ const ofType = (observations: TeamsProducerObservation[], type: string): TeamsPr
   frame();
   await settle();
   check('stream-only layout: speaking evidence emits the resolved name',
-    h.hints.length === 1 && h.hints[0]?.name === 'Dmitry Grankin' && !h.hints[0]?.isEnd,
+    h.hints.length === 1 && h.hints[0]?.name === 'Casey Example' && !h.hints[0]?.isEnd,
     JSON.stringify(h.hints));
   h.watcher.destroy();
 }
@@ -583,7 +583,7 @@ const ofType = (observations: TeamsProducerObservation[], type: string): TeamsPr
   h.watcher.destroy();
 }
 
-// ── 5b. ROSTER COMPLETENESS — meeting 26218's false 1/1 is forbidden ─────────
+// ── 5b. ROSTER COMPLETENESS — a false 1/1 is forbidden ─────────
 {
   // Teams can render one participant on more than one DOM surface. Every surface resolves a name,
   // so four elements representing two people are complete 2/2 rather than the old broken 2/4.
@@ -603,7 +603,7 @@ const ofType = (observations: TeamsProducerObservation[], type: string): TeamsPr
 }
 {
   const panelRows = [
-    new FakeEl('div', { role: 'treeitem' }, [new FakeEl('span', {}, [], 'Dmitry Grankin')]),
+    new FakeEl('div', { role: 'treeitem' }, [new FakeEl('span', {}, [], 'Casey Example')]),
     new FakeEl('div', { role: 'treeitem' }, [new FakeEl('span', {}, [], 'mic_off')]),
   ];
   const h = start([], { selfName: 'Vexa', panelRows });
@@ -616,7 +616,7 @@ const ofType = (observations: TeamsProducerObservation[], type: string): TeamsPr
 }
 {
   const tiles = [
-    makeTile('p1', 'Dmitry Grankin', { outline: true }).tile,
+    makeTile('p1', 'Casey Example', { outline: true }).tile,
     makeTile('p2', 'video-stream-2', { outline: false }).tile,
     makeTile('p3', 'participant-tile-3', { outline: false }).tile,
     makeTile('p4', 'voice-level-stream-outline', { outline: false }).tile,
@@ -655,7 +655,7 @@ const ofType = (observations: TeamsProducerObservation[], type: string): TeamsPr
   // forever, which is exactly the condition that switches elimination off for the humans.
   const tiles = [
     makeTile('self', 'VexaBot-a1b2c3 (Unverified)', { outline: true }).tile,
-    makeTile('p1', 'Dmitry Grankin', { outline: true }).tile,
+    makeTile('p1', 'Casey Example', { outline: true }).tile,
     makeTile('p2', 'Priya Nair', { outline: false }).tile,
   ];
   const h = start(tiles, { selfName: 'VexaBot-a1b2c3' });
@@ -675,7 +675,7 @@ const ofType = (observations: TeamsProducerObservation[], type: string): TeamsPr
   // either surface, and the row that cannot be resolved must not be counted as somebody unnamed.
   const panelRows = [
     new FakeEl('div', { role: 'treeitem' }, [new FakeEl('span', {}, [], 'VexaBot-a1b2c3 (Unverified)')]),
-    new FakeEl('div', { role: 'treeitem' }, [new FakeEl('span', {}, [], 'Dmitry Grankin')]),
+    new FakeEl('div', { role: 'treeitem' }, [new FakeEl('span', {}, [], 'Casey Example')]),
   ];
   const h = start([], { selfName: 'VexaBot-a1b2c3', panelRows });
   await settle();

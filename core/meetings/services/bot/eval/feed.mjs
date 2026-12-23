@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * feed.mjs — the bbb→viewer bridge. Owns ALL the remote/redis plumbing so the viewer stays a dumb
+ * feed.mjs — the bot-host→viewer bridge. Owns ALL the remote/redis plumbing so the viewer stays a dumb
  * SSE sink. Two producers, both POSTing to the local viewer:
  *
  *   • LIFECYCLE — streams `docker logs -f <bot>` (over ssh) and parses the console lifecycle sink's
@@ -12,10 +12,10 @@
  *     → POST /transcript. Same stream + parser the end-of-run scoring uses, so the live view and the
  *     verdict can never diverge.
  *
- * Remote (default, BBB_HOST set):  ssh <BBB_HOST> docker exec/logs …
- * Local  (BBB_HOST unset):         docker exec/logs … on the local daemon
+ * Remote (default, BOT_HOST set):  ssh <BOT_HOST> docker exec/logs …
+ * Local  (BOT_HOST unset):         docker exec/logs … on the local daemon
  *
- * env: VIEWER(http://localhost:8090) · BBB_HOST · BOT_CONTAINER · REDIS_CONTAINER(vexa-redis-1)
+ * env: VIEWER(http://localhost:8090) · BOT_HOST · BOT_CONTAINER · REDIS_CONTAINER(vexa-redis-1)
  *      SINCE(ms) · POLL_S(2)
  */
 import { spawn, spawnSync } from 'node:child_process';
@@ -26,14 +26,14 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const READ_REDIS = join(HERE, '..', '..', '..', 'eval', 'src', 'read-redis-transcript.mjs');
 
 const VIEWER = (process.env.VIEWER || 'http://localhost:8090').replace(/\/+$/, '');
-const BBB = process.env.BBB_HOST || '';
+const HOST = process.env.BOT_HOST || '';
 const BOT = process.env.BOT_CONTAINER || 'bot-eval';
 const REDIS = process.env.REDIS_CONTAINER || 'vexa-redis-1';
 const SINCE = process.env.SINCE || '0';
 const POLL_MS = Number(process.env.POLL_S || 2) * 1000;
 
-// Build a shell command that runs `inner` either on bbb (ssh) or locally.
-const remote = (inner) => BBB ? `ssh ${BBB} ${JSON.stringify(inner)}` : inner;
+// Build a shell command that runs `inner` either on the bot host (ssh) or locally.
+const remote = (inner) => HOST ? `ssh ${HOST} ${JSON.stringify(inner)}` : inner;
 
 async function post(path, body) {
   try {
@@ -82,7 +82,7 @@ function pollTranscript() {
   if (segs.length) console.log(`[feed] transcript: ${seenSeg.size} segment(s) seen`);
 }
 
-console.log(`[feed] bridging ${BBB ? `ssh ${BBB} ` : '(local) '}${BOT}/${REDIS} → ${VIEWER}  (since ${SINCE}, poll ${POLL_MS}ms)`);
+console.log(`[feed] bridging ${HOST ? `ssh ${HOST} ` : '(local) '}${BOT}/${REDIS} → ${VIEWER}  (since ${SINCE}, poll ${POLL_MS}ms)`);
 streamLifecycle();
 pollTranscript();
 setInterval(pollTranscript, POLL_MS);

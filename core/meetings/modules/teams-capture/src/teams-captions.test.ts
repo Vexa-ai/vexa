@@ -15,7 +15,7 @@
  *   • captions Teams attributes to us (the bot) are dropped;
  *   • CC is FLAKE-CLASS: a renderer that disappears mid-meeting emits
  *     `captions-lost`, one that comes back emits `captions-recovered`, and the
- *     reader keeps working across the gap — the founder's ruling that captions
+ *     reader keeps working across the gap — the rule that captions
  *     are unreliable at any moment, written as a test rather than a hope.
  * Run: npm test  or  npx tsx src/teams-captions.test.ts
  */

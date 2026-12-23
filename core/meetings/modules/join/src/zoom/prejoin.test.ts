@@ -1,5 +1,5 @@
 /**
- * The Zoom pre-join after the `?wpk=` redirect — car 21c.
+ * The Zoom pre-join after the `?wpk=` redirect.
  *
  * THE BUG: 3 of 7 bot spawns on 2026-10-21 failed with a 30 s `waitForSelector(#input-for-name, …)`
  * timeout on `…/wc/<id>/join?wpk=…`; retries minutes later joined. Reproduced live: the page at the

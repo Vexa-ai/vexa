@@ -1,6 +1,6 @@
 """A turn with nobody in the loop cannot stop, reconfigure or speak through the person's live bot.
 
-An inbound mail starts a turn (D25), anyone audible in a call shapes a meeting signal's turn, and a
+An inbound mail starts a turn, anyone audible in a call shapes a meeting signal's turn, and a
 routine acts on what it reads. Each runs on a delegation whose regime is not ``human``, and each
 carries the ``bot`` scope. These verbs act on a meeting other people are in, right now, so
 meeting-api refuses them to every such turn (`regime.LIVE_BOT_VERBS`):

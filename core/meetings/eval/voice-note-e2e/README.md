@@ -1,6 +1,6 @@
 # voice-note-e2e — a voice note, end to end, through the socket Minutes uses
 
-_meetings eval · on a Docker host (bbb), never the laptop · #1783._
+_meetings eval · on a Docker host · #1783._
 
 `run.sh` starts a throwaway Valkey container, the branch's **meeting-api** (real app, real Redis
 writer, the bot's own ACL user, an in-memory meeting store) and **gateway** (real app, a fresh Ed25519

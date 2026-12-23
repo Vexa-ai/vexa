@@ -83,8 +83,8 @@ const SILENCE_PROMPT_RESET_MS = 3000;
  *  force-rolls into a fresh turn (everything confirms). Inside Whisper's input. */
 const TURN_MAX_MS = Number((typeof process !== 'undefined' && process.env?.VEXA_TURN_MAX_MS) || 28_000);
 /** PROVISIONAL CUT. A continuous monologue produces no boundary, so its first FINAL used to wait
- *  for the speaker to pause — measured at ~9 s on a live meeting, which is the founder's latency
- *  complaint. Past this much unconfirmed audio the open turn is rolled: everything so far confirms
+ *  for the speaker to pause — measured at ~9 s on a live meeting, which is too long
+ *  to wait for text. Past this much unconfirmed audio the open turn is rolled: everything so far confirms
  *  and a fresh turn continues on the SAME track, so attribution is untouched and only the
  *  granularity of the finals changes. Well inside TURN_MAX_MS, which remains the Whisper-window
  *  bound rather than a latency control. Tunable via VEXA_PROVISIONAL_CUT_MS. */
@@ -766,7 +766,7 @@ export class ChunkedTranscriber {
       // WHICHEVER NAME'S HINT HAPPENED TO FIRE — regardless of whether that name was lit
       // during the turn at all. On Teams, where the tile lights on NOISE, a participant who
       // is TYPING emits hints continuously and therefore won this race almost every time.
-      // That is what produced m24's label distribution (Jacob 65 : Dmitry 1 on a balanced
+      // That is what produced m24's label distribution (Jacob 65 : Casey 1 on a balanced
       // two-speaker conversation) and it is fabrication: an unnameable turn was given a
       // confident name chosen by timing rather than by evidence.
       //
@@ -1538,7 +1538,7 @@ export class ChunkedTranscriber {
       const last = out[out.length - 1];
       // Concatenate the tokens VERBATIM. Whisper's word tokens carry their own leading space, and a
       // suffix like "-то" carries none precisely because it must not have one — re-joining trimmed
-      // tokens with a space produced "что -то" in the founder's transcript. The decoder already
+      // tokens with a space produced "что -то" in a live transcript. The decoder already
       // knows where the spaces go; the only trimming happens at a piece's outer edges.
       if (last && last.name === name) {
         last.text += w.word;
@@ -1600,8 +1600,8 @@ export class ChunkedTranscriber {
     // happened to be lit at the turn's onset owned every later segment of it. On Teams the
     // tile lights on NOISE, so the other participant TYPING at the moment a turn began
     // stamped his name on the entire utterance. Measured on the tape: over the ground-truth
-    // window 1786397358.0–1786397406.5 (Dmitry describing the teams-capture module) the
-    // hints name Dmitry for 145.4s of lit time against Jacob's 47.2s — better than 3:1 —
+    // window 1786397358.0–1786397406.5 (Casey describing the teams-capture module) the
+    // hints name Casey for 145.4s of lit time against Jacob's 47.2s — better than 3:1 —
     // and the transcript still said Jacob for all of it. The evidence was there; the lock
     // was taken before it arrived.
     //

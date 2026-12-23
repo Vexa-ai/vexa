@@ -1,5 +1,5 @@
 /**
- * Regression — a slow count in a voice note (app.dev, 2026-10-13: "… 9 10 7 7 8 9 10 10 11 11 12 12
+ * Regression — a slow count in a voice note (measured 2026-10-13: "… 9 10 7 7 8 9 10 10 11 11 12 12
  * 12 12 12 12 13 …"). Whisper re-emits the prompt's tail at the start of the next window and loops on
  * a repeated token; the lane published both. And with end-of-utterance finals every window is one
  * word, which the short-text hallucination rule dropped ("Один." was filtered as junk).

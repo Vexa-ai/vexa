@@ -5,7 +5,7 @@ floods, hundreds of stale meetings) and assert the INVARIANTS hold under the yie
 mimic real-DB await suspension — the cap is NEVER exceeded, no recording update is lost, every stale
 workload is torn down, and nothing deadlocks or raises.
 
-Boundary (learning #49): the fakes faithfully model what a SINGLE atomic primitive guarantees (the
+Boundary: the fakes faithfully model what a SINGLE atomic primitive guarantees (the
 per-user cap check; the row-locked recording mutate). True multi-process dedup/cap correctness is the
 Postgres advisory-lock + unique-index — proven at L4 (deploy/compose stress on a live stack), noted below.
 """

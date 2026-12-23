@@ -2,8 +2,8 @@
  * The join-failure screenshot — the one picture of WHY a bot did not get in, moved off the pod.
  *
  * The join layer writes checkpoint screenshots to `/app/storage/screenshots/` inside the container.
- * Nothing uploaded them, so they died with the pod: on 1 Nov 2026 the founder asked to see the
- * screen a prod bot was refused on, and there was no way to show it. This uploads ONE picture per
+ * Nothing uploaded them, so they died with the pod, and there was no
+ * way to show the screen a production bot was refused on. This uploads ONE picture per
  * failed join attempt to meeting-api (`POST /internal/join-evidence/screenshot`), which stores it
  * beside the meeting's recordings and answers with the object key the terminal evidence then names.
  *

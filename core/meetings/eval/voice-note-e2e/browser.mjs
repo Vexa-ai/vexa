@@ -15,7 +15,7 @@
 //
 // The sign-in link is a credential: read from a file, never printed. Prints one JSON report and exits
 // non-zero unless frames were acknowledged, a transcript line arrived WHILE recording, and Stop
-// completed the note. Runs where Playwright's Chromium does (the Playwright image on bbb).
+// completed the note. Runs where Playwright's Chromium does (the Playwright image on a Docker host).
 import { chromium, devices } from "playwright";
 import fs from "node:fs";
 

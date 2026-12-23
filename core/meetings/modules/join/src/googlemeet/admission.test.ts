@@ -26,7 +26,7 @@
  *    INVISIBLY on every join (a background scoring frame), so a `/recaptcha/`
  *    frame sits on the HOST DENIAL screen too. The old detector read frame-URL
  *    presence as "a captcha is on screen" and suppressed the denial forever —
- *    prod meeting 24348 looped `"reCAPTCHA present alongside rejection
+ *    one production meeting looped `"reCAPTCHA present alongside rejection
  *    indicator … staying for solve"` every 2s and never left `awaiting_admission`.
  *    Now: explicit host-denial copy wins over any captcha, only a VISIBLE
  *    challenge-sized widget counts as a challenge, and the stay-for-solve wager
@@ -195,7 +195,7 @@ async function outcomeOf(run: Promise<unknown>, watchdogMs = 10_000): Promise<st
     false,
   );
 
-  console.log('\n=== #840 — host denial vs. reCAPTCHA (prod meeting 24348) ===');
+  console.log('\n=== #840 — host denial vs. reCAPTCHA (production page) ===');
 
   // 6. THE #840 BUG — the exact prod page: host denial copy ("denied your
   //    request") on a page that ALSO carries Meet's invisible reCAPTCHA
@@ -283,7 +283,7 @@ async function outcomeOf(run: Promise<unknown>, watchdogMs = 10_000): Promise<st
   console.log('\n=== #840 — the SHIPPED wait concludes TERMINAL on the prod page shape ===');
 
   // 9. Altitude of the claim: not just the detector, the shipped
-  //    waitForGoogleMeetingAdmission. Meeting 24348's page — stale lobby text +
+  //    waitForGoogleMeetingAdmission. The reported page — stale lobby text +
   //    "denied your request" + Meet's invisible reCAPTCHA frame — must throw the TYPED
   //    AdmissionError("denial"), which the JoinDriver maps to `rejected` →
   //    `awaiting_admission_rejected` (PERMANENT, no re-knock). Pre-fix it never threw:
@@ -336,7 +336,7 @@ async function outcomeOf(run: Promise<unknown>, watchdogMs = 10_000): Promise<st
     true,
   );
 
-  console.log('\n=== Meet join notices: "Join now" (#1251, #1727; founder waiver of #429, 28 Oct 2026) ===');
+  console.log('\n=== Meet join notices: "Join now" (#1251, #1727; the exception to #429) ===');
 
   const GEMINI_JOIN = '[role="dialog"]:has-text("taking notes") :is(button, [role="button"]):has-text("Join now")';
   const SHARED_JOIN = '[role="dialog"]:has-text("will be shared with") :is(button, [role="button"]):has-text("Join now")';
@@ -412,7 +412,7 @@ async function outcomeOf(run: Promise<unknown>, watchdogMs = 10_000): Promise<st
     true,
   );
 
-  console.log('\n=== Meet refused the knock ("You can\'t join this video call", prod meeting 34824) ===');
+  console.log('\n=== Meet refused the knock ("You can\'t join this video call") ===');
 
   // 13. Right after "Ask to join" Meet answers CreateMeetingDevice with 403 and shows "You can't join
   //     this video call" plus "Return to home screen". Pre-fix that button read as the waiting room:

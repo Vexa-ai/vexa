@@ -6,7 +6,7 @@ it, and a `bot_name` key in a `.settings.json` file in the AGENT domain that onl
 bots read. So the same person's bot showed up under one name when a calendar armed it and another
 when they asked for it in chat, and nothing anywhere reconciled the two.
 
-Founder ruling, 2026-09-02: NO FOURTH STORE. The bot-context value is the single source. Meetings
+NO FOURTH STORE. The bot-context value is the single source. Meetings
 owns the bot, so meetings resolves the default — on the direct spawn path exactly as auto-join
 already does on its own.
 

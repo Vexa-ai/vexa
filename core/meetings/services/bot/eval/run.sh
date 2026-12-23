@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # run.sh — one command: validate the STANDALONE carved bot on a live Google Meet, end to end.
 #
-#   bash run.sh <meeting_id>          # e.g. bash run.sh rvf-kywf-pxb
+#   bash run.sh <meeting_id>          # e.g. bash run.sh abc-defg-hij
 #   MEETING=<id> bash run.sh
 #
 # Phases (each prints a grep-able marker so the validator agent can relay them live):
@@ -9,7 +9,7 @@
 #   ADMIT:   <msg>   the ONE human step — admit `vexa-0.12-bot` in the Meet
 #   VERDICT  …       the autonomous PASS/FAIL (also posted to the viewer banner)
 #
-# Bot runs on the controllable bbb host (proven O6 path); synthetic speakers are driven from the
+# Bot runs on the controllable bot host (BOT_HOST, over ssh); synthetic speakers are driven from the
 # Vexa cloud (prod tokens in SECRETS); the viewer + feed bridge + scoring run locally. Exits 0/1
 # on the verdict. Env knobs: see config.env.example.
 set -euo pipefail
@@ -22,7 +22,7 @@ MEETING="${1:-${MEETING:-}}"
 PLATFORM="${PLATFORM:-google_meet}"
 NATIVE_ID="$MEETING"
 GMEET_URL="${GMEET_URL:-https://meet.google.com/$MEETING}"
-BBB_HOST="${BBB_HOST:-bbb}"
+BOT_HOST="${BOT_HOST:?set BOT_HOST to the ssh host that runs the bot (see config.env.example)}"
 VEXA_NET="${VEXA_NET:-vexa_vexa}"
 REDIS_CONTAINER="${REDIS_CONTAINER:-vexa-redis-1}"
 RUNTIME_CONTAINER="${RUNTIME_CONTAINER:-vexa-runtime-api-1}"
@@ -34,8 +34,8 @@ VIEWER="http://localhost:$VIEWER_PORT"
 DURATION_S="${DURATION_S:-180}"
 GAP_MEAN="${GAP_MEAN:--0.5}"
 WAIT_ADMIT_S="${WAIT_ADMIT_S:-300}"
-SECRETS="${SECRETS:-$HOME/vexa-test-rig/secrets.env}"
 EVAL_DIR="$HERE/../../../eval"
+SECRETS="${SECRETS:-$EVAL_DIR/secrets.env}"
 TRUTH_LOG="${TRUTH_LOG:-$EVAL_DIR/truth.jsonl}"
 OUT="/tmp/bot-eval-$MEETING"
 
@@ -43,7 +43,7 @@ cleanup() {
   [ -n "${KEEP_VIEWER:-}" ] || { [ -n "${VIEWER_PID:-}" ] && kill "$VIEWER_PID" 2>/dev/null || true; }
   [ -n "${FEED_PID:-}" ] && kill "$FEED_PID" 2>/dev/null || true
   [ -n "${SEC_OVERLAY:-}" ] && rm -f "$SEC_OVERLAY" 2>/dev/null || true
-  [ -n "${KEEP_BOT:-}" ] || ssh "$BBB_HOST" "docker rm -f $BOT_CONTAINER" >/dev/null 2>&1 || true
+  [ -n "${KEEP_BOT:-}" ] || ssh "$BOT_HOST" "docker rm -f $BOT_CONTAINER" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
@@ -52,10 +52,10 @@ PORT="$VIEWER_PORT" node "$HERE/viewer/server.mjs" & VIEWER_PID=$!
 sleep 0.6
 echo "EYEBALL: $VIEWER   ← open to watch the bot live (transcript · lifecycle · verdict)"
 
-# ── 2. spawn the carved bot on bbb (NO callback → console-sink lifecycle for feed.mjs) ──
+# ── 2. spawn the carved bot on the bot host (NO callback → console-sink lifecycle for feed.mjs) ──
 SINCE=$(( $(date +%s) * 1000 ))
-echo "[run] spawning $BOT_IMAGE into $GMEET_URL on $BBB_HOST (since=$SINCE) …"
-ssh "$BBB_HOST" '
+echo "[run] spawning $BOT_IMAGE into $GMEET_URL on $BOT_HOST (since=$SINCE) …"
+ssh "$BOT_HOST" '
   set -e
   TT=$(docker exec '"$RUNTIME_CONTAINER"' printenv TRANSCRIPTION_SERVICE_TOKEN 2>/dev/null || true)
   TU=$(docker exec '"$RUNTIME_CONTAINER"' printenv TRANSCRIPTION_SERVICE_URL 2>/dev/null || true)
@@ -77,16 +77,16 @@ print(json.dumps({
 '
 echo "ADMIT: admit 'vexa-0.12-bot' in $GMEET_URL  — I am watching for the bot to reach 'active'"
 
-# ── 3. feed bridge (background): bbb logs+stream → viewer ──
-VIEWER="$VIEWER" BBB_HOST="$BBB_HOST" BOT_CONTAINER="$BOT_CONTAINER" REDIS_CONTAINER="$REDIS_CONTAINER" SINCE="$SINCE" \
+# ── 3. feed bridge (background): bot-host logs+stream → viewer ──
+VIEWER="$VIEWER" BOT_HOST="$BOT_HOST" BOT_CONTAINER="$BOT_CONTAINER" REDIS_CONTAINER="$REDIS_CONTAINER" SINCE="$SINCE" \
   node "$HERE/feed.mjs" & FEED_PID=$!
 
 # ── 4. wait for active (the human admits in the Meet UI) ──
 echo "[run] waiting up to ${WAIT_ADMIT_S}s for lifecycle 'active' …"
 active=
 for ((t=0; t<WAIT_ADMIT_S; t+=5)); do
-  if ssh "$BBB_HOST" "docker logs $BOT_CONTAINER 2>&1 | grep -qE 'lifecycle.v1 active'"; then active=1; echo "[run] bot is ACTIVE ✓"; break; fi
-  if ssh "$BBB_HOST" "docker logs $BOT_CONTAINER 2>&1 | grep -qE 'lifecycle.v1 failed'"; then echo "[run] bot FAILED before active — see attribution below"; break; fi
+  if ssh "$BOT_HOST" "docker logs $BOT_CONTAINER 2>&1 | grep -qE 'lifecycle.v1 active'"; then active=1; echo "[run] bot is ACTIVE ✓"; break; fi
+  if ssh "$BOT_HOST" "docker logs $BOT_CONTAINER 2>&1 | grep -qE 'lifecycle.v1 failed'"; then echo "[run] bot FAILED before active — see attribution below"; break; fi
   sleep 5
 done
 [ -n "$active" ] || echo "[run] never saw 'active' — continuing; the verdict/attribution will diagnose"
@@ -109,7 +109,7 @@ fi
 
 # ── 6. pull transcript.v1 from redis + score + verdict (+ attribution on red) ──
 echo "[run] pulling transcript from redis + scoring vs BASELINE …"
-ssh "$BBB_HOST" "docker exec $REDIS_CONTAINER redis-cli XRANGE transcription_segments $SINCE +" \
+ssh "$BOT_HOST" "docker exec $REDIS_CONTAINER redis-cli XRANGE transcription_segments $SINCE +" \
   | node "$EVAL_DIR/src/read-redis-transcript.mjs" > "$OUT.json"
 
 set +e

@@ -1,8 +1,8 @@
 """The auto-join re-dispatch DECISION MATRIX — every terminal outcome × its retry decision.
 
-The defect this closes was witnessed once (stage rev 192: meeting 26312 ended ``completed``/
-``stopped`` at 22:28:31, sync recreated the occurrence as 26313 at 22:28:46, and the sweep sent a
-fresh bot at 22:28:47 into a meeting the founder had deliberately ended). Fixing and replaying that
+The defect this closes was witnessed once (on stage: a meeting ended ``completed``/
+``stopped`` at 22:28:31, sync recreated the occurrence at 22:28:46, and the sweep sent a
+fresh bot at 22:28:47 into a meeting the user had deliberately ended). Fixing and replaying that
 one incident would leave its whole CLASS open — the same shape exists for a stop pressed in the
 lobby, for a host who rejected the bot, for a signed-out profile. So the deliverable is the table,
 not the case: every terminal outcome the codebase can emit gets a row here and a test of its own.
@@ -133,7 +133,7 @@ MATRIX: list[Cell] = [
          why="reconcile's was-active escalation; an active-phase reason means it reached the room"),
 
     # ---- USER_STOPPED: the user said no. Final at EVERY stage --------------------------------
-    # Founder ruling 2026-08-17: "explicit stop must be stop, evict."
+    # An explicit stop is final: the bot leaves and is not sent again.
     Cell("completed/stopped", status="completed", reason="stopped", expect=USER_STOPPED,
          why="the witnessed incident, exactly: stopped mid-meeting at 22:28:31, bot back at "
              "22:28:47"),

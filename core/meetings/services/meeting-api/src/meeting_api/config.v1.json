@@ -173,7 +173,7 @@
    "class": "defaulted",
    "default": "(unset — no internal-tier caller is admitted, and none may name a person)",
    "secret": true,
-   "description": "shared secret for internal service-to-service calls: meeting-api presents it on admin-api's internal routes and admits it (from trusted services, never from a bot — a bot holds only its session's MeetingToken) on the bot lifecycle callback and the recording upload, and it is the internal tier gateway-identity.v1 believes an unsigned X-User-Id from (agent-api acting for a person). Unset is a documented degrade; a PUBLISHED PLACEHOLDER is not — it is the whole internal tier handed to anyone who read the repository (F95), so the boot refuses it.",
+   "description": "shared secret for internal service-to-service calls: meeting-api presents it on admin-api's internal routes and admits it (from trusted services, never from a bot — a bot holds only its session's MeetingToken) on the bot lifecycle callback and the recording upload, and it is the internal tier gateway-identity.v1 believes an unsigned X-User-Id from (agent-api acting for a person). Unset is a documented degrade; a PUBLISHED PLACEHOLDER is not — it is the whole internal tier handed to anyone who read the repository, so the boot refuses it.",
    "forbidden_values": [
      "vexa-internal-secret",
      "lite-internal-secret",
@@ -1044,7 +1044,7 @@
    "key": "VEXA_FLOWS_API_URL",
    "class": "publish-edge",
    "publishes_events": ["meeting.started", "meeting.completed", "meeting.shared"],
-   "description": "flows' intake, told when a bot this service dispatched goes active and when it completes, and when a meeting's owner invites an address by email from the Share dialog (meeting.shared, which flows mails) (F168/F181 — an ad hoc bot started via the MCP request_meeting_bot never reached flows before this; only invite_intake's own emit_started/emit_completed, calendar-only, ever did). MEETING-API TELLS FLOWS; IT DOES NOT ASK IT — best-effort, bounded at 2s, swallowed (events.py), so a deployment with no flows domain runs meetings exactly as one with a flows domain does, and so does one where flows is down. Unset is a profile, not a degraded state. Spelled VEXA_FLOWS_API_URL to match agent-api's control_plane/config.v1.json (identity's admin-api spells the bare key FLOWS_API_URL for the same edge — the two publishers that already exist do not agree with each other; not fixed here).",
+   "description": "flows' intake, told when a bot this service dispatched goes active and when it completes, and when a meeting's owner invites an address by email from the Share dialog (meeting.shared, which flows mails) (an ad hoc bot started via the MCP request_meeting_bot never reached flows before this; only invite_intake's own emit_started/emit_completed, calendar-only, ever did). MEETING-API TELLS FLOWS; IT DOES NOT ASK IT — best-effort, bounded at 2s, swallowed (events.py), so a deployment with no flows domain runs meetings exactly as one with a flows domain does, and so does one where flows is down. Unset is a profile, not a degraded state. Spelled VEXA_FLOWS_API_URL to match agent-api's control_plane/config.v1.json (identity's admin-api spells the bare key FLOWS_API_URL for the same edge — the two publishers that already exist do not agree with each other; not fixed here).",
    "targets": ["compose", "helm"]
   },
   {

@@ -24,13 +24,13 @@ TF = os.environ.get("TRANSCRIPT_FILE")
 d = json.load(open(TF)) if TF else json.load(urllib.request.urlopen(f"{TBASE}/transcripts/{PLATFORM}/{NATIVE}"))
 segs = [s for s in (d.get('segments') or []) if (s.get('text') or '').strip()]
 
-FIX = {'Врра':'Вера','ИгорИ':'Игорь','ДмДтрий':'Дмитрий','ДДитрий':'Дмитрий','ДДитри':'Дмитрий',
+FIX = {'Врра':'Вера','ИгорИ':'Игорь',
        'ЖЖнна':'Жанна','Жжнна':'Жанна','ЗоЗ':'Зоя','ЗоЗ ':'Зоя','Зоя':'Зоя'}
 EN2RU = {'anna':'Анна','boris':'Борис','vera':'Вера','galina':'Галина','egor':'Егор',
-         'zhanna':'Жанна','zoya':'Зоя','igor':'Игорь','dmitry':'Дмитрий'}
+         'zhanna':'Жанна','zoya':'Зоя','igor':'Игорь','denis':'Денис'}
 def nrm(s):
     # Map a captured label to a canonical Russian speaker. Handles the bot-name
-    # labels we launch with ("spk-Dmitry" → Дмитрий) and OCR-ish glitches (FIX).
+    # labels we launch with ("spk-Denis" → Денис) and OCR-ish glitches (FIX).
     if not s: return s
     s = FIX.get(s, s)
     m = re.match(r'spk[-_ ](.+)', s, re.I)
@@ -38,9 +38,9 @@ def nrm(s):
         en = m.group(1).strip().lower()
         return EN2RU.get(ALIAS.get(en, en), s)
     return s
-ALIAS = {'zira':'vera','vela':'vera','galena':'galina','dimitri':'dmitry','dimitry':'dmitry',
+ALIAS = {'zira':'vera','vela':'vera','galena':'galina','dennis':'denis','denys':'denis',
          'yegor':'egor','zoia':'zoya','ana':'anna','jana':'zhanna','jeanne':'zhanna','jan':'zhanna',
-         'soya':'zoya','toy':'zoya','aileen':'galina','etree':'dmitry','dtree':'dmitry'}
+         'soya':'zoya','toy':'zoya','aileen':'galina'}
 def lead(t):
     for w in re.findall(r"[a-z]+", (t or '').lower()[:34]):
         w = ALIAS.get(w, w)

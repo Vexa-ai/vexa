@@ -20,7 +20,7 @@ DO NOT widen by editing api.v1 or the seal — reconciling the contract itself (
 remove it from api.v1) is a human-gated ``lane:contract`` change (P4); the waiver is the correct
 interim record of the gap (ADR-0022: source states the designed present; the gap lives in the ledger).
 
-L4 EXTENSION (bbb, out of scope here): live input-fuzzing — schemathesis run against the RUNNING
+L4 EXTENSION (out of scope here): live input-fuzzing — schemathesis run against the RUNNING
 gateway's OpenAPI to prove request/response BODIES conform under hostile input — is the dynamic half
 that needs the real stack. This gate is the offline structural half (routes registered ≡ routes declared).
 """

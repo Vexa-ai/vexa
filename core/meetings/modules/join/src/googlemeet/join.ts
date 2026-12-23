@@ -56,7 +56,7 @@ export function resolveUiInteractionMode(botConfig: BotConfig): "humanized" | "s
 /** The structural CTA scan runs every Nth poll — it is a full-document walk. */
 const CTA_SCAN_EVERY_POLLS = 5;
 /** Origin tag for the structural scan. DIAGNOSTIC-ONLY: the scan never clicks or
- *  returns a handle to the join flow (owner ruling on #856/#917). It is retained
+ *  returns a handle to the join flow (#856/#917). It is retained
  *  purely to (a) record candidate labels for the failure diagnostic and (b) emit
  *  a telemetry line when it WOULD have uniquely resolved a lobby the selectors
  *  could not — the evidence a future re-promotion would need. */
@@ -271,7 +271,7 @@ export async function pressContinueAsGuestIfPresent(
  * Resolve the Meet lobby's primary admission CTA by the ordered selector list.
  *
  * The structural scan (findLobbyPrimaryCta) still runs on its cadence, but it is
- * DIAGNOSTIC-ONLY (owner ruling on #856/#917): it NEVER returns a handle and the
+ * DIAGNOSTIC-ONLY (#856/#917): it NEVER returns a handle and the
  * join flow never clicks its element. Two reasons it was demoted from backstop to
  * diagnostic: (1) its uniqueness guard protects against ambiguity but not against
  * a unique-but-WRONG button, and it was only ever proven on fabricated jsdom

@@ -1,7 +1,7 @@
 /**
  * Google Meet lobby primary-CTA location — the #846 gap and its guard rails.
  *
- * THE BUG (#846, prod meetings 24337 / 24339 on v0.12.15, then 3 more on
+ * THE BUG (#846, two production meetings on v0.12.15, then 3 more on
  * v0.12.16): the bot reached the Meet lobby, exhausted the full 60s join-button
  * budget and exited code 1 with 0 segments —
  * "Could not locate join button by any locale-agnostic or English selector".
@@ -337,7 +337,7 @@ const isCta = (el: Element | null) => el !== null && el.getAttribute('data-cta')
     assert(broadOnly.selector === broadSelector, 'the broad structural entry is still resolved when it is the only match');
   }
 
-  console.log('\n=== 5. The structural scan is DIAGNOSTIC-ONLY — it never returns/clicks a CTA (#856 owner ruling) ===');
+  console.log('\n=== 5. The structural scan is DIAGNOSTIC-ONLY — it never returns/clicks a CTA (#856) ===');
   {
     // The selector list names this lobby → resolved by the selector, not the scan.
     const listWins = await waitForLobbyCta(

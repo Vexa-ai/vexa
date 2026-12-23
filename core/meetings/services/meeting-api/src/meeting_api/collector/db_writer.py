@@ -34,7 +34,7 @@ Additions over the parent:
 There used to be a second drain beside it — ``flush_meeting_processed(...)``, which pulled the
 copilot's cleaned-notes stream ``proc:meeting:{meeting_id}`` into the meeting row's
 ``data['processed']`` JSONB, plus the ``processed_pending`` parking that waited for that
-producer's ``view_end`` marker after a meeting finished. PRD decision 34 removed the producer:
+producer's ``view_end`` marker after a meeting finished. That producer is removed:
 the product runs no model calls of its own beside the agent, so nothing writes that stream and
 there is no second body of a transcript to keep durable. Segments are the whole job.
 
@@ -71,8 +71,8 @@ IMMUTABILITY_THRESHOLD = float(os.environ.get("IMMUTABILITY_THRESHOLD", "30"))
 # hash field. A confirmed row is never withdrawn by empty text. The lane is identified without
 # widening the legacy Zoom/Jitsi blast radius: ``source: 'merged'`` plus the stable
 # ``speaker_key: 'csrc:<id>'`` emitted only by the Teams adapter. For a confirmed Teams row the
-# hold buys nothing and costs the customer the whole 30 s: measured on prod
-# meeting 26088, time-to-durable was 39.4 s median of which 36.2 s is this threshold plus the
+# hold buys nothing and costs the customer the whole 30 s: measured on a
+# production meeting, time-to-durable was 39.4 s median of which 36.2 s is this threshold plus the
 # writer's poll phase, against 2.0 s for the model to produce the text.
 #
 # Pendings keep the full hold in every lane, so a draft can never become a durable row that reads
@@ -329,6 +329,6 @@ async def finalize_meeting(redis_c, sink, meeting_id: int) -> int:
 
     It used to do a second thing: drain the copilot's processed notes and, when their ``view_end``
     marker had not arrived, PARK the meeting in ``processed_pending`` for a bounded re-drain — the
-    final beat ran ~10s after session_end. PRD decision 34 removed that producer, so there is
+    final beat ran ~10s after session_end. That producer is removed, so there is
     nothing left to wait for and the flush is complete when the segments are."""
     return await flush_meeting_segments(redis_c, sink, meeting_id, immutability_threshold=0)

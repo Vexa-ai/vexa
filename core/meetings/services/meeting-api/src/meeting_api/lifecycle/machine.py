@@ -69,7 +69,7 @@ def dominant_completion_reason(reason: Any, *, stop_requested: bool) -> Any:
     eligible for re-dispatch while ``data.stop_requested`` was true the whole time. The reason is the
     user's intent; the race is an accident of scheduling and has no business overwriting it.
 
-    Founder ruling 2026-08-17: *"explicit stop must be stop, evict."*
+    An explicit stop is final: the bot leaves and is not sent again.
 
     Applied at EVERY site that writes a terminal reason: the FSM advance
     (``LifecycleSink.apply_change`` below), the reconcile sweeps

@@ -1,6 +1,6 @@
 /**
- * Regression — one slow STT request never holds up the rest of a speaker's audio (app.dev voice
- * note, 2026-10-13).
+ * Regression — one slow STT request never holds up the rest of a speaker's audio (measured on a
+ * voice note, 2026-10-13).
  *
  * The person spoke continuously; one request to the remote STT did not answer for minutes while the
  * service's /health answered in ~1 s. The lane sent nothing else for that speaker until it did:

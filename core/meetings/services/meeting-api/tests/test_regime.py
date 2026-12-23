@@ -182,7 +182,7 @@ def test_a_shared_turn_may_not_send_a_bot_into_a_workspace_outside_its_ceiling(c
     assert r.status_code == 403 and r.json()["detail"] == SHARED_REFUSAL, r.text
 
 
-# ── a routine's delegated authority (flows phase 0, founder 2026-10-14) ─────────────────────────
+# ── a routine's delegated authority ────────────────────────────────────────────────────────────
 # A routine its person made in chat to send a bot at 12:13 was refused here, and its run said done.
 # Its person granted it `bot.request` when they made it; that grant, and only that grant, opens
 # `POST /bots` to that routine's own unwatched turn.

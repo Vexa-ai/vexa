@@ -2,8 +2,8 @@
 
 A calendar-managed row is created at IMPORT time — possibly days before the meeting — so the old
 `created_at DESC` list buried a meeting that was live RIGHT NOW under every row created since the
-import. Witnessed in production 2026-08-18 (row 26298: imported Aug 16 22:40, scheduled Aug 18
-09:00, sat at list position 19 while the founder was in the meeting).
+import. Witnessed in production 2026-08-18 (one row: imported Aug 16 22:40, scheduled Aug 18
+09:00, sat at list position 19 while its owner was in the meeting).
 
 The list-view sort is now, in order:
   1. non-terminal rows (scheduled/requested/joining/awaiting_admission/active/stopping) pin ABOVE

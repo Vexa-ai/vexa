@@ -4,9 +4,9 @@
  * transcript.v1 conforming to the sealed schema. The offline contract is pinned by
  * pipeline-conformance.test.ts (stub STT); this adds the REAL backend + real audio.
  *
- * Skipped without VEXA_TX_KEY + EVAL_CACHE (the TTS clip pool, e.g. ~/vexa-test-rig/cache) — same
+ * Skipped without VEXA_TX_KEY + EVAL_CACHE (the TTS clip pool, e.g. core/meetings/eval/cache) — same
  * skip-where-no-backend pattern as the runtime docker/k8s tests. turbo passes those env through.
- * Run: VEXA_TX_KEY=… EVAL_CACHE=~/vexa-test-rig/cache npx tsx src/pipeline-realstt.live.test.ts
+ * Run: VEXA_TX_KEY=… EVAL_CACHE=/path/to/cache npx tsx src/pipeline-realstt.live.test.ts
  */
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve, join } from "node:path";
@@ -19,7 +19,7 @@ import { TranscriptionClient } from "@vexa/transcribe-whisper";
 const KEY = process.env.VEXA_TX_KEY;
 const URL = process.env.VEXA_TX_URL || "https://transcription.vexa.ai";
 const CACHE = process.env.EVAL_CACHE;
-const SPK = [{ key: "B", name: "Boris" }, { key: "D", name: "Dmitry" }, { key: "C", name: "Galina" }, { key: "V", name: "Vera" }];
+const SPK = [{ key: "B", name: "Boris" }, { key: "D", name: "Denis" }, { key: "C", name: "Galina" }, { key: "V", name: "Vera" }];
 
 if (!KEY || !CACHE || !SPK.every((s) => existsSync(join(CACHE, `${s.key}.json`)))) {
   console.log("⏭  SKIP pipeline-realstt.live — needs VEXA_TX_KEY + EVAL_CACHE (TTS clip pool)");

@@ -22,7 +22,7 @@ SESSION_ID_RE = re.compile(r"^s-[0-9a-f]{8,64}$")
 DEFAULT_MAX_DURATION_SEC = 4 * 3600
 DEFAULT_EMPTY_GRACE_SEC = 30
 #: A call started and then cancelled before anyone joined ends this soon: its listener never waits
-#: alone in an empty room for minutes (founder 2026-10-15, "never lingers").
+#: alone in an empty room for minutes.
 DEFAULT_FIRST_JOIN_TIMEOUT_SEC = 30
 DEFAULT_MAX_PARTICIPANTS = 50
 #: The listener's token outlives the call's cap by this much (joining late, reconnecting).
@@ -157,7 +157,7 @@ def _hidden(p: dict) -> bool:
 
 
 async def end_call_room(calls: Calls, meeting_row: dict) -> None:
-    """THE CALL'S MEETING HAS ENDED — its listener is gone (live app.dev 2026-10-18).
+    """THE CALL'S MEETING HAS ENDED — its listener is gone.
 
     Without this the room outlived its meeting by the room's departure timeout (and forever once
     somebody rejoined it): agent-api read the room as the session's live call, so starting the call

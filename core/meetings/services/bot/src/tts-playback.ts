@@ -1,5 +1,5 @@
 /**
- * TTS playback adapter (2b) — the OS-level half of the SPEAK path.  // L4 (O6/VM).
+ * TTS playback adapter (2b) — the OS-level half of the SPEAK path.  // L4 (VM).
  *
  * The browser half (unmute the meeting-UI mic) lives in capture-bridge.ts's SpeakController; this
  * is the audio half: synthesize `text` via the Vexa TTS service and play the returned PCM through

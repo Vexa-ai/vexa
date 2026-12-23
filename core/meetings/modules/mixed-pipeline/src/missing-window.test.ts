@@ -103,7 +103,7 @@ async function lane(opts: { healthyAfter?: () => boolean; retries?: number; base
 }
 
 // ── 5: STOP BUDGET — an STT that does not answer at all; the host gives up at its budget ──
-// (prod-cutover R4 re-run on bbb: the runtime destroyed a bot still waiting on the STT at stop, so
+// (Seen in a release rehearsal: the runtime destroyed a bot still waiting on the STT at stop, so
 // its terminal event — and the gap — never left the container.) abandon() records every window
 // still owed as missing, at once.
 {

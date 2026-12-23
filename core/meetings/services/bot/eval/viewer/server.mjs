@@ -4,7 +4,7 @@
  *
  * A DUMB, transport-agnostic presentation sink: it holds an in-memory view of one run
  * (lifecycle.v1 timeline + transcript.v1 segments + the final verdict) and streams it to the
- * browser over SSE. It knows NOTHING about redis / ssh / bbb — every datum arrives as an HTTP
+ * browser over SSE. It knows NOTHING about redis / ssh / the bot host — every datum arrives as an HTTP
  * POST, so the same viewer serves a bot on a remote VM (fed by `feed.mjs` over ssh) OR a
  * bot on the local docker network (point its `meetingApiCallbackUrl` straight at `/lifecycle`).
  * That separation keeps it offline-testable (curl in, watch the page) and reusable.

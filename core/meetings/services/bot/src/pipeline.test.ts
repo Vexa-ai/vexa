@@ -263,7 +263,7 @@ async function main(): Promise<void> {
 
     const junk = sink.published.find((s) => s.segment_id === 'turn:54:0');
     const real = sink.published.find((s) => s.segment_id === 'turn:55:0');
-    // Founder ruling (rc.3 witness call): a row we could not attribute publishes an EMPTY speaker.
+    // A row we could not attribute publishes an EMPTY speaker.
     // "Speaker" advertised a failed claim to the customer in their own transcript; a blank reads as
     // continuation. The refusal is not hidden — speaker_key below still carries the track identity,
     // and the observations sidecar carries why — it just stops being addressed to the reader.
@@ -274,7 +274,7 @@ async function main(): Promise<void> {
     check('unattributed turn: speaker_key keeps the unique turn key — the identity survives the blank',
       junk?.speaker_key === 'turn:54:0', junk?.speaker_key);
     // The letter tracks are the other spelling of "a distinct person we could not name", and the
-    // founder's ruling was about unknown speakers plural — they blank too.
+    // rule covers every unknown speaker — they blank too.
     cb!.publish('Speaker B', [{ text: 'and this', startMs: 3000, endMs: 4000, language: 'en', segmentId: 'turn:56:0' }], []);
     await sleep(20);
     const letter = sink.published.find((s) => s.segment_id === 'turn:56:0');

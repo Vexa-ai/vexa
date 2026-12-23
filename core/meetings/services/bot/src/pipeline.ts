@@ -235,7 +235,7 @@ const UNATTRIBUTED_LABEL = /^(?:seg_\d+|Speaker|Speaker [A-Z]+)$/;
 /**
  * What a viewer sees when we could not name the speaker: NOTHING.
  *
- * Founder ruling from the rc.3 witness call. A row labelled "Speaker" advertises a failed claim —
+ * A row labelled "Speaker" advertises a failed claim —
  * it is the product telling the customer, in the customer's own transcript, that it tried and
  * missed. A blank simply reads as continuation of the passage. The refusal has not been hidden: the
  * track identity survives in `speaker_key`, and WHY the lane refused lives in the observations

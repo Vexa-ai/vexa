@@ -221,7 +221,7 @@ export async function checkForGoogleAdmissionIndicators(page: Page): Promise<boo
   // not truly participating until it is answered — reporting admitted here yields "status active,
   // 0 transcriptions" (Vexa-ai/vexa#429, #1727). A JOIN NOTICE ("Gemini is taking notes", "…will be
   // shared with <notetaker>", Leave / Join now) is answered with "Join now", as any participant
-  // does (founder's waiver of #429 for these notices, 28 Oct 2026); then the checks below run.
+  // does (these notices are the one exception to #429); then the checks below run.
   // Any other prompt (no "Join now" inside it) still suppresses admission for a human.
   const consentPending = await hasConsentPrompt(page);
   if (consentPending) {

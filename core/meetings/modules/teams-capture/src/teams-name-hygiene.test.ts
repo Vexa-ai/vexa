@@ -7,7 +7,7 @@
  *   • the roster listed "Vexa (Unverified)" — our own bot — because the self filter compared raw
  *     strings and the bot joins as "Vexa". That name was then handed to a human by elimination.
  *   • Teams attributed 50 captions to "Unknown user", its placeholder for a participant it cannot
- *     identify, and that string became a speaker label on the founder's transcript.
+ *     identify, and that string became a speaker label on a real transcript.
  *
  * Run: npx tsx src/teams-name-hygiene.test.ts
  */
@@ -61,10 +61,10 @@ for (const placeholder of [
 check('a bare lowercase label seen only on a tile cannot become a name',
   !isTeamsDisplayNameCandidate('datenanalyse'));
 check('a bare lowercase label stays refused when the roster lists OTHER people',
-  !isTeamsDisplayNameCandidate('datenanalyse', { rosterNames: ['Julian Weber', 'Dmitry Grankin'] }));
+  !isTeamsDisplayNameCandidate('datenanalyse', { rosterNames: ['Julian Weber', 'Casey Example'] }));
 check('bare "leo" alone is not yet a name', !isTeamsDisplayNameCandidate('leo'));
 check('bare "leo" IS a name once the roster panel lists it',
-  isTeamsDisplayNameCandidate('leo', { rosterNames: ['leo', 'Dmitry Grankin'] }));
+  isTeamsDisplayNameCandidate('leo', { rosterNames: ['leo', 'Casey Example'] }));
 check('the roster panel itself may read a bare lowercase row as a person',
   isTeamsDisplayNameCandidate('leo', { rosterAuthoritative: true }));
 check('a non-Latin bare lowercase name is corroborated the same way',
@@ -80,7 +80,7 @@ check('corroboration lifts ONLY the bare-handle rule — a control label on the 
 
 // ── and the humans still get through ─────────────────────────────────────────────────────────────
 for (const real of [
-  'Dmitry Grankin', 'leo (Unverified)', 'Anne-Marie', 'Jean-Luc Picard', 'Максим', 'Bo',
+  'Casey Example', 'leo (Unverified)', 'Anne-Marie', 'Jean-Luc Picard', 'Максим', 'Bo',
   'Vexa Petrova', 'Vexana Petrova', 'Robin Botman', 'Assistant Smith', 'VexaBot Smith',
   'VexaBot-8f264', 'VexaBot-8f264cc', 'VexaBot-8f26zz',
 ]) {

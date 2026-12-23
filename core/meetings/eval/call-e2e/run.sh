@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The call E2E (#1783), on a host with Docker (bbb), never the laptop: a throwaway Valkey and LiveKit
+# The call E2E (#1783), on a host with Docker: a throwaway Valkey and LiveKit
 # server, the branch's meeting-api and gateway as local processes, the listener bot as a local Node
 # process, two headless participants publishing speech WAVs, and a real transcription service.
 #

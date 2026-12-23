@@ -12,7 +12,7 @@
 // Honors "false-positives-ok, false-negatives-not": it flags OVER-cutting and never
 // penalizes a legit short turn. Final SCORE line is grep-friendly for before/after.
 //
-//   node analyze.mjs <platform> <native_meeting_id>      e.g. analyze zoom 89237402037
+//   node analyze.mjs <platform> <native_meeting_id>      e.g. analyze google_meet abc-defg-hij
 //   GATEWAY=http://localhost:8056   GAP=0.5   (max same-speaker gap counted as a cut)
 const GATEWAY = (process.env.GATEWAY || 'http://localhost:8056').replace(/\/+$/, '');
 const ARGV = process.argv.slice(2);
@@ -43,8 +43,8 @@ const trunc = (t, e) => { t = (t || '').trim(); return t.length <= 44 ? t : (e =
 // Boris", "Boris here") — so a segment whose CONTENT names speaker X while its LABEL is a
 // DIFFERENT known speaker is a provable wrong attribution. (Same content check judge.py
 // runs against truth, but here from the transcript alone.) ALIAS folds common STT mishears.
-const NAMES = ['anna', 'boris', 'vera', 'galina', 'egor', 'zhanna', 'zoya', 'igor', 'dmitry'];
-const ALIAS = { zira: 'vera', vela: 'vera', galena: 'galina', dimitri: 'dmitry', dimitry: 'dmitry', yegor: 'egor', zoia: 'zoya', ana: 'anna', jana: 'zhanna', jeanne: 'zhanna', soya: 'zoya', dtree: 'dmitry', etree: 'dmitry' };
+const NAMES = ['anna', 'boris', 'vera', 'galina', 'egor', 'zhanna', 'zoya', 'igor', 'denis'];
+const ALIAS = { zira: 'vera', vela: 'vera', galena: 'galina', dennis: 'denis', denys: 'denis', yegor: 'egor', zoia: 'zoya', ana: 'anna', jana: 'zhanna', jeanne: 'zhanna', soya: 'zoya' };
 const canon = (w) => { w = (w || '').toLowerCase(); w = ALIAS[w] || w; return NAMES.includes(w) ? w : null; };
 // A self-ID is an explicit self-INTRODUCTION only ("This is Boris", "Boris here",
 // "I'm Boris", "Boris speaking"). A mere MENTION of someone else ("Boris thinks…",
@@ -61,7 +61,7 @@ const NOISE = process.env.VEXA_NOISE_NAME || '';   // a known noise/silent bot �
 let d;
 // TRANSCRIPT_FILE → score a JSON `{segments:[…]}` dumped from another source (e.g. a STANDALONE
 // bot's transcript.v1 redis stream, via read-redis-transcript.mjs) instead of the gateway. Same
-// scorer either way. Used by the O6 Meet-leg harness, where the bot publishes to redis (no gateway
+// scorer either way. Used by the standalone-bot harness, where the bot publishes to redis (no gateway
 // meeting record). Else fetch the gateway as before.
 if (process.env.TRANSCRIPT_FILE) {
   const { readFileSync } = await import('node:fs');

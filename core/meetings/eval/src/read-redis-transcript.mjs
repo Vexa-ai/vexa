@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // read-redis-transcript — turn a `redis-cli XRANGE transcription_segments <min> +` dump (on stdin)
 // into the `{ segments:[…] }` shape `analyze.mjs` scores (via TRANSCRIPT_FILE). This is the read
-// half of the O6 Meet-leg harness: the STANDALONE v0.12 bot publishes transcript.v1 to redis as
+// half of the standalone-bot harness: the STANDALONE v0.12 bot publishes transcript.v1 to redis as
 // `XADD transcription_segments * payload {"type":"transcription", ...segment}` (one segment per
 // entry, fields spread at top level — see services/bot/src/adapters/transcript-redis.ts), so there
 // is no gateway meeting-record to fetch. We pick out exactly those entries.
@@ -10,7 +10,7 @@
 // the segment at top level (a top-level `text`) and carries NO `token`; the legacy producer nests
 // `"segments":[…]` under a JWT `"token"`. So: type==transcription AND has `text` AND no `token`.
 //
-//   ssh bbb "docker exec vexa-redis-1 redis-cli XRANGE transcription_segments $SINCE +" \
+//   ssh <bot-host> "docker exec vexa-redis-1 redis-cli XRANGE transcription_segments $SINCE +" \
 //     | node src/read-redis-transcript.mjs > transcript.json
 //   TRANSCRIPT_FILE=transcript.json node src/analyze.mjs google_meet <native_id>
 //

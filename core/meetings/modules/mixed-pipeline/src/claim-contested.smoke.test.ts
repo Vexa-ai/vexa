@@ -8,7 +8,7 @@
  * The claim used to go to whichever name's hint happened to fire next, with no requirement that
  * the name was lit during the turn at all. On Teams the tile lights on NOISE, so a participant
  * TYPING emits hints continuously and won that race nearly every time: m24 labelled a balanced
- * two-speaker conversation Jacob 65 : Dmitry 1, and replaying the tape shows 42 of those labels
+ * two-speaker conversation Jacob 65 : Casey 1, and replaying the tape shows 42 of those labels
  * arriving through this path. Naming a turn by who happened to make a keystroke is fabrication.
  *
  * Now the claim reads the accumulated lit-time over the turn's own window and requires one name
@@ -57,26 +57,26 @@ async function runTurn(during: { name: string; tMs: number; isEnd?: boolean }[],
 }
 
 async function main(): Promise<void> {
-  // ── BOTH tiles lit through the turn (Jacob typing while Dmitry speaks). Neither holds a
+  // ── BOTH tiles lit through the turn (Jacob typing while Casey speaks). Neither holds a
   // plurality, so no name may be claimed — the turn stays provisional.
   {
     const { renames } = await runTurn([
-      { name: 'Dmitry', tMs: 1000 }, { name: 'Jacob', tMs: 1000 },
-      { name: 'Dmitry', tMs: 2000 }, { name: 'Jacob', tMs: 2000 },
-      { name: 'Dmitry', tMs: 3000, isEnd: true }, { name: 'Jacob', tMs: 3000, isEnd: true },
+      { name: 'Casey', tMs: 1000 }, { name: 'Jacob', tMs: 1000 },
+      { name: 'Casey', tMs: 2000 }, { name: 'Jacob', tMs: 2000 },
+      { name: 'Casey', tMs: 3000, isEnd: true }, { name: 'Jacob', tMs: 3000, isEnd: true },
     ], 'Jacob');
     check('two tiles lit through the turn → NOT claimed by whoever fired next',
       renames.length === 0, JSON.stringify(renames));
   }
 
   // ── One tile dominant during the turn, and the OTHER name's hint fires afterwards. The claim
-  // must follow the evidence (Dmitry), not the trigger (Jacob).
+  // must follow the evidence (Casey), not the trigger (Jacob).
   {
     const { finalNames } = await runTurn([
-      { name: 'Dmitry', tMs: 1000 }, { name: 'Dmitry', tMs: 2000 }, { name: 'Dmitry', tMs: 3000, isEnd: true },
+      { name: 'Casey', tMs: 1000 }, { name: 'Casey', tMs: 2000 }, { name: 'Casey', tMs: 3000, isEnd: true },
     ], 'Jacob');
-    check('a turn the record says was Dmitry never ends up under the firing hint (Jacob)',
-      finalNames.includes('Dmitry') && !finalNames.includes('Jacob'), JSON.stringify(finalNames));
+    check('a turn the record says was Casey never ends up under the firing hint (Jacob)',
+      finalNames.includes('Casey') && !finalNames.includes('Jacob'), JSON.stringify(finalNames));
   }
 }
 

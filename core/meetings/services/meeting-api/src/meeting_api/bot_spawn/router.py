@@ -295,8 +295,8 @@ def build_router(
     """The bot-spawn routes over the injected ``MeetingRepo`` + ``RuntimeClient`` + authority ports.
 
     NO ``fetch_bot_context`` HERE, on purpose. The person's default bot name is still resolved by
-    the domain that owns the bot, on every path a bot is spawned (founder ruling, 2026-09-02 — no
-    fourth store) — but ``request_bot`` ALREADY fetches that person's whole spawn context, on this
+    the domain that owns the bot, on every path a bot is spawned (there is no
+    second store for it) — but ``request_bot`` ALREADY fetches that person's whole spawn context, on this
     same request, to resolve the transcription backend and the capture-signal decision. A
     router-level fetcher made `POST /bots` ask identity for the same body TWICE, with two different
     timeouts (10s here, 5s there), for one string: up to +15s on a path a person is waiting on,

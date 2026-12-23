@@ -13,7 +13,7 @@
  * Gate (BASELINE.md, gmeet lane):
  *   HARD  misattr=0 · dup=0 · seg_N=0 (gmeet fully bound) · leakage=0 · hijack=0 (noise lane)
  *   SOFT  midcut/segments ≤ VERDICT_MIDCUT_MAX (gmeet 10% · mixed 20%)
- *   (completeness + attribution_pct are REPORTED, not hard-gated — Learning #18: attribution
+ *   (completeness + attribution_pct are REPORTED, not hard-gated: attribution
  *    over-counts under /speak latency; gate on it only via VERDICT_COMPLETENESS_MIN if you opt in.)
  *
  * Usage:  node verdict.mjs <transcript.json> [flags-out.json]

@@ -25,7 +25,7 @@ class _NullRedis:
         return None
 
 
-def _seg(i, text, speaker="Dmitriy", start=0.0):
+def _seg(i, text, speaker="Casey", start=0.0):
     return {"segment_id": f"s{i}", "start": start, "end": start + 2, "text": text,
             "speaker": speaker, "language": "en"}
 

@@ -1,5 +1,5 @@
 /**
- * Regression — a silent call (app.dev, Auto-detect): room noise was sent to STT, which invented
+ * Regression — a silent call (language Auto-detect): room noise was sent to STT, which invented
  * Icelandic/Russian lines ("Hvað er hljóði? Hvað er hljóði?"). Noise never reaches STT now, and once a
  * speaker's language is detected with agreement it is pinned for that speaker instead of re-detected
  * on every window.

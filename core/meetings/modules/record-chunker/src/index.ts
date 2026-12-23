@@ -411,7 +411,7 @@ export function createRecordingTap(opts: CreateRecordingTapOptions): RecordingTa
       }
       // Still no audio after the initial wait. NEVER give up: Zoom mirrors a participant's track into
       // the page only when their audio first reaches the bot, which can be long after admission
-      // (app.dev meeting 144: 21 s; the old give-up here lost the whole 28-minute recording). Keep
+      // (21 s on one live meeting; the old give-up here lost the whole 28-minute recording). Keep
       // the rescan running and start the recorder on the first stream, without blocking start().
       blog("[record-chunker] no audio streams yet — recording starts with the first one");
       m.onAdded = () => {

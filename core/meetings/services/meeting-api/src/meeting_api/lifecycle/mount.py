@@ -477,11 +477,11 @@ def mount_lifecycle(
             )
             if typed_envelope is not None:
                 app.state.typed_webhooks.append(typed_envelope)
-        # THE MEETINGS→FLOWS PUBLISH EDGE (F168/F181, ADR-0037 / PRD 46 decision 42.2). An ad hoc
+        # THE MEETINGS→FLOWS PUBLISH EDGE (ADR-0037). An ad hoc
         # bot — started via the MCP `request_meeting_bot`, never through a calendar invite — has no
         # `invite_intake` reaction running for it, and that flow is the only thing that has ever
-        # told flows a meeting started or finished (`emit_started` / `emit_completed`, PRD decision
-        # 42.2). meeting-api's only outbound door used to be the operator webhook just above, which
+        # told flows a meeting started or finished (`emit_started` / `emit_completed`).
+        # meeting-api's only outbound door used to be the operator webhook just above, which
         # flows does not read. So this fires on exactly the two typed transitions that door already
         # watches — one new domain telling flows a fact only meeting-api can know, alongside (never
         # instead of) the webhook.

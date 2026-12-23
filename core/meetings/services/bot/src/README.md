@@ -3,7 +3,7 @@
 The bot worker's source. Hexagonal: the orchestrator core depends only on ports + contract
 types; transports are adapters wired at the composition root.
 
-**Status: 2b adapters wired (L1/L2/L3 green); the browser-resident legs are L4-pending → O6 (VM).**
+**Status: 2b adapters wired (L1/L2/L3 green); the browser-resident legs are L4-pending → a VM run.**
 
 | File | Role |
 |---|---|
@@ -20,7 +20,7 @@ types; transports are adapters wired at the composition root.
 | `session-restore.ts` | a saved bot account's profile over HTTP — `GET inv.sessionRestoreUrl` (MeetingToken), the answer checked against session-profile.v1 `WritebackBody`, written profile paths only via `writeSessionProfile`; any failure is `SessionSyncError('session-restore')`. |
 | `session-writeback.ts` | the rotated session back to meeting-api on clean teardown (`PUT inv.sessionWritebackUrl`). |
 | `browser-session.ts` | **browser-session mode** (`VEXA_BROWSER_SESSION`): `signin` (private live view: x11vnc on localhost behind a per-session password, websockify :6080; `provisionLogin`; PUT the profile) or `verify` (restore, `validateLoggedIn`, POST the result). Run by `main()` instead of a meeting. |
-| `capture-bridge.ts` | **L4-pending (O6)** — browser launch (+ auth profile from S3 or `sessionRestoreUrl`), page-side capture inject + PCM pump → `pipeline.feedAudio`, the in-meeting chat reader (google_meet · jitsi) → `onChat`, and the speak + chat-send controllers. Browser-resident; not unit-provable — validated on the VM. |
+| `capture-bridge.ts` | **L4-pending** — browser launch (+ auth profile from S3 or `sessionRestoreUrl`), page-side capture inject + PCM pump → `pipeline.feedAudio`, the in-meeting chat reader (google_meet · jitsi) → `onChat`, and the speak + chat-send controllers. Browser-resident; not unit-provable — validated on the VM. |
 | `act-dispatch.ts` | the in-meeting act router — `speak`/`speak_stop` → SpeakController, `chat_send` → ChatSender (ungated: a text act), whose outcome goes back to meeting-api as a transcript.v1 `ChatSendResult` when the act carried an `id`. Pure (controllers and the report injected). |
 | `*.test.ts` | L1/L2/L3 — config (ajv goldens) · orchestrator (lifecycle.v1 sequence, fake ports) · lifecycle-http/transcript-redis/acts-redis (transports) · **pipeline (L3: capture→lane→stt→publish, overlap no cross-mislabel)** · **recording (L3: webm/wav/seq)**. |
 

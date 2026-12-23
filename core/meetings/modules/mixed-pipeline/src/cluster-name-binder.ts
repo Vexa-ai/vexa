@@ -73,7 +73,7 @@ const HINT_SUPPORT_SLACK_MS = envNumber('VEXA_HINT_SUPPORT_SLACK_MS', 500);
 /** Active-speaker FLICKER debounce. A hint turn that opened AND closed in less than
  *  this window is a transient — a noise burst lighting a tile, a UI blip — never a real
  *  speaking turn. Counting its overlap lets it hijack attribution mid-utterance (the
- *  reproduced spk-Dmitry steal). So a CLOSED turn shorter than this contributes no
+ *  reproduced spk-Denis steal). So a CLOSED turn shorter than this contributes no
  *  overlap and no vote. OPEN (still-lit) turns are exempt — a speaker who is still
  *  talking keeps the tile lit and the heartbeat re-asserts it every ~2s, so legit turns
  *  always close well above this floor. Tunable via VEXA_FLICKER_MIN_MS. */

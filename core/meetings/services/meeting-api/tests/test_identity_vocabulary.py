@@ -64,7 +64,7 @@ def _client():
     store.seed_meeting(
         user_id=USER, platform=PLAT, native_meeting_id=NID, meeting_id=1, status="completed",
         segments=[{"segment_id": "s1", "start": 0.0, "end": 2.0,
-                   "text": "take the back of the panel", "speaker": "Dmitriy", "language": "en"}],
+                   "text": "take the back of the panel", "speaker": "Casey", "language": "en"}],
     )
     return TestClient(create_app(store, redis=_NullRedis()))
 
@@ -134,5 +134,5 @@ def test_the_checker_catches_the_exact_regression():
 def test_the_checker_passes_a_clean_payload():
     assert emitted_violations("x", {
         "platform": "google_meet", "native_meeting_id": "abc-defg-hij",
-        "meeting_db_id": 1, "speaker": "Dmitriy",
+        "meeting_db_id": 1, "speaker": "Casey",
     }) == []

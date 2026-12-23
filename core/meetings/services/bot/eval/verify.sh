@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# verify.sh — OFFLINE self-test of the verdict oracle. No meeting, no bbb, no redis.
+# verify.sh — OFFLINE self-test of the verdict oracle. No meeting, no bot host, no redis.
 # Proves the gate FAILS on the committed mis-attribution fixture and PASSES on a clean one.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

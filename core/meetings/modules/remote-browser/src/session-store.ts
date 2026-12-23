@@ -180,7 +180,7 @@ const RESTORE_CONTINUE = 1;
  * and no `session.startup_urls` (no pinned URLs reopened). `session.restore_on_startup` is set to
  * "continue" (1), because that is what keeps SESSION-ONLY cookies across a relaunch: with any other
  * value Chromium deletes them at start, and Zoom's sign-in cookies (`_zm_ssid`, `_zm_page_auth`,
- * `cred`) are session-only — measured 10 Nov on bbb: a session-only cookie set in run 1 was present in
+ * `cred`) are session-only — measured 10 Nov: a session-only cookie set in run 1 was present in
  * run 2 with Normal/1 and gone with Normal/5 (c1481fa2's value, which signed a saved account out).
  * "Continue" reopens no earlier tab here: the tab state (`Sessions/`, Session Storage) is never
  * carried, and the launch keeps exactly one page on about:blank (browser.ts keepOneBlankPage).

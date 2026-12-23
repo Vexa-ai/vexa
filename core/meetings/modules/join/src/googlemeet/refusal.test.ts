@@ -1,7 +1,7 @@
 /**
  * The re-knock loop for Meet refusing a knock ("You can't join this video call", refusal.ts).
  *
- * Meet's refusal is flaky (join harness on bbb, 29 Oct 2026: 9 of 22 knocks refused; every refused bot
+ * Meet's refusal is flaky (join harness, 29 Oct 2026: 9 of 22 knocks refused; every refused bot
  * got through on its second or third knock), so a refused knock is retried up to
  * join_policy google_meet.maxKnocks (default 10) within the same lobby budget. Waits between knocks and
  * the fresh-guest wipe exist but are off unless the policy sets them. Anything else ends the loop untouched.
@@ -53,7 +53,7 @@ const fast = { sleep: async () => {} };
       /never received a request/.test(err.message), err?.message);
   }
 
-  // D367: what Meet returned rides the refusal — the refusing call, its status and body, and the refusal
+  // What Meet returned rides the refusal — the refusing call, its status and body, and the refusal
   // element's text only; and the last knock's answer survives the re-knock loop.
   {
     let onResponse: ((r: any) => void) | undefined;
@@ -77,8 +77,8 @@ const fast = { sleep: async () => {} };
     check('… the body is capped in the browser', (err2?.platformResponse?.body ?? '').length === 2000, String(err2?.platformResponse?.body?.length));
   }
 
-  // D367 1c: where the refusal came relative to the lobby's button, and which button (doc:meet-joining-what-happens
-  // section 0: an OPEN room from bbb is refused at ResolveMeetingSpace, before any button; a room that lets
+  // Where the refusal came relative to the lobby's button, and which button (an OPEN room can be
+  // refused at ResolveMeetingSpace, before any button; a room that lets
   // guests knock offers «Ask to join» first).
   {
     let onResponse: ((r: any) => void) | undefined;

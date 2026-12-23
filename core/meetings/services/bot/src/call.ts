@@ -86,8 +86,8 @@ export interface CallSource {
 }
 
 const TARGET_RATE = 16_000;
-/** THE CALL ENDS WITH ITS PEOPLE (founder 2026-10-15: "it should just start and stop together with
- *  the call"). When the last person in the room pressed Leave, the listener waits only this long — a
+/** THE CALL ENDS WITH ITS PEOPLE (it starts and stops together with
+ *  them). When the last person in the room pressed Leave, the listener waits only this long — a
  *  misclick's worth — before ending the call; a dropped connection keeps the full grace window to
  *  come back. Nobody ever stops a call's transcriber by hand. */
 export const LEAVE_GRACE_MS = 3000;

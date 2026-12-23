@@ -30,7 +30,7 @@ const lastPend = new Map();         // speaker → { text } — for the lost-tra
 let firstFrameMs = null, firstConfirmMs = null, lastEnd = null;
 // FAILURE-MODE flag: the noise bot (noise.mjs) never converses, so ANY confirmed
 // segment attributed to its display name is a flicker HIJACK. Set VEXA_NOISE_NAME
-// (= "<PREFIX>-<en>", e.g. "spk-Dmitry") to flag + count them live.
+// (= "<PREFIX>-<en>", e.g. "spk-Denis") to flag + count them live.
 const NOISE_NAME = process.env.VEXA_NOISE_NAME || '';
 const norm = (s) => (s || '').toLowerCase().replace(/\s+/g, ' ').trim();
 let hijacks = 0;

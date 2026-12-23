@@ -17,7 +17,7 @@ import { startDesktop } from "./desktop.js";
 const KEY = process.env.VEXA_TX_KEY;
 const URL = process.env.VEXA_TX_URL || "https://transcription.vexa.ai";
 const CACHE = process.env.EVAL_CACHE;
-const SPK = [{ key: "B", name: "Boris" }, { key: "D", name: "Dmitry" }, { key: "C", name: "Galina" }, { key: "V", name: "Vera" }];
+const SPK = [{ key: "B", name: "Boris" }, { key: "D", name: "Denis" }, { key: "C", name: "Galina" }, { key: "V", name: "Vera" }];
 
 if (!KEY || !CACHE || !SPK.every((s) => existsSync(join(CACHE, `${s.key}.json`)))) {
   console.log("⏭  SKIP desktop-e2e.live — needs VEXA_TX_KEY + EVAL_CACHE (TTS clip pool)");

@@ -60,7 +60,7 @@ export const teamsParticipantSelectors: string[] = [
  * survives gallery layouts that drop tiles entirely.
  *
  * NOTE ON WHAT THIS DELIBERATELY DOES NOT DO: it never OPENS the panel. Clicking the roster button
- * changes what the humans in the meeting see, and the same ruling that is retiring the captions
+ * changes what the humans in the meeting see, and the same rule that is retiring the captions
  * lane applies here — the bot reads the page, it does not operate it. A closed panel yields nothing
  * and says so, which is the honest outcome and is what `name-sources-absent` exists to report.
  */
@@ -167,7 +167,7 @@ const TEAMS_UNCANONICAL_BARE_HANDLE = /^\p{Ll}[\p{Ll}\p{M}\p{Nd}]*$/u;
  * two words, through the same attributes a real name uses.
  *
  * On the m34 meeting Teams' captions attributed 50 entries to "Unknown user", and that string
- * became a speaker label on the founder's transcript. A placeholder that becomes a name is worse
+ * became a speaker label on a real transcript. A placeholder that becomes a name is worse
  * than an unnamed row: the row LOOKS attributed, so nothing downstream ever asks again.
  *
  * Locale variants are listed because the bot joins meetings in the participant's language, not
@@ -1334,7 +1334,7 @@ export function createTeamsSpeakers(opts: TeamsSpeakersOptions): TeamsSpeakers {
     // COMPLETENESS MUST FAIL CLOSED WITHOUT PRETENDING DOM ELEMENTS ARE PEOPLE. Teams may render the
     // same named participant on several selector surfaces, so resolved display names are deduped.
     // An unresolved surface cannot be deduped safely: each is therefore one additional lower-bound
-    // participant. Meeting 26218 had zero usable names and four unresolved surfaces, so it is 0/4;
+    // participant. One live meeting had zero usable names and four unresolved surfaces, so it is 0/4;
     // an ordinary two-person room rendered twice per person but named on every surface is 2/2.
     const nonSelfPanelEntries = panelState.entries.filter(
       (name) => !name || !isSelfDisplayName(name, opts.selfName));

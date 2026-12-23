@@ -240,7 +240,7 @@ export interface TrackNamerOptions {
 }
 
 /** Emitted when the roster carried a name from our own bot's family — the state that put a bot's
- *  name on a human's speech in meeting 25930. */
+ *  name on a human's speech. */
 export interface TrackNamerObservation {
   type: 'bot-family-in-roster';
   name: string;
@@ -510,7 +510,7 @@ export class TrackNamer {
   /**
    * IS THE ROSTER A SET WE MAY DECIDE AGAINST YET?
    *
-   * Two conditions, and the second one is what meeting 26424 cost. There, track 201 was accepted as
+   * Two conditions, and the second one is what one live meeting cost. There, track 201 was accepted as
    * "Matt" at +35 s on 3.8 s of evidence — correctly, by every rule this file had, because the
    * roster held exactly one name and had held it, quietly, for thirty-five seconds. The second
    * participant's first roster sighting was ten seconds away. Acceptance was permanent, so the 93 %
@@ -914,8 +914,8 @@ export class TrackNamer {
     // track the bleed is a known contaminant, and leaving it in the denominator lets it veto a
     // name the track genuinely holds.
     //
-    // Measured on the real m34 tape: track 201 carried 10.4 s for "Dmitry Grankin" and 7.1 s of
-    // bleed for "leo (Unverified)", which track 414 owned outright with 82.8 s. Dmitry's share came
+    // Measured on the real m34 tape: track 201 carried 10.4 s for "Casey Example" and 7.1 s of
+    // bleed for "leo (Unverified)", which track 414 owned outright with 82.8 s. Casey's share came
     // to 0.59, under the bar, and a participant with ten seconds of unambiguous evidence was
     // published as "Speaker A" for the whole meeting.
     //
@@ -1070,7 +1070,7 @@ export class TrackNamer {
     // corroborating and the second appearing it looks exactly like a decidable 1-and-1. Eliminating
     // there is a race, not an argument — on the real m30 tape it produced the RIGHT answer for
     // entirely the WRONG reason, which is how it stayed invisible.
-    // …and NOT PROVABLY BEHIND. Quiet is not the same as complete: on meeting 26424 the roster sat
+    // …and NOT PROVABLY BEHIND. Quiet is not the same as complete: on one live meeting the roster sat
     // still on one name for 35 s while the transport was already carrying two humans, and coverage
     // called itself 1-of-1 the whole time. `rosterSettled` adds that one contradiction to the quiet
     // test; everything else about this rule is unchanged.

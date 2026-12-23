@@ -6,10 +6,10 @@ The defect, proven on stage rev 194: the auto-join sweep called ``request_bot`` 
 "No audio recording for this meeting" as if that were the normal outcome. The HTTP path resolved
 the same flag from the request body else ``RECORDING_ENABLED`` (default true), so **manual bots
 recorded and calendar bots never did** — 10 of 10 auto-joined rows unrecorded. Evidence pair:
-meeting 26353 (auto, ``BOT_CONFIG.recordingEnabled=False``, 0 recordings) against 26354 (manual,
+one meeting (auto, ``BOT_CONFIG.recordingEnabled=False``, 0 recordings) against another (manual,
 True, ``master.webm`` 893KB).
 
-Founder ruling 2026-08-17: the split default is not a policy, it is a bug — calendar bots record
+The split default is not a policy, it is a bug — calendar bots record
 like manual bots. There is no per-user recording setting today and this pins none: parity with the
 env default is the whole contract.
 

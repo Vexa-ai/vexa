@@ -132,7 +132,7 @@ def test_second_delete_never_re_stops_a_pre_active_bot():
         assert len(pub.published) == published, f"{stage}: second DELETE re-published a leave command"
 
 
-# ── "explicit stop must be stop, evict" (founder ruling 2026-08-17) ──────────────────────────────
+# ── an explicit stop is final ────────────────────────────────────────────────────────────────────
 #
 # A stop means the MEETING, not one container. `find_active` returns the newest row — enough for the
 # POST dedup, wrong for a stop: a SIBLING row on the same (user, platform, native) survived, and a
@@ -148,7 +148,7 @@ def _stopped(repo, user_id, platform, native):
 
 
 def test_stop_evicts_a_sibling_waiting_in_the_lobby():
-    """The founder's case: one bot is live, a second is still `awaiting_admission`. ONE stop takes
+    """The reported case: one bot is live, a second is still `awaiting_admission`. ONE stop takes
     both down — flag, leave command, and (for the booting one) its workload."""
     repo, pub = InMemoryMeetingRepo(), InMemoryCommandPublisher()
     app = create_app(meeting_repo=repo, command_publisher=pub)

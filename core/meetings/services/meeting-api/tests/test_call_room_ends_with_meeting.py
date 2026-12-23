@@ -1,5 +1,5 @@
-"""A CALL'S ROOM ENDS WITH ITS MEETING (live app.dev 2026-10-18, founder: "if I stop and start the call
-again here, transcription does not start the second time").
+"""A CALL'S ROOM ENDS WITH ITS MEETING (a call stopped and started again in the
+same chat is transcribed again).
 
 The listener left (`left_alone`) and the meeting completed, but the LiveKit room lived on for its
 departure timeout — and forever once the person rejoined it. agent-api read that room as the chat's

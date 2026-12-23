@@ -15,6 +15,7 @@ ADMIN_TOKEN).
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -23,7 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import segment_bus  # noqa: E402
 
-STORE = Path.home() / "vexa-test-rig" / "fixtures" / "google_meet"
+STORE = Path(os.environ.get("EVAL_STORE") or Path(__file__).resolve().parent.parent / "fixtures") / "google_meet"
 MEETING_ID = 900002   # the meeting every scenario publishes as; its token is minted for this id
 SCENARIOS = ["silence", "overlap", "dynamic", "continuation", "solo"]
 _W = {w: i for i, w in enumerate(

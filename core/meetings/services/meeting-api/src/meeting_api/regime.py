@@ -22,7 +22,7 @@ lets exactly that verb through and logs each use. Every other verb still refuses
 THE LIVE BOT'S VERBS (`LIVE_BOT_VERBS`): stopping the person's bot, changing its configuration,
 typing into the meeting chat and speaking in the call act on a meeting other people are in, right
 now. An unattended turn is untrusted in a way a chat turn is not: anyone who can email the person
-starts an inbound-mail turn (D25), anyone audible in a call shapes a meeting signal's turn, and a
+starts an inbound-mail turn, anyone audible in a call shapes a meeting signal's turn, and a
 routine runs whatever its own reading tells it. Each of them is a delegated identity whose regime is
 not ``human``, so each is refused these verbs:
 

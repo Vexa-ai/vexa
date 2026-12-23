@@ -1,4 +1,4 @@
-"""meetings→flows publish edge — F168/F181 (ADR-0037 / PRD 46 decision 42.2).
+"""meetings→flows publish edge (ADR-0037).
 
 An ad hoc bot — started via the MCP `request_meeting_bot`, never through a calendar invite — ran no
 `invite_intake` reaction, and that flow was the only thing that ever told flows a meeting started or
@@ -56,7 +56,7 @@ def published(monkeypatch):
     return sent
 
 
-# ── the wire shape (F142's own test, run here against meeting-api's copy) ──────────────────────
+# ── the wire shape (the same test, run here against meeting-api's copy) ───────────────────────
 def _record_transport(calls, status=202):
     """An httpx transport that records the request instead of sending it. Replaces the old
     `urlopen` monkeypatch: the publisher is `async` now precisely so it cannot block the loop."""
@@ -88,8 +88,8 @@ def wire(monkeypatch):
 
 async def test_publish_sends_refs_not_subject_refs_and_the_operator_header(monkeypatch, wire):
     """`EventSubmission` is a plain pydantic model — an unknown key is IGNORED, not refused, which
-    is exactly how a body spelled `subject_refs` was admitted 202 with `refs == {}` on the F142
-    incident. Asserted directly against the wire body this copy of the publisher builds."""
+    is exactly how a body spelled `subject_refs` was admitted 202 with `refs == {}` once.
+    Asserted directly against the wire body this copy of the publisher builds."""
     monkeypatch.setenv("VEXA_FLOWS_API_URL", "http://flows.example")
     monkeypatch.setenv("VEXA_FLOWS_API_KEY", "op-key")
 

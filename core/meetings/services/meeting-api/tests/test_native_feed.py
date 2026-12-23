@@ -95,7 +95,7 @@ async def test_collector_writes_row_keyed_feed_without_store_lookup(bus):
     msg = {"payload": json.dumps({
         "type": "transcription", "meeting_id": "1", "native_meeting_id": "gdv-ffkx-vdc",
         "platform": "google_meet",
-        "segments": [{"segment_id": "a", "start": 1.0, "end": 2.0, "text": "hi", "speaker": "Dmitriy",
+        "segments": [{"segment_id": "a", "start": 1.0, "end": 2.0, "text": "hi", "speaker": "Casey",
                       "language": "en", "completed": True}],
     })}
     n = await ingest(store, bus, msg)

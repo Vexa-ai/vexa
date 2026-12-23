@@ -8,7 +8,7 @@
  *   • the frame's pcm ROUND-TRIPS through @vexa/capture-codec (encode→decode→same Float32 PCM) —
  *     proving the stored signal replays through the same wire shape (O-TEL-2);
  *   • the tap is ZERO-OVERHEAD when the sink is unset (no captureFrame calls, no PCM work) — the
- *     proven O6 live-capture path is never altered.
+ *     proven live-capture path is never altered.
  * Run: npx tsx src/telemetry.test.ts
  */
 import Ajv2020, { type ValidateFunction } from 'ajv/dist/2020.js';
@@ -112,7 +112,7 @@ function main(): void {
 
     // Stronger proof of the branch order: build the tap WITH a spy sink and confirm it fires, then
     // build it UNSET and confirm captureFrame is never reached — the single truthiness check is the
-    // entire cost when unset, so the proven O6 capture path is byte-for-byte unchanged.
+    // entire cost when unset, so the proven capture path is byte-for-byte unchanged.
     let calledWhenSet = 0, calledWhenUnset = 0;
     const set: TelemetrySink = { captureFrame() { calledWhenSet++; } };
     const teeSet = makeTelemetryTap('gmeet', set);

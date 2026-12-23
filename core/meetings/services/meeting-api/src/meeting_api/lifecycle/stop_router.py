@@ -159,8 +159,8 @@ def build_stop_router(repo: MeetingRepo, publisher: CommandPublisher, runtime=No
                     f"must be one of: {', '.join(sorted(_SUPPORTED_PLATFORMS))}"
                 ),
             )
-        # EVERY non-terminal row for this room, not just the newest. "The user pressed stop once
-        # and means the meeting, not one container" (founder ruling 2026-08-17). `find_active`
+        # EVERY non-terminal row for this room, not just the newest. The user pressed stop once
+        # and means the meeting, not one container. `find_active`
         # returns one row — enough for the POST dedup, wrong here: a sibling row still waiting in
         # the lobby survived the stop and walked in afterwards. The shapes that produce a sibling
         # are known and live (a manual "Send bot now" plus a calendar import that failed to adopt

@@ -12,9 +12,8 @@ switching at scenario-defined boundaries, so the fixture is fully deterministic 
 
 Stages 4–6 (collector → watcher → copilot) are driven from 3-segments by the local pipeline / fake bot.
 
-Env (from ~/vexa-test-rig/secrets.env): DG_KEY (Deepgram), and the STT is the internal unlimited
-transcription.vexa.ai. Usage:
-  python counting_fixture.py --scenario silence --n 30 --store ~/vexa-test-rig/fixtures
+Env: DG_KEY (Deepgram) and TX_KEY (the STT token). EVAL_STORE sets the default store. Usage:
+  python counting_fixture.py --scenario silence --n 30 --store ./fixtures
 """
 from __future__ import annotations
 
@@ -79,7 +78,7 @@ def stt(wav: bytes) -> dict:
     body = b"".join(parts) + f"--{boundary}--\r\n".encode()
     key = os.environ.get("TX_KEY") or os.environ.get("TRANSCRIPTION_SERVICE_TOKEN")
     if not key:
-        raise SystemExit("set TX_KEY (transcription.vexa.ai STT token) — see ~/vexa-test-rig/secrets.env")
+        raise SystemExit("set TX_KEY (transcription.vexa.ai STT token)")
     raw = _http(STT, data=body, headers={"Authorization": f"Bearer {key}",
                 "Content-Type": f"multipart/form-data; boundary={boundary}"}, method="POST")
     return json.loads(raw)
@@ -102,7 +101,7 @@ def main():
     ap.add_argument("--n", type=int, default=30)
     ap.add_argument("--cadence", type=int, default=5)
     ap.add_argument("--speakers", default="A,B")
-    ap.add_argument("--store", default=os.path.expanduser("~/vexa-test-rig/fixtures"))
+    ap.add_argument("--store", default=os.environ.get("EVAL_STORE") or str(Path(__file__).resolve().parent.parent / "fixtures"))
     a = ap.parse_args()
 
     speakers = a.speakers.split(",")

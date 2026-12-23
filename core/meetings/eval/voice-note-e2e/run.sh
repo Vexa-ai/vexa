@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The voice-note E2E (#1783), on a host with Docker (bbb), never the laptop: a throwaway Valkey, the
+# The voice-note E2E (#1783), on a host with Docker: a throwaway Valkey, the
 # branch's meeting-api and gateway as local processes, the bot as a local Node process per note, and
 # a real transcription service. A synthetic speech WAV goes through the same WebSocket Minutes uses.
 #

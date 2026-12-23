@@ -20,20 +20,20 @@ const runs = (...pairs: Array<[number, number]>): Interval[] => pairs.map(([star
 
 // ── m34: two humans, both nameable. The thin case — one source's margin is ~13 points. ──
 {
-  // leo speaks in long runs with his tile lit; Dmitry's runs are shorter and his tile lags into them.
+  // leo speaks in long runs with his tile lit; Casey's runs are shorter and his tile lags into them.
   const sources = {
     '414': runs([0, 20_000], [40_000, 70_000], [90_000, 110_000]),
     '201': runs([22_000, 38_000], [72_000, 88_000], [112_000, 130_000]),
   };
   const names = {
     'leo (Unverified)': runs([1000, 21_000], [41_000, 71_000], [91_000, 111_000]),
-    // Dmitry's tile is lit over his own runs AND smears ~2 s into leo's, the m34 bleed.
-    'Dmitry Grankin': runs([23_000, 40_000], [73_000, 90_000], [113_000, 131_000]),
+    // Casey's tile is lit over his own runs AND smears ~2 s into leo's, the m34 bleed.
+    'Casey Example': runs([23_000, 40_000], [73_000, 90_000], [113_000, 131_000]),
   };
   const r = correlateSourcesToNames(sources, names);
   const by = Object.fromEntries(r.bindings.map((b) => [b.sourceId, b.name]));
   check('m34 shape: both sources bind, to different people',
-    by['414'] === 'leo (Unverified)' && by['201'] === 'Dmitry Grankin', JSON.stringify(by));
+    by['414'] === 'leo (Unverified)' && by['201'] === 'Casey Example', JSON.stringify(by));
   check('the lag it chose is a measurement, not the default',
     typeof r.lagMs === 'number', String(r.lagMs));
 }
@@ -42,7 +42,7 @@ const runs = (...pairs: Array<[number, number]>): Interval[] => pairs.map(([star
 {
   const sources = {
     '1266': runs([50_000, 120_000], [140_000, 200_000]),   // Leo, the long talker
-    '201': runs([0, 45_000], [125_000, 135_000]),          // Dmitry, whose tile never lights
+    '201': runs([0, 45_000], [125_000, 135_000]),          // Casey, whose tile never lights
   };
   // Only ONE name ever appears in the UI, and its lit-time smears across the whole meeting.
   const names = { 'Leo (Unverified)': runs([0, 130_000], [140_000, 205_000]) };
@@ -59,10 +59,10 @@ const runs = (...pairs: Array<[number, number]>): Interval[] => pairs.map(([star
 {
   const r = correlateSourcesToNames(
     { '201': runs([0, 90_000]) },
-    { 'Dmitry Grankin': runs([1000, 91_000]) },
+    { 'Casey Example': runs([1000, 91_000]) },
   );
   check('m36 shape: the lone source binds to the lone name',
-    r.bindings.length === 1 && r.bindings[0].name === 'Dmitry Grankin', JSON.stringify(r.bindings));
+    r.bindings.length === 1 && r.bindings[0].name === 'Casey Example', JSON.stringify(r.bindings));
 }
 
 // ── The bars themselves ──

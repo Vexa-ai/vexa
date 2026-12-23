@@ -1032,7 +1032,7 @@ def _attach_background_loops(
             await asyncio.sleep(signal_janitor_interval)
 
     async def _ensure_fts_index_once() -> None:
-        """F191 / MIGRATION-0006 — ``ensure_fts_index`` (adapters.py, ``SqlAlchemyTranscriptStore``)
+        """MIGRATION-0006 — ``ensure_fts_index`` (adapters.py, ``SqlAlchemyTranscriptStore``)
         built the transcript FTS GIN index and was never called from anywhere: it shipped defined,
         dead, and search ran a sequential scan of ``transcriptions`` from day one with nothing
         reporting the gap.
@@ -1159,7 +1159,7 @@ def _bot_context_fetcher(admin_api_url: str, internal_secret: str):
     `bot_spawn/service.request_bot` at 5s for the transcription backend and the capture-signal
     decision — up to +15s on a path a person is waiting on, for one string. `request_bot` reads the
     name out of the context it already has. Both paths still resolve the same value from the same
-    door, which is what the founder ruling required; there is just one call per spawn.
+    door, which is the requirement; there is just one call per spawn.
     """
     if not admin_api_url or not internal_secret:
         return None

@@ -15,7 +15,7 @@
  * │    • RecordingSink  → per-chunk upload to inv.recordingUploadUrl (master assembled server-side) ✅ WIRED (L4 upload · L3 sink)
  * │    • Speak          → acts.v1 `speak`/`speak_stop` → meeting-UI mic + VM TTS chain          ✅ WIRED (L4)
  * └─ The browser/capture/recording-upload/speak legs are BROWSER- or VM-resident → L4-gated
- *    (proven by the O6 VM run, not unit tests). The lane + assembler cores are L2/L3-proven.
+ *    (proven by the VM run, not unit tests). The lane + assembler cores are L2/L3-proven.
  *
  * Robustness: if the browser cannot be launched (e.g. no display in a non-VM context), the
  * composition root falls back to NO browser session and the orchestrator drives to a clean
@@ -407,7 +407,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
     const capturing = confirming.then((c) => loadCaptureScript(c.capture));
     void joining.then((r) => { hotRan.join = r.report; });
     void capturing.then((r) => { hotRan.capture = r.report; });
-    session = await launchBrowser(inv, { signInEvidence: signIn.evidence, captureScript: capturing.then((r) => r.script) }); // L4 (O6/VM)
+    session = await launchBrowser(inv, { signInEvidence: signIn.evidence, captureScript: capturing.then((r) => r.script) }); // L4 (VM)
     const joinModule = await joining;
     join = withNavigationRefusal(createBrowserJoinDriver(session.page, inv, Date.now, joinModule.join, (await confirming).joinPolicy), session.navigation);
     botPipeline = createBotPipeline(inv, transcript, {

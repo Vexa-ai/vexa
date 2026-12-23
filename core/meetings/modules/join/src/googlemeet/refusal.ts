@@ -1,8 +1,8 @@
 /**
  * Google Meet refusing the knock itself — "You can't join this video call".
  *
- * Reproduced on the join harness (bbb, 29 Oct 2026), seen in prod meeting 34824 and in a self-hosted
- * log (meeting 121, 29 Oct): Meet answers one of two calls with HTTP 403 (gRPC PERMISSION_DENIED,
+ * Reproduced on the join harness (29 Oct 2026), seen in production and in a self-hosted
+ * log: Meet answers one of two calls with HTTP 403 (gRPC PERMISSION_DENIED,
  * "The caller does not have permission"):
  *   - `MeetingSpaceService/ResolveMeetingSpace`, ~3.5 s after the lobby loads, before any click;
  *   - `MeetingDeviceService/CreateMeetingDevice`, right after "Ask to join" / "Join now".
@@ -14,7 +14,7 @@
  * Before this module the bot read that screen's button as the waiting room (#471), reported
  * `awaiting_admission`, and polled a page with nothing behind it for its whole lobby budget.
  *
- * The 403 is FLAKY on Google's side, not deterministic: on the harness (bbb, our own Meet rooms,
+ * The 403 is FLAKY on Google's side, not deterministic: on the harness (our own Meet rooms,
  * 29 Oct 16:18-16:52Z) 9 of 22 knocks that reached the click were refused, and every refused bot got
  * through on its second or third knock (same room, same browser). In prod (31 Oct-1 Nov) refusals came
  * in runs: three knocks seconds apart were all refused, while a fresh bot a minute later got in. So the
@@ -42,7 +42,7 @@ export interface GoogleKnockConfig {
 /**
  * This launch's knock settings: join_policy `google_meet.maxKnocks`, `reknockBackoffMs`,
  * `reknockWipe` (policy.ts holds their defaults and bounds). Meet's refusal is independent per knock
- * (bbb join matrix, 2 Nov 2026: ~48% of knocks refused on bbb, ~64% in prod, no difference by node,
+ * (join matrix, 2 Nov 2026: ~48% of knocks refused on the test host, ~64% in prod, no difference by node,
  * egress IP, image or fresh browser), so the knock count is the lever: at 64%, 3 knocks fail 26% and
  * 10 knocks fail ~1%. The default adds no wait between knocks: the re-knock itself (navigate, fill,
  * click) takes ~11 s, and longer waits plus the wipe did worse in that matrix (13 of 20 in vs 15 of 20).
@@ -97,10 +97,10 @@ const REFUSING_RPC = /(MeetingSpaceService\/ResolveMeetingSpace|MeetingDeviceSer
 // Per page: the refused call of the CURRENT knock ("<call> answered HTTP 403"), and whether the
 // response listener is already attached. WeakMap/WeakSet so nothing outlives the page.
 const refusedCall = new WeakMap<object, string>();
-// Per page: what the refusing call answered (call, status, body), for the evidence (D367).
+// Per page: what the refusing call answered (call, status, body), for the evidence.
 const refusedAnswer = new WeakMap<object, PlatformResponse>();
 const bodyRead = new WeakMap<object, Promise<void>>();
-// Per page: the lobby button this knock found (a selector key, never page text), D367 1c.
+// Per page: the lobby button this knock found (a selector key, never page text).
 const lobbyCta = new WeakMap<object, NonNullable<PlatformResponse["cta"]>>();
 
 /** The selector key of a lobby button the join flow matched: which offer the room made. */

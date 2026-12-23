@@ -58,7 +58,7 @@ export interface JoinSignals {
   reachedLobby?: boolean;
   /** The raw platform signal that triggered the verdict — the DOM state or the thrown message. */
   detail?: string;
-  /** What the platform itself returned at a refusal (D367): the refusing call, its HTTP status and
+  /** What the platform itself returned at a refusal: the refusing call, its HTTP status and
    *  body, and the refusal element's text. Same shape for every platform; meeting-api redacts it. */
   platformResponse?: { call?: string; status?: number; body?: string; page_text?: string;
     refused_at?: string; cta?: string };
@@ -208,7 +208,7 @@ export interface HintEvent {
 
 /** TelemetrySink port — the OPTIONAL dual-sink the capture bridge tees raw frames into, BEFORE
  *  the pipeline. The real adapter persists captured-signal.v1 (file/store); when unset the tap is
- *  a single undefined-check (zero overhead — the proven O6 capture path is never altered). The
+ *  a single undefined-check (zero overhead — the proven capture path is never altered). The
  *  pipeline path is wholly independent of whether this is present. */
 export interface TelemetrySink {
   /** Tee one raw capture frame. MUST NOT throw into the capture path (the bridge calls it

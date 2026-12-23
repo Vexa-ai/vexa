@@ -1,6 +1,6 @@
-""""Explicit stop must be stop, evict" — the four seams the rev-193 storm opened (F1-F4).
+"""An explicit stop is final — the four seams that let a stopped bot come back (F1-F4).
 
-Founder ruling 2026-08-17. Each test below reproduces ONE witnessed failure from stage rev 193
+Each test below reproduces ONE witnessed failure from stage rev 193
 (evidence 02:5x-03:0x, 2026-08-18) against the SAME shipped code paths production runs, with the
 in-memory fakes standing in for Postgres and the runtime kernel:
 

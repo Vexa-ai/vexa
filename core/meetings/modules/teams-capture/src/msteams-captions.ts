@@ -21,7 +21,7 @@
  * hardcoded indicator produced zero transitions across a live 13-minute meeting
  * and nothing in the logs said so).
  *
- * CC IS FLAKE-CLASS BY DESIGN — that is the founder's ruling, and it is the
+ * CC IS FLAKE-CLASS BY DESIGN — that is this
  * module's central assumption rather than an edge case. Captions can fail to
  * enable, vanish mid-meeting, or be blocked by tenant policy at any moment. So:
  *   • the voice-level-outline watcher (`createTeamsSpeakers`) runs in PARALLEL at

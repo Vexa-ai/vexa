@@ -1,7 +1,8 @@
 # Secrets + ground truth + fixtures NEVER live in the repo (real transcripts are sensitive).
-# Keep them outside it: SECRETS and EVAL_CACHE name their paths.
+# Copy secrets.env.example to secrets.env. Clip pools live in cache/, generated fixtures in fixtures/.
 secrets.env
 cache/
+fixtures/
 truth*.jsonl
 noise*.jsonl
 *.log

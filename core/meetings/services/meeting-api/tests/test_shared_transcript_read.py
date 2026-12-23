@@ -1,4 +1,4 @@
-"""A shared chat reads the transcript of a meeting its members share (#1783, founder's call 2026-10-14).
+"""A shared chat reads the transcript of a meeting its members share (#1783).
 
 The meeting was sent INTO a shared workspace both people are members of, and the agent in their
 shared chat still refused to read its transcript: every meetings route refused a shared turn. One

@@ -15,7 +15,7 @@ the redis-wired in-memory store mirroring the prod topology — no docker):
 
 A whole section used to sit beside these: the processed-doc drain — ``proc:meeting:{row_id}``
 notes into ``data['processed']``, its ``view_end`` end-of-processing protocol and the bounded
-``processed_pending`` re-drain. PRD decision 34 removed the producer of that stream, so there is
+``processed_pending`` re-drain. The producer of that stream is removed, so there is
 one body of a transcript and one drain to prove.
 """
 from __future__ import annotations
@@ -226,7 +226,7 @@ async def test_mutable_tail_stays_in_redis_until_it_settles(store, bus, redis_c)
 async def test_teams_csrc_confirmed_segment_flushes_without_waiting_out_the_hold(store, bus, redis_c):
     """The Teams CSRC lane retracts drafts instead of refining rows in place, so a CONFIRMED
     segment of its is durable-safe the moment it exists. Measured cost of
-    the old behaviour on prod meeting 26088: 36.2 s of a 39.4 s wait, against 2.0 s of model."""
+    the old behaviour on a production meeting: 36.2 s of a 39.4 s wait, against 2.0 s of model."""
     seg = {**_seg("csrc-201:3:0", 1.0, "shipped now"), "source": "merged", "speaker_key": "csrc:201"}
     await signed_xadd(bus, json.loads(_message(1, [seg])["payload"]))
     await consume_segments(store, bus)
@@ -394,7 +394,7 @@ async def test_rest_after_completion_with_redis_wiped_serves_the_transcript(redi
     serves the full transcript from the durable row alone — conformant to the sealed api.v1 shape.
 
     It also used to assert a second body on the same response: ``data.processed.views[]``, the
-    copilot's cleaned view. PRD decision 34 removed the producer; a legacy row may still carry the
+    copilot's cleaned view. The producer is removed; a legacy row may still carry the
     key (the free-form ``data`` field is unchanged), but nothing writes or reads one."""
     from collector_contracts import assert_api_conforms
 
@@ -415,7 +415,7 @@ async def test_rest_after_completion_with_redis_wiped_serves_the_transcript(redi
     assert_api_conforms("TranscriptionResponse", body)
 
 
-# ── A18 — REMOVED WITH ITS SUBJECT (PRD decision 34, `f95d4d5e0`) ───────────────────────
+# ── A18 — REMOVED WITH ITS SUBJECT (`f95d4d5e0`) ────────────────────────────────────────
 #
 # Two tests stood here: one read `core/agent/worker/meeting.py` off disk to prove the copilot's
 # cleaned-notes producer still existed, and one asserted `flush_meeting_processed` and its

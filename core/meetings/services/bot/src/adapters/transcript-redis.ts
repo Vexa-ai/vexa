@@ -114,7 +114,7 @@ export function createRedisTranscriptSink(opts: RedisTranscriptSinkOptions): Red
     // `{ type, meeting_id, segments:[…] }` — meeting_id to route the segment to its meeting, a
     // `segments` LIST to drain (a payload missing either is silently dropped: ingest.py `return 0`).
     // Emit that, not a flat segment, so the bot's transcripts actually reach the collector. (The
-    // mock-bot L3 lane caught the flat form: O6 read the raw stream directly and never exercised the collector.)
+    // mock-bot L3 lane caught the flat form: the VM run read the raw stream directly and never exercised the collector.)
     const payload = JSON.stringify({
       type: 'transcription', meeting_id: meetingId, native_meeting_id: nativeMeetingId, segments: [segment],
     });

@@ -65,11 +65,11 @@ async def test_due_row_uses_user_calendar_bot_name():
     _seed(repo)
 
     async def ctx(_uid):
-        return {"max_concurrent": 4, "bot_name": "Dmitry's Notes"}
+        return {"max_concurrent": 4, "bot_name": "Casey's Notes"}
 
     counters = await _tick(repo, runtime, fetch_bot_context=ctx)
     assert counters["spawned"] == 1
-    assert '"botName":"Dmitry\'s Notes"' in runtime.specs[0]["env"]["VEXA_BOT_CONFIG"]
+    assert '"botName":"Casey\'s Notes"' in runtime.specs[0]["env"]["VEXA_BOT_CONFIG"]
 
 
 async def test_due_row_prefers_bot_name_from_auto_joining_calendar_source():

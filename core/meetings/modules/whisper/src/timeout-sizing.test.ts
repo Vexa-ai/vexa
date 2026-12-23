@@ -2,7 +2,7 @@
  * The per-request STT timeout is sized to the window it carries, and a request that outlives it
  * writes ONE log line naming the request and its audio length — never its audio or text.
  *
- * app.dev voice note, 2026-10-13: one request to the remote STT hung while /health answered in
+ * Seen on a voice note, 2026-10-13: one request to the remote STT hung while /health answered in
  * ~1 s. With a fixed 90 s timeout the client waited a minute and a half for a window of a few
  * seconds, and nothing in the log said which request was slow or how long it had been given.
  *

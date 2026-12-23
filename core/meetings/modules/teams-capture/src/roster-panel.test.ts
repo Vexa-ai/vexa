@@ -8,7 +8,7 @@
  * that drops tiles.
  *
  * The test also pins what the panel reader must NOT do. It never opens the panel — clicking the
- * roster button changes what the humans in the meeting see, and the ruling that is retiring the
+ * roster button changes what the humans in the meeting see, and the rule that is retiring the
  * captions lane applies to this too: the bot reads the page, it does not operate it. A closed panel
  * yields nothing, and `name-sources-absent` is how that gets said out loud instead of arriving as
  * an anonymous transcript nobody can explain afterwards.
@@ -58,21 +58,21 @@ Object.setPrototypeOf(makeDom, Object.prototype);
 
 {
   // The m37 shape, with the panel present: tiles are useless, the panel is not.
-  const dom = makeDom({ panel: ['Dmitry Grankin'] });
+  const dom = makeDom({ panel: ['Casey Example'] });
   // The entries in this stub are plain objects, so instanceof HTMLElement must not gate them out.
   (globalThis as any).HTMLElement = Object;
   const names = readTeamsRosterPanel(dom);
   check('the panel yields the participant the tiles could not name',
-    names.includes('Dmitry Grankin'), JSON.stringify(names));
+    names.includes('Casey Example'), JSON.stringify(names));
   check('and yields each participant once, however many selectors matched',
     names.length === new Set(names).size, JSON.stringify(names));
 }
 {
-  const dom = makeDom({ panel: ['Dmitry Grankin', 'mic_off'] });
+  const dom = makeDom({ panel: ['Casey Example', 'mic_off'] });
   (globalThis as any).HTMLElement = Object;
   const state = readTeamsRosterPanelState(dom);
   check('the panel accounts for an unresolved row instead of dropping it from completeness',
-    state.names.length === 1 && state.names[0] === 'Dmitry Grankin'
+    state.names.length === 1 && state.names[0] === 'Casey Example'
       && state.entries.length === 2 && state.entries[1] === null,
     JSON.stringify(state));
 }
@@ -90,7 +90,7 @@ Object.setPrototypeOf(makeDom, Object.prototype);
   // platform's placeholders must be refused there exactly as they are on a tile.
   check('a placeholder in the roster is still not a name', !isTeamsDisplayNameCandidate('Unknown user'));
   check('a control label in the roster is still not a name', !isTeamsDisplayNameCandidate('mic_off'));
-  check('a real participant still is', isTeamsDisplayNameCandidate('Dmitry Grankin'));
+  check('a real participant still is', isTeamsDisplayNameCandidate('Casey Example'));
 }
 
 if (failed) { console.error(`\n❌ roster-panel: ${failed} check(s) FAILED.`); process.exit(1); }

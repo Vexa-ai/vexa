@@ -1,5 +1,5 @@
 /**
- * Regression — a slow STT never costs audio (app.dev meeting 26, 2026-10-11).
+ * Regression — a slow STT never costs audio (measured on a live meeting, 2026-10-11).
  *
  * The remote STT answered a few seconds of audio in 5–30 s. The lane lost most of the meeting:
  *   - a closed turn was removed a fixed 12 s after its close, so a deferred final (the draft in

@@ -9,7 +9,7 @@
 IMAGE := meet-join-debug
 ENV_IMAGE := vexa/meet-join-env:dev
 SRC_MOUNT := -v $(CURDIR)/src:/pkg/src -v $(CURDIR)/scripts:/pkg/scripts
-CLOUD_HOST ?= bbb
+CLOUD_HOST ?=
 COUNT ?= 10
 GAP ?= 30
 BRANCH ?= $(shell git rev-parse --abbrev-ref HEAD)
@@ -37,10 +37,11 @@ debug:
 
 # Same container, DIFFERENT network position — the egress IP is the only variable
 # (#444: Google's gate keys on IP reputation). CLOUD_HOST is any ssh-able box:
-#   bbb         → second household vantage (different ASN; NOT datacenter)
-#   <linode-vm> → production network position (throwaway VM via tests3 provision)
+#   a residential machine → a second household vantage (different ASN; NOT datacenter)
+#   a throwaway cloud VM  → a datacenter network position
 # Source is rsync'd live so the cloud run is hot too (no commit needed).
 debug-cloud:
+	@test -n "$(CLOUD_HOST)" || { echo "set CLOUD_HOST=<ssh host>"; exit 2; }
 	ssh $(CLOUD_HOST) 'mkdir -p /tmp/meet-join-debug'
 	rsync -az --delete --exclude node_modules --exclude dist ./ $(CLOUD_HOST):/tmp/meet-join-debug/
 	ssh $(CLOUD_HOST) 'cd /tmp/meet-join-debug && docker build -f Dockerfile.debug -t $(IMAGE) . >/dev/null'

@@ -82,8 +82,8 @@ class Meeting(Base):
         # cannot serve a containment probe on the `transcript_viewers` key alone, and the
         # single-column created_at index invites the catastrophic backward-walk plan the UNION
         # exists to avoid.
-        # ⚠ PROD ROLLOUT: build these CONCURRENTLY out-of-band before deploying (vexa-platform
-        # O-book O4); in-band CREATE INDEX locks `meetings` under live traffic.
+        # ⚠ PROD ROLLOUT: build these CONCURRENTLY out-of-band before deploying;
+        # in-band CREATE INDEX locks `meetings` under live traffic.
         Index("ix_meeting_user_created_at", "user_id", "created_at"),
         Index("ix_meeting_transcript_viewers_gin",
               text("(data -> 'transcript_viewers') jsonb_path_ops"), postgresql_using="gin"),

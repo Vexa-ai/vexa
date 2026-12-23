@@ -14,7 +14,7 @@
  */
 export type AdmissionOutcome = "denial" | "lobby_timeout" | "join_failure" | "auth_session_missing";
 
-/** What the platform itself returned when it refused (D367, card brain:card/9095fe9ee7c0): one shape for
+/** What the platform itself returned when it refused: one shape for
  *  every platform. `call`/`status`/`body` are the refusing network answer; `page_text` is the text of the
  *  refusal element only, never the whole page (a lobby page can name the people in the call). Raw here,
  *  capped; meeting-api redacts before anything is stored. */
@@ -23,7 +23,7 @@ export interface PlatformResponse {
   status?: number;
   body?: string;
   page_text?: string;
-  /** D367 1c: whether the refusal came before the lobby offered a button, or after it, and which button. */
+  /** Whether the refusal came before the lobby offered a button, or after it, and which button. */
   refused_at?: "before_cta" | "after_cta";
   cta?: "ask_to_join" | "join_now" | "switch_here" | "other" | "none";
 }

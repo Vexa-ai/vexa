@@ -9,7 +9,7 @@ help:
 	@echo "make viewer             start ONLY the local viewer (offline; POST /lifecycle /transcript /verdict)"
 	@echo "make verify             offline self-test of the scorer (verdict PASS + FAIL fixtures)"
 
-# Full end-to-end run. MEETING is the native meet id (e.g. rvf-kywf-pxb).
+# Full end-to-end run. MEETING is the native meet id (e.g. abc-defg-hij).
 run:
 	@test -n "$(MEETING)" || { echo "usage: make run MEETING=<meet-id>"; exit 2; }
 	@bash "$(HERE)run.sh" "$(MEETING)"
@@ -18,6 +18,6 @@ run:
 viewer:
 	@PORT=$${PORT:-8090} node "$(HERE)viewer/server.mjs"
 
-# Offline scorer self-test — no meeting, no bbb. Proves the gate fails on misattr and passes clean.
+# Offline scorer self-test — no meeting, no bot host. Proves the gate fails on misattr and passes clean.
 verify:
 	@bash "$(HERE)verify.sh"

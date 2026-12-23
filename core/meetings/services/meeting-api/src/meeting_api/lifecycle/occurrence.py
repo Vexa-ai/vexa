@@ -3,10 +3,10 @@
 One decision, one table. Calendar sync recreates a terminal row's occurrence so the auto-join sweep
 can retry it (#1200); this module decides whether that occurrence is still *owed* a bot at all.
 
-The bug this exists to close (stage rev 192, witnessed live): meeting 26312 ended
+The bug this exists to close (seen live on stage): a meeting ended
 ``completed``/``stopped`` at 22:28:31 — the bot had joined, done its job, and been deliberately
-stopped. Sync recreated the occurrence as 26313 at 22:28:46, the sweep's 300s backoff since 22:21:01
-had legitimately elapsed, and at 22:28:47 an uninvited bot walked back into the founder's meeting.
+stopped. Sync recreated the occurrence at 22:28:46, the sweep's 300s backoff since 22:21:01
+had legitimately elapsed, and at 22:28:47 an uninvited bot walked back into the user's meeting.
 The retry gate was a RATE limit (how recently did we try?) where it needed an ELIGIBILITY rule
 (should we ever try again?). Backoff cannot fix "never".
 
@@ -15,7 +15,7 @@ The rule, in priority order:
 1. **USER_STOPPED** — positive evidence the user stopped it (``data.stop_requested``, or
    ``completion_reason='stopped'``). Final for the occurrence at ANY lifecycle stage: a stop pressed
    while the bot sat in the waiting room is the user saying no just as loudly as one pressed
-   mid-meeting. Founder ruling 2026-08-17: *"explicit stop must be stop"*.
+   mid-meeting. An explicit stop is final.
 2. **SERVED** — the bot reached the room and the visit is over. ``status='completed'`` (the FSM
    admits COMPLETED only from ACTIVE — see ``machine.LEGAL_TRANSITIONS`` — so every completed row is
    a row whose bot got in), or ``status='failed'`` with ``failure_stage='active'`` (admitted, then

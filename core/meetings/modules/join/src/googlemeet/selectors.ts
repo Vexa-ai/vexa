@@ -54,7 +54,7 @@ export const googleWaitingRoomIndicators: string[] = [
   'button:has-text("Return to home screen")',
 ];
 
-// Meet's own end of an unanswered knock (lobby test, app.dev meeting 366, 27 Oct 2026): about
+// Meet's own end of an unanswered knock (lobby test, 27 Oct 2026): about
 // 10 min after "Ask to join", with nobody admitting, Meet swaps the lobby for "No one responded
 // to your request to join the call", counts down 60 s, then redirects off meet.google.com
 // (workspace.google.com). Nobody said no and nothing broke: the host never answered. The screen
@@ -63,7 +63,7 @@ export const googleKnockExpiredIndicators: string[] = [
   'text=No one responded to your request to join',
 ];
 
-// Meet refused the knock itself (join harness on bbb, 29 Oct 2026; prod meeting 34824): right after
+// Meet refused the knock itself (join harness, 29 Oct 2026; also seen in production): right after
 // "Ask to join" / "Join now" its CreateMeetingDevice call answers HTTP 403, the page throws
 // `DisconnectedError, EndCause = 72, StartupCode = 200`, and the lobby becomes "You can't join this
 // video call" with a "Return to home screen" button (a waiting indicator, #471). No meeting device
@@ -110,8 +110,8 @@ export const googleConsentPromptIndicators: string[] = [
 // The "Join now" inside Meet's JOIN NOTICES: "Gemini is taking notes" (#1251, @jbschooley) and
 // "Your call audio and video will be shared with <notetaker>" (#1727, @manoloalvarez). Both read
 // Leave / Join now, and both tell a joiner that someone else in the call is taking notes; every
-// human participant clicks "Join now" to enter. The founder waived #429 for exactly these notices
-// (28 Oct 2026): the bot clicks "Join now" inside them and NEVER "Leave". Scoped to the dialog's
+// human participant clicks "Join now" to enter. These notices are the one exception to #429:
+// the bot clicks "Join now" inside them and NEVER "Leave". Scoped to the dialog's
 // copy so it can't hit the pre-join screen's own "Join now", and so a different prompt (e.g.
 // "take notes for me", which asks to START notes) finds no match and still holds for a human.
 export const googleJoinNoticeJoinNowSelectors: string[] = [

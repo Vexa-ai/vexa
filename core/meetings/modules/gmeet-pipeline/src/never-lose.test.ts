@@ -1,5 +1,5 @@
 /**
- * Regression — captured audio is never lost to a slow or failing STT (app.dev voice note 76,
+ * Regression — captured audio is never lost to a slow or failing STT (one voice note,
  * 2026-10-13: captured=722.9s, transcribed=146.4s; every window that failed four attempts was
  * DROPPED, and the one request that went out after a long hang carried 160 s of audio).
  *

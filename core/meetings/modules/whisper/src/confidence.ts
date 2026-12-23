@@ -9,7 +9,7 @@
  *   'off' (default) — the always-on rule below.
  *   'strict'        — also drops a segment whose window Whisper decoded with an average
  *                     log-probability under STRICT_MIN_AVG_LOGPROB. Measured 2026-10-14 on 10 s
- *                     windows of real recordings that passed the lane's speech gate (bbb GPU unit,
+ *                     windows of real recordings that passed the lane's speech gate (a GPU host,
  *                     large-v3-turbo, server VAD on): it removed every invented segment found in
  *                     English and Russian windows (8/8) and 7 of 16 in windows Whisper assigned a
  *                     wrong language, while losing 0.07% of English and 0.66% of Russian words
@@ -20,7 +20,7 @@ export type ConfidenceFilterMode = 'off' | 'strict';
 
 /** Strict mode applies only to requests carrying at least this much audio (s). It was measured on
  *  10 s windows; on the sub-second to few-second windows of pause finals real speech scores lower
- *  (app.dev 2026-10-15: 62 drops in 9 min of a live call), so shorter requests keep the base rule. */
+ *  (2026-10-15: 62 drops in 9 min of a live call), so shorter requests keep the base rule. */
 export const STRICT_MIN_AUDIO_SEC = Number((typeof process !== 'undefined' && process.env?.VEXA_STRICT_MIN_AUDIO_SEC) || 8);
 
 /** Strict mode: a window decoded below this average log-probability is not trusted. */

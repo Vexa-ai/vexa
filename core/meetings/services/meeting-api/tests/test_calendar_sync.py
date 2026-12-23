@@ -819,8 +819,8 @@ async def test_failed_auto_join_does_not_restorm_through_a_recreated_row():
     """Spawn → the bot fails to join → re-sync the SAME feed → NO second dispatch inside the
     backoff, exactly ONE once it expires.
 
-    The measured shape (staging 2026-08-17, user 13820): meeting 26265's bot failed at 20:06:25,
-    calendar sync recreated the same UID as row 26267 at 20:06:35, and the sweep dispatched again
+    The measured shape (staging 2026-08-17): a meeting's bot failed at 20:06:25,
+    calendar sync recreated the same UID as a new row at 20:06:35, and the sweep dispatched again
     at 20:06:42 — one bot every ~2.5 minutes until the 600s grace closed. The terminal row dropped
     out of sync's UID index, so a sibling was created; the sibling was brand new, so it carried no
     backoff and was due on sight.

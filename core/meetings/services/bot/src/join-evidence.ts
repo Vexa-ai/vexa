@@ -91,7 +91,7 @@ export interface JoinEvidence {
   node?: string;
   /** Where the join-failure screenshot was stored (meeting-api's answer); absent when none was. */
   screenshot_key?: string;
-  /** What the platform itself returned at the refusal (D367), capped; meeting-api redacts it. */
+  /** What the platform itself returned at the refusal, capped; meeting-api redacts it. */
   platform_response?: { call?: string; status?: number; body?: string; page_text?: string;
     refused_at?: 'before_cta' | 'after_cta'; cta?: 'ask_to_join' | 'join_now' | 'switch_here' | 'other' | 'none' };
 }

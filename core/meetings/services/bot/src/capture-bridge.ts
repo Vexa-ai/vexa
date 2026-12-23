@@ -2,11 +2,11 @@
  * Capture bridge (2b) — the browser-resident capture → pipeline pump + the speak and chat-send paths.
  *
  * ╔══════════════════════════════════════════════════════════════════════════════════════╗
- * ║ L4 (O6/VM): live-validated against a real meeting.                                      ║
+ * ║ L4 (VM): live-validated against a real meeting.                                         ║
  * ║ This whole file is BROWSER-RESIDENT glue: it injects page-side capture, bridges PCM     ║
  * ║ frames over the Playwright boundary, and drives the meeting-UI mic for speaking. None   ║
  * ║ of it can be proven by a unit test (no DOM, no MediaRecorder, no PulseAudio in CI) — it ║
- * ║ is code-complete + build-clean, and PROVEN only by the O6 VM run. The offline-provable  ║
+ * ║ is code-complete + build-clean, and PROVEN only by the VM run. The offline-provable     ║
  * ║ engine it pumps into is pipeline.ts (L2/L3).                                            ║
  * ╚══════════════════════════════════════════════════════════════════════════════════════╝
  *
@@ -75,7 +75,7 @@ export function makeRemoteAudioEnergyTap(activity?: RemoteAudioActivityTap) {
  * Build the O-TEL-1 raw-signal tap — the EXACT closure the capture bridge tees each frame into,
  * factored out so it is offline-provable WITHOUT a Playwright page (telemetry.test.ts drives this
  * directly). When `telemetry` is unset the returned tap is a single truthiness check — zero
- * overhead, the proven O6 capture path is byte-for-byte unchanged. captureFrame is fire-and-forget;
+ * overhead, the proven capture path is byte-for-byte unchanged. captureFrame is fire-and-forget;
  * a tap throw is swallowed so it can NEVER reach the pipeline.
  */
 export function makeTelemetryTap(lane: 'gmeet' | 'mixed', telemetry?: TelemetrySink) {
@@ -368,7 +368,7 @@ export function makeTeamsCaptionSink(
 }
 
 /**
- * Captions are OFF by default (founder ruling, 2026-08-11), reversing the earlier default.
+ * Captions are OFF by default (since 2026-08-11), reversing the earlier default.
  *
  * Enabling them meant the bot clicking through the meeting's own UI — changing what the humans in
  * the room see — to obtain a name source. That trade is no longer worth making, because it was
@@ -576,7 +576,7 @@ export interface BrowserSession {
  * as a signed-in user; guest bots launch a fresh persistent context.
  * Always uses getJoinBrowserArgs() (the join lane's canonical flag set) merged with the
  * remote-browser auth args, so the page the JoinDriver receives is configured identically to
- * what @vexa/join expects.  // L4 (O6/VM): live-validated against a real meeting.
+ * what @vexa/join expects.  // L4 (VM): live-validated against a real meeting.
  */
 /** The stored-session platform behind each meeting platform (Jitsi has none). */
 const AUTH_PLATFORM: Partial<Record<Invocation['platform'], AuthPlatform>> = {
@@ -773,7 +773,7 @@ export async function launchBrowser(inv: Invocation, opts: LaunchBrowserOptions 
  * (preferring the shared VexaBrowserUtils module, with production's inline fallback). For the
  * mixed lane (Zoom/Teams) it instead pumps the single mixed stream + active-speaker hints.
  * Returns a stop fn that tears the page-side capture down.
- *   // L4 (O6/VM): live-validated against a real meeting.
+ *   // L4 (VM): live-validated against a real meeting.
  *   Ported from services/vexa-bot/core/src/index.ts:1930, 1947–1957, 1598–1605.
  */
 export async function startCaptureBridge(
@@ -797,7 +797,7 @@ export async function startCaptureBridge(
   // When a TelemetrySink is wired, tee each raw frame to it BEFORE the pipeline consumes it, so a
   // live bug's exact signal is stored as captured-signal.v1 and replays offline (O-TEL-2). The tap
   // is OPTIONAL + zero-overhead when unset (makeTelemetryTap short-circuits to a single truthiness
-  // check), so the proven O6 capture path is byte-for-byte unchanged. captureFrame is fire-and-forget.
+  // check), so the proven capture path is byte-for-byte unchanged. captureFrame is fire-and-forget.
   const tee = makeTelemetryTap(lane, telemetry);
   const observeRemoteAudio = makeRemoteAudioEnergyTap(activity);
 
@@ -1501,7 +1501,7 @@ export async function restartMixedCapture(page: Page): Promise<boolean> {
 }
 
 /**
- * Start the page-side recording tap → recording.v1 chunks → the BotRecordingSink.  // L4 (O6/VM).
+ * Start the page-side recording tap → recording.v1 chunks → the BotRecordingSink.  // L4 (VM).
  *
  * The MediaRecorder loop lives in @vexa/record-chunker (bundled into window.VexaBrowserUtils, like
  * the capture bricks). It records the meeting's combined audio mix, base64-encodes each timeslice,
@@ -1558,7 +1558,7 @@ export async function startRecording(page: Page, inv: Invocation, recording: Bot
 }
 
 /**
- * The SPEAK path — inject TTS audio into the bot's mic.  // L4 (O6/VM): live-validated.
+ * The SPEAK path — inject TTS audio into the bot's mic.  // L4 (VM): live-validated.
  *
  * Production (services/vexa-bot/core/src/index.ts:595, 1039–1059 + services/tts-playback.ts)
  * does this at the OS level, not via a page fake-mic: a PulseAudio chain `tts_sink → virtual_mic`
@@ -1623,7 +1623,7 @@ export function createSpeakController(page: Page, inv: Invocation): SpeakControl
 }
 
 /**
- * The CHAT-SEND path — write a line into the meeting chat (acts.v1 `chat_send`).  // L4 (O6/VM).
+ * The CHAT-SEND path — write a line into the meeting chat (acts.v1 `chat_send`).  // L4 (VM).
  *
  * google_meet sends with TRUSTED input: the page-side prepareGmeetChatSend opens the panel, finds the
  * visible composer and its send button by structure (language-independent, never a hidden field or

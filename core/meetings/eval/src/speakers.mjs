@@ -18,7 +18,7 @@ export const ALL_SPEAKERS = [
   { key: 'B', label: 'Борис',   en: 'Boris',  voice: 'aura-orion-en' },
   { key: 'V', label: 'Вера',    en: 'Vera',   voice: 'aura-luna-en' },
   { key: 'C', label: 'Галина',  en: 'Galina', voice: 'aura-stella-en' },
-  { key: 'D', label: 'Дмитрий', en: 'Dmitry', voice: 'aura-arcas-en' },
+  { key: 'D', label: 'Денис',   en: 'Denis',  voice: 'aura-arcas-en' },
   { key: 'E', label: 'Егор',    en: 'Egor',   voice: 'aura-perseus-en' },
   { key: 'F', label: 'Жанна',   en: 'Zhanna', voice: 'aura-athena-en' },
   { key: 'G', label: 'Зоя',     en: 'Zoya',   voice: 'aura-hera-en' },

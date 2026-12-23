@@ -240,7 +240,7 @@ def test_platform_policy_refusal_is_exogenous_not_the_hosts_doing():
 
 
 def test_a_broken_admission_flow_is_ours_not_the_hosts():
-    """The founder's carve-out: a host who never admitted is ``host_action`` UNLESS the evidence
+    """The one exception: a host who never admitted is ``host_action`` UNLESS the evidence
     shows the admission flow itself broke — then the host never got the chance to decline."""
     assert attribute_join_failure(
         JoinFailureReason.AWAITING_ADMISSION_TIMEOUT, detail="no meeting indicators found after polling",

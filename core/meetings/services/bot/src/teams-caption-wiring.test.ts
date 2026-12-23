@@ -183,7 +183,7 @@ check('a caption still mid-refinement is NOT evidence — its author can still c
 check('isolation: NO caption reached pipeline.recordHint — captions are not naming hints here',
   hints.length === 0, JSON.stringify(hints));
 
-// ── The join-time enable flow (founder ruling: captions are switched ON at join) ──
+// ── The join-time enable flow (captions are switched ON at join) ──
 {
   // A page whose toolbar never yields the More button: bounded retries, then ONE typed
   // captions-enable-failed observation — and no throw, because the join must not care.
