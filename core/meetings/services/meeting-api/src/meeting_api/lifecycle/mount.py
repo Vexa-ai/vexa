@@ -100,9 +100,7 @@ def mount_lifecycle(
     from .machine import IllegalTransition, TransitionSource
     from .provenance import build_service_provenance
     from .receiver import conforms
-    from .webhook import (
-        build_status_change_envelope, build_typed_envelope, minimal_meeting_projection,
-    )
+    from .webhook import build_status_change_envelope, build_typed_envelope
     from ..obs import log_event
     from ..webhooks import clean_meeting_data
 
@@ -266,9 +264,18 @@ def mount_lifecycle(
                     },
                 )
         rec = change.record
+        # Build + record the status_change envelope only on a REAL advance — an idempotent replay
+        # (change.no_op, e.g. the bot's 3x terminal retry) must NOT double-count it. The persist, the
+        # webhook deliver, and the ws publish below are already no_op-gated (they hang off meeting_row,
+        # set only on a real persist), so end-user delivery is exactly-once; this keeps the in-process
+        # envelope log honest too.
+        envelope = None
+        if not change.no_op:
+            envelope = build_status_change_envelope(change)
+            app.state.status_change_webhooks.append(envelope)
         # Persist the FSM advance to the DB meeting row → durable + queryable (GET /meetings reflects
         # it, survives a restart), not only the in-process MeetingStore. Best-effort: a DB hiccup must
-        # never fail the bot's lifecycle callback (the in-process FSM already advanced).
+        # never fail the bot's lifecycle callback (the in-process FSM + webhook already advanced).
         # On an idempotent replay (change.no_op) the FSM did not actually advance — skip the
         # re-persist + re-deliver so a redelivered terminal does not fire a duplicate webhook /
         # publish. We still return 200 (handled below) — the redelivery is acknowledged as a no-op.
@@ -456,19 +463,6 @@ def mount_lifecycle(
                 log_event("meeting_delete_on_end_failed", audience="system", level="warning",
                           span="lifecycle.callback",
                           fields={"meeting_id": meeting_row.get("id"), "error": type(e).__name__})
-        # Build + record the status_change envelope only on a REAL advance — an idempotent replay
-        # (change.no_op, e.g. the bot's 3x terminal retry) must NOT double-count it. The persist, the
-        # webhook deliver, and the ws publish are no_op-gated too (they hang off meeting_row, set only
-        # on a real persist), so end-user delivery is exactly-once and the in-process envelope log is
-        # honest. Built AFTER the persist, so its meeting block names the meeting (id, platform,
-        # native_meeting_id) from the durable row; the FSM record's own fields stay as they are.
-        envelope = None
-        if not change.no_op:
-            meeting_block = minimal_meeting_projection(change)
-            if isinstance(meeting_row, dict):
-                meeting_block = {**_meeting_projection_from_row(meeting_row), **meeting_block}
-            envelope = build_status_change_envelope(change, meeting=meeting_block)
-            app.state.status_change_webhooks.append(envelope)
         # Build the TYPED event the transition maps to (meeting.started on active,
         # meeting.completed with the post-meeting envelope on completion, bot.failed on terminal
         # failure) — additive alongside meeting.status_change, never instead of it. Built AFTER the
@@ -612,7 +606,7 @@ def mount_lifecycle(
         # system target as meeting.status_change, alongside the typed event where there is one, carrying the persisted row's
         # meeting block (id, user_id, platform, native id, status, created_at), so a ledger knows
         # the meeting before it starts. A SEPARATE envelope from the customer's status_change
-        # (whose meeting block keeps the FSM record's `status` and `data`), with the same event_id.
+        # (which keeps the FSM-record block it always had, byte for byte), with the same event_id.
         # Like meeting.started it runs on its own: neither the bot's answer nor the live status
         # below waits on it, and a fault stays inside deliver_pre_active.
         if (

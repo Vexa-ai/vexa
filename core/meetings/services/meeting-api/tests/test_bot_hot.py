@@ -440,14 +440,14 @@ def test_a_report_holds_only_what_the_database_can_store():
 def test_a_receiver_is_never_told_which_variant_a_bot_was():
     from types import SimpleNamespace
 
-    from meeting_api.lifecycle.webhook import minimal_meeting_projection
+    from meeting_api.lifecycle.webhook import _minimal_meeting_projection
     rec = SimpleNamespace(connection_id="c", status=None, completion_reason=None, failure_stage=None,
                           data={"bot_hot": {}, "bot_hot_ran": {"settings": {}}, "transcript_gaps": [], "kept": 1})
-    assert minimal_meeting_projection(SimpleNamespace(record=rec))["data"] == {"kept": 1}
+    assert _minimal_meeting_projection(SimpleNamespace(record=rec))["data"] == {"kept": 1}
     # with the database unreadable, the record's data leaves stripped exactly as a delivered payload is
     every = {k: 1 for k in _INTERNAL_DATA_KEYS}
     rec.data = {**every, "kept": 1}
-    assert minimal_meeting_projection(SimpleNamespace(record=rec))["data"] == {"kept": 1}
+    assert _minimal_meeting_projection(SimpleNamespace(record=rec))["data"] == {"kept": 1}
 
 
 def test_trusted_keys_come_only_from_a_readable_list():
