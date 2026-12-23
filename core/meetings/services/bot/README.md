@@ -28,6 +28,11 @@ composition root (`src/index.ts`).
 | serves | meeting-api (live-view relay) | websockify on `:6080` (noVNC web client + VNC WebSocket), signin only | the browser display, behind a per-session VNC password |
 | consumes | gateway (commands) | redis pub/sub `bot_commands:meeting:{id}` | `acts.v1` commands (e.g. `speak` / `speak_stop`, `chat_send`, `reconfigure` of the transcription language — see [src/README.md](src/README.md#transcription-language)) |
 
+**A backend that is not a page.** `main` takes an optional meeting-backend factory
+([`src/meeting-backend.ts`](src/meeting-backend.ts)): it supplies the join and the per-participant audio,
+and everything after that stays the bot's own. The stock entry passes none. The one that does is an
+operator's own image ([native meeting process](runtime/native-meeting/README.md)).
+
 ### Pre-join reachability gate (#530)
 
 Before any meeting navigation, the orchestrator makes the FIRST `joining` emit **load-bearing**

@@ -49,6 +49,7 @@ import { createSttFaultReporter } from './stt-faults.js';
 import { withNavigationRefusal } from './meeting-navigation.js';
 import { launchBrowser, startCaptureBridge, startRecording, restartMixedCapture, createSpeakController, createChatSender, type BrowserSession } from './capture-bridge.js';
 import { createActDispatch } from './act-dispatch.js';
+import { createBackendPipeline, pagelessControllers, type MeetingBackendFactory } from './meeting-backend.js';
 import { captureFaultLeaveFault, createDeafLaneMonitor, createRemoteAudioActivityTap, deafLaneFault, createSilenceAlonenessSource, resolveAloneSilenceWindowMs } from './aloneness.js';
 import { installSignalHandlers } from './signals.js';
 import { createVoiceNoteJoinDriver, createVoiceNotePipeline, createVoiceNoteSource, voiceNoteIdleMs, voiceNoteMaxActiveMs } from './voice-note.js';
@@ -162,7 +163,12 @@ async function pingRedis(redisUrl: string, timeoutMs = 3000): Promise<boolean> {
   }
 }
 
-export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number> {
+export interface MainOptions {
+  /** Supplied only by a worker entry that brings its own meeting backend (meeting-backend.ts). */
+  backend?: MeetingBackendFactory;
+}
+
+export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOptions = {}): Promise<number> {
   // ── browser-session mode: a bot-account sign-in or check, not a meeting (browser-session.ts) ──
   if (env.VEXA_BROWSER_SESSION) return runBrowserSession(env);
 
@@ -254,7 +260,8 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
   // A call (#1783) is the same: its audio arrives as the room's tracks, not from a page.
   const isCall = inv.platform === 'vexa_call';
   const noBrowser = isVoiceNote || isCall;
-  const recording = inv.recordingEnabled && !noBrowser ? createBotRecordingSink({ inv, log: (m) => console.log(`[bot] ${m}`) }) : undefined;
+  const backend = noBrowser ? undefined : options.backend?.(inv);
+  const recording = inv.recordingEnabled && !noBrowser && !backend ? createBotRecordingSink({ inv, log: (m) => console.log(`[bot] ${m}`) }) : undefined;
   // O-TEL-1: persist the raw captured-signal.v1 stream for offline replay. Off ⇒ the tap is a
   // single undefined-check and the capture path is byte-for-byte unchanged. VEXA_CAPTURE_SIGNAL=1
   // enables it without a control plane (the local hot-loop path).
@@ -386,6 +393,27 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
     join = createCallJoinDriver();
     pipeline = createCallPipeline({ source, engine });
     console.log(`[bot] call: listening in room ${c.room} (cap ${c.maxDurationSec}s)`);
+  } else if (backend) {
+    // ── an injected backend: its own join and capture; the lane, STT, sinks and stop are the bot's. ──
+    botPipeline = createBotPipeline(inv, transcript, {
+      transcribe: deafLane.watch(signalRecorder
+        ? wrapTranscribeWithTap(createTranscribe(inv, languageControl), signalRecorder.path)
+        : createTranscribe(inv, languageControl)),
+      languageControl,
+      config: speakerStreamConfig,
+      channelKey: (channel) => backend.channelKey(channel),
+      onError: (e) => { sttFaults.record(e); console.error(`[bot] pipeline fault: ${String(e)}`); },
+    });
+    join = backend.join;
+    pipeline = createBackendPipeline({
+      backend, engine: botPipeline, activity: remoteAudioActivity, recordFault: (f) => sttFaults.record(f),
+    });
+    acts = teeActs(liveActs, {
+      'in-meeting': createActDispatch(pagelessControllers(backend.name, (r) => liveTranscript.chatSendResult(r))),
+      'transcription-language': languageActs,
+    });
+    console.log(`[bot] meeting backend: ${backend.name}`);
+    if (inv.recordingEnabled) console.error(`[bot] ${backend.name}: recording was asked for, and this backend records nothing`);
   } else try {
     // The signed join module and page capture script this launch runs, verified — or the image's own,
     // with the reason. A launch that names a bundle first asks meeting-api what to run now (hot-confirm.ts):
