@@ -25,7 +25,8 @@
  *
  * Classification is the one gates.mjs uses for npm (injected, so the two cannot drift): Category A
  * passes; Category B needs a `license-exceptions.json` categoryB row with `"ecosystem": "pypi"`;
- * Category X and anything unclassified fail.
+ * Category X fails, but for an exact version in one Dockerfile that an `interimCategoryX` row names;
+ * anything unclassified fails.
  *
  * Usage:
  *   node scripts/check-python-licenses.mjs            list what each install line ships (classification: gate:licenses)
@@ -290,7 +291,14 @@ export function checkPythonLicenses(root = DEFAULT_ROOT, classifyLicense) {
   const index = readJson(root, INDEX_FILE, null);
   if (!index) return { errs: [`${INDEX_FILE} is missing — run \`${REFRESH}\``], flagged: [], total: 0, installs: 0, dockerfiles: 0 };
   const exceptions = (readJson(root, EXCEPTIONS_FILE, {}).categoryB || []).filter((e) => e.ecosystem === "pypi");
+  // An interim row admits one exact version of a Category X package in one Dockerfile, until the
+  // package is replaced. It never covers another version, another image or an npm package.
+  const interim = (readJson(root, EXCEPTIONS_FILE, {}).interimCategoryX || []).filter((e) => e.ecosystem === "pypi");
   const { errs, units, needed } = shippedPython(root, index);
+  const admitted = (key, lic) => {
+    const files = units.filter((u) => u.packages.has(key)).map((u) => u.dockerfile);
+    return files.length > 0 && files.every((f) => interim.some((e) => `${e.package}==${e.version}` === key && e.license === lic && e.dockerfile === f));
+  };
   const byLicense = new Map();
   for (const key of [...needed].sort()) {
     const lic = index.licenses?.[key];
@@ -307,8 +315,11 @@ export function checkPythonLicenses(root = DEFAULT_ROOT, classifyLicense) {
       const unlisted = names.filter((n) => !exceptions.some((e) => n === e.package));
       if (unlisted.length) errs.push(`Cat-B ${lic} needs a license-exceptions.json categoryB row with "ecosystem": "pypi": ${unlisted.join(", ")}`);
       else flagged.push(`${lic} (${names.join(", ")})`);
-    } else if (cat === "X") errs.push(`FORBIDDEN (Cat X) ${lic}: ${keys.join(", ")} — replace this dependency`);
-    else errs.push(`unclassified licence "${lic}": ${keys.join(", ")} — correct the row in ${INDEX_FILE} or classify it in scripts/gates.mjs`);
+    } else if (cat === "X") {
+      const forbidden = keys.filter((k) => !admitted(k, lic));
+      if (forbidden.length) errs.push(`FORBIDDEN (Cat X) ${lic}: ${forbidden.join(", ")} — replace this dependency`);
+      else flagged.push(`${lic} (${names.join(", ")}, interim)`);
+    } else errs.push(`unclassified licence "${lic}": ${keys.join(", ")} — correct the row in ${INDEX_FILE} or classify it in scripts/gates.mjs`);
   }
   return { errs, flagged, total: needed.size, installs: units.length, dockerfiles: new Set(units.map((u) => u.dockerfile)).size };
 }

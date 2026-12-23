@@ -5,7 +5,11 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { lockClosure, markerApplies, parseUvLock, pythonInstalls, spdxFromPyPI, installKey } from "./check-python-licenses.mjs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { checkPythonLicenses, lockClosure, markerApplies, parseUvLock, pythonInstalls, spdxFromPyPI, installKey } from "./check-python-licenses.mjs";
 import { guardTree } from "./test-tree.mjs";
 
 guardTree();
@@ -146,4 +150,27 @@ test("PyPI metadata → SPDX: expression first, then a recognisable licence fiel
   assert.equal(spdxFromPyPI({ license: "Dual License", classifiers: ["License :: OSI Approved :: Apache Software License", "License :: OSI Approved :: BSD License"] }), "Apache-2.0 AND BSD");
   assert.equal(spdxFromPyPI({ license: "", classifiers: ["License :: OSI Approved :: GNU Lesser General Public License v3 (LGPLv3)"] }), "LGPL-3.0-only");
   assert.match(spdxFromPyPI({ license: "", classifiers: [] }), /^UNKNOWN/);
+});
+
+test("an interim Category X row admits one version in one Dockerfile, and nothing else", () => {
+  const LGPL = (lic) => (/^LGPL/.test(lic) ? "X" : "A");
+  const row = { package: "drv", version: "1.0", ecosystem: "pypi", license: "LGPL-3.0-only", dockerfile: "a/Dockerfile" };
+  const run = (rows, files) => {
+    const root = mkdtempSync(join(tmpdir(), "lic-"));
+    try {
+      execFileSync("git", ["init", "-q", root]);
+      for (const f of files) {
+        mkdirSync(join(root, f, ".."), { recursive: true });
+        writeFileSync(join(root, f), "FROM python:3.12\nRUN pip install drv==1.0\n");
+      }
+      writeFileSync(join(root, "python-licenses.json"), JSON.stringify({ licenses: { "drv==1.0": "LGPL-3.0-only" }, installs: { [installKey(null, ["drv==1.0"])]: ["drv==1.0"] } }));
+      writeFileSync(join(root, "license-exceptions.json"), JSON.stringify({ interimCategoryX: rows }));
+      execFileSync("git", ["-C", root, "add", "."]);
+      return checkPythonLicenses(root, LGPL).errs.join("\n");
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  };
+  assert.equal(run([row], ["a/Dockerfile"]), "");
+  assert.match(run([], ["a/Dockerfile"]), /FORBIDDEN/);
+  assert.match(run([{ ...row, version: "1.1" }], ["a/Dockerfile"]), /FORBIDDEN/);
+  assert.match(run([row], ["a/Dockerfile", "b/Dockerfile"]), /FORBIDDEN/);
 });
