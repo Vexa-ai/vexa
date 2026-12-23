@@ -49,7 +49,7 @@
   "broker/tests/test_hook_list.py": "c8e47679fb1cba2887201b3eabe1d63d00eec485f6ff8e00dd9c07006f08c470",
   "broker/tests/test_hooks.py": "5115723e7c8f8a62ecafa0046158baf38dbbb6948394beedb292d90f55119bae",
   "broker/tests/test_identity.py": "0dc64d7fa42a7c2a8e61513fd1b6c99004273e46b61579d0826e4e473bdf10b4",
-  "broker/tests/test_inference_contract.py": "3c5ba717aaf3024106b0b9809129e8bc2978a0e3b61da961d85967328343258d",
+  "broker/tests/test_inference_contract.py": "3394f1aff6451e5296272df8e5faf1163a33409e84639e8dd181ea626515b672",
   "broker/tests/test_internal_gateway.py": "13dc9b1591c30f2dd96d33aa5d9e1c8174cd9a1ad9d3a1fb6ae32c80c9d0d4b6",
   "broker/tests/test_keep_grammar.py": "2cc0342da205b5c405e9c33ace726a1108c0946c1b7fa0ec7a2b33b1b39f1846",
   "broker/tests/test_keep_rows.py": "3d1140571e8dc2213daabb13bbbb4120ec459031068f887c78741af9f07b39f3",

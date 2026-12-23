@@ -49,8 +49,9 @@ under the names its `action` gives; the action counts only when the operator wro
 A chat turn with a `binding` makes no change. It ends with an `activity` that holds the `proposal` and its `proof`; the person
 confirms it with a new chat request whose binding repeats it as `approve`.
 
-A model is chosen by `profile`: the person's one record for the job's role, else their one for `default`. No job, call or answer
-holds a key: `connection` is the id of a record.
+A model is chosen by `profile`: the person's one record for the job's role, else their one for `default`. A web update looks for the
+role `research`, and only when the person has neither that nor a `default` for the first role in the table above. For a task it is the first role of the list
+`profiles` in its `action` that the person has a record for. No job, call or answer holds a key: `connection` is the id of a record.
 
 ## What the code does that a reader may not expect
 

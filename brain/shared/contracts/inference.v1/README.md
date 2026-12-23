@@ -25,7 +25,8 @@ signature is taken once.
   whether this job may use this model now. It sends nothing to a model and spends nothing. Its answer is `ready`.
 - **`created`** is when the person asked for the job. It must be later than their consent to that use and not in the future.
 - **`consent_revision`** is the revision of the connection the person agreed on. Another one now is `changed`.
-- **`job`** has one budget over all its calls. One job has one `web_search`, one `chat` or one first `chat_tools` turn (a
+- **`job`** has one budget over all its calls. It is the record's id; for a task it is an id made from the record's id and its
+  `submission`, so a task sent again counts afresh. One job has one `web_search`, one `chat` or one first `chat_tools` turn (a
   task counts its turns apart), and one turn of each later `round`; for `messages` one `nonce` is used once. A second is
   `duplicate_request`.
 - **`messages` of `chat_tools`** are the first message, then for each round one `tool_use` and its `tool_result` with the same id:

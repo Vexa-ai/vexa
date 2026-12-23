@@ -31,6 +31,7 @@ data:
         {{- end }}
         {{- if .Values.edge.localCerts }}
         local_certs
+        skip_install_trust # the pod runs without root: its own authority is not put into the system's trusted ones
         {{- end }}
         servers {
             protocols h1 h2 # no HTTP/3: no UDP path exists, so nothing advertises one (alt-svc)
