@@ -58,7 +58,8 @@ The typed events are additive: `meeting.status_change` still fires for the same 
 ## Payload
 
 `data.meeting.data` is the meeting's own stored detail: its title, notes, `scheduled_at`, its recordings, and
-the `metadata` you set, which comes back exactly as you sent it. It never carries `webhook_secret`, share-link
+the `metadata` you set, which comes back exactly as you sent it. Beside `metadata`, a top-level key named like a
+credential (such as `…_token`, `…_secret`, `…_password` or `…_api_key`) is left out. The body never carries `webhook_secret`, share-link
 grants, the list of people a transcript is shared with, or a stored browser sign-in.
 
 For a meeting from a connected calendar, `attendees` lists the people the invitation names, **with their email
