@@ -584,7 +584,7 @@ Every row says where it came from, because the sources answer different question
 |---|---|---|
 | `invite` | The calendar invitation's attendee list, from the feed you connected under [Calendar sync](#calendar-sync). Carries `email` and, when the feed supplied one, `response_status`. | Only exists for meetings imported from a calendar. Lists who was **asked** — an invitee who never showed up still appears. |
 | `speaker` | Distinct speaker names heard in the transcript, ordered by first utterance. | Only people who **spoke and were named**. A silent participant is absent; so is a speaker the binder could not name (see [Speaker-attributed transcripts](#speaker-attributed-transcripts)). |
-| `observed` | The participants the bot saw in the meeting, by the display name the platform showed. | On Google Meet and Teams silent people are included; on Zoom and Jitsi only those who were shown speaking. Two people of one name are one row. |
+| `observed` | The participants the bot saw in the meeting, by the display name the platform showed. | Silent people are included; on Zoom only those whose tile was on screen. Two people of one name are one row. |
 
 `404` for a meeting you don't own — not an empty list. `sources` names only the sources that
 actually contributed, so `[]` means none did.

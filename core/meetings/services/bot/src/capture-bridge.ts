@@ -945,8 +945,16 @@ export async function startCaptureBridge(
   // ── Start the page-side capture (VexaBrowserUtils preferred; production inline fallback). ──
   // The body of this callback runs IN THE BROWSER (Playwright serializes it); DOM globals are
   // reached via globalThis (this file type-checks against the Node lib — no DOM types here).
-  await page.evaluate(async ({ isMixed, isPerTrack, isJitsi, isTeams, isZoom, botName, mainAudioGraceMs, mainAudioSilenceMs, mainAudioEnergyRms, csrcInactiveMs }) => {
+  await page.evaluate(async ({ isMixed, isPerTrack, isJitsi, isTeams, isZoom, botName, mainAudioGraceMs, mainAudioSilenceMs, mainAudioEnergyRms, csrcInactiveMs, keepRoster }) => {
     const w = (globalThis as any) as Record<string, any>;
+    // Who is in the room, silent people included, for a deployment that keeps it. Zoom and Jitsi only:
+    // the Google Meet and Teams watchers report their own rosters.
+    const watchRoster = (names: () => string[]) => {
+      if (!keepRoster || w.__vexaRosterTimer) return;
+      const report = () => { try { for (const n of names()) void w.__vexaParticipantSeen?.(n); } catch { /* never breaks capture */ } };
+      w.__vexaRosterTimer = (globalThis as any).setInterval(report, 10_000);
+      report();
+    };
     if (isMixed) {
       // Zoom/Teams/Jitsi ride the WebRTC hook (installRemoteAudioHook, installed pre-nav), which mirrors
       // each remote participant's audio track into w.__vexaCapturedRemoteAudioStreams AND into a hidden
@@ -1139,6 +1147,8 @@ export async function startCaptureBridge(
           },
         });
       }
+      if (isZoom) watchRoster(() => (w.__vexaZoomSpeakers?.getState?.().tiles ?? [])
+        .map((t: { name: string }) => t.name).filter((n: string) => n !== botName));
       return;
       }
       // ── MIXED lane (Teams/Jitsi): one combined stream, pyannote re-separates speakers ──
@@ -1478,6 +1488,7 @@ export async function startCaptureBridge(
               w.__vexaSpeakerHint?.(name, tMs, isEnd),
           });
         }
+        watchRoster(() => w.__vexaJitsiSpeakers?.getRoster?.() ?? []);
         if (w.VexaBrowserUtils?.createJitsiChat && !w.__vexaJitsiChat) {
           w.__vexaJitsiChat = w.VexaBrowserUtils.createJitsiChat({
             log: (m: string) => w.logBot?.('[JitsiChat] ' + m),
@@ -1524,7 +1535,7 @@ export async function startCaptureBridge(
       // How long a PICKED mix may stay wholly silent before the lane abandons it for every track.
       mainAudioSilenceMs: Number(process.env.VEXA_TEAMS_MAIN_AUDIO_SILENCE_MS || 20000),
       mainAudioEnergyRms: Number(process.env.VEXA_TEAMS_MAIN_AUDIO_ENERGY_RMS || 0.006),
-      csrcInactiveMs: CSRC_RESOLVED_INACTIVE_MS }).catch((e) => {
+      csrcInactiveMs: CSRC_RESOLVED_INACTIVE_MS, keepRoster: !!participants }).catch((e) => {
     console.error(`[bot] capture bridge: page-side start failed: ${String(e)}`); // L4: surfaces only on the VM
   });
 

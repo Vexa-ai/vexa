@@ -6,6 +6,7 @@ import { deleteMeetingData, markMeetingDeleted, useMeetingDeletedHere } from "./
 import { ConfirmDialog } from "../ui-kit";
 import { RecordingPlayer, finiteDuration } from "./RecordingPlayer";
 import { ScreenRecording } from "./ScreenRecording";
+import { Attendance } from "./Attendance";
 import { audioDownloadUrl, audioExtension, audioFilename, downloadAudio } from "./audioDownload";
 import { useEffect, useState } from "react";
 import { useLiveMeetings, useLiveMeetingsConnection, refreshMeetings } from "../surfaces/liveMeetings";
@@ -170,6 +171,7 @@ function Controls({ meeting: m, connected, showBot, showDelete }: { meeting: Mee
           {showDelete && <MeetingDeleteButton meetingId={m.id} />}
         </>} />)}
       {tracks.filter(t => t.media_files?.some(f => f.type === "hls")).map(t => <ScreenRecording key={`screen/${t.id}/${retry}`} recordingId={t.id} />)}
+      {!!m.participant_count && <Attendance meetingId={m.id} count={m.participant_count} />}
       {saveError && <div role="alert" className="vx-mc-note" data-tone="danger">{saveError}</div>}
     </>}
     {error && <div role="alert" className="vx-mc-note" data-tone="danger">{error} {finished && <button className="vx-mc-btn" onClick={() => setRetry(n => n + 1)}>Retry</button>}</div>}

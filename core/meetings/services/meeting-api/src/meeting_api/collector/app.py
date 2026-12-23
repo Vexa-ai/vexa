@@ -1410,7 +1410,7 @@ def build_router(
     #               absent by construction; so is a speaker whose platform tile never yielded a name.
     #
     #   `observed` — the participants the bot saw in the meeting (meeting.data['retained_context']).
-    #               Google Meet and Teams include silent people; elsewhere only who was shown speaking.
+    #               Silent people are included.
     #
     # `observed_roster` says whether that third source exists for this meeting. A bot that never got
     # in, or that died before its terminal report, leaves none, and then an EMPTY `participants` means

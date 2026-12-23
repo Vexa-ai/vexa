@@ -100,8 +100,8 @@ deployment that does not set `RETAIN_PARTICIPANTS`.
 - **A participant is a connection, not a person.** A speaker event says the platform lit that tile.
   Several people behind one room microphone are one participant; a consumer that separates voices
   must treat the name as a hint about the connection.
-- **Roster.** Google Meet and Teams report silent participants too. Zoom and Jitsi report whoever
-  was shown speaking.
+- **Roster.** Silent participants are reported too. Zoom shows the bot only the tiles on screen, and a
+  Jitsi deployment that hides its participant list reports whoever was shown speaking.
 - **Identity.** `participant_key` is random per meeting (`ephemeral`): the scanners hand over a
   display name without an id that holds for the whole meeting, so two people of one name share a
   key. No platform id, email, avatar, role, URL or text is carried.
