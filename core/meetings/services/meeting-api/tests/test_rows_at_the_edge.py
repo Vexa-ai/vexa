@@ -177,8 +177,10 @@ CASES = {
 _ACCOUNT, _DOOR = "a saved browser account or its session", "a bot or the runtime calls it; an acknowledgement"
 NO_ROW = {
     ("GET", "/health"): "the service's own state",
+    ("GET", "/metrics"): "the service's own counters",
     ("GET", "/.well-known/mcp-tools.json"): "a fixed manifest",
     ("GET", "/webhooks/deliveries"): "the delivery ledger: event, status and attempt, no payload",
+    ("GET", "/meetings/completion-summary"): "counts of statuses and reasons",
     ("GET", "/transcription/languages"): "the backend's languages",
     ("GET", "/link/events"): "redis stream events",
     ("GET", "/user/calendar/sync"): "the calendar's sync stamp",

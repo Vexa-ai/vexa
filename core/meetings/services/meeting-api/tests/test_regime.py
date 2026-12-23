@@ -97,6 +97,7 @@ def test_a_present_but_empty_regime_counts_as_delegated(client, method, path, bo
 # ── ADR-0048 decision 4: a turn other people read reaches none of the person's meetings ───────
 SHARED_READS = [
     ("GET", "/meetings", None),
+    ("GET", "/meetings/completion-summary", None),
     ("GET", "/meetings/1", None),
     # one meeting's transcript is decided by its workspace (tests/test_shared_transcript_read.py)
     ("GET", "/transcripts/search?q=budget", None),

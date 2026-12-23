@@ -61,6 +61,7 @@ CASES = [
 
     ("GET", "/meetings", "/meetings"),
     ("POST", "/meetings", "/meetings"),
+    ("GET", "/meetings/completion-summary", "/meetings/completion-summary"),
     ("GET", "/meetings/42", "/meetings/{meeting_id}"),
     ("PATCH", "/meetings/42", "/meetings/{meeting_id}"),
     ("DELETE", "/meetings/42", "/meetings/{meeting_id}"),

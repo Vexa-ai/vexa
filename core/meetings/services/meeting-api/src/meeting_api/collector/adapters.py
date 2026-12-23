@@ -26,6 +26,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from . import share_access
+from .cursor import RETRACTED_TTL_SEC, changed_since, iso, retracted_key
 from .ports import ARTIFACT_DELETION_FIELD, RedisBus, TranscriptStore, deletion_stamp
 
 log = logging.getLogger("meeting_api.collector.adapters")
@@ -362,7 +363,7 @@ class SqlAlchemyTranscriptStore:
     # session in scope. The response is byte-identical to the old single-pass build; only the
     # transaction scope changes. (See C2's tx-scope gate, which enforces this shape for good.)
 
-    async def _transcript_pg_part(self, db, meeting) -> "tuple[dict, dict, list]":
+    async def _transcript_pg_part(self, db, meeting, since=None) -> "tuple[dict, dict, list]":
         """DB-ONLY half: SELECT the persisted ``transcriptions`` for this row and SNAPSHOT every
         meeting-row field the response needs into plain values — all while the session is live.
         Returns ``(snap, seg_by_id, order)``. Nothing here awaits a non-DB backend, so the caller's
@@ -375,11 +376,14 @@ class SqlAlchemyTranscriptStore:
 
         from .models import Transcription
 
-        seg_rows = (
-            await db.execute(
-                select(Transcription).where(Transcription.meeting_id == meeting.id)
-            )
-        ).scalars().all()
+        seg_stmt = select(Transcription).where(Transcription.meeting_id == meeting.id)
+        if since is not None:
+            # The upsert sets created_at again on every flush, so it is the row's last change
+            # (naive UTC). A row without one is always sent.
+            seg_stmt = seg_stmt.where(
+                Transcription.created_at.is_(None)
+                | (Transcription.created_at >= since.astimezone(timezone.utc).replace(tzinfo=None)))
+        seg_rows = (await db.execute(seg_stmt)).scalars().all()
         data = meeting.data if isinstance(meeting.data, dict) else {}
         # Postgres-persisted segments (the background db-writer flush path).
         seg_by_id: dict = {}
@@ -404,7 +408,7 @@ class SqlAlchemyTranscriptStore:
         return snap, seg_by_id, order
 
     async def _merge_live_segments(
-        self, pg: "tuple[dict, dict, list]", *, viewer_is_owner: bool,
+        self, pg: "tuple[dict, dict, list]", *, viewer_is_owner: bool, since=None,
     ) -> dict:
         """POST-SESSION half: merge the LIVE Redis in-flight hash, sort, derive absolute times, and
         assemble the api.v1 ``TranscriptionResponse`` dict. NO database session is open here — this
@@ -436,6 +440,8 @@ class SqlAlchemyTranscriptStore:
                         seg = json.loads(v.decode() if isinstance(v, (bytes, bytearray)) else v)
                     except Exception:
                         continue
+                    if not changed_since(seg.get("updated_at"), since):
+                        continue
                     s = _segment_to_api(seg)
                     sid = s.get("segment_id") or f"rh-{len(order)}"
                     if sid not in seg_by_id:
@@ -462,7 +468,7 @@ class SqlAlchemyTranscriptStore:
             "segments": segments,
         }
 
-    async def get_transcript(self, user_id, platform, native_meeting_id) -> Optional[dict]:
+    async def get_transcript(self, user_id, platform, native_meeting_id, since=None) -> Optional[dict]:
         from sqlalchemy import select  # lazy: SQLAlchemy not needed for the in-memory fakes
 
         from .models import Meeting  # local re-export of the admin-api models
@@ -484,13 +490,14 @@ class SqlAlchemyTranscriptStore:
             deletion_state = data.get("artifact_deletion") or {}
             if deletion_state and deletion_state.get("state", "completed") == "completed":
                 return None
-            pg = await self._transcript_pg_part(db, meeting)
+            pg = await self._transcript_pg_part(db, meeting, since)
         # Session closed (transaction ended, connection returned to pool) BEFORE the Redis merge (#508).
         # The SELECT above constrains ``Meeting.user_id == user_id``, so a row reached through this
         # path is by construction the caller's own — the native-keyed read has no share branch.
-        return await self._merge_live_segments(pg, viewer_is_owner=True)
+        return await self._merge_live_segments(pg, viewer_is_owner=True, since=since)
 
-    async def get_transcript_by_id(self, user_id, meeting_id, member_workspaces=None) -> Optional[dict]:
+    async def get_transcript_by_id(self, user_id, meeting_id, member_workspaces=None,
+                                   since=None) -> Optional[dict]:
         """Exact-row transcript for ``meeting.id == meeting_id``, authorized by the SAME three-way rule as
         authorize_subscribe: (a) owner, (b) member of the bound workspace, (c) redeemed a transcript-share
         link (``data.transcript_viewers``). Any other caller → ``None`` (→ 404), so it can never leak an
@@ -515,11 +522,20 @@ class SqlAlchemyTranscriptStore:
             access = share_access.access_of(meeting.user_id, data, user_id, member_workspaces)
             if access is None:
                 return None
-            pg = await self._transcript_pg_part(db, meeting)
+            pg = await self._transcript_pg_part(db, meeting, since)
         # Session closed (transaction ended, connection returned to pool) BEFORE the Redis merge (#508).
         # The response projection reuses the label above — the SAME decision that authorized this
         # read decides which tier of the blob it may carry, so the two can never disagree.
-        return await self._merge_live_segments(pg, viewer_is_owner=access == share_access.OWNER)
+        return await self._merge_live_segments(pg, viewer_is_owner=access == share_access.OWNER,
+                                               since=since)
+
+    async def retracted_segments(self, meeting_id) -> "dict[str, str]":
+        """The segments withdrawn lately and when: a deleted segment has no row to report it."""
+        if self._redis is None:
+            return {}
+        raw = await self._redis.hgetall(retracted_key(meeting_id))
+        text = lambda v: v.decode() if isinstance(v, (bytes, bytearray)) else str(v)  # noqa: E731
+        return {text(k): text(v) for k, v in (raw or {}).items()}
 
     async def listen_calls(self, user_id, *, member_workspaces=None, held_ids=(),
                            statuses=()) -> "list[dict]":
@@ -607,7 +623,7 @@ class SqlAlchemyTranscriptStore:
 
     async def list_meetings(self, user_id, *, status=None, platform=None, limit=None, offset=None,
                             member_workspaces=None, list_view=False, meeting_id=None, slim=False,
-                            metadata_filter=None, live=False):
+                            metadata_filter=None, live=False, updated_after=None):
         from sqlalchemy import (Boolean, Integer, String, any_, bindparam, cast, func, literal,
                                 literal_column, select)
         from sqlalchemy.dialects.postgresql import ARRAY, JSONB
@@ -615,7 +631,7 @@ class SqlAlchemyTranscriptStore:
         from .models import Meeting
         from ..runtime_fault import Budget
         from ..sessions import stale_requested
-        from .projection import DEFAULT_LIST_LIMIT, LIST_PIN_STATUSES, project_list_data
+        from .projection import DEFAULT_LIST_LIMIT, LIST_PIN_STATUSES, has_capture, project_list_data
 
         async with self._session_factory() as db:
             # ACCESS = owner OR transcript-share viewer OR member of the bound workspace. Shared meetings
@@ -695,6 +711,8 @@ class SqlAlchemyTranscriptStore:
                     s = s.where(Meeting.id == meeting_id)
                 if platform:
                     s = s.where(Meeting.platform == platform)
+                if updated_after is not None:
+                    s = s.where(Meeting.updated_at > updated_after.replace(tzinfo=None))
                 if metadata_filter:
                     # JSONB containment on the whole `data` blob (`data @> '{"metadata": {...}}'`), the
                     # shape ix_meeting_data_gin indexes — filtered in SQL, not on a fetched page.
@@ -796,6 +814,7 @@ class SqlAlchemyTranscriptStore:
                     # (hoisted the same way as `_meeting_projection_from_row` in app.py).
                     "completion_reason": (m.data or {}).get("completion_reason") if isinstance(m.data, dict) else None,
                     "failure_stage": (m.data or {}).get("failure_stage") if isinstance(m.data, dict) else None,
+                    "has_capture": has_capture(m.data),
                     "shared": not is_owner,   # surfaced via a share/membership, not owned by the caller
                     "created_at": _iso_utc(m.created_at),
                     "updated_at": _iso_utc(m.updated_at),
@@ -820,6 +839,26 @@ class SqlAlchemyTranscriptStore:
 
             result = [_row(m) for m in rows]
             return (result, has_more) if list_view else result
+
+    async def completion_summary(self, user_id, *, since, until, platform=None) -> dict:
+        """How the caller's OWN meetings of a window ended, counted in one GROUP BY. A meeting shared
+        with the caller is another account's run and is not in it. The reason is read out of ``data``
+        row by row, so the window is what bounds the work (ix_meeting_user_created_at)."""
+        from sqlalchemy import String, func, literal_column, select
+
+        from .models import Meeting
+        from .projection import completion_counts
+
+        reason = Meeting.data.op("->>", return_type=String)(literal_column("'completion_reason'"))
+        stmt = select(Meeting.status, reason, func.count()).where(
+            _owned(Meeting, user_id),
+            Meeting.created_at >= since.replace(tzinfo=None),
+            Meeting.created_at < until.replace(tzinfo=None),
+        ).group_by(Meeting.status, reason)
+        if platform:
+            stmt = stmt.where(Meeting.platform == platform)
+        async with self._session_factory() as db:
+            return completion_counts((await db.execute(stmt)).all())
 
     async def authorize_subscribe(self, user_id, platform, native_meeting_id, member_workspaces=None) -> Optional[int]:
         """Authorize a live-transcript subscribe → the meeting ROW id, or None. TWO branches:
@@ -1152,6 +1191,16 @@ class SqlAlchemyTranscriptStore:
         async with self._session_factory() as db:
             await db.execute(stmt, {"mid": int(meeting_id), "sids": ids})
             await db.commit()
+        # Leg 3: remember the ids for readers of ``?since=``, only once both deletes are done, so no
+        # reader drops a segment that a full read still returns.
+        if self._redis is not None:
+            try:
+                async with self._redis.pipeline(transaction=True) as pipe:
+                    pipe.hset(retracted_key(meeting_id), mapping={i: iso(_now()) for i in ids})
+                    pipe.expire(retracted_key(meeting_id), RETRACTED_TTL_SEC)
+                    await pipe.execute()
+            except Exception as e:  # noqa: BLE001 — the segments are gone either way
+                log.warning("withdrawn segments of meeting %s not remembered: %s", meeting_id, e)
 
     async def upsert_segments(self, meeting_id, segments) -> None:
         """The db-writer's durable sink — UPSERT a batch of flushed segments into ``transcriptions``

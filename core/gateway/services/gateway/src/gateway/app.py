@@ -1043,6 +1043,11 @@ def create_app(
     async def import_meeting_bundle(request: Request):
         return await _forward_meeting_bundle(request)
 
+    # Counts of how the caller's meetings ended. A literal segment, so it is declared before the row id.
+    @app.get("/meetings/completion-summary")
+    async def meetings_completion_summary(request: Request):
+        return await _forward_meeting(request)
+
     # Single meeting — forwards to meeting-api's GET /meetings/{id} (the meeting-detail page reads it).
     @app.get("/meetings/{meeting_id}")
     async def meeting(meeting_id: int, request: Request):
