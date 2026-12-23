@@ -1,7 +1,8 @@
 # join/src/zoom — Zoom **web client** join flow
 
 Enter a Zoom meeting via the **web client only** (`buildZoomWebClientUrl` → join). No
-native Zoom SDK (proprietary, Cat-X under P17 — deliberately not promoted). `join.ts`,
+native Zoom SDK (proprietary, Cat-X under P17 — deliberately not promoted). `join.ts`, `hosts.ts`
+(the domains that are Zoom's own: `zoom.us`, `zoom-x.de` and their subdomains),
 `prejoin-state.ts` (what the page shows before the name field), `admission.ts`, `leave.ts` (popup dismissal), `removal.ts`, `incoming-video.ts`, `selectors.ts`. Imports host
 symbols from `../_host`, `playwright`, and Node builtins only.
 

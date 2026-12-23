@@ -9,6 +9,7 @@ import {
   zoomPreviewVideoSelector,
   zoomPermissionDismissSelector,
 } from "./selectors";
+import { isZoomHost } from './hosts';
 import { checkUiLocale } from '../shared/ui-locale';
 import { readZoomPreJoinSnapshot, classifyZoomPreJoin, describeZoomPreJoin } from './prejoin-state';
 import { redactMeetingUrl, redactUrlsIn, rethrowRedacted } from '../shared/url-redaction';
@@ -40,7 +41,7 @@ import { redactMeetingUrl, redactUrlsIn, rethrowRedacted } from '../shared/url-r
  *       them means the bot sometimes joins, but the user can never
  *       VNC in and assist when it doesn't.
  *
- * Strategy: ONLY rewrite when the host is canonical zoom.us / *.zoom.us
+ * Strategy: ONLY rewrite when the host is one of Zoom's own (hosts.ts)
  * AND the path matches /j/<digits>. Anything else returns as-is and the
  * bot navigates the original URL — letting a human VNC in to click through
  * whatever extra page the portal renders. Once past the portal, the bot's
@@ -59,15 +60,10 @@ export function buildZoomWebClientUrl(meetingUrl: string): string {
     // contain "/wc/" must not send the bot to the original link.
     if (url.pathname.includes('/wc/')) return meetingUrl;
 
-    // Detect canonical Zoom: hostname is zoom.us or *.zoom.us
-    // (NOT zoom-lfx.platform.linuxfoundation.org, which would slip past
-    // a substring check).
-    const isCanonicalZoomHost =
-      url.hostname === 'zoom.us' || url.hostname.endsWith('.zoom.us');
-
-    // For canonical zoom.us URLs we rewrite to the web-client URL — gives
-    // a faster, more reliable join (no portal, no redirects).
-    if (isCanonicalZoomHost) {
+    // For Zoom's own hosts (hosts.ts: exact or a subdomain, NOT
+    // zoom-lfx.platform.linuxfoundation.org) we rewrite to the web-client
+    // URL — gives a faster, more reliable join (no portal, no redirects).
+    if (isZoomHost(url.hostname)) {
       // /j/<id> is the invite link, /w/<id> the webinar link, /s/<id> the host's start link. All
       // three name the same kind of meeting id (9-11 digits), and it is read only from the start of
       // the path. The bot always joins as a participant: the result is the web client's join page,

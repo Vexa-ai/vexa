@@ -7,6 +7,7 @@
  */
 
 import { buildZoomWebClientUrl } from './join';
+import { resolvePlatform } from '../index';
 
 let passed = 0;
 let failed = 0;
@@ -190,8 +191,20 @@ for (const [name, link] of [
   expectThrows(name, () => buildZoomWebClientUrl(link), 'Cannot extract meeting ID');
 }
 
+console.log('\n=== buildZoomWebClientUrl — Zoom X links, and hosts that only look like Zoom ===');
+// Zoom X (zoom-x.de) serves the same meetings under its own domain: the id joins on app.zoom.us.
+for (const host of ['zoom-x.de', 'eu02web.zoom-x.de', 'EU02WEB.ZOOM-X.DE']) {
+  expectUrl(`${host} /j/ goes to the web client`, `https://${host}/j/${ID}?pwd=TESTPASS`, `${JOIN}?pwd=TESTPASS`);
+}
+expectThrows('zoom-x.de without a meeting id', () => buildZoomWebClientUrl('https://eu02web.zoom-x.de/j/example'), 'Cannot extract meeting ID');
+expect('zoom-x.de resolves to the zoom platform', resolvePlatform(`https://eu02web.zoom-x.de/j/${ID}`), 'zoom');
+for (const host of ['notzoom-x.de', 'zoom-x.de.evil.example', 'eu02web.zoom-x.evil.example']) {
+  expectThrows(`${host} names no platform`, () => resolvePlatform(`https://${host}/j/${ID}`), 'Cannot infer platform');
+}
+
 // Not a Zoom host: never rewritten to the web client, handled like any other non-Zoom link.
-for (const host of ['zoom.us.evil.example', 'evilzoom.us', 'evil-zoom.us', 'zoom.us@evil.example', 'evil.example/zoom.us']) {
+for (const host of ['zoom.us.evil.example', 'evilzoom.us', 'evil-zoom.us', 'zoom.us@evil.example', 'evil.example/zoom.us',
+  'notzoom-x.de', 'zoom-x.de.evil.example', 'zoom-x.de@evil.example', 'evil.example/zoom-x.de']) {
   for (const form of ['j', 's', 'w']) {
     const link = `https://${host}/${form}/${ID}?pwd=TESTPASS`;
     expectUrl(`look-alike ${host} /${form}/ is not read as Zoom`, link, link);
