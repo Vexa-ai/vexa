@@ -1270,7 +1270,7 @@ def test_idempotent_terminal_replay_does_not_double_reap():
 # ── #807: the FULL user-stop chain for a bot that never reached the meeting ──────────────────────
 # The unit rows above seed a pre-active status DIRECTLY, so they always passed — the defect lived in
 # the hop they skip. Going through DELETE /bots is what exposed it: the stop wrote `stopping` over
-# `awaiting_admission`, `_WAS_ACTIVE_STATUSES` then read that as "the bot was live", and the meeting
+# `awaiting_admission`, `WAS_ACTIVE_STATUSES` then read that as "the bot was live", and the meeting
 # was persisted `completed` with zero transcript — over an `awaiting_admission → completed` edge
 # LEGAL_TRANSITIONS does not contain. In prod this was 49% of all zero-segment `completed` meetings.
 

@@ -346,13 +346,13 @@ async def test_f3_a_lost_race_records_stopped_not_the_fault_it_hit():
 
 def test_f3_dominance_is_one_rule_used_by_every_writer():
     """The unit behind it: no writer gets to have its own opinion."""
-    from vexa_meeting_api.bots.lifecycle.reconcile import _pre_active_completion_reason
+    from vexa_meeting_api.bots.lifecycle.reconcile.stage import pre_active_completion_reason
 
     assert dominant_completion_reason("join_failure", stop_requested=True) == "stopped"
     assert dominant_completion_reason("join_failure", stop_requested=False) == "join_failure"
     assert dominant_completion_reason(None, stop_requested=True) == "stopped"
     for status in ("requested", "joining", "awaiting_admission", None):
-        assert _pre_active_completion_reason(status, True) == "stopped"
+        assert pre_active_completion_reason(status, True) == "stopped"
 
 
 async def test_f3_fail_meeting_cannot_write_a_fault_over_a_stop():

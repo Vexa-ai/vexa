@@ -37,7 +37,7 @@ from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeeting
 from vexa_meeting_api.schedule.calendar_sync.service import parse_ics, sync_user
 from vexa_meeting_api.meeting.record.projection import project_list_data, project_response_data
 from vexa_meeting_api.bots.lifecycle.meet_respawn import decision as meet_respawn
-from vexa_meeting_api.bots.lifecycle.reconcile import _workload_evidence
+from vexa_meeting_api.bots.lifecycle.reconcile.workload_probe import workload_evidence
 from vexa_meeting_api.bots.lifecycle.stop.router import InMemoryCommandPublisher
 from vexa_meeting_api.bots.lifecycle.system_status import announce_failures
 from vexa_meeting_api.events.webhooks.delivery import clean_meeting_data
@@ -265,14 +265,14 @@ async def test_the_teardown_and_probe_errors_hold_no_body(runtime):
 
 async def test_each_line_about_a_failed_teardown_or_write_is_written_and_clean(runtime, capsys, monkeypatch):
     """The stop's, the sweep's, and the spawn's two after its row could not be written."""
-    from vexa_meeting_api.bots.lifecycle import reconcile
+    from vexa_meeting_api.bots.lifecycle.reconcile import workload_probe
     from vexa_meeting_api.bots.lifecycle.stop import router as stop_router
 
     err = SpawnFailed(kind=rf.RUNTIME_ERROR, reference="mtg-1-abc", status=500, text_length=len(MARK))
     stop_router._log_stop_teardown_failed(1, "mtg-1-abc", err)
-    reconcile._log_orphan_kill_failed(1, "mtg-1-abc", err)
+    workload_probe.log_orphan_kill_failed(1, "mtg-1-abc", err)
     stop_router._log_stop_teardown_failed(1, "mtg-1-abc", RuntimeError(f"{MARK} {REDIS_URL}"))
-    reconcile._log_orphan_kill_failed(1, "mtg-1-abc", RuntimeError(f"{MARK} {REDIS_URL}"), unconfirmed=True)
+    workload_probe.log_orphan_kill_failed(1, "mtg-1-abc", RuntimeError(f"{MARK} {REDIS_URL}"), unconfirmed=True)
 
     class Broken(InMemoryMeetingRepo):
         written = 0
@@ -412,9 +412,9 @@ def test_a_cause_is_recognised_at_the_start_of_the_answer_only(status, body, kin
 
 
 def test_workload_evidence_takes_only_the_runtimes_enum_values():
-    assert _workload_evidence("w", {"state": "stopped", "exitCode": 137, "stopReason": "oom"}) == (
+    assert workload_evidence("w", {"state": "stopped", "exitCode": 137, "stopReason": "oom"}) == (
         "workload w state=stopped exitCode=137 stopReason=oom")
-    assert _workload_evidence("w", {"state": MARK, "exitCode": MARK, "stopReason": MARK}) == (
+    assert workload_evidence("w", {"state": MARK, "exitCode": MARK, "stopReason": MARK}) == (
         "workload w state=unknown")
 
 

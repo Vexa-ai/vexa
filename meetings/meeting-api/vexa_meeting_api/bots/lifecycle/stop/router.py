@@ -519,7 +519,7 @@ async def _mark_stop_requested(repo, row: dict, system_webhook_sink=None) -> dic
 
     `stopping` is written ONLY over a status where the bot actually reached the meeting. It means
     "a live bot is being asked to leave", and the whole terminal chain reads it that way:
-    `reconcile._WAS_ACTIVE_STATUSES` completes it, and `machine._PERSISTED_STATUS_TO_BOTSTATUS`
+    `reconcile.stage.WAS_ACTIVE_STATUSES` completes it, and `machine._PERSISTED_STATUS_TO_BOTSTATUS`
     rehydrates it as ACTIVE. Writing it over a PRE-ACTIVE status (a bot still in the waiting room)
     destroyed the only record of the stage the bot died in, and every downstream reader then
     concluded the bot had been live — so a bot that was never admitted was persisted as
