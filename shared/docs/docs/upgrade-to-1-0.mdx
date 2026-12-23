@@ -64,7 +64,7 @@ Do you use one of them every day? Stay on your version until you have a replacem
 
 ## What you must do
 
-These nine changes close doors that stood open or make a hidden fault visible. A service that is not set up right stops at the start, and its last lines name every setting to correct.
+These eight changes close doors that stood open or make a hidden fault visible. A service that is not set up right stops at the start, and its last lines name every setting to correct.
 
 ### 1. Transcription does not start without a key
 
@@ -112,24 +112,19 @@ These nine changes close doors that stood open or make a hidden fault visible. A
 
 - **To go back:** set `VEXA_DESKTOP_HOST=0.0.0.0`, or start the earlier version.
 
-### 5. A mistake in a setting stops the start, and the message names it
+### 5. A mistake in a setting of the transcription service stops its start
 
-- **Who notices:** you, if a setting holds something that cannot be read, such as `BEAM_SIZE=five` or
-  `STOP_RECONCILE_MAX_S=2m`. Until now the default was used, with a warning at most. An empty setting still means the default.
-  The message names all of them at once: `meeting-api is misconfigured and refuses to boot — DB_POOL_SIZE must be a whole number, not 'ten'`.
-- **Before you upgrade:** look for warnings in the services you run now, and correct what they name.
-
-  ```bash
-  docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml logs | grep -iE 'invalid|not a (number|valid)'
-  ```
-
-  If a service stops after the upgrade, its last lines name the setting:
+- **Who notices:** you, if you run the bundled transcription service and a setting holds something that cannot be read, such as
+  `BEAM_SIZE=five`. Until now the default was used. An empty setting still means the default. The message names all of them at once,
+  such as `BEAM_SIZE must be a whole number, not 'five'`.
+- **Before you upgrade:** look through the settings in `deploy/transcription/.env`. If the service stops after the upgrade, its last lines
+  name the setting:
 
   ```bash
-  docker compose -p vexa-v012 -f meetings/shared/deploy/compose/docker-compose.yml logs --tail 20 meeting-api
+  (cd meetings/transcription/deploy && docker compose logs --tail 20)
   ```
 
-- **To go back:** correct or empty the setting. The earlier images accept the corrected value too.
+- **To go back:** correct or empty the setting. The earlier image accepts the corrected value too.
 
 ### 6. One key for each purpose
 
@@ -168,21 +163,7 @@ These nine changes close doors that stood open or make a hidden fault visible. A
 
 - **To go back:** start the earlier images, or remove the two fields from your request.
 
-### 8. A segment that failed through our own fault is tried again
-
-- **Who notices:** nobody has to act. A piece of a transcript that the server could not store because of its own error used to be
-  dropped. It now waits and is tried again, so text may arrive late instead of never. A piece with a bad signature or form is
-  still refused.
-- **Before you upgrade:** nothing to set. Give Redis some spare memory if it runs near its limit.
-
-  ```bash
-  docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml exec redis redis-cli info memory | grep used_memory_human
-  ```
-
-  If your Redis has a password, add it to the command.
-- **To go back:** start the earlier images. Pieces still waiting may then be dropped.
-
-### 9. A command the bot cannot do answers "not supported"
+### 8. A command the bot cannot do answers "not supported"
 
 - **Who notices:** you, if you send a bot, through its command channel, `chat_read`, `screen_show`, `screen_stop`, `avatar_set` or
   `avatar_reset`. They were accepted and nothing happened. Now the bot answers on its own
