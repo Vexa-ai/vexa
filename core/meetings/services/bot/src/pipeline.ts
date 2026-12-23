@@ -4,7 +4,7 @@
  *
  * The bot rewires NOTHING about transcription topology: the per-channel lane (turn gating,
  * LocalAgreement confirmation, glow→channel naming) lives in @vexa/gmeet-pipeline, the mixed
- * lane (pyannote cut + hints naming, no diarizer) in @vexa/mixed-pipeline, and the stt.v1
+ * lane (pyannote cut + hints naming, no diarizer) in @vexa/mixed-pipeline, and the transcription.v1
  * round-trip in @vexa/transcribe-whisper. This adapter only:
  *   1. picks the lane on inv.platform (google_meet → native per-channel; teams → CSRC virtual
  *      channels over the shared GMeet window; zoom/jitsi → legacy mixed segmentation),
@@ -51,7 +51,7 @@ import {
   type SttCall,
 } from './transcription-language.js';
 
-/** stt.v1 round-trip — real adapter = TranscriptionClient.transcribe; L2/L3 = a mock. The lane
+/** transcription.v1 round-trip — real adapter = TranscriptionClient.transcribe; L2/L3 = a mock. The lane
  *  supplies only audio + prompt; the closure carries the live transcription-language setting. */
 export type Transcribe = (pcm: Float32Array, prompt?: string, hint?: { language?: string }) => Promise<TranscriptionResult>;
 

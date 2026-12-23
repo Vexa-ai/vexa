@@ -2,7 +2,7 @@
  * L3 — pipeline adapter (capture → lane → stt → transcript.v1). OFFLINE, NO browser/whisper/redis.
  *
  * Drives the REAL @vexa/gmeet-pipeline lane through the bot's `createBotPipeline` with a MOCK
- * transcribe (stt.v1) and a capturing bot-port TranscriptSink, and asserts:
+ * transcribe (transcription.v1) and a capturing bot-port TranscriptSink, and asserts:
  *   • feeding synthetic per-channel PCM frames drives the stt port (lane→transcribe wired);
  *   • the lane's segment/draft output is RECONCILED onto the bot's TranscriptSink.publish;
  *   • each published segment is a transcript.v1-VALID TranscriptSegment (ajv against the published

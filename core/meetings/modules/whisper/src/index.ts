@@ -1,5 +1,5 @@
 /**
- * @vexa/transcribe-whisper — the shared stt.v1 egress.
+ * @vexa/transcribe-whisper — the shared transcription.v1 egress.
  *
  * One concern: take a PCM window → call the hosted Whisper service → return
  * verbose segments, with the low-confidence/hallucination STT filter applied at

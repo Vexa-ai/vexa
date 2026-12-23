@@ -11,7 +11,7 @@ never another brick's internals (`gate:isolation`, P2). Services import bricks.
 |---|---|
 | [capture-codec](capture-codec/) | the shared capture wire codec: binary audio frame + JSON events (pure) |
 | [buffer](buffer/) | LocalAgreement-N confirmation core (pure) |
-| [whisper](whisper/) | `stt.v1` egress: PCM window → Whisper segments |
+| [whisper](whisper/) | `transcription.v1` egress: PCM window → Whisper segments |
 | [no-image-backend](no-image-backend/) | stands in for `sharp` so the mixed lane's transformers loads without libvips (LGPL) |
 
 **Joining**

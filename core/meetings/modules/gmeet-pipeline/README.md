@@ -11,7 +11,7 @@ Contrast [`mixed-pipeline`](../) (one mixed stream, names from hints).
 
 Each `(channel, turn)` is its own stream over the pipeline-local `SpeakerStreamManager`
 ([`buffer`](../buffer/) contains its parity-locked shared successor; [`whisper`](../whisper/)
-supplies stt.v1),
+supplies transcription.v1),
 emitting **sealed `transcript.v1`** segments to a `TranscriptSink`. The host wraps
 those into the bus envelopes.
 

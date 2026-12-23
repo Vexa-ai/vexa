@@ -1,0 +1,6 @@
+{
+  "status": 400,
+  "body": {
+    "message": "This model does not support verbose_json"
+  }
+}

@@ -14,7 +14,7 @@ meeting-api + collector + gateway, here as a single deployable "modular monolith
 | consumes | browser extension | ingest `WS :9099` (`capture.v1` frames, codec-discriminated) | audio frames (ch999 mix / ch1000 mic / per-channel gmeet) + active-speaker event hints |
 | consumes | browser extension | `POST /extension/sessions`, `POST /extension/sessions/end`, `POST /telemetry` | session mint / finalize-now (Stop contract) / diagnostics ring buffer |
 | consumes | extension | ingest WS (`recording.v1` chunks, same socket, `REC1`-magic discriminated) | recording chunks → `RecordingSink` |
-| calls | `@vexa/transcribe-whisper` | `TranscriptionClient` over `TRANSCRIPTION_SERVICE_URL` | PCM → `stt.v1` segments |
+| calls | `@vexa/transcribe-whisper` | `TranscriptionClient` over `TRANSCRIPTION_SERVICE_URL` | PCM → `transcription.v1` segments |
 | produces | transcript readers / live UI | gateway `GET /transcripts/{p}/{n}`, `WS /ws` | `transcript.v1`-shaped confirmed/pending segments + `health` frames |
 | produces | recording readers | gateway `GET /recordings/{p}/{n}` (+ `/player`), `GET /bots`, `GET /health` | assembled `recording.v1` master, meeting list, liveness |
 
@@ -22,8 +22,9 @@ meeting-api + collector + gateway, here as a single deployable "modular monolith
 
 **Owns:** none — the gateway shapes are local HTTP, not a sealed `*.v1` it defines.
 **Consumes:** [`core/meetings/contracts/transcript.v1`](../../contracts/transcript.v1) (the transcript
-envelope it emits over `/ws` + `/transcripts`); `capture.v1` / `recording.v1` / `stt.v1` are owned by
-the `@vexa/capture-codec`, `@vexa/recording`, and `@vexa/transcribe-whisper` packages it composes, not
+envelope it emits over `/ws` + `/transcripts`) and, through `@vexa/transcribe-whisper`,
+[`transcription.v1`](../../contracts/transcription.v1); `capture.v1` / `recording.v1` are owned by
+the `@vexa/capture-codec` and `@vexa/recording` packages it composes, not
 by the meetings `contracts/` registry. Access is mediated through one `canAccess` seam (`access.ts`,
 P20 / ADR-0012; default `ownerOnly` = allow-all on single-user localhost).
 

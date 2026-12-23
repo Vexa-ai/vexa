@@ -771,6 +771,18 @@
    ]
   },
   {
+   "unique-id": "transcription.v1",
+   "node-type": "contract",
+   "name": "transcription.v1",
+   "description": "transcription.v1 \u2014 sealed: the part of the OpenAI audio API (POST /v1/audio/transcriptions) a meeting bot uses, the request parts it sends and the answer and error fields it reads; the whisper module and the transcription service are both tested against its goldens (meetings)",
+   "metadata": [
+    {
+     "path": "core/meetings/contracts/transcription.v1",
+     "domain": "meetings"
+    }
+   ]
+  },
+  {
    "unique-id": "transcription-language.v1",
    "node-type": "contract",
    "name": "transcription-language.v1",
@@ -2942,6 +2954,7 @@
       "lifecycle.v1",
       "service-authority.v1",
       "session-profile.v1",
+      "transcription.v1",
       "transcription-language.v1",
       "transcript.v1",
       "webhook.v1",
@@ -3398,7 +3411,7 @@
      }
     }
    },
-   "description": "audio -> first-party STT via TRANSCRIPTION_SERVICE_URL",
+   "description": "audio -> first-party STT via TRANSCRIPTION_SERVICE_URL (transcription.v1)",
    "protocol": "HTTPS",
    "metadata": [
     {

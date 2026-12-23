@@ -26,7 +26,7 @@ import type { TranscriptionResult } from '@vexa/transcribe-whisper';
 import type { TranscriptSegment, TranscriptSink } from './contracts/transcript-v1.js';
 
 export interface GmeetPipelineOptions {
-  /** One Whisper round-trip (stt.v1). language is baked into the closure by the host. */
+  /** One Whisper round-trip (transcription.v1). language is baked into the closure by the host. */
   transcribe: (pcm: Float32Array, prompt?: string, hint?: { language?: string }) => Promise<TranscriptionResult>;
   /** Pin a speaker's language once two consecutive answers of 3+ words agree on it (and the STT, when
    *  it reports one, is ≥0.7 sure): later requests for that speaker carry it as a hint instead of
@@ -146,7 +146,7 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
     };
   };
 
-  // The window's language off the stt.v1 result: the per-call detection in auto mode, or the
+  // The window's language off the transcription.v1 result: the per-call detection in auto mode, or the
   // invocation-forced code (baked into the transcribe closure, echoed back by the service).
   // 'unknown' is the client's no-detection sentinel, not an ISO code — NULL stays honest.
   const langOf = (l: string | undefined): string | undefined =>

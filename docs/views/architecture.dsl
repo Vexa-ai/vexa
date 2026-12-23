@@ -27,6 +27,7 @@ system meetings  # capture → transcribe → record; owns the raw transcript
   contract lifecycle.v1
   contract service-authority.v1
   contract session-profile.v1
+  contract transcription.v1
   contract transcription-language.v1
   contract transcript.v1
   contract webhook.v1
@@ -195,7 +196,7 @@ edges:
   meeting-api -write-> userdata-blob  # stores an admitted session write-back with meeting-api's own storage credentials (S3_*, else MINIO_*) at BOT_S3_ENDPOINT / BOT_S3_BUCKET under BOT_USERDATA_S3_PATH; the bots' key pair stays read-only
   remote-browser -write-> userdata-blob  # provisioning login uploads the confirmed signed-in session
   gateway -read-> recording-blob
-  bot -call-> transcription  # audio -> first-party STT via TRANSCRIPTION_SERVICE_URL
+  bot -call-> transcription  # audio -> first-party STT via TRANSCRIPTION_SERVICE_URL (transcription.v1)
   bot -read-> bot-commands  # SUBSCRIBE acts.v1 commands
   meeting-api -write-> bm-status  # PUBLISH status
   meeting-api -write-> u-meetings  # PUBLISH per-user status

@@ -62,7 +62,7 @@ function float32ToWav(samples, rate = RATE) {
   return buf;
 }
 
-// faster-whisper junk filter — same thresholds as the pipeline's stt.v1 egress
+// faster-whisper junk filter — same thresholds as the pipeline's transcription.v1 egress
 // (@vexa/whisper isLowConfidenceSegment), so the reference doesn't count hallucinations.
 const lowConf = (s) =>
   (s.no_speech_prob > 0.6 && s.avg_logprob < -1.0) ||

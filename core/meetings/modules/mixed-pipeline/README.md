@@ -70,7 +70,7 @@ boundary on every speaker-set change. That boundary is the **only** cut signal â
 ONNX).
 
 Each legacy segmentation **turn** is transcribed over the shared engine
-([`buffer`](../buffer/) LocalAgreement confirm + [`whisper`](../whisper/) stt.v1,
+([`buffer`](../buffer/) LocalAgreement confirm + [`whisper`](../whisper/) transcription.v1,
 injected). Names are **derived too**, but cheaply:
 [`ClusterNameBinder`](src/cluster-name-binder.ts) picks the max-overlap **lit hint**
 over the turn span (`recordHint` â€” Zoom active-speaker DOM, Teams captions /

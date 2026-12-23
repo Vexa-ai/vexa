@@ -1,0 +1,11 @@
+{
+  "file": {
+    "filename": "audio.wav",
+    "content_type": "audio/wav"
+  },
+  "fields": {
+    "model": "whisper-1",
+    "response_format": "json",
+    "timestamp_granularities": "word"
+  }
+}

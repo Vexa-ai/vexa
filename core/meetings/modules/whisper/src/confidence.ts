@@ -1,5 +1,5 @@
 /**
- * Low-confidence / hallucinated STT-segment filter — applied at the stt.v1 egress
+ * Low-confidence / hallucinated STT-segment filter — applied at the transcription.v1 egress
  * (the shared transcription client), the single chokepoint for every lane. Drops
  * faster-whisper segments that are acoustically junk before they ever reach the
  * confirm loop. (The phrase-list hallucination filter is a separate, downstream

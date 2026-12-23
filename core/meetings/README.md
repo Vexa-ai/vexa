@@ -38,6 +38,7 @@ meet **only at the gateway**, over published contracts (`transcript.v1`, `api.v1
   [`acts.v1`](contracts/acts.v1) · [`bot-hot.v1`](contracts/bot-hot.v1) ·
   [`session-profile.v1`](contracts/session-profile.v1)
 - the transcript: [`transcript.v1`](contracts/transcript.v1) ·
+  [`transcription.v1`](contracts/transcription.v1) ·
   [`transcription-language.v1`](contracts/transcription-language.v1)
 - the native Zoom SDK runtime: [`sdk-join.v1`](contracts/sdk-join.v1) ·
   [`sdk-capture.v1`](contracts/sdk-capture.v1)

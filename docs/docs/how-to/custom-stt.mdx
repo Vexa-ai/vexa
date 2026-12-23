@@ -16,23 +16,17 @@ required. Self-hosted: `make all` prints a key when the stack comes up.
 
 ## Contract
 
-Vexa appends `/v1/audio/transcriptions` to `TRANSCRIPTION_SERVICE_URL` and sends multipart form data:
-
-| Field | Required | Notes |
-|---|---:|---|
-| `file` | yes | Audio window captured by the bot. |
-| `model` | yes | Comes from `TRANSCRIPTION_MODEL`, or `whisper-1` when unset. |
-| `language` | no | Present when the bot request pins a language. |
-| `response_format` | no | Backends may return plain JSON or verbose JSON. |
-
-The minimum response Vexa needs is:
+Vexa appends `/v1/audio/transcriptions` to `TRANSCRIPTION_SERVICE_URL` and sends each audio window as
+multipart form data. The least your backend must answer is:
 
 ```json
 { "text": "transcribed speech" }
 ```
 
-Backends may include segments, words, timestamps, duration, or usage metadata. Keep those fields
-additive: the meeting pipeline must still work when only `text` is present.
+Segments, words, scores and the language are optional and make a better transcript. Every field a bot
+sends, every field it reads, what a missing one reads as, and what each error makes it do are in the
+[`transcription.v1`](https://github.com/Vexa-ai/vexa/tree/main/core/meetings/contracts/transcription.v1)
+contract, with examples.
 
 ## Configure Vexa
 

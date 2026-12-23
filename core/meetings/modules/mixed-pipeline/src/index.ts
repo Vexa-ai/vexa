@@ -17,7 +17,7 @@
  *        │    ├─ PyannoteTurnSource    the segmentation model, inferred from the waveform
  *        │    └─ CsrcTurnSource        the RTP mixer's own account of who is audible
  *        ├─ shared/buffer            LocalAgreement-2 confirm
- *        ├─ shared/whisper           stt.v1 transcribe (injected)
+ *        ├─ shared/whisper           transcription.v1 transcribe (injected)
  *        ├─ TrackNamer               WHO a transport track is — earned once per meeting
  *        └─ ClusterNameBinder        the pyannote lane's namer — hints by time window
  *   ─► transcript.v1 (named segments + drafts via the publish/pending sink)
