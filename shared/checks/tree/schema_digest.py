@@ -24,10 +24,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 
 # The schema-of-record + its mirror. Add a file here only when a NEW service owns real tables.
+# Each service's file is the first of its paths that the tree has.
 MODEL_FILES = [
-    "meetings/identity/src/admin_api/schema/models.py",
-    "meetings/meeting-api/src/meeting_api/sessions/models.py",
+    ["meetings/identity/src/admin_api/schema/models.py",
+     "meetings/identity/vexa_identity/schema/models.py"],
+    ["meetings/meeting-api/src/meeting_api/sessions/models.py",
+     "meetings/meeting-api/vexa_meeting_api/meeting/tables/models.py"],
 ]
+# The tables both services may take from the shared library instead of declaring them.
+SHARED_MODELS = "meetings/shared/library/vexa_shared/meeting_tables/models.py"
 
 # SQLite databases a service creates from DDL it carries as source constants, not models: the file,
 # the `executescript` constant, and the additive-column constants — `(column, decl)` pairs for the
@@ -177,18 +182,30 @@ def sqlite_digest(spec: dict) -> dict:
     return tables
 
 
+def _model_tables(tree: ast.Module) -> dict:
+    return {_tablename(node): dict(sorted(_columns(node).items()))
+            for node in ast.walk(tree) if isinstance(node, ast.ClassDef) and _tablename(node)}
+
+
+def _shared_tables(tree: ast.Module) -> dict:
+    """The tables whose classes this module imports from the shared library."""
+    names = {a.name for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
+             and (node.module or "").startswith("vexa_shared.meeting_tables") for a in node.names}
+    if not names:
+        return {}
+    shared = ast.parse((ROOT / SHARED_MODELS).read_text(), filename=SHARED_MODELS)
+    return {_tablename(node): dict(sorted(_columns(node).items()))
+            for node in ast.walk(shared) if isinstance(node, ast.ClassDef) and node.name in names and _tablename(node)}
+
+
 def digest() -> dict:
     out: dict = {}
     for spec in SQLITE_DDL_FILES:
         out[spec["path"]] = sqlite_digest(spec)
-    for rel in MODEL_FILES:
+    for paths in MODEL_FILES:
+        rel = next((p for p in paths if (ROOT / p).exists()), paths[0])
         tree = ast.parse((ROOT / rel).read_text(), filename=rel)
-        tables: dict = {}
-        for node in ast.walk(tree):
-            if isinstance(node, ast.ClassDef):
-                tn = _tablename(node)
-                if tn:
-                    tables[tn] = dict(sorted(_columns(node).items()))
+        tables = {**_shared_tables(tree), **_model_tables(tree)}
         out[rel] = dict(sorted(tables.items()))
     for rel in DDL_FILES:
         out[rel] = _ddl_tables(rel)

@@ -13,6 +13,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { whereIs } from "../tree/service-layouts.mjs";
 
 const ROOT_DEFAULT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 export const VERSION_FILE = "VERSION";
@@ -55,7 +56,7 @@ export const SERVICE_MODULES = [
   "meetings/meeting-api/src/meeting_api/release_version.py",
   "meetings/transcription/src/transcription/release_version.py",
   "meetings/runtime/src/runtime_kernel/release_version.py",
-];
+].map((file) => whereIs(file, ROOT_DEFAULT));
 
 // Each surface: the file, and a pattern whose group 1 is the version. npm and pnpm read a package's
 // version from package.json only, and Helm a chart's from Chart.yaml only, so those state it too.

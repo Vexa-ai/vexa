@@ -39,6 +39,7 @@
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { candidates, importsShared } from "./service-layouts.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = join(HERE, "..", "..", "..");
@@ -90,10 +91,18 @@ export const asFlag = (raw) => {
 
 /** Read one site's value. Returns {value} or {error}. */
 export function readSite(fact, site, root) {
-  const abs = join(root, site.path);
+  const found = candidates(site.path, root);
+  // `library`: a service that imports the shared module has no copy of its own to compare.
+  if (!found.length && fact.library && importsShared(site.path, fact.library, root)) return { shared: true };
+  if (found.length > 1) {
+    const read = found.map((path) => readSite(fact, { ...site, path }, root)).filter((r) => !r.error);
+    return read.length === 1 ? read[0]
+      : { error: `${site.path} moved, and ${read.length || "none"} of ${found.join(", ")} carries the fact: name the one that does in ${MANIFEST_PATH}` };
+  }
+  const abs = join(root, found[0] || site.path);
   if (!existsSync(abs)) return { error: `${site.path} does not exist (the manifest names a file the tree does not have)` };
   const text = readFileSync(abs, "utf8");
-  if (fact.kind === "file-bytes") return { value: text, line: 1 };
+  if (fact.kind === "file-bytes") return { value: text, line: 1, path: found[0] };
 
   let re;
   try { re = new RegExp(site.pattern, site.flags || "m"); }
@@ -124,7 +133,7 @@ export function readSite(fact, site, root) {
     : fact.kind === "header" ? asHeader(raw)
     : fact.kind === "flag" ? asFlag(raw)
     : raw;
-  return { value, line, raw };
+  return { value, line, raw, path: found[0] };
 }
 
 /** Check one fact. Returns {id, errs[], values: Map(value -> [site…]), distinct[]} */
@@ -133,6 +142,7 @@ export function checkFact(fact, root = DEFAULT_ROOT) {
   const byValue = new Map();
   for (const site of fact.sites || []) {
     const r = readSite(fact, site, root);
+    if (r.shared) continue;
     if (r.error) { errs.push(`${fact.id}: ${r.error}`); continue; }
     if (!byValue.has(r.value)) byValue.set(r.value, []);
     byValue.get(r.value).push(`${site.path}:${r.line}`);
@@ -203,7 +213,7 @@ function readTree(dir, trees) {
 /** Every non-test source file outside `fact.sites` that still writes the literal. */
 export function strayWriters(fact, root = DEFAULT_ROOT, trees = new Map()) {
   if (!fact.forbid_elsewhere) return [];
-  const declared = new Set((fact.sites || []).map((s) => s.path));
+  const declared = new Set((fact.sites || []).flatMap((s) => candidates(s.path, root)));
   const hits = [];
   for (const r of fact.scan || ["core", "meetings", "brain", "clients", "deploy", "services", "libs", "sdks", "meetings/gateway/tests/conformance"])
     if (existsSync(join(root, r))) for (const [p, text] of readTree(join(root, r), trees)) {

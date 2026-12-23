@@ -59,6 +59,7 @@
 import { readdirSync, readFileSync, writeFileSync, existsSync, statSync } from "node:fs";
 import { join, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { whereIs } from "./service-layouts.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = join(HERE, "..", "..", "..");
@@ -277,7 +278,7 @@ export function declaredKeys(unit, root = DEFAULT_ROOT) {
   const c = CONTRACTS[unit];
   const out = new Map();
   if (!c) return out;
-  const p = join(root, c.path);
+  const p = join(root, whereIs(c.path, root));
   if (!existsSync(p)) return out;
   const text = readFileSync(p, "utf8");
   if (c.form === "config.v1") {

@@ -1,7 +1,7 @@
 # =============================================================================
 # Vexa open-core — top-level deploy entrypoint (Docker Compose)
 # =============================================================================
-.PHONY: all up dev down bot lite probe bank-profile login help
+.PHONY: all up dev down bot lite probe bank-profile login check help
 
 SURFACE ?= compose
 
@@ -15,6 +15,10 @@ help:
 	@echo "  make bank-profile the restricted reference environment, a release gate (IMAGE_TAG=<tag>; needs a large Docker host)"
 	@echo "  make login provision an authenticated-bot session (sign in once; uploads to userdata storage)"
 	@echo "  make down  stop the compose stack"
+	@echo "  make check whether the tree is sound: a few seconds, nothing is started"
+
+check:               ## every fast check of the tree — see shared/checks
+	@shared/checks/check
 
 all up:              ## full compose stack
 	@$(MAKE) --no-print-directory -C meetings/shared/deploy/compose up

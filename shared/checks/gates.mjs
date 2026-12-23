@@ -9,7 +9,8 @@
  *                                bank-profile|brain-packages|brain-install|fast|all]
  */
 import { readdirSync, existsSync, lstatSync, readFileSync, writeFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { execSync, execFileSync, spawn, spawnSync } from "node:child_process";
 // execFileSync, not execSync, wherever a command carries a PATH we computed (ROOT is
 // process.cwd(), so every such path is an environment value): an argv array is handed to
@@ -19,6 +20,7 @@ import { execSync, execFileSync, spawn, spawnSync } from "node:child_process";
 // || true), which need a shell by construction.
 import { createHash } from "node:crypto";
 import { checkDomainDoors, ALLOW_PATH as DOORS_ALLOW } from "./tree/domain-doors.mjs";
+import { packagesOf, sourceOf, whereIs } from "./tree/service-layouts.mjs";
 import { checkParity, MANIFEST_PATH as PARITY_MANIFEST } from "./tree/parity.mjs";
 import { checkVendorPayload, NATIVE_DIR } from "./tree/vendor-payload.mjs";
 import { checkHostDemands, LEDGER_PATH as HOST_DEMANDS_LEDGER, TABLE_DOC as HOST_DEMANDS_TABLE } from "./tree/host-demands.mjs";
@@ -33,6 +35,7 @@ import { DEPCRUISE_CONFIG, sourceFiles, suspects, TARGETS } from "./tree/import-
 import { checkCalmControls, runCalmCli, CALM_CLI_VERSION } from "./tree/calm.mjs";
 
 const ROOT = process.cwd();
+const HERE = dirname(fileURLToPath(import.meta.url));
 const SKIP = new Set(["node_modules", "dist", ".turbo", "__pycache__", "test-results", "playwright-report", "coverage"]);
 const skippable = (name) => name.startsWith(".") || SKIP.has(name) || name.endsWith(".egg-info");
 const rel = (p) => p.slice(ROOT.length + 1) || ".";
@@ -123,9 +126,11 @@ function findFile(dir, re) {
 }
 // a Python service that stands up a FastAPI app (→ must answer gate:health). A worker carve
 // (agent-api: spawned by the runtime, liveness = workload lifecycle) builds no app → exempt.
-const hasFastApiApp = (d) => existsSync(join(d, "src")) && findFile(join(d, "src"), /\.py$/) &&
-  (() => { try { execFileSync("grep", ["-rql", "FastAPI(", join(d, "src")], { stdio: "pipe" }); return true; } catch { return false; } })();
-const pyPackages = () => walkDirs().filter((d) => existsSync(join(d, "pyproject.toml")) && existsSync(join(d, "tests")));
+const hasFastApiApp = (d) => sourceOf(rel(d), ROOT).some((src) => findFile(join(ROOT, src), /\.py$/) &&
+  (() => { try { execFileSync("grep", ["-rql", "FastAPI(", join(ROOT, src)], { stdio: "pipe" }); return true; } catch { return false; } })());
+// Its tests stand in tests/, or inside its vexa_* packages beside what they test.
+const pyPackages = () => walkDirs().filter((d) => existsSync(join(d, "pyproject.toml")) &&
+  (existsSync(join(d, "tests")) || packagesOf(rel(d), ROOT).some((p) => findFile(join(ROOT, p), /^test_.*\.py$/))));
 
 // a published contract is a `<domain>/contracts/X.vN` dir carrying JSON Schema file(s)
 const contractVersionDirs = () => walkDirs().filter(
@@ -1137,7 +1142,7 @@ function gateDataflow() {
       for (const d of lsdirs(`clients/${cl}/src`)) required.add(`clients/${cl}/src/${d}`);
   }
   for (const r of [...required].sort()) if (!modelPaths.has(r)) errs.push(`completeness: '${r}' exists on disk but is not registered in shared/docs/calm/architecture.calm.json`);
-  for (const n of nodes) for (const m of (n.metadata || [])) if (m.path && !existsSync(join(ROOT, m.path))) errs.push(`completeness: node '${n["unique-id"]}' points at missing path '${m.path}'`);
+  for (const n of nodes) for (const m of (n.metadata || [])) if (m.path && !existsSync(join(ROOT, m.path)) && !(m.path.endsWith("/src") && packagesOf(dirname(m.path), ROOT).length)) errs.push(`completeness: node '${n["unique-id"]}' points at missing path '${m.path}'`);
 
   // path -> owning node (longest-prefix wins). EVERY path a node names counts, not only its first:
   // a service whose image is built from code outside its own directory (agent-api's is
@@ -1225,7 +1230,8 @@ function gateDataflow() {
 // gate:config-contract (ADR-0026) — the config.v1 deployment-config contract holds for every ADOPTED
 // service (the three planes: meeting-api · runtime · agent-api). Five checks per service:
 //   1. its config.v1.json declaration conforms to the sealed schema (the contract's validate.mjs);
-//   2. its vendored config_preflight.py is byte-identical to the canonical contract copy;
+//   2. its vendored config_preflight.py is byte-identical to the canonical contract copy, or its
+//      declared_settings.py uses the shared library's check, which says the same (library_copies.py);
 //   3. declaration → surfaces: every declared key appears in each deploy surface its `targets` names
 //      (compose: the service's `environment:` block, or .env.example when the service is env_file-fed;
 //      helm: what the service's templates set, see helmTextKeys; lite: the supervisord program's
@@ -1289,21 +1295,36 @@ const serviceDomain = (declPath) => {
   return top === "meetings" && MEETING_SERVICES.has(name) ? "meetings" : name;
 };
 
+// A service of meetings: its declaration, its source, and how it checks the one against the other: a
+// copy of the contract's preflight, or `declared_settings.py`, which hands the declaration beside it
+// to the shared library's check.
+function pythonService(folder, pkg) {
+  const decl = whereIs(`${folder}/src/${pkg}/config.v1.json`, ROOT);
+  const copy = join(dirname(decl), "config_preflight.py");
+  const shared = join(dirname(decl), "declared_settings.py");
+  const usesShared = !existsSync(join(ROOT, copy)) && existsSync(join(ROOT, shared)) &&
+    /^from vexa_shared\.settings_check import .*\bSettingsCheck\b/m.test(readFileSync(join(ROOT, shared), "utf8")) &&
+    /SettingsCheck\(\s*Path\(__file__\)\.with_name\("config\.v1\.json"\)/.test(readFileSync(join(ROOT, shared), "utf8"));
+  return { decl, preflight: usesShared ? null : copy, scan: sourceOf(folder, ROOT) };
+}
+
 const CONFIG_ADOPTED = [
   {
     service: "meeting-api",
-    decl: "meetings/meeting-api/src/meeting_api/config.v1.json",
-    preflight: "meetings/meeting-api/src/meeting_api/config_preflight.py",
-    scan: ["meetings/meeting-api/src"],
+    ...pythonService("meetings/meeting-api", "meeting_api"),
     compose: "meeting-api", helm: ["meeting-api/deployment.yaml"], lite: "meeting-api",
   },
   {
     service: "runtime",
-    decl: "meetings/runtime/src/runtime_kernel/config.v1.json",
-    preflight: "meetings/runtime/src/runtime_kernel/config_preflight.py",
-    scan: ["meetings/runtime/src"],
+    ...pythonService("meetings/runtime", "runtime_kernel"),
     compose: "runtime", helm: ["runtime/deployment.yaml"], lite: "runtime",
   },
+  // Deployed on its own (meetings/transcription/deploy), so it is on none of the three surfaces.
+  ...(existsSync(join(ROOT, "meetings/transcription/vexa_transcription/config.v1.json")) ? [{
+    service: "transcription",
+    ...pythonService("meetings/transcription", "transcription"),
+    compose: [], helm: [], lite: null,
+  }] : []),
   {
     service: "agent-api",
     decl: "core/agent/control_plane/config.v1.json",
@@ -1321,9 +1342,7 @@ const CONFIG_ADOPTED = [
   {
     // #526: the two services carrying today's fail-closed INTERNAL_API_SECRET guard.
     service: "admin-api",
-    decl: "meetings/identity/src/admin_api/config.v1.json",
-    preflight: "meetings/identity/src/admin_api/config_preflight.py",
-    scan: ["meetings/identity/src"],
+    ...pythonService("meetings/identity", "admin_api"),
     compose: "admin-api", helm: ["identity/deployment.yaml"], lite: "admin-api",
   },
   {
@@ -1333,9 +1352,7 @@ const CONFIG_ADOPTED = [
     // is to be the product's front door was the one service nothing checked. Deployed on every
     // surface now — compose, the chart's mcp/deployment.yaml and lite's [program:mcp].
     service: "mcp",
-    decl: "meetings/clients/mcp/src/vexa_mcp/config.v1.json",
-    preflight: "meetings/clients/mcp/src/vexa_mcp/config_preflight.py",
-    scan: ["meetings/clients/mcp/src"],
+    ...pythonService("meetings/clients/mcp", "vexa_mcp"),
     compose: "mcp", helm: ["mcp/deployment.yaml"], lite: "mcp",
   },
   {
@@ -1374,9 +1391,7 @@ const CONFIG_ADOPTED = [
   },
   {
     service: "gateway",
-    decl: "meetings/gateway/src/gateway/config.v1.json",
-    preflight: "meetings/gateway/src/gateway/config_preflight.py",
-    scan: ["meetings/gateway/src"],
+    ...pythonService("meetings/gateway", "gateway"),
     compose: "gateway", helm: ["gateway/deployment.yaml"], lite: "gateway",
   },
   {
@@ -1572,6 +1587,10 @@ function gateConfigContract() {
   const envExample = dotEnvExampleKeys();
   const entrypointExports = liteEntrypointExports();
   const errs = [];
+  if (existsSync(join(ROOT, "meetings", "shared", "library"))) {
+    const copies = spawnSync("python3", [join(HERE, "tree", "library_copies.py"), ROOT], { encoding: "utf8" });
+    if (copies.status !== 0) errs.push(...(copies.stdout || copies.stderr || String(copies.error)).trim().split("\n"));
+  }
   const owners = carrierOwners();
   const edgeCarriers = new Set();
   let keyCount = 0, capCount = 0, edgeCount = 0;
@@ -1766,6 +1785,8 @@ const DB_SERVICE_ROOTS = [["core/agent/control_plane/", "agent-api"]];
 // The service a file belongs to: `core/<domain>/services/<name>/…` or `meetings/<name>/…`. The identity
 // service is deployed, and budgeted, as admin-api.
 function _serviceOf(path) {
+  // The tables both services know, when the seal names the library's file: they are meeting-api's.
+  if (path.startsWith("meetings/shared/library/vexa_shared/meeting_tables/")) return "meeting-api";
   const m = path.match(/\/services\/([^/]+)\//) || path.match(/^meetings\/(?!shared\/|clients\/)([^/]+)\//);
   return m && (m[1] === "identity" ? "admin-api" : m[1]);
 }

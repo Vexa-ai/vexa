@@ -30,6 +30,7 @@
 import { readdirSync, readFileSync, existsSync, statSync } from "node:fs";
 import { join, relative, dirname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { packagesOf } from "./service-layouts.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const SKIP = new Set(["node_modules", "dist", ".turbo", "__pycache__", ".venv"]);
@@ -52,6 +53,8 @@ const ALLOWED_EDGES = {
   // drives meeting_api.create_app (its collector module) one hop downstream of the gateway.
   gateway_conformance: {
     gateway: "test→prod: conformance drives the shipped gateway.create_app / gateway.run_multiplex / gateway.obs",
+    vexa_gateway: "test→prod: the same gateway under its package's name",
+    vexa_meeting_api: "test→prod: the same meeting-api under its package's name",
     meeting_api: "test→prod: conformance drives the shipped, unified meeting_api.create_app (folded-in collector, one hop downstream)",
   },
   // PRE-ALLOWED shared-DB-models edge: meeting-api MAY re-export admin_api.schema.models (the
@@ -63,6 +66,11 @@ const ALLOWED_EDGES = {
     admin_api: "shared SQLAlchemy models — admin_api.schema.models is the DB source-of-truth (pre-allowed; currently mirrored, not imported)",
   },
 };
+
+// meetings/shared/library: every part of meetings may import it, and it imports none of them.
+const SHARED_LIBRARY = "vexa_shared";
+const allowed = (from, to, pkg) => ALLOWED_EDGES[from]?.[to] ||
+  (to === SHARED_LIBRARY && relative(ROOT, pkg.dir).split(sep)[0] === "meetings" && "the library the services of meetings share");
 
 // ── discover packages: pyproject dir → { module, srcDir, deps } ───────────────────────────────
 function walkDirs(dir, acc = []) {
@@ -92,11 +100,9 @@ function walkDirs(dir, acc = []) {
  *  the file's own path rather than assumed to be the package's first — so an edge is reported as the
  *  module that actually took it.
  */
-function modulesOf(pkgDir) {
-  const src = join(pkgDir, "src");
-  if (!existsSync(src)) return [];
+function modulesOf(src) {
   return readdirSync(src, { withFileTypes: true })
-    .filter((e) => e.isDirectory() && existsSync(join(src, e.name, "__init__.py")))
+    .filter((e) => e.isDirectory() && !NOT_MODULES.has(e.name) && existsSync(join(src, e.name, "__init__.py")))
     .map((e) => e.name)
     .sort();
 }
@@ -111,16 +117,27 @@ function declaredDeps(pkgDir) {
   return new Set(names);
 }
 
+// Folders beside the modules of a flat package that are no module of it.
+const NOT_MODULES = new Set(["tests", "doubles"]);
+// A test harness whose files stand in its own folder: it is one module, by this name.
+const HARNESSES = { "meetings/gateway/tests/conformance": "gateway_conformance" };
+const isTest = (path) => /(^|\/)(tests|doubles)\//.test(path) || /(^|\/)(conftest|test_[^/]*)\.py$/.test(path);
+
 function discover() {
   const pkgs = [];
   for (const r of ROOTS) {
     const base = join(ROOT, r);
     if (!existsSync(base)) continue;
     for (const d of [base, ...walkDirs(base)]) {
-      if (!existsSync(join(d, "pyproject.toml")) || !existsSync(join(d, "src"))) continue;
-      const modules = modulesOf(d);
+      if (!existsSync(join(d, "pyproject.toml"))) continue;
+      // The modules stand in src/, or in the package's own folder with each part's tests inside.
+      const srcDir = existsSync(join(d, "src")) ? join(d, "src") : d;
+      const flat = srcDir === d;
+      const harness = HARNESSES[relative(ROOT, d).split(sep).join("/")];
+      if (flat && !harness && !packagesOf(relative(ROOT, d).split(sep).join("/"), ROOT).length) continue;
+      const modules = flat && harness ? [harness] : modulesOf(srcDir);
       if (!modules.length) continue;
-      pkgs.push({ dir: d, modules, srcDir: join(d, "src"), testsDir: join(d, "tests"), deps: declaredDeps(d) });
+      pkgs.push({ dir: d, modules, srcDir, flat, harness: flat && !!harness, testsDir: flat ? d : join(d, "tests"), deps: declaredDeps(d) });
     }
   }
   return pkgs;
@@ -168,6 +185,8 @@ for (const pkg of pkgs) {
   const dir = scanDir(pkg);
   if (!existsSync(dir)) continue;
   for (const file of pyFiles(dir)) {
+    // In a flat package the tests stand among the source: each scan reads its own half.
+    if (pkg.flat && !pkg.harness && isTest(relative(dir, file).split(sep).join("/")) !== (mode === "test-isolation")) continue;
     scanned++;
     // WHICH module took the edge: the first path segment under the scanned dir, so a multi-module
     // package reports the importer that actually exists rather than the package's first module.
@@ -181,7 +200,7 @@ for (const pkg of pkgs) {
       // a sibling import. Allowed if a declared pip dep OR a listed allowed-edge.
       edges.add(`${fromMod}→${top}`);
       const declared = pkg.deps.has(top) || pkg.deps.has(top.replace(/_/g, "-"));
-      const listed = ALLOWED_EDGES[fromMod]?.[top];
+      const listed = allowed(fromMod, top, pkg);
       if (!declared && !listed) {
         violations.push(`${relative(ROOT, file)} : ${fromMod} → ${top} (forbidden cross-package import)`);
       }
@@ -214,7 +233,7 @@ if (mode === "graph") {
     const [from, to] = e.split("→");
     const fromPkg = pkgs.find((p) => p.modules.includes(from));
     const declared = fromPkg?.deps.has(to) || fromPkg?.deps.has(to.replace(/_/g, "-"));
-    if (!ALLOWED_EDGES[from]?.[to] && !declared) bad.push(`unlisted edge: ${from} → ${to}`);
+    if (!allowed(from, to, fromPkg) && !declared) bad.push(`unlisted edge: ${from} → ${to}`);
   }
   // 2) acyclic (DFS over the real edge set).
   const adj = {};
@@ -234,7 +253,10 @@ if (mode === "graph") {
   for (const n of Object.keys(adj)) if (!color[n]) { if (dfs(n)) break; if (cycle) break; }
   if (cycle) bad.push(`cycle: ${cycle}`);
   // 3) runtime_kernel must depend on NOTHING above (no outgoing edges at all).
-  if (adj["runtime_kernel"]?.length) bad.push(`runtime_kernel must import nothing above — found: ${adj["runtime_kernel"].join(", ")}`);
+  for (const kernel of ["runtime_kernel", "vexa_runtime"]) {
+    const above = (adj[kernel] || []).filter((m) => m !== SHARED_LIBRARY);
+    if (above.length) bad.push(`${kernel} must import nothing above — found: ${above.join(", ")}`);
+  }
 
   if (bad.length) { console.error("❌ PY-GRAPH VIOLATION:\n  " + bad.join("\n  ")); process.exit(1); }
   const list = [...edges].sort().join(", ") || "(none — all packages self-contained)";

@@ -287,6 +287,8 @@ test("a root .dockerignore-only change invalidates every affected candidate", (t
   const doc = validMap();
   doc.build_source = buildSource;
   assert.deepEqual(candidateInputDrift(doc, head, repo), [
+    "vexaai/v012-admin-api: .dockerignore",
+    "vexaai/v012-runtime: .dockerignore",
     "vexaai/v012-agent-worker: .dockerignore",
     "vexaai/v012-agent-api: .dockerignore",
     "vexaai/v012-meeting-api: .dockerignore",
