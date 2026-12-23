@@ -7,7 +7,7 @@ import os
 import tempfile
 
 from vexa_runtime.backends.process.safe_fs import open_trusted_dir
-from vexa_runtime.spec.env import name_component
+from vexa_runtime.spec.names import name_component
 
 #: Where a root runtime keeps the logs when `PROCESS_LOG_DIR` is unset: beside the children's HOMEs, in
 #: a directory only root can reach, never under the shared /tmp.

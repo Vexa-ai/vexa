@@ -20,25 +20,23 @@ Pure and env-driven, so it is exercised offline with plain dicts.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import posixpath
-import re
 from dataclasses import dataclass
 from typing import Iterable, Mapping, Optional
 
+
 #: Spec env keys only the runtime may set. A caller-supplied value is discarded.
 RUNTIME_OWNED_PREFIXES = ("RUNTIME_K8S_", "VEXA_WORKSPACE_MOUNT_")
-
 STORE_SOURCE_ENV = "VEXA_WORKSPACE_MOUNT_SOURCE"
 STORE_TARGET_ENV = "VEXA_WORKSPACE_MOUNT_TARGET"
+
 #: The out-of-store host paths a mount may name as its ``source`` (comma-separated absolute paths).
 #: A deployment sets it to whatever it keeps outside the store — today the ``_global`` organisation
 #: tier when an operator manages that as a separate host repository.
 EXTRA_SOURCES_ENV = "RUNTIME_EXTRA_MOUNT_SOURCES"
 DEFAULT_STORE_TARGET = "/workspaces"
-
 MOUNTS_ENV = "VEXA_MOUNTS"
 WORKSPACE_PATH_ENV = "VEXA_WORKSPACE_PATH"
 
@@ -94,6 +92,7 @@ REFUSED_SECRET_KEYS = frozenset({
     "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY",
     "CODEX_API_KEY", "VEXA_LLM_API_KEY", "VEXA_MODEL_PROXY_SECRET", "INTERNAL_API_SECRET",
 })
+
 #: A model catalog provider's secret (``secret_ref: env:VEXA_MODEL_SECRET_<NAME>``), by its key's prefix.
 REFUSED_SECRET_KEY_PREFIX = "VEXA_MODEL_SECRET_"
 
@@ -111,23 +110,6 @@ PROCESS_PLUMBING_ENV = (
     "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
     "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "NODE_EXTRA_CA_CERTS",
 )
-
-
-#: What a container name (Docker's own rule) and a single file-name component may be.
-_NAME_COMPONENT = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]+")
-
-
-def name_component(raw: str) -> str:
-    """``raw`` as one name a substrate accepts — a Docker container name, a log file's name — when a
-    workload id is not one already (a chat id carries whatever session the client sent). Unchanged
-    when valid, so every id the control plane mints today keeps its name; otherwise each run of other
-    characters becomes ``-`` and a hash of ``raw`` is appended, so two ids never share a name. Never
-    contains ``/`` and never starts with ``.``."""
-    if _NAME_COMPONENT.fullmatch(raw):
-        return raw
-    base = re.sub(r"[^a-zA-Z0-9_.-]+", "-", raw).strip("-_.")
-    digest = hashlib.sha256(raw.encode()).hexdigest()[:10]
-    return f"{base}-{digest}" if base else f"w-{digest}"
 
 
 def forwarded_env(keys: Iterable[str], parent: Mapping[str, str],

@@ -29,7 +29,8 @@ from vexa_runtime.spec.mounts import workspace_binds
 from vexa_runtime.profiles.deployment import BOT_SECRET_FILE_ENV
 from vexa_runtime.profiles.runnable import Runnable, hands_subscription
 from vexa_runtime.backends.process.userns import container_profile
-from vexa_runtime.spec.env import bot_invocation, forwarded_env, name_component
+from vexa_runtime.spec.env import bot_invocation, forwarded_env
+from vexa_runtime.spec.names import name_component
 
 MANAGED_LABEL = "runtime.managed"
 WORKLOAD_ID_LABEL = "runtime.workload_id"

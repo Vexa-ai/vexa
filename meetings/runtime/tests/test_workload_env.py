@@ -18,13 +18,7 @@ from vexa_runtime.backends.process.backend import ProcessBackend
 from dataclasses import replace
 
 from vexa_runtime.profiles.runnable import Runnable
-from vexa_runtime.spec.env import (
-    MountRefused,
-    StoreConfig,
-    child_environment,
-    forwarded_env,
-    workload_env,
-)
+from vexa_runtime.spec.env import MountRefused, StoreConfig, child_environment, forwarded_env, workload_env
 
 import _profiles
 from _caller import KEYS, caller_client
@@ -294,7 +288,7 @@ def test_a_real_child_sees_none_of_the_runtimes_secrets(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize("raw", ["agent-1-chat\n", "agent-1-chat\nx", "\nagent"])
 def test_a_name_component_never_keeps_a_newline(raw):
-    from vexa_runtime.spec.env import name_component
+    from vexa_runtime.spec.names import name_component
 
     out = name_component(raw)
     assert "\n" not in out and "/" not in out and not out.startswith(".")
