@@ -285,7 +285,12 @@ import { createRecordingTap, type RecordingTap } from '@vexa/record-chunker';
     const data = event.data;
     if (!data || data.__vexaControl !== true) return;
     if (data.command === 'vexa-start') start();
-    else if (data.command === 'vexa-stop') stop();
+    else if (data.command === 'vexa-stop') {
+      stop();
+      // On Zoom and Teams this only releases the microphone. The speaker hints ran before it
+      // was opened (from page load) and the tab audio still needs them, so they come back.
+      if (isCurrent() && !onHost(location.hostname, 'meet.google.com')) startSpeakerAttribution();
+    }
   });
 
   // ── Telemetry: page-context diagnostics, posted every 5s ────────────────

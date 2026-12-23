@@ -15,6 +15,7 @@ import { detectMeeting, isMixedHost, MeetingRef } from './meeting';
 import { resolveEndpoints } from './endpoints';
 import { encodeAudioFrame, encodeEvent, encodeRecordingChunk } from '@vexa/capture-codec';
 import { type CaptureStatus, isActive, onFrameObserved, noSignalCheck } from './capture-liveness';
+import { MIC_SETTING, hasOptInMic, micAllowed } from './local-mic';
 
 interface SessionState {
   status: CaptureStatus;
@@ -70,10 +71,21 @@ let tabStreamId: string | null = null;
 const MIXED = new Set(['youtube', 'zoom', 'teams']);
 const isMixed = (p: string | null | undefined): boolean => !!p && MIXED.has(p);
 /** Mixed-lane MEETINGS have a local participant: their tab audio carries only the remote
- *  side, so the local mic ("You", channel 1000) is captured in-page alongside it. YouTube
- *  has no local speaker and keeps the tab audio alone. */
-const MIXED_MEETINGS = new Set(['zoom', 'teams']);
-const hasLocalMic = (p: string | null | undefined): boolean => !!p && MIXED_MEETINGS.has(p);
+ *  side. The local mic ("You", channel 1000) is captured in-page alongside it only when the
+ *  person has switched it on in the panel (local-mic.ts), however the session was started. */
+async function openMicIfAllowed(tabId: number): Promise<void> {
+  const cfg = await chrome.storage.local.get([MIC_SETTING]);
+  if (state.tabId !== tabId || !isActive(state.status)) return;   // the session ended meanwhile
+  if (!micAllowed(state.platform, cfg[MIC_SETTING])) return;
+  chrome.tabs.sendMessage(tabId, { type: 'BEGIN_CAPTURE' }).catch(() => { /* content not ready */ });
+}
+// The switch takes effect on the running session too: off releases the microphone at once.
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local' || !(MIC_SETTING in changes)) return;
+  if (!isActive(state.status) || !hasOptInMic(state.platform) || state.tabId === null) return;
+  if (changes[MIC_SETTING].newValue === true) openMicIfAllowed(state.tabId);
+  else chrome.tabs.sendMessage(state.tabId, { type: 'END_CAPTURE' }).catch(() => { /* tab gone */ });
+});
 
 // ── P21 capture liveness: state is EARNED by observed frames, not the Start command.
 const NO_SIGNAL_MS = 6000;
@@ -195,9 +207,7 @@ async function startCaptureForTab(tabId: number, url: string, meetingRef?: Meeti
           // toolbar click that opened this session already minted the stream id;
           // use it now.
           startTabAudio();
-          if (hasLocalMic(state.platform) && state.tabId !== null) {
-            chrome.tabs.sendMessage(state.tabId, { type: 'BEGIN_CAPTURE' }).catch(() => { /* content not ready */ });
-          }
+          if (state.tabId !== null) openMicIfAllowed(state.tabId);
         } else {
           // Page-side capture (Google Meet): local mic ("You") + per-participant
           // <audio> elements, captured in-page by inpage.ts.
@@ -272,7 +282,7 @@ async function stopCapture(): Promise<void> {
     // MIXED-lane tab (YouTube, Zoom): capture lives in the offscreen, not the
     // content script.
     chrome.runtime.sendMessage({ type: 'TAB_CAPTURE_STOP' }).catch(() => { /* offscreen gone */ });
-    if (hasLocalMic(state.platform) && state.tabId !== null) {
+    if (hasOptInMic(state.platform) && state.tabId !== null) {
       chrome.tabs.sendMessage(state.tabId, { type: 'END_CAPTURE' }).catch(() => { /* tab gone */ });
     }
   } else {
@@ -495,7 +505,9 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
     return;
   }
   setTimeout(() => {
-    chrome.tabs.sendMessage(tabId, { type: 'BEGIN_CAPTURE' }).catch(() => { /* content not ready yet */ });
+    // The mixed lane has nothing else to restart in-page: its hints run from page load.
+    if (isMixed(state.platform)) openMicIfAllowed(tabId);
+    else chrome.tabs.sendMessage(tabId, { type: 'BEGIN_CAPTURE' }).catch(() => { /* content not ready yet */ });
     shipTelemetry('tab-reloaded-rewire');
   }, 1500);
   // A reload INVALIDATES the tab-capture stream id — the offscreen captor keeps a
