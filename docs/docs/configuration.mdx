@@ -81,6 +81,10 @@ forwards these to every bot it starts:
 
 A server that answers with another sample rate plays too fast or too slow; the bot does not resample.
 
+On Kubernetes set `runtime.tts.serviceUrl` and `runtime.tts.voice`; the credential comes from a Secret
+of yours named in `runtime.tts.existingSecret` (its key: `runtime.tts.tokenKey`, default `TTS_API_TOKEN`).
+A TTS server that sends nothing for 30 seconds ends that line (`tts_unreachable`), and the next one plays.
+
 ## Optional service authority
 
 Stock self-hosted Vexa has no external service authority and continues to admit bots exactly as

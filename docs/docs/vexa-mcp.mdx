@@ -46,7 +46,7 @@ The meeting tools, plus four prompts (`vexa.meeting_prep` · `vexa.during_meetin
 | `search_transcripts` | `GET /transcripts/search` |
 | `annotate_meeting` | `POST /meetings/{platform}/{native}/annotate` (or `/meetings/{meeting_db_id}/annotate`) — sets the title and merges metadata keys |
 | `get_meeting_chat` | `GET /bots/{platform}/{native}/chat` |
-| `speak_in_meeting` | `POST /bots/{platform}/{native}/speak` — said out loud to everyone present; refused without the explicit acknowledgement |
+| `speak_in_meeting` | `POST /bots/{platform}/{native}/speak` — said out loud to everyone present; refused without the explicit acknowledgement. The bot must have been sent with `voice_agent_enabled: true` (a `request_meeting_bot` field), else `409` |
 | `report_issue` | files a ticket to the deployment's ticket sink (`VEXA_TICKET_SINK_URL`); `503` when none is configured |
 | `browser_session_open` | `POST /bot-accounts/sessions` — opens a live browser in which the person signs a bot account in |
 | `bot_accounts_list` | `GET /bot-accounts` |

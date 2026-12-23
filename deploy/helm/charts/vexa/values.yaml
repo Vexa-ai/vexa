@@ -758,6 +758,13 @@ runtime:
     confidenceFilter: ""
     # Show fast, then reconfirm (BOT_TRANSCRIPT_RECONFIRM_SEC): "" = 10 s; "0" = off.
     reconfirmSec: ""
+  # The speech of bots started with voice_agent_enabled: true (POST /bots/{platform}/{id}/speak).
+  # Empty = such a bot stays silent and logs `speak failed reason=tts_not_configured`.
+  tts:
+    serviceUrl: ""              # TTS_SERVICE_URL: an OpenAI-compatible TTS base URL (24 kHz mono PCM)
+    voice: ""                   # TTS_VOICE: the voice when a request names none; empty = alloy
+    existingSecret: ""          # a Secret holding the TTS credential under tokenKey; empty = none sent
+    tokenKey: TTS_API_TOKEN
   # Active-phase remote-audio silence window. Empty uses the bot's 10-minute default.
   aloneSilenceWindowMs: ""
   # Google Meet refuses some anonymous knocks at random; the bot knocks again on the same page.

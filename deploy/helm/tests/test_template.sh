@@ -2606,4 +2606,10 @@ if command -v openssl >/dev/null 2>&1; then
   tb "a changed subjectTickets.agent.signingKey rolls agent-api and the gateway, not meeting-api or the flows Deployments" \
     'python3 -c "$CK_PY" moved "$ckf/A.yaml" "$ckf/TK.yaml" vexa-vexa-agent-api,vexa-vexa-gateway vexa-vexa-meeting-api,vexa-vexa-flows-worker,vexa-vexa-flows-mailbox,vexa-vexa-flows-api >/dev/null'
 fi
+# Bot speech: off until runtime.tts names a server, and its credential only ever comes from a Secret.
+printf '%s\n' "$(ck --set runtime.tts.serviceUrl=http://tts:8880 --set runtime.tts.voice=af_bella --set runtime.tts.existingSecret=my-tts)" > "$ckf/TTS.yaml"
+tb "no runtime.tts → an empty TTS_SERVICE_URL and no TTS_API_TOKEN" \
+  '[ "$(envval TTS_SERVICE_URL "$CK_A")" = "\"\"" ] && ! grep -q "name: TTS_API_TOKEN" "$ckf/A.yaml"'
+tb "runtime.tts reaches the runtime, the token by Secret reference" \
+  '[ "$(envval TTS_SERVICE_URL "$(cat "$ckf/TTS.yaml")")" = "\"http://tts:8880\"" ] && grep -A4 "name: TTS_API_TOKEN" "$ckf/TTS.yaml" | grep -q "name: \"my-tts\""'
 [ "$fail" -eq 0 ] && { echo "gate:helm PASS"; exit 0; } || { echo "gate:helm FAIL"; exit 1; }

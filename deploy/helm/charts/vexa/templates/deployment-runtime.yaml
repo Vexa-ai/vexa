@@ -98,6 +98,18 @@ spec:
               value: {{ .Values.runtime.speakerStream.confidenceFilter | default "" | quote }}
             - name: BOT_TRANSCRIPT_RECONFIRM_SEC
               value: {{ .Values.runtime.speakerStream.reconfirmSec | default "" | quote }}
+            # Bot speech, forwarded into each new meeting-bot Pod (values: runtime.tts).
+            - name: TTS_SERVICE_URL
+              value: {{ .Values.runtime.tts.serviceUrl | default "" | quote }}
+            - name: TTS_VOICE
+              value: {{ .Values.runtime.tts.voice | default "" | quote }}
+            {{- with .Values.runtime.tts.existingSecret }}
+            - name: TTS_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . | quote }}
+                  key: {{ $.Values.runtime.tts.tokenKey | quote }}
+            {{- end }}
             # Google Meet knock policy, forwarded into each new meeting-bot Pod (values: runtime.googleMeetKnock).
             - name: VEXA_GOOGLE_JOIN_MAX_KNOCKS
               value: {{ .Values.runtime.googleMeetKnock.maxKnocks | default "" | quote }}

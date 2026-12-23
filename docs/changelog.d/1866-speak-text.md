@@ -13,3 +13,8 @@
   line waited behind it. The bot now closes the answer on stop.
 - **The gateway keeps a 429's `Retry-After`.** The speak and chat per-meeting limits sent it; the
   gateway dropped it on the way out.
+- **A speaking bot outlives a broken TTS server (#1866).** A TTS answer that breaks off no longer ends
+  the bot, a server silent for 30 seconds ends only that line, and a stopped line can no longer close the
+  mic on the one after it.
+- **Speech on Kubernetes and over MCP (#1866).** The chart takes `runtime.tts` (server, voice, Secret of
+  the credential), and `request_meeting_bot` takes `voice_agent_enabled`.
