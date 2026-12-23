@@ -22,12 +22,11 @@ import sys
 from dataclasses import dataclass, field
 
 from sqlalchemy import inspect, text
-from sqlalchemy.schema import CreateIndex
 
 from .__main__ import _connect_with_retry, _database_url
 from .migrate import _engine
 from .schema.models import Base
-from .schema.sync import ensure_schema
+from .schema.sync import concurrent_index_sql, ensure_schema
 
 log = logging.getLogger("admin_api.upgrade_from_0_10")
 
@@ -104,9 +103,8 @@ def read(conn, base=Base) -> Report:
 def _build(conn, indexes) -> None:
     """`conn` is in AUTOCOMMIT: Postgres refuses CONCURRENTLY inside a transaction."""
     for index in indexes:
-        ddl = str(CreateIndex(index).compile(dialect=conn.dialect))
         log.info("add index %s", index.name)
-        conn.execute(text(ddl.replace("CREATE UNIQUE INDEX ", "CREATE UNIQUE INDEX CONCURRENTLY ", 1)))
+        conn.execute(text(concurrent_index_sql(index, conn.dialect)))
 
 
 def _say(report: Report) -> None:
