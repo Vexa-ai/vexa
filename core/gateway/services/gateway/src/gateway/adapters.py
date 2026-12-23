@@ -53,9 +53,12 @@ class HttpxDownstreamClient:
         self._client = client
         self._stream_client = stream_client if stream_client is not None else client
 
-    async def request(self, method, url, *, headers=None, params=None, content=None):
+    async def request(self, method, url, *, headers=None, params=None, content=None, timeout=None):
+        import httpx
+
         return await self._client.request(
-            method, url, headers=headers, params=params or None, content=content
+            method, url, headers=headers, params=params or None, content=content,
+            timeout=timeout if timeout is not None else httpx.USE_CLIENT_DEFAULT,
         )
 
     @asynccontextmanager

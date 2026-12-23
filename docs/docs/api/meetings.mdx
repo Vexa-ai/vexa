@@ -275,7 +275,7 @@ native_meeting_id)` keying a 0.10 client uses is served by the 0.12 core:
 | `GET /bots/{platform}/{native_meeting_id}/chat` | **Yes** — the chat the bot captured in your newest owned meeting on that link, oldest first, as `{messages: [{sender, text, timestamp, is_from_bot}]}` (`timestamp` in epoch milliseconds). It is the transcript's `source: "chat"` segments, so it holds only what the platform's chat reader captured (Google Meet and Jitsi). `is_from_bot` is always `false`; the bot's own lines are not captured. Each new line also arrives live over `/ws` as `{"type": "chat_message", "meeting": {id, native_id, platform}, sender, text, timestamp, is_from_bot}`. |
 | `POST /bots/{platform}/{native_meeting_id}/chat` | **Yes, on Google Meet and Jitsi** — body `{"text": "…"}`, at most 2000 characters; only the meeting's owner can send. Hands the line to your bot in that meeting and answers `200 {"status": "queued", "request_id", "meeting_id", "native_meeting_id"}`: the bot received it. Whether the line then showed in the meeting's chat is read with `request_id` from the route below. `404` with no live meeting, `409` before the bot is admitted or when no bot is listening, `429` past 10 messages in 10 seconds to one meeting (whoever sends them; the `Retry-After` header says when to retry, and nothing was sent), `422` for empty or too-long `text`, an unknown platform, or a platform whose bot cannot send chat (Zoom, Teams), `503` when the command bus is down (nothing was sent, retry). |
 | `GET /bots/{platform}/{native_meeting_id}/chat/{request_id}` | **Yes** — whether one line sent with the route above posted: `{"request_id", "status", "reason"?, "meeting_id", "native_meeting_id"}`. `status` is `queued` until the bot reports, then `posted` once the line shows in the meeting's chat, or `failed` with `reason` (`no_composer`: no chat box; `not_landed`: sent but never appeared; `no_chat_api` or `page_error`: the page could not send; `unsupported_platform`; `empty_text`; `unknown`). A line still `queued` 60 seconds after it was sent reads `unconfirmed`: the bot's answer is not coming (a bot older than this release never answers). Only the sender can read it, for one hour; any other id, or this one under another meeting, is `404`. |
-| `POST /meetings/{meeting_id}/transcribe` | **Not implemented** — no on-demand re-transcribe backend in the 0.12 core. |
+| `POST /meetings/{meeting_id}/transcribe` | **Served** (row-id keyed, no native-id form). See [Transcribe a recording](#transcribe-a-recording). |
 
 <Note>
 **What the seal enforces now.** Because the file hash pins the *document* and not the *running
@@ -284,10 +284,39 @@ every `(path, method)` `api.v1` declares, the shipped gateway + meeting-api must
 the route must be recorded in the audited `core/gateway/contracts/api.v1/KNOWN_GAPS.json` ledger (with
 a reason + issue link), which the gate prints loudly on every run. A sealed endpoint renamed or dropped
 without a ledger entry fails CI. The frozen golden examples are also driven against the real responses,
-so a renamed response field (e.g. `running_bots` → `running`) fails too. The two **Not implemented**
-rows above and the share **response-shape** divergence are the current recorded gaps — a client can rely
+so a renamed response field (e.g. `running_bots` → `running`) fails too. The **Not implemented**
+row above and the share **response-shape** divergence are the current recorded gaps — a client can rely
 on the seal meaning "served, or explicitly listed as a gap", not merely "the schema file didn't change".
 </Note>
+
+## Transcribe a recording
+
+A completed meeting that was **recorded** but not transcribed (transcription off, or STT down
+mid-meeting) can be transcribed after the fact from its master recording:
+
+```bash POST /meetings/{meeting_id}/transcribe
+curl -X POST "$API_BASE/meetings/42/transcribe" \
+  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"language": "en"}'   # body optional; language is a hint to the STT backend
+```
+
+```json Response
+{ "meeting_id": 42, "segments_stored": 27, "language": "en" }
+```
+
+The transcript is then readable at `GET /transcripts/by-id/{meeting_id}` as usual. Refusals are
+typed (`{"detail": {"reason": …, "message": …}}`):
+
+- `409 already_transcribed`: the meeting already has transcript rows; a second run is refused.
+- `404 no_recording`: no finalized master recording (recording disabled, or nothing captured).
+- `502 provider_rejected` / `no_segments`: the STT backend rejected the request or did not honor
+  `verbose_json`; the body carries the provider's own code and message (e.g. Groq
+  `model_not_found`), never a silent empty transcript.
+- `503 unavailable` / `stt_unconfigured`: backend busy past retries, or
+  `TRANSCRIPTION_SERVICE_URL` unset on the deployment.
+
+The request runs on the STT service's **deferred tier** (capacity-reserved so live meetings keep
+priority) and the detected language is stored as an ISO-639-1 code on every segment.
 
 ## Auto-join
 

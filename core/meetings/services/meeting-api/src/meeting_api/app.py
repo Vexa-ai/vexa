@@ -155,6 +155,9 @@ def create_app(
     # recordings ports
     recording_repo: Optional["_recordings.RecordingRepo"] = None,
     storage: Optional["_recordings.Storage"] = None,
+    # transcribe port (#525) — None falls back to the in-memory fake like every other port;
+    # production passes HttpSttTranscriber.from_env() (see __main__.build_production_app)
+    stt: Optional["object"] = None,
     # lifecycle store
     meeting_store: Optional[MeetingStore] = None,
     token_secret: Optional[str] = None,
@@ -514,6 +517,15 @@ def create_app(
     # --- webhooks: GET /webhooks/deliveries — the per-user delivery history the dashboard reads (#841) ---
     app.include_router(_build_webhooks_router(delivery_ledger))
 
+    # --- transcribe: POST /meetings/{id}/transcribe — deferred STT from the recording (#525) ---
+    from . import transcribe as _transcribe
+
+    if stt is None:
+        stt = _transcribe_fakes().FakeSttTranscriber()
+    app.include_router(_transcribe.build_router(
+        transcript_store, stt, _transcribe.master_audio_resolver(recording_repo, storage),
+    ))
+
     return app
 
 
@@ -556,6 +568,12 @@ def _bot_spawn_fakes():
 
 def _collector_fakes():
     from .collector import fakes
+
+    return fakes
+
+
+def _transcribe_fakes():
+    from .transcribe import fakes
 
     return fakes
 
