@@ -9,7 +9,7 @@ from fastapi import FastAPI
 
 from vexa_transcription.app import create_app
 from vexa_transcription.model import WhisperTranscriber
-from vexa_transcription.settings import read_settings
+from vexa_transcription.settings import check, read_settings
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +25,7 @@ def main() -> None:
     import uvicorn
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
-    uvicorn.run(production_app(), host="0.0.0.0", port=int(os.getenv("PORT", "8000")),
+    uvicorn.run(production_app(), host="0.0.0.0", port=check.integer("PORT", 8000),
                 log_level=os.getenv("LOG_LEVEL", "info"))
 
 

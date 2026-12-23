@@ -57,8 +57,27 @@ def test_every_number_and_switch_is_checked_at_the_start():
 
 
 def test_an_empty_setting_means_its_default():
-    names = [key["key"] for key in settings_file.check.declaration["keys"] if key["key"] != "API_TOKEN"]
+    names = [key["key"] for key in settings_file.check.declaration["keys"] 
+             if key["key"] != "API_TOKEN" and key.get("type") != "boolean"]
     assert settings_of(**dict.fromkeys(names, " ")) == settings_of()
+
+
+SWITCHES = {"WARMUP": lambda s: s.model.warm_up, "VAD_FILTER": lambda s: s.decoding.vad_filter,
+            "CONDITION_ON_PREVIOUS_TEXT": lambda s: s.decoding.condition_on_previous_text,
+            "USE_TEMPERATURE_FALLBACK": lambda s: s.decoding.temperature_fallback,
+            "FAIL_FAST_WHEN_BUSY": lambda s: s.load.fail_fast}
+
+
+@pytest.mark.parametrize("name", SWITCHES)
+@pytest.mark.parametrize("word,value", [("", False), (" ", False), ("0", False), ("false", False), ("no", False),
+                                        ("1", True), ("true", True), ("YES", True), ("y", True), ("on", True)])
+def test_a_switch_reads_each_word_as_the_release_before(name, word, value):
+    assert SWITCHES[name](settings_of(**{name: word})) is value
+
+
+def test_every_switch_is_in_the_comparison():
+    assert set(SWITCHES) == {key["key"] for key in settings_file.check.declaration["keys"]
+                             if key.get("type") == "boolean"}
 
 
 def test_the_defaults_are_those_of_a_service_nobody_tuned():

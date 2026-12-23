@@ -2,6 +2,7 @@
 and is named; nothing is replaced by a default because of a typo."""
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,6 +11,8 @@ from typing import Mapping, Optional
 from vexa_shared.settings_check import ConfigError, SettingsCheck
 
 check = SettingsCheck(Path(__file__).with_name("config.v1.json"))
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -85,6 +88,11 @@ def read_settings(env: Optional[Mapping[str, str]] = None) -> Settings:
         return check.number(name, default, env)
 
     def boolean(name, default):
+        if name in env and not env[name].strip():
+            # Set to nothing has always meant off for these, also for one that is on when it is not set.
+            if default:
+                logger.warning("%s is set but empty, which means off; write true or false", name)
+            return False
         return check.boolean(name, default, env)
 
     device = text("DEVICE", "cuda").lower()
