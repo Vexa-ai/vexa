@@ -229,7 +229,7 @@
   ],
   "capabilities": {
     "assembly": {
-      "description": "Assembling one MCP surface from the tool manifests of the domains this deployment carries (PRD decision 40). Each domain serves its own manifest and its OpenAPI; this service asks, refuses the combinations that cannot be right, and presents the union.",
+      "description": "Assembling one MCP surface from the tool manifests of the domains this deployment carries. Each domain serves its own manifest and its OpenAPI; this service asks, refuses the combinations that cannot be right, and presents the union.",
       "mode": "any",
       "when_unconfigured": "No domain is asked, so the surface is exactly this service's own built-in tools. That is a smaller product, never a broken one \u2014 a tool whose domain is absent is ABSENT from tools/list rather than present-and-failing."
     },

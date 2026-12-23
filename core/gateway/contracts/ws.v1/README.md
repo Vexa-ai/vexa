@@ -83,9 +83,8 @@ Shapes are pinned by main's gate test. To re-verify: `node gateway/contracts/ws.
 (goldens ≡ `$defs`). A deliberate main change → update the schema/goldens + `pnpm seal:contracts`
 on a `lane:contract` PR; a breaking change opens `ws.v2`, leaving `ws.v1` until no consumer pins it.
 
-**Re-sealed in place in 0.13.4.** The founder ruled to keep one socket protocol and change `ws.v1` in
-place: «вычищай, пожалуйста, все… Нужно чтобы все было состояло из минимального количества
-примитивов». 0.13.4 adds the `vexa.key.<key>` subprotocol, and the `api_key_query_removed` code and the
+**Re-sealed in place in 0.13.4.** There is one socket protocol, so `ws.v1` changed in place instead
+of a second protocol opening beside it. 0.13.4 adds the `vexa.key.<key>` subprotocol, and the `api_key_query_removed` code and the
 `changed_in` / `do_instead` / `docs` fields on `Error`. It keeps the URL key 0.12 clients rely on as
 deprecated, so no client already deployed breaks; 0.13.6 turns it off.
 See [What changed in 0.13.4: auth](https://docs.vexa.ai/changes-0-13-4-auth).

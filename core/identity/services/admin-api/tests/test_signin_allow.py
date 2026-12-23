@@ -627,7 +627,7 @@ def test_the_wildcard_is_not_an_admin(monkeypatch):
     assert valid == [] and problems
 
 
-# ── PRD 0.13.4 S2: a mailed invite is a way in ────────────────────────────────────────────────
+# ── a mailed invite is a way in ────────────────────────────────────────────────
 def test_an_invited_address_is_admitted_only_with_the_invite_and_the_switch_on():
     base = dict(user_exists=False, is_admin=False, admin_claimed=True, allow=["@vexa.ai"])
     assert sa.decide("valeriia@fresh.test", **base) == (False, sa.WHY_NOT_ALLOWED)

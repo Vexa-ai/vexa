@@ -47,7 +47,7 @@ CUSTOMER_SPAWNS = [  # (profile, resourceClass, avoidNodes)
     ("meeting-bot", "teams", None),
     ("meeting-bot", "zoom", None),
     ("meeting-bot", "unknown", None),
-    ("meeting-bot", "google_meet", ["lke590708-865130-0a1b2c3d0000"]),
+    ("meeting-bot", "google_meet", ["lke100001-200002-0a1b2c3d0000"]),
     ("meeting-bot-signed-in", "teams", None),
     ("agent", None, None),
 ]
@@ -136,11 +136,11 @@ def test_a_signed_in_test_room_bot_is_placed_the_same(monkeypatch):
 
 def test_a_test_room_retry_keeps_the_pool_and_drops_the_packing_term(monkeypatch):
     _set(monkeypatch, TEST_ROOM_ENV)
-    pod = _spawn(monkeypatch, "meeting-bot", "test_room_google_meet", avoid=["lke590708-865130-0a1b2c3d0000"])
+    pod = _spawn(monkeypatch, "meeting-bot", "test_room_google_meet", avoid=["lke100001-200002-0a1b2c3d0000"])
     assert pod["spec"]["nodeSelector"] == POOL and pod["spec"]["tolerations"] == [TAINT]
     assert "podAffinity" not in pod["spec"]["affinity"]
     assert pod["spec"]["affinity"]["nodeAffinity"]["preferredDuringSchedulingIgnoredDuringExecution"][0][
-        "preference"]["matchExpressions"][0]["values"] == ["lke590708-865130-0a1b2c3d0000"]
+        "preference"]["matchExpressions"][0]["values"] == ["lke100001-200002-0a1b2c3d0000"]
 
 
 def test_packing_off_leaves_the_test_room_pod_without_affinity(monkeypatch):
@@ -200,7 +200,7 @@ def test_a_spec_env_cannot_set_the_test_room_placement(monkeypatch):
 
 IDENTITY_SPAWNS = CUSTOMER_SPAWNS + [
     ("meeting-bot", "test_room_google_meet", None),
-    ("meeting-bot", "test_room_zoom", ["lke590708-865130-0a1b2c3d0000"]),
+    ("meeting-bot", "test_room_zoom", ["lke100001-200002-0a1b2c3d0000"]),
     ("meeting-bot-signed-in", "test_room_teams", None),
 ]
 

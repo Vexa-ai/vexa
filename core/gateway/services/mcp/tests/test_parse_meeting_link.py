@@ -61,9 +61,9 @@ class TestGoogleMeet:
 
 class TestTeamsPersonal:
     def test_standard_with_passcode(self):
-        r = parse("https://teams.live.com/meet/9361792952021?p=abc12345")
+        r = parse("https://teams.live.com/meet/9300000000021?p=abc12345")
         assert r.platform == "teams"
-        assert r.native_meeting_id == "9361792952021"
+        assert r.native_meeting_id == "9300000000021"
         assert r.passcode == "abc12345"
         # The host rides along, like every other short-link parse. A personal meeting id lives on
         # teams.live.com and the id alone does not say so, so whoever rebuilds the join URL from
@@ -73,21 +73,21 @@ class TestTeamsPersonal:
         assert r.meeting_url is None
 
     def test_no_passcode_warns(self):
-        r = parse("https://teams.live.com/meet/9361792952021")
-        assert r.native_meeting_id == "9361792952021"
+        r = parse("https://teams.live.com/meet/9300000000021")
+        assert r.native_meeting_id == "9300000000021"
         assert r.passcode is None
         assert any("passcode" in w.lower() for w in r.warnings)
 
     def test_invalid_path_rejected(self):
-        assert_422("https://teams.live.com/join/9361792952021")
+        assert_422("https://teams.live.com/join/9300000000021")
 
 
 class TestTeamsEnterpriseShort:
     def test_teams_microsoft_com(self):
-        r = parse("https://teams.microsoft.com/meet/33749853217630?p=em7xplMpIFquiFGvn8")
+        r = parse("https://teams.microsoft.com/meet/33749853217630?p=TESTTEAMSPASSCODE3")
         assert r.platform == "teams"
         assert r.native_meeting_id == "33749853217630"
-        assert r.passcode == "em7xplMpIFquiFGvn8"
+        assert r.passcode == "TESTTEAMSPASSCODE3"
         assert r.teams_base_host == "teams.microsoft.com"
         assert r.meeting_url is None
 
@@ -117,10 +117,10 @@ class TestTeamsEnterpriseShort:
         assert r.teams_base_host == "dod.teams.microsoft.us"
 
     def test_v2_deep_link(self):
-        r = parse("https://teams.microsoft.com/v2/?meetingjoin=true#/meet/33749853217630?p=em7xplMpIFquiFGvn8&anon=true&deeplinkId=c34d42b3")
+        r = parse("https://teams.microsoft.com/v2/?meetingjoin=true#/meet/33749853217630?p=TESTTEAMSPASSCODE3&anon=true&deeplinkId=c34d42b3")
         assert r.platform == "teams"
         assert r.native_meeting_id == "33749853217630"
-        assert r.passcode == "em7xplMpIFquiFGvn8"
+        assert r.passcode == "TESTTEAMSPASSCODE3"
         assert r.teams_base_host == "teams.microsoft.com"
 
     def test_v2_deep_link_no_passcode_warns(self):
@@ -210,13 +210,13 @@ class TestZoomHostedDomains:
     """
 
     #: The exact link that 422'd in production, 2026-09-05.
-    LFX = ("https://zoom-lfx.platform.linuxfoundation.org/meeting/96088138284"
+    LFX = ("https://zoom-lfx.platform.linuxfoundation.org/meeting/96000000084"
            "?password=placeholder-passcode-not-a-secret")
 
     def test_the_linux_foundation_link_that_422d(self):
         r = parse(self.LFX)
         assert r.platform == "zoom"
-        assert r.native_meeting_id == "96088138284"
+        assert r.native_meeting_id == "96000000084"
         assert r.passcode == "placeholder-passcode-not-a-secret"
 
     def test_the_hosted_read_says_so(self):
@@ -230,7 +230,7 @@ class TestZoomHostedDomains:
     def test_without_a_passcode_it_is_not_claimed(self):
         """THE negative case. A bare numeric path on an unknown host is not a meeting — the
         passcode is what makes the shape recognizable, so it stays a 422."""
-        assert_422("https://zoom-lfx.platform.linuxfoundation.org/meeting/96088138284",
+        assert_422("https://zoom-lfx.platform.linuxfoundation.org/meeting/96000000084",
                    "unknown provider")
 
     def test_a_nine_digit_id_is_not_claimed(self):
@@ -239,7 +239,7 @@ class TestZoomHostedDomains:
         assert_422("https://portal.example.org/meeting/123456789?password=x", "unknown provider")
 
     def test_an_ordinary_page_with_a_number_in_it_is_not_claimed(self):
-        assert_422("https://news.example.org/article/96088138284?password=x", "unknown provider")
+        assert_422("https://news.example.org/article/96000000084?password=x", "unknown provider")
 
     def test_a_declared_jitsi_host_is_not_overruled(self, monkeypatch):
         """An operator who named a host in VEXA_JITSI_HOSTS has said what it is, and a heuristic
@@ -340,15 +340,15 @@ class TestHostnameSpoofing:
         assert_422("https://zoom.us.evil.example/j/123456789?pwd=x", "unknown provider")
 
     def test_teams_live_suffix_spoof_is_not_claimed(self):
-        assert_422("https://teams.live.com.evil.example/meet/9361792952021?p=x",
+        assert_422("https://teams.live.com.evil.example/meet/9300000000021?p=x",
                    "unknown provider")
 
     def test_teams_live_prefix_spoof_is_not_claimed(self):
-        assert_422("https://eviltteams.live.com/meet/9361792952021?p=x", "unknown provider")
+        assert_422("https://eviltteams.live.com/meet/9300000000021?p=x", "unknown provider")
 
     def test_teams_enterprise_prefix_spoof_is_not_claimed(self):
-        assert_422("https://notteams.microsoft.com/meet/9361792952021?p=x", "unknown provider")
-        assert_422("https://notteams.microsoft.us/meet/9361792952021?p=x", "unknown provider")
+        assert_422("https://notteams.microsoft.com/meet/9300000000021?p=x", "unknown provider")
+        assert_422("https://notteams.microsoft.us/meet/9300000000021?p=x", "unknown provider")
 
     def test_google_meet_suffix_spoof_is_not_google_meet(self):
         assert parse("https://meet.google.com.evil.example/abc-defg-hij").platform != "google_meet"
@@ -362,7 +362,7 @@ class TestHostnameSpoofing:
         assert parse("https://zoomgov.com/j/12345678901").native_meeting_id == "12345678901"
 
     def test_teams_hosts_still_parse(self):
-        assert parse("https://teams.live.com/meet/9361792952021?p=x").platform == "teams"
+        assert parse("https://teams.live.com/meet/9300000000021?p=x").platform == "teams"
         assert parse("https://gov.teams.microsoft.us/meet/12345678901234").platform == "teams"
         assert parse("https://contoso.teams.microsoft.com/meet/12345678901234").platform == "teams"
 

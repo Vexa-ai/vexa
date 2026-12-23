@@ -29,7 +29,7 @@ from _profiles import agent, bot
 
 CONTRACT = Path(__file__).resolve().parents[1] / "contracts" / "runtime.v1"
 SCHEMA = json.loads((CONTRACT / "runtime.schema.json").read_text())
-NODES = ["lke590708-865130-0a1b2c3d0000", "lke590708-865130-4e5f6a7b0000"]
+NODES = ["lke100001-200002-0a1b2c3d0000", "lke100001-200002-4e5f6a7b0000"]
 TERM = {"weight": 100, "preference": {"matchExpressions": [
     {"key": "kubernetes.io/hostname", "operator": "NotIn", "values": NODES}]}}
 
@@ -67,7 +67,7 @@ def test_the_field_is_optional():
     ["-starts-with-dash"],
     [""],
     ["a" * 254],                      # over 253
-    "lke590708-865130-0a1b2c3d0000",  # a string, not a list
+    "lke100001-200002-0a1b2c3d0000",  # a string, not a list
 ])
 def test_a_value_that_is_not_a_node_name_refuses_the_spec(bad):
     with pytest.raises(ValidationError) as exc:

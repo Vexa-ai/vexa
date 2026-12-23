@@ -54,9 +54,9 @@ def test_prompt_catalog():
 @pytest.mark.parametrize("name", sorted(PROMPTS))
 def test_prompts_render(name):
     result = get_prompt_result(name, {
-        "meeting_url": "https://teams.live.com/meet/9361792952021?p=x",
+        "meeting_url": "https://teams.live.com/meet/9300000000021?p=x",
         "meeting_platform": "teams",
-        "meeting_id": "9361792952021",
+        "meeting_id": "9300000000021",
         "notes": "quarterly sync",
     })
     assert result.messages, name

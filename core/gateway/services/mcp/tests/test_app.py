@@ -92,12 +92,12 @@ def test_request_meeting_bot_with_url_parses_teams(client, gateway, auth):
     client.post(
         "/request-meeting-bot",
         headers=auth,
-        json={"meeting_url": "https://teams.live.com/meet/9361792952021?p=IXw5Jh"},
+        json={"meeting_url": "https://teams.live.com/meet/9300000000021?p=TESTTE"},
     )
     body = gateway.last_json()
     assert body["platform"] == "teams"
-    assert body["native_meeting_id"] == "9361792952021"
-    assert body["passcode"] == "IXw5Jh"
+    assert body["native_meeting_id"] == "9300000000021"
+    assert body["passcode"] == "TESTTE"
     assert "meeting_url" not in body  # only legacy long Teams links forward the raw URL
 
 
@@ -105,13 +105,13 @@ def test_request_meeting_bot_with_url_forwards_zoom_join_url(client, gateway, au
     # #1630: meeting-api refuses a zoom request without meeting_url (the join URL carries its host),
     # and the parser keeps meeting_url only for long Teams links and Jitsi — so the MCP must
     # forward the caller's Zoom URL verbatim, or no agent can ever start a Zoom bot.
-    url = "https://us05web.zoom.us/j/87914358542?pwd=fdqOBxbHLR80RmXAPIvVhZVfnyROP1.1"
+    url = "https://us05web.zoom.us/j/87000000042?pwd=TESTZOOMPASSCODE.1"
     r = client.post("/request-meeting-bot", headers=auth, json={"meeting_url": url})
     assert r.status_code == 200
     body = gateway.last_json()
     assert body["platform"] == "zoom"
-    assert body["native_meeting_id"] == "87914358542"
-    assert body["passcode"] == "fdqOBxbHLR80RmXAPIvVhZVfnyROP1.1"
+    assert body["native_meeting_id"] == "87000000042"
+    assert body["passcode"] == "TESTZOOMPASSCODE.1"
     assert body["meeting_url"] == url
 
 
@@ -142,11 +142,11 @@ def test_request_meeting_bot_409_reports_already_exists(client, gateway: FakeGat
 
 def test_update_bot_config_path_and_payload(client, gateway, auth):
     r = client.put(
-        "/bot-config?platform=teams&native_meeting_id=9361792952021", headers=auth, json={"language": "es"}
+        "/bot-config?platform=teams&native_meeting_id=9300000000021", headers=auth, json={"language": "es"}
     )
     assert r.status_code == 200
     req = gateway.requests[-1]
-    assert (req.method, req.url.path) == ("PUT", "/bots/teams/9361792952021/config")
+    assert (req.method, req.url.path) == ("PUT", "/bots/teams/9300000000021/config")
     # The body replaces the running setting, so the cleared half is sent as null.
     assert gateway.last_json() == {"language": "es", "allowed_languages": None}
 
@@ -206,8 +206,8 @@ def test_transcript_platform_defaults_to_google_meet(client, gateway, auth):
 
 
 def test_stop_bot_accepts_legacy_identity(client, gateway, auth):
-    client.delete("/bot?meeting_platform=teams&meeting_id=9361792952021", headers=auth)
-    assert gateway.requests[-1].url.path == "/bots/teams/9361792952021"
+    client.delete("/bot?meeting_platform=teams&meeting_id=9300000000021", headers=auth)
+    assert gateway.requests[-1].url.path == "/bots/teams/9300000000021"
 
 
 def test_missing_meeting_id_names_the_tool_and_the_field(client, gateway, auth):
@@ -799,15 +799,15 @@ def test_list_meetings_rejects_a_non_object_metadata_filter(client, gateway, aut
 
 def test_speak_forwards_to_the_bot_speak_route(client, gateway, auth):
     r = client.post(
-        "/meeting-speak?platform=teams&native_meeting_id=9361792952021",
+        "/meeting-speak?platform=teams&native_meeting_id=9300000000021",
         headers=auth,
-        json={"text": "Dmitry asked me to say the numbers are in the deck.",
+        json={"text": "Casey asked me to say the numbers are in the deck.",
               "asked_by_a_human": True},
     )
     assert r.status_code == 200
     req = gateway.requests[-1]
-    assert (req.method, req.url.path) == ("POST", "/bots/teams/9361792952021/speak")
-    assert gateway.last_json()["text"].startswith("Dmitry asked me")
+    assert (req.method, req.url.path) == ("POST", "/bots/teams/9300000000021/speak")
+    assert gateway.last_json()["text"].startswith("Casey asked me")
 
 
 # --- speaking out loud needs a MECHANICAL guard, not only a warning ----------
@@ -818,7 +818,7 @@ def test_speak_forwards_to_the_bot_speak_route(client, gateway, auth):
 def test_speak_is_refused_without_the_explicit_acknowledgement(client, gateway, auth):
     before = len(gateway.requests)
     r = client.post(
-        "/meeting-speak?platform=teams&native_meeting_id=9361792952021",
+        "/meeting-speak?platform=teams&native_meeting_id=9300000000021",
         headers=auth, json={"text": "hello"},
     )
     assert r.status_code == 422
@@ -828,7 +828,7 @@ def test_speak_is_refused_without_the_explicit_acknowledgement(client, gateway, 
 def test_speak_is_refused_when_the_acknowledgement_is_false(client, gateway, auth):
     before = len(gateway.requests)
     r = client.post(
-        "/meeting-speak?platform=teams&native_meeting_id=9361792952021",
+        "/meeting-speak?platform=teams&native_meeting_id=9300000000021",
         headers=auth, json={"text": "hello", "asked_by_a_human": False},
     )
     assert r.status_code == 422
@@ -838,7 +838,7 @@ def test_speak_is_refused_when_the_acknowledgement_is_false(client, gateway, aut
 def test_the_acknowledgement_is_not_forwarded_as_speech(client, gateway, auth):
     """It is a gate on the caller, not a field the bot should carry downstream."""
     client.post(
-        "/meeting-speak?platform=teams&native_meeting_id=9361792952021",
+        "/meeting-speak?platform=teams&native_meeting_id=9300000000021",
         headers=auth, json={"text": "hello", "asked_by_a_human": True},
     )
     assert "hello" in gateway.last_json()["text"]

@@ -1,6 +1,6 @@
 """`onboarding.completed` — published by IDENTITY, once, at the one point a person enters.
 
-Founder ruling, 2026-09-02: this event triggers billing on the paid product. That makes it a
+This event triggers billing on the paid product. That makes it a
 contract rather than a convenience, and it pins five things at once — one producer, an exact
 payload, exactly-once, every configuration, and no agent code on the path.
 
@@ -78,7 +78,7 @@ def test_creating_a_person_publishes_onboarding_completed(client, published):
 
 
 def test_the_payload_is_subject_org_and_seat(client, published):
-    """The founder's three fields. `seat` is what a billing domain charges for; `org` is what it
+    """The payload's three fields. `seat` is what a billing domain charges for; `org` is what it
     charges. Both are stated rather than left for a consumer to infer, because a consumer that
     infers them is a second place the answer lives."""
     uid = _create(client, "shape@vexa.ai").json()["id"]

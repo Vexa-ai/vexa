@@ -1,5 +1,5 @@
-"""POST /internal/rate/take — one shared count per window for every terminal replica (PRD 0.13.4
-M6, security review: "rate limits and locks are process-local"). Internal tier, no dev escape; a
+"""POST /internal/rate/take — one shared count per window for every terminal replica
+(rate limits and locks were process-local before it). Internal tier, no dev escape; a
 refused request is not counted; a store that cannot answer is 503 (the terminal then keeps its own
 count)."""
 from __future__ import annotations

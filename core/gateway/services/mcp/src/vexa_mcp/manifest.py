@@ -1,6 +1,6 @@
 """ASSEMBLY — one MCP server, built from the manifests of the domains that are deployed.
 
-PRD decision 40, founder rulings of 2026-09-02. A tool belongs to the domain that owns the door
+A tool belongs to the domain that owns the door
 behind it: meetings owns the bots and the transcripts, identity owns the person, flows owns the
 reaction engine, agent owns the desks. This service is an EDGE — like the gateway it carries the
 caller's identity and holds no domain logic — and its whole job is to ask each deployed domain what
@@ -36,7 +36,7 @@ from typing import Any, Dict, List, Optional, Set
 
 CONTRACT = "mcp.tools.v1"
 
-# PRD 40.8 — EXACTLY ONE AUTHENTICATION PATH into this edge: a bearer token in the header, the
+# EXACTLY ONE AUTHENTICATION PATH into this edge: a bearer token in the header, the
 # session bound by `Mcp-Session-Id`, and a token minted mid-conversation bound to that session.
 # There is no `/do` GET bridge and no `token=` tool argument, because both put a credential in a
 # query string or an argument list: right for a fetch-only agent on a private host, wrong anywhere
@@ -186,7 +186,7 @@ def validate(doc: dict) -> dict:
                 f"{domain}/{name}: requires may name {sorted(allowed)} (got {sorted(requires)}) — "
                 "a tool that needs another domain is a composition, and a composition has an owner. "
                 'A manifest whose whole job IS composing across domains declares `"composes": true`')
-        # PRD 40.8: one authentication path. A tool may not take a credential as an ARGUMENT.
+        # one authentication path. A tool may not take a credential as an ARGUMENT.
         for arg in t.get("arguments") or []:
             if str(arg).strip().lower() in CREDENTIAL_ARGUMENTS:
                 raise ManifestError(

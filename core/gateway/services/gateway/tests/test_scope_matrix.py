@@ -2,7 +2,7 @@
 
 Motivated by the rc.18 documented-API sweep against staging (finding B2): a key holding ONLY the
 ``browser`` scope returned 201 on ``POST /bots`` and scheduled a real bot container
-(``mtg-26362-7c9e8908``), then stopped it with ``DELETE``. Same hole on ``GET /bots``,
+(``mtg-90011-7c9e8908``), then stopped it with ``DELETE``. Same hole on ``GET /bots``,
 ``/bots/status``, ``/bots/{p}/{n}/chat``, ``/user/webhook`` and ``/user/calendar``, while
 ``/meetings``, ``/transcripts/*`` and ``/recordings`` refused it correctly — the mechanism existed
 and those routes simply were not using it.
@@ -353,13 +353,13 @@ def test_browser_only_key_can_still_read_its_own_identity():
 def test_browser_only_key_never_reaches_the_downstream():
     """Fail-closed, not fail-late: the spawn is refused at the EDGE, so meeting-api is never asked
     to create anything. On staging the forward DID happen — a bot container was scheduled."""
-    downstream = FakeDownstream(status_code=201, body={"id": 26362})
+    downstream = FakeDownstream(status_code=201, body={"id": 90011})
     app = create_app(
         FakeAuthorizer(user={"user_id": 7, "scopes": ["browser"], "max_concurrent": 3}),
         downstream, FakeRedis(),
     )
     r = TestClient(app).post("/bots", headers=AUTH,
-                             json={"platform": "google_meet", "native_meeting_id": "lbc-jstz-znj"})
+                             json={"platform": "google_meet", "native_meeting_id": "lll-mmmm-nnn"})
     assert r.status_code == 403
     assert downstream.last is None, "the under-scoped spawn must not reach meeting-api"
 

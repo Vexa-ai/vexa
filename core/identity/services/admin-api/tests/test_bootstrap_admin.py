@@ -93,7 +93,7 @@ def test_first_claim_wins_then_idempotent(client):
     assert r.status_code == 200 and r.json() == {"claimed": True, "admin_exists": True, "why": "claimed"}
 
     # instance now has an admin — and that is the whole instance state: there is no company-layer
-    # gate to report any more (founder ruling 2026-10-08)
+    # gate to report any more
     assert client.get("/internal/instance", headers=_internal()).json() == {"admin_exists": True}
 
     # a later user never claims; the admin re-claiming is a harmless no-op
@@ -134,7 +134,7 @@ def test_setup_settings_key(client):
     assert r.json()["value"] == {"models": "done", "completed": "true"}
 
 
-# ── no company-layer gate (founder ruling 2026-10-08) ──────────────────────────────────────────
+# ── no company-layer gate ──────────────────────────────────────────────────────────────────────
 
 def test_global_setup_is_no_settings_key_and_the_state_is_only_the_admin(client):
     """Nothing in the product writes or reads `global_setup` any more, so the settings door does

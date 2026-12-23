@@ -95,7 +95,7 @@ class RequestMeetingBot(BaseModel):
         None,
         description=(
             "Full meeting URL. If provided, Vexa will parse it and extract platform/native_meeting_id/passcode.\n"
-            "Example (Teams Free): https://teams.live.com/meet/9361792952021?p=IXw5JhZRdoBvKnUXPy"
+            "Example (Teams Free): https://teams.live.com/meet/9300000000021?p=TESTTEAMSPASSCODE1"
         ),
     )
     native_meeting_id: Optional[str] = Field(
@@ -413,8 +413,8 @@ VALID_PLATFORMS = ("google_meet", "teams", "zoom", "jitsi", "voice_note", "vexa_
 
 
 def with_meeting_refs(result: Any) -> Any:
-    """Each meeting carries its FULL REFERENCE, ``ref: [[meeting:<id>]]`` (founder 2026-10-18:
-    "we need full reference for everything" — many meetings share a title). The agent copies it into
+    """Each meeting carries its FULL REFERENCE, ``ref: [[meeting:<id>]]``: many meetings
+    share a title, so every meeting is named by a full reference. The agent copies it into
     its reply, where it renders as a badge with the meeting's time; the id is never read out."""
     rows = result.get("meetings") if isinstance(result, dict) else None
     if not isinstance(rows, list):
@@ -1448,7 +1448,7 @@ def create_app(
         return ack
 
     # ---------------------------
-    # ASSEMBLY (PRD decision 40) — the tools the DEPLOYED domains declare
+    # ASSEMBLY — the tools the DEPLOYED domains declare
     # ---------------------------
     # The eighteen tools above are this edge's own. Everything else it serves belongs to a domain:
     # meetings owns the bots and transcripts, identity owns the person, flows owns the reaction

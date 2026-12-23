@@ -1,8 +1,8 @@
 """The edge assembles its route table from the domains it fronts, and owns none of it.
 
-PRD decision 40.5 — *"the gateway still owns nothing: it composes, strips authority, re-stamps,
-forwards"* — and 40.7, which makes that concrete: **agents are optional**, so a table that names
-`/agent/*` unconditionally cannot describe a `no-agents` deployment (40.6: gateway + meetings +
+*"the gateway still owns nothing: it composes, strips authority, re-stamps,
+forwards"* — and, concretely: **agents are optional**, so a table that names
+`/agent/*` unconditionally cannot describe a `no-agents` deployment (gateway + meetings +
 flows + identity).
 
 What these tests hold down, in the order they matter:

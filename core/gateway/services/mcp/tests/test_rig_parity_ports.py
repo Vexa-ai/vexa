@@ -46,10 +46,10 @@ def test_get_meeting_without_an_id_is_refused_before_any_hop(client, gateway, au
 
 def test_get_meeting_participants_addresses_the_room(client, gateway, auth):
     r = client.get("/meeting-participants",
-                   params={"platform": "teams", "native_meeting_id": "9361792952021"}, headers=auth)
+                   params={"platform": "teams", "native_meeting_id": "9300000000021"}, headers=auth)
     assert r.status_code == 200
     hop = gateway.requests[-1]
-    assert (hop.method, hop.url.path) == ("GET", "/meetings/teams/9361792952021/participants")
+    assert (hop.method, hop.url.path) == ("GET", "/meetings/teams/9300000000021/participants")
 
 
 def test_get_meeting_participants_defaults_to_google_meet(client, gateway, auth):
