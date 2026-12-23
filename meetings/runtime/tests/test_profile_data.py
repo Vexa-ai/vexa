@@ -153,10 +153,10 @@ def test_a_bot_starts_without_the_profile_when_it_cannot_be_read(monkeypatch):
     """The profile ships in the runtime package; were it missing, a meeting still gets its bot (whose
     browser then says it runs unsandboxed), and the runtime says why."""
     import _profiles
-    from vexa_runtime.backends.docker import backend as docker_backend
+    from vexa_runtime.backends.docker import container
 
-    monkeypatch.setattr(docker_backend, "_PROFILE_CACHE", {})
-    monkeypatch.setattr(docker_backend, "container_profile", lambda: (_ for _ in ()).throw(OSError(2, "missing")))
+    monkeypatch.setattr(container, "_PROFILE_CACHE", {})
+    monkeypatch.setattr(container, "container_profile", lambda: (_ for _ in ()).throw(OSError(2, "missing")))
     bot = _create_payload(monkeypatch, _profiles.bot("bot:1"), "mtg-2")["HostConfig"]
     assert bot["SecurityOpt"] == ["no-new-privileges"]
 

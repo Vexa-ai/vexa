@@ -54,7 +54,7 @@ class _ConflictThenCreateSession:
 def test_start_replaces_stale_named_container_on_409():
     be = DockerBackend()
     fake = _ConflictThenCreateSession()
-    be._session = fake  # inject the fake socket
+    be.engine.session = fake  # inject the fake socket
 
     h = be.start("w9", Runnable(image="alpine", command=["true"]), env={})
 

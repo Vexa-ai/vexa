@@ -40,7 +40,7 @@ class _StartingDocker(FakeDockerSession):
 
 def test_a_container_is_started_under_the_name_and_labels_every_release_looks_for():
     backend, _ = _backend({})
-    backend._session = docker = _StartingDocker({})
+    backend.engine.session = docker = _StartingDocker({})
     backend.start(WORKLOAD, Runnable(image="img"), {})
     assert list(docker.containers) == [NAME]
     assert docker.containers[NAME]["labels"].items() >= LABELS.items()
@@ -76,7 +76,7 @@ def test_a_record_another_release_wrote_is_read_and_its_container_stopped_and_re
 def test_a_record_is_written_as_every_release_reads_it():
     redis = fakeredis.FakeStrictRedis(decode_responses=True)
     backend, _ = _backend({})
-    backend._session = _StartingDocker({})
+    backend.engine.session = _StartingDocker({})
     runtime = Runtime(backend=backend, profiles={"meeting-bot": Runnable(image="img")}, store=RedisStore(redis))
     runtime.create(WorkloadSpec(**RECORD["spec"]))
     assert redis.keys() == [RECORD_KEY]

@@ -31,11 +31,11 @@ def _cleanup(monkeypatch, conflict: str, inspects: list[int], wait: float = 5.0)
     monkeypatch.setattr(docker_backend, "_reclaim_confirm_sec", lambda: wait)
     monkeypatch.setattr(docker_backend, "_RECLAIM_POLL_SEC", 0.001)
     be = DockerBackend()
-    be._session = _Session(conflict, inspects)
+    be.engine.session = _Session(conflict, inspects)
     try:
         be.cleanup(SimpleNamespace(_impl="vexa-w7"))
     finally:
-        calls = be._session.calls
+        calls = be.engine.session.calls
     return calls
 
 

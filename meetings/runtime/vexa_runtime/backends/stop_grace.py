@@ -5,8 +5,7 @@ from vexa_runtime.service.declared_settings import check as settings
 
 
 def stop_grace_sec() -> int:
-    """Graceful-delete window (SIGTERM → SIGKILL). Same env knob as the Docker backend
-    (RUNTIME_STOP_GRACE_SEC, default 30) so a live meeting bot can honour SIGTERM — leave the
-    meeting, flush, POST its terminal callback (<25s by its own watchdog) — before the kubelet
-    SIGKILLs it."""
+    """The seconds between SIGTERM and SIGKILL, for Docker and Kubernetes alike; 30 when unset, never less
+    than 1. A live meeting bot needs them to leave the meeting, flush its recording and send its last
+    lifecycle callback, which its own watchdog bounds at 25 s."""
     return max(1, int(settings.number("RUNTIME_STOP_GRACE_SEC", 30.0)))

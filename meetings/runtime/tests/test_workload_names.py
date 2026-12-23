@@ -17,7 +17,8 @@ import pytest
 
 from vexa_runtime.backends.k8s import pod as k8s_pod
 from k8s_fake import FakeApi
-from vexa_runtime.backends.docker.backend import DockerBackend, docker_name
+from vexa_runtime.backends.docker.backend import DockerBackend
+from vexa_runtime.backends.docker.container import docker_name
 from vexa_runtime.backends.k8s.backend import K8sBackend
 from vexa_runtime.backends.k8s.pod import k8s_label_value, k8s_name
 from vexa_runtime.profiles.runnable import Runnable

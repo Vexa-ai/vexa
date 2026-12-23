@@ -54,7 +54,7 @@ class FakeSession:
 def _backend(routes) -> tuple[DockerBackend, FakeSession]:
     b = DockerBackend()
     sess = FakeSession(routes)
-    b._session = sess
+    b.engine.session = sess
     return b, sess
 
 
@@ -92,7 +92,7 @@ def test_noop_when_worker_image_present():
 def test_pulls_when_worker_image_missing():
     b = DockerBackend()
     sess = PullingSession()
-    b._session = sess
+    b.engine.session = sess
     assert b.ensure_worker_image(TARGET) == TARGET
     pulls = [p for (m, p) in sess.calls if m == "POST" and p.startswith("/images/create")]
     # exactly one pull, of the WORKER repo+tag (percent-encoded query values)
@@ -103,7 +103,7 @@ def test_pulls_when_worker_image_missing():
 
 def test_pull_failure_keeps_worker_name_fail_visible():
     b = DockerBackend()
-    b._session = PullingSession(pull_status=500)
+    b.engine.session = PullingSession(pull_status=500)
     # the WORKER name comes back even though the pull failed: dispatch must fail with
     # 'No such image: …agent-worker…', NOT silently run agent-api bytes under the wrong name.
     assert b.ensure_worker_image(TARGET) == TARGET
@@ -121,7 +121,7 @@ def test_returns_target_on_exception():
             raise RuntimeError("socket gone")
 
     b = DockerBackend()
-    b._session = Boom({})
+    b.engine.session = Boom({})
     assert b.ensure_worker_image(TARGET) == TARGET  # never raises, keeps the truthful name
 
 

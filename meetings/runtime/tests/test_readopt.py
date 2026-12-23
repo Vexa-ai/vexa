@@ -118,7 +118,7 @@ def _backend(containers: dict[str, dict]) -> tuple[DockerBackend, FakeDockerSess
     # the shipped profiles' network settings, as build_production_app passes them
     be = DockerBackend(network_envs=network_envs(default_registry()))
     fake = FakeDockerSession(containers)
-    be._session = fake  # inject the fake socket
+    be.engine.session = fake  # inject the fake socket
     return be, fake
 
 
@@ -250,7 +250,7 @@ def test_docker_cleanup_raises_when_delete_fails():
                 return _Resp(500, {"message": "daemon exploded"})
             return super().request(method, url, **kw)
 
-    be._session = _Boom({})
+    be.engine.session = _Boom({})
     try:
         be.cleanup(WorkloadHandle(id="w", impl="vexa-w"))
         assert False, "expected cleanup to raise on an unconfirmed delete"

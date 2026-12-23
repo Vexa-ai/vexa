@@ -47,7 +47,7 @@ class _StartFailsSession:
 def test_failed_start_removes_the_created_container():
     be = DockerBackend()
     fake = _StartFailsSession()
-    be._session = fake
+    be.engine.session = fake
 
     with pytest.raises(RuntimeError, match="docker start vexa-w7 failed \\(500\\)"):
         be.start("w7", Runnable(image="alpine", command=["true"]), env={})
