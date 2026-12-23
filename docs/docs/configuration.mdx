@@ -251,6 +251,33 @@ meeting-api does not start when `azure` is chosen and neither the connection str
 URL is set. Changing `STORAGE_BACKEND` moves nothing: copy the objects under the same names first, or
 recordings already made cannot be played.
 
+Each recording says which store it is in. Deleting one that is in another store than the configured
+one, or a meeting that has one, is refused with `503` and changes nothing in either store, because the
+objects there would stay. Copying does not change what a recording says: the originals are still in
+the old store. To delete it, set `STORAGE_BACKEND` back to that store and delete it there. That removes
+nothing from the other store: if you had copied the objects, remove the copies yourself, those under
+`recordings/<user id>/<recording id>/`.
+
+A recording that was being uploaded when the setting changed has parts in both stores, and neither
+setting deletes it. Its entry in the meeting's `data` names the store that got the last part in
+`storage_backend` and the ones before it in `earlier_stores`. To delete it:
+
+1. Remove its objects from each store in `earlier_stores` with that store's own tool. They are under
+   `recordings/<user id>/<recording id>/`.
+2. Take the note off the entry. The two numbers in the path are the positions of the recording and of
+   the media file, counted from 0; repeat it for each media file that has the note:
+
+   ```sql
+   SELECT jsonb_pretty(data->'recordings') FROM meetings WHERE id = <meeting id>;
+   UPDATE meetings SET data = data #- '{recordings,0,media_files,0,earlier_stores}' WHERE id = <meeting id>;
+   ```
+3. With `STORAGE_BACKEND` set to the store in `storage_backend`, delete the recording or the meeting.
+
+[Captured-signal tapes](#captured-signal-tapes) and the screenshot of a failed join do not say which
+store they are in. Deleting a meeting removes those in the configured store only, and is not refused
+for the others: after a change of store, remove them from the former one yourself, under
+`signal/<user id>/<meeting id>/` and `join-evidence/<meeting id>/`.
+
 ### Recordings in Google Cloud Storage
 
 With `STORAGE_BACKEND=gcs`, meeting-api writes the same objects to your own bucket, `GCS_BUCKET`,

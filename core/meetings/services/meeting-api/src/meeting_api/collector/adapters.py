@@ -1869,7 +1869,9 @@ class SqlAlchemyTranscriptStore:
             await db.commit()
             return True
 
-    async def prepare_completed_artifact_deletion(self, user_id, meeting_id) -> "Optional[dict]":
+    async def prepare_completed_artifact_deletion(
+        self, user_id, meeting_id, *, check_recording=None
+    ) -> "Optional[dict]":
         from datetime import datetime, timezone
 
         from sqlalchemy import select
@@ -1887,6 +1889,9 @@ class SqlAlchemyTranscriptStore:
             if meeting.status not in ("completed", "failed"):
                 return {"error": "conflict"}
             data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
+            if check_recording is not None:
+                for recording in data.get("recordings") or []:
+                    check_recording(recording)
             prior = data.get("artifact_deletion") or {}
             already_deleted = bool(
                 prior and prior.get("state", "completed") == "completed"
@@ -1904,7 +1909,7 @@ class SqlAlchemyTranscriptStore:
                 "already_deleted": already_deleted,
             }
 
-    async def mark_delete_when_ended(self, user_id, meeting_id) -> "Optional[dict]":
+    async def mark_delete_when_ended(self, user_id, meeting_id, *, check_recording=None) -> "Optional[dict]":
         from datetime import datetime, timezone
 
         from sqlalchemy import select
@@ -1923,6 +1928,9 @@ class SqlAlchemyTranscriptStore:
             if meeting.status in ("completed", "failed"):
                 return {"terminal": True}
             data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
+            if check_recording is not None:
+                for recording in data.get("recordings") or []:
+                    check_recording(recording)
             if not data.get(DELETE_WHEN_ENDED_FIELD):
                 data[DELETE_WHEN_ENDED_FIELD] = {
                     "requested_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")}

@@ -28,6 +28,24 @@ def new_recording_numeric_id() -> int:
     return int(uuid.uuid4().int % 900000000000 + 100000000000)
 
 
+def store_of(label: Optional[str]) -> str:
+    """The store a ``STORAGE_BACKEND`` value or a ``storage_backend`` label names: ``azure``, ``gcs``,
+    or ``s3`` for every other one, an absent label included (all of them meant the S3-compatible
+    store, the only one there was)."""
+    name = str(label or "").strip().lower()
+    return name if name in ("azure", "gcs") else "s3"
+
+
+def recording_stores(recording: dict) -> set[str]:
+    """Every store that holds bytes of ``recording``, from its media files' labels."""
+    stores: set[str] = set()
+    for mf in recording.get("media_files") or []:
+        if isinstance(mf, dict):
+            stores.add(store_of(mf.get("storage_backend")))
+            stores.update(store_of(label) for label in mf.get("earlier_stores") or [])
+    return stores
+
+
 def session_recording_numeric_id(session_uid: str) -> int:
     """The 12-digit id of a bot session's one recording, derived from the session.
 
@@ -111,13 +129,19 @@ def apply_chunk_to_recording(
     origin = (prior_same_type or {}).get("capture_started_at_ms")
     if origin is None and type(capture_started_at_ms) in (int, float) and 1e12 < capture_started_at_ms < 1e14:
         origin = capture_started_at_ms
+    backend = os.environ.get("STORAGE_BACKEND", "minio")
+    # The operator changed the store while this recording was being uploaded: its earlier chunks are
+    # still in the other one, and a deletion has to know.
+    earlier = sorted((recording_stores({"media_files": [prior_same_type]}) if prior_same_type else set())
+                     - {store_of(backend)})
     media_files.append({
+        **({"earlier_stores": earlier} if earlier else {}),
         **({"capture_started_at_ms": origin} if origin is not None else {}),
         "id": (prior_same_type or {}).get("id") or new_recording_numeric_id(),
         "type": media_type,
         "format": media_format,
         "storage_path": new_storage_path,
-        "storage_backend": os.environ.get("STORAGE_BACKEND", "minio"),
+        "storage_backend": backend,
         "file_size_bytes": cumulative_bytes,
         "last_chunk_size_bytes": file_size,
         "chunk_count": cumulative_chunk_count,

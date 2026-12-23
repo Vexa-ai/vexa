@@ -22,6 +22,8 @@ log = logging.getLogger("meeting_api.recordings")
 class S3Storage:
     """``Storage`` over an S3/MinIO bucket (boto3). Lazy client so the package imports without boto3."""
 
+    store = "s3"
+
     def __init__(self, *, bucket: str, endpoint_url: Optional[str] = None,
                  access_key: Optional[str] = None, secret_key: Optional[str] = None):
         self._bucket = bucket
@@ -159,7 +161,9 @@ class _CloudStorage:
         try:
             await self._read(key, fn)
         except KeyError:
-            pass  # another replica's sweep removed it first
+            # Another replica's sweep, or an earlier try of this deletion, removed it first. That the
+            # object was in this store at all is ``deletion.refuse_other_store``'s to say.
+            pass
 
     async def list(self, prefix: str) -> list[str]:
         return [o["key"] for o in await self.list_detailed(prefix)]
@@ -177,6 +181,8 @@ class _CloudStorage:
 class AzureBlobStorage(_CloudStorage):
     """``Storage`` over an Azure Blob container, reached with a connection string, or with an account
     URL and the workload's own identity (``DefaultAzureCredential``), which needs no stored key."""
+
+    store = "azure"
 
     def __init__(self, *, container: str, connection_string: Optional[str] = None,
                  account_url: Optional[str] = None):
@@ -244,6 +250,8 @@ class AzureBlobStorage(_CloudStorage):
 class GCSStorage(_CloudStorage):
     """``Storage`` over a Google Cloud Storage bucket, reached with Application Default Credentials:
     the service account the workload runs as, or the key file GOOGLE_APPLICATION_CREDENTIALS names."""
+
+    store = "gcs"
 
     # An object over 8 MiB goes up in parts of that size, each its own request. The SDK's own default is
     # one request of up to 100 MiB under a 60 s timeout, which a slow uplink never finishes. The retry

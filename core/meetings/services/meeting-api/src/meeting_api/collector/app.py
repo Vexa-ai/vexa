@@ -248,6 +248,7 @@ def build_router(
     calendar_sync_now: Optional[Callable] = None,
     calendar_sync_status: Optional[Callable] = None,
     artifact_object_deleter: Optional[Callable] = None,
+    artifact_store_check: Optional[Callable] = None,
     fixture_object_deleter: Optional[Callable] = None,
     reader_email: Optional[Callable] = None,
     meeting_stopper: Optional[Callable] = None,
@@ -946,7 +947,8 @@ def build_router(
         """The bot is still running or finishing: ask it to leave and record the deletion, which
         completes when the lifecycle ends (``complete_deferred_delete``). ``None`` = it ended
         meanwhile, so the caller deletes now."""
-        marked = await store.mark_delete_when_ended(user_id, meeting_id)
+        marked = await store.mark_delete_when_ended(
+            user_id, meeting_id, check_recording=artifact_store_check)
         if marked is None:
             raise HTTPException(status_code=404, detail="Meeting not found")
         if marked.get("terminal"):
@@ -995,7 +997,8 @@ def build_router(
         if result is None:
             raise HTTPException(status_code=404, detail="Meeting not found")
         if result is False:
-            plan = await store.prepare_completed_artifact_deletion(user_id, meeting_id)
+            plan = await store.prepare_completed_artifact_deletion(
+                user_id, meeting_id, check_recording=artifact_store_check)
             if plan is None:
                 raise HTTPException(status_code=404, detail="Meeting not found")
             # VEXA_MEETING_DELETE_LIVE: `refuse` (default) keeps the 0.12 answer, 409 while the
@@ -1005,7 +1008,8 @@ def build_router(
                 deferred = await _delete_when_ended(user_id, meeting_id)
                 if deferred is not None:
                     return deferred
-                plan = await store.prepare_completed_artifact_deletion(user_id, meeting_id)
+                plan = await store.prepare_completed_artifact_deletion(
+                    user_id, meeting_id, check_recording=artifact_store_check)
                 if plan is None:
                     raise HTTPException(status_code=404, detail="Meeting not found")
             if plan.get("error") == "conflict":

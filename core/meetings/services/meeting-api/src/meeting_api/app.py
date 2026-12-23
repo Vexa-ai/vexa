@@ -447,6 +447,14 @@ def create_app(
 
         return await delete_recording_objects(storage, recording)
 
+    def _refuse_other_store(recording: dict) -> None:
+        from .recordings.deletion import RecordingInAnotherStore, refuse_other_store
+
+        try:
+            refuse_other_store(storage, recording)
+        except RecordingInAnotherStore as exc:
+            raise HTTPException(status_code=503, detail=str(exc))
+
     async def _delete_meeting_fixtures(user_id: int, meeting_id: int) -> list[str]:
         from .recordings.deletion import delete_meeting_fixtures
         from .join_screenshots import delete_meeting_screenshots
@@ -470,6 +478,7 @@ def create_app(
                                                calendar_sync_now=calendar_sync_now,
                                                calendar_sync_status=calendar_sync_status,
                                                artifact_object_deleter=_delete_recording_objects,
+                                               artifact_store_check=_refuse_other_store,
                                                fixture_object_deleter=_delete_meeting_fixtures,
                                                meeting_stopper=stop_router.stop_meeting,
                                                meeting_deleted=_announce_deleted)
