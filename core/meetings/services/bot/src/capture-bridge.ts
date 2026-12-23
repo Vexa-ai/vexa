@@ -389,41 +389,24 @@ const TEAMS_ENABLE_CAPTIONS = process.env.VEXA_TEAMS_ENABLE_CAPTIONS === '1';
 /** How many times to try the menu path before giving up (each attempt is ~3 s of UI waits). */
 const TEAMS_ENABLE_CAPTIONS_ATTEMPTS = Math.max(1, Number(process.env.VEXA_TEAMS_ENABLE_CAPTIONS_ATTEMPTS || 3));
 
-/** The sensor's poll cadence (`CSRC_POLL_MS`). Not imported: this file must not pull the page-side
- *  bundle into the Node build. Kept as the floor only, so a drift there is a slacker floor here,
- *  never a wrong window. */
+/** Usable range of the window below. The floor is the sensor's poll cadence (`CSRC_POLL_MS`, not
+ *  imported: this file must not pull the page-side bundle into the Node build). */
 const CSRC_MIN_INACTIVE_MS = 100;
-/** No plausible window is 10 s: the measurement below shows 1600 ms already merges distinct
- *  turns, so a huge override is a typo wearing a number — the NaN failure mode again, silent. */
 const CSRC_MAX_INACTIVE_MS = 10_000;
 /**
- * The measured window — how long the transport sensor holds a source active after its last
- * observed contribution. One name, so the fallback, the message and the default cannot drift.
+ * How long the Teams transport sensor holds a source active after its last observed contribution.
  *
- * The sensor's own default is 400 ms (`CSRC_INACTIVE_MS` in @vexa/mixed-capture-core) — a value
- * sized to span a packet gap. A speech PAUSE is longer. Measured in a downstream deployment on
- * real Teams sessions and replayed through the Teams CSRC channelizer (#1383 carries the
- * measurement; it is not reproduced in this tree): entry-timestamp staleness during natural
- * pauses is p50 550 ms, so at 400 ms the MEDIAN pause trips a synthesized deactivation and one
- * speech phase fragments; 400 ms yields 1.67 lane activations per real turn, 800 ms yields 1.13 —
- * the knee — for 1.8 pp more contamination; 1600 ms starts merging distinct turns. So the
- * production window is 800 ms.
- *
- * The number lives HERE, at the composition root; the sensor owns the `inactiveMs` seam and its
- * packet-gap default, nothing more. Overridable via VEXA_CSRC_INACTIVE_MS: the deployment renders
- * it onto the runtime (compose, helm `runtime.csrcInactiveMs`, lite — see docs/configuration),
- * the runtime kernel forwards it to spawned bots through profiles.py's tuning allowlist, and the
- * lite/process backend inherits the host env directly.
+ * The sensor's own default, 400 ms, spans a packet gap. A speech pause is longer: the median measured
+ * on Teams sessions is 550 ms (#1383), so at 400 ms one turn splits into several activations (1.67
+ * per turn against 1.13 at 800 ms). 1600 ms starts to merge different turns.
  */
 const CSRC_DEFAULT_INACTIVE_MS = 800;
 export function resolveCsrcInactiveMs(raw: string | undefined, warn: (m: string) => void = () => { /* silent */ }): number {
-  // Unset and blank are both "no override": compose, helm and lite render an UNSET knob as an
-  // empty string (`${VAR:-}`), and every other bot tuning knob reads it that way. A NON-blank value
-  // is an intent — usable ⇒ honoured; unusable ⇒ said out loud and replaced by the measured default.
+  // Blank means "no override": compose, helm and lite pass an unset setting on as an empty string.
   if (raw === undefined || raw.trim() === '') return CSRC_DEFAULT_INACTIVE_MS;
   const n = Number(raw);
   if (!Number.isFinite(n) || n < CSRC_MIN_INACTIVE_MS || n > CSRC_MAX_INACTIVE_MS) {
-    warn(`[bot] VEXA_CSRC_INACTIVE_MS=${JSON.stringify(raw)} is not a usable window (finite, ${CSRC_MIN_INACTIVE_MS}..${CSRC_MAX_INACTIVE_MS}ms) — using the measured ${CSRC_DEFAULT_INACTIVE_MS}ms`);
+    warn(`[bot] VEXA_CSRC_INACTIVE_MS=${JSON.stringify(raw)} is not a usable window (finite, ${CSRC_MIN_INACTIVE_MS}..${CSRC_MAX_INACTIVE_MS}ms) — using ${CSRC_DEFAULT_INACTIVE_MS}ms`);
     return CSRC_DEFAULT_INACTIVE_MS;
   }
   return n;
@@ -1353,8 +1336,6 @@ export async function startCaptureBridge(
               w.logBot?.('[Csrc] observation ' + JSON.stringify(o));
               w.__vexaObservation?.('csrc', o, Date.now());
             },
-            // The MEASURED pause window, passed in rather than defaulted: the sensor's own 400 ms
-            // is shorter than the median natural speech pause (p50 550 ms) and fragments a turn.
             inactiveMs: csrcInactiveMs,
             log: (m: string) => w.logBot?.('[Csrc] ' + m),
           });
@@ -1508,7 +1489,6 @@ export async function startCaptureBridge(
       // How long a PICKED mix may stay wholly silent before the lane abandons it for every track.
       mainAudioSilenceMs: Number(process.env.VEXA_TEAMS_MAIN_AUDIO_SILENCE_MS || 20000),
       mainAudioEnergyRms: Number(process.env.VEXA_TEAMS_MAIN_AUDIO_ENERGY_RMS || 0.006),
-      // The measured inactivity window — a parameter the sensor accepts, never a fork of it.
       csrcInactiveMs: CSRC_RESOLVED_INACTIVE_MS }).catch((e) => {
     console.error(`[bot] capture bridge: page-side start failed: ${String(e)}`); // L4: surfaces only on the VM
   });

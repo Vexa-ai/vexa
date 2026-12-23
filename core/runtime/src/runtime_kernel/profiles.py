@@ -442,10 +442,7 @@ def default_registry() -> ProfileRegistry:
             "VEXA_GOOGLE_JOIN_MAX_KNOCKS",
             "VEXA_GOOGLE_REKNOCK_BACKOFF_MS",
             "VEXA_GOOGLE_REKNOCK_WIPE",
-            # Teams CSRC transport-sensor inactivity window. The one VEXA_* key here, on purpose:
-            # it is a per-deployment operator knob rendered onto the runtime by compose/helm/lite,
-            # and capture-bridge resolves and guards the value; the kernel's job is only to carry
-            # it, exactly as for the BOT_* keys above.
+            # How long the Teams speaker sensor holds a silent source active, in ms.
             "VEXA_CSRC_INACTIVE_MS",
         )
         if os.environ.get(key, "").strip()
