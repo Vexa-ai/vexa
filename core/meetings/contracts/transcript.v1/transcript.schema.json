@@ -47,6 +47,7 @@
       "required": ["type", "meeting_id", "platform", "start_time"],
       "properties": {
         "type": { "const": "session_start" },
+        "session_uid": { "type": "string" },
         "meeting_id": { "type": "string" },
         "platform": { "type": "string" },
         "start_time": { "type": "string", "format": "date-time" }
@@ -59,6 +60,7 @@
       "required": ["type", "meeting_id", "segments"],
       "properties": {
         "type": { "const": "transcription" },
+        "session_uid": { "type": "string" },
         "meeting_id": { "type": "string" },
         "segments": { "type": "array", "items": { "$ref": "#/$defs/TranscriptSegment" } }
       }
