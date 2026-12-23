@@ -8,8 +8,8 @@ so they make a reproducible CI gate. Stage 6 (the LLM copilot) is proven separat
 
 Publishes to `transcription_segments` with native STAMPED (the P23 path), each entry signed for its
 meeting the way a bot signs (`segment_bus.py`; the collector drops anything else) → collector writes
-`tc:meeting:{meeting_id}` → reads it back → asserts. Runs against the local vexa-v012 stack via
-docker exec, inside the meeting-api container (it mints the session token with that container's
+`tc:meeting:{meeting_id}` → reads it back → asserts. Runs against a local compose stack via
+docker exec, inside the meeting-api container (MEETING_API_CONTAINER) (it mints the session token with that container's
 ADMIN_TOKEN).
 """
 from __future__ import annotations
@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import segment_bus  # noqa: E402
 
 STORE = Path(os.environ.get("EVAL_STORE") or Path(__file__).resolve().parent.parent / "fixtures") / "google_meet"
+MEETING_API_CONTAINER = os.environ.get("MEETING_API_CONTAINER", "vexa-meeting-api-1")
 MEETING_ID = 900002   # the meeting every scenario publishes as; its token is minted for this id
 SCENARIOS = ["silence", "overlap", "dynamic", "continuation", "solo"]
 _W = {w: i for i, w in enumerate(
@@ -56,7 +57,7 @@ def run_one(fx: Path) -> dict:
         f"clear_feed({MEETING_ID})\n"
         f"publish(sys.stdin, {MEETING_ID}, {native!r})\n"
         f"print(json.dumps(read_feed({MEETING_ID})))")
-    res = subprocess.run(["docker", "exec", "-i", "vexa-v012-meeting-api-1", "python", "-c", script],
+    res = subprocess.run(["docker", "exec", "-i", MEETING_API_CONTAINER, "python", "-c", script],
                          input="\n".join(payloads), text=True, capture_output=True)
     native_segs = json.loads(res.stdout.strip().splitlines()[-1]) if res.stdout.strip() else []
     got = set(nums_in(" ".join(s["text"] for s in native_segs)))

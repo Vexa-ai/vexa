@@ -7,14 +7,15 @@ collector drops anything else) → meeting-api collector writes `tc:meeting:{mee
 arms the copilot → copilot emits notes/cards on `unit:agent-meet-{native}:out`. Then assert the 1..N oracle
 survived to the copilot output.
 
-Runs against the local vexa-v012 stack (gateway :18056, redis via docker exec). Usage:
-  python counting_replay.py --fixture ~/vexa-test-rig/fixtures/google_meet/count-silence-1to20
+Runs against a local compose stack (the gateway, redis via docker exec). Usage:
+  python counting_replay.py --fixture ./fixtures/google_meet/count-silence-1to20
 """
 from __future__ import annotations
 
 import argparse
 import asyncio
 import json
+import os
 import re
 import subprocess
 import sys
@@ -23,14 +24,16 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import segment_bus  # noqa: E402
 
-sys.path.insert(0, "/home/dima/vexa-0.12/clients/slim")
+REPO = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(REPO / "clients" / "slim"))
 import vexa_slim.client as C  # noqa: E402
 
 C.AgentApi.PREFIX = "/api"
 from vexa_slim import Slim, cookbook as cb  # noqa: E402
 from vexa_slim.harvest import harvest  # noqa: E402
 
-GW = "http://127.0.0.1:18056"
+GW = os.environ.get("VEXA_GATEWAY_URL", "http://127.0.0.1:18056")
+MEETING_API_CONTAINER = os.environ.get("MEETING_API_CONTAINER", "vexa-meeting-api-1")
 _W = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
       "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16,
       "seventeen": 17, "eighteen": 18, "nineteen": 19, "twenty": 20}
@@ -47,7 +50,9 @@ def nums_in(text: str) -> list[int]:
 
 
 def _key() -> str:
-    env = Path("/home/dima/vexa-0.12/clients/terminal/.env.local").read_text()
+    if os.environ.get("VEXA_API_KEY"):
+        return os.environ["VEXA_API_KEY"]
+    env = (REPO / "clients" / "terminal" / ".env.local").read_text()
     return next(l.split("=", 1)[1].strip() for l in env.splitlines() if l.startswith("VEXA_API_KEY="))
 
 
@@ -63,7 +68,7 @@ def publish_segments(native: str, segs: list[dict]) -> None:
     script = segment_bus.remote(
         f"publish(sys.stdin, {MEETING_ID}, {native!r}, pace_s=1.0)\n"
         "print('published ok (no session_end — let the copilot process live)')")
-    subprocess.run(["docker", "exec", "-i", "vexa-v012-meeting-api-1", "python", "-c", script],
+    subprocess.run(["docker", "exec", "-i", MEETING_API_CONTAINER, "python", "-c", script],
                    input="\n".join(payloads), text=True, check=True)
 
 

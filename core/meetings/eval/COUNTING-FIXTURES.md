@@ -26,7 +26,8 @@ one or two numbers) · `continuation` (one speaker across a short gap) · `solo`
 
 ## Run it
 
-`$FIXTURES` is a directory of your own outside the repository; the audio is large. Generation needs
+`$FIXTURES` is the fixture store; the audio is large. The scripts default to `core/meetings/eval/fixtures`,
+which git ignores, and `EVAL_STORE` or `--store` names another directory. Generation needs
 `DG_KEY` for speech synthesis, `VEXA_TX_URL` for the address of the STT endpoint and `TX_KEY` for its token.
 
 ```bash

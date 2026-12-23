@@ -40,12 +40,13 @@ Speaker bots join a real meeting and speak known clips on a timeline you set, lo
 when. The captured `transcript.v1` is then scored against that truth. The leakage check reads the
 content (a clip says *"Boris here…"*), so it holds under inexact overlap timing.
 
-The settings file and the clips stay outside the repository:
+The settings file and the clips are never committed. By default the settings file is
+`core/meetings/eval/secrets.env`, which git and the image builds ignore; `SECRETS` names another path:
 
 ```bash
 cd core/meetings/eval
-cp secrets.env.example "$SECRETS"      # then fill it in; SECRETS is a path of your own
-export SECRETS EVAL_CACHE              # EVAL_CACHE: the directory of generated clips
+cp secrets.env.example secrets.env     # then fill it in (or keep it elsewhere and export SECRETS)
+export EVAL_CACHE                      # EVAL_CACHE: the directory of generated clips
 ./bin/eval.sh launch
 GAP_MEAN=-0.5 DURATION_S=180 ./bin/eval.sh drive
 ./bin/eval.sh judge
