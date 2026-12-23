@@ -23,7 +23,7 @@ from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Dict, Optional
 from uuid import uuid4
 
-from vexa_meeting_api.doors.outbound.runtime_fault import safe_row_data
+from vexa_meeting_api.doors.outbound.stored_text import safe_row_data
 from vexa_meeting_api.events.webhooks.ssrf import SSRFError, validate_webhook_url
 
 # Frozen wire constants (match webhook.v1 + the parent).

@@ -1,6 +1,6 @@
 """A meeting link is a credential: what meeting-api stores, echoes and logs of it.
 
-Two rules, both from `meeting_url_redaction`:
+Two rules, both from `meeting_url`:
 
 * **A host-only token is never stored.** Zoom's `zak` starts a meeting as its host; the bot joins as
   a guest. `POST /bots`, the planned-meeting routes and calendar sync drop it on the way in, so it
@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient

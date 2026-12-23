@@ -27,7 +27,8 @@ from fastapi.testclient import TestClient
 
 from vexa_meeting_api import create_app
 from vexa_meeting_api.doors.outbound import runtime_fault as rf
-from vexa_meeting_api.doors.outbound import text_mask
+from vexa_meeting_api.doors.outbound import stored_text as st
+from vexa_meeting_api.doors.outbound import credential_names, text_mask
 from vexa_meeting_api.bots.spawn import SpawnFailed, build_router, request_bot
 from vexa_meeting_api.bots.spawn.adapters import HttpRuntimeClient
 from vexa_meeting_api.bots.spawn.auto_join.sweep import auto_join_tick
@@ -337,7 +338,7 @@ def test_a_start_that_ends_before_or_without_an_answer_is_a_502_with_its_sentenc
     (row,) = rows._meetings.values()
     said = r.json()["detail"]
     assert said.startswith(f"{rf.SENTENCES[kind]} Reference: mtg-{row['id']}-")
-    assert row["status"] == "failed" and row["data"]["failure_reason"] == said == rf.safe_text(said)
+    assert row["status"] == "failed" and row["data"]["failure_reason"] == said == st.safe_text(said)
     out = capsys.readouterr().out
     assert "bot_spawn_failed" in out and MARK not in out and REDIS_PW not in out
 
@@ -365,7 +366,7 @@ def test_every_reason_written_out_in_the_source_is_shown_as_it_is():
                 reasons |= {n.value for n in ast.walk(k.value) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
     assert len(reasons) >= 7
     for reason in reasons:
-        assert rf.safe_text(reason) == reason
+        assert st.safe_text(reason) == reason
 
 
 # ── the sentences ───────────────────────────────────────────────────────────────────────────────
@@ -563,17 +564,17 @@ HEAD = "Google Meet refused the join; the next bot could not start: "
 @pytest.mark.parametrize("rest", [f"runtime kernel returned 400: {MARK}", f"{MARK} {STT}", f"a\n{MARK} {STT}",
                                   f"{rf.SENTENCES[rf.NOT_STARTED]} {STT}"])
 def test_a_respawn_text_keeps_its_first_half(rest):
-    for head in rf.RESPAWN_HEADS:
+    for head in st.RESPAWN_HEADS:
         phrase = f"{head}; the next bot could not start: "
-        assert rf.safe_text(phrase + rest) == phrase + rf.PLAIN
-    assert STT not in rf.safe_text(f"{STT}; the next bot could not start: {rest}")
+        assert st.safe_text(phrase + rest) == phrase + rf.PLAIN
+    assert STT not in st.safe_text(f"{STT}; the next bot could not start: {rest}")
 
 
 @pytest.mark.parametrize("rest", [
     str(SpawnFailed(kind=rf.IMAGE_MISSING, reference="mtg-1-abc")), "an internal error",
     str(MaxBotsExceeded(7, 3)), "runtime kernel: owner quota exceeded"])
 def test_a_respawn_text_with_a_known_second_half_is_left_alone(rest):
-    assert rf.safe_text(HEAD + rest) == HEAD + rest
+    assert st.safe_text(HEAD + rest) == HEAD + rest
 
 
 @pytest.mark.parametrize("text", [
@@ -596,7 +597,7 @@ def test_a_respawn_text_with_a_known_second_half_is_left_alone(rest):
     rf.PLAIN, *rf.SENTENCES.values(), str(SpawnFailed(kind=rf.CREDENTIAL, reference="mtg-1-abc")), None, 7])
 def test_any_other_text_is_left_alone(text):
     data = {"failure_reason": text, "auto_join_error": text, "completion_history": [{"failure_reason": text}]}
-    assert rf.safe_row_data(data) is data
+    assert st.safe_row_data(data) is data
 
 
 @pytest.mark.parametrize("text", [
@@ -608,9 +609,9 @@ def test_any_other_text_is_left_alone(text):
 def test_a_megabyte_of_any_text_is_cut_first(text):
     began = time.perf_counter()
     for _ in range(100):
-        shown = rf.safe_text(text)
+        shown = st.safe_text(text)
     assert time.perf_counter() - began < 0.5
-    assert len(shown) <= rf.MAX_TEXT
+    assert len(shown) <= st.MAX_TEXT
 
 
 @pytest.mark.parametrize("stored", TECHNICAL)
@@ -688,7 +689,7 @@ JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI3In0.c2lnbmF0dXJl"
     ("redis://bot:a/" + "b" * 400 + "@redis/0", "redis://***@redis/0"),
 ])
 def test_a_credential_is_masked_and_the_rest_is_kept(text, shown):
-    assert rf.safe_text(text) == shown
+    assert st.safe_text(text) == shown
 
 
 #: Written out here too: one that leaves the mask's lists is missed.
@@ -700,7 +701,7 @@ PREFIXES = {"eyJ": 13, "vxa_": 8, "sk-": 12, "sk_live_": 8, "sk_test_": 8, "whse
 
 
 def test_the_lists_of_the_mask_are_the_ones_tested():
-    assert set(NAMES) == {*text_mask.NAMES, *text_mask.WORDS} and PREFIXES == text_mask.PREFIXES
+    assert set(NAMES) == {*credential_names.NAMES, *credential_names.WORDS} and PREFIXES == text_mask.PREFIXES
 
 
 @pytest.mark.parametrize("name", [*NAMES, "access_key", "secret-key", "private_key", "signingKey",
@@ -708,16 +709,16 @@ def test_the_lists_of_the_mask_are_the_ones_tested():
 def test_every_name_is_a_credentials(name):
     for text in (f"{name}=x", f'{{"{name}": "x"}}', f"{{'{name}': 'x'}}", f"('{name}', 'x')", f'{{\\"{name}\\":\\"x\\"}}',
                  f"{name.upper()} = x", f"a_{name}=x"):
-        shown = rf.safe_text(text)
+        shown = st.safe_text(text)
         assert "***" in shown and "x" not in shown.replace(name, "").replace(name.upper(), ""), shown
-    assert rf.safe_row_data({"error_details": {name: "x"}})["error_details"] == {name: "***"}
+    assert st.safe_row_data({"error_details": {name: "x"}})["error_details"] == {name: "***"}
 
 
 @pytest.mark.parametrize("prefix,more", list(PREFIXES.items()))
 def test_every_prefix_of_a_key(prefix, more):
-    assert rf.safe_text(f"a {prefix}{'a' * more} b") == "a *** b"
+    assert st.safe_text(f"a {prefix}{'a' * more} b") == "a *** b"
     short = f"a {prefix}{'a' * (more - 1)} b"
-    assert rf.safe_text(short) == short
+    assert st.safe_text(short) == short
 
 
 #: The invocation's texts that hold no credential of their own; a link among them is masked as a link.
@@ -749,12 +750,12 @@ def test_every_credential_of_a_bots_configuration_is_masked():
         env = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name).upper()
         for text in (json.dumps({name: held, "n": 1}), str({name: held}), json.dumps(json.dumps({name: held})),
                      f"{name}={held}", f"BOT_{env}={held} n=1", f"('{name}', '{held}')", quote(json.dumps({name: held}))):
-            assert "planted" not in rf.safe_text(text), (where, text)
-        assert "planted" not in json.dumps(rf.safe_row_data({"error_details": {name: held}}))
+            assert "planted" not in st.safe_text(text), (where, text)
+        assert "planted" not in json.dumps(st.safe_row_data({"error_details": {name: held}}))
 
 
 def test_a_name_that_holds_a_credential_is_masked_too():
-    shown = rf.safe_row_data({"error_details": {JWT: 1, f"{JWT} ": 2, "token=planted": {"a": "b"}, "n": 3}})["error_details"]
+    shown = st.safe_row_data({"error_details": {JWT: 1, f"{JWT} ": 2, "token=planted": {"a": "b"}, "n": 3}})["error_details"]
     assert sorted(shown.values(), key=str) == [1, 2, 3, {"a": "b"}] and "eyJ" not in str(shown) and "planted" not in str(shown)
 
 
@@ -770,23 +771,23 @@ QUOTED_HEADERS = ["Bearer planted\n1", "Bearer \nplanted", "Bearer a\nplanted\np
 @pytest.mark.parametrize("url", QUOTED_ADDRESSES)
 @pytest.mark.parametrize("words", QUOTES_AN_ADDRESS)
 def test_an_error_that_quotes_an_address_shows_none_of_it(words, url):
-    shown = rf.safe_text(f"it failed: {words}{url}")
-    assert shown == f"it failed: {words}***" == rf.safe_text(shown)
-    assert rf.safe_text((words + url)[:len(words) + 14]) == words + "***"          # cut where it was stored
+    shown = st.safe_text(f"it failed: {words}{url}")
+    assert shown == f"it failed: {words}***" == st.safe_text(shown)
+    assert st.safe_text((words + url)[:len(words) + 14]) == words + "***"          # cut where it was stored
 
 
 @pytest.mark.parametrize("value", QUOTED_HEADERS)
 def test_an_error_that_quotes_a_header_shows_none_of_it(value):
     text = f'Headers.append: "{value}" is an invalid header value.'
-    assert rf.safe_text(f"a {text} b") == 'a Headers.append: "***" is an invalid header value. b'
-    assert rf.safe_text(text[:-25]) == 'Headers.append: "***'
-    assert "planted" not in rf.safe_text(json.dumps({"detail": text}))
+    assert st.safe_text(f"a {text} b") == 'a Headers.append: "***" is an invalid header value. b'
+    assert st.safe_text(text[:-25]) == 'Headers.append: "***'
+    assert "planted" not in st.safe_text(json.dumps({"detail": text}))
 
 
 def test_half_a_credential_at_the_end_of_a_long_text_is_not_shown():
     for pad in range(0, 3200, 7):
         text = "x " * (pad // 2) + "redis://bot:" + "planted" * 20 + "@h/0 " + "y " * 5000
-        assert "planted" not in rf.safe_text(text)
+        assert "planted" not in st.safe_text(text)
 
 
 def test_a_value_is_masked_by_its_name_and_a_deep_one_by_its_depth():
@@ -794,7 +795,7 @@ def test_a_value_is_masked_by_its_name_and_a_deep_one_by_its_depth():
     for _ in range(60):
         leaf["a"] = leaf = {}
     leaf["a"] = JWT
-    shown = rf.safe_row_data({"last_error": {"api_key": "plain words", "n": 3}, "error_details": deep, "title": JWT})
+    shown = st.safe_row_data({"last_error": {"api_key": "plain words", "n": 3}, "error_details": deep, "title": JWT})
     assert shown["last_error"] == {"api_key": "***", "n": 3} and JWT not in json.dumps(shown["error_details"])
     assert shown["title"] == JWT                           # not a free-text key of ours
 
@@ -803,15 +804,15 @@ def test_a_value_is_masked_by_its_name_and_a_deep_one_by_its_depth():
 @pytest.mark.parametrize("name", ["password", "x-api-key", "ADMIN_TOKEN", "X-Amz-Signature", "sig", "url_sig"])
 def test_whatever_a_credentials_name_holds_is_masked(name, held):
     inner = {name: held, "n": 3}
-    assert rf.safe_row_data({"error_details": [inner]})["error_details"] == [{name: "***", "n": 3}]
+    assert st.safe_row_data({"error_details": [inner]})["error_details"] == [{name: "***", "n": 3}]
     for pair in ({"name": name, "value": held}, {"Value": held, "Key": name}, {"header": name, "value": held, "n": 1}):
-        (shown,) = rf.safe_row_data({"last_error": {"env": [pair]}})["last_error"]["env"]
+        (shown,) = st.safe_row_data({"last_error": {"env": [pair]}})["last_error"]["env"]
         assert shown == {k: "***" if k.lower() == "value" else v for k, v in pair.items()}
 
 
 def test_a_header_as_a_pair_is_masked():
     data = {"error_details": {"headers": [["accept", "*/*"], ["x-api-key", "x"]]}}
-    assert rf.safe_row_data(data)["error_details"] == {"headers": [["accept", "*/*"], ["x-api-key", "***"]]}
+    assert st.safe_row_data(data)["error_details"] == {"headers": [["accept", "*/*"], ["x-api-key", "***"]]}
 
 
 @pytest.mark.parametrize("held", [
@@ -821,7 +822,7 @@ def test_a_header_as_a_pair_is_masked():
     [["accept", "*/*"], ["waiting for a token", "joined"], ["a", "token"]], ["***"], {"token": "***"}])
 def test_any_other_field_is_left_alone(held):
     data = {"error_details": held, "bot_logs": [held]}
-    assert rf.safe_row_data(data) is data
+    assert st.safe_row_data(data) is data
 
 
 #: One text per step of the mask that makes it start over at every turn.
@@ -865,22 +866,22 @@ def _rows_of(reason, n=100):
 
 
 def _list(rows):
-    budget = rf.Budget.of_a_list()
+    budget = st.Budget.of_a_list()
     return [project_list_data(row, viewer_is_owner=True, budget=budget) for row in rows]
 
 
 @pytest.mark.parametrize("unit", list(HOSTILE.values()), ids=list(HOSTILE))
 def test_a_list_of_rows_is_read_within_one_budget(unit, monkeypatch):
     """100 rows, each with its texts as long as they are read: characters are counted, and the time is printed."""
-    read, masked = [], rf.mask
-    monkeypatch.setattr(rf, "mask", lambda text: read.append(len(text)) or masked(text))
+    read, masked = [], st.mask
+    monkeypatch.setattr(st, "mask", lambda text: read.append(len(text)) or masked(text))
     text = (unit * 3072)[:3072]
     rows = [{**row, "auto_join_error": text, "join_evidence": {"detail": text}, "completion_history": [{"reason": text}] * 3}
             for row in _rows_of(text)]
     began = time.process_time()
     shown = _list(rows)
     print(f"LIST {(time.process_time() - began) * 1000:.0f} ms")
-    assert sum(read) <= rf.LIST_BUDGET + 100 * rf.ROW_SHARE
+    assert sum(read) <= st.LIST_BUDGET + 100 * st.ROW_SHARE
     assert shown[-1]["failure_reason"] == "***" and shown[-1]["title"] == "meeting 99"
 
 
@@ -896,11 +897,11 @@ ORDINARY = {
 
 def test_a_hundred_ordinary_rows_are_within_the_budget():
     rows = [{"title": f"meeting {i}", **ORDINARY} for i in range(100)]
-    budget = rf.Budget.of_a_list()
+    budget = st.Budget.of_a_list()
     began = time.process_time()
     shown = [project_list_data(row, viewer_is_owner=True, budget=budget) for row in rows]
-    print(f"ORDINARY {(time.process_time() - began) * 1000:.0f} ms, {rf.LIST_BUDGET - budget.left} of {rf.LIST_BUDGET} taken")
-    assert shown == rows and budget.left > rf.LIST_BUDGET // 2
+    print(f"ORDINARY {(time.process_time() - began) * 1000:.0f} ms, {st.LIST_BUDGET - budget.left} of {st.LIST_BUDGET} taken")
+    assert shown == rows and budget.left > st.LIST_BUDGET // 2
 
 
 def test_a_late_row_shows_its_ordinary_reason_whatever_the_rows_before_it_hold():
@@ -931,11 +932,11 @@ async def test_rows_that_quote_a_long_link_hold_no_other_request(monkeypatch):
 
 
 async def _one_budget_a_list(store, user, monkeypatch):
-    made, real = [], rf.Budget.of_a_list
-    monkeypatch.setattr(rf.Budget, "of_a_list", classmethod(lambda cls: made.append(real()) or made[-1]))
+    made, real = [], st.Budget.of_a_list
+    monkeypatch.setattr(st.Budget, "of_a_list", classmethod(lambda cls: made.append(real()) or made[-1]))
     rows, _more = await store.list_meetings(user, list_view=True)
     (budget,) = made
-    assert len(rows) == 3 and budget.left < rf.LIST_BUDGET
+    assert len(rows) == 3 and budget.left < st.LIST_BUDGET
 
 
 async def test_the_rows_of_one_list_share_one_budget(monkeypatch):
@@ -976,7 +977,7 @@ ROWS = {
 def test_a_row_of_any_size_is_read_within_one_budget(stored, monkeypatch):
     """Steps are counted: the characters masked and the values visited."""
     read = {"characters": 0, "values": 0}
-    masked, safe = rf.mask, rf._Row.safe
+    masked, safe = st.mask, st._Row.safe
 
     def mask(text):
         read["characters"] += len(text)
@@ -986,22 +987,22 @@ def test_a_row_of_any_size_is_read_within_one_budget(stored, monkeypatch):
         read["values"] += 1
         return safe(self, value, depth)
 
-    monkeypatch.setattr(rf, "mask", mask)
-    monkeypatch.setattr(rf._Row, "safe", visit)
-    rf.safe_row_data({"failure_reason": "first", "error_details": stored, "bot_logs": stored, "completion_history": [stored]})
-    assert read["characters"] <= rf.ROW_BUDGET
-    assert read["values"] <= rf.ROW_BUDGET // rf._PER_ITEM + len(rf.TEXT_KEYS)
+    monkeypatch.setattr(st, "mask", mask)
+    monkeypatch.setattr(st._Row, "safe", visit)
+    st.safe_row_data({"failure_reason": "first", "error_details": stored, "bot_logs": stored, "completion_history": [stored]})
+    assert read["characters"] <= st.ROW_BUDGET
+    assert read["values"] <= st.ROW_BUDGET // st._PER_ITEM + len(st.TEXT_KEYS)
 
 
 def test_what_comes_after_the_budget_is_the_mask_and_never_raw():
     for step in (1, 7, 3000, 5000):
         line = ("a " * step)[:step] + "planted words"
-        shown = rf.safe_row_data({"error_details": {"lines": [line] * 400_000, "reason": "planted late"},
+        shown = st.safe_row_data({"error_details": {"lines": [line] * 400_000, "reason": "planted late"},
                                   "bot_logs": ["planted log"], "status_transition": [{"reason": "planted too"}],
                                   "failure_reason": "a reason", "stt_fault": {"message": "planted last"}})
         lines = shown["error_details"]["lines"]
-        assert shown["failure_reason"] == "a reason" and lines[0] == line[:rf.MAX_TEXT] and lines[-1] == "***"
-        assert sum(len(x) for x in lines) <= rf.ROW_BUDGET
+        assert shown["failure_reason"] == "a reason" and lines[0] == line[:st.MAX_TEXT] and lines[-1] == "***"
+        assert sum(len(x) for x in lines) <= st.ROW_BUDGET
         rest = json.dumps({**shown, "error_details": {k: v for k, v in shown["error_details"].items() if k != "lines"}})
         assert "planted" not in rest and shown["bot_logs"] == shown["stt_fault"] == "***"
 
@@ -1010,15 +1011,15 @@ def test_a_full_bot_log_is_within_the_budget():
     """50 KB is the most that is stored (lifecycle/machine.py)."""
     for line in ("a" * 40, "a" * 100, "a" * 2000):
         data = {"bot_logs": [line] * (50 * 1024 // len(line)), "status_transition": [{"reason": "r" * 500}] * 40}
-        assert rf.safe_row_data(data) is data
+        assert st.safe_row_data(data) is data
 
 
 def test_a_row_with_full_logs_is_masked_quickly():
     line = "2026-11-02T10:00:00Z [join] state=lobby url=https://meet.google.com/abc-defg-hij?authuser=0 tries: 3"
     data = {"bot_logs": [line] * 500, "status_transition": [{"reason": line}] * 50}
-    assert rf.safe_row_data(data) is data
+    assert st.safe_row_data(data) is data
     began = time.perf_counter()
     for _ in range(5):
-        rf.safe_row_data(data)
+        st.safe_row_data(data)
     print(f"ROW {(time.perf_counter() - began) * 200:.1f} ms")
     assert time.perf_counter() - began < 1
