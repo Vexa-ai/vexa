@@ -8,8 +8,8 @@ Docker Compose from 0.12.18 onward**, on **Kubernetes**, and on the **hosted ser
 `https://api.cloud.vexa.ai/mcp`.
 
 Verified against the hosted service on 2026-08-18: `initialize` returns
-`Vexa MCP Service (v0.12)` over protocol `2024-11-05`, `tools/list` returns the nine tools below,
-`prompts/list` returns the four prompts, and tool calls carry the caller's own credential through to
+`Vexa MCP Service (v0.12)` over protocol `2024-11-05`, `tools/list` returned the nine tools
+of that release, `prompts/list` returns the four prompts, and tool calls carry the caller's own credential through to
 the gateway. That is the end-to-end client proof
 [#888](https://github.com/Vexa-ai/vexa/issues/888) was waiting for.
 
@@ -25,8 +25,10 @@ never reaches into other services directly.
 
 ## Tools
 
-The meeting tools, plus four prompts (`vexa.meeting_prep` · `vexa.during_meeting` · `vexa.post_meeting` ·
-`vexa.teams_link_help`).
+The server has 18 tools of its own; the three bot-account tools at the end of the table are listed only
+when `VEXA_FEATURES` turns on `browser_bots`. `get_bot_status`, `get_recording` and `record_voice_note`
+come from the meeting service. There are also four prompts (`vexa.meeting_prep` · `vexa.during_meeting` ·
+`vexa.post_meeting` · `vexa.teams_link_help`).
 
 | Tool | Wraps |
 |---|---|
