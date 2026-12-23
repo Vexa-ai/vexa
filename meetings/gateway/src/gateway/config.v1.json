@@ -12,7 +12,7 @@
       "when_unconfigured": "No door is served. A deployment without flows needs none; flows itself refuses to start without its key."
     },
     "subject_tickets": {
-      "description": "The service door binds a flows call that acts for a person to a ticket the producer of that person's fact signed (subject-ticket.v1): meeting-api for a meeting, agent-api for a routine or message, the mail intake for an authenticated invite or reply, this gateway for a person's own bearer.",
+      "description": "The service door binds a flows call that acts for a person to a ticket the producer of that person's fact signed (subject-ticket.v1): meeting-api for a meeting, the mail intake for an authenticated invite or reply, this gateway for a person's own bearer.",
       "mode": "all",
       "when_unconfigured": "No producer's ticket verifies, so the door refuses every person-bound flows call (403 subject_ticket_required / subject_ticket_refused) except the ones a gateway ticket opens; unbound and system calls are unchanged. A deployment without flows serves no door and needs no keys."
     }
@@ -62,7 +62,7 @@
       "class": "capability",
       "capability": "flows_service_door",
       "secret": true,
-      "description": "The flows tier's one credential (service_door.py). Set, this process also listens on VEXA_GATEWAY_SERVICE_DOOR_PORT and forwards exactly the calls on the flows allow-list (FLOWS_OUTBOUND) to agent-api, admin-api and meeting-api \u2014 over the internal tier, or for meeting-api with the subject's identity signed here with the scopes bot+tx \u2014 and refuses everything else with a 403 that never leaves this process. flows-api, flows-worker and flows-mailbox hold the SAME value and no other internal credential: not INTERNAL_API_SECRET, not the admin key. Unset: no door, and this deployment runs no flows tier.",
+      "description": "The flows tier's one credential (service_door.py). Set, this process also listens on VEXA_GATEWAY_SERVICE_DOOR_PORT and forwards exactly the calls on the flows allow-list (FLOWS_OUTBOUND) to admin-api and meeting-api \u2014 over the internal tier, or for meeting-api with the subject's identity signed here with the scopes bot+tx \u2014 and refuses everything else with a 403 that never leaves this process. The external flows engine holds the SAME value and no other internal credential: not INTERNAL_API_SECRET, not the admin key. Unset: no door.",
       "forbidden_values": [
         "vexa-internal-secret",
         "lite-internal-secret",
@@ -91,7 +91,7 @@
       "key": "VEXA_SUBJECT_TICKET_KEYS_DIR",
       "class": "capability",
       "capability": "subject_tickets",
-      "description": "subject-ticket.v1: the directory of the ticket producers' Ed25519 PUBLIC keys, one SubjectPublicKeyInfo PEM per issuer named `<issuer>.pem` (`meetings.pem`, `agent.pem`, `mail.pem`); the `gateway` issuer is this process's own identity key and needs no file. The service door (with VEXA_FLOWS_SERVICE_KEY set) forwards a person-bound flows call (transcript.read, bot.dispatch, chat.autonomous, desk.write, room.bills_to, routine.turn) only when one ticket in X-Vexa-Subject-Ticket verifies under its issuer's key here, is unexpired, lists the class and names the call's subject (and meeting); otherwise 403 subject_ticket_required / subject_ticket_refused / ticket_replayed. Public keys only: the gateway can verify and never sign for meetings, agent or mail. UNSET, or no file for an issuer, that issuer's tickets do not verify. Filled at install from each producer's keypair: compose's subject-ticket-keys one-shot, the Helm subject-ticket-verify-keys ConfigMap.",
+      "description": "subject-ticket.v1: the directory of the ticket producers' Ed25519 PUBLIC keys, one SubjectPublicKeyInfo PEM per issuer named `<issuer>.pem` (`meetings.pem`, `mail.pem`); the `gateway` issuer is this process's own identity key and needs no file. The service door (with VEXA_FLOWS_SERVICE_KEY set) forwards a person-bound flows call (transcript.read, bot.dispatch, room.bills_to) only when one ticket in X-Vexa-Subject-Ticket verifies under its issuer's key here, is unexpired, lists the class and names the call's subject (and meeting); otherwise 403 subject_ticket_required / subject_ticket_refused / ticket_replayed. Public keys only: the gateway can verify and never sign for meetings or mail. UNSET, or no file for an issuer, that issuer's tickets do not verify. Filled at install from each producer's keypair: compose's subject-ticket-keys one-shot, the Helm subject-ticket-verify-keys ConfigMap.",
       "targets": [
         "compose",
         "helm"
@@ -101,7 +101,7 @@
       "key": "VEXA_GATEWAY_SERVICE_DOOR_PORT",
       "class": "defaulted",
       "default": "8002",
-      "description": "The service door's own port. No deploy surface publishes it: only the flows tier, the signals service and the terminal reach it, inside the deployment's network.",
+      "description": "The service door's own port. No deploy surface publishes it: only an external flows engine and the internal-tier callers of its API reach it, inside the deployment's network.",
       "targets": []
     },
     {

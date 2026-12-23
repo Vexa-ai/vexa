@@ -3045,7 +3045,7 @@
      }
     }
    },
-   "description": "the service door's inbound leg (/to-flows): the internal-tier callers of flows-api (the signals service's POST /events/signal, a web client's POST /mail/sign-in) present X-Internal-Secret to the door, which forwards the allow-listed calls (FLOWS_INBOUND) with X-Vexa-Service-Key, so flows never receives the internal secret",
+   "description": "the service door's inbound leg (/to-flows): the internal-tier callers of flows-api (POST /events/signal, POST /mail/sign-in, POST /mail/send) present X-Internal-Secret to the door, which forwards the allow-listed calls (FLOWS_INBOUND) with X-Vexa-Service-Key, so flows never receives the internal secret",
    "protocol": "HTTP",
    "metadata": [
     {

@@ -161,7 +161,7 @@ door does not list.
    for the subject's identity and signs it with the gateway's key, with the scopes `bot` and `tx`.
    meeting-api checks the bot limit and the route's scopes
    exactly as it does for the person's own key. No internal secret reaches meeting-api from the door.
-4. **Only the subject crosses.** The door forwards `X-User-Id` and the flow headers. Every other
+4. **Only the subject crosses.** The door forwards `X-User-Id` and the trace id. Every other
    `x-user-*` (scopes, credential class, delegation, workspaces) and every authority header flows
    sends is dropped.
 5. **A call made for a person needs that person's ticket.** The flows key alone does not let flows
