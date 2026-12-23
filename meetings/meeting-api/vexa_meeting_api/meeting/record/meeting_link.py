@@ -2,9 +2,9 @@
 
 Used by ``POST /meetings`` / ``PATCH /meetings/{id}`` (a planned meeting created from a pasted
 link) and by ``calendar_sync`` (extracting the joinable link out of an ICS event's LOCATION /
-DESCRIPTION). Pure string logic — no I/O, no framework imports; the one config read is
-``VEXA_JITSI_HOSTS`` (declared in config.v1.json), consulted per call so tests and
-reloads see the live env.
+DESCRIPTION). Pure string logic — no I/O, no framework imports; the config reads are
+``VEXA_JITSI_HOSTS`` and ``VEXA_NEXTCLOUD_HOSTS`` (declared in config.v1.json), consulted per
+call so tests and reloads see the live env.
 
 Id formats (mirrors the dashboard join-form):
   * google_meet → ``abc-defg-hij``
@@ -14,6 +14,11 @@ Id formats (mirrors the dashboard join-form):
                   ``VEXA_JITSI_HOSTS``-declared deployments always; *jitsi* / meet-labelled
                   hosts on pasted links only. The room name is deployment-scoped, so the raw
                   URL rides alongside as ``meeting_url`` — never reconstructed from the id.
+  * nextcloud_talk → the room token of ``https://<host>/call/<token>``. Hosts: only those
+                  ``VEXA_NEXTCLOUD_HOSTS`` declares — the bot signs in there with a deployment
+                  account, so an undeclared host is never a Talk link. ``meeting_url`` rides along.
+  * telemost    → the numeric id of a ``https://telemost.yandex.ru/j/<id>`` link (also the
+                  ``telemost.360.yandex.ru`` host of Yandex 360). Hosts are matched exactly.
 """
 from __future__ import annotations
 
@@ -34,9 +39,19 @@ _TEAMS_SHORT = re.compile(r"/meet/([^/?#]+)", re.IGNORECASE)
 # A Jitsi room is the URL path's single segment; permissive by design (jitsi accepts nearly any
 # room string) but excludes separators/whitespace so a mangled URL never yields a bogus room.
 _JITSI_ROOM = re.compile(r"^[^/?#\s]+$")
+# ``/call/<token>``, optionally behind a sub-path install prefix and/or ``/index.php``.
+_TALK_CALL_PATH = re.compile(r"^(?:/[^?#\s]*?)?(?:/index\.php)?/call/([A-Za-z0-9]{1,64})/?$")
 # Zoom's own two join paths, on a host that does not say "zoom" — see the hosted-domain branch in
 # ``parse_meeting_url``. Anchored and digit-exact so nothing else can match it.
 _ZOOM_HOSTED_PATH = re.compile(r"^/(?:meeting|j)/(\d{10,11})/?$", re.IGNORECASE)
+# Yandex Telemost: the public hosts (exact — a hosted service, never self-hosted) and its one join
+# path. Its `/j/<digits>` shape overlaps Zoom's hosted path above, so the Telemost branch in
+# ``parse_meeting_url`` runs first.
+_TELEMOST_HOSTS = frozenset({
+    "telemost.yandex.ru", "telemost.yandex.com", "telemost.360.yandex.ru", "telemost.360.yandex.com",
+})
+# `/@/j/<id>` is the address-bar form of a loaded meeting.
+_TELEMOST_PATH = re.compile(r"^(?:/@)?/j/(\d{1,32})/?$")
 
 
 def _host_is(host: str, domain: str) -> bool:
@@ -68,6 +83,31 @@ def _configured_jitsi_hosts() -> set[str]:
     the calendar (ICS) free-text scan."""
     raw = os.getenv("VEXA_JITSI_HOSTS", "")
     return {h.strip().lower() for h in raw.split(",") if h.strip()}
+
+
+def configured_nextcloud_hosts() -> set[str]:
+    """``VEXA_NEXTCLOUD_HOSTS``: the only hosts the bot's deployment login may be sent to."""
+    raw = os.getenv("VEXA_NEXTCLOUD_HOSTS", "")
+    return {h.strip().lower() for h in raw.split(",") if h.strip()}
+
+
+def nextcloud_talk_token(url: str) -> Optional[str]:
+    """The room token of a Talk call link on a declared host, else ``None``.
+
+    A backslash, user info, or a port not declared as ``host:port`` is refused: Python and the
+    bot's Node can read such a URL as two different hosts."""
+    url = (url or "").strip()
+    parsed = urlparse(url)
+    try:
+        host = (parsed.hostname or "").lower() + (f":{parsed.port}" if parsed.port else "")
+    except ValueError:
+        return None
+    if "\\" in url or "@" in parsed.netloc or parsed.scheme != "https":
+        return None
+    if host not in configured_nextcloud_hosts():
+        return None
+    m = _TALK_CALL_PATH.match(parsed.path)
+    return m.group(1) if m else None
 
 
 def parse_meeting_url(raw: str, *, generic_hosts: bool = True) -> Optional[tuple[str, str]]:
@@ -112,6 +152,14 @@ def parse_meeting_url(raw: str, *, generic_hosts: bool = True) -> Optional[tuple
             if short:
                 return ("teams", short.group(1))
             return None
+        # Nextcloud Talk: declared hosts only (an operator opt-in, so honoured in every mode).
+        if token := nextcloud_talk_token(value):
+            return ("nextcloud_talk", token)
+        if host in configured_nextcloud_hosts():
+            return None
+        if host in _TELEMOST_HOSTS:
+            telemost = _TELEMOST_PATH.match(parsed.path)
+            return ("telemost", telemost.group(1)) if telemost else None
         # Zoom under SOMEBODY ELSE'S hostname — the twin of the MCP link parser's hosted-domain
         # branch, and it must stay in step with it (the two parsers answer the same question on
         # two doors: this one for a pasted/ICS link, that one for `parse_meeting_link`). An
@@ -167,17 +215,32 @@ def parse_meeting_url(raw: str, *, generic_hosts: bool = True) -> Optional[tuple
     return None
 
 
-def find_meeting_link(text: str) -> Optional[tuple[str, str, str]]:
-    """Scan free text (an ICS LOCATION/DESCRIPTION) for the FIRST recognizable meeting URL →
-    ``(platform, native_meeting_id, url)``, or ``None``. Only http(s) URLs are considered."""
+def find_meeting_links(text: str) -> list[tuple[str, str, str]]:
+    """Scan free text (an ICS LOCATION/DESCRIPTION) for EVERY recognizable meeting URL, in text
+    order → ``[(platform, native_meeting_id, url), …]`` (a URL repeated in the text appears once).
+    Only http(s) URLs are considered. The caller decides which link names the room — a calendar
+    event can carry more than one (Google's auto-attached Meet conference beside the organiser's
+    own link to another platform), and that choice belongs to the calendar reader, not the scan."""
+    found: list[tuple[str, str, str]] = []
+    seen: set[str] = set()
     if not text:
-        return None
+        return found
     for m in re.finditer(r"https?://[^\s<>\"']+", text):
         url = m.group(0).rstrip(").,;")
+        if url in seen:
+            continue
         # Free-text scan: hold jitsi to the explicit hosts (meet.jit.si + VEXA_JITSI_HOSTS) —
         # a calendar description is full of arbitrary links, and the pasted-link naming
         # heuristics (*jitsi* / ``meet.*``) would misread them as rooms.
         parsed = parse_meeting_url(url, generic_hosts=False)
         if parsed:
-            return (parsed[0], parsed[1], url)
-    return None
+            seen.add(url)
+            found.append((parsed[0], parsed[1], url))
+    return found
+
+
+def find_meeting_link(text: str) -> Optional[tuple[str, str, str]]:
+    """The FIRST recognizable meeting URL in free text → ``(platform, native_meeting_id, url)``,
+    or ``None`` — ``find_meeting_links`` for callers that want one link and no choice."""
+    links = find_meeting_links(text)
+    return links[0] if links else None

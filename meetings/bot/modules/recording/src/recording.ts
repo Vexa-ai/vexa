@@ -384,6 +384,24 @@ export class RecordingService {
     }
   }
 
+  /** Upload one file of a live HLS recording under its own name (the playlist's relative names must
+   *  resolve). `startedAtMs` is the recorder's wall-clock start; `isFinal` marks the last playlist. */
+  async uploadHlsFile(
+    url: string, token: string, data: Buffer, name: string, isFinal: boolean, startedAtMs?: number,
+  ): Promise<void> {
+    const boundary = `----VexaHls${Date.now()}`;
+    const metadata = JSON.stringify({
+      session_uid: this.sessionUid, name, is_final: isFinal, capture_started_at_ms: startedAtMs,
+    });
+    const body = Buffer.concat([
+      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="metadata"\r\nContent-Type: application/json\r\n\r\n${metadata}\r\n`),
+      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: application/octet-stream\r\n\r\n`),
+      data,
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]);
+    await this._sendUpload(url, token, boundary, body, 30_000);
+  }
+
   private _sendUpload(callbackUrl: string, token: string, boundary: string, body: Buffer, timeoutMs: number): Promise<void> {
     return new Promise((resolve, reject) => {
       const url = new URL(callbackUrl);

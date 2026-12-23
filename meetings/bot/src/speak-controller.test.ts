@@ -48,6 +48,7 @@ function fakeTts(outcome: TtsOutcome = { ok: true, ms: 1200 }) {
       t.active--;
       return o;
     },
+    async playAudio(audioBase64: string): Promise<TtsOutcome> { return t.play(`audio:${audioBase64}`); },
     stop(): void { t.stops++; for (const r of t.pending.splice(0)) r({ ok: false, reason: 'stopped' }); },
     finish(o: TtsOutcome = outcome) { const r = t.pending.shift(); r?.(o); },
   };
@@ -226,6 +227,21 @@ for (const [label, pressed, want] of cases) {
   check(`mic control "${label}" reads ${want}`, micStateFromControl(label, pressed) === want, String(micStateFromControl(label, pressed)));
 }
 check('no control at all reads unknown', micStateFromControl(null, null) === 'unknown');
+
+{
+  const { speak, tts, lines } = setup();
+  void speak.speakAudio('AAAA', 'au1');
+  void speak.speak('after it', undefined, 'tx1');
+  await tick(); await tick();
+  check('supplied audio takes its turn in the same queue', tts.plays.length === 1 && tts.plays[0].text === 'audio:AAAA', JSON.stringify(tts.plays));
+  check('…and its line names the id and the size only', lines.includes('[bot] speak id=au1 started audio_base64_chars=4'), lines.join(' | '));
+  tts.finish();
+}
+{
+  const { speak, tts } = setup({ enabled: false });
+  await speak.speakAudio('AAAA', 'au2');
+  check('a bot without voiceAgentEnabled plays no supplied audio', tts.plays.length === 0);
+}
 
 if (failed) { console.error(`\n❌ speak-controller: ${failed} check(s) failed`); process.exit(1); }
 console.log('\n✅ speak-controller (L2): one utterance at a time, a capped queue, stop clears it, the mic is read before it is clicked, and every line names the id.');

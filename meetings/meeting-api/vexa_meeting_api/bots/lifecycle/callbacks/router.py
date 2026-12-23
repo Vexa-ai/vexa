@@ -26,6 +26,7 @@ from vexa_meeting_api.events import bus as _flows_events
 from vexa_meeting_api.doors.inbound import meeting_token
 from vexa_meeting_api.bots.spawn.ports import START_FAILED, START_HEARD, WORKLOAD_LEFT
 from vexa_meeting_api.bots.lifecycle.machine import LifecycleSink
+from vexa_meeting_api.meeting.record.retained_context import with_sanitized_context
 
 if TYPE_CHECKING:
     from vexa_meeting_api.bots.spawn import MeetingRepo
@@ -153,6 +154,7 @@ def mount_lifecycle(
         call removes the network hop entirely, so the synthetic terminal advances the SAME FSM
         instance deterministically. ``force_terminal_on_destroy`` rides through to the sink so a
         runtime-confirmed destroy can force the terminal edge from a stale non-terminal state."""
+        body = with_sanitized_context(body)
         try:
             conforms(body, "LifecycleEvent")
         except jsonschema.ValidationError as e:

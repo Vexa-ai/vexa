@@ -59,6 +59,7 @@ from vexa_meeting_api.bots.spawn.ports import (
     MaxBotsExceeded, MeetingStopped, QuotaExceeded, SpawnFailed, StartsBusy, TranscriptionNotConfigured,
 )
 from vexa_meeting_api.bots.spawn.meeting_host import MeetingHostRefused
+from vexa_meeting_api.bots.spawn.shared_login import SharedLoginRefused
 from vexa_meeting_api.bots.spawn.service import DuplicateMeeting, request_bot
 
 # Sweep cadence/window env vocabulary (config.v1: all optional, sane defaults).
@@ -368,6 +369,9 @@ async def auto_join_tick(
             await _stamp_error(row, "service authority unavailable")
             continue
         except SpawnFailed as e:
+            await _stamp_error(row, str(e))
+            continue
+        except SharedLoginRefused as e:
             await _stamp_error(row, str(e))
             continue
         except MeetingHostRefused as e:

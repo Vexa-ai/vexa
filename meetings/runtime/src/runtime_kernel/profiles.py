@@ -2,11 +2,12 @@
 HOW to run it — an `image` (container backends) and/or a `command` (process backend / container
 override). The contract never sees this; it's kernel config (policy), per deployment.
 
-This is the REAL registry (it replaces the old `test-sleep` stub). It resolves the two workload kinds
+This is the REAL registry (it replaces the old `test-sleep` stub). It resolves the workload kinds
 the control plane spawns, derived from 0.11's `profiles.yaml`:
 
   • meeting-bot — image `${BROWSER_IMAGE}`, the bot's constructor delivered as one env var
                  `VEXA_BOT_CONFIG` (invocation.v1 / ADR-0002).
+  • nextcloud-talk-bot — the meeting bot plus the deployment's Nextcloud login, locked against the spec.
   • agent      — the Claude Code agent; env mirrors runtime.v1 golden `spec-agent.json`
                  (scoped identity token + workspace repo/ref/path).
 
@@ -147,6 +148,8 @@ class Profile:
     max_lifetime_sec: Optional[int] = None
     # Base env the profile always sets; the spec's env is layered on top at create() time.
     base_env: dict[str, str] = field(default_factory=dict)
+    # Env the spec can never override (a deployment credential).
+    locked_env: dict[str, str] = field(default_factory=dict)
     # Deployment-wide sizing for THIS workload class, independent of every other class (the chart
     # renders it per profile). Applied at create() when the caller emits no resources of its own;
     # an explicit spec.resources always wins. None ⇒ unsized (the optional contract preserved).
@@ -383,6 +386,9 @@ WORKER_CAPABILITIES = ("CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "KILL", "SET
 #: a deployment that names none has exactly the profiles it had; every other bot keeps ``BROWSER_IMAGE``.
 SIGNED_IN_PROFILE = "meeting-bot-signed-in"
 
+#: Every profile a meeting bot runs as.
+MEETING_BOT_PROFILES = ("meeting-bot", SIGNED_IN_PROFILE)
+
 
 #: The host path of one file the operator's own bot image reads, and where the bot finds it.
 BOT_SECRET_FILE_ENV = "RUNTIME_BOT_SECRET_FILE"
@@ -436,6 +442,7 @@ def default_registry() -> ProfileRegistry:
     browser_image = os.environ.get("BROWSER_IMAGE", "")
     signed_in_image = os.environ.get("SIGNED_IN_BROWSER_IMAGE", "").strip()
     agent_image = os.environ.get("AGENT_IMAGE", "")
+    discord_bot_image = os.environ.get("DISCORD_BOT_IMAGE", "")
     # Workers run their OWN image (see worker_image_for — core/agent/worker/Dockerfile, not the
     # agent-api image). The Docker backend ensures it is present at startup, pulling it when absent
     # (build_production_app → DockerBackend.ensure_worker_image).
@@ -473,6 +480,13 @@ def default_registry() -> ProfileRegistry:
             "VEXA_SCREENSHOT_DIR",
             # A failed bot's last console lines on its terminal callback (bot log-ring.ts).
             "VEXA_BOT_FAILURE_LOGS",
+                # How long the Teams speaker sensor holds a silent source active, in ms.
+            "VEXA_CSRC_INACTIVE_MS",
+            # false = the bot's browser does not hide that it is automated.
+            "BOT_HIDE_AUTOMATION",
+            "RECORD_VIDEO", "RECORD_VIDEO_CODEC", "VIDEO_HWACCEL",
+            # Keep the names and speaking times of the people in a finished meeting.
+            "RETAIN_PARTICIPANTS",
             # The bot's OpenAI-compatible TTS (#1866): a bot spawned with voice_agent_enabled speaks
             # through it. The token is a deployment credential, like the transcription token the
             # invocation carries; it is never logged and never put in the invocation.
@@ -482,6 +496,16 @@ def default_registry() -> ProfileRegistry:
         )
         if os.environ.get(key, "").strip()
     }
+    # A Discord bot joins with the deployment's one bot token, so it is the deployment's setting and not a
+    # field of the meeting's invocation. No other profile is given it.
+    discord_bot_env = {key: os.environ[key] for key in ("DISCORD_TOKEN", "BOT_MAX_ACTIVE_MS")
+                       if os.environ.get(key, "").strip()}
+    nextcloud_env = {
+        key: os.environ.get(key, "")
+        for key in ("NEXTCLOUD_BOT_USER", "NEXTCLOUD_BOT_PASSWORD", "VEXA_NEXTCLOUD_HOSTS")
+    }
+    # Without the operator's secret file: only the meeting-bot profile itself is given that.
+    meeting_bot = _meeting_bot_profile("meeting-bot", browser_image, bot_tuning_env)
     return ProfileRegistry(
         {
             # Meeting bot — Playwright browser; lifetime managed by meeting-api, so no idle timeout.
@@ -497,6 +521,8 @@ def default_registry() -> ProfileRegistry:
             "meeting-bot": _meeting_bot_profile("meeting-bot", browser_image, bot_tuning_env, bot_secret_file()),
             **({SIGNED_IN_PROFILE: _meeting_bot_profile(SIGNED_IN_PROFILE, signed_in_image, bot_tuning_env)}
                if signed_in_image else {}),
+            # The meeting bot plus the deployment's Nextcloud login: only nextcloud_talk spawns carry it.
+            "nextcloud-talk-bot": replace(meeting_bot, name="nextcloud-talk-bot", locked_env=nextcloud_env),
             # Claude Code agent — the in-container worker harness (worker): consumes the
             # dispatch from env, runs the governed turn over the mounted workspace, XADDs UnitEvents to
             # unit:<id>:out, serves unit:<id>:in until idle. Continuity is the session file in the
@@ -530,6 +556,20 @@ def default_registry() -> ProfileRegistry:
                 base_env={},
                 resources=_profile_resources("agent"),
             ),
+            # The Discord bot (meetings/discord-bot): a Python service, no browser. A bot like
+            # the others for placement, network and lifetime (meeting-api stops it).
+            "discord-bot": Profile(
+                name="discord-bot",
+                runnable=Runnable(
+                    image=discord_bot_image,
+                    command=["python", "-m", "discord_bot"],
+                    labels={CLASS_LABEL: "bot"},
+                    scheduling=_profile_scheduling("meeting-bot"),
+                    run_as_non_root=True,
+                ),
+                idle_timeout_sec=0,
+                base_env=discord_bot_env,
+            ),
         }
     )
 
@@ -542,7 +582,9 @@ def default_registry() -> ProfileRegistry:
 _COMMAND_OVERRIDE_ENV = {
     "meeting-bot": "BOT_COMMAND",
     SIGNED_IN_PROFILE: "BOT_COMMAND",
+    "nextcloud-talk-bot": "BOT_COMMAND",
     "agent": "AGENT_WORKER_COMMAND",
+    "discord-bot": "DISCORD_BOT_COMMAND",
 }
 
 

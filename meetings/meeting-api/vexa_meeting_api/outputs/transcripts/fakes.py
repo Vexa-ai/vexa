@@ -20,6 +20,7 @@ import zlib
 from datetime import datetime, timezone
 from typing import Optional
 
+from vexa_meeting_api.meeting.record.retained_context import list_fields, observed_names
 from vexa_meeting_api.meeting.sharing import access_list as share_access
 from vexa_meeting_api.outputs.transcripts.cursor import changed_since, iso, parse_instant
 from vexa_meeting_api.outputs.transcripts.ports import ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, deletion_stamp
@@ -343,6 +344,7 @@ class InMemoryTranscriptStore:
                 # The response omissions are viewer-aware — the owner keeps their own webhook config.
                 "data": project_list_data(m["data"], viewer_is_owner=is_owner, budget=budget) if (list_view or slim)
                 else m["data"],
+                **(list_fields(m["data"]) if (list_view or slim) else {}),
             }
             return row
 
@@ -400,6 +402,7 @@ class InMemoryTranscriptStore:
             "meeting_id": mid,
             "invited": attendees if isinstance(attendees, list) else [],
             "speakers": sorted(first_at, key=lambda n: (first_at[n], n)),
+            "observed": observed_names(m.get("data")),
         }
 
     def _find_selected(self, user_id, platform, native_meeting_id, meeting_id):
@@ -983,7 +986,8 @@ class InMemoryTranscriptStore:
             return False
         m["segments"] = {}
         data = dict(m.get("data") or {})
-        for key in ("recordings", "processed", "notes", "share_grants", "transcript_viewers", "transcription_run"):
+        for key in ("recordings", "processed", "notes", "share_grants", "transcript_viewers", "transcription_run",
+                    "retained_context"):
             data.pop(key, None)
         data[ARTIFACT_DELETION_FIELD] = deletion_stamp(
             "completed", at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))
