@@ -1,0 +1,1 @@
+- **The transcription service takes `hotwords`, and can warm up before it reports healthy.** `POST /v1/audio/transcriptions` accepts an optional `hotwords` form field, names and terms the model should favour; without it nothing changes. `WARMUP=true` runs one short inference before `/health` turns healthy, so the first request does not pay for it. It is off by default.

@@ -290,8 +290,9 @@ def _is_cpu_unsafe_model_size(model_size: str) -> bool:
 
 # Warm-up: one short inference at startup, before /health reports healthy. The first transcribe of
 # a fresh model pays one-off allocation and kernel set-up (measured on CPU: a few hundred ms on top
-# of a normal request), which would otherwise land on the first live caller.
-WARMUP = _env_bool("WARMUP", True)
+# of a normal request), which would otherwise land on the first live caller. Off unless WARMUP is set:
+# it lengthens the time until the worker is healthy.
+WARMUP = _env_bool("WARMUP", False)
 WARMUP_SECONDS = 1.0
 WARMUP_SAMPLE_RATE = 16000
 WARMUP_TONE_HZ = 220.0

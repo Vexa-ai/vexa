@@ -5,6 +5,7 @@ model.transcribe, not recognition quality (that is measured live).
 """
 from __future__ import annotations
 
+import asyncio
 import io
 from types import SimpleNamespace
 
@@ -71,3 +72,29 @@ def test_warm_up_runs_one_unfiltered_inference():
 
 def test_a_failed_warm_up_does_not_stop_the_worker():
     svc._warm_up(FakeModel(fail=True))
+
+
+async def _start(monkeypatch, **values) -> FakeModel:
+    """Run the startup with a stand-in for the model class; return the model it loaded."""
+    loaded = FakeModel()
+    monkeypatch.setattr(svc, "WhisperModel", lambda **_: loaded)
+    monkeypatch.setattr(svc, "model", None)
+    monkeypatch.setattr(svc, "DEVICE", "cpu")
+    monkeypatch.setattr(svc, "MODEL_SIZE", "tiny")
+    for name, value in values.items():
+        monkeypatch.setattr(svc, name, value)
+    await svc.startup_event()
+    assert svc.model is loaded
+    return loaded
+
+
+def test_the_worker_starts_without_a_warm_up_unless_asked(monkeypatch):
+    assert svc.WARMUP is False
+    assert asyncio.run(_start(monkeypatch)).calls == []
+
+
+def test_the_model_is_published_only_after_the_warm_up(monkeypatch):
+    seen = []
+    monkeypatch.setattr(svc, "_warm_up", lambda m: seen.append(svc.model))
+    asyncio.run(_start(monkeypatch, WARMUP=True))
+    assert seen == [None], "/health must not turn healthy while the warm-up runs"

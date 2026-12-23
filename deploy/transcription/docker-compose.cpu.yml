@@ -31,6 +31,7 @@ services:
       - COMPUTE_TYPE=int8
       - CPU_THREADS=${CPU_THREADS:-0}
       - API_TOKEN=${API_TOKEN:-}
+      - WARMUP=${WARMUP:-false}
     volumes:
       - transcription-models:/app/models
     restart: unless-stopped

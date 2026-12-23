@@ -37,6 +37,7 @@ services:
       - COMPUTE_TYPE=${COMPUTE_TYPE:-int8}
       - API_TOKEN=${API_TOKEN:-}
       - VAD_MIN_SILENCE_DURATION_MS=${VAD_MIN_SILENCE_DURATION_MS:-80}
+      - WARMUP=${WARMUP:-false}
     volumes:
       - transcription-models:/app/models
     deploy:
