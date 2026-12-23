@@ -2006,14 +2006,16 @@ function gateHostDemands() {
 
 // gate:brain-meetings (P2, P4) — core/brain reaches the meetings system only as a client of its public
 // API and as a receiver of its webhooks, and the two deploy apart. Every meetings path the broker's pin
-// file names is in api.v1 (or is the ws.v1 address), and the broker's hook and webhook.v1 accept each
-// other's examples. What it reads, and what it cannot see, is in scripts/check-brain-meetings.mjs.
+// file names is in api.v1 (or is the ws.v1 address), and the example hook of the broker's contract and
+// webhook.v1 accept each other's examples. The hook the Connection really declares is pinned by hash and
+// is not read, nor is LEGACY in the broker's hook_specs.py. What the check reads, and what it cannot see,
+// is in scripts/check-brain-meetings.mjs.
 function gateBrainMeetings() {
   let res;
   try { res = checkBrainMeetings(ROOT); }
   catch (e) { return fail([`brain-meetings: the checker itself failed — ${errText(e).slice(0, 800)}`]); }
   if (res.errs.length) return fail([`brain-meetings (P2, P4) — the brain and the meetings contracts disagree:`, ...res.errs.map((e) => "   " + e)]);
-  console.log(`  ✓ gate:brain-meetings — ${res.calls} meetings path(s) the brain names are published · ${res.events} kept event(s) and ${res.goldens} webhook.v1 golden(s) fit both sides · ${res.hashed} pinned call(s) are hashes only, their paths not readable here`);
+  console.log(`  ✓ gate:brain-meetings — ${res.calls} meetings path(s) the brain names are published · ${res.events} kept event(s) and ${res.goldens} webhook.v1 golden(s) fit the broker contract's example hook · not read, pinned by hash only: the hook the Connection declares and ${res.hashed} call(s)`);
   return true;
 }
 

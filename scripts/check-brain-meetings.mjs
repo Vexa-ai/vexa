@@ -23,6 +23,11 @@
  *   - A pinned `calls` entry is only the sha256 of its declaration. The declaration, with its method
  *     and path, belongs to the package that calls meetings, which is outside this repository. These
  *     calls are counted, less those whose path a `relay` entry repeats.
+ *   - The hook the meetings Connection really declares. The pin's `hook` is only the sha256 of that
+ *     block, which is outside this repository too. HOOK, KEPT EVENTS and DELIVERIES compare the
+ *     broker contract's example, so the declared hook can differ from it while this check is green.
+ *   - `LEGACY` in the broker's hook_specs.py: the spec that a hook stored with the scheme word `vexa`
+ *     is read as. It is Python source, and this check reads only JSON.
  *   - A `relay` entry names a path and no method. It is held to GET: the relay doors pass a feed, a
  *     file or an answer on to its owner.
  *   - Whether the HMAC is computed over the same bytes. Both contracts say so in prose; the services'
