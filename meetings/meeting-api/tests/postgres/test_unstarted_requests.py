@@ -789,17 +789,30 @@ def test_a_write_that_is_not_a_start_does_not_make_an_old_row_young():
     _run(body)
 
 
-@pytest.mark.parametrize("status,then,deleted", [("active", "active", []), ("needs_help", "failed", ["w"])])
-def test_the_sweep_deletes_unasked_only_a_stopped_bot_on_its_way_in(status, then, deleted):
-    """A bot that got in is left to the probe. One that waits for help is still on its way in: a stop ends it."""
-    async def body(c):
-        c.runtime._workloads = {"w": {"workloadId": "w", "state": "running"}}
-        mid = await c.row(A, status=status, bot_container_id="w", data={"stop_requested": True})
-        await c.repo.create_session(meeting_id=mid, session_uid="s-1")
-        await _old(c, mid)
-        await _sweep(c)
-        assert await c.status(mid) == then and c.runtime.deleted == deleted
+async def _swept_after_a_stop(c, status):
+    """One sweep over a stopped, long quiet row whose workload still runs: its status, and what was deleted."""
+    c.runtime._workloads = {"w": {"workloadId": "w", "state": "running"}}
+    mid = await c.row(A, status=status, bot_container_id="w", data={"stop_requested": True})
+    await c.repo.create_session(meeting_id=mid, session_uid="s-1")
+    await _old(c, mid)
+    await _sweep(c)
+    return await c.status(mid), c.runtime.deleted
 
+
+def test_the_sweep_leaves_a_stopped_bot_that_got_in_to_the_probe():
+    """Only a bot stopped on its way in is deleted unasked."""
+    async def body(c):
+        assert await _swept_after_a_stop(c, "active") == ("active", [])
+    _run(body)
+
+
+@pytest.mark.parametrize("status", ["joining", "awaiting_admission", "needs_help"])
+def test_the_sweep_deletes_a_bot_stopped_on_its_way_in(status):
+    """It has no recording to finish. That holds for `needs_help` too: a bot asks for help only on its way in.
+    `active` leads to `completed` or `failed` and nowhere else, so a bot that was let in never has this status
+    (`test_a_bot_that_was_let_in_cannot_ask_for_help`)."""
+    async def body(c):
+        assert await _swept_after_a_stop(c, status) == ("failed", ["w"])
     _run(body)
 
 
