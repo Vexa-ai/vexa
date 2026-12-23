@@ -82,7 +82,7 @@ encryption detail.
 | **WebSocket coverage** — the `/ws` multiplex fanning transcripts · bot status · chat | ⬜ planned | core/gateway (ws.v1), core/meetings, clients/terminal |
 | **Bucket encryption** — per-workspace envelope encryption; keys brokered, decrypted only in-container | ⬜ planned | core/identity, core/agent (workspace.v1), core/runtime |
 | **Transcript encryption** — encrypt transcripts at rest in the meetings database (the SSOT); protect the redis carrier (auth/TLS/ACLs) | ⬜ planned | core/meetings, core/identity |
-| **User-token encryption** — store API tokens hashed/encrypted at rest, not cleartext | ⬜ planned | core/identity (admin-api) |
+| **User-token hashing** — API tokens are found by a hash; an operator command erases the stored values ([Data at rest](/core/identity#data-at-rest-encryption)) | ✅ done | core/identity (admin-api) |
 | **Planned meetings + auto-join** — plan ahead (`POST /meetings`), one record plan→transcript, the bot joins scheduled meetings at start | ✅ done | core/meetings, core/gateway, clients/terminal |
 | **Calendar sync** — secret-ICS import → planned meetings, auto-join by default; up to ten named connections per account, each with its own auto-join and bot name ([Calendar API](/api/calendar)) | ✅ done | core/meetings, core/identity, clients/terminal |
 | **Calendar (OAuth)** — Google/Microsoft OAuth calendars (two-way, invite-aware) | 🟦 deferred | core/identity, core/meetings |
