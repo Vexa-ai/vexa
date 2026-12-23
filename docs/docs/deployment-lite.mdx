@@ -130,6 +130,17 @@ mints one on first boot and keeps it in `/var/lib/vexa/state` (the `vexa-lite-st
 `make lite`); or set it in `.env` to a value of at least 32 bytes (`openssl rand -hex 32`). The
 terminal refuses to start on a shorter value or one published in this repository.
 
+**The admin API** listens on the container's loopback only. If your own control plane creates users and
+keys from another container, set `ADMIN_API_HOST=0.0.0.0` and `ADMIN_TOKEN`, put both containers on a
+private network, and call `http://vexa-lite:8001`. Every route still asks for its credential, but the
+port speaks plain HTTP, so never publish it to the host or the internet.
+
+**In a rootless container** the user namespace usually maps 65,536 ids, and a meeting bot cannot start
+under Lite's default ids, which begin at 1,500,000,000. Name a range the container maps:
+`RUNTIME_WORKLOAD_UID_BASE=40000` and `RUNTIME_WORKLOAD_UID_SLOTS=20000`. The runtime refuses to start on
+a range that meets the ids it gives to people and shared workspaces (100,000 to 1,399,999,999) or an
+account of the image. Agents run under those higher ids, so in such a container only meeting bots start.
+
 If `~/.claude/.credentials.json` exists on the host, `make lite` mounts that one file read-only into
 a root-only directory in the container, so agents run on your Claude subscription without copying
 credentials into `.env`; nothing else from `~/.claude` enters the container. A file mount keeps the

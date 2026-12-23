@@ -31,10 +31,31 @@ def test_a_range_inside_a_rootless_namespace():
     {"RUNTIME_WORKLOAD_UID_BASE": "999"},
     {"RUNTIME_WORKLOAD_UID_SLOTS": "0"},
     {"RUNTIME_WORKLOAD_UID_BASE": "4294967000", "RUNTIME_WORKLOAD_UID_SLOTS": "1000"},
+    # the ids of subjects and shared workspaces, met from below, inside, and by the slots left at their default
+    {"RUNTIME_WORKLOAD_UID_BASE": "90000", "RUNTIME_WORKLOAD_UID_SLOTS": "10001"},
+    {"RUNTIME_WORKLOAD_UID_BASE": "200000", "RUNTIME_WORKLOAD_UID_SLOTS": "1"},
+    {"RUNTIME_WORKLOAD_UID_BASE": "1399999999", "RUNTIME_WORKLOAD_UID_SLOTS": "1"},
+    {"RUNTIME_WORKLOAD_UID_BASE": "40000"},
 ])
 def test_a_bad_range_is_refused_not_clamped(env):
     with pytest.raises(ValueError):
         workload_uid_range(env)
+
+
+def test_a_range_may_touch_the_subjects_ids_from_either_side():
+    assert workload_uid_range({"RUNTIME_WORKLOAD_UID_BASE": "99990", "RUNTIME_WORKLOAD_UID_SLOTS": "10"}) == (99990, 10)
+    assert workload_uid_range({"RUNTIME_WORKLOAD_UID_BASE": "1400000000", "RUNTIME_WORKLOAD_UID_SLOTS": "10"}) == (
+        1400000000, 10)
+
+
+@pytest.mark.parametrize("account, group", [(50000, 7), (7, 50000), (None, 50000)])
+def test_a_range_that_holds_an_account_of_the_host_is_refused(monkeypatch, account, group):
+    from types import SimpleNamespace as NS
+    monkeypatch.setattr(iso.pwd, "getpwall", lambda: [NS(pw_uid=account, pw_gid=group)] if account else [])
+    monkeypatch.setattr(iso.grp, "getgrall", lambda: [NS(gr_gid=group)])
+    with pytest.raises(ValueError, match="50000"):
+        workload_uid_range({"RUNTIME_WORKLOAD_UID_BASE": "40000", "RUNTIME_WORKLOAD_UID_SLOTS": "20000"})
+    assert workload_uid_range({}) == (iso.WORKLOAD_UID_BASE, iso.WORKLOAD_UID_SLOTS)
 
 
 def test_workload_uids_take_the_configured_range(monkeypatch):

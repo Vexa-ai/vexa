@@ -925,7 +925,7 @@
       "key": "RUNTIME_WORKLOAD_UID_BASE",
       "class": "defaulted",
       "default": "1500000000",
-      "description": "process backend: the first uid a workload with no subject (a meeting bot) runs as; inside a rootless container, name a range the container maps (for example 40000)",
+      "description": "process backend: the first uid a workload with no subject (a meeting bot) runs as; inside a rootless container, name a range the container maps (for example 40000), clear of 100000-1399999999, the ids of subjects and shared workspaces",
       "targets": [
         "lite"
       ]

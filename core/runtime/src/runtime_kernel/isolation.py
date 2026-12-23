@@ -39,6 +39,7 @@ import grp
 import json
 import logging
 import os
+import pwd
 import re
 import secrets
 import shutil
@@ -620,13 +621,15 @@ def workload_uid_range(env: Optional[Mapping[str, str]] = None) -> tuple[int, in
     namespace (a rootless container: 65,536 ids) cannot switch to a uid it does not map, and every spawn there
     fails with EINVAL; the operator names a range inside the mapped one instead (for example 40000 and 20000).
     A value that is not a whole number, a base under 1000 (the system's own users), no slots, or a range past
-    the highest uid a namespace can name is refused at start, never clamped."""
+    the highest uid a namespace can name is refused at start, never clamped. So is a range that meets the ids
+    given to subjects and shared workspaces, or an account of this host: a workload runs with its uid as its
+    gid too, so a meeting bot there could open a person's or a team's files."""
     env = os.environ if env is None else env
     def whole(name: str, default: int) -> int:
         raw = (env.get(name) or "").strip()
         if not raw:
             return default
-        if not raw.isdigit():
+        if not (raw.isascii() and raw.isdigit()):
             raise ValueError(f"{name} must be a whole number, not {raw!r}")
         return int(raw)
     base = whole("RUNTIME_WORKLOAD_UID_BASE", WORKLOAD_UID_BASE)
@@ -637,6 +640,16 @@ def workload_uid_range(env: Optional[Mapping[str, str]] = None) -> tuple[int, in
         raise ValueError("RUNTIME_WORKLOAD_UID_SLOTS must be at least 1")
     if base + slots - 1 > MAX_NAMESPACE_UID:
         raise ValueError("RUNTIME_WORKLOAD_UID_BASE + RUNTIME_WORKLOAD_UID_SLOTS reaches past the highest uid")
+    end = base + slots
+    if base < SUBJECT_UID_LIMIT and end > UID_BASE:
+        raise ValueError(f"the workload uid range {base}-{end - 1} meets the ids of subjects and shared "
+                         f"workspaces ({UID_BASE}-{SUBJECT_UID_LIMIT - 1}); name one below or above them")
+    if (base, slots) != (WORKLOAD_UID_BASE, WORKLOAD_UID_SLOTS):
+        taken = sorted({n for p in pwd.getpwall() for n in (p.pw_uid, p.pw_gid) if base <= n < end}
+                       | {g.gr_gid for g in grp.getgrall() if base <= g.gr_gid < end})
+        if taken:
+            raise ValueError(f"the workload uid range {base}-{end - 1} holds an account or group of this "
+                             f"host: {taken[0]}")
     return base, slots
 
 
