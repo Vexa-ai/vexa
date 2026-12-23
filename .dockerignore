@@ -18,6 +18,8 @@ node_modules/
 .git/
 .env
 .env.*
+# The eval harness's local settings file holds account tokens; it is never part of a build context.
+core/meetings/eval/secrets.env
 .recordings/
 clients/
 docs/
