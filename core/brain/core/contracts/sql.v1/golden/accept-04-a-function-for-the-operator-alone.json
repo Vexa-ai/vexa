@@ -1,0 +1,16 @@
+{
+ "title": "a function for the operator alone",
+ "schema": "sql.schema.json#/$defs/function",
+ "verdict": "accept",
+ "value": {
+  "returns": "integer",
+  "caller": "operator",
+  "refuses": [
+   "42501"
+  ],
+  "writes": [
+   "link insert"
+  ],
+  "sql": 12
+ }
+}

@@ -1,0 +1,19 @@
+{
+ "title": "a function that writes and refuses",
+ "schema": "sql.schema.json#/$defs/function",
+ "verdict": "accept",
+ "value": {
+  "returns": "uuid",
+  "caller": "any",
+  "refuses": [
+   "22023",
+   "42501",
+   "VX001"
+  ],
+  "writes": [
+   "node insert",
+   "fact insert"
+  ],
+  "sql": 12
+ }
+}

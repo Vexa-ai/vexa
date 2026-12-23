@@ -1,0 +1,13 @@
+{
+ "title": "a field an entry does not have",
+ "schema": "sql.schema.json#/$defs/function",
+ "verdict": "refuse",
+ "value": {
+  "returns": "boolean",
+  "caller": "any",
+  "refuses": [],
+  "writes": [],
+  "sql": 12,
+  "body": "SELECT 1"
+ }
+}
