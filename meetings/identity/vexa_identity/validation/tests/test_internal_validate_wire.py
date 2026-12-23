@@ -14,6 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from vexa_identity import delegation
+from vexa_identity.validation import answer
 from vexa_identity.validation import doors as validate_mod
 from vexa_identity.db import get_db
 from vexa_identity.app import create_app
@@ -80,21 +81,21 @@ def _validate(client, body):
 
 
 def test_the_response_model_declares_the_whole_wire_in_one_place():
-    assert set(validate_mod.ValidatedIdentity.model_fields) == BASE_FIELDS | {
+    assert set(answer.ValidatedIdentity.model_fields) == BASE_FIELDS | {
         "webhook_url", "webhook_secret", "webhook_events", "workspaces", "writable_workspaces", "delegation",
         "person_is_admin", "person_admin_account", "key_id"}
-    assert set(validate_mod.DelegationCeiling.model_fields) == {"regime", "workspaces", "target", "unit", "shared",
+    assert set(answer.DelegationCeiling.model_fields) == {"regime", "workspaces", "target", "unit", "shared",
                                                                  "audience", "grants", "flow",
                                                                  "principal_kind", "principal_workspace",
                                                                  "on_behalf_of", "bills_to"}
-    assert set(validate_mod.ValidateRequest.model_fields) == {"token"}
+    assert set(answer.ValidateRequest.model_fields) == {"token"}
 
 
 def test_the_route_serves_the_named_models():
     route = next(r for r in validate_mod.router.routes if r.path == "/internal/validate")
-    assert route.response_model is validate_mod.ValidatedIdentity
+    assert route.response_model is answer.ValidatedIdentity
     assert route.response_model_exclude_unset is True
-    assert get_type_hints(route.endpoint)["payload"] is validate_mod.ValidateRequest
+    assert get_type_hints(route.endpoint)["payload"] is answer.ValidateRequest
 
 
 def test_an_api_key_answers_the_base_fields_and_nothing_that_does_not_apply(monkeypatch):

@@ -21,7 +21,6 @@ from vexa_identity.people.load import load_user
 from vexa_identity.person import transcription_prefs as transcription_language_mod
 from vexa_identity.schema.models import User
 from vexa_identity.signin import admin_account
-from vexa_identity.validation import doors as validate_mod
 
 logger = logging.getLogger("admin_api")
 router = APIRouter()
@@ -82,8 +81,8 @@ async def get_bot_context(user_id: str, request: Request, db: AsyncSession = Dep
     data = user.data if isinstance(user.data, dict) else {}
     resp: dict = {
         # The admin account launches no bot, whatever its row says (signin/admin_account.py).
-        # A pay-as-you-go account with the bot limit switch off: None, no cap (validate.bot_cap).
-        "max_concurrent": validate_mod.bot_cap(
+        # A pay-as-you-go account with the bot limit switch off: None, no cap (limits.bot_cap).
+        "max_concurrent": bot_admission_mod.bot_cap(
             user.max_concurrent_bots, is_account=admin_account.is_admin_account(user.email, data),
             data=data),
         "bot_name": data.get("calendar_bot_name") or "Vexa",

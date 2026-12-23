@@ -12,7 +12,7 @@ from sqlalchemy.future import select
 from vexa_identity.db import get_db
 from vexa_identity.schema.models import APIToken, User
 from vexa_identity.token_scope import VALID_SCOPES
-from vexa_identity.validation import doors as validate_mod
+from vexa_identity.validation import api_keys, delegation_tokens
 
 USER_KEY_HEADER = APIKeyHeader(name="X-API-Key", auto_error=False)
 #: What a worker with nobody in the loop is told when it tries to change one of its person's settings.
@@ -32,7 +32,7 @@ async def get_current_user(api_key: str = Security(USER_KEY_HEADER),
                            db: AsyncSession = Depends(get_db)) -> User:
     if not api_key:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="Missing API Key")
-    found = await validate_mod.find_key(db, select(APIToken), api_key)
+    found = await api_keys.find_key(db, select(APIToken), api_key)
     if not found:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Invalid API Key")
     row = found[0]
@@ -73,8 +73,8 @@ async def get_current_person(request: Request,
 
     Only the settings and workspace-regime routes use this; the rest of `/user/*` keeps
     `get_current_user`."""
-    if api_key and validate_mod.delegation_mod.is_delegation_token(api_key):
-        ident = await validate_mod._validate_delegation(api_key, db)
+    if api_key and delegation_tokens.is_delegation_token(api_key):
+        ident = await delegation_tokens.judge(api_key, db)
         dlg = ident.get("delegation") or {}
         if dlg.get("shared") is True or dlg.get("principal_kind") == "workspace":
             # A turn other people read (a room's or a shared chat's, or a WORKSPACE

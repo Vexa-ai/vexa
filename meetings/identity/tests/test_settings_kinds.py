@@ -12,7 +12,6 @@ from vexa_identity.declared_settings import settings
 from vexa_identity.person.photo import doors as photo_doors
 from vexa_identity.person.photo import storage
 from vexa_identity.signin import admission
-from vexa_identity.validation.doors import bot_limits_off
 from vexa_shared.settings_check import ConfigError
 from vexa_shared.settings_check.values import BOOLEANS
 
@@ -70,7 +69,7 @@ def test_each_switch_means_what_it_meant_in_the_earlier_releases(word, monkeypat
     assert storage._endpoint().startswith("https://") is (low == "true") is settings.boolean("MINIO_SECURE", False)
 
     monkeypatch.setenv("VEXA_BOT_LIMITS", word)
-    assert bot_limits_off() is (word == "off")
+    assert limits.bot_limits_off() is (word == "off")
     if low != "off":        # "OFF" is no "off" to the service, and the limits stay on
         assert settings.boolean("VEXA_BOT_LIMITS", False) is True
 

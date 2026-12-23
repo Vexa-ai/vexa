@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 
 from fastapi.testclient import TestClient
 
-from vexa_identity.validation import doors as validate_mod
+from vexa_identity.validation import api_keys
 from vexa_identity.db import get_db
 from vexa_identity.app import create_app
 from vexa_identity.schema.models import APIToken, User
@@ -122,4 +122,4 @@ def test_on_postgres_the_read_is_bounded_and_the_stamp_never_waits(monkeypatch):
     update = next(s for s in session.sql if s.startswith("UPDATE api_tokens"))
     assert "SKIP LOCKED" in update
     assert any("synchronous_commit" in s for s in session.sql)
-    assert validate_mod.LAST_USED_RESOLUTION == timedelta(seconds=60)
+    assert api_keys.LAST_USED_RESOLUTION == timedelta(seconds=60)

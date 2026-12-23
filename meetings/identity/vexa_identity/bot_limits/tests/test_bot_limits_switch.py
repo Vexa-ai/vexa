@@ -90,12 +90,12 @@ def test_a_cap_of_zero_stays_no_bots_either_way(client, monkeypatch, tier, value
 
 @pytest.mark.parametrize("value,lifted", SWITCH)
 def test_bot_cap(monkeypatch, value, lifted):
-    from vexa_identity.validation import doors as validate
+    from vexa_identity.bot_limits import limits
     _set(monkeypatch, value)
     payg = {"subscription_tier": "bot_service"}
-    assert validate.bot_cap(0, data=payg) == 0
-    assert validate.bot_cap(-1, data=payg) == 0
-    assert validate.bot_cap(5, data=payg) == (None if lifted else 5)
+    assert limits.bot_cap(0, data=payg) == 0
+    assert limits.bot_cap(-1, data=payg) == 0
+    assert limits.bot_cap(5, data=payg) == (None if lifted else 5)
     for data in ({"subscription_tier": "individual"}, {"subscription_tier": "BOT_SERVICE"}, {}, None, "bot_service"):
-        assert validate.bot_cap(5, data=data) == 5
-    assert validate.bot_cap(5) == 5
+        assert limits.bot_cap(5, data=data) == 5
+    assert limits.bot_cap(5) == 5

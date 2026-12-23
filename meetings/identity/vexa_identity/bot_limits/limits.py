@@ -39,11 +39,12 @@ from __future__ import annotations
 
 import os
 from decimal import Decimal, InvalidOperation
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import HTTPException, status
 
 from vexa_identity import logs as obs
+from vexa_identity.bot_limits import raise_
 from vexa_identity.signin import admin_account
 
 #: The bot-context field.
@@ -151,7 +152,7 @@ def cap_of(user) -> int:
     It does not follow VEXA_BOT_LIMITS: bot-limits.v1 states this as an integer, and meetings reads
     it only while admission is shadow or on, as the floor of the ceiling it computes, and only when the
     caller passed a cap. The cap a start is counted against is bot-context's ``max_concurrent``, which
-    follows the switch (validate.bot_cap): a pay-as-you-go account with the switch off passes no cap, so
+    follows the switch (`bot_cap`): a pay-as-you-go account with the switch off passes no cap, so
     admission counts none for it either."""
     data = user.data if isinstance(user.data, dict) else {}
     if admin_account.is_admin_account(user.email, data):
@@ -162,3 +163,32 @@ def cap_of(user) -> int:
 def resolve(user) -> dict:
     """The ``bot_limits`` object (bot-limits.v1) for one account."""
     return {"version": VERSION, "max_concurrent_bots": cap_of(user), "admission": _admission()}
+
+
+#: The one subscription tier the bot limit switch can lift: pay-as-you-go, billed per bot-hour.
+UNCAPPED_TIER = "bot_service"
+
+
+def bot_limits_off() -> bool:
+    """The bot limit switch (VEXA_BOT_LIMITS, config.v1): exactly "off" lifts the cap of
+    pay-as-you-go accounts. Any other value, or unset, enforces every account's cap."""
+    return os.getenv("VEXA_BOT_LIMITS") == "off"
+
+
+def is_pay_as_you_go(data: Any) -> bool:
+    """Whether the account's subscription tier is pay-as-you-go (``data["subscription_tier"]``)."""
+    return isinstance(data, dict) and data.get("subscription_tier") == UNCAPPED_TIER
+
+
+def bot_cap(cap: Optional[int], *, is_account: bool = False, data: Any = None) -> Optional[int]:
+    """The cap to answer. The admin account's 0 always, and a cap of 0 or below always (no bots: a
+    guard, not a limit), whatever the switch says. A pay-as-you-go account answers None (no cap)
+    while the switch is off. Every other answer is the user's cap or an operator's live raise above
+    it (raise_.py)."""
+    if is_account:
+        return admin_account.MAX_CONCURRENT_BOTS
+    if cap is not None and cap <= 0:
+        return 0
+    if bot_limits_off() and is_pay_as_you_go(data):
+        return None
+    return raise_.effective_cap(cap, data)

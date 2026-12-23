@@ -14,6 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from vexa_identity.person.profile import profile as pp
+from vexa_identity.validation import answer
 from vexa_identity.validation import doors as validate_mod
 from vexa_identity.db import get_db
 from vexa_identity.app import create_app
@@ -92,7 +93,7 @@ PROVEN_OTHER = pp.record_email_verified({}, "old@example.com", via="magic_link",
     (PROVEN, True),
 ], ids=["never-proven", "address-changed", "proven"])
 def test_identity_of_states_whether_the_current_address_was_proven(data, expected):
-    body = validate_mod.identity_of(_user(data), scopes=["bot"], is_admin=False)
+    body = answer.identity_of(_user(data), scopes=["bot"], is_admin=False)
     assert body["email_verified"] is expected
 
 
@@ -104,8 +105,8 @@ def test_a_workers_answer_carries_its_persons_proof(monkeypatch, data, expected)
 
 
 def test_the_answer_model_states_it_and_the_sealed_schema_declares_it():
-    assert "email_verified" in validate_mod.ValidatedIdentity.model_fields
-    body = validate_mod.identity_of(_user({}), scopes=["bot"], is_admin=False)
-    out = validate_mod.ValidatedIdentity.model_validate({**body, "credential_class": "key"}).model_dump(
+    assert "email_verified" in answer.ValidatedIdentity.model_fields
+    body = answer.identity_of(_user({}), scopes=["bot"], is_admin=False)
+    out = answer.ValidatedIdentity.model_validate({**body, "credential_class": "key"}).model_dump(
         mode="json", exclude_unset=True)
     assert out["email_verified"] is False

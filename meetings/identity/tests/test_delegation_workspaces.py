@@ -13,6 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from vexa_identity import delegation
+from vexa_identity.validation import answer
 from vexa_identity.validation import doors as validate_mod
 from vexa_identity.db import get_db
 from vexa_identity.app import create_app
@@ -97,7 +98,7 @@ def test_an_api_key_is_not_narrowed():
     membership, as before."""
     user = User(id=7, email="b@example.com", max_concurrent_bots=1,
                 data={"memberships": [{"workspace_id": w} for w in MEMBERSHIPS]})
-    assert validate_mod.identity_of(user, scopes=["bot", "tx"], is_admin=False)["workspaces"] == MEMBERSHIPS
+    assert answer.identity_of(user, scopes=["bot", "tx"], is_admin=False)["workspaces"] == MEMBERSHIPS
 
 
 @pytest.mark.parametrize("ceiling,workspace,subject,expected", [

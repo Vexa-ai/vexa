@@ -17,6 +17,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
+from vexa_identity.validation import answer
 from vexa_identity.validation import doors as validate_mod
 from vexa_identity.db import get_db
 from vexa_identity.app import create_app
@@ -49,9 +50,9 @@ def _conforms(body: dict) -> None:
 
 
 @pytest.mark.parametrize("model,defn", [
-    (validate_mod.ValidatedIdentity, "ValidateResponse"),
-    (validate_mod.DelegationCeiling, "ValidateDelegation"),
-    (validate_mod.ValidateRequest, "ValidateRequest"),
+    (answer.ValidatedIdentity, "ValidateResponse"),
+    (answer.DelegationCeiling, "ValidateDelegation"),
+    (answer.ValidateRequest, "ValidateRequest"),
 ])
 def test_the_model_declares_the_sealed_fields(model, defn):
     sealed = DEFS[defn]
@@ -63,7 +64,7 @@ def test_the_model_declares_the_sealed_fields(model, defn):
 @pytest.mark.parametrize("golden", GOLDENS, ids=lambda p: p.name)
 def test_every_sealed_answer_round_trips_through_the_model(golden):
     body = json.loads(golden.read_text())
-    out = validate_mod.ValidatedIdentity.model_validate(body).model_dump(mode="json", exclude_unset=True)
+    out = answer.ValidatedIdentity.model_validate(body).model_dump(mode="json", exclude_unset=True)
     assert out == body
     _conforms(out)
 
@@ -72,7 +73,7 @@ def test_the_regime_vocabulary_is_the_sealed_one():
     from typing import get_args
 
     sealed = DEFS["ValidateDelegation"]["properties"]["regime"]["enum"]
-    assert set(get_args(validate_mod.DelegationCeiling.model_fields["regime"].annotation)) == set(sealed)
+    assert set(get_args(answer.DelegationCeiling.model_fields["regime"].annotation)) == set(sealed)
 
 
 def test_the_goldens_cover_both_bearers():

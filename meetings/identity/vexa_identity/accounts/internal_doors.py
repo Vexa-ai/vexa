@@ -20,7 +20,7 @@ from vexa_identity.people.load import load_user
 from vexa_identity.person.profile import profile as public_profile_mod
 from vexa_identity.schema.models import APIToken, User
 from vexa_identity.signin import admin_account, admin_claim
-from vexa_identity.validation import doors as validate_mod
+from vexa_identity.validation.answer import identity_of
 
 router = APIRouter()
 
@@ -112,7 +112,7 @@ async def internal_user_identity(user_id: str, request: Request,
     if principals_mod.is_principal_account(user):
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Unknown user")
     is_admin = admin_claim.is_admin(user.email, user.data, admin_claim.admin_emails()[0])
-    return validate_mod.identity_of(user, scopes=[], is_admin=is_admin)
+    return identity_of(user, scopes=[], is_admin=is_admin)
 
 
 @router.get("/internal/users/{user_id}/is-admin", include_in_schema=False)

@@ -6,7 +6,7 @@ as ``{max, until, set_by, reason, set_at}`` and is written only by the admin-cre
 two; after ``until`` the raise is ignored, so it ends by itself. A raise only raises: it never lowers a cap, and it
 never lifts a blocked account (own cap 0) or the instance admin account. It changes nothing for a pay-as-you-go
 account while the bot limit switch (VEXA_BOT_LIMITS) is off, since then no cap is answered for it
-(``validate.bot_cap``). No schema change.
+(``limits.bot_cap``). No schema change.
 """
 from __future__ import annotations
 

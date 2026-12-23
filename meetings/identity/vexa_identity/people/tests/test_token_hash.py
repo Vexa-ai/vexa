@@ -15,7 +15,7 @@ from sqlalchemy.exc import DBAPIError
 from vexa_identity import erase_key_values
 from vexa_identity import token_scope
 from vexa_identity import db as app_db
-from vexa_identity.validation import doors as validate_mod
+from vexa_identity.validation import api_keys
 from vexa_identity.db import get_db
 from vexa_identity.app import create_app
 from vexa_identity.schema import sync as sync_mod
@@ -67,7 +67,7 @@ class _Session:
 
     async def execute(self, stmt, params=None):
         sql = " ".join(str(stmt).split())
-        if stmt is validate_mod.HASH_ON_USE:
+        if stmt is api_keys.HASH_ON_USE:
             if self.fill_fails:
                 raise DBAPIError("UPDATE", {}, Exception("lock not available"))
             self.filled.append(params)

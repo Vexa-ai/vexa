@@ -20,7 +20,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from vexa_identity import delegation
-from vexa_identity.validation import delegation_revocation
+from vexa_identity.validation import delegation_revocation, delegation_tokens
 from vexa_identity.validation import doors as validate_mod
 from vexa_identity.db import get_db
 from vexa_identity.app import create_app
@@ -141,7 +141,7 @@ def test_an_unreachable_store_refuses_the_delegation_token(client, revocation_st
     revocation_store.down = True
     r = _validate(client, _mint("unknowable"))
     assert r.status_code == 503, r.text
-    assert r.json() == {"detail": validate_mod.DELEGATION_REVOCATION_UNAVAILABLE}
+    assert r.json() == {"detail": delegation_tokens.REVOCATION_UNAVAILABLE}
 
 
 def test_an_unreachable_store_does_not_touch_an_api_key(client, revocation_store):

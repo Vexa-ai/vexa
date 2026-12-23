@@ -396,7 +396,7 @@ def _bound_sign_in_credentials(conn: Connection):
 # autocommit connection, one short transaction per TOKEN_HASH_BATCH rows. A row another transaction
 # holds is skipped, not waited for. Only rows with no hash are selected, so a second run, or several
 # replicas at once, change nothing twice. A row it leaves (skipped, or written by the previous
-# release afterwards) still validates and is hashed when it is next used (`app/validate.find_key`).
+# release afterwards) still validates and is hashed when it is next used (`validation/api_keys.py`).
 TOKEN_HASH_BATCH = 1000
 _FILL_TOKEN_HASHES = text(
     f"UPDATE api_tokens SET token_hash = {token_hash_sql('token')} WHERE id IN ("
