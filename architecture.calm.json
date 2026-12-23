@@ -3597,7 +3597,7 @@
      "access": "read"
     }
    ],
-   "description": "asks a deployment-owned STT backend which model it serves (GET /health -> model, cached 5 min) to answer GET /transcription/languages; a customer's own endpoint is never called"
+   "description": "asks a deployment-owned STT backend which model it serves (GET /health -> model, cached 5 min) to answer GET /transcription/languages; a customer's own endpoint is never asked for its model, and is tested before a spawn only with VEXA_CHECK_SAVED_STT on"
   },
   {
    "unique-id": "aa-livekit",

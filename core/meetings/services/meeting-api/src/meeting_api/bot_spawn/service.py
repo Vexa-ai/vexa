@@ -44,6 +44,7 @@ from .auth_session import auth_session_config
 from .invocation import build_invocation, build_workload_spec, mint_meeting_token
 from .meeting_host import TEAMS_HOST_SUFFIXES, allowance_entries, check_meeting_url_async
 from . import transcription_language as tlang
+from . import saved_stt_probe
 from .workload_redis import voice_note_stream
 from . import admission, admission_queue
 from .ports import (
@@ -57,6 +58,7 @@ from .ports import (
     SpawnFailed,
     StartsBusy,
     WorkloadUnknown,
+    SavedTranscriptionNotWorking,
     TranscriptionNotConfigured,
     NO_ANSWER,
     WORKLOAD_LEFT,
@@ -727,6 +729,19 @@ async def request_bot(
                 fields={"kind": verdict["kind"], "status": verdict.get("status")},
             )
             raise TranscriptionNotConfigured(verdict["kind"])
+
+    # 1b-iii. A person's SAVED endpoint is judged by its own probe, never by the deployment's verdict
+    #     (VEXA_CHECK_SAVED_STT). A config fault or an internal address refuses; `unreachable` never
+    #     does. Kind and status only: the URL and token never reach the detail or the log.
+    if transcribe_enabled and configured.get("provider") == "customer" and saved_stt_probe.enabled():
+        saved = await saved_stt_probe.verdict(configured["url"], configured.get("token") or "")
+        if saved["kind"] in saved_stt_probe.FAULT_KINDS:
+            log_event(
+                "bot_spawn_saved_stt_endpoint_unhealthy", audience="user", level="warning",
+                span="bots.create", user_id=user_id,
+                fields={"kind": saved["kind"], "status": saved["status"]},
+            )
+            raise SavedTranscriptionNotWorking(saved_stt_probe.reason(saved["kind"]), saved["status"])
 
     # 1c. Authenticated-bot mode (#724, deployment-scoped knob — Q1-A): when BOT_AUTHENTICATED is
     #     set, EVERY spawn carries the sealed invocation.v1 auth block, so the bot restores the

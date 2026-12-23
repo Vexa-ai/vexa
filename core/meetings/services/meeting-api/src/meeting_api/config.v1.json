@@ -691,6 +691,13 @@
    "targets": []
   },
   {
+   "key": "VEXA_CHECK_SAVED_STT",
+   "class": "defaulted",
+   "default": "false",
+   "description": "Test a person's saved transcription endpoint with about one second of audio before a bot is sent (at most once per endpoint and token in 15 minutes, 1 minute after a fault), and answer 503 with the reason when it refuses the token, cannot pay, or is not found. An unreachable endpoint never refuses. Off: the bot is sent and the fault is reported on the meeting.",
+   "targets": []
+  },
+  {
    "key": "VEXA_SERVICE_AUTHORITY_CONFIG",
    "class": "defaulted",
    "default": "(unset — explicit allow-all OSS behavior)",

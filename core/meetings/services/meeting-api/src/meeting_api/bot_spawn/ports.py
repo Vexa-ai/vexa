@@ -450,6 +450,17 @@ class TranscriptionNotConfigured(Exception):
         super().__init__(TRANSCRIPTION_NOT_SET_UP if kind == "not_configured" else TRANSCRIPTION_NOT_WORKING)
 
 
+class SavedTranscriptionNotWorking(TranscriptionNotConfigured):
+    """The transcription endpoint the person saved in Settings failed its test. It is theirs to fix, so the
+    sentence says what is wrong; never the URL or the token."""
+
+    def __init__(self, reason: str, status: Optional[int] = None):
+        self.kind = "saved_endpoint"
+        code = f" (HTTP {status})" if status else ""
+        Exception.__init__(self, f"The bot was not started: your saved transcription endpoint is not "
+                                 f"working: {reason}{code}. Fix it in Settings (PUT /user/transcription).")
+
+
 # ── shared row-shaping helpers (here, not in adapters, so the in-memory fakes reuse the
 #    EXACT same code without importing the SQLAlchemy adapters module) ─────────────────
 
