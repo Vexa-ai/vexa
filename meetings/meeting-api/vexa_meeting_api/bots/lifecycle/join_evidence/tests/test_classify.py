@@ -39,7 +39,7 @@ from fastapi.testclient import TestClient
 from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn.fakes import InMemoryMeetingRepo
 from vexa_meeting_api.meeting.record.projection import LIST_OMIT_KEYS, project_list_data
-from vexa_meeting_api.bots.lifecycle.join_evidence.evidence import (
+from vexa_meeting_api.bots.lifecycle.join_evidence import (
     DETAIL_MAX_CHARS,
     JoinFailureAttribution,
     JoinFailureReason,
@@ -921,7 +921,7 @@ def test_the_two_implementations_agree_on_the_lobby_expiry_boundary():
     else:  # pragma: no cover - the previous test already asserts the file is reachable
         pytest.skip("bot taxonomy not reachable")
 
-    from vexa_meeting_api.bots.lifecycle.join_evidence.evidence import LOBBY_EXPIRY_FRACTION
+    from vexa_meeting_api.bots.lifecycle.join_evidence import LOBBY_EXPIRY_FRACTION
 
     assert f"LOBBY_EXPIRY_FRACTION = {LOBBY_EXPIRY_FRACTION}" in ts
     assert f"DETAIL_MAX_CHARS = {DETAIL_MAX_CHARS}" in ts

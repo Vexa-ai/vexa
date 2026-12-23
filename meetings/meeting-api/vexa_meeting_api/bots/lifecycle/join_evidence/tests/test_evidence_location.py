@@ -5,7 +5,7 @@ pod, which is gone. The bot now uploads it (POST /internal/join-evidence/screens
 `node` and `screenshot_key`; the control plane must keep both on meeting.data.join_evidence, in their
 exact shapes only.
 """
-from vexa_meeting_api.bots.lifecycle.join_evidence.evidence import normalize_evidence
+from vexa_meeting_api.bots.lifecycle.join_evidence import normalize_evidence
 
 
 def _raw(**extra):

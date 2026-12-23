@@ -35,7 +35,7 @@ rejects illegal transitions.
   to. ``classify_join_failure`` / ``attribute_join_failure`` derive them; ``build_join_evidence``
   assembles the persisted block.
 """
-from vexa_meeting_api.bots.lifecycle.join_evidence.evidence import (
+from vexa_meeting_api.bots.lifecycle.join_evidence import (
     JoinFailureAttribution,
     JoinFailureReason,
     attribute_join_failure,

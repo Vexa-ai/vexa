@@ -4,7 +4,7 @@ stay distinguishable; no free text from the platform is stored, so no token, ema
 be (an allowlist, not a redactor)."""
 import json
 
-from vexa_meeting_api.bots.lifecycle.join_evidence.evidence import (
+from vexa_meeting_api.bots.lifecycle.join_evidence import (
     clean_platform_response, evidence_from_event, normalize_evidence, platform_codes,
 )
 
@@ -76,7 +76,7 @@ def test_only_known_fields_are_kept_each_typed():
 
 
 def test_codes_are_capped_and_timestamps_are_not_mangled_into_codes():
-    from vexa_meeting_api.bots.lifecycle.join_evidence.evidence import KNOWN_PLATFORM_CODES
+    from vexa_meeting_api.bots.lifecycle.join_evidence import KNOWN_PLATFORM_CODES
     assert len(platform_codes(" ".join(sorted(KNOWN_PLATFORM_CODES)))) == 20
     assert platform_codes("at 2026-11-12 03:26:35") == []
 
