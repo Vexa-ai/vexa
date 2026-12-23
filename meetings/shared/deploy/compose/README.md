@@ -10,7 +10,7 @@ slim image from `<service>/Dockerfile`:
 | runtime      | `meetings/runtime`                         | 18090     | `python -m runtime_kernel`         |
 | meeting-api  | `meetings/meeting-api`   | 18080     | `python -m vexa_meeting_api`       |
 | agent-api    | `core/agent/services/agent-api`        | 18100     | `uvicorn control_plane.api`        |
-| gateway      | `meetings/gateway`        | 18056     | `python -m gateway`                |
+| gateway      | `meetings/gateway`        | 18056     | `python -m vexa_gateway`                |
 | dashboard    | repo root, `meetings/clients/dashboard/Dockerfile` | 13000 | the web interface (Next.js) |
 | mcp          | `meetings/clients/mcp`           | 18010     | the MCP transport                  |
 | flows-api    | repo root, `core/flows/Dockerfile`     | 18200     | `python -m flows_integrations.flows_api` |
@@ -61,7 +61,7 @@ this file by `gate:config-contract`.
 Flows holds no `INTERNAL_API_SECRET` and no `ADMIN_TOKEN`. Its one credential,
 `VEXA_FLOWS_SERVICE_KEY` (the gateway holds the same value), opens the gateway's **service door**
 on port 8002 of the compose network — never published. The door forwards only the calls on the
-flows allow-list (`meetings/gateway/src/gateway/service_door.py`) and refuses the rest;
+flows allow-list (`meetings/gateway/vexa_gateway/service_door/app.py`) and refuses the rest;
 the signals service reaches flows-api through the same door (`/to-flows`), so flows
 never receives the internal secret.
 

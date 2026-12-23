@@ -18,17 +18,18 @@ import pytest
 
 def _repo_root() -> Path:
     # the repository root (the dir that holds meetings/gateway, meetings/identity and meetings/meeting-api)
-    rel = Path("meetings") / "gateway" / "src"
+    rel = Path("meetings") / "gateway"
     for parent in Path(__file__).resolve().parents:
         if (parent / rel).is_dir():
             return parent
-    raise FileNotFoundError("repository root (with meetings/gateway/src) not found")
+    raise FileNotFoundError("repository root (with meetings/gateway) not found")
 
 
 _ROOT = _repo_root()
 for p in (
     _ROOT / "meetings" / "identity" / "src",
-    _ROOT / "meetings" / "gateway" / "src",
+    _ROOT / "meetings" / "gateway",
+    _ROOT / "meetings" / "shared" / "library",
     _ROOT / "meetings" / "meeting-api" / "src",
 ):
     if str(p) not in sys.path:

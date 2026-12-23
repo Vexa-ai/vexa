@@ -5,6 +5,7 @@ import json
 import os
 import stat
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
@@ -18,6 +19,10 @@ CONFIG_FAULT_KINDS = frozenset({"unauthorized", "invalid_endpoint", "exhausted"}
 #: metered backend must price it and answer 200 or 402 rather than rejecting it unparsed.
 _PROBE_WAV_SECONDS = 1
 _PROBE_WAV_RATE = 16000
+
+#: The client the probe says it is. An endpoint behind a bot filter can refuse urllib's default agent
+#: with a 403 of its own, before the token is read, and that would report a good token as rejected.
+PROBE_USER_AGENT = "vexa-config-preflight/1"
 
 
 def probe_url(base: str, path: str) -> str:
@@ -90,6 +95,33 @@ def _multipart(fields: Mapping[str, str], filename: str, payload: bytes) -> tupl
     return f"multipart/form-data; boundary={boundary}", bytes(out)
 
 
+def _shown(url: str) -> str:
+    """What a reason may show of an address: scheme, host and path. A login or a key can stand in the rest."""
+    parts = urllib.parse.urlsplit(url)
+    return urllib.parse.urlunsplit((parts.scheme, parts.netloc.rpartition("@")[2], parts.path, "", ""))
+
+
+class _Redirected(Exception):
+    """The endpoint answered with another host's address."""
+
+
+class _SameHost(urllib.request.HTTPRedirectHandler):
+    """Follows a redirect only to the same host and port, or from http to https on their usual ports: the
+    request carries the key, and nobody configured the other host to receive it."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old, new = urllib.parse.urlsplit(req.full_url), urllib.parse.urlsplit(newurl)
+        same = (old.scheme, old.hostname, old.port) == (new.scheme, new.hostname, new.port)
+        upgrade = (old.scheme, new.scheme, old.hostname) == ("http", "https", new.hostname) and \
+            old.port in (None, 80) and new.port in (None, 443)
+        if not (same or upgrade):
+            raise _Redirected
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_opener = urllib.request.build_opener(_SameHost)
+
+
 def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
     """One authenticated request against the configured endpoint.
 
@@ -131,16 +163,17 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
         model_key = spec.get("payload_model_key")
         model = (env.get(model_key) or "").strip() if model_key else ""
         content_type, body = audio_probe_body(model or spec.get("payload_model") or "whisper-1")
-    req = urllib.request.Request(url, data=None if expected else body,
-                                 method="GET" if expected else (spec.get("method") or "POST"))
-    if content_type:
-        req.add_header("Content-Type", content_type)
-        req.add_header(IDEMPOTENCY_HEADER, new_idempotency_key())
     token = (env.get(spec["auth_key"]) or "").strip() if spec.get("auth_key") else ""
-    if token:
-        req.add_header("Authorization", f"Bearer {token}")
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 — declared endpoint
+        req = urllib.request.Request(url, data=None if expected else body,
+                                     method="GET" if expected else (spec.get("method") or "POST"))
+        req.add_header("User-Agent", PROBE_USER_AGENT)
+        if content_type:
+            req.add_header("Content-Type", content_type)
+            req.add_header(IDEMPOTENCY_HEADER, new_idempotency_key())
+        if token:
+            req.add_header("Authorization", f"Bearer {token}")
+        with _opener.open(req, timeout=timeout) as r:  # noqa: S310 — declared endpoint
             status = int(r.status)
             if expected and status == 200:
                 # Only inspect bounded metadata. Never include response bodies in health reports.
@@ -154,11 +187,17 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
                 ):
                     return {"ok": False, "status": status, "kind": "unreachable",
                             "reason": "configured model unavailable in model list"}
+    except _Redirected:
+        return {"ok": False, "kind": "redirected",
+                "reason": f"the address {_shown(url)} redirects to another host; the key was not sent there. "
+                          f"Set the address it leads to"}
     except urllib.error.HTTPError as e:
         status = int(e.code)
     except Exception as e:  # noqa: BLE001 — a probe must never throw past here
-        return {"ok": False, "kind": "unreachable",
-                "reason": f"unreachable: {e.__class__.__name__}: {e}"}
+        # The error's class only: its text can quote the key or the address (a key with a line break does).
+        cause = getattr(e, "reason", None)
+        inner = f" ({cause.__class__.__name__})" if isinstance(cause, Exception) else ""
+        return {"ok": False, "kind": "unreachable", "reason": f"unreachable: {e.__class__.__name__}{inner}"}
     if status in (spec.get("unauthorized_statuses") or [401, 403]):
         return {"ok": False, "status": status, "kind": "unauthorized",
                 "reason": "unauthorized — the configured token was REJECTED by the endpoint"}
@@ -169,7 +208,7 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
                           f"top up the account or configure a token that can transcribe"}
     if status in (spec.get("invalid_statuses") or []):
         return {"ok": False, "status": status, "kind": "invalid_endpoint",
-                "reason": f"endpoint path not found ({url}) — check the URL shape; some gateways "
+                "reason": f"endpoint path not found ({_shown(url)}) — check the URL shape; some gateways "
                           f"also answer 404 for a rejected credential"}
     if expected and status != 200:
         return {"ok": False, "status": status, "kind": "unreachable",

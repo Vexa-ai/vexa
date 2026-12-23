@@ -16,8 +16,8 @@ import pytest
 
 httpx = pytest.importorskip("httpx")
 
-from gateway.adapters import AdminApiAuthorizer, HttpxDownstreamClient, build_auth_and_downstream
-from gateway.ports import AuthUnavailable
+from vexa_gateway.adapters import AdminApiAuthorizer, HttpxDownstreamClient, build_auth_and_downstream
+from vexa_gateway.ports import AuthUnavailable
 
 ADMIN = "http://admin-api:8001"
 
@@ -92,7 +92,7 @@ def test_the_declaration_is_identitys_sealed_header():
     import json as _json
     from pathlib import Path
 
-    from gateway import adapters
+    from vexa_gateway import adapters
 
     root = next(p for p in Path(__file__).resolve().parents if (p / "meetings" / "identity").is_dir())
     schema = _json.loads((root / "meetings/shared/contracts/identity.v1/identity.schema.json").read_text())

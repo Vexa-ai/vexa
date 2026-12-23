@@ -16,23 +16,24 @@
  *
  * The v0.12 Python packages and their src/ module names. A package is a pyproject.toml over a src/,
  * and a package may hold MORE THAN ONE top-level module — every one of them is a sibling name:
- *   runtime_kernel · gateway · gateway_conformance · meeting_api ·
+ *   runtime_kernel · vexa_gateway · conformance · meeting_api ·
  *   admin_api · identity_core · agent_api ·
  *   core/flows, one package over seven: flows · flows_defs · flows_integrations · flows_schema ·
  *     flows_steps · flows_timeline · flows_worker
  * (P2 folded the standalone transcription_collector INTO meeting_api — that package is gone.)
  *
  * Why a curated allowed-edges table instead of reading pyproject `dependencies`: the only legit
- * cross-package edges (gateway_conformance → gateway, gateway_conformance → meeting_api) are wired
+ * cross-package edges (conformance → vexa_gateway, conformance → meeting_api) are wired
  * via pytest `pythonpath`, NOT declared as pip dependencies — so the table is the authority.
  * runtime_kernel must import NOTHING from the others (kernel depends on nothing above).
  */
 import { readdirSync, readFileSync, existsSync, statSync } from "node:fs";
 import { join, relative, dirname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { packagesOf } from "./service-layouts.mjs";
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+// --root=<dir> reads another tree: the tests plant a forbidden import in one.
+const ROOT = (process.argv.find((a) => a.startsWith("--root=")) || "").slice(7) ||
+  join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const SKIP = new Set(["node_modules", "dist", ".turbo", "__pycache__", ".venv"]);
 const skippable = (n) => n.startsWith(".") || SKIP.has(n);
 
@@ -51,9 +52,8 @@ const ALLOWED_EDGES = {
   // production gateway + the production (now UNIFIED) meeting-api to assert against real code,
   // one-way. P2 folded the standalone transcription-collector INTO meeting-api, so the harness now
   // drives meeting_api.create_app (its collector module) one hop downstream of the gateway.
-  gateway_conformance: {
-    gateway: "test→prod: conformance drives the shipped gateway.create_app / gateway.run_multiplex / gateway.obs",
-    vexa_gateway: "test→prod: the same gateway under its package's name",
+  conformance: {
+    vexa_gateway: "test→prod: conformance drives the shipped vexa_gateway.create_app / run_multiplex / logs",
     vexa_meeting_api: "test→prod: the same meeting-api under its package's name",
     meeting_api: "test→prod: conformance drives the shipped, unified meeting_api.create_app (folded-in collector, one hop downstream)",
   },
@@ -119,8 +119,14 @@ function declaredDeps(pkgDir) {
 
 // Folders beside the modules of a flat package that are no module of it.
 const NOT_MODULES = new Set(["tests", "doubles"]);
+// Projects that hold tests and scripts of a deployment and no module of a service.
+const NO_MODULES = new Set(["core/agent/services/agent-api", "meetings/shared/deploy/compose/tests",
+  "meetings/shared/deploy/lite", "meetings/shared/deploy/storage"]);
+// Its tests drive several domains together on purpose; only its code is held to the rule.
+const TESTS_ACROSS = new Set(["core/agent"]);
+const unread = [];        // projects found with no module to read: a gate that skips one in silence proves nothing
 // A test harness whose files stand in its own folder: it is one module, by this name.
-const HARNESSES = { "meetings/gateway/tests/conformance": "gateway_conformance" };
+const HARNESSES = { "meetings/gateway/tests/conformance": "conformance" };
 const isTest = (path) => /(^|\/)(tests|doubles)\//.test(path) || /(^|\/)(conftest|test_[^/]*)\.py$/.test(path);
 
 function discover() {
@@ -134,9 +140,12 @@ function discover() {
       const srcDir = existsSync(join(d, "src")) ? join(d, "src") : d;
       const flat = srcDir === d;
       const harness = HARNESSES[relative(ROOT, d).split(sep).join("/")];
-      if (flat && !harness && !packagesOf(relative(ROOT, d).split(sep).join("/"), ROOT).length) continue;
       const modules = flat && harness ? [harness] : modulesOf(srcDir);
-      if (!modules.length) continue;
+      if (!modules.length) {
+        const name = relative(ROOT, d).split(sep).join("/");
+        if (!NO_MODULES.has(name)) unread.push(name);
+        continue;
+      }
       pkgs.push({ dir: d, modules, srcDir, flat, harness: flat && !!harness, testsDir: flat ? d : join(d, "tests"), deps: declaredDeps(d) });
     }
   }
@@ -169,6 +178,11 @@ const pkgs = discover();
 const SIBLINGS = new Set(pkgs.flatMap((p) => p.modules));
 const mode = (process.argv.find((a) => a.startsWith("--mode=")) || "--mode=isolation").split("=")[1];
 
+if (unread.length) {
+  console.error(`❌ PY-${mode.toUpperCase()} — a Python project with no module this check can read (give its package an __init__.py, or name it in NO_MODULES):\n  ${unread.join("\n  ")}`);
+  process.exit(1);
+}
+
 if (!pkgs.length) {
   console.log(`✅ PY-${mode.toUpperCase()} — no Python packages yet (green-on-empty)`);
   process.exit(0);
@@ -182,6 +196,7 @@ let scanned = 0;
 // so a test can't reach around a contract into a sibling's internals where prod imports can't).
 const scanDir = (pkg) => (mode === "test-isolation" ? pkg.testsDir : pkg.srcDir);
 for (const pkg of pkgs) {
+  if (mode === "test-isolation" && TESTS_ACROSS.has(relative(ROOT, pkg.dir).split(sep).join("/"))) continue;
   const dir = scanDir(pkg);
   if (!existsSync(dir)) continue;
   for (const file of pyFiles(dir)) {

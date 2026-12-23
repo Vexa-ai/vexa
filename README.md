@@ -299,7 +299,7 @@ Honest state of **Vexa 1.0** (mirrors the [status page](https://docs.vexa.ai/roa
 How many abilities each area has. The full list, with settings and guides, is on the
 [capabilities page](https://docs.vexa.ai/capabilities).
 
-<!-- capabilities:start (written by shared/checks/check-capabilities.mjs) -->
+<!-- capabilities:start (written by shared/checks/tree/capabilities.mjs) -->
 
 | Area | Works | Experimental |
 |---|---|---|

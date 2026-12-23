@@ -67,7 +67,7 @@ make_gateway_key_pair() {
   # mode, not a mount, is what keeps the agent workers (non-root) away from it. Delete
   # identity/signing-key.pem and restart to rotate. Prints which file it wrote, never a key.
   mkdir -p -m 0700 "$lite_state_dir/identity"
-  /opt/venvs/gateway/bin/python /app/gateway/src/gateway/identity_token.py keygen \
+  /opt/venvs/gateway/bin/python /app/gateway/vexa_gateway/admission/identity_token.py keygen \
       "$lite_state_dir/identity/signing-key.pem" "$lite_state_dir/identity/public-key.pem"
 }
 

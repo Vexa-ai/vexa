@@ -1,7 +1,7 @@
 """Every person-facing meeting-api route has a row in meetings/meeting-api/routes.v1.json, so the gateway forwards it.
 
 A route served with no routes.v1 row and no gateway route answers 404 at the edge. The gateway's own suite already holds every
-routes.v1 row to a gateway route (meetings/gateway/tests/test_meeting_paths.py); this test closes the other half: a
+routes.v1 row to a gateway route (meetings/gateway/vexa_gateway/routing/tests/test_meeting_paths.py); this test closes the other half: a
 route meeting-api serves to people must have a row. Routes that are meeting-api's own (callbacks, internal, health, docs) are
 skipped by prefix; the few person-facing ones not at the edge today are listed by name, each with why, so a new one cannot slip in.
 """
