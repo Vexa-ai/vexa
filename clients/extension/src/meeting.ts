@@ -84,6 +84,25 @@ export function detectMeeting(url: string): MeetingRef | null {
   return null;
 }
 
+const PLATFORM_HOSTS: Record<string, readonly string[]> = {
+  google_meet: ['meet.google.com'],
+  youtube: ['youtube.com'],
+  zoom: ['zoom.us'],
+  teams: ['teams.live.com', 'teams.microsoft.com', 'teams.cloud.microsoft'],
+};
+
+/** True when a tab that was in a meeting on `platform` is now at a `url` outside it: another site,
+ *  or a Google Meet page with no meeting code (Zoom and Teams drop the id from the address during
+ *  the call, so there only the site tells). A voice note belongs to no page. */
+export function hasLeftMeeting(platform: string | null, url: string): boolean {
+  const hosts = platform ? PLATFORM_HOSTS[platform] : undefined;
+  if (!hosts) return false;
+  let hostname: string;
+  try { hostname = new URL(url).hostname; } catch { return true; }
+  if (!hosts.some((h) => onHost(hostname, h))) return true;
+  return platform === 'google_meet' && !detectMeeting(url);
+}
+
 /** True when the URL is a known MIXED-lane host (whole-tab audio), regardless of
  *  whether the meeting id is in the URL yet. Used to mint the tabCapture stream on
  *  the toolbar click for hosts like teams.cloud.microsoft that expose the id only

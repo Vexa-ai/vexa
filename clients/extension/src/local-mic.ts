@@ -7,6 +7,9 @@
  */
 export const MIC_SETTING = 'captureMic';
 
+/** The microphone's channel, clear of the 0-based participant channels and the tab audio (999). */
+export const MIC_INDEX = 1000;
+
 const OPT_IN = new Set(['zoom', 'teams']);
 
 export const hasOptInMic = (platform: string | null | undefined): boolean => !!platform && OPT_IN.has(platform);

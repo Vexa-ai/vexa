@@ -17,6 +17,9 @@ live transcript in its side panel.
 On Zoom and Teams your microphone stays closed until you switch on **Capture my microphone** in the side-panel
 settings, also when a session starts by itself.
 
+When a session ends, by Stop, a lost connection, or leaving the meeting page, every microphone and the tab audio
+are released. A meeting you stopped does not start again by itself in the same tab; press Start.
+
 The side panel also records a voice note from the mic, with no tab involved.
 
 ## Capture → ingest chain

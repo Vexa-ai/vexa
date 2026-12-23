@@ -7,12 +7,16 @@ copied alongside.
 - `background.ts` — service worker. Owns the ingest WebSocket; encodes PCM to
   capture.v1 (`encodeAudioFrame`) and meeting events (`encodeEvent`); relays the
   offscreen's recording.v1 chunks (`RECORDING_CHUNK`) verbatim over the SAME WS;
+  releases every microphone and stream when a session ends, whatever ended it;
   orchestrates Start/Stop/Pause, auto-start, tab re-inject, telemetry, and the dev stamp-watch reload.
 - `content.ts` — isolated-world bridge. Relays audio/hint messages inpage → background
-  and Start/Stop commands background → inpage; triggers auto-start on a meeting URL.
+  and Start/Stop commands background → inpage; triggers auto-start on a meeting URL; stops the page's
+  capture when the extension is switched off or removed.
 - `inpage.ts` — MAIN-world capture loop. On Google Meet, wires each participant's `<audio>` and
   the local mic into the gmeet captor; emits `postMessage('audio', { index, pcm, speakerName })`.
-  On Zoom and Teams it captures no audio and emits active-speaker hints (`speaker_activity`).
+  On Zoom and Teams it emits active-speaker hints (`speaker_activity`), and the local mic only when
+  it is switched on in the panel (`local-mic.ts`).
+  A microphone granted after a stop is released at once, here and in `offscreen.ts`.
 - `offscreen.ts` — offscreen mic capture (voice note) + mixed tab-audio capture
   (YouTube, Zoom, Teams). Also tees that captured tab stream into `@vexa/record-chunker` →
   recording.v1 chunks (`encodeRecordingChunk`) → `RECORDING_CHUNK` messages (the ACQUIRE
@@ -28,5 +32,6 @@ copied alongside.
 - `endpoints.ts` — the deployment presets and overrides → the ingest and gateway URLs.
 - `capture-liveness.ts` — the capture status rules: capturing only once an audio frame was seen,
   `no-signal` when frames stop.
-- `meeting.test.ts` / `endpoints.test.ts` / `capture-liveness.test.ts` — unit tests (`pnpm test`).
+- `meeting.test.ts` / `endpoints.test.ts` / `capture-liveness.test.ts` / `local-mic.test.ts` — unit tests
+  (`pnpm test`). `background-release.test.ts` / `page-release.test.ts` — what a session opened is released.
 - `sidepanel.html` / `offscreen.html` / `mic-permission.html` — page shells for the above.

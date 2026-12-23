@@ -13,9 +13,9 @@
 import { createPcmCaptureNode } from '@vexa/gmeet-capture';
 import { createMixedAudioCapture, type MixedAudioCapture } from '@vexa/mixed-capture-core';
 import { createRecordingTap, type RecordingTap } from '@vexa/record-chunker';
+import { MIC_INDEX } from './local-mic';
 import { encodeRecordingChunk, type RecordingFormat } from '@vexa/capture-codec';
 
-const MIC_INDEX = 1000;
 // The PCM AudioWorklet shipped as a web_accessible_resource (build.mjs emits it
 // from @vexa/gmeet-capture's WORKLET_SRC). Loading the worklet from THIS URL
 // (instead of a blob:) is REQUIRED here: MV3's extension-page CSP forbids blob:
@@ -32,6 +32,10 @@ let stream: MediaStream | null = null;
 let ctx: AudioContext | null = null;
 let tabStream: MediaStream | null = null;
 let tabCapture: MixedAudioCapture | null = null;
+// Count starts and stops: a start that was stopped while it waited releases what it was given.
+let micTurn = 0;
+let tabTurn = 0;
+const release = (s: MediaStream): void => { for (const t of s.getTracks()) { try { t.stop(); } catch { /* ignore */ } } };
 let recTap: RecordingTap | null = null;   // recording.v1 tee over the SAME captured tab stream
 
 // MediaRecorder mimeType → recording.v1 format. The chunker emits WebM (Opus);
@@ -40,11 +44,15 @@ const recFormatOf = (mimeType: string): RecordingFormat => (/wav/i.test(mimeType
 
 async function start(): Promise<{ ok: boolean; error?: string }> {
   if (stream) return { ok: true };
+  const turn = ++micTurn;
+  let granted: MediaStream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    granted = await navigator.mediaDevices.getUserMedia({ audio: true });
   } catch (err: any) {
     return { ok: false, error: err.name || String(err) };
   }
+  if (turn !== micTurn) { release(granted); return { ok: false, error: 'stopped' }; }
+  stream = granted;
   ctx = new AudioContext({ sampleRate: TARGET_SAMPLE_RATE });
   const source = ctx.createMediaStreamSource(stream);
   // AudioWorklet (audio-thread) — the deprecated ScriptProcessor duplicated mic
@@ -56,6 +64,7 @@ async function start(): Promise<{ ok: boolean; error?: string }> {
       chrome.runtime.sendMessage({ type: 'audio', index: MIC_INDEX, pcm: Array.from(data) }).catch(() => { /* ws gone */ });
     }
   }, PCM_WORKLET_URL);
+  if (turn !== micTurn) return { ok: false, error: 'stopped' };   // stop() released the microphone
   source.connect(node);
   node.connect(ctx.destination);
   chrome.runtime.sendMessage({ type: 'speakers', speakers: { [String(MIC_INDEX)]: 'You' } }).catch(() => { /* ignore */ });
@@ -65,7 +74,8 @@ async function start(): Promise<{ ok: boolean; error?: string }> {
 }
 
 function stop(): void {
-  if (stream) { for (const t of stream.getTracks()) { try { t.stop(); } catch { /* ignore */ } } stream = null; }
+  micTurn++;
+  if (stream) { release(stream); stream = null; }
   if (ctx) { try { ctx.close(); } catch { /* ignore */ } ctx = null; }
   console.log('[vexa-offscreen] mic capture stopped');
 }
@@ -84,23 +94,29 @@ function stop(): void {
  */
 async function startTab(streamId: string): Promise<{ ok: boolean; error?: string }> {
   if (tabStream) return { ok: true };
+  const turn = ++tabTurn;
+  let granted: MediaStream;
   try {
-    tabStream = await (navigator.mediaDevices as any).getUserMedia({
+    granted = await (navigator.mediaDevices as any).getUserMedia({
       audio: { mandatory: { chromeMediaSource: 'tab', chromeMediaSourceId: streamId } },
     });
   } catch (err: any) {
     return { ok: false, error: err.name || String(err) };
   }
+  if (turn !== tabTurn) { release(granted); return { ok: false, error: 'stopped' }; }
+  tabStream = granted;
   // @vexa/mixed-capture-core: 16 kHz PCM for transcription + native-rate re-play so
   // the user keeps hearing the tab (tab capture otherwise mutes it). Re-play lives
   // in the module so bot + extension share one fix.
   try {
-    tabCapture = await createMixedAudioCapture(tabStream!, (pcm) => {
+    const capture = await createMixedAudioCapture(granted, (pcm) => {
       chrome.runtime.sendMessage({ type: 'audio', index: TAB_INDEX, pcm: Array.from(pcm) }).catch(() => { /* ws gone */ });
     }, { sampleRate: TARGET_SAMPLE_RATE, log: (m) => console.log(`[vexa-offscreen] tab ${m}`) });
+    if (turn !== tabTurn) { capture.stop(); return { ok: false, error: 'stopped' }; }
+    tabCapture = capture;
   } catch (err: any) {
-    if (tabStream) { for (const t of tabStream.getTracks()) { try { t.stop(); } catch { /* */ } } }
-    tabStream = null;
+    release(granted);
+    if (tabStream === granted) tabStream = null;
     return { ok: false, error: `capture: ${err?.message || err}` };
   }
   // ── recording.v1 tee ── Record the SAME captured tab MediaStream (the mix the
@@ -112,7 +128,7 @@ async function startTab(streamId: string): Promise<{ ok: boolean; error?: string
   // of the one stream. A tap failure must never break capture → log and continue.
   try {
     recTap = createRecordingTap({
-      stream: tabStream!,
+      stream: granted,
       onChunk: (chunk) => {
         try {
           const bin = Uint8Array.from(atob(chunk.base64), (c) => c.charCodeAt(0));   // base64 → bytes
@@ -134,11 +150,12 @@ async function startTab(streamId: string): Promise<{ ok: boolean; error?: string
 }
 
 function stopTab(): void {
+  tabTurn++;
   // Stop the recording tap FIRST — its stop() flushes the final is_final chunk
   // (the COMPLETED signal the desktop assembles on) while the stream is still live.
   if (recTap) { const t = recTap; recTap = null; t.stop().catch(() => { /* */ }); }
   if (tabCapture) { try { tabCapture.stop(); } catch { /* ignore */ } tabCapture = null; }
-  if (tabStream) { for (const t of tabStream.getTracks()) { try { t.stop(); } catch { /* ignore */ } } tabStream = null; }
+  if (tabStream) { release(tabStream); tabStream = null; }
   console.log('[vexa-offscreen] tab audio capture stopped');
 }
 

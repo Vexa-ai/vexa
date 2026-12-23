@@ -20,5 +20,5 @@ for (const p of ['youtube', 'note', 'google_meet', null, undefined]) {
   check(`${p}: not governed by the switch`, !hasOptInMic(p) && !micAllowed(p, true));
 }
 
-if (failed) { console.error(`\n❌ local-mic: ${failed} check(s) failed.`); process.exit(1); }
+if (failed) throw new Error(`local-mic: ${failed} check(s) failed`);
 console.log('\n✅ local-mic: the microphone opens on Zoom and Teams only when switched on.');
