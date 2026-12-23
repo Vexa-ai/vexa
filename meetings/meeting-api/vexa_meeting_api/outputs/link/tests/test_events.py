@@ -8,7 +8,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from vexa_meeting_api.outputs.transcripts import create_app
+from vexa_meeting_api.outputs.link import cursor as link_cursor
 from vexa_meeting_api.outputs.link import events as link_events
+from vexa_meeting_api.outputs.link import open_reads
+from vexa_meeting_api.outputs.link import build_router as build_link_router
 from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
 
 USER = 7
@@ -397,7 +400,7 @@ import httpx as _httpx
 
 
 def _forged(ids):
-    return link_events.encode_cursor({"s": {str(i): "active" for i in ids},
+    return link_cursor.encode_cursor({"s": {str(i): "active" for i in ids},
                                       "m": {str(i): {"n": 0, "h": {}, "a": "v"} for i in ids}})
 
 
@@ -424,8 +427,8 @@ def test_enumerating_350_ids_with_forged_cursors_reveals_nothing():
                            data={"title": f"T{i}", "transcript_viewers": [5]})
     client = _app(store)
     seen_ids, leaked = [], []
-    for lo in range(1, 351, link_events.MAX_HELD):
-        _, events = _read_as(client, HEAD, _forged(range(lo, min(lo + link_events.MAX_HELD, 351))))
+    for lo in range(1, 351, link_cursor.MAX_HELD):
+        _, events = _read_as(client, HEAD, _forged(range(lo, min(lo + link_cursor.MAX_HELD, 351))))
         for e in events:
             assert e["event"] == "access_ended" and set(e) == {"type", "event", "meeting"}, e
             assert set(e["meeting"]) == {"id"}, e
@@ -436,9 +439,9 @@ def test_enumerating_350_ids_with_forged_cursors_reveals_nothing():
 
 def test_a_forged_cursor_is_cut_to_max_held_ids():
     store = InMemoryTranscriptStore()
-    cursor = link_events.encode_cursor({"s": {str(i): "active" for i in range(1, 120)}})
+    cursor = link_cursor.encode_cursor({"s": {str(i): "active" for i in range(1, 120)}})
     _, events = _read_as(_app(store), HEAD, cursor)
-    assert len(events) == link_events.MAX_HELD
+    assert len(events) == link_cursor.MAX_HELD
 
 
 def test_eight_calls_with_long_transcripts_keep_the_cursor_under_the_cap_and_lose_no_line():
@@ -449,13 +452,13 @@ def test_eight_calls_with_long_transcripts_keep_the_cursor_under_the_cap_and_los
             for k in range(8)]
     client = _app(store)
     cursor, _ = _read_as(client, HEAD)
-    assert len(cursor) <= link_events.CURSOR_BUDGET
+    assert len(cursor) <= link_cursor.CURSOR_BUDGET
     got = []
     for step in range(60, 66):
         for k, mid in enumerate(mids):
             store._meetings[mid]["segments"][f"s-{step}"] = _seg(step, f"call {k} line {step}")
         cursor, events = _read_as(client, HEAD, cursor)
-        assert len(cursor) <= link_events.CURSOR_BUDGET < 4096, len(cursor)
+        assert len(cursor) <= link_cursor.CURSOR_BUDGET < 4096, len(cursor)
         got += [e["text"] for e in events if e["type"] == "transcript"]
     assert sorted(got) == sorted(f"call {k} line {i}" for k in range(8) for i in range(60, 66)), \
         "every new line once, none again"
@@ -468,8 +471,8 @@ def test_eight_calls_with_long_transcripts_keep_the_cursor_under_the_cap_and_los
 def test_fit_cursor_shrinks_windows_newest_kept():
     state = {"s": {}, "m": {str(i): {"n": 50, "a": "o", "h": {f"k{j:02d}": "x" * 8 for j in range(24)}}
                             for i in range(8)}}
-    out = link_events.fit_cursor(state, budget=1500)
-    back = link_events.decode_cursor(out)
+    out = link_cursor.fit_cursor(state, budget=1500)
+    back = link_cursor.decode_cursor(out)
     assert len(out) <= 1500
     for m in back["m"].values():
         assert list(m["h"]) == [f"k{j:02d}" for j in range(24 - m["w"], 24)]
@@ -490,12 +493,9 @@ class _Counter:
 
 
 def _async_app(store, counter, log=None):
-    from fastapi import APIRouter, FastAPI
-    router = APIRouter()
-    link_events.install(router, store=store, resolve_user=lambda h: int(h), log_event=log or _Log(),
-                        counter=counter)
+    from fastapi import FastAPI
     app = FastAPI()
-    app.include_router(router)
+    app.include_router(build_link_router(store, counter, resolve_user=lambda h: int(h), log_event=log or _Log()))
     return _httpx.AsyncClient(transport=_httpx.ASGITransport(app=app), base_url="http://m")
 
 
@@ -557,40 +557,39 @@ def test_tick_database_work_is_gated_per_process(monkeypatch):
     assert all(r.status_code == 200 for r in rs) and state["peak"] == 2
 
 
-def test_slots_a_dead_pod_held_age_out_however_often_the_person_retries(monkeypatch):
+def test_slots_a_dead_pod_held_age_out_however_often_the_person_retries():
     """A pod dies holding both of a person's slots. vexa-link retries every
     3 s; each refused open moves no expiry, so the person is back in within LINK_OPEN_TTL_S."""
     clock = {"t": 1_000_000.0}
-    monkeypatch.setattr(link_events, "_clock", lambda: clock["t"])
-    counter = _Counter()
+    reads = open_reads.OpenReads(_Counter(), clock=lambda: clock["t"])
 
     async def go():
-        dead = [await link_events._open(counter, USER) for _ in range(2)]   # never closed: the pod died
+        dead = [await reads._open(USER) for _ in range(2)]   # never closed: the pod died
         assert len(dead) == 2
         refused = 0
         while True:
             clock["t"] += 3
             try:
-                slot = await link_events._open(counter, USER)
-            except link_events._Busy:
+                slot = await reads._open(USER)
+            except open_reads.TooManyOpenReads:
                 refused += 1
-                assert clock["t"] - 1_000_000.0 <= link_events.LINK_OPEN_TTL_S + 3, "locked out past the TTL"
+                assert clock["t"] - 1_000_000.0 <= open_reads.LINK_OPEN_TTL_S + 3, "locked out past the TTL"
                 continue
-            await link_events._close(counter, slot)
+            await reads._close(slot)
             return refused, clock["t"] - 1_000_000.0
     refused, waited = _asyncio.run(go())
-    assert refused >= 1 and link_events.LINK_OPEN_TTL_S <= waited <= link_events.LINK_OPEN_TTL_S + 3
+    assert refused >= 1 and open_reads.LINK_OPEN_TTL_S <= waited <= open_reads.LINK_OPEN_TTL_S + 3
 
 
 def test_more_running_calls_than_the_cursor_holds_answer_without_error():
     """MAX_HELD is a cap, noted: past it the extra calls lose their mark; the stream still answers."""
     store = InMemoryTranscriptStore()
-    for k in range(link_events.MAX_HELD + 4):
+    for k in range(link_cursor.MAX_HELD + 4):
         store.seed_meeting(user_id=USER, platform="zoom", native_meeting_id=f"m{k}", status="active",
                            segments=[_seg(0, f"call {k}")])
     client = _app(store)
     cursor, events = _read_as(client, HEAD)
-    assert len(events) == link_events.MAX_HELD + 4
+    assert len(events) == link_cursor.MAX_HELD + 4
     for _ in range(3):
         cursor, events = _read_as(client, HEAD, cursor)
-        assert len(cursor) <= link_events.CURSOR_BUDGET
+        assert len(cursor) <= link_cursor.CURSOR_BUDGET

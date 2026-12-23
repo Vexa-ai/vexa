@@ -611,11 +611,11 @@ def build_router(
             "noted": noted if signal == "noted" else [],
             "new_lines": len(segments) - start, "next_index": len(segments)})
 
-    # vexa-link's one stream of the person's calls (`link_events.py`).
-    from vexa_meeting_api.outputs.link import events as _link_events
+    # vexa-link's one stream of the person's calls (`outputs/link`).
+    from vexa_meeting_api.outputs.link import build_router as _build_link_router
     # The per-person open-read count lives in the store's Redis (shared by every replica).
-    _link_events.install(router, store=store, resolve_user=_resolve_user_id, log_event=log_event,
-                         counter=getattr(store, "_redis", None))
+    router.include_router(_build_link_router(store, getattr(store, "_redis", None),
+                                             resolve_user=_resolve_user_id, log_event=log_event))
 
     # A planned meeting belongs to schedule/preparation surfaces until a bot run claims it.
     # Keep the set explicit so list pagination can exclude plans in SQL rather than making
