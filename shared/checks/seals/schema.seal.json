@@ -460,7 +460,7 @@
       "signal_id": "signal_id TEXT NOT NULL"
     }
   },
-  "meetings/identity/src/admin_api/schema/models.py": {
+  "meetings/identity/vexa_identity/schema/models.py": {
     "api_tokens": {
       "created_at": "Column(DateTime, server_default=func.now())",
       "expires_at": "Column(DateTime, nullable=True)",

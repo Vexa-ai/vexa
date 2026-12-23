@@ -122,8 +122,8 @@ test("a PUBLISH EDGE declared on the KEY passes — a publish is not a dependenc
     keys: [{ key: "FLOWS_API_URL", class: cls, description: "flows' intake", ...extra }],
   });
   const build = (cls, extra) => fixture({
-    "meetings/identity/src/admin_api/config.v1.json": decl(cls, extra),
-    "meetings/identity/src/admin_api/app/events.py":
+    "meetings/identity/vexa_identity/config.v1.json": decl(cls, extra),
+    "meetings/identity/vexa_identity/events.py":
       'import os\n\nFLOWS = os.getenv("FLOWS_API_URL", "")\n',
   });
   const pub = build("publish-edge", { publishes_events: ["onboarding.completed"] });

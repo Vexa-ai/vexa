@@ -1321,9 +1321,9 @@ const CONFIG_ADOPTED = [
   {
     // #526: the two services carrying today's fail-closed INTERNAL_API_SECRET guard.
     service: "admin-api",
-    decl: "meetings/identity/src/admin_api/config.v1.json",
-    preflight: "meetings/identity/src/admin_api/config_preflight.py",
-    scan: ["meetings/identity/src"],
+    decl: "meetings/identity/vexa_identity/config.v1.json",
+    preflight: "meetings/identity/vexa_identity/declared_settings.py",
+    scan: ["meetings/identity/vexa_identity"],
     compose: "admin-api", helm: ["deployment-admin-api.yaml"], lite: "admin-api",
   },
   {

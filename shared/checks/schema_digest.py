@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 # The schema-of-record + its mirror. Add a file here only when a NEW service owns real tables.
 MODEL_FILES = [
-    "meetings/identity/src/admin_api/schema/models.py",
+    "meetings/identity/vexa_identity/schema/models.py",
     "meetings/meeting-api/src/meeting_api/sessions/models.py",
 ]
 

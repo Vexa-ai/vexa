@@ -19,7 +19,7 @@
   ],
   "entries": [
     {
-      "path": "meetings/identity/src/admin_api/app/events.py",
+      "path": "meetings/identity/vexa_identity/events.py",
       "door": "FLOWS_API_URL",
       "line": 60,
       "from": "identity",

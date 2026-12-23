@@ -14,7 +14,7 @@
     "shared/docs/changelog.d/": "Not reworded yet: cleaned by the change that owns this folder, which then removes this entry.",
     "shared/docs/adr/0025-repo-boundaries-and-bidirectional-sync.md": "Not reworded yet: cleaned or deleted by the change that owns this file, which then removes this entry.",
     "shared/checks/sync-carve.sh": "Not reworded yet: cleaned or deleted by the change that owns this file, which then removes this entry.",
-    "meetings/identity/tests/test_user_settings_door.py": "An invented account name in a test of how local paths are handled.",
+    "meetings/identity/vexa_identity/person/tests/test_user_settings_door.py": "An invented account name in a test of how local paths are handled.",
     ".github/SECURITY.md": "Public contact or identity of the project's maintainer, stated on purpose.",
     "glama.json": "Public contact or identity of the project's maintainer, stated on purpose.",
     "shared/docs/calm/architecture.calm.json": "Sealed architecture chart: its text changes only with a reseal, in the change that next edits the chart.",

@@ -27,7 +27,7 @@ guardTree();
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const CONFIG_VALIDATE = join(ROOT, "meetings", "shared", "contracts", "config.v1", "validate.mjs");
 // Repo-relative + POSIX-separated, because withShadowRepo (below) shadows the tree by that address.
-const ADMIN_DECL_REL = "meetings/identity/src/admin_api/config.v1.json";
+const ADMIN_DECL_REL = "meetings/identity/vexa_identity/config.v1.json";
 const ADMIN_DECL = join(ROOT, ...ADMIN_DECL_REL.split("/"));
 const CENSUS = join(ROOT, "core", "flows", "contracts", "flows.v1", "carriers.json");
 
