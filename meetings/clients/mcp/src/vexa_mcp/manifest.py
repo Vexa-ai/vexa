@@ -48,7 +48,7 @@ CONTRACT = "mcp.tools.v1"
 # reintroduces one on purpose.
 CREDENTIAL_ARGUMENTS = {"token", "api_key", "apikey", "key", "access_token", "bearer",
                         "credential", "password", "secret"}
-DOMAINS = {"meetings", "identity", "flows", "gateway", "rehearse", "billing", "crm"}
+DOMAINS = {"meetings", "identity", "flows", "gateway", "rehearse", "billing"}
 IDENTITIES = {"user", "admin", "operator", "none"}
 METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE"}
 

@@ -1471,7 +1471,7 @@ def create_app(
     # fault. That wait is why this call can take a few seconds on a cold start; see `discover`.
     # SWITCHED-OFF FEATURES (`features.py`, VEXA_FEATURES): their tools are not registered, so
     # `tools/list` does not name them. Before assembly and before `FastApiMCP`, like everything
-    # that decides the surface. A release install leaves both off.
+    # that decides the surface. A release install leaves it off.
     _features_env = features_env if features_env is not None else os.environ
     _bot_accounts_on = features_mod.switched_on(features_mod.BROWSER_BOTS, _features_env)
     if not _bot_accounts_on:
@@ -1485,11 +1485,10 @@ def create_app(
     _assembly_env = assembly_env if assembly_env is not None else os.environ
     if not _assembly_env.get("VEXA_MCP_ASSEMBLY_OFF"):
         with httpx.Client(transport=assembly_transport) as _boot:
-            # An OPTIONAL domain (flows, agent, crm) that is down now is PENDING, not fatal: the
+            # An OPTIONAL domain (flows, meetings) that is down now is PENDING, not fatal: the
             # meeting tools are served and its tools join when it answers (`late.py`).
             _assembly, _openapi, _bases = discover_mod.discover(_boot, env=_assembly_env,
                                                                 pending=_pending)
-        features_mod.drop_switched_off_domains(_assembly, _features_env)
         _bound = bind_mod.verify(_assembly, _openapi)
         register_mod.register(app, _bound, _bases, transport=transport, env=_assembly_env, gateway_url=base_url)
         app.state.assembly = _assembly
@@ -1560,7 +1559,7 @@ def create_app(
         from . import late as late_mod
 
         app.state.late_domains = late_mod.LateDomains(
-            app, mcp, pending=_pending, bases=_bases, env=_assembly_env, features_env=_features_env,
+            app, mcp, pending=_pending, bases=_bases, env=_assembly_env,
             client=lambda: httpx.Client(transport=assembly_transport), transport=transport,
             gateway_url=base_url)
         app.state.late_domains.start()

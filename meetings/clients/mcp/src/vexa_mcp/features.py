@@ -1,10 +1,8 @@
 """features.py — which unproven features this install serves (``VEXA_FEATURES``), as the edge sees them.
 
-The edge answers two install-scope switches, at boot, before ``FastApiMCP`` derives the surface:
-
-  * ``browser_bots`` off ⇒ its three built-in tools (:data:`BOT_ACCOUNT_TOOLS`) are not registered,
-    so ``tools/list`` does not name them (meeting-api refuses their routes anyway);
-  * ``crm`` off ⇒ no assembled tool of domain ``crm`` is bound (crm-api lists none and refuses).
+The edge answers one install-scope switch, at boot, before ``FastApiMCP`` derives the surface:
+``browser_bots`` off ⇒ its three built-in tools (:data:`BOT_ACCOUNT_TOOLS`) are not registered, so
+``tools/list`` does not name them (meeting-api refuses their routes anyway).
 
 Every service reads ``VEXA_FEATURES`` with the same rules; a service may not import another, so each
 carries its own copy of the parse, and its tests hold the cases:
@@ -19,15 +17,10 @@ from __future__ import annotations
 import os
 from typing import Mapping, Optional
 
-from .manifest import Assembly
-
 ENV = "VEXA_FEATURES"
 BROWSER_BOTS = "browser_bots"
-CRM = "crm"
 #: The edge's own tools that belong to ``browser_bots`` (operation ids in app.py).
 BOT_ACCOUNT_TOOLS = frozenset({"browser_session_open", "bot_accounts_list", "bot_account_verify"})
-#: Assembled domains that are a feature of their own.
-FEATURE_DOMAINS = {CRM: CRM}
 
 
 def switched_on(name: str, env: Optional[Mapping[str, str]] = None) -> bool:
@@ -42,13 +35,3 @@ def switched_on(name: str, env: Optional[Mapping[str, str]] = None) -> bool:
         if token in ("all", name):
             on = value
     return on
-
-
-def drop_switched_off_domains(assembly: Assembly, env: Optional[Mapping[str, str]] = None) -> Assembly:
-    """``assembly`` without the tools of a domain whose feature is off (in place, and returned)."""
-    off = {domain for domain, feature in FEATURE_DOMAINS.items() if not switched_on(feature, env)}
-    if off:
-        assembly.tools = [t for t in assembly.tools if t.domain not in off]
-        for domain in off:
-            assembly.by_domain.pop(domain, None)
-    return assembly

@@ -22,7 +22,7 @@ FLOWS_KEY = "flows-key-0123456789abcdef0123456789abcdef"
 INTERNAL = "internal-0123456789abcdef0123456789abcdef"
 SIGNING_KEY = identity_token.generate_signing_key()
 UPSTREAMS = {"agent": "http://agent-api:8100", "identity": "http://admin-api:8001",
-             "meetings": "http://meeting-api:8080", "crm": "http://crm-api:8200"}
+             "meetings": "http://meeting-api:8080"}
 IDENTITY_OF_7 = {"user_id": 7, "scopes": [], "max_concurrent": 2, "email": "ann@acme.test",
                  "is_admin": False, "admin_account": False, "workspaces": ["ws-1"],
                  "writable_workspaces": ["ws-1"]}
@@ -113,8 +113,6 @@ def test_the_flows_credential_cannot_read_a_calendar(door):
     ("PUT", "/meetings/bots/zoom/123/config"),
     ("POST", "/meetings/bots/zoom/123/speak"),
     ("GET", "/meetings/meetings/3/export"),
-    ("POST", "/crm/internal/orgs/p-7/erase"),
-    ("POST", "/crm/internal/persons"),
     ("GET", "/broker/api/internal/sensor/calendar-changes"),
 ])
 def test_routes_off_the_list_are_refused(door, method, path):
@@ -254,10 +252,10 @@ def test_the_inbound_leg_forwards_with_the_flows_key_never_the_secret(door, meth
 def test_an_undeployed_domain_is_a_404_not_a_forward():
     up = Upstream()
     app = create_door_app(flows_key=FLOWS_KEY, internal_secret=INTERNAL,
-                          upstreams={**UPSTREAMS, "crm": ""},
+                          upstreams={**UPSTREAMS, "agent": ""},
                           client=httpx.AsyncClient(transport=httpx.MockTransport(up)))
     with TestClient(app) as c:
-        r = c.post("/crm/internal/references", headers=_flows(), json={})
+        r = c.get("/agent/api/workspace/git", headers=_flows(**{"X-User-Id": "7"}))
     assert r.status_code == 404 and r.json()["reason"] == "domain_not_deployed"
     assert up.seen == []
 

@@ -38,7 +38,6 @@ COPY meetings/gateway/routes.v1.json ./meetings/gateway/routes.v1.json
 COPY meetings/meeting-api/routes.v1.json                 ./meetings/meeting-api/routes.v1.json
 COPY meetings/clients/mcp/routes.v1.json    ./meetings/clients/mcp/routes.v1.json
 COPY meetings/identity/routes.v1.json                 ./meetings/identity/routes.v1.json
-COPY core/crm/routes.v1.json                      ./core/crm/routes.v1.json
 COPY meetings/gateway/account/routes.v1.json ./meetings/gateway/account/routes.v1.json
 
 # An unprivileged user runs the service: it writes nothing outside /tmp, and reads its mounted keys

@@ -153,7 +153,7 @@ class ValidatedIdentity(BaseModel):
     # emailed link they redeemed, or a provider that vouched for it (`public_profile.email_verified`,
     # kept with the address it proves). Always stated, positive evidence: an account made with an
     # API call, or one whose address changed since, is `false`. Anything keyed by the address alone
-    # (a CRM Person claim) asks for `true`; a resolver that finds it missing reads `false`.
+    # asks for `true`; a resolver that finds it missing reads `false`.
     email_verified: bool = False
 
 
@@ -335,7 +335,7 @@ def _ceiling(scope: Any) -> Dict[str, Any]:
     out: Dict[str, Any] = {"regime": regime, "workspaces": workspaces}
     if delegation_mod.is_shared(scope):
         out["shared"] = True    # carried on, so every service can refuse a person-wide read
-    # WHO READS IT, BEYOND "OTHER PEOPLE" (rooms): carried on only beside `shared`, so crm-api can
+    # WHO READS IT, BEYOND "OTHER PEOPLE" (rooms): carried on only beside `shared`, so a service can
     # answer a cross-org room with public fields only. A value that is not the one word is refused.
     if "audience" in scope:
         if not delegation_mod.is_cross_org(scope) or not out.get("shared"):

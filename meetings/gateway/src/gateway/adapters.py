@@ -273,8 +273,6 @@ def build_production_app(
 
     admin_api_url = admin_api_url or os.getenv("ADMIN_API_URL", "http://admin-api:8001")
     meeting_api_url = meeting_api_url or os.getenv("MEETING_API_URL", "http://meeting-api:8080")
-    # The optional CRM: fronted under /crm/* only where its door is named.
-    crm_api_url = os.getenv("CRM_API_URL", "")
     # The optional hosted account door: fronted under /account/* only where the webapp is named.
     account_api_url = os.getenv("ACCOUNT_API_URL", "")
     # #795: the MCP service, fronted at the gateway edge under /mcp (streamable-HTTP transport).
@@ -300,7 +298,6 @@ def build_production_app(
         downstream,
         redis_client,
         meeting_api_url=meeting_api_url,
-        crm_api_url=crm_api_url,      # the optional CRM: the record page's read, history and review
         account_api_url=account_api_url,  # the hosted account door (meetings/gateway/account/routes.v1.json)
         admin_api_url=admin_api_url,  # /user/webhook self-serve proxies to identity (admin-api)
         mcp_url=mcp_url,              # #795: the MCP streamable-HTTP front door under /mcp

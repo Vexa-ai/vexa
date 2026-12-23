@@ -9,7 +9,7 @@ and only the person changes it, field by field:
 NOTHING IS PUBLIC UNTIL PUBLISHED. An account is not a profile; saving a draft publishes nothing;
 "withdraw" hides the whole profile at once (the values stay, for the person to publish again).
 
-A CRM RECORD MAY LINK TO A PROFILE; IT NEVER COPIES IT. crm-api reads the public fields live through
+A RECORD ELSEWHERE MAY LINK TO A PROFILE; IT NEVER COPIES IT. The service that holds it reads the public fields live through
 ``GET /internal/profiles/{handle}`` and tells identity it linked or unlinked through
 ``POST /internal/profiles/{handle}/links``. Identity keeps only a SALTED HASH per org, so the owner
 sees how many orgs link to them — never which, and never anything an org wrote.
@@ -35,8 +35,7 @@ import time
 from typing import Any, Iterable, Mapping, Optional, Tuple
 
 DATA_KEY = "public_profile"
-#: RETIRED: THE profile is the person's claimed CRM record. This module's
-#: write path is closed; its reads answer for one release with where the profile moved.
+#: RETIRED: this module's write path is closed; its reads answer for one release with `moved_to`.
 MOVED_TO = "/api/person/profile"
 HANDLE_RE = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
 

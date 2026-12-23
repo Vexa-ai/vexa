@@ -1,7 +1,7 @@
 """late.py — an OPTIONAL domain that is down at boot joins the surface when it answers.
 
-Identity is the one domain the edge cannot start without. Every tool provider — meetings, flows,
-agent, crm — that is down, slow, or (meetings) answers with no manifest because an older pod is still
+Identity is the one domain the edge cannot start without. Every tool provider — meetings and
+flows — that is down, slow, or (meetings) answers with no manifest because an older pod is still
 rolling must not leave the surface short until the next restart. `discover` records such a domain as PENDING
 (logged, by name) instead of failing, the edge boots and serves everything else, and this module
 asks each pending domain again every ``VEXA_MCP_REFRESH_SECONDS`` (default 30). When one answers,
@@ -21,7 +21,6 @@ from fastapi.openapi.utils import get_openapi
 
 from . import bind as bind_mod
 from . import discover as discover_mod
-from . import features as features_mod
 from . import register as register_mod
 from .manifest import ManifestError, assemble
 
@@ -53,11 +52,10 @@ def rederive_tools(mcp: Any) -> None:
 
 
 class LateDomains:
-    def __init__(self, app, mcp, *, pending: Dict[str, str], bases: Dict[str, str], env: dict,
-                 features_env, client: Callable[[], httpx.Client],
+    def __init__(self, app, mcp, *, pending: Dict[str, str], bases: Dict[str, str], env: dict, client: Callable[[], httpx.Client],
                  transport: Optional[httpx.AsyncBaseTransport], gateway_url: str) -> None:
         self._app, self._mcp, self._pending, self._bases = app, mcp, dict(pending), dict(bases)
-        self._env, self._features_env, self._client = env, features_env, client
+        self._env, self._client = env, client
         self._transport, self._gateway_url = transport, gateway_url
         self._lock = threading.Lock()
         self._stop = threading.Event()
@@ -89,7 +87,6 @@ class LateDomains:
                         raise ManifestError(f"{domain}: manifest without an OpenAPI")
                     deployed = set(self._bases) | {domain}
                     assembly = assemble([doc], deployed=deployed, env=self._env)
-                    features_mod.drop_switched_off_domains(assembly, self._features_env)
                     taken = {getattr(r, "operation_id", None) for r in self._app.router.routes}
                     clash = sorted(t.name for t in assembly.tools if t.name in taken)
                     if clash:

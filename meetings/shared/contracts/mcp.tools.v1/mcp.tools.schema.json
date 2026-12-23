@@ -23,8 +23,7 @@
             "flows",
             "gateway",
             "rehearse",
-            "billing",
-            "crm"
+            "billing"
           ]
         },
         "source": {
@@ -200,8 +199,7 @@
               "flows",
               "gateway",
               "rehearse",
-              "billing",
-              "crm"
+              "billing"
             ]
           }
         },
@@ -351,8 +349,7 @@
             "flows",
             "gateway",
             "rehearse",
-            "billing",
-            "crm"
+            "billing"
           ]
         },
         "note": {

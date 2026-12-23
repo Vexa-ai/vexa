@@ -25,7 +25,7 @@ GATEWAY_KEY = identity_token.generate_signing_key()
 KEYS = {i: identity_token.generate_signing_key() for i in (T.MEETINGS, T.AGENT, T.MAIL)}
 STRANGER = identity_token.generate_signing_key()
 UPSTREAMS = {"agent": "http://agent-api:8100", "identity": "http://admin-api:8001",
-             "meetings": "http://meeting-api:8080", "crm": "http://crm-api:8200"}
+             "meetings": "http://meeting-api:8080"}
 PEOPLE = {"7": "ann@acme.test", "8": "bob@acme.test"}
 MEET = "https://meet.google.com/abc-defg-hij"
 NATIVE = "google_meet/abc-defg-hij"

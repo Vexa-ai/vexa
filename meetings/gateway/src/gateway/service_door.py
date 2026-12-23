@@ -107,10 +107,6 @@ FLOWS_OUTBOUND: Dict[str, Tuple[Tuple[str, str], ...]] = {
         ("POST", "/bots"),
         ("DELETE", "/bots/{}/{}"),
     ),
-    "crm": (
-        ("POST", "/internal/references"),                # the crm pack: workspace references
-        ("POST", "/internal/cards/offer"),               # post_meeting: the follow-up cards
-    ),
 }
 T = subject_ticket
 #: THE BOUND ROWS — the calls that act for a person, the class a ticket must open for each, and how
@@ -280,7 +276,7 @@ def create_door_app(*, flows_key: str, internal_secret: str, upstreams: Mapping[
                     flows_api_url: str = "", client: Optional[httpx.AsyncClient] = None,
                     identity_key=None, checks: Optional[Mapping[str, Any]] = None,
                     seen: Optional[SeenTickets] = None, clock=None) -> FastAPI:
-    """The door over its ports. `upstreams` maps a domain (`agent`, `identity`, `meetings`, `crm`)
+    """The door over its ports. `upstreams` maps a domain (`agent`, `identity`, `meetings`)
     to its service's base URL; a domain with no URL is not deployed and answers 404."""
     flows_key = usable_key(flows_key)
     if not flows_key:
@@ -548,7 +544,6 @@ def build_door_app(env: Optional[Mapping[str, str]] = None, *, identity_key=None
         "agent": env.get("AGENT_API_URL", ""),
         "identity": env.get("ADMIN_API_URL", "http://admin-api:8001"),
         "meetings": env.get("MEETING_API_URL", "http://meeting-api:8080"),
-        "crm": env.get("CRM_API_URL", ""),
     }
     checks = ticket_checks(env.get(KEYS_DIR_ENV, ""), identity_key)
     return create_door_app(flows_key=key, internal_secret=env.get("INTERNAL_API_SECRET", ""),

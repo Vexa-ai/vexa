@@ -336,7 +336,6 @@ def create_app(
     redis: RedisBus,
     *,
     meeting_api_url: str = _DEFAULT_MEETING_API_URL,
-    crm_api_url: Optional[str] = None,
     account_api_url: Optional[str] = None,
     admin_api_url: str = _DEFAULT_ADMIN_API_URL,
     mcp_url: str = _DEFAULT_MCP_URL,
@@ -380,12 +379,7 @@ def create_app(
     # does not serve it, which is the truth and the only answer a client can act on.
     #
     _present = {"gateway", "meetings", "identity", "mcp"}
-    # The optional CRM: named means fronted under /crm/*, unnamed is a
-    # deployment without it and /crm/* is a 404. There is no default — a build never assumes a CRM.
-    _crm_present = bool((crm_api_url or "").strip())
-    if _crm_present:
-        _present.add("crm")
-    # The optional hosted ACCOUNT door (meetings/gateway/account/routes.v1.json) on the same terms: named means the
+    # The optional hosted ACCOUNT door (meetings/gateway/account/routes.v1.json): named means the
     # hosted webapp is fronted under /account/* for the caller's own account; unnamed (every self-hosted
     # deployment) means /account/* is a 404. There is no default.
     _account_present = bool((account_api_url or "").strip())
@@ -1446,8 +1440,6 @@ def create_app(
                 return await _forward(request.method, f"{base_url}{upstream}{tail}", request)
             app.add_api_route(edge + routes_manifest.CATCH_ALL, forward_tail, methods=catch_all)
 
-    if _crm_present:
-        _register_forwarded("crm", crm_api_url)
     if _account_present:
         _register_forwarded("account", account_api_url)
 

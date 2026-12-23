@@ -67,9 +67,9 @@ meetings' `get_bot_status` and `get_recording`
 ([`meetings/meeting-api/mcp.tools.v1.json`](../../meeting-api/mcp.tools.v1.json), served by meeting-api); identity's
 `settings`, `settings_set`, `workspace_regime` and `workspace_regime_set`
 ([`admin_api/mcp.tools.v1.json`](../../identity/src/admin_api/mcp.tools.v1.json));
-with flows,
-`whats_waiting`, `report_friction` and the flow tools
-([`core/flows/mcp.tools.v1.json`](../../../core/flows/mcp.tools.v1.json)).
+with an
+external flows engine (`FLOWS_API_URL`), the tools its own manifest names (`whats_waiting`,
+`report_friction` and the flow tools).
 An optional object or list argument (`setup`, `receipts`) is published with its own type.
 
 The fifteen below stay this edge's own because each does work a forward cannot (meetings'

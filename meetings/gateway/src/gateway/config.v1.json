@@ -2,10 +2,6 @@
   "contract": "config.v1",
   "service": "gateway",
   "capabilities": {
-    "crm_domain": {
-      "description": "Whether this deployment fronts the optional CRM under /crm/*,.",
-      "when_unconfigured": "No /crm/* route is registered, so a request there is 404. The CRM's agent tools are the MCP's and absent with it."
-    },
     "account_domain": {
       "description": "Whether this deployment fronts the hosted account door (meetings/gateway/account/routes.v1.json) under /account/*: the caller's own balance, plan, billing, usage and API key list, plus a Stripe Checkout address to add funds, served by the hosted webapp. Nothing on it moves money or makes keys.",
       "when_unconfigured": "No /account/* route is registered, so a request there is 404. Self-hosted deployments have no billing and never name it."
@@ -55,16 +51,6 @@
       "description": "meeting-api base URL \u2014 the proxy forward target and the /ws/authorize-subscribe hop"
     },
     {
-      "key": "CRM_API_URL",
-      "class": "capability",
-      "capability": "crm_domain",
-      "description": "The optional CRM's base URL; the edge fronts its read, history and review under /crm/* (routes.v1 `forward`). UNSET MEANS NO CRM IS DEPLOYED: no /crm/* route is registered and a request there is 404.",
-      "targets": [
-        "compose",
-        "helm"
-      ]
-    },
-    {
       "key": "ACCOUNT_API_URL",
       "class": "capability",
       "capability": "account_domain",
@@ -76,7 +62,7 @@
       "class": "capability",
       "capability": "flows_service_door",
       "secret": true,
-      "description": "The flows tier's one credential (service_door.py). Set, this process also listens on VEXA_GATEWAY_SERVICE_DOOR_PORT and forwards exactly the calls on the flows allow-list (FLOWS_OUTBOUND) to agent-api, admin-api, meeting-api and crm-api \u2014 over the internal tier, or for meeting-api with the subject's identity signed here with the scopes bot+tx \u2014 and refuses everything else with a 403 that never leaves this process. flows-api, flows-worker and flows-mailbox hold the SAME value and no other internal credential: not INTERNAL_API_SECRET, not the admin key. Unset: no door, and this deployment runs no flows tier.",
+      "description": "The flows tier's one credential (service_door.py). Set, this process also listens on VEXA_GATEWAY_SERVICE_DOOR_PORT and forwards exactly the calls on the flows allow-list (FLOWS_OUTBOUND) to agent-api, admin-api and meeting-api \u2014 over the internal tier, or for meeting-api with the subject's identity signed here with the scopes bot+tx \u2014 and refuses everything else with a 403 that never leaves this process. flows-api, flows-worker and flows-mailbox hold the SAME value and no other internal credential: not INTERNAL_API_SECRET, not the admin key. Unset: no door, and this deployment runs no flows tier.",
       "forbidden_values": [
         "vexa-internal-secret",
         "lite-internal-secret",

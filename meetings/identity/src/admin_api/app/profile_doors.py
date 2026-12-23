@@ -11,7 +11,7 @@ unless ``public_profiles`` is switched on BY NAME (``VEXA_FEATURES``; ``all`` do
     Anyone signed in (the directory — no enumeration):
       GET  /user/directory/profiles?q=        ≥ 3 letters, ≤ 10 answers, rate-limited per person
       GET  /user/directory/profiles/{handle}  one published profile, by its opaque handle
-    crm-api, with the internal secret (no dev bypass):
+    A service on the internal tier, with the internal secret (no dev bypass):
       GET  /internal/profiles/{handle}        the public view, read live — never copied
       POST /internal/profiles/{handle}/links  {org, linked} — kept only as a salted hash, for the count
 """
@@ -167,11 +167,7 @@ def build_router(get_person: Callable, get_person_for_update: Callable) -> APIRo
     def _data(user) -> dict:
         return dict(user.data) if isinstance(getattr(user, "data", None), dict) else {}
 
-    # ── RETIRED: THE profile is the person's claimed
-    # CRM record (crm-api `/person/profile`, terminal `/api/person/profile`, public page `/p/<handle>`).
-    # One writer: this profile's write path is closed; its reads stay for one release, marked retired,
-    # and its values move into the claimed profile when the person claims (`/internal/users/{id}/
-    # legacy-profile`, read by crm-api once, on the claim).
+    # ── RETIRED: the write path is closed; the reads stay, marked retired.
     @router.get("/user/profile")
     async def profile_read(user: User = Depends(get_person)):
         """RETIRED, read-only for one release: your old public profile, with where it moved."""
@@ -189,8 +185,8 @@ def build_router(get_person: Callable, get_person_for_update: Callable) -> APIRo
 
     @router.get("/internal/users/{user_id}/legacy-profile", include_in_schema=False)
     async def legacy_profile(user_id: str, request: Request, db: AsyncSession = Depends(get_db)):
-        """The person's old profile values (their own entries, with the public flags), for crm-api to
-        carry into the record they just claimed. Internal tier only; never a public read."""
+        """The person's old profile values (their own entries, with the public flags), for a service
+        that moves them. Internal tier only; never a public read."""
         check_internal_no_dev_bypass(request)
         try:
             uid = int(user_id)

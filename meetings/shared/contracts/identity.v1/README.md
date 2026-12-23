@@ -13,7 +13,7 @@ The sealed identity contract. Two shapes, both derived from the real admin-api t
 
 ## `/internal/validate` — the authz oracle
 
-The gateway, flows and crm-api resolve every bearer with `POST /internal/validate` on
+The gateway and flows resolve every bearer with `POST /internal/validate` on
 the internal tier (`X-Internal-Secret` = `INTERNAL_API_SECRET`).
 
 - **`ValidateRequest`** — `{"token": …}`: an API key, or a delegation token (`vxd_…`,
@@ -42,7 +42,7 @@ the internal tier (`X-Internal-Secret` = `INTERNAL_API_SECRET`).
   address it proves (admin-api `public_profile.record_email_verified`), so an account made with an API
   call, or one whose address changed since, is `false`. Always stated; a resolver that finds it
   missing reads `false`. For a delegation token it is the person's. Anything keyed by the address
-  alone asks for `true` — crm-api claims a Person only for a verified address.
+  alone asks for `true`.
 - **`key_id`** — the API key's row id (never the key), stated for an API key or a session and absent
   for a delegation token. A service that acts later on a request asks the internal
   `GET /internal/users/{user_id}/api-keys/{key_id}` (`{"active": boolean}`, read-only, internal secret)

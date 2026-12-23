@@ -61,7 +61,7 @@ row — routes.v1 declares HTTP verbs — and is held to the scopes of `GET /bot
 Where `VEXA_FLOWS_SERVICE_KEY` is set, `python -m gateway` also serves `service_door.py` on
 `VEXA_GATEWAY_SERVICE_DOOR_PORT` (8002), a listener no deploy surface publishes. It is the flows
 tier's one way into the other domains: `FLOWS_OUTBOUND` lists every call flows makes, and the door
-forwards those to admin-api and crm-api over the internal tier, and to meeting-api with
+forwards those to admin-api over the internal tier, and to meeting-api with
 the subject's identity signed here (scopes `bot`, `tx`). Anything else is `403`. Its `/to-flows`
 leg takes the internal tier's calls into flows-api (`FLOWS_INBOUND`) and forwards them with the
 flows key, so flows never holds `INTERNAL_API_SECRET`. Tests: `tests/test_service_door.py`.

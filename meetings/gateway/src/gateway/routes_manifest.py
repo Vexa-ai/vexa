@@ -115,8 +115,6 @@ def manifest_paths(repo_root: pathlib.Path) -> Dict[str, pathlib.Path]:
         "meetings": repo_root / "meetings/meeting-api/routes.v1.json",
         "identity": repo_root / "meetings/identity/routes.v1.json",
         "mcp": repo_root / "meetings/clients/mcp/routes.v1.json",
-        # The optional CRM: present only where CRM_API_URL names its door.
-        "crm": repo_root / "core/crm/routes.v1.json",
         "account": repo_root / "meetings/gateway/account/routes.v1.json",
     }
 

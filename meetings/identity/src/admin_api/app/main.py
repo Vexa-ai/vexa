@@ -880,9 +880,7 @@ def create_app() -> FastAPI:
 
         It does NOT touch the workspace volume, redis, or the flows lanes: those stores belong to
         other services, and a route that reached into them would be this service writing three
-        surfaces it does not own. `subject_reset` clears them through their own owners. The one
-        exception is an individual account's personal CRM: identity asks crm-api to erase it through
-        crm-api's own door (`orgs.erase_personal`), then removes the org of one it owns.
+        surfaces it does not own. An individual account's org of one is identity's own and goes too.
         """
         user = (await db.execute(
             select(User).where(User.id == user_id).with_for_update()
@@ -897,9 +895,7 @@ def create_app() -> FastAPI:
             await db.execute(delete(MeetingSession).where(
                 MeetingSession.meeting_id.in_(meeting_ids)))
             await db.execute(delete(Meeting).where(Meeting.id.in_(meeting_ids)))
-        # An individual's org of one and their whole personal CRM go with the account — the CRM's
-        # rows through the CRM's own erase door, FIRST: if it cannot confirm, nothing is deleted.
-        await orgs_mod.erase_personal(db, user)
+        await orgs_mod.remove_personal(db, user)
         await db.execute(delete(APIToken).where(APIToken.user_id == user_id))
         await db.execute(delete(PersonPhoto).where(PersonPhoto.user_id == user_id))
         await db.delete(user)
@@ -1355,7 +1351,7 @@ def create_app() -> FastAPI:
     # A person's photo: their own upload/remove, the sign-in capture, the bytes for agent-api.
     app.include_router(person_photo_doors_mod.build_router(get_current_person))
     # PUBLIC PROFILES (`public_profile.py`): the one writer of a person's public profile, the
-    # directory and the internal doors crm-api reads live; all refused unless `public_profiles` is on.
+    # directory and the internal doors a service reads live; all refused unless `public_profiles` is on.
     app.include_router(profile_doors_mod.build_router(get_current_person, get_current_person_for_update))
     profile_doors_mod.gate(app)
 
@@ -1379,9 +1375,6 @@ def create_app() -> FastAPI:
         if user is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Unknown user")
         return user
-
-    # --- internal tier: the org (MIGRATION-0008) — an account's home org and role, read-only.
-    app.include_router(orgs_mod.build_router(_load_user))
 
     # --- internal tier: the workspace principal (MIGRATION-0009).
     from . import principals as principals_mod  # noqa: PLC0415

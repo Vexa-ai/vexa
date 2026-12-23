@@ -6,7 +6,7 @@ be doing — reaches it reliably in exactly one place: attached to the result of
 made. Anything else is a tool somebody has to remember to call.
 
 That is the whole of this module, and none of it knows what a notice SAYS. The words are flows'
-(`GET /queue/notices`, resolved from `behavior/queue/` files that opened with `notice: true`); the
+(`GET /queue/notices`); the
 decision about which situations are notices is an admin's file; this is the ride.
 
 A REFUSAL IS A RESULT TOO, and usually the one that matters most: it is the result the agent has to
