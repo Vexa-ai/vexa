@@ -76,7 +76,7 @@ def build(**d) -> APIRouter:
         return version_mod.version_payload()
     @router.get("/.well-known/mcp-tools.json")
     def mcp_tools_manifest():
-        """This domain's MCP tool manifest — what the assembled edge (core/gateway/services/mcp)
+        """This domain's MCP tool manifest — what the assembled edge (meetings/clients/mcp)
         discovers and binds against agent-api's own OpenAPI. OPEN, like `/health`: it names routes
         and argument names, never data and never a credential."""
         try:
@@ -86,7 +86,7 @@ def build(**d) -> APIRouter:
                                 detail=f"this build carries no tool manifest: {e}") from e
         # A tool of a switched-off feature is not listed (`features.py`); its route refuses anyway.
         # WHY THIS LIST CANNOT BE PER CALLER: it is read once per install by the MCP edge, which
-        # assembles every domain's tools into one surface (core/gateway/services/mcp, `discover`) and
+        # assembles every domain's tools into one surface (meetings/clients/mcp, `discover`) and
         # serves it to every session. So a feature on for any named account (`features_accounts`)
         # lists its tools, and the route gate (`FeatureGate`) refuses every other caller at call time
         # with `feature_disabled` — "not enabled for this account" — before the route runs.

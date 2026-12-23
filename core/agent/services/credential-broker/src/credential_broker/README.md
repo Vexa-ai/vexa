@@ -12,7 +12,7 @@
 | `routes_bots.py` | the bots role's route: meeting-api's bot accounts (saved signed-in browser profiles, ADR-0049) — `bot/<id>` sealed with its owner, the `bot-index` metadata, delete destroying every version |
 | `routes_sensors.py`, `sensor_grants.py` | the sensors role's calendar-changes read, which reads only under a live grant the person issued on that connection; the person's grant routes (`/api/sensor-grants`: issue, list, revoke; agent and human roles); and the one-time upgrade adoption for calendars the audit shows a sensor was already reading |
 | `assertion.py` | VENDORED from `core/agent/contracts/credential-broker.v1/assertion.py` — edit the canonical copy, then copy it here byte for byte |
-| `identity_token.py` | VENDORED from `core/gateway/contracts/gateway-identity.v1/identity_token.py` — verifies the gateway's signature an agent-role call carries; the broker holds the public key only |
+| `identity_token.py` | VENDORED from `meetings/shared/contracts/gateway-identity.v1/identity_token.py` — verifies the gateway's signature an agent-role call carries; the broker holds the public key only |
 | `store.py` | the store port: `LocalEncryptedStore` (AES-256-GCM, default) and `OpenBaoStore` (KV v2); `healthy()` is an authenticated check (`/ready`) |
 | `settings.py` | environment → `Settings`; refuses an unusable configuration at boot |
 | `providers.py` | Google OAuth, Gmail and Calendar adapters — fixed URLs and scopes; re-exports the two below, so callers name `providers.<name>` |
@@ -22,11 +22,11 @@
 | `faults.py` | `UpstreamFault`: Google or a custom service unreachable, rate-limiting or answering unusably — 503/502 and a typed `broker_fault` line, never a refusal the person is told to fix |
 | `reasons.py` | the typed `reason` every refusal and fault carries (`store_unavailable`, `reconnect_required`, `provider_error`, `sensor_grant_required`; credential-broker.v1 `Error`), and `ReasonedError`, which `app.py` renders beside the sentence |
 | `secret_service.py`, `service_oauth.py`, `connection_setup.py` | custom services: prepared setups, public-HTTPS-only execution, provider-neutral OAuth |
-| `setup_schema.py` | the shape of a setup proposal (every allowed key, `extra='forbid'`) and the refusal that names a rejected field; vendored byte for byte to agent-api's `control_plane/connection_setup_schema.py` (`scripts/parity.json`) |
+| `setup_schema.py` | the shape of a setup proposal (every allowed key, `extra='forbid'`) and the refusal that names a rejected field; vendored byte for byte to agent-api's `control_plane/connection_setup_schema.py` (`shared/checks/parity.json`) |
 | `obs.py` | `logevent.v1` lines — names and kinds, never values |
-| `ssrf.py` | VENDORED outbound-URL guard (`scripts/parity.json` fact `outbound-url-guard`) — which URLs a custom-service call may reach |
+| `ssrf.py` | VENDORED outbound-URL guard (`shared/checks/parity.json` fact `outbound-url-guard`) — which URLs a custom-service call may reach |
 | `import_git_legacy.py` | the operator-run one-shot move of Git credentials an older agent-api kept on its own volume |
-| `config.v1.json`, `config_preflight.py` | the config contract; the preflight is VENDORED from `deploy/contracts/config.v1/preflight.py` |
+| `config.v1.json`, `config_preflight.py` | the config contract; the preflight is VENDORED from `meetings/shared/contracts/config.v1/preflight.py` |
 
 May depend on: the standard library, fastapi, httpx, pydantic, cryptography. Nothing else in the
 repository is imported.

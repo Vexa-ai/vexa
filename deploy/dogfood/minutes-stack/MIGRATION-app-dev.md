@@ -36,9 +36,9 @@ Every other rig tool has a product tool. The renamed ones: `meeting_info` → `g
 
 All on bbb. Check `df -h /` before building; stop if free space is under ~100 GB.
 
-1. **Build the five images from this branch** in a throwaway worktree: `core/gateway/services/gateway`,
-   `core/gateway/services/mcp` (the MCP moved into the gateway module in 0.13.3),
-   `core/identity/services/admin-api`, `core/agent/services/agent-api` and `core/agent/worker`
+1. **Build the five images from this branch** in a throwaway worktree: `meetings/gateway`,
+   `meetings/clients/mcp` (the MCP moved into the gateway module in 0.13.3),
+   `meetings/identity`, `core/agent/services/agent-api` and `core/agent/worker`
    (`vexaai/vexa-gateway`, `vexaai/vexa-mcp`, `vexaai/vexa-admin-api`, `vexaai/vexa-agent-api`,
    `vexaai/vexa-agent-worker` from 0.13.3; `v012-` before). Tag them under a new name, never over
    the stack's current tags.

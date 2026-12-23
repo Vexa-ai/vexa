@@ -85,7 +85,7 @@ def test_the_live_view_refuses_a_deleted_meeting(tmp_path):
 
 def _api_v1():
     from pathlib import Path
-    root = Path(__file__).resolve().parents[3] / "core" / "gateway" / "contracts" / "api.v1"
+    root = Path(__file__).resolve().parents[3] / "meetings" / "shared" / "contracts" / "api.v1"
     schema = json.loads((root / "api.schema.json").read_text())
     goldens = {p.name: json.loads(p.read_text()) for p in sorted((root / "golden").glob("MeetingResponse.*.json"))}
     return schema, goldens

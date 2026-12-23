@@ -1,0 +1,134 @@
+# A published release, checked from the outside.
+#
+#   guard    a stable release that is public without its signed witness, or whose commit failed gates,
+#            security or sign-off, goes back to draft. It catches a release published by hand, past
+#            release-publish.yml. When there is no verdict (GitHub unreachable, a run missing) the job
+#            fails and the release stays.
+#   attest   the source archive of the tag with SLSA build provenance, attached to the release; check it
+#            with `gh attestation verify <file> --repo Vexa-ai/vexa`
+#   latest   every day: vexaai/vexa-lite:latest names the commit it was built from and is at most 7 days
+#            behind main
+name: release-verify
+
+on:
+  release:
+    types: [published]
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release to verify (vX.Y.Z[-suffix]); empty checks only :latest"
+        required: false
+        type: string
+  schedule:
+    - cron: '17 6 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  target:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      stable: ${{ steps.tag.outputs.stable }}
+    steps:
+      - id: tag
+        env:
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+        run: |
+          [ -z "$TAG" ] || [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "· '$TAG' is not a version of the product; nothing to verify"; TAG=""; }
+          [[ "$TAG" =~ ^v[0-9.]+$ ]] && STABLE=true || STABLE=false
+          { echo "tag=$TAG"; echo "stable=$STABLE"; } | tee -a "$GITHUB_OUTPUT"
+
+  guard:
+    needs: target
+    if: needs.target.outputs.stable == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write                 # take the release back to draft
+      actions: read
+    env:
+      RELEASE_VERSION: ${{ needs.target.outputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # The witness is committed to main after the tag, and the scripts are main's own.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { ref: main, fetch-depth: 0, filter: "blob:none" }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 22 }
+      # Exit 1 is a breach; anything else that is not 0 is "no verdict" and takes nothing back.
+      - id: gates
+        run: |
+          witness=0; node shared/checks/release-witness-gate.mjs >> "$GITHUB_STEP_SUMMARY" 2>&1 || witness=$?
+          checks=0
+          if SHA="$(git rev-parse --verify "refs/tags/$RELEASE_VERSION^{commit}")"; then
+            node shared/checks/release-checks-gate.mjs --sha "$SHA" --tag "$RELEASE_VERSION" >> "$GITHUB_STEP_SUMMARY" 2>&1 || checks=$?
+          else checks=3; fi
+          { echo "witness=$witness"; echo "checks=$checks"; } | tee -a "$GITHUB_OUTPUT"
+      - name: Back to draft on a breach
+        if: steps.gates.outputs.witness == '1' || steps.gates.outputs.checks == '1'
+        run: |
+          gh release edit "$RELEASE_VERSION" --draft --repo "$GITHUB_REPOSITORY"
+          echo "::error ::$RELEASE_VERSION was public without a complete witness or on a commit whose checks failed; it is a draft again"
+      - name: Fail unless both are green
+        if: steps.gates.outputs.witness != '0' || steps.gates.outputs.checks != '0'
+        run: |
+          echo "::error ::$RELEASE_VERSION is not verified; the summary says why"
+          exit 1
+
+  attest:
+    needs: [target, guard]
+    if: ${{ !cancelled() && needs.target.outputs.tag != '' && (needs.guard.result == 'success' || needs.guard.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write                 # attach the archive to the release
+      id-token: write                 # the identity that signs the provenance
+      attestations: write
+    env:
+      TAG: ${{ needs.target.outputs.tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: refs/tags/${{ needs.target.outputs.tag }}
+      - name: Source archive
+        run: git archive --format=tar.gz --prefix="vexa-$TAG/" -o "vexa-$TAG.tar.gz" HEAD
+      - name: Attest SLSA build provenance
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
+        with:
+          subject-path: vexa-${{ needs.target.outputs.tag }}.tar.gz
+      - name: Attach it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "vexa-$TAG.tar.gz" --clobber
+
+  latest:
+    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.tag) }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { fetch-depth: 0 }
+      - name: compare :latest revision age vs main
+        run: |
+          rev=$(docker buildx imagetools inspect vexaai/vexa-lite:latest \
+            --format '{{json .Image}}' | python3 -c '
+          import json,sys
+          d=json.load(sys.stdin)
+          imgs=list(d.values()) if isinstance(d,dict) and "config" not in d and "Config" not in d else [d]
+          for i in imgs:
+              lab=(i.get("config") or i.get("Config") or {}).get("Labels") or {}
+              r=lab.get("org.opencontainers.image.revision")
+              if r: print(r); break')
+          [ -n "$rev" ] || { echo "::error::vexaai/vexa-lite:latest has NO revision label — unidentifiable build"; exit 1; }
+          if ! git cat-file -e "$rev" 2>/dev/null; then
+            echo "::error:::latest revision $rev is not a commit in this repo"; exit 1; fi
+          age_days=$(( ( $(git log -1 --format=%ct origin/main) - $(git log -1 --format=%ct "$rev") ) / 86400 ))
+          echo ":latest = $rev (${age_days}d behind main HEAD)"
+          [ "$age_days" -le 7 ] || { echo "::error:::latest is ${age_days} days behind main (limit 7)"; exit 1; }

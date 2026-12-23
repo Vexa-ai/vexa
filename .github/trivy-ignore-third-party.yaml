@@ -1,9 +1,9 @@
-# Trivy allow list for the THIRD-PARTY images the repository pins, base images included (.github/workflows/cve-scanning.yml,
-# list from scripts/pinned-images.mjs). Each entry is a fixed CRITICAL/HIGH advisory inside an upstream image
+# Trivy allow list for the THIRD-PARTY images the repository pins, base images included (.github/workflows/security.yml,
+# list from shared/checks/pinned-images.mjs). Each entry is a fixed CRITICAL/HIGH advisory inside an upstream image
 # that Vexa cannot patch, scoped by package URL to the package it was found in, with the reason and an expiry:
 # on that date the finding fails the scan again and is re-read. Produced from a Trivy 0.74.0 scan on
 # 2026-10-10; the entries that expire on 2027-03-31 were read against OSV on 2026-12-23, and entries that matched
-# nothing in that day's scan were removed; security/known-advisories.md carries the reasoning. Never used for Vexa's own images.
+# nothing in that day's scan were removed; shared/docs/security/known-advisories.md carries the reasoning. Never used for Vexa's own images.
 vulnerabilities:
   - id: CVE-2024-47867
     purls:

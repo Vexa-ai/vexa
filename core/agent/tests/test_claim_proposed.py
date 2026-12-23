@@ -7,7 +7,7 @@ bytes and knew nothing about what they meant. A claim being proposed was indisti
 other file write, at the only place that could have published it.
 
 `POST /api/claims` owns the book and publishes ONE event per claim; the rig's `propose` forwards to
-it. A PUBLISH EDGE IS NOT A DEPENDENCY (`deploy/contracts/config.v1/README.md`): the fact is handed
+it. A PUBLISH EDGE IS NOT A DEPENDENCY (`meetings/shared/contracts/config.v1/README.md`): the fact is handed
 over best-effort and swallowed, and a deployment with no flows domain records claims identically.
 """
 from __future__ import annotations

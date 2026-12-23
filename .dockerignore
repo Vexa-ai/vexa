@@ -1,5 +1,5 @@
 # Root .dockerignore — used by every build whose context is the repository root: meeting-api,
-# agent-api, agent-worker and the gateway (compose `context: ../..`). Those Dockerfiles COPY only
+# agent-api, agent-worker and the gateway (compose `context: ../../../..`). Those Dockerfiles COPY only
 # their own src/ + pyproject/lock plus the specific files they load BY PATH — meeting-api's five
 # sealed contract schemas, the gateway's five routes.v1 manifests. Keep the context light: exclude
 # vendored/build trees + venvs. The remaining services build from their own narrow contexts.
@@ -19,24 +19,37 @@ node_modules/
 .env
 .env.*
 # The eval harness's local settings file holds account tokens; it is never part of a build context.
-core/meetings/eval/secrets.env
+meetings/shared/checks/eval/secrets.env
 .recordings/
 clients/
-docs/
+meetings/clients/extension/
+meetings/clients/python/
+shared/docs/adr/
+shared/docs/changelog.d/
+shared/docs/docs/
+shared/docs/test-scenarios/
+shared/docs/views/
+shared/docs/*.md
+# Contracts and compose files of the deployment itself: no image reads them.
+meetings/shared/contracts/config.v1/
+meetings/shared/contracts/execution-targets.v1/
+meetings/shared/contracts/meeting-bundle.v1/
+meetings/shared/contracts/outbound-url.v1/
+meetings/transcription/deploy/
 # Optional operator-supplied native meeting SDK (P17, ADR-0039): its archive, headers, libraries,
 # bundled Qt and the compiled wrapper are operator files. They never enter git or an image build
 # context, even when a local checkout holds them. Everything under native-meeting/native/ is denied
 # unless re-included by name below.
-# >>> native-sdk-exclusion (P17 · ADR-0039 · byte-identical in .gitignore, .dockerignore, deploy/lite/Dockerfile.lite.dockerignore; scripts/parity.json · gate:vendor-payload)
-core/meetings/services/bot/runtime/native-meeting/native/*
-!core/meetings/services/bot/runtime/native-meeting/native/README.md
-!core/meetings/services/bot/runtime/native-meeting/native/binding.gyp
-!core/meetings/services/bot/runtime/native-meeting/native/zoom_wrapper.cpp
-core/meetings/services/bot/runtime/native-meeting/**/zoom_meeting_sdk
-core/meetings/services/bot/runtime/native-meeting/**/sdk
-core/meetings/services/bot/runtime/native-meeting/**/build
-core/meetings/services/bot/runtime/native-meeting/**/*.node
-core/meetings/services/bot/runtime/native-meeting/**/*.so
-core/meetings/services/bot/runtime/native-meeting/**/*.so.*
-core/meetings/services/bot/runtime/native-meeting/**/*.tar.*
+# >>> native-sdk-exclusion (P17 · ADR-0039 · byte-identical in .gitignore, .dockerignore, meetings/shared/deploy/lite/Dockerfile.lite.dockerignore; shared/checks/parity.json · gate:vendor-payload)
+meetings/bot/runtime/native-meeting/native/*
+!meetings/bot/runtime/native-meeting/native/README.md
+!meetings/bot/runtime/native-meeting/native/binding.gyp
+!meetings/bot/runtime/native-meeting/native/zoom_wrapper.cpp
+meetings/bot/runtime/native-meeting/**/zoom_meeting_sdk
+meetings/bot/runtime/native-meeting/**/sdk
+meetings/bot/runtime/native-meeting/**/build
+meetings/bot/runtime/native-meeting/**/*.node
+meetings/bot/runtime/native-meeting/**/*.so
+meetings/bot/runtime/native-meeting/**/*.so.*
+meetings/bot/runtime/native-meeting/**/*.tar.*
 # <<< native-sdk-exclusion

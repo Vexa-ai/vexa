@@ -1,6 +1,6 @@
 """config.v1 preflight — the shared boot-time deployment-config validator.
 
-CANONICAL COPY: ``deploy/contracts/config.v1/preflight.py``. Every adopted service vendors this
+CANONICAL COPY: ``meetings/shared/contracts/config.v1/preflight.py``. Every adopted service vendors this
 file VERBATIM as ``config_preflight.py`` next to its ``config.v1.json`` declaration —
 ``gate:config-contract`` enforces byte-equality — so the module is importable inside every image
 without a cross-domain package dependency (the services stay isolated bricks; they share a

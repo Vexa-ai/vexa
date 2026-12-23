@@ -1,0 +1,156 @@
+{{- if .Values.terminal }}
+{{- fail "the chart has no terminal: move terminal.publicUrl, mail and extraEnv to dashboard.*, and VEXA_ADMIN_EMAILS to adminApi.adminEmails" }}
+{{- end }}
+{{- if .Values.dashboard.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "vexa.componentName" (list . "dashboard") }}
+  labels:
+    {{- include "vexa.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.dashboard.replicaCount }}
+  {{- include "vexa.deploymentStrategy" . | nindent 2 }}
+  selector:
+    matchLabels:
+      {{- include "vexa.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: dashboard
+  template:
+    metadata:
+      labels:
+        {{- include "vexa.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: dashboard
+      annotations:
+        checksum/secrets: {{ include "vexa.checksum" (list . .Values.secrets) }}
+        {{- with .Values.global.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      enableServiceLinks: false
+      {{- if eq (include "vexa.securityContextDeliver" .) "true" }}
+      securityContext:
+        {{- /* 1001 is the image's USER (meetings/clients/dashboard/Dockerfile). */}}
+        {{- toYaml (merge (deepCopy (.Values.global.podSecurityContext | default dict)) (dict "runAsNonRoot" true "runAsUser" 1001 "runAsGroup" 1001 "fsGroup" 1001)) | nindent 8 }}
+      {{- end }}
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with include "vexa.extraCA.initContainer" . }}
+      initContainers:{{ . | trim | nindent 8 }}
+      {{- end }}
+      {{- with include "vexa.extraCA.volumes" . }}
+      volumes:{{ . | trim | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: dashboard
+          {{- include "vexa.containerSecurityContext" . | nindent 10 }}
+          image: {{ include "vexa.imageRef" (dict "root" . "image" .Values.dashboard.image "useGlobalTag" true) | quote }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          ports:
+            - name: http
+              containerPort: 3000
+          {{- with include "vexa.extraCA.mounts" . }}
+          volumeMounts:{{ . | trim | nindent 12 }}
+          {{- end }}
+          env:
+            {{- with include "vexa.extraCA.env" . }}{{ . | trim | nindent 12 }}{{ end }}
+            # Which switchable features the pages offer (the same list the services read).
+            - name: VEXA_FEATURES
+              value: {{ .Values.features | default "" | quote }}
+            - name: VEXA_API_URL
+              value: "http://{{ include "vexa.componentName" (list . "gateway") }}:{{ .Values.gateway.service.port }}"
+            - name: VEXA_ADMIN_API_URL
+              value: "http://{{ include "vexa.componentName" (list . "admin-api") }}:{{ .Values.adminApi.service.port }}"
+            - name: VEXA_ADMIN_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "vexa.adminTokenSecretName" . }}
+                  key: ADMIN_API_TOKEN
+            - name: NEXTAUTH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "vexa.adminTokenSecretName" . }}
+                  key: NEXTAUTH_SECRET
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "vexa.adminTokenSecretName" . }}
+                  key: NEXTAUTH_SECRET
+            - name: ALLOW_REGISTRATIONS
+              value: {{ .Values.dashboard.allowRegistrations | quote }}
+            - name: NEXT_PUBLIC_HOSTED_MODE
+              value: "false"
+            {{- if .Values.dashboard.publicUrl }}
+            - name: NEXTAUTH_URL
+              value: {{ .Values.dashboard.publicUrl | quote }}
+            - name: NEXT_PUBLIC_APP_URL
+              value: {{ .Values.dashboard.publicUrl | quote }}
+            - name: NEXT_PUBLIC_BASE_URL
+              value: {{ .Values.dashboard.publicUrl | quote }}
+            {{- end }}
+            {{- if .Values.dashboard.publicApiUrl }}
+            - name: VEXA_PUBLIC_API_URL
+              value: {{ .Values.dashboard.publicApiUrl | quote }}
+            - name: NEXT_PUBLIC_VEXA_WS_URL
+              value: {{ .Values.dashboard.publicWsUrl | default (printf "%s/ws" (.Values.dashboard.publicApiUrl | replace "https://" "wss://" | replace "http://" "ws://")) | quote }}
+            {{- end }}
+            # The mail relay the sign-in link goes through. Host, user and password are all needed.
+            - name: SMTP_HOST
+              value: {{ .Values.dashboard.mail.smtpHost | default "" | toString | quote }}
+            - name: SMTP_PORT
+              value: {{ .Values.dashboard.mail.smtpPort | default "" | toString | quote }}
+            - name: SMTP_FROM
+              value: {{ .Values.dashboard.mail.from | default "" | quote }}
+            - name: SMTP_USER
+              value: {{ .Values.dashboard.mail.user | default "" | quote }}
+            - name: SMTP_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "vexa.adminTokenSecretName" . }}
+                  key: VEXA_MAIL_SMTP_PASSWORD
+                  optional: true
+            - name: SMTP_SECURE
+              value: {{ .Values.dashboard.mail.secure | default "" | toString | quote }}
+            {{- with .Values.dashboard.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          startupProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 5
+            failureThreshold: 40
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml .Values.dashboard.resources | nindent 12 }}
+      {{- with .Values.global.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with include "vexa.systemTolerations" $ }}
+      tolerations:
+        {{- . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.global.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with (include "vexa.topologySpreadConstraints" (list . .Values.dashboard "dashboard")) }}
+      {{- . | nindent 6 }}
+      {{- end }}
+{{- end }}

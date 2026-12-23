@@ -379,7 +379,7 @@ def _test_deployment_route(env: dict, model: str, creds_path: Optional[str],
 
 # The OpenAI-compatible transcriptions path every consumer agrees on. Appended only when the
 # configured URL does not already carry it — the one rule shared with the config.v1 probe
-# (deploy/contracts/config.v1/preflight.py:probe_url), the bot's client, and the dictation route.
+# (meetings/shared/contracts/config.v1/preflight.py:probe_url), the bot's client, and the dictation route.
 _STT_PATH = "/v1/audio/transcriptions"
 
 def _transcribe_probe(endpoint: str, token: str) -> tuple:

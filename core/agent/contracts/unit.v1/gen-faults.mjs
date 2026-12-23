@@ -3,9 +3,8 @@
  * Generate unit.v1's FAULT vocabulary — every `Fault.source` and, per source, every `kind` — for each
  * side that names one, FROM the schema.
  *
- * The worker, agent-api and the terminal cannot share a module, and a kind spelled on one side only
- * is a fault the other side renders as a raw identifier (or one an emitter sends that no contract
- * names). So no side spells them: each imports a file generated here, and `validate.mjs --check`
+ * The worker and agent-api cannot share a module, and a kind spelled on one side only is one an
+ * emitter sends that no contract names. So no side spells them: each imports a file generated here, and `validate.mjs --check`
  * (gate:schema) fails when a generated file no longer matches the schema. Precedent: signin.v1.
  *
  * Two Python targets carry the same text: `llm/` imports nothing from product code
@@ -25,7 +24,6 @@ const SCHEMA = join(HERE, "unit.schema.json");
 export const TARGETS = {
   "python-llm": join(ROOT, "core/agent/llm/fault_wire.py"),
   "python-shared": join(ROOT, "core/agent/shared/fault_wire.py"),
-  typescript: join(ROOT, "clients/terminal/src/surfaces/faultWire.ts"),
 };
 
 /** `model-provider` → `ModelProvider`; `spawn_refused` → `SPAWN_REFUSED`. */
@@ -62,8 +60,7 @@ export function render(schema = JSON.parse(readFileSync(SCHEMA, "utf8"))) {
     "The typed-fault vocabulary (unit.v1 ``Fault``): every ``source`` a fault may name — WHO failed — and, per",
     "source, every ``kind`` — HOW. One class per source holds its ``SOURCE``, one constant per kind and",
     "``KINDS``. Generated with the same text into core/agent/llm/fault_wire.py and",
-    "core/agent/shared/fault_wire.py (llm/ imports nothing from product code), and into the terminal's",
-    "clients/terminal/src/surfaces/faultWire.ts.",
+    "core/agent/shared/fault_wire.py (llm/ imports nothing from product code).",
     '"""',
     "from __future__ import annotations",
     "",
@@ -88,30 +85,7 @@ export function render(schema = JSON.parse(readFileSync(SCHEMA, "utf8"))) {
     "}",
     "",
   ].join("\n");
-  const ts = [
-    `/** ${HEADER.replaceAll("\n", "\n *  ")}`,
-    " *",
-    " *  The typed-fault vocabulary (unit.v1 `Fault`): every `source` a fault may name — WHO failed — and, per",
-    " *  source, every `kind` — HOW. Shared with the worker and agent-api through",
-    " *  core/agent/llm/fault_wire.py and core/agent/shared/fault_wire.py, generated from the same schema. */",
-    "",
-    `export const FAULT_SOURCES = [${sources.map(q).join(", ")}] as const;`,
-    "export type FaultSource = (typeof FAULT_SOURCES)[number];",
-    "",
-    "export const FAULT_KINDS = {",
-    ...sources.map((s) => `  ${/^[a-z]+$/.test(s) ? s : q(s)}: [${kinds[s].map(q).join(", ")}],`),
-    "} as const;",
-    "export type FaultKind = (typeof FAULT_KINDS)[FaultSource][number];",
-    "",
-    "export const isFaultSource = (x: unknown): x is FaultSource =>",
-    "  typeof x === \"string\" && (FAULT_SOURCES as readonly string[]).includes(x);",
-    "",
-    "/** Is `kind` in `source`'s vocabulary? A source this release does not know has none. */",
-    "export const isFaultKind = (source: string, kind: unknown): kind is FaultKind =>",
-    "  isFaultSource(source) && typeof kind === \"string\" && (FAULT_KINDS[source] as readonly string[]).includes(kind);",
-    "",
-  ].join("\n");
-  return { "python-llm": py, "python-shared": py, typescript: ts };
+  return { "python-llm": py, "python-shared": py };
 }
 
 /** The generated files that no longer match the schema (relative paths). */

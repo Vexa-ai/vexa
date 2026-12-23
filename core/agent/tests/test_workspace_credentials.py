@@ -9,7 +9,7 @@ The answer is that we do not take one, and these tests hold each half of that:
   * the REFUSAL — a credential smuggled into a chat-facing tool argument is rejected.
 
 The git verbs the one MCP serves take no token argument at all; the manifest refuses a
-credential-shaped one (`core/gateway/services/mcp/tests/test_rig_parity_ports.py`).
+credential-shaped one (`meetings/clients/mcp/tests/test_rig_parity_ports.py`).
 """
 from __future__ import annotations
 

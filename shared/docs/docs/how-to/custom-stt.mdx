@@ -1,0 +1,148 @@
+---
+title: "Use a custom STT endpoint"
+description: "Point Vexa at any OpenAI-compatible speech-to-text service, including self-hosted FunASR or SenseVoice gateways."
+---
+
+Vexa sends meeting audio to one OpenAI-compatible speech-to-text endpoint. The endpoint can be the
+bundled faster-whisper service, Vexa's hosted transcription service, or a self-hosted gateway that
+implements the same request shape.
+
+Use this path when you want a different ASR model without changing the bot, meeting-api, or live
+transcript pipeline. To transcribe after the meeting instead, see
+[Capture now, transcribe later](/how-to/deferred-transcription).
+
+**Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
+account and copy your key from [your account page](https://vexa.ai/account).
+Self-hosted: `make all` prints a key when the stack comes up.
+
+## Contract
+
+Vexa appends `/v1/audio/transcriptions` to `TRANSCRIPTION_SERVICE_URL` and sends each audio window as
+multipart form data. Every request also carries an `Idempotency-Key` header: a UUID, fresh for each audio
+window and re-sent unchanged when the bot retries that same window after a timeout, 429 or 5xx. Vexa's hosted
+transcription service requires it. Your backend may ignore it, or use it to recognise a retry instead of
+transcribing the window twice. The least your backend must answer is:
+
+```json
+{ "text": "transcribed speech" }
+```
+
+Segments, words, scores and the language are optional and make a better transcript. Every field a bot
+sends, every field it reads, what a missing one reads as, and what each error makes it do are in the
+[`transcription.v1`](https://github.com/Vexa-ai/vexa/tree/main/meetings/shared/contracts/transcription.v1)
+contract, with examples.
+
+## Configure Vexa
+
+Set these variables in `meetings/shared/deploy/compose/.env`:
+
+```bash
+TRANSCRIPTION_SERVICE_URL=http://<stt-host>:8000
+TRANSCRIPTION_SERVICE_TOKEN=<token-if-required>
+TRANSCRIPTION_MODEL=<model-id-your-backend-validates>
+```
+
+`TRANSCRIPTION_SERVICE_URL` is the base URL. Do not include `/v1/audio/transcriptions`; Vexa appends
+that path.
+
+If the backend ignores the `model` form part, leave `TRANSCRIPTION_MODEL` unset. If it validates model
+ids, set the exact served name.
+
+For JSON-only models such as Voxtral, Vexa first requests `verbose_json`, then falls back to `json`
+when the backend explicitly rejects the verbose format. The client remembers that choice for later
+audio windows, while Whisper-compatible backends retain segment and word metadata.
+
+```bash
+TRANSCRIPTION_MODEL=mistralai/Voxtral-Mini-4B-Realtime-2602
+```
+
+Use the exact model id returned by your gateway's `GET /v1/models`; deployments may expose a
+different Voxtral checkpoint or served name.
+
+The bundled faster-whisper service ignores the `model` form part and serves its own `MODEL_SIZE`
+(default `large-v3-turbo`, a faster and lighter version of `large-v3` that gives up some accuracy). If
+accuracy in your language matters more than speed, set `MODEL_SIZE=large-v3` in
+`meetings/transcription/deploy/.env` before you change engines; it needs more GPU memory.
+
+## Example: FunASR or SenseVoice
+
+<Note>
+**Client path validated upstream; complete meeting deployment still needs a witness.** The FunASR
+maintainers ran Vexa's own `TranscriptionClient` against the FunASR 1.3.26 OpenAI-compatible server
+with SenseVoice on CPU ([#928](https://github.com/Vexa-ai/vexa/pull/928)). Chinese, English,
+Cantonese, Japanese, Korean, and concatenated Chinese-English samples all produced non-empty
+transcripts, verbose segments, and duration metadata. **No Vexa maintainer has reproduced this** — a
+bot-in-meeting run and the `platform_settings` override path remain unwitnessed on either side, and
+are tracked in [#863](https://github.com/Vexa-ai/vexa/issues/863).
+</Note>
+
+This shows that such a gateway answers Vexa's requests, not how well it transcribes. Vexa does not
+benchmark third-party models: measure your own audio, in your languages, before you switch.
+
+Run or deploy a gateway that accepts:
+
+```bash
+curl -sS http://<stt-host>:8000/v1/audio/transcriptions \
+  -H "Authorization: Bearer <token-if-required>" \
+  -F file=@sample.wav \
+  -F model=sensevoice \
+  -F language=zh
+```
+
+Then point Vexa at the same host:
+
+```bash
+TRANSCRIPTION_SERVICE_URL=http://<stt-host>:8000
+TRANSCRIPTION_SERVICE_TOKEN=<token-if-required>
+TRANSCRIPTION_MODEL=sensevoice
+```
+
+The official `funasr-server --model sensevoice` exposes `sensevoice` as its served model id. A Hub
+checkpoint path such as `FunAudioLLM/SenseVoiceSmall` is not automatically an API model id; verify
+the names exposed by your gateway's `GET /v1/models` route. The official Fun-ASR-Nano server uses
+`fun-asr-nano`. Other gateways may expose different names.
+
+<Warning>
+FunASR 1.3.26 transcribes all five languages correctly, but when `language` is omitted it reports
+`language: "zh"` for every verbose response. Pin the meeting language when accurate metadata matters.
+The upstream fix is tracked in
+[modelscope/FunASR#3400](https://github.com/modelscope/FunASR/pull/3400).
+</Warning>
+
+<Note>
+Vexa treats the STT service as a network dependency. Put the ASR runtime on a GPU box if needed, and
+keep the main stack CPU-only.
+</Note>
+
+## Preflight before a meeting
+
+Test the endpoint from the Vexa host before sending a bot:
+
+```bash
+curl -sS "$TRANSCRIPTION_SERVICE_URL/v1/audio/transcriptions" \
+  -H "Authorization: Bearer $TRANSCRIPTION_SERVICE_TOKEN" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -F file=@sample.wav \
+  -F model="${TRANSCRIPTION_MODEL:-whisper-1}"
+```
+
+Accept the endpoint only if it returns HTTP 2xx and a non-empty `text` field. A 404 usually means the
+base URL already included `/v1` or `/v1/audio/transcriptions`. A 401 or 403 means the token is missing
+or wrong. A `model_not_found` response means `TRANSCRIPTION_MODEL` does not match the served model id.
+
+meeting-api makes this same request itself: at boot and on `GET /health?force=1` it sends a ~1s clip
+with the `model` from `TRANSCRIPTION_MODEL` (or `whisper-1` when unset). A 404 there — a wrong path or
+an unserved model — marks the `stt` row misconfigured and bot requests are refused until the value is
+fixed.
+
+## Keep provider errors attributable
+
+When adding or operating a custom STT backend:
+
+- Preserve the raw HTTP status in logs.
+- Keep provider error messages sanitized, but do not collapse every failure into "transcription failed".
+- Separate route errors, auth errors, model-id errors, and audio-format errors.
+- Keep long-audio chunking on the backend side if the model has a fixed window limit.
+
+That makes a bad URL, expired token, unsupported model id, or model-specific audio limit diagnosable
+without changing the meeting bot.

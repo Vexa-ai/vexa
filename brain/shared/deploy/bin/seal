@@ -1,0 +1,658 @@
+#!/usr/bin/env python3
+"""shared/deploy/bin/seal · the sealed contract of the brain core's API (shared/contracts/api.v1), in the form the contract gates seal contracts.
+
+  seal check              the gates, no database: contract-version, contract-conformance (both ways), words. Exit 1 on any red.
+  seal check-schema F     schema seal: the digest F (shared/deploy/bin/schemadigest on a fresh install) equals schema.seal.json. Refused when
+                          F or schema.seal.json is not of PostgreSQL PG_MAJOR (grants and catalogs differ between majors).
+  seal pg-major NUM       exit 1 with the refusal when a server's `SHOW server_version_num` is not of PostgreSQL PG_MAJOR.
+  seal write [--in KEY].. [--out DIR]
+                          (re)write the contract files from the served tables (server.ROUTES/ROOT/V1, W's WROUTES/WROOT, mcp.GENERIC,
+                          server.OPS/OP_FIELDS, doors.ACTS/ACT_FIELDS, server.AUTH, server.SEAL_PINS). What NOT-IN-CONTRACT.json lists
+                          stays out; anything else served goes in. --in KEY moves a listed row into the contract; --out writes elsewhere.
+  seal seal               rewrite contracts.seal.json from the files as they are now (the act a human reviews: its diff).
+  seal words              rewrite the frozen word counts in shared/deploy/seal/words.json (the same: the diff is the review).
+  seal diff REF           the contract's change since git REF, in plain words (what the reviewer reads).
+  seal self-test         the word counter on a throwaway tree (a new migration's compat_min header is structure, not prose).
+
+The seal (contracts.seal.json) pins, by sha256:
+  * each contract directory shared/contracts/<name>.vN, by the contract-hash rule (shared/checks/gates.mjs schemaHash): over its name-sorted top-level
+    *.schema.json and *.py files, each as name NUL bytes. A published .vN is frozen: BREAKING -> add .vN+1; BACK-COMPATIBLE -> `seal
+    write` + `seal seal` in a pull request the code owner approves.
+  * single files (not covered by that rule, so pinned on their own): the ledger of what is served but not in the contract
+    (NOT-IN-CONTRACT.json), the word baseline, schema.seal.json, and this checker with the schema digest.
+Runs with plain python3: when psycopg/cryptography are absent it stubs them (nothing here talks to a database).
+"""
+import hashlib, importlib.abc, importlib.machinery, inspect, json, os, re, subprocess, sys, types
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+CONTRACTS = "shared/contracts"
+EDGE_CONTRACTS = ("shared/contracts/brain-edge.v1", "shared/contracts/guard.v1")   # beside the core's in one folder, not the core's
+BROKER_CONTRACTS = ("shared/contracts/credential-broker.v1", "shared/contracts/held-connections.v1")   # the broker's: in its seal
+NOT_CORE = EDGE_CONTRACTS + BROKER_CONTRACTS   # every other contract of the folder is the core's, a new one included
+API = "shared/contracts/api.v1"
+SEAL = "contracts.seal.json"
+SCHEMA_SEAL = "schema.seal.json"
+PG_MAJOR = 17                 # the one PostgreSQL major the schema seal is recorded and checked on: production's, and the default
+PG_KEY = "postgres_major"     # image of shared/deploy/imagecheck.sh. schemadigest writes the server's major under PG_KEY; the seal file keeps it
+WORDS = "shared/deploy/seal/words.json"
+LEDGER = API + "/NOT-IN-CONTRACT.json"
+CORE_SEAL = "core.seal.json"
+BROKER_SEAL = "broker.seal.json"
+PINNED_FILES = (CORE_SEAL, BROKER_SEAL)   # the core's files are in the core seal's manifest (CORE_FILES); the broker's in the broker's
+BROKER = "broker"             # every file of the broker (and BROKER_CONTRACTS): sha256 per file in broker.seal.json
+# The core is CLOSED: every byte of these files is pinned in core.seal.json (sha256 per file), and core.seal.json is pinned in
+# contracts.seal.json. A changed, added or removed file in this set is red, by name, before any other gate runs.
+# (directory, which files: "all", or "code" = all but *_test.py; a path that is a file is taken whole)
+CORE_FILES = (("core/api", "code"), ("core/sql", "all"), ("core/bootstrap.sql", "all"), ("core/install.sh", "all"),
+              ("core/build-schema.sh", "all"), ("shared/contracts", "all"), ("shared/deploy/migrations", "all"), ("shared/deploy/sql", "all"),
+              ("shared/deploy/SCHEMA_SEQ", "all"), ("shared/deploy/SCHEMA_SQL", "all"), ("shared/deploy/signin", "all"), ("shared/deploy/stepup", "all"), ("shared/deploy/bin", "all"), ("shared/deploy/Dockerfile", "all"), ("shared/deploy/pyproject.toml", "all"), ("shared/deploy/uv.lock", "all"),
+              ("shared/deploy/imagecheck.sh", "all"), ("shared/deploy/seal", "all"), ("shared/checks", "all"), ("schema.seal.json", "all"))
+FILES = ("routes.schema.json", "mcp.schema.json", "writes.schema.json")
+
+
+def P(*a): return os.path.join(ROOT, *a)
+def core_dirs(dp, dn): return sorted(d for d in dn if d != "__pycache__" and os.path.relpath(os.path.join(dp, d), ROOT) not in NOT_CORE)
+def rd(rel):
+    with open(P(rel), "rb") as f: return f.read()
+def jload(rel): return json.loads(rd(rel))
+def jdump(obj): return json.dumps(obj, indent=1, sort_keys=True, ensure_ascii=False) + "\n"
+def wr(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f: f.write(text)
+def sha(b): return hashlib.sha256(b if isinstance(b, bytes) else b.encode()).hexdigest()
+
+
+# ---- the served tables --------------------------------------------------------------------------------------------------
+class _Stub(importlib.abc.MetaPathFinder, importlib.abc.Loader):
+    """psycopg, psycopg_pool, cryptography: empty modules when not installed (the tables need none of them)"""
+    ROOTS = ("psycopg", "psycopg_pool", "cryptography")
+    def find_spec(self, name, path, target=None):
+        if name.split(".")[0] not in self.ROOTS: return None
+        if importlib.machinery.PathFinder.find_spec(name.split(".")[0]) is not None: return None
+        return importlib.machinery.ModuleSpec(name, self, is_package=True)
+    def create_module(self, spec):
+        m = types.ModuleType(spec.name); m.__path__ = []
+        m.__getattr__ = lambda a: type(a, (Exception,), {})
+        return m
+    def exec_module(self, m): pass
+
+
+def tables():
+    sys.meta_path.append(_Stub())
+    sys.path.insert(0, P("core", "api"))
+    os.environ.setdefault("BRAIN_OPERATOR", "00000000-0000-0000-0000-000000000000")
+    import server, mcp, doors, testsigner, obs, signin, mcpauth, connections, confirm, own_keys
+    import signin_config, signin_session, signin_callback, signin_redeem, signin_pair, connections_doors, connections_hooks, connections_press, connections_setup, provider   # the modules split out of signin and connections hold pinned helpers
+    return server, {"server": server, "mcp": mcp, "doors": doors, "testsigner": testsigner, "obs": obs, "signin": signin, "mcpauth": mcpauth, "connections": connections, "confirm": confirm, "own_keys": own_keys,
+            "signin_config": signin_config, "signin_session": signin_session, "signin_callback": signin_callback, "signin_redeem": signin_redeem, "signin_pair": signin_pair, "connections_doors": connections_doors, "connections_hooks": connections_hooks, "connections_press": connections_press, "connections_setup": connections_setup, "provider": provider}
+
+
+def pin(server, mods, name):
+    if "." in name:
+        a, b = name.split(".", 1)
+        o = getattr(getattr(server, a), b) if a in ("H", "W", "C") else getattr(mods[a], b)
+    else: o = getattr(server, name)
+    src = inspect.getsource(o) if callable(o) else repr(o)
+    return sha(src)[:16]
+
+
+def served():
+    """every door the code serves, keyed: {key: item}"""
+    S, mods = tables(); out = {}
+    for origin, rows, last in (("main", S.ROUTES, S.ROOT), ("second", S.WROUTES, S.WROOT), ("confirm", S.CROUTES, S.CROOT)):
+        for r in tuple(rows) + (last,):
+            cls = {"main": "H", "second": "W", "confirm": "C"}[origin]
+            key = "http %s %s %s" % (origin, r.match, " ".join(r.paths))
+            item = {"face": "http", "origin": origin, "match": r.match, "methods": sorted(r.methods), "paths": list(r.paths),
+                    "pins": {n: pin(S, mods, n) for n in ((cls + "." + r.run,) + tuple(r.code))}}
+            if key in out: raise SystemExit("seal: two rows share the key %s" % key)
+            out[key] = item
+    for d in S.V1:
+        key = "http v1 " + ", ".join(d.doors)
+        for x in d.doors:
+            meth, path = x.split(" ", 1); n = len([y for y in path.split("/") if y]) - 1
+            if meth not in d.methods or (d.arity is not None and n not in d.arity):
+                raise SystemExit("seal: row %s lists %s, which its methods/arity do not serve" % (d.name, x))
+        out[key] = {"face": "http", "origin": "main", "call": d.call, "methods": sorted(d.methods), "arity": list(d.arity) if d.arity else None,
+                    "auth": d.auth, "doors": list(d.doors), "query": list(d.query), "body": list(d.body), "out": list(d.out),
+                    "status": list(d.status), "pins": {n: pin(S, mods, n) for n in ("H." + d.run,)}}
+    for name, t in mods["mcp"].GENERIC.items():   # as tools/list lists it (C3a): its own inputs plus the request_id and dry_run
+        out["mcp " + name] = {"face": "mcp", "name": name, "input": dict(t[1], **mods["mcp"].write_args(name)),   # write_args gives it
+                              "required": sorted(t[2])}
+    for name in S.OPS: out["op " + name] = {"face": "op", "name": name, "fields": list(S.OP_FIELDS[name])}
+    for name in mods["doors"].ACTS: out["act " + name] = {"face": "act", "name": name, "fields": list(mods["doors"].ACT_FIELDS[name])}
+    for name, text in S.AUTH: out["auth " + name] = {"face": "auth", "name": name, "form": text}
+    out["pins dispatch"] = {"face": "pins", "pins": {n: pin(S, mods, n) for n in S.SEAL_PINS}}
+    return out
+
+
+# ---- the contract files ---------------------------------------------------------------------------------------------------
+def openapi(rows):
+    """an OpenAPI 3.1 view of the contract's HTTP rows; x-rows holds them exactly (the conformance gate reads x-rows)"""
+    paths = {}
+    for key, it in sorted(rows.items()):
+        if "doors" in it:
+            for x in it["doors"]:
+                meth, path = x.split(" ", 1)
+                op = {"operationId": "%s %s" % (meth, path), "x-auth": it["auth"],
+                      "parameters": [{"name": q.rstrip("?"), "in": "query", "required": not q.endswith("?"), "schema": {}} for q in it["query"]]
+                                    + [{"name": v, "in": "path", "required": True, "schema": {"type": "string"}} for v in re.findall(r"\{(\w+)\}", path)],
+                      "responses": {str(st): {"description": "success",
+                                              "content": {"application/json": {"schema": {"type": "object",
+                                                  "properties": {o.rstrip("?"): {} for o in it["out"]},
+                                                  "required": [o for o in it["out"] if not o.endswith("?")]}}}} for st in it["status"]}}
+                if it["body"]:
+                    op["requestBody"] = {"required": True, "content": {"application/json": {"schema": {"type": "object",
+                        "properties": {b.rstrip("?"): {} for b in it["body"]}, "required": [b for b in it["body"] if not b.endswith("?")]}}}}
+                paths.setdefault(path, {})[meth.lower()] = op
+        else:
+            for p in it["paths"]:
+                path = p if it["match"] == "exact" else p.rstrip("/") + "/{rest}"
+                for meth in it["methods"]:
+                    paths.setdefault(path, {})[meth.lower()] = {"operationId": "%s %s" % (meth, path), "x-match": it["match"],
+                                                                "responses": {"default": {"description": "see README"}}}
+    return {"openapi": "3.1.0", "info": {"title": "brain core API", "version": "v1"}, "paths": paths,
+            "x-rows": rows, "components": {"schemas": {"Error": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}}}}
+
+
+def files_for(items):
+    """the three contract files from the contract's items"""
+    http = {k: v for k, v in items.items() if v["face"] == "http"}
+    mcp = {v["name"]: {"inputSchema": {"type": "object", "properties": v["input"], "required": v["required"]}} for v in items.values() if v["face"] == "mcp"}
+    w = {"ops": {v["name"]: v["fields"] for v in items.values() if v["face"] == "op"},
+         "acts": {v["name"]: v["fields"] for v in items.values() if v["face"] == "act"},
+         "auth": {v["name"]: v["form"] for v in items.values() if v["face"] == "auth"},
+         "pins": next((v["pins"] for v in items.values() if v["face"] == "pins"), {})}
+    return {"routes.schema.json": jdump(openapi(http)),
+            "mcp.schema.json": jdump({"$schema": "https://json-schema.org/draft/2020-12/schema", "title": "brain core MCP tools", "tools": mcp}),
+            "writes.schema.json": jdump(dict({"$schema": "https://json-schema.org/draft/2020-12/schema", "title": "brain core writes, acts, callers, pins"}, **w))}
+
+
+def items_from_files(d=API):
+    """the contract's items, read back from its files"""
+    out = {}
+    r = jload(d + "/routes.schema.json"); out.update(r["x-rows"])
+    for n, t in jload(d + "/mcp.schema.json")["tools"].items():
+        out["mcp " + n] = {"face": "mcp", "name": n, "input": t["inputSchema"]["properties"], "required": t["inputSchema"]["required"]}
+    w = jload(d + "/writes.schema.json")
+    for n, f in w["ops"].items(): out["op " + n] = {"face": "op", "name": n, "fields": f}
+    for n, f in w["acts"].items(): out["act " + n] = {"face": "act", "name": n, "fields": f}
+    for n, f in w["auth"].items(): out["auth " + n] = {"face": "auth", "name": n, "form": f}
+    out["pins dispatch"] = {"face": "pins", "pins": w["pins"]}
+    return out
+
+
+def ledger(): return jload(LEDGER) if os.path.exists(P(LEDGER)) else {"entries": []}
+
+
+# ---- plain words --------------------------------------------------------------------------------------------------------
+def say_item(k, it):
+    if it["face"] == "http" and "doors" in it: return "door %s (needs a caller: %s)" % (" and ".join(it["doors"]), it["auth"])
+    if it["face"] == "http": return "path %s %s on the %s origin (methods %s)" % (it["match"], " ".join(it["paths"]), it["origin"], ",".join(it["methods"]))
+    if it["face"] == "mcp": return "MCP tool %s (inputs %s)" % (it["name"], ", ".join(sorted(it["input"])) or "none")
+    if it["face"] == "op": return "write op %s (fields %s)" % (it["name"], ", ".join(it["fields"]))
+    if it["face"] == "act": return "signed act %s (fields %s)" % (it["name"], ", ".join(it["fields"]))
+    if it["face"] == "auth": return "way to call: %s" % it["name"]
+    return k
+
+
+def say_change(k, a, b):
+    lines = []
+    for f in sorted(set(a) | set(b)):
+        if a.get(f) == b.get(f): continue
+        x, y = a.get(f), b.get(f)
+        if isinstance(x, dict) and isinstance(y, dict):
+            for g in sorted(set(x) | set(y)):
+                if x.get(g) != y.get(g):
+                    lines.append("%s %s: %s -> %s" % (f, g, json.dumps(x.get(g)) if g in x else "absent", json.dumps(y.get(g)) if g in y else "absent"))
+        elif isinstance(x, list) and isinstance(y, list):
+            add, rem = [v for v in y if v not in x], [v for v in x if v not in y]
+            lines.append("%s:%s%s" % (f, (" adds " + ", ".join(map(str, add))) if add else "", (" removes " + ", ".join(map(str, rem))) if rem else "") if add or rem else "%s: reordered" % f)
+        else: lines.append("%s: %s -> %s" % (f, json.dumps(x), json.dumps(y)))
+    return ["CHANGES %s: %s" % (say_item(k, b), l) for l in lines]
+
+
+def diff_items(old, new):
+    out = ["ADDS %s" % say_item(k, new[k]) for k in sorted(set(new) - set(old))]
+    out += ["REMOVES %s" % say_item(k, old[k]) for k in sorted(set(old) - set(new))]
+    for k in sorted(set(old) & set(new)):
+        if old[k] != new[k]: out += say_change(k, old[k], new[k])
+    return out
+
+
+# ---- gates --------------------------------------------------------------------------------------------------------------
+def contract_dirs():
+    base = P(CONTRACTS)
+    if not os.path.isdir(base): return []
+    return sorted(CONTRACTS + "/" + d for d in os.listdir(base) if re.fullmatch(r"[^/]+\.v\d+", d) and CONTRACTS + "/" + d not in NOT_CORE
+                  and any(f.endswith(".schema.json") for f in os.listdir(os.path.join(base, d))))
+
+
+def dir_hash(rel):
+    """the contract-hash rule: sha256 over the name-sorted top-level *.schema.json and *.py, each as name NUL bytes"""
+    h = hashlib.sha256()
+    for f in sorted(x for x in os.listdir(P(rel)) if x.endswith(".schema.json") or x.endswith(".py")):
+        h.update((f + "\0").encode()); h.update(rd(rel + "/" + f))
+    return h.hexdigest()
+
+
+def core_manifest():
+    """{path: sha256} of every file the core seal covers (sorted)"""
+    out = {}
+    for rel, which in CORE_FILES:
+        if os.path.isfile(P(rel)): out[rel] = sha(rd(rel)); continue
+        for dp, dn, fn in os.walk(P(rel)):
+            dn[:] = core_dirs(dp, dn)
+            for f in sorted(fn):
+                if f.endswith(".pyc") or (which == "code" and f.endswith("_test.py")): continue
+                r = os.path.relpath(os.path.join(dp, f), ROOT); out[r] = sha(rd(r))
+    return dict(sorted(out.items()))
+
+
+def gate_core_bytes(image=False):
+    """every byte of the core equals core.seal.json; in the image, files the image does not carry are skipped by name only when
+    they are outside it by design (IMAGE_ABSENT)"""
+    if not os.path.exists(P(CORE_SEAL)): return ["core.seal.json is missing"]
+    old, now = jload(CORE_SEAL)["files"], core_manifest()
+    bad = ["CHANGED  %s (the core is closed: re-seal in a pull request the code owner approves)" % f for f in sorted(set(old) & set(now)) if old[f] != now[f]]
+    bad += ["ADDED    %s (a new file in the core)" % f for f in sorted(set(now) - set(old))]
+    bad += ["REMOVED  %s" % f for f in sorted(set(old) - set(now)) if not (image and os.environ.get("SEAL_IN_IMAGE") and f in IMAGE_ABSENT)]
+    if not bad: print("  ok core-bytes: %d file(s) of the core match core.seal.json byte for byte" % len(old))
+    return bad
+
+
+IMAGE_ABSENT = ()   # the image carries every file of the core seal (shared/deploy/Dockerfile copies them)
+
+
+def broker_manifest():
+    """{path: sha256} of every file of the broker's folder and of its contracts (sorted); caches and compiled files are not files of the broker"""
+    out = {}
+    for top in (BROKER,) + BROKER_CONTRACTS:
+        for dp, dn, fn in os.walk(P(top)):
+            dn[:] = sorted(d for d in dn if d not in ("__pycache__", ".pytest_cache", ".venv"))
+            for f in sorted(fn):
+                if f.endswith(".pyc"): continue
+                r = os.path.relpath(os.path.join(dp, f), ROOT); out[r] = sha(rd(r))
+    return dict(sorted(out.items()))
+
+
+def gate_broker_bytes():
+    """every byte of the broker equals broker.seal.json. The brain-api image carries the seal file but not the broker's folder
+    (shared/deploy/Dockerfile runs the check with SEAL_IN_IMAGE=1): there, and only there, this gate is skipped by name"""
+    if os.environ.get("SEAL_IN_IMAGE") and not os.path.isdir(P(BROKER)):
+        print("  ok broker-bytes: skipped in the brain-api image (no broker folder; broker.seal.json itself is pinned)"); return []
+    if not os.path.exists(P(BROKER_SEAL)): return ["broker.seal.json is missing"]
+    old, now = jload(BROKER_SEAL)["files"], broker_manifest()
+    bad = ["CHANGED  %s (the broker is sealed: re-seal in a pull request the code owner approves)" % f for f in sorted(set(old) & set(now)) if old[f] != now[f]]
+    bad += ["ADDED    %s (a new file in the broker)" % f for f in sorted(set(now) - set(old))]
+    bad += ["REMOVED  %s" % f for f in sorted(set(old) - set(now))]
+    if not bad: print("  ok broker-bytes: %d file(s) of the broker match broker.seal.json byte for byte" % len(old))
+    return bad
+
+
+def seal_now():
+    s = {d: dir_hash(d) for d in contract_dirs()}
+    for f in PINNED_FILES:
+        if os.path.exists(P(f)): s[f] = sha(rd(f))
+    return s
+
+
+def gate_contract_version():
+    if not os.path.exists(P(SEAL)): return ["contracts.seal.json is missing (seal seal, in a reviewed pull request)"]
+    old, now, bad = jload(SEAL), seal_now(), []
+    for k in sorted(now):
+        if k not in old: bad.append("%s is not sealed (a new contract or pinned file: seal seal, reviewed)" % k)
+        elif old[k] != now[k] and k in PINNED_FILES:
+            bad.append("pinned %s changed: its change rides a re-seal (seal seal) in a pull request the code owner approves" % k)
+        elif old[k] != now[k]:
+            bad.append("sealed %s changed: a published .vN is frozen. BREAKING -> add the next version; BACK-COMPATIBLE -> seal write + "
+                       "seal seal in a pull request the code owner approves" % k)
+    for k in sorted(set(old) - set(now)):
+        bad.append("sealed %s no longer exists: a pin with nothing behind it freezes nothing (restore it, or remove the pin, reviewed)" % k)
+    if not bad: print("  ok contract-version: %d sealed item(s) unchanged; seal root %s" % (len(old), sha(rd(SEAL))[:16]))
+    return bad
+
+
+def gate_conformance():
+    bad, srv = [], served()
+    try: con = items_from_files()
+    except (OSError, ValueError, KeyError) as e: return ["the contract files cannot be read: %s" % e]
+    led = ledger(); out = {e["key"]: e["item"] for e in led["entries"]}
+    for e in led["entries"]:
+        if not (e.get("why") or "").strip() or not (e.get("goes_to") or "").strip(): bad.append("NOT-IN-CONTRACT %s carries no why or goes_to" % e["key"])
+    both = set(con) & set(out)
+    if both: bad += ["%s is both in the contract and in NOT-IN-CONTRACT" % k for k in sorted(both)]
+    declared = dict(out, **con)
+    for line in diff_items(declared, srv):
+        bad.append(line.replace("ADDS ", "SERVED BUT NOT DECLARED: ", 1).replace("REMOVES ", "DECLARED BUT NOT SERVED: ", 1))
+    want = files_for(con)
+    for f, text in want.items():
+        if not os.path.exists(P(API, f)) or rd(API + "/" + f).decode() != text:
+            bad.append("%s/%s is not what its rows make (run seal write)" % (API, f))
+    bad += goldens(con)
+    if not bad:
+        print("  ok contract-conformance: %d served item(s) = %d in the contract + %d in NOT-IN-CONTRACT, both ways; goldens fit"
+              % (len(srv), len(con), len(out)))
+    return bad
+
+
+def goldens(con):
+    gd, bad, n = P(API, "golden"), [], 0
+    if not os.path.isdir(gd): return []
+    rows = {x: v for v in con.values() if "doors" in v for x in v["doors"]}
+    for f in sorted(os.listdir(gd)):
+        if not f.endswith(".json"): continue
+        g = json.load(open(os.path.join(gd, f))); n += 1
+        if g.get("face") in ("mcp", "mcp-protocol"): continue   # MCP answers are the REST doors' answers inside JSON-RPC (checked there)
+        r = rows.get(g["door"])
+        if not r: bad.append("golden %s: %s is not a door of the contract" % (f, g["door"])); continue
+        st, resp = g["status"], g.get("response")
+        if 200 <= st < 300 and isinstance(resp, dict):
+            if st not in r["status"]: bad.append("golden %s: status %s is not %s" % (f, st, r["status"]))
+            names = {o.rstrip("?") for o in r["out"]}; need = {o for o in r["out"] if not o.endswith("?")}
+            if "<bytes>" in names: continue
+            if set(resp) - names: bad.append("golden %s: answers %s, not in the contract's out" % (f, sorted(set(resp) - names)))
+            if need - set(resp): bad.append("golden %s: lacks %s" % (f, sorted(need - set(resp))))
+        elif st >= 400 and isinstance(resp, dict) and "error" not in resp: bad.append("golden %s: a refusal without error" % f)
+    return bad
+
+
+def tokens(text):
+    text = re.sub(r"%2[Ff]", "/", text)                 # an encoded slash separates words, as a slash does (%2Fpanel is "panel")
+    for run in re.findall(r"[A-Za-z]+", text):
+        for t in re.findall(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])", run): yield t.lower()
+
+
+def derived_words(cfg):
+    """the words the packages declare (core j incident): each Type's name, its
+    field names and the key prefixes its text names (`<prefix>:<`), as tokens of 3+ letters, from cfg derive.types (globs of
+    packages/*/types/*.json; ${PKG_SEED} and other env names expand, and a glob whose name is unset is skipped), less the core's own words (derive.core: what the core's contracts and tables named at core i, frozen
+    here and changed only in a reviewed seal), plus derive.always (a package's words checked even before its Types are in this tree)"""
+    import glob
+    d = cfg.get("derive") or {}
+    out = set()
+    for g in d.get("types", []):
+        g = os.path.expandvars(g)                       # ${PKG_SEED}/...: the caller names where the seed is; unset, no glob
+        if "$" in g: continue
+        for f in sorted(glob.glob(P(g))):
+            if f.endswith(".seed.json"): continue
+            try: t = json.load(open(f, encoding="utf-8")); raw = open(f, encoding="utf-8").read()
+            except (ValueError, OSError): continue
+            if not isinstance(t, dict) or t.get("kind") != "Type": continue
+            names = [str(t.get("name") or "")] + list((t.get("fields") or {}).keys()) + re.findall(r"\b([a-z][a-z0-9_-]{2,}):<", raw)
+            for n in names: out |= {x for x in tokens(n) if len(x) >= 3}
+    return sorted((out - set(d.get("core", []))) | set(d.get("always", [])))
+
+
+def all_words(cfg):
+    """the hand-kept words and the derived ones as frozen in the file (derive.words, written by `seal words`), so the check counts
+    the same list where packages/ is absent (the image); gate_words fails when the packages here declare a word the frozen list lacks"""
+    return sorted((set(cfg["words"]) | set((cfg.get("derive") or {}).get("words", []))) - set(cfg.get("not_product") or []))   # rev 4: the platform name
+
+
+COMPAT_MIN = re.compile(r"^--\s*compat_min:\s*\d+\s*$", re.M)
+HEADER_FROZEN_UPTO = 70       # shared/deploy/migrations/1..70.sql were frozen in words.json with their compat_min header's "min" counted;
+                              # they stay counted as before. Only a migration numbered above this has its header exempt.
+
+
+def without_header(rel, text):
+    """the `-- compat_min: <n>` header of a migration numbered above HEADER_FROZEN_UPTO is structure, not prose: its "min" is not
+    counted. Only a line that is exactly that header, only in shared/deploy/migrations/<N>.sql with N > HEADER_FROZEN_UPTO; files up to it
+    (frozen with the header counted) and every other line are counted exactly as before"""
+    m = re.fullmatch(r"shared/deploy/migrations/(\d+)\.sql", rel)
+    if m and int(m.group(1)) > HEADER_FROZEN_UPTO: return COMPAT_MIN.sub("", text)
+    return text
+
+
+def word_counts(cfg):
+    hand = set(cfg["words"])                            # brands and product nouns: also inside a longer token, from 5 letters on
+    cfg = dict(cfg, words=all_words(cfg))
+    forms = {w: set(cfg["forms"].get(w, [])) | {w, w + "s", w + "es", w + "ed", w + "ing"} for w in cfg["words"]}
+    counts = {}; exact = set(cfg.get("exact") or [])     # words matched as a whole token only ("support" inside an OAuth key is not the product)
+    whole = cfg.get("forms_whole") or {}                # more whole-token forms of a derived word; each contains its word
+    for w in cfg["words"]:
+        if w not in hand: forms[w] |= set(whole.get(w, [])) | ({w + "d"} if w.endswith("e") and len(w) >= 5 and w not in exact else set())
+    sk = cfg.get("sql_keywords") or {}                  # SQL's own words in SQL files are not the product's (PRIMARY KEY, JOIN, ...)
+    sqlrx = re.compile(r"(?<![A-Za-z_])(?:%s)(?![A-Za-z_])" % "|".join(re.escape(p).replace(r"\ ", r"\s+") for p in sorted(sk.get("phrases", []), key=len, reverse=True))) if sk.get("phrases") else None
+    for scope in cfg["scope"]:
+        if not os.path.exists(P(scope)): continue     # an absent scope counts nothing here; gate_words decides if absence is allowed
+        walk = [(os.path.dirname(P(scope)), [], [os.path.basename(P(scope))])] if os.path.isfile(P(scope)) else os.walk(P(scope))   # a single file in scope
+        for dp, dn, fn in walk:
+            dn[:] = core_dirs(dp, dn)
+            for f in sorted(fn):
+                path = os.path.join(dp, f); rel = os.path.relpath(path, ROOT)
+                try: text = open(path, encoding="utf-8").read()
+                except (UnicodeDecodeError, OSError): continue
+                text = without_header(rel, text)
+                if sqlrx and rel.endswith(".sql") and any(rel.startswith(p) for p in sk.get("in", [])): text = sqlrx.sub(" ", text)
+                c = {}
+                skip = set(next((v for k, v in (cfg.get("scope_except") or {}).items() if rel == k or rel.startswith(k.rstrip("/") + "/")), []))   # a scope's own words
+                for t in tokens(text):
+                    for w in cfg["words"]:
+                        if w in skip: continue
+                        if t in forms[w] or (w in hand and len(w) >= 5 and w not in exact and w in t): c[w] = c.get(w, 0) + 1
+                if c: counts[rel] = dict(sorted(c.items()))
+    return dict(sorted(counts.items()))
+
+
+def self_test():
+    """word_counts on a throwaway tree: the compat_min header of a migration above HEADER_FROZEN_UPTO adds no "min"; "min" on any
+    other line of it still counts (and fails against no baseline); a migration up to it counts its header as before"""
+    import tempfile
+    global ROOT
+    old_root, cfg = ROOT, {"words": ["min"], "forms": {}, "scope": ["shared/deploy/migrations"], "baseline": {}}
+    with tempfile.TemporaryDirectory() as t:
+        os.makedirs(os.path.join(t, "shared", "deploy", "migrations"))
+        n, m = HEADER_FROZEN_UPTO, HEADER_FROZEN_UPTO + 1
+        for f, body in (("%d.sql" % n, "-- compat_min: 1\nSELECT 1;\n"), ("%d.sql" % m, "-- compat_min: 3\nSELECT 1;\n"),
+                        ("%d.sql" % (m + 1), "--  compat_min:  7 \n-- the min of the rows\nSELECT 1;\n"),
+                        ("%d.sql" % (m + 2), "-- compat_min: 3 (was 2)\n")):
+            open(os.path.join(t, "shared", "deploy", "migrations", f), "w").write(body)
+        ROOT = t
+        try: c = word_counts(cfg)
+        finally: ROOT = old_root
+    at = lambda k: c.get("shared/deploy/migrations/%d.sql" % k)
+    cases = [("%d.sql (frozen with it) counts its header as before" % n, at(n) == {"min": 1}),
+             ("%d.sql with only the header counts nothing (passes)" % m, at(m) is None),
+             ("«min» elsewhere in %d.sql still counts (fails against 0)" % (m + 1), at(m + 1) == {"min": 1}),
+             ("a line that is not exactly the header is prose (%d.sql)" % (m + 2), at(m + 2) == {"min": 1})]
+    for name, ok in cases: print("  %s %s" % ("ok  " if ok else "FAIL", name))
+    print("seal self-test: " + ("PASS" if all(ok for _, ok in cases) else "FAIL")); return all(ok for _, ok in cases)
+
+
+def gate_words():
+    cfg = jload(WORDS); now, base, bad = word_counts(cfg), cfg["baseline"], []
+    absent = [sc for sc in cfg["scope"] if not os.path.exists(P(sc))]
+    if absent and not os.environ.get("SEAL_IN_IMAGE"):
+        bad.append("words: scope path(s) missing outside the image: %s" % ", ".join(absent))
+    elif absent:                                 # the image carries core only (shared/deploy/Dockerfile): those scopes are checked where they exist
+        base = {f: v for f, v in base.items() if not any(f == sc or f.startswith(sc.rstrip("/") + "/") for sc in absent)}
+    lacks = sorted(set(derived_words(cfg)) - set(all_words(cfg)) - set(cfg.get("not_product") or []))
+    if lacks: bad.append("the packages declare word(s) the frozen list lacks: %s (seal words + seal seal, reviewed)" % ", ".join(lacks[:20]))
+    for f in sorted(set(now) | set(base)):
+        a, b = base.get(f, {}), now.get(f, {})
+        for w in sorted(set(a) | set(b)):
+            if b.get(w, 0) > a.get(w, 0): bad.append("NEW product word «%s» in %s: %d, frozen at %d (the core has no vocabulary)" % (w, f, b.get(w, 0), a.get(w, 0)))
+            elif b.get(w, 0) < a.get(w, 0): bad.append("«%s» in %s fell to %d from %d: lower the frozen count with it (seal words + seal seal, reviewed)" % (w, f, b.get(w, 0), a.get(w, 0)))
+    if not bad: print("  ok words: %d occurrence(s) of %d product word(s) in %d file(s), as frozen; none new"
+                      % (sum(sum(v.values()) for v in now.values()), len(all_words(cfg)), len(now)))
+    return bad
+
+
+def gate_clean():
+    """the clean core: in the core's code (core/api without tests, core/sql) and its
+    contracts (without goldens), ZERO occurrences of the product words in words.json clean.words, frozen at none, never a baseline;
+    a string an outside service's interface fixes is allowed only exactly, as clean.interfaces names it with its reason, and a file
+    clean.outside names (vendored byte for byte, or a frozen published contract) is not the core's words. And every environment name
+    the core's code reads is on clean.env (start-up wiring: where the database, keys and ports are); behaviour lives in data."""
+    cfg = jload(WORDS).get("clean") or {}
+    words, iface, outside, env = cfg.get("words", []), cfg.get("interfaces", []), set(cfg.get("outside", [])), set(cfg.get("env", []))
+    beh = set(cfg.get("env_behaviour", []))
+    if not words or not env: return ["words.json has no clean.words or clean.env: the clean gate cannot run"]
+    rx = re.compile(r"(?i)(%s)" % "|".join(re.escape(w) for w in words))
+    bad, files = [], []
+    for scope, keep in (("core/api", lambda f: f.endswith(".py") and not f.endswith("_test.py") or f.endswith(".sh")),
+                        ("core/sql", lambda f: f.endswith(".sql")), ("shared/contracts", lambda f: "golden" not in f)):
+        for dp, dn, fn in os.walk(P(scope)):
+            dn[:] = [d for d in core_dirs(dp, dn) if d != "golden"]
+            files += [os.path.relpath(os.path.join(dp, f), ROOT) for f in sorted(fn) if keep(f)]
+    envs = set()
+    for rel in files:
+        if rel in outside or any(rel.startswith(o.rstrip("/") + "/") for o in outside if o.endswith("/")): continue
+        text = rd(rel)
+        text = text.decode("utf-8", "replace") if isinstance(text, bytes) else text
+        for it in iface: text = text.replace(it["text"], "")
+        for i, line in enumerate(text.splitlines(), 1):
+            m = rx.search(line)
+            if m: bad.append("product word «%s» in %s:%d (the core names no product)" % (m.group(1), rel, i))
+        if rel.startswith("core/api/") and rel.endswith(".py"):
+            envs |= set(re.findall(r"""(?:environ\.get|environ\[|getenv|\bE)\(?\s*["']([A-Z][A-Z0-9_]+)["']""", text))
+            envs |= set(re.findall(r"""environ\[["']([A-Z][A-Z0-9_]+)["']\]""", text))
+            envs |= set(re.findall(r"""\bnum\(\s*["']([A-Z][A-Z0-9_]+)["']""", text))
+    for n in sorted(beh - envs): bad.append("clean.env_behaviour names %s, which the core no longer reads: take it off the list" % n)
+    for n in sorted(envs - env - beh): bad.append("the core reads environment name %s, not on clean.env (behaviour belongs in data)" % n)
+    if not bad: print("  ok clean: no product word in %d core file(s); %d environment name(s): %d start-up wiring, %d behaviour frozen to move into data" % (len(files), len(envs), len(envs & env), len(envs & beh)))
+    return bad
+
+
+def pg_refusal(major, what):
+    """None when `major` is the pinned PostgreSQL major, else the refusal in plain words"""
+    if major == PG_MAJOR: return None
+    return ("refused: %s %s. The schema seal is recorded and checked on PostgreSQL %d only (PG_MAJOR in shared/deploy/bin/seal), because "
+            "grants and catalogs differ between majors. Run it on postgres:%d; a move to another major changes PG_MAJOR and re-records "
+            "schema.seal.json in a reviewed pull request"
+            % (what, "names no PostgreSQL major (made by an older schemadigest)" if major is None else "is of PostgreSQL %s" % major,
+               PG_MAJOR, PG_MAJOR))
+
+
+def record_schema(digest_path, out=None):
+    """the recorder: freeze a digest as schema.seal.json; refused (nothing written) unless it was made on PostgreSQL PG_MAJOR"""
+    d = json.load(open(digest_path))
+    r = pg_refusal(d.get(PG_KEY), "the digest")
+    if r: return r
+    wr(out or P(SCHEMA_SEAL), jdump(d))
+
+
+def gate_schema(digest_path, old=None):
+    if old is None:
+        if not os.path.exists(P(SCHEMA_SEAL)): return ["schema.seal.json is missing"]
+        old = jload(SCHEMA_SEAL)
+    old, new = dict(old), json.load(open(digest_path))
+    for d, what in ((new, "the digest of this database"), (old, "schema.seal.json")):   # before any comparison
+        r = pg_refusal(d.pop(PG_KEY, None), what)
+        if r: return [r]
+    one = {"policies": "policy", "indexes": "index", "default_acl": "default privilege"}
+    def flat(d):
+        f = {}
+        for sec, objs in d.items():
+            for k, v in objs.items():
+                if isinstance(v, dict):
+                    for c, x in v.items(): f["%s %s.%s" % (one.get(sec, sec.rstrip("s")), k, c)] = x
+                else: f["%s %s" % (one.get(sec, sec.rstrip("s")), k)] = v
+        return f
+    a, b, bad = flat(old), flat(new), []
+    bad += ["ADDED    %s = %s" % (k, b[k]) for k in sorted(set(b) - set(a))]
+    bad += ["REMOVED  %s" % k for k in sorted(set(a) - set(b))]
+    bad += ["CHANGED  %s: %s -> %s" % (k, a[k], b[k]) for k in sorted(set(a) & set(b)) if a[k] != b[k]]
+    if bad: bad.insert(0, "the database schema drifted from schema.seal.json; a deliberate change needs seal schema + review:")
+    else: print("  ok schema: on PostgreSQL %d, %s match schema.seal.json" % (PG_MAJOR, ", ".join("%d %s" % (len(v), k) for k, v in old.items())))
+    return bad
+
+
+def gate_pg_major():
+    """the pin holds together, and the refusal works (its test, run with every `seal check`): shared/deploy/imagecheck.sh's default server
+    is of PG_MAJOR; the gate and the recorder take a digest of PG_MAJOR and refuse any other major, or none, without writing"""
+    import contextlib, io, tempfile
+    bad = []
+    img = re.findall(r"PGIMAGE:-postgres:(\d+)", rd("shared/deploy/imagecheck.sh").decode())
+    if set(img) != {str(PG_MAJOR)}: bad.append("shared/deploy/imagecheck.sh's default server is postgres:%s, PG_MAJOR is %d" % ("/".join(sorted(set(img))) or "?", PG_MAJOR))
+    base = {"tables": {"public.t": {"(table)": "table owner o grants o=arwdDxtm/o rls off"}}, "roles": {"o": "super False"}}
+    with tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
+        def digest(major):
+            p = os.path.join(t, "digest-%s.json" % major)
+            with open(p, "w") as f: json.dump(dict(base, **({} if major is None else {PG_KEY: major})), f)
+            return p
+        sealed, out = dict(base, **{PG_KEY: PG_MAJOR}), os.path.join(t, "seal.json")
+        if gate_schema(digest(PG_MAJOR), sealed) != []: bad.append("the gate does not pass a digest of PostgreSQL %d" % PG_MAJOR)
+        if record_schema(digest(PG_MAJOR), out) is not None or json.load(open(out)) != sealed: bad.append("the recorder does not record a digest of PostgreSQL %d" % PG_MAJOR)
+        os.remove(out)
+        for wrong in (PG_MAJOR - 1, PG_MAJOR + 1, None):
+            g = gate_schema(digest(wrong), sealed)
+            if len(g) != 1 or not g[0].startswith("refused: the digest of this database"): bad.append("the gate does not refuse a digest of PostgreSQL %s" % wrong)
+            g = gate_schema(digest(PG_MAJOR), dict(base, **({} if wrong is None else {PG_KEY: wrong})))
+            if len(g) != 1 or not g[0].startswith("refused: schema.seal.json"): bad.append("the gate does not refuse a seal recorded on PostgreSQL %s" % wrong)
+            r = record_schema(digest(wrong), out)
+            if not (r or "").startswith("refused: ") or os.path.exists(out): bad.append("the recorder does not refuse a digest of PostgreSQL %s" % wrong)
+    if not bad: print("  ok pg-major: PostgreSQL %d is pinned (shared/deploy/imagecheck.sh agrees); the gate and the recorder refuse %d, %d and an unnamed major"
+                      % (PG_MAJOR, PG_MAJOR - 1, PG_MAJOR + 1))
+    return bad
+
+
+# ---- commands -----------------------------------------------------------------------------------------------------------
+def cmd_write(args):
+    move_in, out_dir = [], None
+    while args:
+        a = args.pop(0)
+        if a == "--in": move_in.append(args.pop(0))
+        elif a == "--out": out_dir = args.pop(0)
+        else: raise SystemExit("seal write: unknown %s" % a)
+    srv, led = served(), ledger()
+    keep = []
+    for e in led["entries"]:
+        if e["key"] in move_in or e["key"] not in srv: continue
+        keep.append(dict(e, item=srv[e["key"]]))
+    out_keys = {e["key"] for e in keep}
+    con = {k: v for k, v in srv.items() if k not in out_keys}
+    d = out_dir or P(API)
+    for f, text in files_for(con).items(): wr(os.path.join(d, f), text)
+    wr(os.path.join(d, "NOT-IN-CONTRACT.json"), jdump(dict(led, entries=keep)))
+    print("seal write: %d in the contract, %d in NOT-IN-CONTRACT -> %s" % (len(con), len(keep), os.path.relpath(d, ROOT)))
+
+
+def main(argv):
+    cmd = argv[0] if argv else "check"
+    if cmd == "check":
+        bad = []
+        for name, g in (("core-bytes", gate_core_bytes), ("broker-bytes", gate_broker_bytes), ("contract-version", gate_contract_version), ("contract-conformance", gate_conformance), ("words", gate_words), ("clean", gate_clean), ("pg-major", gate_pg_major)):
+            b = g()
+            for line in b: print("  FAIL %s: %s" % (name, line))
+            bad += b
+        print("seal: %s" % ("FAIL" if bad else "PASS")); return 1 if bad else 0
+    if cmd == "check-schema":
+        b = gate_schema(argv[1])
+        for line in b: print("  FAIL schema: %s" % line)
+        print("seal schema: %s" % ("FAIL" if b else "PASS")); return 1 if b else 0
+    if cmd == "write": cmd_write(argv[1:]); return 0
+    if cmd == "keys": print("\n".join(served())); return 0
+    if cmd == "seal":
+        m = core_manifest(); wr(P(CORE_SEAL), jdump({"_README": "the core is closed: sha256 of every file of the core (shared/deploy/bin/seal CORE_FILES); pinned in contracts.seal.json", "files": m}))
+        print("seal: core.seal.json, %d file(s)" % len(m))
+        b = broker_manifest(); wr(P(BROKER_SEAL), jdump({"_README": "the broker is sealed: sha256 of every file of the broker (shared/deploy/bin/seal BROKER); pinned in contracts.seal.json", "files": b}))
+        print("seal: broker.seal.json, %d file(s)" % len(b))
+        s = seal_now(); wr(P(SEAL), jdump(s)); print("seal: %d item(s) -> %s, root %s" % (len(s), SEAL, sha(rd(SEAL))[:16])); return 0
+    if cmd == "self-test": return 0 if self_test() else 1
+    if cmd == "words":
+        cfg = jload(WORDS); cfg.setdefault("derive", {})["words"] = sorted(set((cfg.get("derive") or {}).get("words", [])) | set(derived_words(cfg)))
+        cfg["baseline"] = word_counts(cfg); wr(P(WORDS), jdump(cfg)); print("seal words: frozen"); return 0
+    if cmd == "pg-major":
+        r = pg_refusal(int(argv[1]) // 10000, "this PostgreSQL server")
+        print("seal pg-major: %s" % (r or "PostgreSQL %d, as pinned" % PG_MAJOR)); return 1 if r else 0
+    if cmd == "schema":
+        r = record_schema(argv[1])
+        print("seal schema: %s" % (r or "frozen, on PostgreSQL %d" % PG_MAJOR)); return 1 if r else 0
+    if cmd == "diff":
+        ref = argv[1]; tmp = {}
+        for f in FILES:
+            try: tmp[f] = subprocess.run(["git", "show", "%s:%s/%s" % (ref, API, f)], cwd=ROOT, capture_output=True, check=True).stdout
+            except subprocess.CalledProcessError: print("seal diff: %s has no %s" % (ref, API)); return 0
+        import tempfile
+        with tempfile.TemporaryDirectory() as t:
+            for f, b in tmp.items(): open(os.path.join(t, f), "wb").write(b)
+            old = items_from_files(os.path.relpath(t, ROOT))
+        lines = diff_items(old, items_from_files())
+        print("\n".join(lines) if lines else "no change to the contract"); return 0
+    print(__doc__); return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

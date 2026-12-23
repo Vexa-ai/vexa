@@ -23,4 +23,4 @@ An agent connected to the brain does this for the person who asks:
    and companies. `open_person` and `open_deal` do the same for the tools that change a person or a deal.
 
 A meetings API with a public address needs no setting. For a gateway that has only an address inside the deployment, the operator
-sets the broker's internal gateway address (`core/brain/broker/README.md`).
+sets the broker's internal gateway address (`brain/broker/README.md`).

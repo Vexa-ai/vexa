@@ -1,10 +1,20 @@
+# The one check a pull request waits for: everything critical that can be judged in seconds.
+#
+#   node shared/checks/fast.mjs   structure, boundaries, contract seals, sign-off on every commit,
+#                                 credentials in the lines each commit adds, syntax and undefined names in the
+#                                 changed files (the script's head lists its parts; it runs locally too)
+#   dependency review             licences and known vulnerabilities of the packages the change adds,
+#                                 read only when a manifest, a lockfile or a workflow changed
+#
+# Suites and stack runs are in gates.yml, image and code scans in security.yml. They run beside a pull
+# request without holding it, again on every push to main, and a release waits for both.
 name: fast
-# The checks a push to a version branch gets: `gates.mjs fast`, the same command the pre-push hook
-# runs, about a second of checking after checkout and install. The full suite (gates.yml) runs on a
-# pull request and on main.
+
 on:
+  pull_request:
+  merge_group:
   push:
-    branches: ['0.*']
+    branches: ["[0-9]+.[0-9]+"]       # the version branches; main takes only what passed the merge queue
 
 permissions:
   contents: read
@@ -17,10 +27,82 @@ jobs:
   fast:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      # The commit the change is compared with. A pull request is checked out merged into its base.
+      SINCE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.merge_group.base_sha || github.event.before }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { fetch-depth: 2 }
+      # The credential scan reads what each commit of the pull request changed, so those commits come with
+      # their files. The sign-off check needs the rest of the history but none of its files: commits
+      # alone are about 4 MB. Whatever else is read, git fetches on demand.
+      - name: Fetch the pull request's commits, then the history without its files
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          COMMITS: ${{ github.event.pull_request.commits }}
+        run: |
+          if [ "${COMMITS:-1}" -gt 1 ]; then git fetch --quiet --no-tags --depth="$((COMMITS + 1))" origin "$GITHUB_SHA"; fi
+          git fetch --quiet --no-tags --unshallow --filter=tree:0 origin "$GITHUB_SHA" "+refs/heads/$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH"
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0 — version comes from package.json "packageManager"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with: { node-version: 22, cache: pnpm }
-      - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: node scripts/gates.mjs fast --times
+        with: { node-version: 22 }
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+        with: { enable-cache: false }
+      # The root package alone: the checks need its five tools, not the workspace.
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter vexa
+      - name: Checks
+        env:
+          GATE_LICENSES_TREE: "0"      # read from a full install; gates.yml has it
+          GH_TOKEN: ${{ github.token }}
+        run: node shared/checks/fast.mjs --since "$SINCE"
+      - name: Did the dependencies change?
+        id: deps
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: |
+          if git diff --name-only "$SINCE" HEAD | grep -qE '(^|/)(package(-lock)?\.json|pnpm-(lock|workspace)\.yaml|uv\.lock|pyproject\.toml|requirements[^/]*\.txt)$|^\.github/workflows/'; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      # A pull request may not add a runtime dependency with a HIGH or CRITICAL advisory, or under a
+      # licence outside FINOS Categories A and B. LGPL is not on the list: FINOS lists it as Category X,
+      # and so does ADR-0004. gate:licenses fails if `allow-licenses` names a licence its classifier does
+      # not put in Category A or B. The action reads GitHub's dependency graph for the diff.
+      - name: Dependency review
+        if: ${{ !cancelled() && steps.deps.outputs.changed == 'true' }}
+        uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+        with:
+          fail-on-severity: high
+          fail-on-scopes: runtime
+          comment-summary-in-pr: never
+          # FINOS Category A (and common SPDX spellings) and Category B (MPL, EPL, CDDL, OFL).
+          allow-licenses: >-
+            0BSD,
+            Apache-2.0,
+            BlueOak-1.0.0,
+            BSD-2-Clause,
+            BSD-3-Clause,
+            BSD-3-Clause-Clear,
+            CC0-1.0,
+            CC-BY-4.0,
+            CDDL-1.0,
+            CDDL-1.1,
+            EPL-1.0,
+            EPL-2.0,
+            ISC,
+            MIT,
+            MIT-0,
+            MPL-1.1,
+            MPL-2.0,
+            OFL-1.1,
+            PSF-2.0,
+            Python-2.0,
+            Unlicense,
+            WTFPL,
+            Zlib
+          # Reviewed exceptions, by package (shared/docs/security/known-advisories.md § Dependency review):
+          #  - typing-extensions is PSF-2.0 (its own license_expression); GitHub's detector reads the PSF
+          #    licence file's history section and reports GPL-1.0-or-later.
+          #  - json-schema 0.4.0 (the dashboard, via @ai-sdk/provider) declares "(AFL-2.1 OR BSD-3-Clause)"
+          #    and is taken under BSD-3-Clause; GitHub's detector reads its licence files as AND.
+          allow-dependencies-licenses: >-
+            pkg:pypi/typing-extensions,
+            pkg:npm/json-schema

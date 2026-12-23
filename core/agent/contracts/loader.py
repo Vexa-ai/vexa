@@ -1,13 +1,14 @@
 """Contract loading + validation — the published seams the agent touches.
 
-The agent CONSUMES ``meetings/contracts/transcript.v1`` and PRODUCES documents conforming to
+The agent CONSUMES ``meetings/shared/contracts/transcript.v1`` and PRODUCES documents conforming to
 ``workspaces/contracts/workspace.v1`` (moved out of ``agent/contracts`` in PRD decision 47, step 1 —
 the workspaces domain owns it now, agent only reads it). Both are crossed as language-neutral JSON
 Schema **read by path** (P4): we never import meetings (or workspaces', or any other domain's)
 Python — that boundary is enforced by the language/format seam, not by trust.
 
-Schemas are located by walking up to the monorepo root (the dir that holds ``meetings/``,
-``workspaces/`` and ``agent/``), so the package stays liftable regardless of where it is invoked from.
+Each schema is located by walking up from this file to the first directory that holds its path, so the
+package stays liftable: in the repository ``meetings/`` sits at the root and ``workspaces/`` and
+``agent/`` in ``core/``; in an image all three sit side by side.
 """
 from __future__ import annotations
 
@@ -19,8 +20,8 @@ from typing import Iterable
 import jsonschema
 from referencing import Registry, Resource
 
-# The published seams, relative to the monorepo root.
-_TRANSCRIPT_SCHEMA = Path("meetings/contracts/transcript.v1/transcript.schema.json")
+# The published seams, by path.
+_TRANSCRIPT_SCHEMA = Path("meetings/shared/contracts/transcript.v1/transcript.schema.json")
 _WORKSPACE_SCHEMA = Path("workspaces/contracts/workspace.v1/workspace.schema.json")
 _INVOKE_SCHEMA = Path("agent/contracts/invoke.v1/invoke.schema.json")
 _UNIT_SCHEMA = Path("agent/contracts/unit.v1/unit.schema.json")
@@ -30,20 +31,17 @@ _TOOL_SCHEMA = Path("agent/contracts/tool.v1/tool.schema.json")
 _MODELS_SCHEMA = Path("agent/contracts/models.v1/models.schema.json")
 
 
-def _repo_root() -> Path:
-    """Walk up from this file to the dir that owns both ``meetings/`` and ``agent/``."""
+def _locate(rel: Path) -> Path:
+    """Walk up from this file to the first directory that holds ``rel``."""
     for parent in Path(__file__).resolve().parents:
-        if (parent / _TRANSCRIPT_SCHEMA).exists() and (parent / _WORKSPACE_SCHEMA).exists():
-            return parent
-    raise FileNotFoundError(
-        "could not locate the monorepo root (a dir containing both "
-        "meetings/contracts/transcript.v1 and workspaces/contracts/workspace.v1)"
-    )
+        if (parent / rel).exists():
+            return parent / rel
+    raise FileNotFoundError(f"could not locate {rel} in any directory above {__file__}")
 
 
 @lru_cache(maxsize=None)
 def _load(rel: Path) -> dict:
-    return json.loads((_repo_root() / rel).read_text())
+    return json.loads(_locate(rel).read_text())
 
 
 @lru_cache(maxsize=None)

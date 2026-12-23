@@ -1,6 +1,6 @@
 """A fresh brain on this machine: a new Postgres, core/install.sh, brain-api, and a sign-in provider that says yes. For tests only.
 
-Needs PostgreSQL 16 or later (initdb on the PATH, or its folder in PG_BIN) and core/brain/core/api/requirements.txt.
+Needs PostgreSQL 16 or later (initdb on the PATH, or its folder in PG_BIN) and brain/core/api/requirements.txt.
 Everything is under one temporary folder and on loopback ports the system gave; close() stops what was started and removes the folder.
 """
 import base64
@@ -20,7 +20,7 @@ import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
-CORE = os.path.join(REPO, "core", "brain", "core")
+CORE = os.path.join(REPO, "brain", "core")
 CLIENT = "example.apps.googleusercontent.com"
 OPERATOR = "operator@example.com"
 

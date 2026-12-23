@@ -1,8 +1,0 @@
-# What ./check and its stand need (./check refuses with FAIL deps while one is missing); the pins of deploy/pyproject.toml,
-# and jsonschema (deploy/bin/contractgoldens) at the version broker/uv.lock resolves.
-psycopg==3.3.9
-psycopg-binary==3.3.9
-psycopg-pool==3.3.3
-cryptography==51.0.1
-jsonschema==4.26.0
-Pillow==13.0.0

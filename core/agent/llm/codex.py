@@ -30,6 +30,7 @@ from llm import faults as provider_faults
 from llm import workspace_paths as wpaths
 from llm.ports import harness_identity_kwargs, harness_subprocess_env, tools_identity
 from shared import model_grant
+from shared.release_version import VERSION
 
 
 def _short(value: object, n: int = 120) -> str:
@@ -509,7 +510,7 @@ class CodexHarness:
             self._turn_id = None
         try:
             self._request(proc, "initialize", {
-                "clientInfo": {"name": "vexa-agent", "title": "Vexa Agent", "version": "0.12"},
+                "clientInfo": {"name": "vexa-agent", "title": "Vexa Agent", "version": VERSION},
                 "capabilities": {"experimentalApi": True},
             })
             self._write(proc, {"method": "initialized", "params": {}})

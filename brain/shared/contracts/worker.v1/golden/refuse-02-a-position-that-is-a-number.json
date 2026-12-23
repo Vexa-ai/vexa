@@ -1,0 +1,9 @@
+{
+ "title": "a position that is a number",
+ "schema": "worker.schema.json#/$defs/mark_answer",
+ "verdict": "refuse",
+ "value": [
+  4180,
+  "2026-12-01T10:00:00.123456+00:00"
+ ]
+}

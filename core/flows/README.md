@@ -148,7 +148,7 @@ the whole step vocabulary, including every step with no interest in meetings.
 
 **The class change does not close flows' `gate:domain-doors` entry, and the gate is right.** That
 gate refuses a domain naming an EDGE before it looks at any class, so the entry closes on the
-de-hop above and on nothing else; `scripts/domain-doors.allow.json` now says so, in place of a
+de-hop above and on nothing else; `shared/checks/domain-doors.allow.json` now says so, in place of a
 ruling that promised this change would close it.
 
 ## Configuration
@@ -166,4 +166,4 @@ adopted services (seam backlog B7/B9); this table is what makes that adoption a 
 walks it in-app → one email after the person's idle window → the digest, stopping the moment crm says
 it was seen or acted on. Every delivery outside the Inbox is one `delivery_send` row — the attention
 budget's unit (D32), reserved before the send so a crash never sends twice. Bodies are fixed templates
-(title, who, one "Open to decide" link); content keys are refused. Full page: `docs/docs/minutes/nudges.mdx`.
+(title, who, one "Open to decide" link); content keys are refused. Full page: `shared/docs/docs/minutes/nudges.mdx`.

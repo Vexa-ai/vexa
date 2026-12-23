@@ -1,0 +1,153 @@
+---
+title: "Meetings"
+description: "A standalone service that plans, captures, stores, and serves meeting data in real time — usable on its own or with agents."
+---
+
+**Meetings is a separate, self-contained service** — a detached domain with its own
+[API](/api/meetings). It covers a meeting's **whole life**: plan it (or import it from your
+calendar), auto-join it when it starts, capture it natively in real time, and share it — the
+transcript stored and served over the API as it happens. Run it entirely on its own as a
+meeting-capture backend — no agents required.
+
+Like every Vexa domain it is built as [modules of one concern](/concepts#module) — the same
+capture bricks compose into the bot, the desktop host, and the eval harness — joined by
+[sealed contracts](/concepts#contract) (`transcript.v1`, `lifecycle.v1`, `invocation.v1`, …),
+with fixtures collected from real meetings driving the tests at every scale.
+
+It also **composes** with the [agent domain](/core/agents) — the transcript becomes knowledge agents act
+on — but that is a composition, not a dependency: meetings stands alone. How the two connect (the
+`transcript.v1` → agent bridge) lives in one place: [Modules & seams](/architecture/modules).
+
+**Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
+account and copy your key from [your account page](https://vexa.ai/account).
+Self-hosted: `make all` prints a key when the stack comes up.
+
+## The lifecycle — one meeting, one row
+
+A meeting is **one record from plan to transcript**. It is born in a user-owned *intent* status,
+is claimed by the bot lifecycle when the bot joins, and ends terminal — the plan's title, its
+workspace binding, and the eventual transcript all live together:
+
+| Phase | Statuses | Owned by |
+|---|---|---|
+| **Planned** | `idle` (no time) · `scheduled` (time set) | you — create/edit/delete freely |
+| **Live** | `requested → joining → awaiting_admission → active → stopping` | the bot lifecycle FSM |
+| **Done** | `completed` · `failed` | terminal |
+
+Terminal lifecycle events carry a completion reason. `left_alone` means the active meeting produced no
+remote microphone audio for its configured silence window (10 minutes by default), covering both an empty
+room and a silent bots-only room with one platform-agnostic rule. Qualifying remote speech resets the full
+window; local bot speech does not. If capture is unavailable, the detector fails closed and keeps the bot
+seated. The deliberate trade is that a human who remains silent for the whole window is also treated as an
+ended meeting; callers can raise the per-meeting window with `automatic_leave.max_time_left_alone`.
+
+Sending a bot to a planned meeting (manually or via auto-join) **upgrades the same record in
+place** — it is never duplicated, and a planned record can be edited or deleted only while it is
+still planned (the FSM is never fought).
+
+### Plan
+
+Create a meeting before it happens with [`POST /meetings`](/api/meetings#plan-a-meeting): a title,
+an optional start time, an optional meeting link (Meet/Zoom/Teams/Jitsi — parsed server-side), an
+optional [workspace](/concepts#workspace) binding. A plan without a link is fine — attach the link
+later; a plan without a time sits in `idle` until you schedule it.
+
+### Import — calendar sync
+
+Connect your calendar with its **secret ICS address** (Google Calendar and Outlook both provide
+one — see [Calendar sync](/how-to/calendar-sync)); no OAuth needed. Connecting syncs immediately
+and answers with the result — every sync failure is stamped as a human-readable status
+(`GET /user/calendars/{calendar_id}/sync`, surfaced on the Calendar page of the hosted dashboard at
+[dashboard.vexa.ai](https://dashboard.vexa.ai)), never swallowed — failures
+are loud here, like everywhere in the lifecycle. A background sweep re-fetches
+the feed (`CALENDAR_SYNC_INTERVAL_S`; self-hosted default 5 minutes, hosted rollout 60 seconds)
+and upserts planned meetings:
+
+- **Every upcoming event imports.** Recognizable Meet/Zoom/Teams links arm auto-join; link-less
+  events remain visible as unarmed planned meetings until a link appears.
+- **One meeting per calendar event, next occurrence only** — a weekly meeting reuses one link, so
+  the importer tracks the next upcoming occurrence; the following one imports after the current
+  completes.
+- Moves, cancellations, title/link changes, attendees, and complete provider metadata follow the
+  feed; a meeting the bot already joined is never touched.
+- A meeting you planned manually on the same link is **adopted** (linked to the calendar event),
+  not duplicated.
+
+### Auto-join — "scheduled" means the bot comes
+
+A `scheduled` meeting with a link is joined **automatically**: a sweep sends the bot shortly
+before the start time (default 60 s lead). Control it per meeting with the **auto-join toggle**
+(default on) and per source with each calendar connection's **auto-join switch**. Two
+guarantees:
+
+- **Never hours late** — a meeting whose start passed the grace window (default 10 min) is
+  skipped, not joined absurdly late.
+- **Failures are loud** — a concurrency-cap or spawn failure stamps a visible error on the
+  meeting (`auto_join_error`) instead of silently not showing up. See
+  [Troubleshooting](/troubleshooting#a-scheduled-meeting-didnt-auto-join).
+
+### Capture
+
+The bot joins natively, in real time, with no plugins or host configuration — it attends like any
+participant, on [**Google Meet**, **Zoom**, and **Microsoft Teams**](/api/meetings#platforms) in
+production, plus [**Jitsi Meet**](/api/meetings#platforms) — join + capture offline-proven, live
+validation pending ([#883](https://github.com/Vexa-ai/vexa/issues/883)).
+Mechanically it is a **browser [container](/concepts#container) spawned by the
+[runtime](/core/runtime)** — the same runtime an agent runs in. The speaker-attributed (diarized)
+transcript streams live over the [API](/api/meetings) and WebSocket.
+
+### Share — workspaces carry the meeting
+
+Bind a meeting to a shared [workspace](/core/agents) and **every member of that workspace sees
+it**: the upcoming plan, the live transcript feed, and the finished transcript. That makes the
+prep workflow one motion — prepare context in a workspace, invite the people you're meeting, and
+the meeting itself rides along. See [Plan and share a meeting](/how-to/plan-a-meeting).
+(Independent one-off transcript share links exist too — no workspace required.)
+
+### Move — export a meeting, import it anywhere
+
+A meeting you own can leave this deployment as one file: open it and click **Export** once it has
+ended. To bring that file into another Vexa deployment, **drop it into any chat** there — the chat
+recognises a meeting bundle and imports it as a call of yours, then links its transcript. See
+[Move a meeting between deployments](/how-to/move-a-meeting).
+
+## From transcript to knowledge
+
+1. The bot captures audio; transcription produces a real-time `transcript.v1` stream.
+2. The transcript compiles into the person's [workspace](/concepts#workspace) as Markdown.
+3. Agents read it like any other file — and act on it:
+   - **Before the meeting** — prepare a briefing in the bound workspace; attendees see it live.
+   - **After the meeting** — a dispatch writes notes, decisions, and action items as workspace files.
+   - **During the meeting** — a live dispatch surfaces proactive cards (new person, action item,
+     decision); see [Follow a live meeting](/how-to/live-copilot).
+
+## How it works
+
+1. **Plan.** `POST /meetings`, or the calendar sweep (`CALENDAR_SYNC_INTERVAL_S`), writes a planned
+   row in meeting-api.
+2. **Join.** You send a bot, or the auto-join sweep sends one for a due row. Either way the spawn claims
+   the same row and moves it to `requested`.
+3. **Spawn.** meeting-api asks the [runtime](/core/runtime) for a bot workload over `runtime.v1` and
+   hands the bot a MeetingToken for this meeting only (`invocation.v1`).
+4. **Status.** The bot reports its status to meeting-api over `lifecycle.v1`. meeting-api moves the
+   row only along legal transitions.
+5. **Transcript.** The bot signs every entry it appends to the `transcription_segments` stream with its
+   MeetingToken. meeting-api's collector admits an entry only when the token names that meeting, stores
+   the segment in Postgres and writes it to the meeting's feed (`tc:meeting:{id}`).
+6. **Read.** Clients read through the gateway (`api.v1`); the live view follows the feed.
+
+## Why it complies
+
+- **P4 sealed contracts.** `transcript.v1`, `lifecycle.v1` and `invocation.v1` are sealed;
+  `gate:schema` and `gate:contract-version` enforce it.
+- **P8 the shipped API matches its contract.** `gate:contract-conformance` checks meeting-api's routes
+  against `api.v1` in both directions.
+- **Meetings stands alone.** `gate:domain-doors` fails when the meetings domain calls a door other than
+  its own, identity's or the runtime's, unless that call is declared as an optional capability.
+- **P23 one writer.** meeting-api is the only writer of the meeting feed; `gate:dataflow` checks the
+  chart in `shared/docs/calm/architecture.calm.json`.
+- **P20 and the stream.** Deny tests under `gate:python`, in
+  `meetings/meeting-api/tests/`: `test_segment_entry_auth.py`
+  (`test_a_bot_cannot_write_another_meetings_transcript`), `test_collector_api.py`
+  (`test_get_transcript_other_user_is_404`), `test_lifecycle_machine.py` (`test_illegal_edges`).
+- **P22 teardown.** Stopping a bot is guaranteed by the meeting-lifecycle eval under `gate:python`.

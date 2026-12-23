@@ -10,14 +10,14 @@ the RECORD rather than guessed at from its prose.
 WHY ONE MODULE NOW. Until this file existed the two marks were written FOUR and THREE times, and every
 copy carried a comment explaining that the duplication was deliberate because "the sides ship in
 different images". That reason is true of the TypeScript copy and was never true of the Python ones:
-`core/agent/shared` is COPY'd into agent-api (`services/agent-api/Dockerfile`), into the worker
-(`worker/Dockerfile`) and into lite (`deploy/lite/Dockerfile.lite`), and `worker/engine.py` and
+`core/agent/shared` is COPY'd into agent-api (`core/agent/services/agent-api/Dockerfile`), into the worker
+(`worker/Dockerfile`) and into lite (`meetings/shared/deploy/lite/Dockerfile.lite`), and `worker/engine.py` and
 `control_plane/workspace_reader.py` already import from it at module scope. Three images were agreeing
 on a literal by hand while the module that could hold it was already in all three.
 
 WHAT IS STILL DUPLICATED, DELIBERATELY, AND GATED. `clients/terminal/src/canvas/actions.ts` ships in
 the terminal image and cannot import Python. That copy stays — and `gate:fact-parity` compares it to
-this file on every push (`scripts/parity.json`, fact `machinery-mark`), which is what the old comments
+this file on every push (`shared/checks/parity.json`, fact `machinery-mark`), which is what the old comments
 were hoping a human would notice.
 
 ONE MARK PER MEANING, and they are not interchangeable:

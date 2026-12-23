@@ -262,7 +262,7 @@ def test_a_streamed_answer_reaches_the_harness_event_by_event():
 
 def test_a_subscription_route_keeps_its_credential_with_the_cli_and_is_never_proxied(world):
     """A consumer OAuth credential is read only by the official client, never moved into a proxy
-    (docs/docs/model-credentials-licensing.mdx): the route stays the CLI's, every API key is still
+    (shared/docs/docs/model-credentials-licensing.mdx): the route stays the CLI's, every API key is still
     stamped empty, and the proxy refuses to forward a model call on it."""
     _r, _clock, grants, upstream, client = world
     env = {"VEXA_RUNNER": "claude-code", "CLAUDE_CODE_OAUTH_TOKEN": "sk-ant-oat01-SUB",

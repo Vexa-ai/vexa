@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""shared/deploy/bin/redrule · the red ledger, shared/deploy/seal/red.json: a test listed there with its owner is red until its row goes.
+
+  redrule run <path> -- <command...>   one offline line of shared/checks. An unlisted <path> returns the command's own exit code. A listed
+                                       one that reached its own verdict and failed (exit 1, no Python traceback in its output) prints
+                                       "RED (owner …)" and returns 0; one that passes prints "… passed: remove its row (owner …)" and
+                                       returns 1; any other end (a traceback, another exit code) is an error, never RED, and returns 1.
+  redrule judge results/check.json     after the stand run: sets `pass` in that file by collect.py's own verdict (core/check/collect.py)
+                                       with exactly two changes, read per row against red.json: a listed FAIL row counts as a good row,
+                                       and a listed PASS row counts as a bad one and prints "… passed: remove its row (owner …)". An
+                                       ERROR row (no result file) is never RED, listed or not. Each row's exit comes from check-times.txt
+                                       beside the file, CHECK_ONLY from the environment, as collect.py reads them.
+
+red.json is keyed by the test's path from the repository root ({"<path>": {"owner", "finding", "since"}}); a core suite row matches
+the key whose basename without .py is the row's name (its finish() name). The file is pinned with shared/deploy/seal (core.seal.json), so a
+row is added only in a reviewed reseal, and it goes when its test turns green."""
+import json, os, subprocess, sys
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+RED = os.path.join(ROOT, "shared", "deploy", "seal", "red.json")
+
+
+def ledger():
+    with open(RED, encoding="utf-8") as f: return json.load(f)
+
+
+def run(path, cmd):
+    row = ledger().get(path)
+    p = subprocess.run(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    out = p.stdout or ""
+    sys.stdout.write(out if out.endswith("\n") or not out else out + "\n")
+    if row is None: return p.returncode
+    who = "owner %s, %s" % (row.get("owner"), row.get("finding"))
+    if p.returncode == 0:
+        print("%s passed: remove its row (%s)" % (path, who)); return 1
+    if p.returncode == 1 and "Traceback (most recent call last):" not in out:
+        print("RED (%s): %s, listed in shared/deploy/seal/red.json" % (who, path)); return 0
+    print("%s errored (exit %s): an error is never RED (%s)" % (path, p.returncode, who)); return 1
+
+
+def judge(rel):
+    f = os.path.join(ROOT, rel) if not os.path.isabs(rel) else rel
+    res = json.load(open(f, encoding="utf-8"))
+    rows = (res.get("numbers") or {}).get("tests")
+    if not isinstance(rows, list): print("redrule judge: %s has no numbers.tests rows" % rel); return 2
+    tf = os.path.join(os.path.dirname(f), "check-times.txt")
+    times = {l.split()[0]: (int(l.split()[1]), int(l.split()[2])) for l in open(tf)} if os.path.exists(tf) else {}
+    red = {os.path.basename(k)[:-3]: v for k, v in ledger().items() if k.startswith("core/tests/") and k.endswith(".py")}
+    only = os.environ.get("CHECK_ONLY", "").split()
+    ok = True
+    for r in rows:
+        t, result, row = r.get("test"), r.get("result"), red.get(r.get("test"))
+        if result == "NOT RUN": continue
+        if result == "ERROR": ok = False; continue
+        if row is not None and result == "FAIL":
+            print("RED (owner %s, %s): %s, listed in shared/deploy/seal/red.json" % (row.get("owner"), row.get("finding"), t)); continue
+        if row is not None and result == "PASS":
+            print("%s passed: remove its row (owner %s, %s)" % (t, row.get("owner"), row.get("finding"))); ok = False; continue
+        ok = ok and result == "PASS" and times.get(t, (1,))[0] == 0
+    partial = bool(only)
+    res["pass"] = (None if ok else False) if partial else ok
+    with open(f, "w", encoding="utf-8") as g: json.dump(res, g, indent=1, default=str)
+    print("redrule judge: pass %s" % res["pass"])
+    return 0
+
+
+def main(a):
+    if len(a) >= 4 and a[0] == "run" and a[2] == "--": return run(a[1], a[3:])
+    if len(a) == 2 and a[0] == "judge": return judge(a[1])
+    print(__doc__); return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

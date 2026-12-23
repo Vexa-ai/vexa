@@ -108,6 +108,7 @@ from flows_defs import production  # noqa: E402
 from flows_steps.common import (db_url, require_service_key,  # noqa: E402
                                 service_key, setting)
 from flows_integrations import friction_dedup  # noqa: E402 — the repeat counter POST /friction keeps
+from flows_integrations.release_version import VERSION  # noqa: E402
 from flows_integrations.subject_auth import (REFUSAL, SHARED_REFUSAL, Caller,  # noqa: E402
                                               IdentityUnavailable, SubjectUnknown, resolve,
                                               routine_grant)
@@ -338,7 +339,7 @@ async def _lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="flows-api", version="0.1.0",
+app = FastAPI(title="flows-api", version=VERSION,
               description="Submit and manage Vexa workflows as data — no code over the wire.",
               lifespan=_lifespan)
 # THE TRACE (logevent.v1): adopt the caller's X-Trace-Id or mint one, bind it for the request, echo
@@ -2921,7 +2922,7 @@ def bind_host() -> str:
 def contract_preflight() -> dict:
     """THE CONFIG.V1 DECLARATION, checked against this process's environment (E6/ADR-0026).
 
-    `config_preflight.py` is vendored here, byte-identical to `deploy/contracts/config.v1/`, and
+    `config_preflight.py` is vendored here, byte-identical to `meetings/shared/contracts/config.v1/`, and
     until now NOTHING under `core/flows/src` imported it: the validator every adopted service runs
     at boot was dead code in the one service that declares 35 keys. What flows checked instead was
     `flows_config.preflight()` over `DOOR_KEYS`, which is a different and much narrower question —
@@ -2959,7 +2960,7 @@ def main() -> int:  # pragma: no cover — process entrypoint
 # SERVED, not baked into the assembler: the version that answers is the version that is RUNNING, so
 # a deployment cannot advertise a tool this build does not actually serve. The file is committed at
 # `core/flows/mcp.tools.v1.json` and this route reads it — one copy, and the tests in
-# `core/gateway`'s MCP service put that same file through the assembler.
+# `meetings/clients/mcp`'s service put that same file through the assembler.
 #
 # OPEN, like /health: it names routes and argument names, never data and never a credential. An
 # assembler that had to authenticate to discover the surface could not boot before identity did.
@@ -2997,7 +2998,7 @@ import flows_queue as _flows_queue  # noqa: E402
 #
 # IT IS A `summary`, AND THE ROUTE CARRIES NO DOCSTRING ON PURPOSE. The MCP edge derives a tool's
 # description from this route's OpenAPI operation, preferring the docstring and falling back to
-# the summary (`core/gateway/services/mcp/src/vexa_mcp/bind.py::_describe`). A docstring here
+# the summary (`meetings/clients/mcp/src/vexa_mcp/bind.py::_describe`). A docstring here
 # would therefore be served to every agent, in front of every call, forever. The maintainer's
 # half lives in the comment block below instead, where no agent pays for it by the token.
 WHATS_WAITING_SUMMARY = (

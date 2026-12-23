@@ -1,0 +1,47 @@
+# syntax=docker/dockerfile:1
+#
+# mock-bot:dev — the tiny Lane A instrument image (A:V0). Swapped in as BROWSER_IMAGE for the
+# MOCK_BOT=1 gate:compose run: the runtime spawns it EXACTLY like the real bot — the meeting-bot
+# profile carries NO command, so every backend execs the image ENTRYPOINT. This mock therefore
+# declares the SAME ENTRYPOINT path as the real bot image (`/app/entrypoint.sh`), so the instrument
+# can never silently diverge from the layout it is meant to stand in for. It fakes JoinDriver+Pipeline
+# and emits ONLY sealed contracts. No Playwright/Chromium/ONNX → a few hundred MB, builds on amd64 in
+# seconds (vs the ~2.5 GB real bot). It reuses the bot's REAL orchestrator + adapters (mock/main.ts).
+#
+# Build (REPO ROOT context):
+#   docker build -f meetings/bot/Dockerfile.mock -t mock-bot:dev .
+# Node 22 on Debian 13, pinned by digest. node:20-slim carried Debian 12's
+# perl-base and gnutls and an older npm with fixed critical and high advisories (CVE scan, S75).
+FROM node:22-trixie-slim@sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298
+WORKDIR /app
+
+# The only runtime deps the mock actually imports (ajv/ajv-formats for config+contract validation,
+# redis for the transcript/acts adapters) + tsx to run the TS worker directly. A local install puts
+# them at /app/node_modules, resolvable from the copied source below. The mock runs `node` and nothing
+# else, so the base's package managers and the dependencies npm bundles go once that is done.
+RUN printf '{"name":"mock-bot","private":true,"type":"module","dependencies":{"ajv":"^8.17.0","ajv-formats":"^3.0.1","redis":"^4.7.0"},"devDependencies":{"tsx":"^4.19.0"}}' > package.json \
+ && npm install --no-audit --no-fund --loglevel=error \
+ && rm -rf /usr/local/lib/node_modules /opt/yarn-* /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
+
+# The mock source + the bot src it reuses + the sealed schemas it loads BY PATH
+# (config/orchestrator read ../../shared/contracts/{invocation,lifecycle,transcript}.v1).
+COPY meetings/bot/src   /app/meetings/bot/src
+COPY meetings/bot/mock  /app/meetings/bot/mock
+COPY meetings/shared/contracts          /app/meetings/shared/contracts
+
+# The one @vexa/join subpath the reused orchestrator imports: `@vexa/join/url-redaction`, which
+# redacts the meeting URL in every lifecycle event's free text. It is pure string work with no
+# imports, so the mock resolves the package's REAL source through a package.json that exports that
+# subpath alone (tsx runs the .ts directly), never a copy of its logic or a stub.
+COPY meetings/bot/modules/join/src/shared/url-redaction.ts /app/node_modules/@vexa/join/src/shared/url-redaction.ts
+RUN printf '{"name":"@vexa/join","private":true,"type":"module","exports":{"./url-redaction":"./src/shared/url-redaction.ts"}}' \
+      > /app/node_modules/@vexa/join/package.json
+
+# Match the real bot image's launcher path exactly: ENTRYPOINT ["/app/entrypoint.sh"]. The runtime
+# spawns the bot with no profile command, so the image ENTRYPOINT is what every backend execs — this
+# mock stands in at the same path, launching the mock worker instead of the browser bot.
+RUN printf '#!/bin/sh\nexec /app/node_modules/.bin/tsx /app/meetings/bot/mock/main.ts\n' > /app/entrypoint.sh \
+ && chmod +x /app/entrypoint.sh
+
+ENV NODE_ENV=production
+ENTRYPOINT ["/app/entrypoint.sh"]

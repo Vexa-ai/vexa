@@ -1815,7 +1815,7 @@ def _model_creds_error_message() -> str:
     return (
         "No model credentials are configured, so the agent cannot run. "
         f"Set one of {keys} in the deployment environment "
-        "(deploy/compose/.env for the compose stack, then `make all`), "
+        "(meetings/shared/deploy/compose/.env for the compose stack, then `make all`), "
         "set VEXA_LLM_BASE_URL with VEXA_RUNNER=openai-agent for an endpoint that needs no key, "
         "or add a custom endpoint under Settings → Models."
     )

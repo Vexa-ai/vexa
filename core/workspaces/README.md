@@ -36,7 +36,7 @@ working (see `~/dev/biz/drafts/2026-09-03-workspaces-domain-plan.md` for the ful
 
 How a repository becomes a workspace, the one name rule and path layer (`shared/workspace_paths.py`),
 why a lookup never registers a workspace, the reserved directories, the tools user, who writes what,
-and the deny tests are in [`docs/docs/core/workspaces.mdx`](../../docs/docs/core/workspaces.mdx) under
+and the deny tests are in [`shared/docs/docs/core/workspaces.mdx`](../../shared/docs/docs/core/workspaces.mdx) under
 "How it works" and "Why it complies".
 
 ## Contracts

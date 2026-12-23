@@ -1,0 +1,180 @@
+---
+title: "Authentication"
+description: "Mint an API key, send it on every request, scope it, and rotate it."
+---
+
+Every public request carries an API key in the **`X-API-Key`** header. The gateway resolves the key
+to a user and injects identity downstream — you never pass a user id or subject yourself; the server
+derives it from the key.
+
+```bash
+-H "X-API-Key: <API_KEY>"
+```
+
+## Base URL
+
+| Deployment | API base |
+|---|---|
+| Self-hosted (`make all` / compose) | `http://localhost:18056` (`API_GATEWAY_HOST_PORT`) |
+| Hosted | `https://api.cloud.vexa.ai` |
+
+## Getting a key
+
+**Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
+account and copy your key from [your account page](https://vexa.ai/account).
+Self-hosted: `make all` prints a key when the stack comes up.
+
+`make all` mints a key as part of bring-up and **prints it** (along with the service URLs) when the
+stack is ready — copy it from the `make all` output and use it as your `X-API-Key`.
+
+### Minting more keys
+
+To mint additional keys, use the `provision-token` make target with your `ADMIN_TOKEN`. There is no
+default: `make up` mints one into `meetings/shared/deploy/compose/.env` (and replaces any value this repository ever
+published for it, such as the old `dev-admin-token`), and the services refuse to boot on a published
+one. Treat it like a root password — it mints a key for any user:
+
+```bash
+# from meetings/shared/deploy/compose
+make -s provision-token ADMIN_TOKEN="$(sed -n 's/^ADMIN_TOKEN=//p' .env)"
+# → prints a freshly minted vxa_... API key
+```
+
+Under the hood the **admin API** mints keys. It listens on `http://localhost:18057` by default
+(`ADMIN_API_PORT`) and is protected by `ADMIN_TOKEN` via the `X-Admin-API-Key` header — you can call it
+directly for finer control over users and scopes:
+
+```bash
+export ADMIN=http://localhost:18057
+export ADMIN_TOKEN="$(sed -n 's/^ADMIN_TOKEN=//p' .env)"   # the ADMIN_TOKEN `make up` minted into .env
+
+# 1. create (or find) a user
+curl -X POST "$ADMIN/admin/users" \
+  -H "X-Admin-API-Key: $ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d '{"email":"jane@acme.com","name":"Jane","max_concurrent_bots":2}'
+# → {"id":1,"email":"jane@acme.com","name":"Jane","max_concurrent_bots":2}
+
+# 2. mint a key for that user id (JSON body preferred)
+curl -X POST "$ADMIN/admin/users/1/tokens" \
+  -H "X-Admin-API-Key: $ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d '{"scopes":["bot","tx"]}'
+# → {"id":7,"token":"vxa_bot_...","user_id":1,"scopes":["bot","tx"]}
+
+# query form still works: ?scopes=bot,tx or ?scope=bot
+```
+
+The returned `token` is your `X-API-Key`. **It is shown once** — store it.
+
+## Scopes
+
+A key carries one or more scopes. Pass them in the JSON body as `{"scopes":["bot","tx"]}`, or as
+query `scope=<one>` / `scopes=<a>,<b>`. The body wins when both are present. An unknown body field
+is refused with `422` — never silently dropped.
+
+| Scope | Grants |
+|---|---|
+| `bot` | every API route — bots, meetings, transcripts, recordings, calendar, settings, `/agent/*`, `/mcp` — limited to what the key's user owns or can see through a workspace |
+| `tx` | the same as `bot`: every route takes either one |
+| `browser` | browser-tool capabilities. **Reaches no API route today** — a browser-only key can call [`/auth/me`](/api/settings#identity) and nothing else |
+
+`bot` and `tx` are equivalent: one key sends a bot, reads and streams its transcript, and deletes
+the meetings and recordings its user owns. Ownership and workspace membership decide which records a
+key reaches, not its scope. The default mint (no scope named) gives `bot`, which is enough for
+everything. The `/user/*` routes are the [Settings API](/api/settings) — model credentials,
+transcription backend, and webhook delivery, stored per key owner.
+
+Every route requires a scope. A key that holds none of the scopes a route accepts gets `403`,
+whichever route it is.
+
+Keys are prefixed by their primary scope — `vxa_bot_…`, `vxa_tx_…`, `vxa_browser_…`. A key without a
+recognized scope is rejected.
+
+## Rotating and revoking
+
+Mint a new key, switch your clients over, then delete the old one by its token id:
+
+```bash
+curl -X DELETE "$ADMIN/admin/tokens/7" -H "X-Admin-API-Key: $ADMIN_TOKEN"   # → 204
+```
+
+Set an expiry at mint time with `expires_in=<seconds>`; expired keys are rejected automatically.
+
+In a user's token list (`GET /admin/users/{id}/tokens`) the entries with `"sign_in": true` are signed-in
+browsers, such as `dashboard-login`; the rest are keys someone asked for. The dashboard lists only those.
+
+### Delete an account
+
+```bash
+curl -X DELETE "$ADMIN/admin/users/1" -H "X-Admin-API-Key: $ADMIN_TOKEN"
+```
+
+`204` means the account is gone, with its meetings, transcripts, recordings and keys. The meetings service
+erases the recording files first and confirms; only then are the rows deleted. It cannot be undone, and
+copies in your own backups expire by your backup policy.
+
+| Answer | What it means |
+|---|---|
+| `409` | A bot of this person is in a meeting. Nothing was deleted: stop the bot and call again. With `VEXA_MEETING_DELETE_LIVE=stop` on meeting-api the bot is asked to leave, and you call again once it has. |
+| `409` | Something was added to the account while it was being erased. The account stays; call again. |
+| `502` | The meetings service (or the CRM, if you run it) did not confirm. The account stays. Meetings and recordings may already be erased; calling again finishes the rest. |
+
+admin-api finds the meetings service at `MEETING_API_URL`, which compose, Helm and Lite set. If you run
+admin-api without it, the rows are deleted but the recording files stay in your object store, and each
+delete logs a warning that says so. Signed-in bot accounts are kept by the secret store: remove them first
+with `DELETE /bot-accounts/{id}`.
+
+<Warning>
+Give every install a recordings bucket of its own, and empty the bucket when you reset the database. The
+delete removes everything stored under the account's number (`recordings/<id>/` and `signal/<id>/`). If two
+installs share a bucket, or a new database starts counting accounts again over an old bucket, the same
+number is another person there, and that person's files are deleted too.
+</Warning>
+
+## Who may sign in to the dashboard
+
+The dashboard signs people in with an emailed link, Google or Microsoft. Each ends in an account on this
+instance, found by email address, so two things are checked:
+
+- **The address is proven.** The emailed link proves the mailbox. Google must report
+  `email_verified`. For Microsoft, name your tenant in `MICROSOFT_TENANT_ID`: its administrator vouches
+  for its addresses. On a shared tenant (`common`, `organizations`, `consumers`, or none named) any
+  directory's administrator can write any address, so the ID token must carry the `xms_edov` claim
+  (Entra admin center → App registrations → your app → Token configuration → Add optional claim → ID →
+  `xms_edov`). A sign-in without that confirmation is refused, and the login page says so.
+- **The account may exist.** Closed by default: only existing accounts sign in. `ALLOW_REGISTRATIONS=true`
+  lets anybody with a proven address create one, and `ALLOWED_EMAIL_DOMAINS` (comma-separated) narrows
+  that to your domains.
+
+An administrator makes an account with `POST /admin/users` (above), or by printing a sign-in link for
+it. The link works for 15 minutes, on any instance, with no mail relay:
+
+```bash
+make -C meetings/shared/deploy/compose signin-link EMAIL=you@example.com          # Compose
+docker exec vexa-lite vexa-signin-link you@example.com                            # Lite
+kubectl exec deploy/<release>-vexa-dashboard -- node scripts/signin-link.mjs you@example.com   # Helm
+```
+
+| What the person sees | Meaning |
+|---|---|
+| "Google or Microsoft did not confirm that this email address is yours" | the provider did not vouch for the address (above) |
+| A sentence saying registration is closed | no account for this address, and `ALLOW_REGISTRATIONS` is not `true` |
+| "Invalid or expired" on the link page | the link is older than 15 minutes or was altered |
+
+The login page offers a provider only when both its id and its secret are set (`GOOGLE_CLIENT_ID` +
+`GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID` + `MICROSOFT_CLIENT_SECRET`), and the emailed link only
+when the relay's host, user and password are (`VEXA_MAIL_SMTP_*`). Register the redirect URIs
+`<public URL>/api/auth/callback/google` and `<public URL>/api/auth/callback/azure-ad`.
+
+Sessions, link signatures and the OAuth cookie are signed with `NEXTAUTH_SECRET` (at least 32 bytes; no
+default). The rule for a proven address is `src/lib/oauth-email.ts` of the dashboard, tested in
+`tests/test_oauth_email.test.ts`.
+
+## What can go wrong
+
+| Status | `detail` | Meaning |
+|---|---|---|
+| `401` | `Missing API key` | no `X-API-Key` header |
+| `401` | `Invalid API key` | unknown or revoked key |
+| `403` | `Insufficient scope for this endpoint` | key lacks the scope this route needs; `required` lists the scopes the route takes, `granted` the ones the key has |
+
+See the full [error reference](/api/errors).

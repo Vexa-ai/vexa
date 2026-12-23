@@ -37,7 +37,7 @@ the cap mid-turn. The worker's report later replaces that figure (``llm_budget.U
 A deployment SUBSCRIPTION is the one exception, and deliberately so: a consumer OAuth credential
 (the claude CLI's ``.credentials.json`` or ``CLAUDE_CODE_OAUTH_TOKEN``, Codex's ``auth.json``) is
 read only by the vendor's own CLI from its own place, never extracted into a proxy's headers
-(``docs/docs/model-credentials-licensing.mdx``, operator checklist). A subscription route therefore
+(``shared/docs/docs/model-credentials-licensing.mdx``, operator checklist). A subscription route therefore
 keeps its credential with the CLI and its model calls go straight to the vendor; the licence
 confines it to the one human it belongs to. Its toolbelt still goes through the proxy.
 

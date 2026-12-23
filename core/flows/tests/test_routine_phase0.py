@@ -100,7 +100,7 @@ def as_(token):
 
 def test_the_vocabulary_is_delegation_v1s():
     root = Path(__file__).resolve().parents[3]
-    src = (root / "core/identity/contracts/delegation.v1/delegation.py").read_text()
+    src = (root / "meetings/shared/contracts/delegation.v1/delegation.py").read_text()
     line = next(x for x in src.splitlines() if x.startswith("UNATTENDED_GRANTS = "))
     assert line == "UNATTENDED_GRANTS = (" + ", ".join(f'"{g}"' for g in grants_mod.VOCAB) + ")"
 

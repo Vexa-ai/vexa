@@ -1,0 +1,45 @@
+# BuildKit uses THIS file (next to the Dockerfile) instead of the root .dockerignore for
+# `docker build -f meetings/shared/deploy/lite/Dockerfile.lite .`. The root one is tuned for the meeting-api build
+# and excludes clients/ + **/dist/ — but the lite image builds the dashboard (meetings/clients/dashboard +
+# meetings/clients/transcript-rendering/dist) and the bot workspace (core/, brain/, meetings/), so we KEEP those while still
+# dropping the heavy/irrelevant trees (node_modules, venvs, caches).
+**/node_modules
+**/.next
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.turbo
+.git
+*.log
+.DS_Store
+.recordings
+**/.recordings
+.env
+.env.*
+# The eval harness's local settings file holds account tokens; it is never part of a build context.
+meetings/shared/checks/eval/secrets.env
+meetings/shared/deploy/execution-targets.json
+deploy/execution-targets.json
+# Contracts and compose files of the deployment itself: no image reads them.
+meetings/shared/contracts/config.v1/
+meetings/shared/contracts/execution-targets.v1/
+meetings/shared/contracts/meeting-bundle.v1/
+meetings/shared/contracts/outbound-url.v1/
+meetings/transcription/deploy/
+# Optional operator-supplied native meeting SDK (P17, ADR-0039): its archive, headers, libraries,
+# bundled Qt and the compiled wrapper are operator files. They never enter git or an image build
+# context, even when a local checkout holds them. Everything under native-meeting/native/ is denied
+# unless re-included by name below.
+# >>> native-sdk-exclusion (P17 · ADR-0039 · byte-identical in .gitignore, .dockerignore, meetings/shared/deploy/lite/Dockerfile.lite.dockerignore; shared/checks/parity.json · gate:vendor-payload)
+meetings/bot/runtime/native-meeting/native/*
+!meetings/bot/runtime/native-meeting/native/README.md
+!meetings/bot/runtime/native-meeting/native/binding.gyp
+!meetings/bot/runtime/native-meeting/native/zoom_wrapper.cpp
+meetings/bot/runtime/native-meeting/**/zoom_meeting_sdk
+meetings/bot/runtime/native-meeting/**/sdk
+meetings/bot/runtime/native-meeting/**/build
+meetings/bot/runtime/native-meeting/**/*.node
+meetings/bot/runtime/native-meeting/**/*.so
+meetings/bot/runtime/native-meeting/**/*.so.*
+meetings/bot/runtime/native-meeting/**/*.tar.*
+# <<< native-sdk-exclusion

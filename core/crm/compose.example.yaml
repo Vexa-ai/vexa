@@ -2,7 +2,7 @@
 services:
   crm:
     build:
-      context: ../../core/crm
+      context: ../../../../core/crm
     environment:
       CRM_ORG_ID: ${CRM_ORG_ID:?one CRM org per instance required}
       CRM_DATABASE_URL: ${CRM_DATABASE_URL:?dedicated runtime database credential required}

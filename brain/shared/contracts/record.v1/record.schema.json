@@ -1,0 +1,1366 @@
+{
+ "$comment": "One shape per fact a function of core/sql writes: its source and body, the function (x-writer) and its file (x-sql). A fact written inside an automation, or in a tool session with a lease, also carries cause, which fact_cause adds. shared/deploy/bin/contractcode checks the writers against core/sql.",
+ "$defs": {
+  "cap_limit": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "limit": {
+       "type": "integer"
+      },
+      "meter": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "meter",
+      "limit"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "brain-api:loop-cap"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": 25,
+   "x-writer": "core_cap_charge"
+  },
+  "cap_use": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "meter": {
+       "type": "string"
+      },
+      "use": {
+       "const": 1
+      }
+     },
+     "required": [
+      "meter",
+      "use"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "brain-api:loop-cap"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": 25,
+   "x-writer": "core_cap_charge"
+  },
+  "cause": {
+   "anyOf": [
+    {
+     "properties": {
+      "automation": {},
+      "chain": {
+       "additionalProperties": false,
+       "properties": {
+        "by": {
+         "$ref": "#/$defs/uuid"
+        },
+        "id": {
+         "pattern": "^[A-Za-z0-9:/_.-]{1,200}$",
+         "type": "string"
+        },
+        "seen": {
+         "items": {
+          "pattern": "^[0-9a-f]{16}$",
+          "type": "string"
+         },
+         "type": "array"
+        }
+       },
+       "required": [
+        "id",
+        "by",
+        "seen"
+       ],
+       "type": "object"
+      },
+      "depth": {
+       "minimum": 1,
+       "type": "integer"
+      },
+      "item": {},
+      "rev": {}
+     },
+     "required": [
+      "automation",
+      "rev",
+      "item",
+      "depth"
+     ],
+     "type": "object"
+    },
+    {
+     "additionalProperties": false,
+     "properties": {
+      "job": {
+       "$ref": "#/$defs/uuid"
+      },
+      "rev": {
+       "minimum": 1,
+       "type": "integer"
+      },
+      "session": {
+       "$ref": "#/$defs/uuid"
+      }
+     },
+     "required": [
+      "job",
+      "rev",
+      "session"
+     ],
+     "type": "object",
+     "x-sql": 66
+    }
+   ],
+   "type": "object",
+   "x-added-by": "fact_cause",
+   "x-sql": 30
+  },
+  "confirm": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "approves_node": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/uuid"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "approves_rev": {
+       "anyOf": [
+        {
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "approves_sha256": {
+       "anyOf": [
+        {
+         "pattern": "^[0-9a-f]{64}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "choice": {
+       "maxLength": 40,
+       "minLength": 1,
+       "type": "string"
+      },
+      "op": {
+       "const": "confirm"
+      },
+      "request_rev": {
+       "minimum": 1,
+       "type": "integer"
+      },
+      "type_node": {
+       "$ref": "#/$defs/uuid"
+      },
+      "type_rev": {
+       "minimum": 1,
+       "type": "integer"
+      },
+      "via": {
+       "const": "confirm"
+      }
+     },
+     "required": [
+      "op",
+      "choice",
+      "request_rev",
+      "approves_node",
+      "approves_rev",
+      "approves_sha256",
+      "type_node",
+      "type_rev",
+      "via"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "confirm"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": 34,
+   "x-writer": "core_confirm_record"
+  },
+  "consent_used": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "consent_used": {
+       "type": "string"
+      },
+      "group": {
+       "$ref": "#/$defs/uuid"
+      }
+     },
+     "required": [
+      "consent_used",
+      "group"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "consent-used"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": 33,
+   "x-writer": "link_rights"
+  },
+  "done": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "lease": {
+       "$ref": "#/$defs/uuid"
+      },
+      "op": {
+       "const": "done"
+      },
+      "result": {
+       "type": "object"
+      }
+     },
+     "required": [
+      "op",
+      "lease",
+      "result"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "queue"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": 16,
+   "x-writer": "core_done"
+  },
+  "erase": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "acts_by_others": {
+       "items": {
+        "additionalProperties": false,
+        "properties": {
+         "at": {
+          "type": "string"
+         },
+         "by": {
+          "$ref": "#/$defs/uuid"
+         },
+         "kind": {},
+         "op": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "by",
+         "op",
+         "kind",
+         "at"
+        ],
+        "type": "object"
+       },
+       "type": "array"
+      },
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "facts": {
+       "minimum": 0,
+       "type": "integer"
+      },
+      "hash": {
+       "type": "string"
+      },
+      "links": {
+       "minimum": 0,
+       "type": "integer"
+      },
+      "nodes": {
+       "minimum": 0,
+       "type": "integer"
+      },
+      "op": {
+       "const": "erase"
+      }
+     },
+     "required": [
+      "op",
+      "hash",
+      "nodes",
+      "links",
+      "facts",
+      "acts_by_others"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "erase"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": 58,
+   "x-writer": "core_erase_self"
+  },
+  "key_alias": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "key": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "op": {
+       "const": "key.alias"
+      },
+      "space": {
+       "$ref": "#/$defs/uuid"
+      }
+     },
+     "required": [
+      "op",
+      "key"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "core"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": 7,
+   "x-writer": "core_key_rec"
+  },
+  "landed": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "limit": {
+       "type": "integer"
+      },
+      "meter": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "meter",
+      "limit"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "pattern": "^landed:[0-9a-f-]{36} v[0-9]+$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": 21,
+   "x-writer": "b2_land"
+  },
+  "lapse_mark": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "lapse.mark"
+      },
+      "tx": {
+       "pattern": "^[0-9]+$",
+       "type": "string"
+      },
+      "until": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "op",
+      "until",
+      "tx"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "clock"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": 55,
+   "x-writer": "core_lapse_due"
+  },
+  "lease": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "lease": {
+       "$ref": "#/$defs/uuid"
+      },
+      "op": {
+       "const": "lease"
+      },
+      "until": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "op",
+      "lease",
+      "until"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "queue"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": 26,
+   "x-writer": "core_claim"
+  },
+  "lease_released": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "lease": {
+       "$ref": "#/$defs/uuid"
+      },
+      "op": {
+       "const": "lease"
+      },
+      "released": {
+       "const": true
+      },
+      "until": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "op",
+      "lease",
+      "until",
+      "released"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "queue"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": 74,
+   "x-writer": "core_release"
+  },
+  "link_add": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "kind": {
+       "type": "integer"
+      },
+      "lapsed": {
+       "type": "boolean"
+      },
+      "lid": {
+       "minimum": 1,
+       "type": "integer"
+      },
+      "op": {
+       "const": "link.add"
+      },
+      "side": {
+       "enum": [
+        "src",
+        "dst"
+       ]
+      },
+      "until": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "op",
+      "lid",
+      "kind",
+      "side"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "core"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": 7,
+   "x-writer": "link_rec"
+  },
+  "link_lapse": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "type": "integer"
+      },
+      "lapsed": {
+       "const": true
+      },
+      "lid": {
+       "minimum": 1,
+       "type": "integer"
+      },
+      "op": {
+       "const": "link.until"
+      },
+      "side": {
+       "enum": [
+        "src",
+        "dst"
+       ]
+      },
+      "until": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "op",
+      "lid",
+      "kind",
+      "until",
+      "lapsed",
+      "side"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "core"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": 55,
+   "x-writer": "core_lapse_rec"
+  },
+  "link_remove": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "kind": {
+       "type": "integer"
+      },
+      "lid": {
+       "minimum": 1,
+       "type": "integer"
+      },
+      "op": {
+       "const": "link.remove"
+      },
+      "side": {
+       "enum": [
+        "src",
+        "dst"
+       ]
+      }
+     },
+     "required": [
+      "op",
+      "lid",
+      "kind",
+      "side"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "core"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": 7,
+   "x-writer": "link_rec"
+  },
+  "link_until": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "kind": {
+       "type": "integer"
+      },
+      "lid": {
+       "minimum": 1,
+       "type": "integer"
+      },
+      "op": {
+       "const": "link.until"
+      },
+      "side": {
+       "enum": [
+        "src",
+        "dst"
+       ]
+      },
+      "until": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "op",
+      "lid",
+      "kind",
+      "side"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "core"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": 7,
+   "x-writer": "link_rec"
+  },
+  "node_create": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "key": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "op": {
+       "const": "node.create"
+      },
+      "rev": {
+       "minimum": 1,
+       "type": "integer"
+      },
+      "space": {
+       "$ref": "#/$defs/uuid"
+      }
+     },
+     "required": [
+      "op",
+      "rev"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "core"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": 7,
+   "x-writer": "node_rec"
+  },
+  "node_edit": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "op": {
+       "const": "node.edit"
+      },
+      "prev": {
+       "type": "string"
+      },
+      "rev": {
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     "required": [
+      "op",
+      "rev",
+      "prev"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "core"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": 7,
+   "x-writer": "node_rec"
+  },
+  "node_end": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "because": {
+       "type": [
+        "integer",
+        "null"
+       ]
+      },
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "op": {
+       "const": "node.end"
+      },
+      "reason": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "op"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "core"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": 55,
+   "x-writer": "core_end_rec"
+  },
+  "node_key": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "key": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "op": {
+       "const": "node.key"
+      },
+      "space": {
+       "$ref": "#/$defs/uuid"
+      }
+     },
+     "required": [
+      "op",
+      "key"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "core"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": 7,
+   "x-writer": "core_key_rec"
+  },
+  "node_unend": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "because": {
+       "minimum": 1,
+       "type": [
+        "integer",
+        "null"
+       ]
+      },
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "op": {
+       "const": "node.unend"
+      },
+      "reason": {
+       "pattern": "^[a-z][a-z_]{0,31}$",
+       "type": "string"
+      },
+      "undoes": {
+       "minimum": 1,
+       "type": "integer"
+      }
+     },
+     "required": [
+      "op"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "core"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": 55,
+   "x-writer": "core_end_rec"
+  },
+  "owner_lost": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "op": {
+       "const": "owner.lost"
+      },
+      "owner": {
+       "$ref": "#/$defs/uuid"
+      }
+     },
+     "required": [
+      "op",
+      "owner"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "core"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": 57,
+   "x-writer": "core_lost_rec"
+  },
+  "receipt": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "answer": {
+       "type": "array"
+      },
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "kind": {
+       "const": "receipt"
+      },
+      "ops": {
+       "pattern": "^[0-9a-f]{64}$",
+       "type": "string"
+      },
+      "request": {
+       "pattern": "^[A-Za-z0-9._:-]{8,128}$",
+       "type": "string"
+      }
+     },
+     "required": [
+      "kind",
+      "request",
+      "ops",
+      "answer"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "core"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": 49,
+   "x-writer": "core_receipt"
+  },
+  "shape_warn": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "kind": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "op": {
+       "const": "shape.warn"
+      },
+      "setup": {
+       "$ref": "#/$defs/uuid"
+      },
+      "what": {
+       "items": {
+        "pattern": "^(field|type|max|value|required|move|key):|^link:[0-9]{3}>",
+        "type": "string"
+       },
+       "minItems": 1,
+       "type": "array"
+      }
+     },
+     "required": [
+      "op",
+      "setup",
+      "kind",
+      "what"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "core"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": 52,
+   "x-writer": "core_shape_warn"
+  },
+  "signed_act": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "act": {
+       "type": "string"
+      },
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "hash": {
+       "type": "string"
+      },
+      "op": {
+       "const": "signed-act"
+      },
+      "ops": {
+       "type": "integer"
+      },
+      "relayed_by": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/uuid"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "result": {
+       "const": "done"
+      }
+     },
+     "required": [
+      "op",
+      "hash",
+      "act",
+      "ops",
+      "result",
+      "relayed_by"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "sign"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": 25,
+   "x-writer": "core_sign_record"
+  },
+  "uuid": {
+   "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+   "type": "string"
+  },
+  "worker": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "type": "object"
+    },
+    "source": {
+     "const": "worker"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": 54,
+   "x-writer": "core_worker_record"
+  },
+  "write_rules_off": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "after": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "before": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "kind": {
+       "const": "WriteRulesEnforce"
+      },
+      "op": {
+       "const": "off"
+      },
+      "reason": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "kind",
+      "op",
+      "before",
+      "after",
+      "reason"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "core:write-rules"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": 84,
+   "x-writer": "core_write_enforce_off"
+  },
+  "write_rules_set": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "after": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "before": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "kind": {
+       "const": "WriteRulesEnforce"
+      },
+      "op": {
+       "const": "set"
+      }
+     },
+     "required": [
+      "kind",
+      "op",
+      "before",
+      "after"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "core:write-rules"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": 84,
+   "x-writer": "core_setting_set"
+  }
+ },
+ "$id": "urn:brain:contract:record.v1",
+ "oneOf": [
+  {
+   "$ref": "#/$defs/node_create"
+  },
+  {
+   "$ref": "#/$defs/node_edit"
+  },
+  {
+   "$ref": "#/$defs/link_add"
+  },
+  {
+   "$ref": "#/$defs/link_until"
+  },
+  {
+   "$ref": "#/$defs/link_remove"
+  },
+  {
+   "$ref": "#/$defs/consent_used"
+  },
+  {
+   "$ref": "#/$defs/write_rules_off"
+  },
+  {
+   "$ref": "#/$defs/write_rules_set"
+  },
+  {
+   "$ref": "#/$defs/erase"
+  },
+  {
+   "$ref": "#/$defs/lease"
+  },
+  {
+   "$ref": "#/$defs/lease_released"
+  },
+  {
+   "$ref": "#/$defs/done"
+  },
+  {
+   "$ref": "#/$defs/landed"
+  },
+  {
+   "$ref": "#/$defs/signed_act"
+  },
+  {
+   "$ref": "#/$defs/worker"
+  },
+  {
+   "$ref": "#/$defs/cap_limit"
+  },
+  {
+   "$ref": "#/$defs/cap_use"
+  },
+  {
+   "$ref": "#/$defs/confirm"
+  },
+  {
+   "$ref": "#/$defs/receipt"
+  },
+  {
+   "$ref": "#/$defs/node_key"
+  },
+  {
+   "$ref": "#/$defs/key_alias"
+  },
+  {
+   "$ref": "#/$defs/shape_warn"
+  },
+  {
+   "$ref": "#/$defs/node_end"
+  },
+  {
+   "$ref": "#/$defs/node_unend"
+  },
+  {
+   "$ref": "#/$defs/link_lapse"
+  },
+  {
+   "$ref": "#/$defs/lapse_mark"
+  },
+  {
+   "$ref": "#/$defs/owner_lost"
+  }
+ ],
+ "title": "record.v1 · the facts the core writes itself",
+ "type": "object"
+}

@@ -42,18 +42,18 @@ REPO = Path(__file__).resolve().parents[3]
 FULL_DEPLOYMENT = {"identity", "meetings", "flows", "agent"}
 #: The MCP service's own source, wherever its module puts it (it lives in the gateway module from
 #: 0.13.3, in the meetings module before) — exactly one match.
-BUILT_IN_SOURCES = sorted(REPO.glob("core/*/services/mcp/src/vexa_mcp/app.py"))
+BUILT_IN_SOURCES = sorted(REPO.glob("meetings/clients/mcp/src/vexa_mcp/app.py"))
 ALLOWLIST = REPO / "core/agent/worker/mcp_tools.v1.json"
 _MANIFEST_SKIP = {"node_modules", "dist", "__pycache__"}
 
 
 def manifests() -> list:
-    """Every domain manifest under `core/`, found the way the contract's own validate.mjs finds
+    """Every domain manifest under `core/` and `meetings/`, found the way the contract's own validate.mjs finds
     them: `mcp.tools.v1.json` or `*.mcp.tools.v1.json`, anywhere, so a domain that keeps its
     manifest inside its service package (identity) is not missed."""
     out = []
-    for path in sorted((REPO / "core").rglob("*mcp.tools.v1.json")):
-        rel = path.relative_to(REPO / "core").parts
+    for path in sorted(p for top in ("core", "meetings") for p in (REPO / top).rglob("*mcp.tools.v1.json")):
+        rel = path.relative_to(REPO).parts
         if any(p.startswith(".") or p in _MANIFEST_SKIP for p in rel):
             continue
         if path.name == "mcp.tools.v1.json" or path.name.endswith(".mcp.tools.v1.json"):

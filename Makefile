@@ -17,25 +17,25 @@ help:
 	@echo "  make down  stop the compose stack"
 
 all up:              ## full compose stack
-	@$(MAKE) --no-print-directory -C deploy/compose up
+	@$(MAKE) --no-print-directory -C meetings/shared/deploy/compose up
 
-lite:                ## single-container Vexa Lite (provision + run + verify) — see deploy/lite
-	@$(MAKE) --no-print-directory -C deploy/lite all
+lite:                ## single-container Vexa Lite (provision + run + verify) — see meetings/shared/deploy/lite
+	@$(MAKE) --no-print-directory -C meetings/shared/deploy/lite all
 
 dev:                 ## full stack built from this checkout (:dev tags — never shadows published v012)
-	@$(MAKE) --no-print-directory -C deploy/compose dev
+	@$(MAKE) --no-print-directory -C meetings/shared/deploy/compose dev
 
 bot:                 ## build the meeting bot from source → vexa/vexa-bot:dev (dev path; install pulls the published bot)
-	@$(MAKE) --no-print-directory -C deploy/compose bot
+	@$(MAKE) --no-print-directory -C meetings/shared/deploy/compose bot
 
-probe:               ## full-journey smoke probe (spawn→…→stop + log sweep) of a running install — see deploy/$(SURFACE)/probe.sh
-	@./deploy/$(SURFACE)/probe.sh
+probe:               ## full-journey smoke probe (spawn→…→stop + log sweep) of a running install — see meetings/shared/deploy/$(SURFACE)/probe.sh
+	@./meetings/shared/deploy/$(SURFACE)/probe.sh
 
-bank-profile:        ## bank-ready gate: kind + Calico + PSA restricted/restricted-v2 + egress allowlist + corp CA + OIDC — see deploy/bank-profile
-	@./deploy/bank-profile/run.sh all
+bank-profile:        ## bank-ready gate: kind + Calico + PSA restricted/restricted-v2 + egress allowlist + corp CA + OIDC — see meetings/shared/deploy/bank-profile
+	@./meetings/shared/deploy/bank-profile/run.sh all
 
 login:               ## provision an authenticated-bot session — sign in once, persist it (docs: /authenticated-bots)
 	@pnpm --filter @vexa/remote-browser login
 
 down:                ## stop the compose stack
-	@$(MAKE) --no-print-directory -C deploy/compose down
+	@$(MAKE) --no-print-directory -C meetings/shared/deploy/compose down

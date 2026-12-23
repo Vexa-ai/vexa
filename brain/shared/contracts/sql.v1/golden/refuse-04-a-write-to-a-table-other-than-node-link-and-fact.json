@@ -1,0 +1,14 @@
+{
+ "title": "a write to a table other than node link and fact",
+ "schema": "sql.schema.json#/$defs/function",
+ "verdict": "refuse",
+ "value": {
+  "returns": "boolean",
+  "caller": "any",
+  "refuses": [],
+  "writes": [
+   "closure insert"
+  ],
+  "sql": 12
+ }
+}

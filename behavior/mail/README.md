@@ -37,7 +37,7 @@ link that a template could write is a link anyone who can edit a file can point 
 
 Every template belongs to a mail KIND (`core/flows/src/flows_steps/mailkinds.py`), switched by
 `mail.<kind>` in `_global/POLICIES.md`. The admin account designs them from the chat: edit, preview,
-test-send to itself, switch on (`docs/docs/flows/mail-design.mdx`).
+test-send to itself, switch on (`shared/docs/docs/flows/mail-design.mdx`).
 
 **`workspace-invite.md` is the only mail here that nothing about a meeting produced**
 (Vexa-ai/vexa#1632). A person pressed **Add a member…**, was asked for an address and a role, read

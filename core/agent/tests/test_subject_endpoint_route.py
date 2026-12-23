@@ -46,7 +46,7 @@ DEPLOYMENT_SECRETS = ("deployment-oauth", "deployment-llm-key", "deployment-anth
 def _runtime_workload_env():
     """The runtime's env module, read from its file (stdlib-only), so the forward list and the
     merge rule under test are the ones the runtime ships rather than a copy."""
-    path = REPO / "core" / "runtime" / "src" / "runtime_kernel" / "workload_env.py"
+    path = REPO / "meetings" / "runtime" / "src" / "runtime_kernel" / "workload_env.py"
     name = "runtime_kernel_workload_env_route_test"
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec and spec.loader, path

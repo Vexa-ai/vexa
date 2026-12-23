@@ -1,4 +1,4 @@
-"""`scripts/gen_vocab_docs.py` writes `docs/docs/flows/vocabulary.mdx`, which is MDX. A docstring
+"""`scripts/gen_vocab_docs.py` writes `shared/docs/docs/flows/vocabulary.mdx`, which is MDX. A docstring
 that says `refs.{a,b}` or `meet-<id>` is fine prose in Python and an expression or a JSX tag in
 MDX: one such line broke the whole docs build on 2026-10-10, and `{uid}` parses but renders as
 nothing. The generator escapes them outside inline code; these tests hold it to that, for the
@@ -65,6 +65,6 @@ def test_the_committed_page_is_what_the_registry_generates():
     expected = gen.render(gen.registry_steps())
     committed = gen.OUT.read_text()
     assert committed == expected, (
-        "docs/docs/flows/vocabulary.mdx is stale against the step registry's docstrings — "
+        "shared/docs/docs/flows/vocabulary.mdx is stale against the step registry's docstrings — "
         "run `make vocab-docs` in core/flows and commit the regenerated page"
     )

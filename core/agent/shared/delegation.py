@@ -79,7 +79,7 @@ keeps the module pure, testable, and out of the config.v1 undeclared-read scan. 
 fatal on both mint and verify: a zero-length HMAC key would "work" and authenticate anyone who guessed
 the format.
 
-This file is the canonical copy in ``core/identity/contracts/delegation.v1/``, vendored byte for byte
+This file is the canonical copy in ``meetings/shared/contracts/delegation.v1/``, vendored byte for byte
 into agent-api and admin-api (gate:fact-parity, fact ``delegation-token``).
 """
 from __future__ import annotations

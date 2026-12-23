@@ -568,9 +568,9 @@ def test_flows_declares_to_identity_that_it_reads_a_delegation(monkeypatch):
 
 
 def test_the_declaration_is_identitys_sealed_header():
-    root = next(p for p in Path(__file__).resolve().parents if (p / "core" / "identity").is_dir())
+    root = next(p for p in Path(__file__).resolve().parents if (p / "meetings" / "identity").is_dir())
     schema = json.loads(
-        (root / "core/identity/contracts/identity.v1/identity.schema.json").read_text())
+        (root / "meetings/shared/contracts/identity.v1/identity.schema.json").read_text())
     assert (subject_auth.ACCEPTS_DELEGATION_HEADER
             == schema["$defs"]["AcceptsDelegationHeader"]["const"])
 

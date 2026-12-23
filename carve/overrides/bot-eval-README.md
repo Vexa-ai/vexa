@@ -10,7 +10,7 @@ property is that it is a runnable service.
 ## Running
 
 ```bash
-make -C core/meetings/services/bot/eval run MEETING=<meeting-code>
+make -C meetings/bot/eval run MEETING=<meeting-code>
 ```
 
 Copy `config.env.example` and fill in your own endpoints and credentials first. The viewer serves
@@ -29,5 +29,5 @@ on `localhost:8090`; you will need to admit the bot to the meeting once it joins
 | `viewer/` | live transcript viewer (static page + small server) |
 | `config.env.example` | template for endpoints and credentials |
 
-This harness reuses the shared machinery under `core/meetings/eval` rather than forking it, and
+This harness reuses the shared machinery under `meetings/shared/checks/eval` rather than forking it, and
 adds only the bot-targeted runner, the viewer, and the verdict/attribution glue.

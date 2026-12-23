@@ -57,7 +57,7 @@ LAYER_FILES = ("README.md", "PRINCIPLES.md", "OBJECTIVES.md", "STRUCTURE.md", "M
 # then silently call an untouched placeholder "written"; a marker the admin's editor cannot remove
 # by accident cannot. Writing the file means deleting the comment, which the comment itself says.
 # The literal lives in `shared/marks.py` because the worker reads it too; flows' copy and the seed
-# files are held to it by `gate:fact-parity` (`scripts/parity.json`, fact `unwritten-marker`).
+# files are held to it by `gate:fact-parity` (`shared/checks/parity.json`, fact `unwritten-marker`).
 UNWRITTEN_MARKER = UNWRITTEN_MARK
 
 

@@ -1,24 +1,29 @@
-name: gates
-# push+pull_request unrestricted ran the suite TWICE per PR-branch push (both events
-# fire) — pure duplication. Push covers main + release tags; pull_request covers PRs.
+# The repository's checks in full, its suites, and the product run from the tree:
 #
-# SPLIT INTO 3 PARALLEL JOBS (wall-clock law): static / python / node run concurrently
-# (~5 min serial → ~2.5 min), joined by the `gates` job — the ONE required-check context
-# branch protection and the merge queue watch. The join fails if ANY leg is not success
-# (if:always() + explicit check, because a skipped required check would read as satisfied).
+#   static   every gate that reads the tree, the Helm chart's assertions, the tests of the checks
+#   python   pytest in every package
+#   node     type check, build and tests of every package
+#   stack    the compose stack built from the tree, driven end to end by a bot whose join and audio are
+#            mocked: lifecycle, failure attribution, transcripts, concurrent bots, access refusals
+#   lite     the Lite image built from the tree, booted, probed, two bots at once
+#
+# Beside a pull request these do not hold it (fast.yml does); `stack` and `lite` run there only when the
+# change touches what they run. On main, on a version branch and on a version tag all of them run, and
+# release-images.yml publishes nothing until this workflow is green on the tag.
+# What a mocked bot cannot show, a real meeting and real audio, is release-candidate.yml's.
+name: gates
+
 on:
   push:
-    branches: [main]
-    tags: ['v*']
+    branches: [main, "[0-9]+.[0-9]+"]
+    tags: ["v*"]
   pull_request:
-  # merge queue: the queue's temporary merge-group ref must run (and report) `gates`,
-  # or every queued PR waits forever on a check that never fires.
-  merge_group:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-# a superseded run's result is worthless — cancel it
+# A superseded run's result is worthless: cancel it.
 concurrency:
   group: gates-${{ github.ref }}
   cancel-in-progress: true
@@ -45,6 +50,7 @@ jobs:
       # each gate its own step so a failure is unambiguous
       - run: pnpm gate:readme
       - run: pnpm gate:docs-version
+      - run: pnpm gate:product-version
       - run: pnpm gate:docs-links
       - run: pnpm gate:isolation
       - run: pnpm gate:exports
@@ -56,26 +62,26 @@ jobs:
       - run: pnpm gate:fact-parity
       - run: pnpm gate:vendor-payload
       - run: pnpm gate:host-demands
+      - run: pnpm gate:brain-meetings
       - run: pnpm gate:db-schema
       - run: pnpm gate:db-budget
       - run: pnpm gate:dataflow
       - run: pnpm gate:calm
       - run: pnpm gate:licenses
-      - run: pnpm gate:ui-design
       # The rest of the static set. Each is offline and takes about a second; before this they ran
       # only in the pre-push hook (which a worker may not have) or nowhere at all.
-      - run: node scripts/gates.mjs isolation-py
-      - run: node scripts/gates.mjs graph-py
-      - run: node scripts/gates.mjs test-isolation
-      # Also fails when docs/docs/governance/arch-compliance.mdx is not what the tree renders now:
-      # regenerate it with `node scripts/arch-report.mjs` in the change that moved its evidence.
-      - run: node scripts/gates.mjs arch-report
-      - run: node scripts/gates.mjs eval
-      - run: node scripts/gates.mjs eval-baseline
+      - run: node shared/checks/gates.mjs isolation-py
+      - run: node shared/checks/gates.mjs graph-py
+      - run: node shared/checks/gates.mjs test-isolation
+      # Also fails when shared/docs/docs/governance/arch-compliance.mdx is not what the tree renders now:
+      # regenerate it with `node shared/checks/arch-report.mjs` in the change that moved its evidence.
+      - run: node shared/checks/gates.mjs arch-report
+      - run: node shared/checks/gates.mjs eval
+      - run: node shared/checks/gates.mjs eval-baseline
       - run: pnpm gate:image-licenses
       - run: pnpm gate:runtime-parity
-      - run: node scripts/gates.mjs execution-env
-      - run: node scripts/gates.mjs lite-makefile
+      - run: node shared/checks/gates.mjs execution-env
+      - run: node shared/checks/gates.mjs lite-makefile
       # The Helm chart's fences: the NetworkPolicies, which workloads hold which token, the broker's
       # key split. They render offline (`helm template`, no cluster). They used to run only in
       # release-images.yml, at tag push, after a PR that broke one had already merged.
@@ -85,16 +91,16 @@ jobs:
         run: |
           command -v helm >/dev/null 2>&1 || { echo "::error ::helm is not on this runner, so the chart's fence tests would SKIP"; exit 1; }
           helm version --short
-          bash deploy/helm/tests/test_helm_lint.sh
-          bash deploy/helm/tests/test_template.sh
-          bash deploy/helm/tests/test_image_digests.sh
-          bash deploy/helm/tests/test_redis_security_context.sh
-      # Tests OF the gate scripts (the instruments the steps above trust). scripts/ is not a
+          bash meetings/shared/deploy/helm/tests/test_helm_lint.sh
+          bash meetings/shared/deploy/helm/tests/test_template.sh
+          bash meetings/shared/deploy/helm/tests/test_image_digests.sh
+          bash meetings/shared/deploy/helm/tests/test_redis_security_context.sh
+      # Tests OF the gate scripts (the instruments the steps above trust). shared/checks/ is not a
       # workspace package, so `pnpm test` — turbo run test — never reaches it: this step is the
       # only lane these files run in. Kept here, beside the gates they cover, rather than in the
       # node job, whose install/build cost buys them nothing.
       - name: gate script tests
-        run: node --test scripts/*.test.mjs release/*.test.mjs
+        run: node --test shared/checks/*.test.mjs shared/checks/release/*.test.mjs
 
   python:
     runs-on: ubuntu-latest
@@ -110,9 +116,9 @@ jobs:
       # which (unlike `docker run`) does NOT implicit-pull — pre-pull its fixture image
       - run: docker pull alpine
       - run: pnpm gate:python
-      - run: node scripts/gates.mjs brain-packages
+      - run: node shared/checks/gates.mjs brain-packages
       # the runner image holds PostgreSQL's server programs off the PATH; without them the gate would skip
-      - run: PG_BIN=$(ls -d /usr/lib/postgresql/*/bin | tail -1) node scripts/gates.mjs brain-install
+      - run: PG_BIN=$(ls -d /usr/lib/postgresql/*/bin | tail -1) node shared/checks/gates.mjs brain-install
 
   node:
     runs-on: ubuntu-latest
@@ -130,19 +136,127 @@ jobs:
       - run: pnpm build
       - run: pnpm test
 
-  # THE required check — branch protection + merge queue watch this single context.
+  # What a pull request touches decides whether the two stack runs are worth their minutes. Everywhere
+  # else, and whenever the diff cannot be read, both run.
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      stack: ${{ steps.scope.outputs.stack }}
+      lite: ${{ steps.scope.outputs.lite }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { fetch-depth: 2 }      # the merge commit and both its parents
+      - id: scope
+        run: |
+          stack=true lite=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && files="$(git diff --name-only HEAD^1 HEAD)"; then
+            printf '%s\n' "$files" | grep -E '^(core|meetings|brain)/|^(package\.json|pnpm-lock\.yaml)$' \
+              | grep -qvE '^meetings/(clients/(dashboard|transcript-rendering|extension|python)|transcription/deploy|shared/deploy/(helm|storage|bank-profile|bin))/' \
+              || stack=false
+            printf '%s\n' "$files" | grep -qE '^(core/|brain/|meetings/(shared/deploy/lite|bot|clients/mcp|desktop|gateway|identity|meeting-api|runtime|shared/checks/eval|shared/contracts|transcription)/|(package\.json|pnpm-lock\.yaml)$)' \
+              || lite=false
+          fi
+          echo "stack=$stack lite=$lite"
+          { echo "stack=$stack"; echo "lite=$lite"; } >> "$GITHUB_OUTPUT"
+
+  # The compose stack, built from this tree. The mock bot runs the real orchestrator and the real
+  # lifecycle, transcript and acts adapters; only joining and audio capture are faked.
+  stack:
+    needs: scope
+    if: needs.scope.outputs.stack == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+      # agent-api reads meetings/shared/deploy/compose/.env via env_file (single source of truth) — it must exist.
+      - name: Seed compose .env
+        run: bash meetings/shared/deploy/compose/mint-dev-env.sh   # seeds .env and mints the keys the stack refuses to run without (0.12.27)
+      - name: Build the mock bot (local instrument image, never published)
+        run: docker build -f meetings/bot/Dockerfile.mock -t mock-bot:dev .
+      # No COMPOSE_NO_BUILD: the stack is built from this tree, so its images are proven to assemble and
+      # come up healthy before the scenarios run on them.
+      - name: Scenarios on the stack
+        working-directory: meetings/shared/deploy/compose
+        env:
+          MOCK_BOT: "1"
+          BROWSER_IMAGE: mock-bot:dev
+          COMPOSE_DYNAMIC_PORTS: "1"
+          # registry build-cache overlay: untouched services become cache hits (~7 min → ~2)
+          COMPOSE_EXTRA_FILES: ${{ github.workspace }}/meetings/shared/deploy/compose/docker-compose.ci-cache.yml
+        run: ./bin/stack-test
+      - name: Compose state on failure
+        if: failure()
+        run: |
+          docker ps -a
+          docker compose -p vexa-compose-gate -f meetings/shared/deploy/compose/docker-compose.yml logs --no-color --tail 200 || true
+
+  # The Lite image, built from this tree and booted from that exact image. No secrets: base images and
+  # the vexaai/vexa-lite:buildcache cache are pulled anonymously, so a cold cache costs time, never a
+  # wrong verdict.
+  lite:
+    needs: scope
+    if: needs.scope.outputs.lite == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      # The tag is the Makefile's LOCAL_TAG: `make up` prefers a local vexa-lite:dev over the published
+      # image, so what boots below is this tree's.
+      - name: Build meetings/shared/deploy/lite/Dockerfile.lite
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: meetings/shared/deploy/lite/Dockerfile.lite
+          load: true
+          tags: vexa-lite:dev
+          cache-from: type=registry,ref=vexaai/vexa-lite:buildcache
+      # Every service refuses to boot on the documented placeholder secret, so the run mints its own and
+      # throws it away with the runner.
+      - name: Seed the lite .env
+        run: |
+          {
+            echo "ADMIN_TOKEN=$(openssl rand -hex 32)"
+            echo "INTERNAL_API_SECRET=$(openssl rand -hex 32)"
+            echo "TRANSCRIPTION_SERVICE_URL="
+            echo "TRANSCRIPTION_SERVICE_TOKEN="
+          } > .env
+      - name: agent-api loads with the model catalog unset and set (ADR-0043)
+        run: meetings/shared/deploy/lite/tests/model-catalog-boot.sh vexa-lite:dev
+      - name: Bring Lite up from that image
+        run: make -C meetings/shared/deploy/lite up init-db
+      - name: Probe the front doors (make test exits non-zero on failure)
+        run: |
+          for i in $(seq 1 10); do
+            make -C meetings/shared/deploy/lite test && exit 0
+            echo "…front doors not all up yet (attempt $i/10)"; sleep 15
+          done
+          echo "::error ::lite front-door probes failed after 10 attempts"
+          exit 1
+      - name: Two bots at once
+        run: ADMIN_TOKEN="$(sed -n 's/^ADMIN_TOKEN=//p' .env)" meetings/shared/deploy/lite/tests/concurrent-bots.sh
+      - name: Lite state on failure
+        if: failure()
+        run: |
+          docker ps -a
+          docker logs vexa-lite --tail 300 || true
+          docker logs vexa-lite-storage --tail 100 || true
+
+  # One name for all of the above. `if: always()` because a skipped check would read as a passed one.
   gates:
-    needs: [static, python, node]
+    needs: [static, python, node, scope, stack, lite]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: All legs green?
+      - name: Every part green?
         env:
-          R_STATIC: ${{ needs.static.result }}
-          R_PYTHON: ${{ needs.python.result }}
-          R_NODE: ${{ needs.node.result }}
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          echo "static=$R_STATIC python=$R_PYTHON node=$R_NODE"
-          [ "$R_STATIC" = "success" ] && [ "$R_PYTHON" = "success" ] && [ "$R_NODE" = "success" ] \
-            || { echo "::error ::a gates leg failed or was cancelled"; exit 1; }
-          echo "✓ all gate legs green"
+          jq -r 'to_entries[] | "\(.key)=\(.value.result)"' <<<"$NEEDS"
+          # `stack` and `lite` may be skipped only when `scope` said so.
+          jq -e '.scope as $s | all(to_entries[]; .key as $k | .value.result == "success"
+            or (.value.result == "skipped" and $s.result == "success" and $s.outputs[$k] == "false"))' <<<"$NEEDS" >/dev/null \
+            || { echo "::error ::a part failed or was cancelled"; exit 1; }

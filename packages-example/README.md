@@ -20,13 +20,13 @@ given a token that names the operator: the id that the brain's own install print
 whose public half the brain runs with (`BRAIN_PUBKEY`). The brain holds what the packages need from the start; nothing else is
 prepared.
 
-Run this at the top of the repository, with the packages of `core/brain/core/api/requirements.txt` installed, `SIGNER_KEY` naming
+Run this at the top of the repository, with the packages of `brain/core/api/requirements.txt` installed, `SIGNER_KEY` naming
 the private key's file and `OPERATOR_ID` the operator's id:
 
 ```bash
-export PKG_PACKAGES="$PWD/packages-example" PYTHONPATH="$PWD/core/brain"
+export PKG_PACKAGES="$PWD/packages-example" PYTHONPATH="$PWD/brain/installer"
 export VEXA_PKG_BASE="$(git rev-parse HEAD)"               # in a git clone: the commit you checked out
-(umask 077; python3 core/brain/core/api/testsigner.py issue "$SIGNER_KEY" "$OPERATOR_ID" > "$HOME/operator.token")
+(umask 077; python3 brain/core/api/testsigner.py issue "$SIGNER_KEY" "$OPERATOR_ID" > "$HOME/operator.token")
 python3 -m pkg install --brain https://brain.example.com --token-file "$HOME/operator.token" base shell starter
 ```
 

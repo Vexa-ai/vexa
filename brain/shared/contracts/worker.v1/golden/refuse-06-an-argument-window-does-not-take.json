@@ -1,0 +1,15 @@
+{
+ "title": "an argument window does not take",
+ "schema": "worker.schema.json#/$defs/window_call",
+ "verdict": "refuse",
+ "value": {
+  "caller": "11111111-1111-4111-8111-111111111111",
+  "lo": "4100",
+  "hi": "4180",
+  "t": "2026-12-01T10:00:00.123456+00:00",
+  "after": 0,
+  "nodes": null,
+  "lim": 100,
+  "wait": 5
+ }
+}

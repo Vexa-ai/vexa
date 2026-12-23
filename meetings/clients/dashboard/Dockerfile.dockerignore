@@ -1,0 +1,13 @@
+# Build context for meetings/clients/dashboard/Dockerfile (context = repository root).
+# BuildKit reads this file instead of the repository-root .dockerignore, so the
+# dashboard build gets exactly what its Dockerfile copies and nothing else.
+*
+!meetings/shared/deploy/helm/charts/vexa/Chart.yaml
+!meetings/clients/transcript-rendering/package.json
+!meetings/clients/transcript-rendering/dist
+!meetings/clients/dashboard
+meetings/clients/dashboard/node_modules
+meetings/clients/dashboard/.next
+meetings/clients/dashboard/.env
+meetings/clients/dashboard/.env.*
+meetings/clients/dashboard/src/lib/release-version.generated.json

@@ -1,0 +1,22 @@
+{
+  "name": "@vexa/transcribe-whisper",
+  "version": "0.1.0",
+  "description": "Shared transcription.v1 egress — PCM window → hosted Whisper segments, with the low-confidence STT filter at source.",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc",
+    "test": "tsx src/contract.test.ts && tsx src/confidence.test.ts && tsx src/errors.test.ts && tsx src/model.test.ts && tsx src/hotwords.test.ts && tsx src/idempotency.test.ts && tsx src/service-url.test.ts && tsx src/granularities.test.ts && tsx src/url-guard.test.ts && tsx src/timeout.test.ts && tsx src/timeout-sizing.test.ts && tsx src/body-size.test.ts && tsx src/silent-segment.test.ts && tsx src/overload.test.ts && tsx src/confidence-filter.test.ts",
+    "check:isolation": "node scripts/check-isolation.js"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}

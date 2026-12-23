@@ -60,7 +60,7 @@ worker → agent-api → terminal, on the unit's output stream and around it:
 `FaultSource` names every source; each source's kinds are the `$def` named after it
 (`model-provider` → `ModelProviderFaultKind`), and a `kind` outside its source's vocabulary does not
 conform. The kinds are listed once, in the schema (and, held to it by `gate:fact-parity`, in
-`docs/docs/api/agent.mdx`).
+`shared/docs/docs/api/agent.mdx`).
 
 | source | who failed |
 |---|---|
@@ -78,8 +78,8 @@ key the terminal's label tables. A kind added here reaches every side on the nex
 `node gen-faults.mjs`; a generated file that no longer matches fails `validate.mjs --check`
 (gate:schema), as does a kind with no `Fault.<source>.<kind>.json` golden.
 
-**Status: sealed** in `contracts.seal.json` (gate:contract-version). An additive change re-seals with
-`pnpm seal:contracts` in a `lane:contract` PR; a breaking one is `unit.v2`.
+**Status: sealed** in `shared/checks/seals/contracts.seal.json` (gate:contract-version). An additive change re-seals with
+`pnpm seal:contracts` in a pull request that a person reviews; a breaking one is `unit.v2`.
 
 ## The conversation, carried (`SessionBundle`, `SessionBundleEvent`) — ADR-0048
 When agent-api runs with a session store, a chat turn's message carries the conversation as

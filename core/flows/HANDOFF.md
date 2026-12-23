@@ -22,7 +22,7 @@ Kubeconfig + demo signing keys + customer-values live in this session's scratchp
   auto-created by initContainer), mailbox polling `info@vexa.ai` (cursor anchored at inbox
   tail — no history replay), flows-api :18200 serving vocabulary + lifecycle. Laptop
   worker/mailbox KILLED so only the cluster reacts to the inbox.
-- **Chart**: flows tier folded into the OSS chart (`deploy/helm/charts/vexa/templates/flows.yaml`
+- **Chart**: flows tier folded into the OSS chart (`meetings/shared/deploy/helm/charts/vexa/templates/flows.yaml`
   + `flows:` values block, off by default) as `cadd7f98` — next real tag carries it; the demo
   chart 0.12.25 in the registry is the same content hand-packaged with the digest pin.
 - **Bot spawn proven in-cluster**: gateway 201 → pod `vexa-mtg-1-…` Running under Kyverno
@@ -118,7 +118,7 @@ real transcription service (no whisper in this stack) · recipients capped to th
 - **Bot image**: `vexaai/vexa-bot:dev` on Docker Hub is STALE (wrong entrypoint layout) and the
   env base has NO arm64 manifest. Local fix (done, redo after image gc):
   `docker pull --platform linux/amd64 vexaai/meet-join-env:dev && docker tag … vexa/meet-join-env:dev
-   && docker build --platform linux/amd64 -f core/meetings/services/bot/Dockerfile -t vexaai/vexa-bot:dev .`
+   && docker build --platform linux/amd64 -f meetings/bot/Dockerfile -t vexaai/vexa-bot:dev .`
 - Worker spawn needs `/workspaces/<subject>` to EXIST → `POST /api/workspace/init` (the
   account-creation seam). A worker restarted after clearing a dead workload SKIPS pre-boot
   in-stream messages — resend payloads (flows receipts make this automatic; hand dispatches don't).
@@ -154,7 +154,7 @@ reviewer-inspectable. Channel artifact spec = M3+ item in vexa-delivery, not her
 3. **meeting-api outbox** — `meeting.completed` written in the lifecycle transaction; publisher →
    flows admission. Until then the witness polls.
 4. **Contracts + calm.json** — three sealed schemas (event.v1/step.v1/status.v1) registered in
-   `architecture.calm.json`. ⚠ another live session holds calm/seal dirty in this worktree — coordinate.
+   `shared/docs/calm/architecture.calm.json`. ⚠ another live session holds calm/seal dirty in this worktree — coordinate.
 5. **Migration backlog** (delete old mechanism IN THE SAME CHANGE the flow takes over, never before):
    post-meeting notifier callback in `core/agent/worker/engine.py:575` → flow #1 ·
    auto-join sweep + `scheduling/` subsystem (meeting-api) → bot-dispatch flow ·

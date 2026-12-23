@@ -1,6 +1,6 @@
 [project]
 name = "vexa-agent-api"
-version = "0.12.0"
+version = "0.13.4"
 description = "The agent control plane — turns a transcript.v1 input into a governed action committed to a user workspace (workspace.v1), spawning the worker via runtime.v1."
 requires-python = ">=3.11"
 dependencies = [

@@ -1,0 +1,14 @@
+{
+ "title": "a refusal that is not a SQLSTATE",
+ "schema": "sql.schema.json#/$defs/function",
+ "verdict": "refuse",
+ "value": {
+  "returns": "boolean",
+  "caller": "any",
+  "refuses": [
+   "forbidden"
+  ],
+  "writes": [],
+  "sql": 12
+ }
+}

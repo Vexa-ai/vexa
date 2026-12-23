@@ -333,7 +333,7 @@ def test_a_workspace_skill_hook_cannot_run(tmp_path, monkeypatch):
     assert argv[argv.index("--setting-sources") + 1] == "user"
     assert argv[argv.index("--allowedTools") + 1] == "Read"
     for dockerfile in (REPO / "core" / "agent" / "worker" / "Dockerfile",
-                       REPO / "deploy" / "lite" / "Dockerfile.lite"):
+                       REPO / "meetings" / "shared" / "deploy" / "lite" / "Dockerfile.lite"):
         text = dockerfile.read_text()
         line = next(ln for ln in text.splitlines() if "managed-settings.json" in ln and "printf" in ln)
         assert json.loads(line.split("'")[3]) == {
@@ -477,7 +477,7 @@ def test_the_worker_images_turn_hooks_off_and_run_a_supported_node():
     read whatever `--setting-sources` says), and the worker image installs the Node
     major the pinned CLI declares (`engines.node >= 22`). Lite's base image already ships Node 22."""
     worker = (REPO / "core" / "agent" / "worker" / "Dockerfile").read_text()
-    lite = (REPO / "deploy" / "lite" / "Dockerfile.lite").read_text()
+    lite = (REPO / "meetings" / "shared" / "deploy" / "lite" / "Dockerfile.lite").read_text()
     for text in (worker, lite):
         assert "/etc/claude-code/managed-settings.json" in text
         assert '{"disableAllHooks": true, "env": {"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}}' in text

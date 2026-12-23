@@ -42,7 +42,7 @@ checks exactly that, per carrier. Their prose may differ and in two cases does: 
 goldens carry the empty-room race on the calendar-intake path written out in full, where the
 census summarises it. That is a reference instance being more useful than the registry, not drift.
 
-_Governed by `docs/docs/governance/architecture.mdx` (P1–P12). This folder owns one concern; its public surface is its `index`/contract; it may depend only on what the dependency-rules allow._
+_Governed by `shared/docs/docs/governance/architecture.mdx` (P1–P12). This folder owns one concern; its public surface is its `index`/contract; it may depend only on what the dependency-rules allow._
 
 `Carrier.thread-message.json` (ADR-0046 decision 13) is the ninth: one agent writing to another. The
 case it pins is a carrier whose refs carry the facts a POLICY decides on (`shared`,

@@ -30,6 +30,7 @@ from .desk import Desk
 from .member_settings import MemberSettings
 from .policies import DOOR_ENV, Policies
 from .persons import PersonError, PersonRefused
+from .release_version import VERSION
 from .store import CRMError, PENDING_AUDIT, Refused, SharedRefused, Store, check_workspace
 
 TRACE_HEADER = 'x-trace-id'
@@ -284,7 +285,7 @@ def create_app(store: Store, identity, org_id: str, internal_secret: str = '', l
                profiles=None, org_resolver=None):
     if not org_id or not org_id.strip():
         raise ValueError("CRM_ORG_ID is required")
-    app = FastAPI(title='Vexa CRM', version='0.13.3')
+    app = FastAPI(title='Vexa CRM', version=VERSION)
     # the desk's limits: the company's `_global/POLICIES.md` (policies.py), the defaults without one
     # cards (desktop D2): lifecycles from the same `_global/POLICIES.md`, the same limits as the desk
     cards = Cards(store, policy_text=policy_text, limits=limits) if store is not None else None

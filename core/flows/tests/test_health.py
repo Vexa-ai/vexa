@@ -1,6 +1,6 @@
 """gate:health — flows-api exposes a conforming liveness /health.
 
-The gate discovers this file by name (`scripts/gates.mjs` gateHealth) for every Python package that
+The gate discovers this file by name (`shared/checks/gates.mjs` gateHealth) for every Python package that
 builds a FastAPI app, and a standing service without one is a RED rather than a green-on-empty: a
 process nobody can probe is a process nobody can restart on evidence.
 

@@ -1,7 +1,0 @@
-# OSV-Scanner allow list for the pins in this directory (the scanner reads the config beside them);
-# security/known-advisories.md carries the reasoning.
-
-[[IgnoredVulns]]
-id = "GHSA-rr9w-vmjp-9cg9"
-ignoreUntil = 2027-03-31
-reason = "pillow 13.0.0, integer division in ImageMath; no fixed version exists. The core opens fetched images (Image) and does not call ImageMath."

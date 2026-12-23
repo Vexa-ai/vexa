@@ -1,0 +1,134 @@
+{
+  "contract": "domain-doors.allow.v1",
+  "dated": "2026-09-03",
+  "measured_on": "Vexa-ai/vexa branch minutes-mcp-viewer @ b34bb8fbd",
+  "what_this_is": [
+    "The cross-domain doors that are OPEN on the line today. Every entry is a violation of the rule",
+    "gate:domain-doors enforces (ADR-0037), keyed on (path, door) — the FILE and the ENV-KEY NAME —",
+    "and every entry names the ruling that will close it. `line` is INFORMATIONAL: a line number is a",
+    "coordinate, not an identity, and keying on one made an unrelated PR that inserted four lines above",
+    "a door read as both a new violation and a stale entry. Refresh the informational lines with",
+    "`node shared/checks/check-domain-doors.mjs --refresh`.",
+    "The list exists so the gate is GREEN on the tip on the day it lands and RED the moment a NEW",
+    "undeclared door appears — a gate that starts red is a gate nobody runs. It is checked in BOTH",
+    "directions AND BY COUNT: N entries for a (path, door) excuse exactly N violations, so a new door",
+    "of the same name in the same file turns the gate red, a removed one leaves a surplus entry and",
+    "turns it red too, and the list can neither rot into a permanent exemption nor outlive the code it",
+    "excuses.",
+    "This list shrinking IS the migration backlog. The only correct direction for it is shorter."
+  ],
+  "entries": [
+    {
+      "path": "meetings/identity/src/admin_api/app/events.py",
+      "door": "FLOWS_API_URL",
+      "line": 60,
+      "from": "identity",
+      "to": "flows",
+      "ruling": "The retired bare spelling, kept as a one-release deprecated-fallback literal in FLOWS_API_URL_ENV_DEPRECATED (config.v1.json now declares only VEXA_FLOWS_API_URL, matching meeting-api and agent-api). Not a new door: _flows_base() reads it only when VEXA_FLOWS_API_URL is unset, for an unmigrated deployment, and __main__.build_production_app() warns at boot when it fires. The entry closes when the fallback tuple is deleted next release."
+    },
+    {
+      "path": "core/agent/control_plane/admin_panel.py",
+      "door": "VEXA_GATEWAY_URL",
+      "line": 195,
+      "from": "agent",
+      "to": "gateway",
+      "ruling": "A domain does not front a sibling with the edge: the entry closes when agent declares meetings an OPTIONAL dependency (capability class + degrade) and calls it directly, or receives what it needs as a flows event."
+    },
+    {
+      "path": "core/agent/control_plane/transcription_watcher.py",
+      "door": "VEXA_GATEWAY_URL",
+      "line": 136,
+      "from": "agent",
+      "to": "gateway",
+      "ruling": "A domain does not front a sibling with the edge: the entry closes when agent declares meetings an OPTIONAL dependency (capability class + degrade) and calls it directly, or receives what it needs as a flows event."
+    },
+    {
+      "path": "core/agent/control_plane/transcription_watcher.py",
+      "door": "VEXA_GATEWAY_URL",
+      "line": 178,
+      "from": "agent",
+      "to": "gateway",
+      "ruling": "A domain does not front a sibling with the edge: the entry closes when agent declares meetings an OPTIONAL dependency (capability class + degrade) and calls it directly, or receives what it needs as a flows event."
+    },
+    {
+      "path": "core/agent/control_plane/dispatch.py",
+      "door": "VEXA_MCP_URL",
+      "line": 577,
+      "from": "agent",
+      "to": "mcp",
+      "ruling": "HALF CLOSED: the URL now defaults to the gateway's assembled MCP surface (meetings/shared/deploy/compose/docker-compose.yml, VEXA_MCP_URL) and `core/agent/worker` is classed `client` in this script's own UNITS (its VEXA_MCP_URL sites no longer appear above — client→edge is allowed outright). What remains open is THIS file: it is `agent` control-plane/shared code, not the worker, so it stays domain-kind and a domain may never name the mcp edge directly (the rule has no capability-class escape for domain→edge, unlike domain→domain). The entry closes when dispatch.py mints the worker's env from a value it does not itself hold as a literal MCP_URL/VEXA_MCP_URL-shaped key — e.g. the worker's own default (now in compose) covers the no-override case and this code only ever forwards an explicit operator override, or the mint moves into a helper this script does not scan as `agent`."
+    },
+    {
+      "path": "core/agent/control_plane/dispatch.py",
+      "door": "VEXA_MCP_URL",
+      "line": 583,
+      "from": "agent",
+      "to": "mcp",
+      "ruling": "HALF CLOSED: the URL now defaults to the gateway's assembled MCP surface (meetings/shared/deploy/compose/docker-compose.yml, VEXA_MCP_URL) and `core/agent/worker` is classed `client` in this script's own UNITS (its VEXA_MCP_URL sites no longer appear above — client→edge is allowed outright). What remains open is THIS file: it is `agent` control-plane/shared code, not the worker, so it stays domain-kind and a domain may never name the mcp edge directly (the rule has no capability-class escape for domain→edge, unlike domain→domain). The entry closes when dispatch.py mints the worker's env from a value it does not itself hold as a literal MCP_URL/VEXA_MCP_URL-shaped key — e.g. the worker's own default (now in compose) covers the no-override case and this code only ever forwards an explicit operator override, or the mint moves into a helper this script does not scan as `agent`."
+    },
+    {
+      "path": "core/agent/shared/config.py",
+      "door": "MCP_URL",
+      "line": 115,
+      "from": "agent",
+      "to": "mcp",
+      "ruling": "HALF CLOSED: the URL now defaults to the gateway's assembled MCP surface (meetings/shared/deploy/compose/docker-compose.yml, VEXA_MCP_URL) and `core/agent/worker` is classed `client` in this script's own UNITS (its VEXA_MCP_URL sites no longer appear above — client→edge is allowed outright). What remains open is THIS file: it is `agent` control-plane/shared code, not the worker, so it stays domain-kind and a domain may never name the mcp edge directly (the rule has no capability-class escape for domain→edge, unlike domain→domain). The entry closes when dispatch.py mints the worker's env from a value it does not itself hold as a literal MCP_URL/VEXA_MCP_URL-shaped key — e.g. the worker's own default (now in compose) covers the no-override case and this code only ever forwards an explicit operator override, or the mint moves into a helper this script does not scan as `agent`."
+    },
+    {
+      "path": "core/agent/control_plane/routers/admin.py",
+      "door": "TRANSCRIPTION_SERVICE_URL",
+      "line": 218,
+      "from": "agent",
+      "to": "meetings",
+      "ruling": "Vexa-ai/vexa#1453 — the meetings door is reached either undeclared or as class 'defaulted'. The entry closes when it is declared 'capability' with a degrade in core/agent/control_plane/config.v1.json, the #1453 domain_present pattern."
+    },
+    {
+      "path": "core/agent/shared/config.py",
+      "door": "MEETING_API_URL",
+      "line": 101,
+      "from": "agent",
+      "to": "meetings",
+      "ruling": "Vexa-ai/vexa#1453 — the meetings door is reached either undeclared or as class 'defaulted'. The entry closes when it is declared 'capability' with a degrade in core/agent/control_plane/config.v1.json, the #1453 domain_present pattern."
+    },
+    {
+      "path": "core/agent/shared/config.py",
+      "door": "UI_URL",
+      "line": 110,
+      "from": "agent",
+      "to": "terminal",
+      "ruling": "the EDGE mints what a client sees. agent-api holds the terminal's origin so it can mint scaffold links; the entry closes when the link origin is minted at the edge and the domain stops carrying a client's URL."
+    },
+    {
+      "path": "core/flows/src/flows_steps/common.py",
+      "door": "VEXA_FLOWS_GATEWAY_URL",
+      "line": 34,
+      "from": "flows",
+      "to": "gateway",
+      "ruling": "flows → meetings, 12 call sites via the gateway. THE CAPABILITY DECLARATION HAS LANDED and this entry did NOT close with it — the previous ruling promised it would, and the checker cannot honour that. VEXA_FLOWS_GATEWAY_URL is now class 'capability' with a declared degrade (flows_config.py, config.v1.json capability 'meetings'), and eight production steps answer meetings:not_present — but judge() refuses a DOMAIN naming an EDGE unconditionally, before it ever looks at the class: the capability escape hatch is a domain→domain rule, and doorOwner() resolves this key to the gateway. THE ENTRY CLOSES ON THE DE-HOP, not on a class. And the de-hop is not a rename: the gateway resolves the caller's key and enriches every forward with X-User-Id, X-User-Scopes, X-User-Workspaces and X-User-Limits, and meeting-api's POST /bots derives the per-user concurrent-bot cap from the last of those (meetings/meeting-api/src/meeting_api/bot_spawn/router.py:208 _resolve_max_concurrent). Calling meeting-api directly without carrying those forward drops the cap silently, so this entry closes only when that enrichment has a home."
+    },
+    {
+      "path": "core/flows/src/flows_steps/common.py",
+      "door": "UI_URL",
+      "line": 139,
+      "from": "flows",
+      "to": "terminal",
+      "ruling": "the EDGE mints what a client sees. flows holds VEXA_UI_URL because every mailed link needs an origin; the entry closes when the origin is minted at the edge."
+    },
+    {
+      "path": "core/flows/src/flows_steps/common.py",
+      "door": "VEXA_UI_URL",
+      "line": 253,
+      "from": "flows",
+      "to": "terminal",
+      "ruling": "the EDGE mints what a client sees. flows holds VEXA_UI_URL because every mailed link needs an origin; the entry closes when the origin is minted at the edge."
+    },
+    {
+      "path": "core/flows/src/flows_delivery/ports.py",
+      "door": "VEXA_UI_URL",
+      "line": 66,
+      "from": "flows",
+      "to": "terminal",
+      "ruling": "the EDGE mints what a client sees. The nudge mail links to the card's decision page, so it needs the origin every mailed link needs; the sibling of flows_steps/common.py's entry, closing with it when the origin is minted at the edge."
+    }
+  ]
+}

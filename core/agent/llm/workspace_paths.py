@@ -28,7 +28,7 @@ never through a link planted at the file or at any directory above it.
 
 The canonical copy is ``core/workspaces/shared/workspace_paths.py``. It is vendored VERBATIM into
 ``core/agent/llm/workspace_paths.py`` (the worker's ``llm`` package imports no product code); the
-parity fact ``workspace-paths`` in ``scripts/parity.json`` holds the copies byte-identical, and
+parity fact ``workspace-paths`` in ``shared/checks/parity.json`` holds the copies byte-identical, and
 ``core/agent/tests/test_worktree_io_single_path.py`` fails on a bare file call outside it that is not
 allow-listed with a reason. Standard library only.
 """

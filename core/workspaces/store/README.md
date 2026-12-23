@@ -21,6 +21,6 @@ cache from the bucket. Bucket unreachable → writes fail loudly (503), reads ar
 | `migrate.py` | `python -m workspaces.store.migrate`: volume → bucket, verified from a fresh cache | — |
 
 Design and trade-offs: `~/dev/biz/drafts/briefs-0133/ws-s3-design.md`. Product explainer:
-[`docs/docs/core/workspaces.mdx`](../../../docs/docs/core/workspaces.mdx) "Where repositories live".
+[`shared/docs/docs/core/workspaces.mdx`](../../../shared/docs/docs/core/workspaces.mdx) "Where repositories live".
 Tests: `core/agent/tests/test_workspace_store.py`, `test_workspace_store_service.py`; any suite can be
 run with the s3 write path switched on (`VEXA_TEST_WORKSPACE_BACKEND=s3`, `core/agent/tests/conftest.py`).

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/logodark.svg" alt="Vexa logo" width="72"/>
+<img src="shared/docs/assets/logodark.svg" alt="Vexa logo" width="72"/>
 
 # Vexa
 
@@ -69,7 +69,7 @@ More calls: [Send a bot](https://docs.vexa.ai/how-to/send-a-bot).
 ### Or self-host the whole stack
 
 That is also how you get the agent plane, which is not part of the hosted service.
-Self-host on one host, then explore it in the Terminal or drive it over the API.
+Self-host on one host, then explore it in the dashboard or drive it over the API.
 Linux (Ubuntu 24.04) is the production target; a Mac with Docker Desktop works fine for a local
 evaluation — everything runs in containers either way.
 
@@ -92,21 +92,19 @@ make all      # full Docker Compose stack — seeds .env, pulls the images (bot 
 When `make all` finishes it prints your key and URLs:
 
 ```text
-  Terminal UI : http://localhost:13000     # the web workbench
+  Dashboard   : http://localhost:13000     # the web client
   API gateway : http://localhost:18056     # the API
   API key     : vxa_…
 ```
 
-### Explore in the Terminal (the fast path)
+### Explore in the dashboard (the fast path)
 
-**The Terminal is the way to see what Vexa can do.** Open **`http://localhost:13000`** — you're
-already signed in to a self-host account. From the
-workbench you can, with no curl:
+Open **`http://localhost:13000`** and sign in with a link from
+`make -C meetings/shared/deploy/compose signin-link EMAIL=you@example.com`. There you can, with no curl:
 
 - **Send a bot** — paste a Meet / Zoom / Teams / Jitsi URL; a bot joins as a participant.
 - **Watch the transcript** stream in live, speaker-attributed, draft-then-confirmed.
-- **Chat with your workspace** — ask an agent that has every captured meeting as context, and watch it
-  commit what you decide.
+- **Play recordings, make API keys, set webhooks and connect a calendar.**
 
 ### Or drive it over the API
 
@@ -139,7 +137,7 @@ One gateway, two domains — **Meetings** (capture) and **Agents** (work the kno
 the same **runtime**: the engine that spawns every bot and every agent in its own sandboxed container.
 
 <div align="center">
-  <img src="assets/architecture.svg" width="840"
+  <img src="shared/docs/assets/architecture.svg" width="840"
        alt="One API gateway routes to two domains — Meetings and Agents — both running on one runtime that spawns each bot and agent in its own sandboxed container on Docker, Kubernetes, or Process.">
 </div>
 
@@ -167,7 +165,7 @@ spawns Vexa's meeting bots in production.
 |---|---|---|
 | **`docker`** (default) | its own container via the Docker socket — brought up with `make all` | ✅ Shipped (open core) |
 | **`process`** | a child process, no Docker socket required | ✅ Available |
-| **`k8s`** | a bare **Pod** (`kubectl run --restart=Never`), scheduled across a cluster | ✅ Lifecycle + per-mount workspace isolation; Helm chart in `deploy/helm` |
+| **`k8s`** | a bare **Pod** (`kubectl run --restart=Never`), scheduled across a cluster | ✅ Lifecycle + per-mount workspace isolation; Helm chart in `meetings/shared/deploy/helm` |
 
 Same control plane, same worker — only how the container is created changes. One laptop to a
 Kubernetes/OpenShift cluster, inside your walls.
@@ -202,30 +200,6 @@ work: connect your calendar (ICS) and planned meetings appear with attendees —
 > **Status (honest):** capture, transcription, and speaker attribution are **production**; the
 > agent dispatch core is **built and proven live** end-to-end. What's still landing is tracked in
 > [Status](#️-status--roadmap).
-
----
-
-## 🖥️ The Terminal: AI-augmented meetings
-
-0.12 ships a **new Terminal UI** built to put the backend's scale — thousands of bots and
-agents — to work on your actual week. It opens on your meetings: coming up, live now, to review.
-
-- **An agent in your meeting, with your knowledge.** Open a live call: the transcript streams
-  speaker-attributed, and the agent has the live conversation *and* your workspace in context.
-  Ask mid-call "what did we promise them last time?" — or research a person, company, or
-  contract the moment it comes up, grounded in your wiki.
-
-- **Knowledge built on meetings — and between them.** Every planned meeting gets an agent that
-  **prepares the brief before** (who's coming, history, open threads — it interviews *you* for
-  what it can't know) and **processes the transcript after**. Arrive prepared, leave with the
-  wiki updated.
-
-- **Sharing.** Invite colleagues into a workspace — same wiki, attributed. Share a meeting with
-  its attendees — they get the **real-time feed**, not a recording link after the fact.
-
-- **Collaborative, AI-augmented meetings.** Prep a shared workspace together; during the call,
-  humans edit the brief while agents stream the transcript in and work the knowledge — one room,
-  human and AI participants on the same files.
 
 ---
 
@@ -290,7 +264,7 @@ is the primary source). You get the full service — bots, transcripts, agents, 
 subscription you already pay for.
 
 **2. Cloud — Helm on Kubernetes / OpenShift, scalable to thousands of users.**
-The chart in [`deploy/helm`](https://github.com/Vexa-ai/vexa/tree/main/deploy/helm) deploys the same control plane with
+The chart in [`meetings/shared/deploy/helm`](https://github.com/Vexa-ai/vexa/tree/main/meetings/shared/deploy/helm) deploys the same control plane with
 `RUNTIME_BACKEND=k8s`: **every bot and every agent is its own Kubernetes workload** (a bare Pod
 per dispatch), so capacity is your cluster's scheduler, not a bigger box — built multi-tenant and
 multiuser from the start. One compliance rule when you go multiuser: other users' turns must run
@@ -317,12 +291,12 @@ container, bound to loopback:
 
 - **Runtime backend** — `RUNTIME_BACKEND=docker` (default) or `k8s` (a Pod per dispatch).
 - **Transcription is a separate GPU unit** — `make all` runs **GPU-free**; stand up the STT service
-  (faster-whisper, OpenAI-compatible) from `deploy/transcription` on any GPU box and point `.env` at it.
+  (faster-whisper, OpenAI-compatible) from `meetings/transcription/deploy` on any GPU box and point `.env` at it.
   Or use a free hosted token at [vexa.ai/account](https://vexa.ai/account) while testing.
 - **Bring your own inference** — point the agent at your own LLM endpoint; no inference leaves the network.
 - **No egress** — everything in-VPC — the posture the regulated verticals require.
 - **Targets** — `make all` (pulls) · `make dev` (builds from this checkout) · `make lite` ·
-  `make probe` (full-journey smoke) · `make down` · `make help`. Expose the Terminal via a TLS reverse proxy for
+  `make probe` (full-journey smoke) · `make down` · `make help`. Expose the dashboard via a TLS reverse proxy for
   production; full guide in the [docs](https://docs.vexa.ai).
 
 ---
@@ -390,10 +364,10 @@ What that means in practice:
 
 | Artifact | What it answers |
 |---|---|
-| [`architecture.calm.json`](architecture.calm.json) | machine-readable architecture (FINOS **CALM**) — every service and data flow, drift-gated in CI |
-| [`SECURITY.md`](SECURITY.md) | how to report a vulnerability |
-| [`security-insights.yml`](security-insights.yml) | OpenSSF Security Insights manifest |
-| [`license-exceptions.json`](license-exceptions.json) | license gating: Category-A permissive deps, exceptions explicit |
+| [`shared/docs/calm/architecture.calm.json`](shared/docs/calm/architecture.calm.json) | machine-readable architecture (FINOS **CALM**) — every service and data flow, drift-gated in CI |
+| [`.github/SECURITY.md`](.github/SECURITY.md) | how to report a vulnerability |
+| [`.github/security-insights.yml`](.github/security-insights.yml) | OpenSSF Security Insights manifest |
+| [`shared/docs/licenses/license-exceptions.json`](shared/docs/licenses/license-exceptions.json) | license gating: Category-A permissive deps, exceptions explicit |
 | [`LICENSE`](LICENSE) | Apache-2.0 |
 
 Full review page: [Security & compliance](https://docs.vexa.ai/security-compliance) in the docs.
@@ -453,7 +427,7 @@ Honest state of the **0.12** line (mirrors the [status page](https://docs.vexa.a
 | **Runtime — Docker backend** (container per workload) | ✅ Production |
 | **Agent chat / routines / events over your workspace** | ✅ Built & proven live |
 | Workspace — git Markdown / OKF `kg/` bundle | 🟡 core proven; bucket-backed store landing |
-| **Runtime — Kubernetes backend** (Pod per dispatch) | ✅ Lifecycle + per-mount isolation; Helm in `deploy/helm` |
+| **Runtime — Kubernetes backend** (Pod per dispatch) | ✅ Lifecycle + per-mount isolation; Helm in `meetings/shared/deploy/helm` |
 | Live transcript feed as the call runs (+ agent chat over it) | ✅ Built & proven live |
 | Calendar sync (ICS) · planned meetings · scheduled auto-join | ✅ Production |
 | Shared workspaces & shared meetings (invites, real-time feed) | ✅ Built & proven live |
@@ -472,12 +446,9 @@ Honest state of the **0.12** line (mirrors the [status page](https://docs.vexa.a
 - **Discord** — [discord.gg/Ga9duGkVz9](https://discord.gg/Ga9duGkVz9)
 - **Roadmap** — the [board](https://github.com/orgs/Vexa-ai/projects/2), grouped by contributor
   lane, with [milestones](https://github.com/Vexa-ai/vexa/milestones) as the version gates.
-- **Contributing** — [how delivery works](https://docs.vexa.ai/governance/delivery): prepared issues
-  with acceptance tables that *guarantee* merge, and human validation credited as a first-class
-  contribution (one page, law and how-to together).
-- **Contributor rights** — [one rights choice plus DCO](CONTRIBUTOR_RIGHTS.md) for individuals;
-  private, head-bound authorization when an employer or client owns the work.
-- **Issues & PRs** — welcome. See [`SECURITY.md`](SECURITY.md) to report vulnerabilities.
+- **Contributing** — [a two-minute guide](.github/CONTRIBUTING.md): say what and why, show how to check it, sign off
+  your commits. How a change lands and a release ships: [Delivery](https://docs.vexa.ai/governance/delivery).
+- **Issues & PRs** — welcome. See [`.github/SECURITY.md`](.github/SECURITY.md) to report vulnerabilities.
 - **Obsidian**: [obsidian-vexa-bridge](https://github.com/rennf93/obsidian-vexa-bridge) turns completed meetings into Obsidian notes or a knowledge graph, a third-party adapter; see [the docs](https://docs.vexa.ai/obsidian).
 
 Vexa is built in the open. If you self-host it, extend it, or run it with no egress somewhere interesting,

@@ -2,7 +2,7 @@
 
 One emitter for agent-api (service ``agent-api``) and its workers (``agent-worker``); each process
 names itself once with :func:`configure`. The shared seam is the ``logevent.v1`` CONTRACT
-(``core/gateway/contracts/logevent.v1``), not code: every other domain carries its own emitter of
+(``meetings/shared/contracts/logevent.v1``), not code: every other domain carries its own emitter of
 the same shape.
 
 Two ids ride every line (Vexa-ai/vexa#1783):

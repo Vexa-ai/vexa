@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# vexa-agent WORKER (v0.12) — the per-dispatch claude-in-container harness (`python -m worker`), spawned
+# vexa-agent WORKER — the per-dispatch claude-in-container harness (`python -m worker`), spawned
 # by the runtime.v1 `agent` profile. Distinct from the agent-api CONTROL PLANE image: the worker runs the
 # governed claude turn over the mounted workspace and XADDs UnitEvents to unit:<id>:out. It needs
 # claude-code + node + git; it does NOT ship the control_plane package.
@@ -78,7 +78,7 @@ COPY behavior/workspaces ./workspace-seeds
 COPY core/agent/tools-seed ./tools-seed
 
 # The sealed contracts loaded BY PATH at import (walk-up resolves repo_root == /app).
-COPY core/meetings/contracts/transcript.v1/transcript.schema.json  ./meetings/contracts/transcript.v1/transcript.schema.json
+COPY meetings/shared/contracts/transcript.v1/transcript.schema.json  ./meetings/shared/contracts/transcript.v1/transcript.schema.json
 COPY core/workspaces/contracts/workspace.v1/workspace.schema.json  ./workspaces/contracts/workspace.v1/workspace.schema.json
 COPY core/agent/contracts/invoke.v1/invoke.schema.json             ./agent/contracts/invoke.v1/invoke.schema.json
 COPY core/agent/contracts/unit.v1/unit.schema.json                 ./agent/contracts/unit.v1/unit.schema.json

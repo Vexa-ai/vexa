@@ -1,7 +1,7 @@
 // read.js: what a View's read answers for one record.
 //
 // A Type's projection holds a `shape`: an expression per field. read(shape, node, now) evaluates it over the record as the brain
-// answered it and returns {field: value}; a field with no value is left out. The meaning is fixed by core/brain/pkg/viewread.py,
+// answered it and returns {field: value}; a field with no value is left out. The meaning is fixed by brain/installer/pkg/viewread.py,
 // and packages-example/tests/read_cases.json holds both to the same answers. Nothing here runs text: an expression is data, and
 // one this file does not know has no value.
 

@@ -1,0 +1,52 @@
+# Dependabot opens a pull request only for a dependency with a known vulnerability: a limit of 0 turns the
+# routine version updates off and leaves the security ones on. `labels: []` keeps it from making labels
+# of its own; without it, it adds `dependencies` and one for each language to the repository.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - /
+      - /meetings/clients/dashboard
+      - /meetings/clients/extension
+      - /meetings/clients/transcript-rendering
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 0
+    labels: []
+  - package-ecosystem: uv
+    directories:
+      - /brain/broker
+      - /core/agent
+      - /core/agent/services/agent-api
+      - /core/agent/services/credential-broker
+      - /core/crm
+      - /core/flows
+      - /core/seam/meeting-status-ws
+      - /core/signals
+      - /deploy/dogfood/rehearse
+      - /meetings/clients/mcp
+      - /meetings/clients/python
+      - /meetings/gateway
+      - /meetings/gateway/tests/conformance
+      - /meetings/identity
+      - /meetings/identity/identity-core
+      - /meetings/meeting-api
+      - /meetings/runtime
+      - /meetings/shared/deploy/compose/tests
+      - /meetings/shared/deploy/lite
+      - /meetings/shared/deploy/storage
+      - /meetings/transcription
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 0
+    labels: []
+  - package-ecosystem: pip
+    directories:
+      - /brain/core/api
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 0
+    labels: []
+  - package-ecosystem: github-actions
+    directories:
+      - /
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 0
+    labels: []

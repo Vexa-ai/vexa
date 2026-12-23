@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# agent-api (v0.12) — the unit control plane's HTTP front door: POST /invocations (the dispatcher
+# agent-api — the unit control plane's HTTP front door: POST /invocations (the dispatcher
 # sink → a runtime.v1 agent spawn), POST /api/chat (SSE), /api/sessions, /health. The unit WORKER
 # itself is a separate runtime.v1 `agent` workload (claude-in-container) — this image is the control
 # plane only (no claude here).
@@ -89,7 +89,7 @@ COPY behavior/workspace-templates ./behavior/workspace-templates
 # The sealed contracts loaded BY PATH at import. In-image layout placed under /app/ so the module
 # walk-up (Path(__file__).resolve().parents → /app/contracts/loader.py → /app) resolves
 # `meetings/contracts/...` and `agent/contracts/...` (repo_root == /app).
-COPY core/meetings/contracts/transcript.v1/transcript.schema.json  ./meetings/contracts/transcript.v1/transcript.schema.json
+COPY meetings/shared/contracts/transcript.v1/transcript.schema.json  ./meetings/shared/contracts/transcript.v1/transcript.schema.json
 COPY core/workspaces/contracts/workspace.v1/workspace.schema.json  ./workspaces/contracts/workspace.v1/workspace.schema.json
 COPY core/agent/contracts/invoke.v1/invoke.schema.json             ./agent/contracts/invoke.v1/invoke.schema.json
 COPY core/agent/contracts/unit.v1/unit.schema.json                 ./agent/contracts/unit.v1/unit.schema.json

@@ -13,7 +13,10 @@ import pytest
 
 from shared import delegation as d
 
-GOLDEN = (Path(__file__).resolve().parents[3] / "core" / "identity" / "contracts" / "delegation.v1"
+GOLDEN = (Path(__file__).resolve().parents[3] / "meetings"
+          / "shared"
+          / "contracts"
+          / "delegation.v1"
           / "golden")
 
 

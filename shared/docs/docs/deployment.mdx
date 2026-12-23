@@ -1,0 +1,476 @@
+---
+title: "Deployment"
+description: "Self-host Vexa with Docker Compose — no egress, with bring-your-own inference."
+---
+
+Vexa runs **in your own environment** — open-source, self-hostable, and able to run with no egress. Data, recordings, and
+agent state stay on infrastructure you control. This page is the Docker Compose path; the other two
+supported shapes are [Vexa Lite](/deployment-lite) (one container, no Docker socket) and
+[Kubernetes](/deployment-kubernetes) (Helm, a Pod per bot).
+
+## Quick start (Docker Compose)
+
+Prerequisites: a Linux host (Ubuntu 24.04) for production, **Docker engine ≥ v26** (agent workers
+mount each granted workspace as an isolated volume subpath — older engines fail worker creation;
+`make all` checks and refuses), `git`, `curl`. A Mac with Docker Desktop works for a local
+evaluation — everything runs in containers either way. Published `vexaai/vexa-*` images include
+`linux/arm64` variants alongside `linux/amd64`, so Docker on Apple Silicon pulls arm64 where
+available — but the arm64 images are published **best-effort**: release CI currently validates
+only the amd64 images (no arm64 execution leg yet), so treat Apple Silicon as experimental.
+`vexaai/vexa-bot` remains amd64-only (the install pulls the published image; `make bot` builds a local `vexa/vexa-bot:dev` for development). For GPU transcription on
+Mac, point `TRANSCRIPTION_SERVICE_URL` at any OpenAI-compatible local endpoint
+(see [Configuration](/configuration)).
+
+```bash
+curl -fsSL https://get.docker.com | sh
+git clone https://github.com/Vexa-ai/vexa.git && cd vexa
+
+make all      # full stack via Docker Compose — each service in its own container
+make bot      # build the meeting bot FROM SOURCE — required before a bot can join a meeting
+```
+
+`make all` seeds `.env` from `.env.example`, mints the secrets the services refuse to boot without
+(`INTERNAL_API_SECRET`, `RUNTIME_API_TOKEN`, `VEXA_FLOWS_API_KEY`, `VEXA_FLOWS_SERVICE_KEY`,
+`VEXA_FLOWS_TIMELINE_KEY`, `VEXA_MODEL_PROXY_SECRET`, `NEXTAUTH_SECRET` and the rest of the keys
+`meetings/shared/deploy/compose/mint-dev-env.sh` names — a value you already set is kept),
+brings the stack up, and **prints an API key plus the
+service URLs** when it's done. The **meeting bot is built from source** (`make bot`), **not pulled** —
+the published `vexaai/vexa-bot:dev` on Docker Hub is the older 0.10 line and is **not compatible** with
+this stack's `lifecycle.v1` (bots reach `joining` then fail). `make all` warns loudly if the bot image
+is missing. For a transcript, set a **transcription (STT) token** in `.env`
+(`TRANSCRIPTION_SERVICE_TOKEN`) — get one at `vexa.ai/account`, or self-host the transcription service on
+a GPU so the audio path never calls out. The API is then at `http://localhost:18056` (the gateway) and the
+dashboard at `http://localhost:13000`.
+
+**Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
+account and copy your key from [your account page](https://vexa.ai/account).
+Self-hosted: `make all` prints a key when the stack comes up.
+
+## The stack
+
+| Service | Role |
+|---|---|
+| **gateway** (`:18056`) | the one front door — auth, scopes, routing, public `/status` |
+| **admin-api** | users + API keys |
+| **meeting-api** | bots, transcripts, **recordings** (to object storage) |
+| **runtime** | spawns bot + agent **containers** on demand (via the Docker socket) |
+| **agent-api** | the [agent control plane](/api/agent) — dispatch, chat, routines, events |
+| **dashboard** (`:13000`) | the web client — sign-in, bots, transcripts, recordings, keys, webhooks |
+| redis (Valkey) · postgres · **storage** (versitygw) | bus + scheduler · metadata · recordings, stored as plain files in the `storage-data` volume |
+
+The **bot is not a long-running service** — the [runtime](/core/runtime) spawns a browser container per
+meeting (`BROWSER_IMAGE`) and an agent container per dispatch (`AGENT_IMAGE`), then reaps them. The
+`BROWSER_IMAGE` is **built from source** here (`make bot`) and the runtime spawns it **without pulling**
+— so it must exist locally before any bot can join (build it once; `make all` checks and warns if it's
+absent).
+
+## Configuration
+
+- **Transcription (STT)** — `TRANSCRIPTION_SERVICE_URL` / `TRANSCRIPTION_SERVICE_TOKEN`. Unset →
+  default `POST /bots` answers **503** (refuse loud). Capture-only: set `TRANSCRIBE_ENABLED=false`
+  or pass `{"transcribe_enabled": false}` on the spawn. See
+  [Configuration](/configuration#transcription-stt).
+- **Object storage** — the `storage` service runs versitygw (`versity/versitygw`, Apache-2.0,
+  v1.9.0, pinned by tag and digest), an S3 server whose POSIX backend keeps every recording as a plain file
+  in the `storage-data` volume. meeting-api reaches it over S3 with the `MINIO_*` settings (the
+  variable names are unchanged): `MINIO_ENDPOINT=storage:9000`, and `MINIO_ACCESS_KEY` /
+  `MINIO_SECRET_KEY` are the server's root credentials, so change both before exposing the stack.
+  The one-shot `storage-init` ensures the bucket exists and verifies a PUT/GET/DELETE probe under
+  `.vexa-storage-init/` before meeting-api starts. The storage S3 port is published on loopback only, at
+  `STORAGE_HOST_PORT` (default `18900`). To keep recordings in your own S3 instead, point
+  `S3_ENDPOINT` (or `MINIO_ENDPOINT`) at it; the same readiness check applies
+  ([Configuration](/configuration#database-storage)). Back the volume up
+  with an attribute-preserving copy ([Recordings → Backups](/how-to/recordings#backups)).
+  Upgrading a stack that ran MinIO: old recordings stay in the old volume and do not play back
+  from the new storage until copied with `make -C meetings/shared/deploy/compose migrate-storage`. Update the old
+  `.env` endpoint as described in [Where your recordings live now](/upgrade-from-minio).
+- **Agent inference** — bring your own: point the agent at your endpoint so no inference leaves the
+  network (`VEXA_AGENT_MODEL` / mounted credentials).
+- **Secrets** — `ADMIN_TOKEN`, `INTERNAL_API_SECRET`, `RUNTIME_API_TOKEN`, DB credentials. Set real values before exposing.
+
+## Transcription (the separate GPU unit)
+
+Speech-to-text is the one **GPU workload**, so it is **carved out** of the main stack: `make all`
+runs GPU-free and anywhere, and the STT service is its own deploy unit at
+[`meetings/transcription/deploy`](https://github.com/Vexa-ai/vexa/tree/main/meetings/transcription/deploy)
+([`meetings/transcription`](https://github.com/Vexa-ai/vexa/tree/main/meetings/transcription)
+is the brick — faster-whisper / CTranslate2 behind an OpenAI-compatible `/v1/audio/transcriptions`).
+Language is detected per transcription window and stamped on each segment; force a single language
+via the bot request's `language` (see [Send a bot](/how-to/send-a-bot)). After-the-fact
+transcription of a recording (`POST /meetings/{id}/transcribe`) runs on the service's **deferred
+tier**, which is capacity-reserved behind live meetings: on a busy deployment those requests are
+answered `503` + `Retry-After` and meeting-api waits and retries, so live transcription never starves.
+
+Stand it up wherever a GPU lives (the same host or a dedicated GPU box):
+
+```bash
+cd meetings/transcription/deploy
+cp .env.example .env          # set MODEL_SIZE, API_TOKEN, TRANSCRIPTION_LB_PORT
+docker compose up -d          # GPU (needs nvidia-container-toolkit)
+# no GPU? CPU variant (slower, use a smaller model):
+docker compose -f docker-compose.cpu.yml up -d
+curl http://localhost:8083/health   # waits on the model load
+```
+
+**CPU concurrency:** the worker's admission cap (`MAX_ACTIVE_REQUESTS`) defaults to `20` only when
+`DEVICE=cuda` (sized on an RTX 4090); on any other device (`cpu`, `auto`, `mps`) it defaults to `2`,
+because 20 CPU jobs sharing the cores never finish and the worker deadlocks while still reporting
+healthy. Set `MAX_ACTIVE_REQUESTS` explicitly if your hardware differs; an explicit value always wins.
+
+Then point the main stack at it in `meetings/shared/deploy/compose/.env`:
+
+```bash
+TRANSCRIPTION_SERVICE_URL=http://<gpu-host>:8083   # base URL; client appends /v1/audio/transcriptions
+TRANSCRIPTION_SERVICE_TOKEN=<same as the unit's API_TOKEN>
+```
+
+**Which model id goes where:** the stack sends `TRANSCRIPTION_MODEL` as the OpenAI-compatible
+`model` field on every request (unset → `whisper-1`). The **bundled unit ignores it** — pick its
+model with the unit's own `MODEL_SIZE`. Backends that **validate** the field need the right id:
+**Groq** → `whisper-large-v3-turbo`, **OpenAI** → `whisper-1` / `gpt-4o-transcribe`,
+**vLLM/LiteLLM** → the exact served model name. Any OpenAI-compatible
+`/v1/audio/transcriptions` endpoint works: set `TRANSCRIPTION_SERVICE_URL` to its base URL,
+`TRANSCRIPTION_SERVICE_TOKEN` to its key, and `TRANSCRIPTION_MODEL` to the id it expects.
+
+Now bots transcribe end-to-end: **bot → transcription service → segments → meeting-api `collector`
+→ live fan-out**. Scale by adding workers (one GPU each) in the unit's `docker-compose.yml` +
+`nginx.conf`.
+
+## Publishing behind a reverse proxy
+
+`make all` binds every service to `127.0.0.1` (loopback only). To expose the **dashboard** at a public
+hostname, put a TLS-terminating reverse proxy in front of its port (`DASHBOARD_PORT`, default
+`13000`) and tell it its public origin so auth cookies, OAuth callbacks and emailed sign-in
+links are correct. The browser also reaches the gateway for the live transcript, so publish the gateway
+too and name it in `VEXA_PUBLIC_API_URL`:
+
+```bash
+# meetings/shared/deploy/compose/.env
+NEXTAUTH_URL=https://your-host.example.com
+VEXA_PUBLIC_API_URL=https://api.your-host.example.com
+NEXTAUTH_SECRET=<openssl rand -hex 32>   # required; make all mints one
+```
+
+An nginx vhost for the dashboard:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name your-host.example.com;
+    ssl_certificate     /etc/letsencrypt/live/your-host.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/your-host.example.com/privkey.pem;
+
+    location / {
+        proxy_pass http://127.0.0.1:13000;       # DASHBOARD_PORT
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;   # /ws → gateway
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 86400;
+    }
+}
+```
+
+### Publishing the API at its own domain
+
+The gateway has no base-URL setting: it serves every route at the root and builds no absolute URLs, so a
+proxy from `https://api.your-domain.com/` to the gateway port (`API_GATEWAY_HOST_PORT`, default `18056`)
+works as it is. Give clients `https://api.your-domain.com` as their base URL.
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name api.your-domain.com;
+    # ssl_certificate / ssl_certificate_key
+
+    location / {
+        proxy_pass http://127.0.0.1:18056;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;                      # MCP streams over SSE
+        proxy_read_timeout 3600;
+    }
+
+    location /ws {
+        proxy_pass http://127.0.0.1:18056;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 86400;                 # a transcript socket stays open for the meeting
+    }
+}
+```
+
+Set `GUARD_TRUSTED_PROXIES` to the proxy's address, an IP or a CIDR. The edge guard is **on by default**, and
+without this setting every request counts as the proxy's: all clients share one rate limit and one ban, so
+one abuser throttles everyone. The gateway honors the `X-Forwarded-For` chain only from an address named
+there (it reads the rightmost entry); a spoofed header from any other source is ignored. When nginx runs on
+the host and the gateway in Docker, the address is the Docker bridge's, such as `172.18.0.1`, not
+`127.0.0.1`:
+
+```bash
+docker network inspect <project>_default --format '{{(index .IPAM.Config 0).Gateway}}'
+```
+
+See [Configuration → Gateway edge protection](/configuration#gateway-edge-protection). If you run the
+dashboard, set `DASHBOARD_PUBLIC_API_URL=https://api.your-domain.com` and
+`DASHBOARD_PUBLIC_WS_URL=wss://api.your-domain.com/ws`, or the browser calls `localhost:18056`.
+
+The dashboard carries its own sign-in, so the proxy needs no auth of its own.
+
+### Who may sign in
+
+Only existing accounts, by default: see [Who may sign in to the dashboard](/authentication#who-may-sign-in-to-the-dashboard).
+Print the first link with `make -C meetings/shared/deploy/compose signin-link EMAIL=you@example.com`.
+Name the instance's administrators in `VEXA_ADMIN_EMAILS` (admin-api reads it; restart it after a change).
+
+## Calls (optional)
+
+[Calls](/minutes/calls) run on a self-hosted [LiveKit](https://github.com/livekit/livekit) media
+server (Apache-2.0), an unmodified upstream image pinned by digest. It is off by default, behind the
+`calls` profile.
+
+1. In `.env`, set:
+   - `LIVEKIT_URL`, the `wss://` address browsers join;
+   - `LIVEKIT_INTERNAL_URL=ws://livekit:7880`;
+   - `LIVEKIT_API_KEY`;
+   - `LIVEKIT_API_SECRET`, generated with `openssl rand -hex 32`.
+
+   meeting-api and agent-api read these four keys. A call's limits (`CALL_MAX_DURATION_SEC` and the
+   other `CALL_*` keys) are set in the same file; see [Calls](/minutes/calls#configuration).
+2. Start the server with `docker compose --profile calls up -d livekit`, then recreate meeting-api and
+   agent-api so they read the new `.env`: `docker compose up -d meeting-api agent-api`. A
+   `docker compose restart` does not re-read `.env`.
+3. Route `LIVEKIT_URL` to the signalling port through your TLS proxy. Signalling listens on
+   `LIVEKIT_SIGNAL_BIND`:`LIVEKIT_SIGNAL_PORT` (`127.0.0.1:7880` by default); keep it on loopback or a
+   private address, because it is plain `ws://`. In the firewall, open the media UDP range
+   (`LIVEKIT_UDP_PORT_START`–`LIVEKIT_UDP_PORT_END`, 50000–50100 by default) and 7881/tcp. 7881/tcp
+   and 3478/udp are published on every interface of the host.
+4. For networks that allow UDP but block the media range, set `LIVEKIT_TURN_ENABLED=true` and
+   `LIVEKIT_TURN_DOMAIN`. This turns on TURN on 3478/udp; open it in the firewall.
+5. For networks that block UDP, also turn on TURN over TLS:
+   - point a DNS name at this host and set it as `LIVEKIT_TURN_DOMAIN` (for example `turn.example.com`);
+   - get a certificate for that name, and set `LIVEKIT_TURN_CERT_FILE` and `LIVEKIT_TURN_KEY_FILE` to
+     the host paths of its PEM certificate (full chain) and key;
+   - set `LIVEKIT_TURN_TLS_PORT=5349`, or `443` if nothing else on the host holds 443 and the
+     network allows only 443;
+   - open that TCP port in the firewall, and run `docker compose --profile calls up -d livekit`.
+
+   The server reads the certificate at start; renew it in place and recreate the container.
+
+Set `LIVEKIT_NODE_IP`, or set `LIVEKIT_USE_EXTERNAL_IP=true`, so the server advertises an address
+browsers can reach. Network requirements, and what each port is for, are on [Calls](/minutes/calls#network-requirements).
+
+### How it works
+
+meeting-api creates each call's room on the LiveKit server and starts a listener, a meeting bot
+without a browser, that transcribes each person's track. agent-api mints each participant's
+ten-minute room token. The browser connects to the server directly, signalling through your TLS proxy
+and media over the UDP range (or a TURN relay). The full flow is on
+[Calls](/minutes/calls#how-it-works).
+
+### Why it complies
+
+The server is unmodified LiveKit pinned by digest, rooms are created only by meeting-api, and tokens
+are minted only for a chat's participants. On Compose, only LiveKit, meeting-api and agent-api hold
+the API secret. The rules, gates and deny tests are on [Calls](/minutes/calls#why-it-complies).
+
+## No egress
+
+Everything runs inside your perimeter: gateway + services + redis/postgres/storage on your host, the
+[transcription unit](#transcription-the-separate-gpu-unit) on your own GPU or CPU, **BYO inference**,
+recordings in your object storage. A bundled STT unit means the audio path never calls out — the
+posture the regulated verticals ask for.
+
+Two calls leave the host unless you switch them off: agent-api reads public model prices from
+`openrouter.ai` once a day (`VEXA_MODEL_PRICES_URL=off` in `meetings/shared/deploy/compose/.env` uses the snapshot
+bundled with the release), and the Codex CLI inside agent workers may contact its vendor for
+telemetry and update checks (block it at your egress proxy; Claude Code's non-essential traffic is
+off in the image). Every
+requirement Vexa places on a host is listed in the
+[platform requirements](/deployment-kubernetes#what-vexa-requires-of-your-platform) table, Compose
+and Lite differences included.
+
+We have not run an install on a genuinely disconnected network, so we do not claim one: what a
+procurement review can hold us to is self-hosted with no egress, not a certified air gap. On
+**Kubernetes** the chart does not yet expose `TRANSCRIPTION_MODEL` as a value — see
+[No-egress clusters](/deployment-kubernetes#no-egress-clusters).
+
+## One-time steps after upgrading
+
+Run these once on an existing install when you move to this release. They are safe to repeat.
+Coming from 0.12, start with [Upgrading from 0.12 to 0.13](/upgrade-from-0-12).
+
+**Upgrade every component to this release together.** Several connections between Vexa's own
+components now carry a signature or credential that an older peer does not send, and the newer side
+refuses what it does not find. None of these mixes works, so do not leave any component behind:
+
+| If this is older than v0.13.2 | Under a v0.13.2 | What happens |
+|---|---|---|
+| the bot image (`BROWSER_IMAGE`, `runtime.browserImage`) | meeting-api | its lifecycle callbacks and uploads are refused (401) and its transcript entries are dropped |
+| the runtime | meeting-api | its workload callbacks are unsigned and refused (401) |
+| agent-api or meeting-api | the runtime | every workload and schedule call is refused (401) |
+| agent-api | the agent worker image (`AGENT_WORKER_IMAGE`) | the worker drops every follow-up message in a chat, silently |
+| the gateway | admin-api | every agent worker's tool call is refused (401); closed, never open (below) |
+
+Where you pin an image apart from the stack's tag, move the pin in the same upgrade.
+
+**Upgrade between meetings.** A bot now signs every transcript entry it writes, and meeting-api drops
+entries that are not signed. A bot from the previous release still in a call when you upgrade writes
+unsigned entries, so its meeting's live transcript stops (and the meeting leaves the terminal's live
+list) until you send the bot again. Its MeetingToken is refused too: meeting-api now signs and checks
+MeetingTokens with a key derived from `ADMIN_TOKEN` rather than with `ADMIN_TOKEN` itself, and does
+not accept a token signed the old way for its remaining life, so that bot's lifecycle callbacks and
+recording uploads are refused (401) until it is sent again. The same happens when `ADMIN_TOKEN` itself
+changes (below). Upgrade when no bot is in a meeting, or send those bots again afterwards.
+
+**Upgrade the gateway together with identity, the MCP, agent-api and flows-api.** Identity (admin-api)
+now verifies an agent worker's token only for a caller that says it understands one. A gateway older
+than v0.13.2 does not say so, and a v0.13.2 identity refuses it every worker token: agent workers'
+tool calls fail with 401 until the gateway is upgraded too. Nothing is let through in that state; it
+just does not work. Upgrade the gateway, MCP, admin-api, agent-api and flows-api to the same release
+in one step (`make up`, `helm upgrade` and a new Lite image all do).
+
+**Docker Compose: the dispatch signing key needs a value of its own.** agent-api refuses to boot on an
+unset `VEXA_DISPATCH_SIGNING_KEY` or on its old default, `dev-dispatch-signing-key`. `make up` /
+`make all` mint one into `.env` and replace the old default there. If you start the stack with
+`docker compose` directly, set one first (`openssl rand -hex 32`). Nothing verifies these tokens yet,
+so a new key changes nothing a running stack depends on. Helm and Lite generate and keep one
+themselves.
+
+**The admin key needs a value of its own.** admin-api, meeting-api and flows refuse to boot on an
+`ADMIN_TOKEN` (`ADMIN_API_TOKEN`, Helm `secrets.adminApiToken`) holding any value this repository ever
+shipped for it: Compose's `dev-admin-token`, the chart's `CHANGE_ME`, `changeme`, and the CI, test and
+old documentation examples (the full list is each service's `config.v1.json`). **Compose:** `make up` /
+`make all` mint one into `.env` and replace a published one there; if you start the stack with
+`docker compose` directly, run `meetings/shared/deploy/compose/mint-dev-env.sh .env` first. **Helm:** leave
+`secrets.adminApiToken` empty and the chart keeps the value its Secret already holds, or replaces a
+published one with a generated one. An explicit published value refuses the render, and that includes
+the old default `CHANGE_ME`, which `helm upgrade --reuse-values` carries over: pass
+`--set secrets.adminApiToken=` (or a value of your own). Read the new value with
+`kubectl -n <namespace> get secret <release>-vexa-secrets -o jsonpath='{.data.ADMIN_API_TOKEN}' | base64 -d`.
+With `secrets.existingSecretName`, put a real `ADMIN_API_TOKEN` in that Secret. **Lite** mints one per
+boot unless you set one. Anything that called the admin API with the old value (provisioning scripts,
+`make provision-token`) needs the new one; API keys already minted keep working.
+
+**Object storage: the root credentials need values of their own.** The bundled storage refuses to
+start on an unset `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` or on the old defaults `vexa-access-key` /
+`vexa-secret-key`. Compose `make up` / `make all` and Lite `make lite` mint a pair into `.env`, replace
+the old defaults there, and restart the storage with the new pair over the same volume, so existing
+recordings stay readable. If you start Compose with `docker compose` directly, run
+`meetings/shared/deploy/compose/mint-dev-env.sh .env` first. The Lite image refuses to start with `MINIO_ENDPOINT` set
+and either value unset or a default.
+
+**Rotate `NEXTAUTH_SECRET` if it was ever a default.** The dashboard signs sessions and sign-in links with it. If your install
+ever ran with the old example value (`dev-nextauth-secret`, or Lite's built-in one), treat it as known:
+set a new value (`openssl rand -hex 32`) and restart the dashboard. `make all` replaces the old example
+value in `meetings/shared/deploy/compose/.env` for you; Helm replaces it in the chart-managed Secret on upgrade; Lite
+mints a new one when you stop passing the old one. Rotating signs everybody out of the web UI once and
+invalidates sign-in links already sent; API keys are not affected.
+
+**Docker Compose: give the database its own password.** `DB_PASSWORD` no longer defaults to
+`postgres`, and the `postgres` service refuses to start on an empty value or one published in this
+repository. A new install gets one from `make up` / `make all`. An install whose `.env` still holds
+`postgres` rotates it in one step — it writes a new value to `.env`, applies it inside the database,
+and brings the stack back up:
+
+```bash
+make -C meetings/shared/deploy/compose rotate-db-password
+```
+
+**Docker Compose: Redis requires a password.** `REDIS_PASSWORD` is new and the `redis` service refuses
+to start without one. `make up` / `make all` mint it into `.env` (an existing value is kept); if you
+start the stack with `docker compose` directly, add one first (`openssl rand -hex 32`). Bots and agent
+workers never receive it: each connects as a Redis user of its own that meeting-api and agent-api
+define per spawn.
+
+**Docker Compose: bots and agent workers have networks of their own.** The runtime now starts meeting
+bots on the `bots` network (meeting-api, redis, storage) and agent workers on the `workers` network
+(the gateway, redis, flows-api, and the optional `llm-shim` / `searxng`); neither joins the control
+plane's network. A service you added to the stack that a bot or worker must reach has to join the
+matching network too.
+
+<a id="postgresql-17-12"></a>
+**PostgreSQL 17.12: rebuild the indexes its fixes name.** The bundled database moves from PostgreSQL
+17.11 to 17.12. Your data is read as it is, with no dump and restore, but 17.12 fixes index bugs without repairing
+indexes that already exist ([release notes](https://www.postgresql.org/docs/release/17.12/)):
+
+- B-tree indexes on a column declared `bpchar` with no length (`char(n)` is not affected), and
+  `gist_trgm_ops` indexes: rebuild them. Vexa's own schema has neither, so this concerns indexes you added.
+- GIN indexes: rebuild them if you suspect one is damaged, for example a search that misses rows or
+  returns unrelated ones. Vexa has a few, on meetings and on transcript text.
+- An error that says `missing chunk number`: run `REINDEX TABLE` on the table it names.
+
+This only reads. It prints one `REINDEX` line per index of the first two kinds, in every database of the server:
+
+```bash
+cat > pg-17-12-indexes.sh <<'EOF'
+for db in $(psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "SELECT datname FROM pg_database WHERE datallowconn AND NOT datistemplate"); do
+psql -U "$POSTGRES_USER" -d "$db" -tA <<'SQL'
+SELECT DISTINCT format('%s: REINDEX INDEX CONCURRENTLY %s;  -- %s', current_database(), i.indexrelid::regclass,
+  CASE am.amname WHEN 'gin' THEN 'GIN: if you suspect damage' ELSE 'rebuild' END)
+FROM pg_index i
+JOIN pg_class c ON c.oid = i.indexrelid
+JOIN pg_am am ON am.oid = c.relam
+JOIN pg_attribute a ON a.attrelid = i.indexrelid
+LEFT JOIN pg_opclass o ON o.oid = i.indclass[a.attnum - 1]
+WHERE c.relkind = 'i' AND c.relnamespace <> 'pg_catalog'::regnamespace
+  AND (am.amname = 'gin' OR o.opcname = 'gist_trgm_ops'
+       OR (am.amname = 'btree' AND a.atttypid = 'bpchar'::regtype AND a.atttypmod = -1))
+ORDER BY 1;
+SQL
+done
+EOF
+# Docker Compose
+docker compose -p vexa-v012 -f meetings/shared/deploy/compose/docker-compose.yml exec -T postgres sh < pg-17-12-indexes.sh
+# Kubernetes (find the StatefulSet with: kubectl -n vexa get statefulset)
+kubectl -n vexa exec -i statefulset/<postgres statefulset> -- sh < pg-17-12-indexes.sh
+# Vexa Lite
+docker exec -i vexa-lite-postgres sh < pg-17-12-indexes.sh
+```
+
+Run the lines you need with `psql` in the database each one names; `CONCURRENTLY` keeps the table
+writable meanwhile. If you take incremental backups (`pg_basebackup --incremental`), take a new full
+backup after the upgrade and start from it: older incremental ones may be damaged. If your database was
+older than 17.11, read the [17.11 notes](https://www.postgresql.org/docs/release/17.11/) too. With an
+external database, the same applies when you upgrade that server.
+
+**Clear the transcript feeds of meetings deleted earlier.** Deleting a meeting's transcript now also
+removes its live feed from Redis. Meetings deleted on an earlier release kept that feed at rest (no
+reader serves it). This sweep removes it for every deleted meeting and touches nothing else; add
+`--dry-run` first to see the counts:
+
+```bash
+# Docker Compose
+docker compose -p vexa-v012 -f meetings/shared/deploy/compose/docker-compose.yml exec meeting-api \
+  python -m meeting_api.collector.erased_feed_sweep
+# Kubernetes (find the Deployment with: kubectl -n vexa get deploy -l app.kubernetes.io/component=meeting-api)
+kubectl -n vexa exec meetings/shared/deploy/<meeting-api deployment> -- python -m meeting_api.collector.erased_feed_sweep
+# Vexa Lite
+docker exec -e REDIS_URL=redis://localhost:6379/0 vexa-lite \
+  /opt/venvs/meeting/bin/python -m meeting_api.collector.erased_feed_sweep
+```
+
+It prints one JSON line with the number of deleted meetings found and the keys removed.
+
+**Kubernetes rendered with `helm template` (GitOps): supply the generated secrets.** Values the chart
+generates (the runtime caller token, the dispatch signing key, the Redis and database passwords, the
+sign-in secret, the delegation secret, the gateway's signing key and the credential broker's keys) are
+kept across `helm upgrade` by reading the release's own Secrets. A tool that renders with
+`helm template` cannot read them and generates new ones on every render. Supply each from a Secret you
+manage:
+
+- `secrets.existingSecretName`, carrying `RUNTIME_API_TOKEN`, `REDIS_PASSWORD`, `NEXTAUTH_SECRET`,
+  `VEXA_MCP_DELEGATION_SECRET` and `VEXA_DISPATCH_SIGNING_KEY` beside the keys it already carried;
+- `credentialBroker.existingSecret` (losing `store.key` makes every stored credential unreadable);
+- `identity.existingSecret` with `identity.publicKey` (or `identity.signingKey`);
+- `database.existingSecret` (keys `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`; the chart
+  renders no credentials Secret and never rotates this one), or `database.password`.
+
+See [Kubernetes](/deployment-kubernetes) and `meetings/shared/deploy/helm/README.md`.

@@ -57,7 +57,7 @@ What :func:`run_git` pins, in the order git resolves it:
 The canonical copy is ``core/agent/shared/gitexec.py``. It is vendored VERBATIM where a package
 cannot import it: ``core/agent/llm/gitexec.py`` (the worker's ``llm`` package imports no product
 code) and ``core/workspaces/shared/gitexec.py`` (the portable workspace primitives). The parity
-fact ``git-exec`` in ``scripts/parity.json`` holds the copies byte-identical. Standard library only.
+fact ``git-exec`` in ``shared/checks/parity.json`` holds the copies byte-identical. Standard library only.
 """
 from __future__ import annotations
 

@@ -1,0 +1,11 @@
+{
+ "title": "a function that does not say what it refuses",
+ "schema": "sql.schema.json#/$defs/function",
+ "verdict": "refuse",
+ "value": {
+  "returns": "boolean",
+  "caller": "any",
+  "writes": [],
+  "sql": 12
+ }
+}

@@ -1,0 +1,3 @@
+# Out of the per-directory gates (a README in every folder, an isolation script per package): this is one
+# Next.js application whose folders are its routes. Its npm lock, its images and its settings are checked.
+# See shared/checks/gates.mjs walkDirs().

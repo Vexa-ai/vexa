@@ -1,7 +1,7 @@
 """The install as README.md writes it, on a fresh brain, and then every tool of the Starter package over /mcp.
 
 Run: python3 packages-example/tests/fresh_brain_test.py
-Needs PostgreSQL 16 or later (its programs on the PATH, or their folder in PG_BIN), git and core/brain/core/api/requirements.txt.
+Needs PostgreSQL 16 or later (its programs on the PATH, or their folder in PG_BIN), git and brain/core/api/requirements.txt.
 """
 import json
 import os
@@ -13,7 +13,7 @@ import unittest
 
 from fresh_brain import REPO, FreshBrain, browser, tool
 
-sys.path.insert(0, os.path.join(REPO, "core", "brain"))
+sys.path.insert(0, os.path.join(REPO, "brain", "installer"))
 from pkg import wire                       # noqa: E402
 from pkg.compiler import compile_package   # noqa: E402
 from pkg.disk import from_disk             # noqa: E402
@@ -31,7 +31,7 @@ def installed_copy(brain, git):
     """this tree in a folder of its own, as somebody downloads it: a git clone, or a released copy on a machine without git;
     then README.md's commands, run there -> the finished process"""
     top = brain.path("vexa")
-    for part in ("core/brain", "packages-example"):
+    for part in ("brain", "packages-example"):
         shutil.copytree(os.path.join(REPO, part), os.path.join(top, part), ignore=LEFT_OUT)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BRAIN_", "VEXA_", "PKG_", "GIT_", "PYTHONPATH"))}
     env.update(HOME=brain.path("home"), PYTHONDONTWRITEBYTECODE="1", OPERATOR_ID=brain.operator, SIGNER_KEY=brain.path("keys", "signer.key"))
@@ -45,7 +45,7 @@ def installed_copy(brain, git):
             brain.run("git", "-C", top, *words, env=env)
     else:
         env["PATH"] = programs
-        brain.run(sys.executable, "-m", "pkg.release", "fresh", cwd=os.path.join(top, "core", "brain"), env=env)
+        brain.run(sys.executable, "-m", "pkg.release", "fresh", cwd=os.path.join(top, "brain", "installer"), env=env)
     return subprocess.run(["/bin/bash", "-c", commands().replace("https://brain.example.com", brain.origin)], cwd=top, env=env,
                           capture_output=True, text=True)
 

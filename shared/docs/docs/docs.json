@@ -1,0 +1,498 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "name": "Vexa",
+  "logo": {
+    "light": "/logo/vexa.svg",
+    "dark": "/logo/vexa.svg"
+  },
+  "favicon": "/logo/vexa.svg",
+  "theme": "mint",
+  "colors": {
+    "primary": "#0d9488",
+    "light": "#2dd4bf",
+    "dark": "#0f766e"
+  },
+  "navigation": {
+    "groups": [
+      {
+        "group": "Start here",
+        "pages": [
+          "index",
+          "quickstart",
+          "authentication",
+          "comparison"
+        ]
+      },
+      {
+        "group": "How-to: Meetings",
+        "pages": [
+          "how-to/overview",
+          "how-to/calendar-sync",
+          "how-to/send-a-bot",
+          "how-to/transcription-language",
+          "how-to/stream-transcript",
+          "how-to/custom-stt",
+          "how-to/recordings",
+          "how-to/deferred-transcription",
+          "how-to/move-a-meeting",
+          "n8n",
+          "obsidian",
+          "interactive-bots"
+        ]
+      },
+      {
+        "group": "Workflows",
+        "pages": [
+          "flows/overview",
+          "flows/authoring",
+          "flows/routines",
+          "flows/sensors",
+          "flows/vocabulary",
+          "flows/examples",
+          "flows/developing",
+          "flows/operations",
+          "flows/mailbox",
+          "flows/mail-design"
+        ]
+      },
+      {
+        "group": "Minutes",
+        "pages": [
+          "minutes/overview",
+          "minutes/chats",
+          "minutes/shared-chats",
+          "minutes/rooms",
+          "minutes/notifications",
+          "minutes/nudges",
+          "minutes/pages",
+          "minutes/meetings",
+          "minutes/voice-notes",
+          "minutes/calls",
+          "minutes/workspaces",
+          "minutes/workspace-templates",
+          "minutes/self-hosted-gitlab",
+          "minutes/crm",
+          "minutes/orgs",
+          "minutes/bot-accounts",
+          "minutes/admin-account"
+        ]
+      },
+      {
+        "group": "How-to: Agents",
+        "pages": [
+          "how-to/chat-workspace",
+          "how-to/chat-controls",
+          "how-to/chat-attachments",
+          "how-to/workspace-files",
+          "how-to/onboarding-research",
+          "how-to/daily-brief",
+          "how-to/email-triage"
+        ]
+      },
+      {
+        "group": "How-to: Meetings + agents",
+        "pages": [
+          "how-to/plan-a-meeting",
+          "how-to/live-copilot",
+          "how-to/post-meeting-report",
+          "how-to/share-a-meeting",
+          "chatgpt-transcript-share-links"
+        ]
+      },
+      {
+        "group": "Core",
+        "pages": [
+          "meetings",
+          "core/agents",
+          "meetings/runtime",
+          "meetings/identity",
+          "core/workspaces"
+        ]
+      },
+      {
+        "group": "Concepts",
+        "pages": [
+          "concepts"
+        ]
+      },
+      {
+        "group": "Architecture",
+        "pages": [
+          "architecture/evaluation",
+          "architecture/modules",
+          "architecture/execution",
+          "architecture/dispatch",
+          "architecture/streaming",
+          "architecture/identity-and-trust",
+          "architecture/governance",
+          "architecture/architecture-as-code",
+          "architecture/control-plane"
+        ]
+      },
+      {
+        "group": "API reference",
+        "pages": [
+          "api/meetings",
+          "api/calendar",
+          "api/settings",
+          "webhooks",
+          "api/agent",
+          "api/status",
+          "api/errors"
+        ]
+      },
+      {
+        "group": "Deployment & operations",
+        "pages": [
+          "deployment",
+          "deployment-lite",
+          "deployment-kubernetes",
+          "deployment-helm-agent-tools",
+          "deployment-zoom-sdk",
+          "configuration",
+          "connections",
+          "transcript-signals",
+          "upgrade-from-minio",
+          "upgrade-from-0-12",
+          "upgrade-from-0-10",
+          "upgrade-image-names",
+          "changes-0-13-4-auth",
+          "authenticated-bots",
+          "model-catalog",
+          "model-credentials-licensing",
+          "agent-web-search",
+          "workspace-identity",
+          "agent-tool-calls",
+          "security-compliance",
+          "troubleshooting",
+          "troubleshooting/completion-reasons",
+          "support",
+          "sdks",
+          "vexa-mcp",
+          "changelog"
+        ]
+      },
+      {
+        "group": "Roadmap",
+        "pages": [
+          "roadmap/approach",
+          "roadmap/stages",
+          "roadmap/status",
+          "roadmap/swarm"
+        ]
+      },
+      {
+        "group": "Governance",
+        "pages": [
+          "governance/index",
+          "governance/architecture",
+          "governance/arch-compliance",
+          "governance/delivery"
+        ]
+      }
+    ]
+  },
+  "redirects": [
+    {
+      "source": "/governance/contributor-rights",
+      "destination": "/governance/delivery"
+    },
+    {
+      "source": "/vexa-lite-deployment",
+      "destination": "/deployment-lite"
+    },
+    {
+      "source": "/user_api_guide",
+      "destination": "/api/meetings"
+    },
+    {
+      "source": "/getting-started",
+      "destination": "/quickstart"
+    },
+    {
+      "source": "/api/bots",
+      "destination": "/api/meetings#send-a-bot-to-a-meeting"
+    },
+    {
+      "source": "/websocket",
+      "destination": "/how-to/stream-transcript"
+    },
+    {
+      "source": "/settings",
+      "destination": "/api/settings"
+    },
+    {
+      "source": "/self-hosted-management",
+      "destination": "/authentication"
+    },
+    {
+      "source": "/recording-storage",
+      "destination": "/how-to/recordings"
+    },
+    {
+      "source": "/api/transcripts",
+      "destination": "/api/meetings#get-the-transcript"
+    },
+    {
+      "source": "/ui-dashboard",
+      "destination": "/sdks",
+      "permanent": false
+    },
+    {
+      "source": "/platforms/google-meet",
+      "destination": "/how-to/send-a-bot"
+    },
+    {
+      "source": "/scaling",
+      "destination": "/deployment-kubernetes"
+    },
+    {
+      "source": "/transcription-quality",
+      "destination": "/how-to/custom-stt"
+    },
+    {
+      "source": "/zoom-app-setup",
+      "destination": "/how-to/send-a-bot",
+      "permanent": false
+    },
+    {
+      "source": "/platforms/microsoft-teams",
+      "destination": "/how-to/send-a-bot"
+    },
+    {
+      "source": "/bot-overview",
+      "destination": "/core/meetings"
+    },
+    {
+      "source": "/platforms/zoom",
+      "destination": "/how-to/send-a-bot"
+    },
+    {
+      "source": "/integrations",
+      "destination": "/how-to/overview",
+      "permanent": false
+    },
+    {
+      "source": "/api/recordings",
+      "destination": "/api/meetings#recordings"
+    },
+    {
+      "source": "/speaker-identification",
+      "destination": "/api/meetings#speaker-attributed-transcripts"
+    },
+    {
+      "source": "/meeting-ids",
+      "destination": "/api/meetings#platforms"
+    },
+    {
+      "source": "/api/bots.md",
+      "destination": "/api/meetings.md"
+    },
+    {
+      "source": "/token-scoping",
+      "destination": "/authentication#scopes"
+    },
+    {
+      "source": "/errors-and-retries",
+      "destination": "/api/errors"
+    },
+    {
+      "source": "/security",
+      "destination": "/security-compliance"
+    },
+    {
+      "source": "/api/transcripts.md",
+      "destination": "/api/meetings.md"
+    },
+    {
+      "source": "/vexa-lite-deployment.md",
+      "destination": "/deployment-lite.md"
+    },
+    {
+      "source": "/websocket.md",
+      "destination": "/how-to/stream-transcript.md"
+    },
+    {
+      "source": "/self-hosted-management.md",
+      "destination": "/authentication.md"
+    },
+    {
+      "source": "/user_api_guide.md",
+      "destination": "/api/meetings.md"
+    },
+    {
+      "source": "/getting-started.md",
+      "destination": "/quickstart.md"
+    },
+    {
+      "source": "/api/recordings.md",
+      "destination": "/api/meetings.md"
+    },
+    {
+      "source": "/recording-storage.md",
+      "destination": "/how-to/recordings.md"
+    },
+    {
+      "source": "/transcription-quality.md",
+      "destination": "/how-to/custom-stt.md"
+    },
+    {
+      "source": "/scaling.md",
+      "destination": "/deployment-kubernetes.md"
+    },
+    {
+      "source": "/platforms/google-meet.md",
+      "destination": "/how-to/send-a-bot.md"
+    },
+    {
+      "source": "/api-reference",
+      "destination": "/api/meetings",
+      "permanent": false
+    },
+    {
+      "source": "/platforms/zoom.md",
+      "destination": "/how-to/send-a-bot.md"
+    },
+    {
+      "source": "/speaker-identification.md",
+      "destination": "/api/meetings.md"
+    },
+    {
+      "source": "/platforms/microsoft-teams.md",
+      "destination": "/how-to/send-a-bot.md"
+    },
+    {
+      "source": "/api-reference/transcription",
+      "destination": "/api/meetings#get-the-transcript",
+      "permanent": false
+    },
+    {
+      "source": "/bot-overview.md",
+      "destination": "/core/meetings.md"
+    },
+    {
+      "source": "/ui-dashboard.md",
+      "destination": "/sdks.md",
+      "permanent": false
+    },
+    {
+      "source": "/meeting-ids.md",
+      "destination": "/api/meetings.md"
+    },
+    {
+      "source": "/zoom-app-setup.md",
+      "destination": "/how-to/send-a-bot.md",
+      "permanent": false
+    },
+    {
+      "source": "/security.md",
+      "destination": "/security-compliance.md"
+    },
+    {
+      "source": "/errors-and-retries.md",
+      "destination": "/api/errors.md"
+    },
+    {
+      "source": "/token-scoping.md",
+      "destination": "/authentication.md"
+    },
+    {
+      "source": "/integrations.md",
+      "destination": "/how-to/overview.md",
+      "permanent": false
+    },
+    {
+      "source": "/self-hosting",
+      "destination": "/deployment",
+      "permanent": false
+    },
+    {
+      "source": "/api/interactive-bots",
+      "destination": "/interactive-bots"
+    },
+    {
+      "source": "/api/interactive-bots.md",
+      "destination": "/interactive-bots.md"
+    },
+    {
+      "source": "/ws/events",
+      "destination": "/how-to/stream-transcript"
+    },
+    {
+      "source": "/ws/events.md",
+      "destination": "/how-to/stream-transcript.md"
+    },
+    {
+      "source": "/local-webhook-development",
+      "destination": "/webhooks"
+    },
+    {
+      "source": "/local-webhook-development.md",
+      "destination": "/webhooks.md"
+    },
+    {
+      "source": "/how-to/webhooks",
+      "destination": "/webhooks"
+    },
+    {
+      "source": "/how-to/webhooks.md",
+      "destination": "/webhooks.md"
+    },
+    {
+      "source": "/api/webhooks",
+      "destination": "/webhooks"
+    },
+    {
+      "source": "/api/webhooks.md",
+      "destination": "/webhooks.md"
+    },
+    {
+      "source": "/cookbook/share-transcript-url",
+      "destination": "/chatgpt-transcript-share-links"
+    },
+    {
+      "source": "/cookbook/share-transcript-url.md",
+      "destination": "/chatgpt-transcript-share-links.md"
+    },
+    {
+      "source": "/feedback",
+      "destination": "/support"
+    },
+    {
+      "source": "/contact",
+      "destination": "/support"
+    },
+    {
+      "source": "/tell-us",
+      "destination": "/support"
+    },
+    {
+      "source": "/sign-in-oidc",
+      "destination": "/authentication"
+    },
+    {
+      "source": "/meeting-canvas-isolation",
+      "destination": "/security-compliance"
+    },
+    {
+      "source": "/governance/ui-design",
+      "destination": "/governance/architecture"
+    },
+    {
+      "source": "/how-to/home",
+      "destination": "/quickstart"
+    },
+    {
+      "source": "/how-to/people",
+      "destination": "/quickstart"
+    },
+    {
+      "source": "/how-to/your-photo",
+      "destination": "/quickstart"
+    },
+    {
+      "source": "/how-to/paste-a-meeting-link",
+      "destination": "/how-to/send-a-bot"
+    }
+  ]
+}

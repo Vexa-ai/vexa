@@ -10,7 +10,7 @@ the effective answer to the credential broker with the action, and the broker en
 THE KEYS, typed, each with its default (the seeded file carries exactly these values; `gate:fact-parity`
 holds every copy — `DEFAULTS` below, `flows_steps.policies.DEFAULTS`, the seed, the policies wizard's
 table and the Connections docs table — to one answer per key, `connection-policy-default-*` in
-`scripts/parity.json`):
+`shared/checks/parity.json`):
 
     connection_actions             all       actions allowed while the person is present
     connection_actions_unattended  none      reads allowed in a background routine (never a write)

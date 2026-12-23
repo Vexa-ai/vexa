@@ -1,0 +1,12 @@
+{
+ "title": "a caller the list does not know",
+ "schema": "sql.schema.json#/$defs/function",
+ "verdict": "refuse",
+ "value": {
+  "returns": "boolean",
+  "caller": "admin",
+  "refuses": [],
+  "writes": [],
+  "sql": 12
+ }
+}

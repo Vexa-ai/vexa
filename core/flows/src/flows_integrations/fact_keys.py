@@ -2,7 +2,7 @@
 
 CANONICAL COPY. This file lives in `core/flows/contracts/event.v2/` and is vendored VERBATIM to the
 sealing producer (`core/crm/src/crm/fact_keys.py`) and the verifier
-(`core/flows/src/flows_integrations/fact_keys.py`); `scripts/parity.json` (`fact-keys`) fails the
+(`core/flows/src/flows_integrations/fact_keys.py`); `shared/checks/parity.json` (`fact-keys`) fails the
 build on any byte difference. It needs `cryptography` (Apache-2.0 OR BSD-3-Clause), which is why it
 sits beside `fact_envelope.py` rather than in it: the envelope stays standard library only and takes
 the two callables built here.

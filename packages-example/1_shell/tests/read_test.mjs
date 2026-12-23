@@ -1,4 +1,4 @@
-// read.js answers every shared case as core/brain/pkg/viewread.py does. Run: node --test packages-example/1_shell/tests/
+// read.js answers every shared case as brain/installer/pkg/viewread.py does. Run: node --test packages-example/1_shell/tests/
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";

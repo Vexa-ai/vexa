@@ -23,7 +23,7 @@ HARNESS = "claude-code"
 #: model it knows takes one: claude-sonnet-4-6 and claude-opus-4-6 carry every level,
 #: claude-opus-4-5 carries max as high, and claude-sonnet-4-5 gets a fixed thinking budget whatever
 #: the flag says. The CLI is the one that decides, so the catalog lists levels only for a model
-#: that takes them all (docs/docs/model-catalog.mdx says which).
+#: that takes them all (shared/docs/docs/model-catalog.mdx says which).
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 ENDPOINT = "https://api.anthropic.com"
 

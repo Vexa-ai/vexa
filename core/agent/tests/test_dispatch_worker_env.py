@@ -1,7 +1,7 @@
 """What a dispatch stamps into a worker's spec env — and what it leaves to the runtime.
 
 The runtime decides where the workspace store comes from and drops any ``VEXA_WORKSPACE_MOUNT_*``
-key a spec carries (``core/runtime/src/runtime_kernel/workload_env.py``), so agent-api neither reads
+key a spec carries (``meetings/runtime/src/runtime_kernel/workload_env.py``), so agent-api neither reads
 nor stamps the store backing.
 """
 from __future__ import annotations
@@ -24,7 +24,7 @@ INV = {"identity": {"subject": "u_1", "launcher": "user:u_1"}, "runner": "openai
 
 def _runtime_owned_prefixes() -> tuple:
     """The runtime's own list, read from its module (stdlib-only) rather than copied here."""
-    path = REPO / "core" / "runtime" / "src" / "runtime_kernel" / "workload_env.py"
+    path = REPO / "meetings" / "runtime" / "src" / "runtime_kernel" / "workload_env.py"
     name = "runtime_kernel_workload_env_under_test"
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec and spec.loader, path

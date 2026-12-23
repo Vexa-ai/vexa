@@ -1,0 +1,18 @@
+# The Python packages of the brain image (shared/deploy/Dockerfile), locked with their hashes in uv.lock beside this file.
+# After a change here: uv lock --project shared/deploy, then shared/deploy/bin/seal seal (both files are part of the core seal).
+[project]
+name = "brain-image"
+version = "0"
+description = "What the brain image installs beside the standard library."
+requires-python = "==3.12.*"
+dependencies = [
+    # LGPL-3.0-only, admitted for this image at these versions only (license-exceptions.json, interimCategoryX)
+    "psycopg==3.3.9",
+    "psycopg-binary==3.3.9",
+    "psycopg-pool==3.3.3",
+    "cryptography==51.0.1",
+    "Pillow==13.0.0",
+]
+
+[tool.uv]
+package = false

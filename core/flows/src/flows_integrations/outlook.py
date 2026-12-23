@@ -114,7 +114,7 @@ def teams_native_id(url: str) -> tuple[str, str] | None:
     """(platform, native_meeting_id) for a Teams join URL — the pair `POST /bots` wants.
 
     A local read of the same rule as meeting-api's canonical parser
-    (`core/meetings/services/meeting-api/src/meeting_api/collector/meeting_link.py`
+    (`meetings/meeting-api/src/meeting_api/collector/meeting_link.py`
     :func:`parse_meeting_url`), Teams branch only; flows must stay import-free of the services.
     If the two ever disagree, that file wins."""
     value = urllib.parse.unquote(url or "")

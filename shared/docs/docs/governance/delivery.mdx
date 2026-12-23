@@ -1,0 +1,71 @@
+---
+title: "Delivery"
+description: "How a change lands in Vexa and how a release ships: what is checked, where, and what a release cannot pass without."
+---
+
+How to contribute is in
+[CONTRIBUTING](https://github.com/Vexa-ai/vexa/blob/main/.github/CONTRIBUTING.md). This page says what happens to
+the change afterwards.
+
+## A change
+
+A pull request says what it does and why, how to check it, and carries its author's sign-off on every commit. It
+merges when the `fast` check is green and a maintainer has reviewed the diff. The merge queue runs `fast` again
+on the result.
+
+| Workflow | What it does | On a pull request |
+|---|---|---|
+| `fast` | structure, boundaries, contract seals, sign-off, credentials in the lines each commit adds, licences and advisories of added packages, syntax and undefined names in the changed files | in seconds; the merge waits for it |
+| `gates` | the same gates in full, every test suite, the Compose stack and Lite built from the tree and driven by a mock bot | beside it |
+| `security` | credentials in the whole tree, CodeQL, known vulnerabilities in dependencies and third-party images | beside it, and every Monday |
+| `sign-off` | sign-off on every commit that reached `main`, a version branch or a version tag | not run: `fast` has it |
+
+`gates`, `security` and `sign-off` run on every push to `main` and on every version tag. Red on `main` is fixed
+before anything else, because a release cannot pass it.
+
+A change to a published contract (`contracts/*.v1`) is read by a person in its own pull request: an added
+optional field stays `v1`, a breaking change is a `v2`.
+
+## The two loops
+
+Find out whether a change works on the fastest loop that shows the real behaviour: a unit test, a process you
+restart, a stack on your machine. Cut a release only for a change that is already proven. A failure that comes
+back the same after one rerun is not a flake; read the code.
+
+## Validation
+
+Each level proves its own claim and no more.
+
+| Level | Proves | Where |
+|---|---|---|
+| Sound | boundaries, contracts, units, licences, build | `fast`, `gates` |
+| Delivers | the tree assembles and runs the whole meeting lifecycle; only joining and audio are faked | `gates`: `stack`, `lite` |
+| The images are right | what was published works on Compose, Lite and Helm, on arm64, with 0.10 clients | `release-candidate` |
+| A person saw it work | a real meeting with real audio becomes words with the right speakers | the witness, once per release |
+
+## A release
+
+One version tag, `vX.Y.Z` or `vX.Y.Z-rc.N`, releases the images and the GitHub release together.
+
+1. **`release-images`** waits until `gates`, `security` and `sign-off` are green on the tagged commit. Then it
+   builds and pushes the images, writes the SBOM and opens the GitHub release: a pre-release is public at once,
+   a stable version is a draft.
+2. **`release-candidate`** pulls the published images and proves them: their contents, a vulnerability scan that
+   blocks a stable version, every install path, a real bot. It writes a table of what it proved and what it did not.
+3. **A person uses the release** in a real meeting and signs for what they saw, in
+   `shared/docs/releases/<version>/witness.json`.
+4. **`release-publish`** is started by a maintainer. It needs the checks, the witness and a new pass of
+   `release-candidate`, then waits for the owner's approval. It moves the public image tag `v012`, moves `latest` only
+   when asked to, and publishes the draft. It never moves `vexa-bot:latest` or a `dev` tag.
+5. **`release-verify`** checks the published release once more, takes a stable one without its witness or its checks
+   back to draft, and attaches the source archive with signed provenance. It also checks every day that `latest`
+   is not left behind.
+
+The steps for a maintainer are in
+[the release guide](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/releases/README.md). Release notes credit
+the authors, and name what was not proven.
+
+## Earlier form of this page
+
+Decision records and older issues cite rules D0 to D17 and sections of a longer page. It is
+[in the history, as of v0.12.28](https://github.com/Vexa-ai/vexa/blob/v0.12.28/docs/docs/governance/delivery.mdx).

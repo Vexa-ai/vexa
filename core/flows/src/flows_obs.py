@@ -1,5 +1,5 @@
 """Structured, trace-correlated logging for the flows domain — one JSON line per event, conforming
-to ``logevent.v1`` (core/gateway/contracts/logevent.v1). Self-contained, as every emitter in the
+to ``logevent.v1`` (meetings/shared/contracts/logevent.v1). Self-contained, as every emitter in the
 tree is: the CONTRACT is the shared seam, not this code.
 
 One module for the domain's three processes, told apart by ``service``: flows-api logs as

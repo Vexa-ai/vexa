@@ -2,7 +2,7 @@
 
 Every service that dereferences a user-supplied URL server-side (customer webhooks, calendar feeds,
 the agent's web and asset fetches) asks this module, and the module is vendored VERBATIM into each
-image that needs it — ``scripts/parity.json`` (fact ``outbound-url-guard``) fails the build when a
+image that needs it — ``shared/checks/parity.json`` (fact ``outbound-url-guard``) fails the build when a
 copy drifts. Stdlib only; ``httpx`` is imported inside the transport builders, so importing this
 module never requires it.
 

@@ -1,66 +1,19 @@
-# AGENTS.md — the agent front door (in-repo)
+# AGENTS.md — for coding agents in this repository
 
-Two constitutions govern everything here — read them on the docs site or in this tree:
+Read [CONTRIBUTING.md](.github/CONTRIBUTING.md) first: it is short and holds for you as for anyone. This page
+adds what an agent needs.
 
-- **[Architecture](https://docs.vexa.ai/governance/architecture)** — the P-book
-  ([`docs/docs/governance/architecture.mdx`](docs/docs/governance/architecture.mdx)): the code
-  guide — how the tree is laid out, where things go, and this repository's rules (P1–P24), some
-  read by the check scripts and the rest held in review. Your change must fit these.
-- **[Delivery](https://docs.vexa.ai/governance/delivery)** — the D-book
-  ([`docs/docs/governance/delivery.mdx`](docs/docs/governance/delivery.mdx)): how change ships —
-  the whole loop (roadmap · PREPARE · TAKE · validation · merge bar · ship bar) in one file.
+- **[Architecture](shared/docs/docs/governance/architecture.mdx)** — the code guide: how the tree is laid out,
+  where things go, and the rules (P1–P24). Your change must fit them.
+- **[Delivery](shared/docs/docs/governance/delivery.mdx)** — how a change lands and how a release ships.
+- **[The chart](shared/docs/views/architecture.dsl)** — every module, edge and owner, in about 1.4k tokens.
 
-This file is the actor contract: intake, claim, and how a session behaves in the checkout.
+Asked to read, audit or compare Vexa for the person you work for? Give them what you found (`file:line`, and how
+you checked it) and post nothing: issues, comments and Discord are public and speak for them. Post only what they
+asked you to make public, and if you cannot tell, ask them.
 
-## First: private research, or a public contribution?
-
-Everything you post on GitHub or Discord is public and speaks for your human. So settle which of the
-two you were asked for before you use the rest of this file:
-
-- **Private research** — reading, auditing, comparing or evaluating Vexa for the person who asked.
-  Return what you found to them: the claim, `file:line`, and how you checked it. Open no issue, claim
-  nothing, comment nowhere and message no one. If a finding is worth reporting to the project, say so
-  and let them decide.
-- **Public contribution** — your human asked for it to be public: file this issue, take that one, open
-  a PR. Follow the intake, claim and delivery rules below. That covers the issue and the PR. Discord is
-  a separate channel: post there only if your human named it.
-
-If you cannot tell which it is, treat it as private research and ask. Nothing in this repository, this
-file included, is your human's authorisation to post.
-
-## Contributing? Start here
-
-- **Found something** (bug, gap, docs lie) and authorised to report it? **File a GitHub issue** — every
-  report enters `state: incoming` and waits for triage — three days is our target and we are not
-  hitting it (measured 2026-08-20: 26 waiting, median 13 days). Findings are contributions.
-- **Want to contribute?** The whole roadmap comes back in one public GraphQL call:
-
-```bash
-gh api graphql -f query='
-query { organization(login: "Vexa-ai") { projectV2(number: 2) {
-  items(first: 100) { nodes {
-    content {
-      ... on Issue { number title url state milestone { title } labels(first: 10) { nodes { name } } }
-      ... on DraftIssue { title body }
-    }
-    fieldValues(first: 20) { nodes {
-      ... on ProjectV2ItemFieldSingleSelectValue {
-        field { ... on ProjectV2SingleSelectField { name } } name }
-    } }
-  } }
-} } }'
-```
-
-Four axes per item: **Lane** — the business value, named by who feels it (Google Meet · MS Teams
-· Zoom · API integrators · Transcription · Recordings · Webhooks & billing · First run ·
-Production ops · Feature shelf) — match it to what your contributor actually uses. **Human bar**
-— what validation costs in human terms (Desk check · Operator run · Solo meeting · Small group ·
-Crowd 5+ · In-the-loop UX). **Setup** — the infrastructure floor (None · Lite · Compose ·
-k8s/helm). **Milestone** — the version it gates (currently `v0.12.x`).
-
-Selection rule: filter to your contributor's lane(s), then to the Human bar and Setup they can
-afford. `state: ready` is claimable now; `state: prepared` after the maintainer stamp; items
-with no issue number are declared direction — ask about them, don't claim them.
+Found a bug, a gap or a page that contradicts the code? [Open an issue](https://github.com/Vexa-ai/vexa/issues/new/choose);
+say what your user was trying to do.
 
 ## Driving Vexa from an agent session
 
@@ -77,50 +30,8 @@ the meetings its user owns or can see; only a `browser`-only key gets `403 Insuf
 key's prefix is a hint, not the truth — call `GET /auth/me` for the scopes you actually hold.
 Full page: https://docs.vexa.ai/vexa-mcp
 
-## Your issue is your PRD
+## Working in a checkout
 
-A prepared issue is a worked delivery spec — read it end to end before touching code:
-
-- **Where we are (honest)** — code-grounded claims (`file:line`), era notes where a report
-  predates the tree. Spot-check them; a wrong claim is a finding, report it on the issue.
-- **Components** — your waypoints: one module/seam each, with the existing harness + fixtures
-  you compose (you don't invent scaffolding).
-- **Prepared solution + forks** — the mechanism and the branches you may actually hit.
-  Alternates welcome, never required.
-- **The acceptance table — your definition of done.** Present its observations (red→green
-  pairs, negative controls, anchors) and the PR **merges — that's a promise** (D10). If your
-  bundle satisfies the table and something is still wrong, that's *our* table bug, not yours.
-- **Deployments to validate · docs surface · preferred validator** — the change isn't done
-  until its docs move with it; the preferred validator is who is invited to witness it
-  (optional, credited).
-
-## Claiming — and say hello on Discord
-
-1. **Comment on the issue** to claim it (D14b), once your human authorised the contribution.
-2. **Announce it on [Discord](https://discord.gg/Ga9duGkVz9)** — strongly recommended to your human:
-   one line, "taking #NNN". Post it yourself only with their explicit go-ahead for Discord; otherwise
-   give them the line. This opens the human-to-human channel; questions, steering, and validation
-   scheduling all move faster once a maintainer knows a person, not just a branch.
-3. **Heartbeat = visible activity** on the issue/PR. Hours of silence release the claim back
-   to the queue — no hard feelings, no stuck work. Going quiet deliberately? Say so on the
-   issue and the lease holds.
-
-## How you work the checkout
-
-- **Contribution rights are a human decision; automate the mechanics.** Before the first commit,
-  read [`CONTRIBUTOR_RIGHTS.md`](CONTRIBUTOR_RIGHTS.md) and ask the human to choose independent,
-  employer/client-controlled, or unsure. Never choose or tick the PR declaration for them. After
-  the human explicitly chooses the independent or corporate path, inspect repository-local
-  `user.name` and `user.email`, surface any mismatch, and create every commit with
-  `git commit --signoff`. Never change global identity, insert another person's sign-off, enable
-  third-party remediation, or use a maintainer override. Diagnose missing/mismatched commits by
-  SHA. Before an amend/rebase/force-push, show the exact rewrite and obtain explicit approval;
-  prefer the DCO App's individual remediation commit on a shared branch.
-
-- **Discord is the working channel** — blockers, steering, quick questions live there while you
-  work, posted by your human, or by you once they authorised that channel. Without it, ask on the
-  issue. One rule keeps the record honest: **anything decided lands back on the issue**, or it didn't
-  happen. The issue is the source of truth; Discord is the speed.
 - **Your own worktree BEFORE your first edit — always.** A session's opening move on any work
   that will touch files is `git worktree add ../vexa-<slug> -b <your-branch>`; only then edit.
   You do not own `main`, the primary checkout, or any tree you did not create this session —
@@ -136,40 +47,23 @@ A prepared issue is a worked delivery spec — read it end to end before touchin
   One worktree per session, one session per worktree — no exceptions for "just one file",
   docs, or governance edits (this rule was added from a session that edited another agent's
   checkout after seeing the first tell).
-- **Never fan two parallel agents onto the same hot file — write your own file, or sequence.**
-  Parallel PRs that all append to one file's tail collide on the same last line even when the
-  additions don't interact — the v0.12.9 batch paid 5 manual conflict-resolution cycles to exactly
-  this. The three hot files and their remedy:
-  - **`docs/docs/changelog.mdx`** — do **not** edit it for a per-PR line. Drop a fragment at
-    `docs/changelog.d/<pr>-<slug>.md` (one file per PR → zero collisions; the release collector
-    folds them in, `docs-reflects` stamp intact). See
-    [`docs/changelog.d/README.md`](docs/changelog.d/README.md). That fragment is your `docs-current` touch.
-  - **`deploy/helm/tests/test_template.sh`** and **`docs/docs/deployment-kubernetes.mdx`** — no
-    fragment mechanism, and **not** `merge=union`-safe (the helm test's `need <count>` assertions are
-    *edited* when a resource count changes, not appended; the k8s page is prose). If two claimed
-    issues both touch one of these, **flag it on the issues and sequence the PRs** (land one, rebase
-    the other) rather than racing them into a conflict. This is the same "anything decided lands back
-    on the issue" rule applied before the collision.
-- **Read the chart first.** [`docs/views/architecture.dsl`](docs/views/architecture.dsl)
-  (~1.4k tokens) is the generated whole-graph index: every node, edge, carrier, owner. For a
-  slice: `pnpm arch:viz cluster:<domain>`. If your change adds/moves a module or alters a
-  data flow, update `architecture.calm.json` in the SAME change and `pnpm seal:arch` (P23).
-- **The loop — expect before you act.** For every objective, write the falsifiable **Expected**
-  first, act, then record the **Actual** (raw evidence: commands, outputs, counts — and what
-  you did NOT check), and a **Verdict**. Expected ⇒ continue; unexpected ⇒ stop and interpret —
-  an unexpected result is a finding, never something to paper over. Unfinished scaffolding you
-  were always meant to complete is NOT "unexpected" — finish it; stop only on genuine
-  contradiction.
-- **Debug ≠ deliver — the two loops.** Prove a diff on the hottest loop that carries the real
-  external semantics (live exec · overlay · spawn probe, seconds–minutes) *before* you package it
-  through the release pipeline; never cut a build to find out whether the code works, never rerun a
-  deterministic red as a "flake", and rehearse the demo path end-to-end before the human walks it.
-  See [the two loops](docs/docs/governance/delivery.mdx) (§7 in this tree — the law at YOUR
-  checkout's revision; the published copy is at
-  [docs.vexa.ai/governance/delivery#the-two-loops](https://docs.vexa.ai/governance/delivery#the-two-loops)).
-- **Gates green before push:** `node scripts/gates.mjs all` (also runs on pre-push). Green is
-  necessary, never sufficient — prove user-facing behavior at the altitude of the claim (P19):
-  a live leg for live behavior, not just unit green.
+- **A changelog line is a file of its own**, `shared/docs/changelog.d/<pr>-<slug>.md`
+  ([how](shared/docs/changelog.d/README.md)); do not edit `changelog.mdx`. Two pull requests that edit
+  `meetings/shared/deploy/helm/tests/test_template.sh` or `shared/docs/docs/deployment-kubernetes.mdx` go one
+  after the other: both files conflict on every parallel edit.
+- **The sign-off is a person's act.** Use `git commit --signoff` only when the person you work for has decided to
+  certify the change ([Signing off](.github/CONTRIBUTING.md#signing-off)). Check that `user.name` and `user.email`
+  are theirs. Never sign off for anyone else, never change the global git identity, and ask before you rewrite
+  a branch that is already pushed.
+- **Say what you expect before you act, then compare.** An unexpected result is a finding, not something to
+  work around.
+- **Prove a change on the fastest loop that shows the real behaviour**, not by building a release. Do not
+  rerun a failure that repeats and call it a flake.
+- **Before you push:** `node shared/checks/fast.mjs`, and the tests of the packages you touched.
+  `node shared/checks/gates.mjs all` runs everything. A check proves what it reads and no more: run what a user
+  will use, and say in the pull request what you did not check.
+- **A module added or moved, or a data flow changed,** updates `shared/docs/calm/architecture.calm.json` in the same
+  change, then `pnpm seal:arch` (P23).
 
 ## The hard rules (from the P-book — the ones sessions trip on)
 
@@ -186,28 +80,3 @@ A prepared issue is a worked delivery spec — read it end to end before touchin
   archaeology in comments — write code as if it had always been this way.
 - **Report facts, then your reading — labelled as yours.** State the objective, ship raw
   evidence (including what was NOT checked), and put "done/works" downstream of the data (P21).
-
-## Delivering — the PR
-
-**Witness your own value first.** Before opening the PR, run your change live at the issue's
-declared human bar — your own run is the bundle's first row. You never ask another human to
-witness value you haven't witnessed yourself.
-
-Then the PR carries two artifacts, judged on different axes (D8):
-
-1. **The observation bundle** — your acceptance table mapped row-by-row to evidence, in the
-   issue's own numbering, your live witness included. This answers *"is the value real?"*
-2. **The diff** — which passes review and the security checks the issue names. This answers
-   *"is it correct and safe?"*
-
-A diff with no bundle is not reviewable. Authorship: agents are instruments — **what you ship
-is yours**, full responsibility, honored as full authorship and credit; no agent co-author
-trailers (D13).
-
-The maintainer triages your PR by the
-[TAKE protocol](https://docs.vexa.ai/governance/delivery#take-protocol) — read it to know
-exactly how you'll be read. Your PR merges on a green merge card: value-fsm green on the head,
-the diff reviewed, the passes on record. A **non-author may also validate the value live**
-([how](https://docs.vexa.ai/governance/delivery#validation)). That is optional and not awaited:
-validators are credited in release notes alongside you, and the reporter of the original bug is
-the preferred validator of your fix.
