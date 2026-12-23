@@ -55,7 +55,7 @@ permanent, `meeting_not_found` → permanent.
 This module also ships as a signed bundle a bot loads at start, so a join fix reaches bots without an
 image build. `JOIN_API_VERSION` (`src/index.ts`) versions the surface the bot relies on: raise it when an
 export the bot uses changes shape or goes away, or when an older bundle would take joining behaviour away.
-It is 2 since Vexa 1.0: a bundle signed for 1 is refused (`api_mismatch`) and the bot runs its own code. Publishing, trust and rollout:
+It is 3 since Vexa 1.0: a bundle signed for 1 or 2 is refused (`api_mismatch`) and the bot runs its own code. Publishing, trust and rollout:
 [`bot-hot.v1`](../../../shared/contracts/bot-hot.v1/README.md).
 
 ## Depends on

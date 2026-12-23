@@ -111,13 +111,13 @@ const quiet = { log: () => {}, bundleUrls: BUNDLE_URLS };
     const r = await loadJoinModule(spec(bytes, 'v-api', { api: API + 1 }), { keys, fetchImpl: serve(bytes), ...quiet });
     check('a bundle for another join api → baked, api_mismatch', r.join === baked && r.report.fallback === 'api_mismatch');
   }
-  {
-    const bytes = bundleSource('v-before-1-0', 1);
-    const r = await loadJoinModule(spec(bytes, 'v-before-1-0', { api: 1 }), { keys, fetchImpl: serve(bytes), ...quiet });
-    check('the image states join api 2', API === 2, String(API));
-    check('correctly signed for join api 1 → the bot runs its own code and says why',
+  check('the image states join api 3', API === 3, String(API));
+  for (const older of [1, 2]) {
+    const bytes = bundleSource('v-before-1-0', older);
+    const r = await loadJoinModule(spec(bytes, 'v-before-1-0', { api: older }), { keys, fetchImpl: serve(bytes), ...quiet });
+    check(`correctly signed for join api ${older} → the bot runs its own code and says why`,
       r.join === baked && r.report.source === 'image' && r.report.fallback === 'api_mismatch'
-        && r.report.fallback_detail === 'bundle api 1, this image is built for 2', JSON.stringify(r.report));
+        && r.report.fallback_detail === `bundle api ${older}, this image is built for 3`, JSON.stringify(r.report));
   }
   {
     const bytes = bundleSource('v-miss', API, ['leaveZoomMeeting']);

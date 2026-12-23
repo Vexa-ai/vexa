@@ -33,7 +33,7 @@
     "url": "https://objects.example.com/vexa-bot-hot/bundles/0000000000000000000000000000000000000000000000000000000000000000.js?X-Amz-Signature=PLACEHOLDER",
     "signature": "SIGNATURE_PLACEHOLDER",
     "keyId": "hot-2026-12",
-    "api": 2
+    "api": 3
   },
   "capture": {
     "version": "capture-3",

@@ -62,9 +62,9 @@ export { DEFAULT_JOIN_POLICY, normalizeJoinPolicy, setJoinPolicy, joinPolicy };
  * the one it was built against — a bundle with a different surface falls back to the baked-in module.
  * Bump it when an export the bot uses changes shape or goes away, or when an older bundle would take
  * joining behaviour away that this image has.
- * 2: Vexa 1.0. A bundle made from the join code before it (1) is refused, and the bot runs its own.
+ * 3: Vexa 1.0. The bots before it carry 1 or 2; a bundle made for either is refused, and the bot runs its own.
  */
-export const JOIN_API_VERSION = 2;
+export const JOIN_API_VERSION = 3;
 /** Set by the bundle build (esbuild define); "baked" when this module is the one inside the image. */
 declare const __JOIN_BUNDLE_VERSION__: string | undefined;
 export const JOIN_BUNDLE_VERSION: string =
