@@ -20,9 +20,8 @@ from vexa_gateway.logs import (  # noqa: F401  (re-exported public surface)
     capture,
     get_trace_id,
     log_event,
-    make_log_event,
-    make_trace_middleware,
     new_trace_id,
     set_trace_id,
     set_user_id,
 )
+from vexa_shared.logs import make_log_event, make_trace_middleware  # noqa: F401

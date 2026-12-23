@@ -433,7 +433,7 @@ def test_importing_the_package_in_a_cut_with_no_agent_manifest_raises_nothing(tm
     r = subprocess.run(
         [sys.executable, "-c",
          "import vexa_gateway as g; print(len(g.ROUTE_SCOPES), len(g.UNSCOPED_ROUTES))"],
-        cwd=str(root), env={"PYTHONPATH": str(src), "PATH": "/usr/bin:/bin"},
+        cwd=str(root), env={"PYTHONPATH": f"{src}:{_REAL_ROOT}/meetings/shared/library", "PATH": "/usr/bin:/bin"},
         capture_output=True, text=True)
     assert r.returncode == 0, f"import vexa_gateway failed in a no-agent cut:\n{r.stderr}"
     assert r.stdout.split() == [str(FULL_SCOPED - len(AGENT_ROWS)), str(FULL_UNSCOPED)]

@@ -13,7 +13,7 @@ from vexa_gateway import declared_settings as cp
 
 
 def test_declaration_loads_and_internal_secret_is_required():
-    decl = cp.load_declaration()
+    decl = cp.declaration
     assert decl["service"] == "gateway"
     required = {k["key"] for k in decl["keys"] if k["class"] == "required-explicit"}
     assert "INTERNAL_API_SECRET" in required

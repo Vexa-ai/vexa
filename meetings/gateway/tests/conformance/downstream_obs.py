@@ -13,4 +13,4 @@ from .obs import make_log_event, make_trace_middleware  # noqa: F401  (re-export
 
 SERVICE = "meeting-api"
 log_event = make_log_event(SERVICE)
-TraceMiddleware = make_trace_middleware(log_event)
+TraceMiddleware = make_trace_middleware(log_event, edge=True)
