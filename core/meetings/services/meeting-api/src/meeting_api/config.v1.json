@@ -936,6 +936,13 @@
    "targets": []
   },
   {
+   "key": "CALENDAR_MAX_ICS_BYTES",
+   "class": "defaulted",
+   "default": "10485760",
+   "targets": ["compose", "helm"],
+   "description": "largest calendar (ICS) feed in bytes; the body streams and is abandoned past this. A secret iCal address exports the whole calendar, past events included, so raise it when a real calendar is refused as too large. Up to four users sync at a time, each holding at most this much feed text."
+  },
+  {
    "key": "VEXA_CALENDAR_FEED_ALLOW",
    "class": "defaulted",
    "default": "(empty — no internal feed is reachable)",

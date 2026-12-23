@@ -324,6 +324,9 @@ calendar:
   # Loopback, link-local/cloud metadata and other reserved ranges are never allowed (the services
   # refuse to start on such an entry). Applies to calendar feeds only, never to webhooks.
   internalFeedAllow: ""
+  # The largest calendar feed accepted, in bytes (10 MB). A provider's secret iCal address exports the
+  # whole calendar, past events included: raise it when a real calendar is refused as too large.
+  maxIcsBytes: 10485760
   # Domains and addresses the calendar auto-join must never join, for every account: a meeting whose
   # organiser, an invitee or the meeting link's host matches is skipped and marked on the meeting.
   # "gated.example, ceo@partner.example". Each person can add their own (PUT /user/calendar).

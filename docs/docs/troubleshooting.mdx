@@ -118,7 +118,8 @@ usual causes:
 - **Self-host wiring** — confirm `ADMIN_API_URL` and `INTERNAL_API_SECRET` are set for
   meeting-api; without them the sync loop is disabled (and `POST /user/calendar/sync` answers
   `503`).
-- **Feed too large / unreachable / redirecting** — feeds over 2 MB, behind redirects, or resolving
+- **Feed too large / unreachable / redirecting** — feeds over
+  `CALENDAR_MAX_ICS_BYTES` (default 10 MB), behind redirects, or resolving
   to blocked/internal addresses are refused; the status line records which.
 
 ## POST /bots returns 503 (transcription required)

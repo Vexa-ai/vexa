@@ -5,6 +5,8 @@ user-facing representation goes through ``masked_connection``.
 """
 from __future__ import annotations
 
+import base64
+import binascii
 from typing import Optional
 from urllib.parse import urlparse
 from uuid import NAMESPACE_URL, uuid4, uuid5
@@ -28,6 +30,24 @@ def feed_allowance(raw: Optional[str] = None):
     ``ValueError`` on a bad entry, which the boot turns into a refusal (``__main__``)."""
     value = os.getenv(FEED_ALLOW_ENV, "") if raw is None else raw
     return parse_allowance(value, what=FEED_ALLOW_ENV)
+
+
+def encode_configs_cursor(user_id: int) -> str:
+    """The cursor of ``GET /internal/calendar-configs``: the last user id of a page, opaque to the caller."""
+    return base64.urlsafe_b64encode(f"v1:{user_id}".encode()).decode().rstrip("=")
+
+
+def decode_configs_cursor(cursor: str) -> int:
+    try:
+        raw = base64.b64decode(cursor + "=" * (-len(cursor) % 4), altchars=b"-_", validate=True)
+        version, value = raw.decode("ascii").split(":")
+        user_id = int(value)
+        if version != "v1" or not 0 < user_id <= 2147483647 or encode_configs_cursor(user_id) != cursor:
+            raise ValueError
+        return user_id
+    except (ValueError, UnicodeError, binascii.Error):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail="Invalid calendar configs cursor") from None
 
 
 def validate_bot_name(value: str) -> str:

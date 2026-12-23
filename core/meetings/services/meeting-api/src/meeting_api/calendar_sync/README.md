@@ -27,7 +27,11 @@ domain).
   (`feed_allowance()`, env `VEXA_CALENDAR_FEED_ALLOW`, parsed at boot): internal hosts/networks a
   feed may be served from. Nothing else in meeting-api uses it. See
   [Calendar sync → Enterprise settings](../../../../../../../docs/docs/how-to/calendar-sync.mdx).
-  `fetch_configs(admin_api_url, secret)` — the internal discovery hop.
+  The body streams: it is judged a feed or not on its first bytes and abandoned past
+  `CALENDAR_MAX_ICS_BYTES` (default 10 MB).
+- `fetch_configs(admin_api_url, secret)` — the internal discovery hop, page by page. `[]` means
+  nobody has a feed; an answer short of every page raises `CalendarConfigsUnavailable`: the sweep
+  skips the tick, and sync-now answers `503`, never the `404` of a person with no feed.
 
 ## Wiring (entrypoint)
 `meeting_api.__main__._attach_background_loops` runs one sweep per `CALENDAR_SYNC_INTERVAL_S`

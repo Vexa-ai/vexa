@@ -353,8 +353,6 @@ def build_production_app():
     async def _calendar_sync_now(user_id: int, calendar_id: str | None = None):
         admin_api_url = (os.getenv("ADMIN_API_URL") or "").rstrip("/")
         internal_secret = os.getenv("INTERNAL_API_SECRET") or ""
-        if not (admin_api_url and internal_secret):
-            return None
         import json as _json
 
         from .calendar_sync import (active_configs, aggregate_stamps, fetch_configs,
@@ -957,13 +955,17 @@ def _attach_background_loops(
             return
         if not hasattr(transcript_store, "create_planned_meeting"):
             return
-        from .calendar_sync import (aggregate_stamps, build_ics_client, fetch_configs,
-                                    store_stamp)
+        from .calendar_sync import (CalendarConfigsUnavailable, aggregate_stamps, build_ics_client,
+                                    fetch_configs, store_stamp)
 
         async def _tick():
-            configs = await fetch_configs(admin_api_url, internal_secret)
+            try:
+                configs = await fetch_configs(admin_api_url, internal_secret)
+            except CalendarConfigsUnavailable as exc:
+                log.warning("calendar sync skipped this tick: %s", exc)
+                return
             by_user: dict[int, list[dict]] = {}
-            for cfg in configs or []:
+            for cfg in configs:
                 by_user.setdefault(cfg["user_id"], []).append(cfg)
             if not by_user:
                 return

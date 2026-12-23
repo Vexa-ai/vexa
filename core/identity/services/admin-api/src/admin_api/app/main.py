@@ -1745,21 +1745,37 @@ def create_app() -> FastAPI:
 
     # --- internal tier: calendar-sync configs — meeting-api's ICS poller discovers every user
     #     with a connected feed over the same X-Internal-Secret edge as /internal/validate. The
-    #     secret URL crosses ONLY this internal hop (never a user-facing response). ---
+    #     secret URL crosses ONLY this internal hop (never a user-facing response). With `limit`
+    #     the answer is one page of that many users in id order, each with all their connections,
+    #     and `next_cursor` (null on the last page) asks for the next. Without `limit` it is every
+    #     user at once, as a caller that does not page expects. ---
     @app.get("/internal/calendar-configs", include_in_schema=False)
-    async def list_calendar_configs(request: Request, db: AsyncSession = Depends(get_db)):
+    async def list_calendar_configs(
+        request: Request, db: AsyncSession = Depends(get_db),
+        limit: Optional[int] = Query(default=None, ge=1, le=500),
+        cursor: Optional[str] = Query(default=None, max_length=64),
+    ):
         check_internal_no_dev_bypass(request)
         from sqlalchemy import or_
-        from .calendars import internal_connections
-        rows = (await db.execute(select(User).where(or_(
+        from .calendars import decode_configs_cursor, encode_configs_cursor, internal_connections
+        query = select(User).where(or_(
             User.data["calendar_ics_url"].astext.isnot(None),
             User.data["calendar_connections"].astext.isnot(None),
-        )))).scalars().all()
+        )).order_by(User.id)
+        if cursor is not None:
+            query = query.where(User.id > decode_configs_cursor(cursor))
+        if limit is not None:
+            query = query.limit(limit + 1)  # one more than asked, to know whether a page follows
+        rows = (await db.execute(query)).scalars().all()
+        next_cursor = None
+        if limit is not None and len(rows) > limit:
+            rows = rows[:limit]
+            next_cursor = encode_configs_cursor(rows[-1].id)
         configs = []
         for u in rows:
             data = u.data if isinstance(u.data, dict) else {}
             configs.extend(internal_connections(data, u.id))
-        return {"configs": configs}
+        return {"configs": configs, "next_cursor": next_cursor}
 
     @app.get("/internal/users/{user_id}/settings", include_in_schema=False)
     async def get_user_settings_internal(user_id: str, request: Request,

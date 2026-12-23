@@ -732,12 +732,24 @@ def build_router(
         stamp = await calendar_sync_status(user_id)
         return stamp or {}
 
+    async def _calendar_sync(user_id: int, *calendar_id: str):
+        """Sync now, or 503 when identity cannot say which feeds are connected: that is not the 404
+        of a person with no feed."""
+        from ..calendar_sync import CalendarConfigsUnavailable
+        try:
+            return await calendar_sync_now(user_id, *calendar_id)
+        except CalendarConfigsUnavailable as exc:
+            log_event("calendar_configs_unavailable", audience="system", level="warning",
+                      span="calendar.sync", fields={"reason": exc.reason})
+            raise HTTPException(status_code=503, headers={"Retry-After": "5"},
+                                detail="calendar configuration is temporarily unavailable") from None
+
     @router.post("/user/calendar/sync")
     async def calendar_sync_run(x_user_id: Optional[str] = Header(default=None)):
         user_id = _resolve_user_id(x_user_id)
         if calendar_sync_now is None:
             raise HTTPException(status_code=503, detail="calendar sync is not available")
-        stamp = await calendar_sync_now(user_id)
+        stamp = await _calendar_sync(user_id)
         if stamp is None:
             raise HTTPException(status_code=404, detail="no calendar feed connected")
         return stamp
@@ -757,7 +769,7 @@ def build_router(
         user_id = _resolve_user_id(x_user_id)
         if calendar_sync_now is None:
             raise HTTPException(status_code=503, detail="calendar sync is not available")
-        stamp = await calendar_sync_now(user_id, calendar_id)
+        stamp = await _calendar_sync(user_id, calendar_id)
         if stamp is None:
             raise HTTPException(status_code=404, detail="calendar not found")
         return stamp
