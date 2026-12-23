@@ -20,7 +20,7 @@
       "default": "5",
       "type": "number",
       "minimum": 0.1,
-      "former_values": ["5s"],
+      "former_values": { "5s": null, "0": "0.1" },
       "description": "an in-code dial no deploy surface plumbs (targets: [])",
       "targets": []
     },

@@ -316,7 +316,7 @@ is down or overloaded: check that its container or pod is running and ready, and
 #### How it works
 
 1. For each credential, the gateway's admin-api adapter (`AdminApiAuthorizer.resolve`,
-   `meetings/gateway/src/gateway/adapters.py`) POSTs it to admin-api `/internal/validate`
+   `meetings/gateway/vexa_gateway/adapters.py`) POSTs it to admin-api `/internal/validate`
    with a 5-second budget per attempt.
 2. A `200` with a readable body admits the key. A `4xx` means the key is invalid, and the gateway
    answers `401`.

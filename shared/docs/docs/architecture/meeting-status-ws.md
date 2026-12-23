@@ -52,7 +52,7 @@ this via `useLiveMeetingsConnection()` gating the meeting-header `BotControls`).
 
 ### 0.2 The existing `/ws` (gateway)
 
-`meetings/gateway/src/gateway/app.py`:
+`meetings/gateway/vexa_gateway/app.py`:
 
 - `@app.websocket("/ws")` → `run_multiplex(ws, authorizer, redis)` — `app.py:293-295`.
 - **Connect auth is shallow today**: it only checks an `x-api-key` (or the `vexa.key.<key>` subprotocol)

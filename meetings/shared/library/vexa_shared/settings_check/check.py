@@ -51,6 +51,14 @@ class SettingsCheck:
                     f"config.v1 declaration for {self.declaration.get('service')!r} is inconsistent: key "
                     f"{entry.get('key')!r} has the unknown type {entry.get('type')!r}"
                 )
+            for old in values.former(entry).values():
+                try:
+                    old is None or values.meaning(old, entry["type"])
+                except (KeyError, ValueError):
+                    raise ConfigError(
+                        f"config.v1 declaration for {self.declaration.get('service')!r} is inconsistent: a former "
+                        f"value of {entry.get('key')!r} means something its type cannot read"
+                    ) from None
 
     def preflight(self, env: Optional[Mapping[str, str]] = None, rows_of=None) -> dict:
         """Boot-time validation of the declaration against the environment.
@@ -81,8 +89,12 @@ class SettingsCheck:
         return {"service": decl.get("service"), "capabilities": rows}
 
     def text(self, key: str, default: str = "", env: Optional[Mapping[str, str]] = None) -> str:
-        """A setting as text, or ``default`` when it is unset."""
-        return values.text(os.environ if env is None else env, key) or default
+        """A setting as text, or ``default`` when it is unset. A former value gives what it meant."""
+        raw = values.text(os.environ if env is None else env, key)
+        entry = next((e for e in self.declaration.get("keys") or [] if e["key"] == key), {})
+        if raw in values.former(entry):
+            raw = values.former(entry)[raw] or ""
+        return raw or default
 
     def integer(self, key: str, default: int, env: Optional[Mapping[str, str]] = None) -> int:
         return self._read(key, "integer", default, env)
@@ -94,10 +106,13 @@ class SettingsCheck:
         return self._read(key, "boolean", default, env)
 
     def _read(self, key: str, kind: str, default: Any, env: Optional[Mapping[str, str]]) -> Any:
-        """The value as the check at the start reads it. A former value means the default, as it did before; any
-        other that cannot be read raises, so a key whose declaration lacks its type is found."""
-        raw = self.text(key, env=env)
-        if not raw or raw in self._entry(key).get("former_values", ()):
+        """The value as the check at the start reads it. A former value means what it did before; any other
+        that cannot be read raises, so a key whose declaration lacks its type is found."""
+        former = values.former(self._entry(key))
+        raw = values.text(os.environ if env is None else env, key)
+        if raw in former:
+            return default if former[raw] is None else values.meaning(former[raw], kind)
+        if not raw:
             return default
         try:
             return values.read(raw, kind)
@@ -137,13 +152,13 @@ class SettingsCheck:
         mistakes = []
         for entry in self.declaration.get("keys") or []:
             raw = values.text(env, entry["key"])
-            wrong = values.mistake(entry, raw) if raw else None
-            if wrong is None:
+            if raw and raw in values.former(entry):
+                must_be = f"must be {values.TYPES[entry['type']][1]}"
+                log.warning("config.v1 %s: %s holds a value only earlier releases accepted; it still means what it "
+                            "did there. It %s: correct it", self.declaration.get("service"), entry["key"], must_be)
                 continue
-            if raw in entry.get("former_values", ()):
-                log.warning("config.v1 %s: %s; the value earlier releases accepted still works, correct it",
-                            self.declaration.get("service"), wrong)
-            else:
+            wrong = values.mistake(entry, raw) if raw else None
+            if wrong:
                 mistakes.append(wrong)
         return ["; ".join(mistakes) + "."] if mistakes else []
 

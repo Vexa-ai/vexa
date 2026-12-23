@@ -7,6 +7,7 @@ import pytest
 
 from vexa_shared.settings_check import (CONFIGURED, MISCONFIGURED, NOT_CONFIGURED, ConfigError, SettingsCheck,
                                         probe_url)
+from vexa_shared.settings_check.probes import _shown
 
 DECLARATION = {
     "service": "example",
@@ -38,13 +39,20 @@ def endpoint():
             size = int(self.headers["Content-Length"])
             server.asked.append((self.path, dict(self.headers), self.rfile.read(size)))
             self.send_response(server.status)
+            if server.location:
+                self.send_header("Location", server.location)
+            self.end_headers()
+
+        def do_GET(self):
+            server.asked.append((self.path, dict(self.headers), b""))
+            self.send_response(200)
             self.end_headers()
 
         def log_message(self, *args):
             pass
 
     server = HTTPServer(("127.0.0.1", 0), Handler)
-    server.status, server.asked = 200, []
+    server.status, server.asked, server.location = 200, [], None
     server.url = f"http://127.0.0.1:{server.server_port}"
     Thread(target=server.serve_forever, daemon=True).start()
     yield server
@@ -157,7 +165,7 @@ def test_a_value_an_earlier_release_ran_with_only_warns_and_means_the_default(tm
     settings, env = check(tmp_path, TYPED), {"TOKEN": "t", "WAIT_S": "2m"}
     settings.preflight(env)
     assert settings.number("WAIT_S", 2.5, env) == 2.5
-    assert "WAIT_S must be a number" in caplog.text and "2m" not in caplog.text
+    assert "WAIT_S holds a value only earlier releases accepted" in caplog.text and "2m" not in caplog.text
 
 
 def test_a_misspelt_name_only_warns_and_another_services_name_says_nothing(tmp_path, caplog):
@@ -177,9 +185,10 @@ def test_a_failed_live_check_shows_neither_the_key_nor_a_login(tmp_path, endpoin
     row = settings.preflight(broken_key)["capabilities"]["stt"]
     assert row["probe"] == {"ok": False, "kind": "unreachable", "reason": "unreachable: ValueError"}
     settings.preflight({**SET, "STT_URL": "dummy-address", "STT_KEY": "k"})
-    monitored = endpoint.url.replace("http://", "http://dummy-user:dummy-pass@")
-    from vexa_shared.settings_check.probes import _without_login
-    assert _without_login(monitored + "/v1?a=b") == endpoint.url + "/v1?a=b"
+    endpoint.status = 404
+    row = settings.preflight({**SET, "STT_URL": endpoint.url + "/v1?key=dummy-key", "STT_KEY": "k"})["capabilities"]["stt"]
+    assert endpoint.url in row["probe"]["reason"] and "dummy" not in row["probe"]["reason"]
+    assert _shown("https://dummy-user:dummy-pass@a.example:8443/v1?k=dummy#dummy") == "https://a.example:8443/v1"
     assert "dummy" not in caplog.text
 
 
@@ -191,3 +200,45 @@ def test_the_live_check_says_which_client_it_is(tmp_path, endpoint):
 def test_a_service_may_give_its_own_rows(tmp_path):
     rows = {"stt": {"state": CONFIGURED}}
     assert check(tmp_path).preflight(SET, rows_of=lambda env, force_probe: rows)["capabilities"] is rows
+
+
+def test_a_redirect_to_another_host_is_named_and_gets_no_key(tmp_path, endpoint):
+    env = {**SET, "STT_URL": endpoint.url, "STT_KEY": "k"}
+    endpoint.status = 302
+    endpoint.location = endpoint.url.replace("127.0.0.1", "localhost") + "/other"
+    row = check(tmp_path).preflight(env)["capabilities"]["stt"]
+    assert (row["state"], row["probe"]["kind"]) == (MISCONFIGURED, "redirected")
+    assert "redirects" in row["probe"]["reason"] and len(endpoint.asked) == 1
+    endpoint.location = "/same"
+    assert check(tmp_path).preflight(env)["capabilities"]["stt"]["state"] == CONFIGURED
+    assert endpoint.asked[-1][0] == "/same"
+
+
+def former(tmp_path, kind, listed, **more):
+    return check(tmp_path, {"service": "example", "keys": [
+        {"key": "A", "class": "defaulted", "default": "", "type": kind, "former_values": listed, **more}]})
+
+
+def test_a_former_value_keeps_its_meaning_whatever_the_type_reads(tmp_path, caplog):
+    for kind, listed, raw, method, default, meant in (
+            ("boolean", {"1": "false"}, "1", "boolean", True, False),
+            ("integer", {"0": None}, "0", "integer", 5, 5),
+            ("integer", {"5.0": "5"}, "5.0", "integer", 1, 5),
+            ("number", {"inf": "inf"}, "inf", "number", 1.0, float("inf"))):
+        caplog.clear()
+        settings = former(tmp_path, kind, listed)
+        settings.preflight({"A": raw})
+        assert getattr(settings, method)("A", default, {"A": raw}) == meant
+        assert "A holds a value only earlier releases accepted" in caplog.text
+
+
+def test_a_former_address_gives_the_default_or_itself(tmp_path):
+    settings = former(tmp_path, "address", {"off": None, "host:80": "host:80"})
+    settings.preflight({"A": "off"})
+    assert settings.text("A", "http://default", {"A": "off"}) == "http://default"
+    assert settings.text("A", "http://default", {"A": "host:80"}) == "host:80"
+
+
+def test_a_former_value_whose_meaning_cannot_be_read_is_a_bug(tmp_path):
+    with pytest.raises(ConfigError, match="former"):
+        former(tmp_path, "integer", {"x": "many"})

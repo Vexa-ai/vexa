@@ -40,7 +40,7 @@ Seals are not here: a contract or a database is sealed in the system it belongs 
 
 | Rule | Held by |
 |---|---|
-| every folder has a README | `gates.mjs readme` |
+| every folder has a README, but for `tests` and what lies under it | `gates.mjs readme` |
 | a published contract has a schema and examples that fit it, and changes only with its seal | `gates.mjs schema`, `contract-version` |
 | a fact or file written in several places is the same in all | `tree/parity.mjs` |
 | the shared library says what the contracts' copies say | `tree/library_copies.py` |

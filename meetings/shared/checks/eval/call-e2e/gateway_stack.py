@@ -35,9 +35,9 @@ def main() -> int:
     import redis.asyncio as aioredis
     import uvicorn
 
-    from gateway import create_app
-    from gateway.adapters import HttpxDownstreamClient, WebsocketsDialer
-    from gateway.identity_token import read_signing_key
+    from vexa_gateway import create_app
+    from vexa_gateway.adapters import HttpxDownstreamClient, WebsocketsDialer
+    from vexa_gateway.admission.identity_token import read_signing_key
 
     app = create_app(
         OneKeyAuthorizer(os.environ["E2E_API_KEY"]),

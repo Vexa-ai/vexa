@@ -152,7 +152,8 @@ function schemaHash(d) {
 
 // gate:readme (P12) — every non-ignored dir (incl. root) has a non-empty README.md
 function gateReadme() {
-  const dirs = [ROOT, ...walkDirs()];
+  // A folder named tests, and what lies under it, says what it is by its name.
+  const dirs = [ROOT, ...walkDirs()].filter((d) => !rel(d).split("/").includes("tests"));
   const missing = dirs.filter((d) => {
     const r = join(d, "README.md");
     return !existsSync(r) || readFileSync(r, "utf8").trim().length === 0;
@@ -272,7 +273,7 @@ function gateIsolationPy() {
 
 // gate:graph-py (P3, Python twin) — the Python allowed-edges DAG (the .dependency-cruiser.cjs intent
 // for Python). Encodes: acyclic; runtime_kernel imports nothing above; every real src→src
-// cross-package edge is an allow-listed entry; gateway_conformance → {gateway, meeting_api} only
+// cross-package edge is an allow-listed entry; conformance → {vexa_gateway, meeting_api} only
 // (P2 folded the collector into meeting_api). A cycle or an unlisted edge → RED. Shares the one scan
 // with isolation-py (DRY). Green-on-empty.
 function gateGraphPy() {

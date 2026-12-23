@@ -489,7 +489,7 @@ jobs:
                 ;;
               vexaai/vexa-agent-api)    probe "$ref" python -c "import control_plane.api" ;;
               vexaai/vexa-meeting-api)  probe "$ref" python -c "import meeting_api" ;;
-              vexaai/vexa-gateway)      probe "$ref" python -c "import gateway" ;;
+              vexaai/vexa-gateway)      probe "$ref" python -c "import vexa_gateway" ;;
               vexaai/vexa-mcp)          probe "$ref" python -c "import vexa_mcp" ;;
               vexaai/vexa-dashboard)
                 probe "$ref" node -e "['server.js','scripts/signin-link.mjs'].forEach(f=>require('fs').accessSync('/app/'+f))" ;;
@@ -1022,7 +1022,7 @@ jobs:
                 ;;
               vexaai/vexa-agent-api)    probe "$ref" python -c "import control_plane.api" ;;
               vexaai/vexa-meeting-api)  probe "$ref" python -c "import meeting_api" ;;
-              vexaai/vexa-gateway)      probe "$ref" python -c "import gateway" ;;
+              vexaai/vexa-gateway)      probe "$ref" python -c "import vexa_gateway" ;;
               vexaai/vexa-mcp)          probe "$ref" python -c "import vexa_mcp" ;;
               vexaai/vexa-dashboard)
                 probe "$ref" node -e "['server.js','scripts/signin-link.mjs'].forEach(f=>require('fs').accessSync('/app/'+f))" ;;
