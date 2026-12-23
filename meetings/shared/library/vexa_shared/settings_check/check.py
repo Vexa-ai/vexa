@@ -51,19 +51,10 @@ class SettingsCheck:
                     f"config.v1 declaration for {self.declaration.get('service')!r} is inconsistent: key "
                     f"{entry.get('key')!r} has the unknown type {entry.get('type')!r}"
                 )
-            if values.former(entry) and entry.get("type") is None:
-                raise ConfigError(
-                    f"config.v1 declaration for {self.declaration.get('service')!r} is inconsistent: key "
-                    f"{entry.get('key')!r} lists former values but has no type"
-                )
-            for old in values.former(entry).values():
-                try:
-                    old is None or values.meaning(old, entry["type"])
-                except ValueError:
-                    raise ConfigError(
-                        f"config.v1 declaration for {self.declaration.get('service')!r} is inconsistent: a former "
-                        f"value of {entry.get('key')!r} means something its type cannot read"
-                    ) from None
+            wrong = values.former_mistake(entry)
+            if wrong:
+                raise ConfigError(f"config.v1 declaration for {self.declaration.get('service')!r} is inconsistent: key "
+                                  f"{entry.get('key')!r} {wrong}")
 
     def preflight(self, env: Optional[Mapping[str, str]] = None, rows_of=None) -> dict:
         """Boot-time validation of the declaration against the environment.
@@ -144,13 +135,24 @@ class SettingsCheck:
         return {**env, **meant} if meant else env
 
     def _missing(self, env: Mapping[str, str]) -> List[str]:
+        meant = self._as_meant(env)     # a required setting has no default, so a value that meant it is missing
         missing = [e for e in self.declaration.get("keys") or []
-                   if e.get("class") == "required-explicit" and not _is_set(env, e["key"])]
-        if not missing:
-            return []
-        detail = "; ".join(f"{e['key']} ({e['description']})" for e in missing)
-        return [f"required environment variable(s) not set: {detail}. Each is declared required-explicit in this "
-                "service's config.v1 declaration (config.v1.json, gate:config-contract); set them and restart."]
+                   if e.get("class") == "required-explicit" and not _is_set(meant, e["key"])]
+
+        def named(entries: list) -> str:
+            return "; ".join(f"{e['key']} ({e['description']})" for e in entries)
+
+        reasons = []
+        unset = [e for e in missing if not _is_set(env, e["key"])]
+        if unset:
+            reasons.append(
+                f"required environment variable(s) not set: {named(unset)}. Each is declared required-explicit in this "
+                "service's config.v1 declaration (config.v1.json, gate:config-contract); set them and restart.")
+        outdated = [e for e in missing if _is_set(env, e["key"])]
+        if outdated:
+            reasons.append(f"required environment variable(s) set to a value that earlier releases took for a default "
+                           f"there no longer is: {named(outdated)}. Set a real value and restart.")
+        return reasons
 
     def _placeholders(self, env: Mapping[str, str]) -> List[str]:
         # A key sitting on a documented placeholder is UNCONFIGURED wearing a configured face — worse
@@ -170,7 +172,10 @@ class SettingsCheck:
         mistakes = []
         for entry in self.declaration.get("keys") or []:
             raw = values.text(env, entry["key"])
-            if raw and values.former_spelling(entry, raw) is not None:
+            old = values.former_spelling(entry, raw)
+            if old is not None:
+                if entry.get("class") == "required-explicit" and not values.former(entry)[old]:
+                    continue        # it meant a default a required setting has not: `_missing` names it
                 log.warning("config.v1 %s: %s holds a value only earlier releases accepted; it still means what it "
                             "did there. It %s: correct it", self.declaration.get("service"), entry["key"], values.allowed(entry))
                 continue
@@ -281,8 +286,10 @@ class SettingsCheck:
         ttl = float(spec.get("ttl_s") or 60)
         http = spec.get("http") or {}
         refresh = http.get("model_refresh")
-        # Boot and explicit checks (``force``) still send audio down the real transcription path.
-        if refresh and not force and (env.get(refresh["mode_key"]) or "").strip() == "models":
+        failed = (self._probes.get(name) or {}).get("result") or {}
+        # Boot and explicit checks (``force``) still send audio down the real transcription path. So does the refresh
+        # after a redirect that lost the audio or the key: a model list can be read where a meeting's audio is lost.
+        if refresh and not force and failed.get("kind") != "redirected" and (env.get(refresh["mode_key"]) or "").strip() == "models":
             model = (env.get(refresh["model_key"]) or "").strip() or http.get("payload_model") or "whisper-1"
             ttl = min(ttl, 60)
             spec = {**spec, "timeout_s": min(float(spec.get("timeout_s") or 2), 3),
