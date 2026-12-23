@@ -39,7 +39,7 @@ env-check:
 	@[ -f $(DOGFOOD_ENV) ] || { \
 	  echo "✗ no $(DOGFOOD_ENV) — cp env.dogfood.example $(DOGFOOD_ENV)"; \
 	  exit 1; }
-	@../compose/mint-dev-env.sh $(DOGFOOD_ENV) | grep -v '^kept ' || true
+	@../../meetings/shared/deploy/compose/mint-dev-env.sh $(DOGFOOD_ENV) | grep -v '^kept ' || true
 	@if grep -q 'CHANGE-ME' $(DOGFOOD_ENV); then \
 	  echo "✗ $(DOGFOOD_ENV) still has CHANGE-ME placeholders:"; \
 	  grep -n 'CHANGE-ME' $(DOGFOOD_ENV) | sed 's/^/    /'; \
@@ -51,7 +51,7 @@ env-check:
 up: env-check
 	$(COMPOSE) pull
 	$(COMPOSE) up -d --no-build
-	@echo "→ stack up. gateway=127.0.0.1:18456  mcp=127.0.0.1:18410  terminal=127.0.0.1:15400"
+	@echo "→ stack up. gateway=127.0.0.1:18456  mcp=127.0.0.1:18410  dashboard=127.0.0.1:15400"
 
 down:
 	$(COMPOSE) down

@@ -29,12 +29,6 @@ stack's shape, that change belongs in the stack, where users get it too.
 | `nginx/mcp.dev.vexa.ai.conf` | the two vhosts, on the host's existing `*.dev.vexa.ai` wildcard cert |
 | `bin/mcp-validate` | drives the endpoint as a real MCP client; stdlib-only, runs from anywhere |
 | `Makefile` | `up · down · ps · logs · key · validate · connect · nginx-check` |
-| `rehearse/` | user states as data, invokable without rebuilding |
-| `minutes-stack/` | read-only verification of the Minutes deployment against its private lock, and the note for moving it off the retired control rig (`MIGRATION-app-dev.md`) |
-
-The Connections credential broker used to live here as a harness (`credentials-mvp/`). It is a
-product service now — `core/agent/services/credential-broker`, deployed by the stock compose file
-and the chart (ADR-0040) — so a dogfood stack gets it the way users do.
 
 ## Hostnames
 
@@ -44,7 +38,7 @@ certificate each cover exactly one level — a four-label name would need its ow
 | Host | → | What it is |
 |---|---|---|
 | `mcp.dev.vexa.ai` | gateway `127.0.0.1:18456` | the MCP endpoint (`/mcp`) and the API front door |
-| `dogfood.dev.vexa.ai` | terminal `127.0.0.1:15400` | where a human signs in and copies an API key |
+| `dogfood.dev.vexa.ai` | dashboard `127.0.0.1:15400` | where a human signs in and copies an API key |
 
 ## Bring-up
 
@@ -65,23 +59,6 @@ through nginx, and the compose dev defaults this file once mirrored (`ADMIN_TOKE
 `DB_PASSWORD=postgres`, both now refused by the services) are not acceptable on something with a public hostname. `make up` also never builds: it pulls the
 published, release-validated tag, because a dogfood stack running a local source build proves
 nothing about the release.
-
-## Handing the instance back to first run
-
-A first-run rehearsal needs an instance that has never been claimed, and a long-lived dogfood stack
-is the opposite of that: the admin is whoever signed in first — usually a test identity — and that
-cannot be undone from any product surface.
-
-```bash
-deploy/dogfood/bin/reset-instance [--admin-email minutes-test@vexa.ai]
-```
-
-One value, named, and nothing else: the admin role is released so the next sign-in claims it.
-**It deletes nothing** — workspaces, chats, meetings, transcripts and `_global/asks/` all survive.
-That narrow blast radius is the point: the account it has to reset sits next to the founder's.
-
-There is no company-layer step after it (founder ruling 2026-10-08): the next sign-in claims the
-role and lands in an ordinary first visit, and nobody is refused while `_global` is empty.
 
 ## Validating
 

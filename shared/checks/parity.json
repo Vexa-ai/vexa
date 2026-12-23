@@ -996,14 +996,6 @@
           "pattern": "text\\(\\s*\"\\(status IN \\(([^)]*)\\)",
           "all": true,
           "note": "the mirror of the admin-api predicate; sessions/models.py states it must stay verbatim-equal to the query's ORDER BY or the planner will not substitute the index"
-        },
-        {
-          "path": "deploy/dogfood/rehearse/doors.py",
-          "pattern": "LIVE_STATUSES = \\(([^)]*)\\)"
-        },
-        {
-          "path": "deploy/dogfood/bin/blank-instance.sh",
-          "pattern": "WHERE status IN \\(([^)]*)\\)"
         }
       ],
       "answers": [
@@ -1011,13 +1003,6 @@
           "value": "active · awaiting_admission · joining · needs_help · needs_human_help · requested · stopping",
           "sites": [
             "meetings/meeting-api/src/meeting_api/statuses.py"
-          ]
-        },
-        {
-          "value": "active · awaiting_admission · joining · needs_help · requested · stopping",
-          "sites": [
-            "deploy/dogfood/bin/blank-instance.sh",
-            "deploy/dogfood/rehearse/doors.py"
           ]
         },
         {

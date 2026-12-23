@@ -7,7 +7,7 @@ one level — a four-label name would need its own cert and its own record.
 | host | → | what it is |
 |---|---|---|
 | `mcp.dev.vexa.ai` | gateway `127.0.0.1:18456` | the MCP endpoint (`/mcp`) and the API front door |
-| `dogfood.dev.vexa.ai` | terminal `127.0.0.1:15400` | where a human signs in and copies an API key |
+| `dogfood.dev.vexa.ai` | dashboard `127.0.0.1:15400` | where a human signs in and copies an API key |
 
 An explicit `server_name` takes precedence over the `*.dev.vexa.ai` wildcard block, which
 otherwise routes everything to the K8s ingress.

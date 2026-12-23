@@ -37,7 +37,6 @@ export const PYTHON_PROJECTS = [
   "meetings/runtime",
   "meetings/gateway/tests/meeting-status-ws",
   "meetings/shared/deploy/compose/tests",
-  "deploy/dogfood/rehearse",
   "meetings/shared/deploy/lite",
   "meetings/shared/deploy/storage",
 ];

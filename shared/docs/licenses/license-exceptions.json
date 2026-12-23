@@ -92,24 +92,6 @@
       "dockerfile": "brain/shared/deploy/Dockerfile",
       "reason": "The Postgres driver the brain state core runs on. It came with the core when its code moved here unchanged; it is used unmodified, as an ordinary installed package.",
       "disposition": "Interim, dated 2026-12-23: to be replaced by a permissively licensed driver, and this row removed with it. The row admits this version in this image only."
-    },
-    {
-      "package": "psycopg",
-      "version": "3.3.5",
-      "ecosystem": "pypi",
-      "license": "LGPL-3.0-only",
-      "dockerfile": "deploy/production/flows/Dockerfile",
-      "reason": "The Postgres driver in the released flows image of v0.12.27, which this recipe makes again as it was released; it is used unmodified, as an ordinary installed package.",
-      "disposition": "Interim, dated 2026-12-23: goes with the recipe, when the hosted service moves to the engine in core/flows. The row admits this version in this image only."
-    },
-    {
-      "package": "psycopg-binary",
-      "version": "3.3.5",
-      "ecosystem": "pypi",
-      "license": "LGPL-3.0-only",
-      "dockerfile": "deploy/production/flows/Dockerfile",
-      "reason": "The Postgres driver in the released flows image of v0.12.27, which this recipe makes again as it was released; it is used unmodified, as an ordinary installed package.",
-      "disposition": "Interim, dated 2026-12-23: goes with the recipe, when the hosted service moves to the engine in core/flows. The row admits this version in this image only."
     }
   ]
 }
