@@ -10,7 +10,8 @@ send exactly the credential that backend would carry, and nothing of the deploym
    probe `config_test._subject_post`), through the route.
 2. transcription: the pair a bot spawned now would use (`bot_spawn`'s rule): a person's URL with
    its own token, empty meaning none; with no URL of theirs, the deployment's URL with the
-   deployment's token — a person's token never goes to the deployment's URL either.
+   deployment's token — a person's token never goes to the deployment's URL either. The request names
+   the model configured for that same backend, and `whisper-1` when none is.
 
 L2: the real routes over a loopback stub of admin-api's bot-context; no outside call.
 """
@@ -197,3 +198,63 @@ def test_with_nothing_configured_the_deployment_pair_is_probed(tmp_path, deploym
                                                                 bot_context):
     assert _probed(tmp_path, monkeypatch, bot_context) == (
         "vexa", DEPLOYMENT["TRANSCRIPTION_SERVICE_URL"], DEPLOYMENT["TRANSCRIPTION_SERVICE_TOKEN"])
+
+
+@pytest.fixture
+def stt():
+    """A loopback transcription service that keeps the model each request names."""
+    state: dict = {"models": []}
+
+    class H(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(404)
+            self.end_headers()
+
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers.get("content-length") or 0))
+            state["models"].append(body.split(b'name="model"\r\n\r\n')[1].split(b"\r\n")[0].decode())
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"text": "probe"}')
+
+        def log_message(self, *a):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    state["url"] = f"http://127.0.0.1:{server.server_address[1]}"
+    yield state
+    server.shutdown()
+
+
+@pytest.mark.parametrize("theirs, deployments, named", [
+    (None, "openai/whisper-large-v3", "openai/whisper-large-v3"),   # the deployment's backend, its model
+    (None, "", "whisper-1"),                                        # none named: what the bot's client sends
+    ("own-model", "openai/whisper-large-v3", "own-model"),          # a configured backend, its own model
+    ("", "openai/whisper-large-v3", "whisper-1"),                   # never the deployment's model for it
+])
+def test_the_request_names_the_model_a_bot_would_name(tmp_path, deployment, monkeypatch, bot_context, stt,
+                                                      theirs, deployments, named):
+    monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", stt["url"])
+    monkeypatch.setenv("TRANSCRIPTION_MODEL", deployments)
+    if theirs is not None:
+        bot_context["transcription"] = {"url": stt["url"], "token": "t", "provider": "vexa", "model": theirs}
+    out = _client(tmp_path, admin_url=bot_context["url"]).get("/api/transcription/test",
+                                                              headers={"X-User-Id": "u_1"}).json()
+    assert out["ok"] is True and stt["models"] == [named]
+
+
+def test_a_persons_own_endpoint_is_asked_for_their_model(monkeypatch):
+    import httpx
+    from shared import ssrf
+
+    sent: list[bytes] = []
+
+    def answer(request):
+        sent.append(request.read())
+        return httpx.Response(200, json={"text": "probe"})
+
+    monkeypatch.setattr(ssrf, "build_pinned_sync_transport", lambda *a, **k: httpx.MockTransport(answer))
+    out = config_test.run_customer_transcription_test(OWN_STT_URL, "tok", "settings", model="own-model",
+                                                      resolver=lambda h: ["93.184.216.34"])
+    assert out["ok"] is True and b'name="model"\r\n\r\nown-model\r\n' in sent[-1]

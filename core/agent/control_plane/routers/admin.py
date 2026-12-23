@@ -278,13 +278,14 @@ def build(**d) -> APIRouter:
                 configured = body.get("transcription") or {}
             except Exception:
                 pass  # fall through to env — the probe result still says what was tested
-        # ONE URL, ITS OWN TOKEN: the pair a bot spawned now would use. A person's URL never gets
+        # ONE URL, ITS OWN TOKEN AND MODEL: what a bot spawned now would use. A person's URL never gets
         # the deployment's token, and a person's token never goes to the deployment's URL.
-        url, token, source, provider = _ct.transcription_route(configured, {
+        url, token, source, provider, model = _ct.transcription_route(configured, {
             "TRANSCRIPTION_SERVICE_URL": os.environ.get("TRANSCRIPTION_SERVICE_URL", ""),
-            "TRANSCRIPTION_SERVICE_TOKEN": os.environ.get("TRANSCRIPTION_SERVICE_TOKEN", "")})
+            "TRANSCRIPTION_SERVICE_TOKEN": os.environ.get("TRANSCRIPTION_SERVICE_TOKEN", ""),
+            "TRANSCRIPTION_MODEL": os.environ.get("TRANSCRIPTION_MODEL", "")})
         if provider == "customer":     # the person's own endpoint: held to the outbound URL guard
-            return _ct.run_customer_transcription_test(url, token, source)
-        return _ct.run_transcription_test(url, token, source)
+            return _ct.run_customer_transcription_test(url, token, source, model=model)
+        return _ct.run_transcription_test(url, token, source, model=model)
 
     return router

@@ -628,6 +628,15 @@
       ]
     },
     {
+      "key": "TRANSCRIPTION_MODEL",
+      "class": "defaulted",
+      "default": "(unset — the test asks for whisper-1)",
+      "description": "Settings→Models Test button: the model the test of the deployment's own STT backend names, the same one meeting-api gives a bot for that backend, so a backend that checks model ids passes the test exactly when it will serve bots (rides in via env_file .env)",
+      "targets": [
+        "compose"
+      ]
+    },
+    {
       "key": "VEXA_UI_URL",
       "class": "defaulted",
       "default": "(unset — POST /internal/scaffolds refuses to mint)",

@@ -113,7 +113,7 @@ def test_the_stt_test_never_probes_an_internal_customer_endpoint(url):
 
     sent = []
     out = ct.run_customer_transcription_test(url, "tok", "settings", get=lambda u, h: sent.append(u) or (200, "{}"),
-                                             probe=lambda e, t: sent.append(e) or (200, "{}"),
+                                             probe=lambda e, t, m: sent.append(e) or (200, "{}"),
                                              resolver=lambda h: ["93.184.216.34"])
     assert out["ok"] is False and "refused" in out["summary"] and sent == []
 
@@ -123,7 +123,7 @@ def test_the_stt_test_refuses_a_name_resolving_inside_and_runs_on_a_public_one()
 
     sent = []
     get = lambda u, h: sent.append(u) or (404, "")                                     # noqa: E731
-    probe = lambda e, t: sent.append(e) or (200, '{"text":"probe"}')                   # noqa: E731
+    probe = lambda e, t, m: sent.append(e) or (200, '{"text":"probe"}')                   # noqa: E731
     inside = ct.run_customer_transcription_test("https://stt.example.com", "tok", "settings", get=get, probe=probe,
                                                 resolver=lambda h: ["::ffff:169.254.169.254"])
     assert inside["ok"] is False and sent == []

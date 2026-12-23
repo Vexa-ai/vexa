@@ -50,8 +50,8 @@ _STT_PROBE_TIMEOUT = 20.0
 # (status, body_text) — injectable for tests; None body on network failure.
 HttpPost = Callable[[str, dict, dict], tuple[int, str]]
 HttpGet = Callable[[str, dict], tuple[int, str]]
-# (endpoint, token) → (status, body_text) for the STT audio round-trip — injectable for tests.
-TranscribeProbe = Callable[[str, str], tuple[int, str]]
+# (endpoint, token, model) → (status, body_text) for the STT audio round-trip — injectable for tests.
+TranscribeProbe = Callable[[str, str, str], tuple[int, str]]
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -384,12 +384,17 @@ def _test_deployment_route(env: dict, model: str, creds_path: Optional[str],
 # (meetings/shared/contracts/config.v1/preflight.py:probe_url), the bot's client, and the dictation route.
 _STT_PATH = "/v1/audio/transcriptions"
 
-def _transcribe_probe(endpoint: str, token: str) -> tuple:
-    """POST the shared audio probe body — the same request the boot preflight makes."""
+# The model a request names when none is configured: the bot's client sends the same one.
+_STT_DEFAULT_MODEL = "whisper-1"
+
+
+def _transcribe_probe(endpoint: str, token: str, model: str) -> tuple:
+    """POST the shared audio probe body — the same request the boot preflight makes, naming the
+    model a bot would name: a backend that checks model ids answers any other with 404."""
     from control_plane.config_preflight import (
         IDEMPOTENCY_HEADER, audio_probe_body, new_idempotency_key)
 
-    content_type, body = audio_probe_body()
+    content_type, body = audio_probe_body(model or _STT_DEFAULT_MODEL)
     req = urllib.request.Request(
         endpoint, data=body, method="POST",
         headers={"Content-Type": content_type, "Authorization": f"Bearer {token}",
@@ -402,7 +407,7 @@ def _transcribe_probe(endpoint: str, token: str) -> tuple:
 
 
 def _verify_transcribes(base: str, token: str, source: str, probe: TranscribeProbe,
-                        account: str = "") -> dict:
+                        account: str = "", model: str = "") -> dict:
     """Grade the backend by the ONE question the operator is actually asking: will a bot get a
     transcript out of this? Answered by sending real audio — the same request a bot's first chunk
     makes, and the same body the boot preflight sends.
@@ -416,7 +421,7 @@ def _verify_transcribes(base: str, token: str, source: str, probe: TranscribePro
     endpoint = base if base.endswith(_STT_PATH) else base + _STT_PATH
     who = f" ({account})" if account else ""
     try:
-        status, body = probe(endpoint, token)
+        status, body = probe(endpoint, token, model)
     except Exception as exc:
         return _result(False, f"Backend unreachable: {exc}", source=source)
     if status in (401, 403):
@@ -451,13 +456,13 @@ def _guarded_get(url: str, headers: dict) -> tuple[int, str]:
         return r.status_code, r.text
 
 
-def _guarded_probe(endpoint: str, token: str) -> tuple:
+def _guarded_probe(endpoint: str, token: str, model: str) -> tuple:
     """``_transcribe_probe`` for a CUSTOMER endpoint: the same body, through the pinned transport."""
     import httpx
     from control_plane.config_preflight import audio_probe_body
     from shared import ssrf
 
-    content_type, body = audio_probe_body()
+    content_type, body = audio_probe_body(model or _STT_DEFAULT_MODEL)
     with httpx.Client(timeout=_STT_PROBE_TIMEOUT, follow_redirects=False,
                       transport=ssrf.build_pinned_sync_transport()) as c:
         r = c.post(endpoint, content=body,
@@ -465,24 +470,27 @@ def _guarded_probe(endpoint: str, token: str) -> tuple:
         return r.status_code, r.text
 
 
-def transcription_route(configured: Optional[dict], env: dict) -> tuple[str, str, str, str]:
-    """``(url, token, source, provider)`` — the backend a bot spawned now would use and the one
-    credential it would carry, by bot_spawn's rule: a configured URL (Settings, resolved by
+def transcription_route(configured: Optional[dict], env: dict) -> tuple[str, str, str, str, str]:
+    """``(url, token, source, provider, model)`` — the backend a bot spawned now would use, the one
+    credential it would carry and the model it would name, by bot_spawn's rule: a configured URL (Settings, resolved by
     admin-api's bot-context) brings its own token, empty meaning none — never the deployment's; with
     no configured URL the deployment's URL and token apply, and a configured token alone is not used
-    (bot_spawn does not use it either). The Test button probes exactly this pair. ``env`` is the
-    deployment's ``TRANSCRIPTION_SERVICE_URL`` / ``_TOKEN``, read by the caller."""
+    (bot_spawn does not use it either). The model goes with its backend in the same way; empty means
+    none is named. The Test button probes exactly this. ``env`` is the deployment's
+    ``TRANSCRIPTION_SERVICE_URL`` / ``_TOKEN`` and ``TRANSCRIPTION_MODEL``, read by the caller."""
     cfg = configured if isinstance(configured, dict) else {}
     url = str(cfg.get("url") or "").strip()
     if url:
-        return url, str(cfg.get("token") or ""), "settings", str(cfg.get("provider") or "")
+        return (url, str(cfg.get("token") or ""), "settings", str(cfg.get("provider") or ""),
+                str(cfg.get("model") or "").strip())
     return (str(env.get("TRANSCRIPTION_SERVICE_URL") or "").strip(),
-            str(env.get("TRANSCRIPTION_SERVICE_TOKEN") or "").strip(), "env", "")
+            str(env.get("TRANSCRIPTION_SERVICE_TOKEN") or "").strip(), "env", "",
+            str(env.get("TRANSCRIPTION_MODEL") or "").strip())
 
 
 def run_customer_transcription_test(url: str, token: str, source: str, get: HttpGet = _guarded_get,
                                     probe: TranscribeProbe = _guarded_probe,
-                                    resolver=None) -> dict:
+                                    resolver=None, model: str = "") -> dict:
     """``run_transcription_test`` for an endpoint the PERSON configured (their Settings), not the
     deployment: the URL must pass the outbound URL guard before anything is sent, and every request
     goes through its pinned transport — the Test button never probes this deployment's own network
@@ -494,13 +502,13 @@ def run_customer_transcription_test(url: str, token: str, source: str, get: Http
     except ssrf.SSRFError as exc:
         return _result(False, f"Transcription endpoint refused: {exc}.", source=source)
     try:
-        return run_transcription_test(url, token, source, get=get, probe=probe)
+        return run_transcription_test(url, token, source, get=get, probe=probe, model=model)
     except ssrf.SSRFError as exc:   # the connect-time re-check refused
         return _result(False, f"Transcription endpoint refused: {exc}.", source=source)
 
 
 def run_transcription_test(url: str, token: str, source: str, get: HttpGet = _get,
-                           probe: TranscribeProbe = _transcribe_probe) -> dict:
+                           probe: TranscribeProbe = _transcribe_probe, model: str = "") -> dict:
     """A real round-trip test of the effective STT backend: transcribe a ~1s probe clip with the
     configured token — the same request (and the same probe body) a bot's first chunk and the boot
     preflight make, so the wizard can never green what the deployment refuses.
@@ -535,4 +543,4 @@ def run_transcription_test(url: str, token: str, source: str, get: HttpGet = _ge
                 account = ""
     except Exception:
         pass  # no /balance ⇒ not a Vexa gateway; the round-trip below is the oracle either way
-    return _verify_transcribes(base, token, source, probe, account)
+    return _verify_transcribes(base, token, source, probe, account, model)
