@@ -71,7 +71,7 @@ for u, want in [("https://claude.ai/oauth/mcp-oauth-client-metadata", True), ("h
     C.add("is_cimd %s -> %s" % (u, want), mcpauth.is_cimd(u) is want)
 for a, want in [("93.184.216.34", True), ("2606:4700::6810:84e5", True), ("10.0.0.1", False), ("127.0.0.1", False), ("169.254.169.254", False),
                 ("100.64.1.1", False), ("192.168.1.1", False), ("::1", False), ("fe80::1", False), ("::ffff:10.0.0.1", False), ("::ffff:127.0.0.1", False),
-                ("64:ff9b::a00:1", False), ("224.0.0.1", False), ("0.0.0.0", False), ("fc00::1", False), ("not-an-ip", False)]:
+                ("64:ff9b::a00:1", False), ("64:ff9b::808:808", False), ("2002:7f00:1::", False), ("fec0::1", False), ("224.0.0.1", False), ("0.0.0.0", False), ("fc00::1", False), ("not-an-ip", False)]:
     C.add("public %s -> %s" % (a, want), mcpauth.public(a) is want)
 C.add("loopback redirect: a port the client chose matches its portless registration", mcpauth.registered("http://localhost:43117/callback", ["http://localhost/callback"]))
 C.add("loopback redirect: another path does not", not mcpauth.registered("http://localhost:43117/other", ["http://localhost/callback"]))
