@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 import vexa_meeting_api.__main__ as main_mod
-from vexa_meeting_api.machinery.infra.config_preflight import ConfigError
+from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
 
 
 @pytest.mark.parametrize("env, mode", [

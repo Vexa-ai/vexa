@@ -279,7 +279,7 @@ def test_lead_and_lobby_budget_together_cover_a_late_host():
     """The pair, checked as one claim (#1208): dispatched at start-120s and permitted to wait 900s,
     the bot is still knocking 13 minutes AFTER the scheduled start — and the reconcile floor it is
     measured against outlasts that whole window, so nothing reaps it mid-wait."""
-    from vexa_meeting_api.bots.spawn.service import lobby_budget_ms
+    from vexa_meeting_api.bots.spawn.request_options import lobby_budget_ms
     from vexa_meeting_api.bots.lifecycle.reconcile import default_preactive_grace
 
     waits_until_s_after_start = lobby_budget_ms() / 1000.0 - DEFAULT_LEAD_S
@@ -385,7 +385,7 @@ def test_due_rows_hold_a_row_carrying_a_spent_attempt_until_the_backoff_expires(
 
 async def test_settings_backend_auto_joins_without_stt_environment(monkeypatch):
     import json
-    from vexa_meeting_api.bots.spawn import service
+    from vexa_meeting_api.bots.spawn import bot_context
     monkeypatch.delenv("TRANSCRIPTION_SERVICE_URL", raising=False)
     monkeypatch.delenv("TRANSCRIPTION_SERVICE_TOKEN", raising=False)
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
@@ -397,7 +397,7 @@ async def test_settings_backend_auto_joins_without_stt_environment(monkeypatch):
             "provider": "customer", "model": "settings-model",
         }}
 
-    monkeypatch.setattr(service, "_fetch_bot_context", context)
+    monkeypatch.setattr(bot_context, "fetch_bot_context", context)
     result = await auto_join_tick(repo, runtime, now=NOW, fetch_bot_context=context,
                                   token_secret="s", redis_url="redis://r")
     assert result["spawned"] == 1 and result["errors"] == 0
@@ -409,7 +409,7 @@ async def test_settings_backend_auto_joins_without_stt_environment(monkeypatch):
 
 
 async def test_missing_settings_and_env_is_stamped_by_shared_spawn_validation(monkeypatch):
-    from vexa_meeting_api.bots.spawn import service
+    from vexa_meeting_api.bots.spawn import bot_context
     monkeypatch.delenv("TRANSCRIPTION_SERVICE_URL", raising=False)
     monkeypatch.delenv("TRANSCRIPTION_SERVICE_TOKEN", raising=False)
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
@@ -422,7 +422,7 @@ async def test_missing_settings_and_env_is_stamped_by_shared_spawn_validation(mo
     async def publish(**event):
         published.append(event)
 
-    monkeypatch.setattr(service, "_fetch_bot_context", context)
+    monkeypatch.setattr(bot_context, "fetch_bot_context", context)
     result = await auto_join_tick(repo, runtime, now=NOW, fetch_bot_context=context,
                                   publish_status=publish, token_secret="s", redis_url="redis://r")
     assert result["errors"] == 1 and result["spawned"] == 0
@@ -435,7 +435,7 @@ async def test_missing_settings_and_env_is_stamped_by_shared_spawn_validation(mo
 
 
 async def test_unconfigured_user_does_not_block_another_users_scheduled_join(monkeypatch):
-    from vexa_meeting_api.bots.spawn import service
+    from vexa_meeting_api.bots.spawn import bot_context
     monkeypatch.delenv("TRANSCRIPTION_SERVICE_URL", raising=False)
     monkeypatch.delenv("TRANSCRIPTION_SERVICE_TOKEN", raising=False)
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
@@ -448,7 +448,7 @@ async def test_unconfigured_user_does_not_block_another_users_scheduled_join(mon
             "provider": "customer",
         }} if uid == USER + 1 else {})}
 
-    monkeypatch.setattr(service, "_fetch_bot_context", context)
+    monkeypatch.setattr(bot_context, "fetch_bot_context", context)
     result = await auto_join_tick(repo, runtime, now=NOW, fetch_bot_context=context,
                                   token_secret="s", redis_url="redis://r")
     assert result["errors"] == 1 and result["spawned"] == 1

@@ -2,7 +2,7 @@
 /health rows, and the CANONICAL capability gate: the spawn-time STT 503 driven by the declared
 `stt` capability instead of ad-hoc os.getenv checks.
 
-All offline: the STT live probe is monkeypatched where a test exercises it (`_run_probe` is the
+All offline: the STT live probe is monkeypatched where a test exercises it (`run_probe` is the
 seam); env-level tri-state tests pass explicit env dicts (pure, no monkeypatching).
 """
 from __future__ import annotations
@@ -13,7 +13,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from vexa_meeting_api import create_app
-from vexa_meeting_api.machinery.infra import config_preflight as cp
+from vexa_meeting_api.machinery.infra import declared_settings as cp
+from vexa_shared.settings_check import probes
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 
 HEADERS = {"x-user-id": "7"}
@@ -31,9 +32,9 @@ def _required_keys(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _fresh_probe_cache():
-    cp._reset_probe_cache()
+    cp.forget_probes()
     yield
-    cp._reset_probe_cache()
+    cp.forget_probes()
 
 
 def _client(repo=None):
@@ -44,7 +45,7 @@ def _client(repo=None):
 
 
 def test_declaration_loads_and_is_internally_consistent():
-    decl = cp.load_declaration()
+    decl = cp.declaration
     assert decl["service"] == "meeting-api"
     caps = decl["capabilities"]
     assert set(caps) == {"stt", "object_storage", "calls", "bot_accounts", "subject_tickets"}
@@ -66,7 +67,7 @@ def test_preflight_refuses_a_boot_without_a_real_database_password(monkeypatch):
     """No default database password: unset, the boot refuses naming DB_PASSWORD; `postgres` — the
     published value every unconfigured stack once shared, which compose now refuses too — refuses
     the boot as a placeholder."""
-    decl = {k["key"]: k for k in cp.load_declaration()["keys"]}
+    decl = {k["key"]: k for k in cp.declaration["keys"]}
     assert "default" not in decl["DB_PASSWORD"] and decl["DB_PASSWORD"]["secret"] is True
     assert "postgres" in decl["DB_PASSWORD"]["forbidden_values"]
     monkeypatch.delenv("DB_PASSWORD")
@@ -105,7 +106,7 @@ def test_db_pool_keys_declared_defaulted():
     # #635: DB_POOL_SIZE / DB_MAX_OVERFLOW are read in vexa_meeting_api.machinery.infra.db.engine_pool_kwargs (an env read
     # scanned by gate:config-contract), so they must be declared — class defaulted, defaults 5/10
     # matching meetings/shared/deploy/db-budget.json (the contract leg of the triangle for the db-budget values).
-    decl = cp.load_declaration()
+    decl = cp.declaration
     by_key = {k["key"]: k for k in decl["keys"]}
     for key, default in (("DB_POOL_SIZE", "5"), ("DB_MAX_OVERFLOW", "10")):
         assert key in by_key, f"{key} must be declared (it is read in vexa_meeting_api.machinery.infra.db)"
@@ -144,7 +145,7 @@ PUBLISHED_ADMIN_TOKENS = (
 
 @pytest.mark.parametrize("key", BOT_KEYS)
 def test_a_bot_key_declaration_forbids_every_published_value(key):
-    decl = {k["key"]: k for k in cp.load_declaration()["keys"]}
+    decl = {k["key"]: k for k in cp.declaration["keys"]}
     assert set(PUBLISHED_ADMIN_TOKENS) <= set(decl[key]["forbidden_values"])
 
 
@@ -188,7 +189,7 @@ def test_a_short_callback_secret_starts_with_a_warning(monkeypatch, caplog):
 
 def test_preflight_reports_capability_rows(monkeypatch):
     # STT env-configured (conftest) + a passing probe → the boot report carries the rows.
-    monkeypatch.setattr(cp, "_run_probe", lambda spec, env: {"ok": True, "status": 405})
+    monkeypatch.setattr("vexa_shared.settings_check.check.run_probe", lambda spec, env: {"ok": True, "status": 405})
     report = cp.preflight()
     assert report["service"] == "meeting-api"
     assert report["capabilities"]["stt"]["state"] == cp.CONFIGURED
@@ -221,8 +222,7 @@ def test_unknown_capability_fails_loud():
 
 def test_probe_rejection_demotes_health_row_to_misconfigured(monkeypatch):
     env = {"TRANSCRIPTION_SERVICE_URL": "http://stt", "TRANSCRIPTION_SERVICE_TOKEN": "bad-token"}
-    monkeypatch.setattr(
-        cp, "_run_probe",
+    monkeypatch.setattr("vexa_shared.settings_check.check.run_probe",
         lambda spec, env: {"ok": False, "status": 401,
                            "reason": "unauthorized — the configured token was REJECTED by the endpoint"},
     )
@@ -237,7 +237,7 @@ def test_probe_rejection_demotes_health_row_to_misconfigured(monkeypatch):
 def test_probe_result_is_cached_per_ttl(monkeypatch):
     env = {"TRANSCRIPTION_SERVICE_URL": "http://stt", "TRANSCRIPTION_SERVICE_TOKEN": "t"}
     calls = []
-    monkeypatch.setattr(cp, "_run_probe", lambda spec, e: (calls.append(1), {"ok": True, "status": 405})[1])
+    monkeypatch.setattr("vexa_shared.settings_check.check.run_probe", lambda spec, e: (calls.append(1), {"ok": True, "status": 405})[1])
     cp.capability_health(env)
     cp.capability_health(env)
     assert len(calls) == 1, "within ttl_s the cached probe verdict is reused (no probe per health poll)"
@@ -247,14 +247,14 @@ def test_env_only_state_never_probes():
     # the spawn guard's oracle is pure — no probe I/O may ride the request path
     env = {"TRANSCRIPTION_SERVICE_URL": "http://stt", "TRANSCRIPTION_SERVICE_TOKEN": "t"}
     assert cp.capability_state("stt", env) == cp.CONFIGURED
-    assert cp._probe_cache == {}
+    assert cp.settings._probes == {}
 
 
 # ── /health rows (ADDITIVE) ──────────────────────────────────────────────────────────────────────
 
 
 def test_health_carries_capability_rows_additively(monkeypatch):
-    monkeypatch.setattr(cp, "_run_probe", lambda spec, env: {"ok": True, "status": 405})
+    monkeypatch.setattr("vexa_shared.settings_check.check.run_probe", lambda spec, env: {"ok": True, "status": 405})
     r = _client().get("/health")
     assert r.status_code == 200
     body = r.json()
@@ -306,7 +306,7 @@ def test_spawn_503_when_stt_fully_unset(monkeypatch):
 
 
 # ── C1/C4 (#511): the probe's ORACLE — a wrong URL must not prove a working backend ──────────────
-# These exercise the REAL _http_probe against a local HTTP server (not the _run_probe monkeypatch
+# These exercise the REAL _http_probe against a local HTTP server (not the run_probe monkeypatch
 # seam above), because the defect under test IS the status→verdict mapping and the URL it builds.
 
 
@@ -369,21 +369,21 @@ _STT_PATH = "/v1/audio/transcriptions"
 
 
 def _stt_probe_spec():
-    return cp.load_declaration()["capabilities"]["stt"]["probe"]
+    return cp.declaration["capabilities"]["stt"]["probe"]
 
 
 def test_probe_url_accepts_both_declared_url_shapes():
     """C4: the ONE rule — append the path only when the configured URL does not already carry it.
     Same rule as the bot's client (whisper/src/transcription-client.ts) and the dictation route."""
-    assert cp.probe_url("https://api.openai.com", _STT_PATH) == f"https://api.openai.com{_STT_PATH}"
-    assert cp.probe_url("https://api.openai.com/", _STT_PATH) == f"https://api.openai.com{_STT_PATH}"
+    assert probes.probe_url("https://api.openai.com", _STT_PATH) == f"https://api.openai.com{_STT_PATH}"
+    assert probes.probe_url("https://api.openai.com/", _STT_PATH) == f"https://api.openai.com{_STT_PATH}"
     # the full endpoint URL — appending blindly here is the double-path 404 this closes
     full = f"https://api.openai.com{_STT_PATH}"
-    assert cp.probe_url(full, _STT_PATH) == full
-    assert cp.probe_url(full + "/", _STT_PATH) == full
+    assert probes.probe_url(full, _STT_PATH) == full
+    assert probes.probe_url(full + "/", _STT_PATH) == full
     # a base that already carries /v1 (e.g. https://api.groq.com/openai/v1) — appending
     # /v1/audio/transcriptions would double-path into /v1/v1/... → 404
-    assert cp.probe_url("https://api.groq.com/openai/v1", _STT_PATH) == "https://api.groq.com/openai/v1/audio/transcriptions"
+    assert probes.probe_url("https://api.groq.com/openai/v1", _STT_PATH) == "https://api.groq.com/openai/v1/audio/transcriptions"
 
 
 def test_probe_404_is_misconfigured_not_ok():
@@ -391,7 +391,7 @@ def test_probe_404_is_misconfigured_not_ok():
     probe green. A real OpenAI-compatible endpoint answers 400/401 to an empty body, never 404."""
     with _ProbeServer(routes={}, default_status=404) as srv:  # every path 404s
         env = {"TRANSCRIPTION_SERVICE_URL": srv.base, "TRANSCRIPTION_SERVICE_TOKEN": "tok"}
-        result = cp._http_probe(_stt_probe_spec()["http"], env, timeout=5)
+        result = probes._http_probe(_stt_probe_spec()["http"], env, timeout=5)
     assert result["ok"] is False, "404 must NOT count as proof of a reachable transcriptions endpoint"
     assert result["status"] == 404
     assert "URL shape" in result["reason"]
@@ -410,12 +410,12 @@ def test_probe_400_and_401_verdicts_unchanged():
     """C1 no-regression: 400 stays proof-of-life (green); 401 stays a rejected credential (red)."""
     with _ProbeServer(routes={_STT_PATH: 400}) as srv:
         env = {"TRANSCRIPTION_SERVICE_URL": srv.base, "TRANSCRIPTION_SERVICE_TOKEN": "tok"}
-        ok = cp._http_probe(_stt_probe_spec()["http"], env, timeout=5)
+        ok = probes._http_probe(_stt_probe_spec()["http"], env, timeout=5)
     assert ok["ok"] is True and ok["status"] == 400, "an empty-body 400 proves a live endpoint"
 
     with _ProbeServer(routes={_STT_PATH: 401}) as srv:
         env = {"TRANSCRIPTION_SERVICE_URL": srv.base, "TRANSCRIPTION_SERVICE_TOKEN": "bad"}
-        rejected = cp._http_probe(_stt_probe_spec()["http"], env, timeout=5)
+        rejected = probes._http_probe(_stt_probe_spec()["http"], env, timeout=5)
     assert rejected["ok"] is False and rejected["status"] == 401
     assert "REJECTED" in rejected["reason"]
 
@@ -426,8 +426,8 @@ def test_audio_probe_carries_a_fresh_idempotency_key():
     can never see the 402 it exists to catch. Each probe is its own request: a fresh key each time."""
     with _ProbeServer(routes={_STT_PATH: 200}) as srv:
         env = {"TRANSCRIPTION_SERVICE_URL": srv.base, "TRANSCRIPTION_SERVICE_TOKEN": "tok"}
-        cp._http_probe(_stt_probe_spec()["http"], env, timeout=5)
-        cp._http_probe(_stt_probe_spec()["http"], env, timeout=5)
+        probes._http_probe(_stt_probe_spec()["http"], env, timeout=5)
+        probes._http_probe(_stt_probe_spec()["http"], env, timeout=5)
         keys = [h.get("Idempotency-Key") for h in srv.headers]
     assert all(k and 1 <= len(k) <= 255 for k in keys), f"probe must send a valid key, got {keys}"
     assert keys[0] != keys[1], f"two probes must not share a key, got {keys}"
@@ -439,7 +439,7 @@ def test_probe_accepts_a_full_path_url_without_double_pathing():
     with _ProbeServer(routes={_STT_PATH: 400}) as srv:
         env = {"TRANSCRIPTION_SERVICE_URL": srv.base + _STT_PATH,
                "TRANSCRIPTION_SERVICE_TOKEN": "tok"}
-        result = cp._http_probe(_stt_probe_spec()["http"], env, timeout=5)
+        result = probes._http_probe(_stt_probe_spec()["http"], env, timeout=5)
         requested = list(srv.paths)
     assert result["ok"] is True, f"full-path URL must not double-path: requested {requested}"
     assert requested == [_STT_PATH], f"expected exactly one un-doubled request, got {requested}"
@@ -451,7 +451,7 @@ def test_probe_accepts_a_full_path_url_without_double_pathing():
 def _seed_stt_verdict(result: dict):
     """Put a verdict in the probe cache the way boot preflight / a /health poll would."""
     import time as _t
-    cp._probe_cache["stt"] = {"at": _t.monotonic(), "result": result}
+    cp.settings._probes["stt"] = {"at": _t.monotonic(), "result": result}
 
 
 @pytest.mark.parametrize("kind,status", [("unauthorized", 401), ("exhausted", 402), ("invalid_endpoint", 404)])
@@ -493,7 +493,7 @@ def test_spawn_proceeds_when_no_verdict_has_been_cached(monkeypatch):
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "http://stt.test")
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "tok")
     monkeypatch.delenv("ADMIN_API_URL", raising=False)
-    assert cp._probe_cache == {}
+    assert cp.settings._probes == {}
     r = _client().post("/bots", headers=HEADERS,
                        json={"platform": "google_meet", "native_meeting_id": "unprobed-stt"})
     assert r.status_code == 201, f"{r.status_code} {r.text}"
@@ -506,7 +506,7 @@ def test_stale_verdict_does_not_block_a_fixed_backend(monkeypatch):
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "now-fixed")
     monkeypatch.delenv("ADMIN_API_URL", raising=False)
     import time as _t
-    cp._probe_cache["stt"] = {"at": _t.monotonic() - 3600,
+    cp.settings._probes["stt"] = {"at": _t.monotonic() - 3600,
                               "result": {"ok": False, "kind": "unauthorized",
                                          "reason": "unauthorized — ...", "status": 401}}
     r = _client().post("/bots", headers=HEADERS,
@@ -526,8 +526,8 @@ def test_settings_backend_is_not_blocked_by_the_env_backends_verdict(monkeypatch
     async def _settings_backend(user_id):
         return {"transcription": {"url": "http://user-stt.test", "token": "user-token"}}
 
-    from vexa_meeting_api.bots.spawn import service as svc
-    monkeypatch.setattr(svc, "_fetch_bot_context", _settings_backend)
+    from vexa_meeting_api.bots.spawn import bot_context
+    monkeypatch.setattr(bot_context, "fetch_bot_context", _settings_backend)
     r = _client().post("/bots", headers=HEADERS,
                        json={"platform": "google_meet", "native_meeting_id": "settings-stt"})
     assert r.status_code == 201, f"the env verdict must not gate a Settings backend: {r.text}"
@@ -549,21 +549,40 @@ def test_unreachable_backend_does_not_refuse_spawns(monkeypatch):
     assert r.status_code == 201, f"a down backend must not refuse the spawn: {r.text}"
 
 
+@pytest.mark.parametrize("token", ["tok", ""])
+def test_a_redirecting_backend_is_named_on_health_and_does_not_refuse_spawns(monkeypatch, token):
+    """A redirect can pass (a maintenance page) and the bot's own client follows one, so the row says what is
+    wrong and the bot still starts, with a key or without."""
+    with _ProbeServer(routes={_STT_PATH: 307}) as srv:
+        monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", srv.base)
+        monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", token)
+        result = probes._http_probe(_stt_probe_spec()["http"],
+                                    {"TRANSCRIPTION_SERVICE_URL": srv.base, "TRANSCRIPTION_SERVICE_TOKEN": token},
+                                    timeout=5)
+    assert (result["ok"], result["kind"]) == (False, "redirected")
+    monkeypatch.delenv("ADMIN_API_URL", raising=False)
+    _seed_stt_verdict(result)
+    r = _client().post("/bots", headers=HEADERS,
+                       json={"platform": "google_meet", "native_meeting_id": "stt-redirects"})
+    assert r.status_code == 201, f"a redirect must not refuse the spawn: {r.text}"
+
+
 def test_probe_failure_kinds_are_classified():
     """The kind is what lets a consumer tell 'fix your config' from 'the endpoint is down'."""
     spec = _stt_probe_spec()["http"]
     with _ProbeServer(routes={}, default_status=404) as srv:
         env = {"TRANSCRIPTION_SERVICE_URL": srv.base, "TRANSCRIPTION_SERVICE_TOKEN": "t"}
-        assert cp._http_probe(spec, env, timeout=5)["kind"] == "invalid_endpoint"
+        assert probes._http_probe(spec, env, timeout=5)["kind"] == "invalid_endpoint"
     with _ProbeServer(routes={_STT_PATH: 401}) as srv:
         env = {"TRANSCRIPTION_SERVICE_URL": srv.base, "TRANSCRIPTION_SERVICE_TOKEN": "t"}
-        assert cp._http_probe(spec, env, timeout=5)["kind"] == "unauthorized"
+        assert probes._http_probe(spec, env, timeout=5)["kind"] == "unauthorized"
     # nothing listening on a closed port — a liveness fault, never a config fault
     env = {"TRANSCRIPTION_SERVICE_URL": "http://127.0.0.1:1", "TRANSCRIPTION_SERVICE_TOKEN": "t"}
-    down = cp._http_probe(spec, env, timeout=2)
+    down = probes._http_probe(spec, env, timeout=2)
     assert down["kind"] == "unreachable"
     assert down["kind"] not in cp.CONFIG_FAULT_KINDS
-    assert {"unauthorized", "invalid_endpoint", "exhausted"} == set(cp.CONFIG_FAULT_KINDS)
+    assert {"unauthorized", "invalid_endpoint", "exhausted", "redirected"} == set(cp.CONFIG_FAULT_KINDS)
+    assert {"unauthorized", "invalid_endpoint", "exhausted"} == set(cp.START_REFUSING_KINDS)
 
 
 def test_probe_402_is_exhausted_config_fault():
@@ -573,7 +592,7 @@ def test_probe_402_is_exhausted_config_fault():
     spec = _stt_probe_spec()["http"]
     with _ProbeServer(routes={_STT_PATH: 402}) as srv:
         env = {"TRANSCRIPTION_SERVICE_URL": srv.base, "TRANSCRIPTION_SERVICE_TOKEN": "t"}
-        result = cp._http_probe(spec, env, timeout=5)
+        result = probes._http_probe(spec, env, timeout=5)
     assert result["ok"] is False and result["kind"] == "exhausted"
     assert result["kind"] in cp.CONFIG_FAULT_KINDS, "spawn must refuse on an exhausted token"
     assert "no transcript" in result["reason"].lower()
@@ -606,7 +625,7 @@ def test_probe_sends_real_audio_so_a_metered_backend_can_price_it():
     try:
         env = {"TRANSCRIPTION_SERVICE_URL": f"http://127.0.0.1:{server.server_address[1]}",
                "TRANSCRIPTION_SERVICE_TOKEN": "t"}
-        assert cp._http_probe(spec, env, timeout=10)["ok"] is True
+        assert probes._http_probe(spec, env, timeout=10)["ok"] is True
     finally:
         server.shutdown()
         server.server_close()
@@ -632,7 +651,7 @@ def test_model_refresh_preserves_auth_cache_and_forced_audio(suffix):
         env = _discovery_env(srv.base + suffix)
         assert cp.capability_health(env, force_probe=True)["stt"]["probe"]["ok"]
         assert b"local-model" in srv.audio and b"RIFF" in srv.audio
-        cp._probe_cache["stt"]["at"] -= 61
+        cp.settings._probes["stt"]["at"] -= 61
         for _ in range(2):
             row = cp.capability_health(env)["stt"]
             assert row["state"] == cp.CONFIGURED and row["probe"]["check"] == "models"
@@ -710,7 +729,7 @@ class _ValidatingBackend:
 def test_stt_probe_reads_its_model_from_transcription_model():
     http_spec = _stt_probe_spec()["http"]
     assert http_spec.get("payload_model_key") == "TRANSCRIPTION_MODEL"
-    declared = {k["key"] for k in cp.load_declaration()["keys"]}
+    declared = {k["key"] for k in cp.declaration["keys"]}
     assert "TRANSCRIPTION_MODEL" in declared
 
 
@@ -720,7 +739,7 @@ def test_probe_greens_a_validating_backend_when_the_model_is_configured():
     with _ValidatingBackend("openai/whisper-large-v3") as srv:
         env = {"TRANSCRIPTION_SERVICE_URL": srv.base, "TRANSCRIPTION_SERVICE_TOKEN": "t",
                "TRANSCRIPTION_MODEL": "openai/whisper-large-v3"}
-        result = cp._http_probe(_stt_probe_spec()["http"], env, timeout=5)
+        result = probes._http_probe(_stt_probe_spec()["http"], env, timeout=5)
     assert result == {"ok": True, "status": 200}
     assert srv.models == ["openai/whisper-large-v3"]
 
@@ -731,7 +750,7 @@ def test_probe_without_a_model_asks_for_whisper_1_and_reds_a_validating_backend(
     with _ValidatingBackend("openai/whisper-large-v3") as srv:
         env = {"TRANSCRIPTION_SERVICE_URL": srv.base, "TRANSCRIPTION_SERVICE_TOKEN": "t",
                "TRANSCRIPTION_MODEL": ""}
-        result = cp._http_probe(_stt_probe_spec()["http"], env, timeout=5)
+        result = probes._http_probe(_stt_probe_spec()["http"], env, timeout=5)
     assert result["ok"] is False and result["kind"] == "invalid_endpoint"
     assert srv.models == ["whisper-1"]
 
@@ -741,6 +760,6 @@ def test_the_probe_names_itself():
     token; that verdict is a configuration fault, and launches are refused on a token that works."""
     with _ProbeServer(routes={_STT_PATH: 200}) as srv:
         env = {"TRANSCRIPTION_SERVICE_URL": srv.base, "TRANSCRIPTION_SERVICE_TOKEN": "tok"}
-        assert cp._http_probe(_stt_probe_spec()["http"], env, timeout=5)["ok"] is True
-    assert srv.agents == [cp.PROBE_USER_AGENT]
-    assert "urllib" not in cp.PROBE_USER_AGENT.lower()
+        assert probes._http_probe(_stt_probe_spec()["http"], env, timeout=5)["ok"] is True
+    assert srv.agents == [probes.PROBE_USER_AGENT]
+    assert "urllib" not in probes.PROBE_USER_AGENT.lower()

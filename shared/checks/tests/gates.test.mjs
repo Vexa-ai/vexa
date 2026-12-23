@@ -646,7 +646,7 @@ test("licenses RED: a Cat X package in the dashboard's npm lock is forbidden", (
 });
 
 test("licenses RED: an interim npm row admits its own version and its own lock only", () => {
-  const row = (from, to) => withEdited("license-exceptions.json", from, to, () => runGate("licenses"));
+  const row = (from, to) => withEdited("shared/docs/licenses/license-exceptions.json", from, to, () => runGate("licenses"));
   const version = row(/("@img\/sharp-libvips-",\s*"version": ")[^"]+/, "$19.9.9");
   assert.match(version.out, /FORBIDDEN \(Cat X\) LGPL-3\.0-or-later: @img\/sharp-libvips-/);
   const lock = row(/("@img\/sharp-libvips-"[^}]*?"lock": ")[^"]+/, "$1clients/terminal/package-lock.json");
@@ -818,5 +818,5 @@ test("dataflow GREEN: __pycache__, .venv and *.egg-info are not unregistered mod
 test("dataflow RED: a real unregistered directory in the same place is still named", () => {
   const { green, out } = withPlantedDirs(["zz_planted_pkg"], () => runGate("dataflow"));
   assert.equal(green, false, "an unregistered directory passed");
-  assert.match(out, /completeness: 'core\/meetings\/services\/zz_planted_pkg' exists on disk but is not registered/);
+  assert.match(out, /completeness: 'meetings\/bot\/modules\/zz_planted_pkg' exists on disk but is not registered/);
 });

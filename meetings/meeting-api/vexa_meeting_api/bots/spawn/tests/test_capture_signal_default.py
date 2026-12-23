@@ -21,13 +21,13 @@ USER = 7
 
 
 async def _spawned_capture(monkeypatch, ctx, slug):
-    from vexa_meeting_api.bots.spawn import service as spawn_service
+    from vexa_meeting_api.bots.spawn import bot_context
 
     monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     if ctx is not None:
         async def fake_ctx(_user_id):
             return ctx
-        monkeypatch.setattr(spawn_service, "_fetch_bot_context", fake_ctx)
+        monkeypatch.setattr(bot_context, "fetch_bot_context", fake_ctx)
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
     await request_bot(repo, runtime, user_id=USER, platform="google_meet",
                       native_meeting_id=f"cap-{slug}", redis_url="redis://redis:6379/0",
@@ -72,7 +72,7 @@ def test_the_switch_reads_the_boolean_vocabulary(raw, expected):
 @pytest.mark.parametrize("raw", ["flase", "disabled", "2"])
 def test_a_typo_in_the_switch_refuses_the_boot(raw):
     from vexa_meeting_api.__main__ import _capture_signal_default_at_boot
-    from vexa_meeting_api.machinery.infra.config_preflight import ConfigError
+    from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
 
     with pytest.raises(InvalidDeploymentFlag):
         capture_signal_default(raw)

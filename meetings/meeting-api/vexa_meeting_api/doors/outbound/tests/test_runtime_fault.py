@@ -30,7 +30,7 @@ from vexa_meeting_api.doors.outbound import runtime_fault as rf
 from vexa_meeting_api.doors.outbound import stored_text as st
 from vexa_meeting_api.doors.outbound import credential_names, text_mask
 from vexa_meeting_api.bots.spawn import SpawnFailed, build_router, request_bot
-from vexa_meeting_api.bots.spawn.adapters import HttpRuntimeClient
+from vexa_meeting_api.bots.workloads.http import HttpRuntimeClient
 from vexa_meeting_api.bots.spawn.auto_join.sweep import auto_join_tick
 from vexa_meeting_api.bots.spawn.ports import ENDED_BY_START, MaxBotsExceeded
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo

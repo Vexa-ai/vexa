@@ -4,7 +4,7 @@ The gateway checks a key's scopes against the meetings rows (`meetings/meeting-a
 signs them onto the hop. meeting-api checks them again against the route the request MATCHED, from
 the same rows: a hop that landed on a route other than the one the edge checked is refused by the
 route it landed on. A signed identity on a route no row reaches is refused outright; the internal
-tier and the self-authenticating callbacks are not keys and are not checked here.
+tier is not a key and is not checked here. A request that names nobody is refused, but on the open routes.
 """
 from __future__ import annotations
 
@@ -205,6 +205,56 @@ def test_the_check_runs_without_the_identity_door_only_on_a_signed_header():
     """The in-process harness has no door: a request with no signed identity is not checked."""
     c = TestClient(create_app())
     assert not _scope_refused(c.get("/meetings", headers={"X-User-Id": "7"}))
+
+
+# ── nobody ───────────────────────────────────────────────────────────────────────────────────────
+
+_SERVED = sorted(set(route_scopes.served_routes(create_app().routes)))
+
+
+def _call(client, method, template):
+    path = _concrete(template)
+    for name in ("session_uid", "check_id", "user_id"):
+        path = path.replace("{" + name + "}", "1")
+    return client.request(method, path, json={})
+
+
+@pytest.mark.parametrize("method,template", [k for k in _SERVED if k not in route_scopes.OPEN_ROUTES])
+def test_a_request_that_names_nobody_is_refused(client, method, template):
+    r = _call(client, method, template)
+    assert (r.status_code, r.json()["detail"]) == (401, route_scopes.NO_IDENTITY)
+
+
+@pytest.mark.parametrize("method,template", [
+    k for k in _SERVED if k in route_scopes.OPEN_ROUTES and not k[1].endswith(("/vnc", "/stream"))])
+def test_an_open_route_answers_for_itself(client, method, template):
+    """The service's own pages answer; every other open route asks for its caller's credential."""
+    r = _call(client, method, template)
+    assert route_scopes.NO_IDENTITY not in r.text
+    if template.startswith("/internal/"):
+        assert r.status_code in (401, 403, 404, 409, 422), (template, r.status_code, r.text[:200])
+
+
+def test_the_open_routes_are_these():
+    """One more here is one more door without a user: it needs a reason in `OPEN_ROUTES`."""
+    assert len(route_scopes.OPEN_ROUTES) == 21
+    assert route_scopes.OPEN_ROUTES <= set(_SERVED)
+
+
+def test_the_internal_secret_alone_names_nobody(client):
+    r = client.get("/meetings", headers={"X-Internal-Secret": INTERNAL})
+    assert r.status_code == 401
+
+
+def test_a_route_in_no_list_stops_the_start():
+    app = create_app()
+
+    @app.get("/new-door")
+    async def new_door():
+        return {}
+
+    with pytest.raises(ScopeTableError, match="GET /new-door"):
+        route_scopes.require_every_route_listed(app)
 
 
 def test_the_image_carries_the_manifest_where_this_module_reads_it():

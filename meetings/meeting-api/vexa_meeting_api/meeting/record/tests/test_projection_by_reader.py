@@ -27,7 +27,7 @@ share link keeps neither, and nobody at all sees tier 1.
 ``POST /bots`` is the edge that was missing, and it is the worst one to miss: the spawn request is
 the one that WRITES the signing secret onto the row, and its 201 handed the secret straight back
 (found in production 2026-09-05 through the MCP's ``request_meeting_bot`` result,
-fr_2261a6306224c6f8). ``bot_spawn.service._meeting_response`` built the response body by copying
+fr_2261a6306224c6f8). ``the spawn's _meeting_response`` built the response body by copying
 ``row["data"]`` verbatim rather than going through this module — which is the whole argument for
 having ONE projection: a route does not leak by deciding to, it leaks by not calling.
 

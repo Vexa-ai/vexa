@@ -2,7 +2,7 @@
 
 Each domain declares its routes in a `routes.v1.json` beside its service (`meetings/meeting-api/routes.v1.json`,
 `core/agent/routes.v1.json`, …). The gateway assembles its route table from the manifests of the domains
-a deployment runs (`meetings/gateway/src/gateway/routes_manifest.py`): it owns no route list
+a deployment runs (`meetings/gateway/vexa_gateway/route_table/manifest.py`): it owns no route list
 of its own, and a domain that is not deployed contributes no rows, so its routes answer 404.
 
 A row carries its policy as well as its scopes, so the policy keys are this contract:

@@ -560,7 +560,7 @@ def test_the_settings_are_times_with_an_offset():
 ])
 def test_anything_else_refuses_the_boot(env, named):
     from vexa_meeting_api.__main__ import _calendar_changeover_at_boot
-    from vexa_meeting_api.machinery.infra.config_preflight import ConfigError
+    from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
 
     with pytest.raises(ConfigError, match=named):
         _calendar_changeover_at_boot(env)

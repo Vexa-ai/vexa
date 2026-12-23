@@ -505,7 +505,7 @@ async def test_http_runtime_client_delete_404_raises_workload_unknown():
     The old adapter swallowed ALL of it — the incident's DELETE → 404 → 'success'."""
     import pytest
 
-    from vexa_meeting_api.bots.spawn.adapters import HttpRuntimeClient
+    from vexa_meeting_api.bots.workloads.http import HttpRuntimeClient
     from vexa_meeting_api.bots.spawn.ports import SpawnFailed, WorkloadUnknown
 
     class _Resp:
@@ -541,7 +541,7 @@ async def test_http_runtime_client_create_refuses_dead_workload():
     (state=stopped/start_failed). A live 201 (state=starting) returns the body cleanly."""
     import pytest
 
-    from vexa_meeting_api.bots.spawn.adapters import HttpRuntimeClient
+    from vexa_meeting_api.bots.workloads.http import HttpRuntimeClient
     from vexa_meeting_api.bots.spawn.ports import SpawnFailed
 
     class _Resp:
@@ -986,7 +986,7 @@ async def test_the_runtime_client_presents_the_caller_credential(monkeypatch):
     import httpx
     import pytest
 
-    from vexa_meeting_api.bots.spawn.adapters import HttpRuntimeClient, runtime_caller_headers
+    from vexa_meeting_api.bots.workloads.http import HttpRuntimeClient, runtime_caller_headers
 
     monkeypatch.delenv("RUNTIME_API_TOKEN", raising=False)
     with pytest.raises(RuntimeError):

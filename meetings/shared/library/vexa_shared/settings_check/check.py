@@ -3,19 +3,22 @@
 Three kinds of setting: one that must be set, or the service refuses to start with one message naming
 every missing key; one with a default; and one that belongs to a capability, which is configured, not
 configured or misconfigured, and the service runs either way. A placeholder once shipped in an example
-file refuses the start like a missing key.
+file refuses the start like a missing key, and so does a set value that its declared `type`, `minimum` or
+`maximum` does not allow. The message names every mistake at once and quotes no value. An empty value is unset.
 
 The settings are read at each call, never kept from the start.
 """
 from __future__ import annotations
 
+import difflib
 import json
 import logging
 import os
 import time
 from pathlib import Path
-from typing import List, Mapping, Optional
+from typing import Any, List, Mapping, Optional
 
+from vexa_shared.settings_check import values
 from vexa_shared.settings_check.probes import run_probe
 
 log = logging.getLogger("config.v1.preflight")
@@ -33,7 +36,7 @@ class SettingsCheck:
     """One service's declaration and the checks on it. The probe results it keeps are this process's."""
 
     def __init__(self, declaration: Path):
-        """Refuses a declaration that names a capability it does not declare."""
+        """Refuses a declaration that names a capability it does not declare, or an unknown `type`."""
         self.declaration = json.loads(Path(declaration).read_text(encoding="utf-8"))
         self._probes: dict = {}
         caps = self.declaration.get("capabilities") or {}
@@ -43,42 +46,36 @@ class SettingsCheck:
                     f"config.v1 declaration for {self.declaration.get('service')!r} is inconsistent: key "
                     f"{entry.get('key')!r} names undeclared capability {entry.get('capability')!r}"
                 )
+            if entry.get("type") not in (None, *values.TYPES):
+                raise ConfigError(
+                    f"config.v1 declaration for {self.declaration.get('service')!r} is inconsistent: key "
+                    f"{entry.get('key')!r} has the unknown type {entry.get('type')!r}"
+                )
+            wrong = values.former_mistake(entry)
+            if wrong:
+                raise ConfigError(f"config.v1 declaration for {self.declaration.get('service')!r} is inconsistent: key "
+                                  f"{entry.get('key')!r} {wrong}")
 
-    def preflight(self, env: Optional[Mapping[str, str]] = None) -> dict:
+    def preflight(self, env: Optional[Mapping[str, str]] = None, rows_of=None) -> dict:
         """Boot-time validation of the declaration against the environment.
 
-        Raises :class:`ConfigError` naming EVERY missing required-explicit key (one actionable message,
-        not a peel-the-onion loop); runs each configured capability's live probe once; logs one line per
+        Raises :class:`ConfigError` naming every missing key, every placeholder and every value that cannot
+        be read, in one message that quotes no value; warns of a value only an earlier release accepted and
+        of a name that looks like a misspelt setting; runs each configured capability's live probe once; logs one line per
         capability so a deploy's config completeness is visible in the boot log (a failed probe logs a
         WARNING but never blocks boot — capabilities gate endpoints, not the process).
         Returns ``{"service", "capabilities"}`` (the same row shape as :meth:`capability_health`).
+
+        ``rows_of`` replaces :meth:`capability_health` for a service whose /health reads its rows another
+        way, so the boot log and /health say the same.
         """
         env = os.environ if env is None else env
         decl = self.declaration
-        required = [e for e in decl.get("keys") or [] if e.get("class") == "required-explicit"]
-        missing = [e for e in required if not _is_set(env, e["key"])]
-        if missing:
-            detail = "; ".join(f"{e['key']} ({e['description']})" for e in missing)
-            raise ConfigError(
-                f"{decl.get('service')} is misconfigured and refuses to boot — required environment "
-                f"variable(s) not set: {detail}. Each is declared required-explicit in this service's "
-                "config.v1 declaration (config.v1.json, gate:config-contract); set them and restart."
-            )
-        # A key sitting on a documented placeholder is UNCONFIGURED wearing a configured face — worse
-        # than unset, because nothing 503s and the value is published. Never echo the value.
-        placeheld = [e["key"] for e in decl.get("keys") or []
-                     if e.get("forbidden_values")
-                     and (env.get(e["key"]) or "").strip() in set(e["forbidden_values"])]
-        if placeheld:
-            raise ConfigError(
-                f"{decl.get('service')} is misconfigured and refuses to boot — {', '.join(placeheld)} "
-                "still hold(s) a documented PLACEHOLDER value. That literal is published in this "
-                "repository, so it is not a secret: anyone can present it. Generate a real value "
-                "(`openssl rand -hex 32`), set it on every service that shares the tier, and restart. "
-                "The forbidden literals are declared per key in this service's config.v1 declaration "
-                "(config.v1.json, gate:config-contract)."
-            )
-        rows = self.capability_health(env, force_probe=True)
+        reasons = self._missing(env) + self._placeholders(env) + self._unreadable(env)
+        if reasons:
+            raise ConfigError(f"{decl.get('service')} is misconfigured and refuses to boot — " + " ".join(reasons))
+        self._warn_of_unknown_names(env)
+        rows = (rows_of or self.capability_health)(env, force_probe=True)
         for name, row in sorted(rows.items()):
             if row["state"] == MISCONFIGURED:
                 log.warning("config.v1 capability %s: MISCONFIGURED — %s", name,
@@ -87,10 +84,124 @@ class SettingsCheck:
                 log.info("config.v1 capability %s: %s", name, row["state"])
         return {"service": decl.get("service"), "capabilities": rows}
 
+    def text(self, key: str, default: str = "", env: Optional[Mapping[str, str]] = None) -> str:
+        """A setting as text, or ``default`` when it is unset. A former value gives what it meant."""
+        raw = values.text(os.environ if env is None else env, key)
+        entry = next((e for e in self.declaration.get("keys") or [] if e["key"] == key), {})
+        old = values.former_spelling(entry, raw)
+        if old is not None:
+            raw = values.former(entry)[old] or ""
+        return raw or default
+
+    def integer(self, key: str, default: int, env: Optional[Mapping[str, str]] = None) -> int:
+        return self._read(key, "integer", default, env)
+
+    def number(self, key: str, default: float, env: Optional[Mapping[str, str]] = None) -> float:
+        return self._read(key, "number", default, env)
+
+    def boolean(self, key: str, default: bool, env: Optional[Mapping[str, str]] = None) -> bool:
+        return self._read(key, "boolean", default, env)
+
+    def _read(self, key: str, kind: str, default: Any, env: Optional[Mapping[str, str]]) -> Any:
+        """The value as the check at the start reads it. A former value means what it did before; any other
+        that cannot be read raises, so a key whose declaration lacks its type is found."""
+        entry = self._entry(key)
+        raw = values.text(os.environ if env is None else env, key)
+        old = values.former_spelling(entry, raw)
+        if old is not None:
+            meant = values.former(entry)[old]
+            return default if meant is None else values.meaning(meant, kind)
+        if not raw:
+            return default
+        try:
+            return values.read(raw, kind)
+        except ValueError as wrong:
+            raise ConfigError(f"{self.declaration.get('service')}: {key} {wrong}") from None
+
+    def _entry(self, key: str) -> dict:
+        for entry in self.declaration.get("keys") or []:
+            if entry["key"] == key:
+                return entry
+        raise ConfigError(f"{key!r} is not declared in {self.declaration.get('service')!r}'s config.v1")
+
+    def _as_meant(self, env: Optional[Mapping[str, str]]) -> Mapping[str, str]:
+        """The environment with each former value replaced by what it meant; one that meant the default is unset."""
+        env = os.environ if env is None else env
+        meant = {}
+        for entry in self.declaration.get("keys") or []:
+            old = values.former_spelling(entry, values.text(env, entry["key"]))
+            if old is not None:
+                meant[entry["key"]] = values.former(entry)[old] or ""
+        return {**env, **meant} if meant else env
+
+    def _missing(self, env: Mapping[str, str]) -> List[str]:
+        meant = self._as_meant(env)     # a required setting has no default, so a value that meant it is missing
+        missing = [e for e in self.declaration.get("keys") or []
+                   if e.get("class") == "required-explicit" and not _is_set(meant, e["key"])]
+
+        def named(entries: list) -> str:
+            return "; ".join(f"{e['key']} ({e['description']})" for e in entries)
+
+        reasons = []
+        unset = [e for e in missing if not _is_set(env, e["key"])]
+        if unset:
+            reasons.append(
+                f"required environment variable(s) not set: {named(unset)}. Each is declared required-explicit in this "
+                "service's config.v1 declaration (config.v1.json, gate:config-contract); set them and restart.")
+        outdated = [e for e in missing if _is_set(env, e["key"])]
+        if outdated:
+            reasons.append(f"required environment variable(s) set to a value that earlier releases took for a default "
+                           f"there no longer is: {named(outdated)}. Set a real value and restart.")
+        return reasons
+
+    def _placeholders(self, env: Mapping[str, str]) -> List[str]:
+        # A key sitting on a documented placeholder is UNCONFIGURED wearing a configured face — worse
+        # than unset, because nothing 503s and the value is published. Never echo the value.
+        placeheld = [e["key"] for e in self.declaration.get("keys") or []
+                     if e.get("forbidden_values") and values.text(env, e["key"]) in set(e["forbidden_values"])]
+        if not placeheld:
+            return []
+        return [f"{', '.join(placeheld)} "
+                "still hold(s) a documented PLACEHOLDER value. That literal is published in this "
+                "repository, so it is not a secret: anyone can present it. Generate a real value "
+                "(`openssl rand -hex 32`), set it on every service that shares the tier, and restart. "
+                "The forbidden literals are declared per key in this service's config.v1 declaration "
+                "(config.v1.json, gate:config-contract)."]
+
+    def _unreadable(self, env: Mapping[str, str]) -> List[str]:
+        mistakes = []
+        for entry in self.declaration.get("keys") or []:
+            raw = values.text(env, entry["key"])
+            old = values.former_spelling(entry, raw)
+            if old is not None:
+                if entry.get("class") == "required-explicit" and not values.former(entry)[old]:
+                    continue        # it meant a default a required setting has not: `_missing` names it
+                log.warning("config.v1 %s: %s holds a value only earlier releases accepted; it still means what it "
+                            "did there. It %s: correct it", self.declaration.get("service"), entry["key"], values.allowed(entry))
+                continue
+            wrong = values.mistake(entry, raw) if raw else None
+            if wrong:
+                mistakes.append(wrong)
+        return ["; ".join(mistakes) + "."] if mistakes else []
+
+    def _warn_of_unknown_names(self, env: Mapping[str, str]) -> None:
+        """A name that is no setting of this service, but all but the same as one that is unset. A warning only:
+        a whole .env can reach a service, with other services' names in it."""
+        known = {e["key"] for part in ("keys", "surface_only") for e in self.declaration.get(part) or []}
+        unset = [key for key in known if not _is_set(env, key)]
+        for name in sorted(set(env) - known):
+            for key in difflib.get_close_matches(name, unset, n=1, cutoff=0.85):
+                if sorted(name) != sorted(key) and abs(len(name) - len(key)) != 1:
+                    continue        # one letter replaced by another: as often a sibling's name as a slip
+                log.warning("config.v1 %s: %s is not a setting of this service; did you mean %s?",
+                            self.declaration.get("service"), name, key)
+
     def capability_states(self, env: Optional[Mapping[str, str]] = None) -> dict:
         """The env-level tri-state of every declared capability — PURE (no probe I/O), computed from
         the live env. This is the request-path oracle capability-gated endpoints use."""
-        env = os.environ if env is None else env
+        return self._states(self._as_meant(env))
+
+    def _states(self, env: Mapping[str, str]) -> dict:
         decl = self.declaration
         caps = decl.get("capabilities") or {}
         keys_by_cap: dict = {name: [] for name in caps}
@@ -124,7 +235,7 @@ class SettingsCheck:
     def missing_capability_keys(self, name: str, env: Optional[Mapping[str, str]] = None) -> List[str]:
         """The unset member keys behind a not_configured/misconfigured capability — so a gated
         endpoint's error can name EXACTLY what to set (actionable, not just 'unavailable')."""
-        env = os.environ if env is None else env
+        env = self._as_meant(env)
         decl = self.declaration
         keys = [
             e["key"]
@@ -152,11 +263,11 @@ class SettingsCheck:
         capabilities that declare one (probe failure demotes the row to ``misconfigured`` with a
         reason). Probe results are cached per the probe's ``ttl_s``; a row's shape is
         ``{"state": ..., "probe"?: {"ok": ..., ...}}`` — additive next to the env-only state."""
-        env = os.environ if env is None else env
+        env = self._as_meant(env)
         decl = self.declaration
         caps = decl.get("capabilities") or {}
         rows = {}
-        for name, state in self.capability_states(env).items():
+        for name, state in self._states(env).items():
             row: dict = {"state": state}
             spec = (caps.get(name) or {}).get("probe")
             if spec and state == CONFIGURED:
@@ -175,8 +286,10 @@ class SettingsCheck:
         ttl = float(spec.get("ttl_s") or 60)
         http = spec.get("http") or {}
         refresh = http.get("model_refresh")
-        # Boot and explicit checks (``force``) still send audio down the real transcription path.
-        if refresh and not force and (env.get(refresh["mode_key"]) or "").strip() == "models":
+        failed = (self._probes.get(name) or {}).get("result") or {}
+        # Boot and explicit checks (``force``) still send audio down the real transcription path. So does the refresh
+        # after a redirect that lost the audio or the key: a model list can be read where a meeting's audio is lost.
+        if refresh and not force and failed.get("kind") != "redirected" and (env.get(refresh["mode_key"]) or "").strip() == "models":
             model = (env.get(refresh["model_key"]) or "").strip() or http.get("payload_model") or "whisper-1"
             ttl = min(ttl, 60)
             spec = {**spec, "timeout_s": min(float(spec.get("timeout_s") or 2), 3),
@@ -195,4 +308,4 @@ class SettingsCheck:
 def _is_set(env: Mapping[str, str], key: str) -> bool:
     # Empty string counts as UNSET: the deploy surfaces default absent vars to "" (compose
     # `${VAR:-}`, lite `export VAR="${VAR:-}"`), so "" and absent must mean the same thing.
-    return bool((env.get(key) or "").strip())
+    return bool(values.text(env, key))

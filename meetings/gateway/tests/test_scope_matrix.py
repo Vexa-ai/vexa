@@ -21,10 +21,10 @@ from fastapi import FastAPI
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
-import gateway.app as app_module
-from gateway import ROUTE_SCOPES, UNSCOPED_ROUTES, create_app, undeclared_routes
-from gateway import app as gateway_app
-from gateway import routes_manifest
+import vexa_gateway.app as app_module
+from vexa_gateway import ROUTE_SCOPES, UNSCOPED_ROUTES, create_app, undeclared_routes
+from vexa_gateway import app as gateway_app
+from vexa_gateway.route_table import manifest as routes_manifest
 from conftest import AGENT_CARRIED, VALID_KEY, FakeAuthorizer, FakeDownstream, FakeRedis, needs_agent
 
 AUTH = {"x-api-key": VALID_KEY}
@@ -67,6 +67,9 @@ CASES = [
     ("PATCH", "/meetings/42", "/meetings/{meeting_id}"),
     ("DELETE", "/meetings/42", "/meetings/{meeting_id}"),
     ("GET", "/transcripts/search", "/transcripts/search"),
+    ("GET", "/link/events", "/link/events"),
+    ("GET", "/transcripts/google_meet/abc-defg-hij/signal",
+     "/transcripts/{platform}/{native_meeting_id}/signal"),
     ("PATCH", "/meetings/google_meet/abc-defg-hij", "/meetings/{platform}/{native_meeting_id}"),
     ("DELETE", "/meetings/google_meet/abc-defg-hij", "/meetings/{platform}/{native_meeting_id}"),
     ("PUT", "/meetings/google_meet/abc-defg-hij/intent",
@@ -474,10 +477,11 @@ def test_matrix_covers_every_declared_route():
 
 def test_unscoped_routes_are_identity_only():
     """The escape hatch stays small and deliberate: only /health (the LB probe), /status (the
-    public maintenance read, #1964), /version (the running release, #1136), /auth/me (who am I) and /internal/mcp/taint (the MCP's
-    privacy-label report) may carry no scope, and none forwards anything downstream."""
+    public maintenance read, #1964), /version (the running release, #1136), /auth/me (who am I), /internal/mcp/taint (the MCP's
+    privacy-label report) and /connect (its bearer is an account setup token, which identity
+    answers) may carry no scope."""
     assert UNSCOPED_ROUTES == frozenset({("GET", "/health"), ("GET", "/status"), ("GET", "/version"), ("GET", "/auth/me"),
-                                         ("POST", "/internal/mcp/taint")})
+                                         ("POST", "/internal/mcp/taint"), ("POST", "/connect")})
 
 
 def test_scope_lookup_denies_when_the_matched_route_is_unknowable():

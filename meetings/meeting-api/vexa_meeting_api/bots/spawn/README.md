@@ -1,110 +1,70 @@
-# bot_spawn — `POST /bots`
+# spawn
 
-The bot-spawn flow, ported from the parent `meetings.request_bot` CORE happy path. Builds the bot's
-invocation, mints the MeetingToken, spawns the meeting-bot workload over the runtime kernel, and
-eager-creates the `MeetingSession` keyed by the bot's `connectionId`.
+`POST /bots`: one request for a bot becomes a meeting row, a session and a running workload.
+Everything that can refuse the request does so before the row is written; after that, a failure
+ends the row with its reason.
 
-## Front door
-- `build_router(repo, runtime)` — the mountable `POST /bots` router (the unified
-  `meeting_api.app.create_app` mounts it).
-- `request_bot(...)` — the spawn flow (the router's core; callable directly in tests).
-- `transcription_language` — transcription-language.v1's reading: checks each tier, resolves meeting >
-  person (bot-context) > deployment (env) > auto, and builds the acts.v1 `reconfigure` for a live change.
-- `build_invocation(...)` / `build_workload_spec(...)` / `mint_meeting_token(...)` — the
-  `invocation.v1` / `runtime.v1` builders + the session-bound MeetingToken minter (re-exported from
-  `meeting_api.meeting_token`). Both builders validate against the sealed schema **at the seam**
-  before anything ships.
-- `MeetingRepo` / `RuntimeClient` ports + `QuotaExceeded` / `MaxBotsExceeded` / `SpawnFailed` /
-  `DuplicateMeeting`.
-- `meeting_host` — the meeting host rule for a caller-supplied `meeting_url`: the host is the
-  platform's (or, for Jitsi and Zoom front doors, the organisation's own) and every address it
-  resolves to is public or listed in `VEXA_MEETING_HOST_ALLOW` (`MeetingHostRefused` → 422; the
-  auto-join stamps it). The operator's entries ride to the bot as invocation.v1 `meetingHostAllow`.
-- `adapters.build_production_router(...)` — wire with real SQLAlchemy + the httpx runtime client.
-- `fakes` — `InMemoryMeetingRepo` / `FakeRuntimeClient` (offline drivers).
+Read `request_bot.py` first: its body is the flow.
 
-## The flow (P2 core + P3 control-plane)
-check a caller-supplied meeting URL's host (422 off the platform or resolving inside) → construct
-the meeting URL → dedup (409 on a CONCURRENT active prior) → **max-bots pre-check (429)**
-→ mint a per-run service identity → **optional service-authority admission before any row/runtime
-effect (403 deny, 503 unavailable)**
-→ **continue_meeting (reuse a TERMINAL prior row)** or insert a fresh `Meeting` row (status
-`requested`) → mint the MeetingToken + build the `invocation.v1` invocation → spawn the `runtime.v1`
-`WorkloadSpec` (`profile="meeting-bot"`; the invocation rides as the one `BOT_CONFIG` env var) →
-eager-create the `MeetingSession` (`session_uid` == `connectionId`) → write the kernel workload id
-back as `bot_container_id` → return the `api.v1` `MeetingResponse` (now listing its `sessions`).
+## Files
 
-### P3c — `continue_meeting` (sequential multi-bot per meeting)
-When the prior meeting for `(platform, native_id)` is TERMINAL (`completed`/`failed`), reuse the
-SAME meeting row + add a NEW `MeetingSession` instead of the 409. Transcripts + recordings stay keyed
-by the (unchanged) meeting row, so a continued run preserves them. A CONCURRENT second bot (prior
-still active) is still rejected (409).
+| File | Why it exists |
+|---|---|
+| `__init__.py` | the door: the names other folders import |
+| `router.py` | the route, the order the request is read in, and the status each failure becomes |
+| `request_target.py` | which meeting the request addresses: platform, id, link, passcode, checked at the door |
+| `request_options.py` | caller, recording, transcription, leave timers, seat limit, bot name, workspace: one reading each |
+| `requested_notice.py` | tells the operator's system webhook targets that a bot was requested or queued |
+| `request_bot.py` | the flow, as its ordered steps; and the same flow run again for a queued request |
+| `steps/` | one file per step of the flow (own README) |
+| `invocation.py` | the bot's invocation and workload spec (invocation.v1, runtime.v1), validated before they ship |
+| `admission.py` | the concurrent-bot ceiling a start is counted against (bot-limits.v1) |
+| `admission_queue.py` | a request over the ceiling waits: the queued row, its place, the sweep that admits it |
+| `admission_recheck.py` | what a queued request was allowed (its key, its workspace), asked again when it is admitted |
+| `bot_context.py` | identity's answer about the caller's bots: one lookup, read by every step |
+| `booking.py` | a planned meeting's bot, counted ahead of its start so capacity is warm |
+| `auto_join/` | planned meetings get their bot when their time arrives: `sweep.py`, and `block_list.py`, whom it never joins |
+| `planned_claim.py` | whose occurrence a start serves when it runs on a planned row |
+| `language_catalog.py` | `GET /transcription/languages` |
+| `meeting_host.py` | where a bot's browser may be sent |
+| `room_memory.py` | how a Google Meet room admitted bots before |
+| `workload_redis.py` | the Redis user a bot connects as |
+| `auth_session.py` | the deployment's stored browser session, read the same way by a start and by its write-back |
+| `saved_stt_probe.py` | whether a person's saved speech-to-text endpoint works, asked before a start uses it |
+| `shared_login.py` | the platforms joined with one login of the deployment, and who may use it |
+| `env_flags.py` | a request's flag over the deployment's, and the capture-signal default |
+| `hot_launches.py` | the record of what each launch ran, on the meeting row |
+| `stop_timing.py` | how long a quiet row is left alone before a sweep looks at it, and how long a stopping bot is given |
+| `debt.py` | the minutes a bot ran while the service authority could not be reached |
+| `errors.py` | the typed failures; those of the runtime are in `bots/workloads` |
+| `ports/` | the meeting repository cut by what callers ask of it (own README) |
+| `sql/` | the Postgres side of each port, same file names (own README) |
+| `fakes/` | the stand-in side of each port, same file names, so the folder runs alone (own README) |
+| `adapters.py`, `service.py` | the old names of `sql/` and `request_bot.py`, for importers that still use them |
 
-> **Contract decision (api.v1 is SEALED — DO NOT edit it).** The `POST /bots` request body
-> (`MeetingCreate`) has **no `additionalProperties: false`** — it is an OPEN object — so an extra
-> `continue_meeting` field on the wire is NOT rejected by the frozen schema, and the behaviour ships
-> now via an internal request param. **FLAG (contract change):** the schema does not *declare*
-> `continue_meeting`; exposing it as a documented, typed PUBLIC field on `api.v1` needs a `vN+1`
-> (a human-reviewed contract change). Same for the response: the listed `sessions[]` ride in
-> the open `data.sessions` (MeetingResponse `data` is `additionalProperties:true`), not a new typed
-> field — a typed `sessions` field is likewise a `vN+1`. `gate:contract-version` stays green (no
-> sealed schema touched).
+## What a request may count on
 
-### P3e — max-bots (per-user concurrency)
-A pre-check BEFORE the runtime call: count the user's ACTIVE bots (status in
-`{requested, joining, awaiting_admission, active}`, **excluding** infra `browser_session` —
-parent `meetings.py:1091`) and reject the N+1th with `429` (`MaxBotsExceeded`). The cap arrives as
-the gateway's `X-User-Limits` header (resolved upstream from `/internal/validate`, identity.v1).
-The runtime kernel's own `owner_quota` → `QuotaExceeded` (→ 429) is the defense-in-depth BACKSTOP.
-Join-retry re-spawns and `continue_meeting` sessions count against the same cap.
+- **Continue a meeting.** With `continue_meeting`, a meeting that ended is run again on its own row with
+  a new session, so its transcripts and recordings stay together. While a bot is still in the meeting a
+  second one is refused (409).
+- **The ceiling.** Bots that are starting, waiting or in a call count against the person's cap, which the
+  gateway sends in `X-User-Limits`; the next one is 429, or waits with 202 when the admission queue is
+  on. The runtime's own quota stands behind it.
+- **Bot accounts.** `bot_account` is an account id, `"default"` (also when absent) or `"none"`. The default
+  is the caller's most recently verified account for the platform, else a company account they may use,
+  else a guest. A named account that cannot be used refuses the request before any row
+  ([bot_accounts](../bot_accounts/README.md)). `BOT_AUTHENTICATED` signs in every bot that has no account.
+- **The service authority.** `VEXA_SERVICE_AUTHORITY_CONFIG` names a service of the operator that allows or
+  denies each run before any row. No configuration allows all; once set, a bad answer refuses the start
+  ([authority](../authority/README.md)).
+- **Block lists.** `VEXA_AUTO_JOIN_BLOCK` and the owner's own list keep the calendar's bots out of a
+  meeting. `POST /bots` is not affected.
 
-Tests: `../../../tests/test_bot_spawn.py` · `test_continue_meeting.py` · `test_max_bots.py`.
-Join-retry (P3d) lives in the `lifecycle` brick: `lifecycle/retry.py` + `test_join_retry.py`.
+## Contracts
 
-### Bot accounts (ADR-0049)
+`api.v1` (request and `MeetingResponse`), `invocation.v1`, `runtime.v1`, `bot-limits.v1`,
+`transcription-language.v1`, `session-profile.v1` (restore and write-back addresses in the invocation),
+`gateway-identity.v1` (the headers the route reads).
 
-`POST /bots` takes an optional `bot_account`: a bot account id, `"default"` (also when absent) or
-`"none"` (the open api.v1 body, like `continue_meeting`). The router resolves it before any DB write
-through [`bot_accounts`](../bot_accounts/README.md) (`BotAccounts.resolve_for_spawn`): `default` is
-the caller's most recently verified `ok` account for the platform (google_meet→google,
-teams→microsoft, zoom→zoom), else a company account the `VEXA_COMPANY_BOT_USE` policy opens to them,
-else none — today's bot, unchanged, and a store that cannot answer is also none. An explicit id must
-exist, be the caller's or a usable company one (404 / 403), match the platform (422) and be signed in
-(409, naming the remedy `browser_session_open`).
-
-With an account the spawn is authenticated without the deployment knob: `auth_userdata_path` =
-`bot-account:<id>` (an account serves up to `VEXA_BOT_ACCOUNT_MAX_MEETINGS` (default 10) live meetings at
-once, counted by `count_active_by_userdata`; the restore and the write-back bind to the live bot of the
-token's own meeting; `AuthSessionBusy` still serializes only the deployment-wide `BOT_AUTHENTICATED` profile),
-`meeting.data.bot_account_id` = the id, and the invocation carries `sessionRestoreUrl` and
-`sessionWritebackUrl` (both meeting-api's `/internal/browser-session/<session_uid>`) and no userdata
-path or S3 key. Without one, `BOT_AUTHENTICATED` works exactly as before. The auto-join sweep spawns
-without an account.
-
-### Optional external service authority
-
-`VEXA_SERVICE_AUTHORITY_CONFIG` enables the sealed, policy-free
-`service-authority.v1` seam. The request contains authoritative user/service identity, service
-mode, frozen transcription provider, concurrency, and lifecycle timing—never an email, payment
-provider ID, price, balance, transcription URL, or credential. The exact JSON bytes are signed
-with `VEXA_SERVICE_AUTHORITY_SECRET`.
-
-The admitted decision is frozen in `meeting.data.service_authority`. A meeting-api-owned sweep
-asks again at every admitted-time + N-minute boundary. An enforced stop is persisted before the
-runtime teardown and converges after restart; repeated sweeps never apply the same decision twice.
-Observe-only sessions are never later reinterpreted as enforced sessions.
-
-No config means explicit stock OSS allow-all. Once configured, malformed, stale, or cross-bound
-decisions fail closed, and so does any answer that is not 2xx or 5xx. An unreachable authority (no
-connection, a timeout, a 5xx) also fails closed at admission (503) and stops an admitted bot, unless
-`continuation_on_unavailable` is `"continue"`: then the bot stays, and the minute is booked as debt
-and replayed once on recovery, also when the meeting has stopped or ended by then (`list_service_authority_debt_sessions`; an enforced deny moves only a live row to
-`stopping`). See [`../service_authority/README.md`](../service_authority/README.md). `mode=observe`
-records the authority response but cannot satisfy a hosted hard-spend-cap claim.
-
-## Auto-join block lists
-`auto_join_block.py` — domains and addresses the auto-join sweep never joins: the operator's
-`VEXA_AUTO_JOIN_BLOCK` (parsed at boot) and the owner's `auto_join_block` from bot-context. A due row
-whose organiser, an invitee or the link's host matches is stamped (`data.auto_join_error`, counter
-`blocked`) and never spawned. `POST /bots` is not affected. Docs:
-[Calendar sync → Enterprise settings](../../../../../shared/docs/docs/how-to/calendar-sync.mdx).
+`continue_meeting` and `bot_account` are not named in the request's schema, which is open; the
+`invocation.v1` and `runtime.v1` schemas are read from their contract folders, no copy lives here.

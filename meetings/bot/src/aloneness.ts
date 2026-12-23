@@ -461,11 +461,13 @@ export interface DeafLaneIncident {
 }
 
 /** The typed STT fault a deaf lane is recorded as — the same accumulator, and so the same terminal
- *  lifecycle `stt_fault`, every refused STT call reaches. */
-export function deafLaneFault(i: DeafLaneIncident): { source: 'stt'; kind: 'lane_deaf'; detail: string } {
+ *  lifecycle `stt_fault`, every refused STT call reaches. `lane` is the lane's own account of what it
+ *  did with the audio (its coverage line), so a quiet microphone, room noise and a lane that skips
+ *  speech are told apart after the meeting. */
+export function deafLaneFault(i: DeafLaneIncident, lane?: string): { source: 'stt'; kind: 'lane_deaf'; detail: string } {
   return {
     source: 'stt', kind: 'lane_deaf',
-    detail: `${Math.round(i.audibleMs / 1000)}s of remote audio heard with no STT round-trip for ${Math.round(i.sinceSttMs / 1000)}s`,
+    detail: `${Math.round(i.audibleMs / 1000)}s of remote audio heard with no STT round-trip for ${Math.round(i.sinceSttMs / 1000)}s${lane ? `; ${lane}` : ''}`,
   };
 }
 

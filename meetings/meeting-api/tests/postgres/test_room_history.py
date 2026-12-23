@@ -27,7 +27,7 @@ def test_room_history_reads_one_rooms_window_with_the_verdicts_fields_only():
         from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
         from vexa_meeting_api.bots.spawn import room_memory as rm
-        from vexa_meeting_api.bots.spawn.adapters import SqlAlchemyMeetingRepo
+        from vexa_meeting_api.bots.spawn.sql.meeting_repo import SqlAlchemyMeetingRepo
         from vexa_meeting_api.meeting.tables.models import Base, Meeting
 
         from sqlalchemy import text

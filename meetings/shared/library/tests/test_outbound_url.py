@@ -48,6 +48,20 @@ def test_every_request_is_dialled_at_the_checked_address():
     assert dialled == [("93.184.216.34", "hooks.example.com", "hooks.example.com")]
 
 
+def test_a_redirect_uses_the_new_hosts_tls_name_also_when_it_is_an_address():
+    seen = []
+
+    def answer(request):
+        seen.append((request.url.host, request.headers["host"], request.extensions.get("sni_hostname")))
+        return httpx.Response(302, headers={"location": "https://93.184.216.35/y"}) if len(seen) == 1 else httpx.Response(200)
+
+    transport = outbound_url.build_pinned_sync_transport(httpx.MockTransport(answer),
+                                                         resolver=lambda host: ["93.184.216.34"])
+    with httpx.Client(transport=transport, follow_redirects=True) as client:
+        assert str(client.get("https://hooks.example.com/x").url) == "https://93.184.216.35/y"
+    assert seen == [("93.184.216.34", "hooks.example.com", "hooks.example.com"), ("93.184.216.35", "93.184.216.35", None)]
+
+
 def test_a_redirect_to_an_internal_address_is_refused():
     names = {"hooks.example.com": ["93.184.216.34"], "inside.example.com": ["10.0.0.5"]}
     inner = httpx.MockTransport(lambda r: httpx.Response(302, headers={"location": "http://inside.example.com/"}))

@@ -37,7 +37,7 @@ export function checkEscalation(
 }
 
 /**
- * Trigger escalation: start VNC stack and notify meeting-api.
+ * Extend the admission window and notify the host. Only explicit debug sessions start a display server.
  * Idempotent — only fires once until `settleEscalationAtLobby` ends the request.
  */
 export async function triggerEscalation(botConfig: any, reason: string): Promise<void> {
@@ -45,7 +45,6 @@ export async function triggerEscalation(botConfig: any, reason: string): Promise
   escalationTriggered = true;
 
   log(`[Escalation] Triggered: ${reason}`);
-  await startVncStack();
   await callNeedsHumanHelpCallback(botConfig, reason);
 }
 

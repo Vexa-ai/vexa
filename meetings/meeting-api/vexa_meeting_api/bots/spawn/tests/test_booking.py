@@ -1,4 +1,4 @@
-"""Bookings (bot_spawn/booking.py): planned meetings booked ahead are warmed before they start, and an
+"""Bookings (`booking.py`): planned meetings booked ahead are warmed before they start, and an
 account whose bookings do not show up is not warmed. A booked bot is admitted like any other bot of its
 account: whatever cap the bot-context gives every bot.
 
@@ -12,7 +12,7 @@ import pytest
 
 from vexa_meeting_api.machinery.infra import metrics
 from vexa_meeting_api.bots.spawn import booking
-from vexa_meeting_api.bots.spawn import service as spawn_service
+from vexa_meeting_api.bots.spawn import bot_context
 from vexa_meeting_api.bots.spawn.auto_join.sweep import auto_join_tick
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 
@@ -49,7 +49,7 @@ def _limits(cap=1, mode="on", lead=600):
 def _ctx(monkeypatch, ctx):
     async def fake(user_id):
         return ctx
-    monkeypatch.setattr(spawn_service, "_fetch_bot_context", fake)
+    monkeypatch.setattr(bot_context, "fetch_bot_context", fake)
 
 
 def _seed(repo, mid, *, at, user_id=USER, status="scheduled", extra=None):

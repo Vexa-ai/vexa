@@ -11,6 +11,7 @@ from starlette.routing import Route
 from starlette.testclient import TestClient
 
 from vexa_shared import logs
+from vexa_shared.logs import trace
 
 CONTRACTS = Path(__file__).resolve().parents[2] / "contracts"
 SCHEMA = json.loads((CONTRACTS / "logevent.v1/logevent.schema.json").read_text())
@@ -55,7 +56,7 @@ def test_a_trace_id_is_made_when_there_is_none_and_nothing_stays_after_the_reque
     web = client(logs.make_trace_middleware())
     first, second = web.get("/ok").headers["x-trace-id"], web.get("/ok").headers["x-trace-id"]
     assert len(first) == 32 and first != second
-    assert (logs.get_trace_id(), logs.get_user_id(), logs.get_session()) == (None, None, None)
+    assert (logs.get_trace_id(), trace.get_user_id(), logs.get_session()) == (None, None, None)
 
 
 def test_a_line_when_a_request_arrives_and_one_when_it_is_answered(lines):

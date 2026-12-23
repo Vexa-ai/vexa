@@ -1,4 +1,4 @@
-"""The admission queue (bot_spawn/admission_queue.py): a start over the account's ceiling waits.
+"""The admission queue (`admission_queue.py`): a start over the account's ceiling waits.
 
 Off (``queue`` unset or ``off``, or ``mode`` not ``on``) is today's 429. On, POST /bots answers 202 with
 a ``queued`` meeting; the sweep admits each account's requests in order as seats free, takes the
@@ -16,11 +16,11 @@ from fastapi.testclient import TestClient
 from vexa_meeting_api.machinery.infra import metrics
 from vexa_meeting_api.bots.spawn import build_router, request_bot
 from vexa_meeting_api.bots.spawn import admission
-from vexa_meeting_api.bots.spawn import admission_queue
-from vexa_meeting_api.bots.spawn import service as spawn_service
+from vexa_meeting_api.bots.spawn import admission_queue, admission_recheck
+from vexa_meeting_api.bots.spawn import bot_context
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 from vexa_meeting_api.bots.spawn.ports import DuplicateMeeting, MaxBotsExceeded
-from vexa_meeting_api.bots.spawn.service import admit_queued_request
+from vexa_meeting_api.bots.spawn.request_bot import admit_queued_request
 from vexa_meeting_api.meeting.record.projection import project_response_data
 from vexa_meeting_api.events.webhooks.delivery import clean_meeting_data
 from doubles.places import MEETINGS
@@ -54,7 +54,7 @@ def _env(monkeypatch):
 def _context(monkeypatch, ctx):
     async def fetch(user_id):
         return ctx
-    monkeypatch.setattr(spawn_service, "_fetch_bot_context", fetch)
+    monkeypatch.setattr(bot_context, "fetch_bot_context", fetch)
 
 
 async def _spawn(repo, runtime, user, nid, *, cap=1, queue=True, key_id=KEY, **kw):
@@ -72,7 +72,7 @@ class _Keys:
     async def is_active(self, user_id, key_id):
         self.asked.append((user_id, key_id))
         if self.down:
-            raise admission_queue.KeysUnavailable("down")
+            raise admission_recheck.KeysUnavailable("down")
         return self.active
 
 
@@ -139,7 +139,7 @@ async def test_over_the_ceiling_is_queued_with_no_bot(monkeypatch):
     assert row["data"]["queued_request"]["passcode"] == "secret-pass"
     assert "service_authority" not in row["data"]
     # a queued request holds no seat
-    assert repo._count_seats(A) == 1
+    assert await repo.count_active_bots(user_id=A) == 1
 
 
 async def test_the_same_room_cannot_be_queued_twice(monkeypatch):
@@ -670,7 +670,6 @@ async def test_a_queued_start_refused_at_admit_for_another_reason_fails(monkeypa
 
 def test_the_queued_reason_is_the_one_the_contract_declares():
     import json
-    from pathlib import Path
     golden = (MEETINGS / "shared" / "contracts" / "service-authority.v1" / "golden"
               / "Decision.full.json")
     decision = json.loads(golden.read_text())

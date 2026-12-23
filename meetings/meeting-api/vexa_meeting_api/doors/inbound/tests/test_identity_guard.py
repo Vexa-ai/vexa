@@ -117,7 +117,7 @@ def test_the_boot_refuses_anything_but_the_gateways_public_key(monkeypatch, tmp_
     could sign identities, an old shared secret or a missing file verifies nothing, and a published
     test key verifies tokens anybody can sign."""
     import vexa_meeting_api.__main__ as entry
-    from vexa_meeting_api.machinery.infra.config_preflight import ConfigError
+    from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
 
     path = tmp_path / "key.pem"
     if material == "private":

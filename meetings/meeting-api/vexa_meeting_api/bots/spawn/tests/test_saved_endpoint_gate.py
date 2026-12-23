@@ -19,9 +19,10 @@ from fastapi.testclient import TestClient
 
 from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn import saved_stt_probe
-from vexa_meeting_api.bots.spawn import service as svc
+from vexa_meeting_api.bots.spawn import bot_context
+from vexa_meeting_api.bots.spawn.steps import transcription
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
-from vexa_meeting_api.events.webhooks import ssrf
+from vexa_shared import outbound_url
 
 HEADERS = {"x-user-id": "7"}
 TOKEN = "saved-stt-token-never-echo-9f1c"
@@ -62,7 +63,7 @@ def stub(monkeypatch):
     # the env backend is a live server too, so any probe traffic to it would be recorded
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", f"http://127.0.0.1:{env_srv.server_port}")
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "env-token")
-    real_blocked = ssrf.is_blocked_ip
+    real_blocked = outbound_url.is_blocked_ip
     monkeypatch.setattr("vexa_shared.outbound_url.check.is_blocked_ip",
                         lambda a: False if str(a).startswith("127.") else real_blocked(a))
     monkeypatch.setattr(saved_stt_probe, "_probe", saved_stt_probe.probe_endpoint)
@@ -74,10 +75,10 @@ def stub(monkeypatch):
     async def _ctx(user_id):
         return {"transcription": dict(state["saved"], provider="customer")}
 
-    monkeypatch.setattr(svc, "_fetch_bot_context", _ctx)
+    monkeypatch.setattr(bot_context, "fetch_bot_context", _ctx)
     events = []
-    real_log = svc.log_event
-    monkeypatch.setattr(svc, "log_event", lambda *a, **k: (events.append((a, k)), real_log(*a, **k))[1])
+    real_log = transcription.log_event
+    monkeypatch.setattr(transcription, "log_event", lambda *a, **k: (events.append((a, k)), real_log(*a, **k))[1])
     state["events"] = events
     yield state
     srv.shutdown()

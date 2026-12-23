@@ -12,16 +12,17 @@ from pathlib import Path
 
 def _repo_root() -> Path:
     # the repository root (the dir that holds meetings/gateway and meetings/meeting-api)
-    rel = Path("meetings") / "gateway" / "src"
+    rel = Path("meetings") / "gateway"
     for parent in Path(__file__).resolve().parents:
         if (parent / rel).is_dir():
             return parent
-    raise FileNotFoundError("repository root (with meetings/gateway/src) not found")
+    raise FileNotFoundError("repository root (with meetings/gateway) not found")
 
 
 _ROOT = _repo_root()
 _PATHS = [
-    _ROOT / "meetings" / "gateway" / "src",
+    _ROOT / "meetings" / "gateway",
+    _ROOT / "meetings" / "shared" / "library",
     _ROOT / "meetings" / "gateway" / "tests",   # FakeRedis / FakeAuthorizer
     _ROOT / "meetings" / "meeting-api",
     _ROOT / "meetings" / "shared" / "library",

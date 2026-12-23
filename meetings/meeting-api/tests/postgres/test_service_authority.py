@@ -27,7 +27,7 @@ def test_debt_minutes_survive_the_meeting_and_are_settled_once(ended, answer, st
         from sqlalchemy import text
         from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-        from vexa_meeting_api.bots.spawn.adapters import SqlAlchemyMeetingRepo
+        from vexa_meeting_api.bots.spawn.sql.meeting_repo import SqlAlchemyMeetingRepo
         from vexa_meeting_api.meeting.tables.models import Base, Meeting
 
         engine = create_async_engine(URL)

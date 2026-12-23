@@ -36,7 +36,7 @@ _ADMITTED = frozenset({"active", "stopping", "completed"})
 #: The per-room routing switch. It decides only a FIRST bot's
 #: default account: OFF (the default) a default Meet bot joins anonymously (no company account); ON
 #: the room decides. What follows a guest that fails before the lobby is no longer this switch's:
-#: it is the policy ``guest_prelobby_failure`` (lifecycle/meet_respawn.py), whose rollback
+#: it is the policy ``guest_prelobby_failure`` (lifecycle/meet_respawn/decision.py), whose rollback
 #: is the organisation setting ``meet_join.guest_prelobby_failure`` = ``guest_retry`` (the old anonymous
 #: respawns) or ``fail`` — a policy entry, changeable in the product, never a second switch.
 ROUTING_ENV = "VEXA_MEET_ROOM_ROUTING"

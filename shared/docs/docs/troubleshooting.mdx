@@ -193,11 +193,13 @@ usual cause is a slow transcription backend: a remote STT can take 15–30 s to 
 of audio.
 
 - Read the bot's `[COVERAGE]` line (written every minute and when the bot leaves):
-  `captured=…s submitted=…s transcribed=…s (…% of captured) no_speech=…s short=…s dropped=…s`.
+  `captured=…s submitted=…s transcribed=…s (…% of captured) no_speech=…s short=…s dropped=…s loudest=… loudest_skipped=…`.
   `transcribed` close to `captured` means nothing was lost. `no_speech` is silence or audio the STT
   returned nothing for. `short` is whole turns under a second that were not sent (see
   `BOT_SPEAKER_MIN_FINAL_AUDIO_SEC`). Any `dropped` seconds also appear as an `[AUDIO-DROPPED]` line
-  naming the reason.
+  naming the reason. `loudest` is the level (RMS, 0 to 1) of the loudest frame captured, and
+  `loudest_skipped` that of the loudest window not sent because it held no speech: a level well above
+  silence there is worth a look.
 - `[TranscriptionClient] timeout (attempt n/4)` lines mean requests are outliving
   `BOT_STT_TIMEOUT_SEC` (default 90 s). Raise it, or move to a faster backend. Requests that answer
   within it are waited for, however long they take.
@@ -261,8 +263,8 @@ to every spawned bot.
   refused with a warning, and the default stays in force. Gates: `gate:config-contract` and the bot
   `config` test.
 - **Data ownership.** Audio never leaves the bot except in the STT request it was already sent in.
-  Nothing new is stored or transmitted. The coverage line carries durations only, never text or
-  audio.
+  Nothing new is stored or transmitted. The coverage line carries durations and two loudness
+  levels, never text or audio.
 - **Security model.** Unchanged. A customer-owned STT endpoint still goes through the outbound URL
   guard on every request, retries included (`url-guard` tests). The bot's STT token is read from
   the invocation and is never logged.
@@ -316,7 +318,7 @@ is down or overloaded: check that its container or pod is running and ready, and
 #### How it works
 
 1. For each credential, the gateway's admin-api adapter (`AdminApiAuthorizer.resolve`,
-   `meetings/gateway/src/gateway/adapters.py`) POSTs it to admin-api `/internal/validate`
+   `meetings/gateway/vexa_gateway/adapters.py`) POSTs it to admin-api `/internal/validate`
    with a 5-second budget per attempt.
 2. A `200` with a readable body admits the key. A `4xx` means the key is invalid, and the gateway
    answers `401`.

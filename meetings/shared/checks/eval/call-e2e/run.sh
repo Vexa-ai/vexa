@@ -53,11 +53,11 @@ room:
   auto_create: false" docker run -d --name "$LNAME" --network host -e LIVEKIT_KEYS -e LIVEKIT_CONFIG "$LK_IMAGE" >/dev/null
 
 "$UV" run --project "$ROOT/meetings/gateway" python \
-  "$ROOT/meetings/gateway/src/gateway/identity_token.py" keygen "$WORK/sign.pem" "$WORK/pub.pem"
+  "$ROOT/meetings/gateway/vexa_gateway/admission/identity_token.py" keygen "$WORK/sign.pem" "$WORK/pub.pem"
 setsid bash -c 'cd "$1" && PYTHONPATH=.:../shared/library exec "$2" run --group production python "${@:3}"' _ \
   "$ROOT/meetings/meeting-api" "$UV" "$HERE/meeting_api_stack.py" --port $MA_PORT --verify-key "$WORK/pub.pem" \
   --bot-dir "$ROOT/meetings/bot" --log-dir "$WORK/bot-logs" >"$WORK/meeting-api.log" 2>&1 & pids+=($!)
-setsid bash -c 'cd "$1" && PYTHONPATH=src exec "$2" run --group production python "${@:3}"' _ \
+setsid bash -c 'cd "$1" && PYTHONPATH=.:../shared/library exec "$2" run --group production python "${@:3}"' _ \
   "$ROOT/meetings/gateway" "$UV" "$HERE/gateway_stack.py" --port $GW_PORT --meeting-api "http://127.0.0.1:$MA_PORT" --signing-key "$WORK/sign.pem" \
   >"$WORK/gateway.log" 2>&1 & pids+=($!)
 up=""

@@ -82,7 +82,7 @@ def _run(body, more=None):
         from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
         from vexa_meeting_api.app import create_app
-        from vexa_meeting_api.bots.spawn.adapters import SqlAlchemyMeetingRepo
+        from vexa_meeting_api.bots.spawn.sql.meeting_repo import SqlAlchemyMeetingRepo
         from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient
         from vexa_meeting_api.outputs.transcripts.adapters import SqlAlchemyTranscriptStore
         from vexa_meeting_api.bots.lifecycle.stop.router import InMemoryCommandPublisher
@@ -267,9 +267,9 @@ def test_the_calendar_starts_by_the_same_count():
 def test_a_start_that_waits_too_long_for_the_account_answers_503(monkeypatch, continued):
     from sqlalchemy import text
 
-    from vexa_meeting_api.bots.spawn import adapters
+    from vexa_meeting_api.bots.spawn.sql import seats
 
-    monkeypatch.setattr(adapters, "_ACCOUNT_LOCK_WAIT", "200ms")
+    monkeypatch.setattr(seats, "ACCOUNT_LOCK_WAIT", "200ms")
 
     async def body(c):
         await c.row("aaa-aaaa-aaa", status="completed")

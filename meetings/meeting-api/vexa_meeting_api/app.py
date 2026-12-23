@@ -389,7 +389,7 @@ def create_app(
     # so bot_spawn can clear tc:meeting:{new_row_id} on a FRESH insert — a reused row id (e.g. after a DB
     # id-sequence reset without a redis flush) would otherwise carry a prior generation's stale
     # session_end and the terminal would show "Meeting ended" before the first word. continue_meeting is
-    # untouched (it keeps the reused row's stream). See bot_spawn.service.request_bot.
+    # untouched (it keeps the reused row's stream). See bots/spawn/request_bot.py.
     #
     # No `fetch_bot_context` here: `request_bot` resolves this person's default bot name out of the
     # spawn context it already fetches for the transcription backend and the capture-signal
@@ -428,11 +428,11 @@ def create_app(
     # --- the languages a caller's bots can transcribe: GET /transcription/languages
     #     (transcription-language.v1 LanguageCatalog) ---
     #     The caller's backend is read through the same bot-context hop a spawn makes.
-    from vexa_meeting_api.bots.spawn import service as _spawn_service
+    from vexa_meeting_api.bots.spawn import bot_context as _bot_context
     from vexa_meeting_api.bots.spawn.language_catalog import HealthProbe, build_language_catalog_router
 
     app.include_router(build_language_catalog_router(
-        lambda user_id: _spawn_service._fetch_bot_context(user_id), language_probe or HealthProbe()))
+        lambda user_id: _bot_context.fetch_bot_context(user_id), language_probe or HealthProbe()))
 
     # --- chat-send: POST /bots/{platform}/{native_meeting_id}/chat → acts.v1 `chat_send` on the same
     #     command bus (lifecycle/chat_router.py) ---
@@ -549,7 +549,7 @@ def create_app(
     from vexa_meeting_api.outputs.upload import build_router as _build_upload_router
 
     async def _stt_backend(user_id: int) -> tuple:
-        return transcription_backend(await _spawn_service._fetch_bot_context(user_id))
+        return transcription_backend(await _bot_context.fetch_bot_context(user_id))
 
     _authority_configured = bool(getattr(service_authority, "configured", False))
 
@@ -571,6 +571,7 @@ def create_app(
         _transcribe.every_master_resolver(recording_repo, storage), _transcribe.PreviousTranscripts(storage),
         authority_configured=_authority_configured))
 
+    route_scopes.require_every_route_listed(app)
     return app
 
 

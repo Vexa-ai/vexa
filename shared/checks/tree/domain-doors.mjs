@@ -269,7 +269,7 @@ export const CONTRACTS = {
   meetings: { form: "config.v1", path: "meetings/meeting-api/vexa_meeting_api/machinery/infra/config.v1.json" },
   agent: { form: "config.v1", path: "core/agent/control_plane/config.v1.json" },
   flows: { form: "flows-table", path: "core/flows/src/flows_config.py" },
-  gateway: { form: "config.v1", path: "meetings/gateway/src/gateway/config.v1.json" },
+  gateway: { form: "config.v1", path: "meetings/gateway/vexa_gateway/config.v1.json" },
   mcp: { form: "config.v1", path: "meetings/clients/mcp/src/vexa_mcp/config.v1.json" },
 };
 

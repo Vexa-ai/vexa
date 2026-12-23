@@ -107,8 +107,9 @@ def test_delivery_history_is_owner_scoped(goldens, receiver):
 
     assert client.get("/webhooks/deliveries", headers={"X-User-Id": "1"}).json()["deliveries"]
     assert client.get("/webhooks/deliveries", headers={"X-User-Id": "2"}).json()["deliveries"] == []
-    # No X-User-Id at all → empty (never leak another user's history to an unidentified caller).
-    assert client.get("/webhooks/deliveries").json()["deliveries"] == []
+    # No X-User-Id at all → refused (never leak another user's history to an unidentified caller).
+    nobody = client.get("/webhooks/deliveries")
+    assert nobody.status_code == 401 and "deliveries" not in nobody.json()
 
 
 # ── the ledger port itself (P14 guard is belt-and-braces, not only the caller's discipline) ──────
