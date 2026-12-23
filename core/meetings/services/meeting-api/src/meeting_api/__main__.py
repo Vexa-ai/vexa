@@ -396,8 +396,6 @@ def build_production_app():
 
     bot_accounts = build_bot_accounts_from_env(runtime_client, redis_client, authority=service_authority)
 
-    from .transcribe import HttpSttTranscriber
-
     app = create_app(
         bot_accounts=bot_accounts,
         transcript_store=transcript_store,
@@ -407,8 +405,6 @@ def build_production_app():
         service_authority=service_authority,
         recording_repo=recording_repo,
         storage=storage,
-        # deferred transcribe (#525): the deployment's configured STT backend + #522 model
-        stt=HttpSttTranscriber.from_env(),
         token_secret=token_secret,
         # The user-stop (DELETE /bots), config (PUT …/config) and chat-send (POST …/chat) routes
         # publish acts.v1 commands on redis pub/sub. redis.asyncio's client satisfies the

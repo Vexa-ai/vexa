@@ -13,7 +13,9 @@ import httpx
 import pytest
 
 from meeting_api.collector.fakes import InMemoryTranscriptStore
-from meeting_api.transcribe import HttpSttTranscriber, TranscribeFault, transcribe_meeting
+from meeting_api.transcribe import (
+    HttpSttTranscriber, TranscribeFault, transcribe_meeting, transcriber_for,
+)
 
 # --- fixtures, verbatim from the #355 report --------------------------------------------
 
@@ -345,7 +347,7 @@ async def test_second_transcription_is_refused_as_conflict():
 
 # --- the sealed route itself: fault kinds mapped to HTTP statuses -----------------------
 
-def test_router_maps_faults_to_http_statuses():
+def test_router_maps_faults_to_http_statuses(monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
@@ -353,13 +355,24 @@ def test_router_maps_faults_to_http_statuses():
     from meeting_api.transcribe.fakes import FakeSttTranscriber
 
     store, mid = seeded_store()
+    async def stt_for(user_id):
+        return FakeSttTranscriber(result=VERBOSE_JSON_LANGUAGE_ENGLISH)
+
+    monkeypatch.setenv("VEXA_FEATURES", "recording_transcribe")
     app = FastAPI()
-    app.include_router(build_router(
-        store, FakeSttTranscriber(result=VERBOSE_JSON_LANGUAGE_ENGLISH), resolve_master,
-    ))
+    app.include_router(build_router(store, stt_for, resolve_master))
     client = TestClient(app)
 
     assert client.post(f"/meetings/{mid}/transcribe").status_code == 401  # no identity
+
+    monkeypatch.setenv("VEXA_FEATURES", "")
+    off = client.post(f"/meetings/{mid}/transcribe", headers={"x-user-id": "7"})
+    assert off.status_code == 403  # the release default
+    assert off.json()["detail"]["feature"] == "recording_transcribe"
+    monkeypatch.setenv("VEXA_FEATURES", "recording_transcribe")
+
+    bad = client.post(f"/meetings/{mid}/transcribe", headers={"x-user-id": "7"}, json={"language": 5})
+    assert bad.status_code == 422
 
     ok = client.post(f"/meetings/{mid}/transcribe", headers={"x-user-id": "7"})
     assert ok.status_code == 200
@@ -374,14 +387,81 @@ def test_router_maps_faults_to_http_statuses():
     assert missing.json()["detail"]["reason"] == "not_found"
 
 
-# --- #522 semantics: the model id comes from the deployment, default whisper-1 ----------
+# --- the backend: the caller's own bot settings decide, and only a deployment's is called -----
 
-async def test_from_env_model_resolution(monkeypatch):
-    monkeypatch.setenv("TRANSCRIPTION_MODEL", "whisper-large-v3-turbo")
-    stt = HttpSttTranscriber.from_env()
-    assert stt.model == "whisper-large-v3-turbo"
-    assert stt.base_url == "http://stt.test/transcribe"  # conftest's autouse STT env
-    assert stt.token == "test-stt-token"
+def test_the_backend_is_the_one_the_callers_bots_use():
+    stt = transcriber_for("http://stt.test/v1", "tok", "whisper-large-v3-turbo", True)
+    assert (stt.base_url, stt.token, stt.model) == ("http://stt.test/v1", "tok", "whisper-large-v3-turbo")
+    assert transcriber_for("http://stt.test", None, None, True).model == "whisper-1"
 
-    monkeypatch.delenv("TRANSCRIPTION_MODEL")
-    assert HttpSttTranscriber.from_env().model == "whisper-1"
+
+def test_a_persons_own_endpoint_is_never_sent_the_recording():
+    with pytest.raises(TranscribeFault) as ei:
+        transcriber_for("https://stt.person.example", "their-token", None, False)
+    assert ei.value.kind == "own_backend"
+
+
+async def test_no_backend_is_a_typed_refusal():
+    store, mid = seeded_store()
+    with pytest.raises(TranscribeFault) as ei:
+        await run(store, mid, transcriber_for(None, None, None, True))
+    assert ei.value.kind == "stt_unconfigured"
+
+
+async def test_a_refused_credential_is_not_quoted_back():
+    def handler(request):
+        return httpx.Response(401, json={"error": {"message": "Incorrect API key provided: sk-ab**yz"}})
+
+    store, mid = seeded_store()
+    with pytest.raises(TranscribeFault) as ei:
+        await run(store, mid, make_stt(handler))
+    assert ei.value.kind == "provider_rejected" and ei.value.status == 401
+    assert "sk-ab" not in str(ei.value)
+
+
+async def test_a_webm_master_is_named_as_one():
+    seen = []
+
+    def handler(request):
+        seen.append(request.read())
+        return httpx.Response(200, json=VERBOSE_JSON_LANGUAGE_ENGLISH)
+
+    async def webm(meeting_id):
+        return b"\x1a\x45\xdf\xa3" + b"\0" * 32
+
+    store, mid = seeded_store()
+    await run(store, mid, make_stt(handler), resolver=webm)
+    assert b'filename="master.webm"' in seen[0] and b"audio/webm" in seen[0]
+
+
+async def test_captured_chat_is_not_a_transcript():
+    store, mid = seeded_store(segments=[
+        {"segment_id": "chat:1", "start": 1.0, "end": 1.0, "text": "link?", "source": "chat"},
+    ])
+    result = await run(store, mid, make_stt(lambda r: httpx.Response(200, json=VERBOSE_JSON_LANGUAGE_ENGLISH)))
+    assert result["segments_stored"] == 2
+
+
+async def test_a_meeting_deleted_while_it_is_transcribed_gets_nothing_written():
+    store, mid = seeded_store()
+
+    class DeletedMeanwhile:
+        async def transcribe(self, audio, *, language=None):
+            store._meetings[mid]["data"]["artifact_deletion"] = {"at": "now"}
+            return VERBOSE_JSON_LANGUAGE_ENGLISH
+
+    written = []
+    store.upsert_segments = lambda *a: written.append(a)
+    with pytest.raises(TranscribeFault) as ei:
+        await run(store, mid, DeletedMeanwhile())
+    assert ei.value.kind == "not_found" and not written
+
+
+async def test_a_process_takes_a_bounded_number_of_recordings(monkeypatch):
+    from meeting_api.transcribe import service
+
+    monkeypatch.setattr(service, "_IN_FLIGHT", {-1, -2})
+    store, mid = seeded_store()
+    with pytest.raises(TranscribeFault) as ei:
+        await run(store, mid, make_stt(lambda r: httpx.Response(500)))
+    assert ei.value.kind == "busy"

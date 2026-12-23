@@ -10,8 +10,12 @@ from typing import Optional
 
 from fastapi import APIRouter, Body, Header, HTTPException
 
+from ..bot_accounts import feature
 from ..obs import log_event
 from .service import TranscribeFault, transcribe_meeting
+
+FEATURE = "recording_transcribe"
+SUMMARY = "transcribing a recorded meeting after it ended"
 
 _FAULT_STATUS = {
     "not_found": 404,
@@ -19,6 +23,8 @@ _FAULT_STATUS = {
     "no_recording": 404,          # prepared: a reasoned 404, never a 500
     "already_transcribed": 409,   # Q2 ruling: refuse a second run, typed
     "already_running": 409,       # concurrent duplicate, the first run is still transcribing
+    "own_backend": 409,           # the caller's bots use their own endpoint, not this deployment's
+    "busy": 429,                  # this process is transcribing its limit of recordings
     "no_segments": 502,
     "provider_rejected": 502,
     "unavailable": 503,
@@ -35,7 +41,8 @@ def _resolve_user_id(x_user_id: Optional[str]) -> int:
         raise HTTPException(status_code=401, detail="Invalid user identity")
 
 
-def build_router(store, stt, resolve_master) -> APIRouter:
+def build_router(store, stt_for, resolve_master, *, authority_configured: bool = False) -> APIRouter:
+    """``stt_for(user_id)`` answers the ``SttTranscriber`` that caller's recordings go to."""
     router = APIRouter()
 
     @router.post("/meetings/{meeting_id}/transcribe")
@@ -47,10 +54,16 @@ def build_router(store, stt, resolve_master) -> APIRouter:
         """api/meetings.mdx: transcribe a completed meeting recording. Optional body
         ``{"language": "en"}`` forwards a language hint to the STT backend."""
         user_id = _resolve_user_id(x_user_id)
+        if not feature.switched_on(FEATURE):
+            raise HTTPException(status_code=403, detail=feature.refusal(FEATURE, SUMMARY))
+        if authority_configured:
+            raise HTTPException(status_code=403, detail="this deployment's service authority admits bots only")
         language = (body or {}).get("language")
+        if language is not None and (not isinstance(language, str) or len(language) > 16):
+            raise HTTPException(status_code=422, detail="'language' is not a language code")
         try:
             result = await transcribe_meeting(
-                store=store, stt=stt, resolve_master=resolve_master,
+                store=store, stt=await stt_for(user_id), resolve_master=resolve_master,
                 user_id=user_id, meeting_id=meeting_id, language=language,
             )
         except TranscribeFault as fault:
@@ -64,6 +77,7 @@ def build_router(store, stt, resolve_master) -> APIRouter:
                 detail["provider_code"] = fault.provider_code
             raise HTTPException(
                 status_code=_FAULT_STATUS.get(fault.kind, 502), detail=detail,
+                headers={"Retry-After": "60"} if fault.kind == "busy" else None,
             )
         log_event(
             "deferred_transcribed", audience="user", span="transcribe",

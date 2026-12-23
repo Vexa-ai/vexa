@@ -739,7 +739,7 @@ def create_app(
                         headers=headers,
                         params=dict(request.query_params) or None,
                         content=content,
-                        timeout=timeout,
+                        **({} if timeout is None else {"timeout": timeout}),
                     )
                     break
                 except httpx.ConnectError:
@@ -833,11 +833,11 @@ def create_app(
             target = target[:-len(routes_manifest.CATCH_ALL)] + tail
         return _meeting(target), None
 
-    async def _forward_meeting(request: Request) -> Response:
+    async def _forward_meeting(request: Request, *, timeout: Optional[float] = None) -> Response:
         url, error = _meeting_target(request)
         if error is not None:
             return error
-        return await _forward(request.method, url, request)
+        return await _forward(request.method, url, request, timeout=timeout)
 
     # A MEETING BUNDLE IS ONE FILE OF UP TO HUNDREDS OF MB, and it is the only meetings traffic that
     # is. Its three rows ride a streamed forward instead of the buffered one: the request body is
@@ -1079,14 +1079,12 @@ def create_app(
         return await _forward_meeting(request)
 
     # Deferred transcription from the recording (#525): the sealed api.v1 route, forwarded to
-    # meeting-api's transcribe module (serve-fork ruling: what api.v1 seals, the stack serves).
+    # meeting-api's transcribe module.
     # Synchronous by design (the client waits for its transcript), so the forward outlives the
     # default 30s hop: master upload + STT + the deferred tier's bounded 503 backoff.
     @app.post("/meetings/{meeting_id}/transcribe")
     async def transcribe_meeting(meeting_id: int, request: Request):
-        return await _forward(
-            "POST", _meeting(f"/meetings/{meeting_id}/transcribe"), request, timeout=660.0,
-        )
+        return await _forward_meeting(request, timeout=660.0)
 
     @app.delete("/meetings/{meeting_id}", status_code=204)
     async def delete_planned_meeting(meeting_id: int, request: Request):

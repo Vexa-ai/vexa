@@ -9,7 +9,6 @@ the service flow consumes.
 from __future__ import annotations
 
 import asyncio
-import os
 from typing import Optional
 
 import httpx
@@ -18,6 +17,9 @@ from ..config_preflight import probe_url
 from .service import TranscribeFault
 
 _ENDPOINT_PATH = "/v1/audio/transcriptions"
+#: The whole call, waits for a busy backend included: under the gateway's own deadline for this route
+#: (660 s), so a caller reads a typed refusal and not the edge's timeout.
+TOTAL_SEC = 630
 
 
 def _provider_fault(resp: httpx.Response) -> TranscribeFault:
@@ -29,6 +31,12 @@ def _provider_fault(resp: httpx.Response) -> TranscribeFault:
     "Transcription service error: 404" (#355 defect 1).
     """
     code: Optional[str] = None
+    if resp.status_code in (401, 403):
+        # The deployment's credential, not the caller's: a provider may quote part of it back.
+        return TranscribeFault(
+            "provider_rejected", "the transcription backend refused this deployment's credentials",
+            status=resp.status_code,
+        )
     try:
         body = resp.json()
         err = body.get("error")
@@ -68,20 +76,10 @@ class HttpSttTranscriber:
         self._transport = transport
         self._max_busy_retries = max_busy_retries
 
-    @classmethod
-    def from_env(cls) -> "HttpSttTranscriber":
-        """The deployment's configured backend: #522's TRANSCRIPTION_MODEL (default
-        whisper-1) against TRANSCRIPTION_SERVICE_URL/TOKEN."""
-        return cls(
-            os.getenv("TRANSCRIPTION_SERVICE_URL") or None,
-            token=os.getenv("TRANSCRIPTION_SERVICE_TOKEN") or None,
-            model=os.getenv("TRANSCRIPTION_MODEL") or "whisper-1",
-        )
-
     async def transcribe(self, audio: bytes, *, language: Optional[str] = None) -> dict:
         if not self.base_url:
             raise TranscribeFault(
-                "stt_unconfigured", "TRANSCRIPTION_SERVICE_URL is not set on this deployment",
+                "stt_unconfigured", "no transcription backend is configured on this deployment",
             )
         data = {
             "model": self.model,
@@ -89,9 +87,10 @@ class HttpSttTranscriber:
         }
         if language:
             data["language"] = language
-        # ponytail: filename hint is master.wav regardless of container; thread the real
-        # fmt through the resolver if a provider ever starts sniffing extensions.
-        files = {"file": ("master.wav", audio, "audio/wav")}
+        # Some providers read the container off the file name, and a master is WAV or WebM.
+        webm = audio.startswith(b"\x1a\x45\xdf\xa3")
+        files = {"file": ("master.webm", audio, "audio/webm") if webm
+                 else ("master.wav", audio, "audio/wav")}
         # The tier travels as the X-Transcription-Tier HEADER (the bundled service's alias),
         # never a form field: a strict remote OpenAI-compatible provider 400s unknown
         # multipart fields, and remote providers ignore unknown headers safely.
@@ -101,7 +100,7 @@ class HttpSttTranscriber:
 
         endpoint = probe_url(self.base_url, _ENDPOINT_PATH)
         try:
-            async with httpx.AsyncClient(
+            async with asyncio.timeout(TOTAL_SEC), httpx.AsyncClient(
                 transport=self._transport, timeout=httpx.Timeout(600.0, connect=10.0),
             ) as client:
                 for attempt in range(self._max_busy_retries + 1):
@@ -109,14 +108,18 @@ class HttpSttTranscriber:
                     if resp.status_code != 503 or attempt == self._max_busy_retries:
                         break
                     try:
-                        # Sleep cap bounds the worst-case wait so the whole call stays inside
-                        # the gateway's per-route forward timeout.
                         retry_after = min(float(resp.headers.get("Retry-After", "1")), 15.0)
                     except ValueError:
                         retry_after = 1.0
                     await asyncio.sleep(retry_after)
+        except TimeoutError:
+            raise TranscribeFault(
+                "unavailable", f"the recording was not transcribed within {TOTAL_SEC}s",
+            ) from None
         except httpx.HTTPError as e:
-            raise TranscribeFault("unavailable", f"transcription backend unreachable: {e}")
+            raise TranscribeFault(
+                "unavailable", f"transcription backend unreachable: {type(e).__name__}",
+            ) from None
 
         if resp.status_code == 503:
             raise TranscribeFault(
@@ -131,6 +134,18 @@ class HttpSttTranscriber:
                 "provider_rejected", "transcription backend returned a non-JSON body",
                 status=resp.status_code,
             )
+
+
+def transcriber_for(url: Optional[str], token: Optional[str], model: Optional[str],
+                    owned: bool) -> HttpSttTranscriber:
+    """The transcriber over the backend a caller's bots would use. A person's own endpoint is not
+    called from here: only a backend this deployment operates."""
+    if url and not owned:
+        raise TranscribeFault(
+            "own_backend", "recordings are transcribed only by this deployment's backend, and your "
+                           "bots use your own",
+        )
+    return HttpSttTranscriber(url, token=token, model=model or "whisper-1")
 
 
 def master_audio_resolver(repo, storage):
@@ -153,8 +168,8 @@ def master_audio_resolver(repo, storage):
                     return await storage.get(key)
             except Exception as e:  # noqa: BLE001, a storage fault must be typed, not a 500
                 raise TranscribeFault(
-                    "unavailable", f"recording storage read failed: {e}",
-                )
+                    "unavailable", f"recording storage read failed: {type(e).__name__}",
+                ) from e
         return None
 
     return resolve

@@ -310,16 +310,24 @@ curl -X POST "$API_BASE/meetings/42/transcribe" \
 The transcript is then readable at `GET /transcripts/by-id/{meeting_id}` as usual. Refusals are
 typed (`{"detail": {"reason": …, "message": …}}`):
 
-- `409 already_transcribed`: the meeting already has transcript rows; a second run is refused.
+- `403 feature_disabled`: `recording_transcribe` is off in
+  [`VEXA_FEATURES`](/configuration#feature-switches). It is off by default. `403` also where a service
+  authority admits this deployment's bots.
+- `409 already_transcribed`: the meeting already has transcript rows; a second run is refused. Chat
+  lines the bot captured do not count.
+- `409 not_completed` / `already_running`: the meeting has not ended, or a run of it is in progress.
+- `409 own_backend`: your bots use your own transcription endpoint; recordings go only to this
+  deployment's.
+- `429 busy`: the server is already transcribing two recordings.
 - `404 no_recording`: no finalized master recording (recording disabled, or nothing captured).
 - `502 provider_rejected` / `no_segments`: the STT backend rejected the request or did not honor
   `verbose_json`; the body carries the provider's own code and message (e.g. Groq
   `model_not_found`), never a silent empty transcript.
-- `503 unavailable` / `stt_unconfigured`: backend busy past retries, or
-  `TRANSCRIPTION_SERVICE_URL` unset on the deployment.
+- `503 unavailable` / `stt_unconfigured`: the backend was busy or did not finish within 10.5
+  minutes, or no transcription backend is configured.
 
 The request runs on the STT service's **deferred tier** (capacity-reserved so live meetings keep
-priority) and the detected language is stored as an ISO-639-1 code on every segment.
+priority). A recording is one mixed track, so no segment has a speaker. The detected language is stored as an ISO-639-1 code on every segment.
 
 ## Auto-join
 

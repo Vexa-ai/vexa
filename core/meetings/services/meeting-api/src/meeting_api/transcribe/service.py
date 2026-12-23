@@ -20,8 +20,8 @@ class TranscribeFault(Exception):
 
     ``kind`` is the machine-readable reason the router maps to an HTTP status:
     ``not_found`` · ``not_completed`` · ``no_recording`` · ``already_transcribed`` ·
-    ``already_running`` · ``no_segments`` · ``provider_rejected`` · ``unavailable`` ·
-    ``stt_unconfigured``.
+    ``already_running`` · ``busy`` · ``own_backend`` · ``no_segments`` · ``provider_rejected`` ·
+    ``unavailable`` · ``stt_unconfigured``.
     ``provider_code``/``status`` carry the upstream provider's error verbatim so an
     operator sees WHY (0.10 collapsed a Groq model_not_found 404 into a generic 502).
     """
@@ -80,9 +80,10 @@ def _rows(segments: list, language: Optional[str]) -> list[dict]:
     return rows
 
 
-# ponytail: per-process in-flight guard, a second meeting-api replica can double-run;
-# move to a redis lock when meeting-api scales past one replica (docs already caveat that).
+# Per process: two replicas asked for one meeting at the same moment can both run it.
 _IN_FLIGHT: set[int] = set()
+#: A run holds a whole recording in memory, so a process takes this many at once.
+MAX_IN_FLIGHT = 2
 
 # Statuses whose recording is final. Anything earlier (active/awaiting/...) would transcribe
 # a PARTIAL master (finalize-on-read is deliberately re-assemblable mid-recording, #768) and
@@ -122,11 +123,12 @@ async def transcribe_meeting(
     doc = await store.get_transcript_by_id(user_id, meeting_id)
     if doc is None:
         raise TranscribeFault("not_found", f"meeting {meeting_id} not found for this user")
-    if doc.get("segments"):
-        # Q2 ruling (2026-07-21): a meeting with transcript rows is refused, typed.
+    spoken = [s for s in doc.get("segments") or [] if s.get("source") != "chat"]
+    if spoken:
+        # A meeting with transcript rows is refused, typed. Its captured chat lines are not speech.
         raise TranscribeFault(
             "already_transcribed",
-            f"meeting {meeting_id} already has {len(doc['segments'])} transcript segments",
+            f"meeting {meeting_id} already has {len(spoken)} transcript segments",
         )
 
     if meeting_id in _IN_FLIGHT:
@@ -134,6 +136,10 @@ async def transcribe_meeting(
         # second run would double-spend the provider. Refuse it while the first is running.
         raise TranscribeFault(
             "already_running", f"a transcription of meeting {meeting_id} is already in progress",
+        )
+    if len(_IN_FLIGHT) >= MAX_IN_FLIGHT:
+        raise TranscribeFault(
+            "busy", f"this server is transcribing {MAX_IN_FLIGHT} recordings already",
         )
     _IN_FLIGHT.add(meeting_id)
     try:
@@ -172,5 +178,8 @@ async def _transcribe_locked(
 
     lang = normalize_language(result.get("language") or language)
     segments = _rows(result["segments"], lang)
+    if await store.transcript_erased(meeting_id):
+        # Deleted while the backend was working: nothing is written back.
+        raise TranscribeFault("not_found", f"meeting {meeting_id} was deleted")
     await store.upsert_segments(meeting_id, segments)
     return {"meeting_id": meeting_id, "segments_stored": len(segments), "language": lang}

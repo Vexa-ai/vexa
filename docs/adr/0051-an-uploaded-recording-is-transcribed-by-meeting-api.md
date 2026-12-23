@@ -6,8 +6,8 @@
 
 Until now a transcript reached Vexa two ways: a bot transcribed its meeting live, or a person
 imported words someone else had already written (`POST /meetings/{id}/transcript-import`,
-`POST /meetings/import`). `KNOWN_GAPS.json` recorded why nothing transcribes after the fact:
-transcription was a live-pipeline concern.
+`POST /meetings/import`). Nothing transcribed after the fact: transcription was a live-pipeline
+concern.
 
 A recording made where no bot could be (a phone call, a meeting in a room) is audio with no
 transcript. The bot's voice-note lane (#1783) also takes audio without a meeting, but its speaker
@@ -38,4 +38,5 @@ not, because a file is transcribed once, not drafted.
   the `upload-deadline` sweep end it `failed` (`upload: interrupted`) rather than leaving it waiting.
 - Uploads fire no webhook and no post-meeting flow: those hang off the bot lifecycle, which an
   upload does not run.
-- Re-transcribing a meeting a bot recorded is still not offered (`KNOWN_GAPS.json`).
+- A meeting a bot recorded but nothing transcribed is a separate route,
+  `POST /meetings/{meeting_id}/transcribe` (module `meeting_api/transcribe`), under the same refusals.

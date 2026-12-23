@@ -8,16 +8,20 @@ looped, bounded). The language is stored as a code of the sealed transcription-l
 a segment that cannot be placed in time is left out; every refusal is a typed `TranscribeFault` the
 router maps to an HTTP status: never a silent `[]`.
 
+Off unless `VEXA_FEATURES` switches on `recording_transcribe`. The audio goes only to a backend this
+deployment operates, with the credential the caller's bots would use; a caller whose bots use their own
+endpoint is refused (`own_backend`), and so is every caller where a service authority admits bots.
+
 ## Front door
-- `build_router(store, stt, resolve_master)`: the mountable route (the unified app mounts it).
+- `build_router(store, stt_for, resolve_master)`: the mountable route (the unified app mounts it).
 - `transcribe_meeting(...)`: the flow core (callable directly in tests): owner-only,
   terminal-status gate, Q2 conflict on a second run, per-process in-flight guard.
 - `TranscribeFault`: the typed refusal (`kind` + optional provider status/code).
 - `normalize_language`: provider language value → catalog code (or None).
-- `adapters.HttpSttTranscriber`: the STT client (`from_env()`: `TRANSCRIPTION_SERVICE_URL` /
-  `TRANSCRIPTION_SERVICE_TOKEN` / #522's `TRANSCRIPTION_MODEL`, default `whisper-1`).
+- `adapters.HttpSttTranscriber`: the STT client; `transcriber_for(url, token, model, owned)` makes
+  one from the caller's bot settings.
 - `adapters.master_audio_resolver(repo, storage)`: recordings seam → `MasterResolver` port.
-- `fakes.FakeSttTranscriber`: offline driver (app factory / conformance).
+- `fakes.FakeSttTranscriber`: offline driver for tests.
 
 ## Tests
 `tests/test_transcribe_deferred.py`: real backends' answers and what must come of each.

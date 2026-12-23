@@ -162,8 +162,8 @@ The bot is capturing audio, but transcription isn't configured — or the bot wa
 - A stale bot key shows up as `native_resolve:{ok:false,kind:"unauthorized"}` on
   `GET /api/meeting/relay-health` rather than as silent dead air.
 - **If the meeting was recorded**, the transcript is recoverable:
-  `POST /meetings/{id}/transcribe` transcribes the master recording after the fact (see
-  [Meetings API](/api/meetings#transcribe-a-recording)).
+  `POST /meetings/{id}/transcribe` transcribes the master recording after the fact, where the
+  deployment switches it on (see [Meetings API](/api/meetings#transcribe-a-recording)).
 - **"0 segments" from a remote STT provider** (Groq and friends): on 0.10, a wrong model id or a
   backend ignoring `response_format=verbose_json` made deferred transcription report success and
   store an empty transcript. Since the deferred path returned in 0.12, both conditions are a loud

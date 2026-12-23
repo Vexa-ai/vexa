@@ -346,6 +346,15 @@
     },
     {
       "method": "POST",
+      "path": "/meetings/{meeting_id}/transcribe",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
+      "method": "POST",
       "path": "/meetings/{meeting_id}/transcript-import",
       "scopes": [
         "bot",

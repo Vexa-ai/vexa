@@ -106,7 +106,7 @@ class DownstreamClient(Protocol):
         headers: Optional[dict] = None,
         params: Optional[dict] = None,
         content: Optional[bytes] = None,
-        timeout: Optional[float] = None,
+        timeout: Optional[float] = None,  # replaces the client's own deadline for this one request
     ) -> DownstreamResponse:
         ...
 

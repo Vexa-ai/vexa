@@ -83,6 +83,7 @@ CASES = [
     ("GET", "/meetings/42/ics", "/meetings/{meeting_id}/ics"),
     ("POST", "/meetings/import", "/meetings/import"),
     ("POST", "/meetings/upload", "/meetings/upload"),
+    ("POST", "/meetings/{meeting_id}/transcribe", "/meetings/42/transcribe"),
     ("POST", "/meetings/google_meet/abc-defg-hij/share",
      "/meetings/{platform}/{native_meeting_id}/share"),
     ("POST", "/meetings/google_meet/abc-defg-hij/workspace",

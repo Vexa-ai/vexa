@@ -155,8 +155,7 @@ def create_app(
     # recordings ports
     recording_repo: Optional["_recordings.RecordingRepo"] = None,
     storage: Optional["_recordings.Storage"] = None,
-    # transcribe port (#525) — None falls back to the in-memory fake like every other port;
-    # production passes HttpSttTranscriber.from_env() (see __main__.build_production_app)
+    # transcribe port (#525) — None calls the STT backend the caller's own bots would use
     stt: Optional["object"] = None,
     # lifecycle store
     meeting_store: Optional[MeetingStore] = None,
@@ -521,12 +520,14 @@ def create_app(
     from .collector import publish_user_meeting_status
     from .upload import build_router as _build_upload_router
 
-    async def _upload_backend(user_id: int) -> tuple:
+    async def _stt_backend(user_id: int) -> tuple:
         return transcription_backend(await _spawn_service._fetch_bot_context(user_id))
 
+    _authority_configured = bool(getattr(service_authority, "configured", False))
+
     app.include_router(_build_upload_router(
-        transcript_store, _upload_backend, partial(publish_user_meeting_status, redis, log_event=_log_event),
-        authority_configured=bool(getattr(service_authority, "configured", False))))
+        transcript_store, _stt_backend, partial(publish_user_meeting_status, redis, log_event=_log_event),
+        authority_configured=_authority_configured))
 
     # --- webhooks: GET /webhooks/deliveries — the per-user delivery history the dashboard reads (#841) ---
     app.include_router(_build_webhooks_router(delivery_ledger))
@@ -534,11 +535,12 @@ def create_app(
     # --- transcribe: POST /meetings/{id}/transcribe — deferred STT from the recording (#525) ---
     from . import transcribe as _transcribe
 
-    if stt is None:
-        stt = _transcribe_fakes().FakeSttTranscriber()
+    async def _recording_stt(user_id: int):
+        return stt if stt is not None else _transcribe.transcriber_for(*await _stt_backend(user_id))
+
     app.include_router(_transcribe.build_router(
-        transcript_store, stt, _transcribe.master_audio_resolver(recording_repo, storage),
-    ))
+        transcript_store, _recording_stt, _transcribe.master_audio_resolver(recording_repo, storage),
+        authority_configured=_authority_configured))
 
     return app
 
@@ -582,12 +584,6 @@ def _bot_spawn_fakes():
 
 def _collector_fakes():
     from .collector import fakes
-
-    return fakes
-
-
-def _transcribe_fakes():
-    from .transcribe import fakes
 
     return fakes
 
