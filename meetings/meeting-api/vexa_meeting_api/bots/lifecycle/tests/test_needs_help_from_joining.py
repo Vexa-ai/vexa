@@ -287,6 +287,27 @@ def test_a_stop_deletes_the_bot_that_waits_for_help_and_only_asks_an_active_one(
     assert runtime.deleted == torn_down
 
 
+@pytest.mark.parametrize("path", [("joining",), ("joining", "needs_help"),
+                                  ("joining", "awaiting_admission", "needs_help")])
+@pytest.mark.parametrize("restarted", [False, True])
+@pytest.mark.parametrize("stopped", [False, True])
+def test_a_bot_that_was_let_in_cannot_ask_for_help(path, restarted, stopped):
+    """A stop and the sweep delete a `needs_help` bot at once, as one with no recording to finish. So a bot in
+    the meeting must never get that status: the callback refuses it and the row stays."""
+    repo = InMemoryMeetingRepo()
+    m = _seed(repo, status="requested")
+    client = TestClient(create_app(open_callbacks=True, meeting_repo=repo))
+    for status in (*path, "active"):
+        _post(client, status=status)
+    if stopped:
+        repo.set_status(m["id"], "stopping")
+    if restarted:
+        client = TestClient(create_app(open_callbacks=True, meeting_repo=repo))
+    r = client.post(ENDPOINT, json={"connection_id": "sess-uid", "status": "needs_help"})
+    assert (r.status_code, r.json()["from"]) == (409, "active")
+    assert repo._meetings[m["id"]]["status"] == ("stopping" if stopped else "active")
+
+
 def test_a_stopped_bot_that_ignores_the_leave_ends_after_the_stop_window():
     repo, runtime = InMemoryMeetingRepo(), _Runtime()
     m = _seed(repo, status="needs_help")
