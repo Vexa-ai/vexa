@@ -131,6 +131,26 @@ def _calendar_feed_allow_at_boot(env: "os._Environ | dict | None" = None):
         raise ConfigError(f"meeting-api refuses to boot: {e}") from None
 
 
+def _calendar_changeover_at_boot(env: "os._Environ | dict | None" = None):
+    """``VEXA_CALENDAR_LOCAL_TIME_FROM`` and ``VEXA_CALENDAR_LOCAL_TIME_UNTIL``, parsed once at boot. A
+    value that is not a time with an offset refuses the boot naming it; set ones are written to the log,
+    so an operator can see that every replica holds the same."""
+    from .calendar_sync.changeover import local_time_changeover
+    from .config_preflight import ConfigError
+
+    try:
+        changeover = local_time_changeover(env)
+    except ValueError as e:
+        raise ConfigError(f"meeting-api refuses to boot: {e}") from None
+    if changeover is not None:
+        from .obs import log_event
+
+        begins, ends = changeover
+        log_event("calendar_local_time", audience="system", span="boot",
+                  fields={"from": begins.isoformat(), "until": ends.isoformat() if ends else None})
+    return changeover
+
+
 def _meeting_host_allow_at_boot(env: "os._Environ | dict | None" = None):
     """``VEXA_MEETING_HOST_ALLOW``, parsed once at boot. A bad entry — a wildcard, a network
     overlapping loopback or cloud metadata, a malformed name — refuses the boot naming it."""
@@ -238,6 +258,7 @@ def build_production_app():
     _auth_session_at_boot()  # S64: a broken authenticated-bot store refuses the boot, not the first spawn
     _capture_signal_default_at_boot()  # a typo in the tape switch refuses the boot, never guesses
     _calendar_feed_allow_at_boot()  # a malformed internal-feed allowance refuses the boot
+    _calendar_changeover_at_boot()  # a malformed changeover time refuses the boot
     _auto_join_block_at_boot()  # a malformed auto-join block list refuses the boot
     _meeting_host_allow_at_boot()  # a malformed meeting-host allowance refuses the boot
     _transcription_language_at_boot()  # a refused default language stops the boot, not the first spawn
