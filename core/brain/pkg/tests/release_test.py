@@ -14,11 +14,15 @@ failed = 0
 # runs inside the copy: the boundary's verdict on a package folder, what the plan's cache key reads, and whether a brain runs a feature
 ASK = """
 import json, sys
-from pkg import hot, livecore, plancache, source
+from pkg import __main__ as pkg, hot, livecore, plancache, source
 try: source.packages_only([sys.argv[1], hot.HERE]); said = ""
 except source.NotMain as e: said = str(e)
+class Brain:
+    def read(self, key): return None
+    def sid(self, key): return key
+fact = pkg.install_fact(None, Brain(), [sys.argv[1].rpartition("/")[0]], "one", {"package": "One", "version": "1.0.0", "digest": "d"})
 livecore.LIVE.update(origin="https://brain.example.com", build=sys.argv[2])
-print(json.dumps({"said": said, "tree": hot.tree_state(sys.argv[1], fetch=False), "head": plancache.head_of(sys.argv[1]),
+print(json.dumps({"said": said, "tree": hot.tree_state(sys.argv[1], fetch=False), "head": plancache.head_of(sys.argv[1]), "fact": fact.get("op", fact),
                   "runs": livecore.runs("api/feature.py", "def feature(")}))
 """
 
@@ -61,6 +65,8 @@ with tempfile.TemporaryDirectory() as d:
     for words, path in (("outside a work tree", None), ("git not installed", bare)):
         got = ask(path=path)
         check(words + ": installs, with no commit to name", got["said"] == "" and got["tree"] == {"git": False} and got["head"] == "", got)
+        check(words + ": the install's fact is written, its commit left empty", got["fact"].get("op") == "fact" and got["fact"]["body"]["commit"] == ""
+              and got["fact"]["body"]["version"] == "1.0.0" and got["fact"]["source"].startswith("git:nogit:"), got.get("fact"))
         check(words + ": the brain of this very build runs what this core holds", got["runs"] is True, got)
         check(words + ": a brain of another build, or of none, is not said to", ask(build="v2", path=path)["runs"] is False
               and ask(build="", path=path)["runs"] is False)

@@ -48,6 +48,11 @@ st.update(fail=None, seen=False)
 try: LM.get("x"); ok("2 get() without a record raises Missing", False)
 except LM.Missing: ok("2 get() without a record raises Missing", True)
 
+# 2b. the record a fresh install writes (core/bootstrap.sql)
+_seed = json.loads(open(os.path.join(_here, "..", "bootstrap.sql")).read().split("$limits$")[1])
+v, c, why = LM.check(_seed); ok("2b the record a fresh install writes is valid and holds every name", why is None and set(v) >= set(FLOORS) | set(ABSENT), why)
+ok("2b its get_bytes holds the largest read the installer asks for", v and v["get_bytes"] >= 16 << 20, v and v["get_bytes"])
+
 # 4. the byte names: the tool door's default is at most get_bytes
 v, c, why = LM.check({"kind": "Limits", "values": dict(FLOORS, get_bytes=40000, tool_get_bytes=40001)})
 ok("4 tool_get_bytes above get_bytes is refused", v is None and "tool_get_bytes" in why, why)

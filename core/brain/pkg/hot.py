@@ -14,8 +14,9 @@ are folded in here.
     --all       every package in the folders, as ONE plan and ONE batch (hot.combined): each package planned in order against
                 the brain as the ones before it leave it, the real-data stop over all of them (any refusal or stop: nothing
                 written, each named by package), one batch of every op, then each package's landing in a batch of its own (the core answers 404 on
-                a Setup the batch that lands it makes), then what was written read back (no second plan). An empty brain: --gap key=file,...,
-                --token-file F as pkg.everything had. (everything(), the dev stand's seed, still goes package by package)
+                a Setup the batch that lands it makes), then what was written read back (no second plan). (everything(), the dev stand's seed, still goes package by package)
+    --gap key=file,...   with names or --all: first a record the brain needs and no package makes, each written once at its key in the
+                caller's space and seen by all; one already there is left as it is
     --skip a,b  never these (another session owns them: <run>/hot-owners.txt)
     --crawled R optional: a click-through crawl report R of this install's patch, checked (passing, this patch sha256) when given
     --accept-stops H   the operator's words, given: the stops a dry run printed, accepted by their stops_sha256 H (pkg=H,...
@@ -42,7 +43,7 @@ What each install does, in order:
   boundary  pkg/source.py packages_only(), refused when anything but the packages
             folder (pkg.corepath.packages_root()) differs from the tree's base. No fetch; main moving decides nothing. pkg itself (it holds the data guard), core, schema,
             deploy and CI go through review and a release
-  owner     refused when <run>/hot-owners.txt names another session for the package (one writer per package), or cannot be read
+  owner     refused when <run>/hot-owners.txt names another session for the package (one writer per package), or cannot be read; no such file: nobody owns one
   version   new / same (writes nothing) / changed (refused, or --bump) / unlanded (written by a run that stopped before its landing:
             this one lands it, same version, no record written). Another package in that state is said ("unfinished"), and stops
             this one when this one uses it or refers to anything it declares (pkg/refs.py), unless the same run lands both.
@@ -2200,13 +2201,14 @@ def beside_recheck(client, roots, names, opts):
 
 def owners():
     """{package: the session that owns it}: <run>/hot-owners.txt, "<Package> <owner> ..." per line (one writer per package).
-    Fail closed: the file missing or unreadable refuses (an empty file, or one of comments, names no owner)."""
+    No file, an empty one or one of comments names no owner. One that is there and cannot be read refuses."""
     path = os.path.join(run_dir(), "hot-owners.txt")
     try:
         lines = open(path).read().splitlines()
+    except FileNotFoundError:
+        return {}
     except (OSError, UnicodeDecodeError) as e:
-        raise Refused("the owners file %s cannot be read (%s): no install without it (make it, empty, when no package is owned)"
-                      % (path, type(e).__name__))
+        raise Refused("the owners file %s cannot be read (%s): no install until it can" % (path, type(e).__name__))
     return {w[0].lower(): w[1] for w in (line.split() for line in lines if line.strip() and not line.startswith("#"))
             if len(w) > 1 and w[0].lower() != "others"}
 
@@ -2223,12 +2225,17 @@ EVERYONE = "00000000-0000-0000-0000-000000000001"
 
 def gaps(client, pairs):
     """--gap key=file: a record no package on main makes but a brain needs before its first read (operator:limits), written
-    first, readable by "all", and printed as a GAP line: the fix is a package that seeds it, never this flag"""
+    first, readable by "all", and printed as a GAP line: the fix is a package that seeds it, never this flag. A record already at
+    the key is left as it is, and the line says so"""
     for pair in pairs:
         key, path = pair.split("=", 1)
         caller = client.caller()
-        wire.write_batch(client, [{"op": "node", "key": key, "body": open(path).read()},
-                                  {"op": "link", "src": EVERYONE, "dst": wire.key_id(caller, key), "kind": "see"}], False)
+        try:
+            wire.write_batch(client, [{"op": "node", "key": key, "body": open(path).read()},
+                                      {"op": "link", "src": EVERYONE, "dst": wire.key_id(caller, key), "kind": "see"}], False)
+        except wire.Held:
+            print(json.dumps({"gap": key, "existing": True}), flush=True)
+            continue
         print(json.dumps({"gap": key, "from": os.path.relpath(path), "fix": "no package on main seeds it"}), flush=True)
     for _ in range(30 if pairs else 0):            # the core reads the Limits record through its change listener: a moment
         try:
@@ -2408,7 +2415,7 @@ def install_cli(args, sock=None):
         raise SystemExit(__doc__)
     if named.get("--accept-stops") and not (named.get("--words") or "").strip():
         raise SystemExit("pkg install: " + NO_WORDS)           # before any brain is reached
-    if named.get("--land") and (not names or named.get("--all") or named.get("--watch") or named.get("--no-land") or "--judge" in named):
+    if named.get("--land") and (not names or named.get("--all") or named.get("--watch") or named.get("--no-land") or named.get("--gap") or "--judge" in named):
         raise SystemExit("pkg install: --land goes with the names of the packages to land, each as <name>@<version>, and with nothing that plans")
     if "--judge" in named and (named.get("--watch") or named.get("--gap")):     # the one writes with no judge, the other before it is asked
         raise SystemExit("pkg install: --judge goes with neither --watch nor --gap")
@@ -2450,17 +2457,17 @@ def install_cli(args, sock=None):
         return exit_code(land_installed(client, roots, names, opts))
     if judge:                                           # one run: planned as the real one is (the crawl, the saved patch, the
         opts.update(judge=judge, dry_run=False)         # boundary), and written only on the judge's yes
+    if opts["dry_run"]:
+        for pair in split(named.get("--gap")):          # a dry run writes nothing, the gap records included
+            print(json.dumps({"gap": pair.split("=", 1)[0], "dry_run": True}), flush=True)
+    else:
+        gaps(client, split(named.get("--gap")))
     if named.get("--watch"):
         try:
             watch(client, roots, opts, skip, args)
         except KeyboardInterrupt:
             return 0
     if named.get("--all"):                              # every package, ONE plan, ONE batch (combined)
-        if opts["dry_run"]:
-            for pair in split(named.get("--gap")):      # a dry run writes nothing, the gap records included
-                print(json.dumps({"gap": pair.split("=", 1)[0], "dry_run": True}), flush=True)
-        else:
-            gaps(client, split(named.get("--gap")))
         opts["startup_s"] = startup
         done = run_all(client, roots, [n for n in folders(*roots) if n not in skip], opts)
         return exit_code(done)

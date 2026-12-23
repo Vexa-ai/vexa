@@ -1742,6 +1742,10 @@ def offers_install(client):
     return ops is None or "install" in ops
 
 
+class Held(Refused):
+    """nothing was written: a node is already at a key the batch creates"""
+
+
 def write_batch(client, ops, dry_run=False, install=False, retried=False):
     """The ops as ONE batch, as the caller: all or none, every check of the core. The request id is the sha256 of the exact
     bytes sent, so the same batch sent twice lands once. install: the batch is a package's install, its first op
@@ -1773,7 +1777,7 @@ def write_batch(client, ops, dry_run=False, install=False, retried=False):
     clash = [r for r in results if isinstance(r, dict) and r.get("existing") and not r.get("replayed")]
     if clash:                                                    # a keyed create met a node already there: the core rolled it all back
         node = next((op for op in ops if op.get("op") == "node"), {})
-        raise Refused("nothing was written: a node at a planned key (first: %s) is already held by %s, which this caller %s" % (
+        raise Held("nothing was written: a node at a planned key (first: %s) is already held by %s, which this caller %s" % (
             node.get("key"), clash[0].get("id"), "cannot read (no grant left on it)" if clash[0].get("rev") is None else "already has"))
     return {"sha256": digest, "ops": len(ops) - bool(install), "bytes": len(sent), "dry_run": dry_run,
             "request_id": arguments.get("request_id"), "answer": answer}

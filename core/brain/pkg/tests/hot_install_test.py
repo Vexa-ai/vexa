@@ -4,6 +4,8 @@ dies), the version (a changed folder at the installed version is refused with "b
 package.py), the token race (threads renewing at once: one refresh, no shared tmp file), the core's "bound" (retried later,
 then smaller, the Installed record last) and the real-data stop. The boundary is pkg/source.py packages_only(): source_test.py.
 """
+import contextlib
+import io
 import itertools
 import json
 import os
@@ -236,23 +238,42 @@ check("a compatibility with no misfit passes; with one it stops",
 why = stops({"created": ["a"]}, accept=("Thing",))
 check("--accept-misfits needs the operator's words", len(why) == 1 and "--accept-misfits Thing" in why[0], why)
 
-# ── owners: fail closed ────────────────────────────────────────────────────────────────────────────────────────────────────
+# ── owners: a file that cannot be read refuses ─────────────────────────────────────────────────────────────────────────
 
 tmp = tempfile.mkdtemp()
 was = os.environ.get("VEXA_PKG_RUN")
 try:
     os.environ["VEXA_PKG_RUN"] = tmp
+    check("no owners file: nobody owns a package", hot.owners() == {}, hot.owners())
+    os.mkdir(os.path.join(tmp, "hot-owners.txt"))
     try:
         hot.owners()
-        check("a missing owners file refuses", False)
+        check("an owners file that cannot be read refuses", False)
     except hot.Refused as e:
-        check("a missing owners file refuses, by path", "hot-owners.txt" in str(e), e)
+        check("an owners file that cannot be read refuses, by path", "hot-owners.txt" in str(e), e)
+    os.rmdir(os.path.join(tmp, "hot-owners.txt"))
     with open(os.path.join(tmp, "hot-owners.txt"), "w") as f:
         f.write("# owners\nSample s1 since today\nothers anyone\n")
     check("the owners file read", hot.owners() == {"sample": "s1"}, hot.owners())
 finally:
     os.environ.pop("VEXA_PKG_RUN") if was is None else os.environ.__setitem__("VEXA_PKG_RUN", was)
     shutil.rmtree(tmp)
+
+# ── --gap: a record written before the install, once ───────────────────────────────────────────────────────────────────
+
+real_open, real_gaps, real_run, asked = wire.Mcp.open, hot.gaps, hot.run, []
+wire.Mcp.open, hot.gaps, hot.run = lambda self: self, lambda client, pairs: asked.append(tuple(pairs)), lambda *a, **k: asked.append(a[2]) or []
+try: hot.main([PACKAGES, SAMPLES, "sample", "--gap", "operator:limits=x", "--brain", "http://127.0.0.1:9", "--token-file", __file__])
+except (Exception, SystemExit) as e: asked.append(repr(e))
+finally: wire.Mcp.open, hot.gaps, hot.run = real_open, real_gaps, real_run
+check("--gap with a package's name, as with --all: written before the install", asked == [("operator:limits=x",), ["sample"]], asked)
+real_write, said = wire.write_batch, io.StringIO()
+def held(*a, **k): raise wire.Held("already has")
+wire.write_batch = held
+try:
+    with contextlib.redirect_stdout(said): hot.gaps(type("Client", (), {"caller": lambda self: hot.EVERYONE, "call": lambda self, *a: {}})(), ["operator:limits=" + __file__])
+finally: wire.write_batch = real_write
+check("--gap of a record already there: left as it is, and said", json.loads(said.getvalue()) == {"gap": "operator:limits", "existing": True}, said.getvalue())
 
 # ── old flags: refused, never consumed ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -937,9 +958,10 @@ try:
     got = hot.land_installed(core, (PACKAGES, SAMPLES), at_version("sample"), {"holder": "s1"})
     check("  by its owner: landed", got[-1]["ok"] and landed_now(core), got)
     os.remove(os.path.join(tmp, "hot-owners.txt"))
+    os.mkdir(os.path.join(tmp, "hot-owners.txt"))
     try: hot.land_installed(core, (PACKAGES, SAMPLES), at_version("sample"), {"holder": "s1"}); why = ""
     except hot.Refused as e: why = str(e)
-    check("  no owners file: refused, as an install is", "owners file" in why, why)
+    check("  an owners file that cannot be read: refused, as an install is", "owners file" in why, why)
 finally:
     os.environ.pop("VEXA_PKG_RUN") if was is None else os.environ.__setitem__("VEXA_PKG_RUN", was)
     shutil.rmtree(tmp)

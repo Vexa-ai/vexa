@@ -73,6 +73,9 @@ python3 core/api/press_test.py | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FA
 python3 core/api/testsigner_test.py | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL testsigner (offline): a bearer of form v1 or v2 was taken or refused against BRAIN_PQ_MODE, or an 8 KB Authorization header failed (core/api/testsigner.py)"; red=1; }
 python3 core/api/doors_press_test.py | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL doors press (offline): a v1 or v2 press (sig_pq) was taken or refused against BRAIN_PQ_MODE (core/api/doors.py verify_press)"; red=1; }
 python3 core/api/limits_test.py | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL limits (offline): the Limits record's code disagrees with core/contracts/limits.v1, trusts a record the operator did not write, or the worker runs without one (core/api/limits.py)"; red=1; }
+python3 pkg/tests/release_test.py | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL release: a released copy did not install without git, or one changed since it was released did (pkg/tests/release_test.py)"; red=1; }
+if command -v helm >/dev/null; then python3 deploy/test/chart_test.py 2>&1 | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL chart: the chart renders something other than deploy/test/chart_test.py names"; red=1; }
+else echo "chart: skipped, no helm on the PATH"; fi
 python3 core/tests/unit_codegate_test.py | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL codegate self-test: the one allowed signal use is red, or another use passes (core/tests/unit_codegate_test.py)"; red=1; }
 deploy/bin/codegate | tail -1; [ ${PIPESTATUS[0]} = 0 ] || { echo "FAIL codegate: core/api runs or loads code it did not ship"; red=1; }
 deploy/bin/quality self-test >/dev/null || { echo "FAIL quality self-test: the ratchet's judge is broken (deploy/bin/quality self-test)"; red=1; }

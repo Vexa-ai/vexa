@@ -216,8 +216,11 @@ def form(h, v, options, ticket, why="", chosen="me"):
     reads = ", ".join(dict.fromkeys(c["reads"] for c in v["calls"]))
     pick = "".join("<label><input type=radio name=who value='%s'%s>%s</label>" % (E(i), " checked" if i == chosen else "", E(n))
                   for i, n in [("me", "Only me")] + [(g, n if n.lower().startswith("my team") else "My team: " + n) for g, n in options])
-    calls = "".join("<li>GET https://%s%s%s<br>%s</li>" % (E(v["host"]), E(c["path"]), (" · " + E(", ".join(c["args"]))) if c["args"] else "",
-                                                          E(c["reads"])) for c in v["calls"])
+    address = v.get("address") or "https://" + v["host"]        # the broker's: an internal gateway may be plain http on a port of its own
+    calls = "".join("<li>GET %s%s%s<br>%s</li>" % (E(address), E(c["path"]), (" · " + E(", ".join(c["args"]))) if c["args"] else "",
+                                                   E(c["reads"])) for c in v["calls"])
+    unencrypted = ("<p class='why warn'>This address is inside this deployment's own network and uses plain http: your key and what it "
+                   "reads travel there unencrypted.</p>") if address.startswith("http://") else ""
     if consent:
         calls += "<li>POST https://api.anthropic.com/v1/messages for the uses checked below</li>"
     sent = "<li>The key goes in %s</li>" % E(v["key_in"]) + "".join("<li>%s: %s</li>" % (E(n), E(x)) for n, x in v["headers"].items())
@@ -226,7 +229,7 @@ def form(h, v, options, ticket, why="", chosen="me"):
     sharing = ("<fieldset><legend>Who can use it</legend>%s"
                "<p class=soft>Your team can use it and see what it reads, never the key.</p></fieldset>") % pick
     return doc(h, "Connect " + v["title"], (
-        "%s<p>%s</p><dl><dt>It can</dt><dd>Read %s</dd><dt>Used only with</dt><dd>%s</dd></dl>"
+        "%s%s<p>%s</p><dl><dt>It can</dt><dd>Read %s</dd><dt>Used only with</dt><dd>%s</dd></dl>"
         "%s"
         "<details><summary>What it calls</summary><ul>%s%s</ul></details>%s%s"
         "<form method=post autocomplete=off><input type=hidden name=hash value='%s'><input type=hidden name=nonce value='%s'>"
@@ -234,7 +237,8 @@ def form(h, v, options, ticket, why="", chosen="me"):
         "<input id=key type=password name=key required maxlength=4096 autocomplete=off spellcheck=false autocapitalize=off>"
         "<p class=soft>%s</p>%s%s"
         "<p class=soft>No one can read the key back, not even you.</p><button type=submit>Connect</button></form>") % (
-            "<p class='why warn'>%s</p>" % E(v["warning"]) if v.get("warning") else "", E(v["why"]), E(reads), E(v["host"]), "" if consent else notice, calls, sent,
+            "<p class='why warn'>%s</p>" % E(v["warning"]) if v.get("warning") else "", unencrypted, E(v["why"]), E(reads),
+            E(v["host"] if address == "https://" + v["host"] else address), "" if consent else notice, calls, sent,
             "<p class='why warn'>This replaces the key you connected for %s before%s.</p>" % (
                 E(v["host"]), ", which %s could use" % E(old["group_name"]) if old.get("group_name") else "") if old else "",
             "<p class=why role=alert>%s</p>" % E(why) if why else "", E(v["hash"]), E(ticket[0]), E(ticket[1]), E(v["key_hint"]),

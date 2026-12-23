@@ -190,7 +190,11 @@ def install_fact(client, B, roots, name, report, noted=None, scope=None):
     Never fails the install: on any error it says why and the install goes on without it."""
     try:
         folder = folders(*roots).get(name)
-        git = lambda *a: subprocess.run(["git", "-C", folder] + list(a), capture_output=True, text=True).stdout.strip()
+        def git(*a):
+            try:
+                return subprocess.run(["git", "-C", folder, *a], capture_output=True, text=True).stdout.strip()
+            except FileNotFoundError:                   # no git on this machine: as outside a work tree, no commit to name
+                return ""
         commit = git("rev-parse", "HEAD")
         installed = B.read("installed:" + name)
         previous = None

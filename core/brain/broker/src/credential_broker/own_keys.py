@@ -280,9 +280,12 @@ def key_place(spec: dict) -> str:
         spec["key_in"], spec["header"] or "")
 
 
-def view(rid: str, spec: dict, replaces: Optional[dict] = None) -> dict:
+def view(rid: str, spec: dict, replaces: Optional[dict] = None, gateway=None) -> dict:
+    """address: where the calls really go, which for the internal gateway (internal_gateway.py) is the setting's scheme and port"""
     k = KNOWN.get(spec["host"]) or {}
-    return {"id": rid, "title": title(spec), "host": spec["host"], "warning": warning(spec), "why": spec["why"],
+    inside = gateway is not None and spec["host"] == gateway.host
+    return {"id": rid, "title": title(spec), "host": spec["host"], "address": gateway.address if inside else "https://" + spec["host"],
+            "warning": warning(spec), "why": spec["why"],
             "key_hint": spec["key_hint"], "key_in": key_place(spec), "headers": dict(spec["headers"]),
             "calls": [{"path": c["path"], "args": list(c["args"]), "reads": c["reads"].strip()} for c in spec["calls"].values()],
             "checked": bool(set(k) & {"scopes_header", "scopes_call"}), "replaces": replaces, "hash": digest(rid, spec)}
@@ -510,7 +513,7 @@ class OwnKeys:
         why = fits(spec, self.own_hosts, self.gateway)
         if why:
             return {"status": "no", "why": why}
-        result = {"status": "ok", "kind": "key", **view(rid, spec, self._replaces(rid, owner, spec["host"]))}
+        result = {"status": "ok", "kind": "key", **view(rid, spec, self._replaces(rid, owner, spec["host"]), self.gateway)}
         if inference.supported(spec):
             result["consent"] = inference.CONSENT
             with self._lock:

@@ -81,6 +81,15 @@ def test_the_name_must_resolve_to_private_addresses_alone(broker, service, ips):
     assert service.seen == []
 
 
+@pytest.mark.parametrize("setting,host,address", [
+    ("http://%s:8056" % NAME, NAME, "http://%s:8056" % NAME), ("http://%s:80" % NAME, NAME, "http://" + NAME),
+    ("https://" + NAME, NAME, "https://" + NAME), ("https://%s:8443" % NAME, NAME, "https://%s:8443" % NAME),
+    ("http://%s:8056" % NAME, "eu.acme.com", "https://eu.acme.com")])
+def test_the_page_is_told_the_address_the_key_goes_to(broker, setting, host, address):
+    shown = own(broker, ig.parse(setting)).page("44444444-4444-4444-8444-444444444444", ME, {"body": body(host=host)})
+    assert (shown["status"], shown["host"], shown["address"]) == ("ok", host, address)
+
+
 def test_a_redirect_is_not_followed(broker, service):
     service.answer = lambda r: httpx.Response(302, headers={"location": "http://10.4.0.8/"})
     assert send(own(broker))[0] == 302 and len(service.seen) == 1
@@ -102,7 +111,7 @@ def test_https_keeps_the_name_for_the_certificate(service):
 @pytest.mark.parametrize("value", ["gateway:8056", "ftp://gateway", "http://gateway/", "http://gateway/x", "http://gateway?x=1", "http://u:p@gateway",
                                    "http://10.4.0.7:8056", "http://2130706433", "http://[fd12::1]", "http://localhost:8056",
                                    "http://a.localhost", "http://metadata.google.internal", "http://gate way", "http://Gateway",
-                                   "http://gateway:0x", "http://gateway:99999", "http://"])
+                                   "http://gateway:0x", "http://gateway:99999", "http://gateway:0", "https://gateway:0", "http://"])
 def test_a_setting_that_is_no_name_stops_the_boot(value):
     with pytest.raises(ValueError):
         ig.parse(value)

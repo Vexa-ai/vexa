@@ -28,12 +28,17 @@ class InternalGateway:
     host: str
     port: int
 
+    @property
+    def address(self) -> str:
+        """as a person reads it: the port only when it is not the scheme's own"""
+        return f"{self.scheme}://{self.host}" + ("" if self.port == (443 if self.scheme == "https" else 80) else f":{self.port}")
+
 
 def parse(text: str) -> InternalGateway:
     """http(s)://name[:port] with nothing after it, else ValueError. The name is never an address or a name of this machine."""
     parts = urlsplit(text)
     host, port = parts.hostname or "", parts.port
-    if parts.scheme not in ("http", "https") or parts.netloc != (host if port is None else f"{host}:{port}") or text != f"{parts.scheme}://{parts.netloc}":
+    if parts.scheme not in ("http", "https") or parts.netloc != (host if port is None else f"{host}:{port}") or text != f"{parts.scheme}://{parts.netloc}" or port == 0:
         raise ValueError(KEY)
     if len(host) > 253 or not _NAME.fullmatch(host) or ssrf.literal_address(host) is not None or ssrf.names_this_machine(host):
         raise ValueError(KEY)
