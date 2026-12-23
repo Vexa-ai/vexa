@@ -63,11 +63,11 @@ class WhisperTranscriber:
         """Fetch the model into MODEL_FOLDER if it is not there, and load it. A failure stops the start.
         Warns when a medium or large model is asked of a CPU: it does not keep up with a live meeting."""
         s = self._settings
-        logger.info(f"Worker {s.worker_id} starting up - Device: {s.device}, Model: {s.size}, "
+        logger.info(f"Starting up - Device: {s.device}, Model: {s.size}, "
                     f"Compute: {s.compute_type}")
         if s.device == "cpu" and too_slow_for_cpu(s.size):
             logger.warning(
-                f"Worker {s.worker_id} running {s.size} on CPU - the medium/large model family "
+                f"Running {s.size} on CPU - the medium/large model family "
                 "is known not to keep pace with real-time meeting audio on CPU regardless of "
                 "concurrency tuning (medium sheds load with 503 'Service busy'; large-v3-turbo "
                 "measured ~0.95x realtime - a ~30s chunk takes ~29s to transcribe), and the "
@@ -85,7 +85,7 @@ class WhisperTranscriber:
             warm_up(model)
         # Kept only now, so the worker is not healthy before its warm-up is over.
         self._model = model
-        logger.info(f"Worker {s.worker_id} ready - Model loaded successfully")
+        logger.info(f"Ready - Model loaded successfully")
 
     async def attempt(self, audio, decoding, *, temperature, language, prompt, hotwords, task, words,
                       max_speech_s, min_silence_ms) -> Attempt:

@@ -18,5 +18,8 @@ The Runtime: starts, watches and ends workloads (runtime.v1), and fires schedule
 | `workload/` | a workload's life: its states, its record, its limits and its events |
 
 A folder uses only those after it in this order: service and scheduler, workload, backends, profiles, spec.
-Two places do not hold to that yet: `profiles/deployment.py` reads the Pod placement from
-`backends/k8s/placement.py`, and `backends/k8s/backend.py` reads the declared settings from `service/`.
+Two places do not hold to that yet:
+
+- `profiles/runnable.py` and `profiles/deployment.py` read the Pod placement from `backends/k8s/placement.py`.
+- The backends read the declared settings from `service/declared_settings.py`: `backends/stop_grace.py`,
+  `backends/docker/backend.py`, `backends/k8s/backend.py` and `backends/k8s/secrets.py`.

@@ -1,6 +1,8 @@
 """The start: what stops it, and the app it makes."""
 from __future__ import annotations
 
+import logging
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -97,3 +99,10 @@ def test_the_words_for_true_and_false(word, value):
 def test_inf_still_means_no_limit():
     settings = settings_of(VAD_MAX_SPEECH_DURATION_S="inf", TRANSCRIPTION_TIMEOUT_S="inf")
     assert settings.decoding.vad_max_speech_s == settings.load.time_limit_s == float("inf")
+
+
+@pytest.mark.parametrize("worker", ["2", "gpu-50%"])
+def test_every_log_line_names_the_worker(worker):
+    line = logging.Formatter(start.log_format(worker)).format(
+        logging.LogRecord("vexa_transcription.app", logging.INFO, "", 0, "Received transcription request", (), None))
+    assert line.endswith(f" - INFO - Worker {worker} - Received transcription request")
