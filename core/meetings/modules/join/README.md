@@ -30,6 +30,7 @@ meeting-api too, which checks a rollout against it):
 | `google_meet` | `maxKnocks` | 10 | knocks before a refusal is final (`googlemeet/refusal.ts`) |
 | | `reknockBackoffMs` | `[]` | extra wait before re-knock *n* (each ≤ 120 s, total ≤ 600 s) |
 | | `reknockWipe` | false | wipe site data between knocks |
+| | `maxRequests` | 1 | requests a host may see per join: above 1 the bot asks again after Meet ends an unanswered request (about 10 min), while the lobby budget lasts; 1 = off |
 | | `selectorPollMs` | 300 | pre-join selector poll (`googlemeet/join.ts`) |
 | | `ctaScanGraceMs` | 8000 | grace for the join CTA scan |
 | | `nameInputTimeoutMs` | 120000 | wait for the guest name input |

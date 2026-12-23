@@ -3,6 +3,7 @@
     "maxKnocks": { "type": "int", "default": 10, "min": 1, "max": 20 },
     "reknockBackoffMs": { "type": "int_list", "default": [], "each_max": 120000, "total_max": 600000 },
     "reknockWipe": { "type": "bool", "default": false },
+    "maxRequests": { "type": "int", "default": 1, "min": 1, "max": 6 },
     "selectorPollMs": { "type": "int", "default": 300, "min": 50, "max": 5000 },
     "ctaScanGraceMs": { "type": "int", "default": 8000, "min": 0, "max": 60000 },
     "nameInputTimeoutMs": { "type": "int", "default": 120000, "min": 5000, "max": 600000 },

@@ -15,7 +15,7 @@ import {
 // teams) throws the SAME typed error the JoinDriver maps, without one platform depending on another.
 import { AdmissionError } from "../shared/admission";
 import { redactMeetingUrl } from "../shared/url-redaction";
-import { throwIfGoogleJoinRefused, checkForGoogleJoinRefused } from "./refusal";
+import { throwIfGoogleJoinRefused, checkForGoogleJoinRefused, GoogleKnockExpiredError } from "./refusal";
 
 // A LIVE reCAPTCHA challenge is a VISIBLE, challenge-sized `iframe[src*="recaptcha"]` —
 // the "I'm not a robot" anchor or the opened bframe. Frame-URL presence is NOT a
@@ -395,7 +395,7 @@ async function throwIfGoogleKnockExpired(page: Page, context: string): Promise<v
   const why = await checkForGoogleKnockExpired(page);
   if (why) {
     log(`⌛ Google Meet ended the join request unanswered (${why}, ${context})`);
-    throw new AdmissionError("lobby_timeout", `Google Meet ended the join request, nobody admitted the bot: ${why}`);
+    throw new GoogleKnockExpiredError(why);
   }
 }
 

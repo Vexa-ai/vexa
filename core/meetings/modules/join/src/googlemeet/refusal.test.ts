@@ -9,7 +9,7 @@
  * Run: npx tsx src/googlemeet/refusal.test.ts
  */
 import {
-  knockUntilGoogleAccepts, GoogleJoinRefusedError, GOOGLE_JOIN_REFUSED, googleKnockConfig,
+  knockUntilGoogleAccepts, GoogleJoinRefusedError, GoogleKnockExpiredError, GOOGLE_GUEST_BLOCKED, GOOGLE_JOIN_REFUSED, googleKnockConfig,
   watchGoogleJoinRefusal, throwIfGoogleJoinRefused, noteLobbyCta, resetGoogleJoinRefusal, ctaKeyOf,
 } from './refusal';
 import { setJoinPolicy } from '../_host';
@@ -240,6 +240,63 @@ const fast = { sleep: async () => {} };
     polls = 0;
     const ctaErr = await waitForLobbyCta(blank, ['button:has-text("Ask to join")'], 60_000, 'join button', guard).catch((e) => e);
     check('join-button wait ends on the refusal guard, typed', ctaErr instanceof GoogleJoinRefusedError && polls === 3, `${ctaErr?.name} polls=${polls}`);
+  }
+
+  console.log('\n=== Meet ended the request unanswered: ask again only when the policy allows it ===');
+  {
+    const run = async (budget: number, openMs: number[], max?: number, last: () => boolean = () => true) => {
+      let clock = 0;
+      const budgets: number[] = [];
+      const got = await knockUntilGoogleAccepts(page, budget, async (remaining) => {
+        budgets.push(remaining);
+        const open = openMs[budgets.length - 1];
+        if (open === undefined) return last();
+        clock += open;
+        throw new GoogleKnockExpiredError('Meet showed "No one responded to your request to join the call"');
+      }, () => clock, { ...fast, ...(max ? { maxRequests: max } : {}) }).catch((e) => e);
+      return { got, budgets };
+    };
+    const off = await run(900_000, [600_000]);
+    check('default policy: Meet\'s expiry ends the join as before', off.budgets.length === 1 && off.got?.outcome === 'lobby_timeout'
+      && /^Google Meet ended the join request, nobody admitted the bot: /.test(off.got.message), off.got?.message);
+    const again = await run(900_000, [600_000], 3);
+    check('maxRequests 3: asked again, admitted, within the budget left', again.got === true && again.budgets[1] === 300_000, JSON.stringify(again.budgets));
+    const short = await run(650_000, [600_000], 3);
+    check('under 60 s left → no new request', short.budgets.length === 1 && short.got instanceof GoogleKnockExpiredError);
+    const quick = await run(900_000, [20_000], 3);
+    check('ended after 20 s → no new request (no tight loop)', quick.budgets.length === 1);
+    const many = await run(3_600_000, [600_000, 600_000, 600_000, 600_000], 3);
+    check('every request expires → stops at maxRequests', many.budgets.length === 3 && many.got?.outcome === 'lobby_timeout');
+    const denied = await run(900_000, [600_000], 3, () => { throw new AdmissionError('denial', 'host said no'); });
+    check('a host denial of the second request ends it', denied.budgets.length === 2 && denied.got?.outcome === 'denial');
+    const refusedAfter = await run(900_000, [600_000], 3, () => { throw refused(); });
+    check('refusals after an expiry → the expiry is the verdict (the host did see a request)', refusedAfter.got instanceof GoogleKnockExpiredError);
+  }
+
+  console.log('\n=== a meeting that does not admit browser guests ===');
+  {
+    const answering = async (body: string) => {
+      let onResponse: ((r: any) => void) | undefined;
+      const p: any = {
+        on: (_: string, fn: (r: any) => void) => { onResponse = fn; },
+        locator: () => ({ first: () => ({ isVisible: async () => false }) }),
+      };
+      watchGoogleJoinRefusal(p);
+      let knocks = 0;
+      const err = await knockUntilGoogleAccepts(p, 900_000, async () => {
+        knocks++;
+        onResponse!({ status: () => 403, url: () => 'https://meet.google.com/$rpc/x.MeetingSpaceService/ResolveMeetingSpace', text: async () => body });
+        await throwIfGoogleJoinRefused(p, 'test');
+        return true;
+      }, Date.now, { ...fast, maxKnocks: 3 }).catch((e) => e);
+      return { err, knocks };
+    };
+    const blocked = await answering(`\x08\x07\x12QThe requester ${GOOGLE_GUEST_BLOCKED} they are joining from`);
+    check('guest-blocked → one knock, typed denial', blocked.knocks === 1 && blocked.err instanceof GoogleJoinRefusedError && blocked.err.guestBlocked && blocked.err.outcome === 'denial', `knocks=${blocked.knocks}`);
+    check('… its message carries no respawn marker and names the setting',
+      !blocked.err.message.includes(GOOGLE_JOIN_REFUSED) && /does not admit guests joining from a browser/.test(blocked.err.message), blocked.err.message);
+    const flaky = await answering('\x08\x07\x12"The caller does not have permission');
+    check('the flaky refusal still re-knocks and keeps its marker', flaky.knocks === 3 && flaky.err.message.startsWith(GOOGLE_JOIN_REFUSED), `knocks=${flaky.knocks}`);
   }
 
   console.log(`\n=== summary: ${passed} passed, ${failed} failed ===`);

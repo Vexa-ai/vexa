@@ -253,6 +253,12 @@ check(
   'control: the same early exit WITHOUT that evidence still reads as the platform refusing (#1058)',
   classifyJoinFailure('timeout', { reachedLobby: true, timeInLobbyMs: 602_000, lobbyBudgetMs: 900_000 }) === 'awaiting_admission_rejected',
 );
+{
+  const detail = 'Google Meet refused the join: this meeting does not admit guests joining from a browser (ResolveMeetingSpace answered HTTP 403: Meet says the requester cannot resolve this meeting due to the client); the host never received a request to admit the bot';
+  check('a meeting that does not admit browser guests: the platform refused, not a host',
+    classifyJoinFailure('rejected', { reachedLobby: false, detail }) === 'platform_join_refused'
+      && attributeJoinFailure('platform_join_refused', detail) === 'exogenous_platform');
+}
 check(
   'the override is scoped: the same admission-flow words do not move a REJECTION',
   attributeJoinFailure('awaiting_admission_rejected', 'no meeting indicators found') === 'host_action',
