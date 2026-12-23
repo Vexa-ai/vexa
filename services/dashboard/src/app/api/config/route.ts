@@ -54,11 +54,9 @@ export async function GET(request: NextRequest) {
     wsUrl = `${proto}://${host}/ws`;
   }
 
-  // Auth token for WebSocket: cookie first; self-hosted service token only when explicitly configured.
+  // Auth token for WebSocket: the user's own, or none before login.
   const cookieStore = await cookies();
-  const authToken = cookieStore.get(getAuthCookieName())?.value
-    || process.env.VEXA_API_KEY
-    || null;
+  const authToken = cookieStore.get(getAuthCookieName())?.value || null;
 
   // Get default bot name from environment (optional)
   const defaultBotName = process.env.DEFAULT_BOT_NAME || null;

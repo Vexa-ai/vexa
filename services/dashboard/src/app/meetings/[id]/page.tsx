@@ -741,8 +741,7 @@ export default function MeetingDetailPage() {
 
   useEffect(() => {
     // Active browser sessions use VNC — no transcript fetch needed.
-    // Fetching transcripts while active would hit /transcripts which requires 'tx' scope;
-    // if the cookie is unavailable the fallback VEXA_API_KEY (bot-scoped) causes 403.
+    // Fetching transcripts while active would hit /transcripts which requires 'tx' scope.
     if (isBrowserSession && meetingStatus !== "stopping" && meetingStatus !== "completed") {
       return;
     }

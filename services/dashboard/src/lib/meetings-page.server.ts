@@ -21,8 +21,10 @@ export async function loadInitialMeetingsPage(): Promise<InitialMeetingsPage> {
   }
 
   const cookieStore = await cookies();
-  const apiKey =
-    cookieStore.get(getAuthCookieName())?.value || process.env.VEXA_API_KEY || "";
+  const apiKey = cookieStore.get(getAuthCookieName())?.value;
+  if (!apiKey) {
+    return { state: "fallback", meetings: [], hasMore: false };
+  }
   const query = new URLSearchParams({
     limit: String(MEETINGS_PAGE_SIZE),
     offset: "0",

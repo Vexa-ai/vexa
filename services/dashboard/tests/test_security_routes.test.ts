@@ -18,6 +18,7 @@ vi.mock("@/lib/auth-utils", () => ({
   getAuthenticatedUserId: () => getAuthenticatedUserId(),
   getAuthenticatedUser: () => getAuthenticatedUser(),
 }));
+vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (name: string) =>
@@ -379,6 +380,70 @@ describe("GET /api/webhooks/deliveries/:meetingId", () => {
     const [url, init] = fetchSpy.mock.calls[0];
     expect(url).toBe("http://gateway.test/admin/webhooks/deliveries/5");
     expect((init?.headers as Record<string, string>)["X-API-Key"]).toBe("user-token");
+  });
+});
+
+describe("requests without a user session, with a service key configured", () => {
+  const params = (...path: string[]) => ({ params: Promise.resolve({ path }) });
+  const fetchSpy = vi.fn(
+    async (_url: string, _init?: RequestInit) =>
+      new Response(JSON.stringify({ meetings: [] }), {
+        headers: { "Content-Type": "application/json" },
+      })
+  );
+
+  beforeEach(() => {
+    process.env.VEXA_API_KEY = "service-key";
+    vi.stubGlobal("fetch", fetchSpy);
+  });
+
+  it.each([["meetings"], ["bots/status"], ["recordings/5"]])(
+    "the API proxy refuses GET /%s",
+    async (path) => {
+      const { GET } = await import("@/app/api/vexa/[...path]/route");
+      const res = await GET(
+        new NextRequest(`https://dashboard.example.com/api/vexa/${path}`),
+        params(...path.split("/"))
+      );
+      expect(res.status).toBe(401);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([["meetings"], ["bots/status"]])(
+    "the API proxy calls GET /%s with the user's own token",
+    async (path) => {
+      cookieValues.set("vexa-token", "user-token");
+      const { GET } = await import("@/app/api/vexa/[...path]/route");
+      const res = await GET(
+        new NextRequest(`https://dashboard.example.com/api/vexa/${path}`),
+        params(...path.split("/"))
+      );
+      expect(res.status).toBe(200);
+      const [, init] = fetchSpy.mock.calls[0];
+      expect((init?.headers as Record<string, string>)["X-API-Key"]).toBe("user-token");
+    }
+  );
+
+  it("the runtime config carries only the user's own token", async () => {
+    const { GET } = await import("@/app/api/config/route");
+    const request = () =>
+      new NextRequest("https://dashboard.example.com/api/config", {
+        headers: { host: "dashboard.example.com" },
+      });
+    expect((await (await GET(request())).json()).authToken).toBeNull();
+    cookieValues.set("vexa-token", "user-token");
+    expect((await (await GET(request())).json()).authToken).toBe("user-token");
+  });
+
+  it("the meetings page loads nothing", async () => {
+    const { loadInitialMeetingsPage } = await import("@/lib/meetings-page.server");
+    expect(await loadInitialMeetingsPage()).toEqual({
+      state: "fallback",
+      meetings: [],
+      hasMore: false,
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
 

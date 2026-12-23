@@ -22,10 +22,10 @@ async function proxyRequest(
   // Get user's token from HTTP-only cookie (set during login)
   const cookieStore = await cookies();
   const userToken = cookieStore.get(getAuthCookieName())?.value;
-
-  // VEXA_API_KEY from env is used ONLY for the meetings list endpoint
-  // (pre-login browsing). All other endpoints require a user cookie.
-  const VEXA_API_KEY = userToken || process.env.VEXA_API_KEY || "";
+  // Every endpoint is called with the user's own token.
+  if (!userToken) {
+    return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+  }
 
   const { path } = await params;
   const pathString = path.join("/");
@@ -44,7 +44,7 @@ async function proxyRequest(
       if (searchParams.get("platform")) qs.set("platform", searchParams.get("platform")!);
       if (searchParams.get("exclude_planned")) qs.set("exclude_planned", searchParams.get("exclude_planned")!);
       const botsResp = await fetch(`${VEXA_API_URL}/bots?${qs.toString()}`, {
-        headers: { "X-API-Key": VEXA_API_KEY },
+        headers: { "X-API-Key": userToken },
         signal: AbortSignal.timeout(5000),
       });
       if (botsResp.ok) {
@@ -59,7 +59,7 @@ async function proxyRequest(
     const meetings: Array<Record<string, unknown>> = [];
     try {
       const statusResp = await fetch(`${VEXA_API_URL}/bots/status`, {
-        headers: { "X-API-Key": VEXA_API_KEY },
+        headers: { "X-API-Key": userToken },
       });
       if (statusResp.ok) {
         const data = await statusResp.json();
@@ -85,10 +85,6 @@ async function proxyRequest(
   }
 
   // Everything else: proxy through api-gateway (handles /transcripts, /recordings, /bots, etc.)
-  if (!VEXA_API_KEY) {
-    return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
-  }
-
   const upstreamSearchParams = new URLSearchParams(request.nextUrl.searchParams);
   const proxyMasterMedia = method === "GET" && upstreamSearchParams.get("proxy") === "1";
   upstreamSearchParams.delete("proxy");
@@ -97,11 +93,8 @@ async function proxyRequest(
 
   const headers: HeadersInit = {
     "Content-Type": "application/json",
+    "X-API-Key": userToken,
   };
-
-  if (VEXA_API_KEY) {
-    headers["X-API-Key"] = VEXA_API_KEY;
-  }
 
   const rangeHeader = request.headers.get("range");
   if (rangeHeader) {
@@ -167,18 +160,14 @@ async function proxyRequest(
           );
         }
         mediaUrl = new URL(selectedUrl, `${VEXA_API_URL}/`);
-        if (VEXA_API_KEY) {
-          mediaHeaders["X-API-Key"] = VEXA_API_KEY;
-        }
+        mediaHeaders["X-API-Key"] = userToken;
       } else {
         mediaUrl = new URL(selectedUrl);
         const isHostLocalUrl = ["localhost", "127.0.0.1", "[::1]"].includes(mediaUrl.hostname);
         if (isHostLocalUrl && (data.raw_url || data.media_file_id)) {
           const rawUrl = data.raw_url || `/recordings/${recordingId}/media/${data.media_file_id}/raw`;
           mediaUrl = new URL(rawUrl, `${VEXA_API_URL}/`);
-          if (VEXA_API_KEY) {
-            mediaHeaders["X-API-Key"] = VEXA_API_KEY;
-          }
+          mediaHeaders["X-API-Key"] = userToken;
         } else if (isHostLocalUrl && MINIO_INTERNAL_ENDPOINT) {
           return NextResponse.json(
             { error: "Host-local presigned media URL is not proxy-safe; backend raw_url missing" },
@@ -245,7 +234,7 @@ async function proxyRequest(
       (response.status === 401 || response.status === 403) &&
       /invalid api key|missing api key|not authenticated|unauthorized/i.test(data);
 
-    if (upstreamAuthRejected && userToken) {
+    if (upstreamAuthRejected) {
       cookieStore.delete(getAuthCookieName());
       cookieStore.delete(getUserInfoCookieName());
       return NextResponse.json(
