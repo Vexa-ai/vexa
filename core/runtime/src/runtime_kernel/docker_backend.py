@@ -14,7 +14,6 @@ real `/dev/shm`.
 """
 from __future__ import annotations
 
-import json
 import logging
 import os
 import time
@@ -28,7 +27,7 @@ from .models import Resources
 from .mounts import workspace_binds
 from .profiles import BOT_SECRET_FILE_ENV, Runnable, hands_subscription
 from .userns import container_profile
-from .workload_env import forwarded_env, name_component
+from .workload_env import bot_invocation, forwarded_env, name_component
 
 MANAGED_LABEL = "runtime.managed"
 WORKLOAD_ID_LABEL = "runtime.workload_id"
@@ -165,14 +164,6 @@ def _shm_bytes() -> Optional[int]:
     try:
         return int(raw[:-1]) * mult if mult else int(raw)
     except ValueError:
-        return None
-
-
-def _bot_platform(env: dict[str, str]) -> Optional[str]:
-    """The platform of a meeting bot's invocation (``VEXA_BOT_CONFIG``), or None."""
-    try:
-        return json.loads(env.get("VEXA_BOT_CONFIG") or "{}").get("platform")
-    except (ValueError, AttributeError):
         return None
 
 
@@ -319,7 +310,7 @@ class DockerBackend:
         # no bind. A long-form mount, so a missing file fails the create: the short form would make a
         # directory in its place.
         # Only a Zoom bot has a use for it.
-        if runnable.secret_file and _bot_platform(env) == "zoom":
+        if runnable.secret_file and bot_invocation(env).get("platform") == "zoom":
             host_config.setdefault("Mounts", []).append({
                 "Type": "bind", "Source": runnable.secret_file.source,
                 "Target": runnable.secret_file.target, "ReadOnly": True})

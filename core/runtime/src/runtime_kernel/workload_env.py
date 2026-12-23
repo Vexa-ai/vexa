@@ -149,6 +149,20 @@ def child_environment(env: Mapping[str, str], *, forward: Iterable[str] = (),
     return out
 
 
+#: A meeting bot's invocation, and the credential only a bot that speaks is given.
+BOT_CONFIG_ENV = "VEXA_BOT_CONFIG"
+SPEECH_TOKEN_ENV = "TTS_API_TOKEN"
+
+
+def bot_invocation(env: Mapping[str, str]) -> dict:
+    """The meeting bot's invocation in ``env``; ``{}`` for any other workload or an unreadable one."""
+    try:
+        inv = json.loads(env.get(BOT_CONFIG_ENV) or "{}")
+    except (TypeError, ValueError):
+        return {}
+    return inv if isinstance(inv, dict) else {}
+
+
 class MountRefused(ValueError):
     """The spec's mount set names something outside what the runtime serves."""
 
@@ -225,9 +239,11 @@ def check_mounts(env: Mapping[str, str], store: StoreConfig) -> None:
 
 def workload_env(spec_env: Mapping[str, str], store: StoreConfig) -> dict[str, str]:
     """The environment a backend receives for one workload: the caller's env without the
-    runtime-owned keys, its mount set checked against ``store``, and — when it declares one — the
+    runtime-owned keys and, unless it is a bot that speaks, without the speech credential, its mount set checked against ``store``, and — when it declares one — the
     runtime's own store backing. Raises :class:`MountRefused`."""
     env = {k: v for k, v in spec_env.items() if not k.startswith(RUNTIME_OWNED_PREFIXES)}
+    if bot_invocation(env).get("voiceAgentEnabled") is not True:
+        env.pop(SPEECH_TOKEN_ENV, None)
     check_mounts(env, store)
     if env.get(MOUNTS_ENV) or env.get(WORKSPACE_PATH_ENV):
         env[STORE_TARGET_ENV] = store.target

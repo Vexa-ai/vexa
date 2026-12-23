@@ -14,6 +14,7 @@ from pathlib import Path
 import jsonschema
 from referencing import Registry, Resource
 
+import pytest
 from runtime_kernel import default_registry
 from runtime_kernel.profiles import Runnable, apply_command_overrides, worker_image_for
 
@@ -235,3 +236,12 @@ def test_command_overrides_ignore_blank_env(monkeypatch):
     reg = apply_command_overrides(default_registry())
     assert reg.resolve("meeting-bot").command is None  # image ENTRYPOINT is authoritative (#675)
     assert reg.resolve("agent").command == ["python", "-m", "worker"]
+
+
+@pytest.mark.parametrize("invocation, given", [
+    ('{"voiceAgentEnabled": true}', True), ('{"voiceAgentEnabled": false}', False), ("{}", False), ("not json", False), ("[]", False)])
+def test_only_a_bot_that_speaks_is_given_the_speech_credential(invocation, given):
+    from runtime_kernel.workload_env import StoreConfig, workload_env
+
+    env = workload_env({"VEXA_BOT_CONFIG": invocation, "TTS_API_TOKEN": "tts-token-0123", "TTS_VOICE": "alloy"}, StoreConfig())
+    assert ("TTS_API_TOKEN" in env) is given and env["TTS_VOICE"] == "alloy"
