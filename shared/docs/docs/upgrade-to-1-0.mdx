@@ -309,6 +309,7 @@ when you change the version, so move it yourself.
 
 ```bash
 docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml down          # never add -v: it deletes your data
+# do you run the bundled transcription service? Stop it now, as described below
 git fetch --tags && git checkout "$TAG"
 mv deploy/compose/.env meetings/shared/deploy/compose/.env
 rm -f deploy/compose/.env.bak                                                  # a copy that sed made holds keys too
@@ -334,6 +335,7 @@ If you start Lite with your own `docker run`, keep the same volumes, and publish
 
 Only if you run it on this machine, and only once it [has a key](#before-you-start). Its folder moved too. Stop the old one first, or
 the two want the same port; for the CPU version add `-f docker-compose.cpu.yml` to both commands.
+The new folder means a new volume for the speech model, so the first start downloads it again.
 
 ```bash
 # before you change the version
