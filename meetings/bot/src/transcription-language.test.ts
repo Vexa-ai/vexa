@@ -218,6 +218,8 @@ const quiet = () => { /* swallow the fallback log line in unit cases */ };
     await laneTranscribe!(PCM);
     check('wire: no task part unless translate is asked for, live both ways',
       JSON.stringify(wireTasks) === '[null,null,null,"translate",null]', JSON.stringify(wireTasks));
+    await createTranscribe({ ...inv, task: 'translate' })(PCM, undefined, { quietVoiceOnly: true });
+    check('wire: a quiet voice is translated too', wireTasks[wireTasks.length - 1] === 'translate', JSON.stringify(wireTasks));
     await createTranscribe({ ...inv, task: 'translate' })(PCM);
     check('wire: a bot started with task translate sends it from the first call', wireTasks[wireTasks.length - 1] === 'translate', JSON.stringify(wireTasks));
     check('a bot started with an unknown task transcribes', languageControlFrom({ ...inv, task: 'summarize' }).task() === 'transcribe');
