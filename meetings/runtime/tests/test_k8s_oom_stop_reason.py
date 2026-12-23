@@ -5,7 +5,7 @@ from k8s_fake import FakeApi
 from vexa_runtime.backends.k8s.backend import K8sBackend
 from vexa_runtime.workload.runtime import Runtime
 from vexa_runtime.spec.shapes import StopReason, WorkloadSpec
-from vexa_runtime.profiles.deployment import Runnable
+from vexa_runtime.profiles.runnable import Runnable
 
 CASES = [
     ({"exitCode": 137, "reason": "OOMKilled"}, StopReason.oom),

@@ -23,7 +23,8 @@ from vexa_runtime.app import create_app
 from vexa_runtime.backends.k8s.backend import K8sBackend, build_pod
 from vexa_runtime.spec.shapes import WorkloadSpec
 from vexa_runtime.backends.k8s.placement import PodScheduling
-from vexa_runtime.profiles.deployment import Runnable, default_registry
+from vexa_runtime.profiles.runnable import Runnable
+from vexa_runtime.profiles.deployment import default_registry
 from vexa_runtime.spec.env import StoreConfig
 
 from _caller import KEYS, caller_client
@@ -358,7 +359,7 @@ def test_the_operator_narrows_a_class_capabilities(monkeypatch):
 
 def test_a_profile_whose_image_runs_non_root_requires_it():
     from vexa_runtime.backends.k8s.backend import build_pod
-    from vexa_runtime.profiles.deployment import Runnable
+    from vexa_runtime.profiles.runnable import Runnable
 
     pod = build_pod(name="p", workload_id="w", runnable=Runnable(image="i", run_as_non_root=True), env={},
                     namespace=None, resources=None)

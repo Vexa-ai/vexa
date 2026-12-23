@@ -16,186 +16,21 @@ the spec's env is layered on top of). Tests inject their own ProfileRegistry, so
 a real image."""
 from __future__ import annotations
 
-import math
 import os
 import shlex
-from dataclasses import dataclass, field, replace
+from dataclasses import replace
 from typing import Mapping, Optional
 
-from pydantic import Field, model_validator
-
 from vexa_runtime.backends.k8s import placement as pod_scheduling
-from vexa_runtime.spec.shapes import Resources
 from vexa_runtime.backends.k8s.placement import PodScheduling
+from vexa_runtime.profiles.registry import ProfileRegistry
+from vexa_runtime.profiles.runnable import CLASS_LABEL, CredentialFile, Profile, Runnable, SourceMount
+from vexa_runtime.profiles.sizing import classes_sized, profile_resources
 from vexa_runtime.spec.env import CODEX_HOME_ENV, WORKER_CODEX_HOME, WORKER_FORWARD_ENV
 
 
 #: The env var a meeting bot reads the node it runs on from (k8s backend, downward API).
 NODE_NAME_ENV = "VEXA_NODE_NAME"
-#: The label a workload's class rides on, on every substrate (container labels, Pod labels). The
-#: chart's NetworkPolicies select on it. Its values are profile data (``default_registry``) — never
-#: taken from the caller's spec or workload id.
-CLASS_LABEL = "vexa.role"
-
-
-@dataclass(frozen=True)
-class SourceMount:
-    """A development hot-mount: the host path in the runtime setting ``env`` is bound read-only at
-    ``target`` (container backends), which becomes the working directory and heads ``pythonpath``."""
-
-    env: str
-    target: str
-    pythonpath: str
-
-
-@dataclass(frozen=True)
-class CredentialFile:
-    """A credential file the runtime hands to a workload whose profile asks for credentials.
-
-    ``source`` is the file as the runtime's substrate sees it (a docker-host path the daemon binds;
-    a path the process backend reads). ``target`` is where a container workload finds it (absolute).
-    ``home_path`` is where a process-backend child finds it, relative to its private HOME; empty means
-    the file is for containers only."""
-
-    source: str
-    target: str
-    home_path: str = ""
-
-
-@dataclass(frozen=True)
-class Runnable:
-    """How to run one kind of workload, and what the runtime gives it beyond its spec.
-
-    Everything past ``image``/``command`` is profile data that every backend applies the same way, so
-    no backend knows what kind of workload it is starting: which labels it carries, which network it
-    joins, which of the runtime's own settings are forwarded into it, whether the runtime's
-    credential files are mounted into it, and (on Kubernetes) where its Pods are placed."""
-
-    image: Optional[str] = None
-    command: Optional[list[str]] = None
-    #: Labels the workload carries on its substrate.
-    labels: Mapping[str, str] = field(default_factory=dict)
-    #: The runtime setting naming the container network this workload joins. Unset, or empty in the
-    #: runtime's environment ⇒ ``DOCKER_NETWORK``.
-    network_env: Optional[str] = None
-    #: Settings forwarded from the runtime's own environment into the workload, unless the spec
-    #: already sets them.
-    forward_env: tuple[str, ...] = ()
-    #: The workload receives the runtime's configured credentials: ``credential_files`` and
-    #: ``credential_env`` below, and on k8s the ``RUNTIME_K8S_SECRET_MOUNTS`` Secrets. A profile
-    #: without it (a meeting bot) is given none.
-    credential_mounts: bool = False
-    #: A development hot-mount the docker backend applies when its runtime setting is set.
-    source_mount: Optional[SourceMount] = None
-    #: Where the k8s backend places this workload's Pods (node selector, tolerations, priority
-    #: class, image pull secrets) — operator configuration read at boot, never from a spec.
-    scheduling: PodScheduling = field(default_factory=PodScheduling)
-    #: The env var the k8s backend fills with the node the Pod runs on (downward API
-    #: ``spec.nodeName``), so the workload can report it; ``None`` ⇒ none. A meeting bot reports it on
-    #: a join failure, and meeting-api places the next attempt on another node.
-    node_name_env: Optional[str] = None
-    #: The credential files the runtime hands this workload (see :class:`CredentialFile`).
-    credential_files: tuple[CredentialFile, ...] = ()
-    #: One file of the operator's own, bound read-only into this workload by the docker backend. It is
-    #: apart from the runtime's credentials above: a profile with it still receives none of those.
-    secret_file: Optional[CredentialFile] = None
-    #: Settings a container workload that receives credentials is given, unless its spec sets them
-    #: (where its harness finds the files). A process-backend child has a private HOME instead.
-    credential_env: Mapping[str, str] = field(default_factory=dict)
-    #: The host groups a process-backend child joins besides its own (by name; one the host lacks is
-    #: skipped). Container backends ignore it.
-    process_groups: tuple[str, ...] = ()
-    #: A process-backend child may create user namespaces (a meeting bot: Chromium's sandbox is built
-    #: on one). Every other child of a root process backend loses that ability before it runs
-    #: (vexa_runtime.backends.process.userns). Container backends leave it to the container's seccomp profile.
-    user_namespaces: bool = False
-    #: The Linux capabilities a container workload keeps; every other one is dropped, and it can gain
-    #: none (docker ``no-new-privileges``, k8s ``allowPrivilegeEscalation: false``, seccomp
-    #: ``RuntimeDefault``). A process-backend child keeps none: it is not root.
-    capabilities: tuple[str, ...] = ()
-    #: The image runs as a non-root user, so k8s may require it (``runAsNonRoot``).
-    run_as_non_root: bool = False
-
-
-class ProfileResources(Resources):
-    """A profile's deployment sizing: runtime.v1 ``Resources`` plus a CPU limit above the CPU
-    request. Kernel config, never contract — a ``WorkloadSpec`` parses ``resources`` as plain
-    ``Resources``, which forbids this field, so only the deployment can set it.
-
-    The request stays the reservation the scheduler packs on; the limit lets the workload burst
-    onto a node's idle cores. It needs a positive CPU request: a Kubernetes container that declares
-    a CPU limit and no request is given a request equal to the limit."""
-
-    cpuLimit: Optional[float] = Field(default=None, gt=0, allow_inf_nan=False)
-
-    @model_validator(mode="after")
-    def _limit_covers_request(self) -> "ProfileResources":
-        if self.cpuLimit is not None and not (self.cpu and self.cpu <= self.cpuLimit):
-            raise ValueError(
-                f"cpuLimit {self.cpuLimit} needs a positive cpu request no greater than it, "
-                f"got {self.cpu}"
-            )
-        return self
-
-
-@dataclass(frozen=True)
-class Profile:
-    """An opaque workload kind: how to run it (Runnable) plus deployment defaults."""
-
-    name: str
-    runnable: Runnable
-    idle_timeout_sec: Optional[int] = None
-    max_lifetime_sec: Optional[int] = None
-    # Base env the profile always sets; the spec's env is layered on top at create() time.
-    base_env: dict[str, str] = field(default_factory=dict)
-    # Env the spec can never override (a deployment credential).
-    locked_env: dict[str, str] = field(default_factory=dict)
-    # Deployment-wide sizing for THIS workload class, independent of every other class (the chart
-    # renders it per profile). Applied at create() when the caller emits no resources of its own;
-    # an explicit spec.resources always wins. None ⇒ unsized (the optional contract preserved).
-    resources: Optional[Resources] = None
-    # The sizing of a spec's ``resourceClass``, for the classes the deployment sizes on their own; any
-    # other class, or none, takes ``resources``.
-    resources_by_class: dict[str, Optional[Resources]] = field(default_factory=dict)
-
-    def resources_for(self, resource_class: Optional[str]) -> Optional[Resources]:
-        """The deployment's sizing for a spawn of ``resource_class``."""
-        if resource_class and resource_class in self.resources_by_class:
-            return self.resources_by_class[resource_class]
-        return self.resources
-
-
-class ProfileRegistry:
-    """Resolves a profile name → Runnable (what the kernel needs) and exposes the full Profile
-    (for enforcement defaults). Unknown names resolve to None so the kernel returns the 400 the
-    contract expects."""
-
-    def __init__(self, runnables_or_profiles) -> None:
-        self._profiles: dict[str, Profile] = {}
-        for name, value in runnables_or_profiles.items():
-            if isinstance(value, Profile):
-                self._profiles[name] = value
-            elif isinstance(value, Runnable):
-                self._profiles[name] = Profile(name=name, runnable=value)
-            else:
-                raise TypeError(f"profile {name!r}: expected Profile or Runnable, got {type(value)}")
-
-    def resolve(self, name: str) -> Optional[Runnable]:
-        profile = self._profiles.get(name)
-        return profile.runnable if profile else None
-
-    def get(self, name: str) -> Optional[Profile]:
-        return self._profiles.get(name)
-
-    def names(self) -> list[str]:
-        return list(self._profiles)
-
-
-def network_envs(registry: "ProfileRegistry") -> tuple[str, ...]:
-    """The runtime settings naming the networks this registry's workloads join (besides
-    ``DOCKER_NETWORK``) — what the docker backend scopes discovery by."""
-    keys = (registry.get(n).runnable.network_env for n in registry.names())
-    return tuple(dict.fromkeys(k for k in keys if k))
 
 
 def worker_image_for(agent_image: str) -> str:
@@ -220,91 +55,6 @@ def worker_image_for(agent_image: str) -> str:
     return f"{repo}{sep}{tag}"
 
 
-# Per-profile spawned-workload sizing, read from the runtime's OWN env (the chart renders it from
-# runtime.workloadResources.<class>). Distinct keys per class: a meeting bot is a Chromium browser,
-# an agent worker is a code harness — they are sized independently, never off one shared knob.
-_RESOURCE_ENV = {
-    "meeting-bot": ("RUNTIME_BOT_CPU", "RUNTIME_BOT_MEMORY_MB"),
-    "agent": ("RUNTIME_AGENT_WORKER_CPU", "RUNTIME_AGENT_WORKER_MEMORY_MB"),
-    "discord-bot": ("RUNTIME_DISCORD_BOT_CPU", "RUNTIME_DISCORD_BOT_MEMORY_MB"),
-}
-
-# A CPU limit above the class's CPU request. Unset ⇒ the limit equals the request. Only the meeting
-# bot has one: a live browser's CPU demand comes in bursts above its average, so it reserves its
-# average and bursts onto the node's idle cores.
-_CPU_LIMIT_ENV = {
-    "meeting-bot": "RUNTIME_BOT_CPU_LIMIT",
-}
-
-
-def _numeric_env(key: str, cast):
-    """One resource knob from env. Unset/empty ⇒ None (unsized). A non-numeric value is FATAL:
-    a resource constraint silently dropped is exactly the defect this seam closes — an unsized Pod
-    that a quota-controlled namespace rejects, or admits without the bound the operator asked for."""
-    raw = os.environ.get(key, "").strip()
-    if not raw:
-        return None
-    try:
-        return cast(raw)
-    except ValueError:
-        raise ValueError(f"{key} must be numeric") from None
-
-
-#: The smallest CPU a Pod can declare: Kubernetes quantities are whole millicores.
-MIN_CPU = 0.001
-
-
-#: The meeting-bot classes (a spawn's platform) the deployment may size on their own:
-#: ``RUNTIME_BOT_CPU_<CLASS>``, ``RUNTIME_BOT_CPU_LIMIT_<CLASS>`` and ``RUNTIME_BOT_MEMORY_MB_<CLASS>``,
-#: each falling back to its key without the class. A class none of them names is sized as the profile.
-#: A ``test_room_<platform>`` class is a test-room bot (meeting-api names it only for the one account
-#: its operator configures): sized by its own keys (``RUNTIME_BOT_CPU_TEST_ROOM_GOOGLE_MEET`` …), with
-#: the same fallback, and placed by ``pod_scheduling``'s test-room settings.
-BOT_RESOURCE_CLASSES = ("google_meet", "teams", "zoom",
-                        "test_room_google_meet", "test_room_teams", "test_room_zoom")
-
-
-def _class_key(key: str, resource_class: Optional[str]) -> str:
-    """``key`` for ``resource_class`` when the runtime's env sets it, else ``key`` itself."""
-    if not resource_class:
-        return key
-    own = f"{key}_{resource_class.upper()}"
-    return own if os.environ.get(own, "").strip() else key
-
-
-def _classes_sized(profile: str) -> dict[str, Optional[Resources]]:
-    """The sizing of each class the runtime's env names a key of its own for (meeting bot only)."""
-    if profile != "meeting-bot":
-        return {}
-    keys = (*_RESOURCE_ENV[profile], _CPU_LIMIT_ENV[profile])
-    return {c: _profile_resources(profile, c) for c in BOT_RESOURCE_CLASSES
-            if any(_class_key(k, c) != k for k in keys)}
-
-
-def _profile_resources(profile: str, resource_class: Optional[str] = None) -> Optional[Resources]:
-    cpu_key, mem_key = (_class_key(k, resource_class) for k in _RESOURCE_ENV[profile])
-    cpu = _numeric_env(cpu_key, float)
-    if cpu is not None and 0 < cpu < MIN_CPU:
-        # it would be declared as "0m": a Pod that asks for no CPU, not the small one asked for
-        raise ValueError(f"{cpu_key} must be 0 (unset) or at least {MIN_CPU} (1m)")
-    memory_mb = _numeric_env(mem_key, int)
-    limit_key = _class_key(_CPU_LIMIT_ENV[profile], resource_class) if profile in _CPU_LIMIT_ENV else None
-    cpu_limit = _numeric_env(limit_key, float) if limit_key else None
-    if cpu_limit is not None:
-        # Fatal at boot, never at spawn: Kubernetes rejects a Pod whose CPU request exceeds its
-        # limit, and silently requests the whole limit when no request is declared.
-        if not math.isfinite(cpu_limit) or cpu_limit <= 0:
-            raise ValueError(f"{limit_key} must be a positive number of cores")
-        if not cpu or cpu <= 0:
-            raise ValueError(f"{limit_key} needs a positive {cpu_key} request")
-        if cpu_limit < cpu:
-            raise ValueError(f"{limit_key} must be at least {cpu_key}")
-        return ProfileResources(cpu=cpu, memoryMb=memory_mb, cpuLimit=cpu_limit)
-    if cpu is None and memory_mb is None:
-        return None
-    return Resources(cpu=cpu, memoryMb=memory_mb)
-
-
 # Per-profile Pod placement on Kubernetes, read from the runtime's OWN env at boot (the chart renders
 # it from runtime.workloadScheduling.<class>) and validated there: <prefix>NODE_SELECTOR,
 # <prefix>TOLERATIONS, <prefix>PRIORITY_CLASS_NAME, <prefix>IMAGE_PULL_SECRETS. The prefix sits under
@@ -317,6 +67,8 @@ _SCHEDULING_ENV_PREFIX = {
 
 def _profile_scheduling(profile: str) -> PodScheduling:
     return pod_scheduling.from_env(_SCHEDULING_ENV_PREFIX[profile], os.environ)
+
+
 #: The claude CLI's credential file, relative to its config directory (``~/.claude``).
 CLAUDE_CREDENTIALS_FILENAME = ".credentials.json"
 
@@ -336,23 +88,6 @@ def host_claude_credentials(env: Optional[Mapping[str, str]] = None) -> Optional
         return explicit
     host_dir = (env.get("HOST_CLAUDE_DIR") or "").strip()
     return f"{host_dir.rstrip('/')}/{CLAUDE_CREDENTIALS_FILENAME}" if host_dir else None
-
-
-#: The route agent-api stamps on every worker it dispatches (``VEXA_MODEL_ROUTE``:
-#: ``control_plane.model_proxy.confine``), and the one value of it that is the deployment's
-#: SUBSCRIPTION. agent-api decides that route once, under the company's ``subscription_token_proxy``
-#: policy (deny unless the admin allows it), so a worker whose spec does not name the subscription
-#: route is handed no subscription file: a route that never runs on it never carries it.
-MODEL_ROUTE_ENV = "VEXA_MODEL_ROUTE"
-ROUTE_SUBSCRIPTION = "subscription"
-
-
-def hands_subscription(runnable: "Runnable", env: Mapping[str, str]) -> bool:
-    """Whether this workload receives the runtime's subscription credentials — its profile's files
-    and, on k8s, the ``RUNTIME_K8S_SECRET_MOUNTS`` Secrets: a profile that asks for credentials, on
-    a spec whose model route is the subscription. A spec can only withhold them; the files
-    themselves are the operator's."""
-    return runnable.credential_mounts and (env.get(MODEL_ROUTE_ENV) or "") == ROUTE_SUBSCRIPTION
 
 
 def configured_credentials(env: Optional[Mapping[str, str]] = None) -> tuple[CredentialFile, ...]:
@@ -381,7 +116,6 @@ def configured_credentials(env: Optional[Mapping[str, str]] = None) -> tuple[Cre
 #: process (KILL). A meeting bot needs none.
 WORKER_CAPABILITIES = ("CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "KILL", "SETGID", "SETUID")
 
-
 #: The profile a SIGNED-IN meeting bot and a browser session run as (prod rung MVP0): the meeting-bot
 #: profile with its own image, ``SIGNED_IN_BROWSER_IMAGE``. Registered only when that image is named, so
 #: a deployment that names none has exactly the profiles it had; every other bot keeps ``BROWSER_IMAGE``.
@@ -389,7 +123,6 @@ SIGNED_IN_PROFILE = "meeting-bot-signed-in"
 
 #: Every profile a meeting bot runs as.
 MEETING_BOT_PROFILES = ("meeting-bot", SIGNED_IN_PROFILE, "nextcloud-talk-bot", "discord-bot")
-
 
 #: The host path of one file the operator's own bot image reads, and where the bot finds it.
 BOT_SECRET_FILE_ENV = "RUNTIME_BOT_SECRET_FILE"
@@ -410,7 +143,7 @@ def bot_secret_file() -> Optional[CredentialFile]:
 def _meeting_bot_profile(name: str, image: str, bot_tuning_env: dict,
                          secret_file: Optional[CredentialFile] = None) -> "Profile":
     """The meeting-bot profile under ``name`` with ``image``: placement and resources stay the
-    meeting-bot's (``_profile_scheduling`` / ``_profile_resources`` keyed "meeting-bot")."""
+    meeting-bot's (``_profile_scheduling`` / ``profile_resources`` keyed "meeting-bot")."""
     return Profile(
         name=name,
         runnable=Runnable(
@@ -432,8 +165,8 @@ def _meeting_bot_profile(name: str, image: str, bot_tuning_env: dict,
         ),
         idle_timeout_sec=0,  # 0 ⇒ managed externally; enforcement skips it
         base_env=bot_tuning_env,
-        resources=_profile_resources("meeting-bot"),
-        resources_by_class=_classes_sized("meeting-bot"),
+        resources=profile_resources("meeting-bot"),
+        resources_by_class=classes_sized("meeting-bot"),
     )
 
 
@@ -557,7 +290,7 @@ def default_registry() -> ProfileRegistry:
                 idle_timeout_sec=0,
                 max_lifetime_sec=0,
                 base_env={},
-                resources=_profile_resources("agent"),
+                resources=profile_resources("agent"),
             ),
             # The Discord bot (meetings/discord-bot): a Python service, no browser. A bot like
             # the others for placement, network and lifetime (meeting-api stops it).
@@ -572,7 +305,7 @@ def default_registry() -> ProfileRegistry:
                 ),
                 idle_timeout_sec=0,
                 base_env=discord_bot_env,
-                resources=_profile_resources("discord-bot"),
+                resources=profile_resources("discord-bot"),
             ),
         }
     )

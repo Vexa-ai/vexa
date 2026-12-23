@@ -32,7 +32,9 @@ from k8s_fake import FakeApi
 from vexa_runtime import Runtime
 from vexa_runtime.backends.k8s.backend import K8sBackend, build_pod, resource_requirements
 from vexa_runtime.spec.shapes import Resources, WorkloadSpec
-from vexa_runtime.profiles.deployment import Profile, ProfileResources, Runnable, default_registry
+from vexa_runtime.profiles.runnable import Profile, Runnable
+from vexa_runtime.profiles.sizing import ProfileResources
+from vexa_runtime.profiles.deployment import default_registry
 
 
 # ── C1 · resource intent crosses the Backend port ────────────────────────────────────────────

@@ -26,7 +26,8 @@ from vexa_runtime.backends.port import WorkloadHandle
 from vexa_runtime.service.declared_settings import check as settings
 from vexa_runtime.spec.shapes import Resources
 from vexa_runtime.spec.mounts import workspace_binds
-from vexa_runtime.profiles.deployment import BOT_SECRET_FILE_ENV, Runnable, hands_subscription
+from vexa_runtime.profiles.deployment import BOT_SECRET_FILE_ENV
+from vexa_runtime.profiles.runnable import Runnable, hands_subscription
 from vexa_runtime.backends.process.userns import container_profile
 from vexa_runtime.spec.env import bot_invocation, forwarded_env, name_component
 

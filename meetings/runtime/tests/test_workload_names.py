@@ -19,7 +19,7 @@ import vexa_runtime.backends.k8s.backend as k8s_backend
 from k8s_fake import FakeApi
 from vexa_runtime.backends.docker.backend import DockerBackend, docker_name
 from vexa_runtime.backends.k8s.backend import K8sBackend, k8s_label_value, k8s_name
-from vexa_runtime.profiles.deployment import Runnable
+from vexa_runtime.profiles.runnable import Runnable
 
 DNS1123 = re.compile(r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$")
 LABEL_VALUE = re.compile(r"^[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$")

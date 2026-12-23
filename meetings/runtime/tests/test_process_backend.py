@@ -19,7 +19,7 @@ import pytest
 
 from vexa_runtime.backends.process.backend import ProcessBackend
 from vexa_runtime.backends.process.output import log_dir
-from vexa_runtime.profiles.deployment import Runnable
+from vexa_runtime.profiles.runnable import Runnable
 
 
 def _py(code: str) -> Runnable:

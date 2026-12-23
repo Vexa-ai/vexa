@@ -9,7 +9,7 @@ import fakeredis
 
 from test_readopt import FakeDockerSession, _backend, _Resp
 from vexa_runtime import RedisStore, Runtime, WorkloadSpec
-from vexa_runtime.profiles.deployment import Runnable
+from vexa_runtime.profiles.runnable import Runnable
 
 WORKLOAD = "mtg-2-d93eee39"
 NAME = "vexa-mtg-2-d93eee39"

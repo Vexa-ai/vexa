@@ -19,7 +19,8 @@ from vexa_runtime import (
     StopReason,
     WorkloadSpec,
 )
-from vexa_runtime.profiles.deployment import Profile, ProfileRegistry, Runnable
+from vexa_runtime.profiles.runnable import Profile, Runnable
+from vexa_runtime.profiles.registry import ProfileRegistry
 
 
 def _runtime(clock, quota=None):

@@ -11,7 +11,7 @@ from vexa_runtime import Runtime
 from vexa_runtime.backends.k8s import backend as k8s_backend
 from vexa_runtime.backends.k8s.backend import K8sBackend
 from vexa_runtime.spec.shapes import RuntimeState, WorkloadSpec
-from vexa_runtime.profiles.deployment import Runnable
+from vexa_runtime.profiles.runnable import Runnable
 
 
 def _k8s_ok() -> bool:

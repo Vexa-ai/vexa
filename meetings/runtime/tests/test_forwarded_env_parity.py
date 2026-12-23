@@ -15,7 +15,7 @@ import pytest
 from k8s_fake import FakeApi
 from vexa_runtime.backends.k8s import backend as k8s_backend
 from vexa_runtime.backends.k8s.backend import K8sBackend
-from vexa_runtime.profiles.deployment import Runnable
+from vexa_runtime.profiles.runnable import Runnable
 from vexa_runtime.spec.env import child_environment
 
 FORWARD = ("VEXA_AGENT_MAX_OUTPUT_TOKENS", "VEXA_AGENT_MAX_TOOL_CALLS", "VEXA_AGENT_MODEL", "VEXA_UNSET_DIAL",

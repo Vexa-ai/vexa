@@ -18,7 +18,7 @@ import pytest
 
 from vexa_runtime.backends.k8s.backend import build_pod
 from vexa_runtime.backends.process.backend import ProcessBackend
-from vexa_runtime.profiles.deployment import CredentialFile, Runnable
+from vexa_runtime.profiles.runnable import CredentialFile, Runnable
 
 from test_worker_image import _create_payload
 
@@ -97,7 +97,7 @@ def test_the_process_backend_forwards_a_profiles_list_and_nothing_more(monkeypat
 
 def test_the_shipped_profiles_carry_the_class_label_the_chart_selects_on():
     from vexa_runtime import default_registry
-    from vexa_runtime.profiles.deployment import CLASS_LABEL
+    from vexa_runtime.profiles.runnable import CLASS_LABEL
 
     registry = default_registry()
     assert registry.get("agent").runnable.labels == {CLASS_LABEL: "worker"}

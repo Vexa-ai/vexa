@@ -37,7 +37,7 @@ from vexa_runtime.backends.process.errors import IsolationRefused
 from vexa_runtime.backends.process.ids import WorkloadUids, group_ids
 from vexa_runtime.spec.shapes import Resources
 from vexa_runtime.spec.mounts import mount_set
-from vexa_runtime.profiles.deployment import Runnable, hands_subscription
+from vexa_runtime.profiles.runnable import Runnable, hands_subscription
 from vexa_runtime.spec.env import child_environment
 
 log = logging.getLogger("vexa_runtime.process")

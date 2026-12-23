@@ -17,7 +17,7 @@ from vexa_runtime.spec.mounts import workspace_binds
 from vexa_runtime.backends.process.backend import ProcessBackend
 from dataclasses import replace
 
-from vexa_runtime.profiles.deployment import Runnable
+from vexa_runtime.profiles.runnable import Runnable
 from vexa_runtime.spec.env import (
     MountRefused,
     StoreConfig,

@@ -16,7 +16,8 @@ from referencing import Registry, Resource
 
 import pytest
 from vexa_runtime import default_registry
-from vexa_runtime.profiles.deployment import Runnable, apply_command_overrides, worker_image_for
+from vexa_runtime.profiles.runnable import Runnable
+from vexa_runtime.profiles.deployment import apply_command_overrides, worker_image_for
 
 MEETINGS = Path(__file__).resolve().parents[2]
 INVOCATION_SCHEMA = json.loads(

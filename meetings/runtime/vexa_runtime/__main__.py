@@ -143,7 +143,8 @@ def build_production_app(clock: Optional[Clock] = None):
     from vexa_runtime.workload.events import CallbackQueue, RedisPendingStore
     from vexa_runtime.workload.limits import Enforcer
     from vexa_runtime.workload.runtime import Runtime
-    from vexa_runtime.profiles.deployment import apply_command_overrides, default_registry, network_envs, worker_image_for
+    from vexa_runtime.profiles.deployment import apply_command_overrides, default_registry, worker_image_for
+    from vexa_runtime.profiles.registry import network_envs
     from vexa_runtime.spec.env import StoreConfig
 
     # config.v1 boot preflight (ADR-0026): RUNTIME_API_TOKEN is required-explicit and must not hold a

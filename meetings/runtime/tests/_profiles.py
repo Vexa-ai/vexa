@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from vexa_runtime import default_registry
-from vexa_runtime.profiles.deployment import Runnable
+from vexa_runtime.profiles.runnable import Runnable
 
 
 def agent(image: str = "img") -> Runnable:

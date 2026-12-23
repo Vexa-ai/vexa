@@ -24,7 +24,7 @@ from vexa_runtime.backends.process import ids
 from vexa_runtime.backends.process.ids import SUBJECT_UID_BASE, UID_BASE, WORKLOAD_UID_BASE
 from vexa_runtime.backends.process.errors import IsolationRefused
 from vexa_runtime.backends.process.backend import ProcessBackend
-from vexa_runtime.profiles.deployment import MODEL_ROUTE_ENV, ROUTE_SUBSCRIPTION, CredentialFile, Runnable
+from vexa_runtime.profiles.runnable import MODEL_ROUTE_ENV, ROUTE_SUBSCRIPTION, CredentialFile, Runnable
 
 pytestmark = pytest.mark.skipif(os.geteuid() != 0 or not sys.platform.startswith("linux"),
                                 reason="needs a root runtime on Linux")

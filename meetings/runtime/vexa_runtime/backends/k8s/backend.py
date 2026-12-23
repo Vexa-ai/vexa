@@ -28,7 +28,8 @@ from vexa_runtime.spec import env as workload_env
 from vexa_runtime.backends.port import WorkloadHandle
 from vexa_runtime.spec.shapes import Resources
 from vexa_runtime.spec.mounts import k8s_volume_mounts
-from vexa_runtime.profiles.deployment import CLASS_LABEL, MODEL_ROUTE_ENV, ROUTE_SUBSCRIPTION, ProfileResources, Runnable
+from vexa_runtime.profiles.runnable import CLASS_LABEL, MODEL_ROUTE_ENV, ROUTE_SUBSCRIPTION, Runnable
+from vexa_runtime.profiles.sizing import ProfileResources
 from vexa_runtime.spec.env import forwarded_env
 
 MANAGED_LABEL = "runtime.managed"

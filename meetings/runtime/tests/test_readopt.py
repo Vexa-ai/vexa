@@ -27,7 +27,8 @@ from _caller import KEYS, caller_client
 from vexa_runtime.backends.port import WorkloadHandle
 from vexa_runtime.backends.docker.backend import DockerBackend
 from vexa_runtime.spec.shapes import RuntimeState, WorkloadSpec, WorkloadStatus
-from vexa_runtime.profiles.deployment import default_registry, network_envs
+from vexa_runtime.profiles.deployment import default_registry
+from vexa_runtime.profiles.registry import network_envs
 from vexa_runtime.workload.store import InMemoryStore, WorkloadRecord
 
 
@@ -377,7 +378,7 @@ def test_k8s_start_stamps_adoption_labels(monkeypatch):
     from k8s_fake import FakeApi
 
     api = FakeApi().install(monkeypatch)
-    from vexa_runtime.profiles.deployment import Runnable
+    from vexa_runtime.profiles.runnable import Runnable
 
     be = k8s_backend.K8sBackend()
     be.start("mtg-2-d93eee39", Runnable(image="img"), {})
@@ -442,7 +443,7 @@ def test_k8s_adopts_only_its_own_instances_pods(monkeypatch):
     """Two releases in one namespace: each runtime stamps its instance on what it spawns and adopts
     by it, so neither re-adopts (and then stops) the other's live Pods."""
     from vexa_runtime.backends.k8s import backend as k8s_backend
-    from vexa_runtime.profiles.deployment import Runnable
+    from vexa_runtime.profiles.runnable import Runnable
 
     from k8s_fake import FakeApi
 

@@ -18,7 +18,7 @@ from vexa_runtime.backends.k8s import backend as k8s_backend
 from vexa_runtime.app import create_app
 from vexa_runtime.workload.events import CallbackQueue
 from vexa_runtime.workload.runtime import Runtime
-from vexa_runtime.profiles.deployment import Runnable
+from vexa_runtime.profiles.runnable import Runnable
 
 from _caller import KEYS, caller_client
 from k8s_fake import FakeApi

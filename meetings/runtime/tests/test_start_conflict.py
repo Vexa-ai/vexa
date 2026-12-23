@@ -12,7 +12,7 @@ import json
 from urllib.parse import unquote, urlparse
 
 from vexa_runtime.backends.docker.backend import DockerBackend
-from vexa_runtime.profiles.deployment import Runnable
+from vexa_runtime.profiles.runnable import Runnable
 
 
 class _Resp:

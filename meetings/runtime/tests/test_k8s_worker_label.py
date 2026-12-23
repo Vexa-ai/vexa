@@ -8,7 +8,7 @@ is called, and a bot is a bot even when its id starts with `agent-`.
 """
 from vexa_runtime import default_registry
 from vexa_runtime.backends.k8s.backend import build_pod
-from vexa_runtime.profiles.deployment import CLASS_LABEL as ROLE_LABEL, Runnable
+from vexa_runtime.profiles.runnable import CLASS_LABEL as ROLE_LABEL, Runnable
 
 
 def _labels(workload_id: str, runnable: Runnable) -> dict:
