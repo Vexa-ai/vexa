@@ -1,17 +1,14 @@
 """Cookbook — high-level composed operations over the Slim client.
 
-These are the verbs you actually want: "put an agent on a meeting", "harvest what it produced",
-"listen to a meeting end-to-end". Each orchestrates the two domain sub-clients and RETURNS data
-(never prints), so they compose into bigger flows, tests, or notebooks. This is the top of the
-library: the SDK (`client.py`) is the mechanism; the cookbook is the intent.
+These are the verbs you actually want: "log in", "put a bot on a meeting", "listen to a meeting
+end-to-end". Each orchestrates the client and RETURNS data (never prints), so they compose into bigger
+flows, tests, or notebooks. The SDK (`client.py`) is the mechanism; the cookbook is the intent.
 """
 from __future__ import annotations
 
 import httpx
 
 from .client import Slim
-from .harvest import harvest  # the event-collection mechanism (composed by listen_to_meeting)
-from .models import Harvest
 
 
 # ── identity & connect (bootstrap) — the one INVERTED verb: PRODUCES a bound `slim` ─────────────────-
@@ -59,113 +56,24 @@ async def _provision_token(admin_api: str, admin_token: str, email: str) -> str:
         return t.json()["token"]
 
 
-async def agent_on_meeting(slim: Slim, native: str, *, meet_url: "str | None" = None,
-                           platform: str = "google_meet") -> dict:
-    """Put a BOT on a meeting so a transcript flows. Returns the send result.
-
-    It used to do a second thing — start the copilot processor, so the transcript became notes and
-    cards. That producer is removed; putting an AGENT on a meeting is now a `chat`
-    turn carrying an `active` meeting reference."""
+async def bot_on_meeting(slim: Slim, native: str, *, meet_url: "str | None" = None,
+                         platform: str = "google_meet") -> dict:
+    """Put a BOT on a meeting so a transcript flows. Returns the send result."""
     if not meet_url:
         return {"sent": False, "reason": "no meeting url — the bot is only sent when one is given"}
     return await slim.meetings.send_bot(native, url=meet_url, platform=platform)
 
 
+async def read_transcript(slim: Slim, native: str, *, platform: str = "google_meet") -> list:
+    """The meeting's transcript segments as they stand now; [] when there are none."""
+    doc = await slim.meetings.transcript(native, platform=platform)
+    return (doc or {}).get("segments") or []
+
+
 async def listen_to_meeting(slim: Slim, native: str, *, seconds: float = 30.0,
-                            meet_url: "str | None" = None, platform: str = "google_meet") -> Harvest:
-    """The happy path as one call — returns the same `Harvest` whether the meeting is live or finished.
-
-    The feed carries the meeting's TRANSCRIPT and nothing else (the notes/cards
-    producer that used to share it is removed)."""
-    await agent_on_meeting(slim, native, meet_url=meet_url, platform=platform)
-    return await harvest(slim, native, seconds=seconds)
-
-
-async def meeting_doc(slim: Slim, native: str) -> "str | None":
-    """The human-readable meeting markdown the agent maintains (a DERIVED artifact, distinct from the
-    deterministic envelope the worker persists)."""
-    doc = await slim.agent.read_doc(native)
-    return doc.get("content") if doc else None
-
-
-# ── chat over the workspace ───────────────────────────────────────────────────────────────────────
-async def chat(slim: Slim, prompt: str, *, session: "str | None" = None,
-               active: "dict | None" = None, files: "list[str] | None" = None) -> str:
-    """One chat turn over the user's workspace; returns the reply text.
-
-    Two reference kinds (different seams):
-      - `active={"kind":"meeting","meeting":{...}}` → grants the meeting-scoped MCP tool; the agent reads
-        the transcript FRESH from meetings' REST `/transcripts` (cross-domain, scoped token).
-      - `files=[...]` → workspace-relative paths the agent should `Read` (in-domain, prompt-injected; no
-        tool/token — `Read` is already granted).
-    Tools are never chosen by the client — fail-closed."""
-    return await slim.agent.chat(prompt, session=session, active=active, files=files)
-
-
-async def onboard(slim: Slim, *, message: str = "onboard me") -> str:
-    """Kick off onboarding: one chat turn pointed at the seed's `onboarding.md` playbook, seeded with
-    a first user message (`"onboard me"`). Returns the agent's opening reply — the cold-start interview
-    question(s) — which the caller surfaces to the user. By the time this returns the agent is already
-    engaging: on the very first call there's a live conversation, not an empty workspace.
-    Run AFTER `init_workspace` (the playbook + entity scaffold land in the fresh workspace). Continue
-    the interview by passing the returned `session` back through `chat(...)`.
-    TWO SEAMS: `onboarding.md` must ship in the validated seed template (template-seeding work), and
-    `files=` must be wired on chat to inject the playbook Read (the grounded-chat / files= work).
-    Lands as intent/scaffold until the chat `files=` seam is implemented (Phase 5)."""
-    return await slim.agent.chat(message, files=["onboarding.md"])
-
-
-# ── workspace: read / browse (wired today) ─────────────────────────────────────────────────────────
-async def browse_workspace(slim: Slim, *, hidden: bool = False) -> list:
-    """The workspace file tree (the user's durable agent memory / knowledge graph)."""
-    return await slim.agent.workspace_tree(hidden=hidden)
-
-
-async def read_workspace_file(slim: Slim, path: str) -> "str | None":
-    """Read one workspace file's content (e.g. 'agents/meeting.md', 'kg/entities/...')."""
-    doc = await slim.agent.workspace_file(path)
-    return doc.get("content") if doc else None
-
-
-# ── workspace: lifecycle (SCAFFOLD — needs upstream the control plane does not expose yet) ──────────
-# These are the high-level controls we WANT here so the cookbook is the single mental model. Each
-# names the upstream seam it requires; wiring them is the workspace-lifecycle work (init/swap).
-async def init_workspace(slim: Slim, *, template: "str | None" = None) -> dict:
-    """Materialize this subject's workspace from the validated seed template (idempotent). Wired to
-    `POST /agent/workspace/init` (the control plane runs the single seed primitive). Run before `onboard()`."""
-    return await slim.agent.init_workspace()
-
-
-async def mount_workspace(slim: Slim, *, repo: "str | None" = None, ref: "str | None" = None,
-                          template: "str | None" = None) -> dict:
-    """Select which validated workspace/template the NEXT dispatch MOUNTS (the swap). Wired to
-    `POST /agent/workspace/swap`; the endpoint returns 501 until the upstream dispatch swap lands (carry
-    `VEXA_WORKSPACE_REPO`/`REF` into spawn — the seam exists in dispatch/spawn, not yet surfaced)."""
-    return await slim.agent.swap_workspace()
-
-
-# ── cadence & automate (a routine is the person's own flow: a schedule + one agent turn, ADR-0046) ──
-# The cadence backbone behind every proactive behavior (morning digest, post-meeting follow-up, …).
-async def schedule_routine(slim: Slim, name: str, *, cron: str, prompt: str,
-                           run_now: bool = False) -> dict:
-    """JTBD: "do this on a schedule without me asking."
-
-    Author a routine — the person's own flow with a schedule trigger and the `agent_run` step, fired by
-    flows into the routine's own chat. Goes through the deprecated `/api/routines` adapter (removed in
-    0.14.0; flows' own API is the successor). `run_now` has no effect: the routine runs at its first slot.
-    Returns `{routine, job_id: None, ran_now: False, flow}`."""
-    return await slim.agent.create_routine(name, cron=cron, prompt=prompt, run_now=run_now)
-
-
-async def list_routines(slim: Slim) -> list:
-    """JTBD: "show me what my agent does automatically."
-
-    The user's routines as cards, read off their schedule flows."""
-    return await slim.agent.list_routines()
-
-
-async def set_routine_enabled(slim: Slim, name: str, enabled: bool) -> dict:
-    """JTBD: "pause/resume an automation."
-
-    Pause or resume a routine by name (its flow is paused or resumed; nothing is deleted)."""
-    return await slim.agent.set_routine_enabled(name, enabled=enabled)
+                            meet_url: "str | None" = None, platform: str = "google_meet",
+                            on_segment=None) -> list:
+    """The happy path as one call: send the bot when a URL is given, follow the transcript for
+    `seconds`, and return its segments — whether the meeting is live or finished."""
+    await bot_on_meeting(slim, native, meet_url=meet_url, platform=platform)
+    return await slim.meetings.watch(native, seconds=seconds, platform=platform, on_segment=on_segment)

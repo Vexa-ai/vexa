@@ -41,9 +41,6 @@ python3 src/counting_fixture.py --scenario silence --n 20 --speakers A,B --store
 #    stack: entries are signed for their meeting as a bot signs them (src/segment_bus.py, inside the
 #    meeting-api container); the collector drops unsigned ones.
 python3 src/counting_matrix.py "$FIXTURES/google_meet/count-silence-1to20"
-
-# 3. The same through to the copilot's notes and cards. Slower.
-python3 src/counting_replay.py --fixture "$FIXTURES/google_meet/count-silence-1to20"
 ```
 
 A fixture directory holds `1-audio/*.wav`, `2-stt.jsonl`, `3-segments.jsonl`, `truth.jsonl` and
