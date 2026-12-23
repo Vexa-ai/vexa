@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { guardTree, REPO } from "./test-tree.mjs";
@@ -17,8 +17,9 @@ guardTree();
 const SCRIPT = join(REPO, "scripts", "check-internal-words.mjs");
 const NO_LIST = { INTERNAL_WORDS: "", INTERNAL_WORDS_FILE: "" };
 
-function run(cwd, env = {}) {
-  const r = spawnSync(process.execPath, [SCRIPT], { cwd, encoding: "utf8", env: { ...process.env, ...NO_LIST, ...env } });
+/** Check the repository at `root`, from a working folder that is not in it. */
+function run(root, env = {}, cwd = tmpdir()) {
+  const r = spawnSync(process.execPath, [SCRIPT, "--root", root], { cwd, encoding: "utf8", env: { ...process.env, ...NO_LIST, ...env } });
   return { code: r.status, out: r.stdout + r.stderr };
 }
 
@@ -41,6 +42,32 @@ test("this tree is clean", () => {
   assert.equal(r.code, 0, r.out);
 });
 
+test("with no --root it checks its own repository, wherever it is run from", () => {
+  const r = spawnSync(process.execPath, [SCRIPT], { cwd: tmpdir(), encoding: "utf8", env: { ...process.env, ...NO_LIST } });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const read = Number(/(\d+) files read/.exec(r.stdout)?.[1]);
+  assert.ok(read > 100, r.stdout);
+});
+
+test("a run that reads no file stops instead of passing", (t) => {
+  const r = run(repo(t, {}));
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /nothing was checked/);
+});
+
+test("a folder outside any repository stops the check", (t) => {
+  const bare = mkdtempSync(join(tmpdir(), "internal-words-bare-"));
+  t.after(() => rmSync(bare, { recursive: true, force: true }));
+  const r = run(bare, { GIT_CEILING_DIRECTORIES: dirname(bare) });
+  assert.equal(r.code, 2, r.out);
+});
+
+test("every allowed place exists", () => {
+  const { allow } = JSON.parse(readFileSync(join(REPO, "scripts", "internal-words.allow.json"), "utf8"));
+  const gone = Object.keys(allow).filter((p) => !existsSync(join(REPO, p)));
+  assert.deepEqual(gone, [], "remove the entries of paths that left the tree");
+});
+
 const BAD = {
   "a macOS home directory": ["/Users", "sample", "src/x.py"].join("/"),
   "a Linux home directory": ["/home", "sample", "src/x.py"].join("/"),
@@ -49,6 +76,11 @@ const BAD = {
   "a checkout in a home folder": ["~", "dev", "thing"].join("/"),
   "a host on a private network": ["build-box", "lan"].join("."),
   "a host on an overlay network": ["box", "tail1234", "ts", "net"].join("."),
+  "a meeting code that is not invented": ["qzk", "ptwm", "xvb"].join("-"),
+  "a record number in prose": ["meeting", "48213"].join(" "),
+  "a deployment revision": ["stage", "rev", "12"].join(" "),
+  "a ruling cited by who made it": ["owner", "ruling"].join(" "),
+  "a planning document's section": ["PRD", "decision", "7"].join(" "),
 };
 for (const [what, text] of Object.entries(BAD)) {
   test(`finds ${what}`, (t) => {
@@ -59,7 +91,8 @@ for (const [what, text] of Object.entries(BAD)) {
 }
 
 test("container accounts, placeholders and web routes are not a person's home", (t) => {
-  const ok = ["/home/node/app/x", "/home/user/.config/x", "/home/vexa/x", "/Users/you/x", "/home/<name>/x",
+  const ok = ["https://meet.example/abc-defg-hij", "aaa-bbbb-ccc", "xyz-wxyz-abc", "one-file-per", "row 90006", "meeting 12",
+    "the owner's decision", "/home/node/app/x", "/home/user/.config/x", "/home/vexa/x", "/Users/you/x", "/home/<name>/x",
     "/home/customer", "https://example.com/home/sample/x", "Plan.lane", "host.docker.internal", "redis.svc.cluster.local"];
   const r = run(repo(t, { "a.txt": ok.join("\n") }));
   assert.equal(r.code, 0, r.out);
