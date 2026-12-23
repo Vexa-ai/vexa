@@ -162,6 +162,15 @@ test("config-contract vacuity: the committed lite entrypoint is green", () => {
   assert.equal(r.green, true, `the clean tree must be green or the fixture below proves nothing:\n${r.out}`);
 });
 
+test("a setting that a part of the shared library reads is RED for the services that import that part", () => {
+  const planted = (file, line) => withEdited(`meetings/shared/library/vexa_shared/${file}`, /$/, `\n${line}\n`, () => runGate("config-contract")).out;
+  const guard = planted("outbound_url/check.py", 'import os; os.getenv("VEXA_PHANTOM_ONE")');
+  assert.match(guard, /admin-api: undeclared env read VEXA_PHANTOM_ONE at meetings\/shared\/library\/vexa_shared\/outbound_url\/check\.py/);
+  assert.doesNotMatch(guard, /mcp: undeclared env read VEXA_PHANTOM_ONE/, "a service that does not import it was blamed");
+  assert.match(planted("settings_check/check.py", 'def x(env): return env.get("VEXA_PHANTOM_TWO")'),
+    /runtime: undeclared env read VEXA_PHANTOM_TWO/);
+});
+
 test("an entrypoint.sh export that no adopted declaration carries is RED, named by file:line", () => {
   const r = withEdited(LITE_ENTRYPOINT, "\n  export ", "\n  export VEXA_PHANTOM_ENTRY=1\n  export ",
     () => runGate("config-contract"));
