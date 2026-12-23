@@ -18,13 +18,14 @@ def code(w, caller, sql, p=None):
     try: w.run(caller, sql, p); return "done"
     except psycopg.Error as e: return e.sqlstate
 
-# ---- 1: bootstrap makes the owner, "all" and the operator's group; the worker makes core:worker at its first start (step 54) ---------
+# ---- 1: bootstrap makes the owner, "all", the operator's group and the Limits record; the worker makes core:worker at its first start (step 54) ---------
 su, app = fresh_db("core_worker_id"); w = World("core_worker_id", su, app)
 ADMIN = bootstrap("core_worker_id", "owner@worker-id.example")         # the first operator, named by address at install
 WK = w.run(ADMIN, "SELECT core_key_id('core:worker')::text")[0][0]
 GRP = w.run(ADMIN, "SELECT core_key_id('operator:group')::text")[0][0]
-C.add("1 bootstrap makes exactly three nodes: the owner, «all» and the operator's group, the owner its first member (no worker identity)",
-      sorted(r[0] for r in w.rows("SELECT id::text FROM node")) == sorted([ADMIN, ALL, GRP])
+LIM = w.run(ADMIN, "SELECT core_key_id('operator:limits')::text")[0][0]
+C.add("1 bootstrap makes exactly four nodes: the owner, «all», the operator's group, the owner its first member, and the Limits record (no worker identity)",
+      sorted(r[0] for r in w.rows("SELECT id::text FROM node")) == sorted([ADMIN, ALL, GRP, LIM])
       and w.one("SELECT count(*) FROM link WHERE src = %s AND dst = %s AND kind = 1", (ADMIN, GRP)) == 1, w.rows("SELECT id::text, body FROM node"))
 C.add("1 before the worker's first start: core_worker() is NULL and the check reads 0 (no identity yet is no miss)",
       w.run(ADMIN, "SELECT core_worker()")[0][0] is None and w.one("SELECT core_worker_check()") == 0)

@@ -1,19 +1,24 @@
 {{- if .Values.migrate.enabled }}
 # migrate.enabled=false (production first install): no Job, no hook, no reference to the admin DSN. Migrate then runs once
 # outside the chart (docs/rollout.md § First install without the migrate Job).
+{{- /* migrate.hook=false: the first install is a Job of the release itself, so it can wait for a database the same release makes, and is
+       tried again until that answers; every upgrade is a pre-upgrade hook under its own name, as with hook=true */}}
+{{- $plain := and (not .Values.migrate.hook) .Release.IsInstall }}
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ include "brain.fullname" . }}-migrate
+  name: {{ include "brain.fullname" . }}-migrate{{ if $plain }}-install{{ end }}
   labels:
     {{- include "brain.labels" . | nindent 4 }}
+  {{- if not $plain }}
   annotations:
     helm.sh/hook: pre-install,pre-upgrade
     helm.sh/hook-weight: "0"
     helm.sh/hook-delete-policy: before-hook-creation
+  {{- end }}
 spec:
-  backoffLimit: 0
-  activeDeadlineSeconds: 600
+  backoffLimit: {{ if $plain }}6{{ else }}0{{ end }}
+  activeDeadlineSeconds: {{ if $plain }}1800{{ else }}600{{ end }}
   template:
     metadata: {labels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}migrate}}
     spec:
@@ -27,7 +32,7 @@ spec:
         {{- include "brain.secCtx" . | nindent 8 }}
         env:
         - {name: APP_ROLE, value: {{ .Values.migrate.appRole | quote }}}
-        - {name: FIRST_ADMIN, value: {{ .Values.migrate.firstAdmin | quote }}}
+        - {name: FIRST_OPERATOR_EMAIL, value: {{ .Values.migrate.firstOperatorEmail | quote }}}
         - {name: BOOTSTRAP_FIXTURE, value: "{{ if .Values.migrate.bootstrapFixture }}1{{ end }}"}
         - name: MIGRATE_DSN
           valueFrom: {secretKeyRef: {name: {{ required "secrets.migrateDsn.name" .Values.secrets.migrateDsn.name }}, key: {{ .Values.secrets.migrateDsn.key }}}}

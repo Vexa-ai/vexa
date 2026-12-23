@@ -1,0 +1,3 @@
+# Tests of the example packages
+
+`python3 test_packages.py` compiles the three packages, installs them into a stand-in brain and checks what the page is given. `fresh_brain_test.py` runs the commands of `../README.md` as written on a brain made for the test, from a git clone and from a released copy without git, and then calls every tool. `fresh_brain.py` makes that brain: a PostgreSQL of its own on a free port of this machine (its programs on the PATH, or their folder in `PG_BIN`), the core's install and its API; everything stops and goes when the test ends. `stand.py` serves the page over `fixtures.json`, to look at it in a browser without a brain.

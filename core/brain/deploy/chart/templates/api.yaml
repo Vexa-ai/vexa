@@ -41,7 +41,7 @@ spec:
         ports: [{containerPort: {{ .Values.api.port }}, name: http}{{ if .Values.devMockSignin.enabled }}, {containerPort: {{ .Values.devMockSignin.webappPort }}, name: webapp}{{ else if .Values.webapp.enabled }}, {containerPort: {{ .Values.webapp.port }}, name: webapp}{{ end }}{{ if .Values.confirm.enabled }}, {containerPort: {{ .Values.confirm.port }}, name: confirm}{{ end }}]
         env:
         {{- with .Values.api.liveAgentPeople }}
-        {{- if not $.Values.migrate.firstAdmin }}{{ fail "live agents need the API worker" }}{{ end }}
+        {{- if not (include "brain.operator" $) }}{{ fail "live agents need the API worker" }}{{ end }}
         {{- if not (regexMatch "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$" .) }}{{ fail "live agents need one person" }}{{ end }}
         - {name: LIVE_AGENT_PEOPLE, value: {{ . | quote }}}
         {{- end }}
@@ -53,8 +53,8 @@ spec:
         {{- if $pk }}
         - {name: BRAIN_PERSON_KEYS, value: /keys/persons}   # the person-key registry (core/api/doors.py): <person id>.pub files, public halves only
         {{- end }}
-        {{- if not .Values.migrate.enabled }}{{ $_ := required "migrate.firstAdmin: with migrate off, brain-api is its only reader" .Values.migrate.firstAdmin }}{{ end }}
-        {{- with .Values.migrate.firstAdmin }}
+        {{- if not .Values.migrate.enabled }}{{ $_ := required "api.operator: with migrate off the operator exists already, name its id" (include "brain.operator" .) }}{{ end }}
+        {{- with (include "brain.operator" .) }}
         - {name: BRAIN_OPERATOR, value: {{ . | quote }}}   # step 12: seed ids derive from the operator (core_key_id), so brain-api must know it
         {{- end }}
         {{- $e2eOwner := toString ((.Values.broker.e2e | default dict).owner | default "") }}

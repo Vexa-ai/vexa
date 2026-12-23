@@ -6,7 +6,7 @@
  *                                contract-version|config-contract|python|stack|node|health|access|
  *                                tracing|replay|telemetry|eval|licenses|compose|execution-env|
  *                                lite-makefile|domain-doors|fact-parity|vendor-payload|host-demands|ui-design|calm|
- *                                bank-profile|fast|all]
+ *                                bank-profile|brain-packages|brain-install|fast|all]
  */
 import { readdirSync, existsSync, lstatSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -1928,7 +1928,7 @@ function gateBankProfile() {
   console.log("  ✓ gate:bank-profile — bank profile green: install, posture, sign-in, workspace, chat and meeting on both database paths");
   return true;
 }
-const GATES = { readme: gateReadme, "lite-makefile": gateLiteMakefile, "docs-version": gateDocsVersion, "docs-links": gateDocsLinks, dataflow: gateDataflow, calm: gateCalm, isolation: gateIsolation, "isolation-py": gateIsolationPy, exports: gateExports, graph: gateGraph, "graph-py": gateGraphPy, schema: gateSchema, "contract-version": gateContractVersion, "config-contract": gateConfigContract, "db-schema": gateDbSchema, "db-budget": gateDbBudget, python: gatePython, stack: gateStack, node: gateNode, health: gateHealth, access: gateAccess, tracing: gateTracing, replay: gateReplay, telemetry: gateTelemetry, eval: gateEval, licenses: gateLicenses, "image-licenses": gateImageLicenses, "runtime-parity": gateRuntimeParity, compose: gateCompose, "execution-env": gateExecutionEnv, "test-isolation": gateTestIsolation, "arch-report": gateArchReport, parity: gateParity, "compose-stress": gateComposeStress, "compose-chaos": gateComposeChaos, "bank-profile": gateBankProfile, "eval-baseline": gateEvalBaseline, "contract-conformance": gateContractConformance, "domain-doors": gateDomainDoors, "fact-parity": gateFactParity, "vendor-payload": gateVendorPayload, "host-demands": gateHostDemands, "ui-design": gateUiDesign };
+const GATES = { readme: gateReadme, "lite-makefile": gateLiteMakefile, "docs-version": gateDocsVersion, "docs-links": gateDocsLinks, dataflow: gateDataflow, calm: gateCalm, isolation: gateIsolation, "isolation-py": gateIsolationPy, exports: gateExports, graph: gateGraph, "graph-py": gateGraphPy, schema: gateSchema, "contract-version": gateContractVersion, "config-contract": gateConfigContract, "db-schema": gateDbSchema, "db-budget": gateDbBudget, python: gatePython, stack: gateStack, node: gateNode, health: gateHealth, access: gateAccess, tracing: gateTracing, replay: gateReplay, telemetry: gateTelemetry, eval: gateEval, licenses: gateLicenses, "image-licenses": gateImageLicenses, "runtime-parity": gateRuntimeParity, compose: gateCompose, "execution-env": gateExecutionEnv, "test-isolation": gateTestIsolation, "arch-report": gateArchReport, parity: gateParity, "compose-stress": gateComposeStress, "compose-chaos": gateComposeChaos, "bank-profile": gateBankProfile, "eval-baseline": gateEvalBaseline, "contract-conformance": gateContractConformance, "domain-doors": gateDomainDoors, "fact-parity": gateFactParity, "vendor-payload": gateVendorPayload, "host-demands": gateHostDemands, "ui-design": gateUiDesign, "brain-packages": gateBrainPackages, "brain-install": gateBrainInstall };
 // gate:docs-links — every docs page compiles and every internal link resolves. `mint broken-links`
 // EXITS 0 when it cannot parse a page ("Unable to parse <page> - … Expected a closing tag for <ext>")
 // and then checks nothing, so its exit code alone proved nothing: a page with a bare `<placeholder>`
@@ -2000,6 +2000,32 @@ function gateHostDemands() {
   catch (e) { return fail([`host-demands: the checker or ${HOST_DEMANDS_LEDGER} itself failed — ${errText(e).slice(0, 800)}`]); }
   if (res.errs.length) return fail([`host-demands (P24, least demand on the host) — a demand on the operator's platform that the requirements table does not carry:`, ...res.errs.map((e) => "   " + e)]);
   console.log(`  ✓ gate:host-demands — ${res.files} install file(s) scanned · ${res.sites} (file, demand) pair(s), each listed in ${HOST_DEMANDS_LEDGER} against one of ${res.rows} rows of ${HOST_DEMANDS_TABLE}`);
+  return true;
+}
+
+// gate:brain-packages — the example packages compile, install in order into the installer's stand-in and draw
+// only what the page can draw, and the page reads records as the installer's reference reader does. No brain, no service.
+const BRAIN_PYTHON = ["uv", "run", "--no-project", "--with-requirements", "core/brain/core/api/requirements.txt", "python"];
+function gateBrainPackages() {
+  for (const [cmd, ...args] of [[...BRAIN_PYTHON, "packages-example/tests/test_packages.py"], ["node", "--test", "packages-example/1_shell/tests/read_test.mjs"]]) {
+    const r = spawnSync(cmd, args, { cwd: ROOT, encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
+    if (r.status !== 0) return fail([`gate:brain-packages — ${args.at(-1)}:\n${`${r.stdout || ""}${r.stderr || r.error || ""}`.slice(-2000)}`]);
+  }
+  console.log("  ✓ gate:brain-packages — the example packages compile, install into the stand-in and read as the page reads them");
+  return true;
+}
+
+// gate:brain-install — the documented install, run as written on a brain made for it: a PostgreSQL of its own on a
+// free loopback port, core/install.sh, brain-api, then packages-example/README.md's commands from a git clone and
+// from a released copy without git, then every tool of the packages. GREEN-OR-SKIP: needs PostgreSQL's server
+// programs on the PATH, or their folder in PG_BIN.
+function gateBrainInstall() {
+  const found = [process.env.PG_BIN, ...(process.env.PATH || "").split(":")].some((d) => d && existsSync(join(d, "initdb")));
+  if (!found) { console.log("  ⚠ gate:brain-install — SKIPPED: no PostgreSQL server programs (PATH or PG_BIN)"); return true; }
+  const r = spawnSync(BRAIN_PYTHON[0], [...BRAIN_PYTHON.slice(1), "packages-example/tests/fresh_brain_test.py"],
+    { cwd: ROOT, encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
+  if (r.status !== 0) return fail([`gate:brain-install — packages-example/tests/fresh_brain_test.py:\n${`${r.stdout || ""}${r.stderr || r.error || ""}`.slice(-3000)}`]);
+  console.log("  ✓ gate:brain-install — the documented install and every tool of the packages work on a new brain");
   return true;
 }
 

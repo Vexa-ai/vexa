@@ -165,13 +165,13 @@
    "url": 3
   },
   "broker/src/credential_broker/config.v1.json": {
-   "address": 1,
+   "address": 3,
    "ask": 1,
    "broker": 20,
    "calendar": 8,
    "changes": 3,
    "connect": 3,
-   "description": 25,
+   "description": 26,
    "gmail": 3,
    "google": 11,
    "hold": 9,
@@ -518,6 +518,13 @@
    "transcript": 2,
    "url": 19
   },
+  "broker/src/credential_broker/internal_gateway.py": {
+   "address": 16,
+   "hold": 1,
+   "never": 3,
+   "part": 9,
+   "url": 5
+  },
   "broker/src/credential_broker/link_hosts.py": {
    "address": 2,
    "ask": 1,
@@ -606,9 +613,9 @@
   },
   "broker/src/credential_broker/own_keys.py": {
    "account": 1,
-   "address": 4,
+   "address": 7,
    "ask": 4,
-   "broker": 17,
+   "broker": 18,
    "budget": 20,
    "cal": 1,
    "changes": 4,
@@ -639,7 +646,7 @@
    "takes": 1,
    "test": 1,
    "token": 12,
-   "url": 24,
+   "url": 28,
    "who": 20
   },
   "broker/src/credential_broker/own_oauth.py": {
@@ -894,7 +901,7 @@
    "never": 2
   },
   "broker/src/credential_broker/settings.py": {
-   "address": 3,
+   "address": 6,
    "broker": 5,
    "calendar": 1,
    "connect": 1,
@@ -1751,6 +1758,10 @@
    "seen": 5
   },
   "core/api/limits_test.py": {
+   "ask": 1,
+   "hold": 2,
+   "install": 2,
+   "join": 1,
    "never": 1,
    "seen": 6
   },
@@ -2061,9 +2072,9 @@
   },
   "core/api/own_keys.py": {
    "account": 5,
-   "address": 1,
+   "address": 8,
    "ask": 7,
-   "broker": 56,
+   "broker": 57,
    "budget": 2,
    "card": 4,
    "claude": 10,
@@ -2097,10 +2108,10 @@
   },
   "core/api/own_keys_test.py": {
    "account": 5,
-   "address": 4,
+   "address": 7,
    "ask": 5,
    "asked": 2,
-   "broker": 60,
+   "broker": 63,
    "budget": 3,
    "cal": 2,
    "claude": 4,
@@ -2111,7 +2122,7 @@
    "note": 9,
    "notes": 6,
    "opened": 3,
-   "page": 60,
+   "page": 62,
    "panel": 2,
    "rule": 1,
    "seen": 2,
@@ -4626,6 +4637,7 @@
    "ref": 10
   },
   "core/contracts/limits.v1/README.md": {
+   "install": 1,
    "min": 2,
    "never": 1,
    "seen": 3

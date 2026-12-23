@@ -12,11 +12,11 @@ so --accept-stops is checked against this run, and the batch's request_id is sti
 import hashlib
 import json
 import os
-import subprocess
 import time
 
 from . import livecore
 from .disk import folders, from_disk
+from .source import NotMain, git
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIR = os.path.join(os.path.expanduser("~/.cache/vexa-pkg"), "plans")
@@ -33,6 +33,14 @@ def code_sha():
     return h.hexdigest()
 
 
+def head_of(folder):
+    """the commit a folder sits on; "" outside a git work tree"""
+    try:
+        return git(folder, "rev-parse", "HEAD")
+    except NotMain:
+        return ""
+
+
 def tree_sha(roots):
     """every package folder's files, as from_disk reads them, and the commit they sit on (a used package's dirty folder is
     planned from its committed files: hot.live_sources)"""
@@ -41,8 +49,7 @@ def tree_sha(roots):
     for name in sorted(where):
         for path, content in sorted(sources(name).items()):
             h.update(("%s/%s" % (name, path)).encode() + b"\0" + (content if isinstance(content, bytes) else content.encode()) + b"\0")
-    heads = sorted({subprocess.run(["git", "-C", f, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-                    for f in where.values()})
+    heads = sorted({head_of(f) for f in where.values()})
     h.update(json.dumps(heads).encode())
     return h.hexdigest()
 

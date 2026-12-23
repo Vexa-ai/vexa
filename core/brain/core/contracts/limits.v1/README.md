@@ -2,7 +2,7 @@
 
 Every limit the core applies to the work it runs is read from one node, never from code.
 
-**Where.** The node at the operator's key `operator:limits` (core/api/seedkeys.py `sid`). The core trusts it only when the operator wrote its current revision (server.operator_wrote), and reads it as "all" through server.pub_node, which the change listener keeps true: an edit is seen on the next read.
+**Where.** The node at the operator's key `operator:limits` (core/api/seedkeys.py `sid`). The core trusts it only when the operator wrote its current revision (server.operator_wrote), and reads it as "all" through server.pub_node, which the change listener keeps true: an edit is seen on the next read. A fresh install writes one with the default values (core/bootstrap.sql); the operator edits it like any record of its own.
 
 **Shape** (limits.schema.json):
 

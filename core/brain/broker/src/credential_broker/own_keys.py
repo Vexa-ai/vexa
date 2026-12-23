@@ -49,7 +49,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
-from . import declared_call as dc, ssrf, inference
+from . import declared_call as dc, inference, internal_gateway, ssrf
 from .connections import _ARG, _BADHEADER, _CPATH, _DOTS, _HEADER, _HOST, _NAME, _NOCOOKIE, _NOTIFY, SENDS, fixed_headers_bad
 from .grants import Failed, Refused
 from .obs import log_event
@@ -162,13 +162,14 @@ def _fields_bad(key, group, gname, hx) -> bool:
         group is not None and not (isinstance(group, str) and _UUID.fullmatch(group) and isinstance(gname, str) and len(gname) <= 200))
 
 
-def fits(s, own_hosts=()) -> str:
-    """'' when s is a spec this broker would run, else what is wrong, in words the agent can act on"""
+def fits(s, own_hosts=(), gateway=None) -> str:
+    """'' when s is a spec this broker would run, else what is wrong, in words the agent can act on. gateway: the one name inside
+    this deployment a host may be (internal_gateway.py), None for none"""
     if not isinstance(s, dict):
         return "this is not a service to connect"
     if not _text(s["service"], 40):
         return "service: its name, at most 40 characters"
-    if _host_bad(s["host"], own_hosts):
+    if not (gateway and s["host"] == gateway.host) and _host_bad(s["host"], own_hosts):
         return "host: one public name such as api.example.org: lower case, no https://, no port, no path"
     if not _text(s["why"], 160) or not _text(s["key_hint"], 240):
         return "why (at most 160 characters) and key_hint (at most 240) are one plain line each"
@@ -279,9 +280,12 @@ def key_place(spec: dict) -> str:
         spec["key_in"], spec["header"] or "")
 
 
-def view(rid: str, spec: dict, replaces: Optional[dict] = None) -> dict:
+def view(rid: str, spec: dict, replaces: Optional[dict] = None, gateway=None) -> dict:
+    """address: where the calls really go, which for the internal gateway (internal_gateway.py) is the setting's scheme and port"""
     k = KNOWN.get(spec["host"]) or {}
-    return {"id": rid, "title": title(spec), "host": spec["host"], "warning": warning(spec), "why": spec["why"],
+    inside = gateway is not None and spec["host"] == gateway.host
+    return {"id": rid, "title": title(spec), "host": spec["host"], "address": gateway.address if inside else "https://" + spec["host"],
+            "warning": warning(spec), "why": spec["why"],
             "key_hint": spec["key_hint"], "key_in": key_place(spec), "headers": dict(spec["headers"]),
             "calls": [{"path": c["path"], "args": list(c["args"]), "reads": c["reads"].strip()} for c in spec["calls"].values()],
             "checked": bool(set(k) & {"scopes_header", "scopes_call"}), "replaces": replaces, "hash": digest(rid, spec)}
@@ -332,6 +336,7 @@ def _ended(states, owner: str) -> bool:
 class OwnKeys:
     def __init__(self, broker, source, *, own_hosts=(), clock=time.time) -> None:
         self.b, self.source, self.own_hosts, self.clock = broker, source, tuple(own_hosts), clock
+        self.gateway = broker.settings.internal_gateway
         self._lock = threading.RLock()                  # the index: one broker process writes it
         self._busy: dict[str, int] = {}
         self._hits: dict[str, deque] = {}
@@ -416,8 +421,7 @@ class OwnKeys:
             raise Refused("answer_holds_the_key")
         return code, headers, answer
 
-    @classmethod
-    def _fetch(cls, url: str, params, headers: dict):
+    def _fetch(self, url: str, params, headers: dict):
         """the call in a thread of its own, so the caller has its answer by TOTAL whatever the far side or the name lookup does;
         the thread itself ends by its own reads' WAIT"""
         box: dict = {}
@@ -425,7 +429,7 @@ class OwnKeys:
 
         def run():
             try:
-                box["r"] = cls._fetch_now(url, params, headers)
+                box["r"] = self._fetch_now(url, params, headers)
             except BaseException as e:                      # noqa: BLE001 — handed to the caller as it is
                 box["e"] = e
             finally:
@@ -437,12 +441,17 @@ class OwnKeys:
             raise box["e"]
         return box["r"]
 
-    @staticmethod
-    def _fetch_now(url: str, params, headers: dict):
+    def _egress(self, url: str):
+        """the internal gateway's transport for its exact host, the public one for any other"""
+        if self.gateway and httpx.URL(url).host == self.gateway.host:
+            return internal_gateway.transport(self.gateway, dc.TRANSPORT, dc.RESOLVER)
+        return dc.egress()
+
+    def _fetch_now(self, url: str, params, headers: dict):
         raw = bytearray()
         until = time.monotonic() + TOTAL
         try:
-            with httpx.Client(transport=dc.egress(), timeout=httpx.Timeout(WAIT), follow_redirects=False, trust_env=False) as http:
+            with httpx.Client(transport=self._egress(url), timeout=httpx.Timeout(WAIT), follow_redirects=False, trust_env=False) as http:
                 with http.stream("GET", url, params=params or None, headers=headers) as r:
                     if 200 <= r.status_code < 300:
                         if r.headers.get("content-encoding", "identity").lower() != "identity":
@@ -501,10 +510,10 @@ class OwnKeys:
         spec = spec_of(b) if isinstance(rid, str) and _UUID.fullmatch(rid) else None
         if spec is None:
             raise Refused("not_found")
-        why = fits(spec, self.own_hosts)
+        why = fits(spec, self.own_hosts, self.gateway)
         if why:
             return {"status": "no", "why": why}
-        result = {"status": "ok", "kind": "key", **view(rid, spec, self._replaces(rid, owner, spec["host"]))}
+        result = {"status": "ok", "kind": "key", **view(rid, spec, self._replaces(rid, owner, spec["host"]), self.gateway)}
         if inference.supported(spec):
             result["consent"] = inference.CONSENT
             with self._lock:
@@ -580,7 +589,7 @@ class OwnKeys:
         node, states = self.source.fetch(rid, strict=True)
         spec = spec_of((node or {}).get("body"))
         if (not node or node.get("by") != owner or _ended(states, owner) or not spec
-                or fits(spec, self.own_hosts) or not inference.supported(spec) or digest(rid, spec) != body["hash"]):
+                or fits(spec, self.own_hosts, self.gateway) or not inference.supported(spec) or digest(rid, spec) != body["hash"]):
             raise Refused("changed")
         with self._lock:
             rec = self._personal(rid, owner, body["hash"])
@@ -627,7 +636,7 @@ class OwnKeys:
         name = title(spec)
         if digest(rid, spec) != seen:
             return {"status": "no", "title": name, "why": "This changed after the page opened. Open the link again."}
-        why = fits(spec, self.own_hosts)
+        why = fits(spec, self.own_hosts, self.gateway)
         if why:
             return {"status": "no", "title": name, "why": "Claude has to fix this first: " + why}
         if budget and not inference.supported(spec):

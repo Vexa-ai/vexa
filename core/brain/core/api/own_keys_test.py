@@ -110,6 +110,16 @@ BROKER.update(view=(200, VIEW), connect=(200, {"status": "connected", "title": "
 h = page()
 check("the form", h.status == 200 and "Connect eu.acme.com" in h.text and "Used only with</dt><dd>eu.acme.com" in h.text
       and "Read your charts" in h.text and "GET https://eu.acme.com/api/charts · limit" in h.text and "can't check" in h.text)
+check("a public address is https and says nothing of plain http", "unencrypted" not in h.text)
+BROKER["view"] = (200, dict(VIEW, host="gateway.vexa.svc", address="http://gateway.vexa.svc:8056"))
+inside = page().text
+check("an internal gateway: its true scheme and port, and the key said to travel unencrypted",
+      "Used only with</dt><dd>http://gateway.vexa.svc:8056</dd>" in inside and "GET http://gateway.vexa.svc:8056/api/charts" in inside
+      and "https://gateway.vexa.svc" not in inside and "your key and what it reads travel there unencrypted" in inside)
+BROKER["view"] = (200, dict(VIEW, host="gateway.vexa.svc", address="https://gateway.vexa.svc:8443"))
+inside = page().text
+check("an internal gateway on https: its port, with no such words", "GET https://gateway.vexa.svc:8443/api/charts" in inside and "unencrypted" not in inside)
+BROKER["view"] = (200, VIEW)
 check("its words", "We only send read requests." in h.text and "Claude sends this service what it asks for." in h.text
       and "It can't" not in h.text and "Only sent to" not in h.text and "see what it reads" in h.text)
 check("the key's place and the version header are shown", "The key goes in Authorization: Bearer" in h.text and "cal-api-version: 2026-05-01" in h.text)
