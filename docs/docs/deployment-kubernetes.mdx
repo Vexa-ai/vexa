@@ -1461,6 +1461,10 @@ the routine grants it signed, so each running routine needs its owner to turn it
   `helm upgrade` restarts each of them once, with a short outage. Postgres keeps its data. Redis loses
   its keys, including delegation records, if its persistence is off. Nothing restarts when you use
   external databases. Tune the first-start budget with `postgres.probes` and `redis.probes`.
+- **PostgreSQL 17.12 asks for a rebuild of some indexes.** The in-chart Postgres moves to 17.12, which fixes index
+  bugs but does not repair indexes that already exist. Vexa's own schema has none that must be rebuilt; indexes you
+  added may. Run the read-only check in
+  [One-time steps after upgrading](/deployment#postgresql-17-12).
 - **Private writes when admin-api is down.** A session that has read private data gets
   `503 policy_unreadable` on page writes and pushes while admin-api cannot answer who reads the
   target, and nothing is written. A worker's commit is held for the person's share card. Sessions

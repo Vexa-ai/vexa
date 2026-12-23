@@ -396,6 +396,51 @@ bots on the `bots` network (meeting-api, redis, storage) and agent workers on th
 plane's network. A service you added to the stack that a bot or worker must reach has to join the
 matching network too.
 
+<a id="postgresql-17-12"></a>
+**PostgreSQL 17.12: rebuild the indexes its fixes name.** The bundled database moves from PostgreSQL
+17.11 to 17.12. Your data is read as it is, with no dump and restore, but 17.12 fixes index bugs without repairing
+indexes that already exist ([release notes](https://www.postgresql.org/docs/release/17.12/)):
+
+- B-tree indexes on a column declared `bpchar` with no length (`char(n)` is not affected), and
+  `gist_trgm_ops` indexes: rebuild them. Vexa's own schema has neither, so this concerns indexes you added.
+- GIN indexes: rebuild them if you suspect one is damaged, for example a search that misses rows or
+  returns unrelated ones. Vexa has a few, on meetings and on transcript text.
+- An error that says `missing chunk number`: run `REINDEX TABLE` on the table it names.
+
+This only reads. It prints one `REINDEX` line per index of the first two kinds, in every database of the server:
+
+```bash
+cat > pg-17-12-indexes.sh <<'EOF'
+for db in $(psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "SELECT datname FROM pg_database WHERE datallowconn AND NOT datistemplate"); do
+psql -U "$POSTGRES_USER" -d "$db" -tA <<'SQL'
+SELECT DISTINCT format('%s: REINDEX INDEX CONCURRENTLY %s;  -- %s', current_database(), i.indexrelid::regclass,
+  CASE am.amname WHEN 'gin' THEN 'GIN: if you suspect damage' ELSE 'rebuild' END)
+FROM pg_index i
+JOIN pg_class c ON c.oid = i.indexrelid
+JOIN pg_am am ON am.oid = c.relam
+JOIN pg_attribute a ON a.attrelid = i.indexrelid
+LEFT JOIN pg_opclass o ON o.oid = i.indclass[a.attnum - 1]
+WHERE c.relkind = 'i' AND c.relnamespace <> 'pg_catalog'::regnamespace
+  AND (am.amname = 'gin' OR o.opcname = 'gist_trgm_ops'
+       OR (am.amname = 'btree' AND a.atttypid = 'bpchar'::regtype AND a.atttypmod = -1))
+ORDER BY 1;
+SQL
+done
+EOF
+# Docker Compose
+docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml exec -T postgres sh < pg-17-12-indexes.sh
+# Kubernetes (find the StatefulSet with: kubectl -n vexa get statefulset)
+kubectl -n vexa exec -i statefulset/<postgres statefulset> -- sh < pg-17-12-indexes.sh
+# Vexa Lite
+docker exec -i vexa-lite-postgres sh < pg-17-12-indexes.sh
+```
+
+Run the lines you need with `psql` in the database each one names; `CONCURRENTLY` keeps the table
+writable meanwhile. If you take incremental backups (`pg_basebackup --incremental`), take a new full
+backup after the upgrade and start from it: older incremental ones may be damaged. If your database was
+older than 17.11, read the [17.11 notes](https://www.postgresql.org/docs/release/17.11/) too. With an
+external database, the same applies when you upgrade that server.
+
 **Clear the transcript feeds of meetings deleted earlier.** Deleting a meeting's transcript now also
 removes its live feed from Redis. Meetings deleted on an earlier release kept that feed at rest (no
 reader serves it). This sweep removes it for every deleted meeting and touches nothing else; add
