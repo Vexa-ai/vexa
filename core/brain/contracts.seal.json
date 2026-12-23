@@ -1,9 +1,11 @@
 {
- "broker.seal.json": "6ff3cb74c1940ce8ea5dc7e67ff3436ae3f33c613533c74e1a16b0b610e04ea9",
- "core.seal.json": "c4b2b4be1ddba2071a3cabdc534c7406a4a0cf319a665fe204fbd32eaa8bc612",
+ "broker.seal.json": "57d52bd7a2310088f4a34931e5d5f44faf79ded533f6c484ea73efaa96a24767",
+ "core.seal.json": "6351bb7012c3e6c37c1fc79b5ba5a8d7a36a5dc8ea7aed1b7062f9651fe4c2d0",
+ "core/contracts/agent-jobs.v1": "ce901db7d8438ee927e14aaeaee6a3470414764c3785562522fb959097ca5eb5",
  "core/contracts/api.v1": "d5ca73533d3b5d523beb1ccd55c83aa57337004ee635c6c0a9d39424863e51ca",
  "core/contracts/automation.v1": "02f6ec33eb459729ff788d12f1a09d3151bd863260b12b8f16ca14acb7f54398",
  "core/contracts/broker.v1": "39de9b3b195e98f3dcb173fe70f19b69c691ca1a6b55025b804c9ac3271d5c2f",
+ "core/contracts/inference.v1": "2cb3b8e3868fde2f50b73b7e4918cde8c21d8a4bf2a088142540d4ea1a7e6b23",
  "core/contracts/kind.v1": "dcd914a7afc754193a75dea8252ff531ef779ac84bde049aebd07fa77e3b43d2",
  "core/contracts/limits.v1": "865f154f8ac94b0b8c3eb5996863c79312b38b3fcdfc888b02f724fa47421448",
  "core/contracts/mapping.v1": "0aacfff71e3c771ca119724f4bf232280b29897c9b77b7d344fd58fb99372069",

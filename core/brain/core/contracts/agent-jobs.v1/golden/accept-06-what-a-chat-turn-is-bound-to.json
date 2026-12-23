@@ -1,0 +1,12 @@
+{
+ "title": "what a chat turn is bound to",
+ "schema": "agent-jobs.schema.json#/$defs/chat_binding",
+ "verdict": "accept",
+ "value": {
+  "profile": "88888888-8888-4888-8888-888888888888",
+  "connection": "44444444-4444-4444-8444-444444444444",
+  "model": "example-model",
+  "consent_revision": 7,
+  "record": "66666666-6666-4666-8666-666666666666"
+ }
+}

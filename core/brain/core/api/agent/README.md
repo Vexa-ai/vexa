@@ -7,9 +7,9 @@ It is not the worker (`core/api/worker.py`): the worker runs automations by fixe
 
 ## The two seams
 
-- **The core** (`core_door.py`). The running API module is handed in at start. A job is taken with the person's own tools:
+- **The core** (`core_door.py`, contract `core/contracts/agent-jobs.v1`). The running API module is handed in at start. A job is taken with the person's own tools:
   claimed, reported on, then finished or failed. Every call runs in a session of that person, under the core's rules.
-- **The broker** (`model_door.py`). A model call is one signed request to the credential broker. The person's key, the
+- **The broker** (`model_door.py`, contract `core/contracts/inference.v1`). A model call is one signed request to the credential broker. The person's key, the
   purposes they agreed to and their budget are the broker's; the agent sees the reply, the cost or a refusal.
 
 ## The files
