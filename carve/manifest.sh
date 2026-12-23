@@ -27,8 +27,8 @@ export CARVE_INCLUDE=(
   clients/slim
   behavior                # public behaviour showcase (queue/mail words) baked into the flows image; core/flows reads it
   # packages/transcript-rendering: shared transcript state library (published as
-  # @vexaai/transcript-rendering, dist/ tracked). core/meetings/modules/mixed-pipeline's
-  # eval-ui serves its dist at runtime and its test suite lstat()s the path — absent from
+  # @vexaai/transcript-rendering, dist/ tracked). core/meetings/eval/mixed-ui serves its
+  # dist at runtime and its test suite lstat()s the path — absent from
   # the carve, `pnpm test` fails in vexa-core (v0.12.26 train, run 33667209852).
   packages
   docs/docs
@@ -61,11 +61,9 @@ export CARVE_EXCLUDE=(
   deploy/compose/bin/dashboard-harness.sh
   deploy/compose/tests/dashboard_surface.py
   # [approved A] personal-infra runbooks (ssh bbb / /home/dima rig) — no external value
-  core/meetings/eval/O6-MEET-LEG.md
   core/meetings/eval/BASELINE.md
   core/meetings/eval/src/read-redis-transcript.mjs
   core/meetings/services/bot/eval/README.md
-  core/meetings/services/bot/eval/RUNBOOK.md
   # [approved B] local-rig driver: reads /home/dima/.env.local (personal rig path) — personal-infra, no external value
   core/meetings/eval/src/counting_replay.py
 )

@@ -1,7 +1,7 @@
 # core — the platform backend (runtime · meetings · agent · identity · gateway · brain)
 
 The backend domains live here so the tree reads itself: **`core/` is the runnable platform**;
-everything else in the repo (`clients/`, `sdks/`, `integrations/`, `deploy/`, `tools/`) consumes it
+everything else in the repo (`clients/`, `packages/`, `services/`, `deploy/`) consumes it
 across a published contract seam.
 
 | Domain | Role |

@@ -28,7 +28,6 @@ on `localhost:8090`; you will need to admit the bot to the meeting once it joins
 | `verify.sh` | preflight checks before a run |
 | `viewer/` | live transcript viewer (static page + small server) |
 | `config.env.example` | template for endpoints and credentials |
-| `O6-STANDALONE.md` | notes on running the bot standalone |
 
 This harness reuses the shared machinery under `core/meetings/eval` rather than forking it, and
 adds only the bot-targeted runner, the viewer, and the verdict/attribution glue.

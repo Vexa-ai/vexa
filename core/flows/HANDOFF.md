@@ -107,7 +107,7 @@ real transcription service (no whisper in this stack) · recipients capped to th
 ## Environment (dev laptop)
 
 - Stack `vexa-v012` (compose at `~/dev/vexa-worktrees/mk-minutes/deploy/compose`, .env gitignored;
-  agent-api needs BOTH files: `docker compose -f docker-compose.yml -f docker-compose.hot.yml`).
+  agent-api runs from the one file: `docker compose -f docker-compose.yml`).
   Gateway :18056 · admin-api :18057 (X-Admin-API-Key: changeme) · agent-api :18100 (dev:
   `X-User-Id` header) · runtime :18090 · Mailpit :8025/:1025 (standalone container `mailpit`).
 - Terminal dev server: `cd ~/dev/vexa-worktrees/mk-minutes/clients/terminal && PORT=3010 node
