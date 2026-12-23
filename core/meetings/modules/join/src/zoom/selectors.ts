@@ -17,6 +17,15 @@ export const zoomNameInputSelector = '#input-for-name, #inputname, input[placeho
 //               Classic: <button id="joinBtn" class="btn btn-primary ... submit">Join</button>
 export const zoomJoinButtonSelector = 'button.preview-join-button, #joinBtn';
 
+// Any of these on the page means the bot is still on the pre-join page, whatever else matches.
+export const zoomPreJoinMarkers = [
+  zoomNameInputSelector,
+  zoomJoinButtonSelector,
+  'input[placeholder*="passcode" i], input[placeholder*="password" i]',
+];
+// Lower-case copy of the pre-join and passcode screens, for when their controls are not found.
+export const zoomPreJoinTexts = ['enter meeting info', 'meeting passcode'];
+
 // Mute button in preview: <button id="preview-audio-control-button" aria-label="Mute">
 export const zoomPreviewMuteSelector = '#preview-audio-control-button';
 
@@ -44,6 +53,21 @@ export const zoomMeetingAppSelector = '.meeting-app';
 export const zoomMoreMeetingControlSelector = 'button[aria-label^="More meeting control"]';
 export const zoomStopIncomingVideoSelector = '[aria-label="Stop Incoming Video"]';
 export const zoomStartIncomingVideoSelector = '[aria-label="Start Incoming Video"]';
+
+// Footer controls matched on DOM PRESENCE: Zoom hides the toolbar a few seconds after the pointer
+// stops, so their visibility says nothing about being in the meeting. Redundant on purpose, since
+// Zoom changes and A/B tests this DOM; any one match is enough.
+export const zoomInMeetingMarkers = [
+  'button[aria-label="Leave"]',
+  'button[aria-label*="Leave"]',
+  '.footer__leave-btn',
+  'button.join-audio-container__btn',
+  'button.send-video-container__btn',
+  'button[aria-label*="participants list"]',
+  'button[aria-label*="chat panel"]',
+  '#wc-footer',
+  '.footer-button-base__button',
+];
 
 // ---- Host-not-started / invalid meeting ----
 // When host hasn't started: title="Error - Zoom", text="This meeting link is invalid (3,001)"
@@ -83,6 +107,14 @@ export const zoomWaitingRoomTexts = [
   'Waiting for the host to start the meeting',
   'waiting room',
   'Waiting Room',
+  'Host has joined. We\'ve let them know you\'re here',
+];
+// The entries above that only the waiting room shows. The rest are generic phrases that Zoom also
+// uses inside a meeting.
+export const zoomLobbySentences = [
+  'Please wait, the meeting host will let you in soon.',
+  'Waiting for the host to start this meeting',
+  'Waiting for the host to start the meeting',
   'Host has joined. We\'ve let them know you\'re here',
 ];
 
