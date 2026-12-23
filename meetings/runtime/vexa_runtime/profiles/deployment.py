@@ -525,8 +525,10 @@ def default_registry() -> ProfileRegistry:
                                              pythonpath="/app/src/agent_api:/app"),
                     scheduling=_profile_scheduling("agent"),
                 ),
-                idle_timeout_sec=300,
-                max_lifetime_sec=3600,
+                # The worker ends itself after VEXA_IDLE_TIMEOUT_SEC without a request. The runtime hears of no
+                # activity, so a limit here would stop a worker in the middle of its turn.
+                idle_timeout_sec=0,
+                max_lifetime_sec=0,
                 base_env={},
                 resources=_profile_resources("agent"),
             ),

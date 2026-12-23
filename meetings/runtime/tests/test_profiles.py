@@ -154,8 +154,9 @@ def test_agent_env_matches_spec_agent_golden(monkeypatch):
     agent = reg.get("agent")
     # Workers run a DISTINCT image name (the agent-api bytes aliased), not the agent-api name itself.
     assert agent.runnable.image == "registry.example.com/agent:0.12"  # repo has no agent-api suffix → kept
-    assert agent.idle_timeout_sec == 300
-    assert agent.max_lifetime_sec == 3600
+    # The worker ends itself when idle; the runtime sees no activity and sets no limit of its own.
+    assert agent.idle_timeout_sec == 0
+    assert agent.max_lifetime_sec == 0
 
     golden_env = SPEC_AGENT_GOLDEN["env"]
     assert set(golden_env) == {
@@ -225,7 +226,7 @@ def test_command_overrides_replace_commands(monkeypatch):
     reg = apply_command_overrides(default_registry())
     assert reg.resolve("meeting-bot").command == ["/usr/local/bin/vexa-bot-launch"]
     assert reg.resolve("agent").command == ["/usr/local/bin/vexa-agent-worker", "--flag"]
-    assert reg.get("agent").idle_timeout_sec == 300  # untouched
+    assert reg.get("agent").idle_timeout_sec == 0  # untouched
 
 
 def test_command_overrides_ignore_blank_env(monkeypatch):

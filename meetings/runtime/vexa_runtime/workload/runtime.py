@@ -63,10 +63,6 @@ def _exit_reason(code: Optional[int], oom: bool) -> StopReason:
     return StopReason.completed if code == 0 else StopReason.failed
 
 
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
-
-
 class Runtime:
     def __init__(
         self,
@@ -95,8 +91,11 @@ class Runtime:
         # Live, non-serializable backend handles. Empty on a fresh process (post-restart).
         self._handles: dict[str, WorkloadHandle] = {}
 
+    def _now(self) -> str:
+        return datetime.fromtimestamp(self.clock.now(), timezone.utc).isoformat()
+
     def _emit(self, workload_id: str, state: RuntimeState, **kw) -> RuntimeEvent:
-        ev = RuntimeEvent(workloadId=workload_id, state=state, at=_now(), **kw)
+        ev = RuntimeEvent(workloadId=workload_id, state=state, at=self._now(), **kw)
         self.on_event(ev)
         return ev
 
@@ -174,7 +173,7 @@ class Runtime:
                 code = info.get("exit_code")
                 status.state = RuntimeState.stopped
                 status.exitCode = code
-                status.stoppedAt = _now()
+                status.stoppedAt = self._now()
                 status.stopReason = _exit_reason(code, bool(info.get("oom")))
             self._persist(spec, status)
             adopted += 1
@@ -244,12 +243,12 @@ class Runtime:
             # over a workload that never came up (#718): the create response must not read as success.
             status.state = RuntimeState.stopped
             status.stopReason = StopReason.start_failed
-            status.stoppedAt = _now()
+            status.stoppedAt = self._now()
             self._persist(spec, status)
             self._emit(spec.workloadId, RuntimeState.stopped, stopReason=StopReason.start_failed)
             raise StartFailed(spec.workloadId, str(exc)) from exc
         status.state = RuntimeState.running
-        status.startedAt = _now()
+        status.startedAt = self._now()
         status.ports = {}
         self._persist(spec, status)
         self._emit(spec.workloadId, RuntimeState.running, ports={})
@@ -271,7 +270,7 @@ class Runtime:
             if code is not None:
                 status.state = RuntimeState.stopped
                 status.exitCode = code
-                status.stoppedAt = _now()
+                status.stoppedAt = self._now()
                 status.stopReason = _exit_reason(code, isinstance(self.backend, TellsOomKill) and self.backend.oom_killed(handle))
                 self._persist(record.spec, status)
                 self._emit(workload_id, RuntimeState.stopped, exitCode=code, stopReason=status.stopReason)
@@ -303,7 +302,7 @@ class Runtime:
             code = None                                             # no live handle (post-restart stop)
         status.state = RuntimeState.stopped
         status.exitCode = code
-        status.stoppedAt = _now()
+        status.stoppedAt = self._now()
         status.stopReason = reason
         self._persist(record.spec, status)
         self._emit(workload_id, RuntimeState.stopped, exitCode=code, stopReason=reason)
