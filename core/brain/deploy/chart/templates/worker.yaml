@@ -24,7 +24,7 @@ spec:
         {{- include "brain.secCtx" . | nindent 8 }}
         env:
         - {name: BRAIN_API, value: "http://{{ include "brain.fullname" . }}-api:{{ .Values.api.port }}"}
-        - {name: BRAIN_OPERATOR, value: {{ required "worker.operator (the first admin's identity id)" .Values.worker.operator | quote }}}
+        - {name: BRAIN_OPERATOR, value: {{ required "worker.operator (the operator's identity id)" (.Values.worker.operator | default (include "brain.operator" .)) | quote }}}
         - {name: BRAIN_WORKER_TOKEN_FILE, value: /keys/worker/{{ .Values.secrets.workerToken.key | default "token" }}}
         - {name: WORKER_TICK, value: {{ .Values.worker.tick | quote }}}
         {{- with .Values.worker.scripts }}

@@ -11,6 +11,7 @@ api:
   liveAgentPeople: ""  # optional personal listener identity, still requires a broker grant
   replicas: 2
   port: 8080
+  operator: ""       # BRAIN_OPERATOR: the operator's id, printed by migrate at a fresh install; empty (a first install) = brain-api runs without its worker
   pool: {min: 2, max: 16}   # database connections per API pod (BRAIN_POOL_MIN / BRAIN_POOL_MAX). On a shared server: deploy/README.md § Connections
   panelOrigin: ""    # public origin of the panel (PANEL_ORIGIN); empty = the API's own
   panelConnectSrc: ""   # chart 0.2.20 · BRAIN_PANEL_CONNECT_SRC: space-separated wss:// origins the panel page may also open sockets to (Connect -> Bots live view); "" = no env line, connect-src stays self
@@ -42,7 +43,7 @@ googleSignin:
   clientId: ""                                          # BRAIN_GOOGLE_CLIENT_ID (not secret)
   allow: ""                                             # BRAIN_GOOGLE_ALLOW: exact addresses, comma-separated
   hd: ""                                                # BRAIN_GOOGLE_HD: Workspace domains
-  operator: ""                                          # BRAIN_GOOGLE_OPERATOR: the one address that signs in as migrate.firstAdmin
+  operator: ""                                          # BRAIN_GOOGLE_OPERATOR: the one address that signs in as the operator
   clientSecret: {name: "", key: client_secret}          # Secret holding the Google client secret (BRAIN_GOOGLE_SECRET_FILE)
   sessionKey: {name: "", key: state.key}                # Secret holding >= 32 random bytes (BRAIN_SESSION_KEY_FILE), one for every pod
   sessionSeconds: 43200
@@ -111,7 +112,7 @@ broker:
 worker:                     # core/api/worker.py: scripts as data, run on triggers (operator's scripts only, until the run pass)
   enabled: false            # needs operator + secrets.workerToken
   replicas: 1
-  operator: ""              # the operator's identity id (the first admin); the worker refuses to start as anyone else
+  operator: ""              # the operator's identity id; empty = api.operator; the worker refuses to start as anyone else
   tick: 2                   # seconds between reads of the scripts, the stream and the queue
   scripts: ""               # the scripts collection node; empty = the seed key worker:scripts
   queue: ""                 # the work queue node; empty = the seed key worker:queue
@@ -120,8 +121,13 @@ worker:                     # core/api/worker.py: scripts as data, run on trigge
 migrate:
   enabled: true             # false: no migrate Job (no hook, no admin DSN in the namespace); migrate runs once outside the chart
   appRole: core_app
-  firstAdmin: ""            # REQUIRED on a fresh install: the first admin's identity id (uuid). Migrate refuses a fresh install without it
-  bootstrapFixture: false   # STAND ONLY, instead of firstAdmin: load fixtures/core-company on a fresh install (its root is the admin)
+  hook: true                # true: a pre-install and pre-upgrade hook, the database must exist already. false: the first install is a Job of the
+                            # release itself, tried again until a database the same release makes answers; upgrades stay a hook. Only where
+                            # helm itself installs: a tool that renders the chart as an install each time would meet an immutable Job
+  firstOperatorEmail: ""    # REQUIRED on a fresh install: the first operator's address. Migrate refuses a fresh install without it and prints the
+                            # new operator's id, which api.operator then names; ignored on an upgrade
+  firstAdmin: ""            # the operator's id where api.operator is not set
+  bootstrapFixture: false   # STAND ONLY, instead of firstOperatorEmail: load fixtures/core-company on a fresh install (its root is the admin)
   resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {cpu: 500m, memory: 256Mi}}
 verify:
   enabled: true             # false: no verify CronJob (it needs the admin DSN until the verify login exists, docs/rollout.md)

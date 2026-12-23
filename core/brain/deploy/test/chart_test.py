@@ -54,5 +54,42 @@ class InternalGateway(unittest.TestCase):
             self.assertIn("broker.internalGateway", out)
 
 
+class FirstInstall(unittest.TestCase):
+    NEW = {"migrate.firstAdmin": None, "migrate.firstOperatorEmail": "ann@example.com"}
+
+    def test_it_needs_an_address_and_no_id(self):
+        out, ok = render(BASE, self.NEW)
+        self.assertTrue(ok, out)
+        self.assertIn('FIRST_OPERATOR_EMAIL, value: "ann@example.com"', out)
+        self.assertNotIn("BRAIN_OPERATOR", out)
+
+    def test_the_operator_is_named_once_it_exists(self):
+        for name in ("api.operator", "migrate.firstAdmin"):
+            out, ok = render(BASE, self.NEW, {name: OPERATOR, "worker.enabled": "true", "secrets.workerToken.name": "worker"}, upgrade=True)
+            self.assertTrue(ok, out)
+            self.assertEqual(out.count('BRAIN_OPERATOR, value: "%s"' % OPERATOR), 2, name)
+        out, ok = render(BASE, self.NEW, {"migrate.enabled": "false"})
+        self.assertFalse(ok)
+        self.assertIn("api.operator", out)
+
+    def test_migrate_is_a_hook_by_default(self):
+        out, ok = render(BASE, self.NEW, only="migrate.yaml")
+        self.assertTrue(ok, out)
+        self.assertIn("helm.sh/hook: pre-install,pre-upgrade", out)
+        self.assertIn("backoffLimit: 0", out)
+
+    def test_without_the_hook_only_the_first_install_is_part_of_the_release(self):
+        off = {"migrate.hook": "false"}
+        first, ok = render(BASE, self.NEW, off, only="migrate.yaml")
+        self.assertTrue(ok, first)
+        self.assertNotIn("helm.sh/hook", first)
+        self.assertIn("name: brain-migrate-install", first)
+        self.assertIn("backoffLimit: 6", first)
+        later, ok = render(BASE, self.NEW, off, upgrade=True, only="migrate.yaml")
+        self.assertTrue(ok, later)
+        self.assertIn("helm.sh/hook: pre-install,pre-upgrade", later)
+        self.assertIn("name: brain-migrate\n", later)
+
+
 if __name__ == "__main__":
     unittest.main()

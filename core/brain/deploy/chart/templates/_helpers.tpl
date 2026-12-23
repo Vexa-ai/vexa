@@ -21,6 +21,8 @@ securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, allow
 {{- end -}}
 
 {{- /* every pod: pull secrets (image.pullSecrets) and the pod-level security context the namespace asks for */ -}}
+{{- /* the operator's id: migrate prints it at a fresh install, so it is empty until the release after that one */ -}}
+{{- define "brain.operator" -}}{{ .Values.api.operator | default .Values.migrate.firstAdmin }}{{- end }}
 {{- define "brain.podCommon" -}}
 securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
 {{ include "brain.podRest" . }}
