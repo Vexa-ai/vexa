@@ -79,7 +79,7 @@ key the terminal's label tables. A kind added here reaches every side on the nex
 (gate:schema), as does a kind with no `Fault.<source>.<kind>.json` golden.
 
 **Status: sealed** in `shared/checks/seals/contracts.seal.json` (gate:contract-version). An additive change re-seals with
-`pnpm seal:contracts` in a `lane:contract` PR; a breaking one is `unit.v2`.
+`pnpm seal:contracts` in a pull request that a person reviews; a breaking one is `unit.v2`.
 
 ## The conversation, carried (`SessionBundle`, `SessionBundleEvent`) — ADR-0048
 When agent-api runs with a session store, a chat turn's message carries the conversation as

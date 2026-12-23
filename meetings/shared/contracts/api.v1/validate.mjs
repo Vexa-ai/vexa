@@ -4,7 +4,7 @@
  *
  * `api.schema.json` is the OpenAPI 3.1 document captured from main's api-gateway (title
  * "Vexa API Gateway", version 1.5.0) and extended additively since, each extension re-sealed in
- * `shared/checks/seals/contracts.seal.json` on lane:contract. This validator pins that identity + the core paths every
+ * `shared/checks/seals/contracts.seal.json`. This validator pins that identity + the core paths every
  * consumer depends on, and checks each golden `<Shape>.<case>.json` against the sealed
  * `#/components/schemas/<Shape>`. A breaking change is api.v2, not an edit here.
  */

@@ -30,13 +30,13 @@ Add a row per known failure class; a row is "done" when every named probe is gre
     retry_class: transient          # a waiting-room timeout is a legit retry
 
 - id: gmeet-error-page-is-blocked-not-host-denial
-  status: open                      # lane:contract + detection follow-up
+  status: open                      # contract change + detection follow-up
   seam: "join detection -> bot-orchestrator -> lifecycle"
   module_probe: meetings/bot/modules/join/src/googlemeet/admission.test.ts
   seam_probe: bot orchestrator fake join driver
   expected:
     failure_stage: awaiting_admission
-    completion_reason: blocked       # NEEDS a new sealed CompletionReason value (lifecycle.v1, lane:contract)
+    completion_reason: blocked       # NEEDS a new sealed CompletionReason value (lifecycle.v1, a contract change)
   note: >
     checkForGoogleRejection conflates Google error/block pages with a host denial. Full fix needs a
     distinct `blocked` reason in the sealed lifecycle.v1 enum (human-gated re-seal). Until then a

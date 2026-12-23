@@ -1,5 +1,5 @@
 {
-  "_README": "Audited exception ledger for the reverse (contract ⊆ impl) conformance gate (issue #591). The sealed api.v1 declares every (path, method) below, but the shipped gateway+meeting-api pair does NOT serve it. gate:contract-conformance reads this file, reports each entry LOUDLY ('SEALED-BUT-WAIVED' / 'OWNED-ELSEWHERE'), and FAILS on any unimplemented sealed route that is NOT listed here. Adding a row is a deliberate, diff-visible act in the sealed contracts dir (the file is not a *.schema.json, so it does NOT change the api.v1 seal hash). Removing a gap means implementing the route (and deleting its row) or re-versioning the contract in a lane:contract PR. This is NOT a seal file and NOT a place to silence real drift cheaply — every row must carry a reason and an issue link.",
+  "_README": "Audited exception ledger for the reverse (contract ⊆ impl) conformance gate (issue #591). The sealed api.v1 declares every (path, method) below, but the shipped gateway+meeting-api pair does NOT serve it. gate:contract-conformance reads this file, reports each entry LOUDLY ('SEALED-BUT-WAIVED' / 'OWNED-ELSEWHERE'), and FAILS on any unimplemented sealed route that is NOT listed here. Adding a row is a deliberate, diff-visible act in the sealed contracts dir (the file is not a *.schema.json, so it does NOT change the api.v1 seal hash). Removing a gap means implementing the route (and deleting its row) or re-versioning the contract in a pull request that a person reviews. This is NOT a seal file and NOT a place to silence real drift cheaply — every row must carry a reason and an issue link.",
   "contract": "api.v1",
   "issue": "https://github.com/Vexa-ai/vexa/issues/591",
   "depends_on": "https://github.com/Vexa-ai/vexa/pull/666",
@@ -57,7 +57,7 @@
     {
       "method": "GET",
       "path": "/bots/id/{meeting_id}",
-      "reason": "api.v1 declares it (desc: 'Forward to meeting-api GET /bots/{meeting_id}') but the gateway maps the meeting-detail read to GET /meetings/{meeting_id} instead; the dashboard reads /meetings/{id}. Deferred reconcile (drop from api.v1 or implement) is a lane:contract change (A1/A2, MATURITY-FINDINGS.md).",
+      "reason": "api.v1 declares it (desc: 'Forward to meeting-api GET /bots/{meeting_id}') but the gateway maps the meeting-detail read to GET /meetings/{meeting_id} instead; the dashboard reads /meetings/{id}. Deferred reconcile (drop from api.v1 or implement) is a contract change (A1/A2, MATURITY-FINDINGS.md).",
       "issue": "https://github.com/Vexa-ai/vexa/issues/591"
     }
   ],
