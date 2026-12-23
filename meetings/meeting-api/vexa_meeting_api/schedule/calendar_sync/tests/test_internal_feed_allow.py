@@ -10,7 +10,7 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from vexa_meeting_api.schedule.calendar_sync.adapters import build_ics_client, feed_allowance, fetch_ics
+from vexa_meeting_api.schedule.calendar_sync.fetch import build_ics_client, feed_allowance, fetch_ics
 from vexa_shared import outbound_url
 
 FEED = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n"

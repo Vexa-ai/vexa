@@ -208,7 +208,7 @@ def recording(rid, started_ms, **kw):
 
 
 async def test_every_recording_is_covered_in_order(monkeypatch):
-    from vexa_meeting_api.outputs.recordings import service as recordings
+    from vexa_meeting_api.outputs.recordings import finalize as recordings
 
     async def finalize(repo, storage, *, meeting_id, recording_id, media_type):
         return f"m/{recording_id}" if recording_id != 3 else None

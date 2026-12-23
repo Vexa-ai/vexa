@@ -8,31 +8,13 @@ for a single user. Both callers get the identical stamp shape that lands in redi
 from __future__ import annotations
 
 import asyncio
-import json
 from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Optional
 
-
-def active_configs(configs: Optional[list], user_id: int,
-                   calendar_id: Optional[str] = None) -> list[dict]:
-    """This user's LIVE calendar connections — a TOMBSTONE is never one.
-
-    A deleted connection still gets synced by the BACKGROUND sweep (an empty feed, so ``sync_user``
-    strips its sources and retires the rows only it managed), but it is not something the user can
-    sync on demand and it is not part of any roster they may read back: they removed it. Measured
-    live 2026-08-17 — a user whose only connections were deleted got ``200`` from
-    ``POST /user/calendar/sync`` plus a ``calendars[]`` array naming every one of them, where the
-    documented answer is ``404`` (no active feed) and the roster is not theirs to see.
-
-    A PAUSED connection is NOT a tombstone: the user still has it, the panel still lists it, and
-    syncing it is how a pause takes effect. Only ``deleted`` is excluded.
-    """
-    return [
-        cfg for cfg in configs or []
-        if cfg.get("user_id") == user_id
-        and not cfg.get("deleted")
-        and (calendar_id is None or cfg.get("calendar_id") == calendar_id)
-    ]
+from vexa_meeting_api.schedule.calendar_sync.changeover import local_time_changeover
+from vexa_meeting_api.schedule.calendar_sync.fetch import fetch_ics
+from vexa_meeting_api.schedule.calendar_sync.ics import parse_ics
+from vexa_meeting_api.schedule.calendar_sync.sync import sync_user
 
 
 async def run_user_sync(
@@ -52,8 +34,6 @@ async def run_user_sync(
     lists refresh. ``rows`` (optional) is the user's meeting rows, read ONCE per tick by the
     sweep and shared across that user's connections — ``sync_user`` keeps the list current as it
     writes. ``client`` (optional) is a shared pinned httpx client for the feed fetch."""
-    from vexa_meeting_api.schedule.calendar_sync import fetch_ics, local_time_changeover, parse_ics, sync_user
-
     user_id = cfg.get("user_id")
     moment = now or datetime.now(timezone.utc)
     stamp: dict = {"last_sync": moment.isoformat(), "last_error": None}
@@ -93,46 +73,3 @@ async def run_user_sync(
     except Exception:
         stamp["last_error"] = "the feed couldn't be parsed as an ICS calendar"
     return stamp
-
-
-def aggregate_stamps(stamps: list[dict]) -> dict:
-    """Preserve the legacy per-user status while plural feeds keep per-connection stamps."""
-    counts = {"created": 0, "updated": 0, "cancelled": 0}
-    for stamp in stamps:
-        for key in counts:
-            counts[key] += int((stamp.get("counts") or {}).get(key, 0))
-    return {
-        "last_sync": stamps[-1]["last_sync"],
-        "last_error": next(
-            (stamp["last_error"] for stamp in stamps if stamp.get("last_error")), None
-        ),
-        "counts": counts,
-        "calendars": stamps,
-    }
-
-
-async def store_stamp(redis_client: Any, user_id: int, stamp: dict,
-                      calendar_id: Optional[str] = None) -> None:
-    """Best-effort persist of the stamp to ``cal:sync:{user_id}`` (the panel's status read)."""
-    try:
-        key = f"cal:sync:{user_id}:{calendar_id}" if calendar_id else f"cal:sync:{user_id}"
-        await redis_client.set(key, json.dumps(stamp))
-    except Exception:
-        pass
-
-
-async def read_stamp(redis_client: Any, user_id: int,
-                     calendar_id: Optional[str] = None) -> Optional[dict]:
-    """The last stamp for a user, or ``None`` when no sync has run yet."""
-    try:
-        key = f"cal:sync:{user_id}:{calendar_id}" if calendar_id else f"cal:sync:{user_id}"
-        raw = await redis_client.get(key)
-    except Exception:
-        return None
-    if not raw:
-        return None
-    try:
-        parsed = json.loads(raw)
-        return parsed if isinstance(parsed, dict) else None
-    except Exception:
-        return None

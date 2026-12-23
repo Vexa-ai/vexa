@@ -18,9 +18,9 @@ from typing import Awaitable, Callable, Optional
 import httpx
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Query, Request
 
+from vexa_meeting_api.doors.inbound.caller import resolve_user_id
 from vexa_meeting_api.machinery.infra import features
 from vexa_meeting_api.outputs.transcripts.import_ import normalize_segments, parse_instant, session_uid_for
-from vexa_meeting_api.bots.lifecycle.stop.router import resolve_user_id
 from vexa_meeting_api.machinery.infra.logs import log_event
 from vexa_meeting_api.outputs.upload import audio
 from vexa_meeting_api.outputs.upload.audio import UploadFault

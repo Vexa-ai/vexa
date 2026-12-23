@@ -286,8 +286,8 @@ def test_an_entry_that_is_not_one_address_is_refused_on_every_mint(entry):
 def test_invite_mail_is_capped_per_owner_per_hour(monkeypatch):
     """An owner cannot turn the share mail into a relay — past the hourly cap the request
     is refused before anything is minted, and the copied link remains the way to reach people."""
-    from vexa_meeting_api.outputs.transcripts import app as collector_app
-    monkeypatch.setattr(collector_app, "SHARE_MAILS_PER_OWNER_PER_HOUR", 2)
+    from vexa_meeting_api.meeting.sharing import router as sharing
+    monkeypatch.setattr(sharing, "SHARE_MAILS_PER_OWNER_PER_HOUR", 2)
     sent = _capture(monkeypatch)
     store, mid, client = _setup()
     for i in range(2):

@@ -15,7 +15,7 @@ class Storage(Protocol):
     """Object storage for recording chunks + masters (an S3-compatible store, Azure Blob or
     Google Cloud Storage in prod)."""
 
-    #: ``s3``, ``azure`` or ``gcs``: which store this is, in the terms of ``jsonb.store_of``.
+    #: ``s3``, ``azure`` or ``gcs``: which store this is, in the terms of ``storage_keys.store_of``.
     store: str
 
     async def upload(self, key: str, data: bytes, *, content_type: str) -> None: ...

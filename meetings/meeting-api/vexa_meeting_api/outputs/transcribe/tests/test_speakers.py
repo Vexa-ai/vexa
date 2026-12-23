@@ -55,7 +55,7 @@ async def test_a_recording_without_the_bots_clock_keeps_its_offsets_and_carries_
 
 
 async def test_recordings_that_start_after_the_meeting_keep_names_times_and_order(monkeypatch):
-    from vexa_meeting_api.outputs.recordings import service as recordings
+    from vexa_meeting_api.outputs.recordings import finalize as recordings
 
     async def finalize(repo, storage, *, meeting_id, recording_id, media_type):
         return f"m/{recording_id}"

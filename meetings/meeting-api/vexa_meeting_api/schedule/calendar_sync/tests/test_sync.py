@@ -709,10 +709,9 @@ async def test_the_sweep_reads_the_owners_current_rights_and_passes_them_on():
         asked.append(uid)
         return set()          # a viewer now
 
-    import vexa_meeting_api.schedule.calendar_sync.runner as runner_mod
     async def fake_fetch(url, client=None):
         return _ics(_event()), None
-    import vexa_meeting_api.schedule.calendar_sync as cs
+    import vexa_meeting_api.schedule.calendar_sync.runner as cs
     orig = cs.fetch_ics
     cs.fetch_ics = fake_fetch
     try:

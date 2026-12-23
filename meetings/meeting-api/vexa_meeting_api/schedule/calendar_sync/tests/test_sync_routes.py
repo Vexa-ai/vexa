@@ -109,7 +109,7 @@ def test_fetch_ics_error_taxonomy(monkeypatch, body, status, expect):
 
     import httpx
 
-    from vexa_meeting_api.schedule.calendar_sync import adapters as cal_adapters
+    from vexa_meeting_api.schedule.calendar_sync import fetch as cal_fetch
 
     def fake_transport(**_kwargs):  # build_ics_client passes the feed allowance
         def handler(request):
@@ -119,7 +119,7 @@ def test_fetch_ics_error_taxonomy(monkeypatch, body, status, expect):
     import vexa_shared.outbound_url as outbound_url
     monkeypatch.setattr(outbound_url, "build_pinned_transport", fake_transport)
 
-    text, err = asyncio.run(cal_adapters.fetch_ics("https://calendar.example.com/basic.ics"))
+    text, err = asyncio.run(cal_fetch.fetch_ics("https://calendar.example.com/basic.ics"))
     if expect is None:
         assert err is None and text is not None
     else:

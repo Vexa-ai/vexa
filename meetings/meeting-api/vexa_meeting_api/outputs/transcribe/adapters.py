@@ -87,7 +87,7 @@ def master_audio_resolver(repo, storage):
     several); the first media file that finalizes to a master wins. None when
     nothing finalizes, recording disabled, or nothing captured.
     """
-    from vexa_meeting_api.outputs.recordings.service import finalize_master
+    from vexa_meeting_api.outputs.recordings.finalize import finalize_master
 
     async def resolve(meeting_id: int) -> Optional[bytes]:
         for rec in await repo.get_recordings(meeting_id):
@@ -111,7 +111,7 @@ def every_master_resolver(repo, storage):
     """recordings seam → the ``EveryMaster`` port. A meeting whose bot was sent again has several
     recordings; one that cannot be read fails the run, since its words would be missing from the
     transcript that replaces the old one."""
-    from vexa_meeting_api.outputs.recordings.service import finalize_master
+    from vexa_meeting_api.outputs.recordings.finalize import finalize_master
 
     async def resolve(meeting_id: int):
         recordings = []

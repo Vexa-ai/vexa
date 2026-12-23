@@ -319,7 +319,7 @@ class TranscriptStore(Protocol):
         Three sources, and they are NOT the same thing:
 
         * ``invited`` — ``meeting.data['attendees']``, the ATTENDEE lines of the calendar invitation
-          the meeting was imported from (``calendar_sync.service._attendees``). Real people, silent
+          the meeting was imported from (``calendar_sync.ics._attendees``). Real people, silent
           ones included — but only for meetings that came in through a connected calendar feed, and
           it records who was ASKED, not who showed up.
         * ``speakers`` — ``SELECT DISTINCT transcriptions.speaker``, first-heard first. People who

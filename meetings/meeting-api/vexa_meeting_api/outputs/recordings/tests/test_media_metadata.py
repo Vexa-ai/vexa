@@ -25,7 +25,7 @@ def test_existing_master_is_repaired_once_without_chunks():
     require_media_tools()
     import asyncio
     from vexa_meeting_api.outputs.recordings.fakes import InMemoryRecordingRepo, InMemoryStorage
-    from vexa_meeting_api.outputs.recordings.service import finalize_master
+    from vexa_meeting_api.outputs.recordings.finalize import finalize_master
 
     async def run():
         raw = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",

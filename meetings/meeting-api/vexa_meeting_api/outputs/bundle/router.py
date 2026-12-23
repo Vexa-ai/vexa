@@ -13,6 +13,7 @@ from typing import Callable, Optional
 from fastapi import APIRouter, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 
+from vexa_meeting_api.doors.inbound.caller import resolve_user_id
 from vexa_meeting_api.outputs.bundle.archive import (
     MAX_BUNDLE_BYTES, MAX_PARTS_BYTES, BundleRefused, IntakeSlots, read_parts, spool,
 )
@@ -45,15 +46,6 @@ REFUSAL_DEFAULT = 422
 BUSY_RETRY_AFTER_S = "30"
 
 
-def _resolve_user_id(x_user_id: Optional[str]) -> int:
-    if not x_user_id:
-        raise HTTPException(status_code=401, detail="Missing user identity")
-    try:
-        return int(x_user_id)
-    except (TypeError, ValueError):
-        raise HTTPException(status_code=401, detail="Invalid user identity")
-
-
 def build_router(
     store: BundleMeetings, recording_repo: RecordingRepo, storage: Storage, *,
     finalize: Finalize, log_event: Callable, secret: Optional[str] = None,
@@ -73,7 +65,7 @@ def build_router(
     ):
         # The archive is the request body. With `dry_run`, 200 and what the import would create;
         # without, 201 and the new meeting.
-        user_id = _resolve_user_id(x_user_id)
+        user_id = resolve_user_id(x_user_id)
         try:
             with slots:
                 raw = await spool(request.stream(), MAX_BUNDLE_BYTES, request.headers.get("content-length"))
@@ -103,7 +95,7 @@ def build_router(
         x_user_workspaces: Optional[str] = Header(default=None),
     ):
         # The body is a parts archive: the meeting's workspace files and its notes page.
-        user_id = _resolve_user_id(x_user_id)
+        user_id = resolve_user_id(x_user_id)
         try:
             with slots:
                 raw = await spool(request.stream(), MAX_PARTS_BYTES, request.headers.get("content-length"))
@@ -119,7 +111,7 @@ def build_router(
         ``meeting_bundle_exported`` or ``meeting_bundle_export_failed``. The caller's workspaces
         are read so a member who can see the meeting is told it is not theirs to export, not
         that it is missing."""
-        user_id = _resolve_user_id(x_user_id)
+        user_id = resolve_user_id(x_user_id)
         member_workspaces = {w.strip() for w in (x_user_workspaces or "").split(",") if w.strip()}
         try:
             archive, filename = await export_meeting(

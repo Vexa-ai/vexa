@@ -18,7 +18,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Mapping, Optional
 
 from vexa_meeting_api.machinery.infra import config_preflight
-from vexa_meeting_api.outputs.recordings.jsonb import store_of
+from vexa_meeting_api.outputs.recordings.storage_keys import store_of
 
 #: How long a poll waits for a running probe. Under the chart's 5 s probe timeout.
 WAIT_S = 1.0

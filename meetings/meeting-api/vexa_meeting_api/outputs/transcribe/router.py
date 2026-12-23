@@ -10,6 +10,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Body, Header, HTTPException
 
+from vexa_meeting_api.doors.inbound.caller import resolve_user_id
 from vexa_meeting_api.machinery.infra import features
 from vexa_meeting_api.machinery.infra.logs import log_event
 from vexa_meeting_api.outputs.transcribe.service import TranscribeFault, restore_transcript, transcribe_meeting
@@ -40,15 +41,6 @@ _FAULT_STATUS = {
 }
 
 
-def _resolve_user_id(x_user_id: Optional[str]) -> int:
-    if not x_user_id:
-        raise HTTPException(status_code=401, detail="Missing user identity")
-    try:
-        return int(x_user_id)
-    except (TypeError, ValueError):
-        raise HTTPException(status_code=401, detail="Invalid user identity")
-
-
 def build_router(store, stt_for, resolve_master, every_master=None, versions=None, *,
                  authority_configured: bool = False) -> APIRouter:
     """``stt_for(user_id)`` answers the ``SttTranscriber`` that caller's recordings go to."""
@@ -64,7 +56,7 @@ def build_router(store, stt_for, resolve_master, every_master=None, versions=Non
         ``{"language": "en"}`` forwards a language hint to the STT backend; ``{"replace": true}`` lets
         the result replace the transcript the meeting has, and ``{"restore": true}`` transcribes nothing and puts the
         replaced transcript back, both where FEATURE_AGAIN is on."""
-        user_id = _resolve_user_id(x_user_id)
+        user_id = resolve_user_id(x_user_id)
         if not features.switched_on(FEATURE):
             raise HTTPException(status_code=403, detail=features.refusal(FEATURE, SUMMARY))
         if authority_configured:

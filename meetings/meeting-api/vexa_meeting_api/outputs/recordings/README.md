@@ -20,6 +20,22 @@ and stamps the JSONB media-file.
   production sides of the two ports; `storage_choice.py` picks the store from `STORAGE_BACKEND`.
 - `fakes` — `InMemoryStorage` / `InMemoryRecordingRepo` (offline drivers).
 
+## Files
+
+| File | What it holds |
+|---|---|
+| `router.py` | the routes, and the HTTP status of each failure |
+| `upload_request.py` | who may upload: the bot with its meeting's token, or the internal tier |
+| `upload.py` | one chunk: checked, stored, folded into the meeting's row |
+| `hls.py` | a screen recording, stored one file at a time |
+| `finalize.py` | one playable file out of the chunks |
+| `listing.py`, `download.py` | a recording as a row of a list; the range and file name of a read |
+| `record.py` | the recording's entry in the row, and what a chunk changes in it |
+| `storage_keys.py`, `media.py` | object keys and stores; formats and content types |
+| `signal_tapes.py`, `signal_tape_budget.py` | the tapes of what a bot heard, and how much of them is kept |
+| `deletion.py`, `shared_access.py` | deleting a recording; whose recordings a person may also read |
+| `codec.py`, `media_metadata.py` | joining chunks; making the result seekable |
+
 ## The JSONB shape
 `meeting.data['recordings']` is a list of recording dicts (`id`, `session_uid`, `source="bot"`,
 `status`, `media_files[]`). Each `media_files[]` entry tracks per-type cumulative
@@ -31,6 +47,6 @@ Finalize runs lazily on read (`GET /recordings/{id}/master`, and `.../media/{mf}
 file's `assembled_chunk_count` is behind its `chunk_count`). It writes `meeting.data` only when the
 master or its stamp changed, so repeated reads of a finished recording write nothing.
 `.../media/{mf}/raw` streams the master from storage in bounded pieces (`Storage.open_range`) for
-both 200 and 206 answers. Not built here: a lifecycle-driven server-side finalize at meeting end.
+both 200 and 206 answers. Nothing finalizes a recording at meeting end.
 
-Tests: `../../../tests/test_recordings.py`. Codec golden: `../../../tests/test_recording_golden.py`.
+Tests: `tests/`.

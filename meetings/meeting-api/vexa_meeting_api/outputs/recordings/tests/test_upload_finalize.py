@@ -15,7 +15,8 @@ from vexa_meeting_api.bots.spawn import mint_meeting_token
 from vexa_meeting_api.outputs.recordings.codec import build_recording_master
 from vexa_meeting_api.outputs.recordings import build_router, finalize_master, upload_chunk
 from vexa_meeting_api.outputs.recordings.fakes import InMemoryRecordingRepo, InMemoryStorage
-from vexa_meeting_api.outputs.recordings.jsonb import apply_chunk_to_recording, chunk_storage_key
+from vexa_meeting_api.outputs.recordings.record import apply_chunk_to_recording
+from vexa_meeting_api.outputs.recordings.storage_keys import chunk_storage_key
 
 SECRET = "test-admin-token"
 USER = 7

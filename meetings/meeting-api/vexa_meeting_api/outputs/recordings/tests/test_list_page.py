@@ -9,7 +9,7 @@ not declare. **An argument that is accepted and ignored is worse than one that i
 caller cannot tell that the answer is not the one they asked for.
 
 The other two are what makes the answer expensive when it is right: no ordering at all (there is no
-recordings table — they live in ``meeting.data`` JSONB, and ``service.py`` appends the newest to the
+recordings table — they live in ``meeting.data`` JSONB, and an upload appends the newest to the
 TAIL, so the natural order is oldest-first), and no list projection (``storage_path``,
 ``chunk_seq``, ``chunk_count``, ``first_chunk_at``, … per media file — how the bytes were assembled,
 which nothing in a list renders).
@@ -24,7 +24,7 @@ from fastapi.testclient import TestClient
 
 from vexa_meeting_api.outputs.recordings import build_router
 from vexa_meeting_api.outputs.recordings.fakes import InMemoryRecordingRepo, InMemoryStorage
-from vexa_meeting_api.outputs.recordings.router import LIST_MEDIA_FILE_KEYS, LIST_RECORDING_KEYS
+from vexa_meeting_api.outputs.recordings.listing import LIST_MEDIA_FILE_KEYS, LIST_RECORDING_KEYS
 
 USER, OTHER = 7, 8
 HDRS = {"x-user-id": str(USER)}
@@ -39,7 +39,7 @@ BOOKKEEPING_KEYS = (
 
 
 def _rec(n: int, *, meeting_id: int) -> dict:
-    """A recording row the shape ``recordings/jsonb.py`` writes — content next to bookkeeping."""
+    """A recording row the shape ``recordings/record.py`` writes — content next to bookkeeping."""
     return {
         "id": 1000 + n,
         "meeting_id": meeting_id,

@@ -220,8 +220,8 @@ def test_the_two_routes_do_not_shadow_each_other():
 
 import pytest
 
-from vexa_meeting_api.outputs.transcripts.app import (
-    SEARCH_QUERY_MAX_CHARS,
+from vexa_meeting_api.outputs.transcripts.router import SEARCH_QUERY_MAX_CHARS
+from vexa_meeting_api.meeting.sharing.router import (
     SHARE_MAX_ALLOWED_EMAILS,
     SHARE_MAX_TTL_SEC,
     SHARE_MIN_TTL_SEC,

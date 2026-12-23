@@ -15,7 +15,7 @@ import time
 from typing import Optional
 
 from vexa_meeting_api.machinery.infra.logs import log_event
-from vexa_meeting_api.outputs.recordings.jsonb import SIGNAL_PROMOTED_MARKER, SIGNAL_ROOT_PREFIX
+from vexa_meeting_api.outputs.recordings.signal_tapes import SIGNAL_PROMOTED_MARKER, SIGNAL_ROOT_PREFIX
 from vexa_meeting_api.outputs.recordings.ports import Storage
 
 #: The deployment's storage bill, not a technical limit: the operator sets it with

@@ -10,7 +10,7 @@ import asyncio
 import httpx
 import pytest
 
-from vexa_meeting_api.schedule.calendar_sync import adapters as cal_adapters
+from vexa_meeting_api.schedule.calendar_sync import fetch as cal_fetch
 
 URL = "https://calendar.example.com/private-abc/basic.ics"
 
@@ -46,7 +46,7 @@ def _fetch(monkeypatch, *, body=None, status=200, content=None, headers=None):
 
     import vexa_shared.outbound_url as outbound_url
     monkeypatch.setattr(outbound_url, "build_pinned_transport", fake_transport)
-    return asyncio.run(cal_adapters.fetch_ics(URL))
+    return asyncio.run(cal_fetch.fetch_ics(URL))
 
 
 # ── the dial exists, and it is what the fetch obeys ──────────────────────────────────────────────
@@ -92,14 +92,14 @@ def test_unusable_values_fall_back_to_the_default(monkeypatch, raw):
     """A typo must not silently become a 0-byte cap that refuses every feed, and must not raise
     inside a sweep that is required never to."""
     monkeypatch.setenv("CALENDAR_MAX_ICS_BYTES", raw)
-    assert cal_adapters.max_ics_bytes() == cal_adapters.DEFAULT_MAX_ICS_BYTES
+    assert cal_fetch.max_ics_bytes() == cal_fetch.DEFAULT_MAX_ICS_BYTES
 
 
 def test_default_is_read_at_call_time_not_import_time(monkeypatch):
     """config.v1's rule: env state is computed at call time, so a value set after import still
     applies (and the sync-now edge and the sweep can never disagree)."""
     monkeypatch.setenv("CALENDAR_MAX_ICS_BYTES", "12345")
-    assert cal_adapters.max_ics_bytes() == 12345
+    assert cal_fetch.max_ics_bytes() == 12345
 
 
 # ── the cap now bounds MEMORY, because the body streams ──────────────────────────────────────────

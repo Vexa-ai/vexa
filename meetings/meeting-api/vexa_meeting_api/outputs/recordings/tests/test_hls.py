@@ -11,9 +11,10 @@ from vexa_meeting_api.doors.inbound.meeting_token import mint_meeting_token
 from vexa_meeting_api.outputs.recordings import build_router
 from vexa_meeting_api.outputs.recordings.deletion import delete_owned_recording
 from vexa_meeting_api.outputs.recordings.fakes import InMemoryRecordingRepo, InMemoryStorage
-from vexa_meeting_api.outputs.recordings.service import (
-    RecordingNotStarted, SessionNotFound, finalize_master, upload_chunk, upload_hls_file,
-)
+from vexa_meeting_api.outputs.recordings.errors import RecordingNotStarted, SessionNotFound
+from vexa_meeting_api.outputs.recordings.finalize import finalize_master
+from vexa_meeting_api.outputs.recordings.hls import upload_hls_file
+from vexa_meeting_api.outputs.recordings.upload import upload_chunk
 
 SECRET = "test-token-secret"
 USER, MEETING, SESSION = 7, 1, "conn-abc"

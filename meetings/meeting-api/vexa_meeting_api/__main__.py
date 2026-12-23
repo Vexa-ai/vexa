@@ -121,7 +121,7 @@ def _capture_signal_default_at_boot(env: "os._Environ | dict | None" = None) -> 
 def _calendar_feed_allow_at_boot(env: "os._Environ | dict | None" = None):
     """``VEXA_CALENDAR_FEED_ALLOW``, parsed once at boot (P14/P18). A bad entry — a wildcard, a
     network overlapping loopback or cloud metadata, a malformed name — refuses the boot naming it."""
-    from vexa_meeting_api.schedule.calendar_sync.adapters import FEED_ALLOW_ENV, feed_allowance
+    from vexa_meeting_api.schedule.calendar_sync.fetch import FEED_ALLOW_ENV, feed_allowance
     from vexa_meeting_api.machinery.infra.config_preflight import ConfigError
 
     env = os.environ if env is None else env

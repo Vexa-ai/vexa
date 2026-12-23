@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from vexa_meeting_api.schedule.calendar_sync import local_time_changeover, parse_ics, run_user_sync, sync_user
-from vexa_meeting_api.schedule.calendar_sync.service import DEFAULT_LOOKBACK_S
+from vexa_meeting_api.schedule.calendar_sync.occurrences import DEFAULT_LOOKBACK_S
 from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
 
 from vexa_meeting_api.schedule.calendar_sync.tests.test_sync import USER, WINTER, _event, _ics
@@ -488,7 +488,7 @@ async def test_a_sync_that_runs_across_the_time_plans_what_every_other_does(monk
     async def feed(url, client=None):
         return _ics(WEEKLY), None
 
-    monkeypatch.setattr("vexa_meeting_api.schedule.calendar_sync.fetch_ics", feed)
+    monkeypatch.setattr("vexa_meeting_api.schedule.calendar_sync.runner.fetch_ics", feed)
     monkeypatch.setenv("VEXA_CALENDAR_LOCAL_TIME_FROM", begins.isoformat())
     monkeypatch.setenv("VEXA_CALENDAR_LOCAL_TIME_UNTIL", ends.isoformat() if ends else "")
     store = InMemoryTranscriptStore()
@@ -514,7 +514,7 @@ async def test_a_changeover_at_midnight_from_both_sides(monkeypatch, start, tzid
     async def feed(url, client=None):
         return _ics(_event(start=start, tzid=tzid, rrule="FREQ=DAILY")), None
 
-    monkeypatch.setattr("vexa_meeting_api.schedule.calendar_sync.fetch_ics", feed)
+    monkeypatch.setattr("vexa_meeting_api.schedule.calendar_sync.runner.fetch_ics", feed)
     monkeypatch.setenv("VEXA_CALENDAR_LOCAL_TIME_FROM", "2026-12-24T00:00:00Z")
     monkeypatch.delenv("VEXA_CALENDAR_LOCAL_TIME_UNTIL", raising=False)
     store = InMemoryTranscriptStore()

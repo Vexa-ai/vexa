@@ -25,3 +25,19 @@ class MediaMetadataFault(RuntimeError):
         super().__init__(f"Recording metadata finalization failed ({source}: {kind})")
         self.source = source
         self.kind = kind
+
+
+class SessionNotFound(Exception):
+    """The upload's ``session_uid`` matches no MeetingSession AND it is the final chunk → 404."""
+
+
+class RecordingDeleted(Exception):
+    """The chunk's recording is being deleted, or was deleted after the chunk looked it up."""
+
+
+class InvalidSignalTape(Exception):
+    """A tape upload named a part or format we do not accept → 422 (never a silent store)."""
+
+
+class RecordingNotStarted(Exception):
+    """The session has no recording yet: its first audio chunk creates it. The bot retries."""

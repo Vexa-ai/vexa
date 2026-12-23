@@ -427,3 +427,9 @@ def check_metadata_bounds(merged: dict) -> Optional[str]:
             "Store large content elsewhere and put a reference here."
         )
     return None
+
+
+def own_row(row: dict) -> dict:
+    """A stored row as its owner's write answers with it: every route that echoes a row goes through
+    the one response-edge projection (tests/test_stored_rows_as_shown.py walks them)."""
+    return {**row, "data": project_response_data(row.get("data"), viewer_is_owner=True)}

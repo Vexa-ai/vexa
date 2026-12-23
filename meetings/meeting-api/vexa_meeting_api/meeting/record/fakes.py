@@ -8,7 +8,7 @@ from typing import Optional
 from vexa_meeting_api.meeting.record.retained_context import list_fields, observed_names
 from vexa_meeting_api.meeting.record.room_plan import KEYS as ROOM_PLAN_KEYS
 from vexa_meeting_api.meeting.sharing import access_list as share_access
-from vexa_meeting_api.outputs.transcripts.cursor import parse_instant
+from vexa_meeting_api.machinery.infra.instants import parse_instant
 from vexa_meeting_api.outputs.transcripts.ports import (
     ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, deletion_stamp,
 )

@@ -24,7 +24,7 @@ from vexa_meeting_api.outputs.recordings import (
 )
 from vexa_meeting_api.outputs.recordings.deletion import delete_owned_recording
 from vexa_meeting_api.outputs.recordings.fakes import InMemoryRecordingRepo, InMemoryStorage
-from vexa_meeting_api.outputs.recordings.jsonb import chunk_storage_key
+from vexa_meeting_api.outputs.recordings.storage_keys import chunk_storage_key
 from doubles.places import REPO
 
 USER = 7

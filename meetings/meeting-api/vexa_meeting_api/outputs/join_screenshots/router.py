@@ -13,7 +13,7 @@ from vexa_meeting_api.outputs.join_screenshots.upload import (
     store_screenshot,
 )
 from vexa_meeting_api.outputs.recordings.ports import RecordingRepo, Storage
-from vexa_meeting_api.outputs.recordings.router import _upload_scope
+from vexa_meeting_api.outputs.recordings.upload_request import upload_scope
 
 
 def build_router(repo: RecordingRepo, storage: Storage, *, token_secret: Optional[str] = None) -> APIRouter:
@@ -29,7 +29,7 @@ def build_router(repo: RecordingRepo, storage: Storage, *, token_secret: Optiona
             require_plain_session_uid(session_uid)
             # The credential before the bytes: an unauthenticated caller learns nothing about
             # sizes or sessions. Same credential as a recording upload.
-            token_meeting_id = _upload_scope(authorization, session_uid, token_secret)
+            token_meeting_id = upload_scope(authorization, session_uid, token_secret)
             data = await file.read(JOIN_SCREENSHOT_MAX_BYTES + 1)
             out = await store_screenshot(repo, storage, session_uid=session_uid, data=data,
                                          token_meeting_id=token_meeting_id)

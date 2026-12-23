@@ -14,16 +14,18 @@ database reset, that number is another person too and their files go with it. On
 from __future__ import annotations
 
 import hmac
-from typing import Awaitable, Callable
+from typing import TYPE_CHECKING, Awaitable, Callable
 
 from fastapi import APIRouter, HTTPException, Request
 
-from vexa_meeting_api.outputs.transcripts.app import delete_live_mode
-from vexa_meeting_api.outputs.transcripts.ports import TranscriptStore
+from vexa_meeting_api.meeting.record.delete import delete_live_mode
 from vexa_meeting_api.machinery.infra.logs import log_event
-from vexa_meeting_api.outputs.recordings.jsonb import SIGNAL_ROOT_PREFIX
+from vexa_meeting_api.outputs.recordings.signal_tapes import SIGNAL_ROOT_PREFIX
 from vexa_meeting_api.outputs.recordings.ports import Storage
 from vexa_meeting_api.outputs.transcribe.previous import ROOT as PREVIOUS_ROOT
+
+if TYPE_CHECKING:
+    from vexa_meeting_api.outputs.transcripts.ports import TranscriptStore
 
 ERASABLE = ("idle", "scheduled", "completed", "failed")
 
