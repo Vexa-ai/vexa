@@ -2,6 +2,7 @@ import { Page } from "playwright";
 import { log } from "../_host";
 import { zoomLeaveButtonSelector, zoomMeetingEndedModalSelector, zoomRemovalTexts } from "./selectors";
 import { dismissZoomPopups } from "./leave";
+import { onZoom } from "./hosts";
 import { redactMeetingUrl } from '../shared/url-redaction';
 
 /**
@@ -69,9 +70,9 @@ export function startZoomRemovalMonitor(
       return;
     }
 
-    // Any navigation away from the zoom.us domain means the meeting ended
+    // Any navigation away from Zoom's domains means the meeting ended
     // (covers company SSO redirects, homepages, sign-in pages, etc.)
-    if (!/zoom\.(us|com|eu|com\.cn|com\.br|com\.au|de|fr|jp|ca|co\.uk)\b/.test(url)) {
+    if (!onZoom(url)) {
       triggerRemoval(`Navigation away from Zoom domain: ${redactMeetingUrl(url)}`);
     } else if (url.includes('/signin') || url.includes('/login')) {
       // Explicit sign-in redirect — meeting definitely ended

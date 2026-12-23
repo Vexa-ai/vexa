@@ -6,9 +6,9 @@
  */
 import { Page } from "playwright";
 import { log } from "../_host";
+import { SCREENSHOT_DIR } from "./screenshot-dir";
 
-/** Where the pictures go: `VEXA_SCREENSHOT_DIR`, else the bot image's folder. */
-export const SCREENSHOT_DIR = process.env.VEXA_SCREENSHOT_DIR || "/app/storage/screenshots";
+export { SCREENSHOT_DIR };
 
 export async function checkpoint(page: Page, name: string): Promise<void> {
   try {

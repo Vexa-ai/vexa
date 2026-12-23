@@ -91,6 +91,9 @@ export const googleNoticeDialogSelector =
   `:is([role="dialog"], [role="alertdialog"]):has(${googleNoticeJoinNowSelector}:visible)`;
 // Word stems, so "recorded", "recording", "transcribed" and "transcript" all count.
 export const googleRecordingNoticeText = /record|transcri/i;
+const recordingLabel = ':is([aria-label*="record" i], [aria-label*="transcri" i])';
+export const googleRecordingNoticeLabelSelector =
+  `${googleNoticeDialogSelector}:is(${recordingLabel}, :has(${recordingLabel}))`;
 export const googleNotesNoticeText = /taking notes|gemini|will be shared with/i;
 
 // Google's Gemini "take notes for me" in-call consent prompt (Vexa-ai/vexa#454,

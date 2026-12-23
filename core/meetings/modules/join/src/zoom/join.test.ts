@@ -7,6 +7,7 @@
  */
 
 import { buildZoomWebClientUrl } from './join';
+import { onZoom } from './hosts';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { resolvePlatform } from '../index';
@@ -172,6 +173,12 @@ for (const form of ['j', 's', 'w']) {
   }
   expectUrl(`/${form}/ pwd is URL-encoded`, `${link}?pwd=a%2Bb%26c`, `${JOIN}?pwd=a%2Bb%26c`);
 }
+
+console.log('\n=== onZoom — a page that has left Zoom ===');
+for (const [url, on] of [
+  ['https://app.zoom.us/wc/1/start', true], ['https://www.zoomgov.com/wc/1/start', true], ['https://eu.zoom-x.de/wc/1', true],
+  ['https://zoom.com/', true], ['https://sso.example.com/?next=zoom.us', false], ['https://zoom.us.example.com/', false], ['', false],
+] as const) expect(`${url || '(no address)'} → ${on ? 'still on Zoom' : 'left'}`, onZoom(url), on);
 
 console.log('\n=== buildZoomWebClientUrl — zoomgov.com, and an LFX link with the Zoom passcode ===');
 

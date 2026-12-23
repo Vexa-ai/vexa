@@ -146,6 +146,9 @@ async function main() {
     setMeetingHosts(page, "https://short.example.org/Room");
     check("the address a meeting URL redirected to is its own once landed",
       !isMeetingFrame(page, page) && (addLandedHost(page), isMeetingFrame(page, page)));
+    const moved = pageOf({}, []);
+    setMeetingHosts(moved, "https://short.example.org/Room");
+    check("… also when the redirect comes only after the first look", (await enter(moved)) === "absent" && isMeetingFrame(moved, moved));
     for (const url of ["http://8x8.vc/Room", "https://8x8.vc.example.net/Room", "https://not8x8.vc/", "https://talk.example.com:8443/", "about:blank", "about:srcdoc", ""]) {
       check(`"${url}" is not the meeting's`, !isMeetingFrame(pageOf({}, []), frameOf({ url })));
     }

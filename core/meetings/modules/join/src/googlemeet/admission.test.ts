@@ -55,7 +55,7 @@ const {
 import {
   GoogleJoinRefusedError, GOOGLE_JOIN_REFUSED, watchGoogleJoinRefusal, checkForGoogleJoinRefused,
 } from './refusal';
-import { googleNoticeDialogSelector } from './selectors';
+import { googleRecordingNoticeLabelSelector, googleRecordingNoticeText, googleNoticeDialogSelector } from './selectors';
 import { setHooks } from '../_host';
 const GRACE_MS: number = (admission as any).CAPTCHA_SOLVE_GRACE_MS ?? 120_000;
 
@@ -78,7 +78,7 @@ type CaptchaMode = false | 'invisible' | 'live';
 const RECAPTCHA_IFRAME = 'iframe[src*="recaptcha"]';
 
 /** A dialog on the page: its whole text, and whether it offers "Join now". */
-type Dialog = { text: string; joinNow: boolean };
+type Dialog = { text: string; joinNow: boolean; label?: string; becomes?: string };
 const notice = (text: string): Dialog => ({ text, joinNow: true });
 
 function mockPage(visible: (string | Dialog)[], captcha: CaptchaMode = false, participantLabels: string[] = [], url = 'https://meet.google.com/abc-defg-hij', clicks: string[] = []): any {
@@ -99,9 +99,10 @@ function mockPage(visible: (string | Dialog)[], captcha: CaptchaMode = false, pa
     locator: () => ({
       first: () => ({
         isVisible: async () => dialogs().some((d) => d.joinNow && keep(d)),
-        click: async () => {
+        click: async (opts?: { trial?: boolean }) => {
           const hit = dialogs().find((d) => d.joinNow && keep(d));
           if (!hit) throw new Error('no such dialog');
+          if (opts?.trial) { if (hit.becomes) hit.text = hit.becomes; return; }
           clicks.push(hit.text);
           visible.splice(visible.indexOf(hit), 1);
         },
@@ -113,7 +114,8 @@ function mockPage(visible: (string | Dialog)[], captcha: CaptchaMode = false, pa
     return !!m && dialogs().some((d) => d.text.toLowerCase().includes(m[1].toLowerCase()));
   };
   return {
-    locator: (sel: string) => sel === googleNoticeDialogSelector ? notices(() => true) : sel === RECAPTCHA_IFRAME
+    locator: (sel: string) => sel === googleNoticeDialogSelector ? notices(() => true)
+      : sel === googleRecordingNoticeLabelSelector ? notices((d) => googleRecordingNoticeText.test(d.label ?? '')) : sel === RECAPTCHA_IFRAME
       ? {
         first: () => iframeEl(0),
         nth: (i: number) => iframeEl(i),
@@ -484,6 +486,26 @@ async function outcomeOf(run: Promise<unknown>, watchdogMs = 10_000): Promise<st
     const page = mockPage([notice(GEMINI), notice(RECORDED)], false, ['John Doe'], undefined, clicks);
     await check('a notes notice beside a recording notice, no setting → held, no click',
       !(await checkForGoogleAdmissionIndicators(page)) && clicks.length === 0, true, JSON.stringify(clicks));
+  }
+  // What the notice says is read again right before the click, and what it says only in a label counts.
+  for (const [what, dialog] of [
+    ['a notes notice that turns into a recording one while its button is covered', { ...notice(GEMINI), becomes: RECORDED }],
+    ['a notes notice whose label names the recording', { ...notice(GEMINI), label: 'Recording is on' }],
+  ] as const) {
+    const clicks: string[] = [];
+    await check(`${what}, no setting → no click`, await acknowledgeJoinNotice(mockPage([dialog], false, ['John Doe'], undefined, clicks)), false);
+    await check('… nothing was clicked', clicks.length === 0, true, JSON.stringify(clicks));
+  }
+  // A lobby that shows late waits as long for the person it asked for as one that was there at once.
+  {
+    const NEVER = 'text=Asking to be let in';
+    resetEscalation();
+    const visible: string[] = [];
+    const page = mockPage(visible);
+    const begun = Date.now();
+    page.waitForTimeout = async (ms: number) => { skewMs += ms; if (!visible.length && Date.now() - begun > 4_000) visible.push(NEVER); };
+    const got = await outcomeOf(waitForGoogleMeetingAdmission(page, 60_000, {} as any));
+    await check('a late waiting room, help asked for → five more minutes', Date.now() - begun > 5 * 60_000 && got !== 'resolved', true, `${got} after ${(Date.now() - begun) / 1000}s`);
   }
   resetEscalation();
   await check('an in-call "being recorded" dialog without "Join now" does not hold admission',

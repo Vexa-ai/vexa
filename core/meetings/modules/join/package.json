@@ -17,6 +17,10 @@
     "./url-redaction": {
       "types": "./dist/shared/url-redaction.d.ts",
       "default": "./dist/shared/url-redaction.js"
+    },
+    "./screenshot-dir": {
+      "types": "./dist/shared/screenshot-dir.d.ts",
+      "default": "./dist/shared/screenshot-dir.js"
     }
   },
   "files": [

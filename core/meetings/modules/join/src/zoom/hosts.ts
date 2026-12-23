@@ -17,3 +17,14 @@ export function isZoomHost(hostname: string): boolean {
 export function zoomWebClientHost(hostname: string): string {
   return onDomain(hostname, ZOOM_GOV_DOMAIN) ? "www.zoomgov.com" : "app.zoom.us";
 }
+
+/** Zoom's sites per country, which the web client can pass through; none of them serves a meeting link. */
+const ZOOM_SITES = /^(?:.+\.)?zoom\.(us|com|eu|com\.cn|com\.br|com\.au|de|fr|jp|ca|co\.uk)$/;
+
+/** True for a page still on Zoom: a meeting host, or one of Zoom's own sites. */
+export function onZoom(url: string): boolean {
+  try {
+    const { hostname } = new URL(url);
+    return isZoomHost(hostname) || ZOOM_SITES.test(hostname);
+  } catch { return false; }
+}

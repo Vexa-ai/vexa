@@ -10,6 +10,7 @@ import {
   googleNoticeDialogSelector,
   googleNoticeJoinNowSelector,
   googleNotesNoticeText,
+  googleRecordingNoticeLabelSelector,
   googleRecordingNoticeText,
   googleKnockExpiredIndicators
 } from "./selectors";
@@ -325,6 +326,9 @@ async function readMeetNotice(page: Page): Promise<{ kind: "recording" | "notes"
     const dialogs = page.locator(googleNoticeDialogSelector);
     const recording = dialogs.filter({ hasText: googleRecordingNoticeText }).locator(googleNoticeJoinNowSelector).first();
     if (await recording.isVisible()) return { kind: "recording", joinNow: recording };
+    // An icon or the dialog itself can say it only to a screen reader.
+    const labelled = page.locator(googleRecordingNoticeLabelSelector).locator(googleNoticeJoinNowSelector).first();
+    if (await labelled.isVisible()) return { kind: "recording", joinNow: labelled };
     // The locator is resolved again at the click, so it excludes the recording text itself: a dialog
     // whose text changed in between is not clicked.
     const notes = dialogs.filter({ hasText: googleNotesNoticeText, hasNotText: googleRecordingNoticeText })
@@ -358,11 +362,18 @@ export async function hasConsentPrompt(page: Page): Promise<boolean> {
 // Answer a Meet JOIN NOTICE by clicking the "Join now" inside it — exactly what a human joiner clicks.
 // Never "Leave", which would drop the bot. Returns true when it clicked, false when there is no notice
 // it may answer (the caller holds): one that names recording or transcription needs `acceptRecordingNotice`.
+const NOTICE_CLICK_MS = 2_000;
+
 export async function acknowledgeJoinNotice(page: Page, acceptRecordingNotice = false): Promise<boolean> {
   const notice = await readMeetNotice(page);
   if (!notice || (notice.kind === "recording" && !acceptRecordingNotice)) return false;
   try {
-    await notice.joinNow.click();
+    // Wait until the button can be clicked, then read the notice again: while something covered it, the
+    // dialog may have turned into one about recording.
+    await notice.joinNow.click({ trial: true, timeout: NOTICE_CLICK_MS });
+    const now = await readMeetNotice(page);
+    if (now?.kind !== notice.kind) return false;
+    await now.joinNow.click({ timeout: NOTICE_CLICK_MS });
     return true;
   } catch {
     return false;
@@ -372,8 +383,7 @@ export async function acknowledgeJoinNotice(page: Page, acceptRecordingNotice = 
 // A Meet prompt over the call or the lobby: a JOIN NOTICE is answered with its "Join now" and admission
 // is re-checked on the next pass. Any other prompt is a consent decision the bot does not make: summon
 // a human via needs_human_help and keep polling (mirrors the reCAPTCHA "stay for human solve" handling;
-// #429 still holds there). Call it after a visible lobby is reported: lifecycle.v1 accepts needs_help from
-// awaiting_admission.
+// #429 still holds there).
 async function answerMeetPrompt(page: Page, botConfig: BotConfig): Promise<void> {
   if (await acknowledgeJoinNotice(page, botConfig.acceptRecordingNotice)) {
     log('✅ Meet join notice — clicked "Join now"; re-checking admission');
@@ -630,7 +640,7 @@ export async function waitForGoogleMeetingAdmission(
         // Re-run the waiting room loop with the remaining time
         const checkInterval = 2000;
         const startTime2 = Date.now();
-        while (Date.now() - startTime2 < timeout) {
+        while (Date.now() - startTime2 < timeout + getEscalationExtensionMs()) {
           await throwIfGoogleJoinRefused(page, "late waiting-room polling");
           await throwIfGoogleAdmissionRejected(page, "late waiting-room polling");
           await throwIfGoogleKnockExpired(page, "late waiting-room polling");

@@ -95,7 +95,8 @@ export function setMeetingHosts(page: Page, meetingUrl: string, listed: readonly
   meetingHosts.set(page, { origins: new Set(own ? [own] : []), hosts: listed.map((h) => h.trim().toLowerCase()) });
 }
 
-/** The meeting's host may redirect to where the room is: the address the page landed on is its own too. */
+/** The meeting's host may redirect to where the room is, at once or later: the address the page stands on is
+ *  its own too. Read again before each password check. */
 export function addLandedHost(page: Page): void {
   const landed = originOf(page.url?.());
   if (landed) meetingHosts.get(page)?.origins.add(landed);

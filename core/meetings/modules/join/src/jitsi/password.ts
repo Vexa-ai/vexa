@@ -3,7 +3,7 @@ import { log } from "../_host";
 import { BotConfig } from "../_host";
 import { jitsiPasswordInputSelector } from "./selectors";
 import { redactMeetingUrl } from "../shared/url-redaction";
-import { findJitsiFrame, isMeetingFrame, jitsiFrame } from "./frame";
+import { addLandedHost, findJitsiFrame, isMeetingFrame, jitsiFrame } from "./frame";
 
 // Shared password-prompt fill, callable from BOTH the post-join check (join.ts)
 // and the admission poll loop (admission.ts). The prompt arrives over the XMPP
@@ -41,6 +41,7 @@ export async function fillPasswordPromptIfPresent(
   const fieldOf = (frame: Page) => frame.locator(jitsiPasswordInputSelector).first();
   const isUp = (frame: Page) => fieldOf(frame).isVisible({ timeout: 300 }).catch(() => false);
 
+  addLandedHost(page);
   let frame = await findJitsiFrame(page, { meetingOnly: true }) ?? page;
   if (!(await isUp(frame))) {
     frame = await jitsiFrame(page);
@@ -59,7 +60,7 @@ export async function fillPasswordPromptIfPresent(
     if (!withheldPages.has(page)) {
       withheldPages.add(page);
       log(`[Jitsi] Room password not entered: the dialog is on ${redactMeetingUrl(frame.url())}, which is neither the ` +
-        "meeting's own host nor a known Jitsi host. List that host in VEXA_MEETING_HOST_ALLOW if the room is embedded from it");
+        "meeting's own host nor a known Jitsi host served over https. If the room is embedded from it, serve it over https and list it in VEXA_MEETING_HOST_ALLOW");
     }
     return "absent";
   }

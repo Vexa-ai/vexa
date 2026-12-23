@@ -17,10 +17,9 @@
  */
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { SCREENSHOT_DIR } from '@vexa/join/screenshot-dir';
 import type { Invocation } from './config.js';
 
-/** Where @vexa/join writes its checkpoint screenshots (its shared/checkpoint.ts, Dockerfile). */
-export const SCREENSHOT_DIR = process.env.VEXA_SCREENSHOT_DIR || '/app/storage/screenshots';
 /** meeting-api refuses a larger picture (JOIN_SCREENSHOT_MAX_BYTES); skip it here instead of sending it. */
 export const MAX_SCREENSHOT_BYTES = 2 * 1024 * 1024;
 /** The whole step — capture + upload — waits at most this long before the terminal report goes out. */

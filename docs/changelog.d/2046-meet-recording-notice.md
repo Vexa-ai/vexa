@@ -6,6 +6,6 @@
   that click gives it. Set `VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE=1` (Helm:
   `runtime.googleMeetAcceptRecordingNotice`) to let bots accept it on your behalf. It is off by
   default, also when the same notice mentions Gemini notes or another notetaker: the bot then asks for
-  a person if it was in the waiting room first, and, if nobody answers, ends with
-  `google_meet_recording_notice` as the reason instead of a lobby timeout. See
+  a person and, if nobody answers, ends with `google_meet_recording_notice` as the reason instead of a
+  lobby timeout. See
   [Configuration](/configuration).
