@@ -12,7 +12,7 @@ from typing import Optional
 
 from vexa_runtime.backends.k8s import backend as k8s_backend
 
-_PATH = re.compile(r"^/api/v1/namespaces/(?P<ns>[^/]+)/(?P<res>pods|secrets)(?:/(?P<name>[^/]+))?$")
+_PATH = re.compile(r"^/api/v1/namespaces/(?P<ns>[^/]+)/(?P<res>pods|secrets|configmaps)(?:/(?P<name>[^/]+))?$")
 
 
 def _status(code: int, reason: str, message: str) -> dict:
@@ -36,6 +36,7 @@ class FakeApi:
                  uid: Optional[str] = None) -> None:
         self.pods: dict[str, dict] = {}
         self.secrets: list[dict] = []
+        self.config_maps: dict[str, dict] = {}
         self.calls: list[tuple[str, str, Optional[dict], Optional[dict]]] = []
         self.namespaces: list[str] = []
         #: labelSelector → items, answered as given (instead of filtering the stored Pods).
@@ -67,7 +68,7 @@ class FakeApi:
                  params: Optional[dict] = None) -> tuple[int, dict]:
         self.calls.append((method, path, copy.deepcopy(params), copy.deepcopy(body)))
         m = _PATH.match(path)
-        assert m, f"not a core v1 namespaced pods/secrets path: {path}"
+        assert m, f"not a core v1 namespaced path of the backend's: {path}"
         ns, res, name = m["ns"], m["res"], m["name"]
         self.namespaces.append(ns)
         if (method, res) in self.fail:
@@ -85,6 +86,10 @@ class FakeApi:
             obj.setdefault("status", {"phase": "Pending"})
             self.pods[meta["name"]] = obj
             return 201, copy.deepcopy(obj)
+        if method == "GET" and res == "configmaps" and name is not None:
+            if name in self.config_maps:
+                return 200, copy.deepcopy(self.config_maps[name])
+            return 404, _status(404, "NotFound", f'configmaps "{name}" not found')
         if method == "GET" and res == "pods" and name is not None:
             if name in self.pods:
                 return 200, copy.deepcopy(self.pods[name])

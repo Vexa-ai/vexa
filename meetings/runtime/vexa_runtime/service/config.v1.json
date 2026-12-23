@@ -591,6 +591,15 @@
       ]
     },
     {
+      "key": "RUNTIME_K8S_BOT_KEYS_CONFIGMAP",
+      "class": "defaulted",
+      "default": "(unset: bots trust the keys in their image, and the published image holds none)",
+      "description": "k8s backend: the name of a ConfigMap in the runtime's namespace that holds one file, the list of keys a meeting bot trusts for signed bundles and the addresses it may fetch them from (the form of meetings/bot/hot/keys.json). It is mounted read-only over that file, in meeting bots only. The runtime reads the ConfigMap before each start, so its Role needs `get` on it; when the ConfigMap is missing, unreadable or malformed the bot starts without it and the reason is logged. A name that is no object name stops the start. Never taken from a workload spec",
+      "targets": [
+        "helm"
+      ]
+    },
+    {
       "key": "RUNTIME_K8S_EXTRA_CA",
       "class": "defaulted",
       "default": "(unset \u2014 spawned Pods trust the image's own roots only)",

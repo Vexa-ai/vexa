@@ -22,7 +22,7 @@ import time
 from typing import Mapping, Optional
 from urllib.parse import quote
 
-from vexa_runtime.backends.k8s import placement as pod_scheduling
+from vexa_runtime.backends.k8s import bot_keys, placement as pod_scheduling
 from vexa_runtime.spec import env as workload_env
 from vexa_runtime.backends.port import WorkloadHandle
 from vexa_runtime.spec.shapes import Resources
@@ -756,6 +756,8 @@ class K8sBackend:
         self._bot_placement = pod_scheduling.bot_placement_from_env(os.environ)
         # A browser workload's /dev/shm size, validated here at boot too.
         self._bot_shm_size = bot_shm_size(os.environ)
+        # The operator's list of trusted bundle keys for meeting bots, from this process's settings only.
+        self._bot_keys = bot_keys.config_map_name(os.environ)
         extra_ca(dict(os.environ))                       # a malformed extra CA stops the boot by name
 
     def _pname(self, workload_id: str) -> str:
@@ -837,6 +839,8 @@ class K8sBackend:
             bot_placement=(self._bot_placement if runnable.labels.get(CLASS_LABEL) == "bot" else None),
             shm_size=(self._bot_shm_size if runnable.labels.get(CLASS_LABEL) == "bot" else None),
         )
+        if self._bot_keys and runnable.labels.get(CLASS_LABEL) == "bot":
+            self._mount_bot_keys(pod)
         self._exited.pop(name, None)
         self._oom.discard(name)
         try:
@@ -887,6 +891,16 @@ class K8sBackend:
         except Exception:
             self._delete_pod(name)
             raise
+
+    def _mount_bot_keys(self, pod: dict) -> None:
+        """Mount the operator's key list, when it is there. Without it the bot starts and refuses bundles."""
+        try:
+            key = bot_keys.list_key(*_api("GET", self._path("configmaps", self._bot_keys)))
+        except Exception as exc:  # noqa: BLE001 — no answer costs the bot its bundles, never its start
+            log.warning("%s %s gives no bundle keys, so bots start with their image's own list: %s",
+                        bot_keys.BOT_KEYS_ENV, self._bot_keys, exc)
+            return
+        bot_keys.mount(pod, self._bot_keys, key)
 
     def _pod(self, name: str) -> Optional[dict]:
         """The Pod object (verb get), or None when the API server does not answer it with one."""

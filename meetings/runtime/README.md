@@ -71,3 +71,15 @@ uv run pytest -q
 - ✅ delivered — store port (InMemory / Redis) so workloads survive a process restart
 - ✅ delivered — `schedule.v1` Scheduler: `scheduler:jobs` sorted set, `tick()` every 5s, HTTP dispatch, exponential-backoff retry, cron re-arm, idempotency, orphan recovery
 - ⬜ planned — the scheduler fires scheduled-meeting jobs (a job whose request POSTs agent-api `/api/meeting/bot`)
+
+## Trusted keys for bot bundles
+
+A meeting bot runs a signed bundle only when a key in its image's `hot/keys.json` signed it. The published image holds no key.
+
+- **Kubernetes:** `RUNTIME_K8S_BOT_KEYS_CONFIGMAP` names a ConfigMap that holds one file, a list in the same form. It is mounted read-only
+  over the image's file, in meeting bots only. The runtime reads the ConfigMap before each start and needs `get` on it. If it is missing or
+  malformed, the bot starts with its image's own list, and the reason is in the runtime's log.
+- **Docker and processes:** nothing is mounted. The bot reads the list its image or its install holds; to trust a key, make the bot image
+  with a list of your own (`hotkeys` in `meetings/bot/Dockerfile`).
+
+A launch request can neither set nor see this.
