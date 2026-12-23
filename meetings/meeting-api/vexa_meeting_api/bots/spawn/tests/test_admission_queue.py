@@ -138,7 +138,7 @@ async def test_over_the_ceiling_is_queued_with_no_bot(monkeypatch):
     assert row["data"]["queued_request"]["passcode"] == "secret-pass"
     assert "service_authority" not in row["data"]
     # a queued request holds no seat
-    assert repo._count_seats(A) == 1
+    assert await repo.count_active_bots(user_id=A) == 1
 
 
 async def test_the_same_room_cannot_be_queued_twice(monkeypatch):

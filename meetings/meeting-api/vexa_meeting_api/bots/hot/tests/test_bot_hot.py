@@ -25,7 +25,7 @@ from vexa_meeting_api.bots.hot import autostop
 from vexa_meeting_api.bots.hot import port
 from vexa_meeting_api.bots.hot import store
 from vexa_meeting_api.bots.spawn import request_bot
-from vexa_meeting_api.bots.spawn import ports
+from vexa_meeting_api.bots.spawn import hot_launches as kept_launches
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 from vexa_meeting_api.bots.spawn.ports import merge_data
 from vexa_meeting_api.bots.lifecycle.meet_respawn import decision as meet_respawn
@@ -487,12 +487,12 @@ def test_a_join_dated_ahead_of_the_clock_does_not_hold_off_the_stop(monkeypatch)
 
     rows = [row(n, at=now - timedelta(minutes=30 - n), ok=False) for n in range(20)] + [row(99, at=now + timedelta(days=1), ok=True)]
     said = []
-    monkeypatch.setattr("vexa_meeting_api.machinery.infra.logs.log_event", lambda event, **kw: said.append((event, kw["fields"])))
-    got = ports.hot_launches(rows, "f", limit=400)
+    monkeypatch.setattr(kept_launches, "log_event", lambda event, **kw: said.append((event, kw["fields"])))
+    got = kept_launches.hot_launches(rows, "f", limit=400)
     assert len(got) == 20 and "meetings in a row were not joined" in autostop.verdict(got, [])
     assert [(e, f["left_out"]) for e, f in said] == [("bot_hot_launch_ahead_of_clock", 1)] and 86_000 < said[0][1]["ahead_s"] <= 86_400
-    soon = [row(99, at=now + ports.HOT_LAUNCH_AHEAD / 2, ok=True)]                    # a clock a little ahead is still read
-    assert len(ports.hot_launches(soon, "f", limit=9)) == 1 and len(said) == 1
+    soon = [row(99, at=now + kept_launches.HOT_LAUNCH_AHEAD / 2, ok=True)]                    # a clock a little ahead is still read
+    assert len(kept_launches.hot_launches(soon, "f", limit=9)) == 1 and len(said) == 1
 
 
 def test_a_look_that_hangs_as_it_is_cancelled_holds_no_launch_past_its_time(monkeypatch):
@@ -902,17 +902,17 @@ def test_a_launch_on_a_reused_row_that_hangs_in_a_test_room_counts_as_failed(mon
 def test_a_claim_keeps_the_run_before_with_the_way_it_ended():
     data = {"bot_hot": {"fingerprint": "f", "launched": 1}, "bot_hot_ran": {"joined": True}, "completion_reason": "left",
             "status_transition": [{"to": "active"}, {"to": "completed"}], "title": "plan"}
-    ports._claim_earlier_run(data)
+    kept_launches.claim_earlier_run(data)
     assert data["bot_hot_before"] == [{"bot_hot": {"fingerprint": "f", "launched": 1}, "bot_hot_ran": {"joined": True},
                                        "status": "completed", "completion_reason": "left"}]
     assert not {"bot_hot", "bot_hot_ran", "completion_reason"} & data.keys() and data["title"] == "plan"
     plan = {"title": "plan", "scheduled_at": "2026-12-16T15:00:00Z"}
-    assert ports._claim_earlier_run(dict(plan)) == plan                                             # a plan that never ran
+    assert kept_launches.claim_earlier_run(dict(plan)) == plan                                             # a plan that never ran
     launched = int(datetime.now(timezone.utc).timestamp())
     plan_again = {"user_id": 1, "platform": "google_meet", "native_meeting_id": ROOM, "status": "idle", "data": {
         "bot_hot": {"fingerprint": "f", "launched": launched}, "bot_hot_ran": {"join": {"source": "bundle"}},
         "status_transition": [{"to": "joining"}, {"to": "failed"}]}}
-    assert [r["status"] for r in ports.hot_launches([plan_again], "f", limit=9)] == ["failed"]   # counted before a claim
+    assert [r["status"] for r in kept_launches.hot_launches([plan_again], "f", limit=9)] == ["failed"]   # counted before a claim
 
 
 def test_another_process_that_writes_the_end_keeps_that_the_bot_joined():
@@ -926,7 +926,7 @@ def test_another_process_that_writes_the_end_keeps_that_the_bot_joined():
 def test_the_runs_kept_on_a_row_are_bounded():
     data = {"bot_hot": {"fingerprint": "f", "launched": 1, "settings": {"a": {"b": "long"}}}, "bot_hot_ran": {"settings": {}, "joined": True}}
     for _ in range(50):
-        ports._archive_hot_launch(data, "failed")
+        kept_launches.archive_hot_launch(data, "failed")
     assert len(data["bot_hot_before"]) == 20 and "settings" not in json.dumps(data["bot_hot_before"])
 
 
@@ -1263,7 +1263,7 @@ def test_the_audio_report_lands_with_the_launch_and_is_kept_when_the_meeting_goe
     for bad in (-1, 1.5, "3", True, 2**60):
         assert "audio_ms" not in bh.sanitize_report({**report, "audio_ms": bad})
     data = {"bot_hot": {"fingerprint": "f", "variant": "v"}, "bot_hot_ran": {**ran, "confirm": "same"}}
-    kept = ports._archive_hot_launch(data, "completed")["bot_hot_before"][-1]["bot_hot_ran"]
+    kept = kept_launches.archive_hot_launch(data, "completed")["bot_hot_before"][-1]["bot_hot_ran"]
     assert kept["audio_ms"] == 4_200 and kept["confirm"] == "same"
 
 
@@ -1305,11 +1305,11 @@ def test_hot_launches_carry_when_the_running_launch_joined():
             "status_transition": [{"to": "active", "timestamp": "2026-01-01T00:00:00Z"},
                                   {"to": "joining", "timestamp": "2026-12-20T10:00:00Z"},
                                   {"to": "active", "timestamp": "2026-12-20T10:01:00.500000Z"}]}
-    rows = ports.hot_launches([{"data": data, "status": "active", "user_id": 1, "platform": "google_meet",
+    rows = kept_launches.hot_launches([{"data": data, "status": "active", "user_id": 1, "platform": "google_meet",
                                 "native_meeting_id": "m"}], "f", limit=10)
     assert rows[0]["joined_at"] == datetime(2026, 12, 20, 10, 1, 0, 500000)
     data["status_transition"] = data["status_transition"][:2]
-    rows = ports.hot_launches([{"data": data, "status": "joining", "user_id": 1, "platform": "google_meet",
+    rows = kept_launches.hot_launches([{"data": data, "status": "joining", "user_id": 1, "platform": "google_meet",
                                 "native_meeting_id": "m"}], "f", limit=10)
     assert rows[0]["joined_at"] is None
 

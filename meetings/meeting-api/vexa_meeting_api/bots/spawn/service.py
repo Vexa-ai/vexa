@@ -23,7 +23,6 @@ The flow (parent ``meetings.py`` lines ~1010-1403, reduced to the standard-bot b
 """
 from __future__ import annotations
 
-import json
 import os
 import re
 import uuid
@@ -65,7 +64,7 @@ from vexa_meeting_api.bots.spawn.ports import (
     NO_ANSWER,
     WORKLOAD_LEFT,
     not_started,
-    _stopped_reopen_detail,
+    stopped_reopen_detail,
 )
 
 # Re-exported here (defined in ports.py to avoid an adapters→service circular import) so callers that
@@ -816,7 +815,7 @@ async def request_bot(
                     "bot_spawn_continue_refused_stopped", audience="user", level="warning",
                     span="bots.create", user_id=user_id, meeting_id=str(latest["id"]),
                 )
-                raise MeetingStopped(_stopped_reopen_detail(latest["id"]))
+                raise MeetingStopped(stopped_reopen_detail(latest["id"]))
             reused_row = latest
 
     # 2+2b+3. Dedup + max-bots cap + INSERT, made ATOMIC (ROB1/ROB2). Replaces the old read-check-
