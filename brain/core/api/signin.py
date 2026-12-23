@@ -782,7 +782,7 @@ def owner_bound(o):
 
 
 def owner_seal(kind, d):
-    """what a test token keeps of its owner's credential: ids only, enough for owner_bound (review LOW-1), never the credential"""
+    """what a test token keeps of its owner's credential: ids only, enough for owner_bound, never the credential"""
     if kind == "s": return dict({"k": "s", "p": d["p"], "s": d["s"], "g": d["g"], "m": d["m"], "x": d["x"]}, **({"i": d["i"]} if d.get("i") else {}))
     return {"k": "c", "p": d["p"], "gi": d["gi"], "x": d["x"]}
 

@@ -1,7 +1,7 @@
 """STAND ONLY: drive a REAL brain broker process (the
 image built from this branch, `vexa_broker.main:app`, every setting from env) against the
 fakes (tests/stand/fakes.py): four Grant consents, reads and a draft through broker.v1 POST /request,
-a revoke ended by the follower, the recording of everything that left for "Google", and (R21) every
+a revoke ended by the follower, the recording of everything that left for "Google", and every
 deleted send or hand-out route missing, the owned routes answering, and the boot refusing a missing
 route list or an unowned send route. Prints one JSON line per check and a summary; exit 1 on any failed check.
 """
@@ -207,13 +207,13 @@ st, b = as_role("human", "POST", "/api/setup", {"provider": "google_calendar", "
 cal = json.loads(b).get("connection_id", "")
 check("owned: a calendar setup", st == 200 and len(cal) == 32, st)
 st, b = as_role("human", "POST", "/api/setup", {"provider": "custom_secret", "label": "Bot"})
-check("a custom-service setup is refused (R21)", st == 409, st)
+check("a custom-service setup is refused", st == 409, st)
 st, b = as_role("human", "POST", "/api/connections/%s/authorize" % cal, {})
 url = json.loads(b).get("authorize_url", "")
 check("owned: the calendar consent starts read-only, no extra grant",
       st == 200 and "calendar.events.readonly" in url and "include_granted_scopes" not in url and "gmail" not in url, st)
 st, b = as_role("human", "POST", "/api/connections/%s/authorize" % cal, {"grant": "calendar_write"})
-check("the calendar write grant is refused (R21)", st == 409, st)
+check("the calendar write grant is refused", st == 409, st)
 st, b = as_role("human", "GET", "/api/sensor-grants")
 check("owned: the person lists sensor grants", st == 200, st)
 st, b = as_role("human", "POST", "/api/hooks", {"label": "stand", "scheme": "vexa"})

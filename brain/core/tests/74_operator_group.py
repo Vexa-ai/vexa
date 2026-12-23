@@ -112,7 +112,7 @@ C.add("3 that holder adds itself to the group inside: refused", code(H, "INSERT 
 w.link(H, M, HG, CHANGE)                                                             # the member may change that group
 C.add("3 a member links in a group holding a person who did not consent: refused",
       code(M, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 1)", (HG, IG)) == "42501" and member(H) is False)
-# an ended group on the path breaks membership (C16)
+# an ended group on the path breaks membership
 V = w.person(9918, J({"kind": "Person", "name": "via a group"}))
 VG = mk(M, {"kind": "Group", "name": "path"})
 C.add("3 a member puts a second group inside", code(M, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 1)", (VG, G)) == "done")

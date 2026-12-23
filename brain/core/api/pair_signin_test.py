@@ -126,7 +126,7 @@ try:
         n1 = db.execute("SELECT count(*) FROM fact").fetchone()[0]
     C.add("start: a code XXXX-XXXX and its expiry in 5 minutes", st == 200 and re.fullmatch(r"[A-Z2-9]{4}-[A-Z2-9]{4}", j.get("code") or "")
           and abs(j["expires_at"] - time.time() - 300) < 5, (st, j))
-    C.add("start: writes nothing (review 1: the anonymous door never writes the append-only graph)", n1 == n0, (n0, n1))
+    C.add("start: writes nothing", n1 == n0, (n0, n1))
     C.add("start: the new browser's cookie is HttpOnly, Strict, 300 s", any(v.startswith("brain-pair=") and "HttpOnly" in v and "SameSite=Strict" in v and "Max-Age=300" in v for v in setc(hs)))
     C.add("start: another site's Origin -> 403", req("POST", "/api/auth/pair/start", dict(W, Origin="https://evil.example"), "{}")[0] == 403)
     code = j["code"]
@@ -162,9 +162,9 @@ try:
     st, j, _ = req("GET", "/v1/whoami", PK); st2, j2, _ = req("GET", "/v1/whoami", {"Cookie": "brain-session=" + ana})
     C.add("paired: /v1/whoami is ana", st == 200 and st2 == 200 and j.get("caller") == j2.get("caller") and j.get("caller") != op, (st, j.get("caller"), j2.get("caller")))
     st, j, _ = req("POST", "/api/auth/test/new", dict(W, **PK), "")
-    C.add("paired: no person made (review 2)", st in (401, 403), (st, j))
+    C.add("paired: no person made", st in (401, 403), (st, j))
     st, j, _ = req("POST", "/v1/test-account", dict(W, **PK), "{}")
-    C.add("paired: gets no key (review 2)", st in (401, 403, 503), (st, j))
+    C.add("paired: gets no key", st in (401, 403, 503), (st, j))
     st, j, pc2, _ = start()
     st, j, _ = req("POST", "/api/auth/pair/approve", dict(W, **PK), json.dumps({"code": j["code"]}))
     C.add("a paired browser cannot approve another code -> 403 paired_browser", st == 403 and j.get("error") == "paired_browser", (st, j))
@@ -178,7 +178,7 @@ try:
     st, j, pc3, _ = start(); code3 = j["code"]
     PH = {"Cookie": "brain-session=" + dm, "Origin": ORIGIN, "Sec-Fetch-Site": "same-origin", "Content-Type": "application/x-www-form-urlencoded"}
     st, html, hs = req("GET", "/panel/approve?code=" + code3.replace("-", ""), {"Cookie": "brain-session=" + dm})
-    C.add("form: GET, never filled from the link (review 5), no script, frames refused, its own Origin kept",
+    C.add("form: GET, never filled from the link, no script, frames refused, its own Origin kept",
           st == 200 and isinstance(html, str) and code3 not in html and "<script" not in html and any(k.lower() == "x-frame-options" for k, v in hs)
           and ("Referrer-Policy", "same-origin") in hs)
     st, html, _ = req("GET", "/panel/approve")

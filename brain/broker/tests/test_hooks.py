@@ -322,7 +322,7 @@ def test_another_owner_cannot_read(signed, hook):
 @pytest.mark.parametrize("role", ["agent", "human", "git", "bots", "signals"])
 def test_only_the_sensors_role_reads_events(signed, hook, role):
     h = hook("vexa")
-    # agent and human are refused by role (403); git, bots and signals, whose keys the broker no longer holds (R21), are refused at
+    # agent and human are refused by role (403); git, bots and signals, whose keys the broker no longer holds, are refused at
     # the assertion (401), as tests/test_sensor_calendar.py and tests/test_route_table.py hold
     assert events(signed, h["hook_id"], role=role).status_code == (403 if role in ("agent", "human") else 401)
 

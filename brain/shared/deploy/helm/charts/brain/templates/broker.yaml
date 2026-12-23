@@ -115,7 +115,7 @@ kind: PersistentVolumeClaim
 metadata:
   name: {{ include "brain.fullname" . }}-broker-state
   annotations:
-    helm.sh/resource-policy: keep   # a prune or an uninstall never deletes his stored consents (review 1123 #3)
+    helm.sh/resource-policy: keep   # a prune or an uninstall never deletes his stored consents
   labels:
     {{- include "brain.labels" . | nindent 4 }}
     app.kubernetes.io/component: {{ .Values.componentPrefix }}broker

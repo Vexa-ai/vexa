@@ -102,7 +102,7 @@ def sign(caller, a, rid=None, dry=False):
 
 def erase_signed(signer, d, h, rid=None, dry=False):
     if d.get("who") != signer: raise S.Fail(403, "a person erases only themselves (who must be the signer); any other erase is OPEN")
-    if not (dry or getattr(S.AGENT, "dry", False)): S.connections.erase_hooks(signer)    # no group webhook outlives its group or its maker (review group-hooks-1125, 25 Nov)
+    if not (dry or getattr(S.AGENT, "dry", False)): S.connections.erase_hooks(signer)    # no group webhook outlives its group or its maker
     if not (dry or getattr(S.AGENT, "dry", False)): S.connections.erase_connections(signer)   # nor a connection its holder
     try: return S.once(signer, lambda c: {"signer": signer, "hash": h, "receipt": c.execute("SELECT core_erase_self(%s)", (h,)).fetchone()[0]}, rid, dry, h)
     except psycopg.Error as e: raise S.db_fail(e, signer) from e

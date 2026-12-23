@@ -197,4 +197,4 @@ C.add("17 get_node's grants piece carries holder_ended (NODE_REST as served)", "
 unend(X17)
 C.add("17 after C10's undo the mark says false again", mark(OP).get((X17, 2)) is False)
 
-finish("65_ended", C, "an ended identity holds nothing; an ended node is not served publicly (C16)")
+finish("65_ended", C, "an ended identity holds nothing; an ended node is not served publicly")

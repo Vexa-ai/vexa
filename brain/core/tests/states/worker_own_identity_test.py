@@ -158,7 +158,7 @@ check("9 (d) a live automation taken out: the generic reason and no last run",
       [f["body"]["why"] for f in facts(idd, lambda b: b.get("op") == "refused")] == [GENERIC] and len(runs(A5)) == nr, facts(idd))
 st.ends.discard(A2); w.load(); RAN.clear()                        # undo: the end is gone
 iu = item(A2, 34); w.work()
-check("9 undo (C10): an item queued after the undo runs", iu in RAN, RAN)
+check("9 undo: an item queued after the undo runs", iu in RAN, RAN)
 check("9 ...the refused item stays done: claimed and finished once, never run", ib_ not in RAN and [x for _, x, _ in DONE].count(ib_) == 1, DONE[-4:])
 
 # ---- 10: answers on the Work item (watch-sync with on: record; a Watch node the worker holds no change on) ------------------------

@@ -90,8 +90,8 @@ if N:
     check("B3 it writes a lasting change for itself on what it made: refused", refused(run(P, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 3)", (P, N), B)))
     check("B3 it writes a second operator change by hand: refused", refused(run(P, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 3)", (OP, N), B)))
     check("B1 it ends the operator's change on what it made: refused", refused(run(P, "DELETE FROM link WHERE src = %s AND dst = %s AND kind = 3", (OP, N), B)))
-    check("B2 both links on what it made are stamped by = operator (review 1)", look("SELECT count(*) FROM link WHERE dst = %s AND kind = 3 AND by = %s", (N, OP))[0][0] == 2)
-    check("no stale filing for the task right after it makes a node (review 1)", look("SELECT count(*) FROM core_filing_stale() WHERE writer = %s", (P,))[0][0] == 0)
+    check("B2 both links on what it made are stamped by = operator", look("SELECT count(*) FROM link WHERE dst = %s AND kind = 3 AND by = %s", (N, OP))[0][0] == 2)
+    check("no stale filing for the task right after it makes a node", look("SELECT count(*) FROM core_filing_stale() WHERE writer = %s", (P,))[0][0] == 0)
     check("B1 the task shortens its own link on what it made: allowed", okay(run(P, "UPDATE link SET until = %s WHERE src = %s AND dst = %s AND kind = 3", (ts(minutes=50), P, N), B)))
     check("B1 it lands a setup (kind 110) on what it made: refused", refused(run(P, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 110)", (N, CARD), B)))
     # review 1's exploit: someone else also holds a lasting change; the task drops its own link; the operator must keep its own
@@ -110,7 +110,7 @@ if N:
 # the bounded mark is never ignored
 check("core.bounded unreadable: refused", refused(run(P, "SELECT core_node_new('{\"kind\":\"Note\"}')", (), "soon")))
 check("core.bounded in the past: refused", refused(run(P, "SELECT core_node_new('{\"kind\":\"Note\"}')", (), ts(minutes=-1))))
-check("core.bounded over 3 hours away: refused (review 3)", refused(run(P, "SELECT core_node_new('{\"kind\":\"Note\"}')", (), ts(hours=4))))
+check("core.bounded over 3 hours away: refused", refused(run(P, "SELECT core_node_new('{\"kind\":\"Note\"}')", (), ts(hours=4))))
 check("the operator as a bounded caller makes nothing (fails closed)", refused(run(OP, "SELECT core_node_new('{\"kind\":\"Note\"}')", (), B)))
 check("core_app may not call core_bounded_until itself", refused(run(P, "SELECT core_bounded_until()", (), B)))
 

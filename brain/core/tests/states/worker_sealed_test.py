@@ -164,7 +164,7 @@ check("put: one target the operator still changes -> refused, no target written,
 del st.n[T2]["grants"][OP]
 n_w = len(st.writes); r = put()
 check("put: every copy onto its target, byte for byte", r is None and st.n[T1]["body"] == B1 and st.n[T2]["body"] == B2 and st.n[T1]["rev"] == 6, (r, st.n[T1]))
-check("put: the edits, their put facts, the first put's owner links (C7) and the report are one write",
+check("put: the edits, their put facts, the first put's owner links and the report are one write",
       [o["op"] for o in st.writes[n_w][1]] == ["edit", "fact", "link", "edit", "fact", "link", "fact"], st.writes[n_w])
 check("put: a first put ties each target to run_as with an owner link (kind 6, C7)",
       [(o["src"], o["dst"], o["kind"]) for o in st.writes[n_w][1] if o["op"] == "link"] == [(T1, PUTTER, 6), (T2, PUTTER, 6)], st.writes[n_w])

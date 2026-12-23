@@ -47,7 +47,7 @@ def test_every_other_role_is_refused(signed, stored_row, ready, store):
     _calendar(stored_row, ready, store)
     for role in ("agent", "human"):
         assert signed(role, "POST", PATH, {"owner": OWNER}, actor=OWNER).status_code == 403, role
-    for role in ("git", "bots"):                          # keys no longer held (R21): refused unsigned
+    for role in ("git", "bots"):                          # keys no longer held: refused unsigned
         assert signed(role, "POST", PATH, {"owner": OWNER}, actor=OWNER).status_code == 401, role
 
 

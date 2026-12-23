@@ -839,10 +839,10 @@ def door(h, m, p, conn, stream):
     else:
         got = node_owner(me, tid, d, want_body=True)
         if not got[0]:
-            record_refusal(me, got[1])                         # recorded, at most one an hour (review condition c)
+            record_refusal(me, got[1])                         # recorded, at most one an hour
             return h.send(404, {"error": "not found"})
         owner = got[0]
-        if owner != me:                                        # a reader: only a reader's call, its args the node's own (review 28 Nov, HIGH)
+        if owner != me:                                        # a reader: only a reader's call, its args the node's own
             if call not in d["reader_calls"]: return h.send(404, {"error": "not found"})
             args = reader_args(got[2], d["reader_calls"][call], args)
             if args is None: return h.send(404, {"error": "not found"})
@@ -1136,22 +1136,22 @@ def bind(cfg, ss, state, grant, opened=None):
 
 def consent(cfg, ss, a, grant, opened=None):
     """the consent cookie for the broker's answer to authorize -> (header, state) or None: Google's own consent URL that makes
-    Google ask him (review connect-confirm-1123 C2), bound by bind()"""
+    Google ask him, bound by bind()"""
     state = state_of(a.get("authorize_url")) if isinstance(a, dict) else None
     if not state: return None
     q = urllib.parse.parse_qs(urllib.parse.urlsplit(a["authorize_url"]).query)
-    if "consent" not in " ".join(q.get("prompt") or []).split(): return None   # Google always asks him (review connect-confirm-1123 C2)
+    if "consent" not in " ".join(q.get("prompt") or []).split(): return None   # Google always asks him
     return bind(cfg, ss, state, grant, opened), state
 
 
 def gate(h, path, d):
-    """the press-link rule (review connect-confirm-1123): True to go on; False when it has answered (refused, or the press page) and
+    """the press-link rule: True to go on; False when it has answered (refused, or the press page) and
     the caller stops. Never h.send's own return (None): a caller that went on after an answer made the hook or ran setup without
     the press and wrote a second response on the same connection (security triage 26 Nov)"""
     if h.headers.get("Authorization") is not None:
         h.send(403, {"error": "the signed-in person's own: the browser session, never a token"}); return False
     H = h.headers.get
-    # a top-level document load the person made (review connect-confirm-1123 C1): never a fetch, an iframe, a prefetch or a prerender
+    # a top-level document load the person made: never a fetch, an iframe, a prefetch or a prerender
     if H("Sec-Fetch-Mode") != "navigate" or H("Sec-Fetch-Dest") != "document" or H("Sec-Purpose") is not None or H("Purpose") is not None:
         refuse(h, "Open this link from the brain itself.", []); return False
     if H("Sec-Fetch-Site") != "same-origin" or H("Sec-Fetch-User") != "?1":
@@ -1253,7 +1253,7 @@ def answer(h, m, p, q):
     d = door_of(m, p)
     if not d: return h.send(404, {"error": "no such path"})
     path, role = d
-    if role == "sensors" and path.rsplit("/", 1)[1] not in sensors():   # only a sensor the operator declared (review clean-core #4)
+    if role == "sensors" and path.rsplit("/", 1)[1] not in sensors():   # only a sensor the operator declared
         return h.send(404, {"error": "no such path"})
     body = connections_hooks.answer_body(h, m)
     if body is None: return

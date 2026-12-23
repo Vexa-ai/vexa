@@ -1293,7 +1293,7 @@ NODE_LINKS_WINDOW = """SELECT coalesce(json_agg(json_strip_nulls(json_build_obje
 LINKS_WINDOW = False   # the database has step 35's core_link_list (looked up per read until true; once true, stays)
 # ends=1: each listed link carries its other end's node, read in the same transaction under the same check (core_may_see): an end
 # the caller may not see is never listed (as without ends), and one that stops being visible between the two reads comes back
-# as node null, never its body. ENDS_MAX bounds one answer's ends and ENDS_BYTES their bodies together (review nodeends-1123 #1):
+# as node null, never its body. ENDS_MAX bounds one answer's ends and ENDS_BYTES their bodies together:
 # past ENDS_BYTES (in id order) an end carries no `node`, only node_too_large: true, and is read on its own.
 NODE_ENDS = """SELECT v.id, CASE WHEN sum(octet_length(v.body)) OVER (ORDER BY v.id) <= %(cap)s THEN v.body END, v.rev, v.by, v.at FROM node v
   WHERE v.id = ANY ((SELECT core_may_see_any(%(ids)s::uuid[]))::uuid[])"""

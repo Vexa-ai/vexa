@@ -174,7 +174,7 @@ _, calls = get(BROKER + "/calls")
 C.add("W1 the broker's service was called once for that request id", rid and calls.get(rid) == 1, calls)
 item = r1[0]["body"]["item"] if r1 else None
 it1 = node(item) if item else None                                # the worker writes the item at its own key; the operator can no longer repeat it
-C.add("W1 the item is keyed: the worker's node at work:<automation>/<slot>, so a repeat of the slot finds it (W3)",
+C.add("W1 the item is keyed: the worker's node at work:<automation>/<slot>, so a repeat of the slot finds it",
       it1 and it1["by"] == WK and item == key_id(WK, "work:%s/%s" % (a1, body(it1)["trigger"])), it1 and (it1["by"], item))
 C.add("W1 the record facts of a mapped node carry the cause (automation, item, depth 1)",
       any((f["body"].get("cause") or {}).get("automation") == a1 and f["body"]["cause"]["depth"] == 1 for f in facts(ta, lambda f: f["source"] == "core")))
@@ -270,7 +270,7 @@ a8, _ = automation("edited", {"trigger": {"on": "create", "kind": "Never"}, "ste
 keyed("work:%s/manual" % a8, {"kind": "Work", "automation": a8, "automation_rev": node(a8)["rev"], "trigger": "manual", "input": {}, "depth": 1}, inside=QUEUE)
 t8 = time.time(); r8 = wait(lambda: runs(a8), 60); print("  (W8 waited %.0f s)" % (time.time() - t8))
 w8why = [f["body"].get("why") for f in (node(OPK("work:%s/manual" % a8)) or {}).get("facts", []) if f["body"].get("op") == "refused"]
-C.add("W8 refused: the operator's hand-written item is not the worker's (W3)", r8 and r8[0]["body"]["state"] == "refused" and w8why == ["the work item was not written by the worker"],
+C.add("W8 refused: the operator's hand-written item is not the worker's", r8 and r8[0]["body"]["state"] == "refused" and w8why == ["the work item was not written by the worker"],
       (r8, w8why))
 C.add("W8 and nothing ran", not facts(COLL, lambda f: f["body"].get("kind") == "w8"))
 

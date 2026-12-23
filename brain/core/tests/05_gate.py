@@ -112,7 +112,7 @@ if __name__ == "__main__":
     setlim(A1, 20001)
     C.add("raising the limit by 1 lets exactly one more through", len(use(P, A1, 1)) == 1 and meter(A1) == (20001, 20001))
     C.refused("...and the next is refused", lambda: use(P, A1, 1), "over limit")
-    C.refused("a release (use -1) by a holder who is not the operator is refused since step 15 (R4)", lambda: use(P, A1, -1), "operator group only")
+    C.refused("a release (use -1) by a holder who is not the operator is refused since step 15", lambda: use(P, A1, -1), "operator group only")
     C.add("a release by the operator (here the owner) lowers usage", len(w.run_owner(P, USE, dict(n=A1, a=-1))) == 1 and meter(A1)[0] == 20000)
     try: use(P, A1, 5); st = None
     except psycopg.Error as e: st = e.sqlstate

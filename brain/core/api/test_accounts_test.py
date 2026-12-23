@@ -253,7 +253,7 @@ try:
     st, j, _ = v1("POST", "/v1/test-account", PK)
     tp5, tt = (j.get("person"), j.get("token")) if isinstance(j, dict) else (None, None)
     C.add("v1 new: 201, a test person and a test token", st == 201 and isinstance(tp5, str) and isinstance(tt, str) and tt.startswith("vxa."), (st, j))
-    C.add("v1 new: the token lives at most the owner's session and at most 1 h (review MED-2)", isinstance(j.get("expires"), int)
+    C.add("v1 new: the token lives at most the owner's session and at most 1 h", isinstance(j.get("expires"), int)
           and j["expires"] <= int(time.time()) + 3600 + 5, j.get("expires"))
     pay = base64.urlsafe_b64decode(tt[4:].split(".")[0] + "===").decode(errors="replace")
     C.add("review LOW-1: the token shows no owner address, hd or Google subject: o holds ids only", "pam." not in pay and "g-pam-" not in pay

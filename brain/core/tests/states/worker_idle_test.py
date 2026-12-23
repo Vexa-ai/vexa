@@ -157,10 +157,10 @@ check("leader again: it reads everything once (the listener said «any»)", CALL
 L.up = False; c7 = dict(CALLS); time.sleep(0.5)
 check("listener down, the lock got on its session: it reads every tick", CALLS["stream"] - c7["stream"] >= 5, (c7, CALLS))
 L.held = False; c8 = dict(CALLS); time.sleep(0.4)
-check("listener down, the lock held by another process (W3): it stands by, no read", CALLS["stream"] == c8["stream"] and W.C.get("standby") == 1, (c8, CALLS))
+check("listener down, the lock held by another process: it stands by, no read", CALLS["stream"] == c8["stream"] and W.C.get("standby") == 1, (c8, CALLS))
 w.stop = True
 place = [ops[0]["body"] for c, ops in WROTE if ops and ops[0].get("op") == "fact" and ops[0]["body"].get("kind") == "stream_place"]
-check("W2: the stream place is kept once a window with events closes, as the worker (W3), and not again within place_save_s",
+check("W2: the stream place is kept once a window with events closes, as the worker, and not again within place_save_s",
       len(place) == 1 and place[0]["lo"].isdigit() and all(c == WID for c, _ in WROTE), WROTE)
 check("worker identities: every trigger read was as the automation's identity, never as the operator", CALLERS == {RUN_AS}, CALLERS)
 print("worker idle: %d checked, %d wrong" % (len(rows), bad)); sys.exit(1 if bad else 0)

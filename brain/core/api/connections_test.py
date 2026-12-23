@@ -105,8 +105,8 @@ for m, p in (("GET", "/api/connections/setup"), ("POST", "/api/connections/../x"
     C.add("no door %s %s" % (m, p), connections.door_of(m, p) is None)
 _ss = ("p", "s", "a@b", "")
 _u = signin.AUTH_URL + "?state=vxc_abc&prompt=%s"
-C.add("consent refused unless Google prompts (C2)", connections.consent(cfg, _ss, {"authorize_url": _u % "select_account"}, False) is None)
-C.add("consent kept when prompt has consent (C2)", connections.consent(cfg, _ss, {"authorize_url": _u % "select_account%20consent"}, False) is not None)
+C.add("consent refused unless Google prompts", connections.consent(cfg, _ss, {"authorize_url": _u % "select_account"}, False) is None)
+C.add("consent kept when prompt has consent", connections.consent(cfg, _ss, {"authorize_url": _u % "select_account%20consent"}, False) is not None)
 C.add("a group's actor at the broker is in its own namespace (never a bare uuid, as a person's is)",
       connections.GROUP == "group:" and not __import__("re").fullmatch(connections.UUID, connections.GROUP + fid(1)))
 C.add("the group doors are the hooks' three, and only them", connections.HOOK_MAKE == "/api/hooks" and connections.HOOK_READ ==
@@ -1173,7 +1173,7 @@ try:
         C.add("(a) a person cannot make a hook owned by themselves through the group door (not a Group): 403", make(SX, stranger)[0] == 403)
         C.add("(a) the operator cannot make a group hook for a node that is not a Group: 403", make(CK, NOTE)[0] == 403)
         st, j, _ = jr("POST", "/v1/node", {"body": {"kind": "Group", "name": "mine"}}, tx_); OWN = j.get("id")
-        C.add("(a) a stranger's own Group (they hold change, as every creator): no hook from it, 403 (review #1)", OWN and make(SX, OWN)[0] == 403, (st, j))
+        C.add("(a) a stranger's own Group (they hold change, as every creator): no hook from it, 403", OWN and make(SX, OWN)[0] == 403, (st, j))
         st, j, _ = jr("POST", "/v1/node", {"body": {"kind": "Note"}}, tx_); RK = j.get("id")
         st2 = jr("PUT", "/v1/node/%s" % RK, {"body": {"kind": "Group"}, "rev": 1}, tx_)[0]
         C.add("(a) a node re-kinded to Group by a person: no hook from it, 403", st2 == 200 and make(SX, RK)[0] == 403, (st, st2))
@@ -1181,9 +1181,9 @@ try:
         jr("POST", "/v1/link", {"src": holder, "dst": OE, "kind": "change"}, tok)
         st2 = jr("PUT", "/v1/node/%s" % OE, {"body": {"kind": "Group", "name": "edited by the holder"}, "rev": 1}, th)[0]
         C.add("(a) an operator Group last written by someone else no longer qualifies: 403", st2 == 200 and make(SH, OE)[0] == 403, st2)
-        C.add("(a) a worker token (agent claim) cannot make a group hook, even the operator's: 403 (review #2)",
+        C.add("(a) a worker token (agent claim) cannot make a group hook, even the operator's: 403",
               make(testsigner.issue(testsigner.load_key(os.environ["BRAIN_SIGNER_KEY"]), op, 600, agent="worker"), G)[0] == 403)
-        C.add("(a) an empty Authorization header with the session cookie still needs this site's Origin: 403 (review #3)",
+        C.add("(a) an empty Authorization header with the session cookie still needs this site's Origin: 403",
               req("POST", HOOKS, dict(CK, **{"Content-Type": "application/json", "Authorization": ""}),
                   json.dumps({"label": "x", "scheme": "hmac", "spec": HSPEC, "owner": G}))[0] == 403)
         C.add("(a) a token with no agent claim cannot make a group hook, the operator's or a change holder's: 403 (re-review)",

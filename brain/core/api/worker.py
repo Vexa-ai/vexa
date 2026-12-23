@@ -718,7 +718,7 @@ def account_group_of(person):
 
 def in_key_space(node, group, key):
     """node is the node at key in group's key space (core_space_key_id): the connections door's check that a Collection is an
-    account group's own (review condition a). The door builds no key itself; this file holds the derivations."""
+    account group's own. The door builds no key itself; this file holds the derivations."""
     try: return str(node) == _sk().space_key_id(group, key)
     except (ValueError, TypeError): return False
 
@@ -2261,7 +2261,7 @@ class Worker:
         """write_fact or set_field on each node of an each_linked target, one write each as run_as. A node the core refuses (or
         whose set_field does not hold) is noted on the item and the others still get theirs; the step is refused only when every
         node refused. One work item writes at most fanout_nodes nodes (its limits) over all its fan-out steps (on_fail included): past
-        that the rest is not written and the item says so (review, finding 1: no 10 x 50 per item)."""
+        that the rest is not written and the item says so."""
         most = ctx["lim"]["fanout_nodes"]
         left = ctx.setdefault("fanout_left", most)
         if left <= 0:

@@ -219,13 +219,13 @@ check("for_each space: the walk is the Group's change links out, one hop, read a
       and SP.walks[-1][1]["kind"] == ["change"] and SP.walks[-1][1]["dir"] == ["out"] and SP.walks[-1][1]["depth"] == ["1"], SP.walks[-1])
 SP.walk_fail = True; check("for_each space: a walk that fails runs nothing", wk.for_each_nodes(SP.n[AID], {"kind": "Thing", "space": GRP}) == []); SP.walk_fail = False
 n0 = len(SP.walks)
-MEMBER_OF[:] = []; check("for_each space (review M2): run_as not a member of the Group: nothing runs, and the Group is never walked",
+MEMBER_OF[:] = []; check("for_each space: run_as not a member of the Group: nothing runs, and the Group is never walked",
                          wk.for_each_nodes(SP.n[AID], {"kind": "Thing", "space": GRP}) == [] and len(SP.walks) == n0); MEMBER_OF[:] = [GRP]
 check("for_each space (14 Dec 2026): membership is core_groups() read as run_as, never a walk from run_as's own node (404 live)",
       GROUPS_READ and GROUPS_READ[-1][0] == ME and "core_groups()" in GROUPS_READ[-1][1] and not any(q["node"] == [c] for c, q in SP.walks), SP.walks[-2:])
 for i in range(W.LIMS["for_each_nodes"] + 50): SP.add(u(7000 + i), {"kind": "Thing", "person": PERSON})
 s0 = wk.for_each_nodes(SP.n[AID], {"kind": "Thing", "space": GRP}, 0); s1 = wk.for_each_nodes(SP.n[AID], {"kind": "Thing", "space": GRP}, 1)
-check("for_each space (review M4; 12 Dec 2026: a share, then the rest of the part): every match is visited over the slots, none twice",
+check("for_each space: every match is visited over the slots, none twice",
       len(s0) == W.LIMS["for_each_nodes"] and len(s1) == 51 and not set(s0) & set(s1)
       and set(s0) | set(s1) == {VA} | {u(7000 + i) for i in range(W.LIMS["for_each_nodes"] + 50)}, (len(s0), len(s1)))
 S.reads.walk = st.walk; S.get_node = st.get_node
@@ -436,7 +436,7 @@ check("503: past RETRY_503 the mapping stops as before, naming the 503", r is no
 keep = W.LIMS["busy_retries_piece"]; W.LIMS["busy_retries_piece"] = 1; S.write = flaky(2); r = None
 try: piece(MP)
 except W.Failed as e: r = str(e)
-check("503: at most RETRY_503_PIECE retries in one piece (review L: a piece stays inside its lease)", r is not None and "the core answered 503" in r, r)
+check("503: at most RETRY_503_PIECE retries in one piece", r is not None and "the core answered 503" in r, r)
 W.LIMS["busy_retries_piece"] = keep
 S.write = flaky(1, status=403); r = None
 try: piece(MP)
