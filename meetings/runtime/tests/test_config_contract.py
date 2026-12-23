@@ -212,3 +212,33 @@ def test_file_probe_does_not_fail_a_file_the_runtime_may_not_read(tmp_path):
     finally:
         d.chmod(0o700)
     assert out["ok"] is True and "permission denied" in out["unverified"], out
+
+
+def test_a_setting_of_the_wrong_kind_stops_the_start_and_its_value_is_not_shown():
+    env = {"RUNTIME_API_TOKEN": "t" * 40, "RUNTIME_CALLBACK_SECRET": "s" * 40, "PORT": "a-pasted-key",
+           "RUNTIME_BOT_CPU": "a-pasted-key", "RUNTIME_K8S_BOT_PACKING_WEIGHT": "101"}
+    with pytest.raises(cp.ConfigError) as refused:
+        cp.preflight(env)
+    said = str(refused.value)
+    for fault in ("PORT must be a whole number", "RUNTIME_BOT_CPU must be a number",
+                  "RUNTIME_K8S_BOT_PACKING_WEIGHT must be 100 or less"):
+        assert fault in said
+    assert "a-pasted-key" not in said
+
+
+@pytest.mark.parametrize("key", ["RUNTIME_STOP_GRACE_SEC", "RUNTIME_RECLAIM_CONFIRM_SEC"])
+def test_a_wait_that_always_fell_back_to_its_default_still_does(key):
+    cp.preflight({"RUNTIME_API_TOKEN": "t" * 40, "RUNTIME_CALLBACK_SECRET": "s" * 40, key: "thirty"})
+
+
+@pytest.mark.parametrize("word,broad", [("", False), ("false", False), ("true", True), ("TRUE", True)])
+def test_the_broad_tolerations_switch_takes_only_true_and_false(word, broad):
+    from vexa_runtime.backends.k8s import placement
+    assert placement._allow_broad({placement.ALLOW_BROAD_TOLERATIONS: word}) is broad
+
+
+@pytest.mark.parametrize("word", ["1", "yes", "on"])
+def test_no_other_word_opens_the_system_nodes(word):
+    from vexa_runtime.backends.k8s import placement
+    with pytest.raises(ValueError, match="must be true or false"):
+        placement._allow_broad({placement.ALLOW_BROAD_TOLERATIONS: word})

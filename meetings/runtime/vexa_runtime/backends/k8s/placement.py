@@ -329,9 +329,9 @@ def _node_selector(env: Mapping[str, str], key: str) -> dict[str, str]:
     value = _json(env, key, dict) or {}
     for label, wanted in value.items():
         if not _qualified_name(label):
-            raise ValueError(f"{key}: {label!r} is not a valid label key")
+            raise ValueError(f"{key}: a label key is not valid")
         if not _label_value(wanted):
-            raise ValueError(f"{key}: the value for {label!r} is not a valid label value")
+            raise ValueError(f"{key}: a label value is not valid")
     return dict(value)
 
 
@@ -355,7 +355,7 @@ def _toleration(key: str, i: int, t: object, allow_broad: bool = False) -> dict:
     elif not _qualified_name(taint_key):
         raise ValueError(f"{where}.key is not a valid taint key")
     elif taint_key in _SYSTEM_TAINT_KEYS and not allow_broad:
-        raise ValueError(f"{where}: {taint_key!r} keeps workloads off control-plane and system nodes; "
+        raise ValueError(f"{where}: this taint key keeps workloads off control-plane and system nodes; "
                          f"set {ALLOW_BROAD_TOLERATIONS}=true to allow it")
     value = t.get("value", "")
     if operator == "Exists" and value not in ("", None):
@@ -417,7 +417,7 @@ def _priority_class(env: Mapping[str, str], key: str) -> str:
     if not _dns1123_subdomain(value):
         raise ValueError(f"{key} is not a valid PriorityClass name")
     if value.startswith(_RESERVED_PRIORITY_PREFIX):
-        raise ValueError(f"{key}: {value!r} is one of Kubernetes' own critical classes; "
+        raise ValueError(f"{key}: this is one of Kubernetes' own critical classes; "
                          f"a spawned workload must not preempt those")
     return value
 

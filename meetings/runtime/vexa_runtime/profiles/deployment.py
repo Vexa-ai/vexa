@@ -245,8 +245,8 @@ def _numeric_env(key: str, cast):
         return None
     try:
         return cast(raw)
-    except ValueError as exc:
-        raise ValueError(f"{key} must be numeric, got {raw!r}") from exc
+    except ValueError:
+        raise ValueError(f"{key} must be numeric") from None
 
 
 #: The smallest CPU a Pod can declare: Kubernetes quantities are whole millicores.
@@ -285,7 +285,7 @@ def _profile_resources(profile: str, resource_class: Optional[str] = None) -> Op
     cpu = _numeric_env(cpu_key, float)
     if cpu is not None and 0 < cpu < MIN_CPU:
         # it would be declared as "0m": a Pod that asks for no CPU, not the small one asked for
-        raise ValueError(f"{cpu_key} must be 0 (unset) or at least {MIN_CPU} (1m), got {cpu!r}")
+        raise ValueError(f"{cpu_key} must be 0 (unset) or at least {MIN_CPU} (1m)")
     memory_mb = _numeric_env(mem_key, int)
     limit_key = _class_key(_CPU_LIMIT_ENV[profile], resource_class) if profile in _CPU_LIMIT_ENV else None
     cpu_limit = _numeric_env(limit_key, float) if limit_key else None
@@ -293,11 +293,11 @@ def _profile_resources(profile: str, resource_class: Optional[str] = None) -> Op
         # Fatal at boot, never at spawn: Kubernetes rejects a Pod whose CPU request exceeds its
         # limit, and silently requests the whole limit when no request is declared.
         if not math.isfinite(cpu_limit) or cpu_limit <= 0:
-            raise ValueError(f"{limit_key} must be a positive number of cores, got {cpu_limit!r}")
+            raise ValueError(f"{limit_key} must be a positive number of cores")
         if not cpu or cpu <= 0:
-            raise ValueError(f"{limit_key} needs a positive {cpu_key} request, got {cpu!r}")
+            raise ValueError(f"{limit_key} needs a positive {cpu_key} request")
         if cpu_limit < cpu:
-            raise ValueError(f"{limit_key} ({cpu_limit}) must be at least {cpu_key} ({cpu})")
+            raise ValueError(f"{limit_key} must be at least {cpu_key}")
         return ProfileResources(cpu=cpu, memoryMb=memory_mb, cpuLimit=cpu_limit)
     if cpu is None and memory_mb is None:
         return None

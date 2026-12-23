@@ -17,6 +17,7 @@ import threading
 import time
 from typing import Callable, Optional
 
+from vexa_runtime.service.declared_settings import check as settings
 from vexa_runtime.workload.clock import Clock, SystemClock
 
 logger = logging.getLogger("vexa_runtime.dispatch")
@@ -57,7 +58,7 @@ def _start_ticker(scheduler) -> None:
             logger.info("scheduler recovered %d orphaned job(s)", recovered)
     except Exception as e:  # noqa: BLE001 — never let startup recovery crash the boot
         logger.warning("scheduler orphan recovery failed: %s", e)
-    repeat("schedule", scheduler.tick, every_sec=float(os.getenv("SCHED_TICK_SEC", "5")))
+    repeat("schedule", scheduler.tick, every_sec=settings.number("SCHED_TICK_SEC", 5.0))
 
 
 def repeat(name: str, step: Callable[[], object], *, every_sec: float) -> threading.Thread:
@@ -82,8 +83,8 @@ def _start_reaper(runtime) -> bool:
     ``RUNTIME_STOPPED_RETENTION_SEC`` is how long an exited bot keeps its container; unset or 0 leaves
     exited containers in place, with their logs, and starts no loop. ``RUNTIME_REAP_SEC`` is the time
     between rounds. Returns whether the loop was started."""
-    retention = float(os.getenv("RUNTIME_STOPPED_RETENTION_SEC") or 0)
-    interval = float(os.getenv("RUNTIME_REAP_SEC") or 60)
+    retention = settings.number("RUNTIME_STOPPED_RETENTION_SEC", 0.0)
+    interval = settings.number("RUNTIME_REAP_SEC", 60.0)
     if retention <= 0:
         return False
     from vexa_runtime.profiles.deployment import MEETING_BOT_PROFILES
@@ -220,7 +221,7 @@ def main() -> None:
     uvicorn.run(
         build_production_app(),
         host=os.getenv("HOST", "0.0.0.0"),
-        port=int(os.getenv("PORT", "8090")),
+        port=settings.integer("PORT", 8090),
         log_level=os.getenv("LOG_LEVEL", "info").lower(),
     )
 

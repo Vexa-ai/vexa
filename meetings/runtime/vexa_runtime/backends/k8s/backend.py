@@ -257,7 +257,7 @@ def _scheduling_json(env: dict[str, str], key: str, expected: type) -> Optional[
         raise ValueError(f"{key} is not valid JSON: {exc}") from exc
     if not isinstance(value, expected):
         raise ValueError(
-            f"{key} must be a JSON {expected.__name__}, got {type(value).__name__}: {raw!r}"
+            f"{key} must be a JSON {expected.__name__}, got {type(value).__name__}"
         )
     return value or None                                 # empty [] / {} ⇒ treat as unset
 
@@ -280,14 +280,14 @@ def extra_ca(env: dict[str, str]) -> Optional[dict]:
         raise ValueError(f"{EXTRA_CA_ENV} must name exactly one of configMap or secret")
     name = config_map or secret
     if not _K8S_OBJECT_NAME.match(name):
-        raise ValueError(f"{EXTRA_CA_ENV}: {name!r} is not a Kubernetes object name")
+        raise ValueError(f"{EXTRA_CA_ENV}: the name is not a Kubernetes object name")
     if not _CONFIG_KEY.match(key):
-        raise ValueError(f"{EXTRA_CA_ENV}: {key!r} is not a ConfigMap/Secret key")
+        raise ValueError(f"{EXTRA_CA_ENV}: the key is not a ConfigMap/Secret key")
     if secret and (key in workload_env.REFUSED_SECRET_KEYS
                    or key.startswith(workload_env.REFUSED_SECRET_KEY_PREFIX)):
         # the CA's key is mounted into every spawned Pod, so it is held to RUNTIME_K8S_SECRET_MOUNTS'
         # rule: a model credential or a control-plane secret never reaches a workload (H5/W1)
-        raise ValueError(f"{EXTRA_CA_ENV}: key {key!r} is a model credential or a control-plane secret")
+        raise ValueError(f"{EXTRA_CA_ENV}: the key is a model credential or a control-plane secret")
     return {"configMap": config_map, "secret": secret, "key": key,
             "awsCaBundle": bool(value.get("awsCaBundle", True))}
 

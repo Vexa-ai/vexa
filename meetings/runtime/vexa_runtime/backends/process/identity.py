@@ -630,7 +630,7 @@ def workload_uid_range(env: Optional[Mapping[str, str]] = None) -> tuple[int, in
         if not raw:
             return default
         if not (raw.isascii() and raw.isdigit()):
-            raise ValueError(f"{name} must be a whole number, not {raw!r}")
+            raise ValueError(f"{name} must be a whole number")
         return int(raw)
     base = whole("RUNTIME_WORKLOAD_UID_BASE", WORKLOAD_UID_BASE)
     slots = whole("RUNTIME_WORKLOAD_UID_SLOTS", WORKLOAD_UID_SLOTS)
