@@ -27,7 +27,7 @@ def _repo_root() -> Path:
 
 _ROOT = _repo_root()
 for p in (
-    _ROOT / "meetings" / "identity" / "src",
+    _ROOT / "meetings" / "identity",
     _ROOT / "meetings" / "gateway",
     _ROOT / "meetings" / "shared" / "library",
     _ROOT / "meetings" / "meeting-api" / "src",
