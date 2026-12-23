@@ -105,6 +105,20 @@ export function classifyZoomPreJoin(s: ZoomPreJoinSnapshot | null): ZoomPreJoinS
   return { kind: "pending" };
 }
 
+/**
+ * Zoom's own sign-in page. A bot that joins with a saved Zoom account is sent here only when Zoom no
+ * longer accepts that session. Zoom hosts only: an organisation's portal can have /login in its path.
+ */
+export function isZoomSignInPage(s: ZoomPreJoinSnapshot | null): boolean {
+  if (!s) return false;
+  try {
+    const { hostname, pathname } = new URL(s.url);
+    return (hostname === "zoom.us" || hostname.endsWith(".zoom.us")) && /^\/(signin|login)(\/|$)/i.test(pathname);
+  } catch {
+    return false;
+  }
+}
+
 /** The evidence a typed pre-join failure carries: where the page was and what it said. */
 export function describeZoomPreJoin(s: ZoomPreJoinSnapshot | null): string {
   if (!s) return "page=unreadable (navigation in flight)";
