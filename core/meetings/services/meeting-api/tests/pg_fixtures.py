@@ -75,6 +75,19 @@ requires_pg = pytest.mark.skipif(
 _TABLES = ("transcriptions", "meeting_sessions", "meetings")
 
 
+#: The event-order indexes on `meetings` are expressions over this function; the schema sync creates
+#: it before the tables, so the fixture does too.
+_EVENT_TIME = """
+CREATE OR REPLACE FUNCTION meeting_event_time(data jsonb, start_time timestamp, created_at timestamp)
+RETURNS timestamp LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE AS $fn$
+BEGIN
+    RETURN COALESCE(((data ->> 'scheduled_at')::timestamptz AT TIME ZONE 'UTC'), start_time, created_at);
+EXCEPTION WHEN OTHERS THEN
+    RETURN COALESCE(start_time, created_at);
+END $fn$;
+"""
+
+
 def _async_url(raw: str) -> str:
     """Normalize a Postgres URL to the asyncpg driver ``create_async_engine`` needs.
 
@@ -107,6 +120,7 @@ async def _create_schema(url: str, schema: str) -> None:
     engine = create_async_engine(url, poolclass=_null_pool(), **_search_path(schema))
     try:
         async with engine.begin() as conn:
+            await conn.execute(text(_EVENT_TIME))
             await conn.run_sync(Base.metadata.create_all)
     finally:
         await engine.dispose()
