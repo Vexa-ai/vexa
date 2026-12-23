@@ -15,7 +15,8 @@
 //
 // The range is the commits the pull request adds: reachable from its head, not from its base, and
 // not from the default branch, whose commits already passed the default branch's own gates.
-// On a push it is what the push added; on a version tag, everything since the version tag before it.
+// On a push it is what the push added; on a version tag, everything since the last stable
+// version that shipped, so that a commit refused in a release candidate is still in the range of the next one.
 // There, and only there, a squash commit GitHub wrote for a merged pull request is certified by that
 // pull request's own commits, once GitHub confirms that the pull request was merged as this commit.
 //
@@ -152,12 +153,27 @@ function fitSummary(report) {
   return `${cut.slice(0, cut.lastIndexOf("\n"))}\n\n_The list continues in the job log; the step summary is capped at 1 MiB._\n`;
 }
 
+// A stable version that shipped has its signed witness in the tree. A tag alone proves nothing: it may
+// have been pushed, found red and left behind.
+function lastShipped(head, cwd) {
+  const has = (tag) => {
+    try { git(["cat-file", "-e", `${head}:shared/docs/releases/${tag}/witness.json`], cwd); return true; } catch { return false; }
+  };
+  const shipped = git(["tag", "--list", "v*", "--merged", head], cwd).split("\n").filter((tag) => /^v\d+\.\d+\.\d+$/.test(tag) && has(tag));
+  if (!shipped.length) return null;
+  try {
+    return git(["describe", "--tags", "--abbrev=0", ...shipped.flatMap((tag) => ["--match", tag]), `${head}^`], cwd).trim();
+  } catch {
+    return null; // only the version itself: the range has no start
+  }
+}
+
 function pushRange(event, defaultBranch, cwd) {
   const head = event.after;
   if (event.ref.startsWith("refs/tags/")) {
-    let previous = null;
-    try { previous = git(["describe", "--tags", "--abbrev=0", "--match", "v[0-9]*", `${head}^{commit}^`], cwd).trim(); } catch { /* the first version */ }
-    return { head: `${head}^{commit}`, exclude: previous ? [previous] : [], squashes: true };
+    const commit = git(["rev-parse", "--verify", `${head}^{commit}`], cwd).trim();
+    const previous = lastShipped(commit, cwd);
+    return { head: commit, exclude: previous ? [previous] : [], squashes: true };
   }
   const exclude = [];
   // A new branch has no "before", and a rewritten one names a commit that is gone.

@@ -5,7 +5,7 @@
 // author, a remediation by the wrong person, and a range longer than the DCO App's 250-commit read.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -206,26 +206,60 @@ test("a range that runs past a shallow clone's boundary is an error, not a pass"
   assert.equal(cli("--head", "HEAD", "--exclude", "HEAD~1").status, 0, "a range inside the fetched depth is complete");
 });
 
-test("on a push it reads what the push added, and on a version tag everything since the last one", (t) => {
+/** A pushed ref, read by the script the way Actions hands it over. */
+function push(r, ref, from, to) {
+  const event = join(r.dir, ".git", "event.json");
+  writeFileSync(event, JSON.stringify({ ref, before: from, after: to, repository: { default_branch: "main" } }));
+  return spawnSync(process.execPath, [SCRIPT], { cwd: r.dir, encoding: "utf8", env: { ...process.env, GITHUB_EVENT_NAME: "push", GITHUB_EVENT_PATH: event, GITHUB_STEP_SUMMARY: "" } });
+}
+function pushTag(r, tag) {
+  r.run(["tag", "-a", tag, "-m", tag]);
+  return push(r, `refs/tags/${tag}`, "0".repeat(40), r.run(["rev-parse", tag]));
+}
+function witness(r, version) {
+  const dir = join(r.dir, "shared/docs/releases", version);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "witness.json"), "{}");
+  r.run(["add", "-A"]);
+  return r.commit(ADA, `witness of ${version}`, signoff(ADA));
+}
+
+test("on a push it reads what the push added, and on a version tag everything since the last one that shipped", (t) => {
   const r = repo(t);
   r.commit(ADA, "before the first version, unsigned");
   r.run(["tag", "v1.0.0"]);
   const early = r.commit(ADA, "after v1.0.0, unsigned");
-  const before = r.commit(ADA, "earlier push", signoff(ADA));
+  const before = witness(r, "v1.0.0");
   const after = r.commit(ADA, "this push", signoff(ADA));
-  r.run(["tag", "-a", "v1.0.1", "-m", "v1.0.1"]);
-  const push = (ref, from, to) => {
-    const event = join(r.dir, ".git", "event.json");
-    writeFileSync(event, JSON.stringify({ ref, before: from, after: to, repository: { default_branch: "main" } }));
-    return spawnSync(process.execPath, [SCRIPT], { cwd: r.dir, encoding: "utf8", env: { ...process.env, GITHUB_EVENT_NAME: "push", GITHUB_EVENT_PATH: event, GITHUB_STEP_SUMMARY: "" } });
-  };
-  const branch = push("refs/heads/main", before, after);
+  const branch = push(r, "refs/heads/main", before, after);
   assert.equal(branch.status, 0, branch.stdout + branch.stderr);
   assert.match(branch.stdout, /1 commits checked/);
-  const tag = push("refs/tags/v1.0.1", "0".repeat(40), r.run(["rev-parse", "v1.0.1"]));
+  const tag = pushTag(r, "v1.0.1");
   assert.equal(tag.status, 1);
   assert.match(tag.stdout, new RegExp(`${early.slice(0, 12)}.*FAIL`));
   assert.match(tag.stdout, /3 commits checked/);
+});
+
+test("a commit refused in a release candidate stays refused in the next one, in the stable version and in the one after", (t) => {
+  const r = repo(t);
+  r.commit(ADA, "first", signoff(ADA));
+  r.run(["tag", "v0.9.0"]);
+  witness(r, "v0.9.0");
+  const bad = r.commit(ADA, "unsigned");
+  const refused = (tag) => {
+    const run = pushTag(r, tag);
+    assert.equal(run.status, 1, `${tag}: ${run.stdout}${run.stderr}`);
+    assert.match(run.stdout, new RegExp(`${bad.slice(0, 12)}.*FAIL`), tag);
+  };
+  refused("v1.0.0-rc.1");
+  r.commit(ADA, "signed", signoff(ADA));
+  refused("v1.0.0-rc.2");
+  refused("v1.0.0"); // on the same commit as rc.2
+  r.commit(ADA, "signed too", signoff(ADA));
+  refused("v1.0.1"); // v1.0.0 was tagged and never shipped
+  r.commit(ADA, "remediation", remediation(ADA, bad), signoff(ADA));
+  const fixed = pushTag(r, "v1.0.2");
+  assert.equal(fixed.status, 0, fixed.stdout + fixed.stderr);
 });
 
 test("a squash commit is certified by its pull request's commits, and only when they are signed off", () => {
