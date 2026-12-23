@@ -339,10 +339,10 @@ def create_app(
             await _deferred_delete[0](int(user_id), int(meeting_id))
 
     # A call's meeting ended: its room is marked ended (and removed when nobody is in it), so the
-    # session's next start makes a fresh meeting (calls/spawn.py end_call_room). None without calls.
+    # session's next start makes a fresh meeting (meeting/calls/end.py). None without calls.
     _call_ended = None
     if calls is not None:
-        from vexa_meeting_api.meeting.calls.spawn import end_call_room
+        from vexa_meeting_api.meeting.calls import end_call_room
 
         async def _call_ended(meeting_row):
             await end_call_room(calls, meeting_row)
