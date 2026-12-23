@@ -41,19 +41,19 @@ def configure(
 
 def get_engine():
     if _engine is None:
-        raise RuntimeError("admin_api.app.db not configured — call configure(database_url) first")
+        raise RuntimeError("vexa_identity.db not configured — call configure(database_url) first")
     return _engine
 
 
 def session() -> AsyncSession:
     """A session outside a request (the boot hook): ``async with db.session() as s: …``."""
     if _session_factory is None:
-        raise RuntimeError("admin_api.app.db not configured — call configure(database_url) first")
+        raise RuntimeError("vexa_identity.db not configured — call configure(database_url) first")
     return _session_factory()
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
     if _session_factory is None:
-        raise RuntimeError("admin_api.app.db not configured — call configure(database_url) first")
+        raise RuntimeError("vexa_identity.db not configured — call configure(database_url) first")
     async with _session_factory() as session:
         yield session

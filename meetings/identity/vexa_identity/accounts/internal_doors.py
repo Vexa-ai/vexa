@@ -17,7 +17,7 @@ from vexa_identity.callers.internal_secret import check_internal
 from vexa_identity.db import get_db
 from vexa_identity.membership import principals as principals_mod
 from vexa_identity.people.load import load_user
-from vexa_identity.person.profile import profile as public_profile_mod
+from vexa_identity.person.profile import company_verification
 from vexa_identity.schema.models import APIToken, User
 from vexa_identity.signin import admin_account, admin_claim
 from vexa_identity.validation.answer import identity_of
@@ -156,13 +156,12 @@ async def put_email_verified(user_id: str, payload: EmailVerifiedRequest, reques
     Internal tier: it writes one named person's account."""
     check_internal(request)
     from sqlalchemy.orm import attributes
-    from vexa_identity.person.profile import profile as public_profile_mod
 
     user = await load_user(user_id, db, for_update=True)
     data = user.data if isinstance(user.data, dict) else {}
     try:
-        new_data = public_profile_mod.record_email_verified(data, str(user.email or ""), via=payload.via)
-    except public_profile_mod.Refused as r:
+        new_data = company_verification.record_email_verified(data, str(user.email or ""), via=payload.via)
+    except company_verification.Refused as r:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail=r.detail)
     user.data = new_data
     try:
@@ -171,4 +170,4 @@ async def put_email_verified(user_id: str, payload: EmailVerifiedRequest, reques
         pass
     db.add(user)
     await db.commit()
-    return {"verified": new_data[public_profile_mod.EMAIL_VERIFIED_KEY]["email"]}
+    return {"verified": new_data[company_verification.EMAIL_VERIFIED_KEY]["email"]}

@@ -653,7 +653,7 @@ def test_a_stored_wildcard_is_named_at_boot(monkeypatch, caplog):
     import contextlib
     import logging
 
-    from vexa_identity import __main__ as boot
+    from vexa_identity import boot_checks
     from vexa_identity import db as app_db
 
     for stored, warned in (("*, alice@example.com", True), ("alice@example.com", False)):
@@ -666,7 +666,7 @@ def test_a_stored_wildcard_is_named_at_boot(monkeypatch, caplog):
         monkeypatch.setattr(app_db, "session", _session)
         caplog.clear()
         with caplog.at_level(logging.WARNING, logger="admin_api.boot"):
-            asyncio.run(boot._warn_stored_open_signin())
+            asyncio.run(boot_checks.warn_of_stored_open_signin())
         said = "IGNORED" in caplog.text and "VEXA_SIGNIN_ALLOW" in caplog.text
         assert said is warned, (stored, caplog.text)
 

@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from vexa_identity.deployment_settings import settings as ps
+from vexa_identity.deployment_settings import doors, settings as ps
 from vexa_identity.db import get_db
 from vexa_identity.app import create_app
 
@@ -62,7 +62,7 @@ def test_every_key_is_one_row_of_the_table():
 
 def test_the_door_names_no_key():
     """A key-specific rule belongs in the key's row of the table, never in the door."""
-    for handler in (ps.get_platform_setting, ps.put_platform_setting):
+    for handler in (doors.get_platform_setting, doors.put_platform_setting):
         src = inspect.getsource(handler)
         assert "signin_allow" not in src and "allow_list" not in src
         for key in ps.SETTINGS:
@@ -70,10 +70,10 @@ def test_the_door_names_no_key():
 
 
 def test_both_answers_are_the_declared_model():
-    for route in ps.router.routes:
-        assert route.response_model is ps.PlatformSettingResponse
+    for route in doors.router.routes:
+        assert route.response_model is doors.PlatformSettingResponse
         assert route.response_model_exclude_unset is True
-    assert set(ps.PlatformSettingResponse.model_fields) == {"key", "value", "env", "env_problems"}
+    assert set(doors.PlatformSettingResponse.model_fields) == {"key", "value", "env", "env_problems"}
 
 
 @pytest.mark.parametrize("call", [

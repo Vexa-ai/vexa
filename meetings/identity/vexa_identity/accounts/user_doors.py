@@ -149,7 +149,7 @@ async def delete_user_by_id(user_id: int, db: AsyncSession = Depends(get_db)):
     await db.execute(delete(PersonPhoto).where(PersonPhoto.user_id == user_id))
     await db.delete(user)
     await db.commit()
-    # Their photos' bytes live in the object store (`photo_storage.py`): removed with them.
+    # Their photos' bytes live in the object store (`person/photo/storage.py`): removed with them.
     photos = photo_storage_mod.from_env()
     if photos is not None:
         try:

@@ -27,7 +27,7 @@ FEED_ALLOW_ENV = "VEXA_CALENDAR_FEED_ALLOW"
 
 def feed_allowance(raw: Optional[str] = None):
     """The ``OperatorAllowance`` from ``VEXA_CALENDAR_FEED_ALLOW`` (``raw`` is the test seam);
-    ``ValueError`` on a bad entry, which the boot turns into a refusal (``__main__``)."""
+    ``ValueError`` on a bad entry, which the boot turns into a refusal (``boot_checks``)."""
     value = os.getenv(FEED_ALLOW_ENV, "") if raw is None else raw
     return parse_allowance(value, what=FEED_ALLOW_ENV)
 

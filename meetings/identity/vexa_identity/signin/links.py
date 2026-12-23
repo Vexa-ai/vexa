@@ -1,4 +1,4 @@
-"""signin_links.py — an emailed sign-in link signs in once, across every terminal replica.
+"""An emailed sign-in link signs in once, across every terminal replica.
 
 The terminal mints the link (a signed token carrying an email, an expiry and a random ``jti``) and
 verifies the signature and expiry itself. What it cannot do on its own is remember that a ``jti`` was

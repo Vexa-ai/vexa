@@ -1,13 +1,13 @@
-"""The platform-wide settings — `GET/PUT /internal/settings/{key}` — and the field rulebook.
+"""The platform-wide settings, key by key, and the field rulebook.
 
 The DB layer under per-user prefs: rows of `platform_settings`, written by the terminal's ADMIN-GATED
 settings editor over the internal tier and read by agent-api and meeting-api. This module owns:
 
-  * `SETTINGS`, the table of keys the door serves. Each row says the key's fields, the rulebook that
+  * `SETTINGS`, the table of keys `doors.py` serves. Each row says the key's fields, the rulebook that
     cleans a write, and — for a key the deployment ALSO sets from its environment — the reader of
-    that env half. The door itself names no key: a rule for one key is a row here, not a branch there.
+    that env half. The routes name no key: a rule for one key is a row here, not a branch there.
   * `validate_config_fields` / `apply_config_update`, the one rulebook for config fields whichever
-    tier writes them (the per-user prefs in `main.py` use it too).
+    tier writes them (the per-user prefs use it too).
   * `read_platform_setting`, the stored value of one key.
 """
 from __future__ import annotations
@@ -17,14 +17,11 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel
+from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from vexa_identity import allow_list
 from vexa_identity.schema.models import PlatformSetting
-from vexa_identity.db import get_db
-from vexa_identity.callers.internal_secret import check_internal
 
 # ── model + transcription config (per-user prefs and the platform-wide defaults) ──
 # One vocabulary everywhere: a MODELS config is {mode, model, base_url, api_key}
@@ -195,80 +192,14 @@ SETTINGS: Dict[str, SettingKind] = {
 }
 
 
-class PlatformSettingResponse(BaseModel):
-    """GET and PUT /internal/settings/{key}. `env` and `env_problems` are present only on a GET of a
-    key the deployment also sets from its environment (today `signin`, whose env half is
-    VEXA_SIGNIN_ALLOW): `env` is that half in the setting's own field names, read-only here, and
-    `env_problems` names every env entry that can never match."""
-    key: str
-    value: Dict[str, Any]
-    env: Optional[Dict[str, str]] = None
-    env_problems: Optional[List[str]] = None
-
-
 async def read_platform_setting(key: str, db: AsyncSession) -> dict:
     row = await db.get(PlatformSetting, key)
     return dict(row.value) if row is not None and isinstance(row.value, dict) else {}
 
 
-def _kind(key: str) -> SettingKind:
+def kind_of(key: str) -> SettingKind:
     kind = SETTINGS.get(key)
     if kind is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND,
                             detail=f"Unknown setting key. Known: {sorted(SETTINGS)}")
     return kind
-
-
-router = APIRouter()
-
-
-@router.get("/internal/settings/{key}", include_in_schema=False,
-            response_model=PlatformSettingResponse, response_model_exclude_unset=True)
-async def get_platform_setting(key: str, request: Request, db: AsyncSession = Depends(get_db)):
-    check_internal(request)
-    kind = _kind(key)
-    body: Dict[str, Any] = {"key": key, "value": await read_platform_setting(key, db)}
-    if kind.env_half is not None:
-        body["env"], body["env_problems"] = kind.env_half()
-    return PlatformSettingResponse.model_validate(body)
-
-
-@router.put("/internal/settings/{key}", include_in_schema=False,
-            response_model=PlatformSettingResponse, response_model_exclude_unset=True)
-async def put_platform_setting(key: str, payload: dict, request: Request,
-                               db: AsyncSession = Depends(get_db)):
-    """Partial update, same field rules + clear semantics as the user-tier writers."""
-    check_internal(request)
-    kind = _kind(key)
-    update = {f: payload.get(f) for f in kind.fields if f in payload}
-    # A WRITE THAT RECOGNISED NOTHING IS AN ERROR, not a no-op with a 200 on it.
-    #
-    # This filter silently drops any field not in `fields`. On 2026-09-02 the first-run wizard
-    # sent {"global": "handoff"} to record that the admin had left the wizard for the setup
-    # chat; "global" was not in SETUP_FIELDS, so the write stored NOTHING and answered 200.
-    # The client had no way to know. On the next load the marker was absent, the wizard decided
-    # it was still at step 1, rendered its full-screen overlay INSTEAD of the workbench — so the
-    # chat it had just handed off to could never mount — and the admin was returned to the
-    # beginning. From the outside the button "did nothing"; underneath, every layer reported
-    # success. It broke a live first-run setup.
-    #
-    # The lesson generalises past the missing tuple entry: an API that accepts a write, changes
-    # nothing, and says 200 is indistinguishable from one that worked, and no amount of care at
-    # the caller can detect it. So refuse. A partially-recognised write still succeeds (a client
-    # sending a known field plus noise is not the failure this catches); only a write where
-    # NOTHING was understood is refused, and the message names the keys and the vocabulary.
-    if payload and not update:
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST,
-            detail=(f"none of {sorted(payload)} is a field of '{key}'. "
-                    f"Known fields: {list(kind.fields)}"))
-    cleaned = kind.clean(update)
-    row = await db.get(PlatformSetting, key)
-    merged = apply_config_update(dict(row.value) if row is not None else {}, cleaned)
-    if row is None:
-        row = PlatformSetting(key=key, value=merged)
-    else:
-        row.value = merged
-    db.add(row)
-    await db.commit()
-    return PlatformSettingResponse.model_validate({"key": key, "value": merged})

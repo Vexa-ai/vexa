@@ -6,6 +6,7 @@ The running service. Three kinds of caller reach it: the operator with `X-Admin-
 | File | Why it exists |
 |---|---|
 | `app.py` | every route of the service, in the order they are matched, and the rules not yet in a folder of their own: users and keys, webhooks, calendars, models, transcription |
+| `boot_checks.py` | what is checked before the service serves: a malformed setting refuses the boot, a warning is logged |
 | `__main__.py` | the start-up sequence: check the settings, open the database, bring the tables up to date, issue the administrator's claim code |
 | `config.v1.json` | the declaration of every setting this service reads |
 | `declared_settings.py` | the check of those settings before the start and their reader, taken from the shared library |

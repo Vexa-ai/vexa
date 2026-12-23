@@ -60,7 +60,7 @@ def test_deprecated_flows_url_env_in_use_is_none_when_unset(monkeypatch):
 
 
 def test_deprecated_flows_url_env_in_use_names_the_legacy_var(monkeypatch):
-    """This is what `__main__.build_production_app` logs a WARNING with at boot — the check must
+    """This is what `boot_checks.warn_of_settings` logs a WARNING with at boot — the check must
     name the exact variable a deploy still has set, not just say "something is deprecated"."""
     _clear(monkeypatch)
     monkeypatch.setenv("FLOWS_API_URL", "http://flows-api:8200")

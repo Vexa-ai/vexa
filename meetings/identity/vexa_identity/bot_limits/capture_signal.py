@@ -31,7 +31,7 @@ def resolve_capture_signal(user_data: dict, platform_diagnostics: dict,
 def capture_signal_default(raw: Optional[str] = None) -> bool:
     """``VEXA_CAPTURE_SIGNAL_DEFAULT`` as a boolean: unset or empty is ``True`` (compose and Lite,
     unchanged); a recognized value is honoured; anything else raises ``ValueError``, which the boot
-    turns into a refusal (``__main__``). ``raw`` is the test seam."""
+    turns into a refusal (``boot_checks``). ``raw`` is the test seam."""
     value = os.getenv(CAPTURE_SIGNAL_DEFAULT_ENV) if raw is None else raw
     if value is None or not value.strip():
         return True

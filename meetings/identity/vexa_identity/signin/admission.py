@@ -50,7 +50,7 @@ def open_to_everyone() -> bool:
 def boot_problems() -> List[str]:
     """Every malformed entry in the two sign-in lists the deployment sets, each naming its key.
 
-    The boot refuses on any of them (`__main__.build_production_app`, "validate at boot, fail
+    The boot refuses on any of them (`boot_checks.refuse_malformed_settings`, "validate at boot, fail
     fast"). A malformed entry never matches anything, so left alone it fails silently and in the
     worst direction: a typo in `VEXA_ADMIN_EMAILS` leaves the instance without the admin it names
     while still closing the claim, and a typo in `VEXA_SIGNIN_ALLOW` turns away the people it was

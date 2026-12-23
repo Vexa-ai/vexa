@@ -19,7 +19,7 @@ would fail its own gate, and the only way to satisfy the gate would be to stop t
 anything. Spelled bare `FLOWS_API_URL` until the rename — the only one of the three flows publishers not
 carrying the `VEXA_` prefix this repo uses for its own keys, while meeting-api and agent-api already
 did. `_flows_base()` below still reads the old name for one release, with a boot warning naming the
-new one (`__main__.build_production_app`).
+new one (`boot_checks.warn_of_settings`).
 
 WHAT MAY NEVER HAPPEN is the reverse of a dropped publish: onboarding completing without the fact
 being recorded. That is a person who is signed in and has no seat, and nobody finds out until an
@@ -66,7 +66,7 @@ TIMEOUT_S = 2.0
 #: The canonical name (config.v1.json) — matches meeting-api's and agent-api's own
 #: config.v1.json spelling of the same publish-edge key.
 FLOWS_API_URL_ENV = "VEXA_FLOWS_API_URL"
-#: Honoured for one release, with a boot warning (`__main__.build_production_app`). This is the
+#: Honoured for one release, with a boot warning (`boot_checks.warn_of_settings`). This is the
 #: name every deployment set before the rename, when admin-api was the one flows publisher spelling the
 #: key bare while meeting-api and agent-api already carried the `VEXA_` prefix.
 FLOWS_API_URL_ENV_DEPRECATED = ("FLOWS_API_URL",)
@@ -87,7 +87,7 @@ def deprecated_flows_url_env_in_use(env: Optional[dict] = None) -> Optional[str]
     """The deprecated env var name this process would fall back to, or None.
 
     A pure check — this module never logs itself (`_flows_base` is called on every onboarding, and
-    a warning per request would be noise); `__main__.build_production_app` calls this once at boot
+    a warning per request would be noise); `boot_checks.warn_of_settings` calls this once at boot
     and logs it there, the same split the settings check already uses."""
     env = os.environ if env is None else env
     if (env.get(FLOWS_API_URL_ENV) or "").strip():

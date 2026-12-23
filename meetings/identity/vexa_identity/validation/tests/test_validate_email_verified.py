@@ -13,7 +13,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from vexa_identity.person.profile import profile as pp
+from vexa_identity.person.profile import company_verification as proof
 from vexa_identity.validation import answer
 from vexa_identity.validation import doors as validate_mod
 from vexa_identity.db import get_db
@@ -83,8 +83,8 @@ def _user(data):
     return User(id=42, email=ADDR, max_concurrent_bots=2, data=data)
 
 
-PROVEN = pp.record_email_verified({}, ADDR, via="oidc:google", now=1.0)
-PROVEN_OTHER = pp.record_email_verified({}, "old@example.com", via="magic_link", now=1.0)
+PROVEN = proof.record_email_verified({}, ADDR, via="oidc:google", now=1.0)
+PROVEN_OTHER = proof.record_email_verified({}, "old@example.com", via="magic_link", now=1.0)
 
 
 @pytest.mark.parametrize("data,expected", [

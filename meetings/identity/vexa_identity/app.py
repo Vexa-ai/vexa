@@ -12,7 +12,7 @@ from vexa_identity.accounts import internal_doors, key_doors, sessions, user_doo
 from vexa_identity.accounts.keys import mint_key
 from vexa_identity.bot_limits import doors as bot_doors
 from vexa_identity.callers.person_key import get_current_person, get_current_person_for_update
-from vexa_identity.deployment_settings import settings as deployment_settings
+from vexa_identity.deployment_settings import doors as deployment_settings
 from vexa_identity.membership import doors as membership_doors, orgs, principals, workspace_registry
 from vexa_identity.people.load import load_user
 from vexa_identity.person import (calendar_doors, model_doors, settings_doors, transcription_doors,

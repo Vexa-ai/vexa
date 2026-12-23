@@ -39,13 +39,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from vexa_identity.schema.models import APIToken, User
 from vexa_identity.schema.data_steps import LOGIN_LIFETIME_SECONDS
+from vexa_identity.people.credential_class import KIND_SESSION, credential_class_of
 from vexa_identity.people.key_hash import token_hash
 from vexa_identity.token_scope import generate_prefixed_token
 from vexa_identity.db import get_db
 from vexa_identity.callers.internal_secret import check_internal
 
-KIND_KEY = "key"
-KIND_SESSION = "session"
 #: What a session may do at the edge — the same reach the terminal's login key always had.
 SESSION_SCOPES = ("bot", "tx", "browser")
 #: The prefix a session token carries (`vxa_browser_…`): the existing `vxa_<scope>_` shape, so
@@ -79,11 +78,6 @@ def check_session_secret(request: Request) -> None:
     provided = request.headers.get(SESSION_SECRET_HEADER, "")
     if not hmac.compare_digest(provided.encode(), secret.encode()):
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Invalid terminal session secret")
-
-
-def credential_class_of(api_token: APIToken) -> str:
-    """`session` for a row the session door minted; `key` for every other API key (legacy too)."""
-    return KIND_SESSION if getattr(api_token, "kind", None) == KIND_SESSION else KIND_KEY
 
 
 #: The names a client gives the credential its sign-in puts in a cookie. No person makes one of these.

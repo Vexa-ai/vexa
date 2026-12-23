@@ -1,4 +1,4 @@
-"""The PUBLIC PROFILE doors (``public_profile.py``). Every door answers 403 ``feature_disabled``
+"""The PUBLIC PROFILE doors (``profile.py``, ``company_verification.py``). Every door answers 403 ``feature_disabled``
 unless ``public_profiles`` is switched on BY NAME (``VEXA_FEATURES``; ``all`` does not).
 
     The person, with their own credential:
@@ -17,10 +17,6 @@ unless ``public_profiles`` is switched on BY NAME (``VEXA_FEATURES``; ``all`` do
 """
 from __future__ import annotations
 
-import os
-import secrets
-import socket
-import struct
 from typing import Callable, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -30,7 +26,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from vexa_identity.schema.models import User
-from vexa_identity.person.profile import profile as pp
+from vexa_identity.person.profile import company_verification, profile as pp
 from vexa_identity.db import get_db
 from vexa_identity.declared_settings import settings
 from vexa_identity.callers.internal_secret import check_internal
@@ -78,78 +74,6 @@ async def user_by_handle(db: AsyncSession, handle: str, *, for_update: bool = Fa
     if for_update:
         q = q.with_for_update()
     return (await db.execute(q)).scalars().first()
-
-
-def txt_records(domain: str, timeout: float = 3.0) -> list:
-    """The domain's TXT strings, from the system resolver over UDP (stdlib; no extra dependency)."""
-    server = os.environ.get("VEXA_DNS_RESOLVER", "")
-    if not server:
-        try:
-            for line in open("/etc/resolv.conf", encoding="utf-8"):
-                if line.startswith("nameserver"):
-                    server = line.split()[1]
-                    break
-        except OSError:
-            return []
-    if not server:
-        return []
-    qid = secrets.randbelow(0x10000)
-    qname = b"".join(bytes([len(p)]) + p.encode("idna") for p in domain.split(".")) + b"\0"
-    packet = struct.pack(">HHHHHH", qid, 0x0100, 1, 0, 0, 0) + qname + struct.pack(">HH", 16, 1)
-    try:
-        with socket.socket(socket.AF_INET6 if ":" in server else socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.settimeout(timeout)
-            s.sendto(packet, (server, 53))
-            resp = s.recv(4096)
-    except OSError:
-        return []
-    return parse_txt(resp, qid, domain)
-
-
-def parse_txt(resp: bytes, qid: int, domain: str) -> list:
-    """The TXT strings of one DNS answer — only a complete, successful answer to exactly this
-    question with this id; anything else (another id, an error code, truncated, malformed) is []."""
-    try:
-        if len(resp) < 12:
-            return []
-        rid, flags, qd, an = struct.unpack(">HHHH", resp[:8])
-        if rid != qid or not flags & 0x8000 or flags & 0x0200 or flags & 0x000F or qd != 1:
-            return []
-        i = 12
-
-        def name_at(i: int) -> "tuple[str, int]":
-            labels = []
-            while True:
-                n = resp[i]
-                if n == 0:
-                    return ".".join(labels), i + 1
-                if n & 0xC0 == 0xC0:
-                    return ".".join(labels), i + 2
-                labels.append(resp[i + 1:i + 1 + n].decode("ascii", "strict").lower())
-                i += n + 1
-        qname, i = name_at(i)
-        qtype, _qclass = struct.unpack(">HH", resp[i:i + 4])
-        i += 4
-        if qname != domain.lower().rstrip(".") or qtype != 16:
-            return []
-        out = []
-        for _ in range(an):
-            _n, i = name_at(i)
-            rtype, _cls, _ttl, rdlen = struct.unpack(">HHIH", resp[i:i + 10])
-            i += 10
-            if i + rdlen > len(resp):
-                return []
-            if rtype == 16:
-                j, parts = i, []
-                while j < i + rdlen:
-                    n = resp[j]
-                    parts.append(resp[j + 1:j + 1 + n].decode("utf-8", "replace"))
-                    j += n + 1
-                out.append("".join(parts))
-            i += rdlen
-        return out
-    except (IndexError, struct.error, UnicodeDecodeError):
-        return []
 
 
 def build_router(get_person: Callable, get_person_for_update: Callable) -> APIRouter:
@@ -208,11 +132,11 @@ def build_router(get_person: Callable, get_person_for_update: Callable) -> APIRo
                            db: AsyncSession = Depends(get_db)):
         """Start verifying a company domain: add the TXT record this answers, then check."""
         try:
-            data = pp.start_verification(_data(user), body.domain)
+            data = company_verification.start_verification(_data(user), body.domain)
         except pp.Refused as r:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail=r.detail)
         await _save(user, data, db)
-        v = data[pp.VERIFY_KEY]
+        v = data[company_verification.VERIFY_KEY]
         return {"domain": v["domain"], "txt": v["txt"],
                 "how": f"Add a TXT record on {v['domain']} with the value {v['txt']}, then check. "
                        "An email of yours on that domain, once verified, also proves it."}
@@ -220,14 +144,15 @@ def build_router(get_person: Callable, get_person_for_update: Callable) -> APIRo
     @router.post("/user/company-verification/check")
     async def verify_check(user: User = Depends(get_person_for_update), db: AsyncSession = Depends(get_db)):
         data = _data(user)
-        v = data.get(pp.VERIFY_KEY) or {}
+        v = data.get(company_verification.VERIFY_KEY) or {}
         if not v.get("domain"):
             raise HTTPException(status.HTTP_409_CONFLICT, detail="start a verification first")
-        data = pp.check_verification(data, txt_records=txt_records(v["domain"]),
-                                     email=str(getattr(user, "email", "") or ""),
-                                     email_verified=pp.email_is_verified(data, str(getattr(user, "email", "") or "")))
+        email = str(getattr(user, "email", "") or "")
+        data = company_verification.check_verification(
+            data, txt_records=company_verification.txt_records(v["domain"]), email=email,
+            email_verified=company_verification.email_is_verified(data, email))
         await _save(user, data, db)
-        return data[pp.VERIFY_KEY]
+        return data[company_verification.VERIFY_KEY]
 
     @router.get("/user/directory/profiles")
     async def directory_search(request: Request, q: str = "", user: User = Depends(get_person),

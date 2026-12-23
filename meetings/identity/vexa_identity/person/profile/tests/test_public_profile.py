@@ -13,6 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from vexa_identity import db as app_db
+from vexa_identity.person.profile import company_verification as proof
 from vexa_identity.person.profile import profile as pp
 from vexa_identity.person.profile import doors as profile_doors
 from vexa_identity.app import create_app
@@ -114,20 +115,20 @@ def test_the_rate_limit_stops_a_scraper():
 
 # ── verified companies: data and a flow, no payment ───────────────────────────────────────────
 def test_domain_verification_by_dns_txt_or_an_admin_email_on_the_domain():
-    data = pp.start_verification({}, "Example.ORG")
-    v = data[pp.VERIFY_KEY]
+    data = proof.start_verification({}, "Example.ORG")
+    v = data[proof.VERIFY_KEY]
     assert v["domain"] == "example.org" and v["txt"].startswith("vexa-verify=")
-    assert pp.check_verification(data, txt_records=["other"], email="")[pp.VERIFY_KEY].get("verified_at") is None
-    ok = pp.check_verification(data, txt_records=[v["txt"]], email="", now=5.0)
-    assert ok[pp.VERIFY_KEY]["verified_at"] == 5.0 and ok[pp.VERIFY_KEY]["method"] == "dns_txt"
-    by_mail = pp.check_verification(data, txt_records=[], email="admin@example.org", email_verified=True, now=6.0)
-    assert by_mail[pp.VERIFY_KEY]["method"] == "admin_email"
-    assert pp.check_verification(data, txt_records=[], email="admin@example.org", email_verified=False)[pp.VERIFY_KEY].get("verified_at") is None
+    assert proof.check_verification(data, txt_records=["other"], email="")[proof.VERIFY_KEY].get("verified_at") is None
+    ok = proof.check_verification(data, txt_records=[v["txt"]], email="", now=5.0)
+    assert ok[proof.VERIFY_KEY]["verified_at"] == 5.0 and ok[proof.VERIFY_KEY]["method"] == "dns_txt"
+    by_mail = proof.check_verification(data, txt_records=[], email="admin@example.org", email_verified=True, now=6.0)
+    assert by_mail[proof.VERIFY_KEY]["method"] == "admin_email"
+    assert proof.check_verification(data, txt_records=[], email="admin@example.org", email_verified=False)[proof.VERIFY_KEY].get("verified_at") is None
     with pytest.raises(pp.Refused):
-        pp.start_verification({}, "not a domain")
+        proof.start_verification({}, "not a domain")
     # the verified domain shows on the public profile only beside a public company field
-    pub = pp.record_email_verified(_published(), "a@example.org", via="magic_link", now=7.0)
-    pub = pp.check_verification(pp.start_verification(pub, "example.org"), txt_records=[], email="a@example.org", email_verified=True, now=7.0)
+    pub = proof.record_email_verified(_published(), "a@example.org", via="magic_link", now=7.0)
+    pub = proof.check_verification(proof.start_verification(pub, "example.org"), txt_records=[], email="a@example.org", email_verified=True, now=7.0)
     assert pp.public_view(pub, email="a@example.org", now=8.0)["company_verified"] == "example.org"
 
 
@@ -250,12 +251,12 @@ def test_every_door_refuses_with_the_feature_off(doors, monkeypatch):
 
 # ── verified emails: recorded at sign-in, so an admin email on the domain verifies it ─────────
 def test_an_email_is_verified_only_as_recorded_at_sign_in_and_only_while_it_is_the_accounts():
-    assert pp.email_is_verified({}, "a@example.org") is False
-    data = pp.record_email_verified({}, "A@Example.org", via="magic_link", now=1.0)
-    assert pp.email_is_verified(data, "a@example.org") is True
-    assert pp.email_is_verified(data, "other@example.org") is False      # the address changed: lapses
+    assert proof.email_is_verified({}, "a@example.org") is False
+    data = proof.record_email_verified({}, "A@Example.org", via="magic_link", now=1.0)
+    assert proof.email_is_verified(data, "a@example.org") is True
+    assert proof.email_is_verified(data, "other@example.org") is False      # the address changed: lapses
     with pytest.raises(pp.Refused):
-        pp.record_email_verified({}, "a@example.org", via="password")    # only proof-of-inbox ways
+        proof.record_email_verified({}, "a@example.org", via="password")    # only proof-of-inbox ways
 
 
 def test_the_internal_email_verified_door_records_it_and_takes_the_secret(monkeypatch):
@@ -287,33 +288,33 @@ def test_the_internal_email_verified_door_records_it_and_takes_the_secret(monkey
         assert r.status_code == 200 and r.json() == {"verified": "dana@example.org"}
         assert c.put("/internal/users/9/email-verified", json={"via": "nope"},
                      headers={"X-Internal-Secret": "s3cret"}).status_code == 422
-    assert pp.email_is_verified(u.data, "dana@example.org")
+    assert proof.email_is_verified(u.data, "dana@example.org")
     # and so a domain is verified through that email, with no TXT record
-    data = pp.start_verification(u.data, "example.org")
-    ok = pp.check_verification(data, txt_records=[], email=u.email,
-                               email_verified=pp.email_is_verified(data, u.email), now=3.0)
-    assert ok[pp.VERIFY_KEY]["method"] == "admin_email"
+    data = proof.start_verification(u.data, "example.org")
+    ok = proof.check_verification(data, txt_records=[], email=u.email,
+                               email_verified=proof.email_is_verified(data, u.email), now=3.0)
+    assert ok[proof.VERIFY_KEY]["method"] == "admin_email"
 
 
 # ── company verification is bound and lapses (review 2026-10-16) ──────────────────────────────
 def _verified_by_email(email="a@acme-corp.example", company="Acme", now=10.0):
     data = pp.apply({}, {"name": {"value": "Ann", "public": True}, "company": {"value": company, "public": True}},
                     publish=True)
-    data = pp.record_email_verified(data, email, via="magic_link", now=now)
-    data = pp.start_verification(data, email.rsplit("@", 1)[1])
-    return pp.check_verification(data, txt_records=[], email=email, email_verified=True, now=now)
+    data = proof.record_email_verified(data, email, via="magic_link", now=now)
+    data = proof.start_verification(data, email.rsplit("@", 1)[1])
+    return proof.check_verification(data, txt_records=[], email=email, email_verified=True, now=now)
 
 
 def test_a_free_mail_domain_is_never_verified_through_an_address_on_it():
     for d in ("gmail.com", "outlook.com", "hotmail.com", "yahoo.com", "icloud.com", "proton.me", "gmx.de"):
-        data = pp.record_email_verified({}, f"someone@{d}", via="magic_link", now=1.0)
-        data = {**data, pp.VERIFY_KEY: {"domain": d, "txt": "vexa-verify=x"}}       # as if started before the list
-        out = pp.check_verification(data, txt_records=[], email=f"someone@{d}", email_verified=True, now=1.0)
-        assert out[pp.VERIFY_KEY].get("verified_at") is None, d
+        data = proof.record_email_verified({}, f"someone@{d}", via="magic_link", now=1.0)
+        data = {**data, proof.VERIFY_KEY: {"domain": d, "txt": "vexa-verify=x"}}       # as if started before the list
+        out = proof.check_verification(data, txt_records=[], email=f"someone@{d}", email_verified=True, now=1.0)
+        assert out[proof.VERIFY_KEY].get("verified_at") is None, d
     # by a TXT record nobody can add to gmail.com either: the domain itself is refused
     import pytest as _p
     with _p.raises(pp.Refused):
-        pp.start_verification({}, "gmail.com")
+        proof.start_verification({}, "gmail.com")
 
 
 def test_the_badge_is_bound_to_the_company_text_it_was_verified_with():
@@ -332,13 +333,13 @@ def test_an_email_verification_lapses_when_the_address_changes():
 def test_a_txt_verification_lapses_unless_rechecked():
     data = pp.apply({}, {"name": {"value": "Ann", "public": True}, "company": {"value": "Acme", "public": True}},
                     publish=True)
-    data = pp.start_verification(data, "acme-corp.example")
-    data = pp.check_verification(data, txt_records=[data[pp.VERIFY_KEY]["txt"]], now=100.0)
+    data = proof.start_verification(data, "acme-corp.example")
+    data = proof.check_verification(data, txt_records=[data[proof.VERIFY_KEY]["txt"]], now=100.0)
     assert pp.public_view(data, now=100.0 + 3600)["company_verified"] == "acme-corp.example"
-    assert pp.public_view(data, now=100.0 + pp.VERIFY_TTL_S + 1)["company_verified"] is None
+    assert pp.public_view(data, now=100.0 + proof.VERIFY_TTL_S + 1)["company_verified"] is None
     # a recheck without the record clears it at once
-    gone = pp.check_verification(data, txt_records=[], now=200.0)
-    assert gone[pp.VERIFY_KEY].get("verified_at") is None
+    gone = proof.check_verification(data, txt_records=[], now=200.0)
+    assert gone[proof.VERIFY_KEY].get("verified_at") is None
 
 
 # ── the DNS answer is parsed defensively ──────────────────────────────────────────────────────
@@ -350,19 +351,19 @@ def test_a_dns_answer_that_is_truncated_an_error_or_for_another_question_is_igno
         question = qname + _s.pack(">HH", 16, 1)
         rr = b"\xc0\x0c" + _s.pack(">HHIH", 16, 1, 60, len(txt) + 1) + bytes([len(txt)]) + txt
         return head + question + rr
-    ok = profile_doors.parse_txt(answer(7, 0x8180), 7, "acme-corp.example")
+    ok = proof.parse_txt(answer(7, 0x8180), 7, "acme-corp.example")
     assert ok == ["vexa-verify=x"]
-    assert profile_doors.parse_txt(answer(8, 0x8180), 7, "acme-corp.example") == []            # another id
-    assert profile_doors.parse_txt(answer(7, 0x8183), 7, "acme-corp.example") == []            # NXDOMAIN
-    assert profile_doors.parse_txt(answer(7, 0x8380), 7, "acme-corp.example") == []            # truncated
+    assert proof.parse_txt(answer(8, 0x8180), 7, "acme-corp.example") == []            # another id
+    assert proof.parse_txt(answer(7, 0x8183), 7, "acme-corp.example") == []            # NXDOMAIN
+    assert proof.parse_txt(answer(7, 0x8380), 7, "acme-corp.example") == []            # truncated
     other = b"".join(bytes([len(p)]) + p.encode() for p in "evil.example".split(".")) + b"\0"
-    assert profile_doors.parse_txt(answer(7, 0x8180, qname=other), 7, "acme-corp.example") == []
-    assert profile_doors.parse_txt(b"\x00\x07garbage", 7, "acme-corp.example") == []            # never raises
+    assert proof.parse_txt(answer(7, 0x8180, qname=other), 7, "acme-corp.example") == []
+    assert proof.parse_txt(b"\x00\x07garbage", 7, "acme-corp.example") == []            # never raises
 
 
 def test_the_query_id_is_unpredictable():
     import inspect
-    src = inspect.getsource(profile_doors.txt_records)
+    src = inspect.getsource(proof.txt_records)
     assert "secrets." in src and "random." not in src
 
 

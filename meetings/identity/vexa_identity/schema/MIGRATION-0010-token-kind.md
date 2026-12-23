@@ -15,7 +15,7 @@ Every existing row reads `key`; nothing anybody sees changes until the terminal 
 
 - A signed-in browser and an API key used to be the same row (`bot,tx,browser`, named
   `terminal-login`), so `browser` proved nothing about who was at the keyboard.
-- `POST /internal/sessions` (`app/sessions.py`) is the one door that writes `kind = 'session'`.
+- `POST /internal/sessions` (`accounts/sessions.py`) is the one door that writes `kind = 'session'`.
   - It needs the internal tier with no dev-mode escape, AND `X-Terminal-Session-Secret` equal to
     `VEXA_TERMINAL_SESSION_SECRET` (constant-time). Unset → 503; wrong or missing → 403.
   - Body `{user_id, name?, expires_in?}`. It answers `{token, id, user_id, scopes, credential_class: "session"}`.

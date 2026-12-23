@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Literal, Optional, Union
 from pydantic import BaseModel, ConfigDict
 
 from vexa_identity.bot_limits.limits import bot_cap
-from vexa_identity.person.profile import profile
+from vexa_identity.person.profile.company_verification import email_is_verified
 from vexa_identity.schema.models import User
 from vexa_identity.signin import admin_account
 
@@ -95,7 +95,7 @@ class ValidatedIdentity(BaseModel):
     # `/internal/users/{id}/api-keys/{key_id}` whether the key is still live.
     key_id: Optional[int] = None
     # THE ADDRESS WAS PROVEN: `email` is the address a sign-in proved the person holds — an
-    # emailed link they redeemed, or a provider that vouched for it (`profile.email_is_verified`,
+    # emailed link they redeemed, or a provider that vouched for it (`email_is_verified`,
     # kept with the address it proves). Always stated, positive evidence: an account made with an
     # API call, or one whose address changed since, is `false`. Anything keyed by the address alone
     # (a CRM Person claim) asks for `true`; a resolver that finds it missing reads `false`.
@@ -114,7 +114,7 @@ def identity_of(user: User, *, scopes: List[str], is_admin: bool) -> Dict[str, A
         "email": user.email,
         "is_admin": is_admin,
         "admin_account": is_account,
-        "email_verified": profile.email_is_verified(data_blob, str(user.email or "")),
+        "email_verified": email_is_verified(data_blob, str(user.email or "")),
     }
     if data_blob.get("webhook_url"):
         resp["webhook_url"] = data_blob["webhook_url"]

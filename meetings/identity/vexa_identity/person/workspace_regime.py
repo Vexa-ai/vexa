@@ -1,7 +1,7 @@
 """WHERE A PERSON'S OWN WORKSPACE LIVES — `cloud` (server-side, the default) or `local` (a directory
 on their own machine that their agent manages with its native file tools).
 
-A fact about the PERSON, so identity keeps it beside their settings (`person_settings.py`). The
+A fact about the PERSON, so identity keeps it beside their settings (`settings.py`). The
 internal test rig kept it in a rig-local store, which meant no other surface could read it and it
 was lost with the rig (Vexa-ai/vexa#1783).
 

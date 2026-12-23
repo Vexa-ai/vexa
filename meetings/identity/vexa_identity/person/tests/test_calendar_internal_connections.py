@@ -1,6 +1,6 @@
 """The internal calendar-configs projection — what meeting-api's sweep is told about a user.
 
-Pure over ``admin_api.app.calendars`` (no database, no docker): the flattening decides which
+Pure over ``vexa_identity.person.calendars`` (no database, no docker): the flattening decides which
 connection syncs, which one retires rows, and which single connection may claim the meetings the
 pre-plural singular feed imported. Each of those is load-bearing for the sweep on the other side
 of the hop, so they are pinned here rather than only through the HTTP edge.

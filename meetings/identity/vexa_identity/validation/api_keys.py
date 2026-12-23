@@ -19,8 +19,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
 from vexa_identity import logs as obs
-from vexa_identity.accounts.sessions import credential_class_of
 from vexa_identity.membership import principals
+from vexa_identity.people.credential_class import credential_class_of
 from vexa_identity.people.key_hash import token_hash
 from vexa_identity.schema.models import APIToken, User
 from vexa_identity.signin import admin_account, admin_claim, connect

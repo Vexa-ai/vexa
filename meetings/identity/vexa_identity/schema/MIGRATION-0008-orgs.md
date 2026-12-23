@@ -18,7 +18,7 @@ runs as) only while it is NULL, so an operator's later choice is never overwritt
 ## How it works
 
 - An account's home org is `users.org_id`. It is a member there **without** an `org_members` row;
-  its role is derived (`admin` for the instance admin, else `member`; `app/orgs.py`). So the
+  its role is derived (`admin` for the instance admin, else `member`; `membership/orgs.py`). So the
   migration writes **no row per user**. A row in `org_members` is a role override, or (later) a
   membership in a second org.
 - `GET /internal/users/{id}/org` and `GET /internal/orgs/{id}` (internal tier, read-only) answer an

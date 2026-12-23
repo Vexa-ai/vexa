@@ -71,7 +71,7 @@ class OrgMember(Base):
     """An EXPLICIT membership of an account in an org, with its role (MIGRATION-0008).
 
     An account's home org is ``users.org_id``, and it is a member there without a row here: the
-    role is then derived (``admin`` for the instance admin, else ``member``; `app/orgs.py`). So the
+    role is then derived (``admin`` for the instance admin, else ``member``; `membership/orgs.py`). So the
     migration writes no row per user. A row here is a role override in the home org, or (later) a
     membership in a second org."""
     __tablename__ = "org_members"
@@ -123,7 +123,7 @@ class User(Base):
         # UNIQUE upgrade is an operator step AFTER reconciling the duplicates — the SQL to find
         # them, and the CONCURRENTLY build, are in schema/MIGRATION-0007-users-email-lower.md.
         Index("ix_users_email_lower", text("lower(email)")),
-        # The public profile's opaque handle (app/public_profile.py): directory reads and crm-api's live
+        # The public profile's opaque handle (person/profile/profile.py): directory reads and crm-api's live
         # reads find a profile by it. NON-UNIQUE: a handle is random (16+ bytes), and a unique build
         # that ever met a collision would fail the boot (`_sync_indexes`, #1186). Being non-unique, it
         # is built CONCURRENTLY after the convergence commits, never under its lock on `users`.
@@ -169,7 +169,7 @@ class Workspace(Base):
     """A workspace as a governed object: who owns it, whether it is open, what it is connected to.
 
     Identity (admin-api) is the ONE writer; agent-api reaches it over the internal tier
-    (``app/workspace_registry.py``). Git keeps a workspace's content only. ``id`` is the key every
+    (``membership/workspace_registry.py``). Git keeps a workspace's content only. ``id`` is the key every
     membership and invite names (``workspace:<id>``) — today agent-api's workspace slug, which is
     also stored in ``slug``. ``connections`` is the list of open workspaces this one's room agent reads
     (``[{"workspace", "added_by", "added"}]``), kept on the row rather than in a fifth table."""
@@ -236,8 +236,8 @@ class PlatformSetting(Base):
 class PersonPhoto(Base):
     """A person's photo, one row per source (Vexa-ai/vexa#1783): ``upload`` (the person's
     own), ``provider`` (their sign-in provider's picture) or ``gravatar``. The first present in that
-    order is shown (`app/person_photos.py`). Identity is the one writer. The BYTES are not here: they
-    live in the install's object store under ``person-photos/<user id>/`` (`app/photo_storage.py`),
+    order is shown (`person/photo/photos.py`). Identity is the one writer. The BYTES are not here: they
+    live in the install's object store under ``person-photos/<user id>/`` (`person/photo/storage.py`),
     re-encoded so no metadata survives; the row keeps the key, the SHA-256 and the type. A
     ``gravatar`` row with no key is a remembered miss. Kept out of ``users.data`` and out of the
     database's bytes on purpose: every token check reads this database."""

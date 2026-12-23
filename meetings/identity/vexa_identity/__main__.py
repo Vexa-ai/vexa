@@ -15,10 +15,8 @@ from urllib.parse import quote
 
 # Dependency-free by design (no SQLAlchemy) so this module stays importable in the offline gate
 # venv — see `schema/errors.py`.
-from vexa_identity import allow_list
 from vexa_identity.declared_settings import settings
 from vexa_identity.schema.errors import SchemaInvariantError
-from vexa_shared.settings_check import ConfigError
 
 logger = logging.getLogger("admin_api.boot")
 
@@ -109,45 +107,14 @@ def build_production_app():
     # otherwise come up green (the 2026-04-23 shape: 23 meetings failed while monitors stayed green).
     settings.preflight()
 
+    from vexa_identity import boot_checks
     from vexa_identity import db as app_db
-    from vexa_identity.events import FLOWS_API_URL_ENV, deprecated_flows_url_env_in_use
     from vexa_identity.app import create_app
     from vexa_identity.schema.models import Base
     from vexa_identity.schema.sync import ensure_schema
 
-    # The two sign-in lists are not free strings: a malformed entry matches nothing, silently. Refuse
-    # the boot instead, naming the key and the entry, as the settings check does for a missing key.
-    from vexa_identity.signin.admission import boot_problems, open_to_everyone
-    from vexa_identity.signin import admin_account
-    problems = boot_problems() + admin_account.boot_problems()
-    if problems:
-        raise ConfigError("admin-api refuses to boot — malformed sign-in configuration: "
-                          + "; ".join(problems))
-    from vexa_identity.bot_limits.capture_signal import capture_signal_default
-    try:
-        capture_signal_default()
-    except ValueError as e:
-        raise ConfigError(f"admin-api refuses to boot: {e}") from None
-    from vexa_identity.person.calendars import feed_allowance
-    try:
-        feed_allowance()
-    except ValueError as e:
-        raise ConfigError(f"admin-api refuses to boot: {e}") from None
-    if open_to_everyone():
-        logger.warning("VEXA_SIGNIN_ALLOW contains '*': ANY email address may sign in to this "
-                       "instance and get an account. Meant for dev/demo stacks only.")
-
-    # FLOWS_API_URL was the one flows publish-edge key spelled without the VEXA_ prefix
-    # meeting-api and agent-api already used — a staging worker had to open each service's
-    # config.v1.json in turn to learn what to set. Honoured for one release; named at boot, never
-    # per-request (events.py's _flows_base() reads it on every onboarding).
-    _legacy_flows_var = deprecated_flows_url_env_in_use()
-    if _legacy_flows_var:
-        logger.warning(
-            "%s is DEPRECATED — rename it to %s, the name every flows publisher now uses. "
-            "Honoured this release, removed next.",
-            _legacy_flows_var, FLOWS_API_URL_ENV,
-        )
+    boot_checks.refuse_malformed_settings()
+    boot_checks.warn_of_settings()
 
     # #635: per-pod pool ceiling from env so an operator can fit managed Postgres' max_connections
     # (the mitigation the 2026-04-21 outage required). Defaults 5/10 match meetings/shared/deploy/db-budget.json:7.
@@ -176,60 +143,10 @@ def build_production_app():
         # _is_transient_connect_error) — it needs an operator, not a backoff.
         await _connect_with_retry(lambda: ensure_schema(app_db.get_engine(), Base))
         await _announce_admin_claim()
-        await _warn_stored_open_signin()
-        await _warn_admin_account_state()
+        await boot_checks.warn_of_stored_open_signin()
+        await boot_checks.report_admin_account()
 
     return app
-
-
-async def _warn_admin_account_state() -> None:
-    """Say at boot what the admin account is (signin/admin_account.py): none configured (nobody writes
-    `_global`), or a named address that already belongs to an everyday account — which is NOT turned
-    into the admin account, so the operator learns it here rather than from a refusal. Never fails
-    the boot, and never names more than the addresses the operator already wrote."""
-    from sqlalchemy import func
-    from sqlalchemy.future import select
-
-    from vexa_identity.signin import admin_account
-    from vexa_identity import db as app_db
-    from vexa_identity.schema.models import User
-
-    names, _ = admin_account.designated()
-    if not names:
-        logger.info("%s is empty: there is no admin account, so nobody writes _global on this "
-                    "deployment (everybody reads it).", admin_account.ENV_KEY)
-        return
-    try:
-        async with app_db.session() as db:
-            rows = (await db.execute(
-                select(User.email, User.data).where(func.lower(User.email).in_(names)))).all()
-    except Exception as exc:  # noqa: BLE001 — a warning, never a boot failure
-        logger.warning("could not read the admin account's row at boot (%s)", type(exc).__name__)
-        return
-    conflicts = [str(e).lower() for e, d in rows if not admin_account.is_stamped(d)]
-    if conflicts:
-        logger.warning(admin_account.conflicts_message(conflicts))
-
-
-async def _warn_stored_open_signin() -> None:
-    """A `*` in the admin-edited sign-in list — stored before the setting refused it — is ignored
-    (`allow_list.effective`): opening the instance to everyone is the operator's opt-in through
-    VEXA_SIGNIN_ALLOW. Say so at boot, so the stored value is not mistaken for an open instance or
-    left in place unnoticed. Never fails the boot."""
-    from vexa_identity import db as app_db
-    from vexa_identity.deployment_settings.settings import read_platform_setting
-
-    try:
-        async with app_db.session() as db:
-            stored = (await read_platform_setting(allow_list.SETTING_KEY, db)).get(
-                allow_list.SETTING_FIELD, "")
-    except Exception as exc:  # noqa: BLE001 — the admission ignores it either way
-        logger.warning("could not read the sign-in setting at boot (%s)", type(exc).__name__)
-        return
-    if allow_list.stored_wildcard(stored):
-        logger.warning("the admin-edited sign-in list (Settings → sign-in) holds '*'; it is IGNORED — "
-                       "opening sign-in to everyone is an operator-only opt-in through "
-                       "VEXA_SIGNIN_ALLOW. Remove the entry from the setting.")
 
 
 async def _announce_admin_claim() -> None:

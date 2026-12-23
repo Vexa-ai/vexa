@@ -30,7 +30,7 @@ plus its invites (`.invites/<ws>.json` or the tree's `policy/invites.json`), thr
 `PUT /internal/registry/workspaces/{id}` and `/invites`. Reads stay compatible for one release;
 `VEXA_POLICY_LEGACY_READ=0` on agent-api ends them.
 
-## Doors (internal tier, no dev bypass: `app/workspace_registry.py`)
+## Doors (internal tier, no dev bypass: `membership/workspace_registry.py`)
 
 `GET|PUT|DELETE /internal/registry/workspaces/{id}` · `GET /internal/registry/principals/{id}/memberships` ·
 `GET|PUT /internal/registry/workspaces/{id}/invites` · `GET /internal/registry/invites/{token_hash}`.
