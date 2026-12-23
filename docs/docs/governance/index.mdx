@@ -12,7 +12,7 @@ itself evolves. This page is the map.
 
 | Document | Governs | Character |
 |---|---|---|
-| **[Architecture](/governance/architecture)** — the P-book (P1–P24) | the **artifact**: what the software must be — structure, contracts, isolation, data-flow, proof altitudes | timeless · machine-enforced |
+| **[Architecture](/governance/architecture)** — the P-book (P1–P24) | the **artifact**: the code guide — how the tree is laid out, where things go, contracts, isolation, data-flow, proof levels | timeless · read by check scripts and by review |
 | **[Delivery](/governance/delivery)** — the D-book (D0–D17) | the **flow**: how change earns its way in — intake → prepare → roadmap → claim → deliver → prove → release → close-back | cyclic · process-enforced |
 | **[AGENTS.md](https://github.com/Vexa-ai/vexa/blob/main/AGENTS.md)** — the actor contract | the **actor**: how a session (human, agent, or both) behaves inside a checkout | per-session · ledger-enforced |
 
@@ -53,9 +53,11 @@ contributor's work — a PRD whose acceptance table is a merge promise.
 
 ## Who enforces what
 
-- **The P-book: machines.** The CI gate suite (28 gates) — red or it didn't happen. The live
-  map of principle → gate is [Architecture compliance](/governance/arch-compliance), generated,
-  never hand-edited.
+- **The P-book: check scripts and review.** The scripts behind `scripts/gates.mjs` read the rules
+  that can be read from the tree, and their result is a signal; the remaining rules are held in
+  review. The [Architecture](/governance/architecture) page says which is which. The live map of
+  the modularity rules → their checks is [Architecture compliance](/governance/arch-compliance),
+  generated, never hand-edited.
 - **The D-book: process.** The state-label machine (exactly one `state:` per issue), acceptance
   floors, value checks. The enforcement map — including the honestly-marked TO-BUILD rows
   (the label bot) — is

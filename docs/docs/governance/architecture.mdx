@@ -1,108 +1,133 @@
 ---
-title: "Architecture — the governing reference"
-description: "The build constitution: principles P1–P24, each naming the practice it comes from and the gate that enforces it."
+title: "Architecture — the code guide"
+description: "The code guide for this repository: how the tree is laid out, where each kind of thing goes, the repository's own rules (P1–P24) and the scripts that check them."
 ---
 
 
-> The constitution. Before you add a file, move a module, or define a contract, it is
-> governed by something here. **Every principle names the established practice it comes from
-> *and* the CI gate that enforces it** — so no rule lives by convention alone. If a rule is not
-> gated, it is aspirational; treat closing that gap as work.
+> This is the code guide for this repository, written for a person reading the code: what the
+> structure is, where each kind of thing goes, and which rules are this repository's own. It does
+> not teach general engineering practice; it says how this tree is arranged and where to look.
+>
+> The numbers **P1–P24** are stable anchors: code comments, READMEs and decision records cite them,
+> so a number is never reused or renumbered. Some rules are read by a script, the rest are held in
+> review; §2 and §4 say which. A script's result is a signal about the tree, not a proof.
 >
 > Scope note: `crm` and `retrieval` are **deferred**, and there is no `memory` domain. A workspace
 > is a *user-owned git repo* (data, not platform code); `crm` is an *application* — one entity schema
-> over a workspace (see **P11**) — not a platform domain. This doc governs what we build now.
+> over a workspace (see **P11**) — not a platform domain.
 
 ---
 
 ## 0. The shape, in one sentence
 
-Vexa is **contract-bounded at two scales** — a handful of **microservices** coupled only by published
-schemas, each internally a **modular monolith** of modules coupled only by ports — all over a shared
-**runtime kernel**. The construction discipline is modular-monolith; the deployment shape is
-microservices, carved where a real force requires it (runtime, scale, data, ephemerality).
+Vexa is a handful of **services** coupled only by published schemas, each built internally from
+**modules** coupled only by ports, all over a shared **runtime kernel** (`core/runtime`). New code
+starts as a module; a service exists where something forces it (a different runtime, independent
+scale, its own data, a short life).
 
 ---
 
-## 1. Concepts — the vocabulary (use these words precisely)
+## 1. Vocabulary — what each word means in this tree
 
-| Term | What it is | In Vexa | Canonical source |
-|---|---|---|---|
-| **Module** | unit of *composition* — a library behind a contract; compile-time, no runtime of its own | `@vexa/*` bricks under a domain's `modules/` | Parnas (*information hiding*, 1972); Szyperski (*Component Software*) |
-| **Service** | unit of *deployment* — a process with a lifecycle and an address; runtime | a dir with an entrypoint (bot, meeting-api, agent-api) | C4 "container" (Brown) |
-| **Domain** | a *bounded context* — one cohesive concern with its own language | `runtime/ meetings/ agent/ identity/ …` | DDD (Evans) |
-| **Contract** | the *only* sanctioned coupling between two parties | ports (in-process) + schemas (at boundaries) | Design by Contract (Meyer); Published Language (DDD) |
-| **Port** | an interface the core depends on — a "hole" an adapter fills | `JoinDriver`, `Pipeline`, `TranscriptSink` | Hexagonal / Ports & Adapters (Cockburn) |
-| **Adapter** | binds a port to a real transport or external brick | `join-vexa`, `transcript-redis`, `lifecycle-http` | Hexagonal; Anti-Corruption Layer (DDD) |
-| **Published schema** | a *language-neutral* contract at a boundary | `contracts/*.v1` (JSON Schema / OpenAPI + golden vectors) | schema-first / consumer-driven contract testing |
-| **Kernel (runtime)** | the domain-agnostic execution substrate everything sits on | `runtime/` (spawn/execute, now or scheduled; mounts the workspace) | platform substrate |
-| **Workspace** | a *user-owned git repo* — durable memory the agent reads/writes; **data, not platform code** | the user's repo; template = `core/agent/contracts/workspace.v1`; mount = a `runtime` capability | git-as-database; mechanism-not-policy |
-| **Composition root** | the one place wiring happens; the only place adapters meet the core | a service's `index.ts` / `main` | DI composition root (Seemann) |
-| **Worker** | an ephemeral, stateless service spawned on demand and disposed | `bot` (per meeting), `agent` (per run) | 12-Factor (disposability) |
+| Term | What it is | Where it is |
+|---|---|---|
+| **Domain** | one concern with its own language | a folder of `core/`: `runtime/` `meetings/` `agent/` `identity/` `gateway/` `brain/` … |
+| **Module** | a library behind a contract; no process of its own | a `@vexa/*` package under a domain's `modules/` |
+| **Service** | a process with a lifecycle and an address | a folder with an entrypoint under a domain's `services/` (bot, meeting-api, agent-api) |
+| **Contract** | the only coupling between two parties | ports (in-process) and schemas (at boundaries) |
+| **Port** | an interface the core depends on and an adapter fills | `JoinDriver`, `Pipeline`, `TranscriptSink` |
+| **Adapter** | binds a port to a real transport or an outside system | `join-vexa`, `transcript-redis`, `lifecycle-http` |
+| **Published schema** | a language-neutral contract at a boundary | `core/<domain>/contracts/<name>.v1` (JSON Schema or OpenAPI, with a `golden/` folder of examples) |
+| **Kernel** | the domain-agnostic substrate everything runs on | `core/runtime/` (spawns and runs workloads, now or scheduled; mounts the workspace) |
+| **Workspace** | a user-owned git repo the agent reads and writes; data, not platform code | the user's repo; its template is `core/agent/contracts/workspace.v1`; mounting it is a `runtime` capability |
+| **Composition root** | the one place adapters meet the core | a service's `index.ts` / `main` |
+| **Worker** | a service spawned on demand and disposed | `bot` (one per meeting), `agent` (one per run) |
 
 ---
 
-## 2. Principles — the rules (each has a *why*, a *source*, and a *gate*)
+## 2. The rules, as this repository applies them
 
-| # | Principle | Why | Source | Enforced by |
-|---|---|---|---|---|
-| **P1** | **Package by domain, not by layer.** Top-level dirs name the business (`meetings`, `agent`), never the framework (`controllers`, `utils`). | the structure should scream what the system *does* | Screaming Architecture (Martin) | review + structure |
-| **P2** | **Couple only through contracts.** No import reaches around a contract into another module's internals. | a boundary you can't reach around can't rot | Information hiding (Parnas); Bounded Context (DDD) | `gate:isolation` |
-| **P3** | **Dependencies point inward to the kernel; the graph is acyclic.** `runtime` depends on nothing above it. No cycles, ever. | the core must never depend on the edges; a cycle is mud | Clean / Onion architecture (Martin, Palermo) | `gate:graph` |
-| **P4** | **Cross a language or domain boundary → a published schema. Stay intra-domain and in-process → nest the contract with its owner.** A contract that crosses a **process / network / independently-deployable boundary is sealed + versioned + golden-pinned even when both sides are the same language and domain** — only a truly in-process, same-artifact call nests as a bare port. | the Python consumer can't `import` a TS type; *and* two sides that deploy independently (extension↔desktop, bot↔desktop) drift silently across a same-language wire unless it's pinned — `capture.v1` is the busiest such wire | schema-first / contract testing; independent deployability (Newman) | `gate:schema` · `gate:contract-version` (every cross-process `.v1`) |
-| **P5** | **Adapt at every boundary someone else owns.** Their vocabulary is translated at the edge, never leaked into your core. | one brick's churn must not ripple into your logic | Hexagonal + Anti-Corruption Layer (Cockburn, Evans) | review |
-| **P6** | **One public front door per module; internals are private.** Consumers import the `index`, never a deep path. | you can refactor freely behind a stable surface | encapsulation / information hiding | `gate:exports` |
-| **P7** | **Workers are stateless and ephemeral; all config arrives by env.** They spawn, work, emit, and die. | horizontal fan-out (one bot per meeting) + disposability | 12-Factor (Wiggins) | review · one recorded departure: a worker's refreshed delegation token arrives through Redis ([ADR-0045](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0045-a-workers-delegation-token-lives-as-long-as-its-unit.md)) |
-| **P8** | **The goldens are the spec.** A contract's truth is its committed example vectors, not the current output of any implementation. | stops "fix the test to match the bug" | golden/contract testing; fitness functions | `gate:schema-conformance`, `gate:unit` |
-| **P9** | **Every boundary is mechanically enforced, not aspirational.** A rule in a README rots; a rule that turns CI red cannot be crossed. | this is the meta-principle that keeps a modular monolith from decaying | Evolutionary Architecture / fitness functions (Ford, Parsons, Kua) | all gates |
-| **P10** | **Default to a module; carve a service only when a force requires it** (independent scale, different runtime, separate team, hard fault isolation). | distribution is a tax — pay it on purpose, not by reflex | Modular Monolith (Brown) | review |
-| **P11** | **Mechanism, not policy.** The platform owns *mechanism* (`runtime`, contracts, the workspace primitive); a *specific* entity schema, integration, or a customer's workspace is **config at the edge — never a platform domain.** | a sales CRM schema and a bank's control catalog are both just schemas; freeze one into the platform and it fits no one else | mechanism-not-policy (microkernel tradition); Open/Closed | review + structure |
-| **P12** | **Every folder self-documents.** A directory at any level carries a `README.md` stating its one concern, its public surface (the `index`/contract it exposes, or the children it groups), and what it may depend on. Trivial leaves get a one-liner — the rule is *existence*, not length. | a modular tree must be navigable; the README is the front-door *doc* beside the front-door *code* (P6) | self-documenting systems; the `modules/README` symptom→brick router | `gate:readme` |
-| **P13** | **Language minimalism.** Add a language only when an ecosystem forces it (browser→TS, ML→Python); the control plane's language is a deliberate choice. Align every language boundary with a service+contract boundary — never mix languages within a module. | each language multiplies the schema surface | mechanism-not-policy; P10 for languages | review · ADR-0001 |
-| **P14** | **Config is a validated contract, delivered by env.** App vars are `VEXA_*`; structured config travels as one JSON env var validated against a `*.v1` schema; secrets are a class (`*_TOKEN`/`_SECRET`/`_KEY`) — never logged, committed, or in goldens; validate at boot, fail fast. | env is where config discipline usually leaks | 12-Factor; schema-first | `.env.example` · ADR-0002 |
-| **P15** | **User data & secrets are protected by default.** Data → per-tenant envelope encryption (crypto-shreddable, BYOK); secrets → a vault behind a port; the agent gets scoped, brokered, audited access — never raw keys in its workspace or logs. | a meeting product's data is its liability | data-protection; least privilege | ports now, impl deferred · ADR-0003 |
-| **P16** | **Defer the implementation, not the seam.** A deferred capability is a port with a default (passthrough) adapter, wired through now; the contract *fields* it needs are added **additively** when it lands (optional fields are back-compatible — so early threading buys nothing). | "plug-and-play later" only works if the socket exists now; but unused fields are noise | open/closed; ports & adapters; YAGNI | review · ADR-0003 |
-| **P17** | **Every dependency is OSS-licence-clean.** Direct *and transitive* deps carry an OSI-approved permissive licence (Cat A: Apache-2.0 / MIT / BSD / ISC / …); file-scoped weak copyleft (Cat B: MPL / EPL / CDDL / OFL) only when isolated (unmodified, not statically bundled) and exception-logged; GPL, LGPL and AGPL (FINOS Category X) and source-available/proprietary (BSL / SSPL / Elastic / Commons-Clause) are **forbidden**. **An optional operator-supplied runtime is not a dependency.** It is allowed, whatever its licence, only if Vexa never commits, vendors, downloads or bakes it into any artifact; it is off by default and absent from every default entrypoint and from compose, Helm, Lite and stock dispatch; it is reached only from a disposable subprocess behind sealed contracts; and it is logged in a manifest row. `gate:vendor-payload` proves the first, second and fourth, and of the third that only the declared subprocess loads it and that its contracts are sealed; the subprocess's validators are those sealed schemas, compiled, and its own tests hold it to them. The operator obtains it, and its licence, from the vendor. The operator-pulled SearXNG sidecar (AGPL, off by default, never redistributed, logged in `image-licenses.json`) is the same rule for an image. The platform must drop into a regulated org with zero licence encumbrance. | one GPL/AGPL or source-available dep *anywhere* in the tree blocks deployment in a bank — the licence tree is a hard deployment constraint, not a footnote; a runtime the operator supplies is never in that tree | FINOS OSS governance; ASF licence categories A/B/X; SBOM/SPDX | `gate:licenses` · `gate:image-licenses` · `gate:vendor-payload` · ADR-0004 · ADR-0039 |
-| **P18** | **Fail loud and attributable.** A dependency's failure is translated at its adapter into a **typed fault** (`source` + `kind`) and surfaced on an **observable channel** (log · telemetry · a health frame · a lifecycle event) — never swallowed into silent degradation. A running component also exposes its **health** (can it reach its dependencies?) and **liveness** (is the expected signal actually flowing?) — **absence of an expected signal is itself a reportable state.** "No output" must be distinguishable from "the dependency is down / unpaid / unauthorized" *and* from "nothing is arriving." | a silent *fault* read as "the extension is broken" (STT `402`); *and* a silent *absence* — "session active, zero audio frames" (the YouTube stream-not-minted case) — throws nothing yet looks identical to "no speech" | crash-only / fail-fast (Candea–Fox); observability (Majors); health checks + absence-of-signal (Google SRE) | `onError` seam + fault-surfacing gate · `/health` + no-frames watchdog (ADD) · ADR-0010 |
-| **P19** | **Prove at the altitude of the claim.** A capability is "done" only when proven at the level it operates: a user-facing *behavior* needs live evidence (L4), not just structural/contract green (L1–L3). State *which* level a "green" claim rests on; the proof obligation scales with the claim's blast radius. | the costliest failures hide behind L1–L3 green read as "works" — a lane marked done while gmeet was untested, YouTube intermittent, STT dead; the L1–L4 pyramid (§5) is the *mechanism*, this is the *obligation* that binds a claim to it | test pyramid (Cohn); risk-based verification; DORA | a recorded **L4 eval baseline** per user-facing lane (the `eval/` harness; `gate:eval-baseline` ADD) · ADR-0011 |
-| **P20** | **Complete mediation — authorize every access, default-deny.** Every read/write of a user-owned resource passes a `canAccess(subject, resource, action)` check at **every** path (API · live subscribe · agent), defaulting to owner-only. | P15 protects data *at rest* (encryption, secrets-as-a-class) but not *who may read it* — the desktop's `/transcripts`·`/recordings`·`/ws` are wide open, and ADR-0003's `canAccess` seam was designed but never wired, so it rotted (P9) | complete mediation + least privilege (Saltzer–Schroeder); default-deny | `canAccess` port on the three read paths + a deny test (`gate:access` ADD) · ADR-0012 |
-| **P21** | **Report state from evidence, not intent.** A component's displayed/reported state reflects **observed reality, not the action attempted** — a success/active status is *earned* by the confirming signal (capture is "Listening" only once frames are observed flowing; "started, no signal" is its own state, never "working"). `started ≠ working`. **Principles & gates extend to the clients** — the extension/desktop UI is where the user meets failure, so it is in scope, not exempt. | "Listening — capturing 0 stream(s)" flips to success on the Start *command* while no audio flows — an unearned positive that hides the commonest failure exactly where the user sees it; the client was the least-governed code (zero tests) precisely where it matters most | runtime dual of P19; positive complement of P18 (don't fake success); make-illegal-states-unrepresentable (Wlaschin) | first-frame-observed transition + no-frames watchdog + client state-machine tests (`gate:client-liveness` ADD) · ADR-0013 |
-| **P22** | **Guarantee teardown, don't request it.** A destructive lifecycle effect (stop/kill) is **guaranteed at the boundary**, never delegated to a fire-and-forget message a not-yet-subscribed consumer can miss. Pair a graceful command for a **confirmed-listening** consumer (so it finalizes cleanly) with a **hard guarantee** when it can't be confirmed listening (directly kill the workload), and **reconcile the create/destroy race** (the spawn re-checks for a stop that landed mid-boot). | a `POST` then immediate `DELETE` left an **orphan** bot live in the meeting (DB `stopping`, bot joined) — the stop only PUBLISHED `{action:leave}` over redis pub/sub, which has **no buffering for late/booting subscribers**, so a booting bot never received it; the teardown *requested* an effect over an unreliable channel instead of *guaranteeing* it | crash-only / fail-fast teardown (Candea–Fox); reliable-delivery vs fire-and-forget (pub/sub has no buffering); compensating action (Sagas) | direct `runtime.delete_workload` for a booting bot + spawn race-reconcile + reconcile loop; orphan regressions in `test_robustness_seam.py` (`gate:eval` *meeting-lifecycle* path, under `gate:python`) · ADR-0024 |
-| **P23** | **Data-flow ownership — one writer per data carrier; a reader never re-derives a producer's data.** Every redis stream · pubsub · table · blob (a *data carrier*) has exactly **one writer**; consumers read, they never re-transform a producer's data into a competing copy. The whole service/module/contract/client inventory + carriers + `connects`/`flows` live in ONE registry — `architecture.calm.json` (FINOS CALM) — which renders the picture (`pnpm arch:viz`) and is gated against drift. | the same transcript was reshaped by **three** owners (bot confirm · agent-api rewrite · terminal `buildMeetingNotes`) — invisible to a suite that modeled code coupling but not data-flow, found only by hand-tracing | data-flow / lineage modeling; single-writer; architecture-as-code (FINOS CALM) | `gate:dataflow` (+ chart seal `architecture.seal.json`) · learnings ledger |
-| **P24** | **Least demand on the host, fewest primitives.** Every requirement Vexa places on the operator's platform is the minimum that works: no superuser database role, no root, no privileged or host features (a `hostPath`, a host namespace, an added capability, the container engine's socket), no egress beyond the endpoints we declare, and no clever mechanism where a plain one works. Each requirement is a row of the [platform requirements](/deployment-kubernetes#what-vexa-requires-of-your-platform) table, with the reason it exists and how to avoid it. A new requirement is a design cost: the change that adds it states why, adds the row, and prefers the plainer mechanism that needs nothing. | the schema Jobs silently required a Postgres superuser, and a bank's own database could not run them: we had not checked the bank's limits ourselves, and the mechanism was cleverer than the job needed. A demand nobody listed is found by the customer, at install time, in the environment hardest to change | least privilege (Saltzer–Schroeder); KISS, the simplest thing that could possibly work (Beck); Kubernetes Pod Security Standards (`restricted`) | `gate:host-demands` (every host-level demand in the chart, Compose, Lite and the SQL the services run is a ledger row tied to a requirements-table row) · the bank-profile install (a non-superuser external Postgres, Pod Security `restricted`, declared egress only; ADD) |
+Each row says what the rule means in this tree and what reads it. "review" means no script reads
+it: a reviewer does. A script named here is described in §4.
+
+| # | In this repository | Read by |
+|---|---|---|
+| **P1** | **Folders are named for the domain.** Backend domains are the folders of `core/`; clients are under `clients/`; deployment recipes under `deploy/`. `core/` itself only groups: it owns no code and no contract. | review |
+| **P2** | **Code couples through contracts.** A domain's `services/` and `modules/` import only their own code, another domain's `contracts/`, and `core/runtime/contracts`. `meetings` and `agent` never import each other's internals: `core/meetings/contracts/transcript.v1` is the seam between them. Tests follow the same rule. A cross-domain HTTP call needs a declared door (§4). | `gate:isolation` · `gate:isolation-py` · `gate:test-isolation` · `gate:domain-doors` |
+| **P3** | **`core/runtime` is the kernel and imports no domain.** The allowed edges are written in `.dependency-cruiser.cjs` (TypeScript) and `scripts/check-isolation-py.mjs` (Python); neither allows a cycle. | `gate:graph` · `gate:graph-py` |
+| **P4** | **A contract that crosses a process, network or language boundary is a `contracts/<name>.v1` folder** in the domain that owns it: a schema, a `golden/` folder of examples, and a hash in `contracts.seal.json`. This holds when both sides are the same language too (`capture.v1`, between the extension, the bot and the desktop, is the busiest such wire). A sealed `.vN` is frozen: a compatible change is re-sealed after a human reads it, a breaking one is a new `.vN+1` folder. Only a call inside one artifact stays a bare port. | `gate:schema` · `gate:contract-version` |
+| **P5** | **An outside system's vocabulary stops at its adapter.** Meeting platforms, speech-to-text, Redis and object storage are each reached through a port; the adapter turns their shapes and failures into ours. An adapter that translates nothing, dispatches nothing and opens no test seam is not needed (§6). | review |
+| **P6** | **A module is imported through its `index`.** Library packages declare it in `package.json` `"exports"`; a deeper path is refused. In the terminal, surfaces import `src/ui-kit/index.tsx` and fetch `/api/*`, never agent-api directly. | `gate:exports` |
+| **P7** | **Workers keep no state and take all configuration from the environment.** The bot (one per meeting) and the agent worker (one per run) spawn, work, emit and exit. One recorded departure: a worker's refreshed delegation token arrives through Redis ([ADR-0045](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0045-a-workers-delegation-token-lives-as-long-as-its-unit.md)). | review |
+| **P8** | **A contract's `golden/` examples are its specification**, not the current output of an implementation. A test that disagrees with a golden is fixed in the code, or the contract is changed as P4 says. | `gate:schema` · `gate:contract-conformance` · `gate:python` · `gate:node` · `gate:replay` |
+| **P9** | **A rule here names what reads it.** The scripts are listed in §4; a rule with no script says "review" in this table. A boundary that two consumers depend on gets a script. | this table · `gate:arch-report` for P2, P3, P4, P6, P12 and P23 |
+| **P10** | **New code is a module inside an existing service.** A new service states what forces it: a different runtime, independent scale, its own data, or a short life. The workspace domain, for example, is a library inside `agent` with no process of its own. | review |
+| **P11** | **The platform holds mechanism; a specific schema is configuration.** `runtime`, the contracts and the workspace primitive are platform code. An entity schema, an integration or one customer's workspace is data at the edge and never becomes a domain under `core/`. | review |
+| **P12** | **Every folder has a `README.md`** that states its one concern, what it exposes (its `index` or contract, or the children it groups) and what it may depend on. One line is enough for a leaf. A folder opts out only through a `.gateignore`. | `gate:readme` |
+| **P13** | **TypeScript where the browser needs it, Python where the ML ecosystem needs it, and no third language without a decision record.** A language boundary is always a service and contract boundary; one module is one language. | review · [ADR-0001](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0001-contract-spec-format-and-languages.md) |
+| **P14** | **A service's configuration is declared in its `config.v1.json`.** Application variables are `VEXA_*`; structured configuration travels as one JSON variable validated against a `*.v1` schema; names ending `_TOKEN`, `_SECRET` or `_KEY` are secrets and are never logged, committed or put in goldens. Each service validates at boot with the vendored `config_preflight.py` and stops on a bad value. | `gate:config-contract` · `gate:execution-env` · [ADR-0002](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0002-environment-and-config-policy.md) |
+| **P15** | **User data and secrets sit behind ports.** The design is per-tenant envelope encryption and a vault behind a port; the agent gets scoped, brokered, audited access and never a raw key in its workspace or logs. The ports exist; the implementations behind them are deferred. | review · [ADR-0003](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0003-data-secrets-and-multitenancy.md) |
+| **P16** | **A deferred capability is a port with a passthrough adapter, wired now.** The contract fields it will need are added when it lands, as optional fields; they are not threaded through early. | review · ADR-0003 |
+| **P17** | **Every dependency, direct and transitive, carries a permissive licence** (Apache-2.0, MIT, BSD, ISC and the like). File-scoped weak copyleft (MPL, EPL, CDDL, OFL) is allowed only unmodified, not statically bundled, and with a row in `license-exceptions.json`. GPL, LGPL, AGPL and source-available licences (BSL, SSPL, Elastic, Commons Clause) are not allowed. **An optional runtime the operator supplies is not a dependency:** it is allowed whatever its licence only if the repository never commits, vendors, downloads or bakes it into an artifact; it is off by default and absent from every default entrypoint and from Compose, Helm, Lite and stock dispatch; it is reached only from a disposable subprocess behind sealed contracts; and it has a manifest row. The operator-pulled SearXNG sidecar (AGPL, off by default, never redistributed, listed in `image-licenses.json`) is the same rule for an image. | `gate:licenses` · `gate:image-licenses` · `gate:vendor-payload` · [ADR-0004](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0004-open-source-dependency-and-license-policy.md) · [ADR-0039](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0039-operator-supplied-native-meeting-backend.md) |
+| **P18** | **A dependency's failure becomes a typed fault at its adapter: `source` + `kind`.** It is surfaced through the `onError` seam, a structured log line (`logevent.v1`), a health frame or a lifecycle event. Each long-running HTTP service exposes `/health`. A capture with no frames arriving reports "no signal", which is a different state from "no speech" and from "the dependency is down, unpaid or unauthorized". | `gate:fault-surfacing` · `gate:health` · `gate:tracing` · `gate:telemetry` · `gate:compose-chaos` · [ADR-0010](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0010-fail-loud-and-attributable.md) |
+| **P19** | **A claim names the level it was proven at (§5).** A user-facing behaviour is done at L4, a live run scored by the `eval/` harness, not at L1–L3 green. Each user-facing lane keeps a recorded L4 baseline. | `gate:eval-baseline` · `gate:eval` · [ADR-0011](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0011-prove-at-the-altitude-of-the-claim.md) |
+| **P20** | **Every read or write of a user-owned resource passes `canAccess(subject, resource, action)`** on all three paths (API, live subscribe, agent), and the default is owner-only. A client never sends a `subject` or a user id: the gateway injects `X-User-Id` and the service derives the scope from it. | `gate:access` · [ADR-0012](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0012-complete-mediation-authorize-every-access.md) |
+| **P21** | **A displayed state comes from an observed signal.** The extension shows "Listening" only after the first audio frame is observed; "started, no frames" is its own state, and a watchdog moves a stalled capture to "no signal". The clients are in scope: the same holds for what the terminal shows. | `gate:client-liveness` · [ADR-0013](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0013-report-state-from-evidence.md) |
+| **P22** | **Stopping a workload is guaranteed, not requested.** A bot that is confirmed listening gets the graceful command so that it finalizes; one that cannot be confirmed is removed directly with `runtime.delete_workload`, because Redis pub/sub does not buffer for a subscriber that is still booting. The spawn checks again for a stop that arrived during boot, and a reconcile loop removes orphans. | `test_robustness_seam.py` (under `gate:python`) · [ADR-0024](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0024-guarantee-teardown-dont-request-it.md) |
+| **P23** | **Each data carrier (a Redis stream, a pub/sub channel, a table, a blob) has one writer, and a reader never rebuilds a producer's data.** Every service, module, contract, client and carrier, with who writes and who reads, is listed in one file, `architecture.calm.json`, sealed by `architecture.seal.json`. A fact that has to be written in more than one place is declared in `scripts/parity.json`. | `gate:dataflow` · `gate:fact-parity` |
+| **P24** | **Each demand an install makes of the operator's platform is a row of the [platform requirements](/deployment-kubernetes#what-vexa-requires-of-your-platform) table**, with why it exists and how to avoid it: no superuser database role, no root, no privileged or host feature (a `hostPath`, a host namespace, an added capability, the container engine's socket), no egress beyond the declared endpoints. A change that adds a demand adds the row and an entry in `scripts/host-demands.json`. | `gate:host-demands` · the bank-profile install (a non-superuser external Postgres, Pod Security `restricted`, declared egress only) |
 
 ---
 
 ## 3. The structure — render the chart, don't snapshot it
 
-The module / service / contract inventory **and** the runtime data-flow ARE the chart —
-[`architecture.calm.json`](https://github.com/Vexa-ai/vexa/blob/main/architecture.calm.json), the single source of truth, gated against drift
-(P23, `gate:dataflow`). A hand-written tree here would drift (it already had), so structure lives nowhere
-but the chart. Render any slice instead of restating it:
+The inventory of modules, services, contracts and clients, and the runtime data flow between them,
+is one file: [`architecture.calm.json`](https://github.com/Vexa-ai/vexa/blob/main/architecture.calm.json)
+(FINOS CALM; P23). This page carries no hand-written tree. Render a slice instead:
 
 ```
 pnpm arch:viz cluster:<domain|terminal>   # a bundle's services/modules/contracts + the carriers it touches
 pnpm arch:viz flow:<id> | path:<carrier>  # a data path | a carrier's writers -> readers (contract per hop)
 ```
 
-**Code-dependency rule** — the acyclic seam, enforced by `gate:graph` / `gate:graph-py` (spec in
-`.dependency-cruiser.cjs` + `scripts/check-isolation-py.mjs`), so it is doctrine, not a snapshot: a
-domain's internals (`services/`, `modules/`) may import only **its own code · another domain's
-`contracts/` · `core/runtime/contracts`** — never another domain's internals. **meetings ⊥ agent** at the
-internals level: agent may reference `core/meetings/contracts/transcript.v1` (that IS the seam), never
-`core/meetings/services` / `modules`. Contracts **nest with their owner domain** as JSON Schema (P4); the
-chart lists which contract each domain exposes.
+`pnpm arch:viz <cluster:|domain:|flow:|path:> [--lod=0..3] [--scale]` writes deterministic views to
+`docs/views/*.svg`. After a reviewed change to the chart, `pnpm seal:arch` re-stamps
+`architecture.seal.json`.
+
+**Where things go**
+
+| You are adding | It goes in |
+|---|---|
+| backend code for a concern | that domain's folder under `core/`: `services/<name>/` for a process, `modules/<name>/` for a library |
+| a contract another process or language reads | `core/<owning domain>/contracts/<name>.v1/` with `golden/` examples, then `pnpm seal:contracts` |
+| a client | `clients/` (`terminal`, `extension`, …) |
+| a deployment recipe | `deploy/` (`compose`, `helm`, `lite`) |
+| a repository check | `scripts/`, registered in `scripts/gates.mjs` |
+| a decision | `docs/adr/NNNN-<slug>.md` |
+
+**Import rule** (P2, P3): a domain's internals (`services/`, `modules/`) may import only **their own
+code · another domain's `contracts/` · `core/runtime/contracts`**, never another domain's internals.
+The specification is `.dependency-cruiser.cjs` and `scripts/check-isolation-py.mjs`. Contracts nest
+with the domain that owns them, as JSON Schema (P4); the chart lists which contract each domain
+exposes.
 
 ---
 
-## 4. The gates (CI — the teeth)
+## 4. The checks
 
-Each gate enforces one or more principles. **An artifact "exists" only when it is gate-green** —
-*"verified-compliant" = passing this suite.* Admit nothing on trust. The rows below are kept in sync with
-`scripts/gates.mjs`'s `GATES` map — **every gate the runner exposes appears here** (`node scripts/gates.mjs all`
-runs them). ("ADD" = gap still open; "retire" = scheduled for removal.)
+The checks are scripts, run through `scripts/gates.mjs`: `node scripts/gates.mjs <name>` runs one,
+`fast` runs those that only read the tree, `all` runs the suite. The `pre-push` hook
+(`.githooks/pre-push`, wired by the root `prepare` script) and the `gates.yml` workflow run the same
+scripts. `git commit` runs nothing.
 
-| Gate | Checks | Enforces | Tool | Status |
+Read a result as a signal. Red names a place where the tree departs from this guide. Green says the
+script found nothing in what it reads; it does not say the behaviour is right (P19). Not every rule
+has a script: P1, P5, P7, P10, P11, P13, P15 and P16 are held in review only. The runner's `GATES` map
+is the full list of names; the table below covers the checks that read a rule of this guide.
+"Rides" means the check has no entry of its own and runs inside the named one; "green-on-empty"
+means it passes when there is nothing yet for it to read.
+
+| Check | What it reads | Rule | Tool | Status |
 |---|---|---|---|---|
 | `gate:isolation` | every import is intra-module, builtin, or a declared dep; every package carries its own check (bar a named exemption), and the terminal's refuses two `src/` folders that import each other unless the pair is a known cycle (ADR-0042) | P2 | `check-isolation.js` | **have** |
 | `gate:isolation-py` | every Python sibling-package import is own-module, a declared pyproject dep, or an allowed edge | P2 | `check-isolation-py.mjs --mode=isolation` | **have** (green-on-empty) |
@@ -146,128 +171,89 @@ runs them). ("ADD" = gap still open; "retire" = scheduled for removal.)
 | `typecheck` / `gate:standalone` | `tsc` clean against own declared deps | P2 | `tsc --noEmit` (under `gate:node`) | **have** (rides `gate:node`) |
 | `gate:dist-in-sync` | committed `dist/` ≡ clean rebuild of `src/` | — | — | **retire** (workspace tool builds on demand → delete committed `dist/`) |
 
-**Imports were gated; doors were not.** `gate:graph` / `gate:isolation-py` refuse a cross-domain
-*import*, and there are none — while every domain still reached its neighbours over HTTP, because
-the coupling was an env-configured base URL rather than an `import`. `gate:domain-doors` closes that
-half of P2/P3: a contributor can no longer add a dependency between domains without CI naming the
-file, the line, and the declaration that would have made it legitimate. The design it measures
-against is [ADR-0037](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0037-the-target-architecture-one-edge-domains-over-identity-and-runtime.md),
-which names this gate as the mechanism it expects; the allowlist is the distance between that
-figure and the tree.
+**Cross-domain HTTP doors.** `gate:graph` and `gate:isolation-py` read imports. A domain can also
+reach a neighbour over HTTP through an env-configured base URL, which is not an import;
+`gate:domain-doors` reads those. A door is allowed when it is the domain's own, identity's, the
+runtime primitive's, one declared optional in the config contract, or a publish edge. The doors that
+predate the check sit in `scripts/domain-doors.allow.json`, which may only shrink. The target it
+measures against is [ADR-0037](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0037-the-target-architecture-one-edge-domains-over-identity-and-runtime.md).
 
-**A duplicated fact needs a gate, not a comment.** Four places in this tree carry a comment asserting that a
-copied literal is *"kept identical on purpose"*, and in each case the copies had already diverged when someone
-looked. The one multiply-written fact that has never drifted is the one with a gate on it. `gate:fact-parity`
-generalises that mechanism, and it deliberately does **not** pick winners: where making the copies agree needs a
-product decision — which slug the server writes, whether a `joining` meeting is live — it records every live
-answer, names the decision, and fails if any of them moves without someone writing down that it moved. A gate
-that guesses a product decision makes the wrong answer permanent and calls it enforcement.
-
-**Two-layer enforcement.** Locally, a `pre-push` hook (`.githooks/pre-push`, wired by `core.hooksPath` via the root `prepare` script — zero-dependency, per P17) runs `pnpm gates` and blocks any push that isn't green. In CI, `gates.yml` re-runs each gate as its own step so a failure is unambiguous. `git commit` itself runs nothing — the bar is at **push**, not every commit.
-
-**The architecture chart.** [`architecture.calm.json`](https://github.com/Vexa-ai/vexa/blob/main/architecture.calm.json) (FINOS CALM) is the runtime data-flow + ownership model and the single inventory of every node — *the index for AI, the mental model for humans* (P23). `pnpm arch:viz <cluster:|domain:|flow:|path:> [--lod=0..3] [--scale]` renders **deterministic** perspectives to `docs/views/*.svg` — you read one cluster or path at a time, never the whole graph. `gate:dataflow` keeps it true (completeness · single-writer · render-only · seal); `pnpm seal:arch` re-stamps the asserted-true baseline after a *reviewed* change.
+**Facts written in more than one place.** `scripts/parity.json` declares each such fact, its sites
+and how they are compared; `gate:fact-parity` fails when the sites disagree. Where agreement needs a
+product decision (which slug the server writes, whether a `joining` meeting is live), the ledger
+records every current answer and names the decision, and the check fails if one of them moves. The
+check does not pick a winner.
 
 ---
 
-## 5. How we prove a change — the validation pyramid
-
-Build downward from the cheapest, most-isolated proof. The bot is the worked example (71 checks).
+## 5. How a change is proven — the four levels
 
 | Level | Proves | How | Speed |
 |---|---|---|---|
-| **L1 — contract** | the contract is self-consistent + the goldens conform | schema + golden vectors | ms |
-| **L2 — unit** | the core logic, with every port mocked | in-memory fakes for ports | ms |
-| **L3 — integration** | the real engine wired to mock externals | real lane/module + mock STT/redis | ~1s |
-| **L4 — live + eval** | the whole thing against reality, **plus quality vs ground truth** | hot container, real meeting + the `eval/` harness | minutes |
+| **L1 — contract** | the contract is self-consistent and the goldens conform | schema + golden vectors | ms |
+| **L2 — unit** | the core logic, with every port faked | in-memory fakes for ports | ms |
+| **L3 — integration** | the real engine wired to mock externals | real lane/module + mock STT/Redis | ~1s |
+| **L4 — live + eval** | the whole thing against a real meeting, scored against ground truth | hot container, real meeting + the `eval/` harness | minutes |
 
-Rule: a port (P5) is what lets L2 exist. If you can't unit-test the core without a browser/redis,
-you're missing an adapter seam. The **eval harness** (L4 quality) is first-class — it's how a domain
-proves its *output is correct*, not merely that it ran.
-
----
-
-## 6. Reference shelf (read these to pressure-test a decision)
-
-| Practice | What it governs here | Source |
-|---|---|---|
-| **Microservices** | the system shape: services over REST/Redis, carved by force (P10) | Newman; Fowler |
-| **Modular Monolith** | each service's internal shape + the movable module↔service boundary | Simon Brown; Spring Modulith (Drotbohm) |
-| **Hexagonal / Ports & Adapters** | every service's internal shape | Cockburn |
-| **Clean / Onion** | dependency direction (P3) | Martin; Palermo |
-| **DDD — Bounded Context, Published Language, ACL** | domains, schemas, adapters | Evans |
-| **Information hiding** | why a module hides one decision behind one front door (P2, P6) | Parnas (1972) |
-| **Component Software** | the module definition | Szyperski |
-| **C4 model** | module (component) vs service (container) vs deploy node | Brown |
-| **12-Factor** | workers + config-by-env (P7) | Wiggins |
-| **Mechanism not policy** | the platform stays generic; schemas are config (P11) | microkernel / Open-Closed |
-| **Evolutionary Architecture / fitness functions** | gates as executable architecture (P9) | Ford, Parsons, Kua |
-| **Screaming Architecture** | package-by-domain (P1) | Martin |
+Start at the cheapest level. A port (P5) is what lets L2 exist: if the core cannot be unit-tested
+without a browser or Redis, an adapter seam is missing. The `eval/` harness is how a domain shows
+its output is correct, not only that it ran; the bot is the worked example.
 
 ---
 
-## 7. When the rules bend (be honest, not dogmatic)
+## 6. Where a rule is not applied
 
-- **An adapter is ceremony** if it does no vocabulary translation, no dispatch, and unlocks no
-  test seam, over a stable leaf — inline it (P5 has a cost).
-- **Default to a module.** A new service must justify its distribution tax against P10's forces.
-- **A README boundary is acceptable for a leaf with no consumers.** The moment it has two, gate it (P9).
-- **`shared/`-style kernels are allowed but strict** — smallest, most stable, most reviewed code;
-  never a junk drawer. If you can't name the one concern it hides, it's not a module.
-
----
-
-## 8. Development process — how we build (and contribute)
-
-The sections above say *what the system is*. This says *how you change it*. Same discipline — every
-step names its practice and ends at a gate.
-
-**The inner loop (one change):**
-1. **Contract first** — define/change the port or `contracts/*.v1` *before* the code; the contract is the unit of agreement. *(API-first / consumer-driven contracts)*
-2. **Implement behind a port** — transports are adapters; the core stays offline-provable. *(hexagonal)*
-3. **Prove down the pyramid** — L1 golden → L2 unit (mock ports) → L3 integration → L4 live + eval. Cheapest proof first. *(test pyramid)*
-4. **Green under the gates is "done"** — isolation · graph · exports · schema-conformance · unit. *Green or it didn't happen.* *(fitness functions)*
-5. **Small PR on trunk** — short-lived branch, small diff, gates required to merge. *(trunk-based dev / DORA)*
-
-**Special rules:**
-
-| Rule | Why | Practice |
-|---|---|---|
-| **`lane:contract` PRs are human-gated** — a PR label that routes any change touching a `contracts/*.v1` to *required human review* (it can break consumers across languages); ordinary changes merge on green gates alone | published contracts have a wide blast radius | published-language governance; semver (add-optional = v1, breaking = bump to v2) |
-| **Fix in the brick that owns the symptom** | never mask a brick's bug in a consumer | symptom→brick router (`modules/README`) |
-| **Reproduce with no live meeting before you fix** | the brick's own logs are a claim, not proof | brick debug discipline |
-| **Record decisions as an ADR** — *Architecture Decision Record*: a short, dated, numbered `docs/adr/NNNN.md` capturing **one** decision = context · the decision · the trade-off accepted | the durable "why," so a boundary isn't relitigated later | Nygard ADRs |
-| **Big work is staged with per-stage validation gates** | each stage is specific and ends at a *runnable* proof; never advance on red | staged migration |
-| **One worktree per chat** — concurrent work is isolated in its own `git worktree` on a short-lived branch, integrated via PR; **never two chats on one working tree**, and you never touch another chat's uncommitted files | shared-tree collisions cost us (the `meeting-api` appeared mid-session; the `bot/` brick was destroyed) — uncommitted state must be isolated | git worktrees; trunk-based + PR · ADR-0019 |
-
-**Planning mode ⇄ execution mode — never build without a current plan:**
-- **A current plan always exists** — the *full path* from where we are to the goal: the staged route to "done", each stage with a runnable proof, plus the critical path and what's parallelizable. It is a **maintained doc** (kept in the maintainer workspace), not a memory. *The plan is the macro expectation; the expectation–reality loop below executes against it.*
-- **Goal vs objective.** The **goal** is the destination — the *end of the plan* (the release). An **objective** is the *current go* — the one waypoint you execute toward now; the plan is the ordered path of objectives to the goal. The objective is the **unit of execution and assessment**: you are always executing toward exactly **one open objective** (never drifting), and it closes either **expected** (result met it → **continue with the next *planned* objective** autonomously — do not stop to ask) or **unexpected** (result diverged → **stop, interpret it *with the human* as learning**, root-cause + codify, **and update the plan** — an unexpected result is exactly what triggers a re-plan). Expected closure flows on its own through the plan; unexpected closure pulls in the human *and* revises the plan (ADR-0017).
-- **Planning mode** produces or revises that plan *before* building — decompose the objective into staged proofs, mark the parallel workstreams, set each stage's definition-of-done. Output = an approved plan. *(design-before-build; staged migration)*
-- **Execution mode** runs the plan one stage at a time under the expectation–reality loop — instrument-validated, stop-on-surprise.
-- **The modes interlock.** A surprise that root-causes to a principle gap — or a changed objective — loops **back to planning**: revise the plan, then resume. The plan is *living* and always current; you are always in one mode or the other, never improvising without a path.
-
-> **Collapsed:** *Plan the full path (planning mode) → execute a stage under the loop (execution mode) → on a gap/surprise, re-plan. Never build without a current plan.*
-
-**The expectation–reality loop — how execution mode runs, and how the principle-set grows:**
-1. **State the expected behaviour first.** Before acting, name what the system *should* do and what "done" looks like for the current objective — the contract for the work in front of you. *You can't detect a divergence you never defined.* *(expectation-first; P19/P21 applied to the work itself)*
-2. **Validate cheaply by instrument — but know it's approximate.** Gates, unit/integration tests, the `eval/` `replay`·`analyze`·`benchmark` path are fast, reproducible, and run with no human — so they do the **broad, cheap filtering**. But their pass/fail is a *proxy* for "actually working": the proxy can mis-*define* success (green while broken, red while fine) or mis-*interpret* the signal (the `capture` tool once called a healthy gmeet "unhealthy"). **Cheap, not definitive** — green is necessary, never sufficient (P19).
-3. **The human is the ground-truth oracle — scarce, and fallible.** At the end of the day only a human can finally tell if the thing *actually works* — deploy the human precisely where cheap tests can't correctly **define** success or **interpret** the signal (real browser behaviour, real-meeting quality). Because the human is the scarcest resource *and* errs: spend it **last and least**, hand a **minimal, fully-instructed surface** (the exact `🧑` step), and **cross-validate both directions** — a green instrument is provisional until it correlates with real success; a human "it works" / "I topped up the balance" is checked against an instrument (ping the service, census the tape). A human↔instrument disagreement is a *signal*: usually the instrument's success-definition is the gap — fix it.
-   - **Instrumentalise the human's verdict.** Each human judgement is *captured* as ground truth — a golden (P8), an eval baseline, a recorded expected-vs-actual — so the cheap test is **calibrated to the human** and the human is needed less next time. (The `eval/` completeness·leakage·attribution scores *are* "is the transcript right?" turned reproducible.)
-4. **An unexpected error is a STOP.** Reality ≠ expectation ⇒ stop. Don't paper over it, blind-retry, or push past — an unpredicted behaviour is a *signal*, not a nuisance.
-5. **Root-cause every surprise — earn the learning with the human, and promote it twice.** Each unexpected error is a *symptom* of a missing/violated principle. Interpret it **with the human** (the ground-truth interpreter — a learning is never minted from an instrument alone), trace it to the gap, fix the instance, and **promote the learning to BOTH (a) the architecture** — a principle + its gate + an ADR, so it bites (P9) — **and (b) the learnings log** (the running ledger, kept in the maintainer workspace of *surprise → root-cause → promotion*; the log always, even for a *practice*/*candidate* with no P-number). *This is how the principle-set grows* — P18–P21 were each born from one such surprise. *(blameless root-cause; evolutionary architecture; ADR-0018)*
-
-**State the objective, then report facts — not evaluations.** A report is the actual result-state assessed against the **current objective** (*result vs objective*, ADR-0017), so it **names the objective first**, then ships the **raw evidence** that produced the result — the command + its actual output, the counts and names of what was checked, and (crucially) **what was *not*** (fakes vs real, type-checked vs executed, instrument vs human, the boundary of the claim). "Done" / "validated" / "works" is *your* interpretation — state it separately and *labelled*, downstream of the facts, so the human (the ground-truth interpreter) assesses result-vs-objective themselves and can overturn yours. *An interpretation without its evidence is an unbacked claim (P21); surface the facts.* See ADR-0016.
-
-> **Collapsed:** *Expect → instrument → (human: minimal, cross-validated) → stop on surprise → root-cause to a principle → codify. Report facts, not evaluations.*
-
-**The brick lifecycle (how a module is born):** scaffold (one template, incl. its `README.md`: *what · surface · deps*) → define its contract (a nested
-port, or `contracts/*.v1` if it crosses a boundary) → implement behind the port → pass the gate suite →
-*admit* it (consumers may now import its `index`). **A brick that isn't gate-green doesn't exist yet.**
-
-**Collapsed:** *Contract → pyramid → gates → small PR. Contracts (`lane:contract`) are human-gated. Fix
-in the owning brick. Decisions get an ADR. Big work is staged to runnable proofs.*
+- **An adapter** that translates no vocabulary, dispatches nothing and opens no test seam, over a
+  stable leaf, is inlined (P5).
+- **A boundary described only in a README** is acceptable for a leaf with no consumers. Once it has
+  two, it gets a script (P9).
+- **A shared kernel folder** (`shared/`) is allowed when it is small, stable and names the one
+  concern it hides.
 
 ---
 
-*This file is the source of truth for "how we build." Changes to a principle or a gate ride a
-`lane:contract`, human-reviewed PR and are recorded as an ADR under `docs/adr/`.*
+## 7. Changing this guide
+
+A change to a rule or to a check is a `lane:contract` pull request, reviewed by a person and recorded
+as a decision record under `docs/adr/`. A P-number that other files cite stays as an anchor.
+
+---
+
+## 8. Development process — how a change is made
+
+**One change:**
+1. **Contract first** — define or change the port or `contracts/*.v1` before the code.
+2. **Implement behind a port** — transports are adapters; the core stays provable offline.
+3. **Prove it level by level** — L1 golden → L2 unit (fake ports) → L3 integration → L4 live + eval (§5).
+4. **Run the checks** — `node scripts/gates.mjs all` (§4).
+5. **Small pull request** — short-lived branch, small diff.
+
+**Rules of this repository:**
+
+| Rule | Why |
+|---|---|
+| **`lane:contract` pull requests are read by a person** — the label routes any change that touches a `contracts/*.v1` to required human review; adding an optional field stays `v1`, a breaking change is `v2` | a published contract is read across languages and deployments |
+| **Fix in the module that owns the symptom** — the symptom → module table is `modules/README` | a consumer that compensates hides the producer's fault |
+| **Reproduce without a live meeting before you fix** | a module's own logs are a claim, not proof |
+| **Record a decision as an ADR** — a short, dated, numbered `docs/adr/NNNN-<slug>.md` holding one decision: context, the decision, the trade-off accepted | so that a boundary is not argued again later |
+| **Large work is staged**, each stage ending at a proof that runs | a stage is never started on a red one |
+| **One worktree per session** — concurrent work happens in its own `git worktree` on a short-lived branch and is integrated by pull request; nobody edits another session's uncommitted files ([ADR-0019](https://github.com/Vexa-ai/vexa/blob/main/docs/adr/0019-one-worktree-per-chat.md)) | uncommitted state in a shared tree gets overwritten |
+
+**Planning and execution**
+- **A current plan always exists**: the staged route from the present state to the goal, each stage with a proof that runs, the critical path, and what can run in parallel. It is a maintained document (kept in the maintainer workspace).
+- **Goal and objective.** The goal is the end of the plan (the release). An objective is the one waypoint being executed now. An objective closes **expected** (the result met it: continue with the next planned objective) or **unexpected** (the result diverged: stop, interpret it with a person, find the cause and update the plan) (ADR-0017).
+- **Planning** produces or revises the plan before code: the objective cut into staged proofs, the parallel workstreams marked, each stage's definition of done.
+- **Execution** runs the plan one stage at a time under the loop below. A surprise that traces to a missing rule, or a changed objective, goes back to planning.
+
+**The expectation–reality loop**
+1. **State the expected behaviour first**: what the system should do and what done looks like for the current objective.
+2. **Check cheaply by instrument.** The checks, unit and integration tests and the `eval/` `replay` · `analyze` · `benchmark` path are fast and need no person. Their pass or fail stands in for "it works" and can be wrong in either direction, so green is necessary and not sufficient (P19).
+3. **A person judges last.** Use a person where an instrument cannot define success or read the signal (real browser behaviour, real-meeting quality), with a minimal, fully instructed step. Cross-check both ways: a green instrument is provisional until it matches real success, and a person's "it works" is checked against an instrument. Each human judgement is captured as a golden (P8), an eval baseline or a recorded expected-versus-actual, so that the instrument is calibrated to it.
+4. **An unexpected result is a stop.** No retry without a reason, no pushing past.
+5. **Find the cause of every surprise with a person, and record it twice**: in this guide (a rule, the script that reads it and an ADR) and in the learnings log kept in the maintainer workspace (ADR-0018).
+
+**Report facts, then your reading.** A report names the current objective, then gives the raw evidence: the command and its output, the counts and names of what was checked, and what was not (fakes or real, type-checked or executed, instrument or person). "Done", "validated" and "works" are the reporter's reading: stated separately, labelled, after the facts (P21; ADR-0016, ADR-0017).
+
+**How a module starts:** scaffold it from the template, with its `README.md` (what it is, what it
+exposes, what it depends on) → define its contract (a nested port, or `contracts/*.v1` if it crosses
+a boundary) → implement behind the port → run the checks → consumers may import its `index`.
