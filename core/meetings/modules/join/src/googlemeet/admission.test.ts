@@ -427,19 +427,18 @@ async function outcomeOf(run: Promise<unknown>, watchdogMs = 10_000): Promise<st
   const RECORDED = 'This video call is being recorded';
   // One dialog can say both: notes being taken or sharing with a notetaker decides, and the bot clicks.
   const COMBINED = [
+    'This video call is being recorded for Gemini',
     'This video call is being recorded and Gemini is taking notes',
     'Gemini is taking notes. A transcript is saved to the organizer\'s Drive',
     'This video call is being transcribed. The transcript will be shared with the host',
     'Your call audio and video will be shared with Read AI. RECORDING IS ON',
     'Gemini is taking notesRecording is on',   // adjacent blocks: textContent joins them with no space
   ];
-  // Gemini's name alone does not make a recording notice one about notes.
-  const GEMINI_RECORDS = 'This video call is being recorded for Gemini';
   for (const [text, config] of [
     [GEMINI, {}],
     [SHARED, {}],
     ...COMBINED.map((t) => [t, {}] as const),
-    ...[TRANSCRIBED, RECORDED, GEMINI_RECORDS, ...COMBINED].map((t) => [t, { acceptRecordingNotice: true }] as const),
+    ...[TRANSCRIBED, RECORDED, ...COMBINED].map((t) => [t, { acceptRecordingNotice: true }] as const),
   ] as const) {
     resetEscalation();
     const clicks: string[] = [];
@@ -451,7 +450,7 @@ async function outcomeOf(run: Promise<unknown>, watchdogMs = 10_000): Promise<st
   //      clicks nothing, asks for a person, and ends with the notice as the reason. The same whether the
   //      notice comes over the lobby text, with no lobby at all, or is there from the start. A lobby the
   //      bot saw is reported before the person is asked for; one it did not see is never reported.
-  for (const text of [TRANSCRIBED, RECORDED, GEMINI_RECORDS]) {
+  for (const text of [TRANSCRIBED, RECORDED]) {
     for (const [where, lobby, opensAfterMs] of [
       ['over the lobby text', [LOBBY_BEHIND], 10_000],
       ['with no lobby, after 10 s', [], 10_000],

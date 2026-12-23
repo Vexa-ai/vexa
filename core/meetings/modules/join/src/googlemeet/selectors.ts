@@ -76,7 +76,7 @@ export const googleJoinRefusedIndicators: string[] = [
 // Meet's JOIN NOTICES: a dialog over the call that offers Leave / Join now and keeps the joiner out of
 // the media until it is answered. What a notice says decides who may answer it, and that is read from
 // the whole dialog's text (admission.ts readMeetNotice), because one dialog can say several things:
-//  - "Gemini is taking notes" (#1251) or "Your call audio and video will be shared with <notetaker>"
+//  - it names Gemini or notes being taken (#1251) or "Your call audio and video will be shared with <notetaker>"
 //    (#1727, @manoloalvarez): every participant clicks "Join now" to enter, and so does the bot, also when
 //    the same dialog mentions recording or transcription. These are the one exception to #429;
 //  - it names recording or transcription and none of those: where the meeting's administrator requires
@@ -94,10 +94,8 @@ export const googleRecordingNoticeText = /record|transcri/i;
 const recordingLabel = ':is([aria-label*="record" i], [aria-label*="transcri" i])';
 export const googleRecordingNoticeLabelSelector =
   `${googleNoticeDialogSelector}:is(${recordingLabel}, :has(${recordingLabel}))`;
-// Notes being taken, or the call shared with a notetaker: answered whatever else the dialog says. Gemini's
-// name alone is answered only on a dialog that names no recording.
-export const googleNotesOrSharingText = /taking notes|will be shared with/i;
-export const googleNotesNoticeText = /taking notes|will be shared with|^(?![\s\S]*(?:record|transcri))[\s\S]*gemini/i;
+// Answered whatever else the dialog says.
+export const googleNotesNoticeText = /taking notes|gemini|will be shared with/i;
 
 // Google's Gemini "take notes for me" in-call consent prompt (Vexa-ai/vexa#454,
 // @thatditsyboy; issue #429). This is a consent gate, not mere chrome: until a

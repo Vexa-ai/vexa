@@ -10,7 +10,6 @@ import {
   googleNoticeDialogSelector,
   googleNoticeJoinNowSelector,
   googleNotesNoticeText,
-  googleNotesOrSharingText,
   googleRecordingNoticeLabelSelector,
   googleRecordingNoticeText,
   googleKnockExpiredIndicators
@@ -320,16 +319,16 @@ export async function checkForWaitingRoomIndicators(page: Page): Promise<boolean
 }
 
 // The join notice on the page (selectors.ts), if any, and its "Join now". The one place that reads what a
-// notice says: a dialog that names recording or transcription, and neither notes being taken nor sharing with
-// a notetaker, is a `recording` notice, and while one is up no other notice is offered.
+// notice says: a dialog that names recording or transcription, and none of notes being taken, Gemini or
+// sharing with a notetaker, is a `recording` notice, and while one is up no other notice is offered.
 async function readMeetNotice(page: Page): Promise<{ kind: "recording" | "notes"; joinNow: Locator } | null> {
   try {
     const dialogs = page.locator(googleNoticeDialogSelector);
-    const recording = dialogs.filter({ hasText: googleRecordingNoticeText, hasNotText: googleNotesOrSharingText })
+    const recording = dialogs.filter({ hasText: googleRecordingNoticeText, hasNotText: googleNotesNoticeText })
       .locator(googleNoticeJoinNowSelector).first();
     if (await recording.isVisible()) return { kind: "recording", joinNow: recording };
     // An icon or the dialog itself can say it only to a screen reader.
-    const labelled = page.locator(googleRecordingNoticeLabelSelector).filter({ hasNotText: googleNotesOrSharingText })
+    const labelled = page.locator(googleRecordingNoticeLabelSelector).filter({ hasNotText: googleNotesNoticeText })
       .locator(googleNoticeJoinNowSelector).first();
     if (await labelled.isVisible()) return { kind: "recording", joinNow: labelled };
     // The locator is resolved again at the click: a dialog whose text turned into a recording notice in
