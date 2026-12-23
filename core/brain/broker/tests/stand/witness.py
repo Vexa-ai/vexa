@@ -276,7 +276,7 @@ check("the boot refuses without VEXA_CONNECTIONS_ROUTES", r.returncode == 7 and 
 tampered = os.path.join(DIR, "tampered")
 shutil.rmtree(tampered, ignore_errors=True)
 shutil.copytree("/app/src", tampered)
-f = os.path.join(tampered, "credential_broker", "routes.v1.json")
+f = os.path.join(tampered, "credential_broker", "broker-routes.v1.json")
 spec = json.load(open(f))
 next(x for x in spec["routes"] if x["path"] == "/request")["owner"] = None
 json.dump(spec, open(f, "w"))

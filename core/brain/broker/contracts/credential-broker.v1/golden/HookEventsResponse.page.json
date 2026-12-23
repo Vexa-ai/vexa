@@ -1,6 +1,6 @@
 {
   "hook_id": "hk_0123456789abcdef0123456789abcdef",
-  "scheme": "vexa",
+  "scheme": "hmac",
   "items": [
     {
       "seq": 8,

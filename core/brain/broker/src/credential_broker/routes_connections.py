@@ -6,7 +6,7 @@ Every route that could send or hand out a credential (the account reads, Gmail d
 events that mail guests, custom-service calls, custom secrets and OAuth applications, the
 preferences they read) was deleted on R21 (delete, not switch off); the
 brain's Gmail is the per-Grant broker.v1 `/request` of `routes_request.py` and `brain_gmail.py`.
-`routes.v1.json` lists every mounted route with its owner.
+`broker-routes.v1.json` lists every mounted route with its owner.
 
 No route returns a stored credential. Errors are fixed sentences and never echo input.
 """

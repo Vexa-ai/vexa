@@ -1,7 +1,7 @@
-"""The one route table (`routes.v1.json`): every route this broker mounts, classed and owned.
+"""The one route table (`broker-routes.v1.json`): every route this broker mounts, classed and owned.
 
 R21: every send or credential hand-out route nothing owns was deleted from
-the code, not switched off. What is left is listed in `routes.v1.json`, each route with its class
+the code, not switched off. What is left is listed in `broker-routes.v1.json`, each route with its class
 (`send`, `credential-handout`, `other`) and its owner; a send or hand-out route also names the
 ruling that allows it. `check_app` refuses an app whose route table differs from the list, or a
 list with an unowned route, so a route added in code without a reviewed line here stops the boot
@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-FILE = Path(__file__).with_name("routes.v1.json")
+FILE = Path(__file__).with_name("broker-routes.v1.json")
 CLASSES = ("send", "credential-handout", "other")
 OWNED = ("send", "credential-handout")
 
@@ -49,7 +49,7 @@ def pairs(spec: dict) -> set:
 
 def check_deployment(name: str, spec: dict) -> None:
     if name not in (spec.get("deployments") or ()):
-        raise ValueError("VEXA_CONNECTIONS_ROUTES must name a deployment in routes.v1.json: "
+        raise ValueError("VEXA_CONNECTIONS_ROUTES must name a deployment in broker-routes.v1.json: "
                          + ", ".join(spec.get("deployments") or ()))
 
 
@@ -82,7 +82,7 @@ def check_app(app, spec: dict) -> None:
     """Refuse an app whose routes are not exactly the owned list."""
     bad = problems(spec)
     served, listed = table(app), pairs(spec)
-    bad += [f"{m} {p}: served but not in routes.v1.json" for m, p, *_ in sorted(served - listed, key=str)]
+    bad += [f"{m} {p}: served but not in broker-routes.v1.json" for m, p, *_ in sorted(served - listed, key=str)]
     bad += [f"{m} {p}: listed but not served" for m, p in sorted(listed - served)]
     if bad:
         raise ValueError("route table refused: " + "; ".join(bad))

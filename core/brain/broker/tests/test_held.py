@@ -268,7 +268,7 @@ def test_callers_file(tmp_path):
 
 
 def test_routes_are_owned_and_the_secret_route_is_a_classed_hand_out():
-    spec = json.loads((Path(rh.__file__).with_name("routes.v1.json")).read_text())
+    spec = json.loads((Path(rh.__file__).with_name("broker-routes.v1.json")).read_text())
     by = {(r["method"], r["path"]): r for r in spec["routes"]}
     assert by[("POST", "/held/secret")]["class"] == "credential-handout" and by[("POST", "/held/secret")]["ruling"]
     assert by[("POST", "/held/list")]["class"] == "other" and by[("POST", "/held/state")]["class"] == "other"

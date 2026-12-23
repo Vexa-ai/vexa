@@ -8,7 +8,7 @@
    the control, this is the tripwire;
 3. every declared Gmail call, run once against the recording fake Gmail, records no send, import,
    insert or settings path;
-4. the broker mounts only the owned routes of routes.v1.json: no SMTP credential, /call, /draft,
+4. the broker mounts only the owned routes of broker-routes.v1.json: no SMTP credential, /call, /draft,
    /draft-update or /calendar-event route exists (deleted on R21; tests/test_route_table.py).
 """
 from __future__ import annotations

@@ -51,7 +51,7 @@
     {
       "key": "VEXA_CONNECTIONS_ROUTES",
       "class": "required-explicit",
-      "description": "the deployment whose owned routes this broker serves: a name in routes.v1.json `deployments` (today only `brain`). Unset or unknown refuses the boot, and the app refuses to start when the routes it serves differ from that list or a listed route has no owner (R21, 25 Nov 2026)",
+      "description": "the deployment whose owned routes this broker serves: a name in broker-routes.v1.json `deployments` (today only `brain`). Unset or unknown refuses the boot, and the app refuses to start when the routes it serves differ from that list or a listed route has no owner (R21, 25 Nov 2026)",
       "targets": ["compose", "helm"]
     },
     {

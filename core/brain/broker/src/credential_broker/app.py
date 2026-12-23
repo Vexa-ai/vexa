@@ -13,12 +13,12 @@ the OAuth state that binds a consent to the browser session that started it.
 This module wires the assertion middleware, the error handlers and the probes, and includes
 the routes (`routes_connections.py`, `routes_sensors.py`, `routes_hooks.py`, `routes_request.py`);
 the shared state and checks are `broker.py`, the request bodies `models.py`. The app it builds
-serves exactly the owned routes of `routes.v1.json` (`route_table.py`) or is refused: every send or
+serves exactly the owned routes of `broker-routes.v1.json` (`route_table.py`) or is refused: every send or
 credential hand-out route nothing owned (SMTP credential, custom-service calls, Gmail drafts,
 calendar events, Git, bot-account and model-key hand-outs) was deleted on R21 (25 Nov 2026).
 
 No route returns a stored credential to its caller, except the signing secret of a hook the person
-just made (`routes.v1.json` names its owner and ruling). Errors are fixed sentences and never echo input. Every refusal and every fault is logged as a typed line — source, kind,
+just made (`broker-routes.v1.json` names its owner and ruling). Errors are fixed sentences and never echo input. Every refusal and every fault is logged as a typed line — source, kind,
 route — and never with a value.
 """
 from __future__ import annotations

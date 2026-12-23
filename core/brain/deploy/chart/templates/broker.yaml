@@ -146,7 +146,7 @@ spec:
         {{- include "brain.secCtx" . | nindent 8 }}
         ports: [{containerPort: 8100, name: http}]
         env:
-        - {name: VEXA_CONNECTIONS_ROUTES, value: brain}   # required by a broker/ image of this tree (unset or all refuses to boot; routes.v1.json owners); an older image ignores it, so this line may land before the image
+        - {name: VEXA_CONNECTIONS_ROUTES, value: brain}   # required by a broker/ image of this tree (unset or all refuses to boot; broker-routes.v1.json owners); an older image ignores it, so this line may land before the image
         - {name: VEXA_CONNECTIONS_STATE_DIR, value: /state}
         - {name: VEXA_CONNECTIONS_STORE, value: local}
         - {name: VEXA_CONNECTIONS_STORE_KEY_FILE, value: /store-key/store.key}

@@ -1,6 +1,6 @@
 {
   "hook_id": "hk_0123456789abcdef0123456789abcdef",
-  "scheme": "stripe",
+  "scheme": "hmac",
   "items": [],
   "cursor": 8,
   "has_more": false,

@@ -66,7 +66,7 @@ def build_app(env: Optional[Mapping[str, str]] = None) -> FastAPI:
         except assertion.KeyUnavailable:
             pass
     store = build_store(settings)
-    # VEXA_CONNECTIONS_ROUTES: required, the deployment's column in routes.v1.json (route_table.py).
+    # VEXA_CONNECTIONS_ROUTES: required, the deployment's column in broker-routes.v1.json (route_table.py).
     # Unset refuses the boot: no default can mount routes nobody listed.
     profile = (environ.get("VEXA_CONNECTIONS_ROUTES") or "").strip()
     try:

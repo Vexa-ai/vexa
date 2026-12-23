@@ -7,7 +7,7 @@
 | `broker.py` | the shared core every route calls: metadata access, the store port, caller checks, the audit trail, typed fault lines, OAuth helpers |
 | `models.py` | the request bodies, one strict model per contract request shape |
 | `metadata.py` | the state directory: `metadata.sqlite`'s schema and its additive migration, and the broker-private HMAC key |
-| `routes.v1.json`, `route_table.py` | the one route table: every mounted route classed (`send`, `credential-handout`, `other`) with its owner, a send or hand-out route with its ruling; the app refuses to start on any other route or an unowned one; `VEXA_CONNECTIONS_ROUTES` (required) names the deployment |
+| `broker-routes.v1.json`, `route_table.py` | the one route table: every mounted route classed (`send`, `credential-handout`, `other`) with its owner, a send or hand-out route with its ruling; the app refuses to start on any other route or an unowned one; `VEXA_CONNECTIONS_ROUTES` (required) names the deployment |
 | `routes_connections.py` | the calendar connection's lifecycle: list, setup (Google Calendar only), consent and the Google callback, disconnect, delete |
 | `routes_sensors.py`, `sensor_grants.py` | the sensors role's calendar-changes read, which reads only under a live grant the person issued on that connection; the person's grant routes (`/api/sensor-grants`: issue, list, revoke; agent and human roles); and the one-time upgrade adoption for calendars the audit shows a sensor was already reading |
 | `assertion.py` | VENDORED from `core/agent/contracts/credential-broker.v1/assertion.py` — edit the canonical copy, then copy it here byte for byte |

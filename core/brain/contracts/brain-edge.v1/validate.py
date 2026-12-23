@@ -20,7 +20,7 @@ E = json.load(open(os.path.join(H, "edge.json"))); bad = 0
 def out(ok, what): global bad; print(("  ok  " if ok else "  BAD ") + what); bad += (not ok)
 out(not check("Edge", E), "edge.json is an Edge " + "; ".join(check("Edge", E)))
 cases = []
-for f in sorted(os.listdir(os.path.join(H, "golden"))):
+for f in sorted(n for n in os.listdir(os.path.join(H, "golden")) if n.endswith(".json")):
     d = json.load(open(os.path.join(H, "golden", f))); e = check(f.split(".")[0], d); cases.append((f, d))
     if e: out(False, f + ": " + "; ".join(e))
 out(True, "%d golden cases conform" % len(cases)) if not bad else None

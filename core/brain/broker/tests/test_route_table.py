@@ -1,7 +1,7 @@
 """THE ROUTE TABLE BUILD CHECK (delete every send or hand-out
 route nothing owns). Each test fails the build:
 
-1. the app serves exactly the routes `routes.v1.json` lists, each classed and owned, and a send or
+1. the app serves exactly the routes `broker-routes.v1.json` lists, each classed and owned, and a send or
    credential-handout route names the ruling that allows it;
 2. a send route without an owner, an unlisted route (a HEAD-only one too), or a listed route nobody
    serves stops the app, and so does a deployment name not in the file;
@@ -91,7 +91,7 @@ def test_an_unlisted_send_route_in_code_stops_the_app(broker, spec):
     @app.post("/api/connections/{cid}/call")
     def sneaked_in():                                  # pragma: no cover - never served
         return {}
-    with pytest.raises(ValueError, match="served but not in routes.v1.json"):
+    with pytest.raises(ValueError, match="served but not in broker-routes.v1.json"):
         route_table.check_app(app, spec)
 
 
@@ -111,7 +111,7 @@ def test_a_listed_route_nobody_serves_stops_the_app(spec):
 
 
 def test_the_check_reads_the_file_the_image_ships(spec):
-    assert json.loads((SRC / "routes.v1.json").read_text()) == spec
+    assert json.loads((SRC / "broker-routes.v1.json").read_text()) == spec
     assert spec["deployments"] == ["brain"]
 
 

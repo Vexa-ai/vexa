@@ -1,0 +1,2 @@
+# A README in templates/ must stay out of the template renderer.
+templates/README.md

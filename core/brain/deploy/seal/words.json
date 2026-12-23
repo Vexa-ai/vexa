@@ -10,7 +10,7 @@
    "address": 1,
    "bot": 2,
    "bots": 1,
-   "broker": 8,
+   "broker": 9,
    "calendar": 7,
    "changes": 2,
    "draft": 3,
@@ -35,7 +35,7 @@
   "broker/src/credential_broker/app.py": {
    "account": 1,
    "bot": 1,
-   "broker": 27,
+   "broker": 29,
    "calendar": 1,
    "connect": 9,
    "docs": 1,
@@ -105,6 +105,30 @@
    "url": 20,
    "witness": 1
   },
+  "broker/src/credential_broker/broker-routes.v1.json": {
+   "account": 7,
+   "ask": 1,
+   "asked": 1,
+   "bot": 1,
+   "broker": 9,
+   "calendar": 6,
+   "changes": 3,
+   "connect": 4,
+   "draft": 2,
+   "effort": 1,
+   "ends": 1,
+   "gmail": 5,
+   "google": 4,
+   "hold": 2,
+   "human": 18,
+   "mail": 1,
+   "never": 10,
+   "page": 2,
+   "panel": 2,
+   "test": 8,
+   "token": 3,
+   "who": 2
+  },
   "broker/src/credential_broker/broker.py": {
    "account": 1,
    "broker": 7,
@@ -143,7 +167,7 @@
   "broker/src/credential_broker/config.v1.json": {
    "address": 1,
    "ask": 1,
-   "broker": 19,
+   "broker": 20,
    "calendar": 8,
    "changes": 3,
    "connect": 3,
@@ -514,7 +538,7 @@
   },
   "broker/src/credential_broker/main.py": {
    "account": 3,
-   "broker": 25,
+   "broker": 26,
    "connect": 3,
    "gmail": 1,
    "google": 2,
@@ -714,35 +738,11 @@
    "who": 1
   },
   "broker/src/credential_broker/route_table.py": {
-   "broker": 1,
+   "broker": 6,
    "join": 3,
    "never": 1,
    "seen": 3,
    "test": 2
-  },
-  "broker/src/credential_broker/routes.v1.json": {
-   "account": 7,
-   "ask": 1,
-   "asked": 1,
-   "bot": 1,
-   "broker": 9,
-   "calendar": 6,
-   "changes": 3,
-   "connect": 4,
-   "draft": 2,
-   "effort": 1,
-   "ends": 1,
-   "gmail": 5,
-   "google": 4,
-   "hold": 2,
-   "human": 18,
-   "mail": 1,
-   "never": 10,
-   "page": 2,
-   "panel": 2,
-   "test": 8,
-   "token": 3,
-   "who": 2
   },
   "broker/src/credential_broker/routes_bytes.py": {
    "address": 1,
@@ -760,7 +760,7 @@
    "ask": 7,
    "asked": 6,
    "awaiting": 5,
-   "broker": 8,
+   "broker": 9,
    "calendar": 4,
    "changes": 1,
    "connect": 7,
@@ -3626,6 +3626,9 @@
    "url": 5,
    "who": 2
   },
+  "core/contracts/broker.v1/golden/README.md": {
+   "broker": 1
+  },
   "core/contracts/broker.v1/golden/accept-01-a-request-for-a-person-under-their-grant.json": {
    "broker": 1,
    "calendar": 2,
@@ -4795,6 +4798,9 @@
   "core/contracts/predicate.v1/README.md": {
    "never": 2
   },
+  "core/contracts/predicate.v1/golden/README.md": {
+   "context": 1
+  },
   "core/contracts/predicate.v1/predicate.schema.json": {
    "min": 6,
    "never": 2,
@@ -5562,6 +5568,9 @@
   "core/sql/96-audience.sql": {
    "sources": 7,
    "who": 4
+  },
+  "core/sql/README.md": {
+   "install": 2
   },
   "deploy/migrations/10.sql": {
    "gate": 3,
