@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from typing import Any, Optional
 from urllib.parse import quote
 
@@ -31,6 +32,9 @@ from .workload_env import forwarded_env, name_component
 MANAGED_LABEL = "runtime.managed"
 WORKLOAD_ID_LABEL = "runtime.workload_id"
 _COMPOSE_LABEL = "com.docker.compose.project"
+# How long cleanup waits for a removal that somebody else started, and how often it looks.
+REMOVAL_WAIT_SEC = 10.0
+REMOVAL_POLL_SEC = 0.2
 
 logger = logging.getLogger("runtime_kernel.docker_backend")
 
@@ -438,8 +442,22 @@ class DockerBackend:
     def cleanup(self, h: WorkloadHandle) -> None:
         # Reclaim MUST be truthful: a failed force-delete while the container may still be running
         # would let `destroy` report `destroyed` over a live bot. 404 = already gone (fine).
-        r = self._req("DELETE", f"/containers/{h._impl}?force=true")  # type: ignore[attr-defined]
+        name = h._impl  # type: ignore[attr-defined]
+        r = self._req("DELETE", f"/containers/{name}?force=true")
+        if r.status_code == 409 and "already in progress" in r.text:
+            # Another removal of the same container is running: it is gone once that one finishes.
+            if self._wait_until_gone(name):
+                return
         if r.status_code not in (204, 404):
             raise RuntimeError(
                 f"docker delete {h._impl} failed ({r.status_code}): {r.text.strip()[:200]}"
             )
+
+    def _wait_until_gone(self, name: str) -> bool:
+        deadline = time.monotonic() + REMOVAL_WAIT_SEC
+        while True:
+            if self._req("GET", f"/containers/{name}/json").status_code == 404:
+                return True
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(REMOVAL_POLL_SEC)
