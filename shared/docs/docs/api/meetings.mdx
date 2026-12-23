@@ -36,10 +36,11 @@ Pass one of these as `platform`:
 | Jitsi Meet | `jitsi` * |
 | Nextcloud Talk | `nextcloud_talk` † |
 | Yandex Telemost | `telemost` ‡ |
+| Discord voice channel | `discord` (off until [set up](/how-to/discord)) |
 | Voice note (no meeting) | `voice_note` |
 | Call in Minutes (a LiveKit room on this deployment) | `vexa_call` |
 
-The bot joins like any participant — no plugins, no host configuration (except Nextcloud Talk, †).
+The bot joins like any participant — no plugins, no host configuration (except Nextcloud Talk, †, and Discord).
 
 A **`voice_note`** joins nothing: `POST /bots {"platform": "voice_note"}` (no `meeting_url`,
 `passcode` or `teams_base_host`; `native_meeting_id` is minted as `vn-…` when omitted; optional
@@ -494,7 +495,7 @@ reported its model), `configured` (the configured model id) or `assumed` (no mod
 code). Scope `bot` or `tx`. Details:
 [Transcription language](/how-to/transcription-language#which-languages-you-can-choose).
 <ParamField body="transcribe_enabled" type="boolean">Whether this spawn should request transcription. **Resolution:** an explicit value wins; else the deployment env `TRANSCRIBE_ENABLED`; else `true`. Non-boolean values (other than the common string forms `true`/`false`/`1`/`0`/`yes`/`no`/`on`/`off`) are refused with `422` (`transcribe_enabled must be a boolean`). When the resolved value is `true` and no STT backend is configured, `POST /bots` answers **503** and says so (`The bot was not started: transcription is not set up on this server. …`). Set one for the deployment, or for yourself with [`PUT /user/transcription`](/api/settings#transcription-backend); that save is checked against the endpoint itself and answers `422` (`transcription_endpoint_rejected`) when it rejects the token, can't pay or has a wrong path, so a bot is never sent to an endpoint that was broken when it was saved. Set `false` for **capture-only** (bot may still join; no STT client is constructed).</ParamField>
-<ParamField body="recording_enabled" type="boolean">Whether this spawn should persist an **audio** recording (see [Recordings](/how-to/recordings) — there is no video recording path). Same resolution pattern as `transcribe_enabled` against env `RECORDING_ENABLED` (default `true` at the env resolver; the service default when callers omit it follows the request/env chain). Capture-only (`transcribe_enabled=false`) is **not** the same as recorded — recording is gated separately; see [Capture now, transcribe later](/how-to/deferred-transcription).</ParamField>
+<ParamField body="recording_enabled" type="boolean">Whether this spawn should persist an **audio** recording (see [Recordings](/how-to/recordings)). Where the deployment sets `RECORD_VIDEO`, such a meeting also gets a [screen recording](/how-to/recordings#screen-recording). Same resolution pattern as `transcribe_enabled` against env `RECORDING_ENABLED` (default `true` at the env resolver; the service default when callers omit it follows the request/env chain). Capture-only (`transcribe_enabled=false`) is **not** the same as recorded — recording is gated separately; see [Capture now, transcribe later](/how-to/deferred-transcription).</ParamField>
 
 ```bash POST /bots
 curl -X POST "$API_BASE/bots" \
@@ -952,7 +953,7 @@ real container's extension).
 
 A deployment that sets `RECORD_VIDEO` also records the screen. Such a recording carries
 `playback_url.hls`: `GET /recordings/{recording_id}/hls/playlist.m3u8`, whose parts are read on the same
-path with the same key.
+path with the same key. See [Screen recording](/how-to/recordings#screen-recording).
 
 ## How it works
 

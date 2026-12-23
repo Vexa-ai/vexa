@@ -48,8 +48,13 @@ curl -X POST "$API_BASE/bots" \
 ```
 
 The bot shows up in the channel under the name of your Discord application, not `bot_name`. It listens and
-transcribes only: no recording, no speech and no chat. It leaves when it is stopped, when the channel has
-been empty for a while, or when somebody disconnects it. Tell the people in the channel that they are
-being transcribed.
+transcribes only: no recording, no speech and no chat. Tell the people in the channel that they are being transcribed.
+
+It leaves when it is stopped, when somebody disconnects it, 2 minutes after the last person has left
+(`automatic_leave.max_time_left_alone`), 10 minutes after it joined if nobody came
+(`automatic_leave.no_one_joined_timeout`), and after 4 hours in any case (`BOT_MAX_ACTIVE_MS`). Other bots in
+the channel do not count as people. If its connection to Discord is lost, the meeting ends as `failed`.
+
+Discord is proven by tests in this release, not in a live channel.
 
 Vexa Lite does not run the Discord bot.

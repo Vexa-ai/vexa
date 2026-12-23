@@ -43,7 +43,8 @@ export const AREAS = {
   brain: "Brain",
   install: "Installing and running",
 };
-const PLATFORMS = ["Google Meet", "Microsoft Teams", "Zoom", "Jitsi", "LiveKit", "YouTube"];
+const PLATFORMS = ["Google Meet", "Microsoft Teams", "Zoom", "Jitsi", "Yandex Telemost", "Nextcloud Talk", "Discord",
+  "LiveKit", "YouTube"];
 const ON = ["always", "default", "opt-in"];
 const STATUS = ["works", "experimental"];
 const NO_TEST = "no test";

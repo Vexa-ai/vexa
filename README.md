@@ -303,11 +303,11 @@ How many abilities each area has. The full list, with settings and guides, is on
 
 | Area | Works | Experimental |
 |---|---|---|
-| Meeting platforms | 13 | 4 |
-| The meeting bot | 18 | 3 |
-| Recording | 9 | 0 |
+| Meeting platforms | 13 | 7 |
+| The meeting bot | 19 | 6 |
+| Recording | 9 | 3 |
 | Transcription | 19 | 0 |
-| Speakers | 4 | 1 |
+| Speakers | 4 | 2 |
 | Calendar | 7 | 0 |
 | API and integrations | 20 | 0 |
 | Users and access | 11 | 1 |

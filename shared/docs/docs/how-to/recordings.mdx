@@ -1,6 +1,6 @@
 ---
 title: "Retrieve a meeting recording"
-description: "List recordings and stream the audio — from your own object storage on a self-host."
+description: "List recordings, stream the audio, and record the screen as well — from your own object storage on a self-host."
 ---
 
 <Note>
@@ -75,6 +75,24 @@ curl -sS -D - -o /dev/null -H "X-API-Key: $API_KEY" -H "Range: bytes=0-1023" \
 # Content-Range: bytes 0-1023/<total>
 ```
 
+## Screen recording
+
+Off by default, and a choice of the deployment, not of one request. With `RECORD_VIDEO=true` every meeting that
+is recorded also gets a recording of the bot's screen with the meeting's sound. The audio recording stays as it
+is. `RECORD_VIDEO_CODEC` and `VIDEO_HWACCEL` choose how it is encoded: see [Configuration](/configuration).
+
+It costs CPU and storage for each bot. Tell the people in the meeting that they are filmed.
+
+Such a recording carries `playback_url.hls`, the address of an HLS playlist. The parts it names are read on the
+same path, and every request needs the key:
+
+```bash
+curl -H "X-API-Key: $API_KEY" "$API_BASE/recordings/42/hls/playlist.m3u8"
+```
+
+The dashboard plays the audio only. If the screen cannot be recorded, the meeting still has its audio. Deleting
+the recording deletes the video with it.
+
 ## Get a transcript from a recording
 
 Recorded a meeting with transcription off (or STT was down mid-meeting)? Turn the recording into
@@ -94,7 +112,9 @@ you send `{"replace": true}` to [transcribe it again](/api/meetings#transcribe-a
 ## Where it's stored
 
 meeting-api writes recordings over S3 to the bucket configured by `MINIO_*`
-([Configuration](/configuration#database-storage)); clients only ever receive the bytes through the
+([Configuration](/configuration#database-storage)), or to
+[Azure Blob Storage](/configuration#recordings-in-azure-blob-storage) or
+[Google Cloud Storage](/configuration#recordings-in-google-cloud-storage); clients only ever receive the bytes through the
 API above. On a self-host that's infrastructure you control; a no-egress deployment keeps recordings
 entirely in-VPC.
 

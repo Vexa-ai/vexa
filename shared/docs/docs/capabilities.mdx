@@ -18,6 +18,9 @@ Those marked *no test* have no automatic test of their own.
 | Join a Zoom meeting as a guest | Zoom | Always | [Guide](/how-to/send-a-bot) |
 | Join a Jitsi meeting (*experimental*) | Jitsi | Always | [Guide](/how-to/send-a-bot) |
 | Join meetings on your own Jitsi server (*experimental*) | Jitsi | Off; turn on with `VEXA_JITSI_HOSTS` | [Guide](/api/meetings) |
+| Join a Yandex Telemost meeting as a guest (*experimental*) | Yandex Telemost | Always | [Guide](/how-to/send-a-bot) |
+| Join Nextcloud Talk calls on your own server (*experimental*) | Nextcloud Talk | Off; turn on with `NEXTCLOUD_TALK_USERS` | [Guide](/how-to/send-a-bot) |
+| Transcribe a Discord voice channel (*experimental*) | Discord | Off; turn on with `DISCORD_USERS` | [Guide](/how-to/discord) |
 | Join meetings that need a passcode | Microsoft Teams, Zoom, Jitsi | Always, `passcode` | [Guide](/api/meetings) |
 | Send a bot by pasting the meeting link | Google Meet, Microsoft Teams, Zoom, Jitsi | Always, `meeting_url` | [Guide](/how-to/send-a-bot) |
 | Join meeting servers inside a private network | Microsoft Teams, Zoom, Jitsi | Off; turn on with `VEXA_MEETING_HOST_ALLOW` | [Guide](/configuration) |
@@ -45,14 +48,18 @@ Those marked *no test* have no automatic test of their own.
 | Send a new bot into the same meeting record | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `continue_meeting` |  |
 | Read the meeting chat (*experimental*) | Google Meet, Jitsi | Always | [Guide](/api/meetings) |
 | Send a message to the meeting chat (*experimental*) | Google Meet, Jitsi | Always | [Guide](/api/meetings) |
+| Tell the meeting chat that a bot is there (*experimental*) | Google Meet, Jitsi | Off; turn on with `chat_notice` | [Guide](/how-to/send-a-bot) |
+| Let anyone in the meeting stop the bot by chat (*experimental*) | Google Meet, Jitsi | Off; turn on with `chat_stop_words` | [Guide](/how-to/send-a-bot) |
 | Limit how many bots a person can run at once | Google Meet, Microsoft Teams, Zoom, Jitsi | Always, `max_concurrent_bots` | [Guide](/api/settings) |
 | Queue bots over the limit instead of refusing | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `VEXA_BOT_ADMISSION_QUEUE` |  |
-| Update bots without a release, on some or all | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `VEXA_BOT_HOT_SOURCE` |  |
+| Update bots without a release, on some or all | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `VEXA_BOT_HOT_SOURCE` | [Guide](/configuration) |
 | Learn at once that a Meet link is dead | Google Meet | Always | [Guide](/troubleshooting/completion-reasons) |
 | Ask a person for help when the join is blocked | Google Meet, Microsoft Teams, Zoom, Jitsi | Always |  |
 | Read a failed bot's last log lines | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `VEXA_BOT_FAILURE_LOGS` | [Guide](/troubleshooting/completion-reasons) |
 | Let the bot accept Meet's recording notice | Google Meet | Off; turn on with `VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE` | [Guide](/configuration) |
+| Get past Meet's notice that notes are taken | Google Meet | Always | [Guide](/how-to/send-a-bot) |
 | Have a bot say a text aloud | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `TTS_SERVICE_URL` | [Guide](/api/meetings) |
+| Have a bot play your own audio (*experimental*) | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `voice_agent_enabled` | [Guide](/interactive-bots) |
 | Ask to join again when nobody answers | Google Meet | Off; turn on with `maxRequests` |  |
 | Count a bot shut down from outside as a fault | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `VEXA_RETRY_UNASKED_STOP` | [Guide](/troubleshooting/completion-reasons) |
 
@@ -61,10 +68,13 @@ Those marked *no test* have no automatic test of their own.
 | What | Where | On? | Guide |
 |---|---|---|---|
 | Record the meeting's audio | Google Meet, Microsoft Teams, Zoom, Jitsi | On; change with `recording_enabled` | [Guide](/api/meetings) |
+| Record the screen of the meeting too (*experimental*) |  | Off; turn on with `RECORD_VIDEO` | [Guide](/how-to/recordings) |
 | Record without transcribing: set `transcribe_enabled` to false | Google Meet, Microsoft Teams, Zoom, Jitsi | Always | [Guide](/api/meetings) |
 | List and play recordings, jump to any moment |  | Always | [Guide](/how-to/recordings) |
 | Download a recording |  | Always, `download` | [Guide](/how-to/recordings) |
 | Keep recordings in your own S3 storage |  | Off; turn on with `S3_ENDPOINT` | [Guide](/configuration) |
+| Keep recordings in Azure Blob Storage (*experimental*) |  | Off; turn on with `AZURE_STORAGE_CONTAINER` | [Guide](/configuration) |
+| Keep recordings in Google Cloud Storage (*experimental*) |  | Off; turn on with `GCS_BUCKET` | [Guide](/configuration) |
 | Keep raw capture data to replay a problem (off on Kubernetes) | Google Meet, Microsoft Teams, Zoom, Jitsi | On; change with `VEXA_CAPTURE_SIGNAL_DEFAULT` | [Guide](/configuration) |
 | Transcribe a recording after the meeting |  | Off; turn on with `VEXA_FEATURES: recording_transcribe` | [Guide](/how-to/recordings) |
 | Upload a recording and get a meeting with text |  | Off; turn on with `VEXA_FEATURES: meeting_upload` | [Guide](/api/meetings) |
@@ -103,6 +113,7 @@ Those marked *no test* have no automatic test of their own.
 | See who said what in Zoom | Zoom | Always | [Guide](/core/meetings) |
 | See who said what in Jitsi (*experimental*) | Jitsi | Always | [Guide](/core/meetings) |
 | List who was invited and who spoke | Google Meet, Microsoft Teams, Zoom, Jitsi | Always | [Guide](/api/meetings) |
+| Keep who was there and when each one spoke (*experimental*) | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `RETAIN_PARTICIPANTS` | [Guide](/api/meetings) |
 
 ## Calendar
 
