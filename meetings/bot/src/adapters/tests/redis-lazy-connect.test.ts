@@ -6,7 +6,7 @@
  * v4 throws "Socket already opened" on the second. The negative control below reproduces exactly
  * that (RED); makeLazyConnect connects once under the same concurrency (GREEN).
  *
- * Run: npx tsx src/adapters/redis-lazy-connect.test.ts
+ * Run: npx tsx src/adapters/tests/redis-lazy-connect.test.ts
  */
 import { makeLazyConnect, type LazyConnectable } from '../redis-lazy-connect.js';
 

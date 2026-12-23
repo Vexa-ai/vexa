@@ -1,6 +1,6 @@
 /**
  * L2: the injected-backend seam without a backend's own process: what reaches the lane, what counts
- * as presence, and what a capture failure leaves on record. Run: npx tsx src/meeting-backend.test.ts
+ * as presence, and what a capture failure leaves on record. Run: npx tsx src/wiring/tests/meeting-backend.test.ts
  */
 import { createActDispatch } from '../../orchestrator/act-dispatch.js';
 import { createRemoteAudioActivityTap } from '../../orchestrator/aloneness/monitor.js';

@@ -2,7 +2,7 @@
  * The mixed lane replaces a capture chain that stands still (#1394): the real bundle and the real
  * bridge over fake contexts. A chain whose contexts never start used to log "capture started" and
  * deliver no frame for the whole meeting, while the recording was fine.
- * Run: npx tsx src/mixed-capture-restart.test.ts
+ * Run: npx tsx src/capture/tests/mixed-restart.test.ts
  */
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';

@@ -12,7 +12,7 @@
  *            confirmed sign-in the profile's SESSION_PROFILE files (`readSessionProfile`) are PUT to
  *            `save_url` as a session-profile.v1 WritebackBody with `Authorization: Bearer <token>`,
  *            and the workload exits 0. Not confirmed within `timeout_ms` ⇒ exit 1, nothing sent.
- *   verify — the profile is restored from `restore_url` (session-restore.ts, Bearer token), the
+ *   verify — the profile is restored from `restore_url` (session/restore.ts, Bearer token), the
  *            browser launches on it, `validateLoggedIn` decides, and `{logged_in, detail}` is POSTed
  *            to `result_url`; exit 0. A restore or launch that fails exits 1 with no result posted —
  *            a check that could not run is not evidence the account is signed out.

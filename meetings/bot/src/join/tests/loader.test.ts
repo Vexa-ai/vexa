@@ -2,7 +2,7 @@
  * join-loader: a named bundle runs only when it is signed by a key the image trusts and is the bytes
  * that were named; every other case runs the baked module and says why.
  *
- * Run: tsx src/join-loader.test.ts
+ * Run: tsx src/join/tests/loader.test.ts
  */
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { createRequire } from 'node:module';

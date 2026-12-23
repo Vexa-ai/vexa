@@ -8,7 +8,7 @@
  * a malformed answer: the image's own code runs. The values already applied from the environment stay as they are:
  * the lanes read them when their modules loaded.
  *
- * A changed answer's joinPolicy goes through the same check as the environment's (hot-env.ts readJoinPolicy):
+ * A changed answer's joinPolicy goes through the same check as the environment's (hot/env.ts readJoinPolicy):
  * whichever source a value comes from, the bot drops what its own join bounds do not accept.
  *
  * Never throws.

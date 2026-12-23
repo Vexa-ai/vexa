@@ -15,7 +15,7 @@
  *
  * Where headless Chromium cannot launch (no playwright browser in the env) the test
  * SKIPS LOUDLY with exit 0 — the same green-or-skip shape as gate:stack.
- * Run: npx tsx src/capture-bridge.boundary.test.ts
+ * Run: npx tsx src/capture/tests/bridge.boundary.test.ts
  */
 import { execSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';

@@ -9,7 +9,7 @@
  * Asserts the accumulator's contract AND the orchestrator wiring: the terminal lifecycle.v1 event
  * carries the summary, non-terminal events never do, a fault storm collapses to one report, and
  * neither a non-STT fault nor a throwing reporter can perturb the exit path.
- * Run: npx tsx src/stt-faults.test.ts
+ * Run: npx tsx src/transcription/tests/stt-faults.test.ts
  */
 import { createSttFaultReporter } from '../stt-faults.js';
 import { createOrchestrator } from '../../orchestrator/orchestrator.js';

@@ -5,7 +5,7 @@
  * fix the admission wait's throw fell through to the orchestrator's blanket `join_failure` catch, and
  * `lifecycle/retry.py` re-spawned a bot that was actually denied.
  *
- * Run: tsx src/join-driver.test.ts
+ * Run: tsx src/join/tests/driver.test.ts
  */
 import { AdmissionError, AuthSessionError, TeamsJoinRedirectError, TEAMS_AUTH_REDIRECT } from '@vexa/join';
 import { acceptsRecordingNotice, admissionOutcomeToJoinOutcome, joinStateReason, wantsIncomingVideoOff } from '../driver.js';

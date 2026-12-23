@@ -5,7 +5,7 @@
  * Meet's pre-join page can show neither the lobby nor the call for longer than the 10 s after which the
  * wait asks for help (`needs_help`). When the lobby then shows, the meeting must move to
  * `awaiting_admission`: the bot is simply waiting for the host.
- * Run: npx tsx src/late-lobby.test.ts
+ * Run: npx tsx src/orchestrator/tests/late-lobby.test.ts
  */
 import * as bakedJoin from '@vexa/join';
 import { createBrowserJoinDriver } from '../../join/driver.js';

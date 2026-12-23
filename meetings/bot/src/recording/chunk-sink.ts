@@ -3,7 +3,7 @@
  * orchestrator's RecordingSink port (`close(key)`).
  *
  * recording.v1 has TWO halves (both in @vexa/recording): ACQUIRE (the browser MediaRecorder tap →
- * timeslice chunks, capture-bridge.ts `startRecording`) and DELIVER (this file). #491/#412: the 0.12
+ * timeslice chunks, capture/bridge.ts `startRecording`) and DELIVER (this file). #491/#412: the 0.12
  * bot ACCUMULATED every chunk in Node memory (createRecordingAssembler) and uploaded ONE master at
  * graceful close — so a SIGKILL/OOM mid-meeting lost the WHOLE recording (V2/#412), and a multi-hour
  * master rode one 30s-timeout POST that fails permanently on a slow link. This sink instead uploads
@@ -30,7 +30,7 @@
  *
  * L4-gated: the full page→Node→HTTP loss path is proven only by a live compose run. The SINK half
  * (per-chunk upload, correct seq/isFinal/session_uid, the close fallback) is offline-provable
- * (recording.test.ts) — the P22/#224-class regression pin the 0.12 in-memory bot lacked. The
+ * (recording/tests/chunk-sink.test.ts) — the P22/#224-class regression pin the 0.12 in-memory bot lacked. The
  * assembler stays in @vexa/recording (the desktop composition root still uses it) — only the cloud
  * bot's wiring changes.
  */

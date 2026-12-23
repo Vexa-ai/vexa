@@ -12,7 +12,7 @@
  *   3. RECONCILES the lane's TranscriptSink (segment/draft/finalize — owned by the lane's
  *      transcript.v1 contract) onto the bot's injected TranscriptSink.publish(segment) port.
  *
- * The capture BRIDGE (browser page-side capture → feedAudio) lives in capture-bridge.ts and is
+ * The capture BRIDGE (browser page-side capture → feedAudio) lives in capture/bridge.ts and is
  * L4-gated; this file is the offline-provable lane composition (L2/L3 via pipeline.test.ts:
  * synthetic PCM → mock transcribe → assert publish got transcript.v1-valid segments).
  *
@@ -348,7 +348,7 @@ const TEAMS_WINDOW_ENV = {
   confirmThreshold: 'BOT_TEAMS_CONFIRM_THRESHOLD', maxBufferDuration: 'BOT_TEAMS_MAX_BUFFER_SEC',
   idleTimeoutSec: 'BOT_TEAMS_IDLE_TIMEOUT_SEC',
 } as const;
-/** What each language has of its own in the Teams window (hot-env.ts); empty unless a rollout says so. */
+/** What each language has of its own in the Teams window (hot/env.ts); empty unless a rollout says so. */
 const TEAMS_BY_LANGUAGE = Object.fromEntries(Object.entries(hotLaunch.envByLanguage).map(([code, own]) =>
   [code, Object.fromEntries(Object.entries(TEAMS_WINDOW_ENV).filter(([, name]) => own[name]).map(([knob, name]) => [knob, Number(own[name])]))]));
 

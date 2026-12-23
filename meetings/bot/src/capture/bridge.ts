@@ -321,7 +321,7 @@ export interface TeamsCaptionRecord {
 }
 
 /** A telemetry sink that can ALSO store caption records. Structural and OPTIONAL: the recorder in
- *  telemetry.ts does not implement `captureCaption` yet (that file is another session's surface
+ *  telemetry/recorder.ts does not implement `captureCaption` yet (that file is another session's surface
  *  today), so captions currently land on the bot's log only, and the tape write lights up the
  *  moment the recorder grows the method — with no change here. Duck-typed through a named type
  *  rather than an inline cast, so the shape the recorder must implement is written down. */
@@ -570,7 +570,7 @@ export const TEAMS_CODEC_GUARD_INIT =
 export interface BrowserSession {
   context: BrowserContext;
   page: Page;
-  /** The meeting navigation guard (meeting-navigation.ts): its first top-level refusal, if any. */
+  /** The meeting navigation guard (join/navigation.ts): its first top-level refusal, if any. */
   navigation: NavigationGuard;
   close(): Promise<void>;
 }
@@ -591,7 +591,7 @@ const AUTH_PLATFORM: Partial<Record<Invocation['platform'], AuthPlatform>> = {
 };
 
 export interface LaunchBrowserOptions {
-  /** Whether this run got past sign-in (session-writeback.ts shouldWriteBack). No evidence ⇒ no write-back. */
+  /** Whether this run got past sign-in (session/writeback.ts shouldWriteBack). No evidence ⇒ no write-back. */
   signInEvidence?: () => SignInEvidence;
   /** The page capture script of this launch (capture-loader.ts). Absent: the image's file. */
   captureScript?: Promise<CaptureScript>;
@@ -639,7 +639,7 @@ export async function launchBrowser(inv: Invocation, opts: LaunchBrowserOptions 
     // meeting-api, surfaces as a typed SessionSyncError naming the session-restore step (the
     // composition root drives it to a clean terminal failed) — an authenticated bot never silently
     // proceeds to join signed-out on a failed restore. A saved bot account's profile comes over HTTP
-    // (sessionRestoreUrl, session-restore.ts) and is the whole profile: the store is not mixed in.
+    // (sessionRestoreUrl, session/restore.ts) and is the whole profile: the store is not mixed in.
     try {
       if (inv.sessionRestoreUrl) await restoreSession(inv, dataDir);
       else syncBrowserDataFromS3(s3Config, dataDir);
@@ -974,7 +974,7 @@ export async function startCaptureBridge(
       // callback time minus its duration; skipped callbacks cannot compress elapsed time.
       // Resolver hints and frame times remain on the same epoch timeline.
       // #1195 — the deaf-capture guard's presence oracle, on THIS lane too. The guard abstains
-      // whenever it is never told about streams (aloneness.ts row 2: `streamsPresentAt === undefined`
+      // whenever it is never told about streams (orchestrator/aloneness/monitor.ts row 2: `streamsPresentAt === undefined`
       // → 'alone', i.e. no objection), so a capture branch that never calls __vexaStreamPresence
       // silently opts its platform OUT of the guard: a Zoom bot whose capture chain dies mid-meeting
       // could once again leave a LIVE meeting as completed(left_alone) — a recorded success, and
@@ -1579,7 +1579,7 @@ export async function startRecording(page: Page, inv: Invocation, recording: Bot
   // Recording part interval (ms): the MediaRecorder timeslice = the durable-upload granularity.
   // Env-overridable (VEXA_RECORDING_TIMESLICE_MS) so a live multi-part run can shrink it to land
   // ≥2 parts in a short meeting (#509 A5); default 15000 (production parity). Each timeslice is a
-  // chunk uploaded the moment it is produced (recording.ts sink), so a SIGKILL leaves every
+  // chunk uploaded the moment it is produced (recording/chunk-sink.ts sink), so a SIGKILL leaves every
   // finished part durable (#412). Invalid / non-positive values fall back to the default.
   const timesliceMs = recordingTimesliceMs();
   // Node-side: decode one base64 recording.v1 chunk → the per-chunk upload sink. mimeType→format.
@@ -1703,7 +1703,7 @@ export function createSpeakController(page: Page, inv: Invocation): SpeakControl
  *
  * google_meet sends with TRUSTED input: the page-side prepareGmeetChatSend opens the panel, finds the
  * visible composer and its send button by structure (language-independent, never a hidden field or
- * reCAPTCHA's — see gmeet-chat.ts) and marks them; Playwright then fills the marked composer and
+ * reCAPTCHA's — see chat/reader.ts) and marks them; Playwright then fills the marked composer and
  * clicks the marked button, or presses Enter when the row has no identifiable button. When that path
  * cannot run (no Playwright locator, or a step throws before the line went out), the page-side
  * sendGmeetChatMessage (DOM value + click / synthetic Enter) is the fallback. Either way the send

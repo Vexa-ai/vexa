@@ -18,7 +18,7 @@
  *      sender reports unsupported_platform without touching the page.
  * RED at any base where the bundle lacks createGmeetChat or the gmeet branch of the bridge does
  * not start it: zero chat arrivals.
- * Run: npx tsx src/gmeet-chat-wiring.test.ts
+ * Run: npx tsx src/capture/tests/gmeet-chat.test.ts
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

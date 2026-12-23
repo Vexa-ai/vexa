@@ -214,7 +214,7 @@ export type LiveRedisTranscriptClient = RedisTranscriptClient & {
  *  connects on first use so the composition root can construct it before redis is reachable
  *  (the connection error surfaces on the first publish, not at construction). */
 export function redisClientFrom(redisUrl: string, opts: BotRedisOptions = {}): LiveRedisTranscriptClient {
-  // Stops reconnecting once the session is over (`redis-terminal.ts`): a revoked credential ends it.
+  // Stops reconnecting once the session is over (`adapters/redis-session-end.ts`): a revoked credential ends it.
   const client = createClient({ url: redisUrl, socket: { reconnectStrategy: botReconnectStrategy(opts.session) } });
   // node-redis emits 'error' events; without a listener an unreachable server throws unhandled.
   client.on('error', (err: unknown) => {

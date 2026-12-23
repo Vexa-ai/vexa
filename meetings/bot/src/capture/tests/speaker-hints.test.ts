@@ -11,7 +11,7 @@
  *     the undefined-tMs fallback pass through;
  *   • C5 Teams composition: mixed PCM, transport/name evidence, transcript publication,
  *     and teardown all cross the injected CSRC/GMeet transcriber seam.
- * Run: npx tsx src/speaker-hints.test.ts
+ * Run: npx tsx src/capture/tests/speaker-hints.test.ts
  */
 import { hintCutsTurnsFor } from '../../config/config.js';
 import { ChunkedTranscriber, type BoundarySource, type TeamsCsrcGmeetPipelineOptions } from '@vexa/mixed-pipeline';
@@ -93,7 +93,7 @@ async function main(): Promise<void> {
       JSON.stringify(spy.hints));
   }
   // Zoom is no longer on the mixed transcriber (it rides the per-track lane; its watcher→resolver
-  // path is covered by zoom-speaker-wiring.test.ts) — and Teams rides the CSRC/GMeet lane above.
+  // path is covered by capture/tests/zoom-speakers.test.ts) — and Teams rides the CSRC/GMeet lane above.
   // Only jitsi forwards hints to the legacy mixed recordHint.
   for (const platform of ['jitsi'] as const) {
     const kind = 'dom-active';

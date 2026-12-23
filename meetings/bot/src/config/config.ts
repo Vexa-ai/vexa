@@ -278,7 +278,7 @@ export function withLatencyProfile(
   return { ...base, ...(config ?? {}) };
 }
 
-/** The per-channel lane's tuning: this launch's, and what each language has of its own (hot-env.ts). */
+/** The per-channel lane's tuning: this launch's, and what each language has of its own (hot/env.ts). */
 export function speakerLaneConfig(
   platform: string,
   env: NodeJS.ProcessEnv = process.env,

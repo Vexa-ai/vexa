@@ -10,7 +10,7 @@
  *     its normal exit code);
  *   • SIGINT is wired identically; release() detaches the listeners;
  *   • the grace resolver honours BOT_SIGTERM_GRACE_MS and stays under 25s by default.
- * No browser / redis / signals to the real process. Run: npx tsx src/signals.test.ts
+ * No browser / redis / signals to the real process. Run: npx tsx src/orchestrator/tests/signals.test.ts
  */
 import { DEFAULT_SIGTERM_GRACE_MS, installSignalHandlers, sigtermGraceMs } from '../signals.js';
 

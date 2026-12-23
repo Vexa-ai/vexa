@@ -9,7 +9,7 @@
  *   • host removal → completed(evicted); the time cap → max_bot_time_exceeded;
  *   • a fake transcript.v1 segment routes through the pipeline to the TranscriptSink.
  * This is the payoff of ports/adapters: the whole control flow proves in milliseconds.
- * Run: npx tsx src/orchestrator.test.ts
+ * Run: npx tsx src/orchestrator/tests/orchestrator.test.ts
  */
 import Ajv2020, { type ValidateFunction } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';

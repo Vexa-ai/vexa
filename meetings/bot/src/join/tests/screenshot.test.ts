@@ -1,11 +1,11 @@
 /**
- * The join-failure screenshot (join-screenshot.ts) and the attempt evidence (node + screenshot_key)
+ * The join-failure screenshot (join/screenshot.ts) and the attempt evidence (node + screenshot_key)
  * the orchestrator puts on a failed join's terminal event.
  *
  * Without it, nobody can show the screen a production bot was refused on, because the join
  * checkpoints never leave the pod. A refused join must leave exactly one retrievable picture,
  * and a failed upload must never change how the attempt ended.
- * Run: npx tsx src/join-screenshot.test.ts
+ * Run: npx tsx src/join/tests/screenshot.test.ts
  */
 import http from 'node:http';
 import { mkdtempSync, writeFileSync, utimesSync } from 'node:fs';

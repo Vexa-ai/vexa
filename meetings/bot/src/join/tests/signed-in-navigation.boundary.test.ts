@@ -12,7 +12,7 @@
  *   4. a redirect from allowed.test to blocked.test is caught where it lands: the frame ends on
  *      about:blank.
  * Where headless Chromium cannot launch the test SKIPS LOUDLY with exit 0, like the other boundary
- * tests. Run: npx tsx src/navigation.boundary.test.ts
+ * tests. Run: npx tsx src/join/tests/signed-in-navigation.boundary.test.ts
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';

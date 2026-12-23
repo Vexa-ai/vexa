@@ -115,7 +115,7 @@ export function acceptsRecordingNotice(env: NodeJS.ProcessEnv = process.env): bo
 
 export function createBrowserJoinDriver(
   page: Page, inv: Invocation, now: () => number = Date.now,
-  /** the join module this launch runs: a verified bundle (join-loader.ts) or the baked one */
+  /** the join module this launch runs: a verified bundle (join/loader.ts) or the baked one */
   join: JoinModule = bakedJoin,
   /** the launch's join_policy (bot-hot.v1 joinPolicy), when meeting-api sent one */
   hotPolicy?: Record<string, Record<string, unknown>>,

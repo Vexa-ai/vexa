@@ -5,7 +5,7 @@
  * plays, an unreachable server is `tts_unreachable`; the token goes as both `Authorization: Bearer`
  * and `X-API-Key`; the voice falls back to TTS_VOICE, then `alloy`; the PulseAudio chain is unmuted
  * only while audio plays; `stop()` kills the player at once; one player at a time.
- * Run: npx tsx src/tts-playback.test.ts
+ * Run: npx tsx src/recording/tests/tts-playback.test.ts
  */
 import { PassThrough, Writable } from 'node:stream';
 import { EventEmitter } from 'node:events';

@@ -3,7 +3,7 @@
  * participant's audio track, and the source feeds it into the per-channel lane, one channel per
  * participant, named by the participant. Offline: a scripted room stands in for LiveKit.
  *
- * Run: tsx src/call.test.ts
+ * Run: tsx src/orchestrator/call/tests/session.test.ts
  */
 import {
   LEAVE_GRACE_MS,

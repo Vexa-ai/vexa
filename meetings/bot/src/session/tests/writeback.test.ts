@@ -14,7 +14,7 @@
  *   • only a bot that got past sign-in writes back: admitted or lobby reached ⇒ write; never past
  *     joining / needs_help from joining ⇒ no write; a guest ⇒ no write. The evidence comes from the
  *     lifecycle statuses the bot emits, and launchBrowser's teardown asks for it.
- * Run: npx tsx src/session-writeback.test.ts
+ * Run: npx tsx src/session/tests/writeback.test.ts
  */
 import { createServer, type IncomingMessage } from 'node:http';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';

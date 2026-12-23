@@ -5,7 +5,7 @@
  *   • the env helper round-trips VEXA_BOT_CONFIG;
  *   • off-contract input (missing required, unknown action, bad enum, non-JSON, absent)
  *     fails fast with an InvocationError (P14).
- * No browser / redis / STT. Run: npx tsx src/config.test.ts
+ * No browser / redis / STT. Run: npx tsx src/config/tests/config.test.ts
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';

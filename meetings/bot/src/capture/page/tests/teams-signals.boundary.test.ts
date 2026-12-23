@@ -27,8 +27,8 @@
  *      carries no signal.
  *
  * Where headless Chromium cannot launch the test SKIPS LOUDLY with exit 0 — the
- * same green-or-skip shape as capture-bridge.boundary.test.ts and gate:stack.
- * Run: npx tsx src/teams-speaker-animation.boundary.test.ts
+ * same green-or-skip shape as capture/tests/bridge.boundary.test.ts and gate:stack.
+ * Run: npx tsx src/capture/page/tests/teams-signals.boundary.test.ts
  */
 import { execSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';

@@ -1537,7 +1537,7 @@ def build_router(
     #
     # Neither is attendance, and this route does NOT pretend otherwise: `observed_roster` is the flat
     # statement that nobody recorded who was actually present. The 0.12 platform modules observe only
-    # tiles emitting a SPEAKING signal (msteams-speakers.ts's `hasRequiredSignal` gate; gmeet-speakers'
+    # tiles emitting a SPEAKING signal (speakers/watcher.ts's `hasRequiredSignal` gate; gmeet-speakers'
     # `t.speaking` filter), and no producer writes a roster to any store — there is no `participants`
     # table and `lifecycle.v1`'s `speaker_events` has had no writer since the 0.12 cutover
     # (Vexa-ai/vexa#861). So an EMPTY `participants` here means "we never recorded this", which is why

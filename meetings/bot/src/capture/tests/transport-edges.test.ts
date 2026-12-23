@@ -19,7 +19,7 @@
  *
  * RED at any base where the bundle lacks createCsrcPoll or the mixed branch doesn't start it:
  * zero arrivals.
- * Run: npx tsx src/csrc-wiring.test.ts
+ * Run: npx tsx src/capture/tests/transport-edges.test.ts
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

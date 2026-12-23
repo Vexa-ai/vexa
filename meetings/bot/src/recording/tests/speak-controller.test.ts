@@ -5,7 +5,7 @@
  * speak_stop clears the queue and kills playback, the meeting-UI mic is read before it is clicked
  * (never a blind toggle), an unverifiable mic means no audio, Zoom's mic is left as its join set it,
  * and every line names the utterance's id — never its text.
- * Run: npx tsx src/speak-controller.test.ts
+ * Run: npx tsx src/recording/tests/speak-controller.test.ts
  */
 import { createSpeakQueue, micStateFromControl, MAX_PENDING, type MicState, type TtsOutcome } from '../speak-controller.js';
 

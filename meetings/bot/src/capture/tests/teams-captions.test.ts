@@ -19,7 +19,7 @@
  *
  * RED at any base where the bundle lacks createTeamsCaptions or the teams branch of the bridge
  * doesn't start the watcher: zero arrivals.
- * Run: npx tsx src/teams-caption-wiring.test.ts
+ * Run: npx tsx src/capture/tests/teams-captions.test.ts
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

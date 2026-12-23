@@ -6,8 +6,8 @@ export const DEFAULT_ALONENESS_POLL_MS = 1_500;
 /** Presence floor for a DELIVERED remote frame — deliberately 0 (arrival is the signal).
  *
  *  Capture is the single silence oracle: the page emits a frame only when its PEAK sample exceeds
- *  its own gate (`mixed-audio.ts` / `gmeet-capture.ts`, 0.005), and the activity tap sits on the
- *  Node side of that gate (`capture-bridge.ts:289,298`). So every frame that reaches this seam has
+ *  its own gate (`audio.ts` / `audio.ts`, 0.005), and the activity tap sits on the
+ *  Node side of that gate (`capture/bridge.ts:289,298`). So every frame that reaches this seam has
  *  ALREADY proven it carries audio — and was sent to STT and transcribed on that basis.
  *
  *  Re-testing such a frame with RMS (always ≤ peak; for speech 3–5× lower) against the SAME 0.005

@@ -1,6 +1,6 @@
 /**
  * hot-env: a launch's settings reach the variables the lanes read; nothing else does, and nothing bad
- * stops a bot. Run: tsx src/hot-env.test.ts
+ * stops a bot. Run: tsx src/hot/tests/env.test.ts
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';

@@ -64,7 +64,7 @@ export interface OrchestratorDeps {
   /** The cluster node this pod runs on (VEXA_NODE_NAME). Rides every pre-active `join_evidence`, so
    *  the control plane can place a retry on another node. Empty/absent ⇒ not reported. */
   nodeName?: string;
-  /** Upload ONE join-failure screenshot and resolve with its stored key (join-screenshot.ts).
+  /** Upload ONE join-failure screenshot and resolve with its stored key (join/screenshot.ts).
    *  Consulted on a failed join (not admitted, or the join threw) before the terminal report.
    *  MUST NOT throw and must settle quickly — it delays the terminal by at most its own bound. */
   failureScreenshot?: () => Promise<string | undefined>;

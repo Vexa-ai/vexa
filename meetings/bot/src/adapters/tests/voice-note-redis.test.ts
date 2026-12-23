@@ -2,7 +2,7 @@
  * The voice note's Redis reader (L3, offline): an XREAD reply maps onto stream entries, frames stay
  * binary, the end marker is recognised, and the reader asks for the entries after the last id.
  *
- * Run: tsx src/adapters/voice-note-redis.test.ts
+ * Run: tsx src/adapters/tests/voice-note-redis.test.ts
  */
 import { createRedisAudioStreamReader, entriesFrom, type XReadReply } from '../voice-note-redis.js';
 

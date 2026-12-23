@@ -4,7 +4,7 @@
  * Pins which controller each acts.v1 action reaches: chat_send → the ChatSender with the act's
  * text (and NOT the SpeakController); speak / speak_stop → the SpeakController (and NOT the
  * ChatSender); an empty chat_send and the actions the bot does not perform here reach neither.
- * Run: npx tsx src/act-dispatch.test.ts
+ * Run: npx tsx src/orchestrator/tests/act-dispatch.test.ts
  */
 import { createActDispatch } from '../act-dispatch.js';
 import type { Act } from '../../config/contracts.js';

@@ -27,7 +27,7 @@
  * same no-seal-bump path `infra_fault` and `stt_fault` already take. The sealed `CompletionReason`
  * enum is untouched: it drives retry policy, and this is a diagnostic axis, not a retry input.
  *
- * Run its tests: tsx src/join-evidence.test.ts
+ * Run its tests: tsx src/join/tests/evidence.test.ts
  */
 import type { FailureStage } from '../config/contracts.js';
 import type { JoinOutcome, JoinSignals } from '../orchestrator/ports.js';

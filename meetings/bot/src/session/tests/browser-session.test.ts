@@ -14,7 +14,7 @@
  *     exit 0; a failed restore exits 1 and posts nothing;
  *   • no log line carries the token, the VNC password or a profile byte;
  *   • main() runs this mode when VEXA_BROWSER_SESSION is set, without VEXA_BOT_CONFIG.
- * Run: npx tsx src/browser-session.test.ts
+ * Run: npx tsx src/session/tests/browser-session.test.ts
  */
 import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

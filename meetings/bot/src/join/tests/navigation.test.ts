@@ -1,10 +1,10 @@
 /**
- * L2 — the meeting navigation rule (meeting-navigation.ts), offline: the policy per platform, the
+ * L2 — the meeting navigation rule (join/navigation.ts), offline: the policy per platform, the
  * name and address checks, the launch-time pin of an organisation's own meeting host, and the join
  * failure a refused navigation becomes. DNS is a table. The real-Chromium half (a redirect stopped
- * before it leaves) is meeting-navigation.boundary.test.ts.
+ * before it leaves) is join/tests/navigation-guard.boundary.test.ts.
  *
- * Run: tsx src/meeting-navigation.test.ts
+ * Run: tsx src/join/tests/navigation.test.ts
  */
 import { classifyJoinFailure } from '../evidence.js';
 import {

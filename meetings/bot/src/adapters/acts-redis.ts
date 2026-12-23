@@ -80,7 +80,7 @@ export type LiveRedisActsClient = RedisActsClient & {
  *  needs its own dedicated connection (v4 reserves a subscribed client for pub/sub), so this is
  *  a separate client from the transcript writer. Connects lazily on first subscribe. */
 export function redisActsClientFrom(redisUrl: string, opts: BotRedisOptions = {}): LiveRedisActsClient {
-  // Stops reconnecting once the session is over (`redis-terminal.ts`): a revoked credential ends it.
+  // Stops reconnecting once the session is over (`adapters/redis-session-end.ts`): a revoked credential ends it.
   const client = createClient({ url: redisUrl, socket: { reconnectStrategy: botReconnectStrategy(opts.session) } });
   client.on('error', (err: unknown) => {
     console.error(`[bot] redis (acts) error: ${(err as Error)?.message ?? String(err)}`);

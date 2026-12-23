@@ -128,7 +128,7 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get inst
  && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # The aws CLI: a signed-in bot restores its stored browser session with `aws s3` (@vexa/remote-browser
-# session-store.ts). AWS's own v2 installer, as in the bot's image (the Ubuntu archive has no awscli),
+# session/profile.ts). AWS's own v2 installer, as in the bot's image (the Ubuntu archive has no awscli),
 # run only once AWS's signature on it is checked.
 RUN --mount=type=bind,source=meetings/shared/deploy/aws-cli,target=/mnt/aws-cli sh /mnt/aws-cli/install.sh
 

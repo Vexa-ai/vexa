@@ -9,7 +9,7 @@
  *   • PUBLISH hits `tc:meeting:{meetingId}:mutable` with `{ type: 'transcript', meeting:{id}, segment }`;
  *   • with the session token, every stream entry carries `auth` (the token's header.payload) and
  *     `sig` (HMAC-SHA256 of the payload keyed with the token) — the vector the collector pins too.
- * Run: npx tsx src/adapters/transcript-redis.test.ts
+ * Run: npx tsx src/adapters/tests/transcript-redis.test.ts
  */
 import Ajv2020, { type ValidateFunction } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';

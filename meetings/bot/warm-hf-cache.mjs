@@ -4,7 +4,7 @@
  *
  * The Zoom/Teams (mixed) lane segments speakers with
  * `onnx-community/pyannote-segmentation-3.0` (see
- * meetings/bot/modules/mixed-pipeline/src/pyannote-segmenter.ts). The first
+ * meetings/bot/modules/mixed-pipeline/src/turns/pyannote-segmenter.ts). The first
  * `from_pretrained` downloads it from HuggingFace — a multi-hundred-ms→seconds
  * stall we must NOT pay during a live meeting. So we warm the model into an
  * image-baked cache dir at BUILD time, then load it OFFLINE at runtime.
