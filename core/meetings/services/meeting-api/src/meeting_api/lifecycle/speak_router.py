@@ -5,12 +5,11 @@ Sugar over the ``acts.v1`` ``speak`` / ``speak_stop`` acts (ADR-0035), the way `
 (plus ``voice`` when one was named) on that bot's ``bot_commands:meeting:{id}`` channel; the bot's
 ``SpeakController`` turns it into audio in the call.
 
-Who may speak (consent, #1866): the meeting's OWNER — the caller's own non-terminal rows for the room —
-or, when the caller owns none, an ``owner``/``contributor`` of the workspace the meeting is bound to
-(``reconfigure_router._editable_member_rows``, the same rule as ``PUT …/config``). A ``reader`` is 403,
-an unconfirmable role 503. A bot speaks only if it was spawned with ``voice_agent_enabled: true``
-(``data.voice_agent_enabled``); a row from before that flag existed has none and is refused, never
-assumed on.
+Who may speak (consent, #1866): the meeting's OWNER and nobody else — the caller's own non-terminal rows
+for the room, by ``share_access.owns``. A member of the meeting's workspace, whatever their role, and the
+account that only PAYS for a room's meeting (``ROOM_PRINCIPAL``) are answered 404. A bot speaks only if it
+was spawned with ``voice_agent_enabled: true`` (``data.voice_agent_enabled``); a row from before that flag
+existed has none and is refused, never assumed on.
 
 ``POST`` refusals, in the order they are checked:
 
@@ -20,9 +19,8 @@ assumed on.
   * ``413`` — a body over ``MAX_SPEAK_BODY_BYTES``.
   * ``422`` — the body is not a JSON object; ``text`` missing, blank or over ``MAX_SPEAK_CHARS``;
     ``voice`` malformed; or audio input (``audio_base64``/``audio_url``, #514).
-  * ``404`` — nothing the caller may speak through in this room (one answer for "no such meeting" and
+  * ``404`` — no running bot of the caller's own in this room (one answer for "no such meeting" and
     "not yours").
-  * ``403`` / ``503`` — a workspace member who is not an editor / identity cannot say.
   * ``409`` — the chosen bot is not ``active`` or has ``stop_requested``; or it was started without
     ``voice_agent_enabled: true``.
   * ``429`` — the meeting already took ``SPEAK_POSTS_PER_WINDOW`` requests in this
@@ -39,7 +37,7 @@ utterance carries it.
 rate-limited — stopping must always work. It publishes ``speak_stop`` to every bot it resolves.
 
 Audit: ``bot_speak_queued`` / ``bot_speak_refused`` / ``bot_speak_stop_sent`` carry the caller, the
-meeting, the request id, the caller's role and the length — never the spoken text, which is meeting
+meeting, the request id and the length — never the spoken text, which is meeting
 content.
 """
 from __future__ import annotations
@@ -51,10 +49,10 @@ from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 
+from ..collector.share_access import owns
 from ..obs import log_event
 from ..regime import live_bot_guard
 from .chat_router import ChatRateLimit
-from .reconfigure_router import WorkspaceRoles, _editable_member_rows
 from .stop import leave_command_channel
 from .stop_router import CommandPublisher, _active_rows, _resolve_user_id
 
@@ -74,8 +72,6 @@ SPEAK_RATE_PREFIX = "speak:rate:meeting:"
 _VOICE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 
 _IN_MEETING_STATUSES = frozenset({"active"})
-
-_SPEAK_ACTION = "speak in this meeting"
 
 _NOT_VOICE_ENABLED = ("this bot was started without voice_agent_enabled: true, so it cannot speak — "
                       "start a bot with that flag")
@@ -134,32 +130,21 @@ def _check_platform(platform: str) -> None:
                        f"{', '.join(sorted(SPEAK_PLATFORMS))}")
 
 
-async def _resolve(repo, roles: WorkspaceRoles, user_id: int, platform: str, native_meeting_id: str,
-                   x_user_workspaces: Optional[str]) -> tuple[list, str]:
-    """The rows the caller may speak through, newest first, and the role that grants it
-    (``owner`` for their own rows, else ``editor``). 404 when there are none; 403/503 from the
-    workspace rule."""
-    rows = await _active_rows(repo, user_id, platform, native_meeting_id)
-    if rows:
-        return rows, "owner"
-    try:
-        rows = await _editable_member_rows(repo, roles, user_id, platform, native_meeting_id,
-                                           x_user_workspaces, action=_SPEAK_ACTION)
-    except HTTPException as e:
-        reason = "role_unconfirmed" if e.status_code == 503 else "role_not_editor"
-        raise _Refused(e.status_code, reason, e.detail) from e
+async def _resolve(repo, user_id: int, platform: str, native_meeting_id: str) -> list:
+    """The caller's OWN running rows, newest first; 404 when there are none."""
+    rows = [row for row in await _active_rows(repo, user_id, platform, native_meeting_id)
+            if owns(row.get("user_id"), row.get("data"), user_id)]
     if not rows:
         raise _Refused(404, "no_meeting",
-                       "no running bot in this meeting that you can speak through — start one "
-                       "with voice_agent_enabled: true")
-    return rows, "editor"
+                       "no running bot of yours in this meeting — only the meeting's owner can make "
+                       "its bot speak")
+    return rows
 
 
-def build_speak_router(repo, publisher: CommandPublisher, roles: WorkspaceRoles,
+def build_speak_router(repo, publisher: CommandPublisher,
                        rate_limit: Optional[ChatRateLimit] = None) -> APIRouter:
-    """The speak and speak-stop routes over the injected ``MeetingRepo`` + ``CommandPublisher`` +
-    ``WorkspaceRoles`` ports. The per-meeting count lives in the command bus's Redis unless a
-    ``rate_limit`` is given."""
+    """The speak and speak-stop routes over the injected ``MeetingRepo`` + ``CommandPublisher`` ports.
+    The per-meeting count lives in the command bus's Redis unless a ``rate_limit`` is given."""
     router = APIRouter()
     limit = rate_limit or ChatRateLimit(publisher, limit=SPEAK_POSTS_PER_WINDOW,
                                         window=SPEAK_WINDOW_SEC, prefix=SPEAK_RATE_PREFIX)
@@ -171,18 +156,15 @@ def build_speak_router(repo, publisher: CommandPublisher, roles: WorkspaceRoles,
         native_meeting_id: str,
         request: Request,
         x_user_id: Optional[str] = Header(default=None),
-        x_user_workspaces: Optional[str] = Header(default=None),
     ):
         user_id = _resolve_user_id(x_user_id)
         meeting_id: Any = None
-        role: Optional[str] = None
         try:
             _check_platform(platform)
             # One read: the size check needs the raw bytes, and `request.json()` after `body()` would
             # read the stream twice.
             text, voice = _parse(await request.body())
-            rows, role = await _resolve(repo, roles, user_id, platform, native_meeting_id,
-                                        x_user_workspaces)
+            rows = await _resolve(repo, user_id, platform, native_meeting_id)
             meeting = next(
                 (row for row in rows
                  if row.get("status") in _IN_MEETING_STATUSES
@@ -225,11 +207,11 @@ def build_speak_router(repo, publisher: CommandPublisher, roles: WorkspaceRoles,
                                "the bot is in the meeting")
         except _Refused as refused:
             _log("bot_speak_refused", user_id, meeting_id,
-                 {"reason": refused.reason, "status": refused.status_code, "role": role})
+                 {"reason": refused.reason, "status": refused.status_code})
             raise
 
         _log("bot_speak_queued", user_id, meeting_id,
-             {"request_id": request_id, "chars": len(text), "role": role})
+             {"request_id": request_id, "chars": len(text)})
         return {
             "status": "queued",
             "request_id": request_id,
@@ -245,14 +227,11 @@ def build_speak_router(repo, publisher: CommandPublisher, roles: WorkspaceRoles,
         platform: str,
         native_meeting_id: str,
         x_user_id: Optional[str] = Header(default=None),
-        x_user_workspaces: Optional[str] = Header(default=None),
     ):
         user_id = _resolve_user_id(x_user_id)
-        role: Optional[str] = None
         try:
             _check_platform(platform)
-            rows, role = await _resolve(repo, roles, user_id, platform, native_meeting_id,
-                                        x_user_workspaces)
+            rows = await _resolve(repo, user_id, platform, native_meeting_id)
             act = json.dumps({"action": "speak_stop"})
             received = 0
             try:
@@ -269,11 +248,10 @@ def build_speak_router(repo, publisher: CommandPublisher, roles: WorkspaceRoles,
                                "no bot was listening in the meeting; there is nothing to stop")
         except _Refused as refused:
             _log("bot_speak_refused", user_id, None,
-                 {"reason": refused.reason, "status": refused.status_code, "role": role,
-                  "stop": True})
+                 {"reason": refused.reason, "status": refused.status_code, "stop": True})
             raise
 
-        _log("bot_speak_stop_sent", user_id, rows[0]["id"], {"bots": received, "role": role})
+        _log("bot_speak_stop_sent", user_id, rows[0]["id"], {"bots": received})
         return {"status": "stop_sent", "bots": received}
 
     return router

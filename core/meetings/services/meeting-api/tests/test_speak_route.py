@@ -2,8 +2,9 @@
 
   * ``POST`` publishes ONE ``acts.v1`` ``speak`` (carrying the response's ``request_id`` as ``id``) on
     the chosen bot's ``bot_commands:meeting:{id}`` channel — the caller's own newest active,
-    voice-enabled row, else one bound to a workspace the caller edits — or refuses with the documented
-    code, publishing nothing.
+    voice-enabled row — or refuses with the documented code, publishing nothing.
+  * Only the meeting's OWNER may do either: not an editor of its workspace, not the payer of a room's
+    meeting.
   * ``DELETE`` publishes ``speak_stop`` to every bot it resolves; it needs neither ``active`` nor the
     voice flag, and is not rate-limited — stopping always works.
   * The audit lines carry who, which meeting, the request id and the length — never the spoken words.
@@ -22,7 +23,7 @@ from referencing.jsonschema import DRAFT202012
 
 from meeting_api import create_app
 from meeting_api.bot_spawn.fakes import InMemoryMeetingRepo
-from meeting_api.lifecycle.reconfigure_router import RoleUnavailable
+from meeting_api.collector.share_access import ROOM_PRINCIPAL
 from meeting_api.lifecycle.stop_router import InMemoryCommandPublisher
 
 OWNER, MEMBER, STRANGER = 7, 8, 9
@@ -67,19 +68,18 @@ class Bus(InMemoryCommandPublisher):
 
 
 class Roles:
-    def __init__(self, roles=None, down: bool = False) -> None:
+    def __init__(self, roles=None) -> None:
         self.roles = roles or {}
-        self.down = down
 
     async def role_of(self, user_id, workspace_id):
-        if self.down:
-            raise RoleUnavailable("identity down")
         return self.roles.get((user_id, workspace_id))
 
 
 def _seed(repo, *, status="active", voice=True, workspace_id=None, stop_requested=False,
-          native=NATIVE, user=OWNER):
+          native=NATIVE, user=OWNER, room=False):
     data = {}
+    if room:
+        data[ROOM_PRINCIPAL] = WS
     if voice:
         data["voice_agent_enabled"] = True
     if workspace_id:
@@ -164,26 +164,37 @@ def test_only_the_newest_active_voice_bot_speaks():
 # ── A2 · who may speak ──────────────────────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("role", ["owner", "contributor"])
-def test_a_workspace_editor_can_speak_through_a_bound_bot(role):
+@pytest.mark.parametrize("verb", ["POST", "DELETE"])
+@pytest.mark.parametrize("role", ["owner", "contributor", "reader"])
+def test_a_workspace_member_who_does_not_own_the_meeting_gets_404(verb, role):
     client, repo, bus = _live(roles=Roles({(MEMBER, WS): role}))
-    mid = _seed(repo, workspace_id=WS)
-
-    r = client.post(URL, headers=_h(MEMBER, WS), json={"text": "hi"})
-
-    assert r.status_code == 200, r.text
-    assert [c for c, _ in bus.acts()] == [f"bot_commands:meeting:{mid}"]
-
-
-def test_a_workspace_reader_is_refused_403_naming_the_role():
-    client, repo, bus = _live(roles=Roles({(MEMBER, WS): "reader"}))
     _seed(repo, workspace_id=WS)
 
-    r = client.post(URL, headers=_h(MEMBER, WS), json={"text": "hi"})
+    r = client.request(verb, URL, headers=_h(MEMBER, WS), json={"text": "hi"} if verb == "POST" else None)
 
-    assert r.status_code == 403
-    assert "reader" in r.json()["detail"]
+    assert r.status_code == 404, r.text
     assert bus.published == []
+
+
+@pytest.mark.parametrize("verb", ["POST", "DELETE"])
+def test_the_payer_of_a_rooms_meeting_is_not_its_owner(verb):
+    client, repo, bus = _live(roles=Roles({(OWNER, WS): "owner"}))
+    _seed(repo, workspace_id=WS, room=True)
+
+    r = client.request(verb, URL, headers=_h(OWNER, WS), json={"text": "hi"} if verb == "POST" else None)
+
+    assert r.status_code == 404, r.text
+    assert bus.published == []
+
+
+def test_a_rooms_bot_is_passed_over_for_the_callers_own():
+    client, repo, bus = _live()
+    own = _seed(repo)
+    _seed(repo, workspace_id=WS, room=True)
+
+    assert client.post(URL, headers=_h(), json={"text": "hi"}).status_code == 200
+    assert client.delete(URL, headers=_h()).json()["bots"] == 1
+    assert {c for c, _ in bus.acts()} == {f"bot_commands:meeting:{own}"}
 
 
 def test_a_stranger_gets_404():
@@ -193,16 +204,6 @@ def test_a_stranger_gets_404():
     r = client.post(URL, headers=_h(STRANGER), json={"text": "hi"})
 
     assert r.status_code == 404
-    assert bus.published == []
-
-
-def test_identity_down_is_503():
-    client, repo, bus = _live(roles=Roles(down=True))
-    _seed(repo, workspace_id=WS)
-
-    r = client.post(URL, headers=_h(MEMBER, WS), json={"text": "hi"})
-
-    assert r.status_code == 503
     assert bus.published == []
 
 
@@ -377,11 +378,10 @@ def test_delete_reaches_every_owned_bot_and_is_not_rate_limited():
                                                        f"bot_commands:meeting:{b}"])
 
 
-def test_delete_by_a_workspace_editor_and_refusals():
-    client, repo, bus = _live(roles=Roles({(MEMBER, WS): "contributor"}))
-    _seed(repo, workspace_id=WS)
+def test_delete_by_a_stranger_is_404():
+    client, repo, _ = _live()
+    _seed(repo)
 
-    assert client.delete(URL, headers=_h(MEMBER, WS)).status_code == 200
     assert client.delete(URL, headers=_h(STRANGER)).status_code == 404
 
 

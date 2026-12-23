@@ -439,7 +439,7 @@ def create_app(
     #     `speak_stop` on the same command bus (lifecycle/speak_router.py) ---
     from .lifecycle.speak_router import build_speak_router
 
-    app.include_router(build_speak_router(meeting_repo, command_publisher, roles))
+    app.include_router(build_speak_router(meeting_repo, command_publisher))
 
     # Resolve the shared recording storage before mounting the collector: completed-meeting erasure
     # uses this same port to delete objects before its transcript/JSONB finalization.
