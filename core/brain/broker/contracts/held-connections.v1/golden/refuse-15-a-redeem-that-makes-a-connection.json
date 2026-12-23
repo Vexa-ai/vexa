@@ -1,0 +1,13 @@
+{
+ "title": "a redeem that makes a Connection",
+ "schema": "held-connections.schema.json#/$defs/redeem",
+ "verdict": "refuse",
+ "value": {
+  "v": 1,
+  "ticket": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  "launch": "launch:123",
+  "op": "write",
+  "if_version": 0,
+  "secret": {}
+ }
+}

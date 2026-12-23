@@ -1,0 +1,11 @@
+{
+ "title": "a ticket of another length",
+ "schema": "held-connections.schema.json#/$defs/redeem",
+ "verdict": "refuse",
+ "value": {
+  "v": 1,
+  "ticket": "short",
+  "launch": "launch:123",
+  "op": "read"
+ }
+}

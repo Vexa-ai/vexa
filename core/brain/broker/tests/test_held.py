@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -16,6 +17,7 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
+from jsonschema import Draft202012Validator
 
 from credential_broker import connections as cx, routes_held as rh
 from credential_broker.app import create_app
@@ -34,11 +36,30 @@ PINS = {"cal": {"host": "api.example.com", "key_header": None},
         "held-other": {"host": None, "key_header": None, "hand_out_to": ["host-b"]},
         "held-tix": {"host": None, "key_header": None, "ticket_by": ["host-a"], "ticket_for": ["bot-runtime"]}}
 ME, YOU = "user:7", "user:12"
+CONTRACT = Path(__file__).resolve().parents[1] / "contracts" / "held-connections.v1"
+SCHEMA = json.loads((CONTRACT / "held-connections.schema.json").read_text())
+ROUTES = {r["path"]: r for r in SCHEMA["x-routes"]}
 SECRET = {"cookies": [{"name": "sid", "value": "secret-value-0123456789"}], "origin": "https://example.test"}
 
 
 def _pem(key) -> str:
     return key.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
+
+
+def fits(names, value) -> bool:
+    return any(Draft202012Validator({"$ref": "#/$defs/" + n, "$defs": SCHEMA["$defs"]}).is_valid(value) for n in names)
+
+
+class ContractClient(TestClient):
+    """A client that holds every held call to held-connections.v1: the answer is one its route states for that status, and a body
+    the broker took past its shape is one the route's request shapes allow."""
+
+    def post(self, url, *, content, **kw):
+        r, route = super().post(url, content=content, **kw), ROUTES[str(url)]
+        assert fits(route["answers"][str(r.status_code)], r.json()), (url, r.status_code)
+        if r.status_code in (200, 409):
+            assert fits(route["requests"], json.loads(content)), url
+        return r
 
 
 class Grants:
@@ -82,7 +103,7 @@ def held(broker, monkeypatch):  # noqa: C901
     door = rh.HeldDoor(broker, callers=callers, grants=grants, writer=writer, pins=PINS)
 
     monkeypatch.setattr(rh, "unconfigured", lambda: rh.build(door))      # the held door alone, with no request door
-    client = TestClient(create_app(broker, routes="brain", door=None))
+    client = ContractClient(create_app(broker, routes="brain", door=None))
     signers = {"host-a": ka, "host-b": kb}
 
     def call(verb, caller="host-a", key=None, raw=None, pq=None, **fields):
@@ -104,6 +125,27 @@ def held(broker, monkeypatch):  # noqa: C901
     out.door = door
     out.client = client
     return out
+
+
+def test_the_contract_names_the_routes_and_limits_of_the_code():
+    assert {r["path"]: r["max_bytes"] for r in SCHEMA["x-routes"]} == {rh.PATHS[n]: rh.MAX_BODY[n] for n in rh.PATHS}
+    assert {r["path"] for r in SCHEMA["x-routes"] if not r["signed"]} == {rh.PATHS["redeem"]}
+
+
+def test_every_refusal_word_of_the_code_is_in_the_contract():
+    code = Path(rh.__file__).read_text()
+    raised = lambda cls: set(re.findall(r'gr\.%s\("(\w+)"' % cls, code)) - {"connection_"}
+    words = lambda name: set(SCHEMA["$defs"][name]["properties"]["reason"]["enum"])
+    assert words("refused") == raised("Refused") | {"connection_off", "connection_refused", "grant_void"}   # grant_void: grants.py
+    assert words("failed") == raised("Failed") | {"store_unavailable", "core_unavailable", "core_bad_answer", "core_refused"}   # the store, the core
+
+
+@pytest.mark.parametrize("path", sorted((CONTRACT / "golden").glob("*.json")), ids=lambda p: p.stem)
+def test_the_code_gives_every_request_golden_its_verdict(path):
+    g = json.loads(path.read_text())
+    name, value = g["schema"].rsplit("/", 1)[1], g["value"]
+    if name in rh.KEYS or name == "redeem":
+        assert (g["verdict"] == "accept") == (not (rh.redeem_shape(value) if name == "redeem" else rh.shape(name, value)))
 
 
 def test_pin_file_parses_with_the_hand_out_line_and_old_pins_unchanged():
@@ -246,7 +288,7 @@ def test_no_secret_in_logs(held, caplog):
 
 
 def test_unconfigured_paths_answer_503(broker):
-    client = TestClient(create_app(broker, routes="brain", door=None))
+    client = ContractClient(create_app(broker, routes="brain", door=None))
     for p in rh.PATHS.values():
         assert client.post(p, content=b"{}").status_code == 503
 

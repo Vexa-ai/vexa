@@ -1,0 +1,15 @@
+{
+ "title": "redeem a ticket to write back",
+ "schema": "held-connections.schema.json#/$defs/redeem",
+ "verdict": "accept",
+ "value": {
+  "v": 1,
+  "ticket": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  "launch": "launch:123",
+  "op": "write",
+  "if_version": 3,
+  "secret": {
+   "value": "example"
+  }
+ }
+}
