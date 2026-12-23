@@ -227,11 +227,11 @@ const BAKED_MODEL = {
 // dependency, so gate:licenses never sees it — gate:image-licenses (bundled[]) audits it and this
 // records it in the SBOM. BSD-3 (Category A), clean to redistribute (#653).
 const BAKED_VALKEY = {
-  eco: "github", name: "valkey", version: "8.1.9",
+  eco: "github", name: "valkey", version: "8.1.13",
   licenseDeclared: "BSD-3-Clause", licenseConcluded: "BSD-3-Clause",
   copyrightText: "Copyright (c) 2024-present, Valkey contributors",
-  downloadLocation: "https://github.com/valkey-io/valkey/archive/refs/tags/8.1.9.tar.gz",
-  purl: "pkg:github/valkey-io/valkey@8.1.9",
+  downloadLocation: "https://github.com/valkey-io/valkey/archive/refs/tags/8.1.13.tar.gz",
+  purl: "pkg:github/valkey-io/valkey@8.1.13",
   supplier: "Organization: Valkey (Linux Foundation)",
   comment: "Source-built (BUILD_TLS=no) into vexaai/vexa-lite; valkey-server + valkey-cli at /usr/local/bin, notice at /usr/local/share/valkey/LICENSE. compose/helm pin valkey/valkey:8-alpine (user-pulled, in image-licenses.json). #653.",
 };
@@ -307,7 +307,7 @@ const modelId = spdxId("Package", "hf", "pyannote-segmentation-3.0");
 packages.push(pkgObject(BAKED_MODEL, modelId));
 relationships.push({ spdxElementId: ROOT_ID, relatedSpdxElement: modelId, relationshipType: "CONTAINS" });
 
-const valkeyId = spdxId("Package", "github", "valkey", "8.1.9");
+const valkeyId = spdxId("Package", "github", "valkey", "8.1.13");
 packages.push(pkgObject(BAKED_VALKEY, valkeyId));
 relationships.push({ spdxElementId: ROOT_ID, relatedSpdxElement: valkeyId, relationshipType: "CONTAINS" });
 

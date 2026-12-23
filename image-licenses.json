@@ -92,7 +92,7 @@
       "name": "valkey",
       "license": "BSD-3-Clause",
       "artifact": "vexaai/vexa-lite",
-      "how": "source-build from the pinned git tag 8.1.9 (deploy/lite/Dockerfile.lite valkey-builder stage); valkey-server + valkey-cli copied into the final image, COPYING preserved at /usr/local/share/valkey/LICENSE",
+      "how": "source-build from the pinned git tag 8.1.13 (deploy/lite/Dockerfile.lite valkey-builder stage); valkey-server + valkey-cli copied into the final image, COPYING preserved at /usr/local/share/valkey/LICENSE",
       "reason": "XAUTOCLAIM parity with compose/helm and off BOTH jammy apt's stale Redis 6.0.16 (no XAUTOCLAIM) and source-available Redis \u22657.4 (RSALv2/SSPLv1). BSD-3 is Category A \u2014 clean to redistribute (#653)."
     },
     {

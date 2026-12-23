@@ -72,11 +72,11 @@ RUN npm run build && npm prune --omit=dev && rm -rf node_modules/sharp node_modu
 # metadata is wrong), and no glibc mismatch — an alpine/musl binary can't run on this glibc base.
 # -----------------------------------------------------------------------------
 FROM mcr.microsoft.com/playwright:v1.56.0-noble@sha256:35246d87a7c88ea9b771c65d33171b2611b02a8253b4b12ce6f94376c55f99f2 AS valkey-builder
-ARG VALKEY_VERSION=8.1.9
+ARG VALKEY_VERSION=8.1.13
 # Pinned SHA-256 of the tag tarball (supply-chain, production-grade R16): the build verifies the bytes,
 # not just the version. `sha256sum -c` fails LOUD on any mismatch — a tampered or drifted tarball stops
 # the build rather than baking silently. Update this hash in lockstep whenever VALKEY_VERSION changes.
-ARG VALKEY_SHA256=f7e927534aaeb3a5f4410375c3e6f2f0c1b9257db8bc573e68f9e2dbb11344f4
+ARG VALKEY_SHA256=a7209703940c745f2b687c41d6f0b902e07037da2ba32093e9c5f29fa1fb9ccc
 RUN apt-get update && apt-get install -y --no-install-recommends \
       build-essential ca-certificates curl \
  && rm -rf /var/lib/apt/lists/*
@@ -110,7 +110,7 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get inst
  && usermod -aG pulse-access root 2>/dev/null || true \
  && apt-get clean && rm -rf /var/lib/apt/lists/*
 
-# Valkey 8.1.9 (BSD-3) — the internal cache/stream store, glibc-matched from valkey-builder. Ships
+# Valkey 8.1.13 (BSD-3) — the internal cache/stream store, glibc-matched from valkey-builder. Ships
 # valkey-server + valkey-cli on PATH (supervisord runs valkey-server; healthchecks use valkey-cli),
 # with the license notice traveling next to the bytes (THIRD_PARTY_LICENSES.md, per-release SBOM).
 COPY --from=valkey-builder /opt/valkey/bin/valkey-server /opt/valkey/bin/valkey-cli /usr/local/bin/

@@ -22,7 +22,7 @@ enriches them. Builder-stage packages that do not cross into the final image are
 
 | Artifact | Version | License | Source | Baked into | In-image path |
 | --- | --- | --- | --- | --- | --- |
-| `valkey` | `8.1.9` | BSD-3-Clause | [github.com/valkey-io/valkey](https://github.com/valkey-io/valkey) | `vexaai/vexa-lite` | `/usr/local/bin/valkey-server`, `/usr/local/share/valkey/LICENSE` |
+| `valkey` | `8.1.13` | BSD-3-Clause | [github.com/valkey-io/valkey](https://github.com/valkey-io/valkey) | `vexaai/vexa-lite` | `/usr/local/bin/valkey-server`, `/usr/local/share/valkey/LICENSE` |
 
 **`valkey`** — the internal cache / stream store (bus, scheduler, per-dispatch streams). Lite
 builds `valkey-server` + `valkey-cli` from the pinned git tag in the `valkey-builder` stage of
@@ -32,7 +32,7 @@ Foundation's BSD-3-Clause fork of Redis 7.2.4 — it has `XAUTOCLAIM` (parity wi
 and keeps Lite off both jammy apt's stale Redis 6.0.16 and source-available Redis ≥7.4
 (RSALv2/SSPLv1). compose and helm pin `valkey/valkey:8-alpine` (operator-pulled, recorded in
 [`image-licenses.json`](image-licenses.json)). Full text:
-[`licenses/valkey-8.1.9.COPYING.txt`](licenses/valkey-8.1.9.COPYING.txt).
+[`licenses/valkey-8.1.13.COPYING.txt`](licenses/valkey-8.1.13.COPYING.txt).
 
 > BSD-3-Clause is a Category-A (permissive) license under ADR-0004; baking it requires no
 > exception, only that the notice be preserved — which this file and the in-image
