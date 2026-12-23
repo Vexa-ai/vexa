@@ -42,7 +42,7 @@ docker run --rm -v vexa-lite-storagedata:/data -v "$PWD":/out alpine \
 helm get values vexa -n vexa > values-0.12.yaml
 kubectl -n vexa get secret -o yaml > secrets-0.12.yaml        # keep this file private
 kubectl -n vexa exec statefulset/<release>-vexa-postgres -- pg_dump -U postgres vexa > vexa-0.12.sql
-kubectl -n vexa exec meetings/shared/deploy/<release>-vexa-agent-api -- tar czf - -C /workspaces . > agent-workspaces.tgz
+kubectl -n vexa exec deploy/<release>-vexa-agent-api -- tar czf - -C /workspaces . > agent-workspaces.tgz
 ```
 
 The workspace archive also holds every `routines/*.md` file, which the upgrade converts and removes
@@ -187,7 +187,7 @@ the person's private workspace) while the store holds nothing for it, and saves 
 its next turn. To move every chat at once, run in the agent-api container:
 
 ```bash
-# Compose; on Helm: kubectl -n vexa exec meetings/shared/deploy/<release>-vexa-agent-api -- python -m …
+# Compose; on Helm: kubectl -n vexa exec deploy/<release>-vexa-agent-api -- python -m …
 docker compose -p vexa-v012 -f meetings/shared/deploy/compose/docker-compose.yml exec agent-api \
   python -m control_plane.session_migrate --dry-run   # counts only
 docker compose -p vexa-v012 -f meetings/shared/deploy/compose/docker-compose.yml exec agent-api \
@@ -413,14 +413,14 @@ what 0.12 held, once.
   Routines board: each routine is listed, and any refused file is shown with its reason.
 
 ```bash
-# Compose; on Helm: kubectl -n vexa exec meetings/shared/deploy/<release>-vexa-agent-api -- cat …
+# Compose; on Helm: kubectl -n vexa exec deploy/<release>-vexa-agent-api -- cat …
 docker compose -p vexa-v012 -f meetings/shared/deploy/compose/docker-compose.yml exec agent-api \
   cat /workspaces/.routines/migration.v1.json
 ```
 
 `/api/routines` stays for one release as a deprecated adapter onto flows (it answers
-`Deprecation: true`) and is removed in 0.14.0. Move callers to the flows routes. Details:
-[Routines and agent messages](/flows/routines#upgrading).
+`Deprecation: true`) and is removed in 0.14.0. Move callers to the flows routes. 1.0 ships no
+flows service: see [Upgrading to 1.0](/upgrade-to-1-0).
 
 ### Unproven features are off by default
 
@@ -549,11 +549,11 @@ If you start the Lite image with your own `docker run` instead of `make lite`:
 
 - **Hits:** every deployment that sends mail from flows today.
 - **If you skip it:** people stop receiving those mails after the upgrade, with no error.
-- **Do:** from the `_global` account, test-send each kind you want and switch it on, or set `VEXA_MAIL_KINDS_DEFAULT=on` (Compose) or the kinds in `_global/POLICIES.md` (Helm). Details: [Upgrading an existing deployment](/flows/mail-design#upgrading-an-existing-deployment).
+- **Do:** from the `_global` account, test-send each kind you want and switch it on, or set `VEXA_MAIL_KINDS_DEFAULT=on` (Compose) or the kinds in `_global/POLICIES.md` (Helm).
 
 ### Mailbox invitations and calendar sensors
 
-A mailbox invitation now sends its bot from a keyed schedule one minute before the start (`invite_intake` v4 with the company flow `invite_join`), and the schedule moves with a reschedule and is removed on a cancellation. Sensors exist but run nothing until a person creates and enables one; the calendar kind needs the broker’s `sensors` key (Compose: re-run `connections-keys`). Details: [What is on after an upgrade](/flows/sensors#what-is-on-after-an-upgrade).
+A mailbox invitation now sends its bot from a keyed schedule one minute before the start (`invite_intake` v4 with the company flow `invite_join`), and the schedule moves with a reschedule and is removed on a cancellation. Sensors exist but run nothing until a person creates and enables one; the calendar kind needs the broker’s `sensors` key (Compose: re-run `connections-keys`).
 
 ## After the upgrade, once
 
@@ -653,14 +653,14 @@ pod while a 0.13 meeting-api pod still serves get `401` until the last 0.13 pod 
 20 s in our hosted rehearsal). Hold the gateway on 0.13 until the rest is back:
 
 ```bash
-kubectl -n vexa rollout pause meetings/shared/deploy/<release>-vexa-gateway
+kubectl -n vexa rollout pause deploy/<release>-vexa-gateway
 helm upgrade vexa meetings/shared/deploy/helm/charts/vexa -n vexa -f values-0.12.yaml \
   --set database.password=<value> --set secrets.adminApiToken=<value>    # no --wait
-kubectl -n vexa rollout status meetings/shared/deploy/<release>-vexa-meeting-api
-kubectl -n vexa rollout status meetings/shared/deploy/<release>-vexa-admin-api
-kubectl -n vexa rollout status meetings/shared/deploy/<release>-vexa-agent-api          # if agent-api is enabled
-kubectl -n vexa rollout resume meetings/shared/deploy/<release>-vexa-gateway
-kubectl -n vexa rollout status meetings/shared/deploy/<release>-vexa-gateway
+kubectl -n vexa rollout status deploy/<release>-vexa-meeting-api
+kubectl -n vexa rollout status deploy/<release>-vexa-admin-api
+kubectl -n vexa rollout status deploy/<release>-vexa-agent-api          # if agent-api is enabled
+kubectl -n vexa rollout resume deploy/<release>-vexa-gateway
+kubectl -n vexa rollout status deploy/<release>-vexa-gateway
 ```
 
 Under Argo CD, put the gateway in a later sync wave than the services

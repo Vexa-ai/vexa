@@ -28,8 +28,7 @@ make bot      # build the meeting bot FROM SOURCE — required before a bot can 
 ```
 
 `make all` seeds `.env` from `.env.example`, mints the secrets the services refuse to boot without
-(`INTERNAL_API_SECRET`, `RUNTIME_API_TOKEN`, `VEXA_FLOWS_API_KEY`, `VEXA_FLOWS_SERVICE_KEY`,
-`VEXA_FLOWS_TIMELINE_KEY`, `NEXTAUTH_SECRET` and the rest of the keys
+(`INTERNAL_API_SECRET`, `RUNTIME_API_TOKEN`, `NEXTAUTH_SECRET` and the rest of the keys
 `meetings/shared/deploy/compose/mint-dev-env.sh` names — a value you already set is kept),
 brings the stack up, and **prints an API key plus the
 service URLs** when it's done. The **meeting bot is built from source** (`make bot`), **not pulled** —
@@ -277,7 +276,7 @@ not accept a token signed the old way for its remaining life, so that bot's life
 recording uploads are refused (401) until it is sent again. The same happens when `ADMIN_TOKEN` itself
 changes (below). Upgrade when no bot is in a meeting, or send those bots again afterwards.
 
-**The admin key needs a value of its own.** admin-api, meeting-api and flows refuse to boot on an
+**The admin key needs a value of its own.** admin-api and meeting-api refuse to boot on an
 `ADMIN_TOKEN` (`ADMIN_API_TOKEN`, Helm `secrets.adminApiToken`) holding any value this repository ever
 shipped for it: Compose's `dev-admin-token`, the chart's `CHANGE_ME`, `changeme`, and the CI, test and
 old documentation examples (the full list is each service's `config.v1.json`). **Compose:** `make up` /
@@ -336,7 +335,7 @@ reader serves it). This sweep removes it for every deleted meeting and touches n
 docker compose -p vexa-v012 -f meetings/shared/deploy/compose/docker-compose.yml exec meeting-api \
   python -m meeting_api.collector.erased_feed_sweep
 # Kubernetes (find the Deployment with: kubectl -n vexa get deploy -l app.kubernetes.io/component=meeting-api)
-kubectl -n vexa exec meetings/shared/deploy/<meeting-api deployment> -- python -m meeting_api.collector.erased_feed_sweep
+kubectl -n vexa exec deploy/<meeting-api deployment> -- python -m meeting_api.collector.erased_feed_sweep
 # Vexa Lite
 docker exec -e REDIS_URL=redis://localhost:6379/0 vexa-lite \
   /opt/venvs/meeting/bin/python -m meeting_api.collector.erased_feed_sweep
