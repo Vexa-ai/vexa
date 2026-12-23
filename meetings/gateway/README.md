@@ -12,7 +12,7 @@ ports so the same shipped `create_app` runs in prod and under the conformance ha
 **This is the single edge.** It is about: authentication, *verbatim* proxy to the domain APIs, and
 **composition** across domains (`/ws` fan-in, and cookbook ops that orchestrate ≥2 domain contracts).
 **It is never about:** a domain's business logic: domains meet **here**, over published contracts
-(`api.v1`, `ws.v1`, `transcript.v1`). See [`shared/docs/docs/architecture/control-plane.mdx`](../../shared/docs/docs/architecture/control-plane.mdx).
+(`api.v1`, `ws.v1`, `transcript.v1`). See [`shared/docs/docs/architecture/modules.mdx`](../../shared/docs/docs/architecture/modules.mdx).
 
 ## Seams
 | Direction | Neighbour | Via | What crosses |

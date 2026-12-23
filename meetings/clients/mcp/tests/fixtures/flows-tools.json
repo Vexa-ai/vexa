@@ -38,7 +38,7 @@
       "auth": "subject",
       "requires": ["identity", "flows"],
       "route": { "method": "GET", "path": "/queue/waiting" },
-      "note": "PRD decision 42.2 — what is waiting IS flows: this subject's pending reactions, each naming the flow that produced it and its typed reason (human | failed | not_present | pending). Nothing is unioned at the edge. `auth: subject` means the person is the authenticated caller: flows resolves them from their own credential, and the tool takes no subject argument."
+      "note": "What is waiting IS flows: this subject's pending reactions, each naming the flow that produced it and its typed reason (human | failed | not_present | pending). Nothing is unioned at the edge. `auth: subject` means the person is the authenticated caller: flows resolves them from their own credential, and the tool takes no subject argument."
     },
     {
       "name": "timeline",

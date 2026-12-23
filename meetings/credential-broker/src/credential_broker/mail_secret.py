@@ -1,4 +1,4 @@
-"""Operator command: store or remove an outbound-mail credential (`routes_mail.py`, PRD 0.13.4 S2).
+"""Operator command: store or remove an outbound-mail credential (`routes_mail.py`).
 
     python -m credential_broker.mail_secret put <name>      # the password on stdin
     python -m credential_broker.mail_secret delete <name>

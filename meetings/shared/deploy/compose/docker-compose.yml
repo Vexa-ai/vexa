@@ -905,7 +905,8 @@ services:
       - VEXA_CONNECTIONS_BOTS_KEY_FILE=/run/vexa-connections/bots/key
       # flows' sensor pool (ADR-0050): read-only calendar changes; a flows engine mounts the same key.
       - VEXA_CONNECTIONS_SENSORS_KEY_FILE=/run/vexa-connections/sensors/key
-      # transcript signals: the signal model's company key (service/signals/<name>); signals mounts the same key.
+      # transcript signals: the role that reads the signal model's company key (service/signals/<name>). No service of this
+      # stack holds the key.
       - VEXA_CONNECTIONS_SIGNALS_KEY_FILE=/run/vexa-connections/signals/key
       - VEXA_CONNECTIONS_STATE_DIR=/state
       # `local` (default): AES-256-GCM in the state volume, keyed from its own volume. `openbao`:
@@ -963,7 +964,7 @@ services:
   # embedded TURN on 3478/udp serves networks that allow UDP but block the media range
   # (LIVEKIT_TURN_ENABLED=true), and TURN over TLS (LIVEKIT_TURN_TLS_PORT + a certificate for
   # LIVEKIT_TURN_DOMAIN) serves networks that block UDP altogether.
-  # Docs: shared/docs/docs/minutes/calls.mdx. Lite does not carry calls.
+  # Docs: shared/docs/docs/how-to/calls.mdx. Lite does not carry calls.
   livekit:
     profiles: ["calls"]
     # PINNED BY DIGEST (= livekit/livekit-server:v1.14.1). Bump it on purpose, never implicitly.
@@ -1041,7 +1042,7 @@ networks:
   # Where the runtime puts meeting bots (DOCKER_NETWORK): meeting-api, redis and storage only.
   bots:
     driver: bridge
-  # Connections: meeting-api, signals and the broker only. internal = no route out, and no
+  # Connections: meeting-api and the broker only. internal = no route out, and no
   # spawned bot joins it.
   connections:
     driver: bridge

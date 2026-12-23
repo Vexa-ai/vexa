@@ -1,4 +1,4 @@
-"""The outbound-mail credential (PRD 0.13.4 S2): flows, the deployment's one mail sender, reads the
+"""The outbound-mail credential: flows, the deployment's one mail sender, reads the
 relay password the install names (`VEXA_MAIL_SMTP_PASSWORD_REF=broker:mail/<name>`) — only
 `service/mail/<name>`, only with the flows broker key (the sensors role), audited, never a person's
 connection — and the operator stores it from stdin."""

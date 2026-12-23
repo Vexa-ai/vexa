@@ -1,6 +1,6 @@
 """The outbound-mail credential route (credential-broker.v1 `/api/internal/mail/smtp-credential`, role `sensors`).
 
-PRD 0.13.4 S2 (E1, FD5): each install configures its own outbound mail — host, port, user and From
+Each install configures its own outbound mail — host, port, user and From
 in the deployment's environment — and the relay password lives HERE, named by reference
 (`VEXA_MAIL_SMTP_PASSWORD_REF=broker:mail/<name>`). The operator stores it once with
 `python -m credential_broker.mail_secret put <name>` (the value on stdin, never an argument).

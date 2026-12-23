@@ -318,7 +318,7 @@ def read_account(provider, value, action, *, query="", message_id="", time_min="
         link = calendar_web_url(e.get("htmlLink"))
         if link:
             row["web_url"] = link
-        # THE CALL'S LINK (founder 2026-10-16): a Zoom added through Calendar's add-on lives only in
+        # THE CALL'S LINK: a Zoom added through Calendar's add-on lives only in
         # conferenceData — derived once here so "join this call" needs no pasted link
         from credential_broker.calendar_sync import video_link  # noqa: PLC0415
         url = video_link(e)

@@ -27,12 +27,12 @@ restore, and a second producer somebody adds later.
 | `workspace.invited` | agent | once per occurrence |
 | `routine.paused` | agent | once per occurrence |
 
-`meeting.completed` and `invite.received` are recorded from `core/flows/mcp.tools.v1.json`'s own
-`publishes_events`; the two desk carriers from agent-api's `config.v1.json` publish-edge keys. None
+`meeting.completed` and `invite.received` are recorded from the `publishes_events` of the
+flows engine's own tool manifest; the two desk carriers from agent-api's `config.v1.json` publish-edge keys. None
 of them is asserted afresh: this file is a reading of what the repository already declares, which is
 what makes it a census rather than a wish.
 
-`friction.reported` (PRD 40.9 open-decision 8) is owned by **flows**, not agent, even though the
+`friction.reported` is owned by **flows**, not agent, even though the
 fact it describes is about using the product: the producer is flows-api's own `POST /friction`
 route, an in-process `admit()` with no publish-edge and no config.v1 declaration, because the
 route and the intake are the same process. That is deliberate — friction is not a domain and has

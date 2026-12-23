@@ -1,5 +1,5 @@
-"""A calendar event carries its meeting link (founder 2026-10-16: the agent could not find the Zoom
-link of an event whose Zoom came through Calendar's Zoom add-on — it lives in conferenceData)."""
+"""A calendar event carries its meeting link also when the Zoom came through
+Calendar's Zoom add-on, which keeps the link in conferenceData and nowhere else."""
 import httpx
 
 from credential_broker import providers

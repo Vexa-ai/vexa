@@ -21,7 +21,7 @@
   "meetings/shared/contracts/bot-hot.v1": "591e768c58c48acfecac00d7d97804b3705b961629a057ab51eba18c7a05d85f",
   "meetings/shared/contracts/captured-signal.v1": "976b79778e50ae5bbfea2cd968a936df628cce025475aca54587122332b62972",
   "meetings/shared/contracts/config.v1": "85fd54e0c79c36c2de6d14b64be009fa8776738434e8a2ba2d655c480681eebb",
-  "meetings/shared/contracts/credential-broker.v1": "9e1c5a80231161b759cfd766356cc0e07ccdf4064658292de7fc1017a2afaf7f",
+  "meetings/shared/contracts/credential-broker.v1": "344e86aab12a3f5dc193c86dd59ac5727d570afc86573aa02fefaf461b43c6c6",
   "meetings/shared/contracts/delegation.v1": "92bf015045365d576d3b5e00a052281c3c601dafc206180bfc3ee43d9d1ee6b3",
   "meetings/shared/contracts/execution-targets.v1": "0c644571b7823024aa2e7ec6a135a55202233155c6c60eef79f1f4ec063e6375",
   "meetings/shared/contracts/flagged-issue.v1": "4b868f57298131f8eec8246d86d57251f259927d8bfd7df5a0f6016a10f16211",
