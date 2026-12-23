@@ -15,13 +15,15 @@
  *     seq monotone, only the last is_final (the split/404-guard contract);
  *   • a chunk produced while meeting-api restarts (connection refused for 2.5 s) still lands, in
  *     seq order, with the default retry policy (a hole in the recording otherwise).
+ *   • what is missing (a restart, a lost or failed chunk, a recorder dead at the end) is reported on
+ *     every later upload, and an unbroken recording reports nothing.
  * Run: npx tsx src/recording.test.ts
  */
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createBotRecordingSink, type ChunkUploader } from './recording.js';
 import type { Invocation } from './config.js';
-import type { RecordingMasterFormat } from '@vexa/recording';
+import type { RecordingContinuity, RecordingMasterFormat } from '@vexa/recording';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail = '') => {
@@ -127,7 +129,7 @@ async function main(): Promise<void> {
 
   // ── 7) the DEFAULT uploader on the real RecordingService HTTP wire: session_uid == connectionId ──
   {
-    interface Wire { capture_started_at_ms?: number; session_uid?: string; chunk_seq?: number; is_final?: boolean; format?: string; size?: number }
+    interface Wire { gaps?: unknown; parts?: unknown; capture_started_at_ms?: number; session_uid?: string; chunk_seq?: number; is_final?: boolean; format?: string; size?: number }
     const wire: Wire[] = [];
     const server = http.createServer((req, res) => {
       const parts: Buffer[] = [];
@@ -138,7 +140,7 @@ async function main(): Promise<void> {
         let meta: Record<string, unknown> = {};
         if (m) { try { meta = JSON.parse(m[1]); } catch { /* ignore */ } }
         wire.push({
-          capture_started_at_ms: meta.capture_started_at_ms as number,
+          capture_started_at_ms: meta.capture_started_at_ms as number, gaps: meta.gaps, parts: meta.parts,
           session_uid: meta.session_uid as string, chunk_seq: meta.chunk_seq as number,
           is_final: meta.is_final as boolean, format: meta.format as string,
           size: meta.file_size_bytes as number,
@@ -155,11 +157,13 @@ async function main(): Promise<void> {
     });
     sink.chunk('google_meet/w', 0, false, 'webm', new Uint8Array([1, 2, 3, 4]), 1791460000123);
     sink.chunk('google_meet/w', 1, false, 'webm', new Uint8Array([5, 6]));
-    sink.chunk('google_meet/w', 2, true, 'webm', new Uint8Array(0));
+    sink.chunk('google_meet/w', 2, true, 'webm', new Uint8Array(0), undefined, { stopped: { atMs: Date.now() - 5000, reason: 'recorder_error' } });
     for (let i = 0; i < 100 && wire.length < 3; i++) await new Promise((r) => setTimeout(r, 10));
     await new Promise<void>((r) => server.close(() => r()));
 
     check('wire: capture origin survives subsequent and final chunks', wire.length === 3 && wire.every(w => w.capture_started_at_ms === 1791460000123));
+    check('wire: gaps travel in the chunk metadata',
+      wire.length === 3 && Array.isArray(wire[2].gaps) && wire[2].parts === undefined, JSON.stringify(wire));
     check('wire: 3 chunks POSTed to meeting-api', wire.length === 3, String(wire.length));
     check('wire: session_uid == inv.connectionId on EVERY chunk (never nativeMeetingId/master key)',
       wire.length === 3 && wire.every((w) => w.session_uid === 'conn-xyz'),
@@ -210,6 +214,90 @@ async function main(): Promise<void> {
     check('restart: the chunk produced while meeting-api was down is stored once it is back',
       got.includes(114), got.join(','));
     check('restart: no hole, seq order kept (113,114,115)', got.join(',') === '113,114,115', got.join(','));
+  }
+
+  // ── 9) what is missing is reported ───────────────────────────────────────────────────────────
+  {
+    const T = 1_791_460_000_000;
+    const HEADER = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 7]);
+    const MORE = new Uint8Array([0x1f, 0x43, 8]);
+    const run = (fail: (seq: number) => boolean = () => false) => {
+      const sent: { seq: number; isFinal: boolean; bytes: number[]; continuity?: RecordingContinuity }[] = [];
+      let t = T;
+      const sink = createBotRecordingSink({
+        inv: inv(), timesliceMs: 15_000, now: () => t,
+        uploadChunk: (seq, isFinal, _f, bytes, _s, continuity) => {
+          if (fail(seq)) throw new Error('upload refused');
+          sent.push({ seq, isFinal, bytes: [...bytes], continuity });
+        },
+      });
+      return { sent, sink, at: (ms: number) => { t = T + ms; } };
+    };
+    const last = <X>(xs: X[]): X => xs[xs.length - 1];
+    const part = { firstSeq: 2, startedAtMs: T + 40_000, stoppedAtMs: T + 30_000, reason: 'audio_context_error' };
+    {
+      const { sent, sink, at } = run();
+      for (const seq of [0, 1, 2]) { at(15_000 * (seq + 1)); sink.chunk('k', seq, false, 'webm', seq ? MORE : HEADER, T); }
+      sink.chunk('k', 3, true, 'webm', new Uint8Array(0), T);
+      await flush();
+      check('continuity: an unbroken recording reports nothing', sent.length === 4 && sent.every((s) => s.continuity === undefined), JSON.stringify(sent));
+    }
+    {
+      const { sent, sink, at } = run();
+      at(15_000); sink.chunk('k', 0, false, 'webm', HEADER, T);
+      at(30_000); sink.chunk('k', 1, false, 'webm', MORE, T);
+      await flush();
+      at(55_000); sink.chunk('k', 2, false, 'webm', HEADER, T, { part });
+      at(70_000); sink.chunk('k', 3, false, 'webm', MORE, T, { part });
+      at(71_000); sink.chunk('k', 4, true, 'webm', new Uint8Array(0), T);
+      await flush();
+      const want = JSON.stringify({
+        parts: [{ chunk_seq: 0, started_at_ms: T }, { chunk_seq: 2, started_at_ms: T + 40_000 }],
+        gaps: [{ start_ms: 30_000, end_ms: 40_000, reason: 'audio_context_error' }],
+      });
+      check('continuity: a restart is reported on every later chunk, the final included',
+        sent[1].continuity === undefined && sent.slice(2).length === 3 && sent.slice(2).every((s) => JSON.stringify(s.continuity) === want),
+        JSON.stringify(sent.map((s) => s.continuity)));
+    }
+    {
+      const { sent, sink, at } = run();
+      at(15_000); sink.chunk('k', 0, false, 'webm', HEADER, T);
+      at(90_000); sink.chunk('k', 1, true, 'webm', new Uint8Array(0), T, { stopped: { atMs: T + 20_000, reason: 'audio_context_error' } });
+      await flush();
+      check('continuity: a recorder that could not be restarted leaves a gap to the end',
+        JSON.stringify(last(sent).continuity) === JSON.stringify({ gaps: [{ start_ms: 20_000, end_ms: 90_000, reason: 'audio_context_error' }] }),
+        JSON.stringify(last(sent)));
+    }
+    {
+      const { sent, sink, at } = run();
+      at(15_000); sink.chunk('k', 0, false, 'webm', HEADER, T);
+      at(600_000); sink.close('k');            // the page is gone: nobody says the recorder died
+      await flush();
+      check('continuity: no data for a long time before close is a gap',
+        JSON.stringify(last(sent).continuity?.gaps) === JSON.stringify([{ start_ms: 15_000, end_ms: 600_000, reason: 'recorder_stalled' }]),
+        JSON.stringify(last(sent)));
+    }
+    {
+      const { sent, sink, at } = run((seq) => seq === 1);
+      for (const seq of [0, 1, 2, 4]) { at(15_000 * (seq + 1)); sink.chunk('k', seq, false, 'webm', seq ? MORE : HEADER, T); }
+      sink.chunk('k', 5, true, 'webm', new Uint8Array(0), T);
+      await flush();
+      check('continuity: a chunk that failed to upload and one that never arrived are both gaps',
+        JSON.stringify(last(sent).continuity?.gaps) === JSON.stringify([
+          { start_ms: 15_000, end_ms: 30_000, reason: 'chunk_upload_failed' },
+          { start_ms: 45_000, end_ms: 60_000, reason: 'chunk_lost' }]),
+        JSON.stringify(last(sent)));
+    }
+    {
+      const { sent, sink, at } = run((seq) => seq === 0);
+      at(15_000); sink.chunk('k', 0, false, 'webm', HEADER, T);
+      at(30_000); sink.chunk('k', 1, false, 'webm', MORE, T);
+      sink.chunk('k', 2, true, 'webm', new Uint8Array(0), T);
+      await flush();
+      check('a first chunk that failed to upload goes out with the next one, so the recording stays readable',
+        JSON.stringify(sent[0].bytes) === JSON.stringify([...HEADER, ...MORE]) && sent.every((s) => s.continuity === undefined),
+        JSON.stringify(sent));
+    }
   }
 
   if (failed) { console.error(`\n❌ recording (L3): ${failed} check(s) FAILED.`); process.exit(1); }

@@ -440,13 +440,16 @@ export function createCaptureSignalRecorder(inv: Invocation, opts: RecorderOptio
   // change to transcription or recording. A capped tape is a shorter fixture; a dead bot is an
   // incident.
   const maxBytes = opts.maxBytes ?? resolveMaxTapeBytes();
-  let written = writer ? headerLine.length : 0;
+  let written = writer ? Buffer.byteLength(headerLine) : 0;
   let capped = false;
 
   /** Gate one JSONL line against the cap. Returns whether it may be recorded. */
   const admit = (line: string): boolean => {
     if (capped) return false;
-    if (written + line.length > maxBytes) {
+    // Bytes as they land on disk, not UTF-16 units: the uploader compares the FILE size to this cap, so
+    // a tape counted short (non-ASCII names, captions) would end over it and be skipped whole.
+    const bytes = Buffer.byteLength(line);
+    if (written + bytes > maxBytes) {
       capped = true;
       // ONE observation, not one per dropped frame — a capped 6-hour meeting would otherwise emit
       // hundreds of thousands of identical lines and bury everything else in the pod's logs.
@@ -456,7 +459,7 @@ export function createCaptureSignalRecorder(inv: Invocation, opts: RecorderOptio
       });
       return false;
     }
-    written += line.length;
+    written += bytes;
     return true;
   };
 

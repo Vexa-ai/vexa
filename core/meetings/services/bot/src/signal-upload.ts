@@ -25,7 +25,7 @@ import { stat } from 'node:fs/promises';
 import http from 'node:http';
 import https from 'node:https';
 import type { Invocation } from './config.js';
-import { DEFAULT_MAX_TAPE_BYTES, signalEvent, type CaptureSignalRecorder } from './telemetry.js';
+import { resolveMaxTapeBytes, signalEvent, type CaptureSignalRecorder } from './telemetry.js';
 
 /** The files one session leaves: the frame/hint tape, the STT round-trip sidecar, the Teams CC
  *  sidecar, the transport (CSRC) sidecar, and the observations sidecar. Mirrors meeting-api's
@@ -76,7 +76,9 @@ export async function uploadSignalTapes(
   if (!recorder) return summary;
 
   const { inv } = opts;
-  const maxBytes = opts.maxBytes ?? DEFAULT_MAX_TAPE_BYTES;
+  // The recorder's own cap (VEXA_CAPTURE_SIGNAL_MAX_BYTES): a tape it was allowed to write is a tape
+  // this may send.
+  const maxBytes = opts.maxBytes ?? resolveMaxTapeBytes();
   const url = inv.recordingUploadUrl;
   if (!url) {
     // The local hot-loop path (VEXA_CAPTURE_SIGNAL=1, no control plane) lands here every run, so it

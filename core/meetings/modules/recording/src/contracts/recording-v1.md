@@ -97,3 +97,23 @@ origin per media file and exposes it in recording list/detail responses. Clients
 subtract it from absolute transcript timestamps to seek/highlight passages.
 Older recordings without this field can only use an explicitly approximate
 meeting-start alignment; a displayed wall-clock string is not an audio offset.
+
+### Restarted recorders and missing audio
+
+A recorder whose audio device, context or MediaRecorder fails is replaced while the
+meeting goes on. The sequence numbers continue, but the replacement starts a new
+container whose own clock starts at zero. Chunk metadata then carries two lists. Both
+are cumulative and absent from a recording that ran in one piece:
+
+| field   | meaning |
+|---------|---------|
+| `parts` | `[{chunk_seq, started_at_ms}]`: the first chunk of each container, and the epoch time of its zero |
+| `gaps`  | `[{start_ms, end_ms, reason}]`: times missing from the recording, in ms from its start. Also sent when a chunk was lost or the recorder was dead at the end |
+
+Meeting-api keeps `parts` on the media file. `gaps` go on the recording, together with
+`incomplete: true`, in list and detail responses. A webm master with `parts` is not a
+byte-concat: each container is assembled by the codec above, and the containers are
+joined with silence in between (`join_webm_parts` in `media_metadata.py`), so a playback
+position still matches the meeting. The golden vectors cover one container; the join is
+proven by `services/meeting-api/tests/test_recording_parts.py`. The desktop does not
+receive these lists and does not join: its master plays up to the first restart.

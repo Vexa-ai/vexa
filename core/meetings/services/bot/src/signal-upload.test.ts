@@ -15,7 +15,7 @@
  * Run: npx tsx src/signal-upload.test.ts
  */
 import { createServer, type IncomingMessage, type Server } from 'node:http';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -394,6 +394,44 @@ console.log('\n── teardown upload ──');
     upload: async () => { attempted = true; },
   });
   check('an oversized tape is skipped, not truncated', !attempted && out.skipped.includes('captured-signal'));
+}
+{
+  // The recorder and the uploader share ONE setting. A cap raised past the default let the recorder
+  // write a tape the uploader then skipped, so every long meeting's tape was lost.
+  const saved = process.env.VEXA_CAPTURE_SIGNAL_MAX_BYTES;
+  const big = DEFAULT_MAX_TAPE_BYTES + 1024 * 1024;
+  const attempt = async (cap: string | undefined): Promise<boolean> => {
+    if (cap === undefined) delete process.env.VEXA_CAPTURE_SIGNAL_MAX_BYTES;
+    else process.env.VEXA_CAPTURE_SIGNAL_MAX_BYTES = cap;
+    const rec = createCaptureSignalRecorder(inv(), { dir: tmp() });
+    rec.sink.captureFrame(frame(0));
+    await rec.close();
+    truncateSync(rec.path, big);   // sparse: the size of a long meeting's tape without its bytes
+    const out = await uploadSignalTapes(rec, {
+      inv: inv({ recordingUploadUrl: 'http://127.0.0.1:1/x' }), upload: async () => { /* accept */ },
+    });
+    return out.uploaded.includes('captured-signal');
+  };
+  check('a tape over the default uploads when the configured cap allows it', await attempt(String(2 * big)));
+  check('the default limit is unchanged when nothing is configured', !(await attempt(undefined)));
+  check('a cap set below the default limits the upload too', !(await attempt('1000000')));
+  if (saved === undefined) delete process.env.VEXA_CAPTURE_SIGNAL_MAX_BYTES;
+  else process.env.VEXA_CAPTURE_SIGNAL_MAX_BYTES = saved;
+}
+{
+  // The cap is in BYTES on disk. Counted in UTF-16 units, a capped tape of non-ASCII names ends over
+  // the cap and the uploader, which reads the file size, skips it whole.
+  const maxBytes = 4000;
+  const rec = createCaptureSignalRecorder(inv({ botName: 'Notetaker für Müller' }), { dir: tmp(), maxBytes });
+  for (let i = 0; i < 200; i++) rec.sink.captureHint({ speaker: 'Žofie Přibyslavská–Đorđević', t: i } as never);
+  await rec.close();
+  const size = statSync(rec.path).size;
+  check('a capped non-ASCII tape stays within the cap on disk', rec.isCapped() && size <= maxBytes, String(size));
+  check('the counter equals the bytes on disk', rec.bytesWritten() === size, `${rec.bytesWritten()} vs ${size}`);
+  const out = await uploadSignalTapes(rec, {
+    inv: inv({ recordingUploadUrl: 'http://127.0.0.1:1/x' }), maxBytes, upload: async () => { /* accept */ },
+  });
+  check('a capped non-ASCII tape is uploaded', out.uploaded.includes('captured-signal'), JSON.stringify(out));
 }
 {
   // No control plane (the local hot loop) — quiet skip, not a failure.

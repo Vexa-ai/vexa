@@ -80,6 +80,8 @@ import {
 } from ${JSON.stringify(GMEET)};
 import {
   createMixedAudioCapture,
+  createMixWatch,
+  newCaptureContext,
   installRemoteAudioHook,
   selectTeamsMixStreams,
   mainAudioProvedSilent,
@@ -89,6 +91,8 @@ import {
 } from ${JSON.stringify(MIXED)};
 import {
   createRecordingTap,
+  playbackFailed,
+  revivePlayback,
 } from ${JSON.stringify(RECORD)};
 import {
   createJitsiSpeakers,
@@ -120,6 +124,8 @@ const VexaBrowserUtils = {
   // ── mixed lane (zoom/teams single combined stream) ──
   createMixedAudioCapture,   // capture-bridge.ts: w.VexaBrowserUtils.createMixedAudioCapture
   installRemoteAudioHook,
+  createMixWatch,            // capture-bridge.ts superviseMix: is the mixed chain running at all
+  newCaptureContext,         // capture-bridge.ts setupMix: 16 kHz context, with or without an output device
   selectTeamsMixStreams,     // capture-bridge.ts setupMix: Teams mix vs fail-open (one impl, unit-tested)
   mainAudioProvedSilent,     // capture-bridge.ts setupMix: presence is not liveness — abandon a silent mix
   createCsrcPoll,            // capture-bridge.ts: the transport sensor (RTP contributing sources → transitions)
@@ -127,6 +133,8 @@ const VexaBrowserUtils = {
   startInboundCodecWatch,    // capture-bridge.ts Teams lane: logs the negotiated inbound audio codec
   // ── recording (all platforms): MediaRecorder → recording.v1 chunks ──
   createRecordingTap,        // capture-bridge.ts: w.VexaBrowserUtils.createRecordingTap
+  playbackFailed,            // capture-bridge.ts superviseMix: did the page stop playing remote audio
+  revivePlayback,            // capture-bridge.ts superviseMix: start it again
   // ── jitsi lane (dominant-speaker naming hints + chat over the app's own state) ──
   createJitsiSpeakers,       // capture-bridge.ts: w.VexaBrowserUtils.createJitsiSpeakers
   createJitsiChat,           // capture-bridge.ts: w.VexaBrowserUtils.createJitsiChat

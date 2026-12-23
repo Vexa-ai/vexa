@@ -8,7 +8,9 @@ is NO separate recordings table).
 """
 from __future__ import annotations
 
+import math
 import os
+import re
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Optional
@@ -27,6 +29,55 @@ def new_recording_numeric_id() -> int:
     return int(uuid.uuid4().int % 900000000000 + 100000000000)
 
 
+#: No recording runs this long; a time past it is a broken clock, not a gap.
+_MAX_OFFSET_MS = 48 * 3600 * 1000
+_MAX_CONTINUITY_ENTRIES = 1000
+_REASON = re.compile(r"[a-z][a-z0-9_]{0,39}")
+
+
+def _is_ms(value: Any) -> bool:
+    return type(value) in (int, float) and math.isfinite(value)
+
+
+def valid_gaps(gaps: Any) -> list[dict]:
+    """The uploader's ``gaps`` — times missing from the recording, in ms from its start — reduced to
+    the well-formed ones."""
+    out = []
+    for gap in gaps[:_MAX_CONTINUITY_ENTRIES] if isinstance(gaps, list) else []:
+        if not isinstance(gap, dict):
+            continue
+        start, end, reason = gap.get("start_ms"), gap.get("end_ms"), gap.get("reason")
+        if _is_ms(start) and _is_ms(end) and 0 <= start < end <= _MAX_OFFSET_MS:
+            out.append({"start_ms": int(start), "end_ms": int(end),
+                        "reason": reason if isinstance(reason, str) and _REASON.fullmatch(reason) else "unknown"})
+    return out
+
+
+def valid_parts(parts: Any) -> list[dict]:
+    """The uploader's ``parts`` — the separately started containers the chunks belong to — or ``[]``
+    when any entry is malformed or out of order: half a list would join the chunks wrongly."""
+    if not isinstance(parts, list) or len(parts) > _MAX_CONTINUITY_ENTRIES:
+        return []
+    out: list[dict] = []
+    for part in parts:
+        seq = part.get("chunk_seq") if isinstance(part, dict) else None
+        at = part.get("started_at_ms") if isinstance(part, dict) else None
+        if type(seq) is not int or seq < 0 or not _is_ms(at) or not 1e12 < at < 1e14:
+            return []
+        if out and (seq <= out[-1]["chunk_seq"] or not 0 <= at - out[0]["started_at_ms"] <= _MAX_OFFSET_MS):
+            return []
+        out.append({"chunk_seq": seq, "started_at_ms": int(at)})
+    return out
+
+
+def mark_gaps(rec: dict, gaps: list[dict]) -> None:
+    """Say on the recording that ``gaps`` are missing from it. Uploads are cumulative, so a longer list
+    replaces a shorter one and a retried older chunk takes nothing back."""
+    if gaps and len(gaps) >= len(rec.get("gaps") or []):
+        rec["incomplete"] = True
+        rec["gaps"] = gaps
+
+
 def apply_chunk_to_recording(
     existing_rec: Optional[dict],
     *,
@@ -43,6 +94,8 @@ def apply_chunk_to_recording(
     duration_seconds: Optional[float],
     sample_rate: Optional[int],
     capture_started_at_ms: Optional[float] = None,
+    parts: Any = None,
+    gaps: Any = None,
 ) -> tuple[dict, bool]:
     """Fold one uploaded chunk into the recording payload.
 
@@ -100,7 +153,14 @@ def apply_chunk_to_recording(
     origin = (prior_same_type or {}).get("capture_started_at_ms")
     if origin is None and type(capture_started_at_ms) in (int, float) and 1e12 < capture_started_at_ms < 1e14:
         origin = capture_started_at_ms
+    # The restarts of the recorder, needed to assemble the master (each part is its own container).
+    known_parts = (prior_same_type or {}).get("parts") or []
+    new_parts = valid_parts(parts)
+    if len(new_parts) >= len(known_parts):
+        known_parts = new_parts
+    mark_gaps(rec_payload, valid_gaps(gaps))
     media_files.append({
+        **({"parts": known_parts} if known_parts else {}),
         **({"capture_started_at_ms": origin} if origin is not None else {}),
         "id": (prior_same_type or {}).get("id") or new_recording_numeric_id(),
         "type": media_type,

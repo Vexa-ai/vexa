@@ -8,6 +8,8 @@
  * concern — see `@vexa/record-chunker` (createRecordingTap), not here.
  */
 export { createMixedAudioCapture } from './mixed-audio.js';
+export { createMixWatch, newCaptureContext } from './mix-watch.js';
+export type { MixWatch, MixWatchOptions, MixWatchVerdict, WatchedCapture } from './mix-watch.js';
 export { createCaptureClock } from './capture-clock.js';
 export type { CaptureClock, CaptureClockOptions, CaptureStamp } from './capture-clock.js';
 export type { MixedAudioCapture, MixedAudioOptions } from './mixed-audio.js';

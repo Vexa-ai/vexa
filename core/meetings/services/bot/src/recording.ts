@@ -24,6 +24,9 @@
  *     failure (meeting-api restarting: DNS/refused/5xx) is retried for up to 2 min
  *     (RecordingService DEFAULT_CHUNK_RETRY) while later chunks wait in the queue; only a chunk that
  *     still fails after that is logged-and-skipped — the master assembles from the parts that DID arrive.
+ *   • what is missing is said, not hidden: a restarted recorder, a lost chunk and a recorder that was
+ *     dead at the end are reported as `gaps` on every later upload (RecordingContinuity), so the
+ *     recording's record reads incomplete instead of merely short.
  *
  * L4-gated: the full page→Node→HTTP loss path is proven only by a live compose run. The SINK half
  * (per-chunk upload, correct seq/isFinal/session_uid, the close fallback) is offline-provable
@@ -31,7 +34,7 @@
  * assembler stays in @vexa/recording (the desktop composition root still uses it) — only the cloud
  * bot's wiring changes.
  */
-import { RecordingService, type RecordingMasterFormat } from '@vexa/recording';
+import { RecordingService, type RecordingContinuity, type RecordingMasterFormat } from '@vexa/recording';
 import type { Invocation } from './config.js';
 import type { RecordingSink } from './ports.js';
 
@@ -40,13 +43,29 @@ import type { RecordingSink } from './ports.js';
  *  as they arrive from the page-side recorder. */
 export interface BotRecordingSink extends RecordingSink {
   /** One recording.v1 chunk for `key`: monotonic seq, the COMPLETED-signal flag, format, bytes. */
-  chunk(key: string, seq: number, isFinal: boolean, format: RecordingMasterFormat, bytes: Uint8Array, startedAtMs?: number): void;
+  chunk(key: string, seq: number, isFinal: boolean, format: RecordingMasterFormat, bytes: Uint8Array, startedAtMs?: number, info?: ChunkInfo): void;
+}
+
+/** What the page's recorder knows about a chunk's place in the recording (@vexa/record-chunker). */
+export interface ChunkInfo {
+  /** The restart this chunk was recorded after. */
+  part?: { firstSeq: number; startedAtMs: number; stoppedAtMs: number; reason: string };
+  /** On the final chunk: since when nothing was being recorded. */
+  stopped?: { atMs: number; reason: string };
+}
+
+/** Recording part interval (ms) — VEXA_RECORDING_TIMESLICE_MS, default 15000; an invalid or
+ *  non-positive value falls back to the default. */
+export function recordingTimesliceMs(raw: string | undefined = process.env.VEXA_RECORDING_TIMESLICE_MS): number {
+  const n = raw ? parseInt(raw, 10) : NaN;
+  return Number.isFinite(n) && n > 0 ? n : 15000;
 }
 
 /** Deliver ONE recording.v1 chunk. The default uploads to inv.recordingUploadUrl via
  *  RecordingService.uploadChunk; tests inject a fake to assert per-chunk delivery without HTTP. */
 export type ChunkUploader = (
   seq: number, isFinal: boolean, format: RecordingMasterFormat, bytes: Uint8Array, startedAtMs?: number,
+  continuity?: RecordingContinuity,
 ) => void | Promise<void>;
 
 export interface RecordingSinkOptions {
@@ -55,6 +74,9 @@ export interface RecordingSinkOptions {
    *  receiver). Default = HTTP upload to inv.recordingUploadUrl via RecordingService.uploadChunk. */
   uploadChunk?: ChunkUploader;
   log?: (msg: string) => void;
+  /** The recorder's chunk interval; no data for three of them at the end is a gap. */
+  timesliceMs?: number;
+  now?: () => number;
 }
 
 /** The default chunk uploader: POST each chunk to meeting-api's internal upload endpoint via the
@@ -66,12 +88,12 @@ function defaultChunkUploader(inv: Invocation, log: (m: string) => void): ChunkU
   const sessionUid = inv.connectionId ?? '';
   const token = inv.token ?? '';  // the session's MeetingToken — the bot's only credential
   const svc = new RecordingService(meetingId, sessionUid);
-  return async (seq, isFinal, format, bytes, startedAtMs) => {
+  return async (seq, isFinal, format, bytes, startedAtMs, continuity) => {
     if (!url) {
       log(`recording: no recordingUploadUrl — chunk ${seq} (${bytes.length}B, isFinal=${isFinal}) NOT uploaded`);
       return;
     }
-    await svc.uploadChunk(url, token, Buffer.from(bytes), seq, isFinal, format, startedAtMs);
+    await svc.uploadChunk(url, token, Buffer.from(bytes), seq, isFinal, format, startedAtMs, continuity);
   };
 }
 
@@ -83,6 +105,9 @@ export function createBotRecordingSink(opts: RecordingSinkOptions): BotRecording
   const log = opts.log ?? (() => { /* silent by default */ });
   const upload = opts.uploadChunk ?? defaultChunkUploader(opts.inv, log);
 
+  const now = opts.now ?? Date.now;
+  const timesliceMs = opts.timesliceMs ?? recordingTimesliceMs();
+
   let queue: Promise<void> = Promise.resolve();       // serialize uploads → parts land in seq order
   let anyChunk = false;                                // did the tap ever deliver a chunk?
   let finalSent = false;                               // has an is_final chunk been sent? (fallback guard)
@@ -90,20 +115,98 @@ export function createBotRecordingSink(opts: RecordingSinkOptions): BotRecording
   let recordingStartedAtMs: number | undefined;
   let lastFormat: RecordingMasterFormat = 'webm';      // format for the empty-final fallback
 
-  const enqueue = (seq: number, isFinal: boolean, format: RecordingMasterFormat, bytes: Uint8Array): void => {
+  // ── what is missing ──
+  interface Gap { fromMs: number; toMs: number; reason: string }   // epoch ms
+  const gaps: Gap[] = [];
+  const parts: { chunk_seq: number; started_at_ms: number }[] = [];
+  let restarted = false;
+  const arrivedAt = new Map<number, number>();         // data chunks: seq → arrival, epoch ms
+  let lastDataAt: number | undefined;
+  let held: { bytes: Uint8Array; gap: Gap } | null = null;  // a part's first chunk whose upload failed
+
+  const gap = (fromMs: number, toMs: number, reason: string): Gap => {
+    const g = { fromMs, toMs, reason };
+    if (toMs > fromMs) {
+      gaps.push(g);
+      log(`recording: ${Math.round((toMs - fromMs) / 1000)}s missing (${reason})`);
+    }
+    return g;
+  };
+
+  const continuity = (): RecordingContinuity | undefined => {
+    const origin = recordingStartedAtMs ?? parts[0]?.started_at_ms ?? arrivedAt.values().next().value;
+    const rel = origin === undefined ? [] : gaps
+      .map((g) => ({ start_ms: Math.max(0, Math.round(g.fromMs - origin)), end_ms: Math.round(g.toMs - origin), reason: g.reason }))
+      .filter((g) => g.end_ms > g.start_ms)
+      .sort((a, b) => a.start_ms - b.start_ms);
+    if (!restarted && rel.length === 0) return undefined;
+    return {
+      ...(restarted ? { parts: parts.map((p) => ({ ...p })) } : {}),
+      ...(rel.length ? { gaps: rel } : {}),
+    };
+  };
+
+  /** Account for one data chunk; returns the time its audio covers from. */
+  const arrive = (seq: number, at: number, part?: ChunkInfo['part']): number => {
+    const known = parts[parts.length - 1];
+    let from = lastDataAt ?? recordingStartedAtMs ?? at - timesliceMs;
+    if (part && !(restarted && known?.chunk_seq === part.firstSeq)) {
+      restarted = true;
+      parts.push({ chunk_seq: part.firstSeq, started_at_ms: Math.round(part.startedAtMs) });
+      gap(part.stoppedAtMs, part.startedAtMs, part.reason);
+      from = part.startedAtMs;
+    } else if (!known) {
+      parts.push({ chunk_seq: seq, started_at_ms: Math.round(from) });
+    }
+    arrivedAt.set(seq, at);
+    lastDataAt = at;
+    return from;
+  };
+
+  /** The recording is over: account for chunks that never arrived and for a recorder dead at the end. */
+  const conclude = (at: number, finalSeq: number, stopped?: ChunkInfo['stopped']): void => {
+    let prev: number | undefined = recordingStartedAtMs;
+    for (let seq = 0; seq < finalSeq; seq++) {
+      const got = arrivedAt.get(seq);
+      if (got === undefined && prev !== undefined) gap(prev, prev + timesliceMs, 'chunk_lost');
+      prev = got ?? (prev === undefined ? undefined : prev + timesliceMs);
+    }
+    if (stopped) gap(stopped.atMs, at, stopped.reason);
+    else if (lastDataAt !== undefined && at - lastDataAt > 3 * timesliceMs) gap(lastDataAt, at, 'recorder_stalled');
+  };
+
+  const enqueue = (seq: number, isFinal: boolean, format: RecordingMasterFormat, bytes: Uint8Array, info?: ChunkInfo): void => {
+    const at = now();
     anyChunk = true;
-    if (isFinal) finalSent = true;
     if (seq > maxSeq) maxSeq = seq;
     lastFormat = format;
-    queue = queue
-      .then(() => upload(seq, isFinal, format, bytes, recordingStartedAtMs))
-      .catch((e) => { log(`recording: chunk ${seq} (isFinal=${isFinal}) upload failed — continuing: ${String(e)}`); });
+    const from = bytes.length > 0 ? arrive(seq, at, info?.part) : at;
+    if (isFinal && !finalSent) conclude(at, bytes.length > 0 ? seq + 1 : seq, info?.stopped);
+    if (isFinal) finalSent = true;
+    queue = queue.then(async () => {
+      // A part is unreadable without its first chunk, which holds the container's header. When that
+      // one could not be uploaded, it goes out in front of the next chunk of the same part.
+      if (held && isWebmHeader(bytes)) held = null;
+      const carried = held;
+      const body = carried ? concat(carried.bytes, bytes) : bytes;
+      if (carried && gaps.includes(carried.gap)) gaps.splice(gaps.indexOf(carried.gap), 1);
+      try {
+        await upload(seq, isFinal, format, body, recordingStartedAtMs, continuity());
+        held = null;
+      } catch (e) {
+        log(`recording: chunk ${seq} (isFinal=${isFinal}) upload failed — continuing: ${String(e)}`);
+        if (carried) gaps.push(carried.gap);
+        if (bytes.length === 0) return;
+        const lost = gap(from, at, 'chunk_upload_failed');
+        if (isWebmHeader(bytes)) held = { bytes, gap: lost };
+      }
+    });
   };
 
   return {
-    chunk: (_key, seq, isFinal, format, bytes, startedAtMs) => {
+    chunk: (_key, seq, isFinal, format, bytes, startedAtMs, info) => {
       if (Number.isFinite(startedAtMs) && startedAtMs! > 0 && recordingStartedAtMs === undefined) recordingStartedAtMs = startedAtMs;
-      enqueue(seq, isFinal, format, bytes);
+      enqueue(seq, isFinal, format, bytes, info);
     },
     close: (_key) => {
       // Final-signal FALLBACK: if the live Stop race dropped the trailing is_final chunk, send one
@@ -114,3 +217,14 @@ export function createBotRecordingSink(opts: RecordingSinkOptions): BotRecording
     },
   };
 }
+
+/** True when `bytes` starts a webm container (EBML magic) rather than continuing one. */
+const isWebmHeader = (bytes: Uint8Array): boolean =>
+  bytes.length >= 4 && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3;
+
+const concat = (a: Uint8Array, b: Uint8Array): Uint8Array => {
+  const out = new Uint8Array(a.length + b.length);
+  out.set(a, 0);
+  out.set(b, a.length);
+  return out;
+};

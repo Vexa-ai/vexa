@@ -21,10 +21,15 @@
 
 import { quietReceiverProbe } from './quiet-receiver.js';
 import { createCaptureClock } from './capture-clock.js';
+import { newCaptureContext } from './mix-watch.js';
 
 export interface MixedAudioCapture {
   /** Stop re-play + capture and release resources. */
   stop(): void;
+  /** Time since a buffer last arrived, silent ones included (since the start, before the first). */
+  idleMs(): number;
+  /** State of the capture's AudioContext. */
+  state(): string;
 }
 
 export interface MixedAudioOptions {
@@ -36,6 +41,8 @@ export interface MixedAudioOptions {
   quietReceiver?: { streams: MediaStream[]; notify: () => void };
   /** Re-play the stream to the speakers (un-mute the captured tab). Default true. */
   replay?: boolean;
+  /** Capture without an output device (see newCaptureContext). Default false. */
+  deviceless?: boolean;
   log?: (msg: string) => void;
 }
 
@@ -49,7 +56,8 @@ export async function createMixedAudioCapture(
   const log = opts.log ?? (() => { /* silent */ });
 
   // ── CAPTURE — 16 kHz context + ScriptProcessor (no worklet module → no CSP) ────
-  const ctx = new AudioContext({ sampleRate: SR });
+  const ctx = newCaptureContext(SR, opts.deviceless);
+  let lastBufferAt = performance.now();
   const source = ctx.createMediaStreamSource(stream);
   const proc = ctx.createScriptProcessor(4096, 1, 1);
   // Each frame carries the UTC time of its first sample (capture-clock.ts): the smooth sample clock,
@@ -58,6 +66,7 @@ export async function createMixedAudioCapture(
   const clock = createCaptureClock({ sampleRate: SR });
   const quiet = opts.quietReceiver && quietReceiverProbe(opts.quietReceiver.streams, opts.quietReceiver.notify);
   proc.onaudioprocess = (e: AudioProcessingEvent) => {
+    lastBufferAt = performance.now();
     const input = e.inputBuffer.getChannelData(0);
     const { tsMs, resyncedMs } = clock.stamp(input.length);   // count silent frames too
     if (resyncedMs !== undefined) log(`capture clock re-anchored +${Math.round(resyncedMs)} ms (audio lost upstream)`);
@@ -86,6 +95,8 @@ export async function createMixedAudioCapture(
   }
 
   return {
+    idleMs: () => performance.now() - lastBufferAt,
+    state: () => ctx.state,
     stop(): void {
       quiet?.stop();
       try { proc.disconnect(); proc.onaudioprocess = null; } catch { /* */ }
