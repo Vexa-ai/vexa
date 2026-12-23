@@ -11,7 +11,7 @@
   "files": ["dist"],
   "scripts": {
     "build": "tsc",
-    "test": "tsx src/jitsi-capture.test.ts",
+    "test": "node ../../scripts/run-tests.mjs src",
     "check:isolation": "node scripts/check-isolation.js"
   },
   "dependencies": {},

@@ -9,7 +9,7 @@
 import { chromium } from 'playwright-extra';
 import StealthPlugin from 'puppeteer-extra-plugin-stealth';
 import type { BrowserContext, Page } from 'playwright';
-import { BROWSER_DATA_DIR } from './session-store';
+import { BROWSER_DATA_DIR } from './session/profile';
 import { browserEnv, launchWithSandbox, NO_SANDBOX_ARGS } from './sandbox';
 
 // Anti-detection: register the stealth evasions ONCE at module load — playwright-extra's `chromium`

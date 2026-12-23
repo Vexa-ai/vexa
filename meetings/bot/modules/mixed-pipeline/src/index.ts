@@ -26,43 +26,43 @@
  * per-turn segmentation id is the key. On the transport spine the turn carries a stable track id
  * and the name is resolved per TRACK, not per turn. There is NO speaker clustering on either.
  */
-export { ChunkedTranscriber } from './chunked-transcriber.js';
-export type { ChunkedTranscriberCallbacks, ChunkSegment, BoundarySource, TurnSourceObservation, LaneClock, MissingRange } from './chunked-transcriber.js';
-export { PyannoteTurnSource, CsrcTurnSource, CSRC_HYSTERESIS_MS, CSRC_DEATH_MS } from './turn-source.js';
+export { ChunkedTranscriber } from './transcriber/chunked-transcriber.js';
+export type { ChunkedTranscriberCallbacks, ChunkSegment, BoundarySource, TurnSourceObservation, LaneClock, MissingRange } from './transcriber/chunked-transcriber.js';
+export { PyannoteTurnSource, CsrcTurnSource, CSRC_HYSTERESIS_MS, CSRC_DEATH_MS } from './turns/turn-source.js';
 export type {
   TurnSource, TurnSourceCallbacks, TurnSourceHealth, TransportEvent, TurnCloseReason,
   TurnOpenedEvent, TurnGrownEvent, TurnClosedEvent,
-} from './turn-source.js';
-export { VirtualClock } from './virtual-clock.js';
-export type { VirtualClockOptions } from './virtual-clock.js';
-export { correlateSourcesToNames } from './source-name-correlator.js';
-export type { Interval, Binding, CorrelationResult, CorrelatorOptions } from './source-name-correlator.js';
-export { TrackNamer, speakerLabel } from './track-namer.js';
-export type { TrackNaming, TrackEvidence, TrackNamerOptions } from './track-namer.js';
-export { PyannoteSegmenter } from './pyannote-segmenter.js';
-export type { BoundaryEvent, PyannoteSegmenterConfig } from './pyannote-segmenter.js';
-export { ClusterNameBinder } from './cluster-name-binder.js';
-export { TeamsCsrcChannelizer } from './teams-csrc-channelizer.js';
+} from './turns/turn-source.js';
+export { VirtualClock } from './replay/virtual-clock.js';
+export type { VirtualClockOptions } from './replay/virtual-clock.js';
+export { correlateSourcesToNames } from './naming/source-name-correlator.js';
+export type { Interval, Binding, CorrelationResult, CorrelatorOptions } from './naming/source-name-correlator.js';
+export { TrackNamer, speakerLabel } from './naming/track-namer.js';
+export type { TrackNaming, TrackEvidence, TrackNamerOptions } from './naming/track-namer.js';
+export { PyannoteSegmenter } from './turns/pyannote-segmenter.js';
+export type { BoundaryEvent, PyannoteSegmenterConfig } from './turns/pyannote-segmenter.js';
+export { ClusterNameBinder } from './naming/cluster-name-binder.js';
+export { TeamsCsrcChannelizer } from './teams-csrc/channelizer.js';
 export type {
   TeamsCsrcChannelizerHealth,
   TeamsCsrcChannelizerOptions,
   TeamsCsrcVirtualFrame,
-} from './teams-csrc-channelizer.js';
-export { spanFitsCsrcOwnership, TeamsCsrcGmeetPipeline } from './teams-csrc-gmeet-pipeline.js';
-export { detectTeamsWordContest, markTeamsWordContests } from './teams-contested-word-marker.js';
+} from './teams-csrc/channelizer.js';
+export { spanFitsCsrcOwnership, TeamsCsrcGmeetPipeline } from './teams-csrc/pipeline.js';
+export { detectTeamsWordContest, markTeamsWordContests } from './teams-csrc/contested-words.js';
 export type {
   TeamsContestConfig,
   TeamsContestRow,
   TeamsContestSubmission,
   TeamsRoutedSpan,
   TeamsWordContest,
-} from './teams-contested-word-marker.js';
+} from './teams-csrc/contested-words.js';
 export type {
   CsrcOwnershipInterval,
   TeamsCsrcGmeetPipelineHealth,
   TeamsCsrcGmeetPipelineOptions,
   TeamsCsrcTranscriptSegment,
-} from './teams-csrc-gmeet-pipeline.js';
-export { hallucinationRule } from './hallucination-gate.js';
-export type { HallucinationRule, SuppressedSegment } from './hallucination-gate.js';
-export type { HintKind, HintEvent } from './cluster-name-binder.js';
+} from './teams-csrc/pipeline.js';
+export { hallucinationRule } from './transcriber/hallucination-gate.js';
+export type { HallucinationRule, SuppressedSegment } from './transcriber/hallucination-gate.js';
+export type { HintKind, HintEvent } from './naming/cluster-name-binder.js';

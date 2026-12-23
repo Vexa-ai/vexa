@@ -22,7 +22,7 @@ export {
   teamsParticipantIdSelectors,
   teamsMeetingContainerSelectors,
   plausibleNameFromLeaves,
-} from './msteams-speakers.js';
+} from './speakers/watcher.js';
 export type {
   TeamsSpeakers,
   TeamsSpeakersOptions,
@@ -35,7 +35,7 @@ export type {
   TeamsIndicatorFiredObservation,
   TeamsIndicatorSilentObservation,
   TeamsProducerObservation,
-} from './msteams-speakers.js';
+} from './speakers/watcher.js';
 export {
   TEAMS_PRODUCER_DOM_TRACE_SCHEMA,
   TEAMS_PRODUCER_DOM_TRACE_MAX_RECORDS,
@@ -44,17 +44,17 @@ export {
   parseTeamsProducerDomTrace,
   serializeTeamsProducerDomTrace,
   TeamsProducerDomTraceAdmissionError,
-} from './producer-dom-trace.js';
+} from './producer-dom-trace/schema.js';
 export type {
   TeamsProducerDomTrace,
   TeamsProducerDomTraceAdmissionCode,
   TeamsProducerDomTraceHeader,
   TeamsProducerDomTraceTileState,
   TeamsProducerDomTraceNameToken,
-} from './producer-dom-trace.js';
-export { createTeamsChat } from './teams-chat.js';
-export type { TeamsChat, TeamsChatMessage } from './teams-chat.js';
-export { createTeamsCaptions, teamsCaptionSelectors } from './msteams-captions.js';
+} from './producer-dom-trace/schema.js';
+export { createTeamsChat } from './chat.js';
+export type { TeamsChat, TeamsChatMessage } from './chat.js';
+export { createTeamsCaptions, teamsCaptionSelectors } from './captions/reader.js';
 export type {
   TeamsCaptions,
   TeamsCaptionsOptions,
@@ -65,4 +65,4 @@ export type {
   TeamsCaptionsAbsentObservation,
   TeamsCaptionSpeakerUnresolvedObservation,
   TeamsCaptionObservation,
-} from './msteams-captions.js';
+} from './captions/reader.js';

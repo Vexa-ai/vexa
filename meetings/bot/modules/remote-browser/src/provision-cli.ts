@@ -24,7 +24,7 @@
  * (the userdata prefix is untouched) or the upload shipped nothing.
  */
 import { provisionLogin } from './login';
-import { BROWSER_DATA_DIR, syncBrowserDataToS3, type S3Config } from './session-store';
+import { BROWSER_DATA_DIR, syncBrowserDataToS3, type S3Config } from './session/profile';
 import type { AuthPlatform } from './types';
 
 const PLATFORMS: AuthPlatform[] = ['google', 'zoom', 'teams'];

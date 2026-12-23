@@ -12,8 +12,8 @@ export {
   createJitsiSpeakers,
   jitsiDominantTileSelectors,
   jitsiTileNameSelectors,
-} from "./jitsi-speakers.js";
-export type { JitsiSpeakers, JitsiSpeakersOptions } from "./jitsi-speakers.js";
+} from "./speakers.js";
+export type { JitsiSpeakers, JitsiSpeakersOptions } from "./speakers.js";
 export {
   createJitsiChat,
   sendJitsiChatMessage,
@@ -21,5 +21,5 @@ export {
   jitsiChatMessageSelectors,
   jitsiChatSenderSelectors,
   jitsiChatTextSelectors,
-} from "./jitsi-chat.js";
-export type { JitsiChat, JitsiChatMessage, JitsiChatOptions } from "./jitsi-chat.js";
+} from "./chat/reader.js";
+export type { JitsiChat, JitsiChatMessage, JitsiChatOptions } from "./chat/reader.js";

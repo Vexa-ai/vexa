@@ -13,9 +13,9 @@
  * behaviour: normal · join-timeout · reject · crash · immediate-stop · continue · speak-ack ·
  * emit-n-segments · slow-join · recording · silence-left-alone. Selected by env `MOCK_SCENARIO`.
  */
-import type { JoinDriver, JoinOutcome, Pipeline, TranscriptSink } from '../src/ports.js';
-import type { CompletionReason, TranscriptSegment } from '../src/contracts.js';
-import type { Invocation } from '../src/config.js';
+import type { JoinDriver, JoinOutcome, Pipeline, TranscriptSink } from '../src/orchestrator/ports.js';
+import type { CompletionReason, TranscriptSegment } from '../src/config/contracts.js';
+import type { Invocation } from '../src/config/config.js';
 
 export type ScenarioName =
   | 'normal' | 'join-timeout' | 'reject' | 'crash' | 'immediate-stop'

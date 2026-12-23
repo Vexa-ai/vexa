@@ -13,9 +13,9 @@
  *     turns those flaky active-speaker names into a stable binding per track. No DOM, no audio —
  *     golden-testable offline, like GmeetChannelBinder and TrackNamer.
  */
-export { createZoomSpeakers } from './zoom-speakers.js';
-export type { ZoomSpeakers } from './zoom-speakers.js';
-export { createZoomChat } from './zoom-chat.js';
-export type { ZoomChat, ZoomChatMessage } from './zoom-chat.js';
-export { createTrackNameResolver, speakerLabel, TRACK_NAME_DEFAULTS } from './track-name-resolver.js';
-export type { TrackNameResolver, TrackNameResolverOptions } from './track-name-resolver.js';
+export { createZoomSpeakers } from './speakers.js';
+export type { ZoomSpeakers } from './speakers.js';
+export { createZoomChat } from './chat/reader.js';
+export type { ZoomChat, ZoomChatMessage } from './chat/reader.js';
+export { createTrackNameResolver, speakerLabel, TRACK_NAME_DEFAULTS } from './naming.js';
+export type { TrackNameResolver, TrackNameResolverOptions } from './naming.js';

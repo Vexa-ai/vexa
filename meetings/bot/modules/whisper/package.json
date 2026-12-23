@@ -11,7 +11,7 @@
   "files": ["dist"],
   "scripts": {
     "build": "tsc",
-    "test": "tsx src/contract.test.ts && tsx src/confidence.test.ts && tsx src/errors.test.ts && tsx src/model.test.ts && tsx src/hotwords.test.ts && tsx src/idempotency.test.ts && tsx src/service-url.test.ts && tsx src/granularities.test.ts && tsx src/url-guard.test.ts && tsx src/timeout.test.ts && tsx src/timeout-sizing.test.ts && tsx src/body-size.test.ts && tsx src/silent-segment.test.ts && tsx src/overload.test.ts && tsx src/confidence-filter.test.ts",
+    "test": "node ../../scripts/run-tests.mjs src",
     "check:isolation": "node scripts/check-isolation.js"
   },
   "devDependencies": {

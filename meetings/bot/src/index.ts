@@ -23,42 +23,42 @@
  * lazy redis connect.
  */
 // FIRST, before any lane: it puts this launch's hot settings where the lanes read them as they load.
-import { hotLaunch, type HotValues } from './hot-env.js';
+import { hotLaunch, type HotValues } from './hot/env.js';
 import { createClient } from 'redis';
-import { isMixedLanePlatform, loadInvocation, InvocationError, speakerLaneConfig, type Invocation } from './config.js';
-import type { Act, LifecycleEvent, TranscriptSegment } from './contracts.js';
-import { createOrchestrator } from './orchestrator.js';
+import { isMixedLanePlatform, loadInvocation, InvocationError, speakerLaneConfig, type Invocation } from './config/config.js';
+import type { Act, LifecycleEvent, TranscriptSegment } from './config/contracts.js';
+import { createOrchestrator } from './orchestrator/orchestrator.js';
 import { createHttpLifecycleSink } from './adapters/lifecycle-http.js';
-import { createSignInEvidence, observeLifecycle } from './session-writeback.js';
+import { createSignInEvidence, observeLifecycle } from './session/writeback.js';
 import { createRedisTranscriptSink, redisClientFrom } from './adapters/transcript-redis.js';
 import { createRedisActsSource, redisActsClientFrom } from './adapters/acts-redis.js';
-import { createBrowserJoinDriver } from './join-driver.js';
-import { loadJoinModule } from './join-loader.js';
-import { loadCaptureScript } from './capture-loader.js';
-import { confirmHotLaunch, type ConfirmedLaunch, type ConfirmStatus } from './hot-confirm.js';
-import { audioReport, watchFirstAudio } from './hot-report.js';
-import type { BundleReport } from './signed-bundle.js';
-import { createBotPipeline, createLivePipeline, createTranscribe, languageControlFrom, serr, type BotPipeline } from './pipeline.js';
-import { languageActHandler, observationOf, summarize, type LanguageObservation } from './transcription-language.js';
-import { createBotRecordingSink } from './recording.js';
-import { createCaptureSignalRecorder, startBotLogSidecar, wrapTranscribeWithTap, wrapTranscriptWithSnapshot, type CaptureSignalRecorder } from './telemetry.js';
-import { uploadSignalTapes } from './signal-upload.js';
-import { uploadJoinFailureScreenshot } from './join-screenshot.js';
-import { describeGaps, mergeDegraded, transcriptGapsReport } from './transcript-gaps.js';
-import { createSttFaultReporter } from './stt-faults.js';
-import { failureLogsEnabled, launchSecrets, startBotLogRing } from './log-ring.js';
-import { withNavigationRefusal } from './meeting-navigation.js';
-import { launchBrowser, startCaptureBridge, startRecording, restartMixedCapture, createSpeakController, createChatSender, type BrowserSession } from './capture-bridge.js';
-import { createActDispatch } from './act-dispatch.js';
-import { createBackendPipeline, pagelessControllers, type MeetingBackendFactory } from './meeting-backend.js';
-import { captureFaultLeaveFault, createDeafLaneMonitor, createRemoteAudioActivityTap, deafLaneFault, createSilenceAlonenessSource, resolveAloneSilenceWindowMs } from './aloneness.js';
-import { installSignalHandlers } from './signals.js';
-import { createVoiceNoteJoinDriver, createVoiceNotePipeline, createVoiceNoteSource, voiceNoteIdleMs, voiceNoteMaxActiveMs } from './voice-note.js';
+import { createBrowserJoinDriver } from './join/driver.js';
+import { loadJoinModule } from './join/loader.js';
+import { loadCaptureScript } from './capture/capture-loader.js';
+import { confirmHotLaunch, type ConfirmedLaunch, type ConfirmStatus } from './hot/confirm.js';
+import { audioReport, watchFirstAudio } from './hot/report.js';
+import type { BundleReport } from './hot/signed-bundle.js';
+import { createBotPipeline, createLivePipeline, createTranscribe, languageControlFrom, serr, type BotPipeline } from './transcription/bot-pipeline.js';
+import { languageActHandler, observationOf, summarize, type LanguageObservation } from './transcription/language.js';
+import { createBotRecordingSink } from './recording/chunk-sink.js';
+import { createCaptureSignalRecorder, startBotLogSidecar, wrapTranscribeWithTap, wrapTranscriptWithSnapshot, type CaptureSignalRecorder } from './telemetry/recorder.js';
+import { uploadSignalTapes } from './telemetry/upload.js';
+import { uploadJoinFailureScreenshot } from './join/screenshot.js';
+import { describeGaps, mergeDegraded, transcriptGapsReport } from './transcription/transcript-gaps.js';
+import { createSttFaultReporter } from './transcription/stt-faults.js';
+import { failureLogsEnabled, launchSecrets, startBotLogRing } from './telemetry/log-ring.js';
+import { withNavigationRefusal } from './join/navigation.js';
+import { launchBrowser, startCaptureBridge, startRecording, restartMixedCapture, createSpeakController, createChatSender, type BrowserSession } from './capture/bridge.js';
+import { createActDispatch } from './orchestrator/act-dispatch.js';
+import { createBackendPipeline, pagelessControllers, type MeetingBackendFactory } from './wiring/meeting-backend.js';
+import { captureFaultLeaveFault, createDeafLaneMonitor, createRemoteAudioActivityTap, deafLaneFault, createSilenceAlonenessSource, resolveAloneSilenceWindowMs } from './orchestrator/aloneness/monitor.js';
+import { installSignalHandlers } from './orchestrator/signals.js';
+import { createVoiceNoteJoinDriver, createVoiceNotePipeline, createVoiceNoteSource, voiceNoteIdleMs, voiceNoteMaxActiveMs } from './recording/voice-note.js';
 import { createRedisAudioStreamReader, redisStreamClientFrom, type LiveRedisStreamClient } from './adapters/voice-note-redis.js';
-import { createSessionEnd } from './adapters/redis-terminal.js';
-import { callMaxActiveMs, createCallJoinDriver, createCallPipeline, createCallSource } from './call.js';
+import { createSessionEnd } from './adapters/redis-session-end.js';
+import { callMaxActiveMs, createCallJoinDriver, createCallPipeline, createCallSource } from './orchestrator/call/session.js';
 import { createLiveKitRoom, type LiveKitSdk } from './adapters/livekit-room.js';
-import { runBrowserSession } from './browser-session.js';
+import { runBrowserSession } from './session/browser-session.js';
 import type {
   JoinDriver,
   Pipeline,
@@ -66,7 +66,7 @@ import type {
   TranscriptSink,
   ActsSource,
   RecordingSink,
-} from './ports.js';
+} from './orchestrator/ports.js';
 
 /** A console-only lifecycle sink — used for self-host (no `meetingApiCallbackUrl`) and as the
  *  pre-config fallback. The live HTTP sink (createHttpLifecycleSink) replaces it when a

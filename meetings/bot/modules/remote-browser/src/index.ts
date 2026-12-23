@@ -37,8 +37,8 @@ export {
   writeSessionProfile,
   CREDENTIAL_FILES,
   prepareSignInProfile,
-} from './session-store';
-export type { S3Config, SessionProfileSpec, ProfileFile } from './session-store';
+} from './session/profile';
+export type { S3Config, SessionProfileSpec, ProfileFile } from './session/profile';
 
 // Launch flags (persistent-context / interactive)
 export { getAuthenticatedBrowserArgs, getBrowserSessionArgs, CDP_DEBUG_ARGS } from './args';

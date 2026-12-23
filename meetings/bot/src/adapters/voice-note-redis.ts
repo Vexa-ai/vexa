@@ -11,9 +11,9 @@
  * and no other (meeting-api `workload_redis.acl_rules`).
  */
 import { commandOptions, createClient } from 'redis';
-import type { AudioStreamReader, StreamEntry } from '../voice-note.js';
+import type { AudioStreamReader, StreamEntry } from '../recording/voice-note.js';
 import { makeLazyConnect } from './redis-lazy-connect.js';
-import { botReconnectStrategy, type BotRedisOptions } from './redis-terminal.js';
+import { botReconnectStrategy, type BotRedisOptions } from './redis-session-end.js';
 
 /** The XREAD reply shape node-redis v4 returns (with returnBuffers, ids and values are Buffers). */
 export type XReadReply = Array<{ name: unknown; messages: Array<{ id: unknown; message: Record<string, unknown> }> }> | null;

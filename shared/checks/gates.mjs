@@ -988,17 +988,17 @@ function gateReplay() {
 }
 
 // gate:telemetry (O-TEL-1/3) — captured-signal.v1 + flagged-issue.v1 exist (their goldens conform
-// via gate:schema), and the capture-bridge TelemetrySink tap is proven by src/telemetry.test.ts (a
+// via gate:schema), and the capture-bridge TelemetrySink tap is proven by src/telemetry/tests/telemetry.test.ts (a
 // fed frame reaches the sink, conforms, round-trips through @vexa/capture-codec). RED if a contract
 // or the tap test is absent. (Runs after gate:node for a fresh build.)
 function gateTelemetry() {
   const need = ["captured-signal", "flagged-issue"];
   const miss = need.filter((n) => !walkDirs().some((d) => new RegExp(`(^|/)contracts/${n}\\.v\\d+$`).test(rel(d).replace(/\\/g, "/"))));
   if (miss.length) return fail(miss.map((n) => `gate:telemetry — ${n}.v1 contract is missing`));
-  const taps = packageDirs().filter((d) => existsSync(join(d, "src", "telemetry.test.ts")));
-  if (!taps.length) return fail(["gate:telemetry — no capture-bridge TelemetrySink unit test (src/telemetry.test.ts)"]);
+  const taps = packageDirs().filter((d) => existsSync(join(d, "src", "telemetry", "tests", "telemetry.test.ts")));
+  if (!taps.length) return fail(["gate:telemetry — no capture-bridge TelemetrySink unit test (src/telemetry/tests/telemetry.test.ts)"]);
   for (const d of taps) {
-    try { execSync("pnpm exec tsx src/telemetry.test.ts", { cwd: d, stdio: "pipe" }); }
+    try { execSync("pnpm exec tsx src/telemetry/tests/telemetry.test.ts", { cwd: d, stdio: "pipe" }); }
     catch (e) { return fail([`telemetry ${rel(d)}:\n${errText(e).slice(-2000)}`]); }
   }
   console.log(`  ✓ gate:telemetry — captured-signal.v1 + flagged-issue.v1 present; capture tap proven`);

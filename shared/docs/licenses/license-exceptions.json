@@ -55,7 +55,7 @@
         "meetings/shared/contracts/sdk-join.v1",
         "meetings/shared/contracts/sdk-capture.v1"
       ],
-      "subprocess": "meetings/bot/runtime/native-meeting/worker.cjs",
+      "subprocess": "meetings/bot/side_processes/native-meeting/worker.cjs",
       "reason": "Optional native meeting backend. The operator downloads the SDK from Zoom under Zoom's own terms, which restrict bot and notetaker use, and holds that licence. Vexa never commits, vendors, downloads or bakes it into any artifact; it is off by default and absent from every default entrypoint and from compose, Helm, Lite and stock dispatch; the bot reaches it only from a disposable child process over the sealed sdk-join.v1 and sdk-capture.v1 contracts. Under P17 it is not a dependency.",
       "approved": "ADR-0039 (accepted 2026-10-09)"
     },
@@ -68,8 +68,8 @@
         "meetings/shared/contracts/sdk-join.v1",
         "meetings/shared/contracts/sdk-capture.v1"
       ],
-      "subprocess": "meetings/bot/runtime/native-meeting/worker.cjs",
-      "reason": "Qt 5 Core, linked by the optional native meeting wrapper (`pkg-config --libs Qt5Core` in meetings/bot/runtime/native-meeting/native/binding.gyp) because the operator-supplied meeting SDK requires it. It is part of that operator-supplied runtime, not a dependency (P17, ADR-0039): the operator installs Qt from their distribution, or uses the copy the SDK bundles under qt_libs, and builds the wrapper outside every image. Vexa commits, vendors, downloads and bakes neither Qt nor the compiled wrapper, and the bot reaches the wrapper only from the disposable subprocess over the sealed sdk-join.v1 and sdk-capture.v1 contracts. FINOS lists LGPL as Category X, so this is allowed by the operator-supplied rule, as the proprietary SDK is, and never as a dependency exception.",
+      "subprocess": "meetings/bot/side_processes/native-meeting/worker.cjs",
+      "reason": "Qt 5 Core, linked by the optional native meeting wrapper (`pkg-config --libs Qt5Core` in meetings/bot/side_processes/native-meeting/native/binding.gyp) because the operator-supplied meeting SDK requires it. It is part of that operator-supplied runtime, not a dependency (P17, ADR-0039): the operator installs Qt from their distribution, or uses the copy the SDK bundles under qt_libs, and builds the wrapper outside every image. Vexa commits, vendors, downloads and bakes neither Qt nor the compiled wrapper, and the bot reaches the wrapper only from the disposable subprocess over the sealed sdk-join.v1 and sdk-capture.v1 contracts. FINOS lists LGPL as Category X, so this is allowed by the operator-supplied rule, as the proprietary SDK is, and never as a dependency exception.",
       "approved": "ADR-0004 · ADR-0039 (amended 2026-10-10: LGPL is Category X)"
     }
   ],

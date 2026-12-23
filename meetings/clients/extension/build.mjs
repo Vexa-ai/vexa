@@ -30,7 +30,7 @@ const pad = (n) => String(n).padStart(2, '0');
 // SSOT) and resolve its two interpolations (BLOCK, the processor name), so the
 // shipped worklet file is generated from the brick and never duplicated here.
 function extractWorkletSrc() {
-  const path = resolve(__dirname, '../../bot/modules/gmeet-capture/src/pcm-capture.ts');
+  const path = resolve(__dirname, '../../bot/modules/gmeet-capture/src/pcm-worklet.ts');
   const src = readFileSync(path, 'utf8');
   const block = src.match(/const BLOCK\s*=\s*(\d+)/)?.[1];
   const proc = src.match(/PCM_WORKLET_PROCESSOR\s*=\s*'([^']+)'/)?.[1];

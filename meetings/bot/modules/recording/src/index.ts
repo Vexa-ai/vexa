@@ -13,10 +13,10 @@
  *
  * Contract: recording.v1 (chunk_seq + is_final + format → meeting-api).
  */
-export * from "./audio-pipeline";          // UnifiedRecordingPipeline, MediaRecorderCapture, PulseAudioCapture, ChunkSink
-export { RecordingService } from "./recording";
-export type { RecordingContinuity } from "./recording";
-export { VideoRecordingService } from "./video-recording";
+export * from "./acquire/audio-pipeline";          // UnifiedRecordingPipeline, MediaRecorderCapture, PulseAudioCapture, ChunkSink
+export { RecordingService } from "./deliver/recording-service";
+export type { RecordingContinuity } from "./deliver/recording-service";
+export { VideoRecordingService } from "./deliver/video-recording";
 export { setLoggers } from "./log";
 export { buildRecordingMaster } from "./recording-codec";   // recording.v1 master codec; Python twin = meeting-api/recording_codec.py
 // recording.v1 FINALIZE LIFECYCLE (accumulate-by-seq → drop empty final → build on is_final OR close).

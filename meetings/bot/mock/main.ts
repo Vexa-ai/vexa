@@ -9,15 +9,15 @@
  *   • recording → a real multipart chunk POSTed to the backend's /internal/recordings/upload
  * So this proves the control plane at L3 with no browser/STT/GPU. Scenario via env `MOCK_SCENARIO`.
  */
-import { loadInvocation, InvocationError, type Invocation } from '../src/config.js';
-import type { Act, LifecycleEvent } from '../src/contracts.js';
-import { createOrchestrator } from '../src/orchestrator.js';
+import { loadInvocation, InvocationError, type Invocation } from '../src/config/config.js';
+import type { Act, LifecycleEvent } from '../src/config/contracts.js';
+import { createOrchestrator } from '../src/orchestrator/orchestrator.js';
 import { createHttpLifecycleSink } from '../src/adapters/lifecycle-http.js';
 import { createRedisTranscriptSink, redisClientFrom } from '../src/adapters/transcript-redis.js';
 import { createRedisActsSource, redisActsClientFrom } from '../src/adapters/acts-redis.js';
-import type { ActsSource, LifecycleSink, TranscriptSink } from '../src/ports.js';
+import type { ActsSource, LifecycleSink, TranscriptSink } from '../src/orchestrator/ports.js';
 import { getScenario, fakeJoinDriver, fakePipeline, mockSegment } from './scenarios.js';
-import { createRemoteAudioActivityTap, createSilenceAlonenessSource, resolveAloneSilenceWindowMs } from '../src/aloneness.js';
+import { createRemoteAudioActivityTap, createSilenceAlonenessSource, resolveAloneSilenceWindowMs } from '../src/orchestrator/aloneness/monitor.js';
 
 function consoleLifecycleSink(): LifecycleSink {
   return { async emit(e: LifecycleEvent) { console.log(`[mock] lifecycle.v1 ${e.status}${e.completion_reason ? ` (${e.completion_reason})` : ''}${e.failure_stage ? ` @${e.failure_stage}` : ''}`); } };

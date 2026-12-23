@@ -21,10 +21,10 @@
  */
 import { createHmac } from 'node:crypto';
 import { createClient } from 'redis';
-import type { TranscriptSegment } from '../contracts.js';
-import type { ChatSendReport, TranscriptionProgressReport, TranscriptSink } from '../ports.js';
+import type { TranscriptSegment } from '../config/contracts.js';
+import type { ChatSendReport, TranscriptionProgressReport, TranscriptSink } from '../orchestrator/ports.js';
 import { makeLazyConnect } from './redis-lazy-connect.js';
-import { botReconnectStrategy, type BotRedisOptions } from './redis-terminal.js';
+import { botReconnectStrategy, type BotRedisOptions } from './redis-session-end.js';
 
 /** The redis stream the collector consumes (durable transcript.v1 feed). */
 export const TRANSCRIPTION_STREAM = 'transcription_segments';

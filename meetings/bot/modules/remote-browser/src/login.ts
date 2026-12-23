@@ -30,7 +30,7 @@ export const SIGNIN_NAVIGATION_DOMAINS: Record<AuthPlatform, readonly string[]> 
   teams: AUTH_NAVIGATION_DOMAINS.teams,
   zoom: [...AUTH_NAVIGATION_DOMAINS.zoom, 'accounts.google.com', 'login.microsoftonline.com', 'login.live.com'],
 };
-import { saveSessionLocal, cleanStaleLocks, ensureBrowserDataDir, prepareSignInProfile } from './session-store';
+import { saveSessionLocal, cleanStaleLocks, ensureBrowserDataDir, prepareSignInProfile } from './session/profile';
 
 export interface ProvisionLoginOptions {
   platform: AuthPlatform;

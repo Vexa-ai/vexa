@@ -31,7 +31,7 @@ composition root (`src/index.ts`).
 **A backend that is not a page.** `main` takes an optional meeting-backend factory
 ([`src/meeting-backend.ts`](src/meeting-backend.ts)): it supplies the join and the per-participant audio,
 and everything after that stays the bot's own. The stock entry passes none. The one that does is an
-operator's own image ([native meeting process](runtime/native-meeting/README.md)).
+operator's own image ([native meeting process](side_processes/native-meeting/README.md)).
 
 ### Pre-join reachability gate (#530)
 

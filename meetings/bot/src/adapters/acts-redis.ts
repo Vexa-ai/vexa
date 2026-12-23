@@ -11,10 +11,10 @@
  * The factory `redisActsClientFrom(url)` wraps a node-redis v4 SUBSCRIBER connection.
  */
 import { createClient } from 'redis';
-import { actsChannel, parseAct, type Act } from '../contracts.js';
-import type { ActsSource } from '../ports.js';
+import { actsChannel, parseAct, type Act } from '../config/contracts.js';
+import type { ActsSource } from '../orchestrator/ports.js';
 import { makeLazyConnect } from './redis-lazy-connect.js';
-import { botReconnectStrategy, type BotRedisOptions } from './redis-terminal.js';
+import { botReconnectStrategy, type BotRedisOptions } from './redis-session-end.js';
 
 /** The minimal subscriber surface the source needs — injected so the adapter is offline-provable.
  *  `subscribe(channel, cb)` delivers each raw message string to `cb`. */

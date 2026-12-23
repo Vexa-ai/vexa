@@ -36,9 +36,9 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildSync } from 'esbuild';
 import { normalizeJoinPolicy, JOIN_API_VERSION } from '@vexa/join';
-import { captureApi, captureExports } from '../src/capture-loader.js';
-import { readSettingBounds, settingOk } from '../src/hot-env.js';
-import { bundleMessage, readTrustedKeys, type BundleKind } from '../src/signed-bundle.js';
+import { captureApi, captureExports } from '../src/capture/capture-loader.js';
+import { readSettingBounds, settingOk } from '../src/hot/env.js';
+import { bundleMessage, readTrustedKeys, type BundleKind } from '../src/hot/signed-bundle.js';
 
 const BOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const JOIN = resolve(BOT, 'modules', 'join');

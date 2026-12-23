@@ -16,8 +16,8 @@
  * throws fatally out of `emit`. (A dropped status report is regrettable but must not strand a
  * seated bot or mask the terminal exit.)
  */
-import type { LifecycleEvent } from '../contracts.js';
-import type { LifecycleSink, PrimaryReachability } from '../ports.js';
+import type { LifecycleEvent } from '../config/contracts.js';
+import type { LifecycleSink, PrimaryReachability } from '../orchestrator/ports.js';
 
 /** The minimal fetch shape we depend on (a subset of the WHATWG `fetch`), so the test can
  *  inject a fake without pulling in DOM/undici types. */
