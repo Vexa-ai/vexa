@@ -1,16 +1,12 @@
 /**
- * An overloaded STT is not answered with a resend storm, and no audio is lost while the bot backs
- * off (incident 2026-10-14).
+ * An overloaded speech-to-text service is not answered with a storm of resends, and no audio is lost while the
+ * bot backs off.
  *
- * The shared STT gateway answered a few 429s and slow reads. The client retried each request on its
- * own schedule and the lane's STT-STALLED logic sent windows again beside the slow ones: the bot's
- * rate went from 37 to 120 requests a minute, the gateway's slots filled, it refused 98 requests in
- * two minutes and a live meeting lost 11 windows.
+ * Without this, a few refusals and slow reads grow by themselves: every request retries on its own schedule, the
+ * stalled windows are sent again beside the slow ones, the service refuses more, and windows are lost.
  *
- * A local HTTP server stands in for the STT (WAV upload; each number is a constant-amplitude run it
+ * A local HTTP server stands in for the service (WAV upload; each number is a run of one amplitude that it
  * decodes back). It is overloaded for a stretch, then answers slowly. Delays are scaled down.
- *
- *   tsx src/stt-overload.test.ts      (needs @vexa/transcribe-whisper built: its dist)
  */
 import { createServer, type ServerResponse } from 'node:http';
 import { createGmeetPipeline, SpeakerStreamManager, type TranscriptSegment, type TranscriptSink } from '../../index.js';
@@ -28,7 +24,9 @@ const guard = setTimeout(() => { console.error('❌ stt-overload: timed out afte
 guard.unref();
 const SR = 16000;
 const NUM = 4800;                                           // 0.3 s per counted number
-const pcmFor = (k: number) => new Float32Array(NUM).fill((k + 10) / 1000);
+/** Louder than the speech gate's highest bar (0.02): a number under it is room noise when a cut leaves it alone. */
+const FIRST = 30;
+const pcmFor = (k: number) => new Float32Array(NUM).fill((k + FIRST) / 1000);
 const decode = (pcm: Float32Array): TranscriptionResult => {
   const nums: { k: number; start: number; end: number }[] = [];
   let i = 0;
@@ -37,7 +35,7 @@ const decode = (pcm: Float32Array): TranscriptionResult => {
     if (v === 0) { i++; continue; }
     const s = i;
     while (i < pcm.length && Math.round(pcm[i] * 1000) === v) i++;
-    nums.push({ k: v - 10, start: s / SR, end: i / SR });
+    nums.push({ k: v - FIRST, start: s / SR, end: i / SR });
   }
   const say = (k: number) => `alpha${k} bravo${k * 7} charlie${k * 13}`;
   return {

@@ -7,7 +7,7 @@
  *
  * Why this exists: real meetings drop lines at TURN BOUNDARIES — gmeet rotates a speaker onto a channel
  * mid-stream (glow change, no silence gap) or reuses a channel after a gap, and the lane closes/opens
- * turns there (gmeet-pipeline.ts closeTurn + LocalAgreement, which needs TWO agreeing passes to confirm).
+ * turns there (`closeTurn` in gmeet-pipeline.ts + LocalAgreement, which needs TWO agreeing passes to confirm).
  * The tail token of a turn is the one at risk. This fixture drives exactly those boundaries.
  *
  * Deterministic, OFFLINE, no model / no audio device: each number K is encoded as a constant PCM run
