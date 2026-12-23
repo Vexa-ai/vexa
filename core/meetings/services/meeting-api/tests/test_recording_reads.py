@@ -172,7 +172,7 @@ def test_master_is_current_needs_both_counts_equal_and_present():
 
 class GeneratedStorage(InMemoryStorage):
     """One master far larger than any buffer we accept, never held anywhere: ``open_range`` makes
-    each piece on demand, and ``get`` / ``get_range`` refuse — a read that materializes the object
+    each piece on demand, and ``get`` refuses — a read that materializes the object
     fails the test instead of passing slowly."""
 
     PIECE = 256 * 1024
@@ -188,9 +188,6 @@ class GeneratedStorage(InMemoryStorage):
 
     async def get(self, key):
         raise AssertionError(f"whole-object get({key!r}) on the read path")
-
-    async def get_range(self, key, start, end):
-        raise AssertionError(f"buffered get_range({key!r}, {start}, {end}) on the read path")
 
     async def open_range(self, key, start, end):
         assert key == self.key and 0 <= start <= end < self.total
@@ -248,8 +245,8 @@ def _current_media(key: str, total: int) -> dict:
 async def test_a_range_read_of_a_large_master_streams_in_bounded_memory():
     """256 MiB through the raw route, as the browser's first ``Range: bytes=0-`` and as a plain 200:
     every byte arrives, in many pieces none larger than one storage piece, and the process never
-    holds more than a few MiB (tracemalloc peak). RED on base: the route called ``get_range`` /
-    ``get`` and answered from one ``bytes`` of the whole window."""
+    holds more than a few MiB (tracemalloc peak). A route that
+    answered from one ``bytes`` of the whole window would fail it."""
     total = 256 * 1024 * 1024
     key = "recordings/7/100/conn-big/audio/master.wav"
     repo, storage = InMemoryRecordingRepo(), GeneratedStorage(key, total)

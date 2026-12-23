@@ -80,11 +80,6 @@ class S3Storage:
         head = await self._run(self._c().head_object, Bucket=self._bucket, Key=key)
         return int(head["ContentLength"])
 
-    async def get_range(self, key: str, start: int, end: int) -> bytes:
-        # Pass the byte range through to S3 (inclusive offsets) so we fetch only the requested window.
-        resp = await self._run(self._c().get_object, Bucket=self._bucket, Key=key, Range=f"bytes={start}-{end}")
-        return await self._run(resp["Body"].read)
-
     #: Bytes per read from an open S3 body. One piece is what a streamed media read holds in memory
     #: at a time; 256 KiB keeps the thread hops per 33 MB master near 130.
     STREAM_PIECE_BYTES = 256 * 1024

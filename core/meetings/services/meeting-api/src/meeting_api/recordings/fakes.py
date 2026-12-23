@@ -61,10 +61,6 @@ class InMemoryStorage:
     async def size(self, key: str) -> int:
         return len(self.blobs[key])
 
-    async def get_range(self, key: str, start: int, end: int) -> bytes:
-        # INCLUSIVE [start, end], like S3's get_object(Range=...).
-        return self.blobs[key][start : end + 1]
-
     #: Piece size of ``open_range`` — small, so a test sees a window arrive in several pieces.
     PIECE_BYTES = 64 * 1024
 
