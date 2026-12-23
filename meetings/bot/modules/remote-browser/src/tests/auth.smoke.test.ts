@@ -57,6 +57,8 @@ check(CDP_DEBUG_ARGS.includes('--remote-debugging-port=9222'),
   'CDP_DEBUG_ARGS must bind the debugging port 9222');
 check(sessionArgs.filter((a) => a.startsWith('--remote-debugging-address=')).join() === '--remote-debugging-address=127.0.0.1',
   'the debugging port must listen on 127.0.0.1 only');
+check(!sessionArgs.some((a) => a.startsWith('--remote-allow-origins')),
+  'no web page may attach to the debug port, so no origin is allowed');
 
 // ── 2. validateLoggedIn decision matrix (stub Page) ──────────────────────────
 type Cookie = { name: string; value: string };

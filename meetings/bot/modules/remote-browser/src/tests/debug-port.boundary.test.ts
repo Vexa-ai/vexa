@@ -4,12 +4,15 @@
  * Whoever attaches to the port holds everything the browser is signed in to. A real Chromium is
  * launched with getBrowserSessionArgs(), only its port number replaced by a free one, and then:
  *  1. a program on the same machine attaches over the port and drives the page;
- *  2. every other IPv4 address of the machine refuses the connection; a plain listener on all
+ *  2. a connection that names a web page's origin is refused, and so is one a page opens itself:
+ *     a browser always names the origin of the page, a program such as Playwright names none;
+ *  3. every other IPv4 address of the machine refuses the connection; a plain listener on all
  *     addresses answers there, so a refusal is the browser's and not the network's.
  * Some Chromium versions listen on 127.0.0.1 whatever address the flags name, so the flag itself is
  * checked in auth.smoke.test.ts. Skipped where Chromium cannot start.
  */
 import { mkdtempSync, rmSync } from 'fs';
+import { get } from 'http';
 import { connect, createServer, type AddressInfo } from 'net';
 import { networkInterfaces, tmpdir } from 'os';
 import { join } from 'path';
@@ -59,6 +62,23 @@ async function reachableAddresses(): Promise<string[]> {
   return reachable;
 }
 
+/** The status the browser answers to a WebSocket handshake on its debug port, with or without an Origin. */
+function handshake(port: number, path: string, origin?: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const request = get({
+      host: '127.0.0.1', port, path,
+      agent: false, // a connection of its own: the browser closes the one it refused
+      headers: {
+        Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13',
+        'Sec-WebSocket-Key': Buffer.alloc(16).toString('base64'), ...(origin ? { Origin: origin } : {}),
+      },
+    });
+    request.once('upgrade', (response, socket) => { socket.destroy(); resolve(response.statusCode ?? 0); });
+    request.once('response', (response) => { response.resume(); resolve(response.statusCode ?? 0); });
+    request.once('error', reject);
+  });
+}
+
 async function run(headless: boolean): Promise<void> {
   const mode = headless ? 'headless' : 'headed';
   const port = await freePort();
@@ -80,6 +100,22 @@ async function run(headless: boolean): Promise<void> {
     check(`${mode}: a program on the same machine attaches and drives the page`,
       await launched.page.title() === 'driven over the port', await launched.page.title());
     await attached.close();
+
+    const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json() as { webSocketDebuggerUrl: string };
+    const debugUrl = version.webSocketDebuggerUrl;
+    const path = new URL(debugUrl).pathname;
+    const plain = await handshake(port, path);
+    check(`${mode}: a connection without an origin is accepted`, plain === 101, `status ${plain}`);
+    for (const origin of ['https://page.example', `http://127.0.0.1:${port}`]) {
+      const status = await handshake(port, path, origin);
+      check(`${mode}: a connection from the origin ${origin.replace(String(port), '<port>')} is refused`, status === 403, `status ${status}`);
+    }
+    const fromPage = await launched.page.evaluate((url) => new Promise<string>((resolve) => {
+      const socket = new WebSocket(url);
+      socket.onopen = () => resolve('open');
+      socket.onerror = () => resolve('refused');
+    }), debugUrl);
+    check(`${mode}: a page of the browser itself cannot open the port`, fromPage === 'refused', fromPage);
 
     const others = await reachableAddresses();
     if (others.length === 0) console.log(`  ⚠️ SKIP ${mode}: this machine has no other address to try`);

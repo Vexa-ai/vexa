@@ -8,11 +8,11 @@
  */
 
 /** Flags that let a program attach to the browser over the Chrome DevTools Protocol, from the same
- *  machine only: whoever attaches holds everything the browser is signed in to. */
+ *  machine only: whoever attaches holds everything the browser is signed in to. No origin is allowed
+ *  either: a web page always names its origin and is refused, a program such as Playwright names none. */
 export const CDP_DEBUG_ARGS = [
   '--remote-debugging-port=9222',
   '--remote-debugging-address=127.0.0.1',
-  '--remote-allow-origins=*',
 ];
 
 /** Flags for a bot that joins a meeting on a stored session: a minimal set with fake media and no automation marker. */
