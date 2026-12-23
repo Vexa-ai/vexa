@@ -72,7 +72,8 @@ class CallbackQueue:
     """`enqueue` records a delivery and tries it once; `sweep` retries everything still pending.
 
     Every attempt is signed when it is made: a receiver refuses a signature that is old or already seen,
-    so an event is stored without one. The same event can arrive twice, when an answer is lost."""
+    so an event is stored without one. The same event can arrive twice, when an answer is lost. A store
+    that does not answer costs the event its retries, never the workload its start or its stop."""
 
     def __init__(
         self,
@@ -97,7 +98,7 @@ class CallbackQueue:
         with self._lock:
             self._sending.add(key)
         try:
-            self.store.put(key, record)
+            self._keep(key, record)
             self._attempt(key, record)
         finally:
             self._sent(key)
@@ -121,6 +122,18 @@ class CallbackQueue:
     def pending_count(self) -> int:
         return len(self.store.get_all())
 
+    def _keep(self, key: str, record: dict) -> None:
+        try:
+            self.store.put(key, record)
+        except Exception as e:  # noqa: BLE001 — whatever stops the store, the event is still sent
+            logger.warning("callback %s could not be kept for a retry: %s", key, e)
+
+    def _drop(self, key: str) -> None:
+        try:
+            self.store.delete(key)
+        except Exception as e:  # noqa: BLE001 — it is sent again until the store answers
+            logger.warning("callback %s could not be removed: %s", key, e)
+
     def _sent(self, key: str) -> None:
         with self._lock:
             self._sending.discard(key)
@@ -131,7 +144,7 @@ class CallbackQueue:
             headers = self.sign(record["url"], record["event"]) if self.sign else {}
             code = self.poster(record["url"], record["event"], headers)
             if code < 400:
-                self.store.delete(key)
+                self._drop(key)
                 logger.info("callback %s delivered (attempt %d) -> %s", key, record["attempts"], code)
                 return
             logger.warning("callback %s got %d (attempt %d)", key, code, record["attempts"])
@@ -143,9 +156,9 @@ class CallbackQueue:
             event = record["event"]
             logger.error("runtime_event_dropped workload=%s state=%s attempts=%d age_sec=%d",
                          event.get("workloadId"), event.get("state"), record["attempts"], age)
-            self.store.delete(key)
+            self._drop(key)
             return
-        self.store.put(key, record)
+        self._keep(key, record)
 
 
 def http_poster(url: str, payload: dict, headers: dict) -> int:

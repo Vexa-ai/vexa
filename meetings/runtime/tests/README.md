@@ -8,6 +8,7 @@
 | `test_pod_scheduling.py`, `test_bot_placement.py`, `test_test_room_placement.py`, `test_avoid_nodes.py` | where a Pod is placed |
 | `test_isolation*.py`, `test_userns.py`, `test_mounts.py`, `test_caller_auth.py` | identity of child processes, mounts and who may call the runtime |
 | `test_enforcement.py`, `test_scheduler.py`, `test_schedule_*`, `test_callback_retry.py` | limits, scheduled jobs and event delivery |
+| `test_production_loops.py` | the running service: undelivered events are sent again and limits are kept |
 | `test_api.py`, `test_health.py`, `test_metrics.py`, `test_config_contract.py`, `test_browser_session_address.py`, `test_redis_client_hardening.py`, `test_pg_password_rotate.py` | the HTTP surface, configuration and operations |
 
 `_caller.py` and `_profiles.py` are shared helpers.

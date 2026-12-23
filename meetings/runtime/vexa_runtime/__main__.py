@@ -15,51 +15,65 @@ import logging
 import os
 import threading
 import time
+from typing import Callable, Optional
+
+from vexa_runtime.workload.clock import Clock, SystemClock
 
 logger = logging.getLogger("vexa_runtime.dispatch")
 
 
-def _build_scheduler():
-    """Construct the durable cron over REDIS_URL, or None when no redis is configured (the API then
-    answers 503 on /schedule — honest, P18). Real redis client; SystemClock; the HTTP dispatch above."""
-    redis_url = os.getenv("REDIS_URL")
-    if not redis_url:
+SWEEP_SEC = 5.0   # how often undelivered events are retried and limits are checked
+
+
+def _redis():
+    """The Redis client, or None when `REDIS_URL` is unset. Socket timeouts, keepalive and health checks
+    make an outage raise instead of hanging a thread."""
+    url = os.getenv("REDIS_URL")
+    if not url:
         return None
     import redis as redis_lib
 
-    from vexa_runtime.scheduler import Scheduler, http_dispatch
-
-    # #528: hardened Redis client (mirrors gateway/meeting-api) — bounded socket + connect timeouts,
-    # keepalive, and periodic health checks so a Redis outage makes the scheduler tick raise (caught
-    # per-tick) and /health go red, instead of the tick thread hanging on a dead socket forever.
-    client = redis_lib.from_url(
-        redis_url, decode_responses=True,
+    return redis_lib.from_url(
+        url, decode_responses=True,
         socket_timeout=10, socket_connect_timeout=5, socket_keepalive=True,
         health_check_interval=30, retry_on_timeout=True,
     )
-    return Scheduler(client, dispatch=http_dispatch)
+
+
+def _build_scheduler(redis, clock):
+    """The scheduler over Redis, or None without one: the schedule routes then answer 503."""
+    if redis is None:
+        return None
+    from vexa_runtime.scheduler import Scheduler, http_dispatch
+
+    return Scheduler(redis, dispatch=http_dispatch, clock=clock)
 
 
 def _start_ticker(scheduler) -> None:
-    """Run the scheduler's tick() loop in a daemon thread (a real deployment loops tick on an
-    interval; the eval calls tick() explicitly under a FakeClock). Recovers orphans on startup."""
-    interval = float(os.getenv("SCHED_TICK_SEC", "5"))
+    """Take back the jobs that were mid-flight when the process died, then tick every `SCHED_TICK_SEC`."""
     try:
         recovered = scheduler.recover_orphans()
         if recovered:
             logger.info("scheduler recovered %d orphaned job(s)", recovered)
     except Exception as e:  # noqa: BLE001 — never let startup recovery crash the boot
         logger.warning("scheduler orphan recovery failed: %s", e)
+    repeat("schedule", scheduler.tick, every_sec=float(os.getenv("SCHED_TICK_SEC", "5")))
 
-    def _loop() -> None:
+
+def repeat(name: str, step: Callable[[], object], *, every_sec: float) -> threading.Thread:
+    """Run `step` again and again in a daemon thread of its own, so a slow one holds up no other. A
+    failure is logged under `name` and the next round runs."""
+    def loop() -> None:
         while True:
             try:
-                scheduler.tick()
-            except Exception as e:  # noqa: BLE001 — a bad tick must not kill the loop
-                logger.warning("scheduler tick error: %s", e)
-            time.sleep(interval)
+                step()
+            except Exception as e:  # noqa: BLE001 — a bad round must not end the loop
+                logger.warning("%s round failed: %s", name, e)
+            time.sleep(every_sec)
 
-    threading.Thread(target=_loop, name="scheduler-tick", daemon=True).start()
+    thread = threading.Thread(target=loop, name=name, daemon=True)
+    thread.start()
+    return thread
 
 
 def _build_backend(network_envs: tuple[str, ...] = ()):
@@ -99,12 +113,14 @@ def _kernel_grace_sec() -> float:
     return backend_grace + 5.0
 
 
-def build_production_app():
+def build_production_app(clock: Optional[Clock] = None):
     """Wire the runtime API with the env-selected spawn backend + the env-driven profile registry,
     plus the durable cron scheduler (REDIS_URL) with a background tick loop."""
     from vexa_runtime.app import create_app
     from vexa_runtime.service.caller_auth import load_callback_secret, load_caller_token
     from vexa_runtime.service.declared_settings import preflight
+    from vexa_runtime.workload.events import CallbackQueue, RedisPendingStore
+    from vexa_runtime.workload.limits import Enforcer
     from vexa_runtime.workload.runtime import Runtime
     from vexa_runtime.profiles.deployment import apply_command_overrides, default_registry, network_envs, worker_image_for
     from vexa_runtime.spec.env import StoreConfig
@@ -141,14 +157,16 @@ def build_production_app():
                 logger.warning("worker image ensure failed: %s; keeping %s", e, target)
         os.environ["AGENT_WORKER_IMAGE"] = target
 
-    scheduler = _build_scheduler()
+    redis = _redis()
+    clock = clock or SystemClock()
+    scheduler = _build_scheduler(redis, clock)
     if scheduler is not None:
         _start_ticker(scheduler)
     # apply_command_overrides is a no-op unless BOT_COMMAND / AGENT_WORKER_COMMAND are set (the
     # process-backend / `lite` case) — docker/k8s keep the image entrypoints unchanged.
     profiles = apply_command_overrides(default_registry())
     runtime = Runtime(backend=backend, profiles=profiles, grace_sec=_kernel_grace_sec(),
-                      workspace_store=workspace_store)
+                      workspace_store=workspace_store, clock=clock)
     # Re-adopt the workloads this runtime spawned that are STILL on the substrate (containers/pods
     # survive a runtime recreate untouched): without this, the fresh in-memory registry 404s over a
     # live bot, and the control plane misreads that 404 as "bot gone" — the orphaned-live-bot
@@ -162,8 +180,13 @@ def build_production_app():
             )
     except Exception as e:  # noqa: BLE001 — adoption is a boot aid; it must never block the boot
         logger.warning("workload re-adoption failed: %s", e)
-    return create_app(runtime, scheduler=scheduler, caller_token=caller_token,
-                      callback_secret=callback_secret)
+    # With Redis an event that waits for its receiver outlives this process.
+    events = CallbackQueue(store=RedisPendingStore(redis) if redis is not None else None, clock=clock)
+    app = create_app(runtime, scheduler=scheduler, callback_queue=events, caller_token=caller_token,
+                     callback_secret=callback_secret)     # from here on every event is signed
+    repeat("event retries", events.sweep, every_sec=SWEEP_SEC)
+    repeat("limits", Enforcer(runtime).sweep, every_sec=SWEEP_SEC)
+    return app
 
 
 def main() -> None:
