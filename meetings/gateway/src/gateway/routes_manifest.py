@@ -12,7 +12,7 @@ route is the only one that can say what the route is and what it costs.
 
     meetings/meeting-api/routes.v1.json                   46 rows
     meetings/identity/routes.v1.json                   12
-    meetings/clients/mcp/routes.v1.json      12
+    meetings/clients/mcp/vexa_mcp/routes.v1.json      12
     core/agent/routes.v1.json                      40   ← absent in the no-agents profile
     meetings/gateway/routes.v1.json    2   the edge's OWN /health and /auth/me
 
@@ -116,7 +116,7 @@ def manifest_paths(repo_root: pathlib.Path) -> Dict[str, pathlib.Path]:
         "gateway": repo_root / "meetings/gateway/routes.v1.json",
         "meetings": repo_root / "meetings/meeting-api/routes.v1.json",
         "identity": repo_root / "meetings/identity/routes.v1.json",
-        "mcp": repo_root / "meetings/clients/mcp/routes.v1.json",
+        "mcp": repo_root / "meetings/clients/mcp/vexa_mcp/routes.v1.json",
         "agent": repo_root / "core/agent/routes.v1.json",
         # The optional CRM: present only where CRM_API_URL names its door.
         "crm": repo_root / "core/crm/routes.v1.json",

@@ -6,7 +6,7 @@
  *   Refused.*  → its `manifest` is refused, by the schema or by a cross-tool rule.
  * Then every `mcp.tools.v1.json` (or `*.mcp.tools.v1.json`) under core/ is validated as a Manifest,
  * and across all of them no tool name is claimed twice and at most one entitlement hook exists.
- * The cross-tool rules restate `meetings/clients/mcp/src/vexa_mcp/manifest.py`, which refuses
+ * The cross-tool rules restate `meetings/clients/mcp/vexa_mcp/manifest.py`, which refuses
  * the same at boot:
  *   - `requires` names only the domain and identity, unless the manifest declares `composes: true`;
  *   - no argument, trimmed and lower-cased, is a #/$defs/CredentialArgument;

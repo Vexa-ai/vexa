@@ -195,7 +195,7 @@ path from step 3 on, without steps 6 and 7.
    it reads delegation answers. Identity verifies the signature, audience and expiry, checks the live
    record in Redis, and answers with the person, scopes `bot` and `tx`, the person's workspaces
    narrowed to the ceiling, and the `delegation` block. The `/mcp` row in
-   `meetings/clients/mcp/routes.v1.json` says `"delegation": true`, so the gateway admits it
+   `meetings/clients/mcp/vexa_mcp/routes.v1.json` says `"delegation": true`, so the gateway admits it
    there.
 5. **The gateway forwards to the MCP service** with a signed identity, `X-Vexa-Identity`
    (`gateway-identity.v1`), that carries the same person and delegation.

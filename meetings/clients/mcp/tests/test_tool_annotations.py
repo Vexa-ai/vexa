@@ -10,7 +10,7 @@ from conftest import MEETINGS_MANIFEST
 from test_tool_visibility import _app, _list, _session
 from vexa_mcp.annotations import ANNOTATIONS
 
-APP = pathlib.Path(__file__).parents[1] / "src" / "vexa_mcp" / "app.py"
+APP = pathlib.Path(__file__).parents[1] / "vexa_mcp" / "app.py"
 DESTRUCTIVE = {"stop_bot", "speak_in_meeting", "delete_meeting"}
 
 

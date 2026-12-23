@@ -1333,9 +1333,9 @@ const CONFIG_ADOPTED = [
     // is to be the product's front door was the one service nothing checked. Deployed on every
     // surface now — compose, the chart's deployment-mcp.yaml and lite's [program:mcp].
     service: "mcp",
-    decl: "meetings/clients/mcp/src/vexa_mcp/config.v1.json",
-    preflight: "meetings/clients/mcp/src/vexa_mcp/config_preflight.py",
-    scan: ["meetings/clients/mcp/src"],
+    decl: "meetings/clients/mcp/vexa_mcp/config.v1.json",
+    preflight: "meetings/clients/mcp/vexa_mcp/config_preflight.py",
+    scan: ["meetings/clients/mcp/vexa_mcp"],
     compose: "mcp", helm: ["deployment-mcp.yaml"], lite: "mcp",
   },
   {

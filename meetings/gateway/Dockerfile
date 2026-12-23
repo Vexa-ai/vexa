@@ -36,7 +36,7 @@ COPY meetings/gateway/src ./src
 #    miss one whose service moved. A domain that adds a route changes only its own file here.
 COPY meetings/gateway/routes.v1.json ./meetings/gateway/routes.v1.json
 COPY meetings/meeting-api/routes.v1.json                 ./meetings/meeting-api/routes.v1.json
-COPY meetings/clients/mcp/routes.v1.json    ./meetings/clients/mcp/routes.v1.json
+COPY meetings/clients/mcp/vexa_mcp/routes.v1.json    ./meetings/clients/mcp/vexa_mcp/routes.v1.json
 COPY meetings/identity/routes.v1.json                 ./meetings/identity/routes.v1.json
 COPY core/agent/routes.v1.json                    ./core/agent/routes.v1.json
 COPY core/crm/routes.v1.json                      ./core/crm/routes.v1.json

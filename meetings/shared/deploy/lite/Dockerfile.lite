@@ -246,16 +246,16 @@ COPY meetings/gateway/src /app/gateway/src
 # names `mcp` whether or not MCP_URL is set, so a missing manifest there is a refusal too.
 COPY meetings/gateway/routes.v1.json     /app/gateway/meetings/gateway/routes.v1.json
 COPY meetings/meeting-api/routes.v1.json /app/gateway/meetings/meeting-api/routes.v1.json
-COPY meetings/clients/mcp/routes.v1.json /app/gateway/meetings/clients/mcp/routes.v1.json
+COPY meetings/clients/mcp/vexa_mcp/routes.v1.json /app/gateway/meetings/clients/mcp/vexa_mcp/routes.v1.json
 COPY meetings/identity/routes.v1.json    /app/gateway/meetings/identity/routes.v1.json
 COPY core/agent/routes.v1.json           /app/gateway/core/agent/routes.v1.json
 # Build-time guard, the same shape as the /app/agent import check below: the gateway must IMPORT
 # in the layout this image ships. `import gateway.app` is where the manifest walk happens, so an
 # omitted or misplaced manifest fails the build rather than the container's first boot.
 RUN cd /app/gateway && PYTHONPATH=/app/gateway/src /opt/venvs/gateway/bin/python -c "import gateway.app"
-# mcp        (PYTHONPATH=/app/mcp/src) — imports at build time, like the gateway above.
-COPY meetings/clients/mcp/src /app/mcp/src
-RUN cd /app/mcp && PYTHONPATH=/app/mcp/src /opt/venvs/mcp/bin/python -c "import vexa_mcp.app"
+# mcp        (PYTHONPATH=/app/mcp) — imports at build time, like the gateway above.
+COPY meetings/clients/mcp/vexa_mcp /app/mcp/vexa_mcp
+RUN cd /app/mcp && PYTHONPATH=/app/mcp /opt/venvs/mcp/bin/python -c "import vexa_mcp.app"
 # meeting-api (PYTHONPATH=/app/meeting-api/src; repo_root walk-up == /app/meeting-api)
 COPY meetings/meeting-api/src /app/meeting-api/src
 COPY meetings/shared/contracts/invocation.v1/invocation.schema.json /app/meeting-api/meetings/shared/contracts/invocation.v1/invocation.schema.json

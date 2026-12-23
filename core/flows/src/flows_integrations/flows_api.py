@@ -2998,7 +2998,7 @@ import flows_queue as _flows_queue  # noqa: E402
 #
 # IT IS A `summary`, AND THE ROUTE CARRIES NO DOCSTRING ON PURPOSE. The MCP edge derives a tool's
 # description from this route's OpenAPI operation, preferring the docstring and falling back to
-# the summary (`meetings/clients/mcp/src/vexa_mcp/bind.py::_describe`). A docstring here
+# the summary (`meetings/clients/mcp/vexa_mcp/bind.py::_describe`). A docstring here
 # would therefore be served to every agent, in front of every call, forever. The maintainer's
 # half lives in the comment block below instead, where no agent pays for it by the token.
 WHATS_WAITING_SUMMARY = (

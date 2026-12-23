@@ -42,7 +42,7 @@ REPO = Path(__file__).resolve().parents[3]
 FULL_DEPLOYMENT = {"identity", "meetings", "flows", "agent"}
 #: The MCP service's own source, wherever its module puts it (it lives in the gateway module from
 #: 0.13.3, in the meetings module before) — exactly one match.
-BUILT_IN_SOURCES = sorted(REPO.glob("meetings/clients/mcp/src/vexa_mcp/app.py"))
+BUILT_IN_SOURCES = sorted(REPO.glob("meetings/clients/mcp/vexa_mcp/app.py"))
 ALLOWLIST = REPO / "core/agent/worker/mcp_tools.v1.json"
 _MANIFEST_SKIP = {"node_modules", "dist", "__pycache__"}
 

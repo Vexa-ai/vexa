@@ -269,7 +269,7 @@ export const CONTRACTS = {
   agent: { form: "config.v1", path: "core/agent/control_plane/config.v1.json" },
   flows: { form: "flows-table", path: "core/flows/src/flows_config.py" },
   gateway: { form: "config.v1", path: "meetings/gateway/src/gateway/config.v1.json" },
-  mcp: { form: "config.v1", path: "meetings/clients/mcp/src/vexa_mcp/config.v1.json" },
+  mcp: { form: "config.v1", path: "meetings/clients/mcp/vexa_mcp/config.v1.json" },
 };
 
 /** key -> class, for one unit's contract. Unreadable/absent contract ⇒ empty (everything undeclared). */
