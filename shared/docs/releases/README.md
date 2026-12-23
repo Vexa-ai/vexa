@@ -138,6 +138,11 @@ written. See [`Vexa-ai/vexa#1237`](https://github.com/Vexa-ai/vexa/issues/1237).
    `promote_latest`), the draft release is published, and `release-verify` starts: it takes the release back to
    draft if the witness or the checks are missing, and attaches the source archive with its provenance.
 
+   **To go back**, dispatch it with a version that is already out, for example `v0.12.28`: after the same
+   approval `:v012` returns to that version's digests. v0.12.18, v0.12.23, v0.12.27 and v0.12.28 were
+   released before `security` and `sign-off` existed, so for them the pinned map stands in for those runs and
+   for `candidate`.
+
    Edit the draft's notes before this step: they come from the batch's value list and the witness receipt.
 
 ## Receipt schema (`witness.json`)

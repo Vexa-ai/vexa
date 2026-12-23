@@ -274,6 +274,39 @@ test("release-publish takes a stable version only", () => {
   for (const bad of ["v1.0.0-rc.1", "1.0.0", "v1.0", "v1.0.0; true", ""]) assert.notEqual(run(bad), 0, bad);
 });
 
+test("release-publish goes back to a released 0.12 version by name, and holds every other one to its checks", (t) => {
+  const body = extractRunBlock(publishYaml, "Gates, security and sign-off are green on the tagged commit");
+  const dir = mkdtempSync(join(tmpdir(), "release-publish-checks-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const stub = (name, text) => writeFileSync(join(dir, name), `#!/bin/sh\n${text}\n`, { mode: 0o755 });
+  stub("git", "echo 0123456789012345678901234567890123456789");
+  const run = (VERSION, { release = "echo false", gate = 1 } = {}) => {
+    stub("gh", release);
+    stub("node", `echo gate-asked; exit ${gate}`);
+    const out = join(dir, "out");
+    writeFileSync(out, "");
+    const r = spawnSync("bash", ["-c", body], {
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, VERSION, GITHUB_REPOSITORY: "o/r", GITHUB_OUTPUT: out, GITHUB_STEP_SUMMARY: join(dir, "summary") },
+    });
+    return { status: r.status, asked: r.stdout.includes("gate-asked"), out: readFileSync(out, "utf8").trim() };
+  };
+  const publishJob = publishYaml.slice(publishYaml.indexOf("\n  publish:"), publishYaml.indexOf("\n  release:"));
+  for (const v of ["v0.12.18", "v0.12.23", "v0.12.27", "v0.12.28"]) {
+    assert.deepEqual(run(v), { status: 0, asked: false, out: "released_before=true" }, v);
+    assert.ok(publishJob.includes(`\n            ${v})\n`), `${v} has no pinned map`);
+  }
+  assert.notEqual(run("v0.12.28", { release: "echo true" }).status, 0, "a draft is not a released version");
+  assert.notEqual(run("v0.12.28", { release: "exit 1" }).status, 0, "no release at all");
+  for (const v of ["v0.12.29", "v0.12.280", "v0.13.1", "v1.0.0"]) {
+    assert.deepEqual(run(v), { status: 1, asked: true, out: "released_before=false" }, v);
+  }
+  assert.deepEqual(run("v1.0.0", { gate: 0 }), { status: 0, asked: true, out: "released_before=false" });
+  // Only a listed version may skip the candidate, and its GitHub release is left alone.
+  assert.match(publishJob, /needs\.candidate\.result == 'skipped' && needs\.checks\.outputs\.released_before == 'true'/);
+  assert.match(publishYaml.slice(publishYaml.indexOf("\n  release:")), /released_before == 'false'/);
+});
+
 test("release-publish's readback counts the pinned map's own population, never a constant", () => {
   // v0.12.28's aliases all moved, then the readback failed: it asserted 10 top descriptors / 19
   // platform identities against an eleven-image map.
