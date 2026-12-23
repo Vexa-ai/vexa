@@ -14,7 +14,7 @@ server-side `requested`/`stopping` states.
 <new>              → joining
 joining            → awaiting_admission · active · needs_help · failed
 awaiting_admission → active · needs_help · failed
-needs_help         → active · failed
+needs_help         → awaiting_admission · active · failed
 active             → completed · failed
 completed          ∅   (terminal)
 failed             ∅   (terminal)

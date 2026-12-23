@@ -219,6 +219,7 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps) {
   const recordingKey = `${inv.platform}/${inv.nativeMeetingId ?? inv.connectionId ?? 'session'}`;
 
   let cur: BotStatus = 'joining';
+  let reachedLobby = false;   // needs_help may also be reported before the lobby
   const eventTime = (): string => deps.now?.() ?? new Date().toISOString();
 
   const emit = async (status: BotStatus, extra: Partial<LifecycleEvent> = {}): Promise<void> => {
@@ -226,6 +227,7 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps) {
       throw new Error(`lifecycle.v1: illegal transition ${cur} → ${status}`);
     }
     cur = status;
+    reachedLobby = reachedLobby || status === 'awaiting_admission';
     // A terminal event is the LAST thing anyone hears from this bot — if the meeting was degraded,
     // it says so here or the reason dies with the container. A reporter fault must never change the
     // exit path (P18: report, but never at the cost of the report itself).
@@ -412,7 +414,7 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps) {
       // control plane re-derives it server-side anyway (FM-003), so a truthful payload simply stops
       // the two from disagreeing — and it is the field the taxonomy reads to tell a lobby expiry
       // from a bot that never got there, the exact conflation #1058 measured.
-      const stage = cur === 'awaiting_admission' || cur === 'needs_help' ? 'awaiting_admission' : 'joining';
+      const stage = reachedLobby ? 'awaiting_admission' : 'joining';
       // The screen the join ended on, moved off the pod before it dies (one upload, bounded).
       const shot = await failureShot(deps);
       await emit('failed', {

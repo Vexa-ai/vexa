@@ -671,6 +671,8 @@ async def synthesize_terminal_for_dead_workload(
         return False
     status = info.get("status")
     stop_requested = bool(info.get("stop_requested"))
+    if status == "needs_help" and info.get("needs_help_from") == "joining":
+        status = "joining"   # blocked before the lobby: it was never in the meeting
     if status in _PRE_ACTIVE_STATUSES:
         body = {
             "connection_id": info["session_uid"],

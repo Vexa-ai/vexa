@@ -128,7 +128,8 @@ LEGAL_TRANSITIONS: Dict[Optional[BotStatus], frozenset[BotStatus]] = {
     BotStatus.AWAITING_ADMISSION: frozenset(
         {BotStatus.ACTIVE, BotStatus.NEEDS_HELP, BotStatus.FAILED}
     ),
-    BotStatus.NEEDS_HELP: frozenset({BotStatus.ACTIVE, BotStatus.FAILED}),
+    # Into the lobby too: a person cleared the blocker and the host has yet to admit the bot.
+    BotStatus.NEEDS_HELP: frozenset({BotStatus.AWAITING_ADMISSION, BotStatus.ACTIVE, BotStatus.FAILED}),
     BotStatus.ACTIVE: frozenset({BotStatus.COMPLETED, BotStatus.FAILED}),
     BotStatus.COMPLETED: frozenset(),  # terminal
     BotStatus.FAILED: frozenset(),  # terminal
@@ -181,6 +182,15 @@ _STATUS_TO_FAILURE_STAGE: Dict[Optional[BotStatus], FailureStage] = {
 }
 
 
+def needs_help_from(trail: Any) -> Optional[str]:
+    """The status ``needs_help`` was last entered from, off a ``status_transition[]`` trail; None when
+    the trail does not say."""
+    for entry in reversed(trail if isinstance(trail, list) else []):
+        if isinstance(entry, dict) and entry.get("to") == "needs_help":
+            return entry.get("from")
+    return None
+
+
 def can_transition(frm: Optional[BotStatus], to: BotStatus) -> bool:
     """Is `frm → to` a legal transition of the meeting FSM?"""
     return to in LEGAL_TRANSITIONS.get(frm, frozenset())
@@ -220,10 +230,9 @@ def _capture_join_evidence(
     non-admitted verdict). Same discipline as `failure_stage`: derive server-side, never trust a
     stale payload field (FM-003).
 
-    `needs_help` is deliberately NOT proof of a lobby on its own. It implies one only while
-    `LEGAL_TRANSITIONS` permits reaching it from `awaiting_admission` alone — and #1251 adds
-    `joining -> needs_help` precisely so a PRE-lobby blocker (a consent gate, a captcha) can
-    escalate. The day that lands, a bot that never saw a waiting room would be stamped
+    `needs_help` is deliberately NOT proof of a lobby on its own: a PRE-lobby blocker (a consent
+    gate, a captcha) escalates straight from `joining` (#1251). Read as proof, a bot that never saw
+    a waiting room would be stamped
     `reached_lobby` -> `awaiting_admission_timeout` -> `host_action`: filed as *the host did not let us in*,
     and excluded from `system_failure_rate` — the metric under-reporting our own defects in exactly
     the cohort #1251 exists to investigate. So the test is how `needs_help` was ENTERED, not that it
@@ -662,6 +671,8 @@ class LifecycleSink:
         elif to is BotStatus.FAILED:
             # FM-003: derive failure_stage from the stage we were IN, not the payload.
             rec.failure_stage = _STATUS_TO_FAILURE_STAGE.get(frm, FailureStage.ACTIVE)
+            if frm is BotStatus.NEEDS_HELP and needs_help_from(rec.status_transition) == "joining":
+                rec.failure_stage = FailureStage.JOINING   # blocked before it saw the lobby
             rec.completion_reason = self._terminal_reason(rec, event)
             # The parent builds an `error_details` string on a failed exit when none supplied.
             if rec.error_details is None and (rec.exit_code is not None or rec.reason):

@@ -100,7 +100,8 @@ export const LIFECYCLE_TRANSITIONS: Record<BotStatus, readonly BotStatus[]> = {
   // escalate for a human rather than silently poll to timeout.
   joining: ['awaiting_admission', 'active', 'needs_help', 'failed'],
   awaiting_admission: ['active', 'needs_help', 'failed'],
-  needs_help: ['active', 'failed'],
+  // …and from needs_help into the lobby: a person cleared the blocker, the host has yet to admit.
+  needs_help: ['awaiting_admission', 'active', 'failed'],
   active: ['completed', 'failed'],
   completed: [],
   failed: [],

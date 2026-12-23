@@ -173,6 +173,16 @@ async function main(): Promise<void> {
     check('url-secret: events conform', allConform(lc.events));
   }
 
+  // ── blocked before the lobby → needs_help, and the failure is a join failure ──
+  for (const [reports, stage] of [[['needs_help'], 'joining'], [['needs_help', 'awaiting_admission'], 'awaiting_admission']] as [BotStatus[], string][]) {
+    const lc = recordingSink();
+    const join = { ...mockJoin('blocked'), join: async (report: (s: BotStatus) => Promise<void>) => { for (const s of reports) await report(s); return 'blocked' as JoinOutcome; } };
+    await createOrchestrator(inv(), { lifecycle: lc, join, pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() }).run();
+    check(`blocked: ${reports.join('→')} is reported, stage=${stage}`,
+      JSON.stringify(seq(lc.events)) === JSON.stringify(['joining', ...reports, 'failed']) && last(lc.events).failure_stage === stage, JSON.stringify(seq(lc.events)));
+    check('blocked: events conform', allConform(lc.events));
+  }
+
   // ── admission rejected → failed(awaiting_admission/awaiting_admission_rejected) ──
   {
     const lc = recordingSink();

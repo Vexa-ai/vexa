@@ -82,6 +82,12 @@ def _respawn_retired(data, workload_id) -> bool:
     return retired_workload(data if isinstance(data, dict) else {}, workload_id)
 
 
+def _needs_help_from(data):
+    from ..lifecycle.machine import needs_help_from
+
+    return needs_help_from(data.get("status_transition") if isinstance(data, dict) else None)
+
+
 #: The statuses in which a bot holds one of its account's seats. ``needs_help`` is one: that bot's
 #: workload is running and waits for a person.
 _SEAT_STATUSES = ("requested", "joining", "awaiting_admission", "needs_help", "active")
@@ -767,6 +773,7 @@ class SqlAlchemyMeetingRepo:
                 "session_uid": sid,
                 "stop_requested": bool((data or {}).get("stop_requested")),
                 "respawn_retired": _respawn_retired(data, bot_container_id),
+                "needs_help_from": _needs_help_from(data),
             }
 
     async def update_meeting_status(

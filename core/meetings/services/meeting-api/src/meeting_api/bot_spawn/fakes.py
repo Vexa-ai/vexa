@@ -55,6 +55,12 @@ def _respawn_retired(data, workload_id) -> bool:
     return retired_workload(data if isinstance(data, dict) else {}, workload_id)
 
 
+def _needs_help_from(data):
+    from ..lifecycle.machine import needs_help_from
+
+    return needs_help_from(data.get("status_transition") if isinstance(data, dict) else None)
+
+
 class InMemoryMeetingRepo:
     """A dict-backed ``MeetingRepo`` keyed by the synthetic meeting id."""
 
@@ -543,6 +549,7 @@ class InMemoryMeetingRepo:
             "session_uid": sid,
             "stop_requested": bool((row.get("data") or {}).get("stop_requested")),
             "respawn_retired": _respawn_retired(row.get("data"), bot_container_id),
+            "needs_help_from": _needs_help_from(row.get("data")),
         }
 
     async def update_meeting_status(
