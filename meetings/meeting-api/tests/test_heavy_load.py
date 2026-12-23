@@ -17,7 +17,7 @@ import pytest
 
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 from vexa_meeting_api.bots.spawn.ports import MaxBotsExceeded
-from vexa_meeting_api.bots.spawn.service import request_bot
+from vexa_meeting_api.bots.spawn.request_bot import request_bot
 from vexa_meeting_api.bots.lifecycle.reconcile import reconcile_stale_stopping_sweep
 from vexa_meeting_api.outputs.recordings import upload_chunk
 from vexa_meeting_api.outputs.recordings.fakes import InMemoryRecordingRepo, InMemoryStorage

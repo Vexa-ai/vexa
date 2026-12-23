@@ -20,7 +20,7 @@ def test_the_automatic_stop_reads_the_launches_of_one_variant():
         from sqlalchemy import select, text
         from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-        from vexa_meeting_api.bots.spawn.adapters import SqlAlchemyMeetingRepo
+        from vexa_meeting_api.bots.spawn.sql.meeting_repo import SqlAlchemyMeetingRepo
         from vexa_meeting_api.meeting.tables.models import Base, Meeting, MeetingSession
 
         engine = create_async_engine(URL)
@@ -99,7 +99,7 @@ def test_two_processes_that_launch_one_room_at_once_keep_the_newer_rollout(path)
         from sqlalchemy import select, text
         from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-        from vexa_meeting_api.bots.spawn.adapters import SqlAlchemyMeetingRepo
+        from vexa_meeting_api.bots.spawn.sql.meeting_repo import SqlAlchemyMeetingRepo
         from vexa_meeting_api.meeting.tables.models import Base, Meeting
 
         engine = create_async_engine(URL)
@@ -151,7 +151,7 @@ def test_a_claimed_plan_starts_without_the_report_of_the_run_before():
         from sqlalchemy import select, text
         from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-        from vexa_meeting_api.bots.spawn.adapters import SqlAlchemyMeetingRepo
+        from vexa_meeting_api.bots.spawn.sql.meeting_repo import SqlAlchemyMeetingRepo
         from vexa_meeting_api.meeting.tables.models import Base, Meeting, MeetingSession
 
         engine = create_async_engine(URL)
@@ -192,7 +192,7 @@ def test_only_a_meeting_s_newest_session_is_newest():
         from sqlalchemy import text
         from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-        from vexa_meeting_api.bots.spawn.adapters import SqlAlchemyMeetingRepo
+        from vexa_meeting_api.bots.spawn.sql.meeting_repo import SqlAlchemyMeetingRepo
         from vexa_meeting_api.meeting.tables.models import Base
 
         engine = create_async_engine(URL)
@@ -217,7 +217,7 @@ def test_a_continued_meeting_counts_each_of_its_launches():
         from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
         from vexa_meeting_api.bots.hot import autostop
-        from vexa_meeting_api.bots.spawn.adapters import SqlAlchemyMeetingRepo
+        from vexa_meeting_api.bots.spawn.sql.meeting_repo import SqlAlchemyMeetingRepo
         from vexa_meeting_api.meeting.tables.models import Base, Meeting
 
         engine = create_async_engine(URL)

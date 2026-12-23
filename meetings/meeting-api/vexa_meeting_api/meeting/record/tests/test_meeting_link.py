@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from vexa_meeting_api.bots.spawn.service import construct_meeting_url
+from vexa_meeting_api.bots.spawn.steps import construct_meeting_url
 from vexa_meeting_api.meeting.record.meeting_link import find_meeting_link, find_meeting_links, parse_meeting_url
 
 

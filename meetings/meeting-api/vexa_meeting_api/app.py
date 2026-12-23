@@ -389,7 +389,7 @@ def create_app(
     # so bot_spawn can clear tc:meeting:{new_row_id} on a FRESH insert — a reused row id (e.g. after a DB
     # id-sequence reset without a redis flush) would otherwise carry a prior generation's stale
     # session_end and the terminal would show "Meeting ended" before the first word. continue_meeting is
-    # untouched (it keeps the reused row's stream). See bot_spawn.service.request_bot.
+    # untouched (it keeps the reused row's stream). See bots/spawn/request_bot.py.
     #
     # No `fetch_bot_context` here: `request_bot` resolves this person's default bot name out of the
     # spawn context it already fetches for the transcription backend and the capture-signal
