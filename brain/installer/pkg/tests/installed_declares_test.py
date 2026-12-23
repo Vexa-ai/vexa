@@ -1,4 +1,4 @@
-"""python3 pkg/tests/installed_declares_test.py · the Installed record carries its release's declarations.
+"""python3 installer/pkg/tests/installed_declares_test.py · the Installed record carries its release's declarations.
 
 installed:<Package>.declares is {key: value} of the GlobalDeclarations the compiled release carries (declarations/*.json), so any
 reader takes a package's config from the one record the operator wrote, with no new key. A release that declares nothing carries

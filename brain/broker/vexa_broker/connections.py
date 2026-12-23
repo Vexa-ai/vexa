@@ -10,7 +10,7 @@ and its body fits broker.v1 (`fits`). One that fails either is not run, and its 
 Two Connections with one name: neither runs. The core never sends a Connection in a request.
 
 Pinned hosts (security HIGH 1 of): a Connection runs only when its name is in the
-image's connection_pins.v1.json and its host and key_header equal that pin (`pinned`). The brain says what a Connection may
+deployment's connection_pins.v1.json (VEXA_CONNECTIONS_PINS_FILE, else the image's own) and its host and key_header equal that pin (`pinned`). The brain says what a Connection may
 call; where a Person's key goes is the broker's reviewed config, so an edit of the Connection node cannot move it. `get` checks
 the pin again on every use.
 
@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import threading
 import time
@@ -114,7 +115,8 @@ FRESH = 2 * EVERY + 30
 #: when it is not current, a use reads the brain again, at most once per this many seconds
 REREAD = 10
 _RELAY_PATH = re.compile(r"/[A-Za-z0-9_./{}-]{0,200}")
-PINS_FILE = Path(__file__).with_name("connection_pins.v1.json")
+#: the deployment's own list, else the one the image ships
+PINS_FILE = Path(os.environ.get("VEXA_CONNECTIONS_PINS_FILE") or Path(__file__).with_name("connection_pins.v1.json"))
 
 
 def _pin_ok(name, p) -> bool:
@@ -208,7 +210,7 @@ def body_pinned(body, pins=None) -> bool:
 def person_pinned(conn, pins=None) -> str:
     """'' when the image pin of conn's name is a person's call pin (it lists `calls`; no service, public or hand-out), else
     `not_a_person_connection`: the doors that send a person's key or id token (sign-in, stream, bytes) serve only those, so a
-    sign_in block an install puts on a service Connection sends nobody's token there (security review)"""
+    sign_in block an install puts on a service Connection sends nobody's token there"""
     pins = PINS if pins is None else pins
     p = pins.get(conn.get("name")) if isinstance(conn, dict) and isinstance(conn.get("name"), str) else None
     if not isinstance(p, dict) or "calls" not in p or {"service", "public", "hand_out_to"} & set(p):
@@ -222,8 +224,7 @@ def call_pinned(conn, name, pins=None) -> str:
     pin's `provider` is the Connection's credential.provider (both absent where it keeps no account tokens); else `call_unpinned`.
     A call on a person's key runs only as the reviewed broker config pinned it: a call an
     install adds or changes later, a DELETE on the pinned host say, runs for no one until a reviewed broker roll pins it, whatever
-    the person's Grant covers. Decided from the image pin alone, never from the body's `auth`, which the same install writes
-    (security review)."""
+    the person's Grant covers. Decided from the image pin alone, never from the body's `auth`, which the same install writes."""
     pins = PINS if pins is None else pins
     p = pins.get(conn.get("name")) if isinstance(conn, dict) and isinstance(conn.get("name"), str) else None
     if not isinstance(p, dict):

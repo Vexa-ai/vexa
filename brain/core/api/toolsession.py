@@ -10,7 +10,7 @@ call, the node it returned is the one open). A tool that says none of them is of
 may also say `like_open` (step 51): input names, each of which must name another node of the open node's kind when the tool
 runs; it never changes which tools are offered. A tool's calls
 either all read (get, get_many, find, search, walk, count, whoami, stream) or all write; the read ones answer what the
-old core tools of the same names answered, through the same functions (O1, O2). The
+old core tools of the same names answered, through the same functions. The
 session lives in the database, so a restart or another replica keeps the open node.
 
 This file has the pieces that decide: what a tool declares (Offer), what is open (OpenNode), whether the one fits the
@@ -368,7 +368,7 @@ def placeholders_in(value):
 
 
 def read_step_problems(reads, steps):
-    """What a Tool's read steps may not say (O1, O2), checked when the Tool is written; the same functions check the
+    """What a Tool's read steps may not say, checked when the Tool is written; the same functions check the
     filled values again when it runs. Values a call fills ($in, $open) are judged only then."""
     problems = []
     for _number, step in enumerate(reads):

@@ -2,7 +2,7 @@
 checked_set), never to {path, old, new}: that only found old once somewhere in the text, so 4 rows of a 9-row section, "v1" in "v12"
 or a stage name inside another passed, and the set then wrote over the whole field. The fake core (fake.py) refuses as the core does.
 
-    python3 pkg/tests/expect_is_test.py
+    python3 installer/pkg/tests/expect_is_test.py
 """
 import json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)

@@ -1,6 +1,6 @@
 """A package names a list of values once, at its top level (NAME = ["...", ...]), and its automations' conditions read it:
 `p not in NAME` is one ne per value (the core has no "not in"), `p in NAME` the core's own `in`. A for_each's when may be the
-same [condition, ...] list. python3 pkg/tests/named_list_test.py"""
+same [condition, ...] list. python3 installer/pkg/tests/named_list_test.py"""
 import ast, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.dirname(os.path.dirname(HERE)), HERE]
 from pkg import automations as A

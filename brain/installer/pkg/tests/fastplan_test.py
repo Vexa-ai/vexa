@@ -1,4 +1,4 @@
-"""python3 pkg/tests/fastplan_test.py · an install in seconds, with no fewer checks (pkg/install.py data_scope, pkg/wire.py
+"""python3 installer/pkg/tests/fastplan_test.py · an install in seconds, with no fewer checks (pkg/install.py data_scope, pkg/wire.py
 replay and read_back, pkg/plancache.py):
 
     from what changed   a plan narrowed to the records written since the last install (and every substrate one) makes the

@@ -28,7 +28,8 @@ GATEWAY = {
 def render(*layers, upgrade=False, only=None):
     """(what helm printed, whether it rendered)"""
     values = {k: v for layer in layers for k, v in layer.items()}     # a later layer wins; None leaves the value unset
-    sets = [x for k, v in values.items() if v is not None for x in ("--set", "%s=%s" % (k, v.replace(",", "\\,")))]
+    sets = [x for k, v in values.items() if v is not None for x in
+            (("--set-json", "%s=%s" % (k, json.dumps(v))) if v.startswith("{") else ("--set", "%s=%s" % (k, v.replace(",", "\\,"))))]
     done = subprocess.run(["helm", "template", "brain", CHART, *sets, *(["--is-upgrade"] if upgrade else []),
                            *(["--show-only", "templates/" + only] if only else [])], capture_output=True, text=True)
     return done.stdout + done.stderr, done.returncode == 0
@@ -91,6 +92,31 @@ class FirstInstall(unittest.TestCase):
         self.assertTrue(ok, later)
         self.assertIn("helm.sh/hook: pre-install,pre-upgrade", later)
         self.assertIn("name: brain-migrate\n", later)
+
+
+class ConnectionPins(unittest.TestCase):
+    def test_the_image_s_own_list_by_default(self):
+        out, ok = render(BASE, BROKER, only="broker.yaml")
+        self.assertTrue(ok, out)
+        self.assertNotIn("connection-pins", out)
+        self.assertNotIn("CONNECTION_PINS", out)
+
+    def test_a_deployment_s_own_list_is_mounted_and_named(self):
+        doc = '{"contract": "connection_pins.v1", "connections": {"example": {"host": "api.example.com", "key_header": null}}}'
+        out, ok = render(BASE, BROKER, {"broker.connectionPinsJson": doc}, only="broker.yaml")
+        self.assertTrue(ok, out)
+        self.assertIn("{name: VEXA_CONNECTIONS_PINS_FILE, value: /connection-pins/connection_pins.v1.json}", out)
+        self.assertIn("{name: connection-pins, mountPath: /connection-pins, readOnly: true}", out)
+        self.assertIn("{name: connection-pins, configMap: {name: brain-broker-connection-pins}}", out)
+        held = json.loads(re.search(r'connection_pins\.v1\.json: ("(?:[^"\\]|\\.)*")', out).group(1))
+        self.assertEqual(json.loads(held), json.loads(doc))
+        self.assertIn("vexa.ai/connection-pins", out)
+
+    def test_another_document_stops_the_render(self):
+        for doc in ("nonsense", '{"contract": "oauth_clients.v1"}', '{"contract": "connection_pins.v1"}'):
+            out, ok = render(BASE, BROKER, {"broker.connectionPinsJson": doc}, only="broker.yaml")
+            self.assertFalse(ok, doc)
+            self.assertIn("broker.connectionPinsJson", out)
 
 
 class SigninProviders(unittest.TestCase):

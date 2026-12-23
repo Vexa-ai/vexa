@@ -1,7 +1,7 @@
 """A tool's keyed create in the caller's own space (pkg/tools.py): what it compiles to, what the compiler refuses, and, on the
 fake brain, that a second call makes no second node.
 
-    python3 pkg/tests/tool_own_keyed_test.py
+    python3 installer/pkg/tests/tool_own_keyed_test.py
 """
 import ast, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)

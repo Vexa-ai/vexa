@@ -52,12 +52,12 @@ class FakeIdp(http.server.BaseHTTPRequestHandler):
 
 threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", GPORT), FakeIdp).serve_forever, daemon=True).start()
 env = dict(os.environ, API_PORT=str(APORT), BRAIN_OPERATOR=op, BRAIN_GOOGLE_CLIENT_ID=CID, BRAIN_GOOGLE_SECRET_FILE=SECRET,
-           BRAIN_GOOGLE_ALLOW="operator@vexa.ai,ana@vexa.ai,bea@vexa.ai", BRAIN_GOOGLE_HD="vexa.ai", BRAIN_GOOGLE_OPERATOR="operator@vexa.ai",
+           BRAIN_GOOGLE_ALLOW="operator@example.com,ana@example.com,bea@example.com", BRAIN_GOOGLE_HD="example.com", BRAIN_GOOGLE_OPERATOR="operator@example.com",
            PANEL_ORIGIN=ORIGIN, BRAIN_GOOGLE_TEST="1", BRAIN_GOOGLE_TOKEN_URL="http://127.0.0.1:%d/token" % GPORT, WEBAPP_PORT="0")
 KEYF = os.path.join(TMP, "session.key"); open(KEYF, "wb").write(os.urandom(32))
 env.update(BRAIN_SESSION_KEY_FILE=KEYF, BRAIN_SESSION_EPOCH="pair-chk")   # one key for every replica, as production
 env.pop("DEV_MOCK_SIGNIN", None)
-env.update(BRAIN_OPEN_SIGNIN="1", BRAIN_PERSON_KEYS=TMP + "/persons")   # C17: an open sign-in (check 6); the erase key (check 11)
+env.update(BRAIN_OPEN_SIGNIN="1", BRAIN_PERSON_KEYS=TMP + "/persons")   # an open sign-in (check 6); the erase key (check 11)
 proc = subprocess.Popen([sys.executable, os.path.join(HERE, "server.py")], env=env, stdout=open(os.path.join(TMP, "api.log"), "w"), stderr=subprocess.STDOUT)
 for _ in range(100):
     try: socket.create_connection(("127.0.0.1", APORT), 0.2).close(); break
@@ -80,7 +80,7 @@ def setc(hs): return [v for k, v in hs if k.lower() == "set-cookie"]
 def signed_in(who, sub, q="", whole=False):
     st, _, hs = req("GET", "/api/auth/signin/google" + q)
     loc = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit([v for k, v in hs if k.lower() == "location"][0]).query))
-    NEXT[:] = [{"iss": "https://accounts.google.com", "aud": CID, "sub": sub, "email": who, "email_verified": True, "hd": "vexa.ai",
+    NEXT[:] = [{"iss": "https://accounts.google.com", "aud": CID, "sub": sub, "email": who, "email_verified": True, "hd": "example.com",
                 "nonce": loc["nonce"], "exp": int(time.time()) + 600}]
     _, _, hs2 = req("GET", "/api/auth/callback/google?state=%s&code=c" % urllib.parse.quote(loc["state"]), {"Cookie": "brain-signin=" + jar(hs)["brain-signin"]})
     return jar(hs2) if whole else jar(hs2).get("brain-session")
@@ -137,15 +137,15 @@ try:
     C.add("wait: a forged cookie -> expired", req("GET", "/api/auth/pair/wait", {"Cookie": "brain-pair=" + pc[:-3] + "AAA"})[1] == {"status": "expired"})
     st, j, _ = req("POST", "/api/auth/pair/look", W, json.dumps({"code": code}))
     C.add("look: not signed in -> 401 not_authenticated", st == 401 and j.get("error") == "not_authenticated", (st, j))
-    ana = signed_in("ana@vexa.ai", "g-ana")
+    ana = signed_in("ana@example.com", "g-ana")
     AW = dict(W, Cookie="brain-session=" + ana)
     st, j, _ = req("POST", "/api/auth/pair/look", AW, json.dumps({"code": code.lower().replace("-", " ")}))
-    C.add("look: the code, ana, 12 hours, not approved; nothing claimed about the browser", st == 200 and j.get("code") == code and j.get("account") == "ana@vexa.ai"
+    C.add("look: the code, ana, 12 hours, not approved; nothing claimed about the browser", st == 200 and j.get("code") == code and j.get("account") == "ana@example.com"
           and j.get("browser") is None and j.get("same_network") is None and j.get("approved") is False and j.get("lasts_hours") == 12, (st, j))
     C.add("look: not a code -> 404 not_found", req("POST", "/api/auth/pair/look", AW, json.dumps({"code": "ZZZ"}))[1] == {"error": "not_found"})
     C.add("look: another site's Origin -> 403", req("POST", "/api/auth/pair/look", dict(AW, Origin="https://evil.example"), json.dumps({"code": code}))[0] == 403)
     st, j, _ = req("POST", "/api/auth/pair/approve", AW, json.dumps({"code": code}))
-    C.add("approve: by ana -> her own sign-in name", st == 200 and j == {"account": "ana@vexa.ai"}, (st, j))
+    C.add("approve: by ana -> her own sign-in name", st == 200 and j == {"account": "ana@example.com"}, (st, j))
     st, j, _ = req("POST", "/api/auth/pair/approve", AW, json.dumps({"code": code}))
     C.add("approve: twice -> 409 already_approved", st == 409 and j.get("error") == "already_approved", (st, j))
     proc2, P2 = up2()
@@ -168,13 +168,13 @@ try:
     st, j, pc2, _ = start()
     st, j, _ = req("POST", "/api/auth/pair/approve", dict(W, **PK), json.dumps({"code": j["code"]}))
     C.add("a paired browser cannot approve another code -> 403 paired_browser", st == 403 and j.get("error") == "paired_browser", (st, j))
-    # re-review 1: an approval made before a code existed signs nothing in (a typo is not a standing grant)
+    # an approval made before a code existed signs nothing in (a typo is not a standing grant)
     cfgT = signin.configure(env)
     req("POST", "/api/auth/pair/approve", AW, json.dumps({"code": "WXYZ-2345"}))
     later = signin.seal(signin.k_pair(cfgT), {"g": cfgT["gen"], "h": signin.pair_hash(cfgT, "WXYZ2345"), "w": "w", "x": int(time.time()) + 400, "n": "/panel"})
     C.add("wait: an approval older than the code's own life -> expired, no session", req("GET", "/api/auth/pair/wait", {"Cookie": "brain-pair=" + later})[1] == {"status": "expired"})
     # the operator, through the form with no script
-    dm = signed_in("operator@vexa.ai", "g-operator")
+    dm = signed_in("operator@example.com", "g-operator")
     st, j, pc3, _ = start(); code3 = j["code"]
     PH = {"Cookie": "brain-session=" + dm, "Origin": ORIGIN, "Sec-Fetch-Site": "same-origin", "Content-Type": "application/x-www-form-urlencoded"}
     st, html, hs = req("GET", "/panel/approve?code=" + code3.replace("-", ""), {"Cookie": "brain-session=" + dm})
@@ -184,7 +184,7 @@ try:
     st, html, _ = req("GET", "/panel/approve")
     C.add("form: not signed in -> offers the sign-in, back to the form", st == 200 and "Sign in here first" in html and "callbackUrl=%2Fpanel%2Fapprove" in html, html[:300] if isinstance(html, str) else html)
     st, html, _ = req("POST", "/panel/approve", PH, urllib.parse.urlencode({"step": "look", "code": code3}))
-    C.add("form: look shows the code, who signs in and the warning", st == 200 and "pair-confirm" in html and code3 in html and "operator@vexa.ai" in html
+    C.add("form: look shows the code, who signs in and the warning", st == 200 and "pair-confirm" in html and code3 in html and "operator@example.com" in html
           and "cannot see that browser" in html, html[:400] if isinstance(html, str) else html)
     C.add("form: more than 8 fields -> 400, not 500", req("POST", "/panel/approve", PH, "&".join("f%d=1" % i for i in range(12)))[0] == 400)
     st, html, _ = req("POST", "/panel/approve", dict(PH, Origin="https://evil.example"), urllib.parse.urlencode({"step": "approve", "code": code3}))
@@ -194,17 +194,17 @@ try:
     st, j, hs = req("GET", "/api/auth/pair/wait", {"Cookie": "brain-pair=" + pc3})
     st, w, _ = req("GET", "/v1/whoami", {"Cookie": "brain-session=" + (jar(hs).get("brain-session") or "")})
     C.add("form-approved browser is the operator", j.get("status") == "approved" and st == 200 and w.get("caller") == op, (j, st, w))
-    # the approver signs out on THIS replica: the paired session stops on the OTHER one too (review 3)
+    # the approver signs out on THIS replica: the paired session stops on the OTHER one too
     C.add("before sign-out: the paired session works on the other replica", req2(P2, "GET", "/v1/whoami", PK)[0] == 200)
     req("POST", "/api/auth/signout", dict(W, Cookie="brain-session=" + ana))
     C.add("approver signs out: the paired session stops here", req("GET", "/v1/whoami", PK)[0] == 401)
     time.sleep(signin.PAIR_REVOKE_TTL + 1)
     C.add("approver signs out: and on the other replica within %d s" % signin.PAIR_REVOKE_TTL, req2(P2, "GET", "/v1/whoami", PK)[0] == 401)
-    # ---- C17: one person, several sign-ins (checks 1-12); the operator reads what a sign-in wrote through GET /v1/node ----
+    # ---- one person, several sign-ins (checks 1-12); the operator reads what a sign-in wrote through GET /v1/node ----
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from cryptography.hazmat.primitives import serialization as SER
     OB = {"Authorization": "Bearer " + testsigner.issue(key(), op, 600)}
-    R, BEA = os.urandom(4).hex(), "bea@vexa.ai"
+    R, BEA = os.urandom(4).hex(), "bea@example.com"
     PAIRS = seedkeys.key_id(op, signin.PAIR_KEY)
     def got(nid, q=""): return req("GET", "/v1/node/" + nid + q, OB)
     def body(j):
@@ -223,7 +223,7 @@ try:
         return j_, pc_
     def press(sess, code, step="approve"): return req("POST", "/api/auth/pair/" + step, dict(W, Cookie="brain-session=" + sess), json.dumps({"code": code}))
     PA_, B1 = "g-c17-p" + R, "g-c17-b" + R
-    ps = signed_in("ana@vexa.ai", PA_); PID = me(ps)
+    ps = signed_in("ana@example.com", PA_); PID = me(ps)
     n0 = newest(PAIRS).get("id")
     ck = signed_in(BEA, B1, "?attach=1", True)
     C.add("c17 1: the attach callback gives a sealed proof and no session, and writes nothing: no node at B's own id, none at identity:B, no record, no new fact on signin:pairs",
@@ -258,7 +258,7 @@ try:
     C.add("c17 7: a code's cookie with another k than its approval -> expired, no record",
           req("GET", "/api/auth/pair/wait", {"Cookie": "brain-pair=" + signin.seal(signin.k_pair(cfgT), t7)})[1] == {"status": "expired"}
           and got(rec("0" * 64))[0] == 404 and got(rec(kb(B7)))[0] == 404)
-    B8 = "g-c17-t" + R; p2 = signed_in("ana@vexa.ai", "g-c17-p2" + R); P2ID = me(p2)
+    B8 = "g-c17-t" + R; p2 = signed_in("ana@example.com", "g-c17-p2" + R); P2ID = me(p2)
     a1, a2 = adding(BEA, B8), adding(BEA, B8); press(ps, a1[0]["code"]); press(p2, a2[0]["code"])
     EX = ThreadPoolExecutor(2); fs = [EX.submit(req, "GET", "/api/auth/pair/wait", {"Cookie": "brain-pair=" + a[1]}) for a in (a1, a2)]
     st8 = sorted(f.result()[1].get("status") for f in fs)
@@ -266,7 +266,7 @@ try:
           st8 == ["approved", "expired"] and body(got(rec(kb(B8)))[1]).get("person") in (PID, P2ID), (st8, got(rec(kb(B8)))[:2]))
     PS = {"Cookie": "brain-session=" + ps}
     pb0 = body(req("GET", "/v1/node/" + PID, PS)[1])
-    for x, y in (("ana@vexa.ai", PA_), (BEA, B1), ("ana@vexa.ai", PA_), (BEA, B1)): signed_in(x, y)
+    for x, y in (("ana@example.com", PA_), (BEA, B1), ("ana@example.com", PA_), (BEA, B1)): signed_in(x, y)
     vf = [f for f in (got(seedkeys.key_id(op, "identity:" + PID), "?facts_limit=50")[1].get("facts") or []) if f.get("source") == "signin"]
     C.add("c17 9: A, B, A, B: identity:P has 2 facts of source signin (the core's own records not counted), one per k; P's Person node is as A left it",
           len(vf) == 2 and {(f.get("body") or {}).get("k") for f in vf} == {kb(PA_), kb(B1)} and body(req("GET", "/v1/node/" + PID, PS)[1]) == pb0, vf)
@@ -276,7 +276,7 @@ try:
     s10 = signed_in(BEA, B1)
     C.add("c17 10: the operator sets ended: within 16 s W's session answers 401; B's next plain sign-in is a new person, not P",
           st == 200 and req("GET", "/v1/whoami", {"Cookie": "brain-session=" + (ws or "")})[0] == 401 and me(s10) not in (None, PID), (st, me(s10)))
-    p11 = signed_in("ana@vexa.ai", "g-c17-e" + R); P11, B11 = me(p11), "g-c17-f" + R
+    p11 = signed_in("ana@example.com", "g-c17-e" + R); P11, B11 = me(p11), "g-c17-f" + R
     j11, pc11 = adding(BEA, B11); press(p11, j11["code"]); req("GET", "/api/auth/pair/wait", {"Cookie": "brain-pair=" + pc11})
     was = me(signed_in(BEA, B11))
     ke = Ed25519PrivateKey.generate(); os.makedirs(TMP + "/persons", exist_ok=True)

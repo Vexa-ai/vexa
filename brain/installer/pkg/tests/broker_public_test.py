@@ -1,4 +1,4 @@
-"""python3 pkg/tests/broker_public_test.py · a keyless ("public") Connection is where the broker reads, as its own-key ones are.
+"""python3 installer/pkg/tests/broker_public_test.py · a keyless ("public") Connection is where the broker reads, as its own-key ones are.
 
 The broker runs a Connection only from the running brain's Connections collection, and checks a public pin's caller by reading the
 automation that asks for it. So a Connection with auth "none" is filed there, and the automation that requests it is seen by the

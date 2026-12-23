@@ -1,5 +1,5 @@
 """A Tool's refused sentence: the app's words for a press the core refuses (409, reason "refused").
-Run from brain/: PYTHONPATH=.:core/api python3 pkg/tests/tool_refused_test.py
+Run from brain/: PYTHONPATH=.:core/api python3 installer/pkg/tests/tool_refused_test.py
 
 1. refused = "<one plain sentence>" compiles to the Tool node's body.refused, whitespace folded; a tool without it has none.
 2. Anything but a literal of 1 to 120 chars is refused at compile.

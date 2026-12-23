@@ -59,6 +59,9 @@
 {{- /* chart 0.2.23 · G45: oauth_pins.v1 is retired. The broker reads oauth_clients.v1 (per client its endpoints, scope ceiling, params,
        and per Connection name its scopes and paths); an image of G45 refuses to boot with the pins env and no clients file */ -}}
 {{- if or .Values.broker.oauthPins .Values.broker.oauthPinsJson }}{{ fail "broker.oauthPins / broker.oauthPinsJson: retired in chart 0.2.23 (G45); set broker.oauthClientsJson, the oauth_clients.v1 document" }}{{ end }}
+{{- $pins := dict }}
+{{- with .Values.broker.connectionPinsJson }}{{ $pins = fromJson . }}
+{{- if or (hasKey $pins "Error") (ne (toString $pins.contract) "connection_pins.v1") (not (kindIs "map" $pins.connections)) }}{{ fail "broker.connectionPinsJson: the connection_pins.v1 document (contract: connection_pins.v1, connections: {...})" }}{{ end }}{{ end }}
 {{- $op := dict }}
 {{- with .Values.broker.oauthClientsJson }}{{ $op = fromJson . }}{{ if hasKey $op "Error" }}{{ fail "broker.oauthClientsJson: not a JSON object" }}{{ end }}{{ end }}
 {{- if $op }}
@@ -134,7 +137,7 @@ spec:
   strategy: {type: Recreate}
   selector: {matchLabels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}broker}}
   template:
-    metadata: {labels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}broker}{{ if $op }}, annotations: {vexa.ai/oauth-clients: {{ toJson $op | sha256sum | trunc 16 | quote }}}{{ end }}}
+    metadata: {labels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}broker}{{ if or $op $pins }}, annotations: { {{- if $op }}vexa.ai/oauth-clients: {{ toJson $op | sha256sum | trunc 16 | quote }}{{ end }}{{ if and $op $pins }}, {{ end }}{{ if $pins }}vexa.ai/connection-pins: {{ toJson $pins | sha256sum | trunc 16 | quote }}{{ end }}}{{ end }}}
     spec:
       terminationGracePeriodSeconds: 20
       securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
@@ -197,6 +200,10 @@ spec:
         - {name: VEXA_BROKER_CORE_URL, value: "http://{{ include "brain.fullname" . }}-api:{{ .Values.api.port }}"}
         - {name: VEXA_BROKER_CORE_TOKEN_FILE, value: /core-token/{{ .Values.secrets.brokerToken.key | default "token" }}}
         {{- end }}
+        {{- if $pins }}
+        # the deployment's own list of Connections and where each key goes, instead of the image's
+        - {name: VEXA_CONNECTIONS_PINS_FILE, value: /connection-pins/connection_pins.v1.json}
+        {{- end }}
         {{- if $op }}
         # the OAuth engine (chart 0.2.23, G45): the per-client allow-list a Connection's credential.oauth2 is held to
         - {name: VEXA_OAUTH_CLIENTS_FILE, value: /oauth-allow/oauth-clients.v1.json}
@@ -239,6 +246,9 @@ spec:
         {{- if $door }}
         - {name: core-key, mountPath: /core-key, readOnly: true}
         {{- end }}
+        {{- if $pins }}
+        - {name: connection-pins, mountPath: /connection-pins, readOnly: true}
+        {{- end }}
         {{- if $op }}
         - {name: oauth-allow, mountPath: /oauth-allow, readOnly: true}
         {{- end }}
@@ -262,6 +272,9 @@ spec:
       {{- if $door }}
       - {name: core-key, configMap: {name: {{ $ckMap | quote }}, items: [{key: {{ $ckKey | quote }}, path: {{ $ckKey | quote }}}]}}
       {{- end }}
+      {{- if $pins }}
+      - {name: connection-pins, configMap: {name: {{ include "brain.fullname" . }}-broker-connection-pins}}
+      {{- end }}
       {{- if $op }}
       - {name: oauth-allow, configMap: {name: {{ include "brain.fullname" . }}-broker-oauth-clients}}
       {{- end }}
@@ -282,6 +295,18 @@ spec:
           - configMap: {name: kube-root-ca.crt, items: [{key: ca.crt, path: ca.crt}]}
       {{- end }}
       - {name: tmp, emptyDir: {sizeLimit: 16Mi}}
+{{- if $pins }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "brain.fullname" . }}-broker-connection-pins
+  labels:
+    {{- include "brain.labels" . | nindent 4 }}
+    app.kubernetes.io/component: {{ .Values.componentPrefix }}broker
+data:
+  connection_pins.v1.json: {{ .Values.broker.connectionPinsJson | quote }}
+{{- end }}
 {{- if $op }}
 ---
 apiVersion: v1

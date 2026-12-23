@@ -1,6 +1,7 @@
 """check_limits (through the core's own automations.effective): an install refuses an automation the worker would refuse at load for its size (17 Dec 2026: Calendar 1.1.3's
 12-step automations against automation_steps 10 passed install and made no planned call for 49 min)"""
 import json
+import where  # noqa: F401  (makes `import pkg` work)
 from pkg.install import check_limits, Refused
 
 LIMITS = {"kind": "Limits", "values": {"automation_steps": 10, "automation_on_fail": 3}, "ceilings": {"automation_steps": 14}}

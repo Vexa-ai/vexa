@@ -92,7 +92,7 @@ def kind_of(k):
 
 
 def kind_written(k):
-    """kind_of for a link add or end: every kind, 7 too since C9"""
+    """kind_of for a link add or end: every kind, 7 too"""
     k = kind_of(k)
     return k
 
@@ -383,7 +383,7 @@ def not_erased(me):
 
 
 def not_ended(me):
-    """the request's caller, or 403 caller_ended when it has an end (C16 O4; access coverage G7). Only the request's own caller is
+    """the request's caller, or 403 caller_ended when it has an end. Only the request's own caller is
     checked: the API's reads as another identity run tx(by) for an ended one and stay as they are"""
     try: gone = person_state(me)[1]
     except psycopg.Error as exc: raise Fail(503, "busy, retry") from exc
@@ -558,7 +558,7 @@ def db_fail(e, caller, hide=()):
                 if not may_see(caller, n): return refused(caller, n)     # 404, or 403 grant_ended for the caller's own ended grant (G7)
             except Exception: return Fail(404, "not found", id=n, reason="not_found")
         if st == "23503": return Fail(404, first, reason="not_found")
-        for n in hide:                                         # access B1: a grant that ended is named, with its end
+        for n in hide:                                         # a grant that ended is named, with its end
             f = refused(caller, n)
             if f.extra.get("reason") == "grant_ended": return f
         return Fail(403, first, reason="not_allowed")
@@ -581,7 +581,7 @@ AGENT = threading.local(); AGENT.v = None   # S2: the request's `agent` claim, r
 AGENT.bound = None; AGENT.limited = None; AGENT.cred = None; AGENT.elevated = None  # AGENT.elevated (step 72): elevated_for; AGENT.cred: the caller's own credential, ("s", session fields) or ("c", connector claims), read by signin.owner_cred; step 23 (open person: signin.session_caller, read by budget): a task token's `bound` (ISO time); tx() passes it to the core as core.bounded
 TASK_AGENT, BOUND_MAX_S = "task", 3 * 3600  #; the core refuses past or over 3 h too (33-bounded.sql)
 WHO_ATTEST_S = 24 * 3600                    # who-attest: a statement holds for 24 h at most
-_BOUNDED_CORE = False                       # step 23 review F1: True once the database is seen to carry core_bounded_until()
+_BOUNDED_CORE = False                       # step 23: True once the database is seen to carry core_bounded_until()
 
 
 def bounded_core():
@@ -622,7 +622,7 @@ OWN_ID = "a node's id is minted by the core, or derived from your own key, or is
 
 
 def refused_body(c, nid, body, into=None):
-    """the checker the worker runs answers at write too (C14): a Mapping always, an Automation once it is filed in the operator's
+    """the checker the worker runs answers at write too: a Mapping always, an Automation once it is filed in the operator's
     worker:automations (into: the collection a link files it in now); None, or the checker's reason"""
     try: b = json.loads(body)
     except (TypeError, ValueError): return None
@@ -863,7 +863,7 @@ def op_link(c, a, refs):
     if k == 110 and s == ALL and refs.get(BEGUN) is not True:   # only in a batch op_begin began, whoever the caller is
         raise Fail(403, "a landing on «all» is made only in a batch whose first op is install", reason="not_allowed")
     if until is not None and not isinstance(until, str): raise Fail(400, "until is an ISO 8601 time as a string")
-    if isinstance(until, str) and "\x00" in until: raise Fail(400, "a NUL character is not allowed")   # F6
+    if isinstance(until, str) and "\x00" in until: raise Fail(400, "a NUL character is not allowed")
     if k in (2, 3) and c.execute("UPDATE link SET until = %s WHERE src = %s AND dst = %s AND kind = %s AND until IS NOT NULL AND until <= now() "
                                  "RETURNING 1", (until, s, d, k)).fetchone():
         return {"src": s, "dst": d, "kind": KIND_NAMES.get(k, k)}, [d]      # an expired grant is renewed, not "already exists"
@@ -910,13 +910,13 @@ def op_fact(c, a, refs):
     if a.get("source") != "worker":
         sc = c.execute("SELECT core_may_see(%s), core_may_change(%s)", (n, n)).fetchone()
         if not (sc[0] and sc[1]): raise Fail(0, "refused", id=n)     # resolved by the caller through refused(): 404, 403, or grant_ended
-    if "\x00" in a["source"]: raise Fail(400, "a NUL character is not allowed")   # F6
-    if a["source"] == "sign": raise Fail(403, "source \"sign\" is written by the sign door only", reason="not_allowed")   # S3
+    if "\x00" in a["source"]: raise Fail(400, "a NUL character is not allowed")
+    if a["source"] == "sign": raise Fail(403, "source \"sign\" is written by the sign door only", reason="not_allowed")
     if AGENT.v == TASK_AGENT and re.sub(r"[\s_-]", "", a["source"].lower()).startswith("consent"):
-        raise Fail(403, "a task may not write a consent", reason="not_allowed")   # step 23, review F2: no lasting membership through the task's own node
+        raise Fail(403, "a task may not write a consent", reason="not_allowed")   # step 23: no lasting membership through the task's own node
     b = a["body"]
     if AGENT.v and (("meter" in b and ("limit" in b or not (isinstance(b.get("use"), int) and b["use"] > 0))) or b.get("kind") == "loop-cap"):
-        raise Fail(403, "a token minted for an agent (%s) may not write limits, releases or caps" % AGENT.v, reason="not_allowed")   # S2
+        raise Fail(403, "a token minted for an agent (%s) may not write limits, releases or caps" % AGENT.v, reason="not_allowed")
     if a["source"] == "worker":
         r = c.execute("SELECT core_worker_record(%s, %s)", (n, json.dumps(a["body"]))).fetchone()
     else:
@@ -925,7 +925,7 @@ def op_fact(c, a, refs):
 
 
 def op_end(c, a, refs):
-    """C6: the core writes the node's end fact (core_end); who may see or change it does not move. reason: one word, default
+    """the core writes the node's end fact (core_end); who may see or change it does not move. reason: one word, default
     person. A node already ended: nothing written, end null."""
     nid = R(refs, a.get("id"), "id"); why = a.get("reason", "person")
     if not isinstance(why, str): raise Fail(400, "reason is one word")
@@ -934,7 +934,7 @@ def op_end(c, a, refs):
 
 
 def op_unend(c, a, refs):
-    """C10: the core writes the node's undo fact (core_unend) for the end it carries; who may see or change it does not move.
+    """the core writes the node's undo fact (core_unend) for the end it carries; who may see or change it does not move.
     reason: one word, default person. A node not ended: nothing written, unend null."""
     nid = R(refs, a.get("id"), "id"); why = a.get("reason", "person")
     if not isinstance(why, str): raise Fail(400, "reason is one word")
@@ -1073,7 +1073,7 @@ def write(caller, ops, pre=None, post=None, rid=None, dry=False, sent=None, make
     # Optional caller-local validation sees the actual effects within the transaction.
     validate_effects = getattr(AGENT, "validate_effects", None)
     obs.gate(ops)                                    # counters: one gate check per usage fact (obs.py)
-    if not validate_effects and not make and not rid and not dry and not post and not getattr(AGENT, "bound", None) and not getattr(AGENT, "limited", None) and not getattr(AGENT, "elevated", None) and gatebatch.wants(ops, pre): return [gatebatch.submit(caller, ops[0])]   # step 23 review F2: a task's write never leaves its own transaction   # a single usage fact: batched per node (gatebatch.py)   # C3a: never with an id or a dry run
+    if not validate_effects and not make and not rid and not dry and not post and not getattr(AGENT, "bound", None) and not getattr(AGENT, "limited", None) and not getattr(AGENT, "elevated", None) and gatebatch.wants(ops, pre): return [gatebatch.submit(caller, ops[0])]   # step 23: a task's write never leaves its own transaction   # a single usage fact: batched per node (gatebatch.py)   # C3a: never with an id or a dry run
     names = []
     try:
         with tx(caller) as c:
@@ -1330,7 +1330,7 @@ NODE_REST = ("SELECT (SELECT coalesce(json_agg(json_build_object('dst', g.dst, '
              " (" + NODE_FILED + "),"  # nosec B608: constant SQL text; values go as %(name)s args
              " (SELECT coalesce(json_agg(json_build_object('kind', h.kind, 'holder_kind', h.holder_kind, 'count', h.n) ORDER BY h.kind, h.holder_kind), '[]')"
              " FROM core_grant_hidden(%(n)s, %(gvia)s, %(gend)s) h),"
-             " core_ended_at(%(n)s)")                                           # C6: when the node was ended, else NULL (node_end's wall applies)
+             " core_ended_at(%(n)s)")                                           # when the node was ended, else NULL (node_end's wall applies)
 # with step 31 the read's first statement is all of these at once, on core_node_page; core_link_list, core_grant_list and core_grant_hidden
 # are step 35's, and this code needs step 35 (/readyz answers 503 on an older database); meter and filed_in stay plain reads as core_app
 NODE_ONE = ("SELECT p.id, p.body, p.rev, p.by, p.at, p.can_change, p.facts, (" + NODE_LINKS_WINDOW + "),"  # nosec B608: constant SQL text; values go as %(name)s args
@@ -1356,7 +1356,7 @@ def _flag(q, k):
 
 
 def limit(name):
-    """one number from the operator's Limits record (limits.py, with W0); missing or invalid: 503, as every reader of it answers.
+    """one number from the operator's Limits record (limits.py); missing or invalid: 503, as every reader of it answers.
     A 503 met on the way keeps its reason (busy, deadlock, lock_wait, bound: C3b), so the caller still knows why and to retry"""
     try: return limits.get(name)
     except (limits.Missing, Fail) as e:
@@ -1392,7 +1392,7 @@ def _int(q, k, lo, hi, default):
     return v
 
 
-HEAD = ("id", "rev", "by", "at", "can_change", "vouched", "ended")   # always answered: which node, at which rev, and its end (C6)
+HEAD = ("id", "rev", "by", "at", "can_change", "vouched", "ended")   # always answered: which node, at which rev, and its end
 PIECES = ("body", "meter", "filed_in", "facts", "links", "grants")    # include=a,b names them; they take the room in this order
 NEXT = {"facts": lambda x: x["id"], "links": lambda x: "%s:%s:%s" % (x["dir"], KINDS.get(x["kind"], x["kind"]), x["id"]),
         "grants": lambda x: "%s:%s:%s" % (x["dst"], x["holder"], KINDS.get(x["kind"], x["kind"]))}   # the cursor after an item (facts_before, links_after, grants_after); a kind's name reads back as its number
@@ -1415,7 +1415,7 @@ def fit(d, inc, fields, body_from, room):
     room: it is the one thing an answer carries beyond max_bytes. The one place an answer's bytes are counted (get_node, get_nodes)."""
     keep, left = {}, []
     room -= answer_bytes({k: d[k] for k in HEAD if k in d})          # `ended` only on an ended node
-    for p in PIECES + ("grants_hidden",):                               # grants_hidden (C1) comes with grants
+    for p in PIECES + ("grants_hidden",):                               # grants_hidden comes with grants
         if ("grants" if p == "grants_hidden" else p) not in inc or p not in d: continue
         v = d[p]
         if p == "body":
@@ -1492,7 +1492,7 @@ def text_from(f, s, start, room):
 
 
 def key_ids(caller, keys, of=None, space=None):
-    """keys -> the nodes they name, each in one space (C4): space=<group id> reads that group's key space; else `of` names whose
+    """keys -> the nodes they name, each in one space: space=<group id> reads that group's key space; else `of` names whose
     keys: me (the default), operator, or an identity's id. core_key_find(key, s, own) answers the alias first in a space the caller
     reads, else the key's own id, and only a node the caller may see. A key that names none keeps its own id, so the read answers
     it missing, as before."""
@@ -1571,7 +1571,7 @@ def _node_head(r):
     """NODE_ONE's (or NODES_READ's) answer for one node -> its dict before the far nodes and _node_done"""
     d = dict(zip(["id", "body", "rev", "by", "at", "can_change", "facts", "links", "grants", "meter"], r[:10], strict=False))
     d["filed_in"] = [{"dst": str(x["dst"]), "by": str(x["by"])} for x in r[10]]; d["grants_hidden"] = r[11]
-    if r[12]: d["ended"] = {"at": r[12].isoformat()}          # C6: the end time (core_ended_at), on an ended node only
+    if r[12]: d["ended"] = {"at": r[12].isoformat()}          # the end time (core_ended_at), on an ended node only
     return d
 
 
@@ -1633,10 +1633,10 @@ def _node_read(c, n):
         if not LINKS_WINDOW:
             LINKS_WINDOW = c.execute("SELECT to_regprocedure('core_link_list(uuid,int,text[],text,smallint,uuid,int,boolean)') IS NOT NULL").fetchone()[0]
         d["links"] = c.execute(NODE_LINKS_WINDOW if LINKS_WINDOW else NODE_LINKS, a).fetchone()[0]
-        # grants, meter and the `in` links out (F1(a): those the caller may see; its creator sees every one, whoever wrote it) in one
+        # grants, meter and the `in` links out (those the caller may see; its creator sees every one, whoever wrote it) in one
         # statement, read as core_app under the walls as before (corefast.2: one round trip, one snapshot, instead of three)
         d["grants"], d["meter"], fi, d["grants_hidden"], e = c.execute(NODE_REST, a).fetchone()
-        if e: d["ended"] = {"at": e.isoformat()}                      # C6: as above
+        if e: d["ended"] = {"at": e.isoformat()}                      # as above
         d["filed_in"] = [{"dst": str(x["dst"]), "by": str(x["by"])} for x in fi]
     if r and far: _node_far(c, d, lfk)
     return d if r else None
@@ -1893,7 +1893,7 @@ def pub_node(nid):
         if live: _PUB_FLIGHT.setdefault(nid, []).append(f)
     try:
         with tx(ALL) as c:
-            r = c.execute("SELECT core_may_see(id) AND core_ended_at(id) IS NULL, by, body FROM node WHERE id = %s", (nid,)).fetchone()   # PS2 (C16)
+            r = c.execute("SELECT core_may_see(id) AND core_ended_at(id) IS NULL, by, body FROM node WHERE id = %s", (nid,)).fetchone()
     finally:
         with _PUB_LK:
             if live:
@@ -2053,9 +2053,9 @@ def by_owner(nid, owner):
     """True when node nid's current revision was written by the host's owner, or by a holder of change on / member of it (a group
     owner); read as "all", so a node not shared with everyone is never served"""
     with tx(ALL) as c:
-        r = c.execute("SELECT by FROM node WHERE id = %s AND core_may_see(id) AND core_ended_at(id) IS NULL", (nid,)).fetchone()   # PS2 (C16)
+        r = c.execute("SELECT by FROM node WHERE id = %s AND core_may_see(id) AND core_ended_at(id) IS NULL", (nid,)).fetchone()
     if not r: raise Fail(404, "no such path")
-    return str(r[0]) == owner or writer_kept(str(r[0]), owner)   # C16, O2
+    return str(r[0]) == owner or writer_kept(str(r[0]), owner)
 
 
 def host_target(h, p, full):
@@ -2071,7 +2071,7 @@ def host_bytes(nid):
     """a declared host's node, read as "all" (only what is shared with everyone): -> (content type, bytes, csp, etag), the etag
     "<id>.<rev>" of the bytes served (public.v1); 404 when it is not shared or has ended"""
     with tx(ALL) as c:
-        r = c.execute("SELECT body, rev FROM node WHERE id = %s AND core_may_see(id) AND core_ended_at(id) IS NULL", (nid,)).fetchone()   # PS2 (C16)
+        r = c.execute("SELECT body, rev FROM node WHERE id = %s AND core_may_see(id) AND core_ended_at(id) IS NULL", (nid,)).fetchone()
     if not r: raise Fail(404, "no such path")
     etag = '"%s.%s"' % (nid, r[1])
     try:
@@ -2106,11 +2106,11 @@ def sealed_identity(nid):
     _SEALED[nid] = True if ans else time.monotonic(); return ans
 
 
-_WORKER: list = []   # W3: the worker's identity (core_worker()), kept for good once read: it is the operator's seed key core:worker and never moves
+_WORKER: list = []   # the worker's identity (core_worker()), kept for good once read: it is the operator's seed key core:worker and never moves
 
 
 def worker_identity():
-    """W3: the worker's identity (core_worker()), or None on a brain without one (step 42 before core_worker_ensure ran: nothing is
+    """the worker's identity (core_worker()), or None on a brain without one (step 42 before core_worker_ensure ran: nothing is
     refused, and the read runs again on the next signed request). Only brain-api's own worker acts as it, in this process
     (worker.act calls write directly); a signed statement naming it is refused, as a sealed identity's is."""
     if _WORKER: return _WORKER[0]
@@ -2241,7 +2241,7 @@ def holds(by, grp):
 
 def writer_kept(by, grp):
     """the check above, its end aside: the public read's writer check (by_owner) only. One function call as `by` and
-    nothing read through the walls, which are empty once `by` has ended (C16, O2)"""
+    nothing read through the walls, which are empty once `by` has ended"""
     with tx(by) as c:
         return c.execute("SELECT core_writer_kept(%s::uuid)", (grp,)).fetchone()[0] is True
 
@@ -2322,7 +2322,7 @@ class H(BaseHTTPRequestHandler):
             c, why = testsigner.check(PUB, h[7:].strip())
             if not c: raise Fail(401, "the signed statement is refused: " + why if why else "the signed statement is forged, malformed or expired")
             if sealed_identity(c): raise Fail(401, "a sealed automation's identity signs nothing: only the worker acts as it")
-            if str(c) == worker_identity(): raise Fail(401, "the worker's identity signs nothing: only brain-api's own worker acts as it")   # W3
+            if str(c) == worker_identity(): raise Fail(401, "the worker's identity signs nothing: only brain-api's own worker acts as it")
             not_ended(not_erased(c))
             s._agent = testsigner.agent_of(h[7:].strip()); AGENT.v = s._agent
             if s._agent == TASK_AGENT:                  # step 23: a task never runs unbounded
@@ -2534,7 +2534,7 @@ class H(BaseHTTPRequestHandler):
         no_limited("claim")
         a, rid, dry = s.wbody(); r = flow.claim(me, a, rid, dry); return s.send(200, r) if r else s.send(204, raw=b"", ctype="application/json")
     def v_done(s, m, parts, q, me): no_limited("finish"); a, rid, dry = s.wbody(); return s.send(200, flow.done(me, a, rid, dry))
-    def v_vouch(s, m, parts, q, me):           # step 16 (R1): the operator's own hand only; never a worker's or a script's token
+    def v_vouch(s, m, parts, q, me):           # step 16: the operator's own hand only; never a worker's or a script's token
         if getattr(s, "_agent", None): raise Fail(403, "a token minted for an agent (%s) may not vouch" % s._agent)
         vb, rid, dry = s.wbody(); n = U(vb.get("node"), "node"); rv = vb.get("rev")
         if isinstance(rv, bool) or not isinstance(rv, int): raise Fail(400, "rev: the revision you read and vouch for (S1)")
@@ -2673,10 +2673,10 @@ class H(BaseHTTPRequestHandler):
         if not may: return s.send(200, no)
         return s.send(200, {"genuine": True, "person": cl.get("person"), "email": cl.get("email"), "ctx": cl.get("ctx")})
     def v_sign(s, m, parts, q, me):
-        if s._agent == TASK_AGENT: raise Fail(403, "a task may not press a signed act")   # step 23, review F2
+        if s._agent == TASK_AGENT: raise Fail(403, "a task may not press a signed act")   # step 23
         a, rid, dry = s.wbody(); return s.send(200, doors.sign(me, a, rid, dry))
     def v_erase(s, m, parts, q, me):
-        if s._agent == TASK_AGENT: raise Fail(403, "a task may not press a signed act")   # step 23, review s3-4 F3
+        if s._agent == TASK_AGENT: raise Fail(403, "a task may not press a signed act")   # step 23
         a, rid, dry = s.wbody(); return s.send(200, doors.erase(me, a, rid, dry))
 
     def mcp(s, m, p=None, q=None):

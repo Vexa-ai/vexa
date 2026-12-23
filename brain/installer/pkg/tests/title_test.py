@@ -2,7 +2,7 @@
 it holds, compiled into the Type body as title_fields. Lists and boxes read it before the record's kind, so a record is never
 called "StripeCustomer".
 
-    python3 pkg/tests/title_test.py
+    python3 installer/pkg/tests/title_test.py
 
 1. Meta title compiles into title_fields, in its order; a field it names must be the Type's own text field, one to four, each once.
 2. Every installed Type declares one. The Types that do not yet are listed below (UNTITLED) and printed on each run: the list may

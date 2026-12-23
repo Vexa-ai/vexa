@@ -2,7 +2,7 @@
 item (items.maxLength, items.pattern), as they bound a single string. A plain string takes pattern too. Generic, in pkg/tools.py
 input_schema; Objectives' cites is the first user.
 
-    python3 pkg/tests/many_bounds_test.py
+    python3 installer/pkg/tests/many_bounds_test.py
 """
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)

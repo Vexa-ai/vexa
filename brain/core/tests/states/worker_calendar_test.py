@@ -341,7 +341,7 @@ wk.check_grant = lambda *a: "u72"   # the Grant read again before each send is w
 def piece(mapping, person=PERSON, args=None, cause=None):
     WR.clear(); BROKER.clear()
     stp = {"action": "request", "connection": "google-calendar", "call": "calendar.events"}
-    return wk.piece(stp, {"run_as": ME}, "a1", ME, u(70), mapping, MID, u(71), args or {"resource": "primary", "maxResults": 5}, person, (u(72) if person else None), cause or {"automation": u(73), "rev": 1, "item": u(74), "depth": 1}, u(74))   # W3: the item the answer goes on
+    return wk.piece(stp, {"run_as": ME}, "a1", ME, u(70), mapping, MID, u(71), args or {"resource": "primary", "maxResults": 5}, person, (u(72) if person else None), cause or {"automation": u(73), "rev": 1, "item": u(74), "depth": 1}, u(74))   # the item the answer goes on
 def rows():   # (node key, body, fact body, fact source) per mapped row
     out = []
     for caller, ops in WR:
@@ -470,7 +470,7 @@ def broker_bad(req):
 W.broker_call = broker_bad
 piece(MP); rs = rows()
 check("a 400 on one item: the items after it are written", [r[1]["event_id"] for r in rs] == ["e1", "e3"] and all(r[2] for r in rs), rs)
-ansf = [ops[0]["body"] for c, ops in WR if ops and ops[0].get("op") == "fact" and ops[0]["body"].get("kind") == "answer" and ops[0]["node"] == u(74)]   # W3: on the item piece() passes
+ansf = [ops[0]["body"] for c, ops in WR if ops and ops[0].get("op") == "fact" and ops[0]["body"].get("kind") == "answer" and ops[0]["node"] == u(74)]   # on the item piece() passes
 check("...and the answer fact names it in its reason, within its sealed keys (status ok, written 2)",
       ansf and ansf[-1]["status"] == "ok" and ansf[-1]["written"] == 2 and "refused 1 of 3 items (400)" in ansf[-1].get("reason", "") and "bad: a field the type refuses" in ansf[-1].get("reason", "")
       and A.check_fact(ansf[-1]) is None if hasattr(A, "check_fact") else True, ansf[-1:] )

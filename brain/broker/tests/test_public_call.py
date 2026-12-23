@@ -1,17 +1,25 @@
 """public_call.py: a keyless Connection answers the status code alone, to a pinned automation, on a pinned method and path."""
+from pathlib import Path
+
 import httpx
 import pytest
 
 from vexa_broker import connections as cx, declared_call as dc, public_call as pc
 from vexa_broker.grants import Refused
 
-AID = "db4ba254-0838-8518-9f3f-1fc54f15c71f"
-OTHER = "7093dab0-2322-870b-b469-e5f69bb7d4dd"
-CONN = {"kind": "Connection", "name": "trial-site", "host": "vexa.ai", "auth": "none",
+EXAMPLE = Path(__file__).with_name("connection_pins.example.json")
+AID = "00000002-0000-4000-8000-000000000000"
+OTHER = "00000006-0000-4000-8000-000000000000"
+CONN = {"kind": "Connection", "name": "example-site", "host": "www.example.com", "auth": "none",
         "calls": {"robots.read": {"method": "GET", "path": "/robots.txt", "money": False, "cap": {"n": 60, "per": "hour"}},
                   "other": {"method": "GET", "path": "/other"}}}
-AUTO = {"kind": "Automation", "run_as": OTHER, "steps": [{"action": "request", "connection": "trial-site", "call": "robots.read", "args": {}},
-                                        {"action": "request", "connection": "trial-site", "call": "other", "args": {}}]}
+AUTO = {"kind": "Automation", "run_as": OTHER, "steps": [{"action": "request", "connection": "example-site", "call": "robots.read", "args": {}},
+                                        {"action": "request", "connection": "example-site", "call": "other", "args": {}}]}
+
+
+@pytest.fixture(autouse=True)
+def pinned(monkeypatch):
+    monkeypatch.setattr(cx, "PINS", cx.load_pins(EXAMPLE))
 
 
 class Conns:
@@ -22,7 +30,7 @@ class Conns:
         return True
 
     def get(self, name):
-        return self.conn if name == "trial-site" else None
+        return self.conn if name == "example-site" else None
 
     def vouched_body(self, nid):
         return AUTO if nid == AID else None
@@ -34,7 +42,7 @@ class Door:
 
 
 def req(**k):
-    r = {"v": 1, "request_id": "r", "connection": "trial-site", "call": "robots.read", "args": {}, "as": None, "run_as": OTHER,
+    r = {"v": 1, "request_id": "r", "connection": "example-site", "call": "robots.read", "args": {}, "as": None, "run_as": OTHER,
          "cause": {"automation": AID, "rev": 1, "item": "i", "depth": 1}, "sent_at": "2026-12-17T00:00:00Z"}
     r.update(k)
     return r
@@ -51,15 +59,15 @@ def sent(monkeypatch):
     return got
 
 
-def test_the_pin_file_holds_the_trial_pin():
-    assert cx.public_pin("trial-site") == {"methods": ["GET"], "paths": ["/robots.txt"], "keep": "status", "callers": [AID]}
+def test_the_pin_file_holds_the_pin():
+    assert cx.public_pin("example-site") == {"methods": ["GET"], "paths": ["/robots.txt"], "keep": "status", "callers": [AID]}
     assert cx.fits(CONN) == "" and cx.pinned(CONN) == ""
 
 
 def test_status_only_and_no_key(sent):
     assert pc.run(Door(), req()) == {"status": 200}
     (r,) = sent
-    assert (r.method, str(r.url)) == ("GET", "https://vexa.ai/robots.txt")
+    assert (r.method, str(r.url)) == ("GET", "https://www.example.com/robots.txt")
     assert not {"authorization", "cookie"} & {h.lower() for h in r.headers}
 
 
@@ -95,9 +103,9 @@ def test_a_call_with_more_than_method_and_path_is_refused(sent):
 ])
 def test_bad_public_pins_stop_the_boot(public):
     with pytest.raises(ValueError):
-        cx._check_pin("x", {"host": "vexa.ai", "key_header": None, "public": public})
+        cx._check_pin("x", {"host": "www.example.com", "key_header": None, "public": public})
 
 
 def test_a_public_pin_takes_no_key_header():
     with pytest.raises(ValueError):
-        cx._check_pin("x", {"host": "vexa.ai", "key_header": "X-Key", "public": cx.public_pin("trial-site")})
+        cx._check_pin("x", {"host": "www.example.com", "key_header": "X-Key", "public": cx.public_pin("example-site")})

@@ -1,11 +1,7 @@
 {
- "_README": "where each Connection may send a Person's key: its one host and key header, pinned in the broker image. A Connection whose name is not here, or whose host or key_header differs, is not run. Only a reviewed broker roll changes this file; an edit of the Connection node in the brain cannot. A pin with `hand_out_to` is a held kind (routes_held.py): no host, no call; its secret is answered only to the callers it names, each under the owner's Grant. service: the Connection's own key, from a file of this deployment (service_key.py), used only for these calls, each by the sha256 of its whole declaration (so what it asks for and the fields it keeps are the reviewed ones), only for these automations run as run_as, each with the sha256 of its body and its mapping's; the answer is never kept; `key`: what that key must start with, where its service marks a limited key so. `key_from` (optional): the name of another service pin of this file whose key file this one reads instead of its own, only for the same upstream (the same host and key_header), not a pin that itself has a key_from, and with the same `key` where that pin has one; only this file sets it, not the Connection node in the brain, and a pin file that breaks this stops the boot. A change to a pinned call, automation or mapping is refused until a reviewed roll pins it again. relay (owner's relay doors): the only calls a stream, a bytes call or a relay request (answered, never kept) may make on that Connection, each with the path it must declare. declared in the brain: a service call's pin is the sha256 alone of its whole declaration as written on the Connection node in the brain, and `hook` the sha256 of the Connection's `hook` block (its keep: the fields a hook fact keeps); both are service_key.digest (JSON, sorted keys, separators , and :, ensure_ascii false). The declarations are written once, in the brain; this file has no copy of them. Hashes are refreshed from the packages by brain/installer/pkg/pins.py, which never adds a call or a caller; `installer` is the identity that installs the packages, from which it works out the ids (the broker does not read it). public (keyless): key_header null; `methods` GET or HEAD, `paths` the exact paths its calls may have, `keep` \"status\" (only the status code is answered), `callers` the automations (by id) that may call it, each run as itself; its calls are brain data on the Connection node (public_call.py). calls (person-key Connections): {call: sha256 of its whole declaration as written on the Connection node in the brain, service_key.digest}; a call on a person's key (request, relay, bytes, stream, sign-in, account) runs only when its name is here with that sha256, else `call_unpinned`, so a call an install adds or changes on the pinned host runs for no one until a reviewed broker roll pins it, whatever the Grant covers; a person pin with no `calls` runs no declared call. The pin is what decides: every pin but a service or public one needs its call listed here, whatever the Connection's `auth` says. provider (with calls): the Connection's credential.provider, the store whose account tokens its calls use; a Connection that names one runs only where its pin names the same, and one that names none only where its pin names none. body (with calls): the sha256 of the Connection's whole body (service_key.digest); a node whose body is exactly that runs though no operator vouches its revision, so a Connection no package can write (an OAuth credential) is updated by an agent edit to the reviewed body, never to anything else.",
+ "_README": "where each Connection may send a Person's key: its one host and key header. This list is the one the image ships, with no service of a deployment's own. A deployment with its own writes a whole list and names the file in VEXA_CONNECTIONS_PINS_FILE; that file is then read instead of this one. A Connection whose name is not here, or whose host or key_header differs, is not run. Only the deployment changes the list; an edit of the Connection node in the brain cannot. A pin with `hand_out_to` is a held kind (routes_held.py): no host, no call; its secret is answered only to the callers it names, each under the owner's Grant. service: the Connection's own key, from a file of this deployment (service_key.py), used only for these calls, each by the sha256 of its whole declaration (so what it asks for and the fields it keeps are the reviewed ones), only for these automations run as run_as, each with the sha256 of its body and its mapping's; the answer is never kept; `key`: what that key must start with, where its service marks a limited key so. `key_from` (optional): the name of another service pin of this file whose key file this one reads instead of its own, only for the same upstream (the same host and key_header), not a pin that itself has a key_from, and with the same `key` where that pin has one; only this file sets it, not the Connection node in the brain, and a pin file that breaks this stops the boot. A change to a pinned call, automation or mapping is refused until a reviewed roll pins it again. relay (owner's relay doors): the only calls a stream, a bytes call or a relay request (answered, never kept) may make on that Connection, each with the path it must declare. declared in the brain: a service call's pin is the sha256 alone of its whole declaration as written on the Connection node in the brain, and `hook` the sha256 of the Connection's `hook` block (its keep: the fields a hook fact keeps); both are service_key.digest (JSON, sorted keys, separators , and :, ensure_ascii false). The declarations are written once, in the brain; this file has no copy of them. Hashes are refreshed from the packages by brain/installer/pkg/pins.py, which never adds a call or a caller; `installer` is the identity that installs the packages, from which it works out the ids (the broker does not read it). public (keyless): key_header null; `methods` GET or HEAD, `paths` the exact paths its calls may have, `keep` \"status\" (only the status code is answered), `callers` the automations (by id) that may call it, each run as itself; its calls are brain data on the Connection node (public_call.py). calls (person-key Connections): {call: sha256 of its whole declaration as written on the Connection node in the brain, service_key.digest}; a call on a person's key (request, relay, bytes, stream, sign-in, account) runs only when its name is here with that sha256, else `call_unpinned`, so a call an install adds or changes on the pinned host runs for no one until a reviewed broker roll pins it, whatever the Grant covers; a person pin with no `calls` runs no declared call. The pin is what decides: every pin but a service or public one needs its call listed here, whatever the Connection's `auth` says. provider (with calls): the Connection's credential.provider, the store whose account tokens its calls use; a Connection that names one runs only where its pin names the same, and one that names none only where its pin names none. body (with calls): the sha256 of the Connection's whole body (service_key.digest); a node whose body is exactly that runs though no operator vouches its revision, so a Connection no package can write (an OAuth credential) is updated by an agent edit to the reviewed body, never to anything else.",
  "contract": "connection_pins.v1",
- "installer": "4f889674-9e85-4813-800b-e1ee54a3aa36",
  "connections": {
-  "trial-site": {"host": "vexa.ai", "key_header": null,
-                 "public": {"methods": ["GET"], "paths": ["/robots.txt"], "keep": "status",
-                            "callers": ["db4ba254-0838-8518-9f3f-1fc54f15c71f"]}},
   "vexa-meetings": {"host": "api.cloud.vexa.ai", "key_header": "X-API-Key",
                     "hook": "182fddde5d8369691f6cd3253a2157c95fc7010bfd14290d7d857df7dc81086f",
                     "relay": {"transcript.live": "/ws", "transcript.get": "/transcripts/{platform}/{native_meeting_id}",
@@ -52,78 +48,6 @@
                                 "calendar.list": "0f04b026d77018f723e1f724a0a849a6262dd9047271840b5be46cc09903f938",
                                 "calendar.primary": "6abae59f8c2fb682b63baeb692b87b5a765cc8d52df03c4c73bfe0f2066939f3"}},
   "gmail": {"host": "gmail.googleapis.com", "key_header": null},
-  "browser-profile": {"host": null, "key_header": null, "hand_out_to": ["browser-host"]},
-  "vexa-accounts": {"host": "vexa.ai", "key_header": "X-Brain-Key", "service": {
-   "calls": {
-    "users.list": "6c6bc788d0a5259f538bf8bb12adeff75494c55eb4e113382a7e7304858dd5b1",
-    "weeks.list": "f6ad1a40f99fb0bf338e6986087051a0f2e26a042b7d65be75c8c3a660a87358",
-    "bots.list": "1cfd4c35e7fe4bced28723a2bccf9c10c60e8bbadc279c92cf3ad3b706aa0abf"},
-   "run_as": "756fd1b5-e384-80b8-a0a9-7ce7ef7822de",
-   "callers": {
-    "034aa6bb-d081-809b-810b-05eabdac76f5": {"sha256": "2662f497d53cc62092a8d2713b9028d5d01874ef72a67bfb42cb8383acbbaab4",
-     "mapping": "79977957-2ec1-8e7b-a9b3-677ea1a69485", "mapping_sha256": "470210ce52a40b02d8b29a9c517490e8c8e541fc6b77d29acf8f2ccc0c4f2cf2"},
-    "d78c5da3-a274-8249-af73-6c3da942e16d": {"sha256": "455c63e5401819b763a4cb170ce2cae80340ab807a743b7d78f63e582e2278af",
-     "mapping": "b404eae6-7e22-8ef0-8691-dde2885f69b0", "mapping_sha256": "033237b4081941df2d932fe9afa1019458eeaf8f50971134242b70fb75540e9b"},
-    "a94cbdec-2270-888a-84ff-055a666fbc0a": {"sha256": "66c3c2a87760d62724ccd15f680ad026bacf0222fdc1f022b8ef0a931013e777",
-     "mapping": "b58b2298-3a6f-8f32-bb6f-8da0957a29fe", "mapping_sha256": "def4f5aee49a831d793e6cbb73fdb7a7a068a244001cfaab8abb3dc02e0f3fce"},
-    "c79184a2-2485-8a9f-8109-cf55e0f542cf": {"sha256": "df72bbee6e3ce68673423e1d0fae68724a76eae76d65533327d20c880653645d",
-     "mapping": "6dca525b-58d0-882d-845a-3c8125df36d8", "mapping_sha256": "5ac8bff4ea87865a3c5902c70cff6042bd6b24a37d4fefceb098b7af4582256b"}}}},
-  "posthog": {"host": "us.posthog.com", "key_header": null, "service": {
-   "calls": {
-    "pageviews.list": "52122a9ad3e47491e9dc4f44406abbb5f8f78913f2c6eed03f3de75b5f95ab9f"},
-   "run_as": "07c3be2f-b39e-88b8-a770-fabc8cea0210",
-   "callers": {
-    "02479499-e449-8353-a9be-ed3b164c2d2b": {"sha256": "9622f70d96e51277669705ddd97f452a7c66f6eb3614b4e91ac1545cada62eea",
-     "mapping": "d837853d-d475-8877-8400-f1f6a82f47fa", "mapping_sha256": "7e270b615b1f6c57f16617df456e5ee2f1fd7f3cdd1e54f0177bd014cab6058c"}}}},
-  "stripe-payments": {"host": "api.stripe.com", "key_header": null,
-                      "hook": "b0db00727924c9afda073df90f08434a1fa7a62aa7f0cf7ecd18afd875677c3d", "service": {
-   "calls": {
-    "payments.list": "201626388f3968ceb8b7be1d0f982c2c676cc1d7c4ba45fa994d3990b3389f76",
-    "customers.list": "32b83cc4c1288b28cd2e6a9e8c785def9b75d4bd4ef0c0360a89bb49148850aa",
-    "invoices.list": "d24faf4ba53da77d0baf14d9ae8cd7c7bc599c62dc40a35ceb79b130518efac7",
-    "subscriptions.list": "a659c90e8556c594e0f6aacb61675aeba86af081c5fd358f71bf56a7901e23a3",
-    "subscription_items.list": "880cc2748b2b71f184227a82829e2cbd6f34c1fcbea48ee0135a285b7db0426a"},
-   "key": "rk_live_",
-   "run_as": "756fd1b5-e384-80b8-a0a9-7ce7ef7822de",
-   "callers": {
-    "b1d7fad4-b473-811b-b7c3-0ea55469cdb2": {"sha256": "93cfd67d682a30692498ba745a9bd0f9d811628314707ef394649ee795bb9794",
-     "mapping": "9e503c92-9433-8760-a2af-61ad9617a7e0", "mapping_sha256": "edb02f1c2d3f694fc89d9f0eeb5905d29f3bacf99fc74368f051edd1e0fcfa07"},
-    "e37141ed-3670-83c7-bfa7-19588cf59844": {"sha256": "62bb70f597817242943b99c0a866a52d40171eac6a4251de1ac000859180d143",
-     "mapping": "eb4adbd4-b934-8d8c-87c2-6693913affa5", "mapping_sha256": "d0890525688130823134b2aba9161f0f434fe6939caf001a40f9b2c037135bb1"},
-    "a2409732-1b6d-8088-a06b-3baf0576bcbd": {"sha256": "6c8d49399713799893c31ea07d4242c93b656a341f986d3c9d1744be7f0c4999",
-     "mapping": "5f8a04ac-487c-8e40-b45d-7eb3cac99c92", "mapping_sha256": "6e32d7fafa3480ec407959234ee92aacf99d319bd49c7a71b2f371786e745da2",
-     "run_as": "be919aac-0f03-8c62-a47a-348aed9a7053"},
-    "033d2ead-dccf-8edf-9796-0720e44b137d": {"sha256": "0c060ef5c454feed6cb39e5dce80f5d9497f29a1db79cf4ac818eb9982e0ca3e",
-     "mapping": "5ebd85f6-e23a-81a1-8c91-2374585abc8d", "mapping_sha256": "27ef9ce0103f29d6749af677dc97ce7d8a5cc58ebedccb00c0795a54942c39fd",
-     "run_as": "be919aac-0f03-8c62-a47a-348aed9a7053"}}}},
-  "github-repository": {"host": "api.github.com", "key_header": null, "service": {
-   "calls": {
-    "repository.get": "9c8b77a6205993a460f57903bf712656356f854ae378c08bb434612560392e8e"},
-   "key": "github_pat_",
-   "run_as": "756fd1b5-e384-80b8-a0a9-7ce7ef7822de",
-   "callers": {
-    "4076ed23-e7be-807e-a2e1-ecefc0eb085f": {"sha256": "7017a7d2452291689f9dde8cd287766c2da45dc05f38069fc18acdaa69377556",
-     "mapping": "c17ad462-c88f-8724-92d4-2a821cd10fd3", "mapping_sha256": "834a245772a021f07377dd55ca1da5caa9b66ba3217bd3d433b3cb21e7acd398"}}}},
-  "github-traffic": {"host": "api.github.com", "key_header": null, "service": {
-   "calls": {
-    "visits.list": "4eeaabdf46bfa806744ac45579ea6648c2ff66a9967087e80fcaa3c2380e400e"},
-   "key": "github_pat_",
-   "key_from": "github-repository",
-   "run_as": "756fd1b5-e384-80b8-a0a9-7ce7ef7822de",
-   "callers": {
-    "fc2da401-e81a-8d7d-a153-c8867c98dd23": {"sha256": "c7121afd15447b89b5f01fec9924cde5f7151626d0537b465e3adc479cb82230",
-     "mapping": "12f17d3e-d108-8c74-b34b-d337fbb643b3", "mapping_sha256": "624993442717cc4234a2df04dcf14b1d5468647164280e0990262b24cbe5eb13"}}}},
-  "github-people": {"host": "api.github.com", "key_header": null, "service": {
-   "calls": {
-    "stars.page": "9f6db17ef707c55818e8a3120825045d9900ababadcaa9f64b32ce59620d7824",
-    "forks.page": "017424ea2c87f6d9d12492d6c693624162e07690f4616eefe532db28e90d0796"},
-   "key": "github_pat_",
-   "key_from": "github-repository",
-   "run_as": "08b21ce0-979a-8324-976e-49ba940f06fc",
-   "callers": {
-    "732b6477-c8b1-85be-9af2-bb9a68c5cd0c": {"sha256": "d2ca6c7ddf31eee98ba777fda0f20425532bb943a061d7a7d2b1cbc60d69f78d",
-     "mapping": "b7695b76-ab5d-8ba3-a7c1-630fc661f871", "mapping_sha256": "d5ddf7312bb397587fcbe1e4a9254b2a4379d4b032d819b7e72233f94f77fa9d"},
-    "56275907-a40f-8806-a6d6-bc22758dae41": {"sha256": "22a02339b46ba74ed764b8e6202b857be99b7af61f9358c17ddce8724eaeba49",
-     "mapping": "a527f760-2ff3-8ca7-a3b7-d7eda038ff03", "mapping_sha256": "24e99f0ecfdbdde4f9df0eb5fccb5b358bc7b7aeb3ca7ab6c10f287b539ce01e"}}}}
+  "browser-profile": {"host": null, "key_header": null, "hand_out_to": ["browser-host"]}
  }
 }

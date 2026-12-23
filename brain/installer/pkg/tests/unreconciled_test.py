@@ -1,4 +1,4 @@
-"""python3 pkg/tests/unreconciled_test.py · fields a record holds that its Type does not declare, and a package's rules"""
+"""python3 installer/pkg/tests/unreconciled_test.py · fields a record holds that its Type does not declare, and a package's rules"""
 import os, sys, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import where  # noqa: F401

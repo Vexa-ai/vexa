@@ -60,7 +60,7 @@ def link(x, what):
     elif not automations.is_int(x["kind"]) or not 100 <= x["kind"] <= 32767: raise automations.Bad("%s: only link kinds 100 and up (unlink: or see)" % what)
 
 
-# op end (C6), op unend (C10)
+# op end, op unend
 def end(x, what):
     automations._keys(x, ("action", "on", "reason"), ("action", "on", "reason"), what)
     automations._target(x["on"], what + " on")

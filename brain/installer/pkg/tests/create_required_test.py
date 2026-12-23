@@ -2,7 +2,7 @@
 shape.warn {what: [required:<field>]}, and one made without its Flow's stage sits in no stage tab (row 16 of the generic
 audit: Email's AddInbound filed every Inbound without its stage). The compiler refuses such a tool or automation.
 
-    python3 pkg/tests/create_required_test.py
+    python3 installer/pkg/tests/create_required_test.py
 """
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)

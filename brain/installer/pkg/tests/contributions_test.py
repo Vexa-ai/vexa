@@ -1,4 +1,4 @@
-"""python3 pkg/tests/contributions_test.py · the extension points Columns and PagePart (pkg/contributions.py): a package
+"""python3 installer/pkg/tests/contributions_test.py · the extension points Columns and PagePart (pkg/contributions.py): a package
 (Custom) adds joined columns to another package's (App's) list and sections to its record page, compiled to records of ONE Type the Shell declares (Contribution, a slot
 field), and the target never names the contributor (S3).
 

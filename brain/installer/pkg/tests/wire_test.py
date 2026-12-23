@@ -1,4 +1,4 @@
-"""python3 pkg/tests/wire_test.py · pkg.wire and the one install loop, against brains kept in memory.
+"""python3 installer/pkg/tests/wire_test.py · pkg.wire and the one install loop, against brains kept in memory.
 
 An HTTP fake checks the sign-in (register, PKCE authorize, token, refresh) and the /mcp endpoint (whoami, get_node pages, find
 cursors, batch all or none). A second fake, an MCP client over records in memory, runs the whole loop: plan, write, plan again.

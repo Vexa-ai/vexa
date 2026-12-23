@@ -1,6 +1,6 @@
 """A StepTemplate is a named list of steps with parameters: one package declares it, any package that uses it imports it the way it
 imports a Type and writes do.use(T, <param>=<value>), and the load puts T's steps there, filled in, before any reader sees them.
-Refused: an unknown parameter, a missing one, a template that uses itself. python3 pkg/tests/step_template_test.py"""
+Refused: an unknown parameter, a missing one, a template that uses itself. python3 installer/pkg/tests/step_template_test.py"""
 import json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.dirname(os.path.dirname(HERE)), HERE]
 from pkg import load as L

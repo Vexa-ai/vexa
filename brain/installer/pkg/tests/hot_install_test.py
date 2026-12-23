@@ -1,4 +1,4 @@
-"""python3 pkg/tests/hot_install_test.py · the one install path (pkg/hot.py), with no brain: the order (a used package
+"""python3 installer/pkg/tests/hot_install_test.py · the one install path (pkg/hot.py), with no brain: the order (a used package
 the brain has outside the declared range goes in first, in layer order), the lock (one holder per brain; free when its pid
 dies), the version (a changed folder at the installed version is refused with "bump <pkg> to X.Y.Z+1"; --bump writes it into
 package.py), the token race (threads renewing at once: one refresh, no shared tmp file), the core's "bound" (retried later,

@@ -1,4 +1,4 @@
-"""python3 pkg/tests/phone_view_test.py · a page's phone key as pkg/view.py takes it from ui.x(phone=...).
+"""python3 installer/pkg/tests/phone_view_test.py · a page's phone key as pkg/view.py takes it from ui.x(phone=...).
 
 out, fold and only compile beside c, p and kids; anything else is refused; fold only on a titled section (its title is what a
 phone presses open); out never on a node holding a press (a phone would have no way to do it)."""

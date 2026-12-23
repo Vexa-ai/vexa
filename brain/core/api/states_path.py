@@ -110,7 +110,7 @@ def schedule(keys, by, dag, dur, now, blocked):
         if ef.get(k) is not None: return ef[k]
         c = by[k]
         if not opn(c): ef[k] = None; return None
-        base = (blocked or {}).get(k, now)                       # R13: a blocked card starts at its last movement, never now
+        base = (blocked or {}).get(k, now)                       # a blocked card starts at its last movement, never now
         ef[k] = base; s = base
         for x in dag(k):
             v = P(x)

@@ -1,4 +1,4 @@
-"""python3 pkg/tests/made_here_test.py · an edit on a record the same tool made takes a known revision, never an input"""
+"""python3 installer/pkg/tests/made_here_test.py · an edit on a record the same tool made takes a known revision, never an input"""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from where import OPEN, PACKAGES                             # noqa: E402,F401

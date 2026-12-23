@@ -119,6 +119,13 @@
       "targets": ["compose", "helm"]
     },
     {
+      "key": "VEXA_CONNECTIONS_PINS_FILE",
+      "class": "defaulted",
+      "default": "(unset: the list the image ships)",
+      "description": "the deployment's own connection_pins.v1 file, mounted read-only and read once at the boot instead of the image's: which Connections run, each with its one host and key header, and the sha256 of each call it may make. A Connection that is not in it is not run. A file that is missing, or is not connection_pins.v1, refuses the boot",
+      "targets": ["compose", "helm"]
+    },
+    {
       "key": "VEXA_OAUTH_CLIENTS_FILE",
       "class": "defaulted",
       "default": "(unset: no Connection's OAuth is used, and every consent and refresh of a person's grant is refused)",

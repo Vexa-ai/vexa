@@ -177,7 +177,7 @@ MID_L1 = u(0x65); add(MID_L1, dict(LAST, next=dict(LAST["next"], limit=10))); au
 offs, err = slot(AL1, N1, 1, last_piece)
 check("last form, no resume: every piece in one step, to the end", offs == [-1, 1, 3, 5] and err is None, (offs, str(err)))
 
-# C1: a full piece of one value (its last value is the cursor it was asked with) is refused, never looped
+# a full piece of one value (its last value is the cursor it was asked with) is refused, never looped
 def stuck_piece(st, ctx, aid, me, on, mapping, mid, rid, args, person, grant, cause, item, held=None):
     SENT.append(("stuck", args.get("after"), rid)); return {"rows": [{"id": "s%d" % len(SENT), "seq": 5}, {"id": "t%d" % len(SENT), "seq": 5}], "next": "u"}
 MID_S, AS = u(0x66), u(0xA8); add(MID_S, dict(LAST, next=dict(LAST["next"], limit=10))); automation(AS, {"every": 60}, MID_S)

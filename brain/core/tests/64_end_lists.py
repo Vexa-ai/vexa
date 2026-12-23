@@ -4,7 +4,7 @@ holder reads its own two halves, matched by lid) and tests 7-9 (access fix pass 
 node, a member of a holder group, and the fact page). A fresh database with every slice up to C6 installed. A caller acts as core_app
 with core.caller set, as brain-api does; the stand's superuser only sets up and counts. The doors (find, search, walk, the ordered
 walk, get_node, get_nodes, count, whoami) and the worker's in_scope and for_each are called in-process from core/api, over a pool
-of core_app connections, as server.main() makes it. The operator and the worker are made as lc.world() makes them (W3).
+of core_app connections, as server.main() makes it. The operator and the worker are made as lc.world() makes them.
 Stand-in: core/tests has no Limits record (W0 gives lc.world() one), so S.limit answers the numbers the slices name, and the
 worker's LIMS and CEILS are the seeded Limits record's, as W0b's worker_identity_test.py L16 sets them. fresh_db brings no "all"
 (BOOTSTRAP_FIXTURE=1), so the setup makes it, as 15_public.py does."""
@@ -21,7 +21,7 @@ DB = "core_end_lists"
 su, app = fresh_db(DB); w = World(DB, su, app); C = Checks()
 w.mk(ALL, "INSERT INTO node (id, body) VALUES (%s, %s)", (ALL, "all"))                  # "all", as 15_public.py makes it
 OP = w.person(9601, "operator"); su.execute("INSERT INTO core_operator_id (id) VALUES (%s) ON CONFLICT DO NOTHING", (OP,))
-WK = w.run(OP, "SELECT core_key_id('core:worker')::text")[0][0]                      # W3: the worker's identity at the operator's seed key
+WK = w.run(OP, "SELECT core_key_id('core:worker')::text")[0][0]                      # the worker's identity at the operator's seed key
 w.run(WK, "SELECT core_node_self(%s)", (J({"kind": "Identity", "name": "Worker"}),)); w.run_owner(OP, "SELECT core_worker_repair()")
 P, Q, R, X, Y, Z = (w.person(9602 + i, "person %d" % i) for i in range(6))
 

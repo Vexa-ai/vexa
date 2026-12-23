@@ -90,7 +90,7 @@ C.add("4 an older version is refused (forward only, unchanged)", code(OP, S1).st
 # hosts are package declarations: web.host:<hostname> = {paths: {path: node id}}
 C.add("5 own_hosts starts empty (code, no row); the operator names the brain's own hosts", w.one("SELECT fallback FROM core_settings() WHERE key = 'own_hosts'") == []
       and w.one("SELECT count(*) FROM core_setting WHERE key = 'own_hosts'") == 0
-      and w.act(OP, "SELECT core_setting_set('own_hosts', %s)", (J(["brain.vexa.ai", "panel.vexa.ai"]),)) == "seen")
+      and w.act(OP, "SELECT core_setting_set('own_hosts', %s)", (J(["brain.example.com", "panel.example.com"]),)) == "seen")
 SH, (PH,) = setup(OP, "Site", 1, PAGE, lambda ids: decl("web.host:docs.example.com", {"paths": {"/": ids[0], "/a": ids[0]}}))
 C.add("5 a setup declares a host with the ids it holds", land(OP, SH) == "done"
       and declared()["web.host:docs.example.com"] == (SH, "Site", {"paths": {"/": PH, "/a": PH}}), declared().get("web.host:docs.example.com"))
@@ -98,7 +98,7 @@ SH2, _ = setup(OP, "Site2", 1, PAGE, lambda ids: decl("web.host:docs.example.com
 C.add("5 a second setup declaring the same host is refused (one setup a key)", code(OP, SH2).startswith("23514") and "one setup a key" in code(OP, SH2), code(OP, SH2))
 SH3, _ = setup(OP, "Site3", 1, PAGE, decl("web.host:other.example.com", {"paths": {"/": P1}}))
 C.add("5 a host naming an id its setup does not hold is refused", code(OP, SH3).startswith("23514") and "does not hold" in code(OP, SH3), code(OP, SH3))
-for hn in ("brain.vexa.ai", "x.brain.vexa.ai", "panel.vexa.ai"):
+for hn in ("brain.example.com", "x.brain.example.com", "panel.example.com"):
     SH4, _ = setup(OP, "Own", 1, PAGE, lambda ids: decl("web.host:" + hn, {"paths": {"/": ids[0]}}))
     C.add("5 the brain's own serving host (%s, core setting own_hosts) is refused" % hn, code(OP, SH4).startswith("23514") and "own serving host" in code(OP, SH4), code(OP, SH4))
 for hk, hv in (("web.host:Docs.example.com", {"paths": {}}), ("web.host:localhost", {"paths": {}}), ("web.host:" + "a" * 250 + ".com", {"paths": {}}),
@@ -229,7 +229,7 @@ C.add("13 no setup holds the operator's group", code(OP, S13).startswith("23514"
 S13b, _ = setup(OP, "HoldOp", 1, holds=[BM])
 C.add("13 ...nor a member of it", code(OP, S13b).startswith("23514"), code(OP, S13b))
 C.add("13 own_hosts: the operator sets the brain's own hosts (a list of host names), nothing else",
-      w.act(OP, "SELECT core_setting_set('own_hosts', %s)", (J(["brain.vexa.ai", "panel.vexa.ai", "api.example.org"]),)) == "seen"
+      w.act(OP, "SELECT core_setting_set('own_hosts', %s)", (J(["brain.example.com", "panel.example.com", "api.example.org"]),)) == "seen"
       and w.act(OP, "SELECT core_setting_set('own_hosts', '\"x\"')").startswith("refused")
       and w.act(A, "SELECT core_setting_set('own_hosts', '[]')").startswith("refused"))
 C.add("13 no other key, no other shape", w.act(OP, "SELECT core_setting_set('version_badge', '3')").startswith("refused")

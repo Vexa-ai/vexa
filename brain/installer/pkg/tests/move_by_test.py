@@ -5,7 +5,7 @@ records already past it stay valid. A `by` that names no Tool of the package is 
 What it does not do: the core's Kind/2 stage check ({"moves": {"to": {S: [from..]}}}) knows no writer, so anyone who may change
 the record can still write that stage directly. That needs a core change.
 
-    python3 pkg/tests/move_by_test.py
+    python3 installer/pkg/tests/move_by_test.py
 """
 import json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)

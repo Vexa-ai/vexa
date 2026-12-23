@@ -224,7 +224,7 @@ world(group=False); NODES[GID] = grant_node(ended={"at": _NOW.isoformat()})
 got = W.door_grant(PERSON, "vexa-meetings", ME, BRK, "lines")
 check("bug 1: the door's own request under an ended Grant is refused too (door_grant)", got[0] is None and W.reason_word(got[1] or "", "refused") == "grant ended", got)
 
-# Unend (C10) takes the end away: get_node no longer answers `ended`, and the same Grant signs again
+# Unend takes the end away: get_node no longer answers `ended`, and the same Grant signs again
 r = req(grant=grant_node())
 check("unend: the Grant brought back (no `ended`) signs again, one request sent", r == "done" and len(SENT) == 1, (r, SENT))
 # Hostile: the caller ends (or revokes, or takes run_as's rights back) while a request is in flight. The worker reads the Grant and

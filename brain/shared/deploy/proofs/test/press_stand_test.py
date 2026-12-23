@@ -1,5 +1,5 @@
 """shared/deploy/proofs/test/press_stand_test.py · the server presses (core/api/connections.py "server presses", GET/POST /press/<name>) against
-the REAL database, on two brain-api replicas (review 1126 #2). core/api/press_test.py drives every refusal against a stand-in data
+the REAL database, on two brain-api replicas. core/api/press_test.py drives every refusal against a stand-in data
 layer; here the two things that stand-in only imitates are the database's own answers:
   * whose target a press reaches: connections.TARGETS (the link table and core_may_see as the presser) and server.holds (change on
     the declared group, or membership, read from the real closure);

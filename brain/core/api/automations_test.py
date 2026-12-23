@@ -351,7 +351,7 @@ for c, want, what in ((dict(CAUSE, depth=50), True, "depth 50: no top"), (dict(C
     n += 1
     if (A.check("automation.schema.json#/$defs/cause", c) is None) != want: bad += 1; print("  RED cause %s: %s" % (what, A.check("automation.schema.json#/$defs/cause", c)))
 # R23 (12 Dec 2026): a for_each {kind: Person, grant: C} schedule files in the slot's own Person's collection only under that same C. The
-# schema cannot say two fields are equal, so this refusal is the checker's alone (README, R23), beside goldens accept-95 and refuse-95..97
+# schema cannot say two fields are equal, so this refusal is the checker's alone (README), beside goldens accept-95 and refuse-95..97
 own = json.load(open(glob.glob(ROOT + "/automation.v1/golden/accept-95-*.json")[0]))["value"]
 for g, want in (("svc-x", True), ("svc-y", False)):
     b = json.loads(json.dumps(own)); b["steps"][0]["in"]["grant"] = g; n += 1

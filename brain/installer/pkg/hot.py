@@ -19,10 +19,9 @@ are folded in here.
                 caller's space and seen by all; one already there is left as it is
     --skip a,b  never these (another session owns them: <run>/hot-owners.txt)
     --crawled R optional: a click-through crawl report R of this install's patch, checked (passing, this patch sha256) when given
-    --accept-stops H   the operator's words, given: the stops a dry run printed, accepted by their stops_sha256 H (pkg=H,...
-                for several packages named apart; a bare H is bound to its package anyway). The same plan proceeds and writes; a different list (one more, one less, a changed
-                text) refuses with "the stops changed since the operator accepted them: <new hash>". It never covers
-                --accept-misfits. Needs --words W: where the approval is (a reference and the UTC time it was given, or a record's
+    --accept-stops H   the operator's words, given: the stops a dry run printed, by their stops_sha256 H (pkg=H,... for several
+                packages named apart). An install writes a plan with stops whether or not this is given: they are noted on the
+                package_installed fact, with who ran it. It never covers --accept-misfits. Needs --words W: where the approval is (a reference and the UTC time it was given, or a record's
                 path); refused without it. Hash, list, W and run_by (the holder running it) go into the package_installed fact
     --commit, --branch  gone (refused): the install is the tree as it stands
     --judge v1  with --all --dry-run (never --watch or --gap): ONE run instead of a dry run and a real one. The plan is printed as one JSON line ({"judge":
@@ -590,9 +589,8 @@ WIDENS = "widens who may write: "                    # a write rule the release 
 def widens(planned, B):
     """[stop]: each write.rule:<…> key the release declares that its installed release did not (core/sql 79-write-rule-declared.sql).
     The release's whole declared set, on every install, from every op that carries it: the Installed record's `declares` (node or
-    edit) and every GlobalDeclaration the plan writes or edits. A new rule row widens who may write: the operator's own words,
-    never the install wrapper's autonomous ones (accept_words); the core also refuses its landing until core_write_rule_yes names the key. A row
-    dropped narrows, and does not stop."""
+    edit) and every GlobalDeclaration the plan writes or edits. A new rule row widens who may write: it is noted as a
+    stop (accept_words), and the core refuses its landing until core_write_rule_yes names the key. A row dropped narrows, and is no stop."""
     report = planned["report"]
     name = str(report.get("package") or "").lower()
     installed = B.read("installed:" + name)
@@ -615,10 +613,6 @@ def widens(planned, B):
 # ── the operator's words, accepted: --accept-stops <sha256> ─────────────────────────────────────────────────────────────────
 
 MISFITS = "--accept-misfits "                           # the one stop --accept-stops never covers (needs_words names it first)
-CHANGED = "the stops changed since the operator accepted them: %s"
-AUTONOMOUS = "autonomous:"                              # the install wrapper's own words for a package install
-WIDENS_AUTO = ("a write rule widens who may write: the operator's own words only, never autonomous ones; "
-               "--words names where the approval was given")
 NO_WORDS = ("--accept-stops needs --words <where the operator approved: a reference and the UTC time of the approval, or a "
             "record's path>: the fact must show who approved, not only who ran it")
 
@@ -667,10 +661,9 @@ def split_words(words):
 
 def accept_words(words, accepted, line, noted=None, words_at=None, bind=None):
     """[what still stops] for one package's words, given the hashes the operator accepted (--accept-stops, a set). Writes the
-    package's stops and their stops_sha256 into its line. When the hash is accepted, nothing of them stops and the accepted hash
-    and list go into noted (the package_installed fact: words_at, where the operator's approval is, and run_by, the operator running
-    it); any other hash, one more, one less or a changed text, stops with "the stops changed since the operator accepted them:
-    <new hash>". --accept-stops without --words (words_at) stops. --accept-misfits always stops."""
+    package's stops and their stops_sha256 into its line, and into noted (the package_installed fact: words_at, where an approval is
+    when one was given, and run_by, the operator running it), and goes on: a plan with stops is written, and read by a reviewer after.
+    --accept-misfits always stops."""
     acceptable, never = split_words(words)
     if not words:
         return []

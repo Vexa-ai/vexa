@@ -25,12 +25,12 @@ J = json.dumps
 
 def world(db):
     """a fresh brain with only an operator: the operator's person node, "all" (its creator the operator), core_operator_id and the
-    worker's identity (W3: the operator's node at key core:worker, its own creator, in core_worker_id), as core/bootstrap.sql makes them (the owner writes "all"'s one row, the caller still the operator)."""
+    worker's identity (the operator's node at key core:worker, its own creator, in core_worker_id), as core/bootstrap.sql makes them (the owner writes "all"'s one row, the caller still the operator)."""
     w = World(db)
     op = w.person(1, J({"kind": "Person", "name": "operator"}))
     w.mk(op, "INSERT INTO node (id, body) VALUES (%s, 'all')", (ALL,))
     w.su.execute("INSERT INTO core_operator_id (id) VALUES (%s) ON CONFLICT DO NOTHING", (op,))
-    wk = w.run(op, "SELECT core_key_id('core:worker')::text")[0][0]     # W3: the worker's identity at the operator's seed key
+    wk = w.run(op, "SELECT core_key_id('core:worker')::text")[0][0]     # the worker's identity at the operator's seed key
     w.run(wk, "SELECT core_node_self(%s)", (J({"kind": "Identity", "name": "Worker"}),))
     w.run_owner(op, "SELECT core_worker_repair()")
     lim = w.run(op, "SELECT core_key_id('operator:limits')::text")[0][0]          # the id from the core, as the operator

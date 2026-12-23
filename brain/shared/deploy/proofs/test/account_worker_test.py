@@ -187,7 +187,7 @@ REC = lambda user: space_key_id(BG, "account_by_vexa_user:" + user)
 MEET = lambda mid: key_id(IM, mid)
 U1, U2, U3 = ("%d%d%d" % (i, int(N, 16) % 10**8, i) for i in (1, 2, 3))
 
-# ---- R1, R2: the connect fact makes one VexaUser record, by Base's identity, filed in the Person's accounts, about the Person ----
+# ---- R1, the connect fact makes one VexaUser record, by Base's identity, filed in the Person's accounts, about the Person ----
 P = person_with_account("ana")
 nb = len(runs(A_BASE)); connect(P, U1)
 r, d = next_run(A_BASE, nb)
@@ -202,7 +202,7 @@ P2x, P2xt = new_person("bob, a second customer")
 C.add("R2 the Person reads it (200); a second customer does not (404); the operator holds only see on the account group (I9): 404",
       node(REC(U1), P["tk"]) is not None and node(REC(U1), P2xt) is None and node(P["accounts"]) is None and node(P["meetings"]) is None)
 
-# ---- R3: a meeting event files a Meeting in the Person's meetings Collection, the Person read through the record (by) ----
+# ---- a meeting event files a Meeting in the Person's meetings Collection, the Person read through the record (by) ----
 nm = len(runs(A_MEET)); meeting(U1, "m1" + N)
 r, d = next_run(A_MEET, nm)
 mt = node(MEET("m1" + N), P["tk"])
@@ -239,7 +239,7 @@ def xfail(name, card, ok, detail=""):
     if ok: C.add("%s [expected fail, card %s]: UNEXPECTED PASS, remove the marker" % (name, card), False)
     else: C.add("%s [expected fail, card %s]" % (name, card), True)
 
-# ---- R4 (I7, I11): the operator writes a VexaUser record first at another user's key: no hop follows it, a meeting is refused ---
+# ---- R4: the operator writes a VexaUser record first at another user's key: no hop follows it, a meeting is refused ---
 st4, r4 = batch([{"op": "node", "space": BG, "key": "account_by_vexa_user:" + U2, "body": {"kind": "VexaUser", "vexa_user": U2, "person": P["id"]}}])
 C.add("R4 the operator, who keeps change on Base's Group, can write a record at a user's key first (accepted, today's fact)", st4 == 200, (st4, r4))
 meet_refused(U2, "m2" + N, ("hop writer", "to follow"), "R4 a meeting for that user through the operator's record (by = Base's identity; not filed, so run_as may not even read it)")
@@ -350,7 +350,7 @@ connect(P, U3, by=T)
 time.sleep(6)
 C.add("R11 I5 the connect fact written by the operator: 0 items, no record", len(runs(A_BASE)) == nb and node(REC(U3)) is None and node(REC(U3), P["tk"]) is None)
 
-# ---- R12 (I12, I8): no trusted write edits a record; the Person's edit, then the Grant ended: each next event refused ------------
+# ---- R12: no trusted write edits a record; the Person's edit, then the Grant ended: each next event refused ------------
 rec = node(REC(U1), P["tk"])
 C.add("R12 I12 edits of the VexaUser record by Base's identities: 0 (rev 1, one node.create record fact, no node.edit)",
       rec and rec["rev"] == 1 and not [f for f in rec.get("facts", []) if f["source"] == "core" and isinstance(f["body"], dict) and f["body"].get("op") == "node.edit"], rec and rec["rev"])
@@ -366,7 +366,7 @@ nm = len(runs(A_MEET)); meeting(u4, "m13" + N); r, d = next_run(A_MEET, nm)
 C.add("R12 I8 its Grant revoked: the next meeting is refused (f), nothing filed",
       r and r["state"] == "refused" and r.get("reason") == "account refused" and d and "f: the grant was revoked" in d and node(MEET("m13" + N), P3["tk"]) is None, (r, d))
 
-# ---- R13: a record another Automation's identity wrote is not followed by by; nor one run_as wrote (rule 19) ---------------------
+# ---- a record another Automation's identity wrote is not followed by by; nor one run_as wrote (rule 19) ---------------------
 link(IM, BG, "member")      # the Meetings identity joins Base's Group and writes a record at a user's key as itself (run_as)
 stx, rx = batch([{"op": "node", "space": BG, "key": "account_by_vexa_user:" + U3, "body": {"kind": "VexaUser", "vexa_user": U3, "person": P["id"]}}], token(IM))
 C.add("R13 set-up: run_as (the Meetings identity, now in Base's Group) writes a record at a user's key", stx == 200 and node(REC(U3), P["tk"]) is None, (stx, rx))

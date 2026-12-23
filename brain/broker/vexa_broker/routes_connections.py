@@ -110,7 +110,7 @@ def build(b: Broker) -> APIRouter:
         who = b.identity(request, {"agent", "human"})
         if not b.offers(body.provider):
             # only a running node's grants: the brain's Gmail access is the per-Grant consent of brain_gmail.py
-            # (exact scope), never a readonly+compose provider; custom services were deleted (R21)
+            # (exact scope), never a readonly+compose provider; custom services were deleted
             b.audit(who, "", "setup.request", "refused")
             raise HTTPException(409, "This provider is not offered here")
         with b.lock:
@@ -135,7 +135,7 @@ def build(b: Broker) -> APIRouter:
         row = b.connection(who, cid)
         grant = body.grant if body is not None else ""
         if grant:
-            # the extra Google permissions (drafts, calendar changes) served only deleted routes (R21)
+            # the extra Google permissions (drafts, calendar changes) served only deleted routes
             raise HTTPException(409, "This permission is not offered here")
         try:
             _, o, client = b.oauth(row["provider"])

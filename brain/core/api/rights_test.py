@@ -65,7 +65,7 @@ C.add("OP the operator writing it again makes it operator content again", call("
 C.add("S2 an agent token may not write a meter limit, though its subject is the operator", call("POST", "/v1/fact", {"node": on, "source": "x", "body": {"meter": "m", "limit": 5}}, tok=wt)[0] == 403)
 C.add("S2 an agent token may not land anything on «all»", call("POST", "/v1/link", {"src": "00000000-0000-0000-0000-000000000001", "dst": on, "kind": 110}, tok=wt)[0] == 403)
 C.add("S3 no caller writes a sign record through POST /v1/fact, not even on its own node", call("POST", "/v1/fact", {"node": ana, "source": "sign", "body": {"op": "signed-act", "hash": "h"}}, tok=ta)[0] == 403)
-# ---- R2: what a declared tool may do, and who is offered it
+# ---- what a declared tool may do, and who is offered it
 def names(tok):
     msg = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
     req = urllib.request.Request(API + "/mcp", data=json.dumps(msg).encode(), method="POST",

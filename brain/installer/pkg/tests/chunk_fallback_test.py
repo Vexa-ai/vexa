@@ -1,4 +1,4 @@
-"""python3 pkg/tests/chunk_fallback_test.py · a get_nodes chunk the core fails does not fail the plan (pkg/wire.py nodes_split).
+"""python3 installer/pkg/tests/chunk_fallback_test.py · a get_nodes chunk the core fails does not fail the plan (pkg/wire.py nodes_split).
 
 On stage a get_nodes chunk holding one record with very many facts ran past the core's 30 s statement timeout
 and answered HTTP 500, which failed the whole install (the core's own fix is
