@@ -13,7 +13,7 @@
 # the sealed invocation.v1 / transcript.v1 / lifecycle.v1 / acts.v1 schemas are loaded BY PATH at
 # import (discord_bot/contracts.py walks up from the module to find `meetings/contracts/...`), so
 # those frozen contract files must be vendored into the image alongside src/.
-FROM python:3.12-slim@sha256:05cda9777409a9c3ffddd94a4c476b79f0769a0b4857f0c7ed9226b6800b0d6f AS build
+FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS build
 RUN pip install --no-cache-dir uv==0.13.4
 ENV UV_LINK_MODE=copy \
     UV_PROJECT_ENVIRONMENT=/opt/venv
@@ -22,7 +22,7 @@ COPY meetings/discord-bot/pyproject.toml meetings/discord-bot/uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-install-project --no-default-groups
 
-FROM python:3.12-slim@sha256:05cda9777409a9c3ffddd94a4c476b79f0769a0b4857f0c7ed9226b6800b0d6f
+FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
 
 # libopus decodes incoming Discord voice (dave_voice/opus_decode.py, via py-cord). The same RUN upgrades
 # the base's Debian packages to their current security fixes.
