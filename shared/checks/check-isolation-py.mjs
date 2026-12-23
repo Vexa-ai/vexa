@@ -15,8 +15,9 @@
  * GREEN-ON-EMPTY: no Python packages → green (mirrors the other gates).
  *
  * The v0.12 Python packages and their src/ module names. A package is a pyproject.toml over a src/,
+ * or over its module folder vexa_<name>,
  * and a package may hold MORE THAN ONE top-level module — every one of them is a sibling name:
- *   runtime_kernel · gateway · gateway_conformance · meeting_api ·
+ *   vexa_runtime · vexa_transcription · vexa_shared · gateway · gateway_conformance · meeting_api ·
  *   admin_api · identity_core · agent_api ·
  *   core/flows, one package over seven: flows · flows_defs · flows_integrations · flows_schema ·
  *     flows_steps · flows_timeline · flows_worker
@@ -25,7 +26,8 @@
  * Why a curated allowed-edges table instead of reading pyproject `dependencies`: the only legit
  * cross-package edges (gateway_conformance → gateway, gateway_conformance → meeting_api) are wired
  * via pytest `pythonpath`, NOT declared as pip dependencies — so the table is the authority.
- * runtime_kernel must import NOTHING from the others (kernel depends on nothing above).
+ * vexa_runtime must import NOTHING from the others but the shared library, which any package may import
+ * and which imports none of them.
  */
 import { readdirSync, readFileSync, existsSync, statSync } from "node:fs";
 import { join, relative, dirname, sep } from "node:path";
@@ -64,6 +66,9 @@ const ALLOWED_EDGES = {
   },
 };
 
+// The library every service may use (meetings/shared/library).
+const SHARED = "vexa_shared";
+
 // ── discover packages: pyproject dir → { module, srcDir, deps } ───────────────────────────────
 function walkDirs(dir, acc = []) {
   let names;
@@ -93,12 +98,19 @@ function walkDirs(dir, acc = []) {
  *  module that actually took it.
  */
 function modulesOf(pkgDir) {
-  const src = join(pkgDir, "src");
-  if (!existsSync(src)) return [];
+  const flat = !existsSync(join(pkgDir, "src"));
+  const src = codeDir(pkgDir);
   return readdirSync(src, { withFileTypes: true })
     .filter((e) => e.isDirectory() && existsSync(join(src, e.name, "__init__.py")))
+    .filter((e) => !flat || e.name.startsWith("vexa_"))
     .map((e) => e.name)
     .sort();
+}
+
+/** Where a package's modules lie: in its src/, or without one beside its pyproject.toml. */
+function codeDir(pkgDir) {
+  const src = join(pkgDir, "src");
+  return existsSync(src) ? src : pkgDir;
 }
 
 // declared pip dependencies (best-effort parse of [project].dependencies) — used to let a future
@@ -117,10 +129,10 @@ function discover() {
     const base = join(ROOT, r);
     if (!existsSync(base)) continue;
     for (const d of [base, ...walkDirs(base)]) {
-      if (!existsSync(join(d, "pyproject.toml")) || !existsSync(join(d, "src"))) continue;
+      if (!existsSync(join(d, "pyproject.toml"))) continue;
       const modules = modulesOf(d);
       if (!modules.length) continue;
-      pkgs.push({ dir: d, modules, srcDir: join(d, "src"), testsDir: join(d, "tests"), deps: declaredDeps(d) });
+      pkgs.push({ dir: d, modules, srcDir: codeDir(d), flat: codeDir(d) === d, testsDir: join(d, "tests"), deps: declaredDeps(d) });
     }
   }
   return pkgs;
@@ -163,20 +175,23 @@ let scanned = 0;
 
 // isolation/graph scan src/ (prod imports); test-isolation scans tests/ (P9 — gate the test lane too,
 // so a test can't reach around a contract into a sibling's internals where prod imports can't).
-const scanDir = (pkg) => (mode === "test-isolation" ? pkg.testsDir : pkg.srcDir);
+const scanDirs = (pkg) => {
+  if (mode === "test-isolation") return [pkg.testsDir];
+  return pkg.flat ? pkg.modules.map((m) => join(pkg.srcDir, m)) : [pkg.srcDir];
+};
 for (const pkg of pkgs) {
-  const dir = scanDir(pkg);
-  if (!existsSync(dir)) continue;
-  for (const file of pyFiles(dir)) {
+  const base = mode === "test-isolation" ? pkg.testsDir : pkg.srcDir;
+  for (const file of scanDirs(pkg).filter((d) => existsSync(d)).flatMap((d) => [...pyFiles(d)])) {
     scanned++;
     // WHICH module took the edge: the first path segment under the scanned dir, so a multi-module
     // package reports the importer that actually exists rather than the package's first module.
     // (For a tests/ scan that segment is a test file or dir, not a module — fall back to the
     // package's own modules, which is what the whole package's tests are attributed to.)
-    const seg = relative(dir, file).split(sep)[0];
+    const seg = relative(base, file).split(sep)[0];
     const fromMod = pkg.modules.includes(seg) ? seg : pkg.modules[0];
     for (const top of imports(file)) {
       if (pkg.modules.includes(top)) continue;   // own package (intra-package, any of its modules)
+      if (top === SHARED) continue;              // the shared library
       if (!SIBLINGS.has(top)) continue;          // stdlib / third-party — not a sibling package
       // a sibling import. Allowed if a declared pip dep OR a listed allowed-edge.
       edges.add(`${fromMod}→${top}`);
@@ -233,8 +248,8 @@ if (mode === "graph") {
   }
   for (const n of Object.keys(adj)) if (!color[n]) { if (dfs(n)) break; if (cycle) break; }
   if (cycle) bad.push(`cycle: ${cycle}`);
-  // 3) runtime_kernel must depend on NOTHING above (no outgoing edges at all).
-  if (adj["runtime_kernel"]?.length) bad.push(`runtime_kernel must import nothing above — found: ${adj["runtime_kernel"].join(", ")}`);
+  // 3) vexa_runtime must depend on NOTHING above (no outgoing edges at all).
+  if (adj["vexa_runtime"]?.length) bad.push(`vexa_runtime must import nothing above — found: ${adj["vexa_runtime"].join(", ")}`);
 
   if (bad.length) { console.error("❌ PY-GRAPH VIOLATION:\n  " + bad.join("\n  ")); process.exit(1); }
   const list = [...edges].sort().join(", ") || "(none — all packages self-contained)";

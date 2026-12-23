@@ -266,7 +266,7 @@ function gateIsolationPy() {
 }
 
 // gate:graph-py (P3, Python twin) — the Python allowed-edges DAG (the .dependency-cruiser.cjs intent
-// for Python). Encodes: acyclic; runtime_kernel imports nothing above; every real src→src
+// for Python). Encodes: acyclic; vexa_runtime imports nothing above; every real src→src
 // cross-package edge is an allow-listed entry; gateway_conformance → {gateway, meeting_api} only
 // (P2 folded the collector into meeting_api). A cycle or an unlisted edge → RED. Shares the one scan
 // with isolation-py (DRY). Green-on-empty.
@@ -1299,9 +1299,9 @@ const CONFIG_ADOPTED = [
   },
   {
     service: "runtime",
-    decl: "meetings/runtime/src/runtime_kernel/config.v1.json",
-    preflight: "meetings/runtime/src/runtime_kernel/config_preflight.py",
-    scan: ["meetings/runtime/src"],
+    decl: "meetings/runtime/vexa_runtime/service/config.v1.json",
+    preflight: null,   // the shared one, vexa_shared.settings_check
+    scan: ["meetings/runtime/vexa_runtime"],
     compose: "runtime", helm: ["deployment-runtime.yaml"], lite: "runtime",
   },
   {

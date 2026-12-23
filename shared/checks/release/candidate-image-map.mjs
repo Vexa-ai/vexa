@@ -82,7 +82,9 @@ const RUNTIME_INPUTS_BY_SERVICE = {
     "meetings/identity",
   ],
   "runtime": [
+    ".dockerignore",
     "meetings/runtime",
+    "meetings/shared/library",
   ],
   "agent-worker": [
     ".dockerignore",
@@ -197,7 +199,7 @@ const BUILD_BY_SERVICE = {
     dockerfile: "meetings/identity/Dockerfile",
   },
   "runtime": {
-    context: "meetings/runtime",
+    context: ".",
     dockerfile: "meetings/runtime/Dockerfile",
   },
   "agent-worker": {

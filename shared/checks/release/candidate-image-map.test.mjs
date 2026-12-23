@@ -287,6 +287,7 @@ test("a root .dockerignore-only change invalidates every affected candidate", (t
   const doc = validMap();
   doc.build_source = buildSource;
   assert.deepEqual(candidateInputDrift(doc, head, repo), [
+    "vexaai/v012-runtime: .dockerignore",
     "vexaai/v012-agent-worker: .dockerignore",
     "vexaai/v012-agent-api: .dockerignore",
     "vexaai/v012-meeting-api: .dockerignore",
@@ -398,7 +399,7 @@ test("a release with no prior candidate map retains the full current (eleven-ima
 test("refuses any runtime-input drift", () => {
   assert.doesNotThrow(() => assertNoRuntimeInputDrift([]));
   assert.throws(
-    () => assertNoRuntimeInputDrift(["meetings/runtime/src/runtime_kernel/api.py"]),
+    () => assertNoRuntimeInputDrift(["meetings/runtime/vexa_runtime/app.py"]),
     /new candidate|runtime image inputs differ/,
   );
 });

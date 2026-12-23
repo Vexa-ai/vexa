@@ -236,7 +236,7 @@ const BAKED_VALKEY = {
   comment: "Source-built (BUILD_TLS=no) into vexaai/vexa-lite; valkey-server + valkey-cli at /usr/local/bin, notice at /usr/local/share/valkey/LICENSE. compose/helm pin valkey/valkey:8-alpine (user-pulled, in shared/docs/licenses/image-licenses.json). #653.",
 };
 
-// The seccomp profile meeting bots run under (meetings/runtime/src/runtime_kernel/seccomp-userns.json): Docker
+// The seccomp profile meeting bots run under (meetings/runtime/vexa_runtime/backends/process/seccomp-userns.json): Docker
 // Engine 29.6.2's default profile from moby/profiles, with one rule added (user namespaces, for the
 // bots' Chromium sandbox). A modified Apache-2.0 file VENDORED into the runtime and Lite images, so no
 // dependency scan sees it; its licence travels beside it (seccomp-userns.LICENSE.txt).
@@ -247,7 +247,7 @@ const VENDORED_SECCOMP = {
   downloadLocation: "https://github.com/moby/profiles/blob/main/seccomp/default.json",
   purl: "pkg:github/moby/profiles",
   supplier: "Organization: The Moby Project",
-  comment: "Modified (one rule added) and vendored as meetings/runtime/src/runtime_kernel/seccomp-userns.json into vexaai/vexa-runtime (/app/src/runtime_kernel/) and vexaai/vexa-lite (/app/runtime/src/runtime_kernel/), licence beside it; the Helm chart installs it on nodes for bot Pods. Notice: repo NOTICE + THIRD_PARTY_LICENSES.md.",
+  comment: "Modified (one rule added) and vendored as meetings/runtime/vexa_runtime/backends/process/seccomp-userns.json into vexaai/vexa-runtime (/app/vexa_runtime/backends/process/) and vexaai/vexa-lite (/app/runtime/vexa_runtime/backends/process/), licence beside it; the Helm chart installs it on nodes for bot Pods. Notice: repo NOTICE + THIRD_PARTY_LICENSES.md.",
 };
 
 // ── assemble the SPDX 2.3 document ──────────────────────────────────────────────

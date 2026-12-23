@@ -84,7 +84,7 @@ export const REFERENCE_SCOPES = [
   "meetings/bot/Dockerfile.mock",
   "meetings/bot/entrypoint.sh",
   "meetings/meeting-api/src/",
-  "meetings/runtime/src/",
+  "meetings/runtime/vexa_runtime/",
   "meetings/shared/deploy/compose/",
   "meetings/shared/deploy/helm/",
   "meetings/shared/deploy/lite/",
