@@ -49,12 +49,14 @@ const sessionArgs = getBrowserSessionArgs();
 for (const bad of [...FORBIDDEN, '--no-sandbox', '--disable-setuid-sandbox']) {
   check(!sessionArgs.includes(bad), `session args must NOT contain ${bad}`);
 }
-// session mode must expose CDP so an agent can attach over the gateway proxy
+// session mode must open the debug port so a program on the same machine can attach
 for (const cdp of CDP_DEBUG_ARGS) {
   check(sessionArgs.includes(cdp), `session args must carry CDP debug arg ${cdp}`);
 }
 check(CDP_DEBUG_ARGS.includes('--remote-debugging-port=9222'),
   'CDP_DEBUG_ARGS must bind the debugging port 9222');
+check(sessionArgs.filter((a) => a.startsWith('--remote-debugging-address=')).join() === '--remote-debugging-address=127.0.0.1',
+  'the debugging port must listen on 127.0.0.1 only');
 
 // ── 2. validateLoggedIn decision matrix (stub Page) ──────────────────────────
 type Cookie = { name: string; value: string };

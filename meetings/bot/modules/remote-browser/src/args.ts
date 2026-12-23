@@ -11,7 +11,7 @@
  *  machine only: whoever attaches holds everything the browser is signed in to. */
 export const CDP_DEBUG_ARGS = [
   '--remote-debugging-port=9222',
-  '--remote-debugging-address=0.0.0.0',
+  '--remote-debugging-address=127.0.0.1',
   '--remote-allow-origins=*',
 ];
 
