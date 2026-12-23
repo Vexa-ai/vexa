@@ -10,6 +10,8 @@ domain).
 - `parse_ics(text, now, horizon_days=14)` → `{"events": [PlannedEvent], "cancelled_uids": […]}`
   (pure). **One event per UID — the next upcoming occurrence only** (a recurring meeting reuses one
   link; two active rows on one native id would violate `uq_meeting_active_user_platform_native`).
+  A series is expanded in the event's own timezone, so it keeps its wall-clock time across a clock
+  change.
   Every event carries a JSON-safe snapshot of all VEVENT properties, parameters, nested components,
   top-level VCALENDAR properties, and the series master for an override. The joinable link is the first
   one found in `X-GOOGLE-CONFERENCE`, `LOCATION`, then `DESCRIPTION`. A Telemost link in `LOCATION`,
@@ -28,7 +30,26 @@ domain).
   `auto_join` is DERIVED from the connected calendars' policy **unless** the user pinned it on that
   row (`data.auto_join_user_set`, written by `PATCH /meetings/{id}`), and rows imported before plural
   calendars — bare `data.calendar_uid`, no sources — are claimed only by the `legacy=True` connection,
-  which is also the one that may retire them.
+  which is also the one that may retire them. A finished occurrence (the bot was there, or the user
+  stopped it or had switched it off) is not planned again, and takes over no other plan, whether of its
+  own series or on its link: the series' plan for a later date stays where it is, and one left at the
+  finished occurrence or before it is retired, unless the user switched its bot off or made it for that
+  occurrence.
+- `local_time_changeover()` → `(begins, ends)` or `None`: for a deployment that planned series by
+  stepping them in UTC and moves to the event's own timezone (env `VEXA_CALENDAR_LOCAL_TIME_FROM` and
+  `VEXA_CALENDAR_LOCAL_TIME_UNTIL`, parsed at boot). `parse_ics` takes it as `changeover`. All of it is in
+  [`changeover.py`](./changeover.py): the earlier of a meeting's two times decides which of them it is
+  planned at, never the clock, and a meeting that ended, or whose bot was switched off, at the other
+  reading's time stays so.
+  The operator's side:
+  - a setting reaches every replica before the time it names, with a sync interval and the auto-join
+    lead to spare (ten minutes at the defaults), and no replica that plans otherwise is left by then;
+  - to go back, set the end to such a time. It may be before the beginning: every meeting is then
+    stepped in UTC;
+  - a time that has passed is not changed. The one exception moves over again after an end: once the
+    end is two days past, no meeting is between its two times, and a new beginning with no end can be set;
+  - once every meeting planned before the beginning is over (the horizon, 14 days), the beginning can
+    go. A deployment that set an end keeps both until it has moved over again.
 - `fetch_ics(url, client=None)` — **SSRF-pinned** (`webhooks/ssrf.build_pinned_transport`), 2 MB cap,
   no redirects; pass a `build_ics_client()` to share one connection pool across a sweep.
   `build_ics_client` builds the transport with the operator's calendar-feed allowance
