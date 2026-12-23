@@ -1,4 +1,5 @@
-"""provider.py · the one sign-in provider, as data (an OpenID Connect issuer, declared outside the core: deploy/signin/<id>.json).
+"""provider.py · the sign-in providers, as data (OpenID Connect issuers): the declared one (outside the core: deploy/signin/<id>.json;
+load), and the ones the operator adds in its settings (added).
 
 The core keeps the generic primitive (signin.py: state, PKCE S256, nonce, the code exchange at the pinned token door, the claim
 checks, admission, sessions); which issuer it talks to, under which environment names, is read from one declaration:
@@ -9,9 +10,20 @@ checks, admission, sessions); which issuer it talks to, under which environment 
 
 load(path) -> P, frozen. Refused (ValueError, said plainly): a file that is not one JSON object with exactly these fields; an auth or token
 URL that is not https (no userinfo, no fragment, a host); no issuers; a bad id; more than one provider (a directory with more than
-one declaration, or a list): open_id is not scoped by its issuer, so two providers could map two people to one id.
+one declaration, or a list): the declared provider's ids are not scoped by issuer, so two could map two people to one id.
 The token door is trusted as the source of the id token (OIDC Core 3.1.3.7: straight from it over TLS, no proxy, no redirect);
-jwks_uri is declared, not used."""
+jwks_uri is declared, not used.
+
+added(text, declared, readable) -> {id: Added}: the providers the operator adds beside the declared one, a JSON list in the settings
+(BRAIN_SIGNIN_PROVIDERS; unset or empty: none). Each entry has its own client and exactly one issuer, which no other provider here
+shares: a person who signs in through it is a person of that issuer and its subject (signin.open_id), never of an address. An entry:
+
+  {"id": "<a-z0-9->", "name": "<shown to people>", "issuer": "https://...", "auth_url": "https://...", "token_url": "https://...",
+   "client_id": "...", "secret_file": "/path/of/the/client/secret",
+   "scope": "openid email profile", "domains": ["example.com"], "domain_claim": "<claim>"}      (the last line: may be left out)
+
+domains: only a verified address in one of them is admitted, and it is admitted whatever the open sign-in mode; left out, the open
+sign-in mode alone decides. domain_claim: the id token must also name that domain in this claim."""
 import json, os, re, typing, urllib.parse
 
 FIELDS = ("id", "name", "type", "auth_url", "token_url", "jwks_uri", "issuers", "scope", "env", "domain_claim", "domain_hint", "picture_host")
@@ -21,6 +33,11 @@ DOMAIN = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)+\Z")
 WORD = re.compile(r"[a-z_]{1,32}\Z")
 VARS = ("CLIENT_ID", "SECRET_FILE", "ALLOW", "HD", "OPERATOR", "TOKEN_URL", "TEST", "STEPUP")   # the only names a declaration's env prefix opens
 DEFAULT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "deploy", "signin")
+
+
+ENTRY = ("id", "name", "issuer", "auth_url", "token_url", "client_id", "secret_file")   # what an added provider's entry must say
+ENTRY_MAY = {"scope": "openid email profile", "domains": [], "domain_claim": ""}        # and what it may
+RESERVED = ("own",)   # /api/auth/callback/own is another door
 
 
 class P(typing.NamedTuple):
@@ -92,3 +109,56 @@ def load(path=None):
     p = check(d)
     if os.path.basename(files[0]) != p.id + ".json" and os.path.isdir(path): raise ValueError("%s declares id %s: its file is %s.json" % (files[0], p.id, p.id))
     return p
+
+
+class Added(typing.NamedTuple):
+    """a provider the operator added: its declaration, its client, and its domain rule"""
+    p: P
+    client_id: str
+    secret_file: str
+    domains: tuple
+
+
+def bare(iss):
+    """an issuer as it is compared with another: no scheme, no closing slash, lower-case"""
+    return iss.split("://")[-1].rstrip("/").lower()
+
+
+def _entry(d, readable):
+    """one entry of the operator's list -> Added, or ValueError"""
+    if not isinstance(d, dict): raise ValueError("a provider is one JSON object")
+    if not set(ENTRY) <= set(d) <= set(ENTRY) | set(ENTRY_MAY):
+        raise ValueError("a provider has the fields %s and may have %s" % (", ".join(ENTRY), ", ".join(ENTRY_MAY)))
+    d = dict(ENTRY_MAY, **d)
+    _check_names(dict(d, type="oauth"))
+    if any(c in d["name"] for c in "<>&\"'"): raise ValueError("name holds no < > & or quote")
+    for k in ("issuer", "auth_url", "token_url"):
+        if "?" in https(d[k], k) or len(d[k]) > 512: raise ValueError("%s has no query and at most 512 characters" % k)
+    if not isinstance(d["client_id"], str) or not re.fullmatch(r"[!-~]{1,512}", d["client_id"]): raise ValueError("client_id is 1-512 plain characters")
+    if not isinstance(d["secret_file"], str) or not d["secret_file"] or not readable(d["secret_file"]): raise ValueError("secret_file must name a readable file")
+    if not isinstance(d["domains"], list) or any(not isinstance(x, str) or not DOMAIN.fullmatch(x) for x in d["domains"]):
+        raise ValueError("domains is a list of domains, lower-case (no wildcard, no address)")
+    if d["domain_claim"] != "" and (not isinstance(d["domain_claim"], str) or not WORD.fullmatch(d["domain_claim"])): raise ValueError("domain_claim is a claim name")
+    if d["domain_claim"] and not d["domains"]: raise ValueError("domain_claim needs domains")
+    p = P(id=d["id"], name=d["name"], type="oauth", auth_url=d["auth_url"], token_url=d["token_url"], jwks_uri="", issuers=(d["issuer"],),
+          scope=d["scope"], env="", domain_claim=d["domain_claim"], domain_hint="", picture_host="")
+    return Added(p, d["client_id"], d["secret_file"], tuple(d["domains"]))
+
+
+def added(text, declared, readable=lambda f: os.access(f, os.R_OK)):
+    """the operator's list (JSON text) beside the provider `declared` -> {id: Added}; ValueError, said plainly, for anything unsafe:
+    an id or an issuer used twice (the declared provider's included) would let two providers answer for one person"""
+    if not (text or "").strip(): return {}
+    try: ds = json.loads(text)
+    except ValueError: raise ValueError("it is not JSON") from None
+    if not isinstance(ds, list): raise ValueError("it is a JSON list of providers")
+    out: dict = {}
+    ids, issuers = {declared.id, *RESERVED}, {bare(x) for x in declared.issuers}
+    for n, d in enumerate(ds, 1):
+        try: a = _entry(d, readable)
+        except ValueError as e: raise ValueError("provider %d: %s" % (n, e)) from None
+        iss = bare(a.p.issuers[0])
+        if a.p.id in ids: raise ValueError("provider %d: the id %s is taken" % (n, a.p.id))
+        if iss in issuers: raise ValueError("provider %d: its issuer is another provider's" % n)
+        ids.add(a.p.id); issuers.add(iss); out[a.p.id] = a
+    return out

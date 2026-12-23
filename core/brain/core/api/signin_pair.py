@@ -27,6 +27,6 @@ def pair_session(cfg, t, a, add):
     if d.get("g") != cfg["gen"] or x <= time.time() or not t["x"] - signin.PAIR_SECONDS <= int(a.get("at") or 0) <= t["x"]: return None
     sid = secrets.token_urlsafe(16)
     sess = (dict({f: add[f] for f in ("e", "hd", "m", "k")}, p=d.get("p"), g=cfg["gen"], x=x, s=sid, **({"u": add["u"]} if add["m"] == "c" else {}))
-            if add else dict({k: d[k] for k in ("p", "e", "hd", "m", "u", "k") if k in d}, g=cfg["gen"], x=x, s=sid, pp=1, os=a.get("os")))
+            if add else dict({k: d[k] for k in ("p", "e", "hd", "m", "u", "k", "i") if k in d}, g=cfg["gen"], x=x, s=sid, pp=1, os=a.get("os")))
     if signin.session_value(cfg, signin.seal(cfg["k_session"], sess)) != d.get("p"): return None   # admission narrowed, or signed out
     return sess, x

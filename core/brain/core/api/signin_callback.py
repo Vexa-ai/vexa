@@ -4,7 +4,7 @@ import signin
 
 
 def state_bad(cfg, st, state, code, q):
-    return (not st or st.get("g") != cfg["gen"] or not isinstance(st.get("s"), str) or not state or not code or signin.first(q, "error")
+    return (not st or st.get("g") != cfg["gen"] or st.get("i") != cfg.get("tag") or not isinstance(st.get("s"), str) or not state or not code or signin.first(q, "error")
             or not hmac.compare_digest(st["s"], state) or not isinstance(st.get("t"), int) or time.time() - st["t"] > signin.STATE_SECONDS)
 
 
@@ -25,8 +25,9 @@ def id_claims(cfg, code, verifier, nonce):
     try: c = json.loads(base64.urlsafe_b64decode(tok["id_token"].split(".")[1] + "==="))   # straight from the token door (3.1.3.7)
     except Exception: c = None
     if not isinstance(c, dict) or not isinstance(c.get("nonce"), str) or not hmac.compare_digest(c["nonce"], nonce) \
-            or c.get("aud") != cfg["client_id"] or c.get("iss") not in signin.ISS or not isinstance(c.get("exp"), int) or isinstance(c.get("exp"), bool) \
-            or c["exp"] < time.time() - 60 or not isinstance(c.get("sub"), str) or not c["sub"]:
+            or c.get("aud") != cfg["client_id"] or c.get("iss") not in signin.doors(cfg).issuers or not isinstance(c.get("exp"), int) or isinstance(c.get("exp"), bool) \
+            or c["exp"] < time.time() - 60 or not isinstance(c.get("sub"), str) or not c["sub"] \
+            or (cfg.get("tag") and len(c["sub"]) > 255):
         return None
     return c
 
@@ -35,8 +36,9 @@ def admit_person(cfg, c, addr, mode, attach):
     """-> (person, credential key, the person it was bound to) or None"""
     op = signin.S.seedkeys.OPERATOR
     k = signin.credential_key(c["iss"], c["sub"])
-    bound = None if attach else signin.credential_of(k, mode)                    # C17: a sign-in added to a person signs in as that person
-    person = bound or (signin.person_of(cfg, addr, c["sub"], op) if mode == "a" else signin.open_id(op, c["sub"]))
+    iss = signin.issuer_of(cfg)                                                 # an added provider's person is its issuer's alone: no record sends it to another
+    bound = None if attach or iss else signin.credential_of(k, mode)             # C17: a sign-in added to a person signs in as that person
+    person = bound or (signin.person_of(cfg, addr, c["sub"], op) if mode == "a" else signin.open_id(op, c["sub"], iss))
     if not person or person == op: return None                                  # step 72: nobody signs in as the install root
     person = signin.after_erase(person)                                          # an erased account signs up again as a new, empty one
     if not person: return None
@@ -48,7 +50,8 @@ def admit_written(cfg, c, person, addr, hd, mode, k, bound, landing=None):
     if mode == "c":
         r = signin.open_nodes(cfg, person, addr, hd)
         if r[0]:
-            signin.profile(person, c, bound); signin.verified_email(person, c)  # after admission and the person's own nodes; never refuses
+            signin.profile(person, c, bound)                                    # after admission and the person's own nodes; never refuses
+            if not signin.issuer_of(cfg): signin.verified_email(person, c)      # the declared provider's word alone: others act on this address
             if new: signin.landing_kept(person, landing)                        # the name its first sign-in started from
         return r + (c["sub"], k if bound else None)
     if not signin.own_nodes(person):                                             # its Person node and its own Group, made by itself, once

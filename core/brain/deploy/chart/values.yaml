@@ -41,14 +41,19 @@ priority:
 googleSignin:
   enabled: false
   clientId: ""                                          # BRAIN_GOOGLE_CLIENT_ID (not secret)
-  allow: ""                                             # BRAIN_GOOGLE_ALLOW: exact addresses, comma-separated
-  hd: ""                                                # BRAIN_GOOGLE_HD: Workspace domains
+  allow: ""                                             # BRAIN_GOOGLE_ALLOW: exact addresses, comma-separated; required unless open is "1" or "invited"
+  hd: ""                                                # BRAIN_GOOGLE_HD: Workspace domains; required unless open is "1" or "invited"
   operator: ""                                          # BRAIN_GOOGLE_OPERATOR: the one address that signs in as the operator
   clientSecret: {name: "", key: client_secret}          # Secret holding the Google client secret (BRAIN_GOOGLE_SECRET_FILE)
   sessionKey: {name: "", key: state.key}                # Secret holding >= 32 random bytes (BRAIN_SESSION_KEY_FILE), one for every pod
   sessionSeconds: 43200
   epoch: ""                                            # BRAIN_SESSION_EPOCH: set per release (a new value ends every session); required when enabled
   open: ""                                             # BRAIN_OPEN_SIGNIN: "" (unset: off, the core's default 0), "0", "invited" (only the operator's invite list) or "1" (every Google-verified address outside hd); needs enabled
+  # More OpenID Connect providers beside it, each with its own client (BRAIN_SIGNIN_PROVIDERS; deploy/signin/README.md). [] (default): none.
+  # - {id: acme, name: Acme ID, issuer: https://id.example.com, authUrl: https://id.example.com/authorize, tokenUrl: https://id.example.com/token,
+  #    clientId: brain, clientSecret: {name: acme-signin, key: client_secret}, domains: [example.com]}
+  # may also hold domainClaim and scope. Redirect URI at the provider: <api.panelOrigin>/api/auth/callback/<id>. domains left out: open must be "1" or "invited".
+  providers: []
 # brain-broker (chart 0.2.8): Vexa's credential broker, the brain's own; brain-api stands in for the signed-in person (core/api/
 # connections.py). Off by default; on, it needs googleSignin and adds Deployment, Service, PVC and
 # NetworkPolicy <fullname>-broker, brain-api's BRAIN_BROKER env and two key files, and one brain-api egress rule (the broker on 8100).

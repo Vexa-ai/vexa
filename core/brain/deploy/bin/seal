@@ -78,9 +78,9 @@ def tables():
     sys.path.insert(0, P("core", "api"))
     os.environ.setdefault("BRAIN_OPERATOR", "00000000-0000-0000-0000-000000000000")
     import server, mcp, doors, testsigner, obs, signin, mcpauth, connections, confirm, own_keys
-    import signin_config, signin_session, signin_callback, signin_redeem, signin_pair, connections_doors, connections_hooks, connections_press, connections_setup   # the modules split out of signin and connections hold pinned helpers
+    import signin_config, signin_session, signin_callback, signin_redeem, signin_pair, connections_doors, connections_hooks, connections_press, connections_setup, provider   # the modules split out of signin and connections hold pinned helpers
     return server, {"server": server, "mcp": mcp, "doors": doors, "testsigner": testsigner, "obs": obs, "signin": signin, "mcpauth": mcpauth, "connections": connections, "confirm": confirm, "own_keys": own_keys,
-            "signin_config": signin_config, "signin_session": signin_session, "signin_callback": signin_callback, "signin_redeem": signin_redeem, "signin_pair": signin_pair, "connections_doors": connections_doors, "connections_hooks": connections_hooks, "connections_press": connections_press, "connections_setup": connections_setup}
+            "signin_config": signin_config, "signin_session": signin_session, "signin_callback": signin_callback, "signin_redeem": signin_redeem, "signin_pair": signin_pair, "connections_doors": connections_doors, "connections_hooks": connections_hooks, "connections_press": connections_press, "connections_setup": connections_setup, "provider": provider}
 
 
 def pin(server, mods, name):

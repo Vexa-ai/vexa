@@ -1,5 +1,6 @@
 """signin_config.py · the pieces signin.configure() reads from the environment, one refusal each. Every signin global is read as signin.NAME at call time, because the offline checks reassign them."""
 import json, hashlib, os, re, secrets, urllib.parse
+import provider
 import signin
 
 
@@ -15,14 +16,16 @@ def cfg_origin(E, name):
 
 
 def cfg_lists(E, V):
-    """-> (secret file, domains, allow-list)"""
+    """-> (secret file, domains, allow-list). Both lists may be empty only where the operator says sign-in is open (BRAIN_OPEN_SIGNIN
+    1 or invited): then nobody signs in through the allow-list, and no domain is this site's own"""
+    opened = (E("BRAIN_OPEN_SIGNIN") or "0").strip() in ("1", "invited")
     sf = E(V("SECRET_FILE")) or ""
     if not sf or not os.access(sf, os.R_OK): raise SystemExit("refused: %s must name a readable file (the client secret)" % V("SECRET_FILE"))
     hd = [x.strip().lower() for x in (E(V("HD")) or "").split(",") if x.strip()]
-    if not hd or any(not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", x) for x in hd):
+    if not (hd or opened) or any(not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", x) for x in hd):
         raise SystemExit("refused: %s holds one or more domains (no wildcard, no address)" % V("HD"))
     allow = [x.strip().lower() for x in (E(V("ALLOW")) or "").split(",") if x.strip()]
-    if not allow: raise SystemExit("refused: %s is empty (no one could sign in)" % V("ALLOW"))
+    if not (allow or opened): raise SystemExit("refused: %s is empty (no one could sign in)" % V("ALLOW"))
     for a in allow:
         if a.count("@") != 1 or "*" in a or a.split("@")[1] not in hd:
             raise SystemExit("refused: every %s entry is one exact address in a domain of %s" % (V("ALLOW"), V("HD")))
@@ -70,6 +73,21 @@ def cfg_door(E, V, name, loop):
                              % (V("TOKEN_URL"), name, signin.TOKEN_URL, V("TEST"), signin.ORIGIN_ENV))
     if E(V("TEST")) == "1" and not loop: raise SystemExit("refused: %s only with a loopback %s" % (V("TEST"), signin.ORIGIN_ENV))
     return token_url
+
+
+def cfg_added(E, base):
+    """-> {id: settings} of the providers the operator adds (BRAIN_SIGNIN_PROVIDERS, provider.added; unset: none). Each one's settings
+    are `base` with its own provider, client and domain rule, no allow-list, and `tag`, which names it and its issuer in every
+    seal: signin.through finds the settings by it, so a provider taken off the list, or given another issuer, admits nobody it did before"""
+    try: ps = provider.added(E("BRAIN_SIGNIN_PROVIDERS"), signin.PROVIDER)
+    except ValueError as e: raise SystemExit("refused: BRAIN_SIGNIN_PROVIDERS: %s" % e) from None
+    out = {}
+    for i, a in ps.items():
+        if not a.domains and not base["open"]:
+            raise SystemExit("refused: BRAIN_SIGNIN_PROVIDERS: %s admits nobody: give it domains, or open sign-in (BRAIN_OPEN_SIGNIN)" % i)
+        out[i] = dict(base, provider=a.p, tag="%s %s" % (i, a.p.issuers[0]), client_id=a.client_id, secret_file=a.secret_file, token_url=a.p.token_url,
+                      allow=[], op=None, domains=a.domains, open=True, invited_only=base["invited_only"] and not a.domains)
+    return out
 
 
 def cfg_keys(E):
