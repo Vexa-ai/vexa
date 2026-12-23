@@ -13,7 +13,7 @@ The groups, by file name:
 | `test_bot_*`, `test_capture_signal*`, `test_guest_prelobby_failure_policy.py` | what a bot launch is told: limits, flags, failure policy |
 | `test_person_*`, `test_user_*`, `test_model_*`, `test_default_model_field.py`, `test_calendar_*`, `test_transcription_*`, `test_notification_policy.py`, `test_presence_setting.py`, `test_public_profile.py` | settings of a person and of the deployment |
 | `test_workspace_*`, `test_writable_workspaces.py`, `test_delegation_workspaces.py`, `test_orgs_*` | workspace and organisation membership |
-| `test_schema_sync_*`, `test_migrate_oneshot.py`, `test_boot_db_retry.py`, `test_db_pool.py`, `test_concurrent_index_pg.py`, `test_config_contract.py`, `test_health.py`, `test_trace_obs.py` | boot, schema convergence, configuration, health and tracing |
+| `test_schema_sync_*`, `test_migrate_oneshot.py`, `test_upgrade_from_0_10_pg.py`, `test_boot_db_retry.py`, `test_db_pool.py`, `test_concurrent_index_pg.py`, `test_config_contract.py`, `test_health.py`, `test_trace_obs.py` | boot, schema convergence, configuration, health and tracing |
 
 `conftest.py` starts the ephemeral Postgres and Valkey containers and skips the tests that need them
 when Docker is absent.

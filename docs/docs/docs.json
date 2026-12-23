@@ -158,6 +158,7 @@
           "transcript-signals",
           "upgrade-from-minio",
           "upgrade-from-0-12",
+          "upgrade-from-0-10",
           "upgrade-image-names",
           "changes-0-13-4-auth",
           "authenticated-bots",
