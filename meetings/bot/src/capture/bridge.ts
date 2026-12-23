@@ -39,19 +39,22 @@ import {
   type Page,
   type BrowserContext,
 } from '@vexa/remote-browser';
-import { getJoinBrowserArgs, describeZoomSignInCookies, micButtonSelectors, askFrame, framesOf, resolveConferenceFrame } from '@vexa/join';
+import { getJoinBrowserArgs, getDisplayFillBrowserArgs, telemostCallFrame, describeZoomSignInCookies, micButtonSelectors, talkTileSelector, talkTileNameSelector, askFrame, framesOf, resolveConferenceFrame } from '@vexa/join';
 import type { RecordingMasterFormat } from '@vexa/recording';
 import { isMixedLanePlatform, isPerTrackLanePlatform, type Invocation } from '../config/config.js';
 import type { BotPipeline } from '../transcription/bot-pipeline.js';
 import { recordingTimesliceMs, type BotRecordingSink, type ChunkInfo } from '../recording/chunk-sink.js';
+import type { ParticipantObserver } from '../orchestrator/retained-context.js';
+import { wantsVideoCapture } from '../recording/video-recording.js';
 import type { TelemetrySink } from '../orchestrator/ports.js';
-import type { RemoteAudioActivityTap } from '../orchestrator/aloneness/monitor.js';
+import type { RemoteAudioActivityTap, RosterScan } from '../orchestrator/aloneness/monitor.js';
 import { createTtsPlayback } from '../recording/tts-playback.js';
 import { createSpeakQueue, micStateFromControl, type MicPort, type MicState, type SpeakController } from '../recording/speak-controller.js';
 import { writeBackSession, shouldWriteBack, type SignInEvidence } from '../session/writeback.js';
 import { restoreSession } from '../session/restore.js';
 import { BROWSER_UTILS_PATH, type CaptureScript } from './capture-loader.js';
-import { guardMeetingNavigation, meetingNavigationPolicy, pinMeetingHostArgs, type NavigationGuard } from '../join/navigation.js';
+import { meetingNavigationPolicy, pinMeetingHostArgs } from '../join/navigation.js';
+import { guardMeetingNavigation, type NavigationGuard } from '../join/navigation-guard.js';
 
 /** Float32 PCM → base64 of its little-endian bytes — the EXACT codec wire payload, so a stored
  *  captured-signal.v1 frame round-trips through @vexa/capture-codec (encode→decode→same PCM). */
@@ -109,6 +112,8 @@ export function makeSpeakerHintSink(
    *  attribution offline. Teed with the post-guard `t`, so the stored hint carries the clock the
    *  pipeline actually saw. */
   telemetry?: TelemetrySink,
+  /** Hears every hint after the pipeline has it, with the same post-guard time. */
+  retain?: (name: string, tMs: number, isEnd: boolean) => void,
 ): { sink: (name: string, tMs?: number, isEnd?: boolean) => void; crossed: () => number } {
   let crossed = 0;
   return {
@@ -126,6 +131,7 @@ export function makeSpeakerHintSink(
         catch { /* telemetry must not break capture */ }
       }
       pipeline.recordHint(name, t, isEnd);
+      try { retain?.(name, t, isEnd === true); } catch { /* never breaks capture */ }
     },
   };
 }
@@ -321,7 +327,7 @@ export interface TeamsCaptionRecord {
 }
 
 /** A telemetry sink that can ALSO store caption records. Structural and OPTIONAL: the recorder in
- *  telemetry.ts does not implement `captureCaption` yet (that file is another session's surface
+ *  telemetry/recorder.ts does not implement `captureCaption` yet (that file is another session's surface
  *  today), so captions currently land on the bot's log only, and the tape write lights up the
  *  moment the recorder grows the method — with no change here. Duck-typed through a named type
  *  rather than an inline cast, so the shape the recorder must implement is written down. */
@@ -393,6 +399,30 @@ export function makeTeamsCaptionSink(
 const TEAMS_ENABLE_CAPTIONS = process.env.VEXA_TEAMS_ENABLE_CAPTIONS === '1';
 /** How many times to try the menu path before giving up (each attempt is ~3 s of UI waits). */
 const TEAMS_ENABLE_CAPTIONS_ATTEMPTS = Math.max(1, Number(process.env.VEXA_TEAMS_ENABLE_CAPTIONS_ATTEMPTS || 3));
+
+/** Usable range of the window below. The floor is the sensor's poll cadence (`CSRC_POLL_MS`, not
+ *  imported: this file must not pull the page-side bundle into the Node build). */
+const CSRC_MIN_INACTIVE_MS = 100;
+const CSRC_MAX_INACTIVE_MS = 10_000;
+/**
+ * How long the Teams transport sensor holds a source active after its last observed contribution.
+ *
+ * The sensor's own default, 400 ms, spans a packet gap. A speech pause is longer: the median measured
+ * on Teams sessions is 550 ms (#1383), so at 400 ms one turn splits into several activations (1.67
+ * per turn against 1.13 at 800 ms). 1600 ms starts to merge different turns.
+ */
+const CSRC_DEFAULT_INACTIVE_MS = 800;
+export function resolveCsrcInactiveMs(raw: string | undefined, warn: (m: string) => void = () => { /* silent */ }): number {
+  // Blank means "no override": compose, helm and lite pass an unset setting on as an empty string.
+  if (raw === undefined || raw.trim() === '') return CSRC_DEFAULT_INACTIVE_MS;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < CSRC_MIN_INACTIVE_MS || n > CSRC_MAX_INACTIVE_MS) {
+    warn(`[bot] VEXA_CSRC_INACTIVE_MS=${JSON.stringify(raw)} is not a usable window (finite, ${CSRC_MIN_INACTIVE_MS}..${CSRC_MAX_INACTIVE_MS}ms) — using ${CSRC_DEFAULT_INACTIVE_MS}ms`);
+    return CSRC_DEFAULT_INACTIVE_MS;
+  }
+  return n;
+}
+const CSRC_RESOLVED_INACTIVE_MS = resolveCsrcInactiveMs(process.env.VEXA_CSRC_INACTIVE_MS, (m) => console.warn(m));
 
 /** Outcome of one enable attempt. `already-on` and `clicked` are successes; `failed` carries WHY,
  *  because "captions never appeared" has two very different causes — the menu path changed, or the
@@ -570,7 +600,7 @@ export const TEAMS_CODEC_GUARD_INIT =
 export interface BrowserSession {
   context: BrowserContext;
   page: Page;
-  /** The meeting navigation guard (meeting-navigation.ts): its first top-level refusal, if any. */
+  /** The meeting navigation guard (join/navigation.ts): its first top-level refusal, if any. */
   navigation: NavigationGuard;
   close(): Promise<void>;
 }
@@ -591,7 +621,7 @@ const AUTH_PLATFORM: Partial<Record<Invocation['platform'], AuthPlatform>> = {
 };
 
 export interface LaunchBrowserOptions {
-  /** Whether this run got past sign-in (session-writeback.ts shouldWriteBack). No evidence ⇒ no write-back. */
+  /** Whether this run got past sign-in (session/writeback.ts shouldWriteBack). No evidence ⇒ no write-back. */
   signInEvidence?: () => SignInEvidence;
   /** The page capture script of this launch (capture-loader.ts). Absent: the image's file. */
   captureScript?: Promise<CaptureScript>;
@@ -639,7 +669,7 @@ export async function launchBrowser(inv: Invocation, opts: LaunchBrowserOptions 
     // meeting-api, surfaces as a typed SessionSyncError naming the session-restore step (the
     // composition root drives it to a clean terminal failed) — an authenticated bot never silently
     // proceeds to join signed-out on a failed restore. A saved bot account's profile comes over HTTP
-    // (sessionRestoreUrl, session-restore.ts) and is the whole profile: the store is not mixed in.
+    // (sessionRestoreUrl, session/restore.ts) and is the whole profile: the store is not mixed in.
     try {
       if (inv.sessionRestoreUrl) await restoreSession(inv, dataDir);
       else syncBrowserDataFromS3(s3Config, dataDir);
@@ -657,7 +687,16 @@ export async function launchBrowser(inv: Invocation, opts: LaunchBrowserOptions 
   // next). A signed-in bot runs on its restored profile, which an incognito window never reads.
   const joinArgs = inv.authenticated ? withStoredSession(getJoinBrowserArgs()) : getJoinBrowserArgs();
   const baseArgs = [...getAuthenticatedBrowserArgs(), ...joinArgs];
-  const args = [...(authDomains ? withSiteIsolation(baseArgs) : baseArgs), ...pinArgs];
+  const args = [
+    ...(authDomains ? withSiteIsolation(baseArgs) : baseArgs), ...pinArgs,
+    // The meeting fills the display when the display is what is recorded.
+    ...(wantsVideoCapture(inv) ? ['--window-position=0,0', '--window-size=1920,1080', '--start-fullscreen'] : []),
+    // Telemost's call frame lives inside a messenger shell that gives it whatever width the window
+    // leaves: at Chromium's default window on the bare Xvfb that is 549 px, and the share layout
+    // then carries no participant strip — no outline, no slot, no VAD. Witnessed live for Telemost
+    // only; the other platforms were validated at the default window and keep it.
+    ...(inv.platform === 'telemost' ? getDisplayFillBrowserArgs() : []),
+  ];
   const { context, page } = await launchPersistentBrowser({ dataDir, args, ownSignals: true });   // signals.ts leaves first
   // What the stored profile gives Chromium, before any navigation (the launch only blanked its page).
   await logZoomSignInCookies(inv, context, 'at launch (restored profile, before navigation)');
@@ -724,6 +763,14 @@ export async function launchBrowser(inv: Invocation, opts: LaunchBrowserOptions 
       `try { window.VexaBrowserUtils && window.VexaBrowserUtils.installRemoteAudioHook && window.VexaBrowserUtils.installRemoteAudioHook({}); } catch (e) {}`,
     ).catch(() => { /* non-fatal */ });
   }
+  // Telemost's WHO: the media engine's own slot VAD, read off the call frame's signalling socket —
+  // which exists from the first moments of the call, so the tap must be in place at document start,
+  // like the audio hook above. Every frame gets it; only the engine socket is read.
+  if (inv.platform === 'telemost') {
+    await context.addInitScript(
+      `try { window.VexaBrowserUtils && window.VexaBrowserUtils.installTelemostSignalTap && window.VexaBrowserUtils.installTelemostSignalTap(); } catch (e) {}`,
+    ).catch(() => { /* non-fatal: the watcher falls back to the tiles */ });
+  }
 
   // Observability (L4): route the page-side capture's log(m) → container stdout. gmeet-capture
   // calls window.logBot?.(...) ("stream N connected", "capture started with N stream(s)", …); without
@@ -773,9 +820,13 @@ export async function launchBrowser(inv: Invocation, opts: LaunchBrowserOptions 
 }
 
 /** Where the meeting's media, controls and chat are. Jitsi may be embedded in an <iframe>, which the
- *  page's own evaluate() does not reach; every other platform is the page itself. */
+ *  page's own evaluate() does not reach. Telemost renders the call, its WebRTC peers and the
+ *  participants' <audio> elements in a same-origin iframe inside the messenger shell. Every other
+ *  platform is the page itself. The `exposeFunction` bindings and the init scripts reach every frame. */
 async function meetingFrame(page: Page, inv: Invocation): Promise<Page> {
-  return inv.platform === 'jitsi' ? await resolveConferenceFrame(page) : page;
+  if (inv.platform === 'jitsi') return await resolveConferenceFrame(page);
+  if (inv.platform === 'telemost') return telemostCallFrame(page as any) as unknown as Page;
+  return page;
 }
 
 /**
@@ -797,11 +848,14 @@ export async function startCaptureBridge(
   onChat?: (sender: string, text: string) => void,
   /** Active-phase silence signal. It remains unavailable until page capture reports ready. */
   activity?: RemoteAudioActivityTap,
+  /** Who is in the room and who the platform shows speaking, for the meeting record. */
+  participants?: ParticipantObserver,
 ): Promise<() => Promise<void>> {
   const mixed = isMixedLanePlatform(inv.platform);
-  const perTrack = isPerTrackLanePlatform(inv.platform);   // Zoom: per-track through the per-channel lane
+  const perTrack = isPerTrackLanePlatform(inv.platform);   // Zoom + Nextcloud Talk: per-track through the per-channel lane
   const useMix = mixed && !perTrack;                        // Teams/Jitsi: the pyannote mixed lane
   const jitsi = inv.platform === 'jitsi';
+  const telemost = inv.platform === 'telemost';
   const lane: 'gmeet' | 'mixed' = mixed ? 'mixed' : 'gmeet';
   const target = await meetingFrame(page, inv);
 
@@ -839,7 +893,10 @@ export async function startCaptureBridge(
   };
   // mixed lane "who is lit" hint (Zoom/Teams active-speaker → the namer's time window).
   // Epoch-clock-guarded + counted; see makeSpeakerHintSink for the clock contract.
-  const { sink: onSpeakerHint, crossed: hintsBridgeCrossed } = makeSpeakerHintSink(pipeline, undefined, telemetry);
+  const { sink: onSpeakerHint, crossed: hintsBridgeCrossed } = makeSpeakerHintSink(
+    pipeline, undefined, telemetry,
+    (name, tMs, isEnd) => participants?.speaking(name, tMs, isEnd),
+  );
   // Teams live captions: Teams' own ASR names the speaker, which is a second, independent naming
   // source beside the voice-level outline. The AUTHOR (never the text) is now offered to the lane
   // as evidence for a transport TRACK — still not to pipeline.recordHint, because a caption is not
@@ -861,7 +918,10 @@ export async function startCaptureBridge(
   // Node-side ones (the caption-enable outcome) call this sink directly.
   const { sink: onObservation, crossed: obsBridgeCrossed } = makeObservationSink(
     lane, telemetry, undefined,
-    mixed ? (name, tMs) => pipeline.recordRosterName?.(name, tMs) : undefined,
+    mixed || participants ? (name, tMs) => {
+      if (mixed) pipeline.recordRosterName?.(name, tMs);
+      participants?.seen(name, tMs);
+    } : undefined,
     mixed ? (named, participants, tMs) => pipeline.recordRosterCoverage?.(named, participants, tMs) : undefined,
   );
   // C1: the four hint hops on one periodic, cumulative counter line —
@@ -880,6 +940,14 @@ export async function startCaptureBridge(
   });
   await page.exposeFunction('__vexaNamedAudioData', onNamedAudio).catch(() => { /* optional */ });
   await page.exposeFunction('__vexaSpeakerHint', onSpeakerHint).catch(() => { /* optional */ });
+  // gmeet: the tile glow as a meeting-record observation. It never reaches the pipeline — this lane
+  // names a channel from the glow stamped on its audio, not from hints.
+  await page.exposeFunction('__vexaParticipantSeen', (name: string): void => {
+    participants?.seen(name, Date.now());
+  }).catch(() => { /* optional */ });
+  await page.exposeFunction('__vexaParticipantSpeaking', (name: string, isEnd: boolean): void => {
+    participants?.speaking(name, Date.now(), isEnd === true);
+  }).catch(() => { /* optional */ });
   await page.exposeFunction('__vexaTeamsCaption', onTeamsCaption).catch(() => { /* optional */ });
   await page.exposeFunction('__vexaCsrc', onCsrc).catch(() => { /* optional */ });
   await page.exposeFunction('__vexaObservation', onObservation).catch(() => { /* optional */ });
@@ -895,6 +963,11 @@ export async function startCaptureBridge(
   }).catch((e: Error) => {
     if (!String(e.message).includes('already registered')) throw e;
   });
+  // The Teams roster's head count, once per scan. Optional like stream presence: a lane with no
+  // roster never calls it, and its aloneness decision then rests on audio alone.
+  await page.exposeFunction('__vexaRosterScan', (scan: RosterScan): void => activity?.observeRosterScan?.(scan)).catch((e: Error) => {
+    if (!String(e.message).includes('already registered')) throw e;
+  });
   // In-meeting chat (google_meet + jitsi readers) → the embedder's sink (a transcript.v1 `chat`
   // segment at the composition root).
   await page.exposeFunction('__vexaChatMessage', (sender: string, text: string): void => {
@@ -904,8 +977,16 @@ export async function startCaptureBridge(
   // ── Start the page-side capture (VexaBrowserUtils preferred; production inline fallback). ──
   // The body of this callback runs IN THE BROWSER (Playwright serializes it); DOM globals are
   // reached via globalThis (this file type-checks against the Node lib — no DOM types here).
-  await target.evaluate(async ({ isMixed, isPerTrack, isJitsi, isTeams, isZoom, botName, mainAudioGraceMs, mainAudioSilenceMs, mainAudioEnergyRms }) => {
+  await target.evaluate(async ({ isMixed, isPerTrack, isJitsi, isTelemost, isTeams, isZoom, talkTiles, botName, mainAudioGraceMs, mainAudioSilenceMs, mainAudioEnergyRms, csrcInactiveMs, keepRoster }) => {
     const w = (globalThis as any) as Record<string, any>;
+    // Who is in the room, silent people included, for a deployment that keeps it. Zoom and Jitsi only:
+    // the Google Meet and Teams watchers report their own rosters.
+    const watchRoster = (names: () => string[]) => {
+      if (!keepRoster || w.__vexaRosterTimer) return;
+      const report = () => { try { for (const n of names()) void w.__vexaParticipantSeen?.(n); } catch { /* never breaks capture */ } };
+      w.__vexaRosterTimer = (globalThis as any).setInterval(report, 10_000);
+      report();
+    };
     if (isMixed) {
       // Zoom/Teams/Jitsi ride the WebRTC hook (installRemoteAudioHook, installed pre-nav), which mirrors
       // each remote participant's audio track into w.__vexaCapturedRemoteAudioStreams AND into a hidden
@@ -934,6 +1015,20 @@ export async function startCaptureBridge(
       // NOT written here: an attribution algorithm inside a serialized page closure cannot be tested,
       // diffed against its two siblings, or replayed against a fixture, which is exactly why this lane
       // was the one lane with no offline evidence.
+      if (talkTiles && w.VexaBrowserUtils?.createTileTrackNamer && !w.__vexaTrackNamer) {
+        w.__vexaTrackNamer = w.VexaBrowserUtils.createTileTrackNamer({
+          ...talkTiles,
+          trackOf: (ch: number) => {
+            for (const cap of (w.__vexaTrackCaps?.values() ?? []) as Iterable<any>) {
+              if (cap.ch === ch) return cap.stream.getAudioTracks()[0];
+            }
+          },
+          onBind: (ch: number, name: string): void => {
+            w.logBot?.('[pertrack] bound ch=' + ch + ' → ' + name + ' (tile)');
+            w.__vexaObservation?.('pertrack', { type: 'pertrack-bind', channel: ch, name, source: 'tile', tMs: Date.now() }, Date.now());
+          },
+        });
+      }
       if (!w.__vexaTrackNamer) {
         const makeResolver = w.VexaBrowserUtils?.createTrackNameResolver;
         if (makeResolver) {
@@ -974,7 +1069,7 @@ export async function startCaptureBridge(
       // callback time minus its duration; skipped callbacks cannot compress elapsed time.
       // Resolver hints and frame times remain on the same epoch timeline.
       // #1195 — the deaf-capture guard's presence oracle, on THIS lane too. The guard abstains
-      // whenever it is never told about streams (aloneness.ts row 2: `streamsPresentAt === undefined`
+      // whenever it is never told about streams (orchestrator/aloneness/monitor.ts row 2: `streamsPresentAt === undefined`
       // → 'alone', i.e. no objection), so a capture branch that never calls __vexaStreamPresence
       // silently opts its platform OUT of the guard: a Zoom bot whose capture chain dies mid-meeting
       // could once again leave a LIVE meeting as completed(left_alone) — a recorded success, and
@@ -1007,15 +1102,24 @@ export async function startCaptureBridge(
       };
       const setupPerTrack = (): void => {
         reportPerTrackPresence();
-        const streams = (w.__vexaCapturedRemoteAudioStreams || []) as Array<{ id: string }>;
-        if (!streams.length) return;
         if (!w.__vexaTrackCtx) {
-          w.__vexaTrackCtx = new (globalThis as any).AudioContext({ sampleRate: 16000 });
+          // Created before the first track so an empty room can report ready (#866). Best-effort:
+          // a page without AudioContext must still get the active-speaker watcher below.
+          try {
+            w.__vexaTrackCtx = new (globalThis as any).AudioContext({ sampleRate: 16000 });
+          } catch (e: any) {
+            w.logBot?.('[pertrack] audio context unavailable: ' + String(e));
+            return;
+          }
           w.__vexaTrackCtx.resume?.();
           w.__vexaTrackEpochMs = Date.now() - performance.now();
           w.__vexaTrackCaps = new Map();
           w.__vexaTrackNextCh = 0;
+          void w.__vexaRemoteAudioReady?.();
+          w.logBot?.('[pertrack] remote-audio ready (capture context attached)');
         }
+        const streams = (w.__vexaCapturedRemoteAudioStreams || []) as Array<{ id: string }>;
+        if (!streams.length) return;
         const ctx = w.__vexaTrackCtx;
         const SR = 16000, SILENCE = 0.005;
         for (const s of streams) {
@@ -1043,7 +1147,7 @@ export async function startCaptureBridge(
               let maxVal = 0;
               for (let i = 0; i < input.length; i++) { const a = Math.abs(input[i]); if (a > maxVal) maxVal = a; }
               if (maxVal <= SILENCE) return;                   // gate silence (as the mix path did)
-              w.__vexaTrackNamer?.markHot(ch, ts, maxVal);     // peak energy → the dominant-slot ranking
+              w.__vexaTrackNamer?.markHot?.(ch, ts, maxVal);    // peak energy → the dominant-slot ranking
               const name = w.__vexaTrackNamer?.resolve(ch, ts);
               const arr = Array.from(input);                   // copy — the input buffer is reused
               // An UNBOUND channel deliberately crosses with NO name, not with its Speaker A/B/C
@@ -1059,7 +1163,7 @@ export async function startCaptureBridge(
             };
             src.connect(proc);
             proc.connect(ctx.destination);                     // pull the processor (it outputs silence)
-            w.__vexaTrackCaps.set(s.id, { ch, src, proc });
+            w.__vexaTrackCaps.set(s.id, { ch, src, proc, stream: s });
             w.logBot?.('[pertrack] capturing ch=' + ch + ' (' + w.__vexaTrackCaps.size + ' track(s))');
             reportPerTrackTopology();
             w.__vexaRemoteAudioReady?.();
@@ -1089,6 +1193,8 @@ export async function startCaptureBridge(
           },
         });
       }
+      if (isZoom) watchRoster(() => (w.__vexaZoomSpeakers?.getState?.().tiles ?? [])
+        .map((t: { name: string }) => t.name).filter((n: string) => n !== botName));
       return;
       }
       // ── MIXED lane (Teams/Jitsi): one combined stream, pyannote re-separates speakers ──
@@ -1108,9 +1214,14 @@ export async function startCaptureBridge(
       // not `muted` (a remote track mutes when packets stop arriving). Node-side the count is
       // sticky over a staleness window, so the DTX gap between talk spurts cannot read as an
       // empty room.
+      //
+      // Before anything is connected the walk covers the streams the page HAS: ready is latched
+      // without a stream, so "nothing connected yet" must not read as "nobody here".
       const reportStreamPresence = (): void => {
         let live = 0;
-        for (const s of (w.__vexaMixStreamRefs || []) as Array<any>) {
+        const connected = (w.__vexaMixStreamRefs || []) as Array<any>;
+        const known = connected.length ? connected : (w.__vexaCapturedRemoteAudioStreams || []) as Array<any>;
+        for (const s of known) {
           try {
             const tracks = s?.getAudioTracks ? s.getAudioTracks() : [];
             for (const t of tracks) {
@@ -1161,9 +1272,39 @@ export async function startCaptureBridge(
         watch.rebuilt();
         w.__vexaMixDeviceless = watch.rebuilds % 2 === 1;
       };
+      // Readiness (#866): `left_alone` fails closed until capture reports ready. Ready means the
+      // mix destination exists, so capture could hear; it does not wait for a stream or a frame,
+      // because an empty room has neither and must still reach the silence window. Capture start
+      // reports ready again below, which re-arms the window from that moment.
+      //
+      // Creating the AudioContext is best-effort: the speaker watchers below do not depend on it.
+      const ensureMixDestination = (): boolean => {
+        if (w.__vexaMixDest) return true;
+        try {
+          if (!w.__vexaMixCtx) {
+            const AC = (globalThis as any).AudioContext || (globalThis as any).webkitAudioContext;
+            const made = w.VexaBrowserUtils?.newCaptureContext?.(16000, !!w.__vexaMixDeviceless);
+            if (!made && typeof AC !== 'function') throw new Error('AudioContext unavailable');
+            w.__vexaMixCtx = made ?? new AC({ sampleRate: 16000 });
+            w.__vexaMixCtx.resume?.()?.catch?.(() => { /* the watch sees a context that does not run */ });
+          }
+          w.__vexaMixDest = w.__vexaMixCtx.createMediaStreamDestination();
+          w.__vexaMixSeen = new Set();   // a new destination has no stream attached yet
+          return true;
+        } catch (e) {
+          w.logBot?.('[mixed] mix destination unavailable: ' + String(e));
+          return false;
+        }
+      };
       const setupMix = (): void => {
         reportStreamPresence();
         superviseMix();
+        if (!ensureMixDestination()) return;
+        if (!w.__vexaRemoteAudioReadyLatched) {
+          w.__vexaRemoteAudioReadyLatched = true;
+          void w.__vexaRemoteAudioReady?.();
+          w.logBot?.('[mixed] remote-audio ready (mix destination attached)');
+        }
         let streams = (w.__vexaCapturedRemoteAudioStreams || []) as Array<any>;
         if (isTeams && streams.length) {
           // selectTeamsMixStreams (bundled via VexaBrowserUtils) prefers the server mix and FAILS OPEN
@@ -1230,13 +1371,6 @@ export async function startCaptureBridge(
           w.__vexaMixTopology = n;
           w.__vexaObservation?.('mixed', { type: 'mix-topology', streams: n, tMs: Date.now() }, Date.now());
         };
-        if (!w.__vexaMixCtx) {
-          w.__vexaMixCtx = w.VexaBrowserUtils?.newCaptureContext?.(16000, !!w.__vexaMixDeviceless)
-            ?? new (globalThis as any).AudioContext({ sampleRate: 16000 });
-          w.__vexaMixCtx.resume?.()?.catch?.(() => { /* the watch sees a context that does not run */ });
-          w.__vexaMixDest = w.__vexaMixCtx.createMediaStreamDestination();
-          w.__vexaMixSeen = new Set();
-        }
         for (const s of streams) {
           if (!s || w.__vexaMixSeen.has(s.id)) continue;
           try {
@@ -1331,6 +1465,7 @@ export async function startCaptureBridge(
               w.logBot?.('[Csrc] observation ' + JSON.stringify(o));
               w.__vexaObservation?.('csrc', o, Date.now());
             },
+            inactiveMs: csrcInactiveMs,
             log: (m: string) => w.logBot?.('[Csrc] ' + m),
           });
         } catch (e: any) {
@@ -1375,6 +1510,7 @@ export async function startCaptureBridge(
               w.logBot?.('[TeamsSpeakers] observation ' + JSON.stringify(o));
               w.__vexaObservation?.('teams-speakers', o, Date.now());
             },
+            onRosterScan: (scan: Record<string, unknown>) => { w.__vexaRosterScan?.(scan); },
           });
           // Coverage + liveness of the WHO signal, alongside the hint counters.
           // The failure this exists for was silent: 3 of 4 tiles unobservable and
@@ -1441,10 +1577,23 @@ export async function startCaptureBridge(
               w.__vexaSpeakerHint?.(name, tMs, isEnd),
           });
         }
+        watchRoster(() => w.__vexaJitsiSpeakers?.getRoster?.() ?? []);
         if (w.VexaBrowserUtils?.createJitsiChat && !w.__vexaJitsiChat) {
           w.__vexaJitsiChat = w.VexaBrowserUtils.createJitsiChat({
             log: (m: string) => w.logBot?.('[JitsiChat] ' + m),
             onMessage: (m: { sender: string; text: string }) => w.__vexaChatMessage?.(m.sender, m.text),
+          });
+        }
+      }
+      if (isTelemost) {
+        // Telemost contributes the WHO signal the mixed audio can't carry: speaking tiles name
+        // the pyannote clusters ('dom-active' hints).
+        if (w.VexaBrowserUtils?.createTelemostSpeakers && !w.__vexaTelemostSpeakers) {
+          w.__vexaTelemostSpeakers = w.VexaBrowserUtils.createTelemostSpeakers({
+            selfName: botName,
+            log: (m: string) => w.logBot?.('[TelemostSpeakers] ' + m),
+            onSpeaking: (name: string, _id: string, isEnd: boolean, tMs: number) =>
+              w.__vexaSpeakerHint?.(name, tMs, isEnd),
           });
         }
       }
@@ -1462,7 +1611,11 @@ export async function startCaptureBridge(
     }
     if (w.VexaBrowserUtils?.createGmeetCapture && !w.__vexaGmeetCapture) {
       w.__vexaGmeetSpeakers = w.__vexaGmeetSpeakers
-        ?? w.VexaBrowserUtils.createGmeetSpeakers?.({ log: (m: string) => w.logBot?.('[PerSpeaker] ' + m) });
+        ?? w.VexaBrowserUtils.createGmeetSpeakers?.({
+          log: (m: string) => w.logBot?.('[PerSpeaker] ' + m),
+          onParticipant: (name: string) => { void w.__vexaParticipantSeen?.(name); },
+          onSpeaking: (name: string, isEnd: boolean) => { void w.__vexaParticipantSpeaking?.(name, isEnd); },
+        });
       w.__vexaGmeetCapture = w.VexaBrowserUtils.createGmeetCapture({
         log: (m: string) => w.logBot?.('[PerSpeaker] ' + m),
         onAudio: (index: number, pcm: Float32Array) => {
@@ -1477,12 +1630,15 @@ export async function startCaptureBridge(
       await w.__vexaGmeetCapture.start();
       await w.__vexaRemoteAudioReady?.();
     }
-  }, { isMixed: mixed, isPerTrack: perTrack, isJitsi: jitsi, isTeams: inv.platform === 'teams', isZoom: inv.platform === 'zoom', botName: inv.botName,
+  }, { isMixed: mixed, isPerTrack: perTrack, isJitsi: jitsi, isTelemost: telemost, isTeams: inv.platform === 'teams', isZoom: inv.platform === 'zoom',
+      talkTiles: inv.platform === 'nextcloud_talk' ? { tileSelector: talkTileSelector, nameSelector: talkTileNameSelector } : null,
+      botName: inv.botName,
       // How long the Teams lane waits for the server mix before capturing every track instead.
       mainAudioGraceMs: Number(process.env.VEXA_TEAMS_MAIN_AUDIO_GRACE_MS || 15000),
       // How long a PICKED mix may stay wholly silent before the lane abandons it for every track.
       mainAudioSilenceMs: Number(process.env.VEXA_TEAMS_MAIN_AUDIO_SILENCE_MS || 20000),
-      mainAudioEnergyRms: Number(process.env.VEXA_TEAMS_MAIN_AUDIO_ENERGY_RMS || 0.006) }).catch((e) => {
+      mainAudioEnergyRms: Number(process.env.VEXA_TEAMS_MAIN_AUDIO_ENERGY_RMS || 0.006),
+      csrcInactiveMs: CSRC_RESOLVED_INACTIVE_MS, keepRoster: !!participants }).catch((e) => {
     console.error(`[bot] capture bridge: page-side start failed: ${String(e)}`); // L4: surfaces only on the VM
   });
 
@@ -1514,6 +1670,7 @@ export async function startCaptureBridge(
       try { w.__vexaCodecWatch?.stop?.(); w.__vexaCodecWatch = null; } catch { /* best-effort */ }
       try { w.__vexaJitsiSpeakers?.destroy?.(); w.__vexaJitsiSpeakers = null; } catch { /* best-effort */ }
       try { w.__vexaJitsiChat?.destroy?.(); w.__vexaJitsiChat = null; } catch { /* best-effort */ }
+      try { w.__vexaTelemostSpeakers?.destroy?.(); w.__vexaTelemostSpeakers = null; } catch { /* best-effort */ }
       try { w.__vexaZoomSpeakers?.destroy?.(); w.__vexaZoomSpeakers = null; } catch { /* best-effort */ }
       try { if (w.__vexaMixRescan) { (globalThis as any).clearInterval(w.__vexaMixRescan); w.__vexaMixRescan = null; } } catch { /* */ }
       try {
@@ -1579,7 +1736,7 @@ export async function startRecording(page: Page, inv: Invocation, recording: Bot
   // Recording part interval (ms): the MediaRecorder timeslice = the durable-upload granularity.
   // Env-overridable (VEXA_RECORDING_TIMESLICE_MS) so a live multi-part run can shrink it to land
   // ≥2 parts in a short meeting (#509 A5); default 15000 (production parity). Each timeslice is a
-  // chunk uploaded the moment it is produced (recording.ts sink), so a SIGKILL leaves every
+  // chunk uploaded the moment it is produced (recording/chunk-sink.ts sink), so a SIGKILL leaves every
   // finished part durable (#412). Invalid / non-positive values fall back to the default.
   const timesliceMs = recordingTimesliceMs();
   // Node-side: decode one base64 recording.v1 chunk → the per-chunk upload sink. mimeType→format.
@@ -1589,7 +1746,8 @@ export async function startRecording(page: Page, inv: Invocation, recording: Bot
     recording.chunk(key, chunkSeq, isFinal, format, bytes, startedAtMs, info);
   }).catch((e: Error) => { if (!String(e.message).includes('already registered')) throw e; });
 
-  // Page-side: start the generic recording tap (finds + combines the page audio elements).
+  // Page-side: start the generic recording tap (finds + combines the page audio elements) — in the
+  // frame the participants' <audio> lives in.
   await target.evaluate(async (timesliceMs) => {
     const w = (globalThis as any) as Record<string, any>;
     if (w.VexaBrowserUtils?.createRecordingTap && !w.__vexaRecordingTap) {
@@ -1703,7 +1861,7 @@ export function createSpeakController(page: Page, inv: Invocation): SpeakControl
  *
  * google_meet sends with TRUSTED input: the page-side prepareGmeetChatSend opens the panel, finds the
  * visible composer and its send button by structure (language-independent, never a hidden field or
- * reCAPTCHA's — see gmeet-chat.ts) and marks them; Playwright then fills the marked composer and
+ * reCAPTCHA's — see chat/reader.ts) and marks them; Playwright then fills the marked composer and
  * clicks the marked button, or presses Enter when the row has no identifiable button. When that path
  * cannot run (no Playwright locator, or a step throws before the line went out), the page-side
  * sendGmeetChatMessage (DOM value + click / synthetic Enter) is the fallback. Either way the send

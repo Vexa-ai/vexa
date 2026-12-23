@@ -6,7 +6,7 @@
  * last hop: the lanes' ranges ride the TERMINAL lifecycle.v1 event as `transcript_gaps` (additive,
  * like `stt_fault`), and a meeting with no loss carries no such field.
  *
- *   tsx src/transcript-gaps.test.ts
+ *   tsx src/transcription/tests/transcript-gaps.test.ts
  */
 import { transcriptGapsReport, mergeDegraded } from '../transcript-gaps.js';
 import { createOrchestrator } from '../../orchestrator/orchestrator.js';

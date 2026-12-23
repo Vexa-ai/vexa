@@ -1,5 +1,5 @@
 /**
- * hot-report: when audio first flowed, as the hot report carries it. Run: tsx src/hot-report.test.ts
+ * hot-report: when audio first flowed, as the hot report carries it. Run: tsx src/hot/tests/report.test.ts
  */
 import { audioReport, watchFirstAudio } from '../report.js';
 import { createRemoteAudioActivityTap } from '../../orchestrator/aloneness/monitor.js';

@@ -19,7 +19,7 @@
  * Plus the fail-open contract, which is the one that must never bend: evidence that cannot be
  * produced degrades the REPORT, never the run.
  *
- * Run: tsx src/join-evidence.test.ts
+ * Run: tsx src/join/tests/evidence.test.ts
  */
 import Ajv2020, { type ValidateFunction } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';

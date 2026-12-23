@@ -162,6 +162,22 @@
       "targets": []
     },
     {
+      "key": "RUNTIME_STOPPED_RETENTION_SEC",
+      "class": "defaulted",
+      "default": "0",
+      "description": "how long (s) a finished meeting bot keeps its exited container, with its exit code and logs, before the runtime removes it; 0 ⇒ exited containers are left in place",
+      "targets": [
+        "compose"
+      ]
+    },
+    {
+      "key": "RUNTIME_REAP_SEC",
+      "class": "defaulted",
+      "default": "60",
+      "description": "seconds between two sweeps for finished meeting bots; read only when RUNTIME_STOPPED_RETENTION_SEC is set",
+      "targets": []
+    },
+    {
       "key": "RUNTIME_K8S_TOLERATIONS",
       "class": "defaulted",
       "default": "(chart's global.tolerations, JSON — the runtime's own tolerations)",
@@ -363,6 +379,13 @@
       "targets": []
     },
     {
+      "key": "RUNTIME_K8S_BOT_SHM_SIZE",
+      "class": "defaulted",
+      "default": "2Gi",
+      "description": "k8s backend: the size of the memory-backed volume mounted at every browser Pod's /dev/shm (meeting bots and sign-in browser sessions), a Kubernetes memory quantity such as 2Gi or 512Mi; 0 mounts none and leaves the container runtime's own /dev/shm. What the browser writes there counts against the Pod's memory limit. Validated at boot. Agent workers are not affected. The docker backend's counterpart is DOCKER_SHM_SIZE",
+      "targets": []
+    },
+    {
       "key": "RUNTIME_K8S_BOT_PACKING_WEIGHT",
       "class": "defaulted",
       "default": "(unset or 0: off)",
@@ -397,6 +420,24 @@
       "class": "defaulted",
       "default": "(unset — the agent-worker class declares no memory, preserving runtime.v1's optional resources)",
       "description": "k8s backend: memory (MiB) every SPAWNED agent-worker Pod declares, as BOTH request and limit. Unset/empty ⇒ no memory declared; a non-numeric value is fatal at boot (#1005)",
+      "targets": [
+        "helm"
+      ]
+    },
+    {
+      "key": "RUNTIME_DISCORD_BOT_CPU",
+      "class": "defaulted",
+      "default": "(unset — the Discord bot declares no cpu)",
+      "description": "k8s backend: CPU cores every SPAWNED Discord bot Pod declares, as BOTH request and limit. It runs no browser, so it is sized apart from the meeting bot. Unset/empty ⇒ no cpu declared; a non-numeric value, or one between 0 and 0.001, is fatal at boot",
+      "targets": [
+        "helm"
+      ]
+    },
+    {
+      "key": "RUNTIME_DISCORD_BOT_MEMORY_MB",
+      "class": "defaulted",
+      "default": "(unset — the Discord bot declares no memory)",
+      "description": "k8s backend: memory (MiB) every SPAWNED Discord bot Pod declares, as BOTH request and limit. Unset/empty ⇒ no memory declared; a non-numeric value is fatal at boot",
       "targets": [
         "helm"
       ]
@@ -582,6 +623,21 @@
       "description": "docker backend: absolute path, on the Docker host, of one file mounted read-only at /run/secrets/vexa-bot in the meeting-bot container of a Zoom meeting (no other platform, never the signed-in profile). For an operator's private bot image that needs a secret of its own; the stock image reads nothing there. The file must be readable by the bot's uid (10002). A missing file fails the spawn. The k8s and process backends do not use it."
     },
     {
+      "key": "DISCORD_BOT_IMAGE",
+      "class": "defaulted",
+      "default": "(unset — the `discord-bot` profile cannot spawn; the backend rejects an empty image)",
+      "description": "the image the `discord-bot` profile spawns, made from meetings/discord-bot/Dockerfile. Set it together with DISCORD_TOKEN and meeting-api's DISCORD_USERS",
+      "targets": ["compose"]
+    },
+    {
+      "key": "DISCORD_TOKEN",
+      "class": "defaulted",
+      "default": "(unset — no discord-bot workload can authenticate to Discord)",
+      "description": "the token of the deployment's one Discord application bot, given to every `discord-bot` workload and to no other. It can enter every server the bot was added to",
+      "secret": true,
+      "targets": ["compose"]
+    },
+    {
       "key": "BOT_ALONE_SILENCE_WINDOW_MS",
       "class": "defaulted",
       "default": "600000",
@@ -601,6 +657,34 @@
         "compose",
         "helm",
         "lite"
+      ]
+    },
+    {
+      "key": "NEXTCLOUD_BOT_USER",
+      "class": "capability",
+      "capability": "nextcloud_talk",
+      "description": "Nextcloud account every nextcloud_talk bot signs in as",
+      "targets": [
+        "compose"
+      ]
+    },
+    {
+      "key": "NEXTCLOUD_BOT_PASSWORD",
+      "class": "capability",
+      "capability": "nextcloud_talk",
+      "secret": true,
+      "description": "app password of NEXTCLOUD_BOT_USER",
+      "targets": [
+        "compose"
+      ]
+    },
+    {
+      "key": "VEXA_NEXTCLOUD_HOSTS",
+      "class": "capability",
+      "capability": "nextcloud_talk",
+      "description": "Nextcloud hosts a nextcloud_talk bot may sign in to (the list meeting-api enforces)",
+      "targets": [
+        "compose"
       ]
     },
     {
@@ -652,6 +736,72 @@
       "class": "defaulted",
       "default": "(unset — bot default)",
       "description": "Google Meet speaker idle flush timeout; forwarded to spawned bots",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
+      "key": "RECORD_VIDEO",
+      "class": "defaulted",
+      "default": "(unset — audio only)",
+      "description": "true = every meeting that is recorded also gets a screen recording (HLS); forwarded to spawned bots. Costs CPU and storage per bot",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
+      "key": "RECORD_VIDEO_CODEC",
+      "class": "defaulted",
+      "default": "(unset — bot default h264)",
+      "description": "screen recording codec: h264, hevc, vp9 or av1; forwarded to spawned bots",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
+      "key": "VIDEO_HWACCEL",
+      "class": "defaulted",
+      "default": "(unset — bot default none)",
+      "description": "screen recording encoder: none, vaapi or nvenc; the bot container needs the device; forwarded to spawned bots",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
+      "key": "RETAIN_PARTICIPANTS",
+      "class": "defaulted",
+      "default": "(unset — off)",
+      "description": "true: a finished meeting keeps the display names the bot saw and when each was shown speaking; forwarded to spawned bots",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
+      "key": "BOT_HIDE_AUTOMATION",
+      "class": "defaulted",
+      "default": "(unset — on)",
+      "description": "whether a meeting bot's browser hides that it is automated; false launches a plain browser; forwarded to spawned bots",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
+      "key": "VEXA_CSRC_INACTIVE_MS",
+      "class": "defaulted",
+      "default": "(unset — bot default 800 ms)",
+      "description": "Microsoft Teams CSRC transport-sensor inactivity window in ms; forwarded to spawned bots",
       "targets": [
         "compose",
         "helm",
@@ -899,6 +1049,13 @@
       ]
     },
     {
+      "key": "DISCORD_BOT_COMMAND",
+      "class": "defaulted",
+      "default": "(unset — python -m discord_bot runs)",
+      "description": "process-backend override: the executable that IS the discord-bot (no lite launcher wired yet)",
+      "targets": []
+    },
+    {
       "key": "HOST_CLAUDE_CREDENTIALS",
       "class": "capability",
       "capability": "model_inference",
@@ -1132,6 +1289,11 @@
       "description": "the `meeting-bot` profile can spawn (the meetings plane's bot container)",
       "mode": "all",
       "when_unconfigured": "a runtime.v1 create with profile=meeting-bot fails loud at spawn time (no image to run)"
+    },
+    "nextcloud_talk": {
+      "description": "the `nextcloud-talk-bot` profile carries the Nextcloud login to nextcloud_talk bots",
+      "mode": "all",
+      "when_unconfigured": "a nextcloud_talk bot fails its join as auth_session_missing"
     },
     "agent_spawn": {
       "description": "the `agent` profile can spawn (the per-dispatch claude-in-container worker)",

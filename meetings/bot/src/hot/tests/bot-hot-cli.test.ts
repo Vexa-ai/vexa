@@ -1,6 +1,6 @@
 /**
  * scripts/bot-hot.ts end to end on a folder store: what it publishes is what the bot accepts, and it
- * refuses a rollout meeting-api or a bot would not run. Run: tsx src/bot-hot-cli.test.ts
+ * refuses a rollout meeting-api or a bot would not run. Run: tsx src/hot/tests/bot-hot-cli.test.ts
  */
 import { execFileSync } from 'node:child_process';
 import { createPublicKey, verify } from 'node:crypto';

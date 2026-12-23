@@ -1,0 +1,12 @@
+{
+ "title": "a claim that names no revision",
+ "schema": "agent-jobs.schema.json#/$defs/call",
+ "verdict": "refuse",
+ "value": {
+  "name": "claim_agent_job",
+  "arguments": {
+   "record": "4590b77d-1848-8cf7-9b99-645c392e44d2",
+   "next": "Preparing"
+  }
+ }
+}

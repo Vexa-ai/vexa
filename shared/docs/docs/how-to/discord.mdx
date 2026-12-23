@@ -1,0 +1,55 @@
+---
+title: "Discord voice channels"
+description: "Transcribe a Discord voice channel, each speaker by name. Off until the operator of the deployment sets it up."
+---
+
+A Vexa bot can sit in a Discord voice channel and transcribe it. Discord sends every speaker as a stream
+of their own, so each line carries the name of the person who said it.
+
+It is **off by default**, and it is for deployments you run yourself.
+
+## Set it up
+
+1. In the [Discord developer portal](https://discord.com/developers/applications) create an application
+   with a bot, and copy the bot's token.
+2. Add the bot to your server with the permissions **View Channel** and **Connect**.
+3. Make the bot's image from the repository:
+
+   ```bash
+   docker build -f meetings/discord-bot/Dockerfile -t vexa/discord-bot:dev .
+   ```
+
+4. Set in `.env` and restart:
+
+   ```bash
+   DISCORD_BOT_IMAGE=vexa/discord-bot:dev
+   DISCORD_TOKEN=<the bot token>
+   DISCORD_USERS=12,15
+   ```
+
+On Kubernetes give the first two to the runtime (the token from a Secret) and `DISCORD_USERS` to
+meeting-api, each through its `extraEnv`. The bot needs outgoing UDP to Discord's voice servers.
+
+<Warning>
+The bot has one Discord login for the whole deployment. Everybody in `DISCORD_USERS` can bring it into
+any voice channel it can enter, on every server it was added to. Name the user ids you trust with that;
+use `*` only where everybody on the deployment may hear everybody else's channels.
+</Warning>
+
+## Send it
+
+The meeting id is the voice channel's id (Discord: turn on Developer Mode, right-click the channel,
+**Copy Channel ID**).
+
+```bash
+curl -X POST "$API_BASE/bots" \
+  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"platform":"discord","native_meeting_id":"222222222222222222"}'
+```
+
+The bot shows up in the channel under the name of your Discord application, not `bot_name`. It listens and
+transcribes only: no recording, no speech and no chat. It leaves when it is stopped, when the channel has
+been empty for a while, or when somebody disconnects it. Tell the people in the channel that they are
+being transcribed.
+
+Vexa Lite does not run the Discord bot.

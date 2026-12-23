@@ -15,10 +15,12 @@ import { describeZoomPreJoin } from "../../zoom/prejoin-state";
 import { startZoomRemovalMonitor } from "../../zoom/removal";
 import { buildJitsiMeetingUrl, joinJitsiMeeting } from "../../jitsi/join";
 import { startJitsiRemovalMonitor } from "../../jitsi/removal";
+import { buildTelemostMeetingUrl } from "../../telemost/join";
+import { startTelemostRemovalMonitor } from "../../telemost/removal";
 import { joinMicrosoftTeams } from "../../msteams/join";
 import { joinGoogleMeeting, describeSelectorMiss } from "../../googlemeet/join";
 import { dumpAdmissionState } from "../../googlemeet/admission";
-import { resolvePlatform } from "../../index";
+import { resolvePlatform } from "../..";
 
 let passed = 0;
 let failed = 0;
@@ -157,6 +159,25 @@ async function main() {
       stop();
     });
     noSecret("jitsi removal: reason and current URL", c, ["example.org/closed", "meet.jit.si/VexaRoom42"]);
+  }
+
+  console.log("\n=== Telemost ===");
+  noSecret("buildTelemostMeetingUrl: not a meeting path", await capture(() => buildTelemostMeetingUrl(`https://telemost.yandex.ru/?token=${SECRET}`)),
+    ["telemost.yandex.ru"]);
+  noSecret("buildTelemostMeetingUrl: another host", await capture(() => buildTelemostMeetingUrl(`https://example.org/j/123?token=${SECRET}`)),
+    ["example.org"]);
+  {
+    const page = failingPage(`https://telemost.yandex.ru/@/j/12345678901234?token=${SECRET}`);
+    const realNow = Date.now;
+    const c = await capture(async () => {
+      const stop = startTelemostRemovalMonitor(page, () => {});
+      Date.now = () => realNow() + 60_000;
+      page.handlers["framenavigated"][0](Object.assign(MAIN, { url: () => `https://telemost.yandex.ru/closed?token=${SECRET}` }));
+      await new Promise((r) => setTimeout(r, 10));
+      Date.now = realNow;
+      stop();
+    });
+    noSecret("telemost removal: reason and current URL", c, ["telemost.yandex.ru/closed", "/j/12345678901234"]);
   }
 
   console.log("\n=== Teams ===");

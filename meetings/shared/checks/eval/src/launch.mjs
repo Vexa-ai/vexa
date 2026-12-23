@@ -32,7 +32,8 @@ async function launchOne(s) {
     native_meeting_id: NATIVE,
     bot_name: `${PREFIX}-${s.en}`,
     language: LANG,
-    task: 'transcribe',          // a normal bot; we drive its mic via /speak
+    task: 'transcribe',
+    voice_agent_enabled: true,   // drive.mjs voices this bot through /speak, which refuses a bot started without it
     ...(MEETING_URL ? { meeting_url: MEETING_URL } : {}),
     ...(PASSCODE ? { passcode: PASSCODE } : {}),
   };

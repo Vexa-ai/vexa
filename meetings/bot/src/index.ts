@@ -23,7 +23,8 @@
  * lazy redis connect.
  */
 // FIRST, before any lane: it puts this launch's hot settings where the lanes read them as they load.
-import { hotLaunch, type HotValues } from './hot/env.js';
+import { hotLaunch } from './hot/env.js';
+import type { HotValues } from './hot/types.js';
 import { createClient } from 'redis';
 import { isMixedLanePlatform, loadInvocation, InvocationError, speakerLaneConfig, type Invocation } from './config/config.js';
 import type { Act, LifecycleEvent, TranscriptSegment } from './config/contracts.js';
@@ -41,25 +42,31 @@ import type { BundleReport } from './hot/signed-bundle.js';
 import { createBotPipeline, createLivePipeline, createTranscribe, languageControlFrom, serr, type BotPipeline } from './transcription/bot-pipeline.js';
 import { languageActHandler, observationOf, summarize, type LanguageObservation } from './transcription/language.js';
 import { createBotRecordingSink } from './recording/chunk-sink.js';
-import { createCaptureSignalRecorder, startBotLogSidecar, wrapTranscribeWithTap, wrapTranscriptWithSnapshot, type CaptureSignalRecorder } from './telemetry/recorder.js';
-import { uploadSignalTapes } from './telemetry/upload.js';
+import {
+  createCaptureSignalRecorder, startBotLogSidecar, uploadSignalTapes, wrapTranscribeWithTap, wrapTranscriptWithSnapshot,
+  type CaptureSignalRecorder,
+} from './telemetry/index.js';
 import { uploadJoinFailureScreenshot } from './join/screenshot.js';
 import { describeGaps, mergeDegraded, transcriptGapsReport } from './transcription/transcript-gaps.js';
 import { createSttFaultReporter } from './transcription/stt-faults.js';
 import { failureLogsEnabled, launchSecrets, startBotLogRing } from './telemetry/log-ring.js';
-import { withNavigationRefusal } from './join/navigation.js';
+import { startVideoRecording, stopBoth, wantsVideoCapture } from './recording/video-recording.js';
+import { withNavigationRefusal } from './join/navigation-guard.js';
 import { launchBrowser, startCaptureBridge, startRecording, restartMixedCapture, createSpeakController, createChatSender, type BrowserSession } from './capture/bridge.js';
+import { createChatConsent, CHAT_STOP_REASON_PREFIX, type ChatConsent } from './orchestrator/chat-consent.js';
 import { createActDispatch } from './orchestrator/act-dispatch.js';
 import { createBackendPipeline, pagelessControllers, type MeetingBackendFactory } from './wiring/meeting-backend.js';
 import { captureFaultLeaveFault, createDeafLaneMonitor, createRemoteAudioActivityTap, deafLaneFault, createSilenceAlonenessSource, resolveAloneSilenceWindowMs } from './orchestrator/aloneness/monitor.js';
 import { installSignalHandlers } from './orchestrator/signals.js';
 import { createVoiceNoteJoinDriver, createVoiceNotePipeline, createVoiceNoteSource, voiceNoteIdleMs, voiceNoteMaxActiveMs } from './recording/voice-note.js';
 import { createRedisAudioStreamReader, redisStreamClientFrom, type LiveRedisStreamClient } from './adapters/voice-note-redis.js';
+import { createRetainedContextCollector, retainsParticipants } from './orchestrator/retained-context.js';
 import { createSessionEnd } from './adapters/redis-session-end.js';
-import { callMaxActiveMs, createCallJoinDriver, createCallPipeline, createCallSource } from './orchestrator/call/session.js';
+import { callMaxActiveMs, createCallJoinDriver, createCallPipeline, createCallSource } from './orchestrator/call/index.js';
 import { createLiveKitRoom, type LiveKitSdk } from './adapters/livekit-room.js';
 import { runBrowserSession } from './session/browser-session.js';
 import type {
+  ActReport, ChatSendReport,
   JoinDriver,
   Pipeline,
   LifecycleSink,
@@ -204,19 +211,19 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
     ? createHttpLifecycleSink({ callbackUrl: inv.meetingApiCallbackUrl, token: inv.token })
     : consoleLifecycleSink();
   // Every status the bot reports also tells whether it got past sign-in (lobby or admission): only
-  // then does a signed-in bot write its profile back (session-writeback.ts shouldWriteBack).
+  // then does a signed-in bot write its profile back (session/writeback.ts shouldWriteBack).
   const signIn = createSignInEvidence();
   const observed = observeLifecycle(lifecycleSink, (status) => signIn.observe(status));
   // What this launch actually ran (bot-hot.v1 Report), on every lifecycle.v1 event as `bot_hot`
   // (additive, like infra_fault): meeting-api keeps it at meetings.data.bot_hot_ran, so a variant is
   // judged by the code and values that ran, fallbacks included. No hot configuration: nothing is added.
   // A bot with a hot configuration and a meeting-api to tell also sends its report once more when audio first flows
-  // (hot-report.ts watchFirstAudio), and says so on every report (`audio_signal`).
+  // (hot/report.ts watchFirstAudio), and says so on every report (`audio_signal`).
   const audioSignal = hotLaunch.received && !!inv.meetingApiCallbackUrl;
   const hotRan: { settings: HotValues; settings_by_language: Record<string, HotValues>; problems: string[]; join?: BundleReport; capture?: BundleReport; confirm?: ConfirmStatus; audio_signal?: true } = {
     settings: hotLaunch.settings, settings_by_language: hotLaunch.settingsByLanguage, problems: hotLaunch.problems,
     ...(audioSignal ? { audio_signal: true as const } : {}) };
-  // When audio first flowed after joining (hot-report.ts), from the capture's activity tap once it exists.
+  // When audio first flowed after joining (hot/report.ts), from the capture's activity tap once it exists.
   let joinedAt: number | undefined;
   let firstAudioAt: () => number | undefined = () => undefined;
   // the bot's own `active` event, sent again as it is (its time included) when audio first flows
@@ -296,6 +303,11 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
   // Counts STT failures across the meeting so the terminal lifecycle event can carry WHY a
   // transcript is short or empty, instead of leaving it indistinguishable from a silent room.
   const sttFaults = createSttFaultReporter();
+  const retainedContext = retainsParticipants(env) ? createRetainedContextCollector({
+    selfName: inv.botName,
+    source: inv.platform === 'teams' ? 'dom-outline' : 'dom-active',
+    oneAtATime: inv.platform === 'zoom',
+  }) : undefined;
   const speakerStreamConfig = speakerLaneConfig(inv.platform, env, hotLaunch.envByLanguage);
   const remoteAudioActivity = createRemoteAudioActivityTap();
   firstAudioAt = () => remoteAudioActivity.snapshot().firstRemoteAudioAt;
@@ -345,12 +357,25 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
   console.log(`[bot] transcription language: ${summarize(languageControl.get())} (invocation)`);
   observeLanguage(observationOf(languageControl.get(), 'invocation'));
   const languageActs = languageActHandler(languageControl, { observe: observeLanguage });
+  // What became of a command goes back on the transcript's signed stream.
+  const actAnswers = {
+    report: (r: ChatSendReport) => liveTranscript.chatSendResult(r),
+    answer: (r: ActReport) => liveTranscript.actResult(r),
+  };
+  if (noBrowser) {
+    // A voice note and a call have no page, and their language is set once, at the start.
+    acts = teeActs(liveActs, { 'in-meeting': createActDispatch(pagelessControllers(inv.platform, actAnswers, ['reconfigure'])) });
+  }
 
 // ── voice note (#1783): no browser, no join. The note's Redis stream is the capture; the lane,
   // STT and the sinks are the meeting bot's own. Stop (the end marker) ends the note `stopped`; a
   // browser that went away without Stop ends it `left_alone` after the idle timeout. ──
   let voiceStreamClient: LiveRedisStreamClient | null = null;
   let endVoiceNote: ((reason: 'stopped' | 'left_alone') => void) | null = null;
+  // Chat consent (chat-consent.ts): the notice on admission, the stop on a stop line. Bound to the
+  // orchestrator once it exists; until then a stop line is remembered and applied at once.
+  let chatConsent: ChatConsent | null = null;
+  let stopByChat: ((word: string) => void) | null = null;
   let aloneHook: (() => void) | null = null;
   let callStats: (() => unknown) | null = null;
   if (isVoiceNote && inv.voiceNote) {
@@ -423,14 +448,14 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
       backend, engine: botPipeline, activity: remoteAudioActivity, recordFault: (f) => sttFaults.record(f),
     });
     acts = teeActs(liveActs, {
-      'in-meeting': createActDispatch(pagelessControllers(backend.name, (r) => liveTranscript.chatSendResult(r))),
+      'in-meeting': createActDispatch(pagelessControllers(backend.name, actAnswers)),
       'transcription-language': languageActs,
     });
     console.log(`[bot] meeting backend: ${backend.name}`);
     if (inv.recordingEnabled) console.error(`[bot] ${backend.name}: recording was asked for, and this backend records nothing`);
   } else try {
     // The signed join module and page capture script this launch runs, verified — or the image's own,
-    // with the reason. A launch that names a bundle first asks meeting-api what to run now (hot-confirm.ts):
+    // with the reason. A launch that names a bundle first asks meeting-api what to run now (hot/confirm.ts):
     // only the bundles of its answer run. Fetched while the browser starts. None of it ever throws.
     const confirming: Promise<ConfirmedLaunch> = hotLaunch.join || hotLaunch.capture
       ? confirmHotLaunch(hotLaunch, { callbackUrl: inv.meetingApiCallbackUrl, token: inv.token, connectionId: inv.connectionId })
@@ -489,7 +514,18 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
     // speaker, the wall clock is the timing (epoch seconds, like the audio lanes), and
     // `completed` is immediate — a chat line has no draft phase.
     let chatSeq = 0;
+    const chatSender = createChatSender(session.page, inv);
+    if (inv.chatNotice || inv.chatStopWords?.length) {
+      chatConsent = createChatConsent({
+        notice: inv.chatNotice,
+        stopWords: inv.chatStopWords,
+        send: (t) => chatSender.send(t),
+        stop: (word) => stopByChat?.(word),
+      });
+    }
+    const consent = chatConsent;
     const publishChat = (sender: string, text: string): void => {
+      consent?.onChat(sender, text);
       const nowMs = Date.now();
       void transcript.publish({
         segment_id: `${inv.connectionId ?? 'session'}:chat:${nowMs}:${chatSeq++}`,
@@ -509,8 +545,17 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
     // each failure surfaces LOUD via onFault (console with a full-fidelity serr(e)) instead of
     // throwing into the orchestrator's leave-on-fail backstop (which would hang the bot up).
     pipeline = createLivePipeline({
-      startCapture: () => startCaptureBridge(sess.page, inv, bp, signalRecorder?.sink, publishChat, remoteAudioActivity),   // on the live meeting page
-      startRecording: rec ? () => startRecording(sess.page, inv, rec) : undefined,          // MediaRecorder → recording.v1
+      // on the live meeting page; the chat notice goes out once capture (and so the chat reader) is up
+      startCapture: () => startCaptureBridge(sess.page, inv, bp, signalRecorder?.sink, publishChat, remoteAudioActivity, retainedContext)
+        .then((r) => { if (consent) void consent.announce(); return r; }),
+      startRecording: rec ? async () => {
+        const stopAudio = await startRecording(sess.page, inv, rec);          // MediaRecorder → recording.v1
+        if (!wantsVideoCapture(inv)) return stopAudio;
+        let stopVideo: (() => Promise<void>) | undefined;
+        try { stopVideo = startVideoRecording(inv, { log: (m) => console.log(`[bot] ${m}`) }); }
+        catch (e) { console.error(`[bot] video: not started (the audio recording goes on): ${serr(e)}`); }
+        return () => stopBoth(stopAudio, stopVideo);
+      } : undefined,
       engine: bp,
       onFault: (stage, e) => {
         console.error(`[bot] live-pipeline: ${stage} failed (non-fatal, bot stays seated): ${serr(e)}`);
@@ -518,12 +563,12 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
     });
     // Tee acts: `speak`/`speak_stop` reach the SpeakController (gated on voiceAgentEnabled),
     // `chat_send` reaches the ChatSender (ungated: a text act, not a voice one) and its outcome goes
-    // back to meeting-api on the signed stream, and `reconfigure` reaches the transcription-language
+    // back to meeting-api on the signed stream, as does the answer to an act it cannot do, and `reconfigure` reaches the transcription-language
     // control.
     const inMeeting = createActDispatch({
       speak: createSpeakController(session.page, inv),
-      chat: createChatSender(session.page, inv),
-      report: (r) => liveTranscript.chatSendResult(r),
+      chat: chatSender,
+      ...actAnswers,
     });
     acts = teeActs(liveActs, { 'in-meeting': inMeeting, 'transcription-language': languageActs });
   } catch (e) {
@@ -532,7 +577,10 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
     pipeline = noBrowserPipeline();
     // No lane runs, so a reconfigure only updates a setting nothing reads — still validated and
     // logged, so the act is never silently dropped.
-    acts = teeActs(liveActs, { 'transcription-language': languageActs });
+    acts = teeActs(liveActs, {
+      'in-meeting': createActDispatch(pagelessControllers(inv.platform, actAnswers)),
+      'transcription-language': languageActs,
+    });
   }
 
   // Reachability gate (#530): only meaningful under a control plane (a callback URL is set). When
@@ -571,8 +619,12 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
       if (line) console.error(line);
       return mergeDegraded(sttFaults.report(), transcriptGapsReport(ranges));
     },
+    retainedContext: () => retainedContext?.report(),
   });
 
+  // The word in the meeting's chat that asks the bot to leave ends the session like a stop does.
+  stopByChat = (word) => orchestrator.stop('stopped', `${CHAT_STOP_REASON_PREFIX}${word}`);
+  if (chatConsent?.stoppedBy) stopByChat(chatConsent.stoppedBy);
   endVoiceNote = (reason) => {
     if (reason === 'left_alone') aloneHook?.();
     else orchestrator.stop('stopped');
@@ -603,7 +655,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
     return result.exitCode;
   } finally {
     // The session is over (its terminal callback is sent): a Redis auth failure from here on is
-    // the revoked credential, and ends the client instead of looping (adapters/redis-terminal.ts).
+    // the revoked credential, and ends the client instead of looping (adapters/redis-session-end.ts).
     redisSession.end();
     stopDeafLane();
     // Tear down the pipeline (capture bridge + recording + engine) + browser (best-effort — a

@@ -6,7 +6,7 @@
   value that changes what a customer is billed or limited to, what is recorded or kept, or what people in the
   meeting are told (today `capture.aloneSilenceWindowMs`: how long a bot stays alone is billed time). The bot
   drops such a value from a launch, meeting-api refuses a rollout that names one, and `bot-hot` refuses to
-  sign one. The bot (`src/hot-env.ts`) and meeting-api (`bot_hot`)
+  sign one. The bot (`src/hot/env.ts`) and meeting-api (`bot_hot`)
   both read this file. Add a setting here, and read its variable at the place it is used.
 - `keys.json` — the public keys a hot bundle must be signed by, and where bundles may be fetched from.
   Empty in the repository: a stock image runs only its own code.

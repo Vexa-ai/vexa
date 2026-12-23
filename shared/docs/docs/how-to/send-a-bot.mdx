@@ -1,6 +1,6 @@
 ---
 title: "Send a bot and get a transcript"
-description: "Send a bot to a Google Meet, Zoom, Teams, or Jitsi call and get a real-time transcript — hosted in one API call, or self-hosted under Apache-2.0."
+description: "Send a bot to a Google Meet, Zoom, Teams, Jitsi, or Nextcloud Talk call and get a real-time transcript — hosted in one API call, or self-hosted under Apache-2.0."
 ---
 
 A Vexa bot joins a call like any participant and streams back a **speaker-attributed** transcript. No
@@ -108,10 +108,37 @@ The only thing that changes between platforms is the `platform` value.
     The bot types a room password only on the meeting's own host, `meet.jit.si` or `8x8.vc`. If you self-host
     Vexa and the room is embedded from another host, add its exact name to `VEXA_MEETING_HOST_ALLOW`.
   </Tab>
+  <Tab title="Nextcloud Talk">
+    Self-hosted only, off by default. Every Talk bot signs in as one Nextcloud user that you configure on the deployment:
+    `NEXTCLOUD_BOT_USER` + `NEXTCLOUD_BOT_PASSWORD` (an app password) on the runtime, and
+    `VEXA_NEXTCLOUD_HOSTS` on the runtime, meeting-api and MCP (compose; on helm set them through
+    `extraEnv`, the password as `valueFrom.secretKeyRef`). `NEXTCLOUD_TALK_USERS` on meeting-api names who may send it (user ids, or `*`):
+    each of them can bring it into every room that user is a member of. Validated only with the high-performance backend.
+    A Nextcloud host that resolves to a private address also needs `VEXA_MEETING_HOST_ALLOW` on meeting-api.
+
+    ```bash
+    # the room token is the id; meeting_url is REQUIRED (https://<host>/call/<token>)
+    curl -X POST "$API_BASE/bots" \
+      -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+      -d '{"platform":"nextcloud_talk","native_meeting_id":"abc123xy","meeting_url":"https://cloud.example.org/call/abc123xy","bot_name":"Vexa"}'
+    ```
+  </Tab>
+  <Tab title="Yandex Telemost">
+    Validated live by its contributor; in this release by offline tests. The bot joins as a guest, so
+    with the waiting room on (the default for Yandex 360 organisations) the organiser admits it.
+
+    ```bash
+    # the numeric id from the /j/<id> link; meeting_url is needed only for a Yandex 360
+    # meeting (telemost.360.yandex.ru), whose host the id does not name
+    curl -X POST "$API_BASE/bots" \
+      -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+      -d '{"platform":"telemost","native_meeting_id":"12345678901234","meeting_url":"https://telemost.yandex.ru/j/12345678901234","bot_name":"Vexa"}'
+    ```
+  </Tab>
 </Tabs>
 
 `native_meeting_id` is the id **inside** the join URL (e.g. `abc-defg-hij` for Meet, the room name for
-Jitsi), not the whole URL.
+Jitsi, the room token for Nextcloud Talk), not the whole URL.
 
 Have only the URL? Send `meeting_url` alone — the API parses it to extract `platform`,
 `native_meeting_id`, and (for Zoom/Teams links that embed one) the passcode:
@@ -161,7 +188,8 @@ Recording is separate: pass `recording_enabled` / `RECORDING_ENABLED` if you als
 audio — audio only; there is no video recording path. See [Configuration](/configuration#transcription-stt).
 
 On Meet and Teams the bot may wait in the lobby until a host admits it; a Jitsi room with the
-lobby enabled behaves the same way.
+lobby enabled behaves the same way, and so does a Nextcloud Talk room whose lobby is closed to
+non-moderators.
 
 <Note>
 You often don't need this call at all: a [**planned** meeting](/how-to/plan-a-meeting) with a time
@@ -216,12 +244,44 @@ the call as your Google account. If the profile is signed out (session expired, 
 bot **refuses to join** with an `auth_session_missing` error — it never silently degrades to an anonymous
 join. Re-authenticate the browser profile and retry.
 
+## Let the room know, and let it say stop
+
+On Google Meet and Jitsi (the platforms whose bot can write in the meeting chat), two optional fields on
+`POST /bots` make the bot announce itself and honour a stop from the room, with no further call from you:
+
+```json
+{
+  "platform": "google_meet",
+  "native_meeting_id": "abc-defg-hij",
+  "bot_name": "Anna's notes",
+  "chat_notice": "Anna's notes is taking notes. Write stop to end it.",
+  "chat_stop_words": ["stop", "stop recording", "no notes"]
+}
+```
+
+- **`chat_notice`** (at most 2,000 characters) is posted into the meeting chat once, the moment the bot is
+  admitted. If the chat panel is not ready yet the bot tries again, three times in all.
+- **`chat_stop_words`** (1 to 20 entries, each at most 64 characters): when another participant writes a line
+  that **is** one of them — compared lower-cased, with punctuation dropped, so `Stop!` matches `stop` but
+  `don't stop` does not — the bot leaves at once. The meeting completes with `completion_reason: stopped` and
+  `reason: chat_stop:<the word>`, on its status and its `meeting.completed` webhook, so your app can tell a
+  stop from the room from one of your own.
+- The bot's own lines never count: the chat readers skip what the bot wrote.
+- A malformed value is a `422`, and so is either field on a platform other than Google Meet and Jitsi. Leave both
+  out and nothing changes.
+
 ## When the bot leaves on its own
 
 An active bot leaves after it receives no remote microphone audio for **10 minutes** and the meeting
 finishes as `completed(left_alone)`. The same rule covers an empty room and a room containing only silent
-notetakers: it listens to the remote-audio signal and does not identify participants by name. Bot-generated
-speech is not part of that signal.
+notetakers — on **Google Meet, Zoom, Microsoft Teams, and Jitsi** alike: it listens to the remote-audio
+signal (capture attached and able to hear, not "someone has already spoken") and does not identify
+participants by name. Bot-generated speech is not part of that signal.
+
+When remote streams are connected but deliver nothing for the whole window, the bot suspects its own capture:
+it restarts the capture once and, if nothing arrives for another window, leaves. On Microsoft Teams the participant list settles that case: Teams keeps its audio stream connected
+after the last participant has left, so a list that shows nobody but the bot lets it
+leave at the end of the first window.
 
 Set a per-meeting window with `automatic_leave.max_time_left_alone` (milliseconds):
 

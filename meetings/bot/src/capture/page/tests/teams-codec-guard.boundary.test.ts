@@ -1,7 +1,7 @@
 /**
  * Teams codec guard — the boundary, in a real headless Chromium.
  *
- * The unit test (mixed-capture-core/src/teams-codec-guard.test.ts) proves the rewrite on Node's
+ * The unit test (mixed-capture-core/src/teams/tests/codec-guard.test.ts) proves the rewrite on Node's
  * fetch types. What only a browser can prove is the WIRING the bot depends on:
  *
  *   1. the guard is in place at DOCUMENT START, so a page script that fetches the calling config
@@ -18,7 +18,7 @@
  * Where headless Chromium cannot launch the test SKIPS LOUDLY with exit 0, like the other
  * boundary tests.
  *
- * Run: npx tsx src/teams-codec-guard.boundary.test.ts
+ * Run: npx tsx src/capture/page/tests/teams-codec-guard.boundary.test.ts
  */
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';

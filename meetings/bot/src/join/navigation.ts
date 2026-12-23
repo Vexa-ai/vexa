@@ -1,37 +1,21 @@
 /**
- * meeting-navigation — where the bot's browser may go, for every bot (guest or signed in).
+ * Where a meeting's browser may go, for every bot, as checks that need no browser.
  *
- * The meeting URL is chosen by whoever sent the bot. meeting-api holds it to the meeting host rule
- * before the spawn (`bot_spawn/meeting_host.py`): the host is the platform's (or, for Jitsi and a
- * Zoom front door, an organisation's own) and resolves to a public or operator-listed address. A
- * browser, though, follows redirects and resolves names again on its own. So the browser holds every
- * navigation to the same rule:
+ * meeting-api holds the meeting URL to the meeting host rule before the spawn. A browser follows
+ * redirects and resolves names again on its own, so the bot holds every navigation to the same rule:
  *
- *  - a TOP-LEVEL navigation (the page, or a popup) stays on the platform's domains or the meeting's
- *    own host (`NAVIGATION_DOMAINS`, the meeting URL's host, the operator's listed hosts);
- *  - ANY navigation (frames too) reaches a public address: the host is resolved and every address
- *    checked by the outbound URL guard (`@vexa/transcribe-whisper` url-guard, the TypeScript twin of
- *    outbound-url.v1), unless the operator's `meetingHostAllow` (invocation.v1) admits it;
- *  - ANY request to an internal IP literal or a deployment-only name (`localhost`, a metadata name,
- *    a single label) is refused outright — no lookup needed.
+ *  - a top-level navigation (the page, or a popup) stays on the platform's domains, the meeting's own
+ *    host or a host the operator listed;
+ *  - any navigation, frames too, reaches a public address, unless the operator's allowance admits it;
+ *  - any request to an internal IP literal or a deployment-only name is refused with no lookup.
  *
- * Three layers, because each sees a different part of a navigation:
- *  1. request interception (`context.route`) sees the first request of each navigation and every
- *     subresource, and aborts before anything leaves the browser;
- *  2. a CDP `Fetch` handler at the RESPONSE stage sees each redirect hop's 3xx and its `Location`
- *     before Chromium follows it (Playwright continues redirect hops without routing them), and
- *     fails the hop when the target is refused;
- *  3. the meeting's own host, when it is not a platform domain, is resolved and checked at launch
- *     and pinned in Chromium's resolver (`--host-resolver-rules`), so a record that flips later
- *     (DNS rebinding) still reaches the checked address.
- * A top-level refusal is recorded; the join then fails with a `meeting_host_refused` reason.
+ * navigation-guard.ts enforces these checks in a real browser.
  */
-import { AUTH_NAVIGATION_DOMAINS, hostAllowed, type BrowserContext, type Page } from '@vexa/remote-browser';
+import { AUTH_NAVIGATION_DOMAINS, hostAllowed } from '@vexa/remote-browser';
 import {
   allowanceAdmitsHost, allowanceAdmitsIp, isBlockedHostname, isBlockedIp, literalAddress, parseAllowance,
   resolveHost, type OperatorAllowance, type Resolver,
 } from '@vexa/transcribe-whisper';
-import type { JoinDriver, JoinOutcome, JoinResult } from '../orchestrator/ports.js';
 
 /** The reason code a refused navigation's join failure starts with. */
 export const MEETING_HOST_REFUSED = 'meeting_host_refused';
@@ -139,131 +123,4 @@ export async function pinMeetingHostArgs(policy: NavigationPolicy, resolver: Res
   if (!ips.length) return [];
   const ip = ips.find((a) => !a.includes(':')) ?? ips[0];
   return [`--host-resolver-rules=MAP ${host} ${ip.includes(':') ? `[${ip}]` : ip}`];
-}
-
-type Route = Parameters<Parameters<BrowserContext['route']>[1]>[0];
-type Request = ReturnType<Route['request']>;
-type CDPSession = Awaited<ReturnType<BrowserContext['newCDPSession']>>;
-
-export interface NavigationGuard {
-  /** The first refused top-level navigation, as a join failure reason; null while none. */
-  refusal(): string | null;
-}
-
-export interface GuardOptions {
-  resolver?: Resolver;
-  log?: (line: string) => void;
-}
-
-function isTopLevel(request: Request): boolean {
-  try { return request.frame().parentFrame() === null; } catch { return false; }
-}
-
-/** Hold every navigation of `context` (every page, popup and frame in it) to `policy`. */
-export async function guardMeetingNavigation(context: BrowserContext, policy: NavigationPolicy,
-  opts: GuardOptions = {}): Promise<NavigationGuard> {
-  const resolver = opts.resolver ?? resolveHost;
-  const log = opts.log ?? ((line: string) => console.warn(line));
-  let refused: string | null = null;
-  const refuse = (verdict: Exclude<Verdict, { ok: true }>, topLevel: boolean, how: string) => {
-    const line = `navigation failed — ${how} to ${verdict.host} refused: ${verdict.why}`;
-    log(`[bot] ${MEETING_HOST_REFUSED}: ${line}`);
-    if (topLevel && !refused) refused = `${MEETING_HOST_REFUSED}: ${line}`;
-  };
-
-  // 1. The first request of every navigation, and every subresource.
-  await context.route(() => true, async (route: Route) => {
-    const request = route.request();
-    let url: URL;
-    try { url = new URL(request.url()); } catch { return route.fallback(); }
-    const navigation = request.isNavigationRequest();
-    const topLevel = navigation && isTopLevel(request);
-    const verdict = navigation
-      ? await checkNavigation(url, policy, topLevel, resolver)
-      : checkWithoutLookup(url, policy, false);
-    if (verdict.ok) {
-      if (topLevel) log(`[bot] navigation guard: allowed a navigation to ${url.hostname}`);
-      return route.fallback();
-    }
-    refuse(verdict, topLevel, navigation ? 'a navigation' : 'a request');
-    return route.abort('blockedbyclient');
-  });
-
-  // 2. Every redirect hop of a document, before the browser follows it.
-  const watchRedirects = async (page: Page) => {
-    let cdp: CDPSession;
-    try {
-      cdp = await context.newCDPSession(page);
-      const tree = await cdp.send('Page.getFrameTree') as { frameTree: { frame: { id: string } } };
-      const mainFrameId = tree.frameTree.frame.id;
-      cdp.on('Fetch.requestPaused', (ev: {
-        requestId: string; frameId?: string; request: { url: string };
-        responseStatusCode?: number; responseHeaders?: Array<{ name: string; value: string }>;
-      }) => {
-        void (async () => {
-          const status = ev.responseStatusCode ?? 0;
-          const location = (ev.responseHeaders ?? []).find((h) => h.name.toLowerCase() === 'location')?.value;
-          if (status >= 300 && status < 400 && location) {
-            let target: URL | null = null;
-            try { target = new URL(location, ev.request.url); } catch { target = null; }
-            const topLevel = ev.frameId === mainFrameId;
-            const verdict = target ? await checkNavigation(target, policy, topLevel, resolver) : OK;
-            if (!verdict.ok) {
-              refuse(verdict, topLevel, 'a redirect');
-              await cdp.send('Fetch.failRequest', { requestId: ev.requestId, errorReason: 'BlockedByClient' });
-              return;
-            }
-            if (topLevel && target) log(`[bot] navigation guard: allowed a redirect to ${target.hostname}`);
-          }
-          await cdp.send('Fetch.continueRequest', { requestId: ev.requestId });
-        })().catch(() => { /* the page or request may be gone */ });
-      });
-      await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*', resourceType: 'Document', requestStage: 'Response' }] });
-    } catch (e) {
-      log(`[bot] navigation guard: redirect hops are checked where they land only (${String(e)})`);
-    }
-  };
-
-  // Where a redirect landed anyway (no CDP session): a top-level frame off the list is blanked and
-  // recorded. Its request has left by then; layer 2 is what stops it before it does.
-  const watchLandings = (page: Page) => page.on('framenavigated', (frame) => {
-    if (frame.parentFrame() !== null) return;
-    let url: URL;
-    try { url = new URL(frame.url()); } catch { return; }
-    const verdict = checkWithoutLookup(url, policy, true);
-    if (verdict.ok) return;
-    refuse(verdict, true, 'a landing');
-    frame.goto('about:blank').catch(() => { /* the frame may be gone */ });
-  });
-
-  for (const page of context.pages()) { await watchRedirects(page); watchLandings(page); }
-  context.on('page', (page) => { void watchRedirects(page); watchLandings(page); });
-
-  return { refusal: () => refused };
-}
-
-/** The join driver with the guard's verdict on top: when a top-level navigation was refused, the
- *  join fails with the `meeting_host_refused` reason, whatever the platform layer saw afterwards
- *  (a blank page, a navigation error). The `navigation failed` words classify it as a navigation
- *  failure in join-evidence. */
-export function withNavigationRefusal(driver: JoinDriver, guard: NavigationGuard): JoinDriver {
-  const refused = (): JoinResult | null => {
-    const reason = guard.refusal();
-    return reason ? { outcome: 'error', reason, signals: driver.lastSignals?.() } : null;
-  };
-  return {
-    ...driver,
-    async join(report) {
-      let result: JoinOutcome | JoinResult;
-      try {
-        result = await driver.join(report);
-      } catch (e) {
-        const r = refused();
-        if (r) return r;
-        throw e;
-      }
-      const outcome = typeof result === 'string' ? result : result.outcome;
-      return outcome === 'admitted' ? result : (refused() ?? result);
-    },
-  };
 }

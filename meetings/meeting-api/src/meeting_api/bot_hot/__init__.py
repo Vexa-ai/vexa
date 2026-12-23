@@ -378,7 +378,7 @@ def sanitize_report(raw: Any) -> Optional[dict]:
             out[kind] = report
     if raw.get("confirm") in CONFIRMS:
         out["confirm"] = raw["confirm"]
-    for k in AUDIO:                                  # when audio first flowed after the join, in ms (hot-report.ts)
+    for k in AUDIO:                                  # when audio first flowed after the join, in ms (hot/report.ts)
         if _is_int(raw.get(k)) and 0 <= raw[k] < 2**53:
             out[k] = raw[k]
     if raw.get("audio_signal") is True:              # this bot reports the first audio as it comes (autostop.py)

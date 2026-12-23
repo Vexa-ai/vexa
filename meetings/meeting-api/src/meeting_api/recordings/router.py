@@ -5,6 +5,8 @@
     ``require_recording_upload_token``), which names the meeting and the session it may write; the
     internal tier is also accepted. Multipart form: ``file`` + ``session_uid`` + media metadata.
     Folds the chunk into ``meeting.data['recordings']`` JSONB. ``include_in_schema=False`` (internal).
+  * **POST /internal/recordings/hls** — one file of a screen recording, same token rule.
+  * **GET /recordings/{recording_id}/hls/{name}** — the playlist of a screen recording and its parts.
   * **GET /recordings** — the caller's recordings (from ``meeting.data``), scoped by the
     gateway-injected ``x-user-id``.
   * **GET /recordings/{recording_id}/master?type=audio|video** — finalize-on-read: build + upload the
@@ -27,16 +29,20 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from ..meeting_token import InvalidMeetingToken, admit_session
 from ..regime import require_person
 from .ports import RecordingRepo, Storage
-from .deletion import MeetingNotTerminal, delete_owned_recording
+from .deletion import MeetingNotTerminal, RecordingInAnotherStore, delete_owned_recording
 from .jsonb import RECORDING_MEDIA_FORMATS, RECORDING_MEDIA_TYPES
 from .service import (
     SIGNAL_MEDIA_TYPE,
+    HLS_FILE,
     InvalidRecordingChunk,
     InvalidSignalTape,
+    RecordingNotStarted,
     SessionNotFound,
     finalize_master,
+    hls_content_type,
     master_is_current,
     upload_chunk,
+    upload_hls_file,
     upload_signal_tape,
 )
 
@@ -320,6 +326,35 @@ def build_router(
             raise HTTPException(status_code=422, detail=str(e))
         return JSONResponse(content=receipt)
 
+    @router.post("/internal/recordings/hls", include_in_schema=False)
+    async def internal_upload_hls(
+        file: UploadFile = File(...),
+        metadata: str = Form(...),
+        authorization: Optional[str] = Header(default=None),
+    ):
+        """One HLS file of a bot's screen recording. Same credentials as the chunk upload."""
+        try:
+            meta = json.loads(metadata)
+        except ValueError:
+            meta = None
+        if not isinstance(meta, dict) or not meta.get("session_uid"):
+            raise HTTPException(status_code=422, detail="metadata must be a JSON object with session_uid")
+        session_uid, name = str(meta["session_uid"]), str(meta.get("name") or "")
+        token_meeting_id = _upload_scope(authorization, session_uid, token_secret)
+        if not HLS_FILE.fullmatch(name):
+            raise HTTPException(status_code=422, detail="name must be init.mp4, chunk-<n>.m4s or playlist.m3u8")
+        try:
+            receipt = await upload_hls_file(
+                repo, storage, token_meeting_id=token_meeting_id, session_uid=session_uid, name=name,
+                data=await file.read(), is_final=meta.get("is_final") is True,
+                capture_started_at_ms=meta.get("capture_started_at_ms"),
+            )
+        except RecordingNotStarted as e:
+            raise HTTPException(status_code=409, detail=str(e))
+        except SessionNotFound as e:
+            raise HTTPException(status_code=404, detail=str(e))
+        return JSONResponse(content=receipt)
+
     @router.get("/recordings")
     async def list_recordings(
         request: Request,
@@ -395,6 +430,8 @@ def build_router(
                 status_code=409,
                 detail="Recording can only be deleted after the meeting lifecycle is terminal",
             )
+        except RecordingInAnotherStore as exc:
+            raise HTTPException(status_code=503, detail=str(exc))
         if receipt is None:
             raise HTTPException(status_code=404, detail="Recording not found")
         return JSONResponse(content=receipt)
@@ -436,6 +473,25 @@ def build_router(
             "duration_seconds": (mf or {}).get("duration_seconds"),
         })
 
+    @router.get("/recordings/{recording_id}/hls/{name}")
+    async def get_recording_hls(
+        recording_id: int,
+        name: str,
+        request: Request,
+        x_user_id: Optional[str] = Header(default=None),
+    ):
+        """A screen recording, as HLS: ``playlist.m3u8``, then the parts it names, on this same path."""
+        user_id = _resolve_user_id(x_user_id)
+        rec = next((r for r in await _readable(user_id, request) if r.get("id") == recording_id), None)
+        media = next((m for m in (rec or {}).get("media_files", []) if m.get("type") == "hls"), None)
+        if media is None or not HLS_FILE.fullmatch(name):
+            raise HTTPException(status_code=404, detail="No such recording file")
+        key = f"{media['storage_path'].rsplit('/', 1)[0]}/{name}"
+        if not await storage.exists(key):
+            raise HTTPException(status_code=404, detail="No such recording file")
+        return Response(content=await storage.get(key), media_type=hls_content_type(name),
+                        headers={"Cache-Control": "private, no-store"})
+
     @router.get("/recordings/{recording_id}/media/{media_file_id}/raw")
     async def get_recording_media_raw(
         recording_id: int,
@@ -458,7 +514,7 @@ def build_router(
             (m for m in rec.get("media_files", []) if str(m.get("id")) == str(media_file_id)),
             None,
         )
-        if mf is None:
+        if mf is None or mf.get("type") not in RECORDING_MEDIA_TYPES:
             raise HTTPException(status_code=404, detail="No such media file")
         # Serve the ASSEMBLED master, never a raw part or the empty final-signal chunk: the ONLY
         # playable object is master.<fmt>. When the media file's own counters say that master

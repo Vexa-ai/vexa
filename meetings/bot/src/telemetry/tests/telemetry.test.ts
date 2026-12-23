@@ -9,7 +9,7 @@
  *     proving the stored signal replays through the same wire shape (O-TEL-2);
  *   • the tap is ZERO-OVERHEAD when the sink is unset (no captureFrame calls, no PCM work) — the
  *     proven live-capture path is never altered.
- * Run: npx tsx src/telemetry.test.ts
+ * Run: npx tsx src/telemetry/tests/telemetry.test.ts
  */
 import Ajv2020, { type ValidateFunction } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';

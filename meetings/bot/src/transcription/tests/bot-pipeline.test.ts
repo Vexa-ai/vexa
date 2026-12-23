@@ -9,7 +9,7 @@
  *     transcript.schema.json — same pattern as transcript-redis.test.ts) and correctly attributed;
  *   • two overlapping channels transcribe independently with no cross-channel mislabel;
  *   • stop() disposes the lane (flush every turn → finalize).
- * Run: npx tsx src/pipeline.test.ts
+ * Run: npx tsx src/transcription/tests/bot-pipeline.test.ts
  */
 import Ajv2020, { type ValidateFunction } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';

@@ -6,7 +6,7 @@ Artifact : onnx-community/pyannote-segmentation-3.0
 Role     : baked into /opt/hf-cache and loaded OFFLINE at runtime by the mixed
            (Zoom/Teams) speaker-diarization lane — see
            meetings/bot/warm-hf-cache.mjs and
-           meetings/bot/modules/mixed-pipeline/src/pyannote-segmenter.ts
+           meetings/bot/modules/mixed-pipeline/src/turns/pyannote-segmenter.ts
 Baked by : meetings/bot/Dockerfile (vexaai/vexa-bot)
            meetings/shared/deploy/lite/Dockerfile.lite            (vexaai/vexa-lite)
 Source   : https://huggingface.co/onnx-community/pyannote-segmentation-3.0

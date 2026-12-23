@@ -65,7 +65,8 @@ export function LiveSession({ platform, nativeId, onEnd }: LiveSessionProps) {
     }
   };
 
-  const platformConfig = PLATFORM_CONFIG[platform];
+  // A platform this dashboard does not know yet has no entry; it is shown by its own name.
+  const platformConfig: { name: string; bgColor?: string; textColor?: string } = PLATFORM_CONFIG[platform] ?? { name: platform };
   const statusConfig = botStatus ? MEETING_STATUS_CONFIG[botStatus] : null;
 
   // Check if meeting is still active

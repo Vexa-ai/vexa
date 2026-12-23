@@ -1,0 +1,14 @@
+{
+ "title": "save what was found",
+ "schema": "agent-jobs.schema.json#/$defs/call",
+ "verdict": "accept",
+ "value": {
+  "name": "save_web_update",
+  "arguments": {
+   "job": "4590b77d-1848-8cf7-9b99-645c392e44d2",
+   "rev": 3,
+   "findings": "The company opened an office.\nhttps://example.org/news",
+   "summary": "1 searches"
+  }
+ }
+}

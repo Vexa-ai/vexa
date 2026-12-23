@@ -2,7 +2,7 @@
  * The deaf-capture repair reaches the frame the capture runs in, past frames that reject or never
  * answer. Drives the shipped restartMixedCapture over stub frames.
  *
- * Run: npx tsx src/capture-restart.test.ts
+ * Run: npx tsx src/capture/tests/restart.test.ts
  */
 import { restartMixedCapture } from '../bridge.js';
 

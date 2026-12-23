@@ -1,6 +1,6 @@
 /**
  * hot-env: a launch's settings reach the variables the lanes read; nothing else does, and nothing bad
- * stops a bot. Run: tsx src/hot-env.test.ts
+ * stops a bot. Run: tsx src/hot/tests/env.test.ts
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -90,8 +90,18 @@ const code = [join(HERE, '..', '..'), ...['mixed-pipeline', 'gmeet-pipeline', 'w
 {
   const first = /^import .*$/m.exec(readFileSync(join(HERE, '../../index.ts'), 'utf8'))?.[0] ?? '';
   check('hot-env is the first import of the composition root', first.includes("'./hot/env.js'"), first);
-  const own = [...readFileSync(join(HERE, '../env.ts'), 'utf8').matchAll(/^import .* from .(.*).;$/gm)].map((m) => m[1]);
-  check('… and imports Node builtins only', own.every((m) => m.startsWith('node:')), own.join());
+  const outside: string[] = [];
+  const read = new Set<string>();
+  const follow = (file: string): void => {
+    if (read.has(file)) return;
+    read.add(file);
+    for (const [, from] of readFileSync(join(HERE, '..', file), 'utf8').matchAll(/^import .* from .(.*).;$/gm)) {
+      if (/^\.\/[\w-]+\.js$/.test(from)) follow(from.slice(2).replace(/js$/, 'ts'));
+      else if (!from.startsWith('node:')) outside.push(`${file}: ${from}`);
+    }
+  };
+  follow('env.ts');
+  check('… and, with the files of its folder it reads, imports Node builtins only', outside.length === 0 && read.size > 1, outside.join());
 }
 {
   // end to end: the process starts with the document, the lane's module loads with the value

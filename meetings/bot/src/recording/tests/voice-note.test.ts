@@ -4,7 +4,7 @@
  * into the same lane a meeting's audio takes. Offline: an in-memory stream stands in for Redis and a
  * recording engine stands in for the lane.
  *
- * Run: tsx src/voice-note.test.ts
+ * Run: tsx src/recording/tests/voice-note.test.ts
  */
 import { encodeAudioFrame } from '@vexa/capture-codec';
 import {

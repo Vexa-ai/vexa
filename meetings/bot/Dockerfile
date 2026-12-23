@@ -24,7 +24,7 @@
 
 # ------------------------------------------------------------------------------
 # The Ed25519 keys this image accepts a hot bundle signed by, and where it may fetch one from
-# (src/signed-bundle.ts). The repository's file is empty: such an image runs only its own code.
+# (src/hot/signed-bundle.ts). The repository's file is empty: such an image runs only its own code.
 # A deployment brings its own without touching the tree:
 #   docker build --build-context hotkeys=<dir holding keys.json> …
 # ------------------------------------------------------------------------------
@@ -86,9 +86,9 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
 # (gate:isolation — they are a BROWSER bundle, not a Node import), so the
 # `@vexa/bot...` selector below does NOT pull them. The bot's own `build` script
 # runs build-browser-utils.mjs, which esbuild-bundles these bricks' dist into
-# window.VexaBrowserUtils (the global capture-bridge.ts injects via addInitScript) —
+# window.VexaBrowserUtils (the global capture/bridge.ts injects via addInitScript) —
 # so their dist/ must already exist when the bot build runs.
-RUN pnpm --filter "@vexa/capture-codec" --filter "@vexa/gmeet-capture" --filter "@vexa/mixed-capture-core" --filter "@vexa/record-chunker" --filter "@vexa/jitsi-capture" --filter "@vexa/teams-capture" --filter "@vexa/zoom-capture" run build
+RUN pnpm --filter "@vexa/capture-codec" --filter "@vexa/gmeet-capture" --filter "@vexa/mixed-capture-core" --filter "@vexa/record-chunker" --filter "@vexa/jitsi-capture" --filter "@vexa/telemost-capture" --filter "@vexa/teams-capture" --filter "@vexa/zoom-capture" run build
 
 # Build @vexa/bot and everything it depends on (the `...` selector pulls the deps;
 # pnpm runs them in topological order, each package's own `build` = tsc → dist/).
@@ -121,7 +121,7 @@ FROM vexa/meet-join-env:dev AS runtime
 
 # The bot's OWN runtime deps NOT in the meet-join env: PulseAudio (the speak/TTS
 # + capture audio chain), fluxbox (a WM for the X11 session), and the aws CLI —
-# the authenticated-bot session store (@vexa/remote-browser session-store.ts)
+# the authenticated-bot session store (@vexa/remote-browser session/profile.ts)
 # shells out to `aws s3` to restore the signed-in profile before launch and write
 # it back on clean teardown; without the binary every authenticated spawn fails
 # at session-restore. The Playwright + humanized-X11 stack (xvfb·xdotool·xclip·
@@ -144,6 +144,7 @@ RUN --mount=type=bind,source=meetings/shared/deploy/aws-cli,target=/mnt/aws-cli 
     && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends \
        pulseaudio \
+       ffmpeg \
        fluxbox \
        socat \
        ca-certificates \
@@ -186,7 +187,7 @@ WORKDIR /app
 COPY --from=builder /build /app
 COPY --from=hotkeys /keys.json /app/meetings/bot/hot/keys.json
 
-# The page-side capture bundle, at the EXACT path capture-bridge.ts injects via
+# The page-side capture bundle, at the EXACT path capture/bridge.ts injects via
 # addInitScript: BROWSER_UTILS_PATH = '/app/browser-utils.global.js'. It is already
 # in the tree above (meetings/bot/dist/), but the bot resolves it from
 # /app, so place it there explicitly so window.VexaBrowserUtils is present on every

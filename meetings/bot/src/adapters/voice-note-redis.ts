@@ -55,7 +55,7 @@ export function createRedisAudioStreamReader(opts: { client: RedisStreamClient; 
 export type LiveRedisStreamClient = RedisStreamClient & { quit(): Promise<void> };
 
 /** A dedicated node-redis v4 connection for the reader, connected on first read. It stops
- *  reconnecting once the session is over (`redis-terminal.ts`), so a revoked credential ends it. */
+ *  reconnecting once the session is over (`adapters/redis-session-end.ts`), so a revoked credential ends it. */
 export function redisStreamClientFrom(redisUrl: string, opts: BotRedisOptions = {}): LiveRedisStreamClient {
   const client = createClient({ url: redisUrl, socket: { reconnectStrategy: botReconnectStrategy(opts.session) } });
   client.on('error', (err: unknown) => {

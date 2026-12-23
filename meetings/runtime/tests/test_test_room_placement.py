@@ -243,6 +243,7 @@ def test_the_overlay_can_set_only_its_allowed_keys(monkeypatch):
 
     monkeypatch.setattr(kb, "pod_overrides", hostile)
     monkeypatch.setenv("RUNTIME_K8S_BOT_IMAGE_PULL_SECRETS", '["bot-reg"]')
+    monkeypatch.setenv("RUNTIME_K8S_BOT_SHM_SIZE", "0")       # leaves only the overlay's own mounts
     pod = _spawn(monkeypatch, "meeting-bot", "google_meet")
     spec, container = pod["spec"], pod["spec"]["containers"][0]
     assert spec["automountServiceAccountToken"] is False and spec["enableServiceLinks"] is False

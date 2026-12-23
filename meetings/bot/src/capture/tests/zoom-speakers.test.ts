@@ -14,7 +14,7 @@
  * `recordHint() { /* not the gmeet lane *\/ }` — a no-op (pipeline.ts). The test
  * kept passing only because it injects its own spy pipeline, so it was guarding a
  * seam production discards. Same defect the author found and fixed in
- * csrc-wiring.test.ts (commit 389dfa20); this is its sibling.
+ * capture/tests/transport-edges.test.ts (commit 389dfa20); this is its sibling.
  *
  * The two seams Zoom ACTUALLY uses, and what is asserted here now:
  *   1. the page-side RESOLVER (`__vexaTrackNamer.onSpeak` — @vexa/zoom-capture's
@@ -32,7 +32,7 @@
  *
  * RED at any base where the bundle lacks @vexa/zoom-capture or the zoom branch
  * of the bridge doesn't start the watcher: zero arrivals.
- * Run: npx tsx src/zoom-speaker-wiring.test.ts
+ * Run: npx tsx src/capture/tests/zoom-speakers.test.ts
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -41,7 +41,7 @@ import { startCaptureBridge } from '../bridge.js';
 import type { Invocation } from '../../config/config.js';
 import type { BotPipeline } from '../../transcription/bot-pipeline.js';
 import type { RemoteAudioActivityTap } from '../../orchestrator/aloneness/monitor.js';
-import type { TelemetrySink } from '../../telemetry/recorder.js';
+import type { TelemetrySink } from '../../orchestrator/ports.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail?: string) => {

@@ -1,6 +1,6 @@
 /**
  * L2: the injected-backend seam without a backend's own process: what reaches the lane, what counts
- * as presence, and what a capture failure leaves on record. Run: npx tsx src/meeting-backend.test.ts
+ * as presence, and what a capture failure leaves on record. Run: npx tsx src/wiring/tests/meeting-backend.test.ts
  */
 import { createActDispatch } from '../../orchestrator/act-dispatch.js';
 import { createRemoteAudioActivityTap } from '../../orchestrator/aloneness/monitor.js';
@@ -58,10 +58,11 @@ function harness(startCapture?: MeetingBackend['startCapture']) {
     JSON.stringify(h.faults) === '[{"source":"capture","kind":"capture_fault","detail":"other: capture_start_failed"}]');
 }
 {
-  const reports: unknown[] = [];
-  const act = createActDispatch(pagelessControllers('other', async (r) => { reports.push(r); }, quiet));
+  const reports: unknown[] = [], answers: unknown[] = [];
+  const act = createActDispatch(pagelessControllers('other', { report: async (r) => { reports.push(r); }, answer: async (r) => { answers.push(r); } }, [], quiet));
   await act({ action: 'chat_send', text: 'hello', id: 'c1' } as never);
   await act({ action: 'speak', text: 'hello' } as never);
+  check('speaking is answered as not supported', JSON.stringify(answers) === '[{"action":"speak","outcome":"not_supported"}]', JSON.stringify(answers));
   check('a chat send is answered as not posted', JSON.stringify(reports) === '[{"id":"c1","posted":false,"reason":"unsupported_platform"}]');
 }
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }

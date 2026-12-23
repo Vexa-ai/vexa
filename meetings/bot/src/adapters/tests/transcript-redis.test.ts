@@ -9,7 +9,7 @@
  *   • PUBLISH hits `tc:meeting:{meetingId}:mutable` with `{ type: 'transcript', meeting:{id}, segment }`;
  *   • with the session token, every stream entry carries `auth` (the token's header.payload) and
  *     `sig` (HMAC-SHA256 of the payload keyed with the token) — the vector the collector pins too.
- * Run: npx tsx src/adapters/transcript-redis.test.ts
+ * Run: npx tsx src/adapters/tests/transcript-redis.test.ts
  */
 import Ajv2020, { type ValidateFunction } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
@@ -241,6 +241,19 @@ async function main(): Promise<void> {
     check('chat_send_result: a posted line carries no reason',
       JSON.stringify(b) === JSON.stringify({ type: 'chat_send_result', meeting_id: 5, id: 'req-2', posted: true }), JSON.stringify(b));
     check('chat_send_result: nothing on the live channel', publishes.length === 0, JSON.stringify(publishes));
+  }
+
+  // ── act_result: a command the bot cannot carry out, signed on the same stream ──
+  {
+    const { client, xadds, pubs: publishes } = fakeClient();
+    const token = 'eyJhbGciOiJIUzI1NiJ9.eyJtZWV0aW5nX2lkIjo1fQ.c2lnbmF0dXJl';
+    await createRedisTranscriptSink({ client, meetingId: 5, token }).actResult({ action: 'screen_show', outcome: 'not_supported' });
+    const x = xadds[0]!;
+    check('act_result: one signed entry on the transcription stream, nothing on the live channel',
+      xadds.length === 1 && publishes.length === 0 && x.key === TRANSCRIPTION_STREAM
+        && x.fields.sig === createHmac('sha256', token).update(x.fields.payload!).digest('hex'));
+    check('act_result: the command and its outcome',
+      x.fields.payload === '{"type":"act_result","meeting_id":5,"action":"screen_show","outcome":"not_supported"}', x.fields.payload);
   }
 
   if (failed) { console.error(`\n❌ transcript-redis (L3): ${failed} check(s) FAILED.`); process.exit(1); }

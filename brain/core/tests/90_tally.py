@@ -17,8 +17,9 @@
 8. group_by (step 73): 1 or 2 fields a landed Kind declares, groups {values, n, hits?} by n; count_where hits per group in where's
    grammar; where filters first; a hidden node is not counted; past TALLY_GROUP_BY groups 400 group_ceiling; an undeclared field,
    a hidden declaration, three fields, a path, or group_by beside time, by, split or of refused; the old SQL calls answer as before."""
-import datetime, importlib.util, json, os, subprocess, time, types, uuid
+import datetime, importlib.util, json, os, subprocess, sys, time, types, uuid
 from lib import *
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "api"))   # automations.py imports its neighbours
 
 AUTO = os.path.join(REPO, "core", "api", "automations.py")
 spec = importlib.util.spec_from_file_location("automations", AUTO); A = importlib.util.module_from_spec(spec); spec.loader.exec_module(A)

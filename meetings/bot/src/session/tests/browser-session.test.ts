@@ -14,7 +14,7 @@
  *     exit 0; a failed restore exits 1 and posts nothing;
  *   • no log line carries the token, the VNC password or a profile byte;
  *   • main() runs this mode when VEXA_BROWSER_SESSION is set, without VEXA_BOT_CONFIG.
- * Run: npx tsx src/browser-session.test.ts
+ * Run: npx tsx src/session/tests/browser-session.test.ts
  */
 import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -24,9 +24,8 @@ import { fileURLToPath } from 'node:url';
 import type { ChildProcess } from 'node:child_process';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { isSessionProfilePath, type ProvisionLoginOptions } from '@vexa/remote-browser';
-import {
-  AUTH_PLATFORM_OF, BrowserSessionConfigError, parseBrowserSession, runBrowserSession, type BrowserSessionDeps,
-} from '../browser-session.js';
+import { AUTH_PLATFORM_OF, BrowserSessionConfigError, parseBrowserSession } from '../browser-session-config.js';
+import { runBrowserSession, type BrowserSessionDeps } from '../browser-session.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CONTRACT = join(HERE, '..', '..', '..', '..', 'shared', 'contracts', 'session-profile.v1');

@@ -283,11 +283,11 @@ Set them:
 |---|---|---|
 | **P2** contracts | a call is the sealed `invocation.v1` / `api.v1` / `ws.v1` platform value `vexa_call`; the listener's room is the `invocation.v1` `Call` block | `gate:schema`, `gate:contract-version` |
 | **P3** one owner per domain (ADR-0037) | the meeting is meeting-api's, which creates the room and listener; the session is agent-api's, which decides who joins; neither calls the other to decide | meeting-api `test_call_spawn.py`, agent-api `test_session_calls.py` |
-| **P7** disposable workers | the listener is the ordinary meeting bot without its browser: it boots, joins, emits and dies | bot `call.test.ts` |
+| **P7** disposable workers | the listener is the ordinary meeting bot without its browser: it boots, joins, emits and dies | bot `orchestrator/call/tests/session.test.ts` |
 | **P11** we operate media, we do not write it | the media server is unmodified LiveKit (Apache-2.0), pinned by digest | `gate:image-licenses` |
 | **P14** config is a contract | every service key above is declared in `config.v1` and set on Compose and Helm, the two surfaces that carry calls | `gate:config-contract` |
 | **P20** authorize every access | room tokens are minted only for session participants, for one room, for ten minutes; joining never creates a room | the deny tests below |
-| **P22** guaranteed teardown | an emptied room, a room nobody joined, or the cap ends the call; the room expires on the server too | bot `call.test.ts` |
+| **P22** guaranteed teardown | an emptied room, a room nobody joined, or the cap ends the call; the room expires on the server too | bot `orchestrator/call/tests/session.test.ts` |
 
 ### Security
 

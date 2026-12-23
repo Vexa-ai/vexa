@@ -52,7 +52,7 @@ async def run_user_sync(
     lists refresh. ``rows`` (optional) is the user's meeting rows, read ONCE per tick by the
     sweep and shared across that user's connections — ``sync_user`` keeps the list current as it
     writes. ``client`` (optional) is a shared pinned httpx client for the feed fetch."""
-    from . import fetch_ics, parse_ics, sync_user
+    from . import fetch_ics, local_time_changeover, parse_ics, sync_user
 
     user_id = cfg.get("user_id")
     moment = now or datetime.now(timezone.utc)
@@ -69,7 +69,8 @@ async def run_user_sync(
                 return stamp
             # In a thread: a calendar of many years takes seconds to parse.
             parsed = await asyncio.to_thread(
-                parse_ics, text, now=moment, redact_values=(cfg.get("ics_url") or "",))
+                parse_ics, text, now=moment, redact_values=(cfg.get("ics_url") or "",),
+                changeover=local_time_changeover())
         # The owner's CURRENT edit rights, read once per run: a series occurrence inherits its
         # workspace only while they may still write there. None → may write nowhere.
         if writable_of is None:

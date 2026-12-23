@@ -15,7 +15,7 @@
  *
  * Where headless Chromium cannot launch (no playwright browser in the env) the test
  * SKIPS LOUDLY with exit 0 — the same green-or-skip shape as gate:stack.
- * Run: npx tsx src/capture-bridge.boundary.test.ts
+ * Run: npx tsx src/capture/tests/bridge.boundary.test.ts
  */
 import { execSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
@@ -24,6 +24,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchPersistentBrowser, type BrowserContext } from '@vexa/remote-browser';
 import { startCaptureBridge } from '../bridge.js';
+import { isBotOnlyRoster, type RosterScan } from '../../orchestrator/aloneness/monitor.js';
 import type { BotPipeline, HintCounters } from '../../transcription/bot-pipeline.js';
 import type { Invocation } from '../../config/config.js';
 
@@ -93,15 +94,38 @@ async function main(): Promise<void> {
     // page.evaluate-serialized functions; shim it page-side so the REAL bridge code
     // (which ships helper-free via tsc) runs unmodified under the test runner.
     await page.evaluate('globalThis.__name = globalThis.__name || ((t, v) => t);');
-    const stop = await startCaptureBridge(page, inv, pipeline);
+    let readyCalls = 0;
+    let unavailableCalls = 0;
+    const rosterScans: RosterScan[] = [];
+    const activity = {
+      ready() { readyCalls++; },
+      unavailable() { unavailableCalls++; },
+      observeRemoteEnergy() { /* unused — empty-room latch must not need energy */ },
+      observeRosterScan(scan: RosterScan) { rosterScans.push(scan); },
+      snapshot() { return { available: readyCalls > 0 }; },
+    };
+    const stop = await startCaptureBridge(page, inv, pipeline, undefined, undefined, activity);
+
+    // #866 — mixed lane (Teams here) must latch ready when the mix destination exists, even with
+    // ZERO remote audio frames. Waiting on the first gated PCM frame made empty-room left_alone
+    // unreachable on Zoom/Teams/Jitsi.
+    await sleep(200);
+    check('mixed lane latches remote-audio ready without any PCM frames (#866)', readyCalls === 1,
+      `readyCalls=${readyCalls}`);
 
     // Fixture drives the speaking signal: occlusion class ON (start) → OFF (end).
-    await sleep(600);   // observer attach + initial silent state past the 200ms hysteresis
+    await sleep(400);   // observer attach + initial silent state past the 200ms hysteresis
     await page.evaluate(`document.getElementById('alice-outline').classList.add('vdi-frame-occlusion')`);
     await sleep(900);   // 200ms hysteresis + 300ms debounce + margin
     await page.evaluate(`document.getElementById('alice-outline').classList.remove('vdi-frame-occlusion')`);
     await sleep(900);
+    // Everyone leaves: one surface without a name is all the page still shows. Two 5 s rescans, so an
+    // unchanged room is seen to be reported again.
+    await page.evaluate(`document.body.innerHTML = '<div data-tid="participant-tile"></div>'`);
+    await sleep(10_500);
     await stop();
+    check('teardown reports unavailable (fail-closed; no spurious alone after stop) (#866 A4)',
+      unavailableCalls >= 1, `unavailableCalls=${unavailableCalls}`);
 
     // ── 3) the assertions: hints crossed with name, epoch clock, order ──
     check('page-side watcher started (hop 1 visible in page logs)', pageLogs.some((l) => l.includes('[TeamsSpeakers]')), JSON.stringify(pageLogs.slice(0, 3)));
@@ -116,6 +140,27 @@ async function main(): Promise<void> {
     check('bot self-name and the signal-less 1:1 tile emit NO hints',
       !hints.some((h) => h.name.includes('Vexa') || h.name === 'Bob OneToOne'), JSON.stringify(hints));
     check('pipeline-received counter moved with the arrivals', hintCounters.received === hints.length && hintCounters.received > 0, JSON.stringify(hintCounters));
+    check('roster scans crossed with both participants counted',
+      rosterScans[0]?.participants === 2 && rosterScans[0]?.named === 2, JSON.stringify(rosterScans));
+    check('an emptied room crosses as the bot alone, on every scan and not only on change',
+      rosterScans.filter(isBotOnlyRoster).length >= 2, JSON.stringify(rosterScans));
+
+    // ── 4) the per-track lane (Zoom) reports ready in an empty room too, and zero streams ──
+    const zoomPage = await context.newPage();
+    await zoomPage.setContent('<!doctype html><html><body></body></html>');
+    await zoomPage.addScriptTag({ path: BUNDLE });
+    await zoomPage.evaluate('globalThis.__name = globalThis.__name || ((t, v) => t);');
+    let zoomReady = 0;
+    const presence: number[] = [];
+    const stopZoom = await startCaptureBridge(zoomPage, { ...inv, platform: 'zoom' }, pipeline, undefined, undefined, {
+      ready() { zoomReady++; }, unavailable() { /* unused */ }, observeRemoteEnergy() { /* unused */ },
+      observeStreamPresence(n) { presence.push(n); },
+      snapshot() { return { available: zoomReady > 0 }; },
+    });
+    await sleep(200);
+    check('per-track lane reports ready once with no remote track (#866)', zoomReady === 1, `zoomReady=${zoomReady}`);
+    check('per-track lane reports zero connected streams in an empty room', presence.length > 0 && presence.every((n) => n === 0), JSON.stringify(presence));
+    await stopZoom();
   } finally {
     await context.close().catch(() => { /* best-effort */ });
     rmSync(dataDir, { recursive: true, force: true });

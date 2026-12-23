@@ -8,7 +8,7 @@
  *   • a malformed (non-JSON) message and an unknown-action message are IGNORED, not thrown,
  *     and never reach the handler;
  *   • the returned unsubscribe fn calls the client's unsubscribe.
- * Run: npx tsx src/adapters/acts-redis.test.ts
+ * Run: npx tsx src/adapters/tests/acts-redis.test.ts
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

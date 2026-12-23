@@ -169,6 +169,16 @@ export VEXA_GOOGLE_JOIN_MAX_KNOCKS="${VEXA_GOOGLE_JOIN_MAX_KNOCKS:-}"
 export VEXA_GOOGLE_REKNOCK_BACKOFF_MS="${VEXA_GOOGLE_REKNOCK_BACKOFF_MS:-}"
 export VEXA_GOOGLE_REKNOCK_WIPE="${VEXA_GOOGLE_REKNOCK_WIPE:-}"
 export VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE="${VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE:-}"
+# Teams CSRC transport-sensor inactivity window (ms); empty keeps the bot's measured 800 ms.
+export VEXA_CSRC_INACTIVE_MS="${VEXA_CSRC_INACTIVE_MS:-}"
+# false = the bot's browser does not hide that it is automated.
+export BOT_HIDE_AUTOMATION="${BOT_HIDE_AUTOMATION:-}"
+# Screen recording, off by default.
+export RECORD_VIDEO="${RECORD_VIDEO:-}"
+export RECORD_VIDEO_CODEC="${RECORD_VIDEO_CODEC:-}"
+export VIDEO_HWACCEL="${VIDEO_HWACCEL:-}"
+# Keep who was in a finished meeting, off by default.
+export RETAIN_PARTICIPANTS="${RETAIN_PARTICIPANTS:-}"
 export TTS_SERVICE_URL="${TTS_SERVICE_URL:-}"
 export TTS_API_TOKEN="${TTS_API_TOKEN:-}"
 export TTS_VOICE="${TTS_VOICE:-}"

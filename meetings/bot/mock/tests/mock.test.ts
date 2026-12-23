@@ -7,7 +7,7 @@
  *   • every published transcript.v1 segment conforms to transcript.schema.json;
  *   • the recording leg fires exactly for the recording scenarios.
  * This is the instrument's self-proof, runnable with no docker/redis/browser (on any host).
- * Run: npx tsx mock/mock.test.ts
+ * Run: npx tsx mock/tests/mock.test.ts
  */
 import Ajv2020, { type ValidateFunction } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';

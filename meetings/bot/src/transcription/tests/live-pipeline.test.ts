@@ -6,7 +6,7 @@
  * the orchestrator's leave-on-pipeline-fail backstop never fires and the bot stays seated.
  *
  * RED on the pre-#593 inline pipeline (the first thrown await rejects start()); GREEN after.
- * Run: npx tsx src/live-pipeline.test.ts
+ * Run: npx tsx src/transcription/tests/live-pipeline.test.ts
  */
 import { createLivePipeline, serr, type LiveStage } from '../bot-pipeline.js';
 import type { Pipeline } from '../../orchestrator/ports.js';

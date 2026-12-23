@@ -9,7 +9,7 @@
  *   • host removal → completed(evicted); the time cap → max_bot_time_exceeded;
  *   • a fake transcript.v1 segment routes through the pipeline to the TranscriptSink.
  * This is the payoff of ports/adapters: the whole control flow proves in milliseconds.
- * Run: npx tsx src/orchestrator.test.ts
+ * Run: npx tsx src/orchestrator/tests/orchestrator.test.ts
  */
 import Ajv2020, { type ValidateFunction } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
@@ -178,6 +178,16 @@ async function main(): Promise<void> {
     const lc = recordingSink();
     await createOrchestrator(inv(), { lifecycle: lc, join: mockJoin('not_found'), pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() }).run();
     check('not_found: completion_reason=meeting_not_found', last(lc.events).completion_reason === 'meeting_not_found');
+  }
+
+  // ── blocked before the lobby → needs_help, and the failure is a join failure ──
+  for (const [reports, stage] of [[['needs_help'], 'joining'], [['needs_help', 'awaiting_admission'], 'awaiting_admission']] as [BotStatus[], string][]) {
+    const lc = recordingSink();
+    const join = { ...mockJoin('blocked'), join: async (report: (s: BotStatus) => Promise<void>) => { for (const s of reports) await report(s); return 'blocked' as JoinOutcome; } };
+    await createOrchestrator(inv(), { lifecycle: lc, join, pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() }).run();
+    check(`blocked: ${reports.join('→')} is reported, stage=${stage}`,
+      JSON.stringify(seq(lc.events)) === JSON.stringify(['joining', ...reports, 'failed']) && last(lc.events).failure_stage === stage, JSON.stringify(seq(lc.events)));
+    check('blocked: events conform', allConform(lc.events));
   }
 
   // ── admission rejected → failed(awaiting_admission/awaiting_admission_rejected) ──
@@ -358,6 +368,27 @@ async function main(): Promise<void> {
     const res = await runP;
     check('stop(): completed(stopped) — worker is disposable, never hangs after active',
       res.status === 'completed' && last(lc.events).completion_reason === 'stopped');
+  }
+
+  // ── chat stop: stop('stopped', 'chat_stop:<word>') ends the active phase with the reason text ──
+  {
+    const lc = recordingSink();
+    const o = createOrchestrator(inv(), { lifecycle: lc, join: mockJoin('admitted'), pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() });
+    const runP = o.run();
+    setTimeout(() => o.stop('stopped', 'chat_stop:sluta'), 5);
+    const res = await runP;
+    const end = last(lc.events);
+    check('chat stop: completed(stopped) carrying reason chat_stop:<word>',
+      res.status === 'completed' && end.completion_reason === 'stopped' && end.reason === 'chat_stop:sluta', JSON.stringify(end));
+  }
+  // ── a plain stop() carries no reason text (negative control) ──
+  {
+    const lc = recordingSink();
+    const o = createOrchestrator(inv(), { lifecycle: lc, join: mockJoin('admitted'), pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() });
+    const runP = o.run();
+    setTimeout(() => o.stop(), 5);
+    await runP;
+    check('stop(): no reason text unless one is given', last(lc.events).reason === undefined);
   }
 
   // ── REGRESSION: fire-and-forget driver reports stay ORDERED through a slow sink (no reorder) ──

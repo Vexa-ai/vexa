@@ -27,7 +27,9 @@ import { fileURLToPath } from 'node:url';
 import type { SpeakerStreamManagerConfig } from '@vexa/gmeet-pipeline';
 import { settingProblem } from '../transcription/language.js';
 
-export type Platform = 'google_meet' | 'zoom' | 'teams' | 'jitsi' | 'voice_note' | 'vexa_call';
+// 'discord' is here only because the type mirrors invocation.v1: its bot is a service of its own
+// (meetings/discord-bot).
+export type Platform = 'google_meet' | 'zoom' | 'teams' | 'jitsi' | 'voice_note' | 'vexa_call' | 'discord' | 'nextcloud_talk' | 'telemost';
 export type TranscriptionTier = 'realtime' | 'deferred';
 
 /** True for platforms that ride the MIXED capture lane (one combined WebRTC audio
@@ -35,7 +37,7 @@ export type TranscriptionTier = 'realtime' | 'deferred';
  *  The ONE predicate the browser hook, the capture bridge, and the pipeline pick
  *  must all agree on — never restate it inline. */
 export function isMixedLanePlatform(p: Platform | string): boolean {
-  return p === 'zoom' || p === 'teams' || p === 'jitsi';
+  return p === 'zoom' || p === 'teams' || p === 'jitsi' || p === 'nextcloud_talk' || p === 'telemost';
 }
 
 /** True for mixed-lane platforms whose per-participant WebRTC streams are confirmed stable
@@ -45,7 +47,8 @@ export function isMixedLanePlatform(p: Platform | string): boolean {
  *  active-speaker SLOT model would defeat per-track, so it is NOT assumed. Both the capture
  *  bridge (which capture) and the pipeline pick (which engine) read THIS one predicate. */
 export function isPerTrackLanePlatform(p: Platform | string): boolean {
-  return p === 'zoom';
+  // Nextcloud Talk's Janus SFU subscribes each participant on its own connection: one stable track each.
+  return p === 'zoom' || p === 'nextcloud_talk';
 }
 
 /** invocation.v1 `VoiceNote`: the note's stream and its limits (present iff platform is voice_note). */
@@ -79,6 +82,16 @@ export interface Call {
 export function hintCutsTurnsFor(p: Platform | string): boolean {
   return p === 'jitsi';
 }
+
+/** The mixed lane's turn spine per platform. 'auto' lets the RTP transport (CSRC) take over the turn
+ *  edges once it reports contributing sources — right where a server MIXES the audio and labels each
+ *  packet with its sources. Telemost does not mix: live, a whole call yielded one or two stray CSRC
+ *  transitions, enough to arm a spine that carries no speaker structure — every turn went unnamed. Its
+ *  turns stay on the segmenter, named by the hints. */
+export function mixedTurnSourceFor(p: Platform | string): 'auto' | 'pyannote' {
+  return p === 'telemost' ? 'pyannote' : 'auto';
+}
+
 
 export interface AutomaticLeave {
   waitingRoomTimeout?: number;
@@ -140,6 +153,11 @@ export interface Invocation {
   /** the operator's meeting-host allowance (meeting-api VEXA_MEETING_HOST_ALLOW): exact host names and
    *  CIDRs the browser's navigations may also reach when they resolve privately */
   meetingHostAllow?: string[];
+  // ── chat consent (chat-consent.ts; google_meet and jitsi, the platforms with a chat sender) ──
+  /** posted once into the meeting chat the moment the bot is admitted */
+  chatNotice?: string;
+  /** whole chat lines from another participant that make the bot leave (`completed`, reason `chat_stop:<word>`) */
+  chatStopWords?: string[];
 }
 
 /** Thrown when VEXA_BOT_CONFIG is missing / not JSON / off-contract. The composition root
@@ -278,7 +296,7 @@ export function withLatencyProfile(
   return { ...base, ...(config ?? {}) };
 }
 
-/** The per-channel lane's tuning: this launch's, and what each language has of its own (hot-env.ts). */
+/** The per-channel lane's tuning: this launch's, and what each language has of its own (hot/env.ts). */
 export function speakerLaneConfig(
   platform: string,
   env: NodeJS.ProcessEnv = process.env,

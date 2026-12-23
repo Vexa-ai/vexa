@@ -11,7 +11,7 @@
  *     the composition root treats like a failed S3 restore (and none of them leaks the profile bytes);
  *   • launchBrowser's restore + write-back conditions name sessionRestoreUrl (source check: the launch
  *     itself is browser-resident, L4).
- * Run: npx tsx src/session-restore.test.ts
+ * Run: npx tsx src/session/tests/restore.test.ts
  */
 import { createServer, type IncomingMessage } from 'node:http';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, existsSync } from 'node:fs';

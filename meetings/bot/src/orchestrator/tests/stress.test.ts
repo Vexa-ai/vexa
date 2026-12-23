@@ -6,7 +6,7 @@
  * report-chain and still reaches `active`; and a pipeline that fails under load LEAVES the meeting (no
  * ghost participant) and emits one `failed`. Every emitted event stays legal lifecycle.v1.
  *
- * Run: npx tsx src/stress.test.ts
+ * Run: npx tsx src/orchestrator/tests/stress.test.ts
  */
 import { createOrchestrator } from '../orchestrator.js';
 import { canTransition, type Act, type BotStatus, type LifecycleEvent } from '../../config/contracts.js';

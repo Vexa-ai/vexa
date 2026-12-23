@@ -13,7 +13,7 @@
  *
  * The L2 harness substitutes in-memory FAKES for every one of these (no client libs needed).
  */
-import type { BotStatus, LifecycleEvent, Act, TranscriptSegment } from '../config/contracts.js';
+import type { BotStatus, LifecycleEvent, Act, ActAction, TranscriptSegment } from '../config/contracts.js';
 
 /** The outcome of the join+admission attempt (an Anti-Corruption verdict, P5 — the
  *  platform's many failure modes translated into the bot's vocabulary). */
@@ -39,7 +39,7 @@ export interface JoinResult {
  *  The verdict enum alone cannot tell a ~20s platform refusal from a ~13min lobby expiry — both
  *  arrive as a non-admission — so the two production populations collapsed into one label. These
  *  are the measurements that separate them, gathered by the driver (the only layer holding a clock
- *  that starts when navigation does) and classified by `join-evidence.ts`.
+ *  that starts when navigation does) and classified by `join/evidence.ts`.
  *
  *  Every field is optional and every consumer treats absence as "not measured", never as zero: a
  *  fabricated timing is worse than a missing one. */
@@ -89,7 +89,7 @@ export interface JoinDriver {
    *  pre-active ABORT (the user stopped us mid-lobby, so the join never returns at all). MUST NOT
    *  throw — the orchestrator calls it while already handling a failure. */
   lastSignals?(): JoinSignals | undefined;
-  /** A PNG of the page as it is now, for the join-failure evidence (join-screenshot.ts). OPTIONAL —
+  /** A PNG of the page as it is now, for the join-failure evidence (join/screenshot.ts). OPTIONAL —
    *  a driver with no page (a call, a voice note) has none. MUST NOT throw. */
   screenshot?(): Promise<Buffer | undefined>;
 }
@@ -125,6 +125,13 @@ export interface ChatSendReport {
   id: string;
   posted: boolean;
   reason?: string;
+}
+
+/** The answer to an acts.v1 command the bot cannot carry out (transcript.v1 `ActResult`, on the same
+ *  signed stream as the transcript). */
+export interface ActReport {
+  action: ActAction;
+  outcome: 'not_supported';
 }
 
 export interface TranscriptionProgressReport {

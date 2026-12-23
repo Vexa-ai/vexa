@@ -107,6 +107,20 @@ const tile = (id: string, name: string, opts: { speaking?: boolean; self?: boole
   check('junk participant name is filtered (no hint)', hints.length === 0);
   sp.destroy();
 }
+{
+  // Presence is independent of speech: a silent person is reported, once per presence window.
+  const seen: string[] = [];
+  setDoc(e('body', {}, [ tile('me', 'Host', { self: true }), tile('p1', 'Alice', { speaking: true }), tile('p2', 'Bob') ]));
+  const sp = createGmeetSpeakers({ pollMs: 10, presenceMs: 60_000, onParticipant: (name) => { seen.push(name); throw new Error('consumer'); } });
+  tick(); tick();
+  check('every non-self named tile is reported once, silent ones too', seen.join() === 'Alice,Bob');
+  sp.destroy();
+  const again: string[] = [];
+  const sp2 = createGmeetSpeakers({ pollMs: 10, presenceMs: 0, onParticipant: (name) => again.push(name) });
+  tick(); tick();
+  check('a participant who stays is reported again after the presence window', again.filter((n) => n === 'Bob').length === 2);
+  sp2.destroy();
+}
 
 if (failed) { console.error(`\n❌ gmeet-speakers: ${failed} checks FAILED.`); process.exit(1); }
 console.log(`\n✅ gmeet-speakers: glow→START/END hint edges, self-tile suppression, junk-name filter pass. (DOM scraping is live-validated.)`);

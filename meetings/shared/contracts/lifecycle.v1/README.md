@@ -34,7 +34,8 @@ impl enforces it (lean: no separate harness, B8).
 `timestamp`, the UTC time it observed the transition, before transport retries. That producer time
 is the lifecycle fact used for admitted-to-departed runtime; callback receipt time is never a
 service-duration clock. State-dependent fields are `reason · exit_code · completion_reason ·
-failure_stage · bot_logs · bot_resources · speaker_events` (terminal forensics).
+failure_stage · bot_logs · bot_resources · speaker_events` (terminal forensics) and
+`retained_context` (terminal, where the deployment keeps it).
 
 At the terminal boundary, meeting-api freezes a privacy-safe `service_provenance` projection:
 admission/departure times, bot outcome, transcription provider (`vexa · customer · none`),
@@ -76,7 +77,7 @@ expiry — two different owners, two different fixes, one number.
 }
 ```
 
-The producer (`meetings/bot/src/join-evidence.ts`) classifies at the source, where the platform
+The producer (`meetings/bot/src/join/evidence.ts`) classifies at the source, where the platform
 signal and the clock actually are; meeting-api (`lifecycle/join_evidence.py`) validates that verdict
 and **derives** one when a producer sends none, so reconcile-driven and runtime-destroy terminals —
 and any bot too old to classify — are evidenced too. Persisted at `meeting.data.join_evidence`,
@@ -87,6 +88,42 @@ alongside a top-level `meeting.data.reason`.
 per platform. An absent timing is **absent**, never zero — "nobody measured" and "zero ms" are
 different facts. Producing this evidence is **fail-open**: it describes a run that has already
 ended, and no fault in it may alter the terminal being recorded.
+
+## `retained_context` — who was there, who was shown speaking (#861)
+
+Terminal only, typed (`$defs.RetainedMeetingContext`), absent when the bot observed nobody and on every
+deployment that does not set `RETAIN_PARTICIPANTS`.
+
+```jsonc
+"retained_context": {
+  "schema_version": 1,
+  "participants": [{ "participant_key": "p_0123456789abcdef01234567", "display_name": "Alice Example",
+                     "identity_quality": "ephemeral",
+                     "first_seen_at": "…Z", "last_seen_at": "…Z" }],
+  "speaker_events": [{ "seq": 1, "participant_key": "p_0123456789abcdef01234567",
+                       "kind": "started_speaking", "at": "…Z", "source": "dom-outline" }],
+  "truncated": false, "participants_dropped": 0, "speaker_events_dropped": 0
+}
+```
+
+- **A participant is a connection, not a person.** A speaker event says the platform lit that tile.
+  Several people behind one room microphone are one participant; a consumer that separates voices
+  must treat the name as a hint about the connection.
+- **Roster.** Silent participants are reported too. Zoom shows the bot only the tiles on screen, and a
+  Jitsi deployment that hides its participant list reports whoever was shown speaking.
+- **Identity.** `participant_key` is random per meeting (`ephemeral`): the scanners hand over a
+  display name without an id that holds for the whole meeting, so two people of one name share a
+  key. No platform id, email, avatar, role, URL or text is carried.
+- **Turns.** Repeats make no event, and a pause of up to 1 s does not end a turn. A meeting that
+  would exceed the caps is told with pauses of up to 2 s, then 4 s, before events are dropped. A turn
+  with no `stopped_speaking` ended no later than the participant's `last_seen_at`.
+- **Caps.** 256 participants, 1,024 events, 128 KiB serialized. Events are dropped from the middle;
+  the jump in `seq` marks the place.
+
+The producer is `meetings/clients/bot/src/retained-context.ts`; it listens to the observations the attribution
+lanes use and feeds nothing back. meeting-api sanitizes the block before it validates the event, so a
+defect in it is dropped and never refuses the terminal, and persists it at
+`meeting.data.retained_context`.
 
 ## Transport and the bot's credential
 The bot POSTs each event to the invocation's `meetingApiCallbackUrl` (meeting-api

@@ -2,7 +2,7 @@
  * The speak queue — turns acts.v1 `speak` / `speak_stop` into audible speech in the call (#1866 C3).
  *
  * Pure: the meeting-UI mic and the TTS player are injected ports, so every rule here is provable
- * without a browser or PulseAudio (speak-controller.test.ts). capture-bridge.ts supplies the real
+ * without a browser or PulseAudio (speak-controller.test.ts). capture/bridge.ts supplies the real
  * ports — the page's mic control and tts-playback.ts — and nothing else.
  *
  * The rules:
@@ -37,12 +37,16 @@ export type TtsOutcome = { ok: true; ms: number } | { ok: false; reason: TtsFail
 /** Synthesizes and plays one utterance into the bot's mic (tts-playback.ts). */
 export interface TtsPort {
   play(text: string, voice?: string): Promise<TtsOutcome>;
+  /** Play a complete base64 WAV through the bot's virtual microphone. */
+  playAudio(audioBase64: string): Promise<TtsOutcome>;
   /** Kill any playback in flight and mute the PulseAudio chain. */
   stop(): void;
 }
 
 export interface SpeakController {
   speak(text: string, voice?: string, id?: string): Promise<void>;
+  /** Play caller-rendered WAV audio through the same virtual microphone. */
+  speakAudio(audioBase64: string, id?: string): Promise<void>;
   stop(): Promise<void>;
 }
 
@@ -61,8 +65,9 @@ export interface SpeakQueueOptions {
 }
 
 interface Utterance {
-  text: string;
-  voice?: string;
+  /** What the started line says about its length: never the words. */
+  size: string;
+  play: () => Promise<TtsOutcome>;
   id: string;
   done: () => void;
 }
@@ -109,7 +114,7 @@ export function createSpeakQueue(o: SpeakQueueOptions): SpeakController {
 
   const run = async (u: Utterance): Promise<void> => {
     const gen = generation;
-    log(`[bot] speak id=${u.id} started chars=${u.text.length}`);
+    log(`[bot] speak id=${u.id} started ${u.size}`);
     if (leaveUiMic) {
       log(`[bot] speak id=${u.id} mic=zoom_ui_left_on (Zoom grants a voice bot audio only with its mic on; tts_sink is muted at rest)`);
     } else if (!(await ensureMic('on'))) {
@@ -124,7 +129,7 @@ export function createSpeakQueue(o: SpeakQueueOptions): SpeakController {
       await micOff(u.id);
       return;
     }
-    const outcome = await o.tts.play(u.text, u.voice).catch((): TtsOutcome => ({ ok: false, reason: 'playback_failed' }));
+    const outcome = await u.play().catch((): TtsOutcome => ({ ok: false, reason: 'playback_failed' }));
     if (gen !== generation && outcome.ok) log(`[bot] speak id=${u.id} failed reason=stopped`);
     else if (outcome.ok) log(`[bot] speak id=${u.id} done ms=${outcome.ms}`);
     else log(`[bot] speak id=${u.id} failed reason=${outcome.reason}`);
@@ -139,24 +144,29 @@ export function createSpeakQueue(o: SpeakQueueOptions): SpeakController {
     }
   };
 
+  const enqueue = (size: string, play: () => Promise<TtsOutcome>, id?: string): Promise<void> => {
+    const uid = id && id.trim() ? id : nextId();
+    if (!o.enabled) {
+      log('[bot] speak ignored: voiceAgentEnabled is false');
+      log(`[bot] speak id=${uid} failed reason=disabled`);
+      return Promise.resolve();
+    }
+    const busy = current !== null || pending.length > 0;
+    if (busy && pending.length >= MAX_PENDING) {
+      log(`[bot] speak dropped id=${uid} reason=queue_full`);
+      return Promise.resolve();
+    }
+    return new Promise<void>((done) => {
+      pending.push({ size, play, id: uid, done });
+      if (!busy) void drain();
+    });
+  };
+
   return {
-    speak(text: string, voice?: string, id?: string): Promise<void> {
-      const uid = id && id.trim() ? id : nextId();
-      if (!o.enabled) {
-        log('[bot] speak ignored: voiceAgentEnabled is false');
-        log(`[bot] speak id=${uid} failed reason=disabled`);
-        return Promise.resolve();
-      }
-      const busy = current !== null || pending.length > 0;
-      if (busy && pending.length >= MAX_PENDING) {
-        log(`[bot] speak dropped id=${uid} reason=queue_full`);
-        return Promise.resolve();
-      }
-      return new Promise<void>((done) => {
-        pending.push({ text, voice: voice && voice !== 'auto' ? voice : undefined, id: uid, done });
-        if (!busy) void drain();
-      });
-    },
+    speak: (text, voice, id) =>
+      enqueue(`chars=${text.length}`, () => o.tts.play(text, voice && voice !== 'auto' ? voice : undefined), id),
+    speakAudio: (audioBase64, id) =>
+      enqueue(`audio_base64_chars=${audioBase64.length}`, () => o.tts.playAudio(audioBase64), id),
     async stop(): Promise<void> {
       if (!o.enabled) return;
       generation++;

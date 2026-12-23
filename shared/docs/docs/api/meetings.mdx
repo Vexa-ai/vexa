@@ -34,10 +34,12 @@ Pass one of these as `platform`:
 | Zoom | `zoom` |
 | Microsoft Teams | `teams` |
 | Jitsi Meet | `jitsi` * |
+| Nextcloud Talk | `nextcloud_talk` † |
+| Yandex Telemost | `telemost` ‡ |
 | Voice note (no meeting) | `voice_note` |
 | Call in Minutes (a LiveKit room on this deployment) | `vexa_call` |
 
-The bot joins like any participant — no plugins, no host configuration.
+The bot joins like any participant — no plugins, no host configuration (except Nextcloud Talk, †).
 
 A **`voice_note`** joins nothing: `POST /bots {"platform": "voice_note"}` (no `meeting_url`,
 `passcode` or `teams_base_host`; `native_meeting_id` is minted as `vn-…` when omitted; optional
@@ -61,6 +63,14 @@ production. On Jitsi the bot joins and records audio, but transcripts are not ye
 [#883](https://github.com/Vexa-ai/vexa/issues/883) reports a witness run on self-hosted
 docker-jitsi-meet where the speaker binder matched **0 of 122** frames and the meeting completed
 with 0 transcript segments. Track [#570](https://github.com/Vexa-ai/vexa/issues/570).
+
+† **Nextcloud Talk is validated live on one self-hosted Nextcloud (Talk with the high-performance
+backend).** It needs deployment configuration: see [Send a bot](/how-to/send-a-bot).
+
+‡ **Telemost was validated live by its contributor — join, speaker names in the grid and with a screen
+shared, transcripts — and in this release by offline tests.** The bot joins as a guest through the web
+client, so a meeting with the waiting room on (the default for Yandex 360 organisations) needs the
+organiser to admit it. Reading chat, sending chat and speaking are not supported.
 
 For `teams`, a meeting is addressed either by its **numeric meeting ID** (10–17 digits, the one
 Teams prints beside a passcode) or by its full `…/l/meetup-join/19:meeting_…@thread.v2/0?context=…`
@@ -91,9 +101,9 @@ A `meeting_url` must be an `https://` link on its platform's hosts: Google Meet 
 `meet.google.com`; Teams on `teams.microsoft.com`, `teams.live.com`, `teams.microsoft.us` or
 `teams.cloud.microsoft`; Zoom on `zoom.us` (vanity `<org>.zoom.us` included), `zoom.com` or
 `zoomgov.com`, or an organisation's own Zoom front door when the link has Zoom's join shape; Jitsi
-on any deployment. Every address the host resolves to must be public, so a link that points at, or
+on any deployment; Nextcloud Talk only on a host listed in `VEXA_NEXTCLOUD_HOSTS`. Every address the host resolves to must be public, so a link that points at, or
 resolves to, a loopback, private, CGNAT, link-local or cloud-metadata address is refused with a
-`422` naming the host. A host the API cannot resolve is passed to the bot, whose browser resolves it and holds it to the same rule. A Jitsi server inside your own network joins once the operator lists it in
+`422` naming the host. A host the API cannot resolve is passed to the bot, whose browser resolves it and holds it to the same rule. A Jitsi or Nextcloud server inside your own network joins once the operator lists it in
 `VEXA_MEETING_HOST_ALLOW` ([Configuration](/configuration)). The bot's browser holds every
 navigation and redirect to the same rule; a refusal there fails the join with a reason starting
 `meeting_host_refused`.
@@ -104,6 +114,16 @@ message from another participant arrives as a segment with `source: "chat"` (the
 `chat_message` frames on `/ws`, and post into it with `POST /bots/{platform}/{native_meeting_id}/chat`
 (the native-id support table below has each answer). On Meet the bot opens the
 chat panel itself and reads only lines sent after it joined.
+
+For `nextcloud_talk`, the full `meeting_url` is **required**: `https://<host>/call/<token>`, on a
+host listed in `VEXA_NEXTCLOUD_HOSTS`, https only, from a user listed in `NEXTCLOUD_TALK_USERS`. `native_meeting_id` is the room token. The bot
+signs in as the deployment's Nextcloud user, so it joins only rooms that user is a member of, and
+only a call that is already running.
+
+For `telemost`, the `native_meeting_id` is the number in `https://telemost.yandex.ru/j/<id>`. A
+meeting on the `telemost.360.yandex.ru` host of Yandex 360 also needs the full `meeting_url`: the id
+alone is joined on `telemost.yandex.ru`. A meeting that requires a Yandex sign-in, or a link to a meeting that does not exist, ends the
+join as `rejected` rather than being retried.
 
 ## Meeting statuses
 
@@ -160,7 +180,8 @@ curl -X DELETE "$API_BASE/meetings/12345" -H "X-API-Key: $API_KEY"
 
 - For an `idle`/`scheduled` plan, it deletes the plan row.
 - For a `completed`/`failed` meeting, it deletes durable transcript rows, transcript-derived
-  notes/shares, recording objects from primary object storage, and recording metadata. The terminal
+  notes/shares, the retained participants and speaker events, recording objects from primary object
+  storage, and recording metadata. The terminal
   meeting row remains as lifecycle evidence, but transcript reads return `404`.
 
 Both answer an owner-indistinguishable `404` for an unknown or unowned record.
@@ -404,7 +425,7 @@ Besides the refusals above:
 ## Auto-join
 
 A `scheduled` meeting **with a link** is joined automatically: a background sweep sends the bot
-~60 s before `scheduled_at` (never more than 10 min after — a stale plan is skipped, not joined
+~120 s before `scheduled_at` (never more than 10 min after — a stale plan is skipped, not joined
 late). Opt out per meeting with `auto_join: false`. Failures are loud: a concurrency-cap or spawn
 failure stamps `auto_join_error` into the meeting's `data` and retries after a backoff. The stamp
 belongs to that occurrence: when calendar sync moves the row to another occurrence (the next one
@@ -565,7 +586,8 @@ curl -H "X-API-Key: $API_KEY" "$API_BASE/transcripts/by-id/12345"
 
 Both forms return the meeting record alongside its `segments` — `id`, `platform`,
 `native_meeting_id`, `status`, `start_time`, `end_time`, `constructed_meeting_url`, `notes`,
-`recordings`, and the full `data` detail. `404` for an unknown record or one you don't own.
+`recordings`, and the full `data` detail, plus [`retained_context`](#who-was-there-and-who-was-shown-speaking).
+`404` for an unknown record or one you don't own.
 
 ### Poll only what changed
 
@@ -628,11 +650,14 @@ meeting. The deployment needs a TTS endpoint (`TTS_SERVICE_URL`, see
 
 | Field | Rule |
 |---|---|
-| `text` | Required. Not blank, at most **500** characters (about thirty seconds of speech). |
+| `text` | The line to say: not blank, at most **500** characters (about thirty seconds of speech). Send this or `audio_base64`, not both. |
 | `voice` | Optional TTS preset id (`^[A-Za-z0-9_.-]{1,64}$`), passed to the TTS server. Absent or `"auto"`: the deployment's `TTS_VOICE`. |
-| `audio_base64`, `audio_url` | Refused with `422` — supplied audio is not served by this route ([#514](https://github.com/Vexa-ai/vexa/issues/514)). |
+| `audio_base64` | Your own audio, base64: an uncompressed WAV, mono or stereo, or raw mono 16-bit little-endian PCM with `"format": "pcm"`. At most **60** seconds, and it needs no TTS endpoint. |
+| `format`, `sample_rate` | With `audio_base64`: `wav` (default) or `pcm`; the rate of `pcm`, 8000 to 96000 (default 24000). |
+| `audio_url` | Refused with `422`. |
 
-The whole body is at most 16 KiB. Other fields are ignored.
+The whole body is at most 16 KiB, or 1 MiB with `audio_base64` (about sixteen seconds of 24 kHz mono 16-bit
+audio). Other fields are ignored.
 
 `200` means a bot in the meeting **received** the line — not that it has finished playing:
 
@@ -641,13 +666,15 @@ The whole body is at most 16 KiB. Other fields are ignored.
  "platform": "google_meet", "native_meeting_id": "abc-defg-hij", "chars": 29}
 ```
 
+For `audio_base64` the answer has `seconds` in place of `chars`.
+
 The bot's log lines for the utterance carry the same `request_id`. It plays one line at a time and holds
 at most three more; a fourth is dropped, never played late.
 
 | Code | When |
 |---|---|
 | `401` | No caller identity. |
-| `413` | Body over 16 KiB. |
+| `413` | Body over the size above. |
 | `422` | A platform with no call to speak into (only `google_meet`, `teams`, `zoom`, `jitsi`), or a body that breaks the rules above. |
 | `404` | No running bot of yours in this meeting: there is none, or the meeting is not yours. |
 | `409` | The bot is not in the meeting yet (or is leaving), it was started without `voice_agent_enabled: true`, or no bot was listening. Nothing was said. |
@@ -812,36 +839,80 @@ curl "$API_BASE/meetings/google_meet/abc-defg-hij/participants" -H "X-API-Key: $
   "participants": [
     {"name": "Alice Example", "email": "alice@example.com", "source": "invite", "response_status": "accepted"},
     {"name": "Bob Silent",   "email": "bob@example.com",   "source": "invite", "response_status": "accepted"},
-    {"name": "Alice Example", "email": null, "source": "speaker"}
+    {"name": "Alice Example", "email": null, "source": "speaker"},
+    {"name": "Alice Example", "email": null, "source": "observed"},
+    {"name": "Room Hamburg",  "email": null, "source": "observed"}
   ],
-  "sources": ["invite", "speaker"],
-  "observed_roster": "not_recorded"
+  "sources": ["invite", "observed", "speaker"],
+  "observed_roster": "recorded"
 }
 ```
 
-Every row says where it came from, because the two sources answer different questions:
+Every row says where it came from, because the sources answer different questions:
 
 | `source` | What it is | What it misses |
 |---|---|---|
 | `invite` | The calendar invitation's attendee list, from the feed you connected under [Calendar sync](#calendar-sync). Carries `email` and, when the feed supplied one, `response_status`. | Only exists for meetings imported from a calendar. Lists who was **asked** — an invitee who never showed up still appears. |
 | `speaker` | Distinct speaker names heard in the transcript, ordered by first utterance. | Only people who **spoke and were named**. A silent participant is absent; so is a speaker the binder could not name (see [Speaker-attributed transcripts](#speaker-attributed-transcripts)). |
+| `observed` | The participants the bot saw in the meeting, by the display name the platform showed. | Silent people are included; on Zoom only those whose tile was on screen. Two people of one name are one row. |
 
 `404` for a meeting you don't own — not an empty list. `sources` names only the sources that
-actually contributed, so `[]` means neither did.
+actually contributed, so `[]` means none did.
 
 <Note>
-**`observed_roster` is always `"not_recorded"` today, and that is the important field.** Nothing in
-the current core records who was *present* in a meeting: the bot's platform modules watch only tiles
-that emit a speaking signal, so a participant who joins and never speaks leaves no trace anywhere
-(tracked as [#861](https://github.com/Vexa-ai/vexa/issues/861)). So an empty `participants` means
-**attendance was never captured** — it can never mean "nobody attended", and your client should not
-render it that way. Today the only route to a complete list including silent people is the `invite`
-source, i.e. connecting the calendar the meeting came from.
+**`observed_roster` says whether the bot recorded who was present.** `"not_recorded"` — a deployment
+that does not keep it, a meeting from before it did, a bot that never got in, or one that died before its final report — means
+**attendance was never captured**. An empty `participants` can then not mean "nobody attended", and
+your client should not render it that way.
 
-**No identity resolution is performed.** Someone both invited and heard appears **twice**, once per
+**No identity resolution is performed.** Someone invited, heard and seen appears once per
 source, as Alice does above. Matching a voice label to an invitee is a guess, and the wrong guess
 silently merges two people — so the API hands you both layers, labelled, and leaves the join to you.
 </Note>
+
+## Who was there, and who was shown speaking
+
+On a deployment that sets `RETAIN_PARTICIPANTS=true`, `GET /meetings/{meeting_id}` returns what the bot
+saw of the meeting's participants once the meeting has ended. It is off by default, because it keeps the
+names of everybody in the room:
+
+```json
+{
+  "retained_context_status": "recorded",
+  "retained_context": {
+    "schema_version": 1,
+    "participants": [
+      {"participant_key": "p_0123456789abcdef01234567", "display_name": "Alice Example",
+       "identity_quality": "ephemeral",
+       "first_seen_at": "2026-07-28T10:00:02.000Z", "last_seen_at": "2026-07-28T10:29:40.000Z"}
+    ],
+    "speaker_events": [
+      {"seq": 1, "participant_key": "p_0123456789abcdef01234567", "kind": "started_speaking",
+       "at": "2026-07-28T10:03:00.000Z", "source": "dom-outline"},
+      {"seq": 2, "participant_key": "p_0123456789abcdef01234567", "kind": "stopped_speaking",
+       "at": "2026-07-28T10:03:12.500Z", "source": "dom-outline"}
+    ],
+    "truncated": false, "participants_dropped": 0, "speaker_events_dropped": 0
+  }
+}
+```
+
+- **A name belongs to a connection, not to a voice.** `started_speaking` means the platform
+  highlighted that participant. A meeting room with one microphone is one participant and several
+  people, so check a name against the audio before you put it on a speaker.
+- **Not recorded means the two fields are absent.** It never means that nobody attended.
+- **Placing events on the recording:** subtract the audio file's `capture_started_at_ms` (under
+  `data.recordings[].media_files[]`, and on `GET /recordings`) from `at`.
+- `participant_key` holds inside this one meeting only. Platform ids, emails and avatars are not
+  stored. With `"identity_quality": "ephemeral"` two people of one display name share a key.
+- Pauses of up to a second do not end a turn (up to four seconds in a very lively meeting). A turn
+  without `stopped_speaking` ended no later than the participant's `last_seen_at`.
+- At most 256 participants, 1,024 events and 128 KiB are kept. Beyond that events are dropped from the
+  middle of the meeting: `truncated` is `true`, the counters say how many, and `seq` jumps there.
+
+List rows (`GET /meetings`, `GET /bots`) carry `participant_count`, `speaker_event_count` and
+`retained_context_truncated` instead, and only when a context was recorded. Webhooks do not carry it.
+Whoever may read the transcript may read it, and deleting the meeting's artifacts deletes it.
 
 ## Recordings
 
@@ -878,6 +949,10 @@ honours a `Range` header and returns `206 Partial Content` with `Content-Range` 
 these are preserved **through the gateway**, not only on a direct hit, so browser playback and seeking work. Add
 `download=1` for `Content-Disposition: attachment` (same ownership check; the filename carries the
 real container's extension).
+
+A deployment that sets `RECORD_VIDEO` also records the screen. Such a recording carries
+`playback_url.hls`: `GET /recordings/{recording_id}/hls/playlist.m3u8`, whose parts are read on the same
+path with the same key.
 
 ## How it works
 

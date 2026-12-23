@@ -1,6 +1,6 @@
 // sdk-join.v1 and sdk-capture.v1, compiled from the sealed schemas (P8, ADR-0039). The runtime keeps no
 // hand copy of either wire: every check below is the schema's own, so a reseal changes the runtime with it
-// and the two cannot drift. The schemas are read by path, as src/config.ts reads invocation.v1; the bot
+// and the two cannot drift. The schemas are read by path, as src/config/config.ts reads invocation.v1; the bot
 // image carries meetings/shared/contracts beside the bot. test/protocol.test.mjs holds the result to the goldens.
 const {readFileSync}=require('node:fs');
 const {join}=require('node:path');

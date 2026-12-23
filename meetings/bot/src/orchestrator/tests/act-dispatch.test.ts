@@ -4,7 +4,7 @@
  * Pins which controller each acts.v1 action reaches: chat_send → the ChatSender with the act's
  * text (and NOT the SpeakController); speak / speak_stop → the SpeakController (and NOT the
  * ChatSender); an empty chat_send and the actions the bot does not perform here reach neither.
- * Run: npx tsx src/act-dispatch.test.ts
+ * Run: npx tsx src/orchestrator/tests/act-dispatch.test.ts
  */
 import { createActDispatch } from '../act-dispatch.js';
 import type { Act } from '../../config/contracts.js';
@@ -19,6 +19,7 @@ const calls: string[] = [];
 const dispatch = createActDispatch({
   speak: {
     async speak(text, voice, id) { calls.push(`speak:${text}:${voice ?? ''}${id ? `:${id}` : ''}`); },
+    async speakAudio(audioBase64, id) { calls.push(`audio:${audioBase64}${id ? `:${id}` : ''}`); },
     async stop() { calls.push('speak_stop'); },
   },
   chat: { async send(text) { calls.push(`chat:${text}`); return { sent: true, via: 'test' }; } },
@@ -32,6 +33,10 @@ const run = async (act: Act) => { calls.length = 0; await dispatch(act); return 
 {
   const got = await run({ action: 'speak', text: 'say this', voice: 'alloy' });
   check('speak still routes to the SpeakController', JSON.stringify(got) === JSON.stringify(['speak:say this:alloy']), JSON.stringify(got));
+}
+{
+  const got = await run({ action: 'speak_audio', audioBase64: 'UklGRg==', id: 'a1' });
+  check('speak_audio routes to the SpeakController with its id', JSON.stringify(got) === JSON.stringify(['audio:UklGRg==:a1']), JSON.stringify(got));
 }
 {
   // #1866: the act's id (meeting-api's request_id) reaches the SpeakController, so its log lines carry it.
@@ -95,6 +100,15 @@ for (const act of [{ action: 'leave' }, { action: 'chat_read' }, { action: 'scre
   let threw = false;
   try { await failing({ action: 'chat_send', text: 'still fine', id }); } catch { threw = true; }
   check('a report that fails never fails the act', !threw);
+
+  threw = false;
+  const lost = createActDispatch({
+    speak: { async speak() {}, async stop() {} },
+    chat: { async send() { return { sent: true, via: 'test' }; } },
+    answer: async () => { throw new Error('redis down'); },
+  });
+  try { await lost({ action: 'screen_stop' }); } catch { threw = true; }
+  check('an answer that fails never fails the act', !threw);
 }
 
 console.log(failed ? `\n❌ ${failed} check(s) failed` : '\n✅ act-dispatch: all checks passed');

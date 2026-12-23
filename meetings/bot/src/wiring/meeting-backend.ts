@@ -80,21 +80,24 @@ export function createBackendPipeline(deps: {
   });
 }
 
-/** Speaking and chat need a page. Each act is answered: a line in the log, and `not posted` for a
- *  chat send that asked for its outcome. */
-export function pagelessControllers(name: string, report: ActControllers['report'],
+/** Speaking and chat need a page. Without one each act is answered: `not posted` for a chat send that
+ *  asked for its outcome, `not_supported` for the rest. `cannot` names what else this bot cannot do. */
+export function pagelessControllers(name: string, to: Pick<ActControllers, 'report' | 'answer'>,
+  cannot: NonNullable<ActControllers['cannot']> = [],
   log: (m: string) => void = (m) => console.error(m)): ActControllers {
   return {
     speak: {
-      async speak() { log(`[bot] ${name}: speak ignored, this backend has no voice`); },
+      async speak() { /* never reached: `cannot` holds it */ },
+      async speakAudio() { /* never reached: `cannot` holds it */ },
       async stop() { /* nothing is ever playing */ },
     },
     chat: {
       async send() {
-        log(`[bot] ${name}: chat_send ignored, this backend has no chat`);
+        log(`[bot] ${name}: chat_send ignored, there is no chat here`);
         return { sent: false, reason: 'unsupported_platform' };
       },
     },
-    report,
+    ...to,
+    cannot: ['speak', 'speak_audio', ...cannot],
   };
 }

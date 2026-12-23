@@ -1,6 +1,6 @@
 /**
  * hot-confirm: a launch runs only the bundles meeting-api confirms as it starts; no answer runs the image's code.
- * Run: tsx src/hot-confirm.test.ts
+ * Run: tsx src/hot/tests/confirm.test.ts
  */
 import { confirmHotLaunch, confirmUrl, type ConfirmFetch } from '../confirm.js';
 import { applyHotConfig, type HotBundleSpec, type HotLaunch } from '../env.js';
