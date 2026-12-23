@@ -25,7 +25,7 @@ from fastapi.testclient import TestClient
 
 from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn import build_router
-from vexa_meeting_api.bots.spawn import service as spawn_service
+from vexa_meeting_api.bots.spawn import bot_context
 from vexa_meeting_api.bots import transcription_language as tlang
 from vexa_meeting_api.bots.spawn.auto_join.sweep import auto_join_tick
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
@@ -104,7 +104,7 @@ def _spawn_client(monkeypatch, context=None):
     async def fetch(_user_id):
         return context or {}
 
-    monkeypatch.setattr(spawn_service, "_fetch_bot_context", fetch)
+    monkeypatch.setattr(bot_context, "fetch_bot_context", fetch)
     app = FastAPI()
     app.include_router(build_router(repo, runtime))
     return TestClient(app), repo, runtime
@@ -253,7 +253,7 @@ def test_the_calendar_sweep_applies_the_persons_and_the_deployments_defaults(mon
         async def fetch(_uid):
             return context
 
-        monkeypatch.setattr(spawn_service, "_fetch_bot_context", fetch)
+        monkeypatch.setattr(bot_context, "fetch_bot_context", fetch)
         counters = await auto_join_tick(repo, runtime, now=now,
                                         token_secret="s", redis_url="redis://r", allow_uncapped=True)
         assert counters["spawned"] == 1

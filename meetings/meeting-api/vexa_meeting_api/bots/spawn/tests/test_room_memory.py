@@ -1,4 +1,4 @@
-"""A Google Meet room's join mode, from its own past meetings (bot_spawn/room_memory.py).
+"""A Google Meet room's join mode, from its own past meetings (`room_memory.py`).
 
 Pinned: a room that refused an anonymous bot in the last 30 days needs sign-in; one that admitted an
 anonymous bot stays anonymous; an unseen room starts anonymous; the latest decisive outcome wins; a

@@ -526,8 +526,8 @@ def test_settings_backend_is_not_blocked_by_the_env_backends_verdict(monkeypatch
     async def _settings_backend(user_id):
         return {"transcription": {"url": "http://user-stt.test", "token": "user-token"}}
 
-    from vexa_meeting_api.bots.spawn import service as svc
-    monkeypatch.setattr(svc, "_fetch_bot_context", _settings_backend)
+    from vexa_meeting_api.bots.spawn import bot_context
+    monkeypatch.setattr(bot_context, "fetch_bot_context", _settings_backend)
     r = _client().post("/bots", headers=HEADERS,
                        json={"platform": "google_meet", "native_meeting_id": "settings-stt"})
     assert r.status_code == 201, f"the env verdict must not gate a Settings backend: {r.text}"

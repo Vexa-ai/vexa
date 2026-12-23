@@ -30,7 +30,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from vexa_meeting_api.bots.spawn import build_router
-from vexa_meeting_api.bots.spawn import service as spawn_service
+from vexa_meeting_api.bots.spawn import bot_context
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 
 USER = 7
@@ -45,8 +45,8 @@ def _admin_token(monkeypatch):
 
 
 def _client(monkeypatch, context=None, calls=None):
-    """The router with the ONE bot-context lookup stubbed — `service._fetch_bot_context`, the same
-    seam `test_bot_spawn.py` uses for the transcription half of the same body."""
+    """The router with the ONE bot-context lookup stubbed — `bot_context.fetch_bot_context`, the same
+    seam `test_transcription_backend.py` uses for the transcription half of the same body."""
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
 
     async def fetch(user_id: int):
@@ -54,7 +54,7 @@ def _client(monkeypatch, context=None, calls=None):
             calls.append(user_id)
         return context if context is not None else {}
 
-    monkeypatch.setattr(spawn_service, "_fetch_bot_context", fetch)
+    monkeypatch.setattr(bot_context, "fetch_bot_context", fetch)
     app = FastAPI()
     app.include_router(build_router(repo, runtime))
     return TestClient(app), runtime
@@ -104,7 +104,7 @@ def test_an_unreachable_identity_never_stops_a_bot_joining(monkeypatch):
     """A name is a nicety; joining the call is the product. Failing the spawn because a preference
     lookup timed out would trade the thing they asked for against the label on it.
 
-    The REAL `_fetch_bot_context` against a dead address, not a stub: with one fetcher, the
+    The REAL `fetch_bot_context` against a dead address, not a stub: with one fetcher, the
     swallow-everything guarantee lives inside it and nowhere else, so that is what has to hold."""
     monkeypatch.setenv("DEFAULT_BOT_NAME", "DeploymentBot")
     monkeypatch.setenv("ADMIN_API_URL", "http://127.0.0.1:9")   # nothing listens
@@ -151,14 +151,14 @@ def test_the_router_no_longer_carries_a_bot_context_fetcher():
 
 
 def test_the_one_fetcher_keeps_its_own_timeout(monkeypatch):
-    """`service._fetch_bot_context` is bounded at 5s. The removed router fetcher was bounded at 10s
+    """`bot_context.fetch_bot_context` is bounded at 5s. The removed router fetcher was bounded at 10s
     and ran in series with it — the worst case was the sum, not the max."""
-    src = inspect.getsource(spawn_service._fetch_bot_context)
+    src = inspect.getsource(bot_context.fetch_bot_context)
     assert "timeout=5.0" in src
 
 
 def test_a_deployment_with_no_identity_edge_still_spawns(monkeypatch):
-    """The offline/self-host shape: no ADMIN_API_URL, so `_fetch_bot_context` answers `{}` without
+    """The offline/self-host shape: no ADMIN_API_URL, so `fetch_bot_context` answers `{}` without
     reaching for anything."""
     monkeypatch.delenv("ADMIN_API_URL", raising=False)
     monkeypatch.delenv("INTERNAL_API_SECRET", raising=False)

@@ -428,11 +428,11 @@ def create_app(
     # --- the languages a caller's bots can transcribe: GET /transcription/languages
     #     (transcription-language.v1 LanguageCatalog) ---
     #     The caller's backend is read through the same bot-context hop a spawn makes.
-    from vexa_meeting_api.bots.spawn import service as _spawn_service
+    from vexa_meeting_api.bots.spawn import bot_context as _bot_context
     from vexa_meeting_api.bots.spawn.language_catalog import HealthProbe, build_language_catalog_router
 
     app.include_router(build_language_catalog_router(
-        lambda user_id: _spawn_service._fetch_bot_context(user_id), language_probe or HealthProbe()))
+        lambda user_id: _bot_context.fetch_bot_context(user_id), language_probe or HealthProbe()))
 
     # --- chat-send: POST /bots/{platform}/{native_meeting_id}/chat → acts.v1 `chat_send` on the same
     #     command bus (lifecycle/chat_router.py) ---
@@ -549,7 +549,7 @@ def create_app(
     from vexa_meeting_api.outputs.upload import build_router as _build_upload_router
 
     async def _stt_backend(user_id: int) -> tuple:
-        return transcription_backend(await _spawn_service._fetch_bot_context(user_id))
+        return transcription_backend(await _bot_context.fetch_bot_context(user_id))
 
     _authority_configured = bool(getattr(service_authority, "configured", False))
 

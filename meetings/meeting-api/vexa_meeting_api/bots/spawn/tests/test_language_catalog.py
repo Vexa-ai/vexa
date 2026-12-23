@@ -20,7 +20,7 @@ from fastapi.testclient import TestClient
 
 from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn import language_catalog as lc
-from vexa_meeting_api.bots.spawn import service as spawn_service
+from vexa_meeting_api.bots.spawn import bot_context
 from vexa_meeting_api.bots import transcription_language as tlang
 from doubles.places import REPO
 
@@ -118,7 +118,7 @@ def _client(monkeypatch, probe, context=None):
     async def fetch(_user_id):
         return context or {}
 
-    monkeypatch.setattr(spawn_service, "_fetch_bot_context", fetch)
+    monkeypatch.setattr(bot_context, "fetch_bot_context", fetch)
     return TestClient(create_app(language_probe=probe))
 
 

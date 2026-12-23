@@ -79,43 +79,43 @@ class TestSpawnFlagCallSites:
 
     @pytest.mark.parametrize("key", ["TRANSCRIBE_ENABLED", "RECORDING_ENABLED"])
     def test_router_resolvers_default_on_when_env_empty(self, monkeypatch, key):
-        from vexa_meeting_api.bots.spawn.router import (
-            _resolve_recording_enabled,
-            _resolve_transcribe_enabled,
+        from vexa_meeting_api.bots.spawn.request_options import (
+            resolve_recording_enabled,
+            resolve_transcribe_enabled,
         )
 
         monkeypatch.setenv(key, "")
         resolve = (
-            _resolve_transcribe_enabled if key == "TRANSCRIBE_ENABLED" else _resolve_recording_enabled
+            resolve_transcribe_enabled if key == "TRANSCRIBE_ENABLED" else resolve_recording_enabled
         )
         assert resolve(None) is True, f"{key}= (empty) must not disable the spawn default"
 
     @pytest.mark.parametrize("key", ["TRANSCRIBE_ENABLED", "RECORDING_ENABLED"])
     def test_explicit_false_env_still_opts_out(self, monkeypatch, key):
-        from vexa_meeting_api.bots.spawn.router import (
-            _resolve_recording_enabled,
-            _resolve_transcribe_enabled,
+        from vexa_meeting_api.bots.spawn.request_options import (
+            resolve_recording_enabled,
+            resolve_transcribe_enabled,
         )
 
         monkeypatch.setenv(key, "false")
         resolve = (
-            _resolve_transcribe_enabled if key == "TRANSCRIBE_ENABLED" else _resolve_recording_enabled
+            resolve_transcribe_enabled if key == "TRANSCRIBE_ENABLED" else resolve_recording_enabled
         )
         assert resolve(None) is False, "an explicit opt-out must still work"
 
     def test_request_value_still_wins_over_env(self, monkeypatch):
-        from vexa_meeting_api.bots.spawn.router import _resolve_transcribe_enabled
+        from vexa_meeting_api.bots.spawn.request_options import resolve_transcribe_enabled
 
         monkeypatch.setenv("TRANSCRIBE_ENABLED", "false")
-        assert _resolve_transcribe_enabled(True) is True
+        assert resolve_transcribe_enabled(True) is True
         monkeypatch.setenv("TRANSCRIBE_ENABLED", "true")
-        assert _resolve_transcribe_enabled(False) is False
+        assert resolve_transcribe_enabled(False) is False
 
     async def test_empty_env_no_longer_disarms_the_fail_loud_stt_gate(self, monkeypatch):
         """An empty flag keeps transcription enabled and shared spawn validation fail-loud."""
         from datetime import datetime, timezone
         from vexa_meeting_api.bots.spawn.auto_join import sweep as auto_join
-        from vexa_meeting_api.bots.spawn import service
+        from vexa_meeting_api.bots.spawn import bot_context
         from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 
         monkeypatch.setenv("TRANSCRIBE_ENABLED", "")
@@ -132,7 +132,7 @@ class TestSpawnFlagCallSites:
         async def context(_uid):
             return {"max_concurrent": 4}
 
-        monkeypatch.setattr(service, "_fetch_bot_context", context)
+        monkeypatch.setattr(bot_context, "fetch_bot_context", context)
         result = await auto_join.auto_join_tick(
             repo, runtime, now=now, fetch_bot_context=context,
             token_secret="s", redis_url="redis://r",

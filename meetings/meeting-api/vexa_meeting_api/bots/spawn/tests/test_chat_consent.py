@@ -3,7 +3,7 @@
 The bot posts the notice into the meeting chat the moment it is admitted and leaves on a stop line
 (meetings/clients/bot/src/chat-consent.ts). Here: the route checks both fields, the invocation carries them only
 when they are set (an older bot refuses an invocation that carries them), and the result conforms to the
-sealed invocation.v1. OFFLINE, over the in-memory fakes, like test_bot_spawn.py.
+sealed invocation.v1. OFFLINE, over the in-memory fakes, like test_spawn_route.py.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from vexa_meeting_api.bots.spawn import build_invocation, build_router, mint_meeting_token
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 from vexa_meeting_api.bots.spawn.invocation import conforms_invocation
-from vexa_meeting_api.bots.spawn.router import chat_consent_fields
+from vexa_meeting_api.bots.spawn.request_options import chat_consent_fields
 
 SECRET = "test-admin-token"
 USER = 7
