@@ -18,6 +18,9 @@ os._exit is refused like the rest, but for one place: worker.py's leave(), once 
 action does nothing: after a roll's SIGTERM the process ends itself there).
 signal is refused like the rest, but for one use in server.py: `import signal` and the call signal.signal(signal.SIGTERM, <a name>), once
 (the stop that leads to leave()). Any other use of the module is red there, and every use of it is red in any other file.
+One folder is allowed: core/api/agent, the cloud agent, run as `python -m agent` beside the API. Its files (its tests/ apart) are read
+by every rule above, may also import what AGENT_ALLOWED names and each other as agent.<module>, and only its __main__.py may import the
+core (server). No other file of core/api may import it, and its folder is never on the path, so it cannot shadow a module.
 What it does not catch, said plainly: code that reaches the same powers through an allowed module in a way this list does not
 name (it is a tripwire for the known doors, read with the review); *_test.py files (never imported by brain-api, they run on
 stands only). Exit 1 names each finding."""
@@ -36,6 +39,8 @@ ALLOWED = {"__future__", "base64", "collections", "datetime", "decimal", "gzip",
 # copy (the standard library): worker.py's 409 retry takes a deep snapshot of ctx (deepcopy of data already in the process;
 # it loads no code, unlike pickle). io, html.parser (the standard library) and PIL (Pillow, pinned in deploy/Dockerfile and core/api/requirements.txt): core/api/fetch.py
 # (a page's text and anchors, an image's pixel bound); PIL is imported only there, with its own pixel cap set at import
+AGENT = os.path.join("core", "api", "agent")
+AGENT_ALLOWED = {"logging", "concurrent.futures"}   # the standard library: its warnings, and one bounded thread pool; they load no code
 CALLS = {"exec", "eval", "compile", "__import__", "execfile", "breakpoint", "globals", "vars", "locals"}
 OSBAD = ("system", "popen", "fork", "forkpty", "exec", "spawn", "posix_spawn", "kill", "killpg", "startfile", "_exit")
 ATTRS = {"exec_module", "load_module", "SourceFileLoader", "run_path", "run_module",
@@ -48,6 +53,20 @@ def osbad(name): return isinstance(name, str) and (name in OSBAD or name.startsw
 def own_modules():
     """core/api's own modules: its top-level files that are not tests (a test module is never brain-api's to import)"""
     return {os.path.splitext(os.path.basename(f))[0] for f in glob.glob(os.path.join(ROOT, "core", "api", "*.py")) if not f.endswith("_test.py")}
+
+
+def agent_modules():
+    """what the cloud agent's files may import besides ALLOWED: its own modules by their full name, and AGENT_ALLOWED"""
+    return AGENT_ALLOWED | {"agent." + os.path.splitext(os.path.basename(f))[0] for f in glob.glob(os.path.join(ROOT, AGENT, "*.py"))}
+
+
+def names_for(path, own):
+    """the modules this file may import: the core's own for a file of the core, the agent's own for a file of the agent"""
+    if os.path.dirname(os.path.relpath(path, ROOT)) != AGENT: return own
+    return agent_modules() | ({"server"} if os.path.basename(path) == "__main__.py" else set())
+
+
+def in_agent_tests(path): return os.path.relpath(path, ROOT).startswith(os.path.join(AGENT, "tests") + os.sep)
 
 
 def scan(path, own):
@@ -141,10 +160,11 @@ def mark_sites(path, t, parents, mark):
 
 if __name__ == "__main__":
     own = own_modules()
-    files = sorted(f for f in glob.glob(os.path.join(ROOT, "core", "api", "**", "*.py"), recursive=True) if not f.endswith("_test.py"))
-    out = [(os.path.relpath(f, ROOT), l, w) for f in files for l, w in scan(f, own)]
+    files = sorted(f for f in glob.glob(os.path.join(ROOT, "core", "api", "**", "*.py"), recursive=True) if not f.endswith("_test.py") and not in_agent_tests(f))
+    out = [(os.path.relpath(f, ROOT), l, w) for f in files for l, w in scan(f, names_for(f, own))]
     out += [(os.path.relpath(f, ROOT), 1, "a module in a subdirectory of core/api (it could shadow a refused one)")
-            for f in glob.glob(os.path.join(ROOT, "core", "api", "*", "**", "*.py"), recursive=True)]
+            for f in glob.glob(os.path.join(ROOT, "core", "api", "*", "**", "*.py"), recursive=True)
+            if os.path.dirname(os.path.relpath(f, ROOT)) != AGENT and not in_agent_tests(f)]
     for f, l, w in out: print("  RED %s:%d %s" % (f, l, w))
     print("codegate: %d file(s) of core/api, %d finding(s)" % (len(files), len(out)))
     sys.exit(1 if out else 0)
