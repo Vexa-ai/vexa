@@ -116,7 +116,8 @@ These nine changes close doors that stood open or make a hidden fault visible. A
 
 - **Who notices:** you, if a setting holds something that cannot be read, such as `BEAM_SIZE=five` or
   `STOP_RECONCILE_MAX_S=2m`. Until now the default was used, with a warning at most. An empty setting still means the default.
-  The message names all of them at once: `meeting-api is misconfigured and refuses to boot — DB_POOL_SIZE must be a whole number, not 'ten'`.
+  The message names all of them at once and quotes no value: `meeting-api is misconfigured and refuses to boot — DB_POOL_SIZE must be a whole number.`
+  A known value that an earlier release replaced by the default, and a name that looks misspelt, only write a warning.
 - **Before you upgrade:** look for warnings in the services you run now, and correct what they name.
 
   ```bash
