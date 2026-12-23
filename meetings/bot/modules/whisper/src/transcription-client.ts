@@ -61,6 +61,7 @@ export class TranscriptionClient {
         prepared = this.prepare(audioData, audioSec, { language, prompt, task: opts.task });
       }
       this.lastBodyBytes = prepared.bodyBytes;
+      let wasProbe = false;
       try {
         // Every request waits at the bot's shared gate: bounded in flight, held while the service is
         // overloaded, released in the order they came.
@@ -70,7 +71,7 @@ export class TranscriptionClient {
           const data = await sendRequest(this.config, prepared.request, prepared.timeoutMs);
           result = readAnswer(data, { audioSec, language, confidenceFilter: this.config.confidenceFilter, quietVoiceOnly });
         } finally {
-          release();
+          wasProbe = release();
         }
         this.gate.onSuccess();
         return dropSilentSegments(result, audioData, this.config.sampleRate, this.config.keepQuietVoice && quietVoiceOnly);
@@ -80,7 +81,10 @@ export class TranscriptionClient {
           log(`[TranscriptionClient] [STT-TIMEOUT] request ${requestId} (${audioSec.toFixed(1)}s audio) `
             + `exceeded ${prepared.timeoutMs}ms on attempt ${attempt}/${attempts}`);
         }
-        if (this.wroteItWrong(fault, prepared.shape)) continue;   // the next way of writing it is not a retry
+        if (this.wroteItWrong(fault, prepared.shape)) {   // the next way of writing it is not a retry
+          if (wasProbe) this.gate.onSuccess();            // the service answers; only the form was wrong
+          continue;
+        }
         const delayMs = this.retryDelay(fault, attempt, attempts);
         if (delayMs !== undefined) await new Promise((resolve) => setTimeout(resolve, delayMs));
         attempt++;
