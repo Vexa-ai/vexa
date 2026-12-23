@@ -64,7 +64,7 @@ Do you use one of them every day? Stay on your version until you have a replacem
 
 ## What you must do
 
-These eight changes close doors that stood open or make a hidden fault visible. A service that is not set up right stops at the start, and its last lines name every setting to correct.
+These nine changes close doors that stood open or make a hidden fault visible. A service that is not set up right stops at the start, and its last lines name every setting to correct.
 
 ### 1. Transcription does not start without a key
 
@@ -112,19 +112,25 @@ These eight changes close doors that stood open or make a hidden fault visible. 
 
 - **To go back:** set `VEXA_DESKTOP_HOST=0.0.0.0`, or start the earlier version.
 
-### 5. A mistake in a setting of the transcription service stops its start
+### 5. A mistake in a setting stops the start, and the message names it
 
-- **Who notices:** you, if you run the bundled transcription service and a setting holds something that cannot be read, such as
-  `BEAM_SIZE=five`. Until now the default was used. An empty setting still means the default. The message names all of them at once,
-  such as `BEAM_SIZE must be a whole number, not 'five'`.
-- **Before you upgrade:** look through the settings in `deploy/transcription/.env`. If the service stops after the upgrade, its last lines
-  name the setting:
+- **Who notices:** you, if a setting holds something that cannot be read, such as `BEAM_SIZE=five` or
+  `STOP_RECONCILE_MAX_S=2m`. Until now the default was used, with a warning at most. An empty setting still means the default.
+  The message names all of them at once: `meeting-api is misconfigured and refuses to boot — DB_POOL_SIZE must be a whole number, not 'ten'`.
+- **Before you upgrade:** look for warnings in the services you run now, and correct what they name.
 
   ```bash
-  (cd meetings/transcription/deploy && docker compose logs --tail 20)
+  docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml logs | grep -iE 'invalid|not a (number|valid)'
   ```
 
-- **To go back:** correct or empty the setting. The earlier image accepts the corrected value too.
+  The bundled transcription service has a Compose file of its own: look in its log too. If a service stops after the upgrade, its last
+  lines name the setting:
+
+  ```bash
+  docker compose -p vexa-v012 -f meetings/shared/deploy/compose/docker-compose.yml logs --tail 20 meeting-api
+  ```
+
+- **To go back:** correct or empty the setting. The earlier images accept the corrected value too.
 
 ### 6. One key for each purpose
 
@@ -132,7 +138,7 @@ These eight changes close doors that stood open or make a hidden fault visible. 
 
   | Key today | Its two jobs | In 1.0 |
   |---|---|---|
-  | `RUNTIME_API_TOKEN` | lets the Meeting API start bots; signs the runtime's events | `RUNTIME_CALLBACK_SECRET` signs the events. The runtime, the Meeting API and any receiver of yours hold the same value. Use at least 32 bytes: with a shorter one the runtime starts and logs a warning |
+  | `RUNTIME_API_TOKEN` | lets the Meeting API start bots; signs the runtime's events | `RUNTIME_CALLBACK_SECRET` signs the events. The runtime, the Meeting API and any receiver of yours hold the same value. At least 32 bytes is our advice, not a condition: with a shorter one the runtime starts and logs a warning |
   | `ADMIN_TOKEN` | the administrator's key; the root of each bot's meeting token and Redis password | `MEETING_TOKEN_SECRET` and `BOT_REDIS_PASSWORD_SECRET`, both for the Meeting API, which no longer reads `ADMIN_TOKEN` |
   | `VEXA_ADMIN_API_KEY` in the dashboard | calls the admin API; signs sign-in cookies and the calendar and Zoom sign-in when their own secret is empty | `NEXTAUTH_SECRET` is required and signs all three. `GOOGLE_OAUTH_STATE_SECRET` and `ZOOM_OAUTH_STATE_SECRET` are optional |
 
@@ -163,7 +169,21 @@ These eight changes close doors that stood open or make a hidden fault visible. 
 
 - **To go back:** start the earlier images, or remove the two fields from your request.
 
-### 8. A command the bot cannot do answers "not supported"
+### 8. A segment that failed through our own fault is tried again
+
+- **Who notices:** nobody has to act. A piece of a transcript that the server could not store because of its own error used to be
+  dropped. It now waits and is tried again, so text may arrive late instead of never. A piece with a bad signature or form is
+  still refused.
+- **Before you upgrade:** nothing to set. Give Redis some spare memory if it runs near its limit.
+
+  ```bash
+  docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml exec redis redis-cli info memory | grep used_memory_human
+  ```
+
+  If your Redis has a password, add it to the command.
+- **To go back:** start the earlier images. Pieces still waiting may then be dropped.
+
+### 9. A command the bot cannot do answers "not supported"
 
 - **Who notices:** you, if you send a bot, through its command channel, `chat_read`, `screen_show`, `screen_stop`, `avatar_set` or
   `avatar_reset`. They were accepted and nothing happened. Now the bot answers on its own
@@ -392,7 +412,8 @@ docker volume rm vexa-v012_agent-workspaces      # cannot be undone
 
 | Before | In 1.0 |
 |---|---|
-| `TERMINAL_PORT` | `DASHBOARD_PORT` (13000 on Compose), `HOST_DASHBOARD_PORT` on Lite |
+| `TERMINAL_PORT` (Compose) | `DASHBOARD_PORT`, 13000 unless you set it |
+| `HOST_TERMINAL_PORT` (Lite) | `HOST_DASHBOARD_PORT`, 3001 unless you set it. Give it to the command, it is not read from `.env`: `make lite HOST_DASHBOARD_PORT=3999`. While the old setting is still given, the start prints a warning |
 | `terminal.*` in the Helm values | `dashboard.*` |
 | `VEXA_MAIL_SMTP_*`, `GOOGLE_*`, `MICROSOFT_*` | Same names in `.env`; Compose hands them to the dashboard |
 | — | New: `MEETING_TOKEN_SECRET`, `BOT_REDIS_PASSWORD_SECRET`, `RUNTIME_CALLBACK_SECRET` ([their values](#upgrading-while-bots-run)) |
