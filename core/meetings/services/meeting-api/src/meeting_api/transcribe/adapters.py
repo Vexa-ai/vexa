@@ -8,17 +8,15 @@ the service flow consumes.
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime
 from typing import Optional
 
 import httpx
 
 from .. import stt_client
 from ..stt_client import Backend, Patience, SttError
-from .service import TranscribeFault
+from .service import TOTAL_SEC, TranscribeFault
 
-#: The whole call, waits for a busy backend included: under the gateway's own deadline for this route
-#: (660 s), so a caller reads a typed refusal and not the edge's timeout.
-TOTAL_SEC = 630
 #: The caller holds the request open and the file is a whole recording. Only the backend's own "busy" is
 #: waited for, a bounded number of times; any other failure is answered at once, and the caller decides
 #: whether to send the recording again.
@@ -107,3 +105,48 @@ def master_audio_resolver(repo, storage):
         return None
 
     return resolve
+
+
+def every_master_resolver(repo, storage):
+    """recordings seam → the ``EveryMaster`` port. A meeting whose bot was sent again has several
+    recordings; one that cannot be read fails the run, since its words would be missing from the
+    transcript that replaces the old one."""
+    from ..recordings.service import finalize_master
+
+    async def resolve(meeting_id: int):
+        recordings = []
+        for rec in await repo.get_recordings(meeting_id):
+            audio = next((m for m in rec.get("media_files") or [] if m.get("type") == "audio"), None)
+            if audio is not None and not rec.get("deletion_pending"):
+                recordings.append((rec, audio))
+        starts = _start_times(recordings)
+        first = min(starts, default=0.0)
+        for start, (rec, _) in sorted(zip(starts, recordings), key=lambda pair: pair[0]):
+            try:
+                key = await finalize_master(
+                    repo, storage, meeting_id=meeting_id, recording_id=rec.get("id"), media_type="audio",
+                )
+                master = await storage.get(key) if key is not None else None
+            except Exception as e:  # noqa: BLE001, a storage fault must be typed, not a 500
+                raise TranscribeFault(
+                    "unavailable", f"recording storage read failed: {type(e).__name__}",
+                ) from e
+            if master is None:
+                raise TranscribeFault("no_recording", f"a recording of meeting {meeting_id} cannot be read")
+            yield start - first, master
+        if not recordings:
+            raise TranscribeFault("no_recording", f"meeting {meeting_id} has no audio recording")
+
+    return resolve
+
+
+def _start_times(recordings) -> "list[float]":
+    """When each recording started, in epoch seconds, all read off one clock: the bot's capture clock,
+    or the first upload where any recording lacks it."""
+    captured = [audio.get("capture_started_at_ms") for _, audio in recordings]
+    if all(captured):
+        return [ms / 1000 for ms in captured]
+    if len(recordings) == 1:
+        return [0.0]
+    return [datetime.fromisoformat(rec["created_at"].replace("Z", "+00:00")).timestamp()
+            for rec, _ in recordings]

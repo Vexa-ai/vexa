@@ -1930,6 +1930,11 @@ export default function MeetingDetailPage() {
               playbackAbsoluteTime={playbackAbsoluteTime}
               isPlaybackActive={isPlaybackActive}
               onSegmentClick={canUseSegmentPlayback ? handleSegmentClick : undefined}
+              canRetranscribe={
+                runtimeConfig?.canRetranscribe === true &&
+                (currentMeeting.status === "completed" || currentMeeting.status === "failed") &&
+                hasRecordingAudio
+              }
               onTranscribeComplete={() => {
                 fetchMeeting(meetingId);
                 if (currentMeeting?.platform && currentMeeting?.platform_specific_id) {

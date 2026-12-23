@@ -313,8 +313,8 @@ typed (`{"detail": {"reason": …, "message": …}}`):
 - `403 feature_disabled`: `recording_transcribe` is off in
   [`VEXA_FEATURES`](/configuration#feature-switches). It is off by default. `403` also where a service
   authority admits this deployment's bots.
-- `409 already_transcribed`: the meeting already has transcript rows; a second run is refused. Chat
-  lines the bot captured do not count.
+- `409 already_transcribed`: the meeting already has transcript rows; a second run is refused
+  unless you [ask to replace it](#transcribe-again). Chat lines the bot captured do not count.
 - `409 not_completed` / `already_running`: the meeting has not ended, or a run of it is in progress.
 - `409 own_backend`: your bots use your own transcription endpoint; recordings go only to this
   deployment's.
@@ -329,6 +329,36 @@ typed (`{"detail": {"reason": …, "message": …}}`):
 
 The request runs on the STT service's **deferred tier** (capacity-reserved so live meetings keep
 priority). A recording is one mixed track, so no segment has a speaker. The detected language is stored as an ISO-639-1 code on every segment.
+
+### Transcribe again
+
+Where `recording_retranscribe` is on beside `recording_transcribe` in
+[`VEXA_FEATURES`](/configuration#feature-switches), `"replace": true` transcribes a finished meeting that
+already has a transcript. Both are off by default; with either off, the answer stays
+`409 already_transcribed`.
+
+```bash POST /meetings/{meeting_id}/transcribe
+curl -X POST "$API_BASE/meetings/42/transcribe" \
+  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"replace": true, "language": "en"}'
+```
+
+The transcript you have stays readable until the new one is complete, and is then replaced in one step.
+It cannot be brought back, and the new one has no speaker names. Captured chat lines stay. If the run
+fails or finds no speech, nothing changes. All the meeting's recordings are transcribed, in order.
+
+`data.transcription_run` on `GET /meetings/{meeting_id}` shows the owner the latest run: `state` is
+`running`, `done` or `failed` (with a `reason`). It goes on when the connection of the request that started
+it drops. If the server stops in the middle, the run is over at `expires_at`, 12 minutes after it started,
+and another may start.
+
+Besides the refusals above:
+
+- `409 already_running`: a run of this meeting is in progress on any server of the deployment.
+- `409 not_completed`: also while the last live segments of the meeting are still being stored.
+- `429 too_many_runs`: the meeting had five runs in the last 24 hours, failed ones included.
+- `404 no_recording`: also when one of several recordings cannot be read, since its words would be lost.
+- `502 empty_result`: no speech was found; the transcript is unchanged.
 
 ## Auto-join
 

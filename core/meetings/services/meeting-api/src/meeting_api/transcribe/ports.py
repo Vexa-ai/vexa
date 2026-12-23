@@ -1,7 +1,7 @@
 """Ports of the transcribe module: the typing.Protocol seams the service flow composes."""
 from __future__ import annotations
 
-from typing import Awaitable, Callable, Optional, Protocol
+from typing import AsyncIterator, Awaitable, Callable, Optional, Protocol
 
 
 class SttTranscriber(Protocol):
@@ -12,3 +12,5 @@ class SttTranscriber(Protocol):
 
 #: Resolve a meeting's finalized master audio to raw bytes (None: nothing to transcribe).
 MasterResolver = Callable[[int], Awaitable[Optional[bytes]]]
+#: Every recording of a meeting in order, as (seconds after the first one started, master audio).
+EveryMaster = Callable[[int], AsyncIterator["tuple[float, bytes]"]]

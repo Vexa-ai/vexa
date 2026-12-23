@@ -969,6 +969,47 @@ class InMemoryTranscriptStore:
             if sid:
                 m["segments"][sid] = dict(seg)
 
+    async def start_transcription_run(self, user_id, meeting_id, *, lease_sec):
+        from datetime import datetime, timezone
+
+        from . import transcription_run
+        from .db_writer import segments_hash_key
+
+        if self._redis is not None and await self._redis.hlen(segments_hash_key(meeting_id)):
+            return {"refused": "unsaved"}
+        m = self._meetings.get(int(meeting_id))
+        if m is None or not share_access.owns(m.get("user_id"), m.get("data"), user_id):
+            return {"refused": "not_found"}
+        now = datetime.now(timezone.utc)
+        refused = transcription_run.refusal(m["status"], m["data"], now)
+        if refused:
+            return {"refused": refused}
+        run = m["data"][transcription_run.FIELD] = transcription_run.started(m["data"], now, lease_sec)
+        return {"run_id": run["id"]}
+
+    def _finish_transcription_run(self, meeting_id, run_id, **outcome) -> bool:
+        from datetime import datetime, timezone
+
+        from . import transcription_run
+
+        m = self._meetings.get(int(meeting_id))
+        if m is None or not transcription_run.holds(m["status"], m["data"], run_id):
+            return False
+        m["data"][transcription_run.FIELD] = transcription_run.finished(
+            m["data"][transcription_run.FIELD], datetime.now(timezone.utc), **outcome)
+        return True
+
+    async def replace_transcript(self, meeting_id, run_id, segments) -> bool:
+        if not self._finish_transcription_run(meeting_id, run_id, state="done", segments=len(segments)):
+            return False
+        m = self._meetings[int(meeting_id)]
+        chat = {sid: s for sid, s in m["segments"].items() if s.get("source") == "chat"}
+        m["segments"] = {**chat, **{s["segment_id"]: dict(s) for s in segments}}
+        return True
+
+    async def fail_transcription_run(self, meeting_id, run_id, reason) -> None:
+        self._finish_transcription_run(meeting_id, run_id, state="failed", reason=reason)
+
     async def fail_upload(self, meeting_id, fault):
         from datetime import datetime, timezone
 

@@ -15,6 +15,8 @@ from ..obs import log_event
 from .service import TranscribeFault, transcribe_meeting
 
 FEATURE = "recording_transcribe"
+#: Transcribing a meeting again, on top of FEATURE.
+FEATURE_AGAIN = "recording_retranscribe"
 SUMMARY = "transcribing a recorded meeting after it ended"
 
 _FAULT_STATUS = {
@@ -24,8 +26,10 @@ _FAULT_STATUS = {
     "already_transcribed": 409,   # a meeting that has a transcript keeps it
     "already_running": 409,       # concurrent duplicate, the first run is still transcribing
     "own_backend": 409,           # the caller's bots use their own endpoint, not this deployment's
+    "too_many_runs": 429,         # the meeting had its runs of the day
     "busy": 429,                  # this process is transcribing its limit of recordings
     "no_segments": 502,
+    "empty_result": 502,          # a second run heard nothing: the transcript it had stays
     "provider_rejected": 502,
     "unavailable": 503,
     "stt_unconfigured": 503,
@@ -41,7 +45,8 @@ def _resolve_user_id(x_user_id: Optional[str]) -> int:
         raise HTTPException(status_code=401, detail="Invalid user identity")
 
 
-def build_router(store, stt_for, resolve_master, *, authority_configured: bool = False) -> APIRouter:
+def build_router(store, stt_for, resolve_master, every_master=None, *,
+                 authority_configured: bool = False) -> APIRouter:
     """``stt_for(user_id)`` answers the ``SttTranscriber`` that caller's recordings go to."""
     router = APIRouter()
 
@@ -52,7 +57,8 @@ def build_router(store, stt_for, resolve_master, *, authority_configured: bool =
         x_user_id: Optional[str] = Header(default=None),
     ):
         """api/meetings.mdx: transcribe a completed meeting recording. Optional body
-        ``{"language": "en"}`` forwards a language hint to the STT backend."""
+        ``{"language": "en"}`` forwards a language hint to the STT backend; ``{"replace": true}`` lets
+        the result replace the transcript the meeting has, where FEATURE_AGAIN is on."""
         user_id = _resolve_user_id(x_user_id)
         if not feature.switched_on(FEATURE):
             raise HTTPException(status_code=403, detail=feature.refusal(FEATURE, SUMMARY))
@@ -65,6 +71,8 @@ def build_router(store, stt_for, resolve_master, *, authority_configured: bool =
             result = await transcribe_meeting(
                 store=store, stt=await stt_for(user_id), resolve_master=resolve_master,
                 user_id=user_id, meeting_id=meeting_id, language=language,
+                every_master=every_master if feature.switched_on(FEATURE_AGAIN) else None,
+                replace=(body or {}).get("replace") is True,
             )
         except TranscribeFault as fault:
             log_event(

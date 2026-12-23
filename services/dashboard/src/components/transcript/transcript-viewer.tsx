@@ -33,6 +33,8 @@ import { cn, parseUTCTimestamp } from "@/lib/utils";
 import { vexaAPI } from "@/lib/api";
 import { toast } from "sonner";
 import { LanguagePicker } from "@/components/language-picker";
+import { RetranscribeButton } from "./retranscribe-button";
+import { transcriptionRun } from "@/lib/transcription-run";
 import { type SegmentGroup, deduplicateByIdentity, sortByStartTime } from "@vexaai/transcript-rendering";
 import { format } from "date-fns";
 
@@ -96,6 +98,8 @@ interface TranscriptViewerProps {
   isPlaybackActive?: boolean;
   onSegmentClick?: (startTimeSeconds: number, absoluteStartTime?: string) => void;
   onTranscribeComplete?: () => void;
+  /** Offer to transcribe the recording again and replace the transcript shown. */
+  canRetranscribe?: boolean;
 }
 
 export function TranscriptViewer({
@@ -115,6 +119,7 @@ export function TranscriptViewer({
   isPlaybackActive,
   onSegmentClick,
   onTranscribeComplete,
+  canRetranscribe,
 }: TranscriptViewerProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedSpeakers, setSelectedSpeakers] = useState<string[]>([]);
@@ -307,6 +312,8 @@ export function TranscriptViewer({
     setSelectedSpeakers([]);
   }, []);
 
+  const latestRun = transcriptionRun(meeting.data);
+
   const handleTranscribe = useCallback(async () => {
     if (!meeting?.id) return;
     setIsTranscribing(true);
@@ -316,7 +323,7 @@ export function TranscriptViewer({
         transcribeLanguage === "auto" ? undefined : transcribeLanguage
       );
       toast.success(`Transcription complete`, {
-        description: `${result.segment_count} segments transcribed`,
+        description: `${result.segments_stored} segments transcribed`,
       });
       onTranscribeComplete?.();
     } catch (error) {
@@ -716,6 +723,15 @@ export function TranscriptViewer({
               <X className="h-4 w-4 mr-1" />
               Clear filters
             </Button>
+          )}
+
+          {canRetranscribe && segments.length > 0 && (
+            <RetranscribeButton
+              // A record that moved on starts the button from what it says now.
+              key={`${meeting.id}:${latestRun?.id}:${latestRun?.state}`}
+              meeting={meeting}
+              onDone={onTranscribeComplete}
+            />
           )}
 
           {/* Header actions (e.g., DocsLink) */}

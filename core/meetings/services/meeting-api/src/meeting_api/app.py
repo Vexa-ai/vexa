@@ -540,6 +540,7 @@ def create_app(
 
     app.include_router(_transcribe.build_router(
         transcript_store, _recording_stt, _transcribe.master_audio_resolver(recording_repo, storage),
+        _transcribe.every_master_resolver(recording_repo, storage),
         authority_configured=_authority_configured))
 
     return app

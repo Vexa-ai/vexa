@@ -125,6 +125,8 @@ OWNER_ONLY_KEYS = frozenset({
     # (`share_access`). The owner manages these through `GET /meetings/{id}/access`.
     "share_viewers",
     "share_removed",
+    # The latest transcription of the recording: only the owner may start one (``transcription_run``).
+    "transcription_run",
 })
 
 # ── Response-edge omissions · OPT-IN: stored, shipped only to a reader that asks ─────────────────

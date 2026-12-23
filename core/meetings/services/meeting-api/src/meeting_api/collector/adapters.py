@@ -1258,6 +1258,66 @@ class SqlAlchemyTranscriptStore:
                 "imported_at": data["transcript_import"]["imported_at"],
             }
 
+    async def start_transcription_run(self, user_id, meeting_id, *, lease_sec) -> dict:
+        from sqlalchemy import select
+        from sqlalchemy.orm.attributes import flag_modified
+
+        from . import transcription_run
+        from .db_writer import segments_hash_key
+        from .models import Meeting
+
+        # A segment still in the live hash is stored after this check, and would come back beside the
+        # new transcript.
+        if self._redis is not None and await self._redis.hlen(segments_hash_key(meeting_id)):
+            return {"refused": "unsaved"}
+        async with self._session_factory() as db:
+            meeting = (await db.execute(
+                select(Meeting).where(Meeting.id == int(meeting_id), _owned(Meeting, user_id)).with_for_update()
+            )).scalars().first()
+            if meeting is None:
+                return {"refused": "not_found"}
+            data = dict(meeting.data or {})
+            refused = transcription_run.refusal(meeting.status, data, _now())
+            if refused:
+                return {"refused": refused}
+            run = data[transcription_run.FIELD] = transcription_run.started(data, _now(), lease_sec)
+            meeting.data = data
+            flag_modified(meeting, "data")
+            await db.commit()
+            return {"run_id": run["id"]}
+
+    async def _finish_transcription_run(self, meeting_id, run_id, outcome, segments=None) -> bool:
+        from sqlalchemy import delete, select
+        from sqlalchemy.orm.attributes import flag_modified
+
+        from . import transcription_run
+        from .models import Meeting, Transcription
+
+        async with self._session_factory() as db:
+            meeting = (await db.execute(
+                select(Meeting).where(Meeting.id == int(meeting_id)).with_for_update()
+            )).scalars().first()
+            data = dict(meeting.data or {}) if meeting else {}
+            if meeting is None or not transcription_run.holds(meeting.status, data, run_id):
+                return False
+            if segments is not None:
+                await db.execute(delete(Transcription).where(
+                    Transcription.meeting_id == meeting.id, Transcription.source.is_distinct_from("chat")))
+                await _write_segment_rows(db, _segment_upsert_rows(meeting.id, segments))
+            data[transcription_run.FIELD] = transcription_run.finished(
+                data[transcription_run.FIELD], _now(), **outcome)
+            meeting.data = data
+            flag_modified(meeting, "data")
+            await db.commit()
+            return True
+
+    async def replace_transcript(self, meeting_id, run_id, segments) -> bool:
+        return await self._finish_transcription_run(
+            meeting_id, run_id, {"state": "done", "segments": len(segments)}, segments)
+
+    async def fail_transcription_run(self, meeting_id, run_id, reason) -> None:
+        await self._finish_transcription_run(meeting_id, run_id, {"state": "failed", "reason": reason})
+
     async def fail_upload(self, meeting_id, fault) -> "Optional[dict]":
         from sqlalchemy import select
         from sqlalchemy.orm.attributes import flag_modified

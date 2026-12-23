@@ -12,8 +12,14 @@ Off unless `VEXA_FEATURES` switches on `recording_transcribe`. The audio goes on
 deployment operates, with the credential the caller's bots would use; a caller whose bots use their own
 endpoint is refused (`own_backend`), and so is every caller where a service authority admits bots.
 
+With `recording_retranscribe` on as well, `{"replace": true}` transcribes a meeting that already has a
+transcript. A run then takes the meeting in the database (`meeting.data.transcription_run`), so it is the
+only one across every process; its hold expires, so a restart does not block the next. It covers all of
+the meeting's recordings, and its result replaces the speech rows in one transaction. A failed or empty
+result leaves the old rows. A meeting takes five runs in 24 hours, whatever their outcome.
+
 ## Front door
-- `build_router(store, stt_for, resolve_master)`: the mountable route (the unified app mounts it).
+- `build_router(store, stt_for, resolve_master, every_master)`: the mountable route (the unified app mounts it).
 - `transcribe_meeting(...)`: the flow core (callable directly in tests): owner-only,
   only after the meeting ended, a second run refused, per-process in-flight guard.
 - `TranscribeFault`: the typed refusal (`kind` + optional provider status/code).
@@ -21,7 +27,10 @@ endpoint is refused (`own_backend`), and so is every caller where a service auth
 - `adapters.HttpSttTranscriber`: a recording sent over `stt_client`; `transcriber_for(url, token, model, owned)` makes
   one from the caller's bot settings.
 - `adapters.master_audio_resolver(repo, storage)`: recordings seam → `MasterResolver` port.
+- `adapters.every_master_resolver(repo, storage)`: every recording in order → `EveryMaster` port.
 - `fakes.FakeSttTranscriber`: offline driver for tests.
 
 ## Tests
 `tests/test_transcribe_deferred.py`: real backends' answers and what must come of each.
+`tests/test_retranscribe.py`: runs that replace a transcript, and `tests/test_retranscribe_postgres.py`
+the same store methods over Postgres (opt-in).
