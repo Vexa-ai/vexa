@@ -282,6 +282,20 @@ _MCP_HEADERS = ("mcp-session-id", "mcp-protocol-version")
 #: up to ten minutes between chunks (a slow uplink, a recording master being assembled).
 BUNDLE_TIMEOUT = httpx.Timeout(connect=10.0, read=600.0, write=600.0, pool=10.0)
 
+#: The headers of a bundle's answer that are passed on.
+_BUNDLE_HEADERS = ("content-length", "content-disposition", "x-content-type-options", "cache-control")
+
+#: The recording byte hop's deadline (`_forward_meeting_media`). Its answer is relayed as it arrives
+#: instead of buffered, on the streaming client, whose own read timeout is unbounded (SSE). A media
+#: answer that stops speaking IS a fault, so the read is bounded here: long enough for meeting-api
+#: to assemble a master before the first byte, and per piece after it, never the whole transfer.
+MEDIA_TIMEOUT = httpx.Timeout(connect=10.0, read=60.0, write=60.0, pool=10.0)
+
+#: The end-to-end headers a relayed recording answer keeps: what a 200/206/416 media answer is made
+#: of (length, range, type, disposition). Hop-by-hop and transfer headers are never relayed.
+_MEDIA_HEADERS = ("content-length", "content-range", "accept-ranges", "content-disposition",
+                  "cache-control", "x-content-type-options")
+
 
 # Every hop's path is built from what the request MATCHED, never interpolated raw: a meetings row's
 # target is its manifest row's (`_meeting_target`), a forwarded domain's literal row and catch-all
@@ -838,26 +852,36 @@ def create_app(
             return error
         return await _forward(request.method, url, request)
 
-    # A MEETING BUNDLE IS ONE FILE OF UP TO HUNDREDS OF MB, and it is the only meetings traffic that
-    # is. Its three rows ride a streamed forward instead of the buffered one: the request body is
-    # relayed as it arrives (never read into this process), the response is relayed chunk by chunk
-    # with its Content-Length and Content-Disposition, and the hop carries its own deadline,
-    # `BUNDLE_TIMEOUT`, in place of the buffered leg's 30 s — scoped to these routes alone, so no
-    # other route's fault detection loosens. Authorization, the target and the identity it carries
-    # are the buffered forward's, unchanged.
-    async def _forward_meeting_bundle(request: Request) -> Response:
+    # A MEETINGS ROW WHOSE ANSWER IS RELAYED, NOT BUFFERED: opened as a stream under the row's own
+    # `timeout`, each piece passed on as it arrives, with the `relay` headers. Authorization, the target
+    # and the identity it carries are the buffered forward's, unchanged. `retry_connect` waits out a
+    # refused connect as that forward does (safe only where no body was sent); `mark` puts the answer
+    # under the privacy mark.
+    async def _relay_meeting(request: Request, *, timeout: httpx.Timeout, relay: Tuple[str, ...],
+                             default_type: str, content=None, retry_connect: bool = False,
+                             mark: bool = False) -> Response:
         url, error = _meeting_target(request)
         if error is not None:
             return error
         headers, error = await _authorize(request.method, request)
         if error is not None:
             return error
-        content = request.stream() if request.method == "POST" else None
         stack = AsyncExitStack()
+        waited, attempt = 0.0, 0
         try:
-            upstream = await stack.enter_async_context(downstream.open_stream(
-                request.method, url, headers=headers, params=dict(request.query_params) or None,
-                content=content, timeout=BUNDLE_TIMEOUT))
+            while True:
+                try:
+                    upstream = await stack.enter_async_context(downstream.open_stream(
+                        request.method, url, headers=headers, params=dict(request.query_params) or None,
+                        content=content, timeout=timeout))
+                    break
+                except httpx.ConnectError:
+                    pause = _CONNECT_BACKOFF_S[min(attempt, len(_CONNECT_BACKOFF_S) - 1)]
+                    if not retry_connect or waited + pause > CONNECT_RETRY_WINDOW_S:
+                        raise
+                    await _retry_sleep(pause)
+                    waited += pause
+                    attempt += 1
         except httpx.InvalidURL:
             await stack.aclose()
             return invalid_path_param_response()
@@ -870,16 +894,35 @@ def create_app(
         log_event("downstream_stream_opened", audience="system", level="debug", span="proxy",
                   fields={"method": request.method, "path": url, "downstream_status": upstream.status_code})
 
+        up = upstream.headers
+        if mark and not await _mark_answer(request, upstream.status_code, up.get(taint_mod.LABEL_HEADER)):
+            await stack.aclose()
+            return _mark_refused()
+
         async def body():
             async with stack:  # closes the downstream stream when the client goes away
                 async for chunk in upstream.aiter_bytes():
                     yield chunk
 
-        up = upstream.headers
-        relayed = {k: up[k] for k in ("content-length", "content-disposition", "x-content-type-options",
-                                     "cache-control") if k in up}
         return StreamingResponse(body(), status_code=upstream.status_code,
-                                 media_type=up.get("content-type") or "application/json", headers=relayed)
+                                 media_type=up.get("content-type") or default_type,
+                                 headers={k: up[k] for k in relay if k in up})
+
+    # A MEETING BUNDLE IS ONE FILE OF UP TO HUNDREDS OF MB. The request body is relayed as it arrives
+    # too (never read into this process), so a connect is not tried again. Its deadline,
+    # `BUNDLE_TIMEOUT`, is scoped to these rows, so no other route's fault detection loosens.
+    async def _forward_meeting_bundle(request: Request) -> Response:
+        return await _relay_meeting(
+            request, timeout=BUNDLE_TIMEOUT, relay=_BUNDLE_HEADERS, default_type="application/json",
+            content=request.stream() if request.method == "POST" else None)
+
+    # A RECORDING'S BYTES. The raw media row (and its `download` alias) answers a whole master — up to
+    # tens of MB per request, and the browser's first `Range: bytes=0-` IS the whole file — with the
+    # media headers a 200/206/416 needs. A GET with no body, so a refused connect is tried again.
+    async def _forward_meeting_media(request: Request) -> Response:
+        return await _relay_meeting(
+            request, timeout=MEDIA_TIMEOUT, relay=_MEDIA_HEADERS, default_type="application/octet-stream",
+            retry_connect=True, mark=True)
 
     # ---- CORE routes (each forwards to the matching downstream path, per main's route table) ----
     # Bot accounts: saved signed-in browser profiles a meeting bot can join as, and the
@@ -1017,16 +1060,17 @@ def create_app(
         return await _forward_meeting(request)
 
     # The master byte stream the recording player loads (the master metadata's raw_url points here).
+    # Relayed as a stream (`_forward_meeting_media`), Range and the media headers preserved.
     @app.get("/recordings/{recording_id}/media/{media_file_id}/raw")
     async def get_recording_media_raw(recording_id: int, media_file_id: int, request: Request):
-        return await _forward_meeting(request)
+        return await _forward_meeting_media(request)
 
     # native download alias (#579): the sealed api.v1 media-download path a 0.10 client calls.
     # 0.12 renamed the media byte route to .../raw (finalize-on-read master stream); alias .../download
     # to it so recording playback no longer 404s. Forwarded verbatim (Range headers preserved).
     @app.get("/recordings/{recording_id}/media/{media_file_id}/download")
     async def get_recording_media_download(recording_id: int, media_file_id: int, request: Request):
-        return await _forward_meeting(request)
+        return await _forward_meeting_media(request)
 
     @app.get("/meetings")
     async def meetings(request: Request):

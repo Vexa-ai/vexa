@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { log } from './log.js';
@@ -161,6 +162,12 @@ function classifyHttp(status: number, detail?: string, retryAfterMs?: number): T
   return new TranscriptionError('unknown', status, detail, false);
 }
 
+/** One logical STT request, exactly as the wire sees it on every attempt. */
+interface SttRequest {
+  headers: Record<string, string>;
+  body: Buffer;
+}
+
 /**
  * HTTP client for the transcription-service.
  * Converts Float32Array audio to WAV, sends as multipart form,
@@ -232,6 +239,11 @@ export class TranscriptionClient {
     let format = this.audioFormat;
     let body = this.encode(audioData, format);
     let timeoutMs = this.timeoutFor(audioSec, body.length);
+    // One window is one request: one Idempotency-Key and one byte-exact body, re-sent unchanged by
+    // every retry, so the backend can recognise a retry instead of transcribing and billing the
+    // window twice. A renegotiated format is a different body and takes a new key.
+    let request: SttRequest | undefined;
+    let builtAs = '';
 
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
       try {
@@ -241,12 +253,17 @@ export class TranscriptionClient {
           timeoutMs = this.timeoutFor(audioSec, body.length);
         }
         this.lastBodyBytes = body.length;
+        const shape = `${format}/${this.responseFormat}`;
+        if (!request || shape !== builtAs) {
+          request = this.buildRequest(body, language, prompt, format);
+          builtAs = shape;
+        }
         // Every request waits its turn at the bot's shared gate: bounded in flight, held while the
         // STT is overloaded, released in arrival order.
         const release = await this.gate.acquire();
         let result: TranscriptionResult;
         try {
-          result = await this.sendRequest(body, language, prompt, timeoutMs, format, audioSec);
+          result = await this.sendRequest(request, language, timeoutMs, audioSec);
         } finally {
           release();
         }
@@ -347,9 +364,6 @@ export class TranscriptionClient {
     });
   }
 
-  /**
-   * Send the WAV buffer to the transcription-service as multipart form data.
-   */
   /** Drop segments the STT placed over near-silence (the "Thank you." / "Продолжение следует…" it
    *  invents at the end of a window), checked against the audio itself, and rebuild the text. */
   private dropSilentSegments(result: TranscriptionResult, audio: Float32Array): TranscriptionResult {
@@ -378,11 +392,10 @@ export class TranscriptionClient {
     });
   }
 
-  private async sendRequest(audioBody: Buffer, language?: string, prompt?: string,
-      timeoutMs: number = this.requestTimeoutMs, format: 'flac' | 'wav' = 'wav', audioSec = Infinity): Promise<TranscriptionResult> {
-    // Strict applies only to windows as long as the ones it was measured on: a short window's
-    // average log-probability is lower for real speech too.
-    const filterMode = audioSec >= STRICT_MIN_AUDIO_SEC ? this.confidenceFilter : 'off';
+  /** One request as every attempt puts it on the wire: the multipart body, and headers that carry its
+   *  `Idempotency-Key` (a UUID; the hosted transcription API requires 1 to 255 characters). */
+  private buildRequest(audioBody: Buffer, language: string | undefined, prompt: string | undefined,
+      format: 'flac' | 'wav'): SttRequest {
     // Build multipart form data manually (no external dependency needed)
     const boundary = `----FormBoundary${Date.now().toString(36)}`;
 
@@ -461,11 +474,20 @@ export class TranscriptionClient {
 
     const headers: Record<string, string> = {
       'Content-Type': `multipart/form-data; boundary=${boundary}`,
+      'Idempotency-Key': randomUUID(),
     };
     if (this.apiToken) {
       headers['Authorization'] = `Bearer ${this.apiToken}`;
     }
+    return { headers, body };
+  }
 
+  /** Send one built request and parse its answer. */
+  private async sendRequest({ headers, body }: SttRequest, language: string | undefined,
+      timeoutMs: number, audioSec: number): Promise<TranscriptionResult> {
+    // Strict applies only to windows as long as the ones it was measured on: a short window's
+    // average log-probability is lower for real speech too.
+    const filterMode = audioSec >= STRICT_MIN_AUDIO_SEC ? this.confidenceFilter : 'off';
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 

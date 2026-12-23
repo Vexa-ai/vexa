@@ -173,6 +173,17 @@ for (const form of ['j', 's', 'w']) {
   expectUrl(`/${form}/ pwd is URL-encoded`, `${link}?pwd=a%2Bb%26c`, `${JOIN}?pwd=a%2Bb%26c`);
 }
 
+console.log('\n=== buildZoomWebClientUrl — zoomgov.com, and an LFX link with the Zoom passcode ===');
+
+expectUrl('zoomgov /j/ — the government web client', `https://agency.zoomgov.com/j/${ID}?pwd=TESTPASS&zak=TESTZAK`,
+  `https://www.zoomgov.com/wc/${ID}/join?pwd=TESTPASS`);
+expectUrl('look-alike of zoomgov is not read as Zoom', `https://zoomgov.com.evil.example/j/${ID}`, `https://zoomgov.com.evil.example/j/${ID}`);
+expect('LFX with the passcode — web client, the portal token dropped',
+  buildZoomWebClientUrl(LFX_URL, { passcode: 'example' }), 'https://app.zoom.us/wc/96000000084/join');
+expect('LFX with a blank passcode — passthrough', buildZoomWebClientUrl(LFX_URL, { passcode: ' ' }), LFX_URL);
+expect('another portal with a passcode — passthrough',
+  buildZoomWebClientUrl('https://portal.example.org/meeting/96000000084', { passcode: 'example' }), 'https://portal.example.org/meeting/96000000084');
+
 console.log('\n=== buildZoomWebClientUrl — links that still fail ===');
 
 for (const [name, link] of [

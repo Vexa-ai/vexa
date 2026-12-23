@@ -286,3 +286,38 @@ def test_base_url_already_carrying_v1_is_not_doubled():
     out = ct.test_custom_endpoint("https://gw.example/v1", "k", "m1", post=post)
     assert out["ok"]
     assert all("/v1/v1/" not in u for u in seen), seen
+
+
+def test_transcription_probe_carries_a_fresh_idempotency_key():
+    """The hosted transcription API answers 400 without an `Idempotency-Key` of 1..255
+    characters — before it prices the audio — so the Test button's real request must carry one,
+    fresh per click, exactly as the boot preflight does."""
+    import http.server
+    import threading
+
+    keys = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):  # noqa: N802 — BaseHTTPRequestHandler's interface
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            keys.append(self.headers.get("Idempotency-Key"))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"text": "ok"}')
+
+        def log_message(self, *a):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        endpoint = f"http://127.0.0.1:{server.server_address[1]}/v1/audio/transcriptions"
+        assert ct._transcribe_probe(endpoint, "tok")[0] == 200
+        assert ct._transcribe_probe(endpoint, "tok")[0] == 200
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+    assert all(k and 1 <= len(k) <= 255 for k in keys), f"probe must send a valid key, got {keys}"
+    assert keys[0] != keys[1], f"two Test clicks must not share a key, got {keys}"

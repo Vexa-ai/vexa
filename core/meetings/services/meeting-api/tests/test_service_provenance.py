@@ -124,3 +124,107 @@ def test_continued_meeting_never_admitted_does_not_reuse_prior_runtime():
     assert provenance["bot_outcome"] == "never_admitted"
     assert provenance["bot_admitted_at"] is None
     assert provenance["bot_departed_at"] is None
+
+
+# ── VEXA_TRANSCRIPTION_OUTCOME_PARTIAL: a transcript with a fault is partial ─────────────────
+
+import pytest  # noqa: E402
+
+from meeting_api.lifecycle.provenance import (  # noqa: E402
+    settle_finalize_retry_data,
+    transcription_outcome_of,
+)
+
+
+@pytest.fixture
+def partial_on(monkeypatch):
+    monkeypatch.setenv("VEXA_TRANSCRIPTION_OUTCOME_PARTIAL", "true")
+
+
+def test_without_the_setting_any_fault_reads_failed_and_gaps_change_nothing():
+    fault = {"total": 1}
+    assert transcription_outcome_of("vexa", {"segments_captured": 3, "stt_fault": fault}) == "failed"
+    assert transcription_outcome_of("vexa", {"segments_captured": 3, "transcript_gaps": [{"start": 0, "end": 1}]}) == "served"
+    assert settle_finalize_retry_data("completed", {"transcript_finalize_failed": True}, 4, "t") is None
+
+
+def test_segments_with_an_stt_fault_are_partial_not_failed(partial_on):
+    one_refused_chunk = {"total": 1, "kinds": [{"kind": "unavailable", "count": 1, "status": 503}]}
+    provenance = build_service_provenance(meeting(segments=296, stt_fault=one_refused_chunk))
+    assert provenance["transcription_outcome"] == "partial"
+
+
+def test_no_segments_with_an_stt_fault_is_failed():
+    provenance = build_service_provenance(meeting(segments=0, stt_fault={"total": 3}))
+    assert provenance["transcription_outcome"] == "failed"
+
+
+def test_no_segments_and_no_fault_is_no_output():
+    provenance = build_service_provenance(meeting(segments=0))
+    assert provenance["transcription_outcome"] == "no_output"
+
+
+def test_segments_and_no_fault_is_served():
+    assert build_service_provenance(meeting(segments=5))["transcription_outcome"] == "served"
+
+
+def test_outcome_table(partial_on):
+    vexa = "vexa"
+    cases = [
+        ({"segments_captured": 3}, "served"),
+        ({"segments_captured": 3, "stt_fault": {"total": 1}}, "partial"),
+        ({"segments_captured": 3, "transcript_finalize_failed": True}, "partial"),
+        ({"segments_captured": 3, "transcript_gaps": [{"start": 1, "end": 2, "reason": "x"}]}, "partial"),
+        ({"segments_captured": 3, "transcript_gaps": []}, "served"),
+        ({"segments_captured": 3, "transcript_finalize_failed": False}, "served"),
+        ({"segments_captured": 0, "stt_fault": {"total": 1}}, "failed"),
+        ({"segments_captured": 0, "transcript_finalize_failed": True}, "failed"),
+        ({"segments_captured": 0}, "no_output"),
+        ({}, "no_output"),
+        ({"segments_captured": "garbage", "stt_fault": {"total": 1}}, "failed"),
+    ]
+    for data, want in cases:
+        assert transcription_outcome_of(vexa, data) == want, (data, want)
+    assert transcription_outcome_of("none", {"segments_captured": 3, "stt_fault": {"total": 1}}) == "disabled"
+
+
+def test_a_delivered_transcript_never_reads_failed(partial_on):
+    """The class guard: for every combination of faults, a run with segments > 0 is never failed."""
+    import itertools
+
+    faults = [None, {"total": 1}]
+    finals = [None, True, False]
+    gaps = [None, [], [{"start": 0, "end": 1, "reason": "r"}]]
+    for fault, fin, gap, seg in itertools.product(faults, finals, gaps, [1, 2, 296]):
+        data = {"segments_captured": seg}
+        if fault is not None:
+            data["stt_fault"] = fault
+        if fin is not None:
+            data["transcript_finalize_failed"] = fin
+        if gap is not None:
+            data["transcript_gaps"] = gap
+        assert transcription_outcome_of("vexa", data) in ("served", "partial"), data
+
+
+def test_finalize_retry_success_clears_the_flag_and_re_derives_the_outcome(partial_on):
+    row = meeting(segments=0)
+    row["data"]["transcript_finalize_failed"] = True
+    row["data"]["service_provenance"] = build_service_provenance(row)
+    assert row["data"]["service_provenance"]["transcription_outcome"] == "failed"
+
+    settled = settle_finalize_retry_data("completed", row["data"], 42, "2026-06-20T10:00:00Z")
+
+    assert "transcript_finalize_failed" not in settled
+    assert settled["segments_captured"] == 42
+    assert settled["transcript_finalize_retried_at"] == "2026-06-20T10:00:00Z"
+    assert settled["service_provenance"]["transcription_outcome"] == "served"
+    assert settled["service_provenance"]["transcription_outcome_was"] == "failed"
+    # The input row is not mutated in place.
+    assert row["data"]["transcript_finalize_failed"] is True
+
+
+def test_finalize_retry_leaves_an_unflagged_row_alone(partial_on):
+    row = meeting(segments=3)
+    assert settle_finalize_retry_data("completed", row["data"], 3, "t") is None
+    row["data"]["transcript_finalize_failed"] = False
+    assert settle_finalize_retry_data("completed", row["data"], 3, "t") is None

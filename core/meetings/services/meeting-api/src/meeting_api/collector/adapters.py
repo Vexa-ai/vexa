@@ -1128,6 +1128,18 @@ class SqlAlchemyTranscriptStore:
             pipe.expire(hash_key, ttl)
             await pipe.execute()
 
+    async def live_rows(self, meeting_id) -> dict:
+        """The live tail (one HGETALL of ``meeting:{id}:segments``), JSON-decoded."""
+        from .db_writer import segments_hash_key
+
+        if self._redis is None:
+            return {}
+        raw = await self._redis.hgetall(segments_hash_key(meeting_id))
+        out: dict = {}
+        for k, v in (raw or {}).items():
+            out[k.decode() if isinstance(k, bytes) else k] = json.loads(v)
+        return out
+
     async def delete_segments(self, meeting_id, segment_ids) -> None:
         # Retraction: withdraw superseded/over-extended pending drafts by segment id. Two legs mirror the
         # append path — HDEL the live hash so an UN-flushed draft never reaches Postgres, and DELETE any
@@ -1165,6 +1177,49 @@ class SqlAlchemyTranscriptStore:
         async with self._session_factory() as db:
             await _write_segment_rows(db, rows)
             await db.commit()
+
+    async def settle_finalize_retry(self, meeting_id) -> bool:
+        """After the db-writer drained a meeting's hash: a row that carries
+        ``transcript_finalize_failed`` (the terminal finalize raised) gets it cleared, its
+        ``segments_captured`` recounted from the durable rows, and its ``service_provenance``
+        re-derived. The row is locked for the read-modify-write. Returns True when it changed a row;
+        a row without the flag is left alone (one PK read), and so is every row where the deployment
+        does not report partial outcomes."""
+        from ..lifecycle.provenance import partial_outcome_enabled, settle_finalize_retry_data
+
+        if not partial_outcome_enabled():
+            return False
+        try:
+            mid = int(meeting_id)
+        except (TypeError, ValueError):
+            return False
+        from sqlalchemy import func, select
+        from sqlalchemy.orm.attributes import flag_modified
+
+        from .models import Meeting, Transcription
+
+        async with self._session_factory() as db:
+            flagged = (await db.execute(select(Meeting.data).where(Meeting.id == mid))).scalars().first()
+            if not (isinstance(flagged, dict) and flagged.get("transcript_finalize_failed")):
+                return False
+            meeting = (await db.execute(
+                select(Meeting).where(Meeting.id == mid).with_for_update()
+            )).scalars().first()
+            if meeting is None or meeting.status not in ("completed", "failed"):
+                return False
+            count = (await db.execute(
+                select(func.count()).select_from(Transcription).where(Transcription.meeting_id == mid)
+            )).scalar() or 0
+            data = settle_finalize_retry_data(
+                meeting.status, dict(meeting.data or {}), int(count),
+                datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            )
+            if data is None:
+                return False
+            meeting.data = data
+            flag_modified(meeting, "data")
+            await db.commit()
+            return True
 
     async def complete_transcript_import(self, user_id, meeting_id, *, segments, started_at,
                                         ended_at, source, session_uid) -> "Optional[dict]":

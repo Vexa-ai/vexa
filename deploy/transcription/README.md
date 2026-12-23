@@ -28,6 +28,20 @@ The nginx LB publishes port `8083` (`TRANSCRIPTION_LB_PORT`); it least-conn bala
 workers. Ships with one worker — scale out by uncommenting `transcription-worker-2/3` in
 `docker-compose.yml` **and** `nginx.conf` (one GPU each).
 
+### Several workers on one GPU
+
+A worker answers `503` to a request beyond its `MAX_ACTIVE_REQUESTS` (20 on a GPU), and a bot that gets a
+`503` holds back its audio for a while, so a busy worker shows up as a late live transcript. When the
+card has memory to spare (watch `nvidia-smi`: each worker loads its own copy of the model), start more
+workers on it, then restart the load balancer, which looks its workers up only when it starts:
+
+```bash
+docker compose up -d --scale transcription-worker-1=4
+docker compose restart transcription-api
+```
+
+Give the same `--scale` on every later `up`, or Compose goes back to one worker.
+
 ## Point the main stack at it
 
 In the main stack's `deploy/compose/.env`, set the **base URL** (the bot's whisper client appends

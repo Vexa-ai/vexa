@@ -29,6 +29,7 @@ import {
   zoomAppOnlyTexts,
   zoomBrowserJoinTexts,
 } from "./selectors";
+import { isZoomHost } from "./hosts";
 import { redactMeetingUrl } from "../shared/url-redaction";
 
 /** A reading of the page, taken in the browser. Plain data, so the classification is testable. */
@@ -111,6 +112,20 @@ export function classifyZoomPreJoin(s: ZoomPreJoinSnapshot | null): ZoomPreJoinS
     return { kind: "app_only" };
   }
   return { kind: "pending" };
+}
+
+/**
+ * Zoom's own sign-in page. A bot that joins with a saved Zoom account is sent here only when Zoom no
+ * longer accepts that session. Zoom hosts only: an organisation's portal can have /login in its path.
+ */
+export function isZoomSignInPage(s: ZoomPreJoinSnapshot | null): boolean {
+  if (!s) return false;
+  try {
+    const { hostname, pathname } = new URL(s.url);
+    return isZoomHost(hostname) && /^\/(signin|login)(\/|$)/i.test(pathname);
+  } catch {
+    return false;
+  }
 }
 
 /** The evidence a typed pre-join failure carries: where the page was and what it said. */

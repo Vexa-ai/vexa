@@ -450,6 +450,17 @@ class TranscriptionNotConfigured(Exception):
         super().__init__(TRANSCRIPTION_NOT_SET_UP if kind == "not_configured" else TRANSCRIPTION_NOT_WORKING)
 
 
+class SavedTranscriptionNotWorking(TranscriptionNotConfigured):
+    """The transcription endpoint the person saved in Settings failed its test. It is theirs to fix, so the
+    sentence says what is wrong; never the URL or the token."""
+
+    def __init__(self, reason: str, status: Optional[int] = None):
+        self.kind = "saved_endpoint"
+        code = f" (HTTP {status})" if status else ""
+        Exception.__init__(self, f"The bot was not started: your saved transcription endpoint is not "
+                                 f"working: {reason}{code}. Fix it in Settings (PUT /user/transcription).")
+
+
 # ── shared row-shaping helpers (here, not in adapters, so the in-memory fakes reuse the
 #    EXACT same code without importing the SQLAlchemy adapters module) ─────────────────
 
@@ -647,7 +658,8 @@ class DuplicateMeeting(Exception):
 # Statuses in which the bot has NOT yet reached the meeting. Their row goes quiet by DESIGN — a bot
 # parked in a waiting room reports `awaiting_admission` once and then polls silently for the whole
 # lobby budget the control plane handed it — so they carry their OWN (longer) reconcile window.
-PRE_ACTIVE_MEETING_STATUSES = frozenset({"requested", "joining", "awaiting_admission"})
+# `needs_help` is one: the machine reaches it only on the way in, never from `active`.
+PRE_ACTIVE_MEETING_STATUSES = frozenset({"requested", "joining", "awaiting_admission", "needs_help"})
 
 
 #: ``data`` key: when the user's stop was recorded, beside ``stop_requested``.
@@ -716,12 +728,19 @@ def _instant(value: Any) -> Optional[datetime]:
     return at if at.tzinfo else at.replace(tzinfo=timezone.utc)
 
 
+def is_leaving(status: Optional[str], stop_requested: Any) -> bool:
+    """A bot asked to leave, whose row is held to the short stop window. A stop of a bot that waits for
+    help keeps ``needs_help``, so that the row still says it never got in."""
+    return status == "stopping" or (status == "needs_help" and bool(stop_requested))
+
+
 def quiet_since(status: Optional[str], updated_at: Any, data: Any, grace: float) -> Optional[datetime]:
-    """When a row's ``grace`` started. A ``stopping`` row's is its stop, or its bot's own last write after
+    """When a row's ``grace`` started. A leaving row's (``is_leaving``) is its stop, or its bot's own last write after
     it, so that the row is due at most ``stop_max_s()`` after the stop. A stop recorded before the time was
     kept has only ``updated_at``, as has every other status."""
     data = data if isinstance(data, dict) else {}
-    stopped = _instant(data.get(STOP_REQUESTED_AT)) if status == "stopping" else None
+    leaving = is_leaving(status, data.get("stop_requested"))
+    stopped = _instant(data.get(STOP_REQUESTED_AT)) if leaving else None
     if stopped is None:
         return _instant(updated_at)
     wrote = _instant(data.get(BOT_WROTE_AT))
@@ -735,15 +754,17 @@ def reconcile_grace_for_status(
     stop_grace: float,
     active_grace: float,
     preactive_grace: Optional[float] = None,
+    *,
+    stop_requested: Any = False,
 ) -> float:
     """The reconcile window a stale row is measured against — the ONE definition both the SQL adapter
     and the in-memory fake read, so the two listings can never drift.
 
-      * ``stopping``   → ``stop_grace``      (a stop was requested: clear it fast)
+      * LEAVING        → ``stop_grace``      (``is_leaving``: a stop was requested, clear it fast)
       * PRE-ACTIVE     → ``preactive_grace`` (must OUTLAST the lobby budget we issued — #862)
       * everything else→ ``active_grace``    (a bot-present row: a longer idle before we look)
     """
-    if status == "stopping":
+    if is_leaving(status, stop_requested):
         return stop_grace
     if status in PRE_ACTIVE_MEETING_STATUSES:
         return active_grace if preactive_grace is None else preactive_grace

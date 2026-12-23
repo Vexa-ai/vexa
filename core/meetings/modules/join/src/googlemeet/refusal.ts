@@ -37,6 +37,8 @@ export interface GoogleKnockConfig {
   backoffMs: readonly number[];
   /** Wipe the anonymous guest's Google cookies and storage before a re-knock. */
   wipe: boolean;
+  /** Requests a host may see per join: above 1, ask again after Meet ends an unanswered one. */
+  maxRequests: number;
 }
 
 /**
@@ -48,7 +50,7 @@ export interface GoogleKnockConfig {
  * click) takes ~11 s, and longer waits plus the wipe did worse in that matrix (13 of 20 in vs 15 of 20).
  */
 export function googleKnockConfig(policy: GoogleMeetJoinPolicy = joinPolicy().google_meet): GoogleKnockConfig {
-  return { maxKnocks: policy.maxKnocks, backoffMs: policy.reknockBackoffMs, wipe: policy.reknockWipe };
+  return { maxKnocks: policy.maxKnocks, backoffMs: policy.reknockBackoffMs, wipe: policy.reknockWipe, maxRequests: policy.maxRequests };
 }
 
 /** The origins whose cookies and storage make up an anonymous guest's Google identity. */
@@ -84,6 +86,8 @@ export interface KnockOptions {
   backoffMs?: readonly number[];
   /** Knocks per join, the first included (default: the policy's maxKnocks). */
   maxKnocks?: number;
+  /** Requests per join that may reach the host, the first included (default: the policy's maxRequests). */
+  maxRequests?: number;
   /** Injected for tests. */
   sleep?: (ms: number) => Promise<void>;
   freshenState?: (page: Page) => Promise<void>;
@@ -115,6 +119,13 @@ export function ctaKeyOf(selector: string): NonNullable<PlatformResponse["cta"]>
 export function noteLobbyCta(page: Page, selector: string): void {
   try { lobbyCta.set(page as unknown as object, ctaKeyOf(selector)); } catch { /* never breaks a join */ }
 }
+
+/** Meet's 403 message when the meeting itself does not admit a guest from a browser (its owner allows
+ *  only its own app). The flaky refusal says only "The caller does not have permission". Every knock gets
+ *  the same answer, so the bot does not knock again, and the message leaves out GOOGLE_JOIN_REFUSED so
+ *  meeting-api starts no new pod either. */
+export const GOOGLE_GUEST_BLOCKED = "cannot resolve this meeting due to the client";
+
 const cap = (s: string) => s.slice(0, PLATFORM_RESPONSE_MAX_CHARS);
 const watched = new WeakSet<object>();
 
@@ -192,14 +203,20 @@ export async function checkForGoogleJoinRefused(page: Page): Promise<string | nu
 /** One refused knock. A typed `denial`: Meet said no, and no host was ever asked. */
 export class GoogleJoinRefusedError extends AdmissionError {
   readonly evidence: string;
-  constructor(evidence: string, knocks = 1) {
+  /** The meeting does not admit a guest from a browser (GOOGLE_GUEST_BLOCKED): no knock can pass. */
+  readonly guestBlocked: boolean;
+  constructor(evidence: string, knocks = 1, guestBlocked = false) {
     super(
       "denial",
-      `${GOOGLE_JOIN_REFUSED}: Google Meet refused the join on ${knocks} of ${knocks} knock${knocks === 1 ? "" : "s"} (${evidence}); ` +
+      guestBlocked
+        ? `Google Meet refused the join: this meeting does not admit guests joining from a browser ` +
+          `(${evidence}: Meet says the requester ${GOOGLE_GUEST_BLOCKED}); the host never received a request to admit the bot`
+        : `${GOOGLE_JOIN_REFUSED}: Google Meet refused the join on ${knocks} of ${knocks} knock${knocks === 1 ? "" : "s"} (${evidence}); ` +
         `the host never received a request to admit the bot`,
     );
     this.name = "GoogleJoinRefusedError";
     this.evidence = evidence;
+    this.guestBlocked = guestBlocked;
   }
 }
 
@@ -207,17 +224,37 @@ export async function throwIfGoogleJoinRefused(page: Page, context: string): Pro
   const evidence = await checkForGoogleJoinRefused(page);
   if (evidence) {
     log(`🚫 Google Meet refused the join (${evidence}, ${context})`);
-    const err = new GoogleJoinRefusedError(evidence);
-    err.platformResponse = await googleJoinRefusalResponse(page).catch(() => undefined);
+    const answer = await googleJoinRefusalResponse(page).catch(() => undefined);
+    const err = new GoogleJoinRefusedError(evidence, 1, !!answer?.body?.includes(GOOGLE_GUEST_BLOCKED));
+    err.platformResponse = answer;
     throw err;
   }
 }
 
 /**
+ * Meet ended a request the host never answered: "No one responded to your request to join the call",
+ * or the redirect off Meet that follows it (admission.ts). Meet does so after about 10 minutes, on its
+ * clock, not on the lobby budget. The message keeps the words join evidence reads as Meet's own expiry.
+ */
+export class GoogleKnockExpiredError extends AdmissionError {
+  constructor(why: string) {
+    super("lobby_timeout", `Google Meet ended the join request, nobody admitted the bot: ${why}`);
+    this.name = "GoogleKnockExpiredError";
+  }
+}
+
+/** A new request is made only with at least this much of the lobby budget left. */
+const REQUEST_MIN_BUDGET_MS = 60_000;
+/** … and only after Meet kept the ended request open this long: one it ends sooner is not its
+ *  10-minute expiry, and asking again on it could loop. */
+const REQUEST_MIN_OPEN_MS = 120_000;
+
+/**
  * Run one knock (`knock` = join click + admission wait) and knock again while Meet refuses it, up to
  * join_policy maxKnocks, waiting reknockBackoffMs before each re-knock and, for an
- * anonymous bot, starting it from a fresh Google state. Any other outcome — admitted, denied by the
- * host, a lobby timeout, a crash — ends the loop as it is. `knock` receives the lobby budget still
+ * anonymous bot, starting it from a fresh Google state. When Meet ends a request nobody answered and
+ * join_policy maxRequests allows more than one, ask again while the budget has room. Any other
+ * outcome — admitted, denied by the host, our own lobby timeout, a crash — ends the loop as it is. `knock` receives the lobby budget still
  * left, so neither the waits nor the re-knocks extend the wait the control plane issued.
  */
 export async function knockUntilGoogleAccepts(
@@ -230,18 +267,35 @@ export async function knockUntilGoogleAccepts(
   const sleep = opts.sleep ?? sleepFor;
   const freshenState = opts.freshenState ?? freshenGoogleGuestState;
   const deadline = now() + timeoutMs;
-  for (let attempt = 1; ; attempt++) {
+  let attempt = 0;                                    // knocks Meet refused
+  let requests = 0;                                   // requests Meet ended unanswered
+  let expired: GoogleKnockExpiredError | undefined;   // the last of them
+  for (;;) {
     resetGoogleJoinRefusal(page);
+    const knockedAt = now();
     try {
-      return await knock(Math.max(deadline - now(), 0));
+      return await knock(Math.max(deadline - knockedAt, 0));
     } catch (e) {
+      if (e instanceof GoogleKnockExpiredError) {
+        expired = e;
+        requests++;
+        const maxRequests = opts.maxRequests ?? googleKnockConfig().maxRequests;
+        const left = deadline - now();
+        if (requests >= maxRequests || left < REQUEST_MIN_BUDGET_MS || now() - knockedAt < REQUEST_MIN_OPEN_MS) throw e;
+        log(`🔁 Google Meet ended join request ${requests} of ${maxRequests} unanswered; asking again with ${Math.round(left / 1000)} s of the lobby budget left`);
+        continue;
+      }
       if (!(e instanceof GoogleJoinRefusedError)) throw e;
+      attempt++;
       const backoff = opts.backoffMs ?? googleKnockConfig().backoffMs;
       const wait = backoff.length ? backoff[Math.min(attempt - 1, backoff.length - 1)] : 0;
       const maxKnocks = opts.maxKnocks ?? googleKnockConfig().maxKnocks;
-      // A wait that would use up the budget leaves no time to knock: report the refusal now.
-      if (attempt >= maxKnocks || deadline - now() <= wait) {
-        const last = new GoogleJoinRefusedError(e.evidence, attempt);
+      // A wait that would use up the budget leaves no time to knock, and a meeting that does not admit
+      // browser guests refuses every knock: report the refusal now.
+      if (e.guestBlocked || attempt >= maxKnocks || deadline - now() <= wait) {
+        // The host already saw a request and let it expire: that, not the refusal, is the verdict.
+        if (expired) throw expired;
+        const last = new GoogleJoinRefusedError(e.evidence, attempt, e.guestBlocked);
         last.platformResponse = e.platformResponse;   // the last knock's answer, as Meet gave it
         throw last;
       }

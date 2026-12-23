@@ -462,6 +462,8 @@ def default_registry() -> ProfileRegistry:
             "VEXA_GOOGLE_REKNOCK_WIPE",
             # Whether bots accept, for the operator, that Google Meet records or transcribes the call.
             "VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE",
+            # A failed bot's last console lines on its terminal callback (bot log-ring.ts).
+            "VEXA_BOT_FAILURE_LOGS",
         )
         if os.environ.get(key, "").strip()
     }

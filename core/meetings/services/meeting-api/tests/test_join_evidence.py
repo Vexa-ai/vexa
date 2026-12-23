@@ -133,6 +133,11 @@ _CLASSIFY_CASES = [
         JoinFailureReason.AUTH_SESSION_MISSING,
     ),
     (
+        "the sealed not-found reason is read directly",
+        dict(completion_reason="meeting_not_found", stage="joining"),
+        JoinFailureReason.MEETING_NOT_FOUND,
+    ),
+    (
         "a pre-active `stopped` is the USER, not a defect",
         dict(completion_reason="stopped", stage="awaiting_admission", reached_lobby=True),
         JoinFailureReason.STOPPED_WHILE_JOINING,
@@ -614,6 +619,14 @@ _FIXTURES = [
         {"status": "failed", "exit_code": 1, "completion_reason": "auth_session_missing",
          "reason": "Browser profile signed out — cannot authenticate with Google."},
         ("auth_session_missing", "system_fault"),
+    ),
+    (
+        "no-meeting-behind-the-link",
+        ["joining"],
+        {"status": "failed", "exit_code": 1, "completion_reason": "meeting_not_found",
+         "reason": "Google Meet meeting not found: Meet knows no meeting with this code "
+                   "(https://meet.google.com/aaa-bbbb-ccc)"},
+        ("meeting_not_found", "user_action"),
     ),
     (
         "navigation-never-landed",

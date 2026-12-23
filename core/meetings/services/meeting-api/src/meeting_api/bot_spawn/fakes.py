@@ -732,15 +732,15 @@ class InMemoryMeetingRepo:
             row = self._meetings.get(mid)
             if row is None or row["status"] not in non_terminal:
                 continue
+            stop_req = bool(row.get("data", {}).get("stop_requested"))
             grace = reconcile_grace_for_status(
-                row["status"], stop_grace, active_grace, preactive_grace
+                row["status"], stop_grace, active_grace, preactive_grace, stop_requested=stop_req
             )
             u = quiet_since(row["status"], row.get("updated_at"), row.get("data"), grace)
             if u is None:
                 continue
             if (now - u).total_seconds() < grace:
                 continue
-            stop_req = bool(row.get("data", {}).get("stop_requested"))
             out[mid] = (row["status"], s["session_uid"], row.get("bot_container_id"), stop_req)
         return [(mid, st, sid, bcid, sr) for mid, (st, sid, bcid, sr) in out.items()]
 

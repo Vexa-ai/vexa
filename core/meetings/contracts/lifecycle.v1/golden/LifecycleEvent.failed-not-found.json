@@ -1,0 +1,9 @@
+{
+  "connection_id": "sess-uid",
+  "status": "failed",
+  "timestamp": "2026-07-28T10:10:00.000Z",
+  "exit_code": 1,
+  "failure_stage": "joining",
+  "completion_reason": "meeting_not_found",
+  "reason": "Google Meet meeting not found: Meet knows no meeting with this code (https://meet.google.com/aaa-bbbb-ccc)"
+}

@@ -30,8 +30,8 @@ this via `useLiveMeetingsConnection()` gating the meeting-header `BotControls`).
   — `models.py:82-87`. Terminal = `completed` / `failed`.
 - The **bot FSM** lives in `lifecycle/machine.py`. `BotStatus` =
   `joining · awaiting_admission · active · needs_help · completed · failed`
-  — `machine.py:26-35`. Legal edges: `None→joining`, `joining→{awaiting_admission,active,failed}`,
-  `awaiting_admission→{active,needs_help,failed}`, `needs_help→{active,failed}`,
+  — `machine.py:26-35`. Legal edges: `None→joining`, `joining→{awaiting_admission,active,needs_help,failed}`,
+  `awaiting_admission→{active,needs_help,failed}`, `needs_help→{awaiting_admission,active,failed}`,
   `active→{completed,failed}` — `machine.py:78-90`. `completed`/`failed` terminal.
 - The **server-side** status superset adds `requested` and `stopping`, which are NOT
   bot states: the rehydration map `_PERSISTED_STATUS_TO_BOTSTATUS` treats
@@ -174,7 +174,7 @@ The dropdown never sets a status string directly. Each item is an **action** tha
 | `idle` | **Schedule(time)** | `PUT meeting-api /meetings/{id}/intent {state:"scheduled", at}` | `scheduled` (+ `data.scheduled_at`) | user (intent endpoint) |
 | `scheduled` | **Send now** | `PUT /meetings/{id}/intent {state:"requested"}` → spawn, OR `POST /api/meeting/bot` | `requested` then FSM | user trigger → meeting-api spawn |
 | `scheduled` | **Cancel** | `PUT /meetings/{id}/intent {state:"idle"}` | `idle` | user (intent endpoint) |
-| `requested` / `awaiting_admission` / `needs_help` / `active` | **Stop** | `POST /api/meeting/stop` → gateway `DELETE /bots/{platform}/{native}` | `stopping`, then bot terminal `completed` | user-stop path (`stop_router.py:106`), then FSM |
+| `requested` / `awaiting_admission` / `needs_help` / `active` | **Stop** | `POST /api/meeting/stop` → gateway `DELETE /bots/{platform}/{native}` | over `active`: `stopping`, then bot terminal `completed`; before the bot is in the meeting the status stays and ends as `failed` (`stopped`) | user-stop path (`stop_router.py`), then FSM |
 | `completed` / `failed` / `stopped` | **Re-send** | `POST /api/meeting/bot` (gateway `POST /bots`) | new row / reopen → `requested` then FSM | meeting-api spawn |
 | `idle` | **Send now** | `POST /api/meeting/bot` | `requested` then FSM | meeting-api spawn |
 

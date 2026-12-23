@@ -9,10 +9,11 @@ import {
   zoomPreviewVideoSelector,
   zoomPermissionDismissSelector,
 } from "./selectors";
-import { isZoomHost } from './hosts';
+import { isZoomHost, zoomWebClientHost } from './hosts';
 import { checkUiLocale } from '../shared/ui-locale';
-import { readZoomPreJoinSnapshot, classifyZoomPreJoin, describeZoomPreJoin } from './prejoin-state';
-import { redactMeetingUrl, redactUrlsIn, rethrowRedacted } from '../shared/url-redaction';
+import { readZoomPreJoinSnapshot, classifyZoomPreJoin, describeZoomPreJoin, isZoomSignInPage } from './prejoin-state';
+import { redactMeetingUrl, redactUrlsIn } from '../shared/url-redaction';
+import { gotoMeetingPage } from '../shared/navigation';
 
 // NOTE vs the monolith: the audio-join flow (prepareZoomWebMeeting) and the
 // per-speaker capture pipeline are RECORDING/HOST concerns and stay outside
@@ -46,8 +47,17 @@ import { redactMeetingUrl, redactUrlsIn, rethrowRedacted } from '../shared/url-r
  * bot navigates the original URL — letting a human VNC in to click through
  * whatever extra page the portal renders. Once past the portal, the bot's
  * selector waits pick up from the standard Zoom pre-join page (name input, etc.).
+ *
+ * The government cloud (zoomgov.com) is Zoom itself on its own host: same paths, its own web client.
+ *
+ * One portal is skipped when it can be: the Linux Foundation's LFX renders its own form with no Zoom
+ * name field, and its /meeting/<digits> IS the Zoom meeting id. The `password` in that link is the
+ * portal's own token, not the Zoom passcode, so the link goes to the web client only when the
+ * request carried the passcode, which the bot then types into Zoom's field.
  */
-export function buildZoomWebClientUrl(meetingUrl: string): string {
+const LFX_HOST = 'zoom-lfx.platform.linuxfoundation.org';
+
+export function buildZoomWebClientUrl(meetingUrl: string, opts: { passcode?: string } = {}): string {
   try {
     const url = new URL(meetingUrl);
 
@@ -75,9 +85,14 @@ export function buildZoomWebClientUrl(meetingUrl: string): string {
         throw new Error(`Cannot extract meeting ID from Zoom URL: ${redactMeetingUrl(meetingUrl)}`);
       }
       const pwd = url.searchParams.get('pwd') || '';
-      const wcUrl = new URL(`https://app.zoom.us/wc/${meetingId}/join`);
+      const wcUrl = new URL(`https://${zoomWebClientHost(url.hostname)}/wc/${meetingId}/join`);
       if (pwd) wcUrl.searchParams.set('pwd', pwd);
       return wcUrl.toString();
+    }
+
+    if (url.hostname === LFX_HOST && opts.passcode?.trim()) {
+      const lfxId = url.pathname.match(/^\/meeting\/(\d{9,11})\/?$/)?.[1];
+      if (lfxId) return `https://app.zoom.us/wc/${lfxId}/join`;
     }
 
     // White-label / enterprise portal — return as-is so the bot navigates
@@ -96,6 +111,8 @@ const HOST_NOT_STARTED_RETRY_INTERVAL_MS = 15000;
 const ZOOM_PREJOIN_POLL_MS = 500;
 /** How long the app-only page must stay before it is the verdict and not a step of the page's load. */
 const ZOOM_APP_ONLY_SETTLE_MS = 8000;
+/** How long a saved account may sit on Zoom's sign-in page before it counts as signed out. */
+const ZOOM_SIGNED_OUT_AFTER_MS = 8000;
 
 /** Reason codes that lead a typed pre-join failure's message (they ride into the run's last_error). */
 export const ZOOM_PREJOIN_HELD = 'zoom_prejoin_held';
@@ -118,7 +135,7 @@ export async function joinZoomMeeting(
   const authenticated = !!botConfig.authenticated;
 
   const rawUrl = meetingUrl;
-  const webClientUrl = buildZoomWebClientUrl(rawUrl);
+  const webClientUrl = buildZoomWebClientUrl(rawUrl, { passcode: botConfig.passcode });
   log(`[Zoom Web] Navigating to web client: ${redactMeetingUrl(webClientUrl)}`);
 
   // White-label / enterprise URLs (LFX, AWS Chime, Bloomberg-style portals) often render an extra
@@ -137,7 +154,7 @@ export async function joinZoomMeeting(
   // `…/join?wpk=…`, and what lives there may reload itself, so the page is read again on every poll
   // (prejoin-state.ts) — never once before the redirect.
   const startTime = Date.now();
-  await page.goto(webClientUrl, { waitUntil: 'domcontentloaded', timeout: 60000 }).catch(rethrowRedacted);
+  await gotoMeetingPage(page, webClientUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
   let navigatedAt = Date.now();
   let nameDeadline = navigatedAt + nameInputTimeoutMs;
   let lastHeadline: string | null = null;
@@ -179,7 +196,7 @@ export async function joinZoomMeeting(
       }
       log(`[Zoom Web] Host not started yet (title="${snapshot?.title}"). Retrying in ${HOST_NOT_STARTED_RETRY_INTERVAL_MS / 1000}s...`);
       await page.waitForTimeout(HOST_NOT_STARTED_RETRY_INTERVAL_MS);
-      await page.goto(webClientUrl, { waitUntil: 'domcontentloaded', timeout: 60000 }).catch(rethrowRedacted);
+      await gotoMeetingPage(page, webClientUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
       navigatedAt = Date.now();
       nameDeadline = navigatedAt + nameInputTimeoutMs;
       continue;
@@ -201,6 +218,12 @@ export async function joinZoomMeeting(
     }
 
     // pending: a redirect or a render is still in flight.
+    if (authenticated && Date.now() - navigatedAt >= 2000 && isZoomSignInPage(snapshot)) {
+      // The saved account is signed out. PERMANENT: the next bot restores the same session. A few
+      // seconds are left for a sign-in that is only passing through.
+      if (Date.now() - navigatedAt < ZOOM_SIGNED_OUT_AFTER_MS) continue;
+      throw new AdmissionError('auth_session_missing', `[Zoom Web] signed_out: Zoom sent the bot's saved account to its sign-in page; sign the account in again; ${describeZoomPreJoin(snapshot)}`);
+    }
     if (authenticated && Date.now() - navigatedAt >= 2000) break; // signed-in pre-join may have no name field
     if (Date.now() >= nameDeadline) {
       throw new AdmissionError('join_failure', `[Zoom Web] ${ZOOM_NAME_INPUT_MISSING}: no pre-join name field ${Math.round(nameInputTimeoutMs / 1000)}s after the page loaded; ${describeZoomPreJoin(snapshot)}`);

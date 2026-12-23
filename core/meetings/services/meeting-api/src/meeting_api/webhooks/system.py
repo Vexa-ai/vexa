@@ -95,7 +95,7 @@ MINIMAL_PROVENANCE_GUARDED_FIELDS = ("bot_outcome",)
 COMPLETION_REASONS = frozenset({
     "stopped", "left_alone", "startup_alone", "evicted", "awaiting_admission_timeout",
     "awaiting_admission_rejected", "platform_join_refused", "join_failure",
-    "auth_session_missing", "validation_error", "max_bot_time_exceeded",
+    "auth_session_missing", "meeting_not_found", "validation_error", "max_bot_time_exceeded",
     # not in the enum: fail_meeting writes it straight to data.completion_reason when a
     # workload is dead on arrival (lifecycle/occurrence.py START_FAILED)
     "start_failed",

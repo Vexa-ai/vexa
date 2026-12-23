@@ -446,3 +446,57 @@ def test_the_grace_period_is_declared_config(monkeypatch):
 @pytest.fixture(autouse=True)
 def _signed_by_this_secret(admin_token):
     """The collector admits only session-signed entries; these tests sign with ``admin_token``."""
+
+
+# ── a failed terminal finalize is settled by the next flush ─────────────────────────────────────
+
+async def test_db_writer_flush_after_a_failed_finalize_clears_the_flag_and_re_derives(store, bus, redis_c, monkeypatch):
+    """The terminal finalize raised, so the row carries ``transcript_finalize_failed`` and its
+    provenance says ``failed``. The periodic db-writer then lands the transcript: the flag goes and
+    the outcome is re-derived (served), the old value kept beside it."""
+    from meeting_api.lifecycle.provenance import build_service_provenance
+
+    monkeypatch.setenv("VEXA_TRANSCRIPTION_OUTCOME_PARTIAL", "true")
+    row = store._meetings[1]
+    row["status"] = "completed"
+    row["data"].update({
+        "transcription_provider": "vexa",
+        "segments_captured": 0,
+        "transcript_finalize_failed": True,
+        "status_transition": [
+            {"to": "joining", "timestamp": "2026-06-20T09:00:00Z", "timestamp_source": "producer"},
+            {"to": "active", "timestamp": "2026-06-20T09:01:00Z", "timestamp_source": "producer"},
+            {"to": "completed", "timestamp": "2026-06-20T09:30:00Z", "timestamp_source": "producer"},
+        ],
+    })
+    row["data"]["service_provenance"] = build_service_provenance({"status": "completed", "data": row["data"]})
+    assert row["data"]["service_provenance"]["transcription_outcome"] == "failed"
+
+    await signed_xadd(bus, json.loads(_message(1, [_seg("s1", 1.0, "Hello"), _seg("s2", 2.5, "world")])["payload"]))
+    await consume_segments(store, bus)
+    assert await db_writer_tick(redis_c, store, now=LATER) == 2
+
+    data = store._meetings[1]["data"]
+    assert "transcript_finalize_failed" not in data
+    assert data["segments_captured"] == 2
+    assert data["service_provenance"]["transcription_outcome"] == "served"
+    assert data["service_provenance"]["transcription_outcome_was"] == "failed"
+
+
+async def test_db_writer_flush_leaves_an_unflagged_live_meeting_alone(store, bus, redis_c):
+    before = dict(store._meetings[1]["data"])
+    await signed_xadd(bus, json.loads(_message(1, [_seg("s1", 1.0, "Hello")])["payload"]))
+    await consume_segments(store, bus)
+    assert await db_writer_tick(redis_c, store, now=LATER) == 1
+    assert store._meetings[1]["data"] == before
+
+
+async def test_a_settle_that_raises_never_fails_the_flush(store, bus, redis_c):
+    async def boom(_mid):
+        raise RuntimeError("db down")
+
+    store.settle_finalize_retry = boom
+    await signed_xadd(bus, json.loads(_message(1, [_seg("s1", 1.0, "Hello")])["payload"]))
+    await consume_segments(store, bus)
+    assert await db_writer_tick(redis_c, store, now=LATER) == 1
+    assert _durable_texts(store) == ["Hello"]

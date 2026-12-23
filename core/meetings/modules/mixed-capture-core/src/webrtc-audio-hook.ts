@@ -46,6 +46,14 @@ export function observedPeerConnections(): ObservedPeerConnection[] {
 }
 
 /**
+ * The MediaStream id of Jitsi's permanent dummy audio line, which keeps the SDP shape across
+ * renegotiations: live, unmuted and silent for the whole call, and nobody's. lib-jitsi-meet refuses
+ * it before treating a stream as a person. Mirrored, it counts as a participant's stream that never
+ * delivers a frame, so a bot alone in the room reads as a deaf capture and stays.
+ */
+const JITSI_PLACEHOLDER_STREAM = 'mixedmslabel';
+
+/**
  * Install the RTCPeerConnection patch (idempotent). Returns true if installed
  * now, false if it was already installed or RTCPeerConnection is unavailable.
  */
@@ -67,7 +75,7 @@ export function installRemoteAudioHook(opts: WebRtcAudioHookOptions = {}): boole
 
   const handleTrack = (event: RTCTrackEvent) => {
     try {
-      if (!event.track || event.track.kind !== 'audio') return;
+      if (!event.track || event.track.kind !== 'audio' || event.streams?.[0]?.id === JITSI_PLACEHOLDER_STREAM) return;
       if (win.__vexaMirroredTrackIds.has(event.track.id)) return;   // already mirrored (both track paths fire)
       win.__vexaMirroredTrackIds.add(event.track.id);
       const stream = (event.streams && event.streams[0]) || new MediaStream([event.track]);

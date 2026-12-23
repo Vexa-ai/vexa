@@ -9,6 +9,7 @@
  *  meeting pipeline). Returns `{ text, words }` — word timestamps drive the client's
  *  LocalAgreement confirm/trim. The bearer token stays server-side.
  */
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { resolveApiKey } from "../proxyAuth";
 import { sttEndpoint } from "./endpoint";
@@ -49,7 +50,9 @@ export async function POST(req: Request): Promise<NextResponse> {
   if (prompt) form.append("prompt", prompt.slice(0, 800));
   if (/^[a-z]{2,3}$/.test(language)) form.append("language", language);
 
-  const headers: Record<string, string> = {};
+  // One clip is one request, never retried here, so each forward carries its own Idempotency-Key
+  // (the hosted transcription API requires one).
+  const headers: Record<string, string> = { "Idempotency-Key": randomUUID() };
   const token = process.env.TRANSCRIPTION_SERVICE_TOKEN;
   if (token) headers.Authorization = `Bearer ${token}`;
 

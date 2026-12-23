@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Dict, List, Optional
 
+from ..env_flags import env_flag
 from ..runtime_fault import safe_text
 
 
@@ -51,6 +52,8 @@ class CompletionReason(str, Enum):
     PLATFORM_JOIN_REFUSED = "platform_join_refused"
     JOIN_FAILURE = "join_failure"
     AUTH_SESSION_MISSING = "auth_session_missing"
+    # The platform says no meeting exists behind the link (a wrong, expired or cancelled one).
+    MEETING_NOT_FOUND = "meeting_not_found"
     VALIDATION_ERROR = "validation_error"
     MAX_BOT_TIME_EXCEEDED = "max_bot_time_exceeded"
 
@@ -80,6 +83,19 @@ def dominant_completion_reason(reason: Any, *, stop_requested: bool) -> Any:
     that never looks at the flag.
     """
     return USER_STOP_REASON if stop_requested else reason
+
+
+def unasked_stop(reason: Any, *, stop_requested: bool, pre_active: bool) -> bool:
+    """A ``stopped`` nobody asked for, on a run that was never admitted (``VEXA_RETRY_UNASKED_STOP``).
+
+    A bot ends ``failed``/``stopped`` on any termination signal: an eviction, a preemption, a node
+    drain, a host restart. It cannot tell those from its user's stop; the row can, because the stop
+    route writes ``stop_requested`` before the bot is told to go. With the setting on, such a run is
+    recorded ``join_failure``, which is retryable, and its evidence says ``system_fault``. An admitted
+    bot's ``stopped`` is not this rule's.
+    """
+    return (pre_active and reason == USER_STOP_REASON and not stop_requested
+            and env_flag("VEXA_RETRY_UNASKED_STOP", default=False))
 
 
 class FailureStage(str, Enum):
@@ -117,21 +133,33 @@ class TransitionSource(str, Enum):
 # domain lifecycle: drop `requested`/`stopping` (server-side, not bot-emitted), keep the
 # escalation path (`needs_help`, parent's `needs_human_help`). The bot's first emitted
 # status is `joining`, so that is the machine's de-facto entry.
+#
+# `joining -> needs_help`: a blocker the bot cannot pass alone can stand BEFORE the waiting room
+# (Google Meet's "Gemini is taking notes" dialog, a captcha). The join layer escalates the moment it
+# sees one, so the user can help while the admission budget still runs. `needs_help` is therefore NOT
+# evidence of a lobby on its own — see `_reached_lobby`.
+# `needs_help -> awaiting_admission`: the waiting room showed after the bot had asked for help in front
+# of it (Meet's slow pre-join page reads as an unknown block after 10 s). A request that still stands
+# is reported again, as a new `needs_help`.
 LEGAL_TRANSITIONS: Dict[Optional[BotStatus], frozenset[BotStatus]] = {
     None: frozenset({BotStatus.JOINING}),  # initial: a record's first event must be `joining`
     BotStatus.JOINING: frozenset(
-        {BotStatus.AWAITING_ADMISSION, BotStatus.ACTIVE, BotStatus.FAILED}
+        {BotStatus.AWAITING_ADMISSION, BotStatus.ACTIVE, BotStatus.NEEDS_HELP, BotStatus.FAILED}
     ),
     BotStatus.AWAITING_ADMISSION: frozenset(
         {BotStatus.ACTIVE, BotStatus.NEEDS_HELP, BotStatus.FAILED}
     ),
-    BotStatus.NEEDS_HELP: frozenset({BotStatus.ACTIVE, BotStatus.FAILED}),
+    BotStatus.NEEDS_HELP: frozenset(
+        {BotStatus.AWAITING_ADMISSION, BotStatus.ACTIVE, BotStatus.FAILED}
+    ),
     BotStatus.ACTIVE: frozenset({BotStatus.COMPLETED, BotStatus.FAILED}),
     BotStatus.COMPLETED: frozenset(),  # terminal
     BotStatus.FAILED: frozenset(),  # terminal
 }
 
 _TERMINAL = frozenset({BotStatus.COMPLETED, BotStatus.FAILED})
+# Every stage before admission (`None` = `requested`: the bot has not reported yet).
+_PRE_ACTIVE = frozenset({None, BotStatus.JOINING, BotStatus.AWAITING_ADMISSION, BotStatus.NEEDS_HELP})
 
 # The persisted (DB) meeting status string → the in-memory FSM BotStatus, used to REHYDRATE a
 # record after a meeting-api restart (LIFECYCLE-409 fix). The DB carries the SERVER-SIDE meeting
@@ -168,14 +196,46 @@ def bot_status_from_persisted(status: Optional[str]) -> Optional[BotStatus]:
 
 # Stage a record was in maps to the FailureStage to record if it terminates `failed`.
 # (Mirrors the parent's `_failure_stage_from_status`: derive server-side from current
-# state, never trust the bot's stale payload value.)
+# state, never trust the bot's stale payload value.) `needs_help` is absent on purpose: it is an
+# escalation, not a stage, and the stage it stands for depends on where it was entered from
+# (`_failure_stage_for`).
 _STATUS_TO_FAILURE_STAGE: Dict[Optional[BotStatus], FailureStage] = {
     None: FailureStage.REQUESTED,
     BotStatus.JOINING: FailureStage.JOINING,
     BotStatus.AWAITING_ADMISSION: FailureStage.AWAITING_ADMISSION,
-    BotStatus.NEEDS_HELP: FailureStage.AWAITING_ADMISSION,
     BotStatus.ACTIVE: FailureStage.ACTIVE,
 }
+
+
+def _reached_lobby(rec: "MeetingRecord") -> bool:
+    """Did this run ever report standing in the waiting room?
+
+    Answered from the record's OWN history: the in-process `history`, and the persisted
+    `status_transition[]` trail, which survives a meeting-api restart (rehydration seeds the trail,
+    not `history`). A payload's claim about its stage is never consulted (FM-003).
+    """
+    if BotStatus.AWAITING_ADMISSION in rec.history:
+        return True
+    for entry in reversed(rec.status_transition):
+        to = entry.get("to") if isinstance(entry, dict) else None
+        if to == BotStatus.AWAITING_ADMISSION.value:
+            return True
+        if to == BotStatus.JOINING.value:
+            return False  # the start of this run: a continued meeting keeps the trail of the runs before
+    return False
+
+
+def _failure_stage_for(rec: "MeetingRecord", frm: Optional[BotStatus]) -> FailureStage:
+    """The furthest stage a run reached, for a `failed` terminal entered from `frm`.
+
+    `needs_help` resolves through the history: entered from the waiting room it is still an
+    admission wait (`awaiting_admission`); entered from `joining` (a consent gate or captcha in
+    front of the lobby) the bot never got past `joining`, and saying otherwise would file it as
+    "the host did not let us in".
+    """
+    if frm is BotStatus.NEEDS_HELP:
+        return FailureStage.AWAITING_ADMISSION if _reached_lobby(rec) else FailureStage.JOINING
+    return _STATUS_TO_FAILURE_STAGE.get(frm, FailureStage.ACTIVE)
 
 
 def can_transition(frm: Optional[BotStatus], to: BotStatus) -> bool:
@@ -217,23 +277,18 @@ def _capture_join_evidence(
     non-admitted verdict). Same discipline as `failure_stage`: derive server-side, never trust a
     stale payload field (FM-003).
 
-    `needs_help` is deliberately NOT proof of a lobby on its own. It implies one only while
-    `LEGAL_TRANSITIONS` permits reaching it from `awaiting_admission` alone — and #1251 adds
-    `joining -> needs_help` precisely so a PRE-lobby blocker (a consent gate, a captcha) can
-    escalate. The day that lands, a bot that never saw a waiting room would be stamped
-    `reached_lobby` -> `awaiting_admission_timeout` -> `host_action`: filed as *the host did not let us in*,
-    and excluded from `system_failure_rate` — the metric under-reporting our own defects in exactly
-    the cohort #1251 exists to investigate. So the test is how `needs_help` was ENTERED, not that it
-    occurred.
+    `needs_help` is deliberately NOT proof of a lobby on its own: `LEGAL_TRANSITIONS` admits it
+    from `joining` too, so a PRE-lobby blocker (a consent gate, a captcha) can escalate. Read as a
+    lobby, a bot that never saw a waiting room would be stamped `reached_lobby` ->
+    `awaiting_admission_timeout` -> `host_action`: filed as *the host did not let us in*, and excluded
+    from `system_failure_rate` — the metric under-reporting our own defects in exactly the cohort the
+    edge exists for. So the test is whether `awaiting_admission` was ever reported, not whether
+    `needs_help` occurred.
     """
     try:
         from .join_evidence import evidence_from_event
 
-        reached_lobby = (
-            BotStatus.AWAITING_ADMISSION in rec.history
-            or frm is BotStatus.AWAITING_ADMISSION
-            or (frm is BotStatus.NEEDS_HELP and BotStatus.AWAITING_ADMISSION in rec.history)
-        )
+        reached_lobby = _reached_lobby(rec) or frm is BotStatus.AWAITING_ADMISSION
         if rec.failure_stage is FailureStage.ACTIVE:
             # A bot that reached `active` was ADMITTED — whatever killed it afterwards (a pipeline
             # fault, an eviction) is not a join failure. The join taxonomy has nothing truthful to
@@ -245,6 +300,16 @@ def _capture_join_evidence(
         )
     except Exception:  # noqa: BLE001 — evidence is a report about a finished run; never fail on it
         return None
+
+
+def _unasked_stop_evidence(evidence: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The evidence of an ``unasked_stop``: what the bot measured is kept, its verdict (the user ended
+    the run) is not, because nobody did."""
+    if evidence is None:
+        return None
+    return {**evidence, "reason": "unknown", "attribution": "system_fault", "source": "derived",
+            "detail": "the bot was told to end before it was admitted and no stop was requested: "
+                      "a termination signal from outside Vexa (eviction, preemption, node drain, restart)"}
 
 
 class IllegalTransition(Exception):
@@ -556,14 +621,17 @@ class LifecycleSink:
 
     @staticmethod
     def _terminal_reason(
-        rec: MeetingRecord, event: Dict[str, Any]
+        rec: MeetingRecord, event: Dict[str, Any], *, pre_active: bool = False
     ) -> Optional[CompletionReason]:
         """The reason to record on a terminal advance — the bot's, unless the USER stopped it.
 
         The bot reports what IT saw (it was killed mid-join → ``join_failure``). When the record
         carries the user's stop intent, that intent is the truth about why the run ended, and it
-        wins here at the WRITE — see ``dominant_completion_reason``."""
+        wins here at the WRITE — see ``dominant_completion_reason``. A ``stopped`` nobody asked for
+        before admission may be recorded as a failure to join — see ``unasked_stop``."""
         raw = event.get("completion_reason")
+        if unasked_stop(raw, stop_requested=rec.stop_requested, pre_active=pre_active):
+            raw = CompletionReason.JOIN_FAILURE.value
         raw = dominant_completion_reason(raw, stop_requested=rec.stop_requested)
         return CompletionReason(raw) if raw else None
 
@@ -640,6 +708,8 @@ class LifecycleSink:
             rec.container_id = event["container_id"]
         if event.get("reason") is not None:
             rec.reason = event["reason"]
+        elif frm is BotStatus.NEEDS_HELP and to is BotStatus.AWAITING_ADMISSION:
+            rec.reason = None  # why it asked for help is on that hop, and is not why it waits now
         if event.get("exit_code") is not None:
             rec.exit_code = event["exit_code"]
         if event.get("error_details") is not None:
@@ -653,8 +723,8 @@ class LifecycleSink:
             rec.completion_reason = self._terminal_reason(rec, event)
         elif to is BotStatus.FAILED:
             # FM-003: derive failure_stage from the stage we were IN, not the payload.
-            rec.failure_stage = _STATUS_TO_FAILURE_STAGE.get(frm, FailureStage.ACTIVE)
-            rec.completion_reason = self._terminal_reason(rec, event)
+            rec.failure_stage = _failure_stage_for(rec, frm)
+            rec.completion_reason = self._terminal_reason(rec, event, pre_active=frm in _PRE_ACTIVE)
             # The parent builds an `error_details` string on a failed exit when none supplied.
             if rec.error_details is None and (rec.exit_code is not None or rec.reason):
                 rec.error_details = (
@@ -668,6 +738,9 @@ class LifecycleSink:
             # evidenced too. FAIL-OPEN by contract: this is a REPORT about a run that has already
             # ended, and no fault in it may alter the terminal the FSM is recording.
             rec.join_evidence = _capture_join_evidence(rec, event, frm)
+            if unasked_stop(event.get("completion_reason"), stop_requested=rec.stop_requested,
+                            pre_active=frm in _PRE_ACTIVE):
+                rec.join_evidence = _unasked_stop_evidence(rec.join_evidence)
 
         # Terminal forensics → record.data (parent caps bot_logs, trims oldest-first).
         if to in _TERMINAL:
@@ -710,6 +783,12 @@ class LifecycleSink:
         }
         if rec.reason is not None and to in _TERMINAL:
             entry["reason"] = rec.reason
+        elif to is BotStatus.NEEDS_HELP and event.get("reason") is not None:
+            # WHY the bot summoned a human (`consent_required`, `unknown_blocking_state`, …). The
+            # terminal that follows overwrites `rec.reason` with its own cause, so this hop is the
+            # only durable place the escalation reason lives: the `data.status_transition[]` entry
+            # whose `to` is `needs_help`.
+            entry["reason"] = str(event["reason"])
         if rec.completion_reason is not None:
             entry["completion_reason"] = rec.completion_reason.value
         if rec.failure_stage is not None:

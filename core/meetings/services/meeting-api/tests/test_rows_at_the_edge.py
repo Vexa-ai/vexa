@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 
 from meeting_api import create_app, runtime_fault as rf
 from meeting_api.bot_spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
-from meeting_api.collector.projection import project_list_data, project_response_data
+from meeting_api.collector.projection import OWNER_ONLY_KEYS, project_list_data, project_response_data
 from meeting_api.lifecycle.stop_router import InMemoryCommandPublisher
 from meeting_api.recordings.fakes import InMemoryRecordingRepo
 from meeting_api.webhooks.delivery import clean_meeting_data
@@ -298,8 +298,11 @@ def test_each_key_is_masked_for_every_reader_and_the_row_is_kept(key):
     data = {"title": "t", key: FREE_TEXT[key](_planted)}
     before = json.dumps(data)
     whole = {"stt_fault": 0}.get(key, before.count("prose about"))       # a transcription fault is a fixed sentence
-    for shown in (project_response_data(data, viewer_is_owner=True), project_response_data(data, viewer_is_owner=False),
-                  clean_meeting_data(data)):
+    views = [project_response_data(data, viewer_is_owner=True), project_response_data(data, viewer_is_owner=False),
+             clean_meeting_data(data)]
+    if key in OWNER_ONLY_KEYS:        # not masked for another reader: absent
+        assert views.pop(1) == {"title": "t"}
+    for shown in views:
         text = json.dumps(shown)
         _plain(text)
         assert text.count("prose about") == text.count("and more prose") == whole

@@ -82,7 +82,7 @@ async function sttChunk(samples, language) {
   if (language) parts.push(field('language', language));
   parts.push(Buffer.from(`--${boundary}--\r\n`));
   const body = Buffer.concat(parts);
-  const headers = { 'Content-Type': `multipart/form-data; boundary=${boundary}` };
+  const headers = { 'Content-Type': `multipart/form-data; boundary=${boundary}`, 'Idempotency-Key': crypto.randomUUID() };
   if (TX_TOKEN) headers.Authorization = `Bearer ${TX_TOKEN}`;
   const r = await fetch(TX, { method: 'POST', headers, body });
   if (!r.ok) throw new Error(`STT ${r.status}: ${(await r.text().catch(() => '')).slice(0, 120)}`);

@@ -46,7 +46,7 @@ REASONS = {
 def _status(url: str, token: str, resolver=None) -> int:
     """POST the probe audio and return the HTTP status, through the pinned transport, no redirects."""
     content_type, body = cp.audio_probe_body(STT_PROBE_SPEC.get("payload_model") or "whisper-1")
-    headers = {"Content-Type": content_type}
+    headers = {"Content-Type": content_type, cp.IDEMPOTENCY_HEADER: cp.new_idempotency_key()}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     transport = ssrf.build_pinned_sync_transport(resolver=resolver)

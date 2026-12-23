@@ -25,6 +25,9 @@ export interface GoogleMeetJoinPolicy {
   reknockBackoffMs: number[];
   /** Wipe the anonymous guest's Google cookies/storage before a re-knock (never for a signed-in bot). */
   reknockWipe: boolean;
+  /** Requests a host may see per join, the first included. Meet ends an unanswered request after about
+   *  10 min; above 1 the bot asks again while its lobby budget has room (refusal.ts). 1 = off. */
+  maxRequests: number;
   /** Poll cadence of the lobby selector resolvers. */
   selectorPollMs: number;
   /** Lobby render time before the diagnostic CTA scan may run. */

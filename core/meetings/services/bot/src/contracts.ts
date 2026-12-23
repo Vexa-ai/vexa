@@ -29,6 +29,7 @@ export type CompletionReason =
   | 'awaiting_admission_rejected'
   | 'join_failure'
   | 'auth_session_missing'
+  | 'meeting_not_found'
   | 'validation_error'
   | 'max_bot_time_exceeded';
 
@@ -90,9 +91,14 @@ export interface LifecycleEvent {
 
 /** The legal transitions — the machine the bot MUST obey (lifecycle.v1/README.md). */
 export const LIFECYCLE_TRANSITIONS: Record<BotStatus, readonly BotStatus[]> = {
-  joining: ['awaiting_admission', 'active', 'failed'],
+  // `needs_help` straight from `joining`: a blocker can stand in front of the waiting room (Meet's
+  // "Gemini is taking notes" dialog, a captcha), and the escalation must reach the user instead of
+  // being dropped as illegal while the bot polls out its whole admission budget.
+  joining: ['awaiting_admission', 'active', 'needs_help', 'failed'],
   awaiting_admission: ['active', 'needs_help', 'failed'],
-  needs_help: ['active', 'failed'],
+  // Back to `awaiting_admission`: help asked for in front of the waiting room (Meet's slow pre-join
+  // page reads as an unknown block after 10 s) is over once the waiting room shows.
+  needs_help: ['awaiting_admission', 'active', 'failed'],
   active: ['completed', 'failed'],
   completed: [],
   failed: [],

@@ -98,7 +98,7 @@ def mount_lifecycle(
     import jsonschema
 
     from .machine import IllegalTransition, TransitionSource
-    from .provenance import build_service_provenance
+    from .provenance import build_service_provenance, partial_outcome_enabled
     from .receiver import conforms
     from .webhook import build_status_change_envelope, build_typed_envelope
     from ..obs import log_event
@@ -337,6 +337,13 @@ def mount_lifecycle(
                 if isinstance(finalized_segments, int) and finalized_segments >= 0:
                     rec_data = rec.data
                     rec_data["segments_captured"] = finalized_segments
+                    # A finalize that succeeds settles an earlier failure on this row (a continued
+                    # meeting's previous run): the repo MERGES data keys, so the stale flag is
+                    # written false rather than dropped — a true one would make a delivered
+                    # transcript read "partial".
+                    prior_data = meeting_row.get("data") if isinstance(meeting_row.get("data"), dict) else {}
+                    if prior_data.get("transcript_finalize_failed") and partial_outcome_enabled():
+                        rec_data["transcript_finalize_failed"] = False
                     updated_row = await meeting_repo.update_meeting_status(
                         session_uid=rec.connection_id,
                         status=rec.status.value,
@@ -985,7 +992,7 @@ def mount_lifecycle(
 
           * PRE-ACTIVE meeting → ``failed`` (CC5): the bot never started/reported and never will, so the
             meeting would otherwise hang ``requested``/``joining`` forever.
-          * WAS-ACTIVE meeting (``stopping``/``active``/``needs_help``) → ``completed``: the bot reached
+          * WAS-ACTIVE meeting (``stopping``/``active``) → ``completed``: the bot reached
             the meeting but its workload is now runtime-confirmed gone WITHOUT its own terminal callback
             (e.g. SIGKILLed at teardown before it could POST ``completed``, or killed in the waiting room
             on a stop). Without this the meeting stays ``stopping`` and the stop-reconcile sweep re-DELETEs

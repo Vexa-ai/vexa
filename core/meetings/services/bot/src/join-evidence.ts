@@ -47,6 +47,8 @@ export type JoinFailureReason =
   | 'awaiting_admission_timeout'
   /** Authenticated mode found a signed-out browser profile — the session is dead. */
   | 'auth_session_missing'
+  /** The platform says no meeting exists behind the link: a wrong, expired or cancelled one. */
+  | 'meeting_not_found'
   /** The page loaded but no admission signal ever appeared (selector rot / platform UI change). */
   | 'never_reached_lobby'
   /** We never got as far as the meeting page (navigation error, off-origin redirect, closed target). */
@@ -56,8 +58,9 @@ export type JoinFailureReason =
   | 'ui_locale_mismatch'
   /** The USER stopped the run while the bot was still knocking. Not a failure. */
   | 'stopped_while_joining'
-  /** The platform refused every bot pod before a host saw a request (Google Meet's 403). Typed by
-   *  meeting-api on the meeting's final refusal (lifecycle/meet_respawn.py); the bot does not emit it. */
+  /** The platform refused before a host saw a request (Google Meet's 403). Typed by meeting-api on the
+   *  final refusal of every bot pod (lifecycle/meet_respawn.py), and here for a meeting that does not
+   *  admit browser guests, which no further knock or pod can change. */
   | 'platform_join_refused'
   /** The signals do not support a verdict. `detail` carries what was observed. */
   | 'unknown';
@@ -161,6 +164,10 @@ const PLATFORM_POLICY_MARKERS = [
   'google_meet_join_refused',
 ];
 
+/** Markers that identify a meeting that does not admit a guest from a browser at all (@vexa/join
+ *  GOOGLE_GUEST_BLOCKED): Meet's own answer to every knock, on the meeting's own setting. */
+const GUEST_BLOCKED_MARKERS = ['cannot resolve this meeting due to the client'];
+
 /** Markers that identify OUR admission flow as the thing that broke — the join layer could not read
  *  the platform's state at all. A wait that ended this way is not a host declining to admit. */
 const ADMISSION_FLOW_FAULT_MARKERS = [
@@ -183,6 +190,7 @@ const ATTRIBUTION_BY_REASON: Record<JoinFailureReason, JoinFailureAttribution> =
   awaiting_admission_rejected: 'host_action',
   awaiting_admission_timeout: 'host_action',
   auth_session_missing: 'system_fault',
+  meeting_not_found: 'user_action',
   never_reached_lobby: 'system_fault',
   navigation_failure: 'system_fault',
   ui_locale_mismatch: 'system_fault',
@@ -231,12 +239,16 @@ export function classifyJoinFailure(
   try {
     if (outcome === 'stopped') return 'stopped_while_joining';
     if (outcome === 'auth_missing') return 'auth_session_missing';
+    if (outcome === 'not_found') return 'meeting_not_found';
 
     const detail = cleanDetail(signals.detail);
     if (matches(detail, NAVIGATION_MARKERS)) return 'navigation_failure';
     // The join layer's own typed verdict that the page was not in English: every reading it made
     // on that page (a timeout, a "rejection") is untrusted, so this outranks the outcome.
     if (matches(detail, [UI_LOCALE_MISMATCH_MARKER])) return 'ui_locale_mismatch';
+
+    // Refused before any host was asked, and no knock can pass: the platform's refusal, never a host's.
+    if (outcome === 'rejected' && matches(detail, GUEST_BLOCKED_MARKERS)) return 'platform_join_refused';
 
     // A typed denial (or a bot-detection block, which is the platform refusing us just as flatly)
     // is a verdict, not an inference — it outranks any timing.
@@ -276,6 +288,9 @@ export function attributeJoinFailure(
     const text = cleanDetail(detail);
     if (!text) return base;
     if (reason === 'awaiting_admission_rejected' && matches(text, PLATFORM_POLICY_MARKERS)) {
+      return 'exogenous_platform';
+    }
+    if (reason === 'platform_join_refused' && matches(text, GUEST_BLOCKED_MARKERS)) {
       return 'exogenous_platform';
     }
     if (reason === 'awaiting_admission_timeout' && matches(text, ADMISSION_FLOW_FAULT_MARKERS)) {

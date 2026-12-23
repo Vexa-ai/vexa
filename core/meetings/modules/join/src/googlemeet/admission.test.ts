@@ -42,7 +42,7 @@
 // module (which has no CAPTCHA_SOLVE_GRACE_MS) to demonstrate red→green.
 import * as admission from './admission';
 import { AdmissionError } from '../shared/admission';
-import { resetEscalation, wasEscalationTriggered } from '../shared/escalation';
+import { resetEscalation, settleEscalationAtLobby, triggerEscalation, wasEscalationTriggered } from '../shared/escalation';
 const {
   checkForGoogleRejection,
   checkForWaitingRoomIndicators,
@@ -526,6 +526,34 @@ async function outcomeOf(run: Promise<unknown>, watchdogMs = 10_000): Promise<st
     (await checkForGoogleKnockExpired(mockPage(['text=Asking to be let in', 'button:has-text("Return to home screen")']))) === null,
     true,
   );
+
+  console.log('\n=== the waiting room is reported: is the request for help over? ===');
+  {
+    const statesOf = async (visible: string[]) => {
+      resetEscalation();
+      const states: string[] = [];
+      setHooks({ onState: (s, d) => { states.push(d?.reason ? `${s}(${d.reason})` : s); } });
+      const page = mockPage(visible);
+      let polls = 0;
+      page.waitForTimeout = async () => { if (++polls === 3) visible.push('text=Asking to be let in'); if (polls === 6) visible.push('text=denied your request'); };
+      await waitForGoogleMeetingAdmission(page, 20_000, {} as any).catch(() => {});
+      setHooks({});
+      return states.join(' ');
+    };
+    const prompt = 'text=take notes for me';
+    const over = await statesOf([prompt, 'text=Asking to be let in']);
+    check('a consent prompt over the waiting room → asked for once the waiting room is reported',
+      over === 'awaiting_admission needs_human_help(consent_required)', true, over);
+    const late = await statesOf([prompt]);
+    check('asked for before the waiting room shows → asked again after it is reported',
+      late === 'needs_human_help(consent_required) awaiting_admission needs_human_help(consent_required)', true, late);
+    const plain = await statesOf([]);
+    check('no prompt → only the waiting room', plain === 'awaiting_admission', true, plain);
+    resetEscalation();
+    await triggerEscalation({}, 'unknown_blocking_state');
+    await settleEscalationAtLobby({});
+    check('a request the waiting room ended → a later blocker may ask again', wasEscalationTriggered(), false);
+  }
 
   console.log('\n=== Meet refused the knock ("You can\'t join this video call") ===');
 

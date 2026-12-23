@@ -66,17 +66,20 @@ function snap(markup: string, url = WPK_URL): ZoomPreJoinSnapshot {
   finally { Object.assign(g, saved); }
 }
 
+/** `signIn`: the page Zoom sends a signed-out account to, for its first `ms` after the shell. */
+interface PageOpts { redirectMs: number; holdMs: number; held?: string; signIn?: { url: string; ms: number } }
+
 /**
  * A page that plays Zoom's sequence on the virtual clock: the shell at the first URL, the `?wpk=`
  * replacement after `redirectMs`, then the hold page until `holdMs` has passed (the page "reloads"
  * every 5 s while held), then the pre-join. `held` is the page shown while it waits.
  */
-interface Play { redirectMs: number; holdMs: number; held?: string }
-function zoomPage(opts: Play) {
+function zoomPage(opts: PageOpts) {
   let navAt = vnow;
   const current = () => {
     const t = vnow - navAt;
     if (t < opts.redirectMs) return { markup: SHELL, url: FIRST_URL };
+    if (opts.signIn && t < opts.redirectMs + opts.signIn.ms) return { markup: '<title>Sign In - Zoom</title><body>Sign In</body>', url: opts.signIn.url };
     if (t < opts.redirectMs + opts.holdMs) return { markup: opts.held ?? HOLD, url: WPK_URL };
     return { markup: PREJOIN, url: WPK_URL };
   };
@@ -127,7 +130,7 @@ function zoomPage(opts: Play) {
   return { page, typed, clicked, joined: () => joinClicked };
 }
 
-async function run(opts: Play, meetingUrl = FIRST_URL, config: object = {}) {
+async function run(opts: PageOpts, meetingUrl = FIRST_URL, config: object = {}) {
   const z = zoomPage(opts);
   const t0 = vnow;
   let error: any = null;
@@ -234,6 +237,21 @@ async function run(opts: Play, meetingUrl = FIRST_URL, config: object = {}) {
 
     const portal = await run({ redirectMs: 0, holdMs: 60_000, held: APP_ONLY }, 'https://zoom-portal.example.org/meeting/70000000001');
     check("on an organisation's own portal a person can still click through", portal.error === null, String(portal.error));
+  }
+
+  realConsoleLog('\n=== a saved account Zoom sends to its sign-in page is signed out ===');
+  {
+    const signin = 'https://zoom.us/signin?from=wc&token=fake-token';
+    const r = await run({ redirectMs: 500, holdMs: 0, signIn: { url: signin, ms: Infinity } }, FIRST_URL, { authenticated: true });
+    check('typed auth_session_missing (never re-spawned)', r.error instanceof AdmissionError && r.error.outcome === 'auth_session_missing', String(r.error));
+    check('the reason says signed_out and carries no query', /signed_out/.test(r.error?.message) && !/fake-token/.test(r.error?.message), String(r.error?.message));
+    check('it ended within seconds and typed no name', r.elapsedMs < 15_000 && r.typed.length === 0, `${r.elapsedMs}ms`);
+    const passing = await run({ redirectMs: 500, holdMs: 0, signIn: { url: signin, ms: 4000 } }, FIRST_URL, { authenticated: true });
+    check('a sign-in that only passes through still joins', passing.error === null && passing.joined, String(passing.error));
+    const portal = await run({ redirectMs: 500, holdMs: 0, signIn: { url: 'https://meet.example.com/login/1', ms: 4000 } }, FIRST_URL, { authenticated: true });
+    check("an organisation's own /login page is not Zoom's", portal.error === null, String(portal.error));
+    const guest = await run({ redirectMs: 500, holdMs: 0, signIn: { url: signin, ms: 12_000 } });
+    check('a guest bot has no account to be signed out of', guest.error === null, String(guest.error));
   }
 
   realConsoleLog(`\n${passed} passed, ${failed} failed`);

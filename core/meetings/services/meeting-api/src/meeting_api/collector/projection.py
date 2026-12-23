@@ -125,6 +125,9 @@ OWNER_ONLY_KEYS = frozenset({
     # (`share_access`). The owner manages these through `GET /meetings/{id}/access`.
     "share_viewers",
     "share_removed",
+    # A failed bot's own console lines: they can name what the meeting page showed.
+    "bot_logs",
+    "bot_logs_truncated",
 })
 
 # ── Response-edge omissions · OPT-IN: stored, shipped only to a reader that asks ─────────────────

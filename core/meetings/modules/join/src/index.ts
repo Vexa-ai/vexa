@@ -183,7 +183,7 @@ export async function joinMeeting(page: Page, opts: JoinOptions): Promise<JoinRe
       admitted = await knockUntilGoogleAccepts(page, botConfig.automaticLeave!.waitingRoomTimeout!, async (remainingMs) => {
         await joinGoogleMeeting(page, opts.meetingUrl, botConfig.botName!, botConfig);
         return waitForGoogleMeetingAdmission(page, remainingMs, botConfig);
-      }, Date.now, { freshen: !botConfig.authenticated && knock.wipe, backoffMs: knock.backoffMs, maxKnocks: knock.maxKnocks });
+      }, Date.now, { freshen: !botConfig.authenticated && knock.wipe, backoffMs: knock.backoffMs, maxKnocks: knock.maxKnocks, maxRequests: knock.maxRequests });
     } else {
       // Explicit refusal, never a fallthrough: an unknown platform used to silently run the GOOGLE
       // MEET join flow against whatever URL it was handed — the wrong flow on the wrong site, failing
@@ -206,7 +206,7 @@ export async function joinMeeting(page: Page, opts: JoinOptions): Promise<JoinRe
 }
 
 export { joinGoogleMeeting, waitForGoogleMeetingAdmission, checkForGoogleAdmissionSilent, prepareForRecording, leaveGoogleMeet, startGoogleRemovalMonitor };
-// AdmissionError carries a TYPED `outcome` (denial / lobby_timeout / join_failure / auth_session_missing).
+// AdmissionError carries a TYPED `outcome` (denial / lobby_timeout / join_failure / auth_session_missing / meeting_not_found).
 // It is THROWN by the join/admission path; the JoinDriver adapter catches it and maps the outcome → a
 // JoinOutcome so a host DENIAL is recorded as a permanent `rejected` — and a signed-out profile
 // (AuthSessionError, an AdmissionError subclass) as the permanent `auth_session_missing` — never
@@ -214,7 +214,7 @@ export { joinGoogleMeeting, waitForGoogleMeetingAdmission, checkForGoogleAdmissi
 export { AdmissionError } from "./shared/admission";
 // Meet refusing the knock itself ("You can't join this video call") — a typed `denial` whose message
 // starts with GOOGLE_JOIN_REFUSED, after join_policy google_meet.maxKnocks knocks (googlemeet/refusal.ts).
-export { GoogleJoinRefusedError, GOOGLE_JOIN_REFUSED, googleKnockConfig } from "./googlemeet/refusal";
+export { GoogleJoinRefusedError, GoogleKnockExpiredError, GOOGLE_JOIN_REFUSED, GOOGLE_GUEST_BLOCKED, googleKnockConfig } from "./googlemeet/refusal";
 export type { AdmissionOutcome } from "./shared/admission";
 export { AuthSessionError };
 // The English pin and its check (shared/ui-locale.ts): a meeting page rendered in another language

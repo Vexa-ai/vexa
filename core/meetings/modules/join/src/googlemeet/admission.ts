@@ -1,7 +1,7 @@
 import { Locator, Page } from "playwright";
 import { log, callAwaitingAdmissionCallback, callBlockedCallback } from "../_host";
 import { BotConfig } from "../_host";
-import { checkEscalation, triggerEscalation, getEscalationExtensionMs, wasEscalationTriggered } from "../shared/escalation";
+import { checkEscalation, triggerEscalation, getEscalationExtensionMs, settleEscalationAtLobby, wasEscalationTriggered } from "../shared/escalation";
 import {
   googleInitialAdmissionIndicators,
   googleWaitingRoomIndicators,
@@ -18,7 +18,7 @@ import {
 // teams) throws the SAME typed error the JoinDriver maps, without one platform depending on another.
 import { AdmissionError } from "../shared/admission";
 import { redactMeetingUrl } from "../shared/url-redaction";
-import { throwIfGoogleJoinRefused, checkForGoogleJoinRefused } from "./refusal";
+import { throwIfGoogleJoinRefused, checkForGoogleJoinRefused, GoogleKnockExpiredError } from "./refusal";
 
 // A LIVE reCAPTCHA challenge is a VISIBLE, challenge-sized `iframe[src*="recaptcha"]` —
 // the "I'm not a robot" anchor or the opened bframe. Frame-URL presence is NOT a
@@ -439,7 +439,19 @@ async function throwIfGoogleKnockExpired(page: Page, context: string): Promise<v
   const why = await checkForGoogleKnockExpired(page);
   if (why) {
     log(`⌛ Google Meet ended the join request unanswered (${why}, ${context})`);
-    throw new AdmissionError("lobby_timeout", `Google Meet ended the join request, nobody admitted the bot: ${why}`);
+    throw new GoogleKnockExpiredError(why);
+  }
+}
+
+// Report the waiting room. A consent prompt over it still needs a human, so that request is repeated;
+// any other request made before the waiting room showed is over.
+async function reportWaitingRoom(page: Page, botConfig: BotConfig): Promise<void> {
+  try {
+    await callAwaitingAdmissionCallback(botConfig);
+    log("Awaiting admission callback sent successfully");
+    await settleEscalationAtLobby(botConfig, (await hasConsentPrompt(page)) ? "consent_required" : undefined);
+  } catch (callbackError: any) {
+    log(`Warning: Failed to send awaiting admission callback: ${callbackError.message}. Continuing with admission wait...`);
   }
 }
 
@@ -501,12 +513,7 @@ export async function waitForGoogleMeetingAdmission(
       log("📸 Screenshot taken: Bot confirmed in waiting room");
       
       // --- Call awaiting admission callback to notify meeting-api that bot is waiting ---
-      try {
-        await callAwaitingAdmissionCallback(botConfig);
-        log("Awaiting admission callback sent successfully");
-      } catch (callbackError: any) {
-        log(`Warning: Failed to send awaiting admission callback: ${callbackError.message}. Continuing with admission wait...`);
-      }
+      await reportWaitingRoom(page, botConfig);
       
       stillInWaitingRoom = true;
     }
@@ -602,12 +609,7 @@ export async function waitForGoogleMeetingAdmission(
           log("ℹ️ Waiting room appeared during polling. Switching to waiting-room monitoring...");
 
           // --- Call awaiting admission callback when waiting room appears during polling ---
-          try {
-            await callAwaitingAdmissionCallback(botConfig);
-            log("Awaiting admission callback sent successfully (during polling)");
-          } catch (callbackError: any) {
-            log(`Warning: Failed to send awaiting admission callback: ${callbackError.message}. Continuing...`);
-          }
+          await reportWaitingRoom(page, botConfig);
 
           stillInWaitingRoom = true;
           unknownStateDuration2 = 0;
@@ -644,6 +646,8 @@ export async function waitForGoogleMeetingAdmission(
             if (admissionFound2) return true;
           }
           await answerMeetPrompt(page, botConfig);
+          const escalation = checkEscalation(Date.now() - startTime2, timeout, 0);
+          if (escalation) await triggerEscalation(botConfig, escalation.reason);
           await page.waitForTimeout(checkInterval);
         }
       }

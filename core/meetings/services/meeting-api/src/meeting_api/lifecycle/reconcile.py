@@ -28,7 +28,7 @@ import time
 from datetime import datetime
 from typing import Any, Awaitable, Callable, Optional
 
-from ..bot_spawn.ports import WORKLOAD_LEFT, WorkloadUnknown
+from ..bot_spawn.ports import WORKLOAD_LEFT, WorkloadUnknown, is_leaving
 from ..runtime_fault import for_log
 from .machine import dominant_completion_reason
 
@@ -99,11 +99,12 @@ async def reconcile_stale_stopping_sweep(
 
 # Statuses where the bot NEVER reported `active` — a hung row here means the bot never started/joined
 # and never will, so it reconciles to `failed` (attributed to the stage it died in). `active`/`stopping`
-# (the bot WAS live) reconcile to `completed`.
+# (the bot WAS live) reconcile to `completed`. `needs_help` is pre-active: the machine reaches it only
+# from `joining`/`awaiting_admission`, and leaves it only for `active` or `failed`.
 _PRE_ACTIVE_NONTERMINAL = frozenset({"requested", "joining", "awaiting_admission", "needs_help"})
 
-# Statuses where a BOT MAY BE ALIVE and legitimately QUIET — either in the meeting (`active`/
-# `needs_help`) or on its way in (`requested`/`joining`/`awaiting_admission`). Silence does NOT mean
+# Statuses where a BOT MAY BE ALIVE and legitimately QUIET — either in the meeting (`active`)
+# or on its way in (`requested`/`joining`/`awaiting_admission`/`needs_help`). Silence does NOT mean
 # the bot is gone: an ACTIVE bot stops bumping `updated_at` through a silent room, and a bot parked in
 # a waiting room reports `awaiting_admission` ONCE and then polls for up to the lobby budget the
 # control plane itself handed it (``bot_spawn.service.LOBBY_BUDGET_MS``) — there is no heartbeat on
@@ -232,6 +233,13 @@ def _reconcile_join_evidence(
 
     Fail-open: any fault here yields ``None`` and the terminal proceeds unevidenced rather than not
     at all (the sweep's whole job is to converge a stuck meeting; evidence must not block that)."""
+    if status == "needs_help":
+        # The row's status alone cannot say whether the escalation came from the waiting room or
+        # from in front of it (`joining -> needs_help`, a consent gate). The FSM record can: it keeps
+        # the run's own transition trail. So the sweep offers no verdict and the receiver derives it
+        # (`machine._capture_join_evidence`) — a guess here would either file a pre-lobby blocker as
+        # "the host did not admit" or a lobby escalation as a selector fault.
+        return None
     try:
         from .join_evidence import build_join_evidence, classify_join_failure
 
@@ -279,10 +287,13 @@ async def _escalate_untracked_zombie(
     body = {
         "connection_id": session_uid,
         "status": "failed",
-        "failure_stage": stage,
         "completion_reason": completion_reason,
         "reason": reason,
     }
+    if stage != "needs_help":
+        # `needs_help` is not a lifecycle.v1 `FailureStage` (the seam would refuse it); the receiver
+        # derives the stage from the run's own trail (`machine._failure_stage_for`).
+        body["failure_stage"] = stage
     if pre_active:
         evidence = _reconcile_join_evidence(
             status=status, completion_reason=completion_reason, detail=reason,
@@ -325,8 +336,8 @@ async def reconcile_stale_nonterminal_sweep(
       * `requested` / `joining` / `awaiting_admission` / `needs_help` (never reached `active`) → `failed`,
         attributed to the stage it died in.
 
-    THREE grace windows (env-configurable): ``stop_grace`` for `stopping` (a stop was requested — clear
-    it fast), ``preactive_grace`` for a bot that has not reached the meeting yet (it holds a lobby
+    THREE grace windows (env-configurable): ``stop_grace`` for `stopping` and a stopped `needs_help` (a stop
+    was requested — clear it fast), ``preactive_grace`` for a bot that has not reached the meeting yet (it holds a lobby
     budget from the control plane — our patience must OUTLAST the deadline we issued, #862), and
     ``active_grace`` for everything else (a longer idle so a momentarily-quiet live bot is not reaped).
     Best-effort per meeting — never raises. Idempotent: an already-terminal row is not listed by
@@ -350,8 +361,8 @@ async def reconcile_stale_nonterminal_sweep(
     for meeting_id, status, session_uid, bot_container_id, stop_requested in stale:
         probe, probe_info = "unknown", None
         # LIVENESS GATE (the correctness fix): for a status where a bot may be alive and legitimately
-        # QUIET — in the meeting (`active`/`needs_help`) or on its way in (`requested`/`joining`/
-        # `awaiting_admission`) — `updated_at` staleness is NOT evidence the bot is gone. Segments
+        # QUIET — in the meeting (`active`) or on its way in (`requested`/`joining`/
+        # `awaiting_admission`/`needs_help`) — `updated_at` staleness is NOT evidence the bot is gone. Segments
         # stop bumping it through a silent room, and a lobby bot emits `awaiting_admission` ONCE and
         # then polls silently for the whole budget we handed it (#862: the sweep force-deleted
         # HEALTHY bots that were still waiting to be let in, at 300s of a 600s wait). Only POSITIVE
@@ -400,13 +411,13 @@ async def reconcile_stale_nonterminal_sweep(
             runtime, bot_container_id, meeting_id=meeting_id, log=log
         )
         if verdict != "confirmed":
-            # A `stopping` row = a stop was EXPLICITLY requested; the bot is meant to be leaving. Once
+            # A leaving row (`stopping`, a stopped `needs_help`) = a stop was EXPLICITLY requested; the bot is meant to be leaving. Once
             # its workload is untracked (the runtime has nothing left to tear down), converge it on the
             # SHORT stop_grace, not the long untracked window. This is the restart-mid-leave case: on the
             # process backend the bot dies WITH the runtime, so without this a `stopping` row sits
             # untracked for the full untracked_grace (10 min default) — and the in-process window resets
             # on every restart, so a redeploy burst can keep it stuck ~indefinitely (the observed bug).
-            esc_grace = stop_grace if status == "stopping" else untracked_grace
+            esc_grace = stop_grace if is_leaving(status, stop_requested) else untracked_grace
             if verdict == "untracked" and _untracked_window_elapsed(
                 tracker, meeting_id, seen_untracked, grace=esc_grace, now=now
             ) and await _escalate_untracked_zombie(
@@ -579,17 +590,19 @@ def _log_untracked_escalated(meeting_id, status, workload_id, reason) -> None:
 # Workload states the runtime kernel reports as TERMINAL (the workload is gone).
 TERMINAL_WORKLOAD_STATES = frozenset({"destroyed", "failed", "exited", "crashed", "stopped", "error"})
 # Meeting statuses where the bot has NOT yet reported `active` — a terminal workload here means the bot
-# never started and never will (image-pull fail, OOM, crash on boot), so it can be classed `failed`
-# unambiguously.
-_PRE_ACTIVE_STATUSES = frozenset({"requested", "joining", "awaiting_admission"})
+# never got in and never will (image-pull fail, OOM, crash on boot, a human who never came to help),
+# so it can be classed `failed` unambiguously. `needs_help` belongs here: it is an escalation on the
+# way IN (`joining`/`awaiting_admission` → `needs_help` → `active`|`failed`), never a live state.
+# Completing it would record a bot that was never admitted as `completed` — the #807 laundering.
+_PRE_ACTIVE_STATUSES = frozenset({"requested", "joining", "awaiting_admission", "needs_help"})
 # Meeting statuses where a bot WAS (or is being) live in the meeting — a `stopping` row is a user-stop
-# in flight, and `active`/`needs_help` mean the bot reported live. `stopping` belongs here because the
-# stop path writes it ONLY over a status the bot reached the meeting in; a stop against a pre-active
-# bot leaves that stage in place instead (``stop_router``), so this set never has to guess.
+# in flight, and `active` means the bot reported live. `stopping` belongs here because the stop path
+# writes it ONLY over a status the bot reached the meeting in; a stop against a pre-active bot leaves
+# that stage in place instead (``stop_router``), so this set never has to guess.
 # A runtime-confirmed TERMINAL workload for one of these is real terminal evidence the run is over → the
 # meeting completes (it reached active, so `completed`, not `failed`). See
 # ``synthesize_terminal_for_dead_workload``.
-_WAS_ACTIVE_STATUSES = frozenset({"stopping", "active", "needs_help"})
+_WAS_ACTIVE_STATUSES = frozenset({"stopping", "active"})
 
 
 def _runtime_event_timestamp(value: Any) -> Optional[str]:
@@ -639,11 +652,11 @@ async def synthesize_terminal_for_dead_workload(
     down IS that evidence (not a bare 404 / amnesia — the runtime is affirmatively reporting the workload
     gone). Two cases by the meeting's current stage:
 
-      * PRE-ACTIVE (``requested``/``joining``/``awaiting_admission``) — the bot never reported ``active`` and
-        never will (image-pull fail, OOM, crash on boot, or a stop that killed it in the waiting room
+      * PRE-ACTIVE (``requested``/``joining``/``awaiting_admission``/``needs_help``) — the bot never reported
+        ``active`` and never will (image-pull fail, OOM, crash on boot, or a stop that killed it in the waiting room
         before it sent its own terminal callback) → synthetic ``failed`` attributed to the stage it died in
         (CC5).
-      * WAS-ACTIVE (``stopping``/``active``/``needs_help``) — the bot reached the meeting, but its workload
+      * WAS-ACTIVE (``stopping``/``active``) — the bot reached the meeting, but its workload
         is now confirmed gone WITHOUT its own terminal callback having landed (e.g. it was SIGKILLed at
         teardown before it could POST ``completed``). This is exactly the reaper-loop incident: DELETE
         ``/workloads/{id}`` → 200, runtime posts ``state=destroyed``, but the meeting stayed ``stopping``
@@ -675,16 +688,21 @@ async def synthesize_terminal_for_dead_workload(
         body = {
             "connection_id": info["session_uid"],
             "status": "failed",
-            "failure_stage": status,                    # the stage the bot died IN (requested/joining/…)
             "completion_reason": _pre_active_completion_reason(status, stop_requested),
             "reason": (
                 f"stopped by the user at {status} (never admitted)"
                 if stop_requested
                 else f"workload {state} while awaiting admission (never admitted)"
                 if status == "awaiting_admission"
+                else f"workload {state} while waiting for human help (never admitted)"
+                if status == "needs_help"
                 else f"workload {state} before the bot reported (never started)"
             ),
         }
+        if status != "needs_help":
+            # The stage the bot died IN (requested/joining/awaiting_admission). `needs_help` is not a
+            # lifecycle.v1 `FailureStage`; the receiver derives its stage from the run's own trail.
+            body["failure_stage"] = status
         # Same typed axes on the runtime-confirmed-destroy path — a terminal driven by teardown
         # evidence deserves the same decomposition as one driven by the sweep (#1059/#1058). A user
         # stop lands `stopped_while_joining` → `user_action`, so a deliberate cancellation never

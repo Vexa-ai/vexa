@@ -15,8 +15,10 @@ import {
 import { HumanizedInteractor, MOCAP_LIBRARY } from "./humanized";
 import { AdmissionError } from "../shared/admission";
 import { PINNED_UI_LOCALE, checkUiLocale } from "../shared/ui-locale";
-import { redactMeetingUrl, rethrowRedacted } from "../shared/url-redaction";
+import { redactMeetingUrl } from "../shared/url-redaction";
+import { gotoMeetingPage } from "../shared/navigation";
 import { watchGoogleJoinRefusal, throwIfGoogleJoinRefused, noteLobbyCta } from "./refusal";
+import { throwIfGoogleMeetingNotFound } from "./not-found";
 
 /** Thrown when authenticated mode detects a signed-out browser profile. Extends AdmissionError so
  *  the JoinDriver's single `instanceof` catch maps the typed `auth_session_missing` outcome to a
@@ -378,11 +380,15 @@ export async function joinGoogleMeeting(
   botConfig: BotConfig
 ): Promise<void> {
   // Before navigating: Meet can refuse the join during the lobby load or on the click, and
-  // answers on the network first (refusal.ts). Every lobby wait below stops on that refusal.
+  // answers on the network first (refusal.ts). Every lobby wait below stops on that refusal, and on
+  // Meet's answer that no such meeting exists (not-found.ts).
   watchGoogleJoinRefusal(page);
-  const refused = (stage: string) => () => throwIfGoogleJoinRefused(page, stage);
+  const refused = (stage: string) => async () => {
+    await throwIfGoogleMeetingNotFound(page, meetingUrl, stage);
+    await throwIfGoogleJoinRefused(page, stage);
+  };
   const navUrl = withPinnedMeetLocale(meetingUrl, PINNED_UI_LOCALE);
-  await page.goto(navUrl, { waitUntil: "domcontentloaded" }).catch(rethrowRedacted);
+  await gotoMeetingPage(page, navUrl, { waitUntil: "domcontentloaded" });
   await page.bringToFront();
 
   // Take screenshot after navigation
@@ -396,6 +402,7 @@ export async function joinGoogleMeeting(
 
   // Brief wait for page elements to settle (networkidle already ensures page loaded)
   await page.waitForTimeout(1000);
+  await throwIfGoogleMeetingNotFound(page, meetingUrl, "after navigation");
 
   // The lobby must render in the pinned English; a page that does not (a signed-in
   // account's own language) is reported as ui_locale_mismatch (shared/ui-locale.ts).
@@ -464,6 +471,7 @@ export async function joinGoogleMeeting(
     // Diagnostic screenshot to see what the lobby shows
     await page.screenshot({ path: '/app/storage/screenshots/bot-checkpoint-auth-lobby.png', fullPage: true });
     log("📸 Diagnostic screenshot: auth lobby state");
+    await throwIfGoogleMeetingNotFound(page, meetingUrl, "authenticated lobby");
 
     // Mute mic and camera if visible
     try {

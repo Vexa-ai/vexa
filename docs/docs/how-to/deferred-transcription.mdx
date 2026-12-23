@@ -1,0 +1,64 @@
+---
+title: "Capture now, transcribe later"
+description: "Record a meeting without transcribing it, then download the audio and run it through your own speech-to-text."
+---
+
+Vexa can join a meeting, record the audio, and **not transcribe it**. You collect the recording
+afterwards and put it through any speech-to-text you like: a batch job overnight, a model on your own
+GPU, a vendor Vexa never talks to.
+
+**Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
+account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
+required. Self-hosted: `make all` prints a key when the stack comes up.
+
+To keep the live transcript and only change the engine behind it, see
+[Use a custom STT endpoint](/how-to/custom-stt).
+
+## Set two flags, not one
+
+`transcribe_enabled: false` turns transcription off. It does not turn recording on: that is
+`recording_enabled`, and a bot with both off leaves nothing to retrieve.
+
+```bash POST /bots
+curl -X POST "$API_BASE/bots" \
+  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"platform":"google_meet","native_meeting_id":"abc-defg-hij","bot_name":"Vexa",
+       "transcribe_enabled":false,"recording_enabled":true}'
+```
+
+An explicit value in the request wins over the deployment's `TRANSCRIBE_ENABLED` / `RECORDING_ENABLED`,
+and both default to `true`. With `transcribe_enabled: false` the deployment needs no speech-to-text at
+all: the `503` that refuses a bot when none is configured does not apply, and the bot sends audio to no
+transcription service.
+
+`GET /transcripts/{platform}/{native_meeting_id}` then has an empty `segments` list. That is the
+expected result, and there is nothing to poll for.
+
+## Download the audio
+
+Find the recording and wait for `status: "completed"`; during the call it is `in_progress`.
+
+```bash GET /recordings
+curl -H "X-API-Key: $API_KEY" "$API_BASE/recordings"
+```
+
+`master` returns JSON that says where the audio is, not the audio:
+
+```bash GET /recordings/{recording_id}/master
+curl -H "X-API-Key: $API_KEY" "$API_BASE/recordings/481159273044/master?type=audio"
+```
+
+Request its `raw_url` as it is. The `media_file_id` in it is not the recording id, and neither can be
+worked out from the other:
+
+```bash GET the raw_url
+curl -H "X-API-Key: $API_KEY" \
+  "$API_BASE/recordings/481159273044/media/730928415562/raw?type=audio" -o meeting.webm
+```
+
+The answer is `audio/webm` or `audio/wav`, by the recording's `format`, and honours HTTP `Range`, so a
+transfer can be resumed or streamed. [Retrieve a meeting recording](/how-to/recordings) has the rest:
+saving under a file name, where the bytes live, and deletion.
+
+From here it is an ordinary audio file. It holds the whole meeting mixed together: speaker names exist
+only in a transcript, so your own tool has to separate the speakers.

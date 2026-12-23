@@ -792,7 +792,7 @@ def _attach_background_loops(
     # Fail-closed default: with no admin edge configured the per-user cap is unresolvable, so the
     # sweep refuses to spawn rather than spawn uncapped. AUTO_JOIN_ALLOW_UNCAPPED=1 is the explicit
     # self-host opt-in that chooses the uncapped mode (never defaulted).
-    from .bot_spawn.env_flags import env_flag
+    from .env_flags import env_flag
     auto_join_allow_uncapped = env_flag("AUTO_JOIN_ALLOW_UNCAPPED", default=False)
     auto_join_block = _auto_join_block_at_boot()
 
@@ -1079,7 +1079,7 @@ def _attach_background_loops(
                 "until the next boot retries it"
             )
 
-    from .bot_spawn.env_flags import env_flag as _env_flag
+    from .env_flags import env_flag as _env_flag
     # MEETING_API_FTS_BOOT_INDEX (default on): whether this process builds the transcript FTS index at
     # boot. Off where the serving role does not own `transcriptions` (prod: CREATE INDEX fails on every
     # boot) and where serving processes run no DDL.
