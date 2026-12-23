@@ -513,6 +513,9 @@ services:
       # meeting-api present it. No default — the runtime refuses to boot without one (mint-dev-env.sh
       # mints it into .env). No spawned workload receives it.
       - RUNTIME_API_TOKEN=${RUNTIME_API_TOKEN:-}
+      # Signs the events the runtime sends to meeting-api, which holds the same value. Unset, it is
+      # RUNTIME_API_TOKEN, which earlier releases signed with.
+      - RUNTIME_CALLBACK_SECRET=${RUNTIME_CALLBACK_SECRET:-${RUNTIME_API_TOKEN:-}}
       # The env_file above carries the whole .env, so every credential the runtime has no use for is
       # blanked here: the LiveKit API secret, every model-provider API key (and the subscription
       # OAuth token, which agent-api stamps for a subscription route itself), and the model proxy's
@@ -524,6 +527,8 @@ services:
       - OPENAI_API_KEY=
       - CODEX_API_KEY=
       - VEXA_LLM_API_KEY=
+      - MEETING_TOKEN_SECRET=
+      - BOT_REDIS_PASSWORD_SECRET=
       - VEXA_MODEL_PROXY_SECRET=
       # The workspace store as the RUNTIME serves it: what backs it (the named volume agent-api also
       # mounts) and where it sits inside a worker. A workload spec cannot move either; every mount a
@@ -669,6 +674,10 @@ services:
       # The runtime caller credential agent-api presents on every runtime.v1 / schedule.v1 call.
       # Required; the same value the runtime and meeting-api hold.
       - RUNTIME_API_TOKEN=${RUNTIME_API_TOKEN:-}
+      # In the .env above, and not for this service.
+      - MEETING_TOKEN_SECRET=
+      - BOT_REDIS_PASSWORD_SECRET=
+      - RUNTIME_CALLBACK_SECRET=
       # gateway-identity.v1: the gateway's PUBLIC key, which verifies its X-Vexa-Identity. agent-api
       # believes an x-user-* header only with that signature (or from the internal tier above), can
       # check it and cannot make one, and forwards it unchanged to the credential broker. Written by
@@ -937,6 +946,12 @@ services:
       # meeting-api declares it required-explicit, so an unset value refuses the boot loudly
       # instead of signing every MeetingToken with a secret published in this repository.
       - ADMIN_TOKEN=${ADMIN_TOKEN:-}
+      # Three keys with one use each: the token a bot carries, the bot's own Redis password, and the
+      # runtime's events (the runtime holds the same value). Unset, each is the value earlier releases
+      # used, so a bot that is in a meeting keeps working through an upgrade and back.
+      - MEETING_TOKEN_SECRET=${MEETING_TOKEN_SECRET:-${ADMIN_TOKEN:-}}
+      - BOT_REDIS_PASSWORD_SECRET=${BOT_REDIS_PASSWORD_SECRET:-${ADMIN_TOKEN:-}}
+      - RUNTIME_CALLBACK_SECRET=${RUNTIME_CALLBACK_SECRET:-${RUNTIME_API_TOKEN:-}}
       # STT the spawned bot transcribes with — bot_spawn threads these into the invocation (registry
       # `stt` resource; a token that can actually transcribe — the boot probe + wizard Test verify
       # it with real audio). Unset → bot joins+captures but no transcript.
