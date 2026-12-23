@@ -23,8 +23,8 @@ su.execute("INSERT INTO core_operator_id (id) VALUES (%s) ON CONFLICT DO NOTHING
 S.pool = ConnectionPool(dsn(DB, "core_app", APP_PW), min_size=1, max_size=2, open=True, kwargs={"prepare_threshold": 0})
 S.seedkeys.OPERATOR = OP; W.S = S
 import limits as L
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "installer"))); from pkg.corepath import seed_root   # noqa: E402 (brain/; PKG_SEED: the stand seed)
-LJ = json.load(open(os.path.join(seed_root(), "product", "operator", "limits.json")))   # the golden Limits record (as 79_setup_conformance)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "shared"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/)
+LJ = limits_record()   # the golden Limits record (as 79_setup_conformance)
 W.LIMS, W.CEILS, _ = L.check(LJ)
 S.write(OP, [{"op": "node", "key": "operator:limits", "as": "l", "body": LJ}, {"op": "link", "src": ALL, "dst": "l", "kind": "see"}])
 C.add("0 the worker's identity is made (core_worker_ensure)", w.run(None, "SELECT core_worker_ensure()")[0][0] is True)

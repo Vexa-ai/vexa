@@ -3,20 +3,12 @@ its fact page as a one-shot plan for those values: a kind the node holds few fac
 id), a kind it holds many of from fact_pkey (node, id) newest first, as before. The answers are the reference statement's (21_page_path
 compares them for every caller, kinds, before and limit); here: one node of 40,000 facts, the answers the same for a rare kind at the
 far end, a dense kind, two kinds, before and an absent kind, read by the owner and by a reader who may only see (fact_see's change-only
-filter), and the read of a rare kind touches a few buffers, not the node's facts."""
-import json, re
+filter), and the read of a rare kind touches a few buffers, not the node's facts. The cost of a dense kind is 91_kind_dense.py."""
+import json
 from lib import *
+from kind_node import kind_node, buffers
 
-su, app = fresh_db("core_kind_probe"); w = World("core_kind_probe", su, app); C = Checks()
-A = w.person(9801, "owner"); R = w.person(9802, "reader")
-mk = lambda who, body: w.run(who, "SELECT core_node_new(%s)::text", (json.dumps(body),))[0][0]
-N = mk(A, {"kind": "Card"}); w.link(A, R, N, SEE)
-su.execute("SET session_replication_role = replica")
-su.execute("""INSERT INTO fact (node, body, source, by) SELECT %s, jsonb_build_object('kind', 'early', 'i', i), 'plain', %s FROM generate_series(1, 30) i""", (N, A))
-su.execute("""INSERT INTO fact (node, body, source, by)
-              SELECT %s, jsonb_build_object('kind', CASE WHEN i %% 2 = 0 THEN 'mark' || (i %% 500) ELSE 'run' END, 'i', i),
-                     CASE WHEN i %% 7 = 0 THEN 'core' ELSE 'plain' END, %s FROM generate_series(1, 39970) i ORDER BY i""", (N, A))
-su.execute("SET session_replication_role = origin"); su.execute("ANALYZE fact")
+su, app, w, A, R, N = kind_node("core_kind_probe"); C = Checks()
 
 PAGE = "SELECT facts FROM core_node_page(%(n)s, %(before)s::bigint, %(kinds)s::text[], %(flim)s)"
 REF = """SELECT coalesce(json_agg(f ORDER BY f.id DESC), '[]') FROM (SELECT f.id, f.body, f.source, f.by, f.at FROM fact f
@@ -36,16 +28,8 @@ for who, name in ((A, "the owner"), (R, "a reader who may only see")):
         got, ref = read(who, PAGE, a), read(who, REF, a, su)   # the reference as the owner role, the caller set (fact_see by hand)
         C.add("%s, %s: the same facts as the reference statement" % (name, what), got == ref and (kinds == ["nope"] or got != "[]"), (got[:200], ref[:200]))
 
-def buffers(kinds, flim):
-    with As(su, A) as c:
-        c.execute("SELECT * FROM core_node_page(%s, NULL, %s::text[], %s)", (N, kinds, flim)).fetchall()   # warm
-        plan = "\n".join(r[0] for r in c.execute("EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM core_node_page(%s, NULL, %s::text[], %s)", (N, kinds, flim)).fetchall())
-    m = re.search(r"Buffers: shared hit=(\d+)(?: read=(\d+))?", plan)
-    return int(m.group(1)) + int(m.group(2) or 0) if m else None, plan
-rare, plan = buffers(["early"], 1)
+rare, plan = buffers(su, A, N, ["early"], 1)
 C.add("a rare kind behind 40,000 newer facts is read in a few buffers (the kind index), not by walking the node's facts", rare is not None and rare < 60, (rare, plan[:400]))
-dense, plan = buffers(["run"], 200)
-C.add("a dense kind's newest 200 stay a short walk of fact_pkey", dense is not None and dense < 80, (dense, plan[:400]))
 su.close(); app.close()
-finish("91_kind_probe", C, "kind probe: a node read naming fact kinds answers as before and reads a rare kind through the kind index (%s buffers behind 40,000 facts; a dense kind %s)" % (rare, dense),
-       {"rare_buffers": rare, "dense_buffers": dense}, "core/sql at step 69; one node of 40,000 facts")
+finish("91_kind_probe", C, "kind probe: a node read naming fact kinds answers as before and reads a rare kind through the kind index (%s buffers behind 40,000 facts)" % rare,
+       {"rare_buffers": rare}, "core/sql at step 69; one node of 40,000 facts")

@@ -15,7 +15,7 @@ class Fail(Exception):
 KINDS = {"member": 1, "see": 2, "change": 3, "same-as": 4, "in": 5, "owned_by": 6, "keeps": 7}
 def U(x, what="id"):
     try: return str(uuid.UUID(str(x)))
-    except Exception: raise Fail(400, "%s is not a uuid" % what)
+    except Exception as e: raise Fail(400, "%s is not a uuid" % what) from e
 def kind_of(k):
     if isinstance(k, int) and (1 <= k <= 7 or k >= 100): return k
     if isinstance(k, str) and k in KINDS: return KINDS[k]

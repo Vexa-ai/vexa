@@ -68,7 +68,7 @@ def says(c, kind, src, dst):
     savepoint, so a failed question spoils nothing; a lock it took stays to the end of the transaction"""
     try:
         with c.transaction(): r = c.execute("SELECT core_write_rule_lift(%s, %s, %s)", (kind, src, dst)).fetchone()
-    except Exception: return False      # noqa: BLE001 — fail closed: an enforced class with no answer is refused
+    except Exception: return False      # fail closed: an enforced class with no answer is refused
     return bool(r and r[0] is True)
 
 

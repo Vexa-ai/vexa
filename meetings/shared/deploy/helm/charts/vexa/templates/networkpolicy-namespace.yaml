@@ -73,6 +73,9 @@ the chart runs neither, and the object store */}}
 {{- $port := regexFind ":[0-9]+$" $u.host | trimPrefix ":" }}
 {{- $external = append $external (dict "port" ($port | default (ternary 80 443 (eq $u.scheme "http"))) "cidrs" $cp.storageEgress) }}
 {{- end }}
+{{- if ne (include "vexa.storage.backend" .) "s3" }}
+{{- $external = append $external (dict "port" 443 "cidrs" $cp.storageEgress) }}
+{{- end }}
 {{- $notIn := list "postgres" "redis" }}
 {{- if and .Values.flows.enabled (.Values.networkPolicy.flows | default dict).enabled }}
 {{- $notIn = concat $notIn $flows }}
