@@ -1,4 +1,4 @@
-# deploy · making the working version deployable (20 Nov 2026)
+# deploy · the image, the chart and the proofs
 
 One image, one generic Helm chart, a migrate and a verify job, a throwaway Postgres for the local proof, and `prove.sh`,
 which proves install, seed, tests, upgrade, rollback in a local, resource-limited kind cluster on the build host.
@@ -7,16 +7,16 @@ which proves install, seed, tests, upgrade, rollback in a local, resource-limite
 
 | Piece | What it is |
 |---|---|
-| `Dockerfile` | Python 3.12 slim + postgresql-client; psycopg 3.3.9, psycopg-pool 3.3.3, cryptography 44.0.0 pinned. Non-root (uid 10001). No secret inside. One entry (`bin/entry`) with roles `api` (default; the worker is a thread inside it, core/api/worker.py), `migrate`, `verify`. Nothing in the image runs code from the brain. |
-| `bin/migrate` + `sql/bookkeeping.sql` + `SCHEMA_SEQ` + `migrations/` | Installs `core/sql` on an empty database, or moves it forward. Bookkeeping is a table `brain_deploy.schema_version(seq, sql_sha, build, applied_at)` in its own schema, not in core/sql; the app role may only read it. The image carries `SCHEMA_SEQ` (integer step) and `SQL_SHA` (hash of core/sql, computed at build). Refuses: a database ahead of the image (no downgrade), the same step with another core/sql hash (core/sql changed without a new step), a core installed without a record, a missing `migrations/<n>.sql`. |
-| `bin/verify` | Runs every `public.core_*_check()` present in the database at run time (today `core_closure_check`, `core_cgrant_check`, `core_search_check`; each returns the count of rows that differ from a rebuild). Non-zero exit and a named FAULT on any non-zero count or error. |
-| `chart/` | Generic. `brain-api` Deployment (2 replicas, rolling update maxUnavailable 0, preStop drain, `/healthz` liveness, `/readyz` readiness), Service, `brain-migrate` Job as pre-install/pre-upgrade hook, `brain-verify` CronJob. No worker Deployment: the worker is a thread inside brain-api, off until the core setting `worker_on` is true (`POST /v1/setting`, schema step 54). Only references to Secrets; requests and limits on everything; read-only root filesystem, no privileges. |
-| `postgres-local.yaml` | THROWAWAY Postgres for the proof only, with the I4 rules: databases identity, meetings, state; logins identity_app, meetings_app, core_app, each CONNECTION LIMIT 40; CONNECT revoked from PUBLIC on all three plus postgres and template1; its own pg_hba (each login reaches only its database). No volume. |
-| `prove.sh` | The proof, one command (below). |
-| `ops.sh` | Operations on the deployed core, one subcommand each: backup/restore, live upgrade with a schema step, rollback, restart under load, planted fault. |
-| `bin/loadloop.py` | PROOF ONLY in-cluster load: reads, and writes as one batch {node with a client-chosen id, one fact}; a failed write is retried with the same id (409 then GET = confirmed, never written twice). |
-| `test/migrations/5.sql` | PROOF ONLY step 5 (an additive column on `fact`), baked in only with `--build-arg TEST_STEP=5` (`ops.sh images`). |
-| `bin/sqlguard` | Fails when core/sql changed without a schema step (§ Schema steps). |
+| `Dockerfile` | Python 3.12 slim + postgresql-client; psycopg 3.3.9, psycopg-pool 3.3.3, cryptography 44.0.0 pinned. Non-root (uid 10001). No secret inside. One entry (`run/entry`) with roles `api` (default; the worker is a thread inside it, core/api/worker.py), `migrate`, `verify`. Nothing in the image runs code from the brain. |
+| `run/migrate` + `sql/bookkeeping.sql` + `SCHEMA_SEQ` + `migrations/` | Installs `core/sql` on an empty database, or moves it forward. Bookkeeping is a table `brain_deploy.schema_version(seq, sql_sha, build, applied_at)` in its own schema, not in core/sql; the app role may only read it. The image carries `SCHEMA_SEQ` (integer step) and `SQL_SHA` (hash of core/sql, computed at build). Refuses: a database ahead of the image (no downgrade), the same step with another core/sql hash (core/sql changed without a new step), a core installed without a record, a missing `migrations/<n>.sql`. |
+| `run/verify` | Runs every `public.core_*_check()` present in the database at run time (today `core_closure_check`, `core_cgrant_check`, `core_search_check`; each returns the count of rows that differ from a rebuild). Non-zero exit and a named FAULT on any non-zero count or error. |
+| `helm/charts/brain/` | Generic. `brain-api` Deployment (2 replicas, rolling update maxUnavailable 0, preStop drain, `/healthz` liveness, `/readyz` readiness), Service, `brain-migrate` Job as pre-install/pre-upgrade hook, `brain-verify` CronJob. No worker Deployment: the worker is a thread inside brain-api, off until the core setting `worker_on` is true (`POST /v1/setting`, schema step 54). Only references to Secrets; requests and limits on everything; read-only root filesystem, no privileges. |
+| `proofs/postgres-local.yaml` | THROWAWAY Postgres for the proof only, with the I4 rules: databases identity, meetings, state; logins identity_app, meetings_app, core_app, each CONNECTION LIMIT 40; CONNECT revoked from PUBLIC on all three plus postgres and template1; its own pg_hba (each login reaches only its database). No volume. |
+| `proofs/prove.sh` | The proof, one command (below). |
+| `proofs/ops.sh` | Operations on the deployed core, one subcommand each: backup/restore, live upgrade with a schema step, rollback, restart under load, planted fault. |
+| `proofs/loadloop.py` | PROOF ONLY in-cluster load: reads, and writes as one batch {node with a client-chosen id, one fact}; a failed write is retried with the same id (409 then GET = confirmed, never written twice). |
+| `proofs/test/migrations/5.sql` | PROOF ONLY step 5 (an additive column on `fact`), baked in only with `--build-arg TEST_STEP=5` (`ops.sh images`). |
+| `../checks/gates/sqlguard` | Fails when core/sql changed without a schema step (§ Schema steps). |
 | `core/api/server.py` (outside deploy/) | `/healthz` (process up, API version, image build label), `/readyz` (database answers and `brain_deploy.schema_version` holds `BRAIN_SCHEMA_SEQ`; without that env only the database), `BIND_HOST` (default 127.0.0.1 as before; the image sets 0.0.0.0). Nothing else changed. |
 
 ## What a real install provides
@@ -54,7 +54,7 @@ The rule, enforced: **a change to core/sql lands in the same commit as its step.
 2. adds `migrations/<n+1>.sql` with the same change for existing databases (`from_sql` = the previous hash, `compat_min`),
 3. bumps `SCHEMA_SEQ` to n+1 and appends `<n+1> <new hash>` to the ledger `SCHEMA_SQL`.
 
-`bin/sqlguard` checks it with no database: the hash of core/sql now (the image's `SQL_SHA` formula) must equal the ledger's
+`shared/checks/gates/sqlguard` checks it with no database: the hash of core/sql now (the image's `SQL_SHA` formula) must equal the ledger's
 last line, and every step's `from_sql` must equal the line before. `shared/checks/check` and `prove.sh` fail when it fails. Migrate
 also refuses an existing database at the same step with another core/sql hash.
 

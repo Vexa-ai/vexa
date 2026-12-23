@@ -1,6 +1,6 @@
-# core/api · brain-api, the working version (20 Nov 2026)
+# core/api · brain-api
 
-The calls of `docs/api.md` over the promoted core, as HTTP JSON on `/v1/`. Dev stand only (T0, the build host 127.0.0.1). Not hardened: hardening and the plan's spikes come later.
+The calls over the SQL core, as HTTP JSON on `/v1/` and as tools for agents. Their contract is `../../shared/contracts/api.v1`.
 
 ## Run it on a build host
 
@@ -73,7 +73,7 @@ Dependencies: pinned in `core/api/requirements.txt` (psycopg 3, psycopg_pool, `c
 - **claim, done**: a queue is a node; an item is a node `in` it; a lease and a result are facts (source `queue`) on the item. `core_claim` takes the first item the caller may change that has no result and no live lease, under a row lock with SKIP LOCKED, and writes the lease (expiry). `core_done` accepts only the item's newest live lease and no earlier result. Tested: two workers on one item, exactly one wins; a dead worker's lease runs out, the item is claimed again, the old lease is refused, done exactly once; four workers drain 20 items, each done exactly once.
 - **Not built**: the run pass (claim answering a pass that writes as the work's owner, limited to what the owner declared). Claim and done run as the claiming caller's own identity; the pass waits for identity's design. Depth and rate caps on a cascade (work creating work) are open.
 
-Not built either: the idempotency key on writes (docs/api.md rule 3, second half).
+Not built either: the idempotency key on writes.
 
 ## The MCP face (B11)
 

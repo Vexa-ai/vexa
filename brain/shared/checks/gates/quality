@@ -32,6 +32,8 @@ SUPPRESS = re.compile(r"#\s*(?:nosec\b|type:\s*ignore\b|noqa\b)")
 
 def run(args, env=None, out_only=False):
     p = subprocess.run([sys.executable, "-m"] + args, cwd=ROOT, capture_output=True, text=True, env=dict(os.environ, **(env or {})))
+    if ": No module named %s" % args[0] in p.stderr:     # a tool that is not here finds nothing: that is no pass and lowers nothing
+        raise SystemExit("quality: %s is not installed; run: python3 -m pip install -r shared/checks/quality.txt" % args[0])
     if out_only and p.returncode not in (0, 1): raise SystemExit("quality: %s failed (%d): %s" % (args[0], p.returncode, p.stderr[-400:]))
     return p.stdout if out_only else p.stdout + p.stderr
 
