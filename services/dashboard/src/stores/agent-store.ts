@@ -21,11 +21,10 @@ interface AgentState {
   sessions: AgentSession[];
   activeSessionId: string | null;
   isStreaming: boolean;
-  userId: string;
   sessionsLoaded: boolean;
 
   // Session CRUD
-  loadSessions: (userId: string) => Promise<void>;
+  loadSessions: () => Promise<void>;
   createSession: (name: string) => Promise<string | null>;
   deleteSession: (sessionId: string) => Promise<void>;
   renameSession: (sessionId: string, name: string) => Promise<void>;
@@ -36,25 +35,24 @@ interface AgentState {
   addMessage: (msg: AgentMessage) => void;
   updateLastAssistant: (content: string, tools?: { tool: string; summary: string }[]) => void;
   setStreaming: (v: boolean) => void;
-  setUserId: (id: string) => void;
   clearMessages: () => void;
 }
 
+// The server fills in the signed-in user.
 const AGENT_API = "/api/agent";
 
 export const useAgentStore = create<AgentState>()(
   persist(
-    (set, get) => ({
+    (set) => ({
       sessions: [],
       activeSessionId: null,
       isStreaming: false,
-      userId: "default",
       sessionsLoaded: false,
       messages: [],
 
-      loadSessions: async (userId: string) => {
+      loadSessions: async () => {
         try {
-          const resp = await fetch(`${AGENT_API}/sessions?user_id=${userId}`);
+          const resp = await fetch(`${AGENT_API}/sessions`);
           if (resp.ok) {
             const data = await resp.json();
             const remoteSessions: AgentSession[] = (data.sessions || []).map((s: any) => ({
@@ -80,9 +78,8 @@ export const useAgentStore = create<AgentState>()(
       },
 
       createSession: async (name: string) => {
-        const { userId } = get();
         try {
-          const resp = await fetch(`${AGENT_API}/sessions?user_id=${userId}&name=${encodeURIComponent(name)}`, {
+          const resp = await fetch(`${AGENT_API}/sessions?name=${encodeURIComponent(name)}`, {
             method: "POST",
           });
           if (resp.ok) {
@@ -106,9 +103,8 @@ export const useAgentStore = create<AgentState>()(
       },
 
       deleteSession: async (sessionId: string) => {
-        const { userId } = get();
         try {
-          await fetch(`${AGENT_API}/sessions/${sessionId}?user_id=${userId}`, {
+          await fetch(`${AGENT_API}/sessions/${sessionId}`, {
             method: "DELETE",
           });
         } catch {}
@@ -123,9 +119,8 @@ export const useAgentStore = create<AgentState>()(
       },
 
       renameSession: async (sessionId: string, name: string) => {
-        const { userId } = get();
         try {
-          await fetch(`${AGENT_API}/sessions/${sessionId}?user_id=${userId}&name=${encodeURIComponent(name)}`, {
+          await fetch(`${AGENT_API}/sessions/${sessionId}?name=${encodeURIComponent(name)}`, {
             method: "PUT",
           });
         } catch {}
@@ -163,7 +158,6 @@ export const useAgentStore = create<AgentState>()(
         }),
 
       setStreaming: (v) => set({ isStreaming: v }),
-      setUserId: (id) => set({ userId: id }),
       clearMessages: () => set({ messages: [] }),
     }),
     {
@@ -173,7 +167,6 @@ export const useAgentStore = create<AgentState>()(
         sessions: state.sessions,
         activeSessionId: state.activeSessionId,
         messages: state.messages,
-        userId: state.userId,
       }),
     }
   )

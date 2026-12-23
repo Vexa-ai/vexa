@@ -97,11 +97,13 @@ sign-in page) and `/api/health`. A new route needs a session unless it is added 
 
 - There is no setting that turns sign-in off. For a private machine without email or OAuth, set
   `VEXA_ALLOW_DIRECT_LOGIN=true`: entering an email address signs in without a confirmation.
+- `/api/agent/*` acts as the signed-in user: the dashboard fills in `user_id` and refuses a request that names another
+  one. Connecting Zoom or Google Calendar must be finished by the user who started it.
 - Uptime checks should use `/api/health`. `/api/version` needs a session.
 - External tools (a CDP client, a WebSocket client) connect to the gateway address, not through the dashboard. Set
   `VEXA_PUBLIC_API_URL` so that the dashboard shows that address.
-- An accepted session is not checked again for 10 seconds, so a revoked key can keep working that long on the
-  agent and AI routes.
+- An accepted session is not checked again for 10 seconds, so a revoked key can keep working that long on
+  routes that do not check it themselves, such as the AI chat.
 
 ## Zoom Notes
 

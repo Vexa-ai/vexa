@@ -58,6 +58,7 @@ beforeEach(() => {
   process.env.VEXA_ADMIN_API_URL = "http://admin.test";
   process.env.VEXA_ADMIN_API_KEY = "admin-key";
   getAuthenticatedUser.mockResolvedValue({ id: "42", email: "user@example.com" });
+  getAuthenticatedUserId.mockResolvedValue("42");
 });
 
 afterEach(() => {

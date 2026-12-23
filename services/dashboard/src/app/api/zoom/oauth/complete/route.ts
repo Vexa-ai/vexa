@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHmac, timingSafeEqual } from "crypto";
+import { getAuthenticatedUserId } from "@/lib/auth-utils";
 import { getUserById, updateUser } from "@/lib/vexa-admin-api";
 import {
   ZOOM_PENDING_REQUEST_COOKIE,
@@ -153,6 +154,19 @@ export async function POST(req: NextRequest) {
     }
 
     const parsedState = parseAndVerifyState(state, stateSecret);
+
+    // The account is connected to the signed-in user, who must be the one who started.
+    const userId = await getAuthenticatedUserId();
+    if (!userId) {
+      return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+    }
+    if (String(parsedState.userId) !== userId) {
+      return NextResponse.json(
+        { error: "This connection was started from another account. Please start it again." },
+        { status: 403 }
+      );
+    }
+
     const redirectUri =
       typeof parsedState.redirectUri === "string" && parsedState.redirectUri
         ? parsedState.redirectUri
