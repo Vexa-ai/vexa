@@ -42,3 +42,18 @@ def test_uv_is_a_fixed_release_and_no_remote_script_runs():
     assert _version(lite_uv) >= FIXED_UV
     assert not re.search(r"curl[^\n]*\|\s*(env [^|]*)?(ba)?sh\b", LITE_DF)
     assert 'sha256sum -c -' in LITE_DF.split("ARG UV_VERSION", 1)[1].split("uv --version", 1)[0]
+
+
+def _final_stage(dockerfile: str) -> str:
+    return re.split(r"^FROM ", dockerfile, flags=re.M)[-1]
+
+
+def test_lite_ships_the_aws_cli_that_restores_a_signed_in_bots_session():
+    """The bot restores its stored browser session with `aws s3` (remote-browser session-store.ts), so
+    the image that runs the bot carries the CLI, installed the way the bot's own image installs it."""
+    bot_df = (ROOT / "core" / "meetings" / "services" / "bot" / "Dockerfile").read_text()
+    for dockerfile in (bot_df, LITE_DF):
+        stage = _final_stage(dockerfile) if dockerfile is LITE_DF else dockerfile
+        assert "https://awscli.amazonaws.com/awscli-exe-linux-$(uname -m).zip" in stage
+        assert "/tmp/aws/install" in stage and "aws --version" in stage
+        assert re.search(r"\bunzip\b", stage.split("awscli-exe", 1)[0])

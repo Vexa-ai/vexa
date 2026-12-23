@@ -244,8 +244,11 @@ The write-back route answers with these statuses:
   not create the bots' account: create it in your object store **read-only** on the userdata
   prefix (`s3:ListBucket` with an `s3:prefix` condition, `s3:GetObject` on `<prefix>/*`), and make
   sure meeting-api's own S3 credentials can write that prefix — they store the write-back.
-- **Lite** — the single-container build does not package a userdata store or the provisioning
-  flow; authenticated mode is not available on Lite today.
+- **Lite** — the image carries what a bot needs to restore a session, but no provisioning flow and no
+  account for the bots. Set the same `BOT_AUTHENTICATED` / `BOT_*` keys in `.env`, run `make login`
+  from a checkout, and create the read-only account yourself, as for Kubernetes: Lite's bring-up does
+  not create it on the bundled storage, and that storage's S3 port is not published to the host. A
+  store of your own that both the host and the container reach is the simpler choice.
 
 ## How it works
 
