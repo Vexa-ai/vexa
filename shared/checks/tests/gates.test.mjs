@@ -800,6 +800,27 @@ test("flows-api compose control: a declared key the flows-api lane stops setting
   assert.match(r.out, /flows-api: VEXA_FLOWS_TIMELINE_KEY declared for compose but absent from the 'flows-api' environment block/);
 });
 
+test("compose control: a key blanked on purpose is withheld, not set; the same key with a value is RED", () => {
+  const set = (value) => withEdited(COMPOSE, "      - RUNTIME_API_TOKEN=${RUNTIME_API_TOKEN:-}\n",
+    `      - RUNTIME_API_TOKEN=\${RUNTIME_API_TOKEN:-}\n      - ZZ_PLANTED_KEY=${value}\n`, () => runGate("config-contract"));
+  assert.doesNotMatch(set("").out, /ZZ_PLANTED_KEY/);
+  assert.match(set("x").out, /compose sets ZZ_PLANTED_KEY but the declaration does not carry it/);
+});
+
+test("health RED: a service with an app and no test_health.py is named, wherever its tests stand", () => {
+  const dir = "meetings/zz_planted_service", at = join(ROOT, dir);
+  try {
+    mkdirSync(join(at, "vexa_zz/part/tests"), { recursive: true });
+    writeFileSync(join(at, "pyproject.toml"), "[project]\nname = \"zz\"\nversion = \"0\"\n");
+    writeFileSync(join(at, "vexa_zz/app.py"), "app = FastAPI()\n");
+    writeFileSync(join(at, "vexa_zz/part/tests/test_part.py"), "def test_it(): pass\n");
+    const r = runGate("health");
+    assert.equal(r.green, false);
+    assert.match(r.out, /exposes no liveness eval: meetings\/zz_planted_service has no test_health\.py/);
+    assert.equal((r.out.match(/exposes no liveness eval/g) || []).length, 1, "a service whose test stands in its package was named too");
+  } finally { rmSync(at, { recursive: true, force: true }); }
+});
+
 // ── gate:dataflow counts modules, not build residue (#1657) ─────────────────────────────────────────
 // meetings/bot/modules is a registered level, so every directory planted there must be registered,
 // except the names every walker skips.

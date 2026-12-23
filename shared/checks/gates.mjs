@@ -129,9 +129,18 @@ function findFile(dir, re) {
 // (agent-api: spawned by the runtime, liveness = workload lifecycle) builds no app → exempt.
 const hasFastApiApp = (d) => sourceOf(rel(d), ROOT).some((src) => findFile(join(ROOT, src), /\.py$/) &&
   (() => { try { execFileSync("grep", ["-rql", "FastAPI(", join(ROOT, src)], { stdio: "pipe" }); return true; } catch { return false; } })());
-// Its tests stand in tests/, or inside its vexa_* packages beside what they test.
+// A project's test files whose name matches `re`, wherever they stand in it: in tests/, beside the code they
+// test, or in its root. A folder with a pyproject.toml of its own is another project and is left out.
+function testsOf(project, re, dir = project) {
+  return readdirSync(dir, { withFileTypes: true }).filter((e) => !skippable(e.name)).flatMap((e) => {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) return existsSync(join(p, "pyproject.toml")) ? [] : testsOf(project, re, p);
+    return re.test(e.name) ? [p.slice(project.length + 1)] : [];
+  }).sort();
+}
+const pytest = (project, files) => execFileSync("uv", ["run", "pytest", "-q", ...files], { cwd: project, stdio: "pipe" });
 const pyPackages = () => walkDirs().filter((d) => existsSync(join(d, "pyproject.toml")) &&
-  (existsSync(join(d, "tests")) || packagesOf(rel(d), ROOT).some((p) => findFile(join(ROOT, p), /^test_.*\.py$/))));
+  (existsSync(join(d, "tests")) || testsOf(d, /^test_.*\.py$/).length));
 
 // a published contract is a `<domain>/contracts/X.vN` dir carrying JSON Schema file(s)
 const contractVersionDirs = () => walkDirs().filter(
@@ -888,10 +897,10 @@ function gateRuntimeParity() {
 function gateHealth() {
   const svcs = pyPackages().filter(hasFastApiApp);
   if (!svcs.length) { console.log("  ✓ gate:health — no HTTP services yet (green-on-empty)"); return true; }
-  const missing = svcs.filter((d) => !existsSync(join(d, "tests", "test_health.py")));
-  if (missing.length) return fail(missing.map((d) => `HTTP service exposes no liveness eval: ${rel(d)}/tests/test_health.py missing`));
+  const missing = svcs.filter((d) => !testsOf(d, /^test_health\.py$/).length);
+  if (missing.length) return fail(missing.map((d) => `HTTP service exposes no liveness eval: ${rel(d)} has no test_health.py`));
   for (const d of svcs) {
-    try { execSync("uv run pytest -q tests/test_health.py", { cwd: d, stdio: "pipe" }); }
+    try { pytest(d, testsOf(d, /^test_health\.py$/)); }
     catch (e) { return fail([`health ${rel(d)}:\n${errText(e).slice(-1500)}`]); }
   }
   console.log(`  ✓ gate:health — ${svcs.length} HTTP service(s) answer a conforming /health`);
@@ -903,20 +912,16 @@ function gateHealth() {
 // unproven access layer is a security gap, not an empty no-op. Every `tests/test_access*.py` a
 // package ships is run with it: each area that adds a refusal adds its deny vectors in
 // `tests/test_access_<area>.py` beside its own suite.
-function accessFiles(d) {
-  const t = join(d, "tests");
-  if (!existsSync(t)) return [];
-  return readdirSync(t).filter((n) => /^test_access(_[a-z0-9_]+)?\.py$/.test(n)).sort().map((n) => `tests/${n}`);
-}
+const accessFiles = (d) => testsOf(d, /^test_access(_[a-z0-9_]+)?\.py$/);
 function gateAccess() {
   const all = pyPackages();
-  if (!all.some((d) => existsSync(join(d, "tests", "test_access.py")))) return fail(["gate:access — no tests/test_access.py anywhere (canAccess default-deny is unproven)"]);
+  if (!all.some((d) => testsOf(d, /^test_access\.py$/).length)) return fail(["gate:access — no test_access.py anywhere (canAccess default-deny is unproven)"]);
   const pkgs = all.filter((d) => accessFiles(d).length);
   let files = 0;
   for (const d of pkgs) {
     const fs = accessFiles(d);
     files += fs.length;
-    try { execFileSync("uv", ["run", "pytest", "-q", ...fs], { cwd: d, stdio: "pipe" }); }
+    try { pytest(d, fs); }
     catch (e) { return fail([`access ${rel(d)}:\n${errText(e).slice(-1500)}`]); }
   }
   console.log(`  ✓ gate:access — ${files} access deny-test file(s) in ${pkgs.length} package(s) green (default-deny, P20)`);
@@ -941,10 +946,10 @@ function gateAccess() {
 // RED if the proof is absent — an ungated contract is the gap this closes.
 // L4 extension: live input-fuzzing (schemathesis vs the running OpenAPI) is the dynamic half.
 function gateContractConformance() {
-  const pkgs = pyPackages().filter((d) => existsSync(join(d, "tests", "test_contract_conformance.py")));
-  if (!pkgs.length) return fail(["gate:contract-conformance — no tests/test_contract_conformance.py (api.v1↔impl conformance is unproven)"]);
+  const pkgs = pyPackages().filter((d) => testsOf(d, /^test_contract_conformance\.py$/).length);
+  if (!pkgs.length) return fail(["gate:contract-conformance — no test_contract_conformance.py (api.v1↔impl conformance is unproven)"]);
   for (const d of pkgs) {
-    try { execSync("uv run pytest -q tests/test_contract_conformance.py", { cwd: d, stdio: "pipe" }); }
+    try { pytest(d, testsOf(d, /^test_contract_conformance\.py$/)); }
     catch (e) { return fail([`contract-conformance ${rel(d)}:\n${errText(e).slice(-1500)}`]); }
   }
   console.log(`  ✓ gate:contract-conformance — ${pkgs.length} service(s) conform to the sealed api.v1 (impl⊆contract + contract⊆impl + golden shapes; gaps audited in KNOWN_GAPS.json)`);
@@ -957,10 +962,10 @@ function gateContractConformance() {
 function gateTracing() {
   const hasLogevent = walkDirs().some((d) => /(^|\/)contracts\/logevent\.v\d+$/.test(rel(d).replace(/\\/g, "/")));
   if (!hasLogevent) return fail(["gate:tracing — logevent.v1 contract (the structured-log envelope) is missing"]);
-  const pkgs = pyPackages().filter((d) => existsSync(join(d, "tests", "test_tracing.py")));
-  if (!pkgs.length) return fail(["gate:tracing — no tests/test_tracing.py (distributed trace is unproven)"]);
+  const pkgs = pyPackages().filter((d) => testsOf(d, /^test_tracing\.py$/).length);
+  if (!pkgs.length) return fail(["gate:tracing — no test_tracing.py (distributed trace is unproven)"]);
   for (const d of pkgs) {
-    try { execSync("uv run pytest -q tests/test_tracing.py", { cwd: d, stdio: "pipe" }); }
+    try { pytest(d, testsOf(d, /^test_tracing\.py$/)); }
     catch (e) { return fail([`tracing ${rel(d)}:\n${errText(e).slice(-1500)}`]); }
   }
   console.log(`  ✓ gate:tracing — trace_id threads every hop; logs conform to logevent.v1`);
@@ -1464,9 +1469,14 @@ function composeServiceEnv(service) {
   }
   const block = lines.slice(start, end);
   const keys = new Set();
-  for (const l of block) { const m = l.match(/^\s*-\s*([A-Z][A-Z0-9_]*)=/); if (m) keys.add(m[1]); }
+  // `- KEY=` with nothing after it keeps a key of the .env away from the service: it is `withheld`, not set.
+  const withheld = new Set();
+  for (const l of block) {
+    const m = l.match(/^\s*-\s*([A-Z][A-Z0-9_]*)=(.*)$/);
+    if (m) { keys.add(m[1]); if (!m[2].trim()) withheld.add(m[1]); }
+  }
   const envFile = block.some((l) => l.trim() === "env_file:");
-  return { keys, envFile };
+  return { keys, withheld, envFile };
 }
 const dotEnvExampleKeys = () => new Set(
   readFileSync(join(ROOT, "meetings", "shared", "deploy", "compose", ".env.example"), "utf8").split("\n")
@@ -1484,7 +1494,7 @@ let helmDefines = null;
 function helmDefine(name) {
   if (!helmDefines) {
     helmDefines = new Map();
-    for (const f of readdirSync(HELM_TEMPLATES).filter((n) => n.endsWith(".tpl"))) {
+    for (const f of readdirSync(HELM_TEMPLATES, { recursive: true }).filter((n) => n.endsWith(".tpl"))) {
       // a define's body runs to the next define in the file (comments between them are stripped)
       const parts = helmUncomment(readFileSync(join(HELM_TEMPLATES, f), "utf8")).split(/\{\{-?\s*define\s+"/);
       for (const p of parts.slice(1)) helmDefines.set(p.slice(0, p.indexOf('"')), p.slice(p.indexOf('"') + 1));
@@ -1632,7 +1642,8 @@ function gateConfigContract() {
     // 4. surfaces → declaration (explicit entries only; env_file feeds the whole .env by design).
     //    A service adopted by family is held to its families only.
     const inScope = (key) => !svc.families || svc.families.some((f) => key.startsWith(f));
-    const surfaceSets = [["compose", compose.keys], ["helm", helm], ["lite", lite]];
+    const given = new Set(laneEnvs.flatMap(([, env]) => [...env.keys].filter((k) => !env.withheld.has(k))));
+    const surfaceSets = [["compose", given], ["helm", helm], ["lite", lite]];
     for (const [surface, keys] of surfaceSets) {
       for (const key of keys) {
         if (surface === "helm" && HELM_PLUMBING_ALLOW.has(key)) continue;
