@@ -1,0 +1,6 @@
+{
+  "action": "subscribe",
+  "meetings": [
+    { "platform": "upload", "native_id": "up-0c600b9fdb1f" }
+  ]
+}
