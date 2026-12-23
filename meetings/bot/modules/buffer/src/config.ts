@@ -1,5 +1,6 @@
 /**
- * Every setting of the buffer with its default, and the values one language may override.
+ * Every setting of the buffer, and the values one language may override. The defaults stand in
+ * gmeet-compatible-buffer.ts, where the constructor applies them.
  */
 
 /** The window values one language may have of its own. */
@@ -53,29 +54,6 @@ export interface ResolvedConfig {
   now: () => number;
   log: (message: string) => void;
   isHallucination: (text: string) => boolean;
-}
-
-export function resolveConfig(config: GmeetCompatibleBufferConfig = {}): ResolvedConfig {
-  const tuning = {
-    minAudioDuration: config.minAudioDuration ?? 2,
-    submitInterval: config.submitInterval ?? 2,
-    confirmThreshold: config.confirmThreshold ?? 2,
-    maxBufferDuration: config.maxBufferDuration ?? 30,
-    idleTimeoutSec: config.idleTimeoutSec ?? 15,
-  };
-  return {
-    tuning,
-    byLanguage: new Map(Object.entries(config.byLanguage ?? {}).map(([code, own]) => [code, { ...tuning, ...own }])),
-    language: config.language,
-    sampleRate: config.sampleRate ?? 16000,
-    silenceRmsThreshold: config.silenceRmsThreshold ?? 0.0025,
-    publishTrailingDraftAfterPrefix: config.publishTrailingDraftAfterPrefix ?? false,
-    flushOnInputGap: config.flushOnInputGap ?? true,
-    scheduleSubmissions: config.scheduleSubmissions ?? true,
-    now: config.now ?? Date.now,
-    log: config.logger ?? (() => undefined),
-    isHallucination: config.isHallucination ?? ((text) => !text?.trim()),
-  };
 }
 
 /**

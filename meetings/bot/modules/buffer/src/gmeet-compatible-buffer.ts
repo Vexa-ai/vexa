@@ -5,7 +5,7 @@
  * callbacks and hands each Whisper answer back through handleTranscriptionResult. Its behaviour is the
  * Google Meet transcription window's; the parity test in the Google Meet pipeline holds the two together.
  */
-import { resolveConfig, tuningOf, type GmeetCompatibleBufferConfig, type ResolvedConfig, type WindowTuning } from './config.js';
+import { tuningOf, type GmeetCompatibleBufferConfig, type ResolvedConfig, type WindowTuning } from './config.js';
 import {
   dropConfirmedAudio, fullReset, newSpeakerWindow, trimTailAfter, windowAudio, windowEndMs,
   type SpeakerWindow, type WhisperSegment,
@@ -41,7 +41,7 @@ export class GmeetCompatibleBuffer {
   /** The language last heard from anyone: what a window starts with until its own is known. */
   private heardLanguage: string | undefined;
 
-  constructor(config?: GmeetCompatibleBufferConfig) {
+  constructor(config: GmeetCompatibleBufferConfig = {}) {
     this.config = resolveConfig(config);
   }
 
@@ -388,4 +388,28 @@ export class GmeetCompatibleBuffer {
       this.config.log(`[SpeakerStreams] Boundary trim for "${window.speakerName}": dropped ${dropped.toFixed(2)}s past segmentation boundary`);
     }
   }
+}
+
+/** The config with every default filled in. */
+function resolveConfig(config: GmeetCompatibleBufferConfig): ResolvedConfig {
+  const tuning = {
+    minAudioDuration: config.minAudioDuration ?? 2,
+    submitInterval: config.submitInterval ?? 2,
+    confirmThreshold: config.confirmThreshold ?? 2,
+    maxBufferDuration: config.maxBufferDuration ?? 30,
+    idleTimeoutSec: config.idleTimeoutSec ?? 15,
+  };
+  return {
+    tuning,
+    byLanguage: new Map(Object.entries(config.byLanguage ?? {}).map(([code, own]) => [code, { ...tuning, ...own }])),
+    language: config.language,
+    sampleRate: config.sampleRate ?? 16000,
+    silenceRmsThreshold: config.silenceRmsThreshold ?? 0.0025,
+    publishTrailingDraftAfterPrefix: config.publishTrailingDraftAfterPrefix ?? false,
+    flushOnInputGap: config.flushOnInputGap ?? true,
+    scheduleSubmissions: config.scheduleSubmissions ?? true,
+    now: config.now ?? Date.now,
+    log: config.logger ?? (() => undefined),
+    isHallucination: config.isHallucination ?? ((text) => !text?.trim()),
+  };
 }
