@@ -1786,9 +1786,8 @@ function gateCalm() {
 
 // gate:bank-profile (P24 at P19 altitude) — the restricted reference environment: a kind cluster with
 // Calico, Pod Security `restricted` plus a restricted-v2 SCC emulation, an egress allowlist, a
-// corporate CA, an OIDC provider without email_verified, the bank's own non-superuser Postgres (both
-// role paths) and no Anthropic endpoint; helm install as a namespace-scoped deployer, then sign-in →
-// workspace → chat turn → meeting bot. bank-ready = this green on the exact release sha. OPERATOR-RUN
+// corporate CA and the bank's own Postgres, whose user holds no role right; helm install as a
+// namespace-scoped deployer, then a user, a key and a meeting bot's transcript. bank-ready = this green on the exact release sha. OPERATOR-RUN
 // release gate (a cluster and ~6 GB of images): OPT-IN, green-or-skip in `all`; runs ONLY when
 // BANK_PROFILE=1 and IMAGE_TAG names the release's locally present images.
 function gateBankProfile() {
@@ -1799,7 +1798,7 @@ function gateBankProfile() {
   if (!process.env.IMAGE_TAG) return fail(["gate:bank-profile — BANK_PROFILE=1 needs IMAGE_TAG (the release's vexaai/* images and vexaai/mock-bot at that tag)"]);
   const r = spawnSync(join(ROOT, "meetings", "shared", "deploy", "bank-profile", "run.sh"), ["all"], { cwd: ROOT, stdio: "inherit" });
   if (r.status !== 0) return fail([`gate:bank-profile — the bank profile is red (exit ${r.status}); the report is in the run's output above`]);
-  console.log("  ✓ gate:bank-profile — bank profile green: install, posture, sign-in, workspace, chat and meeting on both database paths");
+  console.log("  ✓ gate:bank-profile — bank profile green: install, posture and meeting");
   return true;
 }
 const GATES = { readme: gateReadme, "lite-makefile": gateLiteMakefile, "docs-version": gateDocsVersion, "product-version": gateProductVersion, "docs-links": gateDocsLinks, dataflow: gateDataflow, calm: gateCalm, isolation: gateIsolation, "isolation-py": gateIsolationPy, exports: gateExports, graph: gateGraph, "graph-py": gateGraphPy, schema: gateSchema, "contract-version": gateContractVersion, "config-contract": gateConfigContract, "db-schema": gateDbSchema, "db-budget": gateDbBudget, python: gatePython, stack: gateStack, node: gateNode, health: gateHealth, access: gateAccess, tracing: gateTracing, replay: gateReplay, telemetry: gateTelemetry, eval: gateEval, licenses: gateLicenses, "image-licenses": gateImageLicenses, "runtime-parity": gateRuntimeParity, compose: gateCompose, "execution-env": gateExecutionEnv, "test-isolation": gateTestIsolation, "arch-report": gateArchReport, parity: gateParity, "compose-stress": gateComposeStress, "compose-chaos": gateComposeChaos, "bank-profile": gateBankProfile, "eval-baseline": gateEvalBaseline, "contract-conformance": gateContractConformance, "domain-doors": gateDomainDoors, "fact-parity": gateFactParity, "vendor-payload": gateVendorPayload, "host-demands": gateHostDemands, "brain-meetings": gateBrainMeetings };

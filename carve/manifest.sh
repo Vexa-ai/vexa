@@ -15,10 +15,9 @@ export CARVE_REMOTE="${CARVE_REMOTE:-https://github.com/Vexa-ai/vexa-core.git}"
 
 # --- INCLUDE: the open-core allowlist (paths relative to MONO) ---------------
 # meetings = the meeting services (its hosted dashboard and browser extension are not listed);
-# brain = the state core; core = the agent side; meetings/shared/deploy/compose = the self-host stack;
-# clients/terminal = the reference workbench UI; shared/docs/docs = Mintlify site.
+# brain = the state core; meetings/shared/deploy/compose = the self-host stack; shared/docs/docs =
+# Mintlify site.
 export CARVE_INCLUDE=(
-  core
   brain
   meetings/README.md
   meetings/bot
@@ -35,7 +34,6 @@ export CARVE_INCLUDE=(
   # are part of the contribution.
   deploy
   Makefile
-  clients/terminal
   meetings/clients/python
   # meetings/clients/transcript-rendering: shared transcript state library (published as
   # @vexaai/transcript-rendering, dist/ tracked). meetings/shared/checks/eval/mixed-ui serves its
@@ -70,8 +68,6 @@ export CARVE_EXCLUDE=(
   meetings/shared/checks/eval/BASELINE.md
   meetings/shared/checks/eval/src/read-redis-transcript.mjs
   meetings/bot/eval/README.md
-  # [approved B] local-rig driver: reads /home/dima/.env.local (personal rig path) — personal-infra, no external value
-  meetings/shared/checks/eval/src/counting_replay.py
 )
 
 # --- FLAG: patterns that mark a candidate file as "needs human+AI review" -----

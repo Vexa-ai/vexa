@@ -200,12 +200,12 @@
     },
     {
       "id": "credential-broker-assertion-fields",
-      "fact": "the claims a credential-broker.v1 assertion binds, in the Python signer, the TypeScript signer and the contract's validator",
+      "fact": "the claims a credential-broker.v1 assertion binds, in the Python signer and the contract's validator",
       "kind": "set",
       "enforced": true,
       "canonical": "meetings/shared/contracts/credential-broker.v1/assertion.py — _FIELDS",
-      "how_to_agree": "a new claim is a contract change: assertion.py (then its vendored copies), assertion.ts, validate.mjs and the SignedAssertionVector goldens in one change",
-      "why": "The byte comparison holds the three Python copies; the TypeScript twin and the contract's Node validator each retype the claim list. Membership is held here; the ORDER, which the encoding depends on, is held by the signed vectors all three re-derive.",
+      "how_to_agree": "a new claim is a contract change: assertion.py (then its vendored copies), validate.mjs and the SignedAssertionVector goldens in one change",
+      "why": "The byte comparison holds the three Python copies; the contract's Node validator retypes the claim list. Membership is held here; the ORDER, which the encoding depends on, is held by the signed vectors both re-derive.",
       "sites": [
         {
           "path": "meetings/shared/contracts/credential-broker.v1/assertion.py",
