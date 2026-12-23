@@ -11,42 +11,12 @@ Exposed via ``app`` (PEP 562, built on first access) so ``uvicorn vexa_runtime.a
 """
 from __future__ import annotations
 
-import json
 import logging
 import os
 import threading
 import time
-import urllib.error
-import urllib.request
 
 logger = logging.getLogger("vexa_runtime.dispatch")
-
-
-def _http_dispatch(request: dict) -> dict:
-    """The scheduler's real dispatch: fire the job's HTTP call when due. A 5xx or a connection error
-    raises ``DispatchError`` (retryable — the scheduler backs off and retries); a 2xx completes the
-    job (a cron job then re-arms); a 4xx is logged and completed WITHOUT retry (a malformed body won't
-    fix itself — a recurring routine simply tries again on its next cron tick)."""
-    from vexa_runtime.scheduler.scheduler import DispatchError
-
-    body = request.get("body")
-    data = None
-    if body is not None:
-        data = (body if isinstance(body, str) else json.dumps(body)).encode()
-    headers = {"Content-Type": "application/json", **(request.get("headers") or {})}
-    req = urllib.request.Request(
-        request["url"], data=data, headers=headers, method=request.get("method", "POST"),
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=request.get("timeout", 30)) as r:
-            return {"status_code": r.status}
-    except urllib.error.HTTPError as e:
-        if e.code >= 500:
-            raise DispatchError(f"{request['url']} -> {e.code}") from e
-        logger.warning("schedule dispatch %s -> %s (not retried)", request["url"], e.code)
-        return {"status_code": e.code, "error": e.reason}
-    except urllib.error.URLError as e:  # connection refused / DNS — retryable
-        raise DispatchError(f"{request['url']} unreachable: {e.reason}") from e
 
 
 def _build_scheduler():
@@ -57,7 +27,7 @@ def _build_scheduler():
         return None
     import redis as redis_lib
 
-    from vexa_runtime.scheduler.scheduler import Scheduler
+    from vexa_runtime.scheduler import Scheduler, http_dispatch
 
     # #528: hardened Redis client (mirrors gateway/meeting-api) — bounded socket + connect timeouts,
     # keepalive, and periodic health checks so a Redis outage makes the scheduler tick raise (caught
@@ -67,7 +37,7 @@ def _build_scheduler():
         socket_timeout=10, socket_connect_timeout=5, socket_keepalive=True,
         health_check_interval=30, retry_on_timeout=True,
     )
-    return Scheduler(client, dispatch=_http_dispatch)
+    return Scheduler(client, dispatch=http_dispatch)
 
 
 def _start_ticker(scheduler) -> None:

@@ -27,7 +27,7 @@ from vexa_runtime.workload.runtime import QuotaExceeded, Runtime, StartFailed
 from vexa_runtime.spec.shapes import RuntimeEvent, StopReason, WorkloadSpec
 from vexa_runtime.service.logs import TraceMiddleware, log_event
 from vexa_runtime.version import VERSION
-from vexa_runtime.scheduler.scheduler import Scheduler
+from vexa_runtime.scheduler import Scheduler
 
 # A health probe returns True when its dependency is reachable. Probes must never raise.
 HealthCheck = Callable[[], bool]

@@ -14,7 +14,7 @@ from vexa_runtime.workload.store import (
 )
 from vexa_runtime.workload.clock import Clock, SystemClock, FakeClock
 from vexa_runtime.workload.limits import Enforcer
-from vexa_runtime.scheduler.scheduler import Scheduler, DispatchError
+from vexa_runtime.scheduler import Scheduler, DispatchError
 from vexa_runtime.workload.events import (
     CallbackQueue,
     InMemoryPendingStore,
