@@ -36,6 +36,9 @@ export interface RemoteAudioActivitySnapshot {
   /** Last DELIVERED remote frame, whatever its energy — the capture chain's liveness, as opposed to
    *  `lastRemoteAudioAt` which is presence. A zero-energy frame moves this and not that. */
   lastRemoteFrameAt?: number;
+  /** Last time the transport reported a remote source starting to sound (mixed lanes only). Presence, but
+   *  not captured audio: it holds the bot in the room and says nothing about the capture chain. */
+  lastRemoteSourceAt?: number;
   /** Independent, short-lived proof of an advancing silent receiver. */
   quietReceiverAt?: number;
   /** Delivered remote frames since capture became ready (0 with a live stream => deaf, not silent). */
@@ -60,6 +63,9 @@ export interface RemoteAudioActivityTap extends RemoteAudioActivitySource {
   ready(): void;
   /** Record one REMOTE frame's RMS energy. Local bot speech never enters this seam. */
   observeRemoteEnergy(energy: number): void;
+  /** The transport reported a remote contributing source starting to sound. Teams can keep naming the
+   *  people it mixes while the captured PCM reads digital silence. Optional, as below. */
+  observeRemoteSource?(): void;
   /** Capture stopped or failed; aloneness must fail closed until it is ready again. */
   unavailable(): void;
   /** Page-side report: how many remote streams are connected to the mix RIGHT NOW and carrying
@@ -111,6 +117,9 @@ export function createRemoteAudioActivityTap(options: {
       const at = now();
       state = { ...state, lastRemoteAudioAt: at, firstRemoteAudioAt: state.firstRemoteAudioAt ?? at };
     },
+    observeRemoteSource(): void {
+      state = { ...state, lastRemoteSourceAt: now() };
+    },
     unavailable(): void {
       // What the PAGE said about the room is not invalidated by our capture dying, so the presence
       // fields survive (they age out on their own staleness). Everything capture owns is dropped —
@@ -118,6 +127,7 @@ export function createRemoteAudioActivityTap(options: {
       state = {
         available: false,
         firstRemoteAudioAt: state.firstRemoteAudioAt,
+        lastRemoteSourceAt: state.lastRemoteSourceAt,
         streamsConnected: state.streamsConnected,
         streamsObservedAt: state.streamsObservedAt,
         streamsPresentAt: state.streamsPresentAt,
@@ -145,6 +155,14 @@ export const silenceAlonenessAdapter: AlonenessAdapter = {
   evaluate(snapshot, now, windowMs): AlonenessVerdict {
     if (!snapshot.available || snapshot.lastRemoteAudioAt === undefined) return 'unavailable';
     return now - snapshot.lastRemoteAudioAt >= windowMs ? 'alone' : 'not-alone';
+  },
+};
+
+/** Somebody the transport heard within the window is in the room, whatever the captured PCM read. */
+export const speakingSourceAdapter: AlonenessAdapter = {
+  name: 'speaking-source',
+  evaluate(snapshot, now, windowMs): AlonenessVerdict {
+    return snapshot.lastRemoteSourceAt !== undefined && now - snapshot.lastRemoteSourceAt < windowMs ? 'not-alone' : 'alone';
   },
 };
 
@@ -272,7 +290,7 @@ export function createSilenceAlonenessSource(options: {
 }): AlonenessSource {
   const now = options.now ?? Date.now;
   const pollMs = options.pollMs ?? DEFAULT_ALONENESS_POLL_MS;
-  const adapters = options.adapters ?? [silenceAlonenessAdapter, deafCaptureGuardAdapter];
+  const adapters = options.adapters ?? [silenceAlonenessAdapter, deafCaptureGuardAdapter, speakingSourceAdapter];
   const setIntervalFn = options.setInterval ?? ((callback, ms) => setInterval(callback, ms));
   const clearIntervalFn = options.clearInterval ?? ((handle) => clearInterval(handle as ReturnType<typeof setInterval>));
   const log = options.log ?? ((message) => console.log(`[bot] ${message}`));
@@ -315,7 +333,9 @@ export function createSilenceAlonenessSource(options: {
           captureFaultSince = null;
           captureFaultLoggedAt = null;
         }
-        if (held) return;
+        // A room still held by a speaking source can have a dead capture: that is reported and repaired
+        // like any other, only the leave waits until the sources stop too.
+        if (held && !captureFault) return;
         if (captureFault) {
           // Streams are connected and delivering nothing — the bot is deaf, not alone (#1192).
           // Hold the meeting open, attempt one capture restart, and keep checking. A fault that
@@ -324,7 +344,7 @@ export function createSilenceAlonenessSource(options: {
           // orchestrator's maxActiveMs ceiling with nothing captured.
           if (captureFaultSince === null) captureFaultSince = at;
           const deafForMs = at - captureFaultSince;
-          if (deafForMs >= options.windowMs) {
+          if (!held && deafForMs >= options.windowMs) {
             captureFaultSince = null;
             captureFaultLoggedAt = null;
             fired = true;

@@ -263,6 +263,8 @@ export function makeCsrcSink(
    *  sidecar can never disagree about when an edge happened — which is the whole basis on which a
    *  replay reproduces a live run. Optional: the gmeet lane has no server-side mix to consult. */
   consume?: (ev: { csrc: number; active: boolean; tMs: number; audioLevel?: number }) => void,
+  /** Aloneness: a source that starts to sound is a remote person, whatever the captured PCM reads. */
+  activity?: RemoteAudioActivityTap,
 ): {
   sink: (csrc: number, active: boolean, tMs?: number, audioLevel?: number, rtpTimestamp?: number) => void;
   crossed: () => number;
@@ -294,6 +296,8 @@ export function makeCsrcSink(
       // fixture does not contain is an edge no replay can ever reproduce.
       try { consume?.({ csrc, active, tMs: t, ...(typeof audioLevel === 'number' ? { audioLevel } : {}) }); }
       catch { /* the spine must not break capture either */ }
+      // Level 0 is a source the mixer lists and nobody can hear.
+      if (active && audioLevel !== 0) activity?.observeRemoteSource?.();
     },
   };
 }
@@ -842,6 +846,7 @@ export async function startCaptureBridge(
   const { sink: onCsrc, crossed: csrcBridgeCrossed } = makeCsrcSink(
     telemetry, undefined,
     mixed ? (ev) => pipeline.recordTransportEvent?.(ev) : undefined,
+    activity,
   );
   // Every typed observation the capture path produces, teed to the fixture instead of dying with
   // the pod. Page-side producers call __vexaObservation alongside their existing log line; the
