@@ -3413,7 +3413,8 @@
   },
   "core/sql/21-b2-rules.sql": {
    "docs": 1,
-   "gate": 6,
+   "gate": 7,
+   "hold": 1,
    "lands": 5,
    "meet": 1,
    "moved": 2,
@@ -3890,8 +3891,9 @@
   "core/sql/84-apply.sql": {
    "hold": 7,
    "install": 1,
-   "package": 10,
-   "rule": 1
+   "never": 1,
+   "package": 13,
+   "rule": 2
   },
   "core/sql/85-write-enforce-brake.sql": {
    "address": 1,
@@ -6640,34 +6642,20 @@
    "rule": 1
   },
   "shared/deploy/migrations/116.sql": {
-   "account": 5,
-   "address": 1,
-   "ask": 1,
-   "broker": 4,
-   "changes": 4,
-   "connect": 10,
-   "email": 2,
-   "ends": 3,
-   "gate": 13,
-   "hold": 26,
-   "install": 1,
-   "join": 1,
-   "lands": 2,
-   "mail": 2,
-   "makes": 1,
-   "min": 1,
-   "never": 14,
-   "note": 3,
-   "package": 6,
-   "part": 1,
+   "hold": 7,
+   "never": 1,
    "release": 1,
    "released": 1,
-   "row": 15,
-   "rule": 54,
-   "seen": 6,
-   "takes": 2,
-   "triggers": 1,
-   "who": 4
+   "row": 2,
+   "rule": 1,
+   "takes": 1
+  },
+  "shared/deploy/migrations/117.sql": {
+   "install": 1,
+   "never": 2,
+   "package": 9,
+   "row": 1,
+   "who": 1
   },
   "shared/deploy/migrations/12.sql": {
    "ask": 1,
