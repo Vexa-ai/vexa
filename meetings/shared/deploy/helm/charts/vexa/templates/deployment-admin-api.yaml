@@ -136,21 +136,11 @@ spec:
             - name: AWS_CONFIG_FILE
               value: /etc/vexa/s3/config
             {{- end }}
-            {{- if .Values.crm.orgId }}
-            # the default org's CRM organisation (MIGRATION-0008): crm.orgId, as the CRM runs
-            - name: CRM_ORG_ID
-              value: {{ .Values.crm.orgId | quote }}
-            {{- end }}
-            {{- if .Values.crm.enabled }}
-            # account delete erases a person's own CRM (an individual's org of one) through the CRM's door
-            - name: CRM_API_URL
-              value: "http://{{ include "vexa.componentName" (list . "crm-api") }}:8300"
-            {{- end }}
-            {{- if .Values.flows.enabled }}
+            {{- if include "vexa.flowsApiUrl" . }}
             # The publish edge to flows (config.v1 publish-edge): onboarding.completed, best-effort,
             # authenticated with the flows operator key, as under compose.
             - name: VEXA_FLOWS_API_URL
-              value: "http://{{ include "vexa.componentName" (list . "flows-api") }}:18200"
+              value: {{ include "vexa.flowsApiUrl" . | quote }}
             - name: VEXA_FLOWS_API_KEY
               valueFrom:
                 secretKeyRef:

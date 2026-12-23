@@ -17,11 +17,11 @@ spec:
   selector:
     {{- include "vexa.selectorLabels" . | nindent 4 }}
     app.kubernetes.io/component: gateway
-{{- if .Values.flows.enabled }}
+{{- if include "vexa.flowsApiUrl" . }}
 ---
 {{- /* THE SERVICE DOOR, on its own ClusterIP Service so no gateway.service.type (LoadBalancer,
-NodePort) and no ingress ever publishes it. Reached by the flows tier
-only (networkpolicy-namespace.yaml, gateway-door-ingress). */}}
+NodePort) and no ingress ever publishes it. Reached by the external
+flows engine only (networkPolicy.flows.peers; networkpolicy-namespace.yaml, gateway-door-ingress). */}}
 apiVersion: v1
 kind: Service
 metadata:

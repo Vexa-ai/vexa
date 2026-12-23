@@ -20,6 +20,9 @@ fail=0
 # a here-string through `grep -A1`) is still writing; the writer dies of SIGPIPE (141) and the row
 # fails, or under `!` passes, on a loaded host. `has` is `grep -q` that reads all of its input.
 has() { grep "$@" >/dev/null; }
+# An external flows engine, named the way an operator names one.
+FLOWS_URL="http://flows-api.flows.svc:8200"
+FL=(--set flows.apiUrl="$FLOWS_URL" --set flows.existingSecret=flows-key --set "networkPolicy.flows.peers[0].podSelector.matchLabels.app=flows")
 need() {  # need <count> <grep-pattern> <label>
   local want="$1" pat="$2" label="$3" got
   got="$(printf '%s\n' "$RENDER" | grep -cE "$pat" || true)"
@@ -312,360 +315,19 @@ else
   echo "  FAIL: migrations Job ignored global.imageTag — schema/code skew risk (#900): $MIG_IMG"; fail=1
 fi
 
-# F-D4 — the flows tier's Postgres host/port must resolve through the chart's shared
-# vexa.dbHostEffective/vexa.dbPortEffective resolvers, same as admin-api/meeting-api/
-# job-migrations — NOT a hardcoded in-cluster component name. Before the original fix this
-# rendered "...@vexa-vexa-postgres:5432/..." even with postgres.enabled=false and database.host
-# set, so the flows tier could never deploy against an external managed Postgres. F-D5 (below)
-# moved the DSN itself from a literal Secret string to a startup-composed one (DB_HOST/DB_PORT
-# discrete env vars, same shape admin-api uses) — these assertions now read those, not a literal
-# DSN string, but the underlying claim is the same one F-D4 made.
-FLOWS_EXT="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
-  --set flows.enabled=true --set flows.mail.enabled=true --set postgres.enabled=false \
-  --set database.host=db.example.internal --set database.port=5432 \
-  --set postgres.credentialsSecretName=external-pg-creds \
-  --set dashboard.enabled=false \
-  --show-only templates/flows.yaml)"
-if grep -A1 'name: DB_HOST' <<< "$FLOWS_EXT" | has 'value: "db.example.internal"' \
-  && grep -A1 'name: DB_PORT' <<< "$FLOWS_EXT" | has 'value: "5432"'; then
-  echo "  OK: flows tier DB_HOST/DB_PORT honor database.host/port under postgres.enabled=false (#F-D4)"
-else
-  echo "  FAIL: flows tier DB_HOST/DB_PORT did not resolve to the external database.host/port (#F-D4)"; fail=1
-fi
-if grep -q -- '-postgres' <<< "$FLOWS_EXT"; then
-  echo "  FAIL: flows tier still references an in-cluster '...-postgres' component name under postgres.enabled=false (#F-D4)"; fail=1
-else
-  echo "  OK: flows tier renders no in-cluster postgres component name under postgres.enabled=false (#F-D4)"
-fi
-FLOWS_DEFAULT="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
-  --set flows.enabled=true --set flows.mail.enabled=true --show-only templates/flows.yaml)"
-if grep -A1 'name: DB_HOST' <<< "$FLOWS_DEFAULT" | has 'value: "vexa-vexa-postgres"' \
-  && grep -A1 'name: DB_PORT' <<< "$FLOWS_DEFAULT" | has 'value: "5432"'; then
-  echo "  OK: flows tier DB_HOST/DB_PORT unchanged under the default in-cluster postgres.enabled=true"
-else
-  echo "  FAIL: flows tier DB_HOST/DB_PORT changed meaning under default postgres.enabled=true"; fail=1
-fi
-
-# F-D5 — the flows tier installs on a production chart as the other services do (platform-adoption
-# scoping follow-up). Six items, checked against the SAME external/no-dashboard render
-# ($FLOWS_EXT above) unless noted:
-#
-# (1) DB credentials via the postgres-credentials Secret (secretKeyRef, same three keys admin-api
-#     reads: POSTGRES_USER/POSTGRES_PASSWORD/POSTGRES_DB) — never a chart value inlined into the
-#     rendered Secret. Before this, .Values.database.user/.Values.database.password (a decorative
-#     placeholder under postgres.enabled=false — the real credentials live only in the operator's
-#     pre-existing Secret) were baked into a literal DSN string.
-if grep -q 'postgres:postgres' <<< "$FLOWS_EXT"; then
-  echo "  FAIL: flows tier still inlines a literal database.user/password into the render (#F-D5.1)"; fail=1
-else
-  echo "  OK: flows tier renders no inline database.user/password literal (#F-D5.1)"
-fi
-if grep -B2 'key: POSTGRES_USER' <<< "$FLOWS_EXT" | has 'name: "external-pg-creds"' \
-  && grep -B2 'key: POSTGRES_PASSWORD' <<< "$FLOWS_EXT" | has 'name: "external-pg-creds"'; then
-  echo "  OK: flows tier sources DB_USER/DB_PASSWORD via secretKeyRef against postgres.credentialsSecretName (#F-D5.1)"
-else
-  echo "  FAIL: flows tier does not source DB_USER/DB_PASSWORD via the resolved credentials Secret (#F-D5.1)"; fail=1
-fi
-
-# (2) sslmode threads from database.sslMode into every composed DSN. Flows only — admin-api and
-#     meeting-api's own database modules have no DB_SSL_MODE/sslmode reader in current source (only
-#     job-migrations sets that env var, and nothing appears to consume it there either), so adding
-#     it to their Deployments would not be the one-line, provably-safe change threading it into
-#     flows's own DSN query string is.
-if grep -A1 'name: DB_SSL_MODE' <<< "$FLOWS_EXT" | has 'value: "disable"' \
-  && grep -q 'sslmode=\${DB_SSL_MODE}' <<< "$FLOWS_EXT"; then
-  echo "  OK: flows tier threads database.sslMode into its composed DSNs (#F-D5.2)"
-else
-  echo "  FAIL: flows tier does not thread database.sslMode into its composed DSNs (#F-D5.2)"; fail=1
-fi
-
-# (3) the ensure-db bootstrap connection targets the APPLICATION database (database.name, via
-#     DB_NAME/POSTGRES_DB secretKeyRef) rather than Postgres's own "postgres" maintenance
-#     database — many managed Postgres offerings do not expose that database to the app's own
-#     role, but the application database is guaranteed to exist and be reachable (every other
-#     service already depends on it). Checked against the default render, where flows.databaseName
-#     ("flows") differs from database.name ("vexa") so the initContainer actually renders.
-if grep -B2 'key: POSTGRES_DB' <<< "$FLOWS_DEFAULT" | has 'name: "postgres-credentials"'; then
-  echo "  OK: ensure-db bootstrap connection targets the application database via POSTGRES_DB secretKeyRef (#F-D5.3)"
-else
-  echo "  FAIL: ensure-db bootstrap connection does not target the application database (#F-D5.3)"; fail=1
-fi
-
-
-# (5) VEXA_UI_URL omitted (a capability: unset = no link) when dashboard.enabled=false — before this
-#     it always resolved to dashboard.publicUrl or the in-cluster Service address regardless, a dead
-#     link in every mail a no-dashboard deployment sends.
-if grep -q 'VEXA_UI_URL' <<< "$FLOWS_EXT"; then
-  echo "  FAIL: flows tier still renders VEXA_UI_URL under dashboard.enabled=false (#F-D5.5)"; fail=1
-else
-  echo "  OK: flows tier omits VEXA_UI_URL under dashboard.enabled=false (#F-D5.5)"
-fi
-if grep -q 'VEXA_UI_URL' <<< "$FLOWS_DEFAULT"; then
-  echo "  OK: flows tier still renders VEXA_UI_URL under the default dashboard.enabled=true (#F-D5.5)"
-else
-  echo "  FAIL: flows tier lost VEXA_UI_URL under the default dashboard.enabled=true (#F-D5.5)"; fail=1
-fi
-
-# (6) P24 / D3: the ensure-db initContainer creates no database (no role needs CREATEDB). It stops
-#     the Pod with the step to take: a named database that does not exist is the DBA's to create,
-#     and flows data left in the database "flows" (the old default) is kept by naming it.
-if ! grep -q 'CREATE DATABASE' <<< "$FLOWS_DEFAULT" \
-  && grep -q 'Vexa does not create databases: ask your DBA to create it' <<< "$FLOWS_DEFAULT" \
-  && grep -q 'Set flows.databaseName: flows to keep using it' <<< "$FLOWS_DEFAULT"; then
-  echo "  OK: ensure-db creates no database and stops with the step to take (D3)"
-else
-  echo "  FAIL: ensure-db creates a database or lacks the stop messages (D3)"; fail=1
-fi
-
-# flows.databaseName — empty by default: the flows tables live in the main database, the shape
-# Compose and Lite run, covered by any backup of that database. ensure-db still renders by default,
-# to find flows data an earlier release left in the database "flows"; set equal to database.name it
-# is skipped (the operator has said where flows lives); set to another name it checks that name.
-FLOWS_SHARED_DB="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
-  --set flows.enabled=true --set flows.mail.enabled=true --set flows.databaseName=vexa --show-only templates/flows.yaml)"
-FLOWS_OWN_DB="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
-  --set flows.enabled=true --set flows.mail.enabled=true --set flows.databaseName=flows --show-only templates/flows.yaml)"
-if [ "$(grep -A1 'name: FLOWS_DB_NAME' <<< "$FLOWS_DEFAULT" | grep -c 'value: "vexa"')" -eq 6 ] \
-  && [ "$(grep -A1 'name: FLOWS_DB_SHARED' <<< "$FLOWS_DEFAULT" | grep -c 'value: "1"')" -eq 3 ]; then
-  echo "  OK: D3: by default every flows container (3 Deployments + their ensure-db) uses the main database"
-else
-  echo "  FAIL: D3: the default flows database is not the main database"; fail=1
-fi
-if [ "$(grep -A1 'name: FLOWS_DB_NAME' <<< "$FLOWS_OWN_DB" | grep -c 'value: "flows"')" -eq 6 ] \
-  && [ "$(grep -A1 'name: FLOWS_DB_SHARED' <<< "$FLOWS_OWN_DB" | grep -c 'value: "0"')" -eq 3 ]; then
-  echo "  OK: D3: flows.databaseName=flows keeps an existing install on its flows database"
-else
-  echo "  FAIL: D3: flows.databaseName=flows does not render the flows database"; fail=1
-fi
-if grep -A1 'name: FLOWS_DB_NAME' <<< "$FLOWS_SHARED_DB" | has 'value: "vexa"'; then
-  echo "  OK: flows.databaseName=vexa renders FLOWS_DB_NAME=vexa on every composed DSN"
-else
-  echo "  FAIL: flows.databaseName=vexa did not render FLOWS_DB_NAME=vexa"; fail=1
-fi
-if grep -q 'ensure-db' <<< "$FLOWS_SHARED_DB"; then
-  echo "  FAIL: ensure-db initContainer still renders when flows.databaseName equals database.name (should be a no-op)"; fail=1
-else
-  echo "  OK: ensure-db initContainer is skipped when flows.databaseName equals database.name"
-fi
-if grep -q 'ensure-db' <<< "$FLOWS_DEFAULT"; then
-  echo "  OK: ensure-db initContainer renders under the default (it looks for an earlier release's flows database)"
-else
-  echo "  FAIL: ensure-db initContainer missing under the default flows.databaseName"; fail=1
-fi
-D3_ALL="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true --set flows.mail.enabled=true --set crm.enabled=true --set crm.orgId=org1)"
-if grep -q 'kind: Deployment' <<< "$D3_ALL" && ! grep -q 'CREATE DATABASE' <<< "$D3_ALL"; then
-  echo "  OK: D3: no render issues CREATE DATABASE"
-else
-  echo "  FAIL: D3: a render issues CREATE DATABASE"; fail=1
-fi
-
-# ── the adoption panel ────────────────────────────────────────────────────
-# OFF BY DEFAULT and ON WHEN ASKED FOR — the red→green control direction every opt-in block in
-# this chart is held to. The panel is three ConfigMaps and no workload: this chart publishes a
-# dashboard and a datasource file, it never deploys Grafana into a customer's cluster.
-if grep -q "adoption" <<< "$RENDER"; then
-  echo "  FAIL: adoptionPanel renders under the DEFAULT values (must be opt-in)"; fail=1
-else
-  echo "  OK: adoptionPanel absent from the default render"
-fi
-
-PANEL="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
-  --set adoptionPanel.enabled=true --set adoptionPanel.readerSecret=vexa-reporting \
-  --show-only templates/adoption-panel.yaml)"
-for want in "vexa-vexa-adoption-dashboard" "vexa-vexa-adoption-datasource" \
-            "vexa-vexa-adoption-panel-env" "grafana_dashboard" "grafana_datasource" \
-            "vexa-adoption-panel" "vexa-app-db" "vexa-flows-db" "reporting-role.sql" \
-            "GRANT SELECT (created_at, event_type, subject_refs) ON public.reaction"; do
-  if grep -q "$want" <<< "$PANEL"; then
-    echo "  OK: adoptionPanel renders $want"
-  else
-    echo "  FAIL: adoptionPanel enabled but $want is missing"; fail=1
-  fi
-done
-
-# The panel creates NO workload. A dashboard that quietly added a Deployment to a bank's cluster
-# would be a different change than the one that was reviewed.
-if grep -qE "^kind: (Deployment|StatefulSet|Job|Service)$" <<< "$PANEL"; then
-  echo "  FAIL: adoptionPanel renders a workload — it must be ConfigMaps only"; fail=1
-else
-  echo "  OK: adoptionPanel is ConfigMaps only (no Deployment/StatefulSet/Job/Service)"
-fi
-
-# NO CREDENTIAL IS EVER RENDERED BY THIS CHART. The datasource carries ${ENV} placeholders that
-# Grafana expands itself; the password stays in the Secret it already lives in. A rendered
-# password would be a plaintext credential inside a ConfigMap — the whole reason for the
-# placeholder shape, and the same discipline flows.yaml states for its own DSN.
-if grep -qE "password:[[:space:]]*[^\$[:space:]]" <<< "$PANEL"; then
-  echo "  FAIL: adoptionPanel rendered a literal password into a ConfigMap"; fail=1
-else
-  echo "  OK: adoptionPanel renders no literal credential (password stays an \${ENV} placeholder)"
-fi
-
-# GRAFANA NEVER LOGS IN AS THE OWNER ROLE. A Grafana Editor runs any SQL the datasource's role may,
-# so the panel needs the SELECT-only reader's Secret named, and refuses the owner credentials.
-if helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
-     --set adoptionPanel.enabled=true --show-only templates/adoption-panel.yaml >/dev/null 2>&1; then
-  echo "  FAIL: adoptionPanel renders with no reader Secret named"; fail=1
-else
-  echo "  OK: adoptionPanel refuses to render without adoptionPanel.readerSecret"
-fi
-OWNER_SECRET="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
-  | grep -B1 "key: POSTGRES_PASSWORD" | grep "name:" | sed -n 1p | sed -E 's/.*name: *"?([^" ]+)"?.*/\1/')"
-if helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set adoptionPanel.enabled=true \
-     --set "adoptionPanel.readerSecret=$OWNER_SECRET" --show-only templates/adoption-panel.yaml >/dev/null 2>&1; then
-  echo "  FAIL: adoptionPanel renders wired to the owner credentials ($OWNER_SECRET)"; fail=1
-else
-  echo "  OK: adoptionPanel refuses the owner credentials as its reader ($OWNER_SECRET)"
-fi
-
-# The datasource follows PgBouncer when PgBouncer is on, like every other consumer in this
-# chart. A reporting datasource opening its own direct connections past the pooler is how a
-# dashboard becomes an incident.
-POOLED="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
-  --set adoptionPanel.enabled=true --set adoptionPanel.readerSecret=vexa-reporting \
-  --set pgbouncer.enabled=true --show-only templates/adoption-panel.yaml)"
-if grep -A1 "VEXA_DB_HOST" <<< "$POOLED" | has "pgbouncer"; then
-  echo "  OK: adoptionPanel datasource host follows pgbouncer when it is enabled"
-else
-  echo "  FAIL: adoptionPanel datasource bypasses pgbouncer"; fail=1
-fi
-
-# ── the flows tier is PUBLISHABLE: {repository, tag}, not a flat string ────────────────────────
-# Until 2026-09-03 flows.image was ONE string ("vexaai/vexa-flows:dev"). Two consequences, both
-# only visible from outside the repo:
-#   (a) it was the single component that ignored global.imageTag, so a release-pinned render still
-#       pulled a mutable :dev tag for the Minutes product;
-#   (b) the channel publisher pins components by merging {<component>: {image: {tag: <ref>}}} over
-#       values.yaml. Merging a map over a string REPLACES it — repository vanishes and the pin
-#       cannot be expressed at all, which is why the enterprise station gate refused every chart
-#       carrying flows as unpinned (S8) no matter what the publisher did.
-# These four assertions are the shape check. Against the flat-string chart the first three fail.
-FLOWS_PINNED="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
-  --set flows.enabled=true --set flows.mail.enabled=true --set global.imageTag=vPINNED --show-only templates/flows.yaml)"
-flows_pinned_count="$(grep -cE '^\s+image: "vexaai/vexa-flows:vPINNED"$' <<< "$FLOWS_PINNED" || true)"
-if [ "$flows_pinned_count" -eq 6 ]; then
-  echo "  OK: all 6 flows containers follow global.imageTag ($flows_pinned_count)"
-else
-  echo "  FAIL: flows containers following global.imageTag — want 6 got $flows_pinned_count"; fail=1
-fi
-# The publisher's exact pin shape: `flows.image.tag` set to "<version>@sha256:<digest>". This is
-# the addressability proof — a flat string has no .tag to set.
-PIN_REF='v0.12.27@sha256:1111111111111111111111111111111111111111111111111111111111111111'
-FLOWS_DIGEST="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
-  --set flows.enabled=true --set flows.mail.enabled=true --set "flows.image.tag=$PIN_REF" --show-only templates/flows.yaml)"
-digest_count="$(grep -cE "^\s+image: \"vexaai/vexa-flows:${PIN_REF//./\\.}\"$" <<< "$FLOWS_DIGEST" || true)"
-if [ "$digest_count" -eq 6 ]; then
-  echo "  OK: publisher pin shape flows.image.tag=<version>@sha256 reaches all 6 containers ($digest_count)"
-else
-  echo "  FAIL: flows.image.tag digest pin reached $digest_count of 6 containers"; fail=1
-fi
-# The default (unpinned) render must name a repository and a tag, never a mutable :dev.
-if grep -qE '^\s+image: "vexaai/vexa-flows:dev"$' <<< "$FLOWS_DEFAULT"; then
-  echo "  FAIL: flows default image is still the mutable :dev tag"; fail=1
-else
-  echo "  OK: flows default image is not :dev"
-fi
 # With no tag set anywhere, every image defaults to the chart's own release, v<appVersion> — an
 # immutable tag. A moving pointer (v012, latest) must never be the default an install pulls.
 RELEASE_TAG="v$(awk -F'"' '/^appVersion:/ {print $2}' "$CHART/Chart.yaml")"
-if grep -qE "^\s+image: \"vexaai/vexa-flows:${RELEASE_TAG//./\\.}\"$" <<< "$FLOWS_DEFAULT"; then
-  echo "  OK: flows default image is repository:tag at the chart's release ($RELEASE_TAG)"
-else
-  echo "  FAIL: flows default image is not vexaai/vexa-flows:$RELEASE_TAG"; fail=1
-fi
-DEFAULT_RENDER="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true 2>&1)"
+DEFAULT_RENDER="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" 2>&1)"
 if grep -nE 'vexaai/vexa-[a-z-]+:(v012|latest)"?$' <<< "$DEFAULT_RENDER"; then
   echo "  FAIL: an image defaults to a moving tag (above)"; fail=1
 else
   echo "  OK: no image defaults to a moving tag (v012, latest)"
 fi
-if [ "$(grep -cE "vexaai/vexa-[a-z-]+:${RELEASE_TAG//./\\.}\"?$" <<< "$DEFAULT_RENDER")" -ge 12 ]; then
+if [ "$(grep -cE "vexaai/vexa-[a-z-]+:${RELEASE_TAG//./\\.}\"?$" <<< "$DEFAULT_RENDER")" -ge 9 ]; then
   echo "  OK: the unpinned render pulls the chart's release tag"
 else
   echo "  FAIL: the unpinned render does not pull $RELEASE_TAG"; fail=1
-fi
-
-# ── S6: the ensure-db initContainer is a container and must declare its resources ──────────────
-# It declared NONE — 12 findings (4 per flows Deployment: cpu/memory × requests/limits) on the
-# enterprise station gate, and the #1005 failure shape in a namespace with a small LimitRange
-# default. Assert every one of the three ensure-db blocks carries all four numbers.
-init_res=0
-for i in 1 2 3; do
-  blk="$(awk -v n="$i" '/- name: ensure-db/{c++} c==n{print} c==n && /^      containers:/{exit}' <<< "$FLOWS_DEFAULT")"
-  if grep -q 'requests: {cpu: 50m, memory: 96Mi}' <<< "$blk" \
-    && grep -q 'limits: {cpu: 250m, memory: 256Mi}' <<< "$blk"; then
-    init_res=$((init_res+1))
-  fi
-done
-if [ "$init_res" -eq 3 ]; then
-  echo "  OK: all 3 ensure-db initContainers declare cpu+memory requests AND limits (S6)"
-else
-  echo "  FAIL: only $init_res of 3 ensure-db initContainers declare resources (S6, 12 findings)"; fail=1
-fi
-
-# ── 0.12.27 car 2 — A12 (the
-#    flows tier's own container is configured like the two beside it). These assert VALUES, not
-#    just key NAMES: every defect below rendered a key with the right name and the wrong content,
-#    and the name-only greps above all passed while the tier could not boot.
-
-
-# A12.2 — the flows-api container carries the doors and credentials the worker/mailbox carry.
-# VEXA_FLOWS_ADMIN_API_URL is required-explicit in flows' config.v1, so its absence was a boot
-# refusal, not a degrade. Asserted on the flows-api container specifically (the render is split at
-# the flows-api Deployment so a value on the worker cannot satisfy a claim about the api).
-# The flows-api DEPLOYMENT document alone. helm orders a render by install kind, not by source
-# order, so "everything after the first line naming flows-api" is the Service, not the Deployment —
-# and a claim about the api container would then be satisfied by the worker's env twenty lines
-# down. Select the document by its own kind + component label instead.
-FLOWS_API_ONLY="$(awk 'BEGIN{RS="\n---\n"} /kind: Deployment/ && /component: flows-api/' <<< "$FLOWS_DEFAULT")"
-for kv in \
-  'VEXA_FLOWS_ADMIN_API_URL|value: "http://vexa-vexa-gateway-door:8002/identity"' \
-  'VEXA_FLOWS_GATEWAY_URL|value: "http://vexa-vexa-gateway-door:8002/meetings"' \
-  'VEXA_FLOWS_API_HOST|value: "0.0.0.0"' ; do
-  k="${kv%%|*}"; v="${kv##*|}"
-  if grep -A1 "name: $k" <<< "$FLOWS_API_ONLY" | has -F "$v"; then
-    echo "  OK: flows-api carries $k = ${v#value: } (#A12)"
-  else
-    echo "  FAIL: flows-api is missing $k = ${v#value: } (#A12)"; fail=1
-  fi
-done
-# Flows holds one credential, the flows service key, and no secret that can act as any person.
-if grep -A4 'name: VEXA_FLOWS_SERVICE_KEY$' <<< "$FLOWS_API_ONLY" | has 'key: VEXA_FLOWS_SERVICE_KEY'; then
-  echo "  OK: flows-api sources VEXA_FLOWS_SERVICE_KEY from the shared Secret (#A12)"
-else
-  echo "  FAIL: flows-api does not source VEXA_FLOWS_SERVICE_KEY (#A12)"; fail=1
-fi
-if grep -qE 'ADMIN_API_TOKEN|INTERNAL_API_SECRET|VEXA_FLOWS_ADMIN_KEY' <<< "$FLOWS_API_ONLY"; then
-  echo "  FAIL: flows-api references ADMIN_API_TOKEN, INTERNAL_API_SECRET or VEXA_FLOWS_ADMIN_KEY"; fail=1
-else
-  echo "  OK: flows-api references neither ADMIN_API_TOKEN nor INTERNAL_API_SECRET"
-fi
-
-# A12.3 — probes on flows-api (it has a /health; the worker and mailbox have no server at all and
-# carry a rendered comment saying so).
-if grep -q 'livenessProbe' <<< "$FLOWS_API_ONLY" && grep -q 'readinessProbe' <<< "$FLOWS_API_ONLY"; then
-  echo "  OK: flows-api carries liveness + readiness probes on /health (#A12)"
-else
-  echo "  FAIL: flows-api carries no probes (#A12)"; fail=1
-fi
-
-# A12.4 — the flows image follows global.imageTag like every other service instead of a mutable
-# `:dev`, and an explicit flows.image still wins (that is how a publisher digest-pins a release).
-FLOWS_PINNED="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
-  --set flows.enabled=true --set flows.mail.enabled=true --set global.imageTag=vPIN --show-only templates/flows.yaml)"
-if grep -q 'image: "vexaai/vexa-flows:vPIN"' <<< "$FLOWS_PINNED" \
-  && ! grep -q 'v012-flows:dev' <<< "$FLOWS_PINNED"; then
-  echo "  OK: flows image honors global.imageTag (no mutable :dev left) (#A12)"
-else
-  echo "  FAIL: flows image ignored global.imageTag (#A12)"; fail=1
-fi
-FLOWS_OVERRIDE="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
-  --set flows.enabled=true --set flows.mail.enabled=true --set global.imageTag=vPIN \
-  --set flows.image=reg.example/flows@sha256:abc --show-only templates/flows.yaml)"
-if grep -q 'image: "reg.example/flows@sha256:abc"' <<< "$FLOWS_OVERRIDE"; then
-  echo "  OK: an explicit flows.image still wins over global.imageTag (#A12)"
-else
-  echo "  FAIL: an explicit flows.image no longer wins over global.imageTag (#A12)"; fail=1
 fi
 
 # ── storage.s3 — recordings in the operator's own S3; the built-in MinIO is gone ─────────────────
@@ -751,7 +413,7 @@ if helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set minio.
 else echo "  FAIL: minio.enabled=false beside storage.s3 does not render"; fail=1; fi
 
 # Render the Install command's actual --set flags, substituting only its generated secrets and
-# bucket placeholder. Parse the flags as data: never execute commands copied from the docs.
+# bucket placeholder, and answering for the cluster `helm install` would ask. Parse the flags as data: never execute commands copied from the docs.
 INSTALL_SECRET=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 INSTALL_ARGS=()
 while read -r flag value; do
@@ -766,7 +428,7 @@ done < <(awk -v secret="$INSTALL_SECRET" '
     print
   }
 ' "$HELM_DIR/../../../../shared/docs/docs/deployment-kubernetes.mdx")
-if INSTALL="$(helm template vexa "$CHART" -n vexa "${INSTALL_ARGS[@]}" 2>&1)" && [ -n "$INSTALL" ]; then
+if INSTALL="$(helm template vexa "$CHART" -n vexa "${INSTALL_ARGS[@]}" --set agentWorkspaces.claim=none 2>&1)" && [ -n "$INSTALL" ]; then
   echo "  OK: documented Install command flags render successfully"
   exact 0 'CHANGE_ME' "documented Install has no published admin token" "$INSTALL"
   exact 3 "^  (ADMIN_API_TOKEN|INTERNAL_API_SECRET|NEXTAUTH_SECRET): \"$INSTALL_SECRET\"$" \
@@ -1105,14 +767,14 @@ else echo "  OK: no postgres-password hook without a published live Secret"; fi
 # go when it fails as well as when it succeeds, and no value it handles is on its command line.
 HOOK_CHART="$(mktemp -d)"; cp -R "$CHART" "$HOOK_CHART/vexa"
 printf '{{ include "vexa.postgresPasswordHook" . }}\n' > "$HOOK_CHART/vexa/templates/zz-render-postgres-password-hook.yaml"
-HOOK="$(helm template vexa "$HOOK_CHART/vexa" -n vexa -f "$CHART/values-test.yaml" --is-upgrade --set flows.enabled=true 2>&1)" || { echo "  FAIL: the postgres-password hook does not render: $HOOK"; fail=1; }
+HOOK="$(helm template vexa "$HOOK_CHART/vexa" -n vexa -f "$CHART/values-test.yaml" --is-upgrade 2>&1)" || { echo "  FAIL: the postgres-password hook does not render: $HOOK"; fail=1; }
 rm -rf "$HOOK_CHART"
 hook_job="$(awk 'BEGIN{RS="\n---\n"} /kind: Job/ && /name: vexa-vexa-postgres-password\n/' <<< "$HOOK")"
 hook_role="$(awk 'BEGIN{RS="\n---\n"} /kind: Role\n/ && /name: vexa-vexa-postgres-password\n/' <<< "$HOOK")"
 if grep -q 'command: \["python", "-m", "runtime_kernel.pg_password_rotate"\]' <<< "$hook_job" \
    && grep -q 'image: "vexaai/vexa-runtime:' <<< "$hook_job" && ! grep -q 'kubectl ' <<< "$hook_job" \
    && grep -q 'serviceAccountName: vexa-vexa-postgres-password' <<< "$hook_job" \
-   && grep -A1 'name: CONSUMERS' <<< "$hook_job" | grep -q 'vexa-vexa-flows-worker'; then
+   && grep -A1 'name: CONSUMERS' <<< "$hook_job" | grep -q 'vexa-vexa-meeting-api'; then
   echo "  OK: the rotation hook runs the runtime image's python against the API server, under its own ServiceAccount"
 else echo "  FAIL: the rotation hook's Job"; fail=1; fi
 if grep -q 'resources: \["pods/exec"\]' <<< "$hook_role" && grep -q 'resources: \["secrets"\]' <<< "$hook_role" \
@@ -1123,21 +785,6 @@ if [ "$(grep -c 'hook-delete-policy": before-hook-creation,hook-succeeded,hook-f
    && ! grep -qE 'args:|POSTGRES_PASSWORD' <<< "$hook_job"; then
   echo "  OK: the rotation hook's rights are removed on failure too; no value is on its command line"
 else echo "  FAIL: the rotation hook keeps its rights after a failure or puts a value on a command line"; fail=1; fi
-
-# N-10: a policy that names the flows tier names this release's flows Pods (name + instance labels,
-# which the flows Pods now carry), never any Pod in the namespace with a flows component label.
-NP_FLOWS="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true --set flows.mail.enabled=true \
-  | awk 'BEGIN{RS="\n---\n"} /kind: NetworkPolicy/')"
-loose="$(awk '{ buf[NR%9]=$0 }
-  /values: \[flows-worker|values: \["flows-worker"|component: flows-api$/ {
-    ok=0; for (i=1;i<9;i++) if (buf[(NR-i)%9] ~ /app.kubernetes.io\/instance: vexa/) ok=1
-    if (!ok) n++ }
-  END { print n+0 }' <<< "$NP_FLOWS")"
-pod_labels="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true --set flows.mail.enabled=true --show-only templates/flows.yaml \
-  | grep -c 'app.kubernetes.io/instance: vexa' || true)"
-if [ "$loose" -eq 0 ] && [ "$(grep -c 'flows' <<< "$NP_FLOWS")" -gt 0 ] && [ "$pod_labels" -ge 4 ]; then
-  echo "  OK: every policy peer for the flows tier carries the release's labels, and so do its Pods and Service"
-else echo "  FAIL: $loose flows policy peer(s) match on the component label alone (flows Pod/Service labels: $pod_labels)"; fail=1; fi
 
 # Redis holds the delegation live and revocation records (R6-12): it never evicts. The render passes
 # noeviction and a maxmemory below the container's memory limit, and refuses any eviction policy.
@@ -1207,132 +854,29 @@ idmiss="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set
 if grep -q 'identity.publicKey is required with identity.existingSecret' <<< "$idmiss"; then echo "  OK: identity.existingSecret without its public key is refused"
 else echo "  FAIL: identity.existingSecret rendered without a public key"; fail=1; fi
 
-# flows' operator key (VEXA_FLOWS_API_KEY) from a Secret you manage, so a template-only render can
-# turn flows on without the key in values: flows.existingSecret, or secrets.existingSecretName when
-# flows.apiKey is empty. Then the chart's flows Secret omits the key and all six consumers (three
-# flows containers, the MCP edge, and the publish edges of meeting-api and admin-api) read
-# it from that Secret by name. With flows.apiKey set, nothing
-# changes; both apiKey and existingSecret is refused.
+# ── AN EXTERNAL FLOWS ENGINE (flows.apiUrl) ───────────────────────────────────────────────────────
+# The chart runs no flows engine; it can name one. The three consumers of its operator key (the MCP
+# edge and the publish edges of meeting-api and admin-api) read VEXA_FLOWS_API_KEY from
+# flows.existingSecret, else the chart's flows Secret (flows.apiKey), else secrets.existingSecretName.
 flows_key_refs() {  # flows_key_refs <render> → "<secret> <count>" lines for VEXA_FLOWS_API_KEY refs
   grep -A4 -E '^[[:space:]]+- name: VEXA_FLOWS_API_KEY$' <<< "$1" | grep 'key: VEXA_FLOWS_API_KEY' -B1 \
     | sed -nE 's/^[[:space:]]+name: "?([^"]*)"?$/\1/p' | sort | uniq -c | awk '{print $2" "$1}'
 }
-for src in "secrets.existingSecretName=shared-secrets shared-secrets" "flows.existingSecret=flows-key flows-key"; do
+for src in "secrets.existingSecretName=shared-secrets shared-secrets" "flows.existingSecret=flows-key flows-key" "flows.apiKey=inline-test-key vexa-vexa-flows"; do
   set -- $src
-  fk="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true --set flows.mail.enabled=true --set "$1")"
-  if grep -qE '^  VEXA_FLOWS_API_KEY:' <<< "$fk"; then echo "  FAIL: $1 still renders the key into the flows Secret"; fail=1
-  elif [ "$(flows_key_refs "$fk")" = "$2 6" ]; then echo "  OK: $1 — flows' three containers, the MCP edge, meeting-api and admin-api read VEXA_FLOWS_API_KEY from $2"
-  else echo "  FAIL: $1 — VEXA_FLOWS_API_KEY refs: $(flows_key_refs "$fk" | tr '\n' ';')"; fail=1; fi
+  fk="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.apiUrl="$FLOWS_URL" --set "$1")"
+  n_key="$(grep -cE '^  VEXA_FLOWS_API_KEY: "inline-test-key"$' <<< "$fk" || true)"
+  if [ "$(flows_key_refs "$fk")" = "$2 3" ] && [ "$n_key" -eq "$([ "$2" = vexa-vexa-flows ] && echo 1 || echo 0)" ]; then
+    echo "  OK: $1 — the MCP edge, meeting-api and admin-api read VEXA_FLOWS_API_KEY from $2"
+  else echo "  FAIL: $1 — VEXA_FLOWS_API_KEY refs: $(flows_key_refs "$fk" | tr '\n' ';') rendered: $n_key"; fail=1; fi
 done
-fk="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true --set flows.mail.enabled=true \
-  --set secrets.existingSecretName=shared-secrets --set flows.apiKey=inline-test-key)"
-if grep -qE '^  VEXA_FLOWS_API_KEY: "inline-test-key"$' <<< "$fk" && [ "$(flows_key_refs "$fk")" = "vexa-vexa-flows 3" ]; then
-  echo "  OK: flows.apiKey in values keeps the key in the chart's flows Secret, as before"
-else echo "  FAIL: flows.apiKey with secrets.existingSecretName"; fail=1; fi
-fboth="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true --set flows.mail.enabled=true \
+fboth="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.apiUrl="$FLOWS_URL" \
   --set flows.existingSecret=flows-key --set flows.apiKey=inline-test-key 2>&1 || true)"
 if grep -q 'flows.apiKey and flows.existingSecret are both set' <<< "$fboth"; then echo "  OK: flows.apiKey with flows.existingSecret is refused"
 else echo "  FAIL: flows.apiKey with flows.existingSecret rendered"; fail=1; fi
-
-
-# The flows tier is matched by release, not by component alone: its Pods carry the chart's
-# selector labels, and every NetworkPolicy podSelector, the flows-api Service selector and the flows
-# Pod templates that name a flows component also name this release, so another release's flows Pods
-# in the namespace are not peers. (The Deployments' own selectors stay as they are: immutable.)
-flows_np="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true --set flows.mail.enabled=true)"
-# Prints each such block that names a flows component without this release's instance label.
-loose="$(awk '
-  function ind(s) { match(s, /^ */); return RLENGTH }
-  function check(i,   d, j, blk, f, k) {
-    d = ind(line[i]); blk = line[i]; f = (line[i] ~ /flows-(worker|api|mailbox)/); k = 0
-    for (j = i + 1; j <= n && ind(line[j]) > d; j++) {
-      blk = blk "\n" line[j]
-      if (line[j] ~ /flows-(worker|api|mailbox)/) f = 1
-      if (line[j] ~ /app.kubernetes.io\/instance: vexa/) k = 1
-    }
-    if (f && !k) print kind ": " blk "\n=="
-  }
-  function flush(   i) {
-    for (i = 1; i <= n; i++) {
-      if (kind == "NetworkPolicy" && line[i] ~ /^ *(- )?podSelector:/) check(i)
-      if (kind == "Service" && line[i] ~ /^  selector:/) check(i)
-      if (kind == "Deployment" && line[i] ~ /^      labels:/) check(i)
-    }
-    n = 0; kind = ""
-  }
-  /^---/ { flush(); next }
-  /^kind: / { kind = $2 }
-  { line[++n] = $0 }
-  END { flush() }' <<< "$flows_np")"
-if [ -z "$loose" ] && grep -q 'app.kubernetes.io/component: flows-api' <<< "$flows_np"; then
-  echo "  OK: every policy, Service and Pod template naming a flows component also names this release"
-else echo "  FAIL: flows matched by component alone:"; echo "$loose" | sed -n 1,40p; fail=1; fi
-
-# ── the bot mailbox against an on-premises Exchange (flows.mail) ───────────────────────────────
-# Before: IMAP was imap.gmail.com in code, the chart had no IMAP or relay values for flows, the
-# mailbox password could only sit in values, and the mailbox rendered (and restart-looped) with no
-# address at all. Each assertion below fails on that chart.
-MAIL_VALUES="$(mktemp)"
-cat > "$MAIL_VALUES" <<'YAML'
-flows:
-  enabled: true
-  mail:
-    address: bot@corp.example
-    existingSecret: mail-creds
-    imap: {host: mail.corp.example, tls: starttls, user: 'CORP\vexa-bot', folder: Invites}
-    authservId: mail.corp.example
-    smtp: {host: smtp.corp.example, port: "587", tls: starttls, user: 'CORP\vexa-bot'}
-    ca: {configMapName: corp-ca, key: ca-bundle.pem}
-YAML
-MAIL_R="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" -f "$MAIL_VALUES" --show-only templates/flows.yaml)"
-MB="$(awk '/^---/{p=0} /name: vexa-vexa-flows-mailbox$/{p=1} p' <<< "$MAIL_R")"
-mail_ok=1
-for kv in 'VEXA_MAIL_IMAP_HOST|value: "mail.corp.example"' 'VEXA_MAIL_IMAP_TLS|value: "starttls"' \
-          'VEXA_MAIL_IMAP_USER|value: "CORP\\vexa-bot"' 'VEXA_MAIL_IMAP_FOLDER|value: "Invites"' \
-          'VEXA_FLOWS_MAIL_AUTHSERV_ID|value: "mail.corp.example"' \
-          'VEXA_MAIL_SMTP_HOST|value: "smtp.corp.example"' 'VEXA_MAIL_SMTP_TLS|value: "starttls"' \
-          'VEXA_MAIL_IMAP_CA_FILE|value: "/etc/vexa/mail-ca/ca.pem"' \
-          'VEXA_MAIL_SMTP_CA_FILE|value: "/etc/vexa/mail-ca/ca.pem"'; do
-  k="${kv%%|*}"; v="${kv#*|}"
-  grep -A1 "name: $k\$" <<< "$MB" | has -F "$v" || { echo "  FAIL: flows-mailbox $k is not $v"; mail_ok=0; }
-done
-if grep -A4 'name: VEXA_MAIL_APP_PASSWORD$' <<< "$MB" | tr -d '\n' | has -E 'name: "mail-creds"[[:space:]]+key: VEXA_MAIL_APP_PASSWORD'; then :
-else echo "  FAIL: flows-mailbox does not read VEXA_MAIL_APP_PASSWORD from flows.mail.existingSecret"; mail_ok=0; fi
-if awk '/^---/{p=0} /kind: Secret/{p=1} p' <<< "$MAIL_R" | has 'VEXA_MAIL_APP_PASSWORD'; then
-  echo "  FAIL: the chart's flows Secret still renders VEXA_MAIL_APP_PASSWORD under flows.mail.existingSecret"; mail_ok=0; fi
-grep -qE 'name: "corp-ca"' <<< "$MB" && grep -qE 'key: "ca-bundle.pem"' <<< "$MB" \
-  || { echo "  FAIL: the CA bundle ConfigMap is not mounted into flows-mailbox"; mail_ok=0; }
-grep -q 'flows_integrations.mailbox_status' <<< "$MB" \
-  || { echo "  FAIL: flows-mailbox carries no readiness probe over its own poll report"; mail_ok=0; }
-grep -qE 'mountPath: /tmp$' <<< "$MB" || { echo "  FAIL: flows-mailbox has no writable /tmp for its report"; mail_ok=0; }
-[ "$mail_ok" -eq 1 ] && echo "  OK: flows.mail renders IMAP/SMTP endpoints, TLS modes, the CA bundle, the existing-Secret password and the mailbox probe"
-[ "$mail_ok" -eq 1 ] || fail=1
-rm -f "$MAIL_VALUES"
-# The relay is the deployment's: with no flows.mail.smtp.host, flows sends through dashboard.mail.
-RELAY="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true \
-  --set flows.mail.address=bot@corp.example --set dashboard.mail.smtpHost=relay.corp.example \
-  --set dashboard.mail.smtpPort=587 --show-only templates/flows.yaml)"
-if grep -A1 'name: VEXA_MAIL_SMTP_HOST$' <<< "$RELAY" | has -F 'value: "relay.corp.example"'; then
-  echo "  OK: flows inherits the deployment relay from dashboard.mail when flows.mail.smtp.host is empty"
-else echo "  FAIL: flows does not inherit dashboard.mail's relay"; fail=1; fi
-# Off unless it can run; an explicit false wins over an address; both passwords refused.
-if helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true \
-     --show-only templates/flows.yaml | has 'name: vexa-vexa-flows-mailbox$'; then
-  echo "  FAIL: flows-mailbox renders with no address (it restart-loops on its first login)"; fail=1
-else echo "  OK: flows-mailbox does not render without an address or flows.mail.enabled"; fi
-if helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true \
-     --set flows.mail.address=bot@corp.example --set flows.mail.enabled=false \
-     --show-only templates/flows.yaml | has 'name: vexa-vexa-flows-mailbox$'; then
-  echo "  FAIL: flows.mail.enabled=false did not turn the mailbox off"; fail=1
-else echo "  OK: flows.mail.enabled=false turns the mailbox off even with an address"; fi
-if helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true \
-     --set flows.mail.appPassword=x --set flows.mail.existingSecret=mail-creds >/dev/null 2>&1; then
-  echo "  FAIL: flows.mail.appPassword with flows.mail.existingSecret was not refused"; fail=1
-else echo "  OK: flows.mail.appPassword with flows.mail.existingSecret is refused"; fi
-if helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true \
-     --set flows.mail.ca.configMapName=a --set flows.mail.ca.secretName=b >/dev/null 2>&1; then
-  echo "  FAIL: flows.mail.ca with both a ConfigMap and a Secret was not refused"; fail=1
-else echo "  OK: flows.mail.ca with both a ConfigMap and a Secret is refused"; fi
+fnone="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.apiUrl="$FLOWS_URL" 2>&1 || true)"
+if grep -q "flows.apiUrl needs the engine's operator key" <<< "$fnone"; then echo "  OK: flows.apiUrl with no key is refused"
+else echo "  FAIL: flows.apiUrl rendered with no key"; fail=1; fi
 
 # ── diagnostics.captureSignal — no captured-signal tape by default on Kubernetes ─────────────────
 # Both services that decide whether a bot tapes (admin-api's last tier, meeting-api's no-answer
@@ -1397,111 +941,22 @@ tb "mcp.enabled=false: no MCP" '[ -z "$(doc Deployment vexa-vexa-mcp "$nomcp")" 
 [ "$tb_ok" -eq 1 ] && echo "  OK: the MCP server is wired end to end on Helm"
 
 
-# ADR-0047: the optional CRM. Off by default — no crm-api, and no service names its door. On: crm-api
-# logs in as its own role (never the admin credential), the crm-schema Job makes the role, and the
-# gateway and the MCP name its door.
-crm_off="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml")"
-if ! grep -q 'crm-api' <<< "$crm_off" && ! grep -q 'name: CRM_API_URL' <<< "$crm_off"; then
-  echo "  OK: the CRM is off by default and nothing names its door"
-else echo "  FAIL: a default render carries the CRM"; fail=1; fi
-CRM=(--set crm.enabled=true --set crm.orgId=acme --set crm.existingSecret=crm-db)
-crm_on="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}" --show-only templates/crm.yaml)"
-if grep -q 'crm.migrate", "init"' <<< "$crm_on" && grep -q 'crm.migrate", "check"' <<< "$crm_on" \
-   && grep -q 'postgresql+pg8000://vexa_crm:' <<< "$crm_on" && grep -q 'name: "crm-db"' <<< "$crm_on" \
-   && [ "$(grep -c 'key: POSTGRES_PASSWORD' <<< "$crm_on")" -eq 1 ]; then
-  echo "  OK: crm-api reaches Postgres as its own role; only the crm-schema Job holds the admin credential"
-else echo "  FAIL: the CRM's database wiring is not its own role"; fail=1; fi
-gw_on="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}" --show-only templates/deployment-gateway.yaml)"
-mcp_on="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}" --show-only templates/deployment-mcp.yaml)"
-if grep -q 'name: CRM_API_URL' <<< "$gw_on" && grep -q 'name: CRM_API_URL' <<< "$mcp_on"; then
-  echo "  OK: with the CRM on, the gateway fronts it and the MCP assembles its tools"
-else echo "  FAIL: the gateway or the MCP does not name the CRM's door"; fail=1; fi
-if ! helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set crm.enabled=true >/dev/null 2>&1; then
-  echo "  OK: rendering refuses a CRM with no organisation"
-else echo "  FAIL: the CRM renders without crm.orgId"; fail=1; fi
-crm_np="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}" --set networkPolicy.enabled=true --show-only templates/networkpolicy-namespace.yaml)"
-if grep -q 'values: \[admin-api, meeting-api, pgbouncer, migrations, crm-api\]' <<< "$crm_np" \
-   && grep -q 'name: vexa-vexa-crm-api-ingress' <<< "$crm_np"; then
-  echo "  OK: with the CRM on, crm-api reaches Postgres and the chart's pods reach crm-api"
-else echo "  FAIL: the network policy does not admit the CRM"; fail=1; fi
-# The CRM's outbox (car 19): with flows on it is a Deployment of its own that logs in as the CRM's
-# role and holds flows' door, the CRM's publish key and the CRM's own fact seal key (never flows'
-# operator key); crm-api holds none of them, and flows-api reads the publish key from the same Secret
-# key and the seal's public half from a ConfigMap. With flows off there is no outbox.
-crm_fl="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}" --set flows.enabled=true)"
-outbox="$(doc Deployment vexa-vexa-crm-outbox "$crm_fl")"
-crmapi="$(doc Deployment vexa-vexa-crm-api "$crm_fl")"
-flowsapi="$(doc Deployment vexa-vexa-flows-api "$crm_fl")"
-tb "crm outbox runs crm.outbox --watch as the CRM's role" 'grep -q "crm.outbox\", \"--watch\"" <<< "$outbox" && grep -q "postgresql+pg8000://vexa_crm:" <<< "$outbox" && ! grep -q "key: POSTGRES_PASSWORD" <<< "$outbox"'
-tb "crm outbox: FLOWS_API_URL names the flows-api Service" 'grep -A1 "name: FLOWS_API_URL$" <<< "$outbox" | has "http://vexa-vexa-flows-api:18200"'
-tb "crm outbox: FLOWS_PUBLISH_KEY is the CRM's publish key from the shared Secret, never flows' operator key" 'grep -A4 "name: FLOWS_PUBLISH_KEY$" <<< "$outbox" | has "name: \"vexa-vexa-secrets\"" && grep -A4 "name: FLOWS_PUBLISH_KEY$" <<< "$outbox" | has "key: VEXA_FLOWS_CRM_PUBLISH_KEY" && ! grep -q "VEXA_FLOWS_API_KEY" <<< "$outbox"'
-tb "flows-api reads the same publish key (optional ref)" 'grep -A5 "name: VEXA_FLOWS_CRM_PUBLISH_KEY$" <<< "$flowsapi" | has "key: VEXA_FLOWS_CRM_PUBLISH_KEY" && grep -A5 "name: VEXA_FLOWS_CRM_PUBLISH_KEY$" <<< "$flowsapi" | has "optional: true"'
-tb "the chart's Secret generates VEXA_FLOWS_CRM_PUBLISH_KEY" 'grep -qE "^  VEXA_FLOWS_CRM_PUBLISH_KEY: \"[A-Za-z0-9]{64}\"$" <<< "$crm_fl"'
-short_pub="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set secrets.crmPublishKey=short 2>&1 || true)"
-tb "secrets.crmPublishKey shorter than 32 bytes is refused" 'grep -q "secrets.crmPublishKey must be 32+ bytes" <<< "$short_pub"'
-# event.v2 fact seal (car 44): the CRM signs with its OWN Ed25519 key, a Secret only crm-outbox mounts;
-# flows-api holds the public half alone, in a ConfigMap. No shared seal secret exists in any render.
-fseal="$(doc Secret vexa-vexa-fact-seal-crm-key "$crm_fl")"
-fverify="$(doc ConfigMap vexa-vexa-fact-verify-keys "$crm_fl")"
-crm_pem() { awk '/^  crm.pem: \|/{f=1;next} f&&/^    /{sub(/^    /,"");print;next} f{exit}' <<< "$1"; }  # crm_pem <configmap doc>
-fact_pair_ok() {  # fact_pair_ok <secret doc> <configmap doc>: the ConfigMap's crm.pem IS the key's public half
-  local priv pub derived tmp
-  tmp="$(mktemp -d)"
-  priv="$(awk '/^  signing-key.pem: /{print $2}' <<< "$1")"
-  pub="$(crm_pem "$2")"
-  [ -n "$priv" ] && [ -n "$pub" ] || { rm -rf "$tmp"; return 1; }
-  printf '%s' "$priv" | base64 -d > "$tmp/k" 2>/dev/null || printf '%s' "$priv" | base64 -D > "$tmp/k"
-  openssl pkey -in "$tmp/k" -noout -text 2>/dev/null | has 'ED25519 Private-Key' || { rm -rf "$tmp"; return 1; }
-  derived="$(openssl pkey -in "$tmp/k" -pubout 2>/dev/null)"
-  rm -rf "$tmp"
-  [ "$derived" = "$pub" ]
-}
-if command -v openssl >/dev/null 2>&1; then
-  tb "fact seal: an Ed25519 signing-key.pem whose public half is the verify ConfigMap's crm.pem" 'fact_pair_ok "$fseal" "$fverify"'
-else
-  echo "  SKIP: openssl not installed — fact seal key pair not cross-checked"
-fi
-tb "crm outbox reads VEXA_FACT_SEAL_KEY_FILE from the fact-seal Secret, and is the only workload that mounts it" 'grep -A1 "name: VEXA_FACT_SEAL_KEY_FILE$" <<< "$outbox" | has "value: /run/vexa-fact-seal/key.pem" && grep -q "secretName: vexa-vexa-fact-seal-crm-key" <<< "$outbox" && [ "$(grep -c "secretName: vexa-vexa-fact-seal-crm-key" <<< "$crm_fl")" -eq 1 ]'
-tb "flows-api verifies from the public keys (optional ConfigMap) and mounts no fact-seal Secret" 'grep -A1 "name: VEXA_FACT_VERIFY_KEYS_DIR$" <<< "$flowsapi" | has "value: /run/vexa-fact-verify" && grep -A2 "name: vexa-vexa-fact-verify-keys$" <<< "$flowsapi" | has "optional: true" && ! grep -q "fact-seal-crm-key" <<< "$flowsapi"'
-tb "crm outbox holds no internal secret and crm-api no flows key or seal" '! grep -q "INTERNAL_API_SECRET" <<< "$outbox" && ! grep -qE "name: (FLOWS_PUBLISH_KEY|VEXA_FACT_SEAL_KEY_FILE)$" <<< "$crmapi" && ! grep -q "fact-seal-crm-key" <<< "$crmapi"'
-crm_pre="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}" --set flows.enabled=true --set secrets.existingSecretName=shared-secrets)"
-tb "no render carries a shared VEXA_FACT_SEAL_SECRET (chart Secret or secrets.existingSecretName)" '! grep -q "VEXA_FACT_SEAL_SECRET" <<< "$crm_fl" && ! grep -q "VEXA_FACT_SEAL_SECRET" <<< "$crm_pre" && ! grep -q "VEXA_FACT_SEAL_SECRET" <<< "$RENDER"'
-if command -v openssl >/dev/null 2>&1; then
-  NOT_ED="$(openssl genpkey -algorithm rsa -pkeyopt rsa_keygen_bits:2048 2>/dev/null)"
-  rsa_seal="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}" --set flows.enabled=true --set-string factSeal.crm.signingKey="$NOT_ED" 2>&1 || true)"
-  tb "factSeal.crm.signingKey that is not Ed25519 (RSA) refuses the render, naming the fix" 'grep -q "factSeal.crm.signingKey must be an Ed25519 private key" <<< "$rsa_seal" && grep -q "openssl genpkey -algorithm ed25519" <<< "$rsa_seal"'
-  OWN_PUB="$(openssl genpkey -algorithm ed25519 2>/dev/null | openssl pkey -pubout 2>/dev/null)"
-  no_pub="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}" --set flows.enabled=true --set factSeal.crm.existingSecret=my-seal 2>&1 || true)"
-  ext_seal="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}" --set flows.enabled=true --set factSeal.crm.existingSecret=my-seal --set-string factSeal.crm.publicKey="$OWN_PUB")"
-  tb "factSeal.crm.existingSecret: refused without publicKey; with it no generated Secret, the ConfigMap carries the given key, crm-outbox mounts the named Secret" 'grep -q "factSeal.crm.publicKey is required with factSeal.crm.existingSecret" <<< "$no_pub" && [ -z "$(doc Secret vexa-vexa-fact-seal-crm-key "$ext_seal")" ] && [ "$(crm_pem "$(doc ConfigMap vexa-vexa-fact-verify-keys "$ext_seal")")" = "$OWN_PUB" ] && grep -q "secretName: my-seal" <<< "$(doc Deployment vexa-vexa-crm-outbox "$ext_seal")"'
-  unset NOT_ED OWN_PUB
-fi
-crm_only="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}")"
-tb "with crm off (or flows off) neither fact-seal object renders" '! grep -qE "vexa-vexa-fact-(seal-crm-key|verify-keys)" <<< "$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true --show-only templates/fact-seal-keys.yaml 2>&1 || true)" && ! grep -qE "^  name: vexa-vexa-fact-(seal-crm-key|verify-keys)$" <<< "$crm_only"'
-tb "with flows off there is no crm outbox" '! grep -q "vexa-vexa-crm-outbox" <<< "$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}")"'
-crm_np_fl="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}" --set flows.enabled=true --set networkPolicy.enabled=true --show-only templates/networkpolicy-namespace.yaml)"
-tb "with the CRM and flows on, the crm outbox reaches Postgres" 'grep -q "values: \[admin-api, meeting-api, pgbouncer, migrations, crm-api, crm-outbox\]" <<< "$crm_np_fl"'
-
-# ── THE CRM'S SCHEMA JOB RUNS ON A FIRST INSTALL (10-K / PROD-READINESS S2) ─────────────────────────
-# A `pre-upgrade`-only hook is never created by `helm install`, so
-# crm-api waited in its crm-schema-ready initContainer forever. A release resource named by its spec.
-crm_job() { helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}" "$@" --show-only templates/crm.yaml; }
-c1="$(crm_job)"; c1b="$(crm_job)"; c2="$(crm_job --set crm.image.tag=other-tag)"
-cjob() { awk '/^kind: Job$/{k=1} k&&/^  name:/{print $2; exit}' <<< "$1"; }
-cn1="$(cjob "$c1")"; cn1b="$(cjob "$c1b")"; cn2="$(cjob "$c2")"
-tb "the crm-schema Job is a release resource (no hook on it), so helm install creates it" '[[ "$cn1" == vexa-vexa-crm-schema-* ]] && ! grep -q "helm.sh/hook" <<< "$(doc Job "$cn1" "$c1")"'
-tb "its name is stable when nothing changed, and changes with the image" '[ "$cn1" = "$cn1b" ] && [ "$cn1" != "$cn2" ]'
-
 # ── EVERY RELEASE IMAGE FALLS BACK TO v<appVersion> (10-J / PROD-READINESS S3) ──────────────────────
-# Every crm container reads
-# `global.imageTag | default <component>.image.tag` with both empty, so
-# a default upgrade rendered `repo:` — InvalidImageName.
-REL_TAG="v$(awk -F'"' '/^appVersion:/ {print $2}' "$CHART/Chart.yaml")"
-img_all="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}" \
-  --set flows.enabled=true 2>&1)"
+# An image whose tag is empty in every value would render `repo:`, which no kubelet can pull.
+img_all="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${FL[@]}" 2>&1)"
 tb "no rendered image ends in a bare ':' (an empty tag)" '! grep -nE "image: \"?[^\" ]+:\"?$" <<< "$img_all"'
-tb "the crm containers pull the chart's release tag" \
-  '[ "$(grep -cE "image: \"vexaai/vexa-crm:${REL_TAG//./\\.}\"$" <<< "$img_all")" -ge 3 ]'
+
+# ── WHAT AN UPGRADE WOULD DELETE IS REFUSED, NOT DROPPED ────────────────────────────────────────────
+refuse "flows.enabled from an earlier values file" "this chart runs no flows engine" -f "$CHART/values-test.yaml" --set flows.enabled=true
+refuse "crm.enabled from an earlier values file" "this chart has no CRM" -f "$CHART/values-test.yaml" --set crm.enabled=true
+refuse "adoptionPanel.enabled from an earlier values file" "this chart has no adoption panel" -f "$CHART/values-test.yaml" --set adoptionPanel.enabled=true
+# The workspaces claim of an earlier release. No cluster here, so `lookup` answers nothing: the render
+# stops, naming the claim and the one command, until the values say none or kept. With a cluster the
+# claim is rendered again with the keep annotation (exercised on a live cluster, not here).
+refuse "a render that cannot look for the workspaces claim" "kubectl -n vexa annotate pvc vexa-vexa-agent-workspaces helm.sh/resource-policy=keep" -f "$CHART/values-test.yaml" --set agentWorkspaces.claim=
+refuse "an agentWorkspaces.claim that is neither none nor kept" "it takes none, kept or nothing" -f "$CHART/values-test.yaml" --set agentWorkspaces.claim=yes
+tb "agentWorkspaces.claim=kept renders, and leaves the claim to its annotation" \
+  '! grep -q agent-workspaces <<< "$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set agentWorkspaces.claim=kept)"'
 
 # ── THE REMOVED compat.* VALUES ─────────────────────────────────────────────────────────────────────
 compat_def="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml")"
@@ -1515,24 +970,25 @@ tb "the sign-in browser's extra hosts are empty by default and reach meeting-api
   '[ "$(envval VEXA_BOT_SIGNIN_EXTRA_HOSTS "$sx_def")" = "\"\"" ] && [ "$(envval VEXA_BOT_SIGNIN_EXTRA_HOSTS "$sx_set")" = "\"adfs.bank.example,login.bank.okta.com\"" ]'
 refuse "a wildcard sign-in host" "wildcards are not accepted" -f "$CHART/values-test.yaml" --set credentialBroker.botSigninExtraHosts='adfs.bank.example\,*.okta.bank.example'
 
-# A3: meeting-api and admin-api tell flows their facts on Helm as they do under compose — the in-chart
-# flows-api and its operator key, only when flows is on. Without flows they hold no flows edge at all.
-fl_on="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true)"
-fl_url="\"http://vexa-vexa-flows-api:18200\""
+# meeting-api and admin-api tell an external flows engine their facts, only when flows.apiUrl names it.
+fl_on="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${FL[@]}")"
 for svc in meeting-api admin-api; do
   d_on="$(doc Deployment "vexa-vexa-$svc" "$fl_on")"; d_off="$(doc Deployment "vexa-vexa-$svc" "$compat_def")"
-  tb "flows on: $svc publishes to the in-chart flows-api" '[ "$(envval VEXA_FLOWS_API_URL "$d_on")" = "$fl_url" ]'
-  tb "flows on: $svc presents the flows operator key from the flows Secret" \
-    'grep -A4 "name: VEXA_FLOWS_API_KEY$" <<< "$d_on" | has "name: vexa-vexa-flows" && grep -A4 "name: VEXA_FLOWS_API_KEY$" <<< "$d_on" | has "key: VEXA_FLOWS_API_KEY"'
-  tb "flows off (negative control): $svc has no flows edge" '! grep -qE "name: VEXA_FLOWS_API_(URL|KEY)$" <<< "$d_off"'
+  tb "flows.apiUrl set: $svc publishes to it" '[ "$(envval VEXA_FLOWS_API_URL "$d_on")" = "\"$FLOWS_URL\"" ]'
+  tb "flows.apiUrl set: $svc presents the operator key from the named Secret" \
+    'grep -A4 "name: VEXA_FLOWS_API_KEY$" <<< "$d_on" | has "name: flows-key" && grep -A4 "name: VEXA_FLOWS_API_KEY$" <<< "$d_on" | has "key: VEXA_FLOWS_API_KEY"'
+  tb "flows.apiUrl unset (negative control): $svc has no flows edge" '! grep -qE "name: VEXA_FLOWS_API_(URL|KEY)$" <<< "$d_off"'
+done
+for svc in mcp gateway; do
+  tb "flows.apiUrl set: $svc reads it; unset, it holds no FLOWS_API_URL" \
+    '[ "$(envval FLOWS_API_URL "$(doc Deployment "vexa-vexa-$svc" "$fl_on")")" = "\"$FLOWS_URL\"" ] && ! grep -q "name: FLOWS_API_URL$" <<< "$(doc Deployment "vexa-vexa-$svc" "$compat_def")"'
 done
 
 # ── Production-shape options (prod-shape-0133): a hosted install runs this chart unpatched ──
 echo "=== production-shape options ==="
-PS="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true \
+PS="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
   --set 'global.tolerations[0].key=vexa.ai/pool' --set 'global.tolerations[0].operator=Exists' \
   --set 'global.nodeSelector.vexa\.ai/pool=main' --set 'global.imagePullSecrets[0].name=pull' \
-  --set 'flows.extraEnv[0].name=PS_FLOWS_EXTRA' --set 'flows.extraEnv[0].value=1' \
   --set 'gateway.deploymentAnnotations.argocd\.argoproj\.io/sync-wave=5' \
   --set runtime.backend=k8s --set runtime.botSandbox.installer.namespace=vexa-node-bootstrap)"
 PSJ="$(python3 -c '
@@ -1547,10 +1003,8 @@ for d in docs:
    "env":[e["name"] for c in sp.get("containers",[]) for e in c.get("env",[])]}
 print(json.dumps(out))' <<< "$PS")"
 q() { python3 -c "import json,sys; o=json.loads(sys.argv[1]); print($2)" "$PSJ"; }
-for c in flows-worker flows-api; do
+for c in admin-api meeting-api; do
   tb "$c takes global tolerations, nodeSelector and pull secrets" "[ \"\$(q x \"o['vexa-vexa-$c']['tol'] and o['vexa-vexa-$c']['ns_sel'] and o['vexa-vexa-$c']['pull']==['pull']\")\" = True ]"
-  tb "$c rolls surge-first (maxUnavailable 0)" "[ \"\$(q x \"o['vexa-vexa-$c']['strategy']['rollingUpdate']['maxUnavailable']\")\" = 0 ]"
-  tb "$c carries flows.extraEnv" "[ \"\$(q x \"'PS_FLOWS_EXTRA' in o['vexa-vexa-$c']['env']\")\" = True ]"
 done
 tb "gateway Deployment carries gateway.deploymentAnnotations" "[ \"\$(q x \"o['vexa-vexa-gateway']['ann'].get('argocd.argoproj.io/sync-wave')\")\" = 5 ]"
 tb "the seccomp installer renders into installer.namespace" "[ \"\$(q x \"o['vexa-vexa-bot-seccomp']['ns']\")\" = vexa-node-bootstrap ]"
@@ -1560,14 +1014,6 @@ tb "no annotations block on the gateway Deployment by default" '! awk "/^metadat
 BS="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set meetingApi.botS3ExistingSecret=bot-s3 --show-only templates/deployment-meeting-api.yaml)"
 tb "meetingApi.botS3ExistingSecret reads the bots' S3 pair from a Secret" 'grep -A3 "name: BOT_S3_ACCESS_KEY" <<< "$BS" | has "name: \"bot-s3\""'
 
-# the relay password by reference, and the recipient allowlist, reach every flows pod
-REF="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true \
-  --set flows.mail.address=bot@example.org --set flows.mail.smtp.passwordRef=broker:mail/smtp \
-  --set flows.mail.recipientAllow=casey@example.org --show-only templates/flows.yaml)"
-tb "flows.mail.smtp.passwordRef renders the ref, the broker URL and the sensors key on every flows pod" \
-  '[ "$(grep -c "name: VEXA_MAIL_SMTP_PASSWORD_REF" <<< "$REF")" = "$(grep -c "name: VEXA_MAIL_SMTP_HOST" <<< "$REF")" ] && grep -q "path: sensors/key" <<< "$REF" && grep -A1 "name: VEXA_FLOWS_SENSORS_BROKER_URL" <<< "$REF" | has credential-broker'
-tb "flows.mail.recipientAllow reaches the flows pods" 'grep -A1 "name: VEXA_MAIL_RECIPIENT_ALLOW" <<< "$REF" | has "casey@example.org"'
-tb "a malformed flows.mail.smtp.passwordRef is refused" '! helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true --set flows.mail.smtp.passwordRef=smtp >/dev/null 2>&1'
 # OpenShift / multi-node profile (values-openshift.yaml). Measured on a three-node cluster with
 # restricted Pod Security: the hostPath seccomp installer is refused there. The profile carries the
 # values that install.
@@ -1597,7 +1043,7 @@ tb "postgres.probes is operator-tunable" '[ "$(startup_budget "$(helm template v
 # Corporate TLS inspection (global.extraCA). Unset renders nothing new; set, every Vexa Deployment and
 # Job writes image bundle + operator PEM into an emptyDir before the app starts and points every
 # runtime's trust env at it, and the runtime hands the same to the Pods it spawns.
-XCA_FULL=(--set flows.enabled=true,crm.enabled=true,crm.orgId=x,dashboard.enabled=true,flows.mail.enabled=true,flows.mail.address=a@b.c,flows.databaseName=flows,migrations.enabled=true)
+XCA_FULL=(--set dashboard.enabled=true,migrations.enabled=true)
 xca_check() { python3 -c '
 import sys, json, yaml
 mode = sys.argv[1]; docs = [d for d in yaml.safe_load_all(sys.stdin) if d]
@@ -1668,186 +1114,55 @@ SCR_ON="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --sho
 tb "calls.transcribeSharedScreen by default: the shared screen is transcribed" 'grep -A1 "name: CALL_TRANSCRIBE_SHARED_SCREEN$" <<< "$SCR_ON" | has -F "value: \"true\""'
 SCR_OFF="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/deployment-meeting-api.yaml --set meetingApi.calls.transcribeSharedScreen=false)"
 tb "calls.transcribeSharedScreen=false (a boolean) renders \"false\"" 'grep -A1 "name: CALL_TRANSCRIBE_SHARED_SCREEN$" <<< "$SCR_OFF" | has -F "value: \"false\""'
-# The flows tier's one credential is VEXA_FLOWS_SERVICE_KEY, and it opens only the gateway's service
-# door: a ClusterIP Service on 8002 that exists only with flows on, never a port on the public gateway
-# Service, reachable only from flows-*. Flows holds no admin token and no
-# internal secret.
-DOOR_ON="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true,flows.mail.enabled=true,flows.mail.address=a@b.c,crm.enabled=true,crm.orgId=x)"
-DOOR_OFF="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=false)"
+# An external flows engine's one credential is VEXA_FLOWS_SERVICE_KEY, and it opens only the gateway's
+# service door: a ClusterIP Service on 8002 that exists only with flows.apiUrl set, never a port on the
+# public gateway Service, reachable only from networkPolicy.flows.peers.
+DOOR_ON="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${FL[@]}")"
+DOOR_OFF="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml")"
 door_check() { python3 -c '
 import sys, yaml
 mode = sys.argv[1]; docs = [d for d in yaml.safe_load_all(sys.stdin) if d]
 by = {(d["kind"], d["metadata"]["name"]): d for d in docs}
+PEER = {"podSelector": {"matchLabels": {"app": "flows"}}}
 door = by.get(("Service", "vexa-vexa-gateway-door"))
 np = by.get(("NetworkPolicy", "vexa-vexa-gateway-door-ingress"))
 gw = by[("Deployment", "vexa-vexa-gateway")]["spec"]["template"]["spec"]["containers"][0]
 gw_env = {e["name"]: e for e in gw.get("env", [])}
 gw_ports = {p["containerPort"] for p in gw.get("ports", [])}
-def comps(n):
-    out = set()
-    for ing in n["spec"].get("ingress", []):
-        for fr in ing.get("from", []):
-            ps = fr.get("podSelector", {})
-            out |= set(ps.get("matchLabels", {}).get("app.kubernetes.io/component", "").split()) - {""}
-            for e in ps.get("matchExpressions", []):
-                out |= set(e.get("values", []))
-    return out
+def froms(name): return [f for r in by[("NetworkPolicy", name)]["spec"]["ingress"] for f in r.get("from", [])]
+def tos(name): return [t for r in by[("NetworkPolicy", name)]["spec"]["egress"] for t in r.get("to", [])]
 if mode == "off":
-    assert door is None and np is None, "door rendered with flows off"
-    assert "VEXA_FLOWS_SERVICE_KEY" not in gw_env and 8002 not in gw_ports, "gateway serves a door with flows off"
-    print("ok"); sys.exit()
-check = sys.argv[2]
-if check == "service":
+    assert door is None and np is None, "door rendered without flows.apiUrl"
+    assert "VEXA_FLOWS_SERVICE_KEY" not in gw_env and 8002 not in gw_ports, "gateway serves a door without flows.apiUrl"
+    assert PEER not in froms("vexa-vexa-credential-broker") and PEER not in tos("vexa-vexa-control-plane-egress")
+elif mode == "service":
     assert door["spec"]["type"] == "ClusterIP", door["spec"].get("type")
     assert [p["port"] for p in door["spec"]["ports"]] == [8002], door["spec"]["ports"]
     assert door["spec"]["selector"]["app.kubernetes.io/component"] == "gateway", door["spec"]["selector"]
     pub = by[("Service", "vexa-vexa-gateway")]
     assert 8002 not in [p["port"] for p in pub["spec"]["ports"]], pub["spec"]["ports"]
     assert 8002 in gw_ports and gw_env["VEXA_FLOWS_SERVICE_KEY"]["valueFrom"]["secretKeyRef"]["key"] == "VEXA_FLOWS_SERVICE_KEY"
-elif check == "netpol":
-    assert comps(np) == {"flows-api", "flows-worker", "flows-mailbox"}, comps(np)
+elif mode == "peers":
+    assert froms("vexa-vexa-gateway-door-ingress") == [PEER], froms("vexa-vexa-gateway-door-ingress")
     assert [p["port"] for i in np["spec"]["ingress"] for p in i.get("ports", [])] == [8002], np["spec"]["ingress"]
-elif check == "flows":
-    seen = 0
-    for name in ("flows-api", "flows-worker", "flows-mailbox"):
-        c = [c for c in by[("Deployment", "vexa-vexa-" + name)]["spec"]["template"]["spec"]["containers"] if c["name"] == name][0]
-        env = {e["name"]: e for e in c.get("env", [])}
-        assert env["VEXA_FLOWS_SERVICE_KEY"]["valueFrom"]["secretKeyRef"]["key"] == "VEXA_FLOWS_SERVICE_KEY", name
-        text = yaml.safe_dump(c)
-        for bad in ("ADMIN_API_TOKEN", "INTERNAL_API_SECRET", "VEXA_FLOWS_ADMIN_KEY", "VEXA_INTERNAL_SECRET"):
-            assert bad not in text, (name, bad)
-        for k, v in (("VEXA_FLOWS_ADMIN_API_URL", "/identity"),
-                     ("VEXA_FLOWS_GATEWAY_URL", "/meetings"), ("VEXA_FLOWS_CRM_API_URL", "/crm")):
-            assert env[k]["value"] == "http://vexa-vexa-gateway-door:8002" + v, (name, k, env[k])
-        seen += 1
-    assert seen == 3
+    assert PEER in froms("vexa-vexa-credential-broker"), froms("vexa-vexa-credential-broker")
+    assert PEER in tos("vexa-vexa-control-plane-egress"), tos("vexa-vexa-control-plane-egress")
+elif mode == "admin":
+    comps = [v for f in froms("vexa-vexa-admin-api-ingress") for v in f["podSelector"]["matchExpressions"][0]["values"]]
+    assert sorted(comps) == ["dashboard", "gateway", "mcp", "meeting-api"], comps
 print("ok")
 ' "$@"; }
-tb "flows door: gateway-door is a ClusterIP Service on 8002 only, the public gateway Service has no 8002, the gateway serves it with the flows key" 'door_check on service <<< "$DOOR_ON" >/dev/null'
-tb "flows door: gateway-door-ingress admits exactly flows-api, flows-worker, flows-mailbox on 8002" 'door_check on netpol <<< "$DOOR_ON" >/dev/null'
-tb "flows door: every flows container sources VEXA_FLOWS_SERVICE_KEY, reaches identity/meetings/crm through the door, and holds no ADMIN_API_TOKEN or INTERNAL_API_SECRET" 'door_check on flows <<< "$DOOR_ON" >/dev/null'
-tb "flows off (negative control): no door Service, no door NetworkPolicy, and the gateway holds no flows key and no 8002 port" 'door_check off <<< "$DOOR_OFF" >/dev/null'
+tb "flows door: gateway-door is a ClusterIP Service on 8002 only, the public gateway Service has no 8002, the gateway serves it with the flows key" 'door_check service <<< "$DOOR_ON" >/dev/null'
+tb "flows door: networkPolicy.flows.peers, and nobody else, is admitted on 8002; the broker admits it and the chart's Pods may connect to it" 'door_check peers <<< "$DOOR_ON" >/dev/null'
+tb "flows door (negative control): without flows.apiUrl no door Service, no door NetworkPolicy, no peer, and the gateway holds no flows key and no 8002 port" \
+  'door_check off <<< "$DOOR_OFF" >/dev/null && helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set "networkPolicy.flows.peers[0].podSelector.matchLabels.app=flows" | door_check off >/dev/null'
+tb "admin-api ingress admits its callers (gateway, dashboard, mcp, meeting-api), not every chart Pod" 'door_check admin <<< "$DOOR_ON" >/dev/null'
 FSK_RE='^  VEXA_FLOWS_SERVICE_KEY: "[A-Za-z0-9]{32,}"$'
 tb "the chart's Secret renders a generated VEXA_FLOWS_SERVICE_KEY" '[ "$(grep -cE "$FSK_RE" <<< "$DOOR_ON")" -eq 1 ]'
-# flows dials on Helm (config.v1 targets helm for flows-api): a set value lands in the flows Secret
-# under the declared key; an unset one renders nothing, so the code default holds and flows.extraEnv
-# still overrides it.
-FDIALS_ON="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true \
-  --set flows.limits.maxHops=4 --set flows.mail.captureSmtp=capture.example:2525 --set flows.nudges.enabled=true \
-  --set flows.timelineKey=tl-key-for-render-only --show-only templates/flows.yaml)"
-FDIALS_OFF="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true --show-only templates/flows.yaml)"
-tb "flows dials: set values render as their declared keys in the flows Secret" \
-  'grep -qx "  VEXA_FLOWS_MAX_HOPS: \"4\"" <<< "$FDIALS_ON" && grep -qx "  VEXA_MAIL_CAPTURE_SMTP: \"capture.example:2525\"" <<< "$FDIALS_ON" && grep -qx "  VEXA_FLOWS_NUDGES: \"1\"" <<< "$FDIALS_ON" && grep -qx "  VEXA_FLOWS_TIMELINE_KEY: \"tl-key-for-render-only\"" <<< "$FDIALS_ON"'
-tb "flows dials (control): unset dials render no key at all" \
-  '! grep -qE "VEXA_(FLOWS_MAX_HOPS|MAIL_CAPTURE_SMTP|FLOWS_NUDGES|FLOWS_TIMELINE_KEY|MAIL_RELAY|GRAPH_CLIENT_SECRET):" <<< "$FDIALS_OFF"'
-# flows egress (car 45): the flows Pods reach DNS, the gateway's service door, their database, the
-# credential broker when the relay password is a reference, and the mail hosts, and nothing else.
-# admin-api and crm-api admit their callers, not every chart Pod.
-fe_check() { python3 -c '
-import sys, yaml
-mode = sys.argv[1]
-docs = [d for d in yaml.safe_load_all(sys.stdin) if d]
-by = {(d["kind"], d["metadata"]["name"]): d for d in docs}
-FLOWS = ["flows-api", "flows-mailbox", "flows-worker"]
-def rules():
-    np = by[("NetworkPolicy", "vexa-vexa-flows-egress")]
-    sel = np["spec"]["podSelector"]
-    assert sel["matchLabels"]["app.kubernetes.io/instance"] == "vexa", sel
-    assert sorted(sel["matchExpressions"][0]["values"]) == FLOWS, sel
-    assert np["spec"]["policyTypes"] == ["Egress"], np["spec"]
-    out = []
-    for r in np["spec"]["egress"]:
-        ports = sorted((p["port"], p.get("protocol", "TCP")) for p in r.get("ports", []))
-        assert ports, ("a flows egress rule with no ports opens every port", r)
-        peers = []
-        for t in r.get("to", []):
-            if "namespaceSelector" in t:
-                peers.append("dns")
-            elif "podSelector" in t:
-                peers.append("pod:" + t["podSelector"]["matchLabels"]["app.kubernetes.io/component"])
-            else:
-                peers.append("cidr:" + t["ipBlock"]["cidr"] + ("-private" if t["ipBlock"].get("except") else ""))
-        out.append((tuple(sorted(peers)), tuple(ports)))
-    return sorted(out)
-def cp_excludes_flows():
-    cp = by[("NetworkPolicy", "vexa-vexa-control-plane-egress")]["spec"]["podSelector"]["matchExpressions"][0]
-    return cp["operator"] == "NotIn" and all(f in cp["values"] for f in FLOWS)
-DNS = ("dns",)  # one rule to the cluster DNS Pods (its ports: the N4 rows)
-def dns(rs):
-    return [r[0] for r in rs if r[0] == DNS]
-MAILP = ((25, "TCP"), (143, "TCP"), (465, "TCP"), (587, "TCP"), (993, "TCP"))
-if mode == "default":
-    rs = rules()
-    assert dns(rs) == [DNS], rs
-    rest = [r for r in rs if r[0] != ("dns",)]
-    want = sorted([(("pod:gateway",), ((8002, "TCP"),)), (("pod:postgres",), ((5432, "TCP"),)),
-                   (("cidr:0.0.0.0/0-private", "cidr:::/0-private"), MAILP)])
-    assert rest == want, rest
-    assert cp_excludes_flows()
-elif mode == "mail":
-    rest = [r for r in rules() if r[0] != ("dns",)]
-    assert (("cidr:203.0.113.10/32",), ((587, "TCP"), (993, "TCP"))) in rest, rest
-    assert not any(p[0].startswith("cidr:0.0.0.0/0") for p, _ in rest), rest
-elif mode == "extdb":
-    rest = [r for r in rules() if r[0] != ("dns",)]
-    assert (("cidr:10.20.0.5/32",), ((6432, "TCP"),)) in rest, rest
-    assert not any("pod:postgres" in p for p, _ in rest), rest
-elif mode == "extdb-open":
-    rest = [r for r in rules() if r[0] != ("dns",)]
-    assert (("cidr:0.0.0.0/0", "cidr:::/0"), ((6432, "TCP"),)) in rest, rest
-elif mode == "broker":
-    rest = [r for r in rules() if r[0] != ("dns",)]
-    assert any(p == ("pod:credential-broker",) for p, _ in rest), rest
-    bi = by[("NetworkPolicy", "vexa-vexa-credential-broker")]["spec"]["ingress"][0]["from"]
-    assert any(sorted((f["podSelector"].get("matchExpressions") or [{}])[0].get("values", [])) == FLOWS for f in bi), bi
-elif mode == "off":
-    assert ("NetworkPolicy", "vexa-vexa-flows-egress") not in by, "networkPolicy.flows.enabled=false still renders the flows egress policy"
-    assert not cp_excludes_flows(), "with the flows policy off, control-plane egress must cover the flows Pods"
-elif mode == "ingress":
-    crm = sys.argv[2] == "crm"
-    def frm(name):
-        np = by[("NetworkPolicy", name)]
-        comps = []
-        for r in np["spec"]["ingress"]:
-            for f in r["from"]:
-                ps = f["podSelector"]
-                assert ps["matchLabels"]["app.kubernetes.io/instance"] == "vexa", ps
-                comps += ps["matchExpressions"][0]["values"]
-        return sorted(comps)
-    want = ["dashboard", "gateway", "mcp", "meeting-api"] + (["crm-api", "crm-outbox"] if crm else [])
-    assert frm("vexa-vexa-admin-api-ingress") == sorted(want), frm("vexa-vexa-admin-api-ingress")
-    if crm:
-        assert frm("vexa-vexa-crm-api-ingress") == ["admin-api", "gateway", "mcp"], frm("vexa-vexa-crm-api-ingress")
-print("ok")
-' "$@"; }
-FE=(-f "$CHART/values-test.yaml" --set flows.enabled=true --set flows.mail.enabled=true)
-FE_ON="$(helm template vexa "$CHART" -n vexa "${FE[@]}")"
-tb "flows egress: renders by default and allows exactly DNS, the gateway door (8002), postgres (5432) and the mail ports to public addresses; control-plane egress leaves the flows Pods out" 'fe_check default <<< "$FE_ON" >/dev/null'
-tb "flows egress: networkPolicy.flows.mailEgress replaces the public mail fallback with the operator's CIDRs and ports" \
-  'helm template vexa "$CHART" -n vexa "${FE[@]}" --set "networkPolicy.flows.mailEgress[0].cidr=203.0.113.10/32" --set "networkPolicy.flows.mailEgress[0].ports={993,587}" | fe_check mail >/dev/null'
-tb "flows egress: an external database is reached on database.port at networkPolicy.flows.databaseEgress, not the in-chart postgres" \
-  'helm template vexa "$CHART" -n vexa "${FE[@]}" --set postgres.enabled=false --set database.host=db.example.internal --set database.port=6432 --set "networkPolicy.flows.databaseEgress[0].cidr=10.20.0.5/32" | fe_check extdb >/dev/null'
-tb "flows egress: an external database with no CIDR named is reached on database.port only" \
-  'helm template vexa "$CHART" -n vexa "${FE[@]}" --set postgres.enabled=false --set database.host=db.example.internal --set database.port=6432 | fe_check extdb-open >/dev/null'
-tb "flows egress: a relay password by reference adds the credential broker, and the broker admits the flows Pods" \
-  'helm template vexa "$CHART" -n vexa "${FE[@]}" --set flows.mail.smtp.host=relay.example --set flows.mail.smtp.passwordRef=broker:mail/relay | fe_check broker >/dev/null'
-tb "flows egress (control): networkPolicy.flows.enabled=false renders no flows egress policy and control-plane egress covers the flows Pods again" \
-  'helm template vexa "$CHART" -n vexa "${FE[@]}" --set networkPolicy.flows.enabled=false | fe_check off >/dev/null'
-tb "flows egress (control): networkPolicy.enabled=false renders no flows egress policy" \
-  '! grep -q "name: vexa-vexa-flows-egress" <<< "$(helm template vexa "$CHART" -n vexa "${FE[@]}" --set networkPolicy.enabled=false)"'
-tb "admin-api ingress admits its callers (gateway, dashboard, mcp, meeting-api), not every chart Pod" 'fe_check ingress nocrm <<< "$FE_ON" >/dev/null'
-tb "with the CRM on, admin-api also admits crm-api and crm-outbox, and crm-api admits gateway, mcp and admin-api only" \
-  'helm template vexa "$CHART" -n vexa "${FE[@]}" "${CRM[@]}" | fe_check ingress crm >/dev/null'
-tb "flows egress: the OpenShift profile still renders with flows on, and carries the flows egress policy" \
-  'helm template vexa "$CHART" -n vexa "${FE[@]}" -f "$CHART/values-openshift.yaml" | fe_check default >/dev/null'
-tb "flows.mail.authMode defaults to mta on the mailbox" 'grep -A1 "name: VEXA_FLOWS_MAIL_AUTH_MODE\$" <<< "$MB" | has -F "value: \"mta\""'
-AUTHMODE_MB="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true --set flows.mail.address=bot@corp.example --set flows.mail.existingSecret=mail-creds --set flows.mail.authMode=inapp --show-only templates/flows.yaml | awk '/^---/{p=0} /name: vexa-vexa-flows-mailbox$/{p=1} p')"
-tb "flows.mail.authMode=inapp reaches the mailbox as VEXA_FLOWS_MAIL_AUTH_MODE" 'grep -A1 "name: VEXA_FLOWS_MAIL_AUTH_MODE\$" <<< "$AUTHMODE_MB" | has -F "value: \"inapp\""'
-# subject-ticket.v1 (car 57): each ticket producer signs with its OWN Ed25519 key — meeting-api
-# (`meetings`), the flows mail intake (`mail`: flows-worker and flows-mailbox,
-# never flows-api). Each private key is a Secret kept through an uninstall and mounted by its producer
-# alone; the gateway mounts only the public halves (a ConfigMap) for its service door. Nothing renders
-# without flows.
+# subject-ticket.v1: each ticket producer signs with its OWN Ed25519 key — meeting-api (`meetings`), an
+# external flows engine's mail intake (`mail`, mounted by the engine's own release). Each private key is
+# a Secret kept through an uninstall, mounted by no other workload here; the gateway mounts only the
+# public halves (a ConfigMap) for its service door. Nothing renders without flows.apiUrl.
 st_check() { python3 -c '
 import sys, yaml
 mode = sys.argv[1]; docs = [d for d in yaml.safe_load_all(sys.stdin) if d]
@@ -1885,7 +1200,7 @@ if mode == "on":
         assert list(sec["data"]) == ["signing-key.pem"], list(sec["data"])
     cm = by[("ConfigMap", CM)]
     assert sorted(cm["data"]) == sorted(i + ".pem" for i in want_iss), sorted(cm["data"])
-    holders = {"meetings": {"meeting-api"}, "mail": {"flows-worker", "flows-mailbox"}}
+    holders = {"meetings": {"meeting-api"}, "mail": set()}
     for iss in want_iss:
         assert mounts_of(SECRETS[iss]) == holders[iss], (iss, mounts_of(SECRETS[iss]))
     assert mounts_of(CM) == {"gateway"}, mounts_of(CM)
@@ -1893,33 +1208,10 @@ if mode == "on":
         c = ctr(dep)
         assert env(c)["VEXA_SUBJECT_TICKET_KEY_FILE"] == "/run/vexa-subject-ticket/key.pem", dep
         assert mpaths(c)["subject-ticket-key"] == "/run/vexa-subject-ticket", dep
-    for dep in ("flows-worker", "flows-mailbox"):
-        c = ctr(dep, dep)
-        assert env(c)["VEXA_FLOWS_MAIL_TICKET_KEY_FILE"] == "/run/vexa-subject-ticket/key.pem", dep
-    fa = yaml.safe_dump(by[("Deployment", "vexa-vexa-flows-api")])
-    assert "subject-ticket" not in fa and "TICKET_KEY" not in fa, "flows-api holds a ticket key or mount"
     gw = ctr("gateway")
     assert env(gw)["VEXA_SUBJECT_TICKET_KEYS_DIR"] == "/run/vexa-subject-ticket-verify", env(gw)
     assert mpaths(gw)["subject-ticket-verify-keys"] == "/run/vexa-subject-ticket-verify", mpaths(gw)
     assert not any(mounts_of(n) & {"gateway"} for n in SECRETS.values()), "the gateway mounts a private ticket key"
-elif mode == "netpol":
-    # The callers that present a ticket reach the door, and the door reaches identity for the address
-    # lookup — the policies car 55 narrowed still carry the ticket path.
-    def comps(n):
-        out = set()
-        for ing in n["spec"].get("ingress", []):
-            for fr in ing.get("from", []):
-                ps = fr.get("podSelector", {})
-                out |= set(ps.get("matchLabels", {}).get("app.kubernetes.io/component", "").split()) - {""}
-                for e in ps.get("matchExpressions", []):
-                    out |= set(e.get("values", []))
-        return out
-    door = by[("NetworkPolicy", "vexa-vexa-gateway-door-ingress")]
-    assert {"flows-api", "flows-worker", "flows-mailbox"} <= comps(door), comps(door)
-    fe = by[("NetworkPolicy", "vexa-vexa-flows-egress")]["spec"]["egress"]
-    assert any(any(t.get("podSelector", {}).get("matchLabels", {}).get("app.kubernetes.io/component") == "gateway" for t in r.get("to", []))
-               and [p["port"] for p in r.get("ports", [])] == [8002] for r in fe), fe
-    assert "gateway" in comps(by[("NetworkPolicy", "vexa-vexa-admin-api-ingress")])
 elif mode == "off":
     assert not any(d["metadata"]["name"].startswith("vexa-vexa-subject-ticket") for d in docs), "a ticket object renders with flows off"
     assert "VEXA_SUBJECT_TICKET_KEYS_DIR" not in env(ctr("gateway"))
@@ -1940,28 +1232,27 @@ st_pair_ok() {  # st_pair_ok <render> <issuer>: the ConfigMap's <issuer>.pem IS 
   rm -rf "$tmp"
   [ "$derived" = "$pub" ]
 }
-ST_ON="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true --set flows.mail.enabled=true)"
+ST_ON="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${FL[@]}")"
 if command -v openssl >/dev/null 2>&1; then
   tb "subject tickets: each producer's Secret is an Ed25519 key whose public half is the verify ConfigMap's <issuer>.pem" 'st_pair_ok "$ST_ON" meetings && st_pair_ok "$ST_ON" mail'
 else
   echo "  SKIP: openssl not installed — subject ticket key pairs not cross-checked"
 fi
-tb "subject tickets: two Secrets kept through an uninstall, each mounted by its producer alone (mail: flows-worker and flows-mailbox), flows-api holds no ticket key, the gateway mounts only the ConfigMap" 'st_check on meetings,mail <<< "$ST_ON" >/dev/null'
-tb "subject tickets: the flows door and egress policies admit the ticket presenters, and admin-api admits the door's address lookup" 'st_check netpol <<< "$ST_ON" >/dev/null'
+tb "subject tickets: two Secrets kept through an uninstall, the meetings key mounted by meeting-api alone and the mail key by nothing here, the gateway mounts only the ConfigMap" 'st_check on meetings,mail <<< "$ST_ON" >/dev/null'
 tb "subject tickets: the OpenShift profile renders them with flows on, wired the same way" \
-  'helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true --set flows.mail.enabled=true -f "$CHART/values-openshift.yaml" | st_check on meetings,mail >/dev/null'
-tb "subject tickets (control): with flows off nothing renders, the gateway has no keys dir, no producer mounts a key" 'st_check off <<< "$RENDER" >/dev/null'
+  'helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${FL[@]}" -f "$CHART/values-openshift.yaml" | st_check on meetings,mail >/dev/null'
+tb "subject tickets (control): without flows.apiUrl nothing renders, the gateway has no keys dir, no producer mounts a key" 'st_check off <<< "$RENDER" >/dev/null'
 if command -v openssl >/dev/null 2>&1; then
   NOT_ED="$(openssl genpkey -algorithm rsa -pkeyopt rsa_keygen_bits:2048 2>/dev/null)"
-  st_rsa="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true --set-string subjectTickets.meetings.signingKey="$NOT_ED" 2>&1 || true)"
+  st_rsa="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${FL[@]}" --set-string subjectTickets.meetings.signingKey="$NOT_ED" 2>&1 || true)"
   tb "subjectTickets.<issuer>.signingKey that is not Ed25519 (RSA) refuses the render, naming the fix" 'grep -q "subjectTickets.meetings.signingKey must be an Ed25519 private key" <<< "$st_rsa" && grep -q "openssl genpkey -algorithm ed25519" <<< "$st_rsa"'
   OWN_PUB="$(openssl genpkey -algorithm ed25519 2>/dev/null | openssl pkey -pubout 2>/dev/null)"
-  st_nopub="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true --set subjectTickets.mail.existingSecret=my-mail-key 2>&1 || true)"
-  st_ext="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true --set flows.mail.enabled=true --set subjectTickets.mail.existingSecret=my-mail-key --set-string subjectTickets.mail.publicKey="$OWN_PUB")"
-  tb "subjectTickets.<issuer>.existingSecret: refused without publicKey; with it no generated Secret, the ConfigMap carries the given key, the producers mount the named Secret" 'grep -q "subjectTickets.mail.publicKey is required with subjectTickets.mail.existingSecret" <<< "$st_nopub" && [ -z "$(doc Secret vexa-vexa-subject-ticket-mail-key "$st_ext")" ] && [ "$(st_pem "$(doc ConfigMap vexa-vexa-subject-ticket-verify-keys "$st_ext")" mail)" = "$OWN_PUB" ] && [ "$(grep -c "secretName: my-mail-key" <<< "$st_ext")" -eq 2 ]'
+  st_nopub="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${FL[@]}" --set subjectTickets.mail.existingSecret=my-mail-key 2>&1 || true)"
+  st_ext="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${FL[@]}" --set subjectTickets.mail.existingSecret=my-mail-key --set-string subjectTickets.mail.publicKey="$OWN_PUB")"
+  tb "subjectTickets.<issuer>.existingSecret: refused without publicKey; with it no generated Secret, the ConfigMap carries the given key" 'grep -q "subjectTickets.mail.publicKey is required with subjectTickets.mail.existingSecret" <<< "$st_nopub" && [ -z "$(doc Secret vexa-vexa-subject-ticket-mail-key "$st_ext")" ] && [ "$(st_pem "$(doc ConfigMap vexa-vexa-subject-ticket-verify-keys "$st_ext")" mail)" = "$OWN_PUB" ]'
   ST_PIN="$(openssl genpkey -algorithm ed25519 2>/dev/null)"
-  st_a="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true --set-string subjectTickets.meetings.signingKey="$ST_PIN" --show-only templates/subject-ticket-keys.yaml)"
-  st_b="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true --set-string subjectTickets.meetings.signingKey="$ST_PIN" --show-only templates/subject-ticket-keys.yaml)"
+  st_a="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${FL[@]}" --set-string subjectTickets.meetings.signingKey="$ST_PIN" --show-only templates/subject-ticket-keys.yaml)"
+  st_b="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${FL[@]}" --set-string subjectTickets.meetings.signingKey="$ST_PIN" --show-only templates/subject-ticket-keys.yaml)"
   tb "subjectTickets.<issuer>.signingKey pins the pair across renders (helm template / GitOps)" '[ -n "$(st_pem "$(doc ConfigMap vexa-vexa-subject-ticket-verify-keys "$st_a")" meetings)" ] && [ "$(st_pem "$(doc ConfigMap vexa-vexa-subject-ticket-verify-keys "$st_a")" meetings)" = "$(st_pem "$(doc ConfigMap vexa-vexa-subject-ticket-verify-keys "$st_b")" meetings)" ] && [ "$(st_pem "$(doc ConfigMap vexa-vexa-subject-ticket-verify-keys "$st_a")" meetings)" = "$(printf "%s\n" "$ST_PIN" | openssl pkey -pubout 2>/dev/null)" ]'
   unset NOT_ED OWN_PUB ST_PIN
 fi
@@ -1987,9 +1278,9 @@ tb "runtime: the OpenShift profile renders no runtime securityContext" \
 # P24 / K5: every Pod the chart renders, with every optional component on, runs under a seccomp
 # profile (RuntimeDefault, or the bots' Localhost one), as Pod Security `restricted` requires; the
 # third-party datastores take the profile and nothing else; OpenShift (deliver: false) renders none.
-ALL_ON=(-f "$CHART/values-test.yaml" --set crm.enabled=true --set crm.orgId=org1
+ALL_ON=(-f "$CHART/values-test.yaml" "${FL[@]}"
   --set dashboard.enabled=true --set livekit.enabled=true --set livekit.url=wss://calls.example
-  --set migrations.enabled=true --set pgbouncer.enabled=true --set flows.enabled=true --set flows.mail.enabled=true)
+  --set migrations.enabled=true --set pgbouncer.enabled=true)
 seccomp_check() { python3 -c '
 import sys, yaml
 mode = sys.argv[1]
@@ -2036,7 +1327,7 @@ for d in yaml.safe_load_all(sys.stdin):
             bad.append(d["metadata"]["name"])
 if bad or n < 3: print(n, bad); sys.exit(1)
 ' "$1" "$2"; }
-tb "N4: every DNS egress rule (control plane, flows, bots) goes to kube-dns in kube-system on 53 only" \
+tb "N4: every DNS egress rule (control plane, bots) goes to kube-dns in kube-system on 53 only" \
   'helm template vexa "$CHART" -n vexa "${ALL_ON[@]}" | dns_check kube-system 53'
 tb "N4: the OpenShift profile sends DNS to openshift-dns on 53 and 5353" \
   'helm template vexa "$CHART" -n vexa "${ALL_ON[@]}" -f "$CHART/values-openshift.yaml" | dns_check openshift-dns 53,5353'
@@ -2084,18 +1375,18 @@ tb "N3 (control): networkPolicy.controlPlane.anyAddress=true renders the open ru
   'helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set networkPolicy.controlPlane.anyAddress=true | cp_check open'
 # fullnameOverride=vexa names the admin-api Service vexa-admin-api, and Kubernetes' service-link env
 # would hand every Pod VEXA_ADMIN_API_PORT=tcp://… — the services' own VEXA_* settings. No Pod gets them.
-SL="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set fullnameOverride=vexa "${CRM[@]}" \
-  --set flows.enabled=true --set livekit.enabled=true --set livekit.url=wss://calls.example --set dashboard.enabled=true \
+SL="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set fullnameOverride=vexa "${FL[@]}" \
+  --set livekit.enabled=true --set livekit.url=wss://calls.example --set dashboard.enabled=true \
   --set migrations.enabled=true --set migrations.image.repository=vexaai/vexa-admin-api)"
 tb "no Pod template takes service-link env (enableServiceLinks: false on every workload)" \
   'python3 -c "import sys,yaml; w=[d for d in yaml.safe_load_all(sys.stdin) if d and d[\"kind\"] in (\"Deployment\",\"StatefulSet\",\"DaemonSet\",\"Job\")]; bad=[d[\"metadata\"][\"name\"] for d in w if d[\"spec\"][\"template\"][\"spec\"].get(\"enableServiceLinks\") is not False]; print(len(w), bad); sys.exit(1 if bad or len(w) < 15 else 0)" <<< "$SL" >/dev/null'
 # A changed operator value in a chart-rendered Secret rolls the Pods that read it (checksum/* on the
 # pod template), and a render with the same values rolls nothing — generated secrets are random in
 # every `helm template`, so they are never hashed.
-ck() { helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[@]}" --set flows.enabled=true --set flows.mail.address=minutes@example.com \
+ck() { helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${FL[@]}" \
   --set livekit.enabled=true --set livekit.url=wss://calls.example --set dashboard.enabled=true "$@"; }
 CK_A="$(ck)"; CK_B="$(ck)"; CK_KEY="$(ck --set secrets.transcriptionServiceToken=rotated-token)"
-CK_FLOWS="$(ck --set flows.mail.appPassword=rotated)"; CK_REDIS="$(ck --set secrets.redisPassword=0123456789abcdef0123456789abcdef-rotated)"
+CK_REDIS="$(ck --set secrets.redisPassword=0123456789abcdef0123456789abcdef-rotated)"
 CK_PY='import sys, yaml
 def ann(path):
     out = {}
@@ -2111,23 +1402,21 @@ print(mode, moved)
 if mode == "same": sys.exit(1 if moved else 0)
 sys.exit(0 if want <= set(moved) and not (set(moved) & set(sys.argv[5].split(","))) else 1)'
 ckf="$(mktemp -d)"; trap 'rm -rf "$ckf"' EXIT
-for v in A B KEY FLOWS REDIS; do eval "printf '%s\n' \"\$CK_$v\"" > "$ckf/$v.yaml"; done
+for v in A B KEY REDIS; do eval "printf '%s\n' \"\$CK_$v\"" > "$ckf/$v.yaml"; done
 tb "the same values render the same checksums twice (generated secrets are not hashed)" \
   'python3 -c "$CK_PY" same "$ckf/A.yaml" "$ckf/B.yaml" >/dev/null'
 tb "a changed secrets.transcriptionServiceToken rolls meeting-api and the dashboard — not redis or the credential broker" \
   'python3 -c "$CK_PY" moved "$ckf/A.yaml" "$ckf/KEY.yaml" vexa-vexa-meeting-api,vexa-vexa-dashboard vexa-vexa-redis,vexa-vexa-credential-broker >/dev/null'
-tb "a changed flows mail password rolls the three flows Deployments and not meeting-api" \
-  'python3 -c "$CK_PY" moved "$ckf/A.yaml" "$ckf/FLOWS.yaml" vexa-vexa-flows-worker,vexa-vexa-flows-mailbox,vexa-vexa-flows-api vexa-vexa-meeting-api >/dev/null'
 tb "a changed secrets.redisPassword rolls redis and its clients, and not livekit" \
   'python3 -c "$CK_PY" moved "$ckf/A.yaml" "$ckf/REDIS.yaml" vexa-vexa-redis,vexa-vexa-meeting-api vexa-vexa-livekit >/dev/null'
 tb "every Deployment that reads the chart Secret carries checksum/secrets" \
   'python3 -c "import sys,yaml; ds=[d for d in yaml.safe_load_all(open(sys.argv[1])) if d and d[\"kind\"]==\"Deployment\"]; uses=[d for d in ds if \"name: vexa-vexa-secrets\" in yaml.safe_dump(d[\"spec\"][\"template\"][\"spec\"])]; bad=[d[\"metadata\"][\"name\"] for d in uses if \"checksum/secrets\" not in (d[\"spec\"][\"template\"][\"metadata\"].get(\"annotations\") or {})]; print(len(uses), bad); sys.exit(1 if bad or len(uses) < 10 else 0)" "$ckf/A.yaml" >/dev/null'
-# The subject-ticket keys (car 57) are files their holders read once at start: a pinned
+# The subject-ticket keys are files their holders read once at start: a pinned
 # subjectTickets.<issuer>.signingKey that changes rolls that producer and the gateway, and no other producer.
 if command -v openssl >/dev/null 2>&1; then
   CK_TK="$(ck --set-string subjectTickets.meetings.signingKey="$(openssl genpkey -algorithm ed25519 2>/dev/null)")"
   printf '%s\n' "$CK_TK" > "$ckf/TK.yaml"
-  tb "a changed subjectTickets.meetings.signingKey rolls meeting-api and the gateway, not the flows Deployments" \
-    'python3 -c "$CK_PY" moved "$ckf/A.yaml" "$ckf/TK.yaml" vexa-vexa-meeting-api,vexa-vexa-gateway vexa-vexa-flows-worker,vexa-vexa-flows-mailbox,vexa-vexa-flows-api >/dev/null'
+  tb "a changed subjectTickets.meetings.signingKey rolls meeting-api and the gateway, not admin-api" \
+    'python3 -c "$CK_PY" moved "$ckf/A.yaml" "$ckf/TK.yaml" vexa-vexa-meeting-api,vexa-vexa-gateway vexa-vexa-admin-api >/dev/null'
 fi
 [ "$fail" -eq 0 ] && { echo "gate:helm PASS"; exit 0; } || { echo "gate:helm FAIL"; exit 1; }

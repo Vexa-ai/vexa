@@ -1,0 +1,34 @@
+{{- /*
+THE WORKSPACES CLAIM OF AN EARLIER RELEASE. Releases before 1.0 kept people's workspace files on the
+claim <release>-vexa-agent-workspaces. Nothing in this chart mounts it, and Helm deletes a claim that
+leaves the chart, so:
+
+  - with a cluster to ask (helm install, helm upgrade), a claim this release owns is rendered again
+    exactly as it is, with `helm.sh/resource-policy: keep`. It survives this upgrade, every later one
+    and an uninstall. Delete it by hand once the files are no longer needed;
+  - with none (helm template, GitOps, a client-side dry run), the chart cannot see whether a claim
+    exists. It stops until agentWorkspaces.claim says: "none", or "kept" once the claim is annotated.
+*/ -}}
+{{- $name := include "vexa.componentName" (list . "agent-workspaces") }}
+{{- $say := (.Values.agentWorkspaces | default dict).claim | default "" | toString }}
+{{- if not (has $say (list "" "none" "kept")) }}
+{{- fail (printf "agentWorkspaces.claim is %q: it takes none, kept or nothing" $say) }}
+{{- end }}
+{{- if lookup "v1" "PersistentVolumeClaim" .Release.Namespace "" }}
+{{- $claim := lookup "v1" "PersistentVolumeClaim" .Release.Namespace $name }}
+{{- if and $claim (eq (dig "metadata" "annotations" "meta.helm.sh/release-name" "" $claim) .Release.Name) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "vexa.labels" . | nindent 4 }}
+    app.kubernetes.io/component: agent-workspaces
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  {{- toYaml $claim.spec | nindent 2 }}
+{{- end }}
+{{- else if not $say }}
+{{- fail (printf "\n\nThis render cannot ask the cluster whether an earlier release left people's workspace files on the claim %s, and an upgrade that does not know would delete it.\n  If the claim exists, run once:\n    kubectl -n %s annotate pvc %s helm.sh/resource-policy=keep\n  and set agentWorkspaces.claim: kept\n  If there is none (a new install, or agentApi was off), set agentWorkspaces.claim: none\nhttps://docs.vexa.ai/upgrade-to-1-0\n" $name .Release.Namespace $name) }}
+{{- end }}

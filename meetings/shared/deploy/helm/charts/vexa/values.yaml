@@ -44,8 +44,7 @@ global:
   # Hardened defaults: block privilege escalation, drop all caps. Override per-component only if a
   # workload genuinely needs a cap back.
   #
-  # Who runs as root: gateway, admin-api, meeting-api (and the migrations Job), mcp and
-  # flows run as uid 10001 — their Dockerfile USER — and their pods also set runAsNonRoot with that
+  # Who runs as root: gateway, admin-api, meeting-api (and the migrations Job), and mcp run as uid 10001 — their Dockerfile USER — and their pods also set runAsNonRoot with that
   # uid (`vexa.nonRootPodSecurityContext`). The credential broker runs as 10001 and the dashboard as
   # 1001, its Dockerfile USER. The runtime runs as 10001 on the k8s backend (it only calls the API server; 10001 is its
   # Dockerfile USER) and as root on the docker backend, which holds the container engine (its pod asks
@@ -111,29 +110,11 @@ identity:
   existingSecret: ""
   publicKey: ""
 
-# ---------- event.v2: each fact producer's own seal keypair ----------
-# The crm outbox signs every card fact's envelope with the CRM's OWN Ed25519 PRIVATE key (the
-# `<release>-fact-seal-crm-key` Secret, mounted by crm-outbox only); flows-api verifies under its
-# PUBLIC half (`crm.pem` in the `<release>-fact-verify-keys` ConfigMap) and cannot sign. There is no
-# shared seal secret: a leaked producer key forges that producer's facts and no other's. Rendered
-# when crm and flows are both enabled.
-factSeal:
-  crm:
-    # Empty → GENERATED at install and kept across upgrades (read back from the release's Secret,
-    # which also survives an uninstall). Set it to a PKCS#8 PEM Ed25519 private key
-    # (`openssl genpkey -algorithm ed25519`) when a GitOps tool renders with `helm template`.
-    # To rotate: delete the Secret, `helm upgrade`, then restart crm-outbox and flows-api.
-    signingKey: ""
-    # Or keep the private key out of values: name a Secret holding it as `signing-key.pem` and give
-    # its PEM public key (`openssl pkey -in signing-key.pem -pubout`) here. Nothing is generated then.
-    existingSecret: ""
-    publicKey: ""
-
-# subject-ticket.v1: one Ed25519 keypair per ticket producer (subject-ticket-keys.yaml). The flows
+# subject-ticket.v1: one Ed25519 keypair per ticket producer (subject-ticket-keys.yaml). The gateway's
 # service door forwards a call that acts for a person only with a ticket the producer of that
-# person's fact signed: `meetings` (meeting-api), `mail` (flows-mailbox and
-# flows-worker). Each private key is mounted by its producer alone; the gateway holds the public
-# halves. Rendered only with flows.enabled.
+# person's fact signed: `meetings` (meeting-api), `mail` (the external flows
+# engine's mail intake). Each private key is mounted by its producer alone; the gateway holds the public
+# halves. Rendered only with flows.apiUrl.
 #   Empty → GENERATED at install and kept across upgrades (read back from the release's Secret,
 #   which also survives an uninstall). With `helm template` / GitOps set, per producer, either
 #   `signingKey` (`openssl genpkey -algorithm ed25519`) or `existingSecret` (a Secret holding it as
@@ -162,8 +143,7 @@ vexaEnv: "development"
 # Unproven features (VEXA_FEATURES; meeting-api and the MCP read it). Empty — the
 # release default — switches every one OFF: absent from the MCP, refused by
 # their routes; their data stays. "all" switches every one on (a dev install); a comma list switches
-# on just those ("crm,calls"); "all,-crm" takes one back. Rendered into mcp, meeting-api
-# and crm-api.
+# on just those ("calls"); "all,-calls" takes one back. Rendered into mcp and meeting-api.
 features: ""
 secrets:
   existingSecretName: ""
@@ -184,18 +164,13 @@ secrets:
                                     # browser's SESSION credential only with it. Generated at install like
                                     # the one above; with existingSecretName, carry VEXA_TERMINAL_SESSION_SECRET
                                     # (optional: without it sign-in uses an ordinary key).
-  crmPublishKey: ""                 # the crm outbox's publish key on flows (VEXA_FLOWS_CRM_PUBLISH_KEY, 32+
-                                    # bytes): POST /events for the CRM's own facts, no other flows route.
-                                    # Empty → kept from this release's Secret, else generated; with
-                                    # existingSecretName, carry VEXA_FLOWS_CRM_PUBLISH_KEY (without it the
-                                    # crm outbox does not start).
-  flowsServiceKey: ""               # the flows tier's ONE credential (VEXA_FLOWS_SERVICE_KEY, 32+ bytes):
-                                    # the flows containers and the gateway hold it, and it opens only the
+  flowsServiceKey: ""               # an external flows engine's ONE credential (VEXA_FLOWS_SERVICE_KEY, 32+
+                                    # bytes): the engine and the gateway hold it, and it opens only the
                                     # gateway's service door (8002, ClusterIP gateway-door), which forwards
                                     # the calls on the flows allow-list. Flows holds no ADMIN_API_TOKEN and
                                     # no INTERNAL_API_SECRET. Empty → kept from this release's Secret, else
                                     # generated; with existingSecretName, carry VEXA_FLOWS_SERVICE_KEY
-                                    # (flows.enabled: without it the flows containers and the door do not start).
+                                    # (with flows.apiUrl: without it the door does not start).
   redisPassword: ""                 # the chart redis's default-user password (REDIS_PASSWORD, 32+ URL-safe
                                     # chars): the services connect with it, bots never see it.
                                     # Empty → kept from this release's Secret, else generated; with
@@ -374,38 +349,24 @@ networkPolicy:
     # NetworkPolicy ingress rules added to every chart Pod — e.g. a Prometheus in another namespace.
     extraIngress: []
   postgres:
-    # More callers of the bundled database (e.g. the adoption panel's Grafana), as NetworkPolicy peers.
+    # More callers of the bundled database, as NetworkPolicy peers.
     extraFrom: []
   meetingApi:
     extraFrom: []
   runtime:
     extraFrom: []
-  # admin-api and crm-api admit the components that call them (the gateway, the
-  # dashboard, MCP, meeting-api and, with the CRM on, crm-api and its outbox for
-  # admin-api; the gateway, MCP and admin-api for crm-api). More callers here, as
-  # NetworkPolicy `from` peers. Both apply under defaultDeny.
+  # admin-api admits the components that call it (the gateway, the dashboard, MCP and meeting-api).
+  # More callers here, as NetworkPolicy `from` peers. Applies under defaultDeny.
   adminApi:
     extraFrom: []
-  crmApi:
-    extraFrom: []
-  # Where the flows Pods (flows-api, flows-worker, flows-mailbox) may connect
-  # (templates/networkpolicy-flows.yaml): DNS, the gateway's service door, their database, the
-  # credential broker when flows.mail.smtp.passwordRef is set, and the mail hosts. Off, they
-  # share the control-plane egress above.
+  # The external flows engine's Pods (flows.apiUrl), as NetworkPolicy peers, e.g.
+  #   - {podSelector: {matchLabels: {app: flows}}}
+  #   - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: flows}}}
+  # They are admitted to the gateway's service door (8002) and to the credential broker, and the
+  # chart's Pods may connect to them. Empty, no Pod reaches the door while defaultDeny is on. An
+  # engine that keeps its tables in this chart's Postgres also needs networkPolicy.postgres.extraFrom.
   flows:
-    enabled: true
-    # The IMAP/SMTP (and Graph) hosts flows talks to, as CIDRs with their ports, e.g.
-    #   - {cidr: 203.0.113.10/32, ports: [993, 587]}
-    # Empty: the mail ports (25, 143, 465, 587, 993, the configured IMAP/SMTP ports, and 443 when
-    # flows.mail uses Graph) to any address outside workloads.privateCidrs. That is enough for Gmail
-    # and Microsoft 365. A mail server or relay on a private address needs an entry here.
-    mailEgress: []
-    # An external database (postgres.enabled and pgbouncer.enabled both false), as NetworkPolicy
-    # ipBlock entries, e.g. - {cidr: 10.20.0.5/32}; reached on database.port. Empty: any address
-    # on database.port.
-    databaseEgress: []
-    # More NetworkPolicy egress rules for the flows Pods (an in-cluster mail relay, a proxy).
-    extraEgress: []
+    peers: []
   workloads:
     # Ranges a workload may not reach except through the rules above: the cluster's Pod and Service
     # networks, nodes and the cloud metadata endpoint all sit in them. Add your cluster's ranges if
@@ -740,28 +701,6 @@ runtime:
   # nodeSelector: {}           # override global.nodeSelector for spawned Pods (node-label map)
   extraEnv: []
 
-# ── The optional CRM (ADR-0047) ──────────────────────────────────────────────────────────────
-# Off by default. On, it runs crm-api (logged in as its own Postgres role, made by the crm-schema
-# Job with the admin credential), fronts the record page's read/history/review at the gateway under
-# /crm/*, and adds the crm_* tools to the MCP.
-# v0.13.3 does not publish a vexa-crm image: to turn it on, build core/crm/Dockerfile, push it to
-# your registry and set crm.image.repository and crm.image.tag. Also add crm to features.
-crm:
-  enabled: false
-  # One organisation per install; never chosen by a caller.
-  orgId: ""
-  orgName: ""
-  dbUser: vexa_crm
-  # A Secret with key `password` for the CRM's role. Empty: the chart generates one and keeps it.
-  existingSecret: ""
-  replicaCount: 1
-  image:
-    repository: vexaai/vexa-crm
-    tag: ""
-  # Days crm_audit keeps a row; crm-api removes older rows hourly through crm_purge_audit(), the only
-  # path that can. "0" keeps the audit for ever; 1-29 is refused by the crm-schema Job.
-  auditRetentionDays: "365"
-  resources: {}
 # ---------- Connections: the credential broker (credential-broker.v1, ADR-0040) ----------
 # Holds the sign-ins saved for meeting bots and uses them without handing a credential over.
 # meeting-api signs as the `bots` role (bot accounts); a NetworkPolicy admits only its callers, and
@@ -1016,195 +955,28 @@ podDisruptionBudgets:
     enabled: false        # default replicaCount 1; only enable with backend=k8s + replicas>1
     minAvailable: 1
 
-# ── Vexa Minutes flows tier (off by default; the channel publisher pins the image digest) ──
+# ── An external flows engine (off by default) ──
+# This chart runs no flows engine. Name one you run and the release links to it: admin-api and
+# meeting-api publish their facts to it, the MCP lists its tools, and the gateway opens its service
+# door to it (Service <release>-vexa-gateway-door, port 8002, never on an ingress). Give the engine
+# the same secrets.flowsServiceKey for that door, the subject-ticket-mail-key Secret for its mail
+# intake, and admit its Pods with networkPolicy.flows.peers.
 flows:
-  enabled: false
-  # Structured {repository, tag}, exactly like every other v0.12 component (gateway, dashboard,
-  # runtime, ...). It was a FLAT STRING until 2026-09-03, and that made the flows tier the one
-  # component a customer channel entry could not pin: the publisher's pin injector merges
-  # {flows: {image: {tag: <version>@sha256:...}}} over these values, and merging a map over a
-  # string DROPS the repository silently — the render would have asked for an image named after
-  # its own tag. Nothing errored; the gate simply refused the chart as unpinned.
-  image:
-    repository: vexaai/vexa-flows
-    tag: ""                           # empty → v<appVersion>; global.imageTag wins when set
-  workerReplicas: 2
-  # The database the flows tables live in. Empty (the default): the main database, database.name,
-  # as Compose and Lite run it, and covered by any backup of that database. Vexa never creates a
-  # database, so no role needs CREATEDB (requirements row D3). To keep flows in a database of its
-  # own, have your DBA create it, owned by database.user, and name it here.
-  # UPGRADING an install that ran flows when "flows" was the default: its data is in the database
-  # "flows". Set databaseName: "flows" to keep using it; left empty, the ensure-db init container
-  # finds that data and stops the flows Pods with this instruction instead of starting empty.
-  databaseName: ""
-  # The operator key (VEXA_FLOWS_API_KEY) gating flows-api's POST /flows and POST /events, also
-  # presented by the MCP edge. Three sources, first that applies:
+  apiUrl: ""                          # e.g. http://flows-api.flows.svc:8200; empty = no engine, every link off
+  # The engine's operator key (VEXA_FLOWS_API_KEY). First that applies:
   #   existingSecret       a Secret you manage carrying the key VEXA_FLOWS_API_KEY;
   #   apiKey               the key in values, rendered into the chart's flows Secret;
-  #   secrets.existingSecretName, when apiKey is empty — the chart's shared Secret.
-  # A template-only render (GitOps) uses one of the Secrets, so the key never sits in values.
+  #   secrets.existingSecretName, when both are empty.
   # Setting both apiKey and existingSecret is refused.
   apiKey: ""
   existingSecret: ""
-  # THE BOT MAILBOX — invite-by-email. Full operator page: shared/docs/docs/flows/mailbox.mdx.
-  mail:
-    # Run the flows-mailbox Deployment (IMAP poll → invites). Unset (null) = on exactly when
-    # `address` is set, which is what an existing install already gets; true/false says so outright.
-    enabled: null
-    address: ""                       # the address the bot mailbox answers as (VEXA_MAIL_ADDR)
-    # The mailbox password (VEXA_MAIL_APP_PASSWORD): the IMAP login's password, and Gmail SMTP's.
-    # Prefer existingSecret so it never sits in values.
-    appPassword: ""
-    # A Secret YOU manage carrying VEXA_MAIL_APP_PASSWORD and, optionally, VEXA_MAIL_SMTP_PASSWORD
-    # (the relay login's password). Set → the chart renders neither into its own Secret and every
-    # flows container reads them from this one by name. Setting it with appPassword is refused.
-    existingSecret: ""
-    # IMAP — where invites are read. Every empty value is the Gmail preset (imap.gmail.com, 993,
-    # implicit TLS, login = address, folder INBOX, system CA store). On-premises Exchange: host,
-    # tls "tls" (993) or "starttls" (143), user when the login is not the address
-    # (DOMAIN\user or the UPN), and ca for an internal CA. tls "none" = cleartext, lab only.
-    imap:
-      host: ""
-      port: ""
-      tls: ""                         # tls | starttls | none
-      user: ""
-      folder: ""
-    # The authserv-id your receiving server writes in Authentication-Results (e.g. mail.corp.example).
-    # Required whenever imap.host is not the Gmail preset: such a server may write no verdict, which
-    # would leave the sender's own on top, so the mailbox refuses to start without it.
-    authservId: ""
-    # Whose verdict says a sender is who the From: says. mta: the receiving server's
-    # Authentication-Results (above). inapp: flows verifies the message's DKIM signature itself and
-    # aligns it with the From: domain under its DMARC record; authservId is then not needed. both:
-    # the server's verdict AND the signature. SPF is not checked in-app (IMAP never sees the
-    # connecting IP). The Graph inbox takes mta only. Needs DNS (TXT) from the mailbox pod.
-    authMode: mta
-    # SMTP — how the bot sends RSVPs, acknowledgements and minutes. Empty host = the deployment's
-    # relay in dashboard.mail (one relay for every sender); both empty = Gmail with appPassword.
-    # tls: auto (implicit with secure "1", else STARTTLS whenever offered) | tls | starttls
-    # (required) | none. user + VEXA_MAIL_SMTP_PASSWORD (existingSecret, or secrets.mailSmtpPassword)
-    # = AUTH LOGIN, only ever over TLS.
-    smtp:
-      host: ""
-      port: ""
-      tls: ""
-      user: ""
-      secure: ""
-      tlsInsecure: ""                 # "1" skips the certificate check — development only
-      # The relay password BY REFERENCE: broker:mail/<name>, stored once in the
-      # credential broker (`python -m credential_broker.mail_secret put <name>` in its pod, the value on
-      # stdin). Set, it is the only source — VEXA_MAIL_SMTP_PASSWORD is ignored. Needs the broker.
-      passwordRef: ""
-      from: ""                        # VEXA_MAIL_SMTP_FROM, e.g. "Vexa <info@example.com>" [Vexa <address>]
-    # Recipient allowlist (VEXA_MAIL_RECIPIENT_ALLOW): comma list of addresses and domains. Set, mail
-    # to anybody else is diverted to the capture double and logged `mail_diverted`, never sent.
-    recipientAllow: ""
-    # An internal CA bundle (PEM) both wires trust INSTEAD of the system store. Name a ConfigMap or a
-    # Secret you manage (one, not both) and the key holding the bundle; it is mounted read-only into the flows
-    # pods and VEXA_MAIL_IMAP_CA_FILE / VEXA_MAIL_SMTP_CA_FILE point at it.
-    ca:
-      configMapName: ""
-      secretName: ""
-      key: ca.crt
-    # WHO THE MAILBOX WILL ACT FOR. A sender who is neither a known user nor inside this list
-    # gets no account, no agent turn and no model call — one quarantine row (R-B12).
-    # EMPTY IS NOT "EVERYONE": it means the mailbox's own domain, exactly as an unset attendee
-    # allow-list means the organizer's (outside the domain, never). Set it when the
-    # mailbox is hosted on a domain other than the organisation it serves.
-    domains: ""                       # comma-separated, e.g. "example.com,example.test"
-    # One fixed line back to a quarantined stranger, once per address, no model. Off by default:
-    # an automatic reply to an unverified sender is a reflector.
-    quarantineReply: ""               # "1" to enable
-    # The rest of the mail dials. EMPTY = the flows code default, written in brackets; any of
-    # them may also come from extraEnv below, which wins. Full meaning: shared/docs/docs/flows/mailbox.mdx.
-    inbox: ""                         # VEXA_MAIL_INBOX: imap | graph (Microsoft 365) [imap]
-    replyTo: ""                       # VEXA_MAIL_REPLY_TO: the Reply-To on every mail [none]
-    # VEXA_MAIL_RELAY: "" (smtp.host, or the Gmail preset) | capture (everything to captureSmtp) |
-    # relay (the smtp relay for real; test-domain recipients never relayed)
-    relay: ""
-    # VEXA_MAIL_CAPTURE_SMTP: host:port of the capture double that `relay: capture` and mail diverted
-    # by recipientAllow go to [mailpit:1025 — compose's double; the chart runs none, so set it
-    # whenever you set either of those]
-    captureSmtp: ""
-    maxPerDay: ""                     # VEXA_MAIL_MAX_PER_DAY: mail per kind per day [2000]
-    kindsDefault: ""                  # VEXA_MAIL_KINDS_DEFAULT: shipped | on [shipped]
-    inboundFilter: ""                 # VEXA_MAIL_INBOUND_FILTER: vexa | all [vexa]
-    bodyMax: ""                       # VEXA_FLOWS_MAIL_BODY_MAX: inbound body chars into a prompt [4000]
-    notifyChannel: ""                 # VEXA_NOTIFY_CHANNEL: smtp | graph [smtp]
-    # Microsoft 365 over Graph (inbox / notifyChannel "graph"): VEXA_GRAPH_*. The client secret is
-    # rendered into the chart's flows Secret; to keep it out of values, set it with extraEnv valueFrom.
-    graph:
-      tenantId: ""
-      clientId: ""
-      clientSecret: ""
-      mailbox: ""
-  # THE CEILING ON WHAT ONE INBOX CAN COST. Per-sender bounds one correspondent (including a
-  # user whose own mail client has looped); global bounds the deployment, which is the number
-  # that matters when the sender is a hundred allow-listed addresses rather than one.
-  # Extra env on flows-api, flows-worker and flows-mailbox (list of EnvVar, like <component>.extraEnv).
-  extraEnv: []
-  mailRate:
-    perSender: "12"
-    global: "120"
-    windowSeconds: "3600"
-  # CAPTURED FACTS EXPIRE. Days a finished reaction (its refs — an inbound mail's body included —
-  # scratch, receipts and signals), a quarantined mail and an old mail turn are kept before the
-  # flows-worker removes them; spent keyed schedules lose their payload. "0" keeps everything.
-  factRetentionDays: "90"
-  # A read-only key that opens GET /timeline for one named subject (VEXA_FLOWS_TIMELINE_KEY, rendered
-  # into the flows Secret). Empty: only the operator key opens it.
-  timelineKey: ""
-  # Extra Jitsi hosts a meeting link may live on (VEXA_JITSI_HOSTS). Set it to the same value
-  # meeting-api and the MCP service carry (their extraEnv), so every parser agrees what a link is.
-  jitsiHosts: ""
-  # Outbound fan-out: VEXA_FLOWS_ATTENDEE_DOMAINS (empty = the organizer's own domain)
-  # and VEXA_FLOWS_DATA_STATEMENT (the deployment's own sentence about where the words live).
-  outbound:
-    attendeeDomains: ""
-    dataStatement: ""
-  # Nudges outside the Inbox (VEXA_FLOWS_NUDGES*): off unless enabled; empty dials = [5] min idle
-  # floor and [12] deliveries per local day.
-  nudges:
-    enabled: false
-    idleFloorMinutes: ""
-    budgetCeiling: ""
-  # Engine ceilings (ADR-0046). Empty = the code default in brackets.
-  limits:
-    timelineScanRows: ""              # VEXA_TIMELINE_SCAN_ROWS [2000]
-    scheduleCatchupSeconds: ""        # VEXA_FLOWS_SCHEDULE_CATCHUP_S [3600]
-    loopLimit: ""                     # VEXA_FLOWS_LOOP_LIMIT [1]
-    maxHops: ""                       # VEXA_FLOWS_MAX_HOPS [8]
-    userActiveFlows: ""               # VEXA_FLOWS_USER_ACTIVE_FLOWS [20]
-    userMinIntervalSeconds: ""        # VEXA_FLOWS_USER_MIN_INTERVAL_S [900]
-    userRunsPerDay: ""                # VEXA_FLOWS_USER_RUNS_PER_DAY [48]
-    userMessagesPerDay: ""            # VEXA_FLOWS_USER_MESSAGES_PER_DAY [100]
 
-# ── The adoption panel (off by default; ConfigMaps only — this chart never deploys Grafana) ──
-# WHAT IT IS: a Grafana dashboard the operator runs inside their own cluster showing who is
-# actually using this deployment and whether it is spreading — users, teams covered, meetings,
-# and the second-invite rate by a non-organizer. Every number is computed from this cluster's
-# own two Postgres databases by SQL panels; nothing leaves the perimeter and nothing is sent to
-# anyone. Full per-panel definitions: charts/vexa/dashboards/README.md.
-#
-# WHY THIS SHIPS NO GRAFANA: standing an observability stack inside a customer's cluster is
-# their platform team's decision, not a side effect of installing this chart. Enabling this
-# renders three ConfigMaps — the dashboard, a datasource file whose credentials are ${ENV}
-# placeholders Grafana expands itself, and the non-secret half of that environment resolved
-# from this release. A Grafana already running with the standard sidecar picks the first two up
-# by label; an operator without a sidecar imports the JSON by hand (README).
-#
-# THE DATABASE ROLE THE DATASOURCE USES SHOULD HOLD `SELECT` AND NOTHING ELSE. The dashboard
-# issues no writes, and a test refuses to ship a panel that does.
-adoptionPanel:
-  enabled: false
-  # REQUIRED when enabled: the Secret (keys `username`, `password`) of the SELECT-only
-  # `vexa_reporting` role Grafana logs in as — dashboards/reporting-role.sql creates the role.
-  # Never the application's owner credentials; the chart refuses to render with them.
-  readerSecret: ""
-  # The labels the Grafana sidecar watches. Change them only if your sidecar is configured with
-  # non-default label keys; the VALUE is always "1", which is what the sidecar matches on.
-  dashboardLabel: grafana_dashboard
-  datasourceLabel: grafana_datasource
-  # Extra annotations on the dashboard ConfigMap — e.g. the sidecar's folder annotation
-  # (grafana_folder: "Vexa") when you want it filed somewhere other than General.
-  annotations: {}
+# ── The workspaces claim of an earlier release ──
+# Releases before 1.0 kept workspace files on the claim <release>-vexa-agent-workspaces. `helm upgrade`
+# finds it and keeps it by itself. A render with no cluster (helm template, GitOps) cannot look, and
+# stops until this says:
+#   none   there is no such claim (a new install, or the agent service was off)
+#   kept   it exists and is annotated:
+#          kubectl -n <namespace> annotate pvc <release>-vexa-agent-workspaces helm.sh/resource-policy=keep
+agentWorkspaces:
+  claim: ""

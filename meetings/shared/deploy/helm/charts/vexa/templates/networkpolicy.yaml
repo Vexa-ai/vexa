@@ -9,7 +9,7 @@ WHO MAY REACH meeting-api — derived from the callers in the code, not from mem
     meeting bots  lifecycle callbacks and recording uploads: the runtime-managed Pods
     meeting-api   itself
 
-The flows tier does not reach it: it calls the gateway's service door, which forwards its allow-list.
+An external flows engine does not reach it: it calls the gateway's service door, which forwards its allow-list.
 */}}
 {{- $sel := include "vexa.selectorLabels" . }}
 apiVersion: networking.k8s.io/v1

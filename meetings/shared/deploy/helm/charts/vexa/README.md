@@ -53,18 +53,11 @@ auto-join block list), `meetingApi.transcriptionLanguage` / `meetingApi.transcri
   rendering with `helm template`). `VEXA_MCP_DELEGATION_SECRET` (the key admin-api verifies
   delegation tokens with) is generated into the chart Secret; set `secrets.mcpDelegationSecret` to supply
   your own, and with `secrets.existingSecretName` your Secret must carry it.
-- **Generated at install: the CRM's fact seal keypair** (`templates/fact-seal-keys.yaml`, with crm and
-  flows on). The crm outbox signs each card fact with its own Ed25519 private key (the
-  `fact-seal-crm-key` Secret, mounted by crm-outbox alone); flows-api verifies under the public half
-  (`crm.pem` in the `fact-verify-keys` ConfigMap) and cannot sign. Same lifecycle as the identity
-  keypair; set `factSeal.crm.signingKey`, or `factSeal.crm.existingSecret` with
-  `factSeal.crm.publicKey`, when rendering with `helm template`. `secrets.existingSecretName` does
-  not carry it.
 - **Generated at install: the subject-ticket keypairs** (`templates/subject-ticket-keys.yaml`, with
-  flows on). The flows service door forwards a call that acts for a person only with a ticket the
+  `flows.apiUrl` set). The gateway's service door forwards a call that acts for a person only with a ticket the
   producer of that person's fact signed (subject-ticket.v1). One Ed25519 keypair per producer, each
   private key a Secret mounted by that producer alone — `subject-ticket-meetings-key` (meeting-api),
-  `subject-ticket-mail-key` (flows-mailbox and flows-worker)
+  `subject-ticket-mail-key` (for the external flows engine's mail intake, which mounts it from its own release)
   — and the public halves in the `subject-ticket-verify-keys` ConfigMap (`<issuer>.pem`), mounted by
   the gateway alone. Same lifecycle as the identity keypair; per producer set
   `subjectTickets.<issuer>.signingKey`, or `subjectTickets.<issuer>.existingSecret` with
@@ -247,5 +240,5 @@ and `AWS_CA_BUNDLE` point at it, `NODE_EXTRA_CA_CERTS` at your PEM. The bot also
 Chromium's certificate store, which reads no bundle file. It needs no root and no writable root
 filesystem, so it runs under OpenShift restricted-v2. Unset, the chart renders exactly as before.
 
-`storage.s3.caBundle`, and the flows mail CA keep working as before for their own endpoint; when `storage.s3.caBundle` is set,
+`storage.s3.caBundle` keeps working as before for its own endpoint; when `storage.s3.caBundle` is set,
 `AWS_CA_BUNDLE` is left to it.

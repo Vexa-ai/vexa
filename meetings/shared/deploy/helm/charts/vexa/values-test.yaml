@@ -71,3 +71,7 @@ podDisruptionBudgets:
     enabled: false
   runtime:
     enabled: false
+
+# A render with no cluster cannot look for an earlier release's workspaces claim; these have none.
+agentWorkspaces:
+  claim: none

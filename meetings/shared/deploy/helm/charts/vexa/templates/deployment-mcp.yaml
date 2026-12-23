@@ -60,13 +60,9 @@ spec:
               value: "http://{{ include "vexa.componentName" (list . "admin-api") }}:{{ .Values.adminApi.service.port }}"
             - name: MEETING_API_URL
               value: "http://{{ include "vexa.componentName" (list . "meeting-api") }}:{{ .Values.meetingApi.service.port }}"
-            {{- if .Values.crm.enabled }}
-            - name: CRM_API_URL
-              value: "http://{{ include "vexa.componentName" (list . "crm-api") }}:8300"
-            {{- end }}
-            {{- if .Values.flows.enabled }}
+            {{- if include "vexa.flowsApiUrl" . }}
             - name: FLOWS_API_URL
-              value: "http://{{ include "vexa.componentName" (list . "flows-api") }}:18200"
+              value: {{ include "vexa.flowsApiUrl" . | quote }}
             # flows' two operator-keyed tools (flows_submit, flow_lifecycle) need the key this edge
             # presents on their behalf; without it the boot refuses to list a tool it cannot call.
             - name: VEXA_FLOWS_API_KEY
