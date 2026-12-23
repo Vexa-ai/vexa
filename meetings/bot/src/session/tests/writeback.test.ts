@@ -198,10 +198,11 @@ async function main(): Promise<void> {
   const launch = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../capture/browser-launch.ts'), 'utf8');
   check('teardown withholds the write-back without sign-in evidence',
     /!shouldWriteBack\(inv\.authenticated, opts\.signInEvidence\?\.\(\) \?\? \{ lobbyReached: false, admitted: false \}\)/.test(launch));
-  const index = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../index.ts'), 'utf8');
+  const wiring = (file: string) =>
+    readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../wiring', file), 'utf8');
   check('the composition root feeds the lifecycle statuses to the evidence and hands it to the launch',
-    /observeLifecycle\(lifecycleSink, \(status\) => signIn\.observe\(status\)\)/.test(index)
-    && /launchBrowser\(inv, \{ signInEvidence: signIn\.evidence, /.test(index));
+    /observeLifecycle\(lifecycleSink, \(status\) => signIn\.observe\(status\)\)/.test(wiring('control-plane.ts'))
+    && /launchBrowser\(inv, \{ signInEvidence: signIn\.evidence, /.test(wiring('browser-meeting.ts')));
 
   if (failed) {
     console.error(`\n❌ session-writeback.test — ${failed} check(s) failed`);
