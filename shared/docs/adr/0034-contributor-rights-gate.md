@@ -2,6 +2,9 @@
 
 **Status:** proposed
 
+> **Superseded, 2026-12-23.** The rights declaration, its check and the CLA forms are gone. The DCO sign-off on every
+> commit is what an author certifies, and it is checked as strictly as before ([CONTRIBUTING](../../../.github/CONTRIBUTING.md), *Signing off*).
+
 ## Context
 
 Apache-2.0 supplies inbound contribution terms, but a pull request can still leave ambiguity about

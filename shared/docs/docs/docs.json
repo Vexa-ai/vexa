@@ -184,13 +184,16 @@
           "governance/index",
           "governance/architecture",
           "governance/arch-compliance",
-          "governance/delivery",
-          "governance/contributor-rights"
+          "governance/delivery"
         ]
       }
     ]
   },
   "redirects": [
+    {
+      "source": "/governance/contributor-rights",
+      "destination": "/governance/delivery"
+    },
     {
       "source": "/vexa-lite-deployment",
       "destination": "/deployment-lite"
