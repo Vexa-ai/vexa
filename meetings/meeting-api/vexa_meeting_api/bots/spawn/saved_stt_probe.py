@@ -20,7 +20,7 @@ from typing import Dict, Optional, Tuple
 import httpx
 
 from vexa_meeting_api.machinery.infra import config_preflight as cp
-from vexa_meeting_api.events.webhooks import ssrf
+from vexa_shared import outbound_url
 from vexa_meeting_api.machinery.infra.env_flags import env_flag
 
 FAULT_KINDS = frozenset(cp.CONFIG_FAULT_KINDS) | {"internal_address"}
@@ -58,8 +58,8 @@ def probe_endpoint(url: str, token: str) -> dict:
     """Blocking, never raises. ``{"ok", "kind", "status"}``."""
     http, timeout, _ = _spec()
     try:
-        ssrf.validate_url(url, resolver, what="url", resolve=True)
-    except ssrf.SSRFError as exc:
+        outbound_url.validate_url(url, resolver, what="url", resolve=True)
+    except outbound_url.SSRFError as exc:
         kind = "unreachable" if "could not be resolved" in str(exc) else "internal_address"
         return {"ok": False, "kind": kind, "status": None}
     content_type, body = cp.audio_probe_body("whisper-1")
@@ -67,10 +67,10 @@ def probe_endpoint(url: str, token: str) -> dict:
     if (token or "").strip():
         headers["Authorization"] = f"Bearer {token.strip()}"
     try:
-        transport = ssrf.build_pinned_sync_transport(resolver=resolver)
+        transport = outbound_url.build_pinned_sync_transport(resolver=resolver)
         with httpx.Client(transport=transport, follow_redirects=False, timeout=timeout) as client:
             status = client.post(cp.probe_url(url, http["path"]), content=body, headers=headers).status_code
-    except ssrf.SSRFError:
+    except outbound_url.SSRFError:
         return {"ok": False, "kind": "internal_address", "status": None}
     except Exception:  # noqa: BLE001 — the text may carry the URL; discarded
         return {"ok": False, "kind": "unreachable", "status": None}

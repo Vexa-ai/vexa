@@ -31,9 +31,9 @@ from vexa_meeting_api.events.webhooks.delivery import (
     sign_payload,
     verify_signature,
 )
+from vexa_meeting_api.events.webhooks.fakes import InMemoryDeliveryLedger
 from vexa_meeting_api.events.webhooks.ledger import (
     DEFAULT_MAX_PER_USER,
-    InMemoryDeliveryLedger,
     RedisDeliveryLedger,
     build_delivery_record,
 )

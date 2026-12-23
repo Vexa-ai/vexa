@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # The schema-of-record + its mirror. Add a file here only when a NEW service owns real tables.
 MODEL_FILES = [
     "meetings/identity/src/admin_api/schema/models.py",
-    "meetings/meeting-api/vexa_meeting_api/meeting/tables/models.py",
+    "meetings/shared/library/vexa_shared/meeting_tables/models.py",
 ]
 
 # SQLite databases a service creates from DDL it carries as source constants, not models: the file,

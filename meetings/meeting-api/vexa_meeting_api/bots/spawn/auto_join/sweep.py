@@ -42,7 +42,6 @@ entrypoint (``__main__``) wraps it in the standard poll loop; tests drive single
 """
 from __future__ import annotations
 
-import os
 from datetime import datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable, Optional
 

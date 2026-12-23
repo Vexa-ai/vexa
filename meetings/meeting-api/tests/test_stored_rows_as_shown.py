@@ -1,5 +1,5 @@
 """Every route shows a stored row through one projection: its free text masked, its internal keys left out
-(runtime_fault.safe_row_data, collector/projection.py).
+(doors/outbound/stored_text.py, meeting/record/projection.py).
 
 Every route of the whole app is listed here, so a new one fails ``test_every_route_is_listed`` until it
 gets a case, or a line in ``NO_ROW`` saying why it has no row to show.
@@ -17,14 +17,14 @@ from fastapi.routing import APIRoute, APIWebSocketRoute
 from fastapi.testclient import TestClient
 
 from vexa_meeting_api import create_app
-from vexa_meeting_api.doors.outbound import runtime_fault as rf
+from vexa_meeting_api.doors.outbound import stored_text as st
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 from vexa_meeting_api.meeting.record.projection import OWNER_ONLY_KEYS, project_list_data, project_response_data
 from vexa_meeting_api.bots.lifecycle.stop.router import InMemoryCommandPublisher
 from vexa_meeting_api.outputs.recordings.fakes import InMemoryRecordingRepo
 from vexa_meeting_api.events.webhooks.delivery import clean_meeting_data
 from vexa_meeting_api.schedule.calendar_sync.tests.test_sync import _SharedStore
-from doubles.places import source_files
+from doubles.places import SERVICE, source_files
 
 USER = 7
 H = {"x-user-id": str(USER)}
@@ -190,6 +190,8 @@ NO_ROW = {
     ("GET", "/user/calendars/{calendar_id}/sync"): "the calendar's sync stamp",
     ("POST", "/user/calendars/{calendar_id}/sync"): "the calendar's sync stamp",
     ("POST", "/meetings/calendar-sync"): "ids and counts of what the caller's own feed changed",
+    ("POST", "/meetings/upload"): "the meeting just made of the caller's own upload; no earlier row",
+    ("POST", "/meetings/{meeting_id}/transcribe"): "how much of the caller's own recording was transcribed; no row",
     ("POST", "/meetings/import"): "a preview of the uploaded file, or the new meeting's id",
     ("POST", "/bots/{platform}/{native_meeting_id}/chat"): "the request's id; the bot answers it later",
     ("GET", "/bots/{platform}/{native_meeting_id}/chat/{request_id}"): "what the bot answered, from redis",
@@ -252,6 +254,15 @@ def test_every_route_is_listed():
     new = sorted(served - listed)
     assert not new, f"give each new route a case here, or say in NO_ROW why it shows no row: {new}"
     assert not listed - served, f"listed, but served no more: {sorted(listed - served)}"
+
+
+@pytest.mark.parametrize("path", ["/meetings/upload", "/meetings/{meeting_id}/transcribe"])
+def test_who_may_have_a_recording_transcribed(path):
+    """A signed-in user, with a key that may send bots or read transcripts; nobody without an identity."""
+    table = json.loads((SERVICE / "routes.v1.json").read_text())["routes"]
+    (scopes,) = [r["scopes"] for r in table if (r["method"], r["path"]) == ("POST", path)]
+    assert scopes == ["bot", "tx"]
+    assert World().client.post(path.replace("{meeting_id}", str(DONE))).status_code == 401
 
 
 def _text(r) -> str:
@@ -319,7 +330,7 @@ def test_each_key_is_masked_for_every_reader_and_the_row_is_kept(key):
 
 
 def test_the_list_of_free_text_keys_is_whole():
-    assert set(FREE_TEXT) == set(rf.TEXT_KEYS)
+    assert set(FREE_TEXT) == set(st.TEXT_KEYS)
 
 
 @pytest.mark.parametrize("status,typed", [("failed", "bot.failed"), ("completed", "meeting.completed")])
@@ -454,5 +465,5 @@ def test_whatever_text_a_bot_reports_lands_under_a_masked_key():
     assert r.status_code == 200, r.text
     held = {k for k, v in repo._meetings[LIVE]["data"].items() if "planted" in json.dumps(v)}
     assert {"failure_reason", "bot_logs"} <= held | {"failure_reason"}, held
-    new = held - set(rf.TEXT_KEYS) - set(AS_REPORTED) - {"transcript_gaps"}      # masked where it is read: collector/gaps.py
+    new = held - set(st.TEXT_KEYS) - set(AS_REPORTED) - {"transcript_gaps"}      # masked where it is read: collector/gaps.py
     assert not new, f"mask each new free-text key (TEXT_KEYS), or say in AS_REPORTED why it is shown as it is: {sorted(new)}"

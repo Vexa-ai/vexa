@@ -13,7 +13,7 @@ spawns one (``POST /bots``, the MCP and agent tools that call it, and the calend
    (``collector.meeting_link``). Those are accepted on any host that resolves publicly, or on a
    host the operator names in ``VEXA_MEETING_HOST_ALLOW``.
 2. **The host reaches the internet, not the deployment.** Every address the host resolves to is
-   checked (a host this service cannot resolve passes here; the bot checks it again at navigation) by the outbound URL guard (``webhooks/ssrf.py``, the vendored outbound-url.v1 rule):
+   checked (a host this service cannot resolve passes here; the bot checks it again at navigation) by the outbound URL guard (``vexa_shared.outbound_url``):
    loopback, private, CGNAT, link-local and cloud metadata, and reserved addresses refuse the URL.
    ``VEXA_MEETING_HOST_ALLOW`` (an ``OperatorAllowance``: exact host names and CIDRs) admits an
    on-prem meeting server inside the operator's network; it never admits loopback or metadata.
@@ -30,7 +30,7 @@ from typing import Callable, List, Optional
 from urllib.parse import urlsplit
 
 from vexa_meeting_api.meeting.record.meeting_link import parse_meeting_url
-from vexa_meeting_api.events.webhooks import ssrf
+from vexa_shared import outbound_url
 
 MEETING_HOST_ALLOW_ENV = "VEXA_MEETING_HOST_ALLOW"
 
@@ -62,11 +62,11 @@ class MeetingHostRefused(ValueError):
     """The meeting URL may not be given to a bot. The message is for the person who sent it."""
 
 
-def meeting_host_allowance(raw: Optional[str] = None) -> ssrf.OperatorAllowance:
+def meeting_host_allowance(raw: Optional[str] = None) -> outbound_url.OperatorAllowance:
     """The operator's ``VEXA_MEETING_HOST_ALLOW``, parsed (``raw`` is the test seam). Raises
     ``ValueError`` naming a bad entry; the boot calls this once so a typo refuses the boot."""
     value = os.getenv(MEETING_HOST_ALLOW_ENV, "") if raw is None else raw
-    return ssrf.parse_allowance(value, what=MEETING_HOST_ALLOW_ENV)
+    return outbound_url.parse_allowance(value, what=MEETING_HOST_ALLOW_ENV)
 
 
 def allowance_entries(raw: Optional[str] = None) -> List[str]:
@@ -80,7 +80,7 @@ def _on_domains(host: str, domains) -> bool:
 
 
 def _platform_host_reason(platform: str, url: str, host: str,
-                          allow: ssrf.OperatorAllowance) -> Optional[str]:
+                          allow: outbound_url.OperatorAllowance) -> Optional[str]:
     """Why ``host`` is not a ``platform`` meeting host, or ``None`` when it is."""
     domains = PLATFORM_DOMAINS.get(platform)
     if domains is None:
@@ -102,7 +102,7 @@ def _platform_host_reason(platform: str, url: str, host: str,
 
 
 def check_meeting_url(platform: str, url: str, *,
-                      allow: Optional[ssrf.OperatorAllowance] = None,
+                      allow: Optional[outbound_url.OperatorAllowance] = None,
                       resolve: Optional[Callable[[str], List[str]]] = None) -> List[str]:
     """Hold ``url`` to both rules for ``platform``; the checked addresses, or ``MeetingHostRefused``.
 
@@ -115,7 +115,7 @@ def check_meeting_url(platform: str, url: str, *,
         raise MeetingHostRefused("meeting_url does not parse as a URL") from None
     if parts.scheme.lower() != "https" or not host:
         raise MeetingHostRefused("meeting_url must be an https:// URL with a host")
-    literal = ssrf.literal_address(host)
+    literal = outbound_url.literal_address(host)
     if literal is not None:
         if platform in CUSTOM_HOST_PLATFORMS and allow.admits_ip(literal):
             return [str(literal)]
@@ -126,9 +126,9 @@ def check_meeting_url(platform: str, url: str, *,
     if reason:
         raise MeetingHostRefused(f"meeting_url refused: {reason}")
     try:
-        pinned = ssrf.validate_url(url, resolve or resolver, what="meeting_url",
+        pinned = outbound_url.validate_url(url, resolve or resolver, what="meeting_url",
                                    allow=allow or None)
-    except ssrf.SSRFError as e:
+    except outbound_url.SSRFError as e:
         if "could not be resolved" in str(e):
             # Nothing to reach from here. A deployment whose egress goes through a proxy may not
             # resolve public names at all; the bot checks every navigation again with its own
@@ -142,6 +142,6 @@ def check_meeting_url(platform: str, url: str, *,
 
 
 async def check_meeting_url_async(platform: str, url: str, *,
-                                  allow: Optional[ssrf.OperatorAllowance] = None) -> List[str]:
+                                  allow: Optional[outbound_url.OperatorAllowance] = None) -> List[str]:
     """``check_meeting_url`` with its DNS lookup off the event loop."""
     return await asyncio.to_thread(check_meeting_url, platform, url, allow=allow)

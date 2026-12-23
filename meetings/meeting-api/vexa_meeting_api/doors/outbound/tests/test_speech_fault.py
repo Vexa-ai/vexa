@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from vexa_meeting_api import create_app
-from vexa_meeting_api.doors.outbound import runtime_fault as rf
+from vexa_meeting_api.doors.outbound import stored_text as st
 from vexa_meeting_api.doors.outbound import speech_fault
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 from vexa_meeting_api.meeting.record.projection import project_list_data, project_response_data
@@ -65,9 +65,9 @@ def test_the_bots_log_line_has_the_sentence_too(detail):
 @pytest.mark.parametrize("kind", list(speech_fault.SENTENCES))
 def test_each_kind_has_its_sentence(kind):
     said = speech_fault.SENTENCES[kind]
-    assert rf.safe_row_data({"stt_fault": _fault("planted", kind)})["stt_fault"] == _fault(f"{said} (HTTP 500)", kind)
-    assert rf.safe_row_data({"stt_fault": _fault("planted", kind, None)})["stt_fault"]["kinds"][0]["detail"] == said
-    assert rf.safe_text(said) == said
+    assert st.safe_row_data({"stt_fault": _fault("planted", kind)})["stt_fault"] == _fault(f"{said} (HTTP 500)", kind)
+    assert st.safe_row_data({"stt_fault": _fault("planted", kind, None)})["stt_fault"]["kinds"][0]["detail"] == said
+    assert st.safe_text(said) == said
 
 
 def test_the_kinds_are_the_bots():
@@ -95,7 +95,7 @@ def test_any_other_shape_shows_no_text_either(held):
 def test_numbers_and_an_empty_report_stay():
     for held in (None, {}, {"total": 2}, {"total": 2, "kinds": []}, {"kinds": [{"kind": "timeout", "count": 1, "first_at": AT}], "total": 1}):
         data = {"stt_fault": held, "reason": "stt_degraded: timeout\u00d71, lane_deaf\u00d72"}
-        assert rf.safe_row_data(data) is data
+        assert st.safe_row_data(data) is data
 
 
 @pytest.mark.parametrize("detail", DETAILS)

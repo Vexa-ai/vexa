@@ -44,5 +44,6 @@ pythonpath = [
     "tests",
     "../../src",
     "../../../meeting-api",
+    "../../../shared/library",
 ]
 asyncio_mode = "auto"
