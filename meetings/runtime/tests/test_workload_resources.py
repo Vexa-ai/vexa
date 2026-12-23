@@ -238,6 +238,17 @@ def test_default_registry_sizes_the_two_profiles_independently(monkeypatch):
     assert reg.get("agent").resources == Resources(cpu=0.5, memoryMb=1024)
 
 
+def test_the_discord_bot_is_sized_apart_from_the_meeting_bot(monkeypatch):
+    monkeypatch.setenv("RUNTIME_BOT_CPU", "1")
+    monkeypatch.setenv("RUNTIME_BOT_MEMORY_MB", "2048")
+    monkeypatch.delenv("RUNTIME_DISCORD_BOT_CPU", raising=False)
+    assert default_registry().get("discord-bot").resources is None
+    monkeypatch.setenv("RUNTIME_DISCORD_BOT_CPU", "0.5")
+    monkeypatch.setenv("RUNTIME_DISCORD_BOT_MEMORY_MB", "512")
+    sized = default_registry().get("discord-bot").resources
+    assert (sized.cpu, sized.memoryMb) == (0.5, 512)
+
+
 def test_default_registry_emits_no_resources_when_unset(monkeypatch):
     """The chart's unset case: no env ⇒ no profile default ⇒ the optional contract is preserved."""
     monkeypatch.setenv("BROWSER_IMAGE", "bot:test")

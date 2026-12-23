@@ -476,6 +476,26 @@
       ]
     },
     {
+      "key": "RUNTIME_DISCORD_BOT_CPU",
+      "type": "number",
+      "class": "defaulted",
+      "default": "(unset — the Discord bot declares no cpu)",
+      "description": "k8s backend: CPU cores every SPAWNED Discord bot Pod declares, as BOTH request and limit. It runs no browser, so it is sized apart from the meeting bot. Unset/empty ⇒ no cpu declared; a non-numeric value, or one between 0 and 0.001, is fatal at boot",
+      "targets": [
+        "helm"
+      ]
+    },
+    {
+      "key": "RUNTIME_DISCORD_BOT_MEMORY_MB",
+      "type": "integer",
+      "class": "defaulted",
+      "default": "(unset — the Discord bot declares no memory)",
+      "description": "k8s backend: memory (MiB) every SPAWNED Discord bot Pod declares, as BOTH request and limit. Unset/empty ⇒ no memory declared; a non-numeric value is fatal at boot",
+      "targets": [
+        "helm"
+      ]
+    },
+    {
       "key": "RUNTIME_K8S_BOT_NODE_SELECTOR",
       "class": "defaulted",
       "default": "(unset — meeting-bot Pods take the runtime-wide RUNTIME_K8S_NODE_SELECTOR)",

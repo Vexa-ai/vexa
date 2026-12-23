@@ -53,6 +53,12 @@ def test_registry_resolves_meeting_bot_and_agent():
     assert reg.resolve("does-not-exist") is None
 
 
+def test_every_bot_profile_is_swept_when_it_has_ended(monkeypatch):
+    monkeypatch.setenv("SIGNED_IN_BROWSER_IMAGE", "signed-in:1")
+    from vexa_runtime.profiles.deployment import MEETING_BOT_PROFILES
+    assert set(MEETING_BOT_PROFILES) == set(default_registry().names()) - {"agent"}
+
+
 def test_meeting_bot_uses_browser_image_from_env(monkeypatch):
     monkeypatch.setenv("BROWSER_IMAGE", "registry.example.com/vexa-bot:0.12")
     reg = default_registry()
