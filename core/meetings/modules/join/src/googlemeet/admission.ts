@@ -1,4 +1,4 @@
-import { Page } from "playwright";
+import { Locator, Page } from "playwright";
 import { log, callAwaitingAdmissionCallback, callBlockedCallback } from "../_host";
 import { BotConfig } from "../_host";
 import { checkEscalation, triggerEscalation, getEscalationExtensionMs, wasEscalationTriggered } from "../shared/escalation";
@@ -7,8 +7,10 @@ import {
   googleWaitingRoomIndicators,
   googleRejectionIndicators,
   googleConsentPromptIndicators,
-  googleJoinNoticeJoinNowSelectors,
-  googleRecordingNoticeJoinNowSelectors,
+  googleNoticeDialogSelector,
+  googleNoticeJoinNowSelector,
+  googleNotesNoticeText,
+  googleRecordingNoticeText,
   googleKnockExpiredIndicators
 } from "./selectors";
 
@@ -317,12 +319,31 @@ export async function checkForWaitingRoomIndicators(page: Page): Promise<boolean
   return false;
 }
 
-// Detect a Meet prompt over the call (Gemini "take notes for me" / "taking notes", another
-// notetaker's "will be shared with" notice) — the bot isn't truly participating until it is
-// answered (Vexa-ai/vexa#429, #1727). Mirrors checkForWaitingRoomIndicators: a pre-admission state
-// that suppresses the "admitted" signal. Callers first try acknowledgeJoinNotice; only a prompt
-// it can't answer escalates to needs_human_help.
+// The join notice on the page (selectors.ts), if any, and its "Join now". The one place that reads what a
+// notice says: a dialog that names recording or transcription is a `recording` notice whatever else it
+// says, and while one is up no other notice is offered.
+async function readMeetNotice(page: Page): Promise<{ kind: "recording" | "notes"; joinNow: Locator } | null> {
+  try {
+    const dialogs = page.locator(googleNoticeDialogSelector);
+    const recording = dialogs.filter({ hasText: googleRecordingNoticeText }).locator(googleNoticeJoinNowSelector).first();
+    if (await recording.isVisible()) return { kind: "recording", joinNow: recording };
+    // The locator is resolved again at the click, so it excludes the recording text itself: a dialog
+    // whose text changed in between is not clicked.
+    const notes = dialogs.filter({ hasText: googleNotesNoticeText, hasNotText: googleRecordingNoticeText })
+      .locator(googleNoticeJoinNowSelector).first();
+    if (await notes.isVisible()) return { kind: "notes", joinNow: notes };
+  } catch {
+    // An unreadable page shows no notice the bot could answer.
+  }
+  return null;
+}
+
+// Detect a Meet prompt over the call (a join notice, or Gemini's "take notes for me") — the bot isn't
+// truly participating until it is answered (Vexa-ai/vexa#429, #1727). Mirrors
+// checkForWaitingRoomIndicators: a pre-admission state that suppresses the "admitted" signal. Callers
+// first try acknowledgeJoinNotice; only a prompt it can't answer escalates to needs_human_help.
 export async function hasConsentPrompt(page: Page): Promise<boolean> {
+  if (await readMeetNotice(page)) return true;
   for (const selector of googleConsentPromptIndicators) {
     try {
       const element = await page.locator(selector).first();
@@ -336,39 +357,33 @@ export async function hasConsentPrompt(page: Page): Promise<boolean> {
   return false;
 }
 
-// Answer a Meet JOIN NOTICE by clicking the "Join now" inside it (googleJoinNoticeJoinNowSelectors)
-// — exactly what a human joiner clicks. Never "Leave", which would drop the bot. Returns true when
-// it clicked, false when no such button is visible (a different prompt → the caller holds). Meet's own
-// recording or transcription notice is answered only with `acceptRecordingNotice`.
+// Answer a Meet JOIN NOTICE by clicking the "Join now" inside it — exactly what a human joiner clicks.
+// Never "Leave", which would drop the bot. Returns true when it clicked, false when there is no notice
+// it may answer (the caller holds): one that names recording or transcription needs `acceptRecordingNotice`.
 export async function acknowledgeJoinNotice(page: Page, acceptRecordingNotice = false): Promise<boolean> {
-  const answerable = acceptRecordingNotice
-    ? [...googleJoinNoticeJoinNowSelectors, ...googleRecordingNoticeJoinNowSelectors]
-    : googleJoinNoticeJoinNowSelectors;
-  for (const selector of answerable) {
-    try {
-      const button = page.locator(selector).first();
-      if (await button.isVisible()) {
-        await button.click();
-        return true;
-      }
-    } catch {
-      continue;
-    }
+  const notice = await readMeetNotice(page);
+  if (!notice || (notice.kind === "recording" && !acceptRecordingNotice)) return false;
+  try {
+    await notice.joinNow.click();
+    return true;
+  } catch {
+    return false;
   }
-  return false;
 }
 
 // A Meet prompt over the call or the lobby: a JOIN NOTICE is answered with its "Join now" and admission
 // is re-checked on the next pass. Any other prompt is a consent decision the bot does not make: summon
 // a human via needs_human_help and keep polling (mirrors the reCAPTCHA "stay for human solve" handling;
-// #429 still holds there).
+// #429 still holds there). Call it after a visible lobby is reported: lifecycle.v1 accepts needs_help from
+// awaiting_admission.
 async function answerMeetPrompt(page: Page, botConfig: BotConfig): Promise<void> {
   if (await acknowledgeJoinNotice(page, botConfig.acceptRecordingNotice)) {
     log('✅ Meet join notice — clicked "Join now"; re-checking admission');
-  } else if (!wasEscalationTriggered() && await hasConsentPrompt(page)) {
-    log("🧑‍⚖️ Meet prompt the bot may not answer — escalating to needs_human_help; not auto-consenting.");
-    await triggerEscalation(botConfig, "consent_required");
+    return;
   }
+  if (wasEscalationTriggered() || !(await hasConsentPrompt(page))) return;
+  log("🧑‍⚖️ Meet prompt the bot may not answer — escalating to needs_human_help; not auto-consenting.");
+  await triggerEscalation(botConfig, "consent_required");
 }
 
 /** The reason code of a join that ended at Meet's recording or transcription notice. */
@@ -377,13 +392,10 @@ export const GOOGLE_RECORDING_NOTICE = "google_meet_recording_notice";
 // The wait is over and Meet's recording or transcription notice is still up: the host did admit the bot,
 // so this is not a lobby timeout, and another bot would stop at the same notice.
 async function throwIfRecordingNoticeUnanswered(page: Page): Promise<void> {
-  for (const selector of googleRecordingNoticeJoinNowSelectors) {
-    if (await page.locator(selector).first().isVisible().catch(() => false)) {
-      throw new AdmissionError("denial",
-        `${GOOGLE_RECORDING_NOTICE}: Google Meet is recording or transcribing this call and asks each participant to accept that before joining; ` +
-        "nobody answered for the bot. Set VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE=1 to let bots accept it");
-    }
-  }
+  if ((await readMeetNotice(page))?.kind !== "recording") return;
+  throw new AdmissionError("denial",
+    `${GOOGLE_RECORDING_NOTICE}: Google Meet is recording or transcribing this call and asks each participant to accept that before joining; ` +
+    "nobody answered for the bot. Set VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE=1 to let bots accept it");
 }
 
 // Terminal admission verdicts carry an honest reason: a host denial says so, and an
@@ -470,8 +482,6 @@ export async function waitForGoogleMeetingAdmission(
       return true;
     }
 
-    await answerMeetPrompt(page, botConfig);
-
     // Meet may refuse the knock outright ("You can't join this video call", see refusal.ts). Its
     // screen carries "Return to home screen", a waiting indicator, so this runs before that check.
     await throwIfGoogleJoinRefused(page, "admission start");
@@ -500,7 +510,8 @@ export async function waitForGoogleMeetingAdmission(
       
       stillInWaitingRoom = true;
     }
-    
+    await answerMeetPrompt(page, botConfig);
+
     // If we're in waiting room, wait for the full timeout period for admission
     if (stillInWaitingRoom) {
       log(`Bot is in Google Meet waiting room. Waiting for ${timeout}ms for admission...`);
@@ -535,9 +546,9 @@ export async function waitForGoogleMeetingAdmission(
           // Keep waiting if neither admitted nor rejected
         } else {
           unknownStateDuration = 0;
-          // Behind a Meet prompt the lobby text stays rendered.
-          await answerMeetPrompt(page, botConfig);
         }
+        // The lobby text can stay rendered behind a Meet prompt, or be gone.
+        await answerMeetPrompt(page, botConfig);
 
         // Escalation check
         const elapsedMs = Date.now() - startTime;
@@ -603,6 +614,9 @@ export async function waitForGoogleMeetingAdmission(
           break;
         }
 
+        // A prompt can come up here with no lobby text at all.
+        await answerMeetPrompt(page, botConfig);
+
         // Track unknown state for escalation
         unknownStateDuration2 += checkInterval;
         const elapsedMs = Date.now() - startTime;
@@ -628,9 +642,8 @@ export async function waitForGoogleMeetingAdmission(
           if (!stillWaiting) {
             const admissionFound2 = await checkForGoogleAdmissionIndicators(page, botConfig.acceptRecordingNotice);
             if (admissionFound2) return true;
-          } else {
-            await answerMeetPrompt(page, botConfig);
           }
+          await answerMeetPrompt(page, botConfig);
           await page.waitForTimeout(checkInterval);
         }
       }

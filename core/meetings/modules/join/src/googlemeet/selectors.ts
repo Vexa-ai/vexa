@@ -73,17 +73,25 @@ export const googleJoinRefusedIndicators: string[] = [
   'text=You can’t join this video call', // typographic apostrophe
 ];
 
-// Meet's own recording or transcription notice: "This video call is being transcribed" / "being
-// recorded", Leave / Join now. Where the meeting's administrator requires consent, "Join now" is how a
-// participant gives it, so the bot clicks it only when its operator chose to
-// (BotConfig.acceptRecordingNotice). Only a dialog with that button is the notice: an in-call "recording"
-// badge or a message to dismiss does not match.
-export const googleRecordingNoticeJoinNowSelectors: string[] = [
-  '[role="dialog"]:has-text("being transcribed") :is(button, [role="button"]):has-text("Join now")',
-  '[role="alertdialog"]:has-text("being transcribed") :is(button, [role="button"]):has-text("Join now")',
-  '[role="dialog"]:has-text("being recorded") :is(button, [role="button"]):has-text("Join now")',
-  '[role="alertdialog"]:has-text("being recorded") :is(button, [role="button"]):has-text("Join now")',
-];
+// Meet's JOIN NOTICES: a dialog over the call that offers Leave / Join now and keeps the joiner out of
+// the media until it is answered. What a notice says decides who may answer it, and that is read from
+// the whole dialog's text (admission.ts readMeetNotice), because one dialog can say several things:
+//  - it names recording or transcription: where the meeting's administrator requires consent, "Join now"
+//    is how a participant gives it, so the bot clicks it only when its operator chose to
+//    (BotConfig.acceptRecordingNotice), whatever else the dialog says;
+//  - otherwise "Gemini is taking notes" (#1251) or "Your call audio and video will be shared with
+//    <notetaker>" (#1727, @manoloalvarez): every participant clicks "Join now" to enter, and so does
+//    the bot. These are the one exception to #429.
+// The bot never clicks "Leave". Only a dialog that holds a visible "Join now" is a notice: the pre-join
+// screen's own button, an in-call "recording" badge and a prompt to START notes are not. The copy is
+// English because Meet's page is pinned to English (shared/ui-locale.ts); on a page in another language
+// nothing here matches and nothing is clicked.
+export const googleNoticeJoinNowSelector = ':is(button, [role="button"]):has-text("Join now")';
+export const googleNoticeDialogSelector =
+  `:is([role="dialog"], [role="alertdialog"]):has(${googleNoticeJoinNowSelector}:visible)`;
+// Word stems, so "recorded", "recording", "transcribed" and "transcript" all count.
+export const googleRecordingNoticeText = /record|transcri/i;
+export const googleNotesNoticeText = /taking notes|gemini|will be shared with/i;
 
 // Google's Gemini "take notes for me" in-call consent prompt (Vexa-ai/vexa#454,
 // @thatditsyboy; issue #429). This is a consent gate, not mere chrome: until a
@@ -117,23 +125,6 @@ export const googleConsentPromptIndicators: string[] = [
   // until it is answered. Dialog-scoped, like "taking notes" above.
   '[role="dialog"]:has-text("will be shared with")',
   '[role="alertdialog"]:has-text("will be shared with")',
-  ...googleRecordingNoticeJoinNowSelectors,
-];
-
-// The "Join now" inside Meet's JOIN NOTICES: "Gemini is taking notes" (#1251) and
-// "Your call audio and video will be shared with <notetaker>" (#1727, @manoloalvarez). Both read
-// Leave / Join now, and both tell a joiner that someone else in the call is taking notes; every
-// human participant clicks "Join now" to enter. These notices are the one exception to #429:
-// the bot clicks "Join now" inside them and NEVER "Leave". Scoped to the dialog's
-// copy so it can't hit the pre-join screen's own "Join now", and so a different prompt (e.g.
-// "take notes for me", which asks to START notes) finds no match and still holds for a human.
-export const googleJoinNoticeJoinNowSelectors: string[] = [
-  '[role="dialog"]:has-text("taking notes") :is(button, [role="button"]):has-text("Join now")',
-  '[role="alertdialog"]:has-text("taking notes") :is(button, [role="button"]):has-text("Join now")',
-  '[role="dialog"]:has-text("Gemini") :is(button, [role="button"]):has-text("Join now")',
-  '[role="alertdialog"]:has-text("Gemini") :is(button, [role="button"]):has-text("Join now")',
-  '[role="dialog"]:has-text("will be shared with") :is(button, [role="button"]):has-text("Join now")',
-  '[role="alertdialog"]:has-text("will be shared with") :is(button, [role="button"]):has-text("Join now")',
 ];
 
 export const googleRejectionIndicators: string[] = [
