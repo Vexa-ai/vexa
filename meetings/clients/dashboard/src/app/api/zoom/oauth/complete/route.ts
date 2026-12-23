@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHmac, timingSafeEqual } from "crypto";
 import { getAuthenticatedUserId } from "@/lib/auth-utils";
+import { zoomStateSecret } from "@/lib/oauth-state-secret";
 import { getUserById, updateUser } from "@/lib/vexa-admin-api";
 import {
   ZOOM_PENDING_REQUEST_COOKIE,
@@ -23,15 +24,6 @@ function getZoomClientId(): string {
 
 function getZoomClientSecret(): string {
   return process.env.ZOOM_OAUTH_CLIENT_SECRET || process.env.ZOOM_CLIENT_SECRET || "";
-}
-
-function getStateSecret(): string {
-  return (
-    process.env.ZOOM_OAUTH_STATE_SECRET ||
-    process.env.NEXTAUTH_SECRET ||
-    process.env.VEXA_ADMIN_API_KEY ||
-    ""
-  );
 }
 
 function resolveRedirectUri(req: NextRequest): string {
@@ -145,7 +137,7 @@ export async function POST(req: NextRequest) {
 
     const clientId = getZoomClientId();
     const clientSecret = getZoomClientSecret();
-    const stateSecret = getStateSecret();
+    const stateSecret = zoomStateSecret();
     if (!clientId || !clientSecret || !stateSecret) {
       return NextResponse.json(
         { error: "Zoom OAuth is not configured on the dashboard" },
