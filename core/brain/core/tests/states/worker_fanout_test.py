@@ -56,9 +56,9 @@ class Store:
 st = Store()
 S = types.SimpleNamespace(get_node=st.get_node, write=st.write, Fail=Fail, seedkeys=seedkeys, op_writer=lambda by: by == OP, AGENT=types.SimpleNamespace(v=None))
 import worker as W
-import json as _json, limits as LM   # the seeded Limits record (stand-seed/product/operator/limits.json): the values the core had in code
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))); from pkg.corepath import seed_root   # noqa: E402 (core/brain/; PKG_SEED: the stand seed)
-W.LIMS, W.CEILS, _ = LM.check(_json.load(open(os.path.join(seed_root(), "product", "operator", "limits.json"))))
+import json as _json, limits as LM   # the Limits record a fresh install writes: the values the core had in code
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))); from fixtures.limits import limits_record   # noqa: E402 (core/brain/)
+W.LIMS, W.CEILS, _ = LM.check(limits_record())
 W.S = S
 w = W.Worker(OP)
 CAUSE = {"automation": "a", "rev": 1, "item": "I", "depth": 1}

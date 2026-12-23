@@ -28,7 +28,7 @@ import automations as AU
 import connections as CN
 import signin as SI
 import limits as LM
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))); from pkg.corepath import seed_root   # noqa: E402 (core/brain/; PKG_SEED: the stand seed)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))); from fixtures.limits import limits_record   # noqa: E402 (core/brain/)
 J = json.dumps
 
 DB = "core_isolation"
@@ -39,7 +39,7 @@ WK = w.run(OP, "SELECT core_key_id('core:worker')::text")[0][0]
 w.run(WK, "SELECT core_node_self(%s)", (J({"kind": "Identity", "name": "Worker"}),)); w.run_owner(OP, "SELECT core_worker_repair()")
 S.pool = ConnectionPool(dsn(DB, "core_app", APP_PW), min_size=1, max_size=4, open=True, kwargs={"prepare_threshold": 0})
 S.seedkeys.OPERATOR = OP
-LIMITS_BODY = json.load(open(os.path.join(seed_root(), "product", "operator", "limits.json")))
+LIMITS_BODY = limits_record()
 r_ = S.write(OP, [{"op": "node", "key": "operator:limits", "as": "l", "body": LIMITS_BODY}, {"op": "link", "src": ALL, "dst": "l", "kind": "see"}])
 assert isinstance(r_, list), r_
 W.LIMS, W.CEILS, _ = LM.check(LIMITS_BODY); W.S = S
@@ -475,6 +475,8 @@ STEPS = {
     "grant": lambda me, t: {"action": "grant", "on": t, "to": {"account_group": {"copy": "fact.person"}}, "kind": "see"},
     # tally and request take their target from the automation's input: B's automation tallies onto A's record, reads A's record as
     # its table, writes a request's answer on A's record, or sends a request as A (under a Grant A never gave B's identity)
+    "reduce onto it": lambda me, t: {"action": "reduce", "on": t, "link": 120, "dir": "in", "where": {"path": "kind", "op": "eq", "value": "Card"},
+                                     "agg": "count", "write": "cards_in", "default": 0, "unreadable": "skip"},
     "tally onto it": lambda me, t: {"action": "tally", "on": t, "table": TABLE, "inputs": {"n": "x"}, "minutes": 1},
     "tally with a table only A's identity reads": lambda me, t: {"action": "tally", "on": t if me is A else me.card, "table": TABLE_A, "inputs": {"n": "x"}, "minutes": 1},
     "request answer on it": lambda me, t: {"action": "request", "connection": "isolation", "call": "read", "on": t},
@@ -655,10 +657,14 @@ C.add("3 the connections reader path (node_owner, reader_read's gate): B is answ
       CN.node_owner(B.id, A.tr, d) == (None, "none") and CN.node_owner(B.id, A.tr, d, want_body=True) == (None, "none"))
 # the operator's own doors and the signed acts: B can use none of them to reach A
 setting = lambda k, v: lambda: call(S.once, B.id, lambda c: c.execute("SELECT core_setting_set(%s, %s::jsonb)", (k, J(v))).fetchone())
-shortcut("operator doors and signed acts: B installs (lands on «all»), sets the broker identity or worker_on, signs or erases as A without A's key",
+APPLY = M.GENERIC["apply"][3]
+shortcut("operator doors and signed acts: B installs (lands on «all»), applies a manager's records, reads or sets the broker identity, sets worker_on, signs or erases as A without A's key",
          [lambda: wr(B.id, [{"op": "install"}, {"op": "node", "as": "s", "body": {"kind": "Setup", "name": "x", "version": 1, "shape": "Setup/1"}},
                             {"op": "link", "src": ALL, "dst": "s", "kind": 110}]),
           setting("broker_identity", B.id), setting("worker_on", True),
+          lambda: call(S.H.v_setting_get, None, "GET", [], {"key": ["broker_identity"]}, B.id),
+          lambda: call(APPLY, B.id, {"manager": "x", "setup": {"key": "setup:x", "body": {"kind": "Setup", "name": "x", "version": 1, "shape": "Setup/1", "owns": []}},
+                                     "desired": [{"key": "iso-apply", "body": {"kind": "Card"}, "grants": [{"kind": "see", "holder": B.id}]}], "commit_if_only": ["misfits"]}),
           lambda: call(S.doors.sign, B.id, {"content": J({"v": 1, "act": "batch", "ops": [{"op": "link", "src": B.id, "dst": A.col, "kind": "see"}],
                                                           "nonce": "n", "exp": "2999-01-01T00:00:00Z"}), "signer": A.id, "sig": "AAAA"}),
           lambda: call(S.doors.erase, B.id, {"content": J({"v": 1, "act": "erase", "who": A.id, "nonce": "n", "exp": "2999-01-01T00:00:00Z"}), "signer": A.id, "sig": "AAAA"})],
@@ -682,7 +688,7 @@ C.add("3 run_as is the identity made for the automation only: B's person and A's
 import http.client, io, secrets as SEC, urllib.parse as UP
 CFG_SI = {"session_cookie": "brain-session", "owner_cookie": "brain-owner", "k_session": SEC.token_bytes(32), "gen": 1, "origin": "http://127.0.0.1:1",
           "secure": False, "allow": ["ana@isolation.example", "bo@isolation.example"], "hd": ["isolation.example"], "op": "operator@isolation.example",
-          "writes_minute": 1000, "open_nodes": 1000}
+          "writes_minute": 1000, "open_nodes": 1000, "count_only": False, "k_who": SEC.token_bytes(32)}
 SAVED_CFG = (SI.CFG, CN.CFG, S.mcpauth.CFG)
 SI.CFG = CFG_SI
 S.mcpauth.CFG = {"stand": True}                                    # test_new reads only that the connector is on before its own checks
@@ -764,6 +770,40 @@ C.add("3 /press/: B with a token minted for A's session is refused (403); with i
       and [x for x in SENT if x[0] == B.id] == [] and pa[0] == 200 and any(x[0] == A.id and x[1].get("card") == A.card for x in SENT) and state()[:2] == b4[:2],
       ({k: str(v)[:100] for k, v in pg.items()}, str(pa)[:100]))
 CN.server_presses, CN.call = saved_press
+# a person's own delete: the door acts on the session's person alone; B's browser naming A in every way the door reads gets no further
+b4 = state()
+od = {"state": browse("GET", "/api/auth/delete?person=" + A.id, B_RAW), "start": browse("POST", "/api/auth/delete?confirm=delete&person=%s&expect=%s" % (A.id, A.id), B_RAW),
+      "cancel": browse("POST", "/api/auth/delete/cancel?person=%s&expect=%s" % (A.id, A.id), B_RAW)}
+C.add("3 own delete: B naming A reads its own state only, and starting or cancelling a delete for A is refused (409); nothing of A's moved",
+      od["state"][0] == 200 and od["state"][1].get("person") == B.id and A.id not in J(od["state"][1]) and od["start"][0] == od["cancel"][0] == 409 and state() == b4,
+      {k: str(v)[:120] for k, v in od.items()})
+
+
+class Asked:
+    """one request to a who door: its JSON body, and the answer it sent"""
+    _agent, who_key = None, S.H.who_key
+    def __init__(s, body=None): s.body = body
+    def jbody(s): return s.body
+    def send(s, status, obj): return status, obj
+
+
+# who: whether a person is the operator or in its group, and whether an address is the one a sign-in verified, for that person or the operator
+ANA_MAIL = "ana@isolation.example"
+assert SI.verified_email(A.id, {"iss": "https://sign-in.example", "sub": "ana", "email": ANA_MAIL, "email_verified": True}) == ANA_MAIL
+stated = call(S.H.v_who_attest, Asked(), "GET", [], q1(email=ANA_MAIL, record=A.card), A.id)
+assert stated[0] == "ok", stated
+ask_verify = lambda who, rec: call(S.H.v_who_verify, Asked({"statement": stated[1][1]["statement"], "record": rec}), "POST", [], {}, who.id)
+b4 = state()
+wh = {"who, no address": call(S.H.v_who, Asked(), "GET", [], q1(person=A.id), B.id), "who, A's address": call(S.H.v_who, Asked(), "GET", [], q1(person=A.id, email=ANA_MAIL), B.id),
+      "attest A's address": call(S.H.v_who_attest, Asked(), "GET", [], q1(email=ANA_MAIL, record=B.card), B.id),
+      "verify A's statement on A's card": ask_verify(B, A.card), "verify A's statement on B's card": ask_verify(B, B.card)}
+C.add("3 who: B learns two booleans about A and no address, may not test an address of A's (403) nor attest it as its own (403), and A's genuine "
+      "statement tells B nothing on A's card or its own; nothing moved",
+      wh["who, no address"] == ("ok", (200, {"is_operator": False, "in_operator_group": False, "email_verified_matches": None}))
+      and wh["who, A's address"] == wh["attest A's address"] == ("refused", 403)
+      and all(wh[k] == ("ok", (200, {"genuine": False})) for k in ("verify A's statement on A's card", "verify A's statement on B's card")) and state() == b4, wh)
+a_who = ask_verify(A, A.card)
+C.add("3 allowed: A's own statement on A's card is genuine to A", a_who[0] == "ok" and a_who[1][1].get("genuine") is True and a_who[1][1].get("person") == A.id, a_who)
 SI.CFG, CN.CFG, S.mcpauth.CFG = SAVED_CFG
 # /dev/: the mocked sign-in answers 404 unless the stand turns DEV and SIGNER on
 dv = {p_: call(S.H.dev, None, m_, p_) for m_, p_ in (("GET", "/dev/signin"), ("GET", "/dev/people"), ("POST", "/dev/token"))}
@@ -780,6 +820,7 @@ def compared(c, consts):
     reads `a in OUTSIDE[1:]`), sliced as the code slices it"""
     v, sl = (c.value, c.slice) if isinstance(c, ast.Subscript) and isinstance(c.slice, ast.Slice) else (c, None)
     tup = consts.get(v.id) if isinstance(v, ast.Name) else None
+    if isinstance(tup, dict): tup = tuple(tup)                     # a module table {action: the method that runs it} (worker.ONE_CALL): its keys
     if isinstance(tup, tuple) and all(isinstance(x, str) for x in tup):
         return set(tup if sl is None else tup[slice(*(ast.literal_eval(b) if b is not None else None for b in (sl.lower, sl.upper, sl.step)))])
     return {x.value for x in ast.walk(c) if isinstance(x, ast.Constant) and isinstance(x.value, str)}
@@ -788,15 +829,21 @@ def compared(c, consts):
 def dispatch(fn_src, fname, var="a", consts=None):
     """the action names a function dispatches on: every string compared with `var` (== or in a tuple, a literal one or a module tuple of
     strings in `consts`). -> (names, shape_ok): shape_ok is false when the function also dispatches some other way (a dict of handlers, a
-    match statement, a getattr by name), which would hide a step from this list, so the test fails until it is read here again"""
+    match statement, a getattr by name), which would hide a step from this list, so the test fails until it is read here again. The one
+    table allowed is a module dict of strings the function compares `var` with (`a in TABLE`, so its keys are in the list) and reads only
+    as TABLE[var]"""
     t = next(n for n in ast.walk(ast.parse(fn_src)) if isinstance(n, ast.FunctionDef) and n.name == fname)
     names = set()
     for n in ast.walk(t):
         if isinstance(n, ast.Compare) and isinstance(n.left, ast.Name) and n.left.id == var:
             for c in n.comparators:
                 names |= compared(c, consts or {})
-    other = [n for n in ast.walk(t) if isinstance(n, ast.Match) or (isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Name) and n.slice.id == var)
-             or (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "getattr")]
+    tables = {c.id for n in ast.walk(t) if isinstance(n, ast.Compare) and isinstance(n.left, ast.Name) and n.left.id == var for c in n.comparators
+              if isinstance(c, ast.Name) and isinstance((consts or {}).get(c.id), dict) and all(isinstance(x, str) for kv in consts[c.id].items() for x in kv)}
+    listed = lambda n: isinstance(n, ast.Subscript) and isinstance(n.value, ast.Name) and n.value.id in tables and isinstance(n.slice, ast.Name) and n.slice.id == var
+    read_ = {id(n) for n in ast.walk(t) if listed(n)} | {id(n) for n in ast.walk(t) if isinstance(n, ast.Call) and len(n.args) == 2 and listed(n.args[1])}
+    other = [n for n in ast.walk(t) if id(n) not in read_ and (isinstance(n, ast.Match) or (isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Name) and n.slice.id == var)
+             or (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "getattr"))]
     return names, not other
 
 
@@ -864,7 +911,10 @@ COVERED = {
     "v1:put-node": "op node at its id", "v1:edit-node": "op edit body", "v1:put-link": "op link in to it", "v1:end-link": "op unlink (every link on it)",
     "v1:add-fact": "op fact", "v1:batch": "tool batch", "v1:count": "count in in", "v1:put-bytes": "put-bytes", "v1:find": "find in", "v1:search": "search",
     "v1:walk": "walk in in", "v1:sum": "sum", "v1:tally": "tally where", "v1:stream": "stream nodes", "v1:claim": "claim", "v1:done": "done", "v1:vouch": "vouch",
-    "v1:setting": "operator doors", "v1:sign": "operator doors", "v1:erase": "operator doors",
+    "v1:setting": "operator doors", "v1:setting-get": "operator doors", "call:apply": "operator doors", "v1:who": "3 who", "v1:who-attest": "3 who", "v1:who-verify": "3 who",
+    "route:auth /api/auth/delete": "3 own delete", "route:auth /api/auth/delete/cancel": "3 own delete", "route-fn:signin.own_delete_door": "3 own delete",
+    "sub:signin.answer /api/auth/delete": "3 own delete", "sub:signin.answer /api/auth/delete/cancel": "3 own delete", "step:reduce": "reduce onto it",
+ "v1:sign": "operator doors", "v1:erase": "operator doors",
     "op:install": "operator doors", "op:node": "op node at its id", "op:edit": "op edit body", "op:link": "op link in to it", "op:unlink": "op unlink (every link on it)",
     "op:fact": "op fact", "op:alias": "op alias (own key names it)", "op:end": "op end", "op:unend": "op unend",
     "call:whoami": "tool whoami", "call:get_node": "tool get_node", "call:get_nodes": "tool get_nodes", "call:put_node": "tool put_node (edit)",
@@ -909,6 +959,7 @@ EXEMPT = {
     "v1:test-accounts": "the caller's own test people only",
     "call:test_account_new": "the same as v1:test-account-new",
     "call:test_accounts": "the same as v1:test-accounts",
+    "call:call_tool": "runs one declared tool by its name: unwrapped to that tool's own call before anything runs (mcp.unwrap), a core call named in it refused",
     "call:tool_counts": "shape-only use counts of the tools offered to the caller: no ids, arguments or text (mcp.counts_for)",
     "call:report_friction": "writes the caller's own Friction node (see for the operator); `on` is text in its body, no link to the node",
     "step:fetch_url": "a guarded GET of a public URL; writes nothing, reads no record (fetch_test.py)",
@@ -947,7 +998,7 @@ ex("the test-account paths that name no other person: new makes the caller's own
    "sub:signin.answer /api/auth/test/back", "sub:signin.test_door /api/auth/test/new", "sub:signin.test_door /api/auth/test/back")
 ex("a person's own key relay (own_keys): read and written as the person, on the person's own KeyConnection only (own_keys_test.py, "
    "connections_own_test.py); its OAuth return binds to the person's own pending state",
-   "route:auth /api/auth/callback/own", "route:own_page /panel/connect/", "route-fn:own_page", "route-fn:own_keys._door_sign_in", "route-fn:own_keys._door_session", "route-fn:own_keys._door_key", "route-fn:own_keys._door_save", "route-fn:own_keys.callback", "route-fn:own_keys.doc",
+   "route:auth /api/auth/callback/own", "route:own_page /panel/connect/", "route-fn:own_page", "route-fn:own_keys._door_sign_in", "route-fn:own_keys._door_session", "route-fn:own_keys._door_key", "route-fn:own_keys._door_save", "route-fn:own_keys._scope", "route-fn:own_keys._scope_result", "route-fn:own_keys.broker_sees", "route-fn:own_keys.callback", "route-fn:own_keys.doc",
    "route-fn:own_keys.form", "route-fn:own_keys.page", "route-fn:own_keys.record", "route-fn:own_keys.teams", "sub:own_keys.callback /api/own/callback",
    "sub:own_keys._door_sign_in /api/auth/signin/google?", "sub:own_keys._door_save /api/own/%s/connect", "sub:own_keys._door_session /api/own/%s/view",
    "route-fn:connections.own_bytes", "route-fn:connections.own_door", "route-fn:connections.own_settings", "route-fn:connections.own_stream",
@@ -992,7 +1043,7 @@ ex("the confirm origin: a confirm record shown and pressed only by the person it
    "route-fn:confirm.read", "route-fn:confirm.same_origin_post", "route-fn:confirm.session_caller", "route-fn:confirm.view")
 ex("files and declared pages served as «all» (public only), probes and the operator's counters; the second origin's host map and files "
    "(host_test.py)",
-   "route:shell /app", "route:to_main /app", "route-fn:shell", "route-fn:H.shell", "route-fn:H.shell_map", "route-fn:H.at_api", "route-fn:H.at_root",
+   "route:shell /app", "route:to_main /app", "route-fn:shell", "route-fn:H.shell", "route-fn:H.shell_map", "route-fn:H.root_answer", "route-fn:one_segment", "route-fn:H.at_api", "route-fn:H.at_root",
    "route-fn:H.by_path", "route-fn:at_api", "route-fn:at_root", "route-fn:at_healthz", "route-fn:at_readyz", "route-fn:readyz", "route-fn:at_ops",
    "route-fn:obs.serve", "route-fn:declared", "route-fn:web_route", "route-fn:web_target", "route-fn:web_host",
    "route-fn:host_ask", "route-fn:host_bytes", "route-fn:host_target", "route-fn:to_main", "route-fn:web_api", "route-fn:web_get", "route-fn:webdev",

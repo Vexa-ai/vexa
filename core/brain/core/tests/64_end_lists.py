@@ -14,7 +14,7 @@ from lib import *
 sys.path.insert(0, os.path.join(REPO, "core", "api"))
 import server as S
 import limits as LM
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))); from pkg.corepath import seed_root   # noqa: E402 (core/brain/; PKG_SEED: the stand seed)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))); from fixtures.limits import limits_record   # noqa: E402 (core/brain/)
 J = json.dumps
 
 DB = "core_end_lists"
@@ -29,7 +29,7 @@ S.pool = ConnectionPool(dsn(DB, "core_app", APP_PW), min_size=1, max_size=4, ope
 S.seedkeys.OPERATOR = OP
 LIMITS = {"list_nodes": 100, "find_scan": 1000, "find_sort_nodes": 5000, "grants_read": 1000, "get_bytes": 16777216, "tool_get_bytes": 40000}
 S.limit = lambda name: LIMITS[name]
-S.worker.LIMS, S.worker.CEILS, _ = LM.check(json.load(open(os.path.join(seed_root(), "product", "operator", "limits.json"))))   # the seeded Limits record
+S.worker.LIMS, S.worker.CEILS, _ = LM.check(limits_record())   # the seeded Limits record
 S.worker.S = S                                                                       # worker.S is set only by start(); as every core/tests/states worker test sets it (W.S = S)
 
 def mk(who, body): return w.run(who, "SELECT core_node_new(%s)::text", (J(body),))[0][0]
@@ -138,7 +138,7 @@ C.add("5 in_scope answers true through the ended collection (a walk without ende
 G5 = mk(OP, {"kind": "Group", "name": "g5"}); w.link(OP, G5, G5, SEE); w.join(OP, R, G5)
 T5 = mk(OP, {"kind": "Card", "title": "t5"}); w.link(OP, G5, T5, CHANGE); end(G5)
 AB5 = {"kind": "Automation", "name": "t5", "run_as": R, "for_each": {"kind": "Card", "space": G5}}   # A.effective reads its needs (none)
-fe = S.worker.Worker.for_each_nodes(types.SimpleNamespace(op=OP, fe_pos={}), {"body": J(AB5)}, AB5["for_each"])
+fe = S.worker.Worker.for_each_nodes(types.SimpleNamespace(op=OP, fe_pos={}), {"id": R, "body": J(AB5)}, AB5["for_each"])
 mine = ids(S.reads.walk(R, {"node": [R], "kind": ["member"], "dir": ["out"], "depth": ["5"]}))
 C.add("5 for_each over the ended group's space runs for its member (a membership walk without ended=1 leaves the group out)",
       fe == [T5] and G5 not in mine, (fe, mine))

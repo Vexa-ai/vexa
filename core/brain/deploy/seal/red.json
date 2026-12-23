@@ -34,11 +34,6 @@
   "finding": "F11 (a)",
   "since": "T0"
  },
- "core/tests/47_lc_f11b_upgrade.py": {
-  "owner": "none yet: waits on decision 32",
-  "finding": "F11 (b)",
-  "since": "T0"
- },
  "core/tests/48_lc_f12a_expired.py": {
   "owner": "C8",
   "finding": "F12 (a)",
@@ -72,11 +67,6 @@
  "core/tests/53_lc_f18_stream_gap.py": {
   "owner": "C11",
   "finding": "F18",
-  "since": "T0"
- },
- "stand-seed/load_lifecycle_test.py": {
-  "owner": "P7",
-  "finding": "F11 (loader)",
   "since": "T0"
  }
 }

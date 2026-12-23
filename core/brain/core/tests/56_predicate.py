@@ -4,10 +4,10 @@ gets each case's ctx as written in the file (a number keeps its exponent or frac
 the worker reads a body. Every evaluator case's when also passes automations.check_where, find's own check. A check case is {text, expect}:
 a where as the find door gets it (JSON text, so NaN and Infinity can be written), read as the door reads it (json.loads refusing NaN,
 Infinity and -Infinity, then check_where); expect false: refused (400, reason invalid); true: accepted, and its JSON casts to jsonb."""
-import importlib.util, json, os
+import importlib.util, json, os, sys
 from lib import *
 
-AUTO = os.path.join(REPO, "core", "api", "automations.py")
+AUTO = os.path.join(REPO, "core", "api", "automations.py"); sys.path.insert(0, os.path.dirname(AUTO))   # it imports its own parts
 spec = importlib.util.spec_from_file_location("automations", AUTO); A = importlib.util.module_from_spec(spec); spec.loader.exec_module(A)
 TEXT = open(os.path.join(REPO, "core", "contracts", "predicate.v1", "golden", "cases.json"), encoding="utf-8").read()
 

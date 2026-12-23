@@ -68,7 +68,7 @@ class FakeServer:
     def tx(me): return Cursor(me)
 
     @classmethod
-    def write(cls, me, ops, pre=None, post=None):
+    def write(cls, me, ops, pre=None, post=None, *, account_folders=()):
         out, made = [], {}
         for a in ops:                                    # one transaction: all or none
             if a.get("op") == "node" and a.get("key") is not None:
