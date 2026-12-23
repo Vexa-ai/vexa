@@ -22,22 +22,22 @@ from urllib.parse import quote
 
 import requests_unixsocket
 
+from vexa_runtime.backends.docker.networks import in_stack_network, stack_networks, workload_network
 from vexa_runtime.backends.port import WorkloadHandle
-from vexa_runtime.service.declared_settings import check as settings
-from vexa_runtime.spec.shapes import Resources
-from vexa_runtime.spec.mounts import workspace_binds
+from vexa_runtime.backends.process.userns import container_profile
 from vexa_runtime.profiles.deployment import BOT_SECRET_FILE_ENV
 from vexa_runtime.profiles.runnable import Runnable, hands_subscription
-from vexa_runtime.backends.process.userns import container_profile
+from vexa_runtime.service.declared_settings import check as settings
 from vexa_runtime.spec.env import bot_invocation, forwarded_env
+from vexa_runtime.spec.mounts import workspace_binds
 from vexa_runtime.spec.names import name_component
+from vexa_runtime.spec.shapes import Resources
+
 
 MANAGED_LABEL = "runtime.managed"
 WORKLOAD_ID_LABEL = "runtime.workload_id"
 _COMPOSE_LABEL = "com.docker.compose.project"
-
 logger = logging.getLogger("vexa_runtime.backends.docker.backend")
-
 _PROFILE_CACHE: dict[str, str] = {}
 
 
@@ -72,6 +72,7 @@ def _reclaim_confirm_sec() -> float:
 
 
 _RECLAIM_POLL_SEC = 0.2
+
 #: Test seam: the reclaim poll's sleeper (patching the stdlib ``time`` module would be process-wide).
 _reclaim_sleep = time.sleep
 
@@ -111,37 +112,6 @@ def _workload_id_from_leaf(leaf: str) -> str:
     if leaf.startswith("worker-"):
         return f"agent-{leaf[len('worker-'):]}"
     return leaf
-
-
-def _workload_network(network_env: Optional[str]) -> Optional[str]:
-    """The network a spawned workload joins: the value of its profile's ``network_env`` setting,
-    falling back to ``DOCKER_NETWORK``. Unset ⇒ docker's default."""
-    if network_env and os.getenv(network_env):
-        return os.getenv(network_env)
-    return os.getenv("DOCKER_NETWORK") or None
-
-
-def _stack_networks(network_envs: tuple[str, ...] = ()) -> tuple[str, ...]:
-    """The stack-unique compose networks the workloads this runtime spawns join (``start()`` sets
-    ``HostConfig.NetworkMode`` from the same env). On a SHARED daemon (two vexa stacks on one host —
-    the release-host layout) the managed label and the name prefix are IDENTICAL across stacks, so
-    the networks are THE discriminator that scopes discovery and ``find`` to THIS stack's containers —
-    and they work retroactively for label-less incident-era containers too. Empty ⇒ single-stack
-    deployment, no scoping (docker's default bridge)."""
-    nets = [n for n in (_workload_network(None), *(_workload_network(k) for k in network_envs)) if n]
-    return tuple(dict.fromkeys(nets))
-
-
-def _in_stack_network(networks: tuple[str, ...], inspect_body: dict) -> bool:
-    """Whether an INSPECTED container is attached to one of the stack networks (no scoping when
-    none is configured). Checks both ``HostConfig.NetworkMode`` (what ``start()`` sets) and the live
-    ``NetworkSettings.Networks`` map (covers containers attached by name after create)."""
-    if not networks:
-        return True
-    if (inspect_body.get("HostConfig") or {}).get("NetworkMode") in networks:
-        return True
-    attached = (inspect_body.get("NetworkSettings") or {}).get("Networks") or {}
-    return any(n in attached for n in networks)
 
 
 def _socket_url() -> str:
@@ -271,7 +241,7 @@ class DockerBackend:
             profile = _userns_profile()
             if profile:
                 host_config["SecurityOpt"].append(f"seccomp={profile}")
-        network = _workload_network(runnable.network_env)
+        network = workload_network(runnable.network_env)
         if network:
             host_config["NetworkMode"] = network
         shm = _shm_bytes()
@@ -379,7 +349,7 @@ class DockerBackend:
         r = self._req("GET", f"/containers/{name}/json")
         if r.status_code != 200:
             return None
-        if not _in_stack_network(_stack_networks(self._network_envs), r.json() or {}):
+        if not in_stack_network(stack_networks(self._network_envs), r.json() or {}):
             return None  # exists, but it is ANOTHER stack's container — not ours to touch
         return WorkloadHandle(id=workload_id, impl=name)
 
@@ -397,7 +367,7 @@ class DockerBackend:
 
         Returns ``[{workload_id, name, running, exit_code, started_at}, …]``; never raises."""
         found: dict[str, dict] = {}
-        networks = _stack_networks(self._network_envs)
+        networks = stack_networks(self._network_envs)
         try:
             import json as _json
 

@@ -13,7 +13,7 @@ import os
 import pytest
 
 from vexa_runtime.spec.mounts import MountBind, k8s_volume_mounts, mount_set, workspace_binds
-from vexa_runtime.backends.docker.backend import DockerBackend  # for the docker bind-string shape
+from vexa_runtime.backends.docker.backend import DockerBackend
 from vexa_runtime.backends.k8s.pod import build_pod, pod_overrides
 from vexa_runtime.profiles.runnable import Runnable
 
