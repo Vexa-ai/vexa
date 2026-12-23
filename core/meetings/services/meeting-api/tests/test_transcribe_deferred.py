@@ -91,7 +91,7 @@ async def run(store, mid, stt, *, user_id=7, resolver=resolve_master, language=N
     )
 
 
-# --- defect 1: provider rejection is a typed fault, carried loudly ----------------------
+# --- provider rejection is a typed fault, carried loudly ----------------------
 
 async def test_groq_model_not_found_is_a_typed_fault_not_a_generic_502():
     def handler(request):
@@ -112,7 +112,7 @@ async def test_groq_model_not_found_is_a_typed_fault_not_a_generic_502():
     assert doc["segments"] == []  # nothing stored on a rejected run
 
 
-# --- defect 2: a segments-less body is loud, never a silent zero-row success ------------
+# --- a segments-less body is loud, never a silent zero-row success ------------
 
 async def test_missing_segments_key_is_loud_not_a_silent_empty():
     # NOTE: a genuine verbose_json ``"segments": []`` (silent audio) is NOT this fault;
@@ -132,7 +132,7 @@ async def test_missing_segments_key_is_loud_not_a_silent_empty():
     assert doc["segments"] == []
 
 
-# --- defect 3: language normalized to ISO-639-1 at storage time (A3) --------------------
+# --- language normalized to ISO-639-1 at storage time --------------------
 
 async def test_language_english_is_normalized_to_iso_at_storage():
     def handler(request):
@@ -218,8 +218,8 @@ async def test_request_carries_model_verbose_json_and_deferred_tier():
 
     body = req.read()
     assert b'name="file"' in body
-    assert b'name="model"\r\n\r\nwhisper-large-v3-turbo' in body      # defect-1 floor
-    assert b'name="response_format"\r\n\r\nverbose_json' in body      # defect-2 floor
+    assert b'name="model"\r\n\r\nwhisper-large-v3-turbo' in body      # the served model, never a default
+    assert b'name="response_format"\r\n\r\nverbose_json' in body      # or the answer has no segments
     assert b'name="transcription_tier"' not in body                   # never a form field
     assert b'name="language"\r\n\r\nen' in body                       # caller hint forwarded
 
@@ -245,7 +245,7 @@ async def test_busy_503_is_retried_per_retry_after():
     assert result["segments_stored"] == 2
 
 
-# --- prepared edges: absent master, ownership, and the Q2 conflict ruling ---------------
+# --- prepared edges: absent master, ownership, and a second run ---------------
 
 async def test_absent_master_is_a_no_recording_fault_not_a_500():
     async def no_master(meeting_id):
@@ -302,7 +302,7 @@ async def test_active_meeting_is_refused_not_partially_transcribed():
 
 
 async def test_transcript_share_viewer_cannot_transcribe():
-    # Transcription is an OWNER-tier mutation (provider cost, rows written, the single Q2 run
+    # Transcription is an OWNER-tier mutation (provider cost, rows written, the one run
     # consumed); the read-tier ACL admits share viewers, the transcribe gate must not.
     store, mid = seeded_store(data={"transcript_viewers": [9]})
     with pytest.raises(TranscribeFault) as ei:
@@ -334,7 +334,7 @@ async def test_concurrent_second_run_is_refused_while_first_transcribes():
 
 
 async def test_second_transcription_is_refused_as_conflict():
-    # Q2 ruling (2026-07-21): keep 0.10's refuse-second-run semantics, typed.
+    # As in 0.10, a meeting that has a transcript is not transcribed again.
     store, mid = seeded_store(segments=[
         {"segment_id": "deferred:0:0.000", "start": 0.0, "end": 3.4,
          "text": "Hello everyone.", "language": "en"},

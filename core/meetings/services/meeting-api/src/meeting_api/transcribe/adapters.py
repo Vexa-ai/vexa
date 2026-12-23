@@ -1,4 +1,4 @@
-"""Production adapters for the transcribe module (#525 C1).
+"""Production adapters for the transcribe module (#525).
 
 ``HttpSttTranscriber`` sends a recording to the deployment's configured backend (the bundled service or a
 remote provider like Groq) with the service's one speech client, ``stt_client``. ``master_audio_resolver``

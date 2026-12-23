@@ -1,10 +1,10 @@
-"""Deferred transcription from the recording (#525 C1), the pure flow over ports.
+"""Deferred transcription from the recording (#525), the pure flow over ports.
 
 A completed meeting with a master recording gains transcript rows on demand:
 resolve the master via the recordings seam, POST it to the STT service, normalize
-the detected language to ISO-639-1 (#355 defect 3), store rows through the
+the detected language to its ISO-639-1 code (#355), store rows through the
 collector's durable-write seam. Every failure is a typed ``TranscribeFault``,
-never a silent ``[]`` (#355 defects 1 and 2; P18).
+never a silent ``[]`` (#355).
 """
 from __future__ import annotations
 
@@ -87,7 +87,7 @@ MAX_IN_FLIGHT = 2
 
 # Statuses whose recording is final. Anything earlier (active/awaiting/...) would transcribe
 # a PARTIAL master (finalize-on-read is deliberately re-assemblable mid-recording, #768) and
-# then 409-block the full run forever via the Q2 conflict check.
+# then block the full run for good: a meeting that has a transcript is refused.
 _TERMINAL_STATUSES = frozenset({"completed", "failed"})
 
 
@@ -105,8 +105,8 @@ async def transcribe_meeting(
     Returns ``{"meeting_id", "segments_stored", "language"}``. Raises
     ``TranscribeFault`` for every refusal, the router owns the HTTP mapping.
     """
-    # OWNER-only: transcription incurs STT cost, writes rows into the meeting, and consumes
-    # the single Q2-permitted run, owner-tier mutations, so the read-tier ACL that admits
+    # OWNER-only: transcription incurs STT cost, writes rows into the meeting, and uses up
+    # the one run a meeting gets. Those are the owner's to decide, so the read-tier ACL that admits
     # transcript-share viewers and workspace members is not enough. ``shared`` is the store's
     # own owner test (user_id mismatch).
     rows = await store.list_meetings(user_id, meeting_id=meeting_id, slim=True)
@@ -132,7 +132,7 @@ async def transcribe_meeting(
         )
 
     if meeting_id in _IN_FLIGHT:
-        # The Q2 check alone is check-then-act across a minutes-long STT await: a concurrent
+        # The check above alone is check-then-act across a minutes-long STT await: a concurrent
         # second run would double-spend the provider. Refuse it while the first is running.
         raise TranscribeFault(
             "already_running", f"a transcription of meeting {meeting_id} is already in progress",
@@ -168,8 +168,8 @@ async def _transcribe_locked(
 
     result = await stt.transcribe(audio, language=language)
     if not isinstance(result.get("segments"), list):
-        # The ABSENT key means response_format=verbose_json was not honored (#355
-        # defect 2). A present-but-empty list is legitimate silence, not this fault.
+        # The ABSENT key means response_format=verbose_json was not honored
+        # (#355). A present-but-empty list is legitimate silence, not this fault.
         raise TranscribeFault(
             "no_segments",
             "provider returned no segments[], response_format=verbose_json not honored "

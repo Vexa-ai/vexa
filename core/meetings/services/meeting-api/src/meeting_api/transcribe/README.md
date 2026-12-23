@@ -15,7 +15,7 @@ endpoint is refused (`own_backend`), and so is every caller where a service auth
 ## Front door
 - `build_router(store, stt_for, resolve_master)`: the mountable route (the unified app mounts it).
 - `transcribe_meeting(...)`: the flow core (callable directly in tests): owner-only,
-  terminal-status gate, Q2 conflict on a second run, per-process in-flight guard.
+  only after the meeting ended, a second run refused, per-process in-flight guard.
 - `TranscribeFault`: the typed refusal (`kind` + optional provider status/code).
 - `normalize_language`: provider language value → catalog code (or None).
 - `adapters.HttpSttTranscriber`: a recording sent over `stt_client`; `transcriber_for(url, token, model, owned)` makes
