@@ -8,10 +8,7 @@
       "method": "POST",
       "path": "/v1/audio/transcriptions",
       "request": "Request",
-      "response": [
-        "Answer",
-        "TextAnswer"
-      ],
+      "response": "Answer",
       "error": "Error"
     }
   ],
@@ -65,7 +62,7 @@
               }
             }
           ],
-          "description": "the audio part: 16-bit mono, 16 kHz by default. FLAC first; WAV for this and later requests once a backend refuses FLAC with a 400"
+          "description": "the audio part: 16-bit mono, 16 kHz by default. FLAC first; WAV for this and later requests once a backend refuses FLAC: a 4xx other than 401, 402, 403 and 429, whose body matches, in any case, `flac`, `format`, `decode`, `unsupported`, `invalid audio` or `invalid file`"
         },
         "fields": {
           "type": "object",
@@ -86,7 +83,7 @@
                 "verbose_json",
                 "json"
               ],
-              "description": "`verbose_json` first; `json` for this and later requests once a backend refuses verbose_json with a 400"
+              "description": "`verbose_json` first; `json` for this and later requests once a backend refuses it: a 4xx other than 401, 402, 403 and 429, whose body holds `verbose_json` in any case"
             },
             "timestamp_granularities": {
               "const": "word",
@@ -119,12 +116,9 @@
     "Answer": {
       "type": "object",
       "required": [
-        "text",
-        "language",
-        "duration",
-        "segments"
+        "text"
       ],
-      "description": "The 200 answer to `verbose_json`. Open: a service may send more fields, and the bot reads none of them. A window with no speech is an empty `text` and no segments.",
+      "description": "The 2xx answer, to either `response_format`: `text` alone is enough. The rest is optional, and each field says what the bot reads when it is missing. Open: a service may send more fields, and the bot reads none of them. A window with no speech is an empty `text` and no segments.",
       "properties": {
         "text": {
           "type": "string",
@@ -133,24 +127,25 @@
         "language": {
           "type": "string",
           "minLength": 1,
-          "description": "the language the window was transcribed in"
+          "description": "the language the window was transcribed in; missing reads as the `language` the request asked for, else as `unknown`"
         },
         "language_probability": {
           "type": "number",
           "minimum": 0,
           "maximum": 1,
-          "description": "confidence of the language detection; absent reads as 0, unknown"
+          "description": "confidence of the language detection; missing reads as 0, unknown"
         },
         "duration": {
           "type": "number",
           "minimum": 0,
-          "description": "seconds"
+          "description": "seconds; missing reads as 0"
         },
         "segments": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/Segment"
-          }
+          },
+          "description": "missing reads as none: the bot then has the text and nothing to time or score it by"
         }
       }
     },
@@ -161,7 +156,7 @@
         "end",
         "text"
       ],
-      "description": "One stretch of speech. The three scores drive the low-confidence filter; a score that is absent is not judged.",
+      "description": "One stretch of speech. The three scores drive the low-confidence filter; a score that is missing is not judged.",
       "properties": {
         "start": {
           "type": "number",
@@ -195,7 +190,8 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/Word"
-          }
+          },
+          "description": "missing: the segment has no word times"
         }
       }
     },
@@ -223,18 +219,6 @@
         }
       }
     },
-    "TextAnswer": {
-      "type": "object",
-      "required": [
-        "text"
-      ],
-      "description": "The 200 answer to `json`, from a backend without verbose_json: the text and nothing to time or score it by.",
-      "properties": {
-        "text": {
-          "type": "string"
-        }
-      }
-    },
     "Error": {
       "type": "object",
       "additionalProperties": false,
@@ -242,17 +226,17 @@
         "status",
         "body"
       ],
-      "description": "An answer that is not 2xx. The bot acts on the status and on Retry-After, and reads the body as text, whatever its shape.",
+      "description": "An answer that is not 2xx. The bot acts on the status, on Retry-After when the service says it is overloaded, and on words in the body, which it reads as text whatever its shape.",
       "properties": {
         "status": {
           "type": "integer",
-          "minimum": 400,
+          "minimum": 300,
           "maximum": 599
         },
         "retry_after": {
           "type": "string",
           "minLength": 1,
-          "description": "the Retry-After header, seconds or an HTTP date: how long an overloaded service (429, 503) asks the bot to hold every request"
+          "description": "the Retry-After header, seconds or an HTTP date: how long the service asks the bot to hold every request, at most 120 seconds. Read on 429, 503 and a 5xx whose body says the service is overloaded; ignored on any other status"
         },
         "body": {
           "description": "the JSON body; this repository's service sends `detail`"

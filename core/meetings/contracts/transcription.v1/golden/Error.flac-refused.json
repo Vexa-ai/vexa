@@ -1,0 +1,6 @@
+{
+  "status": 415,
+  "body": {
+    "detail": "Unsupported file type"
+  }
+}

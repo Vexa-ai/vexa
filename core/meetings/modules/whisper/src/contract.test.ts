@@ -1,11 +1,11 @@
 /**
  * The client against the transcription.v1 goldens: it sends exactly the `Request` examples, reads
- * every field of the `Answer` and `TextAnswer` examples, and turns the `Error` examples into its faults.
+ * every field of the `Answer` examples, and turns the `Error` examples into its faults or a step down.
  *   npx tsx src/contract.test.ts
  */
 import { isDeepStrictEqual } from 'node:util';
 import { readFileSync } from 'node:fs';
-import { TranscriptionClient, TranscriptionError, type TranscriptionClientConfig } from './index.js';
+import { SttGate, TranscriptionClient, TranscriptionError, type TranscriptionClientConfig } from './index.js';
 import { setLogger } from './log.js';
 
 setLogger(() => {});
@@ -47,8 +47,8 @@ function backend(...answers: Response[]): unknown[] {
   return seen;
 }
 const ok = (name: string) => Response.json(golden(name));
-const refusal = (name: string) => {
-  const e = golden(name);
+const refusal = (name: string, change: { status?: number; body?: unknown } = {}) => {
+  const e = { ...golden(name), ...change };
   return Response.json(e.body, { status: e.status, headers: e.retry_after ? { 'retry-after': e.retry_after } : {} });
 };
 const client = (config: Partial<TranscriptionClientConfig> = {}) =>
@@ -79,11 +79,45 @@ for (const name of ['Answer.segments', 'Answer.empty']) {
   same(`every field of ${name} is read`, await client().transcribe(pcm), golden(name));
 }
 {
-  const seen = backend(refusal('Error.verbose-json-refused'), ok('TextAnswer.text'));
-  const result = await client({ audioFormat: 'wav' }).transcribe(pcm);
-  same('Error.verbose-json-refused → the client asks again with Request.fallback', seen[1], golden('Request.fallback'));
-  same('TextAnswer.text is read as text without segments', [result.text, result.segments], [golden('TextAnswer.text').text, []]);
+  const { text } = golden('Answer.text-only');
+  const missing = { text, language_probability: 0, duration: 0, segments: [] };
+  const seen = backend(ok('Answer.text-only'), ok('Answer.text-only'));
+  const c = client();
+  same('Answer.text-only answers verbose_json: the missing fields read as unknown, 0 and none',
+    await c.transcribe(pcm), { ...missing, language: 'unknown' });
+  same('Answer.text-only: a missing language reads as the one asked for', await c.transcribe(pcm, 'en'), { ...missing, language: 'en' });
+  same('Answer.text-only is no refusal: verbose_json is asked for again', (seen[1] as any).fields.response_format, 'verbose_json');
 }
+
+// ── stepping down ─────────────────────────────────────────────────────────────────────────────────
+{
+  const seen = backend(refusal('Error.verbose-json-refused'), refusal('Error.flac-refused'), ok('Answer.text-only'), ok('Answer.text-only'));
+  const c = client();
+  await c.transcribe(pcm);
+  await c.transcribe(pcm);
+  same('Error.verbose-json-refused, then Error.flac-refused → Request.fallback, for this and later requests',
+    seen.slice(2), [golden('Request.fallback'), golden('Request.fallback')]);
+}
+/** What the second request asks for after one refusal, or null when the client gave up. */
+async function afterRefusal(error: Response): Promise<string | null> {
+  const seen: any[] = backend(error, ok('Answer.empty'));
+  await faultOf(client().transcribe(pcm));
+  return seen[1] ? `${seen[1].file.filename} ${seen[1].fields.response_format}` : null;
+}
+for (const [status, json, wav] of [
+  [400, 'audio.flac json', 'audio.wav verbose_json'], [404, 'audio.flac json', 'audio.wav verbose_json'],
+  [415, 'audio.flac json', 'audio.wav verbose_json'], [422, 'audio.flac json', 'audio.wav verbose_json'],
+  [401, null, null], [402, null, null], [403, null, null], [429, null, null],
+] as const) {
+  same(`${status} ${json ? 'steps down' : 'does not step down'}`, [
+    await afterRefusal(refusal('Error.verbose-json-refused', { status })),
+    await afterRefusal(refusal('Error.flac-refused', { status })),
+  ], [json, wav]);
+}
+for (const words of ['FLAC', 'format', 'decode', 'unsupported', 'invalid audio', 'invalid file']) {
+  same(`a refusal saying "${words}" switches to WAV`, await afterRefusal(refusal('Error.flac-refused', { body: { detail: words } })), 'audio.wav verbose_json');
+}
+same('a 4xx saying none of these is given up', await afterRefusal(refusal('Error.flac-refused', { body: { detail: 'no such model' } })), null);
 
 // ── the errors ────────────────────────────────────────────────────────────────────────────────────
 {
@@ -91,6 +125,17 @@ for (const name of ['Answer.segments', 'Answer.empty']) {
   const f = await faultOf(client().transcribe(pcm));
   same('Error.busy → an overload with its Retry-After', [f?.kind, f?.status, f?.overloaded, f?.retryAfterMs], ['unavailable', 503, true, 1000]);
 }
+for (const said of ['429', 'saturated', 'rate limit', 'too many requests', 'overloaded', 'at capacity']) {
+  backend(refusal('Error.busy', { status: 500, body: { detail: said } }));
+  const f = await faultOf(client().transcribe(pcm));
+  same(`a 500 saying "${said}" → an overload with its Retry-After`, [f?.overloaded, f?.retryAfterMs], [true, 1000]);
+}
+{
+  backend(refusal('Error.busy', { status: 500, body: { detail: 'internal error' } }));
+  const f = await faultOf(client().transcribe(pcm));
+  same('any other 500 → retried, its Retry-After not read', [f?.retryable, f?.overloaded, f?.retryAfterMs], [true, false, undefined]);
+}
+same('a Retry-After is honoured up to 120 s', new SttGate().onOverload(600_000), 120_000);
 {
   backend(refusal('Error.unauthorized'));
   const f = await faultOf(client().transcribe(pcm));
