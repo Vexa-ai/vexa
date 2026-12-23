@@ -69,7 +69,7 @@ harness opens them, with `create_app(open_callbacks=True)`.
 `meetings/shared/contracts/webhook.v1` · `meetings/shared/contracts/invocation.v1` ·
 `meetings/shared/contracts/acts.v1` · `meetings/shared/contracts/service-authority.v1`.
 **Consumes:** `meetings/shared/contracts/runtime.v1` (spawn the bot workload) and api.v1
-(`MeetingListResponse` / `TranscriptionResponse` response shapes). All sealed in `shared/checks/seals/contracts.seal.json`.
+(`MeetingListResponse` / `TranscriptionResponse` response shapes). All sealed in `meetings/shared/checks/seals/contracts.json`.
 
 ## Isolated evaluation
 

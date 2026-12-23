@@ -37,7 +37,7 @@ test fixture.
 
 ## Consequences
 
-- **What the seal does not cover.** `contracts.seal.json` hashes a contract's schemas, so a canonical
+- **What the seal does not cover.** `meetings/shared/checks/seals/contracts.json` hashes a contract's schemas, so a canonical
   module in a contract directory, and a golden table, change without a seal diff. They are held by
   their parity fact and by every consumer's tests, not by `gate:contract-version`; a change to one is
   reviewed as code.

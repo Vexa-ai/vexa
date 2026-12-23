@@ -130,7 +130,7 @@ def k8s_label_value(raw: str) -> str:
 GPU_RESOURCE = "nvidia.com/gpu"
 
 # The runtime's OWN scheduling constraints, serialized as JSON by the chart from
-# global.tolerations / global.nodeSelector (see deployment-runtime.yaml). A spawned workload is a bare
+# global.tolerations / global.nodeSelector (see runtime/deployment.yaml). A spawned workload is a bare
 # Pod — NOT a Deployment child — so it inherits none of the runtime Deployment's
 # scheduling directives; on an all-tainted pool it sits Pending forever and the meeting silently fails.
 # These knobs let the spawn override carry the runtime's own constraints so the Pod schedules wherever

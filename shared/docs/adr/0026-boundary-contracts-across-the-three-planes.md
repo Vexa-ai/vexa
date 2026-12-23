@@ -23,7 +23,7 @@ three incidents in one release window showed the cost, each a different failure 
 
 Config drift had the same shape as contract drift: an undeclared coupling between components that
 only a runtime failure reveals. The repo already has the cure for contract drift — published
-`X.vN` contract dirs (schema + goldens + validate.mjs), sealed by hash in `contracts.seal.json`,
+`X.vN` contract dirs (schema + goldens + validate.mjs), sealed by hash in `meetings/shared/checks/seals/contracts.json`,
 held by gates. This ADR extends that discipline to deployment config.
 
 ## Decision
@@ -31,7 +31,7 @@ held by gates. This ADR extends that discipline to deployment config.
 ### 1. config.v1 — a sealed contract like the others
 
 `deploy/contracts/config.v1/` publishes the shape (`config.schema.json` + goldens + `validate.mjs`,
-sealed in `contracts.seal.json`). Each adopted service ships a `config.v1.json` **declaration**
+sealed in `meetings/shared/checks/seals/contracts.json`). Each adopted service ships a `config.v1.json` **declaration**
 next to its code (vendored into its image): every env key it consumes, classed as
 
 - **required-explicit** — boot fails loud if unset (one `ConfigError` naming every missing key);

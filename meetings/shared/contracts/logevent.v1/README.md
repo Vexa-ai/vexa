@@ -65,6 +65,6 @@ All share one `trace_id` to illustrate a cross-hop trace.
   on every emitted line; non-conformant lines detected and failed.
 
 ## Sealing
-A published `.vN` is frozen by `shared/checks/seals/contracts.seal.json` (gate:contract-version). While in
+A published `.vN` is frozen by `meetings/shared/checks/seals/contracts.json` (gate:contract-version). While in
 development it is reported as *unsealed*; seal with `node shared/checks/gates.mjs seal` on a
 pull request of its own, read by a person.

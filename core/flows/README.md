@@ -148,7 +148,7 @@ the whole step vocabulary, including every step with no interest in meetings.
 
 **The class change does not close flows' `gate:domain-doors` entry, and the gate is right.** That
 gate refuses a domain naming an EDGE before it looks at any class, so the entry closes on the
-de-hop above and on nothing else; `shared/checks/domain-doors.allow.json` now says so, in place of a
+de-hop above and on nothing else; `shared/checks/settings/domain-doors.allow.json` now says so, in place of a
 ruling that promised this change would close it.
 
 ## Configuration

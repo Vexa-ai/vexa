@@ -265,5 +265,5 @@ caller's `X-API-Key`; fail-closed 401; downstream status/detail passthrough).
   forward is in the gateway and in compose, and is module-tested (streamed relay, verbatim status,
   typed 502/504) — but no real MCP client has completed a session against it (#888). See
   [Gateway exposure](#gateway-exposure) above, which this line contradicted while it read "planned".
-- ✅ delivered — the chart runs it (`deployment-mcp.yaml`, `service-mcp.yaml`) beside compose and Lite.
+- ✅ delivered — the chart runs it (`mcp/deployment.yaml`, `mcp/service.yaml`) beside compose and Lite.
 - ⬜ planned — the tools under [Not ported](#not-ported)

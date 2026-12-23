@@ -1,7 +1,7 @@
 """metadata.sqlite's schema is sealed like every other database schema in the repository.
 
-`shared/checks/schema_digest.py` reads `metadata.py`'s DDL (the tables and the additive columns), builds it
-in an in-memory SQLite, and records every column in `shared/checks/seals/schema.seal.json`; `gate:db-schema` fails on any
+`shared/checks/tree/schema_digest.py` reads `metadata.py`'s DDL (the tables and the additive columns), builds it
+in an in-memory SQLite, and records every column in `meetings/shared/checks/seals/schema.json`; `gate:db-schema` fails on any
 drift until a deliberate `pnpm seal:schema`. This test holds the seal to what `open_schema` actually
 creates, so the digest cannot describe a schema the broker does not build.
 """
@@ -23,6 +23,6 @@ def _built() -> dict:
 
 
 def test_the_seal_holds_every_table_and_column_open_schema_creates():
-    seal = json.loads((REPO / "shared/checks/seals/schema.seal.json").read_text())
-    assert KEY in seal, "metadata.sqlite's DDL is not in shared/checks/seals/schema.seal.json — run `pnpm seal:schema`"
+    seal = json.loads((REPO / "meetings/shared/checks/seals/schema.json").read_text())
+    assert KEY in seal, "metadata.sqlite's DDL is not in meetings/shared/checks/seals/schema.json — run `pnpm seal:schema`"
     assert {t: sorted(cols) for t, cols in seal[KEY].items()} == _built()

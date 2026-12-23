@@ -67,7 +67,7 @@ Anything else in it is refused (`manifest_mismatch`). Goldens: [`golden/parts/`]
 ## Versioning
 
 `format_version` is `MAJOR.MINOR`. An importer refuses a MAJOR it does not know
-(`unsupported_version`). The schema is sealed in `shared/checks/seals/contracts.seal.json`: a breaking change is a new
+(`unsupported_version`). The schema is sealed in `meetings/shared/checks/seals/contracts.json`: a breaking change is a new
 directory (`meeting-bundle.v2`); a back-compatible one is a reviewed re-seal.
 
 ## Importing a bundle safely

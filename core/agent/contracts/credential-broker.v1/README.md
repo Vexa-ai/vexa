@@ -5,7 +5,7 @@ callers: agent-api's Connections routes (role `agent`), agent-api's Git credenti
 `git`), the terminal's server-side Connections routes (role `human`), and meeting-api's bot-account
 store (role `bots`, ADR-0049).
 
-> **SEALED** — pinned in `shared/checks/seals/contracts.seal.json`; a person reviews every change
+> **SEALED** — pinned in `meetings/shared/checks/seals/contracts.json`; a person reviews every change
 > (`pnpm seal:contracts` re-pins the hash).
 
 ## Surface
