@@ -22,8 +22,8 @@ class TranscribeFault(Exception):
     ``not_found`` · ``not_completed`` · ``no_recording`` · ``already_transcribed`` ·
     ``already_running`` · ``busy`` · ``own_backend`` · ``no_segments`` · ``provider_rejected`` ·
     ``unavailable`` · ``stt_unconfigured``.
-    ``provider_code``/``status`` carry the upstream provider's error verbatim so an
-    operator sees WHY (0.10 collapsed a Groq model_not_found 404 into a generic 502).
+    ``status`` and ``provider_code`` are the backend's HTTP status and error code (``model_not_found``),
+    so the caller sees why; the backend's own text goes only to the log.
     """
 
     def __init__(

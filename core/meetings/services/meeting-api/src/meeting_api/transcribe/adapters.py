@@ -9,11 +9,14 @@ the service flow consumes.
 from __future__ import annotations
 
 import asyncio
+import re
 from typing import Optional
 
 import httpx
 
 from ..config_preflight import probe_url
+from ..obs import log_event
+from ..text_mask import MASK, mask
 from .service import TranscribeFault
 
 _ENDPOINT_PATH = "/v1/audio/transcriptions"
@@ -22,33 +25,40 @@ _ENDPOINT_PATH = "/v1/audio/transcriptions"
 TOTAL_SEC = 630
 
 
-def _provider_fault(resp: httpx.Response) -> TranscribeFault:
-    """An HTTP error response → a typed fault carrying the provider's own words.
+#: An error code as OpenAI-compatible backends write it (``model_not_found``). Anything else in that field
+#: is not passed on: without digits and dashes, no key and no address fits.
+_ERROR_CODE = re.compile(r"[a-z_]{1,64}")
+#: Characters of a backend's answer that go to the log.
+_LOGGED_ANSWER = 500
 
-    Understands both the Groq/OpenAI error envelope ({"error": {message, code}})
-    and the bundled service's FastAPI shape ({"detail": ...}). The message travels
-    with the fault: an operator must see WHY, not 0.10's generic
-    "Transcription service error: 404" (#355 defect 1).
+
+def _provider_fault(resp: httpx.Response, token: Optional[str]) -> TranscribeFault:
+    """An HTTP error response as a typed fault: its status and, when it names one, its error code.
+
+    The answer itself is the backend's own text and may quote a credential or an address of this
+    deployment. It is not given to the caller; the log has it, masked and cut short.
     """
-    code: Optional[str] = None
     if resp.status_code in (401, 403):
-        # The deployment's credential, not the caller's: a provider may quote part of it back.
         return TranscribeFault(
             "provider_rejected", "the transcription backend refused this deployment's credentials",
             status=resp.status_code,
         )
+    code: Optional[str] = None
     try:
-        body = resp.json()
-        err = body.get("error")
-        if isinstance(err, dict):
-            code = err.get("code")
-            message = err.get("message") or str(err)
-        else:
-            message = str(body.get("detail") or resp.text)
-    except Exception:  # noqa: BLE001, a non-JSON error body still surfaces verbatim
-        message = resp.text
+        code = resp.json()["error"]["code"]
+    except (ValueError, KeyError, TypeError):    # not the OpenAI error envelope
+        pass
+    if not isinstance(code, str) or not _ERROR_CODE.fullmatch(code):
+        code = None
+    answer = resp.text[:4 * _LOGGED_ANSWER]
+    if token:
+        answer = answer.replace(token, MASK)
+    log_event("stt_refused", audience="system", level="warning", span="stt", fields={
+        "status": resp.status_code, "code": code, "answer": mask(answer)[:_LOGGED_ANSWER]})
     return TranscribeFault(
-        "provider_rejected", message, status=resp.status_code, provider_code=code,
+        "provider_rejected",
+        f"the transcription backend answered {resp.status_code}" + (f" ({code})" if code else ""),
+        status=resp.status_code, provider_code=code,
     )
 
 
@@ -126,7 +136,7 @@ class HttpSttTranscriber:
                 "unavailable", "transcription backend busy, retries exhausted", status=503,
             )
         if resp.status_code >= 400:
-            raise _provider_fault(resp)
+            raise _provider_fault(resp, self.token)
         try:
             return resp.json()
         except ValueError:

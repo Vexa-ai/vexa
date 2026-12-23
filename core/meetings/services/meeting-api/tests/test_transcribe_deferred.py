@@ -1,7 +1,7 @@
 """Transcription of a finished meeting from its recording (``meeting_api.transcribe``).
 
 Each fixture is an answer a real backend gave (#355), and each test names what must come of it: a
-refused model reaches the caller in the provider's own words, an answer without ``segments`` is a
+refused model reaches the caller as the provider's error code, an answer without ``segments`` is a
 failure and not an empty transcript, a language named in full is stored as its code, a busy backend is
 waited for, and only the owner of a finished meeting may run it, once.
 """
@@ -105,9 +105,8 @@ async def test_groq_model_not_found_is_a_typed_fault_not_a_generic_502():
     assert fault.kind == "provider_rejected"
     assert fault.status == 404
     assert fault.provider_code == "model_not_found"
-    # The provider's own message travels with the fault: an operator must see WHY, not
-    # 0.10's "Transcription service error: 404".
-    assert "large-v3-turbo" in str(fault)
+    # The caller sees why, not 0.10's "Transcription service error: 404".
+    assert fault.detail == "the transcription backend answered 404 (model_not_found)"
 
     doc = await store.get_transcript_by_id(7, mid)
     assert doc["segments"] == []  # nothing stored on a rejected run
@@ -417,6 +416,26 @@ async def test_a_refused_credential_is_not_quoted_back():
         await run(store, mid, make_stt(handler))
     assert ei.value.kind == "provider_rejected" and ei.value.status == 401
     assert "sk-ab" not in str(ei.value)
+
+
+@pytest.mark.parametrize("answer", [
+    {"json": {"error": {"message": "sk-live-0123456789abcdef0123 at 10.0.0.7", "code": "sk-live-0123456789"}}},
+    {"json": {"detail": "test-stt-token is not known"}},
+    {"json": ["not", "an", "envelope"]},
+    {"text": "upstream http://stt-0.internal:8000 failed " + "x" * 100_000},
+])
+async def test_a_backends_own_text_goes_to_the_log_masked_and_never_to_the_caller(answer, capsys):
+    store, mid = seeded_store()
+    with pytest.raises(TranscribeFault) as ei:
+        await run(store, mid, make_stt(lambda r: httpx.Response(500, **answer)))
+    assert ei.value.kind == "provider_rejected" and ei.value.status == 500
+    assert ei.value.provider_code is None
+    assert ei.value.detail == "the transcription backend answered 500"
+
+    (line,) = [json.loads(x) for x in capsys.readouterr().out.splitlines() if "stt_refused" in x]
+    logged = line["fields"]["answer"]
+    assert logged and len(logged) <= 500
+    assert "0123456789" not in logged and "test-stt-token" not in logged
 
 
 async def test_a_webm_master_is_named_as_one():

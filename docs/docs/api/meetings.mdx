@@ -321,8 +321,9 @@ typed (`{"detail": {"reason": …, "message": …}}`):
 - `429 busy`: the server is already transcribing two recordings.
 - `404 no_recording`: no finalized master recording (recording disabled, or nothing captured).
 - `502 provider_rejected` / `no_segments`: the STT backend rejected the request or did not honor
-  `verbose_json`; the body carries the provider's own code and message (e.g. Groq
-  `model_not_found`), never a silent empty transcript.
+  `verbose_json`; the body carries the backend's HTTP status and its error code (e.g. Groq
+  `model_not_found`), never a silent empty transcript. The backend's own text is in meeting-api's log
+  (`stt_refused`), with credentials masked.
 - `503 unavailable` / `stt_unconfigured`: the backend was busy or did not finish within 10.5
   minutes, or no transcription backend is configured.
 
