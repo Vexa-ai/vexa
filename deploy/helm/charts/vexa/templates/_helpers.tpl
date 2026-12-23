@@ -631,12 +631,19 @@ caSecret: {{ $ca.secretName | default "" | quote }}
 caKey: {{ $ca.key | default "ca.crt" | quote }}
 {{- end -}}
 
+{{/* Where recordings go: storage.backend, s3 when unset (a values file from before the key existed). */}}
+{{- define "vexa.storage.backend" -}}
+{{- (.Values.storage | default dict).backend | default "s3" | toString | trim | lower -}}
+{{- end -}}
+
 {{/*
 vexa.storage.validate — render-time guards, called from templates/validate-storage.yaml. Each one
 stops install/upgrade/template with a message that names what to set; none of them falls back to
 storage inside a pod.
   1. a stale `minio.enabled: true` — the built-in MinIO is gone from this chart;
-  2. storage.s3 without endpoint, bucket or existingSecret (every missing key named at once);
+  2. storage.s3 without endpoint, bucket or existingSecret (every missing key named at once), unless
+     recordings go elsewhere (storage.backend) and nothing else uses it; and storage.azure without its
+     container or its one way in;
   3. an endpoint that is not a full http(s) URL, a region that could not be a region, or a CA
      bundle named twice;
   4. meetingApi.extraEnv setting a storage variable the chart now sets from storage.s3, or an AWS
@@ -650,6 +657,21 @@ storage inside a pod.
 {{- end -}}
 {{- if .Values.meetingApi.enabled -}}
 {{- $s3 := include "vexa.s3" . | fromYaml -}}
+{{- $backend := include "vexa.storage.backend" . -}}
+{{- if not (has $backend (list "s3" "azure")) -}}
+{{- fail (printf "storage.backend must be s3 or azure (got %q)" $backend) -}}
+{{- end -}}
+{{- if eq $backend "azure" -}}
+{{- $az := .Values.storage.azure | default dict -}}
+{{- if not $az.container -}}
+{{- fail "storage.backend=azure needs storage.azure.container, an existing Azure Blob container" -}}
+{{- end -}}
+{{- if eq (empty $az.existingSecret) (empty $az.accountUrl) -}}
+{{- fail "storage.backend=azure needs one of storage.azure.existingSecret (a Secret holding the account's connection string) and storage.azure.accountUrl (https://<account>.blob.core.windows.net, with a workload identity)" -}}
+{{- end -}}
+{{- end -}}
+{{- $s3Used := or (eq $backend "s3") $s3.endpoint $s3.bucket $s3.existingSecret (((.Values.adminApi | default dict).photos | default dict).existingSecret) (((((.Values.agentApi | default dict).sessions) | default dict).s3 | default dict).existingSecret) -}}
+{{- if $s3Used -}}
 {{- $missing := list -}}
 {{- range $k := list "endpoint" "bucket" "existingSecret" -}}
 {{- if not (get $s3 $k) -}}
@@ -668,7 +690,8 @@ storage inside a pod.
 {{- if and $s3.caConfigMap $s3.caSecret -}}
 {{- fail "storage.s3.caBundle: set configMapName or secretName, not both" -}}
 {{- end -}}
-{{- $chartSet := list "S3_ENDPOINT" "S3_ACCESS_KEY" "S3_SECRET_KEY" "MINIO_ENDPOINT" "MINIO_SECURE" "MINIO_BUCKET" "MINIO_ACCESS_KEY" "MINIO_SECRET_KEY" "STORAGE_BACKEND" "AWS_CONFIG_FILE" "AWS_DEFAULT_REGION" "AWS_CA_BUNDLE" "AWS_PROFILE" "AWS_SHARED_CREDENTIALS_FILE" -}}
+{{- end -}}
+{{- $chartSet := list "S3_ENDPOINT" "S3_ACCESS_KEY" "S3_SECRET_KEY" "MINIO_ENDPOINT" "MINIO_SECURE" "MINIO_BUCKET" "MINIO_ACCESS_KEY" "MINIO_SECRET_KEY" "STORAGE_BACKEND" "AZURE_STORAGE_CONNECTION_STRING" "AZURE_STORAGE_ACCOUNT_URL" "AZURE_STORAGE_CONTAINER" "AWS_CONFIG_FILE" "AWS_DEFAULT_REGION" "AWS_CA_BUNDLE" "AWS_PROFILE" "AWS_SHARED_CREDENTIALS_FILE" -}}
 {{- $clash := list -}}
 {{- range .Values.meetingApi.extraEnv -}}
 {{- if has .name $chartSet -}}
@@ -676,7 +699,7 @@ storage inside a pod.
 {{- end -}}
 {{- end -}}
 {{- if $clash -}}
-{{- fail (printf "meetingApi.extraEnv sets %s, which the chart now sets from storage.s3. Put the value in storage.s3 and remove it from meetingApi.extraEnv." (join ", " $clash)) -}}
+{{- fail (printf "meetingApi.extraEnv sets %s, which the chart now sets from storage.s3. Put the value in storage.s3 and remove it from meetingApi.extraEnv. (STORAGE_BACKEND and AZURE_STORAGE_*: storage.backend and storage.azure.)" (join ", " $clash)) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

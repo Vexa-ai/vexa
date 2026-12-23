@@ -1,17 +1,22 @@
-"""Production adapters — the real ``Storage`` (MinIO/S3) + ``RecordingRepo`` (SQLAlchemy).
+"""Production adapters — the real ``Storage`` (S3-compatible, or Azure Blob) + ``RecordingRepo`` (SQLAlchemy).
 
 Thin translations of the ports to the concrete clients, as the parent's
 ``recordings.internal_upload_recording`` (storage upload + the ``SELECT ... FOR UPDATE`` row lock on
 ``meeting.data``) and ``recording_finalizer`` (master build + upload) do. They carry NO test logic.
 
-Heavy imports (boto3/minio, SQLAlchemy) are LAZY (inside the methods / ``build_production_router``)
+``build_storage_from_env`` is the one place that picks the store, from ``STORAGE_BACKEND``.
+
+Heavy imports (boto3, the Azure SDK, SQLAlchemy) are LAZY (inside the methods / the builders)
 so the package imports + unit-tests with the in-memory fakes without those runtime deps in the gate
 venv — which is why ``pyproject.toml`` needs no extra pins.
 """
 from __future__ import annotations
 
+import logging
 import os
 from typing import Optional
+
+log = logging.getLogger("meeting_api.recordings")
 
 
 class S3Storage:
@@ -128,6 +133,136 @@ class S3Storage:
 
     async def delete(self, key: str) -> None:
         await self._run(self._c().delete_object, Bucket=self._bucket, Key=key)
+
+
+class AzureBlobStorage:
+    """``Storage`` over an Azure Blob container, reached with a connection string, or with an account
+    URL and the workload's own identity (``DefaultAzureCredential``), which needs no stored key.
+
+    Every method runs the synchronous SDK in a worker thread, listings included: ``list_blobs`` fetches
+    its pages while it is iterated. A missing blob is ``KeyError(key)``; any other failure is raised, so
+    ``exists`` never answers "absent" for a store that refused the question."""
+
+    def __init__(self, *, container: str, connection_string: Optional[str] = None,
+                 account_url: Optional[str] = None):
+        if bool(connection_string) == bool(account_url):
+            raise ValueError("AzureBlobStorage takes a connection_string or an account_url, one of them")
+        self._container = container
+        self._connection_string = connection_string
+        self._account_url = account_url
+        self._client = None
+
+    def _c(self):
+        if self._client is None:
+            from azure.storage.blob import BlobServiceClient
+
+            if self._connection_string:
+                service = BlobServiceClient.from_connection_string(self._connection_string)
+            else:
+                from azure.identity import DefaultAzureCredential
+
+                service = BlobServiceClient(self._account_url, credential=DefaultAzureCredential())
+            self._client = service.get_container_client(self._container)
+        return self._client
+
+    async def _run(self, fn):
+        import asyncio
+
+        return await asyncio.to_thread(fn)
+
+    async def _read(self, key: str, fn):
+        from azure.core.exceptions import ResourceNotFoundError
+
+        try:
+            return await self._run(fn)
+        except ResourceNotFoundError as exc:
+            raise KeyError(key) from exc
+
+    async def upload(self, key: str, data: bytes, *, content_type: str) -> None:
+        from azure.storage.blob import ContentSettings
+
+        # overwrite: a bot sends a chunk again when it did not see the answer, and Azure refuses an
+        # existing name by default.
+        await self._run(lambda: self._c().upload_blob(
+            name=key, data=data, overwrite=True,
+            content_settings=ContentSettings(content_type=content_type),
+        ))
+
+    async def list(self, prefix: str) -> list[str]:
+        return [o["key"] for o in await self.list_detailed(prefix)]
+
+    async def list_detailed(self, prefix: str) -> list[dict]:
+        return await self._run(lambda: sorted(
+            ({"key": b.name, "size": int(b.size or 0),
+              "last_modified": b.last_modified.timestamp() if b.last_modified else 0.0}
+             for b in self._c().list_blobs(name_starts_with=prefix)),
+            key=lambda o: o["key"],
+        ))
+
+    async def get(self, key: str) -> bytes:
+        return await self._read(key, lambda: self._c().download_blob(key).readall())
+
+    async def get_range(self, key: str, start: int, end: int) -> bytes:
+        # The port's end is inclusive; the SDK takes an offset and a length.
+        return await self._read(
+            key, lambda: self._c().download_blob(key, offset=start, length=end - start + 1).readall()
+        )
+
+    async def size(self, key: str) -> int:
+        return await self._read(
+            key, lambda: int(self._c().get_blob_client(key).get_blob_properties().size)
+        )
+
+    async def exists(self, key: str) -> bool:
+        return await self._run(lambda: self._c().get_blob_client(key).exists())
+
+    async def delete(self, key: str) -> None:
+        try:
+            await self._read(key, lambda: self._c().delete_blob(key))
+        except KeyError:
+            pass  # another replica's sweep removed it first
+
+
+def _minio_endpoint_url() -> str:
+    """An http(s) URL from MINIO_ENDPOINT (host:port) + MINIO_SECURE."""
+    endpoint = os.getenv("MINIO_ENDPOINT", "minio:9000")
+    if endpoint.startswith("http://") or endpoint.startswith("https://"):
+        return endpoint
+    scheme = "https" if os.getenv("MINIO_SECURE", "false").lower() == "true" else "http"
+    return f"{scheme}://{endpoint}"
+
+
+def _env(name: str) -> str:
+    """A setting with blank read as unset: compose passes an unset ``${VAR:-}`` as an empty string."""
+    return (os.getenv(name) or "").strip()
+
+
+def build_storage_from_env():
+    """The recordings store ``STORAGE_BACKEND`` names: ``azure`` is Azure Blob, anything else is the
+    S3-compatible store. The same value is stamped on each recording, so the label says where its bytes
+    are. A chosen store without its settings stops the boot, naming them; found later, it would lose
+    every recording uploaded until then."""
+    backend = _env("STORAGE_BACKEND").lower()
+    if backend == "azure":
+        connection_string = _env("AZURE_STORAGE_CONNECTION_STRING")
+        account_url = _env("AZURE_STORAGE_ACCOUNT_URL")
+        if not (connection_string or account_url):
+            raise RuntimeError("STORAGE_BACKEND=azure needs AZURE_STORAGE_CONNECTION_STRING or "
+                               "AZURE_STORAGE_ACCOUNT_URL")
+        return AzureBlobStorage(
+            container=_env("AZURE_STORAGE_CONTAINER") or "vexa",
+            connection_string=connection_string or None,
+            account_url=None if connection_string else account_url,
+        )
+    if backend not in ("", "minio", "s3"):
+        log.warning("STORAGE_BACKEND=%s names no store of its own; recordings go to the "
+                    "S3-compatible store", backend)
+    return S3Storage(
+        bucket=os.getenv("MINIO_BUCKET", os.getenv("RECORDING_BUCKET", "vexa")),
+        endpoint_url=os.getenv("S3_ENDPOINT") or _minio_endpoint_url(),
+        access_key=os.getenv("S3_ACCESS_KEY") or os.getenv("MINIO_ACCESS_KEY"),
+        secret_key=os.getenv("S3_SECRET_KEY") or os.getenv("MINIO_SECRET_KEY"),
+    )
 
 
 def upload_session(session_row, meeting_row) -> Optional[dict]:
@@ -303,7 +438,7 @@ class SqlAlchemyRecordingRepo:
 
 
 def build_production_router(*, database_url: Optional[str] = None):
-    """Construct the recordings router with real MinIO/S3 + SQLAlchemy adapters from env."""
+    """Construct the recordings router with the configured store + SQLAlchemy adapters from env."""
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
     from ..db import build_engine
@@ -314,10 +449,4 @@ def build_production_router(*, database_url: Optional[str] = None):
     )
     engine = build_engine(database_url)  # #635: env-steered pool
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
-    storage = S3Storage(
-        bucket=os.getenv("RECORDING_BUCKET", "recordings"),
-        endpoint_url=os.getenv("S3_ENDPOINT"),
-        access_key=os.getenv("S3_ACCESS_KEY"),
-        secret_key=os.getenv("S3_SECRET_KEY"),
-    )
-    return build_router(SqlAlchemyRecordingRepo(session_factory), storage)
+    return build_router(SqlAlchemyRecordingRepo(session_factory), build_storage_from_env())

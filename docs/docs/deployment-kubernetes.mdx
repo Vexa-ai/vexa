@@ -277,6 +277,32 @@ Set these values here, not through `meetingApi.extraEnv`: the chart refuses to r
 `extraEnv` sets one of the chart's storage variables or an AWS override of the mounted client config (see
 [Configuration](/configuration#object-storage-on-kubernetes)).
 
+### Recordings in Azure Blob Storage
+
+`storage.backend: azure` sends recordings to a container in your storage account instead of
+`storage.s3`:
+
+```yaml
+storage:
+  backend: azure
+  azure:
+    container: vexa-recordings                          # must already exist
+    accountUrl: https://<account>.blob.core.windows.net # the Pod's workload identity, no stored key
+    # or a Secret holding the key AZURE_STORAGE_CONNECTION_STRING:
+    # existingSecret: vexa-azure
+meetingApi:
+  serviceAccountName: vexa-recordings                   # a ServiceAccount you create, with its client id
+  podLabels:
+    azure.workload.identity/use: "true"
+```
+
+`storage.s3` is then required only for what else lives there: people's photos
+(`adminApi.photos`), the chat session store (`agentApi.sessions.s3`) and the saved session of
+authenticated bots. With the namespace network policy on, the control plane may also reach port 443
+of the object store (`storageEgress`). A list of addresses there must include the identity endpoint
+(`login.microsoftonline.com`). See
+[Configuration](/configuration#recordings-in-azure-blob-storage).
+
 ### Upgrading from the built-in MinIO
 
 Earlier versions of this chart ran MinIO beside the stack by default (`minio.enabled: true`). The

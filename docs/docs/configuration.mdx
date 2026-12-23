@@ -228,10 +228,28 @@ Compose.
 | `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` | none (minted) | The S3 key pair meeting-api uses. In Lite and Compose it is also the bundled storage server's root key pair, so it has no default: the storage refuses to start on an unset pair or on the old published `vexa-access-key` / `vexa-secret-key`, and `make up` / `make lite` mint one into `.env` (replacing a published one). No bot or worker is given this pair. |
 | `MINIO_BUCKET` | `vexa` | Bucket holding recordings; created on bring-up if missing (Compose `storage-init`, Lite `make up`). |
 | `MINIO_SECURE` | `false` | Use `https://` when `MINIO_ENDPOINT` is a bare `host:port`. |
+| `STORAGE_BACKEND` | `minio` | Where recordings go. `minio` and `s3` are the store above; `azure` is [Azure Blob Storage](#recordings-in-azure-blob-storage). The value is stamped on each recording. |
 | `STORAGE_HOST_PORT` | `18900` | Compose only: the storage S3 port on `127.0.0.1` (see [Ports](#ports)). |
 
 Upgrading an install that ran MinIO: [Upgrade from MinIO](/upgrade-from-minio). Backups:
 [Recordings → Backups](/how-to/recordings#backups).
+
+### Recordings in Azure Blob Storage
+
+With `STORAGE_BACKEND=azure`, meeting-api writes recordings and
+[captured-signal tapes](#captured-signal-tapes) to a container in your own storage account. Nothing
+else moves: people's photos, chat files and the saved session of
+[authenticated bots](/authenticated-bots) stay in the S3-compatible store.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `AZURE_STORAGE_CONTAINER` | `vexa` | The container. It must exist, without public access. |
+| `AZURE_STORAGE_CONNECTION_STRING` | none | The account's connection string (an account key or a SAS). Used first when both are set. |
+| `AZURE_STORAGE_ACCOUNT_URL` | none | `https://<account>.blob.core.windows.net`, reached with the identity the container runs as (`DefaultAzureCredential`: a workload or managed identity), so no key is stored. The identity needs *Storage Blob Data Contributor* on the container. |
+
+meeting-api does not start when `azure` is chosen and neither the connection string nor the account
+URL is set. Changing `STORAGE_BACKEND` moves nothing: copy the objects under the same names first, or
+recordings already made cannot be played.
 
 ### Object storage on Kubernetes
 
@@ -246,7 +264,8 @@ when `meetingApi.extraEnv` also sets one of them.
 | `MINIO_BUCKET` | `storage.s3.bucket` |
 | `S3_ACCESS_KEY`, `MINIO_ACCESS_KEY` | the `storage.s3.accessKeyIdKey` key of the `storage.s3.existingSecret` Secret |
 | `S3_SECRET_KEY`, `MINIO_SECRET_KEY` | the `storage.s3.secretAccessKeyKey` key of the same Secret |
-| `STORAGE_BACKEND` | `s3` — the label stamped on each new recording's metadata |
+| `STORAGE_BACKEND` | `storage.backend` (`s3` unless set) — where recordings go, stamped on each |
+| `AZURE_STORAGE_*` | `storage.azure`, with `storage.backend: azure` |
 | `AWS_CONFIG_FILE` | `/etc/vexa/s3/config`, a mounted file with `storage.s3.region`, the addressing style from `storage.s3.forcePathStyle` and, when set, `storage.s3.caBundle` |
 
 ### Captured-signal tapes

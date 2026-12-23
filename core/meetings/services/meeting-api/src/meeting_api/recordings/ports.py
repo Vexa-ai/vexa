@@ -29,7 +29,8 @@ class MeetingErased(Exception):
 
 @runtime_checkable
 class Storage(Protocol):
-    """Object storage for recording chunks + masters (MinIO/S3 in prod)."""
+    """Object storage for recording chunks + masters (an S3-compatible store or Azure Blob in
+    prod)."""
 
     async def upload(self, key: str, data: bytes, *, content_type: str) -> None: ...
 
