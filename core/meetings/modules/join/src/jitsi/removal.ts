@@ -5,7 +5,7 @@ import {
   jitsiRemovalTexts,
   jitsiPostMeetingIndicators,
 } from "./selectors";
-import { findJitsiFrame } from "./frame";
+import { findJitsiFrame, isSilent } from "./frame";
 import { redactMeetingUrl } from "../shared/url-redaction";
 
 /**
@@ -18,7 +18,8 @@ import { redactMeetingUrl } from "../shared/url-redaction";
  *   3. Navigation away from the deployment origin (a custom close page).
  *   4. Hangup control gone for N consecutive polls + a post-meeting indicator
  *      ("Rejoin" / feedback page) — the weakest, so it needs both.
- *   5. In an embed: the <iframe> that held the app is gone for N consecutive polls. The page
+ *   5. In an embed: the <iframe> that held the app is gone for N consecutive polls (one that is there but
+ *      slow to answer is not gone). The page
  *      around it stays up and has no jitsi DOM, so none of the signals above can fire.
  * A grace period suppresses everything while the conference media is still
  * initializing right after admission.
@@ -32,7 +33,7 @@ export function startJitsiRemovalMonitor(
   let stopped = false;
   let consecutiveHangupMisses = 0;
   let consecutiveNotJoined = 0;
-  let embedded = false;              // the app was seen in an <iframe>
+  let embed: Page | null = null;     // the <iframe> the app was last seen in
   let consecutiveFrameMisses = 0;
   const HANGUP_MISS_THRESHOLD = 3;   // 3 misses × 3s poll = 9s
   const NOT_JOINED_THRESHOLD = 2;    // isJoined() false twice in a row (6s) — ride out reconnects
@@ -73,9 +74,9 @@ export function startJitsiRemovalMonitor(
       const app = await findJitsiFrame(page);
       const frame = app ?? page;
       if (app) {
-        embedded = app !== page;
+        embed = app === page ? null : app;
         consecutiveFrameMisses = 0;
-      } else if (embedded && Date.now() - joinedAtMs >= GRACE_PERIOD_MS
+      } else if (embed && !isSilent(page, embed) && Date.now() - joinedAtMs >= GRACE_PERIOD_MS
         && ++consecutiveFrameMisses >= HANGUP_MISS_THRESHOLD) {
         await triggerRemoval(`The embedded conference is gone from the page (${consecutiveFrameMisses}x)`);
         return;

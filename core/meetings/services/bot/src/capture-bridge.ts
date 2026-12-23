@@ -39,7 +39,7 @@ import {
   type Page,
   type BrowserContext,
 } from '@vexa/remote-browser';
-import { getJoinBrowserArgs, describeZoomSignInCookies, framesOf, resolveConferenceFrame } from '@vexa/join';
+import { getJoinBrowserArgs, describeZoomSignInCookies, askFrame, framesOf, resolveConferenceFrame } from '@vexa/join';
 import type { RecordingMasterFormat } from '@vexa/recording';
 import { isMixedLanePlatform, isPerTrackLanePlatform, type Invocation } from './config.js';
 import type { BotPipeline } from './pipeline.js';
@@ -1494,23 +1494,22 @@ export async function startCaptureBridge(
  * closing page just rejects the evaluate. Returns whether a restart was actually requested.
  */
 export async function restartMixedCapture(page: Page): Promise<boolean> {
-  // The capture runs in the frame it was started in; every other frame answers false.
-  for (const frame of framesOf(page)) if (await requestMixedCaptureRestart(frame)) return true;
-  return false;
+  // The capture runs in the frame it was started in; every other frame answers false, or not at all.
+  const answers = await Promise.all(framesOf(page).map((frame) => askFrame(frame, requestMixedCaptureRestart, null)));
+  return answers.includes(true);
 }
 
-async function requestMixedCaptureRestart(frame: Page): Promise<boolean> {
-  return await frame.evaluate(() => {
-    const w = (globalThis as any) as Record<string, any>;
-    if (!w.__vexaMixRescan) return false;   // not the mixed lane (or the bridge is already torn down)
-    try {
-      if (w.__vexaMixedCapture && typeof w.__vexaMixedCapture.stop === 'function') w.__vexaMixedCapture.stop();
-    } catch { /* best-effort: the guard re-runs if this did not take */ }
-    w.__vexaQuietAt = null;
-    w.__vexaMixedCapture = null;            // the rescan re-creates it (and re-signals ready)
-    w.logBot?.('[mixed] capture restart requested (deaf-capture guard)');
-    return true;
-  }).catch(() => false);
+/** Runs in the frame. */
+function requestMixedCaptureRestart(): boolean {
+  const w = (globalThis as any) as Record<string, any>;
+  if (!w.__vexaMixRescan) return false;   // not the mixed lane (or the bridge is already torn down)
+  try {
+    if (w.__vexaMixedCapture && typeof w.__vexaMixedCapture.stop === 'function') w.__vexaMixedCapture.stop();
+  } catch { /* best-effort: the guard re-runs if this did not take */ }
+  w.__vexaQuietAt = null;
+  w.__vexaMixedCapture = null;            // the rescan re-creates it (and re-signals ready)
+  w.logBot?.('[mixed] capture restart requested (deaf-capture guard)');
+  return true;
 }
 
 /**

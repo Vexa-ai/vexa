@@ -8,7 +8,7 @@ import {
   jitsiJoinButtonSelector,
   jitsiGuestEntryTexts,
 } from "./selectors";
-import { jitsiFrame } from "./frame";
+import { addLandedHost, jitsiFrame, setMeetingHosts } from "./frame";
 import { checkUiLocale } from "../shared/ui-locale";
 import { redactMeetingUrl, redactUrlsIn, rethrowRedacted } from "../shared/url-redaction";
 
@@ -159,9 +159,11 @@ export async function joinJitsiMeeting(
   attachMembersOnlyWatch(page);
 
   const navUrl = buildJitsiMeetingUrl(meetingUrl, { botName });
+  setMeetingHosts(page, navUrl, botConfig.jitsiHosts);
   log(`[Jitsi] Navigating to: ${redactMeetingUrl(navUrl)}`);
   await page.goto(navUrl, { waitUntil: "domcontentloaded", timeout: 60000 }).catch(rethrowRedacted);
   await page.waitForTimeout(2000);
+  addLandedHost(page);
 
   // Notify the host: joining
   await callJoiningCallback(botConfig);

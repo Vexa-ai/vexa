@@ -57,6 +57,7 @@ function makePageStub(opts: { dialogVisibleAfterPolls: number }) {
     async waitFor(_o?: any) { throw new Error("timeout"); },
   };
   const page: any = {
+    url: () => "https://meet.example.org/Room",
     locator(sel: string) {
       return sel.includes('type="password"') ? pwLocator : hiddenLocator;
     },

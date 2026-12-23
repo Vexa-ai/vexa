@@ -108,6 +108,8 @@ The only thing that changes between platforms is the `platform` value.
     Rooms embedded in another site's page (JaaS on `8x8.vc`, [Brave Talk](https://talk.brave.com))
     work the same way: send `platform`, the room name and the full `meeting_url`, for example
     `https://talk.brave.com/MyRoom`. A bare link on such a host is not recognised as Jitsi.
+    The bot types a room password only on the meeting's own host, `meet.jit.si` or `8x8.vc`. If you self-host
+    Vexa and the room is embedded from another host, add its exact name to `VEXA_MEETING_HOST_ALLOW`.
   </Tab>
 </Tabs>
 

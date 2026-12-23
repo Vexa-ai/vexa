@@ -9,7 +9,7 @@ import { getAppJoinedState, isAdmitted, waitForJitsiMeetingAdmission } from "./a
 import { fillPasswordPromptIfPresent } from "./password";
 import { startJitsiRemovalMonitor } from "./removal";
 import { leaveJitsiMeeting } from "./leave";
-import { jitsiFrame, resolveConferenceFrame } from "./frame";
+import { addLandedHost, FRAME_ANSWER_MS, isMeetingFrame, jitsiFrame, resolveConferenceFrame, setMeetingHosts } from "./frame";
 
 let passed = 0;
 let failed = 0;
@@ -18,13 +18,15 @@ function check(name: string, ok: boolean, detail = "") {
   else { console.log(`  \x1b[31mFAIL\x1b[0m  ${name}${detail ? ` — ${detail}` : ""}`); failed++; }
 }
 
-interface FrameState { dom?: string[]; text?: string; app?: any; broken?: boolean; password?: boolean; typed?: string[] }
+interface FrameState { dom?: string[]; text?: string; app?: any; broken?: boolean; silent?: boolean; url?: string; password?: boolean; typed?: string[] }
 
 function frameOf(state: FrameState): any {
   const has = (sel: string) => (state.dom ?? []).includes(sel);
   return {
     state,
+    url: () => state.url ?? "https://widget.example.net/",
     async evaluate(fn: any, arg?: any) {
+      if (state.silent) return new Promise(() => {});   // Playwright on a document that never loads
       if (state.broken) throw new Error("frame was detached");
       const g = globalThis as any;
       const saved = { document: g.document, APP: g.APP };
@@ -61,7 +63,11 @@ async function removedWithin(page: any, polls: number, onPoll?: (n: number) => v
   let now = real.now(), n = 0, fired = false;
   Date.now = () => now;
   let next: (() => void) | null = null;
-  (globalThis as any).setTimeout = (fn: () => void, ms: number) => { next = fn; now += ms; return 0; };
+  // Only the monitor's own polls run on the fast clock; the wait for a silent frame stays real.
+  (globalThis as any).setTimeout = (fn: () => void, ms: number) => {
+    if (ms !== 3000) return real.setTimeout(fn, ms);
+    next = fn; now += ms; return 0;
+  };
   try {
     const stop = startJitsiRemovalMonitor(page, () => { fired = true; });
     while (!fired && n < polls && next) {
@@ -70,6 +76,7 @@ async function removedWithin(page: any, polls: number, onPoll?: (n: number) => v
       onPoll?.(n);
       run();
       for (let i = 0; i < 200 && !next && !fired; i++) await Promise.resolve();
+      while (!next && !fired) await new Promise((r) => setImmediate(r));
     }
     stop();
   } finally { globalThis.setTimeout = real.setTimeout; Date.now = real.now; }
@@ -101,7 +108,7 @@ async function main() {
 
   console.log("\n=== room password ===");
   {
-    const room = frameOf({ app: { conference: { isJoined: () => false } }, password: true });
+    const room = frameOf({ url: "https://8x8.vc/tenant/Room", app: { conference: { isJoined: () => false } }, password: true });
     const widget = frameOf({ password: true });
     const page = pageOf({}, [widget, room]);
     check("the dialog in the iframe is filled and submitted",
@@ -113,6 +120,74 @@ async function main() {
     const page = pageOf({}, [frameOf({ app: joinedApp(), password: false }), frameOf({ password: true })]);
     check("a password field of another iframe is not the room's",
       (await fillPasswordPromptIfPresent(page, {} as any)) === "absent");
+  }
+
+  {
+    const waiting = () => ({ conference: { isJoined: () => false } });
+    const enter = (page: any) => fillPasswordPromptIfPresent(page, { passcode: "s3cret" } as any);
+    const stranger = frameOf({ app: waiting(), password: true });
+    check("a frame of another host that shows the app and the dialog → the password is not entered",
+      (await enter(pageOf({}, [stranger]))) === "absent" && !stranger.state.typed);
+    const room = frameOf({ url: "https://8x8.vc/tenant/Room", app: waiting(), password: true });
+    check("next to the real room → it goes to the room",
+      (await enter(pageOf({}, [stranger, room]))) === "submitted" && !stranger.state.typed && room.state.typed?.length === 2);
+    const own = frameOf({ url: "https://talk.example.com/embed/Room", app: waiting(), password: true });
+    check("a frame on the meeting's own host → entered", (await enter(pageOf({}, [own]))) === "submitted");
+
+    const hosted = (url: string) => frameOf({ url, app: waiting(), password: true });
+    const listed = hosted("https://jitsi.corp.example/Room"), unlisted = hosted("https://jitsi.corp.example/Room");
+    const withList = pageOf({}, [listed]), withoutList = pageOf({}, [unlisted]);
+    setMeetingHosts(withList, "https://talk.example.com/Room", ["jitsi.corp.example", "10.20.0.0/16"]);
+    setMeetingHosts(withoutList, "https://talk.example.com/Room");
+    check("a host the operator listed → entered", (await enter(withList)) === "submitted");
+    check("the same host, not listed → not entered", (await enter(withoutList)) === "absent" && !unlisted.state.typed);
+
+    const page = pageOf({}, []);
+    setMeetingHosts(page, "https://short.example.org/Room");
+    check("the address a meeting URL redirected to is its own once landed",
+      !isMeetingFrame(page, page) && (addLandedHost(page), isMeetingFrame(page, page)));
+    for (const url of ["http://8x8.vc/Room", "https://8x8.vc.example.net/Room", "https://not8x8.vc/", "https://talk.example.com:8443/", "about:blank", "about:srcdoc", ""]) {
+      check(`"${url}" is not the meeting's`, !isMeetingFrame(pageOf({}, []), frameOf({ url })));
+    }
+  }
+
+  console.log("\n=== a frame that never answers ===");
+  {
+    const hung = () => frameOf({ silent: true, url: "about:blank" });
+    const took = async (run: () => Promise<unknown>) => { const t = Date.now(); const r = await run(); return { r, ms: Date.now() - t }; };
+    const slow = [hung(), hung(), hung()];
+
+    let late = 0;   // the APP global appears on the third look
+    const stockLate = pageOf({}, slow);
+    stockLate.waitForTimeout = async () => { if (++late === 1) stockLate.state.app = joinedApp(); };
+    const a = await took(() => waitForJitsiMeetingAdmission(stockLate, 20000, {} as any));
+    check("admission: the app on the page appears late → admitted, waited for once", a.r === true && a.ms < FRAME_ANSWER_MS * 2, `${a.ms} ms`);
+    const b = await took(() => isAdmitted(pageOf({ dom: ["#largeVideoContainer"] }, [hung(), hung()])));
+    check("admission: a build without APP → admitted", b.r === true && b.ms < FRAME_ANSWER_MS * 2, `${b.ms} ms`);
+    const c = await took(() => isAdmitted(pageOf({}, [hung(), frameOf({ url: "https://8x8.vc/t/Room", app: joinedApp() })])));
+    check("admission: embedded behind it → admitted at once", c.r === true && c.ms < 500, `${c.ms} ms`);
+    const d = await took(() => isAdmitted(pageOf({ app: joinedApp() }, [hung()])));
+    check("admission: a stock deployment asks no other frame", d.r === true && d.ms < 100, `${d.ms} ms`);
+    const lobby = await took(() => waitForJitsiMeetingAdmission(pageOf({}, [hung()]), 0, {} as any).catch((e: any) => e));
+    check("admission: the waiting-room limit still ends the wait", (lobby.r as any)?.outcome === "lobby_timeout" && lobby.ms < FRAME_ANSWER_MS * 2, `${lobby.ms} ms`);
+
+    let left = 0;
+    const hangup = { conference: { isJoined: () => true, hangup: async () => { left++; } } };
+    const e = await took(() => leaveJitsiMeeting(pageOf({}, [hung(), frameOf({ app: hangup })])));
+    check("leave: hangs up in the embedded room behind it", left === 1 && e.ms < FRAME_ANSWER_MS * 2, `${e.ms} ms`);
+    const f = await took(() => leaveJitsiMeeting(pageOf({ dom: [".hangup-button"] }, [hung(), hung()])));
+    check("leave: a build without APP", f.r === true && f.ms < FRAME_ANSWER_MS * 2, `${f.ms} ms`);
+
+    const back = pageOf({}, [frameOf({ app: joinedApp() })]);
+    const room = back.frames()[1];
+    await jitsiFrame(back);
+    room.state.silent = true;
+    check("the room stops answering → capture still goes to it", (await resolveConferenceFrame(back)) === room);
+    const busy = frameOf({ app: joinedApp() });
+    check("removal: a room that is there but does not answer is not gone",
+      !(await removedWithin(pageOf({}, [busy]), 14, (n) => { if (n === 8) busy.state.silent = true; })));
+    check("removal: the room goes while another frame hangs → removed",
+      await (async () => { const kids = [hung(), frameOf({ app: joinedApp() })]; return removedWithin(pageOf({}, kids), 14, (n) => { if (n === 8) kids.length = 1; }); })());
   }
 
   console.log("\n=== removal ===");
