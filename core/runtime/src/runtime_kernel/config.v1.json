@@ -754,6 +754,28 @@
       ]
     },
     {
+      "key": "BOT_STT_HOTWORDS",
+      "class": "defaulted",
+      "default": "(unset: none)",
+      "description": "names and domain words sent as hotwords with every transcription request of a spawned bot, so the model prefers them when it hears something close; forwarded to spawned bots",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
+      "key": "BOT_STT_PROMPT",
+      "class": "defaulted",
+      "default": "(unset: none)",
+      "description": "a fixed opening for the prompt of every transcription request of a spawned bot (the lane's rolling context follows it); forwarded to spawned bots",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
       "key": "AGENT_IMAGE",
       "class": "capability",
       "capability": "agent_spawn",

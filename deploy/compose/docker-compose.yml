@@ -76,7 +76,8 @@ services:
     ports:
       - "127.0.0.1:${POSTGRES_HOST_PORT:-5458}:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-vexa}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${DB_USER:-postgres} -d ${DB_NAME:-vexa}"]
+      start_period: 60s
       interval: 5s
       timeout: 5s
       retries: 5
@@ -482,6 +483,8 @@ services:
       - BOT_TRANSCRIPTION_LATENCY=${BOT_TRANSCRIPTION_LATENCY:-}
       - BOT_STT_CONFIDENCE_FILTER=${BOT_STT_CONFIDENCE_FILTER:-}
       - BOT_TRANSCRIPT_RECONFIRM_SEC=${BOT_TRANSCRIPT_RECONFIRM_SEC:-}
+      - BOT_STT_HOTWORDS=${BOT_STT_HOTWORDS:-}
+      - BOT_STT_PROMPT=${BOT_STT_PROMPT:-}
       - VEXA_GOOGLE_JOIN_MAX_KNOCKS=${VEXA_GOOGLE_JOIN_MAX_KNOCKS:-}
       - VEXA_GOOGLE_REKNOCK_BACKOFF_MS=${VEXA_GOOGLE_REKNOCK_BACKOFF_MS:-}
       - VEXA_GOOGLE_REKNOCK_WIPE=${VEXA_GOOGLE_REKNOCK_WIPE:-}

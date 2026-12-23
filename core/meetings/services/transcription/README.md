@@ -32,5 +32,6 @@ uv run pytest -q                 # the autonomous contract suite (no GPU, no mod
 ```
 
 Container builds: `Dockerfile` (GPU, `nvidia/cuda` base) and `Dockerfile.cpu` (CPU-only).
-Config (env): `MODEL_SIZE`, `DEVICE` (`cuda`/`cpu`), `COMPUTE_TYPE`, `API_TOKEN`, plus the
+Config (env): `MODEL_SIZE`, `DEVICE` (`cuda`/`cpu`), `COMPUTE_TYPE`, `API_TOKEN`, `WARMUP` (`true` runs one
+short inference before `/health` turns healthy, so the first request does not pay for it; off by default), plus the
 decoding/VAD/backpressure knobs documented in the deploy unit's `.env.example`.

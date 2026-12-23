@@ -97,16 +97,44 @@ check('a new connection reusing a track id is mirrored once', added.length === 1
 check('it gets a stream id of its own', added[0]?.id !== stream.id, String(added[0]?.id));
 check('it carries the new track', added[0]?.getAudioTracks()[0] === again);
 
-// Two audio tracks in ONE stream on one connection keep that stream, so a consumer keyed on stream
-// id (the Teams fallback mix) still collapses them as before.
+// Two audio tracks that arrive together in ONE stream each get a stream of their own.
 const n1 = win.__vexaCapturedRemoteAudioStreams.length;
 const t1 = { id: 'multi-1', kind: 'audio' }, t2 = { id: 'multi-2', kind: 'audio' };
-const shared = new win.MediaStream([t1, t2]);
-pcNew.emit({ track: t1, streams: [shared] });
-pcNew.emit({ track: t2, streams: [shared] });
+const pair = new win.MediaStream([t1, t2]);
+pcNew.emit({ track: t1, streams: [pair] });
+pcNew.emit({ track: t2, streams: [pair] });
 const both = win.__vexaCapturedRemoteAudioStreams.slice(n1);
-check('two tracks of one stream are both mirrored, under that one stream',
-  both.length === 2 && both.every((s: any) => s === shared), both.map((s: any) => s.id).join(','));
+check('two tracks of one stream are both mirrored, each under a stream of its own',
+  both.length === 2 && both[0].id !== both[1].id && both[0].getAudioTracks()[0] === t1 && both[1].getAudioTracks()[0] === t2,
+  both.map((s: any) => s.id).join(','));
+
+// ── TEAMS SHARES ONE PAGE STREAM ACROSS RECEIVE TRACKS (a field capture finding). ──
+// Teams groups receive tracks under one msid, so several track events carry the SAME
+// event.streams[0], and it swaps tracks inside that object as it renegotiates. Mirroring that
+// shared object meant the mixer (which dedups by stream id) never connected the second track, and
+// createMediaStreamSource bound whichever audio track the stream held first — on the live test a
+// dead one: `main-audio-silent` every 2 s, streamCount 3, while the host spoke. Each mirrored
+// stream must hold exactly ONE track, its own, whatever the page does with its stream later.
+{
+  const before = win.__vexaCapturedRemoteAudioStreams.length;
+  const dead = { id: 'mainAudio-23001', kind: 'audio' };
+  const live = { id: 'mainAudio-23002', kind: 'audio' };
+  const shared = new win.MediaStream([dead]);
+  pc.emit({ track: dead, streams: [shared] });
+  shared.tracks.push(live);                       // Teams adds the new track to the SAME stream…
+  pc.emit({ track: live, streams: [shared] });
+  shared.tracks.splice(0, 1);                     // …and drops the old one from it
+  const mirrored = win.__vexaCapturedRemoteAudioStreams.slice(before);
+  check('two tracks in one shared page stream yield two DISTINCT mirrored streams',
+    mirrored.length === 2 && mirrored[0] !== mirrored[1] && mirrored[0] !== shared && mirrored[1] !== shared,
+    `n=${mirrored.length}`);
+  check('each mirrored stream holds exactly its own track (stream identity == track identity)',
+    mirrored[0]?.getAudioTracks().length === 1 && mirrored[0].getAudioTracks()[0] === dead
+      && mirrored[1]?.getAudioTracks().length === 1 && mirrored[1].getAudioTracks()[0] === live,
+    JSON.stringify(mirrored.map((m: any) => m.getAudioTracks().map((t: any) => t.id))));
+  check('the page mutating its own stream does not change what was mirrored',
+    mirrored[1].getAudioTracks()[0].id === 'mainAudio-23002' && shared.getAudioTracks().length === 1);
+}
 
 if (failed) { console.error(`\n❌ webrtc-dedup: ${failed} check(s) FAILED.`); process.exit(1); }
 console.log('\n✅ webrtc-dedup: each remote audio track is mirrored exactly once, so the mixer cannot sum a track with itself.');

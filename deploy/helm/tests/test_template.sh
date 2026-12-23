@@ -2667,4 +2667,18 @@ PDB1="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${CRM[
   --set podDisruptionBudgets.gateway.enabled=true --set gateway.replicaCount=2)"
 tb "one replica: meeting-api's budget is maxUnavailable 1; two replicas: minAvailable 1 as configured" \
   'grep -A9 "component: meeting-api" <<< "$PDB1" | grep -q "maxUnavailable: 1" && grep -A9 "component: gateway" <<< "$PDB1" | grep -q "minAvailable: 1"'
+# helm.sh/chart is a label: at most 63 characters, and the last one alphanumeric. A long chart version is
+# cut to fit, wherever the cut lands; one that fits is rendered whole.
+chart_label() {  # chart_label <version>
+  rm -rf "$ckf/chart"; cp -R "$CHART" "$ckf/chart"
+  sed -i.bak "s/^version:.*/version: $1/" "$ckf/chart/Chart.yaml"
+  helm template vexa "$ckf/chart" -n vexa -f "$CHART/values-test.yaml" --show-only templates/rbac-runtime.yaml \
+    | sed -n 's/^ *helm\.sh\/chart: *//p' | tr -d '"' | sort -u
+}
+PRE="$(printf 'a%.0s' $(seq 1 47))"   # vexa-1.2.3-rc.<47 a's> is 61 characters
+tb "a chart version that fits is in the label whole" '[ "$(chart_label 1.2.3-rc.1+build.5)" = "vexa-1.2.3-rc.1_build.5" ]'
+for v in "1.2.3-rc.${PRE}aaaaaaaa" "1.2.3-rc.${PRE}a-b" "1.2.3-rc.${PRE}a.bcd" "1.2.3-rc.${PRE}a+bcd" "1.2.3-rc.${PRE}--b"; do
+  tb "helm.sh/chart is a valid label for version $v" \
+    'chart_label "$v" | has -E "^[A-Za-z0-9]([A-Za-z0-9._-]{0,61}[A-Za-z0-9])?$"'
+done
 [ "$fail" -eq 0 ] && { echo "gate:helm PASS"; exit 0; } || { echo "gate:helm FAIL"; exit 1; }

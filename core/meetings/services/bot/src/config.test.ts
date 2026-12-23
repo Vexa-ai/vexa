@@ -10,7 +10,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseInvocation, loadInvocation, InvocationError, speakerStreamConfigFromEnv, sttTimeoutMsFromEnv, withLatencyProfile, reconfirmSecFromEnv } from './config.js';
+import { parseInvocation, loadInvocation, InvocationError, speakerStreamConfigFromEnv, sttTimeoutMsFromEnv, withLatencyProfile, reconfirmSecFromEnv, sttBiasFromEnv } from './config.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const GOLDEN_DIR = join(HERE, '..', '..', '..', 'contracts', 'invocation.v1', 'golden');
@@ -134,6 +134,16 @@ console.log('\n✅ config (L1/L2): the goldens parse, the env helper round-trips
     meet?.pauseFinalMs === 500 && meet?.confirmThreshold === 1 && meet?.pipelineDrafts === true && meet?.maxBufferDuration === 12, JSON.stringify(meet));
   const note = withLatencyProfile('voice_note', undefined, { BOT_TRANSCRIPTION_LATENCY: 'low' });
   check('low on a voice note: pause finals without pipelined drafts', note?.pauseFinalMs === 700 && !note?.pipelineDrafts, JSON.stringify(note));
+}
+
+// ── STT bias knobs: nothing is sent when unset ──
+{
+  check('BOT_STT_HOTWORDS / BOT_STT_PROMPT: passed when set, absent when unset or blank',
+    JSON.stringify(sttBiasFromEnv({ BOT_STT_HOTWORDS: ' Robin, review queue ', BOT_STT_PROMPT: 'A meeting about the project.' }))
+      === JSON.stringify({ hotwords: 'Robin, review queue', initialPrompt: 'A meeting about the project.' })
+      && JSON.stringify(sttBiasFromEnv({ BOT_STT_HOTWORDS: '  ' })) === '{}' && JSON.stringify(sttBiasFromEnv({})) === '{}');
+  check("a person's own endpoint never gets the deployment's words",
+    JSON.stringify(sttBiasFromEnv({ BOT_STT_HOTWORDS: 'Robin', BOT_STT_PROMPT: 'A meeting.' }, 'customer')) === '{}');
 }
 
 if (failed) { console.error(`\n❌ config env tuning: ${failed} check(s) FAILED.`); process.exit(1); }

@@ -1,0 +1,1 @@
+- **The first `make all` waits for the real Postgres.** Its healthcheck passed against the temporary server that Postgres runs while it initialises, so services could start and lose their connection a moment later. The check now asks over TCP, which only the final server answers, and gives initialisation 60 seconds before a failed check counts.

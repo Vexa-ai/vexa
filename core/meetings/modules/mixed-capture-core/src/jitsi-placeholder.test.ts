@@ -41,7 +41,7 @@ check('the placeholder is not mirrored', win.__vexaCapturedRemoteAudioStreams.le
 check('the page still gets its event', pageSaw === 1, `n=${pageSaw}`);
 emit('remote-audio-1', 'remote-track-1');
 check('a participant on the same connection is mirrored once', win.__vexaCapturedRemoteAudioStreams.length === 1
-  && win.__vexaCapturedRemoteAudioStreams[0].id === 'remote-audio-1', `n=${win.__vexaCapturedRemoteAudioStreams.length}`);
+  && win.__vexaCapturedRemoteAudioStreams[0].getAudioTracks()[0].id === 'remote-track-1', `n=${win.__vexaCapturedRemoteAudioStreams.length}`);
 
 if (failed) { console.error(`\n❌ jitsi-placeholder: ${failed} check(s) failed`); process.exit(1); }
 console.log('\n✅ jitsi-placeholder: nobody is mirrored for the placeholder.');

@@ -338,15 +338,21 @@ export class MediaRecorderChunker implements RecordingTap {
 // createRecordingTap — the full browser recording tap (generic, all platforms)
 // ───────────────────────────────────────────────────────────────────────
 
+/** One element's audio. `mirror`: the element was injected by the remote-audio hook and its stream
+ *  holds a single remote track, which the page may also play from a stream of its own. */
+interface PageAudio { stream: MediaStream; mirror: boolean }
+
+const liveTracks = (s: MediaStream): MediaStreamTrack[] => s.getAudioTracks().filter((t) => t.readyState === "live");
+
 /**
  * Every on-page audio-bearing MediaStream that is CURRENTLY producing audio (has a `live` track).
  * Prefers `srcObject`; falls back to a captureStream() cached on the element (a fresh captureStream()
  * each scan would mint a new stream id, defeating the mixer's dedup and leaking source nodes). Deduped
  * downstream by stream id. Platform-agnostic — a recording grabs every audio element on the page.
  */
-function collectAudioStreams(): MediaStream[] {
+function collectAudioStreams(): PageAudio[] {
   const els = Array.from(document.querySelectorAll("audio, video")) as any[];
-  const out: MediaStream[] = [];
+  const out: PageAudio[] = [];
   for (const el of els) {
     try {
       let s: MediaStream | null = el.srcObject instanceof MediaStream ? el.srcObject : null;
@@ -359,7 +365,7 @@ function collectAudioStreams(): MediaStream[] {
       }
       // Only LIVE audio: an element lingering with an ENDED track must not re-enter the mix (it would
       // reconnect a dead source every scan and oscillate against the prune below).
-      if (s && s.getAudioTracks().some((t) => t.readyState === "live")) out.push(s);
+      if (s && liveTracks(s).length > 0) out.push({ stream: s, mirror: el.dataset?.vexaInjected === "true" });
     } catch { /* not probeable; skip */ }
   }
   return out;
@@ -431,7 +437,7 @@ function newAudioContext(deviceless: boolean): AudioContext {
 class DynamicAudioMixer {
   private ctx: AudioContext;
   private dest: MediaStreamAudioDestinationNode;
-  private sources = new Map<string, { node: MediaStreamAudioSourceNode; stream: MediaStream }>();
+  private sources = new Map<string, PageAudio & { node: MediaStreamAudioSourceNode }>();
   private timer: ReturnType<typeof setInterval> | null = null;
   /** Fired when the live-source count falls to 0 (all participant tracks ended — the meeting is
    *  closing). The recording host uses it to flush the recorder's buffered tail before the page dies. */
@@ -475,16 +481,27 @@ class DynamicAudioMixer {
     return true;
   }
 
+  /** True for a page stream whose every live track a connected mirror already carries. The two
+   *  streams have different ids, so without this the same track would be in the mix twice. */
+  private carriedByMirrors({ stream, mirror }: PageAudio): boolean {
+    if (mirror) return false;
+    const live = liveTracks(stream);
+    return live.length > 0 && live.every((t) => [...this.sources.values()]
+      .some((e) => e.mirror && liveTracks(e.stream).includes(t)));
+  }
+
   /** Connect newly-seen streams; prune streams whose audio has ended. Idempotent — safe every tick. */
   scan(): void {
-    const present = new Map(collectAudioStreams().map((s) => [s.id, s]));
+    // Mirrors first: which page streams they already carry is known once they are connected.
+    const present = new Map(collectAudioStreams()
+      .sort((a, b) => Number(b.mirror) - Number(a.mirror)).map((a) => [a.stream.id, a]));
     const before = this.sources.size;
-    for (const [id, s] of present) {
-      if (this.sources.has(id)) continue;
+    for (const [id, audio] of present) {
+      if (this.sources.has(id) || this.carriedByMirrors(audio)) continue;
       try {
-        const node = this.ctx.createMediaStreamSource(s);
+        const node = this.ctx.createMediaStreamSource(audio.stream);
         node.connect(this.dest);
-        this.sources.set(id, { node, stream: s });
+        this.sources.set(id, { node, ...audio });
         blog(`[record-chunker] mix +stream (${this.sources.size} live)`);
       } catch { /* not connectable yet — retried next tick */ }
     }
@@ -492,9 +509,10 @@ class DynamicAudioMixer {
     // Prune truly-dead streams (all tracks ended) so a long meeting's track churn doesn't accumulate
     // source nodes. A still-live stream is KEPT even if its element left the DOM (the node holds the
     // stream ref and still pulls audio) — presence is not the liveness signal, the track state is.
+    // A page stream connected before its track's mirror appeared goes too: the mirror has taken over.
     const had = this.sources.size;
     for (const [id, entry] of this.sources) {
-      if (entry.stream.getAudioTracks().some((t) => t.readyState === "live")) continue;
+      if (liveTracks(entry.stream).length > 0 && !this.carriedByMirrors(entry)) continue;
       try { entry.node.disconnect(); } catch { /* */ }
       this.sources.delete(id);
       blog(`[record-chunker] mix -stream (${this.sources.size} live)`);

@@ -31,6 +31,7 @@ from .deletion import MeetingNotTerminal, delete_owned_recording
 from .jsonb import RECORDING_MEDIA_FORMATS, RECORDING_MEDIA_TYPES
 from .service import (
     SIGNAL_MEDIA_TYPE,
+    InvalidRecordingChunk,
     InvalidSignalTape,
     SessionNotFound,
     finalize_master,
@@ -230,6 +231,16 @@ def build_router(
         return recs + [r for r in extra if r.get("meeting_id") not in own]
     router = APIRouter()
 
+    async def _finalize(**kwargs) -> Optional[str]:
+        """Every route's single door to ``finalize_master`` — the read paths assemble on read, so a
+        chunk the codec cannot parse must surface as unprocessable INPUT (422), never a 500. Only a
+        rebuild parses chunks, so an already-assembled master keeps streaming untouched: a good
+        recording's playback can't be turned into a 4xx by this."""
+        try:
+            return await finalize_master(repo, storage, **kwargs)
+        except InvalidRecordingChunk as e:
+            raise HTTPException(status_code=422, detail=f"Recording chunk cannot be assembled: {e}")
+
     @router.post("/internal/recordings/upload", include_in_schema=False)
     async def internal_upload_recording(
         file: UploadFile = File(...),
@@ -305,6 +316,8 @@ def build_router(
             )
         except SessionNotFound as e:
             raise HTTPException(status_code=404, detail=str(e))
+        except InvalidRecordingChunk as e:
+            raise HTTPException(status_code=422, detail=str(e))
         return JSONResponse(content=receipt)
 
     @router.get("/recordings")
@@ -400,8 +413,8 @@ def build_router(
         if rec is None:
             raise HTTPException(status_code=404, detail="Recording not found")
         mf = next((m for m in rec.get("media_files", []) if m.get("type") == type), None)
-        master_key = await finalize_master(
-            repo, storage, meeting_id=rec["meeting_id"], recording_id=recording_id, media_type=type
+        master_key = await _finalize(
+            meeting_id=rec["meeting_id"], recording_id=recording_id, media_type=type
         )
         if master_key is None:
             raise HTTPException(status_code=404, detail="No such media file to finalize")
@@ -459,8 +472,8 @@ def build_router(
         if master_is_current(mf):
             storage_path = mf["storage_path"]
         else:
-            storage_path = await finalize_master(
-                repo, storage, meeting_id=rec["meeting_id"], recording_id=recording_id,
+            storage_path = await _finalize(
+                meeting_id=rec["meeting_id"], recording_id=recording_id,
                 media_type=mf.get("type", type),
             )
             if not storage_path:

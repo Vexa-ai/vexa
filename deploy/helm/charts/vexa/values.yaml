@@ -773,6 +773,11 @@ runtime:
     confidenceFilter: ""
     # Show fast, then reconfirm (BOT_TRANSCRIPT_RECONFIRM_SEC): "" = 10 s; "0" = off.
     reconfirmSec: ""
+  # BOT_STT_HOTWORDS: names and domain words sent as hotwords with every bot transcription request
+  # (e.g. "Robin, review queue, pull request"). "" = none.
+  sttHotwords: ""
+  # BOT_STT_PROMPT: a fixed opening for the prompt of every bot transcription request. "" = none.
+  sttPrompt: ""
   # Active-phase remote-audio silence window. Empty uses the bot's 10-minute default.
   aloneSilenceWindowMs: ""
   # Google Meet refuses some anonymous knocks at random; the bot knocks again on the same page.

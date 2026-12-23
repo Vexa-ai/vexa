@@ -57,6 +57,17 @@ def test_meeting_bot_uses_browser_image_from_env(monkeypatch):
     assert reg.get("meeting-bot").idle_timeout_sec == 0
 
 
+def test_meeting_bot_forwards_the_transcription_hints_only_when_set(monkeypatch):
+    names = ("BOT_STT_HOTWORDS", "BOT_STT_PROMPT")
+    for name in names:
+        monkeypatch.delenv(name, raising=False)
+    assert not set(names) & set(default_registry().get("meeting-bot").base_env)
+    monkeypatch.setenv("BOT_STT_HOTWORDS", "Robin, review queue")
+    monkeypatch.setenv("BOT_STT_PROMPT", "A meeting about the project.")
+    base_env = default_registry().get("meeting-bot").base_env
+    assert [base_env[name] for name in names] == ["Robin, review queue", "A meeting about the project."]
+
+
 def test_meeting_bot_forwards_speaker_stream_tuning(monkeypatch):
     monkeypatch.setenv("BOT_ALONE_SILENCE_WINDOW_MS", "60000")
     monkeypatch.setenv("BOT_SPEAKER_MIN_AUDIO_SEC", "1")

@@ -98,6 +98,10 @@ spec:
               value: {{ .Values.runtime.speakerStream.confidenceFilter | default "" | quote }}
             - name: BOT_TRANSCRIPT_RECONFIRM_SEC
               value: {{ .Values.runtime.speakerStream.reconfirmSec | default "" | quote }}
+            - name: BOT_STT_HOTWORDS
+              value: {{ .Values.runtime.sttHotwords | default "" | quote }}
+            - name: BOT_STT_PROMPT
+              value: {{ .Values.runtime.sttPrompt | default "" | quote }}
             # Google Meet knock policy, forwarded into each new meeting-bot Pod (values: runtime.googleMeetKnock).
             - name: VEXA_GOOGLE_JOIN_MAX_KNOCKS
               value: {{ .Values.runtime.googleMeetKnock.maxKnocks | default "" | quote }}
