@@ -33,7 +33,7 @@ def _copies() -> list[tuple[str, str, bool]]:
         line = raw.strip()
         if not line.startswith("COPY ") or "--from=" in line:
             continue
-        parts = line[len("COPY "):].split()
+        parts = [p for p in line[len("COPY "):].split() if not p.startswith("--")]
         *srcs, dst = parts
         if not dst.startswith("/"):
             continue
@@ -74,12 +74,13 @@ def _reads(py: Path) -> list[tuple[int, str]]:
 
 
 def _requirements():
+    """The tests of a package lie beside its code, and the image leaves them out (``--exclude=**/tests``)."""
     copies = _copies()
     shipped = set()
     for src, _dst, _many in copies:
         p = ROOT / src
         shipped.update(p.rglob("*.py") if p.is_dir() else ([p] if p.suffix == ".py" else []))
-    for py in sorted(shipped):
+    for py in sorted(p for p in shipped if "tests" not in p.relative_to(ROOT).parts):
         for levels, rel in _reads(py):
             for landed in _landings(py, copies):
                 base = posixpath.dirname(landed)
@@ -92,6 +93,15 @@ def test_the_scan_sees_the_reads_it_exists_for():
     required = {img for _src, img in _requirements()}
     assert "/app/agent/mcp.tools.v1.json" in required
     assert "/app/runtime/src/runtime_kernel/config.v1.json" in required
+
+
+def test_a_package_with_its_tests_inside_is_copied_without_them():
+    lines = [l for l in DOCKERFILE.read_text(encoding="utf-8").splitlines() if l.startswith("COPY ") and "--from=" not in l]
+    for line in lines:
+        src = [p for p in line.split()[1:] if not p.startswith("--")][0]
+        if (ROOT / src).is_dir() and src.startswith("meetings/") and src.split("/")[-1].startswith("vexa_"):
+            has_tests = any(p.is_dir() for p in (ROOT / src).rglob("tests"))
+            assert not has_tests or "--exclude=**/tests" in line, line
 
 
 def test_every_file_a_service_reads_beside_its_code_is_in_the_image():

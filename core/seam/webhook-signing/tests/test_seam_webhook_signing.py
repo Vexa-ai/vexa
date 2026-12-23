@@ -147,8 +147,8 @@ def stack(pg_url):
     meeting_url, meeting_srv = _serve(meeting_app)
 
     # gateway over its production adapters, pointed at the two real servers
-    from gateway.adapters import build_auth_and_downstream
-    from gateway.app import create_app as create_gateway_app
+    from vexa_gateway.adapters import build_auth_and_downstream
+    from vexa_gateway.app import create_app as create_gateway_app
 
     authorizer, downstream = build_auth_and_downstream(admin_url, meeting_url)
     gateway = TestClient(create_gateway_app(

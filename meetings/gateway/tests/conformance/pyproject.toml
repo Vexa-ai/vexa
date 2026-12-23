@@ -31,18 +31,18 @@ dependencies = [
 package = false
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
-# The production `gateway` package's src is on the path so the conformance suite drives the
-# SHIPPED app (`gateway.create_app`). The `meeting_api` src is ALSO on the path so the
+testpaths = ["."]
+# The production `vexa_gateway` package is on the path so the conformance suite drives the
+# SHIPPED app (`vexa_gateway.create_app`). The `meeting_api` src is ALSO on the path so the
 # /transcripts + /meetings + /ws/authorize-subscribe (+ /bots) conformance drives the SHIPPED,
 # UNIFIED meeting-api app (`meeting_api.create_app`, which hosts the folded-in collector — P2)
 # instead of a golden port-fake — one hop downstream of the gateway carve. Allowed import
 # direction: conformance (test) → gateway (prod) + meeting_api (prod); meeting-api imports nothing
 # from conformance.
 pythonpath = [
-    "src",
-    "tests",
-    "../../src",
+    "..",
+    "../..",
+    "../../../shared/library",
     "../../../meeting-api/src",
 ]
 asyncio_mode = "auto"

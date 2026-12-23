@@ -272,7 +272,7 @@ function gateIsolationPy() {
 
 // gate:graph-py (P3, Python twin) — the Python allowed-edges DAG (the .dependency-cruiser.cjs intent
 // for Python). Encodes: acyclic; runtime_kernel imports nothing above; every real src→src
-// cross-package edge is an allow-listed entry; gateway_conformance → {gateway, meeting_api} only
+// cross-package edge is an allow-listed entry; conformance → {vexa_gateway, meeting_api} only
 // (P2 folded the collector into meeting_api). A cycle or an unlisted edge → RED. Shares the one scan
 // with isolation-py (DRY). Green-on-empty.
 function gateGraphPy() {

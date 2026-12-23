@@ -16,14 +16,14 @@
  *
  * The v0.12 Python packages and their src/ module names. A package is a pyproject.toml over a src/,
  * and a package may hold MORE THAN ONE top-level module — every one of them is a sibling name:
- *   runtime_kernel · gateway · gateway_conformance · meeting_api ·
+ *   runtime_kernel · vexa_gateway · conformance · meeting_api ·
  *   admin_api · identity_core · agent_api ·
  *   core/flows, one package over seven: flows · flows_defs · flows_integrations · flows_schema ·
  *     flows_steps · flows_timeline · flows_worker
  * (P2 folded the standalone transcription_collector INTO meeting_api — that package is gone.)
  *
  * Why a curated allowed-edges table instead of reading pyproject `dependencies`: the only legit
- * cross-package edges (gateway_conformance → gateway, gateway_conformance → meeting_api) are wired
+ * cross-package edges (conformance → vexa_gateway, conformance → meeting_api) are wired
  * via pytest `pythonpath`, NOT declared as pip dependencies — so the table is the authority.
  * runtime_kernel must import NOTHING from the others (kernel depends on nothing above).
  */
@@ -51,9 +51,8 @@ const ALLOWED_EDGES = {
   // production gateway + the production (now UNIFIED) meeting-api to assert against real code,
   // one-way. P2 folded the standalone transcription-collector INTO meeting-api, so the harness now
   // drives meeting_api.create_app (its collector module) one hop downstream of the gateway.
-  gateway_conformance: {
-    gateway: "test→prod: conformance drives the shipped gateway.create_app / gateway.run_multiplex / gateway.obs",
-    vexa_gateway: "test→prod: the same gateway under its package's name",
+  conformance: {
+    vexa_gateway: "test→prod: conformance drives the shipped vexa_gateway.create_app / run_multiplex / logs",
     vexa_meeting_api: "test→prod: the same meeting-api under its package's name",
     meeting_api: "test→prod: conformance drives the shipped, unified meeting_api.create_app (folded-in collector, one hop downstream)",
   },
@@ -120,7 +119,7 @@ function declaredDeps(pkgDir) {
 // Folders beside the modules of a flat package that are no module of it.
 const NOT_MODULES = new Set(["tests", "doubles"]);
 // A test harness whose files stand in its own folder: it is one module, by this name.
-const HARNESSES = { "meetings/gateway/tests/conformance": "gateway_conformance" };
+const HARNESSES = { "meetings/gateway/tests/conformance": "conformance" };
 const isTest = (path) => /(^|\/)(tests|doubles)\//.test(path) || /(^|\/)(conftest|test_[^/]*)\.py$/.test(path);
 
 function discover() {

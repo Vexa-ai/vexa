@@ -3,7 +3,8 @@ absent key carries no limit, never a default; 0 stays a real limit; a client-sen
 import pytest
 from fastapi.testclient import TestClient
 
-from gateway import create_app, identity_token
+from vexa_gateway import create_app
+from vexa_gateway.admission import identity_token
 from conftest import SIGNING_KEY, VERIFY_KEY, VALID_KEY, VALID_USER, FakeAuthorizer, FakeDownstream, FakeRedis
 
 
