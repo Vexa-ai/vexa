@@ -22,11 +22,20 @@ ERASE_TIMEOUT_S = 120.0
 NOT_CONFIRMED = "the meetings service could not erase this person's meetings; the account was not deleted"
 
 
+def _why(answer) -> str:
+    """meeting-api's own reason for a refusal, or a plain one when it gave none."""
+    try:
+        detail = answer.json().get("detail")
+    except (ValueError, AttributeError):
+        detail = None
+    return detail if isinstance(detail, str) and detail else "meeting-api refused; try again"
+
+
 async def erase_meetings(user_id: int, *, transport=None) -> None:
     """Return once meeting-api has confirmed the erasure; otherwise raise, and the caller deletes nothing.
     It can take minutes, so the caller holds no open transaction.
 
-    409 when one of their bots is still in a meeting, 502 for every other failure. Without
+    409 with meeting-api's reason (a bot still in a meeting, or a meeting added meanwhile), 502 for every other failure. Without
     ``MEETING_API_URL`` nothing is asked: the files stay in the object store, and the log says so."""
     base = (os.environ.get(MEETING_API_URL_ENV) or "").strip().rstrip("/")
     if not base:
@@ -42,7 +51,6 @@ async def erase_meetings(user_id: int, *, transport=None) -> None:
     except httpx.HTTPError as exc:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail=NOT_CONFIRMED) from exc
     if r.status_code == status.HTTP_409_CONFLICT:
-        raise HTTPException(status.HTTP_409_CONFLICT, detail="this person has a bot in a meeting; the account "
-                            "was not deleted. Stop the bot and try again")
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=f"the account was not deleted: {_why(r)}")
     if r.status_code != status.HTTP_200_OK:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail=NOT_CONFIRMED)
