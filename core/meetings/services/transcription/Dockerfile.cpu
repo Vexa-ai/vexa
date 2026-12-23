@@ -11,11 +11,13 @@ ENV UV_LINK_MODE=copy \
     PATH=/opt/venv/bin:$PATH \
     DEVICE=cpu
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# `apt-get upgrade` takes Debian's security updates since the base image was made.
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get install -y --no-install-recommends \
         curl libsndfile1 ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 RUN pip install --no-cache-dir uv==0.13.4
-RUN uv python install 3.12
+# The service runs on uv's CPython 3.12: the base's own pip, setuptools and wheel are not needed after this.
+RUN uv python install 3.12 && pip uninstall -y --root-user-action=ignore setuptools wheel pip
 
 WORKDIR /app
 
