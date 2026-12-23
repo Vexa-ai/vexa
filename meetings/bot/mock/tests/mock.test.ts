@@ -15,9 +15,11 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createOrchestrator } from '../../src/orchestrator/orchestrator.js';
-import { canTransition, type Act, type BotStatus, type CompletionReason, type LifecycleEvent, type TranscriptSegment } from '../../src/config/contracts.js';
+import {
+  canTransition, type Act, type BotStatus, type CompletionReason, type LifecycleEvent, type TranscriptSegment,
+  type Invocation,
+} from '../../src/config/index.js';
 import type { ActsSource, LifecycleSink, TranscriptSink } from '../../src/orchestrator/ports.js';
-import type { Invocation } from '../../src/config/config.js';
 import { SCENARIOS, type Scenario, type ScenarioName, fakeJoinDriver, fakePipeline, mockSegment } from '../scenarios.js';
 import { createRemoteAudioActivityTap, createSilenceAlonenessSource } from '../../src/orchestrator/aloneness/monitor.js';
 

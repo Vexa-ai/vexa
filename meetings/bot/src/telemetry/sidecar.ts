@@ -11,7 +11,7 @@
 import { mkdirSync } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import type { Invocation } from '../config/config.js';
+import type { Invocation } from '../config/index.js';
 import type { TapeCap } from './cap.js';
 import { sidecarHeader } from './headers.js';
 import type { SidecarPart } from './parts.js';

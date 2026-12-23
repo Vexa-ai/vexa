@@ -18,7 +18,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHmac } from 'node:crypto';
 import { createRedisTranscriptSink, entryAuth, TRANSCRIPTION_STREAM, mutableChannel, type RedisTranscriptClient } from '../transcript-redis.js';
-import type { TranscriptSegment } from '../../config/contracts.js';
+import type { TranscriptSegment } from '../../config/index.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail = '') => {

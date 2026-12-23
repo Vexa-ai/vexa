@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startCaptureBridge } from '../bridge.js';
 import type { BotPipeline } from '../../transcription/bot-pipeline.js';
-import type { Invocation } from '../../config/config.js';
+import type { Invocation } from '../../config/index.js';
 
 let failed = 0;
 const check = (name: string, ok: boolean, detail = ''): void => { console.log(`  ${ok ? '✅' : '❌'} ${name}${ok ? '' : ` — ${detail}`}`); if (!ok) failed++; };

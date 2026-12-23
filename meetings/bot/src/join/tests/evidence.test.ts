@@ -40,8 +40,7 @@ import {
 } from '../evidence.js';
 import { createJoinTimer } from '../driver.js';
 import { createOrchestrator } from '../../orchestrator/orchestrator.js';
-import type { LifecycleEvent } from '../../config/contracts.js';
-import type { Invocation } from '../../config/config.js';
+import type { LifecycleEvent, Invocation } from '../../config/index.js';
 import type { JoinDriver, JoinOutcome, JoinResult, JoinSignals, LifecycleSink } from '../../orchestrator/ports.js';
 import { noopAloneness, noopActs, noopPipeline } from '../../orchestrator/tests/test-doubles.js';
 

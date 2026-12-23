@@ -13,7 +13,7 @@
  *
  * The L2 harness substitutes in-memory FAKES for every one of these (no client libs needed).
  */
-import type { BotStatus, LifecycleEvent, Act, ActAction, TranscriptSegment } from '../config/contracts.js';
+import type { BotStatus, LifecycleEvent, Act, ActAction, TranscriptSegment } from '../config/index.js';
 
 /** The outcome of the join+admission attempt (an Anti-Corruption verdict, P5 — the
  *  platform's many failure modes translated into the bot's vocabulary). */

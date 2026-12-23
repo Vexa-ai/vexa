@@ -11,8 +11,7 @@
 import { transcriptGapsReport, mergeDegraded } from '../transcript-gaps.js';
 import { createOrchestrator } from '../../orchestrator/orchestrator.js';
 import { createBotPipeline } from '../bot-pipeline.js';
-import type { Invocation } from '../../config/config.js';
-import type { LifecycleEvent } from '../../config/contracts.js';
+import type { Invocation, LifecycleEvent } from '../../config/index.js';
 import type { ActsSource, JoinDriver, LifecycleSink, TranscriptSink } from '../../orchestrator/ports.js';
 import { noopAloneness } from '../../orchestrator/tests/test-doubles.js';
 

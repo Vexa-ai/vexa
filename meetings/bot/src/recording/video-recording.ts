@@ -10,7 +10,7 @@
  */
 import * as fs from 'fs';
 import { RecordingService, RecordingCaptureService } from '@vexa/recording';
-import type { Invocation } from '../config/config.js';
+import type { Invocation } from '../config/index.js';
 
 /** The deployment turned video on, and this meeting is recorded. */
 export function wantsVideoCapture(inv: Invocation, env: NodeJS.ProcessEnv = process.env): boolean {

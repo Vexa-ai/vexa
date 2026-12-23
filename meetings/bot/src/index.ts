@@ -26,8 +26,10 @@
 import { hotLaunch } from './hot/env.js';
 import type { HotValues } from './hot/types.js';
 import { createClient } from 'redis';
-import { isMixedLanePlatform, loadInvocation, InvocationError, speakerLaneConfig, type Invocation } from './config/config.js';
-import type { Act, LifecycleEvent, TranscriptSegment } from './config/contracts.js';
+import {
+  isMixedLanePlatform, loadInvocation, InvocationError, speakerLaneConfig, type Invocation, type Act,
+  type LifecycleEvent, type TranscriptSegment,
+} from './config/index.js';
 import { createOrchestrator } from './orchestrator/orchestrator.js';
 import { createHttpLifecycleSink } from './adapters/lifecycle-http.js';
 import { createSignInEvidence, observeLifecycle } from './session/writeback.js';

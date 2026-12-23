@@ -9,8 +9,7 @@
  */
 import { startBotLogRing, failureLogsEnabled, launchSecrets, BOT_LOG_TAIL_BYTE_BUDGET } from '../log-ring.js';
 import { createOrchestrator, CONTROL_PLANE_UNREACHABLE_EXIT } from '../../orchestrator/orchestrator.js';
-import type { Invocation } from '../../config/config.js';
-import type { LifecycleEvent } from '../../config/contracts.js';
+import type { Invocation, LifecycleEvent } from '../../config/index.js';
 import type { JoinDriver, Pipeline, ActsSource, LifecycleSink } from '../../orchestrator/ports.js';
 import { noopAloneness } from '../../orchestrator/tests/test-doubles.js';
 

@@ -39,8 +39,10 @@ import {
   type TurnSourceObservation,
 } from '@vexa/mixed-pipeline';
 import { TranscriptionClient, confidenceFilterFromEnv, type SttPressure, type TranscriptionResult } from '@vexa/transcribe-whisper';
-import { isMixedLanePlatform, isPerTrackLanePlatform, hintCutsTurnsFor, languageRecheckMsFromEnv, mixedTurnSourceFor, reconfirmSecFromEnv, sttBiasFromEnv, sttTimeoutMsFromEnv, type Invocation, type Platform } from '../config/config.js';
-import type { TranscriptSegment } from '../config/contracts.js';
+import {
+  isMixedLanePlatform, isPerTrackLanePlatform, hintCutsTurnsFor, languageRecheckMsFromEnv, mixedTurnSourceFor,
+  reconfirmSecFromEnv, sttBiasFromEnv, sttTimeoutMsFromEnv, type Invocation, type Platform, type TranscriptSegment,
+} from '../config/index.js';
 import { hotLaunch } from '../hot/env.js';
 import type { Pipeline, TranscriptSink } from '../orchestrator/ports.js';
 import {

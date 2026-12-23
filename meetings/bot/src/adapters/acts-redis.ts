@@ -11,7 +11,7 @@
  * The factory `redisActsClientFrom(url)` wraps a node-redis v4 SUBSCRIBER connection.
  */
 import { createClient } from 'redis';
-import { actsChannel, parseAct, type Act } from '../config/contracts.js';
+import { actsChannel, parseAct, type Act } from '../config/index.js';
 import type { ActsSource } from '../orchestrator/ports.js';
 import { makeLazyConnect } from './redis-lazy-connect.js';
 import { botReconnectStrategy, type BotRedisOptions } from './redis-session-end.js';

@@ -10,8 +10,7 @@ import * as bakedJoin from '@vexa/join';
 import type { JoinState, Platform as JoinPlatform, AdmissionOutcome } from '@vexa/join';
 import type { JoinModule } from './loader.js';
 import { joinModuleFor, legacyJoinPolicyFromEnv, withHotPolicy } from './loader.js';
-import type { BotStatus } from '../config/contracts.js';
-import type { Invocation } from '../config/config.js';
+import type { BotStatus, Invocation } from '../config/index.js';
 import type { JoinDriver, JoinOutcome, JoinResult, JoinSignals } from '../orchestrator/ports.js';
 
 /**

@@ -14,7 +14,7 @@
  * invocation without the field gets no write-back.
  */
 import { readSessionProfile } from '@vexa/remote-browser';
-import type { Invocation } from '../config/config.js';
+import type { Invocation } from '../config/index.js';
 import type { LifecycleSink } from '../orchestrator/ports.js';
 
 export interface WritebackResult {

@@ -12,8 +12,7 @@ import {
 } from '../retained-context.js';
 import { makeObservationSink, makeSpeakerHintSink } from '../../capture/bridge.js';
 import { createOrchestrator } from '../orchestrator.js';
-import type { Invocation } from '../../config/config.js';
-import type { LifecycleEvent } from '../../config/contracts.js';
+import type { Invocation, LifecycleEvent } from '../../config/index.js';
 import type { ActsSource, JoinDriver, LifecycleSink, Pipeline } from '../ports.js';
 import { noopAloneness } from './test-doubles.js';
 

@@ -25,7 +25,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { startCaptureBridge, makeTeamsCaptionSink, runTeamsCaptionEnable, type TeamsCaptionRecord, type CaptionCapableSink } from '../bridge.js';
-import type { Invocation } from '../../config/config.js';
+import type { Invocation } from '../../config/index.js';
 import type { BotPipeline } from '../../transcription/bot-pipeline.js';
 
 let failed = 0;

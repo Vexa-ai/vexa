@@ -5,7 +5,7 @@
  * Keeping the noops in one place stops every new construction site from rediscovering that
  * by crashing with `Cannot read properties of undefined (reading "onAlone")`.
  */
-import type { Act } from '../../config/contracts.js';
+import type { Act } from '../../config/index.js';
 import type { ActsSource, AlonenessSource, Pipeline } from '../ports.js';
 
 /** Never-firing aloneness source — the default for suites that are not about left_alone. */

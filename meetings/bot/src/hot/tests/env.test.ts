@@ -8,7 +8,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { applyHotConfig, readSettingBounds, settingOk } from '../env.js';
-import { speakerLaneConfig, withLatencyProfile, speakerStreamConfigFromEnv, DEFAULT_RECONFIRM_SEC } from '../../config/config.js';
+import {
+  speakerLaneConfig, withLatencyProfile, speakerStreamConfigFromEnv, DEFAULT_RECONFIRM_SEC,
+} from '../../config/index.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 let passed = 0, failed = 0;

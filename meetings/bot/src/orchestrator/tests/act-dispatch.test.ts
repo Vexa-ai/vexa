@@ -7,7 +7,7 @@
  * Run: npx tsx src/orchestrator/tests/act-dispatch.test.ts
  */
 import { createActDispatch } from '../act-dispatch.js';
-import type { Act } from '../../config/contracts.js';
+import type { Act } from '../../config/index.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail?: string) => {

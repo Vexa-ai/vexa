@@ -21,7 +21,7 @@
  */
 import { createHmac } from 'node:crypto';
 import { createClient } from 'redis';
-import type { TranscriptSegment } from '../config/contracts.js';
+import type { TranscriptSegment } from '../config/index.js';
 import type { ActReport, ChatSendReport, TranscriptionProgressReport, TranscriptSink } from '../orchestrator/ports.js';
 import { makeLazyConnect } from './redis-lazy-connect.js';
 import { botReconnectStrategy, type BotRedisOptions } from './redis-session-end.js';

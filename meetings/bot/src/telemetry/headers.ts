@@ -4,7 +4,7 @@
  * A stored session outlives the deployment that made it, so each file names its build; a sidecar
  * names its session too, because it is often handed around without its tape.
  */
-import { isMixedLanePlatform, type Invocation } from '../config/config.js';
+import { isMixedLanePlatform, type Invocation } from '../config/index.js';
 import { sessionName, type SidecarPart } from './parts.js';
 
 /** The captured-signal.v1 SessionHeader for this invocation. */

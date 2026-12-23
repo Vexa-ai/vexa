@@ -28,7 +28,7 @@ import type {
   CsrcRecord, CsrcCapableSink, ObservationRecord, ObservationCapableSink,
 } from '../bridge.js';
 import { createRemoteAudioActivityTap } from '../../orchestrator/aloneness/monitor.js';
-import type { Invocation } from '../../config/config.js';
+import type { Invocation } from '../../config/index.js';
 import type { BotPipeline } from '../../transcription/bot-pipeline.js';
 import { createRemoteAudioActivityTap, deafCaptureGuardAdapter } from '../../orchestrator/aloneness/monitor.js';
 

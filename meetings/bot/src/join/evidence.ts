@@ -29,7 +29,7 @@
  *
  * Run its tests: tsx src/join/tests/evidence.test.ts
  */
-import type { FailureStage } from '../config/contracts.js';
+import type { FailureStage } from '../config/index.js';
 import type { JoinOutcome, JoinSignals } from '../orchestrator/ports.js';
 
 /**

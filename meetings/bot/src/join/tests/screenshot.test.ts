@@ -13,8 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createOrchestrator } from '../../orchestrator/orchestrator.js';
 import type { JoinDriver, JoinOutcome, LifecycleSink } from '../../orchestrator/ports.js';
-import type { LifecycleEvent } from '../../config/contracts.js';
-import type { Invocation } from '../../config/config.js';
+import type { LifecycleEvent, Invocation } from '../../config/index.js';
 import { noopAloneness, noopPipeline, noopActs } from '../../orchestrator/tests/test-doubles.js';
 import {
   screenshotUploadUrl, uploadJoinFailureScreenshot, MAX_SCREENSHOT_BYTES,

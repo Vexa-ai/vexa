@@ -9,9 +9,8 @@
  * Run: npx tsx src/orchestrator/tests/stress.test.ts
  */
 import { createOrchestrator } from '../orchestrator.js';
-import { canTransition, type Act, type BotStatus, type LifecycleEvent } from '../../config/contracts.js';
+import { canTransition, type Act, type BotStatus, type LifecycleEvent, type Invocation } from '../../config/index.js';
 import type { JoinDriver, JoinOutcome, Pipeline, LifecycleSink, ActsSource } from '../ports.js';
-import type { Invocation } from '../../config/config.js';
 import { noopAloneness, noopPipeline, noopActs } from './test-doubles.js';
 
 let failed = 0;

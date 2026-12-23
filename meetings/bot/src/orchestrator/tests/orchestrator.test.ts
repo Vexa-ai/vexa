@@ -18,9 +18,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createOrchestrator, CONTROL_PLANE_UNREACHABLE, CONTROL_PLANE_UNREACHABLE_EXIT, type MeetingResult } from '../orchestrator.js';
 import { createLivePipeline } from '../../transcription/bot-pipeline.js';
-import { canTransition, type Act, type BotStatus, type LifecycleEvent, type TranscriptSegment } from '../../config/contracts.js';
+import {
+  canTransition, type Act, type BotStatus, type LifecycleEvent, type TranscriptSegment, type Invocation,
+} from '../../config/index.js';
 import type { ActsSource, JoinDriver, JoinOutcome, LifecycleSink, TranscriptSink, PrimaryReachability } from '../ports.js';
-import type { Invocation } from '../../config/config.js';
 import { noopAloneness, controlledAloneness, noopPipeline, noopActs } from './test-doubles.js';
 
 let failed = 0;

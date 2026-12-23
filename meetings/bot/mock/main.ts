@@ -9,8 +9,7 @@
  *   • recording → a real multipart chunk POSTed to the backend's /internal/recordings/upload
  * So this proves the control plane at L3 with no browser/STT/GPU. Scenario via env `MOCK_SCENARIO`.
  */
-import { loadInvocation, InvocationError, type Invocation } from '../src/config/config.js';
-import type { Act, LifecycleEvent } from '../src/config/contracts.js';
+import { loadInvocation, InvocationError, type Invocation, type Act, type LifecycleEvent } from '../src/config/index.js';
 import { createOrchestrator } from '../src/orchestrator/orchestrator.js';
 import { createHttpLifecycleSink } from '../src/adapters/lifecycle-http.js';
 import { createRedisTranscriptSink, redisClientFrom } from '../src/adapters/transcript-redis.js';

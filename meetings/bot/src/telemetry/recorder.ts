@@ -10,7 +10,7 @@
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Invocation } from '../config/config.js';
+import type { Invocation } from '../config/index.js';
 import {
   rmsOf,
   type CaptionCapableSink, type CsrcCapableSink, type CsrcRecord,

@@ -35,7 +35,7 @@
  * bot's wiring changes.
  */
 import { RecordingService, type RecordingContinuity, type RecordingMasterFormat } from '@vexa/recording';
-import type { Invocation } from '../config/config.js';
+import type { Invocation } from '../config/index.js';
 import type { RecordingSink } from '../orchestrator/ports.js';
 
 /** The RecordingSink extended with the chunk ingress the capture bridge's MediaRecorder tap pumps

@@ -21,7 +21,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SessionSyncError, readSessionProfile, CREDENTIAL_FILES } from '@vexa/remote-browser';
 import { restoreSession } from '../restore.js';
-import { parseInvocation, type Invocation } from '../../config/config.js';
+import { parseInvocation, type Invocation } from '../../config/index.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const GOLDEN = join(HERE, '..', '..', '..', '..', 'shared', 'contracts', 'session-profile.v1', 'golden');

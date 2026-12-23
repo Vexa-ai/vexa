@@ -2,7 +2,7 @@
  * A call as the orchestrator sees it: a join that is admitted at once, an engine that also joins
  * and leaves the room, and the call's own time cap.
  */
-import type { Invocation } from '../../config/config.js';
+import type { Invocation } from '../../config/index.js';
 import type { JoinDriver, Pipeline } from '../ports.js';
 import type { CallSource } from './source.js';
 

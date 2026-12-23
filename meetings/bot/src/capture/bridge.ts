@@ -41,7 +41,7 @@ import {
 } from '@vexa/remote-browser';
 import { getJoinBrowserArgs, getDisplayFillBrowserArgs, telemostCallFrame, describeZoomSignInCookies, micButtonSelectors, talkTileSelector, talkTileNameSelector, askFrame, framesOf, resolveConferenceFrame } from '@vexa/join';
 import type { RecordingMasterFormat } from '@vexa/recording';
-import { isMixedLanePlatform, isPerTrackLanePlatform, type Invocation } from '../config/config.js';
+import { isMixedLanePlatform, isPerTrackLanePlatform, type Invocation } from '../config/index.js';
 import type { BotPipeline } from '../transcription/bot-pipeline.js';
 import { recordingTimesliceMs, type BotRecordingSink, type ChunkInfo } from '../recording/chunk-sink.js';
 import type { ParticipantObserver } from '../orchestrator/retained-context.js';

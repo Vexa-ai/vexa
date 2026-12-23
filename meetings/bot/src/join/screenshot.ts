@@ -18,7 +18,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { SCREENSHOT_DIR } from '@vexa/join/screenshot-dir';
-import type { Invocation } from '../config/config.js';
+import type { Invocation } from '../config/index.js';
 
 /** meeting-api refuses a larger picture (JOIN_SCREENSHOT_MAX_BYTES); skip it here instead of sending it. */
 export const MAX_SCREENSHOT_BYTES = 2 * 1024 * 1024;

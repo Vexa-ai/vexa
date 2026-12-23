@@ -19,7 +19,7 @@
  * `adapters/voice-note-redis.ts`.
  */
 import { decodeAudioFrame } from '@vexa/capture-codec';
-import type { Invocation } from '../config/config.js';
+import type { Invocation } from '../config/index.js';
 import type { JoinDriver, Pipeline } from '../orchestrator/ports.js';
 
 /** One stream entry: a capture.v1 audio frame, the end of the note, or a keepalive (the person is

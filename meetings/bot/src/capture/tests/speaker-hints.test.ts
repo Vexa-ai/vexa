@@ -13,11 +13,10 @@
  *     and teardown all cross the injected CSRC/GMeet transcriber seam.
  * Run: npx tsx src/capture/tests/speaker-hints.test.ts
  */
-import { hintCutsTurnsFor } from '../../config/config.js';
+import { hintCutsTurnsFor, type Invocation } from '../../config/index.js';
 import { ChunkedTranscriber, type BoundarySource, type TeamsCsrcGmeetPipelineOptions } from '@vexa/mixed-pipeline';
 import { createBotPipeline, hintKindForPlatform, type BotPipeline } from '../../transcription/bot-pipeline.js';
 import { makeSpeakerHintSink } from '../bridge.js';
-import type { Invocation } from '../../config/config.js';
 import type { TranscriptSink } from '../../orchestrator/ports.js';
 
 let failed = 0;

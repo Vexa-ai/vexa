@@ -26,7 +26,7 @@ import { streamingTapeUploader } from '../upload-transport.js';
 import { sttTapePath, type TapePart } from '../parts.js';
 import { resolveMaxTapeBytes, DEFAULT_MAX_TAPE_BYTES } from '../cap.js';
 import { createCaptureSignalRecorder } from '../recorder.js';
-import type { Invocation } from '../../config/config.js';
+import type { Invocation } from '../../config/index.js';
 import type { CapturedFrame } from '../../orchestrator/ports.js';
 import type { CsrcRecord, ObservationRecord, TeamsCaptionRecord } from '../../capture/bridge.js';
 

@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRedisActsSource, type RedisActsClient } from '../acts-redis.js';
-import { actsChannel, type Act } from '../../config/contracts.js';
+import { actsChannel, type Act } from '../../config/index.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail = '') => {

@@ -7,7 +7,7 @@
  * factory declines an invocation, the bot takes the browser path.
  */
 import { createLivePipeline, serr } from '../transcription/bot-pipeline.js';
-import type { Invocation } from '../config/config.js';
+import type { Invocation } from '../config/index.js';
 import type { ActControllers } from '../orchestrator/act-dispatch.js';
 import type { RemoteAudioActivityTap } from '../orchestrator/aloneness/monitor.js';
 import type { BotPipeline } from '../transcription/bot-pipeline.js';

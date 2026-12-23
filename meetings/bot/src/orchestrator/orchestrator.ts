@@ -14,15 +14,9 @@
  * with the right failure_stage + completion_reason. Every transition is guarded by
  * `canTransition` — an illegal emit is a contract violation that throws.
  */
-import type { Invocation } from '../config/config.js';
 import {
-  type BotStatus,
-  type CompletionReason,
-  type LifecycleEvent,
-  type Act,
-  canTransition,
-  isTerminal,
-} from '../config/contracts.js';
+  type Invocation, type BotStatus, type CompletionReason, type LifecycleEvent, type Act, canTransition, isTerminal,
+} from '../config/index.js';
 import { buildJoinEvidence } from '../join/evidence.js';
 import { redactUrlsIn } from '@vexa/join/url-redaction';
 import type {

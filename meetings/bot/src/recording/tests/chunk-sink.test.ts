@@ -22,7 +22,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createBotRecordingSink, type ChunkUploader } from '../chunk-sink.js';
-import type { Invocation } from '../../config/config.js';
+import type { Invocation } from '../../config/index.js';
 import type { RecordingContinuity, RecordingMasterFormat } from '@vexa/recording';
 
 let failed = 0;
