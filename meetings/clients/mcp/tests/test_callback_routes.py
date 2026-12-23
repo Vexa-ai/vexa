@@ -9,7 +9,7 @@ set of routes this service's tools call and the set of rows flagged there must b
   * a flagged row no tool calls is a door held open for nothing.
 
 So these tests DRIVE every tool that reaches the gateway — the meeting tools (the edge's own and
-the two in `meetings/meeting-api/mcp.tools.v1.json`), the
+those in `meetings/meeting-api/mcp.tools.v1.json`), the
 identity read an `auth: admin` tool asks first, and every assembled agent tool, which goes back
 through the gateway at its declared `forward` — record the URL each one actually sent, and hold the
 two sets equal. The rows are read from the files the gateway assembles its table from.
@@ -130,6 +130,8 @@ HAND_WRITTEN = [
     ("GET", "/recordings", {}),
     ("GET", "/tools/get_recording", {"params": {"recording_id": 5}}),  # meetings' own tool
     ("POST", "/tools/record_voice_note", {}),  # meetings' own tool: opens the recorder in Minutes
+    ("GET", "/tools/wait_for_signal", {"params": {"platform": "google_meet",
+                                                  "native_meeting_id": "a?b#c"}}),  # meetings' own tool
     ("GET", "/meeting", {"params": {"meeting_db_id": 7}}),
     ("DELETE", "/meeting", {"params": {"meeting_db_id": 7, "asked_by_a_human": True}}),
     ("GET", "/meeting-participants", {"params": {"native_meeting_id": "abc-defg-hij"}}),
