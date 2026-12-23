@@ -1975,11 +1975,11 @@
       "why": "The runtime stamps it and the chart's policies select on it. A rename on one side leaves spawned Pods outside every workload policy, silently, and only under an enforcing CNI, which CI does not have (architecture pass 4, S54).",
       "sites": [
         {
-          "path": "meetings/runtime/vexa_runtime/backends/k8s/backend.py",
+          "path": "meetings/runtime/vexa_runtime/backends/k8s/pod.py",
           "pattern": "^MANAGED_LABEL = \"([^\"]+)\""
         },
         {
-          "path": "meetings/runtime/vexa_runtime/backends/docker/backend.py",
+          "path": "meetings/runtime/vexa_runtime/backends/docker/container.py",
           "pattern": "^MANAGED_LABEL = \"([^\"]+)\""
         },
         {
@@ -2009,11 +2009,11 @@
       "why": "A worker is told apart from a bot only by this label: the worker policy selects it, the bot policy and meeting-api's ingress select everything without it. A renamed key or value puts workers under the bot policy, silently (architecture pass 4, S54).",
       "sites": [
         {
-          "path": "meetings/runtime/vexa_runtime/profiles/deployment.py",
+          "path": "meetings/runtime/vexa_runtime/profiles/runnable.py",
           "pattern": "^CLASS_LABEL = \"([^\"]+)\""
         },
         {
-          "path": "meetings/runtime/vexa_runtime/backends/docker/backend.py",
+          "path": "meetings/runtime/vexa_runtime/backends/docker/container.py",
           "pattern": "\\{\"([a-z.]+)\": \"worker\""
         },
         {
@@ -2048,7 +2048,7 @@
           "pattern": "labels=\\{CLASS_LABEL: \"(worker)\"\\}"
         },
         {
-          "path": "meetings/runtime/vexa_runtime/backends/docker/backend.py",
+          "path": "meetings/runtime/vexa_runtime/backends/docker/container.py",
           "pattern": "\\{\"vexa\\.role\": \"(worker)\""
         },
         {

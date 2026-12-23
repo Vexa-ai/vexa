@@ -29,11 +29,11 @@
       "reason": "one-shot key generators (network_mode none) run as 0:0 only to chown the generated keys to uid 10001, then exit" },
     { "file": "meetings/runtime/vexa_runtime/__main__.py", "demand": "docker-socket", "row": "F3",
       "reason": "the docker backend's engine address (Compose, or the chart with runtime.backend=docker)" },
-    { "file": "meetings/runtime/vexa_runtime/backends/docker/backend.py", "demand": "docker-socket", "row": "F3",
+    { "file": "meetings/runtime/vexa_runtime/backends/docker/engine.py", "demand": "docker-socket", "row": "F3",
       "reason": "the docker backend talks to the engine's socket" },
-    { "file": "meetings/runtime/vexa_runtime/backends/docker/backend.py", "demand": "added-capability", "row": "K8",
+    { "file": "meetings/runtime/vexa_runtime/backends/docker/container.py", "demand": "added-capability", "row": "K8",
       "reason": "agent worker containers keep CHOWN DAC_OVERRIDE FOWNER FSETID KILL SETGID SETUID (profiles.WORKER_CAPABILITIES) to run the model's tools as their own uid" },
-    { "file": "meetings/runtime/vexa_runtime/backends/k8s/backend.py", "demand": "added-capability", "row": "K8",
+    { "file": "meetings/runtime/vexa_runtime/backends/k8s/pod.py", "demand": "added-capability", "row": "K8",
       "reason": "the same worker capabilities on a spawned Pod; runtime.workloadScheduling.agentWorker.capabilities: [] keeps none" }
   ]
 }
