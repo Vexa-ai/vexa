@@ -1856,12 +1856,12 @@
       "fact": "the stream a meeting bot appends its transcript to, as the bot writes it, the collector reads it and the bot's Redis user is granted it",
       "kind": "literal",
       "enforced": true,
-      "canonical": "meetings/meeting-api/vexa_meeting_api/outputs/transcripts/ingest.py — STREAM_NAME",
+      "canonical": "meetings/meeting-api/vexa_meeting_api/outputs/transcripts/stream_worker.py — STREAM_NAME",
       "how_to_agree": "rename it in the bot, the collector and the grant in one change",
       "why": "The bot's Redis user is granted exactly this key (bot_spawn/workload_redis.py). A rename on one side is a NOPERM at runtime or an empty collector, and each side's tests check only themselves (architecture pass 4, S51).",
       "sites": [
         {
-          "path": "meetings/meeting-api/vexa_meeting_api/outputs/transcripts/ingest.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/outputs/transcripts/stream_worker.py",
           "pattern": "^STREAM_NAME = \"([^\"]+)\""
         },
         {

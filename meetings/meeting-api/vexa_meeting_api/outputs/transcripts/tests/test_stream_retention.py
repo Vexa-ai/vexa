@@ -13,7 +13,7 @@ fakeredis = pytest.importorskip("fakeredis")
 from fakeredis import aioredis as fake_aioredis  # noqa: E402
 
 from vexa_meeting_api.outputs.transcripts.db_writer import _trim_segments_stream  # noqa: E402
-from vexa_meeting_api.outputs.transcripts.ingest import CONSUMER_GROUP, STREAM_NAME  # noqa: E402
+from vexa_meeting_api.outputs.transcripts.stream_worker import CONSUMER_GROUP, STREAM_NAME  # noqa: E402
 
 # a "now" far in the future so every seeded entry is older than the retention window
 NOW_MS = 10_000_000_000_000
@@ -82,7 +82,7 @@ async def test_reclaimed_orphan_lets_trim_advance():
     Negative control (inline): with the orphan LEFT un-reclaimed, the trim cannot advance — XLEN
     stays at N across the tick (unbounded growth). RED on head, where no reclaim path exists."""
     from vexa_meeting_api.outputs.transcripts.fakes import FakeRedisBus, InMemoryTranscriptStore
-    from vexa_meeting_api.outputs.transcripts.ingest import reclaim_segments
+    from vexa_meeting_api.outputs.transcripts.stream_worker import reclaim_segments
 
     r = fake_aioredis.FakeRedis(decode_responses=True)
     ids = await _seed(r, 5)  # 5 aged entries; group created at 0

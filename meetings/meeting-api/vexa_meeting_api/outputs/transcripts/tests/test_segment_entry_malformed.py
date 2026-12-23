@@ -15,13 +15,8 @@ import pytest
 
 from vexa_meeting_api.outputs.transcripts import consume_segments
 from vexa_meeting_api.outputs.transcripts.fakes import FakeRedisBus, InMemoryTranscriptStore
-from vexa_meeting_api.outputs.transcripts.ingest import (
-    CONSUMER_GROUP,
-    STREAM_NAME,
-    _admitted,
-    reclaim_segments,
-    signed_entry,
-)
+from vexa_meeting_api.outputs.transcripts.stream_worker import CONSUMER_GROUP, STREAM_NAME, admitted, reclaim_segments
+from vexa_meeting_api.outputs.transcripts.segment_entry import signed_entry
 
 from doubles.outputs.transcripts.signed_entry import admin_token, signed_fields, signed_xadd, token_for  # noqa: F401
 
@@ -88,16 +83,16 @@ VARIANTS = ["non-ascii-sig", "short-sig", "long-sig", "non-hex-sig", "upper-case
 
 @pytest.mark.parametrize("variant", VARIANTS)
 def test_a_malformed_entry_is_refused_without_raising(admin_token, variant):
-    assert _admitted(_malformed(variant)) is False
+    assert admitted(_malformed(variant)) is False
 
 
 @pytest.mark.parametrize("fields", [None, [], "payload", 7])
 def test_fields_that_are_not_a_mapping_are_refused_without_raising(admin_token, fields):
-    assert _admitted(fields) is False
+    assert admitted(fields) is False
 
 
 def test_the_well_formed_entry_beside_them_is_still_admitted(admin_token):
-    assert _admitted(signed_fields(_data(1, "ok"))) is True
+    assert admitted(signed_fields(_data(1, "ok"))) is True
 
 
 async def _texts(store):

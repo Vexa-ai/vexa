@@ -18,7 +18,8 @@ import pytest
 
 from vexa_meeting_api.outputs.transcripts import consume_segments
 from vexa_meeting_api.outputs.transcripts.fakes import FakeRedisBus, InMemoryTranscriptStore
-from vexa_meeting_api.outputs.transcripts.ingest import CONSUMER_GROUP, STREAM_NAME, _admitted, reclaim_segments, signed_entry
+from vexa_meeting_api.outputs.transcripts.stream_worker import CONSUMER_GROUP, STREAM_NAME, admitted, reclaim_segments
+from vexa_meeting_api.outputs.transcripts.segment_entry import signed_entry
 
 from doubles.outputs.transcripts.signed_entry import admin_token, signed_fields, signed_xadd, token_for  # noqa: F401
 
@@ -89,7 +90,7 @@ async def test_every_other_entry_is_dropped(store, bus, admin_token, monkeypatch
     else:
         fields = signed_fields(data)
         monkeypatch.delenv("MEETING_TOKEN_SECRET")
-    assert _admitted(fields) is False
+    assert admitted(fields) is False
     await bus._client.xadd(STREAM_NAME, fields)
     assert await consume_segments(store, bus) == 0
     assert await _texts(store, 7, "abc-defg-hij") == []

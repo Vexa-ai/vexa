@@ -22,7 +22,7 @@ import pytest
 
 from vexa_meeting_api.outputs.transcripts import consume_segments
 from vexa_meeting_api.outputs.transcripts.fakes import FakeRedisBus, InMemoryTranscriptStore
-from vexa_meeting_api.outputs.transcripts.ingest import _admitted
+from vexa_meeting_api.outputs.transcripts.stream_worker import admitted
 
 from doubles.outputs.transcripts.signed_entry import admin_token  # noqa: F401
 from doubles.places import MEETINGS
@@ -69,7 +69,7 @@ def test_published_entries_are_admitted_for_their_meeting_only(server, admin_tok
                          "segments": [_segment(i)]}) for i in range(1, 4)]
     assert bus.publish(lines, 900002, "mtx-a") == 3
     raw = fakeredis.FakeRedis(server=server, decode_responses=True).xrange(bus.STREAM)
-    assert len(raw) == 3 and all(_admitted(fields) for _id, fields in raw)
+    assert len(raw) == 3 and all(admitted(fields) for _id, fields in raw)
     assert _collect(server) == 3
     assert [s["text"] for s in bus.read_feed(900002, settle_s=0)] == ["number 1", "number 2", "number 3"]
     # a line naming another meeting, signed for 900002, is not admitted

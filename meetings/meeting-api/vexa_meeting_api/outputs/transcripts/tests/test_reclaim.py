@@ -12,6 +12,7 @@ Driven against ``fakeredis.aioredis`` (xautoclaim ≥ 2.21) — no real redis. S
 """
 from __future__ import annotations
 
+import socket
 import json
 
 import pytest
@@ -21,7 +22,8 @@ from fakeredis import aioredis as fake_aioredis  # noqa: E402
 
 from vexa_meeting_api.outputs.transcripts.fakes import FakeRedisBus, InMemoryTranscriptStore  # noqa: E402
 from doubles.outputs.transcripts.signed_entry import admin_token, signed_xadd  # noqa: E402,F401 — entries are signed as a bot signs them
-from vexa_meeting_api.outputs.transcripts.ingest import (  # noqa: E402
+from vexa_meeting_api.outputs.transcripts.pipeline_settings import PipelineSettings  # noqa: E402
+from vexa_meeting_api.outputs.transcripts.stream_worker import (  # noqa: E402
     CONSUMER_GROUP,
     STREAM_NAME,
     prune_idle_consumers,
@@ -122,26 +124,13 @@ async def test_reclaim_respects_min_idle():
     await client.aclose()
 
 
-async def test_consumer_name_is_pod_derived():
-    """The consumer identity is per-replica, not the old shared ``collector-main``. An explicit
+def test_consumer_name_is_pod_derived(monkeypatch):
+    """The consumer identity is per-replica, not one shared name. An explicit
     ``COLLECTOR_CONSUMER_NAME`` override wins; otherwise it is ``collector-<hostname>``."""
-    import importlib
-
-    # `vexa_meeting_api.outputs.transcripts.__init__` re-exports the `ingest` function, shadowing the submodule for
-    # attribute access — use importlib to get the real module object (as test_robustness_seam does).
-    ingest_mod = importlib.import_module("vexa_meeting_api.outputs.transcripts.ingest")
-
-    assert ingest_mod.CONSUMER_NAME != "collector-main"
-    assert ingest_mod.CONSUMER_NAME.startswith("collector-")
-
-    import os as _os
-    _os.environ["COLLECTOR_CONSUMER_NAME"] = "collector-pod-xyz"
-    try:
-        reloaded = importlib.reload(ingest_mod)
-        assert reloaded.CONSUMER_NAME == "collector-pod-xyz"
-    finally:
-        del _os.environ["COLLECTOR_CONSUMER_NAME"]
-        importlib.reload(ingest_mod)  # restore the default for other tests
+    monkeypatch.delenv("COLLECTOR_CONSUMER_NAME", raising=False)
+    assert PipelineSettings.from_env().consumer == f"collector-{socket.gethostname()}"
+    monkeypatch.setenv("COLLECTOR_CONSUMER_NAME", "collector-pod-xyz")
+    assert PipelineSettings.from_env().consumer == "collector-pod-xyz"
 
 
 # ── #636 witness regression: reclaim degrades (never crashes the consumer) on a Redis without XAUTOCLAIM ──
