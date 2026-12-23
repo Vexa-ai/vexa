@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Optional
 
-from vexa_meeting_api.doors.outbound.runtime_fault import safe_text
+from vexa_meeting_api.doors.outbound.stored_text import safe_text
 from vexa_meeting_api.outputs.bundle.archive import MediaBlob, clean_text
 from vexa_meeting_api.outputs.bundle.transcript_part import iso, parse_time
 

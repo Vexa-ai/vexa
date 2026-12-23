@@ -12,20 +12,11 @@ import tempfile
 from pathlib import Path
 
 from vexa_meeting_api.machinery.infra.logs import log_event
+from vexa_meeting_api.outputs.recordings.errors import MediaMetadataFault
 
-
-class MediaMetadataFault(RuntimeError):
-    """The master could not be made seekable.
-
-    ``source``: ``ffmpeg`` (the remux) or ``ffprobe`` (the duration probe). ``kind``:
-    ``unavailable`` (the tool is not installed or cannot start) · ``timeout`` · ``failed`` (it ran
-    and exited non-zero, or wrote no output) · ``invalid_duration`` (the probe answered, but with no
-    positive, finite duration)."""
-
-    def __init__(self, source: str, kind: str) -> None:
-        super().__init__(f"Recording metadata finalization failed ({source}: {kind})")
-        self.source = source
-        self.kind = kind
+#: How long a remux or a join, and a probe, may run.
+REMUX_TIMEOUT_S = 120
+PROBE_TIMEOUT_S = 30
 
 
 def _fault(source: str, kind: str) -> MediaMetadataFault:
@@ -52,9 +43,9 @@ def seekable_webm(data: bytes) -> tuple[bytes, float]:
         # Restrict protocols: a recording is local media, never a network playlist.
         _run("ffmpeg", ["ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe",
                         "-i", str(source), "-map", "0", "-c", "copy", "-y", str(target)],
-             timeout=120, stdout=subprocess.DEVNULL)
+             timeout=REMUX_TIMEOUT_S, stdout=subprocess.DEVNULL)
         probe = _run("ffprobe", ["ffprobe", "-v", "error", "-show_entries", "format=duration",
-                                 "-of", "json", str(target)], timeout=30, stdout=subprocess.PIPE)
+                                 "-of", "json", str(target)], timeout=PROBE_TIMEOUT_S, stdout=subprocess.PIPE)
         try:
             duration = float(json.loads(probe.stdout)["format"]["duration"])
         except (ValueError, KeyError, TypeError):
@@ -71,13 +62,13 @@ def _silence(target: Path, seconds: float, channels: int) -> None:
     _run("ffmpeg", ["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi",
                     "-i", f"anullsrc=r=48000:cl={'stereo' if channels == 2 else 'mono'}",
                     "-t", f"{seconds:.3f}", "-c:a", "libopus", "-b:a", "16k", "-y", str(target)],
-         timeout=120, stdout=subprocess.DEVNULL)
+         timeout=REMUX_TIMEOUT_S, stdout=subprocess.DEVNULL)
 
 
 def _channels(source: Path) -> int:
     probe = _run("ffprobe", ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
                              "stream=channels", "-of", "json", str(source)],
-                 timeout=30, stdout=subprocess.PIPE)
+                 timeout=PROBE_TIMEOUT_S, stdout=subprocess.PIPE)
     try:
         return int(json.loads(probe.stdout)["streams"][0]["channels"])
     except (ValueError, KeyError, TypeError, IndexError):
@@ -126,6 +117,6 @@ def join_webm_parts(parts: list) -> tuple[bytes, float, list]:
         joined = root / "joined.webm"
         _run("ffmpeg", ["ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe",
                         "-f", "concat", "-safe", "0", "-i", str(listing), "-map", "0:a", "-c", "copy",
-                        "-y", str(joined)], timeout=120, stdout=subprocess.DEVNULL)
+                        "-y", str(joined)], timeout=REMUX_TIMEOUT_S, stdout=subprocess.DEVNULL)
         body, duration = seekable_webm(joined.read_bytes())
         return body, duration, unreadable

@@ -20,7 +20,7 @@ Public surface:
     ``new_recording_numeric_id`` — the pure JSONB record materializers.
   * ``Storage`` / ``RecordingRepo`` ports + ``SessionNotFound`` + ``MeetingErased`` (a recordings
     write refused because the meeting's recordings are deleted).
-  * ``adapters.build_production_router(...)`` — wire with real MinIO/S3 + SQLAlchemy.
+  * ``storage_s3.S3Storage`` / ``sql.SqlAlchemyRecordingRepo`` — the production sides of the ports.
   * ``fakes`` — ``InMemoryStorage`` / ``InMemoryRecordingRepo`` (offline drivers).
 """
 from __future__ import annotations
@@ -37,7 +37,8 @@ from vexa_meeting_api.outputs.recordings.jsonb import (
     signal_tape_key,
     signal_tape_prefix,
 )
-from vexa_meeting_api.outputs.recordings.ports import MeetingErased, RecordingRepo, Storage
+from vexa_meeting_api.outputs.recordings.errors import MeetingErased, MeetingNotTerminal
+from vexa_meeting_api.outputs.recordings.ports import RecordingRepo, Storage
 from vexa_meeting_api.outputs.recordings.router import build_router
 from vexa_meeting_api.outputs.recordings.service import (
     SIGNAL_MEDIA_TYPE,
@@ -61,6 +62,7 @@ __all__ = [
     "Storage",
     "SessionNotFound",
     "MeetingErased",
+    "MeetingNotTerminal",
     # captured-signal tapes (O-TEL-1): the upload path + the keep-side budget janitor.
     "upload_signal_tape",
     "InvalidSignalTape",

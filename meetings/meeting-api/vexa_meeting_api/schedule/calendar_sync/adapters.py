@@ -1,7 +1,7 @@
 """Production I/O for calendar sync — the ICS fetch (SSRF-pinned) + the config discovery hop.
 
 ``fetch_ics`` dereferences a USER-SUPPLIED URL server-side, so it MUST ride the same pinned
-transport the webhook sender uses (``webhooks/ssrf.build_pinned_transport``): the host is
+transport the webhook sender uses (``vexa_shared.outbound_url.build_pinned_transport``): the host is
 resolved + validated at connect time and the socket dials the validated IP — a DNS-rebinding
 flip can never turn the poller into an internal-network probe. The body streams and is abandoned
 once it passes ``CALENDAR_MAX_ICS_BYTES``: a secret iCal address exports the whole calendar, past
@@ -38,7 +38,7 @@ def feed_allowance(raw: Optional[str] = None):
     """The ``OperatorAllowance`` for calendar feeds, parsed from ``VEXA_CALENDAR_FEED_ALLOW``
     (``raw`` is the test seam). Raises ``ValueError`` naming a bad entry; the boot calls this once
     so a typo refuses the boot instead of silently refusing every internal feed."""
-    from vexa_meeting_api.events.webhooks.ssrf import parse_allowance
+    from vexa_shared.outbound_url import parse_allowance
 
     value = os.getenv(FEED_ALLOW_ENV, "") if raw is None else raw
     return parse_allowance(value, what=FEED_ALLOW_ENV)
@@ -54,7 +54,7 @@ def build_ics_client(*, timeout_s: float = 15.0, allow=None):
     """
     import httpx
 
-    from vexa_meeting_api.events.webhooks.ssrf import build_pinned_transport
+    from vexa_shared.outbound_url import build_pinned_transport
 
     return httpx.AsyncClient(
         timeout=timeout_s,

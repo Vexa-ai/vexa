@@ -58,7 +58,7 @@ from typing import Any, Optional
 from vexa_meeting_api.meeting.record.meeting_link import find_meeting_link
 from vexa_meeting_api.doors.outbound.meeting_url import strip_host_tokens, strip_host_tokens_in
 from vexa_meeting_api.bots.lifecycle import may_dispatch_again
-from vexa_meeting_api.doors.outbound.runtime_fault import safe_text
+from vexa_meeting_api.doors.outbound.stored_text import safe_text
 
 # How far ahead the importer looks (events beyond it import on a later sweep) and how far back a
 # started occurrence still counts as "next" (keeps a due row alive while the auto-join grace runs).

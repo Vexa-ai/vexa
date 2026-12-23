@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from vexa_meeting_api.outputs.recordings.ports import MeetingErased
+from vexa_meeting_api.outputs.recordings.errors import MeetingErased, MeetingNotTerminal
 
 
 class InMemoryStorage:
@@ -133,7 +133,7 @@ class InMemoryRecordingRepo:
         return meeting_is_erased(self._meetings.get(meeting_id))
 
     async def find_session(self, session_uid: str) -> Optional[dict]:
-        # The production rule (``adapters.upload_session``): no session on an erased meeting.
+        # The production rule (``sql.upload_session``): no session on an erased meeting.
         mid = self._sessions.get(session_uid)
         if mid is None or self._erased(mid):
             return None
@@ -168,7 +168,7 @@ class InMemoryRecordingRepo:
             if recording is None:
                 continue
             if meeting.get("status") not in ("completed", "failed"):
-                return {"error": "conflict"}
+                raise MeetingNotTerminal()
             prepared = {**recording, "deletion_pending": True, "meeting_id": meeting_id}
             meeting["recordings"] = [
                 prepared if r.get("id") == recording_id else r

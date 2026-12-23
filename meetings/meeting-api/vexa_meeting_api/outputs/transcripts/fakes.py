@@ -262,7 +262,7 @@ class InMemoryTranscriptStore:
     async def list_meetings(self, user_id, *, status=None, platform=None, limit=None, offset=None,
                             member_workspaces=None, list_view=False, meeting_id=None, slim=False,
                             metadata_filter=None, live=False, updated_after=None):
-        from vexa_meeting_api.doors.outbound.runtime_fault import Budget
+        from vexa_meeting_api.doors.outbound.stored_text import Budget
         from vexa_meeting_api.meeting.record.projection import DEFAULT_LIST_LIMIT, has_capture, list_order_key, project_list_data
         mws = member_workspaces or set()
 

@@ -663,7 +663,7 @@ class SqlAlchemyTranscriptStore:
         from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 
         from vexa_meeting_api.outputs.transcripts.models import Meeting
-        from vexa_meeting_api.doors.outbound.runtime_fault import Budget
+        from vexa_meeting_api.doors.outbound.stored_text import Budget
         from vexa_meeting_api.meeting.tables import stale_requested
         from vexa_meeting_api.meeting.record.projection import DEFAULT_LIST_LIMIT, LIST_PIN_STATUSES, has_capture, project_list_data
 

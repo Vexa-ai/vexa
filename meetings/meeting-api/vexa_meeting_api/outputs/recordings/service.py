@@ -32,7 +32,8 @@ from vexa_meeting_api.outputs.recordings.jsonb import (
     new_recording_numeric_id,
     signal_tape_key,
 )
-from vexa_meeting_api.outputs.recordings.ports import MeetingErased, RecordingRepo, Storage
+from vexa_meeting_api.outputs.recordings.errors import MeetingErased
+from vexa_meeting_api.outputs.recordings.ports import RecordingRepo, Storage
 
 # Media content types (parent ``recording_codec._media_content_type``, reduced to the core set).
 _CONTENT_TYPES = {"webm": "video/webm", "wav": "audio/wav", "jsonl": "application/x-ndjson",
