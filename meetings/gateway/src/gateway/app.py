@@ -1074,6 +1074,16 @@ def create_app(
     async def search_transcripts(request: Request):
         return await _forward_meeting(request)
 
+    # These two wait at meeting-api until there is something to answer, at most 25 s: under this
+    # forward's own 30 s deadline.
+    @app.get("/link/events")
+    async def link_events(request: Request):
+        return await _forward_meeting(request)
+
+    @app.get("/transcripts/{platform}/{native_meeting_id}/signal")
+    async def wait_for_signal(platform: MeetingPlatform, native_meeting_id: str, request: Request):
+        return await _forward_meeting(request)
+
     @app.get("/transcripts/{platform}/{native_meeting_id}")
     async def transcript(platform: MeetingPlatform, native_meeting_id: str, request: Request):
         return await _forward_meeting(request)
