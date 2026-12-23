@@ -12,7 +12,7 @@ and stamps the JSONB media-file.
   `/internal/recordings/upload`, GET `/recordings`, GET `/recordings/{id}/master`.
 - `upload_chunk(...)` / `finalize_master(...)` — the flow core (callable directly in tests).
 - `apply_chunk_to_recording` / `chunk_storage_key` / `master_storage_key` /
-  `new_recording_numeric_id` — the pure JSONB record materializers (no IO/DB).
+  `new_recording_numeric_id` / `session_recording_numeric_id` — the pure JSONB record materializers (no IO/DB).
 - `Storage` / `RecordingRepo` ports + `SessionNotFound` + `MeetingErased` (`mutate_recordings`
   refuses a meeting whose recordings are deleted, under its row lock; a chunk or master written
   meanwhile is removed again).
