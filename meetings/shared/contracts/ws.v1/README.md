@@ -81,7 +81,7 @@ basis for an actionable control.
 ## Re-verify / re-seal
 Shapes are pinned by main's gate test. To re-verify: `node meetings/shared/contracts/ws.v1/validate.mjs`
 (goldens ≡ `$defs`). A deliberate main change → update the schema/goldens + `pnpm seal:contracts`
-on a `lane:contract` PR; a breaking change opens `ws.v2`, leaving `ws.v1` until no consumer pins it.
+on its own pull request, read by a person; a breaking change opens `ws.v2`, leaving `ws.v1` until no consumer pins it.
 
 **Re-sealed in place in 0.13.4.** There is one socket protocol, so `ws.v1` changed in place instead
 of a second protocol opening beside it. 0.13.4 adds the `vexa.key.<key>` subprotocol, and the `api_key_query_removed` code and the

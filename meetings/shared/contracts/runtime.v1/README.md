@@ -117,4 +117,4 @@ node, downward API) on k8s, so a failed attempt can report where it ran.
 
 ## Status
 **Sealed** in `shared/checks/seals/contracts.seal.json` (gate:contract-version). An additive change re-seals with
-`pnpm seal:contracts` in a `lane:contract` PR; a breaking one is `runtime.v2`.
+`pnpm seal:contracts` in its own pull request, read by a person; a breaking one is `runtime.v2`.

@@ -64,7 +64,7 @@ workspace's agent, not as any person.
 - agent-api asks identity for the principal (`POST /internal/principals/workspace`) and mints it
   for every room's turn while `VEXA_ROOM_WS_PRINCIPAL` is on, which is the default
   (`control_plane/dispatch.py`).
-- The change is additive, so delegation.v1 is re-sealed in a `lane:contract` review rather than
+- The change is additive, so delegation.v1 is re-sealed in a contract review rather than
   opening a v2.
 
 **Grants** (`scope.grants` with `scope.flow`, flows phase 0) are a routine's delegated authority.

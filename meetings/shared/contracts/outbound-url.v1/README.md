@@ -1,7 +1,7 @@
 # outbound-url.v1 — may a server fetch a URL somebody else supplied
 
 > **SEALED** — `outbound-url.schema.json` is pinned in `shared/checks/seals/contracts.seal.json`; a change rides the
-> human `lane:contract` review (`pnpm seal:contracts` re-pins the hash).
+> human contract review (`pnpm seal:contracts` re-pins the hash).
 
 Several images fetch URLs a person or a model supplied: customer webhooks and calendar feeds
 (meeting-api), the agent's web and asset fetches and the model endpoint (agent-api and the worker),

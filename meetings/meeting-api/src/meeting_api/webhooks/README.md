@@ -44,4 +44,4 @@ fake in-memory receiver — no httpx, no network, no live receiver.
 `tests/test_webhook_signing.py` · `test_webhook_delivery.py` · `test_webhook_ssrf.py` ·
 `test_webhook_ledger.py` (the #841 delivery-history path — a real delivery lands in
 `GET /webhooks/deliveries`, host-only rows). Ride `gate:python`. `webhook.v1` goldens conform via
-`gate:schema` (the contract is UNSEALED — sealing is the human `lane:contract` step).
+`gate:schema` (the contract is UNSEALED — sealing is the human contract step).

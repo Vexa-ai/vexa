@@ -17,7 +17,7 @@ routes, and compare the (path, method) set against the sealed api.v1 CORE surfac
       list below — so KNOWN drift is bounded + documented, and NEW unwaived drift turns the gate RED.
 
 DO NOT widen by editing api.v1 or the seal — reconciling the contract itself (implement the route, or
-remove it from api.v1) is a human-gated ``lane:contract`` change (P4); the waiver is the correct
+remove it from api.v1) is a human-gated contract change (P4); the waiver is the correct
 interim record of the gap (ADR-0022: source states the designed present; the gap lives in the ledger).
 
 L4 EXTENSION (out of scope here): live input-fuzzing — schemathesis run against the RUNNING
@@ -58,13 +58,13 @@ API_V1_MEETING_SURFACE: set[tuple[str, str]] = {
 # ── the EXPLICIT, REASONED waiver list — known, bounded drift the contract declares but the shipped
 # meeting-api does not (yet) implement. Each entry is (METHOD, api.v1-path) → why it is deferred. A NEW
 # unimplemented route NOT on this list turns the gate RED; closing a gap means implementing the route
-# (and DELETING its waiver), or removing it from api.v1 in a lane:contract PR (then deleting the waiver).
+# (and DELETING its waiver), or removing it from api.v1 in a reviewed contract PR (then deleting the waiver).
 WAIVED: dict[tuple[str, str], str] = {
     ("GET", "/bots/id/{meeting_id}"):
         "api.v1 declares it (desc: 'Forward to meeting-api GET /bots/{meeting_id}') but the gateway "
         "actually maps GET /meetings/{meeting_id} → meeting-api GET /meetings/{meeting_id}; the "
         "dashboard meeting-detail reads /meetings/{id}. Deferred reconcile (drop or implement) is a "
-        "lane:contract change (A1/A2, MATURITY-FINDINGS.md).",
+        "contract change (A1/A2, MATURITY-FINDINGS.md).",
     ("POST", "/bots/{platform}/{native_meeting_id}/speak"):
         "Voice Agent TTS — a bot-command-channel path (acts.v1 PUBLISH), not meeting-api persistence. "
         "Deferred with the voice-agent carve; the gateway forwards it.",
@@ -129,7 +129,7 @@ def test_every_declared_meeting_route_is_implemented_or_explicitly_waived():
     gaps = sorted(r for r in API_V1_MEETING_SURFACE if r not in implemented and r not in WAIVED)
     assert not gaps, (
         "api.v1 declares route(s) that meeting-api neither implements NOR waives — either implement "
-        "the route, or add a reasoned WAIVED entry (and reconcile the contract in a lane:contract PR): "
+        "the route, or add a reasoned WAIVED entry (and reconcile the contract in a reviewed contract PR): "
         f"{gaps}"
     )
 

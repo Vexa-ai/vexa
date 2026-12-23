@@ -15,7 +15,7 @@ domains it needs (`requires`), and its route. Manifest-level policy: `depends_on
 whether a person may act).
 
 A manifest with a key this schema does not name is refused, so a new policy key is a contract change
-(lane:contract). The loader refuses the same things at boot.
+(contract review). The loader refuses the same things at boot.
 
 `node validate.mjs --check` checks the goldens and every manifest under `core/` and `meetings/`, then that no tool name
 is claimed twice and that there is at most one entitlement hook. Goldens: `Manifest.*` conform;

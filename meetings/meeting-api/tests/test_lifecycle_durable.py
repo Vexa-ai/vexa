@@ -203,7 +203,7 @@ def test_ws_status_frame_matches_010_6_contract(goldens):
     """The published status frame matches the canonical 0.10.6 WS contract (vexa-0.11
     meetings.publish_meeting_status_change): top-level type/meeting/payload/user_id/ts, status under
     payload.status ∈ the meeting-status vocabulary. This is the source of truth the new dashboard
-    consumes; ws.v1 is reconciled to it (lane:contract)."""
+    consumes; ws.v1 is reconciled to it (contract change)."""
     repo = InMemoryMeetingRepo()
     _seed_active_meeting(repo)
     redis = _RecordingRedis()

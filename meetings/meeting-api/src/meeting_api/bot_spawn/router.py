@@ -784,7 +784,7 @@ def build_router(
                     automatic_leave=_resolve_automatic_leave(body.get("automatic_leave")),
                     # P3c — continue_meeting is accepted off the OPEN api.v1 request body (MeetingCreate
                     # has no additionalProperties:false), so the wire is not rejected; documenting it as
-                    # a public typed field needs a vN+1 (lane:contract) — see the bot_spawn README.
+                    # a public typed field needs a vN+1 (contract change) — see the bot_spawn README.
                     continue_meeting=bool(body.get("continue_meeting", False)),
                     workspace_id=workspace_id,
                     max_concurrent=max_concurrent,

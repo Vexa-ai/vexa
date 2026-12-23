@@ -25,7 +25,7 @@ import type { JoinDriver, JoinOutcome, JoinResult, JoinSignals } from './ports.j
  * stays `error` → `join_failure` (transient); an `auth_session_missing` (signed-out profile in
  * authenticated mode) → `auth_missing` → `auth_session_missing` (PERMANENT — a re-spawn against a dead
  * profile can never succeed). NB: a distinct `blocked` reason needs a sealed-contract
- * `CompletionReason` value (lane:contract) — until then a detected block surfaces via this same path.
+ * `CompletionReason` value (contract change) — until then a detected block surfaces via this same path.
  */
 export function admissionOutcomeToJoinOutcome(outcome: AdmissionOutcome): JoinOutcome {
   switch (outcome) {

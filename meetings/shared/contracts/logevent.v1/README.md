@@ -67,4 +67,4 @@ All share one `trace_id` to illustrate a cross-hop trace.
 ## Sealing
 A published `.vN` is frozen by `shared/checks/seals/contracts.seal.json` (gate:contract-version). While in
 development it is reported as *unsealed*; seal with `node shared/checks/gates.mjs seal` on a
-`lane:contract` human-reviewed PR.
+pull request of its own, read by a person.

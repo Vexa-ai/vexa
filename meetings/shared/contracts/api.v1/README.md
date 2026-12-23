@@ -56,7 +56,7 @@ node meetings/shared/contracts/api.v1/validate.mjs
 ```
 
 A **deliberate** main API bump → re-capture `api.schema.json` + `pnpm seal:contracts` on a
-`lane:contract` human-reviewed PR (a breaking change opens `api.v2`, leaving v1 until no
+pull request of its own, read by a person (a breaking change opens `api.v2`, leaving v1 until no
 consumer pins it). The frozen bytes are the spec; never edit them to match an implementation.
 
 One deliberate spec-bug correction has been applied to the captured bytes (#62 → #531): the
@@ -65,7 +65,7 @@ operations — invalid OpenAPI, so Swagger UI could not attach the key and gener
 never sent it. The per-operation `security` references were repointed to the document's own
 defined schemes (`ApiKeyAuth` for client ops, `AdminApiKeyAuth` for the `/admin/{path}` ops —
 the headers the runtime already honors); no other bytes changed, and the seal was re-issued on
-a `lane:contract` review per the policy above. This was not an implementation-appeasing edit:
+a contract review per the policy above. This was not an implementation-appeasing edit:
 the document was internally invalid, and `validate.mjs` now pins referential integrity
 (referenced ⊆ defined) so a re-capture can never re-import the bug.
 
@@ -93,4 +93,4 @@ mcp service, …). The gate prints every entry loudly (`SEALED-BUT-WAIVED` / `OW
 run. Adding a row is a **deliberate, diff-visible change in this sealed dir** — and because the file is
 not a `*.schema.json`, it does **not** move the api.v1 seal hash, so the seal stays frozen while the
 gap lives in the ledger. Closing a gap means implementing the route (delete its row) or re-versioning
-the contract in a `lane:contract` PR.
+the contract in its own pull request, read by a person.

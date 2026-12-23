@@ -21,7 +21,7 @@ Nothing else is, and the limits are part of it: 8 MiB a file, 32 MiB and 128 fil
 `meetings/meeting-api/src/meeting_api/session_profile/session-profile.v1.schema.json`)
 and reads `$defs.SessionProfile.const` from it; `gate:fact-parity` fact `session-profile-contract`
 fails when either copy differs from this file. To change the profile: edit it here, re-seal
-(`pnpm seal:contracts`, a `lane:contract` change), and copy this file over both.
+(`pnpm seal:contracts`, a contract change), and copy this file over both.
 
 ## The write-back
 

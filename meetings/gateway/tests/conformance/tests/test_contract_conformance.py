@@ -29,7 +29,7 @@ path removal: ``BotStatusResponse.example.json`` carries ``running_bots``; 0.12 
 that catches that live seal-shape violation (A2, #591).
 
 DO NOT widen by editing api.v1 or the seal — reconciling the contract (implement the route, or drop it from
-api.v1) is a human-gated ``lane:contract`` change (P4). The ledger is the correct interim record of the gap.
+api.v1) is a human-gated contract change (P4). The ledger is the correct interim record of the gap.
 """
 from __future__ import annotations
 
@@ -149,7 +149,7 @@ def test_every_sealed_api_v1_route_is_implemented_or_audited():
         "SEALED api.v1 route(s) that NO service implements and that are NOT audited in "
         "meetings/shared/contracts/api.v1/KNOWN_GAPS.json — a sealed endpoint was renamed or dropped. "
         "RESTORE the route, or (deliberately) add a reasoned KNOWN_GAPS.json row + reconcile api.v1 in a "
-        f"lane:contract PR. Unaudited sealed gaps: {unaudited}"
+        f"reviewed contract PR. Unaudited sealed gaps: {unaudited}"
     )
 
 

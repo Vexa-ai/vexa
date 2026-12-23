@@ -18,7 +18,7 @@ A row carries its policy as well as its scopes, so the policy keys are this cont
 | `forward` (manifest) | the domain is forwarded wholesale: `{edge_prefix}{tail}` goes upstream as `{upstream_prefix}{tail}`. Its rows are then paths under the edge prefix (literal segments and whole `{name}` parameters) or the prefix's `{path:path}` catch-all. |
 
 A manifest with a key this schema does not name is refused, so a new policy key is a contract change
-(lane:contract), not a loader edit. `routes_manifest.py` refuses the same things at boot.
+(contract review), not a loader edit. `routes_manifest.py` refuses the same things at boot.
 
 `node validate.mjs --check` checks the goldens and then every `routes.v1.json` under `core/` and `meetings/`, and that
 no two manifests declare the same (method, path). Goldens: `Manifest.*` conform; `Refused.*` carry a

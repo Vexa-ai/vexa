@@ -76,5 +76,5 @@ model reads to.
 | meeting bot `src/transcription-language.ts` | applies the setting and every `reconfigure` |
 | terminal, MCP `request_meeting_bot` / `update_bot_config` | write the meeting tier |
 
-Run `node validate.mjs --check`. Changing a shape is a `lane:contract` change: re-seal with
+Run `node validate.mjs --check`. Changing a shape is a contract change: re-seal with
 `pnpm seal:contracts`.

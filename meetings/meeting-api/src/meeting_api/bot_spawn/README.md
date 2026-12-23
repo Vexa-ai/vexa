@@ -43,9 +43,9 @@ still active) is still rejected (409).
 > **Contract decision (api.v1 is SEALED — DO NOT edit it).** The `POST /bots` request body
 > (`MeetingCreate`) has **no `additionalProperties: false`** — it is an OPEN object — so an extra
 > `continue_meeting` field on the wire is NOT rejected by the frozen schema, and the behaviour ships
-> now via an internal request param. **FLAG (lane:contract):** the schema does not *declare*
+> now via an internal request param. **FLAG (contract change):** the schema does not *declare*
 > `continue_meeting`; exposing it as a documented, typed PUBLIC field on `api.v1` needs a `vN+1`
-> (a human-reviewed `lane:contract` change). Same for the response: the listed `sessions[]` ride in
+> (a human-reviewed contract change). Same for the response: the listed `sessions[]` ride in
 > the open `data.sessions` (MeetingResponse `data` is `additionalProperties:true`), not a new typed
 > field — a typed `sessions` field is likewise a `vN+1`. `gate:contract-version` stays green (no
 > sealed schema touched).
