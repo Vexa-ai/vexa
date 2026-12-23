@@ -1,0 +1,1 @@
+- **`BOT_MAX_ACTIVE_MS` reaches the bots.** The meeting bot has always read this override of its four-hour cap, but the runtime did not pass it on, so setting it changed nothing. Compose, Helm (`runtime.maxActiveMs`) and Lite now forward it. The default stays four hours.

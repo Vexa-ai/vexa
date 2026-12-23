@@ -763,6 +763,8 @@ runtime:
     languageRecheckSec: ""
   # Active-phase remote-audio silence window. Empty uses the bot's 10-minute default.
   aloneSilenceWindowMs: ""
+  # Longest time a bot stays in one meeting, in milliseconds, as a quoted string. Empty uses the bot's 4-hour default.
+  maxActiveMs: ""
   # Google Meet refuses some anonymous knocks at random; the bot knocks again on the same page.
   # Empty = the bot's default. Applies to bots spawned after the runtime restarts with the change.
   googleMeetKnock:
