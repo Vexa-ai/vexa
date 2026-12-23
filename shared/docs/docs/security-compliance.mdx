@@ -116,7 +116,7 @@ uploads should run with bots of the same release.
 runtime signs callbacks; meeting-api verifies them. Code:
 `meetings/meeting-api/src/meeting_api/meeting_token.py`,
 `meetings/meeting-api/src/meeting_api/runtime_signature.py` and the runtime's
-`runtime_kernel/caller_auth.py`. Configuration: `ADMIN_TOKEN`, `RUNTIME_API_TOKEN` and
+`vexa_runtime/service/caller_auth.py`. Configuration: `ADMIN_TOKEN`, `RUNTIME_API_TOKEN` and
 `MEETING_TOKEN_TTL_SECONDS` in meeting-api's `config.v1.json`.
 
 ### Why it complies
@@ -194,9 +194,9 @@ Deny tests:
 
 | Protection | Test file | Tests |
 |---|---|---|
-| No token for anybody | `meetings/gateway/tests/test_service_door.py` | `test_the_flows_credential_cannot_obtain_a_token_for_anybody` |
-| No calendar or mail | `meetings/gateway/tests/test_service_door.py` | `test_the_flows_credential_cannot_read_a_calendar` |
-| Off-list routes | `meetings/gateway/tests/test_service_door.py` | `test_routes_off_the_list_are_refused`, `test_a_path_cannot_climb_out_of_a_listed_route`, `test_only_the_subject_crosses_never_a_scope_a_class_or_a_delegation` |
+| No token for anybody | `meetings/gateway/vexa_gateway/service_door/tests/test_service_door.py` | `test_the_flows_credential_cannot_obtain_a_token_for_anybody` |
+| No calendar or mail | `meetings/gateway/vexa_gateway/service_door/tests/test_service_door.py` | `test_the_flows_credential_cannot_read_a_calendar` |
+| Off-list routes | `meetings/gateway/vexa_gateway/service_door/tests/test_service_door.py` | `test_routes_off_the_list_are_refused`, `test_a_path_cannot_climb_out_of_a_listed_route`, `test_only_the_subject_crosses_never_a_scope_a_class_or_a_delegation` |
 
 ## The browser side
 
@@ -210,7 +210,7 @@ Deny tests:
 | Protection | Test file | Tests |
 |---|---|---|
 | No session from a key; sign-ins end | `meetings/identity/vexa_identity/accounts/tests/test_session_credential.py`, `test_sign_in_expiry_backfill_pg.py` | `test_a_legacy_login_key_is_never_traded_for_a_session`, `test_sign_in_credentials_with_no_end_end_with_their_cookie` |
-| The websocket key travels outside the URL | `meetings/gateway/tests/test_ws_key_subprotocol.py` | every test in the file |
+| The websocket key travels outside the URL | `meetings/gateway/vexa_gateway/forward/tests/test_ws_key_subprotocol.py` | every test in the file |
 | An unconfirmed OAuth address signs nobody in | `meetings/clients/dashboard/tests/test_oauth_email.test.ts` | every test in the file |
 
 ## Tracing a request

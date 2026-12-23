@@ -23,7 +23,7 @@ IMAGES = {
     "vexa-meeting-api": ("meetings/meeting-api/Dockerfile", "."),
     "vexa-gateway": ("meetings/gateway/Dockerfile", "."),
     "vexa-mcp": ("meetings/clients/mcp/Dockerfile", "meetings/clients/mcp"),
-    "vexa-dashboard": ("meetings/clients/dashboard/Dockerfile", "meetings/clients/dashboard"),
+    "vexa-dashboard": ("meetings/clients/dashboard/Dockerfile", "."),
     "vexa-credential-broker": ("meetings/credential-broker/Dockerfile", "meetings/credential-broker"),
 }
 MODULE = re.compile(r"\bpython3?\s+-m\s+([A-Za-z_][\w.]*)")

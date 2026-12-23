@@ -87,7 +87,7 @@ reads when it re-adopts its Pods. Pod phase drives the backend's exit check (`Pe
 
 ## Why it complies
 
-- **P3 the kernel depends on nothing above it.** `gate:graph-py` fails when `runtime_kernel` imports
+- **P3 the kernel depends on nothing above it.** `gate:graph-py` fails when `vexa_runtime` imports
   anything above it.
 - **P4 sealed contract.** `runtime.v1` and `schedule.v1` are sealed; `gate:schema` and
   `gate:contract-version` enforce it.
