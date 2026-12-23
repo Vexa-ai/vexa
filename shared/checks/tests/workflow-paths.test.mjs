@@ -3,11 +3,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+import { guardTree, REPO } from "./test-tree.mjs";
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-const read = (path) => readFileSync(join(ROOT, path), "utf8");
+guardTree();
+const read = (path) => readFileSync(join(REPO, path), "utf8");
 
 // Copied into Lite, and left out of the lane on purpose: a change to a web page or the chart does not start it.
 const NOT_IN_THE_LANE = ["meetings/clients/dashboard", "meetings/clients/transcript-rendering",
@@ -28,8 +28,8 @@ test("the Lite lane runs when a folder of meetings that Lite is made of changes"
 test("dependabot watches every Python project of meetings, and only folders that exist", () => {
   const uv = read(".github/dependabot.yml").split("package-ecosystem: ").find((part) => part.startsWith("uv"));
   const watched = [...uv.matchAll(/^ {6}- \/(\S+)$/gm)].map((m) => m[1]);
-  const locks = execFileSync("git", ["ls-files", "meetings/**/uv.lock"], { cwd: ROOT, encoding: "utf8" }).trim().split("\n").map(dirname);
+  const locks = execFileSync("git", ["ls-files", "meetings/**/uv.lock"], { cwd: REPO, encoding: "utf8" }).trim().split("\n").map(dirname);
   assert.ok(locks.length > 5, "no uv.lock was found");
   assert.deepEqual(locks.filter((folder) => !watched.includes(folder)), []);
-  assert.deepEqual(watched.filter((folder) => !existsSync(join(ROOT, folder, "uv.lock"))), []);
+  assert.deepEqual(watched.filter((folder) => !existsSync(join(REPO, folder, "uv.lock"))), []);
 });
