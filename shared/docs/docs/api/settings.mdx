@@ -228,11 +228,8 @@ sends no test request.
 
 ## Webhook configuration
 
-<Warning>
-Webhook **delivery** has never been proven against a real external receiver — see
-[Webhooks](/webhooks) for what is and is not established. The configuration endpoints below are
-the settings surface for it; they store what you send.
-</Warning>
+See [Webhooks](/webhooks) for the events, the signature and the delivery history. The endpoints below
+store what you send.
 
 ```bash GET /user/webhook
 curl "$API_BASE/user/webhook" -H "X-API-Key: $API_KEY"

@@ -5,8 +5,9 @@ description: "Speaking, chatting, screen-sharing bots — what is actually reach
 
 <Warning>
 **Honest status:** the interactive capability family this page once advertised is **partially available
-in 0.12**. Chat *read* works. Speak, chat *write*, screen share and avatar are contract-sealed but not
-reachable through the API today. The API shape for interactive capabilities is under active design —
+in 0.12**. Changing the transcription language of a running bot works. Chat *read* and *write* work on
+Google Meet and Jitsi. Speak, screen share and avatar are contract-sealed but not reachable through the
+API today. The API shape for interactive capabilities is under active design —
 it is **not** a straight restoration of the pre-0.12 endpoints.
 </Warning>
 
@@ -14,9 +15,10 @@ it is **not** a straight restoration of the pre-0.12 endpoints.
 
 | Surface | Contract (`api.v1`) | Reachable today | Notes |
 |---|---|---|---|
-| Chat **read** | sealed | ✅ `GET /bots/{platform}/{native_meeting_id}/chat` | mounted and served |
+| **Transcription language** | sealed | ✅ `PUT /bots/{platform}/{native_meeting_id}/config` | takes `language` and `allowed_languages`; `202` when handed to the bot, `404` with no active bot. See [Transcription language](/how-to/transcription-language) |
+| Chat **read** | sealed | ✅ `GET /bots/{platform}/{native_meeting_id}/chat` | messages are captured on Google Meet and Jitsi |
 | **Speak** | sealed | ❌ 404 | proven live at the bot layer (acts.v1 `speak` → TTS → virtual mic), **not wired at the API layer** — tracked in [#514](https://github.com/Vexa-ai/vexa/issues/514) |
-| Chat **write** | sealed | ❌ 404 | Teams chat write is prepared as [#500](https://github.com/Vexa-ai/vexa/issues/500) |
+| Chat **write** | sealed | ✅ `POST /bots/{platform}/{native_meeting_id}/chat` on Google Meet and Jitsi | `422` on Teams and Zoom; Teams is tracked in [#500](https://github.com/Vexa-ai/vexa/issues/500). `GET …/chat/{request_id}` says whether the line posted. Not yet witnessed in a live Google Meet |
 | Screen share | sealed | ❌ 404 | planned back in 0.12.x |
 | Avatar / virtual camera | sealed | ❌ 404 | planned back in 0.12.x |
 
@@ -26,7 +28,10 @@ to an unmounted surface returns `404` on every deployment.
 ## What you can do today
 
 - **Read the meeting chat** while a bot is in the room: `GET /bots/{platform}/{native_meeting_id}/chat`
-  with any API key (`bot` or `tx`).
+  with any API key (`bot` or `tx`). New messages also arrive over [the WebSocket](/how-to/stream-transcript).
+- **Write to the meeting chat** on Google Meet and Jitsi: `POST /bots/{platform}/{native_meeting_id}/chat`
+  with `{"text": "…"}`. See the [Meetings API](/api/meetings).
+- **Change the transcription language** of a running bot: `PUT /bots/{platform}/{native_meeting_id}/config`.
 - **Capture and transcribe** as usual — the interactive gaps do not affect transcription, recordings,
   or the transcript API.
 
