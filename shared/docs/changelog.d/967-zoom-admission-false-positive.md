@@ -1,0 +1,1 @@
+- **A Zoom bot stays in the meeting it was just let into (#967).** Zoom hides its toolbar seconds after admission, and the bot could then read an in-meeting "Please wait" notice as the waiting room and leave. Meeting controls present in the page now outrank such generic text; the pre-join page and the waiting room are still recognised.

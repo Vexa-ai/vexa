@@ -29,6 +29,7 @@ from . import share_access
 from .cursor import RETRACTED_TTL_SEC, changed_since, iso, retracted_key
 from .ports import ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, RedisBus, TranscriptStore, deletion_stamp
 from .segment_time import EPOCH_THRESHOLD_S, in_time_order
+from ..retained_context import list_fields, observed_names
 
 log = logging.getLogger("meeting_api.collector.adapters")
 
@@ -869,6 +870,7 @@ class SqlAlchemyTranscriptStore:
                     # (`test_10_user_webhook_config_flow`); a share/workspace reader does not.
                     "data": project_list_data(m.data, viewer_is_owner=is_owner, budget=budget) if (list_view or slim)
                     else (m.data if isinstance(m.data, dict) else {}),
+                    **(list_fields(m.data) if (list_view or slim) else {}),
                 }
                 return row
 
@@ -969,6 +971,7 @@ class SqlAlchemyTranscriptStore:
                 "meeting_id": meeting.id,
                 "invited": attendees if isinstance(attendees, list) else [],
                 "speakers": [r[0] for r in rows if isinstance(r[0], str) and r[0].strip()],
+                "observed": observed_names(data),
             }
 
     async def bind_workspace(self, user_id, platform, native_meeting_id, workspace_id, *, meeting_id=None) -> "Optional[str]":
@@ -2245,7 +2248,8 @@ class SqlAlchemyTranscriptStore:
                 return False
             await db.execute(delete(Transcription).where(Transcription.meeting_id == meeting_id))
             data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
-            for key in ("recordings", "processed", "notes", "share_grants", "transcript_viewers", "transcription_run"):
+            for key in ("recordings", "processed", "notes", "share_grants", "transcript_viewers", "transcription_run",
+                        "retained_context"):
                 data.pop(key, None)
             data[ARTIFACT_DELETION_FIELD] = deletion_stamp(
                 "completed", at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))

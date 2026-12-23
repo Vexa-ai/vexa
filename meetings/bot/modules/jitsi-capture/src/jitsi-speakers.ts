@@ -40,6 +40,9 @@ export interface JitsiSpeakersOptions {
 export interface JitsiSpeakers {
   destroy(): void;
   getState(): { mode: "redux" | "dom" | null; current: string | null; changes: number };
+  /** Everybody else in the room, silent people included, by the app's own participant list. Empty
+   *  where that store cannot be read: the page alone never shows the whole room. */
+  getRoster(): string[];
 }
 
 // The dominant tile's marker class (stock jitsi filmstrip) + display-name nodes.
@@ -70,6 +73,22 @@ function dominantFromRedux(): { id: string; name: string } | null {
     return name ? { id: String(id), name } : null;
   } catch {
     return null;
+  }
+}
+
+/** Defensive read of the app's participants state → the name of every remote participant. */
+function rosterFromRedux(self: string): string[] {
+  try {
+    const remote = (globalThis as any).APP?.store?.getState?.()?.["features/base/participants"]?.remote;
+    if (typeof remote?.values !== "function") return [];
+    const names = new Set<string>();
+    for (const participant of remote.values()) {
+      const name = String(participant?.name || "").trim();
+      if (name && name.toLowerCase() !== self) names.add(name);
+    }
+    return [...names];
+  } catch {
+    return [];
   }
 }
 
@@ -143,6 +162,9 @@ export function createJitsiSpeakers(opts: JitsiSpeakersOptions): JitsiSpeakers {
     },
     getState() {
       return { mode, current: current?.name ?? null, changes };
+    },
+    getRoster() {
+      return rosterFromRedux(self);
     },
   };
 }

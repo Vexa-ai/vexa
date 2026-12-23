@@ -171,7 +171,8 @@ def undeclared_routes(app: FastAPI, table=None, unscoped=None) -> List[Tuple[str
 #: A bot account's or sign-in session's id: 32 lowercase hex, else the 422 before any forward.
 _HEX32 = r"^[a-f0-9]{32}$"
 
-MeetingPlatform = Literal["google_meet", "zoom", "teams", "jitsi", "browser_session", "voice_note", "vexa_call", "upload"]
+MeetingPlatform = Literal["google_meet", "zoom", "teams", "jitsi", "browser_session", "voice_note", "vexa_call", "upload",
+                          "discord", "nextcloud_talk", "telemost"]
 
 # Default sentinel base URL. The DownstreamClient (real httpx or the fake ASGI transport) resolves
 # it; what matters is the PATH the gateway forwards to (verbatim from the route). v0.12 folded
@@ -1099,6 +1100,11 @@ def create_app(
     # raw_url it returns. ?type= is preserved by _forward.
     @app.get("/recordings/{recording_id}/master")
     async def get_recording_master(recording_id: int, request: Request):
+        return await _forward_meeting(request)
+
+    # A screen recording as HLS: the playlist and the parts it names, one file per request.
+    @app.get("/recordings/{recording_id}/hls/{name}")
+    async def get_recording_hls(recording_id: int, name: str, request: Request):
         return await _forward_meeting(request)
 
     # The master byte stream the recording player loads (the master metadata's raw_url points here).

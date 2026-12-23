@@ -27,7 +27,11 @@ class RequestMeetingBot(BaseModel):
             "- Zoom: ALWAYS pass meeting_url (the full join link, host included) — meeting-api needs the\n"
             "  host to build the join; a bare numeric id is rejected (422)\n"
             "- Jitsi: ALWAYS pass meeting_url (the full room URL) — a jitsi room is deployment-scoped,\n"
-            "  so a bare room name is rejected (422); the id is derived from the URL"
+            "  so a bare room name is rejected (422); the id is derived from the URL\n"
+            "- Nextcloud Talk: ALWAYS pass meeting_url (https://<host>/call/<token>, host declared in\n"
+            "  VEXA_NEXTCLOUD_HOSTS); the id is the room token\n"
+            "- Yandex Telemost: the number in telemost.yandex.ru/j/<id>; for a Yandex 360 link pass\n"
+            "  meeting_url too, it names the host"
         ),
     )
     language: Optional[str] = Field(
@@ -56,7 +60,7 @@ class RequestMeetingBot(BaseModel):
             "to the shared workspace that chat is working in; 'personal' keeps the meeting yours alone."
         ),
     )
-    platform: str = Field("google_meet", description="The meeting platform (e.g., 'google_meet', 'teams', 'zoom', 'jitsi'). Default is 'google_meet'.")
+    platform: str = Field("google_meet", description="The meeting platform (e.g., 'google_meet', 'teams', 'zoom', 'jitsi', 'nextcloud_talk', 'telemost'). Default is 'google_meet'.")
     passcode: Optional[str] = Field(
         None,
         description=(
@@ -246,7 +250,7 @@ class ReportIssue(BaseModel):
     )
     platform: Optional[str] = Field(
         None,
-        description="Platform of that meeting: 'google_meet', 'teams', 'zoom', 'jitsi', 'voice_note', 'vexa_call' or 'upload'.",
+        description="Platform of that meeting: 'google_meet', 'teams', 'zoom', 'jitsi', 'nextcloud_talk', 'telemost', 'voice_note', 'vexa_call' or 'upload'.",
     )
     severity: Optional[int] = Field(
         None,
@@ -306,7 +310,7 @@ class ReportIssue(BaseModel):
 # failed. The canonical names below are the ones every tool returns; the old spellings stay as
 # deprecated aliases so no existing client breaks.
 _PLATFORM_DESC = (
-    "Meeting platform: google_meet, teams, zoom, jitsi, voice_note (a note recorded in Minutes), vexa_call (a call held in Minutes), or upload (a recording uploaded as a meeting). Same value that request_meeting_bot, "
+    "Meeting platform: google_meet, teams, zoom, jitsi, nextcloud_talk, telemost, voice_note (a note recorded in Minutes), vexa_call (a call held in Minutes), or upload (a recording uploaded as a meeting). Same value that request_meeting_bot, "
     "list_meetings and parse_meeting_link return as `platform`. Defaults to google_meet."
 )
 _ID_DESC = (
@@ -337,4 +341,5 @@ _DB_ID_DESC = (
 #: like a meeting, never started from here — its audio comes from the person's browser. `vexa_call` is
 #: a call held in Minutes on the deployment's own LiveKit server: likewise readable, never started here.
 #: `upload` is a recording someone uploaded (POST /meetings/upload): readable, never started here.
-VALID_PLATFORMS = ("google_meet", "teams", "zoom", "jitsi", "voice_note", "vexa_call", "upload")
+VALID_PLATFORMS = ("google_meet", "teams", "zoom", "jitsi", "voice_note", "vexa_call", "upload",
+                   "discord", "nextcloud_talk", "telemost")

@@ -128,7 +128,7 @@ VEXA_INSTRUCTIONS = """\
 Start every session with whats_waiting: it is the queue of what your person's Vexa needs right now, \
 and for a new person it holds their first step. Follow what it says before anything else.
 
-Vexa puts a transcription bot into a live meeting (Google Meet, Microsoft Teams, Zoom, Jitsi) and \
+Vexa puts a transcription bot into a live meeting (Google Meet, Microsoft Teams, Zoom, Jitsi, Nextcloud Talk, Yandex Telemost) and \
 gives you the transcript while the meeting is still running.
 
 The canonical flow:
