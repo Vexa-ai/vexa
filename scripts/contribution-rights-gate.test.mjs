@@ -393,7 +393,7 @@ test("merge-group run resolves its PR from the queue ref and publishes on the gr
   }
 });
 
-// --- Declared once per contributor, not per PR (founder ruling 2026-10-02) ---
+// --- Declared once per contributor, not per PR (since 2026-10-02) ---
 
 const registry = {
   ...config,

@@ -265,17 +265,17 @@ test("S5: waived-by counts only inside its own marker — not elsewhere in the c
 test("S5: waived-by must name an account with write or admin; a value that is not a login is never looked up", () => {
   const asked = [];
   const spy = (login) => { asked.push(login); return MAINTAINERS.has(login); };
-  const named = passRow("security", [comment("maint", marker("security", HEAD, "waived", "waived-by=@founder"))], { head: HEAD, isMaintainer: spy });
+  const named = passRow("security", [comment("maint", marker("security", HEAD, "waived", "waived-by=@outsider"))], { head: HEAD, isMaintainer: spy });
   assert.equal(named.ok, false);
   assert.equal(named.state, "invalid");
-  assert.match(named.why, /@founder/);
+  assert.match(named.why, /@outsider/);
   assert.match(named.why, /write or admin/);
   for (const who of ["$(id)", "a;b", "-lead", "trail-", "x".repeat(40), "@"]) {
     const row = passRow("security", [comment("maint", marker("security", HEAD, "waived", `waived-by=${who}`))], { head: HEAD, isMaintainer: spy });
     assert.equal(row.ok, false, who);
     assert.equal(row.state, "invalid", who);
   }
-  assert.deepEqual([...new Set(asked)].sort(), ["founder", "maint"], "only the commenter and a well-formed waived-by login reach the permission check");
+  assert.deepEqual([...new Set(asked)].sort(), ["maint", "outsider"], "only the commenter and a well-formed waived-by login reach the permission check");
 });
 
 test("RED, waived without waived-by: the waiver does not pass the row", () => {
