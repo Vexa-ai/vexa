@@ -68,7 +68,7 @@ The `/raw` endpoint honours HTTP `Range` — a partial request returns `206 Part
 lets a browser `<audio>`/`<video>` element stream and seek the recording instead of aborting the fetch:
 
 ```bash
-curl -I -H "X-API-Key: $API_KEY" -H "Range: bytes=0-1023" \
+curl -sS -D - -o /dev/null -H "X-API-Key: $API_KEY" -H "Range: bytes=0-1023" \
   "$API_BASE/recordings/42/media/<media_file_id>/raw?type=audio"
 # HTTP/1.1 206 Partial Content
 # Accept-Ranges: bytes

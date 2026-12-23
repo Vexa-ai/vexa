@@ -1,0 +1,1 @@
+- **Teams: a short pause no longer splits one speaker's turn (#1385).** The bot holds an active speaker for 800 ms after their last sound instead of 400 ms, which was shorter than an ordinary pause in speech. Set `VEXA_CSRC_INACTIVE_MS` to change it, or to `400` for the previous behaviour. See [Configuration](/configuration).

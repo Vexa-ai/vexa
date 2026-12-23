@@ -202,7 +202,9 @@ not. The bot image runs as a non-root user, and the runtime starts bot container
 profile that lets Chromium create the user namespace its sandbox needs (compose: the runtime's
 Docker backend; Helm: `runtime.botSandbox`; Lite: its own profile). If the sandbox still cannot
 start, the browser launches without it and the bot log says why
-(`Chromium runs without its sandbox: …`). The browser process also gets a short list of
+(`Chromium runs without its sandbox: …`). The bot sets no Chromium policy, so Chromium can show its own
+warning bar about command-line flags in the bot's window. The meeting does not see that window, and a recording holds
+only the audio. The browser process also gets a short list of
 environment variables (display, audio, locale, paths, proxies) and never the bot's own
 configuration, which holds its tokens and the storage key.
 

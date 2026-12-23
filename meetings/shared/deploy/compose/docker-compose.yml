@@ -474,6 +474,7 @@ services:
       # the bot defaults; runtime forwards configured values to spawned bot containers.
       - BOT_ALONE_SILENCE_WINDOW_MS=${BOT_ALONE_SILENCE_WINDOW_MS:-}
       - BOT_MAX_ACTIVE_MS=${BOT_MAX_ACTIVE_MS:-}
+      - RUNTIME_STOPPED_RETENTION_SEC=${RUNTIME_STOPPED_RETENTION_SEC:-0}
       - BOT_SPEAKER_MIN_AUDIO_SEC=${BOT_SPEAKER_MIN_AUDIO_SEC:-}
       - BOT_SPEAKER_SUBMIT_INTERVAL_SEC=${BOT_SPEAKER_SUBMIT_INTERVAL_SEC:-}
       - BOT_SPEAKER_CONFIRM_THRESHOLD=${BOT_SPEAKER_CONFIRM_THRESHOLD:-}
@@ -494,6 +495,21 @@ services:
       - VEXA_GOOGLE_REKNOCK_BACKOFF_MS=${VEXA_GOOGLE_REKNOCK_BACKOFF_MS:-}
       - VEXA_GOOGLE_REKNOCK_WIPE=${VEXA_GOOGLE_REKNOCK_WIPE:-}
       - VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE=${VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE:-}
+      # Teams CSRC transport-sensor inactivity window (ms). Empty keeps the bot's measured 800 ms;
+      # runtime forwards a set value to spawned bots (see shared/docs/configuration).
+      - VEXA_CSRC_INACTIVE_MS=${VEXA_CSRC_INACTIVE_MS:-}
+      - BOT_HIDE_AUTOMATION=${BOT_HIDE_AUTOMATION:-}
+      - RECORD_VIDEO=${RECORD_VIDEO:-}
+      - RECORD_VIDEO_CODEC=${RECORD_VIDEO_CODEC:-}
+      - VIDEO_HWACCEL=${VIDEO_HWACCEL:-}
+      - RETAIN_PARTICIPANTS=${RETAIN_PARTICIPANTS:-}
+      # The Discord bot (see .env.example); no other workload is given the token.
+      - DISCORD_BOT_IMAGE=${DISCORD_BOT_IMAGE:-}
+      - DISCORD_TOKEN=${DISCORD_TOKEN:-}
+      # Nextcloud Talk login, forwarded to nextcloud_talk bots only (see .env.example).
+      - NEXTCLOUD_BOT_USER=${NEXTCLOUD_BOT_USER:-}
+      - NEXTCLOUD_BOT_PASSWORD=${NEXTCLOUD_BOT_PASSWORD:-}
+      - VEXA_NEXTCLOUD_HOSTS=${VEXA_NEXTCLOUD_HOSTS:-}
       - TTS_SERVICE_URL=${TTS_SERVICE_URL:-}
       - TTS_API_TOKEN=${TTS_API_TOKEN:-}
       - TTS_VOICE=${TTS_VOICE:-}
@@ -938,6 +954,10 @@ services:
       - VEXA_AUTO_JOIN_BLOCK=${VEXA_AUTO_JOIN_BLOCK:-}
       # Internal meeting hosts/networks a bot may join (an on-prem Jitsi; see .env.example).
       - VEXA_MEETING_HOST_ALLOW=${VEXA_MEETING_HOST_ALLOW:-}
+      # Who may send a bot to a Discord voice channel (see .env.example). Empty: Discord is off.
+      - DISCORD_USERS=${DISCORD_USERS:-}
+      # Who may send a bot to a Nextcloud Talk call (see .env.example). Empty: Nextcloud Talk is off.
+      - NEXTCLOUD_TALK_USERS=${NEXTCLOUD_TALK_USERS:-}
       # ADMIN_TOKEN is the SAME admin secret admin-api holds (admin-api gets ADMIN_API_TOKEN=${ADMIN_TOKEN}).
       # meeting-api derives the MeetingToken key from it (HMAC-SHA256 under "vexa/meeting-token/v1") and
       # signs (mint) AND verifies (callbacks, uploads, stream entries) with that key, never with the
@@ -1019,6 +1039,7 @@ services:
       - VEXA_FLOWS_API_KEY=${VEXA_FLOWS_API_KEY:-}
       # Self-hosted Jitsi hostnames (comma-separated) recognized in pasted + calendar links.
       - VEXA_JITSI_HOSTS=${VEXA_JITSI_HOSTS:-}
+      - VEXA_NEXTCLOUD_HOSTS=${VEXA_NEXTCLOUD_HOSTS:-}
       - S3_ENDPOINT=${S3_ENDPOINT:-}
       - S3_ACCESS_KEY=${S3_ACCESS_KEY:-}
       - S3_SECRET_KEY=${S3_SECRET_KEY:-}
@@ -1037,6 +1058,13 @@ services:
       # Hot bots (meetings/shared/contracts/bot-hot.v1): off unless a source is named.
       - VEXA_BOT_HOT_SOURCE=${VEXA_BOT_HOT_SOURCE:-}
       - VEXA_BOT_HOT_KEYS=${VEXA_BOT_HOT_KEYS:-}
+      # Read only by the S3 source (VEXA_BOT_HOT_SOURCE=meeting_api.bot_hot.s3_source:S3Source).
+      - BOT_HOT_BUCKET=${BOT_HOT_BUCKET:-}
+      - BOT_HOT_S3_ACCESS_KEY=${BOT_HOT_S3_ACCESS_KEY:-}
+      - BOT_HOT_S3_SECRET_KEY=${BOT_HOT_S3_SECRET_KEY:-}
+      - BOT_HOT_S3_ENDPOINT=${BOT_HOT_S3_ENDPOINT:-}
+      - BOT_HOT_S3_BOT_ENDPOINT=${BOT_HOT_S3_BOT_ENDPOINT:-}
+      - BOT_HOT_S3_REGION=${BOT_HOT_S3_REGION:-us-east-1}
       - LOG_LEVEL=${LOG_LEVEL:-info}
       # Bot accounts (ADR-0049): saved signed-in browser profiles, kept in the credential broker.
       # meeting-api signs as the broker's `bots` role (credential-broker.v1); the key is generated
@@ -1141,6 +1169,7 @@ services:
       # What GET /version answers: the release this stack was pulled as, and optionally its revision.
       - VEXA_VERSION=${VEXA_VERSION:-${IMAGE_TAG:-}}
       - VEXA_REVISION=${VEXA_REVISION:-}
+      - VEXA_NEXTCLOUD_HOSTS=${VEXA_NEXTCLOUD_HOSTS:-}
       - LOG_LEVEL=${LOG_LEVEL:-info}
       # fastapi-guard edge layer (edge_guard.py): per-IP throttle + auto-ban at the edge.
       # ON by default with generous limits (protection that ships dark protects
@@ -1828,6 +1857,7 @@ services:
       - LOG_LEVEL=${LOG_LEVEL:-info}
       # Same declared-jitsi-hosts setting meeting-api reads — the two parsers must agree.
       - VEXA_JITSI_HOSTS=${VEXA_JITSI_HOSTS:-}
+      - VEXA_NEXTCLOUD_HOSTS=${VEXA_NEXTCLOUD_HOSTS:-}
       # report_issue ticket sink. Unset (the default) → the tool answers 503 "not configured"
       # and nothing else changes; set the URL to let calling agents file tickets to your webhook.
       #

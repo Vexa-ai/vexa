@@ -476,6 +476,15 @@
     },
     {
       "method": "GET",
+      "path": "/recordings/{recording_id}/hls/{name}",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
+      "method": "GET",
       "path": "/recordings/{recording_id}/master",
       "scopes": [
         "bot",

@@ -17,6 +17,7 @@ system meetings  # capture → transcribe → record; owns the raw transcript
   module recording
   module remote-browser
   module teams-capture
+  module telemost-capture
   module whisper
   module zoom-capture
   contract acts.v1
@@ -199,6 +200,10 @@ edges:
   bot -call-> transcription  # audio -> first-party STT via TRANSCRIPTION_SERVICE_URL (transcription.v1)
   meeting-api -call-> transcription  # deferred transcription of a master recording (POST /meetings/{id}/transcribe, #525) via TRANSCRIPTION_SERVICE_URL
   bot -read-> bot-commands  # SUBSCRIBE acts.v1 commands
+  discord-bot -write-> segments-stream
+  discord-bot -write-> tc-mutable
+  discord-bot -call-> transcription  # audio -> first-party STT via transcriptionServiceUrl (invocation.v1)
+  discord-bot -read-> bot-commands  # SUBSCRIBE acts.v1 commands
   meeting-api -write-> bm-status  # PUBLISH status
   meeting-api -write-> u-meetings  # PUBLISH per-user status
   meeting-api -write-> bot-commands  # PUBLISH leave/reconfigure/chat_send
@@ -315,7 +320,7 @@ edges:
   brain-api -req-> brain-broker  # brain-api asks the broker to use a held credential for a declared outside call, each call signed with a role assertion (broker.v1, credential-broker.v1)
   brain-pkg -req-> brain-api  # an install is one batch of writes through the API, as the installing identity
   dashboard -req-> admin-api  # the dashboard's server, with the admin key: finds or makes the account of a person signing in, mints their API key, and the admin pages
-  bot, agent-worker deployed-in runtime
+  bot, discord-bot, agent-worker deployed-in runtime
   gateway, meeting-api, agent-api, model-proxy, admin-api, runtime, redis, postgres, object-store, transcription deployed-in deploy
   flows-api, flows-worker deployed-in deploy
 

@@ -224,6 +224,7 @@ def apply_chunk_to_recording(
     # bytes resolved lazily on the first ``GET /recordings/{id}/master`` (finalize-on-read).
     _types_present = {mf["type"] for mf in media_files}
     rec_payload["playback_url"] = {
+        **(rec_payload.get("playback_url") or {}),  # the HLS address a screen recording added
         "audio": f"/recordings/{recording_id}/master?type=audio" if "audio" in _types_present else None,
         "video": f"/recordings/{recording_id}/master?type=video" if "video" in _types_present else None,
     }

@@ -5,7 +5,7 @@
  * Usage: node shared/checks/gates.mjs [readme|isolation|isolation-py|exports|graph|graph-py|schema|
  *                                contract-version|config-contract|python|stack|node|health|access|
  *                                tracing|replay|telemetry|eval|licenses|compose|execution-env|
- *                                lite-makefile|product-version|domain-doors|fact-parity|vendor-payload|host-demands|brain-meetings|calm|
+ *                                lite-makefile|product-version|domain-doors|fact-parity|vendor-payload|host-demands|brain-meetings|capabilities|calm|
  *                                bank-profile|brain-packages|brain-install|fast|all]
  */
 import { readdirSync, existsSync, lstatSync, readFileSync, writeFileSync, statSync } from "node:fs";
@@ -25,6 +25,7 @@ import { checkParity, MANIFEST_PATH as PARITY_MANIFEST } from "./tree/parity.mjs
 import { checkVendorPayload, NATIVE_DIR } from "./tree/vendor-payload.mjs";
 import { checkHostDemands, LEDGER_PATH as HOST_DEMANDS_LEDGER, TABLE_DOC as HOST_DEMANDS_TABLE } from "./tree/host-demands.mjs";
 import { checkBrainMeetings } from "./across-systems/brain-meetings.mjs";
+import { checkCapabilities, REGISTER_PATH as CAPABILITIES } from "./tree/capabilities.mjs";
 import { checkPythonLicenses, INDEX_FILE as PY_LICENSE_INDEX } from "./release/python-licenses.mjs";
 import { collectPinnedImages, trackedFiles, isDockerfile } from "./release/pinned-images.mjs";
 import { npmLockInventory } from "./release/npm-locks.mjs";
@@ -311,24 +312,15 @@ function gateArchReport() {
   return true;
 }
 
-// gate:parity (P4/P9) — the "on-par-with-main" claim is COMPLETE: every capability + api.v1 endpoint row
-// in shared/docs/PARITY-MAIN.md maps to a green proof (✅) — no row left unmapped (empty/TODO/gap/—) or red. Only
-// the on-par sections (§1 capability matrix, §2 endpoints) are enforced; §3 enhancements may list ⏳ planned
-// gates (A:V2/A:V3/Lane B). So "0.12 ≡ main" is a checked claim, not prose. Green-on-empty before the matrix lands.
-function gateParity() {
-  const f = join(ROOT, "shared", "docs", "PARITY-MAIN.md");
-  if (!existsSync(f)) { console.log("  ✓ gate:parity — no parity matrix yet (green-on-empty)"); return true; }
-  const text = readFileSync(f, "utf8");
-  const enforced = text.split(/^## /m).filter((s) => /^[12] ·/.test(s.trim())).join("\n");
-  const rows = enforced.split("\n").filter((l) =>
-    l.trim().startsWith("|") && !/^\s*\|\s*-+/.test(l) && !/\|\s*Proof\s*\|/.test(l));
-  const bad = [];
-  for (const r of rows) {
-    if (!r.includes("✅") || /\bTODO\b|\bgap\b|\bnone\b|⏳/i.test(r)) bad.push(r.trim().slice(0, 90));
-  }
-  if (!rows.length) return fail(["gate:parity — PARITY-MAIN.md has no capability/endpoint rows to check"]);
-  if (bad.length) return fail(["gate:parity — unmapped/incomplete on-par row(s):", ...bad.map((b) => "    " + b)]);
-  console.log(`  ✓ gate:parity — ${rows.length} capability/endpoint row(s) each map to a green proof (api.v1 ≡ main 1.5.0)`);
+// gate:capabilities (P9) — what Vexa can do is a checked list: every row of shared/docs/capabilities.json names
+// code that exists and a setting the code reads, and the docs page and README table are what the list writes.
+// Never green on an empty list. Rows with no test or no guide pass and are counted here.
+function gateCapabilities() {
+  let res;
+  try { res = checkCapabilities(ROOT); }
+  catch (e) { return fail([`capabilities: the checker itself failed — ${errText(e).slice(0, 800)}`]); }
+  if (res.errs.length) return fail([`capabilities — ${CAPABILITIES} does not hold:`, ...res.errs.map((e) => "   " + e)]);
+  console.log(`  ✓ gate:capabilities — ${res.rows} abilities, each with its code and setting found; page and README table fresh. ${res.noTest.length} have no test, ${res.noDocs.length} no guide (listed by node shared/checks/tree/capabilities.mjs)`);
   return true;
 }
 
@@ -1976,7 +1968,7 @@ function gateBankProfile() {
   console.log("  ✓ gate:bank-profile — bank profile green: install, posture, sign-in, workspace, chat and meeting on both database paths");
   return true;
 }
-const GATES = { readme: gateReadme, "lite-makefile": gateLiteMakefile, "docs-version": gateDocsVersion, "product-version": gateProductVersion, "docs-links": gateDocsLinks, dataflow: gateDataflow, calm: gateCalm, isolation: gateIsolation, "isolation-py": gateIsolationPy, exports: gateExports, graph: gateGraph, "graph-py": gateGraphPy, schema: gateSchema, "contract-version": gateContractVersion, "config-contract": gateConfigContract, "db-schema": gateDbSchema, "db-budget": gateDbBudget, python: gatePython, stack: gateStack, node: gateNode, health: gateHealth, access: gateAccess, tracing: gateTracing, replay: gateReplay, telemetry: gateTelemetry, eval: gateEval, licenses: gateLicenses, "image-licenses": gateImageLicenses, "runtime-parity": gateRuntimeParity, compose: gateCompose, "execution-env": gateExecutionEnv, "test-isolation": gateTestIsolation, "arch-report": gateArchReport, parity: gateParity, "compose-stress": gateComposeStress, "compose-chaos": gateComposeChaos, "bank-profile": gateBankProfile, "eval-baseline": gateEvalBaseline, "contract-conformance": gateContractConformance, "domain-doors": gateDomainDoors, "fact-parity": gateFactParity, "vendor-payload": gateVendorPayload, "host-demands": gateHostDemands, "brain-meetings": gateBrainMeetings, "brain-packages": gateBrainPackages, "brain-install": gateBrainInstall };
+const GATES = { readme: gateReadme, "lite-makefile": gateLiteMakefile, "docs-version": gateDocsVersion, "product-version": gateProductVersion, "docs-links": gateDocsLinks, dataflow: gateDataflow, calm: gateCalm, isolation: gateIsolation, "isolation-py": gateIsolationPy, exports: gateExports, graph: gateGraph, "graph-py": gateGraphPy, schema: gateSchema, "contract-version": gateContractVersion, "config-contract": gateConfigContract, "db-schema": gateDbSchema, "db-budget": gateDbBudget, python: gatePython, stack: gateStack, node: gateNode, health: gateHealth, access: gateAccess, tracing: gateTracing, replay: gateReplay, telemetry: gateTelemetry, eval: gateEval, licenses: gateLicenses, "image-licenses": gateImageLicenses, "runtime-parity": gateRuntimeParity, compose: gateCompose, "execution-env": gateExecutionEnv, "test-isolation": gateTestIsolation, "arch-report": gateArchReport, capabilities: gateCapabilities, "compose-stress": gateComposeStress, "compose-chaos": gateComposeChaos, "bank-profile": gateBankProfile, "eval-baseline": gateEvalBaseline, "contract-conformance": gateContractConformance, "domain-doors": gateDomainDoors, "fact-parity": gateFactParity, "vendor-payload": gateVendorPayload, "host-demands": gateHostDemands, "brain-meetings": gateBrainMeetings, "brain-packages": gateBrainPackages, "brain-install": gateBrainInstall };
 // gate:docs-links — every docs page compiles and every internal link resolves. `mint broken-links`
 // EXITS 0 when it cannot parse a page ("Unable to parse <page> - … Expected a closing tag for <ext>")
 // and then checks nothing, so its exit code alone proved nothing: a page with a bare `<placeholder>`
@@ -2128,7 +2120,7 @@ if (which === "seal-arch") {
 // process), so one can be re-run alone. A gate that takes a second or more is not for this list: make it
 // faster or leave it to the full suite. gate:contract-conformance runs pytest; gate:python has it.
 const FAST = ["schema 0/4", "schema 1/4", "schema 2/4", "schema 3/4", "fact-parity", "licenses", "graph", "isolation",
-  "config-contract", "dataflow", "domain-doors", "product-version", "brain-meetings", "isolation-py,graph-py,test-isolation", "readme,exports,contract-version,execution-env",
+  "config-contract", "dataflow", "domain-doors", "product-version", "capabilities", "brain-meetings", "isolation-py,graph-py,test-isolation", "readme,exports,contract-version,execution-env",
   "vendor-payload,docs-version,db-schema,lite-makefile"];
 const FAST_GATES = [...new Set(FAST.flatMap((j) => j.split(" ")[0].split(",")))];
 if (which === "fast") {
