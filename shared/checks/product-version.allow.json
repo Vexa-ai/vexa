@@ -3,7 +3,7 @@
   "allow": {
     "meetings/clients/transcript-rendering/package.json": "A library published to npm under its own version.",
     "meetings/clients/extension/": "The browser extension: a store listing with its own version, which moves only when the extension is published.",
-    "clients/claude-plugin/.claude-plugin/plugin.json": "The Claude plugin: installed and updated by its own version.",
+    "meetings/clients/claude-plugin/.claude-plugin/plugin.json": "The Claude plugin: installed and updated by its own version.",
     "meetings/bot/modules/": "Workspace libraries consumed by path, never published: the number is a placeholder nothing reads.",
     "meetings/bot/package.json": "A private workspace package, never published: the number is a placeholder nothing reads.",
     "meetings/desktop/package.json": "A private workspace package, never published: the number is a placeholder nothing reads.",
