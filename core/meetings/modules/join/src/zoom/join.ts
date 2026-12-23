@@ -46,8 +46,17 @@ import { gotoMeetingPage } from '../shared/navigation';
  * bot navigates the original URL — letting a human VNC in to click through
  * whatever extra page the portal renders. Once past the portal, the bot's
  * selector waits pick up from the standard Zoom pre-join page (name input, etc.).
+ *
+ * The government cloud (zoomgov.com) is Zoom itself on its own host: same paths, its own web client.
+ *
+ * One portal is skipped when it can be: the Linux Foundation's LFX renders its own form with no Zoom
+ * name field, and its /meeting/<digits> IS the Zoom meeting id. The `password` in that link is the
+ * portal's own token, not the Zoom passcode, so the link goes to the web client only when the
+ * request carried the passcode, which the bot then types into Zoom's field.
  */
-export function buildZoomWebClientUrl(meetingUrl: string): string {
+const LFX_HOST = 'zoom-lfx.platform.linuxfoundation.org';
+
+export function buildZoomWebClientUrl(meetingUrl: string, opts: { passcode?: string } = {}): string {
   try {
     const url = new URL(meetingUrl);
 
@@ -65,10 +74,12 @@ export function buildZoomWebClientUrl(meetingUrl: string): string {
     // a substring check).
     const isCanonicalZoomHost =
       url.hostname === 'zoom.us' || url.hostname.endsWith('.zoom.us');
+    const isZoomGovHost =
+      url.hostname === 'zoomgov.com' || url.hostname.endsWith('.zoomgov.com');
 
     // For canonical zoom.us URLs we rewrite to the web-client URL — gives
     // a faster, more reliable join (no portal, no redirects).
-    if (isCanonicalZoomHost) {
+    if (isCanonicalZoomHost || isZoomGovHost) {
       // /j/<id> is the invite link, /w/<id> the webinar link, /s/<id> the host's start link. All
       // three name the same kind of meeting id (9-11 digits), and it is read only from the start of
       // the path. The bot always joins as a participant: the result is the web client's join page,
@@ -80,9 +91,14 @@ export function buildZoomWebClientUrl(meetingUrl: string): string {
         throw new Error(`Cannot extract meeting ID from Zoom URL: ${redactMeetingUrl(meetingUrl)}`);
       }
       const pwd = url.searchParams.get('pwd') || '';
-      const wcUrl = new URL(`https://app.zoom.us/wc/${meetingId}/join`);
+      const wcUrl = new URL(`https://${isZoomGovHost ? 'www.zoomgov.com' : 'app.zoom.us'}/wc/${meetingId}/join`);
       if (pwd) wcUrl.searchParams.set('pwd', pwd);
       return wcUrl.toString();
+    }
+
+    if (url.hostname === LFX_HOST && opts.passcode?.trim()) {
+      const lfxId = url.pathname.match(/^\/meeting\/(\d{9,11})\/?$/)?.[1];
+      if (lfxId) return `https://app.zoom.us/wc/${lfxId}/join`;
     }
 
     // White-label / enterprise portal — return as-is so the bot navigates
@@ -122,7 +138,7 @@ export async function joinZoomMeeting(
   const authenticated = !!botConfig.authenticated;
 
   const rawUrl = meetingUrl;
-  const webClientUrl = buildZoomWebClientUrl(rawUrl);
+  const webClientUrl = buildZoomWebClientUrl(rawUrl, { passcode: botConfig.passcode });
   log(`[Zoom Web] Navigating to web client: ${redactMeetingUrl(webClientUrl)}`);
 
   // White-label / enterprise URLs (LFX, AWS Chime, Bloomberg-style portals) often render an extra
