@@ -1,6 +1,6 @@
-# signed_hot — values that change without a deploy
+# hot/signed: values that change without a deploy
 
-Reads one signed JSON document from a source and keeps the last good one. `bot_hot` reads its rollout with it. It
+Reads one signed JSON document from a source and keeps the last good one. [`hot`](../README.md) reads its rollout with it. It
 has no settings of its own and knows no storage: a consumer passes the object key, the schema name, the trusted public
 keys, a `reader` (a function from key to bytes, or None when there is no such object) and a validator, and owns its own
 switch and built-in values.
@@ -18,7 +18,21 @@ Each kind of failure and of refusal is logged once per run of failures, and each
 its revision and SHA-256; with no credential and no part of the document beyond its revision, its key id and what the
 validator says: a validator must not quote a secret.
 
-What a consumer must bring:
+## Files
+
+| File | Why it exists |
+|---|---|
+| `signed_file.py` | `SignedHotFile`: one document, kept fresh; when to read and what serves meanwhile |
+| `envelope.py` | the format: size, key, signature, schema, revision |
+| `trusted_keys.py` | the public keys a consumer trusts, from one of its settings |
+| `revision_floor.py` | a document older than one already used is refused |
+| `source_read.py` | one blocking read, on a thread of its own |
+| `deadline.py` | `LeftBehind`: a read that nobody waits for past its deadline |
+| `refusal_log.py` | what is logged, and how often |
+| `errors.py` | `Refused` and every kind of refusal |
+
+## What a consumer must bring
+
 
 - **A switch of its own, outside the document,** that puts the built-in values back: "off" never needs the source. The last
   good document has no maximum age. It stays in use however long the source is away or holds something refused, so going back to
@@ -42,7 +56,7 @@ What a consumer must bring:
 ## The format: signed-hot.v1
 
 This is the one description of it. An implementation in another language cites this section and runs
-[`tests/signed_hot.vectors.json`](../../../tests/signed_hot.vectors.json) in its own tests. A change to the rules below is a
+[`signed_hot.vectors.json`](../../../../doubles/signed_hot.vectors.json) in its own tests. A change to the rules below is a
 new version.
 
 1. The object is one JSON value, at most 2,000,000 bytes, UTF-8 without a byte order mark: the envelope

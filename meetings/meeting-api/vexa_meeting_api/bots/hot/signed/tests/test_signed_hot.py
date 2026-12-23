@@ -20,6 +20,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from vexa_meeting_api.bots.hot import signed as sh
+from vexa_meeting_api.bots.hot.signed import refusal_log, signed_file
+from vexa_meeting_api.bots.hot.signed.source_read import MAX_HUNG
 from doubles.places import SERVICE
 
 VECTORS = json.loads((SERVICE / "doubles" / "signed_hot.vectors.json").read_text())
@@ -202,11 +204,11 @@ def test_a_revision_stored_without_its_hash_is_accepted_and_said_once(capsys):
 
 def test_a_stored_revision_that_comes_while_a_document_is_read_is_not_lowered_by_it(capsys):
     def late(d):
-        h._floor = (9, None)                        # what a read left behind does when it ends at this moment
+        h._floor.newest = (9, None)                        # what a read left behind does when it ends at this moment
 
     now, b = [0.0], Bucket(sign(doc(8)))
     h = hot(b, now, validate=late)
-    assert run(h.current()) is None and h._floor == (9, None) and h.in_use is None
+    assert run(h.current()) is None and h._floor.newest == (9, None) and h.in_use is None
     assert [x["fields"]["error"] for x in said(capsys)] == ["Refused: an older revision: 8, 9 was already used"]
 
 
@@ -396,7 +398,7 @@ def test_the_retry_is_counted_from_the_end_of_a_slow_failure():
 
 
 def test_a_caller_that_goes_away_neither_ends_the_read_nor_hides_its_failure(monkeypatch, capsys):
-    monkeypatch.setattr(sh, "DEADLINE_S", 0.2)
+    monkeypatch.setattr(signed_file, "DEADLINE_S", 0.2)
 
     async def never():
         await asyncio.Event().wait()
@@ -423,7 +425,7 @@ def test_callers_at_the_same_moment_share_one_read():
 
 
 def test_a_store_that_never_answers_holds_no_caller_past_the_deadline(monkeypatch):
-    monkeypatch.setattr(sh, "DEADLINE_S", 0.2)
+    monkeypatch.setattr(signed_file, "DEADLINE_S", 0.2)
     now, hang, reads = [0.0], threading.Event(), []
     good = {"on": True}
 
@@ -443,22 +445,22 @@ def test_a_store_that_never_answers_holds_no_caller_past_the_deadline(monkeypatc
     async def go():
         assert (await callers(1))[1] == {1}
         good["on"] = False
-        for i in range(sh.MAX_HUNG + 3):
+        for i in range(MAX_HUNG + 3):
             now[0] += 31
             took, revs = await callers(20)
             assert took < 1 and revs == {1}                             # all wait for one read, and keep the last good document
             assert (await callers(20))[0] < 0.1                         # and none is tried again before RETRY_S
-        assert len(reads) == 1 + sh.MAX_HUNG
+        assert len(reads) == 1 + MAX_HUNG
         hang.set(); good["on"] = True
-        while any(t.is_alive() for t in f._reads):
+        while any(t.is_alive() for t in f._source.threads):
             await asyncio.sleep(0.01)
         now[0] += 31
-        assert (await callers(1))[1] == {1} and len(reads) == 2 + sh.MAX_HUNG
+        assert (await callers(1))[1] == {1} and len(reads) == 2 + MAX_HUNG
     asyncio.run(go())
 
 
 def test_a_stored_revision_that_never_comes_holds_no_caller_either(monkeypatch):
-    monkeypatch.setattr(sh, "DEADLINE_S", 0.1)
+    monkeypatch.setattr(signed_file, "DEADLINE_S", 0.1)
 
     async def never():
         await asyncio.sleep(60)
@@ -468,7 +470,7 @@ def test_a_stored_revision_that_never_comes_holds_no_caller_either(monkeypatch):
 
 
 def test_a_stored_revision_slow_to_give_up_holds_no_caller_and_is_bounded(monkeypatch):
-    monkeypatch.setattr(sh, "DEADLINE_S", 0.1)
+    monkeypatch.setattr(signed_file, "DEADLINE_S", 0.1)
     now, asked = [0.0], []
 
     async def go():
@@ -482,21 +484,21 @@ def test_a_stored_revision_slow_to_give_up_holds_no_caller_and_is_bounded(monkey
                 await end.wait()
 
         h = hot(Bucket(sign(doc())), now, last_used=slow_to_clean_up)
-        for _ in range(sh.MAX_HUNG + 2):
+        for _ in range(MAX_HUNG + 2):
             t = time.monotonic()
             assert await h.current() is None
             assert time.monotonic() - t < 1
             now[0] += sh.RETRY_S + 1
-        assert len(asked) == sh.MAX_HUNG
+        assert len(asked) == MAX_HUNG
         end.set()
         await asyncio.sleep(0.05)
-        assert not h._left
+        assert not h._deadline.left
 
     run(go())
 
 
 def test_a_stored_revision_that_comes_late_never_lowers_the_floor(monkeypatch):
-    monkeypatch.setattr(sh, "DEADLINE_S", 0.1)
+    monkeypatch.setattr(signed_file, "DEADLINE_S", 0.1)
     now, b, asked = [0.0], Bucket(sign(doc(8))), []
 
     async def go():
@@ -517,7 +519,7 @@ def test_a_stored_revision_that_comes_late_never_lowers_the_floor(monkeypatch):
         now[0] += sh.RETRY_S + 1
         assert (await h.current())["rev"] == 8
         late.set()
-        while h._left:
+        while h._deadline.left:
             await asyncio.sleep(0.01)
         b.content = sign(doc(6))
         now[0] += sh.TTL_S + 1
@@ -527,7 +529,7 @@ def test_a_stored_revision_that_comes_late_never_lowers_the_floor(monkeypatch):
 
 
 def test_what_ends_after_it_was_given_up_is_not_reported_by_asyncio(monkeypatch):
-    monkeypatch.setattr(sh, "DEADLINE_S", 0.05)
+    monkeypatch.setattr(signed_file, "DEADLINE_S", 0.05)
     reported, release = [], threading.Event()
 
     async def go():
@@ -542,13 +544,13 @@ def test_what_ends_after_it_was_given_up_is_not_reported_by_asyncio(monkeypatch)
 
         h = hot(Bucket(sign(doc())), last_used=fails_late)
         assert await h.current() is None
-        while h._left:
+        while h._deadline.left:
             await asyncio.sleep(0.01)
         # and a bucket that answers after its deadline
         g = hot(lambda key: release.wait(5))
         assert await g.current() is None
         release.set()
-        while any(t.is_alive() for t in g._reads):
+        while any(t.is_alive() for t in g._source.threads):
             await asyncio.sleep(0.01)
         await asyncio.sleep(0.05)
         gc.collect()
@@ -575,7 +577,7 @@ def test_nothing_reaches_the_caller_neither_a_cancelled_floor_nor_a_broken_log(m
     def broken(*a, **kw):
         raise BrokenPipeError
 
-    monkeypatch.setattr(sh, "log_event", broken)
+    monkeypatch.setattr(refusal_log, "log_event", broken)
     assert run(hot(Bucket(OSError("down"))).current()) is None
 
 
@@ -603,11 +605,11 @@ def test_the_log_does_not_carry_the_caller_that_happened_to_ask(capsys):
 
 
 def test_a_hung_read_does_not_hold_up_the_process(monkeypatch):
-    monkeypatch.setattr(sh, "DEADLINE_S", 0.05)
+    monkeypatch.setattr(signed_file, "DEADLINE_S", 0.05)
     release = threading.Event()
     h = hot(lambda key: release.wait(5))
     assert run(h.current()) is None
-    assert [t.daemon for t in h._reads] == [True]
+    assert [t.daemon for t in h._source.threads] == [True]
     release.set()
 
 

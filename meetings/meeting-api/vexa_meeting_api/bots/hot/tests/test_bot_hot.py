@@ -514,9 +514,9 @@ def test_a_look_that_hangs_as_it_is_cancelled_holds_no_launch_past_its_time(monk
         began = time.monotonic()
         choice = (await h.launch(Silent(), **who))[0]
         assert choice.reason == "stops_unknown" and time.monotonic() - began < 0.5
-        assert len(h._left) == 1
+        assert len(h._looks.left) == 1
         await asyncio.sleep(1.1)
-        assert not h._left                                                             # it ended by itself
+        assert not h._looks.left                                                             # it ended by itself
     asyncio.run(go())
 
 

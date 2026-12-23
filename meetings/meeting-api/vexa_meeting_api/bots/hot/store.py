@@ -16,7 +16,7 @@ from vexa_meeting_api.bots.hot import IMAGE, IMAGE_RUN, SCHEMA, Choice, choose, 
 from vexa_meeting_api.bots.hot import autostop
 from vexa_meeting_api.bots.hot import port
 from vexa_meeting_api.machinery.infra.logs import log_event
-from vexa_meeting_api.bots.hot.signed import SignedHotFile, trusted_keys
+from vexa_meeting_api.bots.hot.signed import LeftBehind, SignedHotFile, trusted_keys
 
 log = logging.getLogger(__name__)
 
@@ -88,7 +88,7 @@ class HotBots:
             reader=source.read, event="bot_hot_rollout_refused", span="bots.hot", clock=clock,
             ttl_s=ROLLOUT_TTL_S, retry_s=ROLLOUT_RETRY_S)
         self._stopped = autostop.Verdict()
-        self._left: set = set()                            # looks past their time, ending by themselves
+        self._looks = LeftBehind(most=MAX_LEFT, reads="looks", gave_up="the look gave up")
         self._stopped_rev: Optional[int] = None           # the rollout self._stopped is the verdict on; None: there is none yet
         self._next_stopped = float("-inf")
         self._known_at = float("-inf")                    # when the last look that answered began
@@ -146,35 +146,13 @@ class HotBots:
         known = self._stopped_rev == doc["rev"] and self._clock() - self._known_at < VERDICT_GOOD_FOR_S
         return self._stopped if known else None
 
-    async def _within(self, read):
-        """``read`` within AUTOSTOP_TIMEOUT_S. ``wait_for`` would also wait for what it cancels to clean up, and a database
-        session on a silent connection takes its time over that: here it is left to end by itself, at most MAX_LEFT."""
-        if len(self._left) >= MAX_LEFT:
-            read.close()
-            raise TimeoutError(f"{len(self._left)} earlier looks still hang")
-        task = asyncio.create_task(read)
-        try:
-            await asyncio.wait({task}, timeout=AUTOSTOP_TIMEOUT_S)
-        finally:
-            if not task.done():
-                self._left.add(task)
-                task.add_done_callback(self._ended)
-                task.cancel()
-        if not task.done():
-            raise TimeoutError(f"no answer in {AUTOSTOP_TIMEOUT_S} s")
-        return task.result()
-
-    def _ended(self, task: asyncio.Task) -> None:
-        self._left.discard(task)
-        if not task.cancelled():
-            task.exception()                      # looked at, so asyncio does not report it
-
     async def _look_again(self, doc: dict, repo) -> None:
         began = self._clock()
         default = resolve(doc, None)
         runs = [r for r in (*(resolve(doc, v) for v in doc.get("variants") or []), default) if not r.is_image]
         try:
-            verdict = await self._within(autostop.stopped(repo, runs, default)) if runs else autostop.Verdict()
+            verdict = await self._looks.within(
+                autostop.stopped(repo, runs, default), AUTOSTOP_TIMEOUT_S) if runs else autostop.Verdict()
         except Exception as e:  # noqa: BLE001 — never a failed spawn
             self._next_stopped = self._clock() + AUTOSTOP_RETRY_S
             log_event("bot_hot_autostop_unread", audience="ops", level="error", span="bots.hot",
