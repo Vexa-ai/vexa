@@ -585,7 +585,9 @@ Nothing to do unless you relied on the old behaviour:
 | Calendar feeds | read up to 10 MB; a larger one fails with its reason | — |
 | Webhook bodies | carry no share grants, viewer lists, raw calendar event or storage paths ([Webhooks](/webhooks)) | read them from the API |
 | Desktop app | listens on `127.0.0.1` only | `VEXA_DESKTOP_HOST` |
+| Desktop app | answers no page of another site: `403 origin_not_allowed` | — |
 | Dashboard | cannot be shown inside another site's frame | — |
+| Dashboard: Google Calendar and Zoom connections, Google and Microsoft sign-in | the admin key signs none of them; without a secret a connection says it is not configured | `NEXTAUTH_SECRET`; for one connection alone `GOOGLE_OAUTH_STATE_SECRET` or `ZOOM_OAUTH_STATE_SECRET` |
 | Helm disruption budgets | see `podDisruptionBudgets` in the chart's values | the same value |
 | A bot killed over its memory limit | ends with the runtime reason `oom` instead of a plain failure | raise the bot's memory |
 | Service authority with `continuation_on_unavailable: "continue"` | minutes that pass while the authority is down are asked about once it answers, so a customer can be charged for them later; while it always answers with a 5xx the bot stays and its minutes stay unsettled | `"stop"` |
