@@ -719,6 +719,17 @@
       ]
     },
     {
+      "key": "BOT_HIDE_AUTOMATION",
+      "class": "defaulted",
+      "default": "(unset — on)",
+      "description": "whether a meeting bot's browser hides that it is automated; false launches a plain browser; forwarded to spawned bots",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
       "key": "VEXA_CSRC_INACTIVE_MS",
       "class": "defaulted",
       "default": "(unset — bot default 800 ms)",

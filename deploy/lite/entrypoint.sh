@@ -148,6 +148,8 @@ export VEXA_GOOGLE_REKNOCK_BACKOFF_MS="${VEXA_GOOGLE_REKNOCK_BACKOFF_MS:-}"
 export VEXA_GOOGLE_REKNOCK_WIPE="${VEXA_GOOGLE_REKNOCK_WIPE:-}"
 # Teams CSRC transport-sensor inactivity window (ms); empty keeps the bot's measured 800 ms.
 export VEXA_CSRC_INACTIVE_MS="${VEXA_CSRC_INACTIVE_MS:-}"
+# false = the bot's browser does not hide that it is automated.
+export BOT_HIDE_AUTOMATION="${BOT_HIDE_AUTOMATION:-}"
 # Screen recording, off by default.
 export RECORD_VIDEO="${RECORD_VIDEO:-}"
 export RECORD_VIDEO_CODEC="${RECORD_VIDEO_CODEC:-}"

@@ -448,6 +448,8 @@ def default_registry() -> ProfileRegistry:
             "VEXA_GOOGLE_REKNOCK_WIPE",
             # How long the Teams speaker sensor holds a silent source active, in ms.
             "VEXA_CSRC_INACTIVE_MS",
+            # false = the bot's browser does not hide that it is automated.
+            "BOT_HIDE_AUTOMATION",
             "RECORD_VIDEO", "RECORD_VIDEO_CODEC", "VIDEO_HWACCEL",
             # Keep the names and speaking times of the people in a finished meeting.
             "RETAIN_PARTICIPANTS",

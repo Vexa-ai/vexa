@@ -771,6 +771,8 @@ runtime:
     reknockWipe: ""
   # Teams CSRC transport-sensor inactivity window (ms). Empty uses the bot's measured 800 ms.
   csrcInactiveMs: ""
+  # "false" = the bot's browser does not hide from meeting pages that it is automated. Empty: it does.
+  hideAutomation: ""
   # Screen recording: "true" = every meeting that is recorded also gets its picture. Off by default.
   # The video encoder's CPU comes on top of the bot profile's request.
   recordVideo: ""

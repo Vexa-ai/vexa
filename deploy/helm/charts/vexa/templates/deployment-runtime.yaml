@@ -107,6 +107,8 @@ spec:
               value: {{ .Values.runtime.googleMeetKnock.reknockWipe | default "" | quote }}
             - name: VEXA_CSRC_INACTIVE_MS
               value: {{ .Values.runtime.csrcInactiveMs | default "" | quote }}
+            - name: BOT_HIDE_AUTOMATION
+              value: {{ .Values.runtime.hideAutomation | toString | quote }}
             - name: RECORD_VIDEO
               value: {{ .Values.runtime.recordVideo | default "" | quote }}
             - name: RECORD_VIDEO_CODEC

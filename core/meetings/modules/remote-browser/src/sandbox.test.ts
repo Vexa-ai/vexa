@@ -10,6 +10,7 @@
  *  3. browserEnv keeps the display, audio, locale, paths and proxies, and drops everything else —
  *     the bot's constructor and any credential.
  *  4. launchPersistentBrowser hands Chromium that environment and no sandbox-off flag.
+ *  5. BOT_HIDE_AUTOMATION=false launches a plain browser; unset hides the automation as before.
  */
 import Module from 'module';
 import { getAuthenticatedBrowserArgs, getBrowserSessionArgs } from './args';
@@ -84,8 +85,9 @@ for (const key of ['VEXA_BOT_CONFIG', 'REDIS_URL', 'AWS_SECRET_ACCESS_KEY', 'ADM
 // ── 4. the real launch, with Playwright's launcher stubbed ────────────────────
 async function realLaunch() {
   const seen: any[] = [];
-  const fakeContext = { addInitScript: async () => {}, pages: () => [{}], newPage: async () => ({}) };
-  const fake = { chromium: { use() {}, launchPersistentContext: async (_dir: string, o: any) => { seen.push(o); return fakeContext; } } };
+  let used = 0, scripts = 0;
+  const fakeContext = { addInitScript: async () => { scripts++; }, pages: () => [{}], newPage: async () => ({}) };
+  const fake = { chromium: { use() { used++; }, launchPersistentContext: async (_dir: string, o: any) => { seen.push(o); return fakeContext; } } };
   const load = (Module as any)._load;
   (Module as any)._load = function (request: string, ...rest: any[]) {
     if (request === 'playwright-extra') return fake;
@@ -106,9 +108,15 @@ async function realLaunch() {
     check(!!o && o.chromiumSandbox === !root, root ? 'as root the launch turns the sandbox off' : 'the launch asks Playwright for the sandbox');
     check(!!o && OFF.every((f) => o.args.includes(f) === root), root ? 'as root the flags say it is off' : 'no flag turns the sandbox off');
     check(out.sandboxed === !root, 'the launch reports whether it is sandboxed');
+    const flag = '--disable-blink-features=AutomationControlled';
+    check(o.args.includes(flag) && used === 1 && scripts === 1, 'unset, the launch hides that the browser is automated');
+    process.env.BOT_HIDE_AUTOMATION = 'false';
+    await launchPersistentBrowser({ dataDir: '/tmp/none', args: getAuthenticatedBrowserArgs() });
+    check(!seen[1].args.includes(flag) && used === 1 && scripts === 1, 'BOT_HIDE_AUTOMATION=false launches a plain browser');
   } finally {
     (Module as any)._load = load;
     delete process.env.VEXA_BOT_CONFIG;
+    delete process.env.BOT_HIDE_AUTOMATION;
   }
 }
 
