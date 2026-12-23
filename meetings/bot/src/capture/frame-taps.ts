@@ -3,7 +3,7 @@
  * "is anyone still here".
  */
 import type { TelemetrySink } from '../orchestrator/ports.js';
-import type { RemoteAudioActivityTap } from '../orchestrator/aloneness/monitor.js';
+import type { RemoteAudioActivityTap } from '../orchestrator/aloneness/index.js';
 
 /** Float32 PCM → base64 of its little-endian bytes — the EXACT codec wire payload, so a stored
  *  captured-signal.v1 frame round-trips through @vexa/capture-codec (encode→decode→same PCM). */

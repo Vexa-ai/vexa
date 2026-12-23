@@ -42,16 +42,16 @@ import { loadCaptureScript } from './capture/capture-loader.js';
 import { confirmHotLaunch, type ConfirmedLaunch, type ConfirmStatus } from './hot/confirm.js';
 import { audioReport, watchFirstAudio } from './hot/report.js';
 import type { BundleReport } from './hot/signed-bundle.js';
-import { createBotPipeline, createLivePipeline, createTranscribe, languageControlFrom, serr, type BotPipeline } from './transcription/bot-pipeline.js';
-import { languageActHandler, observationOf, summarize, type LanguageObservation } from './transcription/language.js';
+import { createBotPipeline, createLivePipeline, createTranscribe, languageControlFrom, serr, type BotPipeline } from './transcription/index.js';
+import { languageActHandler, observationOf, summarize, type LanguageObservation } from './transcription/index.js';
 import { createBotRecordingSink } from './recording/chunk-sink.js';
 import {
   createCaptureSignalRecorder, startBotLogSidecar, uploadSignalTapes, wrapTranscribeWithTap, wrapTranscriptWithSnapshot,
   type CaptureSignalRecorder,
 } from './telemetry/index.js';
 import { uploadJoinFailureScreenshot } from './join/screenshot.js';
-import { describeGaps, mergeDegraded, transcriptGapsReport } from './transcription/transcript-gaps.js';
-import { createSttFaultReporter } from './transcription/stt-faults.js';
+import { describeGaps, mergeDegraded, transcriptGapsReport } from './transcription/index.js';
+import { createSttFaultReporter } from './transcription/index.js';
 import { failureLogsEnabled, launchSecrets, startBotLogRing } from './telemetry/log-ring.js';
 import { startVideoRecording, stopBoth, wantsVideoCapture } from './recording/video-recording.js';
 import { withNavigationRefusal } from './join/navigation-guard.js';
@@ -59,7 +59,7 @@ import { launchBrowser, startCaptureBridge, startRecording, restartMixedCapture,
 import { createChatConsent, CHAT_STOP_REASON_PREFIX, type ChatConsent } from './orchestrator/chat-consent.js';
 import { createActDispatch } from './orchestrator/act-dispatch.js';
 import { createBackendPipeline, pagelessControllers, type MeetingBackendFactory } from './wiring/meeting-backend.js';
-import { captureFaultLeaveFault, createDeafLaneMonitor, createRemoteAudioActivityTap, deafLaneFault, createSilenceAlonenessSource, resolveAloneSilenceWindowMs } from './orchestrator/aloneness/monitor.js';
+import { captureFaultLeaveFault, createDeafLaneMonitor, createRemoteAudioActivityTap, deafLaneFault, createSilenceAlonenessSource, resolveAloneSilenceWindowMs } from './orchestrator/aloneness/index.js';
 import { installSignalHandlers } from './orchestrator/signals.js';
 import { createVoiceNoteJoinDriver, createVoiceNotePipeline, createVoiceNoteSource, voiceNoteIdleMs, voiceNoteMaxActiveMs } from './recording/voice-note.js';
 import { createRedisAudioStreamReader, redisStreamClientFrom, type LiveRedisStreamClient } from './adapters/voice-note-redis.js';

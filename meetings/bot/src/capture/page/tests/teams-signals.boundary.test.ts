@@ -37,7 +37,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchPersistentBrowser, type BrowserContext } from '@vexa/remote-browser';
 import { startCaptureBridge } from '../../bridge.js';
-import type { BotPipeline, HintCounters } from '../../../transcription/bot-pipeline.js';
+import type { BotPipeline, HintCounters } from '../../../transcription/lane.js';
 import type { Invocation } from '../../../config/index.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));

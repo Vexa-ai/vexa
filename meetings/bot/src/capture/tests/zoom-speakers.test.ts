@@ -39,8 +39,8 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { startCaptureBridge } from '../bridge.js';
 import type { Invocation } from '../../config/index.js';
-import type { BotPipeline } from '../../transcription/bot-pipeline.js';
-import type { RemoteAudioActivityTap } from '../../orchestrator/aloneness/monitor.js';
+import type { BotPipeline } from '../../transcription/lane.js';
+import type { RemoteAudioActivityTap } from '../../orchestrator/aloneness/activity-tap.js';
 import type { TelemetrySink } from '../../orchestrator/ports.js';
 
 let failed = 0;

@@ -26,7 +26,7 @@ import path from 'node:path';
 import { startCaptureBridge } from '../bridge.js';
 import { createChatSender } from '../chat-send.js';
 import type { Invocation } from '../../config/index.js';
-import type { BotPipeline } from '../../transcription/bot-pipeline.js';
+import type { BotPipeline } from '../../transcription/lane.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail?: string) => {

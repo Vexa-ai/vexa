@@ -13,17 +13,10 @@ import { ChunkedTranscriber, type BoundarySource, type ChunkedTranscriberCallbac
 import type { TranscriptionResult } from '@vexa/transcribe-whisper';
 import { parseInvocation, InvocationError, type Invocation, type Act, type TranscriptSegment } from '../../config/index.js';
 import { teeActs } from '../../orchestrator/index.js';
-import { createBotPipeline, createTranscribe, languageControlFrom } from '../bot-pipeline.js';
+import { createBotPipeline } from '../bot-pipeline.js';
+import { createTranscribe, languageControlFrom } from '../stt.js';
 import type { ActsSource, TranscriptSink } from '../../orchestrator/ports.js';
-import {
-  createLanguageControl,
-  languageActHandler,
-  languageAwareTranscribe,
-  summarize,
-  LanguageSettingError,
-  type LanguageObservation,
-  type SttCall,
-} from '../language.js';
+import { createLanguageControl, languageActHandler, languageAwareTranscribe, summarize, LanguageSettingError, type LanguageObservation, type SttCall } from '../language.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail = '') => {

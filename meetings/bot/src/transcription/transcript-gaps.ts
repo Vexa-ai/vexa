@@ -11,7 +11,7 @@
  * Times are epoch SECONDS, the unit transcript.v1 segments use, plus the canonical ISO stamps, so a
  * reader places a gap on the same axis as the words around it.
  */
-import type { MissingRange } from './bot-pipeline.js';
+import type { MissingRange } from './lane.js';
 
 export interface TranscriptGap {
   start: number;                 // epoch seconds

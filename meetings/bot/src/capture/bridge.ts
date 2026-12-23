@@ -8,10 +8,10 @@
 import type { Page } from '@vexa/remote-browser';
 import { askFrame, framesOf, talkTileNameSelector, talkTileSelector } from '@vexa/join';
 import { isMixedLanePlatform, isPerTrackLanePlatform, type Invocation } from '../config/index.js';
-import type { BotPipeline } from '../transcription/bot-pipeline.js';
+import type { BotPipeline } from '../transcription/index.js';
 import type { ParticipantObserver } from '../orchestrator/retained-context.js';
 import type { TelemetrySink } from '../orchestrator/ports.js';
-import type { RemoteAudioActivityTap, RosterScan } from '../orchestrator/aloneness/monitor.js';
+import type { RemoteAudioActivityTap, RosterScan } from '../orchestrator/aloneness/index.js';
 import { makeRemoteAudioEnergyTap, makeTelemetryTap } from './frame-taps.js';
 import { makeSpeakerHintSink } from './speaker-hints.js';
 import { CSRC_RESOLVED_INACTIVE_MS, makeCsrcSink } from './transport-edges.js';

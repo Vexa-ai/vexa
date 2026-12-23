@@ -22,7 +22,8 @@ import {
 } from '../../src/config/index.js';
 import type { ActsSource, LifecycleSink, TranscriptSink } from '../../src/orchestrator/ports.js';
 import { SCENARIOS, type Scenario, type ScenarioName, fakeJoinDriver, fakePipeline, mockSegment } from '../scenarios.js';
-import { createRemoteAudioActivityTap, createSilenceAlonenessSource } from '../../src/orchestrator/aloneness/monitor.js';
+import { createRemoteAudioActivityTap } from '../../src/orchestrator/aloneness/activity-tap.js';
+import { createSilenceAlonenessSource } from '../../src/orchestrator/aloneness/monitor.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail = '') => {

@@ -18,7 +18,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createOrchestrator, CONTROL_PLANE_UNREACHABLE, CONTROL_PLANE_UNREACHABLE_EXIT, type MeetingResult } from '../index.js';
 import { buildJoinEvidence } from '../../join/evidence.js';
-import { createLivePipeline } from '../../transcription/bot-pipeline.js';
+import { createLivePipeline } from '../../transcription/live-pipeline.js';
 import {
   canTransition, type Act, type BotStatus, type LifecycleEvent, type TranscriptSegment, type Invocation,
 } from '../../config/index.js';

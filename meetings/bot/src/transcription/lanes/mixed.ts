@@ -1,0 +1,138 @@
+/**
+ * The mixed lane (Jitsi, Telemost): one combined stream, cut into speakers by a segmentation model and named from
+ * time-windowed speaker hints.
+ */
+import {
+  ChunkedTranscriber,
+  type ChunkSegment,
+  type ChunkedTranscriberCallbacks,
+  type HintKind,
+  type TurnSourceObservation,
+} from '@vexa/mixed-pipeline';
+import type { TranscriptSink } from '../../orchestrator/ports.js';
+import type { BotPipeline, HintCounters, Transcribe } from '../lane.js';
+import { chunkToBotSegment } from '../segments.js';
+import { boundedDispose, STOP_TRANSCRIBE_BUDGET_MS } from '../stop-budget.js';
+
+/** The mixed-lane transcriber seam — the REAL ChunkedTranscriber in production,
+ *  injectable so an offline test observes exactly what reaches the transcriber
+ *  (name, KIND, tMs) without the pyannote model load. */
+export type MixedTranscriber =
+  Pick<ChunkedTranscriber, 'feedAudio' | 'recordHint' | 'dispose'>
+  & Partial<Pick<ChunkedTranscriber, 'recordTransportEvent' | 'recordCaption' | 'recordRosterName' | 'recordRosterCoverage' | 'missingRanges' | 'abandon'>>;
+
+export type MixedTranscriberFactory = (cb: ChunkedTranscriberCallbacks) => Promise<MixedTranscriber>;
+
+/** Build the legacy mixed (Zoom/Jitsi) BotPipeline over @vexa/mixed-pipeline's ChunkedTranscriber.
+ *  ChunkedTranscriber.create is async (it constructs the pyannote segmenter), so the transcriber
+ *  is built on the first start()/feed; we lazily await it and queue nothing before it's ready
+ *  (frames before create resolves are dropped — the model needs seconds to lock on regardless). */
+export function createMixedBotPipeline(
+  transcribe: Transcribe,
+  sink: TranscriptSink,
+  hintKind: HintKind,
+  language: () => string | undefined,
+  onError?: (e: unknown) => void,
+  createTranscriber: MixedTranscriberFactory = (cb) => ChunkedTranscriber.create(cb),
+  onObservation?: (source: string, obs: Record<string, unknown>, tMs?: number) => void,
+  selfName?: string,
+  stopBudgetMs: number = STOP_TRANSCRIBE_BUDGET_MS,
+  hintCutsTurns = false,
+  turnSource: 'auto' | 'pyannote' = 'auto',
+): BotPipeline {
+  let transcriber: MixedTranscriber | null = null;
+  let creating: Promise<MixedTranscriber> | null = null;
+  const hintCounters: HintCounters = { received: 0, matched: 0, missed: 0 };
+
+  const publish = (speaker: string, segs: ChunkSegment[], completed: boolean): void => {
+    for (const c of segs) {
+      void sink.publish(chunkToBotSegment(speaker, c, completed)).catch((e) => {
+        (onError ?? ((err) => console.error(`[bot] pipeline(mixed): publish rejected: ${String(err)}`)))(e);
+      });
+    }
+  };
+
+  // The mixed lane's pending tail is a FULL-REPLACE block: the ChunkedTranscriber republishes the whole
+  // surviving tail each pass, shrinking it as segments confirm (under NEW `turn:N:{seq}` ids) and emptying
+  // it when the turn closes. The bot's egress is an append-only stream the terminal upserts by id, so a
+  // pending id that DROPS OUT of the block is never removed → it lingers as a stale "unattached" draft
+  // (and an over-read past the turn boundary re-appears when the next turn transcribes the same audio).
+  // Diff the pending id set each pass and RETRACT the departed ids so the terminal + durable store drop
+  // them, leaving only the clean confirmed segments. One turn is open at a time (the pump serializes), so
+  // a single set tracks the whole lane.
+  let pendingIds = new Set<string>();
+  const reconcilePending = (pending: ChunkSegment[]): void => {
+    const next = new Set(pending.map((c) => c.segmentId));
+    const retracted: string[] = [];
+    for (const id of pendingIds) if (!next.has(id)) retracted.push(id);
+    pendingIds = next;
+    if (retracted.length > 0 && sink.retract) {
+      void sink.retract(retracted).catch((e) => {
+        (onError ?? ((err) => console.error(`[bot] pipeline(mixed): retract rejected: ${String(err)}`)))(e);
+      });
+    }
+  };
+
+  const ensure = (): Promise<MixedTranscriber> => {
+    if (transcriber) return Promise.resolve(transcriber);
+    if (!creating) {
+      creating = createTranscriber({
+        transcribe,
+        // ONE atomic bundle: newly-confirmed (persisted) + the surviving pending tail. Reconcile the
+        // pending block FIRST so a draft that just confirmed (or dropped out) is retracted, not orphaned.
+        publish: (speaker, confirmed, pending) => { publish(speaker, confirmed, true); reconcilePending(pending); publish(speaker, pending, false); },
+        publishPending: (speaker, segments) => { reconcilePending(segments); publish(speaker, segments, false); },
+        // The turn's pending is gone (moved to another name / tail emptied / turn closed) → retract it.
+        clearPending: () => { reconcilePending([]); },
+        rename: (_oldSpeaker, newSpeaker, segments) => publish(newSpeaker, segments, true),
+        // Read on every turn: the transcriber holds this object by reference, so a reconfigure
+        // reaches the segment stamp and the language-probability gate of the next turn.
+        get language() { return language(); },
+        onError,
+        // C1 hop 4: the binder's instantaneous verdict per hint — a hint with no
+        // overlapping turn increments `missed` (loudly, on the periodic counter line).
+        onHintOutcome: (o) => { if (o.outcome === 'matched') hintCounters.matched++; else hintCounters.missed++; },
+        // THE TRANSPORT SPINE, per platform (mixedTurnSourceFor). 'auto', never 'csrc': pyannote
+        // carries the meeting until the transport speaks, the transport takes over when it does, and
+        // it hands back — mid-meeting, on the same ring — if it goes silent under continuing speech.
+        // A platform that does not mix server-side stays on 'pyannote'.
+        turnSource,
+        // The platform's start-hints cut turns where the hint is the server's voice verdict
+        // (hintCutsTurnsFor) — the pyannote spine alone leaves a no-pause takeover in the previous
+        // speaker's turn.
+        hintCutsTurns,
+        selfName,
+        onObservation: (o: TurnSourceObservation) => {
+          // A transcript cannot say which spine produced it, so the switch is DATA beside the
+          // tape, not just a log line — otherwise a replay can never attribute what it measures.
+          console.log(`[bot] pipeline(mixed): turn spine ${o.from} → ${o.to} (${o.reason})`);
+          try { onObservation?.('mixed-turn-source', { ...o }, o.tMs); } catch { /* diagnostics never break the lane */ }
+        },
+      }).then((t) => { transcriber = t; return t; })
+        // #593: DON'T cache a rejected create promise. The mixed lane's create() loads the pyannote
+        // model (from_pretrained) — if that rejects (empty HF cache, no egress), leaving `creating`
+        // as a stuck rejected promise makes every later start() reject too, so the non-fatal retry
+        // in createLivePipeline could never succeed. Clear it on failure so a retry re-attempts the load.
+        .catch((e) => { creating = null; throw e; });
+    }
+    return creating;
+  };
+
+  return {
+    async start() { await ensure(); },
+    async stop() {
+      const t = transcriber;
+      if (t) await boundedDispose(() => t.dispose(), stopBudgetMs, (reason) => t.abandon?.(reason));
+    },
+    feedAudio() { /* not the mixed lane (mixed has no per-channel glow) */ },
+    feedMixedAudio: (pcm, tsMs) => { transcriber?.feedAudio(pcm, tsMs); },
+    // C1 hop 3 + C2: count the arrival, forward under the platform's TRUE kind.
+    recordHint: (name, tMs, isEnd) => { hintCounters.received++; transcriber?.recordHint(name, hintKind, tMs, isEnd); },
+    recordTransportEvent: (ev) => { transcriber?.recordTransportEvent?.(ev); },
+    recordCaptionName: (name, tMs) => { transcriber?.recordCaption?.(name, tMs); },
+    recordRosterName: (name, tMs) => { transcriber?.recordRosterName?.(name, tMs); },
+    recordRosterCoverage: (named, participants, tMs) => { transcriber?.recordRosterCoverage?.(named, participants, tMs); },
+    hintCounters,
+    missingRanges: () => transcriber?.missingRanges?.() ?? [],
+  };
+}

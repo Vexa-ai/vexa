@@ -26,10 +26,11 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import type { CsrcRecord, CsrcCapableSink } from '../transport-edges.js';
 import type { ObservationRecord, ObservationCapableSink } from '../observations.js';
-import { createRemoteAudioActivityTap } from '../../orchestrator/aloneness/monitor.js';
+import { createRemoteAudioActivityTap } from '../../orchestrator/aloneness/activity-tap.js';
 import type { Invocation } from '../../config/index.js';
-import type { BotPipeline } from '../../transcription/bot-pipeline.js';
-import { createRemoteAudioActivityTap, deafCaptureGuardAdapter } from '../../orchestrator/aloneness/monitor.js';
+import type { BotPipeline } from '../../transcription/lane.js';
+import { createRemoteAudioActivityTap } from '../../orchestrator/aloneness/activity-tap.js';
+import { deafCaptureGuardAdapter } from '../../orchestrator/aloneness/deaf-capture-guard.js';
 
 // HERMETIC: transport-edges.ts resolves VEXA_CSRC_INACTIVE_MS at module load, so an ambient override
 // in the developer's shell would fail the 800ms assertions below. Scrub BEFORE the module loads —

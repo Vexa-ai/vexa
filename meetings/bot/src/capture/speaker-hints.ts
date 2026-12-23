@@ -1,7 +1,7 @@
 /**
  * "Who is lit" from the meeting page, on the audio's clock.
  */
-import type { BotPipeline } from '../transcription/bot-pipeline.js';
+import type { BotPipeline } from '../transcription/index.js';
 import type { TelemetrySink } from '../orchestrator/ports.js';
 
 /**

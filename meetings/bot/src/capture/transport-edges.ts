@@ -3,7 +3,7 @@
  * captured signal and handed to the mixed lane.
  */
 import type { TelemetrySink } from '../orchestrator/ports.js';
-import type { RemoteAudioActivityTap } from '../orchestrator/aloneness/monitor.js';
+import type { RemoteAudioActivityTap } from '../orchestrator/aloneness/index.js';
 import { HINT_MAX_SKEW_MS } from './speaker-hints.js';
 
 /**

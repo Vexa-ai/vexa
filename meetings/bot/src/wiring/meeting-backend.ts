@@ -6,11 +6,11 @@
  * No stock entry supplies one. A worker entry hands `main` a factory; without it, or when the
  * factory declines an invocation, the bot takes the browser path.
  */
-import { createLivePipeline, serr } from '../transcription/bot-pipeline.js';
+import { createLivePipeline, serr } from '../transcription/index.js';
 import type { Invocation } from '../config/index.js';
 import type { ActControllers } from '../orchestrator/act-dispatch.js';
-import type { RemoteAudioActivityTap } from '../orchestrator/aloneness/monitor.js';
-import type { BotPipeline } from '../transcription/bot-pipeline.js';
+import type { RemoteAudioActivityTap } from '../orchestrator/aloneness/index.js';
+import type { BotPipeline } from '../transcription/index.js';
 import type { JoinDriver, Pipeline } from '../orchestrator/ports.js';
 
 /** What a backend's capture reports to the bot. */

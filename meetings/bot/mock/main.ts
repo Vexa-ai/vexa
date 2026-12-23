@@ -17,7 +17,7 @@ import { createRedisTranscriptSink, redisClientFrom } from '../src/adapters/tran
 import { createRedisActsSource, redisActsClientFrom } from '../src/adapters/acts-redis.js';
 import type { ActsSource, LifecycleSink, TranscriptSink } from '../src/orchestrator/ports.js';
 import { getScenario, fakeJoinDriver, fakePipeline, mockSegment } from './scenarios.js';
-import { createRemoteAudioActivityTap, createSilenceAlonenessSource, resolveAloneSilenceWindowMs } from '../src/orchestrator/aloneness/monitor.js';
+import { createRemoteAudioActivityTap, createSilenceAlonenessSource, resolveAloneSilenceWindowMs } from '../src/orchestrator/aloneness/index.js';
 
 function consoleLifecycleSink(): LifecycleSink {
   return { async emit(e: LifecycleEvent) { console.log(`[mock] lifecycle.v1 ${e.status}${e.completion_reason ? ` (${e.completion_reason})` : ''}${e.failure_stage ? ` @${e.failure_stage}` : ''}`); } };

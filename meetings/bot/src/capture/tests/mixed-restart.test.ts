@@ -8,7 +8,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startCaptureBridge } from '../bridge.js';
-import type { BotPipeline } from '../../transcription/bot-pipeline.js';
+import type { BotPipeline } from '../../transcription/lane.js';
 import type { Invocation } from '../../config/index.js';
 
 let failed = 0;
