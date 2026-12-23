@@ -12,7 +12,7 @@ help:
 	@echo "  make bot   build the meeting bot from source into vexa/vexa-bot:dev (dev path)"
 	@echo "  make lite  single-container Vexa Lite from the published image"
 	@echo "  make probe full-journey smoke probe of a RUNNING install (SURFACE=compose|lite|helm)"
-	@echo "  make bank-profile the restricted reference environment, a release gate (IMAGE_TAG=<tag>; bbb-sized)"
+	@echo "  make bank-profile the restricted reference environment, a release gate (IMAGE_TAG=<tag>; needs a large Docker host)"
 	@echo "  make login provision an authenticated-bot session (sign in once; uploads to userdata storage)"
 	@echo "  make down  stop the compose stack"
 

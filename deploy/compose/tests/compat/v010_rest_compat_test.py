@@ -8,7 +8,7 @@ X-Admin-API-Key for admin) and asserts the 0.10 contract. Where 0.12 actually di
 test is a STRICT xfail with a `V010-BREAK:` reason — so the suite is green only while every
 recorded break stays broken and every compatible surface stays compatible.
 
-EXCLUDED (owner ruling): interactive-bots endpoints (chat/screen/avatar — API refactor
+EXCLUDED: interactive-bots endpoints (chat/screen/avatar — API refactor
 planned) and the documented not-wired routes (PUT /bots/.../config, POST /bots/.../speak,
 transcript share links).
 

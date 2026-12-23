@@ -1,7 +1,6 @@
 -- P7 · Second-invite rate by a non-organizer — THE HEADLINE. Datasource: vexa-flows-db.
 --
--- The loop this deployment spreads on, stated exactly (PRD §16.2 item 5, Intra-Company-PLG
--- loop 2): a person who was an ATTENDEE on somebody else's invite, and who had never organized
+-- The loop this deployment spreads on, stated exactly: a person who was an ATTENDEE on somebody else's invite, and who had never organized
 -- one before that, LATER put the mailbox on a meeting of their own.
 --
 -- The cohort is everyone who was ever an attendee before they were ever an organizer. The

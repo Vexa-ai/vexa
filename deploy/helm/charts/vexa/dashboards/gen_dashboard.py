@@ -127,7 +127,7 @@ def build() -> dict:
                 "query": "30", "current": {"text": "30", "value": "30"},
                 "options": [], "hide": 0,
                 "description": "The trailing window every windowed panel uses. 30 is the "
-                               "provisional default for 'active user' (PRD §16.5).",
+                               "provisional default for 'active user'.",
             },
             {
                 "name": "min_meetings", "type": "textbox",

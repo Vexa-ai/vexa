@@ -20,7 +20,7 @@
 #                   than one stack, a default of 127.0.0.1:18057 is a DIFFERENT DEPLOYMENT — so
 #                   the failure is not a wrong answer, it is a real account with a live token on
 #                   somebody else's stack, handed to the operator as though it were theirs.
-#                   Same class as F111; `make provision-token` supplies it from the deployment's
+#                   `make provision-token` supplies it from the deployment's
 #                   own .env, which is where a deployment default belongs.
 #   EMAIL           the self-host user's email (default self-host@vexa.ai) — stable, so reruns reuse it.
 #   SCOPES          comma scopes (default bot,tx — bots + transcript reads; the dashboard needs both).

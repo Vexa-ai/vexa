@@ -3,7 +3,7 @@
 Behavioral validation that a 0.10-style client's real flows — REST via the
 gateway with `X-API-Key`, admin lifecycle, webhooks config, and the
 transcript/status WebSockets — work against a running 0.12 stack.
-MOCK_BOT scenarios only. Excluded by owner ruling: interactive-bots
+MOCK_BOT scenarios only. Excluded: interactive-bots
 endpoints (API refactor planned) and documented not-wired routes
 (`PUT .../config`, `POST .../speak`, transcript share links).
 
@@ -22,7 +22,7 @@ CI runs this as the `validate-v010-compat` leg of `release-images.yml`
 
 Where 0.12 intentionally diverges from 0.10, the asserting test is kept and
 marked `xfail(strict=True)` with a `V010-BREAK:` reason — so a fix flips it
-loudly. Current inventory (see the PR/release notes for the ruling):
+loudly. Current inventory (see the PR/release notes for the reason):
 
 1. `GET /bots/status` envelope: `{"running_bots":[...]}` → `{"running":[...],"count":N}`
 2. `DELETE /bots/{platform}/{id}`: `202 + {"message":…}` → `200 + {"status":"stopping",…}` (stop intent still honored)

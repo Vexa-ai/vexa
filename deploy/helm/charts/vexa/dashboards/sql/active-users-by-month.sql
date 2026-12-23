@@ -5,9 +5,8 @@
 -- an invoice is issued per month and a trailing-30-day number is not a month. This table IS the
 -- artifact the customer exports and sends: it carries counts of people, never their addresses.
 --
--- The definition it counts is PROVISIONAL and founder-open (PRD §16.5). Monthly-versus-weekly
--- is worth seven figures at 40,000 staff (Grow-Vision § depth beats breadth) — so this table is
--- a proposal in a shape a human can argue with, not a settled bill.
+-- The definition it counts is PROVISIONAL. Counting monthly or weekly gives different
+-- numbers, so this table is a proposal to discuss, not a settled bill.
 --
 -- CALENDAR BUCKETS ARE PINNED TO UTC (`AT TIME ZONE 'UTC'`), and that is load-bearing rather
 -- than tidy: `to_timestamp` yields a timestamptz, `date_trunc` on a timestamptz resolves in the

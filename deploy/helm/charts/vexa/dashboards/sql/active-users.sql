@@ -1,4 +1,4 @@
--- P1 · Active users (PROVISIONAL definition — see dashboards/README.md, and PRD §16.5).
+-- P1 · Active users (PROVISIONAL definition — see dashboards/README.md).
 -- Datasource: vexa-flows-db (the flows database).
 --
 -- A person is ACTIVE when, inside the trailing $window_days, they were present in at least

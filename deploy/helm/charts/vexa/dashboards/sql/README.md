@@ -21,5 +21,5 @@ Two conventions every file follows:
   organizer-only instead of failing the panel. `roster-coverage.sql` is how you see that it
   happened.
 
-The full per-panel table, and the note that "active user" is still a founder-open definition,
+The full per-panel table, and the note that "active user" is still a provisional definition,
 are in [`../README.md`](../README.md).
