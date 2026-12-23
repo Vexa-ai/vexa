@@ -209,7 +209,10 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
     (401/403) ⇒ ``unauthorized``, the token was rejected · declared ``exhausted_statuses`` (402) ⇒
     ``exhausted``, the token is authentic but cannot buy the work · declared ``invalid_statuses``
     (404 for an OpenAI-compatible transcriptions path) ⇒ ``invalid_endpoint``, the URL shape is
-    wrong. Server errors are transient failures. Discovery requires the expected model.
+    wrong. Any OTHER status proves reachability + accepted auth ⇒ ok.
+
+    ``discover_model`` (set by ``_cached_probe`` for a routine refresh under ``model_refresh``) asks
+    ``GET /v1/models`` instead: only a 200 that lists that exact model passes.
 
     ``payload: "audio"`` makes the probe send the REAL thing — a ~1s WAV, the same request shape a
     bot's first chunk makes — because an empty body cannot answer the question. A metered backend
@@ -274,9 +277,9 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
         return {"ok": False, "status": status, "kind": "invalid_endpoint",
                 "reason": f"endpoint path not found ({url}) — check the URL shape; some gateways "
                           f"also answer 404 for a rejected credential"}
-    if status >= 500 or (expected and status != 200):
+    if expected and status != 200:
         return {"ok": False, "status": status, "kind": "unreachable",
-                "reason": f"endpoint returned HTTP {status}"}
+                "reason": f"model list returned HTTP {status}"}
     return {"ok": True, "status": status}
 
 

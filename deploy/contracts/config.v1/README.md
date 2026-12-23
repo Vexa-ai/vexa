@@ -165,5 +165,5 @@ at three seconds.
 
 Boot and forced preflight still send an audio sample. Discovery cannot prove
 that inference works or that a metered account has credit. Leave the default
-`audio` for providers that need continuous end-to-end checks. HTTP 5xx
-responses report a transient failure in both modes.
+`audio` for providers that need continuous end-to-end checks. In the default
+mode nothing changes: an HTTP 5xx answer counts as it did before.
