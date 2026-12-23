@@ -22,6 +22,7 @@ from sqlalchemy import inspect, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.engine import Connection
 
+from ..token_hash import token_hash_sql
 from .errors import SchemaInvariantError
 
 logger = logging.getLogger("admin_api.schema.sync")
@@ -104,7 +105,9 @@ def _sync_indexes(conn: Connection, base, deferred: list | None = None):
     COLUMN``) until it commits, so an index built inside it would hold every ``/internal/validate``
     for the whole build. An INVALID leftover of a failed concurrent build under a non-unique model
     name is deferred the same way, to be dropped and rebuilt. UNIQUE indexes stay in-band: they are
-    invariants the code relies on, and their failure stops the convergence (below).
+    invariants the code relies on, and their failure stops the convergence (below). The exception is
+    a unique index the model marks ``info={"concurrently": True}``: another constraint already keeps
+    its rows unique, so it is deferred like a non-unique one.
 
     A non-unique index is a performance hint: losing one degrades latency, nothing else, so a
     failed CREATE stays tolerated at DEBUG. A UNIQUE index is an *invariant the application code
@@ -132,7 +135,8 @@ def _sync_indexes(conn: Connection, base, deferred: list | None = None):
             continue
         existing = {idx["name"] for idx in inspector.get_indexes(table.name) if idx["name"]}
         for index in table.indexes:
-            unique = bool(getattr(index, "unique", False))
+            unique = (bool(getattr(index, "unique", False))
+                      and not (getattr(index, "info", None) or {}).get("concurrently"))
             if index.name and index.name in existing:
                 if index.name not in invalid:
                     continue
@@ -150,7 +154,7 @@ def _sync_indexes(conn: Connection, base, deferred: list | None = None):
                 with conn.begin_nested():
                     index.create(conn)
             except Exception as e:
-                if getattr(index, "unique", False):
+                if unique:
                     logger.error(
                         "schema-sync: UNIQUE index %s on %s NOT created: %s",
                         index.name, table.name, e,
@@ -199,17 +203,18 @@ def _concurrent_index_sql(index, dialect) -> str:
     from sqlalchemy.schema import CreateIndex  # noqa: PLC0415
 
     ddl = str(CreateIndex(index, if_not_exists=True).compile(dialect=dialect))
-    prefix = "CREATE INDEX IF NOT EXISTS "
+    create = "CREATE UNIQUE INDEX " if index.unique else "CREATE INDEX "
+    prefix = create + "IF NOT EXISTS "
     if not ddl.startswith(prefix):
         raise ValueError(f"unexpected index DDL for {index.name}: {ddl[:80]}")
-    return "CREATE INDEX CONCURRENTLY IF NOT EXISTS " + ddl[len(prefix):]
+    return create + "CONCURRENTLY IF NOT EXISTS " + ddl[len(prefix):]
 
 
 def _build_deferred_indexes(conn: Connection, indexes: list) -> None:
-    """Build each deferred non-unique index CONCURRENTLY. ``conn`` must be in AUTOCOMMIT.
+    """Build each deferred index CONCURRENTLY. ``conn`` must be in AUTOCOMMIT.
 
     A failed build is logged with the statement to run by hand and does not fail the convergence:
-    a non-unique index is a performance hint. Postgres leaves an INVALID index behind a failed
+    a deferred index is a performance hint. Postgres leaves an INVALID index behind a failed
     concurrent build; the next convergence drops and rebuilds it."""
     if not indexes:
         return
@@ -231,9 +236,11 @@ def _build_deferred_indexes(conn: Connection, indexes: list) -> None:
                 logger.info("schema-sync: built index %s on %s concurrently in %.2fs",
                             index.name, index.table.name, time.monotonic() - started)
             except DBAPIError as e:
+                # A unique violation quotes the colliding key, which may be a credential's hash.
+                reason = type(e.orig).__name__ if index.unique else getattr(e, "orig", e)
                 logger.error("schema-sync: index %s on %s NOT built (%s); the next convergence "
                              "retries it. By hand: DROP INDEX CONCURRENTLY IF EXISTS %s; %s",
-                             index.name, index.table.name, getattr(e, "orig", e), index.name, sql)
+                             index.name, index.table.name, reason, index.name, sql)
     finally:
         conn.execute(text("RESET lock_timeout"))
         conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": CONCURRENT_INDEX_LOCK_KEY})
@@ -382,6 +389,48 @@ def _bound_sign_in_credentials(conn: Connection):
                     "their cookie (created_at + 30 days)", result.rowcount)
 
 
+# MIGRATION-0013 — the hash of every key and session stored before `api_tokens.token_hash` existed.
+#
+# One UPDATE per row, so it never runs under the convergence's lock: it runs after the commit, on the
+# autocommit connection, one short transaction per TOKEN_HASH_BATCH rows. A row another transaction
+# holds is skipped, not waited for. Only rows with no hash are selected, so a second run, or several
+# replicas at once, change nothing twice. A row it leaves (skipped, or written by the previous
+# release afterwards) still validates and is hashed when it is next used (`app/validate.find_key`).
+TOKEN_HASH_BATCH = 1000
+_FILL_TOKEN_HASHES = text(
+    f"UPDATE api_tokens SET token_hash = {token_hash_sql('token')} WHERE id IN ("
+    "SELECT id FROM api_tokens WHERE id > :after AND token_hash IS NULL AND token IS NOT NULL "
+    "ORDER BY id LIMIT :batch FOR UPDATE SKIP LOCKED) RETURNING id")
+
+
+def fill_token_hashes(conn: Connection) -> int:
+    """Hash every row that has none; returns how many. ``conn`` must be in AUTOCOMMIT."""
+    filled = after = 0
+    conn.execute(text(f"SET lock_timeout = '{LOCK_TIMEOUT_MS}ms'"))
+    try:
+        while True:
+            ids = conn.execute(_FILL_TOKEN_HASHES,
+                               {"after": after, "batch": TOKEN_HASH_BATCH}).scalars().all()
+            if not ids:
+                return filled
+            filled, after = filled + len(ids), max(ids)
+    finally:
+        conn.execute(text("RESET lock_timeout"))
+
+
+def _after_commit(conn: Connection, deferred: list):
+    """What must not run under the convergence's lock. ``conn`` must be in AUTOCOMMIT. The hashes
+    come before their index, so the index is built once, over filled rows."""
+    try:
+        filled = fill_token_hashes(conn)
+        if filled:
+            logger.info("schema-sync (MIGRATION-0013): hashed %d stored key(s)", filled)
+    except DBAPIError as e:
+        logger.error("schema-sync: stored keys NOT all hashed (%s); each is hashed when it is next "
+                     "used, and the next convergence retries", type(e.orig).__name__)
+    _build_deferred_indexes(conn, deferred)
+
+
 def _sync_functions(conn: Connection):
     conn.execute(text(_MEETING_EVENT_TIME_FN))
 
@@ -416,7 +465,7 @@ def _ensure_schema_sync(conn: Connection, base, deferred: list | None = None):
     _backfill_token_scopes(conn, predate_scopes)       # MIGRATION-0004 data backfill
     _ensure_default_org(conn)                          # MIGRATION-0008 the default org row
     _bound_sign_in_credentials(conn)                   # MIGRATION-0011 sign-in credentials end
-    _sync_indexes(conn, base, deferred)                # additive indexes (non-unique: deferred)
+    _sync_indexes(conn, base, deferred)                # additive indexes (most: deferred)
 
 
 def _deferred_list(engine) -> list | None:
@@ -437,13 +486,13 @@ async def ensure_schema(engine, base):
                            LOCK_TIMEOUT_MS, wait)
             await asyncio.sleep(wait)
             continue
-        if deferred:
+        if deferred is not None:
             try:
                 async with engine.connect() as conn:
                     conn = await conn.execution_options(isolation_level="AUTOCOMMIT")
-                    await conn.run_sync(_build_deferred_indexes, deferred)
-            except Exception as e:  # noqa: BLE001 — a performance hint never fails the convergence
-                logger.error("schema-sync: concurrent index builds did not run: %s", e)
+                    await conn.run_sync(_after_commit, deferred)
+            except Exception as e:  # noqa: BLE001 — neither step is needed for a correct answer
+                logger.error("schema-sync: the steps after the commit did not finish: %s", e)
         return
 
 
@@ -461,10 +510,10 @@ def ensure_schema_sync(engine, base):
                            LOCK_TIMEOUT_MS, wait)
             time.sleep(wait)
             continue
-        if deferred:
+        if deferred is not None:
             try:
                 with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
-                    _build_deferred_indexes(conn, deferred)
-            except Exception as e:  # noqa: BLE001 — a performance hint never fails the convergence
-                logger.error("schema-sync: concurrent index builds did not run: %s", e)
+                    _after_commit(conn, deferred)
+            except Exception as e:  # noqa: BLE001 — neither step is needed for a correct answer
+                logger.error("schema-sync: the steps after the commit did not finish: %s", e)
         return

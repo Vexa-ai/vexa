@@ -9,6 +9,7 @@ The groups, by file name:
 | `test_validate_*`, `test_internal_validate_*` | the `/internal/validate` oracle: keys, delegation tokens, revocation, lock waits |
 | `test_internal_*` | the other internal-tier routes and who may call them |
 | `test_signin_*`, `test_claim_code.py`, `test_bootstrap_admin.py`, `test_admin_account.py`, `test_session_credential.py`, `test_connect.py` | sign-in, the administrator claim and sessions |
+| `test_token_hash.py`, `test_token_hash_pg.py` | keys and sessions found by hash, the fill, the erase command and the way back |
 | `test_admin_user_*`, `test_test_users.py`, `test_email_*` | the admin tier's user routes and address handling |
 | `test_bot_*`, `test_capture_signal*`, `test_guest_prelobby_failure_policy.py` | what a bot launch is told: limits, flags, failure policy |
 | `test_person_*`, `test_user_*`, `test_model_*`, `test_default_model_field.py`, `test_calendar_*`, `test_transcription_*`, `test_notification_policy.py`, `test_presence_setting.py`, `test_public_profile.py` | settings of a person and of the deployment |

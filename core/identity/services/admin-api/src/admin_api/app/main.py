@@ -37,6 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..schema.models import (APIToken, Meeting, MeetingSession, PersonPhoto, PlatformSetting,
                              Transcription, User)
+from ..token_hash import token_hash
 from ..token_scope import VALID_SCOPES, generate_prefixed_token
 from .. import obs
 from .db import get_db
@@ -109,9 +110,10 @@ async def get_current_user(api_key: str = Security(USER_KEY_HEADER),
                            db: AsyncSession = Depends(get_db)) -> User:
     if not api_key:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="Missing API Key")
-    row = (await db.execute(select(APIToken).where(APIToken.token == api_key))).scalars().first()
-    if not row:
+    found = await validate_mod.find_key(db, select(APIToken), api_key)
+    if not found:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Invalid API Key")
+    row = found[0]
     token_scopes = set(row.scopes) if row.scopes else set()
     if not token_scopes & VALID_SCOPES:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Token scope not authorized for this endpoint")
@@ -605,8 +607,10 @@ def mint_key(db: AsyncSession, *, user_id: int, scopes: List[str], name: Optiona
     """THE ONE PLACE A KEY IS MINTED — `POST /admin/users/{id}/tokens` and `POST /connect`
     (app/connect.py) both call it. One `api_tokens` row, its value prefixed by its first scope, added
     to the caller's transaction (the caller commits). Always a KEY: nothing here reaches
-    `kind`; a session is minted only by `POST /internal/sessions` (app/sessions.py)."""
-    tok = APIToken(token=generate_prefixed_token(scopes[0]), user_id=user_id, scopes=list(scopes),
+    `kind`; a session is minted only by `POST /internal/sessions` (app/sessions.py). The value is
+    answered from this object, never re-read: the row may not keep it (MIGRATION-0013)."""
+    value = generate_prefixed_token(scopes[0])
+    tok = APIToken(token=value, token_hash=token_hash(value), user_id=user_id, scopes=list(scopes),
                    name=name, created_at=created_at or datetime.utcnow(), expires_at=expires_at,
                    kind="key")
     db.add(tok)
@@ -949,7 +953,6 @@ def create_app() -> FastAPI:
             expires_at = datetime.utcnow() + timedelta(seconds=token_expires_in)
         tok = mint_key(db, user_id=user_id, scopes=scope_list, name=token_name, expires_at=expires_at)
         await db.commit()
-        await db.refresh(tok)
         return TokenResponse.model_validate(tok)
 
     # --- GET /admin/users/{user_id}/tokens → the user's tokens, metadata only (no secret values).

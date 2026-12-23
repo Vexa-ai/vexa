@@ -258,7 +258,13 @@ class APIToken(Base):
     __tablename__ = "api_tokens"
 
     id = Column(Integer, primary_key=True, index=True)
-    token = Column(String(255), unique=True, index=True, nullable=False)
+    # The value, readable: written so that the previous release can still look a key up, until an
+    # operator runs `python -m admin_api.erase_key_values`; NULL from then on. A database made before
+    # MIGRATION-0013 keeps NOT NULL here until that command.
+    token = Column(String(255), unique=True, index=True, nullable=True)
+    # MIGRATION-0013: what every lookup goes by (`token_hash.token_hash`). NULL only on a row the
+    # previous release wrote and nothing has hashed yet.
+    token_hash = Column(String(64), nullable=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     scopes = Column(ARRAY(Text), nullable=False, server_default=text("'{}'::text[]"))
     name = Column(String(255), nullable=True)
@@ -270,6 +276,11 @@ class APIToken(Base):
     kind = Column(String(16), nullable=False, server_default=text("'key'"))
 
     user = relationship("User", back_populates="api_tokens")
+
+    __table_args__ = (
+        # Built after the convergence commits, never under its lock on this table (`_sync_indexes`).
+        Index("ux_api_tokens_token_hash", "token_hash", unique=True, info={"concurrently": True}),
+    )
 
 
 # --------------------------------------------------------------------------- #
