@@ -244,6 +244,22 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                   <CalendarDays className="h-5 w-5" />
                   Calendar
                 </Link>
+                {/* Bot accounts */}
+                {config?.botAccounts && (
+                  <Link
+                    href="/bot-accounts"
+                    onClick={onClose}
+                    className={cn(
+                      "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                      pathname.startsWith("/bot-accounts")
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                    )}
+                  >
+                    <Bot className="h-5 w-5" />
+                    Bot accounts
+                  </Link>
+                )}
                 {/* Profile */}
                 <Link
                   href="/profile"

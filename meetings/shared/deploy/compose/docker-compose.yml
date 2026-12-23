@@ -1938,6 +1938,8 @@ services:
       - AZURE_AD_CLIENT_SECRET=${MICROSOFT_CLIENT_SECRET:-}
       - AZURE_AD_TENANT_ID=${MICROSOFT_TENANT_ID:-}
       - DEFAULT_BOT_NAME=${DEFAULT_BOT_NAME:-}
+      # Unproven features (VEXA_FEATURES): the dashboard shows the pages of those that are on.
+      - VEXA_FEATURES=${VEXA_FEATURES:-}
     healthcheck:
       test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000/',r=>process.exit(r.statusCode<500?0:1)).on('error',()=>process.exit(1))"]
       interval: 10s

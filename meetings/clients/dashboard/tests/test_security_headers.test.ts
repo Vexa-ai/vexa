@@ -41,7 +41,8 @@ function effectiveHeaders(rules: HeaderRule[], path: string, basePath = "") {
   return out;
 }
 
-const FRAMED_PATHS = ["/", "/meetings", "/meetings/123", "/api/config", "/billing", "/browser-x", "/login", "/ws", "/b", "/b/tok/vnc/vnc.html"];
+const FRAMED_PATHS = ["/", "/meetings", "/meetings/123", "/api/config", "/billing", "/browser-x", "/login", "/ws", "/b", "/b/tok/vnc/vnc.html", "/bot-accounts",
+  "/api/vexa/bot-accounts", "/api/vexa/bot-accounts/sessions/x/view/vnc.html"];
 
 beforeEach(() => {
   for (const k of ENV_KEYS) saved[k] = process.env[k];
@@ -58,8 +59,9 @@ afterEach(() => {
 describe("dashboard anti-framing headers (#1969)", () => {
   it("every rule carries exactly the two anti-framing headers with exact values", async () => {
     const { rules } = await loadConfig();
-    expect(rules.length).toBeGreaterThan(0);
-    for (const r of rules) {
+    const antiFraming = rules.filter((r) => !r.source.includes("/view/"));
+    expect(antiFraming.length).toBe(rules.length - 1);
+    for (const r of antiFraming) {
       expect(r.headers).toEqual([
         { key: "X-Frame-Options", value: "DENY" },
         { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
@@ -74,6 +76,16 @@ describe("dashboard anti-framing headers (#1969)", () => {
     expect(h.get("x-frame-options")).toBe("DENY");
     expect(h.get("content-security-policy")).toBe("frame-ancestors 'none'");
     expect(h.size).toBe(2);
+  });
+
+  it.each(["", "/x"])("the sign-in browser's view may be framed by the dashboard itself, base path '%s'", async (base) => {
+    const { rules } = await loadConfig(base || undefined);
+    const path = `${base}/api/vexa/bot-accounts/sessions/${"a".repeat(32)}/view/app/ui.js`;
+    const h = effectiveHeaders(rules, path, base);
+    expect(h.get("x-frame-options")).toBe("SAMEORIGIN");
+    const policy = h.get("content-security-policy")!.split("; ");
+    expect(policy).toContain("frame-ancestors 'self'");
+    expect(policy).toContain("script-src 'self'");
   });
 
   it("basePath /x keeps the same sources, and Next's prefixing covers the same paths", async () => {
