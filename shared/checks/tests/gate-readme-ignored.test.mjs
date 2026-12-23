@@ -53,3 +53,27 @@ test("a folder named tests, and all under it, needs no README; any other folder 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("a folder inside a module needs no README where the module's README names it", () => {
+  const root = mkdtempSync(join(tmpdir(), "gate-readme-"));
+  const missing = (dir) => assert.throws(() => readme(root), (e) => (e.stdout + e.stderr).includes(`missing/empty README: ${dir}/ `));
+  try {
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    write(root, "README.md", "root: app/ and plain/\n");
+    write(root, "app/package.json", "{}\n");
+    write(root, "app/README.md", "`src/chat/reader.ts` reads the chat\n");
+    write(root, "app/src/chat/reader.ts", "\n");
+    assert.match(readme(root), /gate:readme — 4 dirs/);
+    write(root, "app/src/video/one.ts", "\n");
+    missing("app/src/video");
+    write(root, "app/README.md", "src/\n  chat/   reads the chat\n  video/  the picture\n");
+    assert.match(readme(root), /gate:readme — 5 dirs/);
+    write(root, "app/src/video/package.json", "{}\n");
+    missing("app/src/video"); // a module of its own needs its own page
+    write(root, "app/src/video/README.md", "the picture\n");
+    write(root, "plain/one.txt", "\n");
+    missing("plain"); // a top folder too, whatever the root's page says
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

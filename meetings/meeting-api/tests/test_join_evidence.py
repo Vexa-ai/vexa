@@ -667,7 +667,7 @@ _FIXTURES = [
 # The control-plane-unreachable abort (#530) has no HTTP fixture ON PURPOSE: that terminal is emitted
 # precisely when the callback channel is down, so it can never be replayed through the callback. Its
 # classification is pinned at the unit level instead (see the `_CLASSIFY_CASES` row), and end to end
-# on the bot side (`meetings/bot/src/join-evidence.test.ts`), where the event is actually built.
+# on the bot side (`meetings/bot/src/join/tests/evidence.test.ts`), where the event is actually built.
 
 
 def test_control_plane_unreachable_abort_is_a_system_fault():
@@ -898,11 +898,11 @@ def test_the_bot_and_control_plane_speak_the_same_vocabulary():
     root = Path(__file__).resolve()
     ts = None
     for parent in root.parents:
-        candidate = parent / "meetings" / "bot" / "src" / "join-evidence.ts"
+        candidate = parent / "meetings" / "bot" / "src" / "join/evidence.ts"
         if candidate.is_file():
             ts = candidate.read_text()
             break
-    assert ts is not None, "bot join-evidence.ts not found from the meeting-api tests"
+    assert ts is not None, "bot join/evidence.ts not found from the meeting-api tests"
 
     assert _bot_union_members(ts, "JoinFailureReason") == {r.value for r in JoinFailureReason}
     assert _bot_union_members(ts, "JoinFailureAttribution") == {a.value for a in JoinFailureAttribution}
@@ -912,7 +912,7 @@ def test_the_two_implementations_agree_on_the_lobby_expiry_boundary():
     """The single most consequential shared constant: it is what splits #1058's two populations."""
     root = Path(__file__).resolve()
     for parent in root.parents:
-        candidate = parent / "meetings" / "bot" / "src" / "join-evidence.ts"
+        candidate = parent / "meetings" / "bot" / "src" / "join/evidence.ts"
         if candidate.is_file():
             ts = candidate.read_text()
             break

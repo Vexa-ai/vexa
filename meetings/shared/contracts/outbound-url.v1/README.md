@@ -22,7 +22,7 @@ name, a single label) is refused before any lookup.
 |---|---|
 | `ssrf.py` | the canonical implementation (Python, stdlib only). Vendored verbatim into each Python image that fetches such a URL; `shared/checks/parity.json` fact `outbound-url-guard` fails the build when a copy differs. |
 | `outbound-url.schema.json` | the shape of the case table (sealed). |
-| `golden/outbound-url-vectors.json` | the case table: addresses, host names and URLs, each with its verdict. Both implementations' test suites read a byte-identical copy (fact `outbound-url-vectors`): meeting-api `tests/test_outbound_url_vectors.py` and `@vexa/transcribe-whisper` `src/url-guard.test.ts`. |
+| `golden/outbound-url-vectors.json` | the case table: addresses, host names and URLs, each with its verdict. Both implementations' test suites read a byte-identical copy (fact `outbound-url-vectors`): meeting-api `tests/test_outbound_url_vectors.py` and `@vexa/transcribe-whisper` `src/tests/url-guard.test.ts`. |
 | `validate.mjs` | `gate:schema`: the golden and every copy a suite reads conform. |
 
 **Changing the rule:** edit `ssrf.py` and the table here, copy both verbatim over every site the
@@ -50,7 +50,7 @@ Where each service applies it:
 | credential broker (`ssrf.py`) | custom-service calls and OAuth exchanges: the host must resolve only to public addresses | `secret_service.py`, `service_oauth.py` |
 | bot (`@vexa/transcribe-whisper` `url-guard.ts`) | the person's own transcription endpoint, on every request (`publicOnly` when the endpoint's owner is the customer) | `transcription-client.ts` |
 | meeting-api (`webhooks/ssrf.py`) | a bot's `meeting_url`: the host must be the platform's (or, for Jitsi and Zoom front doors, the organisation's own) and resolve only to public or operator-listed addresses | `bot_spawn/meeting_host.py` |
-| bot (`url-guard.ts`) | every navigation and redirect of the bot's browser: resolved and checked before Chromium follows it; any request to an internal literal or deployment-only name refused; an organisation's own meeting host pinned in Chromium's resolver | `meetings/bot/src/meeting-navigation.ts` |
+| bot (`url-guard.ts`) | every navigation and redirect of the bot's browser: resolved and checked before Chromium follows it; any request to an internal literal or deployment-only name refused; an organisation's own meeting host pinned in Chromium's resolver | `meetings/bot/src/join/navigation.ts` |
 
 The deployment's own endpoints, such as its bundled transcription service, are operator configuration and are not held to this rule.
 
@@ -96,4 +96,4 @@ Deny tests:
 | admin-api | `meetings/identity/vexa_identity/person/tests/test_saved_url_guard.py` | `test_an_internal_feed_is_refused`, `test_a_saved_url_is_checked_without_a_lookup` |
 | meeting-api, the operator allowance | `meetings/meeting-api/tests/test_calendar_feed_allow.py` | `test_everything_else_stays_refused_with_an_allowance`, `test_a_listed_host_that_rebinds_to_metadata_at_connect_is_never_dialled`, `test_the_allowance_never_reaches_customer_webhooks`, `test_an_unsafe_or_malformed_entry_refuses_the_boot` |
 | admin-api, the operator allowance | `meetings/identity/vexa_identity/person/tests/test_calendar_enterprise.py` | `test_with_an_allowance_everything_else_internal_is_still_refused`, `test_an_unsafe_allowance_entry_is_refused` |
-| bot | `meetings/bot/modules/whisper/src/url-guard.test.ts` | checks `address <addr>`, `url <url>` (every table row), `lookup refuses when any answer is internal`, `customer endpoint refused: …`, `the internal server was never reached` |
+| bot | `meetings/bot/modules/whisper/src/tests/url-guard.test.ts` | checks `address <addr>`, `url <url>` (every table row), `lookup refuses when any answer is internal`, `customer endpoint refused: …`, `the internal server was never reached` |

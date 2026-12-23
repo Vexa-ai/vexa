@@ -51,7 +51,7 @@ def _final_stage(dockerfile: str) -> str:
 
 
 def test_lite_ships_the_aws_cli_that_restores_a_signed_in_bots_session():
-    """The bot restores its stored browser session with `aws s3` (remote-browser session-store.ts), so
+    """The bot restores its stored browser session with `aws s3` (remote-browser session/profile.ts), so
     the image that runs the bot carries the CLI, installed by the one script the bot's own image runs."""
     bot_df = (ROOT / "meetings" / "bot" / "Dockerfile").read_text()
     for dockerfile in (bot_df, LITE_DF):

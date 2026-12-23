@@ -1,0 +1,170 @@
+/**
+ * The chat reader: each new line from another participant, once, as `{ sender, text }`.
+ *
+ * Meet has no chat API and keeps messages in the page only while the panel is open, so the reader
+ * opens the panel itself and checks again on every poll. What is on screen when the panel first
+ * opens was written before the reader started: it is recorded as seen and not emitted.
+ */
+import {
+  firstMatch, findGmeetChatContainer, gmeetChatPanelState, findGmeetChatComposer,
+  findGmeetChatToggle, openGmeetChatPanel,
+} from './lookups.js';
+import { claimSent } from './own-lines.js';
+import {
+  gmeetChatContainerSelectors, gmeetChatMessageSelectors, gmeetChatSenderSelectors,
+  gmeetChatTextSelectors, gmeetChatSelfLabels,
+} from './selectors.js';
+import { normalize, fold } from './text.js';
+import { isShown } from './visible.js';
+
+export interface GmeetChatMessage { sender: string; text: string }
+
+export interface GmeetChatOptions {
+  log?: (m: string) => void;
+  onMessage: (msg: GmeetChatMessage) => void;
+  /** The bot's display name — a message under it is the bot's own, like "You". */
+  selfName?: string;
+  /** Poll interval (ms) for the panel re-check + rescan. Default 2000. */
+  pollMs?: number;
+  /** Minimum gap (ms) between attempts to re-open a closed panel. Default 10000. */
+  reopenMs?: number;
+}
+
+export interface GmeetChat {
+  destroy(): void;
+  getState(): {
+    matchedContainer: string | null;
+    matchedComposer: string | null;
+    panelOpen: boolean;
+    primed: boolean;
+    seen: number;
+    recent: GmeetChatMessage[];
+    candidates: Array<{ sel: string; count: number }>;
+  };
+}
+
+export function createGmeetChat(opts: GmeetChatOptions): GmeetChat {
+  const log = opts.log || (() => {});
+  const selfName = fold(opts.selfName || '');
+  const reopenMs = opts.reopenMs ?? 10_000;
+  const seenKeys = new Set<string>();
+  const recent: GmeetChatMessage[] = [];
+  let matchedContainer: string | null = null;
+  let matchedComposer: string | null = null;
+  let container: Element | null = null;
+  let panelOpen = false;
+  let primed = false;
+  let lastOpenAttempt = -Infinity;
+
+  const textOf = (el: Element | null): string => normalize(el?.textContent || '');
+
+  // The sender header is shared by a run of messages: climb from the message to the
+  // nearest ancestor that names a sender (its own attribute, or a header inside it).
+  const senderOf = (node: Element): string => {
+    let cur: Element | null = node;
+    for (let i = 0; i < 5 && cur; i++, cur = cur.parentElement) {
+      const attr = normalize(cur.getAttribute('data-sender-name') || '');
+      if (attr) return attr;
+      if (cur === node) continue;   // a header lives beside the message, never inside it
+      const t = textOf(firstMatch(cur, gmeetChatSenderSelectors));
+      if (t) return t;
+    }
+    return '';
+  };
+
+  const keyOf = (node: Element, sender: string, text: string): string => {
+    const id = node.getAttribute('data-message-id');
+    return id ? `id:${id}` : `txt:${sender}\u0000${text}`;
+  };
+
+  const extract = (node: Element): { msg: GmeetChatMessage; key: string; unlabelled: boolean } | null => {
+    const textEl = node.matches?.(gmeetChatTextSelectors.join(',')) ? node : firstMatch(node, gmeetChatTextSelectors);
+    const text = textOf(textEl ?? node);
+    if (!text) return null;   // not rendered yet — left unseen so a later scan reads it
+    const named = senderOf(node);
+    const sender = named || 'Unknown';
+    return { msg: { sender, text }, key: keyOf(node, sender, text), unlabelled: !named };
+  };
+
+  const isOwn = (msg: GmeetChatMessage): boolean => {
+    const s = fold(msg.sender);
+    return gmeetChatSelfLabels.includes(s) || (!!selfName && s === selfName);
+  };
+
+  const messageNodes = (root: ParentNode): Element[] => {
+    for (const sel of gmeetChatMessageSelectors) {
+      const nodes = Array.from(root.querySelectorAll(sel));
+      if (nodes.length) return nodes;
+    }
+    return [];
+  };
+
+  const scan = () => {
+    const root: ParentNode = container ?? document;
+    for (const node of messageNodes(root)) {
+      const got = extract(node);
+      if (!got || seenKeys.has(got.key)) continue;
+      seenKeys.add(got.key);
+      // What is on screen when the panel first opens predates the reader — recorded, not emitted.
+      if (!primed) continue;
+      const justSent = claimSent(got.msg.text, got.unlabelled);
+      if (isOwn(got.msg) || justSent) {
+        if (justSent) log(`chat: own line skipped (${got.unlabelled ? 'unlabelled' : `under "${got.msg.sender}"`})`);
+        continue;
+      }
+      recent.push(got.msg);
+      if (recent.length > 30) recent.shift();
+      log(`chat ${got.msg.sender}: ${got.msg.text.slice(0, 60)}`);
+      try { opts.onMessage(got.msg); } catch { /* never break capture */ }
+    }
+  };
+
+  const observer = new MutationObserver(() => { if (primed) scan(); });
+
+  const tick = () => {
+    const found = findGmeetChatContainer();
+    const composer = findGmeetChatComposer();
+    matchedComposer = composer?.via ?? null;
+    // The toggle's own aria-pressed is the authority when it says; otherwise a visible list,
+    // composer or message means the panel is open.
+    const toggleSays = gmeetChatPanelState();
+    panelOpen = toggleSays === 'open'
+      || (toggleSays === null && !!(found || composer || messageNodes(document).some(isShown)));
+    if (!panelOpen) {
+      const now = Date.now();
+      if (now - lastOpenAttempt >= reopenMs) {
+        lastOpenAttempt = now;
+        const toggle = findGmeetChatToggle();
+        if (openGmeetChatPanel()) log(`chat panel closed — opened it (toggle via ${toggle?.via ?? 'none'})`);
+      }
+      return;
+    }
+    if (found && found.el !== container) {
+      container = found.el;
+      matchedContainer = found.via;
+      observer.disconnect();
+      observer.observe(container, { childList: true, subtree: true, characterData: true });
+      log(`chat container matched: ${matchedContainer}`);
+    }
+    scan();
+    if (!primed) { primed = true; log(`chat primed (${seenKeys.size} message(s) already on screen; composer via ${matchedComposer ?? 'none'})`); }
+  };
+
+  tick();
+  const poll = setInterval(tick, opts.pollMs ?? 2000);
+
+  return {
+    destroy() { clearInterval(poll); observer.disconnect(); },
+    getState() {
+      return {
+        matchedContainer,
+        matchedComposer,
+        panelOpen,
+        primed,
+        seen: seenKeys.size,
+        recent: recent.slice(-10),
+        candidates: gmeetChatContainerSelectors.map((sel) => ({ sel, count: document.querySelectorAll(sel).length })),
+      };
+    },
+  };
+}

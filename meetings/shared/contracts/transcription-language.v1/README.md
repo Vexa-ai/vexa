@@ -73,7 +73,7 @@ model reads to.
 | meeting-api `bot_spawn/transcription_language.py` | validates every tier, resolves, stores, publishes |
 | meeting-api `bot_spawn/language_catalog.py` | `catalog.json`; answers `GET /transcription/languages` |
 | identity admin-api | validates and stores the user tier |
-| meeting bot `src/transcription-language.ts` | applies the setting and every `reconfigure` |
+| meeting bot `src/transcription/language.ts` | applies the setting and every `reconfigure` |
 | terminal, MCP `request_meeting_bot` / `update_bot_config` | write the meeting tier |
 
 Run `node validate.mjs --check`. Changing a shape is a contract change: re-seal with

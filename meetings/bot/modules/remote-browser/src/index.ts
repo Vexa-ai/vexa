@@ -1,44 +1,24 @@
 /**
- * @vexa/remote-browser — the browser-as-container + session-persistence brick.
- *
- * One concern: a VNC/CDP-attachable *persistent* browser whose login session
- * (cookies / localStorage / Login Data) is saved and retrievable — so the join
- * layer can be handed an already-authenticated page (BotConfig.authenticated).
- *
- * Two flows:
- *   1. provisionLogin()  — start browser + VNC → human logs in → persist session.
- *   2. launchPersistentBrowser({dataDir}) + validateLoggedIn() — restore + confirm.
- *
- * Backends: S3 (syncBrowserData{To,From}S3 — production) or local (save/loadSessionLocal), both
- * limited to SESSION_PROFILE (the session-profile.v1 contract's profile); readSessionProfile builds
- * the body of a bot's write-back, which goes through meeting-api, never to the store directly.
- * Carved from vexa-bot/core/src/{s3-sync.ts, browser-session.ts, constans.ts}; the bot
- * now imports these instead of re-declaring them (one-way rule: services import bricks).
+ * The door of @vexa/remote-browser: sign in once, save the session, start a later browser with it.
  */
 
 // Session store (persist / retrieve)
 export {
   BROWSER_DATA_DIR,
-  BROWSER_CACHE_EXCLUDES,
-  s3Sync,
-  syncBrowserDataFromS3,
-  syncBrowserDataToS3,
-  saveSessionLocal,
-  loadSessionLocal,
   cleanStaleLocks,
   ensureBrowserDataDir,
   makeEphemeralProfileDir,
   removeProfileDir,
-  SessionSyncError,
-  SESSION_PROFILE,
-  isSessionProfilePath,
-  collectSessionProfile,
-  readSessionProfile,
-  writeSessionProfile,
-  CREDENTIAL_FILES,
-  prepareSignInProfile,
-} from './session-store';
-export type { S3Config, SessionProfileSpec, ProfileFile } from './session-store';
+} from './session/profile-dir';
+export { BROWSER_CACHE_EXCLUDES, s3Sync, syncBrowserDataFromS3, syncBrowserDataToS3 } from './session/s3-store';
+export { saveSessionLocal, loadSessionLocal } from './session/local-store';
+export { SessionSyncError } from './session/errors';
+export { SESSION_PROFILE, isSessionProfilePath, CREDENTIAL_FILES } from './session/profile';
+export { collectSessionProfile, readSessionProfile, writeSessionProfile } from './session/profile-files';
+export { prepareSignInProfile } from './session/preferences';
+export type { S3Config } from './session/s3-store';
+export type { SessionProfileSpec } from './session/profile';
+export type { ProfileFile } from './session/profile-files';
 
 // Launch flags (persistent-context / interactive)
 export { getAuthenticatedBrowserArgs, getBrowserSessionArgs, CDP_DEBUG_ARGS } from './args';

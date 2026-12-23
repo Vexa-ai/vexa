@@ -1,45 +1,44 @@
-# @vexa/recording — the recording brick (emits `recording.v1`)
+# @vexa/recording
 
-_meetings/ · module · acquire (PulseAudio / MediaRecorder) + deliver (chunked upload) + Node master codec._
+**One idea:** a meeting's recording leaves the bot in pieces, each uploaded the moment it exists, so a bot killed mid-meeting has already delivered everything but its last few seconds. The master file is assembled from the pieces by whoever receives them, never on the capture side.
 
-One concern, two halves that always work together:
+Contract: [`recording.v1`](src/contracts/recording-v1.md) (`seq`, `is_final`, `format`, bytes). The bot sends it as HTTP multipart to Meeting API's `/internal/recordings/upload`; the desktop sends the same chunk over its capture WebSocket, encoded by [`@vexa/capture-codec`](../capture-codec/).
 
-- **ACQUIRE** — `AudioCaptureSource` (`PulseAudioCapture` = Zoom's `parecord` subprocess; `MediaRecorderCapture`
-  = the GMeet/Teams browser-MediaRecorder bridge over a Playwright `Page`) + `UnifiedRecordingPipeline`
-  drive raw meeting audio into a `ChunkSink`. `VideoRecordingService` captures the Xvfb display via
-  ffmpeg `x11grab`.
-- **DELIVER** — `RecordingService` / `VideoRecordingService` chunk-upload over HTTP multipart to the
-  server-side receiver (meeting-api `/internal/recordings/upload`), which assembles the final file.
+## Files
 
-Internal strategy axes (NOT separate bricks): MediaRecorder (gmeet/teams) vs PulseAudio (zoom); audio
-vs video (x11grab). All host couplings are **injected** — the brick never imports the bot (one-way rule).
-The `ChunkSink` and the loggers (`setLoggers`) are handed in.
+| File | What it holds |
+|---|---|
+| `src/index.ts` | the door: everything a host may import |
+| `src/deliver/recording-service.ts` | `RecordingService`: upload one chunk or one HLS file; or a WAV file on disk, uploaded whole |
+| `src/deliver/retry.ts` | how long an upload is tried again before its bytes are given up |
+| `src/deliver/multipart.ts` | one multipart body and one POST, used by every upload |
+| `src/acquire/recording-capture.ts` | `RecordingCaptureService`: the bot's display and the meeting's sound as live HLS, through one ffmpeg |
+| `src/acquire/video-encoder.ts` | the ffmpeg arguments per codec and accelerator |
+| `src/recording-assembler.ts` | collect chunks by seq; build the master on the final chunk or on close |
+| `src/recording-codec.ts` | `buildRecordingMaster`: WebM chunks joined, WAV chunks merged under one header |
+| `src/wav.ts` | the 44-byte PCM WAV header and float → int16 |
+| `src/log.ts` | `log` and `logJSON`, replaced by the host through `setLoggers` |
+| `src/contracts/` | the contract and its golden vectors, which Meeting API's Python is held to as well |
 
-`buildRecordingMaster(format, chunks)` is the **`recording.v1` MASTER codec** (Node): byte-concat for
-WebM, RIFF-aware header-merge for WAV. It is the twin of meeting-api's `recording_codec.py`, pinned to
-the SAME golden vectors (`src/contracts/golden/`) — used by the all-Node desktop, which has no meeting-api.
+The sound alone is taken in the meeting page, by [`@vexa/record-chunker`](../record-chunker/).
 
-> recording.v1 has TWO transports by deployment (deliberate): the bot/prod path is HTTP multipart
-> (`RecordingService.uploadChunk`); the desktop path is the same `recording.v1` chunk over the ingest WS,
-> encoded by [`@vexa/capture-codec`](../capture-codec/) (`encodeRecordingChunk`). Same `{seq, is_final,
-> format, bytes}` contract, two wires.
+## Reading order
 
-## Surface
-`UnifiedRecordingPipeline` · `PulseAudioCapture` · `MediaRecorderCapture` · `RecordingService` ·
-`VideoRecordingService` · `buildRecordingMaster` · `setLoggers` · `setSessionStartProvider`
-(+ types `AudioChunk`, `AudioCaptureSource`, `ChunkSink`, `SessionStartSink`, `VideoHwAccel`, …).
-Front door: [`src/index.ts`](src/index.ts).
+`deliver/recording-service.ts` → `deliver/retry.ts` → `deliver/multipart.ts` (the bot's side: a chunk leaves). Then `recording-assembler.ts` → `recording-codec.ts` (the desktop's side: chunks become one file). Then `acquire/` (video).
 
-## Verify
-`pnpm --filter @vexa/recording run build` — `tsc` clean (self-contained CommonJS `tsconfig`: this is a
-Node brick — `__dirname`, extensionless relative imports, value-imports of `playwright` types — so it
-does NOT extend the ESM `tsconfig.base`). Tests (`pnpm --filter @vexa/recording test`):
-[`src/golden.test.ts`](src/golden.test.ts) reproduces the shared `recording.v1` golden vectors
-byte-for-byte (the same vectors meeting-api's Python is tested against — a pass on both proves the two
-implementations are in sync); [`src/assemble.smoke.test.ts`](src/assemble.smoke.test.ts) pins
-`buildRecordingMaster` in isolation (WAV header-strip + payload-concat + size-correction, fmt-mismatch
-throws; WebM byte-concat). [`src/chunk-retry.test.ts`](src/chunk-retry.test.ts) pins `uploadChunk`'s retry over a
-local HTTP receiver: a chunk produced while meeting-api restarts (refused, then back; 5xx, then 200) lands;
-a 4xx stays permanent; a receiver that never returns is given up after the time budget. The live acquire/deliver paths (parecord, ffmpeg, MediaRecorder, HTTP upload)
-need an **integration env** (meeting-api + PulseAudio/Xvfb). Covered by `gate:node`, `gate:isolation`,
-`gate:exports`, `gate:readme`.
+Dependencies point one way: `deliver/` and the codec know `wav.ts`, the assembler knows the codec, and nothing imports the host. This is a CommonJS package, so relative imports have no extension.
+
+## Tests
+
+```bash
+pnpm --filter @vexa/recording build && pnpm --filter @vexa/recording test
+```
+
+| Test (in `src/tests/`) | Proves |
+|---|---|
+| `golden.test.ts`, `golden-lifecycle.test.ts` | the shared vectors byte for byte; Meeting API runs the same ones |
+| `assemble.smoke.test.ts`, `wav-chunks.test.ts` | WAV headers removed and rewritten, extra RIFF chunks skipped, formats that differ refused |
+| `init-segment.test.ts` | a WebM master keeps its header when chunk 0 is lost |
+| `chunk-retry.test.ts` | a chunk made while the receiver restarts still lands; a 4xx is permanent; the time budget ends the retries |
+
+ffmpeg, the X display and PulseAudio need a real bot; its arguments are tested in the bot's own `recording/tests`.

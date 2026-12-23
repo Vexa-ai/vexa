@@ -1,7 +1,7 @@
 # lifecycle — receiver + meeting-state machine (O-MTG-1)
 
 The **receiver** side of `lifecycle.v1`. The bot emits LifecycleEvents to its control-plane
-callback (emitter = `meetings/bot/src/orchestrator.ts`, L4-proven); this brick ingests
+callback (emitter = `meetings/bot/src/orchestrator/orchestrator.ts`, L4-proven); this brick ingests
 them, validates each AT THE SEAM (jsonschema by path against the sealed `lifecycle.v1` schema),
 and drives each meeting record's FSM — rejecting illegal transitions.
 

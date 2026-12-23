@@ -1,9 +1,6 @@
 #!/usr/bin/env node
 // gate:isolation (P2) — every import must stay inside the package: intra-package, a Node builtin, or
-// a DECLARED dep. @vexa/recording is a Node brick: it may pull `playwright` (the only external dep —
-// the MediaRecorder bridge holds a Page handle) + Node builtins (events/child_process/fs/http/https/
-// crypto) — never another brick's internals, never the bot/service (one-way rule: services import
-// bricks). The chunk sink + loggers are INJECTED, not imported.
+// a DECLARED dep. It never reaches another module's internals or the bot; the host hands in the loggers.
 // CommonJS (the package is "type":"commonjs", so this .js loads as CJS — `require`, not `import`);
 // the gate runs `node scripts/check-isolation.js`.
 const { readFileSync, readdirSync } = require("node:fs");

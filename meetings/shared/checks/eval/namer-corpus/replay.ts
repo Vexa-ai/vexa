@@ -44,7 +44,7 @@ const events: Array<{ track: string; name: string; atMs: number }> = [];
 let cur = 0;
 
 // Constructed exactly as `TeamsCsrcGmeetPipeline` constructs it (mixed-pipeline/src/
-// teams-csrc-gmeet-pipeline.ts). A replay that configures the namer differently from production
+// teams-csrc/pipeline.ts). A replay that configures the namer differently from production
 // measures a namer production never runs.
 const namer = new TrackNamer({
   selfName: 'Vexa',

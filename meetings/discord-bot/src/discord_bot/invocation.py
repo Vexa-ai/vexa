@@ -1,6 +1,6 @@
 """invocation.v1 boot config — read + validate ``VEXA_BOT_CONFIG`` at boot (ADR-0002, fail-fast).
 
-Mirrors ``meetings/clients/bot/src/config.ts``'s ``loadInvocation``/``InvocationError`` for this platform
+Mirrors ``meetings/clients/bot/src/config/config.ts``'s ``loadInvocation``/``InvocationError`` for this platform
 lane's own env-var contract: one JSON env var, validated against the PUBLISHED schema before
 anything else runs. A parse/validation failure is fatal — the caller maps it to a lifecycle.v1
 ``failed``/``validation_error`` (see ``bot.py``'s ``run``).

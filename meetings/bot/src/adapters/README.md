@@ -1,14 +1,17 @@
-# adapters — the bot's live transports (P5)
+# adapters
 
-The real implementations of the bot's ports, injected at the composition root (`../index.ts`). The pure
-orchestrator never imports these — it speaks only the port interfaces (`../ports.ts`), so the control flow
-stays offline-provable; these adapters bind those ports to redis / HTTP.
+The bot's connections to the world outside the browser: Redis, HTTP and LiveKit, each behind a port of the
+orchestrator (`../orchestrator/ports.ts`). `../wiring/` builds them.
 
-**Surface (increment 2a — live):**
-- `lifecycle-http.ts` — `createHttpLifecycleSink` → `LifecycleSink`: POST `lifecycle.v1` to `meetingApiCallbackUrl` (`authorization: Bearer <session MeetingToken>`, bounded retry/backoff, never throws out of `emit`). Native `fetch`, no dep.
-- `transcript-redis.ts` — `createRedisTranscriptSink` + `redisClientFrom` → `TranscriptSink`: `XADD transcription_segments` + `PUBLISH tc:meeting:{id}:mutable` (`transcript.v1`); every stream entry is signed for its meeting with the session MeetingToken (`entryAuth`: `auth` + `sig` beside `payload`), and the collector drops any other.
-- `acts-redis.ts` — `createRedisActsSource` + `redisActsClientFrom` → `ActsSource`: `SUBSCRIBE bot_commands:meeting:{id}` → `parseAct` → handler (`acts.v1`).
+| File | Why it exists |
+|---|---|
+| `lifecycle-http.ts` | Status reports: posted to meeting-api with the session's token, retried within a bound. |
+| `transcript-redis.ts` | The transcript: a stream entry for the durable copy and a publish for the live view. Each entry is signed for its meeting, and the collector drops any other. |
+| `acts-redis.ts` | Commands from the user: subscribes to the meeting's channel and passes on those the contract knows. |
+| `voice-note-redis.ts` | The audio of a voice note, read from its stream. |
+| `livekit-room.ts` | The room of a call that has no meeting page. |
+| `redis-client.ts` | The one way to open a long-lived Redis connection. |
+| `redis-lazy-connect.ts` | Connects on first use, once, however many callers ask at the same time. |
+| `redis-session-end.ts` | When a Redis client stops reconnecting: a finished bot's Redis user no longer exists. |
 
-**Deps:** `redis` (node-redis v4) for the redis factories; native `fetch` for HTTP. **May depend on:** the bot's own `../ports.ts`/`../contracts.ts` + the redis client. **Tests:** `*.test.ts` here are L3 — offline, with injected fake clients/fetch (no real redis, no network); the real node-redis bindings are type-checked, validated live against a real broker at the P3 integration barrier.
-
-**Pending 2b:** the browser-coupled adapters (join via `@vexa/join`+`@vexa/remote-browser`, the capture→pipeline, recording upload) are still stubbed in `../index.ts`.
+The tests stand in for the client or for `fetch`, so they need no Redis and no network.

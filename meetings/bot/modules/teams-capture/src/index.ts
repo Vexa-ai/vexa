@@ -11,54 +11,54 @@
  *     a named participant itself). Best-effort and DIAGNOSTIC in this iteration:
  *     it feeds neither the transcript nor the mixed-pipeline name binder.
  */
+export { createTeamsSpeakers } from './speakers/watcher.js';
 export {
-  createTeamsSpeakers,
   extractTeamsSpeakerName,
-  isTeamsDisplayNameCandidate,
   isSelfParticipantSurface,
   teamsNameFromStream,
+  plausibleNameFromLeaves,
+} from './speakers/tile-name.js';
+export { isTeamsDisplayNameCandidate } from './speakers/name-guard.js';
+export {
   teamsParticipantSelectors,
   teamsNameSelectors,
   teamsParticipantIdSelectors,
   teamsMeetingContainerSelectors,
-  plausibleNameFromLeaves,
-} from './msteams-speakers.js';
+} from './speakers/selectors.js';
+export type { TeamsSpeakers, TeamsSpeakersOptions } from './speakers/watcher.js';
+export type { TeamsSpeakerIdentity } from './speakers/participants.js';
+export type { TeamsNameCandidateContext } from './speakers/name-guard.js';
 export type {
-  TeamsSpeakers,
-  TeamsSpeakersOptions,
-  TeamsSpeakerIdentity,
-  TeamsNameCandidateContext,
   TeamsSpeakerHealth,
-  TeamsSpeakingIndicator,
   TeamsNameUnresolvedObservation,
   TeamsSignalAbsentObservation,
   TeamsIndicatorFiredObservation,
   TeamsIndicatorSilentObservation,
   TeamsProducerObservation,
   TeamsRosterScan,
-} from './msteams-speakers.js';
+} from './speakers/observations.js';
+export type { TeamsSpeakingIndicator } from './speakers/indicators.js';
 export {
   TEAMS_PRODUCER_DOM_TRACE_SCHEMA,
   TEAMS_PRODUCER_DOM_TRACE_MAX_RECORDS,
   TEAMS_PRODUCER_DOM_TRACE_MAX_TILES,
   teamsProducerDomTraceNameTokens,
-  parseTeamsProducerDomTrace,
-  serializeTeamsProducerDomTrace,
   TeamsProducerDomTraceAdmissionError,
-} from './producer-dom-trace.js';
+} from './producer-dom-trace/schema.js';
+export { parseTeamsProducerDomTrace, serializeTeamsProducerDomTrace } from './producer-dom-trace/codec.js';
 export type {
   TeamsProducerDomTrace,
   TeamsProducerDomTraceAdmissionCode,
   TeamsProducerDomTraceHeader,
   TeamsProducerDomTraceTileState,
   TeamsProducerDomTraceNameToken,
-} from './producer-dom-trace.js';
-export { createTeamsChat } from './teams-chat.js';
-export type { TeamsChat, TeamsChatMessage } from './teams-chat.js';
-export { createTeamsCaptions, teamsCaptionSelectors } from './msteams-captions.js';
+} from './producer-dom-trace/schema.js';
+export { createTeamsChat } from './chat.js';
+export type { TeamsChat, TeamsChatMessage } from './chat.js';
+export { createTeamsCaptions } from './captions/reader.js';
+export { teamsCaptionSelectors } from './captions/selectors.js';
+export type { TeamsCaptions, TeamsCaptionsOptions } from './captions/reader.js';
 export type {
-  TeamsCaptions,
-  TeamsCaptionsOptions,
   TeamsCaptionEvent,
   TeamsCaptionsHealth,
   TeamsCaptionsActiveObservation,
@@ -66,4 +66,4 @@ export type {
   TeamsCaptionsAbsentObservation,
   TeamsCaptionSpeakerUnresolvedObservation,
   TeamsCaptionObservation,
-} from './msteams-captions.js';
+} from './captions/observations.js';

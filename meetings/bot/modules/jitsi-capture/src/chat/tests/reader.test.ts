@@ -1,0 +1,81 @@
+/**
+ * The chat against a fake app state: earlier messages are not emitted, a new one is emitted once even when the
+ * app replaces its list, the bot's own never; and a message sent goes through the conference's own call.
+ */
+import {
+  createJitsiChat, sendJitsiChatMessage,
+  jitsiChatContainerSelectors, jitsiChatMessageSelectors,
+  jitsiChatSenderSelectors, jitsiChatTextSelectors,
+} from "../index.js";
+import { fakeState, sent, sleep } from "../../tests/fake-app.js";
+
+let failed = 0;
+const check = (name: string, cond: boolean, detail = "") => {
+  console.log(`  ${cond ? "✅" : "❌"} ${name}${cond ? "" : "  — " + detail}`);
+  if (!cond) failed++;
+};
+
+async function main() {
+  // ── chat: history primes silently; new messages emit once ────────────────────
+  fakeState["features/chat"].messages = [
+    { id: "m1", displayName: "Alice", message: "hello from before the bot joined", messageType: "remote", timestamp: 1 },
+  ];
+  const got: Array<{ sender: string; text: string }> = [];
+  const chat = createJitsiChat({ pollMs: 10, onMessage: (m) => got.push(m) });
+  await sleep(40);
+  check("pre-join history is primed, not emitted", got.length === 0, JSON.stringify(got));
+
+  fakeState["features/chat"].messages = [
+    ...fakeState["features/chat"].messages,
+    { id: "m2", displayName: "Bob", message: "agenda is in the doc", messageType: "remote", timestamp: 2 },
+    { id: "m3", displayName: "", message: "anonymous ping", messageType: "remote", timestamp: 3 },
+    { id: "m4", displayName: "Eve", message: "boom", messageType: "error", timestamp: 4 },
+    { id: "m5", displayName: "Vexa", message: "sent by the bot itself", messageType: "local", timestamp: 5 },
+  ];
+  await sleep(40);
+  check("new message emitted", got.some((m) => m.sender === "Bob" && m.text === "agenda is in the doc"), JSON.stringify(got));
+  check("missing displayName → Unknown", got.some((m) => m.sender === "Unknown" && m.text === "anonymous ping"), JSON.stringify(got));
+  check("error-type messages filtered", !got.some((m) => m.text === "boom"), JSON.stringify(got));
+  check("the bot's own (local) messages never echo back", !got.some((m) => m.text === "sent by the bot itself"), JSON.stringify(got));
+
+  const before = got.length;
+  await sleep(30);
+  check("no duplicate emissions on re-poll", got.length === before, `${got.length} vs ${before}`);
+
+  // ── store replacement (reconnect / p2p↔JVB move / history cap): the array shrinks to a
+  // retained tail — already-delivered messages must NOT re-emit, and new ones still do. ──
+  fakeState["features/chat"].messages = [
+    { id: "m2", displayName: "Bob", message: "agenda is in the doc", messageType: "remote", timestamp: 2 },
+    { id: "m5", displayName: "Vexa", message: "sent by the bot itself", messageType: "local", timestamp: 5 },
+  ];
+  await sleep(30);
+  check("store replacement re-emits nothing", got.length === before, `${got.length} vs ${before}`);
+  fakeState["features/chat"].messages = [
+    ...fakeState["features/chat"].messages,
+    { id: "m6", displayName: "Carol", message: "fresh after the resync", messageType: "remote", timestamp: 6 },
+  ];
+  await sleep(30);
+  check(
+    "post-resync message emits once",
+    got.filter((m) => m.text === "fresh after the resync").length === 1,
+    JSON.stringify(got),
+  );
+
+  check("chat mode = redux", chat.getState().mode === "redux", chat.getState().mode ?? "null");
+  chat.destroy();
+
+  // ── send path ────────────────────────────────────────────────────────────────
+  check("sendJitsiChatMessage uses the conference API", sendJitsiChatMessage("hi room") === true && sent[0] === "hi room", JSON.stringify(sent));
+  delete (globalThis as any).APP.conference;
+  check("send returns false when the API is absent", sendJitsiChatMessage("nope") === false);
+
+  // ── the page-reading fallback has selectors ──
+  for (const [name, arr] of Object.entries({ jitsiChatContainerSelectors, jitsiChatMessageSelectors, jitsiChatSenderSelectors, jitsiChatTextSelectors })) {
+    check(`${name} exported non-empty`, Array.isArray(arr) && arr.length > 0);
+  }
+
+  if (failed) { console.error(`\n❌ jitsi chat: ${failed} check(s) FAILED.`); process.exit(1); }
+  console.log("\n✅ jitsi chat: all checks passed");
+}
+
+void main();

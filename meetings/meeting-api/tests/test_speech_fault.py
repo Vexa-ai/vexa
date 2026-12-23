@@ -69,10 +69,10 @@ def test_each_kind_has_its_sentence(kind):
 
 
 def test_the_kinds_are_the_bots():
-    client = (MEETINGS / "bot" / "modules" / "whisper" / "src" / "transcription-client.ts").read_text()
+    client = (MEETINGS / "bot" / "modules" / "whisper" / "src" / "faults.ts").read_text()
     union = re.search(r"type TranscriptionFaultKind =(.*?);", client, re.DOTALL)[1]
     named = set(re.findall(r"\| '([a-z_]+)'", union))
-    for source in (MEETINGS / "bot" / "src").glob("*.ts"):
+    for source in (MEETINGS / "bot" / "src").rglob("*.ts"):
         if ".test." not in source.name:
             named |= set(re.findall(r"source: 'stt',\s*kind: '([a-z_]+)'", source.read_text()))
     assert "lane_deaf" in named and named == set(speech_fault.SENTENCES)

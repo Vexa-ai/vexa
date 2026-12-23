@@ -12,7 +12,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { TranscriptionClient, type TranscriptionResult } from '../../../../bot/modules/whisper/src/index.js';
-import { TeamsCsrcGmeetPipeline, type TeamsCsrcTranscriptSegment } from '../../../../bot/modules/mixed-pipeline/src/teams-csrc-gmeet-pipeline.js';
+import { TeamsCsrcGmeetPipeline, type TeamsCsrcTranscriptSegment } from '../../../../bot/modules/mixed-pipeline/src/teams-csrc/pipeline.js';
 
 const SAMPLE_RATE = 16_000;
 const argument = (name: string, fallback?: string): string | undefined => {

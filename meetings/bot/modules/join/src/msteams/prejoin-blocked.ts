@@ -25,7 +25,7 @@
  * triage reads it.
  */
 
-/** Machine-readable discriminator: Teams kept the pre-join "Join now" button disabled. */
+/** Machine-readable discriminator: the pre-join "Join now" button could not be pressed. */
 export const TEAMS_PREJOIN_BLOCKED = "teams_prejoin_blocked";
 
 /**
@@ -49,18 +49,22 @@ export function teamsDisplayNameDisallowedChars(name: string): string[] {
   return bad;
 }
 
-/** The typed terminal for a Teams pre-join whose "Join now" button never enabled. */
+/** The typed terminal for a Teams pre-join the bot could not leave: "Join now" never enabled, or it is
+ *  enabled and cannot be pressed (`clickFailure`, the browser's own reason). */
 export class TeamsPreJoinBlockedError extends Error {
   readonly reasonCode: typeof TEAMS_PREJOIN_BLOCKED;
   /** The validation text Teams showed on the pre-join, when it showed one. */
   readonly teamsMessage: string | null;
   /** Characters in the display name outside Teams' published rule (advisory). */
   readonly disallowedChars: string[];
-  constructor(botName: string, teamsMessage: string | null) {
+  constructor(botName: string, teamsMessage: string | null, clickFailure?: string) {
     const disallowed = teamsDisplayNameDisallowedChars(botName);
     const parts = [
-      `${TEAMS_PREJOIN_BLOCKED}: Teams kept the pre-join "Join now" button disabled after the ` +
-        `display name was entered, so the bot never asked to join and no host was asked to admit it`,
+      `${TEAMS_PREJOIN_BLOCKED}: ` +
+        (clickFailure
+          ? `the pre-join "Join now" button could not be pressed (${clickFailure}), so the bot`
+          : `Teams kept the pre-join "Join now" button disabled after the display name was entered, so the bot`) +
+        ` never asked to join and no host was asked to admit it`,
       `display name ${JSON.stringify(botName)}`,
     ];
     if (disallowed.length) parts.push(`characters Teams does not allow: ${disallowed.join(" ")}`);

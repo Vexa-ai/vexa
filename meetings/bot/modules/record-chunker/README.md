@@ -1,42 +1,47 @@
-# @vexa/record-chunker — shared browser MediaRecorder driver
+# @vexa/record-chunker
 
-_meetings/ · module · combined audio MediaStream → `recording.v1` base64 chunks._
+**One idea:** inside the meeting page, a MediaRecorder turns the meeting's audio into numbered base64 chunks and hands each to the host, ending with one chunk marked final. It runs in the browser, imports nothing, and assembles no file: the master is built from the chunks by whoever receives them.
 
-Runs **inside the meeting page**. Wraps a `MediaRecorder` over a combined audio `MediaStream`, encodes
-each timeslice to base64, and hands it to an injected `onChunk` callback (the `recording.v1` chunk
-shape: `{ base64, chunkSeq, isFinal, mimeType }`). On `stop()` it emits one final chunk with
-`isFinal: true`. **No master assembly here** — the master is built downstream (server-side
-`recording_finalizer.py`, or the desktop via [`@vexa/recording`](../recording/) `buildRecordingMaster`)
-from the `chunkSeq` sequence.
+Contract: the `recording.v1` chunk, `{ base64, chunkSeq, isFinal, mimeType }`, with `part` after a restart and `stopped` on a final chunk sent while nothing was being recorded.
 
-Both lane recording taps use this once: [`@vexa/gmeet-capture`](../gmeet-capture/) (gmeet) and
-`@vexa/mixed-capture-core` (mixed/teams). The combine-the-audio step differs per lane and lives in each
-lane; the `MediaRecorder` loop is identical and lives here.
+## Files
 
-- `MediaRecorderChunker` — the core driver class over a ready `stream`.
-- `createRecordingTap` — the full generic tap (all platforms / both hosts): find every page audio
-  element → combine → `MediaRecorderChunker` → `recording.v1` chunks.
+```
+src/
+  index.ts             the front door: createRecordingTap, MediaRecorderChunker and their types
+  types.ts             the chunk, the tap, and what a host passes to it
+  tap.ts               createRecordingTap: record a given stream, or the whole page
+  page-recording.ts    the recording of a page: wait for its audio, mix it, record it, restart what breaks
+  mixer.ts             one stream that follows participants as they come and go
+  chunker.ts           the recorder loop over a ready stream
+  init-segment.ts      keeps the WebM header and re-attaches it if chunk 0 was lost
+  playback.ts          is the page still playing its audio, and can it be made to play again
+  page-log.ts          a log line through the page's `logBot`, if the host put one there
+  tests/               the module's tests, with the browser's audio classes stubbed
+```
 
-The page mix is supervised. When its `AudioContext` errors or stops rendering, the page's audio
-playback fails, or the `MediaRecorder` errors, stops or goes quiet, the tap starts playback again and
-goes on with a new context and recorder until `stop()`. Chunks after a restart continue the sequence
-and carry `part` (first chunk, start, how long nothing was recorded, why); each part is a webm of its
-own. If nothing was being recorded at the end, the final chunk says since when (`stopped`). A ready
-stream passed as `opts.stream` is recorded as is, without supervision.
+Read `types.ts`, `tap.ts`, then `page-recording.ts`: it is the whole story, from the first audio to the final chunk. `mixer.ts` and `chunker.ts` do not know each other.
 
-No fallbacks: a failed/false `onChunk` splices the chunk anyway and logs (the server reconciler
-re-fetches via `chunkSeq`); with no supported `mimeType` it logs and refuses to start.
+## What it does when things go wrong
 
-## Surface
-`MediaRecorderChunker` · `createRecordingTap` (+ types `RecordingChunk`, `RecordingTap`, `RecordingPart`,
-`RecordingTapOptions`, `MediaRecorderChunkerOptions`, `CreateRecordingTapOptions`).
-Front door: [`src/index.ts`](src/index.ts).
+| Situation | Behaviour |
+|---|---|
+| The host's `onChunk` throws or returns false | The chunk is lost and logged; the next one still goes. The receiver sees the gap by `chunkSeq`. |
+| The lost chunk was chunk 0 (it carries the WebM header) | The kept header is put in front of the next chunk, so the master still plays. |
+| No audio on the page yet | The tap keeps scanning and starts recording at the first stream, however late. |
+| All audio ends (the meeting is closing) | The recorder is flushed at once, so the last seconds become a chunk before the page goes away. |
+| The audio context, the recorder or the page's playback fails, or chunks stop coming | Playback is started again and a new context and recorder go on, as often as it takes until `stop()`. The sequence continues; each part is a webm of its own, and `part` says how long nothing was recorded and why. |
+| Nothing was being recorded when the meeting ended | The final chunk says since when, and why (`stopped`). |
+| The browser supports none of the audio types | The browser's own default type is used; if it refuses a recorder at all, that is logged and recording does not start. |
+| The final chunk is not handed over within 10 s of `stop()` | `stop()` resolves anyway. |
+
+A ready stream passed as `stream` is recorded as it is, without restarts.
 
 ## Verify
-`pnpm --filter @vexa/record-chunker run build` — `tsc` clean (`tsconfig` adds the `DOM` lib). The
-MediaRecorder loop is pinned in isolation by [`src/chunker.smoke.test.ts`](src/chunker.smoke.test.ts)
-(`pnpm --filter @vexa/record-chunker test` — stubs the four browser globals it touches and drives the
-REAL class: seq increments from 0, base64 round-trips the blob body, `mimeType` negotiated, `stop()`
-emits exactly one `isFinal=true` final chunk). [`src/restart.smoke.test.ts`](src/restart.smoke.test.ts) pins the
-restart: failed contexts, recorders and playback. The live browser path is validated in a real meeting.
-Covered by `gate:node`, `gate:isolation`, `gate:exports`, `gate:readme`.
+
+```bash
+pnpm --filter @vexa/record-chunker build
+pnpm --filter @vexa/record-chunker test
+```
+
+The tests stub the browser's audio classes. The live path shows only in a real meeting.

@@ -1,13 +1,11 @@
 /**
- * navigation — where an AUTHENTICATED browser may go.
+ * Where a signed-in browser may go.
  *
- * An authenticated bot runs on the deployment's stored session: the platform account's cookies,
- * restored into this bot's profile. Whatever a page can make that browser load as a document runs
- * with that session behind it. So an authenticated browser navigates (top level, popup or frame)
- * only to the meeting's own host and the platform's own domains; any other navigation is refused
- * and logged. Subresources (scripts, images, media, XHR) are not restricted: the meeting pages
- * load them from CDNs this list would have to chase, and a subresource is not a page the session
- * can be driven through.
+ * A browser on a stored session carries the platform account's cookies. Whatever page it loads as
+ * a document runs with that session behind it. So it navigates (top level, popup or frame) only to
+ * the platform's own domains; any other navigation is refused and logged. Subresources (scripts,
+ * images, media, XHR) are not restricted: a subresource is not a page the session can be driven
+ * through.
  *
  * Two layers, because request interception sees only the first request of a navigation: a
  * navigation request to an off-list host is aborted before it leaves; a navigation that a redirect
@@ -16,35 +14,32 @@
 import type { BrowserContext, Frame, Page, Route } from 'playwright';
 import type { AuthPlatform } from './types';
 
-/** The domains an authenticated session's navigations may reach, per platform (a domain also
- *  covers its subdomains). Sign-in and account flows included; nothing else. */
+/** The domains a signed-in session's navigations may reach, per platform. A domain covers its subdomains. */
 export const AUTH_NAVIGATION_DOMAINS: Record<AuthPlatform, readonly string[]> = {
-  google: ['google.com', 'youtube.com', 'gstatic.com', 'googleusercontent.com', 'googleapis.com'],
-  teams: ['microsoft.com', 'cloud.microsoft', 'microsoftonline.com', 'microsoftonline-p.com', 'live.com',
-    'office.com', 'office.net', 'skype.com', 'msauth.net', 'msftauth.net'],
-  zoom: ['zoom.us', 'zoom.com', 'zoomgov.com'],
+  google: ["google.com", "youtube.com", "gstatic.com", "googleusercontent.com", "googleapis.com"],
+  teams: ["microsoft.com", "cloud.microsoft", "microsoftonline.com", "microsoftonline-p.com", "live.com",
+    "office.com", "office.net", "skype.com", "msauth.net", "msftauth.net"],
+  zoom: ["zoom.us", "zoom.com", "zoomgov.com"],
 };
 
-/** Schemes a navigation may use without naming a host (blank frames, blobs, Chromium's own error
- *  pages). */
-const HOSTLESS_SCHEMES = new Set(['about:', 'data:', 'blob:', 'chrome-error:']);
+/** Schemes a navigation may use without naming a host: blank frames, blobs, Chromium's own error pages. */
+const HOSTLESS_SCHEMES = new Set(["about:", "data:", "blob:", "chrome-error:"]);
 
-/** Whether `host` is one of `domains` or a subdomain of one. */
+/** Whether `host` is one of `domains` or a subdomain of one (any case, trailing dot ignored). */
 export function hostAllowed(host: string, domains: readonly string[]): boolean {
   const h = host.toLowerCase().replace(/\.$/, '');
   return domains.some((d) => h === d || h.endsWith(`.${d}`));
 }
 
+/** Thrown when a meeting URL is not on its platform's own hosts, or the platform has no stored session. */
 export class MeetingHostRefused extends Error {
-  constructor(message: string) { super(message); this.name = 'MeetingHostRefused'; }
+  constructor(message: string) { super(message); this.name = "MeetingHostRefused"; }
 }
 
 /**
- * The domains an authenticated browser may navigate to: the platform's own, and nothing the caller
- * names. The meeting URL is checked against them — its host must be one of the platform's domains
- * or a subdomain of one (a Zoom tenant's `<org>.zoom.us`, Teams on `teams.microsoft.com` /
- * `teams.live.com`) — and an authenticated session for a platform with no stored-session domains
- * (Jitsi) is refused. Throws {@link MeetingHostRefused}; the host never widens the list.
+ * The domains a signed-in browser may navigate to for this meeting: the platform's own, and
+ * nothing the caller names. Throws MeetingHostRefused when the URL does not parse, is not https,
+ * is not on a host of the platform, or the platform is null.
  */
 export function authenticatedNavigationDomains(platform: AuthPlatform | null, meetingUrl: string | null): string[] {
   if (!platform) throw new MeetingHostRefused('an authenticated session is only for Google Meet, Teams or Zoom meetings');
@@ -59,11 +54,7 @@ export function authenticatedNavigationDomains(platform: AuthPlatform | null, me
   return domains;
 }
 
-/**
- * The flags of an authenticated launch with Chromium's site isolation ON: every site in a renderer
- * process of its own (`--site-per-process`), and the flags that turned it off removed — including
- * from a `--disable-features` list, whose other features are kept.
- */
+/** The same flags with Chromium's site isolation on: `--site-per-process` added, the flags and features that turn it off removed. */
 export function withSiteIsolation(args: readonly string[]): string[] {
   const off = new Set(['IsolateOrigins', 'site-per-process']);
   const out: string[] = [];
@@ -80,19 +71,12 @@ export function withSiteIsolation(args: readonly string[]): string[] {
   return out;
 }
 
-/**
- * The flags of a launch that runs on a STORED session: the same flags without `--incognito`.
- * An incognito window does not read the profile's cookies, so a signed-in bot launched with it
- * joins as a guest and is shown the platform's sign-in page (claude-rc, 10 Nov 2026: every
- * signed-in Zoom join). Guest launches keep the flag.
- */
+/** The same flags without `--incognito`, so the browser reads the profile's cookies. The input is not changed. */
 export function withStoredSession(args: readonly string[]): string[] {
   return args.filter((a) => a !== '--incognito');
 }
 
-/** An operator's extra sign-in host (`VEXA_BOT_SIGNIN_EXTRA_HOSTS`): an exact DNS name. Null for an
- *  entry that may not widen the list: a wildcard (`*.example.com`), an IP literal, a single label or
- *  `localhost`. */
+/** An operator's extra sign-in host as an exact DNS name, or null for a wildcard, an IP literal, a single label or localhost. */
 export function extraHostEntry(raw: string): string | null {
   const e = raw.trim().toLowerCase().replace(/\.$/, '');
   if (e.includes('*')) return null;
@@ -109,7 +93,7 @@ export function extraHostAllowed(host: string, extra: readonly string[]): boolea
   return extra.some((e) => h === e);
 }
 
-/** Whether a URL is off the list (and so must not be navigated to). */
+/** Whether a URL is off the list and must not be navigated to. Hostless schemes pass; an extra host passes over https only. */
 export function offList(url: URL, domains: readonly string[], extra: readonly string[] = []): boolean {
   if (HOSTLESS_SCHEMES.has(url.protocol)) return false;
   if (url.protocol === 'https:' && extraHostAllowed(url.hostname, extra)) return false;
@@ -117,8 +101,9 @@ export function offList(url: URL, domains: readonly string[], extra: readonly st
 }
 
 /**
- * Refuse every navigation of `context` (every page, popup and frame in it) to a host off `domains`.
- * Requests to such hosts that are not navigations go through untouched.
+ * Refuse every navigation of `context` (every page, popup and frame in it) to a host off
+ * `domains` and `extra`, and log each refusal with the host. Requests to such hosts that are not
+ * navigations go through untouched.
  */
 export async function restrictNavigation(
   context: BrowserContext,

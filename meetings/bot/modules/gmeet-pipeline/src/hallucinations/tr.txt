@@ -1,6 +1,6 @@
 # Turkish hallucination phrases — faster-whisper "YouTube-outro" boilerplate emitted on silence.
 # Reported in #613 (Google Meet, hosted transcription) attributed to a phantom "Speaker".
-# One phrase per line; '#' comments ignored; matched case-insensitively after trim (see hallucination-filter.ts).
+# One phrase per line; '#' comments ignored; matched case-insensitively after trim (see filter.ts).
 Abone olmayı unutmayın
 Abone olmayı unutmayınız
 Beni takip etmeyi unutmayın
