@@ -173,11 +173,11 @@ no identity and no data: it relays each call through the gateway with the caller
 `Fault` (the typed fault, including `no_tool_calling`), and `config.v1` (every env key above).
 
 **Where the configuration lives.** `meetings/shared/deploy/helm/charts/vexa/values.yaml` (`mcp`, `models`,
-`secrets`, `networkPolicy.workloads`). The templates are `deployment-mcp.yaml`, `service-mcp.yaml`,
-`deployment-gateway.yaml` (`MCP_URL`), `deployment-agent-api.yaml` and `deployment-runtime.yaml`
+`secrets`, `networkPolicy.workloads`). The templates are `mcp/deployment.yaml`, `mcp/service.yaml`,
+`gateway/deployment.yaml` (`MCP_URL`), `deployment-agent-api.yaml` and `runtime/deployment.yaml`
 (the toolbelt and the model route), `deployment-model-proxy.yaml` (the model proxy),
-`networkpolicy-workloads.yaml` (worker egress), `networkpolicy.yaml` (model-proxy ingress: workers
-only), and `networkpolicy-namespace.yaml` (MCP ingress). The tool-calling check is in
+`network/workloads.yaml` (worker egress), `network/ingress-services.yaml` (model-proxy ingress: workers
+only), and `network/namespace.yaml` (MCP ingress). The tool-calling check is in
 `core/agent/llm/openai_agent.py`, and the fault in `core/agent/llm/faults.py`.
 
 ## Why it complies

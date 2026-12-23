@@ -7,24 +7,17 @@ LITE_MAKEFILE := $(abspath $(lastword $(MAKEFILE_LIST)))
 # containers (storage = versitygw, an S3 server that keeps recordings as plain files in a volume),
 # pulls/builds the all-in-one image, runs it with the process backend, and verifies the front doors.
 # The app image is lean; postgres and storage stay external.
-.PHONY: all up down init-db test env preflight build push build-and-push set-latest set-dev setup-builder help stt-smoke storage-up storage-where migrate-storage
+.PHONY: all up down init-db test env preflight help stt-smoke storage-up storage-where migrate-storage
 
 # --- Paths ---
 ROOT       := $(shell git rev-parse --show-toplevel)
 ENV_FILE   := $(ROOT)/.env
-DOCKERFILE := $(ROOT)/meetings/shared/deploy/lite/Dockerfile.lite
-CONTEXT    := $(ROOT)
 
 # --- DockerHub / image ---
 DOCKERHUB_USER ?= vexaai
 IMAGE_NAME     ?= vexa-lite
 TAG            ?= dev
 LOCAL_TAG      := $(IMAGE_NAME):$(TAG)
-PLATFORMS      ?= linux/amd64,linux/arm64
-BUILDER_NAME   ?= vexa-multiarch
-UNIQUE_TAG     := $(shell date +%y%m%d-%H%M)
-UNIQUE_DOCKERHUB_TAG := $(DOCKERHUB_USER)/$(IMAGE_NAME):$(UNIQUE_TAG)
-LAST_TAG_FILE  := $(ROOT)/meetings/shared/deploy/lite/.last-tag
 
 # --- Network + sidecars + storage defaults ---
 # A user-defined bridge so the app's INTERNAL services live on the container's own loopback (no host
@@ -32,7 +25,7 @@ LAST_TAG_FILE  := $(ROOT)/meetings/shared/deploy/lite/.last-tag
 # the app reaches them by container name. Override HOST_*_PORT to avoid conflicts on a busy host.
 NETWORK           ?= vexa-lite-net
 PG_CONTAINER      ?= vexa-lite-postgres
-# Pinned by digest, the same bytes as meetings/shared/deploy/compose and the Helm chart (shared/checks/infra-image-digest.test.mjs).
+# Pinned by digest, the same bytes as meetings/shared/deploy/compose and the Helm chart (shared/checks/release/tests/infra-image-digest.test.mjs).
 PG_IMAGE          ?= postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
 STORAGE_CONTAINER ?= vexa-lite-storage
 APP_CONTAINER     ?= vexa-lite
@@ -88,11 +81,6 @@ WHISPER_CONTAINER ?= vexa-lite-whisper
 WHISPER_IMAGE    ?= fedirz/faster-whisper-server:latest-cpu@sha256:760e5e43d427dc6cfbbc4731934b908b7de9c7e6d5309c6a1f0c8c923a5b6030
 WHISPER_MODEL    ?= Systran/faster-whisper-tiny.en
 HOST_STT_PORT    ?= 8083
-
-define set_tag
-	@echo "Setting '$(1)' → $(2)..."
-	docker buildx imagetools create -t $(DOCKERHUB_USER)/$(IMAGE_NAME):$(1) $(DOCKERHUB_USER)/$(IMAGE_NAME):$(2)
-endef
 
 help:
 	@echo "Vexa Lite"
@@ -226,7 +214,9 @@ migrate-storage: preflight storage-up
 ##
 ## The admin key lives in .env too (ADMIN_TOKEN): unset, or one of the values admin-api, meeting-api
 ## and flows refuse at boot (ADMIN_PUBLISHED), is replaced by a minted key written back to .env, so an
-## install that kept a published key boots on its next `up`. Never printed.
+## install that kept a published key boots on its next `up`. Never printed. With a new admin key,
+## MEETING_TOKEN_SECRET and BOT_REDIS_PASSWORD_SECRET get a value of their own when they are empty; with
+## a kept one they stay empty, and the container gives them the admin key's value.
 ##
 ## Note this recipe does NOT `-e` the spawn-default flags (TRANSCRIBE_ENABLED/RECORDING_ENABLED);
 ## they ride `--env-file`, where an empty value must keep the default. That is enforced in code
@@ -240,7 +230,13 @@ up: preflight storage-up
 		ADMIN_TK=$$(openssl rand -hex 32); \
 		if grep -qE '^ADMIN_TOKEN=' "$(ENV_FILE)"; then sed -i.bak "s|^ADMIN_TOKEN=.*|ADMIN_TOKEN=$$ADMIN_TK|" "$(ENV_FILE)" && rm -f "$(ENV_FILE).bak"; \
 		else printf '\nADMIN_TOKEN=%s\n' "$$ADMIN_TK" >> "$(ENV_FILE)"; fi; \
-		echo "  Minted an admin key into $(ENV_FILE) (ADMIN_TOKEN)";; \
+		echo "  Minted an admin key into $(ENV_FILE) (ADMIN_TOKEN)"; \
+		for key in MEETING_TOKEN_SECRET BOT_REDIS_PASSWORD_SECRET; do \
+			[ -z "$$(envv $$key)" ] || continue; \
+			if grep -qE "^$$key=" "$(ENV_FILE)"; then sed -i.bak "s|^$$key=.*|$$key=$$(openssl rand -hex 32)|" "$(ENV_FILE)" && rm -f "$(ENV_FILE).bak"; \
+			else printf '%s=%s\n' "$$key" "$$(openssl rand -hex 32)" >> "$(ENV_FILE)"; fi; \
+			echo "  Minted $$key into $(ENV_FILE)"; \
+		done;; \
 	esac; \
 	TX_URL=$$(envv TRANSCRIPTION_SERVICE_URL); \
 	TX_TOKEN=$$(envv TRANSCRIPTION_SERVICE_TOKEN); \
@@ -331,12 +327,12 @@ init-db:
 	@echo "  ✓ Schema converges in-process on service startup"
 
 ## test — probe the published front doors. Each door gets up to TEST_WAIT_SECONDS to answer. Then
-## read every process's environment inside the container (tests/program_environments.py): the
+## read every process's environment inside the container (tests/live/program_environments.py): the
 ## runtime caller credential is held by the runtime, agent-api and meeting-api and nothing else.
-## Then check the services (tests/service_checks.py): the admin key is not a published one, and
+## Then check the services (tests/live/service_checks.py): the admin key is not a published one, and
 ## admin-api reads its delegation revocation store in Redis.
 ## Then start a worker for a numeric and a named subject, a bot, and refused dispatches through the
-## runtime (tests/child_identities.py): no child is root, each runs as its own uid, and none can read
+## runtime (tests/live/child_identities.py): no child is root, each runs as its own uid, and none can read
 ## another process's environment, a secret on any command line, or root's state.
 TEST_WAIT_SECONDS ?= 120
 test:
@@ -348,9 +344,9 @@ test:
 		done; \
 		if [ $$OK = 1 ]; then echo "  ✓ $$NAME (:$$PORT)"; else echo "  ✗ $$NAME not responding after $(TEST_WAIT_SECONDS)s (:$$PORT)"; FAIL=1; fi; \
 	done; \
-	docker exec -i $(APP_CONTAINER) python3 - < "$(ROOT)/meetings/shared/deploy/lite/tests/program_environments.py" || FAIL=1; \
-	docker exec -i $(APP_CONTAINER) python3 - < "$(ROOT)/meetings/shared/deploy/lite/tests/service_checks.py" || FAIL=1; \
-	docker exec -i $(APP_CONTAINER) python3 - < "$(ROOT)/meetings/shared/deploy/lite/tests/child_identities.py" || FAIL=1; \
+	docker exec -i $(APP_CONTAINER) python3 - < "$(ROOT)/meetings/shared/deploy/lite/tests/live/program_environments.py" || FAIL=1; \
+	docker exec -i $(APP_CONTAINER) python3 - < "$(ROOT)/meetings/shared/deploy/lite/tests/live/service_checks.py" || FAIL=1; \
+	docker exec -i $(APP_CONTAINER) python3 - < "$(ROOT)/meetings/shared/deploy/lite/tests/live/child_identities.py" || FAIL=1; \
 	exit $$FAIL
 
 ## down — stop + remove app + sidecars + network (volumes persist; `docker volume rm vexa-lite-pgdata vexa-lite-storagedata` to wipe).
@@ -383,27 +379,5 @@ stt-smoke:
 		&& echo "  ✓ local STT transcribes (model=whisper-1 → words)" \
 		|| { echo "  ✗ local STT returned no expected words — check $(WHISPER_CONTAINER) logs"; exit 1; }
 
-# ── Image build / publish ──────────────────────────────────────────────────────────────────────────
-build: preflight
-	docker build -f $(DOCKERFILE) -t $(LOCAL_TAG) $(CONTEXT)
-	@echo "Built $(LOCAL_TAG)"
-
-setup-builder:
-	@docker buildx inspect $(BUILDER_NAME) >/dev/null 2>&1 || \
-		docker buildx create --name $(BUILDER_NAME) --driver docker-container --bootstrap
-
-push: setup-builder
-	docker buildx build --builder $(BUILDER_NAME) --platform $(PLATFORMS) \
-		-f $(DOCKERFILE) -t $(UNIQUE_DOCKERHUB_TAG) --push $(CONTEXT)
-	@echo "$(UNIQUE_TAG)" > $(LAST_TAG_FILE)
-	$(call set_tag,dev,$(UNIQUE_TAG))
-
-build-and-push: push
-
-set-latest:
-	@T=$${TAG:-$$(cat $(LAST_TAG_FILE) 2>/dev/null)}; [ -n "$$T" ] || { echo "No TAG / .last-tag"; exit 1; }; \
-	docker buildx imagetools create -t $(DOCKERHUB_USER)/$(IMAGE_NAME):latest $(DOCKERHUB_USER)/$(IMAGE_NAME):$$T
-
-set-dev:
-	@T=$${TAG:-$$(cat $(LAST_TAG_FILE) 2>/dev/null)}; [ -n "$$T" ] || { echo "No TAG / .last-tag"; exit 1; }; \
-	docker buildx imagetools create -t $(DOCKERHUB_USER)/$(IMAGE_NAME):dev $(DOCKERHUB_USER)/$(IMAGE_NAME):$$T
+# ── The image itself: make, tag, publish ───────────────────────────────────────────────────────────
+include $(dir $(LITE_MAKEFILE))mk/image.mk

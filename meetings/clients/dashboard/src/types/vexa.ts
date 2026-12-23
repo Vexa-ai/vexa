@@ -509,7 +509,7 @@ export interface RecordingMediaFile {
   type: MediaFileType;
   format: string; // wav, webm, opus, mp3, etc.
   storage_path: string;
-  storage_backend: "minio" | "s3" | "local";
+  storage_backend: "minio" | "s3" | "local" | "azure" | "gcs";
   file_size_bytes: number | null;
   duration_seconds: number | null;
   finalized_by?: string | null; // "recording_finalizer.master" when master

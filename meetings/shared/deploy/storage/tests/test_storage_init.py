@@ -73,7 +73,7 @@ def store(monkeypatch):
     fake = FakeS3()
     monkeypatch.setenv("MINIO_ENDPOINT", "storage:9000")
     monkeypatch.setenv("MINIO_BUCKET", "test-recordings")
-    monkeypatch.setattr(storage_init, "client", lambda *args: fake)
+    monkeypatch.setattr("steps.endpoint.client", lambda *args: fake)
     return fake
 
 
@@ -187,7 +187,7 @@ def test_explicit_credentials_and_bucket_fallback(store, monkeypatch):
         clients.append(args)
         return store
 
-    monkeypatch.setattr(storage_init, "client", client)
+    monkeypatch.setattr("steps.endpoint.client", client)
     assert storage_init.main() == 0
     assert clients == [("https://s3.invalid", "explicit-key", "explicit-secret")]
     assert {bucket for _, bucket, _ in store.calls} == {"fallback-bucket"}
@@ -215,7 +215,7 @@ class ReadOnlyScoped:
 
 def test_scope_probe_never_writes_recordings(store, monkeypatch):
     scoped = ReadOnlyScoped(store)
-    monkeypatch.setattr(storage_init, "client", lambda *args: scoped)
+    monkeypatch.setattr("steps.endpoint.client", lambda *args: scoped)
     original = dict(store.objects)
     assert storage_init.prove_scope("http://storage:9000", "bot", "secret", "test-recordings", "userdata", store) == []
     assert store.objects == original
@@ -260,13 +260,13 @@ def bot_env(store, monkeypatch):
     store.policies = {}
     store.list_buckets = lambda: {"Buckets": []}
     store.put_bucket_policy = lambda *, Bucket, Policy: store.policies.__setitem__(Bucket, Policy)
-    monkeypatch.setattr(storage_init, "ensure_scoped_account", lambda *a: "created")
+    monkeypatch.setattr("steps.accounts.ensure_scoped_account", lambda *a: "created")
     return store
 
 
 def test_main_attaches_the_read_only_policy_and_proves_it(bot_env, monkeypatch, capsys):
     scoped = ReadOnlyScoped(bot_env)
-    monkeypatch.setattr(storage_init, "client", lambda ep, ak, sk: scoped if ak == "bot-key" else bot_env)
+    monkeypatch.setattr("steps.endpoint.client", lambda ep, ak, sk: scoped if ak == "bot-key" else bot_env)
     assert storage_init.main() == 0
     policy = json.loads(bot_env.policies["test-recordings"])
     assert {a for st in policy["Statement"] for a in st["Action"]} == {"s3:ListBucket", "s3:GetObject"}
@@ -278,7 +278,7 @@ def test_main_attaches_the_read_only_policy_and_proves_it(bot_env, monkeypatch, 
 def test_main_stops_when_the_bots_account_can_write_its_prefix(bot_env, monkeypatch, capsys):
     """A store that ignores the policy and lets the bots' account write is a STOP, not a start."""
     scoped = ReadOnlyScoped(bot_env, writable=True)
-    monkeypatch.setattr(storage_init, "client", lambda ep, ak, sk: scoped if ak == "bot-key" else bot_env)
+    monkeypatch.setattr("steps.endpoint.client", lambda ep, ak, sk: scoped if ak == "bot-key" else bot_env)
     monkeypatch.setattr(storage_init.time, "sleep", lambda s: None)
     assert storage_init.main() == 1
     out = capsys.readouterr().out
@@ -295,7 +295,7 @@ def test_main_refuses_a_bot_pair_that_reuses_a_root_half(bot_env, monkeypatch, c
     monkeypatch.setenv("S3_ACCESS_KEY", "s3-root-key")
     monkeypatch.setenv("S3_SECRET_KEY", "s3-root-secret")
     monkeypatch.setenv(bot_var, storage_init.os.environ[root_var])
-    monkeypatch.setattr(storage_init, "ensure_scoped_account",
+    monkeypatch.setattr("steps.accounts.ensure_scoped_account",
                         lambda *a: pytest.fail("no account may be made for a root key or secret"))
     assert storage_init.main() == 1
     out = capsys.readouterr().out

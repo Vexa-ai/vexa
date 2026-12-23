@@ -170,15 +170,20 @@ def test_the_keys_bots_depend_on_may_all_hold_one_value(monkeypatch):
     cp.preflight()
 
 
-def test_a_short_callback_secret_refuses_the_boot(monkeypatch):
+def test_a_short_callback_secret_starts_with_a_warning(monkeypatch, caplog):
+    """An installation that brings a short key of an earlier release still starts; the warning names the
+    setting and the advised length, never the value or how long it is."""
     from vexa_meeting_api.__main__ import _callback_secret_at_boot
 
     monkeypatch.setenv("RUNTIME_CALLBACK_SECRET", "s" * 32)
     assert _callback_secret_at_boot() == "s" * 32
-    monkeypatch.setenv("RUNTIME_CALLBACK_SECRET", "s" * 31)
-    with pytest.raises(cp.ConfigError) as ei:
-        _callback_secret_at_boot()
-    assert "RUNTIME_CALLBACK_SECRET" in str(ei.value) and "s" * 31 not in str(ei.value)
+    assert not caplog.records
+    monkeypatch.setenv("RUNTIME_CALLBACK_SECRET", "s" * 13)
+    assert _callback_secret_at_boot() == "s" * 13
+    (record,) = caplog.records
+    said = record.getMessage()
+    assert record.levelname == "WARNING" and "RUNTIME_CALLBACK_SECRET" in said and "32 bytes" in said
+    assert "sss" not in said and "13" not in said
 
 
 def test_preflight_reports_capability_rows(monkeypatch):
@@ -316,6 +321,7 @@ class _ProbeServer:
         self.headers: list = []
         self.model_body = b'{"data":[{"id":"local-model"}]}'
         self.requests = []
+        self.agents: list = []
         self._server = None
         self._thread = None
 
@@ -337,6 +343,7 @@ class _ProbeServer:
                 outer.audio = self.rfile.read(int(self.headers.get("Content-Length", 0)))
                 outer.paths.append(self.path)
                 outer.headers.append(dict(self.headers))
+                outer.agents.append(self.headers.get("User-Agent"))
                 self.send_response(outer.routes.get(self.path, outer.default_status))
                 self.end_headers()
 
@@ -727,3 +734,13 @@ def test_probe_without_a_model_asks_for_whisper_1_and_reds_a_validating_backend(
         result = cp._http_probe(_stt_probe_spec()["http"], env, timeout=5)
     assert result["ok"] is False and result["kind"] == "invalid_endpoint"
     assert srv.models == ["whisper-1"]
+
+
+def test_the_probe_names_itself():
+    """A bot filter in front of an endpoint answers urllib's default agent 403 before it reads the
+    token; that verdict is a configuration fault, and launches are refused on a token that works."""
+    with _ProbeServer(routes={_STT_PATH: 200}) as srv:
+        env = {"TRANSCRIPTION_SERVICE_URL": srv.base, "TRANSCRIPTION_SERVICE_TOKEN": "tok"}
+        assert cp._http_probe(_stt_probe_spec()["http"], env, timeout=5)["ok"] is True
+    assert srv.agents == [cp.PROBE_USER_AGENT]
+    assert "urllib" not in cp.PROBE_USER_AGENT.lower()

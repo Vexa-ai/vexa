@@ -262,10 +262,10 @@ def self_test():
     -> green; and the real tree's allow list must not allow a planted package name"""
     fails, env = [], os.environ.get("PKG_PACKAGES")
     with tempfile.TemporaryDirectory() as d:
-        os.environ["PKG_PACKAGES"] = os.path.join(d, "live")   # the fixture's live packages (absent until written below)
+        os.environ["PKG_PACKAGES"] = os.path.join(d, "live")   # the fixture's packages, where a deployment names its own
         def w(rel, text):
             os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True); open(os.path.join(d, rel), "w").write(text)
-        w("packages/acme/package.py", "from brainapp import Node, Package\nclass Widget(Node):\n    pass\npackage = Package('Acme', '0.1.0')\n")
+        w("live/acme/package.py", "from brainapp import Node, Package\nclass Widget(Node):\n    pass\npackage = Package('Acme', '0.1.0')\n")
         w("core/api/plain.py", "def f(node):\n    return node.get('kind')\n")
         w("core/sql/01-x.sql", "CREATE TABLE t (id int); -- a plain table\n")
         if judge(d, {})[2]: fails.append("a clean fixture core is red")
@@ -292,9 +292,10 @@ def self_test():
     try: real = json.load(open(P(CONFIG)))
     except OSError: real = {}
     with tempfile.TemporaryDirectory() as d:   # the real outside list: only the declarations (shared/deploy/signin/*.json) skip the scan
+        os.environ["PKG_PACKAGES"] = os.path.join(d, "live")
         def w(rel, text):
             os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True); open(os.path.join(d, rel), "w").write(text)
-        w("packages/acme/package.py", "from brainapp import Node, Package\nclass Widget(Node):\n    pass\npackage = Package('Acme', '0.1.0')\n")
+        w("live/acme/package.py", "from brainapp import Node, Package\nclass Widget(Node):\n    pass\npackage = Package('Acme', '0.1.0')\n")
         w("shared/deploy/signin/acme.json", '{"name": "Acme"}\n'); w("shared/deploy/signin/leak.py", "K = 'Acme'\n"); w("shared/deploy/signin/notes.md", "Acme\n")
         w("shared/deploy/signin/sub/x.json", '{"name": "Acme"}\n')
         w("core.seal.json", json.dumps({"files": {r: "" for r in ("shared/deploy/signin/acme.json", "shared/deploy/signin/leak.py", "shared/deploy/signin/notes.md", "shared/deploy/signin/sub/x.json")}}))

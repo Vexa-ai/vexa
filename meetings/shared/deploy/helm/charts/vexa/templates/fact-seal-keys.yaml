@@ -8,14 +8,14 @@ producer's key verifies as `crm`. A producer that starts sealing gets a keypair 
 way, its public half another `<producer>.pem` in the ConfigMap.
 
 Generated once, then reused — the same lifecycle as the gateway's identity keypair
-(identity-keys.yaml): an explicit factSeal.crm.signingKey wins, then the key the release's Secret
+(keys/gateway-signing.yaml): an explicit factSeal.crm.signingKey wins, then the key the release's Secret
 already holds (lookup, so an upgrade keeps it), and only a brand-new install mints one. The Secret
 is kept through an uninstall (resource-policy). `helm template` cannot look the Secret up and mints
 a new pair on every render — set factSeal.crm.signingKey, or factSeal.crm.existingSecret with
 factSeal.crm.publicKey, when a GitOps tool renders the chart.
 
 The public key is DERIVED from the private key on every render (the self-signed-certificate lift
-identity-keys.yaml documents), so the two never disagree.
+keys/gateway-signing.yaml documents), so the two never disagree.
 */}}
 {{- if and .Values.crm.enabled .Values.flows.enabled }}
 {{- $public := "" }}

@@ -27,7 +27,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from vexa_meeting_api.doors.inbound.meeting_token import InvalidMeetingToken, admit_session
 from vexa_meeting_api.doors.inbound.regime import require_person
 from vexa_meeting_api.outputs.recordings.ports import RecordingRepo, Storage
-from vexa_meeting_api.outputs.recordings.deletion import delete_owned_recording
+from vexa_meeting_api.outputs.recordings.deletion import RecordingInAnotherStore, delete_owned_recording
 from vexa_meeting_api.outputs.recordings.errors import MeetingNotTerminal
 from vexa_meeting_api.outputs.recordings.jsonb import RECORDING_MEDIA_FORMATS, RECORDING_MEDIA_TYPES
 from vexa_meeting_api.outputs.recordings.service import (
@@ -396,6 +396,8 @@ def build_router(
                 status_code=409,
                 detail="Recording can only be deleted after the meeting lifecycle is terminal",
             )
+        except RecordingInAnotherStore as exc:
+            raise HTTPException(status_code=503, detail=str(exc))
         if receipt is None:
             raise HTTPException(status_code=404, detail="Recording not found")
         return JSONResponse(content=receipt)

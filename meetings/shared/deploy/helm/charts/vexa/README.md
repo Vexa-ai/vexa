@@ -45,7 +45,7 @@ auto-join block list), `meetingApi.transcriptionLanguage` / `meetingApi.transcri
 
 ## Identity, the MCP server and the network policy
 
-- **Generated at install.** The gateway's identity keypair (`templates/identity-keys.yaml`): the Ed25519
+- **Generated at install.** The gateway's identity keypair (`templates/keys/gateway-signing.yaml`): the Ed25519
   private key in the `identity-signing-key` Secret, mounted by the gateway alone, and the public key in
   the `identity-public-key` ConfigMap, derived from it on every render and mounted by agent-api,
   meeting-api and the credential broker, which verify and cannot sign. The Secret is read back on every

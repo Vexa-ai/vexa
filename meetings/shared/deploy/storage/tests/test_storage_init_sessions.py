@@ -82,7 +82,7 @@ def env(monkeypatch):
     monkeypatch.setenv("MINIO_SECRET_KEY", "root-secret")
     monkeypatch.setenv("VEXA_SESSIONS_S3_ACCESS_KEY", "sessions-key")
     monkeypatch.setenv("VEXA_SESSIONS_S3_SECRET_KEY", "sessions-secret")
-    monkeypatch.setattr(storage_init, "ensure_scoped_account",
+    monkeypatch.setattr("steps.accounts.ensure_scoped_account",
                         lambda ep, rak, rsk, ak, sk: store.accounts.__setitem__(ak, sk) or "created")
     monkeypatch.setattr(storage_init.time, "sleep", lambda s: None)
     store = Store()
@@ -90,7 +90,7 @@ def env(monkeypatch):
 
 
 def _wire(monkeypatch, store, leaky=False):
-    monkeypatch.setattr(storage_init, "client",
+    monkeypatch.setattr("steps.endpoint.client",
                         lambda ep, ak, sk: Client(store, ak, leaky=leaky and ak == "sessions-key"))
 
 

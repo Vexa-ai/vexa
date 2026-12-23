@@ -257,7 +257,7 @@ def parent_kind(body):
     except (ValueError, AttributeError): return None
 
 
-LANDED_ERR = set()
+LANDED_ERR: set = set()
 
 
 def landed_tools_failed(e):
@@ -390,7 +390,7 @@ def check_value(p, v, what):
             raise S.Fail(400, "%s is %d characters, more than its max %d" % (what, len(v), p["maxLength"]), reason="too_long")
         if isinstance(p.get("pattern"), str):
             try: rx = re.compile(p["pattern"])
-            except re.error: raise S.Fail(400, "%s: the tool's pattern does not compile" % what)
+            except re.error as e: raise S.Fail(400, "%s: the tool's pattern does not compile" % what) from e
             if not rx.search(v): raise S.Fail(400, "%s does not match %s" % (what, p["pattern"]))
     elif isinstance(v, (int, float)) and not isinstance(v, bool):
         if isinstance(p.get("maximum"), (int, float)) and v > p["maximum"]:

@@ -65,8 +65,8 @@ st = Store()
 S = types.SimpleNamespace(get_node=st.get_node, get_nodes=st.get_nodes, write=st.write, Fail=Fail, seedkeys=seedkeys, op_writer=lambda by: by == OP, AGENT=types.SimpleNamespace(v=None))
 import worker as W
 import limits as LM
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "installer"))); from pkg.corepath import seed_root   # noqa: E402 (brain/; PKG_SEED: the stand seed)
-W.LIMS, W.CEILS, _ = LM.check(json.load(open(os.path.join(seed_root(), "product", "operator", "limits.json"))))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/)
+W.LIMS, W.CEILS, _ = LM.check(limits_record())
 W.S = S
 w = W.Worker(OP)
 def u(i): return "%08x-0000-4000-8000-%012x" % (i, i)
@@ -190,7 +190,7 @@ reset([(VEIL, {"f": "y"})]); st.veiled.add(VEIL); check("only unreadable: defaul
 BIG = {"agg": op("len", VS), "take": "h", "where": {"path": "f", "op": "eq", "value": "y"}, "default": None, "unreadable": "skip"}
 check("10000 values count, 10001 do not compute", A.reduce_of(BIG, [{"f": "y", "h": 1}] * 10000, 0)[0] == 10000 and A.reduce_of(BIG, [{"f": "y", "h": 1}] * 10001, 0)[0] is A.MISSING)
 for name, k in (("without unreadable skip", {"agg": M_, "unreadable": "match"}), ("the clock", T(op("now_plus", 0))), ("a {now} arg", T(op("epoch", {"now": "time"}))), ("another root", T(g("record.x"))), ("total", T(g("total"))), ("a path into values", T(g("values.x"), take="h")),
-                ("a copy arg", T(op("add", {"copy": "record.n"}, 1))), ("values without take", T(op("len", VS))), ("take without values", T(M_, take="h")), ("take with count", {"agg": "count", "unreadable": "skip", "take": "h"}), ("take of a bad path", T(op("len", VS), take="a[0]")), ("an unknown op", T(op("avg", VS), take="h")), ("an object", T({"sum": "h"}))):
+                ("a copy arg", T(op("add", {"copy": "record.n"}, 1))), ("values without take", T(op("len", VS))), ("take without values", T(M_, take="h")), ("take with count", {"agg": "count", "unreadable": "skip", "take": "h"}), ("take of a bad path", T(op("len", VS), take="a[0]")), ("an unknown op", T(op("median", VS), take="h")), ("an object", T({"sum": "h"}))):
     check("op-tree agg refused: " + name, CNT(**k) is not None)
 check("op-tree agg with the default unreadable: refused", CNT(agg=M_) is not None)
 

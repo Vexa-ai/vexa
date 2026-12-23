@@ -528,7 +528,7 @@ class HeldDoor:
             self.follow(cid, s["grant"], whom)
         return {"connection": cid, "ticket": ticket, "expires": expires.isoformat()}
 
-    def _index(self, path: str, field: str) -> list:
+    def _index(self, path: str, field: str) -> List[str]:
         rec = self.b.store.get(path)
         have = rec.data.get(field) if rec is not None and isinstance(rec.data, dict) else None
         return [d for d in have if isinstance(d, str)] if isinstance(have, list) else []

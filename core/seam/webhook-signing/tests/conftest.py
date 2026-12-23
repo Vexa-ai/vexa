@@ -16,19 +16,20 @@ from pathlib import Path
 import pytest
 
 
-def _core_root() -> Path:
-    rel = Path("gateway") / "services" / "gateway" / "src"
+def _repo_root() -> Path:
+    # the repository root (the dir that holds meetings/gateway, meetings/identity and meetings/meeting-api)
+    rel = Path("meetings") / "gateway" / "src"
     for parent in Path(__file__).resolve().parents:
         if (parent / rel).is_dir():
             return parent
-    raise FileNotFoundError("monorepo `core` root not found")
+    raise FileNotFoundError("repository root (with meetings/gateway/src) not found")
 
 
-_ROOT = _core_root()
+_ROOT = _repo_root()
 for p in (
-    _ROOT / "identity" / "services" / "admin-api" / "src",
-    _ROOT / "gateway" / "services" / "gateway" / "src",
-    _ROOT / "meetings" / "services" / "meeting-api" / "src",
+    _ROOT / "meetings" / "identity" / "src",
+    _ROOT / "meetings" / "gateway" / "src",
+    _ROOT / "meetings" / "meeting-api" / "src",
 ):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))

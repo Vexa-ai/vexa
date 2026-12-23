@@ -145,7 +145,7 @@ jobs:
           echo "✓ validating published set $VERSION (prerelease=$PRE)"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Registry validator controls
-        run: node --test shared/checks/registry-candidate-validate.test.mjs
+        run: node --test shared/checks/release/tests/registry-candidate-validate.test.mjs
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -379,7 +379,7 @@ jobs:
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
           set -euo pipefail
-          node shared/checks/registry-candidate-validate.mjs \
+          node shared/checks/release/registry-candidate-validate.mjs \
             --candidate-map "$CANDIDATE_MAP" \
             --tag "$VERSION" \
             --expected-map-stable-tag "$EXPECTED_MAP_STABLE_TAG" \
@@ -965,7 +965,7 @@ jobs:
       # The script itself waits for the /bots route to answer non-5xx before spawning
       # (the v0.12.1 maiden run failed here with a 502: gateway up, meeting-api not yet).
       - name: Concurrent-bots smoke (the #478 class — ≥2 bots, per-bot profile dirs)
-        run: ADMIN_TOKEN="$(sed -n 's/^ADMIN_TOKEN=//p' .env)" meetings/shared/deploy/lite/tests/concurrent-bots.sh
+        run: ADMIN_TOKEN="$(sed -n 's/^ADMIN_TOKEN=//p' .env)" meetings/shared/deploy/lite/tests/live/concurrent-bots.sh
       - name: Lite state on failure
         if: failure()
         run: |

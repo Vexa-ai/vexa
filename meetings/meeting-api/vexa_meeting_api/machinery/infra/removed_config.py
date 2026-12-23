@@ -1,8 +1,4 @@
-"""Configuration keys meeting-api does not read, and the line it prints at boot while one is still set.
-
-A key set here has no effect. Every boot with one set names it on stderr and in the structured log
-(``config_key_removed``), with what holds instead and the page that says what to do.
-"""
+"""Configuration keys the service does not read, and the line it prints at boot while one is set."""
 from __future__ import annotations
 
 import logging

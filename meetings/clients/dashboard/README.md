@@ -120,6 +120,7 @@ Zoom meeting joins require additional setup in the Vexa backend (Zoom Meeting SD
 | Area | Variables |
 |---|---|
 | Session/auth | `NEXTAUTH_URL`, `NEXTAUTH_SECRET`, `JWT_SECRET`, `NEXT_PUBLIC_APP_URL` |
+| Cookie names (default `vexa-token`, `vexa-user-info`) | `VEXA_AUTH_COOKIE_NAME`, `VEXA_USER_INFO_COOKIE_NAME` |
 | Magic-link email | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` |
 | Google OAuth | `ENABLE_GOOGLE_AUTH`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
 | Zoom OAuth | `ZOOM_OAUTH_CLIENT_ID`, `ZOOM_OAUTH_CLIENT_SECRET`, `ZOOM_OAUTH_REDIRECT_URI`, `ZOOM_OAUTH_STATE_SECRET` |

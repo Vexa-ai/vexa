@@ -1,27 +1,8 @@
-"""Single-flight sweep guard (#637) — one runner per interval across meeting-api replicas.
+"""One runner per interval across replicas: a background loop's tick runs on the replica that holds its lock.
 
-At ``replicaCount>1`` every replica's FastAPI lifespan starts the same background loops with no
-leader election. ``run_single_flight`` wraps a live tick body in a Postgres **session-level**
-advisory lock so exactly one replica runs the body each interval; the losers skip and sleep. The
-load-bearing case is ``calendar-sync`` — its external ICS/Google fetch has no other dedup, so at two
-replicas it doubled the outbound requests to third-party calendar providers every interval.
-
-Design choices (see the issue's "Along the way" forks):
-
-* **Disjoint keyspace.** The per-user spawn/plan locks use ``pg_advisory_xact_lock(:user_id)`` on
-  small user-id ints (``bot_spawn/adapters.py``, ``collector/adapters.py``). The sweep locks also use
-  the single-arg form, on a **64-bit key** = ``(SWEEP_LOCK_CLASSID << 32) | crc32(loop_name)`` — the
-  ``SWP\0`` namespace in the high 32 bits, so a sweep key can never collide with a small user-id key.
-  (The earlier two-arg ``(classid, objid)`` form was a trap: crc32 overflows signed int4 → asyncpg
-  binds it as bigint → ``pg_try_advisory_lock(int4, bigint)`` doesn't exist — the #637 witness bug.)
-* **Session-level, explicitly released.** ``pg_try_advisory_lock`` (not ``_xact_``) so the lock
-  spans the whole tick and is released in a ``finally`` — and a replica that dies mid-tick drops the
-  lock when its connection closes, so the other replica acquires it on the next tick (no starvation).
-  The lock is held on an AUTOCOMMIT connection, so a held guard never leaves a transaction open.
-* **Degrade to run-the-tick.** When there is no DB session factory (Lite single-replica, or a store
-  without Postgres) the guard runs the body unconditionally — it never fails closed into skipping all
-  work. On a single replica the lock is always free, so every tick runs: single-replica behavior is
-  unchanged.
+Every replica starts the same loops. A tick is wrapped in a Postgres session-level advisory lock named
+for the loop; the replica that gets it runs the tick, the others skip that interval. A replica that
+dies mid-tick drops the lock with its connection.
 """
 from __future__ import annotations
 
@@ -31,25 +12,21 @@ from typing import Awaitable, Callable, Optional, Protocol
 
 log = logging.getLogger("meeting_api.sweeps.single_flight")
 
-# Fixed "sweeps" namespace, folded into the HIGH 32 bits of a single 64-bit advisory key. Postgres's
-# TWO-arg pg_try_advisory_lock is (int4, int4); but crc32 can exceed signed int4, so asyncpg then
-# binds it as bigint → pg_try_advisory_lock(int4, bigint), a signature Postgres does NOT have — the
-# #637 regression caught at the v0.12.5 witness (`function pg_try_advisory_lock(integer, bigint) does
-# not exist`). The SINGLE-arg pg_try_advisory_lock(bigint) form has no such trap; packing the
-# namespace into the high 32 bits keeps every sweep key disjoint from the small per-user single-arg
-# locks (pg_advisory_xact_lock(:user_id), whose high 32 bits are 0).
-SWEEP_LOCK_CLASSID = 0x53575000  # "SWP\0" — < 2**31, so (CLASSID<<32)|crc32 is a positive signed int8
+#: "SWP\0", the high 32 bits of every loop's lock key. The per-user locks use small ids in the same
+#: single-argument keyspace, so no loop's key can equal one of theirs.
+SWEEP_LOCK_CLASSID = 0x53575000  # below 2**31, so a key is a positive bigint
 
 
 def sweep_lock_key(loop_name: str) -> int:
-    """Stable per-loop 64-bit advisory key: the SWEEP_LOCK_CLASSID namespace in the high 32 bits and
-    the ``crc32(loop_name)`` name-hash in the low 32 — always a positive signed int8 (Postgres
-    ``bigint``), disjoint from the small per-user single-arg locks."""
+    """The loop's 64-bit lock key: ``SWEEP_LOCK_CLASSID`` high, ``crc32(loop_name)`` low.
+
+    One bigint on purpose: the two-argument lock takes two int4, and a crc32 does not fit one.
+    """
     return (SWEEP_LOCK_CLASSID << 32) | binascii.crc32(loop_name.encode("utf-8"))
 
 
 class AdvisoryLock(Protocol):
-    """The lock backend the guard drives. Production = :class:`PgAdvisoryLock`; tests inject a fake."""
+    """What the guard needs: take a lock without waiting, and give it back."""
 
     async def try_lock(self, key: int) -> bool: ...
 
@@ -61,11 +38,10 @@ async def run_single_flight(
     key: int,
     body: Callable[[], Awaitable[None]],
 ) -> bool:
-    """Run ``body()`` at most once per interval across replicas; return whether it ran.
+    """Run ``body()`` at most once per interval across replicas; say whether it ran here.
 
-    * ``lock is None`` (no PG / Lite) → run ``body`` unconditionally and return ``True``.
-    * lock acquired → run ``body``, release in ``finally``, return ``True``.
-    * lock NOT acquired (another replica holds it this tick) → skip ``body``, return ``False``.
+    With no lock (one replica, no Postgres) the body always runs: the guard never turns into skipping
+    all work.
     """
     if lock is None:
         await body()
@@ -80,15 +56,10 @@ async def run_single_flight(
 
 
 class PgAdvisoryLock:
-    """``AdvisoryLock`` over the async engine behind a SQLAlchemy ``session_factory``.
+    """``AdvisoryLock`` on Postgres, over the engine a session factory is bound to.
 
-    ``try_lock`` opens a connection in AUTOCOMMIT, takes ``pg_try_advisory_lock(cast(:key as
-    bigint))`` on it and, if acquired, HOLDS the connection so the session-scoped lock spans the tick.
-    The held connection is idle outside any transaction: a held guard has no snapshot and no virtual
-    transaction id, so nothing the body runs waits on it. ``CREATE INDEX CONCURRENTLY`` waits for
-    every transaction older than its own, and a guard that sat ``idle in transaction`` would hold that
-    build until the process exits. ``unlock`` releases the lock and closes the held connection; it is
-    best-effort, since a session-level lock is released on disconnect anyway.
+    The lock is held on an autocommit connection, idle outside any transaction: ``CREATE INDEX
+    CONCURRENTLY`` waits for every older transaction, and a held guard must not be what it waits for.
     """
 
     def __init__(self, session_factory):
@@ -118,6 +89,7 @@ class PgAdvisoryLock:
         return True
 
     async def unlock(self, key: int) -> None:
+        """Release and close. Best effort: the lock goes with the connection anyway."""
         conn = self._held.pop(key, None)
         if conn is None:
             return
@@ -135,9 +107,13 @@ class PgAdvisoryLock:
             await conn.close()
 
 
+class SessionFactoryUnbound(ValueError):
+    """The session factory given to ``PgAdvisoryLock`` is bound to no engine."""
+
+
 def _engine_of(session_factory):
     """The ``AsyncEngine`` an ``async_sessionmaker`` is bound to."""
     engine = getattr(session_factory, "kw", {}).get("bind")
     if engine is None:
-        raise ValueError("PgAdvisoryLock needs a session factory bound to an async engine")
+        raise SessionFactoryUnbound("PgAdvisoryLock needs a session factory bound to an async engine")
     return engine

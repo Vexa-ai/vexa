@@ -16,7 +16,7 @@ of truth for that concern.** Larger structures are built from modules — captur
 into the meeting bot, modules compose into services, services compose into deployments.
 
 Modules join only through **contracts**: defined once, rarely changed, and **sealed** — a
-sha256 per contract in `shared/checks/seals/contracts.seal.json`, enforced in CI. If a seal breaks, we know;
+sha256 per contract in `meetings/shared/checks/seals/contracts.json`, enforced in CI. If a seal breaks, we know;
 a contract can never drift silently.
 
 Why this shape:

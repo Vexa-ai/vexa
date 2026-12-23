@@ -9,6 +9,8 @@ class S3Storage:
     """One bucket. boto3 is synchronous, so every call runs on a worker thread and the event
     loop keeps serving. The client is made on first use."""
 
+    store = "s3"
+
     def __init__(self, *, bucket: str, endpoint_url: Optional[str] = None,
                  access_key: Optional[str] = None, secret_key: Optional[str] = None):
         self._bucket = bucket

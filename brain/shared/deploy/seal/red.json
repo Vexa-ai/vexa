@@ -34,11 +34,6 @@
   "finding": "F11 (a)",
   "since": "T0"
  },
- "core/tests/47_lc_f11b_upgrade.py": {
-  "owner": "none yet: waits on decision 32",
-  "finding": "F11 (b)",
-  "since": "T0"
- },
  "core/tests/48_lc_f12a_expired.py": {
   "owner": "C8",
   "finding": "F12 (a)",
@@ -74,9 +69,9 @@
   "finding": "F18",
   "since": "T0"
  },
- "stand-seed/load_lifecycle_test.py": {
-  "owner": "P7",
-  "finding": "F11 (loader)",
-  "since": "T0"
+ "core/tests/91_kind_dense.py": {
+  "owner": "none yet: waits on a schema step for core_node_page",
+  "finding": "a node read that names a kind the node holds many facts of reads the whole kind to count to 256 (755 buffers, the limit is 80): since step 92 the planner takes the index fact_kind_node, which is not in the order the count asks for, instead of fact_kind_newest",
+  "since": "step 92"
  }
 }

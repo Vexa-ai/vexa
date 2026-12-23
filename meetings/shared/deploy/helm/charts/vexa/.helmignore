@@ -1,5 +1,6 @@
 # Keep gate:readme docs out of the template renderer.
 templates/README.md
+templates/*/README.md
 
 # The adoption panel's SOURCES, not its artifacts. `.Files.Get` reads dashboards/
 # adoption-panel.json and dashboards/datasource-template.yaml; the SQL these are generated

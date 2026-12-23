@@ -1,0 +1,15 @@
+{
+ "title": "a dispatch of an older scope",
+ "schema": "agent-jobs.schema.json#/$defs/dispatch",
+ "verdict": "refuse",
+ "value": {
+  "scope": "caller-mcp-v1",
+  "creator": "request_task",
+  "about": "66666666-6666-4666-8666-666666666666",
+  "connection": "44444444-4444-4444-8444-444444444444",
+  "model": "example-model",
+  "consent_revision": 7,
+  "prompt": "Do the assigned task",
+  "public_name": "Example"
+ }
+}

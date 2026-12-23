@@ -62,7 +62,7 @@ NS = uuid.UUID("0b2c6a1e-5d47-5f3a-9e1c-7a4d2b8c9e10")
 C = {"runs": 0, "done": 0, "failed": 0, "refused": 0, "queued": 0, "ticks": 0, "errors": 0, "requests": 0, "on": 0, "stopped": 0, "limits": 0,
      "when_at_read": 0, "retried": 0, "standby": 0, "claims": 0, "released": 0}   # W1: fact events a fact-only when turned down before any work item; retried: a step run again after a 409 stale_revision
 CL = threading.Lock()
-REFUSED_BY = {}   # readyz-refused (17 Dec, upkeep): refused runs by their reason word (REASONS' fixed words), at most REFUSED_WORDS of them
+REFUSED_BY: dict = {}   # readyz-refused (17 Dec, upkeep): refused runs by their reason word (REASONS' fixed words), at most REFUSED_WORDS of them
 REFUSED_WORDS = 40
 ENQUEUE_WAITS = (0.25, 0.5, 1.0)   # enqueue-retry: seconds before each further try of a work item's write after a lock_wait (tuning)
 LOCAL = threading.local()
@@ -2746,7 +2746,7 @@ class Worker:
         run_as does not see, or that does not resolve, is skipped and counted (xabout), not refused. A 400 on the create is counted
         (xbad) and the piece goes on. Nothing here names a key or a value in a reason"""
         key, x = it[0], it[4]                                    # x: apply_mapping's {nodes: each extra node's own fields, item}
-        for (e, xcoll, xpre), fields in zip(extras, x["nodes"]):
+        for (e, xcoll, xpre), fields in zip(extras, x["nodes"], strict=False):
             fields = {f: v for f, v in fields.items() if f != "kind"}
             if not fields: continue                               # every field left out: nothing written, as for the item's own node under write fields
             fresh = dict(fields, kind=e["kind"])

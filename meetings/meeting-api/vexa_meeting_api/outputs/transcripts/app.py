@@ -54,7 +54,7 @@ from vexa_meeting_api.meeting.record.meeting_link import parse_meeting_url
 from vexa_meeting_api.doors.outbound.meeting_url import strip_host_tokens
 from vexa_meeting_api.outputs.transcripts.obs import TraceMiddleware as _DefaultTraceMiddleware
 from vexa_meeting_api.outputs.transcripts.obs import log_event as _default_log_event
-from vexa_meeting_api.outputs.transcripts.ports import RedisBus, TranscriptStore
+from vexa_meeting_api.outputs.transcripts.ports import BOT_RUNNING_STATUSES, RedisBus, TranscriptStore
 
 
 #: `wait_for_signal`: a line ADDRESSES Claude when it says its name as a word, either spelling.
@@ -282,6 +282,7 @@ def build_router(
     calendar_sync_now: Optional[Callable] = None,
     calendar_sync_status: Optional[Callable] = None,
     artifact_object_deleter: Optional[Callable] = None,
+    artifact_store_check: Optional[Callable] = None,
     fixture_object_deleter: Optional[Callable] = None,
     reader_email: Optional[Callable] = None,
     meeting_stopper: Optional[Callable] = None,
@@ -722,9 +723,8 @@ def build_router(
         return JSONResponse(content={"meetings": meetings, "has_more": has_more})
 
     # --- GET /bots/status → the caller's currently-running bots (api/meetings.mdx "Running bots").
-    # Running == any non-terminal FSM status (requested·joining·awaiting_admission·active·stopping);
-    # terminal (completed·failed) rows are excluded. Owner-scoped via X-User-Id. ---
-    _RUNNING_STATUSES = ("requested", "joining", "awaiting_admission", "active", "stopping")
+    # Running == BOT_RUNNING_STATUSES, every status in which a bot runs the meeting, a bot that waits
+    # for a person's help included; terminal rows are excluded. Owner-scoped via X-User-Id. ---
 
     @router.get("/bots/status")
     async def bots_status(
@@ -738,7 +738,7 @@ def build_router(
         # meant a running-bots badge materialized every meeting they ever had, with full `data` —
         # hundreds of MB for a heavy account, and an OOM under concurrent polls.
         running = await store.list_meetings(
-            user_id, status=_RUNNING_STATUSES, platform=platform, slim=True, live=True,
+            user_id, status=BOT_RUNNING_STATUSES, platform=platform, slim=True, live=True,
         )
         log_event(
             "bots_status", audience="user", span="bots.status",
@@ -1065,7 +1065,8 @@ def build_router(
         """The bot is still running or finishing: ask it to leave and record the deletion, which
         completes when the lifecycle ends (``complete_deferred_delete``). ``None`` = it ended
         meanwhile, so the caller deletes now."""
-        marked = await store.mark_delete_when_ended(user_id, meeting_id)
+        marked = await store.mark_delete_when_ended(
+            user_id, meeting_id, check_recording=artifact_store_check)
         if marked is None:
             raise HTTPException(status_code=404, detail="Meeting not found")
         if marked.get("terminal"):
@@ -1115,7 +1116,8 @@ def build_router(
         if result is None:
             raise HTTPException(status_code=404, detail="Meeting not found")
         if result is False:
-            plan = await store.prepare_completed_artifact_deletion(user_id, meeting_id, account=account)
+            plan = await store.prepare_completed_artifact_deletion(
+                user_id, meeting_id, account=account, check_recording=artifact_store_check)
             if plan is None:
                 raise HTTPException(status_code=404, detail="Meeting not found")
             # VEXA_MEETING_DELETE_LIVE: `refuse` (default) keeps the 0.12 answer, 409 while the
@@ -1125,7 +1127,8 @@ def build_router(
                 deferred = await _delete_when_ended(user_id, meeting_id)
                 if deferred is not None:
                     return deferred
-                plan = await store.prepare_completed_artifact_deletion(user_id, meeting_id, account=account)
+                plan = await store.prepare_completed_artifact_deletion(
+                    user_id, meeting_id, account=account, check_recording=artifact_store_check)
                 if plan is None:
                     raise HTTPException(status_code=404, detail="Meeting not found")
             if plan.get("error") == "conflict":

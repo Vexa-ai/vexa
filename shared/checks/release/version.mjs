@@ -4,7 +4,7 @@
 //   node shared/checks/release/version.mjs              check every surface equals VERSION (exit 1 if not)
 //   node shared/checks/release/version.mjs set 0.13.4   write that version to VERSION and every surface
 // gate:docs-version and gate:product-version run the check, so a surface left behind at a release cut
-// reds CI. gate:product-version (shared/checks/check-product-version.mjs) also fails a version written
+// reds CI. gate:product-version (shared/checks/release/product-version.mjs) also fails a version written
 // somewhere this list does not name.
 //
 // Not listed here on purpose: the "minimum version" statements in contracts and docs ("a bot older
@@ -13,6 +13,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { whereIs } from "../tree/service-layouts.mjs";
 
 const ROOT_DEFAULT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 export const VERSION_FILE = "VERSION";
@@ -55,7 +56,7 @@ export const SERVICE_MODULES = [
   "meetings/meeting-api/vexa_meeting_api/release_version.py",
   "meetings/transcription/src/transcription/release_version.py",
   "meetings/runtime/src/runtime_kernel/release_version.py",
-];
+].map((file) => whereIs(file, ROOT_DEFAULT));
 
 // Each surface: the file, and a pattern whose group 1 is the version. npm and pnpm read a package's
 // version from package.json only, and Helm a chart's from Chart.yaml only, so those state it too.
