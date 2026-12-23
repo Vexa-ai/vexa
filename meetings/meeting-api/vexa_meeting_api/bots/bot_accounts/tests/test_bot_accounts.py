@@ -178,7 +178,7 @@ def test_extra_public_hosts_reach_the_signin_browser(rig):
 def test_a_wildcard_sign_in_host_refuses_the_boot(entry):
     """The `*.suffix` form is gone: a wildcard could not be resolved ahead, so a subdomain that
     resolved to an internal address reached the sign-in browser. Each host is named exactly."""
-    from vexa_meeting_api.bots.bot_accounts.service import parse_signin_extra_hosts
+    from vexa_meeting_api.bots.bot_accounts.settings import parse_signin_extra_hosts
     with pytest.raises(ValueError, match="wildcard"):
         parse_signin_extra_hosts(f"adfs.bank.example,{entry}")
 
@@ -195,7 +195,7 @@ def test_an_extra_host_that_resolves_internal_or_not_at_all_is_left_out(rig, hos
                                    "intranet", "localhost", "a.localhost", "*.localhost", "*.com",
                                    "metadata.google.internal", "1.2.3", "http://adfs.bank.example"])
 def test_an_extra_entry_that_names_no_public_host_refuses_the_boot(entry):
-    from vexa_meeting_api.bots.bot_accounts.service import parse_signin_extra_hosts
+    from vexa_meeting_api.bots.bot_accounts.settings import parse_signin_extra_hosts
     with pytest.raises(ValueError, match="VEXA_BOT_SIGNIN_EXTRA_HOSTS"):
         parse_signin_extra_hosts(f"adfs.bank.example,{entry}")
 
@@ -858,7 +858,7 @@ def test_company_bot_use_policy_env():
 
 def test_a_key_path_with_no_file_yet_is_not_configured_and_never_refuses_the_boot(tmp_path, capsys):
     # An upgraded stack has the path wired before its key generator has run again.
-    from vexa_meeting_api.bots.bot_accounts.broker import broker_from_env
+    from vexa_meeting_api.bots.bot_accounts.broker_http import broker_from_env
     env = {"VEXA_BOT_ACCOUNTS_BROKER_URL": "http://broker.test",
            "VEXA_BOT_ACCOUNTS_KEY_FILE": str(tmp_path / "absent" / "key")}
     assert broker_from_env(env) is None
@@ -877,8 +877,9 @@ def test_routing_off_a_default_meet_bot_never_takes_a_company_account(rig, monke
 
 
 # ── Sessions and company accounts open to the admin account alone ───────────
-from vexa_meeting_api.bots.bot_accounts.policy import usable
-from vexa_meeting_api.bots.bot_accounts.service import SESSIONS_ADMIN_ONLY, _sessions_who
+from vexa_meeting_api.bots.bot_accounts.company_policy import usable
+from vexa_meeting_api.bots.bot_accounts.browser_admission import SESSIONS_ADMIN_ONLY
+from vexa_meeting_api.bots.bot_accounts.settings import _sessions_who
 
 
 def _admin_only(rig):
@@ -922,7 +923,7 @@ def test_company_use_admin_account_opens_company_accounts_to_the_admin_account_a
     assert not usable(company, user_id=PERSON_ADMIN, policy="admin_account", roles={"is_admin": True})
     assert not usable(company, user_id=OWNER, policy="admin_account", roles={})
     assert usable(mine, user_id=OWNER, policy="admin_account", roles={})          # their own, as before
-    from vexa_meeting_api.bots.bot_accounts.policy import company_bot_use
+    from vexa_meeting_api.bots.bot_accounts.company_policy import company_bot_use
     assert company_bot_use({"VEXA_COMPANY_BOT_USE": "admin_account"}) == "admin_account"
 
 
@@ -950,8 +951,8 @@ def test_a_browser_session_is_a_meeting_bot_when_none_is_named(rig, monkeypatch)
 
 
 # ── VEXA_BROWSER_BOTS_WHO=admins: an instance admin is the bots' admin ──
-from vexa_meeting_api.bots.bot_accounts.service import SESSIONS_ADMINS_ONLY
-from vexa_meeting_api.bots.bot_accounts.policy import NO_ROLES
+from vexa_meeting_api.bots.bot_accounts.browser_admission import SESSIONS_ADMINS_ONLY
+from vexa_meeting_api.bots.bot_accounts.company_policy import NO_ROLES
 
 
 def _admins(rig):
@@ -1012,7 +1013,7 @@ def test_outside_admins_an_instance_admin_still_cannot_sign_in_or_delete_a_compa
 async def test_off_meet_a_default_bot_skips_a_busy_company_account_and_is_a_guest_when_all_are(rig):
     a = rig.seed("company", platform="zoom", verified_at="2026-10-02T00:00:00Z")
     b = rig.seed("company", platform="zoom", verified_at="2026-10-01T00:00:00Z")
-    from vexa_meeting_api.bots.bot_accounts.service import account_meeting_cap
+    from vexa_meeting_api.bots.bot_accounts.settings import account_meeting_cap
     cap = account_meeting_cap()
     live = {a["id"]: 0, b["id"]: 0}
 
@@ -1032,7 +1033,7 @@ async def test_off_meet_a_default_bot_skips_a_busy_company_account_and_is_a_gues
 import asyncio as _asyncio
 import time as _time
 
-from vexa_meeting_api.bots.bot_accounts import service as _service
+from vexa_meeting_api.bots.bot_accounts import default_account as _default_account
 
 
 async def test_with_sessions_narrowed_a_customer_default_bot_never_asks_the_broker(rig):
@@ -1046,7 +1047,7 @@ async def test_with_sessions_narrowed_a_customer_default_bot_never_asks_the_brok
 
 async def test_a_hung_broker_makes_a_default_bot_a_guest_within_the_bound(rig, monkeypatch):
     _admins(rig)
-    monkeypatch.setattr(_service, "DEFAULT_LIST_TIMEOUT_S", 0.2)
+    monkeypatch.setattr(_default_account, "DEFAULT_LIST_TIMEOUT_S", 0.2)
 
     async def hang(*a, **kw):
         await _asyncio.sleep(30)
@@ -1075,7 +1076,7 @@ def test_a_customer_listing_shows_no_company_account(rig, who):
     ("admin_account", ADMIN_ACCOUNT, True), ("bogus", PERSON_ADMIN, False),
 ])
 def test_the_list_answers_manages_company_as_every_company_action_is_checked(rig, who, uid, want):
-    from vexa_meeting_api.bots.bot_accounts.service import _sessions_who
+    from vexa_meeting_api.bots.bot_accounts.settings import _sessions_who
     rig.ba.settings = Settings(callback_base=BASE, sessions_who=_sessions_who(who))
     for seeded in (False, True):          # before the first company account exists, and after
         if seeded:
@@ -1097,7 +1098,7 @@ def test_the_list_answers_manages_company_false_when_roles_cannot_be_read(rig):
 
 
 # ── Signed-in bots for all ─────────────────────────────────────────────
-from vexa_meeting_api.bots.bot_accounts.service import BROWSERS_FULL
+from vexa_meeting_api.bots.bot_accounts.browser_admission import BROWSERS_FULL
 
 
 def _all(rig, **kw):
@@ -1346,8 +1347,8 @@ def test_company_accounts_have_their_own_cap(rig):
 
 
 def test_the_company_default_cap_is_20():
-    assert BotAccounts(broker=None, runtime=None)._account_cap("company") == 20
-    assert BotAccounts(broker=None, runtime=None)._account_cap(f"user:{OWNER}") == 3
+    assert BotAccounts(broker=None, runtime=None).settings.account_cap("company") == 20
+    assert BotAccounts(broker=None, runtime=None).settings.account_cap(f"user:{OWNER}") == 3
 
 
 async def test_two_admins_saving_company_accounts_cannot_overshoot(rig, monkeypatch):
@@ -1508,7 +1509,7 @@ class _Authority:
     async def decide(self, req):
         from datetime import datetime, timezone
         from vexa_meeting_api.bots.authority import ServiceAuthorityUnavailable
-        from vexa_meeting_api.bots.authority.models import ServiceAuthorityDecision
+        from vexa_meeting_api.bots.authority import ServiceAuthorityDecision
         self.asked.append(req)
         if self.unavailable:
             raise ServiceAuthorityUnavailable("down")
@@ -1629,7 +1630,7 @@ async def test_a_default_that_is_gone_signed_out_or_full_falls_back_never_refuse
     rig.broker.accounts[chosen["id"]]["state"] = "signed_out"
     assert (await rig.ba.resolve_for_spawn(OWNER, "google_meet", None, room=None))["id"] == newer["id"]
     rig.broker.accounts[chosen["id"]]["state"] = "ok"
-    from vexa_meeting_api.bots.bot_accounts.service import account_meeting_cap
+    from vexa_meeting_api.bots.bot_accounts.settings import account_meeting_cap
 
     async def load(account):
         return account_meeting_cap() if account["id"] == chosen["id"] else 0
@@ -1643,7 +1644,7 @@ async def test_a_default_store_that_cannot_answer_is_no_default(rig):
     newer = rig.seed(f"user:{OWNER}", verified_at="2026-10-02T00:00:00Z")
 
     async def broken(owner, *, actor):
-        from vexa_meeting_api.bots.bot_accounts.broker import BrokerError
+        from vexa_meeting_api.bots.bot_accounts.errors import BrokerError
         raise BrokerError("down")
     rig.broker.defaults = broken
     assert (await rig.ba.resolve_for_spawn(OWNER, "google_meet", None, room=None))["id"] == newer["id"]

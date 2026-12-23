@@ -35,7 +35,7 @@ from vexa_meeting_api.bots.authority import (
     ServiceAuthorityDecision,
     ServiceAuthorityRequest,
 )
-from vexa_meeting_api.bots.authority.models import (
+from vexa_meeting_api.bots.authority.caller_words import (
     MESSAGE_MAX_CHARS,
     clean_action_url,
     clean_message,
@@ -314,10 +314,10 @@ async def test_tolerating_unknown_fields_does_not_stop_validating_the_known_ones
 def test_strict_mode_still_refuses_and_is_for_the_contract_test_only() -> None:
     """The strictness has not been deleted — it has MOVED to where an unexpected key means our own
     fixture drifted from the contract, rather than "the other side shipped first". No production
-    path passes `strict=True`; `adapters.HttpServiceAuthority` parses tolerantly."""
+    path passes `strict=True`; `HttpServiceAuthority` parses tolerantly."""
     import inspect
 
-    from vexa_meeting_api.bots.authority import adapters as authority_adapters
+    from vexa_meeting_api.bots.authority import http_authority
 
     now = datetime.now(UTC)
     request = ServiceAuthorityRequest.admit(
@@ -343,4 +343,4 @@ def test_strict_mode_still_refuses_and_is_for_the_contract_test_only() -> None:
     # …and the same body is a decision without the flag.
     assert ServiceAuthorityDecision.from_wire(
         wire, request=request, now=now, max_age_seconds=60).allow is False
-    assert "strict" not in inspect.getsource(authority_adapters.HttpServiceAuthority.decide)
+    assert "strict" not in inspect.getsource(http_authority.HttpServiceAuthority)

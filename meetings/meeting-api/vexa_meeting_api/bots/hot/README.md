@@ -1,40 +1,60 @@
-# bot_hot — what each launch's bot runs
+# hot: what each launch's bot runs
 
 Per launch, meeting-api chooses the bot's join module, its page capture script and its values
 (`join_policy`, `settings`) from one signed document, the rollout, and sends them in the bot's environment
 as `VEXA_BOT_HOT_CONFIG`. Contract, trust, publishing and the comparison query:
 [`bot-hot.v1`](../../../../shared/contracts/bot-hot.v1/README.md).
 
-- `__init__.py` — pure: the bounds (the two tables of the code that reads the values, by path), `choose()`,
-  the `data.bot_hot` record, the bot's report.
-- `port.py` — the one seam to storage: a `HotSource` has `read(key)` (the object's bytes, or None) and `link(key)` (a URL a bot
-  downloads a bundle from). `VEXA_BOT_HOT_SOURCE=module:factory` names the deployment's own; unset, hot bots are off and every
-  bot runs its image. A source only fetches bytes and makes links: everything it returns is checked here.
-- `store.py` — `HotBots`: reads `rollout.json` from the source through `signed_hot` at most every 15 s, and 1 s after a failed
-  read, checks its signature and that it is not older than one already used, and asks the source for the bundle links. So a new
-  rollout, `off` included, reaches new launches on every replica within 21 s, and within 25 s with one failed read between; while
-  reads fail, the last good rollout serves.
-- `confirm()` (`__init__.py`) and `HotBots.confirm` — what a bot that is starting runs now, asked at
-  `POST /bots/internal/hot/launch` (`lifecycle/mount.py`, the same credential as its lifecycle events). The run recorded at its
-  spawn, never chosen again: that run with fresh links while the rollout in force holds it with the same fingerprint and it is not
-  stopped; else the default; else the image. A bot that waited for capacity no longer starts with expired links, and a bundle
-  stopped since its spawn does not run. The bot runs only the bundles of this answer (the image's own without one) and reports
-  `confirm`: `same`, `changed` or `unanswered`. A launch that ran something other than its recorded run says nothing about
-  that run to the automatic stop. The values the environment carried stay applied: the bot reads them before it can ask.
-- `autostop.py` — the automatic stop, from the launches in the database. Its numbers are at the top.
-  `VEXA_BOT_HOT_AUDIO_WITHIN_S` (seconds, held to 60–3600; unset: off) turns on the audio judgement of running launches:
-  a bot that reports `audio_signal` sends its report again as a repeated `active` when audio first flows, the lifecycle
-  callback writes only that report (`data.bot_hot_ran`, while the row is `active`), and a launch with a capture bundle
-  in the meeting longer than the window without audio counts as failed before it ends. It stops CONTENT, not a
-  name: `Run.content` is the SHA-256 of the canonical JSON of a run's bundles and values, without its name or match, and is
-  written to each launch's `data.bot_hot.content`. The launches of a content are counted under every name it ran under, so
-  stopped content published again under a new name, or put back by going back to an earlier revision, stays stopped and the
-  launch falls back to the default, or the image; each such refusal is logged once per revision and variant
-  (`bot_hot_variant_refused`). Launches recorded before the content was written count by their fingerprint only.
+A launch takes the first variant whose `match` admits it and whose `percent` bucket it falls in, else the default. What a
+variant does not name is the default's. The choice is written to `meetings.data.bot_hot`; what the bot really ran comes back
+on its lifecycle events and lands in `meetings.data.bot_hot_ran`, with `joined` once it was in the meeting. A launch clears
+both, and a meeting that is continued keeps those of the runs before in `meetings.data.bot_hot_before`.
+
+| File | Why it exists |
+|---|---|
+| `__init__.py` | the door |
+| `hot_bots.py` | `HotBots`: one launch, as its ordered steps; and a starting bot's confirm |
+| `run_shape.py` | the shape of what one launch runs, as the row and the invocation carry it |
+| `rollout.py` | the rollout is taken whole or not at all (`usable`), and how often it is read |
+| `run.py` | a variant resolved to code and values, with its fingerprint and content hash |
+| `choice.py` | which run a launch gets and why (`choose`, `confirm`), and the `data.bot_hot` record |
+| `launch_config.py` | the launch document a bot receives, and its size limit |
+| `report.py` | the bot's report of what it ran, reduced to what the contract names |
+| `bounds.py` | the bounds tables, loaded by path, and holding values to them |
+| `storable.py` | what text a database row can hold: the one place that knows |
+| `verdict_watch.py` | the automatic stop's verdict kept fresh: one shared look, and what a process holds |
+| `rollout_memory.py` | which launches write `data.bot_hot_used`, so a restart refuses an older rollout |
+| `autostop/` | the automatic stop itself ([README](autostop/README.md)): `thresholds.py` its numbers, `outcome.py` what one launch says, `verdict.py` the judgement on one content, `stopped.py` the verdict on a whole rollout |
+| `signed/` | a signed document read while the service runs, and which one is accepted ([README](signed/README.md)) |
+| `ports.py` | `HotSource` (a deployment's storage) and `LaunchHistory` (the launches in the database) |
+| `source.py` | `VEXA_BOT_HOT_SOURCE`: which source a deployment has, or none |
+| `deployment.py` | the one `HotBots` made at start-up |
+| `fakes.py` | a stand-in for a deployment's storage |
+| `errors.py` | how a deployment's hot source fails |
+| `store.py` | one name kept for the start-up code that still imports it from here |
+
+## The rollout
+
+`HotBots` reads `rollout.json` from the source at most every 15 s, and 1 s after a failed read, checks its signature and that
+it is not older than one already used, and asks the source for the bundle links. So a new rollout, `off` included, reaches new
+launches on every replica within 21 s, and within 25 s with one failed read between; while reads fail, the last good rollout
+serves. A source only fetches bytes and makes links: everything it returns is checked here.
 
 A rollout is taken whole or not at all: one that breaks the contract, names a bundle it does not hold, has a value outside the bounds
 or two variants with one name is refused, and the last good one stays. So a setting is published only when the meeting-api in
 production has it in its tables. One that says `off` is taken whatever else it holds.
+
+## What a starting bot runs
+
+A bot asks as it starts, at `POST /bots/internal/hot/launch`, with the same credential as its lifecycle events. The answer is
+the run recorded at its spawn, never chosen again: that run with fresh links while the rollout in force holds it with the same
+fingerprint and it is not stopped; else the default; else the image. A bot that waited for capacity does not start with
+expired links, and a bundle stopped since its spawn does not run. The bot runs only the bundles of this answer (the image's own
+without one) and reports `confirm`: `same`, `changed` or `unanswered`. A launch that ran something other than its recorded run
+says nothing about that run to the automatic stop. The values the environment carried stay applied: the bot reads them before
+it can ask.
+
+## The automatic stop
 
 No launch gets a variant before the automatic stop has been worked out for the rollout: until then the launches wait for one look at
 the database, at most 3 s, and run the image if it fails (`stops_unknown`); the next look is 5 s later. A verdict serves for 600 s
@@ -49,7 +69,9 @@ What can stop content without its being at fault: three accounts anyone can open
 id. In a test room a bundle that reports nothing counts as a failure, since it may hang as it loads, and so do three bots that never
 started. The result is always the image's own code.
 
-What a restart remembers: the first launches a process makes on a rollout, one for each of five accounts, write that rollout,
+## What a restart remembers
+
+The first launches a process makes on a rollout, one for each of five accounts, write that rollout,
 revision and SHA-256, to their meetings' `data.bot_hot_used`, which only rises, and after that one launch an hour. A launch counts as
 written once its row is committed. A starting meeting-api asks for the newest of them. So:
 
@@ -63,7 +85,7 @@ written once its row is committed. A starting meeting-api asks for the newest of
   holds to a row of its own.
 - A rollout no bot was launched on is not remembered across a restart. An older one can then be accepted, as if the newer had
   not been published yet.
-- The row is raised under its lock (`bot_spawn.ports.merge_data`): of two processes that launch one room at once, the newer rollout stays.
+- The row is raised under its lock (`merge_data` in `bots/spawn/ports.py`): of two processes that launch one room at once, the newer rollout stays.
 - **A revision signed too high** makes every process that used it refuse all normal ones, after a restart too. the publisher signs only
   the next one, so this takes a signature made another way. The way back, in this order: `VEXA_BOT_HOT_SOURCE` unset; every process that used it ended;
   `data.bot_hot_used` of that revision removed from the meetings, which is a write to customers' rows; then on again.
@@ -72,16 +94,22 @@ written once its row is committed. A starting meeting-api asks for the newest of
 **Each environment must have a signing key of its own, a test stand too.** Nothing else tells their rollouts apart: one signed for a
 stand with production's key is valid in production.
 
+## Off
+
 Off unless `VEXA_BOT_HOT_SOURCE` names a source. Unset, no rollout is read and nothing is added to a bot's
 environment. Set but malformed, not importable, or a factory that raises: meeting-api does not start, so a typo never
 turns hot bots off unnoticed. A source that fails to read while the service runs is not a start failure. Nothing here can fail a spawn: whatever goes wrong, the last good rollout
 serves, else the bot runs its image. While the source is away, a process that had a rollout keeps it, with no maximum age, and one
 that starts then runs bots on their image until it can read: for that time two processes run different things.
 
-Who is warned: the log events below are for looking things up, since production sends log events to nobody. What warns is
+## Who is warned
+
+The log events below are for looking things up, since production sends log events to nobody. What warns is
 the deployment's own monitor, from the launches in the database: content that fails, launches that carry an older
 revision than the published one or none, and itself when it cannot tell. The events: `bot_hot_rollout_refused` (once for each refused signed rollout, by revision and SHA-256),
 `bot_hot_rollout_refused_stale`, `bot_hot_variant_stopped`, `bot_hot_variant_refused`, `bot_hot_account_stopped`, `bot_hot_failing`, `bot_hot_autostop_unread` and
 `bot_hot_launch_failed`.
 
-Meet's respawn on a new pod (`lifecycle/meet_respawn.py`) reads its numbers from the same join policy.
+`bot_hot_confirm_failed` is logged when a starting bot's question fails.
+
+Meet's respawn on a new pod (`lifecycle/meet_respawn`) reads its numbers from the same join policy.

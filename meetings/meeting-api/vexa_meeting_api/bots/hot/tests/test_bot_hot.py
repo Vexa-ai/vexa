@@ -1,7 +1,7 @@
 """Hot bots (bot_hot, contract bot-hot.v1): the choice, the signed store, the automatic stop, and what a
 spawn sends and records.
 
-OFFLINE: an injected source (bot_hot/port.py), the in-memory repo and runtime. Keys are made here.
+OFFLINE: an injected source (FakeHotSource), the in-memory repo and runtime. Keys are made here.
 """
 from __future__ import annotations
 
@@ -19,11 +19,22 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from jsonschema import Draft202012Validator
 
-from vexa_meeting_api.bots import hot as bh
 from vexa_meeting_api.bots.hot import signed as signed_hot
-from vexa_meeting_api.bots.hot import autostop
-from vexa_meeting_api.bots.hot import port
-from vexa_meeting_api.bots.hot import store
+from vexa_meeting_api.bots.hot import autostop, deployment, verdict_watch
+from vexa_meeting_api.bots.hot.autostop.verdict import _worse
+from vexa_meeting_api.bots.hot.bounds import BOUNDS, SETTING_BOUNDS, _value_ok, normalize, not_hot
+from vexa_meeting_api.bots.hot.choice import Choice, choose, newer_used
+from vexa_meeting_api.bots.hot.deployment import at_boot, default_hot_bots
+from vexa_meeting_api.bots.hot.fakes import FakeHotSource as Source
+from vexa_meeting_api.bots.hot.hot_bots import HotBots
+from vexa_meeting_api.bots.hot.launch_config import ENV_VAR, launch_document
+from vexa_meeting_api.bots.hot.report import sanitize_report
+from vexa_meeting_api.bots.hot.rollout import ROLLOUT_RETRY_S, ROLLOUT_TTL_S, usable
+from vexa_meeting_api.bots.hot.rollout_memory import REMEMBER_AGAIN_S
+from vexa_meeting_api.bots.hot.run import resolve
+from vexa_meeting_api.bots.hot.run_shape import IMAGE_RUN
+from vexa_meeting_api.bots.hot.source import BuiltIn, ENV_SOURCE, load_source
+from vexa_meeting_api.bots.hot.verdict_watch import AUTOSTOP_RETRY_S, AUTOSTOP_TTL_S, VERDICT_GOOD_FOR_S
 from vexa_meeting_api.bots.spawn import request_bot
 from vexa_meeting_api.bots.spawn import ports
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
@@ -62,7 +73,7 @@ def variant(name="v", percent=100, match=None, **run):
 
 
 def pick(d, *, user_id=1, platform="google_meet", native=ROOM, workspace=None, stopped=None):
-    return bh.choose(d, user_id=user_id, platform=platform, native_meeting_id=native, workspace_id=workspace,
+    return choose(d, user_id=user_id, platform=platform, native_meeting_id=native, workspace_id=workspace,
                      stopped=stopped)
 
 
@@ -72,57 +83,40 @@ def sign(d, key=KEY, key_id="k"):
         key.sign(b"bot-hot-rollout.v1\n" + payload.encode())).decode()}).encode()
 
 
-class Source:
-    """A HotSource over a dict ``content`` (a value that is an exception is raised)."""
-
-    def __init__(self, content):
-        self.content = content
-
-    def read(self, key):
-        self.content.setdefault("reads", []).append(key)
-        v = self.content.get(key)
-        if isinstance(v, Exception):
-            raise v
-        return v
-
-    def link(self, key):
-        return f"https://s.example/b/{key}?sig"
-
-
 def bots(content, **kw):
     """HotBots over a dict source ``content``."""
-    return store.HotBots(keys={"k": KEY.public_key()}, source=Source(content), **kw)
+    return HotBots(keys={"k": KEY.public_key()}, source=Source(content), **kw)
 
 
 # ── bounds ────────────────────────────────────────────────────────────────────────────────────
 
 def test_bounds_are_read_from_the_code_that_uses_them():
     bot = MEETINGS / "bot"
-    assert bh.BOUNDS == json.loads((bot / "modules/join/src/join-policy.bounds.json").read_text())
-    assert bh.SETTING_BOUNDS == json.loads((bot / "hot/settings.bounds.json").read_text())
-    for table in (bh.BOUNDS, bh.SETTING_BOUNDS):
+    assert BOUNDS == json.loads((bot / "modules/join/src/join-policy.bounds.json").read_text())
+    assert SETTING_BOUNDS == json.loads((bot / "hot/settings.bounds.json").read_text())
+    for table in (BOUNDS, SETTING_BOUNDS):
         for group, fields in table.items():
             for name, b in fields.items():
-                assert bh._value_ok(b, b["default"]), f"{group}.{name}: its default is out of its own bounds"
+                assert _value_ok(b, b["default"]), f"{group}.{name}: its default is out of its own bounds"
 
 
 @pytest.mark.parametrize("table, bad", [
-    (bh.BOUNDS, {"google_meet": {"maxKnocks": 0}}),
-    (bh.BOUNDS, {"google_meet": {"maxKnocks": True}}),
-    (bh.BOUNDS, {"google_meet": {"maxKnocks": 10, "reknockBackoffMs": [120000]}}),
-    (bh.BOUNDS, {"webex": {"x": 1}}),
-    (bh.BOUNDS, {"google_meet": 3}),
-    (bh.SETTING_BOUNDS, {"names": {"claimMinShare": 7}}),
-    (bh.SETTING_BOUNDS, {"names": {"claimMinShare": float("nan")}}),
-    (bh.SETTING_BOUNDS, {"transcription": {"maxBufferSec": "10"}}),
-    (bh.SETTING_BOUNDS, {"transcription": {"confidenceFilter": "loose"}}),
-    (bh.SETTING_BOUNDS, {"transcription": {"droppedPhrases": ["a"]}}),
-    (bh.SETTING_BOUNDS, {"transcription": {"droppedPhrases": ["thanks\x00you"]}}),
-    (bh.SETTING_BOUNDS, {"transcription": {"droppedPhrases": ["thanks \ud83d"]}}),
-    (bh.SETTING_BOUNDS, {"transcription": {"nope": 1}}),
+    (BOUNDS, {"google_meet": {"maxKnocks": 0}}),
+    (BOUNDS, {"google_meet": {"maxKnocks": True}}),
+    (BOUNDS, {"google_meet": {"maxKnocks": 10, "reknockBackoffMs": [120000]}}),
+    (BOUNDS, {"webex": {"x": 1}}),
+    (BOUNDS, {"google_meet": 3}),
+    (SETTING_BOUNDS, {"names": {"claimMinShare": 7}}),
+    (SETTING_BOUNDS, {"names": {"claimMinShare": float("nan")}}),
+    (SETTING_BOUNDS, {"transcription": {"maxBufferSec": "10"}}),
+    (SETTING_BOUNDS, {"transcription": {"confidenceFilter": "loose"}}),
+    (SETTING_BOUNDS, {"transcription": {"droppedPhrases": ["a"]}}),
+    (SETTING_BOUNDS, {"transcription": {"droppedPhrases": ["thanks\x00you"]}}),
+    (SETTING_BOUNDS, {"transcription": {"droppedPhrases": ["thanks \ud83d"]}}),
+    (SETTING_BOUNDS, {"transcription": {"nope": 1}}),
 ])
 def test_a_value_out_of_bounds_is_dropped_and_named(table, bad):
-    kept, problems = bh.normalize(bad, table, "x")
+    kept, problems = normalize(bad, table, "x")
     assert len(problems) == 1 and "reknockBackoffMs" not in json.dumps(kept)
 
 
@@ -131,7 +125,7 @@ def test_a_value_out_of_bounds_is_dropped_and_named(table, bad):
 def test_the_default_is_the_image_with_nothing_changed():
     c = pick(doc())
     assert c.run.is_image and (c.run.name, c.reason, c.rollout_rev) == ("default", "default", 4)
-    assert bh.launch_document(c, lambda k: k) == {"schema": "bot-hot.v1"}
+    assert launch_document(c, lambda k: k) == {"schema": "bot-hot.v1"}
 
 
 def test_test_rooms_people_workspaces_platforms_and_shares():
@@ -167,7 +161,7 @@ def test_an_unknown_or_wrong_kind_of_bundle_is_the_image():
 def test_what_is_sent_and_recorded():
     c = pick(doc(variants=[variant(join="j2", capture="c2", settings={"names": {"claimMinShare": 0.7}},
                                    join_policy={"google_meet": {"maxKnocks": 3}})]))
-    sent = bh.launch_document(c, lambda k: f"https://s.example/{k}")
+    sent = launch_document(c, lambda k: f"https://s.example/{k}")
     conforms(sent, "Launch")
     assert sent["join"]["url"].endswith("a" * 64 + ".js") and sent["capture"]["version"] == "c2"
     rec = c.record()
@@ -186,7 +180,7 @@ def test_the_content_is_the_code_and_the_values_without_the_name_or_match():
     a = variant("a", match={"everyone": True}, join="j2", settings={"names": {"claimMinShare": 0.7}})
     b = variant("b", percent=5, match={"test_rooms": True, "platforms": ["teams"]}, join="j2",
                 settings={"names": {"claimMinShare": 0.7}})
-    ra, rb = bh.resolve(doc(), a), bh.resolve(doc(rev=9), b)
+    ra, rb = resolve(doc(), a), resolve(doc(rev=9), b)
     assert ra.fingerprint != rb.fingerprint and ra.content == rb.content
     canonical = json.dumps({"bundles": {"capture": "image", "join": "a" * 64},
                             "values": {"join_policy": {}, "settings": {"names": {"claimMinShare": 0.7}},
@@ -194,9 +188,9 @@ def test_the_content_is_the_code_and_the_values_without_the_name_or_match():
     assert ra.content == hashlib.sha256(canonical.encode()).hexdigest()
     others = [variant("a", join="j2"), variant("a", join="j2", capture="c2"),
               variant("a", join="j2", settings={"names": {"claimMinShare": 0.6}})]
-    assert len({ra.content, *(bh.resolve(doc(), v).content for v in others)}) == 4
+    assert len({ra.content, *(resolve(doc(), v).content for v in others)}) == 4
     # a variant that names what the default already has is the default's content
-    assert bh.resolve(doc(default={"join": "j2"}), variant("c")).content == bh.resolve(doc(default={"join": "j2"}), None).content
+    assert resolve(doc(default={"join": "j2"}), variant("c")).content == resolve(doc(default={"join": "j2"}), None).content
     assert pick(doc(variants=[a])).record()["content"] == ra.content
 
 
@@ -204,11 +198,11 @@ def test_stopped_content_is_refused_under_another_name_after_a_restart_too(capsy
     """The stop is found from the launches of the content, under any name: a process that never saw the stop refuses the
     same content published again under a new name, falls back to the default, and logs the refusal once."""
     d = doc(variants=[variant("bad", match={"test_rooms": True}, join="j2")])
-    bad = bh.resolve(d, d["variants"][0])
+    bad = resolve(d, d["variants"][0])
     repo, who = InMemoryMeetingRepo(), dict(user_id=1, platform="google_meet", native_meeting_id=ROOM)
     _seed(repo, bad.fingerprint, [True, False, False, False], content=bad.content)
     again = doc(rev=5, variants=[variant("renamed", percent=100, match={"test_rooms": True, "everyone": True}, join="j2")])
-    assert bh.resolve(again, again["variants"][0]).content == bad.content
+    assert resolve(again, again["variants"][0]).content == bad.content
     now = [0.0]
     h = bots({"rollout.json": sign(again)}, clock=lambda: now[0])
     for _ in range(3):
@@ -227,7 +221,7 @@ def test_going_back_to_an_earlier_revision_s_content_keeps_it_stopped():
     """Revision 4 runs content that is stopped; 5 takes it out; 6 puts the content of 4 back, as going back does. In the
     process that saw the stop, also when its launches are gone, and in a new process that reads them."""
     v4 = doc(rev=4, variants=[variant("bad", match={"test_rooms": True}, join="j2")])
-    bad = bh.resolve(v4, v4["variants"][0])
+    bad = resolve(v4, v4["variants"][0])
     repo, who = InMemoryMeetingRepo(), dict(user_id=1, platform="google_meet", native_meeting_id=ROOM)
     _seed(repo, bad.fingerprint, [False] * 3, content=bad.content)
     now, b = [0.0], {"rollout.json": sign(v4)}
@@ -251,11 +245,11 @@ def test_an_earlier_revision_put_back_never_undoes_off():
     h = bots(b, clock=lambda: now[0])
     assert asyncio.run(h.launch(repo, **who))[0].run.name == "v"
     b["rollout.json"] = sign(doc(rev=5, off=True))
-    now[0] += store.ROLLOUT_TTL_S + 1
+    now[0] += ROLLOUT_TTL_S + 1
     assert asyncio.run(h.launch(repo, **who))[0].reason == "off"
     b["rollout.json"] = sign(doc(rev=4, variants=[variant(join="j2")]))     # the revision before "off", back in the source
     for _ in range(3):
-        now[0] += store.ROLLOUT_TTL_S + 1
+        now[0] += ROLLOUT_TTL_S + 1
         choice, sent = asyncio.run(h.launch(repo, **who))
         assert (choice.reason, choice.rollout_rev, sent) == ("off", 5, None)
 
@@ -263,26 +257,26 @@ def test_an_earlier_revision_put_back_never_undoes_off():
 def test_off_reaches_new_launches_well_within_30_s():
     """The rollout is read every ROLLOUT_TTL_S; a failed read is tried again ROLLOUT_RETRY_S after it ended. Worst case: a
     read that began just before "off" was published, the wait, the next read, and one failed read in between."""
-    worst = signed_hot.DEADLINE_S + store.ROLLOUT_TTL_S + signed_hot.DEADLINE_S + signed_hot.DEADLINE_S + store.ROLLOUT_RETRY_S
+    worst = signed_hot.DEADLINE_S + ROLLOUT_TTL_S + signed_hot.DEADLINE_S + signed_hot.DEADLINE_S + ROLLOUT_RETRY_S
     assert worst <= 25
     repo, who = InMemoryMeetingRepo(), dict(user_id=1, platform="google_meet", native_meeting_id=ROOM)
     now, b = [0.0], {"rollout.json": sign(doc(rev=4, variants=[variant(join="j2")]))}
     h = bots(b, clock=lambda: now[0])
     assert asyncio.run(h.launch(repo, **who))[0].run.name == "v"
     b["rollout.json"] = sign(doc(rev=5, off=True))
-    now[0] += store.ROLLOUT_TTL_S - 1
+    now[0] += ROLLOUT_TTL_S - 1
     assert asyncio.run(h.launch(repo, **who))[0].run.name == "v"                       # not yet read
     now[0] += 1
     assert asyncio.run(h.launch(repo, **who))[0].reason == "off"
     # a failed read keeps the last good rollout and does not hold "off" back past one retry
     b["rollout.json"] = sign(doc(rev=6, variants=[variant(join="j2")]))
-    now[0] += store.ROLLOUT_TTL_S
+    now[0] += ROLLOUT_TTL_S
     assert asyncio.run(h.launch(repo, **who))[0].run.name == "v"
     b["rollout.json"] = OSError("down")
-    now[0] += store.ROLLOUT_TTL_S
+    now[0] += ROLLOUT_TTL_S
     assert asyncio.run(h.launch(repo, **who))[0].run.name == "v"                       # last good on error
     b["rollout.json"] = sign(doc(rev=7, off=True))
-    now[0] += store.ROLLOUT_RETRY_S
+    now[0] += ROLLOUT_RETRY_S
     assert asyncio.run(h.launch(repo, **who))[0].reason == "off"
 
 
@@ -293,7 +287,7 @@ def test_each_refused_rollout_is_logged_once(capsys):
     refused = [doc(rev=5, variants=[variant("x", join="nope")]), doc(rev=6, variants=[variant("y", join="nope")])]
     for d in (*refused, refused[0], refused[1]):
         b["rollout.json"] = sign(d)
-        now[0] += store.ROLLOUT_TTL_S + 1
+        now[0] += ROLLOUT_TTL_S + 1
         assert asyncio.run(h.rollout())["rev"] == 4
     lines = [json.loads(x)["fields"] for x in capsys.readouterr().out.splitlines() if '"bot_hot_rollout_refused"' in x]
     assert [x["rev"] for x in lines] == [5, 6] and len({x["sha256"] for x in lines}) == 2
@@ -305,7 +299,7 @@ def test_the_contracts_own_example_is_chosen_from():
     d = json.loads((CONTRACT / "golden/Rollout.canary.json").read_text())
     conforms(d, "Rollout")
     for v in d["variants"]:
-        assert not bh.resolve(d, v).problems
+        assert not resolve(d, v).problems
 
 
 def test_a_rollout_is_read_once_per_ttl_and_only_when_signed():
@@ -334,7 +328,7 @@ def test_no_rollout_no_trusted_key_or_an_old_one_runs_the_image():
     repo = InMemoryMeetingRepo()
     who = dict(user_id=1, platform="google_meet", native_meeting_id=ROOM)
     assert asyncio.run(bots({}).launch(repo, **who)) is None
-    assert asyncio.run(store.HotBots(source=Source({"rollout.json": sign(doc())})).launch(repo, **who)) is None
+    assert asyncio.run(HotBots(source=Source({"rollout.json": sign(doc())})).launch(repo, **who)) is None
     off, sent = asyncio.run(bots({"rollout.json": sign(doc(off=True))}).launch(repo, **who))
     assert sent is None and off.run.is_image and off.reason == "off"
     # a restart forgets nothing: the newest revision a launch was made by is in the database
@@ -368,10 +362,10 @@ def test_another_rollout_under_a_used_revision_is_refused_after_a_restart_too():
 
 
 def test_a_meeting_s_newest_rollout_only_rises():
-    at = lambda rev, sha="a": bh.Choice(bh.IMAGE_RUN, "default", rev, rollout_sha256=sha).used()
+    at = lambda rev, sha="a": Choice(IMAGE_RUN, "default", rev, rollout_sha256=sha).used()
     ten = {"rev": 10, "sha256": "a"}
-    assert bh.newer_used(None, at(10)) == bh.newer_used({"rev": 8, "sha256": "b"}, at(10)) == bh.newer_used({"rev": 10, "sha256": None}, at(10)) == ten
-    assert bh.newer_used(ten, at(8)) == bh.newer_used(ten, at(10, "c")) == bh.newer_used({"rev": "11"}, ten) == ten
+    assert newer_used(None, at(10)) == newer_used({"rev": 8, "sha256": "b"}, at(10)) == newer_used({"rev": 10, "sha256": None}, at(10)) == ten
+    assert newer_used(ten, at(8)) == newer_used(ten, at(10, "c")) == newer_used({"rev": "11"}, ten) == ten
     assert merge_data({"bot_hot_used": ten, "a": 1, "b": 2}, {"bot_hot_used": at(8), "a": None}) == {"bot_hot_used": ten, "b": 2}
     assert merge_data({"bot_hot_used": ten}, {"b": 2}) == {"bot_hot_used": ten, "b": 2}        # a launch with hot bots off
 
@@ -381,7 +375,7 @@ def test_a_launch_on_an_older_rollout_does_not_lower_what_a_restart_remembers(mo
     async def go():
         repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
         async def spawn(rev):
-            monkeypatch.setattr(store, "_default", bots({"rollout.json": sign(doc(rev=rev))}))
+            monkeypatch.setattr(deployment, "_default", bots({"rollout.json": sign(doc(rev=rev))}))
             m = await request_bot(repo, runtime, user_id=1, platform="google_meet", native_meeting_id=ROOM,
                                   continue_meeting=True, **SPAWN)
             row = next(iter(repo._meetings.values()))
@@ -392,7 +386,7 @@ def test_a_launch_on_an_older_rollout_does_not_lower_what_a_restart_remembers(mo
         old = bots({"rollout.json": sign(doc(rev=8))})
         old._repo = None
         assert (await old.rollout())["rev"] == 8
-        monkeypatch.setattr(store, "_default", old)
+        monkeypatch.setattr(deployment, "_default", old)
         await request_bot(repo, runtime, user_id=1, platform="google_meet", native_meeting_id=ROOM, continue_meeting=True, **SPAWN)
         data = next(iter(repo._meetings.values()))["data"]
         assert len(repo._meetings) == 1 and data["bot_hot"]["rollout_rev"] == 8 and data["bot_hot_used"]["rev"] == 10
@@ -410,7 +404,7 @@ def test_a_percent_outside_0_to_100_refuses_the_rollout(percent):
 def test_every_number_has_both_bounds():
     """``1e999`` is valid JSON and is read as infinity."""
     inf = json.loads("1e999")
-    for table in (bh.BOUNDS, bh.SETTING_BOUNDS):
+    for table in (BOUNDS, SETTING_BOUNDS):
         for group, fields in table.items():
             for name, b in fields.items():
                 if b["type"] in ("int", "number"):
@@ -421,10 +415,10 @@ def test_every_number_has_both_bounds():
                 else:
                     continue
                 for v in given:
-                    assert bh.normalize({group: {name: v}}, table, "x")[0] == {}, (group, name, v)
+                    assert normalize({group: {name: v}}, table, "x")[0] == {}, (group, name, v)
     d = json.dumps(doc(variants=[variant()])).replace('"percent": 100', '"percent": 1e999')
     with pytest.raises(ValueError):
-        store.usable(json.loads(d))
+        usable(json.loads(d))
 
 
 def test_a_configuration_too_large_for_the_environment_is_not_sent():
@@ -436,7 +430,7 @@ def test_a_configuration_too_large_for_the_environment_is_not_sent():
 
 
 def test_a_report_holds_only_what_the_database_can_store():
-    got = bh.sanitize_report({"settings": {}, "problems": ["a\x00b", "\ud800"], "join": {
+    got = sanitize_report({"settings": {}, "problems": ["a\x00b", "\ud800"], "join": {
         "source": "image", "version": "v\x00", "load_ms": float("nan"), "requested": {"version": "j\x00"}}})
     assert got["problems"] == ["ab", "?"] and got["join"] == {"source": "image", "version": "v", "requested": {"version": "j"}}
     json.dumps(got, allow_nan=False).encode()
@@ -499,7 +493,7 @@ def test_a_look_that_hangs_as_it_is_cancelled_holds_no_launch_past_its_time(monk
     """A database session on a silent connection: the read never answers, and its cleanup takes long too."""
     import time
 
-    monkeypatch.setattr(store, "AUTOSTOP_TIMEOUT_S", 0.05)
+    monkeypatch.setattr(verdict_watch, "AUTOSTOP_TIMEOUT_S", 0.05)
     d, who = doc(variants=[variant(join="j2")]), dict(user_id=1, platform="google_meet", native_meeting_id=ROOM)
 
     class Silent(InMemoryMeetingRepo):
@@ -514,9 +508,9 @@ def test_a_look_that_hangs_as_it_is_cancelled_holds_no_launch_past_its_time(monk
         began = time.monotonic()
         choice = (await h.launch(Silent(), **who))[0]
         assert choice.reason == "stops_unknown" and time.monotonic() - began < 0.5
-        assert len(h._left) == 1
+        assert len(h._watch._deadline.left) == 1
         await asyncio.sleep(1.1)
-        assert not h._left                                                             # it ended by itself
+        assert not h._watch._deadline.left                                                             # it ended by itself
     asyncio.run(go())
 
 
@@ -589,7 +583,7 @@ def _seed(repo, fingerprint, outcomes, reason="test_room", user_id=1, room=None,
 def test_a_stopped_variant_is_passed_over_and_said_once(capsys):
     d = doc(variants=[variant("bad", match={"test_rooms": True}, join="j2")])
     repo, who = InMemoryMeetingRepo(), dict(user_id=1, platform="google_meet", native_meeting_id=ROOM)
-    _seed(repo, bh.resolve(d, d["variants"][0]).fingerprint, [True, False, False, False])
+    _seed(repo, resolve(d, d["variants"][0]).fingerprint, [True, False, False, False])
     now, b = [0.0], {"rollout.json": sign(d)}
     h = bots(b, clock=lambda: now[0])
     for _ in range(3):
@@ -606,7 +600,7 @@ def test_a_stopped_variant_is_passed_over_and_said_once(capsys):
 
 def test_an_account_whose_own_meetings_fail_is_passed_over_alone(capsys):
     d = doc(variants=[variant(join="j2")])
-    fingerprint = bh.resolve(d, d["variants"][0]).fingerprint
+    fingerprint = resolve(d, d["variants"][0]).fingerprint
     repo, now = InMemoryMeetingRepo(), [0.0]
     h = bots({"rollout.json": sign(d)}, clock=lambda: now[0])
     _seed(repo, fingerprint, [False] * 20, reason="everyone", user_id=5, room="a")
@@ -629,7 +623,7 @@ def test_an_account_whose_own_meetings_fail_is_passed_over_alone(capsys):
 
 def test_an_account_passed_over_does_not_flatter_the_variant():
     d = doc(default={"join": "j1"}, variants=[variant(join="j2")])
-    default, v = bh.resolve(d, None), bh.resolve(d, d["variants"][0])
+    default, v = resolve(d, None), resolve(d, d["variants"][0])
     # the variant joins half, the default three quarters; one account, passed over, goes on failing on the default
     theirs = [{**r, "user_id": 9, "chosen": {**r["chosen"], "stopped": {"v": "why"}}}
               for r in launches([False] * 60, join="j1", reason="default")]
@@ -649,7 +643,7 @@ def test_one_account_with_many_launches_does_not_carry_the_share():
     others = [r for u in range(1, 7) for r in of(u, launches([True] * 10))]
     default = [r for u in range(1, 8) for r in of(u, launches([True] * 10, join="j1", reason="default"))]
     heavy = [r for pair in zip(of(7, launches([False] * 14)), others) for r in pair] + others[14:]
-    assert autostop._worse([autostop.outcome(r) for r in heavy], [autostop.outcome(r) for r in default])
+    assert _worse([autostop.outcome(r) for r in heavy], [autostop.outcome(r) for r in default])
     assert autostop.verdict(heavy, default) is None
     # the same failures of two accounts more: it holds without any one of them
     spread = [{**r, "user_id": 7 + n % 3} if not autostop.outcome(r) else r for n, r in enumerate(heavy)]
@@ -658,7 +652,7 @@ def test_one_account_with_many_launches_does_not_carry_the_share():
 
 def test_a_default_that_fails_everywhere_gives_way_to_the_image():
     d = doc(default={"join": "j2", "capture": "image"})
-    r = bh.resolve(d, None)
+    r = resolve(d, None)
     c = pick(d, stopped={r.content: "why"})
     assert c.run.is_image and c.run.name == "image" and c.stopped == {"default": "why"}
 
@@ -693,14 +687,14 @@ def test_the_verdict_on_one_rollout_does_not_serve_the_next():
         choice = (await h.launch(repo, **who))[0]
         assert (choice.rollout_rev, choice.reason, choice.run.is_image) == (5, "stops_unknown", True) and repo.looks == 2
         repo.down = False
-        now[0] += store.AUTOSTOP_RETRY_S
+        now[0] += AUTOSTOP_RETRY_S
         assert (await h.launch(repo, **who))[0].run.name == "w"
     asyncio.run(go())
 
 
 def test_no_launch_gets_a_variant_before_the_stop_is_known():
     d, who = doc(variants=[variant(join="j2")]), dict(user_id=1, platform="google_meet", native_meeting_id=ROOM)
-    fingerprint = bh.resolve(d, d["variants"][0]).fingerprint
+    fingerprint = resolve(d, d["variants"][0]).fingerprint
 
     async def go():
         repo, now = Launches(), [0.0]
@@ -710,16 +704,16 @@ def test_no_launch_gets_a_variant_before_the_stop_is_known():
         assert {(c.reason, c.run.is_image, sent) for c, sent in many} == {("stops_unknown", True, None)} and repo.looks == 1
         assert (await h.launch(repo, **who))[0].reason == "stops_unknown" and repo.looks == 1       # not a look per launch
         repo.down = False
-        now[0] += store.AUTOSTOP_RETRY_S
+        now[0] += AUTOSTOP_RETRY_S
         many = await asyncio.gather(*(h.launch(repo, **who) for _ in range(10)))
         assert {c.run.name for c, _ in many} == {"v"} and repo.looks == 2
         repo.down = True                                                                         # known: a failed look keeps it
-        now[0] += store.AUTOSTOP_TTL_S
+        now[0] += AUTOSTOP_TTL_S
         assert (await h.launch(repo, **who))[0].run.name == "v" and repo.looks == 3
-        now[0] += store.VERDICT_GOOD_FOR_S                                                       # but not for ever
+        now[0] += VERDICT_GOOD_FOR_S                                                       # but not for ever
         assert (await h.launch(repo, **who))[0].reason == "stops_unknown"
         repo.down = False
-        now[0] += store.AUTOSTOP_RETRY_S
+        now[0] += AUTOSTOP_RETRY_S
         assert (await h.launch(repo, **who))[0].run.name == "v"
     asyncio.run(go())
 
@@ -780,7 +774,7 @@ def test_off_is_taken_whatever_else_the_rollout_says():
 def test_a_rollout_is_written_to_the_rows_of_a_few_accounts(monkeypatch):
     """A starting process reads every row that has it, so not every launch may add one; one row alone could be deleted."""
     now, b, rooms = [0.0], {"rollout.json": sign(doc(rev=9))}, iter(range(100))
-    monkeypatch.setattr(store, "_default", bots(b, clock=lambda: now[0]))
+    monkeypatch.setattr(deployment, "_default", bots(b, clock=lambda: now[0]))
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
 
     def used(*users):
@@ -794,9 +788,9 @@ def test_a_rollout_is_written_to_the_rows_of_a_few_accounts(monkeypatch):
     for i in [i for i, m in repo._meetings.items() if m["user_id"] == 1]:
         del repo._meetings[i]                                       # the account is deleted
     assert asyncio.run(bots({"rollout.json": sign(doc(rev=9))}).rollout(repo)) is None
-    now[0] += store.REMEMBER_AGAIN_S
+    now[0] += REMEMBER_AGAIN_S
     assert used(2, 3, 4) == [10, 10, 10] and used(5, 6, 2) == [None, None, None]
-    now[0] += store.REMEMBER_AGAIN_S
+    now[0] += REMEMBER_AGAIN_S
     assert used(9, 9, 7) == [10, None, None]                        # enough accounts have it: one row an hour
     b["rollout.json"] = sign(doc(rev=11))                           # twice in one day
     now[0] += 31
@@ -812,7 +806,7 @@ def test_a_launch_whose_row_is_not_stored_does_not_count_as_written(monkeypatch)
                 raise RuntimeError("db")
             return await super().create_meeting_guarded(**kw)
 
-    monkeypatch.setattr(store, "_default", bots({"rollout.json": sign(doc())}))
+    monkeypatch.setattr(deployment, "_default", bots({"rollout.json": sign(doc())}))
     repo, runtime = Failing(), FakeRuntimeClient()
     with pytest.raises(RuntimeError):
         spawn(repo, runtime)
@@ -835,8 +829,8 @@ def test_a_continued_meeting_is_judged_by_each_launch_and_not_by_the_run_before(
     """The row keeps the trail of the run that joined; three launches after it fail, in a test room, on that one row."""
     d = doc(variants=[variant("bad", match={"test_rooms": True}, join="j2")])
     now = [0.0]
-    monkeypatch.setattr(store, "_default", bots({"rollout.json": sign(d)}, clock=lambda: now[0]))
-    repo, runtime, fingerprint = InMemoryMeetingRepo(), FakeRuntimeClient(), bh.resolve(d, d["variants"][0]).fingerprint
+    monkeypatch.setattr(deployment, "_default", bots({"rollout.json": sign(d)}, clock=lambda: now[0]))
+    repo, runtime, fingerprint = InMemoryMeetingRepo(), FakeRuntimeClient(), resolve(d, d["variants"][0]).fingerprint
     variants = []
     for n, events in enumerate([("joining", "active", "completed")] + [("joining", "failed")] * 4):
         now[0] += 61
@@ -858,8 +852,8 @@ def test_a_meeting_made_a_plan_again_is_judged_by_each_launch_that_claims_it(mon
     stays in the trail, and the launches after it that fail count as failed, so the stop comes as on a new row."""
     d = doc(variants=[variant("bad", match={"test_rooms": True}, join="j2")])
     now = [0.0]
-    monkeypatch.setattr(store, "_default", bots({"rollout.json": sign(d)}, clock=lambda: now[0]))
-    repo, runtime, fingerprint = InMemoryMeetingRepo(), FakeRuntimeClient(), bh.resolve(d, d["variants"][0]).fingerprint
+    monkeypatch.setattr(deployment, "_default", bots({"rollout.json": sign(d)}, clock=lambda: now[0]))
+    repo, runtime, fingerprint = InMemoryMeetingRepo(), FakeRuntimeClient(), resolve(d, d["variants"][0]).fingerprint
     variants = []
     for n, events in enumerate([("joining", "active", "completed")] + [("joining", "failed")] * 4):
         now[0] += 61
@@ -880,8 +874,8 @@ def test_a_launch_on_a_reused_row_that_hangs_in_a_test_room_counts_as_failed(mon
     """The run before was in the meeting; this launch's bundle hangs and reports nothing. Its own part of the trail
     has no `active`, so it is a failure in a test room, on a continued meeting and on a claimed plan alike."""
     d = doc(variants=[variant("bad", match={"test_rooms": True}, join="j2")])
-    monkeypatch.setattr(store, "_default", bots({"rollout.json": sign(d)}))
-    fingerprint = bh.resolve(d, d["variants"][0]).fingerprint
+    monkeypatch.setattr(deployment, "_default", bots({"rollout.json": sign(d)}))
+    fingerprint = resolve(d, d["variants"][0]).fingerprint
     for path in ("continue", "claim"):
         repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
         m = spawn(repo, runtime)
@@ -941,7 +935,7 @@ def test_a_stop_holds_in_a_process_also_when_its_launches_are_gone():
     d, who = doc(variants=[variant("bad", match={"test_rooms": True}, join="j2")]), dict(user_id=1, platform="google_meet", native_meeting_id=ROOM)
     repo, now, b = InMemoryMeetingRepo(), [0.0], {"rollout.json": sign(d)}
     h = bots(b, clock=lambda: now[0])
-    _seed(repo, bh.resolve(d, d["variants"][0]).fingerprint, [False] * 3)
+    _seed(repo, resolve(d, d["variants"][0]).fingerprint, [False] * 3)
     assert asyncio.run(h.launch(repo, **who))[0].run.name == "default"
     repo._meetings.clear()
     b["rollout.json"] = sign({**d, "rev": 5})
@@ -954,16 +948,16 @@ def test_a_failed_look_keeps_what_is_stopped():
     d, who = doc(variants=[variant("bad", match={"test_rooms": True}, join="j2")]), dict(user_id=1, platform="google_meet", native_meeting_id=ROOM)
     repo, now = Launches(), [0.0]
     h = bots({"rollout.json": sign(d)}, clock=lambda: now[0])
-    _seed(repo, bh.resolve(d, d["variants"][0]).fingerprint, [False] * 3)
+    _seed(repo, resolve(d, d["variants"][0]).fingerprint, [False] * 3)
     for repo.down in (False, True):
         choice = asyncio.run(h.launch(repo, **who))[0]
         assert choice.reason == "default" and "test room" in choice.stopped["bad"]
-        now[0] += store.AUTOSTOP_TTL_S
+        now[0] += AUTOSTOP_TTL_S
     assert repo.looks == 3                                          # the variant and its default, then the one that failed
 
 
 def test_the_stop_s_look_has_a_time_limit(monkeypatch):
-    monkeypatch.setattr(store, "AUTOSTOP_TIMEOUT_S", 0.01)
+    monkeypatch.setattr(verdict_watch, "AUTOSTOP_TIMEOUT_S", 0.01)
     repo, d = Launches(), doc(variants=[variant(join="j2")])
     repo.wait = 5
     choice, sent = asyncio.run(bots({"rollout.json": sign(d)}).launch(repo, user_id=1, platform="google_meet", native_meeting_id=ROOM))
@@ -976,9 +970,9 @@ def test_the_stop_s_look_has_a_time_limit(monkeypatch):
     {"variants": [variant("a b")]}, {"artifacts": {"j\x002": artifact("join", "a")}}, {"artifacts": {"j 2": artifact("join", "a")}},
     {"default": {"settings": {"capture": {"aloneSilenceWindowMs": 600000}}}}])
 def test_a_rollout_whose_record_could_fail_a_spawn_or_change_a_bill_is_refused(change):
-    assert bh.SETTING_BOUNDS["capture"]["aloneSilenceWindowMs"]["hot"] is False
+    assert SETTING_BOUNDS["capture"]["aloneSilenceWindowMs"]["hot"] is False
     with pytest.raises(ValueError):
-        store.usable(doc(**change))
+        usable(doc(**change))
 
 
 def _fake_source_module(monkeypatch, made):
@@ -998,30 +992,30 @@ def _fake_source_module(monkeypatch, made):
 def test_off_unless_a_source_is_named(monkeypatch):
     made = []
     _fake_source_module(monkeypatch, made)
-    monkeypatch.setattr(store, "_default", None)
+    monkeypatch.setattr(deployment, "_default", None)
     for value in (None, "", "  "):
-        monkeypatch.delenv(port.ENV_SOURCE, raising=False)
+        monkeypatch.delenv(ENV_SOURCE, raising=False)
         if value is not None:
-            monkeypatch.setenv(port.ENV_SOURCE, value)
-        assert isinstance(port.load_source(), port.BuiltIn), value
-        assert store.at_boot() is None and store.default_hot_bots() is None, value
-    monkeypatch.setenv(port.ENV_SOURCE, "fake_hot_source:factory")
-    h = store.at_boot()
-    assert isinstance(h, store.HotBots) and store.default_hot_bots() is h and h.source is made[-1]
+            monkeypatch.setenv(ENV_SOURCE, value)
+        assert isinstance(load_source(), BuiltIn), value
+        assert at_boot() is None and default_hot_bots() is None, value
+    monkeypatch.setenv(ENV_SOURCE, "fake_hot_source:factory")
+    h = at_boot()
+    assert isinstance(h, HotBots) and default_hot_bots() is h and h.source is made[-1]
     with pytest.raises(LookupError):
-        port.BuiltIn().link("bundles/x.js")
-    assert port.BuiltIn().read("rollout.json") is None
+        BuiltIn().link("bundles/x.js")
+    assert BuiltIn().read("rollout.json") is None
 
 
 @pytest.mark.parametrize("value", ["fake_hot_source", "fake_hot_source:", ":factory", "no_such_module_here:factory",
                                    "fake_hot_source:missing", "fake_hot_source:broken", "fake_hot_source:not_a_source"])
 def test_a_named_source_that_cannot_be_loaded_stops_the_start(monkeypatch, value):
     _fake_source_module(monkeypatch, [])
-    monkeypatch.setattr(store, "_default", None)
-    monkeypatch.setenv(port.ENV_SOURCE, value)
+    monkeypatch.setattr(deployment, "_default", None)
+    monkeypatch.setenv(ENV_SOURCE, value)
     with pytest.raises(Exception):
-        store.at_boot()
-    assert store.default_hot_bots() is None
+        at_boot()
+    assert default_hot_bots() is None
     from vexa_meeting_api import __main__ as entry
     from vexa_meeting_api.machinery.infra.config_preflight import ConfigError
     with pytest.raises(ConfigError):
@@ -1042,15 +1036,15 @@ def test_what_a_source_returns_is_checked_like_anything_else():
 
 def test_the_numbers_that_hold_agents_back():
     assert (autostop.TEST_ROOM_FAILURES, autostop.ANY_FAILURES, autostop.PER_ACCOUNT, autostop.MIN_LAUNCHES, autostop.WORSE_BY,
-            autostop.MIN_Z, store.VERDICT_GOOD_FOR_S) == (3, 15, 5, 40, 0.10, 2.3, 600)
+            autostop.MIN_Z, VERDICT_GOOD_FOR_S) == (3, 15, 5, 40, 0.10, 2.3, 600)
     # 11 points under the default's and 40 launches a side: luck, by MIN_Z
-    assert autostop._worse([True] * 18 + [False] * 22, [True] * 23 + [False] * 17) is None
-    assert autostop._worse([True] * 180 + [False] * 220, [True] * 230 + [False] * 170)
+    assert _worse([True] * 18 + [False] * 22, [True] * 23 + [False] * 17) is None
+    assert _worse([True] * 180 + [False] * 220, [True] * 230 + [False] * 170)
 
 
 def test_the_default_is_read_for_the_variant_s_own_days():
     d = doc(default={"join": "j1"}, variants=[variant(join="j2")])
-    default, v = bh.resolve(d, None), bh.resolve(d, d["variants"][0])
+    default, v = resolve(d, None), resolve(d, d["variants"][0])
     asked = []
 
     class Repo:
@@ -1068,12 +1062,12 @@ def test_one_account_does_not_carry_the_default_s_share_either():
     # the other accounts join half on the default as well; account 9 alone always joins
     default = [r for u in range(1, 8) for r in of(u, launches([True, False] * 7, join="j1", reason="default"))]
     default += of(9, launches([True] * 60, join="j1", reason="default"))
-    assert autostop._worse([autostop.outcome(r) for r in mine], [autostop.outcome(r) for r in default])
+    assert _worse([autostop.outcome(r) for r in mine], [autostop.outcome(r) for r in default])
     assert autostop.verdict(mine, default) is None
 
 
 def test_a_report_is_bounded():
-    got = bh.sanitize_report({"settings": {"x" * 9999: 1}, "problems": ["p" * 9999] * 99, "joined": True,
+    got = sanitize_report({"settings": {"x" * 9999: 1}, "problems": ["p" * 9999] * 99, "joined": True,
                               "join": {"source": "bundle", "version": "v" * 9999, "requested": {"version": "r" * 9999}}})
     assert len(json.dumps(got)) < 20 * 320 + 1200 and "joined" not in got
 
@@ -1087,10 +1081,10 @@ def test_nothing_of_it_leaves_by_the_api_or_a_webhook():
 def test_a_respawn_and_a_continued_meeting_start_without_the_report_before_and_raise_the_rollout(monkeypatch):
     for path in ("respawn", "continue", "claim"):
         repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
-        monkeypatch.setattr(store, "_default", bots({"rollout.json": sign(doc(rev=8))}))
+        monkeypatch.setattr(deployment, "_default", bots({"rollout.json": sign(doc(rev=8))}))
         row = repo._meetings[spawn(repo, runtime)["id"]]
         row["data"]["bot_hot_ran"] = {"joined": True}
-        monkeypatch.setattr(store, "_default", bots({"rollout.json": sign(doc(rev=9))}))
+        monkeypatch.setattr(deployment, "_default", bots({"rollout.json": sign(doc(rev=9))}))
         if path == "respawn":
             spawn(repo, runtime, respawn_of=dict(row))
         elif path == "claim":
@@ -1125,30 +1119,30 @@ def _normal(spec):
 
 def test_off_or_without_a_rollout_the_spawn_is_the_one_before_hot_bots(monkeypatch):
     specs = []
-    monkeypatch.delenv(port.ENV_SOURCE, raising=False)
+    monkeypatch.delenv(ENV_SOURCE, raising=False)
     for hot in ("off", "no rollout"):
-        monkeypatch.setattr(store, "_default", None)
+        monkeypatch.setattr(deployment, "_default", None)
         if hot == "off":
-            assert store.at_boot() is None                              # no source named: the deployment as before hot bots
+            assert at_boot() is None                              # no source named: the deployment as before hot bots
         else:
-            monkeypatch.setattr(store, "_default", bots({}))
+            monkeypatch.setattr(deployment, "_default", bots({}))
         repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
         m = spawn(repo, runtime)
-        assert "bot_hot" not in repo._meetings[m["id"]]["data"] and bh.ENV_VAR not in runtime.specs[0]["env"]
+        assert "bot_hot" not in repo._meetings[m["id"]]["data"] and ENV_VAR not in runtime.specs[0]["env"]
         specs.append(_normal(runtime.specs[0]))
     assert specs[0] == specs[1]
 
 
 def test_the_choice_goes_beside_the_invocation_and_on_the_row(monkeypatch):
     plain_runtime = FakeRuntimeClient()
-    monkeypatch.setattr(store, "_default", None)
+    monkeypatch.setattr(deployment, "_default", None)
     spawn(InMemoryMeetingRepo(), plain_runtime)
     d = doc(variants=[variant("canary", match={"test_rooms": True}, join="j2", join_policy={"google_meet": {"respawnPods": 1}})])
-    monkeypatch.setattr(store, "_default", bots({"rollout.json": sign(d)}))
+    monkeypatch.setattr(deployment, "_default", bots({"rollout.json": sign(d)}))
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
     m = spawn(repo, runtime)
     env = runtime.specs[0]["env"]
-    conforms(json.loads(env[bh.ENV_VAR]), "Launch")
+    conforms(json.loads(env[ENV_VAR]), "Launch")
     assert _normal(runtime.specs[0])["invocation"] == _normal(plain_runtime.specs[0])["invocation"]
     data = repo._meetings[m["id"]]["data"]
     assert (data["bot_hot"]["variant"], data["bot_hot"]["reason"]) == ("canary", "test_room")
@@ -1195,7 +1189,7 @@ def test_one_language_has_its_own_values_held_to_the_same_table():
     c = pick(d)
     assert c.run.settings_by_language == {"en": {"teams": {"submitIntervalSec": 1}}}
     assert len(c.run.problems) == 3 and not c.run.is_image                  # bound, not per language, not a code
-    launch = bh.launch_document(c, lambda k: k)
+    launch = launch_document(c, lambda k: k)
     assert launch["settingsByLanguage"] == c.run.settings_by_language
     conforms(launch, "Launch")
     assert c.record()["settings_by_language"] == c.run.settings_by_language
@@ -1204,25 +1198,25 @@ def test_one_language_has_its_own_values_held_to_the_same_table():
 def test_a_rollout_without_languages_reads_as_before():
     with_, without = pick(doc(variants=[variant(settings_by_language={"en": {"teams": {"submitIntervalSec": 1}}})])), pick(doc(variants=[variant()]))
     assert with_.run.fingerprint != without.run.fingerprint                 # other values: counted on their own
-    assert "settings_by_language" not in without.record() and "settingsByLanguage" not in bh.launch_document(without, str)
+    assert "settings_by_language" not in without.record() and "settingsByLanguage" not in launch_document(without, str)
 
 
 def test_the_report_names_the_language_values():
     raw = {"settings": {}, "problems": [], "settings_by_language": {"en": {"teams": {"submitIntervalSec": 1}}, "xx1": {}}}
-    assert bh.sanitize_report(raw)["settings_by_language"] == {"en": {"teams": {"submitIntervalSec": 1}}}
-    assert "settings_by_language" not in bh.sanitize_report({"settings": {}, "settings_by_language": "nonsense"})
+    assert sanitize_report(raw)["settings_by_language"] == {"en": {"teams": {"submitIntervalSec": 1}}}
+    assert "settings_by_language" not in sanitize_report({"settings": {}, "settings_by_language": "nonsense"})
 
 
 def test_a_value_the_table_keeps_for_the_deployment_refuses_the_rollout_by_name():
     """Marked ``hot: false`` in the bot's table: whatever the value, in settings or for one language, the rollout is refused."""
     with pytest.raises(ValueError, match="aloneSilenceWindowMs is set by the deployment"):
-        store.usable(doc(variants=[variant(settings={"capture": {"aloneSilenceWindowMs": 120000}})]))
+        usable(doc(variants=[variant(settings={"capture": {"aloneSilenceWindowMs": 120000}})]))
     with pytest.raises(ValueError, match="settings_by_language.en.capture"):          # never per language either
-        store.usable(doc(variants=[variant(settings_by_language={"en": {"capture": {"aloneSilenceWindowMs": 600000}}})]))
+        usable(doc(variants=[variant(settings_by_language={"en": {"capture": {"aloneSilenceWindowMs": 600000}}})]))
     d = doc(variants=[variant(settings={"capture": {"aloneSilenceWindowMs": 120000}})])
-    assert bh.not_hot(bh.resolve(d, d["variants"][0])) == ["settings.capture.aloneSilenceWindowMs"]
-    assert bh.not_hot(bh.resolve(doc(), None)) == []
-    assert {(g, n) for g, fs in bh.SETTING_BOUNDS.items() for n, b in fs.items() if b.get("hot") is False} == {
+    assert not_hot(resolve(d, d["variants"][0])) == ["settings.capture.aloneSilenceWindowMs"]
+    assert not_hot(resolve(doc(), None)) == []
+    assert {(g, n) for g, fs in SETTING_BOUNDS.items() for n, b in fs.items() if b.get("hot") is False} == {
         ("capture", "aloneSilenceWindowMs")}
 
 
@@ -1261,7 +1255,7 @@ def test_the_audio_report_lands_with_the_launch_and_is_kept_when_the_meeting_goe
     conforms(ran, "Report")
     assert ran["audio_ms"] == 4_200 and ran["joined"] is True and "no_audio_ms" not in ran and "junk" not in ran
     for bad in (-1, 1.5, "3", True, 2**60):
-        assert "audio_ms" not in bh.sanitize_report({**report, "audio_ms": bad})
+        assert "audio_ms" not in sanitize_report({**report, "audio_ms": bad})
     data = {"bot_hot": {"fingerprint": "f", "variant": "v"}, "bot_hot_ran": {**ran, "confirm": "same"}}
     kept = ports._archive_hot_launch(data, "completed")["bot_hot_before"][-1]["bot_hot_ran"]
     assert kept["audio_ms"] == 4_200 and kept["confirm"] == "same"
@@ -1285,9 +1279,9 @@ def test_a_running_capture_bundle_with_no_audio_past_the_window_failed(monkeypat
         return {**_joined(status="active", audio_signal=True, **ran), "joined_at": joined_at}
 
     # unset: today's behaviour, a running launch that joined is in the meeting
-    monkeypatch.setattr(autostop, "AUDIO_LIVE_MS", None)
+    monkeypatch.setattr(autostop.thresholds, "AUDIO_LIVE_MS", None)
     assert autostop.outcome(running(long_ago)) is True
-    monkeypatch.setattr(autostop, "AUDIO_LIVE_MS", 120_000)
+    monkeypatch.setattr(autostop.thresholds, "AUDIO_LIVE_MS", 120_000)
     assert autostop.outcome(running(long_ago)) is False                            # 10 min in, nothing heard
     assert autostop.outcome(running(just_now)) is True                             # still inside the window
     assert autostop.outcome(running(long_ago, audio_ms=5_000)) is True             # audio came in time
@@ -1328,4 +1322,4 @@ def test_a_repeated_active_with_the_first_audio_keeps_the_report_and_moves_nothi
     assert again.no_op and not again.hot_report and again.record.bot_hot_ran["audio_ms"] == 2_000
     plain = sink.apply_change({"connection_id": "s", "status": "active"})
     assert plain.no_op and not plain.hot_report
-    assert "audio_signal" not in bh.sanitize_report({**report, "audio_signal": "yes"})
+    assert "audio_signal" not in sanitize_report({**report, "audio_signal": "yes"})

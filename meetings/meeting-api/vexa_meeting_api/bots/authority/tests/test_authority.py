@@ -32,68 +32,12 @@ from vexa_meeting_api.bots.authority import (
     build_service_authority_from_env,
     run_service_authority_sweep,
 )
+from vexa_meeting_api.bots.authority.fakes import RecordingAuthority, decision as _decision
 from vexa_meeting_api.events.webhooks.delivery import clean_meeting_data
 
 
 UTC = timezone.utc
 ADMITTED_AT = datetime(2026, 7, 29, 8, 0, tzinfo=UTC)
-
-
-class RecordingAuthority:
-    configured = True
-    mode = "enforce"
-
-    def __init__(
-        self,
-        *,
-        admit: ServiceAuthorityDecision | Exception | None = None,
-        continuation: ServiceAuthorityDecision | Exception | None = None,
-        mode: str = "enforce",
-        continue_when_unavailable: bool = False,
-    ) -> None:
-        self.mode = mode
-        self.continue_when_unavailable = continue_when_unavailable
-        self.admit = admit or _decision(allow=True, action="admit")
-        self.continuation = continuation or _decision(
-            allow=True,
-            action="continue",
-        )
-        self.requests: list[ServiceAuthorityRequest] = []
-
-    async def decide(
-        self,
-        request: ServiceAuthorityRequest,
-    ) -> ServiceAuthorityDecision:
-        self.requests.append(request)
-        result = self.admit if request.action == "admit" else self.continuation
-        if isinstance(result, Exception):
-            raise result
-        return replace(
-            result,
-            request_id=request.request_id,
-            service_identity=request.service_identity,
-            enforced=self.mode == "enforce",
-        )
-
-
-def _decision(
-    *,
-    allow: bool,
-    action: str,
-    reason: str = "allowed",
-    decision_id: str | None = None,
-    stop_scope: str | None = None,
-) -> ServiceAuthorityDecision:
-    return ServiceAuthorityDecision(
-        authority_version="service-authority.v1",
-        decision_id=decision_id or f"decision-{action}-{reason}",
-        request_id="fixture-request",
-        service_identity="fixture-service",
-        allow=allow,
-        reason=reason,
-        decided_at=datetime.now(UTC),
-        stop_scope=stop_scope,
-    )
 
 
 async def _spawn(

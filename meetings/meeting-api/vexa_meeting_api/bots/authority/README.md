@@ -1,16 +1,29 @@
-# service_authority
+# authority
 
-The meeting-api-owned, policy-free seam for asking an independently deployed
-authority whether one bot session may be admitted or continue through a
-one-minute service boundary.
+Asks a separately deployed authority whether one bot session may be admitted, and at each one-minute
+boundary after whether it may continue (`service-authority.v1`). It knows nothing of payment, prices, plans
+or customers; with no authority configured every session is allowed.
 
-Public surface: `meeting_api.service_authority`.
-
-The module may depend on Python's standard library, `httpx`, the published
-`service-authority.v1` wire contract, and injected meeting/runtime ports. It
-must not know about payment providers, prices, balances, customer records, or
-hosted plan policy. With no authority configured it uses the explicit
-allow-all adapter, preserving the OSS self-hosted behavior.
+| File | Why it exists |
+|---|---|
+| `__init__.py` | the door |
+| `contract.py` | the contract's version and closed sets, each written once |
+| `request.py` | `ServiceAuthorityRequest`: admit, probe, continuation |
+| `decision.py` | `ServiceAuthorityDecision`: parsed, bound to its request, fresh; and the two decisions the service writes itself |
+| `caller_words.py` | the message and link a refusal carries for the person refused |
+| `billing_treatment.py` | the billing treatment an admission fixes, carried and never interpreted |
+| `wire_time.py` | timestamps on the wire, always UTC |
+| `sweep.py` | `run_service_authority_sweep`: decide the due minutes, then carry out the stops |
+| `minute_boundaries.py` | each running session asked once per minute, each answer recorded |
+| `debt.py` | minutes a bot ran through while the authority could not be reached, asked about later |
+| `teardowns.py` | a decided stop carried out once, by one replica |
+| `ports.py` | `ServiceAuthority`, `AuthoritySessions`, `Workloads` |
+| `http_authority.py` | the authority over HTTP, with a signed request |
+| `allow_all.py` | no authority configured |
+| `config.py` | `ServiceAuthorityConfig`, and what makes an endpoint safe |
+| `from_env.py` | `VEXA_SERVICE_AUTHORITY_CONFIG`, `VEXA_SERVICE_AUTHORITY_SECRET` |
+| `fakes.py` | `RecordingAuthority`, a stand-in for the authority in tests |
+| `errors.py` | denied, unavailable, unreachable, misconfigured |
 
 ## Unavailable authority
 

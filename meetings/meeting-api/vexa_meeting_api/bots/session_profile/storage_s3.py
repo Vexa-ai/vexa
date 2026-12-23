@@ -1,28 +1,16 @@
-"""The session store writer — meeting-api's own credentials, the bots' session location.
+"""SessionWriter over S3: meeting-api's own write credentials, the bucket the bots restore from.
 
-The bots' ``BOT_S3_*`` pair is read-only, so the write-back is stored with the storage credentials
-meeting-api already holds for recordings (``S3_ACCESS_KEY`` / ``S3_SECRET_KEY``, else
-``MINIO_ACCESS_KEY`` / ``MINIO_SECRET_KEY``), at ``BOT_S3_ENDPOINT`` / ``BOT_S3_BUCKET`` — the store
-the bots restore from. On Compose that is the bundled storage and its root pair; an operator whose
-userdata store is a different S3 gives meeting-api credentials that can write that prefix.
-
-boto3 is imported lazily (it ships in the image, not in the test venv); every call runs off the
-event loop.
-"""
+The bots' own key pair is read-only, so this writer uses the pair meeting-api holds for recordings. An
+operator whose bots restore from another S3 gives meeting-api credentials that can write there."""
 from __future__ import annotations
 
+import asyncio
 import os
-from typing import Optional, Protocol
-
-
-class SessionWriter(Protocol):
-    async def put(self, key: str, data: bytes) -> None:
-        """Store ``data`` at ``key`` in the session bucket."""
-        ...
+from typing import Optional
 
 
 class S3SessionWriter:
-    """``SessionWriter`` over boto3."""
+    # boto3 is imported on first use, and every call runs off the event loop.
 
     def __init__(self, *, endpoint_url: str, bucket: str,
                  access_key: Optional[str], secret_key: Optional[str]):
@@ -34,6 +22,8 @@ class S3SessionWriter:
 
     @classmethod
     def from_env(cls, *, endpoint_url: str, bucket: str) -> "S3SessionWriter":
+        """Credentials from ``S3_ACCESS_KEY`` / ``S3_SECRET_KEY``, else ``MINIO_ACCESS_KEY`` /
+        ``MINIO_SECRET_KEY``."""
         return cls(
             endpoint_url=endpoint_url,
             bucket=bucket,
@@ -52,7 +42,5 @@ class S3SessionWriter:
         return self._client
 
     async def put(self, key: str, data: bytes) -> None:
-        import asyncio
-
         await asyncio.to_thread(self._c().put_object, Bucket=self._bucket, Key=key, Body=data,
                                 ContentType="application/octet-stream")
