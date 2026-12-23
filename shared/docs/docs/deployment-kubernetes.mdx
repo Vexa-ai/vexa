@@ -1082,6 +1082,8 @@ are the chart's own `values.yaml`; "opt-in" means off until you set it.
 | D3 | Nothing: no role needs `CREATEDB`. Flows keeps its tables in the main database (`flows.databaseName` empty, the default, as Compose and Lite do); a separate one is used only when your DBA has created it and you name it | flows (`flows.enabled`, opt-in) | — | No | Nothing to avoid. Vexa never creates a database: the `ensure-db` init container only checks, and stops with the step to take ([Flows database](#flows-database)). |
 | D4 | A read-only reporting role, created by your DBA from `dashboards/reporting-role.sql` | the optional adoption panel (Grafana) | Grafana's login, limited to the columns the panel reads | No, the panel is optional | Skip the panel. |
 | D5 | Compose and Lite connect as `postgres`, the superuser of the Postgres they bring | every service's migrations there | They own that database server, so the default user is its superuser. | No | Point `DB_HOST`/`DB_USER` at your own Postgres; the user needs only D1 and D2. |
+| D6 | For the Brain only: an installing role that owns the Brain's database and holds `CREATEROLE`, `CREATEDB` and `BYPASSRLS` (Postgres 16 or later), or a superuser | the Brain's schema install and its upgrades | It creates four roles: the owner of the tables, the application's login, the writer of the change record and the login of the read-only check. The application never holds the installing role. | Yes, when you install the Brain | Do not install the Brain. |
+| D7 | Nothing: the Brain's development stand and its proof scripts create roles and databases only in throwaway Postgres containers of their own | nobody who runs Vexa | They test an install and an upgrade from an empty database. | No | Nothing to avoid. |
 
 **Network**
 
