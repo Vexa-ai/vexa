@@ -17,12 +17,45 @@ feed more than one virtual channel. Each channel uses the shared faithful Google
 After confirmation, [`teams-contested-word-marker.ts`](src/teams-contested-word-marker.ts) detects
 phrases proven duplicated by routed-audio overlap, matching text, and nearby Whisper word times.
 The unresolved-pair count stays in pipeline telemetry, both rows keep their verbatim confirmed text,
-and the pipeline does not choose a winner. CSRC diagnostic notation is evaluation-only and never
-enters the API, Dashboard, or exports.
+and the pipeline does not choose a winner (see [Contested words](#contested-words)). CSRC diagnostic
+notation is evaluation-only ([`eval/mixed-ui`](../../eval/mixed-ui)) and never enters the API, the
+clients or exports.
 
 There is **no Pyannote, diarization, clustering, embedding, or voiceprint in the Teams path**.
 Pyannote remains packaged only because Zoom/Jitsi still use the legacy lane; deleting it from those
-platforms is outside this Teams-only release blast radius.
+platforms is a separate change.
+
+### Contested words
+
+Teams supplies one decoded mixed stream, not audio per CSRC, so two virtual channels that are active
+together can both transcribe the same words. A phrase counts as contested only when rows from
+different CSRCs meet all three conditions:
+
+1. their routed audio intervals overlap;
+2. their normalized text holds the same contiguous phrase, above the configured threshold; and
+3. the Whisper word times of that phrase are close enough across the two windows.
+
+This detects a duplicate; it does not identify a speaker. Missing or distant word times mean no
+contested pair, never a wider interval. Transport continuity, transcript context, Whisper confidence,
+row length and CSRC coverage are not used to pick an owner: both channels may hold bit-identical
+audio, so each of these can favour the wrong speaker.
+
+**Open design point: an acoustic resolver.** Ownership could be decided from the voice, per meeting,
+after detection and before publication, without changing the shared window:
+
+- *Reference voices.* For each CSRC, average speaker embeddings over windows where that CSRC alone is
+  active, away from its onset and from any contested phrase, with enough voiced audio. Require at least
+  three windows from distinct turns that agree. Keep them in memory only and drop them when the meeting
+  ends; recognising a voice across meetings is out of scope.
+- *Contested cut.* Use the phrase's word times to cut a short piece of the mixed audio. Embed it only
+  if it holds one stable voice.
+- *Resolve or abstain.* Assign an owner only with enough voiced audio, stable references, a minimum
+  similarity and a margin over the runner-up larger than the spread of the references. Otherwise keep
+  both rows as they are.
+
+Before it can affect a transcript, an evaluation has to show that held-out clean windows recover their
+own CSRC, that swapping the reference labels swaps the assignment, that short, similar or overlapping
+voices abstain, and that nothing outlives the meeting.
 
 ## Legacy Zoom/Jitsi path
 
@@ -63,6 +96,8 @@ segmenter (`makeSegmenter`) and a scripted/stub Whisper, so the ONNX model is ne
 loaded and there is no network:
 - `confirm-loop.golden.test.ts` — pins the LocalAgreement-3 confirm/pending/prompt/id
   loop (the shared `@vexa/transcribe-buffer` behavior) with a scripted stub Whisper.
+- `../../eval/mixed-ui/*.test.mjs` — the evaluation viewers' server, URL guard, timeline and
+  contested-phrase display.
 - `teams-contested-word-marker.test.ts` — pins the evaluation-only exact, symmetric diagnostic and
   its routed-overlap/word-time negative controls.
 - `teams-csrc-gmeet-pipeline.test.ts` — proves the production Teams publish callback keeps confirmed

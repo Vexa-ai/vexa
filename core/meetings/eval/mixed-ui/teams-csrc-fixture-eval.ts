@@ -5,8 +5,8 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { TranscriptionClient, type TranscriptionResult } from '@vexa/transcribe-whisper';
-import { TeamsCsrcGmeetPipeline, type TeamsCsrcTranscriptSegment } from './teams-csrc-gmeet-pipeline.js';
+import { TranscriptionClient, type TranscriptionResult } from '../../modules/whisper/src/index.js';
+import { TeamsCsrcGmeetPipeline, type TeamsCsrcTranscriptSegment } from '../../modules/mixed-pipeline/src/teams-csrc-gmeet-pipeline.js';
 
 const SAMPLE_RATE = 16_000;
 const arg = (name: string): string | undefined => {

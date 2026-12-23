@@ -149,7 +149,7 @@ interface PendingDraft {
  * Time-and-word duplicates across simultaneously active CSRC lanes are detected post-confirm for
  * telemetry. Both rows remain, their public text stays verbatim, and no winner is inferred. The
  * shared GMeet-compatible buffer is unchanged; the deferred embedding resolver is documented in
- * ../TEAMS_CSRC_CONTESTED_TRANSCRIPTS.md.
+ * ../README.md.
  */
 export class TeamsCsrcGmeetPipeline {
   private readonly manager: GmeetCompatibleBuffer;

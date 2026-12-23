@@ -5,7 +5,7 @@ import { dirname, extname, isAbsolute, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const SHARED_TRANSCRIPT_RENDERER = resolve(HERE, '../../../../../packages/transcript-rendering/dist/index.js');
+const SHARED_TRANSCRIPT_RENDERER = resolve(HERE, '../../../../packages/transcript-rendering/dist/index.js');
 const CONTENT_TYPES = new Map([
   ['.html', 'text/html; charset=utf-8'],
   ['.mjs', 'text/javascript; charset=utf-8'],
@@ -21,6 +21,7 @@ const VIEWER_MODULES = new Set([
   'teams-csrc-live-transcript.mjs',
   'teams-csrc-live-model.mjs',
   'teams-csrc-pipeline-live.mjs',
+  'safe-resource-url.mjs',
 ]);
 
 const argument = (name, fallback) => {
@@ -126,7 +127,7 @@ if (isMain) {
   server.listen(port, '127.0.0.1', () => {
     const address = server.address();
     const actualPort = typeof address === 'object' && address ? address.port : port;
-    console.log(`[teams-csrc-eval-ui] http://127.0.0.1:${actualPort}/?data=/result.json&audio=/audio.wav`);
-    console.log(`[teams-csrc-eval-ui] fixture root ${root}`);
+    console.log(`[mixed-ui] http://127.0.0.1:${actualPort}/?data=/result.json&audio=/audio.wav`);
+    console.log(`[mixed-ui] fixture root ${root}`);
   });
 }

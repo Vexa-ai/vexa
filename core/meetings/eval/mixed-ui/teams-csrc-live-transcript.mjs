@@ -40,7 +40,7 @@ export function mountTeamsLiveTranscript(root, result, { audioUrl, dataUrl } = {
     <header>
       <div class="topbar">
         <span class="brand">Vexa</span>
-        <span class="meeting"><span class="platform-dot"></span>Microsoft Teams · fixture m26123</span>
+        <span class="meeting"><span class="platform-dot"></span>Microsoft Teams · fixture replay</span>
         <span class="live-pill" id="live-pill"><span class="dot"></span><span id="live-label">Ready</span></span>
       </div>
       <div class="transport">

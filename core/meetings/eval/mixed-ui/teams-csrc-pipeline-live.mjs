@@ -31,7 +31,7 @@ export function mountTeamsPipelineLive(root, reference, { audioUrl, streamUrl, s
     <header>
       <div class="topbar">
         <span class="brand">Vexa</span>
-        <span class="meeting"><span class="platform-dot"></span>Microsoft Teams · actual candidate pipeline · m26123</span>
+        <span class="meeting"><span class="platform-dot"></span>Microsoft Teams · pipeline replay</span>
         <span class="live-pill" id="live-pill"><span class="dot"></span><span id="live-label">Ready</span></span>
       </div>
       <div class="transport">
