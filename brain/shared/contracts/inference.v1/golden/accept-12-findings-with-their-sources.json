@@ -1,0 +1,29 @@
+{
+ "title": "findings with their sources",
+ "schema": "inference.schema.json#/$defs/response",
+ "verdict": "accept",
+ "value": {
+  "http": 200,
+  "body": {
+   "status": "ok",
+   "answer": {
+    "content": [
+     {
+      "text": "The company opened an office.",
+      "sources": [
+       "https://example.org/news"
+      ]
+     }
+    ],
+    "usage": {
+     "model": "example-model",
+     "input_tokens": 100,
+     "output_tokens": 20,
+     "micro_usd": 10600,
+     "searches": 1
+    },
+    "stop_reason": "end_turn"
+   }
+  }
+ }
+}

@@ -1,0 +1,12 @@
+{
+ "title": "a stream refused before it reached a model",
+ "schema": "inference.schema.json#/$defs/stream",
+ "verdict": "accept",
+ "value": {
+  "drafts": [],
+  "last": {
+   "status": "failed",
+   "reason": "old_job"
+  }
+ }
+}
