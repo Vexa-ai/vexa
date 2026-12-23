@@ -262,8 +262,16 @@ export async function createUser(data: {
   });
 }
 
-/** The name of the key a sign-in puts in the browser's cookie. The key list leaves it out. */
+/** The name of the key a sign-in puts in the browser's cookie. */
 export const LOGIN_KEY_NAME = "dashboard-login";
+
+/** True for the names clients give a sign-in's credential. The key list leaves those out, and nobody
+ *  may give one to a key of their own. admin-api marks the same names (`sessions.is_sign_in`). */
+export function isSignInName(name: string | null | undefined): boolean {
+  const n = (name ?? "").trim().toLowerCase();
+  return ["terminal-login", "webapp-login", LOGIN_KEY_NAME].includes(n) || n.startsWith("company:");
+}
+
 /** How long that key lives: the 30 days of the cookie that carries it. */
 const LOGIN_KEY_SECONDS = 60 * 60 * 24 * 30;
 

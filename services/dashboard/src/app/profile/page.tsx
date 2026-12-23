@@ -36,8 +36,8 @@ interface APIKeyDisplay {
   id: string;
   name: string;
   scopes: KeyScope[];
-  token: string;
-  masked_token: string;
+  /** Only for a key made on this page; the list never carries it. */
+  token: string | null;
   created_at: string;
   last_used_at: string | null;
   expires_at: string | null;
@@ -54,12 +54,6 @@ const SCOPE_CONFIG: Record<KeyScope, { label: string; prefix: string; color: str
 // ==========================================
 // Helpers
 // ==========================================
-
-function inferScope(token: string): KeyScope {
-  if (token.startsWith("vxa_tx_")) return "tx";
-  if (token.startsWith("vxa_browser_")) return "browser";
-  return "bot";
-}
 
 function maskToken(token: string): string {
   if (token.length < 16) return token;
@@ -131,12 +125,11 @@ export default function ProfilePage() {
         }
         const data = await response.json();
         setApiKeys(
-          (data.keys || []).map((k: { id: string; token: string; scopes?: string[]; name?: string; created_at: string; last_used_at?: string; expires_at?: string }) => ({
+          (data.keys || []).map((k: { id: string; scopes?: string[]; name?: string; created_at: string; last_used_at?: string; expires_at?: string }) => ({
             id: k.id,
             name: k.name || "API Key",
-            scopes: k.scopes && k.scopes.length > 0 ? scopesFromApi(k.scopes) : [inferScope(k.token)],
-            token: k.token,
-            masked_token: maskToken(k.token),
+            scopes: scopesFromApi(k.scopes ?? []),
+            token: null,
             created_at: k.created_at,
             last_used_at: k.last_used_at || null,
             expires_at: k.expires_at || null,
@@ -166,18 +159,17 @@ export default function ProfilePage() {
           ...(newKeyExpiry ? { expires_in: parseInt(newKeyExpiry) * 86400 } : {}),
         }),
       });
-      if (!response.ok) throw new Error("Failed to create key");
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Failed to create key");
       setCreatedKeyToken(data.token);
       // Add to list
       setApiKeys((prev) => [
         ...prev,
         {
-          id: data.id || String(Date.now()),
+          id: data.id ? String(data.id) : String(Date.now()),
           name: newKeyName || "API Key",
           scopes: data.scopes ? scopesFromApi(data.scopes) : Array.from(newKeyScopes),
           token: data.token,
-          masked_token: maskToken(data.token),
           created_at: new Date().toISOString(),
           last_used_at: null,
           expires_at: null,
@@ -300,9 +292,11 @@ export default function ProfilePage() {
                           </span>
                         ))}
                       </div>
-                      <p className="text-[11px] font-mono text-muted-foreground mt-0.5">
-                        {key.masked_token}
-                      </p>
+                      {key.token && (
+                        <p className="text-[11px] font-mono text-muted-foreground mt-0.5">
+                          {maskToken(key.token)}
+                        </p>
+                      )}
                     </div>
                     <div className="flex items-center gap-3 text-xs">
                       <span className="text-muted-foreground" title="Last used">
@@ -311,16 +305,18 @@ export default function ProfilePage() {
                       <span className="text-muted-foreground" title="Expires">
                         {key.expires_at ? `Exp ${formatExpiry(key.expires_at)}` : "No expiry"}
                       </span>
-                      <button
-                        onClick={() => handleCopyKey(key.id, key.token)}
-                        className="text-muted-foreground hover:text-foreground transition-colors"
-                      >
-                        {copiedKeyId === key.id ? (
-                          <Check className="h-3.5 w-3.5 text-emerald-400" />
-                        ) : (
-                          <Copy className="h-3.5 w-3.5" />
-                        )}
-                      </button>
+                      {key.token && (
+                        <button
+                          onClick={() => handleCopyKey(key.id, key.token!)}
+                          className="text-muted-foreground hover:text-foreground transition-colors"
+                        >
+                          {copiedKeyId === key.id ? (
+                            <Check className="h-3.5 w-3.5 text-emerald-400" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      )}
                       <button
                         onClick={() => handleRevokeKey(key.id)}
                         className="text-red-400 hover:text-red-300 transition-colors"

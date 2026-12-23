@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUserId } from "@/lib/auth-utils";
-import { LOGIN_KEY_NAME } from "@/lib/vexa-admin-api";
+import { isSignInName } from "@/lib/vexa-admin-api";
 
 const getAdminConfig = () => {
   const VEXA_ADMIN_API_URL = process.env.VEXA_ADMIN_API_URL || "";
@@ -8,8 +8,19 @@ const getAdminConfig = () => {
   return { VEXA_ADMIN_API_URL, VEXA_ADMIN_API_KEY };
 };
 
+/** One row of admin-api's key list. It never carries the key itself. */
+interface AdminToken {
+  id: number;
+  scopes?: string[];
+  name?: string | null;
+  created_at?: string | null;
+  last_used_at?: string | null;
+  expires_at?: string | null;
+  sign_in?: boolean;
+}
+
 /**
- * GET /api/profile/keys — list user's API keys via admin API
+ * GET /api/profile/keys — list the keys the user made, via admin API
  */
 export async function GET(request: NextRequest) {
   const { VEXA_ADMIN_API_URL, VEXA_ADMIN_API_KEY } = getAdminConfig();
@@ -25,7 +36,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const response = await fetch(`${VEXA_ADMIN_API_URL}/admin/users/${userId}`, {
+    const response = await fetch(`${VEXA_ADMIN_API_URL}/admin/users/${encodeURIComponent(userId)}/tokens`, {
       headers: { "X-Admin-API-Key": VEXA_ADMIN_API_KEY },
       cache: "no-store",
     });
@@ -34,12 +45,11 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ keys: [] });
     }
 
-    const userData = await response.json();
-    const own = (userData.api_tokens || []).filter((t: { name?: string }) => t.name !== LOGIN_KEY_NAME);
+    const tokens = (await response.json()) as AdminToken[];
+    const own = tokens.filter((t) => !(t.sign_in || isSignInName(t.name)));
     const keys = own.map(
-      (t: { id: number; token: string; scopes?: string[]; name?: string; created_at: string; last_used_at?: string; expires_at?: string }) => ({
+      (t) => ({
         id: String(t.id),
-        token: t.token,
         scopes: t.scopes || [],
         name: t.name || null,
         created_at: t.created_at,
@@ -75,6 +85,16 @@ export async function POST(request: NextRequest) {
     const scopes = body.scopes || body.scope; // "bot,tx" or "bot" — accept both
     const name = body.name;
     const expiresIn = body.expires_in; // seconds until expiry
+
+    if (name !== undefined && name !== null && typeof name !== "string") {
+      return NextResponse.json({ error: "The key's name must be text" }, { status: 400 });
+    }
+    if (isSignInName(name)) {
+      return NextResponse.json(
+        { error: `"${name.trim()}" is reserved for sign-in; choose another name` },
+        { status: 400 }
+      );
+    }
 
     const params = new URLSearchParams();
     if (scopes) params.set("scopes", scopes);
