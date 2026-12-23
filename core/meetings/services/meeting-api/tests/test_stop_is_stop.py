@@ -85,7 +85,7 @@ async def _seed_scheduled(repo, *, native=NATIVE, data=None) -> dict:
 
 async def _sweep(repo, runtime, at):
     return await auto_join_tick(
-        repo, runtime, transcribe_gate=lambda: None, now=at,
+        repo, runtime, now=at,
         token_secret="s", redis_url="redis://r", allow_uncapped=True,
     )
 

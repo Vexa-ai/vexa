@@ -71,7 +71,7 @@ def _mark(at, seen):
 async def _tick(repo, runtime, ctx, now=NOW):
     async def fetch(uid):
         return ctx
-    return await auto_join_tick(repo, runtime, fetch_bot_context=fetch, transcribe_gate=lambda: None,
+    return await auto_join_tick(repo, runtime, fetch_bot_context=fetch,
                                 now=now, token_secret=SECRET, redis_url="redis://r")
 
 

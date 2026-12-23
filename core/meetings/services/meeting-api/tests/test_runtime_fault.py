@@ -166,7 +166,7 @@ async def test_auto_join_error_its_log_and_the_row_calendar_sync_copies_it_to(ru
     async def publish(*a, **kw):
         published.append([a, kw])
 
-    counters = await auto_join_tick(repo, runtime.client, transcribe_gate=lambda: None, now=START,
+    counters = await auto_join_tick(repo, runtime.client, now=START,
                                     token_secret=SECRET, redis_url=REDIS_URL, allow_uncapped=True,
                                     publish_status=publish)
     assert counters["errors"] == 1

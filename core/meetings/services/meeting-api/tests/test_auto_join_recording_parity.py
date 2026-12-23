@@ -35,8 +35,6 @@ USER = 7
 PLAT, NID = "google_meet", "abc-defg-hij"
 NOW = datetime(2026, 8, 17, 15, 0, 0, tzinfo=timezone.utc)
 
-_NO_GATE = lambda: None  # noqa: E731 — these tests bypass the STT capability gate
-
 
 def _seed(repo, *, mid=1):
     repo._meetings[mid] = {
@@ -59,7 +57,7 @@ async def _sweep_bot_config(monkeypatch, **env):
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
     mid = _seed(repo)
     counters = await auto_join_tick(
-        repo, runtime, transcribe_gate=_NO_GATE, now=NOW,
+        repo, runtime, now=NOW,
         token_secret="s", redis_url="redis://r", allow_uncapped=True,
     )
     assert counters["spawned"] == 1, counters

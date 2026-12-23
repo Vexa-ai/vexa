@@ -65,6 +65,8 @@ def test_the_window_and_the_platform_narrow_it(client):
 def test_an_unreadable_bound_is_refused(client):
     r = client.get("/meetings/completion-summary", headers=H, params={"since": "yesterday"})
     assert r.status_code == 422
+    r = client.get("/meetings/completion-summary", headers=H, params={"until": "0001-01-05T00:00:00Z"})
+    assert r.status_code == 422, "30 days before it is no date"
 
 
 def test_a_list_row_says_whether_anything_was_captured(client):
@@ -72,6 +74,12 @@ def test_a_list_row_says_whether_anything_was_captured(client):
     assert {r["native_meeting_id"]: r["has_capture"] for r in rows if r["user_id"] == 7} == {
         "m-0": True, "m-1": True, "m-2": False, "m-3": False, "m-4": False, "m-5": False}
     assert not has_capture({"recording_enabled": True, "recordings": [], "segments_captured": "x"})
+
+
+def test_a_reader_is_not_told_of_a_recording_kept_from_them():
+    data = {"recordings": [{"id": 1}]}
+    assert has_capture(data, viewer_is_owner=True) and not has_capture(data)
+    assert has_capture({**data, "segments_captured": 3})
 
 
 def test_updated_after_returns_only_later_changes(client):

@@ -320,13 +320,14 @@ def visible_recordings(data: Optional[Dict[str, Any]], *, viewer_is_owner: bool)
     return []
 
 
-def has_capture(data: Optional[Dict[str, Any]]) -> bool:
+def has_capture(data: Optional[Dict[str, Any]], *, viewer_is_owner: bool = False) -> bool:
     """Whether the meeting captured anything: a stored recording, or a transcript segment counted when
     it ended. A list row drops ``recordings`` for size, so the row carries this answer instead.
-    ``recording_enabled`` is no evidence: it says a recording was asked for, not that one arrived."""
+    ``recording_enabled`` is no evidence: it says a recording was asked for, not that one arrived.
+    A recording the viewer may not see (:func:`visible_recordings`) is not told either."""
     if not isinstance(data, dict):
         return False
-    if isinstance(data.get("recordings"), list) and data["recordings"]:
+    if isinstance(data.get("recordings"), list) and visible_recordings(data, viewer_is_owner=viewer_is_owner):
         return True
     try:
         return int(data.get("segments_captured") or 0) > 0

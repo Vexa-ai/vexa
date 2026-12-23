@@ -20,6 +20,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Optional, Protocol, runtime_checkable
 
 from .. import runtime_fault
+from ..statuses import PRE_ACTIVE_STATUSES
 
 
 @runtime_checkable
@@ -676,13 +677,6 @@ class DuplicateMeeting(Exception):
     concurrent insert (the DB-level backstop). Re-exported from ``service`` for the router's mapping."""
 
 
-# Statuses in which the bot has NOT yet reached the meeting. Their row goes quiet by DESIGN — a bot
-# parked in a waiting room reports `awaiting_admission` once and then polls silently for the whole
-# lobby budget the control plane handed it — so they carry their OWN (longer) reconcile window.
-# `needs_help` is one: the machine reaches it only on the way in, never from `active`.
-PRE_ACTIVE_MEETING_STATUSES = frozenset({"requested", "joining", "awaiting_admission", "needs_help"})
-
-
 #: ``data`` key: when the user's stop was recorded, beside ``stop_requested``.
 STOP_REQUESTED_AT = "stop_requested_at"
 
@@ -787,6 +781,8 @@ def reconcile_grace_for_status(
     """
     if is_leaving(status, stop_requested):
         return stop_grace
-    if status in PRE_ACTIVE_MEETING_STATUSES:
+    # Their row goes quiet by DESIGN: a bot parked in a waiting room reports `awaiting_admission` once and
+    # then polls silently for its whole lobby budget, so they carry their OWN (longer) window.
+    if status in PRE_ACTIVE_STATUSES:
         return active_grace if preactive_grace is None else preactive_grace
     return active_grace

@@ -218,6 +218,7 @@ def test_the_sql_store_erases_the_same_keys():
 
 
 def test_the_erased_keys_are_the_ones_the_transcript_writers_use():
+    from meeting_api.collector.cursor import retracted_key
     from meeting_api.collector.db_writer import segments_hash_key
     from meeting_api.collector.ingest import _transcript_stream
     from meeting_api.collector.ports import erased_meeting_cache_keys
@@ -226,6 +227,7 @@ def test_the_erased_keys_are_the_ones_the_transcript_writers_use():
     assert segments_hash_key(MEETING_ID) in keys
     assert _transcript_stream(MEETING_ID) in keys
     assert f"proc:meeting:{MEETING_ID}" in keys
+    assert retracted_key(MEETING_ID) in keys
 
 
 # ── a deleted transcript answers 410 to whoever may see the meeting ────────

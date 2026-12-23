@@ -831,7 +831,7 @@ async def _sweep(repo, runtime, at):
     from meeting_api.bot_spawn.auto_join import auto_join_tick
 
     return await auto_join_tick(
-        repo, runtime, transcribe_gate=lambda: None, now=at,
+        repo, runtime, now=at,
         token_secret="s", redis_url="redis://r", allow_uncapped=True,
     )
 

@@ -18,8 +18,6 @@ USER = 7
 PLAT, NID = "google_meet", "abc-defg-hij"
 NOW = datetime(2026, 7, 10, 15, 0, 0, tzinfo=timezone.utc)
 
-_NO_GATE = lambda: None  # noqa: E731 — tests bypass the STT capability gate
-
 
 def _seed(repo, *, mid=1, status="scheduled", at=NOW, native=NID, platform=PLAT,
           data_extra=None, user_id=USER):
@@ -37,7 +35,6 @@ def _seed(repo, *, mid=1, status="scheduled", at=NOW, native=NID, platform=PLAT,
 
 
 async def _tick(repo, runtime, **kw):
-    kw.setdefault("transcribe_gate", _NO_GATE)
     kw.setdefault("now", NOW)
     kw.setdefault("token_secret", "s")
     kw.setdefault("redis_url", "redis://r")
@@ -199,15 +196,6 @@ async def test_spawn_success_clears_stale_error_stamp():
     counters = await _tick(repo, runtime)
     assert counters["spawned"] == 1
     assert "auto_join_error" not in repo._meetings[mid]["data"]
-
-
-async def test_stt_gate_failure_is_loud():
-    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
-    mid = _seed(repo)
-    counters = await _tick(repo, runtime, transcribe_gate=lambda: "STT not configured")
-    assert counters["errors"] == 1
-    assert "STT" in repo._meetings[mid]["data"]["auto_join_error"]
-    assert runtime.specs == []
 
 
 # ---- identity-context tri-state ------------------------------------------------------

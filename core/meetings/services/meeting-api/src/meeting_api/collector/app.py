@@ -625,7 +625,10 @@ def build_router(
     ):
         user_id = _resolve_user_id(x_user_id)
         end = _instant(until, "until") or datetime.now(timezone.utc)
-        start = _instant(since, "since") or end - timedelta(days=30)
+        try:
+            start = _instant(since, "since") or end - timedelta(days=30)
+        except OverflowError:
+            raise HTTPException(status_code=422, detail="'until' is too early to count 30 days back; give 'since'")
         counts = await store.completion_summary(user_id, since=start, until=end, platform=platform)
         log_event("meetings_completion_summarized", audience="user", span="meetings.completion_summary",
                   user_id=user_id, fields={"total": counts["total"]})

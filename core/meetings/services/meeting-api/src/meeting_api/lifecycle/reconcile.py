@@ -30,6 +30,7 @@ from typing import Any, Awaitable, Callable, Optional
 
 from ..bot_spawn.ports import WORKLOAD_LEFT, WorkloadUnknown, is_leaving
 from ..runtime_fault import for_log
+from ..statuses import PRE_ACTIVE_STATUSES
 from .machine import dominant_completion_reason
 
 
@@ -97,11 +98,9 @@ async def reconcile_stale_stopping_sweep(
     return reconciled
 
 
-# Statuses where the bot NEVER reported `active` — a hung row here means the bot never started/joined
-# and never will, so it reconciles to `failed` (attributed to the stage it died in). `active`/`stopping`
-# (the bot WAS live) reconcile to `completed`. `needs_help` is pre-active: the machine reaches it only
-# from `joining`/`awaiting_admission`, and leaves it only for `active` or `failed`.
-_PRE_ACTIVE_NONTERMINAL = frozenset({"requested", "joining", "awaiting_admission", "needs_help"})
+# Statuses where the bot NEVER reported `active` (``statuses.PRE_ACTIVE_STATUSES``) — a hung row here
+# means the bot never started/joined and never will, so it reconciles to `failed` (attributed to the
+# stage it died in). `active`/`stopping` (the bot WAS live) reconcile to `completed`.
 
 # Statuses where a BOT MAY BE ALIVE and legitimately QUIET — either in the meeting (`active`)
 # or on its way in (`requested`/`joining`/`awaiting_admission`/`needs_help`). Silence does NOT mean
@@ -279,7 +278,7 @@ async def _escalate_untracked_zombie(
         f"workload {bot_container_id} untracked for >{int(grace)}s; presumed lost — "
         "runtime restart or external removal"
     )
-    pre_active = status in _PRE_ACTIVE_STATUSES
+    pre_active = status in PRE_ACTIVE_STATUSES
     stage = status if pre_active else "active"
     completion_reason = (
         _pre_active_completion_reason(status, stop_requested) if pre_active else "left_alone"
@@ -372,7 +371,7 @@ async def reconcile_stale_nonterminal_sweep(
         # is exempt (a stop was requested → it converges on its grace, gated on a CONFIRMED teardown
         # below).
         # A bot its user stopped on its way in is meant to be gone as well: asked to die, not probed.
-        stopped_early = stop_requested and status in _PRE_ACTIVE_STATUSES
+        stopped_early = stop_requested and status in PRE_ACTIVE_STATUSES
         if status in _LIVENESS_GATED and bot_container_id and not stopped_early:
             probe, probe_info = await _probe_bot_workload(runtime, bot_container_id, log=log)
             if probe == "untracked":
@@ -426,7 +425,7 @@ async def reconcile_stale_nonterminal_sweep(
             ):
                 reconciled += 1
             continue
-        terminal = "failed" if status in _PRE_ACTIVE_NONTERMINAL else "completed"
+        terminal = "failed" if status in PRE_ACTIVE_STATUSES else "completed"
         body: dict[str, Any] = {"connection_id": session_uid, "status": terminal}
         if terminal == "completed":
             body["completion_reason"] = dominant_completion_reason(
@@ -589,12 +588,9 @@ def _log_untracked_escalated(meeting_id, status, workload_id, reason) -> None:
 
 # Workload states the runtime kernel reports as TERMINAL (the workload is gone).
 TERMINAL_WORKLOAD_STATES = frozenset({"destroyed", "failed", "exited", "crashed", "stopped", "error"})
-# Meeting statuses where the bot has NOT yet reported `active` — a terminal workload here means the bot
-# never got in and never will (image-pull fail, OOM, crash on boot, a human who never came to help),
-# so it can be classed `failed` unambiguously. `needs_help` belongs here: it is an escalation on the
-# way IN (`joining`/`awaiting_admission` → `needs_help` → `active`|`failed`), never a live state.
+# A terminal workload on a ``PRE_ACTIVE_STATUSES`` row means the bot never got in and never will
+# (image-pull fail, OOM, crash on boot, a human who never came to help), so it is classed `failed`.
 # Completing it would record a bot that was never admitted as `completed` — the #807 laundering.
-_PRE_ACTIVE_STATUSES = frozenset({"requested", "joining", "awaiting_admission", "needs_help"})
 # Meeting statuses where a bot WAS (or is being) live in the meeting — a `stopping` row is a user-stop
 # in flight, and `active` means the bot reported live. `stopping` belongs here because the stop path
 # writes it ONLY over a status the bot reached the meeting in; a stop against a pre-active bot leaves
@@ -684,7 +680,7 @@ async def synthesize_terminal_for_dead_workload(
         return False
     status = info.get("status")
     stop_requested = bool(info.get("stop_requested"))
-    if status in _PRE_ACTIVE_STATUSES:
+    if status in PRE_ACTIVE_STATUSES:
         body = {
             "connection_id": info["session_uid"],
             "status": "failed",
@@ -764,7 +760,7 @@ async def synthesize_failed_for_dead_workload(
     except Exception as e:  # noqa: BLE001 — lookup is best-effort
         log.warning("runtime-callback: find_by_container failed for %s: %s", workload_id, e)
         return False
-    if not info or info.get("status") not in _PRE_ACTIVE_STATUSES:
+    if not info or info.get("status") not in PRE_ACTIVE_STATUSES:
         return False  # old contract: only pre-active drove a synthetic failed
     return await synthesize_terminal_for_dead_workload(
         repo, workload_id, state, drive_failed, log=log

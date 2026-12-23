@@ -38,12 +38,11 @@ from typing import Any, Optional, Protocol, runtime_checkable
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 
-from ..bot_spawn.ports import (
-    PRE_ACTIVE_MEETING_STATUSES, STOP_REQUESTED_AT, WORKLOAD_LEFT, MeetingRepo, WorkloadUnknown, quiet_since,
-)
+from ..bot_spawn.ports import STOP_REQUESTED_AT, WORKLOAD_LEFT, MeetingRepo, WorkloadUnknown, quiet_since
 from ..regime import live_bot_guard
 from ..runtime_fault import for_log
 from ..sessions import REQUESTED_STALE_S
+from ..statuses import PRE_ACTIVE_STATUSES
 from .stop import leave_command_channel, leave_command_payload
 
 
@@ -77,14 +76,12 @@ def _resolve_user_id(x_user_id: Optional[str]) -> int:
         raise HTTPException(status_code=401, detail="Invalid user identity")
 
 
-# Statuses where the bot has NOT reached the meeting, `needs_help` included: it is asked for only on the
-# way in. A stop keeps these as they are instead of writing `stopping` (see `_mark_stop_requested`), and
+# PRE_ACTIVE_STATUSES: the bot has NOT reached the meeting. A stop keeps these as they are instead of writing `stopping` (see `_mark_stop_requested`), and
 # it ALSO tears the workload down directly: a booting bot may not have subscribed to its command channel
 # yet, so the fire-and-forget leave below can be LOST (the POST→immediate-DELETE orphan), and a bot that
 # never got in has no recording to finish. An `active` bot IS listening → trust the graceful leave (so it
 # finalizes its recording cleanly); the reconcile loop is the backstop if it never completes.
-_PRE_ACTIVE_STATUSES = PRE_ACTIVE_MEETING_STATUSES
-
+#
 # PLANNED statuses: a row that has a TIME but no bot — no workload, no session, nothing listening on
 # a command channel. A stop here is a CANCELLATION, and it must land the row on a terminal state
 # immediately rather than leaving a `scheduled` row wearing a `stop_requested` flag: the auto-join
@@ -253,7 +250,7 @@ def build_stop_router(repo: MeetingRepo, publisher: CommandPublisher, runtime=No
             ) from e
 
         # GUARANTEE no orphan: a stop must not rely solely on a fire-and-forget command the bot may never
-        # receive. A bot that has not reached the meeting (_PRE_ACTIVE_STATUSES) may not have subscribed
+        # receive. A bot that has not reached the meeting (PRE_ACTIVE_STATUSES) may not have subscribed
         # yet → directly tear its workload down (it has nothing to finalize). Best-effort: logged, never fails the stop.
         # A waiting SIBLING is almost always in exactly that state, which is why it outlived the stop.
         #
@@ -360,7 +357,7 @@ async def _teardown_stopped(repo, runtime, live: list, stale: dict) -> None:
         fresh = await _reread(repo, row)
         data, container = fresh.get("data"), fresh.get("bot_container_id")
         between = meet_respawn.waiting_on_respawn(data)
-        if fresh.get("status") not in _PRE_ACTIVE_STATUSES or row["id"] in stale:
+        if fresh.get("status") not in PRE_ACTIVE_STATUSES or row["id"] in stale:
             continue
         if between and not meet_respawn.next_is_due(data) and (
                 not container or meet_respawn.retired_workload(data, container)):
@@ -503,7 +500,7 @@ async def _end_between_pods(repo, row: dict) -> None:
         failure_stage="joining",
         completion_reason="stopped",
         data={"stop_requested": True, meet_respawn.KEY: block},
-        only_if=lambda status, data: (status in _PRE_ACTIVE_STATUSES
+        only_if=lambda status, data: (status in PRE_ACTIVE_STATUSES
                                       and meet_respawn.waiting_on_respawn(data)
                                       and meet_respawn.next_is_due(data) == meet_respawn.next_is_due(
                                           row.get("data"))),
@@ -570,7 +567,7 @@ async def _mark_stop_requested(repo, row: dict, system_webhook_sink=None) -> dic
     sessions = await repo.list_sessions(meeting_id=row["id"])
     while sessions:
         status = row.get("status")
-        new_status = status if status in _PRE_ACTIVE_STATUSES else "stopping"
+        new_status = status if status in PRE_ACTIVE_STATUSES else "stopping"
         written = await repo.update_meeting_status(
             session_uid=sessions[-1],
             status=new_status,

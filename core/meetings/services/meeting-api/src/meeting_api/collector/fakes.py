@@ -326,7 +326,7 @@ class InMemoryTranscriptStore:
                 # api.v1 MeetingResponse declares these at top level; the values live in `data`.
                 "completion_reason": (m.get("data") or {}).get("completion_reason") if isinstance(m.get("data"), dict) else None,
                 "failure_stage": (m.get("data") or {}).get("failure_stage") if isinstance(m.get("data"), dict) else None,
-                "has_capture": has_capture(m.get("data")),
+                "has_capture": has_capture(m.get("data"), viewer_is_owner=is_owner),
                 "shared": not is_owner,
                 "created_at": m["created_at"],
                 "updated_at": m["updated_at"],
@@ -1097,28 +1097,6 @@ class InMemoryTranscriptStore:
             "session_uid": session_uid, "source": source,
             "imported_at": data["transcript_import"]["imported_at"],
         }
-
-    async def processed_view_cursor(self, meeting_id, view_id) -> Optional[str]:
-        from .adapters import _find_processed_view
-
-        m = self._meetings.get(meeting_id)
-        if not m:
-            return None
-        view = _find_processed_view(m["data"], view_id)
-        return view.get("source_cursor") if view else None
-
-    async def merge_processed_view(
-        self, meeting_id, *, view_id, kind, notes, source_cursor, params=None,
-    ) -> None:
-        """Persist drained copilot notes into ``data['processed']['views']`` — the SAME pure
-        upsert the SqlAlchemy store commits (the versioned multi-view shape, merged by note id)."""
-        from .adapters import _upsert_processed_view
-
-        m = self._row_or_placeholder(meeting_id)
-        m["data"] = _upsert_processed_view(
-            m["data"], view_id=view_id, kind=kind, notes=notes,
-            source_cursor=source_cursor, params=params,
-        )
 
 
 class FakeRedisBus:

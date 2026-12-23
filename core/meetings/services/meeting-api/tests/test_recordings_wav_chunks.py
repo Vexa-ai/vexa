@@ -166,3 +166,14 @@ def test_already_stored_unparsable_chunk_reads_as_422_not_500(_internal_secret):
     rid = recs[0]["id"]
     r = client.get(f"/recordings/{rid}/master?type=audio", headers={"X-User-Id": str(USER)})
     assert r.status_code == 422, r.text
+
+
+def test_a_header_made_of_empty_chunks_is_refused_not_walked():
+    from meeting_api.recording_codec import _MAX_RIFF_CHUNKS, InvalidRecordingChunk, _parse_wav_header
+
+    whole = _ffmpeg_wav(1)
+    def with_empty(n: int) -> bytes:
+        return whole[:12] + struct.pack("<4sI", b"JUNK", 0) * n + whole[12:]
+    assert _parse_wav_header(with_empty(10))
+    with pytest.raises(InvalidRecordingChunk):
+        _parse_wav_header(with_empty(_MAX_RIFF_CHUNKS))

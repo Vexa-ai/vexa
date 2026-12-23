@@ -46,7 +46,7 @@ async def _tick(repo, runtime, *, ctx=None, deployment=None, allow_uncapped=Fals
     async def fetch(_uid):
         return ctx
     return await auto_join_tick(
-        repo, runtime, transcribe_gate=lambda: None, now=NOW, token_secret="s",
+        repo, runtime, now=NOW, token_secret="s",
         redis_url="redis://r", fetch_bot_context=(fetch if ctx is not None else None),
         allow_uncapped=allow_uncapped, deployment_block=deployment)
 

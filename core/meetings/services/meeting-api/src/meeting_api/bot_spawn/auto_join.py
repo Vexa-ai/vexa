@@ -177,7 +177,6 @@ async def auto_join_tick(
     authority=None,
     fetch_bot_context: Optional[Callable[[int], Awaitable[Optional[dict]]]] = None,
     publish_status: Optional[Callable[..., Awaitable[None]]] = None,
-    transcribe_gate: Optional[Callable[[], Optional[str]]] = None,
     now: Optional[datetime] = None,
     lead_s: float = DEFAULT_LEAD_S,
     grace_s: float = DEFAULT_GRACE_S,
@@ -279,13 +278,6 @@ async def auto_join_tick(
                 counter="skipped_live", event="auto_join_skipped_live",
             )
             continue
-        # The shared request_bot flow resolves Settings and environment backends
-        # and validates transcription before writing or spawning a workload.
-        gate_error = transcribe_gate() if transcribe_gate is not None else None
-        if gate_error:
-            await _stamp_error(row, gate_error)
-            continue
-
         ctx: Optional[dict]
         if fetch_bot_context is None:
             # No admin edge configured → the per-user cap is unresolvable. Fail closed: refuse to

@@ -22,6 +22,8 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, AsyncIterator, Optional, Protocol, runtime_checkable
 
+from .cursor import retracted_key
+
 
 #: The meeting-row field a typed delete of a meeting's transcript and recordings stamps — api.v1's
 #: ``MeetingResponse.data.artifact_deletion`` (schema ``ArtifactDeletion``), which agent-api and the
@@ -73,12 +75,14 @@ def erased_meeting_cache_keys(meeting_id) -> tuple[str, ...]:
     * ``meeting:{id}:segments`` — the in-flight segment hash (``db_writer.segments_hash_key``);
     * ``proc:meeting:{id}`` — the cleaned-notes stream the db-writer folds into the row;
     * ``tc:meeting:{id}`` — the live transcript feed the collector appends every persisted segment
-      to (``ingest._transcript_stream``), which the live view and the chat replay from the start.
+      to (``ingest._transcript_stream``), which the live view and the chat replay from the start;
+    * ``meeting:{id}:retracted`` — the withdrawn segment ids (``cursor.retracted_key``).
 
     ``tc:meeting:{id}:mutable`` is a pub/sub CHANNEL, not a key: nothing is stored there. Both
     stores' finalize steps delete exactly this tuple, and a test ties it to the writers' own key
     functions so a new transcript key cannot be added without being erased."""
-    return (f"meeting:{meeting_id}:segments", f"proc:meeting:{meeting_id}", f"tc:meeting:{meeting_id}")
+    return (f"meeting:{meeting_id}:segments", f"proc:meeting:{meeting_id}", f"tc:meeting:{meeting_id}",
+            retracted_key(meeting_id))
 
 
 # A bot runs the meeting: the lifecycle owns its status.
