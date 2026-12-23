@@ -23,6 +23,7 @@ import os
 import re
 import sys
 import urllib.request
+import uuid
 from pathlib import Path
 
 DG_TTS = "https://api.deepgram.com/v1/speak"
@@ -80,7 +81,8 @@ def stt(wav: bytes) -> dict:
     if not key:
         raise SystemExit("set TX_KEY (transcription.vexa.ai STT token)")
     raw = _http(STT, data=body, headers={"Authorization": f"Bearer {key}",
-                "Content-Type": f"multipart/form-data; boundary={boundary}"}, method="POST")
+                "Content-Type": f"multipart/form-data; boundary={boundary}",
+                "Idempotency-Key": str(uuid.uuid4())}, method="POST")
     return json.loads(raw)
 
 
