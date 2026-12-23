@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkPythonLicenses, lockClosure, markerApplies, parseUvLock, pythonInstalls, spdxFromPyPI, installKey } from "./check-python-licenses.mjs";
+import { checkPythonLicenses, lockClosure, markerApplies, parseUvLock, pythonInstalls, resolveLockDir, spdxFromPyPI, installKey } from "./check-python-licenses.mjs";
 import { guardTree } from "./test-tree.mjs";
 
 guardTree();
@@ -139,6 +139,20 @@ test("recipes: each uv sync is bound to the lock COPY'd before it, with its grou
     ["sync", "deploy/x", [], true],
   ]);
   assert.equal(installKey("core/svc", ["uvicorn[standard]==0.34.0", "redis==5.2.1"]), "core/svc :: redis==5.2.1 uvicorn[standard]==0.34.0");
+});
+
+test("a copied lock is found from the repository top, else from a build context above the Dockerfile", () => {
+  const root = mkdtempSync(join(tmpdir(), "lic-"));
+  try {
+    for (const d of ["core/svc", "core/app/deploy"]) {
+      mkdirSync(join(root, d), { recursive: true });
+      writeFileSync(join(root, d, "uv.lock"), "version = 1\n");
+    }
+    assert.equal(resolveLockDir(root, "deploy/x/Dockerfile", "core/svc"), "core/svc");
+    assert.equal(resolveLockDir(root, "core/app/deploy/Dockerfile", "deploy"), "core/app/deploy");
+    assert.equal(resolveLockDir(root, "core/app/deploy/Dockerfile", "gone"), "gone", "a lock that is nowhere stays unresolved");
+    assert.equal(resolveLockDir(root, "core/app/deploy/Dockerfile", null), null);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
 test("PyPI metadata → SPDX: expression first, then a recognisable licence field, then classifiers (AND)", () => {

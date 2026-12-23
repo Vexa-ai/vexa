@@ -119,6 +119,16 @@ export function pythonInstalls(dockerfile, text) {
 
 export const installKey = (lockDir, specs) => `${lockDir || "-"} :: ${[...specs].sort().join(" ")}`;
 
+// The directory of the uv.lock a recipe copies. A COPY source is relative to the build context, which is
+// the repository top for some images and a directory above the Dockerfile for others: the top is tried
+// first, then each directory from the Dockerfile upwards.
+export function resolveLockDir(root, dockerfile, lockDir) {
+  if (!lockDir || existsSync(join(root, lockDir, "uv.lock"))) return lockDir;
+  for (let d = posix.dirname(dockerfile); d !== "."; d = posix.dirname(d))
+    if (existsSync(join(root, d, lockDir, "uv.lock"))) return posix.join(d, lockDir);
+  return lockDir;
+}
+
 // ── uv.lock ─────────────────────────────────────────────────────────────────────────────────────
 
 function depsOf(arrayText) {
@@ -261,6 +271,7 @@ export function shippedPython(root = DEFAULT_ROOT, index = readJson(root, INDEX_
   const errs = [], units = [], needed = new Set(), pipKeys = [];
   for (const df of trackedDockerfiles(root)) {
     for (const ins of pythonInstalls(df, readFileSync(join(root, df), "utf8"))) {
+      ins.lockDir = resolveLockDir(root, df, ins.lockDir);
       if (ins.kind === "sync") {
         if (!ins.lockDir) { errs.push(`${df}: \`uv sync\` with no \`COPY …/uv.lock\` before it — this gate cannot tell what it installs`); continue; }
         if (ins.installsDev) errs.push(`${df}: \`uv sync\` for ${ins.lockDir} installs the default dev group — add --no-dev (test tooling must not ship)`);

@@ -42,7 +42,7 @@ BROKER = "broker"             # every file of the broker: sha256 per file in bro
 # (directory, which files: "all", or "code" = all but *_test.py; a path that is a file is taken whole)
 CORE_FILES = (("core/api", "code"), ("core/sql", "all"), ("core/bootstrap.sql", "all"), ("core/install.sh", "all"),
               ("core/build-schema.sh", "all"), ("core/contracts", "all"), ("deploy/migrations", "all"), ("deploy/sql", "all"),
-              ("deploy/SCHEMA_SEQ", "all"), ("deploy/SCHEMA_SQL", "all"), ("deploy/signin", "all"), ("deploy/stepup", "all"), ("deploy/bin", "all"), ("deploy/Dockerfile", "all"),
+              ("deploy/SCHEMA_SEQ", "all"), ("deploy/SCHEMA_SQL", "all"), ("deploy/signin", "all"), ("deploy/stepup", "all"), ("deploy/bin", "all"), ("deploy/Dockerfile", "all"), ("deploy/pyproject.toml", "all"), ("deploy/uv.lock", "all"),
               ("deploy/imagecheck.sh", "all"), ("deploy/seal", "all"), ("check", "all"), ("schema.seal.json", "all"))
 FILES = ("routes.schema.json", "mcp.schema.json", "writes.schema.json")
 

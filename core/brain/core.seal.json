@@ -42,7 +42,7 @@
   "core/api/own_keys.py": "a4a8dc17f7215ca5754786c031cfbfd5d972c8661feb316995009892aac4981e",
   "core/api/provider.py": "689a61e598efc529aebad515270d01753af3f5cb38f035e4724f7856bd2f2598",
   "core/api/reads.py": "e0b0f0b76dcc2dc39857f99c07523b300c7b6f9b99fc6bc634e5babd79cc5c4b",
-  "core/api/requirements.txt": "2d14efee04e6beb466ae7afe90b2941b19faeed283425ef4d80267f34a5de2ca",
+  "core/api/requirements.txt": "3907cebe0d67258c736c51d13eb56dd95bdf916e57dfece9b5b6f0be346884e6",
   "core/api/seedkeys.py": "5d03684e9475011224d950fc10260052996cdb8d7158e6093cc5926dea46df2d",
   "core/api/server.py": "69e9207a3a8293e9e81fae19c61368f4602553fc24ff46c509e4ef1ca60a13b1",
   "core/api/signin.py": "ee91089c0e7d2265781307136fefda78e8be5b06e71bad6570561ebb0b205634",
@@ -703,7 +703,7 @@
   "core/sql/97-reserved.sql": "42d792624fbbb7569b364de51da73b537ab285a7c3b385f38394490f1e0b1428",
   "core/sql/98-search-delta.sql": "40670743a2e9523cd1636e168c7e47305469333ced0993303d344c94915b1bba",
   "core/sql/README.md": "1d22f47b52cee8c6cde3088418062ac9eb7f5c455869538e6bb3dbf88d3dece5",
-  "deploy/Dockerfile": "2cfdca930384ab47c13fb55e9315d7b4fea2fc484a8aa450b4bcde486c32f166",
+  "deploy/Dockerfile": "9252881e15957b9a6e594a36a4153b61ff705a4bbbbafa369c54ae2eea5be593",
   "deploy/SCHEMA_SEQ": "e623772cc677b6536e0545bc9870ad53a37b5cf0187fcc9851641b52344c7ee8",
   "deploy/SCHEMA_SQL": "5a5b20727b3b05c8a1b61a54ba054e0c7debd82fc15f2629ac3ac912ada25a2f",
   "deploy/bin/README.md": "5b6dd3ab446506f4c513d71af79d90131ca9a04f92ca25d3b457a5d648712f2a",
@@ -721,7 +721,7 @@
   "deploy/bin/quality": "a6b6a5d20ac185cebcad277b9c4a76cdcd05765257aa79506000cce069ca1787",
   "deploy/bin/redrule": "45d6e991493da677394f4610a3a6aaf59036f1a7b1a73058cc514815c2229c1f",
   "deploy/bin/schemadigest": "eb47f066aec90218a1a37cd89dfb5f3bdb0409b57a2e5014856430237c19dff6",
-  "deploy/bin/seal": "172b6764126bbc7961f355be55c5f9444f0ba54f6e60793b09edb8eb97aed38f",
+  "deploy/bin/seal": "9c862cf6e84055ae13da808eb52f5a6d8f9091e4716fc4ff5506183f2e5df048",
   "deploy/bin/sqlguard": "e864b1de673a9fe0909cc8b45e3e122cd96585bc3ae1c78783db8281507edafb",
   "deploy/bin/verify": "2e8939739a7e360d0ceb3f28fa7280ce9c37c40fd1aeae4e28652e7c0993e7ad",
   "deploy/imagecheck.sh": "554d5e5f06e3cfc6494e3ba9f9371c48e2f032ac99902acf939d80eac8ac089f",
@@ -844,6 +844,7 @@
   "deploy/migrations/README.md": "3d2afaac66d2265845a8ec39b589947ebe0af37cb69b4901c9b99936ab7c4d35",
   "deploy/migrations/parked/README.md": "71b0209a7fd2fb0c2c0f87f834122da8dbceb90baf2f474cb0bdd8704e3b326a",
   "deploy/migrations/parked/order-index-fill.sql": "c128ea957490a82de8ba85dbbb225557eaf42b7992f4dcc11a6f75d2e901595a",
+  "deploy/pyproject.toml": "f71716f9684cc02a696258f37061e08ee106705c7225f6638b9922315568b234",
   "deploy/seal/README.md": "3a3267eda60135793e9768af1dc3e877e8be9dabcdc6b4618ab97fab2bd74983",
   "deploy/seal/coremin.json": "fd29ed13f82fcc270567eb2c57af274a886cf92bcc207e18440917f2f989303e",
   "deploy/seal/goldens.py": "16af8686fff9afdef02bcec28022e4f7e660331eb85d1ec33f09a62a2c704329",
@@ -856,6 +857,7 @@
   "deploy/sql/bookkeeping.sql": "537f0fffcd37fd2c2b49bb80161942d52d9e5c8a6ba646279d7c36e1e4266491",
   "deploy/stepup/README.md": "75eaea70144e26bc83fc68174d06f2d6f6a66aa1dd5033184be5e7f516fc0661",
   "deploy/stepup/persons.json": "f69f418aa512630127b3de51f0d2279b37e205c2ef2e1bad3b8f420bb8039879",
+  "deploy/uv.lock": "e0d3f4a4edccbee1394e5bd47cc31b1157bf8bb62fad12d4bd49241a30f01250",
   "schema.seal.json": "691513d23611f48e0646f982d2ddfd44e70dcc4f0ddb7f71906c8f65202f5051"
  }
 }
