@@ -293,7 +293,8 @@ def build_production_app():
 
     from vexa_meeting_api import create_app
     from vexa_meeting_api.machinery.infra.db import build_engine
-    from vexa_meeting_api.bots.spawn.adapters import HttpRuntimeClient, SqlAlchemyMeetingRepo, runtime_caller_headers
+    from vexa_meeting_api.bots.spawn.sql.meeting_repo import SqlAlchemyMeetingRepo
+    from vexa_meeting_api.bots.workloads.http import HttpRuntimeClient, runtime_caller_headers
     from vexa_meeting_api.outputs.transcripts.adapters import RedisStreamBus, SqlAlchemyTranscriptStore
     from vexa_meeting_api.outputs.recordings.adapters import SqlAlchemyRecordingRepo, build_storage_from_env
 
@@ -895,7 +896,7 @@ def _attach_background_loops(
         if meeting_repo is None or runtime is None or not hasattr(meeting_repo, "list_queued_heads"):
             return
         from vexa_meeting_api.bots.spawn import admission_queue
-        from vexa_meeting_api.bots.spawn.service import admit_queued_request
+        from vexa_meeting_api.bots.spawn.request_bot import admit_queued_request
         from vexa_meeting_api.bots.lifecycle.reconfigure import workspace_roles_from_env
 
         roles = workspace_roles_from_env()

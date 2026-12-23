@@ -145,11 +145,11 @@ def test_policy_fail_fails_the_meeting_at_the_first_failure(world):
 
 
 def test_the_rule_is_read_from_the_owners_bot_context_at_the_first_spawn(world, monkeypatch):
-    from vexa_meeting_api.bots.spawn import service
+    from vexa_meeting_api.bots.spawn import bot_context
 
     async def ctx(_uid):
         return {"guest_prelobby_failure": "guest_retry"}
-    monkeypatch.setattr(service, "_fetch_bot_context", ctx)
+    monkeypatch.setattr(bot_context, "fetch_bot_context", ctx)
     repo, runtime, _ = world
     m = _spawn(repo, runtime)
     assert repo._meetings[m["id"]]["data"]["meet_respawn"]["rule"] == "guest_retry"

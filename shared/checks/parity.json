@@ -1385,10 +1385,6 @@
           "note": "meeting-api's one set: the intent route, the auto-join sweep, reconciliation, the live feed, the bundle export and the transcript import all read it"
         },
         {
-          "path": "meetings/meeting-api/vexa_meeting_api/bots/spawn/service.py",
-          "pattern": "_ACTIVE_STATUSES = \\(([^)]*)\\)"
-        },
-        {
           "path": "meetings/identity/src/admin_api/schema/models.py",
           "pattern": "text\\(\\s*\"\\(status IN \\(([^)]*)\\)",
           "all": true,
@@ -1430,12 +1426,6 @@
           "sites": [
             "meetings/identity/src/admin_api/schema/models.py",
             "meetings/shared/library/vexa_shared/meeting_tables/index_texts.py"
-          ]
-        },
-        {
-          "value": "active · awaiting_admission · joining · requested · stopping",
-          "sites": [
-            "meetings/meeting-api/vexa_meeting_api/bots/spawn/service.py"
           ]
         }
       ]
@@ -1608,13 +1598,13 @@
       "fact": "how many digits a Teams short meeting id (teams.microsoft.com/meet/<id>) may have",
       "kind": "literal",
       "enforced": true,
-      "canonical": "meetings/meeting-api/vexa_meeting_api/bots/spawn/service.py — _TEAMS_SHORT_ID (the server that spawns the bot decides what a Teams meeting is)",
+      "canonical": "meetings/meeting-api/vexa_meeting_api/bots/spawn/steps/meeting_url.py — _TEAMS_SHORT_ID (the server that spawns the bot decides what a Teams meeting is)",
       "how_to_agree": "change the length in all three parsers in one change",
       "decided": "10 to 16 digits: the browser extension now accepts the lengths meeting-api and the MCP's link parser accept, so a link the server takes is one the extension recognises (coordinator, 2026-10-09). Widened to 10 to 17 on 2026-10-28: prod showed 17-digit ids handed out as /meet/<id> that joined, while every bare 16/17-digit id built onto /l/meetup-join/ ended on the Microsoft sign-in page (reliability concern).",
       "why": "Three parsers in three packages and two languages decide whether a URL is a Teams meeting; nothing compared them and they already disagree at 16 digits (architecture pass 3, S4).",
       "sites": [
         {
-          "path": "meetings/meeting-api/vexa_meeting_api/bots/spawn/service.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/bots/spawn/steps/meeting_url.py",
           "pattern": "_TEAMS_SHORT_ID = re\\.compile\\(r\"\\^\\\\d\\{(\\d+,\\d+)\\}\\$\"\\)"
         },
         {

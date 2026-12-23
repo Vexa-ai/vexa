@@ -117,7 +117,7 @@ def default_preactive_grace() -> float:
     """The shortest wait before a bot not yet admitted may be ended: the waiting-room budget it was started
     with (``VEXA_LOBBY_BUDGET_S``) and a minute for its own last report. Shorter, the sweep would end bots
     that are still inside the time the service gave them."""
-    from vexa_meeting_api.bots.spawn.service import lobby_budget_ms
+    from vexa_meeting_api.bots.spawn.request_options import lobby_budget_ms
 
     return lobby_budget_ms() / 1000.0 + 60.0
 

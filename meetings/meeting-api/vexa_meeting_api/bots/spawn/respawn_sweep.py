@@ -12,8 +12,9 @@ from vexa_meeting_api.bots.lifecycle.meet_respawn.block import (
     EXHAUSTED, KEY, PENDING, PRE_LOBBY_STATUSES, RUNNING, SPAWN_FIELDS, SPAWNING, now_utc, parse_time, tried_nodes,
 )
 from vexa_meeting_api.bots.lifecycle.meet_respawn.decision import REFUSED_COMPLETION_REASON, write_block
-from vexa_meeting_api.bots.spawn.ports import MaxBotsExceeded, QuotaExceeded, SpawnFailed
-from vexa_meeting_api.bots.spawn.service import MeetingStopped, request_bot
+from vexa_meeting_api.bots.spawn.errors import MaxBotsExceeded, MeetingStopped
+from vexa_meeting_api.bots.spawn.request_bot import request_bot
+from vexa_meeting_api.bots.workloads.errors import QuotaExceeded, SpawnFailed
 from vexa_meeting_api.doors.outbound.stored_text import RESPAWN_HEADS
 from vexa_meeting_api.machinery.infra.logs import log_event
 

@@ -133,7 +133,7 @@ def test_a_start_that_is_refused_ends_nothing(monkeypatch, how, why):
         else:
             def broken(*a, **kw):
                 raise RuntimeError("no session")
-            monkeypatch.setattr("vexa_meeting_api.bots.spawn.adapters.new_session", broken)
+            monkeypatch.setattr("vexa_meeting_api.bots.spawn.sql.seats.new_session", broken)
             with pytest.raises(RuntimeError, match="no session"):
                 await _start(c, how)
         assert await c.repo.get_meeting(old) == before and not runtime.asked

@@ -1658,7 +1658,7 @@ def test_default_pre_active_grace_is_derived_from_the_issued_lobby_budget(monkey
     someone lengthens it, the floor follows too — which is what keeps #862 shut while #1208 raises
     the budget to 15 minutes."""
     monkeypatch.delenv("VEXA_LOBBY_BUDGET_S", raising=False)
-    from vexa_meeting_api.bots.spawn.service import DEFAULT_LOBBY_BUDGET_S, LOBBY_BUDGET_MS, lobby_budget_ms
+    from vexa_meeting_api.bots.spawn.request_options import DEFAULT_LOBBY_BUDGET_S, LOBBY_BUDGET_MS, lobby_budget_ms
     from vexa_meeting_api.bots.lifecycle.reconcile import default_preactive_grace
 
     assert DEFAULT_LOBBY_BUDGET_S == 900

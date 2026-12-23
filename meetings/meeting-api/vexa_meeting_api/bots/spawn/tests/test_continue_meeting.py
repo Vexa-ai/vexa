@@ -11,7 +11,6 @@ OFFLINE — the shipped `request_bot` / `build_router` over the in-memory fakes 
 from __future__ import annotations
 
 import pytest
-from fastapi.testclient import TestClient
 
 from vexa_meeting_api.bots.spawn import DuplicateMeeting, request_bot
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo

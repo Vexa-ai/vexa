@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 
 from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
-from vexa_meeting_api.bots.spawn.service import request_bot
+from vexa_meeting_api.bots.spawn.request_bot import request_bot
 from vexa_meeting_api.bots.authority import (
     AllowAllServiceAuthority,
     HttpServiceAuthority,

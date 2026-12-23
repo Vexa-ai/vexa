@@ -1,0 +1,133 @@
+"""What the meeting's row says when a run starts, for each way the row is written."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Optional
+
+from vexa_meeting_api.bots.spawn.steps.hot_choice import HotChoice
+from vexa_meeting_api.bots.spawn.steps.sign_in import BOT_ACCOUNT_PREFIX, SignIn
+from vexa_meeting_api.bots.spawn.steps.spawn_request import SpawnRequest
+
+
+@dataclass(frozen=True)
+class RunFacts:
+    """What this run is, whichever row it starts on."""
+
+    language: dict                          # the transcription language, and which tier chose it
+    provider: Optional[str]
+    authority: dict
+    signed_in: SignIn
+    respawn_block: Optional[dict] = None    # the Meet respawn budget a qualifying first start begins with
+    hot_record: Optional[dict] = None       # which hot variant this launch is
+    hot_used: Optional[dict] = None         # what the row remembers of that variant
+
+
+def run_facts(ask: SpawnRequest, *, language: dict, provider: Optional[str], authority: dict, signed_in: SignIn,
+              hot: HotChoice, bot_context: dict) -> RunFacts:
+    """The run's facts, with the Meet respawn budget when this first start may have one."""
+    respawn = _respawn()
+    block = None
+    if ask.respawn_of is None and not ask.no_page and respawn.qualifies(
+            ask.platform, signed_in.authenticated, hot.record):
+        block = respawn.initial_block({k: getattr(ask, k) for k in respawn.SPAWN_FIELDS},
+                                      rule=(bot_context or {}).get(respawn.POLICY_KEY),
+                                      account_choice=ask.bot_account_choice)
+    return RunFacts(language=language, provider=provider, authority=authority, signed_in=signed_in,
+                    respawn_block=block, hot_record=hot.record, hot_used=hot.used)
+
+
+def new_row(ask: SpawnRequest, facts: RunFacts, constructed_url: Optional[str]) -> dict:
+    """``data`` of a new row. The workspace and the room are written here only: a later run must not
+    move someone's meeting between workspaces."""
+    data: dict[str, Any] = {}
+    if constructed_url:
+        data["constructed_meeting_url"] = constructed_url
+    data["transcribe_enabled"] = ask.transcribe_enabled
+    data["recording_enabled"] = ask.recording_enabled
+    data["transcription_language"] = facts.language
+    if ask.is_call:
+        data["call"] = dict(ask.call_data)
+    if ask.is_voice_note:
+        data["voice_note"] = {"max_duration_sec": ask.voice_note_max_sec}
+    if facts.provider is not None:
+        data["transcription_provider"] = facts.provider
+    data["service_authority"] = facts.authority
+    if ask.workspace_id:
+        data["workspace_id"] = ask.workspace_id
+    if ask.voice_agent_enabled:      # the speak route's consent gate reads it; an unarmed row has no field
+        data["voice_agent_enabled"] = True
+    if ask.room_principal:
+        data["room_principal"] = {k: str(ask.room_principal.get(k) or "")
+                                  for k in ("principal", "principal_workspace")}
+    if facts.signed_in.userdata_path:
+        data["auth_userdata_path"] = facts.signed_in.userdata_path
+    if facts.signed_in.bot_account_id:
+        data["bot_account_id"] = facts.signed_in.bot_account_id
+        data["bot_account_verified_at"] = facts.signed_in.bot_account_verified_at
+    if facts.respawn_block is not None:
+        data[_respawn().KEY] = facts.respawn_block
+    if facts.hot_record is not None:
+        data["bot_hot"] = facts.hot_record
+        data.update(facts.hot_used or {})
+    data.update(_webhook(ask))
+    return data
+
+
+def _webhook(ask: SpawnRequest) -> dict:
+    """The person's webhook, which the lifecycle callback delivers to. The secret is never served."""
+    if not ask.webhook_url:
+        return {}
+    return {
+        "webhook_url": ask.webhook_url,
+        **({"webhook_secret": ask.webhook_secret} if ask.webhook_secret else {}),
+        **({"webhook_events": ask.webhook_events} if ask.webhook_events else {}),
+    }
+
+
+def continued_row(ask: SpawnRequest, facts: RunFacts, reused: dict) -> dict:
+    """The change to a row that is continued: this run's values. None clears the previous run's, so a
+    guest is not taken for an account's bot, nor an unarmed bot for one that can speak."""
+    before = reused.get("data") or {}
+    patch: dict[str, Any] = {
+        "transcription_language": facts.language,
+        "transcribe_enabled": ask.transcribe_enabled,
+        "recording_enabled": ask.recording_enabled,
+        "transcription_provider": facts.provider,
+        "service_authority": facts.authority,
+        "bot_account_id": facts.signed_in.bot_account_id,
+        "bot_account_verified_at": facts.signed_in.bot_account_verified_at,
+        "voice_agent_enabled": True if ask.voice_agent_enabled else None,
+        "bot_hot": facts.hot_record,
+        "bot_hot_ran": None,
+        **(facts.hot_used or {}),
+    }
+    if facts.signed_in.userdata_path:
+        patch["auth_userdata_path"] = facts.signed_in.userdata_path
+    elif str(before.get("auth_userdata_path") or "").startswith(BOT_ACCOUNT_PREFIX):
+        patch["auth_userdata_path"] = None      # a guest run must not keep holding the account
+    respawn = _respawn()
+    prior_block = before.get(respawn.KEY)
+    if facts.respawn_block is not None:
+        patch[respawn.KEY] = facts.respawn_block
+    elif isinstance(prior_block, dict):
+        # A run with no budget closes the previous block and keeps its attempts: they are the room's memory.
+        patch[respawn.KEY] = {**{k: v for k, v in prior_block.items() if k != "next_at"},
+                              "state": respawn.EXHAUSTED}
+    return patch
+
+
+def respawned_row(facts: RunFacts, respawn_of: dict) -> dict:
+    """The change to a row whose bot is started again: this run's admission, account and hot choice."""
+    patch: dict[str, Any] = {"service_authority": facts.authority}
+    if facts.signed_in.bot_account_id:
+        patch.update({"auth_userdata_path": facts.signed_in.userdata_path, "bot_account_id": facts.signed_in.bot_account_id,
+                      "bot_account_verified_at": facts.signed_in.bot_account_verified_at})
+    if facts.hot_record is not None or "bot_hot" in (respawn_of.get("data") or {}):
+        patch.update({"bot_hot": facts.hot_record, "bot_hot_ran": None})
+    return {**patch, **(facts.hot_used or {})}
+
+
+def _respawn():
+    from vexa_meeting_api.bots.lifecycle.meet_respawn import decision
+
+    return decision

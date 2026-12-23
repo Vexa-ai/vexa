@@ -1,0 +1,117 @@
+"""The document a bot starts from (invocation.v1), and the workload that carries it (runtime.v1)."""
+from __future__ import annotations
+
+import os
+import uuid
+
+from vexa_meeting_api.bots.spawn.bot_context import capture_signal_from_context
+from vexa_meeting_api.bots.spawn.invocation import (
+    build_invocation, build_workload_spec, max_active_env, mint_meeting_token,
+)
+from vexa_meeting_api.bots.spawn.meeting_host import allowance_entries
+from vexa_meeting_api.bots.spawn.request_options import lobby_budget_ms
+from vexa_meeting_api.bots.spawn.steps.hot_choice import HotChoice
+from vexa_meeting_api.bots.spawn.steps.meeting_url import MeetingLink
+from vexa_meeting_api.bots.spawn.steps.sign_in import SignIn
+from vexa_meeting_api.bots.spawn.steps.spawn_request import SpawnRequest
+from vexa_meeting_api.bots.spawn.steps.transcription import TranscriptionBackend
+from vexa_meeting_api.bots.spawn.workload_redis import voice_note_stream
+
+# The token must outlive the bot's longest active time (4 h by default), or transcription ends mid-meeting.
+DEFAULT_MEETING_TOKEN_TTL_SECONDS = 18000
+
+
+def bot_invocation(ask: SpawnRequest, *, meeting_id: int, session_uid: str, redis_url: str, link: MeetingLink,
+                   backend: TranscriptionBackend, language: dict, signed_in: SignIn, bot_context: dict) -> dict:
+    """A field an older bot would refuse is sent only when it is set. The token is the bot's only
+    credential: its callbacks and uploads present it, and it is bound to this session."""
+    return build_invocation(
+        meeting_id=meeting_id,
+        platform=ask.platform,
+        native_meeting_id=ask.native_meeting_id,
+        meeting_url=link.join,
+        passcode=ask.passcode,
+        connection_id=session_uid,
+        token=mint_meeting_token(
+            meeting_id, ask.user_id, ask.platform, ask.native_meeting_id, secret=ask.token_secret,
+            ttl_seconds=int(os.getenv("MEETING_TOKEN_TTL_SECONDS") or DEFAULT_MEETING_TOKEN_TTL_SECONDS),
+            session_uid=session_uid),
+        redis_url=redis_url,
+        meeting_api_callback_url=f"{_meeting_api(ask)}/bots/internal/callback/lifecycle",
+        bot_name=ask.bot_name or os.getenv("DEFAULT_BOT_NAME") or f"VexaBot-{uuid.uuid4().hex[:6]}",
+        task=ask.task,
+        voice_agent_enabled=True if ask.voice_agent_enabled else None,
+        chat_notice=None if ask.no_browser else ask.chat_notice,
+        chat_stop_words=None if ask.no_browser else ask.chat_stop_words,
+        meeting_host_allow=None if ask.no_page else (allowance_entries() or None),
+        # no everyoneLeftTimeout unless the caller set one: the bot has its own default for silence
+        automatic_leave=None if ask.no_page else (
+            ask.automatic_leave or {"waitingRoomTimeout": lobby_budget_ms()}),
+        transcribe_enabled=ask.transcribe_enabled,
+        transcription_tier=ask.transcription_tier,
+        language=language["language"],
+        allowed_languages=language["allowed_languages"],
+        transcription_service_url=backend.url,
+        transcription_service_token=backend.token,
+        transcription_model=backend.model,
+        transcription_service_owner=backend.owner,
+        **_recording(ask, bot_context),
+        **_sign_in(ask, signed_in, session_uid),
+        voice_note=_voice_note(ask, meeting_id) if ask.is_voice_note else None,
+        call=ask.call_invocation if ask.is_call else None,
+    )
+
+
+def bot_workload(ask: SpawnRequest, row: dict, *, session_uid: str, invocation: dict, hot: HotChoice) -> dict:
+    """The workload ``mtg-<meeting>-<session>``. It names the person's account, unless a room asked for the
+    bot: that one runs under its payer's account, which must not make it the payer's own."""
+    room_bot = ask.room_principal is not None or bool((row.get("data") or {}).get("room_principal"))
+    return build_workload_spec(
+        workload_id=f"mtg-{row['id']}-{session_uid[:8]}",
+        invocation=invocation,
+        callback_url=f"{_meeting_api(ask)}/runtime/callback",
+        # beside the invocation, never inside it: an older bot ignores a variable it does not know
+        extra_env={**hot.env, **({} if ask.no_page else max_active_env(ask.automatic_leave))},
+        avoid_nodes=ask.avoid_nodes,
+        user_id=None if room_bot else ask.user_id,
+    )
+
+
+def _meeting_api(ask: SpawnRequest) -> str:
+    return ask.meeting_api_url or os.getenv("MEETING_API_URL", "http://meeting-api:8080")
+
+
+def _recording(ask: SpawnRequest, bot_context: dict) -> dict:
+    """The recording, and the tape of the captured signal, which does not depend on it: a meeting nobody
+    asked to record may still be taped. Both go to one upload route."""
+    return {
+        "recording_enabled": ask.recording_enabled,
+        "capture_modes": ["audio", "video"] if ask.recording_enabled else None,
+        "capture_signal_enabled": capture_signal_from_context(bot_context),
+        "recording_upload_url": f"{_meeting_api(ask)}/internal/recordings/upload",
+    }
+
+
+def _sign_in(ask: SpawnRequest, signed_in: SignIn, session_uid: str) -> dict:
+    """A bot account's profile is read from this service and written back to it (session-profile.v1), so no
+    address or key of the profile store is sent. The deployment's session is read from that store."""
+    if not signed_in.authenticated:
+        return {}
+    profile_url = f"{_meeting_api(ask)}/internal/browser-session/{session_uid}"
+    own = signed_in.bot_account_id is not None
+    return {
+        "authenticated": True,
+        "userdata_s3_path": None if own else signed_in.userdata_path,
+        **signed_in.s3,
+        "session_restore_url": profile_url if own else None,
+        "session_writeback_url": profile_url,
+    }
+
+
+def _voice_note(ask: SpawnRequest, meeting_id: int) -> dict:
+    return {
+        "audioStream": voice_note_stream(meeting_id),
+        "maxDurationSec": ask.voice_note_max_sec,
+        "idleTimeoutSec": ask.voice_note_idle_sec,
+        **({"speakerName": ask.speaker_name} if ask.speaker_name else {}),
+    }

@@ -26,9 +26,9 @@ import pytest
 
 from vexa_meeting_api.bots.spawn.auto_join.sweep import auto_join_tick
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
-from vexa_meeting_api.bots.spawn.router import (
-    _resolve_recording_enabled,
-    _resolve_transcribe_enabled,
+from vexa_meeting_api.bots.spawn.request_options import (
+    resolve_recording_enabled,
+    resolve_transcribe_enabled,
 )
 
 USER = 7
@@ -110,7 +110,7 @@ async def test_sweep_and_route_resolve_recording_identically(monkeypatch, raw):
     """Parity, pinned across the whole env vocabulary — including the unrecognized value, which
     must keep the default on BOTH paths rather than opting either one out."""
     config, _ = await _sweep_bot_config(monkeypatch, RECORDING_ENABLED=raw)
-    route = _resolve_recording_enabled(None)  # what POST /bots would send with no body value
+    route = resolve_recording_enabled(None)  # what POST /bots would send with no body value
     assert config["recordingEnabled"] is route, (
         f"RECORDING_ENABLED={raw!r}: the sweep spawned recordingEnabled="
         f"{config['recordingEnabled']} while POST /bots would spawn {route}"
@@ -120,7 +120,7 @@ async def test_sweep_and_route_resolve_recording_identically(monkeypatch, raw):
 @pytest.mark.parametrize("raw", [None, "", "true", "false", "0", "maybe"])
 async def test_sweep_and_route_resolve_transcription_identically(monkeypatch, raw):
     config, _ = await _sweep_bot_config(monkeypatch, TRANSCRIBE_ENABLED=raw)
-    assert config["transcribeEnabled"] is _resolve_transcribe_enabled(None)
+    assert config["transcribeEnabled"] is resolve_transcribe_enabled(None)
 
 
 def test_both_route_resolvers_are_the_shared_resolver():
@@ -130,7 +130,7 @@ def test_both_route_resolvers_are_the_shared_resolver():
 
     from vexa_meeting_api.bots.spawn import env_flags
 
-    for fn in (_resolve_recording_enabled, _resolve_transcribe_enabled):
+    for fn in (resolve_recording_enabled, resolve_transcribe_enabled):
         assert "resolve_spawn_flag" in inspect.getsource(fn), (
             f"{fn.__name__} must delegate to env_flags.resolve_spawn_flag, never re-implement it"
         )

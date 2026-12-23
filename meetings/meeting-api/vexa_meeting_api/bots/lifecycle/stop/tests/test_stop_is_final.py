@@ -34,7 +34,7 @@ from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn.auto_join.sweep import auto_join_tick, due_rows
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 from vexa_meeting_api.bots.spawn.ports import MeetingStopped
-from vexa_meeting_api.bots.spawn.service import request_bot
+from vexa_meeting_api.bots.spawn.request_bot import request_bot
 from vexa_meeting_api.bots.lifecycle.status import dominant_completion_reason
 from vexa_meeting_api.bots.lifecycle.occurrence import Disposition, disposition, may_dispatch_again
 from vexa_meeting_api.bots.lifecycle.stop.router import InMemoryCommandPublisher

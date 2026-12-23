@@ -13,10 +13,13 @@ Every scoped row is ["bot","tx"] (#1922: one key does everything its owner may d
 this gate refuses only a browser-only key; ownership and workspace checks in the routes are the
 boundary between users.
 
-WHAT IS CHECKED, AND WHAT IS NOT. Only a request carrying the gateway's signed identity
-(`x-vexa-identity`, verified by `identity_token.IdentityGuard` before any route runs). The internal
-tier (`X-Internal-Secret`) is a service, not a key, and names no scopes; bot and runtime callbacks
-carry no identity and authenticate themselves.
+WHOSE SCOPES. A request carrying the gateway's signed identity (`x-vexa-identity`, verified by
+`identity_token.IdentityGuard` before any route runs). The internal tier (`X-Internal-Secret`) is a
+service, not a key: it names a person and no scopes.
+
+NOBODY. A request that names no person is refused with 401, except on `OPEN_ROUTES`. That list is
+short and written out, so a new route is closed until someone opens it, and
+`require_every_route_listed` stops the start on a route that is in no list.
 
 DENY BY DEFAULT. A signed identity on a route that no row reaches is refused, apart from the edge's
 own hops (`EDGE_HOPS`), which carry the identity without being a row and are held to the row whose
@@ -29,9 +32,9 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Dict, FrozenSet, Optional, Tuple
+from typing import Dict, FrozenSet, Iterable, Iterator, Optional, Tuple
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from starlette.requests import HTTPConnection
 
 from vexa_meeting_api.doors.inbound import identity_token
@@ -55,6 +58,44 @@ EDGE_HOPS: Dict[RouteKey, RouteKey] = {
     ("POST", "/ws/authorize-subscribe"): ("GET", "/transcripts/{platform}/{native_meeting_id}"),
     ("GET", "/bot-accounts/sessions/{session_id}/vnc"): ("GET", "/bot-accounts/sessions/{session_id}"),
 }
+
+#: Routes the internal tier calls for the person it names; no row reaches them.
+INTERNAL_ROUTES: FrozenSet[RouteKey] = frozenset({
+    ("POST", "/meetings/calendar-sync"),
+    ("POST", "/meetings/{platform}/{native_meeting_id}/docs"),
+    ("DELETE", "/meetings/{platform}/{native_meeting_id}/docs"),
+})
+
+#: The only routes that answer a request naming nobody.
+OPEN_ROUTES: FrozenSet[RouteKey] = frozenset({
+    # no meeting data in the answer
+    ("GET", "/health"),
+    ("GET", "/metrics"),
+    ("GET", "/.well-known/mcp-tools.json"),
+    ("GET", "/openapi.json"),
+    ("GET", "/docs"),
+    ("GET", "/docs/oauth2-redirect"),
+    ("GET", "/redoc"),
+    # the caller is a bot, a browser workload or the runtime, and proves it with a credential of its own
+    ("POST", "/bots/internal/callback/lifecycle"),
+    ("POST", "/bots/internal/hot/launch"),
+    ("POST", "/runtime/callback"),
+    ("POST", "/internal/recordings/upload"),
+    ("POST", "/internal/recordings/hls"),
+    ("POST", "/internal/join-evidence/screenshot"),
+    ("GET", "/internal/browser-session/{session_uid}"),
+    ("PUT", "/internal/browser-session/{session_uid}"),
+    ("PUT", "/internal/bot-accounts/sessions/{session_id}/profile"),
+    ("POST", "/internal/bot-accounts/checks/{check_id}"),
+    ("GET", "/internal/browser-session-check/{check_id}"),
+    # identity, erasing the account its path names; the route asks for the internal secret
+    ("POST", "/internal/users/{user_id}/erase"),
+    # sockets: the route itself refuses, with the close code its client knows
+    ("GET", "/bot-accounts/sessions/{session_id}/vnc"),
+    ("GET", "/voice-notes/{native_meeting_id}/stream"),
+})
+
+NO_IDENTITY = "This endpoint needs a signed identity"
 
 #: The answer the edge gives a key without the route's scope (`gateway/app.py`), so a client reads
 #: one refusal whichever side refused it.
@@ -121,11 +162,16 @@ def _refuse() -> HTTPException:
 
 
 def scope_gate(request: HTTPConnection) -> None:
-    """Refuse a gateway-signed request whose key holds none of the matched route's scopes, and one
-    on a route no meetings row reaches. A request without the signed identity is not checked here."""
-    if identity_token.HEADER not in request.headers:
-        return
+    """Whether the request may reach the route it matched.
+
+    Signed by the gateway: 403 when its key holds none of the route's scopes, or no row reaches the
+    route. Not signed: it passes on `OPEN_ROUTES`, or when it names a person, which `IdentityGuard`
+    has by then allowed only to the internal tier. Any other is 401."""
     key = _matched(request)
+    if identity_token.HEADER not in request.headers:
+        if key not in OPEN_ROUTES and not (request.headers.get("x-user-id") or "").strip():
+            raise HTTPException(status_code=401, detail=NO_IDENTITY)
+        return
     if key is None:
         raise _refuse()  # a matched route that cannot be read is treated as undeclared
     required = ROUTE_SCOPES.get(EDGE_HOPS.get(key, key))
@@ -134,6 +180,27 @@ def scope_gate(request: HTTPConnection) -> None:
     held = {s.strip() for s in (request.headers.get("x-user-scopes") or "").split(",") if s.strip()}
     if not held & required:
         raise _refuse()
+
+
+def served_routes(routes: Iterable) -> Iterator[RouteKey]:
+    """`(method, route template)` of every route in `routes` and in the routers they include."""
+    for route in routes:
+        if hasattr(route, "original_router"):
+            yield from served_routes(route.original_router.routes)
+        elif getattr(route, "path", None):
+            for method in getattr(route, "methods", None) or {"GET"}:
+                if method != "HEAD":
+                    yield method, route.path
+
+
+def require_every_route_listed(app: FastAPI) -> None:
+    """ScopeTableError naming each route of `app` that is in no list: no row of the manifest reaches
+    it, and it is neither an edge hop, an internal route nor an open one."""
+    listed = {*ROUTE_SCOPES, *EDGE_HOPS, *INTERNAL_ROUTES, *OPEN_ROUTES}
+    unlisted = sorted(set(served_routes(app.routes)) - listed)
+    if unlisted:
+        raise ScopeTableError("say who may call each of these routes (route_scopes.py): "
+                              + ", ".join(" ".join(key) for key in unlisted))
 
 
 #: The dependency `create_app` installs on the whole app.

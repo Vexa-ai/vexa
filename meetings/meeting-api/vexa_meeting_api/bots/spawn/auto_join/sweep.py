@@ -42,7 +42,6 @@ entrypoint (``__main__``) wraps it in the standard poll loop; tests drive single
 """
 from __future__ import annotations
 
-import os
 from datetime import datetime, timedelta, timezone
 from typing import Any, Awaitable, Callable, Optional
 
@@ -59,13 +58,14 @@ from vexa_meeting_api.bots.spawn.ports import (
     MaxBotsExceeded, MeetingStopped, QuotaExceeded, SpawnFailed, StartsBusy, TranscriptionNotConfigured,
 )
 from vexa_meeting_api.bots.spawn.meeting_host import MeetingHostRefused
+from vexa_meeting_api.bots.spawn.errors import DuplicateMeeting
+from vexa_meeting_api.bots.spawn.request_bot import request_bot
 from vexa_meeting_api.bots.spawn.shared_login import SharedLoginRefused
-from vexa_meeting_api.bots.spawn.service import DuplicateMeeting, request_bot
 
 # Sweep cadence/window env vocabulary (config.v1: all optional, sane defaults).
 # 120s (#1208): the bot must be STANDING IN THE LOBBY when the meeting starts, not setting out then
 # — spawn, browser boot and the join flow all happen inside the lead. Two minutes early plus the
-# 15-minute lobby budget (``bot_spawn.service.lobby_budget_ms``) is the pair that makes "the bot is
+# 15-minute lobby budget (``request_options.lobby_budget_ms``) is the pair that makes "the bot is
 # already there" true for a host who joins late.
 DEFAULT_LEAD_S = 120         # AUTO_JOIN_LEAD_S — join this many seconds BEFORE scheduled_at
 DEFAULT_GRACE_S = 600        # AUTO_JOIN_GRACE_S — never join more than this AFTER scheduled_at
@@ -215,7 +215,7 @@ async def auto_join_tick(
     now = now or datetime.now(timezone.utc)
 
     rows = await repo.list_scheduled_meetings()
-    # Bookings (bot_spawn/booking.py): mark each start time the first time it is seen, for the
+    # Bookings (`booking.py`): mark each start time the first time it is seen, for the
     # warm-up count and the no-show count. A no-op while bookings are off.
     await booking.mark_rows(repo, rows, now)
     due = due_rows(rows, now=now, lead_s=lead_s, grace_s=grace_s,

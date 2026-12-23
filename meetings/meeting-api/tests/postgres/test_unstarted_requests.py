@@ -5,6 +5,7 @@ Opt-in like test_seat_count_postgres.py, whose app and helpers it uses."""
 from __future__ import annotations
 
 import asyncio
+import importlib
 import logging
 
 import pytest
@@ -79,7 +80,7 @@ class _Crash(BaseException):
 
 @pytest.mark.parametrize("how", ["new", "a plan", "continued"])
 def test_a_start_that_ends_early_is_ended_by_the_sweep(monkeypatch, how):
-    from vexa_meeting_api.bots.spawn import service
+    service = importlib.import_module("vexa_meeting_api.bots.spawn.request_bot")   # the package exports the function
 
     async def dies(*a, **k):
         raise _Crash()
@@ -91,7 +92,7 @@ def test_a_start_that_ends_early_is_ended_by_the_sweep(monkeypatch, how):
             mid = await c.row(A, status="completed", data={"completion_reason": "left_alone"})
             await c.repo.create_session(meeting_id=mid, session_uid="s-first")
         with monkeypatch.context() as m:
-            m.setattr(service, "_stop_requested_on", dies)
+            m.setattr(service, "refuse_if_stopped", dies)
             with pytest.raises(BaseException):  # the middleware wraps it in a group
                 await c.post(A, continue_meeting=how == "continued")
         row = await c.repo.find_active(USER, "google_meet", A)

@@ -20,8 +20,9 @@ PAIRS = {
 }
 
 #: Where the library is ahead of the contract's file on purpose: no error text of a live check is shown, a redirect
-#: keeps no earlier host's TLS name, and the check of the settings names every mistake at once.
-AHEAD = {"http_probe", "build_pinned_transport", "build_pinned_sync_transport", "is_set"}
+#: keeps no earlier host's TLS name, a redirect of a live check is a fault of the configuration, and the check of
+#: the settings names every mistake at once.
+AHEAD = {"CONFIG_FAULT_KINDS", "http_probe", "build_pinned_transport", "build_pinned_sync_transport", "is_set"}
 
 
 class _Plain(ast.NodeTransformer):

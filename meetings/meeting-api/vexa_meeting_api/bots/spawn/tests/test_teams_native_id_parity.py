@@ -10,7 +10,6 @@ pins the server's column and checks that the two columns agree on every row that
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import pytest
 
