@@ -11,12 +11,14 @@ from mcp.client.streamable_http import streamable_http_client
 
 from vexa_mcp import create_app
 
-from conftest import API_KEY, GATEWAY_URL
+from conftest import API_KEY, GATEWAY_URL, MEETINGS_TOOLS, meetings_assembly
+from test_mcp_surface import EXPECTED_TOOLS
 
 
 @pytest.mark.asyncio
 async def test_real_mcp_client_session_exercises_tools_and_prompts(gateway):
-    app = create_app(GATEWAY_URL, transport=httpx.MockTransport(gateway.handler))
+    app = create_app(GATEWAY_URL, transport=httpx.MockTransport(gateway.handler),
+                     **meetings_assembly())
 
     async with app.router.lifespan_context(app):
         async with httpx.AsyncClient(
@@ -34,17 +36,7 @@ async def test_real_mcp_client_session_exercises_tools_and_prompts(gateway):
 
                     listed = await session.list_tools()
                     tools = {tool.name: tool for tool in listed.tools}
-                    assert set(tools) == {
-                        "parse_meeting_link",
-                        "request_meeting_bot",
-                        "get_bot_status",
-                        "update_bot_config",
-                        "stop_bot",
-                        "list_meetings",
-                        "get_meeting_transcript",
-                        "list_recordings",
-                        "get_recording",
-                    }
+                    assert set(tools) == EXPECTED_TOOLS | MEETINGS_TOOLS
                     assert tools["parse_meeting_link"].inputSchema["required"] == ["meeting_url"]
 
                     parsed = await session.call_tool(
