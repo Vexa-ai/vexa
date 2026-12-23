@@ -22,6 +22,7 @@ from fastapi.responses import JSONResponse
 from vexa_meeting_api.doors.inbound import identity_token
 from vexa_meeting_api.doors.inbound.regime import require_person_or_granted, shared_bot_workspace
 from vexa_meeting_api.machinery.infra.logs import log_event
+from vexa_meeting_api.meeting.record.meeting_link import nextcloud_talk_token
 from vexa_meeting_api.bots.authority import (
     ServiceAuthorityDenied,
     ServiceAuthorityUnavailable,
@@ -41,16 +42,18 @@ from vexa_meeting_api.bots.spawn.ports import (
     StartsBusy,
     TranscriptionNotConfigured,
 )
-from vexa_meeting_api.bots.spawn.invocation import SPAWNABLE_PLATFORMS
+from vexa_meeting_api.bots.spawn.invocation import NO_MEETING_URL_PLATFORMS, SPAWNABLE_PLATFORMS
 from vexa_meeting_api.bots.transcription_language import LanguageRefused, legacy_spawn_language
 from vexa_meeting_api.bots.spawn.request_bot import request_bot
 from vexa_meeting_api.bots.spawn.request_options import (
+    chat_consent_fields,
     read_bot_account_choice, read_bot_name, read_caller, read_webhook_events, read_workspace,
     resolve_automatic_leave, resolve_max_concurrent, resolve_recording_enabled, resolve_transcribe_enabled,
     resolve_voice_agent_enabled,
 )
 from vexa_meeting_api.bots.spawn.request_target import check_address, read_body, read_target, resolve_target
 from vexa_meeting_api.bots.spawn.requested_notice import RequestedNotice
+from vexa_meeting_api.bots.spawn.shared_login import SharedLoginRefused, platform_is_off
 from vexa_meeting_api.bots.spawn.steps import (
     CALL_PLATFORM, VOICE_NOTE_PLATFORM, construct_meeting_url, resolve_bot_account,
 )
@@ -128,8 +131,8 @@ def build_router(
         # died inside build_invocation's schema validation: a 500, plus an ORPHANED active row that
         # 409s the user's retry on the dedup guard. The refusal names the real state of the world.
         request.state.bot_platform = platform    # the launch metric's label (metrics.py bounds it)
-        if platform not in SPAWNABLE_PLATFORMS:
-            supported = ", ".join(sorted(SPAWNABLE_PLATFORMS))
+        if platform not in SPAWNABLE_PLATFORMS or platform_is_off(platform):
+            supported = ", ".join(sorted(p for p in SPAWNABLE_PLATFORMS if not platform_is_off(p)))
             raise HTTPException(
                 status_code=422,
                 detail=(
@@ -148,17 +151,30 @@ def build_router(
         # CONSTRUCTIBLE — the platform has a URL template (google_meet/teams), or the caller supplied an
         # explicit meeting_url (required for zoom AND jitsi — a jitsi room name is deployment-scoped, so
         # only the full URL says WHICH deployment to join).
-        if (platform not in (VOICE_NOTE_PLATFORM, CALL_PLATFORM) and not meeting_url
+        if (platform not in (VOICE_NOTE_PLATFORM, CALL_PLATFORM) and platform not in NO_MEETING_URL_PLATFORMS
+                and not meeting_url
                 and construct_meeting_url(platform, native_meeting_id) is None):
             raise HTTPException(
                 status_code=422,
                 detail=(
                     f"unsupported platform '{platform}' without a meeting_url — "
-                    "use google_meet/teams, or provide meeting_url (required for zoom/jitsi)"
+                    "use google_meet/teams/telemost, or provide meeting_url "
+                    "(required for zoom/jitsi/nextcloud_talk)"
+                ),
+            )
+        # The Talk bot signs in with a deployment account: only a declared host may receive it.
+        if platform == "nextcloud_talk" and nextcloud_talk_token(meeting_url or "") != native_meeting_id:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "nextcloud_talk needs meeting_url https://<host>/call/<native_meeting_id> on a host "
+                    "declared in VEXA_NEXTCLOUD_HOSTS"
                 ),
             )
 
         transcribe_enabled = resolve_transcribe_enabled(body.get("transcribe_enabled"))
+        chat_notice, chat_stop_words = chat_consent_fields(
+            body.get("chat_notice"), body.get("chat_stop_words"), platform)
         voice_agent_enabled = resolve_voice_agent_enabled(body.get("voice_agent_enabled"))
         if prepared_call is not None:
             # A call's transcription is the room's notice: one source, set when the room was made.
@@ -229,6 +245,8 @@ def build_router(
                     # key id, is answered 429 as without the queue.
                     queue_when_full=not identity_token.is_delegated(request.headers),
                     key_id=identity_token.key_id_of(request.headers),
+                    chat_notice=chat_notice,
+                    chat_stop_words=chat_stop_words,
                 )
             except Exception:
                 # The room exists before the meeting does; a spawn refused or failed takes it away.
@@ -246,6 +264,8 @@ def build_router(
                     room_principal["principal_workspace"])
         except (LanguageRefused, MeetingHostRefused) as e:
             raise HTTPException(status_code=422, detail=str(e))
+        except SharedLoginRefused as e:
+            raise HTTPException(status_code=403, detail=str(e))
         except TranscriptionNotConfigured as e:
             raise HTTPException(status_code=503, detail=str(e))
         except AuthSessionNotConfigured as e:

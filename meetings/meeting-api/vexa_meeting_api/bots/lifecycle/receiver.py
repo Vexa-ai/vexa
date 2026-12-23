@@ -25,6 +25,7 @@ from vexa_meeting_api.bots.lifecycle.machine import IllegalTransition, Lifecycle
 from vexa_meeting_api.bots.lifecycle.status_webhook import build_status_change_envelope, build_typed_envelope
 from vexa_meeting_api.machinery.infra.logs import TraceMiddleware, log_event
 from vexa_meeting_api.release_version import VERSION
+from vexa_meeting_api.meeting.record.retained_context import with_sanitized_context
 
 #: See ``lifecycle.mount._ENVELOPE_LOG_CAP`` — the same bounded eval/introspection seam applies to
 #: the standalone lifecycle receiver: an append-only list grew RSS under production callback traffic
@@ -88,7 +89,7 @@ def create_app(
 
     @app.post("/bots/internal/callback/lifecycle")
     async def lifecycle_callback(request: Request) -> JSONResponse:
-        body = await request.json()
+        body = with_sanitized_context(await request.json())
 
         # 1. Validate at the seam — jsonschema by path against the sealed contract.
         try:

@@ -727,7 +727,8 @@ NO_CREDENTIAL = {
     "Invocation.nativeMeetingId", "Invocation.connectionId", "Invocation.container_name", "Invocation.meetingApiCallbackUrl",
     "Invocation.language", "Invocation.task", "Invocation.transcriptionServiceUrl", "Invocation.transcriptionModel",
     "Invocation.recordingUploadUrl", "Invocation.defaultAvatarUrl", "Invocation.userdataS3Path", "Invocation.sessionWritebackUrl",
-    "Invocation.sessionRestoreUrl", "Invocation.s3Endpoint", "Invocation.s3Bucket"}
+    "Invocation.sessionRestoreUrl", "Invocation.s3Endpoint", "Invocation.s3Bucket",
+    "Invocation.chatNotice"}
 
 
 def _invocation_texts():

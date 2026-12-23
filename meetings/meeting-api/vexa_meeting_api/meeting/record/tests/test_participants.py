@@ -1,19 +1,17 @@
 """#451 — GET /meetings/{platform}/{native}/participants: who was in the meeting, honestly.
 
 The demand (Vexa-ai/vexa#451, two independent external reporters) is a post-meeting attendance
-list "including participants who did not speak". The 0.12 core cannot serve that, and these tests
-pin BOTH halves of that sentence: what the route does answer, and the fact that it refuses to
-pretend about the rest.
+list "including participants who did not speak". These tests pin what the route answers from each source,
+and that it says so when nobody recorded who was present.
 
 What is persisted, and therefore what this route may return:
   * `meeting.data['attendees']` — the calendar invitation's ATTENDEE lines (calendar_sync). Real
     people, silent ones included, for calendar-imported meetings only.
   * DISTINCT `transcriptions.speaker` — people HEARD and named.
+  * `meeting.data['retained_context']` — the roster the bot SAW (Vexa-ai/vexa#861), when it reported one.
 
-What is not persisted, and therefore what this route must never invent: an observed roster. The
-platform modules observe only tiles that emit a speaking signal, and no 0.12 producer writes a
-roster anywhere (Vexa-ai/vexa#861). `observed_roster: "not_recorded"` is the machine-readable form
-of that, and `test_absence_is_not_an_empty_room` is the negative control that keeps it honest —
+What this route must never do is invent that roster from the other two. `observed_roster:
+"not_recorded"` is the machine-readable form of its absence, and `test_absence_is_not_an_empty_room` is the negative control that keeps it honest —
 without it, an empty `participants` would read as "nobody attended", which this data can never say.
 
 The authorization negative control (`test_another_users_meeting_is_404_not_an_empty_roster`) is the
@@ -213,7 +211,7 @@ def test_absence_is_not_an_empty_room():
 
 def test_observed_roster_is_not_recorded_even_when_people_were_heard():
     """Hearing four people does not mean four people attended, and the field says so regardless of
-    how full the list looks. It flips only when a producer actually records presence (#861)."""
+    how full the list looks. It flips only when the bot recorded presence (#861)."""
     client, store = _client()
     store.seed_meeting(user_id=USER, platform=PLAT, native_meeting_id=NATIVE,
                        data={"attendees": INVITE},
@@ -223,6 +221,21 @@ def test_observed_roster_is_not_recorded_even_when_people_were_heard():
 
     assert len(body["participants"]) == 6
     assert body["observed_roster"] == "not_recorded"
+
+
+def test_the_observed_roster_is_its_own_source_and_includes_the_silent():
+    client, store = _client()
+    store.seed_meeting(user_id=USER, platform=PLAT, native_meeting_id=NATIVE,
+                       data={"retained_context": {"participants": [
+                           {"display_name": "Speaker 0"}, {"display_name": "Silent Sam"}]}},
+                       segments=[_seg("s0", "Speaker 0", 0.0)])
+
+    body = client.get(PATH, headers=H).json()
+
+    assert [(p["name"], p["source"]) for p in body["participants"]] == [
+        ("Speaker 0", "speaker"), ("Speaker 0", "observed"), ("Silent Sam", "observed")]
+    assert body["sources"] == ["observed", "speaker"]
+    assert body["observed_roster"] == "recorded"
 
 
 def test_response_identifies_the_meeting_it_answered_for():

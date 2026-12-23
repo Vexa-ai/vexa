@@ -1,0 +1,45 @@
+{
+  "connection_id": "sess-uid",
+  "status": "completed",
+  "timestamp": "2026-07-28T10:30:00.000Z",
+  "exit_code": 0,
+  "completion_reason": "stopped",
+  "retained_context": {
+    "schema_version": 1,
+    "participants": [
+      {
+        "participant_key": "p_0123456789abcdef01234567",
+        "display_name": "Alice Example",
+        "identity_quality": "ephemeral",
+        "first_seen_at": "2026-07-28T10:00:02.000Z",
+        "last_seen_at": "2026-07-28T10:29:40.000Z"
+      },
+      {
+        "participant_key": "p_89abcdef0123456789abcdef",
+        "display_name": "Room Hamburg",
+        "identity_quality": "ephemeral",
+        "first_seen_at": "2026-07-28T10:00:02.000Z",
+        "last_seen_at": "2026-07-28T10:29:50.000Z"
+      }
+    ],
+    "speaker_events": [
+      {
+        "seq": 1,
+        "participant_key": "p_0123456789abcdef01234567",
+        "kind": "started_speaking",
+        "at": "2026-07-28T10:03:00.000Z",
+        "source": "dom-outline"
+      },
+      {
+        "seq": 2,
+        "participant_key": "p_0123456789abcdef01234567",
+        "kind": "stopped_speaking",
+        "at": "2026-07-28T10:03:12.500Z",
+        "source": "dom-outline"
+      }
+    ],
+    "truncated": false,
+    "participants_dropped": 0,
+    "speaker_events_dropped": 0
+  }
+}

@@ -17,6 +17,9 @@ from vexa_meeting_api.doors.inbound import identity_token
 from vexa_meeting_api.doors.inbound.workspace_write import require_writable, writable_workspaces
 
 BOT_NAME_MAX_LEN = 100
+CHAT_NOTICE_MAX_CHARS = 2000            # the longest message the chat route sends
+CHAT_STOP_WORDS_MAX = 20
+CHAT_STOP_WORD_MAX_CHARS = 64
 
 # The words that keep a bot's meeting private to the caller, whatever workspace their chat works in.
 PRIVATE_WORKSPACE_WORDS = frozenset({"personal", "desk"})
@@ -161,6 +164,45 @@ def resolve_automatic_leave(value: Optional[object]) -> dict:
     if max_bot_time is not None:
         resolved[MAX_BOT_TIME] = max_bot_time      # not in invocation.v1: the bot reads it as BOT_MAX_ACTIVE_MS
     return resolved
+
+
+def chat_consent_fields(
+    notice: Optional[object], stop_words: Optional[object], platform: str,
+) -> tuple[Optional[str], Optional[list[str]]]:
+    """``chat_notice``: the line the bot posts into the meeting chat when it is let in. ``chat_stop_words``:
+    the whole chat lines from another participant that make it leave. Either on a platform whose bot cannot
+    use the chat is a 422 too, as a caller must not believe the room was told."""
+    if notice is None and stop_words is None:
+        return None, None
+    from vexa_meeting_api.outputs.chat.send import CHAT_PLATFORMS  # chat imports this package
+
+    if platform not in CHAT_PLATFORMS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"chat_notice and chat_stop_words are not available on {platform}; "
+                   f"supported: {', '.join(sorted(CHAT_PLATFORMS))}")
+    if notice is not None:
+        if not isinstance(notice, str) or not notice.strip():
+            raise HTTPException(status_code=422, detail="chat_notice must be a non-blank string")
+        if len(notice) > CHAT_NOTICE_MAX_CHARS:
+            raise HTTPException(status_code=422,
+                                detail=f"chat_notice is {len(notice)} characters; the maximum is {CHAT_NOTICE_MAX_CHARS}")
+        notice = notice.strip()
+    words: Optional[list[str]] = None
+    if stop_words is not None:
+        if not isinstance(stop_words, list) or not stop_words:
+            raise HTTPException(status_code=422, detail="chat_stop_words must be a non-empty list of strings")
+        if len(stop_words) > CHAT_STOP_WORDS_MAX:
+            raise HTTPException(status_code=422,
+                                detail=f"chat_stop_words has {len(stop_words)} entries; the maximum is {CHAT_STOP_WORDS_MAX}")
+        words = []
+        for w in stop_words:
+            if not isinstance(w, str) or not any(c.isalnum() for c in w) or len(w) > CHAT_STOP_WORD_MAX_CHARS:
+                raise HTTPException(status_code=422,
+                                    detail="each chat_stop_words entry must be a string with a letter or a digit, of at most "
+                                           f"{CHAT_STOP_WORD_MAX_CHARS} characters")
+            words.append(w.strip())
+    return notice, words
 
 
 def lobby_budget_ms() -> int:

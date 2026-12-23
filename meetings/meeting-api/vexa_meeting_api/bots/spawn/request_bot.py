@@ -21,12 +21,13 @@ from vexa_meeting_api.bots.spawn.errors import (
     AuthSessionBusy, MaxBotsExceeded, StartsBusy,
 )
 from vexa_meeting_api.bots.spawn.invocation import (
-    build_invocation, build_workload_spec, max_active_env, mint_meeting_token,
+    NO_BROWSER_PLATFORMS, PLATFORM_PROFILES, build_invocation, build_workload_spec, max_active_env, mint_meeting_token,
 )
 from vexa_meeting_api.bots.spawn.meeting_host import allowance_entries, check_meeting_url_async
 from vexa_meeting_api.bots.spawn.planned_claim import claim_window
 from vexa_meeting_api.bots.spawn.ports import MeetingRepo
 from vexa_meeting_api.bots.spawn.request_options import lobby_budget_ms
+from vexa_meeting_api.bots.spawn.shared_login import SharedLoginRefused, may_use
 from vexa_meeting_api.bots.spawn.steps import (
     CALL_PLATFORM, VOICE_NOTE_PLATFORM, HotChoice, RunFacts, SignIn, SpawnRequest, apply_join_passcode,
     ask_authority, bot_redis_url, choose_hot_launch, construct_meeting_url, continued_row,
@@ -113,6 +114,10 @@ async def request_bot(
     # vexa_call.
     call_invocation: Optional[dict] = None,
     call_data: Optional[dict] = None,
+    # Chat consent, checked by the router (``chat_consent_fields``): the notice the bot posts on
+    # admission and the chat lines that make it leave. Only for a bot with a page.
+    chat_notice: Optional[str] = None,
+    chat_stop_words: Optional[list] = None,
     # THE BOT ACCOUNT this bot joins as (bot_accounts, ADR-0049): the account the router resolved
     # for this person and platform, or None for today's bot (a guest, or the deployment-wide
     # BOT_AUTHENTICATED session). With one, the bot is authenticated, restores the account's profile
@@ -167,6 +172,14 @@ async def request_bot(
     # A call has no page either: its audio is the LiveKit room's tracks (calls).
     is_call = platform == CALL_PLATFORM
     no_page = is_voice_note or is_call
+    # A platform with a login of its own (PLATFORM_PROFILES) gets no signed-in browser profile.
+    own_login = no_page or platform in PLATFORM_PROFILES
+    # A platform with a bot service of its own (discord) joins a room, but opens no browser.
+    no_browser = no_page or platform in NO_BROWSER_PLATFORMS
+    if not may_use(platform, user_id):
+        raise SharedLoginRefused(platform)
+    if no_browser:
+        recording_enabled = False
     if is_call:
         recording_enabled = False
         if call_invocation is None or call_data is None:
@@ -192,7 +205,7 @@ async def request_bot(
     # 1a. HOT BOTS (bot_hot): the join code, page capture code and values this launch runs, from the
     #     signed rollout — on every spawn path (POST /bots, calendar auto-join, a Meet respawn). None: hot
     #     bots are off, there is no rollout, or it says off; the bot runs its image and nothing is sent.
-    hot = HotChoice() if no_page else await choose_hot_launch(
+    hot = HotChoice() if no_browser else await choose_hot_launch(
         repo, user_id=user_id, platform=platform, native_meeting_id=native_meeting_id, workspace_id=workspace_id)
 
     # 1b. What identity says about this account, and what the bot transcribes with. Refused here, before
@@ -225,7 +238,7 @@ async def request_bot(
     spoken = await transcription_language(repo, bot_context, meeting_language, user_id=user_id)
 
     # 1c. Who the bot joins as.
-    signed_in = SignIn() if no_page else sign_in(bot_account, respawn=respawn_of is not None)
+    signed_in = SignIn() if own_login else sign_in(bot_account, respawn=respawn_of is not None)
 
     ask = SpawnRequest(
         user_id=user_id, platform=platform, native_meeting_id=native_meeting_id,
@@ -250,6 +263,7 @@ async def request_bot(
         meet_respawn.initial_block({
             "bot_name": bot_name, "language": language, "allowed_languages": allowed_languages,
             "task": task, "transcription_tier": transcription_tier, "automatic_leave": automatic_leave,
+            "chat_notice": chat_notice, "chat_stop_words": chat_stop_words,
         }, rule=(bot_context or {}).get(meet_respawn.POLICY_KEY), account_choice=bot_account_choice)
         if respawn_of is None and not no_page and meet_respawn.qualifies(
             platform, signed_in.authenticated, hot.record)
@@ -292,7 +306,9 @@ async def request_bot(
                         "recording_enabled": recording_enabled,
                         "transcribe_enabled": transcribe_enabled,
                         "automatic_leave": automatic_leave,
+                        "voice_agent_enabled": voice_agent_enabled or None,
                         "bot_account_choice": bot_account_choice, "key_id": key_id,
+                        "chat_notice": chat_notice, "chat_stop_words": chat_stop_words,
                     }),
                 )
             _log_over_the_ceiling(user_id, max_concurrent)
@@ -367,6 +383,8 @@ async def request_bot(
         # navigation guard may also reach. Sent only when the operator listed some (an older bot
         # refuses the field), and never for a bot with no page.
         meeting_host_allow=(allowance_entries() or None) if not no_page else None,
+        chat_notice=None if no_browser else chat_notice,
+        chat_stop_words=None if no_browser else chat_stop_words,
         # Explicit caller windows win; otherwise omit everyoneLeftTimeout so the bot's
         # silence-window module default applies (the lobby window stays forgiving for
         # human-in-the-loop dashboard joins).
@@ -474,6 +492,9 @@ async def admit_queued_request(repo: MeetingRepo, runtime: RuntimeClient, row: d
             recording_enabled=bool(replay.get("recording_enabled", False)),
             transcribe_enabled=bool(replay.get("transcribe_enabled", True)),
             automatic_leave=replay.get("automatic_leave"),
+            voice_agent_enabled=replay.get("voice_agent_enabled") is True,
+            chat_notice=replay.get("chat_notice"),
+            chat_stop_words=replay.get("chat_stop_words"),
             workspace_id=data.get("workspace_id"),
             room_principal=data.get("room_principal"),
             webhook_url=data.get("webhook_url"),

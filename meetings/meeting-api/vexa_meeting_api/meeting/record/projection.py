@@ -133,7 +133,7 @@ OWNER_ONLY_KEYS = frozenset({
 })
 
 # ── Response-edge omissions · OPT-IN: stored, shipped only to a reader that asks ─────────────────
-# Facts the record keeps that no 0.12 response carried. Dropped from EVERY ``data`` projection for
+# Facts the record keeps outside ``data``'s own shape. Dropped from EVERY ``data`` projection for
 # every viewer, so an existing client sees byte-identical responses; a reader that wants one asks
 # for it by name on a route that serves it (``GET /transcripts/…?include_gaps=true`` → top-level
 # ``gaps``). Not a disclosure tier — a size/compatibility one.
@@ -147,6 +147,9 @@ OPT_IN_KEYS = frozenset({
     "workload_left",
     # What a start heard of its workload (``bot_spawn.ports``).
     "start_heard",
+    # The roster and speaker timeline (#861): a typed top-level field of the single-meeting response,
+    # counts only on a list row (``retained_context``).
+    "retained_context",
 })
 
 # What a NON-OWNER's response drops explicitly: both tiers. Kept as one name because that is the

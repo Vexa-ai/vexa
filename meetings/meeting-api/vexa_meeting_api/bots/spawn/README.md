@@ -31,6 +31,7 @@ Read `request_bot.py` first: its body is the flow.
 | `workload_redis.py` | the Redis user a bot connects as |
 | `auth_session.py` | the deployment's stored browser session, read the same way by a start and by its write-back |
 | `saved_stt_probe.py` | whether a person's saved speech-to-text endpoint works, asked before a start uses it |
+| `shared_login.py` | the platforms joined with one login of the deployment, and who may use it |
 | `env_flags.py` | a request's flag over the deployment's, and the capture-signal default |
 | `hot_launches.py` | the record of what each launch ran, on the meeting row |
 | `stop_timing.py` | how long a quiet row is left alone before a sweep looks at it, and how long a stopping bot is given |

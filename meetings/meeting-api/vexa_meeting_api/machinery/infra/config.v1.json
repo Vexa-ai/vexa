@@ -306,6 +306,15 @@
    ]
   },
   {
+   "key": "VEXA_NEXTCLOUD_HOSTS",
+   "class": "defaulted",
+   "default": "",
+   "description": "Comma-separated Nextcloud (with Talk) hostnames. A nextcloud_talk link (https://<host>/call/<token>) is recognized ONLY on these hosts, and POST /bots refuses a nextcloud_talk meeting_url on any other host \u2014 the bot signs in there with the deployment's Nextcloud account \u2014 unset \u21d2 nextcloud_talk is unusable",
+   "targets": [
+    "compose"
+   ]
+  },
+  {
    "key": "RECORDING_ENABLED",
    "class": "defaulted",
    "default": "true",
@@ -1082,6 +1091,20 @@
    "description": "largest calendar (ICS) feed in bytes; the body streams and is abandoned past this. A secret iCal address exports the whole calendar, past events included, so raise it when a real calendar is refused as too large. Up to four users sync at a time, each holding at most this much feed text."
   },
   {
+   "key": "VEXA_CALENDAR_LOCAL_TIME_FROM",
+   "class": "defaulted",
+   "default": "(empty — always the event's own timezone)",
+   "targets": [],
+   "description": "for a deployment that planned repeating calendar events by stepping them in UTC: an ISO-8601 time with an offset (2027-01-01T04:00:00Z). The dates of a series before it keep the time stepping in UTC gives them, the dates from it on have their time in the event's own timezone; of a date's two times the earlier one counts. The date decides, not the clock, so replicas agree as long as the setting reaches all of them before that time, with a sync interval and the auto-join lead to spare (ten minutes at the defaults). A planned meeting that ended at a date's other time counts as that date and is not planned again. Do not change a time that has passed, except to move over again once VEXA_CALENDAR_LOCAL_TIME_UNTIL is two days past. Anything but a time with an offset refuses the boot."
+  },
+  {
+   "key": "VEXA_CALENDAR_LOCAL_TIME_UNTIL",
+   "class": "defaulted",
+   "default": "(empty — for good)",
+   "targets": [],
+   "description": "the way back from VEXA_CALENDAR_LOCAL_TIME_FROM: the dates of a series from this time on are stepped in UTC again. An ISO-8601 time with an offset that every replica has the setting by, with the same ten minutes to spare. It may be earlier than VEXA_CALENDAR_LOCAL_TIME_FROM: every date is then stepped in UTC. Without VEXA_CALENDAR_LOCAL_TIME_FROM, or when it is anything else, it refuses the boot."
+  },
+  {
    "key": "VEXA_CALENDAR_FEED_ALLOW",
    "class": "defaulted",
    "default": "(empty — no internal feed is reachable)",
@@ -1209,6 +1232,8 @@
   {"key": "VEXA_BOT_RESOURCES_BY_PLATFORM", "class": "defaulted", "default": "(unset: a bot's workload spec carries no resourceClass)", "targets": [], "description": "set to true: every bot's runtime.v1 WorkloadSpec names its platform as its resourceClass (bot_spawn/invocation.py build_workload_spec), so the runtime sizes it by platform where its RUNTIME_BOT_CPU_<PLATFORM>, RUNTIME_BOT_CPU_LIMIT_<PLATFORM> or RUNTIME_BOT_MEMORY_MB_<PLATFORM> is set. Turn it on only after the runtime knows the field: an older runtime refuses a spec that carries it."},
   {"key": "VEXA_TEST_ROOM_USER_ID", "class": "defaulted", "default": "(unset: no bot is a test-room bot)", "targets": [], "description": "the id of the one user whose bots are test-room bots: their runtime.v1 WorkloadSpec names test_room_<platform> as its resourceClass (bot_spawn/invocation.py resource_class), so the runtime sizes and places them by its test_room_* settings only. Independent of VEXA_BOT_RESOURCES_BY_PLATFORM, which decides every other bot's class. Set it only once the runtime knows resourceClass: an older runtime refuses a spec that carries it."},
   {"key": "VEXA_SIGNED_IN_BOT_PROFILE", "class": "defaulted", "default": "(unset: every bot runs as meeting-bot)", "targets": [], "description": "the runtime profile a bot signed in as a bot account, and a browser session, run as (bot_spawn/invocation.py bot_profile): set to the runtime's meeting-bot-signed-in so only those bots get the signed-in image (the runtime's SIGNED_IN_BROWSER_IMAGE) and every other bot keeps BROWSER_IMAGE. Unset: every bot is meeting-bot, as before."},
+  {"key": "DISCORD_USERS", "class": "defaulted", "default": "(unset: Discord is off, POST /bots answers 422)", "targets": ["compose"], "description": "who may send a bot into a Discord voice channel (bot_spawn/shared_login.py): user ids, comma-separated, or * for everybody. The bot joins with the deployment's one Discord login (the runtime's DISCORD_TOKEN), so each of these people can bring it into any voice channel of any server that login was added to."},
+  {"key": "NEXTCLOUD_TALK_USERS", "class": "defaulted", "default": "(unset: Nextcloud Talk is off, POST /bots answers 422)", "targets": ["compose"], "description": "who may send a bot into a Nextcloud Talk call (bot_spawn/shared_login.py): user ids, comma-separated, or * for everybody. The bot signs in as the deployment's one Nextcloud user (the runtime's NEXTCLOUD_BOT_USER), so each of these people can bring it into every room that user is a member of."},
   {"key": "VEXA_BOT_ACCOUNTS_SESSION_TIMEOUT_S", "class": "defaulted", "default": "900", "description": "how long a browser session (the sign-in workload a person signs a bot account in through) stays open before the reaper closes it and stops its workload", "targets": []},
   {"key": "VEXA_BOT_SIGNIN_EXTRA_HOSTS", "class": "defaulted", "default": "", "targets": ["compose", "helm", "lite"], "description": "hosts the bot-account sign-in browser may navigate to beside the platform's own sign-in hosts: a company identity provider the platform hands the sign-in to (a bank's ADFS for its Teams account). Comma-separated exact host names, https only; empty (default) = the platform's hosts only. An entry that is a wildcard (*.example.com), an IP literal, a single label, localhost or a metadata name refuses the boot; a host that resolves to an internal address (or not at all) is left out of the session and logged browser_session_extra_host_refused"},
   {"key": "VEXA_BOT_ACCOUNTS_CHECK_TIMEOUT_S", "class": "defaulted", "default": "180", "description": "how long a bot-account verify check may run before the reaper closes it and stops its workload", "targets": []},
@@ -1224,8 +1249,14 @@
    "secret": true,
    "description": "HMAC key for the digests in join_evidence.platform_response (body_digest, page_text_digest): lets two refusals be compared as equal or different without storing what the platform returned. Unset is a documented degrade, never a failure: the digests are simply omitted."
   },
-  {"key": "VEXA_BOT_HOT_SOURCE", "class": "defaulted", "default": "(unset: hot bots off, every bot runs its image)", "targets": ["compose"], "description": "hot bots (bot_hot/, contract bot-hot.v1): the source a deployment provides, as `module:factory` (bot_hot/port.py HotSource: read(key) and link(key)). Set: each launch's join code, page capture code and joining, transcription and naming values come from the signed rollout the source holds, are sent to the bot in VEXA_BOT_HOT_CONFIG and recorded in meetings.data.bot_hot. Set but malformed, not importable, or a factory that raises: meeting-api does not start. Unset, or with no readable rollout: every bot runs its image"},
-  {"key": "VEXA_BOT_HOT_KEYS", "class": "defaulted", "default": "(empty: no rollout is accepted)", "targets": ["compose"], "description": "the PUBLIC Ed25519 keys a rollout may be signed by, a JSON list of {\"id\", \"ed25519_public_pem\"}, as in the bot image's hot/keys.json"}
+  {"key": "VEXA_BOT_HOT_SOURCE", "class": "defaulted", "default": "(unset: hot bots off, every bot runs its image)", "targets": ["compose"], "description": "hot bots (bot_hot/, contract bot-hot.v1): the source a deployment provides, as `module:factory` (bots/hot/ports.py HotSource: read(key) and link(key)). Set: each launch's join code, page capture code and joining, transcription and naming values come from the signed rollout the source holds, are sent to the bot in VEXA_BOT_HOT_CONFIG and recorded in meetings.data.bot_hot. Set but malformed, not importable, or a factory that raises: meeting-api does not start. Unset, or with no readable rollout: every bot runs its image"},
+  {"key": "VEXA_BOT_HOT_KEYS", "class": "defaulted", "default": "(empty: no rollout is accepted)", "targets": ["compose"], "description": "the PUBLIC Ed25519 keys a rollout may be signed by, a JSON list of {\"id\", \"ed25519_public_pem\"}, as in the bot image's hot/keys.json"},
+  {"key": "BOT_HOT_BUCKET", "class": "defaulted", "default": "(unset)", "targets": ["compose"], "description": "hot bots from an S3 bucket (bots/hot/s3_source.py, used only when VEXA_BOT_HOT_SOURCE names it): the bucket that holds rollout.json and bundles/. That source needs it: without it meeting-api does not start"},
+  {"key": "BOT_HOT_S3_ACCESS_KEY", "class": "defaulted", "default": "(unset)", "secret": true, "targets": ["compose"], "description": "hot bots from an S3 bucket (bots/hot/s3_source.py, used only when VEXA_BOT_HOT_SOURCE names it): the access key of a credential that may only read that bucket; the links bots get carry its id. That source needs it and uses no other credential in its place"},
+  {"key": "BOT_HOT_S3_SECRET_KEY", "class": "defaulted", "default": "(unset)", "secret": true, "targets": ["compose"], "description": "hot bots from an S3 bucket (bots/hot/s3_source.py, used only when VEXA_BOT_HOT_SOURCE names it): the secret of BOT_HOT_S3_ACCESS_KEY. That source needs it"},
+  {"key": "BOT_HOT_S3_ENDPOINT", "class": "defaulted", "default": "(unset: S3_ENDPOINT, else AWS S3)", "targets": ["compose"], "description": "hot bots from an S3 bucket (bots/hot/s3_source.py, used only when VEXA_BOT_HOT_SOURCE names it): the object store's URL as meeting-api reaches it"},
+  {"key": "BOT_HOT_S3_BOT_ENDPOINT", "class": "defaulted", "default": "(unset: the URL meeting-api uses)", "targets": ["compose"], "description": "hot bots from an S3 bucket (bots/hot/s3_source.py, used only when VEXA_BOT_HOT_SOURCE names it): the object store's URL as bots reach it, put in the bundle links"},
+  {"key": "BOT_HOT_S3_REGION", "class": "defaulted", "default": "us-east-1", "targets": ["compose"], "description": "hot bots from an S3 bucket (bots/hot/s3_source.py, used only when VEXA_BOT_HOT_SOURCE names it): the region requests and links are signed for"}
  ],
  "capabilities": {
   "calls": {

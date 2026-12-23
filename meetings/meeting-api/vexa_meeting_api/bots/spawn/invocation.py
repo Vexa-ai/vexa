@@ -10,8 +10,8 @@ ports the CORE of that:
   * ``build_invocation(...)`` — the parent's ``BOT_CONFIG`` as an ``invocation.v1`` ``Invocation``
     (camelCase fields, ``None`` stripped). Validated against the sealed schema before it ships.
   * ``build_workload_spec(...)`` — wrap the invocation as the ONE env var the bot reads
-    (``BOT_CONFIG``) inside a ``runtime.v1`` ``WorkloadSpec`` (``profile="meeting-bot"``), validated
-    against the sealed schema.
+    (``BOT_CONFIG``) inside a ``runtime.v1`` ``WorkloadSpec`` whose profile follows the platform.
+    Validated against the sealed schema.
 
 continue_meeting / max-bots / join-retry are P3 — NOT here; ``request_bot`` leaves the seam.
 """
@@ -58,6 +58,17 @@ SPAWNABLE_PLATFORMS = frozenset(_INVOCATION_SCHEMA["$defs"]["Platform"]["enum"])
 _RT_REGISTRY = Registry().with_resource(
     _RUNTIME_SCHEMA["$id"], Resource.from_contents(_RUNTIME_SCHEMA)
 )
+
+#: Platforms with no meeting URL: a Discord voice channel is joined by its id (``native_meeting_id``)
+#: over the gateway. ``https://discord.com/channels/{guild}/{channel}`` is a link for people.
+NO_MEETING_URL_PLATFORMS = frozenset({"discord"})
+
+#: Platforms whose bot is a service of its own and opens no browser: no page code, no recording, no chat.
+NO_BROWSER_PLATFORMS = frozenset({"discord"})
+
+#: Platforms joined with a login of the deployment, and the runtime profile that holds it. Every other
+#: platform runs as :func:`bot_profile` says.
+PLATFORM_PROFILES = {"discord": "discord-bot", "nextcloud_talk": "nextcloud-talk-bot"}
 
 
 def _conforms(obj: dict, schema: dict, registry: Registry, shape: str) -> None:
@@ -120,6 +131,8 @@ def build_invocation(
     call: Optional[dict] = None,
     session_restore_url: Optional[str] = None,
     meeting_host_allow: Optional[list[str]] = None,
+    chat_notice: Optional[str] = None,
+    chat_stop_words: Optional[list[str]] = None,
     voice_agent_enabled: Optional[bool] = None,
 ) -> dict:
     """Assemble the bot's ``invocation.v1`` Invocation (the parent's ``BOT_CONFIG``).
@@ -196,12 +209,18 @@ def build_invocation(
         # and networks the bot's navigation guard admits. Absent: every navigation must reach a
         # public address.
         "meetingHostAllow": list(meeting_host_allow) if meeting_host_allow else None,
+        # Chat consent (the bot's chat-consent.ts): the notice posted on admission and the whole chat
+        # lines that make the bot leave. Sent only when the caller set them (an older bot refuses the
+        # fields).
+        "chatNotice": chat_notice or None,
+        "chatStopWords": list(chat_stop_words) if chat_stop_words else None,
         # Arms the bot's SpeakController (#1866): it acts on `speak` only when spawned with
         # `voice_agent_enabled: true`. None (absent) is stripped, so an unarmed bot's invocation is
         # byte-identical to one from before the flag was wired.
         "voiceAgentEnabled": voice_agent_enabled,
     }
-    # `meetingUrl` is required and nullable: a voice note has nothing to join and says so with null.
+    # `meetingUrl` is required and nullable: a voice note has nothing to join and says so with null,
+    # and neither has a discord voice channel (NO_MEETING_URL_PLATFORMS).
     invocation = {k: v for k, v in invocation.items() if v is not None or k == "meetingUrl"}
     conforms_invocation(invocation)
     return invocation
@@ -271,8 +290,9 @@ def build_workload_spec(
     user_id: Optional[object] = None,
 ) -> dict:
     """Wrap ``invocation`` as the bot's ONE config env var (``VEXA_BOT_CONFIG``) inside a ``runtime.v1``
-    ``WorkloadSpec`` (``profile="meeting-bot"``). The bot image resolves from the kernel's profile
-    registry — NOT carried in the spec. Validated against the sealed schema.
+    ``WorkloadSpec``. The profile follows the platform (``PLATFORM_PROFILES``, else :func:`bot_profile`);
+    the image resolves from the kernel's profile registry, never from the spec. Validated against the
+    sealed schema.
 
     The sealed ``invocation.v1`` contract (ADR-0002) names this env var ``VEXA_BOT_CONFIG`` — what the
     carved v0.12 bot (``config.ts``) and the runtime profile read. We ALSO emit the legacy ``BOT_CONFIG``
@@ -284,7 +304,8 @@ def build_workload_spec(
         env.update({k: str(v) for k, v in extra_env.items()})
     spec: dict[str, Any] = {
         "workloadId": workload_id,
-        "profile": bot_profile(signed_in=bool(invocation.get("authenticated"))),
+        "profile": PLATFORM_PROFILES.get(invocation["platform"])
+        or bot_profile(signed_in=bool(invocation.get("authenticated"))),
         "env": env,
     }
     if callback_url:

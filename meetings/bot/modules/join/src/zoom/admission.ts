@@ -5,7 +5,11 @@ import { BotConfig } from "../_host";
 import { checkEscalation, triggerEscalation, getEscalationExtensionMs } from "../shared/escalation";
 import {
   zoomLeaveButtonSelector,
+  zoomInMeetingMarkers,
+  zoomLobbySentences,
   zoomMeetingAppSelector,
+  zoomPreJoinMarkers,
+  zoomPreJoinTexts,
   zoomWaitingRoomTexts,
   zoomRemovalTexts,
   zoomBotBlockTexts,
@@ -66,67 +70,49 @@ async function bodyHasWaitingRoomText(page: Page): Promise<boolean> {
 }
 
 /**
- * Check if the bot is confirmed inside the meeting.
- * Primary:   Leave button visible (footer is showing). Strong positive —
- *            this control never renders in the waiting room.
- * Fallback1: .meeting-app container present (footer may be auto-hidden).
- * Fallback2: live <audio> elements AND no pre-join-page indicators —
- *            Zoom Web preloads audio streams on the pre-join page itself
- *            (local mic preview), so audio presence alone is NOT enough.
- *            Require the pre-join name input AND join button to be absent.
- *            (Observed 2026-04-26 meeting_id=31: bot was at
- *            "Enter Meeting Info"/passcode-entry screen with 3 live audio
- *            elements; an earlier audio-only fallback falsely reported
- *            admitted, status=active appeared on the dashboard while the
- *            bot was actually still pre-join.)
+ * Check if the bot is confirmed inside the meeting. Signals, strongest first:
  *
- * IMPORTANT — waiting-room exclusion runs before BOTH fallbacks:
- * Zoom renders the waiting room INSIDE `.meeting-app` (so fallback 1
- * fires false-positive there), and the bot's mic-preview audio stays live
- * across the pre-join → waiting-room transition while pre-join DOM
- * indicators are already gone (so fallback 2 fires false-positive too).
- * Without the exclusion, the bot reports admitted and the dashboard skips
- * the `awaiting_admission` state entirely. Observed 2026-04-26
- * meeting_id=36: screenshot showed "Host has joined. We've let them know
- * you're here." while the bot reported admitted=true.
+ *   1. The Leave button is VISIBLE: the footer is showing, and it never renders in the lobby.
+ *   2. An in-meeting footer control is PRESENT (zoomInMeetingMarkers). Presence, not visibility:
+ *      Zoom hides its toolbar a few seconds after admission.
+ *   3. The meeting shell (.meeting-app) is visible. Weak: Zoom draws the waiting room inside it.
+ *
+ * What overrules them:
+ *   - The pre-join page overrules 2 and 3: any shared pre-join control (both web clients), a
+ *     passcode field, or the pre-join copy. A bot on the passcode screen is not in the meeting.
+ *   - A full waiting-room sentence (zoomLobbySentences) overrules 2 and 3.
+ *   - A generic waiting phrase ("Please wait", "waiting room") overrules 3 only. Zoom shows the same
+ *     words inside the meeting, in audio-connecting toasts and host notices.
  */
 async function isAdmitted(page: Page): Promise<boolean> {
   try {
-    // Strong positive: Leave button is footer-only, never appears in
-    // pre-join or waiting room. Trust it without further checks.
     const leaveBtn = page.locator(zoomLeaveButtonSelector).first();
     if (await leaveBtn.isVisible({ timeout: 500 })) return true;
 
-    // Before the weaker fallbacks, rule out the waiting room. The
-    // waiting-room text is the most reliable disambiguator — it appears
-    // ONLY in the waiting room.
-    if (await bodyHasWaitingRoomText(page).catch(() => false)) return false;
+    // One evaluate, so every signal reads the same DOM snapshot.
+    const state = await page.evaluate((cfg) => {
+      // plainText's steps, spelled out: a named helper does not exist in the page.
+      const text = (document.body?.innerText || '')
+        .replace(/[\u2018\u2019\u201B\u02BC]/g, "'").replace(/\s+/g, ' ').toLowerCase();
+      return {
+        inMeeting: cfg.inMeeting.some((s) => !!document.querySelector(s)),
+        preJoin: cfg.preJoin.some((s) => !!document.querySelector(s))
+          || cfg.preJoinTexts.some((t) => text.includes(t)),
+        lobbySentence: cfg.lobbySentences.some((t) => text.includes(t)),
+        waitingPhrase: cfg.waitingTexts.some((t) => text.includes(t)),
+      };
+    }, {
+      inMeeting: zoomInMeetingMarkers,
+      preJoin: zoomPreJoinMarkers,
+      preJoinTexts: zoomPreJoinTexts,
+      lobbySentences: zoomLobbySentences.map(plainText),
+      waitingTexts: zoomWaitingRoomTexts.map(plainText),
+    });
 
-    // Fallback 1: footer may be auto-hidden — check for the meeting app shell
-    const meetingApp = page.locator(zoomMeetingAppSelector).first();
-    if (await meetingApp.isVisible({ timeout: 500 })) return true;
-
-    // Fallback 2: live <audio> elements AND no pre-join indicators.
-    // Distinguishes "in meeting, audio routing" from "pre-join page with
-    // mic preview audio".
-    const state = await page.evaluate(() => {
-      const liveAudioCount = Array.from(document.querySelectorAll('audio'))
-        .filter((el: any) =>
-          !el.paused &&
-          el.srcObject instanceof MediaStream &&
-          el.srcObject.getAudioTracks().length > 0 &&
-          el.srcObject.getAudioTracks()[0].readyState === 'live')
-        .length;
-      const preJoinPresent = !!(
-        document.querySelector('#input-for-name') ||
-        document.querySelector('button.preview-join-button') ||
-        document.querySelector('input[placeholder*="passcode" i], input[placeholder*="password" i]')
-      );
-      const bodyText = (document.body?.innerText || '').toLowerCase();
-      const preJoinTextHints = ['enter meeting info', 'meeting passcode'].some(t => bodyText.includes(t));
-      return { liveAudioCount, preJoinPresent, preJoinTextHints };
-    }).catch(() => ({ liveAudioCount: 0, preJoinPresent: true, preJoinTextHints: true }));
-    return state.liveAudioCount > 0 && !state.preJoinPresent && !state.preJoinTextHints;
+    if (state.preJoin || state.lobbySentence) return false;
+    if (state.inMeeting) return true;
+    if (state.waitingPhrase) return false;
+    return await page.locator(zoomMeetingAppSelector).first().isVisible({ timeout: 500 });
   } catch {
     return false;
   }
@@ -262,13 +248,14 @@ export async function waitForZoomMeetingAdmission(
 
 export async function checkForZoomAdmissionSilent(page: Page): Promise<boolean> {
   if (!page) return false;
-  // Retry (join_policy zoom.admissionCheckTries) with 1s delay — Zoom UI may briefly hide elements
-  // during popup dismissals, tooltips, or layout transitions after admission.
+  // Retry (join_policy zoom.admissionCheckTries): the DOM is briefly in neither state while Zoom
+  // swaps the lobby for the call. The caller leaves the meeting on `false`, so a slow answer is
+  // cheaper than a wrong one.
   const tries = joinPolicy().zoom.admissionCheckTries;
   for (let attempt = 0; attempt < tries; attempt++) {
     if (await isAdmitted(page)) return true;
     if (attempt < tries - 1) {
-      await page.waitForTimeout(1000);
+      await page.waitForTimeout(1500);
     }
   }
   return false;

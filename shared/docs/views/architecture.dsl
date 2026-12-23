@@ -17,6 +17,7 @@ system meetings  # capture → transcribe → record; owns the raw transcript
   module recording
   module remote-browser
   module teams-capture
+  module telemost-capture
   module whisper
   module zoom-capture
   contract acts.v1
@@ -190,7 +191,7 @@ edges:
   gateway -read-> tc-mutable
   bot -write-> recording-blob
   bot -read-> bot-hot-blob  # downloads the bundles its launch names, at the URLs meeting-api gives it, made by the deployment's source and only under the prefixes in its image; runs one only when its sha256 and signature check out, else the image's own code
-  meeting-api -read-> bot-hot-blob  # reads rollout.json through the source the deployment provides (VEXA_BOT_HOT_SOURCE, bot_hot/port.py), and nothing in it unless its signature is by a key in VEXA_BOT_HOT_KEYS
+  meeting-api -read-> bot-hot-blob  # reads rollout.json through the source the deployment provides (VEXA_BOT_HOT_SOURCE, bots/hot/ports.py), and nothing in it unless its signature is by a key in VEXA_BOT_HOT_KEYS
   bot -read-> userdata-blob  # restore the stored session before launch, with the bots' read-only key pair (BOT_S3_*: Get + List on the userdata prefix and nothing else); the bot never writes the store — its rotated session goes back through meeting-api (bot-session-writeback)
   bot -req-> meeting-api  # an authenticated bot's rotated browser session, on clean teardown: session-profile.v1's route, PUT /internal/browser-session/{session_uid}, at the URL meeting-api names in the bot's invocation (invocation.v1 sessionWritebackUrl, sent only in authenticated mode; the bot derives none), with Authorization: Bearer <MeetingToken> (the invocation.v1 session token) admitted for exactly that session_uid, and only from the live authenticated bot — the newest session spawned on the deployment's identity, of the token's meeting, live or ended under 600 s; anything else is refused (401/403). Carrier: a session-profile.v1 WritebackBody {files: [{path, data (base64)}]} whose every path is one the contract's SessionProfile names, size-bounded per file and in total; remote-browser and meeting-api each read a verbatim copy of the contract
   meeting-api -write-> userdata-blob  # stores an admitted session write-back with meeting-api's own storage credentials (S3_*, else MINIO_*) at BOT_S3_ENDPOINT / BOT_S3_BUCKET under BOT_USERDATA_S3_PATH; the bots' key pair stays read-only
@@ -199,6 +200,10 @@ edges:
   bot -call-> transcription  # audio -> first-party STT via TRANSCRIPTION_SERVICE_URL (transcription.v1)
   meeting-api -call-> transcription  # deferred transcription of a master recording (POST /meetings/{id}/transcribe, #525) via TRANSCRIPTION_SERVICE_URL
   bot -read-> bot-commands  # SUBSCRIBE acts.v1 commands
+  discord-bot -write-> segments-stream
+  discord-bot -write-> tc-mutable
+  discord-bot -call-> transcription  # audio -> first-party STT via transcriptionServiceUrl (invocation.v1)
+  discord-bot -read-> bot-commands  # SUBSCRIBE acts.v1 commands
   meeting-api -write-> bm-status  # PUBLISH status
   meeting-api -write-> u-meetings  # PUBLISH per-user status
   meeting-api -write-> bot-commands  # PUBLISH leave/reconfigure/chat_send
@@ -315,7 +320,7 @@ edges:
   brain-api -req-> brain-broker  # brain-api asks the broker to use a held credential for a declared outside call, each call signed with a role assertion (broker.v1, credential-broker.v1)
   brain-pkg -req-> brain-api  # an install is one batch of writes through the API, as the installing identity
   dashboard -req-> admin-api  # the dashboard's server, with the admin key: finds or makes the account of a person signing in, mints their API key, and the admin pages
-  bot, agent-worker deployed-in runtime
+  bot, discord-bot, agent-worker deployed-in runtime
   gateway, meeting-api, agent-api, model-proxy, admin-api, runtime, redis, postgres, object-store, transcription deployed-in deploy
   flows-api, flows-worker deployed-in deploy
 

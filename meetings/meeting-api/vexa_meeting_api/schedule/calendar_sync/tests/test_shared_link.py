@@ -188,3 +188,35 @@ async def test_no_reader_learns_which_event_holds_the_link(private_first):
         assert "Team weekly" in body, where
         for told in ("Exit talk", "Ada", "03:17", "2026-09-25"):
             assert told not in body, where
+
+
+async def test_a_finished_occurrence_takes_no_link_from_another_event():
+    store = InMemoryTranscriptStore()
+    store.seed_meeting(user_id=USER, platform="google_meet", native_meeting_id=ROOM, status="completed",
+                       data={"calendar_uid": "daily", "title": "Daily Check",
+                             "calendar_sources": [{"id": "work", "uid": "daily"}],
+                             "scheduled_at": "2026-09-23T09:00:00+00:00", "auto_join": True})
+    await _sync(store, PRODUCT)
+    for _ in range(2):
+        await _sync(store, DAILY, PRODUCT)
+        rows = await _rows(store)
+        assert set(rows) == {"PRODUCT"}      # today's daily is over, tomorrow's comes with a later sync
+        assert rows["PRODUCT"]["native_meeting_id"] == ROOM
+        assert rows["PRODUCT"]["data"]["scheduled_at"] == "2026-09-24T14:00:00+00:00"
+
+
+async def test_the_plan_kept_for_a_later_date_gives_the_link_to_a_meeting_before_it():
+    """The weekly call of today is over and its plan is for next week. Its place in line is next week's."""
+    store = InMemoryTranscriptStore()
+    weekly = {"calendar_uid": "weekly", "title": "Weekly", "auto_join": True, "calendar_managed": True,
+              "calendar_sources": [{"id": "work", "uid": "weekly", "auto_join": True}]}
+    store.seed_meeting(user_id=USER, platform="google_meet", native_meeting_id=ROOM, status="completed",
+                       data={**weekly, "scheduled_at": "2026-09-23T09:00:00+00:00"})
+    store.seed_meeting(user_id=USER, platform="google_meet", native_meeting_id=ROOM, status="scheduled",
+                       data={**weekly, "scheduled_at": "2026-09-30T09:00:00+00:00"})
+    await _sync(store, _event("weekly", "Weekly", "20260923T090000Z", "FREQ=WEEKLY"), PRODUCT)
+    rows = await _rows(store)
+    assert rows["PRODUCT"]["native_meeting_id"] == ROOM
+    assert rows["Weekly"]["native_meeting_id"] is None
+    assert rows["Weekly"]["data"]["scheduled_at"] == "2026-09-30T09:00:00+00:00"
+    assert rows["Weekly"]["data"]["auto_join_waiting"] == LINK_IN_USE

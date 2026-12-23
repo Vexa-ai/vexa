@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 from vexa_meeting_api.bots.spawn import admission_queue
+from vexa_meeting_api.bots.spawn.invocation import NO_BROWSER_PLATFORMS, PLATFORM_PROFILES
 
 VOICE_NOTE_PLATFORM = "voice_note"
 CALL_PLATFORM = "vexa_call"
@@ -46,6 +47,16 @@ class SpawnRequest:
     def no_page(self) -> bool:
         """A voice note and a call have no meeting page: no link, no recording, no lobby, no sign-in."""
         return self.is_voice_note or self.is_call
+
+    @property
+    def no_browser(self) -> bool:
+        """Nor does a platform whose bot is a service of its own: it joins a room, but opens no page."""
+        return self.no_page or self.platform in NO_BROWSER_PLATFORMS
+
+    @property
+    def own_login(self) -> bool:
+        """A platform joined with a login of the deployment gets no signed-in browser profile."""
+        return self.no_page or self.platform in PLATFORM_PROFILES
 
     @property
     def new_meeting(self) -> bool:

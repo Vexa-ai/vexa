@@ -48,17 +48,23 @@ backoff since 22:21:01 legitimately elapsed — dispatched a fresh bot at 22:28:
 meeting, uninvited. So a finished occurrence is NOT recreated (``_finished_row``): it is already in
 the user's list as the terminal meeting that carries its transcript, which is a truer record than an
 empty planned sibling, and no row means nothing for the sweep to arm. Occurrence-scoped like the
-backoff (``OCCURRENCE_MATCH_S``), so next week's instance imports armed.
+backoff (``OCCURRENCE_MATCH_S``), so next week's instance imports armed. Nor does a finished
+occurrence take over another plan, whether of its own series or on the same link: the series' plan for
+a later date stays where it is, and one left at the finished occurrence or before it is retired like a
+cancelled event's, unless the user switched its bot off or made it for that very occurrence
+(``_follows_a_finished``).
 """
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta, timezone
-from typing import Any, Optional
+from itertools import takewhile
+from typing import Any, Iterable, Optional
 
-from vexa_meeting_api.meeting.record.meeting_link import find_meeting_link
+from vexa_meeting_api.meeting.record.meeting_link import find_meeting_link, find_meeting_links
 from vexa_meeting_api.doors.outbound.meeting_url import strip_host_tokens, strip_host_tokens_in
 from vexa_meeting_api.bots.lifecycle import may_dispatch_again
 from vexa_meeting_api.doors.outbound.stored_text import safe_text
+from vexa_meeting_api.schedule.calendar_sync.changeover import TwoReadings
 
 # How far ahead the importer looks (events beyond it import on a later sweep) and how far back a
 # started occurrence still counts as "next" (keeps a due row alive while the auto-join grace runs).
@@ -89,19 +95,22 @@ def _event_text(comp, key: str) -> str:
     return str(v) if v is not None else ""
 
 
-def _next_occurrence(comp, *, window_start: datetime, window_end: datetime,
-                     skip: Optional[set] = None) -> Optional[datetime]:
+def _next_occurrence(comp, *, window_start: datetime, window_end: datetime, skip: Optional[set] = None,
+                     changeover: Optional[tuple] = None) -> tuple[Optional[datetime], Optional[datetime]]:
     """The event's next occurrence inside the window — DTSTART for a one-off, RRULE-expanded
     (EXDATE-respecting) for a recurring event. ``None`` when nothing falls in the window.
     ``skip`` = occurrence datetimes claimed by RECURRENCE-ID override components — those
-    instances belong to the overrides, never to the master's expansion."""
+    instances belong to the overrides, never to the master's expansion.
+
+    With it the other time the occurrence may have been planned at, while a deployment changes over
+    (``TwoReadings``)."""
     raw_dtstart = comp.get("DTSTART") and comp.get("DTSTART").dt
     dtstart = _as_utc(raw_dtstart)
     if dtstart is None:
-        return None
+        return None, None
     rrule_prop = comp.get("RRULE")
     if not rrule_prop:
-        return dtstart if window_start <= dtstart <= window_end else None
+        return (dtstart if window_start <= dtstart <= window_end else None), None
 
     from dateutil.rrule import rrulestr
 
@@ -113,10 +122,11 @@ def _next_occurrence(comp, *, window_start: datetime, window_end: datetime,
     # recomputed per instance. This also keeps EXDATE comparable: exclusions carry their own
     # correct offset, so a mismatched expansion silently resurrects cancelled instances.
     seed = raw_dtstart if isinstance(raw_dtstart, datetime) and raw_dtstart.tzinfo else dtstart
+    rule_text = rrule_prop.to_ical().decode()
     try:
-        rule = rrulestr(rrule_prop.to_ical().decode(), dtstart=seed)
+        rule = rrulestr(rule_text, dtstart=seed)
     except (ValueError, TypeError):
-        return None
+        return None, None
     exdates: set[datetime] = set(skip or ())
     ex_prop = comp.get("EXDATE")
     for ex in (ex_prop if isinstance(ex_prop, list) else [ex_prop] if ex_prop else []):
@@ -124,15 +134,12 @@ def _next_occurrence(comp, *, window_start: datetime, window_end: datetime,
             ex_utc = _as_utc(d.dt)
             if ex_utc:
                 exdates.add(ex_utc)
-    occurrence = rule.after(window_start, inc=True)
-    while occurrence is not None:
-        occ_utc = _as_utc(occurrence)
-        if occ_utc is None or occ_utc > window_end:
-            return None
-        if occ_utc not in exdates:
-            return occ_utc
-        occurrence = rule.after(occurrence)
-    return None
+    if changeover:
+        dates = TwoReadings(rule_text, seed).dates(window_start, window_end, changeover)
+    else:
+        own = map(_as_utc, rule.xafter(window_start, inc=True))
+        dates = ((at, None) for at in takewhile(lambda at: at <= window_end, own))
+    return next((call for call in dates if call[0] not in exdates), (None, None))
 
 
 def _attendees(comp) -> list[dict]:
@@ -215,23 +222,56 @@ def _component_metadata(comp, *, include_components: bool = True,
     return snapshot
 
 
+# The event properties the joinable link is read from, first hit wins: the conference property
+# Google Calendar stamps on an event, the organiser's own LOCATION, then the DESCRIPTION text.
+_LINK_SOURCES = ("X-GOOGLE-CONFERENCE", "LOCATION", "DESCRIPTION")
+# Google Calendar adds a Meet conference to every event it creates unless the organiser removes it,
+# so on an event that also carries one of these links the Meet conference is not where the meeting
+# is. These links win, and are read from the iCalendar URL property too.
+_OVERRIDING_PLATFORMS = frozenset({"telemost"})
+_OVERRIDING_SOURCES = ("LOCATION", "URL", "DESCRIPTION")
+
+
+def _pick_meeting_link(comp) -> Optional[tuple[str, str, str]]:
+    """The link that names the room → ``(platform, native_meeting_id, url)`` or ``None``.
+
+    A link the organiser had to type in themselves (``_OVERRIDING_PLATFORMS``) wins over anything
+    else on the event; otherwise it is the first recognizable link of ``_LINK_SOURCES``."""
+    for key in _OVERRIDING_SOURCES:
+        for link in find_meeting_links(_event_text(comp, key)):
+            if link[0] in _OVERRIDING_PLATFORMS:
+                return link
+    for key in _LINK_SOURCES:
+        link = find_meeting_link(_event_text(comp, key))
+        if link:
+            return link
+    return None
+
+
 def parse_ics(text: str, *, now: datetime,
               horizon_days: int = DEFAULT_HORIZON_DAYS,
               lookback_s: float = DEFAULT_LOOKBACK_S,
-              redact_values: tuple[str, ...] = ()) -> dict:
+              redact_values: tuple[str, ...] = (),
+              changeover: Optional[tuple] = None) -> dict:
     """Parse an ICS feed → ``{"events": [PlannedEvent], "cancelled_uids": [uid]}``.
 
     PlannedEvent = ``{uid, title, scheduled_at, platform, native_meeting_id, meeting_url}`` —
     ONE per UID (the next upcoming occurrence). Events WITHOUT a recognizable meeting link
     still import — their ``platform``/``native_meeting_id``/``meeting_url`` are ``None`` and
     ``sync_user`` creates them as link-less planned rows (fail loud, never a silent skip).
-    Cancelled events surface as ``cancelled_uids`` so ``sync_user`` can retire their rows."""
+    Cancelled events surface as ``cancelled_uids`` so ``sync_user`` can retire their rows.
+
+    ``changeover``: the deployment moves from stepping series in UTC to the event's own timezone
+    (``local_time_changeover``). An event then carries the other time its occurrence may have been planned
+    at as ``also_at``. The result carries ``since``, the start of the window, and ``quiet_uids``, the series
+    that are in the calendar with no date in the window: the other reading may have one."""
     from icalendar import Calendar
 
     window_start = now - timedelta(seconds=lookback_s)
     window_end = now + timedelta(days=horizon_days)
     events: list[dict] = []
     cancelled: list[str] = []
+    quiet: list[str] = []
 
     # Group VEVENTs by UID FIRST: a recurring series arrives as one RRULE master plus any number
     # of RECURRENCE-ID override instances sharing the UID, in ARBITRARY feed order. The next
@@ -272,30 +312,25 @@ def parse_ics(text: str, *, now: datetime,
             if rid:
                 override_marks.add(rid)
 
-        candidates: list[tuple[datetime, Any]] = []
+        candidates: list[tuple[datetime, Any, Optional[datetime]]] = []
         if master is not None:
-            occ = _next_occurrence(master, window_start=window_start, window_end=window_end,
-                                   skip=override_marks)
+            occ, other = _next_occurrence(master, window_start=window_start, window_end=window_end,
+                                          skip=override_marks, changeover=changeover)
             if occ is not None:
-                candidates.append((occ, master))
+                candidates.append((occ, master, other))
         for c in overrides:
             if is_cancelled(c):
                 continue
             dt = _as_utc(c.get("DTSTART") and c.get("DTSTART").dt)
             if dt is not None and window_start <= dt <= window_end:
-                candidates.append((dt, c))
+                candidates.append((dt, c, None))   # a moved date has the time it was moved to
         if not candidates:
+            if master is not None and master.get("RRULE"):
+                quiet.append(uid)
             continue
-        occurrence, comp = min(candidates, key=lambda t: t[0])
+        occurrence, comp, also_at = min(candidates, key=lambda t: t[0])
 
-        # the joinable link: Google's conference property first, then LOCATION, then DESCRIPTION
-        link = None
-        for source in (_event_text(comp, "X-GOOGLE-CONFERENCE"),
-                       _event_text(comp, "LOCATION"),
-                       _event_text(comp, "DESCRIPTION")):
-            link = find_meeting_link(source)
-            if link:
-                break
+        link = _pick_meeting_link(comp)
         # no recognizable link → import LINK-LESS (fail loud; the terminal shows "no link")
         platform, native_id, url = link if link else (None, None, None)
         # the joinable link is stored and handed to the bot, which joins as a guest: a host-only
@@ -319,8 +354,10 @@ def parse_ics(text: str, *, now: datetime,
             "meeting_url": url,
             "attendees": _attendees(comp),
             "metadata": event_metadata,
+            **({"also_at": also_at.isoformat()} if also_at else {}),
         })
-    return {"events": events, "cancelled_uids": cancelled}
+    return {"events": events, "cancelled_uids": cancelled,
+            **({"quiet_uids": quiet, "since": window_start.isoformat()} if changeover else {})}
 
 
 def _calendar_sources(data: dict) -> list[dict]:
@@ -342,6 +379,19 @@ def _source_entry(calendar_id: str, calendar_name: Optional[str], uid: str,
 def _auto_join_user_set(data: dict) -> bool:
     """Has the USER pinned this row's auto-join with a PATCH? Their choice outranks the feed."""
     return bool(data.get("auto_join_user_set"))
+
+
+def _switched_off(data: dict) -> bool:
+    """Did the person say, on this row, that they want no bot there?"""
+    return _auto_join_user_set(data) and not data.get("auto_join", True)
+
+
+def _over(row: dict) -> bool:
+    """Is this terminal row's occurrence not to be planned again? The bot was there, or the user stopped it
+    (``lifecycle.occurrence``) or had switched it off on this row: a new row would be armed by the
+    calendar's default."""
+    data = row.get("data") if isinstance(row.get("data"), dict) else {}
+    return not may_dispatch_again(row) or _switched_off(data)
 
 
 def _source_updates(sources: list[dict], *, user_set: bool = False) -> dict:
@@ -445,8 +495,15 @@ def _attempt_reset(data: dict, scheduled_at: Any) -> dict:
     return dict.fromkeys(_ATTEMPT_KEYS)
 
 
-def _finished_row(row: Optional[dict], ev: dict) -> Optional[dict]:
-    """The terminal row that already FINISHED this event's occurrence, or ``None``.
+def _is_of(row: dict, ev: dict) -> bool:
+    """Is the row's date the event's occurrence? While a deployment changes over, at either of the
+    occurrence's times (``also_at``)."""
+    data = row.get("data") if isinstance(row.get("data"), dict) else {}
+    return any(_same_occurrence(data.get("scheduled_at"), ev.get(key)) for key in ("scheduled_at", "also_at"))
+
+
+def _finished_row(rows: Iterable[dict], ev: dict) -> Optional[dict]:
+    """The one of a UID's finished rows that FINISHED this event's occurrence, or ``None``.
 
     Finished means ``lifecycle.occurrence`` classed the row SERVED (the bot reached the room and the
     visit is over) or USER_STOPPED (the user said no). Either way the occurrence must not be
@@ -454,20 +511,35 @@ def _finished_row(row: Optional[dict], ev: dict) -> Optional[dict]:
     backoff elapses (90007 completed/stopped 22:28:31 → 90008 recreated 22:28:46 →
     bot dispatched 22:28:47, uninvited, into a meeting its owner had ended).
 
+    An occurrence whose bot the user had switched off on its row is finished too, however the run ended.
+
     Deliberately NOT gated on ``auto_join_last_attempt`` the way ``_spent_attempt`` is. The backoff
     needs positive evidence of a dispatch because it is a rate limit on retries; this is not a retry
     rule but an eligibility rule, and an occurrence the user botted BY HAND and then stopped is as
     finished as one the sweep dispatched.
 
     Occurrence-scoped (``OCCURRENCE_MATCH_S``), never UID-scoped: today's weekly standup being
-    finished says nothing about next week's, which imports armed.
+    finished says nothing about next week's, which imports armed. A plan can end ahead of its time (the
+    user cancels it), also while an earlier one is still to come, so every finished row counts.
     """
-    if not isinstance(row, dict) or may_dispatch_again(row):
-        return None
+    return next((row for row in rows if _is_of(row, ev)), None)
+
+
+def _follows_a_finished(row: dict, ev: dict) -> bool:
+    """Does the series' planned row follow the feed to the event's occurrence, which is FINISHED? Only where that
+    sends no uninvited bot: the user switched the row off, or it is their own plan for this very occurrence (they
+    planned it again, or set the bot to join on this row)."""
     data = row.get("data") if isinstance(row.get("data"), dict) else {}
-    if not _same_occurrence(data.get("scheduled_at"), ev.get("scheduled_at")):
-        return None
-    return row
+    theirs = _auto_join_user_set(data) or not data.get("calendar_managed")
+    return _switched_off(data) or (theirs and _is_of(row, ev))
+
+
+def _is_later(row: dict, ev: dict) -> bool:
+    """Is the row the plan of a later date than the event's occurrence? When it is not, and that occurrence is the
+    next one, the row is a second plan for it or of a date the series does not have."""
+    data = row.get("data") if isinstance(row.get("data"), dict) else {}
+    at = _as_utc(_parse_iso(data.get("scheduled_at")))
+    return not _is_of(row, ev) and (at is None or at > _as_utc(_parse_iso(ev["scheduled_at"])))
 
 
 def _spent_attempt(row: dict, ev: dict) -> Optional[dict]:
@@ -590,10 +662,10 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
     # adoption index — a terminal row is never adopted — but the carrier of the retry backoff a
     # spent attempt owes, so recreating the row cannot re-arm it instantly (see _spent_attempt).
     terminal_attempts: dict[str, dict] = {}
-    # FINISHED rows per UID (served, or user-stopped), newest occurrence wins. A finished
-    # occurrence is never recreated as a dispatchable row (see _finished_row). Kept separate from
-    # the backoff index because the two dispositions decide opposite things.
-    finished_rows: dict[str, dict] = {}
+    # FINISHED rows per UID (served, or user-stopped). A finished occurrence is never recreated as
+    # a dispatchable row (see _finished_row). Kept separate from the backoff index because the two
+    # dispositions decide opposite things.
+    finished_rows: dict[str, list[dict]] = {}
     # Series workspace map (prep-v3 slice a): a NEW occurrence of a known calendar UID inherits
     # the workspace of the series' newest row that carries one — recurring meetings keep their
     # room without asking. An explicit unbind writes `workspace_unbound` on the row, which the
@@ -622,17 +694,11 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
         if row.get("status") in _TERMINAL:
             # A terminal row is past — it never matches, adopts, or gets touched. What it leaves
             # behind depends on how the run ENDED, and the two answers are opposites.
-            if uid and not may_dispatch_again(row):
-                # FINISHED (served, or the user stopped it). This occurrence must never be
-                # recreated as a dispatchable row. Keep the NEWEST occurrence per UID; the
-                # occurrence match happens where the event is known, so a stale week's finished
-                # run never suppresses this week's.
-                held = finished_rows.get(uid)
-                previous = _as_utc(_parse_iso((held.get("data") or {}).get("scheduled_at"))) \
-                    if held else None
-                current = _as_utc(_parse_iso(data.get("scheduled_at")))
-                if previous is None or (current is not None and previous <= current):
-                    finished_rows[uid] = row
+            if uid and _over(row):
+                # FINISHED (served, or the user stopped it or wanted no bot). This occurrence must
+                # never be recreated as a dispatchable row. The occurrence match happens where the
+                # event is known, so a stale week's finished run never suppresses this week's.
+                finished_rows.setdefault(uid, []).append(row)
             elif uid:
                 # UNSERVED failure: a retry is owed, but if the sweep dispatched for it, the
                 # backoff that dispatch earned is owed too, and the row about to replace it is the
@@ -661,7 +727,10 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
     latest = datetime.max.replace(tzinfo=timezone.utc)
     events = sorted(parsed.get("events", []),
                     key=lambda ev: _as_utc(_parse_iso(ev["scheduled_at"])) or latest)
-    feed_times = {ev["uid"]: ev["scheduled_at"] for ev in events}
+    finished_uids = {ev["uid"] for ev in events if _finished_row(finished_rows.get(ev["uid"], ()), ev)}
+    # What a series' plan stands for: a finished occurrence says nothing about the plan of a later date.
+    feed_times = {ev["uid"]: ev["scheduled_at"] for ev in events if ev["uid"] not in finished_uids}
+    wanted: set = set()   # plans on a link that another event of this feed needs
 
     def index_link(row: dict) -> None:
         for key in [k for k, held in by_native.items() if held["id"] == row["id"]]:
@@ -697,15 +766,21 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
                         by_uid[uid] = released
                 record_update(released)
                 return True
+        wanted.add(holder["id"])
         return False
 
     for ev in events:
         link = (ev["platform"], ev["native_meeting_id"])
         row = by_uid.pop(ev["uid"], None)
+        finished = ev["uid"] in finished_uids
         if row is not None:
             if row.get("status") not in _INTENT:
                 continue  # the FSM owns it now — sync never fights a live/finished meeting
             data = row.get("data") if isinstance(row.get("data"), dict) else {}
+            if finished and not _follows_a_finished(row, ev):
+                if not _is_later(row, ev):
+                    by_uid[ev["uid"]] = row  # a plan for nothing: retired below, like that of a cancelled event
+                continue
             updates: dict = {}
             if calendar_id:
                 sources = _calendar_sources(data)
@@ -754,9 +829,12 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
         # no row for this uid — adopt a manual plan on the same link, else create
         # (a link-less event has no native identity to adopt by — always creates)
         manual = by_native.get(link) if ev["native_meeting_id"] else None
+        if finished and manual is not None and manual.get("status") in _INTENT:
+            continue  # that plan is for another date: moving it here would send a bot to a finished one
         shared_with = manual if manual is not None and _is_other_event(manual, ev, calendar_id) else None
         if manual is not None and shared_with is None:
             if manual.get("status") in _INTENT:
+                wanted.add(manual["id"])
                 manual_data = manual.get("data") or {}
                 sources = _calendar_sources(manual_data)
                 if calendar_id:
@@ -809,7 +887,7 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
         # uninvited bot walked back into a meeting its owner had stopped 15 seconds earlier
         # (90007 → 90008). Nothing to create: the occurrence is already in the
         # user's list as the terminal meeting, carrying its transcript.
-        if _finished_row(finished_rows.get(ev["uid"]), ev) is not None:
+        if finished:
             continue
 
         waiting = shared_with is not None and not await claim_link(ev, shared_with, auto_join_default)
@@ -859,6 +937,7 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
 
     # UIDs cancelled in the feed, or gone from it entirely — retire their STILL-PLANNED rows.
     cancelled_uids = set(parsed.get("cancelled_uids", [])) | set(by_uid.keys())
+    quiet_uids = set(parsed.get("quiet_uids", []))
     for uid in cancelled_uids:
         row = by_uid.get(uid)
         if row is None:
@@ -866,8 +945,8 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
             continue
         if row.get("status") not in _INTENT:
             continue
+        data = row.get("data") if isinstance(row.get("data"), dict) else {}
         if calendar_id:
-            data = row.get("data") if isinstance(row.get("data"), dict) else {}
             sources = _calendar_sources(data)
             remaining = [source for source in sources if source.get("id") != calendar_id]
             # A row the calendar CREATED is the calendar's to retire; one the user planned only
@@ -888,6 +967,12 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
                                            "native": updated.get("native_meeting_id"),
                                            "status": updated.get("status"),
                                            "when": (updated.get("data") or {}).get("scheduled_at")})
+                continue
+        if uid in quiet_uids and _switched_off(data) and row["id"] not in wanted:
+            # The other reading may have this date, and this row is all that remembers that the person
+            # wants no bot for it. So it stays until its time is over.
+            at = _as_utc(_parse_iso(data.get("scheduled_at")))
+            if at is not None and at >= _as_utc(_parse_iso(parsed["since"])):
                 continue
         deleted = await store.delete_planned_meeting(user_id, row["id"])
         if deleted:

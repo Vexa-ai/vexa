@@ -60,6 +60,7 @@ from vexa_meeting_api.bots.spawn.ports import (
 from vexa_meeting_api.bots.spawn.meeting_host import MeetingHostRefused
 from vexa_meeting_api.bots.spawn.errors import DuplicateMeeting
 from vexa_meeting_api.bots.spawn.request_bot import request_bot
+from vexa_meeting_api.bots.spawn.shared_login import SharedLoginRefused
 
 # Sweep cadence/window env vocabulary (config.v1: all optional, sane defaults).
 # 120s (#1208): the bot must be STANDING IN THE LOBBY when the meeting starts, not setting out then
@@ -368,6 +369,9 @@ async def auto_join_tick(
             await _stamp_error(row, "service authority unavailable")
             continue
         except SpawnFailed as e:
+            await _stamp_error(row, str(e))
+            continue
+        except SharedLoginRefused as e:
             await _stamp_error(row, str(e))
             continue
         except MeetingHostRefused as e:
