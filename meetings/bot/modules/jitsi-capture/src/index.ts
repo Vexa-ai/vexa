@@ -21,5 +21,5 @@ export {
   jitsiChatMessageSelectors,
   jitsiChatSenderSelectors,
   jitsiChatTextSelectors,
-} from "./chat/reader.js";
-export type { JitsiChat, JitsiChatMessage, JitsiChatOptions } from "./chat/reader.js";
+} from "./chat/index.js";
+export type { JitsiChat, JitsiChatMessage, JitsiChatOptions } from "./chat/index.js";

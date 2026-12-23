@@ -21,11 +21,15 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { JSDOM } from 'jsdom';
+import { createGmeetChat, type GmeetChatMessage } from '../reader.js';
+import { sendGmeetChatMessage, prepareGmeetChatSend } from '../send.js';
 import {
-  createGmeetChat, sendGmeetChatMessage, prepareGmeetChatSend, openGmeetChatPanel,
-  findGmeetChatToggle, findGmeetChatContainer, findGmeetChatComposer, findGmeetChatSendButton,
-  type GmeetChatMessage,
-} from '../reader.js';
+  openGmeetChatPanel,
+  findGmeetChatToggle,
+  findGmeetChatContainer,
+  findGmeetChatComposer,
+  findGmeetChatSendButton,
+} from '../lookups.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail?: string) => {
