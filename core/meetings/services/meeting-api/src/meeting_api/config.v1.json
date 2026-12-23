@@ -677,6 +677,13 @@
    "targets": []
   },
   {
+   "key": "VEXA_RETRY_UNASKED_STOP",
+   "class": "defaulted",
+   "default": "false",
+   "description": "A bot that ends `stopped` before it was admitted, when nobody asked it to stop (an eviction, a preemption, a node drain, a restart), is recorded `join_failure` with attribution `system_fault`, which the retry rules may send again. Off: recorded `stopped`, as if its user had stopped it.",
+   "targets": []
+  },
+  {
    "key": "VEXA_SERVICE_AUTHORITY_CONFIG",
    "class": "defaulted",
    "default": "(unset — explicit allow-all OSS behavior)",
