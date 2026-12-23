@@ -847,6 +847,17 @@ runtime:
   # VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE: "1" lets bots accept Google Meet's notice that it is recording or
   # transcribing the call. Where the meeting requires consent, that click gives it. "" = off.
   googleMeetAcceptRecordingNotice: ""
+  # Teams CSRC transport-sensor inactivity window (ms). Empty uses the bot's measured 800 ms.
+  csrcInactiveMs: ""
+  # "false" = the bot's browser does not hide from meeting pages that it is automated. Empty: it does.
+  hideAutomation: ""
+  # Screen recording: "true" = every meeting that is recorded also gets its picture. Off by default.
+  # The video encoder's CPU comes on top of the bot profile's request.
+  recordVideo: ""
+  recordVideoCodec: ""   # h264 (default) | hevc | vp9 | av1
+  videoHwaccel: ""       # none (default) | vaapi | nvenc
+  # "true" = a finished meeting keeps the names the bot saw and when each was shown speaking.
+  retainParticipants: ""
   resources:
     requests: { cpu: 50m, memory: 256Mi }
     limits:   { cpu: 500m, memory: 768Mi }

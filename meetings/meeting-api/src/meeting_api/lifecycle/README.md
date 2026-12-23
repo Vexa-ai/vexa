@@ -64,8 +64,8 @@ completing it.
   to the bot; `GET …/chat/{request_id}` reads the send's outcome (`queued` · `posted` · `failed` +
   the bot's reason · `unconfirmed` after `UNCONFIRMED_AFTER_SEC`), sender only, from the record
   `../chat_delivery.py` keeps and the collector settles from the bot's `chat_send_result`.
-- `speak_router.py` — `POST /bots/{platform}/{native_meeting_id}/speak`: an acts.v1 `speak` (carrying
-  the answer's `request_id` as `id`) to exactly ONE bot — the owner's newest admitted, voice-enabled
+- `speak_router.py` — `POST /bots/{platform}/{native_meeting_id}/speak`: an acts.v1 `speak`, or
+  `speak_audio` for the caller's own WAV or PCM, (carrying the answer's `request_id` as `id`) to exactly ONE bot — the owner's newest admitted, voice-enabled
   (`data.voice_agent_enabled`, set at spawn) row. Only the owner (`share_access.owns`): a workspace
   editor or the payer of a room's meeting is 404. 409 when that bot is not `active`, was spawned
   without the voice flag, or no bot received the act; `text` ≤ `MAX_SPEAK_CHARS`, body ≤
