@@ -48,7 +48,7 @@ HOST_AGENT_PORT     ?= 8100
 # under data/<bucket>/ in STORAGE_VOLUME; S3 metadata (content type, ETag) rides in extended
 # attributes, so back the volume up with an attribute-preserving copy (rsync -aX, cp -a).
 # meeting-api keeps its MINIO_* variable names; they now point at this sidecar.
-STORAGE_IMAGE     ?= versity/versitygw:v1.10.0@sha256:89cad13cc981986ee284cbafea4613f9533ce6fd5f37a2c96c4c4fb8adb3a316
+STORAGE_IMAGE     ?= versity/versitygw:v1.12.0@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158
 STORAGE_VOLUME    ?= vexa-lite-storagedata
 # The storage root credentials have no default: they live in .env (MINIO_ACCESS_KEY, MINIO_SECRET_KEY),
 # minted there by storage-credentials.sh when unset or published. Set both here to use your own; a

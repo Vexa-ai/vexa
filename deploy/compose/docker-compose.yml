@@ -104,7 +104,7 @@ services:
     # saved session, with the scoped account storage-init makes (BOT_S3_*, read-only on its own
     # prefix); a bot's rotated session comes back through meeting-api. No bot or worker is ever given
     # the root pair.
-    image: versity/versitygw:v1.10.0@sha256:89cad13cc981986ee284cbafea4613f9533ce6fd5f37a2c96c4c4fb8adb3a316
+    image: versity/versitygw:v1.12.0@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158
     entrypoint:
       - /bin/sh
       - -c
@@ -2164,7 +2164,7 @@ services:
     profiles: ["llm-shim"]
     # PINNED, deliberately: this is a third-party compatibility surface we vouch for, and both
     # dialects move. Bump it on purpose, never implicitly.
-    image: ${LLM_SHIM_IMAGE:-litellm/litellm:v1.103.9@sha256:e5173d12ab1bbfaac623a499716d69a7a134f4732fa0faa527ee07861468f22f}
+    image: ${LLM_SHIM_IMAGE:-litellm/litellm:v1.103.11@sha256:d92b1ac78d39048cb22385e4adf0cd70ee150a325fe244def2e7c8c96700c208}
     networks: [vexa, workers]     # MUST match the stack: workers resolve it on `workers`
     ports:
       - "127.0.0.1:${LLM_SHIM_PORT:-14000}:4000"
@@ -2251,8 +2251,8 @@ services:
   # Docs: docs/docs/minutes/calls.mdx. Lite does not carry calls.
   livekit:
     profiles: ["calls"]
-    # PINNED BY DIGEST (= livekit/livekit-server:v1.13.11). Bump it on purpose, never implicitly.
-    image: ${LIVEKIT_IMAGE:-livekit/livekit-server:v1.13.11@sha256:25cd902de7cacbd5f1f779f6a6ac1eae20ba8f56b0935934ce6b0ab80d1e3d20}
+    # PINNED BY DIGEST (= livekit/livekit-server:v1.14.1). Bump it on purpose, never implicitly.
+    image: ${LIVEKIT_IMAGE:-livekit/livekit-server:v1.14.1@sha256:d5156d09b1053fd51a11d4cb568031185813044ea6a93a19363705fa270b1b3c}
     networks: [vexa, bots]
     ports:
       - "${LIVEKIT_SIGNAL_BIND:-127.0.0.1}:${LIVEKIT_SIGNAL_PORT:-7880}:7880"
