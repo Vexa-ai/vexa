@@ -5,6 +5,15 @@ import { log, logJSON } from './log';
 import http from 'http';
 import https from 'https';
 
+/** What a recording that did not run through in one piece says about itself (recording.v1). Both lists
+ *  are cumulative: each upload carries everything known so far, so no single lost chunk hides a gap. */
+export interface RecordingContinuity {
+  /** The separately started containers the chunks belong to, in order. Absent: one container. */
+  parts?: { chunk_seq: number; started_at_ms: number }[];
+  /** Times that are missing from the recording, in ms from its start. */
+  gaps?: { start_ms: number; end_ms: number; reason: string }[];
+}
+
 /**
  * RecordingService handles accumulating audio data and producing a WAV file.
  * Works in Node.js context — used directly for Zoom (native audio callback),
@@ -227,6 +236,7 @@ export class RecordingService {
     isFinal: boolean,
     format: string = 'webm',
     startedAtMs?: number,
+    continuity?: RecordingContinuity,
   ): Promise<void> {
     const uploadTimeoutMs = 30_000;
     const durationSeconds = this.startTime > 0 ? (Date.now() - this.startTime) / 1000 : undefined;
@@ -241,6 +251,8 @@ export class RecordingService {
       duration_seconds: durationSeconds,
       file_size_bytes: chunkData.length,
       capture_started_at_ms: startedAtMs,
+      parts: continuity?.parts,
+      gaps: continuity?.gaps,
       chunk_seq: chunkSeq,
       is_final: isFinal,
     });

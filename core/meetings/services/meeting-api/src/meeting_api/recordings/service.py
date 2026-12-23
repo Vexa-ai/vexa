@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timezone
-from .media_metadata import seekable_webm
+from .media_metadata import join_webm_parts, seekable_webm
 from typing import Optional
 
 from ..obs import log_event
@@ -27,6 +27,7 @@ from .jsonb import (
     SIGNAL_TAPE_PART_FORMATS,
     apply_chunk_to_recording,
     chunk_storage_key,
+    mark_gaps,
     master_storage_key,
     new_recording_numeric_id,
     signal_tape_key,
@@ -82,6 +83,8 @@ async def upload_chunk(
     chunk_seq: int = 0,
     is_final: bool = True,
     capture_started_at_ms: Optional[float] = None,
+    parts: Optional[list] = None,
+    gaps: Optional[list] = None,
     duration_seconds: Optional[float] = None,
     sample_rate: Optional[int] = None,
 ) -> dict:
@@ -141,7 +144,7 @@ async def upload_chunk(
             session_uid=session_uid, media_type=media_type, media_format=media_format,
             storage_path=key, file_size=len(data), chunk_seq=chunk_seq, is_final=is_final,
             duration_seconds=duration_seconds, sample_rate=sample_rate,
-            capture_started_at_ms=capture_started_at_ms,
+            capture_started_at_ms=capture_started_at_ms, parts=parts, gaps=gaps,
         )
         others = [r for r in recs if r.get("id") != rid]
         return others + [payload], (payload, transitioned_)
@@ -244,6 +247,22 @@ async def upload_signal_tape(
             "meeting_id": meeting_id, "part": part}
 
 
+def _split_parts(keys: list, mf: dict) -> list:
+    """``[(chunk keys, offset_seconds)]`` per separately started container, for a recording whose
+    recorder was restarted; ``[]`` for one that ran in one piece, whose chunks simply concatenate."""
+    parts = mf.get("parts") or []
+    if not parts:
+        return []
+    origin = mf.get("capture_started_at_ms") or parts[0]["started_at_ms"]
+    bounds = [0] + [p["chunk_seq"] for p in parts[1:]] + [float("inf")]
+    out = []
+    for i, part in enumerate(parts):
+        own = [k for k in keys if bounds[i] <= int(k.rsplit("/", 1)[-1].split(".", 1)[0]) < bounds[i + 1]]
+        if own:
+            out.append((own, max(0.0, (part["started_at_ms"] - origin) / 1000)))
+    return out
+
+
 async def finalize_master(
     repo: RecordingRepo,
     storage: Storage,
@@ -301,6 +320,7 @@ async def finalize_master(
     normalized = False
     duration = None
     master_written = False
+    unreadable: list = []
     repair_metadata = media_format == "webm" and mf.get("seekable_version") != 1
     if rebuild or (master_exists and repair_metadata):
         if master_exists and assembled_count is not None and listed_count > assembled_count:
@@ -313,11 +333,22 @@ async def finalize_master(
                         "prior_assembled_count": assembled_count, "new_count": listed_count},
             )
         if rebuild:
-            chunks = [await storage.get(k) for k in keys]
-            master_bytes = build_recording_master(chunks, media_format)
+            split = _split_parts(keys, mf) if media_format == "webm" else []
+            if split:
+                # Every restart of the recorder began a new container whose clock starts at zero, so
+                # the parts are joined on the recording's own timeline instead of concatenated.
+                sources = [
+                    (build_recording_master([await storage.get(k) for k in own], media_format), offset)
+                    for own, offset in split
+                ]
+                master_bytes, duration, unreadable = await asyncio.to_thread(join_webm_parts, sources)
+                normalized = True
+            else:
+                chunks = [await storage.get(k) for k in keys]
+                master_bytes = build_recording_master(chunks, media_format)
         else:
             master_bytes = await storage.get(master_key)
-        if media_format == "webm" and master_bytes.startswith(b"\x1a\x45\xdf\xa3"):
+        if not normalized and media_format == "webm" and master_bytes.startswith(b"\x1a\x45\xdf\xa3"):
             master_bytes, duration = await asyncio.to_thread(seekable_webm, master_bytes)
             normalized = True
         await storage.upload(master_key, master_bytes, content_type=_content_type(media_format))
@@ -337,6 +368,9 @@ async def finalize_master(
             m["seekable_version"] = 1
             m["duration_seconds"] = duration
             m["file_size_bytes"] = len(master_bytes)
+        if unreadable:
+            known = [g for g in r.get("gaps") or [] if g.get("reason") != "part_unreadable"]
+            mark_gaps(r, sorted(known + unreadable, key=lambda g: g["start_ms"]))
         m["storage_path"] = master_key
         m["is_final"] = True
         m["assembled_chunk_count"] = listed_count

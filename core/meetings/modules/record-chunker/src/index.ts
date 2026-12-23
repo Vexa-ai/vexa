@@ -24,6 +24,23 @@ export interface RecordingChunk {
   chunkSeq: number;
   isFinal: boolean;
   mimeType: string;
+  /** Set on every chunk recorded after the recorder was restarted: which part of the recording it
+   *  belongs to. A part is a complete webm of its own (own header, timestamps from zero). */
+  part?: RecordingPart;
+  /** Set on the final chunk when no audio was being recorded at the end: since when, and why. */
+  stopped?: { atMs: number; reason: string };
+}
+
+/** One restart of the recorder inside a recording. Times are epoch ms on the page's clock. */
+export interface RecordingPart {
+  /** Sequence number of the part's first chunk. */
+  firstSeq: number;
+  /** Zero of the part's own timeline (its MediaRecorder's onstart). */
+  startedAtMs: number;
+  /** When the audio before it stopped being recorded; the time up to `startedAtMs` is missing. */
+  stoppedAtMs: number;
+  /** What stopped it: `audio_context_error`, `audio_context_stalled`, `recorder_error`, ... */
+  reason: string;
 }
 
 /** A lane recording tap — what `createGmeetRecordingTap` / `createMixedRecordingTap` return. */
@@ -45,6 +62,15 @@ export interface RecordingTapOptions {
 export interface MediaRecorderChunkerOptions extends RecordingTapOptions {
   /** Combined audio stream to record (lane-built). */
   stream: MediaStream;
+  /** Sequence number of the first chunk (default 0): a restarted recorder continues the sequence. */
+  firstSeq?: number;
+  /** The restart this recorder belongs to; stamped on each of its chunks. */
+  part?: RecordingPart;
+  /** Fired when the MediaRecorder errors or stops without stop() having been called. With it set,
+   *  such a stop emits no final chunk: the owner decides whether the recording goes on. */
+  onFailure?: (reason: string) => void;
+  /** Asked when the final chunk is emitted: since when nothing was being recorded, if so. */
+  finalStopped?: () => { atMs: number; reason: string } | undefined;
 }
 
 const BUFFER_CAP = 10;
@@ -68,7 +94,7 @@ const blog = (msg: string) => { try { (window as any).logBot?.(msg); } catch { /
 export class MediaRecorderChunker implements RecordingTap {
   private opts: MediaRecorderChunkerOptions;
   private recorder: MediaRecorder | null = null;
-  private chunkSeq = 0;
+  private chunkSeq: number;
   private pending: Blob[] = [];
   private resolveFinalChunk: (() => void) | null = null;
   private mimeType = "audio/webm";
@@ -81,10 +107,24 @@ export class MediaRecorderChunker implements RecordingTap {
   private initSegment: Uint8Array | null = null;
   /** False until a chunk carrying the EBML header has been ACK'd by `onChunk` (returned truthy). */
   private initSegmentDelivered = false;
+  private stopRequested = false;
+  /** Set by retire(): the owner is replacing this recorder, so it emits no final chunk. */
+  private retiring = false;
+  /** True once retire() has returned: its sequence numbers now belong to the next recorder. */
+  private closed = false;
+  private inFlight = new Set<Promise<void>>();
+  /** Epoch ms of the last non-empty chunk (before the first one: when recording started). */
+  lastDataAt = Date.now();
+  /** True once this recorder produced a non-empty chunk. */
+  producedData = false;
 
   constructor(opts: MediaRecorderChunkerOptions) {
     this.opts = opts;
+    this.chunkSeq = opts.firstSeq ?? 0;
   }
+
+  /** The sequence number the next chunk would get. */
+  get nextSeq(): number { return this.chunkSeq; }
 
   /** The underlying MediaRecorder (null until start()). */
   getMediaRecorder(): MediaRecorder | null {
@@ -130,13 +170,25 @@ export class MediaRecorderChunker implements RecordingTap {
     this.mimeType = recorder.mimeType || chosen || "audio/webm";
 
     // t=0 of the master — listeners align segment timestamps to audio origin.
-    recorder.onstart = () => { try { this.opts.onStarted?.(); } catch { /* */ } };
+    recorder.onstart = () => {
+      this.lastDataAt = Date.now();
+      if (this.opts.part) this.opts.part.startedAtMs = this.lastDataAt;
+      try { this.opts.onStarted?.(); } catch { /* */ }
+    };
+    recorder.onerror = (event: any) => {
+      blog(`[record-chunker] MediaRecorder error: ${event?.error?.name || event?.type || "unknown"}`);
+      if (!this.stopRequested) this.opts.onFailure?.("recorder_error");
+    };
 
-    recorder.ondataavailable = async (event: BlobEvent) => {
+    const onData = async (event: BlobEvent): Promise<void> => {
+      if (this.closed) return;
       if (!(event.data && event.data.size > 0)) {
         blog("[record-chunker] dataavailable fired with empty data (skipping)");
         return;
       }
+
+      this.lastDataAt = Date.now();
+      this.producedData = true;
 
       // Defensive buffer + cap — successful callbacks splice; the cap should
       // never trip in normal operation (the reconciler re-fetches if it does).
@@ -184,7 +236,7 @@ export class MediaRecorderChunker implements RecordingTap {
         const base64 = btoa(binary);
         blog(`[record-chunker] chunk ${seq} (${bytes.length} bytes)`);
         try {
-          const ok = await this.opts.onChunk({ base64, chunkSeq: seq, isFinal: false, mimeType: this.mimeType });
+          const ok = await this.opts.onChunk({ base64, chunkSeq: seq, isFinal: false, mimeType: this.mimeType, ...(this.opts.part ? { part: this.opts.part } : {}) });
           // A header-bearing chunk that the sink REJECTED is not delivered — clear the flag so the
           // retained init segment is re-attached to the next surviving (cluster-only) chunk.
           if (!ok && carriesHeader) this.initSegmentDelivered = false;
@@ -202,13 +254,29 @@ export class MediaRecorderChunker implements RecordingTap {
         blog(`[record-chunker] chunk ${seq} encode FAILED: ${err?.message || err}; spliced`);
       }
     };
+    recorder.ondataavailable = (event: BlobEvent) => {
+      const sent = onData(event).finally(() => { this.inFlight.delete(sent); });
+      this.inFlight.add(sent);
+    };
 
     recorder.onstop = async () => {
+      if (this.retiring) {
+        if (this.resolveFinalChunk) { this.resolveFinalChunk(); this.resolveFinalChunk = null; }
+        return;
+      }
+      if (!this.stopRequested && this.opts.onFailure) {
+        blog("[record-chunker] MediaRecorder stopped by itself");
+        this.opts.onFailure("recorder_stopped");
+        return;
+      }
       // Final chunk (empty body OK — server treats isFinal=true as the COMPLETED signal).
       try {
+        const stopped = this.opts.finalStopped?.();
+        // The tail chunk is still being encoded when onstop fires; the final signal comes after it.
+        await this.settleInFlight(5000);
         const finalSeq = this.chunkSeq;
         this.chunkSeq = finalSeq + 1;
-        await this.opts.onChunk({ base64: "", chunkSeq: finalSeq, isFinal: true, mimeType: this.mimeType });
+        await this.opts.onChunk({ base64: "", chunkSeq: finalSeq, isFinal: true, mimeType: this.mimeType, ...(stopped ? { stopped } : {}) });
         blog(`[record-chunker] final chunk emitted (seq=${finalSeq})`);
       } catch (err: any) {
         blog(`[record-chunker] final chunk callback failed: ${err?.message || err}`);
@@ -221,7 +289,31 @@ export class MediaRecorderChunker implements RecordingTap {
     blog(`[record-chunker] MediaRecorder started (${this.mimeType}, timeslice=${this.opts.timesliceMs ?? 15000}ms)`);
   }
 
+  /** Stop recording because another recorder takes over: the buffered tail is still delivered, no
+   *  final chunk is. Bounded, since the recorder being replaced may be the thing that is broken.
+   *  Once this resolves, `nextSeq` is fixed and a late chunk is dropped. */
+  async retire(timeoutMs = 2000): Promise<void> {
+    this.retiring = true;
+    this.stopRequested = true;
+    if (this.recorder && this.recorder.state !== "inactive") {
+      const stopped = new Promise<void>((resolve) => { this.resolveFinalChunk = resolve; });
+      try { this.recorder.stop(); } catch (err: any) { blog(`[record-chunker] recorder.stop() threw: ${err?.message || err}`); }
+      await Promise.race([stopped, new Promise<void>((r) => setTimeout(r, timeoutMs))]);
+      this.resolveFinalChunk = null;
+    }
+    this.closed = true;
+    // Let chunks already taken reach the sink first, so the sequence stays in order.
+    await this.settleInFlight(timeoutMs);
+  }
+
+  /** Wait (bounded) until the chunks already taken have reached the sink. */
+  private async settleInFlight(timeoutMs: number): Promise<void> {
+    if (this.inFlight.size === 0) return;
+    await Promise.race([Promise.allSettled([...this.inFlight]), new Promise<void>((r) => setTimeout(r, timeoutMs))]);
+  }
+
   async stop(): Promise<void> {
+    this.stopRequested = true;
     if (!this.recorder) { blog("[record-chunker] stop() before start() — ignoring"); return; }
     if (this.recorder.state === "inactive") { blog("[record-chunker] recorder already inactive"); return; }
 
@@ -273,6 +365,60 @@ function collectAudioStreams(): MediaStream[] {
   return out;
 }
 
+/** The page's elements that play a live audio stream. */
+function liveAudioElements(): HTMLMediaElement[] {
+  return (Array.from(document.querySelectorAll("audio, video")) as HTMLMediaElement[]).filter((el) => {
+    const s = el.srcObject;
+    return s instanceof MediaStream && s.getAudioTracks().some((t) => t.readyState === "live");
+  });
+}
+
+/**
+ * Whether the page's remote audio is dead at the source. WebRTC audio is decoded only as fast as an
+ * element plays it out. When the output device fails, every playing element stops with an error, and a
+ * tap on its stream reads silence from then on, whatever context it uses.
+ */
+export function playbackFailed(): boolean {
+  const els = liveAudioElements();
+  const plays = (el: HTMLMediaElement) => !el.error && !el.paused && !notHeardYet(el);
+  return els.some((el) => el.error || notHeardYet(el)) && !els.some(plays);
+}
+
+/** Elements started again. load() clears the error at once, long before a dead device fails them
+ *  again, so an element counts as playing only when its clock has moved. */
+const startedAgain = new WeakSet<HTMLMediaElement>();
+function notHeardYet(el: HTMLMediaElement): boolean {
+  if (!startedAgain.has(el)) return false;
+  if (el.error || el.paused || !(el.currentTime > 0)) return true;
+  startedAgain.delete(el);
+  return false;
+}
+
+/** Start the failed elements again. True once remote audio is playing (or none had failed). */
+export async function revivePlayback(timeoutMs = 1500): Promise<boolean> {
+  if (!playbackFailed()) return true;
+  for (const el of liveAudioElements()) {
+    if (!el.error && !(startedAgain.has(el) && el.paused)) continue;
+    startedAgain.add(el);
+    try { el.load(); el.play()?.catch?.(() => { /* checked below */ }); } catch { /* checked below */ }
+  }
+  for (const until = Date.now() + timeoutMs; Date.now() < until;) {
+    await new Promise((r) => setTimeout(r, 100));
+    if (!playbackFailed()) return true;
+  }
+  return false;
+}
+
+/** A context at the default sample rate. `deviceless` asks for one that renders on a timer instead of
+ *  an output device, so it works while the device does not; ignored where unsupported. */
+function newAudioContext(deviceless: boolean): AudioContext {
+  if (deviceless) {
+    try { return new AudioContext({ sinkId: { type: "none" } } as AudioContextOptions); }
+    catch { /* unsupported: use the default device */ }
+  }
+  return new AudioContext();
+}
+
 /**
  * A LIVE audio mix that FOLLOWS the meeting. One AudioContext destination that a periodic rescan keeps
  * wired to every current on-page audio stream: it connects newly-appearing streams and prunes ones whose
@@ -295,10 +441,16 @@ class DynamicAudioMixer {
    *  recorder on the meeting's FIRST audio when that audio arrives after the initial wait. */
   onAdded: (() => void) | null = null;
   private intervalMs: number;
+  private stopped = false;
+  private lastTime = -1;
+  /** Epoch ms at which the context was last seen rendering. */
+  aliveAt = Date.now();
 
-  constructor(onEmpty?: () => void, intervalMs = 2000) {
-    this.ctx = new AudioContext();   // default (full) sample rate — NOT the 16 kHz transcription mix
-    this.ctx.resume?.();
+  constructor(onEmpty?: () => void, intervalMs = 2000, opts: { deviceless?: boolean; onError?: () => void } = {}) {
+    this.ctx = newAudioContext(!!opts.deviceless);   // default (full) sample rate — NOT the 16 kHz transcription mix
+    this.ctx.resume?.()?.catch?.(() => { /* checked by isRendering() */ });
+    // Fired when the audio device or the renderer fails. The context renders nothing from then on.
+    this.ctx.addEventListener?.("error", () => { if (!this.stopped) opts.onError?.(); });
     this.dest = this.ctx.createMediaStreamDestination();
     this.onEmpty = onEmpty ?? null;
     this.intervalMs = intervalMs;
@@ -306,6 +458,22 @@ class DynamicAudioMixer {
 
   get stream(): MediaStream { return this.dest.stream; }
   get connectedCount(): number { return this.sources.size; }
+
+  /** Whether the context has rendered audio since the last call; asks a suspended one to resume. */
+  isRendering(): boolean {
+    const state = this.ctx.state as string | undefined;
+    if (state !== undefined && state !== "running") {
+      if (state !== "closed") this.ctx.resume?.()?.catch?.(() => { /* */ });
+      return false;
+    }
+    const t = this.ctx.currentTime;
+    if (typeof t === "number") {
+      if (t === this.lastTime) return false;
+      this.lastTime = t;
+    }
+    this.aliveAt = Date.now();
+    return true;
+  }
 
   /** Connect newly-seen streams; prune streams whose audio has ended. Idempotent — safe every tick. */
   scan(): void {
@@ -343,10 +511,11 @@ class DynamicAudioMixer {
   }
 
   stop(): void {
+    this.stopped = true;
     if (this.timer) { clearInterval(this.timer); this.timer = null; }
     for (const { node } of this.sources.values()) { try { node.disconnect(); } catch { /* */ } }
     this.sources.clear();
-    try { void this.ctx.close(); } catch { /* */ }
+    try { this.ctx.close()?.catch?.(() => { /* already closed */ }); } catch { /* */ }
   }
 }
 
@@ -358,6 +527,9 @@ export interface CreateRecordingTapOptions extends RecordingTapOptions {
   scanIntervalMs?: number;
 }
 
+/** Longest wait between two attempts to restart a failed recorder. */
+const MAX_RESTART_WAIT_MS = 15_000;
+
 /**
  * The browser recording tap, used by BOTH lanes (gmeet, teams) and both hosts
  * (bot, extension): find every audio element → combine → `MediaRecorderChunker`
@@ -367,46 +539,176 @@ export interface CreateRecordingTapOptions extends RecordingTapOptions {
  *
  * Pass `opts.stream` to record a ready stream directly (skips the element
  * combine); otherwise it finds + combines the page's audio elements.
+ *
+ * The page mix is supervised. When its AudioContext reports an error or stops
+ * rendering, the page's audio playback fails, or the MediaRecorder errors, stops
+ * or goes quiet, the tap restores playback, replaces both and goes on in a new
+ * part (`RecordingChunk.part`), retrying until stop().
+ * A final chunk sent while nothing was being recorded says so (`stopped`).
  */
 export function createRecordingTap(opts: CreateRecordingTapOptions): RecordingTap {
+  const timesliceMs = opts.timesliceMs ?? 15000;
+  const intervalMs = opts.scanIntervalMs ?? 2000;
   let chunker: MediaRecorderChunker | null = null;
   let mixer: DynamicAudioMixer | null = null;
   let stopped = false;
   let starting: Promise<void> | null = null;
-  const startChunker = (stream: MediaStream): Promise<void> => {
-    if (starting || stopped) return starting ?? Promise.resolve();
-    const c = new MediaRecorderChunker({
-      stream,
-      timesliceMs: opts.timesliceMs ?? 15000,
-      onChunk: opts.onChunk,
-      onStarted: opts.onStarted,
+
+  // ── supervision of the page mix ──
+  let watch: ReturnType<typeof setInterval> | null = null;
+  let restarting: Promise<void> | null = null;
+  let wake: (() => void) | null = null;          // cuts a restart's wait short on stop()
+  let attempts = 0;                              // restarts since a chunk last arrived
+  let nextSeq = 0;
+  let announced = false;
+  let outage: { atMs: number; reason: string } | null = null;   // set while nothing is being recorded
+
+  const newMixer = (deviceless: boolean): DynamicAudioMixer => {
+    const m: DynamicAudioMixer = new DynamicAudioMixer(() => chunker?.flush(), intervalMs, {
+      deviceless,
+      onError: () => {
+        if (mixer !== m || stopped) return;
+        if (starting) fail("audio_context_error", Date.now());
+        else setTimeout(() => { if (mixer === m && !stopped && !starting) replaceIdleMixer(m); }, intervalMs);
+      },
     });
-    chunker = c;
-    starting = c.start();
+    return m;
+  };
+
+  /** The context failed while still waiting for the first audio: nothing is lost, watch with a new one. */
+  const replaceIdleMixer = (old: DynamicAudioMixer): void => {
+    blog("[record-chunker] audio context failed before the first audio — replaced");
+    mixer = newMixer(true);
+    mixer.onAdded = old.onAdded;
+    old.onAdded = null;
+    old.stop();
+    if (mixer.onAdded) mixer.start();
+  };
+
+  const newChunker = (stream: MediaStream, supervised: boolean, part?: RecordingPart): MediaRecorderChunker => {
+    const c: MediaRecorderChunker = new MediaRecorderChunker({
+      stream,
+      timesliceMs,
+      onChunk: opts.onChunk,
+      onStarted: () => { if (!announced) { announced = true; opts.onStarted?.(); } },
+      firstSeq: part?.firstSeq,
+      part,
+      onFailure: supervised ? (reason) => { if (chunker === c) fail(reason, Date.now()); } : undefined,
+      finalStopped: supervised ? () => {
+        if (outage && !c.producedData) return outage;
+        return Date.now() - c.lastDataAt > 2 * timesliceMs ? { atMs: c.lastDataAt, reason: "recorder_stalled" } : undefined;
+      } : undefined,
+    });
+    return c;
+  };
+
+  const startChunker = (stream: MediaStream, supervised: boolean): Promise<void> => {
+    if (starting || stopped) return starting ?? Promise.resolve();
+    chunker = newChunker(stream, supervised);
+    starting = chunker.start();
+    if (supervised) startWatch();
     return starting;
   };
+
+  /** The recorder stopped delivering at `atMs`. Replace it, unless that is already under way. */
+  const fail = (reason: string, atMs: number): void => {
+    if (stopped || restarting) return;
+    blog(`[record-chunker] recording interrupted (${reason}) — restarting the recorder`);
+    restarting = restart({ atMs, reason })
+      .catch((err: any) => { blog(`[record-chunker] restart failed: ${err?.message || err}`); })
+      .finally(() => { restarting = null; });
+  };
+
+  const restart = async (failure: { atMs: number; reason: string }): Promise<void> => {
+    const old = chunker;
+    if (old) {
+      if (old.producedData) attempts = 0;
+      await old.retire();
+      nextSeq = old.nextSeq;
+      // A recorder that never delivered extends the outage before it; one that did starts a new one.
+      if (old.producedData) outage = failure;
+      else outage = outage ?? { atMs: old.lastDataAt, reason: failure.reason };
+      chunker = null;
+    }
+    outage = outage ?? failure;
+    mixer?.stop();
+    mixer = null;
+    while (!stopped) {
+      const waitMs = attempts === 0 ? 0 : Math.min(intervalMs * 2 ** (attempts - 1), MAX_RESTART_WAIT_MS);
+      if (waitMs > 0) {
+        await new Promise<void>((resolve) => { wake = resolve; setTimeout(resolve, waitMs); });
+        wake = null;
+        if (stopped) return;
+      }
+      // The output device is what usually failed, so try first without one, then with it.
+      const deviceless = attempts % 2 === 0;
+      attempts++;
+      let m: DynamicAudioMixer | null = null;
+      try {
+        // One device failure reaches the contexts and the elements within the same moment, in any order.
+        if (attempts === 1) await new Promise((r) => setTimeout(r, 200));
+        if (!(await revivePlayback())) throw new Error("the page's audio playback is still failing");
+        if (stopped) return;
+        m = newMixer(deviceless);
+        mixer = m;
+        m.start();
+        const part: RecordingPart = { firstSeq: nextSeq, startedAtMs: Date.now(), stoppedAtMs: outage!.atMs, reason: outage!.reason };
+        const c = newChunker(m.stream, true, part);
+        await c.start();
+        if (c.getMediaRecorder()?.state === "recording") {
+          chunker = c;
+          blog(`[record-chunker] recorder restarted (attempt ${attempts}, chunks continue at ${nextSeq})`);
+          return;
+        }
+      } catch (err: any) {
+        blog(`[record-chunker] restart attempt ${attempts} failed: ${err?.message || err}`);
+      }
+      m?.stop();
+      mixer = null;
+    }
+  };
+
+  const startWatch = (): void => {
+    if (watch) return;
+    const contextLimitMs = Math.max(5000, 2 * intervalMs);
+    const chunkLimitMs = Math.max(3 * timesliceMs, 2 * intervalMs);
+    let tickAt = Date.now();
+    watch = setInterval(() => {
+      const now = Date.now();
+      const late = now - tickAt > 3 * intervalMs;
+      tickAt = now;
+      const m = mixer, c = chunker;
+      if (stopped || restarting || !m || !c) return;
+      const rendering = m.isRendering();
+      // The page itself was frozen: nothing can be read from clocks that did not run.
+      if (late) { m.aliveAt = now; c.lastDataAt = now; return; }
+      if (c.producedData) { attempts = 0; outage = null; }   // recording again
+      if (playbackFailed()) fail("audio_playback_error", now);
+      else if (!rendering && now - m.aliveAt > contextLimitMs) fail("audio_context_stalled", m.aliveAt);
+      else if (now - c.lastDataAt > chunkLimitMs) fail("recorder_stalled", c.lastDataAt);
+    }, intervalMs);
+  };
+
   return {
     async start(): Promise<void> {
       stopped = false;
-      if (opts.stream) { await startChunker(opts.stream); return; }
+      if (opts.stream) { await startChunker(opts.stream, false); return; }
       // No ready stream ⇒ build a LIVE mix of the page's audio. Wait (bounded) for the first stream —
       // post-admission the participant / injected <audio> elements appear a beat late — so the
       // MediaRecorder's onStarted t=0 aligns with real audio; the rescan then follows the churn.
       // onEmpty → flush the recorder's buffered tail the instant the mix goes silent (meeting close),
       // so the final partial timeslice (the last few seconds of speech) is a real chunk before the
       // page navigates away on eviction.
-      const intervalMs = opts.scanIntervalMs ?? 2000;
-      const m = new DynamicAudioMixer(() => chunker?.flush(), intervalMs);
-      mixer = m;
+      mixer = newMixer(false);
       for (let i = 0; i < 5; i++) {
-        m.scan();
-        if (m.connectedCount > 0) break;
+        mixer.scan();
+        if (mixer.connectedCount > 0) break;
         await new Promise((r) => setTimeout(r, intervalMs));
         if (stopped) return;
       }
-      if (m.connectedCount > 0) {
-        m.start();
-        await startChunker(m.stream);
+      if (mixer.connectedCount > 0) {
+        mixer.start();
+        await startChunker(mixer.stream, true);
         return;
       }
       // Still no audio after the initial wait. NEVER give up: Zoom mirrors a participant's track into
@@ -414,18 +716,30 @@ export function createRecordingTap(opts: CreateRecordingTapOptions): RecordingTa
       // (21 s on one live meeting; the old give-up here lost the whole 28-minute recording). Keep
       // the rescan running and start the recorder on the first stream, without blocking start().
       blog("[record-chunker] no audio streams yet — recording starts with the first one");
-      m.onAdded = () => {
-        m.onAdded = null;
-        if (stopped || mixer !== m) return;
+      mixer.onAdded = () => {
+        if (stopped || !mixer) return;
+        mixer.onAdded = null;
         blog("[record-chunker] first audio stream — recording started");
-        void startChunker(m.stream).catch(() => { /* chunker logs its own refusal */ });
+        void startChunker(mixer.stream, true).catch(() => { /* chunker logs its own refusal */ });
       };
-      m.start();
+      mixer.start();
     },
     async stop(): Promise<void> {
       stopped = true;
+      if (watch) { clearInterval(watch); watch = null; }
+      wake?.();
       if (starting) await starting.catch(() => { /* */ });
-      await chunker?.stop();
+      if (restarting) await restarting;
+      const c = chunker;
+      const seq = c?.nextSeq ?? nextSeq;
+      if (c && c.getMediaRecorder()?.state === "recording") {
+        await c.stop();
+      } else if (starting && !opts.stream && seq > 0) {
+        // Nothing was being recorded when the meeting ended: close the recording and say so.
+        const at = outage ?? { atMs: c?.lastDataAt ?? Date.now(), reason: "recorder_stopped" };
+        try { await opts.onChunk({ base64: "", chunkSeq: seq, isFinal: true, mimeType: "audio/webm", stopped: at }); }
+        catch (err: any) { blog(`[record-chunker] final chunk callback failed: ${err?.message || err}`); }
+      }
       chunker = null;
       starting = null;
       mixer?.stop();

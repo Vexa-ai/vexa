@@ -55,7 +55,7 @@ LIST_MEDIA_FILE_KEYS = ("id", "type", "format", "duration_seconds", "file_size_b
 #: caller already knows they are themselves.
 LIST_RECORDING_KEYS = (
     "id", "meeting_id", "status", "created_at", "completed_at", "playback_url",
-    "deletion_pending",
+    "deletion_pending", "incomplete", "gaps",
 )
 
 
@@ -304,6 +304,7 @@ def build_router(
                 chunk_seq=chunk_seq, is_final=is_final,
                 duration_seconds=duration_seconds, sample_rate=sample_rate,
                 capture_started_at_ms=meta.get("capture_started_at_ms"),
+                parts=meta.get("parts"), gaps=meta.get("gaps"),
             )
         except SessionNotFound as e:
             raise HTTPException(status_code=404, detail=str(e))

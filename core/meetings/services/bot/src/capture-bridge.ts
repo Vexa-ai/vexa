@@ -43,7 +43,7 @@ import { getJoinBrowserArgs, describeZoomSignInCookies } from '@vexa/join';
 import type { RecordingMasterFormat } from '@vexa/recording';
 import { isMixedLanePlatform, isPerTrackLanePlatform, type Invocation } from './config.js';
 import type { BotPipeline } from './pipeline.js';
-import type { BotRecordingSink } from './recording.js';
+import { recordingTimesliceMs, type BotRecordingSink, type ChunkInfo } from './recording.js';
 import type { TelemetrySink } from './ports.js';
 import type { RemoteAudioActivityTap } from './aloneness.js';
 import { createTtsPlayback } from './tts-playback.js';
@@ -1519,16 +1519,12 @@ export async function startRecording(page: Page, inv: Invocation, recording: Bot
   // ≥2 parts in a short meeting (#509 A5); default 15000 (production parity). Each timeslice is a
   // chunk uploaded the moment it is produced (recording.ts sink), so a SIGKILL leaves every
   // finished part durable (#412). Invalid / non-positive values fall back to the default.
-  const timesliceMs = ((): number => {
-    const raw = process.env.VEXA_RECORDING_TIMESLICE_MS;
-    const n = raw ? parseInt(raw, 10) : NaN;
-    return Number.isFinite(n) && n > 0 ? n : 15000;
-  })();
+  const timesliceMs = recordingTimesliceMs();
   // Node-side: decode one base64 recording.v1 chunk → the per-chunk upload sink. mimeType→format.
-  await page.exposeFunction('__vexaRecordingChunk', (base64: string, chunkSeq: number, isFinal: boolean, mimeType: string, startedAtMs?: number): void => {
+  await page.exposeFunction('__vexaRecordingChunk', (base64: string, chunkSeq: number, isFinal: boolean, mimeType: string, startedAtMs?: number, info?: ChunkInfo): void => {
     const bytes = base64 ? new Uint8Array(Buffer.from(base64, 'base64')) : new Uint8Array(0);
     const format: RecordingMasterFormat = /wav/i.test(mimeType) ? 'wav' : 'webm';
-    recording.chunk(key, chunkSeq, isFinal, format, bytes, startedAtMs);
+    recording.chunk(key, chunkSeq, isFinal, format, bytes, startedAtMs, info);
   }).catch((e: Error) => { if (!String(e.message).includes('already registered')) throw e; });
 
   // Page-side: start the generic recording tap (finds + combines the page audio elements).
@@ -1539,8 +1535,8 @@ export async function startRecording(page: Page, inv: Invocation, recording: Bot
       w.__vexaRecordingTap = w.VexaBrowserUtils.createRecordingTap({
         onStarted: () => { recordingStartedAtMs = Date.now(); },
         timesliceMs,
-        onChunk: async (c: { base64: string; chunkSeq: number; isFinal: boolean; mimeType: string }) => {
-          try { await w.__vexaRecordingChunk(c.base64, c.chunkSeq, c.isFinal, c.mimeType, recordingStartedAtMs); return true; }
+        onChunk: async (c: { base64: string; chunkSeq: number; isFinal: boolean; mimeType: string } & ChunkInfo) => {
+          try { await w.__vexaRecordingChunk(c.base64, c.chunkSeq, c.isFinal, c.mimeType, recordingStartedAtMs, { part: c.part, stopped: c.stopped }); return true; }
           catch { return false; }
         },
       });
