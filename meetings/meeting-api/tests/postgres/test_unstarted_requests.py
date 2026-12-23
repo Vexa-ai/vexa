@@ -789,16 +789,16 @@ def test_a_write_that_is_not_a_start_does_not_make_an_old_row_young():
     _run(body)
 
 
-@pytest.mark.parametrize("status", ["active", "needs_help"])
-def test_the_sweep_leaves_a_stopped_bot_that_got_in_to_the_probe(status):
-    """Only a bot stopped on its way in is deleted unasked."""
+@pytest.mark.parametrize("status,then,deleted", [("active", "active", []), ("needs_help", "failed", ["w"])])
+def test_the_sweep_deletes_unasked_only_a_stopped_bot_on_its_way_in(status, then, deleted):
+    """A bot that got in is left to the probe. One that waits for help is still on its way in: a stop ends it."""
     async def body(c):
         c.runtime._workloads = {"w": {"workloadId": "w", "state": "running"}}
         mid = await c.row(A, status=status, bot_container_id="w", data={"stop_requested": True})
         await c.repo.create_session(meeting_id=mid, session_uid="s-1")
         await _old(c, mid)
         await _sweep(c)
-        assert await c.status(mid) == status and c.runtime.deleted == []
+        assert await c.status(mid) == then and c.runtime.deleted == deleted
 
     _run(body)
 
