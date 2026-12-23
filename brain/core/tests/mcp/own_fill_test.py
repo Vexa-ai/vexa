@@ -52,13 +52,13 @@ class FakeServer:
     @staticmethod
     def tx(me): return Cursor()
 
-    LIMITS = {"now_plus_days": 366, "now_plus_minutes": 60}   # the seeded record's (stand-seed/product/operator/limits.json)
+    LIMITS = {"now_plus_days": 366, "now_plus_minutes": 60}   # the installed record's
 
     @classmethod
     def limit(cls, name): return cls.LIMITS[name]
 
     @classmethod
-    def write(cls, me, ops, pre=None, post=None):
+    def write(cls, me, ops, pre=None, post=None, *, account_folders=()):
         cls.written.append((me, ops, cls.AGENT.repress))
         return [{"id": "x", "rev": 1}]
 

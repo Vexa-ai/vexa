@@ -19,7 +19,7 @@ import os
 import re
 import secrets
 import time
-from typing import Optional
+from typing import Mapping, Optional
 from urllib.parse import quote
 
 from vexa_runtime.backends.k8s import placement as pod_scheduling
@@ -68,6 +68,35 @@ def browser_session_subdomain(workload_id: str, env: Optional[dict] = None) -> O
         return None
     name = ((env if env is not None else os.environ).get(SUBDOMAIN_ENV) or "").strip() or DEFAULT_SUBDOMAIN
     return name
+
+#: A browser workload's /dev/shm: Chromium keeps its renderer buffers there and runs without
+#: --disable-dev-shm-usage, while a container's own /dev/shm is commonly 64Mi. The volume is
+#: memory-backed, so what the browser writes to it counts against the container's memory limit.
+#: The Docker backend's counterpart is DOCKER_SHM_SIZE.
+BOT_SHM_SIZE_ENV = "RUNTIME_K8S_BOT_SHM_SIZE"
+DEFAULT_BOT_SHM_SIZE = "2Gi"
+SHM_VOLUME = "dshm"
+_MEMORY_QUANTITY = re.compile(r"^[1-9][0-9]*(Ki|Mi|Gi|k|M|G)?$")
+
+
+def bot_shm_size(env: Mapping[str, str]) -> Optional[str]:
+    """The operator's size for a browser workload's ``/dev/shm``, or None when it is ``0`` (the
+    container runtime's own /dev/shm). Raises :class:`ValueError` naming the setting."""
+    raw = (env.get(BOT_SHM_SIZE_ENV) or "").strip() or DEFAULT_BOT_SHM_SIZE
+    if raw == "0":
+        return None
+    if not _MEMORY_QUANTITY.match(raw):
+        raise ValueError(f"{BOT_SHM_SIZE_ENV} must be a memory quantity such as 2Gi or 512Mi, or 0 for none")
+    return raw
+
+
+def apply_shm(spec: dict, container: dict, size: str) -> None:
+    """Mount a memory-backed volume of at most ``size`` at the container's ``/dev/shm``."""
+    spec["volumes"] = [*spec.get("volumes", []),
+                       {"name": SHM_VOLUME, "emptyDir": {"medium": "Memory", "sizeLimit": size}}]
+    container["volumeMounts"] = [*container.get("volumeMounts", []),
+                                 {"name": SHM_VOLUME, "mountPath": "/dev/shm"}]
+
 
 # A workload id is the caller's (a chat unit is `agent-<subject>-chat-scaffold-<token_urlsafe>`:
 # capitals, `_`, past 63 characters), but a Pod name, a container name and a label value are not.
@@ -544,6 +573,7 @@ def build_pod(
     avoid_nodes: tuple[str, ...] = (),
     test_room: Optional[pod_scheduling.PlacementForTestRooms] = None,
     bot_placement: Optional[pod_scheduling.BotPlacement] = None,
+    shm_size: Optional[str] = None,
 ) -> dict:
     """The COMPLETE Pod object a spawn submits — every field the workload needs, in one manifest.
 
@@ -631,6 +661,8 @@ def build_pod(
         for key in OVERLAY_CONTAINER_KEYS:
             if key in overlay_container:
                 container[key] = overlay_container[key]
+    if shm_size:
+        apply_shm(pod["spec"], container, shm_size)
     # The profile's own placement (operator configuration, validated at boot): its node selector
     # and tolerations, when set, replace the runtime-wide ones above; its priority class and pull
     # secrets have no runtime-wide counterpart. Nothing here comes from the workload's env.
@@ -722,6 +754,8 @@ class K8sBackend:
         self._test_room = pod_scheduling.room_placement_from_env(os.environ)
         # Meeting bots' packing and draining-node preferences (RUNTIME_K8S_BOT_PACKING_WEIGHT, …).
         self._bot_placement = pod_scheduling.bot_placement_from_env(os.environ)
+        # A browser workload's /dev/shm size, validated here at boot too.
+        self._bot_shm_size = bot_shm_size(os.environ)
         extra_ca(dict(os.environ))                       # a malformed extra CA stops the boot by name
 
     def _pname(self, workload_id: str) -> str:
@@ -801,6 +835,7 @@ class K8sBackend:
             avoid_nodes=tuple(avoid_nodes),
             test_room=self._test_room if test_room else None,
             bot_placement=(self._bot_placement if runnable.labels.get(CLASS_LABEL) == "bot" else None),
+            shm_size=(self._bot_shm_size if runnable.labels.get(CLASS_LABEL) == "bot" else None),
         )
         self._exited.pop(name, None)
         self._oom.discard(name)

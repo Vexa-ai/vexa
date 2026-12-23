@@ -143,8 +143,9 @@ def test_every_deleted_route_refuses_unsigned_and_dropped_roles(client, signed, 
 
 
 # --- 4 ------------------------------------------------------------------------------------------
+#: "tools/call" is MCP's method name for a tool of the brain itself, not the deleted route /api/connections/{cid}/call.
 SENDERS = re.compile(r"(?i)(smtplib|smtp[-_]credential|sendMessage|api\.telegram\.org|sendUpdates|"
-                     r"custom[-_]secret\b|/call\b|git[-_]secret|bot[-_]account|model[-_]key|"
+                     r"custom[-_]secret\b|(?<!\btools)/call\b|git[-_]secret|bot[-_]account|model[-_]key|"
                      r"secret_service|service_oauth|mail_secret|signals_key|write_calendar_event|"
                      r"create_gmail_draft|read_account)")
 #: Lines that keep reading data the deleted routes left behind (the sealed metadata schema, the

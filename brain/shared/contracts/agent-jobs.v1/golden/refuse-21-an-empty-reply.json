@@ -1,0 +1,13 @@
+{
+ "title": "an empty reply",
+ "schema": "agent-jobs.schema.json#/$defs/call",
+ "verdict": "refuse",
+ "value": {
+  "name": "reply_chat",
+  "arguments": {
+   "thread": "77777777-7777-4777-8777-777777777777",
+   "text": " ",
+   "request_id": "4590b77d-1848-8cf7-9b99-645c392e44d2"
+  }
+ }
+}

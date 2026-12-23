@@ -276,7 +276,7 @@ class Door:
         self.e2e: Any = None              # e2e_account.E2EAccounts: the operator's end-to-end test accounts; None: off
 
     def verify(self, raw: bytes, header: str, pq: str = "") -> dict:
-        from cryptography.exceptions import InvalidSignature  # noqa: PLC0415
+        from cryptography.exceptions import InvalidSignature
 
         if not header.startswith("ed25519=") or len(raw) > MAX_BODY:
             raise PermissionError

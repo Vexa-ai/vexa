@@ -6,7 +6,8 @@ re-press the in link (src, kind, dst) is already there (PK, core/sql/03-tables.s
 run in-process through mcp.run_declared with the caller's own identity, over a pool of core_app connections:
   1. press, revoke (end $own), re-press with the same in {$account}: the same id, unended, one live link, the link step existing;
   2. a re-press when the link was never removed: ok, still one link;
-  3. a duplicate link outside the re-press case still answers 409 (a tool's two equal links; the batch door);
+  3. a duplicate link outside the re-press case is found too, and written once (a tool's two equal links; the batch door); a link to an
+     ended node stays 409;
   4. a re-press filing into a collection the caller may no longer file into: refused, nothing written (the node stays ended).
 """
 import json, os, sys, uuid
@@ -80,12 +81,18 @@ C.add("re-press with the node live and the link there: ok, unend null, link foun
 a, f = run(P, tool([{"op": "node", "as": "n", "body": {"kind": "Note"}},
                     {"op": "link", "src": "n", "dst": {"$account": "consents"}, "kind": "in"},
                     {"op": "link", "src": "n", "dst": {"$account": "consents"}, "kind": "in"}]))
-C.add("a tool's two equal links from a node it made (no re-press): 409 exists, nothing written",
-      f is not None and f.status == 409 and f.extra.get("reason") == "exists" and notes(P) == 1, f and (f.status, f.msg, f.extra))
-try: S.write(P, [{"op": "link", "src": MINE, "dst": COLL, "kind": "in"}]); f = None
-except S.Fail as e: f = e
-C.add("the batch door: the same link again is 409 exists (the re-press set is a tool call's only)",
-      f is not None and f.status == 409 and f.extra.get("reason") == "exists" and links(COLL) == 1, f and (f.status, f.msg, f.extra))
+C.add("a tool's two equal links from a node it made (no re-press): the second is found (existing), one link and one node written",
+      f is None and not res(a, 1).get("existing") and res(a, 2).get("existing") is True and links(COLL, res(a, 0)["id"]) == 1 and notes(P) == 2,
+      (a, f and (f.status, f.msg, f.extra)))
+def again(src, dst, kind):
+    try: return S.write(P, [{"op": "link", "src": src, "dst": dst, "kind": kind}])[0], None
+    except S.Fail as e: return None, e
+a, f = again(MINE, COLL, "in")
+C.add("the batch door: the same link again is found (existing), nothing written", f is None and a.get("existing") is True and links(COLL) == 1, (a, f and (f.status, f.msg, f.extra)))
+GONE = w.run(P, "SELECT core_node_new(%s)::text", (J({"kind": "Card"}),))[0][0]
+a, f = again(MINE, GONE, 100); S.write(P, [{"op": "end", "id": GONE}]); a2, f2 = again(MINE, GONE, 100)
+C.add("the batch door: the same link again to a node ended since is 409 exists", f is None and not a.get("existing") and f2 is not None and f2.status == 409
+      and f2.extra.get("reason") == "exists", (a, a2, f2 and (f2.status, f2.msg, f2.extra)))
 a, f = run(P, press(None))
 C.add("a plain press (no existing): answers existing, writes nothing, the link step not reached", f is None and len(a["results"]) == 1
       and res(a, 0).get("existing") is True and links(COLL) == 1, (a, f and f.msg))

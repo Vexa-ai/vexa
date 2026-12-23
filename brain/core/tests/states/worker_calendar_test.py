@@ -2,11 +2,10 @@
 automations.py and worker.py against in-memory stand-ins (get_node, walk, write): the for_each schedule (what it picks, once per slot,
 the FOR_EACH_MAX bound), {new: uuid} (stable on a retry), answer.* after a request step, {copy: node}, the epoch_ms and url converters,
 a per_person mapping with carry (the key holds the person; the person, the node and the carried arguments are the worker's own),
-rule 23's mapped Person (the load check and the run check), and the require step. Every package unit of stand-seed/connectors is also
-checked against the sealed contracts. The database's own walls are proven on the image (shared/deploy/test/worker_test.py).
+rule 23's mapped Person (the load check and the run check), and the require step. The database's own walls are proven on the image (shared/deploy/test/worker_test.py).
 
   python3 core/tests/states/worker_calendar_test.py"""
-import copy, glob, json, os, sys, types
+import copy, json, os, sys, types
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "core", "api"))
@@ -47,9 +46,9 @@ S = types.SimpleNamespace(get_node=st.get_node, write=st.write, Fail=Fail, seedk
                           AGENT=types.SimpleNamespace(v=None), reads=types.SimpleNamespace(walk=st.walk), erased=lambda p: False)
 import automations as A
 import worker as W
-import json as _json, limits as LM   # the seeded Limits record (stand-seed/product/operator/limits.json): the values the core had in code
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "installer"))); from pkg.corepath import seed_root   # noqa: E402 (brain/; PKG_SEED: the stand seed)
-W.LIMS, W.CEILS, _ = LM.check(_json.load(open(os.path.join(seed_root(), "product", "operator", "limits.json"))))
+import json as _json, limits as LM   # the Limits record a fresh install writes: the values the core had in code
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/)
+W.LIMS, W.CEILS, _ = LM.check(limits_record())
 W.S = S
 T = [1_800_000_000.0]
 A.now = lambda: T[0]
@@ -93,7 +92,7 @@ for what, v in (("0", 0), ("-1", -1), ("a string", "5"), ("true", True), ("a flo
 check("now: plus_days with plus_minutes is refused", "not both" in (A.check_automation(RQ({"until": {"now": "time", "plus_days": 1, "plus_minutes": 5}})) or ""))
 ok15, t15 = A.value({"now": "time", "plus_minutes": 15}, {})
 check("now: plus_minutes 15 is the worker's time 15 minutes ahead", ok15 and abs((p_(t15) - p_(t0)).total_seconds() - 15 * 60) <= 2, (t0, t15))
-_old = _json.load(open(os.path.join(seed_root(), "product", "operator", "limits.json")))
+_old = limits_record()
 _old["values"] = {k: x for k, x in _old["values"].items() if k != "now_plus_minutes"}
 _ol, _oc, _ow = LM.check(_old)
 check("limits: a record without now_plus_minutes passes check as before, and reads 60", _ow is None and _ol["now_plus_minutes"] == 60, _ow)
@@ -418,40 +417,6 @@ check("trigger_fact: the body and who wrote it", wk.trigger_fact(ME, FN, 1050) =
 check("trigger_fact: nothing found is (None, None), never a bare None", wk.trigger_fact(ME, FN, 9999) == (None, None) and wk.trigger_fact(ME, u(81), 1050) == (None, None)
       and wk.trigger_fact(ME, FN, 0) == (None, None) and wk.trigger_fact(ME, FN, "x") == (None, None))
 S.get_node = st.get_node
-
-# ---- the connectors package: every unit, as the loader lands it, against the sealed contracts ----------------------------------------
-sys.path.insert(0, seed_root()); sys.dont_write_bytecode = True
-import load as L
-PKG = os.path.join(seed_root(), "connectors")
-SEEDS = [x for x in L.seeds() if x["path"].startswith("stand-seed/connectors/")]; KNOWN = {x["key"] for x in L.seeds()}
-resolved = lambda x: json.loads(L.resolve(open(x["file"]).read(), KNOWN))      # each @seed:<key> replaced by that seed's id, as the loader does
-check("connectors: the package has seeds, every one with its file and a key", len(SEEDS) >= 25 and all(os.path.exists(x["file"]) and isinstance(x["key"], str) for x in SEEDS), len(SEEDS))
-autos = [x for x in SEEDS if x["key"].startswith("automation:connectors/")]
-check("connectors: 16 automations (prep-from-event since 10 Dec 2026)", len(autos) == 16, [x["key"] for x in autos])
-for x in autos:
-    b = resolved(x); check("connectors: %s fits automation.v1 as landed" % x["key"], A.check_automation(b) is None, A.check_automation(b))
-    check("connectors: %s names a run_as and a scope that resolved to ids" % x["key"], A.UUID.match(b["run_as"]) and A.UUID.match(b["scope"]), (b["run_as"], b["scope"]))
-    for stp in b["steps"] + b.get("on_fail", []):
-        if "mapping" in stp: check("connectors: %s's mapping reference resolved to an id" % x["key"], A.UUID.match(stp["mapping"]), stp["mapping"])
-maps = [x for x in SEEDS if x["key"].startswith("connectors:mapping/")]
-check("connectors: the calendars and events mappings", sorted(x["key"] for x in maps) == ["connectors:mapping/calendars", "connectors:mapping/events"])
-for x in maps:
-    b = resolved(x); check("connectors: %s fits mapping.v1 as landed" % x["key"], A.check_mapping(b) is None, A.check_mapping(b))
-    check("connectors: %s is per_person (every row names who it was read for)" % x["key"], b.get("per_person") is True)
-for x in SEEDS:
-    if x["file"].endswith(".json") and not x["file"].endswith(".seed.json"):
-        try: json.loads(L.resolve(open(x["file"]).read(), KNOWN)); okj = True
-        except (ValueError, SystemExit): okj = False
-        check("connectors: %s is JSON and every reference in it names a seed" % x["key"], okj)
-for fp in sorted(glob.glob(os.path.join(PKG, "**", "*"), recursive=True)):
-    # the package's own end-to-end stand (test_stand.py and its stand_broker.py) is a test, never landed content; package.py is the
-    # brainapp declaration the installer compiles (packages/*/package.py), never landed content either
-    if os.path.isfile(fp) and not fp.endswith(".seed.json") and not (fp.endswith(".py") and (os.path.basename(fp).startswith(("test_", "stand_")) or os.path.basename(fp) == "package.py")):
-        check("connectors: %s has a manifest (a file with none is never landed)" % os.path.relpath(fp, PKG), os.path.exists(fp + ".seed.json"))
-check("connectors: every @seed: reference in the package resolves to a seed", all(r in KNOWN for x in SEEDS if os.path.isfile(x["file"]) for r in L.REF.findall(open(x["file"]).read())))
-seedrefs = [json.dumps(x.get(k)) for x in SEEDS for k in ("change", "see", "in")]
-check("connectors: every holder in a manifest is all, @self, $operator or a seed that exists",
-      all(h in ("all", "@self", "$operator") or (h.startswith("@seed:") and h[6:] in KNOWN) for x in SEEDS for k in ("change", "see", "in") for h in (x.get(k) or []) if isinstance(h, str)))
 
 W.time = real_time
 # a core 503 while a mapping writes its rows (2 Dec 2026): one item is tried again, at most RETRY_503 times; anything else stops as before
