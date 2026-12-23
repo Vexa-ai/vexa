@@ -1,0 +1,8 @@
+{
+  "type": "error",
+  "error": "invalid_subscribe_payload",
+  "changed_in": "1.0",
+  "do_instead": "leave 'streams' out, or send [\"transcript\"]",
+  "docs": "https://docs.vexa.ai/upgrade-to-1-0",
+  "details": "the 'signals' stream was removed; nothing was subscribed"
+}

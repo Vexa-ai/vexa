@@ -339,3 +339,32 @@ async def test_the_socket_reads_its_scopes_from_the_route_table(monkeypatch):
     assert auth.asked == 0
     ws.disconnect()
     await asyncio.wait_for(task, timeout=2)
+
+
+@pytest.mark.parametrize("streams", [["everything"], ["transcript", "everything"], [], "transcript", {}, 0, False,
+                                     [["transcript"]], [None]])
+async def test_a_stream_there_is_not_is_refused_and_the_socket_stays_open(streams):
+    ws = _WS(inbound=[{**SUBSCRIBE, "streams": streams}, {"action": "ping"}], api_key=API_KEY)
+    redis, auth = _redis_and_auth()
+    await _run_multiplex(ws, auth, redis)
+    assert ws.sent == [{"type": "error", "error": "invalid_subscribe_payload",
+                        "details": "'streams' must be a non-empty list of ['transcript']"}, {"type": "pong"}]
+
+
+@pytest.mark.parametrize("streams", [["signals"], ["transcript", "signals"], ["signals", "everything"]])
+async def test_a_client_that_asks_for_the_removed_signals_is_told_so(streams):
+    ws = _WS(inbound=[{**SUBSCRIBE, "streams": streams}, {"action": "ping"}], api_key=API_KEY)
+    redis, auth = _redis_and_auth()
+    await _run_multiplex(ws, auth, redis)
+    refused, pong = ws.sent
+    assert (refused["error"], refused["changed_in"]) == ("invalid_subscribe_payload", "1.0")
+    assert "'signals' stream was removed" in refused["details"] and "streams" in refused["do_instead"]
+    assert pong == {"type": "pong"}
+
+
+@pytest.mark.parametrize("named", [{}, {"streams": None}, {"streams": ["transcript"]}])
+async def test_a_subscribe_that_names_the_transcript_or_nothing_is_served(named):
+    ws = _WS(inbound=[{**SUBSCRIBE, **named}], api_key=API_KEY)
+    redis, auth = _redis_and_auth()
+    await _run_multiplex(ws, auth, redis)
+    assert ws.sent == [{"type": "subscribed", "meetings": [{"platform": "google_meet", "native_id": "room-1"}]}]

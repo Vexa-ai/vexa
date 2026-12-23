@@ -1,6 +1,6 @@
 """Request forms and settings the gateway does not take, and what each caller is told to use instead.
 
-A refused request gets one machine-readable frame:
+A refused request gets one machine-readable frame, such as:
 
     {"type": "error", "error": "<code>", "changed_in": "0.13.4",
      "do_instead": "<one line>", "docs": "https://docs.vexa.ai/changes-0-13-4-auth"}
@@ -13,7 +13,7 @@ import os
 import sys
 from typing import Dict, Optional
 
-#: The release whose auth change these refusals describe.
+#: The release whose auth change most of these refusals describe.
 CHANGED_IN = "0.13.4"
 #: The page that says what changed and what to do instead.
 DOCS = "https://docs.vexa.ai/changes-0-13-4-auth"
@@ -23,10 +23,10 @@ WS_KEY_HOW = ("send the key in the x-api-key header, or (a browser) in the subpr
               "new WebSocket(url, ['vexa.v1', 'vexa.key.' + key])")
 
 
-def refusal(error: str, do_instead: str) -> dict:
+def refusal(error: str, do_instead: str, *, changed_in: str = CHANGED_IN, docs: str = DOCS) -> dict:
     """The error frame an old-style request is answered with."""
-    return {"type": "error", "error": error, "changed_in": CHANGED_IN,
-            "do_instead": do_instead, "docs": DOCS}
+    return {"type": "error", "error": error, "changed_in": changed_in,
+            "do_instead": do_instead, "docs": docs}
 
 
 #: What a key /ws refuses for its scopes needs instead.
@@ -37,6 +37,12 @@ SCOPE_HOW = ("use a key that holds the bot or tx scope (every key the quickstart
 #: A websocket that names its key in the URL (``?api_key=``); close 4401 follows. The bot-account
 #: live view (``forward/vnc_relay.py``) refuses it; ``/ws`` still takes it until COMPAT_REMOVED_IN.
 QUERY_KEY_REFUSAL = refusal("api_key_query_removed", WS_KEY_HOW)
+
+
+#: A subscribe that names the transcript signals, a stream 0.14 had; the socket stays open.
+SIGNALS_REFUSAL = {**refusal("invalid_subscribe_payload", "leave 'streams' out, or send [\"transcript\"]",
+                             changed_in="1.0", docs="https://docs.vexa.ai/upgrade-to-1-0"),
+                   "details": "the 'signals' stream was removed; nothing was subscribed"}
 
 
 # -- kept for existing 0.12 clients until COMPAT_REMOVED_IN ------------------------------------------
