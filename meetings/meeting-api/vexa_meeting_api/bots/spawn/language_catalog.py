@@ -144,7 +144,7 @@ async def answer(user_id: int, bot_context: Callable[[int], Awaitable[dict]],
 
 def build_language_catalog_router(bot_context: Callable[[int], Awaitable[dict]],
                                   probe: ModelProbe) -> APIRouter:
-    from vexa_meeting_api.bots.lifecycle.stop.router import resolve_user_id
+    from vexa_meeting_api.doors.inbound.caller import resolve_user_id
 
     router = APIRouter()
 

@@ -143,7 +143,7 @@ async def test_reclaim_orphans_degrades_when_xautoclaim_unsupported():
     have XAUTOCLAIM), so it drives the adapter directly with a client that raises like Redis 6.0."""
     from redis.exceptions import ResponseError
 
-    from vexa_meeting_api.outputs.transcripts.adapters import RedisStreamBus
+    from vexa_meeting_api.outputs.transcripts.redis_bus import RedisStreamBus
 
     class _Redis60:
         async def xgroup_create(self, **kw):
@@ -267,7 +267,7 @@ async def test_list_consumers_degrades_when_xinfo_unsupported():
     consume path. ``prune_idle_consumers`` over such a bus is then a clean no-op."""
     from redis.exceptions import ResponseError
 
-    from vexa_meeting_api.outputs.transcripts.adapters import RedisStreamBus
+    from vexa_meeting_api.outputs.transcripts.redis_bus import RedisStreamBus
 
     class _RedisNoXinfo:
         async def xinfo_consumers(self, *a, **k):
@@ -287,7 +287,7 @@ async def test_list_consumers_reraises_unrelated_response_error():
     Redis fault is not silently swallowed as 'no consumers to prune'."""
     from redis.exceptions import ResponseError
 
-    from vexa_meeting_api.outputs.transcripts.adapters import RedisStreamBus
+    from vexa_meeting_api.outputs.transcripts.redis_bus import RedisStreamBus
 
     class _RedisBadReply:
         async def xinfo_consumers(self, *a, **k):
@@ -304,7 +304,7 @@ async def test_reclaim_orphans_reraises_unrelated_response_error():
     propagate (we don't want a real Redis fault silently swallowed as 'no orphans')."""
     from redis.exceptions import ResponseError
 
-    from vexa_meeting_api.outputs.transcripts.adapters import RedisStreamBus
+    from vexa_meeting_api.outputs.transcripts.redis_bus import RedisStreamBus
 
     class _RedisBadReply:
         async def xgroup_create(self, **kw):

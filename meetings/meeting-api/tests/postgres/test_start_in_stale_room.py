@@ -252,7 +252,7 @@ def test_the_mark_is_in_no_webhook():
 
 
 def _all_parts(sf):
-    from vexa_meeting_api.outputs.recordings.adapters import SqlAlchemyRecordingRepo
+    from vexa_meeting_api.outputs.recordings.sql import SqlAlchemyRecordingRepo
     from vexa_meeting_api.outputs.recordings.fakes import InMemoryStorage
 
     return {"recording_repo": SqlAlchemyRecordingRepo(sf), "storage": InMemoryStorage()}

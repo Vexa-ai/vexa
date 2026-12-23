@@ -250,7 +250,7 @@ async def test_s3_storage_does_not_block_the_event_loop():
     concurrently with a 5ms heartbeat — a non-blocking loop ticks many times; a blocked loop ~never."""
     import asyncio
 
-    from vexa_meeting_api.outputs.recordings.adapters import S3Storage
+    from vexa_meeting_api.outputs.recordings.storage_s3 import S3Storage
 
     class _StubS3(S3Storage):
         def __init__(self, client):
@@ -602,7 +602,7 @@ async def test_s3_storage_list_paginates_past_1000_keys():
     """#769: a single ``list_objects_v2`` caps at 1000 keys and signals more via IsTruncated /
     NextContinuationToken. ``S3Storage.list`` must loop to exhaustion. RED on base: the single
     unpaginated call returns only the first 1000 of 1500 keys, silently dropping 500 chunks."""
-    from vexa_meeting_api.outputs.recordings.adapters import S3Storage
+    from vexa_meeting_api.outputs.recordings.storage_s3 import S3Storage
 
     prefix = "recordings/7/42/sess/audio/"
     keys = [f"{prefix}{i:06d}.wav" for i in range(1500)]

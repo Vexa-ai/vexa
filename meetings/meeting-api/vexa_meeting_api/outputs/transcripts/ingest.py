@@ -409,15 +409,3 @@ def _log(event: str, **fields: Any) -> None:
         log_event(event, audience="system", level="warning", span="collector.ingest", fields=fields)
     except Exception:  # noqa: BLE001
         pass
-
-
-#: Names of ``stream_worker`` that the service's start and its tests take from this module.
-_STREAM_WORKER = ("STREAM_NAME", "CONSUMER_GROUP", "RECLAIM_MIN_IDLE_MS", "consume_segments", "reclaim_segments")
-
-
-def __getattr__(name: str) -> Any:
-    if name in _STREAM_WORKER:
-        from vexa_meeting_api.outputs.transcripts import stream_worker
-
-        return getattr(stream_worker, name)
-    raise AttributeError(name)

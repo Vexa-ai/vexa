@@ -7,10 +7,10 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 from datetime import datetime, timezone
 from typing import Optional
 
+from vexa_meeting_api.machinery.infra.declared_settings import settings
 from vexa_meeting_api.meeting.record.sql_annotate import SqlMeetingAnnotations
 from vexa_meeting_api.meeting.record.sql_delete import SqlMeetingDeletion
 from vexa_meeting_api.meeting.record.sql_list import SqlMeetingList
@@ -354,7 +354,7 @@ class SqlAlchemyTranscriptStore(
         from vexa_meeting_api.outputs.transcripts.db_writer import ACTIVE_MEETINGS_KEY, segments_hash_key
 
         hash_key = segments_hash_key(meeting_id)
-        ttl = int(os.environ.get("REDIS_SEGMENT_TTL", "3600"))
+        ttl = settings.integer("REDIS_SEGMENT_TTL", 3600)
         async with self._redis.pipeline(transaction=True) as pipe:
             pipe.sadd(ACTIVE_MEETINGS_KEY, str(meeting_id))
             pipe.hset(hash_key, segment["segment_id"], json.dumps(segment))

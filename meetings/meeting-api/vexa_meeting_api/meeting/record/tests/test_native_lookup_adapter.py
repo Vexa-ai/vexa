@@ -8,7 +8,7 @@ import pytest
 pytest.importorskip("sqlalchemy")
 from sqlalchemy.dialects import postgresql  # noqa: E402
 
-from vexa_meeting_api.outputs.transcripts.adapters import SqlAlchemyTranscriptStore  # noqa: E402
+from vexa_meeting_api.outputs.transcripts.sql import SqlAlchemyTranscriptStore# noqa: E402
 
 
 @pytest.mark.asyncio

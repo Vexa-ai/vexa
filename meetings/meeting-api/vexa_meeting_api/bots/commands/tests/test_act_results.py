@@ -12,7 +12,7 @@ from doubles.places import MEETINGS
 from vexa_meeting_api.bots.commands.act_results import ACT_RESULT_TTL_SEC, ActResults, act_result_key
 from vexa_meeting_api.outputs.transcripts import consume_segments
 from vexa_meeting_api.outputs.transcripts.fakes import FakeRedisBus, InMemoryTranscriptStore
-from vexa_meeting_api.outputs.transcripts.ingest import CONSUMER_GROUP, STREAM_NAME, reclaim_segments
+from vexa_meeting_api.outputs.transcripts.stream_worker import CONSUMER_GROUP, STREAM_NAME, reclaim_segments
 
 GOLDEN = MEETINGS / "shared" / "contracts" / "transcript.v1" / "golden"
 

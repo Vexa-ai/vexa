@@ -215,7 +215,7 @@ def test_the_sql_store_erases_the_same_keys():
     this pins that it deletes the same tuple the fake does (the fake is exercised end to end above)."""
     import inspect
 
-    from vexa_meeting_api.outputs.transcripts.adapters import SqlAlchemyTranscriptStore
+    from vexa_meeting_api.outputs.transcripts.sql import SqlAlchemyTranscriptStore
 
     src = inspect.getsource(SqlAlchemyTranscriptStore.finalize_completed_artifact_deletion)
     assert "self._redis.delete(*erased_meeting_cache_keys(meeting_id))" in src

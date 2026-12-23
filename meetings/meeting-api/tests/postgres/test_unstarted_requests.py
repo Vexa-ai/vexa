@@ -192,7 +192,7 @@ class _Storage:
 
 
 async def _chunk(c, session, seq):
-    from vexa_meeting_api.outputs.recordings.adapters import SqlAlchemyRecordingRepo
+    from vexa_meeting_api.outputs.recordings.sql import SqlAlchemyRecordingRepo
     from vexa_meeting_api.outputs.recordings.upload import upload_chunk
 
     return await upload_chunk(SqlAlchemyRecordingRepo(c.sf), _Storage(), token_meeting_id=None,
@@ -229,7 +229,7 @@ def test_a_stopping_bot_that_still_uploads_its_recording_is_waited_for():
 
 def test_what_is_not_the_bots_write_does_not_renew_the_grace():
     async def body(c):
-        from vexa_meeting_api.outputs.recordings.adapters import SqlAlchemyRecordingRepo
+        from vexa_meeting_api.outputs.recordings.sql import SqlAlchemyRecordingRepo
 
         mid = await _stopped(c, ago=60)
         r = await c.client.post(f"/meetings/google_meet/{A}/annotate", headers=H, json={"title": "renamed"})

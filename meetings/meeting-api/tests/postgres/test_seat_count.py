@@ -84,7 +84,7 @@ def _run(body, more=None):
         from vexa_meeting_api.app import create_app
         from vexa_meeting_api.bots.spawn.sql.meeting_repo import SqlAlchemyMeetingRepo
         from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient
-        from vexa_meeting_api.outputs.transcripts.adapters import SqlAlchemyTranscriptStore
+        from vexa_meeting_api.outputs.transcripts.sql import SqlAlchemyTranscriptStore
         from vexa_meeting_api.bots.lifecycle.stop.router import InMemoryCommandPublisher
         from vexa_meeting_api.meeting.tables.models import Base
 

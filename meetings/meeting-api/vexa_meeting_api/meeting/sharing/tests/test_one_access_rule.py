@@ -17,7 +17,7 @@ import types
 import pytest
 
 from vexa_meeting_api.meeting.sharing import access_list as share_access
-from vexa_meeting_api.outputs.transcripts.adapters import SqlAlchemyTranscriptStore
+from vexa_meeting_api.outputs.transcripts.sql import SqlAlchemyTranscriptStore
 from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
 
 OWNER_ID, VIEWER_ID, MEMBER_ID, STRANGER_ID = 7, 8, 9, 10

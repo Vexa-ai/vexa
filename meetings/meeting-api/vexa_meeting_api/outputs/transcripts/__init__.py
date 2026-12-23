@@ -21,7 +21,6 @@ Public surface (the front door):
   - ``signed_entry(token, payload)`` — transcript.v1's signer, for a tool that writes the stream the
     way a bot does (the eval harness, the compose tests).
   - ``ports`` — the Protocols: ``TranscriptStore``, ``RedisBus`` (+ ``PubSub``).
-  - ``adapters.build_production_app(...)`` — wire ``create_app`` with real SQLAlchemy + redis.
   - ``fakes`` — ``InMemoryTranscriptStore`` / ``FakeRedisBus`` (offline drivers).
   - ``obs`` — the collector hop's ``logevent.v1`` trace emitter (``TraceMiddleware``, ``log_event``,
     the ``make_*`` factories the in-process conformance chain binds to the gateway's contextvars).

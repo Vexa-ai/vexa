@@ -76,12 +76,3 @@ def for_log(exc: BaseException) -> dict:
         if value is not None:
             fields[name] = value
     return fields
-
-
-def __getattr__(name: str):
-    """The names of `stored_text` for a folder that still imports them from here."""
-    if name in ("Budget", "RESPAWN_HEADS", "safe_row_data", "safe_text"):
-        from vexa_meeting_api.doors.outbound import stored_text
-
-        return getattr(stored_text, name)
-    raise AttributeError(name)

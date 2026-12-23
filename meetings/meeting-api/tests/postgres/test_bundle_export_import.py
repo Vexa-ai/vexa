@@ -49,8 +49,8 @@ class Deployment:
         from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
         from vexa_meeting_api.app import create_app
-        from vexa_meeting_api.outputs.transcripts.adapters import SqlAlchemyTranscriptStore
-        from vexa_meeting_api.outputs.recordings.adapters import SqlAlchemyRecordingRepo
+        from vexa_meeting_api.outputs.transcripts.sql import SqlAlchemyTranscriptStore
+        from vexa_meeting_api.outputs.recordings.sql import SqlAlchemyRecordingRepo
         from vexa_meeting_api.outputs.recordings.fakes import InMemoryStorage
         from vexa_meeting_api.meeting.tables.models import Base
 

@@ -65,7 +65,7 @@ async def _index_valid(engine):
 def _store(engine):
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
-    from vexa_meeting_api.outputs.transcripts.adapters import SqlAlchemyTranscriptStore
+    from vexa_meeting_api.outputs.transcripts.sql import SqlAlchemyTranscriptStore
 
     sf = async_sessionmaker(engine, expire_on_commit=False)
     return sf, SqlAlchemyTranscriptStore(sf)

@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 
-from vexa_meeting_api.outputs.transcripts.adapters import SqlAlchemyTranscriptStore
+from vexa_meeting_api.outputs.transcripts.sql import SqlAlchemyTranscriptStore
 from vexa_meeting_api.outputs.transcripts.sql_segments import segment_to_api
 
 START = datetime(2026, 7, 14, 12, 0, 0, tzinfo=timezone.utc)

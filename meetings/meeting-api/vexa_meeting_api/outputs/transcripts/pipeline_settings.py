@@ -5,6 +5,8 @@ import os
 import socket
 from dataclasses import dataclass
 
+from vexa_meeting_api.machinery.infra.declared_settings import settings
+
 
 @dataclass(frozen=True)
 class PipelineSettings:
@@ -32,13 +34,13 @@ class PipelineSettings:
     def from_env(cls) -> "PipelineSettings":
         """Each setting from the process environment, or that field's default."""
         return cls(
-            immutability_s=float(os.environ.get("IMMUTABILITY_THRESHOLD", cls.immutability_s)),
-            immutability_teams_csrc_confirmed_s=float(os.environ.get(
-                "IMMUTABILITY_THRESHOLD_TEAMS_CSRC_CONFIRMED", cls.immutability_teams_csrc_confirmed_s)),
-            stream_retention_s=float(os.environ.get("STREAM_RETENTION_S", cls.stream_retention_s)),
+            immutability_s=settings.number("IMMUTABILITY_THRESHOLD", cls.immutability_s),
+            immutability_teams_csrc_confirmed_s=settings.number(
+                "IMMUTABILITY_THRESHOLD_TEAMS_CSRC_CONFIRMED", cls.immutability_teams_csrc_confirmed_s),
+            stream_retention_s=settings.number("STREAM_RETENTION_S", cls.stream_retention_s),
             consumer=os.environ.get("COLLECTOR_CONSUMER_NAME") or cls.consumer,
-            reclaim_min_idle_ms=int(os.environ.get("COLLECTOR_RECLAIM_MIN_IDLE_MS", cls.reclaim_min_idle_ms)),
-            consumer_ttl_ms=int(os.environ.get("COLLECTOR_CONSUMER_TTL_MS", cls.consumer_ttl_ms)),
+            reclaim_min_idle_ms=settings.integer("COLLECTOR_RECLAIM_MIN_IDLE_MS", cls.reclaim_min_idle_ms),
+            consumer_ttl_ms=settings.integer("COLLECTOR_CONSUMER_TTL_MS", cls.consumer_ttl_ms),
         )
 
 

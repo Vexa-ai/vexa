@@ -15,7 +15,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from vexa_meeting_api.bots.spawn import mint_meeting_token
-from vexa_meeting_api.outputs.recordings import adapters, build_router
+from vexa_meeting_api.outputs.recordings import build_router, sql
 from vexa_meeting_api.outputs.recordings.fakes import InMemoryRecordingRepo, InMemoryStorage
 from vexa_meeting_api.outputs.recordings.media import RECORDING_MEDIA_FORMATS, RECORDING_MEDIA_TYPES
 from vexa_meeting_api.outputs.recordings.storage_keys import chunk_storage_key
@@ -93,5 +93,5 @@ def test_the_key_builder_refuses_what_the_route_refuses(field, value):
 def test_the_recordings_list_has_one_writer():
     assert not hasattr(RecordingRepo, "put_recordings")
     assert not hasattr(InMemoryRecordingRepo, "put_recordings")
-    assert not any(hasattr(cls, "put_recordings") for cls in vars(adapters).values() if isinstance(cls, type))
+    assert not any(hasattr(cls, "put_recordings") for cls in vars(sql).values() if isinstance(cls, type))
     assert hasattr(RecordingRepo, "mutate_recordings") and hasattr(InMemoryRecordingRepo, "mutate_recordings")

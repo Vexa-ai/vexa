@@ -275,7 +275,7 @@ async def test_the_sql_store_fails_only_uploads_waiting_for_their_transcript():
     from sqlalchemy import text
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-    from vexa_meeting_api.outputs.transcripts.adapters import SqlAlchemyTranscriptStore
+    from vexa_meeting_api.outputs.transcripts.sql import SqlAlchemyTranscriptStore
     from vexa_meeting_api.meeting.tables.models import Base
 
     from tests.postgres.test_bundle_export_import import _EVENT_TIME

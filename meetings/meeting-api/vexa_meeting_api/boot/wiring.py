@@ -26,10 +26,12 @@ from vexa_meeting_api.events import webhooks
 from vexa_meeting_api.health import PipelineWatch
 from vexa_meeting_api.machinery.infra.db import build_engine
 from vexa_meeting_api.meeting.calls import Calls
-from vexa_meeting_api.outputs.recordings.adapters import SqlAlchemyRecordingRepo, build_storage_from_env
-from vexa_meeting_api.outputs.transcripts.adapters import RedisStreamBus, SqlAlchemyTranscriptStore
+from vexa_meeting_api.outputs.recordings.sql import SqlAlchemyRecordingRepo
+from vexa_meeting_api.outputs.recordings.storage_choice import build_storage_from_env
+from vexa_meeting_api.outputs.transcripts.redis_bus import RedisStreamBus
+from vexa_meeting_api.outputs.transcripts.sql import SqlAlchemyTranscriptStore
 from vexa_meeting_api.outputs.transcripts.db_writer import finalize_meeting
-from vexa_meeting_api.outputs.transcripts.ingest import CONSUMER_GROUP, STREAM_NAME
+from vexa_meeting_api.outputs.transcripts.stream_worker import CONSUMER_GROUP, STREAM_NAME
 from vexa_meeting_api.outputs.voice_notes import RedisAudioStreamWriter
 from vexa_meeting_api.schedule.calendar_sync import build_user_sync
 

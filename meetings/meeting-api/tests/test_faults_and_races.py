@@ -31,7 +31,8 @@ from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn import MaxBotsExceeded, SpawnFailed, request_bot
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
-from vexa_meeting_api.outputs.transcripts.ingest import consume_segments, ingest
+from vexa_meeting_api.outputs.transcripts.ingest import ingest
+from vexa_meeting_api.outputs.transcripts.stream_worker import consume_segments
 
 SECRET = "admin-key-for-tests-0123456789abcdef"  # not a published value: the boot refuses those
 USER = 7
@@ -309,15 +310,10 @@ def test_real_loop_factory_survives_throwing_consume(monkeypatch):
 
     We patch the module-level `consume_segments` the loop imports, start the loop task, let it tick
     a few times, then assert the task is still RUNNING (not crashed) and that consume was retried."""
-    import importlib
 
     from doubles.attached_loops import attach_loops
 
-    # `vexa_meeting_api.outputs.transcripts.__init__` re-exports the `ingest` function, shadowing the submodule for
-    # attribute access — use importlib to get the real module object. `attach_background_loops` does
-    # `from .collector.ingest import consume_segments` at call-time, so patching the module attr here
-    # (before the attach) is what the loop closure will pick up.
-    ingest_mod = importlib.import_module("vexa_meeting_api.outputs.transcripts.ingest")
+    from vexa_meeting_api.outputs.transcripts import stream_worker
 
     calls = {"n": 0}
 
@@ -327,7 +323,7 @@ def test_real_loop_factory_survives_throwing_consume(monkeypatch):
             raise RuntimeError("transient stream read failure")
         return 0
 
-    monkeypatch.setattr(ingest_mod, "consume_segments", flaky_consume)
+    monkeypatch.setattr(stream_worker, "consume_segments", flaky_consume)
     monkeypatch.setenv("SEGMENT_CONSUMER_INTERVAL", "0")  # tight loop for the test
 
     async def _run():

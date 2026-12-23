@@ -343,7 +343,7 @@ class _StubS3:
 
 
 def _s3(blob: bytes):
-    from vexa_meeting_api.outputs.recordings.adapters import S3Storage
+    from vexa_meeting_api.outputs.recordings.storage_s3 import S3Storage
 
     stub = _StubS3(blob)
 

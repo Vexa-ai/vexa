@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from vexa_meeting_api.outputs.transcripts.adapters import SqlAlchemyTranscriptStore
+from vexa_meeting_api.outputs.transcripts.sql import SqlAlchemyTranscriptStore
 from vexa_meeting_api.outputs.transcripts.segment_time import in_time_order
 
 START = datetime(2026, 6, 20, 9)          # the database's own form: UTC without a zone

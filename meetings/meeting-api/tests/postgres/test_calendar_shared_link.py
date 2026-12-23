@@ -21,7 +21,7 @@ def test_the_waiting_row_is_marked_until_it_has_the_link(first):
         from sqlalchemy import text
         from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-        from vexa_meeting_api.outputs.transcripts.adapters import SqlAlchemyTranscriptStore
+        from vexa_meeting_api.outputs.transcripts.sql import SqlAlchemyTranscriptStore
         from vexa_meeting_api.meeting.tables.models import Base
 
         engine = create_async_engine(URL)

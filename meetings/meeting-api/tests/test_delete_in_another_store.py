@@ -20,7 +20,9 @@ from tests.postgres.test_room_history import _EVENT_TIME, pytestmark as needs_po
 from tests.postgres.test_room_history import URL as POSTGRES
 
 from vexa_meeting_api.outputs.recordings import build_router, upload_chunk
-from vexa_meeting_api.outputs.recordings.adapters import AzureBlobStorage, GCSStorage, S3Storage
+from vexa_meeting_api.outputs.recordings.storage_azure import AzureBlobStorage
+from vexa_meeting_api.outputs.recordings.storage_gcs import GCSStorage
+from vexa_meeting_api.outputs.recordings.storage_s3 import S3Storage
 from vexa_meeting_api.outputs.recordings.deletion import RecordingInAnotherStore, delete_recording_objects
 from vexa_meeting_api.outputs.recordings.fakes import InMemoryStorage
 from vexa_meeting_api.outputs.recordings.storage_keys import store_of
@@ -146,7 +148,7 @@ def test_the_real_store_keeps_the_row_and_the_documented_step_lets_the_deletion_
         from sqlalchemy import text
         from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-        from vexa_meeting_api.outputs.transcripts.adapters import SqlAlchemyTranscriptStore
+        from vexa_meeting_api.outputs.transcripts.sql import SqlAlchemyTranscriptStore
         from vexa_meeting_api.outputs.recordings.deletion import refuse_other_store
         from vexa_meeting_api.meeting.tables.models import Base, Meeting
 

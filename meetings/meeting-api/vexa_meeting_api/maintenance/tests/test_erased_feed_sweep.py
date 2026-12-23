@@ -99,7 +99,7 @@ def test_the_command_line_prints_one_json_summary(monkeypatch, capsys):
 
 
 def test_the_sql_store_selects_rows_by_the_deletion_stamp():
-    from vexa_meeting_api.outputs.transcripts.adapters import SqlAlchemyTranscriptStore
+    from vexa_meeting_api.outputs.transcripts.sql import SqlAlchemyTranscriptStore
 
     src = inspect.getsource(SqlAlchemyTranscriptStore.erased_meeting_ids)
     assert 'has_key("artifact_deletion")' in src

@@ -63,7 +63,7 @@ async def _run(dry_run: bool) -> dict:
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
     from vexa_meeting_api.machinery.infra.db import build_engine
-    from vexa_meeting_api.outputs.transcripts.adapters import SqlAlchemyTranscriptStore
+    from vexa_meeting_api.outputs.transcripts.sql import SqlAlchemyTranscriptStore
 
     engine = build_engine(_database_url())
     redis_client = aioredis.from_url(

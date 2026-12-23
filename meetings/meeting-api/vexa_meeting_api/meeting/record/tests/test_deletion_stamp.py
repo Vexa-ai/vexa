@@ -124,7 +124,7 @@ def _rows(meeting_data):
 
 def test_an_upload_finds_no_session_on_a_meeting_whose_golden_says_deleted():
     """The production adapter's session rule, over the rows its two queries return."""
-    from vexa_meeting_api.outputs.recordings.adapters import upload_session
+    from vexa_meeting_api.outputs.recordings.sql import upload_session
 
     assert upload_session(*_rows({"recordings": []})) == {"meeting_id": 1, "session_uid": "conn-a"}
     assert upload_session(_rows({})[0], None) is None
@@ -138,7 +138,7 @@ def test_find_session_applies_that_rule():
     import pytest
 
     pytest.importorskip("sqlalchemy")
-    from vexa_meeting_api.outputs.recordings.adapters import SqlAlchemyRecordingRepo
+    from vexa_meeting_api.outputs.recordings.sql import SqlAlchemyRecordingRepo
 
     def lookup(data):
         return asyncio.run(SqlAlchemyRecordingRepo(lambda: _Db(list(_rows(data)))).find_session("conn-a"))

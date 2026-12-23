@@ -10,7 +10,7 @@ What was said in a meeting: taken from the bot's stream, stored, and read back.
 | `segment_entry.py` | the signer of a stream entry, a copy of the contract's (`signed_entry` at the door) |
 | `ports.py` | `TranscriptStore`, `RedisBus`, `PubSub` |
 | `sql.py` | the store over the tables, with `sql_segments.py`, `sql_search.py`, `sql_import.py`; a meeting's own parts are in `meeting/record` and `meeting/sharing` |
-| `redis_bus.py`, `adapters.py` | the Redis side; the production wiring |
+| `redis_bus.py` | the Redis side |
 | `fakes.py` | `InMemoryTranscriptStore` and `FakeRedisBus` |
 | `import_.py`, `gaps.py`, `cursor.py`, `open_drafts.py`, `segment_time.py` | a transcript brought in; what is missing; `?since=`; drafts left open; times of a segment |
 | `obs.py` | the log lines and trace id of this part |

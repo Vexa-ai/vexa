@@ -19,9 +19,10 @@ from datetime import datetime, timezone
 
 import pytest
 
-from vexa_meeting_api.outputs.recordings.adapters import (
-    AzureBlobStorage, GCSStorage, S3Storage, build_storage_from_env,
-)
+from vexa_meeting_api.outputs.recordings.storage_azure import AzureBlobStorage
+from vexa_meeting_api.outputs.recordings.storage_choice import build_storage_from_env
+from vexa_meeting_api.outputs.recordings.storage_gcs import GCSStorage
+from vexa_meeting_api.outputs.recordings.storage_s3 import S3Storage
 
 SETTINGS = (
     "STORAGE_BACKEND", "AZURE_STORAGE_CONNECTION_STRING", "AZURE_STORAGE_ACCOUNT_URL",

@@ -94,7 +94,7 @@ async def test_boot_loop_set_excludes_dead_scheduler_tick(caplog, monkeypatch):
 
     from doubles.attached_loops import attach_loops
     from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
-    from vexa_meeting_api.outputs.transcripts.adapters import RedisStreamBus
+    from vexa_meeting_api.outputs.transcripts.redis_bus import RedisStreamBus
     from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
 
     app = create_app()

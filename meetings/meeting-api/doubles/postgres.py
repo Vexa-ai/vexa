@@ -213,7 +213,7 @@ async def pg_store(pg_schema):
     from sqlalchemy import text
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-    from vexa_meeting_api.outputs.transcripts.adapters import SqlAlchemyTranscriptStore
+    from vexa_meeting_api.outputs.transcripts.sql import SqlAlchemyTranscriptStore
 
     url = _async_url(os.environ[PG_URL_ENV])
     engine = create_async_engine(url, **_search_path(pg_schema))

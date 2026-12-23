@@ -5,7 +5,6 @@ for it to do on this deployment.
 """
 from __future__ import annotations
 
-import importlib
 import logging
 import time
 from datetime import datetime, timedelta, timezone
@@ -13,11 +12,8 @@ from typing import Optional
 
 from vexa_meeting_api.boot.parts import BootParts, Pass
 from vexa_meeting_api.machinery.infra.logs import log_event
-from vexa_meeting_api.outputs.transcripts import publish_user_meeting_status
+from vexa_meeting_api.outputs.transcripts import publish_user_meeting_status, stream_worker
 from vexa_meeting_api.outputs.transcripts.db_writer import db_writer_tick
-
-# The package's `ingest` is the function; the module of that name is reached here.
-ingest = importlib.import_module("vexa_meeting_api.outputs.transcripts.ingest")
 
 log = logging.getLogger("meeting_api.entrypoint")
 
@@ -39,13 +35,13 @@ def segment_consumer(parts: BootParts) -> Optional[Pass]:
 
     async def one_pass() -> None:
         nonlocal passes
-        await ingest.consume_segments(
+        await stream_worker.consume_segments(
             parts.transcript_store, parts.segment_bus, act_results=parts.act_results)
         passes += 1
         if passes % every_n == 0:
-            await ingest.reclaim_segments(
+            await stream_worker.reclaim_segments(
                 parts.transcript_store, parts.segment_bus, act_results=parts.act_results,
-                min_idle_ms=ingest.RECLAIM_MIN_IDLE_MS)
+                min_idle_ms=stream_worker.RECLAIM_MIN_IDLE_MS)
 
     return one_pass
 

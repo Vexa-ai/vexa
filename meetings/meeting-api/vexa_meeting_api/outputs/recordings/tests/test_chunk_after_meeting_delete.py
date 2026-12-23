@@ -168,7 +168,7 @@ def _row(data):
 
 
 def test_the_production_rule_refuses_every_erased_or_missing_meeting():
-    from vexa_meeting_api.outputs.recordings.adapters import writable_meeting_data
+    from vexa_meeting_api.outputs.recordings.sql import writable_meeting_data
 
     live = {"recordings": [{"id": 5}]}
     copy = writable_meeting_data(_row(live))
@@ -213,7 +213,7 @@ async def test_the_production_repo_refuses_under_its_row_lock():
     """Through SqlAlchemyRecordingRepo.mutate_recordings over a scripted session (needs SQLAlchemy,
     which the service image carries and this lane may not)."""
     pytest.importorskip("sqlalchemy")
-    from vexa_meeting_api.outputs.recordings.adapters import SqlAlchemyRecordingRepo
+    from vexa_meeting_api.outputs.recordings.sql import SqlAlchemyRecordingRepo
 
     db = _Db(_row(json.loads((GOLDEN / "MeetingResponse.deleted.json").read_text())["data"]))
     calls = []
