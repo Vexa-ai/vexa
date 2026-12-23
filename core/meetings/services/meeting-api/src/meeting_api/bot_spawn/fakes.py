@@ -22,7 +22,7 @@ from typing import Any, Optional
 from ..statuses import BOT_RUNNING_STATUSES
 from ..lifecycle.machine import dominant_completion_reason
 from ..sessions import REQUESTED_STALE_S
-from .adapters import _book_debt_entry, _settle_debt_entry
+from .debt import book_debt_entry, settle_debt_entry
 from .ports import (
     DuplicateMeeting,
     MaxBotsExceeded,
@@ -623,7 +623,7 @@ class InMemoryMeetingRepo:
         metadata.update(decision.to_record())
         metadata["last_boundary_at"] = boundary
         metadata["last_decision_id"] = decision.decision_id
-        _settle_debt_entry(metadata, boundary)
+        settle_debt_entry(metadata, boundary)
         if (
             decision.enforced
             and not decision.allow
@@ -650,7 +650,7 @@ class InMemoryMeetingRepo:
         if row is None:
             return False
         metadata = row.get("data", {}).get("service_authority")
-        return isinstance(metadata, dict) and _book_debt_entry(metadata, request)
+        return isinstance(metadata, dict) and book_debt_entry(metadata, request)
 
     async def list_service_authority_teardowns(self) -> list[dict]:
         out = []
