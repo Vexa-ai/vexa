@@ -226,6 +226,43 @@ def _multipart(fields: Mapping[str, str], filename: str, payload: bytes) -> tupl
 PROBE_USER_AGENT = "vexa-config-preflight/1"
 
 
+def _probe_request(spec: dict, env: Mapping[str, str]) -> urllib.request.Request:
+    """The one request ``_http_probe`` sends: the model list under ``discover_model``, else the declared
+    method and payload, with the configured token."""
+    base = (env.get(spec["url_key"]) or "").strip().rstrip("/")
+    path = spec.get("path") or ""
+    if spec.get("discover_model"):
+        req = urllib.request.Request(probe_url(base.removesuffix(path), "/v1/models"), method="GET")
+        req.add_header("User-Agent", PROBE_USER_AGENT)
+    else:
+        body = b""
+        content_type = None
+        if spec.get("payload") == "audio":
+            model_key = spec.get("payload_model_key")
+            model = (env.get(model_key) or "").strip() if model_key else ""
+            content_type, body = audio_probe_body(model or spec.get("payload_model") or "whisper-1")
+        req = urllib.request.Request(probe_url(base, path), data=body, method=spec.get("method") or "POST")
+        req.add_header("User-Agent", PROBE_USER_AGENT)
+        if content_type:
+            req.add_header("Content-Type", content_type)
+            req.add_header(IDEMPOTENCY_HEADER, new_idempotency_key())
+    token = (env.get(spec["auth_key"]) or "").strip() if spec.get("auth_key") else ""
+    if token:
+        req.add_header("Authorization", f"Bearer {token}")
+    return req
+
+
+def _model_missing(raw: bytes, expected: str) -> str | None:
+    """Why a 200 model list does not pass: over the size read, or without that exact model. None ⇒ listed."""
+    if len(raw) > 1024 * 1024:
+        return "model list too large"
+    data = json.loads(raw)
+    models = data.get("data") if isinstance(data, dict) else None
+    if isinstance(models, list) and any(isinstance(item, dict) and item.get("id") == expected for item in models):
+        return None
+    return "configured model unavailable in model list"
+
+
 def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
     """One authenticated request against the configured endpoint.
 
@@ -255,42 +292,18 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
     LIVENESS fault that a restart or a DNS blip produces, so refusing on it would couple this
     service's availability to the endpoint's. All demote the /health row identically — only actors
     that REFUSE need the distinction."""
-    base = (env.get(spec["url_key"]) or "").strip().rstrip("/")
-    path = spec.get("path") or ""
     expected = spec.get("discover_model")
-    url = probe_url(base, path)
-    if expected:
-        url = probe_url(base.removesuffix(path), "/v1/models")
-    body = b""
-    content_type = None
-    if not expected and spec.get("payload") == "audio":
-        model_key = spec.get("payload_model_key")
-        model = (env.get(model_key) or "").strip() if model_key else ""
-        content_type, body = audio_probe_body(model or spec.get("payload_model") or "whisper-1")
-    req = urllib.request.Request(url, data=None if expected else body,
-                                 method="GET" if expected else (spec.get("method") or "POST"))
-    req.add_header("User-Agent", PROBE_USER_AGENT)
-    if content_type:
-        req.add_header("Content-Type", content_type)
-        req.add_header(IDEMPOTENCY_HEADER, new_idempotency_key())
-    token = (env.get(spec["auth_key"]) or "").strip() if spec.get("auth_key") else ""
-    if token:
-        req.add_header("Authorization", f"Bearer {token}")
+    req = _probe_request(spec, env)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 — declared endpoint
             status = int(r.status)
             if expected and status == 200:
                 # Only inspect bounded metadata. Never include response bodies in health reports.
-                raw = r.read(1024 * 1024 + 1)
-                if len(raw) > 1024 * 1024:
-                    return {"ok": False, "kind": "unreachable", "reason": "model list too large"}
-                data = json.loads(raw)
-                models = data.get("data") if isinstance(data, dict) else None
-                if not isinstance(models, list) or not any(
-                    isinstance(item, dict) and item.get("id") == expected for item in models
-                ):
-                    return {"ok": False, "status": status, "kind": "unreachable",
-                            "reason": "configured model unavailable in model list"}
+                missing = _model_missing(r.read(1024 * 1024 + 1), expected)
+                if missing == "model list too large":
+                    return {"ok": False, "kind": "unreachable", "reason": missing}
+                if missing:
+                    return {"ok": False, "status": status, "kind": "unreachable", "reason": missing}
     except urllib.error.HTTPError as e:
         status = int(e.code)
     except Exception as e:  # noqa: BLE001 — a probe must never throw past here
@@ -306,7 +319,7 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
                           f"top up the account or configure a token that can transcribe"}
     if status in (spec.get("invalid_statuses") or []):
         return {"ok": False, "status": status, "kind": "invalid_endpoint",
-                "reason": f"endpoint path not found ({url}) — check the URL shape; some gateways "
+                "reason": f"endpoint path not found ({req.full_url}) — check the URL shape; some gateways "
                           f"also answer 404 for a rejected credential"}
     if expected and status != 200:
         return {"ok": False, "status": status, "kind": "unreachable",

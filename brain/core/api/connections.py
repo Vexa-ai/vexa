@@ -1377,9 +1377,7 @@ def callback(h, q):
     with signin.LOCK: out = c["s"] in signin.REVOKED                       # review 1123 #2: signed out since (this process)
     if out or not ((not c.get("i") and signin.admitted(sc, c.get("e"), c.get("hd"))) or opened_ok(sc, c)): return refuse(h, again, gone)   # or no longer admitted
     if connections_hooks.state_reused(c): return refuse(h, again, gone)
-    fwd = {"state": state}
-    if code: fwd["code"] = code
-    if err: fwd["error"] = err
+    fwd = {"state": state, **{k: v for k, v in (("code", code), ("error", err)) if v}}
     path = "/api/auth/callback/google?" + urllib.parse.urlencode(fwd)
     st, a = call(cfg, "human", c["p"], c["s"], "GET", path)
     ok = st == 200 and isinstance(a, dict) and a.get("status") == "connected"

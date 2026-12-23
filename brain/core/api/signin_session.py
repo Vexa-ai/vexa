@@ -3,6 +3,15 @@ import time
 import signin
 
 
+def test_live(s, op):
+    """a test person's session: still its owner's own test person, and its owner still signed in"""
+    t, n = s.get("t"), s.get("n")
+    if not isinstance(t, str) or not isinstance(n, str) or s.get("p") != signin.test_id(op, t, n) or signin.S.erased(t): return False
+    with signin.LOCK:
+        if s.get("os") in signin.REVOKED: return False                          # its owner signed out: the test session ends with it
+    return not (isinstance(s.get("os"), str) and signin.pair_revoked(s["os"]))  # ... on any replica
+
+
 def mode_live(cfg, s, m, op):
     """the sealed session's mode still admits its person (a: allow-list, c: open, t: made by its owner), through the provider it came by"""
     v = signin.through(cfg, s.get("i"))
@@ -14,11 +23,7 @@ def mode_live(cfg, s, m, op):
         if not signin.open_person(v, s.get("e"), s.get("hd")) or s.get("p") == op: return False   # open sign-in off since: every open cookie stops
         if not signin.invited(v, s.get("e"), s.get("u")): return False        # "invited": taken off the list since: the cookie stops
     elif m == "t":                                                      # a test person: its id derives from its owner's
-        t, n = s.get("t"), s.get("n")
-        if not isinstance(t, str) or not isinstance(n, str) or s.get("p") != signin.test_id(op, t, n) or signin.S.erased(t): return False
-        with signin.LOCK:
-            if s.get("os") in signin.REVOKED: return False                      # its owner signed out: the test session ends with it
-        if isinstance(s.get("os"), str) and signin.pair_revoked(s["os"]): return False   # ... on any replica
+        if not test_live(s, op): return False
     else: return False
     if isinstance(s.get("s"), str) and signin.pair_revoked(s["s"]): return False   # signed out on any replica (a signed-out fact)
     return True

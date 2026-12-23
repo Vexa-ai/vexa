@@ -946,6 +946,14 @@ def exchange(cfg, code, verifier):
     except (urllib.error.URLError, OSError, ValueError): return None
 
 
+def step_stamp(fresh, mode, person, addr, sub, now):
+    """the step-up stamp of a sign-in that asked for one (an open person may too): {"el": until}, or {} with the reason logged"""
+    may = None if fresh != [True] or mode != "c" else open_why(person, addr, sub)
+    if fresh == [True] and (mode == "a" or (mode == "c" and may is None)): return {"el": now + FRESH_SECONDS}
+    step_refused(fresh, mode, may)
+    return {}
+
+
 def callback(cfg, h, q):
     again = "The sign-in was not completed. Please try again."
     st = unseal(cfg["k_state"], cookies(h).get(cfg["state_cookie"]) or "")
@@ -957,11 +965,7 @@ def callback(cfg, h, q):
     if st.get("a"): return attach_back(cfg, h, st, addr, hd, mode, sub, k)   # C17: nothing written for a sign-in to add
     if not person: return refuse(cfg, h, addr or again)
     now = int(time.time()); exp, sid = now + cfg["seconds"], secrets.token_urlsafe(16)
-    el, may = {}, None
-    if st.get("el"):                                                      # step 72 (72.3: an open person may too): the step-up stamp
-        may = None if fresh != [True] or mode != "c" else open_why(person, addr, sub)
-        if fresh == [True] and (mode == "a" or (mode == "c" and may is None)): el = {"el": now + FRESH_SECONDS}
-        else: step_refused(fresh, mode, may)
+    el = step_stamp(fresh, mode, person, addr, sub, now) if st.get("el") else {}
     sess = seal(cfg["k_session"], dict({"g": cfg["gen"], "p": person, "e": addr, "hd": hd, "m": mode, "x": exp, "s": sid},
                                        **({"u": sub} if mode == "c" else {}), **({"k": k} if k else {}), **el, **({"i": cfg["tag"]} if cfg.get("tag") else {})))
     go = None if cfg.get("tag") else connect_next(person, sid, addr, hd, mode, sub)   # sign-in step 2: a Grant that waits is connected first, at the declared provider's own door
