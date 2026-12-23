@@ -6,21 +6,18 @@
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import {
-  createTeamsSpeakers,
-  type TeamsNameUnresolvedObservation,
-} from '../../speakers/watcher.js';
+import { createTeamsSpeakers } from '../../speakers/watcher.js';
+import { type TeamsNameUnresolvedObservation } from '../../speakers/observations.js';
 import {
   TEAMS_PRODUCER_DOM_TRACE_MAX_RECORDS,
   TEAMS_PRODUCER_DOM_TRACE_MAX_TILES,
   TeamsProducerDomTraceAdmissionError,
-  parseTeamsProducerDomTrace,
-  serializeTeamsProducerDomTrace,
   type TeamsProducerDomTrace,
   type TeamsProducerDomTraceAdmissionCode,
   type TeamsProducerDomTraceNameToken,
   type TeamsProducerDomTraceTileState,
 } from '../schema.js';
+import { parseTeamsProducerDomTrace, serializeTeamsProducerDomTrace } from '../codec.js';
 
 const FIXTURE_PATH = fileURLToPath(
   new URL('./fixtures/producer-dom-trace.teams.authored.jsonl', import.meta.url),

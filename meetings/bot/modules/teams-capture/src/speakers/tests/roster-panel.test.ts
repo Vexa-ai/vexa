@@ -15,9 +15,8 @@
  *
  * Run: npx tsx src/roster-panel.test.ts
  */
-import {
-  readTeamsRosterPanel, readTeamsRosterPanelState, isTeamsDisplayNameCandidate,
-} from '../watcher.js';
+import { readTeamsRosterPanel, readTeamsRosterPanelState } from '../roster-panel.js';
+import { isTeamsDisplayNameCandidate } from '../name-guard.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail?: string): void => {

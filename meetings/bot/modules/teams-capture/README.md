@@ -1,36 +1,105 @@
-# @vexa/teams-capture — MS Teams' contribution to the mixed lane (browser)
+# @vexa/teams-capture
 
-_meetings/ · module · Teams page → `mixed-capture.v1` hints (the WHO signal) + chat._
+**One idea:** Teams gives one mixed audio stream, so this module reads the meeting page to say **who** is speaking, and never invents a name it could not read.
 
-Runs **inside the meeting page**. Like Zoom, Teams delivers one mixed audio stream (captured by
-[`@vexa/mixed-capture-core`](../mixed-capture-core/)), so this brick provides only the **WHO** signal —
-no audio of its own:
+It runs inside the Teams page, in two hosts: the bot (bundled into its page script) and the browser extension. It captures no audio. Three readers watch three parts of the page and each reports through callbacks:
 
-- `createTeamsSpeakers` — discovers both Teams' exact voice-level "blue-square" outline
-  (`[data-tid="voice-level-stream-outline"]`) and stable participant stream wrapper
-  (`[data-stream-type][data-tid]`) directly, then canonicalizes nested tile/list surfaces onto them.
-  Ordered style, aria and class indicators emit debounced speaking start/stop per participant → a
-  `mixed-capture.v1` **hint** (kind `dom-outline`), with NO caption dependency. A ~2 s heartbeat
-  re-asserts the current speaker so a consumer that started mid-turn learns who's talking without
-  waiting for the next transition. Missing outlines emit value-free structural diagnostics rather
-  than names or DOM text. This module OWNS the Teams speaker-detection selectors — it also exports
-  `teamsParticipantSelectors`,
-  `teamsNameSelectors`, `teamsParticipantIdSelectors`, `teamsMeetingContainerSelectors` (single source;
-  the bot's `selectors.ts` re-exports from here).
-- `createTeamsChat` — reads the chat panel (content tier); emits each new message as `{ sender, text }`.
+```
+participant tiles ──▶ speakers/  ──▶ onSpeaking(name, id, isEnd, tMs)     a hint: who started or stopped
+                                 ──▶ onObservation(...)                   diagnostics, never a name
+chat panel        ──▶ chat.ts    ──▶ onMessage({ sender, text })
+caption renderer  ──▶ captions/  ──▶ onCaption({ speaker, text, tMs, stable })   diagnostic only
+```
 
-**Two hosts, one brick** — the [bot](../../../) instantiates it in a `page.evaluate` (bundled
-into its browser globals); the [extension](../../../clients/) imports it on Teams hosts to label the
-mixed `tabCapture` track. Selectors are defensive (Teams' `data-tid` DOM shifts across builds).
+A tile becomes a hint only when three things hold: it carries Teams' voice-level outline, one of the ordered speaking indicators fires on it, and its display name passes the name guard. When any of the three is missing the module says which, as a typed observation with no page text in it. Unknown stays unknown.
 
-## Surface
-`createTeamsSpeakers` · `createTeamsChat` · the shared selector arrays (`teamsParticipantSelectors`,
-`teamsNameSelectors`, `teamsParticipantIdSelectors`, `teamsMeetingContainerSelectors`) (+ types
-`TeamsSpeakers`, `TeamsSpeakersOptions`, `TeamsSpeakerIdentity`, `TeamsChat`, `TeamsChatMessage`).
-Front door: [`src/index.ts`](src/index.ts).
+## The tree
+
+```
+teams-capture/
+  README.md                         this page
+  package.json                      name, build and test scripts
+  tsconfig.json                     adds the DOM lib
+  src/
+    index.ts                        the front door: everything a caller may import
+    chat.ts                         the chat reader: each new message once, as sender and text
+    speakers/
+      watcher.ts                    createTeamsSpeakers: find tiles, sample them, emit hints; the options and the handle
+      selectors.ts                  every selector the speaker watcher uses; the one place they are written
+      name-guard.ts                 the rule for what text may become a display name, and what counts as the same person
+      tile-name.ts                  the display name one tile carries, and whether the tile is the bot itself
+      roster-panel.ts               the names the open participants panel lists; it is never opened by the module
+      participants.ts               one participant per canonical tile: its surface, its id, its cached name
+      indicators.ts                 the ordered list of signs that a tile is speaking, and which one fired
+      turns.ts                      samples become one start and one end per turn: hold, hysteresis, debounce, heartbeat
+      scan.ts                       the periodic sweep: tiles found, tiles observable, roster names, coverage
+      diagnostics.ts                the reports made when the watcher cannot do its job
+      observations.ts               the vocabulary of those reports, and the health snapshot
+      tests/                        the speaker watcher's tests
+    captions/
+      reader.ts                     createTeamsCaptions: poll the caption renderer, emit settled entries; options and handle
+      selectors.ts                  caption renderer, author and text selectors, most trusted first
+      presence.ts                   whether captions are there: unknown, active, lost, absent, recovered
+      entries.ts                    author and text paired in page order; an entry is emitted once it stops changing
+      observations.ts               the caption event, the availability reports, the health snapshot
+      tests/                        the caption reader's tests
+    producer-dom-trace/             recorded page states for the module's own tests; no host imports it
+      schema.ts                     the tape format: header, tile-state row, limits, the reasons a tape is refused
+      admission.ts                  the checks one record passes before it is admitted
+      codec.ts                      parse a tape, write a tape; writing re-parses what it wrote
+      fixtures/                     authored tapes (data)
+      tests/                        the tape's tests
+    tests/                          chat.ts's tests, and fake-dom.ts: the in-memory page, clock and frame pump the module's tests drive
+```
+
+## Reading order
+
+1. `src/index.ts`, then `speakers/watcher.ts`: the wiring function is the whole life of the watcher.
+2. `speakers/indicators.ts` and `speakers/turns.ts`: how a flickering page becomes one start and one end.
+3. `speakers/name-guard.ts`, `tile-name.ts`, `roster-panel.ts`: where names come from and what is refused.
+4. `speakers/scan.ts`, `diagnostics.ts`, `observations.ts`: what the watcher reports about itself.
+5. `captions/reader.ts`, `chat.ts`, `producer-dom-trace/codec.ts`: three small readers, each alone.
+
+## Dependencies
+
+```
+speakers/watcher ─▶ scan ─▶ participants ─▶ tile-name ─▶ name-guard
+        │            │                         └────────▶ selectors
+        │            └─▶ roster-panel ─▶ name-guard, selectors
+        ├─▶ turns ─▶ indicators
+        └─▶ diagnostics ─▶ observations
+captions/reader ─▶ presence, entries ─▶ speakers/name-guard        (the one rule for names is shared)
+producer-dom-trace/codec ─▶ admission ─▶ schema
+chat.ts, selectors.ts, observations.ts, schema.ts import nothing
+```
+
+No file imports Node, Playwright or another module of the bot. Tests may import Node and `src/tests/fake-dom.ts`.
+
+A limit: the bot injects this module into the page as one script. With the code in several files the bot's page bundle is produced by its bundler from `src/index.ts`; no file is copied into the page alone.
+
+## Tests
+
+| Test, under `src/` | Proves |
+|---|---|
+| `tests/chat.test.ts` | sender and body extraction |
+| `speakers/tests/indicators.test.ts` | each indicator fires, is named, and yields one start and one end |
+| `speakers/tests/coverage.test.ts` | signal-absent, indicator-silent, found/observable/named counts |
+| `speakers/tests/layouts.test.ts` | outline-only, stream-only and same-name layouts resolve one participant each |
+| `speakers/tests/roster.test.ts` | roster names and coverage: duplicates, the bot's own tile, corroboration |
+| `speakers/tests/roster-panel.test.ts` | the panel reader |
+| `speakers/tests/tile-name.test.ts` | a participant's name read from a tile |
+| `speakers/tests/name-guard.test.ts`, `name-drift.test.ts`, `name-unresolved.test.ts` | the name rules |
+| `captions/tests/entries.test.ts` | host and guest shapes, one emission per entry, withheld speakers, tail flush |
+| `captions/tests/presence.test.ts` | absent once, lost once, recovered, a throwing consumer |
+| `producer-dom-trace/tests/admission.test.ts` | every refusal code, and the canonical round trip |
+| `producer-dom-trace/tests/replay.test.ts` | an authored tape driven through the real watcher |
 
 ## Verify
-`pnpm --filter @vexa/teams-capture run build` — `tsc` clean. The DOM scraping (blue-square detection +
-chat) is validated **live** in a real Teams (extension/bot) — consistent with how the lane has always
-been tested. `tsconfig` adds the `DOM` lib. Covered by `gate:node`, `gate:isolation`, `gate:exports`,
-`gate:readme`.
+
+```bash
+pnpm --filter @vexa/teams-capture build
+pnpm --filter @vexa/teams-capture test
+node scripts/check-isolation.js    # imports only what it declares
+```
+
+The page reading itself is proven in a live Teams meeting; the tests here prove the rules on an in-memory page.

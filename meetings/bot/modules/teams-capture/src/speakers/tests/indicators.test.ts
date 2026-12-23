@@ -16,11 +16,8 @@
  *
  * Run: npx tsx src/teams-speaker-indicators.test.ts
  */
-import {
-  createTeamsSpeakers,
-  type TeamsProducerObservation,
-  type TeamsSpeakers,
-} from '../watcher.js';
+import { createTeamsSpeakers, type TeamsSpeakers } from '../watcher.js';
+import { type TeamsProducerObservation } from '../observations.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail = ''): void => {

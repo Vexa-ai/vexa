@@ -6,11 +6,8 @@
  * Run:
  *   pnpm --filter @vexa/teams-capture exec tsx src/teams-name-unresolved.test.ts
  */
-import {
-  createTeamsSpeakers,
-  type TeamsNameUnresolvedObservation,
-  type TeamsSpeakersOptions,
-} from '../watcher.js';
+import { createTeamsSpeakers, type TeamsSpeakersOptions } from '../watcher.js';
+import { type TeamsNameUnresolvedObservation } from '../observations.js';
 
 const VOICE_OUTLINE = '[data-tid="voice-level-stream-outline"]';
 const PARTICIPANT_ID = 'fixture-participant-a';

@@ -7,7 +7,7 @@
  * Run:
  *   pnpm --filter @vexa/teams-capture exec tsx src/teams-name-drift.test.ts
  */
-import { extractTeamsSpeakerName } from '../watcher.js';
+import { extractTeamsSpeakerName } from '../tile-name.js';
 
 let checks = 0;
 function check(name: string, condition: boolean, detail = ''): void {

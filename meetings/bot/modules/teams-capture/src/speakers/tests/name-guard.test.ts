@@ -12,9 +12,11 @@
  * Run: npx tsx src/teams-name-hygiene.test.ts
  */
 import {
-  isGeneratedDefaultBotDisplayName, isTeamsDisplayNameCandidate, isSelfDisplayName,
+  isGeneratedDefaultBotDisplayName,
+  isTeamsDisplayNameCandidate,
+  isSelfDisplayName,
   normalizeDisplayNameForIdentity,
-} from '../watcher.js';
+} from '../name-guard.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail?: string): void => {
