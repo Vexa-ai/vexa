@@ -4,13 +4,8 @@ A Grafana dashboard the customer runs **inside their own cluster**, against thei
 Postgres databases. Nothing leaves the perimeter, nothing phones home, and no component of this
 directory is reachable from outside the namespace it is installed into.
 
-It answers one question in two registers at once. For the platform team's champion it is the
-impact case they take to their department head: *is this spreading inside the organisation
-without the vendor in the room?* For us it is the consented usage report the per-active-user
-meter bills on — the same artifact, which is the whole point of
-[`Intra-Company-PLG`](https://github.com/DmitriyG228/biz/blob/main/graph/sg/Intra-Company-PLG.md)
-§ *The alignment engine*: the champion's success metric and our invoice are the same number, so
-we are not selling against them.
+It answers one question: *is this spreading inside the organisation on its own?* The same counts can
+serve as the usage report for per-active-user pricing.
 
 ## What is here
 
@@ -20,6 +15,8 @@ we are not selling against them.
 | `gen_dashboard.py` | Generates `adoption-panel.json` from `sql/` plus the layout declared in the script. `--check` fails on drift. |
 | `adoption-panel.json` | **Generated — do not hand-edit.** The Grafana dashboard. |
 | `datasource-template.yaml` | A Grafana datasource provisioning file for the two databases, with credentials left as environment placeholders. |
+| `reporting-role.sql` | Creates the SELECT-only role the datasources log in as. |
+| [`rig/`](rig/) | A throwaway Grafana and Postgres to look at the dashboard on seeded data. Not packaged with the chart. |
 
 ## What the chart does and does not do
 
@@ -95,19 +92,13 @@ Grant the Grafana role `SELECT` and nothing else. The dashboard issues no writes
 | 11 | **Accounts on the platform** | app | `count(*)` over `users`, and how many were created inside the window. Not the same as panel 2 — the gap between provisioned and active is the thing worth seeing. | window |
 | 12 | **Meetings completed (platform cross-check)** | app | `count(*)` over `meetings` with `status = 'completed'` inside the window. An **independent** count of panel 3 from the other database. | window |
 
-### "Active user" is PROVISIONAL — a founder open item, not a settled definition
+### "Active user" is provisional
 
 Panels 2 and 10 implement it as *organized or attended at least `$min_meetings` captured
 meetings in the trailing `$window_days`*, defaulting to **1 meeting / 30 days**. Both halves are
-dashboard variables precisely because the definition is not settled: it is listed open in the
-PRD (§16.5, *"The 'active user' definition (founder)"*) and in
-[`Grow-Vision`](https://github.com/DmitriyG228/biz/blob/main/graph/sg/Grow-Vision.md), which
-notes that monthly-versus-weekly is worth seven figures at 40,000 staff and must be settled
-**before** any bank-band negotiation.
-
-Until a human settles it, this dashboard shows a defensible default a customer can argue with —
-and the fact that it moves when you move a slider is the honest signal, not a defect. Do not
-quote panel 10 as an invoice.
+dashboard variables because the definition is not settled: a monthly or a weekly window gives very
+different counts in a large organisation. The numbers move when a variable moves, so state the window
+and threshold beside any figure you quote, and do not use panel 10 as an invoice.
 
 ### The second-invite panels read blank, not zero, when the input is missing
 
@@ -142,7 +133,7 @@ Panels 6, 7 and 10 bucket by ISO week or calendar month with `AT TIME ZONE 'UTC'
 truncating. Without it, `date_trunc` on a `timestamptz` resolves in the **session's** timezone,
 which Grafana sets from the dashboard's `timezone: browser` — so the month a person was counted
 in would depend on where the reader was sitting. It was found by rendering the dashboard in two
-browsers and seeing two different months off one database (`receipt/README.md`), and it is now
+browsers and seeing two different months off one database, and it is now
 asserted across UTC+14, UTC and UTC−11.
 
 ### It adds database connections the chart's budget does not know about

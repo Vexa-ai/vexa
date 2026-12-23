@@ -9,3 +9,4 @@ templates/README.md
 dashboards/sql/
 dashboards/gen_dashboard.py
 dashboards/README.md
+dashboards/rig/

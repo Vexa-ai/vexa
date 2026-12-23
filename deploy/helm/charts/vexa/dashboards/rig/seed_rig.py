@@ -1,7 +1,7 @@
 """Seed the throwaway render rig with the SAME adoption story the pytest asserts on.
 
-Not a product file — this lives in receipt/ and exists only so the screenshot shows numbers a
-reader can check by hand against the test:
+Not a product file: it exists so the rendered panel shows numbers a reader can check by hand
+against the test:
 
     alice organizes m1,m2 and invites bob + carol
     bob, having only ever attended, later organizes m3       -> the second invite
