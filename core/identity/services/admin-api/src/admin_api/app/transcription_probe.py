@@ -19,8 +19,8 @@ from . import ssrf
 
 # Mirrors the request/oracle fields of meeting-api's `stt` probe in its config.v1.json (admin-api's
 # own declaration has no stt capability); tests/test_transcription_save_probe.py fails if they drift
-# apart. The spec's env-key fields are not mirrored: the URL and token are the person's own, passed
-# in, so this module never names meeting-api's env keys.
+# apart. The spec's env-key fields are not mirrored: the URL, token and model are the
+# person's own, passed in, so this module never names meeting-api's env keys.
 STT_PROBE_SPEC = {
     "method": "POST", "path": "/v1/audio/transcriptions",
     "unauthorized_statuses": [401, 403],
