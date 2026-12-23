@@ -283,8 +283,8 @@ def test_a_minted_session_ends_with_its_cookie(world):
 
 
 def test_a_session_lives_as_long_as_the_convergence_bounds_one():
-    from vexa_identity.schema import sync
-    assert sessions_mod.SESSION_LIFETIME_SECONDS == sync.LOGIN_LIFETIME_SECONDS == 30 * 24 * 3600
+    from vexa_identity.schema import data_steps
+    assert sessions_mod.SESSION_LIFETIME_SECONDS == data_steps.LOGIN_LIFETIME_SECONDS == 30 * 24 * 3600
 
 
 def test_a_session_cannot_be_asked_to_outlive_its_cookie(world):

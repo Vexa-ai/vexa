@@ -1688,7 +1688,7 @@
           "flags": "m"
         },
         {
-          "path": "meetings/identity/vexa_identity/schema/sync.py",
+          "path": "meetings/identity/vexa_identity/schema/data_steps.py",
           "pattern": "^_FULL_TOKEN_SCOPES = \\[([^\\]]*)\\]",
           "flags": "m"
         },

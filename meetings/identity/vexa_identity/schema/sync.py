@@ -15,15 +15,15 @@ emits tables in FK order.
 """
 import asyncio
 import logging
-import os
 import time
 
 from sqlalchemy import inspect, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.engine import Connection
 
-from vexa_identity.people.key_hash import token_hash_sql
+from vexa_identity.schema import data_steps
 from vexa_identity.schema.errors import SchemaInvariantError
+from vexa_identity.schema.locks import LOCK_RETRY_BACKOFF_S, LOCK_TIMEOUT_MS, bound_locks, lock_not_available
 
 logger = logging.getLogger("admin_api.schema.sync")
 
@@ -264,44 +264,6 @@ def _unique_index_failure_message(failures: list[tuple[str, str, str]]) -> str:
     return "\n".join(lines)
 
 
-# MIGRATION-0004-backfill-token-scopes — grandfather pre-scope (0.10-era) API tokens.
-#
-# 0.10's api_tokens had no `scopes` column; keys were unscoped = allow-all. The `scopes ARRAY(Text)
-# NOT NULL server_default '{}'` column, added by the additive `ADD COLUMN`, fills every pre-existing
-# row with an empty array, which the read path (`get_current_user`, `/internal/validate`) treats as
-# no access. Those rows, and only those, are converged to the full valid-scope set, in the same
-# transaction that adds the column, mirroring 0.10's allow-all.
-#
-# A row whose `scopes` column already exists is never rewritten. An empty array there is a key with
-# no access, and it keeps none: the read path denies `{}` and NULL alike, so rewriting it would grant
-# access the key never had.
-#
-# See MIGRATION-0004-backfill-token-scopes.md. Kept in step with app.main.VALID_SCOPES.
-# Bound as a Python list (not a '{...}' literal): asyncpg maps a list → text[], and rejects the
-# literal string ("a sized iterable container expected"); psycopg accepts either. A list is the
-# one form both drivers take.
-_FULL_TOKEN_SCOPES = ["bot", "tx", "browser"]
-
-
-def _tokens_predate_scopes(conn: Connection) -> bool:
-    """True when ``api_tokens`` exists without a ``scopes`` column: this pass adds it."""
-    inspector = inspect(conn)
-    if "api_tokens" not in set(inspector.get_table_names()):
-        return False
-    return "scopes" not in {c["name"] for c in inspector.get_columns("api_tokens")}
-
-
-def _backfill_token_scopes(conn: Connection, predate_scopes: bool):
-    if not predate_scopes:
-        return
-    result = conn.execute(text(
-        "UPDATE api_tokens SET scopes = :full WHERE scopes = '{}'::text[]"
-    ), {"full": _FULL_TOKEN_SCOPES})
-    if result.rowcount:
-        logger.info("schema-sync backfill token scopes (MIGRATION-0004): %d pre-scope row(s) "
-                    "grandfathered to %s", result.rowcount, _FULL_TOKEN_SCOPES)
-
-
 # MIGRATION-0005 — the meetings-list EVENT-time ordering (#1222).
 #
 # The list orders by COALESCE(data->>'scheduled_at', start_time, created_at) with non-terminal
@@ -333,97 +295,11 @@ $fn$
 """
 
 
-# MIGRATION-0008 — the org as a first-class object. The convergence above makes `orgs` and
-# `org_members` (new tables) and adds `users.org_id` with a constant default (a catalog change on
-# Postgres >= 11: no rewrite, no per-row UPDATE). This makes sure the default org EXISTS, so every
-# `users.org_id` points at a real row. Idempotent: ON CONFLICT DO NOTHING, and the CRM binding is
-# stamped only while it is still unset, so an operator's later choice is never overwritten.
-DEFAULT_ORG_NAME = "Default"
-
-
-def _ensure_default_org(conn: Connection):
-    from vexa_identity.schema.models import DEFAULT_ORG_ID  # noqa: PLC0415 — models imports nothing from here
-
-    inspector = inspect(conn)
-    if "orgs" not in set(inspector.get_table_names()):
-        return
-    crm = (os.environ.get("CRM_ORG_ID") or "").strip() or None
-    conn.execute(text(
-        "INSERT INTO orgs (id, name, policy_source, crm_org_id, data, created_at) "
-        "VALUES (:id, :name, '_global', :crm, '{}'::jsonb, now()) ON CONFLICT (id) DO NOTHING"
-    ), {"id": DEFAULT_ORG_ID, "name": DEFAULT_ORG_NAME, "crm": crm})
-    if crm:
-        conn.execute(text("UPDATE orgs SET crm_org_id = :crm WHERE id = :id AND crm_org_id IS NULL"),
-                     {"id": DEFAULT_ORG_ID, "crm": crm})
-
-
-# MIGRATION-0011 — every sign-in credential ends with the cookie that carries it.
-#
-# A session minted before sessions had a lifetime, and the `terminal-login` KEY a browser was signed
-# in with before sessions existed (or on a deployment without them), have `expires_at` NULL: a
-# standing credential, though the browser cookie that carried it lived 30 days. Each gets the end its
-# cookie had — `created_at` + 30 days, which may already be past (that cookie is gone) — and a row
-# with no `created_at` gets 30 days from this convergence. Only rows with no end are touched, so the
-# pass is idempotent and an operator's own expiry is never moved. Self-serve keys (any other name)
-# are the person's to bound, and are left alone.
-LOGIN_LIFETIME_SECONDS = 60 * 60 * 24 * 30
-SIGN_IN_TOKEN_NAME = "terminal-login"
-
-
-def _bound_sign_in_credentials(conn: Connection):
-    if conn.dialect.name != "postgresql":
-        return
-    inspector = inspect(conn)
-    if "api_tokens" not in set(inspector.get_table_names()):
-        return
-    cols = {c["name"] for c in inspector.get_columns("api_tokens")}
-    if not {"kind", "expires_at", "created_at", "name", "scopes"} <= cols:
-        return
-    result = conn.execute(text(
-        "UPDATE api_tokens "
-        "SET expires_at = COALESCE(created_at, now() AT TIME ZONE 'utc') + make_interval(secs => :life) "
-        "WHERE expires_at IS NULL AND (kind = 'session' "
-        "OR (kind = 'key' AND name = :name AND 'browser' = ANY(scopes)))"
-    ), {"life": LOGIN_LIFETIME_SECONDS, "name": SIGN_IN_TOKEN_NAME})
-    if result.rowcount:
-        logger.info("schema-sync (MIGRATION-0011): %d sign-in credential(s) with no end now end with "
-                    "their cookie (created_at + 30 days)", result.rowcount)
-
-
-# MIGRATION-0013 — the hash of every key and session stored before `api_tokens.token_hash` existed.
-#
-# One UPDATE per row, so it never runs under the convergence's lock: it runs after the commit, on the
-# autocommit connection, one short transaction per TOKEN_HASH_BATCH rows. A row another transaction
-# holds is skipped, not waited for. Only rows with no hash are selected, so a second run, or several
-# replicas at once, change nothing twice. A row it leaves (skipped, or written by the previous
-# release afterwards) still validates and is hashed when it is next used (`validation/api_keys.py`).
-TOKEN_HASH_BATCH = 1000
-_FILL_TOKEN_HASHES = text(
-    f"UPDATE api_tokens SET token_hash = {token_hash_sql('token')} WHERE id IN ("
-    "SELECT id FROM api_tokens WHERE id > :after AND token_hash IS NULL AND token IS NOT NULL "
-    "ORDER BY id LIMIT :batch FOR UPDATE SKIP LOCKED) RETURNING id")
-
-
-def fill_token_hashes(conn: Connection) -> int:
-    """Hash every row that has none; returns how many. ``conn`` must be in AUTOCOMMIT."""
-    filled = after = 0
-    conn.execute(text(f"SET lock_timeout = '{LOCK_TIMEOUT_MS}ms'"))
-    try:
-        while True:
-            ids = conn.execute(_FILL_TOKEN_HASHES,
-                               {"after": after, "batch": TOKEN_HASH_BATCH}).scalars().all()
-            if not ids:
-                return filled
-            filled, after = filled + len(ids), max(ids)
-    finally:
-        conn.execute(text("RESET lock_timeout"))
-
-
 def _after_commit(conn: Connection, deferred: list):
     """What must not run under the convergence's lock. ``conn`` must be in AUTOCOMMIT. The hashes
     come before their index, so the index is built once, over filled rows."""
     try:
-        filled = fill_token_hashes(conn)
+        filled = data_steps.fill_token_hashes(conn)
         if filled:
             logger.info("schema-sync (MIGRATION-0013): hashed %d stored key(s)", filled)
     except DBAPIError as e:
@@ -436,36 +312,15 @@ def _sync_functions(conn: Connection):
     conn.execute(text(_MEETING_EVENT_TIME_FN))
 
 
-#: A CONVERGENCE NEVER QUEUES LIVE READS BEHIND A LOCK IT IS WAITING FOR (2026-10-13: validate at
-#: 23–38 s with Postgres sessions waiting on a lock during deploys). A waiting `ALTER TABLE` keeps its
-#: place in the table's lock queue and every later reader — every `/internal/validate` — waits behind
-#: it. Each lock is therefore asked for with this timeout (below validate's own 1 s read bound), and
-#: a convergence that could not get one is rolled back and tried again after LOCK_RETRY_BACKOFF_S.
-LOCK_TIMEOUT_MS = 500
-LOCK_RETRY_BACKOFF_S = (0.5, 1, 2, 4, 8, 15)
-_LOCK_NOT_AVAILABLE = "55P03"
-
-
-def _lock_not_available(e: Exception) -> bool:
-    orig = getattr(e, "orig", None)
-    code = getattr(orig, "sqlstate", None) or getattr(orig, "pgcode", None)
-    return code == _LOCK_NOT_AVAILABLE or "lock timeout" in str(e).lower()
-
-
-def _bound_locks(conn: Connection):
-    if conn.dialect.name == "postgresql":
-        conn.execute(text(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT_MS}ms'"))
-
-
 def _ensure_schema_sync(conn: Connection, base, deferred: list | None = None):
-    _bound_locks(conn)
+    bound_locks(conn)
     _sync_functions(conn)                              # MIGRATION-0005 fn (indexes reference it)
-    predate_scopes = _tokens_predate_scopes(conn)
+    predate_scopes = data_steps.tokens_predate_scopes(conn)
     base.metadata.create_all(conn, checkfirst=True)   # missing tables, FK order
     _sync_columns(conn, base)                          # additive columns
-    _backfill_token_scopes(conn, predate_scopes)       # MIGRATION-0004 data backfill
-    _ensure_default_org(conn)                          # MIGRATION-0008 the default org row
-    _bound_sign_in_credentials(conn)                   # MIGRATION-0011 sign-in credentials end
+    data_steps.backfill_token_scopes(conn, predate_scopes)       # MIGRATION-0004 data backfill
+    data_steps.ensure_default_org(conn)                          # MIGRATION-0008 the default org row
+    data_steps.bound_sign_in_credentials(conn)                   # MIGRATION-0011 sign-in credentials end
     _sync_indexes(conn, base, deferred)                # additive indexes (most: deferred)
 
 
@@ -481,7 +336,7 @@ async def ensure_schema(engine, base):
             async with engine.begin() as conn:
                 await conn.run_sync(_ensure_schema_sync, base, deferred)
         except DBAPIError as e:
-            if wait is None or not _lock_not_available(e):
+            if wait is None or not lock_not_available(e):
                 raise
             logger.warning("schema-sync: a lock was not available in %d ms; retrying in %ss",
                            LOCK_TIMEOUT_MS, wait)
@@ -505,7 +360,7 @@ def ensure_schema_sync(engine, base):
             with engine.begin() as conn:
                 _ensure_schema_sync(conn, base, deferred)
         except DBAPIError as e:
-            if wait is None or not _lock_not_available(e):
+            if wait is None or not lock_not_available(e):
                 raise
             logger.warning("schema-sync: a lock was not available in %d ms; retrying in %ss",
                            LOCK_TIMEOUT_MS, wait)

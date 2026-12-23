@@ -15,7 +15,7 @@ from sqlalchemy import create_engine, event, text
 from vexa_identity import erase_key_values
 from vexa_identity import db as app_db
 from vexa_identity.app import create_app
-from vexa_identity.schema import sync as sync_mod
+from vexa_identity.schema import data_steps, sync as sync_mod
 from vexa_identity.schema.models import Base
 from vexa_identity.schema.sync import ensure_schema_sync
 from vexa_identity.people.key_hash import token_hash
@@ -106,7 +106,7 @@ def _index_valid(db):
 
 
 def test_an_existing_database_gains_the_column_the_hashes_and_the_index(db, monkeypatch):
-    monkeypatch.setattr(sync_mod, "TOKEN_HASH_BATCH", 2)        # five rows: more than one batch
+    monkeypatch.setattr(data_steps, "TOKEN_HASH_BATCH", 2)        # five rows: more than one batch
     _to_previous_schema(db)
     uid = _user(db)
     values = [f"vxa_bot_{n}_\u00e9" for n in range(5)]

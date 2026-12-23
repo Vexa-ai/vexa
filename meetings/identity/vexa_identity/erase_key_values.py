@@ -28,8 +28,8 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection
 from sqlalchemy.exc import DBAPIError
 
-from vexa_identity.schema.sync import (LOCK_RETRY_BACKOFF_S, LOCK_TIMEOUT_MS, _bound_locks,
-                                       _lock_not_available, fill_token_hashes)
+from vexa_identity.schema.data_steps import fill_token_hashes
+from vexa_identity.schema.locks import LOCK_RETRY_BACKOFF_S, LOCK_TIMEOUT_MS, bound_locks, lock_not_available
 from vexa_identity.people.key_hash import token_hash_sql
 
 log = logging.getLogger("admin_api.erase_key_values")
@@ -79,7 +79,7 @@ def survey(conn: Connection) -> dict:
 
 
 def stop_keeping_values(conn: Connection) -> None:
-    _bound_locks(conn)
+    bound_locks(conn)
     for statement in _STOP_KEEPING_VALUES:
         conn.execute(text(statement))
 
@@ -116,7 +116,7 @@ async def run(database_url: str, *, do_apply: bool, batch: int = 1000) -> dict:
                     await conn.run_sync(stop_keeping_values)
                 break
             except DBAPIError as e:
-                if wait is None or not _lock_not_available(e):
+                if wait is None or not lock_not_available(e):
                     raise
                 await asyncio.sleep(wait)
         async with engine.connect() as conn:

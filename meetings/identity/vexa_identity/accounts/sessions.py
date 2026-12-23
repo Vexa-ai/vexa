@@ -24,7 +24,7 @@ Every session ends after `SESSION_LIFETIME_SECONDS`, the lifetime of the cookie 
 No door trades an existing credential up to a session: a browser whose cookie still holds a
 pre-session `terminal-login` KEY signs in again, and that sign-in mints its session. The schema
 convergence gives every session and every sign-in key that has no end the one its cookie had
-(`schema/sync.py`, MIGRATION-0011).
+(`schema/data_steps.py`, MIGRATION-0011).
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from vexa_identity.schema.models import APIToken, User
-from vexa_identity.schema.sync import LOGIN_LIFETIME_SECONDS
+from vexa_identity.schema.data_steps import LOGIN_LIFETIME_SECONDS
 from vexa_identity.people.key_hash import token_hash
 from vexa_identity.token_scope import generate_prefixed_token
 from vexa_identity.db import get_db

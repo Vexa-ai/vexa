@@ -15,7 +15,8 @@ from sqlalchemy import create_engine, text
 from vexa_identity import db as app_db
 from vexa_identity.app import create_app
 from vexa_identity.schema.models import Base
-from vexa_identity.schema.sync import LOGIN_LIFETIME_SECONDS, ensure_schema_sync
+from vexa_identity.schema.data_steps import LOGIN_LIFETIME_SECONDS
+from vexa_identity.schema.sync import ensure_schema_sync
 from conftest import requires_docker
 from test_stack_admin_api import ADMIN_TOKEN, INTERNAL_SECRET, _admin, _dispose_async_engine
 

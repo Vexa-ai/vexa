@@ -12,6 +12,9 @@ diagnostics quoted, an out-of-band data pass run by an operator, is `MIGRATION-0
 and sessions by a hash (`api_tokens.token_hash`), and the operator command that erases their stored
 values, is `MIGRATION-0013-token-hash.md`.
 
+`data_steps.py` holds the steps that fill or correct rows after a change of the tables, and `locks.py` how long a
+step waits for a lock before it is tried again.
+
 **Upgrade path:** the 0.10 → 0.12 convergence is validated against a full production migration
 (July 2026), together with the out-of-band steps in `MIGRATION-0002` and `MIGRATION-0005`. The
 operator-facing runbook is `shared/docs/docs/changelog.mdx` § *Upgrade runbook: 0.10 to 0.12.x*. A 0.10
