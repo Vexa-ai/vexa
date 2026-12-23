@@ -136,7 +136,7 @@ const contractVersionDirs = () => walkDirs().filter(
 // sources: the top-level *.py beside the schema is the contract's canonical executable rule, vendored
 // verbatim into every consumer (outbound-url.v1/ssrf.py, meeting-bundle.v1/bundle_codec.py, …). A
 // semantic change there — a new allowance, a widened range — is a contract change exactly like a
-// schema edit, so it moves the seal and routes through lane:contract.
+// schema edit, so it moves the seal and goes through contract review.
 const sealedContractFile = (f) => f.endsWith(".schema.json") || f.endsWith(".py");
 function schemaHash(d) {
   const h = createHash("sha256");
@@ -348,7 +348,7 @@ function gateSchema() {
 // each sealed contract's schema and rule source by hash; this gate fails if either changed. The fix routes
 // through a human: a BREAKING change adds the next version dir (X.v2, leaving X.v1 intact); a
 // BACK-COMPATIBLE change re-seals (`pnpm seal:contracts`) — a one-line seal diff that rides a
-// `lane:contract` review. Unsealed contracts (still in development) are reported, not failed.
+// contract review. Unsealed contracts (still in development) are reported, not failed.
 const SEAL_FILE = join(ROOT, "shared/checks/seals/contracts.seal.json");
 const ARCH_FILE = join(ROOT, "shared/docs/calm/architecture.calm.json");
 const ARCH_SEAL = join(ROOT, "shared/docs/calm/architecture.seal.json");
@@ -367,7 +367,7 @@ function gateContractVersion() {
   }
   if (changed.length) return fail(changed.map((k) =>
     `sealed contract changed: ${k} — a published .vN is frozen. BREAKING change → add the next version (vN+1); ` +
-    `BACK-COMPATIBLE change → re-seal with \`pnpm seal:contracts\` in a lane:contract human-reviewed PR.`));
+    `BACK-COMPATIBLE change → re-seal with \`pnpm seal:contracts\` in its own pull request, read by a person.`));
   // A SEAL ENTRY WITH NO CONTRACT BEHIND IT. The loop above walks the DIRS, so an entry for a
   // deleted contract is never read and never fails — `processed-notes.v1` stayed sealed long after
   // the pipeline that produced it was removed. A stale pin is not harmless: it is the
@@ -510,7 +510,7 @@ function gateEvalBaseline() {
 // (baked apt packages + pinned container images). The categories are FINOS's own list
 // (community.finos.org, "License Categories"): LGPL is Category X there, beside GPL and AGPL, and CDDL
 // and OFL are Category B. Cat X is also where Redis ≥7.4's RSALv2/SSPLv1 lands — the exact class #653
-// keeps out of our images. `.github/workflows/dependency-review.yml`'s allow-list is held to this
+// keeps out of our images. The allow-list of `.github/workflows/fast.yml`'s dependency review is held to this
 // classifier by shared/checks/gates.test.mjs: every licence it allows must classify A or B here.
 const LICENSE_A = [/^MIT/, /^Apache-2\.0/i, /^BSD\b/, /^BSD-/, /^ISC/, /^0BSD/, /^Unlicense/, /^CC0-/, /^CC-BY-/, /^Python-2\.0/, /^PSF-2\.0$/, /^PostgreSQL$/i, /^BlueOak/, /^Zlib/i, /^MIT-0/, /^WTFPL/i];
 const LICENSE_B = [/^MPL/i, /^EPL/i, /^CDDL/i, /^OFL-/i, /^SIL OPEN FONT LICENSE/i];   // weak copyleft — needs a logged exception
@@ -548,9 +548,9 @@ function classifyLicense(lic) {
   return cats.includes("A") ? "A" : cats.includes("B") ? "B" : cats.includes("X") ? "X" : "?";
 }
 
-// Every licence `.github/workflows/dependency-review.yml` allows, classified here. → error strings.
+// Every licence the dependency review in `.github/workflows/fast.yml` allows, classified here. → error strings.
 function dependencyReviewDrift(root) {
-  const wf = join(root, ".github", "workflows", "dependency-review.yml");
+  const wf = join(root, ".github", "workflows", "fast.yml");
   if (!existsSync(wf)) return [];
   const m = readFileSync(wf, "utf8").match(/^\s*allow-licenses:\s*>-?\s*\n((?:[ \t]+[^\s#][^\n]*\n?)+)/m);
   if (!m) return [`${rel(wf)}: no \`allow-licenses\` list found — the gate cannot hold it to the classifier`];
@@ -562,8 +562,12 @@ function dependencyReviewDrift(root) {
 }
 
 function gateLicenses() {
-  let raw;
-  try { raw = execSync("pnpm licenses list --json", { cwd: ROOT, stdio: ["ignore", "pipe", "ignore"] }).toString(); }
+  let raw = "";
+  // GATE_LICENSES_TREE=0 leaves the pnpm tree out: it is read from a full install, which the check of a
+  // pull request does without (dependency review judges the packages the pull request adds, gates.yml
+  // the whole tree). The npm lockfiles and the Python half need no install and always run.
+  const tree = process.env.GATE_LICENSES_TREE !== "0";
+  if (tree) try { raw = execSync("pnpm licenses list --json", { cwd: ROOT, stdio: ["ignore", "pipe", "ignore"] }).toString(); }
   catch (e) { raw = (e.stdout || "").toString(); }
   // No resolved npm tree yet is green-on-empty for the npm half only; the Python half still runs.
   if (!raw.trim()) raw = "{}";
@@ -636,7 +640,7 @@ function gateLicenses() {
   bad.push(...py.errs);
   if (bad.length) return fail(bad);
   const total = Object.values(data).reduce((n, p) => n + p.length, 0);
-  console.log(`  ✓ gate:licenses — ${total} npm deps OSS-clean, ${lockAdded} of them only in ${lockInv.locks.join(", ") || "no npm lockfile"} (Cat A${flagged.length ? `; ${flagged.length} by logged exception: ${flagged.join("; ")}` : ""})`);
+  console.log(`  ✓ gate:licenses — ${total} npm deps OSS-clean${tree ? "" : " (the pnpm tree was left out)"}, ${lockAdded} of them only in ${lockInv.locks.join(", ") || "no npm lockfile"} (Cat A${flagged.length ? `; ${flagged.length} by logged exception: ${flagged.join("; ")}` : ""})`);
   console.log(`  ✓ gate:licenses — ${py.total} Python packages from ${py.installs} install line(s) in ${py.dockerfiles} Dockerfile(s) OSS-clean against ${PY_LICENSE_INDEX} (Cat A${py.flagged.length ? `; ${py.flagged.length} by logged exception: ${py.flagged.join("; ")}` : ""})`);
   return true;
 }
@@ -2004,7 +2008,7 @@ function gateBrainMeetings() {
 const which = process.argv[2] || "all";
 
 // `seal` (not a gate) — (re)freeze the current published contracts into contracts.seal.json.
-// Run when sealing Stage 1 or when re-sealing a back-compatible change (lane:contract review).
+// Run when sealing Stage 1 or when re-sealing a back-compatible change (contract review).
 if (which === "seal") {
   const seal = {};
   for (const d of contractVersionDirs().sort()) seal[rel(d).replace(/\\/g, "/")] = schemaHash(d);
@@ -2032,12 +2036,13 @@ if (which === "seal-arch") {
   execSync("node shared/checks/arch-dsl.mjs --write", { cwd: ROOT, stdio: "inherit" });
   process.exit(0);
 }
-// `fast` — what a push is checked with: every check that reads the tree and needs no service, no test
+// `fast` — what a push and a pull request are checked with: every check that reads the tree and needs no service, no test
 // run and no network, all at once. Each runs exactly as `gates.mjs <gate>` does (the light ones share a
 // process), so one can be re-run alone. A gate that takes a second or more is not for this list: make it
 // faster or leave it to the full suite. gate:contract-conformance runs pytest; gate:python has it.
 const FAST = ["schema 0/4", "schema 1/4", "schema 2/4", "schema 3/4", "fact-parity", "licenses", "graph", "isolation",
-  "config-contract", "dataflow", "domain-doors", "product-version", "brain-meetings", "isolation-py,graph-py,test-isolation", "readme,exports,contract-version,execution-env"];
+  "config-contract", "dataflow", "domain-doors", "product-version", "brain-meetings", "isolation-py,graph-py,test-isolation", "readme,exports,contract-version,execution-env",
+  "vendor-payload,docs-version,db-schema,lite-makefile"];
 const FAST_GATES = [...new Set(FAST.flatMap((j) => j.split(" ")[0].split(",")))];
 if (which === "fast") {
   const started = performance.now();

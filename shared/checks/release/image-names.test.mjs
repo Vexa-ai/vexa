@@ -3,8 +3,8 @@ import { execFileSync } from "node:child_process";
 import test from "node:test";
 
 import {
-  FROZEN_SERVICES,
   LEGACY_DUAL_PUSH_ENDS_AFTER,
+  FROZEN_SERVICES,
   SERVICE_IMAGES,
   UNPREFIXED_IMAGES,
   SOURCE_BUILT_IMAGES,
@@ -13,7 +13,6 @@ import {
   serviceOf,
 } from "./image-names.mjs";
 import {
-  FROZEN_SERVICES,
   BUILD_MATRIX_BY_IMAGE,
   CURRENT_REQUIRED_IMAGES,
   candidateBuildPlanFromChangedImages,
@@ -33,7 +32,7 @@ const LEGACY_NAME_ALLOWED = [
   /^shared\/docs\/releases\/v0\.13\.[01]\//,
   /^shared\/checks\/release\/image-names(\.test)?\.mjs$/,
   /^shared\/checks\/release\/candidate-image-map(\.test)?\.mjs$/,        // schema 1-3 packets name the old images
-  /^shared\/checks\/release\/release-validate-gating\.test\.mjs$/,
+  /^shared\/checks\/release\/release-candidate-gating\.test\.mjs$/,
   /^shared\/checks\/registry-candidate-validate\.test\.mjs$/,  // frozen v0.12 promotion fixtures
   /^\.github\/workflows\/release-images\.yml$/,         // documents and performs the transition push
   /^shared\/docs\/docs\/changelog\.mdx$/,                           // published history
@@ -77,7 +76,8 @@ test("the current candidate set and build matrix use the vexa- names", () => {
 test("the Docker Hub collision audit covers both names while the dual push lasts", () => {
   for (const image of SERVICE_IMAGES) {
     assert.ok(RELEASE_REPOSITORIES.includes(image.replace("vexaai/", "")), image);
-    assert.ok(RELEASE_REPOSITORIES.includes(`v012-${serviceOf(image)}`), image);
+    // A service that never had a v012- name has no old repository to audit.
+    if (FROZEN_SERVICES.includes(serviceOf(image))) assert.ok(RELEASE_REPOSITORIES.includes(`v012-${serviceOf(image)}`), image);
   }
 });
 
@@ -94,7 +94,7 @@ test("install paths never pull :latest of a release image", () => {
   const re = "vexaai/vexa-[a-z-]+:latest";
   let out = "";
   try {
-    out = execFileSync("git", ["grep", "-n", "-I", "-E", re, "--", "deploy", "shared/docs/docs"], {
+    out = execFileSync("git", ["grep", "-n", "-I", "-E", re, "--", "deploy", "meetings/shared/deploy", "shared/docs/docs"], {
       cwd: ROOT, encoding: "utf8",
     });
   } catch (e) { if (e.status !== 1) throw e; }
@@ -103,9 +103,9 @@ test("install paths never pull :latest of a release image", () => {
   assert.deepEqual(hits, []);
 });
 
-test("release-validate's ALL_IMAGES is the image-names list", async () => {
+test("release-candidate's ALL_IMAGES is the image-names list", async () => {
   const { readFileSync } = await import("node:fs");
-  const yml = readFileSync(new URL("../../../.github/workflows/release-validate.yml", import.meta.url), "utf8");
+  const yml = readFileSync(new URL("../../../.github/workflows/release-candidate.yml", import.meta.url), "utf8");
   const block = /\n  ALL_IMAGES: >-\n((?:    \S+\n)+)/.exec(yml);
   assert.ok(block, "ALL_IMAGES block");
   assert.deepEqual(block[1].trim().split(/\s+/).sort(), [...SERVICE_IMAGES, ...UNPREFIXED_IMAGES].sort());

@@ -619,10 +619,10 @@ test("licenses RED: a categoryB row may not hold an LGPL licence", () => {
 });
 
 test("licenses RED: dependency review may not allow a licence the classifier calls Cat X", () => {
-  const r = withEdited(".github/workflows/dependency-review.yml", "            0BSD,\n",
+  const r = withEdited(".github/workflows/fast.yml", "            0BSD,\n",
     "            0BSD,\n            LGPL-3.0-only,\n", () => runGate("licenses"));
   assert.equal(r.green, false, "dependency review admitted LGPL and the gate stayed green");
-  assert.match(r.out, /dependency-review\.yml allows LGPL-3\.0-only, which this classifier puts in Cat X/);
+  assert.match(r.out, /fast\.yml allows LGPL-3\.0-only, which this classifier puts in Cat X/);
 });
 
 // ── S73: the dashboard's npm lock is in the gate ─────────────────────────────────────────────────
@@ -715,7 +715,7 @@ test("calm: a control-requirement output fails at any severity; other warnings d
 
 // ── gate:contract-version — the seal covers a contract's RULE SOURCE, not only its schema ───────
 // outbound-url.v1 gained an `OperatorAllowance` in ssrf.py while its schema stayed byte-identical, so
-// the seal (then a hash of *.schema.json alone) never moved and no lane:contract review fired. The
+// the seal (then a hash of *.schema.json alone) never moved and no contract review fired. The
 // canonical *.py beside a schema is the contract's executable rule; widening it must red the gate
 // exactly like a schema edit. Measured on the tip before the fix: the same plant was green.
 const SSRF_RULE = "meetings/shared/contracts/outbound-url.v1/ssrf.py";

@@ -3,7 +3,7 @@
 # refuses to run without. Since 0.12.27 the services refuse to boot on an empty or published
 # placeholder for these keys (config.v1 `forbidden_values`), compose itself requires NEXTAUTH_SECRET; a fresh checkout therefore needs real values
 # before `docker compose up`. `make up` / `make all` / `make dev`, CI's value leg and
-# release-validate call this instead of a bare `cp` — it never overwrites an existing non-empty
+# release-candidate call this instead of a bare `cp` — it never overwrites an existing non-empty
 # value, except one this repository once shipped as a default (NEXTAUTH_SECRET, the dispatch signing
 # key, the storage root pair, ADMIN_TOKEN).
 set -euo pipefail

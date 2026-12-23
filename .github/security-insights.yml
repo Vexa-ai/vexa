@@ -85,7 +85,7 @@ repository:
         comment: |
           Each release's source archive is attested with GitHub Artifact
           Attestations (actions/attest-build-provenance, SLSA provenance v1) by
-          the release-attest workflow; verify with
+          the release-verify workflow; verify with
           `gh attestation verify <artifact> --repo Vexa-ai/vexa-core`.
   security:
     assessments:

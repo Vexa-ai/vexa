@@ -1,13 +1,13 @@
-// Gating controls for release-validate's `resolve` job (#1237).
+// Gating controls for release-candidate's `resolve` job (#1237).
 //
 // `release-images` concluded FAILURE on every successful rc freeze because the nested
-// `validate / resolve` leg pinned the sha256 of a candidate map that cannot exist until that
+// `candidate / resolve` leg pinned the sha256 of a candidate map that cannot exist until that
 // very build publishes the images. These tests hold the repaired gating in place from both
 // sides:
 //
-//   fail-closed   an unreviewed version still fails when a promote is requested, when the
-//                 version is stable, or when a committed map already names it
-//   fail-open     ONLY in the freeze window — a prerelease, promote:false, no reviewed arm,
+//   fail-closed   an unreviewed version still fails when the version is stable, or when a
+//                 committed map already names it
+//   fail-open     ONLY in the freeze window — a prerelease, no reviewed arm,
 //                 no committed map naming it — and the deferral is VISIBLE
 //
 // The decision block is bash embedded in YAML, so these tests EXECUTE it rather than
@@ -24,8 +24,8 @@ import { guardTree } from "../test-tree.mjs";
 
 guardTree();
 
-const VALIDATE_WORKFLOW = new URL(
-  "../../../.github/workflows/release-validate.yml",
+const CANDIDATE_WORKFLOW = new URL(
+  "../../../.github/workflows/release-candidate.yml",
   import.meta.url,
 );
 const IMAGES_WORKFLOW = new URL(
@@ -33,8 +33,11 @@ const IMAGES_WORKFLOW = new URL(
   import.meta.url,
 );
 
-const validateYaml = readFileSync(VALIDATE_WORKFLOW, "utf8");
+const candidateYaml = readFileSync(CANDIDATE_WORKFLOW, "utf8");
 const imagesYaml = readFileSync(IMAGES_WORKFLOW, "utf8");
+const publishYaml = readFileSync(
+  new URL("../../../.github/workflows/release-publish.yml", import.meta.url), "utf8",
+);
 
 const IDENTITY_STEP = "Resolve the packet-bound candidate-map identity";
 
@@ -60,21 +63,21 @@ function extractRunBlock(yaml, stepName) {
   return body.join("\n");
 }
 
-const identityScript = extractRunBlock(validateYaml, IDENTITY_STEP);
+const identityScript = extractRunBlock(candidateYaml, IDENTITY_STEP);
 
 /**
  * Run the identity gate exactly as the runner would: a temp workdir standing in for the
  * checkout, `$GITHUB_ENV` / `$GITHUB_OUTPUT` as real files, the step's env as GitHub renders it.
  */
-function runIdentityGate(t, { version, promote = false, prerelease, map = null }) {
-  const dir = mkdtempSync(join(tmpdir(), "release-validate-gate-"));
+function runIdentityGate(t, { version, prerelease, map = null }) {
+  const dir = mkdtempSync(join(tmpdir(), "release-candidate-gate-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
 
   if (map) {
     const base = version.replace(/^v/, "").split("-")[0];
-    mkdirSync(join(dir, "releases", `v${base}`), { recursive: true });
+    mkdirSync(join(dir, "shared/docs/releases", `v${base}`), { recursive: true });
     writeFileSync(
-      join(dir, "releases", `v${base}`, "candidate-images.json"),
+      join(dir, "shared/docs/releases", `v${base}`, "candidate-images.json"),
       JSON.stringify(map, null, 2),
     );
   }
@@ -91,7 +94,6 @@ function runIdentityGate(t, { version, promote = false, prerelease, map = null }
       ...process.env,
       VERSION: version,
       PRERELEASE: String(prerelease),
-      PROMOTE: String(promote),
       GITHUB_ENV: githubEnv,
       GITHUB_OUTPUT: githubOutput,
     },
@@ -129,7 +131,6 @@ const mapFor = (candidateTag, stableTag) => ({
 test("a freeze build of an unreviewed rc no longer fails — identity is deferred, not asserted", (t) => {
   const run = runIdentityGate(t, {
     version: "v0.12.23-rc.22",
-    promote: false,
     prerelease: true,
   });
   assert.equal(run.status, 0, run.stdout + run.stderr);
@@ -143,7 +144,6 @@ test("a stale map naming an EARLIER candidate does not make the new candidate's 
   // would reproduce #1237 one commit later.
   const run = runIdentityGate(t, {
     version: "v0.12.23-rc.22",
-    promote: false,
     prerelease: true,
     map: mapFor("v0.12.23-rc.21", "v0.12.23"),
   });
@@ -153,21 +153,9 @@ test("a stale map naming an EARLIER candidate does not make the new candidate's 
 
 // ── everything else still fails closed ─────────────────────────────────────────────────────────
 
-test("a promote request on an unreviewed version still fails closed", (t) => {
-  const run = runIdentityGate(t, {
-    version: "v0.12.23-rc.22",
-    promote: true,
-    prerelease: true,
-  });
-  assert.notEqual(run.status, 0);
-  assert.match(run.stdout, /has no reviewed, packet-bound candidate-map identity/);
-  assert.match(run.stdout, /a promote was requested/);
-});
-
 test("a stable version with no reviewed identity still fails closed", (t) => {
   const run = runIdentityGate(t, {
     version: "v0.12.24",
-    promote: false,
     prerelease: false,
   });
   assert.notEqual(run.status, 0);
@@ -178,7 +166,6 @@ test("a stable version with no reviewed identity still fails closed", (t) => {
 test("a committed map that NAMES this candidate makes identity knowable — unreviewed fails closed", (t) => {
   const run = runIdentityGate(t, {
     version: "v0.12.23-rc.22",
-    promote: false,
     prerelease: true,
     map: mapFor("v0.12.23-rc.22", "v0.12.23"),
   });
@@ -190,7 +177,6 @@ test("a committed map that NAMES this candidate makes identity knowable — unre
 test("a committed map whose STABLE tag is this version fails closed when unreviewed", (t) => {
   const run = runIdentityGate(t, {
     version: "v0.12.24",
-    promote: false,
     prerelease: false,
     map: mapFor("v0.12.24-rc.1", "v0.12.24"),
   });
@@ -203,7 +189,6 @@ test("a committed map whose STABLE tag is this version fails closed when unrevie
 test("a reviewed version enforces and hands the pinned packet identity to the validator", (t) => {
   const run = runIdentityGate(t, {
     version: "v0.12.23-rc.21",
-    promote: false,
     prerelease: true,
   });
   assert.equal(run.status, 0, run.stdout + run.stderr);
@@ -219,7 +204,7 @@ test("a reviewed version enforces and hands the pinned packet identity to the va
 });
 
 test("the pinned resolve arms match the committed candidate maps they claim", () => {
-  const arms = [...validateYaml.matchAll(
+  const arms = [...candidateYaml.matchAll(
     /CANDIDATE_MAP=(\S+)\n\s+EXPECTED_MAP_STABLE_TAG=(\S+)\n\s+EXPECTED_MAP_SHA256=([0-9a-f]{64})/g,
   )];
   assert.ok(arms.length >= 2, "expected the reviewed-identity table to hold pinned arms");
@@ -234,17 +219,17 @@ test("the pinned resolve arms match the committed candidate maps they claim", ()
 // ── the deferral must be visible, and the floor must be unconditional ──────────────────────────
 
 test("the deferral is announced as a notice AND written to the run summary", () => {
-  const deferral = extractRunBlock(validateYaml, "Identity verification deferred — say so, loudly");
+  const deferral = extractRunBlock(candidateYaml, "Identity verification deferred — say so, loudly");
   assert.match(deferral, /::notice title=candidate-map identity DEFERRED::/);
   assert.match(deferral, /GITHUB_STEP_SUMMARY/);
   assert.match(deferral, /standalone/);
 });
 
 test("the guarantee block renders the deferral instead of claiming a proof it does not have", () => {
-  assert.match(validateYaml, /R_MAP_IDENTITY: \$\{\{ needs\.resolve\.outputs\.identity_verified \}\}/);
-  assert.match(validateYaml, /map_identity\(\) \{[\s\S]*DEFERRED[\s\S]*\}/);
+  assert.match(candidateYaml, /R_MAP_IDENTITY: \$\{\{ needs\.resolve\.outputs\.identity_verified \}\}/);
+  assert.match(candidateYaml, /map_identity\(\) \{[\s\S]*DEFERRED[\s\S]*\}/);
   assert.match(
-    validateYaml,
+    candidateYaml,
     /Every artifact users pull is the artifact we proved \| \$\(m "\$R_RESOLVE"\) manifests resolve\$\(map_identity\)/,
   );
 });
@@ -252,7 +237,7 @@ test("the guarantee block renders the deferral instead of claiming a proof it do
 test("the version-agnostic manifest floor runs on EVERY version, reviewed or not", () => {
   // #949 replaced this floor with the version-pinned map check; #1237 restored it. It is what
   // makes a deferred identity check safe, so it must never acquire an `if:`.
-  const step = validateYaml.match(
+  const step = candidateYaml.match(
     /- name: Every published manifest resolves and carries required platforms\n([\s\S]*?)\n {6}- (?:name|uses):/,
   );
   assert.ok(step, "the always-on manifest floor is missing from resolve");
@@ -262,7 +247,7 @@ test("the version-agnostic manifest floor runs on EVERY version, reviewed or not
 });
 
 test("the identity check is the only thing the freeze path may skip", () => {
-  const resolveJob = validateYaml.match(/\n {2}resolve:\n([\s\S]*?)\n {2}# ─/)[1];
+  const resolveJob = candidateYaml.match(/\n {2}resolve:\n([\s\S]*?)\n {2}# ─/)[1];
   const conditional = [...resolveJob.matchAll(/^ {6}- name: (.+)\n(?: {8}.+\n)*? {8}if: (.+)$/gm)]
     .map(([, name]) => name);
   assert.deepEqual(conditional, [
@@ -271,33 +256,47 @@ test("the identity check is the only thing the freeze path may skip", () => {
   ]);
 });
 
-// ── promote stays fully fail-closed, on its own independent table ──────────────────────────────
+// ── release-publish stays fully fail-closed, on its own table ──────────────────────────────
 
-test("promote keeps its own reviewed stable-promotion map identity, fail-closed on unknown versions", () => {
-  const promoteJob = validateYaml.slice(validateYaml.indexOf("\n  promote:"));
-  assert.match(promoteJob, /has no reviewed stable-promotion map identity[\s\S]*?exit 1/);
-  assert.match(promoteJob, /--expected-map-sha256 "\$EXPECTED_MAP_SHA256"/);
-  assert.match(promoteJob, /--candidate-map "shared\/docs\/releases\/\$VERSION\/candidate-images\.json"/);
-  // Prereleases and non-promote runs can never reach it, whatever resolve decided.
-  assert.match(
-    validateYaml,
-    /if: needs\.resolve\.outputs\.prerelease == 'false' && inputs\.promote/,
-  );
-  assert.match(promoteJob, /environment: release-promote/);
-  for (const gate of ["witness-gate", "value-gate"]) {
-    assert.ok(promoteJob.includes(`- ${gate}`), `promote lost its ${gate} dependency`);
-  }
+test("release-publish keeps its own reviewed map identity, fail-closed on unknown versions", () => {
+  const publishJob = publishYaml.slice(publishYaml.indexOf("\n  publish:"), publishYaml.indexOf("\n  release:"));
+  assert.match(publishJob, /has no reviewed stable-promotion map identity[\s\S]*?exit 1/);
+  assert.match(publishJob, /--expected-map-sha256 "\$EXPECTED_MAP_SHA256"/);
+  assert.match(publishJob, /--candidate-map "shared\/docs\/releases\/\$VERSION\/candidate-images\.json"/);
+  assert.match(publishJob, /environment: release-promote/);
+  assert.match(publishJob, /needs: \[checks, witness, candidate\]/);
 });
 
-test("promote's readback counts the pinned map's own population, never a constant", () => {
-  // v0.12.28's promote moved every alias, then failed its readback: it asserted 10 top
-  // descriptors / 19 platform identities against an eleven-image map (run 37928324217).
-  const promoteJob = validateYaml.slice(validateYaml.indexOf("\n  promote:"));
-  assert.doesNotMatch(promoteJob, /--expected-top-descriptors \d/);
-  assert.doesNotMatch(promoteJob, /--expected-platform-identities \d/);
-  assert.match(promoteJob, /MAP_TOP="\$\(jq '\.images \| length' "\$MAP_FILE"\)"/);
-  assert.match(promoteJob, /--expected-top-descriptors "\$MAP_TOP"/);
-  assert.match(promoteJob, /--expected-platform-identities "\$MAP_PLATFORMS"/);
+test("release-publish takes a stable version only", () => {
+  const body = extractRunBlock(publishYaml, "A stable version?");
+  const run = (VERSION) => spawnSync("bash", ["-c", body], { env: { ...process.env, VERSION } }).status;
+  assert.equal(run("v1.0.0"), 0);
+  for (const bad of ["v1.0.0-rc.1", "1.0.0", "v1.0", "v1.0.0; true", ""]) assert.notEqual(run(bad), 0, bad);
+});
+
+test("release-publish's readback counts the pinned map's own population, never a constant", () => {
+  // v0.12.28's aliases all moved, then the readback failed: it asserted 10 top descriptors / 19
+  // platform identities against an eleven-image map.
+  assert.doesNotMatch(publishYaml, /--expected-top-descriptors \d/);
+  assert.doesNotMatch(publishYaml, /--expected-platform-identities \d/);
+  assert.match(publishYaml, /MAP_TOP="\$\(jq '\.images \| length' "\$MAP_FILE"\)"/);
+  assert.match(publishYaml, /--expected-top-descriptors "\$MAP_TOP"/);
+  assert.match(publishYaml, /--expected-platform-identities "\$MAP_PLATFORMS"/);
+});
+
+test("nothing is pushed to the registry before gates, security and sign-off are green", () => {
+  const job = (name) => imagesYaml.match(new RegExp(`\\n  ${name}:\\n([\\s\\S]*?)(?=\\n  [a-z][a-z0-9-]*:\\n|$)`))?.[1] ?? "";
+  assert.match(job("checks"), /release-checks-gate\.mjs/);
+  const needs = (name) => {
+    const m = /\n    needs: (.+)/.exec("\n" + job(name));
+    return m ? m[1].replace(/[[\]]/g, "").split(",").map((x) => x.trim()) : [];
+  };
+  const reaches = (name) => needs(name).some((n) => n === "checks" || reaches(n));
+  for (const name of ["build", "build-bot", "alias-candidate", "release"]) {
+    assert.ok(job(name), `no job ${name}`);
+    assert.ok(reaches(name), `${name} does not wait for checks`);
+    assert.doesNotMatch(job(name), /^    if: always\(\)\s*$/m, `${name} would run after red checks`);
+  }
 });
 
 test("stable-tag aliasing still proves the packet map before any tag moves", () => {
@@ -309,9 +308,8 @@ test("stable-tag aliasing still proves the packet map before any tag moves", () 
   assert.match(imagesYaml, /if: needs\.preflight\.outputs\.reuse_candidate == 'true'/);
 });
 
-test("the freeze build still hands off to release-validate, and still never promotes", () => {
-  const validateCall = imagesYaml.slice(imagesYaml.indexOf("\n  validate:\n"));
-  assert.match(validateCall, /uses: \.\/\.github\/workflows\/release-validate\.yml/);
-  assert.match(validateCall, /promote: false/);
-  assert.doesNotMatch(validateCall, /promote: true/);
+test("the freeze build hands off to release-candidate, and moves no public tag", () => {
+  assert.match(imagesYaml, /uses: \.\/\.github\/workflows\/release-candidate\.yml/);
+  assert.doesNotMatch(imagesYaml, /registry-manifest-alias\.mjs/);
+  assert.doesNotMatch(candidateYaml, /registry-manifest-alias\.mjs/);
 });

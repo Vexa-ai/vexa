@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Every third-party container image a Vexa deploy surface pins: the one list that gate:image-licenses
- * audits for licence (shared/docs/licenses/image-licenses.json) and that .github/workflows/cve-scanning.yml scans for CVEs.
+ * audits for licence (shared/docs/licenses/image-licenses.json) and that .github/workflows/security.yml scans for CVEs.
  * Reading both from here is what keeps the scanned set and the audited set from drifting apart.
  *
  * Where it looks, discovered rather than listed:

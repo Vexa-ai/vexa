@@ -1,4 +1,4 @@
-# OSV-Scanner allow list (.github/workflows/cve-scanning.yml). Each entry is a reviewed decision with a
+# OSV-Scanner allow list (.github/workflows/security.yml). Each entry is a reviewed decision with a
 # reason and an expiry: on that date the finding fails the scan again and is re-read. The reasoning in
 # full is in shared/docs/security/known-advisories.md.
 

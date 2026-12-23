@@ -1,52 +1,34 @@
-# release-images — build + publish the v0.12 image set, then hand off to release-validate
-# (release lane C2/C3). Split per #551: this workflow owns the EXPENSIVE, rarely-wrong half
-# (build + publish); release-validate.yml owns the CHEAP, iterated-on half (prove + promote).
-# A validate-harness fix re-runs release-validate alone (~minutes, dispatchable from any
-# branch) instead of rebuilding 10 unchanged images.
+# One version tag, vX.Y.Z or vX.Y.Z-suffix, builds the images, proves them and opens the GitHub release.
 #
-#   tag push v0.12.* / v0.13.* / v0.14.* (or workflow_dispatch with an explicit version) →
-#     preflight       secrets present (fail fast + loud) · tag ↔ package.json ↔ Chart.yaml
-#                     appVersion consistency · helm static gates · pinned-render assertions
-#     build (matrix)  the uniform images — buildx, amd64+arm64, registry :buildcache cache
-#     build-bot       vexaai/vexa-bot — special-cased: FROM the locally-built
-#                     vexa/meet-join-env:dev base, so it uses the classic docker driver
-#     sbom            per-release SPDX SBOM from the tagged source (npm + pip + baked model
-#                     weights) — uploaded as an artifact; `validate` gates on it (ADR-0004)
-#     validate        calls release-validate.yml (manifest verify · image-identity · validate
-#                     legs) with promote: FALSE — publish + prove only. This builds the versioned
-#                     :vX.Y.Z candidate so it can be WITNESSED; it never moves :v012. Promotion is
-#                     a separate, human-gated release-validate dispatch after the witness pass +
-#                     value acceptance (guarantee lines 7 + 8; ADR-0029).
+#   checks         gates.yml, security.yml and sign-off.yml are green on this commit; until then nothing
+#                  is pushed to the registry
+#   preflight      credentials, one version everywhere, the build plan, the Helm chart pinned to it
+#   build, build-bot   the images, with buildx provenance attestations
+#   alias-candidate    instead of a build, when a reviewed candidate map names this stable version: the
+#                  bytes that were witnessed get the stable tag, nothing is rebuilt
+#   sbom           SPDX list of what the images were built from (ADR-0004)
+#   candidate      release-candidate.yml over the published images
+#   validate-*-delta, scan-delta, candidate-delta-receipt   the same when only Bot and Lite were rebuilt
+#   release        a pre-release is published at once; a stable version stays a draft until
+#                  release-publish.yml
 #
-# Constitutional guard: this chain NEVER moves vexaai/vexa-bot:dev or vexaai/vexa-bot:latest —
-# the 0.10 line publishes there and live 0.10 deployments pull them at spawn time. It also never
-# moves any :dev tag (dev = locally-built, by convention across the deploy stacks).
+# Nothing here moves a public tag: :v012 and :latest are release-publish.yml's, and no workflow moves
+# vexaai/vexa-bot:latest or any :dev tag.
 #
-# Required repository secrets (Settings → Secrets and variables → Actions):
-#   DOCKERHUB_USERNAME — Docker Hub account with push rights to the vexaai org
-#   DOCKERHUB_TOKEN    — a Read & Write access token for that account
-# Missing secrets fail in preflight with a pointed message; no build job starts.
-# Image names come from shared/checks/release/image-names.mjs (vexaai/vexa-<service>). v0.13.3 is the one
-# transition release that ALSO pushes each service image under its old vexaai/v012-<service>
-# name, from the same build, so both names carry one digest; v0.13.4 publishes vexa- names only.
-# Docker Hub repos auto-created on first push (e.g. vexaai/vexa-gateway) must be PUBLIC —
-# the validation legs and end users pull anonymously.
+# Repository secrets: DOCKERHUB_USERNAME, an account that may push to the vexaai organization, and
+# DOCKERHUB_TOKEN, its Read & Write token. Image names come from shared/checks/release/image-names.mjs. A Docker Hub
+# repository made by a first push must be set to public: the validation jobs and users pull without signing in.
 name: release-images
 
 on:
   push:
-    # v0.13.* and v0.14.* admitted alongside v0.12.*: the minutes line is tagged v0.13.0 and a tag that
-    # matches nothing here builds nothing at all — silently, with no failing job to notice.
-    tags: ["v0.12.*", "v0.13.*", "v0.14.*"]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-*"]
   workflow_dispatch:
     inputs:
       version:
-        description: "Image tag to build + publish (vX.Y.Z[-suffix], e.g. v0.12.0-rc.1). Base version must match Chart.yaml appVersion + package.json."
+        description: "Image tag to build and push (vX.Y.Z[-suffix]). Its base must match Chart.yaml appVersion and package.json."
         required: true
         type: string
-      # No promote_latest here: this workflow never promotes (see the validate handoff, promote:false).
-      # Moving :v012 (and, only when asked for, :latest) is a separate release-validate dispatch that
-      # clears the witness + value gates and the release-promote Environment.
 
 concurrency:
   group: release-images-${{ inputs.version || github.ref_name }}
@@ -57,7 +39,7 @@ permissions:
 
 env:
   # Where the delta legs that RUN our images pull them from (#715) — the same switch, and the same
-  # reasoning, as release-validate.yml's PULL_MIRROR, which carries the full note: a per-reference
+  # reasoning, as release-candidate.yml's PULL_MIRROR, which carries the full note: a per-reference
   # mirror pull is anonymous (the docker CLI keys credentials by the hostname in the reference), so
   # unlike a daemon-wide `registry-mirrors` entry it never offers the push-capable vexaai token to
   # Google. Only the three bot-lite-delta validation legs read it. The build jobs already reach the
@@ -67,6 +49,25 @@ env:
   PULL_MIRROR: mirror.gcr.io
 
 jobs:
+  # These workflows run on the same tag beside this one and do not wait for it.
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 125
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 22 }
+      - name: Gates, security and sign-off are green on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          tag=(); [ "$GITHUB_REF_TYPE" != tag ] || tag=(--tag "$GITHUB_REF_NAME")
+          node shared/checks/release-checks-gate.mjs --sha "$GITHUB_SHA" "${tag[@]}" --wait 120 | tee -a "$GITHUB_STEP_SUMMARY"
+
   # ──────────────────────────────────────────────────────────────────────────────────────────
   preflight:
     runs-on: ubuntu-latest
@@ -152,7 +153,7 @@ jobs:
           set -euo pipefail
           BARE="${VERSION#v}"
           BASE="${BARE%%-*}"
-          BASE_MAP="releases/v$BASE/candidate-images.json"
+          BASE_MAP="shared/docs/releases/v$BASE/candidate-images.json"
 
           if [ "$REUSE_CANDIDATE" = "true" ]; then
             PLAN="$(
@@ -237,7 +238,7 @@ jobs:
   # ──────────────────────────────────────────────────────────────────────────────────────────
   build:
     name: "build ${{ matrix.name }}"
-    needs: preflight
+    needs: [checks, preflight]
     if: needs.preflight.outputs.reuse_candidate != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -309,7 +310,7 @@ jobs:
   # (BuildKit via DOCKER_BUILDKIT=1) where local images resolve, and uses inline cache instead
   # of a :buildcache ref.
   build-bot:
-    needs: preflight
+    needs: [checks, preflight]
     if: >-
       ${{
         needs.preflight.outputs.reuse_candidate != 'true' &&
@@ -370,7 +371,7 @@ jobs:
   # the witness: a rebuild is a new candidate even when source text is unchanged.
   alias-candidate:
     name: publish exact witnessed candidate as stable
-    needs: preflight
+    needs: [checks, preflight]
     if: needs.preflight.outputs.reuse_candidate == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -541,7 +542,7 @@ jobs:
   # can audit"). Generated from the TAGGED source that built the images: the npm tree (pnpm's
   # licence index, same source gate:licenses uses) + the pip inventory (committed uv.locks) +
   # the baked model weights (onnx-community/pyannote-segmentation-3.0 — the piece gate:licenses
-  # cannot see, since it is not a dependency). `validate` NEEDS this, so no release publishes
+  # cannot see, since it is not a dependency). `candidate` NEEDS this, so no release publishes
   # without an SBOM in the run's artifacts.
   sbom:
     needs: preflight
@@ -612,7 +613,7 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       # ── every image this leg RUNS arrives from the mirror, not Docker Hub (#715) ──────────────
-      # See release-validate.yml's validate-compose for the full note; this leg is the same shape.
+      # See release-candidate.yml's validate-compose for the full note; this leg is the same shape.
       # Two classes: the explicit bot + agent-worker pulls (the runtime spawns both through the
       # docker socket API, which does not implicit-pull), and the default profile of
       # meetings/shared/deploy/compose/docker-compose.yml, which `compose up --no-build` pulls itself — enumerated
@@ -716,7 +717,7 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       # ── every image this leg RUNS arrives from the mirror, not Docker Hub (#715) ──────────────
-      # See release-validate.yml's validate-lite for the full note. Lite's implicit set is not
+      # See release-candidate.yml's validate-lite for the full note. Lite's implicit set is not
       # compose's: `make -C meetings/shared/deploy/lite up` runs `docker run` for a postgres sidecar, which
       # implicit-pulls (meetings/shared/deploy/lite/Makefile § up). The storage sidecar is pinned by digest
       # (STORAGE_IMAGE), which a by-tag mirror pull cannot satisfy, so `docker run` fetches it.
@@ -1024,51 +1025,38 @@ jobs:
           if-no-files-found: error
 
   # ──────────────────────────────────────────────────────────────────────────────────────────
-  # The other half (#551): manifest verify → image-identity ∥ validate legs. NO promote here.
-  # Re-runnable standalone via release-validate's own workflow_dispatch — from any branch,
-  # against this already-published version — when a validate-harness fix needs iterating.
-  #
-  # promote is DELIBERATELY not requested on the tag-push path (guarantee lines 7 + 8, the
-  # delivery constitution's ship bar: "publish and promote… neither happens before the witness
-  # pass is signed"). This job builds + publishes the versioned :vX.Y.Z images and proves them
-  # (L4), so the release candidate EXISTS to be witnessed — but it never moves :v012. Promotion
-  # is a separate, human-gated act: after the witness pass is signed (shared/docs/releases/<version>/
-  # witness.json) and every batch change is accepted (release-value-gate), a maintainer dispatches
-  # release-validate with promote:true, which then clears the witness-gate + value-gate and pauses
-  # on the `release-promote` Environment for the owner's approval before :v012 moves.
-  #
-  # #1237 — what this nested call can and cannot prove at FREEZE time. release-validate's
-  # packet-bound candidate-map identity check reads a map that records the digests THIS build
-  # has only just published, so on a new rc the map cannot exist yet. release-validate defers
-  # that one check (with a notice in its run summary and a line in the guarantee block) and
-  # runs every other leg against the published bytes; a human then binds the packet and
-  # dispatches release-validate standalone, where the identity IS enforced. The consequence
-  # for this workflow's conclusion is the point: release-images is red when the build or the
-  # published artifacts are wrong, and green when they are not.
-  # Trivy over every image this run built (image-cve-scan.yml): fixed CRITICAL/HIGH advisories in
-  # Vexa's own images. Report-only for now (blocking: false), in parallel with validate and never in
-  # its way. What is left is upstream of us: kubectl's Go (1.26.8; the fix is 1.26.9, in no kubectl
-  # release yet) in the runtime, and npm's bundled packages in agent-worker and Lite, where the agent's
-  # tools may run npm. Flip blocking to true once a run reports none.
-  scan-images:
+  # The two images a partial rebuild pushed. A pre-release only reports; the stable version made of these
+  # bytes is scanned again, and blocked, by release-candidate.yml.
+  scan-delta:
     needs: [preflight, build, build-bot]
-    if: >-
-      ${{
-        always() &&
-        needs.preflight.result == 'success' &&
-        needs.preflight.outputs.reuse_candidate != 'true' &&
-        needs.build.result == 'success'
-      }}
-    permissions:
-      contents: read
-    uses: ./.github/workflows/image-cve-scan.yml
-    with:
-      build-matrix: ${{ needs.preflight.outputs.build_matrix }}
-      tag: ${{ needs.preflight.outputs.version }}
-      images: ${{ needs.build-bot.result == 'success' && format('["vexaai/vexa-bot:{0}"]', needs.preflight.outputs.version) || '[]' }}
-      blocking: false
+    if: ${{ !cancelled() && needs.preflight.outputs.build_mode == 'bot-lite-delta' && needs.build.result == 'success' && needs.build-bot.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [vexaai/vexa-bot, vexaai/vexa-lite]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Free runner disk (large images)
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - name: Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.74.0
+          image-ref: ${{ matrix.image }}:${{ needs.preflight.outputs.version }}
+          scanners: vuln
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          trivyignores: .github/trivy-ignore-vexa.yaml
+          exit-code: '0'
+          format: table
 
-  validate:
+  # ──────────────────────────────────────────────────────────────────────────────────────────
+  # At a first build the reviewed candidate map cannot exist: it records the digests this run publishes.
+  # release-candidate.yml then says that identity was not verified and proves everything else. Dispatch
+  # it again once the map is committed (shared/docs/releases/README.md).
+  candidate:
     needs: [preflight, build, build-bot, alias-candidate, sbom]
     if: >-
       ${{
@@ -1088,10 +1076,61 @@ jobs:
           )
         )
       }}
-    uses: ./.github/workflows/release-validate.yml
+    uses: ./.github/workflows/release-candidate.yml
     with:
       version: ${{ needs.preflight.outputs.version }}
-      promote: false
     secrets:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+
+  # ──────────────────────────────────────────────────────────────────────────────────────────
+  release:
+    name: open the GitHub release
+    needs: [preflight, sbom, candidate, candidate-delta-receipt]
+    if: >-
+      ${{
+        !cancelled() &&
+        github.ref_type == 'tag' &&
+        needs.preflight.outputs.version == github.ref_name &&
+        needs.sbom.result == 'success' &&
+        (needs.candidate.result == 'success' || needs.candidate-delta-receipt.result == 'success')
+      }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write                 # create the release and attach the SBOM
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.preflight.outputs.version }}
+      PRERELEASE: ${{ needs.preflight.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: "{vexa-sbom,guarantees}-*"
+          merge-multiple: true
+      - name: Create it, or refresh its SBOM
+        run: |
+          set -euo pipefail
+          if ! gh release view "$VERSION" >/dev/null 2>&1; then
+            NOTES="shared/docs/releases/$VERSION/RELEASE-NOTES.md"
+            { [ ! -f "$NOTES" ] || { cat "$NOTES"; echo; }; [ ! -f guarantees.md ] || cat guarantees.md; } > notes.md
+            if [ "$PRERELEASE" = true ]; then kind=--prerelease; else kind=--draft; fi
+            gh release create "$VERSION" --verify-tag "$kind" --title "$VERSION" --notes-file notes.md --generate-notes
+          fi
+          gh release upload "$VERSION" "vexa-sbom-$VERSION.spdx.json" --clobber
+
+  # A release made by a workflow starts no other workflow, so a pre-release is verified from here. A
+  # stable one is verified when release-publish.yml publishes it.
+  verify:
+    needs: [preflight, release]
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.preflight.outputs.prerelease == 'true' }}
+    permissions:
+      contents: write
+      actions: read
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/release-verify.yml
+    with:
+      tag: ${{ needs.preflight.outputs.version }}

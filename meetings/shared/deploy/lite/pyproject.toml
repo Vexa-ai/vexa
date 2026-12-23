@@ -15,5 +15,5 @@ package = false
 [tool.pytest.ini_options]
 # gate:python discovers a tree by `pyproject.toml` + `tests/`, so this file is what puts the Lite
 # bundle in CI at all. Only the OFFLINE suite runs here — `tests/concurrent-bots.sh` needs a booted
-# image and belongs to pr-value/lite-smoke, which builds and boots one.
+# image and belongs to the `lite` job of gates.yml, which builds and boots one.
 testpaths = ["tests"]

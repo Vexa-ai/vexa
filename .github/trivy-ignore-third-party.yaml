@@ -1,4 +1,4 @@
-# Trivy allow list for the THIRD-PARTY images the repository pins, base images included (.github/workflows/cve-scanning.yml,
+# Trivy allow list for the THIRD-PARTY images the repository pins, base images included (.github/workflows/security.yml,
 # list from shared/checks/pinned-images.mjs). Each entry is a fixed CRITICAL/HIGH advisory inside an upstream image
 # that Vexa cannot patch, scoped by package URL to the package it was found in, with the reason and an expiry:
 # on that date the finding fails the scan again and is re-read. Produced from a Trivy 0.74.0 scan on

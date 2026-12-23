@@ -20,7 +20,7 @@ test("every image a workflow step names in `with: image:` is pinned by digest", 
   for (const f of readdirSync(WF).filter((n) => /\.ya?ml$/.test(n))) {
     for (const m of read(f).matchAll(/^\s+image:\s*["']?([^\s"'#]+)/gm)) {
       const ref = m[1];
-      if (ref.includes("${{")) continue;                     // a matrix value, scanned not run
+      if (ref.includes("${{") || ref.startsWith("[")) continue;   // a matrix value or its list, scanned not run
       if (!/@sha256:[0-9a-f]{64}$/.test(ref)) unpinned.push(`${f}: ${ref}`);
     }
   }

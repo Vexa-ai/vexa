@@ -64,7 +64,7 @@ INCLUDE=(
   README.md
   shared/docs/licenses/license-exceptions.json
   # licence + CVE gate data the gates and .github/workflows read (gate:licenses, gate:image-licenses,
-  # cve-scanning.yml); without them those checks fail or go green-on-empty in the published repo
+  # security.yml); without them those checks fail or go green-on-empty in the published repo
   shared/docs/licenses/python-licenses.json
   shared/docs/licenses/image-licenses.json
   osv-scanner.toml

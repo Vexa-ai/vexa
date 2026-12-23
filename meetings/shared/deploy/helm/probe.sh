@@ -5,7 +5,7 @@
 # The helm surface's wrapper around the shared full-journey probe
 # (shared/checks/probe/journey.sh). Two front-door strategies:
 #   • GATEWAY_URL set (a NodePort / ingress / LB) → drive it directly — the
-#     same path the release-validate k3s leg exercises.
+#     same path the release-candidate k3s leg exercises.
 #   • GATEWAY_URL unset → kubectl port-forward the gateway (and admin-api, to
 #     mint a key) for the probe's lifetime.
 # ADMIN_TOKEN falls back to the release secret's ADMIN_API_TOKEN.

@@ -107,7 +107,7 @@ requires_docker = pytest.mark.skipif(not docker_available(), reason="docker not 
 # Registry-side 5xx (Docker Hub blips) are the one failure class where a blind retry is CORRECT:
 # the command never exercised our code, so retrying cannot mask a product bug. Everything else
 # still fails on the first attempt. (A registry 502 pulling redis:7-alpine killed an
-# otherwise-green pr-value run.)
+# otherwise-green gates.yml run.)
 _REGISTRY_FLAKE = ("registry-1.docker.io", "Bad Gateway", "Service Unavailable", "TLS handshake timeout")
 
 

@@ -7,8 +7,8 @@ profile carried `/app/vexa-bot/entrypoint.sh`, absent from the bot image whose E
 `/app/entrypoint.sh`. docker's Cmd-append hid it (harmless trailing arg); k8s's entrypoint-replace
 detonated it.
 
-The live release-validate leg proves the path with `docker run --rm <image> test -x <path>` against the
-PUBLISHED bot image (see .github/workflows/release-validate.yml). This offline twin is the cheap,
+The live release-candidate leg proves the path with `docker run --rm <image> test -x <path>` against the
+PUBLISHED bot image (see .github/workflows/release-candidate.yml). This offline twin is the cheap,
 durable half: it parses the real bot Dockerfile's ENTRYPOINT and asserts the meeting-bot profile
 command is CONSISTENT with it — either empty (so every backend execs the image ENTRYPOINT) or exactly
 the ENTRYPOINT path. Any future edit that reintroduces a command the image does not declare fails here,

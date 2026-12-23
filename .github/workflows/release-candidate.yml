@@ -1,34 +1,18 @@
-# release-validate — prove an ALREADY-PUBLISHED image set, then (optionally) promote (#551).
+# Prove an image set that is already on Docker Hub. Every job pulls the published :vX.Y.Z images, so it
+# proves what people will run and not the tree.
 #
-# The other half of the release machinery: release-images builds + publishes :vX.Y.Z and then
-# calls this workflow. Splitting them exists for exactly one reason — iteration latency on the
-# release verdict. When a validation leg fails on a harness bug (a smoke firing before a service
-# is ready, a probe testing the wrong thing), the fix must be re-provable in minutes against the
-# images that already exist, not by re-running a 20–50 min build+publish of unchanged artifacts.
+#   resolve            every manifest is there with its platforms; the reviewed candidate map holds
+#   scan               fixed CRITICAL and HIGH advisories in Vexa's own images (Trivy); blocks a stable
+#                      version, reports on a pre-release; exceptions in .github/trivy-ignore-vexa.yaml
+#   image-identity     every image contains what its name promises
+#   validate-*         compose, the meeting lifecycle with a mock bot, 0.10 clients, a real bot spawn,
+#                      Lite, native arm64, Helm on k3s
+#   guarantees         what this run proved and what it did not, written from the results
 #
-#   workflow_call      release-images calls it after publish (promote: true — the normal chain)
-#   workflow_dispatch  run it standalone, FROM ANY BRANCH, against any published version —
-#                      the branch's harness code validates the published artifacts, so a
-#                      validate-harness fix is testable BEFORE it merges to main
-#
-#   resolve         version well-formed · every published manifest resolves + carries linux/amd64
-#                   (and linux/arm64 for matrix images except vexa-bot) · plus the packet-bound
-#                   candidate-map identity, enforced on every promote / stable / already-mapped
-#                   version and deferred-with-a-notice in the freeze window (#1237)
-#   image-identity  every published image CONTAINS what its NAME promises — runs in PARALLEL
-#                   with the validate legs (all consume the same published bytes); it gates
-#                   PROMOTE, not the validate verdict, so it no longer sits serially between
-#                   publish and the first validate signal
-#   validate-*      compose / mock-FSM / v010-compat / bot-spawn / lite / helm-k3s — each leg
-#                   PULLS the published :vX.Y.Z images (proves the artifacts, not the tree)
-#   validate-arm64  native ubuntu-24.04-arm smoke (#564): image-identity probes for matrix
-#                   images (skip vexa-bot) + lite front-door checks; no QEMU
-#   promote         moving tag :v012 once every leg AND image-identity are green — stable
-#                   versions only, and only when the caller asked for it (promote: true)
-#
-# Constitutional guard (same as release-images): NEVER moves vexaai/vexa-bot:{dev,latest} or any
-# :dev tag — the 0.10 line lives there.
-name: release-validate
+# Called by release-images.yml after a build and by release-publish.yml before anything public moves.
+# It can also be dispatched from any branch against a published version, so a fault in these jobs is
+# fixed in minutes without building an image. It never writes to the registry.
+name: release-candidate
 
 on:
   workflow_call:
@@ -37,23 +21,8 @@ on:
         description: "Published image tag to validate (vX.Y.Z[-suffix])"
         required: true
         type: string
-      promote:
-        description: "Move :v012 after a fully green run (stable versions only)"
-        required: false
-        default: false
-        type: boolean
-      promote_latest:
-        description: "Also move :latest (never automatic; never vexa-bot)"
-        required: false
-        default: false
-        type: boolean
-      promote_repository:
-        description: "Alias all frozen repositories, or one exact owner/name repair target"
-        required: false
-        default: all
-        type: string
       validation_leg:
-        description: "Validation scope: all, or compose for an isolated harness rerun"
+        description: "all, or one part: compose, scan"
         required: false
         default: all
         type: string
@@ -65,46 +34,18 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Published image tag to validate (vX.Y.Z[-suffix], must already be on Docker Hub)"
+        description: "Published image tag to validate (vX.Y.Z[-suffix], already on Docker Hub)"
         required: true
         type: string
-      promote:
-        description: "Move :v012 after a fully green run (stable versions only)"
-        required: false
-        default: false
-        type: boolean
-      promote_latest:
-        description: "Also move :latest (never automatic; never vexa-bot; stable versions only)"
-        required: false
-        default: false
-        type: boolean
-      promote_repository:
-        description: "Alias scope"
-        required: false
-        default: all
-        type: choice
-        options:
-          - all
-          - vexaai/vexa-admin-api
-          - vexaai/vexa-runtime
-          - vexaai/vexa-agent-worker
-          - vexaai/vexa-agent-api
-          - vexaai/vexa-meeting-api
-          - vexaai/vexa-gateway
-          - vexaai/vexa-mcp
-          - vexaai/vexa-dashboard
-          - vexaai/vexa-flows
-          - vexaai/vexa-credential-broker
-          - vexaai/vexa-bot
-          - vexaai/vexa-lite
       validation_leg:
-        description: "Validation scope"
+        description: "What to run"
         required: false
         default: all
         type: choice
         options:
           - all
           - compose
+          - scan
 
 permissions:
   contents: read
@@ -154,7 +95,7 @@ env:
   # not against Hub).
   #
   # IDENTITY reads never come here. resolve's manifest floor, image-identity, validate-arm64,
-  # the alias/promote jobs and every crane/imagetools read stay on Docker Hub, because those legs
+  # the jobs that move tags and every crane/imagetools read stay on Docker Hub, because those legs
   # exist to read the source of truth and a cache is not it.
   #
   # To drop the mirror, blank this value: `mirror_pull` then pulls straight from Docker Hub with
@@ -173,7 +114,7 @@ jobs:
   #   floor    — version-agnostic: every published manifest resolves with its required platforms.
   #              Unconditional; a red here means the set is not published as claimed.
   #   identity — the packet-bound candidate map (a human-reviewed sha256 pinned in the table
-  #              below). Enforced on every promote, every stable version, and every version a
+  #              below). Enforced on every stable version and every version a
   #              committed map already names; DEFERRED WITH A LOUD NOTICE only in the freeze
   #              window, where the map records digests the build has only just published and so
   #              cannot exist yet. The deferral is rendered in the guarantee block.
@@ -187,6 +128,7 @@ jobs:
       # deferred it (see the identity step). The guarantee block renders the difference — a
       # deferral that does not reach the notes is the silent skip this gate exists to prevent.
       identity_verified: ${{ steps.identity.outputs.enforce }}
+      images: ${{ steps.version.outputs.images }}
     steps:
       - name: Resolve the version under validation
         id: version
@@ -199,7 +141,7 @@ jobs:
             || { echo "::error ::'$VERSION' is not a release version (want vX.Y.Z[-suffix])"; exit 1; }
           BARE="${VERSION#v}"; BASE="${BARE%%-*}"
           if [ "$BARE" != "$BASE" ]; then PRE=true; else PRE=false; fi
-          { echo "version=$VERSION"; echo "prerelease=$PRE"; } >> "$GITHUB_OUTPUT"
+          { echo "version=$VERSION"; echo "prerelease=$PRE"; echo "images=$(jq -cn --arg i "$ALL_IMAGES" '$i | split(" ") | map(select(. != ""))')"; } >> "$GITHUB_OUTPUT"
           echo "✓ validating published set $VERSION (prerelease=$PRE)"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Registry validator controls
@@ -298,21 +240,19 @@ jobs:
       # (#1237: identical on rc.14/15/16/17/18, all of which published all ten images).
       #
       # Deferral is allowed on exactly one shape, and it is announced loudly:
-      #   prerelease  AND  promote:false  AND  no reviewed arm  AND  no committed map naming this
-      #   version  →  identity verification deferred to the standalone release-validate dispatch.
+      #   prerelease  AND  no reviewed arm  AND  no committed map naming this
+      #   version  →  identity verification deferred to the standalone release-candidate dispatch.
       # Everything else fails closed, unchanged:
-      #   · any promote request                → the moving tag never moves on an unreviewed map
       #   · any stable (non-prerelease) version → the witnessed/aliased candidate must be reviewed
       #   · any version a committed map already names → identity is KNOWABLE, so it must be reviewed
-      # The floor above still runs in every case, and `promote` carries its own independent
-      # stable-promotion map-identity table further down. This gate is defence in depth, not the
+      # The floor above still runs in every case, and release-publish carries its own
+      # stable-promotion map-identity table. This gate is defence in depth, not the
       # only wall between an unreviewed image and prod.
       - name: Resolve the packet-bound candidate-map identity
         id: identity
         env:
           VERSION: ${{ steps.version.outputs.version }}
           PRERELEASE: ${{ steps.version.outputs.prerelease }}
-          PROMOTE: ${{ inputs.promote }}
         run: |
           set -euo pipefail
           CANDIDATE_MAP=""
@@ -387,7 +327,7 @@ jobs:
           # and an unreviewed run must fail closed — deferral covers only the freeze window in
           # which no map can exist yet.
           BARE="${VERSION#v}"; BASE="${BARE%%-*}"
-          COMMITTED_MAP="releases/v$BASE/candidate-images.json"
+          COMMITTED_MAP="shared/docs/releases/v$BASE/candidate-images.json"
           MAP_CLAIMS_VERSION=false
           if [ -f "$COMMITTED_MAP" ]; then
             CLAIMED_TAGS="$(node -e '
@@ -403,9 +343,7 @@ jobs:
           ENFORCE=true
           REASON="$VERSION has a reviewed, packet-bound candidate-map identity"
           if [ "$REVIEWED" != "true" ]; then
-            if [ "$PROMOTE" = "true" ]; then
-              REASON="a promote was requested"
-            elif [ "$PRERELEASE" != "true" ]; then
+            if [ "$PRERELEASE" != "true" ]; then
               REASON="$VERSION is a stable version (witnessed/aliased candidates are always reviewed)"
             elif [ "$MAP_CLAIMS_VERSION" = "true" ]; then
               REASON="$COMMITTED_MAP already names $VERSION, so its identity is knowable"
@@ -415,7 +353,7 @@ jobs:
           fi
 
           if [ "$ENFORCE" = "true" ] && [ "$REVIEWED" != "true" ]; then
-            echo "::error ::$VERSION has no reviewed, packet-bound candidate-map identity — required here because $REASON. Bind the candidate packet (releases/v$BASE/candidate-images.json) and pin its sha256 in this workflow's resolve table; see shared/docs/releases/README.md § Bind, validate, freeze."
+            echo "::error ::$VERSION has no reviewed, packet-bound candidate-map identity — required here because $REASON. Bind the candidate packet ($COMMITTED_MAP) and pin its sha256 in this workflow's resolve table; see shared/docs/releases/README.md § Bind, validate, freeze."
             exit 1
           fi
 
@@ -457,7 +395,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
-          MSG="**${VERSION}: packet-bound candidate-map identity NOT verified in this run.** No candidate map names ${VERSION} yet — the map records the digests this build just published, so its identity is not knowable at freeze time. Verification is DEFERRED to the standalone \`release-validate\` dispatch that runs after the packet is bound and its sha256 pinned in the resolve table (shared/docs/releases/README.md § Bind, validate, freeze). This run proves the published manifests resolve with their required platforms and that every validation leg passes on the published bytes. Promote and stable-tag paths remain fail-closed and cannot run on a deferred identity."
+          MSG="**${VERSION}: packet-bound candidate-map identity NOT verified in this run.** No candidate map names ${VERSION} yet — the map records the digests this build just published, so its identity is not knowable at freeze time. Verification is DEFERRED to the standalone \`release-candidate\` dispatch that runs after the packet is bound and its sha256 pinned in the resolve table (shared/docs/releases/README.md § Bind, validate, freeze). This run proves the published manifests resolve with their required platforms and that every validation leg passes on the published bytes. A stable version cannot run on a deferred identity."
           echo "::notice title=candidate-map identity DEFERRED::$MSG"
           {
             echo "> ⚠️ $MSG"
@@ -465,11 +403,51 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   # ──────────────────────────────────────────────────────────────────────────────────────────
+  # Vexa's own images: a finding is ours to fix, by a dependency bump or a newer base image. What only an
+  # upstream can fix goes into .github/trivy-ignore-vexa.yaml with a reason and an expiry.
+  scan:
+    name: scan ${{ matrix.image }}
+    needs: resolve
+    if: ${{ inputs.validation_leg == 'all' || inputs.validation_leg == 'scan' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.resolve.outputs.images) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Free runner disk (the bot and Lite images are large)
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.74.0
+          image-ref: ${{ matrix.image }}:${{ needs.resolve.outputs.version }}
+          scanners: vuln
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          trivyignores: .github/trivy-ignore-vexa.yaml
+          exit-code: ${{ needs.resolve.outputs.prerelease == 'false' && '1' || '0' }}
+          format: table
+          output: trivy.txt
+      - name: Summary
+        if: always()
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          { echo "### $IMAGE"; echo '```'; sed -n '1,400p' trivy.txt 2>/dev/null || echo "no report"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  # ──────────────────────────────────────────────────────────────────────────────────────────
   # Image-identity smoke — a dumb, loud assertion that every published image CONTAINS what its
   # NAME promises. Catches a matrix entry pointing at the wrong Dockerfile, a cross-tagged push,
   # or any other right-name/wrong-bytes mixup (the failure mode that shipped agent dispatches
   # dying with 'No module named worker'). Every image in ALL_IMAGES MUST have a case arm.
-  # Runs in PARALLEL with the validate legs; it gates promote, not the validate signal.
+  # Runs in PARALLEL with the validate legs; it gates the publish, not the other jobs.
   image-identity:
     needs: resolve
     if: ${{ inputs.validation_leg == 'all' }}
@@ -997,7 +975,7 @@ jobs:
   # ──────────────────────────────────────────────────────────────────────────────────────────
   # Native arm64 smoke (#564) — execute published arm64 images on ubuntu-24.04-arm (no QEMU).
   # Identity probes cover matrix images only (vexa-bot stays amd64-only). Lite front doors only
-  # (concurrent-bots needs the bot image). Gates promote + guarantees with the amd64 legs.
+  # (concurrent-bots needs the bot image). Gates the release with the amd64 legs.
   validate-arm64:
     needs: resolve
     if: ${{ inputs.validation_leg == 'all' }}
@@ -1198,6 +1176,7 @@ jobs:
     name: guarantee block
     needs:
       - resolve
+      - scan
       - image-identity
       - validate-compose
       - validate-mock-fsm
@@ -1218,6 +1197,8 @@ jobs:
           R_RESOLVE: ${{ needs.resolve.result }}
           R_MAP_IDENTITY: ${{ needs.resolve.outputs.identity_verified }}
           R_IDENTITY: ${{ needs.image-identity.result }}
+          R_SCAN: ${{ needs.scan.result }}
+          PRERELEASE: ${{ needs.resolve.outputs.prerelease }}
           R_COMPOSE: ${{ needs.validate-compose.result }}
           R_MOCKFSM: ${{ needs.validate-mock-fsm.result }}
           R_V010: ${{ needs.validate-v010-compat.result }}
@@ -1245,7 +1226,7 @@ jobs:
           map_identity() {
             case "$R_MAP_IDENTITY" in
               true)  printf '; packet-bound candidate-map identity verified' ;;
-              false) printf '; ⚠️ packet-bound candidate-map identity **DEFERRED** to the standalone release-validate run (no map names this candidate yet — #1237)' ;;
+              false) printf '; ⚠️ packet-bound candidate-map identity **DEFERRED** to the standalone release-candidate run (no map names this candidate yet — #1237)' ;;
               *)     printf '; packet-bound candidate-map identity — not reported' ;;
             esac
           }
@@ -1261,174 +1242,13 @@ jobs:
             echo "| 5 | Nothing that worked before broke | v010-compat $(m "$R_V010") · bot-spawn $(m "$R_BOTSPAWN") |"
             echo "| 6 | Every image contains what its name promises | $(m "$R_IDENTITY") image-identity |"
             echo "| 6b | Published arm64 images execute on native ARM | $(m "$R_ARM64") validate-arm64 |"
-            echo "| 7 | A human witnessed the assembled value | ⛔ ENFORCED — witness-gate requires shared/docs/releases/$VERSION/witness.json AND the release-promote Environment requires the owner's approval; promote cannot run without both |"
-            echo "| 8 | Every batch change individually proven before entry | ⛔ ENFORCED — value-gate blocks promote unless every batch PR is pr-value-green on its head (non-runtime: gates-green) |"
+            echo "| 6c | No image carries a CRITICAL or HIGH advisory that has a fix | $(if [ "$PRERELEASE" = true ]; then printf 'reported in the scan jobs, not a condition of a pre-release'; else printf '%s scan, exceptions in .github/trivy-ignore-vexa.yaml' "$(m "$R_SCAN")"; fi) |"
+            echo "| 7 | A human witnessed the assembled value | ⛔ not proven here: release-publish needs shared/docs/releases/$VERSION/witness.json and the owner's approval (environment release-promote) |"
+            echo "| 8 | The released commit passed its own checks | ⛔ not proven here: release-images and release-publish need gates, security and sign-off green on the commit |"
             echo "| 9 | The notes tell the truth about coverage | this table IS the mechanism — generated from run results, gaps stated above |"
-            echo "| 10 | Pointers moved honestly | promote runs only on all-green + promote:true; constitutional guards in the job |"
+            echo "| 10 | Public tags move only after all of this | release-publish runs these jobs again and moves tags only when all are green |"
           } | tee guarantees.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: guarantees-${{ needs.resolve.outputs.version }}
           path: guarantees.md
-
-  # ──────────────────────────────────────────────────────────────────────────────────────────
-  # The two enforced release gates (D9/D10/D15 — flipped from TO BUILD). They run ONLY on a
-  # promote request (the tag-push validate run passes promote:false, so they skip and promote
-  # skips with them). On a promote dispatch they are hard `needs` of promote: either reds → the
-  # moving tag does not move. Guarantee lines 8 (value) and 7 (witness), respectively.
-  value-gate:
-    name: value gate (guarantee 8)
-    needs: resolve
-    if: ${{ inputs.promote }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      # Pin to main: the gate must run TRUSTED code (and read main's receipt), never the
-      # dispatched ref — a promote dispatch from a branch cannot substitute its own gate script.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: { ref: main }
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with: { node-version: 22 }
-      - name: Every batch change was individually accepted (pr-value)
-        env:
-          RELEASE_VERSION: ${{ needs.resolve.outputs.version }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -o pipefail   # the script's non-zero exit must fail the job, not be masked by tee
-          node shared/checks/release-value-gate.mjs | tee -a "$GITHUB_STEP_SUMMARY"
-
-  witness-gate:
-    name: witness gate (guarantee 7)
-    needs: resolve
-    if: ${{ inputs.promote }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      # Pin to main: the receipt lives on main (committed after the tag), and the gate script
-      # itself must be the trusted one, not the dispatched ref's.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: { ref: main }
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with: { node-version: 22 }
-      - name: A human witnessed the assembled value (receipt present + well-formed + version-matched)
-        env:
-          RELEASE_VERSION: ${{ needs.resolve.outputs.version }}
-        run: |
-          set -o pipefail
-          node shared/checks/release-witness-gate.mjs | tee -a "$GITHUB_STEP_SUMMARY"
-
-  # ──────────────────────────────────────────────────────────────────────────────────────────
-  promote:
-    name: promote moving tag
-    needs:
-      - resolve
-      - image-identity
-      - validate-compose
-      - validate-mock-fsm
-      - validate-v010-compat
-      - validate-bot-spawn
-      - validate-lite
-      - validate-arm64
-      - validate-helm-k3s
-      - witness-gate      # guarantee line 7 — no signature, no release
-      - value-gate        # guarantee line 8 — every batch change accepted
-    # Stable releases only, and only when the caller asked — an rc rehearsal or a standalone
-    # harness-iteration run must never move what users pull. The two human/value gates above are
-    # hard `needs` (not display): if either reds or is skipped, promote does not run.
-    if: needs.resolve.outputs.prerelease == 'false' && inputs.promote
-    # The hard human gate: the `release-promote` Environment requires the owner's manual approval
-    # in the Actions UI (a CI file cannot forge it). The owner approves ONLY after the witness
-    # pass. This is choke point 2 of the delivery constitution, now enforced by the machinery.
-    environment: release-promote
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      VERSION: ${{ needs.resolve.outputs.version }}
-      PROMOTE_LATEST: ${{ inputs.promote_latest == true }}
-      PROMOTE_REPOSITORY: ${{ inputs.promote_repository }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Manifest-preserving promotion and exact readback
-        env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          case "$VERSION" in
-            v0.12.18)
-              EXPECTED_MAP_SHA256=80fe23246f94557279b4da2792119489f7c60f8e452b83de2c1c33ef48ebd03f
-              ;;
-            v0.12.23)
-              EXPECTED_MAP_SHA256=c5a310465b9005573c9fef79534e34a7822447d6c7004f24271ed59df61fe2a6
-              ;;
-            v0.12.28)
-              EXPECTED_MAP_SHA256=4f35cf6205a9f01b3acd22a27579dbab48411ad05bb5c80c1b9ec1f919d75431
-              ;;
-            v0.12.27)
-              EXPECTED_MAP_SHA256=5dfc6f51c2b2cde6ba0f152b06de0ae35624c09e8ad159b3555cd92c6674178d
-              ;;
-            *)
-              echo "::error ::$VERSION has no reviewed stable-promotion map identity"
-              exit 1
-              ;;
-          esac
-          move() {
-            local image="$1" target="$2"
-            case "$image:$target" in
-              vexaai/vexa-bot:dev|vexaai/vexa-bot:latest|*:dev)
-                echo "::error ::constitutional guard: refusing to move $image:$target (vexa-bot:{dev,latest} belong to the 0.10 line; :dev is never moved by release CI)"
-                exit 1;;
-            esac
-            local unchanged=()
-            if [ "$target" = "v012" ] && [ "$PROMOTE_LATEST" != "true" ]; then
-              unchanged=(--assert-unchanged-tag latest)
-            fi
-            node shared/checks/registry-manifest-alias.mjs \
-              --candidate-map "shared/docs/releases/$VERSION/candidate-images.json" \
-              --expected-map-sha256 "$EXPECTED_MAP_SHA256" \
-              --repository "$image" \
-              --source-tag "$VERSION" \
-              --target-tag "$target" \
-              "${unchanged[@]}"
-          }
-
-          # The repositories a frozen map names, under the names it was frozen with (the
-          # promotable maps above are all schema 1-3, i.e. v012- names).
-          MAP_IMAGES="$(jq -r '.images | keys[]' "shared/docs/releases/$VERSION/candidate-images.json" | tr '\n' ' ')"
-          if [ "$PROMOTE_REPOSITORY" = "all" ]; then
-            images="$MAP_IMAGES"
-          elif grep -Fxq "$PROMOTE_REPOSITORY" < <(tr ' ' '\n' <<<"$MAP_IMAGES"); then
-            images="$PROMOTE_REPOSITORY"
-          else
-            echo "::error ::$PROMOTE_REPOSITORY is not a frozen release repository"
-            exit 1
-          fi
-
-          for img in $images; do
-            move "$img" v012
-          done
-          if [ "$PROMOTE_LATEST" = "true" ]; then
-            for img in $images; do
-              if [ "$img" = "vexaai/vexa-bot" ]; then
-                echo "· skipping vexaai/vexa-bot:latest (constitutional guard — 0.10 line)"
-                continue
-              fi
-              move "$img" latest
-            done
-          else
-            echo "· :latest untouched (promote_latest not requested)"
-          fi
-
-          # The population is the pinned map's own: its image count and its platform count (ten and
-          # nineteen under schema 1, eleven and twenty-one under 2, twelve and twenty-three under 3-4).
-          # The map's sha256 is already pinned above, so counting it adds no unreviewed input.
-          MAP_FILE="shared/docs/releases/$VERSION/candidate-images.json"
-          MAP_TOP="$(jq '.images | length' "$MAP_FILE")"
-          MAP_PLATFORMS="$(jq '[.images[].platforms | length] | add' "$MAP_FILE")"
-          node shared/checks/registry-candidate-validate.mjs \
-            --candidate-map "$MAP_FILE" \
-            --tag v012 \
-            --expected-map-stable-tag "$VERSION" \
-            --expected-map-sha256 "$EXPECTED_MAP_SHA256" \
-            --expected-top-descriptors "$MAP_TOP" \
-            --expected-platform-identities "$MAP_PLATFORMS"

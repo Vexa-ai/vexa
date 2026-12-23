@@ -24,7 +24,7 @@
 // greatest lower tag that HAS one. An abandoned tag has no receipt and can never become a baseline.
 //
 // Usage: RELEASE_VERSION=vX.Y.Z GITHUB_REPOSITORY=owner/repo node shared/checks/release-witness-script.mjs
-//        [> releases/vX.Y.Z/witness.json]   (writes to stdout)
+//        [> shared/docs/releases/vX.Y.Z/witness.json]   (writes to stdout)
 //        RELEASE_PREV_TAG=vA.B.C  — override the baseline explicitly (escape hatch; logged loudly)
 
 import { execSync } from "node:child_process";

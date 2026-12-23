@@ -1,0 +1,174 @@
+# What an attacker could use, looked for in the code and in what it ships with:
+#
+#   secrets             credentials in the whole tree (shared/checks/secret-scan.mjs; fast.yml reads the added lines)
+#   code                CodeQL for Python, JavaScript/TypeScript and GitHub Actions
+#   dependencies        OSV-Scanner over every lockfile: pnpm-lock.yaml, each package-lock.json and uv.lock.
+#                       On a pull request only vulnerabilities it introduces fail. Reviewed exceptions are in
+#                       osv-scanner.toml beside the lockfile (shared/docs/security/known-advisories.md).
+#   third-party-images  Trivy over every third-party image the repository pins, taken from
+#                       shared/checks/pinned-images.mjs, the list gate:image-licenses audits. Fixed CRITICAL
+#                       and HIGH advisories fail; what Vexa cannot patch is in
+#                       .github/trivy-ignore-third-party.yaml, each with a reason and an expiry.
+#
+# Beside a pull request these do not hold it. They run again on every push to main and to a version
+# branch, every Monday, because new advisories appear against old code, and on a version tag, where
+# release-images.yml publishes nothing until this workflow is green. Vexa's own images are scanned
+# after they are built, in release-candidate.yml.
+#
+# CodeQL reports and does not fail on a finding. While the repository's default CodeQL setup is on,
+# GitHub refuses results from this one, so they are kept as an artifact and in the summary. Once default
+# setup is switched to advanced (Settings, Code security), set CODEQL_UPLOAD to "always".
+name: security
+
+on:
+  pull_request:
+  push:
+    branches: [main, "[0-9]+.[0-9]+"]
+    tags: ["v*"]
+  schedule:
+    - cron: "0 6 * * 1"               # Monday 06:00 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CODEQL_UPLOAD: never
+
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node shared/checks/secret-scan.mjs --tree    # the runner's own Node; no dependencies
+
+  code:
+    name: code (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, javascript-typescript, python]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@1c5b675653bb5c22dbe9b12b556ec555138e09fd # v4.38.1
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+      - uses: github/codeql-action/analyze@1c5b675653bb5c22dbe9b12b556ec555138e09fd # v4.38.1
+        with:
+          category: /language:${{ matrix.language }}
+          upload: ${{ env.CODEQL_UPLOAD }}
+          output: sarif-results
+      - name: Summarise results
+        if: always()
+        env:
+          LANGUAGE: ${{ matrix.language }}
+        run: |
+          shopt -s nullglob
+          files=(sarif-results/*.sarif)
+          if [ ${#files[@]} -eq 0 ]; then echo "no SARIF written" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          {
+            echo "### CodeQL ($LANGUAGE)"
+            jq -r '[.runs[].results[]?.level // "warning"] | group_by(.) | map("- \(.[0]): \(length)") | .[]' "${files[@]}"
+            echo
+            jq -r '.runs[] as $r | $r.results[]? | "- \(.level // "warning") \(.ruleId) \(.locations[0].physicalLocation.artifactLocation.uri):\(.locations[0].physicalLocation.region.startLine)"' "${files[@]}" | sed -n "1,200p"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: codeql-${{ matrix.language }}
+          path: sarif-results
+          if-no-files-found: ignore
+
+  dependencies:
+    if: github.event_name != 'pull_request'
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@a345acffa64b0eaede81a3d9aae6141214d9c8fc # v2.6.0
+    with:
+      scan-args: |-
+        --recursive
+        ./
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+
+  dependencies-pr:
+    if: github.event_name == 'pull_request'
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@a345acffa64b0eaede81a3d9aae6141214d9c8fc # v2.6.0
+    with:
+      scan-args: |-
+        --recursive
+        ./
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+
+  pinned-images:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      images: ${{ steps.list.outputs.images }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: list                      # the runner's own Node; the script uses node: built-ins only
+        run: echo "images=$(node shared/checks/pinned-images.mjs --json)" >> "$GITHUB_OUTPUT"
+
+  third-party-images:
+    needs: pinned-images
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.pinned-images.outputs.images) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Trivy (fixed CRITICAL/HIGH fail)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.74.0
+          image-ref: ${{ matrix.image }}
+          scanners: vuln
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+          trivyignores: .github/trivy-ignore-third-party.yaml
+
+  # One name for all of the above. `if: always()` because a skipped check would read as a passed one.
+  security:
+    needs: [secrets, code, dependencies, dependencies-pr, pinned-images, third-party-images]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Every part green?
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          UNUSED: ${{ github.event_name == 'pull_request' && 'dependencies' || 'dependencies-pr' }}
+        run: |
+          jq -r 'to_entries[] | "\(.key)=\(.value.result)"' <<<"$NEEDS"
+          jq -e --arg unused "$UNUSED" 'all(to_entries[]; .value.result == "success" or (.key == $unused and .value.result == "skipped"))' <<<"$NEEDS" >/dev/null \
+            || { echo "::error ::a part failed or was cancelled"; exit 1; }

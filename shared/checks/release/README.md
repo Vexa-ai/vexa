@@ -40,5 +40,5 @@ A map cannot exist before the build that publishes the digests it records, so
 the freeze build defers its identity check with a notice and a human binds the
 packet afterwards. That step is the review, and it is written down in
 [`shared/docs/releases/README.md` § Bind, validate, freeze](../../docs/releases/README.md).
-`release-validate-gating.test.mjs` holds both halves in place: the freeze path
+`release-candidate-gating.test.mjs` holds both halves in place: the freeze path
 may defer, and every promote / stable / already-mapped path still fails closed.

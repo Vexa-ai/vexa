@@ -1,0 +1,230 @@
+# Make a stable version public: move the moving image tags to it and publish its GitHub release.
+# Dispatched by a maintainer after release-images.yml built the version and a person has used it.
+#
+#   checks       gates, security and sign-off are green on the tagged commit
+#   witness      a person's signed account of using this version is on main
+#                (shared/docs/releases/<version>/witness.json)
+#   candidate    the published images pass release-candidate.yml again
+#   publish      waits for the owner's approval (environment release-promote), then moves :v012 to the
+#                version's own digests and reads them back
+#   release      publishes the draft that release-images.yml made, and starts release-verify.yml on the tag
+#
+# `latest` moves only when promote_latest is ticked. vexa-bot:latest, vexa-bot:dev and every :dev tag are
+# never moved: deployments of the 0.10 line pull them. A pre-release cannot be published here;
+# release-images.yml marks it as one and moves no tag.
+name: release-publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Stable version to publish (vX.Y.Z, already on Docker Hub)"
+        required: true
+        type: string
+      promote_latest:
+        description: "Also move :latest (never vexa-bot)"
+        required: false
+        default: false
+        type: boolean
+      promote_repository:
+        description: "all, or one repository to repair (then the GitHub release is left alone)"
+        required: false
+        default: all
+        type: choice
+        options:
+          - all
+          - vexaai/vexa-admin-api
+          - vexaai/vexa-runtime
+          - vexaai/vexa-agent-worker
+          - vexaai/vexa-agent-api
+          - vexaai/vexa-meeting-api
+          - vexaai/vexa-gateway
+          - vexaai/vexa-mcp
+          - vexaai/vexa-dashboard
+          - vexaai/vexa-flows
+          - vexaai/vexa-credential-broker
+          - vexaai/vexa-bot
+          - vexaai/vexa-lite
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-publish
+  cancel-in-progress: false
+
+jobs:
+  # The gate scripts and the witness are read from main, so a dispatch from another branch cannot bring
+  # its own.
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: A stable version?
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error ::'$VERSION' is not a stable version (vX.Y.Z)"; exit 1; }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { ref: main, fetch-depth: 0, filter: "blob:none" }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 22 }
+      - name: Gates, security and sign-off are green on the tagged commit
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          SHA="$(git rev-parse --verify "refs/tags/$VERSION^{commit}")"
+          node shared/checks/release-checks-gate.mjs --sha "$SHA" --tag "$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  witness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { ref: main }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 22 }
+      - name: The signed witness of this version is complete
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          set -o pipefail
+          node shared/checks/release-witness-gate.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+
+  candidate:
+    needs: checks
+    uses: ./.github/workflows/release-candidate.yml
+    with:
+      version: ${{ inputs.version }}
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+
+  publish:
+    name: move the public tags
+    needs: [checks, witness, candidate]
+    # The owner approves in the Actions page, after the witness. A file in the tree cannot stand in for it.
+    environment: release-promote
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ inputs.version }}
+      PROMOTE_LATEST: ${{ inputs.promote_latest == true }}
+      PROMOTE_REPOSITORY: ${{ inputs.promote_repository }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Manifest-preserving promotion and exact readback
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          case "$VERSION" in
+            v0.12.18)
+              EXPECTED_MAP_SHA256=80fe23246f94557279b4da2792119489f7c60f8e452b83de2c1c33ef48ebd03f
+              ;;
+            v0.12.23)
+              EXPECTED_MAP_SHA256=c5a310465b9005573c9fef79534e34a7822447d6c7004f24271ed59df61fe2a6
+              ;;
+            v0.12.28)
+              EXPECTED_MAP_SHA256=4f35cf6205a9f01b3acd22a27579dbab48411ad05bb5c80c1b9ec1f919d75431
+              ;;
+            v0.12.27)
+              EXPECTED_MAP_SHA256=5dfc6f51c2b2cde6ba0f152b06de0ae35624c09e8ad159b3555cd92c6674178d
+              ;;
+            *)
+              echo "::error ::$VERSION has no reviewed stable-promotion map identity"
+              exit 1
+              ;;
+          esac
+          move() {
+            local image="$1" target="$2"
+            case "$image:$target" in
+              vexaai/vexa-bot:dev|vexaai/vexa-bot:latest|*:dev)
+                echo "::error ::refusing to move $image:$target (vexa-bot:{dev,latest} belong to the 0.10 line; :dev is never moved by release CI)"
+                exit 1;;
+            esac
+            local unchanged=()
+            if [ "$target" = "v012" ] && [ "$PROMOTE_LATEST" != "true" ]; then
+              unchanged=(--assert-unchanged-tag latest)
+            fi
+            node shared/checks/registry-manifest-alias.mjs \
+              --candidate-map "shared/docs/releases/$VERSION/candidate-images.json" \
+              --expected-map-sha256 "$EXPECTED_MAP_SHA256" \
+              --repository "$image" \
+              --source-tag "$VERSION" \
+              --target-tag "$target" \
+              "${unchanged[@]}"
+          }
+
+          # The repositories a frozen map names, under the names it was frozen with (the
+          # promotable maps above are all schema 1-3, i.e. v012- names).
+          MAP_IMAGES="$(jq -r '.images | keys[]' "shared/docs/releases/$VERSION/candidate-images.json" | tr '\n' ' ')"
+          if [ "$PROMOTE_REPOSITORY" = "all" ]; then
+            images="$MAP_IMAGES"
+          elif grep -Fxq "$PROMOTE_REPOSITORY" < <(tr ' ' '\n' <<<"$MAP_IMAGES"); then
+            images="$PROMOTE_REPOSITORY"
+          else
+            echo "::error ::$PROMOTE_REPOSITORY is not a frozen release repository"
+            exit 1
+          fi
+
+          for img in $images; do
+            move "$img" v012
+          done
+          if [ "$PROMOTE_LATEST" = "true" ]; then
+            for img in $images; do
+              if [ "$img" = "vexaai/vexa-bot" ]; then
+                echo "· skipping vexaai/vexa-bot:latest (it belongs to the 0.10 line)"
+                continue
+              fi
+              move "$img" latest
+            done
+          else
+            echo "· :latest untouched (promote_latest not requested)"
+          fi
+
+          # The population is the pinned map's own: its image count and its platform count (ten and
+          # nineteen under schema 1, eleven and twenty-one under 2, twelve and twenty-three under 3-4).
+          # The map's sha256 is already pinned above, so counting it adds no unreviewed input.
+          MAP_FILE="shared/docs/releases/$VERSION/candidate-images.json"
+          MAP_TOP="$(jq '.images | length' "$MAP_FILE")"
+          MAP_PLATFORMS="$(jq '[.images[].platforms | length] | add' "$MAP_FILE")"
+          node shared/checks/registry-candidate-validate.mjs \
+            --candidate-map "$MAP_FILE" \
+            --tag v012 \
+            --expected-map-stable-tag "$VERSION" \
+            --expected-map-sha256 "$EXPECTED_MAP_SHA256" \
+            --expected-top-descriptors "$MAP_TOP" \
+            --expected-platform-identities "$MAP_PLATFORMS"
+
+  release:
+    name: publish the GitHub release
+    needs: publish
+    if: ${{ inputs.promote_repository == 'all' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write                 # publish the release
+      actions: write                  # start release-verify.yml
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Publish the draft
+        run: |
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release edit "$VERSION" --draft=false --latest
+          else
+            gh release create "$VERSION" --verify-tag --latest --generate-notes
+          fi
+      # A release that a workflow publishes starts no other workflow, so this one is started by name, on
+      # the tag: the source archive's provenance then names the tagged commit.
+      - name: Verify it
+        run: gh workflow run release-verify.yml --ref "$VERSION" -f tag="$VERSION"
