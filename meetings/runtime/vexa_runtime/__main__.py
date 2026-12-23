@@ -76,6 +76,30 @@ def repeat(name: str, step: Callable[[], object], *, every_sec: float) -> thread
     return thread
 
 
+def _start_reaper(runtime) -> bool:
+    """Remove the containers of finished meeting bots, when the operator asks for it.
+
+    ``RUNTIME_STOPPED_RETENTION_SEC`` is how long an exited bot keeps its container; unset or 0 leaves
+    exited containers in place, with their logs, and starts no loop. ``RUNTIME_REAP_SEC`` is the time
+    between rounds. Returns whether the loop was started."""
+    retention = float(os.getenv("RUNTIME_STOPPED_RETENTION_SEC") or 0)
+    interval = float(os.getenv("RUNTIME_REAP_SEC") or 60)
+    if retention <= 0:
+        return False
+    from vexa_runtime.profiles.deployment import MEETING_BOT_PROFILES
+    from vexa_runtime.workload.limits import Enforcer
+
+    enforcer = Enforcer(runtime)
+
+    def sweep() -> None:
+        removed = enforcer.sweep_stopped(retention, profiles=MEETING_BOT_PROFILES)
+        if removed:
+            logger.info("removed %d finished workload(s): %s", len(removed), removed)
+
+    repeat("finished bots", sweep, every_sec=max(1.0, interval))
+    return True
+
+
 def _build_backend(network_envs: tuple[str, ...] = ()):
     """Select the spawn backend from ``RUNTIME_BACKEND`` (default ``docker``). compose/desktop run
     ``docker`` (host socket API); a k8s deployment runs ``k8s`` (spawns Pods through the API server under the
@@ -186,6 +210,7 @@ def build_production_app(clock: Optional[Clock] = None):
                      callback_secret=callback_secret)     # from here on every event is signed
     repeat("event retries", events.sweep, every_sec=SWEEP_SEC)
     repeat("limits", Enforcer(runtime).sweep, every_sec=SWEEP_SEC)
+    _start_reaper(runtime)
     return app
 
 

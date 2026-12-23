@@ -1,9 +1,10 @@
-"""Stops a workload that has been idle, or alive, longer than its spec or its profile allows."""
+"""Stops a workload that has been idle, or alive, longer than its spec or its profile allows, and removes
+finished ones after a while."""
 from __future__ import annotations
 
 import logging
 from datetime import datetime
-from typing import Optional
+from typing import Collection, Optional
 
 from vexa_runtime.spec.shapes import RuntimeState, StopReason, WorkloadSpec
 from vexa_runtime.workload.clock import Clock
@@ -49,6 +50,28 @@ class Enforcer:
             stopped.append(workload_id)
         self._touched = {k: v for k, v in list(self._touched.items()) if k in running}
         return stopped
+
+    def sweep_stopped(self, retention_sec: float, profiles: Collection[str]) -> list[str]:
+        """Destroy the workloads of `profiles` that stopped at least `retention_sec` ago; return their ids.
+        Until then the exit code and the logs stay readable. One that cannot be destroyed is logged and
+        tried again at the next sweep."""
+        destroyed: list[str] = []
+        for record in self.runtime.store.list():
+            if record.spec.profile not in profiles:
+                continue
+            workload_id = record.spec.workloadId
+            try:
+                status = self.runtime.get(workload_id)      # notices one that exited by itself
+                if status.state is not RuntimeState.stopped or not status.stoppedAt:
+                    continue
+                if self.clock.now() - datetime.fromisoformat(status.stoppedAt).timestamp() < retention_sec:
+                    continue
+                self.runtime.destroy(workload_id)
+            except Exception as e:  # noqa: BLE001 — one that cannot be removed holds up no other
+                logger.warning("finished workload %s could not be removed: %s", workload_id, e)
+                continue
+            destroyed.append(workload_id)
+        return destroyed
 
     def _passed(self, spec: WorkloadSpec, started_at: Optional[str]) -> Optional[StopReason]:
         """The limit the workload is past, or None. One whose start is not known is past none."""

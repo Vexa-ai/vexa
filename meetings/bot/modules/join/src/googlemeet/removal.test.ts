@@ -35,7 +35,9 @@ function mockPage(visible: string[] | (() => string[])): any {
         isVisible: async () => current().includes(sel),
         innerText: async () => sel,
       }),
+      count: async () => (current().includes(sel) ? 1 : 0),
     }),
+    getByText: () => ({ first: () => ({ isVisible: async () => false }) }),
     evaluate: async () => undefined,
   };
 }
