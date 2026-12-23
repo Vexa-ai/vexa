@@ -40,7 +40,7 @@ _INTERNAL_DATA_KEYS = frozenset({
     # Internal rating input. Consumers receive only the privacy-safe, frozen
     # `service_provenance` projection assembled at terminal finalization.
     "transcription_provider",
-    # Stored on the meeting for readers that ask (prod-cutover R4); a 0.12 webhook receiver gets the
+    # Stored on the meeting for readers that ask; a 0.12 webhook receiver gets the
     # payload it always got.
     "transcript_gaps",
     # When a stop was first asked for, and the bot's last write after it: read by the sweeps only.
@@ -92,10 +92,13 @@ def clean_meeting_data(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     # Imported here: collector imports webhooks.
     from vexa_meeting_api.meeting.record.projection import RESPONSE_OMIT_KEYS, is_sensitive_key
 
-    sources = data.get("calendar_sources")
-    if isinstance(sources, list):
-        data = {**data, "calendar_sources": [
-            {k: v for k, v in s.items() if k != "event"} if isinstance(s, dict) else s for s in sources]}
+    if "calendar_sources" in data:
+        # Anything but a list of sources is dropped: a raw event could be anywhere in it.
+        sources = data["calendar_sources"]
+        data = {k: v for k, v in data.items() if k != "calendar_sources"}
+        if isinstance(sources, list):
+            data["calendar_sources"] = [
+                {k: v for k, v in s.items() if k != "event"} for s in sources if isinstance(s, dict)]
 
     # The name rule is for keys a service writes on the row. A caller cannot write one there: what a caller
     # sends lies under `metadata`, and comes back whole, whatever its keys are called.
