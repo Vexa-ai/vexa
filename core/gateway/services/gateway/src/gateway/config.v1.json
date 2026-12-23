@@ -332,7 +332,7 @@
       "key": "WS_REAUTH_INTERVAL_SEC",
       "class": "defaulted",
       "default": "15",
-      "description": "how often (s) an open WebSocket re-authorizes what it streams; a reader whose access was removed stops receiving within about this long. Must be positive",
+      "description": "how often (s) an open WebSocket re-authorizes what it streams; a reader whose access was removed stops receiving within about this long. Above 0, at most 300",
       "targets": []
     }
   ]

@@ -20,8 +20,17 @@ def test_env_sets_the_interval(monkeypatch):
         importlib.reload(mux)
 
 
-@pytest.mark.parametrize("value", ["0", "-1", "inf", "nan"])
-def test_a_value_that_would_never_pause_or_never_check_is_refused(monkeypatch, value):
+def test_the_bound_itself_is_accepted(monkeypatch):
+    monkeypatch.setenv("WS_REAUTH_INTERVAL_SEC", "300")
+    try:
+        assert importlib.reload(mux).WS_REAUTH_INTERVAL_SEC == 300.0
+    finally:
+        monkeypatch.delenv("WS_REAUTH_INTERVAL_SEC", raising=False)
+        importlib.reload(mux)
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "300.1", "86400", "inf", "nan"])
+def test_a_value_without_a_pause_or_above_the_bound_is_refused(monkeypatch, value):
     monkeypatch.setenv("WS_REAUTH_INTERVAL_SEC", value)
     try:
         with pytest.raises(ValueError, match="WS_REAUTH_INTERVAL_SEC"):
