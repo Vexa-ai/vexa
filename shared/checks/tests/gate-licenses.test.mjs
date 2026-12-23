@@ -31,7 +31,8 @@ function runGate(stdout, code = 0) {
     const pnpm = join(bin, "pnpm");
     writeFileSync(pnpm, `#!/bin/sh\ncat '${join(dir, "report.json")}'\nexit ${code}\n`);
     chmodSync(pnpm, 0o755);
-    writeFileSync(join(cwd, "python-licenses.json"), JSON.stringify({ licenses: {} }));
+    mkdirSync(join(cwd, "shared/docs/licenses"), { recursive: true });
+    writeFileSync(join(cwd, "shared/docs/licenses/python-licenses.json"), JSON.stringify({ licenses: {} }));
     spawnSync("git", ["init", "-q"], { cwd });
     const r = spawnSync(process.execPath, [GATES, "licenses"], {
       cwd,

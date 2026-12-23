@@ -32,6 +32,8 @@ function repo(t) {
       env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", ...env },
     }).trim();
   run(["init", "-q", "-b", "main"]);
+  run(["config", "user.name", "Tagger"]);          // an annotated tag needs one where the machine has none
+  run(["config", "user.email", "tagger@example.test"]);
   const commit = (author, ...lines) => {
     const env = { GIT_AUTHOR_NAME: author.name, GIT_AUTHOR_EMAIL: author.email, GIT_COMMITTER_NAME: author.name, GIT_COMMITTER_EMAIL: author.email };
     run(["commit", "-q", "--allow-empty", "--no-verify", "-m", lines.join("\n\n")], env);

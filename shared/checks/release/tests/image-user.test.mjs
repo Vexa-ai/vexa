@@ -22,6 +22,10 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..
 
 /** Images that run as root, each with the reason it must. */
 const ROOT_BY_DESIGN = {
+  "deploy/production/flows/Dockerfile":
+    "the Flows engine of an earlier release, made again with the steps it was released with",
+  "brain/shared/deploy/edge/Dockerfile":
+    "Caddy as its publisher ships it, with the binary's file capability taken off; the deployment sets the user it runs as",
   "core/agent/services/agent-api/Dockerfile":
     "moves and re-homes workspace trees that root-run workers and per-subject uids write in the shared store",
   "core/agent/worker/Dockerfile":
