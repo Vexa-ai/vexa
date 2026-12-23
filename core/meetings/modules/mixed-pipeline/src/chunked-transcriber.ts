@@ -115,6 +115,11 @@ const GAP_RECLAIM_MAX_MS = Number((typeof process !== 'undefined' && process.env
  *  this pace instead of waiting for the next boundary (which can be 10s away
  *  inside a monologue). Pending ≈ tick + RTT; confirm ≈ 2 ticks. */
 const SUBMIT_TICK_MS = Number((typeof process !== 'undefined' && process.env?.VEXA_SUBMIT_TICK_MS) || 2000);
+/** MISSED-EDGE BACKSTOP (pyannote spine). Only a segmenter edge opens a turn there, so one missed edge
+ *  would leave everything after it untranscribed. Once this much audible audio has arrived with no turn
+ *  open, the lane opens one itself. It equals the bounded back-extension of the first turn: a healthy
+ *  segmenter always answers sooner, cold start included. Tunable via VEXA_MISSED_OPEN_MS. */
+const MISSED_OPEN_MS = Number((typeof process !== 'undefined' && process.env?.VEXA_MISSED_OPEN_MS) || 12_000);
 /** A short isolated active-speaker UI switch (Zoom/Teams) right after a different
  *  published speaker is held provisional rather than stamped — without acoustic
  *  evidence a brief tile flip is more likely a stale/echoed hint than a real,
@@ -286,7 +291,7 @@ interface RingFrame { pcm: Float32Array; tMs: number }
 /** Segmentation lifecycle items on the serialized queue: a boundary opens a turn
  *  (speech start / speaker change) or closes the open one (speaker change / end). */
 type SegItem =
-  | { kind: 'open'; t0: number; segId: string; trackId?: string; contested?: boolean }
+  | { kind: 'open'; t0: number; segId: string; trackId?: string; contested?: boolean; assumed?: boolean }
   | { kind: 'close'; t1: number; contextPadMs?: number };
 interface Turn {
   /** The per-turn segmentation id — the namer's key (no clustering). */
@@ -334,6 +339,8 @@ interface Turn {
   /** Two or more sources were audible across this span. The mix cannot be split, so this turn is
    *  published unattributed — never merged into either speaker's name. */
   contested?: boolean;
+  /** Opened by the missed-edge backstop, not by a spine edge. */
+  assumed?: boolean;
   /** Set once this turn has been counted as an orphan (resolveName runs many times per turn). */
   orphanCounted?: boolean;
   /** Every track audible at some point inside this turn's span (transport spine). One entry means
@@ -416,6 +423,12 @@ export class ChunkedTranscriber {
   private queue: Array<SegItem | 'tick'> = [];
   /** Timestamp of the freshest audio in the ring (the live edge). */
   private latestAudioMs = 0;
+  /** The current run of audible audio received while no turn is open: how much, from where, to where. */
+  private turnlessAudibleMs = 0;
+  private turnlessFromMs: number | null = null;
+  private turnlessToMs = 0;
+  /** How much of it opens a turn; doubled each time such a turn turned out to hold no speech. */
+  private missedOpenMs = MISSED_OPEN_MS;
   private pumping = false;
   private lastConfirmedText = '';
   /** The tail of the most recently confirmed text — what a re-emission would repeat. */
@@ -525,7 +538,7 @@ export class ChunkedTranscriber {
       if (t.queue.length > 0) { void t.pump(); return; }
       // A refused closing window whose retry is due: the pump's tick sends it again.
       if (t.deferred.some((d) => d.dueAt <= t.now())) { t.queue.push('tick'); void t.pump(); return; }
-      if (!t.turn) return;
+      if (!t.turn) { t.openMissedTurn(); return; }
       // A monologue confirms on a cadence instead of waiting for a pause. Only fires while the
       // turn is genuinely growing (unconfirmed audio beyond the cut length) and has text pending,
       // so a silent open turn is not chopped into empty pieces.
@@ -543,7 +556,10 @@ export class ChunkedTranscriber {
         // speaker, so it inherits the track. Dropping the trackId here would hand every monologue
         // longer than TURN_MAX_MS to "Speaker A" halfway through.
         t.queue.push({ kind: 'close', t1: t.latestAudioMs });
-        t.queue.push(t.rollOpen(t.turn, t.latestAudioMs));
+        // A turn the backstop opened and STT found no words in was noise: no successor, and more of
+        // the same has to arrive before the next try.
+        if (t.turn.assumed && t.turn.allConfirmed.length === 0 && t.turn.pendingTail.length === 0) t.missedOpenMs *= 2;
+        else t.queue.push(t.rollOpen(t.turn, t.latestAudioMs));
         void t.pump();
         return;
       }
@@ -585,6 +601,15 @@ export class ChunkedTranscriber {
     while (this.ring.length > 0 && this.ringMs > RING_MS) {
       const f = this.ring.shift()!;
       this.ringMs -= (f.pcm.length / SAMPLE_RATE) * 1000;
+    }
+    if (!this.turn && rms(pcm) >= DROP_RMS) {
+      // A real pause starts the run over: scattered noise never adds up to missed speech.
+      if (this.turnlessFromMs === null || tsMs - this.turnlessToMs >= SILENCE_PROMPT_RESET_MS) {
+        this.turnlessFromMs = tsMs;
+        this.turnlessAudibleMs = 0;
+      }
+      this.turnlessToMs = tsMs + (pcm.length / SAMPLE_RATE) * 1000;
+      this.turnlessAudibleMs += this.turnlessToMs - tsMs;
     }
     // BOTH spines see every frame. The loser is kept warm precisely so a fallback costs nothing
     // but a flag: a segmenter that started locking on at the moment of failure would spend its
@@ -978,11 +1003,22 @@ export class ChunkedTranscriber {
         t0 = this.firstAudioMs;
       }
     }
+    this.missedOpenMs = MISSED_OPEN_MS;                // the spine is alive
     if (trackId) this.trackNamer.noteHeard(trackId);   // fixes this track's Speaker-A/B/C order
     this.queue.push({
       kind: 'open', t0, segId: `seg_${this.segCounter++}`,
       ...(trackId ? { trackId } : {}), ...(contested ? { contested: true } : {}),
     });
+    void this.pump();
+  }
+
+  /** The missed-edge backstop: audible audio kept arriving and the segmenter opened nothing for it.
+   *  Not on the transport spine, where no turn means the transport reports nobody speaking. */
+  private openMissedTurn(): void {
+    if (this.authoritative !== 'pyannote' || this.turnlessFromMs === null || this.turnlessAudibleMs < this.missedOpenMs) return;
+    this.log(`[ChunkedTranscriber] ${Math.round(this.turnlessAudibleMs / 1000)}s of audible audio with no turn boundary — opening a turn`);
+    this.firstTurnSeen = true;
+    this.queue.push({ kind: 'open', t0: this.turnlessFromMs, segId: `seg_${this.segCounter++}`, assumed: true });
     void this.pump();
   }
 
@@ -1057,7 +1093,7 @@ export class ChunkedTranscriber {
   /** Open a new segmentation turn. Closes any still-open turn first (defensive —
    *  a 'close' normally precedes, but flicker can skip it). Does NOT submit —
    *  the pump submits the open turn once per drain batch (and ticks resubmit). */
-  private async openTurnApply(item: { t0: number; segId: string; trackId?: string; contested?: boolean }): Promise<void> {
+  private async openTurnApply(item: { t0: number; segId: string; trackId?: string; contested?: boolean; assumed?: boolean }): Promise<void> {
     this.commitCounter++;
     if (this.turn) { const prev = this.turn; this.turn = null; await this.submitTurn(prev, true); }
     const t0 = Math.max(item.t0, this.confirmedHighWaterMs);
@@ -1109,7 +1145,10 @@ export class ChunkedTranscriber {
       lastVoicedWallMs: this.now(), resolvedName: null,
       ...(item.trackId ? { trackId: item.trackId } : {}),
       ...(item.contested ? { contested: true } : {}),
+      ...(item.assumed ? { assumed: true } : {}),
     };
+    this.turnlessAudibleMs = 0;
+    this.turnlessFromMs = null;
     if (item.contested) this.contestedTurns++;
     if (item.trackId) {
       let keys = this.trackClusters.get(item.trackId);
