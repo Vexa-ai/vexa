@@ -1164,7 +1164,7 @@ are the chart's own `values.yaml`; "opt-in" means off until you set it.
 | K6 | The runtime runs as root, only with `runtime.backend: docker` | runtime | That backend holds the engine's socket. On the default `k8s` backend the runtime only calls the API server and runs as uid 10001. | Only with the docker backend | Keep the default backend. |
 | K7 | agent-api runs as root | agent-api | Moves workspace trees that root-run workers and per-subject uids write | Yes, while workers run as root | — |
 | K8 | Agent workers run as root and keep `CHOWN DAC_OVERRIDE FOWNER FSETID KILL SETGID SETUID` | agent workers | They run the model's tools as a separate uid that cannot read the worker's credentials | Yes, for that separation | `runtime.workloadScheduling.agentWorker.capabilities: []` keeps none, as `values-openshift.yaml` does for `restricted-v2`. |
-| K9 | The in-chart Postgres, Redis and PgBouncer run their images' root entrypoints; the chart sets only their seccomp profile | postgres, redis | Upstream images | No | External Postgres and Redis. |
+| K9 | The in-chart Postgres, Redis and PgBouncer run their images' root entrypoints; the chart sets only their seccomp profile | postgres, redis | Upstream images | No | External Postgres and Redis. Redis alone can also start as its own user, with no capabilities: `redis.podSecurityContext`. |
 
 **Compute**
 
@@ -1487,6 +1487,18 @@ The k8s backend **lifecycle and the workspace mount are implemented** (the works
 binds into each worker Pod as a PVC, scoped per-mount). The Compose stack is the path with the
 most production mileage today; the chart is the right starting point for a cluster
 evaluation — track the [status page](/roadmap/status).
+
+## Immutable image references
+
+A component's image can be selected by digest: set `image.digest: sha256:<64 lowercase hex>` and clear
+both `image.tag` and `global.imageTag`. The chart fails to render when a digest is malformed or a
+mutable tag remains selected. The images given as one full reference (Postgres, Redis, PgBouncer, and
+the bot, agent and worker images the runtime starts) take `repository@sha256:<digest>` as it is.
+
+Digest syntax is only the deployment declaration. Release validation must also compare the
+expected registry digest with each running Pod's `status.containerStatuses[].imageID`, and must
+observe spawned bot and agent Pods separately. A successful Helm render does not prove that the
+registry or cluster ran the intended bytes.
 
 ## No-egress clusters
 

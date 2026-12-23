@@ -20,6 +20,7 @@ from ..statuses import BOT_RUNNING_STATUSES
 from ..lifecycle.machine import dominant_completion_reason
 from ..sessions import new_session, stale_requested
 from .debt import book_debt_entry, settle_debt_entry
+from .planned_claim import claimed_plan_data
 from .ports import (
     DuplicateMeeting,
     MaxBotsExceeded,
@@ -522,7 +523,8 @@ class SqlAlchemyMeetingRepo:
             return {**_row_to_dict(m), "ended_stale": ended}
 
     async def create_meeting_queued(self, *, user_id, platform, native_meeting_id, data,
-                                    max_queued=None) -> dict:
+                                    max_queued=None, claimed_at=None,
+                                    preserve_planned_schedule_until=None) -> dict:
         """Write a start that is over its account's ceiling as a ``queued`` row (bot_spawn.
         admission_queue), under the per-account lock and with the same dedup as a start: an open bot
         or a queued request for the room is a ``DuplicateMeeting``; a planned row for the room is
@@ -569,7 +571,9 @@ class SqlAlchemyMeetingRepo:
                 planned.status = "queued"
                 planned.end_time = None
                 planned.bot_container_id = None
-                planned.data = {**kept, **dict(data or {})}
+                planned.data = claimed_plan_data(
+                    kept, dict(data or {}), claimed_at=claimed_at,
+                    preserve_schedule_until=preserve_planned_schedule_until)
                 flag_modified(planned, "data")
                 m = planned
             else:
@@ -957,6 +961,8 @@ class SqlAlchemyMeetingRepo:
     async def create_meeting_guarded(
         self, *, user_id, platform, native_meeting_id, data, max_concurrent=None,
         exclude_meeting_id=None, session_uid=None,
+        claimed_at=None,
+        preserve_planned_schedule_until=None,
     ) -> dict:
         """ATOMIC dedup + cap + insert in ONE transaction (ROB1/ROB2).
 
@@ -1010,7 +1016,8 @@ class SqlAlchemyMeetingRepo:
             #     intent statuses too) would 409 the spawn. The planned analog of ``reopen_meeting``,
             #     atomic under the same advisory lock. Spawn keys merge OVER the planned data; the
             #     plan's `title` / `scheduled_at` / `workspace_id` / `auto_join` / `calendar_uid`
-            #     survive — the plan, its workspace bind, and the transcript live on ONE row.
+            #     survive — the plan, its workspace bind, and the transcript live on ONE row. A later
+            #     calendar occurrence's `scheduled_at` does not: planned_claim.py.
             from sqlalchemy.orm.attributes import flag_modified
 
             claimable = (await db.execute(
@@ -1034,7 +1041,9 @@ class SqlAlchemyMeetingRepo:
                 claimable.status = "requested"
                 claimable.end_time = None
                 claimable.bot_container_id = None
-                claimable.data = _mark_trail({**planned, **dict(data or {}), **newest_used(planned, data)})
+                claimable.data = _mark_trail(claimed_plan_data(
+                    planned, {**dict(data or {}), **newest_used(planned, data)},
+                    claimed_at=claimed_at, preserve_schedule_until=preserve_planned_schedule_until))
                 flag_modified(claimable, "data")
                 if session_uid:
                     db.add(new_session(claimable.id, session_uid))

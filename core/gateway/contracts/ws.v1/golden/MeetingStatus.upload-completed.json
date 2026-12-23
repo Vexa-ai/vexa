@@ -1,0 +1,7 @@
+{
+  "type": "meeting.status",
+  "meeting": { "id": 42, "platform": "upload", "native_id": "up-0c600b9fdb1f" },
+  "payload": { "status": "completed" },
+  "user_id": 7,
+  "ts": "2026-12-15T16:03:04Z"
+}

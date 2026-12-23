@@ -1383,6 +1383,40 @@ class SqlAlchemyTranscriptStore:
                 "imported_at": data["transcript_import"]["imported_at"],
             }
 
+    async def fail_upload(self, meeting_id, fault) -> "Optional[dict]":
+        from sqlalchemy import select
+        from sqlalchemy.orm.attributes import flag_modified
+
+        from .models import Meeting
+        from .transcript_import import failed_upload
+
+        async with self._session_factory() as db:
+            m = (await db.execute(
+                select(Meeting).where(Meeting.id == int(meeting_id)).with_for_update()
+            )).scalars().first()
+            data = failed_upload(m.platform, m.status, dict(m.data or {}), fault) if m else None
+            if data is None:
+                return None
+            m.status, m.data, m.end_time = "failed", data, _now().replace(tzinfo=None)
+            flag_modified(m, "data")
+            await db.commit()
+            await db.refresh(m)
+            return self._planned_row(m)
+
+    async def fail_overdue_uploads(self, now) -> list:
+        from sqlalchemy import select
+
+        from .models import Meeting
+        from .transcript_import import upload_overdue
+
+        async with self._session_factory() as db:
+            rows = (await db.execute(
+                select(Meeting.id, Meeting.data).where(Meeting.platform == "upload", Meeting.status == "idle")
+            )).all()
+        failed = [await self.fail_upload(mid, {"source": "upload", "kind": "interrupted"})
+                  for mid, data in rows if upload_overdue(dict(data or {}), now)]
+        return [row for row in failed if row]
+
     async def _mutate_docs(self, user_id, platform, native_meeting_id, mutator, *, meeting_id=None):
         """Owner-scoped atomic read→modify→write of ``meeting.data['docs']`` under ONE
         ``SELECT … FOR UPDATE`` row lock. Returns the updated docs list, or ``None`` when the
@@ -1506,7 +1540,7 @@ class SqlAlchemyTranscriptStore:
                                      workspace_source=None, attendees=None,
                                      auto_join_last_attempt=None,
                                      auto_join_error=None, auto_join_waiting=None,
-                                     room_plan=None) -> dict:
+                                     room_plan=None, upload=None) -> dict:
         """Insert a PLANNED row (intent status, no bot). Takes the SAME per-user advisory lock as
         ``bot_spawn.create_meeting_guarded`` so planned-create serializes with concurrent spawns
         and calendar sync; the unique partial index remains the DB-level backstop (→ duplicate).
@@ -1551,6 +1585,8 @@ class SqlAlchemyTranscriptStore:
         for key, value in (room_plan or {}).items():
             if key in ROOM_PLAN_KEYS and value:
                 data[key] = value
+        if upload:
+            data["upload"] = dict(upload)
         status = "scheduled" if scheduled_at else "idle"
 
         async with self._session_factory() as db:

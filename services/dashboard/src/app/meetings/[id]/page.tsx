@@ -909,7 +909,10 @@ export default function MeetingDetailPage() {
     return <MeetingDetailSkeleton />;
   }
 
-  const platformConfig = PLATFORM_CONFIG[currentMeeting.platform];
+  // A meeting no bot joined (an upload, a voice note) has a platform this table does not name.
+  const platformConfig = PLATFORM_CONFIG[currentMeeting.platform] as
+    (typeof PLATFORM_CONFIG)[keyof typeof PLATFORM_CONFIG] | undefined;
+  const platformName = platformConfig?.name ?? "Recording";
   const statusConfig = getDetailedStatus(currentMeeting.status, currentMeeting.data);
 
   // Safety check: ensure statusConfig is always defined
@@ -1985,8 +1988,8 @@ export default function MeetingDetailPage() {
               {/* Platform & Meeting ID */}
               <div className="flex items-center gap-3">
                 <div className="h-8 w-8 rounded-lg flex items-center justify-center overflow-hidden bg-background">
-                  {currentMeeting.platform === "jitsi" || currentMeeting.platform === "browser_session" ? (
-                    <Video className="h-5 w-5 text-muted-foreground" aria-label={platformConfig.name} />
+                  {!platformConfig || currentMeeting.platform === "jitsi" || currentMeeting.platform === "browser_session" ? (
+                    <Video className="h-5 w-5 text-muted-foreground" aria-label={platformName} />
                   ) : (
                     <Image
                       src={currentMeeting.platform === "google_meet"
@@ -1994,7 +1997,7 @@ export default function MeetingDetailPage() {
                         : currentMeeting.platform === "teams"
                         ? "/icons/icons8-teams-96.png"
                         : "/icons/icons8-zoom-96.png"}
-                      alt={platformConfig.name}
+                      alt={platformName}
                       width={32}
                       height={32}
                       className="object-contain"
@@ -2002,7 +2005,7 @@ export default function MeetingDetailPage() {
                   )}
                 </div>
                 <div>
-                  <p className="text-sm font-medium">{platformConfig.name}</p>
+                  <p className="text-sm font-medium">{platformName}</p>
                   <p className="text-sm text-muted-foreground font-mono">
                     {currentMeeting.platform_specific_id}
                   </p>

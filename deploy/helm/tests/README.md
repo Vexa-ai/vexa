@@ -1,6 +1,6 @@
 # helm · tests
 
-Smoke tests for the `vexa` Helm chart: `test_helm_lint.sh` (chart lint) and `test_template.sh` (render/template validation, including the `storage.s3` wiring and the renders it must refuse). Run as part of the helm deploy checks.
+Smoke tests for the `vexa` Helm chart: `test_helm_lint.sh` (chart lint) and `test_template.sh` (render/template validation, including the `storage.s3` wiring and the renders it must refuse). `test_image_digests.sh` pins every image by digest and checks the refusals; `test_redis_security_context.sh` covers the Redis pod and container security contexts. Run as part of the helm deploy checks.
 
 Install-leg helpers (the `validate-helm-k3s` release leg uses both):
 

@@ -39,6 +39,7 @@ import grp
 import json
 import logging
 import os
+import pwd
 import re
 import secrets
 import shutil
@@ -62,6 +63,8 @@ SUBJECT_UID_LIMIT = 1_400_000_000
 GID_LIMIT = SUBJECT_UID_BASE       # the shared-workspace gids never reach the subject range
 WORKLOAD_UID_BASE = 1_500_000_000  # a workload with no subject: one uid per live workload
 WORKLOAD_UID_SLOTS = 1_000_000
+#: The highest uid a user namespace can name (2^32 - 2; 2^32 - 1 is the "no uid" sentinel).
+MAX_NAMESPACE_UID = 4_294_967_294
 GID_REGISTRY = ".vexa-shared-gids.json"   # root-owned 0600, at the store root
 UID_REGISTRY = ".vexa-subject-uids.json"  # root-owned 0600, at the store root
 #: Where the children's private HOMEs are made (root-owned 0711; each HOME 0700, one per child).
@@ -610,13 +613,57 @@ def _live_uids(proc: str = "/proc") -> set[int]:
     return out
 
 
+def workload_uid_range(env: Optional[Mapping[str, str]] = None) -> tuple[int, int]:
+    """The ``(base, slots)`` a workload with no subject takes its uid from: ``RUNTIME_WORKLOAD_UID_BASE`` and
+    ``RUNTIME_WORKLOAD_UID_SLOTS`` (config.v1), else ``WORKLOAD_UID_BASE`` and ``WORKLOAD_UID_SLOTS``.
+
+    The default range sits above 1.5e9, which a full 32-bit user namespace maps. A runtime inside a smaller
+    namespace (a rootless container: 65,536 ids) cannot switch to a uid it does not map, and every spawn there
+    fails with EINVAL; the operator names a range inside the mapped one instead (for example 40000 and 20000).
+    A value that is not a whole number, a base under 1000 (the system's own users), no slots, or a range past
+    the highest uid a namespace can name is refused at start, never clamped. So is a range that meets the ids
+    given to subjects and shared workspaces, or an account of this host: a workload runs with its uid as its
+    gid too, so a meeting bot there could open a person's or a team's files."""
+    env = os.environ if env is None else env
+    def whole(name: str, default: int) -> int:
+        raw = (env.get(name) or "").strip()
+        if not raw:
+            return default
+        if not (raw.isascii() and raw.isdigit()):
+            raise ValueError(f"{name} must be a whole number, not {raw!r}")
+        return int(raw)
+    base = whole("RUNTIME_WORKLOAD_UID_BASE", WORKLOAD_UID_BASE)
+    slots = whole("RUNTIME_WORKLOAD_UID_SLOTS", WORKLOAD_UID_SLOTS)
+    if base < 1000:
+        raise ValueError("RUNTIME_WORKLOAD_UID_BASE must be at least 1000 (below it are the system's own users)")
+    if slots < 1:
+        raise ValueError("RUNTIME_WORKLOAD_UID_SLOTS must be at least 1")
+    if base + slots - 1 > MAX_NAMESPACE_UID:
+        raise ValueError("RUNTIME_WORKLOAD_UID_BASE + RUNTIME_WORKLOAD_UID_SLOTS reaches past the highest uid")
+    end = base + slots
+    if base < SUBJECT_UID_LIMIT and end > UID_BASE:
+        raise ValueError(f"the workload uid range {base}-{end - 1} meets the ids of subjects and shared "
+                         f"workspaces ({UID_BASE}-{SUBJECT_UID_LIMIT - 1}); name one below or above them")
+    if (base, slots) != (WORKLOAD_UID_BASE, WORKLOAD_UID_SLOTS):
+        taken = sorted({n for p in pwd.getpwall() for n in (p.pw_uid, p.pw_gid) if base <= n < end}
+                       | {g.gr_gid for g in grp.getgrall() if base <= g.gr_gid < end})
+        if taken:
+            raise ValueError(f"the workload uid range {base}-{end - 1} holds an account or group of this "
+                             f"host: {taken[0]}")
+    return base, slots
+
+
 class WorkloadUids:
     """Hands each live workload with no subject a uid of its own from ``WORKLOAD_UID_BASE``: never one
     another live workload holds, never one any live process still runs as (a child the runtime lost
     track of across a restart keeps its uid to itself)."""
 
-    def __init__(self, base: int = WORKLOAD_UID_BASE, slots: int = WORKLOAD_UID_SLOTS,
+    def __init__(self, base: Optional[int] = None, slots: Optional[int] = None,
                  live_uids: Callable[[], set[int]] = _live_uids) -> None:
+        if base is None or slots is None:
+            env_base, env_slots = workload_uid_range()
+            base = env_base if base is None else base
+            slots = env_slots if slots is None else slots
         self._base, self._slots, self._live_uids = base, slots, live_uids
         self._held: dict[str, int] = {}
         self._lock = threading.Lock()

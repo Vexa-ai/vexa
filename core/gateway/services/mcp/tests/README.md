@@ -6,6 +6,8 @@ path and the fake records each hop (method, path, headers, params, body).
 
 - **`test_health.py`** — gate:health: `/health` → 200 `{status:"ok", service:"mcp"}`,
   reachable without a credential and without a gateway hop.
+- **`test_mcp_client_session.py`** — a real MCP client session (the SDK's streamable-HTTP client) over
+  the mounted transport: initialize, list and call tools, list and render prompts.
 - **`test_mcp_surface.py`** — L1: the derived MCP surface is exactly the ported tool set,
   the prompt catalog is complete, and prompts reference only ported tools.
 - **`test_parse_meeting_link.py`** — L2 unit: `parse_meeting_url` goldens ported from

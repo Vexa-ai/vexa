@@ -141,24 +141,25 @@ async def run_multiplex(ws: WebSocket, authorizer: Authorizer, redis: RedisBus, 
     """
     # --- optional WS guard hook (GUARD_WS_ENABLED, default false) ---
     # HTTP SecurityMiddleware does not intercept /ws (Starlette middleware is HTTP-only).
-    # When the toggle is on, resolve the client IP via the same trusted-proxies XFF logic
-    # as guard's HTTP path and deny over-limit/banned IPs at connect. Opt-in: the default
-    # (false) leaves the WS path unchanged so the conformance harness observes zero change.
-    #
-    # PRE-ACCEPT: the full guard check (whitelist/blacklist/ban/rate-limit) runs BEFORE
-    # ``ws.accept()`` so a banned IP never gets a WebSocket upgrade. On denial, close with
-    # 4401 BEFORE accept — Starlette forwards the pre-accept ``websocket.close`` unchanged
-    # (its state machine accepts ``websocket.close`` while CONNECTING); uvicorn (0.51 here)
-    # turns that into an HTTP 403 to the upgrade request (no upgrade, no frames). A data
-    # frame (send_text) cannot be sent before accept, so the rejection is the close alone —
-    # the client sees the 403, not an ip_blocked JSON frame.
+    # guard_ws runs before ws.accept(), so a refused address gets an HTTP 403 to its upgrade request
+    # and never a socket.
     from .ratelimit import env_truthy
 
     if env_truthy(os.getenv("GUARD_WS_ENABLED")):
-        from .edge_guard import ws_guard_check
+        from .edge_guard import guard_ws
+        from starlette.exceptions import WebSocketException
 
-        if not ws_guard_check(ws):
-            await ws.close(code=4401)  # pre-accept reject → HTTP 403 to the upgrade
+        try:
+            await guard_ws(ws)
+        except WebSocketException as exc:
+            log_event(
+                "ws_connect_rejected",
+                audience="system",
+                level="warning",
+                span="ws",
+                fields={"code": exc.code, "reason": exc.reason},
+            )
+            await ws.close(code=exc.code, reason=exc.reason)  # pre-accept reject -> HTTP 403
             return
 
     credential = ws_credential(ws)

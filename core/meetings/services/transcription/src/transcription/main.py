@@ -398,6 +398,8 @@ async def transcribe_audio(
     hotwords: Optional[str] = Form(None),
     response_format: str = Form("verbose_json"),
     timestamp_granularities: str = Form("segment"),
+    # The OpenAI API's own spelling: a repeated field.
+    timestamp_granularities_array: List[str] = Form([], alias="timestamp_granularities[]"),
     max_speech_duration_s: Optional[str] = Form(None),
     min_silence_duration_ms: Optional[str] = Form(None),
     transcription_tier_form: Optional[str] = Form(None, alias="transcription_tier"),
@@ -531,7 +533,7 @@ async def transcribe_audio(
         # Transcribe (with optional temperature fallback)
         requested_temp = float(temperature) if temperature else 0.0
         temps = TEMPERATURE_FALLBACK_CHAIN if USE_TEMPERATURE_FALLBACK else [requested_temp]
-        want_word_timestamps = "word" in timestamp_granularities
+        want_word_timestamps = "word" in timestamp_granularities or "word" in timestamp_granularities_array
 
         # Per-request VAD overrides (with defaults from env)
         req_max_speech = float(max_speech_duration_s) if max_speech_duration_s else VAD_MAX_SPEECH_DURATION_S

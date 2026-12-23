@@ -171,7 +171,7 @@ def undeclared_routes(app: FastAPI, table=None, unscoped=None) -> List[Tuple[str
 #: A bot account's or sign-in session's id: 32 lowercase hex, else the 422 before any forward.
 _HEX32 = r"^[a-f0-9]{32}$"
 
-MeetingPlatform = Literal["google_meet", "zoom", "teams", "jitsi", "browser_session", "voice_note", "vexa_call"]
+MeetingPlatform = Literal["google_meet", "zoom", "teams", "jitsi", "browser_session", "voice_note", "vexa_call", "upload"]
 
 # Default sentinel base URL. The DownstreamClient (real httpx or the fake ASGI transport) resolves
 # it; what matters is the PATH the gateway forwards to (verbatim from the route). v0.12 folded
@@ -284,7 +284,8 @@ _MCP_HEADERS = ("mcp-session-id", "mcp-protocol-version")
 BUNDLE_TIMEOUT = httpx.Timeout(connect=10.0, read=600.0, write=600.0, pool=10.0)
 
 #: The headers of a bundle's answer that are passed on.
-_BUNDLE_HEADERS = ("content-length", "content-disposition", "x-content-type-options", "cache-control")
+_BUNDLE_HEADERS = ("content-length", "content-disposition", "x-content-type-options", "cache-control",
+                   "retry-after")
 
 #: The recording byte hop's deadline (`_forward_meeting_media`). Its answer is relayed as it arrives
 #: instead of buffered, on the streaming client, whose own read timeout is unbounded (SSE). A media
@@ -767,8 +768,8 @@ def create_app(
                         status_code=503, media_type="application/json")
 
     # --- the REST proxy: faithful carve of main.forward_request for client (non-admin) routes.
-    async def _forward(method: str, url: str, request: Request, *, api_key: Optional[str] = None
-                       ) -> Response:
+    async def _forward(method: str, url: str, request: Request, *, api_key: Optional[str] = None,
+                       timeout: Optional[float] = None) -> Response:
         headers, error = await _authorize(method, request, api_key=api_key)
         if error is not None:
             return error
@@ -787,6 +788,7 @@ def create_app(
                         headers=headers,
                         params=dict(request.query_params) or None,
                         content=content,
+                        **({} if timeout is None else {"timeout": timeout}),
                     )
                     break
                 except httpx.ConnectError:
@@ -881,11 +883,11 @@ def create_app(
             target = target[:-len(routes_manifest.CATCH_ALL)] + tail
         return _meeting(target), None
 
-    async def _forward_meeting(request: Request) -> Response:
+    async def _forward_meeting(request: Request, *, timeout: Optional[float] = None) -> Response:
         url, error = _meeting_target(request)
         if error is not None:
             return error
-        return await _forward(request.method, url, request)
+        return await _forward(request.method, url, request, timeout=timeout)
 
     # A MEETINGS ROW WHOSE ANSWER IS RELAYED, NOT BUFFERED: opened as a stream under the row's own
     # `timeout`, each piece passed on as it arrives, with the `relay` headers. Authorization, the target
@@ -1132,6 +1134,12 @@ def create_app(
     async def meetings_completion_summary(request: Request):
         return await _forward_meeting(request)
 
+    # Upload a recording (the body is the audio file) as a new meeting the caller owns, streamed like
+    # an import. A literal segment, so it is never matched as a row id.
+    @app.post("/meetings/upload")
+    async def upload_meeting_recording(request: Request):
+        return await _forward_meeting_bundle(request)
+
     # Single meeting — forwards to meeting-api's GET /meetings/{id} (the meeting-detail page reads it).
     @app.get("/meetings/{meeting_id}")
     async def meeting(meeting_id: int, request: Request):
@@ -1159,6 +1167,14 @@ def create_app(
     @app.patch("/meetings/{meeting_id}")
     async def patch_planned_meeting(meeting_id: int, request: Request):
         return await _forward_meeting(request)
+
+    # Deferred transcription from the recording (#525): the sealed api.v1 route, forwarded to
+    # meeting-api's transcribe module.
+    # Synchronous by design (the client waits for its transcript), so the forward outlives the
+    # default 30s hop: master upload + STT + the deferred tier's bounded 503 backoff.
+    @app.post("/meetings/{meeting_id}/transcribe")
+    async def transcribe_meeting(meeting_id: int, request: Request):
+        return await _forward_meeting(request, timeout=660.0)
 
     @app.delete("/meetings/{meeting_id}", status_code=204)
     async def delete_planned_meeting(meeting_id: int, request: Request):

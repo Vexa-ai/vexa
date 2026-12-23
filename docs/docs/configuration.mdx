@@ -17,7 +17,7 @@ are public.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `TRANSCRIPTION_SERVICE_URL` | — | STT service URL, e.g. `http://<gpu-host>:8083`. Give it the **base URL** (canonical) or the full `…/v1/audio/transcriptions` endpoint — every consumer appends the path only when it is missing, so both shapes behave identically. Point it at the bundled service you deploy separately (`deploy/transcription`) or any OpenAI-compatible endpoint. Unset + default `transcribe_enabled=true` → `POST /bots` answers **503** naming the missing keys (not a silent empty transcript). |
+| `TRANSCRIPTION_SERVICE_URL` | — | STT service URL, e.g. `http://<gpu-host>:8083`. Give it the **base URL** (canonical), a base that already ends in `/v1`, or the full `…/v1/audio/transcriptions` endpoint — every consumer appends only the part that is missing, so all three behave identically. Point it at the bundled service you deploy separately (`deploy/transcription`) or any OpenAI-compatible endpoint. Unset + default `transcribe_enabled=true` → `POST /bots` answers **503** naming the missing keys (not a silent empty transcript). |
 | `TRANSCRIPTION_SERVICE_TOKEN` | — | STT auth token — must match the `API_TOKEN` of your `deploy/transcription` unit, or a token from `vexa.ai/account`. |
 | `TRANSCRIPTION_MODEL` | `whisper-1` | STT model id sent on every transcription request (the OpenAI-compatible `model` field). **Set it when the backend validates model ids** — Groq (`whisper-large-v3-turbo`), OpenAI (`whisper-1` / `gpt-4o-transcribe`), vLLM/LiteLLM (the served name) — or every request fails `model_not_found`. Ignored by the bundled `deploy/transcription` unit, whose model is its own `MODEL_SIZE`. |
 | `DEFAULT_TRANSCRIPTION_LANGUAGE` | — | The language bots transcribe in when neither the request nor the person's Settings say: one code, e.g. `de`. With the list below it must be one of them and is the fallback. Helm: `meetingApi.transcriptionLanguage`. A value meeting-api cannot use stops its boot. See [Transcription language](/how-to/transcription-language). |
@@ -594,6 +594,8 @@ switch. Nothing it stored is deleted while it is off.
 | `calls` | calls in a chat (needs the `calls` profile / `livekit.enabled` too) |
 | `crm` | the CRM record page, the `crm_*` tools and crm-api (needs the `crm` profile / `crm.enabled` too) |
 | `browser_bots` | browser sessions and bot accounts |
+| `recording_transcribe` | transcribing a recorded meeting after it ended ([`POST /meetings/{meeting_id}/transcribe`](/api/meetings#transcribe-a-recording)) |
+| `meeting_upload` | uploading a recording as a meeting ([`POST /meetings/upload`](/api/meetings#upload-a-recording)) |
 | `folder_drop` | dropping or picking a folder to make a workspace |
 | `chat_history_tools` | the agent's `chats_search` and `chat_read` |
 | `calendar_write` | calendar changes (creating, moving, cancelling events) and mail drafts (saving, editing; the "Enable drafts" setting) |
@@ -611,7 +613,7 @@ switch. Nothing it stored is deleted while it is off.
 
 **How it works.** agent-api decides, per request: `VEXA_FEATURES` first, then the
 `features: {name: on|off}` line in `_global/POLICIES.md`, which overrides it. `crm`,
-`browser_bots`, `desktop` and `desktop_cards` are decided by `VEXA_FEATURES` alone, because the services that serve them do not read
+`browser_bots`, `meeting_upload`, `recording_transcribe`, `desktop` and `desktop_cards` are decided by `VEXA_FEATURES` alone, because the services that serve them do not read
 `_global`. When a feature is off:
 - its routes answer `403` with `{"status": "refused", "reason": "feature_disabled", "feature": "<name>"}`;
 - its tools are not in the tool list the MCP service builds when it starts;
@@ -678,12 +680,12 @@ driving too much traffic. On by default.
 
 `VEXA_AGENT_ALLOW` (gateway and agent-api, default empty) enables the agent tier (`/agent/*`) per person: empty admits everyone a key scope admits, `*` admits everyone, otherwise a comma-separated list of user ids and emails (case-insensitive; `@example.com` admits a whole domain). Anyone else gets `403 agent_tier_not_enabled` at the edge, before anything is forwarded; a worker is admitted by the person it acts for.
 
-### Edge guard (pre-auth, off by default)
+### Edge guard (pre-auth, on by default)
 
 An optional fastapi-guard edge layer caps requests per **client IP** *before* the API key is validated
 — so an IP flooding invalid keys, or rotating many keys from one IP to defeat the per-user limiter, is
-answered with `429` at the edge and never reaches admin-api. An IP that keeps offending past a threshold
-is **auto-banned for a window**; sustained abuse costs the abuser, not the operator. It is **on by default
+answered with `429` at the edge and never reaches admin-api. With
+`GUARD_AUTO_BAN_RATE_LIMIT=true`, an IP that keeps going over the limit is also banned for a while. It is **on by default
 everywhere**: the code default is `GUARD_ENABLED=true`, compose interpolates
 `GUARD_ENABLED=${GUARD_ENABLED:-true}` and ships the opt-out line commented, and the Helm chart sets
 `gateway.guard.enabled: true`. You opt OUT, not in.
@@ -701,24 +703,27 @@ IP → one global bucket shared by all clients (one abuser throttles everyone). 
 | `GUARD_ENABLE_REDIS` | `true` | Share rate/ban state across processes via the existing `REDIS_URL` (`false` → in-memory only, per-process). |
 | `GUARD_RATE_LIMIT_RPM` | `600` | Per-IP request cap per minute; `0` disables rate limiting. |
 | `GUARD_RATE_LIMIT_WINDOW` | `60` | Rate-limit window in seconds. |
-| `GUARD_AUTO_BAN_THRESHOLD` | `10` | Over-limit events from one IP before it is auto-banned. |
+| `GUARD_AUTO_BAN_THRESHOLD` | `10` | Over-limit events from one IP before it is banned. |
 | `GUARD_AUTO_BAN_DURATION` | `3600` | Auto-ban window in seconds; after expiry the offender gets a fresh budget. |
-| `GUARD_IP_WHITELIST` | — | CSV of IPs that bypass every guard check. |
-| `GUARD_IP_BLACKLIST` | — | CSV of IPs rejected on the first request (`403`). |
+| `GUARD_IP_WHITELIST` | — | Allow-list: CSV of IPs or CIDR ranges (e.g. `10.0.0.0/8`). When set, every IP not on it is refused with `403`; listed IPs are not rate-limited. Validated at boot: an invalid entry refuses to start with an error naming the var and the entry. |
+| `GUARD_IP_BLACKLIST` | — | CSV of IPs or CIDR ranges rejected on the first request (`403`), e.g. `203.0.113.5,198.51.100.0/24`. Validated at boot like the whitelist. |
 | `GUARD_BLOCKED_COUNTRIES` | — | CSV of ISO country codes to block (geo, opt-in). |
-| `GUARD_BLOCK_CLOUD_PROVIDERS` | — | CSV of cloud providers to block (e.g. `aws,gcp`), opt-in. |
-| `GUARD_TRUSTED_PROXIES` | — | CSV of trusted proxy IPs or CIDRs whose `X-Forwarded-For` is honored for client-IP resolution. **Set this when behind a reverse proxy**: for nginx on the host in front of Docker it is the Docker bridge address, not `127.0.0.1`. |
+| `GUARD_BLOCK_CLOUD_PROVIDERS` | — | CSV of cloud providers to block by IP range, opt-in. Accepted names: `AWS`, `Azure`, `DigitalOcean`, `GCP`, `Linode`, `Vultr`. An entry that is not an exact match refuses to start with an error naming the var, the entry, and the accepted spellings. With `GUARD_BLOCK_CLOUD_PROVIDERS_STRICT=true`, the match is case-insensitive and normalizes to the canonical spelling instead. A provider may be suffixed `:!<region>` (lowercase, or `GLOBAL`) to carve out one region exception. |
+| `GUARD_BLOCK_CLOUD_PROVIDERS_STRICT` | `false` | Opt-in case-insensitivity for `GUARD_BLOCK_CLOUD_PROVIDERS`: normalizes provider case (`aws` -> `AWS`) instead of refusing to start. Off by default: an unrecognized or wrong-case name refuses to start either way, STRICT only decides whether case is forgiven. |
+| `GUARD_TRUSTED_PROXIES` | — | CSV of trusted proxy IPs or CIDR ranges whose `X-Forwarded-For` is honored for client-IP resolution (e.g. `172.16.0.0/12`). Validated at boot. **Set this when behind a reverse proxy**: for nginx on the host in front of Docker it is the Docker bridge address, not `127.0.0.1`. |
 | `GUARD_TRUST_X_FORWARDED_PROTO` | `false` | Trust `X-Forwarded-Proto` for scheme enforcement. |
 | `GUARD_REDIS_PREFIX` | `vexa:guard:` | Redis key namespace (avoids colliding with Vexa's own keys). |
-| `GUARD_WS_ENABLED` | `false` | Opt-in `/ws` connect guard. In-memory per-process — does **not** share ban/rate state with the Redis-backed HTTP layer, and under `uvicorn --workers N>1` each worker keeps an independent WS ban set. |
+| `GUARD_WS_ENABLED` | `false` | Also guards `/ws` connects: the address lists and bans of the HTTP guard, and a rate limit of its own. A refused connect gets `403`. With `GUARD_ENABLED=false` it still works, with its state in process. |
+| `GUARD_AUTO_BAN_RATE_LIMIT` | `false` | Ban an IP that goes over the rate limit `GUARD_AUTO_BAN_THRESHOLD` times, on HTTP and `/ws` alike, for `GUARD_AUTO_BAN_DURATION` seconds. The count has no window. Turn it on only when every caller reaches the gateway with its own client IP: callers behind one address (a proxy missing from `GUARD_TRUSTED_PROXIES`) share the ban. When off, the `/ws` guard still bans, on `/ws` alone. |
 
 <Note>
-With `GUARD_ENABLE_REDIS=false` AND `uvicorn --workers N>1`, the HTTP rate-limit buckets and auto-bans are also per-process: the effective limit becomes `N × GUARD_RATE_LIMIT_RPM` and bans do not propagate across workers (the WS per-process ceiling above applies to the WS path independently). The same applies across multiple gateway **replicas** without Redis — each is its own process.
+With `GUARD_ENABLE_REDIS=false` AND `uvicorn --workers N>1`, the HTTP rate-limit buckets and auto-bans are also per-process: the effective limit becomes `N × GUARD_RATE_LIMIT_RPM` and bans do not propagate across workers. The same applies across multiple gateway **replicas** without Redis - each is its own process. On a Redis outage each process keeps counting on its own, so the same `N ×` ceiling applies until Redis is back. A gateway process that starts while Redis is down counts on its own until it restarts.
 
 **Safe configurations:** the shipped gateway runs a **single** uvicorn worker, so the default (`GUARD_ENABLE_REDIS=true`, one worker) enforces the limit globally. If you scale to multiple workers **or** replicas, keep `GUARD_ENABLE_REDIS=true` — Redis-backed state is what shares the buckets and bans across processes. `GUARD_ENABLE_REDIS=false` is only safe with a single worker **and** a single replica; if you must run without Redis at higher concurrency, divide `GUARD_RATE_LIMIT_RPM` by the process count to hold the aggregate cap (note this still will not propagate bans).
 </Note>
 
-The guard fails open (`fail_secure=false`): a guard-check bug or a redis outage returns the request to
-the app rather than taking the gateway down. Request-body WAF scanning is intentionally off — the
+The guard fails open (`fail_secure=false`): a guard-check bug returns the request to the app rather
+than taking the gateway down, and during a Redis outage no IP counts as banned.
+Request-body WAF scanning is intentionally off — the
 gateway proxies arbitrary user text (chat, meeting `data`, transcript shares), so signature scanning
 would false-positive on legitimate content.

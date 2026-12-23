@@ -31,8 +31,8 @@ from .internal_tier import check_internal_no_dev_bypass
 # (mode "subscription" = the deployment's brokered credential — the mounted Claude Code
 # subscription or a deployment API key; mode "custom" = a user/operator-supplied
 # Anthropic-/OpenAI-compatible endpoint + key, e.g. a LiteLLM/OpenRouter gateway in front of an
-# open-source model). A TRANSCRIPTION config is {url, token} — the STT service the bot invocation
-# rides. Per-user copies live in users.data["model_prefs"] / ["transcription_prefs"]; the
+# open-source model). A TRANSCRIPTION config is {url, token, model} — the STT service the bot invocation
+# rides and the model id that service expects. Per-user copies live in users.data["model_prefs"] / ["transcription_prefs"]; the
 # platform defaults live in platform_settings rows "models" / "transcription". Effective config
 # resolves FIELD-BY-FIELD user > platform; the process env stays the bottom fallback downstream
 # (dispatch/bot_spawn only override what is set here).
@@ -58,7 +58,7 @@ MODELS_FIELDS = ("mode", "model", "base_url", "api_key", "extra_body", "effort",
                  "default_model")
 #: models.v1 ModelId — a catalog id's shape (core/agent/contracts/models.v1; a fact-parity site).
 MODEL_ID_SOURCE = r"^[a-z0-9][a-z0-9._-]{0,63}$"
-TRANSCRIPTION_FIELDS = ("url", "token")
+TRANSCRIPTION_FIELDS = ("url", "token", "model")
 # "setup" tracks the admin first-run wizard: per-step state ("done" / "skipped") + overall
 # completion — the terminal re-surfaces the wizard until it reads completed. Plain strings,
 # no secrets, admin-gated like the other keys.

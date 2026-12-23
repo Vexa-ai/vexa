@@ -159,6 +159,7 @@ curl "$API_BASE/user/transcription" -H "X-API-Key: $API_KEY"
   "url": "https://stt.example.com",
   "token_set": true,
   "token": "********9a2b",
+  "model": "whisper-large-v3-turbo",
   "language": "de",
   "allowed_languages": ["de", "en"]
 }
@@ -180,6 +181,10 @@ curl -X PUT "$API_BASE/user/transcription" \
 <ParamField body="token" type="string">
   Credential for that endpoint. Masked on every read-back, exactly like the model credential.
 </ParamField>
+<ParamField body="model" type="string">
+  The model id your endpoint serves, sent with every request to it. Set it when the endpoint checks
+  model ids; unset, `whisper-1` is sent. It is used only with your own `url`.
+</ParamField>
 
 <ParamField body="language" type="string">
   Your default transcription language for the bots you send (e.g. `de`); `""` clears it. With
@@ -193,7 +198,7 @@ curl -X PUT "$API_BASE/user/transcription" \
 
 Same partial-update and clearing rules as [model configuration](#model-configuration).
 
-**The endpoint is tested before it is saved.** When a write sets or changes `url` or `token`, the
+**The endpoint is tested before it is saved.** When a write sets or changes `url`, `token` or `model`, the
 endpoint you'd end up with (the new values merged over what's already saved) gets one short audio
 transcription request, the same check the deployment runs on its own transcription service. Your
 bots send audio to that endpoint, so it has to be reachable and accept your token. The request goes
@@ -205,7 +210,7 @@ made only to a checked address, and redirects are not followed. The result:
 | a success, or any status not listed below (a `400` from a vendor that checks the model name counts) | Saved, `200`; the response carries `"probe": {"ok": true}`. |
 | `401` / `403` | Refused, `422`, nothing saved, `kind: "unauthorized"`: the token is missing or wrong. |
 | `402` | Refused, `422`, `kind: "exhausted"`: the token is valid but the account can't pay. |
-| `404` | Refused, `422`, `kind: "invalid_endpoint"`: check the URL path. |
+| `404` | Refused, `422`, `kind: "invalid_endpoint"`: check the URL path, or the `model` if the endpoint answers `404` to a model it does not serve. |
 | the host resolves to an internal address | Refused, `422`, `kind: "internal_address"`, before any connection is made. |
 | no answer (network failure, name doesn't resolve) | Saved, `200`, and the response carries `"probe": {"ok": false, "kind": "unreachable"}`. An outage means the endpoint is down, not set up wrong, so it doesn't block saving. |
 
@@ -223,7 +228,7 @@ A refusal is one body shape, `detail` a sentence and the typed fields beside it:
 `status` is the status the endpoint answered (`401`, `403`, `402` or `404`); it is `null` for
 `internal_address`. A refused write leaves the earlier saved value in place. The error text never
 repeats your URL or token. `probe` is on the write's response only; `GET /user/transcription` does not
-carry it. A write that changes neither `url` nor `token` (a language-only update), or clears `url`,
+carry it. A write that changes none of `url`, `token` and `model` (a language-only update), or clears `url`,
 sends no test request.
 
 ## Webhook configuration

@@ -124,6 +124,8 @@ class MeetingRepo(Protocol):
         max_concurrent: Optional[int] = None,
         exclude_meeting_id: Optional[int] = None,
         session_uid: Optional[str] = None,
+        claimed_at: Optional[str] = None,
+        preserve_planned_schedule_until: Optional[str] = None,
     ) -> dict:
         """ATOMIC dedup + cap-check + insert — the TOCTOU-safe spawn primitive (ROB1/ROB2).
 
@@ -140,7 +142,9 @@ class MeetingRepo(Protocol):
           2. cap — if ``max_concurrent`` is set and the user already has ``>= max_concurrent`` ACTIVE
              bots (``browser_session`` excluded; ``exclude_meeting_id`` not counted), raise
              ``MaxBotsExceeded`` (→ HTTP 429);
-          3. insert the ``Meeting`` row (status ``requested``) and return it as a dict.
+          3. claim the user's planned row for the room, or insert a ``requested`` row, and return it.
+             With ``claimed_at``, a calendar occurrence later than ``preserve_planned_schedule_until``
+             gives up its time to this run (planned_claim.py), so the calendar can still serve it.
 
         The real (SQLAlchemy) adapter serializes concurrent spawns for the SAME user with a per-user
         ``pg_advisory_xact_lock`` and backstops dedup with a unique partial index on active rows; the

@@ -336,6 +336,40 @@ losing its admins on upgrade.
 {{- printf "v%s" .Chart.AppVersion -}}
 {{- end -}}
 
+{{/*
+A component's image: repository@digest when image.digest is set, else repository:tag, where the tag is
+global.imageTag, then image.tag, then the chart's release. A digest beside any tag is refused at
+render: one of the two would be ignored without a word.
+
+Call: include "vexa.imageRef" (dict "root" . "image" .Values.gateway.image "useGlobalTag" true)
+*/}}
+{{- define "vexa.imageRef" -}}
+{{- $root := required "vexa.imageRef requires root" .root -}}
+{{- $image := required "vexa.imageRef requires image" .image -}}
+{{- $repository := required "image.repository is required" $image.repository -}}
+{{- $digest := default "" $image.digest -}}
+{{- $tag := default "" $image.tag -}}
+{{- $globalTag := "" -}}
+{{- if .useGlobalTag -}}
+{{- $globalTag = default "" $root.Values.global.imageTag -}}
+{{- end -}}
+{{- if $digest -}}
+{{- if not (regexMatch "^sha256:[0-9a-f]{64}$" $digest) -}}
+{{- fail (printf "invalid image digest %q for %s: expected sha256 followed by 64 lowercase hexadecimal characters" $digest $repository) -}}
+{{- end -}}
+{{- if or $tag $globalTag -}}
+{{- fail (printf "image %s selects digest %s but also selects a mutable tag; clear image.tag and global.imageTag" $repository $digest) -}}
+{{- end -}}
+{{- printf "%s@%s" $repository $digest -}}
+{{- else -}}
+{{- $effectiveTag := default $tag $globalTag -}}
+{{- if .useGlobalTag -}}
+{{- $effectiveTag = default (include "vexa.releaseTag" $root) $effectiveTag -}}
+{{- end -}}
+{{- required (printf "image.tag is required for %s when image.digest is empty" $repository) $effectiveTag | printf "%s:%s" $repository -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "vexa.botImage" -}}
 {{- if .Values.runtime.browserImage -}}
 {{- .Values.runtime.browserImage -}}
@@ -348,10 +382,10 @@ losing its admins on upgrade.
 
 {{/* The agent-api image ref (AGENT_IMAGE the runtime spawns workers from). global.imageTag wins. */}}
 {{- define "vexa.agentImage" -}}
-{{- if .Values.global.imageTag -}}
-{{- printf "%s:%s" .Values.agentApi.image.repository .Values.global.imageTag -}}
+{{- if and .Values.runtime.agentImage (not .Values.global.imageTag) -}}
+{{- .Values.runtime.agentImage -}}
 {{- else -}}
-{{- .Values.runtime.agentImage | default (printf "%s:%s" .Values.agentApi.image.repository (.Values.agentApi.image.tag | default (include "vexa.releaseTag" .))) -}}
+{{- include "vexa.imageRef" (dict "root" . "image" .Values.agentApi.image "useGlobalTag" true) -}}
 {{- end -}}
 {{- end -}}
 
@@ -492,6 +526,10 @@ moves to its digest (A12). One resolver, six call sites. */}}
 {{- $img := .Values.flows.image -}}
 {{- if and (kindIs "string" $img) (ne ($img | toString) "") -}}
 {{- $img -}}
+{{- else if and (kindIs "map" $img) (get $img "digest") -}}
+{{- if .Values.flows.imageTag -}}{{- fail "flows.image.digest is set beside flows.imageTag; clear the tag" -}}{{- end -}}
+{{- $repo := get $img "repository" | default .Values.flows.imageRepository | default "vexaai/vexa-flows" -}}
+{{- include "vexa.imageRef" (dict "root" . "image" (dict "repository" $repo "tag" (get $img "tag") "digest" (get $img "digest")) "useGlobalTag" true) -}}
 {{- else -}}
 {{- $repo := "vexaai/vexa-flows" -}}
 {{- $tag := include "vexa.releaseTag" . -}}
@@ -1056,7 +1094,7 @@ echo "ca-bundle: $(grep -c 'BEGIN CERTIFICATE' "$out") certificates"
 {{- $c := (.Values.global | default dict).extraCA | default dict }}
 - name: vexa-ca-bundle
   {{- include "vexa.containerSecurityContext" . | nindent 2 }}
-  image: {{ $c.image | default (printf "%s:%s" .Values.runtime.image.repository (.Values.global.imageTag | default .Values.runtime.image.tag | default (include "vexa.releaseTag" .))) | quote }}
+  image: {{ $c.image | default (include "vexa.imageRef" (dict "root" . "image" .Values.runtime.image "useGlobalTag" true)) | quote }}
   imagePullPolicy: {{ .Values.global.imagePullPolicy }}
   command: ["/bin/sh", "-c", {{ include "vexa.extraCA.script" . | quote }}]
   volumeMounts:

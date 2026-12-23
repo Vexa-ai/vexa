@@ -47,6 +47,7 @@ from . import transcription_language as tlang
 from . import saved_stt_probe
 from .workload_redis import voice_note_stream
 from . import admission, admission_queue
+from .planned_claim import claim_window
 from .ports import (
     AuthSessionBusy,
     DuplicateMeeting,
@@ -463,7 +464,7 @@ def _may_queue(*, queue_when_full: bool, admit_queued: Optional[dict], no_page: 
 
 
 async def _enqueue(repo: MeetingRepo, *, user_id: int, platform: str, native_meeting_id: str,
-                   meeting_data: dict, cap: Optional[int], replay: dict) -> dict:
+                   meeting_data: dict, cap: Optional[int], replay: dict, claim: dict) -> dict:
     """Write the start as a ``queued`` row and answer it (bot_spawn/admission_queue.py)."""
     now = datetime.now(timezone.utc)
     data = {k: v for k, v in meeting_data.items() if k not in _LAUNCH_KEYS}
@@ -473,7 +474,7 @@ async def _enqueue(repo: MeetingRepo, *, user_id: int, platform: str, native_mee
     try:
         row = await repo.create_meeting_queued(
             user_id=user_id, platform=platform, native_meeting_id=native_meeting_id, data=data,
-            max_queued=limit)
+            max_queued=limit, **claim)
     except MaxBotsExceeded:
         log_event("bot_admission_queue_full", audience="user", level="warning", span="bots.create",
                   user_id=user_id, fields={"max_queued": limit})
@@ -508,6 +509,8 @@ async def request_bot(
     continue_meeting: bool = False,
     # POST /bots `voice_agent_enabled` (#1866): the bot may speak in the call. Off unless asked for.
     voice_agent_enabled: bool = False,
+    # The start of a plan whose time has come (the auto-join sweep): it serves that plan's occurrence.
+    for_plan: bool = False,
     max_concurrent: Optional[int] = None,
     redis_url: Optional[str] = None,
     meeting_api_url: Optional[str] = None,
@@ -1032,6 +1035,8 @@ async def request_bot(
                 meeting_data["webhook_secret"] = webhook_secret
             if webhook_events:
                 meeting_data["webhook_events"] = webhook_events
+        claim = {} if for_plan else claim_window(
+            (automatic_leave or {}).get("waitingRoomTimeout"), lobby_budget_ms())
         try:
             if authority_full:
                 # Refused by the deciding service for concurrency alone: queued like a start over
@@ -1059,13 +1064,14 @@ async def request_bot(
                     data=meeting_data,
                     max_concurrent=max_concurrent,
                     session_uid=connection_id,
+                    **claim,
                 )
         except MaxBotsExceeded:
             if _may_queue(queue_when_full=queue_when_full, admit_queued=admit_queued,
                           no_page=no_page, key_id=key_id, bot_context=bot_context):
                 return await _enqueue(
                     repo, user_id=user_id, platform=platform, native_meeting_id=native_meeting_id,
-                    meeting_data=meeting_data, cap=max_concurrent,
+                    meeting_data=meeting_data, cap=max_concurrent, claim=claim,
                     replay=admission_queue.replay_of({
                         "bot_name": bot_name, "passcode": passcode, "meeting_url": meeting_url,
                         "teams_base_host": teams_base_host, "language": language,

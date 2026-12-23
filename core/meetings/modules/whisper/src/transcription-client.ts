@@ -71,6 +71,9 @@ export interface TranscriptionClientConfig {
    *  (Groq, vLLM, gateways) need their served name; the bundled unit ignores it (its model is
    *  the unit's own MODEL_SIZE). Default: "whisper-1". */
   model?: string;
+  /** Ask for word-level timestamps. The mixed pipeline attributes speech to speakers by them, so
+   *  they are on by default; pass false for a backend that refuses the request field. */
+  wordTimestamps?: boolean;
   /** The endpoint is the CUSTOMER's (their Settings), not this deployment's: every request is held to
    *  the outbound URL guard — refused when the URL names, or resolves to, an internal or private
    *  address, and dialled at the address that was checked. The deployment's own endpoint (env or
@@ -207,6 +210,8 @@ export class TranscriptionClient {
   private maxSpeechDurationSec: number | undefined;
   private minSilenceDurationMs: number | undefined;
   private model: string;
+  /** How word timestamps are asked for, settled with the backend once (see negotiateGranularities). */
+  private granularities: 'plain' | 'array' | 'none';
   private publicOnly: boolean;
   private resolveHost: Resolver | undefined;
   private responseFormat: 'verbose_json' | 'json' = 'verbose_json';
@@ -215,11 +220,11 @@ export class TranscriptionClient {
   private initialPrompt: string;
   private gate: SttGate;
   constructor(config: TranscriptionClientConfig) {
-    // Ensure serviceUrl ends with the transcriptions endpoint
-    this.serviceUrl = config.serviceUrl.replace(/\/+$/, '');
-    if (!this.serviceUrl.endsWith('/v1/audio/transcriptions')) {
-      this.serviceUrl += '/v1/audio/transcriptions';
-    }
+    // Three shapes name the endpoint: a bare base, a base that already carries /v1, and the full URL.
+    const base = config.serviceUrl.replace(/\/+$/, '');
+    this.serviceUrl = base.endsWith('/v1/audio/transcriptions') ? base
+      : base.endsWith('/v1') ? `${base}/audio/transcriptions`
+      : `${base}/v1/audio/transcriptions`;
     this.apiToken = config.apiToken;
     this.maxRetries = config.maxRetries ?? 3;
     this.retryDelayMs = config.retryDelayMs ?? 1000;
@@ -232,6 +237,7 @@ export class TranscriptionClient {
     this.maxSpeechDurationSec = config.maxSpeechDurationSec;
     this.minSilenceDurationMs = config.minSilenceDurationMs;
     this.model = config.model ?? 'whisper-1';
+    this.granularities = (config.wordTimestamps ?? true) ? 'plain' : 'none';
     this.confidenceFilter = config.confidenceFilter ?? 'off';
     this.hotwords = sttBiasText(config.hotwords);
     this.initialPrompt = sttBiasText(config.initialPrompt);
@@ -262,9 +268,10 @@ export class TranscriptionClient {
     let timeoutMs = this.timeoutFor(audioSec, body.length);
     // One window is one request: one Idempotency-Key and one byte-exact body, re-sent unchanged by
     // every retry, so the backend can recognise a retry instead of transcribing and billing the
-    // window twice. A renegotiated format is a different body and takes a new key.
+    // window twice. A renegotiated format or timestamp field is a different body and takes a new key.
     let request: SttRequest | undefined;
     let builtAs = '';
+    let granularities = this.granularities;
 
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
       try {
@@ -274,10 +281,11 @@ export class TranscriptionClient {
           timeoutMs = this.timeoutFor(audioSec, body.length);
         }
         this.lastBodyBytes = body.length;
-        const shape = `${format}/${this.responseFormat}`;
+        const shape = `${format}/${this.responseFormat}/${this.granularities}`;
         if (!request || shape !== builtAs) {
           request = this.buildRequest(body, language, prompt, format, task);
           builtAs = shape;
+          granularities = this.granularities;
         }
         // Every request waits its turn at the bot's shared gate: bounded in flight, held while the
         // STT is overloaded, released in arrival order.
@@ -300,6 +308,11 @@ export class TranscriptionClient {
           // One attributable line per timed-out attempt: which request, how much audio, what limit.
           log(`[TranscriptionClient] [STT-TIMEOUT] request ${requestId} (${audioSec.toFixed(1)}s audio) ` +
               `exceeded ${timeoutMs}ms on attempt ${attempt + 1}/${this.maxRetries + 1}`);
+        }
+        if (fault.kind === 'bad_request' && granularities !== 'none' && /timestamp_granularities/i.test(fault.detail ?? '')) {
+          this.negotiateGranularities(granularities);
+          attempt--;
+          continue;
         }
         if (fault.kind === 'bad_request' && this.responseFormat === 'verbose_json' && /verbose_json/i.test(fault.detail ?? '')) {
           log('[TranscriptionClient] backend rejected verbose_json; falling back to json for this and later requests');
@@ -402,6 +415,17 @@ export class TranscriptionClient {
     return { ...result, segments: kept, text: kept.map((s) => s.text.trim()).filter(Boolean).join(' ') };
   }
 
+  /** A backend refused the way word timestamps were asked for: ask the next way for this and later
+   *  requests. The plain field is what a transcription service of any release reads; a backend that
+   *  checks the OpenAI schema wants the array; one that knows neither is not asked. Requests refused
+   *  together move it on once. */
+  private negotiateGranularities(refused: 'plain' | 'array'): void {
+    if (this.granularities !== refused) return;
+    this.granularities = refused === 'plain' ? 'array' : 'none';
+    log(`[TranscriptionClient] backend rejected timestamp_granularities; ${
+      this.granularities === 'array' ? 'sending it as an array' : 'leaving it out'} for this and later requests`);
+  }
+
   private encode(audio: Float32Array, format: 'flac' | 'wav'): Buffer {
     return format === 'flac' ? Buffer.from(encodeFlac(audio, this.sampleRate)) : this.float32ToWav(audio);
   }
@@ -463,12 +487,17 @@ export class TranscriptionClient {
       ));
     }
 
-    // Request word-level timestamps
-    parts.push(Buffer.from(
-      `--${boundary}\r\n` +
-      `Content-Disposition: form-data; name="timestamp_granularities"\r\n\r\n` +
-      `word\r\n`
-    ));
+    // Word-level timestamps. In the array each granularity is a part of its own, and `segment` is
+    // listed because a backend asked for `word` alone answers `segments: null`.
+    const [field, wanted] = this.granularities === 'array' ? ['timestamp_granularities[]', ['segment', 'word']]
+      : ['timestamp_granularities', this.granularities === 'plain' ? ['word'] : []] as const;
+    for (const granularity of wanted) {
+      parts.push(Buffer.from(
+        `--${boundary}\r\n` +
+        `Content-Disposition: form-data; name="${field}"\r\n\r\n` +
+        `${granularity}\r\n`
+      ));
+    }
 
     // Max speech segment duration (controls how often Whisper splits segments)
     if (this.maxSpeechDurationSec !== undefined) {

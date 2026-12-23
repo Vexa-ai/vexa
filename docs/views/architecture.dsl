@@ -196,6 +196,7 @@ edges:
   remote-browser -write-> userdata-blob  # provisioning login uploads the confirmed signed-in session
   gateway -read-> recording-blob
   bot -call-> transcription  # audio -> first-party STT via TRANSCRIPTION_SERVICE_URL
+  meeting-api -call-> transcription  # deferred transcription of a master recording (POST /meetings/{id}/transcribe, #525) via TRANSCRIPTION_SERVICE_URL
   bot -read-> bot-commands  # SUBSCRIBE acts.v1 commands
   meeting-api -write-> bm-status  # PUBLISH status
   meeting-api -write-> u-meetings  # PUBLISH per-user status
@@ -205,6 +206,7 @@ edges:
   meeting-api -write-> object-store
   meeting-api -write-> livekit  # creates a call's room with its transcription notice (Twirp room service)
   meeting-api -read-> transcription  # asks a deployment-owned STT backend which model it serves (GET /health -> model, cached 5 min) to answer GET /transcription/languages; a customer's own endpoint is never asked for its model, and is tested before a spawn only with VEXA_CHECK_SAVED_STT on
+  meeting-api -call-> transcription  # an uploaded recording (POST /meetings/upload) -> this deployment's STT backend, in 30 s windows at the deferred tier; a customer's own endpoint is never called (the upload is refused)
   agent-api -read-> livekit  # reads a room's metadata to bind a call to its session
   bot -read-> livekit  # the call listener: joins hidden and subscribe-only, and transcribes every audio track each participant publishes, on that participant's channel
   terminal -write-> livekit  # the terminal's page in a person's browser joins a call itself, not the terminal server (signalling over WebSocket; media over the UDP range)

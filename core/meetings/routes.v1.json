@@ -243,6 +243,15 @@
       "shared": "refuse"
     },
     {
+      "method": "POST",
+      "path": "/meetings/upload",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
       "method": "DELETE",
       "path": "/meetings/{meeting_id}",
       "scopes": [
@@ -347,6 +356,15 @@
     {
       "method": "DELETE",
       "path": "/meetings/{meeting_id}/viewers/{viewer_id}",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
+      "method": "POST",
+      "path": "/meetings/{meeting_id}/transcribe",
       "scopes": [
         "bot",
         "tx"

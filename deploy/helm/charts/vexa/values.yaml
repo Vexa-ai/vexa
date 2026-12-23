@@ -414,6 +414,7 @@ mcp:
   image:
     repository: vexaai/vexa-mcp
     tag: ""                 # empty → the chart's release, v<appVersion> (never a moving tag)
+    digest: ""
   service:
     port: 8010
   logLevel: "info"
@@ -558,6 +559,7 @@ gateway:
   image:
     repository: vexaai/vexa-gateway
     tag: ""                 # empty → the chart's release, v<appVersion> (never a moving tag)
+    digest: ""              # sha256:<64 hex>; needs image.tag and global.imageTag empty
   service:
     type: ClusterIP
     port: 8000
@@ -567,15 +569,21 @@ gateway:
   # ON by default with generous limits (600 req/min per IP); set enabled: false to opt out.
   guard:
     enabled: true
-    wsEnabled: false          # optional /ws connect guard (in-memory, per-process; opt-in)
+    # Also guards /ws connects: the same address lists, settings and ban store, and a rate limit of its
+    # own. With enabled: false it still works, with its state in process.
+    wsEnabled: false
     enableRedis: true         # reuse REDIS_URL for guard state (vexa:guard: namespace)
     rateLimitRpm: 600         # per-IP requests per minute (0 disables rate limiting)
     rateLimitWindow: 60
+    # Ban an IP that keeps exceeding the rate limit, on HTTP and /ws alike. Turn it on only when each
+    # caller has its own client IP (trustedProxies set behind an ingress). Off, /ws still bans on /ws alone.
+    autoBanRateLimit: false
     autoBanThreshold: 10
     autoBanDuration: 3600
-    ipWhitelist: ""           # comma-separated IPs that bypass the guard
-    ipBlacklist: ""           # comma-separated IPs to block (403)
-    trustedProxies: ""        # comma-separated trusted proxy IPs (enables X-Forwarded-For)
+    # Comma-separated IPs or CIDR ranges. An invalid entry stops the start and is named.
+    ipWhitelist: ""           # allow-list: when set, every IP not listed is refused (403)
+    ipBlacklist: ""           # IPs/CIDRs to block (403)
+    trustedProxies: ""        # IPs/CIDRs whose X-Forwarded-For is trusted for client-IP resolution
     trustXForwardedProto: false
   resources:
     requests: { cpu: 100m, memory: 256Mi }
@@ -595,6 +603,7 @@ adminApi:
   image:
     repository: vexaai/vexa-admin-api
     tag: ""                 # empty → the chart's release, v<appVersion> (never a moving tag)
+    digest: ""
   service:
     type: ClusterIP
     port: 8001
@@ -663,6 +672,7 @@ meetingApi:
   image:
     repository: vexaai/vexa-meeting-api
     tag: ""                 # empty → the chart's release, v<appVersion> (never a moving tag)
+    digest: ""
   service:
     type: ClusterIP
     port: 8080
@@ -755,6 +765,7 @@ runtime:
   image:
     repository: vexaai/vexa-runtime
     tag: ""                 # empty → the chart's release, v<appVersion> (never a moving tag)
+    digest: ""
   service:
     type: ClusterIP
     port: 8090
@@ -948,6 +959,7 @@ crm:
   image:
     repository: vexaai/vexa-crm
     tag: ""
+    digest: ""
   # How often agent-api reads each workspace's record links at its head commit (seconds).
   referencesPollSeconds: 30
   # Days crm_audit keeps a row; crm-api removes older rows hourly through crm_purge_audit(), the only
@@ -978,6 +990,7 @@ agentApi:
   image:
     repository: vexaai/vexa-agent-api
     tag: ""                 # empty → the chart's release, v<appVersion> (never a moving tag)
+    digest: ""
   service:
     type: ClusterIP
     port: 8100
@@ -1096,6 +1109,7 @@ signals:
   image:
     repository: vexaai/vexa-signals
     tag: ""                 # empty → the chart's release, v<appVersion> (never a moving tag)
+    digest: ""
   # flows-api's address, where wakes go (POST /events/signal). Empty: no flows here, wakes are dropped.
   flowsApiUrl: ""
   # Internal hosts (exact names) and networks (CIDR) the signal model's base_url (_global/POLICIES.md)
@@ -1107,6 +1121,7 @@ credentialBroker:
   image:
     repository: vexaai/vexa-credential-broker
     tag: ""                 # empty → the chart's release, v<appVersion> (never a moving tag)
+    digest: ""
   service:
     type: ClusterIP
     port: 8100
@@ -1157,6 +1172,7 @@ terminal:
   image:
     repository: vexaai/vexa-terminal
     tag: ""                 # empty → the chart's release, v<appVersion> (never a moving tag)
+    digest: ""
   service:
     type: ClusterIP
     port: 3000
@@ -1238,6 +1254,7 @@ dashboard:
   image:
     repository: vexaai/dashboard
     tag: 0.10.6.3.14
+    digest: ""
   service:
     type: ClusterIP
     port: 3000
@@ -1304,6 +1321,7 @@ migrations:
   image:
     repository: ""
     tag: ""
+    digest: ""
   resources:
     requests: { cpu: 50m, memory: 128Mi }
     limits:   { cpu: 200m, memory: 256Mi }
@@ -1380,6 +1398,12 @@ redis:
   resources:
     requests: { cpu: 100m, memory: 256Mi }
     limits:   { cpu: 1000m, memory: 1Gi }
+  # Empty: the image's own entrypoint runs as root, takes ownership of /data and steps down to its
+  # user, which needs capabilities. Under Pod Security `restricted`, start it as that user instead;
+  # the container then also gets global.securityContext (no capabilities, no privilege escalation).
+  # For the image above:
+  #   podSecurityContext: {runAsNonRoot: true, runAsUser: 999, runAsGroup: 1000, fsGroup: 1000}
+  podSecurityContext: {}
   # The startup probe budget (periodSeconds × failureThreshold, 5 min by default) covers replaying
   # the append-only file; liveness runs only after it passes.
   probes:
@@ -1438,6 +1462,7 @@ flows:
   image:
     repository: vexaai/vexa-flows
     tag: ""                           # empty → v<appVersion>; global.imageTag wins when set
+    digest: ""
   workerReplicas: 2
   # The database the flows tables live in. Empty (the default): the main database, database.name,
   # as Compose and Lite run it, and covered by any backup of that database. Vexa never creates a

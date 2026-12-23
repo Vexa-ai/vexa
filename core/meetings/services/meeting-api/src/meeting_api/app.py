@@ -155,6 +155,8 @@ def create_app(
     # recordings ports
     recording_repo: Optional["_recordings.RecordingRepo"] = None,
     storage: Optional["_recordings.Storage"] = None,
+    # transcribe port (#525) — None calls the STT backend the caller's own bots would use
+    stt: Optional["object"] = None,
     # lifecycle store
     meeting_store: Optional[MeetingStore] = None,
     token_secret: Optional[str] = None,
@@ -524,8 +526,34 @@ def create_app(
     from .voice_notes import build_recorder_router as _build_voice_note_recorder_router
     app.include_router(_build_voice_note_recorder_router())
 
+    # --- upload: POST /meetings/upload — a recording becomes a meeting (#1694) ---
+    from functools import partial
+
+    from .bot_spawn.language_catalog import transcription_backend
+    from .collector import publish_user_meeting_status
+    from .upload import build_router as _build_upload_router
+
+    async def _stt_backend(user_id: int) -> tuple:
+        return transcription_backend(await _spawn_service._fetch_bot_context(user_id))
+
+    _authority_configured = bool(getattr(service_authority, "configured", False))
+
+    app.include_router(_build_upload_router(
+        transcript_store, _stt_backend, partial(publish_user_meeting_status, redis, log_event=_log_event),
+        authority_configured=_authority_configured))
+
     # --- webhooks: GET /webhooks/deliveries — the per-user delivery history the dashboard reads (#841) ---
     app.include_router(_build_webhooks_router(delivery_ledger))
+
+    # --- transcribe: POST /meetings/{id}/transcribe — deferred STT from the recording (#525) ---
+    from . import transcribe as _transcribe
+
+    async def _recording_stt(user_id: int):
+        return stt if stt is not None else _transcribe.transcriber_for(*await _stt_backend(user_id))
+
+    app.include_router(_transcribe.build_router(
+        transcript_store, _recording_stt, _transcribe.master_audio_resolver(recording_repo, storage),
+        authority_configured=_authority_configured))
 
     return app
 

@@ -249,6 +249,16 @@
       ]
     },
     {
+      "key": "GUARD_AUTO_BAN_RATE_LIMIT",
+      "class": "defaulted",
+      "default": "false",
+      "description": "ban an IP that keeps exceeding the rate limit, on HTTP and /ws alike. Enable only when every caller reaches the gateway with its own client IP (GUARD_TRUSTED_PROXIES set behind a proxy). Off, /ws still bans on /ws alone",
+      "targets": [
+        "compose",
+        "helm"
+      ]
+    },
+    {
       "key": "GUARD_AUTO_BAN_THRESHOLD",
       "class": "defaulted",
       "default": "10",
@@ -272,7 +282,7 @@
       "key": "GUARD_IP_WHITELIST",
       "class": "defaulted",
       "default": "",
-      "description": "comma-separated IPs never rate-limited/banned",
+      "description": "allow-list of comma-separated IPs and CIDR ranges. When set, every other IP is refused (403); listed IPs are not rate-limited",
       "targets": [
         "compose",
         "helm"
@@ -322,6 +332,15 @@
       "class": "defaulted",
       "default": "",
       "description": "block known cloud/hosting provider ranges",
+      "targets": [
+        "compose"
+      ]
+    },
+    {
+      "key": "GUARD_BLOCK_CLOUD_PROVIDERS_STRICT",
+      "class": "defaulted",
+      "default": "false",
+      "description": "accept any letter case in GUARD_BLOCK_CLOUD_PROVIDERS",
       "targets": [
         "compose"
       ]

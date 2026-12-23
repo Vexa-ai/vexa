@@ -153,7 +153,14 @@ def probe_url(base: str, path: str) -> str:
     base = (base or "").strip().rstrip("/")
     if not path:
         return base
-    return base if base.endswith(path) else base + path
+    if base.endswith(path):
+        return base
+    # A base that already carries the /v1 prefix (e.g. https://api.groq.com/openai/v1)
+    # would double-path into /v1/v1/... — strip the overlap before appending.
+    overlap = "/v1"
+    if base.endswith(overlap) and path.startswith(overlap + "/"):
+        return base + path[len(overlap):]
+    return base + path
 
 
 #: A ~1s 16 kHz mono WAV of a quiet tone — the smallest body that is unambiguously *audio*, so a
@@ -233,6 +240,9 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
     also makes the verdict independent of WHO the token belongs to: a billing-exempt account and a
     funded one both answer 200, and neither has to be named anywhere. It costs a fraction of a
     minute, so declare a long ``ttl_s`` — usability changes when an operator acts, not by the second.
+    The audio asks for the model the consumer will ask for: ``payload_model_key``'s value when set,
+    else ``payload_model``. A backend that validates model ids answers a model it does not serve
+    with 404, which would otherwise read as ``invalid_endpoint`` for a correctly configured one.
 
     A failure carries ``kind`` because the classes are NOT interchangeable to a consumer:
     ``unauthorized``/``invalid_endpoint``/``exhausted`` are CONFIGURATION faults, true until an
@@ -249,7 +259,9 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
     body = b""
     content_type = None
     if not expected and spec.get("payload") == "audio":
-        content_type, body = audio_probe_body(spec.get("payload_model") or "whisper-1")
+        model_key = spec.get("payload_model_key")
+        model = (env.get(model_key) or "").strip() if model_key else ""
+        content_type, body = audio_probe_body(model or spec.get("payload_model") or "whisper-1")
     req = urllib.request.Request(url, data=None if expected else body,
                                  method="GET" if expected else (spec.get("method") or "POST"))
     if content_type:
@@ -349,15 +361,12 @@ def _cached_probe(name: str, spec: dict, env: Mapping[str, str], force: bool = F
     ttl = float(spec.get("ttl_s") or 60)
     http = spec.get("http") or {}
     refresh = http.get("model_refresh")
-    if refresh and (env.get(refresh["mode_key"]) or "").strip() == "models":
+    # Boot and explicit checks (``force``) still send audio down the real transcription path.
+    if refresh and not force and (env.get(refresh["mode_key"]) or "").strip() == "models":
         model = (env.get(refresh["model_key"]) or "").strip() or http.get("payload_model") or "whisper-1"
-        if force:
-            # Boot and explicit checks still exercise the real transcription path.
-            spec = {**spec, "http": {**http, "payload_model": model}}
-        else:
-            ttl = min(ttl, 60)
-            spec = {**spec, "timeout_s": min(float(spec.get("timeout_s") or 2), 3),
-                    "http": {**http, "discover_model": model}}
+        ttl = min(ttl, 60)
+        spec = {**spec, "timeout_s": min(float(spec.get("timeout_s") or 2), 3),
+                "http": {**http, "discover_model": model}}
     now = time.monotonic()
     hit = _probe_cache.get(name)
     if not force and hit is not None and (now - hit["at"]) < ttl:

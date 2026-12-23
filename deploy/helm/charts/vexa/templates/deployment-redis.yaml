@@ -43,9 +43,19 @@ spec:
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- $nonRoot := and .Values.redis.podSecurityContext (eq (include "vexa.securityContextDeliver" .) "true") }}
+      {{- if $nonRoot }}
+      securityContext:
+        {{- $seccomp := pick (.Values.global.podSecurityContext | default dict) "seccompProfile" }}
+        {{- toYaml (merge (deepCopy .Values.redis.podSecurityContext) $seccomp) | nindent 8 }}
+      {{- else }}
       {{- include "vexa.seccompPodSecurityContext" . | nindent 6 }}
+      {{- end }}
       containers:
         - name: redis
+          {{- if $nonRoot }}
+          {{- include "vexa.containerSecurityContext" . | nindent 10 }}
+          {{- end }}
           image: "{{ .Values.redis.image }}"
           imagePullPolicy: IfNotPresent
           {{- /* v0.10.5 Pack C.5 — paired-durability invariant guard */}}

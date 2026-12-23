@@ -203,10 +203,10 @@ def test_the_probe_spec_is_the_one_meeting_api_declares():
     declared = probe_decl["http"]
     assert probe_mod.PROBE_TIMEOUT_S == float(probe_decl["timeout_s"])
     # Every field the probe uses matches the declaration; the only declared fields it leaves out are
-    # the env-key names (the person's URL and token are passed in, never read from env) and
+    # the env-key names (the person's URL, token and model are passed in, never read from env) and
     # how the routine check repeats itself (a save probes once, always with audio).
     assert probe_mod.STT_PROBE_SPEC == {k: declared[k] for k in probe_mod.STT_PROBE_SPEC}
-    assert set(declared) - set(probe_mod.STT_PROBE_SPEC) == {"url_key", "auth_key", "model_refresh"}
+    assert set(declared) - set(probe_mod.STT_PROBE_SPEC) == {"url_key", "auth_key", "payload_model_key", "model_refresh"}
 
 
 def test_clearing_the_url_does_not_probe(client, stub):
@@ -243,6 +243,19 @@ def test_the_probe_is_a_real_audio_transcription_request(client, stub):
     body = req["body"]
     assert b"RIFF" in body and b'filename="probe.wav"' in body
     assert b'name="model"' in body and b"whisper-1" in body
+
+
+def test_the_probe_asks_for_the_saved_model(client, stub):
+    h = _key(client, "model@vexa.ai")
+    r = client.put("/user/transcription", headers=h,
+                   json={"url": stub["url"], "token": TOKEN, "model": "whisper-large-v3-turbo"})
+    assert r.status_code == 200, r.text
+    assert b"whisper-large-v3-turbo" in stub["requests"][-1]["body"]
+    # A model change alone is a change of endpoint: it is judged, and a refusal keeps the old one.
+    stub["status"] = 404
+    assert client.put("/user/transcription", headers=h, json={"model": "not-served"}).status_code == 422
+    assert b"not-served" in stub["requests"][-1]["body"]
+    assert client.get("/user/transcription", headers=h).json()["model"] == "whisper-large-v3-turbo"
 
 
 def test_a_language_only_update_does_not_probe(client, stub):

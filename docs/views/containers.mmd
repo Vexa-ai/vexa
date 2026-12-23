@@ -63,9 +63,11 @@ flowchart LR
   meeting_api -->|"write"| segments_table
   bot -->|"HTTP"| meeting_api
   bot -->|"HTTPS"| transcription
+  meeting_api -->|"HTTPS"| transcription
   meeting_api -->|"JDBC"| postgres
   meeting_api -->|"HTTPS"| object_store
   meeting_api -->|"HTTP"| livekit
+  meeting_api -->|"HTTPS"| transcription
   meeting_api -->|"HTTPS"| transcription
   agent_api -->|"HTTP"| livekit
   bot -->|"WebSocket"| livekit

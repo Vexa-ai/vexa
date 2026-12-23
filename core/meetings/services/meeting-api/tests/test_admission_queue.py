@@ -668,3 +668,21 @@ def test_the_queued_reason_is_the_one_the_contract_declares():
     decision = json.loads(golden.read_text())
     assert decision["allow"] is False
     assert decision["reason"] == admission_queue.AUTHORITY_FULL_REASON
+
+
+async def test_a_queued_start_leaves_a_later_calendar_occurrence_to_its_calendar(monkeypatch):
+    _context(monkeypatch, _ctx(**ON))
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+    await _spawn(repo, runtime, A, "aaa-aaaa-aaa")
+    later = (datetime.now(timezone.utc) + timedelta(days=7)).isoformat()
+    repo._meetings[900] = {
+        "id": 900, "user_id": A, "platform": "google_meet", "native_meeting_id": "bbb-bbbb-bbb",
+        "platform_specific_id": "bbb-bbbb-bbb", "status": "scheduled", "bot_container_id": None,
+        "start_time": None, "end_time": None,
+        "data": {"scheduled_at": later, "auto_join": True, "calendar_uid": "uid-1"},
+        "created_at": "2026-07-08T09:00:00Z", "updated_at": "2026-07-08T09:00:00Z",
+    }
+    await _spawn(repo, runtime, A, "bbb-bbbb-bbb")
+    row = repo._meetings[900]
+    assert row["status"] == "queued" and row["data"]["calendar_uid"] == "uid-1"
+    assert datetime.fromisoformat(row["data"]["scheduled_at"]) < datetime.now(timezone.utc) + timedelta(minutes=1)

@@ -439,6 +439,8 @@ class ModelPrefsUpdate(BaseModel):
 class TranscriptionPrefsUpdate(BaseModel):
     url: Optional[str] = None
     token: Optional[str] = None
+    # the model id the endpoint serves, sent with every request; empty = the client's default
+    model: Optional[str] = None
     # The person's default transcription language (transcription-language.v1 UserPreferenceUpdate):
     # a code, or "" to clear; a list of codes, or [] to clear. Typed loosely on purpose — the
     # contract's rulebook (`transcription_language.apply`) refuses with a message naming the fix.
@@ -1316,14 +1318,14 @@ def create_app() -> FastAPI:
                 transcription_language_mod.apply(stored, language_fields)
             except transcription_language_mod.Refused as refused:
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(refused))
-        endpoint_changes = "url" in fields or "token" in fields
+        endpoint_changes = bool({"url", "token", "model"} & fields.keys())
         cleaned = validate_config_fields(dict(fields)) if endpoint_changes else {}
 
         def _merged_endpoint(row: User) -> tuple:
-            """The (url, token) the person would END UP with: this write merged over what is saved."""
+            """The (url, token, model) the person would END UP with: this write merged over what is saved."""
             prefs = (row.data if isinstance(row.data, dict) else {}).get("transcription_prefs") or {}
             merged = apply_config_update(prefs, cleaned)
-            return (merged.get("url") or "", merged.get("token") or "")
+            return (merged.get("url") or "", merged.get("token") or "", merged.get("model") or "")
 
         async def _judge(endpoint: tuple):
             """Probe the merged endpoint. Returns the `probe` note to answer with, or raises the typed
@@ -1332,11 +1334,11 @@ def create_app() -> FastAPI:
             as the env gate) and is reported in the response."""
             import asyncio  # noqa: PLC0415
             from . import transcription_probe as probe_mod  # noqa: PLC0415
-            url, token = endpoint
+            url, token, model = endpoint
             if not url:
                 return None
             try:
-                verdict = await asyncio.to_thread(probe_mod.probe_endpoint, url, token)
+                verdict = await asyncio.to_thread(probe_mod.probe_endpoint, url, token, model=model)
             except SSRFError as exc:
                 raise _TranscriptionRejected("internal_address", None, str(exc))
             if not verdict["ok"] and probe_mod.is_config_fault(verdict["kind"]):
@@ -1357,7 +1359,7 @@ def create_app() -> FastAPI:
                 return _rejected(exc)
         user = await get_current_user_for_update(user, db)
         if endpoint_changes and _merged_endpoint(user) != probed:
-            # A concurrent write changed the other half (url or token) between the probe and the
+            # A concurrent write changed another part (url, token or model) between the probe and the
             # lock: what would be stored is not what was judged, so it is judged again, under the
             # lock, before anything is written. Nothing ever lands unprobed.
             try:
@@ -1378,6 +1380,7 @@ def create_app() -> FastAPI:
             "url": prefs.get("url"),
             "token_set": bool(prefs.get("token")),
             "token": _mask_secret(prefs.get("token")),
+            "model": prefs.get("model"),
             **transcription_language_mod.read(prefs),
         }
 
@@ -2052,8 +2055,10 @@ def create_app() -> FastAPI:
                 if user_transcription.get(key) not in (None, "")
             }
         else:
+            # A person's model names what THEIR endpoint serves. With no endpoint of their own it is
+            # not sent to the deployment's, which would answer it as an unknown model.
             transcription = _resolve_effective(
-                user_transcription,
+                {k: v for k, v in user_transcription.items() if k != "model"},
                 platform_transcription,
                 TRANSCRIPTION_FIELDS,
             )
