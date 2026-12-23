@@ -1,4 +1,4 @@
-"""O-RT-2 schedule.v1 conformance — the scheduler's job specs match the sealed-in-development
+"""schedule.v1 conformance — the scheduler's job specs match the sealed-in-development
 schedule.v1 contract. Both goldens validate, and a job built by the Scheduler from a golden spec is a
 valid ScheduleJob shape (the Python side and the contract agree)."""
 import json

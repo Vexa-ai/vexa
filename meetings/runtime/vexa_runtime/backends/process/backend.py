@@ -1,5 +1,4 @@
-"""ProcessBackend — runs a workload as a child process (single-host / no Docker). The leanest real
-backend; satisfies the runtime.v1 lifecycle. (docker/k8s backends are ported from 0.11 when needed.)
+"""ProcessBackend: a workload as a child process, for a single host without containers.
 
 Output capture: each workload's stdout+stderr goes to a per-workload log file under
 ``PROCESS_LOG_DIR`` (default ``<tempdir>/vexa-workloads``; a root runtime ``/var/lib/vexa-runtime/logs``)
@@ -104,7 +103,7 @@ class ProcessBackend:
         boundary is k8s-only and no parity is claimed."""
         if not runnable.command:
             raise ValueError("process backend requires a command")
-        # Workspace mount set (WP-A1.1): the lite/process backend shares the HOST filesystem — there is
+        # The workspace mounts: the lite/process backend shares the HOST filesystem — there is
         # nothing to bind, so tenant isolation is POSIX instead (vexa_runtime.backends.process.identity): under a
         # root runtime every child drops to a non-root uid — its subject's for a workspace dispatch,
         # its own for anything else — with a fresh private HOME. Anything that stops that refuses
@@ -179,7 +178,7 @@ class ProcessBackend:
         code = h._impl.poll()  # type: ignore[attr-defined]
         if code is not None:
             # A workload that ended — for ANY reason, clean or not — reaps its group on first
-            # observation (P22: teardown is guaranteed at the boundary, not hoped for). The leader
+            # observation (teardown is guaranteed here, not hoped for). The leader
             # is gone, so its children are already orphaned; SIGKILL the group with no grace. The
             # one-shot guard mirrors the failure-report pattern: exit_code is polled repeatedly.
             self._reap_group_once(h)
@@ -216,7 +215,7 @@ class ProcessBackend:
             state["reported"] = True
 
     def terminate(self, h: WorkloadHandle) -> None:
-        # Leader-only SIGTERM (fork B1): the bot's graceful-leave contract runs on the leader's
+        # Only the leader gets the SIGTERM: the bot's graceful-leave contract runs on the leader's
         # SIGTERM handler; a group-wide SIGTERM would also hit Chromium mid-leave. The group sweep
         # rides the observed exit (exit_code) and the kill() escalation, so children never survive.
         if h._impl.poll() is None:  # type: ignore[attr-defined]

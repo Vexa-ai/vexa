@@ -1,4 +1,4 @@
-"""O-RT-2 scheduler eval — the redis sorted-set scheduler, deterministic via fakeredis + FakeClock.
+"""The redis sorted-set scheduler, deterministic via fakeredis + FakeClock.
 No background asyncio task, no wall clock: schedule(), advance the clock, tick(), inspect.
 
 Covers the parent scheduler's real behaviour:

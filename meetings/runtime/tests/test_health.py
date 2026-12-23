@@ -1,4 +1,4 @@
-"""O-RT-2 /health eval — the endpoint returns 200 when backend + store (+ any extra probes) are
+"""/health returns 200 when backend + store (+ any extra probes) are
 reachable, and 503 when any probe reports unreachable."""
 from fastapi.testclient import TestClient
 

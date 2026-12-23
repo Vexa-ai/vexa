@@ -1,4 +1,4 @@
-"""O-RT-1 store eval — the WorkloadStore port. ONE shared contract suite runs against BOTH adapters
+"""The WorkloadStore port. ONE shared contract suite runs against BOTH adapters
 (InMemoryStore and a fakeredis-backed RedisStore), proving they are behaviourally interchangeable. The
 restart test proves Redis persistence: a fresh Runtime built over the same Redis re-reads the
 workloads after the in-process handle map is gone."""

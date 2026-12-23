@@ -1,4 +1,4 @@
-"""O-RT-2 retry-callback eval — durable RuntimeEvent delivery. A receiver that 500s twice then 200s is
+"""Durable RuntimeEvent delivery. A receiver that 500s twice then 200s is
 retried (across sweeps) until it acks. Replaces the old fire-once POST.
 
 Two layers:

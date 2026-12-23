@@ -1,6 +1,6 @@
 """MAX_CONCURRENT_TRANSCRIPTIONS device-aware default + TRANSCRIPTION_TIMEOUT_S.
 
-Regression coverage for the 2026-08-13 CPU deadlock incident: a GPU-sized default (20) was
+Regression coverage for a deadlock on CPU: a GPU-sized default (20) was
 admitted on a CPU-only worker, none of the 20 concurrent jobs finished in bounded time, the
 semaphore that gates admission was never released, and the worker answered 200 on /health while
 503-ing every /v1/audio/transcriptions request for hours until it was restarted by hand.
@@ -156,7 +156,7 @@ def test_hanging_transcription_call_times_out_and_frees_the_slot():
 
     assert r.status_code == 504
     # The permit must be reclaimed even though the underlying call is still asleep in its
-    # worker thread - this is exactly the invariant the 2026-08-13 incident violated.
+    # worker thread - this is exactly the invariant that deadlock violated.
     assert service.slots._free._value == service.settings.load.max_active
     assert service.slots.waiting == 0
     assert service.slots.active == {"realtime": 0, "deferred": 0}

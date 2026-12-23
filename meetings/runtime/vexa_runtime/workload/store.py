@@ -1,16 +1,8 @@
-"""The WorkloadStore port — where the kernel keeps each workload's (spec, status) so the runtime can
-list/query/enforce without re-deriving from the backend, and so state survives a process restart.
+"""Where each workload's spec and status are kept, so the Runtime can list them and so they survive
+a restart. One port, two adapters: memory and Redis.
 
-Two adapters implement one Protocol:
-  • InMemoryStore — the default; a plain dict. Single-process, lost on restart.
-  • RedisStore    — serializes (status, spec) as JSON under a key prefix, mirroring 0.11's
-                    `runtime_api/state.py` (KEY_PREFIX, scan-based list, count-for-owner). State
-                    survives a restart: a fresh Runtime built over the same Redis re-reads it.
-
-`owner` is the tenancy/quota axis. runtime.v1's spec has no owner field (tenancy is deferred,
-ADR-0003), so the owner is resolved from the spec by an injectable resolver (default: the
-`VEXA_OWNER` env entry) and persisted on the record — `count_for_owner` then enforces quotas (O-RT-2)
-without the kernel needing a tenancy concept of its own."""
+The owner is what a quota counts against. A runtime.v1 spec has no owner field, so a resolver takes it
+from the spec (by default the `VEXA_OWNER` env entry) and it is kept on the record."""
 from __future__ import annotations
 
 import json
@@ -20,13 +12,12 @@ from vexa_runtime.spec.shapes import WorkloadSpec, WorkloadStatus
 
 
 def default_owner(spec: WorkloadSpec) -> str:
-    """Resolve a workload's owner for quota accounting. runtime.v1 keeps tenancy out of the
-    contract, so the owner travels in env (12-factor) under VEXA_OWNER; absent → "" (unowned)."""
+    """The owner of a spec: its `VEXA_OWNER` env entry, else the empty owner."""
     return spec.env.get("VEXA_OWNER", "")
 
 
 class WorkloadRecord:
-    """One persisted workload: its spec, its last-known status, and its resolved owner."""
+    """A workload as stored: its spec, its status and the owner its quota counts against."""
 
     __slots__ = ("spec", "status", "owner")
 
@@ -55,7 +46,7 @@ class WorkloadRecord:
 
 
 class WorkloadStore(Protocol):
-    """The persistence port. Synchronous, mirroring the kernel's synchronous operations."""
+    """The port."""
 
     def set(self, record: WorkloadRecord) -> None: ...
     def get(self, workload_id: str) -> Optional[WorkloadRecord]: ...
@@ -75,7 +66,7 @@ def _is_active(record: WorkloadRecord) -> bool:
 
 
 class InMemoryStore:
-    """Default store — a process-local dict. Existing kernel tests run over this unchanged."""
+    """A dict. One process; lost on restart."""
 
     def __init__(self) -> None:
         self._records: dict[str, WorkloadRecord] = {}
@@ -97,11 +88,8 @@ class InMemoryStore:
 
 
 class RedisStore:
-    """Redis-backed store — JSON under `{prefix}{workloadId}`, scan-based list (mirrors 0.11
-    state.py). Accepts any redis-py-compatible client (real redis, or fakeredis in evals).
-
-    decode_responses is assumed True (str keys/values); we tolerate bytes defensively so a caller
-    that forgot the flag still works."""
+    """One JSON value per workload under `prefix`. A fresh process over the same Redis reads back what
+    ran before. The client may answer with text or with bytes."""
 
     KEY_PREFIX = "runtime:workload:"
 
