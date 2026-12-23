@@ -37,7 +37,7 @@ const PROBE_ENGLISH = googleSignedOutLobbyProbeSelectors.filter(isEnglishLiteral
  * that resolve on this page; every click on a resolved handle is recorded in
  * `clicks` (keyed by the selector that produced the handle).
  */
-function mockPage(visible: string[]) {
+function mockPage(visible: string[], slowPage = false) {
   const clicks: string[] = [];
   const handle = (sel: string) => ({
     click: async () => { clicks.push(sel); },
@@ -45,7 +45,8 @@ function mockPage(visible: string[]) {
   });
   const page: any = {
     clicks,
-    goto: async () => {},
+    goto: async (_url: string, options: any) => { page.navigation = options; },
+    waitForLoadState: async () => { page.loadWaited = true; if (slowPage) throw new Error('Timeout 30000ms exceeded.'); },
     bringToFront: async () => {},
     screenshot: async () => {},
     waitForTimeout: async () => {},
@@ -95,6 +96,15 @@ function check(name: string, ok: boolean, detail = '') {
 
 (async () => {
   console.log('\n=== #756 — auth guard pinned in joinGoogleMeeting itself ===');
+
+  // 0. A page that answered but is slow to parse still joins.
+  {
+    const page = mockPage([...CTA_ENGLISH], true);
+    const err = await join(page).then(() => null, (e: unknown) => e);
+    check('a page still parsing after 30 s does not end the join', err === null && page.clicks.length === 1, `${err}; clicks: ${page.clicks}`);
+    check('…the navigation needs only an answer, within 60 s', page.navigation?.waitUntil === 'commit' && page.navigation?.timeout === 60_000 && page.loadWaited === true,
+      JSON.stringify(page.navigation));
+  }
 
   // 1. Signed-out ENGLISH guest lobby → typed refusal, no click.
   {

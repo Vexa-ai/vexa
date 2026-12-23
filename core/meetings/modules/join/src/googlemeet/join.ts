@@ -382,7 +382,11 @@ export async function joinGoogleMeeting(
   watchGoogleJoinRefusal(page);
   const refused = (stage: string) => () => throwIfGoogleJoinRefused(page, stage);
   const navUrl = withPinnedMeetLocale(meetingUrl, PINNED_UI_LOCALE);
-  await page.goto(navUrl, { waitUntil: "domcontentloaded" }).catch(rethrowRedacted);
+  // Meet's first page can take longer than Playwright's 30 s to parse on a cold, busy host. An answered
+  // navigation is enough to go on: every step below waits for its own control.
+  await page.goto(navUrl, { waitUntil: "commit", timeout: 60_000 }).catch(rethrowRedacted);
+  await page.waitForLoadState("domcontentloaded", { timeout: 30_000 })
+    .catch(() => log("Meet's page is still loading after 30 s; going on to wait for the lobby"));
   await page.bringToFront();
 
   // Take screenshot after navigation
