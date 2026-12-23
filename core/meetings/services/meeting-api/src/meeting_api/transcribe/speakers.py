@@ -1,15 +1,15 @@
 """Speaker names for a new transcript, taken from the one it replaces by when each person spoke.
 
 A recording is one mixed track, so the new rows have no names of their own. Both transcripts are put on one
-clock, epoch seconds; where either's clock is not known, no name is carried.
+clock, epoch seconds; a row whose moment is not known gives no name and gets none.
 """
 from __future__ import annotations
 
 from collections import defaultdict
 from typing import Optional
 
-#: A start at or past this is an epoch second, below it an offset (``collector.adapters``).
-_EPOCH_THRESHOLD_S = 1_000_000_000
+from ..collector.segment_time import EPOCH_THRESHOLD_S
+
 #: Overlaps closer than this are a tie: float noise, and no evidence for either speaker.
 _TIE_SEC = 0.001
 
@@ -20,9 +20,9 @@ def spoken_spans(kept: dict) -> "list[tuple[float, float, str]]":
     spans = []
     for row in kept["rows"]:
         start, end = float(row["start"]), float(row["end"])
-        if start < _EPOCH_THRESHOLD_S:
-            zero = kept["run"].get("clock") if row.get("source") == "deferred" else kept["started_at"]
-            if zero is None:
+        if start < EPOCH_THRESHOLD_S:
+            zero = kept["started_at"]
+            if zero is None or row.get("source") == "deferred":    # counts from a recording without a clock
                 continue
             start, end = start + zero, end + zero
         if end > start:
@@ -49,9 +49,7 @@ def speaker_of(start: float, end: float, spans: "list[tuple[float, float, str]]"
     return ranked[0][0] or None
 
 
-def with_names(segments: list, clock: Optional[float], kept: dict) -> list:
-    """``segments``, whose times count from ``clock``, with the speakers of the rows they replace."""
-    if clock is None:
-        return segments
+def with_names(segments: list, kept: dict) -> list:
+    """``segments``, in epoch seconds, with the speakers of the rows they replace."""
     spans = spoken_spans(kept)
-    return [{**s, "speaker": speaker_of(s["start"] + clock, s["end"] + clock, spans)} for s in segments]
+    return [{**s, "speaker": speaker_of(s["start"], s["end"], spans)} for s in segments]

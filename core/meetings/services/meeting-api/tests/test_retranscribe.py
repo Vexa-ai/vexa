@@ -217,7 +217,7 @@ async def test_every_recording_is_covered_in_order(monkeypatch):
     masters = every_master_resolver(Repo(recording(2, 100_000), recording(1, 40_000)), storage)
     await run(store, mid, Stt(heard("first"), heard("second")), every_master=masters)
     rows = [s for s in store._meetings[mid]["segments"].values() if s["source"] == "deferred"]
-    assert [(s["text"], s["start"]) for s in rows] == [("first", 0.0), ("second", 60.0)]
+    assert [(s["text"], s["start"], s["end"]) for s in rows] == [("first", 40.0, 41.0), ("second", 100.0, 101.0)]
 
     # A recording that cannot be read, and a meeting with none, end with an answer and no change.
     for repo in (Repo(recording(1, 40_000), recording(3, 90_000)), Repo()):

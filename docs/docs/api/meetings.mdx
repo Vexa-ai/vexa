@@ -349,8 +349,11 @@ Captured chat lines stay. If the run fails or finds no speech, nothing changes. 
 recordings are transcribed, in order.
 
 **Speaker names** come from the transcript that is replaced: a new line gets the person who spoke longest
-during it. A line during which nobody spoke, or two people spoke equally long, has no name. Nor has any
-line of a recording whose file does not say when it started (`capture_started_at_ms`).
+during it. A line during which nobody spoke, or two people spoke equally long, has no name.
+
+**Times** are those of the live transcript: each new line has the moment it was said, so lines and chat stay
+in order. A recording whose file does not say when it started (`capture_started_at_ms`) is taken to have
+started with the meeting, and its lines get no names.
 
 **A run takes at most 10.5 minutes**, waiting for a busy backend included. A recording that needs longer
 ends with `503 unavailable`: the transcript stays as it was, `data.transcription_run` says `failed` with

@@ -237,8 +237,17 @@ async def _transcribe_held(
                 "empty_result", "the backend found no speech in the recording; the transcript is unchanged",
             )
         await _swap(store, versions, user_id, meeting_id, run_id, kept,
-                    with_names(segments, clock, kept), clock)
+                    _on_the_clock(segments, clock, kept))
     return {"meeting_id": meeting_id, "segments_stored": len(segments), "language": lang}
+
+
+def _on_the_clock(segments: list, clock: Optional[float], kept: dict) -> list:
+    """The new rows at the epoch seconds they were said, as live rows are stored, named after the rows they
+    replace. ``clock`` is when the first recording started. Without it the rows keep their offsets, which
+    are read as counting from the meeting's start, and get no names."""
+    if clock is None:
+        return segments
+    return with_names([{**s, "start": s["start"] + clock, "end": s["end"] + clock} for s in segments], kept)
 
 
 async def restore_transcript(*, store: Any, versions: Versions, user_id: int, meeting_id: int) -> dict:
@@ -249,17 +258,16 @@ async def restore_transcript(*, store: Any, versions: Versions, user_id: int, me
         previous = kept["run"].get("previous")
         if not previous:
             raise TranscribeFault("no_previous", f"meeting {meeting_id} has no previous transcript")
-        rows, clock = await versions.read(user_id, meeting_id, previous["id"])
-        await _swap(store, versions, user_id, meeting_id, run_id, kept, rows, clock, restored=True)
+        rows = await versions.read(user_id, meeting_id, previous["id"])
+        await _swap(store, versions, user_id, meeting_id, run_id, kept, rows, restored=True)
     return {"meeting_id": meeting_id, "segments_stored": len(rows), "restored": True}
 
 
 async def _swap(store: Any, versions: Versions, user_id: int, meeting_id: int, run_id: str, kept: dict,
-                segments: list, clock: Optional[float], **outcome) -> None:
+                segments: list, **outcome) -> None:
     """Replace the speech rows ``kept`` with ``segments``, once ``kept`` is safe in storage."""
-    outcome["clock"] = clock
     if kept["rows"]:
-        await versions.keep(user_id, meeting_id, run_id, kept["rows"], kept["run"].get("clock"))
+        await versions.keep(user_id, meeting_id, run_id, kept["rows"])
         outcome["previous"] = {"id": run_id, "segments": len(kept["rows"])}
     refused = await store.replace_transcript(
         meeting_id, run_id, segments, replaced=kept["rows"], outcome=outcome)

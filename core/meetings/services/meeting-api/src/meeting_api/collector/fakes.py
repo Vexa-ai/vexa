@@ -21,6 +21,7 @@ from typing import Optional
 
 from . import share_access
 from .ports import ARTIFACT_DELETION_FIELD, deletion_stamp
+from .segment_time import in_time_order
 
 
 def _segment_to_api(seg: dict) -> dict:
@@ -166,7 +167,7 @@ class InMemoryTranscriptStore:
                 sid = seg.get("segment_id")
                 if sid:
                     by_id[sid] = seg
-        segments = sorted(by_id.values(), key=lambda s: float(s.get("start", 0.0)))
+        segments = in_time_order(by_id.values(), m["start_time"] or m.get("created_at"))
         return {
             "id": mid,
             "platform": m["platform"],

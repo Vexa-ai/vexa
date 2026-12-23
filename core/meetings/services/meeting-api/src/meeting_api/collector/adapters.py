@@ -27,6 +27,7 @@ from typing import Optional
 
 from . import share_access
 from .ports import ARTIFACT_DELETION_FIELD, RedisBus, TranscriptStore, deletion_stamp
+from .segment_time import EPOCH_THRESHOLD_S, in_time_order
 
 log = logging.getLogger("meeting_api.collector.adapters")
 
@@ -150,10 +151,6 @@ def _remove_doc(docs: list[dict], path: str) -> list[dict]:
     return [d for d in docs if d.get("path") != path]
 
 
-# A relative in-meeting offset never approaches this; anything at/above is an absolute epoch.
-_EPOCH_THRESHOLD_S = 1_000_000_000  # ~2001-09-09
-
-
 def _fill_absolute_times(segments: list, base) -> None:
     """Fill each segment's ``absolute_start_time``/``absolute_end_time`` (in place) when a producer
     didn't supply them, so a renderer that keys on absolute time shows the segment.
@@ -162,7 +159,7 @@ def _fill_absolute_times(segments: list, base) -> None:
     small seconds-since-start, bounded by the 4h ceiling) OR an ABSOLUTE epoch-seconds wall-clock (the
     live pipeline — ~1.78e9). Doing ``base + start`` unconditionally treated an absolute epoch as a
     relative offset and added it to ``base`` → year ~2083 (2026 + 56.5 years). Discriminate by
-    magnitude: at/above ``_EPOCH_THRESHOLD_S`` the value is already absolute — use it directly; below,
+    magnitude: at/above ``EPOCH_THRESHOLD_S`` the value is already absolute — use it directly; below,
     anchor the relative offset to ``base`` (the meeting start)."""
     from datetime import timedelta
 
@@ -174,7 +171,7 @@ def _fill_absolute_times(segments: list, base) -> None:
             en = float(s["end"]) if s.get("end") is not None else st
         except (TypeError, ValueError):
             continue
-        if st >= _EPOCH_THRESHOLD_S:
+        if st >= EPOCH_THRESHOLD_S:
             s["absolute_start_time"] = _iso_utc(datetime.fromtimestamp(st, timezone.utc))
             s["absolute_end_time"] = _iso_utc(datetime.fromtimestamp(en, timezone.utc))
         elif base is not None:
@@ -460,11 +457,12 @@ class SqlAlchemyTranscriptStore:
                     seg_by_id[sid] = s
             except Exception:
                 pass
-        segments = sorted((seg_by_id[k] for k in order), key=lambda s: (s.get("start") or 0.0))
+        meeting_start = snap["start_time"] or snap["created_at"]
+        segments = in_time_order((seg_by_id[k] for k in order), meeting_start)
         # The dashboard's renderer SKIPS any segment without absolute_start_time
         # (use-vexa-websocket.ts: `if (!seg.absolute_start_time) continue`). Derive it when a producer
         # didn't supply it, so the historical transcript renders. See `_fill_absolute_times`.
-        _fill_absolute_times(segments, snap["start_time"] or snap["created_at"])
+        _fill_absolute_times(segments, meeting_start)
         return {
             "id": snap["id"],
             "platform": snap["platform"],

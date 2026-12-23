@@ -2,10 +2,9 @@
 
 One per meeting, the latest: ``{id, state, started_at, expires_at}`` while ``running``, then ``done``
 (``segments``) or ``failed`` (``reason``), with ``finished_at``. ``recent`` holds when the runs of the last
-day started, whatever became of them. Two facts about the text the meeting has outlive the runs:
-``clock``, the epoch second its times count from (None when unknown), and ``previous``, the replaced text
-kept in object storage (``transcribe/previous.py``). Both transcript stores decide by these
-functions, under the lock that writes the row.
+day started, whatever became of them. ``previous``, the replaced text kept in object storage
+(``transcribe/previous.py``), outlives the runs. Both transcript stores decide by these functions, under
+the lock that writes the row.
 """
 from __future__ import annotations
 
@@ -49,7 +48,7 @@ def refusal(status: str, data: dict, now: datetime, *, counted: bool = True) -> 
 
 
 def _kept(run: dict) -> dict:
-    return {k: run[k] for k in ("recent", "clock", "previous") if k in run}
+    return {k: run[k] for k in ("recent", "previous") if k in run}
 
 
 def started(data: dict, now: datetime, lease_sec: int, *, counted: bool = True) -> dict:

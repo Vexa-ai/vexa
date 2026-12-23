@@ -110,7 +110,7 @@ async def test_the_kept_rows_go_back_whole_and_the_erasure_takes_them(store_and_
     storage = InMemoryStorage()
     versions = PreviousTranscripts(storage)
     run = (await store.start_transcription_run(7, mid, lease_sec=60))["run_id"]
-    await _swap(store, versions, 7, mid, run, before, [segment("n1", speaker="Bo")], 5.0)
+    await _swap(store, versions, 7, mid, run, before, [segment("n1", speaker="Bo")])
     assert (await store.speech_rows(mid))["rows"][0]["speaker"] == "Bo"
     await restore_transcript(store=store, versions=versions, user_id=7, meeting_id=mid)
     assert (await store.speech_rows(mid))["rows"] == before["rows"]

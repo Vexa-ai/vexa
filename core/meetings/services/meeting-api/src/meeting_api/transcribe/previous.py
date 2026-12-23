@@ -25,9 +25,9 @@ class PreviousTranscripts:
     def __init__(self, storage: Storage):
         self._storage = storage
 
-    async def keep(self, user_id: int, meeting_id: int, version: str, rows: list, clock: Optional[float]) -> None:
+    async def keep(self, user_id: int, meeting_id: int, version: str, rows: list) -> None:
         key = f"{_prefix(user_id, meeting_id)}{version}.json"
-        body = json.dumps({"clock": clock, "rows": rows}, ensure_ascii=False).encode("utf-8")
+        body = json.dumps({"rows": rows}, ensure_ascii=False).encode("utf-8")
         try:
             await self._storage.upload(key, body, content_type="application/json")
             stored = await self._storage.get(key)
@@ -36,12 +36,11 @@ class PreviousTranscripts:
         if stored != body:
             raise TranscribeFault("not_kept", "the present transcript was not read back as it was written")
 
-    async def read(self, user_id: int, meeting_id: int, version: str) -> "tuple[list, Optional[float]]":
+    async def read(self, user_id: int, meeting_id: int, version: str) -> list:
         try:
-            kept = json.loads(await self._storage.get(f"{_prefix(user_id, meeting_id)}{version}.json"))
+            return json.loads(await self._storage.get(f"{_prefix(user_id, meeting_id)}{version}.json"))["rows"]
         except Exception as e:  # noqa: BLE001
             raise TranscribeFault("unavailable", f"the previous transcript cannot be read: {type(e).__name__}") from e
-        return kept["rows"], kept["clock"]
 
     async def drop(self, user_id: int, meeting_id: int, *, version: Optional[str] = None,
                    but: Optional[str] = None) -> None:
@@ -54,7 +53,7 @@ class PreviousTranscripts:
                 if name == version or (version is None and name != but):
                     await self._storage.delete(key)
         except Exception as e:  # noqa: BLE001
-            log_event("previous_transcript_not_removed", audience="operator", level="warning",
+            log_event("previous_transcript_not_removed", audience="system", level="warning",
                       span="transcribe", user_id=user_id, meeting_id=str(meeting_id),
                       fields={"error_type": type(e).__name__})
 
