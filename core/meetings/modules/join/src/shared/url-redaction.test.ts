@@ -171,6 +171,13 @@ async function main() {
   process.env.DEBUG_ADMISSION = "1";
   noSecret("dumpAdmissionState url", await capture(() => dumpAdmissionState(failingPage(MEET), "t")),
     ["meet.google.com/abc-defg-hij"]);
+  {
+    const person = { getAttribute: () => "Ada Lovelace", textContent: "Ada Lovelace" };
+    const page = { ...failingPage(MEET), locator: () => ({ first: () => ({ isVisible: async () => false }), evaluateAll: async (fn: any) => fn([person, person]) }) };
+    const dump = await capture(() => dumpAdmissionState(page, "t"));
+    check("dumpAdmissionState counts the people and names nobody",
+      dump.out.includes("participantTiles=2") && dump.out.includes("selfName=2") && !dump.out.includes("Ada"), dump.out);
+  }
   delete process.env.DEBUG_ADMISSION;
 
   console.log("\n=== platform inference ===");

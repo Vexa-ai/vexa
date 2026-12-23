@@ -194,15 +194,12 @@ export async function dumpAdmissionState(page: Page, tag: string): Promise<void>
   try {
     const url = redactMeetingUrl(page.url());
     const wr = await checkForWaitingRoomIndicators(page).catch(() => null);
-    const pid = await page.locator("[data-participant-id]").evaluateAll(
-      els => els.map(e => ({ id: e.getAttribute("data-participant-id"), label: e.getAttribute("aria-label") || (e.textContent || "").trim().slice(0, 30) })),
-    ).catch(() => []);
-    const self = await page.locator("[data-self-name]").evaluateAll(
-      els => els.map(e => e.getAttribute("data-self-name") || ""),
-    ).catch(() => []);
+    // Counts only: the tiles carry participants' names, which do not belong in a log.
+    const tiles = await page.locator("[data-participant-id]").evaluateAll(els => els.length).catch(() => 0);
+    const self = await page.locator("[data-self-name]").evaluateAll(els => els.length).catch(() => 0);
     const recaptchaFrames = page.frames().filter(f => (f.url() || "").includes("/recaptcha/")).length;
     const realTiles = await countRealParticipantTiles(page);
-    log(`🔎 [ADMIT-DUMP ${tag}] url=${url} waitingRoom=${wr} realTiles=${realTiles} participantTiles=${pid.length} ${JSON.stringify(pid)} selfName=${self.length}${self.length ? " " + JSON.stringify(self) : ""} recaptchaFrames=${recaptchaFrames}`);
+    log(`🔎 [ADMIT-DUMP ${tag}] url=${url} waitingRoom=${wr} realTiles=${realTiles} participantTiles=${tiles} selfName=${self} recaptchaFrames=${recaptchaFrames}`);
   } catch (e: any) {
     log(`🔎 [ADMIT-DUMP ${tag}] dump error: ${e?.message}`);
   }
