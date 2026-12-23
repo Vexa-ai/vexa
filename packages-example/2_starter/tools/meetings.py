@@ -1,4 +1,4 @@
-"""Tools that keep meetings and say who and what they were about."""
+"""Tools that keep meetings and say who and what they were about. A tool with `on` acts on the meeting open_meeting opened."""
 from base import About, Attended
 from pkg import Field, Node, Ref, Tool, arg, do, it, keyed
 
@@ -7,7 +7,7 @@ from ..models.meeting import Meeting
 
 
 class SaveMeeting(Tool):
-    """Keep one meeting with its transcript. A meeting already kept is answered as it is: change it with update_meeting."""
+    """Keep one meeting with its transcript. A meeting already kept is answered as it is: open it with open_meeting and change it with update_meeting."""
     platform = Field(max=40, required=True)
     native_id = Field(max=200, required=True)
     name = Field(max=200, required=True)
@@ -18,6 +18,13 @@ class SaveMeeting(Tool):
     steps = [do.create(as_="meeting", key=keyed(arg.platform, arg.native_id),
                        body={"kind": "Meeting", "name": arg.name, "platform": arg.platform, "native_id": arg.native_id,
                              "status": arg.status, "started_at": arg.started_at, "ended_at": arg.ended_at, "lines": arg.lines})]
+
+
+class OpenMeeting(Tool):
+    """Open a meeting. The tools for the open meeting are offered next: update_meeting, met_in, meeting_about."""
+    opens = True
+    meeting = Ref(Meeting, required=True)
+    steps = [do.get(id=arg.meeting)]
 
 
 class UpdateMeeting(Tool):

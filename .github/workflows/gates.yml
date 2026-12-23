@@ -108,6 +108,9 @@ jobs:
       # which (unlike `docker run`) does NOT implicit-pull — pre-pull its fixture image
       - run: docker pull alpine
       - run: pnpm gate:python
+      - run: node scripts/gates.mjs brain-packages
+      # the runner image holds PostgreSQL's server programs off the PATH; without them the gate would skip
+      - run: PG_BIN=$(ls -d /usr/lib/postgresql/*/bin | tail -1) node scripts/gates.mjs brain-install
 
   node:
     runs-on: ubuntu-latest

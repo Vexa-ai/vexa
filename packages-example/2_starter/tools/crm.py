@@ -1,4 +1,6 @@
-"""Tools for people, companies and deals. win_pipeline and lose_pipeline come from the Pipeline's moves.
+"""Tools for people, companies and deals. win_pipeline and lose_pipeline come from the Pipeline's moves and name the deal themselves.
+
+A tool with `on` acts on the record open in the agent's session: open_person and open_deal open one.
 
 Every input is required: send empty text for what is not known, and the page leaves it out. What a person writes is theirs
 alone until they share it.
@@ -18,13 +20,20 @@ class AddCompany(Tool):
 
 
 class AddPerson(Tool):
-    """Add a person. Look for them first with find: a second call makes a second record. Then link their company with works_at_company."""
+    """Add a person. Look for them first with find: a second call makes a second record. Then open them with open_person and link their company with works_at_company."""
     name = Field(max=200, required=True)
     email = Field(max=254, required=True, note="empty if not known")
     title = Field(max=200, required=True, note="empty if not known")
     about = Field(max=2000, required=True, note="empty if not known")
     steps = [do.create(as_="person", body={"kind": "Person", "name": arg.name, "email": arg.email, "title": arg.title,
                                             "about": arg.about})]
+
+
+class OpenPerson(Tool):
+    """Open a person. The tools for the open person are offered next: works_at_company."""
+    opens = True
+    person = Ref(Person, required=True)
+    steps = [do.get(id=arg.person)]
 
 
 class WorksAtCompany(Tool):
@@ -35,7 +44,7 @@ class WorksAtCompany(Tool):
 
 
 class AddDeal(Tool):
-    """Add an open deal with a company."""
+    """Add a deal with a company, in its first stage. Then open it with open_deal to say who it is with."""
     name = Field(max=200, required=True)
     company = Ref(Company, required=True)
     amount = Field(max=40, required=True, note="empty if not known")
@@ -44,6 +53,13 @@ class AddDeal(Tool):
     steps = [do.create(as_="deal", body={"kind": "Deal", "name": arg.name, "stage": "open", "amount": arg.amount,
                                           "currency": arg.currency, "next_step": arg.next_step}),
              do.link(About, frm="deal", to=arg.company)]
+
+
+class OpenDeal(Tool):
+    """Open a deal. The tools for the open deal are offered next: set_deal_contact, set_next_step."""
+    opens = True
+    deal = Ref(Deal, required=True)
+    steps = [do.get(id=arg.deal)]
 
 
 class SetDealContact(Tool):
