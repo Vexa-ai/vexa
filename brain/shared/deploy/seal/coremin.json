@@ -38,16 +38,14 @@
   {"path": "shared/deploy/seal/quality.json", "why": "the quality ratchet's baseline (shared/deploy/bin/quality): file paths and function names as the tools report them, broker/src included (broker/ is out of scope); sealed, so an edit is a seal diff, never core code"}
  ],
  "leaks": {
-  "core/api/README.md": {"Vexa": 1},
-  "core/api/brain_tools.py": {"Document": 4},
   "core/api/confirm.py": {"Google": 8},
-  "core/api/connections.py": {"Connection": 1, "Google": 28, "KeyConnection": 1},
-  "core/api/mcpauth.py": {"Google": 17},
-  "core/api/own_keys.py": {"Connections": 1, "Google": 1, "KeyConnection": 5, "OAuthConnection": 2},
-  "core/api/server.py": {"Box": 1, "Google": 18, "Issue": 1, "Vexa": 1},
+  "core/api/connections.py": {"Google": 28},
+  "core/api/mcpauth.py": {"Google": 16},
+  "core/api/own_keys.py": {"Google": 1},
+  "core/api/server.py": {"Google": 18, "Vexa": 1},
   "core/api/signin.py": {"Google": 2},
   "shared/contracts/api.v1/README.md": {"Google": 5},
-  "shared/contracts/api.v1/golden/mcp-02-initialize-the-answer-carries-instructions-generated-from-wh.json": {"Company": 2, "Document": 2, "Meeting": 1, "Vexa": 1},
+  "shared/contracts/api.v1/golden/mcp-02-initialize-the-answer-carries-instructions-generated-from-wh.json": {"Company": 2, "Meeting": 1, "Vexa": 1},
   "shared/contracts/api.v1/routes.schema.json": {"Google": 20, "Vexa": 7},
   "shared/contracts/api.v1/writes.schema.json": {"Google": 4},
   "shared/contracts/automation.v1/golden/accept-01-a-schedule-asks-the-broker-for-one-person-s-calendar-under-t.json": {"Google": 1},
@@ -60,10 +58,7 @@
   "shared/contracts/mapping.v1/golden/refuse-05-a-formula-as-a-converter.json": {"Google": 1},
   "shared/contracts/mapping.v1/golden/refuse-06-mapping-onto-kind.json": {"Google": 1},
   "shared/contracts/mapping.v1/golden/refuse-07-a-reserved-field-name-source.json": {"Google": 1},
-  "shared/contracts/mapping.v1/golden/refuse-08-code-in-a-mapping.json": {"Google": 1},
-  "shared/deploy/seal/ruleset.json": {"Vexa": 2},
-  "core/sql/62-erase-receipt.sql": {"Issue": 1},
-  "shared/deploy/migrations/52.sql": {"Issue": 1}
+  "shared/contracts/mapping.v1/golden/refuse-08-code-in-a-mapping.json": {"Google": 1}
  },
  "follow_ups": {
   "F1-google-signin": "Google sign-in and Google's consent callback are built into the core (signin.py, server.py's /api/auth/*/google doors, mcpauth.py, connections.py, confirm.py, own_keys.py, api.v1 routes/writes/README, 2 automation.v1 goldens): one OIDC provider declared as data, not named in code. LARGE: 207 hits in 20 files, a contract change",
@@ -72,8 +67,7 @@
   "F4-confirm-request": "the confirm door calls what it confirms a Request (core/api/confirm.py docstrings and its default title «Request»; core/sql 34-confirm.sql comment): name it the approved node. SMALL-MEDIUM: 8 hits in 2 files; the default title is visible text, the SQL comment needs a schema step",
   "F5-golden-kinds": "two api.v1 goldens still name package kinds: mcp-02 (initialize; the instructions list the stand's Setups: Card, Company, Document, Meeting, Post, Vexa; 10 hits) and mcp-10 (search; ShellFile, 4 hits). Their recorder core/api/mcp_examples.py no longer runs on the core: /mcp offers only whoami, get_node, get_nodes, find, walk and batch (mcp.MCP_OFFER, 9 Dec), and it calls put_node and search. Bring mcp_examples.py up to MCP_OFFER, re-record on a stand, never by hand. SMALL: 14 hits in 2 files",
   "F6-vexa-host": "the /.well-known/vexa-host door (server.py 1, api.v1 routes.schema.json 7; already on words.json clean.interfaces, renamed with the next chart release). SMALL: 8 hits, a contract change",
-  "F7-gates-read-packages": "the core's own gates read package files: ./check line 16 (stand-seed/product/operator/limits.json) and shared/deploy/bin/contractgoldens (stand-seed/panel/link-kinds.json): give them a core fixture or a path argument. SMALL: 3 hits in 2 files",
-  "F8-docs": "core/api/README.md cites a vexa:doc source (1). SMALL: 3 hits",
+  "F7-gates-read-packages": "a core gate names a package file: shared/deploy/bin/contractgoldens (stand-seed/panel/link-kinds.json): give it a core fixture or a path argument. SMALL: 1 file",
   "F9-own-keys-kinds": "core/api/own_keys.py names Connections' kinds KeyConnection and OAuthConnection in code (KINDS) and docs, and connections.py cites it: read the kinds from the declaring Type (a reader declaration), not a tuple in the core; with connections.py's owner relay door comment («own words from a Connection»). SMALL-MEDIUM: 8 hits in 2 files (1 in code)",
   "F10-record-citations": "comments cite package records by kind: server.py (Box 5), core/sql 62-erase-receipt.sql and migration 52 (Issue): cite the id alone. SMALL: 4 hits in 3 files; the SQL needs a schema step, the migration is history"
  }

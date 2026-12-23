@@ -1,14 +1,12 @@
 -- DATA, four rows' text, and comments. (1) A function keeps its comments and its messages in its stored body, so the 21 functions
 -- whose comments or message text changed in core/sql are replaced here from the new files. One message changes its words
 -- (b2_land_decls: "lands only with the operator's approval"); no statement a function runs, and no table, column, index, policy,
--- trigger, grant or signature changes: after this step the schema digest (deploy/bin/schemadigest) equals a fresh install's.
+-- trigger, grant or signature changes: after this step the schema digest (shared/deploy/bin/schemadigest) equals a fresh install's.
 -- (2) Step 100 wrote a note into core_write_rule_yes.words on four rows; it now writes plain text, and a database that ran the
 -- earlier step 100 gets the same text here. A row is changed only when its words are exactly the earlier note (compared by
 -- sha256, so the note is not repeated here); its key and time, and every other row, stay. Nothing reads `words` to decide
 -- anything (b2_land_decls looks for the key only), so nobody's access changes. Undo: none needed for (1); for (2) the earlier
 -- text is in the backup taken before the step.
--- The step has no number yet (deploy/SCHEMA_PENDING; deploy/README.md, "A step with no number yet"): deploy/bin/migrate
--- refuses to run while it is pending, and deploy/bin/number-step <n> moves this file to deploy/migrations/<n>.sql.
 -- from_sql: 24bebd6615f7a7b9
 -- compat_min: 56
 SET ROLE core_owner;

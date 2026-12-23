@@ -1560,13 +1560,11 @@
   },
   "core/api/findings_test.py": {
    "finding": 4,
-   "join": 2,
+   "join": 1,
    "mcp": 3,
    "note": 19,
    "page": 1,
-   "product": 2,
    "seen": 6,
-   "sources": 1,
    "test": 2,
    "token": 3,
    "url": 1
@@ -2868,8 +2866,8 @@
    "who": 2
   },
   "core/api/writerules_test.py": {
-   "ask": 8,
-   "asked": 6,
+   "ask": 9,
+   "asked": 7,
    "connect": 16,
    "hold": 2,
    "join": 6,
@@ -2879,11 +2877,11 @@
    "never": 1,
    "package": 1,
    "primary": 1,
-   "row": 9,
-   "rule": 34,
+   "row": 17,
+   "rule": 29,
    "seat": 1,
    "seen": 13,
-   "takes": 1,
+   "takes": 2,
    "test": 4,
    "watch": 2
   },
@@ -6592,6 +6590,36 @@
   },
   "core/api/osv-scanner.toml": {
    "docs": 1
+  },
+  "shared/deploy/migrations/116.sql": {
+   "account": 5,
+   "address": 1,
+   "ask": 1,
+   "broker": 4,
+   "changes": 4,
+   "connect": 10,
+   "email": 2,
+   "ends": 3,
+   "gate": 13,
+   "hold": 26,
+   "install": 1,
+   "join": 1,
+   "lands": 2,
+   "mail": 2,
+   "makes": 1,
+   "min": 1,
+   "never": 14,
+   "note": 3,
+   "package": 6,
+   "part": 1,
+   "release": 1,
+   "released": 1,
+   "row": 15,
+   "rule": 54,
+   "seen": 6,
+   "takes": 2,
+   "triggers": 1,
+   "who": 4
   }
  },
  "clean": {
