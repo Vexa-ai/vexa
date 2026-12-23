@@ -6,7 +6,7 @@ OFF: every public ``/bot-accounts…`` route then answers 403 with one typed bod
 are not the feature's door and stay served, so a profile already saved stays readable. Saved accounts
 stay in the broker and are listed again when the feature is switched on.
 
-The switch itself is ``meeting_api/features.py``. ``browser_bots`` is install-scope: no
+The switch itself is ``machinery/infra/features.py``. ``browser_bots`` is install-scope: no
 company-layer policy switches it.
 """
 from __future__ import annotations
@@ -21,6 +21,11 @@ FEATURE = "browser_bots"
 SUMMARY = "browser sessions and bot accounts (sign a bot in once, bots join signed in)"
 #: the public routes (router.py); ``/internal/bot-accounts/…`` does not match.
 PUBLIC_ROUTES = re.compile(r"^/bot-accounts(/.*)?$")
+
+
+def browser_bots_on() -> bool:
+    """Whether this install serves bot accounts now."""
+    return switched_on(FEATURE)
 
 
 class BrowserBotsGate:

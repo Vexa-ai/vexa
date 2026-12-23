@@ -1,47 +1,31 @@
-"""bot_accounts — saved signed-in browser profiles a meeting bot joins as (ADR-0049).
-
-Front door: import from here, never a deep module path.
-
-  * ``BotAccounts`` — the brick's object: its ports (broker, session store, runtime, admin oracle,
-    VNC upstream) and every rule the routes, the spawn and the lifecycle hook apply.
-  * ``build_router(bot_accounts, meeting_repo=..., token_secret=...)`` — the public and internal routes.
-  * ``build_bot_accounts_from_env(runtime, redis)`` — the production wiring.
-  * ``BrowserBotsGate`` + ``feature`` — the ``VEXA_FEATURES`` switch ``browser_bots`` (off in a
-    release install: every public route refuses ``feature_disabled``).
-  * ports + adapters + fakes: ``BrokerClient`` / ``HttpBrokerClient`` / ``FakeBroker``,
-    ``SessionStore`` / ``RedisSessionStore`` / ``InMemorySessionStore``, ``AdminOracle`` /
-    ``HttpAdminOracle`` / ``FakeAdminOracle``, ``VncUpstream`` / ``HttpVncUpstream`` / ``FakeVncUpstream``.
-"""
+"""Bot accounts: saved signed-in browser profiles a meeting bot joins as. See README.md."""
 from __future__ import annotations
 
 from typing import Any, Optional
 
-from vexa_meeting_api.bots.bot_accounts.broker import (
+from vexa_meeting_api.bots.bot_accounts import feature
+from vexa_meeting_api.bots.bot_accounts.accounts import BotAccounts
+from vexa_meeting_api.bots.bot_accounts.admin_http import HttpAdminOracle
+from vexa_meeting_api.bots.bot_accounts.broker_http import HttpBrokerClient, broker_from_env
+from vexa_meeting_api.bots.bot_accounts.company_policy import company_bot_use, usable
+from vexa_meeting_api.bots.bot_accounts.errors import (
     NOT_CONFIGURED,
-    BrokerClient,
+    BotAccountRefused,
     BrokerConflict,
     BrokerError,
     BrokerNotConfigured,
     BrokerNotFound,
     BrokerPreconditionFailed,
-    FakeBroker,
-    HttpBrokerClient,
-    broker_from_env,
 )
-from vexa_meeting_api.bots.bot_accounts import feature
+from vexa_meeting_api.bots.bot_accounts.fakes import FakeAdminOracle, FakeBroker, FakeVncUpstream, InMemorySessionStore
 from vexa_meeting_api.bots.bot_accounts.feature import BrowserBotsGate
-from vexa_meeting_api.bots.bot_accounts.policy import AdminOracle, FakeAdminOracle, HttpAdminOracle, company_bot_use, usable
-from vexa_meeting_api.bots.bot_accounts.relay import FakeVncUpstream, HttpVncUpstream, VncUpstream, view_path_refusal
+from vexa_meeting_api.bots.bot_accounts.live_view import view_path_refusal
+from vexa_meeting_api.bots.bot_accounts.platforms import MEETING_PLATFORM_ACCOUNT, PLATFORMS, userdata_key
+from vexa_meeting_api.bots.bot_accounts.ports import AdminOracle, BrokerClient, SessionStore, VncUpstream
+from vexa_meeting_api.bots.bot_accounts.redis_sessions import RedisSessionStore
 from vexa_meeting_api.bots.bot_accounts.router import build_router
-from vexa_meeting_api.bots.bot_accounts.service import (
-    MEETING_PLATFORM_ACCOUNT,
-    PLATFORMS,
-    BotAccountRefused,
-    BotAccounts,
-    Settings,
-    userdata_key,
-)
-from vexa_meeting_api.bots.bot_accounts.sessions import InMemorySessionStore, RedisSessionStore, SessionStore
+from vexa_meeting_api.bots.bot_accounts.settings import Settings
+from vexa_meeting_api.bots.bot_accounts.vnc_http import HttpVncUpstream
 
 
 def build_bot_accounts_from_env(runtime: Any, redis: Any = None, env: Optional[dict] = None,
