@@ -82,9 +82,9 @@ S = types.SimpleNamespace(get_node=st.get_node, write=st.write, Fail=Fail, seedk
                           AGENT=types.SimpleNamespace(v=None), joined_into=lambda caller, nid: JOINED.get(nid, 0))
 import automations as A
 import worker as W
-import json as _json, limits as LM   # the seeded Limits record (stand-seed/product/operator/limits.json): the values the core had in code
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "installer"))); from pkg.corepath import seed_root   # noqa: E402 (brain/; PKG_SEED: the stand seed)
-W.LIMS, W.CEILS, _ = LM.check(_json.load(open(os.path.join(seed_root(), "product", "operator", "limits.json"))))
+import json as _json, limits as LM   # the Limits record a fresh install writes: the values the core had in code
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/)
+W.LIMS, W.CEILS, _ = LM.check(limits_record())
 W.S = S
 w = W.Worker(OP)
 h = lambda t: hashlib.sha256(t.encode()).hexdigest()

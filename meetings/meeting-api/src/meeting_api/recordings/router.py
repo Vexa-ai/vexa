@@ -27,7 +27,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from ..meeting_token import InvalidMeetingToken, admit_session
 from ..regime import require_person
 from .ports import RecordingRepo, Storage
-from .deletion import MeetingNotTerminal, delete_owned_recording
+from .deletion import MeetingNotTerminal, RecordingInAnotherStore, delete_owned_recording
 from .jsonb import RECORDING_MEDIA_FORMATS, RECORDING_MEDIA_TYPES
 from .service import (
     SIGNAL_MEDIA_TYPE,
@@ -395,6 +395,8 @@ def build_router(
                 status_code=409,
                 detail="Recording can only be deleted after the meeting lifecycle is terminal",
             )
+        except RecordingInAnotherStore as exc:
+            raise HTTPException(status_code=503, detail=str(exc))
         if receipt is None:
             raise HTTPException(status_code=404, detail="Recording not found")
         return JSONResponse(content=receipt)

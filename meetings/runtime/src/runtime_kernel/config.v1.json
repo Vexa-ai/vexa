@@ -363,6 +363,13 @@
       "targets": []
     },
     {
+      "key": "RUNTIME_K8S_BOT_SHM_SIZE",
+      "class": "defaulted",
+      "default": "2Gi",
+      "description": "k8s backend: the size of the memory-backed volume mounted at every browser Pod's /dev/shm (meeting bots and sign-in browser sessions), a Kubernetes memory quantity such as 2Gi or 512Mi; 0 mounts none and leaves the container runtime's own /dev/shm. What the browser writes there counts against the Pod's memory limit. Validated at boot. Agent workers are not affected. The docker backend's counterpart is DOCKER_SHM_SIZE",
+      "targets": []
+    },
+    {
       "key": "RUNTIME_K8S_BOT_PACKING_WEIGHT",
       "class": "defaulted",
       "default": "(unset or 0: off)",

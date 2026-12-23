@@ -9,8 +9,9 @@ out of range is 400, a list is repeated or comma-separated).
    the stored bytes.
 3. body_bytes raises the room: the same long body comes whole at body_bytes = its size, and at the cap (get_bytes); above the cap and
    below 1, 400."""
-import importlib.util, json, os, types
+import importlib.util, json, os, sys, types
 from lib import *
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "api"))   # automations.py imports its neighbours
 
 AUTO = os.path.join(REPO, "core", "api", "automations.py")
 spec = importlib.util.spec_from_file_location("automations", AUTO); A = importlib.util.module_from_spec(spec); spec.loader.exec_module(A)

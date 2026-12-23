@@ -1,0 +1,15 @@
+{
+ "title": "a stream that ends with no word of how",
+ "schema": "inference.schema.json#/$defs/stream",
+ "verdict": "refuse",
+ "value": {
+  "drafts": [
+   {
+    "draft": "Hello"
+   }
+  ],
+  "last": {
+   "draft": "Hello there"
+  }
+ }
+}

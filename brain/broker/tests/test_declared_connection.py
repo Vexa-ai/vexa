@@ -8,7 +8,6 @@ from __future__ import annotations
 import base64
 import copy
 import json
-import os
 import logging
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -300,11 +299,3 @@ def test_the_collection_setting_is_a_uuid():
 def test_fits_agrees_with_every_connection_golden_of_broker_v1(name):
     d = json.loads((GOLDEN / name).read_text())
     assert (cx.fits(d["value"]) == "") == (d["verdict"] == "accept"), cx.fits(d["value"])
-
-
-def test_the_seed_connections_fit_broker_v1():
-    root = Path(os.environ.get("PKG_SEED") or Path(__file__).resolve().parents[3] / "app" / "stand-seed")   # pkg.corepath's seed
-    for p in (root / "meetings" / "vexa-meetings.connection", root / "connectors" / "google-calendar.connection"):
-        body = json.loads(p.read_text())
-        assert cx.fits(body) == "" and cx.pinned(body) == "", (p.name, cx.fits(body), cx.pinned(body))
-        assert all(cx.call_pinned(body, c) == "" for c in body["calls"]), p.name

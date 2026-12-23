@@ -10,9 +10,9 @@ Run for real in worker.py (Worker.window, fire, fidx, fire_index, fire_key) agai
 import json, os, sys, threading, types, uuid
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "api")); sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import worker as W, listen_standin
-import limits as LM   # the seeded Limits record (stand-seed/product/operator/limits.json)
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "installer"))); from pkg.corepath import seed_root   # noqa: E402 (brain/; PKG_SEED: the stand seed)
-W.LIMS, W.CEILS, _ = LM.check(json.load(open(os.path.join(seed_root(), "product", "operator", "limits.json"))))
+import limits as LM   # the Limits record a fresh install writes
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/)
+W.LIMS, W.CEILS, _ = LM.check(limits_record())
 
 U = lambda i: str(uuid.UUID(int=i))
 OP, COLL, QUEUE, WID, ALL = U(1), U(2), U(3), U(8), U(0xA)
