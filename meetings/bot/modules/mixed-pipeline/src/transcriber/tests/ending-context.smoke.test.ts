@@ -4,7 +4,7 @@
  * committed speech boundary.
  */
 import { ChunkedTranscriber, type BoundarySource } from '../../index.js';
-import type { BoundaryEvent } from '../../turns/pyannote-segmenter.js';
+import type { BoundaryEvent } from '../../turns/index.js';
 
 const SAMPLE_RATE = 16000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

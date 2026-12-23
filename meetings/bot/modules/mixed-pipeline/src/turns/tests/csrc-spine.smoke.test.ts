@@ -1,19 +1,14 @@
 /**
- * The transport spine, end to end through the REAL ChunkedTranscriber.
+ * The transport as the turn source, through the whole lane:
  *
- * The unit tests prove the spine cuts correctly and the namer refuses to guess. This one proves the
- * two of them together produce a TRANSCRIPT with the properties the lane exists for:
- *
- *   1. a turn on a named track publishes under the human's name;
- *   2. a name that arrives LATE repaints what the track already published, in place;
- *   3. crosstalk publishes as "Speaker" — never as either participant;
- *   4. 'auto' does not open a hole: pyannote carries the session until the transport speaks, and
- *      a session where the transport NEVER speaks is exactly today's lane plus one observation.
- *
- * Run: npx tsx src/csrc-spine.smoke.test.ts
+ *   1. a turn on a named track is published under that person's name;
+ *   2. a name that comes late repaints what the track has already published;
+ *   3. crosstalk is published as "Speaker", never as either participant;
+ *   4. 'auto' leaves no hole: the segmenter carries the meeting until the transport speaks, and all of it when
+ *      the transport never does.
  */
 import { ChunkedTranscriber, type BoundarySource, type ChunkSegment, type TurnSourceObservation } from '../../index.js';
-import type { BoundaryEvent } from '../pyannote-segmenter.js';
+import type { BoundaryEvent } from '../index.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail?: string): void => {

@@ -5,14 +5,7 @@
  * Pure functions over arrays of numbers; no model, no audio.
  */
 
-export interface BoundaryEvent {
-  /** Audio time of the boundary, in ms. */
-  tMs: number;
-  /** Any change of the speaker set is a boundary, also one speaker directly after another. */
-  kind: 'silence→speaker' | 'speaker→speaker' | 'speaker→silence' | 'overlap-onset' | 'overlap-offset';
-  /** The model's confidence in the first frame after the boundary. */
-  confidence: number;
-}
+import type { BoundaryEvent } from './turn-source.js';
 
 /** A boundary and the speakers audible after it. */
 export interface Edge { event: BoundaryEvent; speakers: Speakers }

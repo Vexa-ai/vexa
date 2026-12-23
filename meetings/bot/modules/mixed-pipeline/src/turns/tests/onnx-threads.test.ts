@@ -1,12 +1,6 @@
 /**
- * onnx-threads — pins how many intra-op threads onnxruntime gets for the pyannote segmenter.
- *
- * Left alone, onnxruntime sizes its pool from the HOST's cores and ignores the container's CPU
- * quota: on a 128-core node with a 2-CPU Pod limit the bot ran 128 busy threads, starved its own
- * event loop and stopped producing transcripts. The helper must read the cgroup quota (or an
- * explicit override) and never hand onnxruntime more than the container can run.
- *
- *   tsx src/onnx-threads.test.ts
+ * How many threads the segmentation model gets. Left alone, the runtime counts the host's cores and ignores the
+ * container's CPU quota: on a large node that starves the bot's own event loop, and transcripts stop.
  */
 import { resolveOnnxThreads, onnxSessionOptions } from '../onnx-threads.js';
 

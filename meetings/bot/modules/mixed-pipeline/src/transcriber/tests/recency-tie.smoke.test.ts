@@ -1,14 +1,7 @@
 /**
- * recency-tie.smoke — REGRESSION (live-captured 2026-08-25, 3-party Zoom call).
- *
- * When two speakers' hint turns both span a SHORT commit, their supportMs land
- * within RECENCY_TIE_MS of each other and confidence lands at ~0.5 — under
- * MIN_MATCH_CONFIDENCE (0.6). windowMatch's own tie-break had ALREADY picked the
- * speaker who just started ("a previous speaker's still-open turn can't out-vote
- * the speaker who actually just started"), and then the confidence floor discarded
- * that answer. Live evidence: 499 of 499 binder rejections were this exact shape —
- *   reject=confidence conf=0.50 min=0.6 coverage=1.00 candidates=2
- * — so the tie-break was dead code and every turn published unnamed.
+ * Two speakers' tiles are both lit over a short turn, for nearly the same time: confidence is about 0.5, below
+ * the bar for a match. The one who has just started is the speaker, and the bar must not throw that away: every
+ * such turn would go out without a name.
  */
 import { ClusterNameBinder } from '../../naming/cluster-name-binder.js';
 

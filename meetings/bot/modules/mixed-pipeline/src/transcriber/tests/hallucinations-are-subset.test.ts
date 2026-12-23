@@ -1,23 +1,14 @@
 /**
- * hallucinations-are-subset — the mixed lane's phrase list is a SELECTION from the gmeet
- * lane's, never a fork that drifts.
- *
- * The two lanes cannot import each other (gate:isolation), so the relationship is pinned by
- * reading the files. Every exact phrase the mixed lane suppresses must exist in a gmeet list;
- * the reverse is deliberately false — the gmeet list carries "Yeah." and "I don't know.",
- * which this lane must never suppress. Regex lines (`re:`) are the lane's own generalisation
- * of the credit-string family and are exempt.
- *
- * Skips itself when the gmeet package is not on disk (published/dist context).
- *
- *   tsx src/hallucinations-are-subset.test.ts
+ * The mixed lane's phrase list is a selection from the Google Meet lane's: every exact phrase must be there too,
+ * and the short replies that list also holds must not be here. The two lanes cannot import each other, so this
+ * reads the files. Patterns (`re:`) are this lane's own. Skipped where the other module is not on disk.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve, join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const MINE = resolve(here, '../../hallucinations');
+const MINE = resolve(here, '../hallucinations');
 const THEIRS = resolve(here, '..', '..', '..', '..', 'gmeet-pipeline', 'src', 'hallucinations');
 
 if (!existsSync(THEIRS)) {

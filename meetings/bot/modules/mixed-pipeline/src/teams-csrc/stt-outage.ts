@@ -7,7 +7,7 @@
  *   past the deadline     give the window up: report the error and record the missing range
  */
 import type { TranscriptionResult } from '@vexa/transcribe-whisper';
-import type { MissingRange } from '../transcriber/chunked-transcriber.js';
+import type { MissingRange } from '../transcriber/index.js';
 
 const STT_RETRY_BASE_MS = 5000;
 const STT_RETRY_MAX_MS = 60_000;

@@ -1,16 +1,9 @@
 /**
- * never-lose-tail — regression guard for the retract feature deleting live speech.
- *
- * A turn that CONFIRMS early segments (reaching seq>0) and then closes with a still-pending
- * draft tail — via a closing pass that yields nothing (empty/gated STT result) — must PROMOTE
- * that tail to confirmed, never retract it with no replacement. Before the fix, the "never lose
- * a turn" promotion only covered a never-confirmed turn (seq===0), so a confirmed-then-dangling
- * turn silently lost its trailing words (deleted from the live view AND the durable store).
- *
- *   tsx src/never-lose-tail.test.ts
+ * A turn that has confirmed text and closes with a draft, on a last pass that returns nothing, confirms the
+ * draft. Clearing it instead would delete the turn's last words from the live view and from the store.
  */
-import { ChunkedTranscriber, type BoundarySource } from '../chunked-transcriber.js';
-import type { BoundaryEvent } from '../../turns/pyannote-segmenter.js';
+import { ChunkedTranscriber, type BoundarySource } from '../../index.js';
+import type { BoundaryEvent } from '../../turns/index.js';
 import type { TranscriptionResult } from '@vexa/transcribe-whisper';
 
 const SR = 16000;

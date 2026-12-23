@@ -49,3 +49,35 @@ teams-csrc/
 - Source events and audio frames arrive on independent callbacks. An "on" event can arrive after its audio; a bounded ring recovers that onset once.
 - A new source that appears inside an established one is held for a short time before it gets a lane; if it disappears first, it was transport flicker and receives no audio.
 - Diagnostic contest notation (`markTeamsWordContests`) is for evaluation only and never enters a public row.
+
+## Contested words
+
+Teams supplies one decoded mixed stream, not audio per CSRC, so two virtual channels that are active
+together can both transcribe the same words. A phrase counts as contested only when rows from
+different CSRCs meet all three conditions:
+
+1. their routed audio intervals overlap;
+2. their normalized text holds the same contiguous phrase, above the configured threshold; and
+3. the Whisper word times of that phrase are close enough across the two windows.
+
+This detects a duplicate; it does not identify a speaker. Missing or distant word times mean no
+contested pair, never a wider interval. Transport continuity, transcript context, Whisper confidence,
+row length and CSRC coverage are not used to pick an owner: both channels may hold bit-identical
+audio, so each of these can favour the wrong speaker.
+
+**Open design point: an acoustic resolver.** Ownership could be decided from the voice, per meeting,
+after detection and before publication, without changing the shared window:
+
+- *Reference voices.* For each CSRC, average speaker embeddings over windows where that CSRC alone is
+  active, away from its onset and from any contested phrase, with enough voiced audio. Require at least
+  three windows from distinct turns that agree. Keep them in memory only and drop them when the meeting
+  ends; recognising a voice across meetings is out of scope.
+- *Contested cut.* Use the phrase's word times to cut a short piece of the mixed audio. Embed it only
+  if it holds one stable voice.
+- *Resolve or abstain.* Assign an owner only with enough voiced audio, stable references, a minimum
+  similarity and a margin over the runner-up larger than the spread of the references. Otherwise keep
+  both rows as they are.
+
+Before it can affect a transcript, an evaluation has to show that held-out clean windows recover their
+own CSRC, that swapping the reference labels swaps the assignment, that short, similar or overlapping
+voices abstain, and that nothing outlives the meeting.

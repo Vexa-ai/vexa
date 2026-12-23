@@ -5,7 +5,7 @@
  * It does not transcribe, name, segment or infer speakers. During overlap the waveform cannot be
  * separated: every audible lane receives the same frame.
  */
-import type { TransportEvent } from '../turns/turn-source.js';
+import type { TransportEvent } from '../turns/index.js';
 
 export interface TeamsCsrcVirtualFrame {
   /** The source id, stable for the life of the transport stream. */

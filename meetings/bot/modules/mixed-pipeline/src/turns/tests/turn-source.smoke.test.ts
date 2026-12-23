@@ -1,15 +1,8 @@
 /**
- * turn-source — the transport spine's state machine, driven directly.
- *
- * Everything here is about the three shapes the audible set can take and the cuts between them.
- * The one that matters most is the middle one: two sources audible at once is a span NOBODY can be
- * named for, and a spine that quietly handed it to one of them would be inventing attribution out
- * of a genuine ambiguity. The test therefore asserts the contested turn EXISTS as its own span,
- * not merely that nothing crashed.
- *
- * Run: npx tsx src/turn-source.smoke.test.ts
+ * The transport turn source alone: the three shapes the audible set can take and the cuts between them. Two
+ * sources audible at once must appear as a contested turn of their own, which nobody can be named for.
  */
-import { CsrcTurnSource, PyannoteTurnSource, type TurnClosedEvent, type TurnOpenedEvent } from '../turn-source.js';
+import { CsrcTurnSource, PyannoteTurnSource, type TurnClosedEvent, type TurnOpenedEvent } from '../index.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail?: string): void => {

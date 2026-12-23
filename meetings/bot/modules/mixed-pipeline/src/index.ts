@@ -1,48 +1,28 @@
 /**
- * @vexa/mixed-pipeline — platform-specific transcription over one captured mixed stream.
+ * @vexa/mixed-pipeline — named transcript segments out of one mixed audio stream.
  *
- * Teams production path:
+ *   Microsoft Teams     teams-csrc/   a lane per transport source, named by track
+ *   Zoom, Jitsi, a tab  transcriber/  turns cut by a turn source, named by track or by hint
  *
- *   mixed-capture.v1 (mixed PCM + CSRC edges + name evidence)
- *     ─► TeamsCsrcChannelizer (CSRC-owned virtual channels; overlap may fan out)
- *     ─► GmeetCompatibleBuffer per virtual channel
- *     ─► TrackNamer (earned CSRC→display-name binding)
- *     ─► transcript.v1
- *
- * There is no Pyannote/model inference, diarization, clustering, embedding, or voiceprint in the
- * Teams path. Zoom/Jitsi retain the legacy path below until their own migrations are proven:
- *
- *   mixed-capture.v1 (audio + hints + transport edges) ─► ChunkedTranscriber
- *        ├─ TurnSource               WHERE the turn edges come from:
- *        │    ├─ PyannoteTurnSource    the segmentation model, inferred from the waveform
- *        │    └─ CsrcTurnSource        the RTP mixer's own account of who is audible
- *        ├─ shared/buffer            LocalAgreement-2 confirm
- *        ├─ shared/whisper           transcription.v1 transcribe (injected)
- *        ├─ TrackNamer               WHO a transport track is — earned once per meeting
- *        └─ ClusterNameBinder        the pyannote lane's namer — hints by time window
- *   ─► transcript.v1 (named segments + drafts via the publish/pending sink)
- *
- * On the legacy Pyannote spine, names come purely from time-windowed hints (`recordHint`) and the
- * per-turn segmentation id is the key. On the transport spine the turn carries a stable track id
- * and the name is resolved per TRACK, not per turn. There is NO speaker clustering on either.
+ * Every name a host uses is exported here; nothing outside the module imports a deeper path.
  */
-export { ChunkedTranscriber } from './transcriber/chunked-transcriber.js';
-export type { ChunkedTranscriberCallbacks, ChunkSegment, BoundarySource, TurnSourceObservation, LaneClock, MissingRange } from './transcriber/chunked-transcriber.js';
-export { PyannoteTurnSource, CsrcTurnSource, CSRC_HYSTERESIS_MS, CSRC_DEATH_MS } from './turns/turn-source.js';
+export { ChunkedTranscriber, hallucinationRule } from './transcriber/index.js';
 export type {
+  ChunkedTranscriberCallbacks, ChunkSegment, LaneClock, MissingRange, TurnSourceObservation,
+  HallucinationRule, SuppressedSegment,
+} from './transcriber/index.js';
+export { PyannoteTurnSource, PyannoteSegmenter, CsrcTurnSource, CSRC_HYSTERESIS_MS, CSRC_DEATH_MS } from './turns/index.js';
+export type {
+  BoundaryEvent, BoundarySource, PyannoteSegmenterConfig,
   TurnSource, TurnSourceCallbacks, TurnSourceHealth, TransportEvent, TurnCloseReason,
   TurnOpenedEvent, TurnGrownEvent, TurnClosedEvent,
-} from './turns/turn-source.js';
-export { VirtualClock } from './replay/virtual-clock.js';
-export type { VirtualClockOptions } from './replay/virtual-clock.js';
+} from './turns/index.js';
 export { ClusterNameBinder, TrackNamer, correlateSourcesToNames, speakerLabel } from './naming/index.js';
 export type {
   Interval, Binding, CorrelationResult, CorrelatorOptions,
   TrackNaming, TrackEvidence, TrackNamerOptions,
   HintKind, HintEvent,
 } from './naming/index.js';
-export { PyannoteSegmenter } from './turns/pyannote-segmenter.js';
-export type { BoundaryEvent, PyannoteSegmenterConfig } from './turns/pyannote-segmenter.js';
 export {
   TeamsCsrcChannelizer, TeamsCsrcGmeetPipeline, detectTeamsWordContest, markTeamsWordContests, spanFitsCsrcOwnership,
 } from './teams-csrc/index.js';
@@ -51,5 +31,5 @@ export type {
   TeamsContestConfig, TeamsContestRow, TeamsContestSubmission, TeamsRoutedSpan, TeamsWordContest,
   CsrcOwnershipInterval, TeamsCsrcGmeetPipelineHealth, TeamsCsrcGmeetPipelineOptions, TeamsCsrcTranscriptSegment,
 } from './teams-csrc/index.js';
-export { hallucinationRule } from './transcriber/hallucination-gate.js';
-export type { HallucinationRule, SuppressedSegment } from './transcriber/hallucination-gate.js';
+export { VirtualClock } from './replay/index.js';
+export type { VirtualClockOptions } from './replay/index.js';

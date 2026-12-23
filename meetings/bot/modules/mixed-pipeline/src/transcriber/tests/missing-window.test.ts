@@ -1,19 +1,13 @@
 /**
- * missing-window — a closing window the STT refused is RECORDED, never silent (prod-cutover R4).
+ * A closing window that speech-to-text refused is recorded, never silent.
  *
- * R4 (gateway cap 1, slow stub, two bots): the transcription client spent its per-window attempts
- * on 503 "saturated", threw, and the mixed lane closed the turn with nothing — no `[AUDIO-DROPPED]`,
- * no range, no trace in the meeting. The audio was simply gone.
- *
- *   1. a closing window whose transcribe throws is KEPT and sent again later (bounded);
- *   2. if capacity comes back, the retry publishes the words and nothing is missing;
- *   3. if it never does, the window is a missing range [start,end] with the fault as its reason;
- *   4. a window still waiting for its retry at stop is recorded as missing, not dropped.
- *
- *   tsx src/missing-window.test.ts
+ *   1. it is kept and sent again later, a bounded number of times;
+ *   2. if speech-to-text comes back, the words are published and nothing is missing;
+ *   3. if it does not, the window is a missing range with the fault as its reason;
+ *   4. one still waiting for its retry at stop is a missing range too.
  */
-import { ChunkedTranscriber, type BoundarySource } from '../chunked-transcriber.js';
-import type { BoundaryEvent } from '../../turns/pyannote-segmenter.js';
+import { ChunkedTranscriber, type BoundarySource } from '../../index.js';
+import type { BoundaryEvent } from '../../turns/index.js';
 import type { TranscriptionResult } from '@vexa/transcribe-whisper';
 
 const SR = 16000;

@@ -4,7 +4,7 @@
  * there is no acoustic embedding to confirm it.
  */
 import { ChunkedTranscriber, type BoundarySource } from '../../index.js';
-import type { BoundaryEvent } from '../../turns/pyannote-segmenter.js';
+import type { BoundaryEvent } from '../../turns/index.js';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let emit!: (ev: BoundaryEvent) => void;

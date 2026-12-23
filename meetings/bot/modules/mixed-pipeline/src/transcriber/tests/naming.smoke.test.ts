@@ -4,7 +4,7 @@
  * Exists to pin the hints-only namer after the clustering carve.
  */
 import { ChunkedTranscriber, type BoundarySource } from '../../index.js';
-import type { BoundaryEvent } from '../../turns/pyannote-segmenter.js';
+import type { BoundaryEvent } from '../../turns/index.js';
 
 let emit!: (ev: BoundaryEvent) => void;
 const published: { speaker: string; text: string }[] = [];

@@ -9,9 +9,9 @@
 
 import { AutoModel, AutoProcessor, type PreTrainedModel, type Processor, type Tensor } from '@huggingface/transformers';
 import { describeOnnxThreads, onnxSessionOptions, resolveOnnxThreads } from './onnx-threads.js';
-import { boundariesIn, classifyFrames, type BoundaryEvent, type Edge } from './powerset-boundaries.js';
+import { boundariesIn, classifyFrames, type Edge } from './powerset-boundaries.js';
+import type { BoundaryEvent } from './turn-source.js';
 
-export type { BoundaryEvent } from './powerset-boundaries.js';
 
 const SAMPLE_RATE = 16_000;
 const PYANNOTE_MODEL_ID = 'onnx-community/pyannote-segmentation-3.0';

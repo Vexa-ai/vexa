@@ -1,13 +1,7 @@
 /**
- * The correlator, against the three real tapes it was derived from.
- *
- * The interval data below is not invented: it is the co-activity actually measured off m30, m34 and
- * m36 (csrc runs against lag-corrected DOM lit-time), reduced to the shape the correlator takes.
- * The m30 case is the one to keep: its raw co-activity picks the SAME name for BOTH sources, and a
- * correlator that let each source take its own best answer would name two people identically and
- * erase one of them from the meeting.
- *
- * Run: npx tsx src/source-name-correlator.test.ts
+ * Sources to names over a whole call. The intervals have the shape of real calls: activity runs against tile
+ * runs corrected for lag. In the second case the raw overlap picks the same name for both sources, and binding
+ * each source on its own would name two people alike.
  */
 import { correlateSourcesToNames, type Interval } from '../source-name-correlator.js';
 
@@ -18,51 +12,51 @@ const check = (name: string, cond: boolean, detail?: string): void => {
 };
 const runs = (...pairs: Array<[number, number]>): Interval[] => pairs.map(([start, end]) => ({ start, end }));
 
-// ── m34: two humans, both nameable. The thin case — one source's margin is ~13 points. ──
+// ── Two humans, both nameable. The thin case — one source's margin is ~13 points. ──
 {
-  // kai speaks in long runs with his tile lit; Casey's runs are shorter and his tile lags into them.
+  // omar speaks in long runs with his tile lit; Paul's runs are shorter and his tile lags into them.
   const sources = {
     '414': runs([0, 20_000], [40_000, 70_000], [90_000, 110_000]),
     '201': runs([22_000, 38_000], [72_000, 88_000], [112_000, 130_000]),
   };
   const names = {
-    'kai (Unverified)': runs([1000, 21_000], [41_000, 71_000], [91_000, 111_000]),
-    // Casey's tile is lit over his own runs AND smears ~2 s into kai's, the m34 bleed.
-    'Casey Example': runs([23_000, 40_000], [73_000, 90_000], [113_000, 131_000]),
+    'omar (Unverified)': runs([1000, 21_000], [41_000, 71_000], [91_000, 111_000]),
+    // Paul's tile is lit over his own runs AND smears ~2 s into omar's, the usual bleed.
+    'Paul Example': runs([23_000, 40_000], [73_000, 90_000], [113_000, 131_000]),
   };
   const r = correlateSourcesToNames(sources, names);
   const by = Object.fromEntries(r.bindings.map((b) => [b.sourceId, b.name]));
-  check('m34 shape: both sources bind, to different people',
-    by['414'] === 'kai (Unverified)' && by['201'] === 'Casey Example', JSON.stringify(by));
+  check('both sources bind, to different people',
+    by['414'] === 'omar (Unverified)' && by['201'] === 'Paul Example', JSON.stringify(by));
   check('the lag it chose is a measurement, not the default',
     typeof r.lagMs === 'number', String(r.lagMs));
 }
 
-// ── m30: THE TRAP. One tile lit for most of the call; raw co-activity picks it for BOTH sources. ──
+// ── The trap: one tile lit for most of the call; raw co-activity picks it for BOTH sources. ──
 {
   const sources = {
-    '1266': runs([50_000, 120_000], [140_000, 200_000]),   // Kai, the long talker
-    '201': runs([0, 45_000], [125_000, 135_000]),          // Casey, whose tile never lights
+    '1266': runs([50_000, 120_000], [140_000, 200_000]),   // Omar, the long talker
+    '201': runs([0, 45_000], [125_000, 135_000]),          // Paul, whose tile never lights
   };
   // Only ONE name ever appears in the UI, and its lit-time smears across the whole meeting.
-  const names = { 'Kai (Unverified)': runs([0, 130_000], [140_000, 205_000]) };
+  const names = { 'Omar (Unverified)': runs([0, 130_000], [140_000, 205_000]) };
   const r = correlateSourcesToNames(sources, names);
   const by = Object.fromEntries(r.bindings.map((b) => [b.sourceId, b.name]));
-  check('m30 trap: the one name goes to ONE source, not both',
-    r.bindings.length === 1 && by['1266'] === 'Kai (Unverified)', JSON.stringify(r.bindings));
+  check('the one name goes to ONE source, not both',
+    r.bindings.length === 1 && by['1266'] === 'Omar (Unverified)', JSON.stringify(r.bindings));
   check('…and it goes to the source holding the majority of that NAME\'s evidence',
     by['201'] === undefined, JSON.stringify(by));
   check('the refusal is reported, not silent', r.refused.length >= 1, JSON.stringify(r.refused));
 }
 
-// ── m36: a single source and a single name. Trivial, and it must not be over-thought. ──
+// ── A single source and a single name. Trivial, and it must not be over-thought. ──
 {
   const r = correlateSourcesToNames(
     { '201': runs([0, 90_000]) },
-    { 'Casey Example': runs([1000, 91_000]) },
+    { 'Paul Example': runs([1000, 91_000]) },
   );
-  check('m36 shape: the lone source binds to the lone name',
-    r.bindings.length === 1 && r.bindings[0].name === 'Casey Example', JSON.stringify(r.bindings));
+  check('the lone source binds to the lone name',
+    r.bindings.length === 1 && r.bindings[0].name === 'Paul Example', JSON.stringify(r.bindings));
 }
 
 // ── The bars themselves ──

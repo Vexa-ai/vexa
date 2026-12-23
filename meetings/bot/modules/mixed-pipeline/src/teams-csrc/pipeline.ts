@@ -12,9 +12,9 @@ import {
 } from '@vexa/transcribe-buffer';
 import type { TranscriptionResult } from '@vexa/transcribe-whisper';
 import { TrackNamer } from '../naming/index.js';
-import type { TransportEvent } from '../turns/turn-source.js';
-import { teamsWindowHallucinationRule } from '../transcriber/hallucination-gate.js';
-import type { MissingRange } from '../transcriber/chunked-transcriber.js';
+import type { TransportEvent } from '../turns/index.js';
+import { teamsWindowHallucinationRule } from '../transcriber/index.js';
+import type { MissingRange } from '../transcriber/index.js';
 import { TeamsCsrcChannelizer, type TeamsCsrcChannelizerHealth, type TeamsCsrcVirtualFrame } from './channelizer.js';
 import { OwnershipLog, type CsrcOwnershipInterval } from './ownership.js';
 import { SttOutagePolicy } from './stt-outage.js';

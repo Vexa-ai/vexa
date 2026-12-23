@@ -1,22 +1,10 @@
 /**
- * gap-reclaim — regression guard for the segmenter's silence verdict DELETING speech.
- *
- * Only audio inside a turn is ever submitted to STT, so a stretch the segmenter labels
- * silence is never transcribed at all. Measured on clean single-speaker audio with a
- * Deepgram oracle (270s fixture, src/clean-audio-replay.ts): the streaming segmenter
- * declared 131.5s of 270s as speech and 79 of the oracle's 251 words fell outside every
- * declared region — Whisper straight through scored 7.5% WER on the same file, the lane
- * 27.2%, and the gap was words never sent.
- *
- * The lane now submits the inter-turn gap WITH the next turn when it carries energy, and
- * still never sends genuine silence (Whisper hallucinates on it). This test pins both
- * halves, plus the invariant that the ATTRIBUTION window is unchanged — reclaim widens
- * what STT hears, never what the namer resolves over.
- *
- *   tsx src/gap-reclaim.test.ts
+ * The segmenter calls some speech silence, and only audio inside a turn is ever transcribed. So the gap before a
+ * turn is sent with it when it carries energy; real silence never is. The turn's own span, which naming reads,
+ * does not change.
  */
-import { ChunkedTranscriber, type BoundarySource } from '../chunked-transcriber.js';
-import type { BoundaryEvent } from '../../turns/pyannote-segmenter.js';
+import { ChunkedTranscriber, type BoundarySource } from '../../index.js';
+import type { BoundaryEvent } from '../../turns/index.js';
 import type { TranscriptionResult } from '@vexa/transcribe-whisper';
 
 const SR = 16000;

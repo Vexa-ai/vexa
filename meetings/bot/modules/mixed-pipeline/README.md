@@ -1,140 +1,114 @@
-# @vexa/mixed-pipeline — platform-specific transcription over one mixed capture
+# mixed-pipeline
 
-_meetings/ · module · `mixed-capture.v1` (one mixed audio stream + platform hints) → transcript segments._
+**One idea:** a meeting arrives as one mixed audio stream; this module turns it into a transcript where each piece has a speaker's name.
 
-Zoom, MS Teams, the in-tab extension and bot tab-audio all deliver **one mixed
-audio stream** — every speaker muddled together, no pre-mix PCM per participant.
+It never embeds, clusters or fingerprints a voice. Where a turn is cut comes from a turn source. Who spoke it comes from what the platform shows: lit tiles, captions, the roster, and the transport's own source ids. When that is not enough, the piece is published as "Speaker" and repainted in place if a name is earned later.
 
-## Microsoft Teams production path
+Depends on `@vexa/transcribe-buffer` (agreement between passes), `@vexa/transcribe-whisper` (the speech-to-text client) and the segmentation model's runtime. It imports no other module's internals; the repository's import check holds that.
 
-Teams also emits CSRC activity edges from the RTP mixer. The live bot selects
-[`TeamsCsrcGmeetPipeline`](src/teams-csrc-gmeet-pipeline.ts), which turns those edges into
-CSRC-owned virtual channels with [`TeamsCsrcChannelizer`](src/teams-csrc-channelizer.ts). The same
-mixed PCM is routed only to the CSRC owners active at that moment; genuine overlap may therefore
-feed more than one virtual channel. Each channel uses the shared faithful Google Meet window
-([`buffer`](../buffer/) LocalAgreement, prompt feedback, full-text fallback and timeout flush), and
-[`TrackNamer`](src/track-namer.ts) earns the CSRC-to-display-name binding from Teams evidence.
-After confirmation, [`teams-contested-word-marker.ts`](src/teams-contested-word-marker.ts) detects
-phrases proven duplicated by routed-audio overlap, matching text, and nearby Whisper word times.
-The unresolved-pair count stays in pipeline telemetry, both rows keep their verbatim confirmed text,
-and the pipeline does not choose a winner (see [Contested words](#contested-words)). CSRC diagnostic
-notation is evaluation-only ([`eval/mixed-ui`](../../../shared/checks/eval/mixed-ui)) and never enters the API, the
-clients or exports.
+## Two paths, one door
 
-There is **no Pyannote, diarization, clustering, embedding, or voiceprint in the Teams path**.
-Pyannote remains packaged only because Zoom/Jitsi still use the legacy lane; deleting it from those
-platforms is a separate change.
+```
+Microsoft Teams     capture ─► teams-csrc/   a lane per transport source ─► naming/ ─► transcript
+Zoom, Jitsi, a tab  capture ─► transcriber/  ─► turns/   where a turn starts and ends
+                                             └► naming/  who spoke it               ─► transcript
+```
 
-### Contested words
+Everything a host uses is exported from `src/index.ts`. Nothing outside the module imports a deeper path.
 
-Teams supplies one decoded mixed stream, not audio per CSRC, so two virtual channels that are active
-together can both transcribe the same words. A phrase counts as contested only when rows from
-different CSRCs meet all three conditions:
+## Files
 
-1. their routed audio intervals overlap;
-2. their normalized text holds the same contiguous phrase, above the configured threshold; and
-3. the Whisper word times of that phrase are close enough across the two windows.
+```
+mixed-pipeline/
+  src/
+    index.ts                      the single door: every exported name
+    transcriber/                  the mixed lane: one stream in, named segments out
+      index.ts                    the folder's door
+      chunked-transcriber.ts      wires the parts; the host-facing surface
+      callbacks.ts                what the host gives the lane and what it gets back (types)
+      settings.ts                 every tuning number, its environment variable and default, in one table
+      audio-ring.ts               the last two minutes of audio; exact spans are cut from it
+      turn.ts                     a turn and what is remembered about it; the queue's items
+      heartbeat.ts                once a second: what the open turn needs (tick, roll, nothing)
+      missed-edge.ts              audible audio with no turn open: when to open one without a boundary
+      hint-cuts.ts                a platform hint that ends one speaker's turn and starts the next
+      spine-switch.ts             which turn source is listened to, and when that changes
+      confirm-loop.ts             resubmit the unconfirmed window; stable text confirms, the rest is a draft
+      turn-naming.ts              who spoke a turn, and what a late name changes
+      word-owner.ts               who said each word, when the transport says who was audible
+      published.ts                what went out under which name, so a late name repaints it
+      stt-retry.ts                a refused closing window is retried, then recorded as missing
+      output-gates.ts             speech-to-text output the lane will not publish
+      hallucination-gate.ts       names the rule that condemns invented text
+      hallucinations/             this lane's phrase list (data) — see its README
+    turns/                        where a turn starts and ends
+      index.ts                    the folder's door
+      turn-source.ts              what a turn source is (types) and the overlap rule
+      pyannote-turn-source.ts     the segmentation model's boundaries as turn edges
+      csrc-turn-source.ts         the transport's audible-source set as turn edges
+      pyannote-segmenter.ts       streaming wrapper around the model: frames in, boundaries out
+      powerset-boundaries.ts      from per-frame classes to boundaries (pure)
+      onnx-threads.ts             how many threads the model may use inside a container
+    naming/                       who is speaking — see src/naming/README.md
+    teams-csrc/                   the Microsoft Teams path — see src/teams-csrc/README.md
+    replay/                       run the real lane offline
+      index.ts                    the folder's door
+      tape-replay.ts              command: replay a captured tape and report what it measured
+      clean-audio-replay.ts       command: run the lane over a clean recording
+      tape-files.ts               reads a tape and the files beside it
+      durable-rows.ts             the rows a collector would hold after the run
+      replay-report.ts            duplication, attribution, transcript, caption agreement
+      stt.ts, command-line.ts     the two commands' speech-to-text and options
+      virtual-clock.ts            a clock driven by the tape, so a replay takes seconds
+```
 
-This detects a duplicate; it does not identify a speaker. Missing or distant word times mean no
-contested pair, never a wider interval. Transport continuity, transcript context, Whisper confidence,
-row length and CSRC coverage are not used to pick an owner: both channels may hold bit-identical
-audio, so each of these can favour the wrong speaker.
+Dependencies point one way: `transcriber/` uses `turns/` and `naming/`; `teams-csrc/` uses `naming/`, the types of `turns/`, and the phrase rule and missing-range type of `transcriber/`; `replay/` uses the door. `turns/` and `naming/` use nothing else in the module.
 
-**Open design point: an acoustic resolver.** Ownership could be decided from the voice, per meeting,
-after detection and before publication, without changing the shared window:
+## Reading order
 
-- *Reference voices.* For each CSRC, average speaker embeddings over windows where that CSRC alone is
-  active, away from its onset and from any contested phrase, with enough voiced audio. Require at least
-  three windows from distinct turns that agree. Keep them in memory only and drop them when the meeting
-  ends; recognising a voice across meetings is out of scope.
-- *Contested cut.* Use the phrase's word times to cut a short piece of the mixed audio. Embed it only
-  if it holds one stable voice.
-- *Resolve or abstain.* Assign an owner only with enough voiced audio, stable references, a minimum
-  similarity and a margin over the runner-up larger than the spread of the references. Otherwise keep
-  both rows as they are.
+1. `src/index.ts` — the two paths and every exported name.
+2. `transcriber/chunked-transcriber.ts` — the lane in one screen: what is fed, what is asked, how it ends.
+3. `turns/turn-source.ts`, then `csrc-turn-source.ts` — what a turn is and the overlap rule.
+4. `transcriber/confirm-loop.ts` and `heartbeat.ts` — how text becomes confirmed, and when.
+5. `transcriber/turn-naming.ts`, then `naming/README.md` — how a turn gets a name.
+6. `transcriber/stt-retry.ts` — what happens to audio that could not be transcribed.
+7. `teams-csrc/README.md` — the Teams path.
 
-Before it can affect a transcript, an evaluation has to show that held-out clean windows recover their
-own CSRC, that swapping the reference labels swaps the assignment, that short, similar or overlapping
-voices abstain, and that nothing outlives the meeting.
+## How the lane works
 
-## Legacy Zoom/Jitsi path
+- **Audio** goes into the ring and to both turn sources. Nothing else reads frames.
+- **A turn source** says "a turn opened at t0" and "it closed at t1". The lane puts these on one queue and applies them strictly in order, one speech-to-text call at a time.
+- **Confirmation.** Each pass resubmits the open turn's unconfirmed window. Leading text that is stable across passes is confirmed and published; the tail is a draft. A closing pass confirms everything left.
+- **The heartbeat** resubmits the open turn every two seconds, rolls a long monologue so it confirms without waiting for a pause, and commits a draft that has gone quiet. A roll continues the same speaker on the same track.
+- **A hint can cut.** Where the platform's hint is the server's own verdict on who speaks (Jitsi's dominant speaker), a host sets `hintCutsTurns`: a hint for a new name ends the open turn just before it arrived. The segmentation model finds no edge when somebody takes over without a pause, and the first words would go out under the previous name. On such a platform a short turn by a new name is a real reply, so it is not held back.
+- **Overlap.** Two people audible at once are in the same samples. That span is its own contested turn and is published unattributed, never merged into one speaker.
+- **Failure is loud.** A refused window is retried and then recorded as a missing range with its reason. A suppressed segment is reported. A change of turn source is one observation.
 
-Without a proven transport-identity path, the cut is **derived**:
-[`PyannoteSegmenter`](src/pyannote-segmenter.ts) runs
-`onnx-community/pyannote-segmentation-3.0` in-process (via
-[`@huggingface/transformers`](https://www.npmjs.com/package/@huggingface/transformers)
-+ [`onnxruntime-node`](https://www.npmjs.com/package/onnxruntime-node)) and emits a
-boundary on every speaker-set change. That boundary is the **only** cut signal —
-**cut-only, no diarization, no clustering, no embeddings.** Contrast
-[`gmeet-pipeline`](../gmeet-pipeline/) (separate channels, names bound at capture, no
-ONNX).
+## The segmentation model
 
-Each legacy segmentation **turn** is transcribed over the shared engine
-([`buffer`](../buffer/) LocalAgreement confirm + [`whisper`](../whisper/) transcription.v1,
-injected). Names are **derived too**, but cheaply:
-A start-hint for a NEW name can also CUT the open turn (`hintCutsTurns`, on where the hint is the
-server's own voice verdict for a named participant — Jitsi's dominant speaker): the segmenter finds no edge
-when a speaker takes over without a pause or with a similar voice, and the takeover's first words would
-otherwise commit under the previous name. The cut lands `hintCutLagMs` before the hint; the turn it
-opens — and every other turn on such a platform — is not held by the short-UI-switch guard, whose
-premise (a tile flip with no acoustic backing) is the opposite of a hint that IS the edge; on Jitsi
-every "Speaker" row after a quick switch was that guard. A turn is named over the audio it
-TRANSCRIBED (reclaimed start → last STT window end), not its bare segmenter span: a turn opened and
-closed in one instant still carries seconds of speech, and a name looked up over its empty span found
-nothing but slack. A fragment under 1.5 s the confidence gate still leaves unnamed at close takes the
-name with the most lit time over it on such platforms.
-[`ClusterNameBinder`](src/cluster-name-binder.ts) picks the max-overlap **lit hint**
-over the turn span (`recordHint` — Zoom active-speaker DOM, Teams captions /
-voice-outline), each lag-corrected. A turn with no overlapping hint yet publishes
-provisionally under its segmentation id and is **repainted in place** (same segment
-ids) when a later hint window-matches or late-box-claims it. The host wraps the
-emitted segments into the bus envelopes.
+`onnx-community/pyannote-segmentation-3.0`, run in the process. It is downloaded on first use and kept; the bot's image carries it and names its folder in `VEXA_HF_CACHE`. The Teams path never loads it.
 
-## Surface
-`TeamsCsrcGmeetPipeline` · `TeamsCsrcChannelizer` · `TrackNamer` ·
-`ChunkedTranscriber` · `PyannoteSegmenter` · `ClusterNameBinder` · types
-`ChunkedTranscriberCallbacks`, `ChunkSegment`, `BoundarySource`, `BoundaryEvent`,
-`PyannoteSegmenterConfig`, `HintKind`, `HintEvent`.
-Front door: [`src/index.ts`](src/index.ts).
+## Settings
 
-## Verify
+All in `transcriber/settings.ts` (`SETTING_TABLE`): the setting, its environment variable (`VEXA_*`), its default. Three live elsewhere because they belong to one part: `VEXA_CSRC_HYSTERESIS_MS` and `VEXA_CSRC_DEATH_MS` (`turns/csrc-turn-source.ts`), `BOT_ONNX_THREADS` (`turns/onnx-threads.ts`), `VEXA_MIXED_HALLUCINATION_GATE` (`transcriber/hallucination-gate.ts`).
+
+## Tests
+
 ```bash
 pnpm --filter @vexa/mixed-pipeline build
 pnpm --filter @vexa/mixed-pipeline test
 ```
-The goldens are fully **offline and model-free** — each test injects its own
-segmenter (`makeSegmenter`) and a scripted/stub Whisper, so the ONNX model is never
-loaded and there is no network:
-- `confirm-loop.golden.test.ts` — pins the LocalAgreement-3 confirm/pending/prompt/id
-  loop (the shared `@vexa/transcribe-buffer` behavior) with a scripted stub Whisper.
-- `../../../shared/checks/eval/mixed-ui/*.test.mjs` — the evaluation viewers' server, URL guard, timeline and
-  contested-phrase display.
-- `teams-contested-word-marker.test.ts` — pins the evaluation-only exact, symmetric diagnostic and
-  its routed-overlap/word-time negative controls.
-- `teams-csrc-gmeet-pipeline.test.ts` — proves the production Teams publish callback keeps confirmed
-  text verbatim while telemetry counts the unresolved pair and the shared GMeet-compatible buffer
-  remains unchanged.
-- `naming.smoke.test.ts` — a hint name binds to a segmentation turn (hints-only namer).
-- `claim.smoke.test.ts` — late-box claim: a turn that finalized provisionally is
-  repainted to the speaker whose box lit within `CLAIM_WINDOW_MS`.
-- `priority.smoke.test.ts` — a stale open hint decays so a lingering previous speaker
-  can't out-vote the new one.
-- `concurrency.smoke.test.ts` — overlapping/queued speakers don't erase each other.
-- `flicker.smoke.test.ts` — sticky attribution: a brief flicker hint can't flip an
-  already-attributed turn.
-- `hint-evidence.smoke.test.ts` — weak active-speaker evidence (a brief switch that
-  covers little of a long turn) leaves the turn provisional instead of stamping a
-  likely-wrong name; sustained hints still bind.
-- `ending-context.smoke.test.ts` — speech-end cuts send a small trailing context pad
-  to STT so final words survive, while transcript timestamps stay clipped to the
-  committed speech boundary.
-- `text-only-stt.smoke.test.ts` — the minimum custom-STT response (`text` without
-  provider timestamps) spans the submitted speech window and remains publishable.
-- `short-ui-switch.smoke.test.ts` — a short isolated Zoom/Teams UI speaker switch
-  right after a different speaker stays provisional rather than stamping a wrong name;
-  a longer turn by the new speaker still binds.
 
-For the legacy Zoom/Jitsi path, `PyannoteSegmenter.create` lazy-downloads the segmentation model
-from Hugging Face on first use (cached thereafter). Teams never constructs it. The remaining live
-path (real platform page audio → selected platform spine → real STT) is the bot's job.
-Covered by `gate:node`, `gate:isolation`, `gate:exports`, `gate:readme`.
+Each folder's tests are in its own `tests/`. All are offline: an injected cut source and a stub speech-to-text, no model, no network. The test command also runs those of the evaluation viewers in `meetings/shared/checks/eval/mixed-ui`.
+
+| Test | In | Proves |
+|---|---|---|
+| `confirm-loop.golden.test.ts`, `pending-stability.test.ts`, `never-lose-tail.test.ts`, `ending-context.smoke.test.ts`, `gap-reclaim.test.ts`, `priority.smoke.test.ts`, `concurrency.smoke.test.ts` | `transcriber/tests/` | the confirm loop and the queue |
+| `missing-window.test.ts`, `deaf-lane.test.ts`, `text-only-stt.smoke.test.ts` | `transcriber/tests/` | refused windows and missing ranges |
+| `hallucination-gate.test.ts`, `hallucinations-are-subset.test.ts` | `transcriber/tests/` | the gate and its phrase list |
+| `naming.smoke.test.ts`, `claim.smoke.test.ts`, `claim-contested.smoke.test.ts`, `flicker.smoke.test.ts`, `hint-cut.smoke.test.ts`, `handover-name.smoke.test.ts`, `recency-tie.smoke.test.ts`, `hint-outcome.smoke.test.ts`, `short-ui-switch.smoke.test.ts`, `reattribute.smoke.test.ts` | `transcriber/tests/` | `turn-naming.ts` through the whole lane |
+| `turn-source.smoke.test.ts`, `csrc-spine.smoke.test.ts` | `turns/tests/` | the two turn sources and the switch between them |
+| `onnx-threads.test.ts` | `turns/tests/` | the thread cap |
+| `virtual-time-equivalence.test.ts` | `replay/tests/` | a replay on the tape's clock takes the same branches as a live run |
+| `track-namer.smoke.test.ts`, `source-name-correlator.test.ts`, `hint-evidence.smoke.test.ts` | `naming/tests/` | see its README |
+| `pipeline.test.ts`, `stt-outage.test.ts`, `channelizer.test.ts`, `contested-words.test.ts` | `teams-csrc/tests/` | see its README |
