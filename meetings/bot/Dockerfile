@@ -146,7 +146,6 @@ RUN --mount=type=bind,source=meetings/shared/deploy/aws-cli,target=/mnt/aws-cli 
        pulseaudio \
        ffmpeg \
        fluxbox \
-       socat \
        ca-certificates \
        curl \
        unzip \
