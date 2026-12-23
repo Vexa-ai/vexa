@@ -10,6 +10,7 @@ with the cursor it returned.
 |---|---|
 | `__init__.py` | the door: `build_router` |
 | `router.py` | `GET /link/events`: parameters, the 429 answer, nothing else |
+| `wait_for_signal.py` | one call that waits until a line of a meeting is worth an agent's turn |
 | `events.py` | what one read answers, as its ordered steps |
 | `cursor.py` | what the caller hands back between reads, and how it stays under the query cap |
 | `open_reads.py` | at most two open reads per person, counted across replicas |

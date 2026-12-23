@@ -12,7 +12,9 @@ from jsonschema import Draft202012Validator
 
 from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn.fakes import InMemoryMeetingRepo
-from vexa_meeting_api.meeting.record.projection import RESPONSE_OMIT_KEYS, SENSITIVE_KEY_SUFFIXES
+from vexa_meeting_api.meeting.record.projection import (
+    OWNER_ONLY_KEYS, RESPONSE_OMIT_KEYS, SENSITIVE_KEY_SUFFIXES,
+)
 from vexa_meeting_api.events.webhooks.sink import DeliveryResult
 from vexa_meeting_api.events.webhooks import WebhookSink, clean_meeting_data
 from vexa_meeting_api.events.webhooks.envelope import build_envelope
@@ -61,6 +63,14 @@ def test_a_calendar_source_comes_as_stored_but_without_its_raw_event():
     assert "event" in stored["calendar_sources"][0], "the stored row must keep its event"
 
 
+def test_calendar_sources_that_are_not_a_list_of_sources_are_left_out():
+    event = {"event": {"summary": "LEAK"}}
+    for stored in (event, {"c1": event}, "LEAK", None):
+        assert clean_meeting_data({"title": "Weekly", "calendar_sources": stored}) == {"title": "Weekly"}
+    assert clean_meeting_data({"calendar_sources": [[event], "LEAK", {"id": "c1", **event}]}) == {
+        "calendar_sources": [{"id": "c1"}]}
+
+
 def _contract():
     folder = Path("meetings") / "shared" / "contracts" / "webhook.v1"
     folder = next(up / folder for up in Path(__file__).resolve().parents if (up / folder).is_dir())
@@ -81,9 +91,19 @@ def test_the_contracts_example_is_what_a_webhook_sends():
 def test_every_key_the_contract_refuses_is_left_out():
     check, _ = _contract()
     named, _ = check.schema["$defs"]["MeetingData"]["propertyNames"]["not"]["anyOf"]
-    for key in [*named["enum"], *SENSITIVE_KEY_SUFFIXES, *(f"a_{s}" for s in SENSITIVE_KEY_SUFFIXES)]:
+    for key in [*named["enum"], *SENSITIVE_KEY_SUFFIXES, *(f"a_{s}" for s in SENSITIVE_KEY_SUFFIXES),
+                *(f"A_{s}".upper() for s in SENSITIVE_KEY_SUFFIXES), "Session_Token"]:
         assert not check.is_valid({key: "x"}), key
         assert clean_meeting_data({key: "x"}) == {}, key
+
+
+def test_the_contract_names_every_key_that_only_some_readers_get():
+    check, _ = _contract()
+    sent = {"bot_logs", "bot_logs_truncated"}
+    for key in OWNER_ONLY_KEYS - sent | {"transcript_gaps", "retained_context"}:
+        assert not check.is_valid({key: "x"}), key
+    for key in sent:
+        assert check.is_valid({key: "x"}), key
 
 
 def test_the_posted_bytes_carry_none_of_them():

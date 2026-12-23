@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from vexa_meeting_api.bots.spawn.auto_join.sweep import due_rows
 from vexa_meeting_api.schedule.calendar_sync import parse_ics, sync_user
-from vexa_meeting_api.schedule.calendar_sync.service import LINK_IN_USE
+from vexa_meeting_api.schedule.calendar_sync.sync import LINK_IN_USE
 from vexa_meeting_api.outputs.transcripts import create_app
 from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
 from vexa_meeting_api.events.webhooks import clean_meeting_data

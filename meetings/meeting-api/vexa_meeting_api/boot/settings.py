@@ -27,7 +27,7 @@ from vexa_meeting_api.machinery.infra.declared_settings import ConfigError, pref
 from vexa_meeting_api.machinery.infra.logs import log_event
 from vexa_meeting_api.machinery.infra.removed_config import warn_at_boot
 from vexa_meeting_api.outputs.recordings import DEFAULT_BUDGET_BYTES
-from vexa_meeting_api.schedule.calendar_sync.adapters import FEED_ALLOW_ENV, feed_allowance
+from vexa_meeting_api.schedule.calendar_sync.fetch import FEED_ALLOW_ENV, feed_allowance
 from vexa_meeting_api.schedule.calendar_sync.changeover import local_time_changeover
 
 log = logging.getLogger("meeting_api.entrypoint")

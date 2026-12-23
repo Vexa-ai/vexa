@@ -151,7 +151,8 @@ def test_no_list_blocks_nothing():
 def test_the_organiser_is_read_from_what_calendar_sync_actually_stores():
     # The row shape above is not a guess: parse an ICS event and build its source exactly as
     # calendar sync does, then match it.
-    from vexa_meeting_api.schedule.calendar_sync.service import _source_entry, parse_ics
+    from vexa_meeting_api.schedule.calendar_sync import parse_ics
+    from vexa_meeting_api.schedule.calendar_sync.sources import source_entry
 
     ics = ("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:x\r\nBEGIN:VEVENT\r\nUID:e1\r\n"
            "DTSTART:20261020T090000Z\r\nSUMMARY:s\r\n"
@@ -160,7 +161,7 @@ def test_the_organiser_is_read_from_what_calendar_sync_actually_stores():
            "END:VEVENT\r\nEND:VCALENDAR\r\n")
     ev = parse_ics(ics, now=datetime(2026, 10, 19, tzinfo=timezone.utc))["events"][0]
     row = {"data": {"attendees": ev["attendees"],
-                    "calendar_sources": [_source_entry("c", "C", ev["uid"], True, metadata=ev["metadata"])],
+                    "calendar_sources": [source_entry("c", "C", ev["uid"], True, metadata=ev["metadata"])],
                     "constructed_meeting_url": ev["meeting_url"]}}
     assert "organiser" in blocked_reason(row, parse_block("gated.example"))
     assert "invitee" in blocked_reason(row, parse_block("other.example"))

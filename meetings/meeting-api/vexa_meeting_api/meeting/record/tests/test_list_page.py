@@ -1,8 +1,8 @@
 """#584 — the meetings list omits per-row ``data`` and is bounded by a default page size.
 
 The list endpoints (``GET /bots``, ``GET /meetings``) used to embed each meeting's full ``data``
-JSONB per row — 4.6 MB on a real 583-meeting account — which wedged the meeting-api event loop under
-morning load (the 2026-07-15 hosted read outage). ``data`` is not part of the sealed api.v1
+JSONB per row — megabytes for an account with hundreds of meetings — which wedged the meeting-api event loop under
+load. ``data`` is not part of the sealed api.v1
 ``MeetingResponse`` schema; the list now returns only the sealed scalar metadata, bounded by a
 default page size, and a caller fetches one meeting's ``data`` on demand (``GET /meetings/{id}``).
 
@@ -155,8 +155,8 @@ def test_transcript_by_id_projects_calendar_sources_and_keeps_the_stored_snapsho
     projection is unconditional, and the STORED row still has everything the sweep reconciles on.
 
     "Unconditional" means EVERY response edge, and a PATCH's echo of the row it just wrote is one
-    — it was the edge this test's claim did not actually cover (live 2026-08-17: a PATCH reply
-    carried the source's uid plus event.resolved_start / calendar / component). The test below
+    — it was the edge this test's claim did not actually cover (a PATCH reply
+    that carries the source's uid plus event.resolved_start / calendar / component). The test below
     pins both PATCH routes.
     """
     store = InMemoryTranscriptStore()
@@ -186,9 +186,9 @@ PROJECTED_SOURCE = {
 @pytest.mark.parametrize("path", ["/meetings/{mid}", "/meetings/google_meet/abc-defg-hij"])
 def test_patch_response_projects_calendar_sources_on_both_routes(path):
     """The PATCH echo is a response, so the raw ICS snapshot is not in it — on the row-id route and
-    on the native-keyed alias, which forward to the same handler. Measured live 2026-08-17: a
-    ``PATCH /meetings/{id}`` reply shipped ``uid`` + ``event.resolved_start``/``calendar``/
-    ``component`` back to the caller."""
+    on the native-keyed alias, which forward to the same handler. A
+    ``PATCH /meetings/{id}`` reply sends no ``event.resolved_start``/``calendar``/``component`` back to
+    the caller."""
     store = InMemoryTranscriptStore()
     mid = store.seed_meeting(
         user_id=USER, platform="google_meet", native_meeting_id="abc-defg-hij",

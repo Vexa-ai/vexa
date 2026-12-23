@@ -4,10 +4,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Optional
 
-from vexa_meeting_api.schedule.calendar_sync.adapters import fetch_configs
-from vexa_meeting_api.schedule.calendar_sync.runner import (
-    active_configs, aggregate_stamps, read_stamp, store_stamp, sync_user_calendars,
-)
+from vexa_meeting_api.schedule.calendar_sync.connections import active_configs, fetch_configs
+from vexa_meeting_api.schedule.calendar_sync.runner import sync_user_calendars
+from vexa_meeting_api.schedule.calendar_sync.stamps import aggregate_stamps, read_stamp, store_stamp
 
 
 @dataclass(frozen=True)

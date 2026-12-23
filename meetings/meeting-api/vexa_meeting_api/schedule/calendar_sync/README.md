@@ -50,8 +50,7 @@ domain).
     end is two days past, no meeting is between its two times, and a new beginning with no end can be set;
   - once every meeting planned before the beginning is over (the horizon, 14 days), the beginning can
     go. A deployment that set an end keeps both until it has moved over again.
-- `fetch_ics(url, client=None)` — **SSRF-pinned** (`vexa_shared.outbound_url.build_pinned_transport`), 2 MB cap,
-  no redirects; pass a `build_ics_client()` to share one connection pool across a sweep.
+- `fetch_ics(url, client=None)` — **SSRF-pinned** (`vexa_shared.outbound_url.build_pinned_transport`), no redirects; pass a `build_ics_client()` to share one connection pool across a sweep.
   `build_ics_client` builds the transport with the operator's calendar-feed allowance
   (`feed_allowance()`, env `VEXA_CALENDAR_FEED_ALLOW`, parsed at boot): internal hosts/networks a
   feed may be served from. Nothing else in meeting-api uses it. See
@@ -61,6 +60,17 @@ domain).
 - `fetch_configs(admin_api_url, secret)` — the internal discovery hop, page by page. `[]` means
   nobody has a feed; an answer short of every page raises `CalendarConfigsUnavailable`: the sweep
   skips the tick, and sync-now answers `503`, never the `404` of a person with no feed.
+
+## Files
+
+| File | What it holds |
+|---|---|
+| `sweep.py`, `runner.py` | everybody's calendars, on the clock; one person's whole pass |
+| `sync_now.py`, `router.py` | one person's calendars, on request; the routes for it and for the last result |
+| `connections.py`, `fetch.py` | who has a calendar connected; the feed's text |
+| `ics.py`, `ics_snapshot.py`, `occurrences.py` | the feed as meetings to plan; an event as JSON; when it happens next |
+| `sync.py`, `sources.py`, `past_runs.py` | the changes to the rows; which calendars a row came from; what earlier runs mean |
+| `changeover.py`, `stamps.py` | moving to the event's own timezone; the last result in Redis |
 
 ## Wiring (entrypoint)
 The `calendar-sync` loop (`boot/loops_outbound.py`) runs one sweep per `CALENDAR_SYNC_INTERVAL_S`

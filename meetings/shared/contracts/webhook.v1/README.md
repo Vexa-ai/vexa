@@ -61,8 +61,11 @@ this shape.
 - `share_grants` (share-link hashes), and the people a transcript is or was shared with: `transcript_viewers`,
   `share_viewers`, `share_removed`.
 - `auth_userdata_path`, where a signed-in browser profile is stored.
-- Any other top-level key named like a credential (`…_token`, `…_secret`, `…_password`, `…_api_key`, …). `metadata`
-  is the caller's and is not searched.
+- `transcription_run`, the state of a transcription of the recording, and `transcript_gaps`, the audio the bot captured
+  and did not transcribe. The gaps are read with `GET /transcripts/…?include_gaps=true`.
+- `retained_context`, the names and speaking times of everybody in the meeting. They stay where the owner can erase them.
+- Any other top-level key named like a credential (`…_token`, `…_secret`, `…_password`, `…_api_key`, …), in capital or small
+  letters. `metadata` is the caller's and is not searched.
 - The service's own bookkeeping, such as container names and dispatch state.
 
 `golden/MeetingData.calendar-meeting.json` is an example; the producer's tests send it with every withheld key added

@@ -323,7 +323,7 @@ async def test_janitor_ignores_stray_objects_under_the_signal_prefix():
 
 async def test_meeting_fixture_deletion_erases_exactly_that_meetings_tapes():
     from vexa_meeting_api.outputs.recordings.deletion import delete_meeting_fixtures
-    from vexa_meeting_api.outputs.recordings.jsonb import signal_meeting_prefix, signal_tape_key
+    from vexa_meeting_api.outputs.recordings.signal_tapes import signal_meeting_prefix, signal_tape_key
 
     storage = InMemoryStorage()
     mine = [signal_tape_key(user_id=USER, meeting_id=1, session_uid=s, part="captured-signal")

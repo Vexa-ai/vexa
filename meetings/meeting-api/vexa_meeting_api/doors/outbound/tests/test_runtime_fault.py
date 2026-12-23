@@ -34,7 +34,7 @@ from vexa_meeting_api.bots.workloads.http import HttpRuntimeClient
 from vexa_meeting_api.bots.spawn.auto_join.sweep import auto_join_tick
 from vexa_meeting_api.bots.spawn.ports import ENDED_BY_START, MaxBotsExceeded
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
-from vexa_meeting_api.schedule.calendar_sync.service import parse_ics, sync_user
+from vexa_meeting_api.schedule.calendar_sync import parse_ics, sync_user
 from vexa_meeting_api.meeting.record.projection import project_list_data, project_response_data
 from vexa_meeting_api.bots.lifecycle import meet_respawn
 from vexa_meeting_api.bots.spawn.respawn_sweep import respawn_due

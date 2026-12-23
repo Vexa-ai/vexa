@@ -72,7 +72,7 @@ def test_search_and_lists_stay_refused_in_a_shared_chat():
     assert c.get("/meetings", headers=_shared(OWNER, "ws_1")).status_code == 403
 
 
-# ── by the meeting link, as a member (the call's friction: "Meeting not found") ──────────────────
+# ── by the meeting link, as a member ──────────────────
 
 def test_a_member_reads_the_meeting_by_its_link():
     c = _client("ws_1")

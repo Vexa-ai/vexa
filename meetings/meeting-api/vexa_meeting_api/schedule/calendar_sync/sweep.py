@@ -5,10 +5,10 @@ import asyncio
 import logging
 from typing import Any, Awaitable, Callable, Optional
 
-from vexa_meeting_api.schedule.calendar_sync.adapters import (
-    CalendarConfigsUnavailable, build_ics_client, fetch_configs,
-)
-from vexa_meeting_api.schedule.calendar_sync.runner import aggregate_stamps, store_stamp, sync_user_calendars
+from vexa_meeting_api.schedule.calendar_sync.connections import CalendarConfigsUnavailable, fetch_configs
+from vexa_meeting_api.schedule.calendar_sync.fetch import build_ics_client
+from vexa_meeting_api.schedule.calendar_sync.runner import sync_user_calendars
+from vexa_meeting_api.schedule.calendar_sync.stamps import aggregate_stamps, store_stamp
 
 log = logging.getLogger("meeting_api.entrypoint")
 

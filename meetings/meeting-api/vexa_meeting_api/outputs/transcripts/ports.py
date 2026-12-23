@@ -312,14 +312,14 @@ class TranscriptStore(Protocol):
         """OWNER-scoped read of everything 0.12 actually PERSISTS about who was in a meeting.
 
         Returns ``{"meeting_id": int, "invited": [{email, name?, response_status?}], "speakers": [str],
-        "observed": [str] | None}``,
+        "observed": [str] | None, "stated": [str]}``,
         or ``None`` when the caller owns no such meeting (the route maps ``None`` → 404 — never an
         empty roster, which would leak "this meeting exists but is empty" across a tenant boundary).
 
-        Three sources, and they are NOT the same thing:
+        Four sources, and they are NOT the same thing:
 
         * ``invited`` — ``meeting.data['attendees']``, the ATTENDEE lines of the calendar invitation
-          the meeting was imported from (``calendar_sync.service._attendees``). Real people, silent
+          the meeting was imported from (``calendar_sync.ics._attendees``). Real people, silent
           ones included — but only for meetings that came in through a connected calendar feed, and
           it records who was ASKED, not who showed up.
         * ``speakers`` — ``SELECT DISTINCT transcriptions.speaker``, first-heard first. People who
@@ -328,7 +328,8 @@ class TranscriptStore(Protocol):
 
         * ``observed`` — the names on ``meeting.data['retained_context']``, the roster the bot saw
           (Vexa-ai/vexa#861). ``None``, not ``[]``, when the bot reported none. This port must never
-          synthesize it from the two above: speech and invitations are not attendance."""
+          synthesize it from the two above: speech and invitations are not attendance.
+        * ``stated`` — ``meeting.data['participants']``, the names given with an uploaded recording."""
         ...
 
     async def transcript_erased(self, meeting_id: int) -> bool:
@@ -343,6 +344,11 @@ class TranscriptStore(Protocol):
         """Persist one ingested transcript segment for ``meeting_id`` (keyed by its
         ``segment_id`` — stable identity, last-write-wins, exactly the collector's Redis-hash
         persistence)."""
+        ...
+
+    async def changed_after(self, meeting_id: int, segment_ids: list[str], moment: datetime) -> set[str]:
+        """Which of these segments were stored finished, or withdrawn, after ``moment``. Ingest asks
+        it before it takes in a message that waited, so an old version never replaces a newer one."""
         ...
 
     async def live_rows(self, meeting_id: int) -> dict:
@@ -652,6 +658,10 @@ class RedisBus(Protocol):
         replica's orphaned batch is otherwise never re-delivered; this is the seam a surviving
         replica uses to pick it up. One bounded call per tick (XAUTOCLAIM returns a continuation
         cursor; the next tick continues) — never loops-to-exhaustion inside one call."""
+        ...
+
+    async def times_delivered(self, *, group: str, stream: str, message_id: str) -> int:
+        """How many times an unacknowledged entry was handed out; 0 when it is not waiting."""
         ...
 
     async def list_consumers(

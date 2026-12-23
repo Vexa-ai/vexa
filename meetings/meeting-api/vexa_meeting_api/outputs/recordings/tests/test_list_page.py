@@ -1,7 +1,7 @@
-"""``GET /recordings`` is a PAGE, newest first, in a list shape — fr_db203061a7a1d953.
+"""``GET /recordings`` is a PAGE, newest first, in a list shape.
 
-An agent called the MCP's ``list_recordings(limit=3)`` on the production deployment and received
-all 201 of the account's recordings: 1.6 MB, oldest first, each row carrying the per-chunk upload
+An agent called the MCP's ``list_recordings(limit=3)`` and received
+all of an account's recordings: megabytes, oldest first, each row carrying the per-chunk upload
 bookkeeping of every media file it was assembled from. Three faults, and the first is the one worth
 naming: ``limit`` and ``offset`` were forwarded correctly by the MCP tool AND by the gateway, and
 then dropped in silence by this route, because FastAPI ignores a query parameter the handler does
@@ -9,7 +9,7 @@ not declare. **An argument that is accepted and ignored is worse than one that i
 caller cannot tell that the answer is not the one they asked for.
 
 The other two are what makes the answer expensive when it is right: no ordering at all (there is no
-recordings table — they live in ``meeting.data`` JSONB, and ``service.py`` appends the newest to the
+recordings table — they live in ``meeting.data`` JSONB, and an upload appends the newest to the
 TAIL, so the natural order is oldest-first), and no list projection (``storage_path``,
 ``chunk_seq``, ``chunk_count``, ``first_chunk_at``, … per media file — how the bytes were assembled,
 which nothing in a list renders).
@@ -24,7 +24,7 @@ from fastapi.testclient import TestClient
 
 from vexa_meeting_api.outputs.recordings import build_router
 from vexa_meeting_api.outputs.recordings.fakes import InMemoryRecordingRepo, InMemoryStorage
-from vexa_meeting_api.outputs.recordings.router import LIST_MEDIA_FILE_KEYS, LIST_RECORDING_KEYS
+from vexa_meeting_api.outputs.recordings.listing import LIST_MEDIA_FILE_KEYS, LIST_RECORDING_KEYS
 
 USER, OTHER = 7, 8
 HDRS = {"x-user-id": str(USER)}
@@ -39,7 +39,7 @@ BOOKKEEPING_KEYS = (
 
 
 def _rec(n: int, *, meeting_id: int) -> dict:
-    """A recording row the shape ``recordings/jsonb.py`` writes — content next to bookkeeping."""
+    """A recording row the shape ``recordings/record.py`` writes — content next to bookkeeping."""
     return {
         "id": 1000 + n,
         "meeting_id": meeting_id,
@@ -79,7 +79,7 @@ def _client(count: int = 5, *, meetings: int = 1, user_id: int = USER):
 # ── the limit ────────────────────────────────────────────────────────────────────────────────────
 
 def test_limit_is_honoured():
-    """THE friction, in one line: ask for three, get three."""
+    """Ask for three, get three."""
     _repo, client = _client(count=10)
     body = client.get("/recordings?limit=3", headers=HDRS).json()
     assert len(body["recordings"]) == 3
@@ -105,7 +105,7 @@ def test_a_default_page_size_applies_when_the_caller_asks_for_nothing():
 
 
 def test_an_out_of_range_limit_is_refused_not_silently_clamped():
-    """Refusing is the whole lesson of this friction: a page argument that is accepted and then
+    """A page argument that is accepted and then
     ignored leaves the caller unable to tell the answer is not the one they asked for."""
     _repo, client = _client(count=3)
     assert client.get("/recordings?limit=5000", headers=HDRS).status_code == 422

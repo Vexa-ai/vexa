@@ -25,29 +25,19 @@ Public surface:
 """
 from __future__ import annotations
 
-from vexa_meeting_api.outputs.recordings.jsonb import (
-    SIGNAL_PROMOTED_MARKER,
-    SIGNAL_ROOT_PREFIX,
-    SIGNAL_TAPE_PARTS,
-    SIGNAL_TAPE_PART_FORMATS,
-    apply_chunk_to_recording,
-    chunk_storage_key,
-    master_storage_key,
-    new_recording_numeric_id,
-    signal_tape_key,
-    signal_tape_prefix,
+from vexa_meeting_api.outputs.recordings.record import apply_chunk_to_recording, new_recording_numeric_id
+from vexa_meeting_api.outputs.recordings.signal_tapes import (
+    SIGNAL_MEDIA_TYPE, SIGNAL_PROMOTED_MARKER, SIGNAL_ROOT_PREFIX, SIGNAL_TAPE_PARTS,
+    SIGNAL_TAPE_PART_FORMATS, signal_tape_key, signal_tape_prefix, upload_signal_tape,
 )
-from vexa_meeting_api.outputs.recordings.errors import MeetingErased, MeetingNotTerminal
+from vexa_meeting_api.outputs.recordings.storage_keys import chunk_storage_key, master_storage_key
+from vexa_meeting_api.outputs.recordings.errors import (
+    InvalidSignalTape, MeetingErased, MeetingNotTerminal, SessionNotFound,
+)
 from vexa_meeting_api.outputs.recordings.ports import RecordingRepo, Storage
 from vexa_meeting_api.outputs.recordings.router import build_router
-from vexa_meeting_api.outputs.recordings.service import (
-    SIGNAL_MEDIA_TYPE,
-    InvalidSignalTape,
-    SessionNotFound,
-    finalize_master,
-    upload_chunk,
-    upload_signal_tape,
-)
+from vexa_meeting_api.outputs.recordings.finalize import finalize_master
+from vexa_meeting_api.outputs.recordings.upload import upload_chunk
 from vexa_meeting_api.outputs.recordings.signal_tape_budget import DEFAULT_BUDGET_BYTES, DEFAULT_MIN_AGE_S, sweep_signal_tapes
 
 __all__ = [

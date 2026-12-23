@@ -23,7 +23,7 @@ from vexa_meeting_api.outputs.recordings import build_router, upload_chunk
 from vexa_meeting_api.outputs.recordings.adapters import AzureBlobStorage, GCSStorage, S3Storage
 from vexa_meeting_api.outputs.recordings.deletion import RecordingInAnotherStore, delete_recording_objects
 from vexa_meeting_api.outputs.recordings.fakes import InMemoryStorage
-from vexa_meeting_api.outputs.recordings.jsonb import store_of
+from vexa_meeting_api.outputs.recordings.storage_keys import store_of
 
 HEADERS = {"x-user-id": str(USER)}
 

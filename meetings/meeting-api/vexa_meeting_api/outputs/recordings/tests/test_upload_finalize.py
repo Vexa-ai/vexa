@@ -15,7 +15,8 @@ from vexa_meeting_api.bots.spawn import mint_meeting_token
 from vexa_meeting_api.outputs.recordings.codec import build_recording_master
 from vexa_meeting_api.outputs.recordings import build_router, finalize_master, upload_chunk
 from vexa_meeting_api.outputs.recordings.fakes import InMemoryRecordingRepo, InMemoryStorage
-from vexa_meeting_api.outputs.recordings.jsonb import apply_chunk_to_recording, chunk_storage_key
+from vexa_meeting_api.outputs.recordings.record import apply_chunk_to_recording
+from vexa_meeting_api.outputs.recordings.storage_keys import chunk_storage_key
 
 SECRET = "test-admin-token"
 USER = 7
@@ -367,7 +368,7 @@ async def test_multichunk_plus_empty_final_raw_serves_master_not_signal_chunk():
     rid, mf = rec["id"], _first_audio(rec)
     # A3 defence-in-depth: the stored pointer must never be the zero-byte final-signal chunk.
     # Read off the DETAIL route: `storage_path` is upload bookkeeping and the list row no longer
-    # carries it (fr_db203061a7a1d953) — the property is about what is stored, not about which
+    # carries it — the property is about what is stored, not about which
     # route shows it.
     detail = client.get(f"/recordings/{rid}", headers=_HDRS)
     assert detail.status_code == 200, detail.text

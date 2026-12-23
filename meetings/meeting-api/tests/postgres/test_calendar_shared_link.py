@@ -7,7 +7,7 @@ import os
 
 import pytest
 
-from vexa_meeting_api.schedule.calendar_sync.service import LINK_IN_USE
+from vexa_meeting_api.schedule.calendar_sync.sync import LINK_IN_USE
 from vexa_meeting_api.schedule.calendar_sync.tests.test_shared_link import DAILY, PRODUCT, ROOM, _rows, _sync
 from tests.postgres.test_room_history import _EVENT_TIME
 

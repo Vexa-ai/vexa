@@ -8,10 +8,9 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from vexa_meeting_api.bots.spawn import mint_meeting_token
-from vexa_meeting_api.outputs.recordings import build_router, finalize_master, upload_chunk
-from vexa_meeting_api.outputs.recordings import service
+from vexa_meeting_api.outputs.recordings import build_router, finalize, finalize_master, upload_chunk
 from vexa_meeting_api.outputs.recordings.fakes import InMemoryRecordingRepo, InMemoryStorage
-from vexa_meeting_api.outputs.recordings.jsonb import valid_gaps, valid_parts
+from vexa_meeting_api.outputs.recordings.record import valid_gaps, valid_parts
 from vexa_meeting_api.outputs.recordings.media_metadata import MediaMetadataFault, join_webm_parts
 
 SECRET = "test-admin-token"
@@ -109,7 +108,7 @@ def test_parts_far_from_the_recordings_start_are_ignored():
 async def test_a_part_that_can_be_read_later_is_no_longer_reported(monkeypatch):
     repo, storage = _seeded()
     lost = [{"start_ms": 5000, "end_ms": 6000, "reason": "part_unreadable"}]
-    monkeypatch.setattr(service, "join_webm_parts", lambda parts: (b"master", 9.0, lost if len(parts[-1][0]) < 4 else []))
+    monkeypatch.setattr(finalize, "join_webm_parts", lambda parts: (b"master", 9.0, lost if len(parts[-1][0]) < 4 else []))
     for seq, data in enumerate((b"a0", b"a1", b"b2")):
         receipt = await _send(repo, storage, seq, data, **({"parts": PARTS} if seq >= 2 else {}))
     await finalize_master(repo, storage, meeting_id=MEETING, recording_id=receipt["recording_id"])
@@ -123,8 +122,8 @@ async def test_a_part_that_can_be_read_later_is_no_longer_reported(monkeypatch):
 async def test_a_recording_in_one_piece_is_still_a_plain_concatenation(monkeypatch):
     repo, storage = _seeded()
     seen = []
-    monkeypatch.setattr(service, "seekable_webm", lambda data: (seen.append(data), (data, 1.0))[1])
-    monkeypatch.setattr(service, "join_webm_parts", lambda parts: pytest.fail("one piece needs no join"))
+    monkeypatch.setattr(finalize, "seekable_webm", lambda data: (seen.append(data), (data, 1.0))[1])
+    monkeypatch.setattr(finalize, "join_webm_parts", lambda parts: pytest.fail("one piece needs no join"))
     await _send(repo, storage, 0, b"\x1a\x45\xdf\xa3a")
     receipt = await _send(repo, storage, 1, b"b", final=True)
     await finalize_master(repo, storage, meeting_id=MEETING, recording_id=receipt["recording_id"])
@@ -135,7 +134,7 @@ async def test_chunks_are_grouped_by_part_and_an_unreadable_part_is_reported(mon
     repo, storage = _seeded()
     seen = []
     lost = {"start_ms": 5000, "end_ms": 6000, "reason": "part_unreadable"}
-    monkeypatch.setattr(service, "join_webm_parts", lambda parts: (seen.append(parts), (b"master", 9.0, [lost]))[1])
+    monkeypatch.setattr(finalize, "join_webm_parts", lambda parts: (seen.append(parts), (b"master", 9.0, [lost]))[1])
     for seq, data in enumerate((b"a0", b"a1", b"b2", b"b3")):
         await _send(repo, storage, seq, data, **({"parts": PARTS, "gaps": GAPS} if seq >= 2 else {}))
     receipt = await _send(repo, storage, 4, b"", final=True, parts=PARTS, gaps=GAPS)

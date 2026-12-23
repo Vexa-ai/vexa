@@ -40,13 +40,13 @@ ROOM_PRINCIPAL = "room_principal"
 
 def owns(row_user_id, data, user_id) -> bool:
     """Is ``user_id`` the row's personal OWNER? The account it is keyed to, unless a room's turn made
-    it (``ROOM_PRINCIPAL``). The SQL stores apply the same rule (``adapters._owned``)."""
+    it (``ROOM_PRINCIPAL``). The SQL stores apply the same rule (``sql.owned_by``)."""
     return row_user_id == user_id and not (isinstance(data, dict) and data.get(ROOM_PRINCIPAL))
 
 
 def deletable(row_user_id, data, user_id, account: bool = False) -> bool:
     """May this delete reach the row? A person deletes what they own; deleting their ACCOUNT takes every
-    meeting keyed to it, a room's included (``adapters._deletable`` is the same rule in SQL)."""
+    meeting keyed to it, a room's included (``sql.deletable`` is the same rule in SQL)."""
     return row_user_id == user_id if account else owns(row_user_id, data, user_id)
 
 

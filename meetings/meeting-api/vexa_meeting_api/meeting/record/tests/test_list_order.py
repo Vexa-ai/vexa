@@ -2,8 +2,7 @@
 
 A calendar-managed row is created at IMPORT time — possibly days before the meeting — so the old
 `created_at DESC` list buried a meeting that was live RIGHT NOW under every row created since the
-import. Witnessed in production 2026-08-18 (one row: imported Aug 16 22:40, scheduled Aug 18
-09:00, sat at list position 19 while its owner was in the meeting).
+import, while its owner was in the meeting.
 
 The list-view sort is now, in order:
   1. non-terminal rows (scheduled/requested/joining/awaiting_admission/active/stopping) pin ABOVE
@@ -56,7 +55,7 @@ def _ids(response):
 
 @pytest.mark.parametrize("path", ["/bots", "/meetings"])
 def test_live_calendar_meeting_leads_the_list(path):
-    """The row-90005 shape: a calendar row imported on the 16th, live on the 18th, with a pile of
+    """A calendar row imported on the 16th, live on the 18th, with a pile of
     rows created SINCE the import. Under created_at DESC it sat at position 19; it must be row 0."""
     store = InMemoryTranscriptStore()
     live = _seed(store, "live-now", status="active",

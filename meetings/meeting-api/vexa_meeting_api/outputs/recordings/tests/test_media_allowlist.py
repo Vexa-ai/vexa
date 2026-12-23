@@ -15,10 +15,10 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from vexa_meeting_api.bots.spawn import mint_meeting_token
-from vexa_meeting_api.outputs.recordings import build_router
-from vexa_meeting_api.outputs.recordings import adapters
+from vexa_meeting_api.outputs.recordings import adapters, build_router
 from vexa_meeting_api.outputs.recordings.fakes import InMemoryRecordingRepo, InMemoryStorage
-from vexa_meeting_api.outputs.recordings.jsonb import RECORDING_MEDIA_FORMATS, RECORDING_MEDIA_TYPES, chunk_storage_key
+from vexa_meeting_api.outputs.recordings.media import RECORDING_MEDIA_FORMATS, RECORDING_MEDIA_TYPES
+from vexa_meeting_api.outputs.recordings.storage_keys import chunk_storage_key
 from vexa_meeting_api.outputs.recordings.ports import RecordingRepo
 
 SECRET = "recording-media-allowlist-key-0123456789abcdef"

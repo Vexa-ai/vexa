@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+from vexa_meeting_api.machinery.infra.instants import iso, parse_instant
+
 # ``next_since`` is this far before the read began, so a write that overlaps the read, or a clock a
 # little behind this one, is sent again on the next poll instead of being missed.
 LAG_SEC = 5.0
@@ -26,24 +28,6 @@ RETRACTED_TTL_SEC = 3600
 def retracted_key(meeting_id) -> str:
     """The Redis hash of withdrawn segments: ``{segment_id: when}``."""
     return f"meeting:{meeting_id}:retracted"
-
-
-def parse_instant(raw) -> Optional[datetime]:
-    """An ISO-8601 instant as an aware UTC datetime (one without an offset is UTC), or None."""
-    if not isinstance(raw, str) or not raw.strip():
-        return None
-    # A "+" in a query string that was not percent-encoded arrives as a space.
-    text = raw.strip().replace(" ", "+") if "T" in raw else raw.strip()
-    try:
-        parsed = datetime.fromisoformat(text.replace("Z", "+00:00").replace("z", "+00:00"))
-        return (parsed.astimezone(timezone.utc) if parsed.tzinfo
-                else parsed.replace(tzinfo=timezone.utc))
-    except (ValueError, OverflowError):
-        return None
-
-
-def iso(dt: datetime) -> str:
-    return dt.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 def changed_since(stamp, since: Optional[datetime]) -> bool:
@@ -73,3 +57,15 @@ class Cursor:
         doc["resynced"] = self.since is None
         doc["retracted_segment_ids"] = [] if self.since is None else sorted(
             sid for sid, at in retracted.items() if sid not in present and changed_since(at, self.since))
+
+
+def changed_after(live: dict, withdrawn: dict, segment_ids: list, moment: datetime) -> set:
+    """The ids whose finished form entered the live rows, or that were withdrawn, after ``moment``."""
+    def later(stamp) -> bool:
+        try:
+            return datetime.fromisoformat(stamp) > moment
+        except (TypeError, ValueError):
+            return False
+
+    return {i for i in segment_ids
+            if later(withdrawn.get(i)) or (live.get(i, {}).get("completed") and later(live[i].get("updated_at")))}

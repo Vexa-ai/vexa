@@ -8,9 +8,9 @@ from __future__ import annotations
 from typing import Optional
 
 from vexa_meeting_api.outputs.recordings.errors import MeetingErased
-from vexa_meeting_api.outputs.recordings.jsonb import recording_stores, signal_meeting_prefix
+from vexa_meeting_api.outputs.recordings.signal_tapes import signal_meeting_prefix
+from vexa_meeting_api.outputs.recordings.storage_keys import recording_stores
 from vexa_meeting_api.outputs.recordings.ports import RecordingRepo, Storage
-
 
 #: What a delete answers for. Backups expire under the deployment's own retention.
 DELETION_SCOPE = "primary_object_storage"

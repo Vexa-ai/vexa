@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from vexa_meeting_api.outputs.transcripts import app as collector_app
+from vexa_meeting_api.outputs.link import wait_for_signal as waiting
 from vexa_meeting_api.outputs.transcripts import create_app
 from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
 
@@ -22,7 +22,7 @@ def _seg(i, text, speaker="Anna"):
 
 @pytest.fixture(autouse=True)
 def fast(monkeypatch):
-    monkeypatch.setattr(collector_app, "SIGNAL_POLL_S", 0.01)
+    monkeypatch.setattr(waiting, "SIGNAL_POLL_S", 0.01)
 
 
 def _store(segments, status="active"):
@@ -96,7 +96,7 @@ def test_the_wait_is_bounded_under_the_gateway_forward():
     store, _ = _store([])
     client = TestClient(create_app(store, redis=None))
     assert client.get(URL, headers=HEAD, params={"timeout_sec": 26}).status_code == 422
-    assert collector_app.SIGNAL_WAIT_MAX_S < 30
+    assert waiting.SIGNAL_WAIT_MAX_S < 30
 
 
 def test_someone_elses_meeting_is_404():
@@ -167,7 +167,7 @@ def test_a_name_heard_before_is_not_new_and_claude_outranks_noted():
     store, _ = _store(segs)
     body = TestClient(create_app(store, redis=None)).get(URL, headers=HEAD, params={"timeout_sec": 1, "notes": 1}).json()
     assert body["signal"] == "addressed" and body["noted"] == []
-    from vexa_meeting_api.outputs.transcripts.app import noted_lines
+    from vexa_meeting_api.outputs.link.wait_for_signal import noted_lines
     assert [n["index"] for n in noted_lines(segs, 0)] == [0]
 
 
@@ -210,7 +210,7 @@ def test_a_stranger_is_not_signalled():
 
 def test_a_person_removed_mid_wait_gets_404_within_five_seconds(monkeypatch):
     """Design §4: the wait re-reads through the access rule each tick (N = 5 s)."""
-    monkeypatch.setattr(collector_app, "SIGNAL_POLL_S", 2.0)
+    monkeypatch.setattr(waiting, "SIGNAL_POLL_S", 2.0)
     from vexa_meeting_api.meeting.sharing import access_list as share_access
     store, mid = _shared([_seg(0, "Quiet talk.")])
     client = TestClient(create_app(store, redis=None))

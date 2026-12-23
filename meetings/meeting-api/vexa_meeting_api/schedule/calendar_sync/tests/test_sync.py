@@ -409,9 +409,9 @@ async def test_sync_adopts_manual_plan_on_same_link():
 
 
 async def test_sync_adopts_a_LIVE_row_on_the_same_link_and_never_duplicates_it():
-    """The live 2026-08-17 defect: a manual bot is already in the room when the calendar imports
+    """A manual bot is already in the room when the calendar imports
     the same Meet. The import must attach to the live row — a sibling row is what the auto-join
-    sweep then sends a SECOND bot for (rows 90001 live + 90002 imported, native mmm-nnnn-ppp)."""
+    sweep then sends a SECOND bot for."""
     store = InMemoryTranscriptStore()
     live = store.seed_meeting(
         user_id=USER, platform="google_meet", native_meeting_id="abc-defg-hij",
@@ -709,10 +709,9 @@ async def test_the_sweep_reads_the_owners_current_rights_and_passes_them_on():
         asked.append(uid)
         return set()          # a viewer now
 
-    import vexa_meeting_api.schedule.calendar_sync.runner as runner_mod
     async def fake_fetch(url, client=None):
         return _ics(_event()), None
-    import vexa_meeting_api.schedule.calendar_sync as cs
+    import vexa_meeting_api.schedule.calendar_sync.runner as cs
     orig = cs.fetch_ics
     cs.fetch_ics = fake_fetch
     try:
@@ -930,7 +929,7 @@ async def test_shared_rows_stay_current_across_a_users_calendars():
     assert [entry["id"] for entry in rows] == [row["id"]]
 
 
-# ---- the auto-join retry storm (live 2026-08-17) --------------------------------
+# ---- the auto-join retry storm --------------------------------
 
 class _SharedStore(InMemoryTranscriptStore):
     """The transcript store, over rows the bot-spawn repo also understands.
@@ -976,9 +975,8 @@ async def test_failed_auto_join_does_not_restorm_through_a_recreated_row():
     """Spawn → the bot fails to join → re-sync the SAME feed → NO second dispatch inside the
     backoff, exactly ONE once it expires.
 
-    The measured shape (staging 2026-08-17): a meeting's bot failed at 20:06:25,
-    calendar sync recreated the same UID as a new row at 20:06:35, and the sweep dispatched again
-    at 20:06:42 — one bot every ~2.5 minutes until the 600s grace closed. The terminal row dropped
+    What it prevents: a meeting's bot failed, calendar sync recreated the same UID as a new row
+    seconds later, and the sweep dispatched again — one bot every ~2.5 minutes until the 600s grace closed. The terminal row dropped
     out of sync's UID index, so a sibling was created; the sibling was brand new, so it carried no
     backoff and was due on sight.
     """
@@ -1220,7 +1218,7 @@ async def test_a_failed_run_does_not_bring_back_a_bot_the_person_switched_off(au
     assert (row["data"]["scheduled_at"], row["data"]["auto_join"]) == ("2026-07-15T15:00:00+00:00", True)
 
 
-# ---- one event's snapshot is ONE event's (live 2026-08-17: 4 UIDs in one snapshot) -----------
+# ---- one event's snapshot is ONE event's -----------
 
 def test_event_snapshot_holds_only_its_own_properties():
     """icalendar's ``property_items`` walks DESCENDANTS by default, so every event's stored

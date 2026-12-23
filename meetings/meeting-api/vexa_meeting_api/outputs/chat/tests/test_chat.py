@@ -428,21 +428,21 @@ async def test_a_failed_chat_publish_never_fails_ingest():
 
 
 def test_the_transcriptions_upsert_carries_the_segment_source():
-    from vexa_meeting_api.outputs.transcripts.adapters import _SEGMENT_UPSERT_SQL, _segment_upsert_rows
+    from vexa_meeting_api.outputs.transcripts.sql_segments import SEGMENT_UPSERT_SQL, segment_upsert_rows
 
-    [row] = _segment_upsert_rows(5, [_chat_segment(1, "Alice", "kept")])
+    [row] = segment_upsert_rows(5, [_chat_segment(1, "Alice", "kept")])
     assert row["source"] == "chat"
-    assert ":source" in _SEGMENT_UPSERT_SQL and "source = EXCLUDED.source" in _SEGMENT_UPSERT_SQL
+    assert ":source" in SEGMENT_UPSERT_SQL and "source = EXCLUDED.source" in SEGMENT_UPSERT_SQL
 
 
 def test_a_durable_transcriptions_row_reads_back_its_source():
     from types import SimpleNamespace
 
-    from vexa_meeting_api.outputs.transcripts.adapters import _persisted_segment, _segment_to_api
+    from vexa_meeting_api.outputs.transcripts.sql_segments import persisted_segment, segment_to_api
 
     row = SimpleNamespace(start_time=CHAT_AT, end_time=CHAT_AT, text="kept", language=None,
                           speaker="Alice", segment_id="sess-1:chat:1", source="chat")
-    assert _segment_to_api(_persisted_segment(row))["source"] == "chat"
+    assert segment_to_api(persisted_segment(row))["source"] == "chat"
 
 
 def test_both_schema_models_declare_the_transcriptions_source_column():

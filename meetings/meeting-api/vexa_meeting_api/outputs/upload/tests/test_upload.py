@@ -6,6 +6,7 @@ the Postgres-gated one (``MEETING_API_TEST_DATABASE_URL``, an empty database).
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -138,6 +139,38 @@ def test_a_server_error_before_the_job_frees_the_upload_slot(monkeypatch, tmp_pa
         with pytest.raises(OSError):
             client.post("/meetings/upload", content=b"audio", headers=OWNER)
     assert client.post("/meetings/upload", content=b"audio", headers=OWNER).status_code == 202
+
+
+def test_the_names_given_with_an_upload_are_on_the_meeting(monkeypatch, tmp_path):
+    client, _, _ = rig(monkeypatch, tmp_path, lambda request: httpx.Response(200, json={"segments": [SEGMENT]}))
+    r = client.post("/meetings/upload", params={"participants": '["Ana", " Bo ", "Ana"]'}, content=b"audio", headers=OWNER)
+    assert r.status_code == 202, r.text
+    assert r.json()["data"]["participants"] == [{"name": "Ana"}, {"name": "Bo"}]
+    path = f"/meetings/upload/{r.json()['native_meeting_id']}"
+    assert meetings(client)[0]["data"]["participants"] == [{"name": "Ana"}, {"name": "Bo"}]
+    who = client.get(f"{path}/participants", headers=OWNER).json()
+    assert who["participants"] == [{"name": n, "email": None, "source": "upload"} for n in ("Ana", "Bo")]
+    assert client.get(f"{path}/participants", headers=STRANGER).status_code == 404
+
+
+async def test_deleting_the_meeting_erases_the_names_given_with_it():
+    store = InMemoryTranscriptStore()
+    row = await store.create_planned_meeting(7, platform="upload", native_meeting_id="up-1", auto_join=False,
+                                             upload={"deadline": "2026-12-01T10:00:00+00:00"}, participants=["Ana"])
+    await store.fail_upload(row["id"], {"source": "stt", "kind": "refused"})
+    assert await store.finalize_completed_artifact_deletion(7, row["id"]) is True
+    assert "participants" not in store._meetings[row["id"]]["data"]
+
+
+@pytest.mark.parametrize("given", [
+    "Ana, Bo", '"Ana"', '{"name": "Ana"}', '["Ana", 7]', '["Ana", " "]', '["A\\nB"]', "[" * 5000,
+    json.dumps(["x" * 201]), json.dumps(["x"] * 101),
+])
+def test_a_malformed_list_of_names_is_refused(monkeypatch, tmp_path, given):
+    client, _, sent = rig(monkeypatch, tmp_path, lambda request: httpx.Response(500))
+    r = client.post("/meetings/upload", params={"participants": given}, content=b"audio", headers=OWNER)
+    assert r.status_code == 422 and "participants" in r.text
+    assert meetings(client) == [] and sent == []
 
 
 async def test_an_upload_past_its_deadline_is_failed_as_interrupted():

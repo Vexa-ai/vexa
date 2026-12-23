@@ -1,50 +1,29 @@
-"""recording.v1 JSONB record materialization — the ``meeting.data['recordings'][]`` writer.
-
-Ported from the parent ``recording_jsonb.py``: fold one uploaded chunk into the recording's JSONB
-payload — per-type ``media_files`` cumulative tracking, late-chunk-master-preserve (Pack U.7), and
-sticky COMPLETED status. PURE dict logic, NO IO/DB: the route keeps the storage upload + the row
-lock + commit; this owns only the record shape (recordings live in ``meetings.data`` JSONB — there
-is NO separate recordings table).
-"""
+"""A recording's entry in the meeting's row, and what one more chunk changes in it."""
 from __future__ import annotations
 
-import hashlib
-import os
 import re
-import uuid
 from datetime import datetime, timezone
 from typing import Any, Optional
+import hashlib
+import os
+import uuid
+
+from vexa_meeting_api.outputs.recordings.storage_keys import recording_stores, store_of
 
 _STATUS_COMPLETED = "completed"
+
 _STATUS_IN_PROGRESS = "in_progress"
+
 _SOURCE_BOT = "bot"
 
 
-def _now_iso() -> str:
+def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 def new_recording_numeric_id() -> int:
     """A random 12-digit recording id (parent ``new_recording_numeric_id``)."""
     return int(uuid.uuid4().int % 900000000000 + 100000000000)
-
-
-def store_of(label: Optional[str]) -> str:
-    """The store a ``STORAGE_BACKEND`` value or a ``storage_backend`` label names: ``azure``, ``gcs``,
-    or ``s3`` for every other one, an absent label included (all of them meant the S3-compatible
-    store, the only one there was)."""
-    name = str(label or "").strip().lower()
-    return name if name in ("azure", "gcs") else "s3"
-
-
-def recording_stores(recording: dict) -> set[str]:
-    """Every store that holds bytes of ``recording``, from its media files' labels."""
-    stores: set[str] = set()
-    for mf in recording.get("media_files") or []:
-        if isinstance(mf, dict):
-            stores.add(store_of(mf.get("storage_backend")))
-            stores.update(store_of(label) for label in mf.get("earlier_stores") or [])
-    return stores
 
 
 def session_recording_numeric_id(session_uid: str) -> int:
@@ -59,7 +38,9 @@ def session_recording_numeric_id(session_uid: str) -> int:
 
 #: No recording runs this long; a time past it is a broken clock, not a gap.
 _MAX_OFFSET_MS = 48 * 3600 * 1000
+
 _MAX_CONTINUITY_ENTRIES = 1000
+
 _REASON = re.compile(r"[a-z][a-z0-9_]{0,39}")
 
 
@@ -143,8 +124,8 @@ def apply_chunk_to_recording(
             "session_uid": session_uid,
             "source": _SOURCE_BOT,
             "status": _STATUS_COMPLETED if is_final else _STATUS_IN_PROGRESS,
-            "created_at": _now_iso(),
-            "completed_at": _now_iso() if is_final else None,
+            "created_at": now_iso(),
+            "completed_at": now_iso() if is_final else None,
             "media_files": [],
         }
         was_completed = False
@@ -160,7 +141,7 @@ def apply_chunk_to_recording(
     prior_first_chunk_at = (prior_same_type or {}).get("first_chunk_at") if prior_same_type else None
     cumulative_bytes = (prior_bytes + file_size) if prior_same_type else file_size
     cumulative_chunk_count = (prior_chunk_count + 1) if prior_same_type else 1
-    first_chunk_at = prior_first_chunk_at or _now_iso()
+    first_chunk_at = prior_first_chunk_at or now_iso()
     media_files = [mf for mf in prior_media_files if mf.get("type") != media_type]
 
     # Pack U.7 — preserve a finalized master path against a late-chunk overwrite.
@@ -212,7 +193,7 @@ def apply_chunk_to_recording(
         "chunk_seq": chunk_seq,
         "first_chunk_at": first_chunk_at,
         "metadata": {"sample_rate": sample_rate} if sample_rate else {},
-        "created_at": _now_iso(),
+        "created_at": now_iso(),
         "is_final": new_is_final,
         "finalized_at": (prior_same_type or {}).get("finalized_at"),
         "finalized_by": (prior_same_type or {}).get("finalized_by"),
@@ -231,111 +212,10 @@ def apply_chunk_to_recording(
 
     if is_final:
         rec_payload["status"] = _STATUS_COMPLETED
-        rec_payload["completed_at"] = _now_iso()
+        rec_payload["completed_at"] = now_iso()
         status_transitioned = not was_completed
     elif not was_completed:
         # Terminal state is sticky — never downgrade COMPLETED → IN_PROGRESS on a stray late chunk.
         rec_payload["status"] = _STATUS_IN_PROGRESS
 
     return rec_payload, status_transitioned
-
-
-#: The media a bot uploads as recording chunks, and their formats: an audio stream (WAV, or Opus in
-#: WebM), the video capture (WebM, Matroska or MP4). Both are path segments of a chunk's object key, so
-#: only these values reach one; the upload route refuses anything else before it reads the body.
-RECORDING_MEDIA_TYPES = ("audio", "video")
-RECORDING_MEDIA_FORMATS = ("wav", "webm", "mkv", "mp4")
-
-
-def chunk_storage_key(
-    *, user_id: int, recording_id: int, session_uid: str, media_type: str, media_format: str,
-    chunk_seq: int,
-) -> str:
-    """The object key for one uploaded chunk (parent's scheme — ``media_type`` in the path keeps
-    audio/video from colliding at ``chunk_seq=0``). ``media_type`` and ``media_format`` MUST be in
-    ``RECORDING_MEDIA_TYPES`` / ``RECORDING_MEDIA_FORMATS``."""
-    if media_type not in RECORDING_MEDIA_TYPES:
-        raise ValueError(f"unknown recording media_type; known: {list(RECORDING_MEDIA_TYPES)}")
-    if media_format not in RECORDING_MEDIA_FORMATS:
-        raise ValueError(f"unknown recording media_format; known: {list(RECORDING_MEDIA_FORMATS)}")
-    return (
-        f"recordings/{user_id}/{recording_id}/{session_uid}/{media_type}/"
-        f"{chunk_seq:06d}.{media_format}"
-    )
-
-
-def master_storage_key(chunk_key: str, media_format: str) -> str:
-    """The master object key for a recording's media file — ``<chunk-prefix>/master.<fmt>`` (the
-    finalizer's ``_chunk_prefix(storage_path) + '/master.<fmt>'``)."""
-    prefix = chunk_key.rsplit("/", 1)[0]
-    return f"{prefix}/master.{media_format}"
-
-
-# ── captured-signal tapes (O-TEL-1) ─────────────────────────────────────────────────────────────
-# A tape is NOT a recording. It is an internal fixture — the raw captured-signal.v1 stream a bot
-# teed for offline replay — and it deliberately does NOT fold into ``meeting.data['recordings']``:
-# folding would make a "recording" appear in ``GET /recordings`` for every meeting the user never
-# asked to record, carrying a media_files entry no player can open.
-#
-# Its keyspace is TOP-LEVEL ``signal/`` rather than a ``signal/`` folder nested inside a recording's
-# prefix. That is the janitor's constraint, not an aesthetic one: the budget sweep lists every tape
-# in the bucket on a timer, and a nested layout would force it to page through every recording chunk
-# object in the deployment to find them. A top-level prefix keeps the sweep O(tapes).
-_SIGNAL_PREFIX = "signal"
-SIGNAL_ROOT_PREFIX = f"{_SIGNAL_PREFIX}/"
-# The files one bot session leaves: the frame/hint tape, the STT round-trip sidecar, the Teams
-# closed-caption sidecar, the transport (RTP contributing-source) sidecar, and the observations
-# sidecar (every typed diagnostic the capture path emitted, which used to live only in a pod's
-# log). A CLOSED set — the part name lands in an object key, so it is never caller-shaped (the
-# session_uid in the key is already constrained by find_session).
-#
-# `stt`, `captions`, `csrc` and `observations` are SIDECARS rather than record types inside the
-# tape because
-# captured-signal.v1 is sealed at three records (SessionHeader · CapturedFrame · HintEvent): a
-# fourth would make every stored session fail its own contract, and the replay loader validates
-# line by line, so the tape would stop replaying the moment a Teams meeting produced a caption.
-# Adding a caption or transition record to the contract is a v2 decision, not a side effect of
-# wiring a lane.
-#
-# `botlog` and `transcript` are the two parts that are not signal at all. The first is what the bot
-# SAID about its own run — the commentary a human debugs from, which until now lived only in a pod
-# deleted minutes later, so every "why did it do that?" began by asking for a log nobody still had.
-# It is also the ONLY part that may arrive TRUNCATED (with the drop named inside it) rather than
-# skipped: nothing folds a log, a human reads it. The second is the transcript a viewer was
-# actually left with after every retraction — a fold over the publish stream that every consumer
-# performs and nobody stored, so "what did this meeting say?" could only be answered by re-running
-# it against a redis that no longer exists.
-SIGNAL_TAPE_PARTS = ("captured-signal", "stt", "captions", "csrc", "observations", "botlog", "transcript")
-# Not every part is JSONL — the bot log is plain text, and its key must carry its real extension or
-# a curator who downloads it gets a file their tools will try to parse a line at a time as JSON.
-SIGNAL_TAPE_PART_FORMATS = {"botlog": "txt"}
-# Promotion marker: an object beside a tape meaning "this one is in the regression library, keep
-# it". A marker OBJECT rather than a DB flag so the janitor stays PURE STORAGE — it needs no DB
-# session, and a promoted tape survives even if its meeting row is gone.
-SIGNAL_PROMOTED_MARKER = "PROMOTED"
-
-
-def signal_meeting_prefix(*, user_id: int, meeting_id: int) -> str:
-    """The prefix holding EVERY tape of one owned meeting (all its bot sessions) — what a deletion of
-    that meeting's fixtures erases."""
-    return f"{SIGNAL_ROOT_PREFIX}{user_id}/{meeting_id}/"
-
-
-def signal_tape_prefix(*, user_id: int, meeting_id: int, session_uid: str) -> str:
-    """The prefix holding ONE bot session's tape (both parts + any promotion marker).
-
-    Keyed by the SESSION, not by a recording id: a tape exists for meetings that were never
-    recorded, so there is often no recording to hang it off, and minting a synthetic recording id
-    would only create a second identifier for the same thing. ``meeting_id`` is the join back to the
-    meeting row; ``session_uid`` (the bot's connectionId) is what a curator actually looks up.
-    """
-    return f"{signal_meeting_prefix(user_id=user_id, meeting_id=meeting_id)}{session_uid}/"
-
-
-def signal_tape_key(*, user_id: int, meeting_id: int, session_uid: str, part: str,
-                    media_format: str = "jsonl") -> str:
-    """The object key for one tape part. ``part`` MUST be in ``SIGNAL_TAPE_PARTS``."""
-    if part not in SIGNAL_TAPE_PARTS:
-        raise ValueError(f"unknown signal tape part {part!r}; known: {list(SIGNAL_TAPE_PARTS)}")
-    prefix = signal_tape_prefix(user_id=user_id, meeting_id=meeting_id, session_uid=session_uid)
-    return f"{prefix}{part}.{media_format}"

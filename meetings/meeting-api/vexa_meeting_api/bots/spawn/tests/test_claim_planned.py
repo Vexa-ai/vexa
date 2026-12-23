@@ -113,7 +113,7 @@ async def test_the_start_of_a_due_plan_keeps_its_time_whatever_the_waiting_budge
 
 async def test_calendar_sync_plans_the_later_occurrence_again_after_a_hand_start():
     """The reported fault, end to end over the fakes: the run ends, the feed still holds next week."""
-    from vexa_meeting_api.schedule.calendar_sync.service import _finished_row
+    from vexa_meeting_api.schedule.calendar_sync.past_runs import finished_row
 
     repo = InMemoryMeetingRepo()
     mid = _seed_planned(repo)
@@ -121,9 +121,9 @@ async def test_calendar_sync_plans_the_later_occurrence_again_after_a_hand_start
     repo._meetings[mid]["data"]["scheduled_at"] = later
     event = {"uid": "uid-1", "scheduled_at": later}
     ended_as_that_occurrence = {**repo._meetings[mid], "status": "completed"}
-    assert _finished_row([ended_as_that_occurrence], event) is not None   # what suppressed it
+    assert finished_row([ended_as_that_occurrence], event) is not None   # what suppressed it
     await request_bot(repo, FakeRuntimeClient(), **_KW)
-    assert _finished_row([{**repo._meetings[mid], "status": "completed"}], event) is None
+    assert finished_row([{**repo._meetings[mid], "status": "completed"}], event) is None
 
 
 async def test_claim_works_from_idle_too():

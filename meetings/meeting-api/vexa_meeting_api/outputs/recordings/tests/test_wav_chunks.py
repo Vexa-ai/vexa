@@ -142,7 +142,7 @@ def test_unparsable_wav_is_rejected_at_upload_with_422(_internal_secret):
 
 
 async def test_unparsable_wav_raises_the_typed_error_not_a_bare_valueerror():
-    from vexa_meeting_api.outputs.recordings.service import InvalidRecordingChunk
+    from vexa_meeting_api.outputs.recordings.codec import InvalidRecordingChunk
 
     repo, storage = _seeded()
     with pytest.raises(InvalidRecordingChunk):

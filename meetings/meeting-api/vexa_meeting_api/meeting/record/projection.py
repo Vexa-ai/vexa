@@ -75,7 +75,7 @@ CALENDAR_SOURCE_LIST_KEYS = frozenset({
 # response edge for EVERY viewer INCLUDING THE OWNER — not because the owner is untrusted, but
 # because no meeting response is the right carrier for them and each already has a purpose-built
 # surface. This matches how the delivery path treats the same blob
-# (``webhooks.delivery._INTERNAL_DATA_KEYS``) and how ``GET /user/webhook`` reports the config
+# (``webhooks.envelope.INTERNAL_DATA_KEYS``) and how ``GET /user/webhook`` reports the config
 # (``webhook_secret_set`` + a masked value, never the value).
 SENSITIVE_OMIT_KEYS = frozenset({
     # The webhook SIGNING SECRET. It is the entire security property of the webhook: anyone holding
@@ -138,8 +138,8 @@ OWNER_ONLY_KEYS = frozenset({
 # for it by name on a route that serves it (``GET /transcripts/…?include_gaps=true`` → top-level
 # ``gaps``). Not a disclosure tier — a size/compatibility one.
 OPT_IN_KEYS = frozenset({
-    # Captured audio the bot never transcribed (prod-cutover R4): the lifecycle receiver persists the
-    # bot's report here; the transcript routes render it on request (``collector.gaps``).
+    # Captured audio the bot never transcribed: the lifecycle receiver persists the
+    # bot's report here; the transcript routes render it on request (``outputs.transcripts.gaps``).
     "transcript_gaps",
     # When a stop was asked for and when the stopping bot last wrote: read by the sweeps (``bot_spawn.ports``).
     "stop_requested_at", "bot_wrote_at",
@@ -191,7 +191,7 @@ DEFAULT_LIST_LIMIT = 50
 #   1. non-terminal rows pin ABOVE terminal ones — the meeting happening (or about to happen) always
 #      leads the list;
 #   2. within each group, event time DESC: COALESCE(data.scheduled_at, start_time, created_at).
-# `needs_help` is FSM-non-terminal but deliberately NOT pinned — the pin set is the issue's ruling
+# `needs_help` is FSM-non-terminal but deliberately NOT pinned — the pin set is
 # (scheduled/requested/joining/awaiting_admission/active/stopping), and a needs-help row still ranks
 # by its event time.
 LIST_PIN_STATUSES = frozenset({
@@ -392,8 +392,8 @@ def project_list_data(
 
 # --- caller-supplied metadata: bounds -------------------------------------------------------
 # Arbitrary caller JSON, persisted to a JSONB column, GIN-indexed on write, and echoed in EVERY
-# list response. Unbounded, one caller's junk becomes everyone's cost forever. Measured on the
-# dogfood stack before these caps existed: a 10 MB value was accepted in 3s, after which
+# list response. Unbounded, one caller's junk becomes everyone's cost forever. Measured
+# before these caps existed: a 10 MB value was accepted in 3s, after which
 # `GET /meetings` returned 10.3 MB on every call — and an MCP client feeds that straight into a
 # model's context window, so the read side is the real blast radius, not the disk.
 #
@@ -427,3 +427,9 @@ def check_metadata_bounds(merged: dict) -> Optional[str]:
             "Store large content elsewhere and put a reference here."
         )
     return None
+
+
+def own_row(row: dict) -> dict:
+    """A stored row as its owner's write answers with it: every route that echoes a row goes through
+    the one response-edge projection (tests/test_stored_rows_as_shown.py walks them)."""
+    return {**row, "data": project_response_data(row.get("data"), viewer_is_owner=True)}

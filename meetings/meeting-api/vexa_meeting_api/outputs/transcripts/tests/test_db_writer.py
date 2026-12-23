@@ -8,7 +8,7 @@ already gone). These evals drive the restored writer deterministically (explicit
 the redis-wired in-memory store mirroring the prod topology — no docker):
 
   * consumer tick + db-writer tick ⇒ segments land in the DURABLE store, redis trimmed only after;
-  * the FLIPPED INCIDENT — redis wiped after a flush ⇒ GET /transcripts still serves from durable;
+  * REDIS LOST — redis wiped after a flush ⇒ GET /transcripts still serves from durable;
   * parent semantics — the mutable tail (young ``updated_at``) stays in redis; empty text is
     dropped not stored; a failed durable write leaves the hash INTACT (trim-after-confirm);
   * completion finalization — the lifecycle callback's terminal advance flushes EVERYTHING left.
@@ -41,7 +41,9 @@ from doubles.places import SERVICE
 
 USER = 7
 NATIVE = "abc-defg-hij"
-LATER = datetime.now(timezone.utc) + timedelta(seconds=120)  # every ingested segment is immutable by then
+def later() -> datetime:
+    """Two minutes from now, when every segment ingested so far no longer changes."""
+    return datetime.now(timezone.utc) + timedelta(seconds=120)
 
 
 @pytest.fixture
@@ -95,7 +97,7 @@ async def test_consumer_tick_then_db_writer_tick_lands_segments_durably(store, b
     assert await redis_c.hlen(segments_hash_key(1)) == 2
     assert _durable_texts(store) == []
 
-    stored = await db_writer_tick(redis_c, store, now=LATER)
+    stored = await db_writer_tick(redis_c, store, now=later())
     assert stored == 2
     assert _durable_texts(store) == ["Hello", "world"]
     # trim policy: flushed fields leave the hash; the drained meeting leaves active_meetings.
@@ -106,12 +108,12 @@ async def test_consumer_tick_then_db_writer_tick_lands_segments_durably(store, b
 async def test_db_writer_tick_is_idempotent_and_upserts_rewrites(store, bus, redis_c):
     await signed_xadd(bus, json.loads(_message(1, [_seg("s1", 1.0, "draft")])["payload"]))
     await consume_segments(store, bus)
-    await db_writer_tick(redis_c, store, now=LATER)
+    await db_writer_tick(redis_c, store, now=later())
     # A refining rewrite of the SAME segment_id re-enters the hash…
     await signed_xadd(bus, json.loads(_message(1, [_seg("s1", 1.0, "polished")])["payload"]))
     await consume_segments(store, bus)
-    await db_writer_tick(redis_c, store, now=LATER)
-    await db_writer_tick(redis_c, store, now=LATER)  # an extra tick changes nothing
+    await db_writer_tick(redis_c, store, now=later())
+    await db_writer_tick(redis_c, store, now=later())  # an extra tick changes nothing
     # …and lands as an UPDATE on the segment identity — one row, latest text, never a duplicate.
     assert _durable_texts(store) == ["polished"]
 
@@ -125,11 +127,11 @@ async def test_db_writer_discovers_hash_missing_from_active_set_only_on_reconcil
     await redis_c.hset(segments_hash_key(1), "s9", json.dumps(seg))  # NO sadd → not in active_meetings
 
     # hot path — the set-only sweep never scans the keyspace, so the orphan is NOT discovered.
-    assert await db_writer_tick(redis_c, store, now=LATER) == 0
+    assert await db_writer_tick(redis_c, store, now=later()) == 0
     assert _durable_texts(store) == []
 
     # reconcile tick — the self-healing scan runs and drains it (the intent, preserved off the hot path).
-    assert await db_writer_tick(redis_c, store, now=LATER, reconcile=True) == 1
+    assert await db_writer_tick(redis_c, store, now=later(), reconcile=True) == 1
     assert _durable_texts(store) == ["orphaned"]
 
 
@@ -163,19 +165,19 @@ async def test_hot_tick_does_not_scan_keyspace_reconcile_does(store, bus, redis_
 
     # Many hot ticks: the set is swept every time, the keyspace SCAN never runs.
     for _ in range(20):
-        await db_writer_tick(spy, store, now=LATER)
+        await db_writer_tick(spy, store, now=later())
     assert spy.scan_calls == 0
     assert _durable_texts(store) == ["hello"]  # set-only discovery still flushes durably
 
     # A reconcile tick is the ONLY place the O(keyspace) scan is paid.
-    await db_writer_tick(spy, store, now=LATER, reconcile=True)
+    await db_writer_tick(spy, store, now=later(), reconcile=True)
     assert spy.scan_calls == 1
 
 
-# ── (b) the flipped incident — redis wiped after the flush ──────────────────────────────────────
+# ── (b) redis wiped after the flush ──────────────────────────────────────
 
-async def test_flipped_incident_redis_wiped_after_flush_get_transcript_survives(store, bus, redis_c):
-    """THE incident, flipped: segments flushed to durable, then redis loses everything (eviction /
+async def test_redis_wiped_after_flush_get_transcript_survives(store, bus, redis_c):
+    """Segments flushed to durable, then redis loses everything (eviction /
     restart — live rc.4 had 3 of 6 hashes already gone). GET /transcripts must still serve the
     transcript from the durable store."""
     from vexa_meeting_api import create_app
@@ -184,7 +186,7 @@ async def test_flipped_incident_redis_wiped_after_flush_get_transcript_survives(
         _seg("s1", 1.0, "Hello"), _seg("s2", 2.5, "world"),
     ])["payload"]))
     await consume_segments(store, bus)
-    await db_writer_tick(redis_c, store, now=LATER)
+    await db_writer_tick(redis_c, store, now=later())
 
     await redis_c.flushall()  # redis is GONE — the pre-fix stack lost the transcript here
 
@@ -258,7 +260,7 @@ async def test_gmeet_lane_confirmed_segment_still_waits_out_the_hold(store, bus,
 
     assert await db_writer_tick(redis_c, store) == 0
     assert await redis_c.hlen(segments_hash_key(1)) == 1
-    assert await flush_meeting_segments(redis_c, store, 1, now=LATER) == 1  # settles normally
+    assert await flush_meeting_segments(redis_c, store, 1, now=later()) == 1  # settles normally
 
 
 async def test_legacy_mixed_lane_confirmed_segment_keeps_the_hold(store, bus, redis_c):
@@ -286,7 +288,7 @@ async def test_finalize_still_flushes_everything_including_other_lanes(store, bu
 async def test_empty_text_segments_are_dropped_not_stored(store, redis_c):
     seg = {**_seg("s1", 1.0, "   "), "updated_at": "2026-06-20T09:00:00Z"}
     await redis_c.hset(segments_hash_key(1), "s1", json.dumps(seg))
-    assert await flush_meeting_segments(redis_c, store, 1, now=LATER) == 0
+    assert await flush_meeting_segments(redis_c, store, 1, now=later()) == 0
     assert _durable_texts(store) == []
     assert await redis_c.hlen(segments_hash_key(1)) == 0  # trimmed from the hash all the same
 
@@ -302,11 +304,11 @@ async def test_redis_is_trimmed_only_after_a_confirmed_durable_write(store, bus,
             raise RuntimeError("postgres is down")
 
     with pytest.raises(RuntimeError):
-        await flush_meeting_segments(redis_c, _FailingSink(), 1, now=LATER)
+        await flush_meeting_segments(redis_c, _FailingSink(), 1, now=later())
     assert await redis_c.hlen(segments_hash_key(1)) == 1  # NOT trimmed — nothing was confirmed
 
     # The next (healthy) tick drains it.
-    assert await db_writer_tick(redis_c, store, now=LATER) == 1
+    assert await db_writer_tick(redis_c, store, now=later()) == 1
     assert _durable_texts(store) == ["keep me"]
 
 
@@ -376,7 +378,7 @@ async def test_rest_mid_meeting_serves_merged_postgres_plus_redis_tail(store, bu
     # An older utterance, already flushed durable by a previous tick…
     await signed_xadd(bus, json.loads(_message(1, [_seg("s1", 1.0, "flushed part")])["payload"]))
     await consume_segments(store, bus)
-    await db_writer_tick(redis_c, store, now=LATER)
+    await db_writer_tick(redis_c, store, now=later())
     # …and the live tail, seconds old, still ONLY in the redis hash.
     await signed_xadd(bus, json.loads(_message(1, [_seg("s2", 2.5, "live tail")])["payload"]))
     await consume_segments(store, bus)
@@ -475,7 +477,7 @@ async def test_db_writer_flush_after_a_failed_finalize_clears_the_flag_and_re_de
 
     await signed_xadd(bus, json.loads(_message(1, [_seg("s1", 1.0, "Hello"), _seg("s2", 2.5, "world")])["payload"]))
     await consume_segments(store, bus)
-    assert await db_writer_tick(redis_c, store, now=LATER) == 2
+    assert await db_writer_tick(redis_c, store, now=later()) == 2
 
     data = store._meetings[1]["data"]
     assert "transcript_finalize_failed" not in data
@@ -488,7 +490,7 @@ async def test_db_writer_flush_leaves_an_unflagged_live_meeting_alone(store, bus
     before = dict(store._meetings[1]["data"])
     await signed_xadd(bus, json.loads(_message(1, [_seg("s1", 1.0, "Hello")])["payload"]))
     await consume_segments(store, bus)
-    assert await db_writer_tick(redis_c, store, now=LATER) == 1
+    assert await db_writer_tick(redis_c, store, now=later()) == 1
     assert store._meetings[1]["data"] == before
 
 
@@ -499,5 +501,5 @@ async def test_a_settle_that_raises_never_fails_the_flush(store, bus, redis_c):
     store.settle_finalize_retry = boom
     await signed_xadd(bus, json.loads(_message(1, [_seg("s1", 1.0, "Hello")])["payload"]))
     await consume_segments(store, bus)
-    assert await db_writer_tick(redis_c, store, now=LATER) == 1
+    assert await db_writer_tick(redis_c, store, now=later()) == 1
     assert _durable_texts(store) == ["Hello"]

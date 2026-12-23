@@ -13,7 +13,8 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 
-from vexa_meeting_api.outputs.transcripts.adapters import SqlAlchemyTranscriptStore, _segment_to_api
+from vexa_meeting_api.outputs.transcripts.adapters import SqlAlchemyTranscriptStore
+from vexa_meeting_api.outputs.transcripts.sql_segments import segment_to_api
 
 START = datetime(2026, 7, 14, 12, 0, 0, tzinfo=timezone.utc)
 CREATED = datetime(2026, 7, 14, 11, 59, 0, tzinfo=timezone.utc)
@@ -42,7 +43,7 @@ def _snap():
 
 def _pg_part():
     """One persisted (Postgres) segment, as _transcript_pg_part would have built it."""
-    s = _segment_to_api({"start": 5.0, "end": 6.0, "text": "persisted", "segment_id": "s-pg",
+    s = segment_to_api({"start": 5.0, "end": 6.0, "text": "persisted", "segment_id": "s-pg",
                          "completed": True})
     return {"s-pg": s}, ["s-pg"]
 

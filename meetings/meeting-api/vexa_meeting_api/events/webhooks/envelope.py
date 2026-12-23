@@ -61,10 +61,13 @@ def clean_meeting_data(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     # Imported here: the meeting's record imports webhooks.
     from vexa_meeting_api.meeting.record.projection import RESPONSE_OMIT_KEYS, is_sensitive_key
 
-    sources = data.get("calendar_sources")
-    if isinstance(sources, list):
-        data = {**data, "calendar_sources": [
-            {k: v for k, v in s.items() if k != "event"} if isinstance(s, dict) else s for s in sources]}
+    if "calendar_sources" in data:
+        # Anything but a list of sources is dropped: a raw event could be anywhere in it.
+        sources = data["calendar_sources"]
+        data = {k: v for k, v in data.items() if k != "calendar_sources"}
+        if isinstance(sources, list):
+            data["calendar_sources"] = [
+                {k: v for k, v in s.items() if k != "event"} for s in sources if isinstance(s, dict)]
 
     # The name rule is for keys a service writes on the row. A caller cannot write one there: what a caller
     # sends lies under `metadata`, and comes back whole, whatever its keys are called.

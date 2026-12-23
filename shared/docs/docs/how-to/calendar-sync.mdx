@@ -385,7 +385,7 @@ Internal feeds:
 2. A person saves a feed (`PUT /user/calendar`, `POST`/`PATCH /user/calendars`). admin-api checks the
    URL as written, with the allowance (`validate_ics_url`); an internal address outside it is a `422`.
 3. meeting-api's calendar sweep fetches the feed through the pinned transport built with the same
-   allowance (`calendar_sync/adapters.build_ics_client`). It resolves the host, checks every address,
+   allowance (`calendar_sync/fetch.build_ics_client`). It resolves the host, checks every address,
    dials the checked address, and re-checks at connect, so a listed name that re-resolves to loopback
    or metadata is refused before any byte is sent.
 4. No other fetch is built with the allowance: webhooks call the guard without it.

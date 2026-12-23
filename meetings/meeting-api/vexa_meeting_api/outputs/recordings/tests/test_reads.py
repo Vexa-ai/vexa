@@ -20,7 +20,7 @@ from fastapi.testclient import TestClient
 from vexa_meeting_api.outputs.recordings.codec import build_recording_master
 from vexa_meeting_api.outputs.recordings import build_router, finalize_master, upload_chunk
 from vexa_meeting_api.outputs.recordings.fakes import InMemoryRecordingRepo, InMemoryStorage
-from vexa_meeting_api.outputs.recordings.service import master_is_current
+from vexa_meeting_api.outputs.recordings.finalize import master_is_current
 
 USER = 7
 MEETING_ID = 1

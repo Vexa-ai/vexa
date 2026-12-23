@@ -193,7 +193,7 @@ class _Storage:
 
 async def _chunk(c, session, seq):
     from vexa_meeting_api.outputs.recordings.adapters import SqlAlchemyRecordingRepo
-    from vexa_meeting_api.outputs.recordings.service import upload_chunk
+    from vexa_meeting_api.outputs.recordings.upload import upload_chunk
 
     return await upload_chunk(SqlAlchemyRecordingRepo(c.sf), _Storage(), token_meeting_id=None,
                               session_uid=session, data=b"x", media_type="audio", media_format="webm",

@@ -1,4 +1,4 @@
-"""``POST /meetings/upload?title=&started_at=&language=`` — the body is an audio file.
+"""``POST /meetings/upload?title=&started_at=&language=&participants=`` — the body is an audio file.
 
 202 with an ``idle`` ``upload`` row; a background job lands the transcript through
 ``complete_transcript_import`` (``completed``) or ``fail_upload`` (``failed``).
@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import secrets
 import shutil
@@ -18,9 +19,9 @@ from typing import Awaitable, Callable, Optional
 import httpx
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Query, Request
 
+from vexa_meeting_api.doors.inbound.caller import resolve_user_id
 from vexa_meeting_api.machinery.infra import features
 from vexa_meeting_api.outputs.transcripts.import_ import normalize_segments, parse_instant, session_uid_for
-from vexa_meeting_api.bots.lifecycle.stop.router import resolve_user_id
 from vexa_meeting_api.machinery.infra.logs import log_event
 from vexa_meeting_api.outputs.upload import audio
 from vexa_meeting_api.outputs.upload.audio import UploadFault
@@ -38,7 +39,26 @@ RECEIVE_TIMEOUT_SEC = 900
 DEADLINE_GRACE_SEC = 1800
 WORKDIR = Path(tempfile.gettempdir()) / "vexa-upload"
 
+MAX_PARTICIPANTS, MAX_NAME_CHARS = 100, 200
+
 log = logging.getLogger(__name__)
+
+
+def _names(raw: Optional[str]) -> list:
+    """The names in ``participants``, each once, in the order given. 422 for anything but a list of names."""
+    if raw is None:
+        return []
+    try:
+        names = json.loads(raw)
+    except (ValueError, RecursionError):
+        names = None
+    if (not isinstance(names, list) or len(names) > MAX_PARTICIPANTS
+            or not all(isinstance(n, str) and n.strip() and len(n) <= MAX_NAME_CHARS and n.isprintable()
+                       for n in names)):
+        raise HTTPException(status_code=422, detail=(
+            f"'participants' must be a JSON list of up to {MAX_PARTICIPANTS} names, "
+            f"each of 1 to {MAX_NAME_CHARS} characters"))
+    return list(dict.fromkeys(n.strip() for n in names))
 
 
 async def _receive(request: Request, path: Path) -> int:
@@ -109,6 +129,8 @@ def build_router(store, backend: Callable[[int], Awaitable[tuple]], publish: Cal
         started_at: Optional[str] = Query(
             default=None, description="ISO-8601 or epoch seconds; default: the upload time minus its length."),
         language: Optional[str] = Query(default=None, max_length=16),
+        participants: Optional[str] = Query(
+            default=None, description='Who was there: a JSON list of names, such as ["Ana", "Bo"].'),
         x_user_id: Optional[str] = Header(default=None),
     ):
         user_id = resolve_user_id(x_user_id)
@@ -116,6 +138,7 @@ def build_router(store, backend: Callable[[int], Awaitable[tuple]], publish: Cal
             raise HTTPException(status_code=403, detail=features.refusal(FEATURE, SUMMARY))
         if authority_configured:
             raise HTTPException(status_code=403, detail="this deployment's service authority admits bots only")
+        names = _names(participants)
         started = parse_instant(started_at)
         if started_at and started is None:
             raise HTTPException(status_code=422, detail="'started_at' is neither ISO-8601 nor epoch seconds")
@@ -154,7 +177,8 @@ def build_router(store, backend: Callable[[int], Awaitable[tuple]], publish: Cal
             deadline = accepted + timedelta(seconds=2 * (duration or MAX_DURATION_SEC) + DEADLINE_GRACE_SEC)
             row = await store.create_planned_meeting(
                 user_id, platform=PLATFORM, native_meeting_id=f"up-{secrets.token_hex(6)}",
-                title=(title or "").strip() or None, auto_join=False, upload={"deadline": deadline.isoformat()})
+                title=(title or "").strip() or None, auto_join=False, upload={"deadline": deadline.isoformat()},
+                participants=names)
             log_event("meeting_upload_accepted", audience="user", span="meetings.upload", user_id=user_id,
                       meeting_id=str(row["id"]), fields={"bytes": received})
         except BaseException:
