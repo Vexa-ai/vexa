@@ -267,12 +267,12 @@ async def test_the_teardown_and_probe_errors_hold_no_body(runtime):
 async def test_each_line_about_a_failed_teardown_or_write_is_written_and_clean(runtime, capsys, monkeypatch):
     """The stop's, the sweep's, and the spawn's two after its row could not be written."""
     from vexa_meeting_api.bots.lifecycle.reconcile import workload_probe
-    from vexa_meeting_api.bots.lifecycle.stop import router as stop_router
+    from vexa_meeting_api.bots.lifecycle.stop.teardown import log_teardown_failed
 
     err = SpawnFailed(kind=rf.RUNTIME_ERROR, reference="mtg-1-abc", status=500, text_length=len(MARK))
-    stop_router._log_stop_teardown_failed(1, "mtg-1-abc", err)
+    log_teardown_failed(1, "mtg-1-abc", err)
     workload_probe.log_orphan_kill_failed(1, "mtg-1-abc", err)
-    stop_router._log_stop_teardown_failed(1, "mtg-1-abc", RuntimeError(f"{MARK} {REDIS_URL}"))
+    log_teardown_failed(1, "mtg-1-abc", RuntimeError(f"{MARK} {REDIS_URL}"))
     workload_probe.log_orphan_kill_failed(1, "mtg-1-abc", RuntimeError(f"{MARK} {REDIS_URL}"), unconfirmed=True)
 
     class Broken(InMemoryMeetingRepo):

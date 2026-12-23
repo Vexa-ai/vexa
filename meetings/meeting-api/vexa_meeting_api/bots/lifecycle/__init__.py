@@ -35,7 +35,6 @@ from vexa_meeting_api.bots.lifecycle.retry import (
     is_transient,
 )
 from vexa_meeting_api.bots.lifecycle.stop.user_stop import (
-    LeaveCommandPublisher,
     classify_user_stop,
     leave_command_channel,
     leave_command_payload,
@@ -61,7 +60,6 @@ __all__ = [
     "attribute_join_failure",
     "build_join_evidence",
     "classify_join_failure",
-    "LeaveCommandPublisher",
     "JoinRetryController",
     "RetryClass",
     "RetryOutcome",

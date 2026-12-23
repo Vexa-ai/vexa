@@ -10,7 +10,7 @@ import types
 import pytest
 
 from vexa_meeting_api.bots.spawn.ports import START_HEARD, WORKLOAD_LEFT
-from vexa_meeting_api.bots.lifecycle.stop import router as stop_router
+from vexa_meeting_api.bots.lifecycle.stop import teardown
 from vexa_meeting_api.bots.lifecycle.machine import TransitionSource
 from vexa_meeting_api.bots.lifecycle.reconcile import workloads_left_sweep
 from tests.postgres.test_unstarted_requests import LOG, A, B, _old, _Runtime, _stop, _token_secret  # noqa: F401
@@ -30,7 +30,7 @@ async def _start(c, how, native=A, limit=5):
     """One start; what it does after its answer is done when this returns."""
     r = await c.client.post("/bots", headers={"x-user-id": str(USER), "x-user-limits": str(limit)}, json={
         "platform": "google_meet", "native_meeting_id": native, "bot_name": "b", "continue_meeting": how != NEW})
-    while stop_router._spawned:
+    while teardown.RUNNING:
         await asyncio.sleep(0.01)
     return r
 

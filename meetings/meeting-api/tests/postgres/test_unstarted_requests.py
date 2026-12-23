@@ -9,7 +9,7 @@ import logging
 
 import pytest
 
-from vexa_meeting_api.bots.lifecycle.stop import router as stop_router
+from vexa_meeting_api.bots.lifecycle.stop import teardown
 from tests.postgres.test_seat_count import H, USER, _run, pytestmark  # noqa: F401
 
 A, B = "aaa-aaaa-aaa", "bbb-bbbb-bbb"
@@ -27,7 +27,7 @@ async def _old(c, mid):
 
 async def _stop(c, native):
     r = await c.client.delete(f"/bots/google_meet/{native}", headers=H)
-    while stop_router._spawned:       # what the stop does after its answer
+    while teardown.RUNNING:       # what the stop does after its answer
         await asyncio.sleep(0.01)
     return r
 
@@ -138,7 +138,7 @@ def test_old_rows_are_counted_and_left_alone_until_the_switch(caplog):
 def test_a_stop_during_a_respawn_stops_the_next_bot(monkeypatch, deletes_that_fail):
     from vexa_meeting_api.bots.lifecycle.meet_respawn import decision as meet_respawn
 
-    monkeypatch.setattr(stop_router, "_TEARDOWN_RETRY_S", (0.0,))
+    monkeypatch.setattr(teardown, "TEARDOWN_RETRY_S", (0.0,))
 
     async def body(c):
         delete, left = c.runtime.delete_workload, [deletes_that_fail]
@@ -299,7 +299,7 @@ class _Runtime:
     """What the runtime answers about the workload a row names."""
 
     def __init__(self, c, answer, monkeypatch):
-        monkeypatch.setattr(stop_router, "_TEARDOWN_RETRY_S", (0.0,))
+        monkeypatch.setattr(teardown, "TEARDOWN_RETRY_S", (0.0,))
         self.asked, self.answer, self._delete = [], answer, c.runtime.delete_workload
         c.runtime.delete_workload = self
 
@@ -571,7 +571,7 @@ class _Kernel:
 
 
 async def _settled():
-    while stop_router._spawned:
+    while teardown.RUNNING:
         await asyncio.sleep(0.01)
 
 

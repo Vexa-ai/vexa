@@ -1027,7 +1027,7 @@ def test_an_unknown_short_name_stops_the_start_and_is_named(monkeypatch, value):
     monkeypatch.setattr(deployment, "_default", None)
     monkeypatch.setenv(ENV_SOURCE, value)
     from vexa_meeting_api import __main__ as entry
-    from vexa_meeting_api.machinery.infra.config_preflight import ConfigError
+    from vexa_meeting_api.machinery.infra.declared_settings import ConfigError
     with pytest.raises(ConfigError) as refused:
         entry._bot_hot_source_at_boot()
     assert ENV_SOURCE in str(refused.value) and repr(value) in str(refused.value) and "s3" in str(refused.value)
