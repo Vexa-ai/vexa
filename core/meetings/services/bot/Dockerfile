@@ -56,10 +56,8 @@ WORKDIR /build
 # on the lockfile via the cache mount below.
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json tsconfig.base.json turbo.json ./
 # The source the bot build needs: the five backend domains under core/ (the bot + its @vexa/* workspace
-# deps all live under core/meetings/modules/*). The other pnpm-workspace globs
-# (integrations/* · clients/* · sdks/* · tools/*) are green-on-empty: a fresh git clone omits empty
-# dirs and the bot depends on none of them, so they are intentionally NOT copied (COPYing an absent
-# dir fails the build).
+# deps all live under core/meetings/modules/*). The workspace's clients/* packages are intentionally
+# NOT copied: the bot depends on none of them.
 COPY core ./core
 # NB: `scripts/` and `schemas/` are pnpm-workspace globs that are green-on-empty in this carved tree
 # (no packages) — they aren't present in the open-core repo, so they're intentionally not COPYed here.

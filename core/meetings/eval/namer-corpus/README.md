@@ -10,8 +10,6 @@ half a meeting printed under the wrong human's name (Vexa-ai/vexa#1221). The fix
 (Vexa-ai/vexa#1228) is correct on 26424 by construction. The question this harness answers is
 the other one: **what does it do to the twenty-four tapes it was not written for?**
 
-Result of the first run: [`SCORECARD.md`](SCORECARD.md).
-
 ## Why the namer replays without audio, and why that matters
 
 `TrackNamer` consumes four inputs — RTP **csrc** edges, Teams DOM speaking **hints**, **roster**
@@ -30,7 +28,7 @@ end-to-end.
 | `truth.py` | per-track ground truth by hint × csrc exclusive correlation, with purity/bijection thresholds and a stated reason for every track it cannot truth |
 | `replay.ts` | drives ONE `TrackNamer` (injected by path) over one tape; emits final name, time-to-first-name, time-to-final-name, and the label event stream |
 | `run.sh` | both arms + the settled-window control over the whole corpus |
-| `score.py` | joins the arms against truth → `SCORECARD.md` |
+| `score.py` | joins the arms against truth → a scorecard (`--out-md`, `--out-json`) |
 | `truth/*.json` | the established ground truth, pseudonymized, committed |
 | `notes.json` | per-row explanations that a table cannot carry |
 
@@ -84,7 +82,7 @@ CORPUS="$CORPUS" OUT=/tmp/replay BASELINE_NAMER=/tmp/namer.base.ts FIX_NAMER=/tm
 
 # 4. score
 python3 score.py --replay /tmp/replay --truth truth --map "$MAPS" \
-  --out-json /tmp/scorecard.json --out-md SCORECARD.md
+  --out-json /tmp/scorecard.json --out-md /tmp/scorecard.md
 ```
 
 Injecting the namer by path rather than checking out two trees is deliberate: one driver, one
@@ -93,7 +91,7 @@ nothing to do with the change under test.
 
 ## What is committed and what is not
 
-Committed: the scripts, the pseudonymized ground truth, the notes, the scorecard. Every
+Committed: the scripts, the pseudonymized ground truth, the notes. Every
 participant name is replaced by a stable per-tape `P1`, `P2`, …, including inside the exclusion
 reason strings.
 

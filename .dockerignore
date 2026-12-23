@@ -20,7 +20,6 @@ node_modules/
 .env.*
 .recordings/
 clients/
-sdks/
 docs/
 # Optional operator-supplied native meeting SDK (P17, ADR-0039): its archive, headers, libraries,
 # bundled Qt and the compiled wrapper are operator files. They never enter git or an image build
