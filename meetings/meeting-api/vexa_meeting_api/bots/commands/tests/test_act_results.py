@@ -150,9 +150,9 @@ async def test_an_answer_of_a_form_not_known_is_dropped(client, action, outcome)
     assert await client.keys("*") == []
 
 
-@pytest.mark.parametrize("case", ["screen-show", "speak-audio"])
-async def test_the_contracts_examples_are_kept(bus, client, admin_token, case):
-    message = json.loads((GOLDEN / f"ActResult.{case}.json").read_text())
+@pytest.mark.parametrize("example", sorted(GOLDEN.glob("ActResult.*.json")), ids=lambda p: p.name)
+async def test_the_contracts_examples_are_kept(bus, client, admin_token, example):
+    message = json.loads(example.read_text())
     await signed_xadd(bus, message)
     results = ActResults(client)
     await consume_segments(InMemoryTranscriptStore(), bus, act_results=results)

@@ -10,9 +10,10 @@ Commands to a running bot (acts.v1), and what became of them.
 
 ## A command the bot cannot do
 
-The bot answers `speak_audio`, `chat_read`, `screen_show`, `screen_stop`, `avatar_set` and `avatar_reset` with
-`not_supported` on its signed stream. `outputs/transcripts/ingest.py` keeps the answer for an hour in Redis under
-`acts:result:<meeting row id>:<action>`. No public route sends these commands or reads the answer: whoever publishes
+The bot answers `not_supported` on its signed stream: always for `chat_read`, `screen_show`, `screen_stop`,
+`avatar_set` and `avatar_reset`, and for `speak`, `speak_audio`, `reconfigure` or a `chat_send` without an `id` where it
+has no voice, no language to change or no chat. `outputs/transcripts/ingest.py` keeps the answer for an hour in Redis under
+`acts:result:<meeting row id>:<action>`. No public route reads the answer: whoever publishes
 a command on the bot's channel reads that key, or `ActResults.read`. No key means only that the bot has not said, as a
 bot from before this answer never does. A later answer replaces an earlier one, so drop the key (`forget`) before
 sending the same command again.

@@ -88,14 +88,17 @@
       }
     },
     "ActResult": {
-      "description": "A message on the stream (bot -> collector): the answer to an acts.v1 command the bot knows and cannot carry out. It is kept for whoever sent the command and is never part of the transcript. The collector takes it only for the meeting the entry's token names.",
+      "description": "A bus message (bot -> collector): the answer to an acts.v1 command the bot knows and cannot carry out where it is. It is kept for whoever sent the command and is never part of the transcript. The collector takes it only for the meeting the entry's token names. A `chat_send` that carried an `id` is answered by a ChatSendResult instead.",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "meeting_id", "action", "outcome"],
       "properties": {
         "type": { "const": "act_result" },
         "meeting_id": { "type": ["integer", "string"] },
-        "action": { "enum": ["speak_audio", "chat_read", "screen_show", "screen_stop", "avatar_set", "avatar_reset"], "description": "the command's name in acts.v1" },
+        "action": {
+          "enum": ["speak_audio", "chat_read", "screen_show", "screen_stop", "avatar_set", "avatar_reset", "speak", "chat_send", "reconfigure"],
+          "description": "The command's name in acts.v1. No bot carries out chat_read, the screen and the avatar commands; the others are answered only where the bot has no voice, no chat or no transcription language to change."
+        },
         "outcome": { "enum": ["not_supported"] }
       }
     },
