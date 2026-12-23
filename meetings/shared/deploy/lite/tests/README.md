@@ -30,6 +30,9 @@
   file its services read by path; what each program's environment holds; agent-api's workspace dir
   and the runtime's mount target are one path.
 
+- `test_shared_library.py` — offline: the image holds one copy of the meetings services' shared library, and
+  each of them finds it after its own source.
+
 - `service_checks.py` — LIVE, piped into the booted container by `make -C meetings/shared/deploy/lite test`: the
   services' admin key is none of the published values, and admin-api reads its delegation store as
   it admits a worker token: the function `/internal/validate` awaits (found in `validate.py`), run

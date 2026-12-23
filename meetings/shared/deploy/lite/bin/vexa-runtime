@@ -45,8 +45,13 @@ def runtime_environment(env, src):
     return {k: v for k, v in env.items() if k in keep}
 
 
+def runtime_source(env):
+    """Where the runtime's own package lies: the first entry of PYTHONPATH, before the shared library's."""
+    return (env.get("PYTHONPATH") or "/app/runtime/src").split(os.pathsep)[0]
+
+
 def main():
-    src = os.environ.get("PYTHONPATH") or "/app/runtime/src"
+    src = runtime_source(os.environ)
     env = runtime_environment(os.environ, src)
     os.execve(sys.executable, [sys.executable, "-m", "runtime_kernel"], env)
 
