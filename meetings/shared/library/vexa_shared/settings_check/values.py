@@ -72,6 +72,27 @@ def meaning(text: str, kind: str) -> Any:
     return float(text) if kind == "number" else read(text, kind)
 
 
+def former_mistake(entry: Mapping[str, Any]) -> Optional[str]:
+    """What is wrong with how a declaration lists former values, never quoting one; None when nothing is."""
+    listed = entry.get("former_values")
+    if listed is None:
+        return None
+    if not isinstance(listed, (list, dict)):
+        return "has former values that are neither a list nor an object"
+    if not all(isinstance(old, str) for old in listed):
+        return "lists a former value that is not text"
+    if entry.get("type") is None:
+        return "lists former values but has no type"
+    for meant in former(entry).values():
+        if meant is not None and not isinstance(meant, str):
+            return "gives a former value a meaning that is not text"
+        try:
+            meant is None or meaning(meant, entry["type"])
+        except ValueError:
+            return "gives a former value a meaning its type cannot read"
+    return None
+
+
 def allowed(entry: Mapping[str, Any]) -> str:
     """What a declaration with a `type` asks of a value, its range included."""
     low, high = entry.get("minimum"), entry.get("maximum")

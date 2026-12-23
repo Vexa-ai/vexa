@@ -51,19 +51,10 @@ class SettingsCheck:
                     f"config.v1 declaration for {self.declaration.get('service')!r} is inconsistent: key "
                     f"{entry.get('key')!r} has the unknown type {entry.get('type')!r}"
                 )
-            if values.former(entry) and entry.get("type") is None:
-                raise ConfigError(
-                    f"config.v1 declaration for {self.declaration.get('service')!r} is inconsistent: key "
-                    f"{entry.get('key')!r} lists former values but has no type"
-                )
-            for old in values.former(entry).values():
-                try:
-                    old is None or values.meaning(old, entry["type"])
-                except ValueError:
-                    raise ConfigError(
-                        f"config.v1 declaration for {self.declaration.get('service')!r} is inconsistent: a former "
-                        f"value of {entry.get('key')!r} means something its type cannot read"
-                    ) from None
+            wrong = values.former_mistake(entry)
+            if wrong:
+                raise ConfigError(f"config.v1 declaration for {self.declaration.get('service')!r} is inconsistent: key "
+                                  f"{entry.get('key')!r} {wrong}")
 
     def preflight(self, env: Optional[Mapping[str, str]] = None, rows_of=None) -> dict:
         """Boot-time validation of the declaration against the environment.
@@ -144,6 +135,7 @@ class SettingsCheck:
         return {**env, **meant} if meant else env
 
     def _missing(self, env: Mapping[str, str]) -> List[str]:
+        env = self._as_meant(env)       # a required setting has no default, so a value that meant it is missing
         missing = [e for e in self.declaration.get("keys") or []
                    if e.get("class") == "required-explicit" and not _is_set(env, e["key"])]
         if not missing:

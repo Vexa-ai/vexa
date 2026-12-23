@@ -102,7 +102,7 @@ def _shown(url: str) -> str:
 
 
 class _Redirected(Exception):
-    """The endpoint answered with another host's address."""
+    """The endpoint answered with a redirect that is not followed. The text says why, for the reason."""
 
 
 def _place(parts: urllib.parse.SplitResult) -> tuple:
@@ -111,20 +111,23 @@ def _place(parts: urllib.parse.SplitResult) -> tuple:
 
 
 class _SameHost(urllib.request.HTTPRedirectHandler):
-    """Follows a redirect only to the same host and port, or from http to https on their usual ports: the
-    request carries the key, and nobody configured the other host to receive it. A 307 or 308 repeats the
-    request as it was, body included, which urllib itself does not do."""
+    """Follows a redirect as the bot's own client gets through it, so that the check passes only where a
+    meeting's audio would. It goes to the same host and port with the key, or from http to https on their usual
+    ports without it; nobody configured another host to receive the key. A 307 or 308 repeats the request as it
+    was, body included, which urllib itself does not do. A POST that a 301, 302 or 303 turns into a GET loses its
+    audio and is not repeated."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         old, new = urllib.parse.urlsplit(req.full_url), urllib.parse.urlsplit(newurl)
         upgrade = _place(old) == ("http", new.hostname, 80) and _place(new) == ("https", old.hostname, 443)
         if not (_place(old) == _place(new) or upgrade):
-            raise _Redirected
-        if code in (307, 308):
-            return urllib.request.Request(newurl.replace(" ", "%20"), data=req.data, headers=req.headers,
-                                          method=req.get_method(), origin_req_host=req.origin_req_host,
-                                          unverifiable=True)
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+            raise _Redirected("redirects to another host; the key was not sent there. Set the address it leads to")
+        if code not in (307, 308) and req.get_method() not in ("GET", "HEAD"):
+            raise _Redirected(f"redirects (HTTP {code}) in a way that drops the audio. Set the address it leads to")
+        kept = {name: value for name, value in req.headers.items() if not (upgrade and name == "Authorization")}
+        return urllib.request.Request(newurl.replace(" ", "%20"), data=req.data, headers=kept,
+                                      method=req.get_method(), origin_req_host=req.origin_req_host,
+                                      unverifiable=True)
 
 
 _opener = urllib.request.build_opener(_SameHost)
@@ -137,7 +140,7 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
     (401/403) ⇒ ``unauthorized``, the token was rejected · declared ``exhausted_statuses`` (402) ⇒
     ``exhausted``, the token is authentic but cannot buy the work · declared ``invalid_statuses``
     (404 for an OpenAI-compatible transcriptions path) ⇒ ``invalid_endpoint``, the URL shape is
-    wrong · a redirect that leads to no answer (another host, a loop, a place that is no web address) ⇒
+    wrong · a redirect that leads to no answer (another host, a loop, a place that is no web address, a lost key or body) ⇒
     ``redirected``. Any OTHER status proves reachability + accepted auth ⇒ ok.
 
     ``discover_model`` (set by ``SettingsCheck`` for a routine refresh under ``model_refresh``) asks
@@ -173,6 +176,7 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
         model = (env.get(model_key) or "").strip() if model_key else ""
         content_type, body = audio_probe_body(model or spec.get("payload_model") or "whisper-1")
     token = (env.get(spec["auth_key"]) or "").strip() if spec.get("auth_key") else ""
+    answered_at = url
     try:
         req = urllib.request.Request(url, data=None if expected else body,
                                      method="GET" if expected else (spec.get("method") or "POST"))
@@ -183,7 +187,7 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
         if token:
             req.add_header("Authorization", f"Bearer {token}")
         with _opener.open(req, timeout=timeout) as r:  # noqa: S310 — declared endpoint
-            status = int(r.status)
+            status, answered_at = int(r.status), r.geturl()
             if expected and status == 200:
                 # Only inspect bounded metadata. Never include response bodies in health reports.
                 raw = r.read(1024 * 1024 + 1)
@@ -196,18 +200,20 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
                 ):
                     return {"ok": False, "status": status, "kind": "unreachable",
                             "reason": "configured model unavailable in model list"}
-    except _Redirected:
-        return {"ok": False, "kind": "redirected",
-                "reason": f"the address {_shown(url)} redirects to another host; the key was not sent there. "
-                          f"Set the address it leads to"}
+    except _Redirected as why:
+        return {"ok": False, "kind": "redirected", "reason": f"the address {_shown(url)} {why}"}
     except urllib.error.HTTPError as e:
-        status = int(e.code)
+        status, answered_at = int(e.code), e.geturl() or url
     except Exception as e:  # noqa: BLE001 — a probe must never throw past here
         # The error's class only: its text can quote the key or the address (a key with a line break does).
         cause = getattr(e, "reason", None)
         inner = f" ({cause.__class__.__name__})" if isinstance(cause, Exception) else ""
         return {"ok": False, "kind": "unreachable", "reason": f"unreachable: {e.__class__.__name__}{inner}"}
     if status in (spec.get("unauthorized_statuses") or [401, 403]):
+        if token and urllib.parse.urlsplit(url).scheme != urllib.parse.urlsplit(answered_at).scheme:
+            return {"ok": False, "status": status, "kind": "redirected",
+                    "reason": f"the address {_shown(url)} redirects to https, where the key is not carried along. "
+                              f"Set the https address"}
         return {"ok": False, "status": status, "kind": "unauthorized",
                 "reason": "unauthorized — the configured token was REJECTED by the endpoint"}
     if status in (spec.get("exhausted_statuses") or []):

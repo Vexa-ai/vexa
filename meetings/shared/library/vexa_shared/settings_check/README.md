@@ -16,13 +16,15 @@ and `capability_health()` in its health answer. The shape of the declaration is 
 declared `type`, `minimum` or `maximum` does not allow. One message names all of them and quotes no value.
 
 **What only warns:** a value listed in `former_values`, which an earlier release read in its own way and which
-still means what it meant there, whatever `type` would make of it; and a name that looks like a misspelt setting.
+still means what it meant there (one that meant the default leaves a required setting missing), whatever `type` would make of it; and a name that looks like a misspelt setting.
 
 A yes/no setting's former values hold in any case: `yes` listed is `YES` too. Only `true` and `false` themselves
 are matched as they are written, so `TRUE` listed leaves `true` alone.
 
 **What a live check never does:** it sends the key to no other host than the one that was set, and a reason shows
-of an address only scheme, host and path. It passes only when a service answered: a redirect that leads to none fails it.
+of an address only scheme, host and path. It passes only
+where the bot's own request would get through: a redirect that leads to no answer or drops the audio fails it, and
+from http to https the key is not carried along.
 
 **Reading a setting:** `integer`, `number`, `boolean` and `text` take the key and its default and read the value as
 the check at the start did.
