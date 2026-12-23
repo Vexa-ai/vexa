@@ -25,11 +25,16 @@ from typing import Optional
 
 from vexa_runtime.backends.process import output
 from vexa_runtime.backends.port import WorkloadHandle
+from vexa_runtime.backends.process.homes import HOMES_ROOT, StagedFile, make_home, remove_home, sweep_homes
 from vexa_runtime.backends.process.identity import (
-    HOMES_ROOT, ChildIdentity, IsolationRefused, StagedFile, WorkloadUids, apply_process_isolation,
-    child_env_for, group_ids, make_home, plan_process_isolation, preexec_for,
-    remove_home, sweep_homes,
+    ChildIdentity,
+    apply_process_isolation,
+    child_env_for,
+    plan_process_isolation,
+    preexec_for,
 )
+from vexa_runtime.backends.process.errors import IsolationRefused
+from vexa_runtime.backends.process.ids import WorkloadUids, group_ids
 from vexa_runtime.spec.shapes import Resources
 from vexa_runtime.spec.mounts import mount_set
 from vexa_runtime.profiles.deployment import Runnable, hands_subscription

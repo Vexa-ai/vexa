@@ -20,8 +20,9 @@ import time
 
 import pytest
 
-from vexa_runtime.backends.process import identity as iso
-from vexa_runtime.backends.process.identity import SUBJECT_UID_BASE, UID_BASE, WORKLOAD_UID_BASE, IsolationRefused
+from vexa_runtime.backends.process import ids
+from vexa_runtime.backends.process.ids import SUBJECT_UID_BASE, UID_BASE, WORKLOAD_UID_BASE
+from vexa_runtime.backends.process.errors import IsolationRefused
 from vexa_runtime.backends.process.backend import ProcessBackend
 from vexa_runtime.profiles.deployment import MODEL_ROUTE_ENV, ROUTE_SUBSCRIPTION, CredentialFile, Runnable
 
@@ -90,7 +91,7 @@ def test_credential_files_are_not_staged_for_a_profile_that_does_not_ask(lab):
 def test_a_workspace_dispatch_runs_as_its_subject_never_root(lab):
     r = _run(lab, "w-17", Runnable(command=_cmd(REPORT)), _env(lab))
     assert r["uids"] == [UID_BASE + 17] * 3 and r["gids"] == [UID_BASE + 17] * 3
-    assert 0 not in r["groups"] and iso.GID_BASE in r["groups"]   # the shared workspace's group
+    assert 0 not in r["groups"] and ids.GID_BASE in r["groups"]   # the shared workspace's group
     assert r["nnp"] == "1"
     assert r["tmp"] == os.path.join(r["home"], "tmp") and r["cwd_home_listing"] == ["tmp"]
     assert not os.path.exists(r["home"])                          # removed with the workload

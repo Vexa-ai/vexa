@@ -265,7 +265,7 @@ def test_process_backend_reads_the_mount_set_without_binding(tmp_path):
     plan is unavailable and the spawn degrades loudly to shared-trust, which is exactly this path.
     Under a ROOT runtime the same spawn names no subject, so it is refused (test_isolation_root.py
     covers the isolated spawn)."""
-    from vexa_runtime.backends.process.identity import IsolationRefused
+    from vexa_runtime.backends.process.errors import IsolationRefused
     from vexa_runtime.backends.process.backend import ProcessBackend
     mounts = [
         {"slug": "seed", "path": str(tmp_path / "u1"), "primary": True, "write": True},

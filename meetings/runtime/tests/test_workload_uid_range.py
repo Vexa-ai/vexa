@@ -8,17 +8,18 @@ from __future__ import annotations
 
 import pytest
 
-from vexa_runtime.backends.process import identity as iso
-from vexa_runtime.backends.process.identity import WorkloadUids, workload_uid_range
+from vexa_runtime.backends.process import errors
+from vexa_runtime.backends.process import ids
+from vexa_runtime.backends.process.ids import WorkloadUids, workload_uid_range
 
 
 def test_default_range_is_unchanged():
-    assert workload_uid_range({}) == (iso.WORKLOAD_UID_BASE, iso.WORKLOAD_UID_SLOTS)
+    assert workload_uid_range({}) == (ids.WORKLOAD_UID_BASE, ids.WORKLOAD_UID_SLOTS)
 
 
 def test_blank_values_mean_the_default():
     assert workload_uid_range({"RUNTIME_WORKLOAD_UID_BASE": " ", "RUNTIME_WORKLOAD_UID_SLOTS": ""}) == (
-        iso.WORKLOAD_UID_BASE, iso.WORKLOAD_UID_SLOTS)
+        ids.WORKLOAD_UID_BASE, ids.WORKLOAD_UID_SLOTS)
 
 
 def test_a_range_inside_a_rootless_namespace():
@@ -51,11 +52,11 @@ def test_a_range_may_touch_the_subjects_ids_from_either_side():
 @pytest.mark.parametrize("account, group", [(50000, 7), (7, 50000), (None, 50000)])
 def test_a_range_that_holds_an_account_of_the_host_is_refused(monkeypatch, account, group):
     from types import SimpleNamespace as NS
-    monkeypatch.setattr(iso.pwd, "getpwall", lambda: [NS(pw_uid=account, pw_gid=group)] if account else [])
-    monkeypatch.setattr(iso.grp, "getgrall", lambda: [NS(gr_gid=group)])
+    monkeypatch.setattr(ids.pwd, "getpwall", lambda: [NS(pw_uid=account, pw_gid=group)] if account else [])
+    monkeypatch.setattr(ids.grp, "getgrall", lambda: [NS(gr_gid=group)])
     with pytest.raises(ValueError, match="50000"):
         workload_uid_range({"RUNTIME_WORKLOAD_UID_BASE": "40000", "RUNTIME_WORKLOAD_UID_SLOTS": "20000"})
-    assert workload_uid_range({}) == (iso.WORKLOAD_UID_BASE, iso.WORKLOAD_UID_SLOTS)
+    assert workload_uid_range({}) == (ids.WORKLOAD_UID_BASE, ids.WORKLOAD_UID_SLOTS)
 
 
 def test_workload_uids_take_the_configured_range(monkeypatch):
@@ -65,7 +66,7 @@ def test_workload_uids_take_the_configured_range(monkeypatch):
     uids = WorkloadUids(live_uids=lambda: live)
     assert uids.acquire("bot-a") == 40001          # 40000 is still held by a live process
     assert uids.acquire("bot-b") == 40002
-    with pytest.raises(iso.IsolationRefused):
+    with pytest.raises(errors.IsolationRefused):
         uids.acquire("bot-c")                      # the range is full: refused, never a uid outside it
     uids.release("bot-a")
     assert uids.acquire("bot-c") == 40001
@@ -73,5 +74,5 @@ def test_workload_uids_take_the_configured_range(monkeypatch):
 
 def test_explicit_arguments_still_win(monkeypatch):
     monkeypatch.setenv("RUNTIME_WORKLOAD_UID_BASE", "40000")
-    uids = WorkloadUids(base=iso.WORKLOAD_UID_BASE, slots=2, live_uids=lambda: set())
-    assert uids.acquire("bot") == iso.WORKLOAD_UID_BASE
+    uids = WorkloadUids(base=ids.WORKLOAD_UID_BASE, slots=2, live_uids=lambda: set())
+    assert uids.acquire("bot") == ids.WORKLOAD_UID_BASE

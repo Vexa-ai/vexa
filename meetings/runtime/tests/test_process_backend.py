@@ -278,7 +278,7 @@ def _as_root(monkeypatch, tmp_path):
     {"VEXA_OWNER": "17", "VEXA_MOUNTS": '[{"slug": "s", "path": "/workspaces/17"}]'},
 ])
 def test_a_root_runtime_refuses_a_child_it_cannot_isolate(monkeypatch, tmp_path, caplog, env):
-    from vexa_runtime.backends.process.identity import IsolationRefused
+    from vexa_runtime.backends.process.errors import IsolationRefused
 
     spawned = _as_root(monkeypatch, tmp_path)
     backend = ProcessBackend(homes_root=str(tmp_path / "homes"))
