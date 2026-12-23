@@ -106,7 +106,7 @@ async def admit_queued_request(repo: MeetingRepo, runtime: RuntimeClient, row: d
         user_id, replay.get("key_id"))
     if data.get("workspace_id"):
         if workspace_roles is None:
-            from vexa_meeting_api.bots.lifecycle.reconfigure import workspace_roles_from_env
+            from vexa_meeting_api.doors.outbound.workspace_roles import workspace_roles_from_env
             workspace_roles = workspace_roles_from_env()
         await admission_recheck.check_workspace(workspace_roles, user_id, data.get("workspace_id"))
     native_meeting_id = row.get("native_meeting_id") or row.get("platform_specific_id")

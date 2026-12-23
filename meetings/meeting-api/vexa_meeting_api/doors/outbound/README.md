@@ -20,6 +20,7 @@ doors/outbound/
   runtime_fault.py       a failed Runtime call as one fixed sentence per kind, and as log fields
   speech_fault.py        a meeting's transcription faults as fixed sentences and counts
   stored_text.py         free text on a meeting row as it is shown, within a reading budget
+  workspace_roles.py     a person's role in a workspace, asked of identity
 ```
 
 ## Tests

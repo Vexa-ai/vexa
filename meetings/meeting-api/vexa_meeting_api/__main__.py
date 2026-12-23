@@ -897,7 +897,7 @@ def _attach_background_loops(
             return
         from vexa_meeting_api.bots.spawn import admission_queue
         from vexa_meeting_api.bots.spawn.request_bot import admit_queued_request
-        from vexa_meeting_api.bots.lifecycle.reconfigure import workspace_roles_from_env
+        from vexa_meeting_api.doors.outbound.workspace_roles import workspace_roles_from_env
 
         roles = workspace_roles_from_env()
         keys = admission_queue.api_keys_from_env()

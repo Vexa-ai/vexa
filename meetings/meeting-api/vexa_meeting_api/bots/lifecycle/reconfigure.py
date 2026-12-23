@@ -1,108 +1,57 @@
-"""The live language change — ``PUT /bots/{platform}/{native_meeting_id}/config`` (api.v1 path,
-transcription-language.v1 ``ConfigUpdate`` → ``ConfigAccepted``).
+"""`PUT /bots/{platform}/{native_meeting_id}/config` (api.v1): change the language of a running bot.
 
-  1. Validate the body (``bot_spawn.transcription_language.config_update``): it REPLACES the running
-     setting, so an omitted or null field is cleared. 422 names the field and the fix.
-  2. Find the meeting's running bot rows the caller may change:
-       * OWNER — the caller's own non-terminal rows for the room;
-       * EDITOR — rows bound (``data.workspace_id``) to a workspace the caller is a member of
-         (gateway-injected ``x-user-workspaces``) AND in which identity says the caller is an
-         ``owner`` or ``contributor``. A ``reader``, or any other role, is refused 403. A role
-         identity cannot answer for is 503 — never a guess in either direction.
-     Nothing the caller can see → 404, the same answer for "no such meeting" and "not yours", so the
-     route does not confirm that somebody else's meeting exists.
-  3. PUBLISH an acts.v1 ``reconfigure`` (both fields, always) on each row's own
-     ``bot_commands:meeting:{id}``. Redis answers with how many subscribers received it.
-  4. Store the setting as ``data.transcription_language`` (source ``meeting``) on every row whose
-     bot received it, and answer 202 with it. When no bot received it — still booting, or gone — the
-     answer is 409 and NOTHING is stored: the stored setting is what the bot runs with, never what
-     somebody asked for.
-
-meeting-api is the one writer of ``data.transcription_language``: at spawn (``bot_spawn.service``)
-and here.
+The body replaces the running setting (transcription-language.v1 `ConfigUpdate`, answered with `ConfigAccepted`).
+The stored setting is what the bot runs with, never what somebody asked for: it is written only for the bots that
+received the command.
 """
 from __future__ import annotations
 
 import json
-import os
 from typing import Any, Optional, Protocol, runtime_checkable
 
 from fastapi import APIRouter, Body, Depends, Header, HTTPException
 
 from vexa_meeting_api.bots import transcription_language as tlang
-from vexa_meeting_api.machinery.infra.logs import log_event
+from vexa_meeting_api.bots.commands import (
+    CommandPublisher,
+    UnsupportedPlatform,
+    bot_command_channel,
+    require_platform,
+)
+from vexa_meeting_api.doors.inbound.caller import resolve_user_id
 from vexa_meeting_api.doors.inbound.regime import live_bot_guard
-from vexa_meeting_api.bots.lifecycle.stop.user_stop import leave_command_channel
-from vexa_meeting_api.bots.lifecycle.stop.router import CommandPublisher, resolve_user_id
+from vexa_meeting_api.doors.outbound.workspace_roles import EDITOR_ROLES, RoleUnavailable, WorkspaceRoles
+from vexa_meeting_api.machinery.infra.logs import log_event
 
-#: Rows with a bot that may be listening. `stopping` is on its way out and planned rows have no bot.
-_RECONFIGURABLE = ("requested", "joining", "awaiting_admission", "active", "needs_human_help")
+CONFIG_PATH = "/bots/{platform}/{native_meeting_id}/config"
 
-#: The workspace roles that may change a meeting bound to the workspace.
-EDITOR_ROLES = frozenset({"owner", "contributor"})
+#: Platforms whose bot can change language while it runs.
+RECONFIGURABLE_PLATFORMS = frozenset({"google_meet", "zoom", "teams", "jitsi", "browser_session", "discord",
+                                      "nextcloud_talk", "telemost"})
 
-_SUPPORTED_PLATFORMS = frozenset({"google_meet", "zoom", "teams", "jitsi", "browser_session", "discord",
-                                  "nextcloud_talk", "telemost"})
-
-
-class RoleUnavailable(Exception):
-    """Identity could not say what role the caller holds."""
+#: Rows with a bot that may be listening. A `stopping` bot is leaving; a planned row has no bot.
+RECONFIGURABLE_STATUSES = ("requested", "joining", "awaiting_admission", "active", "needs_human_help")
 
 
 @runtime_checkable
-class WorkspaceRoles(Protocol):
-    """The caller's role in a workspace, as identity records it (``users.data.memberships[]``)."""
+class ReconfigureRows(Protocol):
+    """The meeting rows, as this route reads and writes them."""
 
-    async def role_of(self, user_id: int, workspace_id: str) -> Optional[str]:
-        """The role, or None when the caller is not a member. Raises ``RoleUnavailable``."""
+    async def find_active_rows(self, user_id: int, platform: str, native_meeting_id: str) -> list[dict]: ...
+
+    async def find_active_rows_bound(self, platform: str, native_meeting_id: str,
+                                     workspace_ids: list[str]) -> list[dict]:
+        """Running rows for the room that are bound to one of the workspaces, whoever owns them."""
         ...
 
-
-class IdentityWorkspaceRoles:
-    """Reads ``GET /internal/users/{id}/memberships`` on identity's admin-api over the internal tier."""
-
-    def __init__(self, admin_api_url: str, internal_secret: str, timeout_s: float = 5.0) -> None:
-        self._url = admin_api_url.rstrip("/")
-        self._secret = internal_secret
-        self._timeout = timeout_s
-
-    async def role_of(self, user_id: int, workspace_id: str) -> Optional[str]:
-        import httpx
-
-        try:
-            async with httpx.AsyncClient(timeout=self._timeout) as client:
-                r = await client.get(f"{self._url}/internal/users/{user_id}/memberships",
-                                     headers={"X-Internal-Secret": self._secret})
-        except Exception as e:  # noqa: BLE001 — any transport fault is "unknown", never a role
-            raise RoleUnavailable(type(e).__name__) from e
-        if r.status_code != 200:
-            raise RoleUnavailable(f"identity answered {r.status_code}")
-        memberships = (r.json() or {}).get("memberships") or []
-        for m in memberships:
-            if isinstance(m, dict) and str(m.get("workspace_id")) == workspace_id:
-                role = m.get("role")
-                return role if isinstance(role, str) else None
-        return None
+    async def merge_meeting_data(self, meeting_id: int, data: dict) -> Any: ...
 
 
-class NoWorkspaceRoles:
-    """A deployment without an identity edge configured: no member's role can be confirmed."""
-
-    async def role_of(self, user_id: int, workspace_id: str) -> Optional[str]:
-        raise RoleUnavailable("ADMIN_API_URL / INTERNAL_API_SECRET are not set")
-
-
-def workspace_roles_from_env() -> WorkspaceRoles:
-    url = (os.getenv("ADMIN_API_URL") or "").strip()
-    secret = os.getenv("INTERNAL_API_SECRET") or ""
-    return IdentityWorkspaceRoles(url, secret) if url and secret else NoWorkspaceRoles()
-
-
-def build_reconfigure_router(repo, publisher: CommandPublisher, roles: WorkspaceRoles) -> APIRouter:
+def build_reconfigure_router(repo: ReconfigureRows, publisher: CommandPublisher,
+                             roles: WorkspaceRoles) -> APIRouter:
     router = APIRouter()
 
-    @router.put("/bots/{platform}/{native_meeting_id}/config", status_code=202,
-                dependencies=[Depends(live_bot_guard("PUT", "/bots/{platform}/{native_meeting_id}/config"))])
+    @router.put(CONFIG_PATH, status_code=202, dependencies=[Depends(live_bot_guard("PUT", CONFIG_PATH))])
     async def update_bot_config(
         platform: str,
         native_meeting_id: str,
@@ -111,45 +60,21 @@ def build_reconfigure_router(repo, publisher: CommandPublisher, roles: Workspace
         x_user_workspaces: Optional[str] = Header(default=None),
     ):
         user_id = resolve_user_id(x_user_id)
-        if platform not in _SUPPORTED_PLATFORMS:
-            raise HTTPException(status_code=422, detail=(
-                f"unsupported platform '{platform}' — must be one of: "
-                f"{', '.join(sorted(_SUPPORTED_PLATFORMS))}"))
-        try:
-            setting, task = tlang.config_update(body)
-        except tlang.LanguageRefused as e:
-            raise HTTPException(status_code=422, detail=str(e))
-
-        rows = [r for r in await repo.find_active_rows(user_id, platform, native_meeting_id)
-                if r.get("status") in _RECONFIGURABLE]
+        setting, task = _read_request(platform, body)                                       # 422
+        rows = (await _own_rows(repo, user_id, platform, native_meeting_id)
+                or await _editable_member_rows(repo, roles, user_id, platform, native_meeting_id,
+                                               x_user_workspaces))                          # 403, 503
         if not rows:
-            rows = await _editable_member_rows(repo, roles, user_id, platform, native_meeting_id,
-                                               x_user_workspaces)
-        if not rows:
+            # The same answer for "no such meeting" and "not yours": the route does not confirm that somebody
+            # else's meeting exists.
             raise HTTPException(status_code=404, detail="No active bot for this meeting")
-
-        act = json.dumps(tlang.reconfigure_act(setting, task))
-        delivered: list[dict] = []
-        try:
-            for row in rows:
-                receivers = await publisher.publish(leave_command_channel(row["id"]), act)
-                if isinstance(receivers, int) and receivers > 0:
-                    delivered.append(row)
-        except Exception as e:  # noqa: BLE001 — the command bus is down: narrow, retryable
-            raise HTTPException(status_code=503, detail=(
-                "bot command bus (redis) unavailable; nothing was changed — retry")) from e
-        if not delivered:
-            raise HTTPException(status_code=409, detail=(
-                "the bot is not listening yet (still starting) or has left; nothing was changed — "
-                "retry once it is in the meeting"))
-
+        delivered = await _tell_bots(publisher, rows, tlang.reconfigure_act(setting, task))  # 503, 409
         effective = {**setting.as_dict(), "source": "meeting"}
         for row in delivered:
             await repo.merge_meeting_data(row["id"], {"transcription_language": effective})
         log_event("bot_language_changed", audience="user", span="bots.config",
                   user_id=user_id, meeting_id=str(delivered[0]["id"]),
-                  fields={"language": setting.language,
-                          "allowed_languages": list(setting.allowed_languages),
+                  fields={"language": setting.language, "allowed_languages": list(setting.allowed_languages),
                           "bots": len(delivered)})
         return {
             "meeting_id": delivered[0]["id"],
@@ -161,25 +86,38 @@ def build_reconfigure_router(repo, publisher: CommandPublisher, roles: Workspace
     return router
 
 
-async def _editable_member_rows(repo, roles: WorkspaceRoles, user_id: int, platform: str,
-                                native_meeting_id: str, x_user_workspaces: Optional[str]) -> list:
-    """The running rows bound to a workspace the caller edits, or [] when there are none to see.
+def _read_request(platform: str, body: Any) -> tuple:
+    """The setting and the task asked for. An omitted or null field clears that part of the setting. 422 names
+    the platforms accepted, or the field and the fix."""
+    try:
+        require_platform(platform, RECONFIGURABLE_PLATFORMS)
+        return tlang.config_update(body)
+    except (UnsupportedPlatform, tlang.LanguageRefused) as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
 
-    403 when the caller is a member but not an editor of every bound workspace that has one; 503
-    when identity cannot say."""
+
+async def _own_rows(repo: ReconfigureRows, user_id: int, platform: str, native_meeting_id: str) -> list[dict]:
+    """The caller's own rows for the room whose bot may be listening."""
+    return [r for r in await repo.find_active_rows(user_id, platform, native_meeting_id)
+            if r.get("status") in RECONFIGURABLE_STATUSES]
+
+
+async def _editable_member_rows(repo: ReconfigureRows, roles: WorkspaceRoles, user_id: int, platform: str,
+                                native_meeting_id: str, x_user_workspaces: Optional[str]) -> list[dict]:
+    """The running rows bound to a workspace the caller edits; [] when there are none to see.
+
+    403 when the caller is a member of the bound workspaces and an editor of none; 503 when identity cannot say.
+    """
     member_of = {w.strip() for w in (x_user_workspaces or "").split(",") if w.strip()}
     if not member_of:
         return []
-    rows = [r for r in await repo.find_active_rows_bound(platform, native_meeting_id, sorted(member_of))
-            if r.get("status") in _RECONFIGURABLE]
-    if not rows:
-        return []
     editable: list[dict] = []
     refused_role: Optional[str] = None
-    for row in rows:
-        workspace_id = str((row.get("data") or {}).get("workspace_id") or "")
+    for row in await repo.find_active_rows_bound(platform, native_meeting_id, sorted(member_of)):
+        if row.get("status") not in RECONFIGURABLE_STATUSES:
+            continue
         try:
-            role = await roles.role_of(user_id, workspace_id)
+            role = await roles.role_of(user_id, str((row.get("data") or {}).get("workspace_id") or ""))
         except RoleUnavailable as e:
             raise HTTPException(status_code=503, detail=(
                 "your role in this meeting's workspace could not be confirmed; nothing was changed "
@@ -188,9 +126,29 @@ async def _editable_member_rows(repo, roles: WorkspaceRoles, user_id: int, platf
             editable.append(row)
         else:
             refused_role = role or "none"
-    if not editable:
+    if refused_role and not editable:
         raise HTTPException(status_code=403, detail=(
             "only the meeting's owner or an owner or contributor of its workspace can change the "
-            "transcription language "
-            f"(your role: {refused_role})"))
+            f"transcription language (your role: {refused_role})"))
     return editable
+
+
+async def _tell_bots(publisher: CommandPublisher, rows: list[dict], act: dict) -> list[dict]:
+    """Publish the acts.v1 `reconfigure` on each row's channel; the rows whose bot received it.
+
+    503 when the command bus is down, 409 when no bot was listening: nothing is stored in either case.
+    """
+    delivered: list[dict] = []
+    try:
+        for row in rows:
+            receivers = await publisher.publish(bot_command_channel(row["id"]), json.dumps(act))
+            if isinstance(receivers, int) and receivers > 0:
+                delivered.append(row)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=503, detail=(
+            "bot command bus (redis) unavailable; nothing was changed — retry")) from e
+    if not delivered:
+        raise HTTPException(status_code=409, detail=(
+            "the bot is not listening yet (still starting) or has left; nothing was changed — "
+            "retry once it is in the meeting"))
+    return delivered

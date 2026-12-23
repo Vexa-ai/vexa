@@ -83,7 +83,7 @@ class _Roles:
         self.role, self.down = role, down
 
     async def role_of(self, user_id, workspace_id):
-        from vexa_meeting_api.bots.lifecycle.reconfigure import RoleUnavailable
+        from vexa_meeting_api.doors.outbound.workspace_roles import RoleUnavailable
         if self.down:
             raise RoleUnavailable("down")
         return self.role
