@@ -52,7 +52,7 @@ from vexa_meeting_api.meeting.tables.statuses import PRE_ACTIVE_STATUSES
 from vexa_meeting_api.bots.lifecycle.stop.user_stop import leave_command_channel, leave_command_payload
 
 
-def _resolve_user_id(x_user_id: Optional[str]) -> int:
+def resolve_user_id(x_user_id: Optional[str]) -> int:
     if not x_user_id:
         raise HTTPException(status_code=401, detail="Missing user identity")
     try:
@@ -91,7 +91,6 @@ _CANCELLED_REASON = "stopped"
 
 # The names other folders import from here.
 _SUPPORTED_PLATFORMS = SUPPORTED_PLATFORMS
-_active_rows = active_rows
 
 
 #: Teardowns started outside a request's BackgroundTasks, held until done (a bare task can be collected).
@@ -112,7 +111,7 @@ def build_stop_router(repo: MeetingRepo, publisher: CommandPublisher, runtime=No
         background: BackgroundTasks,
         x_user_id: Optional[str] = Header(default=None),
     ):
-        user_id = _resolve_user_id(x_user_id)
+        user_id = resolve_user_id(x_user_id)
         try:
             return await stop_meeting(user_id, platform, native_meeting_id, background)
         except HTTPException as e:
@@ -149,7 +148,7 @@ def build_stop_router(repo: MeetingRepo, publisher: CommandPublisher, runtime=No
         # the lobby survived the stop and walked in afterwards. The shapes that produce a sibling
         # are known and live (a manual "Send bot now" plus a calendar import that failed to adopt
         # it — rows 90001 + 90002 on one native id, 2026-08-17).
-        rows = await _active_rows(repo, user_id, platform, native_meeting_id)
+        rows = await active_rows(repo, user_id, platform, native_meeting_id)
         if not rows:
             raise HTTPException(status_code=404, detail="No active meeting for this bot")
         # The stop trigger is ONE-SHOT. Redelivering DELETE must not re-publish a leave command or

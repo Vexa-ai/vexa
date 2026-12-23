@@ -144,12 +144,12 @@ async def answer(user_id: int, bot_context: Callable[[int], Awaitable[dict]],
 
 def build_language_catalog_router(bot_context: Callable[[int], Awaitable[dict]],
                                   probe: ModelProbe) -> APIRouter:
-    from vexa_meeting_api.bots.lifecycle.stop.router import _resolve_user_id
+    from vexa_meeting_api.bots.lifecycle.stop.router import resolve_user_id
 
     router = APIRouter()
 
     @router.get("/transcription/languages")
     async def transcription_languages(x_user_id: Optional[str] = Header(default=None)):
-        return await answer(_resolve_user_id(x_user_id), bot_context, probe)
+        return await answer(resolve_user_id(x_user_id), bot_context, probe)
 
     return router

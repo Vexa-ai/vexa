@@ -304,9 +304,9 @@ probe), not inferred from planning docs.
 
 | Capability (0.10.x has it) | Status in 0.12 | Honest note |
 |---|---|---|
-| Mid-call bot config — `PUT /bots/{platform}/{id}/config` (change language/task live) | contract-sealed, not wired | The gateway mounts and forwards it, but the live bot-control plane isn't wired in the open-core meeting-api — authenticated calls return the downstream `404`. Flagged in the [Meetings API](/api/meetings) reference. |
+| Mid-call bot config — `PUT /bots/{platform}/{id}/config` (change the language live) | served for the transcription language since [#516](https://github.com/Vexa-ai/vexa/issues/516) | Was contract-sealed and `404` in 0.12. `language` and `allowed_languages` change on a running bot (`202`). See the [Meetings API](/api/meetings). |
 | Voice agent — `POST /bots/{platform}/{id}/speak` (TTS into the call) | served since [#1866](https://github.com/Vexa-ai/vexa/issues/1866) | Was contract-sealed and `404` in 0.12. Now served for a bot started with `voice_agent_enabled: true` on a deployment with `TTS_SERVICE_URL`, with `DELETE …/speak` to stop it. See the [Meetings API](/api/meetings). |
-| Interactive bots beyond speak — in-meeting **chat**, **screen share**, **avatar** | contract-sealed, not wired | The `chat`/`screen`/`avatar` endpoints are in the sealed `api.v1`, but the 0.12 gateway does not mount them (edge probe: `404`). **Planned back in the 0.12.x line** — same honest framing as config/speak. |
+| Interactive bots beyond speak — in-meeting **chat**, **screen share**, **avatar** | chat served since [#1089](https://github.com/Vexa-ai/vexa/issues/1089); the others not wired | `GET` and `POST /bots/{platform}/{id}/chat` are served: reading and writing work on Google Meet and Jitsi, and writing answers `422` on Teams and Zoom. The `screen` and `avatar` endpoints are in the sealed `api.v1`, but the gateway does not mount them (`404`). See [Interactive bots](/interactive-bots). |
 | Transcript **share links** — the 0.10.x public-URL share `GET /public/transcripts/{id}.txt` | not mounted | Verified: sealed in `api.v1`, mounted by no component; a URL of that shape does not resolve on a 0.12 deployment. `POST /transcripts/…/share` **is** served, but as a capability-token mint (`{id, token, mode, expires_at}`) redeemed by another authenticated user at `POST /transcripts/share/accept` — not the 0.10.x public-URL response. See the [api.v1 native-id table](/api/meetings#apiv1-native-id-support-per-route). |
 | `GET …/participants` — meeting participants endpoint (main PR #453) | post-seal | Merged into `main` after the 1.5.0 seal; **planned back in the 0.12.x line** with the next `api.v1` contract revision. |
 | **`discord`** as a non-bot ingest platform (main PR #452) | post-seal | The 0.12 platform enum is `google_meet` / `zoom` / `teams` — a contract test asserts `DELETE /bots/discord/…` → `422`. **Planned back in the 0.12.x line** with the next `api.v1` contract revision. |
@@ -345,7 +345,7 @@ probe), not inferred from planning docs.
 - **The agent control plane** — dispatch, streamed chat, routines (cron/event), events, and
   workspace APIs; sandboxed CLI agents over an **OKF v0.1** git workspace.
 - **Sealed, frozen contracts** — `api.v1` hash-equal to `main`'s OpenAPI 1.5.0, enforced by
-  `gate:contract-version`; parity itself is a gate (`gate:parity`).
+  `gate:contract-version`; parity itself was a gate (`gate:parity`, since replaced by `gate:capabilities`).
 - **A gate system `main` doesn't have** — module isolation, acyclic import graph, one front door
   per module, fail-loud fault surfacing, complete mediation (default-deny), per-service health,
   license/SBOM cleanliness, an architecture-compliance map.
