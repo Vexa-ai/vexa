@@ -49,8 +49,12 @@ export class HumanizedInteractor {
   private calibrated = false;
   private mocapMisses = 0;
   private onMissScreenshot?: (page: Page, reason: string) => Promise<void>;
-  /** Slack (device px) allowed between the real pointer and the live button rect. */
+  /** Slack (CSS px) allowed between the pointer and the live button rect. */
   private static readonly ENDPOINT_SLACK_PX = 2;
+  /** Slack (CSS px) for two readings of one pointer position to count as the same (rounding). */
+  private static readonly SAME_POINT_PX = 3;
+  /** How long a pointer move may take to show up in the page as a mousemove. */
+  private static readonly MOUSE_EVENT_WAIT_MS = 600;
 
   constructor(library: MocapLibrary, opts: HumanizedOptions = {}) {
     this.engine = new MocapEngine(library);
@@ -66,8 +70,10 @@ export class HumanizedInteractor {
   /**
    * Derive the linear mapping between page client coords (CSS px) and X screen
    * coords (device px) by moving the real pointer to two known screen points
-   * and reading the resulting mousemove events. Falls back to the
-   * window.screenX/Y + devicePixelRatio formula if events aren't observed.
+   * and reading the mousemove each one causes. A sample counts only if both
+   * give the same offset: an event paired with the wrong move does not. With no
+   * such pair, the window geometry gives an estimate, and the endpoint
+   * verification decides whether it is right.
    */
   async calibrate(page: Page, force = false): Promise<void> {
     if (this.calibrated && !force) return;
@@ -76,13 +82,14 @@ export class HumanizedInteractor {
     // offset reflects the geometry at click time, not at page-load time.
     this.dpr = await page.evaluate(() => window.devicePixelRatio || 1);
 
+    // One listener per document, however often the geometry is read again.
     await page.evaluate(() => {
-      (window as any).__vexaLastMouse = null;
+      const w = window as any;
+      if (w.__vexaMouseListener) return;
+      w.__vexaMouseListener = true;
       window.addEventListener(
         "mousemove",
-        (e) => {
-          (window as any).__vexaLastMouse = { clientX: e.clientX, clientY: e.clientY };
-        },
+        (e) => { w.__vexaLastMouse = { clientX: e.clientX, clientY: e.clientY }; },
         { capture: true }
       );
     });
@@ -92,35 +99,62 @@ export class HumanizedInteractor {
       sy: window.screenY,
       iw: window.innerWidth,
       ih: window.innerHeight,
+      ow: window.outerWidth,
+      oh: window.outerHeight,
     }));
+    // The page starts below the browser's toolbars and inside its side borders.
+    const border = Math.max(0, (geo.ow - geo.iw) / 2);
+    const pageLeft = geo.sx + border;
+    const pageTop = geo.sy + Math.max(0, geo.oh - geo.ih - border);
 
     // Two probe points well inside the viewport (device px).
     const probes = [
-      { x: Math.round((geo.sx + geo.iw * 0.35) * this.dpr), y: Math.round((geo.sy + geo.ih * 0.4) * this.dpr) },
-      { x: Math.round((geo.sx + geo.iw * 0.6) * this.dpr), y: Math.round((geo.sy + geo.ih * 0.6) * this.dpr) },
+      { x: Math.round((pageLeft + geo.iw * 0.35) * this.dpr), y: Math.round((pageTop + geo.ih * 0.4) * this.dpr) },
+      { x: Math.round((pageLeft + geo.iw * 0.6) * this.dpr), y: Math.round((pageTop + geo.ih * 0.6) * this.dpr) },
     ];
 
-    const samples: { sx: number; sy: number; cx: number; cy: number }[] = [];
+    const offsets: { x: number; y: number }[] = [];
     for (const p of probes) {
+      await page.evaluate(() => { (window as any).__vexaLastMouse = null; });
       await this.x11.moveAbs(p.x, p.y);
-      await sleep(120);
-      const ev = await page.evaluate(() => (window as any).__vexaLastMouse);
-      if (ev) samples.push({ sx: p.x, sy: p.y, cx: ev.clientX, cy: ev.clientY });
+      const ev = await this.reportedMouse(page, () => true);
+      // offset = screen_px - client_css * dpr
+      if (ev) offsets.push({ x: p.x - ev.x * this.dpr, y: p.y - ev.y * this.dpr });
     }
 
-    if (samples.length >= 1) {
-      // offset = screen_px - client_css * dpr  (consistent across samples)
-      const s = samples[0];
-      this.offsetX = s.sx - s.cx * this.dpr;
-      this.offsetY = s.sy - s.cy * this.dpr;
+    const [a, b] = offsets;
+    const agree = !!a && !!b
+      && Math.hypot(a.x - b.x, a.y - b.y) <= HumanizedInteractor.SAME_POINT_PX * this.dpr;
+    if (agree) {
+      this.offsetX = b.x;
+      this.offsetY = b.y;
       this.log(`humanized: calibrated offset=(${this.offsetX.toFixed(0)},${this.offsetY.toFixed(0)}) dpr=${this.dpr}`);
     } else {
-      // Fallback to the documented screenX/Y formula.
-      this.offsetX = geo.sx * this.dpr;
-      this.offsetY = geo.sy * this.dpr;
-      this.log(`humanized: calibration fell back to screenX/Y formula`);
+      this.offsetX = pageLeft * this.dpr;
+      this.offsetY = pageTop * this.dpr;
+      this.log(`humanized: ${offsets.length} of 2 calibration samples${offsets.length === 2 ? ", which disagree" : ""}; estimating from the window geometry`);
     }
     this.calibrated = true;
+  }
+
+  /**
+   * The pointer position the page itself last reported (client coords, CSS px),
+   * waited for until `accept` takes it. Null when no accepted event arrives.
+   */
+  private async reportedMouse(
+    page: Page,
+    accept: (at: { x: number; y: number }) => boolean
+  ): Promise<{ x: number; y: number } | null> {
+    const deadline = Date.now() + HumanizedInteractor.MOUSE_EVENT_WAIT_MS;
+    for (;;) {
+      const ev = await page.evaluate(() => (window as any).__vexaLastMouse);
+      if (ev) {
+        const at = { x: ev.clientX, y: ev.clientY };
+        if (accept(at)) return at;
+      }
+      if (Date.now() >= deadline) return null;
+      await sleep(40);
+    }
   }
 
   private rectDevicePx(m: PageMetrics): Rect {
@@ -161,14 +195,13 @@ export class HumanizedInteractor {
   }
 
   /**
-   * Endpoint verification (the fix for the silent off-target click).
+   * Endpoint verification: is the pointer on the target?
    *
-   * Reads the REAL hardware pointer from the X server and re-reads the target's
-   * LIVE bounding rect, then asserts the pointer is inside that rect AND that
-   * elementFromPoint at the mapped page coords resolves to the target. Crucially
-   * this uses the actual pointer position (not the predicted endpoint) so a wrong
-   * screen↔page offset is detected instead of papered over by a self-consistent
-   * page-space round-trip.
+   * The X server says where the pointer is on the screen; the page says where it
+   * saw the pointer. Mapped through the calibration the two must be the same
+   * point, inside the target's LIVE rect, with elementFromPoint there resolving
+   * to the target. The mapped point alone proves nothing: with a wrong offset the
+   * pointer was sent wrong and is read back wrong by the same amount.
    */
   private async pointerHitsTarget(
     page: Page,
@@ -184,6 +217,12 @@ export class HumanizedInteractor {
       pageY >= m.top - S &&
       pageY <= m.top + m.height + S;
     if (!insideRect) {
+      return { ok: false, m, pointer, pageX, pageY };
+    }
+    const same = HumanizedInteractor.SAME_POINT_PX;
+    const seen = await this.reportedMouse(page, (at) => Math.hypot(at.x - pageX, at.y - pageY) <= same);
+    if (!seen) {
+      this.log("humanized: the page did not see the pointer where the calibration puts it");
       return { ok: false, m, pointer, pageX, pageY };
     }
     const onTarget = await page.evaluate(
@@ -229,7 +268,7 @@ export class HumanizedInteractor {
     await this.calibrate(page);
     await this.replayTowards(page, handle);
 
-    // ── Endpoint verification (PRIMARY fix) ──────────────────────────────
+    // ── Endpoint verification ──────────────────────────────
     // Re-read the button rect and the REAL pointer immediately before the
     // click; assert the pointer is inside the live button. On a miss, treat the
     // pointer↔mouseevent geometry as stale: recalibrate, nudge the pointer to
@@ -256,7 +295,7 @@ export class HumanizedInteractor {
     if (!hit.ok) {
       const reason =
         `humanized: click target verification FAILED after ${MAX_CORRECTIONS} corrections — ` +
-        `real pointer page=(${hit.pageX.toFixed(0)},${hit.pageY.toFixed(0)}) is not inside the join control ` +
+        `real pointer page=(${hit.pageX.toFixed(0)},${hit.pageY.toFixed(0)}) is not confirmed inside the join control ` +
         `rect=[${hit.m.left.toFixed(0)},${hit.m.top.toFixed(0)} ${hit.m.width.toFixed(0)}x${hit.m.height.toFixed(0)}] ` +
         `(offset=(${this.offsetX.toFixed(0)},${this.offsetY.toFixed(0)}) dpr=${this.dpr}). Refusing to click off-target.`;
       this.log(reason);

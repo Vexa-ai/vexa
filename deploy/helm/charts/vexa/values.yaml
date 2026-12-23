@@ -769,6 +769,9 @@ runtime:
     reknockBackoffMs: ""
     # VEXA_GOOGLE_REKNOCK_WIPE: "1" wipes the guest's Google cookies and storage before a re-knock (default off).
     reknockWipe: ""
+  # VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE: "1" lets bots accept Google Meet's notice that it is recording or
+  # transcribing the call. Where the meeting requires consent, that click gives it. "" = off.
+  googleMeetAcceptRecordingNotice: ""
   resources:
     requests: { cpu: 50m, memory: 256Mi }
     limits:   { cpu: 500m, memory: 768Mi }

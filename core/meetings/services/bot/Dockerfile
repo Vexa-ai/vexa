@@ -120,8 +120,10 @@ FROM vexa/meet-join-env:dev AS runtime
 # noble (#1011) dropped `awscli` from the archive — `apt-get install awscli` has no
 # installation candidate there, which broke this image the moment the base moved. AWS's
 # own v2 installer is the supported path on 24.04; it is the same binary the session
-# store shells out to, so nothing above this line changes.
-RUN export DEBIAN_FRONTEND=noninteractive \
+# store shells out to, so nothing above this line changes. deploy/aws-cli checks AWS's
+# signature on it before it runs.
+RUN --mount=type=bind,source=deploy/aws-cli,target=/mnt/aws-cli \
+    export DEBIAN_FRONTEND=noninteractive \
     && apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends \
@@ -131,12 +133,9 @@ RUN export DEBIAN_FRONTEND=noninteractive \
        ca-certificates \
        curl \
        unzip \
-    && curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-$(uname -m).zip" -o /tmp/awscliv2.zip \
-    && unzip -q /tmp/awscliv2.zip -d /tmp \
-    && /tmp/aws/install \
-    && rm -rf /tmp/aws /tmp/awscliv2.zip \
+       gpgv \
+    && sh /mnt/aws-cli/install.sh \
     && rm -rf /var/lib/apt/lists/* \
-    && aws --version \
     && rm -rf /usr/lib/node_modules/npm /usr/lib/node_modules/corepack /usr/lib/node_modules/yarn \
          /usr/bin/npm /usr/bin/npx /usr/bin/corepack /usr/bin/yarn /usr/bin/yarnpkg
 

@@ -13,8 +13,7 @@ import { teamsContinueWithoutMediaSelectors } from "./selectors";
  *
  * Left undismissed it BLOCKS the join indefinitely, and worse: the underlying
  * pre-join "Join now" button stays in the DOM behind the modal. The admission
- * detector counts a visible "Join now" as a waiting-room indicator
- * (selectors.ts teamsWaitingRoomIndicators), so the bot loops
+ * wait (admission.ts) reads a visible "Join now" as still waiting, so the bot loops
  * "Still in Teams waiting room…" forever instead of clicking through.
  *
  * This helper is the single point that clears it. Call it both right after the

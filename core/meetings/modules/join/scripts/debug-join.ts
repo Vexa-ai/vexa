@@ -15,6 +15,7 @@
 import { chromium } from "playwright-extra";
 import StealthPlugin from "puppeteer-extra-plugin-stealth";
 import { joinMeeting, startDebugView, leaveGoogleMeet, leaveMicrosoftTeams, leaveZoomMeeting, getJoinBrowserArgs } from "../src/index";
+import { isZoomHost } from "../src/zoom/hosts";
 
 
 if (process.platform !== "linux" || !process.env.DISPLAY) {
@@ -26,10 +27,7 @@ if (process.platform !== "linux" || !process.env.DISPLAY) {
 const url = process.argv[2];
 const isMeetUrl = !!url && url.includes("meet.google.com");
 const isTeamsUrl = !!url && (url.includes("teams.microsoft.com") || url.includes("teams.live.com"));
-const isZoomUrl = !!url && (() => {
-  try { const h = new URL(url).hostname; return h === "zoom.us" || h.endsWith(".zoom.us"); }
-  catch { return false; }
-})();
+const isZoomUrl = !!url && URL.canParse(url) && isZoomHost(new URL(url).hostname);
 if (!isMeetUrl && !isTeamsUrl && !isZoomUrl) {
   console.error("Usage: tsx scripts/debug-join.ts <google-meet, teams, or zoom url>");
   process.exit(1);

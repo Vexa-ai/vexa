@@ -215,6 +215,13 @@ check(
   ) === 'exogenous_platform',
 );
 check(
+  'a Zoom meeting only the app may enter is exogenous, not the host declining',
+  attributeJoinFailure(
+    'awaiting_admission_rejected',
+    '[Zoom Web] zoom_app_only: Zoom lets only its own app into this meeting',
+  ) === 'exogenous_platform',
+);
+check(
   'Meet refusing the knock ("You can\'t join this video call") is exogenous, not the host declining',
   attributeJoinFailure(
     'awaiting_admission_rejected',

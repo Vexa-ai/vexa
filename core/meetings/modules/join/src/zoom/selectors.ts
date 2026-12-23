@@ -74,6 +74,13 @@ export const zoomAuthRequiredTexts = [
   'this meeting requires authentication',
 ];
 
+// ---- App-only page (instead of the pre-join) ----
+// Zoom serves it to a browser for a meeting only its own app may enter; end-to-end encryption is the
+// known cause. It offers the app and its download, and no way to join from the browser. Case-insensitive
+// substrings of the page text: every one of the first list is there, and none of the second.
+export const zoomAppOnlyTexts = ['join from zoom workplace app', 'download now'];
+export const zoomBrowserJoinTexts = ['join from your browser', 'join from browser', 'join from this browser'];
+
 // ---- Waiting room indicators ----
 // Zoom waiting room: specific text strings appear in DOM (no unique CSS class)
 export const zoomWaitingRoomTexts = [

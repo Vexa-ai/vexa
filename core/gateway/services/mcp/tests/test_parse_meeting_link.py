@@ -180,6 +180,14 @@ class TestZoom:
     def test_9_digit_legacy_id(self):
         assert parse("https://zoom.us/j/123456789").native_meeting_id == "123456789"
 
+    @pytest.mark.parametrize("host", ["zoom-x.de", "eu02web.zoom-x.de", "EU02WEB.ZOOM-X.DE"])
+    def test_zoom_x(self, host):
+        """Zoom X is Zoom's own service under a reseller's domain: read as any Zoom link, no warning."""
+        for path, native_id in (("/j/12345678901?pwd=xyz", "12345678901"), ("/j/123456789", "123456789"),
+                                ("/wc/join/12345678901", "12345678901")):
+            r = parse(f"https://{host}{path}")
+            assert (r.platform, r.native_meeting_id, r.warnings) == ("zoom", native_id, [])
+
     def test_zoomgov(self):
         r = parse("https://frbmeetings.zoomgov.com/j/12345678901?pwd=xyz")
         assert r.platform == "zoom"
@@ -330,6 +338,12 @@ class TestHostnameSpoofing:
     def test_zoom_prefix_spoof_is_not_claimed(self):
         assert_422("https://notzoom.us/wc/join/12345678901", "unknown provider")
         assert_422("https://notzoomgov.com/wc/join/12345678901", "unknown provider")
+
+    @pytest.mark.parametrize("host", ["notzoom-x.de", "zoom-x.de.evil.example", "eu02web.zoom-x.evil.example",
+                                      "zoom-x.de@evil.example"])
+    def test_zoom_x_look_alikes_are_not_claimed(self, host):
+        assert_422(f"https://{host}/wc/join/12345678901", "unknown provider")
+        assert_422(f"https://{host}/j/123456789", "unknown provider")
 
     def test_zoomgov_suffix_spoof_is_not_claimed(self):
         assert_422("https://zoomgov.com.evil.example/wc/join/12345678901", "unknown provider")

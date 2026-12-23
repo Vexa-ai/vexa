@@ -9,6 +9,7 @@ import {
   zoomPreviewVideoSelector,
   zoomPermissionDismissSelector,
 } from "./selectors";
+import { isZoomHost } from './hosts';
 import { checkUiLocale } from '../shared/ui-locale';
 import { readZoomPreJoinSnapshot, classifyZoomPreJoin, describeZoomPreJoin } from './prejoin-state';
 import { redactMeetingUrl, redactUrlsIn, rethrowRedacted } from '../shared/url-redaction';
@@ -40,7 +41,7 @@ import { redactMeetingUrl, redactUrlsIn, rethrowRedacted } from '../shared/url-r
  *       them means the bot sometimes joins, but the user can never
  *       VNC in and assist when it doesn't.
  *
- * Strategy: ONLY rewrite when the host is canonical zoom.us / *.zoom.us
+ * Strategy: ONLY rewrite when the host is one of Zoom's own (hosts.ts)
  * AND the path matches /j/<digits>. Anything else returns as-is and the
  * bot navigates the original URL — letting a human VNC in to click through
  * whatever extra page the portal renders. Once past the portal, the bot's
@@ -59,15 +60,10 @@ export function buildZoomWebClientUrl(meetingUrl: string): string {
     // contain "/wc/" must not send the bot to the original link.
     if (url.pathname.includes('/wc/')) return meetingUrl;
 
-    // Detect canonical Zoom: hostname is zoom.us or *.zoom.us
-    // (NOT zoom-lfx.platform.linuxfoundation.org, which would slip past
-    // a substring check).
-    const isCanonicalZoomHost =
-      url.hostname === 'zoom.us' || url.hostname.endsWith('.zoom.us');
-
-    // For canonical zoom.us URLs we rewrite to the web-client URL — gives
-    // a faster, more reliable join (no portal, no redirects).
-    if (isCanonicalZoomHost) {
+    // For Zoom's own hosts (hosts.ts: exact or a subdomain, NOT
+    // zoom-lfx.platform.linuxfoundation.org) we rewrite to the web-client
+    // URL — gives a faster, more reliable join (no portal, no redirects).
+    if (isZoomHost(url.hostname)) {
       // /j/<id> is the invite link, /w/<id> the webinar link, /s/<id> the host's start link. All
       // three name the same kind of meeting id (9-11 digits), and it is read only from the start of
       // the path. The bot always joins as a participant: the result is the web client's join page,
@@ -98,10 +94,13 @@ export function buildZoomWebClientUrl(meetingUrl: string): string {
 
 const HOST_NOT_STARTED_RETRY_INTERVAL_MS = 15000;
 const ZOOM_PREJOIN_POLL_MS = 500;
+/** How long the app-only page must stay before it is the verdict and not a step of the page's load. */
+const ZOOM_APP_ONLY_SETTLE_MS = 8000;
 
 /** Reason codes that lead a typed pre-join failure's message (they ride into the run's last_error). */
 export const ZOOM_PREJOIN_HELD = 'zoom_prejoin_held';
 export const ZOOM_NAME_INPUT_MISSING = 'name_input_missing';
+export const ZOOM_APP_ONLY = 'zoom_app_only';
 
 export async function joinZoomMeeting(
   page: Page,
@@ -142,12 +141,25 @@ export async function joinZoomMeeting(
   let navigatedAt = Date.now();
   let nameDeadline = navigatedAt + nameInputTimeoutMs;
   let lastHeadline: string | null = null;
+  let appOnlySince: number | null = null;
   while (true) {
     await page.waitForTimeout(ZOOM_PREJOIN_POLL_MS);
     const snapshot = await readZoomPreJoinSnapshot(page);
     const state = classifyZoomPreJoin(snapshot);
 
     if (state.kind === 'name_field') break;
+
+    // An organisation's own portal may offer the app next to its own steps, so there it is a page a
+    // person can click through and not a verdict.
+    if (state.kind === 'app_only' && !isWhiteLabel) {
+      appOnlySince ??= Date.now();
+      if (Date.now() - appOnlySince >= ZOOM_APP_ONLY_SETTLE_MS) {
+        // PERMANENT: no web client may enter, so a re-spawn meets the same page.
+        throw new AdmissionError('denial', `[Zoom Web] ${ZOOM_APP_ONLY}: Zoom lets only its own app into this meeting, which is what end-to-end encryption does; turn end-to-end encryption off for the meeting and send the bot again; ${describeZoomPreJoin(snapshot)}`);
+      }
+      continue;
+    }
+    appOnlySince = null;
 
     if (state.kind === 'auth_required') {
       if (!authenticated) {

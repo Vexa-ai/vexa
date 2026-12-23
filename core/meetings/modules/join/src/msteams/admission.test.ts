@@ -17,6 +17,7 @@
  */
 
 import { waitForTeamsMeetingAdmission } from "./admission";
+import { teamsLobbyTextSelector } from "./selectors";
 import { AdmissionError } from "../shared/admission";
 import { resetEscalation } from "../shared/escalation";
 
@@ -47,7 +48,19 @@ function makePage(isVisible: (sel: string) => boolean): any {
 }
 
 const LOBBY = "Someone will let you in shortly";
+const LOBBY_BEFORE_START = "Someone will let you in when the meeting starts";
 const DENIED = "Sorry, but you were denied";
+
+/** Does Playwright's `text=` engine match `shown`? Quoted is the whole text, `/…/i` a pattern, bare a
+ *  case-insensitive substring. Any other selector does not match. */
+function textMatches(sel: string, shown: string): boolean {
+  if (!sel.startsWith("text=")) return false;
+  const body = sel.slice("text=".length);
+  const pattern = body.match(/^\/(.*)\/([a-z]*)$/);
+  if (pattern) return new RegExp(pattern[1], pattern[2]).test(shown);
+  if (body.startsWith('"')) return body.slice(1, -1) === shown;
+  return shown.toLowerCase().includes(body.toLowerCase());
+}
 
 async function outcomeOf(run: Promise<unknown>): Promise<string> {
   try { await run; return "resolved"; }
@@ -65,7 +78,7 @@ async function main() {
     let polls = 0;
     const page = makePage((sel) => {
       const denied = polls > 6;
-      if (sel.includes(LOBBY)) { polls++; return !denied; }
+      if (textMatches(sel, LOBBY)) { polls++; return !denied; }
       if (sel.includes(DENIED)) return denied;
       return false;
     });
@@ -79,10 +92,21 @@ async function main() {
     resetEscalation();
     // timeout=0: the admission poll loop is never entered; the final still-in-lobby check must
     // throw the typed timeout, not the old plain Error the outer catch then re-wrapped.
-    const page = makePage((sel) => sel.includes(LOBBY));
+    const page = makePage((sel) => textMatches(sel, LOBBY));
     const got = await outcomeOf(waitForTeamsMeetingAdmission(page, 0, cfg));
     check("lobby timeout → AdmissionError('lobby_timeout') — the legit retry stays a retry",
       got === "AdmissionError:lobby_timeout", got);
+  }
+
+  console.log("\n=== the lobby is read from its text, before and after the meeting starts ===");
+  for (const shown of [LOBBY, LOBBY_BEFORE_START, "Waiting for someone to let you in"]) {
+    resetEscalation();
+    // Only the text is on screen: no "Join now" button stands in for it.
+    const got = await outcomeOf(waitForTeamsMeetingAdmission(makePage((sel) => textMatches(sel, shown)), 0, cfg));
+    check(`"${shown}" is the lobby`, got === "AdmissionError:lobby_timeout", got);
+  }
+  for (const shown of ["Type your name", "You let someone in", "Let guests in"]) {
+    check(`"${shown}" is not the lobby`, !textMatches(teamsLobbyTextSelector, shown));
   }
 
   console.log("\n=== an UNTYPED failure still reads as a plain Error (no over-typing) ===");

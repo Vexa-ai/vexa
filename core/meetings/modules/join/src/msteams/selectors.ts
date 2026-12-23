@@ -24,37 +24,11 @@ export const teamsInitialAdmissionIndicators: string[] = [
   'button[aria-label*="Leave"]'
 ];
 
-export const teamsWaitingRoomIndicators: string[] = [
-  // Pre-join screen specific text (generic patterns)
-  'text="Someone will let you in shortly"',
-  'text=Someone will let you in shortly', // Generic (substring) pattern for any bot name
-  'text="You\'re in the lobby"',
-  'text="Waiting for someone to let you in"',
-  'text="Please wait until someone admits you"',
-  'text="Wait for someone to admit you"',
-  'text="Waiting to be admitted"',
-  'text="Your request to join has been sent"',
-
-  // Pre-join screen specific elements
-  'button:has-text("Join now")',
-  'button:has-text("Cancel")',
-  'text="Microsoft Teams meeting"',
-
-  // Pre-join screen specific aria labels
-  '[aria-label*="waiting"]',
-  '[aria-label*="lobby"]',
-  '[aria-label*="Join now"]',
-  '[aria-label*="Cancel"]',
-
-  // Pre-join screen specific classes/attributes
-  '[data-tid*="pre-join"]',
-  '[data-tid*="lobby"]',
-  '[data-tid*="waiting"]',
-
-  // Error states
-  'text="Meeting not found"',
-  'text="Unable to join"'
-];
+// The sentence Teams shows a joiner in the lobby. It ends in "shortly" once the meeting runs and in
+// "when the meeting starts" before that, so the pattern stops where the two part. The join and the
+// admission wait both read the lobby with this one selector.
+export const teamsLobbyTextSelector =
+  'text=/Someone will let you in|Waiting for someone to let you in|Waiting to be admitted/i';
 
 export const teamsRejectionIndicators: string[] = [
   // Primary rejection message

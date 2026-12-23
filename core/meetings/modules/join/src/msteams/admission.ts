@@ -5,7 +5,7 @@ import { BotConfig } from "../_host";
 import { checkEscalation, triggerEscalation, getEscalationExtensionMs } from "../shared/escalation";
 import {
   teamsInitialAdmissionIndicators,
-  teamsWaitingRoomIndicators,
+  teamsLobbyTextSelector,
   teamsRejectionIndicators,
   teamsJoinButtonSelectors
 } from "./selectors";
@@ -100,7 +100,7 @@ export async function waitForTeamsMeetingAdmission(
     const initialLeaveButtonFound = await checkForAdmissionIndicators(page);
 
     // Negative check: ensure we're not still in lobby/pre-join
-    const initialLobbyTextVisible = await page.locator(teamsWaitingRoomIndicators[0]).isVisible();
+    const initialLobbyTextVisible = await page.locator(teamsLobbyTextSelector).first().isVisible();
 
     // Use selector-based approach instead of getByRole for consistency
     const joinNowButtons = teamsJoinButtonSelectors.filter(sel => sel.includes('Join now'));
@@ -134,7 +134,7 @@ export async function waitForTeamsMeetingAdmission(
     let stillInWaitingRoom = false;
 
     // Check for lobby text visibility
-    const waitingLobbyTextVisible = await page.locator(teamsWaitingRoomIndicators[0]).isVisible();
+    const waitingLobbyTextVisible = await page.locator(teamsLobbyTextSelector).first().isVisible();
 
     // Use selector-based approach for join now button check
     let waitingJoinNowButtonVisible = false;
@@ -186,7 +186,7 @@ export async function waitForTeamsMeetingAdmission(
         }
 
         // Check if we're still in waiting room using visibility
-        const lobbyTextStillVisible = await page.locator(teamsWaitingRoomIndicators[0]).isVisible();
+        const lobbyTextStillVisible = await page.locator(teamsLobbyTextSelector).first().isVisible();
 
         let joinNowButtonStillVisible = false;
         for (const selector of joinNowButtons) {
@@ -239,7 +239,7 @@ export async function waitForTeamsMeetingAdmission(
       }
 
       // After waiting, check if we're still in waiting room using visibility
-      const finalLobbyTextVisible = await page.locator(teamsWaitingRoomIndicators[0]).isVisible();
+      const finalLobbyTextVisible = await page.locator(teamsLobbyTextSelector).first().isVisible();
 
       let finalJoinNowButtonVisible = false;
       for (const selector of joinNowButtons) {
@@ -268,7 +268,7 @@ export async function waitForTeamsMeetingAdmission(
     const finalLeaveButtonFound = await checkForAdmissionIndicators(page);
 
     // Negative check: ensure we're not still in lobby/pre-join
-    const finalLobbyTextVisible = await page.locator(teamsWaitingRoomIndicators[0]).isVisible();
+    const finalLobbyTextVisible = await page.locator(teamsLobbyTextSelector).first().isVisible();
 
     let finalJoinNowButtonVisible = false;
     for (const selector of joinNowButtons) {
@@ -313,7 +313,7 @@ export async function waitForTeamsMeetingAdmission(
         }
 
         // Check for waiting room (enter the waiting loop)
-        const lobbyText = await page.locator(teamsWaitingRoomIndicators[0]).isVisible().catch(() => false);
+        const lobbyText = await page.locator(teamsLobbyTextSelector).first().isVisible().catch(() => false);
         if (lobbyText) {
           log("Found Teams lobby text — entering waiting room loop...");
           // Re-enter the waiting room logic from here
@@ -331,7 +331,7 @@ export async function waitForTeamsMeetingAdmission(
               await clearAvConfirmModalAndRejoin(page);
               await page.waitForTimeout(500);
             }
-            const stillInLobby = await page.locator(teamsWaitingRoomIndicators[0]).isVisible().catch(() => false);
+            const stillInLobby = await page.locator(teamsLobbyTextSelector).first().isVisible().catch(() => false);
             if (!stillInLobby) {
               const admittedNow = await checkForAdmissionIndicators(page);
               if (admittedNow) {

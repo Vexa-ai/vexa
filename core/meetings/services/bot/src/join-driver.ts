@@ -99,6 +99,12 @@ export function createJoinTimer(now: () => number = Date.now) {
   };
 }
 
+/** The operator's choice, for every bot, to accept Google Meet's notice that it records or transcribes the
+ *  call (VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE, forwarded by the runtime). Off unless 1 or true. */
+export function acceptsRecordingNotice(env: NodeJS.ProcessEnv = process.env): boolean {
+  return ['1', 'true'].includes((env.VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE || '').trim().toLowerCase());
+}
+
 export function createBrowserJoinDriver(
   page: Page, inv: Invocation, now: () => number = Date.now,
   /** the join module this launch runs: a verified bundle (join-loader.ts) or the baked one */
@@ -142,6 +148,7 @@ export function createBrowserJoinDriver(
           authenticated: inv.authenticated,            // join as a signed-in user (persistent context)
           waitingRoomTimeoutMs: inv.automaticLeave?.waitingRoomTimeout,
           joinPolicy: joinPolicy as any,
+          acceptRecordingNotice: acceptsRecordingNotice(),
           hooks: {
             onState: (s: JoinState) => {
               // Stamp the lobby arrival BEFORE reporting: `report` is fire-and-forget and may be

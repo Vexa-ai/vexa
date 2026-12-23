@@ -16,6 +16,7 @@ import { joinMicrosoftTeams } from "./msteams/join";
 import { waitForTeamsMeetingAdmission, checkForTeamsAdmissionSilent } from "./msteams/admission";
 import { prepareForRecording as prepareForTeamsRecording, leaveMicrosoftTeams } from "./msteams/leave";
 import { startTeamsRemovalMonitor } from "./msteams/removal";
+import { isZoomHost } from "./zoom/hosts";
 import { joinZoomMeeting, buildZoomWebClientUrl } from "./zoom/join";
 import { waitForZoomMeetingAdmission, checkForZoomAdmissionSilent } from "./zoom/admission";
 import { leaveZoomMeeting, dismissZoomPopups } from "./zoom/leave";
@@ -77,6 +78,9 @@ export interface JoinOptions {
    *  (e.g. from @vexa/remote-browser); the brick skips guest name-entry. */
   authenticated?: boolean;
   waitingRoomTimeoutMs?: number;
+  /** Google Meet: click "Join now" on "This video call is being transcribed / recorded". Where the
+   *  meeting requires consent that click gives it, so it is the operator's choice; default: no click. */
+  acceptRecordingNotice?: boolean;
   /** turn on the live debug view (VNC pixels on Linux, CDP control anywhere) */
   debug?: boolean;
   /** this launch's join_policy (any subset; merged over DEFAULT_JOIN_POLICY, out-of-bounds fields
@@ -87,7 +91,7 @@ export interface JoinOptions {
 
 /** Infer the platform from the meeting URL. Throws on an unrecognized host. */
 export function resolvePlatform(meetingUrl: string): Platform {
-  // Canonical zoom.us / *.zoom.us only — white-label portals (LFX etc.) can't be
+  // Zoom's own hosts only (zoom/hosts.ts) — white-label portals (LFX etc.) can't be
   // inferred from the URL; the embedder passes platform: "zoom" explicitly.
   // Same rule for Jitsi: only the canonical public deployments are inferable —
   // a self-hosted Jitsi lives on an arbitrary host, so the embedder passes
@@ -96,7 +100,7 @@ export function resolvePlatform(meetingUrl: string): Platform {
     const host = new URL(meetingUrl).hostname;
     if (host === "meet.google.com") return "google_meet";
     if (host === "teams.microsoft.com" || host.endsWith(".teams.microsoft.com") || host === "teams.live.com") return "teams";
-    if (host === "zoom.us" || host.endsWith(".zoom.us")) return "zoom";
+    if (isZoomHost(host)) return "zoom";
     if (host === "meet.jit.si" || host === "8x8.vc" || host.endsWith(".8x8.vc")) return "jitsi";
   } catch { /* fall through to throw below */ }
   throw new Error(`Cannot infer platform from meeting URL: ${redactMeetingUrl(meetingUrl)}`);
@@ -144,6 +148,7 @@ export async function joinMeeting(page: Page, opts: JoinOptions): Promise<JoinRe
     passcode: opts.passcode,
     authenticated: opts.authenticated,
     uiInteractionMode: opts.uiInteractionMode,
+    acceptRecordingNotice: opts.acceptRecordingNotice,
     automaticLeave: { waitingRoomTimeout: opts.waitingRoomTimeoutMs ?? 180_000 },
   };
 

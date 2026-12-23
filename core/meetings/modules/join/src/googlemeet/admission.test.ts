@@ -42,7 +42,7 @@
 // module (which has no CAPTCHA_SOLVE_GRACE_MS) to demonstrate red→green.
 import * as admission from './admission';
 import { AdmissionError } from '../shared/admission';
-import { resetEscalation } from '../shared/escalation';
+import { resetEscalation, wasEscalationTriggered } from '../shared/escalation';
 const {
   checkForGoogleRejection,
   checkForWaitingRoomIndicators,
@@ -55,6 +55,7 @@ const {
 import {
   GoogleJoinRefusedError, GOOGLE_JOIN_REFUSED, watchGoogleJoinRefusal, checkForGoogleJoinRefused,
 } from './refusal';
+import { googleNoticeDialogSelector } from './selectors';
 import { setHooks } from '../_host';
 const GRACE_MS: number = (admission as any).CAPTCHA_SOLVE_GRACE_MS ?? 120_000;
 
@@ -76,7 +77,11 @@ const GRACE_MS: number = (admission as any).CAPTCHA_SOLVE_GRACE_MS ?? 120_000;
 type CaptchaMode = false | 'invisible' | 'live';
 const RECAPTCHA_IFRAME = 'iframe[src*="recaptcha"]';
 
-function mockPage(visible: string[], captcha: CaptchaMode = false, participantLabels: string[] = [], url = 'https://meet.google.com/abc-defg-hij', clicks: string[] = []): any {
+/** A dialog on the page: its whole text, and whether it offers "Join now". */
+type Dialog = { text: string; joinNow: boolean };
+const notice = (text: string): Dialog => ({ text, joinNow: true });
+
+function mockPage(visible: (string | Dialog)[], captcha: CaptchaMode = false, participantLabels: string[] = [], url = 'https://meet.google.com/abc-defg-hij', clicks: string[] = []): any {
   const captchaIframes: { visible: boolean; box: { x: number; y: number; width: number; height: number } | null }[] =
     captcha === 'live' ? [{ visible: true, box: { x: 300, y: 120, width: 400, height: 580 } }]
       : captcha === 'invisible' ? [{ visible: false, box: null }]
@@ -86,8 +91,29 @@ function mockPage(visible: string[], captcha: CaptchaMode = false, participantLa
     boundingBox: async () => captchaIframes[i]?.box ?? null,
     getAttribute: async () => null,
   });
+  const dialogs = () => visible.filter((v): v is Dialog => typeof v !== 'string');
+  // A notice's dialogs, narrowed by text as Playwright's filter() does; a click names the dialog it hit.
+  const notices = (keep: (d: Dialog) => boolean): any => ({
+    filter: ({ hasText, hasNotText }: { hasText?: RegExp; hasNotText?: RegExp }) =>
+      notices((d) => keep(d) && (!hasText || hasText.test(d.text)) && !(hasNotText && hasNotText.test(d.text))),
+    locator: () => ({
+      first: () => ({
+        isVisible: async () => dialogs().some((d) => d.joinNow && keep(d)),
+        click: async () => {
+          const hit = dialogs().find((d) => d.joinNow && keep(d));
+          if (!hit) throw new Error('no such dialog');
+          clicks.push(hit.text);
+          visible.splice(visible.indexOf(hit), 1);
+        },
+      }),
+    }),
+  });
+  const inDialog = (sel: string) => {
+    const m = /^\[role="dialog"\]:has-text\("(.+)"\)$/.exec(sel);
+    return !!m && dialogs().some((d) => d.text.toLowerCase().includes(m[1].toLowerCase()));
+  };
   return {
-    locator: (sel: string) => sel === RECAPTCHA_IFRAME
+    locator: (sel: string) => sel === googleNoticeDialogSelector ? notices(() => true) : sel === RECAPTCHA_IFRAME
       ? {
         first: () => iframeEl(0),
         nth: (i: number) => iframeEl(i),
@@ -96,14 +122,9 @@ function mockPage(visible: string[], captcha: CaptchaMode = false, participantLa
       }
       : {
         first: () => ({
-          isVisible: async () => visible.includes(sel),
+          isVisible: async () => visible.includes(sel) || inDialog(sel),
           getAttribute: async () => null,
-          // A click is recorded and dismisses every dialog on the page (a join notice closes on
-          // "Join now"), so the next probe sees what is behind it.
-          click: async () => {
-            clicks.push(sel);
-            for (let i = visible.length - 1; i >= 0; i--) if (/dialog|take notes/.test(visible[i])) visible.splice(i, 1);
-          },
+          click: async () => { clicks.push(sel); },
         }),
         count: async () => (visible.includes(sel) ? 1 : 0),
         evaluateAll: async () => participantLabels,
@@ -338,24 +359,18 @@ async function outcomeOf(run: Promise<unknown>, watchdogMs = 10_000): Promise<st
 
   console.log('\n=== Meet join notices: "Join now" (#1251, #1727; the exception to #429) ===');
 
-  const GEMINI_JOIN = '[role="dialog"]:has-text("taking notes") :is(button, [role="button"]):has-text("Join now")';
-  const SHARED_JOIN = '[role="dialog"]:has-text("will be shared with") :is(button, [role="button"]):has-text("Join now")';
+  // Live copy: the Gemini notice, and another notetaker's (#1727).
+  const GEMINI = 'Gemini is taking notes in this call';
+  const SHARED = 'Your call audio and video will be shared with Read AI';
 
-  // 12a. "Gemini is taking notes" (Leave / Join now) over the call → the bot clicks "Join now",
-  //      the dialog closes, and the participant tiles behind it now read as admitted.
-  {
+  // 12a/b. A notice (Leave / Join now) over the call → the bot clicks "Join now", the dialog closes, and
+  //        the participant tiles behind it now read as admitted.
+  for (const text of [GEMINI, SHARED]) {
     const clicks: string[] = [];
-    const page = mockPage(['[role="dialog"]:has-text("taking notes")', GEMINI_JOIN], false, ['John Doe'], undefined, clicks);
-    await check('Gemini notice + tiles → admitted after "Join now"', await checkForGoogleAdmissionIndicators(page), true);
-    await check('… the click was "Join now" inside the notice', clicks.length === 1 && clicks[0] === GEMINI_JOIN, true, JSON.stringify(clicks));
-  }
-  // 12b. Another notetaker's notice (#1727): "Your call audio and video will be shared with Read AI".
-  {
-    const clicks: string[] = [];
-    const page = mockPage(['[role="dialog"]:has-text("will be shared with")', SHARED_JOIN], false, ['John Doe'], undefined, clicks);
-    await check('"will be shared with" notice → detected', await hasConsentPrompt(mockPage(['[role="dialog"]:has-text("will be shared with")'])), true);
-    await check('"will be shared with" notice + tiles → admitted after "Join now"', await checkForGoogleAdmissionIndicators(page), true);
-    await check('… the click was "Join now" inside that notice', clicks.length === 1 && clicks[0] === SHARED_JOIN, true, JSON.stringify(clicks));
+    const page = mockPage([notice(text)], false, ['John Doe'], undefined, clicks);
+    await check(`"${text}" → detected as a prompt`, await hasConsentPrompt(mockPage([notice(text)])), true);
+    await check('… admitted after "Join now"', await checkForGoogleAdmissionIndicators(page), true);
+    await check('… one click, "Join now" inside that notice', clicks.length === 1 && clicks[0] === text, true, JSON.stringify(clicks));
   }
   // 12c. CONTROL — a prompt with no "Join now" ("take notes for me" asks to START notes) is not
   //      clicked and still suppresses admission for a human (#429 holds there).
@@ -376,10 +391,110 @@ async function outcomeOf(run: Promise<unknown>, watchdogMs = 10_000): Promise<st
   {
     resetEscalation();
     const clicks: string[] = [];
-    const page = mockPage(['[role="dialog"]:has-text("taking notes")', GEMINI_JOIN], false, ['John Doe'], undefined, clicks);
+    const page = mockPage([notice(GEMINI)], false, ['John Doe'], undefined, clicks);
     const got = await outcomeOf(waitForGoogleMeetingAdmission(page, 20_000, {} as any));
     check('waitForGoogleMeetingAdmission with a Gemini notice → resolved (admitted)', got === 'resolved', true, got);
   }
+
+  console.log('\n=== the notice is up while the lobby text still shows behind it ===');
+
+  // 12f. Meet leaves "Please wait until a meeting host brings you into the call" rendered, dimmed,
+  //      behind a join notice. `noticePage` plays it: the lobby, the notice once the host
+  //      admits the bot, and neither once the notice is answered.
+  const LOBBY_BEHIND = 'text="Please wait until a meeting host brings you into the call"';
+  const noticePage = (text: string, clicks: string[], lobby: string[] = [LOBBY_BEHIND], opensAfterMs = 10_000) => {
+    const visible: (string | Dialog)[] = [...lobby];
+    const page = mockPage(visible, false, ['John Doe'], undefined, clicks);
+    const locator = page.locator;
+    // Answering the notice clears the lobby text behind it too.
+    page.locator = (sel: string) => { if (clicks.length) visible.length = 0; return locator(sel); };
+    let opensIn = opensAfterMs;
+    if (opensIn === 0) visible.push(notice(text));
+    page.waitForTimeout = async (ms: number) => {
+      skewMs += ms;
+      opensIn -= ms;
+      if (opensIn <= 0 && opensIn > -ms) visible.push(notice(text));
+    };
+    return page;
+  };
+  // The waits below run on the page's own clock.
+  const realNow = Date.now;
+  let skewMs = 0;
+  Date.now = () => realNow() + skewMs;
+  const TRANSCRIBED = 'This video call is being transcribed';
+  const RECORDED = 'This video call is being recorded';
+  // One dialog can say both: what it says about recording or transcription decides.
+  const COMBINED = [
+    'This video call is being recorded and Gemini is taking notes',
+    'Gemini is taking notes. A transcript is saved to the organizer\'s Drive',
+    'This video call is being transcribed. The transcript will be shared with the host',
+    'Your call audio and video will be shared with Read AI. RECORDING IS ON',
+    'Gemini is taking notesRecording is on',   // adjacent blocks: textContent joins them with no space
+  ];
+  for (const [text, config] of [
+    [GEMINI, {}],
+    [SHARED, {}],
+    ...[TRANSCRIBED, RECORDED, ...COMBINED].map((t) => [t, { acceptRecordingNotice: true }] as const),
+  ] as const) {
+    resetEscalation();
+    const clicks: string[] = [];
+    const got = await outcomeOf(waitForGoogleMeetingAdmission(noticePage(text, clicks), 60_000, config as any));
+    await check(`"${text}" over the lobby text → admitted`, got === 'resolved', true, got);
+    await check('… with one click, "Join now" inside that notice', clicks.length === 1 && clicks[0] === text, true, JSON.stringify(clicks));
+  }
+  // 12g. Being recorded or transcribed by Meet is the operator's to accept: without the setting the bot
+  //      clicks nothing, asks for a person, and ends with the notice as the reason. The same whether the
+  //      notice comes over the lobby text, with no lobby at all, or is there from the start. A lobby the
+  //      bot saw is reported before the person is asked for; one it did not see is never reported.
+  for (const text of [TRANSCRIBED, RECORDED, ...COMBINED]) {
+    for (const [where, lobby, opensAfterMs] of [
+      ['over the lobby text', [LOBBY_BEHIND], 10_000],
+      ['with no lobby, after 10 s', [], 10_000],
+      ['with no lobby, after 20 s', [], 20_000],
+      ['with no lobby, from the start', [], 0],
+      ['over the lobby text, from the start', [LOBBY_BEHIND], 0],
+    ] as [string, string[], number][]) {
+      resetEscalation();
+      const clicks: string[] = [];
+      const states: string[] = [];
+      setHooks({ onState: (s: string, d?: any) => { states.push(d?.reason ? `${s}:${d.reason}` : s); } } as any);
+      let message = '';
+      const page = noticePage(text, clicks, lobby, opensAfterMs);
+      // Nobody is in the call until the notice is up: with no lobby the page is still loading.
+      const locator = page.locator;
+      let elapsed = 0;
+      const wait = page.waitForTimeout;
+      page.waitForTimeout = async (ms: number) => { elapsed += ms; await wait(ms); };
+      page.locator = (sel: string) => sel === '[data-participant-id]' && elapsed < opensAfterMs
+        ? { ...locator(sel), evaluateAll: async () => [] } : locator(sel);
+      const got = await outcomeOf(waitForGoogleMeetingAdmission(page, 60_000, {} as any).catch((e) => { message = e.message; throw e; }));
+      setHooks({});
+      await check(`"${text}" ${where}, no setting → ends as a denial that names the notice and the setting`,
+        got === 'AdmissionError:denial' && message.startsWith('google_meet_recording_notice:') && message.includes('VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE'), true, `${got} ${message}`);
+      await check('… nothing was clicked', clicks.length === 0, true, JSON.stringify(clicks));
+      // 20 s of a page that shows nothing has already asked, for its own reason.
+      const why = opensAfterMs > 10_000 ? 'unknown_blocking_state' : 'consent_required';
+      const expected = [...(lobby.length ? ['awaiting_admission'] : []), `needs_human_help:${why}`];
+      await check(`… and the reports are ${expected.join(', ')}`, JSON.stringify(states) === JSON.stringify(expected), true, JSON.stringify(states));
+    }
+  }
+  // The recording notice holds even while another notice is up beside it.
+  {
+    const clicks: string[] = [];
+    const page = mockPage([notice(GEMINI), notice(RECORDED)], false, ['John Doe'], undefined, clicks);
+    await check('a notes notice beside a recording notice, no setting → held, no click',
+      !(await checkForGoogleAdmissionIndicators(page)) && clicks.length === 0, true, JSON.stringify(clicks));
+  }
+  resetEscalation();
+  await check('an in-call "being recorded" dialog without "Join now" does not hold admission',
+    await checkForGoogleAdmissionIndicators(mockPage([{ text: RECORDED, joinNow: false }], false, ['John Doe'])), true);
+  // 12h. CONTROL — a plain lobby is still a lobby with the setting on.
+  {
+    const clicks: string[] = [];
+    const got = await outcomeOf(waitForGoogleMeetingAdmission(mockPage([LOBBY_BEHIND], false, [], undefined, clicks), 0, { acceptRecordingNotice: true } as any));
+    await check('plain lobby, setting on → lobby_timeout, no click', got === 'AdmissionError:lobby_timeout' && clicks.length === 0, true, got);
+  }
+  Date.now = realNow;
 
   console.log('\n=== Meet ended the knock unanswered ("No one responded", lobby test 27 Oct 2026) ===');
 
