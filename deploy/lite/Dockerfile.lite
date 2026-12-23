@@ -101,6 +101,10 @@ ENV DEBIAN_FRONTEND=noninteractive
 # (6.0.16, no XAUTOCLAIM, the #653 parity gap).
 # `apt-get upgrade` takes the Ubuntu archive's security updates (OpenSSL, GnuPG) since the Playwright
 # base's snapshot without moving the browser it pins.
+# The upgrade below takes Ubuntu's fixes only when it runs, and an unchanged instruction is reused from
+# the build cache. ADD keys the cache on the security pocket's index, so the layer is rebuilt whenever
+# Ubuntu publishes a security update.
+ADD https://security.ubuntu.com/ubuntu/dists/noble-security/InRelease /var/lib/apt/noble-security.InRelease
 RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get install -y --no-install-recommends \
       python3 python3-pip python3-venv python3-dev build-essential \
       supervisor postgresql-client \
