@@ -12,7 +12,10 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import io
 import json
+import wave
 from pathlib import Path
 
 import pytest
@@ -279,13 +282,81 @@ def test_a_malformed_body_is_422(body):
     assert bus.published == []
 
 
-def test_audio_input_points_at_514():
+def test_pcm_is_normalized_to_self_describing_wav():
+    client, repo, bus = _live()
+    _seed(repo)
+    pcm = b"\x00\x00\x10\x00" * 20
+    response = client.post(URL, headers=_h(), json={
+        "audio_base64": base64.b64encode(pcm).decode(), "format": "pcm", "sample_rate": 24000})
+    assert response.status_code == 200, response.text
+    act = bus.acts()[-1][1]
+    assert act["action"] == "speak_audio" and act["id"] == response.json()["request_id"]
+    assert response.json()["seconds"] == 0.0 and "chars" not in response.json()
+    ACT.validate(act)
+    with wave.open(io.BytesIO(base64.b64decode(act["audioBase64"])), "rb") as wav:
+        assert wav.getframerate() == 24000
+        assert wav.getnchannels() == 1
+        assert wav.getsampwidth() == 2
+        assert wav.readframes(wav.getnframes()) == pcm
+
+
+def _wav(seconds: int, *, rate: int, width: int = 2, extra: bytes = b"") -> str:
+    out = io.BytesIO()
+    with wave.open(out, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(width)
+        wav.setframerate(rate)
+        wav.writeframes(b"\1" * (seconds * rate * width))
+    return base64.b64encode(out.getvalue() + extra).decode()
+
+
+def test_a_wav_is_written_again_so_only_samples_reach_the_bot():
+    client, repo, bus = _live()
+    _seed(repo)
+    r = client.post(URL, headers=_h(), json={"audio_base64": _wav(2, rate=16000, extra=b"trailing")})
+    assert r.status_code == 200 and r.json()["seconds"] == 2.0, r.text
+    assert bus.acts()[-1][1]["audioBase64"] == _wav(2, rate=16000)
+
+
+def test_a_body_with_audio_over_1_mib_is_413():
+    client, repo, bus = _live()
+    _seed(repo)
+    r = client.post(URL, headers=_h(), json={"audio_base64": "A" * (1024 * 1024)})
+    assert r.status_code == 413 and bus.published == []
+
+
+def test_a_large_body_is_413_even_when_its_text_names_audio():
     client, repo, _ = _live()
     _seed(repo)
+    r = client.post(URL, headers=_h(), json={"text": "hi", "padding": '"audio_base64"' + "x" * 16_384})
+    assert r.status_code == 413
 
-    r = client.post(URL, headers=_h(), json={"text": "hi", "audio_base64": "AAAA"})
 
-    assert r.json()["detail"] == "audio input is not served by this route yet — see #514"
+def _patched_wav(at: int, value: bytes) -> str:
+    """A second of silence whose header says ``value`` at offset ``at``."""
+    raw = bytearray(base64.b64decode(_wav(1, rate=8000)))
+    raw[at:at + len(value)] = value
+    return base64.b64encode(bytes(raw)).decode()
+
+
+@pytest.mark.parametrize("body", [
+    {"audio_base64": "eA==", "format": "mp3"},
+    {"audio_base64": "not base64", "format": "wav"},
+    {"audio_base64": ""},
+    {"audio_base64": base64.b64encode(b"RIFF....WAVEjunk").decode()},
+    {"audio_base64": base64.b64encode(b"\0" * 3).decode(), "format": "pcm"},
+    {"audio_base64": base64.b64encode(b"\0" * 8).decode(), "format": "pcm", "sample_rate": 1},
+    {"audio_base64": base64.b64encode(b"\0" * (8000 * 2 * 40)).decode(), "format": "pcm", "sample_rate": True},
+    {"audio_base64": _wav(61, rate=8000, width=1)},
+    {"audio_base64": _patched_wav(16, b"\xff\xff\xff\x7f")},       # a chunk larger than the file
+    {"audio_base64": _patched_wav(34, b"\x28\x00")},               # 40 bits a sample
+    {"audio_base64": _patched_wav(34, b"\x00\x00")},               # 0 bits a sample
+])
+def test_audio_that_cannot_be_played_is_422(body):
+    client, repo, bus = _live()
+    _seed(repo)
+    assert client.post(URL, headers=_h(), json=body).status_code == 422
+    assert bus.published == []
 
 
 def test_exactly_500_characters_is_accepted():
@@ -293,6 +364,13 @@ def test_exactly_500_characters_is_accepted():
     _seed(repo)
 
     assert client.post(URL, headers=_h(), json={"text": "x" * 500}).status_code == 200
+
+
+def test_a_body_nested_too_deep_is_422():
+    client, repo, bus = _live()
+    _seed(repo)
+    assert client.post(URL, headers=_h(), content=b"[" * 200_000).status_code == 422
+    assert bus.published == []
 
 
 def test_a_body_that_is_not_json_is_422():

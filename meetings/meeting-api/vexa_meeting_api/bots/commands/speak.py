@@ -16,9 +16,10 @@ existed has none and is refused, never assumed on.
   * ``401`` — no signed caller identity.
   * ``403`` — a turn with nobody in the loop (``regime.LIVE_BOT_VERBS``), as for chat.
   * ``422`` — a platform with no meeting to speak into (``SPEAK_PLATFORMS``).
-  * ``413`` — a body over ``MAX_SPEAK_BODY_BYTES``.
+  * ``413`` — a body over ``MAX_SPEAK_BODY_BYTES``, or over ``MAX_SPEAK_AUDIO_BODY_BYTES`` with audio.
   * ``422`` — the body is not a JSON object; ``text`` missing, blank or over ``MAX_SPEAK_CHARS``;
-    ``voice`` malformed; or audio input (``audio_base64``/``audio_url``, #514).
+    ``voice`` malformed; or ``audio_url``. ``audio_base64`` (a WAV, or mono
+    s16le PCM with ``format: "pcm"``) is taken instead of ``text`` (#514).
   * ``404`` — no running bot of the caller's own in this room (one answer for "no such meeting" and
     "not yours").
   * ``409`` — the chosen bot is not ``active`` or has ``stop_requested``; or it was started without
@@ -37,14 +38,17 @@ utterance carries it.
 rate-limited — stopping must always work. It publishes ``speak_stop`` to every bot it resolves.
 
 Audit: ``bot_speak_queued`` / ``bot_speak_refused`` / ``bot_speak_stop_sent`` carry the caller, the
-meeting, the request id and the length — never the spoken text, which is meeting
-content.
+meeting, the request id and the length — never the spoken text, which is meeting content.
 """
 from __future__ import annotations
 
+import base64
+import binascii
+import io
 import json
 import re
 import uuid
+import wave
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
@@ -54,7 +58,7 @@ from vexa_meeting_api.machinery.infra.logs import log_event
 from vexa_meeting_api.doors.inbound.regime import live_bot_guard
 from vexa_meeting_api.outputs.chat.router import ChatRateLimit
 from vexa_meeting_api.bots.lifecycle.stop.user_stop import leave_command_channel
-from vexa_meeting_api.bots.lifecycle.stop.router import CommandPublisher, _active_rows, _resolve_user_id
+from vexa_meeting_api.bots.lifecycle.stop.router import CommandPublisher, active_rows, resolve_user_id
 
 #: The platforms with a meeting a bot can be heard in. ``browser_session``, ``voice_note`` and
 #: ``vexa_call`` have no call to speak into.
@@ -63,6 +67,10 @@ SPEAK_PLATFORMS = frozenset({"google_meet", "teams", "zoom", "jitsi"})
 #: About thirty seconds of speech — one utterance, not a monologue.
 MAX_SPEAK_CHARS = 500
 MAX_SPEAK_BODY_BYTES = 16384
+#: A body that carries audio: as much as the gateway lets through (its body_limit.py), about sixteen
+#: seconds of 24 kHz mono.
+MAX_SPEAK_AUDIO_BODY_BYTES = 1024 * 1024
+MAX_SPEAK_AUDIO_SEC = 60
 
 SPEAK_POSTS_PER_WINDOW = 6
 SPEAK_WINDOW_SEC = 60
@@ -85,6 +93,11 @@ def speak_payload(text: str, request_id: str, voice: Optional[str]) -> dict:
     return act
 
 
+def speak_audio_payload(audio_base64: str, request_id: str) -> dict:
+    """The ``acts.v1`` ``SpeakAudio`` body."""
+    return {"action": "speak_audio", "audioBase64": audio_base64, "id": request_id}
+
+
 class _Refused(HTTPException):
     """A refusal that is also an audit line (``bot_speak_refused`` with ``reason``)."""
 
@@ -94,20 +107,85 @@ class _Refused(HTTPException):
         self.reason = reason
 
 
-def _parse(raw: bytes) -> tuple[str, Optional[str]]:
-    """The ``text`` and the voice to pass on (``None`` = the bot's default), or a 413/422."""
+def _decode_audio(value: object) -> bytes:
+    if not isinstance(value, str) or not value:
+        raise _Refused(422, "bad_audio", "audio_base64 must be a non-empty base64 string")
+    try:
+        return base64.b64decode(value, validate=True)
+    except (binascii.Error, ValueError) as error:
+        raise _Refused(422, "bad_audio", "audio_base64 is not valid base64") from error
+
+
+def _wav(frames: bytes, *, channels: int, width: int, rate: int) -> bytes:
+    output = io.BytesIO()
+    with wave.open(output, "wb") as wav:
+        wav.setnchannels(channels)
+        wav.setsampwidth(width)
+        wav.setframerate(rate)
+        wav.writeframes(frames)
+    return output.getvalue()
+
+
+def _read_wav(payload: bytes) -> tuple[bytes, int, int, int]:
+    """The samples of an uncompressed WAV with their channels, sample width and rate."""
+    try:
+        with wave.open(io.BytesIO(payload), "rb") as wav:
+            return (wav.readframes(wav.getnframes()), wav.getnchannels(), wav.getsampwidth(),
+                    wav.getframerate())
+    except (wave.Error, EOFError, ValueError, RuntimeError) as error:   # RuntimeError: a chunk larger than the file
+        raise _Refused(422, "bad_audio", "audio_base64 is not an uncompressed (PCM) WAV file") from error
+
+
+def _parse_audio(body: dict, request_id: str) -> tuple[dict, dict]:
+    """The act that plays the caller's own WAV or mono s16le PCM, and its length in seconds. What the
+    bot's player gets is a WAV written here from the samples, never the caller's file."""
+    raw = _decode_audio(body.get("audio_base64"))
+    audio_format = body.get("format", "wav")
+    if audio_format == "pcm":
+        frames, channels, width, rate = raw, 1, 2, body.get("sample_rate", 24000)
+        if not isinstance(rate, int) or isinstance(rate, bool):
+            raise _Refused(422, "bad_audio", "sample_rate must be an integer")
+    elif audio_format == "wav":
+        frames, channels, width, rate = _read_wav(raw)
+    else:
+        raise _Refused(422, "bad_audio", "'format' must be wav or pcm")
+    if not 8000 <= rate <= 96000 or channels not in (1, 2):
+        raise _Refused(422, "bad_audio", "the audio must be mono or stereo, 8000 to 96000 samples a second")
+    if not 1 <= width <= 4:
+        raise _Refused(422, "bad_audio", "the audio must have 8 to 32 bits a sample")
+    if not frames or len(frames) % (channels * width):
+        raise _Refused(422, "bad_audio", "the audio is empty or ends in the middle of a sample")
+    seconds = round(len(frames) / (channels * width * rate), 1)
+    if seconds > MAX_SPEAK_AUDIO_SEC:
+        raise _Refused(422, "audio_too_long",
+                       f"the audio is longer than {MAX_SPEAK_AUDIO_SEC} seconds — split it")
+    wav = _wav(frames, channels=channels, width=width, rate=rate)
+    return speak_audio_payload(base64.b64encode(wav).decode("ascii"), request_id), {"seconds": seconds}
+
+
+def _parse(raw: bytes, request_id: str) -> tuple[dict, dict]:
+    """The act to publish — ``speak`` for ``text``, ``speak_audio`` for ``audio_base64`` — and its
+    length as the answer and the audit line state it; or a 413/422."""
+    if len(raw) > MAX_SPEAK_AUDIO_BODY_BYTES:
+        raise _Refused(413, "body_too_large",
+                       f"the request body is larger than {MAX_SPEAK_AUDIO_BODY_BYTES} bytes")
+    try:
+        body = json.loads(raw or b"null")
+    except (ValueError, RecursionError):   # RecursionError: nested too deep to read
+        body = None
+    if not isinstance(body, dict):
+        raise _Refused(422, "bad_body", "the body must be a JSON object: {\"text\": \"…\"}")
+    provided = sum(body.get(k) not in (None, "") for k in ("text", "audio_base64", "audio_url"))
+    if provided > 1:
+        raise _Refused(422, "bad_body", "send either 'text' or 'audio_base64', not both")
+    if body.get("audio_url") is not None:
+        raise _Refused(422, "audio_input", "audio_url is not supported — send a WAV, or PCM, as audio_base64")
+    if body.get("audio_base64") is not None:
+        return _parse_audio(body, request_id)
     if len(raw) > MAX_SPEAK_BODY_BYTES:
         raise _Refused(413, "body_too_large",
                        f"the request body is larger than {MAX_SPEAK_BODY_BYTES} bytes — send only "
                        "the text to speak")
-    try:
-        body = json.loads(raw or b"null")
-    except ValueError:
-        body = None
-    if not isinstance(body, dict):
-        raise _Refused(422, "bad_body", "the body must be a JSON object: {\"text\": \"…\"}")
-    if body.get("audio_base64") is not None or body.get("audio_url") is not None:
-        raise _Refused(422, "audio_input", "audio input is not served by this route yet — see #514")
     text = body.get("text")
     if not isinstance(text, str) or not text.strip():
         raise _Refused(422, "bad_text", "'text' must be a non-empty string — send the sentence to say")
@@ -120,7 +198,7 @@ def _parse(raw: bytes) -> tuple[str, Optional[str]]:
         raise _Refused(422, "bad_voice",
                        "'voice' must be a TTS preset id: letters, digits, '_', '.' or '-', at most "
                        "64 characters — or leave it out to use the server's default voice")
-    return text, (None if voice in (None, "auto") else voice)
+    return speak_payload(text, request_id, None if voice in (None, "auto") else voice), {"chars": len(text)}
 
 
 def _check_platform(platform: str) -> None:
@@ -132,7 +210,7 @@ def _check_platform(platform: str) -> None:
 
 async def _resolve(repo, user_id: int, platform: str, native_meeting_id: str) -> list:
     """The caller's OWN running rows, newest first; 404 when there are none."""
-    rows = [row for row in await _active_rows(repo, user_id, platform, native_meeting_id)
+    rows = [row for row in await active_rows(repo, user_id, platform, native_meeting_id)
             if owns(row.get("user_id"), row.get("data"), user_id)]
     if not rows:
         raise _Refused(404, "no_meeting",
@@ -157,13 +235,14 @@ def build_speak_router(repo, publisher: CommandPublisher,
         request: Request,
         x_user_id: Optional[str] = Header(default=None),
     ):
-        user_id = _resolve_user_id(x_user_id)
+        user_id = resolve_user_id(x_user_id)
         meeting_id: Any = None
+        request_id = uuid.uuid4().hex
         try:
             _check_platform(platform)
             # One read: the size check needs the raw bytes, and `request.json()` after `body()` would
             # read the stream twice.
-            text, voice = _parse(await request.body())
+            act, size = _parse(await request.body(), request_id)
             rows = await _resolve(repo, user_id, platform, native_meeting_id)
             meeting = next(
                 (row for row in rows
@@ -191,11 +270,10 @@ def build_speak_router(repo, publisher: CommandPublisher,
                                f"{retry_after} s",
                                headers={"Retry-After": str(retry_after)})
 
-            request_id = uuid.uuid4().hex
             try:
                 receivers = await publisher.publish(
                     leave_command_channel(meeting_id),
-                    json.dumps(speak_payload(text, request_id, voice)))
+                    json.dumps(act))
             except Exception as e:  # noqa: BLE001 — Redis unreachable → narrow, retryable failure
                 raise _Refused(503, "bus_unavailable",
                                "bot command bus (redis) unavailable; nothing was said — retry") from e
@@ -211,14 +289,14 @@ def build_speak_router(repo, publisher: CommandPublisher,
             raise
 
         _log("bot_speak_queued", user_id, meeting_id,
-             {"request_id": request_id, "chars": len(text)})
+             {"request_id": request_id, **size})
         return {
             "status": "queued",
             "request_id": request_id,
             "meeting_id": meeting_id,
             "platform": platform,
             "native_meeting_id": native_meeting_id,
-            "chars": len(text),
+            **size,
         }
 
     @router.delete("/bots/{platform}/{native_meeting_id}/speak",
@@ -228,7 +306,7 @@ def build_speak_router(repo, publisher: CommandPublisher,
         native_meeting_id: str,
         x_user_id: Optional[str] = Header(default=None),
     ):
-        user_id = _resolve_user_id(x_user_id)
+        user_id = resolve_user_id(x_user_id)
         try:
             _check_platform(platform)
             rows = await _resolve(repo, user_id, platform, native_meeting_id)

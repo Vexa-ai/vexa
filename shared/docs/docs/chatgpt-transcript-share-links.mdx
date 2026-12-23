@@ -1,11 +1,11 @@
 ---
 title: "Share a transcript into ChatGPT"
-description: "Public transcript share links were a 0.10.x capability — contract-sealed but not served in 0.12. What exists today, and what replaced them."
+description: "Public transcript share links were a 0.10.x capability — described in the API schema but not served since 0.12. What exists today, and what replaced them."
 ---
 
 <Warning>
-**Honest status:** the public share-link flow this page once documented is **not available in 0.12**.
-The endpoint is contract-sealed but mounted nowhere. Tracking: [#541](https://github.com/Vexa-ai/vexa/issues/541)
+**Honest status:** the public share-link flow this page once documented has **not been available since 0.12**.
+The endpoint is in the API schema, but no service answers it. Tracking: [#541](https://github.com/Vexa-ai/vexa/issues/541)
 (sealed-vs-served reconcile) · demand record: [#1078](https://github.com/Vexa-ai/vexa/issues/1078).
 </Warning>
 
@@ -17,9 +17,9 @@ Vexa could mint a **public, unauthenticated, short-lived URL** for a transcript:
 2. The response returned a URL of the form `/public/transcripts/<share_id>.txt`.
 3. You handed that URL to ChatGPT — *"Read from this URL so I can ask questions about it"* — and ChatGPT fetched it directly, avoiding paste-length limits.
 
-## What is true in 0.12 today
+## What is true today
 
-- `GET /public/transcripts/{share_id}.txt` is **sealed in the API contract but not served** by any component. A URL of that shape will not resolve on a 0.12 deployment.
+- `GET /public/transcripts/{share_id}.txt` is **in the API schema but not served** by any component. A URL of that shape will not resolve.
 - A share endpoint exists under the same name — `POST /meetings/{platform}/{native_meeting_id}/share` — but it does something different: it mints a token that **another authenticated Vexa user** redeems (`POST /transcripts/share/accept`). It is user-to-user sharing inside a Vexa deployment, not a public URL, and an external assistant cannot consume it.
 
 ## What you can do today
@@ -28,7 +28,7 @@ To get a transcript into ChatGPT or any assistant right now:
 
 - **Fetch and paste/upload:** retrieve the transcript with your API key —
   `GET /transcripts/{platform}/{native_meeting_id}` — and paste or upload the text into your assistant.
-- **Share to a teammate inside Vexa:** use the 0.12 share/accept flow above (both sides authenticated).
+- **Share to a teammate inside Vexa:** use the share/accept flow above (both sides authenticated).
 
 ## If you need the public link back
 

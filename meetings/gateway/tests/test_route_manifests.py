@@ -155,7 +155,7 @@ AGENT_ROWS = frozenset({
 #: What shipped. A count, not a copy of the table: a second copy of 188 rows is a second thing to
 #: keep in step, and `test_the_assembled_table_matches_the_app_exactly` is what proves the
 #: CONTENT — against the routes themselves, which is a stronger anchor than a literal.
-FULL_SCOPED, FULL_UNSCOPED = 220, 6   # every published route; the content itself is checked against the app below
+FULL_SCOPED, FULL_UNSCOPED = 221, 6   # every published route; the content itself is checked against the app below
 #: What THIS BUILD publishes — the full profile, less the agent rows when the build omits them.
 #: DERIVED, so the count stays exact in either build rather than softening to a range or a
 #: subset check.
@@ -236,9 +236,10 @@ def test_every_domain_declares_its_own_and_only_its_own():
     # meetings 57 is POST /bots/{platform}/{native_meeting_id}/chat, the in-meeting chat send (#1089).
     # meetings 58 is GET /bots/{platform}/{native_meeting_id}/chat/{request_id}, whether that send posted.
     # meetings 62 is DELETE /bots/{platform}/{native_meeting_id}/speak, the stop for a speaking bot (#1866).
+    # meetings 66 is GET /recordings/{recording_id}/hls/{name}, the files of a screen recording.
     # gateway's 4th and 5th are the public GET /status (#1964) and GET /version (#1136), unscoped
     # like /health.
-    assert a.domains == {"agent": 115, "gateway": 5, "identity": 29, "mcp": 12, "meetings": 65}
+    assert a.domains == {"agent": 115, "gateway": 5, "identity": 29, "mcp": 12, "meetings": 66}
     assert {k for k, d in a.owner_of.items() if d == "agent"} == AGENT_ROWS
     # The EDGE declares five routes and they are its own — /health, /status (#1964), /version, /auth/me and
     # /internal/mcp/taint forward nothing.

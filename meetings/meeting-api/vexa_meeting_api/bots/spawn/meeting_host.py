@@ -11,7 +11,8 @@ spawns one (``POST /bots``, the MCP and agent tools that call it, and the calend
    organisation chooses: Jitsi on any deployment (``meet.jit.si`` is only the public one), and Zoom
    behind an organisation's own front door when the link has Zoom's own join shape
    (``collector.meeting_link``). Those are accepted on any host that resolves publicly, or on a
-   host the operator names in ``VEXA_MEETING_HOST_ALLOW``.
+   host the operator names in ``VEXA_MEETING_HOST_ALLOW``. Nextcloud Talk lives only on a host the
+   operator declares in ``VEXA_NEXTCLOUD_HOSTS``.
 2. **The host reaches the internet, not the deployment.** Every address the host resolves to is
    checked (a host this service cannot resolve passes here; the bot checks it again at navigation) by the outbound URL guard (``webhooks/ssrf.py``, the vendored outbound-url.v1 rule):
    loopback, private, CGNAT, link-local and cloud metadata, and reserved addresses refuse the URL.
@@ -29,7 +30,7 @@ import os
 from typing import Callable, List, Optional
 from urllib.parse import urlsplit
 
-from vexa_meeting_api.meeting.record.meeting_link import parse_meeting_url
+from vexa_meeting_api.meeting.record.meeting_link import nextcloud_talk_token, parse_meeting_url
 from vexa_meeting_api.events.webhooks import ssrf
 
 MEETING_HOST_ALLOW_ENV = "VEXA_MEETING_HOST_ALLOW"
@@ -49,6 +50,11 @@ PLATFORM_DOMAINS = {
     "teams": TEAMS_HOST_SUFFIXES,
     "zoom": ("zoom.us", "zoom.com", "zoomgov.com"),
     "jitsi": ("meet.jit.si",),
+    # discord joins by channel id (NO_MEETING_URL_PLATFORMS); an optional meeting_url is the
+    # https://discord.com/channels/{guild}/{channel} deep link, held to the same host rule.
+    "discord": ("discord.com",),
+    "telemost": ("telemost.yandex.ru", "telemost.yandex.com",
+                 "telemost.360.yandex.ru", "telemost.360.yandex.com"),
 }
 
 #: Platforms whose meetings may also live on a host the organisation chose.
@@ -82,6 +88,10 @@ def _on_domains(host: str, domains) -> bool:
 def _platform_host_reason(platform: str, url: str, host: str,
                           allow: ssrf.OperatorAllowance) -> Optional[str]:
     """Why ``host`` is not a ``platform`` meeting host, or ``None`` when it is."""
+    if platform == "nextcloud_talk":
+        if nextcloud_talk_token(url):
+            return None
+        return f"'{host}' is not a Nextcloud Talk host declared in VEXA_NEXTCLOUD_HOSTS"
     domains = PLATFORM_DOMAINS.get(platform)
     if domains is None:
         return f"platform '{platform}' joins no meeting URL"

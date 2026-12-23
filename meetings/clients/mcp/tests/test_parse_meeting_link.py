@@ -386,3 +386,64 @@ def test_sixteen_digit_teams_meeting_id(host):
     assert result.native_meeting_id == "1234567890123456"
     assert result.teams_base_host == host
     assert result.passcode == "fixture"
+
+
+class TestNextcloudTalk:
+    def test_declared_host_call_link(self, monkeypatch):
+        monkeypatch.setenv("VEXA_NEXTCLOUD_HOSTS", "cloud.example.org")
+        r = parse("https://cloud.example.org/call/abc123xy")
+        assert r.platform == "nextcloud_talk"
+        assert r.native_meeting_id == "abc123xy"
+        assert r.meeting_url == "https://cloud.example.org/call/abc123xy"
+
+    def test_declared_host_wrong_path_or_http_422(self, monkeypatch):
+        monkeypatch.setenv("VEXA_NEXTCLOUD_HOSTS", "cloud.example.org")
+        assert_422("https://cloud.example.org/apps/spreed/", "Nextcloud Talk")
+        assert_422("http://cloud.example.org/call/abc123xy", "Nextcloud Talk")
+
+    def test_host_confusion_422(self, monkeypatch):
+        monkeypatch.setenv("VEXA_NEXTCLOUD_HOSTS", "cloud.example.org")
+        assert_422("https://evil.example\\@cloud.example.org/call/abc123xy", "Nextcloud Talk")
+        assert_422("https://user:pw@cloud.example.org/call/abc123xy", "Nextcloud Talk")
+        assert_422("https://cloud.example.org:8443/call/abc123xy", "Nextcloud Talk")
+
+    def test_declared_port(self, monkeypatch):
+        monkeypatch.setenv("VEXA_NEXTCLOUD_HOSTS", "cloud.example.org:8443")
+        assert parse("https://cloud.example.org:8443/call/abc123xy").native_meeting_id == "abc123xy"
+
+    def test_undeclared_host_is_not_talk(self, monkeypatch):
+        monkeypatch.delenv("VEXA_NEXTCLOUD_HOSTS", raising=False)
+        assert_422("https://cloud.example.org/call/abc123xy", "unknown provider")
+
+
+class TestTelemost:
+    def test_canonical_link(self):
+        r = parse("https://telemost.yandex.ru/j/12345678901234")
+        assert r.platform == "telemost"
+        assert r.native_meeting_id == "12345678901234"
+        assert r.passcode is None
+        # meeting-api has no Telemost URL template, so the canonical link rides along.
+        assert r.meeting_url == "https://telemost.yandex.ru/j/12345678901234"
+        assert r.warnings == []
+
+    def test_yandex_360_host_kept(self):
+        r = parse("https://telemost.360.yandex.ru/j/12345678901234?utm=x")
+        assert r.native_meeting_id == "12345678901234"
+        assert r.meeting_url == "https://telemost.360.yandex.ru/j/12345678901234"
+
+    def test_address_bar_form_is_canonicalised(self):
+        r = parse("https://telemost.yandex.ru/@/j/12345678901234")
+        assert r.native_meeting_id == "12345678901234"
+        assert r.meeting_url == "https://telemost.yandex.ru/j/12345678901234"
+
+    def test_ten_digit_id_with_passcode_is_not_hosted_zoom(self):
+        r = parse("https://telemost.yandex.ru/j/1234567890?pwd=x")
+        assert r.platform == "telemost"
+        assert r.warnings == []
+
+    def test_non_join_path_rejected(self):
+        assert_422("https://telemost.yandex.ru/", "Telemost")
+        assert_422("https://telemost.yandex.ru/j/abc", "Telemost")
+
+    def test_look_alike_host_is_not_telemost(self):
+        assert_422("https://telemost.yandex.ru.evil.example/j/12345678901234", "unknown provider")

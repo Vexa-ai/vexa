@@ -42,12 +42,16 @@ def _ics(*events: str) -> str:
 
 def _event(uid="uid-1", summary="Weekly sync", start="20260708T150000Z",
            location="https://meet.google.com/abc-defg-hij", rrule=None,
-           status=None, description=None, tzid=None) -> str:
+           status=None, description=None, tzid=None, conference=None, url=None) -> str:
     dtstart = f"DTSTART;TZID={tzid}:{start}" if tzid else f"DTSTART:{start}"
     lines = [f"BEGIN:VEVENT\r\nUID:{uid}\r\nDTSTAMP:20260701T000000Z\r\n{dtstart}\r\n"
              f"SUMMARY:{summary}\r\n"]
+    if conference:
+        lines.append(f"X-GOOGLE-CONFERENCE:{conference}\r\n")
     if location:
         lines.append(f"LOCATION:{location}\r\n")
+    if url:
+        lines.append(f"URL:{url}\r\n")
     if description:
         lines.append(f"DESCRIPTION:{description}\r\n")
     if rrule:
@@ -130,6 +134,62 @@ def test_parse_link_found_in_description():
     assert ev["platform"] == "zoom" and ev["native_meeting_id"] == "1234567890"
 
 
+TELEMOST = "https://telemost.yandex.ru/j/12345678901234567890"
+MEET = "https://meet.google.com/abc-defg-hij"
+
+
+def test_parse_explicit_telemost_in_location_beats_auto_attached_meet_conference():
+    # Google Calendar stamps a Meet conference on the event; the organiser typed the Telemost
+    # room into LOCATION — the room is where the organiser said it is.
+    (ev,) = parse_ics(_ics(_event(conference=MEET, location=TELEMOST)), now=NOW)["events"]
+    assert (ev["platform"], ev["native_meeting_id"], ev["meeting_url"]) == (
+        "telemost", "12345678901234567890", TELEMOST,
+    )
+
+
+def test_parse_explicit_link_in_description_beats_meet_line_written_before_it():
+    # The description Google writes opens with its own "Join with Google Meet" line; the
+    # organiser's Telemost link further down still names the room.
+    (ev,) = parse_ics(_ics(_event(
+        conference=MEET, location="",
+        description=f"Join with Google Meet: {MEET}\\nТелемост: {TELEMOST}",
+    )), now=NOW)["events"]
+    assert (ev["platform"], ev["meeting_url"]) == ("telemost", TELEMOST)
+
+
+def test_parse_url_property_names_a_telemost_room():
+    (ev,) = parse_ics(_ics(_event(location="", url=TELEMOST)), now=NOW)["events"]
+    assert (ev["platform"], ev["meeting_url"]) == ("telemost", TELEMOST)
+
+
+def test_parse_meet_only_event_stays_meet():
+    # Negative control: a Meet event whose description links a document, not another room.
+    (ev,) = parse_ics(_ics(_event(
+        conference=MEET, location="",
+        description=f"Join with Google Meet: {MEET}\\nAgenda: https://docs.google.com/document/d/abc",
+    )), now=NOW)["events"]
+    assert (ev["platform"], ev["meeting_url"]) == ("google_meet", MEET)
+
+
+@pytest.mark.parametrize("other", ["https://zoom.us/j/1234567890", "https://meet.jit.si/Standup"])
+def test_parse_other_platforms_keep_the_conference_property_first(other):
+    (ev,) = parse_ics(_ics(_event(conference=MEET, location=other)), now=NOW)["events"]
+    assert (ev["platform"], ev["meeting_url"]) == ("google_meet", MEET)
+
+
+def test_parse_url_property_is_not_read_for_other_platforms():
+    (ev,) = parse_ics(_ics(_event(location="", url="https://zoom.us/j/1234567890")), now=NOW)["events"]
+    assert ev["platform"] is None
+
+
+def test_parse_two_explicit_links_take_the_location_first():
+    jitsi = "https://meet.jit.si/Standup"
+    (ev,) = parse_ics(_ics(_event(
+        conference=MEET, location=TELEMOST, description=f"backup room: {jitsi}",
+    )), now=NOW)["events"]
+    assert (ev["platform"], ev["meeting_url"]) == ("telemost", TELEMOST)
+
+
 def test_parse_imports_events_without_meeting_link_as_linkless():
     # fail loud (v4 BUG-2): a link-less event is NOT silently dropped — it imports link-less
     parsed = parse_ics(_ics(_event(location="Dentist, Main St 4", description="checkup")), now=NOW)
@@ -167,6 +227,79 @@ def test_parse_exdate_matches_after_a_dst_change():
         "END:VEVENT", "EXDATE;TZID=Europe/Madrid:20260708T150000\r\nEND:VEVENT")), now=NOW)
     (ev,) = parsed["events"]
     assert ev["scheduled_at"] == "2026-07-15T13:00:00+00:00"  # the excluded 08.07 is skipped
+
+
+# A weekly 15:00 Madrid series whose first instance is in summer: in winter it runs at 14:00Z.
+WINTER = datetime(2026, 12, 22, 12, 0, 0, tzinfo=timezone.utc)
+SUMMER_START = {"start": "20260701T150000", "tzid": "Europe/Madrid"}
+
+
+def _starts(*events: str, now: datetime) -> list:
+    return [ev["scheduled_at"] for ev in parse_ics(_ics(*events), now=now)["events"]]
+
+
+@pytest.mark.parametrize("now, expected", [
+    (NOW, "2026-07-12T22:30:00+00:00"),
+    (WINTER, "2026-12-27T23:30:00+00:00"),
+])
+def test_parse_byday_is_the_weekday_of_the_events_own_zone(now, expected):
+    # Monday 00:30 in Madrid is still Sunday in UTC. A rule that reads BYDAY=MO in UTC lands a day late.
+    assert _starts(_event(start="20260706T003000", tzid="Europe/Madrid",
+                          rrule="FREQ=WEEKLY;BYDAY=MO"), now=now) == [expected]
+
+
+def test_parse_moved_instance_replaces_its_original_after_a_dst_change():
+    series = _event(rrule="FREQ=WEEKLY;BYDAY=WE", **SUMMER_START)
+    moved = _event(start="20261223T170000", tzid="Europe/Madrid").replace(
+        "END:VEVENT", "RECURRENCE-ID;TZID=Europe/Madrid:20261223T150000\r\nEND:VEVENT")
+    assert _starts(series, moved, now=WINTER) == ["2026-12-23T16:00:00+00:00"]
+
+
+def test_parse_exdate_on_the_last_instance_ends_the_series_after_a_dst_change():
+    last = _event(rrule="FREQ=WEEKLY;BYDAY=WE;UNTIL=20261223T140000Z", **SUMMER_START)
+    assert _starts(last, now=WINTER) == ["2026-12-23T14:00:00+00:00"]
+    cancelled = last.replace(
+        "END:VEVENT", "EXDATE;TZID=Europe/Madrid:20261223T150000\r\nEND:VEVENT")
+    assert _starts(cancelled, now=WINTER) == []
+
+
+def test_parse_date_only_until_is_not_expanded():
+    # UNTIL of a zoned series is a UTC time (RFC 5545, 3.3.10). A bare date is refused by the
+    # expansion, whichever zone it runs in, so the series does not import.
+    assert _starts(_event(rrule="FREQ=WEEKLY;BYDAY=WE;UNTIL=20270331", **SUMMER_START), now=WINTER) == []
+
+
+def test_parse_hourly_series_plans_its_next_hour_across_a_dst_change():
+    assert _starts(_event(rrule="FREQ=HOURLY", **SUMMER_START),
+                   now=WINTER + timedelta(minutes=20)) == ["2026-12-22T13:00:00+00:00"]
+
+
+@pytest.mark.parametrize("with_definition", [False, True])
+def test_parse_outlook_zone_name_keeps_the_wall_clock_across_dst(with_definition):
+    # Outlook names zones its own way and usually ships the definition along.
+    definition = (
+        "BEGIN:VTIMEZONE\r\nTZID:W. Europe Standard Time\r\n"
+        "BEGIN:STANDARD\r\nDTSTART:16010101T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\n"
+        "RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=10\r\nEND:STANDARD\r\n"
+        "BEGIN:DAYLIGHT\r\nDTSTART:16010101T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\n"
+        "RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=3\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\n"
+    ) if with_definition else ""
+    assert _starts(definition, _event(start="20260701T150000", tzid="W. Europe Standard Time",
+                                      rrule="FREQ=WEEKLY;BYDAY=WE"), now=WINTER) == [
+        "2026-12-23T14:00:00+00:00"]
+
+
+@pytest.mark.parametrize("now, expected", [
+    # 29 March: 02:30 does not exist, the offset before the gap applies (RFC 5545, 3.3.5)
+    (datetime(2026, 3, 28, 12, 0, tzinfo=timezone.utc), "2026-03-29T01:30:00+00:00"),
+    # 25 October: 02:30 happens twice, the first one counts
+    (datetime(2026, 10, 24, 12, 0, tzinfo=timezone.utc), "2026-10-25T00:30:00+00:00"),
+    # and the day after it is winter time
+    (datetime(2026, 10, 25, 12, 0, tzinfo=timezone.utc), "2026-10-26T01:30:00+00:00"),
+])
+def test_parse_daily_series_through_the_missing_and_the_doubled_hour(now, expected):
+    assert _starts(_event(start="20260110T023000", tzid="Europe/Madrid", rrule="FREQ=DAILY"),
+                   now=now) == [expected]
 
 
 def test_parse_cancelled_event_surfaces_as_cancellation():
@@ -1025,6 +1158,66 @@ async def test_adopting_a_manual_plan_for_another_occurrence_drops_its_attempt()
     assert data["scheduled_at"] == "2026-07-15T15:00:00+00:00"
     for key in _ATTEMPT_KEYS:
         assert key not in data
+
+
+# ---- a finished occurrence and its link ---------------------------------------------------
+
+FINISHED = {"calendar_uid": "uid-1", "scheduled_at": "2026-07-08T15:00:00+00:00", "auto_join": True}
+
+
+@pytest.mark.parametrize("by_hand", [True, False])
+@pytest.mark.parametrize("status, ended", [
+    ("completed", {}),
+    ("failed", {"completion_reason": "stopped"}),
+    ("failed", {"completion_reason": "join_failure", "auto_join": False, "auto_join_user_set": True}),
+])
+async def test_a_finished_occurrence_takes_over_no_other_plan_on_its_link(status, ended, by_hand):
+    """One link, a finished call and a plan for another day: by hand, or another event of the calendar. Moved
+    to the finished call, the plan would send a bot where the visit is over."""
+    store, friday = InMemoryTranscriptStore(), "2026-07-10T09:00:00+00:00"
+    store.seed_meeting(user_id=USER, platform="google_meet", native_meeting_id="abc-defg-hij", status=status,
+                       data={**FINISHED, **ended})
+    plan = store.seed_meeting(
+        user_id=USER, platform="google_meet", native_meeting_id="abc-defg-hij", status="scheduled",
+        data={"scheduled_at": friday, "auto_join": True, **({} if by_hand else {"calendar_uid": "uid-2"})})
+    feed = parse_ics(_ics(_event(), *([] if by_hand else [_event(uid="uid-2", start="20260710T090000Z")])), now=NOW)
+    for _ in range(2):
+        await sync_user(store, USER, feed)
+        row = store._meetings[plan]
+        assert (row["status"], row["data"]["scheduled_at"]) == ("scheduled", friday)
+        assert row["data"].get("calendar_uid") == (None if by_hand else "uid-2")
+        assert len(store._meetings) == 2
+
+
+async def test_a_bot_sent_again_by_hand_belongs_to_the_finished_occurrence():
+    store = InMemoryTranscriptStore()
+    store.seed_meeting(user_id=USER, platform="google_meet", native_meeting_id="abc-defg-hij", status="failed",
+                       data={**FINISHED, "completion_reason": "stopped"})
+    live = store.seed_meeting(user_id=USER, platform="google_meet", native_meeting_id="abc-defg-hij",
+                              status="active", data={})
+    await sync_user(store, USER, parse_ics(_ics(_event()), now=NOW))
+    assert store._meetings[live]["data"]["calendar_uid"] == "uid-1"
+    assert len(store._meetings) == 2
+
+
+@pytest.mark.parametrize("auto_join, user_set, planned", [
+    (False, True, False),   # the person switched it off
+    (True, True, True),     # the person switched it on
+    (False, False, True),   # the calendar had it off: the new row follows the calendar
+])
+async def test_a_failed_run_does_not_bring_back_a_bot_the_person_switched_off(auto_join, user_set, planned):
+    """A bot sent by hand on a switched-off meeting could not join. A new row would be armed by the calendar."""
+    store = InMemoryTranscriptStore()
+    store.seed_meeting(user_id=USER, platform="google_meet", native_meeting_id="abc-defg-hij", status="failed",
+                       data={**FINISHED, "completion_reason": "join_failure",
+                             "auto_join": auto_join, "auto_join_user_set": user_set})
+    weekly = _ics(_event(start="20260701T150000Z", rrule="FREQ=WEEKLY"))
+    result = await sync_user(store, USER, parse_ics(weekly, now=NOW))
+    assert len(result["created"]) == planned
+    # the week after is another occurrence
+    await sync_user(store, USER, parse_ics(weekly, now=NOW + timedelta(hours=4)))
+    (row,) = [row for row in await store.list_meetings(USER) if row["status"] == "scheduled"]
+    assert (row["data"]["scheduled_at"], row["data"]["auto_join"]) == ("2026-07-15T15:00:00+00:00", True)
 
 
 # ---- one event's snapshot is ONE event's (live 2026-08-17: 4 UIDs in one snapshot) -----------

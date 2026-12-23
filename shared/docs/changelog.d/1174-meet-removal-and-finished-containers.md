@@ -1,0 +1,2 @@
+- **A Google Meet bot notices when the host removes it (#1174).** The bot now recognises Meet's "removed from the meeting" and "meeting has ended" screens, and a page that left Meet, so the meeting is completed and its recording is finished instead of staying active.
+- **Finished bot containers can be removed automatically (#1174).** Set `RUNTIME_STOPPED_RETENTION_SEC` to remove each meeting bot's exited container, with its logs, after that many seconds. Off by default. See [Configuration](/configuration).

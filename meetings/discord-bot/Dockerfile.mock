@@ -1,0 +1,44 @@
+# syntax=docker/dockerfile:1.27@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
+#
+# discord-mock-bot:dev — the tiny Lane A instrument image (A:V0), the Discord-lane twin of
+# meetings/clients/bot/Dockerfile.mock. Swapped in as DISCORD_BOT_IMAGE for an offline control-plane
+# proof: the discord-bot profile carries an explicit command (`python -m discord_bot`), so in
+# this image that command runs the mock.
+#
+# It fakes ONLY the Discord-specific ports (voice join + PCM receive + transcription result) and
+# reuses the REAL adapters (discord_bot/mock/main.py) — no Discord token, no DAVE handshake, no
+# GPU/STT worker; REAL redis (transcript.v1/acts.v1) + REAL HTTP (lifecycle.v1) still required.
+#
+# Build (REPO ROOT context):
+#   docker build -f meetings/discord-bot/Dockerfile.mock -t discord-mock-bot:dev .
+FROM python:3.12-slim@sha256:05cda9777409a9c3ffddd94a4c476b79f0769a0b4857f0c7ed9226b6800b0d6f AS build
+RUN pip install --no-cache-dir uv==0.13.4
+ENV UV_LINK_MODE=copy \
+    UV_PROJECT_ENVIRONMENT=/opt/venv
+WORKDIR /app
+COPY meetings/discord-bot/pyproject.toml meetings/discord-bot/uv.lock ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-install-project --no-default-groups
+
+FROM python:3.12-slim@sha256:05cda9777409a9c3ffddd94a4c476b79f0769a0b4857f0c7ed9226b6800b0d6f
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app/src \
+    PATH=/opt/venv/bin:$PATH
+
+WORKDIR /app
+
+COPY --from=build /opt/venv /opt/venv
+
+COPY meetings/discord-bot/src ./src
+# The profile's own command then runs the mock.
+RUN cp src/discord_bot/mock/__main__.py src/discord_bot/__main__.py
+
+COPY meetings/shared/contracts/invocation.v1/invocation.schema.json ./meetings/shared/contracts/invocation.v1/invocation.schema.json
+COPY meetings/shared/contracts/transcript.v1/transcript.schema.json ./meetings/shared/contracts/transcript.v1/transcript.schema.json
+COPY meetings/shared/contracts/lifecycle.v1/lifecycle.schema.json   ./meetings/shared/contracts/lifecycle.v1/lifecycle.schema.json
+COPY meetings/shared/contracts/acts.v1/acts.schema.json             ./meetings/shared/contracts/acts.v1/acts.schema.json
+
+USER 10002:10002
+
+CMD ["python", "-m", "discord_bot.mock"]

@@ -23,6 +23,7 @@ import os
 from datetime import datetime, timezone
 from typing import Optional
 
+from vexa_meeting_api.meeting.record.retained_context import list_fields, observed_names
 from vexa_meeting_api.meeting.sharing import access_list as share_access
 from vexa_meeting_api.meeting.sharing.grant import build_share_grant, secret_hash, validate_transcript_grant
 from vexa_meeting_api.outputs.transcripts.cursor import RETRACTED_TTL_SEC, changed_after, changed_since, iso, retracted_key
@@ -820,6 +821,7 @@ class SqlAlchemyTranscriptStore:
                     # (`test_10_user_webhook_config_flow`); a share/workspace reader does not.
                     "data": project_list_data(m.data, viewer_is_owner=is_owner, budget=budget) if (list_view or slim)
                     else (m.data if isinstance(m.data, dict) else {}),
+                    **(list_fields(m.data) if (list_view or slim) else {}),
                 }
                 return row
 
@@ -920,6 +922,7 @@ class SqlAlchemyTranscriptStore:
                 "meeting_id": meeting.id,
                 "invited": attendees if isinstance(attendees, list) else [],
                 "speakers": [r[0] for r in rows if isinstance(r[0], str) and r[0].strip()],
+                "observed": observed_names(data),
             }
 
     async def bind_workspace(self, user_id, platform, native_meeting_id, workspace_id, *, meeting_id=None) -> "Optional[str]":
@@ -2214,7 +2217,8 @@ class SqlAlchemyTranscriptStore:
                 return False
             await db.execute(delete(Transcription).where(Transcription.meeting_id == meeting_id))
             data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
-            for key in ("recordings", "processed", "notes", "share_grants", "transcript_viewers", "transcription_run"):
+            for key in ("recordings", "processed", "notes", "share_grants", "transcript_viewers", "transcription_run",
+                        "retained_context"):
                 data.pop(key, None)
             data[ARTIFACT_DELETION_FIELD] = deletion_stamp(
                 "completed", at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))

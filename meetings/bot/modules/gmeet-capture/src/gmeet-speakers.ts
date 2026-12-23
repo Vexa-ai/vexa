@@ -33,14 +33,19 @@ export interface GmeetSpeakersOptions {
   /** Debounced speaking state change for a NON-self named tile.
    *  isEnd=false → started speaking; isEnd=true → stopped. */
   onSpeaking?: (name: string, isEnd: boolean) => void;
+  /** A NON-self named tile is on the page: reported when the name first appears and again every
+   *  `presenceMs` while it stays, whether or not that person ever speaks. */
+  onParticipant?: (name: string) => void;
   /** The LOCAL participant's display name, reported once it is observed on a self tile
    *  (the data-self-name marker can render late). Lets the channel binder pin a sticky
    *  self name it refuses to bind to any remote channel — the leak-proof backstop. */
   onSelf?: (name: string) => void;
   /** Log sink (defaults to console.log). */
   log?: (msg: string) => void;
-  /** Poll interval (ms). Default 500. */
+  /** Poll interval (ms). Default 250. */
   pollMs?: number;
+  /** How often a participant who stays is reported again (ms). Default 30000. */
+  presenceMs?: number;
 }
 
 export interface GmeetTileInfo {
@@ -105,6 +110,8 @@ export function createGmeetSpeakers(opts: GmeetSpeakersOptions = {}): GmeetSpeak
 
   /** Names currently lit (non-self, named) — drives start/stop hint edges. */
   const speakingNow = new Set<string>();
+  const presenceMs = opts.presenceMs ?? 30_000;
+  const reportedPresent = new Map<string, number>();   // name → when onParticipant last reported it
   const reportedSelf = new Set<string>();   // self names already reported via onSelf (fire once each)
 
   // ── DOM reading ─────────────────────────────────────────────────
@@ -180,6 +187,15 @@ export function createGmeetSpeakers(opts: GmeetSpeakersOptions = {}): GmeetSpeak
         reportedSelf.add(t.name);
         try { opts.onSelf?.(t.name); } catch { /* consumer error */ }
       }
+    }
+
+    const nowMs = Date.now();
+    for (const t of tiles) {
+      if (t.self || !t.name) continue;
+      const last = reportedPresent.get(t.name);
+      if (last !== undefined && nowMs - last < presenceMs) continue;
+      reportedPresent.set(t.name, nowMs);
+      try { opts.onParticipant?.(t.name); } catch { /* consumer error */ }
     }
 
     // Currently-lit, non-self, named tiles.

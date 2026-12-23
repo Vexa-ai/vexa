@@ -9,7 +9,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 
-from vexa_meeting_api.bots.lifecycle.stop.router import CommandPublisher, _resolve_user_id
+from vexa_meeting_api.bots.lifecycle.stop.router import CommandPublisher, resolve_user_id
 from vexa_meeting_api.doors.inbound.regime import live_bot_guard
 from vexa_meeting_api.outputs.chat.delivery import ChatDeliveryLedger
 from vexa_meeting_api.outputs.chat.errors import (
@@ -62,7 +62,7 @@ def build_chat_router(repo: ChatRows, publisher: CommandPublisher,
         request: Request,
         x_user_id: Optional[str] = Header(default=None),
     ):
-        user_id = _resolve_user_id(x_user_id)
+        user_id = resolve_user_id(x_user_id)
         try:
             require_chat_platform(platform)     # before the body is read: a caller with both faults reads this one
             return await send.send(user_id, platform, native_meeting_id, await read_text(request))
@@ -76,7 +76,7 @@ def build_chat_router(repo: ChatRows, publisher: CommandPublisher,
         request_id: str,
         x_user_id: Optional[str] = Header(default=None),
     ):
-        user_id = _resolve_user_id(x_user_id)
+        user_id = resolve_user_id(x_user_id)
         try:
             require_platform(platform)
             return await send_status(sends, user_id, platform, native_meeting_id, request_id)

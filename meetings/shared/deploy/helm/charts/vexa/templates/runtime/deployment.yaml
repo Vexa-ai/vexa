@@ -134,6 +134,18 @@ spec:
             # Google Meet's recording notice (values: runtime.googleMeetAcceptRecordingNotice).
             - name: VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE
               value: {{ .Values.runtime.googleMeetAcceptRecordingNotice | default "" | quote }}
+            - name: VEXA_CSRC_INACTIVE_MS
+              value: {{ .Values.runtime.csrcInactiveMs | default "" | quote }}
+            - name: BOT_HIDE_AUTOMATION
+              value: {{ .Values.runtime.hideAutomation | toString | quote }}
+            - name: RECORD_VIDEO
+              value: {{ .Values.runtime.recordVideo | default "" | quote }}
+            - name: RECORD_VIDEO_CODEC
+              value: {{ .Values.runtime.recordVideoCodec | default "" | quote }}
+            - name: VIDEO_HWACCEL
+              value: {{ .Values.runtime.videoHwaccel | default "" | quote }}
+            - name: RETAIN_PARTICIPANTS
+              value: {{ .Values.runtime.retainParticipants | default "" | quote }}
             # The runtime caller credential: every route but /health requires it as a bearer. The
             # runtime refuses to boot without it.
             - name: RUNTIME_API_TOKEN
@@ -224,6 +236,10 @@ spec:
               value: {{ .Values.runtime.workloadResources.agentWorker.cpu | default "" | quote }}
             - name: RUNTIME_AGENT_WORKER_MEMORY_MB
               value: {{ .Values.runtime.workloadResources.agentWorker.memoryMb | default "" | quote }}
+            - name: RUNTIME_DISCORD_BOT_CPU
+              value: {{ .Values.runtime.workloadResources.discordBot.cpu | default "" | quote }}
+            - name: RUNTIME_DISCORD_BOT_MEMORY_MB
+              value: {{ .Values.runtime.workloadResources.discordBot.memoryMb | default "" | quote }}
             # Per-class placement for SPAWNED Pods (runtime.workloadScheduling): the runtime validates
             # these at boot and lays them on each class's Pods. Empty ⇒ nothing of the class's own.
             {{- $placement := .Values.runtime.workloadScheduling | default dict }}
