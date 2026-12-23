@@ -7,10 +7,10 @@ from __future__ import annotations
 
 import pytest
 
-from runtime_kernel.__main__ import _build_backend
-from runtime_kernel.docker_backend import DockerBackend
-from runtime_kernel.k8s_backend import K8sBackend
-from runtime_kernel.process_backend import ProcessBackend
+from vexa_runtime.__main__ import _build_backend
+from vexa_runtime.backends.docker.backend import DockerBackend
+from vexa_runtime.backends.k8s.backend import K8sBackend
+from vexa_runtime.backends.process.backend import ProcessBackend
 
 
 @pytest.mark.parametrize(
@@ -41,11 +41,11 @@ def test_k8s_backend_reads_pod_namespace(monkeypatch):
 
 
 def test_k8s_backend_with_no_namespace_refuses_to_boot(monkeypatch, tmp_path):
-    from runtime_kernel import k8s_backend
+    from vexa_runtime.backends.k8s import api_server
 
     monkeypatch.setenv("RUNTIME_BACKEND", "k8s")
     monkeypatch.delenv("POD_NAMESPACE", raising=False)
-    monkeypatch.setattr(k8s_backend, "SA_DIR", str(tmp_path))      # no ServiceAccount namespace file
+    monkeypatch.setattr(api_server, "SA_DIR", str(tmp_path))      # no ServiceAccount namespace file
     with pytest.raises(RuntimeError, match="no namespace given"):
         _build_backend()
     (tmp_path / "namespace").write_text("vexa-sa\n")
@@ -61,7 +61,7 @@ def test_only_docker_backend_ensures_worker_image():
     assert not hasattr(ProcessBackend, "ensure_worker_image")
 
 
-# ── RUNTIME_STOP_GRACE_SEC → kernel stop-poll wiring (review fix #2) ─────────────────────────────
+# ── RUNTIME_STOP_GRACE_SEC → kernel stop-poll wiring ─────────────────────────────
 # The backends' terminate() already honoured the env, but the kernel's stop() polled for its own
 # grace_sec — stuck at the 5.0 constructor default because build_production_app never set it. On
 # k8s (terminate returns immediately, pod phase stays Running during graceful deletion) that meant
@@ -69,7 +69,7 @@ def test_only_docker_backend_ensures_worker_image():
 # from the SAME env + a margin so the kernel's force-kill lands strictly AFTER the substrate grace.
 
 def test_kernel_grace_follows_runtime_stop_grace_env(monkeypatch):
-    from runtime_kernel.__main__ import _kernel_grace_sec
+    from vexa_runtime.__main__ import _kernel_grace_sec
 
     monkeypatch.setenv("RUNTIME_STOP_GRACE_SEC", "30")
     assert _kernel_grace_sec() == 35.0                      # backend grace + margin
@@ -80,19 +80,29 @@ def test_kernel_grace_follows_runtime_stop_grace_env(monkeypatch):
     monkeypatch.delenv("RUNTIME_STOP_GRACE_SEC", raising=False)
     assert _kernel_grace_sec() == 35.0                      # default 30 + margin
 
-    monkeypatch.setenv("RUNTIME_STOP_GRACE_SEC", "not-a-number")
-    assert _kernel_grace_sec() == 35.0                      # malformed → default, never a crash
+    monkeypatch.setenv("RUNTIME_STOP_GRACE_SEC", "0")
+    assert _kernel_grace_sec() == 6.0                       # never less than one second + margin
 
 
 def test_production_runtime_gets_the_env_grace(monkeypatch):
     """The wiring itself: build_production_app constructs Runtime(grace_sec=_kernel_grace_sec()) —
     the kernel's stop-poll window reflects the env, not the 5.0 constructor default."""
-    from runtime_kernel.__main__ import build_production_app
+    from vexa_runtime.__main__ import build_production_app
 
     monkeypatch.setenv("RUNTIME_BACKEND", "process")        # no docker daemon needed
     monkeypatch.setenv("RUNTIME_STOP_GRACE_SEC", "42")
     monkeypatch.delenv("REDIS_URL", raising=False)          # no scheduler ticker
     monkeypatch.delenv("AGENT_IMAGE", raising=False)        # no worker-image ensure
     monkeypatch.setenv("RUNTIME_API_TOKEN", "a-runtime-caller-token-of-sufficient-length-0123")
+    monkeypatch.setenv("RUNTIME_CALLBACK_SECRET", "a-runtime-callback-secret-of-sufficient-length")
     app = build_production_app()
     assert app.state.runtime.grace_sec == 47.0
+
+
+def test_the_door_gives_each_backend():
+    from vexa_runtime import backends
+    from vexa_runtime.backends import docker, k8s, process
+    assert backends.DockerBackend is docker.DockerBackend and backends.K8sBackend is k8s.K8sBackend
+    assert backends.ProcessBackend is process.ProcessBackend
+    with pytest.raises(AttributeError):
+        backends.NoSuchBackend

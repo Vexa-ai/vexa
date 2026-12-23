@@ -10,7 +10,7 @@ the emitted job AT THE SEAM against the unsealed-in-dev `meetings/shared/contrac
 `cron` jobs after each run, and `cancel`s a job so it never fires.
 
 The `Clock` port + `FakeClock` and the `Scheduler` patterns MIRROR the runtime kernel
-(`runtime/src/runtime_kernel/{clock,scheduler}.py`) — mirrored, not imported, because the
+(`runtime/vexa_runtime/{workload/clock,scheduler/scheduler}.py`) — mirrored, not imported, because the
 runtime is outside meeting-api's import graph; the SSOT remains the `schedule.v1` contract.
 
 * ``ScheduledBot`` / ``compile_scheduled_bot`` — the intent + the compiler.

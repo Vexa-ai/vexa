@@ -1,0 +1,51 @@
+"""`make up HOST_BIND=…` publishes Lite's ports on one host address; without it, on every interface (#1875)."""
+import re
+import subprocess
+from pathlib import Path
+
+import pytest
+
+LITE = Path(__file__).resolve().parents[2]
+
+
+def _published(*args):
+    """The -p values `up` would hand docker. Dry run: nothing is started."""
+    out = subprocess.run(["make", "-n", "-C", str(LITE), "up", *args], capture_output=True, text=True, check=True).stdout
+    return set(re.findall(r"\s-p (\S+:(?:8056|3001|8100|8000))\b", out))
+
+
+@pytest.mark.parametrize("args", [(), ("HOST_BIND=",)])
+def test_unset_is_every_interface_as_before(args):
+    assert _published(*args) == {"8056:8056", "3001:3001", "8100:8100", "8083:8000"}
+
+
+def test_an_address_holds_every_port():
+    ports = _published("HOST_BIND=127.0.0.1", "HOST_DASHBOARD_PORT=3999", "LOCAL_STT=1")
+    assert {"127.0.0.1:8056:8056", "127.0.0.1:3999:3001", "127.0.0.1:8100:8100"} <= ports
+    assert all(p.startswith("127.0.0.1:") for p in ports) and len(ports) == 4
+
+
+def _retired(env_file, *args):
+    return subprocess.run(["make", "--no-print-directory", "-C", str(LITE), "retired-settings", f"ENV_FILE={env_file}", *args],
+                          capture_output=True, text=True, check=True).stdout
+
+
+@pytest.mark.parametrize("line,args", [("HOST_TERMINAL_PORT=3999\n", ()), ("", ("HOST_TERMINAL_PORT=3999",)),
+                                       ("HOST_TERMINAL_PORT=3999\n", ("HOST_TERMINAL_PORT=3999",))])
+def test_the_terminals_port_is_named_once_with_the_setting_to_use(tmp_path, line, args):
+    env_file = tmp_path / ".env"
+    env_file.write_text(line)
+    out = _retired(env_file, *args)
+    assert out.count("WARNING") == 1 and "HOST_TERMINAL_PORT is set" in out and "HOST_DASHBOARD_PORT" in out
+
+
+@pytest.mark.parametrize("line", ["", "HOST_TERMINAL_PORT=\n", "# HOST_TERMINAL_PORT=3999\n", "HOST_DASHBOARD_PORT=3999\n"])
+def test_nothing_is_said_when_the_terminals_port_is_not_set(tmp_path, line):
+    (tmp_path / ".env").write_text(line)
+    assert _retired(tmp_path / ".env") == ""
+
+
+def test_the_terminals_port_is_not_taken_for_the_dashboards():
+    assert "3001:3001" in _published("HOST_TERMINAL_PORT=3999")
+    dry = subprocess.run(["make", "-n", "-C", str(LITE), "up"], capture_output=True, text=True, check=True).stdout
+    assert dry.count("HOST_TERMINAL_PORT is set") == 1

@@ -15,3 +15,5 @@ package = false
 [tool.pytest.ini_options]
 # gate:python discovers this suite through pyproject.toml + tests/.
 testpaths = ["tests"]
+# storage_init.py finds steps/ beside itself.
+pythonpath = ["."]

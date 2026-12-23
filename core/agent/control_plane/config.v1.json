@@ -446,7 +446,7 @@
       "key": "CODEX_HOME",
       "class": "defaulted",
       "default": "($HOME/.codex)",
-      "description": "the worker's Codex home: Codex's state, and the subscription auth.json the runtime mounts there. The runtime names it for every worker it spawns (runtime_kernel.workload_env.WORKER_CODEX_HOME) and the Codex CLI reads the same variable, so the mount and the read cannot disagree. No API key is ever placed there (H5/W1)",
+      "description": "the worker's Codex home: Codex's state, and the subscription auth.json the runtime mounts there. The runtime names it for every worker it spawns (vexa_runtime.spec.env.WORKER_CODEX_HOME) and the Codex CLI reads the same variable, so the mount and the read cannot disagree. No API key is ever placed there (H5/W1)",
       "targets": []
     },
     {

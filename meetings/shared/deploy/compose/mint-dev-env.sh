@@ -60,6 +60,28 @@ admin_published() {
   case "$1" in ""|vexa-internal-secret|lite-internal-secret|changeme|change-me|CHANGE-ME|default|secret|dev-admin-token|CHANGE_ME|ci-admin-token|gate-admin-token|test-admin-token|test-admin-token-t3|vexa-admin-token|vexa-admin-token-2024|token|strong-random-token|your-secret|your-secret-token|your-secret-admin-token|your-secure-admin-token|your-admin-token|your-admin-api-token|your_admin_api_token|your_admin_api_key|your_admin_api_key_here|YOUR_ADMIN_KEY|YOUR_ADMIN_API_KEY|YOUR_ADMIN_TOKEN_FROM_DOTENV|admin-secret|admin-key|test-admin-key) return 0;; esac
   return 1
 }
+# The three keys with one use each (MEETING_TOKEN_SECRET, BOT_REDIS_PASSWORD_SECRET,
+# RUNTIME_CALLBACK_SECRET), where empty: an .env that already ran a release gets the value that release
+# used, read here before anything below is minted, so that running bots keep working; a new one gets a
+# value of its own for each.
+fill_key() {  # fill_key <KEY> <the value earlier releases used, or nothing>
+  if [ -n "$(env_value "$1" || true)" ]; then echo "kept $1"; return; fi
+  local value="$2" what="set $1 to the value earlier releases used"
+  if [ -z "$value" ]; then value="$(mint)"; what="minted $1"; fi
+  if grep -qE "^$1=" "$env_file"; then
+    awk -v key="$1" 'BEGIN { getline value < "/dev/stdin" } index($0, key "=") == 1 { print key "=" value; next } { print }' \
+      "$env_file" <<< "$value" > "$env_file.new"
+    cat "$env_file.new" > "$env_file"; rm -f "$env_file.new"
+  else
+    printf '%s=%s\n' "$1" "$value" >> "$env_file"
+  fi
+  echo "$what"
+}
+used_admin="$(env_value ADMIN_TOKEN || true)"
+if admin_published "$used_admin"; then used_admin=""; fi
+fill_key MEETING_TOKEN_SECRET "$used_admin"
+fill_key BOT_REDIS_PASSWORD_SECRET "$used_admin"
+fill_key RUNTIME_CALLBACK_SECRET "$(env_value RUNTIME_API_TOKEN || true)"
 if grep -qE "^ADMIN_TOKEN=" "$env_file"; then old="$(env_value ADMIN_TOKEN)"; else old=""; fi
 if admin_published "$old"; then
   v="$(mint)"

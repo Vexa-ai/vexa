@@ -1,6 +1,6 @@
 """api.py — the agent-api HTTP front door (the unit control plane's entrypoint).
 
-A thin FastAPI surface mirroring ``runtime_kernel/api.py``. Routes (the gateway api.v1 proxies these):
+A thin FastAPI surface mirroring ``vexa_runtime/app.py``. Routes (the gateway api.v1 proxies these):
   POST /invocations          — the dispatcher sink: a unit.v1 dispatch → a runtime.v1 agent spawn
   POST /api/chat             — a chat *now*-dispatch, streamed back as an SSE VIEW of its Stream
   POST /api/chat/reset       — drop a session

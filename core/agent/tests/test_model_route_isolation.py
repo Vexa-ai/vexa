@@ -10,7 +10,7 @@ catalog by construction, because a catalog route is stamped by the same one writ
 
 These run the real chain offline, as `test_subject_endpoint_route` does: `build_unit_env` (the
 dispatch), the model proxy's `confine` (H5/W1: the route sealed for the proxy, a per-turn token in
-the worker's env), the runtime's own merge (`runtime_kernel.workload_env`, loaded from its file), then
+the worker's env), the runtime's own merge (`vexa_runtime.spec.env`, loaded from its file), then
 the openai-agent harness on the worker's env, through the proxy, with a mock provider recording what
 reaches the wire (`tests/model_proxy_chain.py`). A route's endpoint and key are read where they now
 live — the route the proxy holds — and every chain checks the worker's own env holds no key at all.
@@ -41,8 +41,8 @@ OWN = {"mode": "custom", "base_url": "https://openrouter.ai/api/v1", "api_key": 
 
 
 def _runtime_workload_env():
-    path = REPO / "meetings" / "runtime" / "src" / "runtime_kernel" / "workload_env.py"
-    name = "runtime_kernel_workload_env_catalog_test"
+    path = REPO / "meetings" / "runtime" / "vexa_runtime" / "spec" / "env.py"
+    name = "vexa_runtime_workload_env_catalog_test"
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module

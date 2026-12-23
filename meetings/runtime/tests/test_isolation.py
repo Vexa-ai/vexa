@@ -1,4 +1,4 @@
-"""L2: the POSIX identity of every child of the PROCESS backend (lite) — runtime_kernel.isolation.
+"""The POSIX identity of every child of the PROCESS backend (lite) — vexa_runtime.backends.process.identity.
 
 The plan is PURE (env → uid/dir plan) and fully offline-testable. The filesystem effects run for real
 against tmp_path with the test's own uid standing in for root (``owner``): links are planted where a
@@ -13,12 +13,25 @@ import stat
 
 import pytest
 
-from runtime_kernel import isolation as iso
-from runtime_kernel.isolation import (
-    GID_BASE, NUMERIC_SUBJECT_LIMIT, SUBJECT_UID_BASE, UID_BASE, ChildIdentity, IsolationRefused,
-    ProcessIsolation, StagedFile, WorkloadUids, apply_process_isolation, chown_tree, make_home,
-    open_trusted_dir, plan_process_isolation, preexec_for, remove_home, sweep_homes,
+from vexa_runtime.backends.process import identity as iso
+from vexa_runtime.backends.process import ids
+from vexa_runtime.backends.process.ids import (
+    GID_BASE,
+    NUMERIC_SUBJECT_LIMIT,
+    SUBJECT_UID_BASE,
+    UID_BASE,
+    WorkloadUids,
 )
+from vexa_runtime.backends.process.identity import (
+    ChildIdentity,
+    ProcessIsolation,
+    apply_process_isolation,
+    plan_process_isolation,
+    preexec_for,
+)
+from vexa_runtime.backends.process.errors import IsolationRefused
+from vexa_runtime.backends.process.homes import StagedFile, make_home, remove_home, sweep_homes
+from vexa_runtime.backends.process.safe_fs import chown_tree, open_trusted_dir
 
 ME = os.getuid()
 
@@ -68,7 +81,7 @@ def test_plan_maps_subject_to_uid_and_buckets_the_mounts():
     "routine:nightly",
 ])
 def test_a_subject_that_is_not_a_small_canonical_number_maps_through_the_registry(subject):
-    if not iso._SUBJECT.fullmatch(subject):
+    if not ids._SUBJECT.fullmatch(subject):
         with pytest.raises(IsolationRefused):
             plan_process_isolation(_env(MOUNTS, subject=subject), euid=0)
         return
@@ -77,8 +90,8 @@ def test_a_subject_that_is_not_a_small_canonical_number_maps_through_the_registr
 
 
 def test_numeric_uids_stay_below_the_shared_workspace_gids():
-    assert iso.numeric_uid(str(NUMERIC_SUBJECT_LIMIT - 1)) == GID_BASE - 1
-    assert iso.numeric_uid(str(NUMERIC_SUBJECT_LIMIT)) is None
+    assert ids.numeric_uid(str(NUMERIC_SUBJECT_LIMIT - 1)) == GID_BASE - 1
+    assert ids.numeric_uid(str(NUMERIC_SUBJECT_LIMIT)) is None
 
 
 @pytest.mark.parametrize("subject", ["", "  ", "../17", "a/b", ".hidden", "x" * 300, "a\x00b", "a b", "-r"])
@@ -114,25 +127,25 @@ def test_plan_none_for_workspaceless_workloads(caplog):
 def test_ids_are_allocated_once_and_persisted(store):
     fd = open_trusted_dir(str(store), owner=ME)
     try:
-        g1 = iso._allocate(fd, iso.GID_REGISTRY, "deal-9", GID_BASE, iso.GID_LIMIT, owner=ME)
-        g2 = iso._allocate(fd, iso.GID_REGISTRY, "acme-1424e3", GID_BASE, iso.GID_LIMIT, owner=ME)
-        u1 = iso._allocate(fd, iso.UID_REGISTRY, "alice", SUBJECT_UID_BASE, iso.SUBJECT_UID_LIMIT, owner=ME)
+        g1 = ids.allocate(fd, ids.GID_REGISTRY, "deal-9", GID_BASE, ids.GID_LIMIT, owner=ME)
+        g2 = ids.allocate(fd, ids.GID_REGISTRY, "acme-1424e3", GID_BASE, ids.GID_LIMIT, owner=ME)
+        u1 = ids.allocate(fd, ids.UID_REGISTRY, "alice", SUBJECT_UID_BASE, ids.SUBJECT_UID_LIMIT, owner=ME)
         assert (g1, g2, u1) == (GID_BASE, GID_BASE + 1, SUBJECT_UID_BASE)
-        assert iso._allocate(fd, iso.GID_REGISTRY, "deal-9", GID_BASE, iso.GID_LIMIT, owner=ME) == g1
+        assert ids.allocate(fd, ids.GID_REGISTRY, "deal-9", GID_BASE, ids.GID_LIMIT, owner=ME) == g1
     finally:
         os.close(fd)
-    assert json.loads((store / iso.GID_REGISTRY).read_text()) == {"deal-9": g1, "acme-1424e3": g2}
-    assert _mode(store / iso.GID_REGISTRY) == 0o600
+    assert json.loads((store / ids.GID_REGISTRY).read_text()) == {"deal-9": g1, "acme-1424e3": g2}
+    assert _mode(store / ids.GID_REGISTRY) == 0o600
 
 
 def test_a_registry_replaced_by_a_link_is_not_read_or_written_through(store, tmp_path):
     outside = tmp_path / "outside.json"
     outside.write_text('{"deal-9": 0}')
-    (store / iso.GID_REGISTRY).symlink_to(outside)
+    (store / ids.GID_REGISTRY).symlink_to(outside)
     fd = open_trusted_dir(str(store), owner=ME)
     try:
         with pytest.raises(IsolationRefused):
-            iso._allocate(fd, iso.GID_REGISTRY, "deal-9", GID_BASE, iso.GID_LIMIT, owner=ME)
+            ids.allocate(fd, ids.GID_REGISTRY, "deal-9", GID_BASE, ids.GID_LIMIT, owner=ME)
     finally:
         os.close(fd)
     assert outside.read_text() == '{"deal-9": 0}'
@@ -150,7 +163,7 @@ def test_a_registry_replaced_by_a_link_is_not_read_or_written_through(store, tmp
 ])
 def test_a_registry_that_is_not_roots_private_file_or_holds_a_bad_id_refuses(store, tmp_path, content,
                                                                              mode, hardlink):
-    reg = store / iso.GID_REGISTRY
+    reg = store / ids.GID_REGISTRY
     reg.write_text(content)
     os.chmod(reg, mode)
     if hardlink:
@@ -158,13 +171,13 @@ def test_a_registry_that_is_not_roots_private_file_or_holds_a_bad_id_refuses(sto
     fd = open_trusted_dir(str(store), owner=ME)
     try:
         with pytest.raises(IsolationRefused):
-            iso._allocate(fd, iso.GID_REGISTRY, "deal-9", GID_BASE, iso.GID_LIMIT, owner=ME)
+            ids.allocate(fd, ids.GID_REGISTRY, "deal-9", GID_BASE, ids.GID_LIMIT, owner=ME)
     finally:
         os.close(fd)
 
 
 def test_a_registry_of_another_owner_refuses(store):
-    reg = store / iso.UID_REGISTRY
+    reg = store / ids.UID_REGISTRY
     reg.write_text("{}")
     os.chmod(reg, 0o600)
     other = 1234 if ME == 0 else 0                # whoever the store's owner is not
@@ -173,7 +186,7 @@ def test_a_registry_of_another_owner_refuses(store):
     fd = open_trusted_dir(str(store), owner=ME)
     try:
         with pytest.raises(IsolationRefused):
-            iso._allocate(fd, iso.UID_REGISTRY, "alice", SUBJECT_UID_BASE, iso.SUBJECT_UID_LIMIT,
+            ids.allocate(fd, ids.UID_REGISTRY, "alice", SUBJECT_UID_BASE, ids.SUBJECT_UID_LIMIT,
                           owner=ME if ME == 0 else other)
     finally:
         os.close(fd)
@@ -365,10 +378,10 @@ def test_homes_are_removed_and_swept(tmp_path):
 # ── per-workload uids ─────────────────────────────────────────────────────────
 
 def test_workload_uids_are_unique_among_the_live():
-    live = {iso.WORKLOAD_UID_BASE + 1}
-    uids = WorkloadUids(base=iso.WORKLOAD_UID_BASE, slots=4, live_uids=lambda: live)
+    live = {ids.WORKLOAD_UID_BASE + 1}
+    uids = WorkloadUids(base=ids.WORKLOAD_UID_BASE, slots=4, live_uids=lambda: live)
     a, b = uids.acquire("bot-a"), uids.acquire("bot-b")
-    assert a == iso.WORKLOAD_UID_BASE and b == iso.WORKLOAD_UID_BASE + 2   # +1 is a live process
+    assert a == ids.WORKLOAD_UID_BASE and b == ids.WORKLOAD_UID_BASE + 2   # +1 is a live process
     assert uids.acquire("bot-a") == a
     uids.release("bot-a")
     assert uids.acquire("bot-c") == a
@@ -378,10 +391,10 @@ def test_workload_uids_are_unique_among_the_live():
 
 
 def test_group_ids_skip_unknown_groups_and_root():
-    assert iso.group_ids(["no-such-group-vexa"]) == ()
+    assert ids.group_ids(["no-such-group-vexa"]) == ()
     import grp
     root_group = grp.getgrgid(0).gr_name
-    assert iso.group_ids([root_group]) == ()
+    assert ids.group_ids([root_group]) == ()
 
 
 # ── the drop ──────────────────────────────────────────────────────────────────

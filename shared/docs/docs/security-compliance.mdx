@@ -223,7 +223,7 @@ door does not list.
    publishes it: on compose it is reachable only on the compose network; on Kubernetes it has its
    own ClusterIP Service (`gateway-door`), and a NetworkPolicy admits only the flows Pods, the
    signals service. The door exists only where `VEXA_FLOWS_SERVICE_KEY` is set.
-2. **A fixed allow-list.** `FLOWS_OUTBOUND` in `meetings/gateway/src/gateway/service_door.py`
+2. **A fixed allow-list.** `FLOWS_OUTBOUND` in `meetings/gateway/vexa_gateway/service_door/app.py`
    names every call flows makes, by domain, method and path. A call on it is forwarded to agent-api,
    admin-api or crm-api over the internal tier, naming the subject flows asked for. Anything else is
    `403 not_on_the_allow_list` and never leaves the gateway. Token minting (`/admin/*`), connections
@@ -486,7 +486,7 @@ Deny tests (security review 2026-10-17):
 
 | Protection | Test file | Tests |
 |---|---|---|
-| No session from a key; sign-ins end | `meetings/identity/tests/test_session_credential.py`, `test_sign_in_expiry_backfill_pg.py` | `test_a_legacy_login_key_is_never_traded_for_a_session`, `test_sign_in_credentials_with_no_end_end_with_their_cookie` |
+| No session from a key; sign-ins end | `meetings/identity/vexa_identity/accounts/tests/test_session_credential.py`, `test_sign_in_expiry_backfill_pg.py` | `test_a_legacy_login_key_is_never_traded_for_a_session`, `test_sign_in_credentials_with_no_end_end_with_their_cookie` |
 | The websocket key travels outside the URL | `meetings/gateway/tests/test_ws_key_subprotocol.py` | every test in the file |
 | An unconfirmed OAuth address signs nobody in | `meetings/clients/dashboard/tests/test_oauth_email.test.ts` | every test in the file |
 

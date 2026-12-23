@@ -1,9 +1,9 @@
 {
   "contract": "routes.v1",
   "domain": "identity",
-  "owner": "core/identity",
+  "owner": "meetings/identity",
   "edge": "gateway",
-  "note": "The person's own account surface: calendar connections, webhook config, model and transcription preferences, the person's own settings and workspace regime, and their own photo. POST /connect is the one row with no scope: the edge forwards it with no key, because the raw ID token in its body is the credential and identity verifies it (app/connect.py).",
+  "note": "The person's own account surface: calendar connections, webhook config, model and transcription preferences, the person's own settings and workspace regime, and their own photo. POST /connect is the one row with no scope: the edge forwards it with no key, because the raw ID token in its body is the credential and identity verifies it (signin/connect.py).",
   "presence_env": "ADMIN_API_URL",
   "routes": [
     {

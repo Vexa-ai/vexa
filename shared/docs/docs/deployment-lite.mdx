@@ -218,14 +218,14 @@ appears on a command line.
   `test_isolation_root.py` (`test_a_workspace_dispatch_runs_as_its_subject_never_root`,
   `test_concurrent_children_cannot_read_each_other_or_the_runtime`,
   `test_a_child_that_cannot_be_isolated_is_refused_and_never_started`) and `test_isolation.py`
-  (`test_a_root_runtime_refuses_a_subject_it_cannot_map`); in `meetings/shared/deploy/lite/tests/`,
+  (`test_a_root_runtime_refuses_a_subject_it_cannot_map`); in `meetings/shared/deploy/lite/tests/offline/`,
   `test_runtime_environment.py` (`test_no_instance_secret_survives_into_the_runtime`) and
   `test_child_isolation.py` (`test_valkeys_password_is_in_a_root_only_file_not_on_its_command_line`,
   `test_the_browser_install_is_not_writable_by_children`). The three `test_isolation_root.py` tests
   are skipped unless pytest runs as root on Linux, and no CI job runs them as root, so in CI they
   are skipped; run them as root on a Linux host to exercise them. The other tests here run under
   `gate:python`.
-- **Nothing missing from the image.** `meetings/shared/deploy/lite/tests/test_image_by_path_reads.py`
+- **Nothing missing from the image.** `meetings/shared/deploy/lite/tests/offline/test_image_by_path_reads.py`
   (`test_every_file_a_service_reads_beside_its_code_is_in_the_image`) finds every file a service reads
   beside its code and fails when the image does not carry it.
 - **The Makefile and the store.** `gate:lite-makefile` checks the Makefile's recipes;

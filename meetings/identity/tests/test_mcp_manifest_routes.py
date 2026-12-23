@@ -1,7 +1,7 @@
 """The routes behind identity's tools, as admin-api actually publishes them (Vexa-ai/vexa#1783).
 
-`src/admin_api/mcp.tools.v1.json` binds each tool to a route; the assembled MCP derives the tool's
-schema and description from that route's OpenAPI. `src/admin_api/mcp.tools.v1.openapi.json` is the
+`vexa_identity/mcp.tools.v1.json` binds each tool to a route; the assembled MCP derives the tool's
+schema and description from that route's OpenAPI. `vexa_identity/mcp.tools.v1.openapi.json` is the
 slice of admin-api's live `/openapi.json` those routes occupy, committed so the MCP service's tests
 assemble identity's tools against what admin-api really serves. This test keeps the slice true —
 same shape as `core/agent/tests/test_mcp_manifest_routes.py`.
@@ -14,9 +14,9 @@ import json
 import os
 import pathlib
 
-from admin_api.app.main import create_app
+from vexa_identity.app import create_app
 
-PKG = pathlib.Path(__file__).resolve().parents[1] / "src" / "admin_api"
+PKG = pathlib.Path(__file__).resolve().parents[1] / "vexa_identity"
 MANIFEST = json.loads((PKG / "mcp.tools.v1.json").read_text())
 SLICE = PKG / "mcp.tools.v1.openapi.json"
 
@@ -63,5 +63,5 @@ def test_the_committed_route_slice_is_what_admin_api_serves():
     if os.environ.get("VEXA_REGEN_MCP_OPENAPI"):
         SLICE.write_text(json.dumps(live, indent=2, sort_keys=True) + "\n")
     assert json.loads(SLICE.read_text()) == live, (
-        "src/admin_api/mcp.tools.v1.openapi.json is stale — regenerate it with "
+        "vexa_identity/mcp.tools.v1.openapi.json is stale — regenerate it with "
         "VEXA_REGEN_MCP_OPENAPI=1 uv run pytest -q tests/test_mcp_manifest_routes.py")

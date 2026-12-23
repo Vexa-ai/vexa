@@ -424,7 +424,7 @@ MODEL_AUTH_ENV_ALLOWLIST = (
 # ── a subject's own endpoint pins the WHOLE model route, here and nowhere else ───────────────
 # A worker's model env has TWO writers. The dispatch stamps what it decided; then the runtime fills
 # every key the spec left ABSENT from the deployment's own environment
-# (`runtime_kernel.workload_env.WORKER_FORWARD_ENV`, `forwarded_env`), the VEXA_LLM_* keys among
+# (`vexa_runtime.spec.env.WORKER_FORWARD_ENV`, `forwarded_env`), the VEXA_LLM_* keys among
 # them. The openai-agent harness reads VEXA_LLM_* BEFORE ANTHROPIC_*, so a subject's endpoint
 # stamped under the ANTHROPIC_* names alone lost to a forwarded deployment VEXA_LLM_BASE_URL: the
 # turn ran on the deployment's model, and with no deployment VEXA_LLM_API_KEY it carried the
@@ -483,7 +483,7 @@ def overlay_model_config(env: dict[str, str], config: dict, *, allowlist: str = 
     Claude Code subscription / deployment key — and only the model names apply.
 
     Dispatch-stamped values WIN downstream (the runtime copies its own env only for keys absent
-    here — ``runtime_kernel.workload_env.forwarded_env``). Models are gated by the operator's
+    here — ``vexa_runtime.spec.env.forwarded_env``). Models are gated by the operator's
     allowlist: a non-allowlisted model is DROPPED (deployment default applies), never an error —
     a stale pref must not brick a turn."""
     model = (config.get("model") or "").strip()
@@ -672,7 +672,7 @@ def route_context(model_config: Optional[dict], *,
 #: and its licence forbids proxying it (shared/docs/docs/model-credentials-licensing.mdx); the admin sets
 #: ``allow`` for their own install. A refused route is never stamped, so no worker carries the
 #: subscription route mark, and the runtime mounts a subscription file only into a worker that does
-#: (runtime_kernel.profiles.hands_subscription).
+#: (vexa_runtime.profiles.hands_subscription).
 SUBSCRIPTION_POLICY = "subscription_token_proxy"
 _SUBSCRIPTION_VENDOR = {model_proxy.SUB_CLAUDE: "Claude", model_proxy.SUB_CODEX: "ChatGPT (Codex)"}
 
@@ -1010,7 +1010,7 @@ def build_unit_env(settings: Settings, invocation: dict, *, unit_id: str, token:
         least_privilege = True
     # The ORDERED mount set (WP-A1.1 + WP-A2.1): the private baseline first, then every activated extra.
     # This list IS the worker's filesystem: the runtime binds one store subpath per entry and never the
-    # store root (`runtime_kernel.mounts.workspace_binds` / `k8s_volume_mounts`; the process backend
+    # store root (`vexa_runtime.spec.mounts.workspace_binds` / `k8s_volume_mounts`; the process backend
     # isolates by uid instead), so a workspace left out of it is not on the worker's disk at all.
     mounts = build_mount_set(settings, subject, memberships, room=room,
                              scaffold_workspaces=scaffold_workspaces, reads=reads, target=target,

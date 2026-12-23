@@ -133,8 +133,8 @@ def test_a_room_mounts_no_attendees_desk(tmp_path):
 def test_the_runtime_binds_a_room_mount_read_only(tmp_path):
     """The write flag is not decoration: the shared runtime mount plumbing turns it into a :ro bind,
     so read-only is enforced by the container's mount table rather than by asking the model nicely."""
-    # IMPORT THE MODULE, NOT THE PACKAGE (F92). `from runtime_kernel.mounts import …` executes
-    # `runtime_kernel/__init__.py`, which eagerly imports all three backends — including
+    # IMPORT THE MODULE, NOT THE PACKAGE (F92). `from vexa_runtime.spec.mounts import …` executes
+    # `vexa_runtime/__init__.py`, which eagerly imports all three backends — including
     # `docker_backend`, whose `requests_unixsocket` is a RUNTIME-image dependency the agent test env
     # has no reason to hold. That import is why this test has been the suite's one standing red, and
     # the red says nothing about mounts: `mounts.py` itself imports only the stdlib. Load it by path
@@ -142,8 +142,8 @@ def test_the_runtime_binds_a_room_mount_read_only(tmp_path):
     import importlib.util
     import sys
 
-    mounts_py = Path(__file__).resolve().parents[3] / "meetings" / "runtime" / "src" / "runtime_kernel" / "mounts.py"
-    name = "runtime_kernel_mounts_under_test"
+    mounts_py = Path(__file__).resolve().parents[3] / "meetings" / "runtime" / "vexa_runtime" / "spec" / "mounts.py"
+    name = "vexa_runtime_mounts_under_test"
     spec = importlib.util.spec_from_file_location(name, mounts_py)
     assert spec and spec.loader, mounts_py
     module = importlib.util.module_from_spec(spec)

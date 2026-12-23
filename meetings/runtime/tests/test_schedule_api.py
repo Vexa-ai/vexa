@@ -4,16 +4,16 @@ thread is replaced by explicit scheduler.tick() calls."""
 import fakeredis
 from fastapi.testclient import TestClient
 
-from runtime_kernel import FakeClock, Scheduler
-from runtime_kernel.api import create_app
-from runtime_kernel.kernel import Runtime
+from vexa_runtime import FakeClock, Scheduler
+from vexa_runtime.app import create_app
+from vexa_runtime.workload.runtime import Runtime
 
-from _caller import TOKEN, caller_client
+from _caller import KEYS, caller_client
 
 
 def _client(dispatch, clock):
     sched = Scheduler(fakeredis.FakeStrictRedis(decode_responses=True), dispatch=dispatch, clock=clock)
-    app = create_app(Runtime(), scheduler=sched, caller_token=TOKEN)
+    app = create_app(Runtime(), scheduler=sched, **KEYS)
     return caller_client(app), sched
 
 
@@ -57,6 +57,6 @@ def test_schedule_bad_spec_is_400():
 
 
 def test_schedule_503_when_not_wired():
-    client = caller_client(create_app(Runtime(), caller_token=TOKEN))  # no scheduler
+    client = caller_client(create_app(Runtime(), **KEYS))  # no scheduler
     assert client.post("/schedule", json={"cron": "* * * * *", "request": {"url": "http://x/y"}}).status_code == 503
     assert client.get("/health").json()["checks"].get("scheduler") is None

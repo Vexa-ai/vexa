@@ -299,6 +299,6 @@ went near `policy/` writes nothing there at all.
 DB loss — Q6) and stays in the tree; an invite is capability material (a token hash, an expiry, a use
 count), it is never read in the workspace, and it must not travel when a workspace is published to
 GitHub or attached to somebody else's repo. The runtime binds one subpath per mounted workspace and
-never the store root (`runtime_kernel.mounts.workspace_binds`), so no worker container can see this
+never the store root (`vexa_runtime.spec.mounts.workspace_binds`), so no worker container can see this
 path. `mint` / `preview` / `accept` / `list` / `revoke` all resolve it through the same function, and
 `find_invite` is the one token→workspace resolver both `preview` and `accept` call.

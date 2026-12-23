@@ -1,5 +1,22 @@
-# vexa chart · templates
+# templates
 
-Kubernetes manifests rendered by the `vexa` Helm chart — one `deployment-*.yaml` per service (gateway, admin-api, meeting-api, agent-api, dashboard, runtime, redis, pgbouncer, …) plus supporting resources. Values come from the chart `values.yaml`.
+What the chart renders: one folder per service, and one each for what no single service owns.
 
-Object storage is the operator's own S3 (`storage.s3`): `configmap-s3-client.yaml` renders meeting-api's S3 client config, and `validate-storage.yaml` renders nothing — it runs the storage guards (`vexa.storage.validate` in `_helpers.tpl`) that refuse a render without `storage.s3` or with a leftover `minio.enabled: true`.
+- `dashboard/` — The dashboard (off by default)
+- `gateway/` — The public API door
+- `helpers/` — Named templates the others use
+- `identity/` — Users, API keys and sign-in
+- `keys/` — The key pair the gateway signs with
+- `livekit/` — The media server for in-app calls (off by default)
+- `mcp/` — The MCP server
+- `meeting-api/` — Bots, transcripts and recordings
+- `network/` — Who may talk to whom
+- `runtime/` — Starts bots as pods
+- `stores/` — Postgres, its pooler and redis, when the chart runs them
+- `pdb.yaml` — How many pods of each service may be down at once
+- `secret.yaml` — Every secret value a service reads, minted once or taken from the operator
+- `validate-storage.yaml` — Renders nothing: refuses an install without your own object storage (`storage.s3`)
+- `_helpers.tpl` — The named templates that are not in `helpers/`
+
+The other files here belong to optional parts that run beside the meetings services: the agent service, flows, the CRM,
+signals, the credential broker and the adoption panel.

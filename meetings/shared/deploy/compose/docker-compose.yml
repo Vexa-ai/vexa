@@ -188,8 +188,8 @@ services:
     # deploy can start each new version beside the old one instead of stopping it first.
     # admin-api still converges on boot too; on an unchanged schema both are no-ops.
     build:
-      context: ../../../identity
-      dockerfile: Dockerfile
+      context: ../../../..
+      dockerfile: meetings/identity/Dockerfile
     image: vexaai/vexa-admin-api:${IMAGE_TAG:-dev}
     command: ["python", "-m", "admin_api.migrate"]
     depends_on:
@@ -347,8 +347,8 @@ services:
   # ─── Core services ────────────────────────────────────────────────────────────────────────────
   admin-api:
     build:
-      context: ../../../identity
-      dockerfile: Dockerfile
+      context: ../../../..
+      dockerfile: meetings/identity/Dockerfile
     image: vexaai/vexa-admin-api:${IMAGE_TAG:-dev}
     ports:
       - "127.0.0.1:${ADMIN_API_PORT:-18057}:8001"
@@ -442,8 +442,8 @@ services:
 
   runtime:
     build:
-      context: ../../../runtime
-      dockerfile: Dockerfile
+      context: ../../../..
+      dockerfile: meetings/runtime/Dockerfile
     image: vexaai/vexa-runtime:${IMAGE_TAG:-dev}
     # The runtime spawns bot containers via the host Docker socket (DockerBackend → socket API,
     # requests_unixsocket — no docker CLI in the image, like main). It runs as the unprivileged uid
@@ -529,6 +529,9 @@ services:
       # meeting-api present it. No default — the runtime refuses to boot without one (mint-dev-env.sh
       # mints it into .env). No spawned workload receives it.
       - RUNTIME_API_TOKEN=${RUNTIME_API_TOKEN:-}
+      # Signs the events the runtime sends to meeting-api, which holds the same value. Unset, it is
+      # RUNTIME_API_TOKEN, which earlier releases signed with.
+      - RUNTIME_CALLBACK_SECRET=${RUNTIME_CALLBACK_SECRET:-${RUNTIME_API_TOKEN:-}}
       # The env_file above carries the whole .env, so every credential the runtime has no use for is
       # blanked here: the LiveKit API secret, every model-provider API key (and the subscription
       # OAuth token, which agent-api stamps for a subscription route itself), and the model proxy's
@@ -540,6 +543,8 @@ services:
       - OPENAI_API_KEY=
       - CODEX_API_KEY=
       - VEXA_LLM_API_KEY=
+      - MEETING_TOKEN_SECRET=
+      - BOT_REDIS_PASSWORD_SECRET=
       - VEXA_MODEL_PROXY_SECRET=
       # The workspace store as the RUNTIME serves it: what backs it (the named volume agent-api also
       # mounts) and where it sits inside a worker. A workload spec cannot move either; every mount a
@@ -685,6 +690,10 @@ services:
       # The runtime caller credential agent-api presents on every runtime.v1 / schedule.v1 call.
       # Required; the same value the runtime and meeting-api hold.
       - RUNTIME_API_TOKEN=${RUNTIME_API_TOKEN:-}
+      # In the .env above, and not for this service.
+      - MEETING_TOKEN_SECRET=
+      - BOT_REDIS_PASSWORD_SECRET=
+      - RUNTIME_CALLBACK_SECRET=
       # gateway-identity.v1: the gateway's PUBLIC key, which verifies its X-Vexa-Identity. agent-api
       # believes an x-user-* header only with that signature (or from the internal tier above), can
       # check it and cannot make one, and forwards it unchanged to the credential broker. Written by
@@ -957,6 +966,12 @@ services:
       # meeting-api declares it required-explicit, so an unset value refuses the boot loudly
       # instead of signing every MeetingToken with a secret published in this repository.
       - ADMIN_TOKEN=${ADMIN_TOKEN:-}
+      # Three keys with one use each: the token a bot carries, the bot's own Redis password, and the
+      # runtime's events (the runtime holds the same value). Unset, each is the value earlier releases
+      # used, so a bot that is in a meeting keeps working through an upgrade and back.
+      - MEETING_TOKEN_SECRET=${MEETING_TOKEN_SECRET:-${ADMIN_TOKEN:-}}
+      - BOT_REDIS_PASSWORD_SECRET=${BOT_REDIS_PASSWORD_SECRET:-${ADMIN_TOKEN:-}}
+      - RUNTIME_CALLBACK_SECRET=${RUNTIME_CALLBACK_SECRET:-${RUNTIME_API_TOKEN:-}}
       # STT the spawned bot transcribes with — bot_spawn threads these into the invocation (registry
       # `stt` resource; a token that can actually transcribe — the boot probe + wizard Test verify
       # it with real audio). Unset → bot joins+captures but no transcript.
@@ -1111,29 +1126,9 @@ services:
       # NOT a depends_on: mcp itself depends on the gateway (GATEWAY_URL), and compose refuses a
       # dependency cycle. The forward simply 502s until mcp is up, like any other upstream.
       - MCP_URL=http://mcp:8010
-      # THE AGENT DOMAIN'S PRESENCE SIGNAL. This full profile runs agents, so it
-      # names the door and the edge fronts `/agent/*`. The `no-agents` profile sets it EMPTY —
-      # the gateway then registers no /agent route and assembles no agent rows into its scope
-      # table, so a request there is 404 rather than a 401 about a route this stack does not have.
-      # It was a CODE default before, which made a deployment unable to say it has no agents.
-      #
-      # THE COMPOSE DEFAULT IS THE SERVICE, and moving it from a code default to here is what lets
-      # a deployment run without the agent domain — but the move shipped with `:-` and NO default,
-      # so `agent-api` kept
-      # running in the default profile while every `/agent/*` route silently 404'd for every
-      # self-hoster: seven routes that worked at v0.12.26, gone, with nothing anywhere to read.
-      # `.env.example` never set it either. An OPT-OUT (set it empty) is a deployment saying it has
-      # no agents; a MISSING default was nobody saying anything and the product answering "no".
-      - AGENT_API_URL=${AGENT_API_URL:-http://agent-api:8100}
-      # The optional CRM (ADR-0047): the edge fronts the record page's verbs under /crm/* only where
-      # this names crm-api; empty is a deployment without it.
-      - CRM_API_URL=${CRM_API_URL:-}
-      # Who the agent tier is enabled for (empty = everyone a key scope admits; `*`; or ids, emails,
-      # `@domain`). agent-api reads the same value; the edge refuses a caller it does not name.
-      - VEXA_AGENT_ALLOW=${VEXA_AGENT_ALLOW:-}
       - REDIS_URL=redis://:${REDIS_PASSWORD:-}@redis:6379/0
       - INTERNAL_API_SECRET=${INTERNAL_API_SECRET}
-      # THE SERVICE DOOR (gateway/service_door.py), on port 8002 of the compose network and never
+      # THE SERVICE DOOR (vexa_gateway/service_door/app.py), on port 8002 of the compose network and never
       # published: the flows lanes' one way into the other domains (a fixed allow-list), and the
       # internal tier's way into flows-api (/to-flows/*) so flows never receives the internal
       # secret. Empty key = no door, for a stack that runs no flows.
@@ -1218,7 +1213,7 @@ services:
       dockerfile: meetings/gateway/Dockerfile
     image: vexaai/vexa-gateway:${IMAGE_TAG:-dev}
     user: "0:0"
-    command: ["sh", "-c", "python /app/src/gateway/identity_token.py keygen /keys/signing/key.pem /keys/public/key.pem && chown 10001:10001 /keys/signing/key.pem"]
+    command: ["sh", "-c", "python /app/vexa_gateway/admission/identity_token.py keygen /keys/signing/key.pem /keys/public/key.pem && chown 10001:10001 /keys/signing/key.pem"]
     volumes:
       - identity-signing-key:/keys/signing
       - identity-public-key:/keys/public
@@ -1241,7 +1236,7 @@ services:
       dockerfile: meetings/gateway/Dockerfile
     image: vexaai/vexa-gateway:${IMAGE_TAG:-dev}
     user: "0:0"
-    command: ["sh", "-c", "for i in meetings agent mail; do python /app/src/gateway/identity_token.py keygen /keys/$$i/key.pem /keys/public/$$i.pem || exit 1; done && chown 10001:10001 /keys/meetings/key.pem /keys/mail/key.pem"]
+    command: ["sh", "-c", "for i in meetings agent mail; do python /app/vexa_gateway/admission/identity_token.py keygen /keys/$$i/key.pem /keys/public/$$i.pem || exit 1; done && chown 10001:10001 /keys/meetings/key.pem /keys/mail/key.pem"]
     volumes:
       - subject-ticket-meetings-key:/keys/meetings
       - subject-ticket-agent-key:/keys/agent

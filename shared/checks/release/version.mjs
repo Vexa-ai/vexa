@@ -4,7 +4,7 @@
 //   node shared/checks/release/version.mjs              check every surface equals VERSION (exit 1 if not)
 //   node shared/checks/release/version.mjs set 0.13.4   write that version to VERSION and every surface
 // gate:docs-version and gate:product-version run the check, so a surface left behind at a release cut
-// reds CI. gate:product-version (shared/checks/check-product-version.mjs) also fails a version written
+// reds CI. gate:product-version (shared/checks/release/product-version.mjs) also fails a version written
 // somewhere this list does not name.
 //
 // Not listed here on purpose: the "minimum version" statements in contracts and docs ("a bot older
@@ -13,12 +13,13 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { whereIs } from "../tree/service-layouts.mjs";
 
 const ROOT_DEFAULT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 export const VERSION_FILE = "VERSION";
 
 // The Python projects. uv reads `version` from pyproject.toml only; reading another file is a build
-// backend's feature, and these projects have none (they are never built into a package). So each
+// backend's feature, and these projects have none, but for the shared library. So each
 // states the number, and its uv.lock repeats it in the project's own entry.
 // brain/broker is not here: its files are sealed (brain/broker.seal.json), so a release
 // must not rewrite them.
@@ -30,6 +31,7 @@ export const PYTHON_PROJECTS = [
   "core/crm",
   "core/flows",
   "meetings/gateway/tests/conformance",
+  "meetings/gateway/tests/meeting-status-ws",
   "meetings/gateway",
   "meetings/clients/mcp",
   "meetings/discord-bot",
@@ -38,7 +40,7 @@ export const PYTHON_PROJECTS = [
   "meetings/meeting-api",
   "meetings/transcription",
   "meetings/runtime",
-  "core/seam/meeting-status-ws",
+  "meetings/shared/library",
   "core/seam/webhook-signing",
   "core/signals",
   "meetings/shared/deploy/compose/tests",
@@ -54,9 +56,9 @@ export const SERVICE_MODULES = [
   "core/crm/src/crm/release_version.py",
   "core/flows/src/flows_integrations/release_version.py",
   "meetings/meeting-api/src/meeting_api/release_version.py",
-  "meetings/transcription/src/transcription/release_version.py",
-  "meetings/runtime/src/runtime_kernel/release_version.py",
-];
+  "meetings/transcription/vexa_transcription/version.py",
+  "meetings/runtime/vexa_runtime/version.py",
+].map((file) => whereIs(file, ROOT_DEFAULT));
 
 // Each surface: the file, and a pattern whose group 1 is the version. npm and pnpm read a package's
 // version from package.json only, and Helm a chart's from Chart.yaml only, so those state it too.

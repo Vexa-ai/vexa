@@ -107,5 +107,5 @@ def test_no_bot_or_worker_is_handed_the_root_pair():
                                      text, flags=re.M)}
     assert holders == {"storage", "storage-init", "meeting-api"}, holders
     assert "MINIO_" not in _service("runtime")
-    init = (ROOT / "meetings" / "shared" / "deploy" / "storage" / "storage_init.py").read_text()
+    init = (ROOT / "meetings" / "shared" / "deploy" / "storage" / "steps" / "user_data.py").read_text()
     assert "BOT_S3_ACCESS_KEY is the storage root key" in init

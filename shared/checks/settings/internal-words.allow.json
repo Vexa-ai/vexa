@@ -1,0 +1,28 @@
+{
+  "note": "Places shared/checks/words/internal-words.mjs may find a match in, each with its reason. A key ending in \"/\" covers the folder.",
+  "allow": {
+    "shared/docs/releases/": "Frozen release records: a published record is kept as it was written.",
+    "behavior/": "Not reworded yet: cleaned by the change that owns this folder, which then removes this entry.",
+    "carve/": "Not reworded yet: cleaned by the change that owns this folder, which then removes this entry.",
+    "core/agent/": "Not reworded yet: cleaned by the change that owns this folder, which then removes this entry.",
+    "brain/": "Not reworded yet: cleaned by the change that owns this folder, which then removes this entry.",
+    "core/crm/": "Not reworded yet: cleaned by the change that owns this folder, which then removes this entry.",
+    "core/flows/": "Not reworded yet: cleaned by the change that owns this folder, which then removes this entry.",
+    "core/signals/": "Not reworded yet: cleaned by the change that owns this folder, which then removes this entry.",
+    "core/workspaces/": "Not reworded yet: cleaned by the change that owns this folder, which then removes this entry.",
+    "deploy/dogfood/": "Not reworded yet: cleaned by the change that owns this folder, which then removes this entry.",
+    "shared/docs/changelog.d/": "Not reworded yet: cleaned by the change that owns this folder, which then removes this entry.",
+    "shared/docs/adr/0025-repo-boundaries-and-bidirectional-sync.md": "Not reworded yet: cleaned or deleted by the change that owns this file, which then removes this entry.",
+    "shared/checks/release/sync-carve.sh": "Not reworded yet: cleaned or deleted by the change that owns this file, which then removes this entry.",
+    "meetings/identity/vexa_identity/person/tests/test_user_settings_door.py": "An invented account name in a test of how local paths are handled.",
+    ".github/SECURITY.md": "Public contact or identity of the project's maintainer, stated on purpose.",
+    "glama.json": "Public contact or identity of the project's maintainer, stated on purpose.",
+    "shared/docs/calm/architecture.calm.json": "Sealed architecture chart: its text changes only with a reseal, in the change that next edits the chart.",
+    "meetings/shared/contracts/identity.v1/identity.schema.json": "Sealed contract schema: its text changes only with a reseal, in the change that next edits the contract.",
+    "meetings/shared/contracts/signin.v1/signin.schema.json": "Sealed contract schema: its text changes only with a reseal, in the change that next edits the contract.",
+    "shared/docs/docs/flows/vocabulary.mdx": "Generated from the step docstrings under core/flows; it is reworded when that folder is.",
+    "shared/checks/parity.json": "Quotes text that lives under core/agent and core/flows; it is reworded when those folders are.",
+    "meetings/shared/checks/eval/namer-corpus/": "A corpus keyed by the number of each source tape; the numbers are how a row is traced to its tape.",
+    ".github/security-insights.yml": "Public contact or identity of the project's maintainers, stated on purpose."
+  }
+}

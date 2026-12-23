@@ -9,8 +9,8 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from admin_api import obs
-from admin_api.app.main import create_app
+from vexa_identity import logs as obs
+from vexa_identity.app import create_app
 
 SCHEMA = json.loads(
     (Path(__file__).resolve().parents[3] / "meetings/shared/contracts/logevent.v1/logevent.schema.json")
@@ -127,7 +127,7 @@ def test_session_is_never_read_from_a_header():
 def test_flows_publish_forwards_trace_id(monkeypatch):
     import httpx
 
-    from admin_api.app import events
+    from vexa_identity import events
 
     seen = {}
 

@@ -15,4 +15,4 @@ the runtime caller credential (`Authorization: Bearer <RUNTIME_API_TOKEN>`, runt
 headers a target requires (agent-api's `X-Vexa-Dispatch-Signature` on a routine's `/invocations`) are
 the scheduling caller's to put there.
 
-Sealed in `shared/checks/seals/contracts.seal.json` (gate:contract-version).
+Sealed in `meetings/shared/checks/seals/contracts.json` (gate:contract-version).

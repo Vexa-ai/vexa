@@ -1,0 +1,50 @@
+{{- if and .Values.runtime.enabled (eq (include "vexa.runtimeBackend" .) "k8s") }}
+# Pod-spawn RBAC for the runtime's K8sBackend (create/get/list/delete of bot + agent-worker Pods, create of their env Secrets, through the API server).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "vexa.componentName" (list . "runtime") }}
+  labels:
+    {{- include "vexa.labels" . | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "vexa.componentName" (list . "runtime") }}
+  labels:
+    {{- include "vexa.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["create", "delete", "get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+  # A spawned Pod's credential env rides a Secret of its own, owned by the Pod (collected with it)
+  # and named per incarnation: the runtime creates it and never reads, lists or deletes a Secret.
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+  {{- with .Values.runtime.botKeysConfigMap }}
+  # The operator's list of trusted bundle keys, read before each bot start: this one ConfigMap and no other.
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: [{{ . | quote }}]
+    verbs: ["get"]
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "vexa.componentName" (list . "runtime") }}
+  labels:
+    {{- include "vexa.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "vexa.componentName" (list . "runtime") }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "vexa.componentName" (list . "runtime") }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}

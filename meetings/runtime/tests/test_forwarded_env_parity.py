@@ -13,10 +13,10 @@ import json
 import pytest
 
 from k8s_fake import FakeApi
-from runtime_kernel import k8s_backend
-from runtime_kernel.k8s_backend import K8sBackend
-from runtime_kernel.profiles import Runnable
-from runtime_kernel.workload_env import child_environment
+from vexa_runtime.backends.k8s import api_server
+from vexa_runtime.backends.k8s.backend import K8sBackend
+from vexa_runtime.profiles.runnable import Runnable
+from vexa_runtime.spec.env import child_environment
 
 FORWARD = ("VEXA_AGENT_MAX_OUTPUT_TOKENS", "VEXA_AGENT_MAX_TOOL_CALLS", "VEXA_AGENT_MODEL", "VEXA_UNSET_DIAL",
            "VEXA_LLM_API_KEY", "ANTHROPIC_API_KEY")
@@ -147,9 +147,9 @@ def test_no_credential_of_a_catalog_dispatch_appears_in_the_pod_spec(runtime_env
 def test_the_secret_class_comes_from_the_config_contract(runtime_env, monkeypatch):
     """Not a hand list: a key the contract marks secret is hidden, one it declares plain is not, and
     one it does not declare at all is treated as secret."""
-    from runtime_kernel.config_preflight import load_declaration
+    from vexa_runtime.service.declared_settings import declaration
 
-    declared = {k["key"]: bool(k.get("secret")) for k in load_declaration()["keys"]}
+    declared = {k["key"]: bool(k.get("secret")) for k in declaration["keys"]}
     assert declared["VEXA_SEARCH_API_KEY"] and not declared["VEXA_AGENT_MAX_OUTPUT_TOKENS"]
     monkeypatch.setenv("VEXA_NOT_IN_THE_CONTRACT", "unknown-value")
     pod, secrets = _submit(monkeypatch, {"LOG_LEVEL": "info"},
@@ -162,6 +162,6 @@ def test_the_secret_class_comes_from_the_config_contract(runtime_env, monkeypatc
 
 def test_a_secret_that_cannot_be_created_takes_its_pod_down(runtime_env, monkeypatch):
     api = FakeApi(fail={("POST", "secrets"): (403, "Forbidden")}).install(monkeypatch)
-    with pytest.raises(k8s_backend.ApiError, match="403 Forbidden"):
+    with pytest.raises(api_server.ApiError, match="403 Forbidden"):
         K8sBackend().start("agent-1-chat", RUNNABLE, dict(SPEC))
     assert [n for n, _ in api.deletes] == [api.submitted[0]["metadata"]["name"]] and not api.pods

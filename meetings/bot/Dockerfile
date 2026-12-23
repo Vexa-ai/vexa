@@ -76,7 +76,7 @@ COPY meetings/transcription ./meetings/transcription
 
 # Install the whole workspace from pnpm-lock.yaml as it is (--frozen-lockfile): the bot carries native
 # modules, and the image runs exactly the versions the lockfile pins. A stale lockfile fails the build;
-# refresh it with `pnpm install` at the repo root and commit it (shared/checks/image-lockfile.test.mjs).
+# refresh it with `pnpm install` at the repo root and commit it (shared/checks/release/tests/image-lockfile.test.mjs).
 # allowBuilds in pnpm-workspace.yaml lets esbuild/onnxruntime-node/sharp/protobufjs
 # run their native postinstall; the playwright postinstall no-ops (SKIP flag above).
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
@@ -202,7 +202,7 @@ ENV VEXA_HF_CACHE=/opt/hf-cache
 # License hygiene: the baked weights are onnx-community/pyannote-segmentation-3.0
 # (MIT). MIT requires the copyright + permission notice travel with the software,
 # so ship it next to the cache. Recorded in repo shared/docs/licenses/THIRD_PARTY_LICENSES.md + the
-# per-release SPDX SBOM (shared/checks/sbom.mjs); model weights sit outside gate:licenses.
+# per-release SPDX SBOM (shared/checks/release/sbom.mjs); model weights sit outside gate:licenses.
 COPY shared/docs/licenses/onnx-community-pyannote-segmentation-3.0.LICENSE.txt /opt/hf-cache/LICENSE.pyannote-segmentation-3.0
 
 # Entrypoint: bring up Xvfb + PulseAudio (the env the browser/capture/speak path

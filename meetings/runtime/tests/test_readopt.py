@@ -20,15 +20,16 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from fastapi.testclient import TestClient
 
-from runtime_kernel import Runtime
-from runtime_kernel.api import create_app
+from vexa_runtime import Runtime
+from vexa_runtime.app import create_app
 
-from _caller import TOKEN, caller_client
-from runtime_kernel.backend import WorkloadHandle
-from runtime_kernel.docker_backend import DockerBackend
-from runtime_kernel.models import RuntimeState, WorkloadSpec, WorkloadStatus
-from runtime_kernel.profiles import default_registry, network_envs
-from runtime_kernel.store import InMemoryStore, WorkloadRecord
+from _caller import KEYS, caller_client
+from vexa_runtime.backends.port import WorkloadHandle
+from vexa_runtime.backends.docker.backend import DockerBackend
+from vexa_runtime.spec.shapes import RuntimeState, WorkloadSpec, WorkloadStatus
+from vexa_runtime.profiles.deployment import default_registry
+from vexa_runtime.profiles.registry import network_envs
+from vexa_runtime.workload.store import InMemoryStore, WorkloadRecord
 
 
 # ── a fake requests_unixsocket session over a canned docker daemon ───────────────────────────────
@@ -117,7 +118,7 @@ def _backend(containers: dict[str, dict]) -> tuple[DockerBackend, FakeDockerSess
     # the shipped profiles' network settings, as build_production_app passes them
     be = DockerBackend(network_envs=network_envs(default_registry()))
     fake = FakeDockerSession(containers)
-    be._session = fake  # inject the fake socket
+    be.engine.session = fake  # inject the fake socket
     return be, fake
 
 
@@ -249,7 +250,7 @@ def test_docker_cleanup_raises_when_delete_fails():
                 return _Resp(500, {"message": "daemon exploded"})
             return super().request(method, url, **kw)
 
-    be._session = _Boom({})
+    be.engine.session = _Boom({})
     try:
         be.cleanup(WorkloadHandle(id="w", impl="vexa-w"))
         assert False, "expected cleanup to raise on an unconfirmed delete"
@@ -276,7 +277,7 @@ def test_adopt_makes_get_truthful_after_restart():
     assert status.profile == "adopted"
 
     # …and over HTTP, exactly what meeting-api polls:
-    client = caller_client(create_app(rt, caller_token=TOKEN))
+    client = caller_client(create_app(rt, **KEYS))
     r = client.get("/workloads/mtg-2-d93eee39")
     assert r.status_code == 200, "recreated runtime must not 404 a live workload"
     assert r.json()["state"] == "running"
@@ -370,14 +371,14 @@ def test_adopt_noop_on_backends_without_discovery():
 
 # ── K8sBackend: labels stamped at start; discovery by label ─────────────────────────────────────
 def test_k8s_start_stamps_adoption_labels(monkeypatch):
-    from runtime_kernel import k8s_backend
+    from vexa_runtime.backends.k8s import backend as k8s_backend
 
     import json as _json
 
     from k8s_fake import FakeApi
 
     api = FakeApi().install(monkeypatch)
-    from runtime_kernel.profiles import Runnable
+    from vexa_runtime.profiles.runnable import Runnable
 
     be = k8s_backend.K8sBackend()
     be.start("mtg-2-d93eee39", Runnable(image="img"), {})
@@ -388,7 +389,7 @@ def test_k8s_start_stamps_adoption_labels(monkeypatch):
 
 
 def test_k8s_discovers_pods_by_label(monkeypatch):
-    from runtime_kernel import k8s_backend
+    from vexa_runtime.backends.k8s import backend as k8s_backend
 
     pods = {"items": [
         {"metadata": {"name": "vexa-mtg-2-d93eee39",
@@ -441,8 +442,8 @@ def test_docker_discovery_covers_both_workload_networks(monkeypatch):
 def test_k8s_adopts_only_its_own_instances_pods(monkeypatch):
     """Two releases in one namespace: each runtime stamps its instance on what it spawns and adopts
     by it, so neither re-adopts (and then stops) the other's live Pods."""
-    from runtime_kernel import k8s_backend
-    from runtime_kernel.profiles import Runnable
+    from vexa_runtime.backends.k8s import backend as k8s_backend
+    from vexa_runtime.profiles.runnable import Runnable
 
     from k8s_fake import FakeApi
 
@@ -472,7 +473,7 @@ class _Asked:
 
 
 def _k8s_with(monkeypatch, by_selector: dict):
-    from runtime_kernel import k8s_backend
+    from vexa_runtime.backends.k8s import backend as k8s_backend
 
     from k8s_fake import FakeApi
 

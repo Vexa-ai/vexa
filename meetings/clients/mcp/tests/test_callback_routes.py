@@ -36,7 +36,7 @@ MANIFESTS = {
     "agent": REPO / "core" / "agent" / "routes.v1.json",
     "identity": REPO / "meetings" / "identity" / "routes.v1.json",
 }
-IDENTITY_PKG = REPO / "meetings" / "identity" / "src" / "admin_api"
+IDENTITY_PKG = REPO / "meetings" / "identity" / "vexa_identity"
 IDENTITY_TOOLS = IDENTITY_PKG / "mcp.tools.v1.json"
 IDENTITY_OPENAPI = IDENTITY_PKG / "mcp.tools.v1.openapi.json"
 AGENT_TOOLS = REPO / "core" / "agent" / "mcp.tools.v1.json"

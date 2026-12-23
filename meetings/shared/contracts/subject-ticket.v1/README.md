@@ -1,7 +1,7 @@
 # subject-ticket.v1 — the producer's signature on who a flows call is for
 
 The flows tier reaches the other domains only through the gateway's **service door**
-(`service_door.py`), with one credential (`VEXA_FLOWS_SERVICE_KEY`). On the calls that act **for a
+(`meetings/gateway/vexa_gateway/service_door/app.py`), with one credential (`VEXA_FLOWS_SERVICE_KEY`). On the calls that act **for a
 person**, flows names that person (`X-User-Id`, or a body field such as `bills_to`). A name is a
 claim anybody holding the flows key can make. A **subject ticket** is the producer's signature over
 it: the service that emitted the person's fact signs WHO the fact is about, WHICH calls it lets

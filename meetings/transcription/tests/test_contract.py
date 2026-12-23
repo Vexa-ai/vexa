@@ -4,7 +4,6 @@ test is the shape of the answer, not the transcription.
 """
 from __future__ import annotations
 
-import asyncio
 import io
 import json
 from pathlib import Path
@@ -14,7 +13,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-import transcription.main as svc
+from conftest import make_service
 
 GOLDEN = Path(__file__).resolve().parents[2] / "shared" / "contracts" / "transcription.v1" / "golden"
 REQUESTS = ("Request.minimal", "Request.full", "Request.fallback")
@@ -64,26 +63,19 @@ def _named_in(golden, answer):
     return answer
 
 
-@pytest.fixture(autouse=True)
-def _open(monkeypatch):
-    monkeypatch.setattr(svc, "API_TOKEN", "")
-
-
 @pytest.mark.parametrize("request_name", REQUESTS)
 @pytest.mark.parametrize("answer_name", ["Answer.segments", "Answer.empty"])
-def test_a_golden_request_gets_the_golden_answer(client, monkeypatch, request_name, answer_name):
+def test_a_golden_request_gets_the_golden_answer(request_name, answer_name):
     golden = _golden(answer_name)
-    monkeypatch.setattr(svc, "model", _Model(golden))
-    r = _post(client, _golden(request_name))
+    r = _post(make_service(_Model(golden)).client, _golden(request_name))
     assert r.status_code == 200
     assert _named_in(golden, r.json()) == golden
 
 
-def test_every_field_of_the_full_request_reaches_the_model(client, monkeypatch):
+def test_every_field_of_the_full_request_reaches_the_model():
     request = _golden("Request.full")
     model = _Model(_golden("Answer.empty"))
-    monkeypatch.setattr(svc, "model", model)
-    monkeypatch.setattr(svc, "API_TOKEN", request["authorization"].removeprefix("Bearer "))
+    client = make_service(model, token=request["authorization"].removeprefix("Bearer ")).stranger
     assert _post(client, request).status_code == 200
     fields = request["fields"]
     assert model.options["language"] == fields["language"]
@@ -94,14 +86,12 @@ def test_every_field_of_the_full_request_reaches_the_model(client, monkeypatch):
     assert vad["min_silence_duration_ms"] == int(fields["min_silence_duration_ms"])
 
 
-def test_a_full_service_gives_the_golden_busy_error(client, loaded, monkeypatch):
-    monkeypatch.setattr(svc, "transcription_semaphore", asyncio.Semaphore(0))
-    r = _post(client, _golden("Request.minimal"))
+def test_a_full_service_gives_the_golden_busy_error():
+    r = _post(make_service(object(), max_active=0).client, _golden("Request.minimal"))
     got = {"status": r.status_code, "retry_after": r.headers["Retry-After"], "body": r.json()}
     assert got == _golden("Error.busy")
 
 
-def test_a_missing_token_gives_the_golden_unauthorized_error(client, monkeypatch):
-    monkeypatch.setattr(svc, "API_TOKEN", "example-token")
-    r = _post(client, _golden("Request.minimal"))
+def test_a_missing_token_gives_the_golden_unauthorized_error():
+    r = _post(make_service().stranger, _golden("Request.minimal"))
     assert {"status": r.status_code, "body": r.json()} == _golden("Error.unauthorized")

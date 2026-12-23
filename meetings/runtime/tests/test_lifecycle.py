@@ -6,7 +6,7 @@ from pathlib import Path
 import jsonschema
 from referencing import Registry, Resource
 
-from runtime_kernel import Runtime, WorkloadSpec, RuntimeState
+from vexa_runtime import Runtime, WorkloadSpec, RuntimeState
 
 SCHEMA = json.loads(
     (Path(__file__).resolve().parents[2] / "shared" / "contracts" / "runtime.v1" / "runtime.schema.json").read_text()
@@ -61,7 +61,7 @@ def test_unknown_profile_rejected():
 # Before this, every re-dispatch reached the docker backend's name-conflict path, which force-deleted
 # the RUNNING container — the live-copilot churn defect (4 spawns in 32s on meeting row 46).
 
-from runtime_kernel.backend import WorkloadHandle  # noqa: E402
+from vexa_runtime.backends.port import WorkloadHandle  # noqa: E402
 
 
 class _FakeBackend:
@@ -133,7 +133,8 @@ def test_profile_base_env_reaches_the_spawn_env():
     """A profile's base_env (e.g. meeting-bot's BOT_SPEAKER_* tuning rendered onto the runtime pod)
     must be merged into the spawned workload's env, with the per-workload spec.env layered on top
     (spec wins). Without the merge the chart's tuning never reaches the bot pod (issue #771)."""
-    from runtime_kernel.profiles import Profile, ProfileRegistry, Runnable
+    from vexa_runtime.profiles.runnable import Profile, Runnable
+    from vexa_runtime.profiles.registry import ProfileRegistry
 
     reg = ProfileRegistry({
         "meeting-bot": Profile(
@@ -155,7 +156,8 @@ def test_profile_base_env_reaches_the_spawn_env():
 
 
 def test_profile_locked_env_beats_the_spec_env():
-    from runtime_kernel.profiles import Profile, ProfileRegistry, Runnable
+    from vexa_runtime.profiles.runnable import Profile, Runnable
+    from vexa_runtime.profiles.registry import ProfileRegistry
 
     reg = ProfileRegistry({"bot": Profile(name="bot", runnable=Runnable(image="bot:img"),
                                           locked_env={"NEXTCLOUD_BOT_USER": "bot"})})

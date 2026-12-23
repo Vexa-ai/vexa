@@ -1,4 +1,4 @@
-"""O-RT-2 schedule.v1 conformance — the scheduler's job specs match the sealed-in-development
+"""schedule.v1 conformance — the scheduler's job specs match the sealed-in-development
 schedule.v1 contract. Both goldens validate, and a job built by the Scheduler from a golden spec is a
 valid ScheduleJob shape (the Python side and the contract agree)."""
 import json
@@ -8,7 +8,7 @@ import fakeredis
 import jsonschema
 from referencing import Registry, Resource
 
-from runtime_kernel import FakeClock, Scheduler
+from vexa_runtime import FakeClock, Scheduler
 
 CONTRACT = Path(__file__).resolve().parents[2] / "shared" / "contracts" / "schedule.v1"
 SCHEMA = json.loads((CONTRACT / "schedule.schema.json").read_text())

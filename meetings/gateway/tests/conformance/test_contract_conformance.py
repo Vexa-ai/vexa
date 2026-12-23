@@ -1,6 +1,6 @@
 """gate:contract-conformance — REVERSE (contract ⊆ impl) conformance of the SEALED api.v1 (P8, #591).
 
-`shared/checks/seals/contracts.seal.json` freezes api.v1 to a FILE hash, and the pre-existing conformance proved only the
+`meetings/shared/checks/seals/contracts.json` freezes api.v1 to a FILE hash, and the pre-existing conformance proved only the
 forward direction (impl ⊆ contract: every route the service IMPLEMENTS matches a declared spelling).
 That one-directional check is exactly how 0.12 renamed/dropped SIX sealed endpoints and CI stayed green
 (#591): a sealed (path, method) that NO service implements was never asserted, so "sealed api.v1" did

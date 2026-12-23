@@ -12,8 +12,8 @@ from pathlib import Path
 import pytest
 from sqlalchemy import create_engine, inspect, text
 
-from admin_api import upgrade_from_0_10 as tool
-from admin_api.schema.models import Base
+from vexa_identity import upgrade_from_0_10 as tool
+from vexa_identity.schema.models import Base
 from conftest import requires_docker
 
 pytestmark = requires_docker

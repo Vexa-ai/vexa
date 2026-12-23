@@ -1,4 +1,4 @@
-"""O-RT-2 scheduler eval — the redis sorted-set scheduler, deterministic via fakeredis + FakeClock.
+"""The redis sorted-set scheduler, deterministic via fakeredis + FakeClock.
 No background asyncio task, no wall clock: schedule(), advance the clock, tick(), inspect.
 
 Covers the parent scheduler's real behaviour:
@@ -10,8 +10,8 @@ Covers the parent scheduler's real behaviour:
 """
 import fakeredis
 
-from runtime_kernel import DispatchError, FakeClock, Scheduler
-from runtime_kernel.scheduler import JOBS_KEY
+from vexa_runtime import DispatchError, FakeClock, Scheduler
+from vexa_runtime.scheduler.jobs import JOBS_KEY
 
 
 def _scheduler(dispatch, clock):
@@ -155,7 +155,7 @@ def test_orphan_recovery_requeues_inflight_jobs():
 
     # Simulate a job that was mid-flight when the process died: it sits in EXECUTING, not in JOBS.
     import json
-    from runtime_kernel.scheduler import EXECUTING_KEY
+    from vexa_runtime.scheduler.jobs import EXECUTING_KEY
     orphan = {"job_id": "job_orphan", "execute_at": 100.0, "status": "executing",
               "request": {"url": "http://svc/o"}, "retry": {"max_attempts": 3, "backoff": [1], "attempt": 0}}
     redis.hset(EXECUTING_KEY, "job_orphan", json.dumps(orphan))

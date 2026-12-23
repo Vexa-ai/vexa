@@ -41,7 +41,7 @@ INV = {"identity": {"subject": "u_2", "launcher": "user:u_2"}, "runner": "claude
 def _runtime_staged_claude_path() -> str:
     """Where the runtime stages the claude subscription in a process-backend HOME, read from its
     source — this domain does not import the runtime's modules (gate:test-isolation)."""
-    text = (REPO / "meetings" / "runtime" / "src" / "runtime_kernel" / "profiles.py").read_text()
+    text = (REPO / "meetings" / "runtime" / "vexa_runtime" / "profiles" / "deployment.py").read_text()
     name = re.search(r'^CLAUDE_CREDENTIALS_FILENAME = "([^"]+)"', text, re.M).group(1)
     prefix = re.search(r'home_path=f"([^"{]*)\{CLAUDE_CREDENTIALS_FILENAME\}"', text).group(1)
     return prefix + name

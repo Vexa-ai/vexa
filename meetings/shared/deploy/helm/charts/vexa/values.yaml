@@ -67,7 +67,7 @@ global:
   # Dockerfile USER) and as root on the docker backend, which holds the container engine (its pod asks
   # for uid 0). agent-api runs as root: it moves workspace trees
   # that root-run workers and per-subject uids write. Agent workers start as root and run every tool
-  # as the tools uid. shared/checks/image-user.test.mjs holds each Dockerfile to this.
+  # as the tools uid. shared/checks/release/tests/image-user.test.mjs holds each Dockerfile to this.
   #
   # `deliver` is the OpenShift switch, and it gates BOTH securityContext blocks (pod-level and
   # container-level) on every workload this chart renders. It exists because the two platforms
@@ -236,6 +236,20 @@ secrets:
                                     # runtime refuses every workload/schedule call without it; only
                                     # agent-api and meeting-api hold it. Empty → kept from this release's
                                     # Secret, else generated; with existingSecretName, carry RUNTIME_API_TOKEN.
+  # Three keys that running bots depend on, one use each. Empty: an upgrade keeps the value the earlier
+  # release used (named on each line), and a new install generates one. Bots that are in a meeting
+  # then go on, through the upgrade and through the way back. Two keys may hold the same value.
+  # Whoever changes one does so while no bot runs.
+  meetingTokenSecret: ""            # signs the token each bot carries (MEETING_TOKEN_SECRET); earlier
+                                    # releases used ADMIN_API_TOKEN
+  botRedisPasswordSecret: ""        # each bot's Redis password is derived from it
+                                    # (BOT_REDIS_PASSWORD_SECRET); earlier: ADMIN_API_TOKEN
+  runtimeCallbackSecret: ""         # signs the runtime's events to meeting-api
+                                    # (RUNTIME_CALLBACK_SECRET); earlier: RUNTIME_API_TOKEN
+  existingSecretKeys:               # with existingSecretName: which key of your Secret holds each. The
+    meetingToken: ADMIN_API_TOKEN   # defaults are the keys it already has, so an upgrade needs nothing.
+    botRedisPassword: ADMIN_API_TOKEN
+    runtimeCallback: RUNTIME_API_TOKEN
   livekitApiSecret: ""              # calls (livekit.enabled): the LiveKit API secret (32+ bytes) meeting-api and
                                     # agent-api sign room tokens with. Empty → kept from this release's
                                     # Secret, else generated; with existingSecretName, carry LIVEKIT_API_SECRET.
@@ -453,7 +467,7 @@ mcp:
 # agent-api; the gateway, agent-api, the MCP service, the runtime and the meeting BOTS (their
 # lifecycle callbacks and recording uploads) for meeting-api. The runtime admits agent-api and
 # meeting-api only. Spawned workloads take no inbound connection and reach only what their class
-# needs (templates/networkpolicy-workloads.yaml): agent WORKERS the gateway, redis and flows-api;
+# needs (templates/network/workloads.yaml): agent WORKERS the gateway, redis and flows-api;
 # meeting BOTS meeting-api and redis; both DNS and addresses outside `privateCidrs`. Pods this chart
 # does not render (an operator's own services) are added with extraFrom, as NetworkPolicy `from`
 # peers, and a workload's in-cluster dependencies (an in-cluster STT, LLM endpoint or S3) with
@@ -475,7 +489,7 @@ networkPolicy:
             k8s-app: kube-dns
     ports: [53]
   # A namespace-wide default-deny (both directions) with explicit allows for the chart's Pods
-  # (templates/networkpolicy-namespace.yaml). It also denies every Pod in the namespace that is not
+  # (templates/network/namespace.yaml). It also denies every Pod in the namespace that is not
   # the chart's, so install Vexa in a namespace of its own or give those Pods their own policies.
   defaultDeny:
     enabled: true
@@ -931,7 +945,7 @@ runtime:
   # its sandbox is built on user namespaces, which the container runtime's default seccomp profile
   # refuses. With this on, bot Pods (non-root) run under a Localhost profile that allows them for
   # the bot's container only: Docker Engine's default profile plus that one rule
-  # (runtime_kernel/seccomp-userns.json in the runtime image; Apache-2.0, see shared/docs/licenses/THIRD_PARTY_LICENSES.md).
+  # (vexa_runtime/backends/process/seccomp-userns.json in the runtime image; Apache-2.0, see shared/docs/licenses/THIRD_PARTY_LICENSES.md).
   # Off: RuntimeDefault, and each bot logs that its browser runs without its sandbox.
   botSandbox:
     enabled: true
@@ -954,6 +968,11 @@ runtime:
       resources:
         requests: { cpu: 5m, memory: 16Mi }
         limits:   { cpu: 50m, memory: 64Mi }
+  # The name of a ConfigMap you create in the release's namespace, holding one file: the keys a meeting bot
+  # trusts for signed bundles, in the form of meetings/bot/hot/keys.json. Each bot gets it in place of the
+  # list in its image, which is empty as published. The runtime may read this one ConfigMap and no other.
+  # "" = bots keep their image's list, and the runtime reads no ConfigMap.
+  botKeysConfigMap: ""
   # Per-component override of global.topologySpreadConstraints (same shape). Applies to the runtime
   # Deployment's OWN pods (not the bot/agent Pods it spawns — those carry runtime.tolerations/
   # nodeSelector via the RUNTIME_K8S_* env below). Omit `labelSelector` and the runtime's own pod
@@ -1032,7 +1051,7 @@ agentApi:
   # agent-api holds this claim for its entire lifetime (deployment-agent-api.yaml volumes:
   # persistentVolumeClaim), and every worker Pod the runtime spawns mounts the SAME claim —
   # the runtime is configured with its name (VEXA_WORKSPACE_MOUNT_SOURCE on the runtime) and
-  # runtime_kernel/k8s_backend.py builds the worker Pod around it. ReadWriteOnce binds a volume to one NODE, so a worker scheduled
+  # vexa_runtime/backends/k8s/pod.py builds the worker Pod around it. ReadWriteOnce binds a volume to one NODE, so a worker scheduled
   # onto any other node fails Multi-Attach and the dispatch never starts; it is also why agent-api's
   # own rollout is Recreate rather than RollingUpdate (deployment-agent-api.yaml).
   # Single-node (k3s local-path) is correct on RWO. MULTI-NODE NEEDS ReadWriteMany, which also needs
@@ -1313,7 +1332,7 @@ pgbouncer:
 
 postgres:
   enabled: true
-  # Pinned by digest, the same bytes as meetings/shared/deploy/compose (shared/checks/infra-image-digest.test.mjs).
+  # Pinned by digest, the same bytes as meetings/shared/deploy/compose (shared/checks/release/tests/infra-image-digest.test.mjs).
   image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
   credentialsSecretName: postgres-credentials
   idleInTransactionTimeoutMs: 60000

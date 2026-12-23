@@ -7,17 +7,18 @@ import time
 
 import pytest
 
-from runtime_kernel import Runtime, k8s_backend
-from runtime_kernel.k8s_backend import K8sBackend
-from runtime_kernel.models import RuntimeState, WorkloadSpec
-from runtime_kernel.profiles import Runnable
+from vexa_runtime import Runtime
+from vexa_runtime.backends.k8s import api_server
+from vexa_runtime.backends.k8s.backend import K8sBackend
+from vexa_runtime.spec.shapes import RuntimeState, WorkloadSpec
+from vexa_runtime.profiles.runnable import Runnable
 
 
 def _k8s_ok() -> bool:
-    if not os.environ.get("KUBERNETES_SERVICE_HOST") or not os.path.exists(os.path.join(k8s_backend.SA_DIR, "token")):
+    if not os.environ.get("KUBERNETES_SERVICE_HOST") or not os.path.exists(os.path.join(api_server.SA_DIR, "token")):
         return False
     try:
-        status, _ = k8s_backend._api("GET", K8sBackend()._path("pods"), params={"limit": "1"})
+        status, _ = api_server.call("GET", K8sBackend()._path("pods"), params={"limit": "1"})
     except Exception:  # noqa: BLE001
         return False
     return status == 200

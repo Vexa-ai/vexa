@@ -94,7 +94,7 @@ Mail goes through the deployment's existing channel (`VEXA_NOTIFY_CHANNEL`, SMTP
 |---|---|
 | `core/flows/tests/test_nudge_deny_26_30.py` | deny test 26 (template fields only, byte for byte) and 30 (seen suppresses the pending email and digest line) |
 | `core/flows/tests/test_nudge_delivery.py` | in-app first, one email after idle, the digest, the cap, quiet hours in local time, rooms, at-most-once, failures |
-| `meetings/identity/tests/test_notification_policy.py` | the vocabulary, all-or-nothing, WhatsApp refused, the doors |
+| `meetings/identity/vexa_identity/person/tests/test_notification_policy.py` | the vocabulary, all-or-nothing, WhatsApp refused, the doors |
 | `core/agent/tests/test_nudge_notice_kinds.py` | the in-app kinds and per-recipient read state |
 | `clients/terminal/src/app/__tests__/decide.test.tsx`, `src/minutes/__tests__/notificationSettings.test.tsx`, `src/platform/__tests__/sounds.test.ts` | the landing, the settings page, the sound rules |
 

@@ -1,7 +1,7 @@
 """Load the SEALED gateway contracts BY PATH and validate payloads against them.
 
 The contracts live one lane up at ``v0.12/gateway/contracts/{api.v1,ws.v1}/`` and are
-frozen by ``shared/checks/seals/contracts.seal.json``. This module is the ONLY place the schema is read; it
+frozen by ``meetings/shared/checks/seals/contracts.json``. This module is the ONLY place the schema is read; it
 never invents shapes — it loads ``api.schema.json`` / ``ws.schema.json`` off disk and
 validates against a named component:
 

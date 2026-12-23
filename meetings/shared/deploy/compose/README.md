@@ -6,11 +6,11 @@ slim image from `<service>/Dockerfile`:
 
 | service      | build context                          | host port | entrypoint                         |
 |--------------|----------------------------------------|-----------|------------------------------------|
-| admin-api    | `meetings/identity`     | 18057     | `python -m admin_api`              |
-| runtime      | `meetings/runtime`                         | 18090     | `python -m runtime_kernel`         |
+| admin-api    | `meetings/identity`     | 18057     | `python -m vexa_identity`          |
+| runtime      | `meetings/runtime`                         | 18090     | `python -m vexa_runtime`         |
 | meeting-api  | `meetings/meeting-api`   | 18080     | `python -m meeting_api`            |
 | agent-api    | `core/agent/services/agent-api`        | 18100     | `uvicorn control_plane.api`        |
-| gateway      | `meetings/gateway`        | 18056     | `python -m gateway`                |
+| gateway      | `meetings/gateway`        | 18056     | `python -m vexa_gateway`                |
 | dashboard    | repo root, `meetings/clients/dashboard/Dockerfile` | 13000 | the web interface (Next.js) |
 | mcp          | `meetings/clients/mcp`           | 18010     | the MCP transport                  |
 | flows-api    | repo root, `core/flows/Dockerfile`     | 18200     | `python -m flows_integrations.flows_api` |
@@ -61,7 +61,7 @@ this file by `gate:config-contract`.
 Flows holds no `INTERNAL_API_SECRET` and no `ADMIN_TOKEN`. Its one credential,
 `VEXA_FLOWS_SERVICE_KEY` (the gateway holds the same value), opens the gateway's **service door**
 on port 8002 of the compose network — never published. The door forwards only the calls on the
-flows allow-list (`meetings/gateway/src/gateway/service_door.py`) and refuses the rest;
+flows allow-list (`meetings/gateway/vexa_gateway/service_door/app.py`) and refuses the rest;
 the signals service reaches flows-api through the same door (`/to-flows`), so flows
 never receives the internal secret.
 
@@ -86,7 +86,7 @@ long-running compose service.
 Each bot container is created by the runtime, not by compose, so its hardening is set there (the
 Docker API's `HostConfig`, the fields compose's `cap_drop`/`security_opt` set): every capability
 dropped, `no-new-privileges`, and a seccomp profile that lets the bot's Chromium build its sandbox
-(`meetings/runtime/src/runtime_kernel/seccomp-userns.json`: Docker's default profile plus user
+(`meetings/runtime/vexa_runtime/backends/process/seccomp-userns.json`: Docker's default profile plus user
 namespaces, for the bot's own container only). The bot image runs as a non-root uid (10002), which
 Chromium's sandbox requires; each bot logs `Chromium runs with its sandbox`, or why it does not.
 
