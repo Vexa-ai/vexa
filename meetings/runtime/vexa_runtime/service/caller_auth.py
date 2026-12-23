@@ -12,23 +12,29 @@ The token is required at boot. A runtime without one refuses to start rather tha
 workload API open, and a value shorter than :data:`MIN_TOKEN_BYTES` or published in this repository
 is refused the same way.
 
-``RUNTIME_CALLBACK_SECRET`` signs every event, and nothing else does. It is required under the same
-conditions, and neither key is read in place of the other. Earlier releases signed with the caller
-token: with that value here, every signature is the one they made. The two may be equal.
+``RUNTIME_CALLBACK_SECRET`` signs every event, and nothing else does. Without it, or with a value
+published in this repository, the runtime refuses to start; neither key is read in place of the other.
+Earlier releases signed with the caller token: with that value here, every signature is the one they
+made. The two may be equal. A short secret only logs a warning, because an installation that brings an
+older, shorter value must still start.
 """
 from __future__ import annotations
 
 import hashlib
 import hmac
 import json
+import logging
 import os
 from typing import Callable, Mapping, Optional
 
 from fastapi import HTTPException, Request
 
+logger = logging.getLogger("vexa_runtime.caller_auth")
+
 TOKEN_ENV = "RUNTIME_API_TOKEN"
 CALLBACK_SECRET_ENV = "RUNTIME_CALLBACK_SECRET"
-#: A key shorter than this is refused at boot (32 hex characters = 128 bits).
+#: A caller token shorter than this is refused at boot, a callback secret only warned about
+#: (32 hex characters = 128 bits).
 MIN_TOKEN_BYTES = 32
 
 
@@ -48,17 +54,28 @@ class CallerTokenError(RuntimeError):
 def load_caller_token(env: Optional[Mapping[str, str]] = None) -> str:
     """The configured caller token, or :class:`CallerTokenError` naming what is wrong. Never echoes
     the value."""
-    return _load(TOKEN_ENV, env, "the runtime refuses to serve its workload API without a caller credential. "
+    token = _load(TOKEN_ENV, env, "the runtime refuses to serve its workload API without a caller credential. "
                  "Generate one (`openssl rand -hex 32`) and set the same value on the runtime, agent-api and "
                  "meeting-api.")
+    if _is_short(token):
+        raise CallerTokenError(f"{TOKEN_ENV} must be at least {MIN_TOKEN_BYTES} bytes")
+    return token
 
 
 def load_callback_secret(env: Optional[Mapping[str, str]] = None) -> str:
-    """The secret events are signed with, or :class:`CallerTokenError` naming what is wrong. Never
-    echoes the value."""
-    return _load(CALLBACK_SECRET_ENV, env, "the runtime refuses to send events it cannot sign. Set the same value "
+    """The secret events are signed with, or :class:`CallerTokenError` naming what is wrong. One under
+    :data:`MIN_TOKEN_BYTES` logs a warning. Never echoes the value or its length."""
+    secret = _load(CALLBACK_SECRET_ENV, env, "the runtime refuses to send events it cannot sign. Set the same value "
                  "on the runtime and meeting-api: on an upgrade the value of RUNTIME_API_TOKEN, on a new install "
                  "one of its own (`openssl rand -hex 32`).")
+    if _is_short(secret):
+        logger.warning("%s is short: use at least %d bytes (`openssl rand -hex 32`), the same value on the "
+                       "runtime and meeting-api", CALLBACK_SECRET_ENV, MIN_TOKEN_BYTES)
+    return secret
+
+
+def _is_short(value: str) -> bool:
+    return len(value.encode("utf-8")) < MIN_TOKEN_BYTES
 
 
 def _load(name: str, env: Optional[Mapping[str, str]], when_missing: str) -> str:
@@ -68,8 +85,6 @@ def _load(name: str, env: Optional[Mapping[str, str]], when_missing: str) -> str
         raise CallerTokenError(f"{name} is not set — {when_missing}")
     if value in _published_values(name):
         raise CallerTokenError(f"{name} holds a value published in the Vexa repository — generate a real one")
-    if len(value.encode("utf-8")) < MIN_TOKEN_BYTES:
-        raise CallerTokenError(f"{name} must be at least {MIN_TOKEN_BYTES} bytes")
     return value
 
 

@@ -77,11 +77,32 @@ def test_an_app_without_a_credential_cannot_be_built():
 KEY_LOADERS = [("RUNTIME_API_TOKEN", load_caller_token), ("RUNTIME_CALLBACK_SECRET", load_callback_secret)]
 
 
-@pytest.mark.parametrize("value", ["", "   ", "changeme", "vexa-internal-secret", "short-but-not-empty"])
+@pytest.mark.parametrize("value", ["", "   ", "changeme", "vexa-internal-secret"])
 @pytest.mark.parametrize("key,load", KEY_LOADERS)
 def test_boot_refuses_an_unusable_key(key, load, value):
     with pytest.raises(CallerTokenError, match=key):
         load({key: value})
+
+
+def test_boot_refuses_a_short_caller_token():
+    with pytest.raises(CallerTokenError, match="RUNTIME_API_TOKEN"):
+        load_caller_token({"RUNTIME_API_TOKEN": "t" * 31})
+
+
+def test_a_short_callback_secret_starts_with_a_warning_that_does_not_show_it(caplog):
+    """An installation that brings an older, shorter value must still start."""
+    for value in ("s" * 31, "short-but-not-empty"):
+        caplog.clear()
+        with caplog.at_level("WARNING"):
+            assert load_callback_secret({"RUNTIME_CALLBACK_SECRET": value}) == value
+        (record,) = caplog.records
+        text = record.getMessage()
+        assert "RUNTIME_CALLBACK_SECRET" in text and "32 bytes" in text
+        assert value not in text and str(len(value)) not in text
+
+    caplog.clear()
+    assert load_callback_secret({"RUNTIME_CALLBACK_SECRET": "s" * 32}) == "s" * 32
+    assert caplog.records == []
 
 
 @pytest.mark.parametrize("key,load", KEY_LOADERS)
@@ -123,8 +144,8 @@ def test_production_boot_refuses_without_a_token(monkeypatch):
     monkeypatch.delenv("RUNTIME_CALLBACK_SECRET", raising=False)
     with pytest.raises((ConfigError, CallerTokenError), match="RUNTIME_CALLBACK_SECRET"):
         build_production_app()
-    monkeypatch.setenv("RUNTIME_CALLBACK_SECRET", "too-short")
-    with pytest.raises(CallerTokenError, match="RUNTIME_CALLBACK_SECRET"):
+    monkeypatch.setenv("RUNTIME_CALLBACK_SECRET", "changeme")
+    with pytest.raises((ConfigError, CallerTokenError), match="RUNTIME_CALLBACK_SECRET"):
         build_production_app()
     monkeypatch.setenv("RUNTIME_CALLBACK_SECRET", CALLBACK_SECRET)
     monkeypatch.setenv("RUNTIME_API_TOKEN", "too-short")

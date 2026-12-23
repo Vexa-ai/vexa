@@ -55,7 +55,7 @@
       "key": "RUNTIME_CALLBACK_SECRET",
       "class": "required-explicit",
       "secret": true,
-      "description": "signs every event the runtime sends (X-Runtime-Signature); the runtime and every service that receives its events hold the same value, at least 32 bytes. RUNTIME_API_TOKEN lets a caller start workloads and signs nothing. A new install gives this key a value of its own; an upgrade gives it the value of RUNTIME_API_TOKEN, and every signature is then the same byte for byte, also when going back to the earlier release. It may equal another key's value. Change it only while no workload runs",
+      "description": "signs every event the runtime sends (X-Runtime-Signature); the runtime and every service that receives its events hold the same value. 32 bytes or more are advised: a shorter value starts with a warning. RUNTIME_API_TOKEN lets a caller start workloads and signs nothing. A new install gives this key a value of its own; an upgrade gives it the value of RUNTIME_API_TOKEN, and every signature is then the same byte for byte, also when going back to the earlier release. It may equal another key's value. Change it only while no workload runs",
       "forbidden_values": [
         "vexa-internal-secret",
         "lite-internal-secret",
