@@ -57,6 +57,11 @@ SQL_FILES = {
 }
 
 
+def _source(node: ast.AST) -> str:
+    """The node's source, the same on every Python: 3.9 writes ``lambda : x``, later ones ``lambda: x``."""
+    return ast.unparse(node).replace("lambda :", "lambda:")
+
+
 def _ddl_tables(rel: str) -> dict:
     """``{table: {column: "<normalized definition>"}}`` from a module's ``_DDL`` statements."""
     tree = ast.parse((ROOT / rel).read_text(), filename=rel)
@@ -135,7 +140,7 @@ def _columns(cls: ast.ClassDef) -> dict:
         elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
             target, value = stmt.target.id, stmt.value
         if target and _is_column_call(value):
-            cols[target] = ast.unparse(value)  # normalized column definition (type + flags)
+            cols[target] = _source(value)  # normalized column definition (type + flags)
     return cols
 
 
