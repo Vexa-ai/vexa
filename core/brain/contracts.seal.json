@@ -1,6 +1,6 @@
 {
  "broker.seal.json": "6ff3cb74c1940ce8ea5dc7e67ff3436ae3f33c613533c74e1a16b0b610e04ea9",
- "core.seal.json": "8fcf68db08dc6f0961b1668bfcb685db6ee7ac13bfb60f7222cf4e6dc3afbb9e",
+ "core.seal.json": "e1431fbf515389d42fd789d79fdc0678d8b24be01225141b5fb520986c259c85",
  "core/contracts/api.v1": "d5ca73533d3b5d523beb1ccd55c83aa57337004ee635c6c0a9d39424863e51ca",
  "core/contracts/automation.v1": "02f6ec33eb459729ff788d12f1a09d3151bd863260b12b8f16ca14acb7f54398",
  "core/contracts/broker.v1": "39de9b3b195e98f3dcb173fe70f19b69c691ca1a6b55025b804c9ac3271d5c2f",
@@ -10,5 +10,6 @@
  "core/contracts/predicate.v1": "a8ef432df561c29b6aa0a2436cfbbb21840273066f5692aaa826933b27243311",
  "core/contracts/record.v1": "38f7abfc52459d834d7f02d6576c2b99d188fb885679e51662eaae4083c9615b",
  "core/contracts/sql.v1": "83fa5570fd90b50012f1726797a33b96a376a0272675ee5a6c83b32a0101ec21",
- "core/contracts/toolstep.v1": "c24964699f7ae89040dabb6eb2f4a4217d98aab6955cde3b4790cf71e90c31da"
+ "core/contracts/toolstep.v1": "c24964699f7ae89040dabb6eb2f4a4217d98aab6955cde3b4790cf71e90c31da",
+ "core/contracts/worker.v1": "c5139cf7ee835653079fc4b496102162a36f9ce3e80781e475d9a05706cc7f8c"
 }

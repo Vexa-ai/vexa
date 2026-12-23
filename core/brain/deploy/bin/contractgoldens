@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
-"""deploy/bin/contractgoldens [ROOT] · every golden of a data contract (core/contracts/<name>.vN/golden/{accept,refuse}-*.json) is
-checked against the schema it names: an accept golden must validate, a refuse golden must not. api.v1's goldens are recorded
-requests and answers, checked by deploy/bin/seal; they carry no verdict and are skipped here. Exit 1 names every golden that is wrong."""
-import glob, json, os, sys
+"""deploy/bin/contractgoldens [ROOT] · every golden of a data contract (<name>.vN/golden/{accept,refuse}-*.json under core/contracts,
+contracts and broker/contracts) is checked against the schema it names: an accept golden must validate, a refuse golden must not. The
+goldens of api.v1 (deploy/bin/seal), brain-edge.v1 and credential-broker.v1 (their own validate) carry no verdict and are skipped here. Exit 1 names every golden that is wrong."""
+import contextlib, datetime, glob, inspect, json, os, sys, types, uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import livepkgs   # the live packages compiled (PKG_PACKAGES), never the dev stand's seed tree
 
 from jsonschema import Draft202012Validator
 
+CONTRACTS = (("core", "contracts"), ("contracts",), ("broker", "contracts"))   # the image carries core/contracts alone
+
 
 def check(root):
     bad, n = [], 0
-    for d in sorted(glob.glob(os.path.join(root, "core", "contracts", "*.v*"))):
+    for d in [d for c in CONTRACTS for d in sorted(glob.glob(os.path.join(root, *c, "*.v*")))]:
         for g in sorted(glob.glob(os.path.join(d, "golden", "*.json"))):
             doc = json.load(open(g))
             if "verdict" not in doc: continue
@@ -67,6 +69,33 @@ def tool_steps(root):
     return len(steps), bad
 
 
+# worker.v1: core/api/flow.py mark, window and top take the arguments the schema names, and turn database rows into the answers it states:
+# each accept golden's answer, handed to flow.py as the rows of a stand-in connection, must come back as it stands
+def stream_calls(root):
+    sys.path.insert(0, os.path.join(root, "core", "api"))
+    import flow
+    d = os.path.join(root, "core", "contracts", "worker.v1")
+    defs = json.load(open(os.path.join(d, "worker.schema.json")))["$defs"]
+    at = datetime.datetime.fromisoformat
+    rows = {"mark": lambda v: [(v[0], at(v[1]))], "top": lambda v: [(v[0], at(v[1]), v[2])],
+            "window": lambda v: [(e["id"], uuid.UUID(e["node"]), e["body"], e["source"], uuid.UUID(e["by"]), at(e["at"])) for e in v]}
+    bad, n = [], 0
+    for call in rows:
+        n += 1
+        takes, names = list(inspect.signature(getattr(flow, call)).parameters), defs[call + "_call"]
+        if takes != list(names["properties"]) or takes != names["required"]: bad.append("worker.v1 %s_call: flow.%s takes %s" % (call, call, ", ".join(takes)))
+    for g in sorted(glob.glob(os.path.join(d, "golden", "accept-*.json"))):
+        doc = json.load(open(g)); call, _, side = doc["schema"].rsplit("/", 1)[1].partition("_")
+        if side != "answer": continue
+        n += 1
+        rs = rows[call](doc["value"])
+        cn = types.SimpleNamespace(execute=lambda sql, args=(), rs=rs: types.SimpleNamespace(fetchone=lambda: rs[0], fetchall=lambda: rs))
+        flow.S = types.SimpleNamespace(tx=lambda caller, cn=cn: contextlib.nullcontext(cn))
+        got = json.loads(json.dumps(getattr(flow, call)(*[None] * len(defs[call + "_call"]["required"]))))
+        if got != doc["value"]: bad.append("%s: flow.%s answers %s" % (os.path.relpath(g, root), call, json.dumps(got)[:200]))
+    return n, bad
+
+
 # and the link names: the compiled LinkKinds record names each code the way every Kind/2 the live packages compile names it
 def link_names(root):
     lk = livepkgs.of_kind(root, "LinkKinds")
@@ -85,7 +114,7 @@ def link_names(root):
 if __name__ == "__main__":
     root, red = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."), 0
     for p, why in livepkgs.compiled(root)[1]: print("  FINDING %s does not compile alone: %s" % (p, why))
-    for what, run in (("contract goldens", check), ("checker and schema splits", split), ("tool steps: toolsession and schema", tool_steps), ("link names", link_names)):
+    for what, run in (("contract goldens", check), ("checker and schema splits", split), ("tool steps: toolsession and schema", tool_steps), ("stream calls: flow and schema", stream_calls), ("link names", link_names)):
         n, bad = run(root)
         for b in bad: print("  RED " + b)
         print("%s: %d checked, %d wrong" % (what, n, len(bad)))

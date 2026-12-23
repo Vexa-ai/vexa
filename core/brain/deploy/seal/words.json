@@ -4866,6 +4866,12 @@
   "core/contracts/worker.v1/README.md": {
    "never": 3
   },
+  "core/contracts/worker.v1/worker.schema.json": {
+   "description": 20,
+   "draft": 1,
+   "min": 2,
+   "ref": 16
+  },
   "core/sql/01-roles.sql": {
    "connect": 2,
    "hold": 1,

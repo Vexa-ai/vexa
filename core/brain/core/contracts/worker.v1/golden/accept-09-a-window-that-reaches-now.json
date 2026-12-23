@@ -1,0 +1,10 @@
+{
+ "title": "a window that reaches now",
+ "schema": "worker.schema.json#/$defs/top_answer",
+ "verdict": "accept",
+ "value": [
+  "4180",
+  "2026-12-01T10:00:05+00:00",
+  false
+ ]
+}
