@@ -34,7 +34,7 @@ PUBLIC = [
 def env(monkeypatch):
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.example.test")
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "tok-test")
-    monkeypatch.setenv("ADMIN_TOKEN", "bot-accounts-test-admin-token")
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", "bot-accounts-test-admin-token")
     for k in ("BOT_AUTHENTICATED", "ADMIN_API_URL"):
         monkeypatch.delenv(k, raising=False)
     return monkeypatch

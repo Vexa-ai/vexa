@@ -13,13 +13,9 @@ from starlette.websockets import WebSocketDisconnect
 from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
-from vexa_meeting_api.outputs.voice_notes import (
-    CLOSE_RATE_LIMITED,
-    END_TTL_SEC,
-    InMemoryAudioStreamWriter,
-    build_router,
-    stream_ttl_sec,
-)
+from vexa_meeting_api.outputs.voice_notes import InMemoryAudioStreamWriter, build_router
+from vexa_meeting_api.outputs.voice_notes.errors import CLOSE_RATE_LIMITED
+from vexa_meeting_api.outputs.voice_notes.limits import END_TTL_SEC, stream_ttl_sec
 
 SECRET = "test-admin-token"
 USER = {"x-user-id": "7"}
@@ -31,7 +27,7 @@ def frame(samples: int, ts: float = 1_760_000_000_000.0) -> bytes:
 
 @pytest.fixture()
 def env(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "http://stt:8000/v1/audio/transcriptions")
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "stt-token")
     monkeypatch.setenv("VOICE_NOTE_MAX_DURATION_SEC", "60")

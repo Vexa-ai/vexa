@@ -1,8 +1,8 @@
 """runtime_signature.py — is this RuntimeEvent callback the runtime's, sent now, to this door?
 
 The runtime signs every callback it delivers (``X-Runtime-Signature: t=<unix seconds>,v2=<hex>``)
-with an HMAC over the signing time, the URL it delivers to and the event, keyed from the runtime
-caller credential (``RUNTIME_API_TOKEN``), which meeting-api also holds. The token itself never
+with an HMAC over the signing time, the URL it delivers to and the event, keyed from
+``RUNTIME_CALLBACK_SECRET``, which both hold and which does nothing else. The secret itself never
 travels to a callback URL. A callback is accepted only when the signature is valid for the URL it
 was received on, its time is within :data:`SKEW_SEC` of this clock, and it has not been accepted
 before (:class:`ReplayGuard`). Mirrors ``runtime_kernel.caller_auth.sign_callback`` byte for byte;

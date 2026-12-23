@@ -28,7 +28,7 @@ service stays out of the identity business. Python because it carves the parent 
 (`subject`, `scopes[]` ∈ `{bot,tx,browser}`, `expires_at`), `AccessDecision` (default-deny verdict),
 `ResourceKind` — and [`meetings/shared/contracts/signin.v1`](../shared/contracts/signin.v1), the sign-in
 admission and admin-claim wire (`app/signin_wire.py` is generated from it). Both sealed in
-[`shared/checks/seals/contracts.seal.json`](../../shared/checks/seals/contracts.seal.json).
+[`meetings/shared/checks/seals/contracts.json`](../shared/checks/seals/contracts.json).
 Token prefix/scope rules live in `src/admin_api/token_scope.py` (`VALID_SCOPES`, `vxa_<scope>_…`).
 A presented key is found by its SHA-256 (`src/admin_api/token_hash.py`); the values stay stored until an
 operator runs `python -m admin_api.erase_key_values`, which has no way back
@@ -78,7 +78,7 @@ already live here.
 | produces | `core/agent`, `meetings/runtime` consumers | `identity.v1` `ScopedToken` value object | validated subject + scopes + expiry — the identity that travels in a worker's `env` |
 
 ### Contracts
-**Owns**, each sealed in the root `shared/checks/seals/contracts.seal.json`, with goldens beside the schema:
+**Owns**, each sealed in `meetings/shared/checks/seals/contracts.json`, with goldens beside the schema:
 
 - [`identity.v1`](../shared/contracts/identity.v1) — `ScopedToken`, `AccessDecision`, `ResourceKind`.
 - [`delegation.v1`](../shared/contracts/delegation.v1) — the short-lived token a worker presents as the person it

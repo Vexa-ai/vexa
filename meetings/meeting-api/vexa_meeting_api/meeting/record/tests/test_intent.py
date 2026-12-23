@@ -197,13 +197,13 @@ def test_intent_refuses_a_meeting_a_bot_is_running():
 
 def test_every_reader_of_a_running_bot_uses_the_one_set():
     from vexa_meeting_api.bots.spawn.auto_join import sweep as auto_join
-    from vexa_meeting_api.outputs.bundle import service as bundle_service
+    from vexa_meeting_api.outputs.bundle import export as bundle_export
     from vexa_meeting_api.outputs.link import events as link_events
     from vexa_meeting_api.outputs.transcripts import ports
     from vexa_meeting_api.outputs.transcripts import import_ as transcript_import
     from vexa_meeting_api.meeting.tables.statuses import BOT_RUNNING_STATUSES
 
     assert "needs_human_help" in BOT_RUNNING_STATUSES and not {"idle", "scheduled", "completed", "failed"} & BOT_RUNNING_STATUSES
-    for one in (ports.BOT_RUNNING_STATUSES, bundle_service._LIVE_STATUSES, transcript_import.IN_FLIGHT_STATUSES,
+    for one in (ports.BOT_RUNNING_STATUSES, bundle_export.BOT_RUNNING_STATUSES, transcript_import.IN_FLIGHT_STATUSES,
                 set(auto_join.LIVE_STATUSES), set(link_events.RUNNING)):
         assert set(one) == BOT_RUNNING_STATUSES

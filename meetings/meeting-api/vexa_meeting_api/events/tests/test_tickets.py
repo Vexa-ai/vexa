@@ -14,6 +14,7 @@ import pytest
 from vexa_meeting_api.events import bus as events_mod
 from vexa_meeting_api.doors.inbound import identity_token
 from vexa_meeting_api.events import subject_ticket
+from vexa_meeting_api.events import ticket as ticket_mod
 
 
 @pytest.fixture()
@@ -25,7 +26,7 @@ def published(monkeypatch):
         return True
 
     monkeypatch.setattr(events_mod, "publish", fake)
-    monkeypatch.setattr(events_mod, "_ticket_signer_cache", {})
+    monkeypatch.setattr(ticket_mod, "_ticket_signer_cache", {})
     return sent
 
 
@@ -34,7 +35,7 @@ def key(tmp_path, monkeypatch):
     k = identity_token.generate_signing_key()
     path = tmp_path / "meetings.pem"
     path.write_bytes(identity_token.private_key_pem(k))
-    monkeypatch.setenv(events_mod.TICKET_KEY_ENV, str(path))
+    monkeypatch.setenv(ticket_mod.TICKET_KEY_ENV, str(path))
     return k
 
 
@@ -97,7 +98,7 @@ async def test_a_ticket_from_another_key_does_not_verify(published, key):
 
 async def test_no_key_publishes_without_a_ticket_and_says_the_door_will_refuse(
         published, monkeypatch, caplog):
-    monkeypatch.delenv(events_mod.TICKET_KEY_ENV, raising=False)
+    monkeypatch.delenv(ticket_mod.TICKET_KEY_ENV, raising=False)
     with caplog.at_level(logging.WARNING, logger="meeting_api.events"):
         await events_mod.publish_meeting_completed(9, "n", "zoom", 17, "stopped")
         await events_mod.publish_meeting_completed(10, "n", "zoom", 17, "stopped")
@@ -108,7 +109,7 @@ async def test_no_key_publishes_without_a_ticket_and_says_the_door_will_refuse(
 
 
 async def test_an_unreadable_key_publishes_without_a_ticket(published, monkeypatch, tmp_path, caplog):
-    monkeypatch.setenv(events_mod.TICKET_KEY_ENV, str(tmp_path / "absent.pem"))
+    monkeypatch.setenv(ticket_mod.TICKET_KEY_ENV, str(tmp_path / "absent.pem"))
     with caplog.at_level(logging.WARNING, logger="meeting_api.events"):
         await events_mod.publish_meeting_started(9, "n", "zoom", 17)
     assert len(published) == 1 and subject_ticket.REFS_KEY not in published[0]["refs"]

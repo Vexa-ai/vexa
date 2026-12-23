@@ -66,7 +66,7 @@ jobs:
         run: |
           set -o pipefail
           tag=(); [ "$GITHUB_REF_TYPE" != tag ] || tag=(--tag "$GITHUB_REF_NAME")
-          node shared/checks/release-checks-gate.mjs --sha "$GITHUB_SHA" "${tag[@]}" --wait 120 | tee -a "$GITHUB_STEP_SUMMARY"
+          node shared/checks/release/release-checks-gate.mjs --sha "$GITHUB_SHA" "${tag[@]}" --wait 120 | tee -a "$GITHUB_STEP_SUMMARY"
 
   # ──────────────────────────────────────────────────────────────────────────────────────────
   preflight:
@@ -563,7 +563,7 @@ jobs:
       # versions race over one /tmp extraction dir and kill the install.
       - run: pnpm install --frozen-lockfile=false --ignore-scripts
       - name: Generate SPDX SBOM
-        run: node shared/checks/sbom.mjs --version "$VERSION" --output "$SBOM_FILE"
+        run: node shared/checks/release/sbom.mjs --version "$VERSION" --output "$SBOM_FILE"
       - name: Sanity-check the SBOM (SPDX-2.3, carries the baked model + a populated dep tree)
         run: |
           node -e '
@@ -767,7 +767,7 @@ jobs:
             }
             sleep 15
           done
-          ADMIN_TOKEN="$(sed -n 's/^ADMIN_TOKEN=//p' .env)" meetings/shared/deploy/lite/tests/concurrent-bots.sh
+          ADMIN_TOKEN="$(sed -n 's/^ADMIN_TOKEN=//p' .env)" meetings/shared/deploy/lite/tests/live/concurrent-bots.sh
       - name: Lite state on failure
         if: failure()
         run: |

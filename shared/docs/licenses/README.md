@@ -8,7 +8,7 @@ artifact, so the copyright + permission notice can travel with the bytes.
 Each file here is copied into the image next to the artifact it covers (e.g.
 `/opt/hf-cache/LICENSE.pyannote-segmentation-3.0`) and is indexed by the repo-root
 [`shared/docs/licenses/THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) manifest and the per-release SPDX
-SBOM ([`shared/checks/sbom.mjs`](../../checks/sbom.mjs)).
+SBOM ([`shared/checks/release/sbom.mjs`](../../checks/sbom.mjs)).
 
 | File | Artifact | Licence |
 | --- | --- | --- |
@@ -17,4 +17,4 @@ SBOM ([`shared/checks/sbom.mjs`](../../checks/sbom.mjs)).
 
 **Adding an artifact:** drop its verbatim upstream licence here, `COPY` it next to the
 artifact in the Dockerfile(s) that bake it, add a row to `shared/docs/licenses/THIRD_PARTY_LICENSES.md`, and (for
-a fully-specified licence) register it in `shared/checks/sbom.mjs`.
+a fully-specified licence) register it in `shared/checks/release/sbom.mjs`.

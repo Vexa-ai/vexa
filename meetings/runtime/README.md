@@ -39,7 +39,7 @@ its own host source must name one of `RUNTIME_EXTRA_MOUNT_SOURCES`. The runtime 
 · RuntimeEvent + RuntimeState/StopReason enums) and
 [`meetings/shared/contracts/schedule.v1`](../shared/contracts/schedule.v1) (ScheduleJob · Request · Retry).
 **Consumes:** none — it is the bottom of the stack; callers reference its `*.v1` by path.
-Both are sealed in the registry [`shared/checks/seals/contracts.seal.json`](../../shared/checks/seals/contracts.seal.json). Schemas live next to each contract — not restated here.
+Both are sealed in the registry [`meetings/shared/checks/seals/contracts.json`](../shared/checks/seals/contracts.json). Schemas live next to each contract — not restated here.
 
 ## Isolated evaluation
 `tests/` runs L1 contract (goldens ≡ schema), L2 unit (faked Backend/Store, `fakeredis` + `FakeClock`

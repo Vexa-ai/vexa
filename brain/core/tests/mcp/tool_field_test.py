@@ -77,7 +77,7 @@ class Cur:
     def fetchone(c): return (STORE["body"], STORE["rev"], True) if c.sql.startswith("SELECT body, rev") else None
 
 
-def write(me, ops, pre=None, post=None, rid=None, dry=False, sent=None):
+def write(me, ops, pre=None, post=None, rid=None, dry=False, sent=None, make=None, *, account_folders=()):
     SENT.append(ops)
     cur = Cur()
     return [S.op_edit(cur, a, {})[0] for a in ops]

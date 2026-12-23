@@ -1,0 +1,13 @@
+{
+ "title": "fail a task",
+ "schema": "agent-jobs.schema.json#/$defs/task_call",
+ "verdict": "accept",
+ "value": {
+  "field": "fail",
+  "arguments": {
+   "record": "36854296-07bb-8c96-9986-a0b1abd74278",
+   "rev": 3,
+   "next": "Model budget reached."
+  }
+ }
+}

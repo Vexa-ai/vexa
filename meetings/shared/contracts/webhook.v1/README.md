@@ -6,7 +6,7 @@ authenticates the delivery. Derived from the parent meeting-api's real envelope
 (billing/analytics) and **per-client** hooks (user-configured `webhook_url` + `webhook_secret`) share
 this shape.
 
-> **SEALED** — pinned in `shared/checks/seals/contracts.seal.json`; changes ride the human contract review
+> **SEALED** — pinned in `meetings/shared/checks/seals/contracts.json`; changes ride the human contract review
 > (`pnpm seal:contracts` re-pins the hash).
 
 ## Delivery semantics (#519)

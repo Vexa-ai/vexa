@@ -20,7 +20,7 @@ Protocols structurally — no inheritance required.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, AsyncIterator, Optional, Protocol, runtime_checkable
+from typing import Any, AsyncIterator, Callable, Optional, Protocol, runtime_checkable
 
 from vexa_meeting_api.outputs.transcripts.cursor import retracted_key
 
@@ -570,7 +570,8 @@ class TranscriptStore(Protocol):
         ...
 
     async def prepare_completed_artifact_deletion(
-        self, user_id: int, meeting_id: int, *, account: bool = False
+        self, user_id: int, meeting_id: int, *, account: bool = False,
+        check_recording: Optional[Callable[[dict], None]] = None,
     ) -> Optional[dict]:
         """OWNER-scoped snapshot for a completed/failed meeting's artifact erasure.
 
@@ -578,14 +579,20 @@ class TranscriptStore(Protocol):
         or a retryable snapshot containing the persisted recording metadata. It records a
         ``pending`` tombstone under the row lock so ``continue_meeting`` cannot reopen the row, but
         retains every artifact and path; storage failures therefore remain addressable/retryable.
+
+        ``check_recording`` is called for every recording under the same lock, before the tombstone.
+        What it raises reaches the caller and leaves the row as it was.
         """
         ...
 
-    async def mark_delete_when_ended(self, user_id: int, meeting_id: int) -> Optional[dict]:
+    async def mark_delete_when_ended(
+        self, user_id: int, meeting_id: int, *, check_recording: Optional[Callable[[dict], None]] = None
+    ) -> Optional[dict]:
         """OWNER-scoped: record that the person deleted this meeting while its bot was still
         running, so the deletion completes when the lifecycle ends (``DELETE_WHEN_ENDED_FIELD``).
         Returns ``None`` for unknown/unowned, ``{"terminal": True}`` if it already ended (delete
-        now), else ``{"platform", "native_meeting_id"}`` so the caller can stop the bot."""
+        now), else ``{"platform", "native_meeting_id"}`` so the caller can stop the bot. ``check_recording``
+        is as above: what it raises leaves nothing recorded."""
         ...
 
     async def delete_when_ended_requested(self, user_id: int, meeting_id: int) -> bool:

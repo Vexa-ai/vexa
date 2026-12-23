@@ -54,7 +54,7 @@ def test_unified_app_mounts_every_module_route():
 
 
 def test_post_bots_on_unified_app(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", "test-admin-token")
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", "test-admin-token")
     client = TestClient(create_app())
     r = client.post("/bots", headers=HEADERS,
                     json={"platform": "google_meet", "native_meeting_id": "abc-defg-hij"})

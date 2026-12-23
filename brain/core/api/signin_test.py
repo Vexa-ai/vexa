@@ -466,7 +466,7 @@ C.add("77 start ?attach=1&elevate=1: an attach, never a step-up", stv.get("a") =
 # the callback: the stamp only for an allow-list sign-in whose id token proves a fresh re-authentication, and only with el in the state
 _pa, _cn, _sc = signin.provider_admit, signin.connect_next, signin_callback.state_used
 def cb(st_extra, mode, fresh_ok):
-    def fake(cfg_, code, v, n, open_signin, attach=False, fresh=None):
+    def fake(cfg_, code, v, n, open_signin, attach=False, fresh=None, landing=None):
         if fresh is not None: fresh.append(fresh_ok)
         return P77, "operator@vexa.ai", "vexa.ai", mode, "sub77", None
     signin.provider_admit, signin.connect_next, signin_callback.state_used = fake, (lambda *a: None), (lambda st: False)
@@ -534,7 +534,7 @@ signin.elevated(so(el=None), P77); signin.elevated(so(ago=signin.FRESH_SECONDS +
 C.add("723 elevated: the invite list is read only for a live stamp (a plain open request costs no read)", _seen == [], _seen)
 signin.listed = lambda a, u: a == "listed@gmail.com" or u == "sub-listed"
 def cbo(person, addr, fresh_ok, st_extra=None):
-    def fake(cfg_, code, v, n, open_signin, attach=False, fresh=None):
+    def fake(cfg_, code, v, n, open_signin, attach=False, fresh=None, landing=None):
         if fresh is not None: fresh.append(fresh_ok)
         return person, addr, "", "c", "sub-" + addr.split("@")[0], None
     signin.provider_admit, signin.connect_next, signin_callback.state_used = fake, (lambda *a: None), (lambda st: False)

@@ -87,7 +87,7 @@ def rig(monkeypatch):
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.example.test")
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "tok-test")
     monkeypatch.setenv("MEETING_API_URL", BASE)
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     for k in ("BOT_AUTHENTICATED", "ADMIN_API_URL"):
         monkeypatch.delenv(k, raising=False)
     return Rig()
@@ -110,7 +110,7 @@ def test_an_unconfigured_deployment_answers_409(method, path):
 
 def test_an_unconfigured_deployment_still_spawns_guest_bots_and_refuses_an_explicit_account(monkeypatch):
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.example.test")
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     monkeypatch.delenv("BOT_AUTHENTICATED", raising=False)
     rig = Rig(configured=False)
     r = rig.client.post("/bots", headers=rig.as_(OWNER),

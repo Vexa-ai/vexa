@@ -22,7 +22,7 @@ imports the production gateway package directly (conformance → gateway, never 
 **Consumes:** [`meetings/shared/contracts/api.v1`](../../../shared/contracts/api.v1) (`#/components/schemas/<Shape>`),
 [`meetings/shared/contracts/ws.v1`](../../../shared/contracts/ws.v1) (`#/$defs/<Shape>`), and
 [`meetings/shared/contracts/logevent.v1`](../../../shared/contracts/logevent.v1) (`#/$defs/LogEvent`) — all read
-off disk and tied to the sealed registry (`shared/checks/seals/contracts.seal.json`). Schemas are never restated here.
+off disk and tied to the sealed registry (`meetings/shared/checks/seals/contracts.json`). Schemas are never restated here.
 
 ## Isolated evaluation
 

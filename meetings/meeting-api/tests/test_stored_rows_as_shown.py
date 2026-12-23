@@ -281,7 +281,7 @@ def _plain(text):
 @pytest.mark.parametrize("route,call", [(r, c) for r, calls in CASES.items() for c in calls],
                          ids=lambda v: " ".join(v) if isinstance(v[1], str) else "")
 def test_a_route_shows_the_row_projected(route, call, stored, monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", "s")
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", "s")
     world, (path, rest) = World(stored), call
     if "{grant}" in path or "{token}" in str(rest):
         minted = world.client.post(BY_ID + "/share", headers=H, json={}).json()
@@ -299,7 +299,7 @@ def test_a_route_shows_the_row_projected(route, call, stored, monkeypatch):
 
 
 def test_another_reader_is_shown_the_same_masked_text(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", "s")
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", "s")
     read = {}
     for (method, _), calls in CASES.items():
         for path, _ in calls if method == "GET" else ():

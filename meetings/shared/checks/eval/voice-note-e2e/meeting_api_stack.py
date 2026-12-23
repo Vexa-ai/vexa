@@ -61,6 +61,7 @@ def main() -> int:
     os.environ["REDIS_URL"] = os.environ["E2E_REDIS_URL"]
     r = aioredis.from_url(os.environ["E2E_REDIS_URL"], decode_responses=True)
     secret = os.environ["ADMIN_TOKEN"]
+    os.environ.setdefault("MEETING_TOKEN_SECRET", secret)  # the transcript entries are checked with it
     rt = LocalBotRuntime(a.bot_dir, a.log_dir)
     app = create_app(
         meeting_repo=InMemoryMeetingRepo(),

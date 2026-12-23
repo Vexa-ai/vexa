@@ -29,10 +29,11 @@ from vexa_meeting_api.outputs.recordings.jsonb import (
     chunk_storage_key,
     mark_gaps,
     master_storage_key,
-    new_recording_numeric_id,
+    session_recording_numeric_id,
     signal_tape_key,
 )
-from vexa_meeting_api.outputs.recordings.ports import MeetingErased, RecordingRepo, Storage
+from vexa_meeting_api.outputs.recordings.errors import MeetingErased
+from vexa_meeting_api.outputs.recordings.ports import RecordingRepo, Storage
 
 # Media content types (parent ``recording_codec._media_content_type``, reduced to the core set).
 _CONTENT_TYPES = {"webm": "video/webm", "wav": "audio/wav", "jsonl": "application/x-ndjson",
@@ -125,7 +126,7 @@ async def upload_chunk(
         (r for r in recordings if r.get("session_uid") == session_uid and r.get("source") == "bot"),
         None,
     )
-    recording_id = existing_rec["id"] if existing_rec else new_recording_numeric_id()
+    recording_id = existing_rec["id"] if existing_rec else session_recording_numeric_id(session_uid)
 
     # Upload the chunk to object storage (idempotent by key; OUTSIDE the row lock).
     key = chunk_storage_key(

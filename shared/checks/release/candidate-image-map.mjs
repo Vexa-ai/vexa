@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 import {
@@ -79,10 +79,14 @@ export const PROD_DEPLOYED_IMAGES = new Set([
 // instead of the root ignore file.
 const RUNTIME_INPUTS_BY_SERVICE = {
   "admin-api": [
+    ".dockerignore",
     "meetings/identity",
+    "meetings/shared/library",
   ],
   "runtime": [
+    ".dockerignore",
     "meetings/runtime",
+    "meetings/shared/library",
   ],
   "agent-worker": [
     ".dockerignore",
@@ -177,6 +181,7 @@ export const RUNTIME_INPUTS_BY_IMAGE = {
     "meetings/runtime",
     "meetings/shared/checks",
     "meetings/shared/contracts",
+    "meetings/shared/library",
     "meetings/transcription",
     "shared/checks",
     "meetings/clients/dashboard",
@@ -191,13 +196,20 @@ export const RUNTIME_INPUTS_BY_IMAGE = {
   ],
 };
 
+// A service that takes the shared library into its image is made from the repository root; its
+// Dockerfile then copies paths that begin there.
+function contextOf(service) {
+  const file = new URL(`../../../${service}/Dockerfile`, import.meta.url);
+  return existsSync(file) && /^COPY\s+(?:--\S+\s+)*meetings\//m.test(readFileSync(file, "utf8")) ? "." : service;
+}
+
 const BUILD_BY_SERVICE = {
   "admin-api": {
-    context: "meetings/identity",
+    context: contextOf("meetings/identity"),
     dockerfile: "meetings/identity/Dockerfile",
   },
   "runtime": {
-    context: "meetings/runtime",
+    context: contextOf("meetings/runtime"),
     dockerfile: "meetings/runtime/Dockerfile",
   },
   "agent-worker": {

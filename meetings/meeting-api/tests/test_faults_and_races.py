@@ -40,10 +40,10 @@ LIFECYCLE_ENDPOINT = "/bots/internal/callback/lifecycle"
 
 @pytest.fixture(autouse=True)
 def _admin_token(monkeypatch):
-    """The POST /bots route mints a MeetingToken signed with ADMIN_TOKEN — set it for every test so
+    """The POST /bots route mints a MeetingToken signed with MEETING_TOKEN_SECRET — set it for every test so
     the route-level spawns don't fail on a missing secret (the service-level spawns pass token_secret
     explicitly, but the create_app-routed ones go through the env)."""
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
 
 
 # ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -225,7 +225,7 @@ def test_consume_segments_acks_batch_despite_publish_failure(monkeypatch):
     from vexa_meeting_api.outputs.transcripts.fakes import FakeRedisBus
     from doubles.outputs.transcripts.signed_entry import SECRET, signed_xadd
 
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)   # the collector admits only session-signed entries
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)   # the collector admits only session-signed entries
 
     async def _run():
         client = fakeaio.FakeRedis(decode_responses=True)
@@ -900,40 +900,42 @@ def _assert_concurrent_dedup():
 
 
 # ──────────────────────────────────────────────────────────────────────────────────────────────
-# (A4) missing ADMIN_TOKEN → fail-fast at startup (a misconfig refuses to boot, not 500-per-spawn)
+# (A4) missing MEETING_TOKEN_SECRET → fail-fast at startup (a misconfig refuses to boot, not 500-per-spawn)
 # ──────────────────────────────────────────────────────────────────────────────────────────────
 
 
-def test_startup_requires_admin_token(monkeypatch):
+def test_startup_requires_the_meeting_token_secret(monkeypatch):
     """FIXED (A4): the production boot (__main__._require_config, called by build_production_app)
-    REFUSES to start when ADMIN_TOKEN is unset — a clear RuntimeError naming the missing var — instead
+    REFUSES to start when MEETING_TOKEN_SECRET is unset — a clear RuntimeError naming the missing var — instead
     of booting fine and 500-ing every POST /bots when mint_meeting_token hits the missing secret deep
     in the request path. So a misconfigured deploy fails loud at boot (P18)."""
     import vexa_meeting_api.__main__ as entry
 
-    monkeypatch.delenv("ADMIN_TOKEN", raising=False)
+    monkeypatch.delenv("MEETING_TOKEN_SECRET", raising=False)
     monkeypatch.setenv("VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE", "/run/vexa-identity/public/key.pem")
     monkeypatch.setenv("RUNTIME_API_TOKEN", "runtime-caller-token-for-tests-0123456789abcdef")
+    monkeypatch.setenv("BOT_REDIS_PASSWORD_SECRET", "bot-redis-key-for-tests-0123456789abcdef")
+    monkeypatch.setenv("RUNTIME_CALLBACK_SECRET", "runtime-callback-key-for-tests-0123456789abcdef")
     monkeypatch.setenv("DB_PASSWORD", "db-password-for-tests-0123456789abcdef")
     with pytest.raises(RuntimeError) as ei:
         entry._require_config()
     msg = str(ei.value)
-    assert "ADMIN_TOKEN" in msg, f"the error must name the missing var, got: {msg!r}"
+    assert "MEETING_TOKEN_SECRET" in msg, f"the error must name the missing var, got: {msg!r}"
 
     # And with it set, the config check passes (the happy path the deploy actually runs).
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     entry._require_config()  # must not raise
 
 
 def test_mint_meeting_token_surfaces_clear_config_error(monkeypatch):
-    """The per-request mint also surfaces a CLEAR error (not a cryptic crypto failure) when ADMIN_TOKEN
+    """The per-request mint also surfaces a CLEAR error (not a cryptic crypto failure) when MEETING_TOKEN_SECRET
     is unset — the deep cause the A4 startup gate prevents reaching in production."""
     from vexa_meeting_api.bots.spawn.invocation import mint_meeting_token
 
-    monkeypatch.delenv("ADMIN_TOKEN", raising=False)
+    monkeypatch.delenv("MEETING_TOKEN_SECRET", raising=False)
     with pytest.raises(ValueError) as ei:
         mint_meeting_token(1, USER, "google_meet", "x", session_uid="conn-1")
-    assert "ADMIN_TOKEN" in str(ei.value)
+    assert "MEETING_TOKEN_SECRET" in str(ei.value)
 
 
 # ──────────────────────────────────────────────────────────────────────────────────────────────

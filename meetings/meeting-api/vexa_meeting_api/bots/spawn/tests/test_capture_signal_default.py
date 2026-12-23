@@ -23,7 +23,7 @@ USER = 7
 async def _spawned_capture(monkeypatch, ctx, slug):
     from vexa_meeting_api.bots.spawn import service as spawn_service
 
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     if ctx is not None:
         async def fake_ctx(_user_id):
             return ctx

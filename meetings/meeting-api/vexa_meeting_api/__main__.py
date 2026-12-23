@@ -29,6 +29,7 @@ import logging
 import os
 import re
 from contextlib import asynccontextmanager
+from urllib.parse import quote
 
 log = logging.getLogger("meeting_api.entrypoint")
 
@@ -42,7 +43,8 @@ def _database_url() -> str:
     name = os.getenv("DB_NAME", "vexa")
     user = os.getenv("DB_USER", "postgres")
     password = os.getenv("DB_PASSWORD", "")  # required: the boot preflight refuses unset
-    return f"postgresql+asyncpg://{user}:{password}@{host}:{port}/{name}"
+    # Percent-encoded: a password may hold the characters an address reserves (``@ : / ? # %``).
+    return f"postgresql+asyncpg://{quote(user, safe='')}:{quote(password, safe='')}@{host}:{port}/{name}"
 
 
 def _require_config(env: "os._Environ | dict | None" = None) -> None:
@@ -50,15 +52,16 @@ def _require_config(env: "os._Environ | dict | None" = None) -> None:
 
     ``config.v1.json`` (next to this module) declares every env key the service consumes; the
     vendored shared preflight raises ``ConfigError`` (a ``RuntimeError``) naming every missing
-    *required-explicit* key — e.g. ADMIN_TOKEN, the admin secret the MeetingToken key is derived from,
+    *required-explicit* key — e.g. MEETING_TOKEN_SECRET, which the MeetingToken key is derived from,
     which every spawn mints with and the lifecycle callback and the uploads verify with (meeting_token); unset, the deploy would 500
     every POST /bots, so it refuses to boot instead. Capability tri-states
     (stt · object_storage, incl. the STT live auth probe) are logged here and exposed on
     ``/health``; they never block boot.
     """
     from vexa_meeting_api.machinery.infra.config_preflight import preflight
+    from vexa_meeting_api.boot.health_rows import capability_rows
 
-    preflight(env)
+    preflight(env, capability_rows)
 
 
 # What a meeting bot connects to Redis as. The accepted values are the ones agent-api's settings
@@ -181,6 +184,21 @@ def _bot_hot_source_at_boot() -> None:
         raise ConfigError(f"meeting-api refuses to boot: VEXA_BOT_HOT_SOURCE: {type(e).__name__}: {e}") from None
 
 
+#: The runtime refuses a shorter ``RUNTIME_CALLBACK_SECRET`` too.
+ADVISED_CALLBACK_SECRET_BYTES = 32
+
+
+def _callback_secret_at_boot() -> str:
+    """``RUNTIME_CALLBACK_SECRET``, the secret the runtime's events are signed with. The settings check
+    refuses an empty one and the published examples. One under 32 bytes is named in a warning and
+    works: an earlier release asked no length of the key it takes its value from."""
+    secret = os.environ.get("RUNTIME_CALLBACK_SECRET", "").strip()
+    if len(secret.encode("utf-8")) < ADVISED_CALLBACK_SECRET_BYTES:
+        log.warning("RUNTIME_CALLBACK_SECRET is shorter than advised: use at least %d bytes, the same "
+                    "value as on the runtime", ADVISED_CALLBACK_SECRET_BYTES)
+    return secret
+
+
 def _identity_key():
     """gateway-identity.v1 — the gateway's Ed25519 public key, or a refused boot. A file that is
     unreadable, or is anything but an Ed25519 public key (the private key included: a verifier that
@@ -230,7 +248,7 @@ async def _sync_user_calendars(store, redis_client, user_id: int, configs: list,
 
 def build_production_app():
     """Wire the unified meeting-api with the real adapters + the lifespan-driven loops."""
-    _require_config()  # A4: refuse to boot a misconfigured deploy (no ADMIN_TOKEN → every spawn 500s).
+    _require_config()  # A4: refuse to boot a misconfigured deploy (no MEETING_TOKEN_SECRET → every spawn 500s).
     workload_acl = _redis_workload_acl()  # S51: an unknown mode refuses the boot, as agent-api's does
     _auth_session_at_boot()  # S64: a broken authenticated-bot store refuses the boot, not the first spawn
     _capture_signal_default_at_boot()  # a typo in the tape switch refuses the boot, never guesses
@@ -238,6 +256,7 @@ def build_production_app():
     _auto_join_block_at_boot()  # a malformed auto-join block list refuses the boot
     _meeting_host_allow_at_boot()  # a malformed meeting-host allowance refuses the boot
     _transcription_language_at_boot()  # a refused default language stops the boot, not the first spawn
+    callback_secret = _callback_secret_at_boot()
     _bot_hot_source_at_boot()  # a hot bots source that cannot be loaded stops the boot, not the first spawn
     from vexa_meeting_api.machinery.infra.removed_config import warn_at_boot
 
@@ -253,15 +272,15 @@ def build_production_app():
     from vexa_meeting_api.machinery.infra.db import build_engine
     from vexa_meeting_api.bots.spawn.adapters import HttpRuntimeClient, SqlAlchemyMeetingRepo, runtime_caller_headers
     from vexa_meeting_api.outputs.transcripts.adapters import RedisStreamBus, SqlAlchemyTranscriptStore
-    from vexa_meeting_api.outputs.recordings.adapters import S3Storage, SqlAlchemyRecordingRepo
+    from vexa_meeting_api.outputs.recordings.adapters import SqlAlchemyRecordingRepo, build_storage_from_env
 
     database_url = _database_url()
     redis_url = os.getenv("REDIS_URL", "redis://redis:6379/0")
     runtime_api_url = os.getenv("RUNTIME_API_URL", "http://runtime:8090")
-    # ADMIN_TOKEN is the admin secret the MeetingToken key is derived from (meeting_token.signing_key):
+    # MEETING_TOKEN_SECRET is what the MeetingToken key is derived from (meeting_token.signing_key):
     # spawns mint with that key; the lifecycle callback and the uploads admit a bot's token with it. _require_config() refused a boot without it.
     # INTERNAL_API_SECRET is a different credential, the internal tier (internal_secret below).
-    token_secret = os.getenv("ADMIN_TOKEN") or None
+    token_secret = os.getenv("MEETING_TOKEN_SECRET") or None
 
     engine = build_engine(database_url)  # #635: env-steered pool (pool_pre_ping preserved in the helper)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
@@ -291,7 +310,7 @@ def build_production_app():
         from vexa_meeting_api.bots.spawn.workload_redis import BotRedisUsers
 
         bot_redis = BotRedisUsers(
-            redis_client, redis_url, secret=token_secret or "",
+            redis_client, redis_url, secret=os.getenv("BOT_REDIS_PASSWORD_SECRET") or "",
             max_age_sec=float(os.getenv("MEETING_TOKEN_TTL_SECONDS") or 18000) + 3600,
         )
 
@@ -306,12 +325,7 @@ def build_production_app():
     service_authority = build_service_authority_from_env()
 
     recording_repo = SqlAlchemyRecordingRepo(session_factory)
-    storage = S3Storage(
-        bucket=os.getenv("MINIO_BUCKET", os.getenv("RECORDING_BUCKET", "vexa")),
-        endpoint_url=os.getenv("S3_ENDPOINT") or _minio_endpoint_url(),
-        access_key=os.getenv("S3_ACCESS_KEY") or os.getenv("MINIO_ACCESS_KEY"),
-        secret_key=os.getenv("S3_SECRET_KEY") or os.getenv("MINIO_SECRET_KEY"),
-    )
+    storage = build_storage_from_env()
 
     # Per-user webhook delivery (WebhookSink: SSRF-guard → event-filter → sign → POST → enqueue-retry).
     # httpx transport; failures route to the redis RetryQueue the background drain loop sweeps.
@@ -425,7 +439,7 @@ def build_production_app():
         identity_key=_identity_key(),
         internal_secret=os.environ.get("INTERNAL_API_SECRET", ""),
         bot_redis=bot_redis,
-        runtime_callback_token=os.environ.get("RUNTIME_API_TOKEN", ""),
+        runtime_callback_token=callback_secret,
         voice_note_writer=RedisAudioStreamWriter(redis_client),
         calls=Calls.from_env(),
     )
@@ -440,15 +454,6 @@ def build_production_app():
         storage=storage,
     )
     return app
-
-
-def _minio_endpoint_url() -> str:
-    """Build an http(s) MinIO URL from MINIO_ENDPOINT (host:port) + MINIO_SECURE, mirroring 0.11."""
-    endpoint = os.getenv("MINIO_ENDPOINT", "minio:9000")
-    if endpoint.startswith("http://") or endpoint.startswith("https://"):
-        return endpoint
-    scheme = "https" if os.getenv("MINIO_SECURE", "false").lower() == "true" else "http"
-    return f"{scheme}://{endpoint}"
 
 
 def _attach_background_loops(
@@ -826,7 +831,7 @@ def _attach_background_loops(
                 publish_status=publish_status,
                 lead_s=auto_join_lead, grace_s=auto_join_grace,
                 retry_backoff_s=auto_join_backoff,
-                token_secret=os.getenv("ADMIN_TOKEN") or None,
+                token_secret=os.getenv("MEETING_TOKEN_SECRET") or None,
                 redis_url=os.getenv("REDIS_URL"),
                 redis_grant=bot_redis.grant if bot_redis is not None else None,
                 allow_uncapped=auto_join_allow_uncapped,
@@ -915,7 +920,7 @@ def _attach_background_loops(
             await respawn_due(
                 meeting_repo, runtime,
                 authority=service_authority,
-                token_secret=os.getenv("ADMIN_TOKEN") or None,
+                token_secret=os.getenv("MEETING_TOKEN_SECRET") or None,
                 redis_url=os.getenv("REDIS_URL"),
                 redis_grant=bot_redis.grant if bot_redis is not None else None,
                 resolve_account=_signed_in_account,

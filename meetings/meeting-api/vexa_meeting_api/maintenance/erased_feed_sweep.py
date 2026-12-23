@@ -24,11 +24,12 @@ import os
 import sys
 from typing import Optional
 
+from vexa_meeting_api.maintenance.ports import ErasedMeetings, TranscriptKeys
 from vexa_meeting_api.outputs.transcripts.db_writer import ACTIVE_MEETINGS_KEY
 from vexa_meeting_api.outputs.transcripts.ports import erased_meeting_cache_keys
 
 
-async def sweep_erased_feeds(store, redis_client, *, dry_run: bool = False) -> dict:
+async def sweep_erased_feeds(store: ErasedMeetings, redis_client: TranscriptKeys, *, dry_run: bool = False) -> dict:
     """Delete the Redis transcript keys of every meeting ``store`` reports as erased.
 
     ``store.erased_meeting_ids()`` names the meetings (rows carrying ``data.artifact_deletion``);

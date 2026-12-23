@@ -50,10 +50,10 @@ lives in the cookbook layer *above* both domains, never inside this one. See
 [`tool.v1`](contracts/tool.v1) · [`task.v1`](contracts/task.v1) ·
 [`invoke.v1`](contracts/invoke.v1) · [`proactive-card.v1`](contracts/proactive-card.v1) ·
 [`credential-broker.v1`](contracts/credential-broker.v1).
-Only `invoke.v1` is pinned in `shared/checks/seals/contracts.seal.json`; the rest are
+Only `invoke.v1` is pinned in `meetings/shared/checks/seals/contracts.json`; the rest are
 **UNSEALED** (sealed per-MVP). **Consumes:** `meetings/contracts/transcript.v1`,
 [`workspaces/contracts/workspace.v1`](../workspaces/contracts/workspace.v1) (moved out of this
-domain, PRD decision 47 step 1 — still sealed in `shared/checks/seals/contracts.seal.json`, now under its own path),
+domain, PRD decision 47 step 1 — still sealed in `meetings/shared/checks/seals/contracts.json`, now under its own path),
 `runtime/contracts/runtime.v1`, `identity/contracts/identity.v1`, `gateway/contracts/ws.v1`.
 
 ## Isolated evaluation

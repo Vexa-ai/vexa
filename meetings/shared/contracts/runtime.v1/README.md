@@ -116,5 +116,5 @@ is not asked for a node). docker and process ignore it. Meeting bots get `VEXA_N
 node, downward API) on k8s, so a failed attempt can report where it ran.
 
 ## Status
-**Sealed** in `shared/checks/seals/contracts.seal.json` (gate:contract-version). An additive change re-seals with
+**Sealed** in `meetings/shared/checks/seals/contracts.json` (gate:contract-version). An additive change re-seals with
 `pnpm seal:contracts` in its own pull request, read by a person; a breaking one is `runtime.v2`.

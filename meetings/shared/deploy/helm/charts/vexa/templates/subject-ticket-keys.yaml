@@ -9,7 +9,7 @@ subject-ticket-verify-keys ConfigMap, `<issuer>.pem`, mounted by the gateway alo
 own tickets are signed with its identity key. Nothing renders without flows: there is no door then,
 and nobody to present a ticket to.
 
-Generated once, then reused — the lifecycle of identity-keys.yaml and fact-seal-keys.yaml: an
+Generated once, then reused — the lifecycle of keys/gateway-signing.yaml and fact-seal-keys.yaml: an
 explicit subjectTickets.<issuer>.signingKey wins, then the key the release's Secret already holds
 (lookup, so an upgrade keeps it), and only a brand-new install mints one. Each Secret is kept
 through an uninstall (resource-policy). `helm template` cannot look a Secret up and mints new pairs
@@ -17,7 +17,7 @@ on every render — set subjectTickets.<issuer>.signingKey, or subjectTickets.<i
 with subjectTickets.<issuer>.publicKey, when a GitOps tool renders the chart.
 
 The public key is DERIVED from the private key on every render (the self-signed-certificate lift
-identity-keys.yaml documents), so the two never disagree.
+keys/gateway-signing.yaml documents), so the two never disagree.
 */}}
 {{- if .Values.flows.enabled }}
 {{- $issuers := list }}

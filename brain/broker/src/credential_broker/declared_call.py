@@ -68,8 +68,8 @@ CAPS = Caps()
 
 
 #: a path that sends or batches (connections.SENDS, broker.v1 call `path`), checked again once the path is filled
-from . import connections as _cx  # noqa: E402
-from .connections import SENDS as _SENDS  # noqa: E402
+from . import connections as _cx
+from .connections import SENDS as _SENDS
 
 
 def _decoded(path: str) -> str:
