@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { evaluateCommits, parseRemediations, parseSignoffs, readRange } from "./dco-range.mjs";
+import { certifySquashes, evaluateCommits, parseRemediations, parseSignoffs, readRange } from "./dco-range.mjs";
 import { guardTree } from "./test-tree.mjs";
 
 guardTree();
@@ -204,4 +204,40 @@ test("a range that runs past a shallow clone's boundary is an error, not a pass"
   assert.match(cut.stdout, /shallow clone boundary/);
   assert.equal(cli("--head", "HEAD", "--exclude", base).status, 2, "a base the clone does not have is an error too");
   assert.equal(cli("--head", "HEAD", "--exclude", "HEAD~1").status, 0, "a range inside the fetched depth is complete");
+});
+
+test("on a push it reads what the push added, and on a version tag everything since the last one", (t) => {
+  const r = repo(t);
+  r.commit(ADA, "before the first version, unsigned");
+  r.run(["tag", "v1.0.0"]);
+  const early = r.commit(ADA, "after v1.0.0, unsigned");
+  const before = r.commit(ADA, "earlier push", signoff(ADA));
+  const after = r.commit(ADA, "this push", signoff(ADA));
+  r.run(["tag", "-a", "v1.0.1", "-m", "v1.0.1"]);
+  const push = (ref, from, to) => {
+    const event = join(r.dir, ".git", "event.json");
+    writeFileSync(event, JSON.stringify({ ref, before: from, after: to, repository: { default_branch: "main" } }));
+    return spawnSync(process.execPath, [SCRIPT], { cwd: r.dir, encoding: "utf8", env: { ...process.env, GITHUB_EVENT_NAME: "push", GITHUB_EVENT_PATH: event, GITHUB_STEP_SUMMARY: "" } });
+  };
+  const branch = push("refs/heads/main", before, after);
+  assert.equal(branch.status, 0, branch.stdout + branch.stderr);
+  assert.match(branch.stdout, /1 commits checked/);
+  const tag = push("refs/tags/v1.0.1", "0".repeat(40), r.run(["rev-parse", "v1.0.1"]));
+  assert.equal(tag.status, 1);
+  assert.match(tag.stdout, new RegExp(`${early.slice(0, 12)}.*FAIL`));
+  assert.match(tag.stdout, /3 commits checked/);
+});
+
+test("a squash commit is certified by its pull request's commits, and only when they are signed off", () => {
+  const row = (sha, subject, message) => ({ sha, parents: ["0"], author: ADA, subject, message });
+  const squash = evaluateCommits([row("a".repeat(40), "Fix it (#7)", "Fix it (#7)")]);
+  assert.equal(squash.ok, false);
+  const signed = row("b".repeat(40), "Fix it", `Fix it\n\n${signoff(ADA)}`);
+  const unsigned = row("c".repeat(40), "More", "More");
+  assert.equal(certifySquashes(squash, (_, n) => (n === "7" ? [signed] : null)).ok, true);
+  assert.equal(certifySquashes(squash, () => [signed, unsigned]).ok, false);
+  assert.equal(certifySquashes(squash, () => null).ok, false, "a commit that is not that pull request's merge");
+  assert.equal(certifySquashes(squash, () => []).ok, false);
+  const plain = evaluateCommits([row("d".repeat(40), "No number", "No number")]);
+  assert.equal(certifySquashes(plain, () => [signed]).ok, false);
 });

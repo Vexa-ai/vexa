@@ -5,7 +5,7 @@
 // pull request (a release line carries hundreds) it can neither pass nor say which commit is wrong.
 // This check walks the range with git itself, from full history.
 //
-// The rule, per .github/CONTRIBUTOR_RIGHTS.md: every non-merge commit carries
+// The rule, per CONTRIBUTING.md: every non-merge commit carries
 //   Signed-off-by: <author name> <author email>
 // matching that commit's author, or the same author adds a DCO App individual remediation commit
 // inside the range naming it:
@@ -15,10 +15,13 @@
 //
 // The range is the commits the pull request adds: reachable from its head, not from its base, and
 // not from the default branch, whose commits already passed the default branch's own gates.
+// On a push it is what the push added; on a version tag, everything since the version tag before it.
+// There, and only there, a squash commit GitHub wrote for a merged pull request is certified by that
+// pull request's own commits, once GitHub confirms that the pull request was merged as this commit.
 //
 // Usage:
 //   node shared/checks/dco-range.mjs --head <rev> --exclude <rev> [--exclude <rev> ...]
-//   node shared/checks/dco-range.mjs            (in CI: reads the pull_request or merge_group event)
+//   node shared/checks/dco-range.mjs            (in CI: reads the pull_request, merge_group or push event)
 // Exit 0 when every commit is certified, 1 when any is not, 2 when the range cannot be read.
 // The full commit list goes to stdout and, in Actions, to the job summary.
 
@@ -135,7 +138,7 @@ export function renderReport(result, { head, exclude }) {
       "I, <author name> <author email>, hereby add my Signed-off-by to this commit: <sha>",
       "```",
       "",
-      "See .github/CONTRIBUTOR_RIGHTS.md, *Fixing a DCO failure*.",
+      "See CONTRIBUTING.md, *Signing off*.",
       "",
     );
   }
@@ -147,6 +150,45 @@ function fitSummary(report) {
   if (Buffer.byteLength(report) <= SUMMARY_BUDGET) return report;
   const cut = report.slice(0, SUMMARY_BUDGET);
   return `${cut.slice(0, cut.lastIndexOf("\n"))}\n\n_The list continues in the job log; the step summary is capped at 1 MiB._\n`;
+}
+
+function pushRange(event, defaultBranch, cwd) {
+  const head = event.after;
+  if (event.ref.startsWith("refs/tags/")) {
+    let previous = null;
+    try { previous = git(["describe", "--tags", "--abbrev=0", "--match", "v[0-9]*", `${head}^{commit}^`], cwd).trim(); } catch { /* the first version */ }
+    return { head: `${head}^{commit}`, exclude: previous ? [previous] : [], squashes: true };
+  }
+  const exclude = [];
+  // A new branch has no "before", and a rewritten one names a commit that is gone.
+  if (!/^0+$/.test(event.before) && hasCommit(event.before, cwd)) exclude.push(event.before);
+  if (event.ref !== `refs/heads/${defaultBranch}` && hasCommit(`refs/remotes/origin/${defaultBranch}`, cwd)) exclude.push(`origin/${defaultBranch}`);
+  return { head, exclude, squashes: true };
+}
+
+/** The pull request's commits when GitHub merged it as exactly this commit, else null. */
+function pullRequestCommits(row, number, env, cwd) {
+  const merged = execFileSync("gh", ["api", `repos/${env.GITHUB_REPOSITORY}/pulls/${number}`, "--jq", ".merge_commit_sha"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  if (merged !== row.sha) return null;
+  const ref = `refs/dco-range/pr-${number}`;
+  git(["fetch", "--no-tags", "--quiet", "origin", `+refs/pull/${number}/head:${ref}`], cwd);
+  return readRange({ head: ref, exclude: row.parents, cwd });
+}
+
+/** Certify squash commits by the pull requests they came from. `commitsOf(row, number)` → commits or null. */
+export function certifySquashes(result, commitsOf) {
+  const rows = result.rows.map((row) => {
+    const number = row.ok ? null : /\(#(\d+)\)$/.exec(row.subject)?.[1];
+    if (!number) return row;
+    const commits = commitsOf(row, number);
+    if (!commits?.length) return row;
+    const pr = evaluateCommits(commits);
+    return pr.ok
+      ? { ...row, verdict: "squash", ok: true, detail: `squash of #${number}, whose ${pr.checked} commits are signed off` }
+      : { ...row, detail: `squash of #${number}, where ${pr.failing.map((f) => f.sha.slice(0, 12)).join(", ")} is not signed off by its author` };
+  });
+  const failing = rows.filter((row) => !row.ok);
+  return { ...result, rows, failing, ok: failing.length === 0 };
 }
 
 function fromEvent(env, cwd) {
@@ -166,8 +208,10 @@ function fromEvent(env, cwd) {
     git(["fetch", "--no-tags", "--quiet", "origin", `+refs/pull/${number}/head:refs/dco-range/pr-${number}`], cwd);
     head = `refs/dco-range/pr-${number}`;
     exclude.push(event.merge_group.base_sha);
+  } else if (env.GITHUB_EVENT_NAME === "push") {
+    return pushRange(event, defaultBranch, cwd);
   } else {
-    throw new Error(`dco-range runs on pull_request or merge_group, not ${env.GITHUB_EVENT_NAME}`);
+    throw new Error(`dco-range runs on pull_request, merge_group or push, not ${env.GITHUB_EVENT_NAME}`);
   }
   if (defaultBranch && hasCommit(`refs/remotes/origin/${defaultBranch}`, cwd)) exclude.push(`origin/${defaultBranch}`);
   for (const rev of exclude) {
@@ -195,7 +239,8 @@ function main() {
   const boundary = shallowBoundary(cwd);
   const cut = commits.find((c) => boundary.has(c.sha));
   if (cut) throw new Error(`the range runs past the shallow clone boundary at ${cut.sha.slice(0, 12)}; check out with fetch-depth: 0`);
-  const result = evaluateCommits(commits);
+  let result = evaluateCommits(commits);
+  if (range.squashes) result = certifySquashes(result, (row, number) => pullRequestCommits(row, number, process.env, cwd));
   const report = renderReport(result, range);
   console.log(report);
   for (const row of result.failing) {
