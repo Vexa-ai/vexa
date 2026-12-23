@@ -1521,7 +1521,8 @@ class SqlAlchemyTranscriptStore:
                                      calendar_source=None,
                                      workspace_source=None, attendees=None,
                                      auto_join_last_attempt=None,
-                                     auto_join_error=None, room_plan=None) -> dict:
+                                     auto_join_error=None, auto_join_waiting=None,
+                                     room_plan=None) -> dict:
         """Insert a PLANNED row (intent status, no bot). Takes the SAME per-user advisory lock as
         ``bot_spawn.create_meeting_guarded`` so planned-create serializes with concurrent spawns
         and calendar sync; the unique partial index remains the DB-level backstop (→ duplicate).
@@ -1559,6 +1560,8 @@ class SqlAlchemyTranscriptStore:
             data["auto_join_last_attempt"] = auto_join_last_attempt
         if auto_join_error:
             data["auto_join_error"] = auto_join_error
+        if auto_join_waiting:
+            data["auto_join_waiting"] = auto_join_waiting
         # A ROOM'S PLANNED CALL (rooms, F1): the room that owns it, its agenda page and the calendar
         # event that is its time's source of truth — data the owner's flows and the room read.
         for key, value in (room_plan or {}).items():
@@ -1916,6 +1919,12 @@ class SqlAlchemyTranscriptStore:
                         data[key] = updates[key]
                     else:
                         data.pop(key, None)
+            # A row that is given a link no longer waits for one.
+            if "auto_join_waiting" in updates or updates.get("native_meeting_id"):
+                if updates.get("auto_join_waiting"):
+                    data["auto_join_waiting"] = updates["auto_join_waiting"]
+                else:
+                    data.pop("auto_join_waiting", None)
             if "auto_join" in updates:
                 data["auto_join"] = bool(updates["auto_join"])
             # The USER's own auto-join choice, marked so calendar sync stops deriving the flag

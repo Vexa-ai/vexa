@@ -68,6 +68,8 @@ export interface MeetingData {
     bot_name?: string;
     event?: CalendarEventSnapshot;
   }>;
+  /** The planned meeting has no link of its own yet, because another one holds it. Not a failure. */
+  auto_join_waiting?: { code: string; message: string };
   attendees?: Array<{
     email?: string;
     name?: string;

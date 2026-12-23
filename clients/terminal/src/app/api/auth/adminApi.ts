@@ -76,13 +76,6 @@ export function listTestUsers(): Promise<AdminResult<AdminUser[]>> {
   return adminRequest<AdminUser[]>(`/admin/users/test-users`, { method: "GET" });
 }
 
-export function createUserToken(userId: string | number): Promise<AdminResult<{ token: string }>> {
-  return adminRequest<{ token: string }>(
-    `/admin/users/${encodeURIComponent(String(userId))}/tokens?scopes=bot,tx,browser`,
-    { method: "POST" },
-  );
-}
-
 // ── verified identity — admin-api's internal oracle (`POST /internal/validate`, the same
 //    X-Internal-Secret edge the gateway uses). The `vexa-token` auth cookie is the ONLY input; the
 //    returned {user_id, email} is the ONLY identity this server trusts. The `vexa-user-info` cookie
@@ -527,6 +520,14 @@ export interface AdminTokenInfo {
   created_at?: string | null;
   last_used_at?: string | null;
   expires_at?: string | null;
+  /** The credential of a signed-in browser, not a key the person made. */
+  sign_in?: boolean;
+}
+
+/** Names a client gives the credential its sign-in puts in a cookie; a person's own key may not take one. */
+export function isSignInName(name: string | null | undefined): boolean {
+  const n = (name ?? "").trim().toLowerCase();
+  return ["terminal-login", "webapp-login", "dashboard-login"].includes(n) || n.startsWith("company:");
 }
 
 /** The mint response — the ONLY place the token value ever crosses. */

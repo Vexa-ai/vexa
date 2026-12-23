@@ -117,7 +117,7 @@ describe("/api/auth/me never upgrades an old-key browser", () => {
 });
 
 describe("/api/tokens reserves the sign-in's names", () => {
-  it.each(["terminal-login", "Terminal-Login", "company:2"])("refuses a self-serve key named %s", async (name) => {
+  it.each(["terminal-login", "Terminal-Login", "webapp-login", "dashboard-login", "company:2"])("refuses a self-serve key named %s", async (name) => {
     world();
     jar.set("vexa-token", "vxa_browser_sess-x");
     const req = new Request("https://app.example.test/api/tokens", { method: "POST", headers: { host: "app.example.test" }, body: JSON.stringify({ scopes: ["bot"], name }) });

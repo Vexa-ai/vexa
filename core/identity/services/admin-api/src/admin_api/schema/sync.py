@@ -195,14 +195,16 @@ CONCURRENT_INDEX_LOCK_KEY = 0x76786131          # "vxa1"
 CONCURRENT_LOCK_TIMEOUT_MS = 5000
 
 
-def _concurrent_index_sql(index, dialect) -> str:
+def concurrent_index_sql(index, dialect) -> str:
+    """The statement that builds ``index``, unique or not, CONCURRENTLY and only when it is missing."""
     from sqlalchemy.schema import CreateIndex  # noqa: PLC0415
 
     ddl = str(CreateIndex(index, if_not_exists=True).compile(dialect=dialect))
-    prefix = "CREATE INDEX IF NOT EXISTS "
+    create = "CREATE UNIQUE INDEX" if index.unique else "CREATE INDEX"
+    prefix = f"{create} IF NOT EXISTS "
     if not ddl.startswith(prefix):
         raise ValueError(f"unexpected index DDL for {index.name}: {ddl[:80]}")
-    return "CREATE INDEX CONCURRENTLY IF NOT EXISTS " + ddl[len(prefix):]
+    return f"{create} CONCURRENTLY IF NOT EXISTS " + ddl[len(prefix):]
 
 
 def _build_deferred_indexes(conn: Connection, indexes: list) -> None:
@@ -222,7 +224,7 @@ def _build_deferred_indexes(conn: Connection, indexes: list) -> None:
         conn.execute(text(f"SET lock_timeout = '{CONCURRENT_LOCK_TIMEOUT_MS}ms'"))
         invalid = _invalid_index_names(conn)
         for index in indexes:
-            sql = _concurrent_index_sql(index, conn.dialect)
+            sql = concurrent_index_sql(index, conn.dialect)
             try:
                 if index.name in invalid:
                     conn.execute(text(f'DROP INDEX CONCURRENTLY IF EXISTS "{index.name}"'))

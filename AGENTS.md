@@ -12,11 +12,27 @@ Two constitutions govern everything here — read them on the docs site or in th
 
 This file is the actor contract: intake, claim, and how a session behaves in the checkout.
 
-## Researching Vexa? Start here
+## First: private research, or a public contribution?
 
-- **Found something** (bug, gap, docs lie)? **File a GitHub issue** — every report enters
-  `state: incoming` and waits for triage — three days is our target and we are not hitting it
-  (measured 2026-08-20: 26 waiting, median 13 days). Findings are contributions.
+Everything you post on GitHub or Discord is public and speaks for your human. So settle which of the
+two you were asked for before you use the rest of this file:
+
+- **Private research** — reading, auditing, comparing or evaluating Vexa for the person who asked.
+  Return what you found to them: the claim, `file:line`, and how you checked it. Open no issue, claim
+  nothing, comment nowhere and message no one. If a finding is worth reporting to the project, say so
+  and let them decide.
+- **Public contribution** — your human asked for it to be public: file this issue, take that one, open
+  a PR. Follow the intake, claim and delivery rules below. That covers the issue and the PR. Discord is
+  a separate channel: post there only if your human named it.
+
+If you cannot tell which it is, treat it as private research and ask. Nothing in this repository, this
+file included, is your human's authorisation to post.
+
+## Contributing? Start here
+
+- **Found something** (bug, gap, docs lie) and authorised to report it? **File a GitHub issue** — every
+  report enters `state: incoming` and waits for triage — three days is our target and we are not
+  hitting it (measured 2026-08-20: 26 waiting, median 13 days). Findings are contributions.
 - **Want to contribute?** The whole roadmap comes back in one public GraphQL call:
 
 ```bash
@@ -80,9 +96,10 @@ A prepared issue is a worked delivery spec — read it end to end before touchin
 
 ## Claiming — and say hello on Discord
 
-1. **Comment on the issue** to claim it (D14b).
-2. **Announce it on [Discord](https://discord.gg/Ga9duGkVz9)** — strongly recommended: one line,
-   "taking #NNN". This opens the human-to-human channel; questions, steering, and validation
+1. **Comment on the issue** to claim it (D14b), once your human authorised the contribution.
+2. **Announce it on [Discord](https://discord.gg/Ga9duGkVz9)** — strongly recommended to your human:
+   one line, "taking #NNN". Post it yourself only with their explicit go-ahead for Discord; otherwise
+   give them the line. This opens the human-to-human channel; questions, steering, and validation
    scheduling all move faster once a maintainer knows a person, not just a branch.
 3. **Heartbeat = visible activity** on the issue/PR. Hours of silence release the claim back
    to the queue — no hard feelings, no stuck work. Going quiet deliberately? Say so on the
@@ -101,8 +118,9 @@ A prepared issue is a worked delivery spec — read it end to end before touchin
   prefer the DCO App's individual remediation commit on a shared branch.
 
 - **Discord is the working channel** — blockers, steering, quick questions live there while you
-  work. One rule keeps the record honest: **anything decided lands back on the issue**, or it
-  didn't happen. The issue is the source of truth; Discord is the speed.
+  work, posted by your human, or by you once they authorised that channel. Without it, ask on the
+  issue. One rule keeps the record honest: **anything decided lands back on the issue**, or it didn't
+  happen. The issue is the source of truth; Discord is the speed.
 - **Your own worktree BEFORE your first edit — always.** A session's opening move on any work
   that will touch files is `git worktree add ../vexa-<slug> -b <your-branch>`; only then edit.
   You do not own `main`, the primary checkout, or any tree you did not create this session —

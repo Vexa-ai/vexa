@@ -15,6 +15,7 @@ from .ports import (
     ServiceAuthority,
     ServiceAuthorityDenied,
     ServiceAuthorityUnavailable,
+    ServiceAuthorityUnreachable,
 )
 from .sweep import (
     ServiceAuthoritySweepObservation,
@@ -33,6 +34,7 @@ __all__ = [
     "ServiceAuthorityRequest",
     "ServiceAuthoritySweepObservation",
     "ServiceAuthorityUnavailable",
+    "ServiceAuthorityUnreachable",
     "build_service_authority_from_env",
     "run_service_authority_sweep",
 ]

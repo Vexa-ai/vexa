@@ -679,7 +679,8 @@ meetingApi:
   # (meeting-api refuses to start on such an entry). Rendered as VEXA_MEETING_HOST_ALLOW.
   meetingHostAllow: ""
   # Optional service-authority.v1 adapter JSON. Empty preserves stock OSS allow-all. A configured
-  # authority must use failure_policy=closed and mode=enforce|observe; the secret lives under
+  # authority must use failure_policy=closed and mode=enforce|observe
+  # (continuation_on_unavailable=stop|continue is optional, default stop); the secret lives under
   # secrets.serviceAuthoritySecret or the existing Secret key VEXA_SERVICE_AUTHORITY_SECRET.
   serviceAuthorityConfig: ""
   # Optional boot-frozen operator callback for terminal meeting facts. This is separate from

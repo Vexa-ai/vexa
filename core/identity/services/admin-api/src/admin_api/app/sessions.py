@@ -85,6 +85,20 @@ def credential_class_of(api_token: APIToken) -> str:
     return KIND_SESSION if getattr(api_token, "kind", None) == KIND_SESSION else KIND_KEY
 
 
+#: The names a client gives the credential its sign-in puts in a cookie. No person makes one of these.
+SIGN_IN_NAMES = frozenset({DEFAULT_NAME, "webapp-login", "dashboard-login"})
+#: The credential an administrator's browser holds while it works as the company account.
+COMPANY_NAME_PREFIX = "company:"
+
+
+def is_sign_in(api_token: APIToken) -> bool:
+    """True for the credential of a signed-in browser: a session, or the ordinary key a client without
+    the session door puts in its cookie. Everything else is a key someone asked for."""
+    name = (api_token.name or "").strip().lower()
+    return (credential_class_of(api_token) == KIND_SESSION
+            or name in SIGN_IN_NAMES or name.startswith(COMPANY_NAME_PREFIX))
+
+
 def build_router() -> APIRouter:
     router = APIRouter()
 

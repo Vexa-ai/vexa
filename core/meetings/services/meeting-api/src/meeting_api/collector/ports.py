@@ -364,6 +364,7 @@ class TranscriptStore(Protocol):
         attendees: Optional[list] = None,
         auto_join_last_attempt: Optional[str] = None,
         auto_join_error: Optional[str] = None,
+        auto_join_waiting: Optional[dict] = None,
     ) -> dict:
         """Create a PLANNED meeting row — status ``scheduled`` (when ``scheduled_at`` is set) or
         ``idle`` — with NO bot spawned. Link-less plans use ``platform='unknown'`` +
@@ -379,7 +380,7 @@ class TranscriptStore(Protocol):
         earned elsewhere. Calendar sync passes them when this row replaces a TERMINAL row the
         auto-join sweep already dispatched for, so a re-imported occurrence is not due the instant
         it exists. They must land in the INSERT, never in a follow-up patch: a sweep tick between
-        the two would spawn."""
+        the two would spawn. ``auto_join_waiting``: see ``update_planned_meeting``."""
         ...
 
     async def update_planned_meeting(
@@ -394,6 +395,8 @@ class TranscriptStore(Protocol):
         parsed ``meeting_url``), ``workspace_id`` (None unbinds), ``auto_join`` (bool),
         ``auto_join_error``/``auto_join_last_attempt``/``auto_join_next_retry`` (None clears; only
         calendar sync sends them, when it moves the row to another occurrence — never a PATCH body).
+        ``auto_join_waiting`` (calendar sync: the planned row waits for its link; None clears, and so
+        does giving the row a link).
 
         Returns the updated row (``list_meetings`` shape), ``None`` when the user owns no such
         row (→ 404), ``{"error": "conflict"}`` when the row advanced into the FSM (→ 409), or

@@ -19,6 +19,7 @@ from .. import runtime_fault
 from ..statuses import BOT_RUNNING_STATUSES
 from ..lifecycle.machine import dominant_completion_reason
 from ..sessions import new_session, stale_requested
+from .debt import book_debt_entry, settle_debt_entry
 from .ports import (
     DuplicateMeeting,
     MaxBotsExceeded,
@@ -1189,6 +1190,29 @@ class SqlAlchemyMeetingRepo:
                 in ("enforce", "observe")
             ]
 
+    async def list_service_authority_debt_sessions(self) -> list[dict]:
+        """Rows in any status still carrying unsettled fail-open debt.
+
+        ``data @> {"service_authority": {"debt_open": true}}`` (served by the
+        whole-column GIN index), so a meeting stopped by a catch-up deny, or
+        ended during an outage, still has its remaining minutes replayed.
+        """
+        from sqlalchemy import select
+
+        from ..sessions.models import Meeting
+
+        async with self._session_factory() as db:
+            rows = (
+                await db.execute(
+                    select(Meeting).where(
+                        Meeting.data.contains(
+                            {"service_authority": {"debt_open": True}}
+                        ),
+                    )
+                )
+            ).scalars().all()
+            return [_row_to_dict(row) for row in rows]
+
     async def record_service_authority_decision(
         self,
         *,
@@ -1238,15 +1262,63 @@ class SqlAlchemyMeetingRepo:
             metadata.update(decision.to_record())
             metadata["last_boundary_at"] = boundary
             metadata["last_decision_id"] = decision.decision_id
+            # A real decision for a fail-open minute settles that debt entry.
+            settle_debt_entry(metadata, boundary)
             if (
                 decision.enforced
                 and not decision.allow
                 and decision.stop_scope == "billable_service"
             ):
-                metadata["teardown_confirmed"] = False
-                data["stop_requested"] = True
-                data[STOP_REQUESTED_AT] = datetime.now(timezone.utc).isoformat()
-                row.status = "stopping"
+                if row.status in ("active", "needs_help"):
+                    metadata["teardown_confirmed"] = False
+                    data["stop_requested"] = True
+                    data[STOP_REQUESTED_AT] = datetime.now(timezone.utc).isoformat()
+                    row.status = "stopping"
+                else:
+                    # A replayed debt minute of a row that is no longer live:
+                    # the deny is recorded, there is nothing left to stop.
+                    metadata["teardown_confirmed"] = True
+                    metadata["teardown_skipped"] = "meeting_not_live"
+            data["service_authority"] = metadata
+            row.data = data
+            flag_modified(row, "data")
+            await db.commit()
+            return True
+
+    async def record_service_authority_debt(
+        self,
+        *,
+        meeting_id,
+        request,
+    ) -> bool:
+        """Book one fail-open minute as debt under a row lock.
+
+        The boundary is NOT advanced: the next sweep asks the authority about
+        the same minute again (same ``request_id``) and the matching decision
+        removes the entry.  Returns whether the entry is new.
+        """
+        from sqlalchemy import select
+        from sqlalchemy.orm.attributes import flag_modified
+
+        from ..sessions.models import Meeting
+
+        async with self._session_factory() as db:
+            row = (
+                await db.execute(
+                    select(Meeting)
+                    .where(Meeting.id == meeting_id)
+                    .with_for_update()
+                )
+            ).scalars().first()
+            if row is None:
+                return False
+            data = dict(row.data) if isinstance(row.data, dict) else {}
+            metadata = data.get("service_authority")
+            if not isinstance(metadata, dict):
+                return False
+            metadata = dict(metadata)
+            if not book_debt_entry(metadata, request):
+                return False
             data["service_authority"] = metadata
             row.data = data
             flag_modified(row, "data")

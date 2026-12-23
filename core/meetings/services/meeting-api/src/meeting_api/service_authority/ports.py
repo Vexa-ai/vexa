@@ -10,6 +10,9 @@ from .models import ServiceAuthorityDecision, ServiceAuthorityRequest
 class ServiceAuthority(Protocol):
     configured: bool
     mode: str
+    #: Whether a bot already in its meeting stays while the authority is unreachable, its minutes
+    #: asked about later. False: it is stopped.
+    continue_when_unavailable: bool
 
     async def decide(
         self,
@@ -48,3 +51,8 @@ class ServiceAuthorityDenied(Exception):
 
 class ServiceAuthorityUnavailable(Exception):
     """A configured authority could not return a trustworthy decision."""
+
+
+class ServiceAuthorityUnreachable(ServiceAuthorityUnavailable):
+    """It gave no answer at all: no connection, a timeout, or a 5xx. Only this may keep a bot in its
+    meeting; an answer that cannot be trusted never does."""

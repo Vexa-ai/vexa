@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupMeetingsByCalendar, isUpcomingAutoJoin, meetingParticipantCount } from "../src/lib/calendar-view";
+import { groupMeetingsByCalendar, isUpcomingAutoJoin, meetingParticipantCount, waitsForLink } from "../src/lib/calendar-view";
 import type { CalendarConnection } from "../src/lib/calendar-api";
 import type { Meeting } from "../src/types/vexa";
 
@@ -49,6 +49,18 @@ describe("calendar schedule view", () => {
     const repeated = meeting("same", "2026-08-14T15:00:00Z", ["work", "work"]);
     expect(groupMeetingsByCalendar(calendars, [repeated])[0].meetings).toHaveLength(1);
     expect(meetingParticipantCount(repeated)).toBe(2);
+  });
+
+  it("lists a meeting that waits for a link another one holds, as waiting", () => {
+    const waiting = meeting("", "2026-08-14T15:00:00Z", ["work"]);
+    Object.assign(waiting, { platform: "unknown" });
+    const now = Date.parse("2026-08-14T14:00:00Z");
+    expect(isUpcomingAutoJoin(waiting, now)).toBe(false);
+    waiting.data.auto_join_waiting = { code: "link_in_use", message: "Another planned meeting has the same link." };
+    expect(waitsForLink(waiting)).toBe(true);
+    expect(isUpcomingAutoJoin(waiting, now)).toBe(true);
+    waiting.data.auto_join = false;
+    expect(isUpcomingAutoJoin(waiting, now)).toBe(false);
   });
 
   it("includes only future, joinable meetings armed by a calendar source", () => {

@@ -13,6 +13,8 @@ export interface TokenInfo {
   created_at?: string | null;
   last_used_at?: string | null;
   expires_at?: string | null;
+  /** A signed-in browser's credential, not a key the person made. */
+  sign_in?: boolean;
 }
 
 /** The mint response — the ONLY time the secret token value reaches the client. */

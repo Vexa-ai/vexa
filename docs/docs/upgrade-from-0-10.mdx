@@ -1,0 +1,84 @@
+---
+title: "Upgrading from 0.10"
+description: "Take the database of a 0.10 install straight to this release, with one command run by hand before the new services start."
+---
+
+This page moves an existing 0.10 install, with its users, keys and meetings, straight to this
+release. There is no intermediate version to install.
+
+One command prepares the database. It only adds tables, columns and indexes: it deletes no row,
+drops nothing, and changes no value that 0.10 wrote. Nothing runs it on its own.
+
+## Before you start
+
+1. **Pick a window with no meeting.** Stop the 0.10 services. A 0.10 bot cannot talk to this release.
+2. **Back up the database** and check that the file is not empty:
+
+   ```bash
+   pg_dump -U postgres vexa > vexa-0.10.sql
+   ```
+
+3. **Keep the recordings where they are.** Point the new install's storage settings at the bucket
+   0.10 used. For the bundled MinIO, see [Moving from MinIO](/upgrade-from-minio).
+4. **Set the secrets the new release requires.** See [Configuration](/configuration), and
+   [Required changes](/upgrade-from-0-12#required-changes) for what 0.13 refuses to start without.
+
+## Prepare the database
+
+Run the command from the new release's admin-api image, with `DB_HOST`, `DB_PORT`, `DB_NAME`,
+`DB_USER` and `DB_PASSWORD` set to the 0.10 database, before any new service starts. First without a
+flag: it only reads, and says what it would add and what blocks it.
+
+```bash
+docker run --rm --network <network of your database> \
+  -e DB_HOST -e DB_PORT -e DB_NAME -e DB_USER -e DB_PASSWORD \
+  vexaai/vexa-admin-api:<release> python -m admin_api.upgrade_from_0_10
+```
+
+When it says that nothing blocks the upgrade, run it again with `--apply` at the end.
+
+| Exit code | Meaning |
+|---|---|
+| `0` | Nothing blocks the upgrade; with `--apply`, it is done and was read back |
+| `1` | The database could not be read or changed; the message says why |
+| `2` | Something in the database blocks the upgrade; nothing was changed |
+
+**If it is blocked by meetings.** This release allows one running meeting per person and meeting link.
+0.10 did not, and may hold several rows still marked as running. The command lists them and prints the
+statement that closes all but the newest of each. Check the list, run the statement yourself, and
+start again.
+
+**If it names an invalid index,** an earlier run was interrupted. Run the `DROP INDEX CONCURRENTLY`
+statement it prints, and start again.
+
+Running the command a second time changes nothing.
+
+## Start the new release
+
+Start it as in [Deployment](/deployment), [Vexa Lite](/deployment-lite) or
+[Kubernetes](/deployment-kubernetes), with the same database settings. Then check that a user's old
+API key still lists their meetings:
+
+```bash
+curl -H "X-API-Key: <a 0.10 key>" http://localhost:8056/meetings
+```
+
+## What stays as it was
+
+- **Bots at a time.** New installs allow 3 per user, 0.10 allowed 1. Existing users keep their value.
+  To raise it for everyone below 3:
+
+  ```sql
+  ALTER TABLE users ALTER COLUMN max_concurrent_bots SET DEFAULT 3;
+  UPDATE users SET max_concurrent_bots = 3 WHERE max_concurrent_bots < 3;
+  ```
+
+- **Old tables.** `recordings`, `media_files` and `calendar_events` stay in the database. This release
+  does not read them.
+
+For what changed for API clients, see [Migrating from 0.10](/changelog#migrating-from-0-10).
+
+## Going back
+
+Stop the new services and restore the backup into an empty database, then start 0.10 on it. Meetings
+held after the upgrade are not in the backup.

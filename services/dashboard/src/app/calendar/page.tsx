@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { calendarAPI, type CalendarConnection, type CalendarSyncStamp } from "@/lib/calendar-api";
-import { groupMeetingsByCalendar, isUpcomingAutoJoin, meetingParticipantCount } from "@/lib/calendar-view";
+import { groupMeetingsByCalendar, isUpcomingAutoJoin, meetingParticipantCount, waitsForLink } from "@/lib/calendar-view";
 import { vexaAPI } from "@/lib/api";
 import type { Meeting } from "@/types/vexa";
 
@@ -295,8 +295,12 @@ export default function CalendarPage() {
                           )}
                         </td>
                         <td className="px-5 py-3">
-                          <span className="inline-flex items-center gap-1.5 text-xs text-blue-400">
-                            <span className="h-2 w-2 rounded-full bg-blue-400" /> Scheduled
+                          <span
+                            className="inline-flex items-center gap-1.5 text-xs text-blue-400"
+                            title={waitsForLink(meeting) ? meeting.data.auto_join_waiting?.message : undefined}
+                          >
+                            <span className="h-2 w-2 rounded-full bg-blue-400" />{" "}
+                            {waitsForLink(meeting) ? "Waiting for its link" : "Scheduled"}
                           </span>
                         </td>
                         <td className="px-5 py-3 text-muted-foreground">{participantCount || "—"}</td>

@@ -5,6 +5,16 @@ import { getAuthCookieName, getUserInfoCookieName } from "@/lib/auth-cookies";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+/** The key in the cookie is no longer accepted: forget it, so the next page load opens sign-in. */
+function signInEnded(cookieStore: Awaited<ReturnType<typeof cookies>>): NextResponse {
+  cookieStore.delete(getAuthCookieName());
+  cookieStore.delete(getUserInfoCookieName());
+  return NextResponse.json(
+    { error: "Authentication failed", detail: "Your session may have expired. Please log in again." },
+    { status: 401, headers: { "Cache-Control": "no-store" } }
+  );
+}
+
 async function proxyRequest(
   request: NextRequest,
   params: Promise<{ path: string[] }>,
@@ -51,6 +61,7 @@ async function proxyRequest(
         const data = await botsResp.json();
         return NextResponse.json({ meetings: data.meetings || [], has_more: data.has_more ?? false });
       }
+      if (botsResp.status === 401) return signInEnded(cookieStore);
     } catch (e) {
       console.error("[proxy] GET /bots failed, falling back to /bots/status:", e);
     }
@@ -235,12 +246,7 @@ async function proxyRequest(
       /invalid api key|missing api key|not authenticated|unauthorized/i.test(data);
 
     if (upstreamAuthRejected) {
-      cookieStore.delete(getAuthCookieName());
-      cookieStore.delete(getUserInfoCookieName());
-      return NextResponse.json(
-        { error: "Authentication failed", detail: "Your session may have expired. Please log in again." },
-        { status: 401, headers: { "Cache-Control": "no-store" } }
-      );
+      return signInEnded(cookieStore);
     }
 
     try {

@@ -16,7 +16,7 @@ must happen before the new images boot, or a service refuses to start.
 | Vexa Lite | `docker inspect vexa-lite --format '{{.Config.Image}}'` | `vexaai/vexa-lite:v012` or a `v0.12.x` tag |
 | Helm | `helm list -n vexa` | `APP VERSION` `0.12.x` |
 
-On 0.10, go to the latest 0.12.x first, using the runbook in the [changelog](/changelog).
+On 0.10, use [Upgrading from 0.10](/upgrade-from-0-10): it goes straight to this release.
 
 **Back up.** 0.13 adds tables to the database and changes one primary key (see
 [Database schema](#database-schema)), and the upgrade rotates passwords and keys. A rollback needs

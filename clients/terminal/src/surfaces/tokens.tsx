@@ -36,7 +36,7 @@ function TokenRow({ token, onRevoke }: { token: TokenInfo; onRevoke: (id: number
       <Icon name="key" size={13} />
       <div className="lh-tight" style={{ minWidth: 0, flex: 1 }}>
         <div className="c-1" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {token.name || `token #${token.id}`}
+          {token.sign_in ? "Signed-in browser" : token.name || `token #${token.id}`}
         </div>
         <div className="t-xs c-3">
           {token.scopes.map(scopeLabel).join(" · ")}{created ? ` · created ${created}` : ""}{expires ? ` · expires ${expires}` : ""}
@@ -142,13 +142,23 @@ export function TokensPanel() {
     void revokeToken(id).then(refresh).catch((e: unknown) => setError(presentError(e).headline));
   };
 
+  // Every sign-in makes a credential of its own; among the keys a person made, those are noise.
+  const keys = tokens.filter((t) => !t.sign_in);
+  const browsers = tokens.filter((t) => t.sign_in);
+
   return (
     <div className="p-2">
       {error && <div role="alert" className="t-xs c-danger pt-1_5 pr-2 pb-1_5 pl-2">⚠ Couldn’t load tokens — {error}</div>}
       {minted && <MintedTokenCard minted={minted} onDismiss={() => setMinted(null)} />}
       <CreateTokenForm onCreated={onCreated} />
-      {tokens.map((t) => <TokenRow key={t.id} token={t} onRevoke={onRevoke} />)}
-      {tokens.length === 0 && !error && <div className="pt-2 pr-1 pb-2 pl-1 c-3 t-xs">No API tokens yet.</div>}
+      {keys.map((t) => <TokenRow key={t.id} token={t} onRevoke={onRevoke} />)}
+      {keys.length === 0 && !error && <div className="pt-2 pr-1 pb-2 pl-1 c-3 t-xs">No API tokens yet.</div>}
+      {browsers.length > 0 && (
+        <details>
+          <summary className="pt-2 pr-1 pb-2 pl-1 c-3 t-xs">Signed-in browsers ({browsers.length})</summary>
+          {browsers.map((t) => <TokenRow key={t.id} token={t} onRevoke={onRevoke} />)}
+        </details>
+      )}
     </div>
   );
 }
