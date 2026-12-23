@@ -1,9 +1,7 @@
 """The Runtime implements runtime.v1: it starts workloads, watches them and stops them. Other code imports
 from here.
 """
-from vexa_runtime.backends.docker.backend import DockerBackend
-from vexa_runtime.backends.k8s.backend import K8sBackend
-from vexa_runtime.backends.process.backend import ProcessBackend
+from vexa_runtime.backends import DockerBackend, K8sBackend, ProcessBackend
 from vexa_runtime.profiles import Profile, ProfileRegistry, Runnable, default_registry
 from vexa_runtime.scheduler import DispatchError, Scheduler
 from vexa_runtime.spec import BackendKind, RuntimeEvent, RuntimeState, StopReason, WorkloadSpec, WorkloadStatus

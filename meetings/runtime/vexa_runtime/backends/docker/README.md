@@ -4,7 +4,7 @@ A workload as a Docker container, over the engine's socket API.
 
 | File | Why it exists |
 |---|---|
-| `__init__.py` | makes the folder a package |
+| `__init__.py` | the door: the names other folders use |
 | `backend.py` | starts, finds, observes, stops and removes one container per workload |
 | `container.py` | the create body of one container, and its name |
 | `engine.py` | the Docker socket API: the only file that speaks to the engine |

@@ -4,7 +4,7 @@ A workload as a child process, for a single host without containers.
 
 | File | Why it exists |
 |---|---|
-| `__init__.py` | makes the folder a package |
+| `__init__.py` | the door: the names other folders use |
 | `backend.py` | a workload as a child process that leads its own process group |
 | `errors.py` | why a child was not started |
 | `homes.py` | a fresh private HOME for each child |

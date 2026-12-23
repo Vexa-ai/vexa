@@ -21,10 +21,16 @@ def production_app(env: Optional[Mapping[str, str]] = None) -> FastAPI:
     return create_app(settings, WhisperTranscriber(settings.model, slots=settings.load.max_active))
 
 
+def log_format(worker_id: str) -> str:
+    """Each line names the worker, so the logs of several behind one load balancer can be told apart."""
+    worker = worker_id.replace("%", "%%")
+    return f"%(asctime)s - %(name)s - %(levelname)s - Worker {worker} - %(message)s"
+
+
 def main() -> None:
     import uvicorn
 
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+    logging.basicConfig(level=logging.INFO, format=log_format(check.text("WORKER_ID", "1")))
     uvicorn.run(production_app(), host="0.0.0.0", port=check.integer("PORT", 8000),
                 log_level=os.getenv("LOG_LEVEL", "info"))
 

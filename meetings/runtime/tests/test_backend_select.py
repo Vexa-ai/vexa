@@ -97,3 +97,12 @@ def test_production_runtime_gets_the_env_grace(monkeypatch):
     monkeypatch.setenv("RUNTIME_CALLBACK_SECRET", "a-runtime-callback-secret-of-sufficient-length")
     app = build_production_app()
     assert app.state.runtime.grace_sec == 47.0
+
+
+def test_the_door_gives_each_backend():
+    from vexa_runtime import backends
+    from vexa_runtime.backends import docker, k8s, process
+    assert backends.DockerBackend is docker.DockerBackend and backends.K8sBackend is k8s.K8sBackend
+    assert backends.ProcessBackend is process.ProcessBackend
+    with pytest.raises(AttributeError):
+        backends.NoSuchBackend

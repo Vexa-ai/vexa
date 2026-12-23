@@ -4,7 +4,7 @@ A workload as a bare Kubernetes Pod, over the API server.
 
 | File | Why it exists |
 |---|---|
-| `__init__.py` | makes the folder a package |
+| `__init__.py` | the door: the names other folders use |
 | `affinity.py` | soft preferences as preferred affinity terms; none can keep a Pod from being scheduled |
 | `api_server.py` | the API-server client: the only file that speaks to the cluster |
 | `backend.py` | starts, finds, observes, stops and removes one Pod per workload |

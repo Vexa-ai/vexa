@@ -108,7 +108,7 @@ def _build_backend(network_envs: tuple[str, ...] = ()):
     fallback. Same Backend port across all three, so the runtime.v1 lifecycle is identical."""
     kind = os.getenv("RUNTIME_BACKEND", "docker").strip().lower()
     if kind == "k8s":
-        from vexa_runtime.backends.k8s.backend import K8sBackend
+        from vexa_runtime.backends import K8sBackend
 
         from vexa_runtime.backends.k8s.api_server import namespace
 
@@ -116,10 +116,10 @@ def _build_backend(network_envs: tuple[str, ...] = ()):
         # resolved at boot so a runtime with neither refuses to start instead of guessing.
         return K8sBackend(namespace=os.getenv("POD_NAMESPACE") or namespace())
     if kind == "process":
-        from vexa_runtime.backends.process.backend import ProcessBackend
+        from vexa_runtime.backends import ProcessBackend
 
         return ProcessBackend()
-    from vexa_runtime.backends.docker.backend import DockerBackend
+    from vexa_runtime.backends import DockerBackend
 
     return DockerBackend(network_envs=network_envs)
 
