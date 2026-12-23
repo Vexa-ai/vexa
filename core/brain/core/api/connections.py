@@ -232,19 +232,21 @@ def the_session(h):
 def door_session(h):
     """(person, session id, address, hd, opened) of the browser session on this request, the allow-list's or an open person's, or
     None: presser's check (never a token; signin.session_caller refuses a malformed request or a cross-site write). opened:
-    (Google subject,) for an open person, else None (step 4's door takes its session the same way)"""
+    (its subject,) for an open person, and the added provider it came by when it is one's (bind), else None (step 4's door takes its
+    session the same way)"""
     if h.headers.get("Authorization") is not None: return None
     me = signin.session_caller(h)
     if not me: return None
     s = signin.unseal(signin.CFG["k_session"], signin.cookies(h).get(signin.CFG["session_cookie"]) or "")
     if not (s and isinstance(s.get("s"), str) and s["s"]) or s.get("pp"): return None   # never a session signed in with a code
-    return str(me), s["s"], s.get("e"), s.get("hd"), ((s.get("u"),) if s.get("m") == "c" else None)
+    return str(me), s["s"], s.get("e"), s.get("hd"), ((s.get("u"),) + ((s["i"],) if s.get("i") else ()) if s.get("m") == "c" else None)
 
 
 def opened_ok(sc, c):
     """an open person's return that this core started (bind(opened)): admitted while open sign-in admits that address and subject,
     exactly as signin.session checks an open session"""
-    return c.get("o") is True and signin.open_person(sc, c.get("e")) and signin.invited(sc, c.get("e"), c.get("u"))
+    v = signin.through(sc, c.get("i"))
+    return c.get("o") is True and v is not None and signin.open_person(v, c.get("e"), c.get("hd")) and signin.invited(v, c.get("e"), c.get("u"))
 
 
 # ---- sign-in: what a new account gets, its Grant, and the Grant's connect -------------------------
@@ -1122,12 +1124,13 @@ def providers():
 
 def bind(cfg, ss, state, grant, opened=None):
     """the binding cookie for a broker state: binds the browser, the person and their session (re-checked at the callback: signed
-    out or no longer admitted -> refused), the state. opened: (Google subject,) of an open person whose return this core started
+    out or no longer admitted -> refused), the state. opened: door_session's, of an open person whose return this core started
    , so callback admits that open person for this one return; None: the allow-list only, as before"""
     actor, session, addr, hd = ss[:4]
     b = {"g": signin.CFG["gen"], "p": actor, "s": session, "e": addr, "hd": hd,
          "h": hashlib.sha256(state.encode()).hexdigest(), "t": int(time.time()), "grant": bool(grant)}
     if opened: b["o"], b["u"] = True, opened[0]
+    if opened and len(opened) > 1: b["i"] = opened[1]
     return signin.cookie(signin.CFG, cfg["cookie"], signin.seal(cfg["k"], b), STATE_SECONDS, "Lax")
 
 
@@ -1372,7 +1375,7 @@ def callback(h, q):
     gone = [signin.cookie(sc, cfg["cookie"], "", 0, "Lax")]
     if connections_hooks.state_invalid(c, sc, state): return refuse(h, again, gone)
     with signin.LOCK: out = c["s"] in signin.REVOKED                       # review 1123 #2: signed out since (this process)
-    if out or not (signin.admitted(sc, c.get("e"), c.get("hd")) or opened_ok(sc, c)): return refuse(h, again, gone)   # or no longer admitted
+    if out or not ((not c.get("i") and signin.admitted(sc, c.get("e"), c.get("hd"))) or opened_ok(sc, c)): return refuse(h, again, gone)   # or no longer admitted
     if connections_hooks.state_reused(c): return refuse(h, again, gone)
     fwd = {"state": state}
     if code: fwd["code"] = code

@@ -2431,6 +2431,8 @@ class H(BaseHTTPRequestHandler):
             if expected is not None:
                 q = dict(q, expect=expected)
         return signin.answer(s, m, p, q) if signin.CFG else s.at_api(m, p, q)
+    def auth_added(s, m, p, q):                    # the sign-in paths of a provider the operator added (signin.added_path); none: the declared-route door, as any path
+        return signin.answer(s, m, p, q) if signin.added_path(p) else s.at_api(m, p, q)
     def pair(s, m, p, q):                          # sign in with a code (signin.pair_answer); off: as before (the static front end, or the declared-route door)
         if signin.CFG: return signin.pair_answer(s, m, p, q)
         return s.shell(m, p, q) if p.startswith("/panel/") else s.at_api(m, p, q)
@@ -2962,6 +2964,10 @@ ROUTES = (                                     # the main origin (H), before /v1
           ("signin.answer", "signin.start", "signin.callback", "signin.exchange", "signin.admitted", "signin.person_of", "signin.safe_callback",
            "signin.attach_back", "signin.credential_of", "signin.unused",
            "signin.cookie", "signin.strict", "signin.test_door", "signin.test_redeem", "signin.test_delete", "signin.own_delete_door", "H.at_api", "signin.google_person", "mcpauth.is_mine", "mcpauth.callback", "connections.is_connect", "connections.callback", "own_keys.callback")),
+    Route(ALLM, "prefix", ("/api/auth/signin/",), "auth_added", ("signin.added_path", "signin.answer", "signin.start", "signin.every", "signin.doors",
+          "provider.added", "provider._entry", "H.at_api")),
+    Route(ALLM, "prefix", ("/api/auth/callback/",), "auth_added", ("signin.added_path", "signin.answer", "signin.callback", "signin.exchange", "signin.every",
+          "signin.through", "signin.doors", "signin.issuer_of", "signin.open_id", "H.at_api")),
     Route(("GET",), "exact", ("/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-authorization-server",
           "/.well-known/oauth-authorization-server/api/oauth", "/.well-known/openid-configuration/api/oauth"), "oauth_root",
           ("mcpauth.well_known", "mcpauth.prm", "mcpauth.asm", "H.at_root")),
@@ -3110,7 +3116,7 @@ SEAL_PINS = ("H.route", "H._route", "H.do_OPTIONS", "H.send_error", "H.caller", 
              "mcpauth._cimd_addrs", "mcpauth._cimd_doc", "mcpauth._grant_code", "mcpauth._grant_refresh", "own_keys._callback_valid",
              "own_keys._callback_used", "own_keys._callback_failed", "own_keys._door_sign_in", "own_keys._door_session",
              "own_keys._door_key", "own_keys._door_save", "own_keys._read_check", "own_keys._read_signed", "signin_config.cfg_origin",
-             "signin_config.cfg_lists", "signin_config.cfg_people", "signin_config.cfg_door", "signin_config.cfg_keys", "signin_config.cfg_open", "signin_session.signout",
+             "signin_config.cfg_lists", "signin_config.cfg_people", "signin_config.cfg_door", "signin_config.cfg_keys", "signin_config.cfg_open", "signin_config.cfg_added", "signin_session.signout", "signin_session.mode_live",
              "signin_callback.state_bad", "signin_callback.state_used", "signin._pair_route", "signin_pair.pair_take", "signin_pair.pair_session",
              "signin_redeem.redeem_link", "signin_redeem.redeem_owner", "signin_redeem.redeem_use")
 

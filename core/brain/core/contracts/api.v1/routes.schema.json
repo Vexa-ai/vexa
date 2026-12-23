@@ -189,6 +189,44 @@
     "x-match": "exact"
    }
   },
+  "/api/auth/callback/{rest}": {
+   "delete": {
+    "operationId": "DELETE /api/auth/callback/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   },
+   "get": {
+    "operationId": "GET /api/auth/callback/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   },
+   "post": {
+    "operationId": "POST /api/auth/callback/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   },
+   "put": {
+    "operationId": "PUT /api/auth/callback/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   }
+  },
   "/api/auth/delete": {
    "delete": {
     "operationId": "DELETE /api/auth/delete",
@@ -529,6 +567,44 @@
      }
     },
     "x-match": "exact"
+   }
+  },
+  "/api/auth/signin/{rest}": {
+   "delete": {
+    "operationId": "DELETE /api/auth/signin/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   },
+   "get": {
+    "operationId": "GET /api/auth/signin/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   },
+   "post": {
+    "operationId": "POST /api/auth/signin/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   },
+   "put": {
+    "operationId": "PUT /api/auth/signin/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
    }
   },
   "/api/auth/signout": {
@@ -3609,10 +3685,10 @@
     "C.c_auth": "4b72cb0c31105d9d",
     "confirm.at_auth": "f22d3d2a7da48e6e",
     "confirm.same_origin_post": "88431dae6a9410df",
-    "signin.callback": "e2ba1ca76aa7aee7",
-    "signin.exchange": "99aa6cf4307b7344",
+    "signin.callback": "f622f18b58c73cb3",
+    "signin.exchange": "2a89ad2fbf5d990b",
     "signin.google_person": "98687502360054ff",
-    "signin.start": "7c3bf2c27ceecf36"
+    "signin.start": "e856c80f997a8683"
    }
   },
   "http confirm exact /v1/confirm": {
@@ -3708,23 +3784,23 @@
    "pins": {
     "H.at_api": "30ada94842613179",
     "H.auth": "82d77d876e247fc1",
-    "connections.callback": "29cbb3872c8dec55",
+    "connections.callback": "adffce336fef877b",
     "connections.is_connect": "da64dccd2f4d82ca",
     "mcpauth.callback": "c5faa42839a40785",
     "mcpauth.is_mine": "eb9eb2d35eeeb258",
     "own_keys.callback": "f3a82b84b7e26e87",
     "signin.admitted": "1d07642bdf9a90cb",
-    "signin.answer": "8ae6fdba838edf64",
+    "signin.answer": "64e1e35506fead69",
     "signin.attach_back": "b1bf6a32b39e3c32",
-    "signin.callback": "e2ba1ca76aa7aee7",
+    "signin.callback": "f622f18b58c73cb3",
     "signin.cookie": "caec030e68205af3",
     "signin.credential_of": "62ce0ff80fd835fb",
-    "signin.exchange": "99aa6cf4307b7344",
+    "signin.exchange": "2a89ad2fbf5d990b",
     "signin.google_person": "98687502360054ff",
     "signin.own_delete_door": "83f46a882c7fb749",
     "signin.person_of": "d3faafce086e713a",
     "signin.safe_callback": "767b9222e2e0861a",
-    "signin.start": "7c3bf2c27ceecf36",
+    "signin.start": "e856c80f997a8683",
     "signin.strict": "55b36b3eb55e176a",
     "signin.test_delete": "689c6e89666df856",
     "signin.test_door": "890ed124493abda6",
@@ -3816,9 +3892,9 @@
     "signin.attach_start": "5fe2d62f1f9978dd",
     "signin.credential_of": "62ce0ff80fd835fb",
     "signin.pair_answer": "7a723b32f212a738",
-    "signin.pair_approve": "505b7a39f1a816fc",
+    "signin.pair_approve": "c78d742dbc7e65ee",
     "signin.pair_approver": "ea4520a7365b6dbb",
-    "signin.pair_html": "44ff596b4a624477",
+    "signin.pair_html": "98b175e6905db15f",
     "signin.pair_look": "c3d227b28e7b92aa",
     "signin.pair_start": "9b1670e8605a619d",
     "signin.pair_wait": "cb3179ecb1455937"
@@ -3860,6 +3936,58 @@
     "web_route": "9a4338e62ffc8a43"
    }
   },
+  "http main prefix /api/auth/callback/": {
+   "face": "http",
+   "match": "prefix",
+   "methods": [
+    "DELETE",
+    "GET",
+    "POST",
+    "PUT"
+   ],
+   "origin": "main",
+   "paths": [
+    "/api/auth/callback/"
+   ],
+   "pins": {
+    "H.at_api": "30ada94842613179",
+    "H.auth_added": "2ca9168eb12e3222",
+    "signin.added_path": "61aea4f0242a5bfc",
+    "signin.answer": "64e1e35506fead69",
+    "signin.callback": "f622f18b58c73cb3",
+    "signin.doors": "359cbbfbc18d53f3",
+    "signin.every": "984fc5e066a8678f",
+    "signin.exchange": "2a89ad2fbf5d990b",
+    "signin.issuer_of": "2897507f2423c3f6",
+    "signin.open_id": "d3ddd906533d712d",
+    "signin.through": "70ec92edb2d58052"
+   }
+  },
+  "http main prefix /api/auth/signin/": {
+   "face": "http",
+   "match": "prefix",
+   "methods": [
+    "DELETE",
+    "GET",
+    "POST",
+    "PUT"
+   ],
+   "origin": "main",
+   "paths": [
+    "/api/auth/signin/"
+   ],
+   "pins": {
+    "H.at_api": "30ada94842613179",
+    "H.auth_added": "2ca9168eb12e3222",
+    "provider._entry": "45a25f260dc1d7dc",
+    "provider.added": "3084c054ca156d98",
+    "signin.added_path": "61aea4f0242a5bfc",
+    "signin.answer": "64e1e35506fead69",
+    "signin.doors": "359cbbfbc18d53f3",
+    "signin.every": "984fc5e066a8678f",
+    "signin.start": "e856c80f997a8683"
+   }
+  },
   "http main prefix /api/connections/": {
    "face": "http",
    "match": "prefix",
@@ -3886,7 +4014,7 @@
     "connections.door": "e8933c115cd5ff6f",
     "connections.door_body": "e8d6da340c3d67e9",
     "connections.door_of": "dd2563f7fd632ac4",
-    "connections.door_session": "2e0c1e6fa8e9c103",
+    "connections.door_session": "826e524dc7aebb81",
     "connections.door_settings": "76ff76c1cf03a154",
     "connections.feed_join": "617d43df3c9811f7",
     "connections.gate": "5b45beb9308c49f7",
@@ -3955,7 +4083,7 @@
     "H.own_page": "95c7c590318240b7",
     "H.shell": "4028de80a06f6b0b",
     "connections.call": "9e4a81eced16bae5",
-    "connections.door_session": "2e0c1e6fa8e9c103",
+    "connections.door_session": "826e524dc7aebb81",
     "own_keys._door_key": "4f9e2daf8cdb0cc6",
     "own_keys._door_save": "d42ead0fc78841af",
     "own_keys._door_session": "25a19d485875eb7d",

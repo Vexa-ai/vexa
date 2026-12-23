@@ -1,4 +1,4 @@
-"""signin.py · sign-in with one OpenID Connect provider inside the core (sign-in goes INTO the core, so
+"""signin.py · sign-in with OpenID Connect inside the core (sign-in goes INTO the core, so
 production's brain is two programs, brain-edge and brain-api). Lifted from the reviewed sign-in program (services/signin/signin.py
 and its two reviews), keeping every hardening it had, minus its second door: there is no second key and no pass-through. The
 core sets its own session cookie, and the /v1 doors read it. Which provider: its declaration (provider.py; deploy/signin/<id>.json,
@@ -19,6 +19,13 @@ membership of operator:group; its rights need a step-up (elevated(): a session s
 provider's fresh re-authentication, for FRESH_SECONDS), which server.tx marks on the transaction as core.elevated. An open session
 steps up too (72.3) when its person is on the operator's invite list and a member of operator:group (open_may_step_up); while it is
 stepped up its write fence and write budget are lifted (server.fenced), and nothing else of its open limits.
+More providers (off by default; BRAIN_SIGNIN_PROVIDERS, provider.added): each provider the operator adds signs people in beside the
+declared one, at its own signin_path and callback_path, through the same start, callback and checks, run with its own settings
+(cfg["added"]; doors() names the provider of a settings dict). The state, the session and every seal made from it carry which provider
+it was (`i`, the settings' tag), and are refused through any other. Its people are always open persons, with ids of their own
+issuer (open_id): an address equal to someone else's joins nothing, no sign-in of it is added to a person (C17) or approves one,
+it never steps up, and its word on an address is not the verified_email others act on. Admission: its domains, else the open sign-in mode.
+The confirm origin and the MCP connector sign in with the declared provider alone.
 Open sign-in (R31 §2.2; off by default, on with BRAIN_OPEN_SIGNIN=1): also any other account of the provider whose
 address it verified, personal accounts included, except an address in a domain of <HD> (our own domains sign in only
 through the allow-list, with the provider's `hd` proof). An open person is a person of its subject, never the operator; at its first
@@ -87,8 +94,31 @@ def use(p):
 use(provider.load())
 
 
-def signin_path(): return "/api/auth/signin/" + PROVIDER.id
-def callback_path(): return "/api/auth/callback/" + PROVIDER.id
+def signin_path(p=None): return "/api/auth/signin/" + (p or PROVIDER).id
+def callback_path(p=None): return "/api/auth/callback/" + (p or PROVIDER).id
+
+
+def doors(cfg):
+    """the provider these settings sign in with: the one the operator added (provider.P), else the declared one with this module's doors"""
+    return cfg.get("provider") or PROVIDER._replace(auth_url=AUTH_URL, token_url=TOKEN_URL, issuers=ISS)
+
+
+def every(cfg): return (cfg, *(cfg.get("added") or {}).values())   # the settings of every provider people sign in with, the declared one first
+
+
+def through(cfg, tag):
+    """the settings of the provider a seal names (its `i`): cfg itself when it names none, None when no provider here has that tag"""
+    return cfg if tag is None else next((v for v in every(cfg)[1:] if v["tag"] == tag), None)
+
+
+def issuer_of(cfg):
+    """the issuer that scopes these settings' subjects: an added provider's; None for the declared one, whose ids carry none"""
+    return cfg["provider"].issuers[0] if cfg.get("tag") else None
+
+
+def added_path(p):
+    """p is the sign-in or callback path of a provider the operator added (server.H.auth_added)"""
+    return bool(CFG) and any(p in (signin_path(doors(v)), callback_path(doors(v))) for v in every(CFG)[1:])
 
 
 def configure(env=None):
@@ -97,7 +127,7 @@ def configure(env=None):
     E, V, name = (env if env is not None else os.environ).get, PROVIDER.var, PROVIDER.name
     cid = (E(V("CLIENT_ID")) or "").strip()
     if not cid:
-        for k in (V("SECRET_FILE"), V("ALLOW"), V("HD"), V("OPERATOR"), "BRAIN_SESSION_KEY_FILE", "BRAIN_OPEN_SIGNIN"):
+        for k in (V("SECRET_FILE"), V("ALLOW"), V("HD"), V("OPERATOR"), "BRAIN_SESSION_KEY_FILE", "BRAIN_OPEN_SIGNIN", "BRAIN_SIGNIN_PROVIDERS"):
             if E(k): raise SystemExit("refused: %s is set but %s is not (%s sign-in is off without it)" % (k, V("CLIENT_ID"), name))
         return None
     origin, secure, loop = signin_config.cfg_origin(E, name)
@@ -111,7 +141,7 @@ def configure(env=None):
     e2e = test_e2e.owner_of(E)                                          # the operator's Person (BRAIN_TEST_E2E_PERSON); None: off
     delay = own_delete.delay_of(E)                                      # a person's own delete waits this long (BRAIN_DELETE_DELAY_SECONDS)
     marker = own_delete.marker_of(E)                                    # the one Person whose own record marks fast deletes; None: none
-    return {"e2e_owner": e2e, "delete_delay": delay, "delete_marker": marker, "open": opn in ("1", "invited"), "invited_only": opn == "invited", "open_nodes": nodes, "rate_address": ra, "rate_minute": rm,
+    cfg = {"e2e_owner": e2e, "delete_delay": delay, "delete_marker": marker, "open": opn in ("1", "invited"), "invited_only": opn == "invited", "open_nodes": nodes, "rate_address": ra, "rate_minute": rm,
             "writes_day": wday, "writes_minute": wmin, "open_body": bcap, "count_only": bmode == "count",
             "client_id": cid, "secret_file": sf, "origin": origin, "secure": secure, "allow": allow, "hd": hd, "op": op, "stepup": stepup,
             "token_url": tu, "gen": gen, "seconds": secs,
@@ -121,6 +151,7 @@ def configure(env=None):
             "session_cookie": "__Host-brain-session" if secure else "brain-session",
             "state_cookie": "__Host-brain-signin" if secure else "brain-signin",
             "owner_cookie": "__Host-brain-owner" if secure else "brain-owner"}
+    return dict(cfg, added=signin_config.cfg_added(E, cfg))
 
 
 # ---- pure ----------------------------------------------------------------------------------------------------------------------
@@ -170,12 +201,14 @@ def admitted(cfg, addr, hd):
 ADDRESS = re.compile(r"[^@\s\x00-\x1f\x7f]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)+\Z")
 
 
-def open_person(cfg, addr):
+def open_person(cfg, addr, hd=None):
     """open sign-in: on, and an address of a plain shape outside our own domains (<HD>: those sign in only through the
     allow-list, where the provider's `hd` proves the Workspace account; a consumer account bearing one of our addresses is never admitted;
-    a subdomain of one of them counts as ours)"""
+    a subdomain of one of them counts as ours). An added provider with domains: an address in exactly one of them instead, named by its
+    domain claim (hd) too where it declares one"""
     if not cfg.get("open") or not isinstance(addr, str) or len(addr) > 254: return False
     a = addr.lower(); d = a.split("@")[-1]
+    if cfg.get("domains"): return bool(ADDRESS.match(a)) and d in cfg["domains"] and (not doors(cfg).domain_claim or hd == d)
     return bool(ADDRESS.match(a)) and not any(d == x or d.endswith("." + x) for x in cfg["hd"])   # an address in a subdomain of ours is ours too
 
 
@@ -188,9 +221,10 @@ def invited(cfg, addr, sub):
     The list is the node keyed signin:invited in the operator's namespace, body {"kind": "Invites", "addresses": [...],
     "subjects": [...]}, read as the operator and trusted only when its current revision was written by the operator (server.op_writer);
     it is the operator's alone (no grant: readable by nobody else). No list, an unreadable one, or any error: not invited.
-    Mode "1" (everyone): always True."""
+    Mode "1" (everyone): always True. An added provider's subject is listed as "<issuer> <subject>": a bare one is the declared provider's."""
     if not cfg.get("invited_only"): return True
-    return listed(addr, sub)
+    iss = issuer_of(cfg)
+    return listed(addr, "%s %s" % (iss, sub) if iss else sub)
 
 
 def listed(addr, sub):
@@ -212,7 +246,7 @@ def listed(addr, sub):
 def mode_of(cfg, addr, hd, open_signin):
     """-> "a" (the allow-list), "c" (an open person, only where the caller takes open persons) or None"""
     if admitted(cfg, addr, hd): return "a"
-    return "c" if open_signin and open_person(cfg, addr) else None
+    return "c" if open_signin and open_person(cfg, addr, hd) else None
 
 
 RATE: dict = {}   # open person sign-ins in this process: ("a", address) and ("n",) -> [times in the last minute]
@@ -245,9 +279,11 @@ def rate_ok(cfg, addr, new):
         return True
 
 
-def open_id(operator, sub):
+def open_id(operator, sub, iss=None):
     """an open person's person id: its own namespace (review #2), so an account that once signed in through the allow-list and later
-    comes back as an open person (its domain off <HD>, an address renamed) is a new person with none of its old grants"""
+    comes back as an open person (its domain off <HD>, an address renamed) is a new person with none of its old grants. iss: an added provider's issuer, in a namespace of its own (an issuer holds no
+    space, so no two pairs of issuer and subject read the same)"""
+    if iss: return str(uuid.uuid5(PERSON_NS, "issuer:%s %s %s" % (operator, iss, sub)))
     return str(uuid.uuid5(PERSON_NS, "open:%s:%s" % (operator, sub)))
 
 
@@ -391,7 +427,7 @@ def elevated(d, me):
     allow-list one (m "a"), or (step 72.3) an open one (m "c") that may step up (open_may_step_up: on the operator's invite list and a
     member of its group, both read again on every request, so taking either away ends the step-up at once). The database decides
     the rest: core_is_operator holds only for a member of operator:group (step 72)"""
-    if not isinstance(d, dict) or d.get("m") not in ("a", "c") or d.get("pp") or d.get("t") or d.get("p") != me: return False
+    if not isinstance(d, dict) or d.get("m") not in ("a", "c") or d.get("pp") or d.get("t") or d.get("i") or d.get("p") != me: return False
     el, x = d.get("el"), d.get("x")
     if not isinstance(el, int) or isinstance(el, bool) or not isinstance(x, int) or isinstance(x, bool) or not CFG: return False
     signed = x - CFG["seconds"]                                        # when this session was signed in (callback: x = then + seconds)
@@ -478,10 +514,11 @@ def answer(h, m, p, q):
     if m != want: return h.send(405, {"error": "%s only" % want}, headers=OWN + [("Allow", want)])
     if p == "/api/auth/test/enter" and m == "GET": return test_redeem(cfg, h, q)
     if p == "/api/auth/providers":
-        return h.send(200, {PROVIDER.id: {"id": PROVIDER.id, "name": PROVIDER.name, "type": PROVIDER.type, "signinUrl": cfg["origin"] + signin_path(),
-                                          "callbackUrl": cfg["origin"] + callback_path()}}, headers=OWN)
-    if p == signin_path(): return start(cfg, h, q)
-    if p == callback_path(): return callback(cfg, h, q)
+        return h.send(200, {x.id: {"id": x.id, "name": x.name, "type": x.type, "signinUrl": cfg["origin"] + signin_path(x),
+                                   "callbackUrl": cfg["origin"] + callback_path(x)} for x in map(doors, every(cfg))}, headers=OWN)
+    for v in every(cfg):
+        if p == signin_path(doors(v)): return start(v, h, q)
+        if p == callback_path(doors(v)): return callback(v, h, q)
     if p == "/api/auth/delete" and m == "GET": return own_delete_door(cfg, h, p, q, m)
     if not same_site_write(cfg, h): return h.send(403, {"error": "this needs this site's own Origin"}, headers=OWN)
     if p.startswith("/api/auth/test/"): return test_door(cfg, h, p, q)
@@ -737,7 +774,7 @@ def owner_bound(o):
         if not isinstance(o.get("s"), str) or pair_revoked(o["s"]): return False
         cfg = CFG
         if not cfg or o.get("g") != cfg["gen"]: return False           # review MED-1: a release ends it with every session
-        return o.get("m") == "a" or (o.get("m") == "c" and cfg.get("open") and o["p"] != S.seedkeys.OPERATOR)
+        return o.get("m") == "a" or (o.get("m") == "c" and (through(cfg, o.get("i")) or {}).get("open") and o["p"] != S.seedkeys.OPERATOR)
     if o.get("k") == "c":
         m = S.mcpauth
         return bool(m.CFG) and isinstance(o.get("gi"), str) and not m.revoked(o["gi"])
@@ -746,7 +783,7 @@ def owner_bound(o):
 
 def owner_seal(kind, d):
     """what a test token keeps of its owner's credential: ids only, enough for owner_bound (review LOW-1), never the credential"""
-    if kind == "s": return {"k": "s", "p": d["p"], "s": d["s"], "g": d["g"], "m": d["m"], "x": d["x"]}
+    if kind == "s": return dict({"k": "s", "p": d["p"], "s": d["s"], "g": d["g"], "m": d["m"], "x": d["x"]}, **({"i": d["i"]} if d.get("i") else {}))
     return {"k": "c", "p": d["p"], "gi": d["gi"], "x": d["x"]}
 
 
@@ -864,19 +901,23 @@ def auth_request(cfg, state, nonce, verifier, prompt=None, max_age=None):
     """the provider's auth door, asked for a code to our callback_path(): its scope, our state and nonce, PKCE S256 of the verifier;
     prompt (the MCP connector's account chooser; "login" for a step-up) and max_age (a step-up: OIDC Core 3.1.2.1, the id token then
     carries auth_time where the provider honours it; not every one does: step_proof) after the nonce when given; the domain hint only with one domain and open sign-in off"""
-    q = {"client_id": cfg["client_id"], "redirect_uri": cfg["origin"] + callback_path(), "response_type": "code",
-         "scope": PROVIDER.scope, "state": state, "nonce": nonce}
+    p = doors(cfg)
+    q = {"client_id": cfg["client_id"], "redirect_uri": cfg["origin"] + callback_path(p), "response_type": "code",
+         "scope": p.scope, "state": state, "nonce": nonce}
     if prompt: q["prompt"] = prompt
     if max_age is not None: q["max_age"] = str(int(max_age))
     q |= {"code_challenge": b64e(hashlib.sha256(verifier.encode()).digest()), "code_challenge_method": "S256"}
-    if len(cfg["hd"]) == 1 and not cfg.get("open"): q[PROVIDER.domain_hint] = cfg["hd"][0]
-    return AUTH_URL + "?" + urllib.parse.urlencode(q)
+    if p.domain_hint and len(cfg["hd"]) == 1 and not cfg.get("open"): q[p.domain_hint] = cfg["hd"][0]
+    return p.auth_url + "?" + urllib.parse.urlencode(q)
 
 
 def start(cfg, h, q):
     state, verifier, nonce = secrets.token_urlsafe(24), secrets.token_urlsafe(48), secrets.token_urlsafe(16)
     add = {"a": 1} if first(q, "attach") == "1" else {}                     # C17: a sign-in to add, not to sign in with
     if not add and first(q, "elevate") == "1": add = {"el": 1}              # step 72: a step-up, the provider asked to re-authenticate
+    if cfg.get("tag"):                                                      # an added provider: its state names it; no sign-in to add, no step-up
+        if add.get("a"): return refuse(cfg, h, "This sign-in cannot be added to a person.")
+        add = {"i": cfg["tag"]}
     to = auth_request(cfg, state, nonce, verifier, **({"prompt": "login", "max_age": 0} if add.get("el") else {}))
     st = seal(cfg["k_state"], {"g": cfg["gen"], "s": state, "v": verifier, "n": nonce, "cb": safe_callback(first(q, "callbackUrl")), "t": int(time.time())} | add)
     return h.send(302, raw=b"", ctype="text/plain", headers=OWN + [("Location", to), cookie(cfg, cfg["state_cookie"], st, STATE_SECONDS, "Lax")])
@@ -892,7 +933,7 @@ def exchange(cfg, code, verifier):
     """the code for tokens at the provider's token door (no proxy, no redirect followed) -> the token answer, or None"""
     with open(cfg["secret_file"]) as f: secret = f.read().strip()          # read at each exchange: a rotated secret needs no restart
     data = urllib.parse.urlencode({"grant_type": "authorization_code", "code": code, "client_id": cfg["client_id"], "client_secret": secret,
-                                   "code_verifier": verifier, "redirect_uri": cfg["origin"] + callback_path()}).encode()
+                                   "code_verifier": verifier, "redirect_uri": cfg["origin"] + callback_path(doors(cfg))}).encode()
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, *a, **k): return None
     op = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
@@ -922,8 +963,8 @@ def callback(cfg, h, q):
         if fresh == [True] and (mode == "a" or (mode == "c" and may is None)): el = {"el": now + FRESH_SECONDS}
         else: step_refused(fresh, mode, may)
     sess = seal(cfg["k_session"], dict({"g": cfg["gen"], "p": person, "e": addr, "hd": hd, "m": mode, "x": exp, "s": sid},
-                                       **({"u": sub} if mode == "c" else {}), **({"k": k} if k else {}), **el))
-    go = connect_next(person, sid, addr, hd, mode, sub)                   # sign-in step 2: a Grant that waits is connected first
+                                       **({"u": sub} if mode == "c" else {}), **({"k": k} if k else {}), **el, **({"i": cfg["tag"]} if cfg.get("tag") else {})))
+    go = None if cfg.get("tag") else connect_next(person, sid, addr, hd, mode, sub)   # sign-in step 2: a Grant that waits is connected first, at the declared provider's own door
     return h.send(302, raw=b"", ctype="text/plain", headers=OWN + [("Location", go[0] if go else cfg["origin"] + (st.get("cb") if safe_callback(st.get("cb")) else LANDING)),
                   cookie(cfg, cfg["session_cookie"], sess, cfg["seconds"], "Strict"), cookie(cfg, cfg["state_cookie"], "", 0, "Lax")] + ([go[1]] if go else []))
 
@@ -947,9 +988,9 @@ def provider_admit(cfg, code, verifier, nonce, open_signin, attach=False, fresh=
         ok, why, facts = step_proof(c, getattr(fresh, "el", False), getattr(fresh, "since", None))
         fresh.append(ok)
         if isinstance(fresh, StepState): fresh.why, fresh.facts = why, facts
-    dc = PROVIDER.domain_claim                                            # the claim that proves the Workspace domain (review C4)
+    dc = doors(cfg).domain_claim                                          # the claim that proves the Workspace domain (review C4)
     addr, hd = c.get("email"), c.get(dc) if isinstance(c.get(dc), str) else ""
-    if c.get("email_verified") is not True or not isinstance(addr, str): return None, "%s did not confirm this address." % PROVIDER.name, None, None, None, None
+    if c.get("email_verified") is not True or not isinstance(addr, str): return None, "%s did not confirm this address." % doors(cfg).name, None, None, None, None
     mode = mode_of(cfg, addr, hd, open_signin)
     if mode == "c" and not invited(cfg, addr, c["sub"]): mode = None     # "invited" and not on the list: the same refusal as mode off
     if not mode: return None, "This account is not admitted.", None, None, None, None   # before anything is written
@@ -1443,7 +1484,9 @@ def kind_ok(d, m):
     open person whose own address or subject the operator put on its invite list (listed), so the person who holds the operator's
     role keeps the personal account it signed up with and also signs in as itself through its team address. Never the other way
     (an open sign-in never joins an allow-list person), never a test or paired session (pair_approver refuses those first). The open
-    person must also be a member of the operator's group (role_holder): the invite list alone lifts no invitee's open fence"""
+    person must also be a member of the operator's group (role_holder): the invite list alone lifts no invitee's open fence.
+    Never to a person of an added provider: its person is reached through its own issuer alone"""
+    if d.get("i"): return False
     if d.get("m") == m: return True
     return d.get("m") == "c" and m == "a" and listed(d.get("e"), d.get("u")) and role_holder(d.get("p"))
 
@@ -1544,7 +1587,7 @@ def pair_approve(cfg, h, code, me, d):
     if st != 200: return st, seen
     if seen["approved"]: return 409, "already_approved"
     hh = pair_hash(cfg, pair_norm(code))
-    keep = {k: d[k] for k in ("p", "e", "hd", "m", "u", "k", "x", "g") if k in d}
+    keep = {k: d[k] for k in ("p", "e", "hd", "m", "u", "k", "i", "x", "g") if k in d}
     try:
         nid = pair_node()
         with S.tx(S.seedkeys.OPERATOR) as c:
@@ -1593,8 +1636,8 @@ def pair_html(cfg, h, m, body):
     me, d = pair_approver(cfg, h)
     back = cfg["origin"] + signin_path() + "?" + urllib.parse.urlencode({"callbackUrl": "/panel/approve"})
     if not me:
-        return pair_doc(cfg, h, "<p>%s</p><p><a href='%s'>Sign in with %s</a></p>" % (_h.escape(PAIR_ERRORS.get(d, PAIR_ERRORS["press_required"])), _h.escape(back),
-                                                                                    _h.escape(PROVIDER.name)))
+        ways = "".join("<p><a href='%s'>Sign in with %s</a></p>" % (_h.escape(back.replace(signin_path(), signin_path(x), 1)), _h.escape(x.name)) for x in map(doors, every(cfg)))
+        return pair_doc(cfg, h, "<p>%s</p>%s" % (_h.escape(PAIR_ERRORS.get(d, PAIR_ERRORS["press_required"])), ways))
     if m == "GET": return pair_doc(cfg, h, pair_form())
     code, step = (body.get("code") or [""])[0], (body.get("step") or [""])[0]
     if step == "approve":

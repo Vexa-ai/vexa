@@ -4,13 +4,15 @@ import signin
 
 
 def mode_live(cfg, s, m, op):
-    """the sealed session's mode still admits its person (a: allow-list, c: open, t: made by its owner)"""
+    """the sealed session's mode still admits its person (a: allow-list, c: open, t: made by its owner), through the provider it came by"""
+    v = signin.through(cfg, s.get("i"))
+    if v is None or (v is not cfg and m != "c"): return False                  # its provider was taken off; an added one gives only open sessions
     if m == "a":
         if not signin.admitted(cfg, s.get("e"), s.get("hd")): return False      # admission narrowed since: the cookie stops working
         if s.get("p") == op: return False                                      # step 72: nobody signs in as the install root
     elif m == "c":
-        if not signin.open_person(cfg, s.get("e")) or s.get("p") == op: return False   # open sign-in off since: every open cookie stops
-        if not signin.invited(cfg, s.get("e"), s.get("u")): return False        # "invited": taken off the list since: the cookie stops
+        if not signin.open_person(v, s.get("e"), s.get("hd")) or s.get("p") == op: return False   # open sign-in off since: every open cookie stops
+        if not signin.invited(v, s.get("e"), s.get("u")): return False        # "invited": taken off the list since: the cookie stops
     elif m == "t":                                                      # a test person: its id derives from its owner's
         t, n = s.get("t"), s.get("n")
         if not isinstance(t, str) or not isinstance(n, str) or s.get("p") != signin.test_id(op, t, n) or signin.S.erased(t): return False
