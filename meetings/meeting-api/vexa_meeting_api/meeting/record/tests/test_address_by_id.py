@@ -1,4 +1,4 @@
-"""Addressing ONE meeting, by the identity a meeting always has — fr_b6340167da32b8b6.
+"""Addressing ONE meeting, by the identity a meeting always has.
 
 `platform` + `native_meeting_id` names a ROOM, not a meeting. A Google Meet link is the same link
 every week, so the pair resolves to the caller's NEWEST row on it (`_resolve_owned_native`). Reads
@@ -56,7 +56,7 @@ def _recurring():
 # ── the write · annotate the OLDER meeting and leave the newer alone ─────────────────────────────
 
 def test_annotating_by_db_id_writes_the_row_you_named():
-    """THE friction, in one test: two meetings share a room code, the older one is annotated, and
+    """Two meetings share a room code, the older one is annotated, and
     the newer one is untouched. Pair-addressed, this write would have landed on the newer row."""
     client, store, older, newer = _recurring()
     r = client.post(f"/meetings/{older}/annotate", headers=H,

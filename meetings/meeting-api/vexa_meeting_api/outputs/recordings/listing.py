@@ -3,9 +3,9 @@ from __future__ import annotations
 
 
 #: Default page size for ``GET /recordings``. The route used to have none: it answered with every
-#: recording the account had ever made, full detail, oldest first — 201 rows and 1.6 MB for one
-#: dogfooding account, straight into a calling model's context through the MCP's `list_recordings`
-#: (fr_db203061a7a1d953). A default is what makes the first call cheap for a caller who did not
+#: recording the account had ever made, full detail, oldest first — megabytes for an
+#: account with a few hundred, straight into a calling model's context through the MCP's
+#: `list_recordings`. A default is what makes the first call cheap for a caller who did not
 #: know to ask; the cap is what keeps it cheap for one who asks for too much.
 DEFAULT_LIST_LIMIT = 50
 

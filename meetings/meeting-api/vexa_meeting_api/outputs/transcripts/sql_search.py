@@ -18,8 +18,8 @@ class SqlTranscriptSearch:
                                  meeting_db_id=None) -> list[dict]:
         """Owner-scoped FTS over transcript segments (see ports.search_transcripts).
 
-        Measured on 210k segments across two tenants (dogfood, 2026-08-29): a rare term took
-        914ms unindexed for a 400-meeting tenant and 0.108ms with the GIN index — and 45.7ms →
+        Measured on 210k segments across two accounts: a rare term took
+        914ms unindexed for a 400-meeting account and 0.108ms with the GIN index — and 45.7ms →
         0.126ms even for a 24-meeting one, because the dominant cost is computing to_tsvector()
         per row at query time, not finding the rows. The index is part of the feature, not a
         later optimisation.

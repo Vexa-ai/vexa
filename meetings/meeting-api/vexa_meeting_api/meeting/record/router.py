@@ -218,7 +218,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
     # meeting always has. The (platform, native) pair is not one: a Google Meet room code is
     # reused across sessions, and `_resolve_owned_native` resolves it to the caller's NEWEST row,
     # so an older meeting on a recurring link could be read but never annotated — an agent that
-    # pulled a transcript had nowhere to write what it learned back (fr_b6340167da32b8b6).
+    # pulled a transcript had nowhere to write what it learned back.
     #
     # Three segments against the pair route's four, so on segment count alone neither shadows the
     # other — the same property `POST /meetings/{meeting_id}/share` already relies on. Owner-scoped

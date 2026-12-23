@@ -164,7 +164,7 @@ def test_patching_auto_join_off_survives_the_next_calendar_sweep():
 
 
 # ---- ACTIVE connections only — a tombstone is neither syncable nor listable ------------------
-# Live 2026-08-17: a user whose calendar connections were ALL deleted got 200 from
+# A user whose calendar connections were ALL deleted once got 200 from
 # POST /user/calendar/sync plus a `calendars[]` array naming every deleted one. The documented
 # answer is 404 (no active feed), and a roster the user already removed is not theirs to read back.
 

@@ -78,8 +78,8 @@ class SqlShareStore:
 
         Addressed by the (platform, native) PAIR, which is not a reliable identity: a row planned from
         an invite whose url no platform matched carries ``platform='unknown'`` and an EMPTY
-        ``platform_specific_id``, so no pair addresses it at all (meeting 97, 2026-09-02 — every
-        attendee mail for it shipped with no token). Prefer ``mint_transcript_share_by_id``; this one
+        ``platform_specific_id``, so no pair addresses it at all, and
+        an attendee mail for it would carry no token. Prefer ``mint_transcript_share_by_id``; this one
         stays because 0.10 clients and the ``/transcripts/{platform}/{native}/share`` alias call it."""
         from sqlalchemy import select
 

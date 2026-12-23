@@ -57,7 +57,7 @@ class TranscriptReads:
         })
 
     async def attach_gaps(self, doc: dict) -> None:
-        """``gaps`` for a reader that asked (prod-cutover R4). The row is already authorized — the
+        """``gaps`` for a reader that asked. The row is already authorized — the
         document was served to this caller — so this only reads its stored report. A store without
         the method (an older fake) answers ``[]``; a read fault never fails the transcript."""
         from vexa_meeting_api.outputs.transcripts.gaps import render_gaps

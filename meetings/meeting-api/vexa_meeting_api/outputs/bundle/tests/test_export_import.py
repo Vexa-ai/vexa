@@ -351,7 +351,7 @@ def test_a_malicious_parts_archive_is_refused(a, name):
 
 
 # ── format 1.1: the bundle says what the meeting was, and carries no token ─────────────────────────
-# A real export (2026-10-14) had a null duration and no link, calendar event, workspace, language or
+# An earlier export had a null duration and no link, calendar event, workspace, language or
 # bot timeline — and a live workspace invite link in a page.
 
 def test_the_bundle_carries_the_meetings_context(a):

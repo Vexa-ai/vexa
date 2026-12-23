@@ -72,8 +72,7 @@ async def attach_live_source(store, user_id: int, row: dict, ev: dict, *,
 
     An event whose meeting is ALREADY LIVE (the user sent a bot by hand, or an earlier occurrence
     is still running) must not import as a sibling row: the auto-join sweep would then dispatch a
-    SECOND bot into the same room at the scheduled start (observed live 2026-08-17 — rows
-    90001 live + 90002 imported, one native ``mmm-nnnn-ppp``, two bots).
+    SECOND bot into the same room at the scheduled start.
 
     Only the calendar identity keys are merged (``calendar_uid`` + ``calendar_sources`` and the
     singular mirrors). ``auto_join``, ``auto_join_user_set``, ``calendar_managed``, ``scheduled_at``

@@ -1,4 +1,4 @@
-"""Transcript gaps on the reader's side (prod-cutover R4).
+"""Transcript gaps on the reader's side.
 
 The lifecycle receiver persists the bot's report of captured audio it never transcribed at
 ``meeting.data.transcript_gaps`` (epoch-second ranges + reason). No 0.12 response carries it

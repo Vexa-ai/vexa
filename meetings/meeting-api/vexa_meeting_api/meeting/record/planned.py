@@ -92,7 +92,7 @@ async def patch_planned_row(store: TranscriptStore, redis: RedisBus, log_event: 
         when=(row.get("data") or {}).get("scheduled_at"), log_event=log_event,
     )
     # The raw ICS event snapshot never rides a response — on ANY read path, and the PATCH's
-    # echo of the updated row is one (measured live 2026-08-17: a PATCH reply carried the
+    # echo of the updated row is one (it would carry the
     # source's uid + event.resolved_start/calendar/component). Projected HERE, at the response
     # edge, so both the row-id and the native-keyed alias get it and the STORED row — which
     # calendar sync reconciles against — keeps the snapshot.

@@ -32,16 +32,14 @@ A **RETRY** occurrence is unserved — the bot never reached the room. When the 
 dispatched for one (``data.auto_join_last_attempt``) and its bot then failed to join, the row goes
 terminal, leaves this module's index, and the very next sweep of the same feed finds an unmatched UID
 and creates a sibling that is due on sight — a fresh bot every sync interval until the grace window
-closes (live 2026-08-17). So the replacement row CARRIES that spent attempt forward
+closes. So the replacement row CARRIES that spent attempt forward
 (``spent_attempt``), scoped to the OCCURRENCE and not the UID: a weekly meeting whose bot failed
 today still sends one tomorrow. The attempt stamps belong to that occurrence, so a row sync moves to
 another occurrence drops them (``attempt_reset``).
 
 A **SERVED** or **USER_STOPPED** occurrence is finished, and recreating it hands the sweep a row to
-send a second bot on. That is exactly what happened on one deployment: meeting 90007 was deliberately
-stopped at 22:28:31, sync recreated the occurrence as 90008 at 22:28:46, and the sweep — its 300s
-backoff since 22:21:01 legitimately elapsed — dispatched a fresh bot at 22:28:47, into the
-meeting, uninvited. So a finished occurrence is NOT recreated (``finished_row``): it is already in
+send a second bot on: a meeting its owner stopped would be recreated seconds later, and once the
+sweep's backoff had elapsed a fresh bot would walk in, uninvited. So a finished occurrence is NOT recreated (``finished_row``): it is already in
 the user's list as the terminal meeting that carries its transcript, which is a truer record than an
 empty planned sibling, and no row means nothing for the sweep to arm. Occurrence-scoped like the
 backoff (``OCCURRENCE_MATCH_S``), so next week's instance imports armed. Nor does a finished
@@ -349,8 +347,7 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
 
         # This occurrence is FINISHED — the bot came and the visit ended, or the user stopped it.
         # Recreating it hands the auto-join sweep something to dispatch on, which is how an
-        # uninvited bot walked back into a meeting its owner had stopped 15 seconds earlier
-        # (90007 → 90008). Nothing to create: the occurrence is already in the
+        # uninvited bot walks back into a meeting its owner has just stopped. Nothing to create: the occurrence is already in the
         # user's list as the terminal meeting, carrying its transcript.
         if finished:
             continue

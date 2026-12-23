@@ -29,7 +29,7 @@ def component_metadata(comp, *, include_components: bool = True,
     ``recursive=False`` is load-bearing: icalendar's ``property_items`` defaults to walking the
     component's DESCENDANTS as well, so the flat property map for one VEVENT absorbed every OTHER
     VEVENT's UID/SUMMARY/DESCRIPTION/ATTENDEE/LOCATION when called on the Calendar, and every
-    VALARM's when called on an event (measured live 2026-08-17: four UIDs inside one event's
+    VALARM's when called on an event (several UIDs inside one event's
     snapshot — a cross-event property bleed AND O(N²) stored bytes). Child components still ride
     along, in their own ``components`` entries, via the explicit ``subcomponents`` walk below.
     """

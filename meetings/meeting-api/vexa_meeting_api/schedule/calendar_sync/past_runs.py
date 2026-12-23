@@ -46,8 +46,7 @@ def finished_row(rows: Iterable[dict], ev: dict) -> Optional[dict]:
     Finished means ``lifecycle.occurrence`` classed the row SERVED (the bot reached the room and the
     visit is over) or USER_STOPPED (the user said no). Either way the occurrence must not be
     recreated: the recreated row is what the auto-join sweep dispatches a SECOND bot on once the
-    backoff elapses (90007 completed/stopped 22:28:31 → 90008 recreated 22:28:46 →
-    bot dispatched 22:28:47, uninvited, into a meeting its owner had ended).
+    backoff elapses: uninvited, into a meeting its owner had ended.
 
     An occurrence whose bot the user had switched off on its row is finished too, however the run ended.
 
@@ -87,8 +86,7 @@ def spent_attempt(row: dict, ev: dict) -> Optional[dict]:
     the auto-join sweep dispatched a bot for; if the bot then failed to join, the row went terminal
     and dropped out of both the sweep's predicate and this module's ``by_uid`` index — so the very
     next sync saw an unmatched UID and created a sibling, which was due on sight. The result was a
-    fresh bot every sync interval until the grace window expired (live 2026-08-17:
-    90003 failed 20:06:25 → 90004 created 20:06:35 → dispatched 20:06:42).
+    fresh bot every sync interval until the grace window expired.
 
     The fix is to carry the attempt forward, not to suppress the import: the row still appears, the
     terminal still renders it, and it re-arms once the backoff the sweep owns has elapsed.

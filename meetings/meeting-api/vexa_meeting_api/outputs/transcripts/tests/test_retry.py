@@ -17,7 +17,9 @@ from vexa_meeting_api.outputs.transcripts.stream_worker import (
 
 MEETING = 1
 FEED = f"tc:meeting:{MEETING}"
-LATER = datetime.now(timezone.utc) + timedelta(minutes=5)
+def later() -> datetime:
+    """Five minutes from now."""
+    return datetime.now(timezone.utc) + timedelta(minutes=5)
 
 
 class Store(InMemoryTranscriptStore):
@@ -61,7 +63,7 @@ async def sweep(store, bus) -> int:
 
 async def transcript(client, store) -> list:
     """The words as a reader has them once everything in flight is stored."""
-    await db_writer_tick(client, store, now=LATER)
+    await db_writer_tick(client, store, now=later())
     return [s["text"] for s in store._meetings[MEETING]["segments"].values()]
 
 
@@ -133,7 +135,7 @@ async def test_a_late_entry_does_not_replace_a_newer_version(client, store, bus,
     await signed_xadd(bus, said("corrected"))
     assert await consume_segments(store, bus) == 1
     if flushed:
-        await db_writer_tick(client, store, now=LATER)
+        await db_writer_tick(client, store, now=later())
     assert await sweep(store, bus) == 0
     assert await transcript(client, store) == ["corrected"]
 

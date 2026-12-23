@@ -144,7 +144,7 @@ class TestConstructMeetingUrl:
 
 class TestParseZoomHostedDomain:
     """Zoom served under somebody else's hostname — the twin of the MCP link parser's
-    hosted-domain branch (fr_042129f5d53aa543), kept in step with it deliberately: the two
+    hosted-domain branch, kept in step with it deliberately: the two
     parsers answer the same question on two doors, and a link that parses on one and 422s on the
     other is the worst of both.
 

@@ -209,7 +209,7 @@ def test_malformed_metadata_filter_is_422_not_a_silent_full_list():
 
 
 # ---- bounds: one caller's junk must not become everyone's cost ----------------------
-# Measured on the dogfood stack BEFORE these caps: a 10 MB metadata value was accepted in 3s,
+# Measured BEFORE these caps: a 10 MB metadata value was accepted in 3s,
 # after which GET /meetings returned 10.3 MB on EVERY call. The read side is the real blast
 # radius — an MCP client feeds a list response straight into a model's context window.
 

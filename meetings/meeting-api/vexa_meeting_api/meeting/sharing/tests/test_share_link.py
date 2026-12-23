@@ -6,7 +6,7 @@ Offline over the in-memory fake:
   * restricted mode admits only an allow-listed verified email;
   * decoupled from workspaces entirely (no binding, no membership involved);
   * the mint is addressable by ROW ID as well as by (platform, native) — including on a row that
-    NO pair can address, which is the shape that broke the attendee mail on 2026-09-02.
+    NO pair can address, so its attendee mail can carry a token.
 """
 from __future__ import annotations
 
@@ -102,11 +102,9 @@ def test_visitor_can_LOAD_the_transcript_after_redeem():
 
 
 # ── mint by ROW id ───────────────────────────────────────────────────────────────────────────
-# The (platform, native) pair is not an identity. Meeting 97 (2026-09-02) was planned from an
-# invite whose url matched no platform: platform='unknown', platform_specific_id='' — no pair
-# addressed it, `POST /meetings/unknown/96000000084/share` answered 404, and the attendee mail
-# shipped anyway with no capability, so every recipient landed in a chat that said "no meeting
-# with id 97 on my side". The row id always exists; these tests hold that door open.
+# The (platform, native) pair is not an identity. A meeting planned from an
+# invite whose url matches no platform has platform='unknown', platform_specific_id='' — no pair
+# addresses it, and an attendee mail without a token leads its reader nowhere. The row id always exists; these tests hold that door open.
 def test_mint_by_row_id_gives_the_owner_a_working_token():
     store = InMemoryTranscriptStore()
     mid = store.seed_meeting(user_id=OWNER, platform=PLAT, native_meeting_id=NID,
