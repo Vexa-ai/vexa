@@ -9,7 +9,8 @@
  *                                bank-profile|brain-packages|brain-install|fast|all]
  */
 import { readdirSync, existsSync, lstatSync, readFileSync, writeFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { execSync, execFileSync, spawn, spawnSync } from "node:child_process";
 // execFileSync, not execSync, wherever a command carries a PATH we computed (ROOT is
 // process.cwd(), so every such path is an environment value): an argv array is handed to
@@ -18,21 +19,23 @@ import { execSync, execFileSync, spawn, spawnSync } from "node:child_process";
 // calls are either constant command strings or genuine shell pipelines (grep … | grep -v …
 // || true), which need a shell by construction.
 import { createHash } from "node:crypto";
-import { checkDomainDoors, ALLOW_PATH as DOORS_ALLOW } from "./check-domain-doors.mjs";
-import { checkParity, MANIFEST_PATH as PARITY_MANIFEST } from "./check-parity.mjs";
-import { checkVendorPayload, NATIVE_DIR } from "./check-vendor-payload.mjs";
-import { checkHostDemands, LEDGER_PATH as HOST_DEMANDS_LEDGER, TABLE_DOC as HOST_DEMANDS_TABLE } from "./check-host-demands.mjs";
-import { checkBrainMeetings } from "./check-brain-meetings.mjs";
-import { checkPythonLicenses, INDEX_FILE as PY_LICENSE_INDEX } from "./check-python-licenses.mjs";
-import { collectPinnedImages, trackedFiles, isDockerfile } from "./pinned-images.mjs";
-import { npmLockInventory } from "./npm-locks.mjs";
+import { checkDomainDoors, ALLOW_PATH as DOORS_ALLOW } from "./tree/domain-doors.mjs";
+import { packagesOf, sourceOf, whereIs } from "./tree/service-layouts.mjs";
+import { checkParity, MANIFEST_PATH as PARITY_MANIFEST } from "./tree/parity.mjs";
+import { checkVendorPayload, NATIVE_DIR } from "./tree/vendor-payload.mjs";
+import { checkHostDemands, LEDGER_PATH as HOST_DEMANDS_LEDGER, TABLE_DOC as HOST_DEMANDS_TABLE } from "./tree/host-demands.mjs";
+import { checkBrainMeetings } from "./across-systems/brain-meetings.mjs";
+import { checkPythonLicenses, INDEX_FILE as PY_LICENSE_INDEX } from "./release/python-licenses.mjs";
+import { collectPinnedImages, trackedFiles, isDockerfile } from "./release/pinned-images.mjs";
+import { npmLockInventory } from "./release/npm-locks.mjs";
 import { checkVersions } from "./release/version.mjs";
-import { checkProductVersion, ALLOW_PATH as VERSION_ALLOW } from "./check-product-version.mjs";
-import { MINT_VERSION, judgeMintOutput } from "./check-docs-links.mjs";
-import { DEPCRUISE_CONFIG, sourceFiles, suspects, TARGETS } from "./import-graph.mjs";
-import { checkCalmControls, runCalmCli, CALM_CLI_VERSION } from "./check-calm.mjs";
+import { checkProductVersion, ALLOW_PATH as VERSION_ALLOW } from "./release/product-version.mjs";
+import { MINT_VERSION, judgeMintOutput } from "./tree/docs-links.mjs";
+import { DEPCRUISE_CONFIG, sourceFiles, suspects, TARGETS } from "./tree/import-graph.mjs";
+import { checkCalmControls, runCalmCli, CALM_CLI_VERSION } from "./tree/calm.mjs";
 
 const ROOT = process.cwd();
+const HERE = dirname(fileURLToPath(import.meta.url));
 const SKIP = new Set(["node_modules", "dist", ".turbo", "__pycache__", "test-results", "playwright-report", "coverage"]);
 const skippable = (name) => name.startsWith(".") || SKIP.has(name) || name.endsWith(".egg-info");
 const rel = (p) => p.slice(ROOT.length + 1) || ".";
@@ -123,9 +126,11 @@ function findFile(dir, re) {
 }
 // a Python service that stands up a FastAPI app (→ must answer gate:health). A worker carve
 // (agent-api: spawned by the runtime, liveness = workload lifecycle) builds no app → exempt.
-const hasFastApiApp = (d) => existsSync(join(d, "src")) && findFile(join(d, "src"), /\.py$/) &&
-  (() => { try { execFileSync("grep", ["-rql", "FastAPI(", join(d, "src")], { stdio: "pipe" }); return true; } catch { return false; } })();
-const pyPackages = () => walkDirs().filter((d) => existsSync(join(d, "pyproject.toml")) && existsSync(join(d, "tests")));
+const hasFastApiApp = (d) => sourceOf(rel(d), ROOT).some((src) => findFile(join(ROOT, src), /\.py$/) &&
+  (() => { try { execFileSync("grep", ["-rql", "FastAPI(", join(ROOT, src)], { stdio: "pipe" }); return true; } catch { return false; } })());
+// Its tests stand in tests/, or inside its vexa_* packages beside what they test.
+const pyPackages = () => walkDirs().filter((d) => existsSync(join(d, "pyproject.toml")) &&
+  (existsSync(join(d, "tests")) || packagesOf(rel(d), ROOT).some((p) => findFile(join(ROOT, p), /^test_.*\.py$/))));
 
 // a published contract is a `<domain>/contracts/X.vN` dir carrying JSON Schema file(s)
 const contractVersionDirs = () => walkDirs().filter(
@@ -189,7 +194,7 @@ function gateDocsVersion() {
 // gate:product-version (P23 — one writer per fact) — the product's version is written in VERSION, and
 // elsewhere only on the surfaces shared/checks/release/version.mjs writes at a release. A version declared anywhere
 // else (a manifest, a chart, a `version=` in code, a Vexa image tag, a title with a number) fails
-// unless the allow list names the place and why. The rule lives in shared/checks/check-product-version.mjs.
+// unless the allow list names the place and why. The rule lives in shared/checks/release/product-version.mjs.
 function gateProductVersion() {
   let res;
   try { res = checkProductVersion(ROOT); }
@@ -255,10 +260,10 @@ function gateGraph() {
 // gate:isolation-py (P2, Python twin) — the Python modular-monolith boundary check. Mirrors the TS
 // bricks' check-isolation.js: scans every Python package's src/**\/*.py imports; a sibling-package
 // import is allowed ONLY if it is the package's own module, a declared pyproject dependency, or an
-// entry in shared/checks/check-isolation-py.mjs's ALLOWED_EDGES table (the legit test→prod + shared-models
+// entry in shared/checks/tree/isolation-py.mjs's ALLOWED_EDGES table (the legit test→prod + shared-models
 // edges). A forbidden cross-package import → RED, with the file path. Green-on-empty.
 function gateIsolationPy() {
-  const s = join(ROOT, "shared", "checks", "check-isolation-py.mjs");
+  const s = join(ROOT, "shared", "checks", "tree", "isolation-py.mjs");
   try { execFileSync("node", [s, "--mode=isolation"], { stdio: "pipe" }); }
   catch (e) { return fail([`python isolation:\n${errText(e).slice(0, 1200)}`]); }
   console.log("  ✓ gate:isolation-py — every Python sibling import is own-module, declared, or an allowed edge");
@@ -271,7 +276,7 @@ function gateIsolationPy() {
 // (P2 folded the collector into vexa_meeting_api). A cycle or an unlisted edge → RED. Shares the one scan
 // with isolation-py (DRY). Green-on-empty.
 function gateGraphPy() {
-  const s = join(ROOT, "shared", "checks", "check-isolation-py.mjs");
+  const s = join(ROOT, "shared", "checks", "tree", "isolation-py.mjs");
   try { execFileSync("node", [s, "--mode=graph"], { stdio: "pipe" }); }
   catch (e) { return fail([`python graph:\n${errText(e).slice(0, 1200)}`]); }
   console.log("  ✓ gate:graph-py — Python cross-package edges acyclic + allow-listed");
@@ -281,10 +286,10 @@ function gateGraphPy() {
 // gate:test-isolation (P2/P9) — the TEST lane obeys the SAME module boundary as prod: a test must not
 // reach around a contract into a sibling package's internals. TS test files (`*.test.ts`) already live
 // under each brick's src/ and so are covered by gate:isolation; this closes the Python gap by scanning
-// every Python package's tests/ with the same allowed-edges rule (check-isolation-py.mjs --mode=test-isolation).
+// every Python package's tests/ with the same allowed-edges rule (isolation-py.mjs --mode=test-isolation).
 // Green-on-empty.
 function gateTestIsolation() {
-  const s = join(ROOT, "shared", "checks", "check-isolation-py.mjs");
+  const s = join(ROOT, "shared", "checks", "tree", "isolation-py.mjs");
   try { execFileSync("node", [s, "--mode=test-isolation"], { stdio: "pipe" }); }
   catch (e) { return fail([`python test-isolation:\n${errText(e).slice(0, 1200)}`]); }
   console.log("  ✓ gate:test-isolation — no Python test imports a sibling module's internals (test lane gated, P2)");
@@ -292,12 +297,12 @@ function gateTestIsolation() {
 }
 
 // gate:arch-report (P9) — the architecture-compliance map is GREEN: every modularity principle
-// (P2·P3·P4·P6·P12·P23) resolves to a passing gate. shared/checks/arch-report.mjs --check re-runs each and
+// (P2·P3·P4·P6·P12·P23) resolves to a passing gate. shared/checks/tree/arch-report.mjs --check re-runs each and
 // fails loud if any is red, AND fails when shared/docs/docs/governance/arch-compliance.mdx differs from what
 // the tree renders now — so "fully modular" is a claim backed by mechanical evidence, and the map
 // says what is true today. Green-on-empty before the report generator lands.
 function gateArchReport() {
-  const s = join(ROOT, "shared", "checks", "arch-report.mjs");
+  const s = join(ROOT, "shared", "checks", "tree", "arch-report.mjs");
   if (!existsSync(s)) { console.log("  ✓ gate:arch-report — no report generator yet (green-on-empty)"); return true; }
   try { execFileSync("node", [s, "--check"], { stdio: "pipe" }); }
   catch (e) { return fail([`arch-report:\n${errText(e).slice(0, 900)}`]); }
@@ -344,15 +349,15 @@ function gateSchema() {
   return true;
 }
 
-// gate:contract-version (P4) — a published `.vN` is FROZEN once sealed. `shared/checks/seals/contracts.seal.json` pins
+// gate:contract-version (P4) — a published `.vN` is FROZEN once sealed. `meetings/shared/checks/seals/contracts.json` pins
 // each sealed contract's schema and rule source by hash; this gate fails if either changed. The fix routes
 // through a human: a BREAKING change adds the next version dir (X.v2, leaving X.v1 intact); a
 // BACK-COMPATIBLE change re-seals (`pnpm seal:contracts`) — a one-line seal diff that rides a
 // contract review. Unsealed contracts (still in development) are reported, not failed.
-const SEAL_FILE = join(ROOT, "shared/checks/seals/contracts.seal.json");
+const SEAL_FILE = join(ROOT, "meetings/shared/checks/seals/contracts.json");
 const ARCH_FILE = join(ROOT, "shared/docs/calm/architecture.calm.json");
 const ARCH_SEAL = join(ROOT, "shared/docs/calm/architecture.seal.json");
-const SCHEMA_SEAL = join(ROOT, "shared/checks/seals/schema.seal.json");  // #db-seal — frozen DB schema (tables+columns)
+const SCHEMA_SEAL = join(ROOT, "meetings/shared/checks/seals/schema.json");  // #db-seal — frozen DB schema (tables+columns)
 // canonical hash of the chart (parsed → re-stringified, so formatting/whitespace doesn't churn the seal)
 const archHash = () => createHash("sha256").update(JSON.stringify(JSON.parse(readFileSync(ARCH_FILE, "utf8")))).digest("hex");
 function gateContractVersion() {
@@ -375,7 +380,7 @@ function gateContractVersion() {
   const sealedDirs = new Set(dirs.map((d) => rel(d).replace(/\\/g, "/")));
   const orphaned = Object.keys(seal).filter((k) => !sealedDirs.has(k));
   if (orphaned.length) return fail(orphaned.map((k) =>
-    `sealed contract no longer exists: ${k} — remove it from shared/checks/seals/contracts.seal.json (or restore the ` +
+    `sealed contract no longer exists: ${k} — remove it from meetings/shared/checks/seals/contracts.json (or restore the ` +
     `contract). A pin with nothing behind it freezes nothing.`));
   const note = unsealed.length ? `; ${unsealed.length} unsealed (in development): ${unsealed.join(", ")}` : "";
   console.log(`  ✓ gate:contract-version — ${dirs.length - unsealed.length} sealed contract(s) frozen${note}`);
@@ -503,7 +508,7 @@ function gateEvalBaseline() {
 // gate:licenses (P17) — every resolved dep is OSS-licence-clean (FINOS Cat A/B/X), npm and Python.
 // npm: pnpm's built-in licence index (no added dependency to vet — itself a P17 win). Python: every
 // package a Dockerfile installs, from the uv.lock it syncs and the pip lines it runs, against the
-// reviewed shared/docs/licenses/python-licenses.json (shared/checks/check-python-licenses.mjs). Cat A (permissive) passes;
+// reviewed shared/docs/licenses/python-licenses.json (shared/checks/release/python-licenses.mjs). Cat A (permissive) passes;
 // Cat B (MPL/EPL/CDDL/OFL) must be listed in shared/docs/licenses/license-exceptions.json; Cat X (GPL/LGPL/AGPL/SSPL/BSL/…)
 // and any unclassified licence fail the build.
 // FINOS licence classifier (ADR-0004), shared by gate:licenses (npm/py deps) and gate:image-licenses
@@ -511,7 +516,7 @@ function gateEvalBaseline() {
 // (community.finos.org, "License Categories"): LGPL is Category X there, beside GPL and AGPL, and CDDL
 // and OFL are Category B. Cat X is also where Redis ≥7.4's RSALv2/SSPLv1 lands — the exact class #653
 // keeps out of our images. The allow-list of `.github/workflows/fast.yml`'s dependency review is held to this
-// classifier by shared/checks/gates.test.mjs: every licence it allows must classify A or B here.
+// classifier by shared/checks/tests/gates.test.mjs: every licence it allows must classify A or B here.
 const LICENSE_A = [/^MIT/, /^Apache-2\.0/i, /^BSD\b/, /^BSD-/, /^ISC/, /^0BSD/, /^Unlicense/, /^CC0-/, /^CC-BY-/, /^Python-2\.0/, /^PSF-2\.0$/, /^PostgreSQL$/i, /^BlueOak/, /^Zlib/i, /^MIT-0/, /^WTFPL/i];
 const LICENSE_B = [/^MPL/i, /^EPL/i, /^CDDL/i, /^OFL-/i, /^SIL OPEN FONT LICENSE/i];   // weak copyleft — needs a logged exception
 const LICENSE_X = [/GPL/i, /AGPL/i, /SSPL/i, /\bBSL\b/i, /Business Source/i, /Elastic-/i, /Commons.?Clause/i, /Proprietary/i, /UNLICENSED/, /\bRSALv?\d/i, /Redis Source Available/i];
@@ -596,7 +601,7 @@ function gateLicenses() {
   if (notLists.length) {
     return fail(notLists.map((lic) => `licence entry "${lic}" from \`pnpm licenses list --json\` is not a package list — ${INSTALL_HINT}`));
   }
-  // THE npm PROJECTS OUTSIDE THE pnpm TREE (shared/checks/npm-locks.mjs). The dashboard's images install from
+  // THE npm PROJECTS OUTSIDE THE pnpm TREE (shared/checks/release/npm-locks.mjs). The dashboard's images install from
   // meetings/clients/dashboard/package-lock.json with `npm ci`, whose overrides differ from pnpm's, so the pnpm
   // index does not describe them (S73). Each such lock is folded into the same index and classified by
   // the same rules, exceptions included.
@@ -676,7 +681,7 @@ function gateLicenses() {
 // gate:image-licenses (P17, #653) — the packaging-side complement to gate:licenses. That gate scans the
 // npm/py DEPENDENCY tree; it is blind to two license surfaces the project actually ships, the class the
 // #653 audit exposed — "the thing we ship is not the thing the gate checks":
-//   (1) third-party container images the repository PINS (shared/checks/pinned-images.mjs: every compose file
+//   (1) third-party container images the repository PINS (shared/checks/release/pinned-images.mjs: every compose file
 //       and Helm chart under meetings/shared/deploy/, every tracked Dockerfile's FROM, `docker run` in meetings/shared/deploy/ scripts and
 //       Makefiles, Makefile `*_IMAGE` variables) — user-pulled sidecars and base images. Each is DECLARED in shared/docs/licenses/image-licenses.json; an undeclared pin fails (the "green gate ships
 //       an un-audited component" hole); a non-permissive licence (e.g. a source-available Redis ≥7.4
@@ -694,7 +699,7 @@ function gateImageLicenses() {
   const declaredImages = new Map((man.images || []).map((e) => [e.name, e]));
   const bad = [], flagged = [];
 
-  // (1) third-party image pins, discovered across the repository (shared/checks/pinned-images.mjs, which the
+  // (1) third-party image pins, discovered across the repository (shared/checks/release/pinned-images.mjs, which the
   //     CVE-scanning workflow reads too, so the scanned list and the audited list are one list).
   const foundImages = collectPinnedImages(ROOT);
 
@@ -1073,7 +1078,7 @@ function gateDataflow() {
   const errs = [];
 
   // (a0) seal — the chart is the asserted-true baseline; any change must be re-sealed (a deliberate,
-  // reviewed act). Mirrors shared/checks/seals/contracts.seal.json: `pnpm seal:arch` stamps the canonical hash; drift fails
+  // reviewed act). Mirrors meetings/shared/checks/seals/contracts.json: `pnpm seal:arch` stamps the canonical hash; drift fails
   // here until re-sealed, so a silent edit to ownership/edges/flows can't slip through review.
   if (existsSync(ARCH_SEAL)) {
     const sealed = (JSON.parse(readFileSync(ARCH_SEAL, "utf8")) || {})["shared/docs/calm/architecture.calm.json"];
@@ -1137,7 +1142,7 @@ function gateDataflow() {
       for (const d of lsdirs(`clients/${cl}/src`)) required.add(`clients/${cl}/src/${d}`);
   }
   for (const r of [...required].sort()) if (!modelPaths.has(r)) errs.push(`completeness: '${r}' exists on disk but is not registered in shared/docs/calm/architecture.calm.json`);
-  for (const n of nodes) for (const m of (n.metadata || [])) if (m.path && !existsSync(join(ROOT, m.path))) errs.push(`completeness: node '${n["unique-id"]}' points at missing path '${m.path}'`);
+  for (const n of nodes) for (const m of (n.metadata || [])) if (m.path && !existsSync(join(ROOT, m.path)) && !(m.path.endsWith("/src") && packagesOf(dirname(m.path), ROOT).length)) errs.push(`completeness: node '${n["unique-id"]}' points at missing path '${m.path}'`);
 
   // path -> owning node (longest-prefix wins). EVERY path a node names counts, not only its first:
   // a service whose image is built from code outside its own directory (agent-api's is
@@ -1208,9 +1213,9 @@ function gateDataflow() {
   }
 
   // (d) the concise DSL projection (shared/docs/views/architecture.dsl) must reflect the chart — it is GENERATED
-  //     (shared/checks/arch-dsl.mjs), never hand-edited, and is the always-in-context LLM view. A CALM edit that
+  //     (shared/checks/tree/arch-dsl.mjs), never hand-edited, and is the always-in-context LLM view. A CALM edit that
   //     re-seals MUST regenerate it (`pnpm arch:dsl --write`) or this turns RED, so the projection never lies.
-  try { execSync("node shared/checks/arch-dsl.mjs --check", { cwd: ROOT, stdio: "pipe" }); }
+  try { execSync("node shared/checks/tree/arch-dsl.mjs --check", { cwd: ROOT, stdio: "pipe" }); }
   catch (e) { errs.push(`dsl: shared/docs/views/architecture.dsl is stale — run \`pnpm arch:dsl --write\` (generated from shared/docs/calm/architecture.calm.json, never hand-edited)`); }
 
   if (errs.length) return fail(["dataflow (P23) — data-flow ownership violations:", ...errs.map((e) => "   " + e)]);
@@ -1225,7 +1230,8 @@ function gateDataflow() {
 // gate:config-contract (ADR-0026) — the config.v1 deployment-config contract holds for every ADOPTED
 // service (the three planes: meeting-api · runtime · agent-api). Five checks per service:
 //   1. its config.v1.json declaration conforms to the sealed schema (the contract's validate.mjs);
-//   2. its vendored config_preflight.py is byte-identical to the canonical contract copy;
+//   2. its vendored config_preflight.py is byte-identical to the canonical contract copy, or its
+//      declared_settings.py uses the shared library's check, which says the same (library_copies.py);
 //   3. declaration → surfaces: every declared key appears in each deploy surface its `targets` names
 //      (compose: the service's `environment:` block, or .env.example when the service is env_file-fed;
 //      helm: what the service's templates set, see helmTextKeys; lite: the supervisord program's
@@ -1289,21 +1295,39 @@ const serviceDomain = (declPath) => {
   return top === "meetings" && MEETING_SERVICES.has(name) ? "meetings" : name;
 };
 
+// A service of meetings: its declaration, its source, and how it checks the one against the other: a
+// copy of the contract's preflight, or a module beside the declaration (`declared_settings.py`) that
+// hands it to the shared library's check.
+function pythonService(folder, pkg) {
+  const decl = whereIs(`${folder}/src/${pkg}/config.v1.json`, ROOT);
+  const copy = join(dirname(decl), "config_preflight.py");
+  const beside = existsSync(join(ROOT, dirname(decl))) ? readdirSync(join(ROOT, dirname(decl))).filter((n) => n.endsWith(".py")) : [];
+  const usesShared = !existsSync(join(ROOT, copy)) && beside.map((n) => readFileSync(join(ROOT, dirname(decl), n), "utf8")).some((text) =>
+    /^from vexa_shared\.settings_check import .*\bSettingsCheck\b/m.test(text) &&
+    /SettingsCheck\(\s*Path\(__file__\)\.with_name\("config\.v1\.json"\)/.test(text));
+  // The copy may already carry the module's new name.
+  const renamed = join(dirname(decl), "declared_settings.py");
+  const own = !existsSync(join(ROOT, copy)) && existsSync(join(ROOT, renamed)) ? renamed : copy;
+  return { decl, preflight: usesShared ? null : own, scan: sourceOf(folder, ROOT) };
+}
+
 const CONFIG_ADOPTED = [
   {
     service: "meeting-api",
-    decl: "meetings/meeting-api/vexa_meeting_api/machinery/infra/config.v1.json",
-    preflight: "meetings/meeting-api/vexa_meeting_api/machinery/infra/config_preflight.py",
-    scan: ["meetings/meeting-api/vexa_meeting_api"],
-    compose: "meeting-api", helm: ["deployment-meeting-api.yaml"], lite: "meeting-api",
+    ...pythonService("meetings/meeting-api", "meeting_api"),
+    compose: "meeting-api", helm: ["meeting-api/deployment.yaml"], lite: "meeting-api",
   },
   {
     service: "runtime",
-    decl: "meetings/runtime/src/runtime_kernel/config.v1.json",
-    preflight: "meetings/runtime/src/runtime_kernel/config_preflight.py",
-    scan: ["meetings/runtime/src"],
-    compose: "runtime", helm: ["deployment-runtime.yaml"], lite: "runtime",
+    ...pythonService("meetings/runtime", "runtime_kernel"),
+    compose: "runtime", helm: ["runtime/deployment.yaml"], lite: "runtime",
   },
+  // Deployed on its own (meetings/transcription/deploy), so it is on none of the three surfaces.
+  ...(existsSync(join(ROOT, "meetings/transcription/vexa_transcription/config.v1.json")) ? [{
+    service: "transcription",
+    ...pythonService("meetings/transcription", "transcription"),
+    compose: [], helm: [], lite: null,
+  }] : []),
   {
     service: "agent-api",
     decl: "core/agent/control_plane/config.v1.json",
@@ -1321,22 +1345,18 @@ const CONFIG_ADOPTED = [
   {
     // #526: the two services carrying today's fail-closed INTERNAL_API_SECRET guard.
     service: "admin-api",
-    decl: "meetings/identity/src/admin_api/config.v1.json",
-    preflight: "meetings/identity/src/admin_api/config_preflight.py",
-    scan: ["meetings/identity/src"],
-    compose: "admin-api", helm: ["deployment-admin-api.yaml"], lite: "admin-api",
+    ...pythonService("meetings/identity", "admin_api"),
+    compose: "admin-api", helm: ["identity/deployment.yaml"], lite: "admin-api",
   },
   {
     // the MCP surface a person's own agent connects to, and (ADR-0037) the ONE
     // MCP server every agent worker's toolbelt reaches through the gateway. Adopted late: it shipped
     // with ELEVEN env keys and no declaration and no preflight, so the one service whose whole job
     // is to be the product's front door was the one service nothing checked. Deployed on every
-    // surface now — compose, the chart's deployment-mcp.yaml and lite's [program:mcp].
+    // surface now — compose, the chart's mcp/deployment.yaml and lite's [program:mcp].
     service: "mcp",
-    decl: "meetings/clients/mcp/src/vexa_mcp/config.v1.json",
-    preflight: "meetings/clients/mcp/src/vexa_mcp/config_preflight.py",
-    scan: ["meetings/clients/mcp/src"],
-    compose: "mcp", helm: ["deployment-mcp.yaml"], lite: "mcp",
+    ...pythonService("meetings/clients/mcp", "vexa_mcp"),
+    compose: "mcp", helm: ["mcp/deployment.yaml"], lite: "mcp",
   },
   {
     // #1453 + the compose-service branch: flows is a DEPLOYABLE DOMAIN now, not a pair of host
@@ -1374,10 +1394,8 @@ const CONFIG_ADOPTED = [
   },
   {
     service: "gateway",
-    decl: "meetings/gateway/src/gateway/config.v1.json",
-    preflight: "meetings/gateway/src/gateway/config_preflight.py",
-    scan: ["meetings/gateway/src"],
-    compose: "gateway", helm: ["deployment-gateway.yaml"], lite: "gateway",
+    ...pythonService("meetings/gateway", "gateway"),
+    compose: "gateway", helm: ["gateway/deployment.yaml"], lite: "gateway",
   },
   {
     // Connections (ADR-0040). Adopted the day it entered the product tree. lite is null on
@@ -1408,7 +1426,7 @@ const CONFIG_ADOPTED = [
     preflight: null,
     scan: [], scanTs: ["meetings/clients/dashboard/src"],
     families: ["SMTP_", "AZURE_AD_", "ALLOW_REGISTRATIONS"],
-    compose: "dashboard", helm: ["deployment-dashboard.yaml"], lite: "dashboard",
+    compose: "dashboard", helm: ["dashboard/deployment.yaml"], lite: "dashboard",
   },
 ];
 
@@ -1507,22 +1525,26 @@ function liteProgramEnv(program) {
   const envLine = (section.match(/^environment=(.*)$/m) || [])[1] || "";
   return new Set([...envLine.matchAll(/([A-Z][A-Z0-9_]*)=/g)].map((x) => x[1]));
 }
-// key -> the entrypoint.sh line that exports it. A Map, not a Set, so check 6 can name file:line;
+// key -> "file:line" of the export, in entrypoint.sh and the steps of the start it runs (boot/*.sh). A Map, not a Set, so check 6 can name the place;
 // `.has()` keeps it a drop-in for check 3's fallback use. An `export` is read wherever it stands as a
 // shell word — indented inside an `if` or a `{ … }` group, after a `case` label on the same line,
 // after `;`, `&&` or `||` — not only at column 0: a setting the entrypoint exports from a branch
 // reaches every program all the same (architecture pass 6, S74). Comment lines are skipped.
 const LITE_EXPORT_RE = /(?:^|[\s;&|()])export\s+([A-Z][A-Z0-9_]*)=/g;
 const liteEntrypointExports = () => {
-  const lines = readFileSync(join(ROOT, "meetings", "shared", "deploy", "lite", "entrypoint.sh"), "utf8").split("\n");
+  const lite = join(ROOT, "meetings", "shared", "deploy", "lite");
+  const steps = readdirSync(join(lite, "boot")).filter((n) => n.endsWith(".sh")).sort().map((n) => `boot/${n}`);
   const out = new Map();
-  for (let i = 0; i < lines.length; i++) {
-    if (lines[i].trimStart().startsWith("#")) continue;
-    for (const m of lines[i].matchAll(LITE_EXPORT_RE)) if (!out.has(m[1])) out.set(m[1], i + 1);
+  for (const f of ["entrypoint.sh", ...steps]) {
+    const lines = readFileSync(join(lite, f), "utf8").split("\n");
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].trimStart().startsWith("#")) continue;
+      for (const m of lines[i].matchAll(LITE_EXPORT_RE)) if (!out.has(m[1])) out.set(m[1], `${f}:${i + 1}`);
+    }
   }
   return out;
 };
-// The keys meetings/shared/deploy/lite/entrypoint.sh exports that NO config.v1-adopted service declares,
+// The keys Lite's entrypoint (entrypoint.sh and boot/*.sh) exports that NO config.v1-adopted service declares,
 // each naming the program it belongs to. entrypoint.sh is a SHARED surface: its exports land in the
 // environment every supervisord program inherits, so a key cannot be attributed to one service the
 // way a compose `environment:` block or a helm template can. The list is therefore the honest
@@ -1568,6 +1590,10 @@ function gateConfigContract() {
   const envExample = dotEnvExampleKeys();
   const entrypointExports = liteEntrypointExports();
   const errs = [];
+  if (existsSync(join(ROOT, "meetings", "shared", "library"))) {
+    const copies = spawnSync("python3", [join(HERE, "tree", "library_copies.py"), ROOT], { encoding: "utf8" });
+    if (copies.status !== 0) errs.push(...(copies.stdout || copies.stderr || String(copies.error)).trim().split("\n"));
+  }
   const owners = carrierOwners();
   const edgeCarriers = new Set();
   let keyCount = 0, capCount = 0, edgeCount = 0;
@@ -1668,9 +1694,9 @@ function gateConfigContract() {
   //    service's docs and logs treat it as a credential and the other's print it.
   for (const [key, flags] of secrecy) if (flags.size > 1)
     errs.push(`${key}: declared secret by ${flags.get(true).join(", ")} and not by ${flags.get(false).join(", ")} — one setting, one "secret" flag`);
-  for (const [key, line] of entrypointExports) {
+  for (const [key, where] of entrypointExports) {
     if (declaredAnywhere.has(key) || CONFIG_SURFACE_ALLOW.has(key) || key in CONFIG_LITE_UNADOPTED) continue;
-    errs.push(`lite: meetings/shared/deploy/lite/entrypoint.sh:${line} exports ${key} but no adopted service's config.v1 declares it — declare it on the service that reads it, or list it in CONFIG_LITE_UNADOPTED (shared/checks/gates.mjs) naming the program it serves`);
+    errs.push(`lite: meetings/shared/deploy/lite/${where} exports ${key} but no adopted service's config.v1 declares it — declare it on the service that reads it, or list it in CONFIG_LITE_UNADOPTED (shared/checks/gates.mjs) naming the program it serves`);
   }
 
   if (errs.length) return fail(["config-contract (ADR-0026) — config.v1 violations:", ...errs.map((e) => "   " + e)]);
@@ -1681,12 +1707,12 @@ function gateConfigContract() {
   return true;
 }
 
-// gate:db-schema (#db-seal) — the DB schema is FROZEN in schema.seal.json. Any table/column add,
+// gate:db-schema (#db-seal) — the DB schema is FROZEN in meetings/shared/checks/seals/schema.json. Any table/column add,
 // drop, or change (in admin-api's models or meeting-api's mirror) trips this gate and requires a
 // deliberate `pnpm seal:schema` re-seal — a human review step. This is the structural enforcement of
 // "no unreviewed database changes": a stray migration or model edit can no longer land silently.
 function _schemaDigest() {
-  return JSON.parse(execSync("python3 shared/checks/schema_digest.py", { cwd: ROOT }).toString());
+  return JSON.parse(execSync("python3 shared/checks/tree/schema_digest.py", { cwd: ROOT }).toString());
 }
 
 function _flattenSchema(d) {
@@ -1700,10 +1726,10 @@ function _flattenSchema(d) {
 }
 
 function gateDbSchema() {
-  if (!existsSync(SCHEMA_SEAL)) return fail(["gate:db-schema — shared/checks/seals/schema.seal.json missing (run `pnpm seal:schema` to freeze the current DB schema)"]);
+  if (!existsSync(SCHEMA_SEAL)) return fail(["gate:db-schema — meetings/shared/checks/seals/schema.json missing (run `pnpm seal:schema` to freeze the current DB schema)"]);
   let current;
   try { current = _schemaDigest(); }
-  catch (e) { return fail([`gate:db-schema — could not compute the schema digest (python3 shared/checks/schema_digest.py):\n${errText(e).slice(-600)}`]); }
+  catch (e) { return fail([`gate:db-schema — could not compute the schema digest (python3 shared/checks/tree/schema_digest.py):\n${errText(e).slice(-600)}`]); }
   const cur = _flattenSchema(current);
   const old = _flattenSchema(JSON.parse(readFileSync(SCHEMA_SEAL, "utf8")));
   const errs = [];
@@ -1714,7 +1740,7 @@ function gateDbSchema() {
   // `CREATE TABLE IF NOT EXISTS` never adds it there (the flows `friction_occurrence.admitted` case).
   let gaps = [];
   try {
-    gaps = JSON.parse(execFileSync("python3", [join(ROOT, "shared", "checks", "schema_digest.py"), "--gaps"],
+    gaps = JSON.parse(execFileSync("python3", [join(ROOT, "shared", "checks", "tree", "schema_digest.py"), "--gaps"],
       { cwd: ROOT, input: readFileSync(SCHEMA_SEAL, "utf8"), encoding: "utf8" }));
   } catch (e) { return fail([`gate:db-schema — could not check migrations (schema_digest.py --gaps):\n${errText(e).slice(-600)}`]); }
   if (gaps.length) return fail([
@@ -1722,11 +1748,11 @@ function gateDbSchema() {
     ...gaps.map((e) => "   " + e),
   ]);
   if (errs.length) return fail([
-    "db-schema — the DB schema drifted from schema.seal.json. A deliberate change needs `pnpm seal:schema` + human review (lane:schema):",
+    "db-schema — the DB schema drifted from meetings/shared/checks/seals/schema.json. A deliberate change needs `pnpm seal:schema` + human review (lane:schema):",
     ...errs.map((e) => "   " + e),
   ]);
   const tables = new Set(Object.keys(cur).map((k) => k.split(".")[0]));
-  console.log(`  ✓ gate:db-schema — ${Object.keys(cur).length} columns across ${tables.size} sealed table(s) match shared/checks/seals/schema.seal.json`);
+  console.log(`  ✓ gate:db-schema — ${Object.keys(cur).length} columns across ${tables.size} sealed table(s) match meetings/shared/checks/seals/schema.json`);
   return true;
 }
 
@@ -1762,6 +1788,8 @@ const DB_SERVICE_ROOTS = [["core/agent/control_plane/", "agent-api"]];
 // The service a file belongs to: `core/<domain>/services/<name>/…` or `meetings/<name>/…`. The identity
 // service is deployed, and budgeted, as admin-api.
 function _serviceOf(path) {
+  // The tables both services know, when the seal names the library's file: they are meeting-api's.
+  if (path.startsWith("meetings/shared/library/vexa_shared/meeting_tables/")) return "meeting-api";
   const m = path.match(/\/services\/([^/]+)\//) || path.match(/^meetings\/(?!shared\/|clients\/)([^/]+)\//);
   return m && (m[1] === "identity" ? "admin-api" : m[1]);
 }
@@ -1859,26 +1887,28 @@ function gateDbBudget() {
 }
 
 // gate:lite-makefile (#581) — no comment line inside a `\`-continued recipe block in
-// meetings/shared/deploy/lite/Makefile. A bare `#` recipe line without a trailing `\` ENDS the continuation, so
+// meetings/shared/deploy/lite/Makefile or the file it includes, mk/image.mk. A bare `#` recipe line without a trailing `\` ENDS the continuation, so
 // make runs the rest in a separate shell where the block's variables are lost (the empty-$IMG
 // class: `docker run … $IMG` with no image); with a trailing `\` the shell comment swallows the
 // continued line instead. Either way the block silently breaks — commentary belongs ABOVE the
 // recipe, in `##` doc lines. Green-on-empty if the Makefile is absent.
 function gateLiteMakefile() {
-  const f = join(ROOT, "meetings", "shared", "deploy", "lite", "Makefile");
-  if (!existsSync(f)) { console.log("  ✓ gate:lite-makefile — no meetings/shared/deploy/lite/Makefile (green-on-empty)"); return true; }
-  const lines = readFileSync(f, "utf8").split("\n");
+  const lite = join(ROOT, "meetings", "shared", "deploy", "lite");
+  if (!existsSync(join(lite, "Makefile"))) { console.log("  ✓ gate:lite-makefile — no meetings/shared/deploy/lite/Makefile (green-on-empty)"); return true; }
   const errs = [];
-  let cont = false;  // the previous RECIPE line ended with `\` — we are inside a continued block
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const recipe = line.startsWith("\t");
-    if (recipe && cont && line.trim().startsWith("#"))
-      errs.push(`meetings/shared/deploy/lite/Makefile:${i + 1} — comment line inside a \`\\\`-continued recipe block (orphans the rest of the block's shell state; move it above the recipe as a \`##\` doc line)`);
-    cont = recipe && line.replace(/\s+$/, "").endsWith("\\");
+  for (const name of ["Makefile", "mk/image.mk"]) {
+    const lines = readFileSync(join(lite, name), "utf8").split("\n");
+    let cont = false;  // the previous RECIPE line ended with `\` — we are inside a continued block
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const recipe = line.startsWith("\t");
+      if (recipe && cont && line.trim().startsWith("#"))
+        errs.push(`meetings/shared/deploy/lite/${name}:${i + 1} — comment line inside a \`\\\`-continued recipe block (orphans the rest of the block's shell state; move it above the recipe as a \`##\` doc line)`);
+      cont = recipe && line.replace(/\s+$/, "").endsWith("\\");
+    }
   }
   if (errs.length) return fail(["lite-makefile (#581, the empty-$IMG class):", ...errs.map((e) => "   " + e)]);
-  console.log("  ✓ gate:lite-makefile — no comment lines inside continued recipe blocks (meetings/shared/deploy/lite/Makefile)");
+  console.log("  ✓ gate:lite-makefile — no comment lines inside continued recipe blocks (meetings/shared/deploy/lite/Makefile, mk/image.mk)");
   return true;
 }
 
@@ -1893,9 +1923,9 @@ function gateLiteMakefile() {
 // needs a DECLARATION — class `capability` with a degrade in that domain's config contract (the
 // #1453 `domain_present` pattern) — or a PUBLISH edge into flows. The edge and the clients reach a
 // domain only through a declared route binding (routes.v1 / mcp.tools.v1). The rule, the scanner
-// and the reasons live in shared/checks/check-domain-doors.mjs, measured against ADR-0037's figure; the
+// and the reasons live in shared/checks/tree/domain-doors.mjs, measured against ADR-0037's figure; the
 // doors already open on the line live
-// in shared/checks/domain-doors.allow.json, each pinned to path:line and each naming the ruling that
+// in shared/checks/settings/domain-doors.allow.json, each pinned to path:line and each naming the ruling that
 // closes it — checked in BOTH directions, so a stale entry is a failure and the list cannot rot.
 function gateDomainDoors() {
   let res;
@@ -1916,7 +1946,7 @@ function gateDomainDoors() {
 // resolution check runs first and offline, so an unresolvable control fails without reaching
 // calm-cli (which skips a requirement its loader cannot find); then the pinned calm-cli validates
 // the model and every control config against its schema, and the model against the pattern.
-// The rules and their reasons live in shared/checks/check-calm.mjs.
+// The rules and their reasons live in shared/checks/tree/calm.mjs.
 function gateCalm() {
   const res = checkCalmControls(ROOT);
   if (res.errs.length) return fail([`calm — controls that do not resolve (a control nobody can check):`, ...res.errs.map((e) => "   " + e)]);
@@ -1940,7 +1970,7 @@ function gateBankProfile() {
     return true;
   }
   if (!process.env.IMAGE_TAG) return fail(["gate:bank-profile — BANK_PROFILE=1 needs IMAGE_TAG (the release's vexaai/* images and vexaai/mock-bot at that tag)"]);
-  const r = spawnSync(join(ROOT, "meetings", "shared", "deploy", "bank-profile", "run.sh"), ["all"], { cwd: ROOT, stdio: "inherit" });
+  const r = spawnSync(join(ROOT, "meetings", "shared", "deploy", "helm", "tests", "hardened-cluster", "run.sh"), ["all"], { cwd: ROOT, stdio: "inherit" });
   if (r.status !== 0) return fail([`gate:bank-profile — the bank profile is red (exit ${r.status}); the report is in the run's output above`]);
   console.log("  ✓ gate:bank-profile — bank profile green: install, posture, sign-in, workspace, chat and meeting on both database paths");
   return true;
@@ -1983,7 +2013,7 @@ function gateFactParity() {
   catch (e) { return fail([`fact-parity: the checker or ${PARITY_MANIFEST} itself failed — ${errText(e).slice(0, 800)}`]); }
   if (!(res.manifest.facts || []).length) { console.log("  ✓ gate:fact-parity — no parity manifest yet (green-on-empty)"); return true; }
   if (res.errs.length) return fail([`fact-parity (P23, one writer per fact) — facts written twice that disagree:`, ...res.errs.map((e) => "   " + e)]);
-  console.log(`  ✓ gate:fact-parity — ${res.enforced.length} enforced fact(s) agree across ${res.enforced.reduce((n, f) => n + f.sites.length, 0)} site(s) · ${res.ledger.length} on the drift ledger, each pinned and naming its pending decision (\`node shared/checks/check-parity.mjs --ledger\`)`);
+  console.log(`  ✓ gate:fact-parity — ${res.enforced.length} enforced fact(s) agree across ${res.enforced.reduce((n, f) => n + f.sites.length, 0)} site(s) · ${res.ledger.length} on the drift ledger, each pinned and naming its pending decision (\`node shared/checks/tree/parity.mjs --ledger\`)`);
   return true;
 }
 
@@ -1994,7 +2024,7 @@ function gateFactParity() {
 // Makefile or shell script that fetches or builds it; only the declared subprocess loads an addon;
 // nothing a stock install runs or declares names it, bar named and reasoned mentions; and every library a
 // binding.gyp links logged in license-exceptions.json. The rule and its reasons live in
-// shared/checks/check-vendor-payload.mjs.
+// shared/checks/tree/vendor-payload.mjs.
 function gateVendorPayload() {
   let res;
   try { res = checkVendorPayload(ROOT); }
@@ -2007,10 +2037,10 @@ function gateVendorPayload() {
 // gate:host-demands (P24 — least demand on the host, fewest primitives) — every host-level demand an
 // install makes of the operator's platform (a hostPath, a host namespace, root, an added capability,
 // the container engine's socket, a DaemonSet or ClusterRole, a database superuser/CREATEDB/CREATEROLE/
-// extension) is a shared/checks/host-demands.json entry pointing at a row of the platform-requirements table
+// extension) is a shared/checks/settings/host-demands.json entry pointing at a row of the platform-requirements table
 // the operator reads. A new demand fails until it is either made unnecessary or listed with its reason;
 // an entry whose demand is gone fails too, so the list only shrinks. The rule lives in
-// shared/checks/check-host-demands.mjs.
+// shared/checks/tree/host-demands.mjs.
 function gateHostDemands() {
   let res;
   try { res = checkHostDemands(ROOT); }
@@ -2051,7 +2081,7 @@ function gateBrainInstall() {
 // file names is in api.v1 (or is the ws.v1 address), and the example hook of the broker's contract and
 // webhook.v1 accept each other's examples. The hook the Connection really declares is pinned by hash and
 // is not read, nor is LEGACY in the broker's hook_specs.py. What the check reads, and what it cannot see,
-// is in shared/checks/check-brain-meetings.mjs.
+// is in shared/checks/across-systems/brain-meetings.mjs.
 function gateBrainMeetings() {
   let res;
   try { res = checkBrainMeetings(ROOT); }
@@ -2063,7 +2093,7 @@ function gateBrainMeetings() {
 
 const which = process.argv[2] || "all";
 
-// `seal` (not a gate) — (re)freeze the current published contracts into contracts.seal.json.
+// `seal` (not a gate) — (re)freeze the current published contracts into meetings/shared/checks/seals/contracts.json.
 // Run when sealing Stage 1 or when re-sealing a back-compatible change (contract review).
 if (which === "seal") {
   const seal = {};
@@ -2072,10 +2102,10 @@ if (which === "seal") {
   console.log(`sealed ${Object.keys(seal).length} contract(s) → ${rel(SEAL_FILE)}`);
   process.exit(0);
 }
-// `seal-schema` (not a gate) — freeze the current DB schema (tables+columns) into schema.seal.json.
-// Run ONLY after a deliberately-reviewed model change (the diff of shared/checks/seals/schema.seal.json IS the review).
+// `seal-schema` (not a gate) — freeze the current DB schema (tables+columns) into meetings/shared/checks/seals/schema.json.
+// Run ONLY after a deliberately-reviewed model change (the diff of meetings/shared/checks/seals/schema.json IS the review).
 if (which === "seal-schema") {
-  const digest = execSync("python3 shared/checks/schema_digest.py", { cwd: ROOT }).toString();
+  const digest = execSync("python3 shared/checks/tree/schema_digest.py", { cwd: ROOT }).toString();
   writeFileSync(SCHEMA_SEAL, digest.endsWith("\n") ? digest : digest + "\n");
   const flat = _flattenSchema(JSON.parse(digest));
   const tables = new Set(Object.keys(flat).map((k) => k.split(".")[0]));
@@ -2089,7 +2119,7 @@ if (which === "seal-arch") {
   writeFileSync(ARCH_SEAL, JSON.stringify({ "shared/docs/calm/architecture.calm.json": h }, null, 2) + "\n");
   console.log(`sealed shared/docs/calm/architecture.calm.json (${h.slice(0, 12)}…) → ${rel(ARCH_SEAL)}`);
   // Regenerate the concise DSL projection from the same baseline so it never lags the seal.
-  execSync("node shared/checks/arch-dsl.mjs --write", { cwd: ROOT, stdio: "inherit" });
+  execSync("node shared/checks/tree/arch-dsl.mjs --write", { cwd: ROOT, stdio: "inherit" });
   process.exit(0);
 }
 // `fast` — what a push and a pull request are checked with: every check that reads the tree and needs no service, no test

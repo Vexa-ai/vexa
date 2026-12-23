@@ -1,0 +1,18 @@
+{
+ "title": "a proposed change without its proof",
+ "schema": "agent-jobs.schema.json#/$defs/activity",
+ "verdict": "refuse",
+ "value": {
+  "steps": [],
+  "proposal": {
+   "name": "edit_page",
+   "arguments": {
+    "text": "New"
+   },
+   "tool": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+   "rev": 3,
+   "record": "66666666-6666-4666-8666-666666666666",
+   "record_rev": 2
+  }
+ }
+}

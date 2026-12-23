@@ -6,7 +6,7 @@ Worker.loop, phase) with the window, the schedules pass and the queue replaced b
   3 a triggers phase that raises (the enqueue's Fail 503 on lock 7005) does not stop the queue: the runners still claim, the
     failure is counted in PHASES (/readyz worker_phase_errors) and in errors, and the stream is read again next tick;
   4 a runner whose claim raises is counted (PHASES work, errors), and the runners go on claiming (no runner dies on one failure);
-  5 queue-first: the schedules are their own phase after triggers (not inside it); no schedules pass runs while event items wait
+  5 queue-first: the schedules pass runs on a thread of its own, after triggers (not inside it); no schedules pass runs while event items wait
     unclaimed at the queue's head, and a constant in-flight event load (items claimed and running) never starves them.
   python3 core/tests/states/worker_priority_test.py"""
 import os, sys, threading, time, types, uuid
@@ -30,8 +30,8 @@ W.S = types.SimpleNamespace(seedkeys=types.SimpleNamespace(key_id=lambda op, k: 
 
 # ---- the loop: triggers, then schedules, with the queue on the runners ---------------------------------------------------
 w2 = W.Worker(OP, tick=0.02)
-M = {"window": 0, "schedules": 0, "claims": 0, "raise_triggers": 0, "raise_claim": 0, "ticks_behind": 0, "in_triggers": 0}
-STATE = ["behind"]; INTRIG = [False]
+M = {"window": 0, "schedules": 0, "claims": 0, "raise_triggers": 0, "raise_claim": 0, "ticks_behind": 0, "on_the_tick": 0}
+STATE = ["behind"]
 def window2():
     M["window"] += 1
     with w2.lk: w2.more = False
@@ -45,18 +45,14 @@ def window2():
     if STATE[0] == "capped":                                      # left at READS_PER_TICK: the next tick reads on
         with w2.lk: w2.more = True
     return False
-def triggers2():
-    INTRIG[0] = True
-    try: W.Worker.triggers(w2)
-    finally: INTRIG[0] = False
 def schedules2():
     M["schedules"] += 1
-    if INTRIG[0]: M["in_triggers"] += 1
+    if threading.current_thread().name != "worker-schedules": M["on_the_tick"] += 1
 def claim_one2():
     M["claims"] += 1
     if M["raise_claim"]: M["raise_claim"] -= 1; raise RuntimeError("claim: 503")
     return None
-w2.window = window2; w2.triggers = triggers2; w2.claim_one = claim_one2; w2.schedules = schedules2
+w2.window = window2; w2.claim_one = claim_one2; w2.schedules = schedules2
 w2.on = lambda: True; w2.clock = lambda: None; w2.lifetime = lambda ch: None
 W.CLAIM_S = 0.0; W.WINDOWS_S = 0.01                               # every tick reads and kicks the runners (no listener named anything)
 threading.Thread(target=w2.loop, daemon=True).start()
@@ -66,7 +62,8 @@ STATE[0] = "capped"; s0 = M["schedules"]; time.sleep(0.2)
 check("1 left at READS_PER_TICK: no schedules pass", M["schedules"] == s0, dict(M))
 STATE[0] = "caught"; time.sleep(0.2)
 check("2 caught up: the schedules pass runs (not starved once caught up)", M["schedules"] >= 1, dict(M))
-check("5 the schedules are their own phase, never inside triggers", M["in_triggers"] == 0 and "schedules" in W.SEEN["phase_ms"], (dict(M), W.SEEN["phase_ms"]))
+check("5 the schedules pass runs on its own thread, never inside triggers or on the tick's thread; /readyz has its time",
+      M["on_the_tick"] == 0 and W.SCHED["ms"] is not None and "schedules" not in W.SEEN["phase_ms"], (dict(M), dict(W.SCHED), W.SEEN["phase_ms"]))
 STOP_LOAD = threading.Event()
 def steady():                                                     # a constant in-flight event load: items claimed and done all the time
     k = 0

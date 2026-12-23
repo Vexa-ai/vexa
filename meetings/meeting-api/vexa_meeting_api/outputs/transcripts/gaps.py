@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from vexa_meeting_api.doors.outbound.runtime_fault import safe_text
+from vexa_meeting_api.doors.outbound.stored_text import safe_text
 
 #: A start at or above this is an epoch second: an offset into a meeting never comes near it.
 EPOCH_THRESHOLD_S = 1_000_000_000  # 2001-09-09

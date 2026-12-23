@@ -165,7 +165,7 @@ async def _resolve_native(store: TranscriptStore, meeting_id: int) -> Optional["
 #     name the meeting); and
 #   * ``sig``  — HMAC-SHA256 of the ``payload`` string, keyed with the whole token, hex.
 #
-# The collector rebuilds the token from ``auth`` with the secret that minted it (``ADMIN_TOKEN``),
+# The collector rebuilds the token from ``auth`` with the secret that minted it (``MEETING_TOKEN_SECRET``),
 # so the bearer itself never enters Redis, then admits the entry only when the signature holds, the
 # token is valid, and the payload's ``meeting_id`` is the token's. Anything else is acknowledged and
 # dropped. The check sits on the stream-facing paths (``consume_segments``, ``reclaim_segments``);
@@ -202,7 +202,7 @@ def _verify_entry(fields: dict) -> bool:
     from vexa_meeting_api.doors.inbound.meeting_token import sign, verify_meeting_token
 
     auth, sig, payload = fields.get("auth"), fields.get("sig"), fields.get("payload")
-    secret = os.environ.get("ADMIN_TOKEN")
+    secret = os.environ.get("MEETING_TOKEN_SECRET")
     if not (isinstance(auth, str) and isinstance(sig, str) and isinstance(payload, str) and secret):
         return False
     if not _SIG_FORM.fullmatch(sig):
@@ -210,7 +210,7 @@ def _verify_entry(fields: dict) -> bool:
     if auth.count(".") != 1:
         return False
     # The entry carries the token's header.payload only; its signature is recomputed under the
-    # MeetingToken key (derived from ADMIN_TOKEN, meeting_token.sign), never the admin secret itself.
+    # MeetingToken key (derived from MEETING_TOKEN_SECRET, meeting_token.sign), never that secret itself.
     token = f"{auth}.{_b64url(sign(auth.encode('ascii', 'replace'), secret))}"
     try:
         claims = verify_meeting_token(token, secret=secret)

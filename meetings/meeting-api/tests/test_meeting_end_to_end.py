@@ -32,7 +32,7 @@ HOOK_URL = "https://hooks.example.test/vexa"
 
 @pytest.fixture(autouse=True)
 def _admin_token(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)  # POST /bots mints a MeetingToken signed with this
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)  # POST /bots mints a MeetingToken signed with this
 
 
 class _RecordingRedis:

@@ -2,11 +2,11 @@
 
 `gate:licenses` (ADR-0004, `shared/checks/gates.mjs`) scans the resolved **npm** dependency
 tree (`pnpm licenses list --json`) and every **Python** package an image installs
-(`shared/docs/licenses/python-licenses.json`, `shared/checks/check-python-licenses.mjs`). Neither half
+(`shared/docs/licenses/python-licenses.json`, `shared/checks/release/python-licenses.mjs`). Neither half
 sees **non-dependency artifacts baked into the images** — model weights pulled from a model
 hub, or a service binary built from source at image-build time. This file is the
 packaging-side complement: every such artifact is recorded here with its license, mirrored
-into the per-release SPDX SBOM (`shared/checks/sbom.mjs`), and — for baked binaries and pinned
+into the per-release SPDX SBOM (`shared/checks/release/sbom.mjs`), and — for baked binaries and pinned
 container images — audited by **`gate:image-licenses`** against
 [`shared/docs/licenses/image-licenses.json`](image-licenses.json) (#653).
 

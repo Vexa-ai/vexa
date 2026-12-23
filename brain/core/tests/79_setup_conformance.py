@@ -27,10 +27,10 @@ S.pool = ConnectionPool(dsn(DB, "core_app", APP_PW), min_size=1, max_size=1, ope
 S.seedkeys.OPERATOR = OP
 W.S = S
 import limits as L
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "installer"))); from pkg.corepath import seed_root   # noqa: E402 (brain/; PKG_SEED: the stand seed)
-W.LIMS, W.CEILS, _ = L.check(json.load(open(os.path.join(seed_root(), "product", "operator", "limits.json"))))   # the golden Limits record
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "shared"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/)
+W.LIMS, W.CEILS, _ = L.check(limits_record())   # the golden Limits record
 assert W.LIMS, "the golden Limits record is invalid"
-r_ = S.write(OP, [{"op": "node", "key": "operator:limits", "as": "l", "body": json.load(open(os.path.join(seed_root(), "product", "operator", "limits.json")))},
+r_ = S.write(OP, [{"op": "node", "key": "operator:limits", "as": "l", "body": limits_record()},
                   {"op": "link", "src": ALL, "dst": "l", "kind": "see"}])   # read as "all" (limits.read: pub_node)
 assert isinstance(r_, list), r_                                   # reads refuse 503 without it (step 54: the limits stay the operator's record)
 LAND = {"op": "link", "src": ALL, "dst": "s", "kind": 110}

@@ -59,4 +59,4 @@ The first row that matches is what the bot does. It tries a request up to four t
 schema, and both sides are tested against the same files: the client in
 [`contract.test.ts`](../../../bot/modules/whisper/src/contract.test.ts), the service in
 [`test_contract.py`](../../../transcription/tests/test_contract.py). Sealed in
-`shared/checks/seals/contracts.seal.json`.
+`meetings/shared/checks/seals/contracts.json`.

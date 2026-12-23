@@ -135,7 +135,7 @@ async def test_a_redis_restart_is_noticed_on_the_next_tick():
 # ── the spawn and the session's end ─────────────────────────────────────────────────────────────
 
 def _app(r, monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     runtime = FakeRuntimeClient()
     client = TestClient(create_app(meeting_repo=InMemoryMeetingRepo(), runtime=runtime,
                                    token_secret=SECRET, bot_redis=_users(r)))

@@ -1,8 +1,12 @@
-# helm · tests
+# tests
 
-Smoke tests for the `vexa` Helm chart: `test_helm_lint.sh` (chart lint) and `test_template.sh` (render/template validation, including the `storage.s3` wiring and the renders it must refuse). `test_image_digests.sh` pins every image by digest and checks the refusals; `test_redis_security_context.sh` covers the Redis pod and container security contexts. Run as part of the helm deploy checks.
+What a render must hold, and a run on a locked-down cluster. `run.sh` needs no cluster, only `helm`.
 
-Install-leg helpers (the `validate-helm-k3s` release leg uses both):
-
-- `s3-fixture.yaml` — a TEST-ONLY S3 (versitygw, POSIX backend, pinned by digest) plus the Job that creates its `vexa-recordings` bucket. The chart runs no object store, so an install from `values-test.yaml` needs this running first; its header has the commands, including the random-credential Secret it reads.
-- `recording_roundtrip.py` — run inside the meeting-api pod: uploads a recording the way a bot does, finalizes and plays it back through the gateway, deletes it, and lists the bucket prefix at each step.
+- `hardened-cluster/` — Installs and uses Vexa on a cluster that allows almost nothing
+- `recording_roundtrip.py` — Uploads, plays and deletes a recording through an installed release; runs inside the meeting-api pod
+- `run.sh` — Runs every `test_*.sh` here and fails if one fails
+- `s3-fixture.yaml` — An object store for test installs only: an install from `values-test.yaml` needs it first, and its header has the commands
+- `test_helm_lint.sh` — The chart lints
+- `test_image_digests.sh` — Every image can be pinned by digest, and what must be refused is refused
+- `test_redis_security_context.sh` — The Redis pod's and container's rights
+- `test_template.sh` — Everything else a render must hold or refuse: storage, secrets, sign-in, network rules, the runtime and its bots

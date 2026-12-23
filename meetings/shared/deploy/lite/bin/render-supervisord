@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """render-supervisord <template> <output> — write the supervisor config Lite runs, with the runtime
-caller credential (read from stdin) in the environment of the programs that hold it.
+caller credential and the secret the runtime signs its events with (read from stdin, one per line) in
+the environment of the programs that hold them. The two may be equal.
 
 Every supervisord program inherits supervisord's own environment, so a secret the entrypoint exported
-would reach all of them. The runtime caller credential is therefore not exported: the template names
-it as ``@RUNTIME_API_TOKEN@`` in the ``environment=`` lines of the runtime and of its two callers, and
-this writes a copy with the value in place, readable by root only (0600 in a 0700 directory). The
-value must be at least 32 bytes of URL-safe characters (what `secrets.token_hex` and
+would reach all of them. Neither value is therefore exported: the template names them as
+``@RUNTIME_API_TOKEN@`` (the runtime and its two callers) and ``@RUNTIME_CALLBACK_SECRET@`` (the
+runtime and meeting-api) in ``environment=`` lines, and this writes a copy with the values in place,
+readable by root only (0600 in a 0700 directory). Each value must be at least 32 bytes of URL-safe characters (what `secrets.token_hex` and
 `openssl rand -hex` produce), so it cannot break out of the quoted ``environment=`` value. Prints
 nothing but errors.
 """
@@ -14,30 +15,35 @@ import os
 import re
 import sys
 
-PLACEHOLDER = "@RUNTIME_API_TOKEN@"
+NAMES = ("RUNTIME_API_TOKEN", "RUNTIME_CALLBACK_SECRET")
 MIN_BYTES = 32
 SAFE = re.compile(r"[A-Za-z0-9._~+/=-]+")
 
 
-def render(template: str, token: str) -> str:
-    if len(token.encode("utf-8")) < MIN_BYTES or not SAFE.fullmatch(token):
-        raise ValueError(
-            "RUNTIME_API_TOKEN must be at least 32 characters of A-Z a-z 0-9 . _ ~ + / = - "
-            "(openssl rand -hex 32)")
-    if PLACEHOLDER not in template:
-        raise ValueError(f"the supervisor template names no {PLACEHOLDER}")
-    return template.replace(PLACEHOLDER, token)
+def render(template: str, token: str, callback_secret: str) -> str:
+    for name, value in zip(NAMES, (token, callback_secret)):
+        if len(value.encode("utf-8")) < MIN_BYTES or not SAFE.fullmatch(value):
+            raise ValueError(
+                f"{name} must be at least 32 characters of A-Z a-z 0-9 . _ ~ + / = - "
+                "(openssl rand -hex 32)")
+        if f"@{name}@" not in template:
+            raise ValueError(f"the supervisor template names no @{name}@")
+        template = template.replace(f"@{name}@", value)
+    return template
 
 
 def main(argv):
     if len(argv) != 3:
-        print("usage: render-supervisord <template> <output>  (token on stdin)", file=sys.stderr)
+        print("usage: render-supervisord <template> <output>  (token and callback secret on stdin, one per line)", file=sys.stderr)
         return 2
     template_path, output_path = argv[1], argv[2]
-    token = sys.stdin.read().strip()
+    values = [line.strip() for line in sys.stdin.read().splitlines()]
+    if len(values) != len(NAMES):
+        print(f"render-supervisord: expected {' and '.join(NAMES)} on stdin, one per line", file=sys.stderr)
+        return 1
     try:
         with open(template_path, encoding="utf-8") as f:
-            text = render(f.read(), token)
+            text = render(f.read(), *values)
     except ValueError as exc:
         print(f"render-supervisord: {exc}", file=sys.stderr)
         return 1

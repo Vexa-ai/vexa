@@ -20,10 +20,12 @@ HEADERS = {"x-user-id": "7"}
 
 
 @pytest.fixture(autouse=True)
-def _admin_token(monkeypatch):
-    monkeypatch.setenv("ADMIN_TOKEN", "admin-key-for-tests-0123456789abcdef")
+def _required_keys(monkeypatch):
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", "admin-key-for-tests-0123456789abcdef")
     monkeypatch.setenv("VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE", "/run/vexa-identity/public/key.pem")
+    monkeypatch.setenv("BOT_REDIS_PASSWORD_SECRET", "bot-redis-key-for-tests-0123456789abcdef")
     monkeypatch.setenv("RUNTIME_API_TOKEN", "runtime-caller-token-for-tests-0123456789abcdef")
+    monkeypatch.setenv("RUNTIME_CALLBACK_SECRET", "runtime-callback-key-for-tests-0123456789abcdef")
     monkeypatch.setenv("DB_PASSWORD", "db-password-for-tests-0123456789abcdef")
 
 
@@ -55,8 +57,9 @@ def test_declaration_loads_and_is_internally_consistent():
     # required-explicit is exactly the A4 boot bar, gateway-identity.v1's verification key, the
     # runtime caller credential every spawn presents, and the database password
     required = {k["key"] for k in decl["keys"] if k["class"] == "required-explicit"}
-    assert required == {"ADMIN_TOKEN", "VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE", "RUNTIME_API_TOKEN",
+    assert required == {"MEETING_TOKEN_SECRET", "BOT_REDIS_PASSWORD_SECRET", "RUNTIME_CALLBACK_SECRET", "VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE", "RUNTIME_API_TOKEN",
                         "DB_PASSWORD"}
+    assert "ADMIN_TOKEN" not in {k["key"] for k in decl["keys"]}  # the administrator's key is not this service's
 
 
 def test_preflight_refuses_a_boot_without_a_real_database_password(monkeypatch):
@@ -113,11 +116,15 @@ def test_db_pool_keys_declared_defaulted():
 # ── boot preflight (A4, now declaration-driven) ──────────────────────────────────────────────────
 
 
-def test_preflight_refuses_to_boot_without_admin_token(monkeypatch):
-    monkeypatch.delenv("ADMIN_TOKEN", raising=False)
+BOT_KEYS = ("MEETING_TOKEN_SECRET", "BOT_REDIS_PASSWORD_SECRET")
+
+
+@pytest.mark.parametrize("key", [*BOT_KEYS, "RUNTIME_CALLBACK_SECRET"])
+def test_preflight_refuses_to_boot_without_a_key_bots_depend_on(monkeypatch, key):
+    monkeypatch.delenv(key, raising=False)
     with pytest.raises(cp.ConfigError) as ei:
         cp.preflight()
-    assert "ADMIN_TOKEN" in str(ei.value), "the boot error must NAME the missing required key"
+    assert key in str(ei.value), "the boot error must NAME the missing required key"
 
 
 #: Every value this repository has shipped for the admin key, on any surface: compose's .env.example
@@ -135,23 +142,48 @@ PUBLISHED_ADMIN_TOKENS = (
 )
 
 
-def test_the_admin_token_declaration_forbids_every_published_value():
+@pytest.mark.parametrize("key", BOT_KEYS)
+def test_a_bot_key_declaration_forbids_every_published_value(key):
     decl = {k["key"]: k for k in cp.load_declaration()["keys"]}
-    assert set(PUBLISHED_ADMIN_TOKENS) <= set(decl["ADMIN_TOKEN"]["forbidden_values"])
+    assert set(PUBLISHED_ADMIN_TOKENS) <= set(decl[key]["forbidden_values"])
 
 
+@pytest.mark.parametrize("key", BOT_KEYS)
 @pytest.mark.parametrize("published", PUBLISHED_ADMIN_TOKENS)
-def test_preflight_refuses_every_published_admin_token(monkeypatch, published):
-    """The admin key is the MeetingToken key's root: a value this repository published is no secret,
+def test_preflight_refuses_every_published_value(monkeypatch, published, key):
+    """An upgrade gives these two keys the admin key's value: one this repository published is no secret,
     so the boot refuses it by name — with surrounding whitespace too — and never echoes it."""
     for value in (published, f" {published} "):
-        monkeypatch.setenv("ADMIN_TOKEN", value)
+        monkeypatch.setenv(key, value)
         with pytest.raises(cp.ConfigError) as ei:
             cp.preflight()
         said = str(ei.value)
-        assert "ADMIN_TOKEN" in said and "PLACEHOLDER" in said
+        assert key in said and "PLACEHOLDER" in said
         if published not in ("token", "secret", "default"):  # words the refusal's own prose uses
             assert published not in said, "a refusal must never echo the value"
+
+
+def test_the_keys_bots_depend_on_may_all_hold_one_value(monkeypatch):
+    """An upgrade first gives every new key the value in use, so nothing refuses equal values."""
+    for key in (*BOT_KEYS, "RUNTIME_CALLBACK_SECRET", "RUNTIME_API_TOKEN"):
+        monkeypatch.setenv(key, "one-value-for-every-key-0123456789abcdef")
+    cp.preflight()
+
+
+def test_a_short_callback_secret_starts_with_a_warning(monkeypatch, caplog):
+    """An installation that brings a short key of an earlier release still starts; the warning names the
+    setting and the advised length, never the value or how long it is."""
+    from vexa_meeting_api.__main__ import _callback_secret_at_boot
+
+    monkeypatch.setenv("RUNTIME_CALLBACK_SECRET", "s" * 32)
+    assert _callback_secret_at_boot() == "s" * 32
+    assert not caplog.records
+    monkeypatch.setenv("RUNTIME_CALLBACK_SECRET", "s" * 13)
+    assert _callback_secret_at_boot() == "s" * 13
+    (record,) = caplog.records
+    said = record.getMessage()
+    assert record.levelname == "WARNING" and "RUNTIME_CALLBACK_SECRET" in said and "32 bytes" in said
+    assert "sss" not in said and "13" not in said
 
 
 def test_preflight_reports_capability_rows(monkeypatch):
@@ -289,6 +321,7 @@ class _ProbeServer:
         self.headers: list = []
         self.model_body = b'{"data":[{"id":"local-model"}]}'
         self.requests = []
+        self.agents: list = []
         self._server = None
         self._thread = None
 
@@ -310,6 +343,7 @@ class _ProbeServer:
                 outer.audio = self.rfile.read(int(self.headers.get("Content-Length", 0)))
                 outer.paths.append(self.path)
                 outer.headers.append(dict(self.headers))
+                outer.agents.append(self.headers.get("User-Agent"))
                 self.send_response(outer.routes.get(self.path, outer.default_status))
                 self.end_headers()
 
@@ -700,3 +734,13 @@ def test_probe_without_a_model_asks_for_whisper_1_and_reds_a_validating_backend(
         result = cp._http_probe(_stt_probe_spec()["http"], env, timeout=5)
     assert result["ok"] is False and result["kind"] == "invalid_endpoint"
     assert srv.models == ["whisper-1"]
+
+
+def test_the_probe_names_itself():
+    """A bot filter in front of an endpoint answers urllib's default agent 403 before it reads the
+    token; that verdict is a configuration fault, and launches are refused on a token that works."""
+    with _ProbeServer(routes={_STT_PATH: 200}) as srv:
+        env = {"TRANSCRIPTION_SERVICE_URL": srv.base, "TRANSCRIPTION_SERVICE_TOKEN": "tok"}
+        assert cp._http_probe(_stt_probe_spec()["http"], env, timeout=5)["ok"] is True
+    assert srv.agents == [cp.PROBE_USER_AGENT]
+    assert "urllib" not in cp.PROBE_USER_AGENT.lower()

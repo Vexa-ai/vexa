@@ -10,12 +10,9 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from vexa_meeting_api.bots.spawn import mint_meeting_token
-from vexa_meeting_api.outputs.join_screenshots import (
-    JOIN_SCREENSHOT_MAX_BYTES,
-    build_router,
-    delete_meeting_screenshots,
-    screenshot_key,
-)
+from vexa_meeting_api.outputs.join_screenshots import build_router, delete_meeting_screenshots
+from vexa_meeting_api.outputs.join_screenshots.keys import screenshot_key
+from vexa_meeting_api.outputs.join_screenshots.upload import JOIN_SCREENSHOT_MAX_BYTES
 from vexa_meeting_api.outputs.recordings.fakes import InMemoryRecordingRepo, InMemoryStorage
 
 SECRET = "test-admin-token"

@@ -1,7 +1,7 @@
 """The ICS feed size cap: a deployment setting, sized for a real calendar, applied while streaming.
 
 Offline: the pinned transport refuses loopback by design, so these replace
-``webhooks.ssrf.build_pinned_transport`` with an httpx MockTransport.
+``vexa_shared.outbound_url.build_pinned_transport`` with an httpx MockTransport.
 """
 from __future__ import annotations
 
@@ -44,8 +44,8 @@ def _fetch(monkeypatch, *, body=None, status=200, content=None, headers=None):
             return httpx.Response(status, text=body, headers=headers or {})
         return httpx.MockTransport(handler)
 
-    import vexa_meeting_api.events.webhooks.ssrf as ssrf
-    monkeypatch.setattr(ssrf, "build_pinned_transport", fake_transport)
+    import vexa_shared.outbound_url as outbound_url
+    monkeypatch.setattr(outbound_url, "build_pinned_transport", fake_transport)
     return asyncio.run(cal_adapters.fetch_ics(URL))
 
 
@@ -203,8 +203,8 @@ async def test_work_calendar_with_years_of_history_imports_its_next_meeting(monk
     def fake_transport(**_kw):
         return httpx.MockTransport(lambda request: httpx.Response(200, text=feed))
 
-    import vexa_meeting_api.events.webhooks.ssrf as ssrf
-    monkeypatch.setattr(ssrf, "build_pinned_transport", fake_transport)
+    import vexa_shared.outbound_url as outbound_url
+    monkeypatch.setattr(outbound_url, "build_pinned_transport", fake_transport)
     monkeypatch.delenv("CALENDAR_MAX_ICS_BYTES", raising=False)  # stock config must suffice
 
     store = InMemoryTranscriptStore()

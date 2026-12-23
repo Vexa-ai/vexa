@@ -1,46 +1,8 @@
-"""PUBLISHING MEETING FACTS INTO FLOWS — meetings tells, it does not ask.
+"""Meeting facts handed to an outside events API: a meeting started, completed, or was shared.
 
-An ad hoc bot — one started via the MCP `request_meeting_bot` verb, never through a
-calendar invite — never produced a `post_meeting` reaction. Only `invite_intake` (flows' own flow)
-ever told flows that a meeting started or finished (`emit_started` / `emit_completed`,
-`flows_defs/production.py`); meeting-api's only outbound door was the operator
-webhook (`webhooks/system.py`), and flows does not read it. This module is the missing edge:
-meeting-api telling flows itself, the way identity's `admin_api/app/events.py` already tells it
-about onboarding and agent-api's `control_plane/publish.py` already tells it about desk facts. Copy
-those two files' argument before you copy their code — it is the same argument one layer down.
-
-A PUBLISH EDGE IS NOT A DEPENDENCY:
-
-  * a DEPENDENCY is a call whose answer the caller needs. This module has none — nothing the
-    lifecycle callback does branches on whether flows heard about it.
-  * a PUBLISH is a fact handed over. Best-effort, bounded, swallowed. A deployment with no flows
-    domain runs meetings exactly as one with a flows domain does, and so does one where flows is
-    down or slow — that is a PROFILE, not a degraded state.
-
-So `VEXA_FLOWS_API_URL` / `VEXA_FLOWS_API_KEY` are declared as a `publish-edge` in `config.v1.json`,
-matching agent-api's own spelling of the URL key (identity's admin-api spelled it bare
-`FLOWS_API_URL` until it was aligned to the name the other two publishers already used; the
-bare name is still honoured there for one release, with a boot warning).
-
-THE SOURCE_EVENT_ID MATCHES FLOWS' OWN SCHEME ON PURPOSE (`live-<meeting_id>` / `done-<meeting_id>`
-— see `meeting_started_source_id` / `meeting_completed_source_id`), not a meeting-api-flavoured
-id. flows admits on `(source_event_id, flow)` (`flows/admission.py`): the same id from two
-producers is one reaction, not two. `invite_intake` still runs its own `emit_started` /
-`emit_completed` for calendar-intake meetings, and will until it is retired — matching ids is what
-lets this ship as a SECOND, redundant, self-deduping producer today rather than requiring that
-retirement first. A meeting-api-flavoured id would double-fire `post_meeting` on every calendar
-meeting the day this lands.
-
-WHAT THIS BUYS AND WHAT IT DOES NOT: it makes an ad hoc meeting reach `live_meeting` /
-`post_meeting` for the first time. It does NOT carry an invite's `participants` / `group` —
-meeting-api's domain holds no invite, so it cannot state who was invited, only who spawned the
-bot (`uid`) and which call it was (`meeting_id` / `native` / `platform`). For a calendar-intake
-meeting the DUAL-PRODUCER race usually resolves in THIS module's favour on `meeting.completed` (it
-fires the instant the DB row flips to `completed`; `invite_intake`'s own `emit_completed` only
-fires after its next poll tick) — so `process_meeting`'s room-read (`flows_steps/meeting.py
-room_order`) degrades to an EMPTY room rather than to invite order on that path, until
-`invite_intake`'s producer is retired or this module is taught to carry participants too. Flagged,
-not silently absorbed — see the filed issue.
+A publish is a fact handed over, never a question: nothing a meeting does depends on whether it was
+heard, and a deployment with no events API configured runs meetings the same way. This serves an installation that runs an events engine
+beside the meetings services.
 """
 from __future__ import annotations
 
@@ -48,6 +10,8 @@ import json
 import logging
 import os
 from typing import Optional
+
+from vexa_meeting_api.events.ticket import with_ticket
 
 EVENT_MEETING_STARTED = "meeting.started"
 EVENT_MEETING_COMPLETED = "meeting.completed"
@@ -127,72 +91,13 @@ async def publish(event_type: str, source_event_id: str, refs: dict,
         return False
 
 
-# ── the subject ticket each fact carries ────────────────────────────────────────────────────────
-#: The signing key meeting-api's tickets are made with (Ed25519, PKCS#8 PEM). Held by meeting-api
-#: alone; the gateway's service door holds its public half and refuses a flows call that acts for a
-#: person unless a ticket names that person for that call.
-TICKET_KEY_ENV = "VEXA_SUBJECT_TICKET_KEY_FILE"
-#: What a meeting fact lets flows do for the meeting's owner: read the transcript (and share it),
-#: run the autonomous post-meeting turn, write the desks, name who pays for the room.
-TICKET_CLASSES = ("transcript.read", "chat.autonomous", "desk.write", "room.bills_to")
-#: Post-meeting processing, its retries and its fan-out.
-TICKET_TTL_SEC = 3 * 86400
-
-_ticket_signer_cache: dict = {}
-
-
-def _ticket_signer():
-    """`key.sign` for the configured key, loaded once per path; None (with one warning per path)
-    when no key is configured or it cannot be read."""
-    path = (os.getenv("VEXA_SUBJECT_TICKET_KEY_FILE") or "").strip()
-    if path in _ticket_signer_cache:
-        return _ticket_signer_cache[path]
-    signer = None
-    if not path:
-        log.warning("subject_ticket_key_missing: %s is not set; meeting facts are published "
-                    "without a subject ticket and the gateway door will refuse the flows calls "
-                    "they cause (subject_ticket_required)", TICKET_KEY_ENV)
-    else:
-        try:
-            from vexa_meeting_api.doors.inbound.identity_token import read_signing_key
-            signer = read_signing_key(path).sign
-        except Exception as e:  # noqa: BLE001 — a publish never fails over its ticket
-            log.warning("subject_ticket_key_unreadable: %s=%s could not be loaded (%s); meeting "
-                        "facts are published without a subject ticket and the gateway door will "
-                        "refuse the flows calls they cause (subject_ticket_required)",
-                        TICKET_KEY_ENV, path, type(e).__name__)
-    _ticket_signer_cache[path] = signer
-    return signer
-
-
-def with_ticket(refs: dict, source_event_id: str, *, uid, meeting_id, platform="",
-                native="") -> dict:
-    """`refs` plus `_tickets`: one meetings event ticket naming the meeting's owner (`uid`), this
-    meeting and the fact it came from. `refs` unchanged when no key is configured or the mint
-    fails — the fact is still published."""
-    sign = _ticket_signer()
-    if sign is None:
-        return refs
-    from vexa_meeting_api.events import subject_ticket
-    try:
-        ticket = subject_ticket.mint(
-            sign, iss=subject_ticket.MEETINGS, kind=subject_ticket.EVENT, sub=uid,
-            cls=TICKET_CLASSES, evt=source_event_id, ttl=TICKET_TTL_SEC, mid=meeting_id,
-            native=subject_ticket.native_of(platform, native))
-    except Exception as e:  # noqa: BLE001 — a publish never fails over its ticket
-        log.warning("subject_ticket_mint_failed: %s for %s (%s); published without a ticket",
-                    source_event_id, uid, e)
-        return refs
-    return {**refs, subject_ticket.REFS_KEY: [ticket]}
-
-
 def meeting_started_source_id(meeting_id) -> str:
-    """Matches `invite_intake`'s own `emit_started` id exactly — see the module docstring."""
+    """One id per meeting, so a repeated publish is admitted once."""
     return f"live-{meeting_id}"
 
 
 def meeting_completed_source_id(meeting_id) -> str:
-    """Matches `invite_intake`'s own `emit_completed` id exactly — see the module docstring."""
+    """One id per meeting, for the same reason."""
     return f"done-{meeting_id}"
 
 

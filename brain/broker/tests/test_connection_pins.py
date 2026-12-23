@@ -2,13 +2,16 @@
 
 Where a Person's key goes is the broker's own reviewed config (connection_pins.v1.json in the image), not the Connection node:
 a Connection edited in the brain to another host, or to another key header, is not run, and a door request for it is refused
-with nothing sent. The pinned values, which are the ones production's vexa-meetings Connection uses, pass."""
+with nothing sent. The pinned values pass.
+
+The pins of the image are hashes of declarations that packages carry, and those packages are not in this repository. So the host and
+the key header tested here are the image's own, and the calls and the whole body are made up below, pinned by their sha256 the way
+connection_pins.v1.json pins the real ones."""
 from __future__ import annotations
 
 import base64
 import copy
 import json
-import os
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -28,8 +31,31 @@ BROKER_ID = "55555555-5555-4555-8555-555555555555"
 COLLECTION = "66666666-6666-4666-8666-666666666666"
 NODE = "77777777-7777-4777-8777-777777777777"
 KEY = "person-own-vexa-key-0123456789"
-SEED = Path(os.environ.get("PKG_SEED") or Path(__file__).resolve().parents[3] / "app" / "stand-seed") / "meetings" / "vexa-meetings.connection"
-MEETINGS = json.loads(SEED.read_text())
+MEETINGS = {
+    "kind": "Connection", "name": "vexa-meetings", "host": "api.cloud.vexa.ai", "auth": "person", "key_header": "X-API-Key",
+    "grant_days": 365,
+    "calls": {
+        "account": {"method": "GET", "path": "/auth/me", "args": [], "money": False, "keep": ["id"]},
+        "items.list": {"method": "GET", "path": "/items", "args": ["limit"], "money": False, "keep": ["items.id", "has_more"]},
+    },
+}
+#: broker.v1's own example of a calendar Connection, with a hook
+CALENDAR = {**json.loads((Path(__file__).resolve().parents[2] / "core" / "contracts" / "broker.v1" / "golden" / "accept-17-a-google-calendar-connection-whose-person-s-grant-is-made-with-t.json").read_text())["value"],
+            "hook": {"scheme": "token", "spec": {"token_header": "x-goog-channel-token", "id_headers": ["x-goog-channel-id"],
+                                                 "keep_headers": ["x-goog-channel-id", "x-goog-resource-state"]}}}
+
+
+def _made_up_pins():
+    """the image's pins, with the made-up declarations' hashes in place of the real ones"""
+    pins = copy.deepcopy(cx.load_pins())
+    pins["vexa-meetings"]["calls"] = {c: cx.digest(d) for c, d in MEETINGS["calls"].items()}
+    pins["google-calendar"].update(calls={c: cx.digest(d) for c, d in CALENDAR["calls"].items()}, body=cx.digest(CALENDAR))
+    return pins
+
+
+@pytest.fixture
+def made_up(monkeypatch):
+    monkeypatch.setattr(cx, "PINS", _made_up_pins())
 
 
 def _edited(**change):
@@ -197,7 +223,7 @@ class FakeGrants:
 
 
 @pytest.fixture
-def door(broker, monkeypatch, tmp_path):
+def door(broker, monkeypatch, tmp_path, made_up):
     sent = []
 
     def upstream(request: httpx.Request):
@@ -244,9 +270,9 @@ def test_through_the_door_an_edited_connection_is_refused_and_nothing_is_sent(do
 
 
 # ---- a person's calls, pinned by sha256 ----------------------------------------------------
-def test_the_seed_meetings_calls_are_the_pinned_ones():
-    assert cx.load_pins()["vexa-meetings"]["calls"] == {c: cx.digest(d) for c, d in MEETINGS["calls"].items()}
+def test_each_call_runs_only_as_its_pinned_declaration(made_up):
     assert all(cx.call_pinned(MEETINGS, c) == "" for c in MEETINGS["calls"])
+    assert all(cx.call_pinned(MEETINGS, c, pins=cx.load_pins()) == "call_unpinned" for c in MEETINGS["calls"])   # not the image's declarations
 
 
 def test_a_call_an_install_adds_on_the_pinned_host_is_refused_and_nothing_is_sent(door):
@@ -271,7 +297,7 @@ def test_a_pinned_call_changed_in_the_brain_is_refused_and_nothing_is_sent(door,
     assert sent == []
 
 
-def test_a_person_pin_with_no_calls_runs_no_call():
+def test_a_person_pin_with_no_calls_runs_no_call(made_up):
     assert cx.call_pinned(MEETINGS, "account", pins={"vexa-meetings": {"host": "api.cloud.vexa.ai", "key_header": "X-API-Key"}}) == "call_unpinned"
     assert cx.call_pinned(MEETINGS, "account", pins={}) == "call_unpinned"
     assert cx.call_pinned(MEETINGS, "nope") == "call_unpinned"
@@ -280,7 +306,7 @@ def test_a_person_pin_with_no_calls_runs_no_call():
     assert cx.call_pinned({"name": "vexa-accounts", "auth": "service", "calls": {}}, "x") == ""   # a service pin: service_key.py's own pins
 
 
-def test_declared_call_refuses_an_unpinned_person_call_itself():
+def test_declared_call_refuses_an_unpinned_person_call_itself(made_up):
     body = copy.deepcopy(MEETINGS)
     body["calls"]["account"]["method"] = "DELETE"
     with pytest.raises(gr.Refused) as e:
@@ -314,14 +340,12 @@ def test_calls_go_only_on_a_persons_call_pin(tmp_path, pin):
 
 
 # ---- a whole body pinned by sha256: runs unvouched only when it is byte for byte the reviewed one ------
-CALENDAR = json.loads((SEED.parents[1] / "connectors" / "google-calendar.connection").read_text())
+def test_a_body_is_pinned_by_the_hash_of_all_of_it(made_up):
+    assert cx.fits(CALENDAR) == "" and cx.body_pinned(CALENDAR)
+    assert not cx.body_pinned(CALENDAR, pins=cx.load_pins())      # the image pins another body under this name
 
 
-def test_the_calendar_body_pin_is_the_seeds_whole_body():
-    assert cx.load_pins()["google-calendar"]["body"] == cx.digest(CALENDAR) and cx.body_pinned(CALENDAR)
-
-
-def test_an_unvouched_connection_whose_whole_body_is_pinned_runs(tmp_path):
+def test_an_unvouched_connection_whose_whole_body_is_pinned_runs(tmp_path, made_up):
     c = _conns(tmp_path, CALENDAR, vouched=False)
     assert c.refresh() == ["google-calendar"]
 
@@ -334,20 +358,20 @@ def test_an_unvouched_connection_whose_whole_body_is_pinned_runs(tmp_path):
     lambda b: b["calls"]["calendar.events"]["keep"].append("items.attendees.displayName"),
     lambda b: b["hook"]["spec"]["keep_headers"].pop(),
 ])
-def test_an_unvouched_connection_differing_in_any_field_is_not_run(tmp_path, edit):
+def test_an_unvouched_connection_differing_in_any_field_is_not_run(tmp_path, made_up, edit):
     body = copy.deepcopy(CALENDAR)
     edit(body)
     assert not cx.body_pinned(body)
     assert _conns(tmp_path, body, vouched=False).refresh() == []
 
 
-def test_the_operators_vouch_still_runs_a_body_the_pin_does_not_hold(tmp_path):
+def test_the_operators_vouch_still_runs_a_body_the_pin_does_not_hold(tmp_path, made_up):
     body = copy.deepcopy(CALENDAR)
     body["grant_days"] = 90
     assert not cx.body_pinned(body) and _conns(tmp_path, body, vouched=True).refresh() == ["google-calendar"]
 
 
-def test_an_unvouched_connection_with_no_body_pin_is_not_run(tmp_path):
+def test_an_unvouched_connection_with_no_body_pin_is_not_run(tmp_path, made_up):
     assert "body" not in cx.load_pins()["vexa-meetings"]
     assert _conns(tmp_path, MEETINGS, vouched=False).refresh() == []
 

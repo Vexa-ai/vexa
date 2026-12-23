@@ -70,7 +70,7 @@ class Runner(Protocol):
 
 
 class E2EAccounts:
-    def __init__(self, broker, *, sign_in, keys: gr.KeptKeys, grants, owner: str, connection: str, runner: Optional[Runner],
+    def __init__(self, broker, *, sign_in, keys: Any, grants, owner: str, connection: str, runner: Optional[Runner],
                  now: Callable[[], float] = time.time):
         self.b, self.sign_in, self.keys, self.grants = broker, sign_in, keys, grants
         self.owner, self.connection, self.runner, self.now = owner, connection, runner, now
@@ -169,11 +169,11 @@ class E2EAccounts:
             return
         for gid, e in list(self._index().items()):
             try:
-                self._step(gid, e)
+                self._step(gid, e, self.runner)
             except Failed:
                 continue                                  # the runner or the core did not answer: the next pass tries again
 
-    def _step(self, gid: str, e: dict) -> None:
+    def _step(self, gid: str, e: dict, runner: Runner) -> None:
         now, state = self.now(), e.get("state")
         if state == "asking":
             if now - float(e.get("at", 0)) >= TTL:
@@ -185,7 +185,7 @@ class E2EAccounts:
                 e = dict(e, nonce=rid)
                 self._set(gid, e)                         # kept before the ask: a retry asks again under the same id
             try:
-                self.runner.ask_create(rid, e["person"])
+                runner.ask_create(rid, e["person"])
             except Refused:
                 self._set(gid, None)                      # the request was not taken: nothing made
                 log_event("e2e_given_up", fields={})
@@ -193,7 +193,7 @@ class E2EAccounts:
             self._set(gid, dict(e, state="waiting", asked=now))
         elif state == "waiting":
             try:
-                got = self.runner.reply(e["nonce"], e["person"])
+                got = runner.reply(e["nonce"], e["person"])
             except Refused:
                 self._set(gid, dict(e, state="ending"))   # refused, or not an answer: whatever was made is deleted
                 log_event("e2e_not_kept", fields={})
@@ -225,7 +225,7 @@ class E2EAccounts:
             if self.keys.has(gid):
                 self.keys.end(gid, why="e2e_deleted")     # whatever path led here, no key outlives its account
             try:
-                self.runner.ask_delete(secrets.token_hex(16), cur["person"])
+                runner.ask_delete(secrets.token_hex(16), cur["person"])
             except Refused:
                 log_event("e2e_delete_refused", level="warning", fields={})   # the runner's own sweep deletes it within the hour
             else:
@@ -290,6 +290,6 @@ def from_env(broker, env, door) -> Optional[E2EAccounts]:
         raise ValueError("VEXA_BROKER_E2E_OWNER (a Person's uuid) and VEXA_BROKER_E2E_CONNECTION (a Connection's name) go together")
     if door.sign_in is None or door.keys is None:
         raise ValueError("VEXA_BROKER_E2E_OWNER needs the Connections collection (VEXA_CONNECTIONS_COLLECTION): it keeps keys as a sign-in does")
-    from .e2e_runner import from_env as runner_from_env  # noqa: PLC0415
+    from .e2e_runner import from_env as runner_from_env
     return E2EAccounts(broker, sign_in=door.sign_in, keys=door.keys, grants=door.grants, owner=owner, connection=conn,
                        runner=runner_from_env(broker, env))

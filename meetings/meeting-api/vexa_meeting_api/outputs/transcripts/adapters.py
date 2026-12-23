@@ -17,15 +17,14 @@ redis installed in the test venv — which is why ``pyproject.toml`` needs NO ``
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import os
-import secrets
 from datetime import datetime, timezone
 from typing import Optional
 
 from vexa_meeting_api.meeting.sharing import access_list as share_access
+from vexa_meeting_api.meeting.sharing.grant import build_share_grant, secret_hash, validate_transcript_grant
 from vexa_meeting_api.outputs.transcripts.cursor import RETRACTED_TTL_SEC, changed_since, iso, retracted_key
 from vexa_meeting_api.outputs.transcripts.ports import ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, RedisBus, TranscriptStore, deletion_stamp
 from vexa_meeting_api.outputs.transcripts.segment_time import EPOCH_THRESHOLD_S, in_time_order
@@ -66,33 +65,8 @@ def _deletable(Meeting, user_id, account: bool):
     return Meeting.user_id == user_id if account else _owned(Meeting, user_id)
 
 
-def _sha(s: str) -> str:
-    return hashlib.sha256(s.encode()).hexdigest()
-
-
 def _now() -> datetime:
     return datetime.now(timezone.utc)
-
-
-def _build_share_grant(mode: str, allowed_emails, expires_in_sec: int) -> "tuple[dict, str]":
-    """The share-grant record and its one-time secret. ONE definition, because there are now two
-    ways to address the meeting it is minted on — the (platform, native) pair and the ROW id — and
-    two copies of the hash-at-rest shape would be two places to get the hashing wrong."""
-    from datetime import timedelta
-
-    secret = secrets.token_urlsafe(24)
-    grant = {
-        "id": secrets.token_hex(8),
-        "secret_hash": _sha(secret),
-        "mode": mode,
-        "allowed_emails": list(allowed_emails or []),
-        "expires_at": (_now() + timedelta(seconds=int(expires_in_sec))).isoformat(),
-        "revoked": False,
-        # When it was minted: a person the owner removed is refused by any grant minted BEFORE the
-        # removal and admitted by a fresh invite minted after it (share_access.redeem_refusal).
-        "created_at": _now().isoformat(),
-    }
-    return grant, secret
 
 
 def _iso_utc(dt) -> Optional[str]:
@@ -103,33 +77,6 @@ def _iso_utc(dt) -> Optional[str]:
         return None
     aware = dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
     return aware.isoformat().replace("+00:00", "Z")
-
-
-def _expired(iso: Optional[str]) -> bool:
-    """True if the ISO-8601 timestamp is in the past (None = never expires)."""
-    if not iso:
-        return False
-    try:
-        exp = datetime.fromisoformat(iso.replace("Z", "+00:00"))
-        if exp.tzinfo is None:
-            exp = exp.replace(tzinfo=timezone.utc)
-        return exp < _now()
-    except ValueError:
-        return False
-
-
-def validate_transcript_grant(grant: dict, user_email: Optional[str]) -> Optional[str]:
-    """Shared (fake + real) validation of a transcript share grant → an error code, or None if OK.
-    open = anyone authenticated; restricted = the caller's verified email ∈ allowed_emails."""
-    if grant.get("revoked"):
-        return "revoked"
-    if _expired(grant.get("expires_at")):
-        return "expired"
-    if grant.get("mode") == "restricted":
-        allowed = {e.lower() for e in grant.get("allowed_emails", [])}
-        if not user_email or user_email.lower() not in allowed:
-            return "not_allowed"
-    return None
 
 
 def _doc_ref(doc: dict) -> dict:
@@ -663,7 +610,7 @@ class SqlAlchemyTranscriptStore:
         from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 
         from vexa_meeting_api.outputs.transcripts.models import Meeting
-        from vexa_meeting_api.doors.outbound.runtime_fault import Budget
+        from vexa_meeting_api.doors.outbound.stored_text import Budget
         from vexa_meeting_api.meeting.tables import stale_requested
         from vexa_meeting_api.meeting.record.projection import DEFAULT_LIST_LIMIT, LIST_PIN_STATUSES, has_capture, project_list_data
 
@@ -715,9 +662,10 @@ class SqlAlchemyTranscriptStore:
                             else (Meeting.created_at.desc(), Meeting.id.desc()))
             statuses = (frozenset(status) if isinstance(status, (list, tuple, set, frozenset))
                         else frozenset([status]) if status else frozenset())
-            # /bots/status: a status set inside the pinned ones makes the pin a no-op predicate that
-            # lets the owner/workspace branch range-scan the (key, pin) prefix of the event-order index
-            # instead of visiting every row the account owns.
+            # A status set inside the pinned ones makes the pin a no-op predicate that lets the
+            # owner/workspace branch range-scan the (key, pin) prefix of the event-order index instead
+            # of visiting every row the account owns. /bots/status also asks for `needs_help`, which is
+            # not pinned: that read goes through the status index, which holds the live rows only.
             pin_prefix = bool(statuses) and statuses <= LIST_PIN_STATUSES
 
             def _branch(name, cond, with_room):
@@ -728,8 +676,8 @@ class SqlAlchemyTranscriptStore:
                     cols.append(room_expr.label("room"))
                 s = select(*cols).where(cond)
                 if status:
-                    # A sequence selects a SET of statuses in SQL (`/bots/status` wants the five
-                    # non-terminal ones) — a caller's handful of live meetings, not their history (#803).
+                    # A sequence selects a SET of statuses in SQL (`/bots/status` wants the
+                    # running ones) — a caller's handful of live meetings, not their history (#803).
                     s = s.where(
                         Meeting.status.in_(tuple(status))
                         if isinstance(status, (list, tuple, set, frozenset))
@@ -1008,7 +956,7 @@ class SqlAlchemyTranscriptStore:
             meeting = (await db.execute(stmt)).scalars().first()
             if not meeting:
                 return None
-            grant, secret = _build_share_grant(mode, allowed_emails, expires_in_sec)
+            grant, secret = build_share_grant(mode, allowed_emails, expires_in_sec)
             data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
             data["share_grants"] = list(data.get("share_grants", [])) + [grant]
             meeting.data = data
@@ -1087,7 +1035,7 @@ class SqlAlchemyTranscriptStore:
             if not meeting or not isinstance(meeting.data, dict):
                 return None
             data = dict(meeting.data)
-            h = _sha(secret)
+            h = secret_hash(secret)
             grant = next((g for g in data.get("share_grants", []) if g.get("secret_hash") == h), None)
             if not grant:
                 return {"error": "invalid"}
@@ -2143,7 +2091,9 @@ class SqlAlchemyTranscriptStore:
             await db.commit()
             return True
 
-    async def prepare_completed_artifact_deletion(self, user_id, meeting_id, *, account=False) -> "Optional[dict]":
+    async def prepare_completed_artifact_deletion(
+        self, user_id, meeting_id, *, account=False, check_recording=None
+    ) -> "Optional[dict]":
         from datetime import datetime, timezone
 
         from sqlalchemy import select
@@ -2161,6 +2111,9 @@ class SqlAlchemyTranscriptStore:
             if meeting.status not in ("completed", "failed"):
                 return {"error": "conflict"}
             data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
+            if check_recording is not None:
+                for recording in data.get("recordings") or []:
+                    check_recording(recording)
             prior = data.get("artifact_deletion") or {}
             already_deleted = bool(
                 prior and prior.get("state", "completed") == "completed"
@@ -2178,7 +2131,7 @@ class SqlAlchemyTranscriptStore:
                 "already_deleted": already_deleted,
             }
 
-    async def mark_delete_when_ended(self, user_id, meeting_id) -> "Optional[dict]":
+    async def mark_delete_when_ended(self, user_id, meeting_id, *, check_recording=None) -> "Optional[dict]":
         from datetime import datetime, timezone
 
         from sqlalchemy import select
@@ -2197,6 +2150,9 @@ class SqlAlchemyTranscriptStore:
             if meeting.status in ("completed", "failed"):
                 return {"terminal": True}
             data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
+            if check_recording is not None:
+                for recording in data.get("recordings") or []:
+                    check_recording(recording)
             if not data.get(DELETE_WHEN_ENDED_FIELD):
                 data[DELETE_WHEN_ENDED_FIELD] = {
                     "requested_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")}

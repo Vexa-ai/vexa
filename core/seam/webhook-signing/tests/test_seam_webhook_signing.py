@@ -105,7 +105,7 @@ def stack(pg_url):
     mp.setenv("ADMIN_API_TOKEN", ADMIN_TOKEN)
     mp.setenv("INTERNAL_API_SECRET", INTERNAL_SECRET)
     mp.setenv("DEV_MODE", "false")
-    mp.setenv("ADMIN_TOKEN", "seam-meeting-token-secret")  # meeting-api mints the MeetingToken with it
+    mp.setenv("MEETING_TOKEN_SECRET", "seam-meeting-token-secret")  # meeting-api mints the MeetingToken with it
     mp.setenv("TRANSCRIPTION_SERVICE_URL", "http://stt.test/transcribe")
     mp.setenv("TRANSCRIPTION_SERVICE_TOKEN", "seam-stt-token")
 
@@ -141,7 +141,7 @@ def stack(pg_url):
     runtime = FakeRuntimeClient()
     meeting_app = create_meeting_app(
         meeting_repo=repo, runtime=runtime,
-        token_secret="seam-meeting-token-secret",  # the production entrypoint passes ADMIN_TOKEN here
+        token_secret="seam-meeting-token-secret",  # the production entrypoint passes MEETING_TOKEN_SECRET here
         webhook_sink=WebhookSink(transport, resolver=resolver),
     )
     meeting_url, meeting_srv = _serve(meeting_app)

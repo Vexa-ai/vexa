@@ -1,10 +1,9 @@
 """meeting_token.py — the MeetingToken: the one credential a meeting bot holds.
 
-An HS256 JWT signed with the MeetingToken key. That key is DERIVED from the deployment's admin secret
-(``ADMIN_TOKEN``, admin-api's ``ADMIN_API_TOKEN``) as HMAC-SHA256(admin secret, ``KEY_LABEL``) — never
-the admin secret itself, so the key that signs a bot's credential is not the key that mints API keys,
-and no new secret has to be distributed: meeting-api is the only service that mints or verifies a
-MeetingToken. ``bot_spawn`` mints one per bot session, bound to that session's connection id (claim
+An HS256 JWT signed with the MeetingToken key. That key is DERIVED from
+``MEETING_TOKEN_SECRET`` as HMAC-SHA256(secret, ``KEY_LABEL``). Earlier releases derived it the same way
+from ``ADMIN_TOKEN``: with that value in ``MEETING_TOKEN_SECRET`` every token is the same byte for byte.
+meeting-api is the only service that mints or verifies a MeetingToken. ``bot_spawn`` mints one per bot session, bound to that session's connection id (claim
 ``session_uid``), and places it in the bot's invocation. The bot presents it as
 ``Authorization: Bearer <token>`` on the only three doors it calls:
 
@@ -38,6 +37,7 @@ class InvalidMeetingToken(ValueError):
     to another session). The message names the reason, never the token."""
 
 
+SECRET_ENV = "MEETING_TOKEN_SECRET"
 #: The purpose the MeetingToken key is derived for (fact meeting-token-key-label). A new label is a
 #: new key: every token minted under the old one is refused.
 KEY_LABEL = b"vexa/meeting-token/v1"
@@ -47,7 +47,7 @@ SCOPE = "transcribe:write"
 
 
 def signing_key(secret: str) -> bytes:
-    """The MeetingToken key for the admin secret ``secret``: HMAC-SHA256(secret, KEY_LABEL)."""
+    """The MeetingToken key for ``secret``: HMAC-SHA256(secret, KEY_LABEL)."""
     return hmac.new(secret.encode("utf-8"), KEY_LABEL, hashlib.sha256).digest()
 
 
@@ -65,10 +65,10 @@ def _b64url_decode(text: str) -> bytes:
 
 
 def _key(secret: Optional[str], action: str) -> str:
-    key = secret if secret is not None else os.environ.get("ADMIN_TOKEN")
+    key = secret if secret is not None else os.environ.get(SECRET_ENV)
     if not key:
         error = InvalidMeetingToken if action == "verify" else ValueError
-        raise error(f"ADMIN_TOKEN not configured; cannot {action} MeetingToken")
+        raise error(f"{SECRET_ENV} not configured; cannot {action} MeetingToken")
     return key
 
 
@@ -83,7 +83,7 @@ def mint_meeting_token(
     secret: Optional[str] = None,
 ) -> str:
     """Mint the MeetingToken for ONE bot session (``session_uid``, the spawn's connection id),
-    signed with the key derived from ``ADMIN_TOKEN`` (or ``secret``). Stateless: no token table; the
+    signed with the key derived from ``MEETING_TOKEN_SECRET`` (or ``secret``). Stateless: no token table; the
     doors re-verify it."""
     if not session_uid:
         raise ValueError("a MeetingToken is bound to a session; session_uid is required")

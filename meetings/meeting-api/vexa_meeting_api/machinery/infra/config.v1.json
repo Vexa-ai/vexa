@@ -3,43 +3,98 @@
  "service": "meeting-api",
  "keys": [
   {
-   "key": "ADMIN_TOKEN",
+   "key": "MEETING_TOKEN_SECRET",
    "class": "required-explicit",
    "secret": true,
-   "description": "the admin secret admin-api holds (ADMIN_API_TOKEN). meeting-api never signs with it directly: the MeetingToken key is derived from it as HMAC-SHA256(ADMIN_TOKEN, \"vexa/meeting-token/v1\") (meeting_token.signing_key), which HS256-signs the per-spawn MeetingToken AND verifies the lifecycle callback, the recordings upload and the transcript stream entries; unset, every POST /bots would 500, so the boot refuses instead (A4). A PUBLISHED PLACEHOLDER is refused on the same terms as INTERNAL_API_SECRET: the literal is in this repository, so anyone can forge a MeetingToken and upload a recording against any meeting (A19). The list is the internal-secret placeholders plus every default and example this repository has shipped for the admin key on any surface (compose, Helm, Lite, CI, docs); it is held equal to admin-api's ADMIN_API_TOKEN by fact admin-token-placeholders.",
+   "description": "signs the token each bot carries, and checks it on the bot's callbacks, uploads and transcript entries; the id that names this deployment in an exported meeting is derived from it too. A new installation gives it a value of its own. On an upgrade, give it the value of ADMIN_TOKEN: every token is then the same byte for byte, and the bots that are in a meeting keep working, also when you go back to the earlier release. It may equal another key's value: nothing refuses that. Another value refuses the bots that are in a meeting, so whoever changes it does so while no bot runs.",
    "forbidden_values": [
-     "vexa-internal-secret",
-     "lite-internal-secret",
-     "changeme",
-     "change-me",
-     "CHANGE-ME",
-     "default",
-     "secret",
-     "dev-admin-token",
-     "CHANGE_ME",
-     "ci-admin-token",
-     "gate-admin-token",
-     "test-admin-token",
-     "test-admin-token-t3",
-     "vexa-admin-token",
-     "vexa-admin-token-2024",
-     "token",
-     "strong-random-token",
-     "your-secret",
-     "your-secret-token",
-     "your-secret-admin-token",
-     "your-secure-admin-token",
-     "your-admin-token",
-     "your-admin-api-token",
-     "your_admin_api_token",
-     "your_admin_api_key",
-     "your_admin_api_key_here",
-     "YOUR_ADMIN_KEY",
-     "YOUR_ADMIN_API_KEY",
-     "YOUR_ADMIN_TOKEN_FROM_DOTENV",
-     "admin-secret",
-     "admin-key",
-     "test-admin-key"
+    "vexa-internal-secret",
+    "lite-internal-secret",
+    "changeme",
+    "change-me",
+    "CHANGE-ME",
+    "default",
+    "secret",
+    "dev-admin-token",
+    "CHANGE_ME",
+    "ci-admin-token",
+    "gate-admin-token",
+    "test-admin-token",
+    "test-admin-token-t3",
+    "vexa-admin-token",
+    "vexa-admin-token-2024",
+    "token",
+    "strong-random-token",
+    "your-secret",
+    "your-secret-token",
+    "your-secret-admin-token",
+    "your-secure-admin-token",
+    "your-admin-token",
+    "your-admin-api-token",
+    "your_admin_api_token",
+    "your_admin_api_key",
+    "your_admin_api_key_here",
+    "YOUR_ADMIN_KEY",
+    "YOUR_ADMIN_API_KEY",
+    "YOUR_ADMIN_TOKEN_FROM_DOTENV",
+    "admin-secret",
+    "admin-key",
+    "test-admin-key"
+   ]
+  },
+  {
+   "key": "BOT_REDIS_PASSWORD_SECRET",
+   "class": "required-explicit",
+   "secret": true,
+   "description": "each bot's own Redis password is derived from it and the bot's session. A new installation gives it a value of its own. On an upgrade, give it the value of ADMIN_TOKEN: every password is then the same byte for byte, and the bots that are in a meeting keep working, also when you go back to the earlier release. It may equal another key's value: nothing refuses that. Another value locks out the bots that are in a meeting, so whoever changes it does so while no bot runs.",
+   "forbidden_values": [
+    "vexa-internal-secret",
+    "lite-internal-secret",
+    "changeme",
+    "change-me",
+    "CHANGE-ME",
+    "default",
+    "secret",
+    "dev-admin-token",
+    "CHANGE_ME",
+    "ci-admin-token",
+    "gate-admin-token",
+    "test-admin-token",
+    "test-admin-token-t3",
+    "vexa-admin-token",
+    "vexa-admin-token-2024",
+    "token",
+    "strong-random-token",
+    "your-secret",
+    "your-secret-token",
+    "your-secret-admin-token",
+    "your-secure-admin-token",
+    "your-admin-token",
+    "your-admin-api-token",
+    "your_admin_api_token",
+    "your_admin_api_key",
+    "your_admin_api_key_here",
+    "YOUR_ADMIN_KEY",
+    "YOUR_ADMIN_API_KEY",
+    "YOUR_ADMIN_TOKEN_FROM_DOTENV",
+    "admin-secret",
+    "admin-key",
+    "test-admin-key"
+   ]
+  },
+  {
+   "key": "RUNTIME_CALLBACK_SECRET",
+   "class": "required-explicit",
+   "secret": true,
+   "description": "signs every event the Runtime sends (X-Runtime-Signature); the Runtime and every service that receives its events hold the same value; at least 32 bytes are advised, and a shorter one is named in a warning at start. RUNTIME_API_TOKEN lets a caller start workloads and signs nothing. A new installation gives this key a value of its own. On an upgrade, give it the value of RUNTIME_API_TOKEN: every signature is then the same byte for byte, also when you go back to the earlier release. It may equal another key's value: nothing refuses that. Whoever changes it does so while no bot runs.",
+   "forbidden_values": [
+    "vexa-internal-secret",
+    "lite-internal-secret",
+    "changeme",
+    "change-me",
+    "CHANGE-ME",
+    "default",
+    "secret"
    ]
   },
   {
@@ -383,16 +438,58 @@
   {
    "key": "RECORDING_BUCKET",
    "class": "defaulted",
-   "default": "recordings",
-   "description": "recordings bucket for the standalone recordings composition (the unified app uses MINIO_BUCKET first)",
+   "default": "vexa",
+   "description": "recordings bucket when MINIO_BUCKET is unset",
    "targets": []
   },
   {
    "key": "STORAGE_BACKEND",
    "class": "defaulted",
    "default": "minio",
-   "description": "storage-backend label stamped into the recording's meeting.data JSONB; helm sets s3",
+   "description": "where recordings are stored, stamped on each recording: azure is Azure Blob Storage, gcs is Google Cloud Storage, minio and s3 are the S3-compatible store of the MINIO_*/S3_* keys; helm sets it from storage.backend",
    "targets": [
+    "compose",
+    "helm"
+   ]
+  },
+  {
+   "key": "AZURE_STORAGE_CONNECTION_STRING",
+   "class": "defaulted",
+   "default": "(unset)",
+   "secret": true,
+   "description": "with STORAGE_BACKEND=azure: the storage account's connection string; used before AZURE_STORAGE_ACCOUNT_URL. Boot refuses when azure is chosen and both are unset",
+   "targets": [
+    "compose",
+    "helm"
+   ]
+  },
+  {
+   "key": "AZURE_STORAGE_ACCOUNT_URL",
+   "class": "defaulted",
+   "default": "(unset)",
+   "description": "with STORAGE_BACKEND=azure: the account's blob endpoint (https://<account>.blob.core.windows.net), reached with the workload's own Azure identity instead of a stored key",
+   "targets": [
+    "compose",
+    "helm"
+   ]
+  },
+  {
+   "key": "AZURE_STORAGE_CONTAINER",
+   "class": "defaulted",
+   "default": "vexa",
+   "description": "with STORAGE_BACKEND=azure: the existing blob container recordings are written to",
+   "targets": [
+    "compose",
+    "helm"
+   ]
+  },
+  {
+   "key": "GCS_BUCKET",
+   "class": "defaulted",
+   "default": "(unset)",
+   "description": "with STORAGE_BACKEND=gcs: the existing Google Cloud Storage bucket recordings are written to, reached with Application Default Credentials. Boot refuses when gcs is chosen and it is unset",
+   "targets": [
+    "compose",
     "helm"
    ]
   },

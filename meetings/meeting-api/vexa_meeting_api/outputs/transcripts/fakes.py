@@ -262,7 +262,7 @@ class InMemoryTranscriptStore:
     async def list_meetings(self, user_id, *, status=None, platform=None, limit=None, offset=None,
                             member_workspaces=None, list_view=False, meeting_id=None, slim=False,
                             metadata_filter=None, live=False, updated_after=None):
-        from vexa_meeting_api.doors.outbound.runtime_fault import Budget
+        from vexa_meeting_api.doors.outbound.stored_text import Budget
         from vexa_meeting_api.meeting.record.projection import DEFAULT_LIST_LIMIT, has_capture, list_order_key, project_list_data
         mws = member_workspaces or set()
 
@@ -417,11 +417,11 @@ class InMemoryTranscriptStore:
 
     def _mint_share_on(self, mid, mode, allowed_emails, expires_in_sec):
         """The grant, once, for both address shapes — mirrors the SqlAlchemy store's ``_mint_share_on``."""
-        from vexa_meeting_api.outputs.transcripts.adapters import _build_share_grant
+        from vexa_meeting_api.meeting.sharing.grant import build_share_grant
 
         if mid is None or mid not in self._meetings:
             return None
-        grant, secret = _build_share_grant(mode, allowed_emails, expires_in_sec)
+        grant, secret = build_share_grant(mode, allowed_emails, expires_in_sec)
         self._meetings[mid]["data"].setdefault("share_grants", []).append(grant)
         return {"id": grant["id"], "token": f"{mid}.{secret}",
                 "mode": mode, "expires_at": grant["expires_at"]}
@@ -445,7 +445,7 @@ class InMemoryTranscriptStore:
         return self._mint_share_on(mid, mode, allowed_emails, expires_in_sec)
 
     async def redeem_transcript_share(self, user_id, user_email, token):
-        from vexa_meeting_api.outputs.transcripts.adapters import _sha, validate_transcript_grant
+        from vexa_meeting_api.meeting.sharing.grant import secret_hash, validate_transcript_grant
         if not token or "." not in token:
             return None
         mid_s, secret = token.split(".", 1)
@@ -456,7 +456,7 @@ class InMemoryTranscriptStore:
         m = self._meetings.get(mid)
         if not m:
             return None
-        grant = next((g for g in m["data"].get("share_grants", []) if g.get("secret_hash") == _sha(secret)), None)
+        grant = next((g for g in m["data"].get("share_grants", []) if g.get("secret_hash") == secret_hash(secret)), None)
         if not grant:
             return {"error": "invalid"}
         from vexa_meeting_api.meeting.sharing import access_list as share_access
@@ -922,7 +922,9 @@ class InMemoryTranscriptStore:
         del self._meetings[meeting_id]
         return True
 
-    async def prepare_completed_artifact_deletion(self, user_id, meeting_id, *, account=False):
+    async def prepare_completed_artifact_deletion(
+        self, user_id, meeting_id, *, account=False, check_recording=None
+    ):
         from datetime import datetime, timezone
 
         m = self._meetings.get(meeting_id)
@@ -931,6 +933,9 @@ class InMemoryTranscriptStore:
         if m["status"] not in ("completed", "failed"):
             return {"error": "conflict"}
         data = dict(m.get("data") or {})
+        if check_recording is not None:
+            for recording in data.get("recordings") or []:
+                check_recording(recording)
         prior = data.get("artifact_deletion") or {}
         already_deleted = bool(prior and prior.get("state", "completed") == "completed")
         if not already_deleted:
@@ -944,7 +949,7 @@ class InMemoryTranscriptStore:
             "already_deleted": already_deleted,
         }
 
-    async def mark_delete_when_ended(self, user_id, meeting_id):
+    async def mark_delete_when_ended(self, user_id, meeting_id, *, check_recording=None):
         from datetime import datetime, timezone
 
         from vexa_meeting_api.outputs.transcripts.ports import DELETE_WHEN_ENDED_FIELD
@@ -954,6 +959,9 @@ class InMemoryTranscriptStore:
         if m["status"] in ("completed", "failed"):
             return {"terminal": True}
         data = dict(m.get("data") or {})
+        if check_recording is not None:
+            for recording in data.get("recordings") or []:
+                check_recording(recording)
         data.setdefault(DELETE_WHEN_ENDED_FIELD, {
             "requested_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")})
         m["data"] = data

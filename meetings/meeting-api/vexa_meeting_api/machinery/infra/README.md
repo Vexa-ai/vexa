@@ -1,15 +1,24 @@
-# meeting_api.sweeps — single-flight guard for background sweeps (#637)
+# infra
 
-At `meetingApi.replicaCount > 1` every meeting-api replica starts the same background loops, so each
-sweep's real work runs once **per replica** instead of once per interval. This package makes that
-safety structural rather than accidental.
+Plain machinery with no meeting in it: the database pool, the logger, the metrics, how a flag is read,
+and how one replica is chosen to run a tick. Only `stt_client.py` imports another folder of the service:
+what it logs is masked in `doors/outbound`.
 
-`single_flight` wraps a sweep tick in a Postgres **session-level advisory lock** keyed by loop name
-(a fixed `classid` disjoint from the per-user `pg_advisory_xact_lock` keyspace): the replica that
-acquires the lock runs the tick, the others skip it that interval. A replica that dies mid-tick drops
-its session lock on disconnect, so the next interval is picked up elsewhere — no leader-election infra.
+| File | Why it exists |
+|---|---|
+| `__init__.py` | the door |
+| `db.py` | the one way to open the Postgres pool, so every engine keeps the same per-pod ceiling |
+| `logs.py` | the one logger (logevent.v1) and the trace id every line of a request shares |
+| `metrics.py` | the metric families of bot launches and hot bot rollouts, and the calls that count |
+| `env_flags.py` | a boolean flag read so that an empty value never inverts its default |
+| `removed_config.py` | retired keys, named at boot while one is still set |
+| `single_flight.py` | one runner per interval across replicas, and the `AdvisoryLock` port |
+| `config.v1.json` | the declaration of every setting this service reads |
+| `config_preflight.py` | the check of that declaration at boot, and the state of each optional part (a copy, held equal) |
+| `features.py` | which optional features this deployment has switched on |
+| `stt_client.py` | one request to a transcription service, for a recording |
 
-The guard **degrades to run-the-tick** when no DB session factory is available (single-replica / Lite),
-so single-replica behaviour is unchanged. The `segment-consumer` loop is deliberately **not** wrapped —
-it is already single-delivery via the Redis consumer group, and wrapping it would serialize the
-replicas' stream reads.
+## Tests
+
+`tests/` proves the settings check, the flag reading, the metrics' names and labels, and that one replica
+runs a tick.

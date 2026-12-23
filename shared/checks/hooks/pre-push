@@ -5,7 +5,7 @@
 # not husky.
 #
 # This hook does not print a bypass instruction, and that is deliberate
-# (Vexa-ai/vexa#1625) — shared/checks/pre-push-hook.test.mjs holds the whole file to it. Every
+# (Vexa-ai/vexa#1625) — shared/checks/hooks/tests/pre-push-hook.test.mjs holds the whole file to it. Every
 # failure used to end by naming git's own hook-skipping flag, which three workers hit on
 # 2026-09-06 for a reason that was not a code defect at all: `uv` was installed in
 # ~/.local/bin and the hook's PATH did not contain it, so gate:contract-conformance died
@@ -35,9 +35,9 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR G
 # Every entry is under $HOME on purpose. A system dir absent from PATH is a broken machine and not
 # ours to repair; a user-scoped install dir is absent from a hook's PATH BY DEFAULT, which is the
 # whole defect. It is also what makes this block testable: with $HOME pointed at a fixture, the
-# search is fully determined, so shared/checks/pre-push-hook.test.mjs can prove the resolution instead of
+# search is fully determined, so shared/checks/hooks/tests/pre-push-hook.test.mjs can prove the resolution instead of
 # asserting against whatever the test machine happens to have installed.
-# ── HOOK-TOOL-RESOLUTION-START (extracted verbatim by shared/checks/pre-push-hook.test.mjs) ──
+# ── HOOK-TOOL-RESOLUTION-START (extracted verbatim by shared/checks/hooks/tests/pre-push-hook.test.mjs) ──
 for d in "$HOME/.local/bin" "$HOME/.cargo/bin" "$HOME/.local/share/pnpm" "$HOME/Library/pnpm" \
          "$HOME/.local/share/uv/tools/bin" "$HOME/.bun/bin"; do
   case ":$PATH:" in

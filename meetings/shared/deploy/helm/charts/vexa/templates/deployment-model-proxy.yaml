@@ -4,7 +4,7 @@
 # hands the worker a per-turn token. A worker's harness sends its model requests here; this service
 # checks the token is live, the model in the turn's scope and the turn under its request ceiling,
 # swaps the token for the route's credential and streams the provider's answer back. It holds no
-# trust header and no key of its own. Only agent workers may reach it (networkpolicy.yaml).
+# trust header and no key of its own. Only agent workers may reach it (network/ingress-services.yaml).
 apiVersion: apps/v1
 kind: Deployment
 metadata:

@@ -133,8 +133,8 @@ environment only; the catalog never reaches a worker or a bot.
   `test_an_effort_the_model_does_not_offer_refuses_the_turn_typed`,
   `test_no_effort_rides_into_a_route_whose_model_did_not_offer_it`,
   `test_a_level_the_adapter_cannot_send_is_refused_at_boot`).
-- **Every image ships what agent-api loads.** `meetings/shared/deploy/lite/tests/test_contract_schemas.py` and
-  `meetings/shared/deploy/lite/tests/model-catalog-boot.sh` (catalog unset and set, run in `lite-smoke`).
+- **Every image ships what agent-api loads.** `meetings/shared/deploy/lite/tests/offline/test_contract_schemas.py` and
+  `meetings/shared/deploy/lite/tests/live/model-catalog-boot.sh` (catalog unset and set, run in `lite-smoke`).
 
 May depend on: `contracts` (the `models.v1` validators). Nothing else in agent-api; nothing in
 `llm/` or `worker/`.

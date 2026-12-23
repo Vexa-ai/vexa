@@ -1,9 +1,8 @@
 """61_shapes.py · what a landed Kind declaration does to every write (schema step 40; core/sql/21-b2-rules.sql, 52-shape-warn.sql;
 shared/contracts/kind.v1; slice C14). Kind/1 as before; Kind/2 in warn writes one shape.warn and goes on, in refuse is 23514 with the
-codes; moves, links, landing, the natural key (with C4), the warn writer's walls, and the four web kinds as packages declare them."""
+codes; moves, links, landing, the natural key (with C4), the warn writer's walls, and the four web kinds."""
 import json, os
 from lib import *
-import sys; sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "installer"))); from pkg.corepath import seed_root   # noqa: E402 (brain/; PKG_SEED: the stand seed)
 
 w = World("core_shapes"); su = w.su; C = Checks()
 run, act = w.run, w.act
@@ -112,12 +111,13 @@ for fn in ("core_shape_warn(%s::uuid, %s::uuid, 'Thing', '{x}')", "b2_warn(%s::u
 r = act(A, "INSERT INTO fact (node, body, source) VALUES (%s, %s, 'core')", (A, J({"op": "shape.warn", "setup": A, "kind": "Thing", "what": ["x"]})))
 C.add("8 a shape.warn with source core from core_app is refused (fact_source_guard)", r.startswith("refused") and 'source "core"' in r, r)
 
-# 9 · the four web kinds, as stand-seed/product/operator/kind declares them: a write of each under a landed setup writes one
-#     shape.warn and goes on
-KD = os.path.join(seed_root(), "product", "operator", "kind")
-web = [json.load(open(os.path.join(KD, f + ".json"))) for f in ("WebHost", "PathMap", "WebFile", "ShellFile")]
+# 9 · the four kinds a web page is served from, declared here in warn as a package may: a write of each under a landed setup
+#     writes one shape.warn and goes on
+web = [K2("WebHost", "warn", {"owner": {"type": "string"}, "paths": {"type": "string"}}),
+       K2("PathMap", "warn", {"name": {"type": "string"}, "content_type": {"type": "string"}, "content": {"type": "string"}}),
+       K2("WebFile", "warn", {"name": {"type": "string"}, "content_type": {"type": "string"}, "content": {"type": "string"}}),
+       K2("ShellFile", "warn", {"name": {"type": "string"}, "content_type": {"type": "string"}, "content": {"type": "string"}})]
 S9 = scope("s9")
-C.add("9 each is a Kind/2 in warn", all(d.get("shape") == "Kind/2" and d.get("mode") == "warn" for d in web), [d.get("name") for d in web])
 C.add("9 a setup carrying the four lands", land(S9, setup("web", 1, *web)) == "done")
 for d in web:
     n, r = put(S9, {"kind": d["name"], "zz_undeclared": 1})

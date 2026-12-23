@@ -1,46 +1,38 @@
-# meeting_api/voice_notes — a voice note's audio door
+# voice_notes
 
-_meeting-api · module · the one route a voice note has that a meeting does not._
+A voice note is a meeting with no platform to join (`platform: "voice_note"`). `POST /bots` makes
+its row and spawns its bot; this folder is the part a meeting does not have: the socket the
+person's browser streams its microphone over, and the Redis stream the bot reads that audio from.
+Everything after that (the transcript, notes, search, sharing) is a meeting's.
 
-A voice note is a meeting with no platform to join (`platform: "voice_note"`). `POST /bots` makes its
-row and spawns its bot (`bot_spawn`: no meeting URL, no recording, an invocation.v1 `voiceNote` block
-naming the audio stream and the limits). The person's browser then streams its microphone here, and
-the bot reads it from Redis and runs it through the same lane, STT and sinks a meeting's audio takes.
-Everything after that — the meeting page, the transcript, notes, search, share, export — is a
-meeting's.
+| File | Why it exists |
+|---|---|
+| `__init__.py` | the door |
+| `router.py` | the three routes, as a table |
+| `recording_socket.py` | one recording stretch on the socket: ready, audio in, progress, stop |
+| `audio_frame.py` | what one capture.v1 audio frame must look like to be taken |
+| `audio_stream.py` | the name of a note's Redis stream, and dropping it |
+| `limits.py` | the longest note, the idle timeout, the pace audio is taken at, how long the stream lives |
+| `recorder.py` | the `record_voice_note` tool: ask the person's open tab to start the recorder |
+| `ports.py` | `AudioStreamWriter`, `LiveVoiceNotes` |
+| `redis_audio.py` | `AudioStreamWriter` over Redis |
+| `fakes.py` | the audio stream in memory; the tests and the in-process app use it |
+| `errors.py` | the four refusals, each with its close code and its word |
 
-## Routes
-
-`POST /voice-notes/recorder` — the MCP tool `record_voice_note` (`recorder.py`). The agent has no
-microphone, so the tool only answers `{"status":"awaiting_user","ui_action":"open_voice_note",
-"instruction":…}`, which the person's open Minutes tab acts on by starting the recorder; it creates no
-row. A worker with nobody present is refused (`regime.require_person`, `403 human_session_required`).
-Verify: `uv run pytest tests/test_voice_note_recorder.py tests/test_regime.py`.
-
-
-`WS /voice-notes/{native_meeting_id}/stream` — reached through the gateway, which authorizes the
-upgrade against the meetings row `GET /voice-notes/{native_meeting_id}/stream` (scopes `bot` · `tx`) and
-signs the caller's identity onto the hop. A plain `GET` on the path answers 426.
+## The socket
 
 | Frame | Meaning |
 |---|---|
 | server `{"type":"ready","max_duration_sec":N,"received_sec":s}` | accepted; `s` survives a reconnect |
-| client binary | one capture.v1 no-name audio frame: Int32 track, Float64 capture epoch ms, ≤ 1 s of mono 16 kHz Float32 PCM |
+| client binary | one capture.v1 audio frame, at most a second of mono 16 kHz Float32 PCM |
 | server `{"type":"progress","received_sec":s}` | about once a second of audio |
-| client `{"type":"stop"}` → server `{"type":"stopped","received_sec":s}`, close 1000 | the end marker is appended; the bot finalizes the note |
-| client `{"type":"ping"}` → server `{"type":"pong"}` | keeps a paused note alive |
+| client `{"type":"stop"}`, server `{"type":"stopped","received_sec":s}`, close 1000 | the end marker is appended; the bot finishes the note |
+| client `{"type":"ping"}`, server `{"type":"pong"}` | keeps a paused note alive |
+| server `{"type":"error","error":<word>}`, then a close code | a refusal: `not_found` 4404, `bad_frame` 4400, `max_duration` 4413, `rate_limited` 4429, or `unknown_message` with no close |
 
-| Check | Refusal |
-|---|---|
-| the caller (`x-user-id`, signed) has a live `voice_note` meeting by that id | `not_found`, close 4404 |
-| each binary frame is a capture.v1 audio frame of at most a second | `bad_frame`, close 4400 |
-| the note's total audio stays within `VOICE_NOTE_MAX_DURATION_SEC` | `max_duration`, close 4413 — the end marker is appended first |
+Environment: `VOICE_NOTE_MAX_DURATION_SEC`, `VOICE_NOTE_IDLE_TIMEOUT_SEC`.
 
-Frames go to `voice_note:meeting:{id}:audio` (field `f`; the end marker is field `end`), the sample
-count to `voice_note:meeting:{id}:audio:samples`; both expire an hour after the cap. The bot's own
-Redis user may `XREAD` that one stream and nothing else (`bot_spawn.workload_redis`). Writers:
-`RedisAudioStreamWriter` (production) and `InMemoryAudioStreamWriter` (tests, the in-process app).
-
-## Verify
-
-`uv run pytest tests/test_voice_note.py tests/test_bot_redis_users.py`
+Frames go to `voice_note:meeting:{id}:audio` (field `f`; the end marker is field `end`, a keepalive `alive`), the
+sample count to `voice_note:meeting:{id}:audio:samples`. Both expire `stream_ttl_sec()` after the last write and
+`END_TTL_SEC` after the end marker, and are dropped when the note ends or its meeting is erased. The bot's own
+Redis user may read that one stream and nothing else.

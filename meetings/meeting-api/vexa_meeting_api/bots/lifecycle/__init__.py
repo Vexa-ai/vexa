@@ -60,6 +60,7 @@ from vexa_meeting_api.bots.lifecycle.occurrence import (
     disposition,
     may_dispatch_again,
 )
+from vexa_meeting_api.bots.lifecycle.provenance import LIFECYCLE_CONTRACT_VERSION
 from vexa_meeting_api.bots.lifecycle.retry import (
     JoinRetryController,
     RetryClass,
@@ -84,6 +85,7 @@ __all__ = [
     "FailureStage",
     "IllegalTransition",
     "LEGAL_TRANSITIONS",
+    "LIFECYCLE_CONTRACT_VERSION",
     "LifecycleSink",
     "MeetingRecord",
     "MeetingStore",

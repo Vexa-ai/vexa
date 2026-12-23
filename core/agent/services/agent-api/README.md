@@ -31,7 +31,7 @@ Python because the agent domain is the LLM/tooling + runtime ecosystem (P13).
 `task.v1`, `proactive-card.v1`, `workspace.v1` (the agent domain's contracts).
 **Consumes:** `meetings/shared/contracts/runtime.v1` + `schedule.v1` (the one-time routine migration only), `meetings/shared/contracts/transcript.v1`,
 `meetings/shared/contracts/identity.v1`, `meetings/shared/contracts/api.v1`. Schemas are read by path and
-jsonschema-validated — never importing neighbour code. All sealed in `shared/checks/seals/contracts.seal.json` (repo root).
+jsonschema-validated — never importing neighbour code. All sealed in `meetings/shared/checks/seals/contracts.json` (repo root).
 
 ## Isolated evaluation
 

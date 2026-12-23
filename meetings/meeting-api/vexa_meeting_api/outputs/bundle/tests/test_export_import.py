@@ -387,7 +387,8 @@ def test_the_bundle_carries_the_meetings_context(a):
 
 
 def test_no_invite_or_join_token_leaves_in_a_bundle():
-    from vexa_meeting_api.outputs.bundle.codec import read_bundle, redact_tokens, write_bundle
+    from vexa_meeting_api.outputs.bundle import read_bundle, write_bundle
+    from vexa_meeting_api.outputs.bundle.archive.text import redact_tokens
     page = (b"# Project\n\nJoin: https://app.example.test/join?i=LIVEINVITETOKEN123\n"
             b"Call: https://zoom.us/j/123?pwd=ZOOMPASS&uname=a\n")
     archive = write_bundle(
@@ -451,7 +452,7 @@ def test_a_large_import_lands_its_media_through_the_spool(b):
 def test_an_upload_past_the_cap_is_cut_off_even_when_its_length_is_not_declared():
     import asyncio
 
-    from vexa_meeting_api.outputs.bundle.codec import BundleRefused, spool
+    from vexa_meeting_api.outputs.bundle.archive import BundleRefused, spool
 
     async def body():
         for _ in range(8):
@@ -463,7 +464,7 @@ def test_an_upload_past_the_cap_is_cut_off_even_when_its_length_is_not_declared(
 
 
 def test_intake_slots_admit_a_bounded_number_and_refuse_the_next_as_busy():
-    from vexa_meeting_api.outputs.bundle.codec import BundleRefused, IntakeSlots
+    from vexa_meeting_api.outputs.bundle.archive import BundleRefused, IntakeSlots
 
     slots = IntakeSlots(2)
     with slots, slots:
@@ -476,9 +477,9 @@ def test_intake_slots_admit_a_bounded_number_and_refuse_the_next_as_busy():
 
 
 def test_an_import_past_the_concurrency_limit_is_429_busy_and_writes_nothing(monkeypatch):
-    from vexa_meeting_api.outputs.bundle import codec
+    from vexa_meeting_api.outputs.bundle.archive import intake
 
-    monkeypatch.setattr(codec, "MAX_CONCURRENT_INTAKES", 0)  # every slot already taken
+    monkeypatch.setattr(intake, "MAX_CONCURRENT_INTAKES", 0)  # every slot already taken
     d = _deployment(SECRET_B)
     for route in ("/meetings/import", "/meetings/1/export"):
         r = d.client.post(route, content=(G.GOLDEN / "bundles" / "transcript-only.zip").read_bytes(),

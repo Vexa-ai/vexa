@@ -31,6 +31,7 @@
     "regex-source": "the captured text is a regular expression SOURCE compared as a string. Used where the sites are in different languages and no shared module can exist (ADR-0036 item 10): two engines may still read one source differently, so this is the strongest check available without a mechanism that does not exist — and strictly stronger than the nothing there is today.",
     "(any kind) forbid_elsewhere": "names the literal itself: any non-test source file under `scan` that contains it and is not a declared site fails. A site list is only an inventory if nothing else writes the fact — without this, single-sourcing a mark today just means someone retypes it next month and the manifest reports green over two writers.",
     "prose": "the captured text is a SENTENCE compared after its carrier is removed — blockquote markers, string-concatenation seams and whitespace runs collapse. A Python implicit-concat splits a sentence at whichever word hit the margin and a markdown file hard-wraps it; those are not different sentences. Apostrophes are NOT normalised: U+2019 vs U+0027 is a real difference in text a stranger reads.",
+    "(any kind) library": "names the module of meetings/shared/library that a service may import instead of keeping a copy: a site that is gone is accepted once its service imports it",
     "header": "the captured text is an HTTP field name, compared case-insensitively (RFC 9110 section 5.1): `x-vexa-identity` and `X-Vexa-Identity` are one answer, and any other difference is a second",
     "flag": "the captured text is a SWITCH: True/on/yes/1 and False/off/no/0 are one answer each, so a Python table's `False` and a policy file's `off` agree; anything else is named as not a switch, never coerced"
   },
@@ -114,6 +115,7 @@
       "fact": "the config.v1 boot preflight",
       "kind": "file-bytes",
       "enforced": true,
+      "library": "vexa_shared.settings_check",
       "canonical": "meetings/shared/contracts/config.v1/preflight.py",
       "how_to_agree": "vendor the canonical file VERBATIM into the service package",
       "why": "THE CONTROL CASE. Seven vendored copies, md5 628e79b499… on every one, no drift since the gate landed. It is listed here so the manifest states the whole rule rather than only its exceptions — and so the mechanism that works is described in the same place as the facts that need it. gate:config-contract check 2 enforces this independently; the duplication is deliberate and cheap.",
@@ -312,6 +314,7 @@
       "fact": "the table both outbound URL guards are held to — the Python ssrf.py and the TypeScript url-guard.ts",
       "kind": "file-bytes",
       "enforced": true,
+      "library": "vexa_shared.outbound_url",
       "canonical": "meetings/shared/contracts/outbound-url.v1/golden/outbound-url-vectors.json",
       "how_to_agree": "edit the contract's golden table and copy it VERBATIM over every other site; both test suites must stay green",
       "why": "The bot's guard is TypeScript and cannot import ssrf.py; a byte comparison across languages means nothing, so the two share a vector table instead: the golden of outbound-url.v1. The Python suite (meeting-api tests/test_outbound_url_vectors.py) and the TypeScript suite (@vexa/transcribe-whisper src/url-guard.test.ts) each read their own copy, and this fact keeps the copies one table (ADR-0044).",
@@ -332,6 +335,7 @@
       "fact": "whether a server may fetch a URL somebody else supplied: the address lists, the IPv6 forms read for the IPv4 address they carry, and the connection pinned to the checked address",
       "kind": "file-bytes",
       "enforced": true,
+      "library": "vexa_shared.outbound_url",
       "canonical": "meetings/shared/contracts/outbound-url.v1/ssrf.py",
       "how_to_agree": "edit the canonical copy in the contract directory and copy it VERBATIM over every other site",
       "why": "Six spellings of this rule existed (meeting-api's webhook guard, agent-api's asset fetch, the worker's WebFetch, the model-endpoint gate, the repository host check, the credential broker, the signal model endpoint), each reading a different subset of address notations. Six separately-built images fetch user- or admin-supplied URLs and may not import each other (P2), so the module is vendored and byte-compared (ADR-0044); its canonical copy lives with the rule, in outbound-url.v1.",
@@ -363,13 +367,10 @@
       "enforced": true,
       "canonical": "meetings/shared/contracts/meeting-bundle.v1/bundle_codec.py",
       "how_to_agree": "edit the canonical copy in the contract directory and copy it VERBATIM over every other site; the meeting-api and agent-api bundle tests and validate.mjs must stay green",
-      "why": "meeting-api writes and reads the bundle (meeting, transcript, annotations, media) and agent-api writes the parts archive and reads the bundle's workspace and notes parts. The two may not import each other (P2), and two readers of one format that disagree about a path or a cap are how a bundle one side accepts lands on the other. So the codec is vendored and byte-compared, with its canonical copy beside the schema.",
+      "why": "meeting-api writes and reads the bundle (meeting, transcript, annotations, media) and agent-api writes the parts archive and reads the bundle's workspace and notes parts. The two may not import each other (P2), and two readers of one format that disagree about a path or a cap are how a bundle one side accepts lands on the other. So the codec is vendored and byte-compared, with its canonical copy beside the schema. meeting-api holds the same code as one idea per file (outputs/bundle/archive); its test_bundle_contract.py compares it with the canonical copy piece by piece.",
       "sites": [
         {
           "path": "meetings/shared/contracts/meeting-bundle.v1/bundle_codec.py"
-        },
-        {
-          "path": "meetings/meeting-api/vexa_meeting_api/outputs/bundle/codec.py"
         },
         {
           "path": "core/agent/shared/meeting_bundle_codec.py"
@@ -701,7 +702,7 @@
     },
     {
       "id": "meeting-token-key-label",
-      "fact": "the purpose label the MeetingToken key is derived under: HMAC-SHA256(ADMIN_TOKEN, label)",
+      "fact": "the purpose label the MeetingToken key is derived under: HMAC-SHA256(MEETING_TOKEN_SECRET, label)",
       "kind": "literal",
       "enforced": true,
       "canonical": "meetings/meeting-api/vexa_meeting_api/doors/inbound/meeting_token.py — KEY_LABEL",
@@ -977,10 +978,10 @@
         },
         {
           "path": "meetings/meeting-api/vexa_meeting_api/machinery/infra/config.v1.json",
-          "pattern": "\"key\"\\s*:\\s*\"(?!DB_PASSWORD\"|ADMIN_TOKEN\")[A-Z0-9_]+\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]",
+          "pattern": "\"key\"\\s*:\\s*\"(?!DB_PASSWORD\"|MEETING_TOKEN_SECRET\"|BOT_REDIS_PASSWORD_SECRET\")[A-Z0-9_]+\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]",
           "flags": "m",
           "all": true,
-          "note": "every forbidden_values list on a secret row of this contract must be the same list; the DB_PASSWORD row carries database-password-placeholders instead, and the ADMIN_TOKEN row admin-token-placeholders"
+          "note": "every forbidden_values list on a secret row of this contract must be the same list; the DB_PASSWORD row carries database-password-placeholders instead, and the MEETING_TOKEN_SECRET and BOT_REDIS_PASSWORD_SECRET rows admin-token-placeholders, since an upgrade gives them the admin key's value"
         },
         {
           "path": "core/flows/src/flows_steps/common.py",
@@ -1054,7 +1055,7 @@
       "enforced": true,
       "canonical": "meetings/identity/src/admin_api/config.v1.json — ADMIN_API_TOKEN (the key's owner; its boot preflight refuses these)",
       "how_to_agree": "one list for one key under three names: a published value found for the admin key joins every site in one change",
-      "why": "The admin key mints an API key for any user, and meeting-api derives the MeetingToken key from it. It shipped as dev-admin-token in compose's .env.example and as CHANGE_ME in the chart's values, and CI, the dashboard harness, the test chart values and the old docs carried more literals; none of them refused anywhere, because the three declarations only carried the internal-secret placeholders. admin-api and meeting-api refuse the declared values at boot (flows does not hold the key), the chart refuses an explicit secrets.adminApiToken on the same list and replaces a release Secret still holding one, and mint-dev-env.sh replaces one found in .env. Four copies of one list drift unless they are held together; a value one of them accepts and another refuses is a stack that boots half-way.",
+      "why": "The admin key mints an API key for any user, and on an upgrade the two keys meeting-api derives bot credentials from hold its value. It shipped as dev-admin-token in compose's .env.example and as CHANGE_ME in the chart's values, and CI, the dashboard harness, the test chart values and the old docs carried more literals; none of them refused anywhere, because the three declarations only carried the internal-secret placeholders. admin-api and meeting-api refuse the declared values at boot (flows does not hold the key), the chart refuses an explicit secrets.adminApiToken on the same list and replaces a release Secret still holding one, and mint-dev-env.sh replaces one found in .env. Four copies of one list drift unless they are held together; a value one of them accepts and another refuses is a stack that boots half-way.",
       "sites": [
         {
           "path": "meetings/identity/src/admin_api/config.v1.json",
@@ -1062,7 +1063,9 @@
         },
         {
           "path": "meetings/meeting-api/vexa_meeting_api/machinery/infra/config.v1.json",
-          "pattern": "\"key\"\\s*:\\s*\"ADMIN_TOKEN\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]"
+          "pattern": "\"key\"\\s*:\\s*\"(?:MEETING_TOKEN_SECRET|BOT_REDIS_PASSWORD_SECRET)\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]",
+          "flags": "m",
+          "all": true
         },
         {
           "path": "meetings/shared/deploy/helm/charts/vexa/templates/secret.yaml",
@@ -1081,7 +1084,7 @@
           "note": "Lite `make up` replaces an .env ADMIN_TOKEN holding one of these"
         },
         {
-          "path": "meetings/shared/deploy/lite/entrypoint.sh",
+          "path": "meetings/shared/deploy/lite/boot/secrets.sh",
           "pattern": "case \"\\$ADMIN_API_TOKEN\" in\\n\\s*([^)\\n]*)\\)",
           "note": "Lite's boot refusal of a given admin key"
         }
@@ -1113,7 +1116,7 @@
           "flags": "m"
         },
         {
-          "path": "meetings/shared/deploy/lite/entrypoint.sh",
+          "path": "meetings/shared/deploy/lite/boot/database.sh",
           "pattern": "^\\s*\"\"\\|(postgres\\|[^)\\n]*)\\)\\s*$",
           "note": "Lite's boot refusal"
         },
@@ -1163,7 +1166,7 @@
           "note": "storage-up refuses these before starting the sidecar"
         },
         {
-          "path": "meetings/shared/deploy/lite/entrypoint.sh",
+          "path": "meetings/shared/deploy/lite/boot/storage.sh",
           "pattern": "^\\s*\"\"\\|(vexa-access-key\\|[^)\\n]*)\\)$",
           "flags": "m",
           "note": "Lite's boot refusal with MINIO_ENDPOINT set"
@@ -1982,17 +1985,17 @@
           "pattern": "^MANAGED_LABEL = \"([^\"]+)\""
         },
         {
-          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy-workloads.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/network/workloads.yaml",
           "pattern": "^\\s+([a-z.]+): \"true\"$",
           "all": true
         },
         {
-          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/network/ingress-services.yaml",
           "pattern": "^\\s+([a-z.]+): \"true\"$",
           "all": true
         },
         {
-          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy-namespace.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/network/namespace.yaml",
           "pattern": "^\\s+([a-z.]+): \"true\"$",
           "all": true
         }
@@ -2016,19 +2019,19 @@
           "pattern": "\\{\"([a-z.]+)\": \"worker\""
         },
         {
-          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy-workloads.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/network/workloads.yaml",
           "pattern": "^\\s+([a-z.]+): worker$"
         },
         {
-          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy-workloads.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/network/workloads.yaml",
           "pattern": "^\\s+- key: ([a-z.]+)\\n\\s+operator: NotIn\\n\\s+values: \\[worker\\]"
         },
         {
-          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/network/ingress-services.yaml",
           "pattern": "^\\s+- key: ([a-z.]+)\\n\\s+operator: NotIn\\n\\s+values: \\[worker\\]"
         },
         {
-          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy-namespace.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/network/namespace.yaml",
           "pattern": "^\\s+([a-z.]+): worker$"
         }
       ]
@@ -2051,19 +2054,19 @@
           "pattern": "\\{\"vexa\\.role\": \"(worker)\""
         },
         {
-          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy-workloads.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/network/workloads.yaml",
           "pattern": "^\\s+vexa\\.role: (worker)$"
         },
         {
-          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy-workloads.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/network/workloads.yaml",
           "pattern": "values: \\[(worker)\\]"
         },
         {
-          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/network/ingress-services.yaml",
           "pattern": "values: \\[(worker)\\]"
         },
         {
-          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy-namespace.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/network/namespace.yaml",
           "pattern": "^\\s+vexa\\.role: (worker)$"
         }
       ]

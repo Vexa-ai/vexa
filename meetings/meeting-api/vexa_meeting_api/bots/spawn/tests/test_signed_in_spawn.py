@@ -131,7 +131,7 @@ def test_the_caller_is_told_one_fixed_sentence(monkeypatch, capsys):
     from vexa_meeting_api.bots.spawn import AUTH_SESSION_SENTENCE, build_router
 
     _set_auth_env(monkeypatch, BOT_S3_BUCKET=None)
-    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
     app = FastAPI()
     app.include_router(build_router(repo=InMemoryMeetingRepo(), runtime=FakeRuntimeClient()))
     r = TestClient(app).post("/bots", headers={"x-user-id": "7"},

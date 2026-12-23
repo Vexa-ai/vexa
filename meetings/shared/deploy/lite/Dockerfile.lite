@@ -230,11 +230,14 @@ RUN mkdir -p /etc/claude-code && \
 
 # ── Service source + the sealed contracts each loads BY PATH (layout mirrors each service image,
 #    re-rooted under /app/<service> so the import walk-up resolves the same relative tree). ────────
-# admin-api  (PYTHONPATH=/app/admin-api/src)
+# The library the meetings services share, one copy for all of them: /app/shared is on the PYTHONPATH of
+# admin-api, runtime, gateway and meeting-api, after the service's own source.
+COPY meetings/shared/library/vexa_shared /app/shared/vexa_shared
+# admin-api  (PYTHONPATH=/app/admin-api/src:/app/shared)
 COPY meetings/identity/src /app/admin-api/src
-# runtime    (PYTHONPATH=/app/runtime/src)
+# runtime    (PYTHONPATH=/app/runtime/src:/app/shared)
 COPY meetings/runtime/src /app/runtime/src
-# gateway    (PYTHONPATH=/app/gateway/src; repo_root walk-up == /app/gateway)
+# gateway    (PYTHONPATH=/app/gateway/src:/app/shared; repo_root walk-up == /app/gateway)
 COPY meetings/gateway/src /app/gateway/src
 # THE ROUTE MANIFESTS, at their repo-relative paths under /app/gateway (A1). The edge no longer
 # owns a route table: `routes_manifest.py` assembles it at IMPORT from each domain's
@@ -252,13 +255,12 @@ COPY core/agent/routes.v1.json           /app/gateway/core/agent/routes.v1.json
 # Build-time guard, the same shape as the /app/agent import check below: the gateway must IMPORT
 # in the layout this image ships. `import gateway.app` is where the manifest walk happens, so an
 # omitted or misplaced manifest fails the build rather than the container's first boot.
-RUN cd /app/gateway && PYTHONPATH=/app/gateway/src /opt/venvs/gateway/bin/python -c "import gateway.app"
+RUN cd /app/gateway && PYTHONPATH=/app/gateway/src:/app/shared /opt/venvs/gateway/bin/python -c "import gateway.app, vexa_shared"
 # mcp        (PYTHONPATH=/app/mcp/src) — imports at build time, like the gateway above.
 COPY meetings/clients/mcp/src /app/mcp/src
 RUN cd /app/mcp && PYTHONPATH=/app/mcp/src /opt/venvs/mcp/bin/python -c "import vexa_mcp.app"
 # meeting-api (PYTHONPATH=/app/meeting-api:/app/shared; repo_root walk-up == /app/meeting-api)
 COPY meetings/meeting-api/vexa_meeting_api /app/meeting-api/vexa_meeting_api
-COPY meetings/shared/library/vexa_shared /app/shared/vexa_shared
 COPY meetings/shared/contracts/invocation.v1/invocation.schema.json /app/meeting-api/meetings/shared/contracts/invocation.v1/invocation.schema.json
 COPY meetings/bot/modules/join/src/join-policy.bounds.json /app/meeting-api/meetings/bot/modules/join/src/join-policy.bounds.json
 COPY meetings/bot/hot/settings.bounds.json /app/meeting-api/meetings/bot/hot/settings.bounds.json
@@ -282,7 +284,7 @@ COPY core/agent/contracts       /app/agent/contracts
 # The agent domain's MCP tool manifest. routers/health.py serves it from parents[2] of itself —
 # /app/agent here — so it rides its own COPY (the agent-api image does the same); without it
 # agent-api answers 503 for its manifest and the MCP service waits on it forever.
-# tests/test_image_by_path_reads.py derives every such read from source.
+# tests/offline/test_image_by_path_reads.py derives every such read from source.
 COPY core/agent/mcp.tools.v1.json /app/agent/mcp.tools.v1.json
 # The agent domain's route manifest: control_plane/route_policy.py reads it from parents[1] of itself
 # (/app/agent here) to know which verbs need a person in the loop.
@@ -333,7 +335,7 @@ ENV VEXA_HF_CACHE=/opt/hf-cache
 # License hygiene: the baked weights are onnx-community/pyannote-segmentation-3.0
 # (MIT). Ship the copyright + permission notice next to the cache so it travels
 # with the software. Recorded in repo shared/docs/licenses/THIRD_PARTY_LICENSES.md + the per-release
-# SPDX SBOM (shared/checks/sbom.mjs); model weights sit outside gate:licenses.
+# SPDX SBOM (shared/checks/release/sbom.mjs); model weights sit outside gate:licenses.
 COPY shared/docs/licenses/onnx-community-pyannote-segmentation-3.0.LICENSE.txt /opt/hf-cache/LICENSE.pyannote-segmentation-3.0
 
 
@@ -349,7 +351,9 @@ COPY meetings/shared/deploy/lite/bin/vexa-bot-launch meetings/shared/deploy/lite
 # storage-init's session-store step (ADR-0048): the entrypoint makes the store's own bucket and scoped
 # key on Lite's bundled storage with it (meeting venv: boto3).
 COPY meetings/shared/deploy/storage/storage_init.py /app/storage-tools/storage_init.py
+COPY meetings/shared/deploy/storage/steps /app/storage-tools/steps
 COPY meetings/shared/deploy/lite/supervisord.conf /etc/supervisor/conf.d/vexa.conf
+COPY meetings/shared/deploy/lite/boot /app/lite/boot
 COPY meetings/shared/deploy/lite/entrypoint.sh /entrypoint.sh
 RUN chmod +x /usr/local/bin/vexa-bot-launch /usr/local/bin/vexa-agent-worker /usr/local/bin/vexa-runtime \
       /usr/local/bin/bot-display /usr/local/bin/no-user-namespaces /usr/local/bin/provision-key.sh \

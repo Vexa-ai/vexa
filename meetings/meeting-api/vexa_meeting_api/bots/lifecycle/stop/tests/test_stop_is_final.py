@@ -48,8 +48,8 @@ LIFECYCLE = "/bots/internal/callback/lifecycle"
 
 @pytest.fixture(autouse=True)
 def _token_secret(monkeypatch):
-    """POST /bots mints a MeetingToken signed with ADMIN_TOKEN; the HTTP paths below need one."""
-    monkeypatch.setenv("ADMIN_TOKEN", "test-admin-token")
+    """POST /bots mints a MeetingToken signed with MEETING_TOKEN_SECRET; the HTTP paths below need one."""
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", "test-admin-token")
 
 
 def _at(offset_s: int = 0):

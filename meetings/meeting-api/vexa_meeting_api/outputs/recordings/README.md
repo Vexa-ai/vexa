@@ -12,11 +12,12 @@ and stamps the JSONB media-file.
   `/internal/recordings/upload`, GET `/recordings`, GET `/recordings/{id}/master`.
 - `upload_chunk(...)` / `finalize_master(...)` — the flow core (callable directly in tests).
 - `apply_chunk_to_recording` / `chunk_storage_key` / `master_storage_key` /
-  `new_recording_numeric_id` — the pure JSONB record materializers (no IO/DB).
+  `new_recording_numeric_id` / `session_recording_numeric_id` — the pure JSONB record materializers (no IO/DB).
 - `Storage` / `RecordingRepo` ports + `SessionNotFound` + `MeetingErased` (`mutate_recordings`
   refuses a meeting whose recordings are deleted, under its row lock; a chunk or master written
   meanwhile is removed again).
-- `adapters.build_production_router(...)` — wire with real MinIO/S3 + SQLAlchemy.
+- `storage_s3.py`, `storage_azure.py`, `storage_gcs.py` (the last two share `storage_cloud.py`), `sql.py` — the
+  production sides of the two ports; `storage_choice.py` picks the store from `STORAGE_BACKEND`.
 - `fakes` — `InMemoryStorage` / `InMemoryRecordingRepo` (offline drivers).
 
 ## The JSONB shape

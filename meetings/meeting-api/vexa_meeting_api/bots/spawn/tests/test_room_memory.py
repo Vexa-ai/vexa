@@ -110,7 +110,7 @@ class _Admin:
 
 
 def _ba(accounts):
-    from vexa_meeting_api.bots.bot_accounts.service import BotAccounts
+    from vexa_meeting_api.bots.bot_accounts import BotAccounts
     return BotAccounts(broker=_Broker(accounts), runtime=None, admin=_Admin(), policy=lambda: "admins",
                        feature_on=lambda: True)
 
