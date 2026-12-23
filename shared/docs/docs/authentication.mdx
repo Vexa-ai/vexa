@@ -73,12 +73,12 @@ is refused with `422` — never silently dropped.
 
 | Scope | Grants |
 |---|---|
-| `bot` | every API route — bots, meetings, transcripts, recordings, calendar, settings, `/agent/*`, `/mcp` — limited to what the key's user owns or can see through a workspace |
+| `bot` | every API route — bots, meetings, transcripts, recordings, calendar, settings, `/mcp` — limited to what the key's user owns or was given a share of |
 | `tx` | the same as `bot`: every route takes either one |
 | `browser` | browser-tool capabilities. **Reaches no API route today** — a browser-only key can call [`/auth/me`](/api/settings#identity) and nothing else |
 
 `bot` and `tx` are equivalent: one key sends a bot, reads and streams its transcript, and deletes
-the meetings and recordings its user owns. Ownership and workspace membership decide which records a
+the meetings and recordings its user owns. Ownership and shares decide which records a
 key reaches, not its scope. The default mint (no scope named) gives `bot`, which is enough for
 everything. The `/user/*` routes are the [Settings API](/api/settings) — model credentials,
 transcription backend, and webhook delivery, stored per key owner.
@@ -116,7 +116,7 @@ copies in your own backups expire by your backup policy.
 |---|---|
 | `409` | A bot of this person is in a meeting. Nothing was deleted: stop the bot and call again. With `VEXA_MEETING_DELETE_LIVE=stop` on meeting-api the bot is asked to leave, and you call again once it has. |
 | `409` | Something was added to the account while it was being erased. The account stays; call again. |
-| `502` | The meetings service (or the CRM, if you run it) did not confirm. The account stays. Meetings and recordings may already be erased; calling again finishes the rest. |
+| `502` | The meetings service did not confirm. The account stays. Meetings and recordings may already be erased; calling again finishes the rest. |
 
 admin-api finds the meetings service at `MEETING_API_URL`, which compose, Helm and Lite set. If you run
 admin-api without it, the rows are deleted but the recording files stay in your object store, and each

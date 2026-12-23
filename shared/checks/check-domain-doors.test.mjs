@@ -27,27 +27,29 @@ function fixture(files) {
   return root;
 }
 
-// A flows domain whose agent door is declared the #1453 way: class `capability`, so unset means
-// "the agent domain is not deployed" and the step answers not_present.
-const FLOWS_CONTRACT = `DECLARED = {
-    "VEXA_FLOWS_AGENT_API_URL": ("capability", None, "agent-api's internal tier. UNSET MEANS THE AGENT DOMAIN IS NOT DEPLOYED."),
-    "VEXA_FLOWS_GATEWAY_URL": ("required-explicit", None, "the meetings gateway."),
-}
-`;
+// A domain whose sibling door is declared optional: class `capability` with a degrade, so unset means
+// "the sibling is not deployed" and the caller answers not_present.
+const contract = (cls, extra = {}) => JSON.stringify({
+  contract: "config.v1", service: "admin-api",
+  keys: [{ key: "VEXA_MEETINGS_API_URL", class: cls, ...extra }],
+  capabilities: { meetings: { when_unconfigured: "The meetings domain is not deployed." } },
+});
+const CONTRACT = contract("capability", { capability: "meetings" });
+const CONTRACT_PATH = "meetings/identity/src/admin_api/config.v1.json";
 
 test("a planted undeclared door goes red, naming file:line", () => {
   const root = fixture({
-    "core/flows/src/flows_config.py": FLOWS_CONTRACT,
-    "core/flows/src/flows_steps/hidden.py":
-      'import os\n\n\ndef go():\n    base = os.getenv("VEXA_FLOWS_MEETING_API_URL", "")\n    return base\n',
+    [CONTRACT_PATH]: CONTRACT,
+    "meetings/identity/src/admin_api/app/hidden.py":
+      'import os\n\n\ndef go():\n    base = os.getenv("VEXA_MEETING_API_URL", "")\n    return base\n',
   });
   try {
     const { violations } = checkDomainDoors(root);
-    const hit = violations.find((v) => v.site === "core/flows/src/flows_steps/hidden.py:5");
+    const hit = violations.find((v) => v.site === "meetings/identity/src/admin_api/app/hidden.py:5");
     assert.ok(hit, `expected the planted door to be named; got ${JSON.stringify(violations)}`);
-    assert.equal(hit.from, "flows");
+    assert.equal(hit.from, "identity");
     assert.equal(hit.to, "meetings");
-    assert.equal(hit.door, "VEXA_FLOWS_MEETING_API_URL");
+    assert.equal(hit.door, "VEXA_MEETING_API_URL");
     assert.match(hit.why, /undeclared cross-domain door to meetings/);
     // the message must say what WOULD allow it, not only that it is refused
     assert.match(hit.why, /class 'capability'/);
@@ -56,36 +58,35 @@ test("a planted undeclared door goes red, naming file:line", () => {
 
 test("a literal http://<service>: goes red too — a hardcoded door is still a door", () => {
   const root = fixture({
-    "core/flows/src/flows_config.py": FLOWS_CONTRACT,
-    "core/flows/src/flows_steps/hard.py": 'BASE = "http://meeting-api:8080"\n',
+    [CONTRACT_PATH]: CONTRACT,
+    "meetings/identity/src/admin_api/app/hard.py": 'BASE = "http://meeting-api:8080"\n',
   });
   try {
     const { violations } = checkDomainDoors(root);
     assert.equal(violations.length, 1);
-    assert.equal(violations[0].site, "core/flows/src/flows_steps/hard.py:1");
+    assert.equal(violations[0].site, "meetings/identity/src/admin_api/app/hard.py:1");
     assert.equal(violations[0].to, "meetings");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
 test("a door declared OPTIONAL (capability + degrade) passes", () => {
   const root = fixture({
-    "core/flows/src/flows_config.py": FLOWS_CONTRACT,
-    "core/flows/src/flows_steps/common.py":
-      'import flows_config\n\nAGENT_API = flows_config.get("VEXA_FLOWS_AGENT_API_URL")\n',
+    [CONTRACT_PATH]: CONTRACT,
+    "meetings/identity/src/admin_api/app/common.py":
+      'import os\n\nMEETINGS_API = os.getenv("VEXA_MEETINGS_API_URL")\n',
   });
   try {
     const { violations, sites } = checkDomainDoors(root);
-    assert.ok(sites.some((s) => s.to === "agent"), "the door must still be SEEN, only allowed");
+    assert.ok(sites.some((s) => s.to === "meetings"), "the door must still be SEEN, only allowed");
     assert.deepEqual(violations, []);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
 test("a door declared 'defaulted' does NOT pass — a default asserts the domain exists", () => {
   const root = fixture({
-    "core/flows/src/flows_config.py":
-      'DECLARED = {\n    "VEXA_FLOWS_AGENT_API_URL": ("defaulted", "http://agent-api:8100", "agent-api"),\n}\n',
-    "core/flows/src/flows_steps/common.py":
-      'import flows_config\n\nAGENT_API = flows_config.get("VEXA_FLOWS_AGENT_API_URL")\n',
+    [CONTRACT_PATH]: contract("defaulted", { default: "http://meeting-api:8080" }),
+    "meetings/identity/src/admin_api/app/common.py":
+      'import os\n\nMEETINGS_API = os.getenv("VEXA_MEETINGS_API_URL")\n',
   });
   try {
     const { violations } = checkDomainDoors(root);
@@ -138,19 +139,19 @@ test("a PUBLISH EDGE declared on the KEY passes — a publish is not a dependenc
 });
 
 test("an edit ABOVE a door does not stale its allowlist entry (the #1473 shape)", () => {
-  // PR #1473 inserted four lines above core/agent/worker/engine.py:1105 and the gate accused the
+  // PR #1473 inserted four lines above a door and the gate accused the
   // merger twice over one untouched door: a new violation AND a stale entry. The key is (file,
   // env-key); `line` is informational and may never fail anything.
   const src = (pad) => "#\n".repeat(pad) + 'import os\n\nB = os.getenv("MEETING_API_URL", "")\n';
   const allow = JSON.stringify({
     contract: "domain-doors.allow.v1", dated: "2026-09-03",
-    entries: [{ path: "core/flows/src/steps.py", door: "MEETING_API_URL", line: 3,
-                from: "flows", to: "meetings", ruling: "a ruling long enough to name what closes it" }],
+    entries: [{ path: "meetings/identity/src/admin_api/app/steps.py", door: "MEETING_API_URL", line: 3,
+                from: "identity", to: "meetings", ruling: "a ruling long enough to name what closes it" }],
   });
   const build = (pad) => fixture({
     "shared/checks/domain-doors.allow.json": allow,
-    "core/flows/src/flows_config.py": FLOWS_CONTRACT,
-    "core/flows/src/steps.py": src(pad),
+    [CONTRACT_PATH]: CONTRACT,
+    "meetings/identity/src/admin_api/app/steps.py": src(pad),
   });
   const before = build(0);
   const after = build(4);      // four lines inserted above, exactly #1473's edit
@@ -164,8 +165,8 @@ test("an edit ABOVE a door does not stale its allowlist entry (the #1473 shape)"
     // …and the strictness is intact: a SECOND door of the same name in that file is not excused.
     const twice = fixture({
       "shared/checks/domain-doors.allow.json": allow,
-      "core/flows/src/flows_config.py": FLOWS_CONTRACT,
-      "core/flows/src/steps.py": 'import os\n\nA = os.getenv("MEETING_API_URL", "")\nB = os.getenv("MEETING_API_URL", "")\n',
+      [CONTRACT_PATH]: CONTRACT,
+      "meetings/identity/src/admin_api/app/steps.py": 'import os\n\nA = os.getenv("MEETING_API_URL", "")\nB = os.getenv("MEETING_API_URL", "")\n',
     });
     try {
       const r = checkDomainDoors(twice);
@@ -175,8 +176,8 @@ test("an edit ABOVE a door does not stale its allowlist entry (the #1473 shape)"
     // …and an entry whose door is gone is still stale.
     const gone = fixture({
       "shared/checks/domain-doors.allow.json": allow,
-      "core/flows/src/flows_config.py": FLOWS_CONTRACT,
-      "core/flows/src/steps.py": "import os\n",
+      [CONTRACT_PATH]: CONTRACT,
+      "meetings/identity/src/admin_api/app/steps.py": "import os\n",
     });
     try {
       assert.equal(checkDomainDoors(gone).stale.length, 1, "the list still cannot rot");
@@ -186,11 +187,11 @@ test("an edit ABOVE a door does not stale its allowlist entry (the #1473 shape)"
 
 test("the edge forwards only through a declared route binding", () => {
   const root = fixture({
-    "core/flows/mcp.tools.v1.json": JSON.stringify({
-      contract: "mcp.tools.v1", domain: "flows", base_url_env: "FLOWS_API_URL", tools: [],
+    "meetings/meeting-api/mcp.tools.v1.json": JSON.stringify({
+      contract: "mcp.tools.v1", domain: "meetings", base_url_env: "MEETING_API_URL", tools: [],
     }),
     "meetings/gateway/src/gateway/adapters.py":
-      'import os\n\nflows = os.getenv("FLOWS_API_URL", "")\nagent = os.getenv("AGENT_API_URL", "")\n',
+      'import os\n\nmeetings = os.getenv("MEETING_API_URL", "")\nagent = os.getenv("AGENT_API_URL", "")\n',
   });
   try {
     const { violations } = checkDomainDoors(root);
@@ -198,6 +199,26 @@ test("the edge forwards only through a declared route binding", () => {
     assert.equal(violations[0].to, "agent");
     assert.match(violations[0].why, /without a declared route binding/);
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("the edge names an external domain only through an optional declaration of its own", () => {
+  const build = (cls) => fixture({
+    "meetings/gateway/src/gateway/config.v1.json": JSON.stringify({
+      contract: "config.v1", service: "gateway",
+      keys: [{ key: "FLOWS_API_URL", class: cls, capability: "flows" }],
+      capabilities: { flows: { when_unconfigured: "No flows engine." } },
+    }),
+    "meetings/gateway/src/gateway/adapters.py": 'import os\n\nflows = os.getenv("FLOWS_API_URL", "")\n',
+  });
+  const optional = build("capability");
+  const needed = build("required-explicit");
+  try {
+    assert.deepEqual(checkDomainDoors(optional).violations, []);
+    const { violations } = checkDomainDoors(needed);
+    assert.equal(violations.length, 1);
+    assert.equal(violations[0].to, "flows");
+    assert.match(violations[0].why, /runs outside this repository/);
+  } finally { rmSync(optional, { recursive: true, force: true }); rmSync(needed, { recursive: true, force: true }); }
 });
 
 test("a client may name the edge and nothing else", () => {
@@ -215,10 +236,10 @@ test("a client may name the edge and nothing else", () => {
 
 test("tests and evals are out of scope — they stand up doubles by design", () => {
   const root = fixture({
-    "core/flows/src/flows_config.py": FLOWS_CONTRACT,
-    "core/flows/tests/test_x.py": 'import os\nB = os.getenv("MEETING_API_URL", "")\n',
-    "core/flows/eval/harness.py": 'import os\nB = os.getenv("MEETING_API_URL", "")\n',
-    "core/flows/src/test_inline.py": 'import os\nB = os.getenv("MEETING_API_URL", "")\n',
+    [CONTRACT_PATH]: CONTRACT,
+    "meetings/identity/tests/test_x.py": 'import os\nB = os.getenv("MEETING_API_URL", "")\n',
+    "meetings/identity/eval/harness.py": 'import os\nB = os.getenv("MEETING_API_URL", "")\n',
+    "meetings/identity/src/admin_api/test_inline.py": 'import os\nB = os.getenv("MEETING_API_URL", "")\n',
   });
   try {
     assert.deepEqual(doorSites(root), []);

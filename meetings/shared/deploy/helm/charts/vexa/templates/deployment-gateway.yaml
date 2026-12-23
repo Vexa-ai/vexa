@@ -23,7 +23,7 @@ spec:
         app.kubernetes.io/component: gateway
       annotations:
         checksum/secrets: {{ include "vexa.checksum" (list . .Values.secrets) }}
-        {{- if .Values.flows.enabled }}
+        {{- if include "vexa.flowsApiUrl" . }}
         checksum/subject-tickets: {{ include "vexa.checksum" (list . .Values.subjectTickets) }}
         {{- end }}
         {{- with .Values.global.podAnnotations }}
@@ -47,7 +47,7 @@ spec:
           ports:
             - name: http
               containerPort: 8000
-            {{- if .Values.flows.enabled }}
+            {{- if include "vexa.flowsApiUrl" . }}
             - name: door
               containerPort: 8002
             {{- end }}
@@ -57,29 +57,6 @@ spec:
               value: "http://{{ include "vexa.componentName" (list . "admin-api") }}:{{ .Values.adminApi.service.port }}"
             - name: MEETING_API_URL
               value: "http://{{ include "vexa.componentName" (list . "meeting-api") }}:{{ .Values.meetingApi.service.port }}"
-            # The agent control plane fronted under /api/* (P20 Stage 2). Default is http://agent-api:8100
-            # (the compose service name); helm's service name differs, so set it explicitly.
-            #
-            # ONLY WHEN THE AGENT DOMAIN IS DEPLOYED (A2). Naming the door is what puts
-            # `agent` in the gateway's present set, and the present set is loaded STRICTLY: a named
-            # domain whose `routes.v1.json` the image does not carry is a `ManifestError` at import,
-            # i.e. a crash-loop, not a degrade. It was set unconditionally, so a chart rendered with
-            # agentApi.enabled=false pointed the edge at a Service that does not exist in that
-            # release AND asserted a domain it has no manifest for. Absent on both sides is the
-            # supported shape: no /agent route registered, no agent rows in the scope table, 404.
-            {{- if .Values.agentApi.enabled }}
-            - name: AGENT_API_URL
-              value: "http://{{ include "vexa.componentName" (list . "agent-api") }}:{{ .Values.agentApi.service.port }}"
-            {{- end }}
-            {{- if .Values.crm.enabled }}
-            # The optional CRM (ADR-0047): the record page's verbs fronted under /crm/*.
-            - name: CRM_API_URL
-              value: "http://{{ include "vexa.componentName" (list . "crm-api") }}:8300"
-            {{- end }}
-            # Who the agent tier is enabled for (empty = everyone a key scope admits). agent-api
-            # reads the same value.
-            - name: VEXA_AGENT_ALLOW
-              value: {{ .Values.gateway.agentAllow | default "" | quote }}
             {{- include "vexa.redisPasswordEnv" . | nindent 12 }}
             - name: REDIS_URL
               value: {{ include "vexa.redisUrl" . | quote }}
@@ -88,9 +65,9 @@ spec:
                 secretKeyRef:
                   name: {{ include "vexa.adminTokenSecretName" . }}
                   key: INTERNAL_API_SECRET
-            {{- if .Values.flows.enabled }}
+            {{- if include "vexa.flowsApiUrl" . }}
             # THE SERVICE DOOR (gateway/service_door.py) on 8002, behind its own ClusterIP Service
-            # (gateway-door) and never the public one: the flows tier's one way into the other
+            # (gateway-door) and never the public one: an external flows engine's one way into the other
             # domains (a fixed allow-list), and the internal tier's way into flows-api (/to-flows/*),
             # so flows holds no INTERNAL_API_SECRET and never receives it.
             - name: VEXA_FLOWS_SERVICE_KEY
@@ -99,7 +76,7 @@ spec:
                   name: {{ include "vexa.adminTokenSecretName" . }}
                   key: VEXA_FLOWS_SERVICE_KEY
             - name: FLOWS_API_URL
-              value: "http://{{ include "vexa.componentName" (list . "flows-api") }}:18200"
+              value: {{ include "vexa.flowsApiUrl" . | quote }}
             # subject-ticket.v1: the ticket producers' PUBLIC keys, `<issuer>.pem` (the
             # subject-ticket-verify-keys ConfigMap, mounted below). The door forwards a call that
             # acts for a person only with a ticket one of them verifies. Public halves only.
@@ -182,7 +159,7 @@ spec:
             - name: identity-signing-key
               mountPath: /run/vexa-identity/signing
               readOnly: true
-            {{- if .Values.flows.enabled }}
+            {{- if include "vexa.flowsApiUrl" . }}
             - name: subject-ticket-verify-keys
               mountPath: /run/vexa-subject-ticket-verify
               readOnly: true
@@ -198,7 +175,7 @@ spec:
             defaultMode: 0440
             items:
               - { key: signing-key.pem, path: key.pem }
-        {{- if .Values.flows.enabled }}
+        {{- if include "vexa.flowsApiUrl" . }}
         # subject-ticket.v1: the producers' public keys (subject-ticket-keys.yaml), never a private one.
         - name: subject-ticket-verify-keys
           configMap:

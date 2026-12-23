@@ -8,11 +8,11 @@ internal `X-Internal-Secret`) and assembles the routers below.
 - `internal_tier.py` — the two `X-Internal-Secret` checks every `/internal/*` door uses (one with the
   dev-mode escape, one without).
 - `principals.py` — the workspace principal (MIGRATION-0009): the numeric account a
-  room's turn runs as, made idempotently by `POST /internal/principals/workspace` and checked by
+  service acting for a shared workspace runs as, made idempotently by `POST /internal/principals/workspace` and checked by
   `validate.py` when a delegation token names `principal_kind: "workspace"`.
 - `validate.py` — the gateway's fail-closed authz oracle `POST /internal/validate`: an API key or a
-  worker's delegation token in, one declared `ValidatedIdentity` out.
-- `delegation_revocation.py` — whether agent-api still holds a worker's delegation token live
+  delegation token in, one declared `ValidatedIdentity` out.
+- `delegation_revocation.py` — whether the minter still holds a delegation token live
   (`vexa:delegation:live:<jti>`) and has not revoked it when its unit ended
   (`vexa:delegation:revoked:<jti>`), both in the service Redis (`REDIS_URL`); a token missing its live
   key is refused. Read only for a `vxd_`
@@ -21,13 +21,13 @@ internal `X-Internal-Secret`) and assembles the routers below.
 - `platform_settings.py` — `GET/PUT /internal/settings/{key}`: the per-key settings table, the field
   rulebook both tiers share, and the declared `PlatformSettingResponse`.
 - `db.py` — an INJECTABLE async engine so the same app runs against testcontainers-PG or prod.
-- `signin_allow.py` — the pure rule for who may sign in to the terminal (admin, claimed or named by
+- `signin_allow.py` — the pure rule for who may sign in (admin, claimed or named by
   `VEXA_ADMIN_EMAILS` · existing user · sign-in allow-list · the claim-code holder on an unclaimed
   instance) and who may claim the admin role, plus the lists' grammar. `main.py` serves it as
   `POST /internal/signin-admission` and `POST /internal/bootstrap-admin`; the admin-edited half of the
   allow-list is the `signin` platform setting.
 - `signin_wire.py` — GENERATED from `meetings/shared/contracts/signin.v1` (`gen.mjs`): the sign-in
-  wire's reason vocabularies and bounds, shared with the terminal's `signinWire.ts`.
+  wire's reason vocabularies and bounds.
 - `claim_code.py` — the one-time admin claim code: issued at boot (`__main__.py`) and on
   `release-admin`, logged, stored as a digest in the `admin_claim` row, spent by the claim that uses it.
 - `calendars.py` — the calendar connection value object stored in the user document; feed URLs are

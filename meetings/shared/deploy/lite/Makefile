@@ -37,14 +37,13 @@ PG_IMAGE          ?= postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb
 STORAGE_CONTAINER ?= vexa-lite-storage
 APP_CONTAINER     ?= vexa-lite
 PG_VOLUME         ?= vexa-lite-pgdata
-# The app container's own state (/var/lib/vexa/state): the dashboard's NEXTAUTH_SECRET and agent-api's
-# VEXA_DISPATCH_SIGNING_KEY, minted on first boot when .env sets none, so re-creating the container
+# The app container's own state (/var/lib/vexa/state): the dashboard's NEXTAUTH_SECRET, minted
+# on first boot when .env sets none, and the gateway's identity key pair, so re-creating the container
 # keeps sign-in cookies valid and the same signing key.
 STATE_VOLUME      ?= vexa-lite-state
 HOST_GATEWAY_PORT   ?= 8056
 HOST_DASHBOARD_PORT  ?= 3001
-HOST_AGENT_PORT     ?= 8100
-# The host address the three ports above are published on. Empty: every interface. 127.0.0.1: this
+# The host address the two ports above are published on. Empty: every interface. 127.0.0.1: this
 # machine only.
 HOST_BIND           ?=
 PUBLISH_ON          := $(if $(strip $(HOST_BIND)),$(strip $(HOST_BIND)):)
@@ -109,8 +108,7 @@ all: env preflight up init-db test
 	@HOST=$$(hostname -I 2>/dev/null | awk '{print $$1}'); HOST=$${HOST:-localhost}; \
 	echo ""; echo "Vexa Lite is running."; \
 	echo "  Dashboard: http://$$HOST:$(HOST_DASHBOARD_PORT)"; \
-	echo "  API docs:  http://$$HOST:$(HOST_GATEWAY_PORT)/docs"; \
-	echo "  Agent API: http://$$HOST:$(HOST_AGENT_PORT)"
+	echo "  API docs:  http://$$HOST:$(HOST_GATEWAY_PORT)/docs"
 
 ## env — ensure a repo-root .env exists (seed from compose/.env if present, else a minimal template).
 env:
@@ -200,21 +198,11 @@ migrate-storage: preflight storage-up
 ## the runtime takes the ability away from every child but a meeting bot, so only bots' browsers
 ## have it. Started without the profile, the bots' browsers run unsandboxed and say so in their logs.
 ##
-## Claude-credential automount (C2/#502): if the host has ~/.claude/.credentials.json, mount THAT FILE
-## read-only into a root-only directory (/var/lib/vexa/host-claude, 0700 in the image) and point
-## HOST_CLAUDE_CREDENTIALS at it — in LITE the runtime copies it into each worker's private HOME.
-## (Compose is the opposite: there the var is a docker-HOST path the compose file mounts. Don't copy
-## the semantics across.) Only the file: the rest of ~/.claude (transcripts, history, settings) is
-## the operator's and never enters the container. A single-file bind pins the inode it was created
-## with, and the CLI refreshes a token by rename(2)-ing a new file over it, so after the host CLI
-## refreshes, re-run `make up` (or set CLAUDE_CODE_OAUTH_TOKEN / an API key instead).
-##
 ## `envv` strips an INLINE COMMENT and trailing space from a .env value. `.env.example` once shipped
 ## `ADMIN_TOKEN=dev-admin-token   # admin-api auth…`; a bare `cut -d= -f2-` kept the comment, and the
 ## unquoted `-e ADMIN_API_TOKEN=$ADMIN_TK` then word-split it so a lone `#` landed in the IMAGE slot
 ## — `docker: invalid reference format`, the v0.12.5 witness's finding #3. Values interpolated into
-## `docker run` are QUOTED for the same reason. `$$CLAUDE_MOUNT` is the deliberate exception: it
-## carries multiple argv words and MUST stay unquoted — do not "fix" it.
+## `docker run` are QUOTED for the same reason.
 ##
 ## The database password lives in .env (DB_PASSWORD), never as a default: an unset or published value
 ## is replaced by a minted one written back to .env, and every `up` sets the .env value on the postgres
@@ -224,8 +212,8 @@ migrate-storage: preflight storage-up
 ## from its temporary init server before the database exists), and retries the ALTER while the image's
 ## own initialisation may still be writing the same role.
 ##
-## The admin key lives in .env too (ADMIN_TOKEN): unset, or one of the values admin-api, meeting-api
-## and flows refuse at boot (ADMIN_PUBLISHED), is replaced by a minted key written back to .env, so an
+## The admin key lives in .env too (ADMIN_TOKEN): unset, or one of the values admin-api and
+## meeting-api refuse at boot (ADMIN_PUBLISHED), is replaced by a minted key written back to .env, so an
 ## install that kept a published key boots on its next `up`. Never printed.
 ##
 ## Note this recipe does NOT `-e` the spawn-default flags (TRANSCRIBE_ENABLED/RECORDING_ENABLED);
@@ -256,13 +244,6 @@ up: preflight storage-up
 			else printf '\nDB_PASSWORD=%s\n' "$$DB_PW" >> "$(ENV_FILE)"; fi; \
 			echo "  Minted a database password into $(ENV_FILE) (DB_PASSWORD)";; \
 	esac; \
-	CLAUDE_CREDS="$$HOME/.claude/.credentials.json"; \
-	if [ -f "$$CLAUDE_CREDS" ]; then \
-		echo "  Detected Claude subscription credentials — mounting the credential file into the container"; \
-		CLAUDE_MOUNT="-v $$CLAUDE_CREDS:/var/lib/vexa/host-claude/.credentials.json:ro -e HOST_CLAUDE_CREDENTIALS=/var/lib/vexa/host-claude/.credentials.json"; \
-	else \
-		CLAUDE_MOUNT=""; \
-	fi; \
 	echo "Starting PostgreSQL ($(PG_CONTAINER))..."; \
 	if ! docker ps -q -f name=$(PG_CONTAINER) | grep -q .; then \
 		docker rm -f $(PG_CONTAINER) 2>/dev/null || true; \
@@ -300,7 +281,7 @@ up: preflight storage-up
 		--security-opt seccomp="$(ROOT)/meetings/runtime/src/runtime_kernel/seccomp-userns.json" \
 		--env-file $(ENV_FILE) \
 		-v $(STATE_VOLUME):/var/lib/vexa/state \
-		-p $(PUBLISH_ON)$(HOST_GATEWAY_PORT):8056 -p $(PUBLISH_ON)$(HOST_DASHBOARD_PORT):3001 -p $(PUBLISH_ON)$(HOST_AGENT_PORT):8100 \
+		-p $(PUBLISH_ON)$(HOST_GATEWAY_PORT):8056 -p $(PUBLISH_ON)$(HOST_DASHBOARD_PORT):3001 \
 		-e DB_HOST=$(PG_CONTAINER) -e DB_PORT=5432 -e DB_NAME=vexa -e DB_USER=postgres -e DB_PASSWORD="$$DB_PW" \
 		-e ADMIN_API_TOKEN="$$ADMIN_TK" -e ADMIN_TOKEN="$$ADMIN_TK" \
 		-e TRANSCRIPTION_SERVICE_URL="$$TX_URL" -e TRANSCRIPTION_SERVICE_TOKEN="$$TX_TOKEN" \
@@ -308,7 +289,6 @@ up: preflight storage-up
 		-e MINIO_SECRET_KEY="$$MINIO_SK" -e MINIO_BUCKET=$(MINIO_BUCKET) -e MINIO_SECURE=false \
 		-e VEXA_PUBLIC_API_URL=http://localhost:$(HOST_GATEWAY_PORT) \
 		-e DASHBOARD_PUBLIC_URL=http://localhost:$(HOST_DASHBOARD_PORT) \
-		$$CLAUDE_MOUNT \
 		"$$IMG" > /dev/null; \
 	echo "  Waiting for the gateway (up to 3 min)..."; \
 	for i in $$(seq 1 36); do curl -sf -o /dev/null http://localhost:$(HOST_GATEWAY_PORT)/health 2>/dev/null && break; sleep 5; done; \
@@ -332,15 +312,15 @@ init-db:
 
 ## test — probe the published front doors. Each door gets up to TEST_WAIT_SECONDS to answer. Then
 ## read every process's environment inside the container (tests/program_environments.py): the
-## runtime caller credential is held by the runtime, agent-api and meeting-api and nothing else.
+## runtime caller credential is held by the runtime and meeting-api and nothing else.
 ## Then check the services (tests/service_checks.py): the admin key is not a published one, and
 ## admin-api reads its delegation revocation store in Redis.
-## Then start a worker for a numeric and a named subject, a bot, and refused dispatches through the
-## runtime (tests/child_identities.py): no child is root, each runs as its own uid, and none can read
+## Then start two bots through the runtime
+## (tests/child_identities.py): no child is root, each runs as its own uid, and none can read
 ## another process's environment, a secret on any command line, or root's state.
 TEST_WAIT_SECONDS ?= 120
 test:
-	@FAIL=0; for ep in "$(HOST_GATEWAY_PORT):gateway" "$(HOST_AGENT_PORT):agent-api" "$(HOST_DASHBOARD_PORT):dashboard"; do \
+	@FAIL=0; for ep in "$(HOST_GATEWAY_PORT):gateway" "$(HOST_DASHBOARD_PORT):dashboard"; do \
 		PORT=$${ep%%:*}; NAME=$${ep##*:}; OK=0; WAITED=0; \
 		while :; do \
 			if curl -sf -o /dev/null http://localhost:$$PORT/ 2>/dev/null || curl -sf -o /dev/null http://localhost:$$PORT/health 2>/dev/null; then OK=1; break; fi; \

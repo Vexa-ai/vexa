@@ -1,7 +1,7 @@
 """Config — gateway URL + API key, the only two things the client needs to reach the edge.
 
 The default gateway is a local stack's. No secret is committed here: an untracked `.env.local` beside this
-package may carry the key, and is only read.
+package may carry the key; only `login` writes it.
 """
 from __future__ import annotations
 
@@ -31,3 +31,11 @@ def gateway_url() -> str:
 
 def api_key() -> str:
     return os.environ.get("VEXA_API_KEY") or os.environ.get("VEXA_BOT_API_KEY") or ""
+
+
+def save_key(key: str) -> None:
+    """Write VEXA_API_KEY into `.env.local`, keeping its other lines."""
+    lines = ENV_FILE.read_text().splitlines() if ENV_FILE.exists() else []
+    lines = [ln for ln in lines if not ln.startswith("VEXA_API_KEY=")] + [f"VEXA_API_KEY={key}"]
+    ENV_FILE.write_text("\n".join(lines) + "\n")
+    ENV_FILE.chmod(0o600)

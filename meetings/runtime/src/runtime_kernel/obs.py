@@ -8,7 +8,7 @@ identical because all three conform to the one contract.
 Provides a ``trace_id`` propagated via ``contextvars``, ``log_event(...)`` emitting one JSON
 line conforming to ``logevent.v1``, and ``TraceMiddleware`` that reads/sets ``X-Trace-Id``
 (reuse an incoming id from the control-plane caller; mint only if absent) so this hop's logs
-share the caller's trace_id. The runtime is downstream of meeting-api/agent-api on the
+share the caller's trace_id. The runtime is downstream of meeting-api on the
 workload-spawn path; this threads the trace one more hop toward the bot leg (the remaining
 bot/pipeline hop is owned by the telemetry stream — a follow-on).
 """

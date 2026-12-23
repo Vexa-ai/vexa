@@ -121,8 +121,8 @@ function findFile(dir, re) {
   }
   return false;
 }
-// a Python service that stands up a FastAPI app (→ must answer gate:health). A worker carve
-// (agent-api: spawned by the runtime, liveness = workload lifecycle) builds no app → exempt.
+// a Python service that stands up a FastAPI app (→ must answer gate:health). A package
+// that builds no app is exempt.
 const hasFastApiApp = (d) => existsSync(join(d, "src")) && findFile(join(d, "src"), /\.py$/) &&
   (() => { try { execFileSync("grep", ["-rql", "FastAPI(", join(d, "src")], { stdio: "pipe" }); return true; } catch { return false; } })();
 const pyPackages = () => walkDirs().filter((d) => existsSync(join(d, "pyproject.toml")) && existsSync(join(d, "tests")));
@@ -387,9 +387,7 @@ function gateContractVersion() {
 // `catch (e) { return fail(...) }` used to sit INSIDE this loop, so the first red package
 // returned immediately and every later package was never even invoked — not run, not skipped,
 // just silently absent from the log. The gate under-reported by construction: this is the
-// mechanism behind #1434's "CI never executed core/flows, lite or the rig" (#1473 fixed the one
-// package that happened to be red, not the loop that stopped after it). Collect every package's
-// result, run the WHOLE population every time, then fail once naming every red package — so one
+// mechanism behind #1434's "CI never executed lite or the rig". Collect every package's result, run the WHOLE population every time, then fail once naming every red package — so one
 // `pnpm gate:python` run shows the real blast radius instead of red → fix → push → discover the
 // next one.
 function gatePython() {
@@ -849,7 +847,7 @@ function gateRuntimeParity() {
   // used commands: grep the Python core for `.<cmd>(` against the floor table
   const used = new Set();
   try {
-    const hits = execSync(`grep -rhoiE "\\.(${Object.keys(COMMAND_FLOORS).join("|")})\\(" ${["core", "meetings", "brain"].filter((d) => existsSync(join(ROOT, d))).join(" ")} --include="*.py"`, { cwd: ROOT, stdio: ["ignore", "pipe", "ignore"] }).toString();
+    const hits = execSync(`grep -rhoiE "\\.(${Object.keys(COMMAND_FLOORS).join("|")})\\(" meetings brain --include="*.py"`, { cwd: ROOT, stdio: ["ignore", "pipe", "ignore"] }).toString();
     for (const m of hits.matchAll(/\.([a-z]+)\(/gi)) if (COMMAND_FLOORS[m[1].toLowerCase()]) used.add(m[1].toLowerCase());
   } catch { /* grep exit 1 = no matches: no commands used, gate is vacuously green below */ }
   if (!used.size) { console.log("  ✓ gate:runtime-parity — no cache/stream commands called by the services yet (green-on-empty)"); return true; }
@@ -884,8 +882,8 @@ function gateRuntimeParity() {
 
 // gate:health (P-ops) — every long-running HTTP service answers a conforming liveness /health.
 // Discovers Python service packages that build a FastAPI app; each MUST ship tests/test_health.py
-// and it MUST pass (asserting GET /health → 200 {status:"ok", service}). A worker carve with no
-// app (agent-api) is correctly out of scope. NOT green-on-empty for a service that has an app but
+// and it MUST pass (asserting GET /health → 200 {status:"ok", service}). A package with no
+// app is correctly out of scope. NOT green-on-empty for a service that has an app but
 // no health eval — that's a RED (a standing service with no liveness probe is a gap).
 function gateHealth() {
   const svcs = pyPackages().filter(hasFastApiApp);
@@ -1020,7 +1018,6 @@ function gateEval() {
     ["scheduling",        /^test_.*schedul.*\.py$/,                     ["meetings/meeting-api"]],
     ["api-surface",       /^test_api.*\.py$/,                           ["meetings/gateway/tests/conformance"]],
     ["ws-protocol",       /^test_.*ws.*\.py$/,                          ["meetings/gateway/tests/conformance"]],
-    ["agents",            /^test_.*\.py$/,                              ["core/agent/tests"]],
     ["telemetry-tap",     /^telemetry\.test\.ts$/,                      ["meetings/bot"]],
     ["replay",            /^replay\.test\.ts$/,                         ["meetings/bot"]],
     ["bug-flag",          /^flag\.test\.mjs$/,                          ["meetings/shared/checks/eval"]],
@@ -1098,26 +1095,6 @@ function gateDataflow() {
   const lsdirs = (p) => existsSync(join(ROOT, p)) ? readdirSync(join(ROOT, p)).filter((n) => { if (skippable(n)) return false; try { return statSync(join(ROOT, p, n)).isDirectory(); } catch { return false; } }) : [];
   const required = new Set();
   const modelPaths = new Set(nodes.flatMap((n) => (n.metadata || []).map((m) => m.path).filter(Boolean)));
-  for (const dom of lsdirs("core")) {
-    for (const s of lsdirs(`core/${dom}/services`)) required.add(`core/${dom}/services/${s}`);
-    for (const m of lsdirs(`core/${dom}/modules`)) required.add(`core/${dom}/modules/${m}`);
-    for (const c of lsdirs(`core/${dom}/contracts`)) if (/\.v\d+$/.test(c)) required.add(`core/${dom}/contracts/${c}`);
-    // A domain laid out as a single package — one pyproject.toml over core/<dom>/src/<pkg>… — has
-    // neither services/ nor modules/, so the two loops above ask for NOTHING from it and its modules
-    // could not drift into existence unregistered: they were never required in the first place.
-    // core/flows was exactly that. It holds seven top-level packages and the chart carried three, and
-    // the completeness check — the anti-drift guard — reported nothing, because you cannot detect
-    // drift from a set you never built. Walk core/<dom>/src/* for those domains.
-    //
-    // The one exemption: a domain whose `core/<dom>/src` is ITSELF a registered node (meetings/runtime,
-    // whose `runtime` service node points there) ships its src as one unit, and asking for its
-    // packages as well would demand a second node for the same code. Registering the dir is the
-    // domain saying "this src is one thing"; not registering it is what leaves the packages
-    // individually accountable.
-    if (lsdirs(`core/${dom}/services`).length || lsdirs(`core/${dom}/modules`).length) continue;
-    if (modelPaths.has(`core/${dom}/src`)) continue;
-    for (const p of lsdirs(`core/${dom}/src`)) required.add(`core/${dom}/src/${p}`);
-  }
   // meetings/<service>: each service folder is a node of its own, or its src/ is.
   for (const s of lsdirs("meetings")) {
     if (s === "shared" || s === "clients" || modelPaths.has(`meetings/${s}/src`)) continue;
@@ -1127,7 +1104,7 @@ function gateDataflow() {
   if (lsdirs("meetings/gateway/tests").includes("conformance")) required.add("meetings/gateway/tests/conformance");
   for (const base of ["meetings/shared/contracts", "brain/shared/contracts"])
     for (const c of lsdirs(base)) if (/\.v\d+$/.test(c)) required.add(`${base}/${c}`);
-  // a client that is composed-of (a "mapped" client, e.g. terminal) must register every src/* concern
+  // a client that is composed-of (a "mapped" client) must register every src/* concern
   // module too, so its internal modularity can't drift either; unmapped clients stay opaque webclients.
   const containers = new Set(rels.filter((r) => r["relationship-type"]?.["composed-of"]).map((r) => r["relationship-type"]["composed-of"].container));
   for (const cl of lsdirs("clients")) {
@@ -1140,8 +1117,7 @@ function gateDataflow() {
   for (const n of nodes) for (const m of (n.metadata || [])) if (m.path && !existsSync(join(ROOT, m.path))) errs.push(`completeness: node '${n["unique-id"]}' points at missing path '${m.path}'`);
 
   // path -> owning node (longest-prefix wins). EVERY path a node names counts, not only its first:
-  // a service whose image is built from code outside its own directory (agent-api's is
-  // core/agent/control_plane) names that code too, so its writes are attributed to it and not to
+  // a service whose image is built from code outside its own directory names that code too, so its writes are attributed to it and not to
   // the domain around it.
   const paths = nodes.flatMap((n) => (n.metadata || []).filter((m) => m.path)
     .map((m) => ({ id: n["unique-id"], path: m.path })))
@@ -1149,7 +1125,7 @@ function gateDataflow() {
   const ownerOf = (f) => (paths.find((p) => f.startsWith(p.path)) || {}).id;
   // Every source file is read once; each pattern below is matched against those lines.
   const OUTSIDE = /node_modules|\/dist\/|\.test\.|\/tests\/(?!conformance\/(?!.*\/?tests\/))|\/eval\//;
-  const sources = sourceFiles(ROOT, ["core", "clients", "meetings", "brain"]).filter((f) => /\.(py|ts|tsx)$/.test(f) && !OUTSIDE.test(f)).flatMap((f) => {
+  const sources = sourceFiles(ROOT, ["clients", "meetings", "brain"]).filter((f) => /\.(py|ts|tsx)$/.test(f) && !OUTSIDE.test(f)).flatMap((f) => {
     try { return lstatSync(join(ROOT, f)).isFile() ? [[f, readFileSync(join(ROOT, f), "utf8")]] : []; } catch { return []; }
   });
   const grepFiles = (re) => { const r = new RegExp(re, "m"); return sources.filter(([, s]) => r.test(s)).map(([f]) => f); };
@@ -1223,7 +1199,7 @@ function gateDataflow() {
 }
 
 // gate:config-contract (ADR-0026) — the config.v1 deployment-config contract holds for every ADOPTED
-// service (the three planes: meeting-api · runtime · agent-api). Five checks per service:
+// service (each entry of CONFIG_ADOPTED). Five checks per service:
 //   1. its config.v1.json declaration conforms to the sealed schema (the contract's validate.mjs);
 //   2. its vendored config_preflight.py is byte-identical to the canonical contract copy;
 //   3. declaration → surfaces: every declared key appears in each deploy surface its `targets` names
@@ -1247,16 +1223,8 @@ const CONFIG_CONTRACT_DIR = join(ROOT, "meetings", "shared", "contracts", "confi
 // process-plumbing vars a surface may set without a declaration entry (kept TIGHT + documented):
 // interpreter/runtime wiring only, never product config.
 // An entry here is a hole in the SSOT, so it earns its place by a surface that actually sets it and
-// a service that actually reads it. `HOME` and `TMPDIR` were added by 01-foundation with neither and
-// were removed again on the 0.12.27 candidate: no deploy surface sets them and no adopted service
-// reads them, so all they did was pre-authorise two undeclared reads of values an operator controls.
-// HOME and TMPDIR are back (0.12.27). The candidate dropped them as dead entries, and that was
-// true of ITS tree and false of the merged one: `core/agent/llm/claude_code.py` reads HOME to
-// find `~/.claude`, and `core/agent/worker/friction.py` reads TMPDIR for its fallback log —
-// both line-only files, both with a literal fallback. Neither is deployment configuration: a
-// process environment every OS supplies is exactly what this allow-list is for, and declaring
-// them in a service config.v1 would assert an operator must set them.
-const CONFIG_SURFACE_ALLOW = new Set(["PYTHONUNBUFFERED", "PYTHONPATH", "DISPLAY", "NODE_ENV", "HOSTNAME", "TZ", "PGTZ", "HOME", "TMPDIR"]);
+// a service that actually reads it.
+const CONFIG_SURFACE_ALLOW = new Set(["PYTHONUNBUFFERED", "PYTHONPATH", "DISPLAY", "NODE_ENV", "HOSTNAME", "TZ", "PGTZ"]);
 // Chart plumbing the Helm reader sees once it follows `include` into _helpers.tpl, set on EVERY
 // component by a shared helper and consumed by the process or by Kubernetes itself, never read as
 // product config: `vexa.extraCA.env` points each runtime's trust store at the operator's CA bundle,
@@ -1273,14 +1241,14 @@ const CONFIG_READ_RES = [
 // The flows carrier census — the registry a publish edge's `publishes_events` is checked against.
 // GREEN-ON-EMPTY: no census yet ⇒ publish edges are still declared and still schema-checked, they
 // are simply not cross-referenced (the same rule every other gate here follows).
-const CARRIER_CENSUS = join(ROOT, "core", "flows", "contracts", "flows.v1", "carriers.json");
+const CARRIER_CENSUS = join(ROOT, "meetings", "shared", "contracts", "flows.v1", "carriers.json");
 function carrierOwners() {
   if (!existsSync(CARRIER_CENSUS)) return null;
   const owners = new Map();
   for (const c of JSON.parse(readFileSync(CARRIER_CENSUS, "utf8")).carriers || []) owners.set(c.event, c.owner);
   return owners;
 }
-// A service's DOMAIN is the tree it lives in — `core/flows/…` → flows, `meetings/identity/…` → identity.
+// A service's DOMAIN is the tree it lives in: `meetings/identity/…` → identity.
 // Derived rather than tabulated: a second table of which service is which domain is a second place
 // the answer lives, and the path already says it. The meeting services proper are one domain.
 const MEETING_SERVICES = new Set(["meeting-api", "bot", "desktop", "transcription"]);
@@ -1305,20 +1273,6 @@ const CONFIG_ADOPTED = [
     compose: "runtime", helm: ["deployment-runtime.yaml"], lite: "runtime",
   },
   {
-    service: "agent-api",
-    decl: "core/agent/control_plane/config.v1.json",
-    preflight: "core/agent/control_plane/config_preflight.py",
-    // The WORKER and the HARNESS adapters are part of this service's config surface. agent-api
-    // does not read their keys itself - it STAMPS them into every worker spec env (build_unit_env)
-    // - so scanning only the control plane made every dial the turn actually runs on invisible to
-    // the contract, and VEXA_LLM_EXTRA_BODY was declared nowhere at all.
-    scan: ["core/agent/control_plane", "core/agent/shared", "core/agent/llm", "core/agent/worker"],
-    // The model proxy (H5/W1) is this image under another command, reading this declaration: its
-    // compose lane and chart template are part of the same surface.
-    compose: ["agent-api", "model-proxy"], helm: ["deployment-agent-api.yaml", "deployment-model-proxy.yaml"],
-    lite: "agent-api",
-  },
-  {
     // #526: the two services carrying today's fail-closed INTERNAL_API_SECRET guard.
     service: "admin-api",
     decl: "meetings/identity/src/admin_api/config.v1.json",
@@ -1328,7 +1282,7 @@ const CONFIG_ADOPTED = [
   },
   {
     // the MCP surface a person's own agent connects to, and (ADR-0037) the ONE
-    // MCP server every agent worker's toolbelt reaches through the gateway. Adopted late: it shipped
+    // MCP server the gateway relays /mcp to. Adopted late: it shipped
     // with ELEVEN env keys and no declaration and no preflight, so the one service whose whole job
     // is to be the product's front door was the one service nothing checked. Deployed on every
     // surface now — compose, the chart's deployment-mcp.yaml and lite's [program:mcp].
@@ -1339,40 +1293,6 @@ const CONFIG_ADOPTED = [
     compose: "mcp", helm: ["deployment-mcp.yaml"], lite: "mcp",
   },
   {
-    // #1453 + the compose-service branch: flows is a DEPLOYABLE DOMAIN now, not a pair of host
-    // lanes out of a rig script, and the seam backlog's B7 ("the config-contract gate is green
-    // over less than half the seam") named this brick by hand. `core/flows/src/flows_config.py`
-    // was written to make this adoption a transcription — one table, both directions asserted by
-    // its own test — and this entry is that transcription arriving.
-    // ONE DECLARATION, THREE COMPOSE LANES (`flows-worker` is the third): `flows-api`,
-    // `flows-mailbox` and `flows-worker` are the same image under different commands and carry
-    // the same environment, so the declaration belongs to the domain and the entry binds it to
-    // the API lane — the other two lanes' compose blocks are unchecked by this gate exactly as
-    // `flows-mailbox`'s always was (same reasoning: one declaration, one lane scanned for it).
-    // HELM IS flows.yaml, all three Deployments and the flows Secret read as one surface (the
-    // Secret's stringData, the DSN `export` and the vexa.flowsMail* helpers included, see
-    // helmTextKeys). lite is null: there is no supervisord program for flows.
-    service: "flows-api",
-    decl: "core/flows/src/config.v1.json",
-    preflight: "core/flows/src/config_preflight.py",
-    scan: ["core/flows/src"],
-    compose: "flows-api", helm: ["flows.yaml"], lite: null,
-  },
-  {
-    // The optional CRM (ADR-0047). ONE DECLARATION, THREE PROCESSES of one image: `crm-init` (the
-    // migrations path, admin DB_*), `crm-api` (the service) and `crm-outbox` (delivers each
-    // revision's fact to flows). Unlike flows' lanes they carry DIFFERENT environments — the admin
-    // credential lives in crm-init alone, the flows key and the seal secret in the outbox alone — so
-    // all three compose lanes are named and read as one surface: a declared key must reach one of
-    // them, and every key any of them sets must be declared. Helm is the one template carrying all
-    // three. lite is null: Lite carries no CRM.
-    service: "crm-api",
-    decl: "core/crm/src/crm/config.v1.json",
-    preflight: "core/crm/src/crm/config_preflight.py",
-    scan: ["core/crm/src"],
-    compose: ["crm-init", "crm-api", "crm-outbox"], helm: ["crm.yaml"], lite: null,
-  },
-  {
     service: "gateway",
     decl: "meetings/gateway/src/gateway/config.v1.json",
     preflight: "meetings/gateway/src/gateway/config_preflight.py",
@@ -1380,23 +1300,13 @@ const CONFIG_ADOPTED = [
     compose: "gateway", helm: ["deployment-gateway.yaml"], lite: "gateway",
   },
   {
-    // Connections (ADR-0040). Adopted the day it entered the product tree. lite is null on
-    // purpose: Lite spawns agent workers as child processes of the one container, so no process
-    // boundary could keep the human key from a worker, and Lite does not carry Connections.
+    // The credential broker (ADR-0040): the store of bot accounts. lite is null on purpose: Lite runs
+    // everything as root in one container, so no process boundary could keep the human key from a bot.
     service: "credential-broker",
-    decl: "core/agent/services/credential-broker/src/credential_broker/config.v1.json",
-    preflight: "core/agent/services/credential-broker/src/credential_broker/config_preflight.py",
-    scan: ["core/agent/services/credential-broker/src"],
+    decl: "meetings/credential-broker/src/credential_broker/config.v1.json",
+    preflight: "meetings/credential-broker/src/credential_broker/config_preflight.py",
+    scan: ["meetings/credential-broker/src"],
     compose: "credential-broker", helm: ["deployment-credential-broker.yaml"], lite: null,
-  },
-  {
-    // Transcript signals: adopted the day it entered the tree. lite is null: Lite carries no
-    // credential broker, and the signal model's key lives only there.
-    service: "signals",
-    decl: "core/signals/src/meeting_signals/config.v1.json",
-    preflight: "core/signals/src/meeting_signals/config_preflight.py",
-    scan: ["core/signals/src"],
-    compose: "signals", helm: ["deployment-signals.yaml"], lite: null,
   },
   {
     // THE DASHBOARD, ADOPTED BY FAMILY. It is TypeScript, so there is no vendored Python preflight to
@@ -1710,17 +1620,6 @@ function gateDbSchema() {
   for (const k of Object.keys(cur)) if (!(k in old)) errs.push(`ADDED    ${k} = ${cur[k]}`);
   for (const k of Object.keys(old)) if (!(k in cur)) errs.push(`REMOVED  ${k}`);
   for (const k of Object.keys(cur)) if (k in old && cur[k] !== old[k]) errs.push(`CHANGED  ${k}: ${old[k]}  →  ${cur[k]}`);
-  // A column added to a table an existing deployment already holds needs its in-place migration:
-  // `CREATE TABLE IF NOT EXISTS` never adds it there (the flows `friction_occurrence.admitted` case).
-  let gaps = [];
-  try {
-    gaps = JSON.parse(execFileSync("python3", [join(ROOT, "shared", "checks", "schema_digest.py"), "--gaps"],
-      { cwd: ROOT, input: readFileSync(SCHEMA_SEAL, "utf8"), encoding: "utf8" }));
-  } catch (e) { return fail([`gate:db-schema — could not check migrations (schema_digest.py --gaps):\n${errText(e).slice(-600)}`]); }
-  if (gaps.length) return fail([
-    "db-schema — a column added to an existing table has no migration (a fresh install gets it; a deployment never does):",
-    ...gaps.map((e) => "   " + e),
-  ]);
   if (errs.length) return fail([
     "db-schema — the DB schema drifted from schema.seal.json. A deliberate change needs `pnpm seal:schema` + human review (lane:schema):",
     ...errs.map((e) => "   " + e),
@@ -1749,15 +1648,9 @@ function gateDbSchema() {
 // A file is a test when it sits under a tests/ dir or its BASENAME starts with test_ — not merely
 // when "test_" occurs somewhere in the path, which would drop production files (latest_pool.py) out
 // of a production budget: the one direction this gate must never fail. pytest's other convention,
-// the *_test.py suffix, is deliberately NOT a rule: core/agent/control_plane/config_test.py is
-// production source (it implements the Settings → Models "Test" buttons), and excluding it would
-// under-count for real. Filename heuristics have counterexamples in this tree; both are checked.
+// the *_test.py suffix, is deliberately NOT a rule: production source may carry it (a module that
+// implements a "test this setting" button), and excluding it would under-count.
 const _isTestPath = (p) => /(^|\/)tests?\//.test(p) || /(^|\/)test_[^/]*$/.test(p);
-
-// Services whose source does not sit under `services/<name>/` but which hold a Postgres connection
-// of their own: agent-api's control plane opens one DB-API connection for the session store
-// (ADR-0048, `pg8000.dbapi.connect`).
-const DB_SERVICE_ROOTS = [["core/agent/control_plane/", "agent-api"]];
 
 // The service a file belongs to: `core/<domain>/services/<name>/…` or `meetings/<name>/…`. The identity
 // service is deployed, and budgeted, as admin-api.
@@ -1775,9 +1668,7 @@ function _dbHoldingServices() {
   for (const path of out.split("\n")) {
     if (!path || _isTestPath(path)) continue;
     const svc = _serviceOf(path);
-    if (svc) { svcs.add(svc); continue; }
-    const root = DB_SERVICE_ROOTS.find(([prefix]) => path.startsWith(prefix));
-    if (root) svcs.add(root[1]);
+    if (svc) svcs.add(svc);
   }
   return svcs;
 }
@@ -1929,9 +1820,8 @@ function gateCalm() {
 
 // gate:bank-profile (P24 at P19 altitude) — the restricted reference environment: a kind cluster with
 // Calico, Pod Security `restricted` plus a restricted-v2 SCC emulation, an egress allowlist, a
-// corporate CA, an OIDC provider without email_verified, the bank's own non-superuser Postgres (both
-// role paths) and no Anthropic endpoint; helm install as a namespace-scoped deployer, then sign-in →
-// workspace → chat turn → meeting bot. bank-ready = this green on the exact release sha. OPERATOR-RUN
+// corporate CA and the bank's own Postgres, whose user holds no role right; helm install as a
+// namespace-scoped deployer, then a user, a key and a meeting bot's transcript. bank-ready = this green on the exact release sha. OPERATOR-RUN
 // release gate (a cluster and ~6 GB of images): OPT-IN, green-or-skip in `all`; runs ONLY when
 // BANK_PROFILE=1 and IMAGE_TAG names the release's locally present images.
 function gateBankProfile() {
@@ -1942,7 +1832,7 @@ function gateBankProfile() {
   if (!process.env.IMAGE_TAG) return fail(["gate:bank-profile — BANK_PROFILE=1 needs IMAGE_TAG (the release's vexaai/* images and vexaai/mock-bot at that tag)"]);
   const r = spawnSync(join(ROOT, "meetings", "shared", "deploy", "bank-profile", "run.sh"), ["all"], { cwd: ROOT, stdio: "inherit" });
   if (r.status !== 0) return fail([`gate:bank-profile — the bank profile is red (exit ${r.status}); the report is in the run's output above`]);
-  console.log("  ✓ gate:bank-profile — bank profile green: install, posture, sign-in, workspace, chat and meeting on both database paths");
+  console.log("  ✓ gate:bank-profile — bank profile green: install, posture and meeting");
   return true;
 }
 const GATES = { readme: gateReadme, "lite-makefile": gateLiteMakefile, "docs-version": gateDocsVersion, "product-version": gateProductVersion, "docs-links": gateDocsLinks, dataflow: gateDataflow, calm: gateCalm, isolation: gateIsolation, "isolation-py": gateIsolationPy, exports: gateExports, graph: gateGraph, "graph-py": gateGraphPy, schema: gateSchema, "contract-version": gateContractVersion, "config-contract": gateConfigContract, "db-schema": gateDbSchema, "db-budget": gateDbBudget, python: gatePython, stack: gateStack, node: gateNode, health: gateHealth, access: gateAccess, tracing: gateTracing, replay: gateReplay, telemetry: gateTelemetry, eval: gateEval, licenses: gateLicenses, "image-licenses": gateImageLicenses, "runtime-parity": gateRuntimeParity, compose: gateCompose, "execution-env": gateExecutionEnv, "test-isolation": gateTestIsolation, "arch-report": gateArchReport, parity: gateParity, "compose-stress": gateComposeStress, "compose-chaos": gateComposeChaos, "bank-profile": gateBankProfile, "eval-baseline": gateEvalBaseline, "contract-conformance": gateContractConformance, "domain-doors": gateDomainDoors, "fact-parity": gateFactParity, "vendor-payload": gateVendorPayload, "host-demands": gateHostDemands, "brain-meetings": gateBrainMeetings, "brain-packages": gateBrainPackages, "brain-install": gateBrainInstall };

@@ -3,8 +3,7 @@
 `meetings/meeting-api/mcp.tools.v1.json` binds each tool to a route; the assembled MCP derives the tool's
 schema and description from that route's OpenAPI. `meetings/meeting-api/mcp.tools.v1.openapi.json` is the
 slice of meeting-api's `/openapi.json` those routes occupy, committed so the MCP service's tests
-assemble the meetings tools against what meeting-api really serves. This test keeps the slice true —
-same shape as `core/agent/tests/test_mcp_manifest_routes.py`.
+assemble the meetings tools against what meeting-api really serves. This test keeps the slice true.
 
 Regenerate after changing a tool route: VEXA_REGEN_MCP_OPENAPI=1 uv run pytest -q tests/test_mcp_manifest_routes.py
 """

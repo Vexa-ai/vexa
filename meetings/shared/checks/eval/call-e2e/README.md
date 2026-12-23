@@ -5,9 +5,9 @@ _meetings eval · on a Docker host · #1783, ADR-0048 decision 6._
 `run.sh` starts a throwaway Valkey and **LiveKit server** (the pinned image, host network, its keys
 in the environment), the branch's **meeting-api** (real app, real Redis, `calls` from `LIVEKIT_*`, an
 in-memory meeting store) and **gateway** as local processes, and uses a real transcription service.
-`client.py` starts a call the way Minutes does — `POST /bots {"platform":"vexa_call"}` through the
-gateway — then gives two headless participants room tokens with the claims agent-api's token route
-mints, and `participants.mjs` (@livekit/rtc-node) joins each one and publishes its own speech WAV as
+`client.py` starts a call over the public API — `POST /bots {"platform":"vexa_call"}` through the
+gateway — then gives two headless participants room tokens with the claims a call's
+client presents, and `participants.mjs` (@livekit/rtc-node) joins each one and publishes its own speech WAV as
 a microphone track, the second starting after the first has finished. Both leave; the listener
 (`LocalBotRuntime`: the branch's `src/index.ts` under `tsx`) ends the call when the room has been
 empty for `CALL_EMPTY_GRACE_SEC` and completes the meeting. The client reads the transcript from

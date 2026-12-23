@@ -1,29 +1,15 @@
 ---
 title: "Concepts"
-description: "The primitives Vexa is built from — workspace, meeting, agent, container, identity, scheduler — and the two beneath them: module and contract."
+description: "The primitives Vexa is built from — meeting, container, identity — and the two beneath them: module and contract."
 ---
 
-Everything in Vexa composes from a handful of primitives. A unit of work — a **dispatch** — is one
-[agent](#agent), in one [container](#container), over a person's [workspace](#workspace), authorized by an
-[identity](#identity) token, fired by the [scheduler](#scheduler). The data those agents grow on comes
-from [meetings](#meeting) and docs.
+Everything in Vexa composes from a handful of primitives: a [meeting](#meeting) is one record, a bot
+captures it in its own [container](#container), and every request is authorized by an
+[identity](#identity).
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
 account and copy your key from [your account page](https://vexa.ai/account).
 Self-hosted: `make all` prints a key when the stack comes up.
-
-## Workspace
-
-A git **folder**, stored in an (encrypted) bucket, with an `id` and an access **mode** (`ro`/`rw`). A
-dispatch mounts a list — typically `system` (ro) + `company` (ro) + `user` (rw). It holds knowledge,
-plans, and the agent's session — all just files, with **no dictated structure**. git is the durable state
-and the undo.
-
-The knowledge itself lives in the `kg/` subtree as an
-[Open Knowledge Format](https://github.com/GoogleCloudPlatform/knowledge-catalog/tree/main/okf) (OKF)
-v0.1 bundle — one markdown file per entity at `kg/entities/<type>/<slug>.md`, YAML frontmatter on top,
-`index.md` listings for navigation. Knowledge-as-code: portable, diffable, and readable by any OKF
-consumer, not just Vexa. See [Browse the workspace](/how-to/workspace-files#the-knowledge-graph-is-an-okf-bundle).
 
 ## Meeting
 
@@ -31,38 +17,22 @@ consumer, not just Vexa. See [Browse the workspace](/how-to/workspace-files#the-
 planned ahead by hand or imported from a calendar (`idle`/`scheduled`) — is **claimed in place**
 by the bot lifecycle when the bot joins (`requested → … → completed`), and ends with its
 speaker-attributed transcript on the same record. Because it is one record, everything attached to
-the plan survives the meeting: the title, and the **workspace binding** — bind a meeting to a
-shared workspace and every member sees it (the plan, the live feed, the transcript). `scheduled`
+the plan survives the meeting: the title, the invitees and the calendar event. `scheduled`
 means the bot **joins on its own** at start time (the auto-join sweep; per-meeting opt-out). See
 [Meetings](/core/meetings).
 
-## Agent
-
-A generic CLI coding agent selected by a **runner** (Claude Code is one; others and BYO-inference plug in
-the same way). It works the mounted workspace with a scoped toolbelt and commits. It is **untrusted** —
-outside the trust boundary — so it carries a signed token but enforces nothing. Its outbound capabilities
-(email, calendar, web) are **integrations**: cred-gated tools reached over MCP, never built into the
-backend. See [Agents](/core/agents).
-
 ## Container
 
-The isolated, ephemeral unit an agent runs in, spawned by the [runtime](/core/runtime). Sub-second to
-start, reaped on idle, no egress except through brokered tools — thousands run in parallel with no
-lateral movement. Its live output streams to the client over a per-dispatch channel.
+The isolated, ephemeral unit a bot runs in, spawned by the [runtime](/core/runtime) as a process, a
+Docker container or a Kubernetes Pod. It starts for one meeting and is reaped when the meeting ends;
+many run in parallel.
 
 ## Identity
 
-The chain of custody. The launcher proves itself (a user session, or a signed delegation grant for a
-schedule/integration); the identity service mints a **short-lived signed dispatch token**
-(*subject* = on whose behalf · *launcher* = who triggered · scope); the runtime **attests the workload**
-(SPIFFE/SPIRE); and **every boundary verifies** the token — never the agent. Tool calls exchange it for
-an audience-scoped credential (Keycloak / RFC 8693) at an MCP gateway, so the agent never holds a raw key.
-
-## Scheduler
-
-Redis. The one mechanism that **dispatches agents**, on a trigger — a schedule entry (cron), an
-integration event (e.g. new email), or *now* (chat). It holds the user-manageable schedule; a meeting
-ending is just another event that dispatches an agent.
+Who is asking, decided once at the edge. The gateway resolves an API key to a user, strips any
+identity a client sent, and signs the one it resolved; the service behind it checks the signature and
+decides whether that user owns the record. A bot holds a token for its own meeting only. See
+[Identity](/core/identity) and [Identity & trust](/architecture/identity-and-trust).
 
 ---
 
@@ -87,4 +57,4 @@ per contract in `shared/checks/seals/contracts.seal.json`, enforced in CI, so a 
 can never drift silently. Chains of modules joined by contracts test in integration with the same
 fixtures — a bug is reproduced at exactly the scale it lives at. All ports are deterministic for
 deterministic input, which keeps the verify loop simple enough for an AI agent to own. The
-registry (owner → consumers, all 16 seals): [Modules & Seams](/architecture/modules#contract-registry).
+registry (owner → consumers): [Modules & Seams](/architecture/modules#contract-registry).

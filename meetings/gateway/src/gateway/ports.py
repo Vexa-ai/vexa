@@ -120,10 +120,10 @@ class DownstreamClient(Protocol):
         content: Optional[bytes] = None,
     ) -> AsyncIterator[bytes]:
         """Forward a request and yield the downstream response body as it arrives (the SSE path —
-        agent chat). An async generator: ``async for chunk in downstream.stream(...)``. Used so a
+        event stream). An async generator: ``async for chunk in downstream.stream(...)``. Used so a
         streamed turn is relayed token-by-token instead of buffered.
 
-        This is the BYTE RELAY: the caller mints its own response envelope (the agent routes know
+        This is the BYTE RELAY: the caller mints its own response envelope (a streamed route knows
         they are SSE and say so). When the upstream's own status/headers must reach the caller,
         use ``open_stream`` instead."""
         ...

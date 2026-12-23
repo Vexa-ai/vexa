@@ -11,8 +11,8 @@
 #   kubectl -n vexa wait --for=condition=complete job/s3-fixture-bucket --timeout=180s
 #   helm install vexa meetings/shared/deploy/helm/charts/vexa -n vexa -f values-test.yaml
 #
-# Proves the control plane stands up + /health is green. Does NOT exercise live bot/agent spawn
-# (needs the bot image present on the node + RWX workspace storage — see README).
+# Proves the control plane stands up + /health is green. Does NOT exercise a live bot spawn
+# (needs the bot image present on the node — see README).
 
 global:
   imagePullPolicy: IfNotPresent
@@ -25,7 +25,6 @@ secrets:
   # holding it refuses to start.
   internalApiSecret: "helm-render-test-only"
   transcriptionServiceToken: ""
-  dispatchSigningKey: ""   # generated: the old literal is published and the chart refuses it
 
 gateway:
   replicaCount: 1
@@ -42,11 +41,6 @@ meetingApi:
 runtime:
   replicaCount: 1
   backend: "k8s"          # exercise the real cloud spawn path (SA + RBAC + the API server over HTTPS)
-
-agentApi:
-  replicaCount: 1
-  workspaces:
-    size: 1Gi
 
 postgres:
   persistence:
@@ -77,5 +71,7 @@ podDisruptionBudgets:
     enabled: false
   runtime:
     enabled: false
-  agentApi:
-    enabled: false
+
+# A render with no cluster cannot look for an earlier release's workspaces claim; these have none.
+agentWorkspaces:
+  claim: none

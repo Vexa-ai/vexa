@@ -7,7 +7,7 @@ admin-api's /user. Every param is re-encoded as ONE opaque segment before it is 
 Control characters (NUL, CR, LF) are refused here instead: httpx raises ``InvalidURL`` for them,
 which is NOT a ``RequestError`` and would escape the 502/504 mapping as a gateway 500.
 
-A CATCH-ALL TAIL (`/agent/{path:path}`, `/mcp/{path:path}`) is the same hazard several segments at
+A CATCH-ALL TAIL (`/account/{path:path}`, `/mcp/{path:path}`) is the same hazard several segments at
 a time: Starlette hands it over decoded, and httpx resolves a dot segment against the downstream
 base — so a tail is only ever a path UNDER the prefix it was matched on. A `.` or `..` segment
 (written plainly or percent-encoded) and an encoded slash or backslash are refused outright (400):
@@ -66,8 +66,8 @@ def _encoded_separator(request: Request) -> bool:
 
 def forwarded_target_error(request: Request) -> Optional[Response]:
     """The 400 a forwarded domain's row answers when its target carries an encoded separator —
-    Starlette matches on the DECODED path, so `/agent/workspace%2ftree` reaches the literal row
-    `/agent/workspace/tree`, which its catch-all would have refused."""
+    Starlette matches on the DECODED path, so `/account/usage%2ftree` reaches the literal row
+    `/account/usage/tree`, which its catch-all would have refused."""
     return invalid_path_param_response() if _encoded_separator(request) else None
 
 

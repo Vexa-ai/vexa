@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from workspace_store_wiring_test import COMPOSE, _service
+from compose_file import COMPOSE, _service
 
 KEY_MOUNT = re.compile(r"^\s+- connections-bots-key:", re.M)
 

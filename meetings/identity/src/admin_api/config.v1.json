@@ -6,10 +6,6 @@
    "description": "deleting an account first has meeting-api erase that person's meetings with their transcripts and recording files, through its internal erase door; nothing is deleted unless it confirms.",
    "when_unconfigured": "account delete removes the meeting and transcript rows only, as before; the recording files stay in the object store, and each delete logs a warning that says so."
   },
-  "personal_crm_erase": {
-   "description": "deleting an account also erases that person's own CRM (an individual account's org of one, p-<id>) through crm-api's internal erase door, before identity removes the account.",
-   "when_unconfigured": "no CRM is deployed, so there is no personal CRM to erase; account delete removes identity's rows only, as before."
-  },
   "agent_delegation": {
    "description": "identity resolves a worker's delegation token (vxd_, minted per dispatch by agent-api) through /internal/validate, like an API key: signature, audience, expiry and the account still existing — so the gateway and flows authenticate a worker's tool calls without holding the delegation key themselves.",
    "when_unconfigured": "/internal/validate answers 401 to every vxd_ bearer, so a worker's toolbelt is refused at the edge; API keys are unaffected. This is the no-agents profile, which mints no delegation tokens."
@@ -228,25 +224,11 @@
    "targets": ["compose", "helm", "lite"]
   },
   {
-   "key": "CRM_ORG_ID",
-   "class": "defaulted",
-   "default": "(empty — the default org is not bound to a CRM organisation yet; orgs.crm_org_id stays NULL)",
-   "description": "The CRM organisation the install's default org is tied to (MIGRATION-0008): the same value crm-api runs as (its CRM_ORG_ID, the org_id key of every crm_* row). admin-api's schema convergence stamps it on the default org's orgs.crm_org_id while that is still unset, and never overwrites a set value. Nothing reads it yet; GET /internal/orgs/{id} and GET /internal/users/{id}/org answer it.",
-   "targets": ["compose", "helm"]
-  },
-  {
    "key": "MEETING_API_URL",
    "class": "capability",
    "capability": "meeting_data_erase",
    "description": "meeting-api's base URL. When set, DELETE /admin/users/{id} first asks meeting-api to erase that person's meetings with their recordings and transcripts (POST /internal/users/<id>/erase, internal secret), and deletes nothing unless meeting-api confirms (502; 409 while one of their bots is in a meeting), so a retry is safe. Unset: the rows are deleted and the recording files stay in the object store, which the log says at each delete. compose, helm and lite set it.",
    "targets": ["compose", "helm", "lite"]
-  },
-  {
-   "key": "CRM_API_URL",
-   "class": "capability",
-   "capability": "personal_crm_erase",
-   "description": "crm-api's base URL. When set, DELETE /admin/users/{id} first asks crm-api to erase that person's own CRM (POST /internal/orgs/p-<id>/erase, internal secret) whenever the account has an org of one, and deletes nothing if the CRM cannot confirm the erasure (502), so a retry is safe. Unset: there is no CRM, and nothing to erase. An install running personal_crm must set it.",
-   "targets": ["compose", "helm"]
   },
   {
    "key": "VEXA_FLOWS_API_URL",
@@ -393,7 +375,7 @@
    "targets": ["compose"],
    "description": "people's photos (app/idp_tokens.py): a PEM bundle with the CA chain of the OIDC provider's TLS (an internal PKI), for reading its discovery document and keys. The same file as the terminal's."
   },
-  {"key": "VEXA_FEATURES", "class": "defaulted", "default": "(empty — the release default: every switchable feature off)", "targets": ["compose", "helm", "lite"], "description": "the install's switched-on features (core/agent/control_plane/features.py rules). admin-api answers `public_profiles` only, and only when it is NAMED (`all` does not switch an explicit feature on): off, /user/profile*, /user/directory/*, /user/company-verification* and /internal/profiles/* refuse 403 `feature_disabled` (app/public_profile.py)"},
+  {"key": "VEXA_FEATURES", "class": "defaulted", "default": "(empty — the release default: every switchable feature off)", "targets": ["compose", "helm", "lite"], "description": "the install's switched-on features. admin-api answers `public_profiles` only, and only when it is NAMED (`all` does not switch an explicit feature on): off, /user/profile*, /user/directory/*, /user/company-verification* and /internal/profiles/* refuse 403 `feature_disabled` (app/public_profile.py)"},
   {"key": "VEXA_DIRECTORY_READS_PER_MINUTE", "class": "defaulted", "default": "30", "targets": [], "description": "directory reads (search or one profile) one person may make a minute, per admin-api process; past it the door answers 429 (app/profile_doors.py)"},
   {"key": "VEXA_DNS_RESOLVER", "class": "defaulted", "default": "(empty — the first nameserver in /etc/resolv.conf)", "targets": [], "description": "the DNS server the company-domain verification asks for the domain's TXT records (app/profile_doors.py)"},
   {"key": "VEXA_BOT_ADMISSION_MODE", "class": "defaulted", "default": "(unset — meeting-api's built-in default; MODE unset or off is off)", "targets": [], "description": "off, shadow or on: whether meeting-api enforces bot admission instead of the fixed per-account cap; set only here, never at run time, and stated to meeting-api on the bot-context as bot_limits.admission (app/bot_admission.py)"},

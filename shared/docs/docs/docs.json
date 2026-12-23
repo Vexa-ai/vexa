@@ -24,7 +24,7 @@
         ]
       },
       {
-        "group": "How-to: Meetings",
+        "group": "How-to",
         "pages": [
           "how-to/overview",
           "how-to/calendar-sync",
@@ -36,78 +36,23 @@
           "how-to/recordings",
           "how-to/deferred-transcription",
           "how-to/move-a-meeting",
+          "how-to/plan-a-meeting",
+          "how-to/share-a-meeting",
+          "chatgpt-transcript-share-links",
+          "how-to/voice-notes",
+          "how-to/calls",
+          "how-to/bot-accounts",
           "n8n",
           "obsidian",
           "interactive-bots"
         ]
       },
       {
-        "group": "Workflows",
-        "pages": [
-          "flows/overview",
-          "flows/authoring",
-          "flows/routines",
-          "flows/sensors",
-          "flows/vocabulary",
-          "flows/examples",
-          "flows/developing",
-          "flows/operations",
-          "flows/mailbox",
-          "flows/mail-design"
-        ]
-      },
-      {
-        "group": "Minutes",
-        "pages": [
-          "minutes/overview",
-          "minutes/chats",
-          "minutes/shared-chats",
-          "minutes/rooms",
-          "minutes/notifications",
-          "minutes/nudges",
-          "minutes/pages",
-          "minutes/meetings",
-          "minutes/voice-notes",
-          "minutes/calls",
-          "minutes/workspaces",
-          "minutes/workspace-templates",
-          "minutes/self-hosted-gitlab",
-          "minutes/crm",
-          "minutes/orgs",
-          "minutes/bot-accounts",
-          "minutes/admin-account"
-        ]
-      },
-      {
-        "group": "How-to: Agents",
-        "pages": [
-          "how-to/chat-workspace",
-          "how-to/chat-controls",
-          "how-to/chat-attachments",
-          "how-to/workspace-files",
-          "how-to/onboarding-research",
-          "how-to/daily-brief",
-          "how-to/email-triage"
-        ]
-      },
-      {
-        "group": "How-to: Meetings + agents",
-        "pages": [
-          "how-to/plan-a-meeting",
-          "how-to/live-copilot",
-          "how-to/post-meeting-report",
-          "how-to/share-a-meeting",
-          "chatgpt-transcript-share-links"
-        ]
-      },
-      {
         "group": "Core",
         "pages": [
-          "meetings",
-          "core/agents",
-          "meetings/runtime",
-          "meetings/identity",
-          "core/workspaces"
+          "core/meetings",
+          "core/runtime",
+          "core/identity"
         ]
       },
       {
@@ -121,13 +66,8 @@
         "pages": [
           "architecture/evaluation",
           "architecture/modules",
-          "architecture/execution",
-          "architecture/dispatch",
-          "architecture/streaming",
           "architecture/identity-and-trust",
-          "architecture/governance",
-          "architecture/architecture-as-code",
-          "architecture/control-plane"
+          "architecture/architecture-as-code"
         ]
       },
       {
@@ -137,7 +77,6 @@
           "api/calendar",
           "api/settings",
           "webhooks",
-          "api/agent",
           "api/status",
           "api/errors"
         ]
@@ -148,22 +87,16 @@
           "deployment",
           "deployment-lite",
           "deployment-kubernetes",
-          "deployment-helm-agent-tools",
           "deployment-zoom-sdk",
           "configuration",
           "connections",
-          "transcript-signals",
           "upgrade-from-minio",
+          "upgrade-to-1-0",
           "upgrade-from-0-12",
           "upgrade-from-0-10",
           "upgrade-image-names",
           "changes-0-13-4-auth",
           "authenticated-bots",
-          "model-catalog",
-          "model-credentials-licensing",
-          "agent-web-search",
-          "workspace-identity",
-          "agent-tool-calls",
           "security-compliance",
           "troubleshooting",
           "troubleshooting/completion-reasons",
@@ -176,10 +109,7 @@
       {
         "group": "Roadmap",
         "pages": [
-          "roadmap/approach",
-          "roadmap/stages",
-          "roadmap/status",
-          "roadmap/swarm"
+          "roadmap/status"
         ]
       },
       {
@@ -494,6 +424,438 @@
     {
       "source": "/how-to/paste-a-meeting-link",
       "destination": "/how-to/send-a-bot"
+    },
+    {
+      "source": "/api/agent",
+      "destination": "/api/meetings"
+    },
+    {
+      "source": "/api/agent.md",
+      "destination": "/api/meetings.md"
+    },
+    {
+      "source": "/model-catalog",
+      "destination": "/configuration"
+    },
+    {
+      "source": "/model-catalog.md",
+      "destination": "/configuration.md"
+    },
+    {
+      "source": "/model-credentials-licensing",
+      "destination": "/configuration"
+    },
+    {
+      "source": "/model-credentials-licensing.md",
+      "destination": "/configuration.md"
+    },
+    {
+      "source": "/agent-tool-calls",
+      "destination": "/vexa-mcp"
+    },
+    {
+      "source": "/agent-tool-calls.md",
+      "destination": "/vexa-mcp.md"
+    },
+    {
+      "source": "/agent-web-search",
+      "destination": "/vexa-mcp"
+    },
+    {
+      "source": "/agent-web-search.md",
+      "destination": "/vexa-mcp.md"
+    },
+    {
+      "source": "/workspace-identity",
+      "destination": "/core/identity"
+    },
+    {
+      "source": "/workspace-identity.md",
+      "destination": "/core/identity.md"
+    },
+    {
+      "source": "/transcript-signals",
+      "destination": "/webhooks"
+    },
+    {
+      "source": "/transcript-signals.md",
+      "destination": "/webhooks.md"
+    },
+    {
+      "source": "/deployment-helm-agent-tools",
+      "destination": "/deployment-kubernetes"
+    },
+    {
+      "source": "/deployment-helm-agent-tools.md",
+      "destination": "/deployment-kubernetes.md"
+    },
+    {
+      "source": "/core/agents",
+      "destination": "/vexa-mcp"
+    },
+    {
+      "source": "/core/agents.md",
+      "destination": "/vexa-mcp.md"
+    },
+    {
+      "source": "/core/workspaces",
+      "destination": "/core/meetings"
+    },
+    {
+      "source": "/core/workspaces.md",
+      "destination": "/core/meetings.md"
+    },
+    {
+      "source": "/architecture/dispatch",
+      "destination": "/architecture/modules"
+    },
+    {
+      "source": "/architecture/dispatch.md",
+      "destination": "/architecture/modules.md"
+    },
+    {
+      "source": "/architecture/execution",
+      "destination": "/core/runtime"
+    },
+    {
+      "source": "/architecture/execution.md",
+      "destination": "/core/runtime.md"
+    },
+    {
+      "source": "/architecture/streaming",
+      "destination": "/how-to/stream-transcript"
+    },
+    {
+      "source": "/architecture/streaming.md",
+      "destination": "/how-to/stream-transcript.md"
+    },
+    {
+      "source": "/architecture/governance",
+      "destination": "/architecture/identity-and-trust"
+    },
+    {
+      "source": "/architecture/governance.md",
+      "destination": "/architecture/identity-and-trust.md"
+    },
+    {
+      "source": "/architecture/control-plane",
+      "destination": "/architecture/modules"
+    },
+    {
+      "source": "/architecture/control-plane.md",
+      "destination": "/architecture/modules.md"
+    },
+    {
+      "source": "/how-to/chat-workspace",
+      "destination": "/how-to/overview"
+    },
+    {
+      "source": "/how-to/chat-workspace.md",
+      "destination": "/how-to/overview.md"
+    },
+    {
+      "source": "/how-to/chat-controls",
+      "destination": "/how-to/overview"
+    },
+    {
+      "source": "/how-to/chat-controls.md",
+      "destination": "/how-to/overview.md"
+    },
+    {
+      "source": "/how-to/chat-attachments",
+      "destination": "/how-to/overview"
+    },
+    {
+      "source": "/how-to/chat-attachments.md",
+      "destination": "/how-to/overview.md"
+    },
+    {
+      "source": "/how-to/workspace-files",
+      "destination": "/how-to/overview"
+    },
+    {
+      "source": "/how-to/workspace-files.md",
+      "destination": "/how-to/overview.md"
+    },
+    {
+      "source": "/how-to/onboarding-research",
+      "destination": "/how-to/overview"
+    },
+    {
+      "source": "/how-to/onboarding-research.md",
+      "destination": "/how-to/overview.md"
+    },
+    {
+      "source": "/how-to/daily-brief",
+      "destination": "/upgrade-to-1-0"
+    },
+    {
+      "source": "/how-to/daily-brief.md",
+      "destination": "/upgrade-to-1-0.md"
+    },
+    {
+      "source": "/how-to/email-triage",
+      "destination": "/how-to/overview"
+    },
+    {
+      "source": "/how-to/email-triage.md",
+      "destination": "/how-to/overview.md"
+    },
+    {
+      "source": "/how-to/live-copilot",
+      "destination": "/how-to/stream-transcript"
+    },
+    {
+      "source": "/how-to/live-copilot.md",
+      "destination": "/how-to/stream-transcript.md"
+    },
+    {
+      "source": "/how-to/post-meeting-report",
+      "destination": "/webhooks"
+    },
+    {
+      "source": "/how-to/post-meeting-report.md",
+      "destination": "/webhooks.md"
+    },
+    {
+      "source": "/minutes/overview",
+      "destination": "/how-to/overview"
+    },
+    {
+      "source": "/minutes/overview.md",
+      "destination": "/how-to/overview.md"
+    },
+    {
+      "source": "/minutes/chats",
+      "destination": "/how-to/overview"
+    },
+    {
+      "source": "/minutes/chats.md",
+      "destination": "/how-to/overview.md"
+    },
+    {
+      "source": "/minutes/shared-chats",
+      "destination": "/how-to/overview"
+    },
+    {
+      "source": "/minutes/shared-chats.md",
+      "destination": "/how-to/overview.md"
+    },
+    {
+      "source": "/minutes/rooms",
+      "destination": "/how-to/overview"
+    },
+    {
+      "source": "/minutes/rooms.md",
+      "destination": "/how-to/overview.md"
+    },
+    {
+      "source": "/minutes/notifications",
+      "destination": "/webhooks"
+    },
+    {
+      "source": "/minutes/notifications.md",
+      "destination": "/webhooks.md"
+    },
+    {
+      "source": "/minutes/nudges",
+      "destination": "/how-to/overview"
+    },
+    {
+      "source": "/minutes/nudges.md",
+      "destination": "/how-to/overview.md"
+    },
+    {
+      "source": "/minutes/pages",
+      "destination": "/how-to/overview"
+    },
+    {
+      "source": "/minutes/pages.md",
+      "destination": "/how-to/overview.md"
+    },
+    {
+      "source": "/minutes/meetings",
+      "destination": "/core/meetings"
+    },
+    {
+      "source": "/minutes/meetings.md",
+      "destination": "/core/meetings.md"
+    },
+    {
+      "source": "/minutes/workspaces",
+      "destination": "/how-to/overview"
+    },
+    {
+      "source": "/minutes/workspaces.md",
+      "destination": "/how-to/overview.md"
+    },
+    {
+      "source": "/minutes/workspace-templates",
+      "destination": "/how-to/overview"
+    },
+    {
+      "source": "/minutes/workspace-templates.md",
+      "destination": "/how-to/overview.md"
+    },
+    {
+      "source": "/minutes/self-hosted-gitlab",
+      "destination": "/deployment"
+    },
+    {
+      "source": "/minutes/self-hosted-gitlab.md",
+      "destination": "/deployment.md"
+    },
+    {
+      "source": "/minutes/admin-account",
+      "destination": "/upgrade-to-1-0"
+    },
+    {
+      "source": "/minutes/admin-account.md",
+      "destination": "/upgrade-to-1-0.md"
+    },
+    {
+      "source": "/roadmap/approach",
+      "destination": "/roadmap/status"
+    },
+    {
+      "source": "/roadmap/approach.md",
+      "destination": "/roadmap/status.md"
+    },
+    {
+      "source": "/roadmap/stages",
+      "destination": "/roadmap/status"
+    },
+    {
+      "source": "/roadmap/stages.md",
+      "destination": "/roadmap/status.md"
+    },
+    {
+      "source": "/roadmap/swarm",
+      "destination": "/roadmap/status"
+    },
+    {
+      "source": "/roadmap/swarm.md",
+      "destination": "/roadmap/status.md"
+    },
+    {
+      "source": "/minutes/voice-notes",
+      "destination": "/how-to/voice-notes"
+    },
+    {
+      "source": "/minutes/voice-notes.md",
+      "destination": "/how-to/voice-notes.md"
+    },
+    {
+      "source": "/minutes/calls",
+      "destination": "/how-to/calls"
+    },
+    {
+      "source": "/minutes/calls.md",
+      "destination": "/how-to/calls.md"
+    },
+    {
+      "source": "/minutes/bot-accounts",
+      "destination": "/how-to/bot-accounts"
+    },
+    {
+      "source": "/minutes/bot-accounts.md",
+      "destination": "/how-to/bot-accounts.md"
+    },
+    {
+      "source": "/flows/authoring",
+      "destination": "/upgrade-to-1-0"
+    },
+    {
+      "source": "/flows/authoring.md",
+      "destination": "/upgrade-to-1-0.md"
+    },
+    {
+      "source": "/flows/developing",
+      "destination": "/upgrade-to-1-0"
+    },
+    {
+      "source": "/flows/developing.md",
+      "destination": "/upgrade-to-1-0.md"
+    },
+    {
+      "source": "/flows/examples",
+      "destination": "/upgrade-to-1-0"
+    },
+    {
+      "source": "/flows/examples.md",
+      "destination": "/upgrade-to-1-0.md"
+    },
+    {
+      "source": "/flows/mail-design",
+      "destination": "/upgrade-to-1-0"
+    },
+    {
+      "source": "/flows/mail-design.md",
+      "destination": "/upgrade-to-1-0.md"
+    },
+    {
+      "source": "/flows/mailbox",
+      "destination": "/upgrade-to-1-0"
+    },
+    {
+      "source": "/flows/mailbox.md",
+      "destination": "/upgrade-to-1-0.md"
+    },
+    {
+      "source": "/flows/operations",
+      "destination": "/upgrade-to-1-0"
+    },
+    {
+      "source": "/flows/operations.md",
+      "destination": "/upgrade-to-1-0.md"
+    },
+    {
+      "source": "/flows/overview",
+      "destination": "/upgrade-to-1-0"
+    },
+    {
+      "source": "/flows/overview.md",
+      "destination": "/upgrade-to-1-0.md"
+    },
+    {
+      "source": "/flows/routines",
+      "destination": "/upgrade-to-1-0"
+    },
+    {
+      "source": "/flows/routines.md",
+      "destination": "/upgrade-to-1-0.md"
+    },
+    {
+      "source": "/flows/sensors",
+      "destination": "/upgrade-to-1-0"
+    },
+    {
+      "source": "/flows/sensors.md",
+      "destination": "/upgrade-to-1-0.md"
+    },
+    {
+      "source": "/flows/vocabulary",
+      "destination": "/upgrade-to-1-0"
+    },
+    {
+      "source": "/flows/vocabulary.md",
+      "destination": "/upgrade-to-1-0.md"
+    },
+    {
+      "source": "/minutes/crm",
+      "destination": "/upgrade-to-1-0"
+    },
+    {
+      "source": "/minutes/crm.md",
+      "destination": "/upgrade-to-1-0.md"
+    },
+    {
+      "source": "/minutes/orgs",
+      "destination": "/upgrade-to-1-0"
+    },
+    {
+      "source": "/minutes/orgs.md",
+      "destination": "/upgrade-to-1-0.md"
     }
   ]
 }

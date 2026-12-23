@@ -121,9 +121,9 @@ _MANIFEST = {
                "route": {"method": "POST", "path": "/reactions/{reaction_id}/{verb}"}}],
 }
 _OPENAPI = {"paths": {"/reactions/{reaction_id}/{verb}": {"post": {"summary": "steer", "parameters": []}}}}
-_FORWARDED = {**_MANIFEST, "domain": "agent", "owner": "core/agent", "base_url_env": "AGENT_API_URL",
-              "forward": {"edge_prefix": "/agent/", "upstream_prefix": "/api/"},
-              "tools": [{**_MANIFEST["tools"][0], "requires": ["identity", "agent"],
+_FORWARDED = {**_MANIFEST, "domain": "meetings", "owner": "meetings/meeting-api", "base_url_env": "MEETING_API_URL",
+              "forward": {"edge_prefix": "/desk/", "upstream_prefix": "/api/"},
+              "tools": [{**_MANIFEST["tools"][0], "requires": ["identity", "meetings"],
                          "route": {"method": "POST", "path": "/api/reactions/{reaction_id}/{verb}"}}]}
 
 
@@ -146,7 +146,7 @@ def _assembled(doc, openapi, gateway_url=None):
 @pytest.mark.parametrize("doc,openapi,gateway_url,prefix", [
     (_MANIFEST, _OPENAPI, None, ["reactions"]),
     (_FORWARDED, {"paths": {"/api/reactions/{reaction_id}/{verb}": _OPENAPI["paths"][
-        "/reactions/{reaction_id}/{verb}"]}}, "http://gateway.test", ["agent", "reactions"]),
+        "/reactions/{reaction_id}/{verb}"]}}, "http://gateway.test", ["desk", "reactions"]),
 ])
 def test_an_assembled_tool_s_path_parameter_is_one_segment_at_its_door_or_the_gateway(
         doc, openapi, gateway_url, prefix, value):

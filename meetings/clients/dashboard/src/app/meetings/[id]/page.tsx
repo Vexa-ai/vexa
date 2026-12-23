@@ -91,7 +91,6 @@ import {
 } from "@/lib/export";
 import { getCookie, setCookie } from "@/lib/cookies";
 import { DocsLink } from "@/components/docs/docs-link";
-import { MeetingAgentPanel } from "@/components/agent/meeting-agent-panel";
 import { WebhookDeliverySection } from "@/components/webhooks/webhook-delivery-section";
 import { BrowserSessionView } from "@/components/meetings/browser-session-view";
 import { useRuntimeConfig } from "@/hooks/use-runtime-config";
@@ -133,8 +132,6 @@ export default function MeetingDetailPage() {
     [gatewayBrowserBase, isRuntimeConfigLoading]
   );
 
-  // Agent panel state
-  const [agentPanelOpen, setAgentPanelOpen] = useState(false);
 
   // Browser view mode state
   const [viewMode, setViewMode] = useState<'transcript' | 'browser'>('transcript');
@@ -1374,8 +1371,6 @@ export default function MeetingDetailPage() {
             </div>
           )}
 
-          {/* Agent and API buttons hidden for now */}
-
         </div>
       </div>
 
@@ -1950,14 +1945,7 @@ export default function MeetingDetailPage() {
         {/* Sidebar - sticky on desktop, hidden on mobile */}
         <div className="hidden lg:block order-1 lg:order-2">
           <div className="lg:sticky lg:top-6 space-y-6">
-          {agentPanelOpen && (currentMeeting.status === "active" || currentMeeting.status === "completed") ? (
-            <div className="rounded-lg border bg-card shadow-sm overflow-hidden" style={{ height: "calc(100vh - 10rem)" }}>
-              <MeetingAgentPanel
-                meetingId={currentMeeting.platform_specific_id}
-                platform={currentMeeting.platform}
-              />
-            </div>
-          ) : apiViewOpen ? (
+          {apiViewOpen ? (
             <>
             <WsEventLog
               status={currentMeeting.status}

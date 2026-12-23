@@ -1,4 +1,4 @@
-"""The hosted ACCOUNT door (core/account/routes.v1.json; the account page of a hosted deployment): fronted under /account/* only where the deployment names ACCOUNT_API_URL, forwarded onto the
+"""The hosted ACCOUNT door (meetings/gateway/account/routes.v1.json; the account page of a hosted deployment): fronted under /account/* only where the deployment names ACCOUNT_API_URL, forwarded onto the
 webapp's /api/internal/gateway/account/* with the gateway's signed identity of the caller; never for a
 delegated or shared caller."""
 import json
@@ -18,7 +18,7 @@ ROWS = {("GET", "/account/balance"), ("GET", "/account/billing-state"), ("GET", 
 NOT_ROWS = {("PUT", "/account/spend-cap"), ("PUT", "/account/topup-settings"), ("POST", "/account/api-keys"),
             ("DELETE", "/account/api-keys/{key_id}"), ("POST", "/account/plan-url")}
 AUTH = {"x-api-key": VALID_KEY}
-MANIFEST = next(p for p in Path(__file__).resolve().parents if (p / "core/account/routes.v1.json").exists()) / "core/account/routes.v1.json"
+MANIFEST = next(p for p in Path(__file__).resolve().parents if (p / "meetings/gateway/account/routes.v1.json").exists()) / "meetings/gateway/account/routes.v1.json"
 
 
 def _registered(app):
@@ -44,7 +44,7 @@ def test_with_the_webapp_each_row_reaches_its_internal_path_with_the_signed_iden
     down = FakeDownstream(body={"ok": True})
     app = create_app(FakeAuthorizer(), down, FakeRedis(), account_api_url=WEBAPP, identity_key=SIGNING_KEY)
     assert ROWS <= _registered(app)
-    present = routes_manifest.load({"gateway", "meetings", "identity", "mcp", "agent", "account"})
+    present = routes_manifest.load({"gateway", "meetings", "identity", "mcp", "account"})
     assert undeclared_routes(app, present.scopes, present.unscoped) == []
     client = TestClient(app)
     for method, path in sorted(ROWS):

@@ -2,9 +2,8 @@
 """counting_matrix — the FAST, DETERMINISTIC gate: push every scenario's stage-3 segments through the
 collector and assert the 1..N + speaker oracle survives to `tc:meeting:{native}` (stage 5).
 
-This stops at stage 5 ON PURPOSE: stages 1–5 are deterministic (TTS/STT/collector — same in ⇒ same out),
-so they make a reproducible CI gate. Stage 6 (the LLM copilot) is proven separately (counting_replay.py,
-20/20) but its timing is model-bound, so it's not part of the fast gate.
+Stages 1–5 are deterministic (TTS/STT/collector — same in ⇒ same out), so they make a reproducible CI
+gate.
 
 Publishes to `transcription_segments` with native STAMPED (the P23 path), each entry signed for its
 meeting the way a bot signs (`segment_bus.py`; the collector drops anything else) → collector writes

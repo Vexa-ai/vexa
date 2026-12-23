@@ -1,4 +1,4 @@
-"""The agent session rides the signed identity, and the edge logs under it (Vexa-ai/vexa#1783).
+"""The worker's session rides the signed identity, and the edge logs under it (Vexa-ai/vexa#1783).
 
 A worker's delegation token names the unit it was minted for; identity answers it as
 ``delegation.unit``. The edge signs it into the identity it forwards (``x-user-delegation-unit``

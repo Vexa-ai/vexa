@@ -2,7 +2,7 @@
 
 An operator who runs bots and agent workers on their own tainted pool, pulled with a private
 registry's Secret and at a priority below the workloads they must never displace, sets
-``RUNTIME_K8S_BOT_*`` / ``RUNTIME_K8S_AGENT_WORKER_*``. These tests hold that:
+``RUNTIME_K8S_BOT_*``. These tests hold that:
 
 * unset (the default), a spawned Pod is exactly what it was before — nothing new on it;
 * each class gets its own values, and a class's node selector or tolerations replace the
@@ -27,10 +27,10 @@ from runtime_kernel.profiles import Runnable, default_registry
 from runtime_kernel.workload_env import StoreConfig
 
 from _caller import TOKEN, caller_client
-from test_worker_image import _create_payload
+import _profiles
+from test_docker_create import _create_payload
 
 BOT = "RUNTIME_K8S_BOT_"
-WORKER = "RUNTIME_K8S_AGENT_WORKER_"
 STEALTH_TOLERATION = {"key": "vexa.ai/pool", "operator": "Equal", "value": "stealth", "effect": "NoSchedule"}
 PLACEMENT_FIELDS = ("nodeSelector", "tolerations", "priorityClassName", "imagePullSecrets", "schedulerName")
 
@@ -60,8 +60,7 @@ def _pods_into(monkeypatch) -> "_Submitted":
 @pytest.fixture(autouse=True)
 def _clean(monkeypatch):
     monkeypatch.setenv("BROWSER_IMAGE", "bot:test")
-    monkeypatch.setenv("AGENT_IMAGE", "vexaai/vexa-agent-api:test")
-    for prefix in (BOT, WORKER):
+    for prefix in (BOT,):
         for suffix in ("NODE_SELECTOR", "TOLERATIONS", "PRIORITY_CLASS_NAME", "IMAGE_PULL_SECRETS",
                        "SCHEDULER_NAME"):
             monkeypatch.delenv(prefix + suffix, raising=False)
@@ -70,7 +69,7 @@ def _clean(monkeypatch):
 
 
 def _pod(profile: str, overlay_env=None) -> dict:
-    runnable = default_registry().get(profile).runnable
+    runnable = _profiles.worker() if profile == "worker" else default_registry().get(profile).runnable
     return build_pod(name="vexa-w", workload_id="w", runnable=runnable, env={}, namespace="ns",
                      resources=None, overlay_env=overlay_env)
 
@@ -84,11 +83,11 @@ def _stealth(monkeypatch, prefix: str, *, priority: str, secret: str) -> None:
 
 # ── defaults: nothing changes ────────────────────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("profile", ["meeting-bot", "agent"])
+@pytest.mark.parametrize("profile", ["meeting-bot"])
 @pytest.mark.parametrize("rendered_empty", [False, True])
 def test_unset_or_empty_adds_nothing_to_the_pod(monkeypatch, profile, rendered_empty):
     if rendered_empty:   # the chart's default render: "{}", "[]", "", "[]"
-        for prefix in (BOT, WORKER):
+        for prefix in (BOT,):
             monkeypatch.setenv(prefix + "NODE_SELECTOR", "{}")
             monkeypatch.setenv(prefix + "TOLERATIONS", "[]")
             monkeypatch.setenv(prefix + "PRIORITY_CLASS_NAME", "")
@@ -112,17 +111,13 @@ def test_unset_keeps_the_runtime_wide_placement(monkeypatch):
 
 def test_each_class_gets_its_own_placement(monkeypatch):
     _stealth(monkeypatch, BOT, priority="vexa-stealth-bot", secret="regcred")
-    monkeypatch.setenv(WORKER + "PRIORITY_CLASS_NAME", "vexa-stealth-worker")
-    monkeypatch.setenv(WORKER + "IMAGE_PULL_SECRETS", json.dumps([{"name": "worker-reg"}, "worker-reg"]))
     bot = _pod("meeting-bot")["spec"]
     assert bot["nodeSelector"] == {"vexa.ai/pool": "stealth"}
     assert bot["tolerations"] == [STEALTH_TOLERATION]
     assert bot["priorityClassName"] == "vexa-stealth-bot"
     assert bot["imagePullSecrets"] == [{"name": "regcred"}]
-    worker = _pod("agent")["spec"]
-    assert worker["priorityClassName"] == "vexa-stealth-worker"
-    assert worker["imagePullSecrets"] == [{"name": "worker-reg"}]          # one, not two
-    assert "nodeSelector" not in worker and "tolerations" not in worker
+    worker = _pod("worker")["spec"]
+    assert not any(f in worker for f in PLACEMENT_FIELDS)
 
 
 def test_a_class_value_replaces_the_runtime_wide_one_for_that_field_only(monkeypatch):
@@ -132,7 +127,7 @@ def test_a_class_value_replaces_the_runtime_wide_one_for_that_field_only(monkeyp
     bot = _pod("meeting-bot", overlay_env=runtime_wide)["spec"]
     assert bot["nodeSelector"] == {"vexa.ai/pool": "stealth"}               # replaced, not merged
     assert bot["tolerations"] == [{"key": "main", "operator": "Exists"}]  # untouched
-    worker = _pod("agent", overlay_env=runtime_wide)["spec"]
+    worker = _pod("worker", overlay_env=runtime_wide)["spec"]
     assert worker["nodeSelector"] == {"pool": "main"}
 
 
@@ -204,7 +199,7 @@ MALFORMED = [
 ]
 
 
-@pytest.mark.parametrize("prefix", [BOT, WORKER])
+@pytest.mark.parametrize("prefix", [BOT])
 @pytest.mark.parametrize("suffix,value", MALFORMED)
 def test_a_malformed_value_stops_the_registry_by_name(monkeypatch, prefix, suffix, value):
     monkeypatch.setenv(prefix + suffix, value)
@@ -217,7 +212,6 @@ def test_a_malformed_value_stops_the_production_boot(monkeypatch):
 
     monkeypatch.setenv("RUNTIME_BACKEND", "process")
     monkeypatch.delenv("REDIS_URL", raising=False)
-    monkeypatch.delenv("AGENT_IMAGE", raising=False)
     monkeypatch.setenv("RUNTIME_API_TOKEN", "a-runtime-caller-token-of-sufficient-length-0123")
     monkeypatch.setenv(BOT + "PRIORITY_CLASS_NAME", "system-cluster-critical")
     with pytest.raises(ValueError, match=BOT + "PRIORITY_CLASS_NAME"):
@@ -278,7 +272,7 @@ def test_the_docker_backend_ignores_placement(monkeypatch):
     {"key": "node-role.kubernetes.io/master", "operator": "Exists"},
     {"key": "CriticalAddonsOnly", "operator": "Exists"},
 ])
-@pytest.mark.parametrize("prefix", [BOT, "RUNTIME_K8S_AGENT_WORKER_"])
+@pytest.mark.parametrize("prefix", [BOT])
 def test_a_broad_toleration_is_refused_without_the_opt_in(monkeypatch, toleration, prefix):
     monkeypatch.setenv(prefix + "TOLERATIONS", json.dumps([toleration]))
     with pytest.raises(ValueError, match="RUNTIME_K8S_ALLOW_BROAD_TOLERATIONS"):
@@ -311,16 +305,16 @@ def test_a_valid_runtime_wide_placement_boots(monkeypatch):
 # ── spawned Pods are hardened (RT5-6) ───────────────────────────────────────────────────────────
 
 def test_spawned_pods_drop_every_capability_but_the_profiles(monkeypatch):
-    from runtime_kernel.profiles import WORKER_CAPABILITIES
+    from _profiles import WORKER_CAPABILITIES
 
     bot = _pod("meeting-bot")["spec"]["containers"][0]["securityContext"]
-    worker = _pod("agent")["spec"]["containers"][0]["securityContext"]
+    worker = _pod("worker")["spec"]["containers"][0]["securityContext"]
     for sc in (bot, worker):
         assert sc["allowPrivilegeEscalation"] is False
         assert sc["capabilities"]["drop"] == ["ALL"]
         assert sc["seccompProfile"] == {"type": "RuntimeDefault"}
     assert bot["runAsNonRoot"] is True                       # the bot image runs as a non-root uid
-    assert "runAsNonRoot" not in worker                      # the worker image starts as root
+    assert "runAsNonRoot" not in worker                      # its profile does not say so
     assert "add" not in bot["capabilities"]
     assert worker["capabilities"]["add"] == list(WORKER_CAPABILITIES)
 
@@ -331,7 +325,7 @@ def test_bot_pods_run_under_the_node_installed_profile_the_operator_names(monkey
     refused at boot."""
     monkeypatch.setenv("RUNTIME_K8S_BOT_SECCOMP_PROFILE", "vexa/seccomp-userns.json")
     bot = _pod("meeting-bot")["spec"]["containers"][0]["securityContext"]
-    worker = _pod("agent")["spec"]["containers"][0]["securityContext"]
+    worker = _pod("worker")["spec"]["containers"][0]["securityContext"]
     assert bot["seccompProfile"] == {"type": "Localhost", "localhostProfile": "vexa/seccomp-userns.json"}
     assert worker["seccompProfile"] == {"type": "RuntimeDefault"}
     monkeypatch.setenv("RUNTIME_K8S_BOT_SECCOMP_PROFILE", "operator/vexa/bot-userns.json")   # the SPO's path shape
@@ -344,13 +338,13 @@ def test_bot_pods_run_under_the_node_installed_profile_the_operator_names(monkey
 
 
 def test_the_operator_narrows_a_class_capabilities(monkeypatch):
-    monkeypatch.setenv("RUNTIME_K8S_AGENT_WORKER_CAPABILITIES", "[]")          # OpenShift restricted SCC
-    worker = _pod("agent")["spec"]["containers"][0]["securityContext"]
-    assert "add" not in worker["capabilities"] and worker["capabilities"]["drop"] == ["ALL"]
-    monkeypatch.setenv("RUNTIME_K8S_AGENT_WORKER_CAPABILITIES", '["CAP_KILL", "SETUID"]')
-    assert _pod("agent")["spec"]["containers"][0]["securityContext"]["capabilities"]["add"] == ["KILL", "SETUID"]
+    monkeypatch.setenv("RUNTIME_K8S_BOT_CAPABILITIES", "[]")          # OpenShift restricted SCC
+    bot = _pod("meeting-bot")["spec"]["containers"][0]["securityContext"]
+    assert "add" not in bot["capabilities"] and bot["capabilities"]["drop"] == ["ALL"]
+    monkeypatch.setenv("RUNTIME_K8S_BOT_CAPABILITIES", '["CAP_KILL", "SETUID"]')
+    assert _pod("meeting-bot")["spec"]["containers"][0]["securityContext"]["capabilities"]["add"] == ["KILL", "SETUID"]
     for bad in ('["SYS_ADMIN"]', '["ALL"]', '["kill"]', '{"a": 1}'):
-        monkeypatch.setenv("RUNTIME_K8S_AGENT_WORKER_CAPABILITIES", bad)
+        monkeypatch.setenv("RUNTIME_K8S_BOT_CAPABILITIES", bad)
         with pytest.raises(ValueError):
             default_registry()
 

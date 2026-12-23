@@ -14,8 +14,6 @@ overrides:
   protobufjs@>=7.5.0 <7.6.5: ^7.6.5
   undici@>=7.0.0 <7.30.1: ^7.30.1
   source-map-js@<1.2.2: ^1.2.2
-  dompurify@<3.5.0: ^3.5.0
-  es-toolkit@<1.53.1: ^1.53.1
   vite@>=8.3.0 <8.3.7: ~8.3.7
   parse5@>=8.0.0 <8.1.1: ^8.1.1
   semver@>=7.0.0 <7.8.6: ^7.8.6
@@ -652,14 +650,12 @@ packages:
     engines: {node: '>= 18'}
     cpu: [arm64]
     os: [linux]
-    libc: [glibc]
 
   '@livekit/rtc-ffi-bindings-linux-x64-gnu@0.12.73':
     resolution: {integrity: sha512-BrP3IyNkcjldeO+SbnF0hX2mipst8aHiBIiGJcQCd8HEjsaabfkYk4Y5uoNsTVMrUSyrNrJte2itAhuxP9FCSA==}
     engines: {node: '>= 18'}
     cpu: [x64]
     os: [linux]
-    libc: [glibc]
 
   '@livekit/rtc-ffi-bindings-win32-x64-msvc@0.12.73':
     resolution: {integrity: sha512-2RnKXMTnNfvjJ3kbuhE1jqFNAQNmqSrxy3GlEnByY61tbtY14QPFn8X/0lh+Mjst8pZdfxkXvtbRyPt5KYHvMA==}

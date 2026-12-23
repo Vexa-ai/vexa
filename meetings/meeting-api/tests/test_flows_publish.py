@@ -323,7 +323,7 @@ def test_config_declares_the_publish_edge_for_both_events():
 
 
 def test_the_carriers_meeting_api_publishes_are_owned_by_meetings_in_the_census():
-    census = json.loads((REPO_ROOT / "core/flows/contracts/flows.v1/carriers.json").read_text())
+    census = json.loads((REPO_ROOT / "meetings/shared/contracts/flows.v1/carriers.json").read_text())
     owners = {c["event"]: c for c in census["carriers"]}
     for ev in ("meeting.started", "meeting.completed"):
         assert ev in owners, f"{ev} is published by meeting-api and registered nowhere"

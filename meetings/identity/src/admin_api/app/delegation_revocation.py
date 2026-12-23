@@ -1,9 +1,8 @@
-"""delegation_revocation.py — has agent-api revoked this worker's delegation token?
+"""delegation_revocation.py — has the minting service revoked this delegation token?
 
 A delegation token (``vxd_``) verifies on its own — signature, audience, expiry — and would stay good
-until its ``exp``. agent-api revokes it earlier, when the unit it was minted for ends, by writing one
-key per token to the service Redis with the token's remaining lifetime as its expiry
-(``core/agent/control_plane/delegation_revocation.py``):
+until its ``exp``. The minting service revokes it earlier, when the unit it was minted for ends, by writing one
+key per token to the service Redis with the token's remaining lifetime as its expiry:
 
     vexa:delegation:revoked:<jti>   "1"
 

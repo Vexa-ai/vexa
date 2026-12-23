@@ -1,7 +1,6 @@
 """Every backend forwards a profile's settings into its workloads the same way.
 
-A profile names the settings a workload receives from the runtime's own environment (the agent
-worker's model, its output-token and tool-call caps, …: ``Runnable.forward_env``). The docker and
+A profile names the settings a workload receives from the runtime's own environment (``Runnable.forward_env``). The docker and
 process backends forwarded them; the k8s backend did not, so a worker Pod ran without the caps the
 runtime was configured with. Each backend now forwards exactly the keys the runtime holds a value for
 and never refills a key the spec already carries.
@@ -61,7 +60,7 @@ def _k8s_env(monkeypatch) -> dict[str, str]:
 
 
 def _docker_env(monkeypatch) -> dict[str, str]:
-    from test_worker_image import FakeResp, _backend
+    from test_docker_create import FakeResp, _backend
 
     b, sess = _backend({("POST", "/containers/create"): FakeResp(201, body={"Id": "cid123"}),
                         ("POST", "/containers/cid123/start"): FakeResp(204)})
@@ -93,10 +92,9 @@ def test_all_three_backends_forward_the_same_set(runtime_env, monkeypatch):
     assert k8s == docker == process == EXPECTED
 
 
-#: A worker's env as agent-api's catalog dispatch stamps it (control_plane/dispatch.py): the subject's
-#: model route under every harness's names — credentials included, an unused one stamped EMPTY so the
-#: runtime never refills it — the unit's own tokens and keys, and plain settings.
-CATALOG_DISPATCH = {
+#: A worker's env with credentials under many names, one of them stamped EMPTY so the runtime never
+#: refills it, and plain settings.
+CREDENTIAL_SPEC = {
     "ANTHROPIC_AUTH_TOKEN": "sk-or-subject-route-0123456789",
     "ANTHROPIC_API_KEY": "",
     "ANTHROPIC_BASE_URL": "https://openrouter.ai/api",
@@ -107,12 +105,12 @@ CATALOG_DISPATCH = {
     "VEXA_MCP_DELEGATION_TOKEN": "vxd_delegation-0123456789",
     "VEXA_FLOWS_TIMELINE_KEY": "flows-timeline-key-0123456789",
     "VEXA_UNIT_IN_KEY": "unit-in-key-0123456789",
-    "VEXA_AGENT_MAX_OUTPUT_TOKENS": "4096",
+    "LOG_LEVEL": "info",
     "VEXA_OWNER": "4242",
 }
 CREDENTIAL_KEYS = ("ANTHROPIC_AUTH_TOKEN", "VEXA_LLM_API_KEY", "VEXA_AGENT_IDENTITY_TOKEN",
                    "VEXA_MCP_DELEGATION_TOKEN", "VEXA_FLOWS_TIMELINE_KEY", "VEXA_UNIT_IN_KEY")
-SECRET_VALUES = sorted({CATALOG_DISPATCH[k] for k in CREDENTIAL_KEYS} | {SECRET_VALUE})
+SECRET_VALUES = sorted({CREDENTIAL_SPEC[k] for k in CREDENTIAL_KEYS} | {SECRET_VALUE})
 
 
 def _submit(monkeypatch, spec: dict, forward=FORWARD):
@@ -122,11 +120,10 @@ def _submit(monkeypatch, spec: dict, forward=FORWARD):
     return pod, api.secrets
 
 
-def test_no_credential_of_a_catalog_dispatch_appears_in_the_pod_spec(runtime_env, monkeypatch):
-    """Every credential the container receives — stamped by the dispatch (its model route, the unit's
-    tokens) or forwarded by the runtime — rides a Secret the Pod owns and is read by secretKeyRef; no
+def test_no_credential_appears_in_the_pod_spec(runtime_env, monkeypatch):
+    """Every credential the container receives — stamped by the caller or forwarded by the runtime — rides a Secret the Pod owns and is read by secretKeyRef; no
     credential value is anywhere in the Pod object, and no env entry carries one as its value."""
-    pod, secrets = _submit(monkeypatch, CATALOG_DISPATCH)
+    pod, secrets = _submit(monkeypatch, CREDENTIAL_SPEC)
     manifest = json.dumps(pod)
     for value in SECRET_VALUES:
         assert value not in manifest
@@ -134,7 +131,7 @@ def test_no_credential_of_a_catalog_dispatch_appears_in_the_pod_spec(runtime_env
     for key in CREDENTIAL_KEYS:
         assert "value" not in env[key], key
         assert env[key]["valueFrom"]["secretKeyRef"]["key"] == key
-    assert env["VEXA_AGENT_MAX_OUTPUT_TOKENS"]["value"] == "4096"         # declared, not secret
+    assert env["LOG_LEVEL"]["value"] == "info"                            # declared, not secret
     assert env["ANTHROPIC_API_KEY"]["value"] == ""                        # empty: carries nothing
     (secret,) = secrets
     assert secret["stringData"]["VEXA_MCP_DELEGATION_TOKEN"] == "vxd_delegation-0123456789"
@@ -150,14 +147,15 @@ def test_the_secret_class_comes_from_the_config_contract(runtime_env, monkeypatc
     from runtime_kernel.config_preflight import load_declaration
 
     declared = {k["key"]: bool(k.get("secret")) for k in load_declaration()["keys"]}
-    assert declared["VEXA_SEARCH_API_KEY"] and not declared["VEXA_AGENT_MAX_OUTPUT_TOKENS"]
+    assert declared["RUNTIME_API_TOKEN"] and not declared["LOG_LEVEL"]
     monkeypatch.setenv("VEXA_NOT_IN_THE_CONTRACT", "unknown-value")
+    monkeypatch.setenv("RUNTIME_STOP_GRACE_SEC", "25")
     pod, secrets = _submit(monkeypatch, {"LOG_LEVEL": "info"},
-                           forward=("VEXA_NOT_IN_THE_CONTRACT", "VEXA_AGENT_MAX_TOOL_CALLS"))
+                           forward=("VEXA_NOT_IN_THE_CONTRACT", "RUNTIME_STOP_GRACE_SEC"))
     assert "unknown-value" not in json.dumps(pod)
     assert secrets[0]["stringData"] == {"VEXA_NOT_IN_THE_CONTRACT": "unknown-value"}
     env = {e["name"]: e for e in pod["spec"]["containers"][0]["env"]}
-    assert env["LOG_LEVEL"]["value"] == "info" and env["VEXA_AGENT_MAX_TOOL_CALLS"]["value"] == "25"
+    assert env["LOG_LEVEL"]["value"] == "info" and env["RUNTIME_STOP_GRACE_SEC"]["value"] == "25"
 
 
 def test_a_secret_that_cannot_be_created_takes_its_pod_down(runtime_env, monkeypatch):

@@ -1,11 +1,11 @@
 ---
 title: "Write meetings into Obsidian"
-description: "Completed meeting → transcript → summary → Obsidian note (or a knowledge graph), with nothing else to host."
+description: "Completed meeting → transcript → summary → Obsidian note, with nothing else to host."
 ---
 
 If you keep your notes in Obsidian, you can have every completed meeting land there automatically, summarized and speaker-tagged, without writing or hosting anything of your own.
 
-[**obsidian-vexa-bridge**](https://github.com/rennf93/obsidian-vexa-bridge) is a small, always-on container that does the whole path: it watches Vexa for meetings that finish, summarizes the transcript, and writes an Obsidian note, or, in its other mode, folds the transcript into a markdown knowledge graph instead.
+[**obsidian-vexa-bridge**](https://github.com/rennf93/obsidian-vexa-bridge) is a small, always-on container that does the whole path: it watches Vexa for meetings that finish, summarizes the transcript, and writes an Obsidian note.
 
 <Note>
 This is a **third-party project**: written and maintained by its author, not by Vexa. It is licensed AGPL-3.0-or-later, with a commercial license available for closed SaaS or proprietary embedding. File issues and feature requests on [its own repo](https://github.com/rennf93/obsidian-vexa-bridge/issues), not Vexa's.
@@ -15,11 +15,11 @@ This is a **third-party project**: written and maintained by its author, not by 
 
 The bridge runs as a long-running container, not a one-shot script. It repeats one pass on an interval: list completed meetings across the platforms you configured, skip anything already done or too short to be worth summarizing, fetch the speaker-tagged transcript, summarize it through any OpenAI-compatible endpoint, and write the result into your vault. Alongside the poll it can also receive Vexa's signed `meeting.completed` webhook (see [Webhooks](/webhooks)) and process that meeting immediately instead of waiting for the next tick; the poll stays the fallback for anything the webhook misses.
 
-## Two modes
+## Where notes go
 
-**`BRIDGE_MODE=note`** (default): one LLM call per completed meeting, written straight into a vault folder. Pick the sink with `OBSIDIAN_SINK`: `fs` writes markdown files into a bind-mounted vault directory (`VAULT_DIR`), `mcp` writes through the vault-as-MCP plugin instead. Works against any Vexa 0.12 deployment, hosted included.
+One LLM call per completed meeting, written straight into a vault folder. Pick the sink with `OBSIDIAN_SINK`: `fs` writes markdown files into a bind-mounted vault directory (`VAULT_DIR`), `mcp` writes through the vault-as-MCP plugin instead. Works against any Vexa deployment, hosted included.
 
-**`BRIDGE_MODE=graph`**: no LLM runs in the bridge itself. Each transcript is uploaded into a Vexa [agent workspace](/core/agents), a standing agent routine folds it into a markdown knowledge graph, entities for person, company, project, meeting, decision, and topic, all wikilinked, and the bridge pushes that workspace to git. Your vault mirrors the repo: pull it (the bridge does this itself when it can reach the vault, otherwise keep it pulled with the Obsidian Git plugin or a timer). Graph mode needs a self-hosted Vexa 0.12 stack with `agent-api` reachable and a Claude Code credential configured there; the hosted service and the Kubernetes deployment don't expose `/agent/*` yet.
+Leave the bridge's `BRIDGE_MODE` at its default, `note`. Its other mode, `graph`, needs a Vexa service that is not part of this release.
 
 ## What you need
 
@@ -32,7 +32,6 @@ The bridge runs as a long-running container, not a one-shot script. It repeats o
 
   Running the bridge on the same Docker network as Vexa's gateway? Use the service name instead of `localhost`, e.g. `http://gateway:8000` (the stock compose file names it `gateway`).
 - An OpenAI-compatible endpoint for summarization: a self-hosted ollama's `/v1`, or any cloud provider LiteLLM understands.
-- For `BRIDGE_MODE=graph` only: a self-hosted Vexa with `agent-api` up, and a private git repo to hold the workspace.
 
 ## Setup
 
@@ -103,10 +102,6 @@ The bridge runs as a long-running container, not a one-shot script. It repeats o
 | `INCLUDE_TRANSCRIPT` | `true` | Append the full speaker-tagged transcript to each note. |
 | `POLL_INTERVAL_SECONDS` | `180` | Seconds between poll passes. |
 | `STATE_DIR` | `~/.local/share/vexa-summarizer` | Where the idempotency state (`state.json`) lives. Mount a named volume here. |
-| `BRIDGE_MODE` | `note` | `note` for an LLM summary per meeting, `graph` for the agent-maintained knowledge graph. |
-| `VEXA_VAULT_FOLDER` | `Vexa` | `BRIDGE_MODE=graph` only. Folder in `VAULT_DIR` the bridge fast-forwards from the agent workspace repo. |
-| `GRAPH_ROUTINE_NAME` | `meeting-to-graph` | `BRIDGE_MODE=graph` only. Name of the agent routine that folds transcripts into the graph. |
-| `GRAPH_ROUTINE_CRON` | `0 * * * *` | `BRIDGE_MODE=graph` only. Cron schedule for the routine, the safety net behind the webhook trigger. |
 | `WEBHOOK_ENABLED` | `false` | Start the event-driven receiver alongside the poll. |
 | `WEBHOOK_HOST` | `0.0.0.0` | Bind address for the receiver. |
 | `WEBHOOK_PORT` | `8080` | Bind port for the receiver. |

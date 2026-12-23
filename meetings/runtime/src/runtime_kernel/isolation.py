@@ -6,7 +6,7 @@ filesystem, so the wall must be the kernel's instead.
 
 Under a root runtime, NO child runs as root:
 
-* a workload that names workspaces (an agent worker) runs as its SUBJECT's uid — private tiers are
+* a workload that names workspaces runs as its SUBJECT's uid — private tiers are
   ``0700``-owned by that uid, and each shared workspace gets its OWN gid (allocated once, persisted in
   a root-owned registry at the store root) that member workers join as a supplementary group.
   ``_global`` stays root-owned world-readable — enforced read-only for everyone;

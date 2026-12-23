@@ -8,8 +8,8 @@ the control plane spawns, derived from 0.11's `profiles.yaml`:
   • meeting-bot — image `${BROWSER_IMAGE}`, the bot's constructor delivered as one env var
                  `VEXA_BOT_CONFIG` (invocation.v1 / ADR-0002).
   • nextcloud-talk-bot — the meeting bot plus the deployment's Nextcloud login, locked against the spec.
-  • agent      — the Claude Code agent; env mirrors runtime.v1 golden `spec-agent.json`
-                 (scoped identity token + workspace repo/ref/path).
+  • discord-bot — the Discord bot, a Python service under `${DISCORD_BOT_IMAGE}`.
+  • meeting-bot-signed-in — the same bot under ``SIGNED_IN_BROWSER_IMAGE``, when one is named.
 
 A Profile bundles the opaque Runnable with deployment defaults (idle/lifetime timeouts and a base env
 the spec's env is layered on top of). Tests inject their own ProfileRegistry, so the eval never needs
@@ -27,7 +27,6 @@ from pydantic import Field, model_validator
 from . import pod_scheduling
 from .models import Resources
 from .pod_scheduling import PodScheduling
-from .workload_env import CODEX_HOME_ENV, WORKER_CODEX_HOME, WORKER_FORWARD_ENV
 
 
 #: The env var a meeting bot reads the node it runs on from (k8s backend, downward API).
@@ -198,34 +197,10 @@ def network_envs(registry: "ProfileRegistry") -> tuple[str, ...]:
     return tuple(dict.fromkeys(k for k in keys if k))
 
 
-def worker_image_for(agent_image: str) -> str:
-    """The image a SPAWNED agent worker runs under — the DEDICATED worker build
-    (core/agent/worker/Dockerfile: claude-code + node + the `worker` package), NOT the agent-api
-    control-plane image (which ships no `worker` module and cannot serve a dispatch). Env-configurable
-    via `AGENT_WORKER_IMAGE`; defaults to the agent-api image's repo with `-api` swapped for `-worker`
-    (preserving the `:${IMAGE_TAG}` tag), e.g. `vexaai/vexa-agent-api:dev` → `vexaai/vexa-agent-worker:dev`.
-    Falls back to the agent-api image itself when no derivation is possible (empty/odd name)."""
-    override = os.environ.get("AGENT_WORKER_IMAGE", "").strip()
-    if override:
-        return override
-    if not agent_image:
-        return agent_image
-    repo, sep, tag = agent_image.partition(":")  # split off the tag, keep it
-    if repo.endswith("-agent-api"):
-        repo = repo[: -len("-agent-api")] + "-agent-worker"
-    elif repo.endswith("agent-api"):
-        repo = repo[: -len("agent-api")] + "agent-worker"
-    else:
-        return agent_image  # can't derive a distinct name → keep agent-api (fail-safe)
-    return f"{repo}{sep}{tag}"
-
-
 # Per-profile spawned-workload sizing, read from the runtime's OWN env (the chart renders it from
-# runtime.workloadResources.<class>). Distinct keys per class: a meeting bot is a Chromium browser,
-# an agent worker is a code harness — they are sized independently, never off one shared knob.
+# runtime.workloadResources.<class>).
 _RESOURCE_ENV = {
     "meeting-bot": ("RUNTIME_BOT_CPU", "RUNTIME_BOT_MEMORY_MB"),
-    "agent": ("RUNTIME_AGENT_WORKER_CPU", "RUNTIME_AGENT_WORKER_MEMORY_MB"),
 }
 
 # A CPU limit above the class's CPU request. Unset ⇒ the limit equals the request. Only the meeting
@@ -310,38 +285,15 @@ def _profile_resources(profile: str, resource_class: Optional[str] = None) -> Op
 # RUNTIME_K8S_, which a spec's env can never set (workload_env.RUNTIME_OWNED_PREFIXES).
 _SCHEDULING_ENV_PREFIX = {
     "meeting-bot": "RUNTIME_K8S_BOT_",
-    "agent": "RUNTIME_K8S_AGENT_WORKER_",
 }
 
 
 def _profile_scheduling(profile: str) -> PodScheduling:
     return pod_scheduling.from_env(_SCHEDULING_ENV_PREFIX[profile], os.environ)
-#: The claude CLI's credential file, relative to its config directory (``~/.claude``).
-CLAUDE_CREDENTIALS_FILENAME = ".credentials.json"
 
 
-def host_claude_credentials(env: Optional[Mapping[str, str]] = None) -> Optional[str]:
-    """The path of the claude subscription credential the operator configured, as the runtime's
-    substrate sees it (a docker-host path for docker, an in-container path for the process backend).
-
-    ``HOST_CLAUDE_CREDENTIALS`` (the file) wins when set; otherwise it is derived from
-    ``HOST_CLAUDE_DIR`` (the host's ``~/.claude``), which is the mount shape that survives a token
-    refresh — the CLI replaces ``.credentials.json`` by ``rename(2)``, i.e. with a NEW INODE, and a
-    single-FILE bind is pinned to the inode it was created with. ``None`` = no subscription file
-    configured (an API-style key may still be brokered as env)."""
-    env = os.environ if env is None else env
-    explicit = (env.get("HOST_CLAUDE_CREDENTIALS") or "").strip()
-    if explicit:
-        return explicit
-    host_dir = (env.get("HOST_CLAUDE_DIR") or "").strip()
-    return f"{host_dir.rstrip('/')}/{CLAUDE_CREDENTIALS_FILENAME}" if host_dir else None
-
-
-#: The route agent-api stamps on every worker it dispatches (``VEXA_MODEL_ROUTE``:
-#: ``control_plane.model_proxy.confine``), and the one value of it that is the deployment's
-#: SUBSCRIPTION. agent-api decides that route once, under the company's ``subscription_token_proxy``
-#: policy (deny unless the admin allows it), so a worker whose spec does not name the subscription
-#: route is handed no subscription file: a route that never runs on it never carries it.
+#: The spec's own model route, and the one value of it that is the deployment's SUBSCRIPTION. A
+#: workload whose spec does not name it is handed no subscription file.
 MODEL_ROUTE_ENV = "VEXA_MODEL_ROUTE"
 ROUTE_SUBSCRIPTION = "subscription"
 
@@ -352,33 +304,6 @@ def hands_subscription(runnable: "Runnable", env: Mapping[str, str]) -> bool:
     a spec whose model route is the subscription. A spec can only withhold them; the files
     themselves are the operator's."""
     return runnable.credential_mounts and (env.get(MODEL_ROUTE_ENV) or "") == ROUTE_SUBSCRIPTION
-
-
-def configured_credentials(env: Optional[Mapping[str, str]] = None) -> tuple[CredentialFile, ...]:
-    """The model-SUBSCRIPTION files the operator configured for the runtime to hand to workers (never
-    an API key: those reach no worker, H5/W1) —
-    the one place that knows which harness reads which file: the claude CLI's credential
-    (``HOST_CLAUDE_CREDENTIALS`` / ``HOST_CLAUDE_DIR``) and the Codex ``auth.json``
-    (``HOST_CODEX_CREDENTIALS``, inside ``WORKER_CODEX_HOME`` in a container, ``~/.codex`` for a
-    process-backend child)."""
-    env = os.environ if env is None else env
-    files: list[CredentialFile] = []
-    claude = host_claude_credentials(env)
-    if claude:
-        files.append(CredentialFile(source=claude, target=f"/root/.claude/{CLAUDE_CREDENTIALS_FILENAME}",
-                                    home_path=f".claude/{CLAUDE_CREDENTIALS_FILENAME}"))
-    codex = (env.get("HOST_CODEX_CREDENTIALS") or "").strip()
-    if codex:
-        files.append(CredentialFile(source=codex, target=f"{WORKER_CODEX_HOME}/auth.json",
-                                    home_path=".codex/auth.json"))
-    return tuple(files)
-
-
-#: What an agent worker image running as root keeps: it hands the model's tools a user of their own
-#: (SETUID, SETGID), grants that user the turn's workspaces by group and setgid directories (CHOWN,
-#: FOWNER, FSETID), reads and commits what the tools wrote (DAC_OVERRIDE), and stops the tools'
-#: process (KILL). A meeting bot needs none.
-WORKER_CAPABILITIES = ("CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "KILL", "SETGID", "SETUID")
 
 
 #: The profile a SIGNED-IN meeting bot and a browser session run as (prod rung MVP0): the meeting-bot
@@ -441,12 +366,7 @@ def default_registry() -> ProfileRegistry:
     image surfaces as an empty string the backend rejects, matching 0.11's fail-visible stance)."""
     browser_image = os.environ.get("BROWSER_IMAGE", "")
     signed_in_image = os.environ.get("SIGNED_IN_BROWSER_IMAGE", "").strip()
-    agent_image = os.environ.get("AGENT_IMAGE", "")
     discord_bot_image = os.environ.get("DISCORD_BOT_IMAGE", "")
-    # Workers run their OWN image (see worker_image_for — core/agent/worker/Dockerfile, not the
-    # agent-api image). The Docker backend ensures it is present at startup, pulling it when absent
-    # (build_production_app → DockerBackend.ensure_worker_image).
-    agent_worker_image = worker_image_for(agent_image)
     bot_tuning_env = {
         key: os.environ[key]
         for key in (
@@ -523,39 +443,6 @@ def default_registry() -> ProfileRegistry:
                if signed_in_image else {}),
             # The meeting bot plus the deployment's Nextcloud login: only nextcloud_talk spawns carry it.
             "nextcloud-talk-bot": replace(meeting_bot, name="nextcloud-talk-bot", locked_env=nextcloud_env),
-            # Claude Code agent — the in-container worker harness (worker): consumes the
-            # dispatch from env, runs the governed turn over the mounted workspace, XADDs UnitEvents to
-            # unit:<id>:out, serves unit:<id>:in until idle. Continuity is the session file in the
-            # workspace, so a reaped+respawned container resumes instantly.
-            "agent": Profile(
-                name="agent",
-                runnable=Runnable(
-                    image=agent_worker_image,
-                    command=["python", "-m", "worker"],
-                    # An agent worker joins its own network (gateway, the model proxy, redis,
-                    # flows-api — no internal service) and receives the deployment's dials. NO API KEY
-                    # is among them (H5/W1): a worker's model requests go through the model proxy with
-                    # its turn's token. What the runtime does hand it is the deployment's SUBSCRIPTION
-                    # file, for the vendor's own CLI to read from its own path — a consumer credential
-                    # is never moved into a proxy (shared/docs/docs/model-credentials-licensing.mdx).
-                    labels={CLASS_LABEL: "worker"},
-                    network_env="DOCKER_WORKER_NETWORK",
-                    forward_env=WORKER_FORWARD_ENV,
-                    credential_mounts=True,
-                    credential_files=configured_credentials(),
-                    # The Codex home is the runtime's to name: a credential is mounted at
-                    # <it>/auth.json, and the worker and the Codex CLI read CODEX_HOME.
-                    credential_env={CODEX_HOME_ENV: WORKER_CODEX_HOME},
-                    capabilities=WORKER_CAPABILITIES,
-                    source_mount=SourceMount(env="VEXA_AGENT_SRC_MOUNT", target="/app/src/agent_api",
-                                             pythonpath="/app/src/agent_api:/app"),
-                    scheduling=_profile_scheduling("agent"),
-                ),
-                idle_timeout_sec=300,
-                max_lifetime_sec=3600,
-                base_env={},
-                resources=_profile_resources("agent"),
-            ),
             # The Discord bot (meetings/discord-bot): a Python service, no browser. A bot like
             # the others for placement, network and lifetime (meeting-api stops it).
             "discord-bot": Profile(
@@ -575,15 +462,13 @@ def default_registry() -> ProfileRegistry:
 
 
 # Per-deployment command overrides: env var → the profile whose Runnable.command it replaces. Under
-# the container backends the meeting-bot command is empty (the image ENTRYPOINT is authoritative) and
-# the agent command is the image's launch argv; a process-backend deployment (single-host `lite`) has
-# no image ENTRYPOINT to lean on, so it MUST point these at in-container launchers that wire the right
+# the container backends the meeting-bot command is empty (the image ENTRYPOINT is authoritative); a process-backend deployment (single-host `lite`) has
+# no image ENTRYPOINT to lean on, so it MUST point this at the in-container launcher that wires the right
 # venv/PYTHONPATH/cwd before exec'ing the same workload (the process backend requires a command).
 _COMMAND_OVERRIDE_ENV = {
     "meeting-bot": "BOT_COMMAND",
     SIGNED_IN_PROFILE: "BOT_COMMAND",
     "nextcloud-talk-bot": "BOT_COMMAND",
-    "agent": "AGENT_WORKER_COMMAND",
     "discord-bot": "DISCORD_BOT_COMMAND",
 }
 

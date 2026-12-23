@@ -15,7 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from gateway import create_app, identity_token, routes_manifest
-from conftest import AGENT_CARRIED, SIGNING_KEY, FakeAuthorizer, FakeDownstream, FakeRedis
+from conftest import SIGNING_KEY, FakeAuthorizer, FakeDownstream, FakeRedis
 
 DELEGATED = "vxd_header.payload.signature"
 SHARED = {"user_id": 42, "scopes": ["bot", "tx"], "max_concurrent": 3, "email": "ada@example.com",
@@ -35,8 +35,6 @@ def _rows():
         if "node_modules" in p.parts:
             continue
         doc = json.loads(p.read_text())
-        if doc.get("domain") == "agent" and not AGENT_CARRIED:
-            continue
         for r in doc["routes"]:
             if r.get("mcp_reentry") or r.get("delegation"):
                 out.append((r["method"], r["path"], r.get("shared")))

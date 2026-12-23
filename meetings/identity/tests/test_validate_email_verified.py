@@ -1,7 +1,7 @@
 """`/internal/validate` states `email_verified` (identity.v1): true only when a sign-in proved the
 account's CURRENT address (`public_profile.record_email_verified`). An account made by an API call,
 or one whose address changed since it was proven, answers false — so nothing keyed by the address
-alone (a CRM Person claim) is granted on an address merely asserted."""
+alone is granted on an address merely asserted."""
 from __future__ import annotations
 
 import base64

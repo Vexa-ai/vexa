@@ -14,22 +14,19 @@ is testable in full isolation from the database.
 On every request it resolves three things:
 
 1. **Who is asking** — resolved once at the edge, never from the client's word.
-2. **What they touch, and who owns it** — every meeting, recording, and workspace has an owner.
+2. **What they touch, and who owns it** — every meeting and recording has an owner.
 3. **Whether they are allowed** — a default-deny decision.
-
-It also mints **short-lived, single-purpose tokens** so an agent acts on your behalf without holding your
-API key (see [zero-trust](#where-we-are-going-zero-trust)).
 
 Two forms, on purpose:
 
 - **`admin-api`** (`meetings/identity`) — the live, database-backed service: user accounts,
   API tokens, and the `/internal/validate` oracle the gateway calls.
 - **`identity_core`** (`meetings/identity/identity-core/src/identity_core`) — a pure, dependency-free library of the rules
-  (mint a token, check access, mint a dispatch token, broker a secret), sealed as the
+  (mint a token, check access, broker a secret), sealed as the
   [`identity.v1`](#building-blocks) contract so every service decides the same way.
 
 <Note>This page is the identity **domain** — accounts, the access model, what's built, and the roadmap.
-The cross-cutting **trust flow** — how a dispatch's authorization is proven and verified at every hop —
+The cross-cutting **trust flow** — how a request's authorization is proven and verified at every hop —
 is its own document: [Identity & trust](/architecture/identity-and-trust).</Note>
 
 ---
@@ -41,16 +38,11 @@ Six rules — the reasoning, the mechanism, and the established practice each co
 | Rule | Why | Mechanism | Maps to |
 |---|---|---|---|
 | **Verified caller** | A claimed identity can be faked; verify it once at the edge, then trust it. | Gateway resolves the key to a user, stamps `X-User-Id`, strips any client-supplied identity. | Zero-trust edge / policy enforcement point (Google BeyondCorp) |
-| **Owned resources** | Being logged in isn't being allowed; check the object's owner, not just the session. | `meetings.user_id`; a workspace is named for its owner. | Least privilege; prevents IDOR / broken object-level authZ (OWASP API1:2023 BOLA) |
+| **Owned resources** | Being logged in isn't being allowed; check the object's owner, not just the session. | `meetings.user_id`. | Least privilege; prevents IDOR / broken object-level authZ (OWASP API1:2023 BOLA) |
 | **Check per request** | A check you can skip isn't a check; decide on every access, never in the UI. | [`OwnerOnlyPolicy`](#building-blocks) on each read. | Complete mediation (Saltzer & Schroeder) |
 | **One decision point** | Rules copied across services drift; keep one decider and have services call it. | `identity_core` decides; services enforce. | PDP/PEP separation (XACML lineage; OPA · AWS Cedar) |
 | **Default deny** | A forgotten check should fail closed; deny unless explicitly allowed. | `OwnerOnlyPolicy` allows the owner, denies the rest with a reason. | Fail-safe defaults (Saltzer & Schroeder) |
-| **No shared keys** | A master key can do everything; hand out a token good for one thing, briefly. | Signed [dispatch tokens](/architecture/identity-and-trust); credentials are brokered, never handed over. | OAuth 2.0 token exchange (RFC 8693); avoids the confused-deputy problem |
-
-<Note>The agent (the LLM) is **outside** the trust boundary — it carries proof but never enforces it.
-Compromise it via prompt injection ([OWASP LLM01](https://genai.owasp.org/)) and it still cannot exceed
-its token's scope; the boundaries enforce, not the model. See
-[Identity & trust](/architecture/identity-and-trust).</Note>
+| **No shared keys** | A master key can do everything; hand out a token good for one thing, briefly. | A bot carries a [token for its own meeting](/architecture/identity-and-trust#a-bots-token); credentials are brokered, never handed over. | OAuth 2.0 token exchange (RFC 8693); avoids the confused-deputy problem |
 
 ---
 
@@ -61,38 +53,22 @@ one client. For every call the gateway resolves the key to a user and forwards t
 `X-User-Id` stamped on, and signs what it stamped.
 
 ```
-client ────(API key, from your login)──▶  GATEWAY  ──(X-User-Id + X-Vexa-Identity)──▶  meetings / agent domain
+client ────(API key, from your login)──▶  GATEWAY  ──(X-User-Id + X-Vexa-Identity)──▶  the owning service
                                             │ resolve key → user (fail-closed)
                                             │ strip any client-supplied identity (anti-spoof)
                                             │ check the route's coarse scope
                                             │ sign the identity (Ed25519, 60 s) — gateway-identity.v1
 ```
 
-The gateway signs with an **Ed25519 private key that only it holds**. agent-api, meeting-api and the
-credential broker hold the public key: they can check the signature and cannot make one. agent-api and
-meeting-api believe `X-User-Id` (and the email, limits, workspaces and webhook beside it) only when the
-gateway's signature verifies, and rebuild those headers from the signed claims. The one other way to
-name a person to them is the **internal tier**: a service holding `INTERNAL_API_SECRET` (agent-api
-calling meeting-api, the gateway's service door forwarding a flows call on its allow-list) presents
-`X-Internal-Secret` and names the user it acts for. The flows tier itself holds no internal secret. Anything
-else that names a person is refused with `401` before a route reads it — a process that reaches a
-service past the gateway cannot become a user.
-
-The credential broker does not accept the internal tier. agent-api forwards the gateway's signed
-identity to it unchanged on every Connections call, and the broker uses a person's connections only
-when that signature verifies and names the same person as agent-api's broker assertion. Holding
-agent-api's keys is not enough to use someone else's Gmail. The contract is
+The gateway signs with an **Ed25519 private key that only it holds**. meeting-api and the credential
+broker hold the public key: they can check the signature and cannot make one. meeting-api believes
+`X-User-Id` (and the email, limits and webhook beside it) only when the gateway's signature verifies,
+and rebuilds those headers from the signed claims. The one other way to name a person to it is the
+**internal tier**: a service holding `INTERNAL_API_SECRET` presents `X-Internal-Secret` and names the
+user it acts for. Anything else that names a person is
+refused with `401` before a route reads it — a process that reaches a service past the gateway cannot
+become a user. The contract is
 [`meetings/shared/contracts/gateway-identity.v1`](https://github.com/Vexa-ai/vexa/tree/main/meetings/shared/contracts/gateway-identity.v1).
-
-An agent worker is an ordinary client of the same edge. Each dispatch mints it a short-lived
-delegation token (`vxd_…`); identity's `/internal/validate` resolves that token like an API key — the
-person it acts for, scopes `bot` + `tx`, and the dispatch's ceiling (regime, workspaces) — and the
-gateway signs that onto the forward. A worker dispatched without a person in the loop is refused the
-verbs that need one (reading a mailbox, spending a stored credential, loading a repository,
-deleting, resetting or archiving a workspace, changing who it is shared with, recording the person's
-verdict on a claim), and a workspace outside its isolation set — which also bounds what it reads
-across the person's workspaces. agent-api's list of those verbs is the `verbs` rows of
-`core/agent/routes.v1.json`.
 
 The full public surface, grouped by **what it protects** — this is the real attack surface, and what the
 security model has to cover (nothing more):
@@ -101,21 +77,10 @@ security model has to cover (nothing more):
 |---|---|---|---|
 | **Front door** | `GET /health`, `GET /status`, `GET /version`, `GET /auth/me`, `WS /ws` | n/a / n/a (public status) / n/a (public release) / "who am I" / per-meeting subscribe | — |
 | **Meetings** (you must own the meeting) | `GET·POST /bots`, `…/bots/{platform}/{native}` (delete · config · speak), `GET /transcripts/{platform}/{native}`, `GET /recordings…`, `GET /meetings…` | owner = `meetings.user_id`; `config` also an `owner`/`contributor` of the workspace the meeting is bound to; `speak` (`POST`/`DELETE`) the owner only | `bot` · `tx`; `browser` reaches none |
-| **Your agent space** (yours by construction) | `POST /agent/chat`, `GET /agent/meeting/stream`, and `/agent/*` → `chat`, `workspace/{tree,file,init,swap,git,upload}`, `sessions`, `routines`, `models`, `meeting/{start,process,stream}` | owner = you, **by partition** (you can only name your own workspace/session) | none today |
 
 While maintenance is announced, every reply the gateway builds also carries the output-only
 `X-Vexa-Maintenance: <id>` header ([Status](/api/status)); it takes no input and protects nothing,
 so it adds no attack surface.
-
-Two safety shapes result:
-
-- **Agent space** is safe by partition — a workspace, session, or routine is addressed by your id, so no
-  explicit check is needed.
-- **Meetings** are owned in the meetings domain, so the owner-checked path runs there (`GET /transcripts`,
-  `/ws` subscribe authorization).
-
-The leak is where the agent domain reads a meeting directly instead of via the meetings domain — see
-[adoption gaps](#where-we-are).
 
 ---
 
@@ -130,11 +95,6 @@ What actually exists today, with the real names.
 - **Access** (`access.py`) — `Resource(kind, id, owner)` for kinds `meeting_transcript · recording ·
   ws_subscribe`; `AccessDecision(allow, subject, …, reason)`; `OwnerOnlyPolicy` (default-deny, allow iff
   `subject == owner`); the front-door function `can_access(subject, resource, action)`.
-- **Dispatch tokens** (`dispatch_tokens.py`) — a JWT-style, audience-scoped bearer token signed HS256 in
-  dev (SPIFFE [SVIDs](https://spiffe.io/) in production): `DispatchClaims(subject, launcher, workspaces[],
-  tools[], iat, exp)`; `mint_dispatch_token` / `verify_dispatch_token`. `subject` is *who you act for*;
-  `launcher` is *what triggered it*. `may_mount(id, mode)` and `may_call(tool)` are the limits a boundary
-  checks. This is the "single-purpose pass."
 - **Secrets** (`secrets.py`) — the brokered-secrets pattern ([HashiCorp Vault](https://www.vaultproject.io/)):
   `SecretsPort` returns a redacted `BrokeredSecret` (its `repr` never prints the value) and writes an audit
   log; the value is fetched on demand, never logged. The real vault (lease, rotation) is deferred — see
@@ -156,84 +116,33 @@ the `/ws` multiplex; it also serves the public `/status` and stamps `X-Vexa-Main
 
 ## Where we are
 
-Honest status. The **design is frozen and the primitives are built** — the gap is *adoption*: the rules
-exist as a library but are not yet wired into every path that needs them. The constitution names this risk
-directly: **P20** (complete mediation) records that the `canAccess` seam "was designed but never wired, so
-it **rotted**," and **P9** holds that an unenforced rule is only aspirational — a rule that does not turn
-CI red can be crossed.
+Honest status.
 
 | Piece | State |
 |---|---|
-| Per-dispatch signed token (`DispatchClaims`, HS256) | ✅ **built, proven live** |
 | `identity_core` library + sealed `identity.v1` | ✅ **built** |
 | `admin-api` (users, tokens, `/internal/validate`) | ✅ **built** |
 | Gateway: key → user, `X-User-Id`, route scopes, `/ws` | ✅ **built** |
-| Agent-api derives `subject` from `X-User-Id`, ignores the client body | ✅ **built** (P20) |
-| Client identity is real (terminal sends the logged-in user's key via OAuth) | ✅ **fixed** — the old hardcoded `u_live` is gone from the client |
-| `can_access` / `OwnerOnlyPolicy` **adopted on every meeting path** | ⚠️ **partial** — meeting-api owner-checks its own way; the agent domain's `chat` / `meeting/stream` do **not** call it yet |
-| Server-side live-meeting **owner attribution** | ⚠️ **pre-M2** — the live-meeting watcher is started with the default `subject = "u_live"` (`control_plane/api.py:880` → `transcription_watcher.py:203`); live-meeting dispatch (M2) is not yet delivered, so this default must be replaced with the real owner before it ships |
-| **Auth spine** end-to-end (opaque token → user → scoped access, everywhere) | ⬜ **planned** (Stage 2) |
-| Workload identity in production (SPIRE), Keycloak, RFC 8693, MCP Gateway | ⬜ **planned** (Stage 2) |
-| SSO (Okta/Entra) + SCIM | ⬜ **planned** (Stage 5) |
-
-The front door is real; a few agent-domain endpoints read a meeting's data directly instead of via the
-meetings domain, skipping the owner check that already exists in the library. Closing it is wiring, not
-design: route those reads through the owning domain and decide with `OwnerOnlyPolicy`.
-
----
-
-## Where we are going (zero-trust)
-
-The target — a **chain of custody** where a dispatch's authorization is proven and verified at every hop
-(signed tokens, [RFC 8693](https://datatracker.ietf.org/doc/html/rfc8693) exchange at the tool boundary,
-SPIRE/Keycloak via [kagenti](https://github.com/kagenti/kagenti)) — is one document:
-[Identity & trust](/architecture/identity-and-trust). It lands as [Stage 2 — Trust](/roadmap/stages).
-
-The point for this domain is narrow: we run an **untrusted, prompt-injectable agent on private data**, so
-safety must come from boundaries that verify, not from trusting the model.
-
----
-
-## Roadmap — by principle
-
-Each item ties a declared principle to its code reality and the concrete next step, plus the gate or stage
-that makes it real (P9: an ungated rule is aspirational). Foundations:
-[the agent is untrusted](/concepts), [identity is a chain of custody](/concepts),
-[self-host & air-gap by default](/concepts).
-
-| Principle | Today (in code) | Next step | Lands as |
-|---|---|---|---|
-| **P20 — complete mediation**: authorize every access, default-deny `canAccess` on API · WS · agent | deny test on the library only (`meetings/identity/identity-core/tests/test_access.py`, `gate:access`); meeting-api owner-checks **implicitly per query**; agent meeting paths unchecked (`can_access` count = 0 in `control_plane/api.py`) | wire `can_access(subject, resource, action)` onto every meeting path (`chat` · `meeting/stream`); extend `gate:access` to the wired paths | ADR-0012 · `gate:access` |
-| **Identity is a chain of custody** | `x-user-id` is plaintext, trusted by network position (`gateway/app.py:192`); the per-dispatch token is minted (`control_plane/dispatch.py:36`) but not yet verified at a boundary | a **signed** user-assertion verified at each hop; verify the dispatch token at the workspace/tool boundaries | Stage 2 — SPIRE · Keycloak · RFC 8693 · MCP Gateway |
-| **Scoped agent domain** | `/api/*` carries **no** scope — any valid key reaches any agent route (`gateway/app.py:153-156`) | per-route scopes for the agent domain | Stage 3 |
-| **P15 — secrets behind a port** | broker pattern **wired** for the per-user git token (`agent/shared/adapters.py:135-162`); the store is the stand-in `PassthroughSecretsBroker` | real vault — lease · rotation · BYOK — behind `SecretsPort` | P16 · ADR-0003 |
-| **P15 — data encrypted at rest** | buckets bind-mounted; transcripts in cleartext; API key values too, until an operator erases them | the three at-rest stores → see [Data at rest](#data-at-rest-encryption) | Stage 0 contract · planned |
-| **Multi-tenant attribution** | the copilot **does** dispatch on live meetings; what is pre-M2 is *who it is attributed to* — the watcher starts with the default `subject = "u_live"` (`control_plane/api.py:2342` passes no `subject=` → `transcription_watcher.py:216`, whose docstring calls it a "PRE-M2 placeholder"), so every armed copilot lands on one subject instead of the meeting's owner | pass the real meeting owner at `transcription_watcher.start` before M2 ships | Auth spine · M2 |
-| **P9 / P6 — one front door** | `_resolve_user_id` is duplicated across four meeting-api routers (`collector` · `bot_spawn` · `lifecycle` · `recordings`) | fold identity resolution into the shared `identity` front door | cleanup |
-
-<Note>`subject_of` (`control_plane/api.py`) has no fallback subject in a deployed agent-api: a request
-that names nobody is a `401`. agent-api reads no `VEXA_AGENT_DEFAULT_SUBJECT`; the in-process test
-harness, which builds the app without the identity guard, passes its subject to `create_app`.</Note>
+| `can_access` / `OwnerOnlyPolicy` **adopted on every meeting path** | ⚠️ **partial** — meeting-api owner-checks in its own queries and does not call the library |
+| SSO (Okta/Entra) + SCIM | ⬜ **planned** |
 
 ## Data at rest (encryption)
 
-Three stores hold sensitive data at rest (data **in transit** is encrypted with TLS — the standard that
+Two stores hold sensitive data at rest (data **in transit** is encrypted with TLS — the standard that
 secures HTTPS connections). State and plan:
 
 | Store | What is in it | Today | Plan |
 |---|---|---|---|
-| **Workspace buckets** | Your whole workspace — notes, meeting docs, chat transcripts — a git folder in object storage (minio/S3) | bind-mounted local dirs (M1); contract reserves an `encryption` field on `workspace.v1` | **Per-workspace envelope encryption** (the KMS data-key pattern): a data key per workspace, wrapped by a master key the identity layer brokers; decrypted **only inside the sandboxed container**; keys stay in-VPC for air-gap |
-| **Transcripts** | The durable source of truth: the meetings **Postgres** `transcriptions` table (what `GET /transcripts` reads). The redis `transcription_segments` / `tc:…:mutable` stream is the live carrier; the workspace Markdown is a derived copy | persisted in Postgres; carried in redis; derived copy in the workspace bucket | Encrypt at rest in the **meetings database** (the SSOT); protect the redis carrier (auth/TLS, restricted ACLs); the workspace copy is covered by bucket encryption above |
+| **Transcripts** | The durable source of truth: the meetings **Postgres** `transcriptions` table (what `GET /transcripts` reads). The redis `transcription_segments` / `tc:…:mutable` stream is the live carrier; nothing else holds a copy | persisted in Postgres; carried in redis | Encrypt at rest in the **meetings database** (the SSOT); protect the redis carrier (auth/TLS, restricted ACLs) |
 | **User API tokens** | The keys in `api_tokens.token` that unlock an account | matched by a **SHA-256 hash** (`api_tokens.token_hash`). The value also stays stored, so the previous release can still be put back, until an operator runs `python -m admin_api.erase_key_values --apply` in the admin-api container. That has no way back | Run the erase on each deployment once the release has proven itself. Only then does a database leak yield no usable keys |
 
-These are tracked in the [roadmap status](/roadmap/status); workspace/bucket encryption is already part of
-the `workspace.v1` contract shape in [Stage 0](/roadmap/stages).
+These are tracked in the [roadmap status](/roadmap/status).
 
 ---
 
 ## How it works
 
-1. **Resolve.** The gateway sends the bearer (an API key, or a worker's `vxd_…` delegation token) to
+1. **Resolve.** The gateway sends the API key to
    admin-api's `POST /internal/validate`, behind `INTERNAL_API_SECRET`. No secret configured means
    nothing validates.
 2. **Strip.** Any `x-user-*`, `x-internal-*`, `x-admin-api-key` or `X-Vexa-Identity` header a client
@@ -242,7 +151,7 @@ the `workspace.v1` contract shape in [Stage 0](/roadmap/stages).
    no declaration is refused (`403`), not forwarded.
 4. **Sign.** The gateway signs the resolved identity with its Ed25519 private key: 60 s by default,
    300 s at most (`identity_token.py`), sent as `X-Vexa-Identity`.
-5. **Verify.** agent-api, meeting-api and the credential broker hold only the public key. A valid
+5. **Verify.** meeting-api and the credential broker hold only the public key. A valid
    signature (±30 s skew) rebuilds the `x-user-*` headers; an identity header without one is `401`.
 
 ## Why it complies
@@ -251,26 +160,23 @@ the `workspace.v1` contract shape in [Stage 0](/roadmap/stages).
 |---|---|---|
 | P20 — default-deny | The library's `OwnerOnlyPolicy` denies all but the owner; undeclared gateway routes are refused. | `gate:access` (`meetings/identity/identity-core/tests/test_access.py`); `test_scope_matrix.py`: `test_every_registered_route_declares_its_scopes`, `test_an_undeclared_route_is_denied_at_request_time` |
 | P4 — sealed contracts | `identity.v1` and `gateway-identity.v1` are sealed; the signed token's golden and refusal vectors are pinned. | `gate:schema`, `gate:contract-version`; `test_identity_token.py`: `test_the_golden_vectors_reproduce`, `test_the_refusal_vectors_are_refused_for_their_reason` |
-| No duplication | `identity_token.py` is vendored byte for byte into the gateway, agent-api, meeting-api and the broker. | `gate:fact-parity` (`identity-token`) |
+| No duplication | `identity_token.py` is vendored byte for byte into the gateway, meeting-api and the broker. | `gate:fact-parity` (`identity-token`) |
 | Decision record | The edge signs the identity it resolved. | [ADR 0041](https://github.com/Vexa-ai/vexa/blob/main/shared/docs/adr/0041-the-edge-signs-the-identity-it-resolved.md) |
 
 Deny tests: `test_proxy.py` `test_identity_headers_injected_and_spoof_stripped`,
 `test_internal_tier_header_is_stripped_from_a_public_request`; `test_identity_token.py`
 `test_a_signature_by_another_key_is_refused`, `test_alg_confusion_is_refused`,
 `test_a_long_lived_token_is_refused_whatever_it_says_about_itself`; admin-api
-`test_internal_validate_fail_closed_when_secret_unset`; agent-api `test_identity_guard.py`
-`test_an_unsigned_identity_is_refused`.
+`test_internal_validate_fail_closed_when_secret_unset`.
 
 ## Why this much, and not more
 
-Measures are sized to the system: a multi-user product where each person owns meetings and a private
-workspace, agents run untrusted in isolated containers, all driven from the terminal. The API reduces to
-"is this yours?", so the priorities are:
+Measures are sized to the system: a multi-user product where each person owns meetings. The API reduces
+to "is this yours?", so the priorities are:
 
-- owner checks on meetings and workspaces (cross-user exposure is the real risk);
-- credentials out of the agent (the one untrusted, injectable component);
-- encryption of the three at-rest stores.
+- owner checks on meetings (cross-user exposure is the real risk);
+- encryption of the at-rest stores.
 
-Heavier machinery — SPIRE everywhere, SSO/SCIM, full air-gap — is staged ([Stage 5](/roadmap/stages)) for
-self-host and regulated verticals. The interfaces (`can_access`, the token shapes) do not change when it
-lands; only what sits behind them does.
+Heavier machinery — SSO/SCIM, workload identity from a certificate authority — is planned for regulated
+self-hosting. The interfaces (`can_access`, the token shapes) do not change when it lands; only what
+sits behind them does.

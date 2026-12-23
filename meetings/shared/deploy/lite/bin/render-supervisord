@@ -4,7 +4,7 @@ caller credential (read from stdin) in the environment of the programs that hold
 
 Every supervisord program inherits supervisord's own environment, so a secret the entrypoint exported
 would reach all of them. The runtime caller credential is therefore not exported: the template names
-it as ``@RUNTIME_API_TOKEN@`` in the ``environment=`` lines of the runtime and of its two callers, and
+it as ``@RUNTIME_API_TOKEN@`` in the ``environment=`` lines of the runtime and of its caller, meeting-api, and
 this writes a copy with the value in place, readable by root only (0600 in a 0700 directory). The
 value must be at least 32 bytes of URL-safe characters (what `secrets.token_hex` and
 `openssl rand -hex` produce), so it cannot break out of the quoted ``environment=`` value. Prints

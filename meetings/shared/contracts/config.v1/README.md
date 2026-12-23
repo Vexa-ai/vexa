@@ -34,7 +34,7 @@ target as any of them asserts that **the publisher depends on the consumer**, wh
 it must not do, and the reason identity can be the domain everyone else depends on. A dependency is
 a call whose answer the caller needs; a publish is a fact handed over, best-effort and swallowed.
 The class says that, and `publishes_events` names the carriers — each of which must be registered in
-`core/flows/contracts/flows.v1/carriers.json` **owned by the declaring service's domain**, so
+`meetings/shared/contracts/flows.v1/carriers.json` **owned by the declaring service's domain**, so
 "who publishes this fact" is answerable from a declaration instead of from grep, and one carrier
 keeps exactly one producer. A `publish-edge` key may not carry a `default`: a fallback address to
 publish to, invented by us, in a deployment that deliberately runs no such domain.
@@ -114,7 +114,7 @@ states (+ probe verdicts) are logged. At runtime `capability_state("stt")` /
 
 ## gate:config-contract (`pnpm gate:config-contract`)
 
-For every adopted service (meeting-api · runtime · agent-api — the three planes):
+For every adopted service (meeting-api, runtime and the others that ship a `config.v1.json`):
 
 1. the declaration conforms to `config.schema.json` (this dir's `validate.mjs --file`);
 2. the vendored `config_preflight.py` is byte-identical to the canonical `preflight.py`;
@@ -128,7 +128,7 @@ For every adopted service (meeting-api · runtime · agent-api — the three pla
 5. **undeclared-read scan:** every literal `os.getenv` / `os.environ` read in the service's source
    names a declared key;
 6. **publish edges → the carrier census:** every carrier a `publish-edge` key names is registered in
-   `core/flows/contracts/flows.v1/carriers.json`, owned by the declaring service's domain. Green on
+   `meetings/shared/contracts/flows.v1/carriers.json`, owned by the declaring service's domain. Green on
    an absent census. Without this, `publishes_events` would be a comment.
 
 ## Adopters
@@ -137,7 +137,6 @@ For every adopted service (meeting-api · runtime · agent-api — the three pla
 |---|---|---|
 | meeting-api | `meetings/meeting-api/src/meeting_api/config.v1.json` | `__main__._require_config` → `preflight()` |
 | runtime | `meetings/runtime/src/runtime_kernel/config.v1.json` | `__main__.build_production_app` → `preflight()` |
-| agent-api | `core/agent/control_plane/config.v1.json` | `api._build_production_app` → `preflight()` |
 
 | dashboard (by family) | `meetings/clients/dashboard/config.v1.json` | none — TypeScript; reads scanned as `process.env.KEY` |
 

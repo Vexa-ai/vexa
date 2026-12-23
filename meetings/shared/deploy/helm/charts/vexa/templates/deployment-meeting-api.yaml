@@ -26,7 +26,7 @@ spec:
         # Roll the pods when storage.s3 changes: boto3 reads its config file once per process.
         checksum/storage-s3: {{ include "vexa.s3" . | sha256sum }}
         checksum/secrets: {{ include "vexa.checksum" (list . .Values.secrets) }}
-        {{- if .Values.flows.enabled }}
+        {{- if include "vexa.flowsApiUrl" . }}
         checksum/subject-tickets: {{ include "vexa.checksum" (list . .Values.subjectTickets.meetings) }}
         {{- end }}
         {{- with .Values.global.podAnnotations }}
@@ -122,7 +122,7 @@ spec:
             # below). This service verifies the gateway's signature and cannot make one.
             - name: VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE
               value: /run/vexa-identity/public/key.pem
-            {{- if .Values.flows.enabled }}
+            {{- if include "vexa.flowsApiUrl" . }}
             # subject-ticket.v1: meeting-api's OWN Ed25519 private key (issuer `meetings`, the
             # subject-ticket-meetings-key Secret, mounted below and by no other workload). Its meeting
             # facts carry a ticket naming the owner, which the flows calls they cause present to the
@@ -312,11 +312,11 @@ spec:
             - name: VEXA_BOT_SIGNIN_EXTRA_HOSTS
               value: {{ .Values.credentialBroker.botSigninExtraHosts | default "" | quote }}
             {{- end }}
-            {{- if .Values.flows.enabled }}
+            {{- if include "vexa.flowsApiUrl" . }}
             # The publish edge to flows (config.v1 publish-edge): meeting.started, meeting.completed and meeting.shared, best-effort,
             # authenticated with the flows operator key, as under compose.
             - name: VEXA_FLOWS_API_URL
-              value: "http://{{ include "vexa.componentName" (list . "flows-api") }}:18200"
+              value: {{ include "vexa.flowsApiUrl" . | quote }}
             - name: VEXA_FLOWS_API_KEY
               valueFrom:
                 secretKeyRef:
@@ -356,7 +356,7 @@ spec:
             - name: identity-public-key
               mountPath: /run/vexa-identity/public
               readOnly: true
-            {{- if .Values.flows.enabled }}
+            {{- if include "vexa.flowsApiUrl" . }}
             - name: subject-ticket-key
               mountPath: /run/vexa-subject-ticket
               readOnly: true
@@ -386,7 +386,7 @@ spec:
             defaultMode: 0444
             items:
               - { key: public-key.pem, path: key.pem }
-        {{- if .Values.flows.enabled }}
+        {{- if include "vexa.flowsApiUrl" . }}
         # subject-ticket.v1: this producer's own ticket key, here and in no other workload.
         - name: subject-ticket-key
           secret:

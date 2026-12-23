@@ -233,8 +233,8 @@ def is_shared(scope: object) -> bool:
     return isinstance(scope, dict) and scope.get("shared") is True
 
 
-#: A shared turn read by people from outside the org (``scope.audience``): crm-api answers its reads
-#: with each record's public fields only.
+#: A shared turn read by people from outside the org (``scope.audience``): a service that
+#: knows the ceiling answers its reads with public fields only.
 AUDIENCE_CROSS_ORG = "cross_org"
 
 
@@ -349,7 +349,7 @@ def mint_delegation(
         scope["shared"] = True
     if audience:
         # WHO READS THE ANSWER, BEYOND "OTHER PEOPLE" (rooms): ``cross_org`` when some
-        # of them are outside the org whose CRM the turn reads. A narrowing, so it is part of the
+        # of them are outside the org whose data the turn reads. A narrowing, so it is part of the
         # ceiling; only beside ``shared`` (a private turn has one reader, from its own org).
         if audience != AUDIENCE_CROSS_ORG:
             raise ValueError(f"audience is {AUDIENCE_CROSS_ORG!r} or absent, got {audience!r}")

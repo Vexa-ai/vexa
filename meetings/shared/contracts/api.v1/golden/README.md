@@ -10,4 +10,4 @@ whether that line posted).
 `TranscribeRequest` is the optional body of `POST /meetings/{meeting_id}/transcribe`: a language hint, `replace` or `restore`.
 `MeetingResponse.upload.json` and `TranscriptionResponse.upload.json` are a recording uploaded as a meeting (`platform: upload`, no speakers).
 `MeetingResponse.deleted.json` / `.deleting.json` carry `data.artifact_deletion` (`ArtifactDeletion`)
-in both its states; agent-api's and the terminal's deletion readers are tested against them.
+in both its states, for the readers of a deleted meeting.

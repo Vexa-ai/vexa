@@ -68,7 +68,7 @@ export const DEMANDS = {
 /** Where an install's demands are written. Deploy surfaces: every file. The code folders: what the services run. */
 const DEPLOY_SCOPES = ["meetings/shared/deploy/helm/charts", "meetings/shared/deploy/compose", "meetings/shared/deploy/lite"];
 // The gateway's conformance package sits under a tests/ folder, which the walk of meetings/ skips.
-const CODE_SCOPES = ["core", "meetings", "brain", "meetings/gateway/tests/conformance"];
+const CODE_SCOPES = ["meetings", "brain", "meetings/gateway/tests/conformance"];
 const CODE_FILE = /\.(py|sql|sh)$/;
 const SKIP_DIR = new Set(["node_modules", "dist", "__pycache__", ".venv", "venv", "tests", "test", "eval", "fixtures", "testdata"]);
 const SKIP_FILE = /(^test_.*|_test\.[a-z]+|\.test\.[a-z]+|\.md|\.mdx|\.json|\.lock)$/;

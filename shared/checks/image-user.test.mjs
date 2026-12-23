@@ -22,10 +22,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 /** Images that run as root, each with the reason it must. */
 const ROOT_BY_DESIGN = {
-  "core/agent/services/agent-api/Dockerfile":
-    "moves and re-homes workspace trees that root-run workers and per-subject uids write in the shared store",
-  "core/agent/worker/Dockerfile":
-    "starts as root to stage the turn, then runs every tool as the tools uid (the root-plus-tools-uid design)",
   "meetings/transcription/Dockerfile":
     "self-built GPU image whose model cache volume existing installs hold as root",
   "meetings/transcription/Dockerfile.cpu":
@@ -47,8 +43,7 @@ const HELM_COMPONENTS = {
   "meetings/meeting-api/Dockerfile": ["meeting-api", "migrations"],
   "meetings/clients/mcp/Dockerfile": ["mcp"],
   "meetings/clients/dashboard/Dockerfile": ["dashboard"],
-  "core/flows/Dockerfile": ["flows-worker", "flows-mailbox", "flows-api"],
-  "core/agent/services/credential-broker/Dockerfile": ["credential-broker"],
+  "meetings/credential-broker/Dockerfile": ["credential-broker"],
   // values-test.yaml runs the k8s backend; the docker backend's pod asks for uid 0 (test_template.sh).
   "meetings/runtime/Dockerfile": ["runtime"],
 };
@@ -93,7 +88,7 @@ test("every image runs as a non-root USER, or is root by a stated design", () =>
 test("the Helm pods running a non-root image ask for that image's uid", { skip: !hasHelm() && "helm not installed" }, () => {
   const chart = join(ROOT, "meetings/shared/deploy/helm/charts/vexa");
   const render = execFileSync("helm", ["template", "vexa", chart, "-n", "vexa", "-f", join(chart, "values-test.yaml"),
-    "--set", "flows.enabled=true", "--set", "flows.mail.enabled=true", "--set", "migrations.enabled=true"], { encoding: "utf8" });
+    "--set", "migrations.enabled=true"], { encoding: "utf8" });
   const pods = podContexts(render);
   for (const [rel, components] of Object.entries(HELM_COMPONENTS)) {
     const uid = uidOf(finalUser(rel));

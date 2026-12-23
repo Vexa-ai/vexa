@@ -1,6 +1,6 @@
 """mounts.py — the runtime's workspace MOUNT-SET plumbing, shared by all three backends.
 
-A dispatch carries an ORDERED mount set (agent-api WP-A1.1): the private baseline plus every workspace
+A dispatch carries an ORDERED mount set: the private baseline plus every workspace
 the subject activated (WP-A2.1). The env delivers it in two layers, and this module turns BOTH into the
 ``(source, target)`` bind pairs a backend materializes — so the docker/k8s/process backends share ONE
 mount-computing path instead of each open-coding it (and each special-casing "two"):
@@ -28,7 +28,7 @@ logger = logging.getLogger("runtime_kernel.mounts")
 
 
 #: ``VEXA_WORKSPACE_MOUNT_SOURCE`` value for the s3 workspace backend (WS-S3): nothing on the
-#: substrate backs the store — the bucket does, and a worker hydrates its own mounts from agent-api.
+#: substrate backs the store — the bucket does, and a worker hydrates its own mounts.
 #: k8s gives the worker a private ``emptyDir`` at the store target (``RUNTIME_WORKSPACE_CACHE_SIZE``
 #: caps it); docker binds nothing (the container's own filesystem is the cache).
 EMPTYDIR_SOURCE = "emptyDir:"
@@ -147,8 +147,8 @@ def k8s_volume_mounts(env: Mapping[str, str], *, pvc_name: str, store_target: st
     if not pvc_name or not store_target:
         return [], []
     if pvc_name == EMPTYDIR_SOURCE:
-        # s3 backend: a private, pod-lifetime cache the worker fills with ONLY its dispatch's mounts
-        # (fetched through agent-api); nothing of any other tenant is ever on it.
+        # s3 backend: a private, pod-lifetime cache the worker fills with ONLY its own mounts;
+        # nothing of any other tenant is ever on it.
         size = (os.environ.get(CACHE_SIZE_ENV) or "").strip()
         empty: dict = {"sizeLimit": size} if size else {}
         return ([{"name": "workspace-cache", "emptyDir": empty}],

@@ -12,14 +12,11 @@ networkpolicy-workloads.yaml and networkpolicy-credential-broker.yaml add to the
   INGRESS
     gateway, dashboard               from anywhere, on their own port — they are the front doors
     admin-api, mcp, pgbouncer        from the chart's Pods
-    flows-api                        from the chart's Pods and agent workers (the timeline)
-    agent-api, meeting-api, runtime  their own policies (named callers only)
-    credential-broker                its own policy (agent-api and meeting-api)
-    model-proxy                      its own policy (agent workers only)
+    meeting-api, runtime             their own policies (named callers only)
+    credential-broker                its own policy (meeting-api, the external flows engine)
+    the gateway's service door       networkPolicy.flows.peers, with flows.apiUrl set
     postgres                         from the services that hold its credentials: admin-api,
-                                     meeting-api, agent-api (the session store, ADR-0048),
-                                     pgbouncer, the flows tier, the migrations Job, and with the CRM
-                                     on crm-api and its outbox
+                                     meeting-api, pgbouncer, the migrations Job
     redis                            from the chart's Pods and the Pods the runtime spawns
     everything above                 + networkPolicy.controlPlane.extraIngress (a monitoring scraper)
 
@@ -37,8 +34,10 @@ All of this is inert without a CNI that enforces NetworkPolicy.
 */}}
 {{- $sel := include "vexa.selectorLabels" . | fromYaml }}
 {{- $cp := .Values.networkPolicy.controlPlane }}
-{{- $flows := list "flows-worker" "flows-api" "flows-mailbox" }}
-{{- $chartPods := list (dict "podSelector" (dict "matchLabels" $sel)) (dict "podSelector" (dict "matchLabels" $sel "matchExpressions" (list (dict "key" "app.kubernetes.io/component" "operator" "In" "values" $flows)))) }}
+{{- $chartPods := list (dict "podSelector" (dict "matchLabels" $sel)) }}
+{{- /* the external flows engine's Pods, as NetworkPolicy peers; none unless flows.apiUrl names one */}}
+{{- $flowsPeers := list }}
+{{- if include "vexa.flowsApiUrl" . }}{{ $flowsPeers = (.Values.networkPolicy.flows | default dict).peers | default list }}{{ end }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -49,9 +48,7 @@ spec:
   podSelector: {}
   policyTypes: [Ingress, Egress]
 ---
-{{- /* egress of every chart Pod but the two datastores, and but the flows Pods while their own
-policy holds them (networkpolicy-flows.yaml): policies add up, so a Pod this one also selected
-would keep every egress it allows */}}
+{{- /* egress of every chart Pod but the two datastores */}}
 {{- /* "any address": everything outside egressExcept, the one shape the chart uses for an endpoint
 whose address it cannot know */}}
 {{- $anyList := list (dict "ipBlock" (ternary (dict "cidr" "0.0.0.0/0") (dict "cidr" "0.0.0.0/0" "except" $cp.egressExcept.ipv4) (empty $cp.egressExcept.ipv4))) }}
@@ -77,9 +74,6 @@ the chart runs neither, and the object store */}}
 {{- $external = append $external (dict "port" 443 "cidrs" $cp.storageEgress) }}
 {{- end }}
 {{- $notIn := list "postgres" "redis" }}
-{{- if and .Values.flows.enabled (.Values.networkPolicy.flows | default dict).enabled }}
-{{- $notIn = concat $notIn $flows }}
-{{- end }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -100,6 +94,10 @@ spec:
     {{- include "vexa.dnsEgress" $ | nindent 4 }}
     - to:
         {{- toYaml $chartPods | nindent 8 }}
+    {{- with $flowsPeers }}
+    - to:
+        {{- toYaml . | nindent 8 }}
+    {{- end }}
     {{- if $cp.anyAddress }}
     - to:
         {{- $anyPeers | nindent 8 }}
@@ -194,9 +192,8 @@ spec:
 ---
 {{- end }}
 {{- end }}
-{{- /* THE GATEWAY'S SERVICE DOOR (8002): the flows tier, and the internal-tier callers of flows-api
-(the signals service) — nobody else. The front-door policy above opens 8000 only. */}}
-{{- if and $.Values.gateway.enabled $.Values.flows.enabled }}
+{{- /* THE GATEWAY'S SERVICE DOOR (8002): the external flows engine's Pods and nobody else. The front-door policy above opens 8000 only. */}}
+{{- if and $.Values.gateway.enabled $flowsPeers }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -214,23 +211,14 @@ spec:
         - port: 8002
           protocol: TCP
       from:
-        - podSelector:
-            matchLabels:
-              {{- toYaml $sel | nindent 14 }}
-            matchExpressions:
-              - key: app.kubernetes.io/component
-                operator: In
-                values: [flows-worker, flows-api, flows-mailbox, signals]
+        {{- toYaml $flowsPeers | nindent 8 }}
 ---
 {{- end }}
-{{- /* internal services the chart's own Pods call. admin-api and crm-api admit the components that
-call them by name (each one's ADMIN_API_URL / CRM_API_URL in this chart): flows reaches both only
-through the gateway's service door, and no other Pod calls them. */}}
-{{- $crmOn := and $.Values.crm $.Values.crm.enabled }}
-{{- $adminCallers := list "gateway" "dashboard" "mcp" "agent-api" "meeting-api" }}
-{{- if $crmOn }}{{ $adminCallers = concat $adminCallers (list "crm-api" "crm-outbox") }}{{ end }}
-{{- $crmCallers := list "gateway" "mcp" "agent-api" "admin-api" }}
-{{- range $svc := list (dict "c" "admin-api" "on" $.Values.adminApi.enabled "port" 8001 "callers" $adminCallers "extra" ($.Values.networkPolicy.adminApi | default dict).extraFrom) (dict "c" "mcp" "on" $.Values.mcp.enabled "port" 8010) (dict "c" "pgbouncer" "on" $.Values.pgbouncer.enabled "port" 5432) (dict "c" "crm-api" "on" $crmOn "port" 8300 "callers" $crmCallers "extra" ($.Values.networkPolicy.crmApi | default dict).extraFrom) }}
+{{- /* internal services the chart's own Pods call. admin-api admits the components that
+call it by name (each one's ADMIN_API_URL in this chart): a flows engine reaches it only through the
+gateway's service door, and no other Pod calls it. */}}
+{{- $adminCallers := list "gateway" "dashboard" "mcp" "meeting-api" }}
+{{- range $svc := list (dict "c" "admin-api" "on" $.Values.adminApi.enabled "port" 8001 "callers" $adminCallers "extra" ($.Values.networkPolicy.adminApi | default dict).extraFrom) (dict "c" "mcp" "on" $.Values.mcp.enabled "port" 8010) (dict "c" "pgbouncer" "on" $.Values.pgbouncer.enabled "port" 5432) }}
 {{- if $svc.on }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -266,31 +254,6 @@ spec:
 ---
 {{- end }}
 {{- end }}
-{{- if .Values.flows.enabled }}
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: {{ include "vexa.componentName" (list . "flows-api-ingress") }}
-  labels:
-    {{- include "vexa.labels" . | nindent 4 }}
-spec:
-  podSelector:
-    matchLabels:
-      {{- toYaml $sel | nindent 6 }}
-      app.kubernetes.io/component: flows-api
-  policyTypes: [Ingress]
-  ingress:
-    - ports:
-        - port: 18200
-          protocol: TCP
-      from:
-        {{- toYaml $chartPods | nindent 8 }}
-        - podSelector:
-            matchLabels:
-              runtime.managed: "true"
-              vexa.role: worker
----
-{{- end }}
 {{- if .Values.postgres.enabled }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -315,14 +278,7 @@ spec:
             matchExpressions:
               - key: app.kubernetes.io/component
                 operator: In
-                values: [admin-api, meeting-api, agent-api, pgbouncer, migrations{{ if and .Values.crm .Values.crm.enabled }}, crm-api{{ if .Values.flows.enabled }}, crm-outbox{{ end }}{{ end }}]
-        - podSelector:
-            matchLabels:
-              {{- toYaml $sel | nindent 14 }}
-            matchExpressions:
-              - key: app.kubernetes.io/component
-                operator: In
-                values: {{ $flows | toJson }}
+                values: [admin-api, meeting-api, pgbouncer, migrations]
         {{- with .Values.networkPolicy.postgres.extraFrom }}
         {{- toYaml . | nindent 8 }}
         {{- end }}

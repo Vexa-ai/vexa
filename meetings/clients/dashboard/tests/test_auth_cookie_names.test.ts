@@ -56,21 +56,6 @@ describe("configured auth cookie names", () => {
     expect([...jar.keys()]).toEqual(["custom-token"]);
   });
 
-  it("the agent chat reads the session under the configured name", async () => {
-    jar.set("custom-token", "user-token");
-    const fetchSpy = vi.fn(async (url: string, _init?: RequestInit) =>
-      url.endsWith("/auth/me") ? Response.json({ user_id: USER.id, email: USER.email }) : new Response("{}"));
-    vi.stubEnv("VEXA_API_URL", "http://gateway.test");
-    vi.stubGlobal("fetch", fetchSpy);
-    const { POST } = await import("@/app/api/agent/[...path]/route");
-    await POST(
-      new NextRequest("http://dashboard.test/api/agent/chat", { method: "POST", body: "{}" }),
-      { params: Promise.resolve({ path: ["chat"] }) },
-    );
-    const chat = fetchSpy.mock.calls.find(([url]) => url.includes("/api/chat"));
-    expect(String(chat?.[1]?.body)).toContain("user-token");
-  });
-
   it("logout clears the configured and the default names", async () => {
     for (const name of ["custom-token", "custom-user-info", "vexa-token", "vexa-user-info"]) jar.set(name, "x");
     jar.set("theme", "dark");

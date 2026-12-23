@@ -3,9 +3,9 @@ title: "Runtime"
 description: "Isolated, ephemeral containers — the execution layer."
 ---
 
-The **runtime** spawns, reuses, and reaps the [containers](/concepts#container) that agents (and meeting
-bots) run in. It is the only thing that touches the orchestrator; the control plane just asks it to run a
-dispatch.
+The **runtime** spawns, reuses, and reaps the [containers](/concepts#container) that meeting
+bots run in. It is the only thing that touches the orchestrator; the control plane just asks it to run a
+workload.
 
 It is one [one-concern module](/concepts#module) — mechanism, not policy — behind one
 [sealed contract](/concepts#contract) (`runtime.v1`), with pluggable backends (process ·
@@ -13,24 +13,17 @@ Docker · K8s) proven by the same fixture suite against each.
 
 ## Why it exists: safety
 
-An agent is an untrusted, tool-using process operating on sensitive data. So every dispatch runs
-**isolated** (its own container), **sandboxed** (no egress except through brokered tools), and scoped to
-**only the workspaces and tools it was granted**. Isolation is what makes the governance real rather than
-advisory — which is why agents never run in the control plane.
+A meeting bot is a browser that opens pages somebody else controls. So every bot runs **isolated**: its
+own container, only the environment its profile allows, and a token good for its own meeting only. No
+bot runs inside the control plane, and one bot's failure stays its own.
 
-The workspace grant is **enforced by the substrate**, not by instructions to the model: docker binds one
-volume subpath per granted mount (read-only roles bind `:ro`; requires engine ≥ v26 for named-volume
-stores); Kubernetes emits one `subPath` + `readOnly` volumeMount per mount against the store PVC; the
-lite process backend drops each worker to a **per-subject uid** with `0700` private tiers and
-per-shared-workspace groups. Another tenant's workspace isn't merely off-limits — it is **not in the
-worker's filesystem at all**, so even a prompt-injected agent cannot read or write it.
+The process backend, which has no container to rely on, gives each workload that carries an owner a
+**uid of its own**; a workload it cannot isolate is refused, not started.
 
 ## One lifecycle, one substrate
 
-- **TTL-on-idle** — a container lives while it works and is reaped when idle. No warm/oneshot
-  bookkeeping; continuity is the [session file in the workspace](/concepts#workspace).
-- **Sub-second, ephemeral, thousands in parallel** — the single-machine coding-agent model, made
-  multi-tenant and cheap.
+- **Reaped when done** — a container lives while it works. An idle one, or one past its lifetime, is stopped.
+- **Ephemeral, many in parallel** — one container per meeting, across one host or a cluster.
 
 ## Where it runs
 
@@ -39,10 +32,10 @@ The runtime is **orchestration-agnostic**. The kernel owns the
 lifecycle — `starting → running → stopping → stopped → destroyed`, emitting an event on every
 transition — and delegates the one substrate-specific question (*how* do I start, observe, and stop a
 workload?) to a pluggable **Backend** with a five-method port: `start` · `exit_code` · `terminate` ·
-`kill` · `cleanup`. The same control plane and the same `unit.v1` dispatch drive every backend; only
+`kill` · `cleanup`. The same control plane drives every backend; only
 the implementation behind that port differs:
 
-- **Process** — agents and bots are spawned as **child processes**, no Docker socket required. Each
+- **Process** — workloads are spawned as **child processes**, no Docker socket required. Each
   workload leads its own process group, and the backend owns that group: an observed exit or a stop
   reaps every descendant, so a self-exiting or stopped bot never strands its child tree (e.g.
   Chromium) on the shared host. Declared limitation — descendants that detach into their own process
@@ -55,8 +48,7 @@ the implementation behind that port differs:
 - **Kubernetes** — the same workload model scheduled as a **Pod** across a cluster.
 
 The backend is selected per deployment by `RUNTIME_BACKEND` (default `docker`). Because all three
-honour the same port, the lifecycle a caller observes is **identical** across substrates — a bot and an
-agent are the same `runtime.v1` workload, differing only by [profile](/concepts#container) and env.
+honour the same port, the lifecycle a caller observes is **identical** across substrates.
 
 ### On Kubernetes
 
@@ -67,36 +59,29 @@ deliberate:
 - **`--restart=Never`** — the *kernel* owns restart and reaping (TTL-on-idle, max-lifetime, per-owner
   quotas). A Pod that resurrected itself would defeat the kernel's "has it stopped?" detection, so the
   Pod must stay dead once it exits.
-- **A bare Pod, not a Deployment/Job** — a dispatch is a single ephemeral run, not a replicated
+- **A bare Pod, not a Deployment/Job** — a workload is a single ephemeral run, not a replicated
   service. The Pod is named `vexa-<workloadId>` in the namespace the runtime reads from the
-  downward API (`POD_NAMESPACE`). When that is not a valid DNS-1123 name of at most 63 characters (a
-  chat id carries the client's session), it is lowercased, reduced to `[a-z0-9-]`, cut, and suffixed
+  downward API (`POD_NAMESPACE`). When that is not a valid DNS-1123 name of at most 63 characters, it is lowercased, reduced to `[a-z0-9-]`, cut, and suffixed
   with a 10-character hash of the id, so two ids never share a name. Ids that were already valid keep
 their names. The id itself rides the Pod's `runtime.workload_id` annotation, which a restarted runtime
 reads when it re-adopts its Pods. Pod phase drives the backend's exit check (`Pending`/`Running` → still
   running; `Succeeded` → exit 0; `Failed` → the container's terminated exit code), which the kernel turns
   into the terminal state `stopped` with reason `completed` (exit 0) or `failed` (nonzero).
 
-<Note>**Current state (open core):** the Kubernetes backend implements the lifecycle **and the
-workspace mount** — worker Pods get one `subPath` + `readOnly` volumeMount per granted workspace
-against the store PVC (the same per-mount isolation the Docker backend enforces with volume-subpath
-binds). The in-cluster substrate — ServiceAccount + RBAC to create Pods, the store PVC — ships as the
+<Note>The in-cluster substrate — a ServiceAccount with the RBAC to create Pods — ships in the
 **Helm chart** in `meetings/shared/deploy/helm`. The simplest self-hosted paths remain **Docker Compose** (`make all`)
 — see [Deployment](/deployment) — and the one-container **lite** (`make lite`) — see
-[Vexa Lite](/deployment-lite). Code:
-`meetings/runtime/src/runtime_kernel/k8s_backend.py` + `mounts.py:k8s_volume_mounts` (Pod spec) vs
-`docker_backend.py` (the reference bind + credential path).</Note>
+[Vexa Lite](/deployment-lite).</Note>
 
 ## How it works
 
-1. **Caller.** agent-api (an agent turn) or meeting-api (a bot) calls the runtime's `runtime.v1`
+1. **Caller.** meeting-api calls the runtime's `runtime.v1`
    routes with `Authorization: Bearer <RUNTIME_API_TOKEN>`. Every route but `/health` requires it, and
    no spawned workload holds it.
-2. **Kernel.** The kernel resolves the workload's profile (`agent` or the bot's), applies the owner's
+2. **Kernel.** The kernel resolves the workload's profile, applies the owner's
    quota, records the workload and moves it to `starting`.
 3. **Backend.** The backend `RUNTIME_BACKEND` names starts it: a child process, a container or a Pod,
    named from the workload id as above, with only the environment and mounts the profile allows.
-   Model credential files go only to agent workers.
 4. **Lifecycle.** The kernel watches the exit code, emits an event on every transition, and reaps a
    workload that is idle or past its lifetime.
 
@@ -119,5 +104,4 @@ binds). The in-cluster substrate — ServiceAccount + RBAC to create Pods, the s
 
 ## Already in production
 
-Vexa's [meeting bots](/core/meetings) are browser containers spawned by this exact runtime. Running
-agents this way is the same machinery, a different workload type — not a new system to stand up.
+Vexa's [meeting bots](/core/meetings) are browser containers spawned by this exact runtime.

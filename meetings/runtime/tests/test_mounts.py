@@ -348,12 +348,12 @@ def test_k8s_submitted_container_survives_the_mount_overlay():
     env = {**_env(source="vexa-agent-workspaces"), "VEXA_UNIT_ID": "u-1", "FOO": "bar", **_SUB}
     pod = build_pod(
         name="w", workload_id="w", namespace=None, resources=None,
-        runnable=_profiles.agent("img:1"),
+        runnable=_profiles.worker("img:1"),
         env=env,
         overlay_env={**env, "RUNTIME_K8S_SECRET_MOUNTS": _SM},
     )
     c = pod["spec"]["containers"][0]
-    assert c["image"] == "img:1" and c["command"] == ["python", "-m", "worker"]
+    assert c["image"] == "img:1" and c["command"] == ["true"]
     env_names = {e["name"] for e in c["env"]}
     assert "FOO" in env_names and "RUNTIME_K8S_SECRET_MOUNTS" not in env_names
     paths = {vm["mountPath"] for vm in c["volumeMounts"]}
@@ -390,7 +390,7 @@ def _content_check(tmp_path, content: str) -> int:
     import subprocess
     env = {**_env(source="vexa-agent-workspaces"), "VEXA_UNIT_ID": "u-1", **_SUB}
     pod = build_pod(name="w", workload_id="w", namespace=None, resources=None,
-                    runnable=_profiles.agent("img:1"), env=env,
+                    runnable=_profiles.worker("img:1"), env=env,
                     overlay_env={**env, "RUNTIME_K8S_SECRET_MOUNTS": _SM})
     checks = [c for c in pod["spec"].get("initContainers", []) if c["name"] == "vexa-secret-mount-check"]
     assert checks, "a Pod with a Secret mount runs the mount check before the worker starts"
@@ -445,7 +445,7 @@ def test_k8s_a_subscription_file_passes_the_mount_check(tmp_path, content):
 def test_k8s_no_secret_mount_no_mount_check():
     env = {**_env(source="vexa-agent-workspaces"), "VEXA_UNIT_ID": "u-1", **_SUB}
     pod = build_pod(name="w", workload_id="w", namespace=None, resources=None,
-                    runnable=_profiles.agent("img:1"), env=env)
+                    runnable=_profiles.worker("img:1"), env=env)
     assert "initContainers" not in pod["spec"]
 
 

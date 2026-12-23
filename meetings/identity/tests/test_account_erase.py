@@ -25,7 +25,6 @@ def env(monkeypatch):
     monkeypatch.setenv("ADMIN_API_TOKEN", ADMIN)
     monkeypatch.setenv("DEV_MODE", "false")
     monkeypatch.setenv("MEETING_API_URL", "http://meeting-api:8080/")
-    monkeypatch.delenv("CRM_API_URL", raising=False)
 
 
 def _erase(answer):

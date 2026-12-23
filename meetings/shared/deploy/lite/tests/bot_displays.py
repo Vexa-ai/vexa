@@ -9,7 +9,7 @@ pipes it in during its window): each bot has its own X display, and no bot can c
 * as each bot's own identity: its display opens with its cookie and ffmpeg x11grab captures a frame
   of it; every other bot's cookie file is unreadable, and every other bot's display refuses a
   connection with no cookie and with this bot's cookie, and gives ffmpeg x11grab nothing;
-* as an identity no process holds (an agent worker's kind: no group, no cookie): no display opens.
+* as an identity no process holds (no group, no cookie): no display opens.
 
 Stdlib and the image's ffmpeg; runs as root; never prints a cookie. Exits 1 naming what failed.
 """

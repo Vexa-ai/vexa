@@ -1,7 +1,7 @@
 {
   "contract": "routes.v1",
   "domain": "mcp",
-  "owner": "core/gateway/services/mcp",
+  "owner": "meetings/clients/mcp",
   "edge": "gateway",
   "note": "The MCP front door. Its tools call BACK through this gateway with the caller's own key, so /bots is gated on that second hop too; this is the first hop. Every row admits a worker's own delegation token (`delegation`): the MCP is that token's audience.",
   "presence_env": "MCP_URL",

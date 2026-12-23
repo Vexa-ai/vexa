@@ -26,7 +26,7 @@ BOT = ("bot-key", "bot-secret")
 class Store:
     def __init__(self):
         self.buckets = {"vexa": {"recordings/1.wav": b"rec", "person-photos/7/upload-0123456789abcdef.png": b"old photo"},
-                        "vexa-sessions": {}}
+                        "another-bucket": {}}
         self.policies: dict[str, str] = {}
         self.policy_puts: list[str] = []
 
@@ -101,8 +101,7 @@ class Client:
 def env(monkeypatch):
     for name in ("S3_ENDPOINT", "S3_ACCESS_KEY", "S3_SECRET_KEY", "MINIO_SECURE", "RECORDING_BUCKET",
                  "BOT_S3_ENDPOINT", "BOT_S3_ACCESS_KEY", "BOT_S3_SECRET_KEY", "BOT_S3_BUCKET",
-                 "BOT_USERDATA_S3_PATH", "VEXA_SESSIONS_S3_ACCESS_KEY", "VEXA_SESSIONS_S3_SECRET_KEY",
-                 "VEXA_SESSIONS_S3_ENDPOINT", "VEXA_SESSIONS_S3_BUCKET", "VEXA_SESSIONS_S3_OPERATOR_KEY"):
+                 "BOT_USERDATA_S3_PATH", ):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("STORAGE_ENDPOINT", "http://storage:9000")
     monkeypatch.setenv("MINIO_ENDPOINT", "storage:9000")
@@ -177,14 +176,14 @@ def test_main_stops_when_the_photos_key_reaches_recordings(env, capsys):
 
 def test_the_proof_covers_the_session_store_and_bot_userdata(env, monkeypatch):
     env.policies["vexa"] = json.dumps(storage_init.bucket_policy(storage_init.photos_statements("vexa", PHOTOS[0])))
-    sessions_leak = {"Version": "2012-10-17", "Statement": [
+    leak = {"Version": "2012-10-17", "Statement": [
         {"Effect": "Allow", "Principal": {"AWS": [PHOTOS[0]]}, "Action": ["s3:GetObject"],
-         "Resource": ["arn:aws:s3:::vexa-sessions/*"]}]}
-    env.policies["vexa-sessions"] = json.dumps(sessions_leak)
+         "Resource": ["arn:aws:s3:::another-bucket/*"]}]}
+    env.policies["another-bucket"] = json.dumps(leak)
     root = Client(env, ROOT[0])
     bad = storage_init.prove_photos_scope("http://storage:9000", *PHOTOS, "vexa", root,
-                                          [("vexa", "userdata"), ("vexa-sessions", "")])
-    assert bad == ["read in s3://vexa-sessions/ was allowed but must be denied"]
+                                          [("vexa", "userdata"), ("another-bucket", "")])
+    assert bad == ["read in s3://another-bucket/ was allowed but must be denied"]
 
 
 @pytest.mark.parametrize("photos_var,root_var,root_val", [

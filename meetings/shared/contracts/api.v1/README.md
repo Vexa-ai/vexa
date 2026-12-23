@@ -19,7 +19,7 @@ tale — it must be reconciled to the shapes below).
   `MeetingListResponse`, `TranscriptionResponse`, `TranscriptionSegment`,
   `BotStatusResponse`. Additive fields since the capture: `MeetingResponse.data.artifact_deletion`
   (`ArtifactDeletion`, `state: pending | completed`) — the stamp meeting-api writes when the owner
-  deletes a meeting's transcript and recordings, which agent-api and the dashboard read. Additive too:
+  deletes a meeting's transcript and recordings, which the dashboard reads. Additive too:
   `POST /bots` answers `202` with a `queued` meeting and `data.admission_queue` (`AdmissionQueueEntry`)
   when the account is at its bot ceiling and the deployment's admission queue is on. Additive too: the
   optional body of `POST /meetings/{meeting_id}/transcribe` (`TranscribeRequest`). And

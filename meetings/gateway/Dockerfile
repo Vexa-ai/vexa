@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1.27@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
 # Gateway — the production edge: auth · routing · /ws fan-out.
 #
-# BUILD CONTEXT: THE REPOSITORY ROOT (root .dockerignore keeps it light), like meeting-api and
-# agent-api. It was this service's own directory until the edge stopped owning its route table:
+# BUILD CONTEXT: THE REPOSITORY ROOT (root .dockerignore keeps it light), like
+# meeting-api. It was this service's own directory until the edge stopped owning its route table:
 # `routes_manifest.py` assembles the table from each domain's `routes.v1.json`, read BY PATH at
 # import, so the image must carry the manifests of the domains it fronts — and a narrow context
 # cannot reach them. Same reason meeting-api builds from the root and COPYs the five sealed
@@ -38,9 +38,7 @@ COPY meetings/gateway/routes.v1.json ./meetings/gateway/routes.v1.json
 COPY meetings/meeting-api/routes.v1.json                 ./meetings/meeting-api/routes.v1.json
 COPY meetings/clients/mcp/routes.v1.json    ./meetings/clients/mcp/routes.v1.json
 COPY meetings/identity/routes.v1.json                 ./meetings/identity/routes.v1.json
-COPY core/agent/routes.v1.json                    ./core/agent/routes.v1.json
-COPY core/crm/routes.v1.json                      ./core/crm/routes.v1.json
-COPY core/account/routes.v1.json                  ./core/account/routes.v1.json
+COPY meetings/gateway/account/routes.v1.json ./meetings/gateway/account/routes.v1.json
 
 # An unprivileged user runs the service: it writes nothing outside /tmp, and reads its mounted keys
 # through the group the deploy surfaces give it (compose's key one-shot, the chart's fsGroup).

@@ -16,23 +16,23 @@ reality diff against the code) — so the architecture description can't silentl
 The chart carries both lenses at once: the complete **module / service / contract inventory** (every
 `meetings/*` and `core/*` service, module, and sealed contract is registered — adding one without registering it turns CI
 red) and the **runtime / data-flow view**: the standing services
-([gateway](/architecture/identity-and-trust), `meeting-api`, `agent-api`, `admin-api`,
-[`runtime`](/architecture/execution)), the **runtime-spawned workers** (`bot`, `agent-worker` —
-[`deployed-in` the runtime kernel](/architecture/execution)), the redis transcript fabric, the durable
+([gateway](/architecture/identity-and-trust), `meeting-api`, `admin-api`,
+[`runtime`](/core/runtime)), the **runtime-spawned worker** (`bot` —
+[`deployed-in` the runtime kernel](/core/runtime)), the redis transcript fabric, the durable
 stores (postgres, object storage), and the **first-party, self-hostable STT** boundary.
 
 | Layer | Nodes |
 |---|---|
 | Edge | `gateway` — the one authenticated door (auth · routing · WS fan-out · public `/status`) |
-| Services | `meeting-api` (collector hub) · `agent-api` (copilot) · `admin-api` (identity) |
-| Workers | `bot` · `agent-worker` — ephemeral, spawned per meeting / per dispatch |
-| Carriers | the redis [streams + pub/sub](/architecture/streaming) (transcript live + durable planes) |
+| Services | `meeting-api` (collector hub) · `admin-api` (identity) |
+| Workers | `bot` · `discord-bot` — ephemeral, spawned per meeting |
+| Carriers | the redis [streams + pub/sub](/how-to/stream-transcript) (transcript live + durable planes) |
 | Stores | postgres (transcripts · identity) · object storage (recordings) |
 | STT | `transcription` — first-party GPU service, **tenant-hosted by default** |
 
 ## Controls (governance, machine-checked)
 
-The model carries [governance](/architecture/governance) controls. Each one names its requirement by
+The model carries governance controls. Each one names its requirement by
 repository path (`shared/docs/calm/controls/<control>.requirement.json`, a JSON Schema built on the CALM 1.2
 control-requirement), so `calm validate` run from the repository root checks every control's
 configuration against its schema with no URL mapping and no network. `gate:calm` fails when a
@@ -40,10 +40,9 @@ requirement does not resolve:
 
 - **single-writer (P23)** — every data carrier declares the producers allowed to write it (one, or a
   named shared set); readers never re-derive a producer's data.
-- **render-only** — the dashboard renders transcript and cards; it never re-derives or republishes.
+- **render-only** — the dashboard renders the transcript; it never re-derives or republishes.
 - **data-egress** — every edge that carries tenant data to another system declares its posture: audio to
-  `transcription` (**tenant-hosted** by default), transcript lines to the signal model, agent turns to the
-  model provider, and webhook deliveries to customer URLs.
+  `transcription` (**tenant-hosted** by default), and webhook deliveries to customer URLs.
 
 ## The pattern
 
@@ -72,7 +71,7 @@ Diagram views are **carved from the chart, never drawn by hand**. `pnpm arch:dsl
 | `architecture.dsl` | compact text projection — the always-in-context LLM index |
 | `containers.mmd` | systems, services, clients, and the protocols between them |
 | `ownership.mmd` | every data carrier and its writers/readers (multi-writer carriers highlighted) |
-| `flow-*.mmd` | one sequence diagram per declared flow (live transcript · agent dispatch) |
+| `flow-*.mmd` | one sequence diagram per declared flow (live transcript) |
 | `deployment.mmd` | the runtime.v1 spawn topology |
 | `egress.mmd` | the tenant trust boundary and every egress-controlled edge |
 
@@ -82,5 +81,5 @@ with `pnpm seal:arch`, so ownership or boundary changes are always a reviewed ac
 ## Why this exists
 
 A standard, validated model gives one diffable source of truth for the architecture, makes the
-[single-writer](/architecture/streaming) and [trust-boundary](/architecture/identity-and-trust) invariants
+single-writer and [trust-boundary](/architecture/identity-and-trust) invariants
 machine-checkable, and lets the design be consumed by any CALM tooling — not a bespoke diagram that rots.

@@ -10,7 +10,7 @@ once at boot:
   ``VEXA_MCP_TOOLS_COHORT``  the people shown every registered tool regardless of the allow-list
                              (the deny-list still holds): user ids and/or email addresses, compared
                              without case; ``@domain`` admits every address there; ``*`` everyone.
-                             The grammar of ``VEXA_AGENT_ALLOW``. Unset or empty: nobody.
+                             Unset or empty: nobody.
 
 A tool a caller is not shown is also not callable by that caller: ``tools/call`` answers exactly what
 it answers for a tool that does not exist (``Unknown tool: <name>``), and nothing is forwarded.
@@ -23,13 +23,13 @@ caller, never a cohort member.
 SHARED CALLERS (D3, default-deny for shared tokens, 0.13.4). A caller whose delegation is shared —
 a room's turn or a shared chat's (``x-user-delegation-shared: 1``, or a workspace principal
 ``x-user-principal-kind: workspace``, both stamped by the gateway from the signed delegation) —
-is shown, and may call, ONLY the tools whose domain manifest declares ``"shared": "allow"`` (agent-api
-stamps it from its ``routes.v1.json``, the same table its own gate enforces). A tool that declares
+is shown, and may call, ONLY the tools whose domain manifest declares ``"shared": "allow"`` (the
+same word its ``routes.v1.json`` row carries at the gateway). A tool that declares
 nothing is refused to such a caller, so a new tool, or a domain that has not classified its tools,
 reaches no room. This holds whatever the three settings say, the cohort included, and is always on.
 
 This is a surface control, not an authorization boundary: every tool still acts through the gateway
-with the caller's own credential, and the gateway's scopes and ``VEXA_AGENT_ALLOW`` decide what the
+with the caller's own credential, and the gateway's scopes decide what the
 credential may do. What this adds is that an existing key's tool list does not change on upgrade.
 """
 from __future__ import annotations

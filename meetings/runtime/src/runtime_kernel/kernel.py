@@ -326,7 +326,7 @@ class Runtime:
 def _coerce_registry(profiles) -> ProfileRegistry:
     """Normalize the `profiles` arg into a ProfileRegistry.
 
-    None → the real default registry (meeting-bot + agent).
+    None → the real default registry (the meeting-bot profiles).
     ProfileRegistry → used as-is.
     dict → a registry where each value is a Runnable (a bare command list is wrapped)."""
     if profiles is None:

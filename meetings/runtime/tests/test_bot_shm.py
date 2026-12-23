@@ -24,7 +24,7 @@ def _clean(monkeypatch):
             monkeypatch.delenv(key)
     monkeypatch.setenv("BROWSER_IMAGE", "bot:test")
     monkeypatch.setenv("SIGNED_IN_BROWSER_IMAGE", "bot-signed-in:test")
-    monkeypatch.setenv("AGENT_IMAGE", "vexaai/vexa-agent-api:test")
+    monkeypatch.setenv("DISCORD_BOT_IMAGE", "discord:test")
 
 
 def _spec(monkeypatch, profile="meeting-bot", workload_id="mtg-9-a1") -> dict:
@@ -58,8 +58,8 @@ def test_the_size_is_the_operators_and_zero_mounts_none(monkeypatch):
     assert _shm(spec) == ([], []) and "volumes" not in spec
 
 
-def test_an_agent_worker_gets_none(monkeypatch):
-    assert _shm(_spec(monkeypatch, "agent"))[0] == []
+def test_a_bot_with_no_browser_gets_none(monkeypatch):
+    assert _shm(_spec(monkeypatch, "discord-bot"))[0] == []
 
 
 @pytest.mark.parametrize("bad", ["2 Gi", "big", "-1", "2Gi;", "00"])

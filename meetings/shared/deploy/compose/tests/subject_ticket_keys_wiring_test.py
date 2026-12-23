@@ -3,8 +3,7 @@
 Each ticket producer signs with its own Ed25519 key and the gateway's service door verifies under
 the public halves. The property that makes a ticket mean anything is WHO HOLDS WHICH FILE: a
 producer's private key mounted anywhere else lets that service speak for the producer, and a
-private key reaching flows-api (which answers people's requests) or the gateway would let them mint
-the tickets the door is there to demand. These pin the mounts and the one-shot that writes them.
+private key reaching the gateway would let it mint the tickets the door is there to demand. These pin the mounts and the one-shot that writes them.
 """
 from __future__ import annotations
 
@@ -18,8 +17,7 @@ COMPOSE = ROOT / "meetings" / "shared" / "deploy" / "compose" / "docker-compose.
 
 PRIVATE = {
     "subject-ticket-meetings-key": {"meeting-api"},
-    "subject-ticket-agent-key": {"agent-api"},
-    "subject-ticket-mail-key": {"flows-mailbox", "flows-worker"},
+    "subject-ticket-mail-key": set(),   # an external flows engine's mail intake mounts it; no service here does
 }
 PUBLIC = "subject-ticket-verify-keys"
 ONE_SHOT = "subject-ticket-keys"
@@ -84,33 +82,23 @@ def test_the_gateway_mounts_the_public_halves_only_and_read_only():
     assert holders == {"gateway"}, holders
 
 
-def test_flows_api_mounts_no_ticket_key():
-    """flows-api answers requests people make; it carries tickets, it never mints one. The mail key
-    setting is the same on every lane (one configuration) but its FILE is not mounted here."""
-    mounts = set(_mounts(SERVICES["flows-api"]))
-    assert not (set(PRIVATE) | {PUBLIC}) & mounts, mounts
-
-
 def test_the_producers_read_the_key_where_it_is_mounted():
-    for s in ("meeting-api", "agent-api"):
-        assert _env(SERVICES[s])["VEXA_SUBJECT_TICKET_KEY_FILE"] == "/run/vexa-subject-ticket/key.pem"
-    for s in ("flows-api", "flows-mailbox", "flows-worker"):
-        assert _env(SERVICES[s])["VEXA_FLOWS_MAIL_TICKET_KEY_FILE"] == "/run/vexa-subject-ticket/key.pem"
+    assert _env(SERVICES["meeting-api"])["VEXA_SUBJECT_TICKET_KEY_FILE"] == "/run/vexa-subject-ticket/key.pem"
 
 
 def test_the_one_shot_writes_every_pair_offline_and_hands_the_keys_to_their_uid():
     block = SERVICES[ONE_SHOT]
     assert "network_mode: none" in block and 'user: "0:0"' in block
     assert set(_mounts(block)) == set(PRIVATE) | {PUBLIC}
-    for issuer in ("meetings", "agent", "mail"):
+    for issuer in ("meetings", "mail"):
         assert f"subject-ticket-{issuer}-key:/keys/{issuer}" in block
-    assert "for i in meetings agent mail" in block
+    assert "for i in meetings mail" in block
     assert "identity_token.py keygen /keys/$$i/key.pem /keys/public/$$i.pem" in block
-    # meeting-api and the flows lanes run as uid 10001; agent-api as root
+    # meeting-api and the flows engine run as uid 10001
     assert "chown 10001:10001 /keys/meetings/key.pem /keys/mail/key.pem" in block
 
 
-@pytest.mark.parametrize("service", ["meeting-api", "agent-api", "gateway"])
+@pytest.mark.parametrize("service", ["meeting-api", "gateway"])
 def test_the_key_holders_start_after_the_one_shot(service):
     block = SERVICES[service]
     m = re.search(rf"^      {ONE_SHOT}:\n\s+condition: (\S+)", block, re.M)

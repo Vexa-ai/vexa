@@ -13,25 +13,11 @@ module.exports = {
       to: { circular: true },
     },
     {
-      name: "meetings-internals-not-agent",
-      comment: "Seam — meetings INTERNALS must not import agent internals. Referencing another domain's contracts/ IS allowed (that's the published seam).",
-      severity: "error",
-      from: { path: "^meetings/(meeting-api|bot|desktop|transcription)/" },
-      to: { path: "^core/agent/(services|modules)/" },
-    },
-    {
-      name: "agent-internals-not-meetings",
-      comment: "Seam — agent internals must not import meetings internals (contracts/ is allowed).",
-      severity: "error",
-      from: { path: "^core/agent/(services|modules)/" },
-      to: { path: "^meetings/(meeting-api|bot|desktop|transcription)/" },
-    },
-    {
       name: "runtime-depends-on-nothing-above",
       comment: "P3 — the kernel's internals depend on nothing above; it may own contracts but not import a domain.",
       severity: "error",
       from: { path: "^meetings/runtime/(services|modules|src)/" },
-      to: { path: "^((core/agent|integrations|clients|sdks)/(services|modules)|meetings/(meeting-api|bot|desktop|transcription|gateway|identity|clients/mcp))/" },
+      to: { path: "^((integrations|clients|sdks)/(services|modules)|meetings/(meeting-api|bot|desktop|transcription|gateway|identity|clients/mcp))/" },
     },
   ],
   options: {

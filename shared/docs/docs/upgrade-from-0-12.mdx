@@ -42,7 +42,7 @@ docker run --rm -v vexa-lite-storagedata:/data -v "$PWD":/out alpine \
 helm get values vexa -n vexa > values-0.12.yaml
 kubectl -n vexa get secret -o yaml > secrets-0.12.yaml        # keep this file private
 kubectl -n vexa exec statefulset/<release>-vexa-postgres -- pg_dump -U postgres vexa > vexa-0.12.sql
-kubectl -n vexa exec meetings/shared/deploy/<release>-vexa-agent-api -- tar czf - -C /workspaces . > agent-workspaces.tgz
+kubectl -n vexa exec deploy/<release>-vexa-agent-api -- tar czf - -C /workspaces . > agent-workspaces.tgz
 ```
 
 The workspace archive also holds every `routines/*.md` file, which the upgrade converts and removes
@@ -187,7 +187,7 @@ the person's private workspace) while the store holds nothing for it, and saves 
 its next turn. To move every chat at once, run in the agent-api container:
 
 ```bash
-# Compose; on Helm: kubectl -n vexa exec meetings/shared/deploy/<release>-vexa-agent-api -- python -m …
+# Compose; on Helm: kubectl -n vexa exec deploy/<release>-vexa-agent-api -- python -m …
 docker compose -p vexa-v012 -f meetings/shared/deploy/compose/docker-compose.yml exec agent-api \
   python -m control_plane.session_migrate --dry-run   # counts only
 docker compose -p vexa-v012 -f meetings/shared/deploy/compose/docker-compose.yml exec agent-api \
@@ -200,8 +200,7 @@ a chat the store already holds, so it is safe to run again, and exits `1` if any
 `--clean` also deletes the old files of every chat whose read-back matched; leave it until you no
 longer need [Rollback](#rollback). `--clean --retire` deletes nothing: it moves every old chat file,
 including a copy that differs from the store's, to `<workspaces>/.sessions-retired/<run>/`, and
-`--restore` moves them back. Neither runs on its own; deploys and the Helm chart never run them. See
-[Shared chats](/minutes/shared-chats).
+`--restore` moves them back. Neither runs on its own; deploys and the Helm chart never run them.
 
 ### Secrets and passwords now required
 
@@ -417,14 +416,14 @@ what 0.12 held, once.
   Routines board: each routine is listed, and any refused file is shown with its reason.
 
 ```bash
-# Compose; on Helm: kubectl -n vexa exec meetings/shared/deploy/<release>-vexa-agent-api -- cat …
+# Compose; on Helm: kubectl -n vexa exec deploy/<release>-vexa-agent-api -- cat …
 docker compose -p vexa-v012 -f meetings/shared/deploy/compose/docker-compose.yml exec agent-api \
   cat /workspaces/.routines/migration.v1.json
 ```
 
 `/api/routines` stays for one release as a deprecated adapter onto flows (it answers
-`Deprecation: true`) and is removed in 0.14.0. Move callers to the flows routes. Details:
-[Routines and agent messages](/flows/routines#upgrading).
+`Deprecation: true`) and is removed in 0.14.0. Move callers to the flows routes. 1.0 ships no
+flows service: see [Upgrading to 1.0](/upgrade-to-1-0).
 
 ### Unproven features are off by default
 
@@ -553,11 +552,11 @@ If you start the Lite image with your own `docker run` instead of `make lite`:
 
 - **Hits:** every deployment that sends mail from flows today.
 - **If you skip it:** people stop receiving those mails after the upgrade, with no error.
-- **Do:** from the `_global` account, test-send each kind you want and switch it on, or set `VEXA_MAIL_KINDS_DEFAULT=on` (Compose) or the kinds in `_global/POLICIES.md` (Helm). Details: [Upgrading an existing deployment](/flows/mail-design#upgrading-an-existing-deployment).
+- **Do:** from the `_global` account, test-send each kind you want and switch it on, or set `VEXA_MAIL_KINDS_DEFAULT=on` (Compose) or the kinds in `_global/POLICIES.md` (Helm).
 
 ### Mailbox invitations and calendar sensors
 
-A mailbox invitation now sends its bot from a keyed schedule one minute before the start (`invite_intake` v4 with the company flow `invite_join`), and the schedule moves with a reschedule and is removed on a cancellation. Sensors exist but run nothing until a person creates and enables one; the calendar kind needs the broker’s `sensors` key (Compose: re-run `connections-keys`). Details: [What is on after an upgrade](/flows/sensors#what-is-on-after-an-upgrade).
+A mailbox invitation now sends its bot from a keyed schedule one minute before the start (`invite_intake` v4 with the company flow `invite_join`), and the schedule moves with a reschedule and is removed on a cancellation. Sensors exist but run nothing until a person creates and enables one; the calendar kind needs the broker’s `sensors` key (Compose: re-run `connections-keys`).
 
 ### Smaller defaults that changed
 
@@ -592,11 +591,10 @@ On without configuration:
   [Database schema](#database-schema)): their metadata in the database, each turn's transcript in
   the recordings store under `sessions/` (Lite without object storage: `<state dir>/sessions`).
   Adding people to a chat is the `shared_chats` switch, off by default (see
-  [Unproven features are off by default](#unproven-features-are-off-by-default) and
-  [Shared chats](/minutes/shared-chats)).
+  [Unproven features are off by default](#unproven-features-are-off-by-default)).
 - **Voice notes.** The microphone in the chats rail records a note that is transcribed live and kept
   as a meeting (platform `voice_note`). Limits: `VOICE_NOTE_MAX_DURATION_SEC` (default `1800`) and
-  `VOICE_NOTE_IDLE_TIMEOUT_SEC` (default `120`) on meeting-api. See [Voice notes](/minutes/voice-notes).
+  `VOICE_NOTE_IDLE_TIMEOUT_SEC` (default `120`) on meeting-api. See [Voice notes](/how-to/voice-notes).
 
 None of these is on until you configure it:
 
@@ -604,9 +602,9 @@ None of these is on until you configure it:
   `calls` (`docker compose --profile calls up -d livekit`) with `LIVEKIT_URL`, `LIVEKIT_API_KEY` and
   `LIVEKIT_API_SECRET` in `.env`; Helm `livekit.enabled: true` and `livekit.url`; not in Lite. The
   firewall must admit the UDP media range. Also switch on `calls` in `VEXA_FEATURES`. See
-  [Calls](/minutes/calls).
+  [Calls](/how-to/calls).
 
-- **Minutes**, the terminal's chat, meetings and workspaces. See [Minutes](/minutes/overview).
+- **Minutes**, the terminal's chat, meetings and workspaces.
 - **Connections**: Gmail, Calendar, Git and custom services, held by the new credential broker
   (Compose and Helm, not Lite). Keep its store key: on Helm set `credentialBroker.existingSecret`;
   losing it makes every stored credential unreadable. See [Connections](/connections).
@@ -677,14 +675,14 @@ pod while a 0.13 meeting-api pod still serves get `401` until the last 0.13 pod 
 20 s in our hosted rehearsal). Hold the gateway on 0.13 until the rest is back:
 
 ```bash
-kubectl -n vexa rollout pause meetings/shared/deploy/<release>-vexa-gateway
+kubectl -n vexa rollout pause deploy/<release>-vexa-gateway
 helm upgrade vexa meetings/shared/deploy/helm/charts/vexa -n vexa -f values-0.12.yaml \
   --set database.password=<value> --set secrets.adminApiToken=<value>    # no --wait
-kubectl -n vexa rollout status meetings/shared/deploy/<release>-vexa-meeting-api
-kubectl -n vexa rollout status meetings/shared/deploy/<release>-vexa-admin-api
-kubectl -n vexa rollout status meetings/shared/deploy/<release>-vexa-agent-api          # if agent-api is enabled
-kubectl -n vexa rollout resume meetings/shared/deploy/<release>-vexa-gateway
-kubectl -n vexa rollout status meetings/shared/deploy/<release>-vexa-gateway
+kubectl -n vexa rollout status deploy/<release>-vexa-meeting-api
+kubectl -n vexa rollout status deploy/<release>-vexa-admin-api
+kubectl -n vexa rollout status deploy/<release>-vexa-agent-api          # if agent-api is enabled
+kubectl -n vexa rollout resume deploy/<release>-vexa-gateway
+kubectl -n vexa rollout status deploy/<release>-vexa-gateway
 ```
 
 Under Argo CD, put the gateway in a later sync wave than the services

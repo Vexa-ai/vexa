@@ -78,11 +78,11 @@ INTERNAL_API_SECRET = "gate-internal-secret"
 # Compose requires NEXTAUTH_SECRET for the whole file, whichever services a test brings up.
 NEXTAUTH_SECRET = "gate-nextauth-secret-0123456789abcdef0123"
 # gateway-identity.v1: the gateway signs the identity it resolved with an Ed25519 key the stack's
-# `identity-keys` one-shot generates, and meeting-api / agent-api verify it with the public half. The
+# `identity-keys` one-shot generates, and meeting-api verifies it with the public half. The
 # proof calls meeting-api directly as an internal-tier caller (X-Internal-Secret beside X-User-Id),
 # never as a forged identity.
 MCP_DELEGATION_SECRET = "gate-delegation-signing-key"
-# The runtime caller credential: the runtime answers only agent-api and meeting-api, and the proof
+# The runtime caller credential: the runtime answers only meeting-api, and the proof
 # presents it when it reads or tears down a workload directly.
 RUNTIME_API_TOKEN = "gate-runtime-caller-token-0123456789abcdef"
 # postgres and redis refuse an unset or published password.

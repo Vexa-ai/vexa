@@ -11,9 +11,8 @@ ports so the same shipped `create_app` runs in prod and under the conformance ha
 ## Boundary (SoC)
 **This is the single edge.** It is about: authentication, *verbatim* proxy to the domain APIs, and
 **composition** across domains (`/ws` fan-in, and cookbook ops that orchestrate ≥2 domain contracts).
-**It is never about:** the business logic of either domain. The two domains (`meetings`, `agent`) never
-talk directly — they meet **here**, over published contracts (`api.v1`, `ws.v1`, `transcript.v1`,
-`tool.v1`). See [`shared/docs/docs/architecture/control-plane.mdx`](../../shared/docs/docs/architecture/control-plane.mdx).
+**It is never about:** a domain's business logic: domains meet **here**, over published contracts
+(`api.v1`, `ws.v1`, `transcript.v1`). See [`shared/docs/docs/architecture/control-plane.mdx`](../../shared/docs/docs/architecture/control-plane.mdx).
 
 ## Seams
 | Direction | Neighbour | Via | What crosses |
@@ -24,7 +23,6 @@ talk directly — they meet **here**, over published contracts (`api.v1`, `ws.v1
 | **calls** | `admin-api` | HTTP `POST /internal/validate`, every 15 s per open socket | the socket's key RE-RESOLVED: a key that no longer resolves closes the socket (`4401`); a changed membership re-derives its workspace status channels |
 | **calls** | `meeting-api` | WS `/bot-accounts/sessions/{session_id}/vnc` (`src/gateway/vnc_relay.py`) | a bot-account sign-in session's live view (ADR-0049): the client's frames relayed verbatim both ways, opened with the same signed identity headers an HTTP forward stamps |
 | **consumes** | `redis` (producers: meeting-api + collector) | sub `tc:meeting:{id}:mutable` · `bm:meeting:{id}:status` · `va:meeting:{id}:chat` | raw transcript / status / chat payloads, forwarded unchanged to the socket |
-| **consumes** | `redis` stream (producer: signals) | read `sig:meeting:{id}` (only for a subscription that named `streams:["signals"]`, for the row the authorize hop granted) | transcript-signal annotations, sent as `meeting.signals` frames |
 | **produces** | clients (dashboard, SDKs) | WS `/ws` (`ws.v1`) | `subscribed`/`unsubscribed`/`pong`/`error` control + type-tagged live data frames |
 | **produces** | clients | HTTP `/bots`, `/meetings`, `/transcripts`, `/recordings`, `/auth/me`, `/health` (`api.v1`) | the frozen public REST surface |
 | **publishes** | log sink | stdout, one JSON line per log | `logevent.v1` envelopes (auth + proxy spans) carrying the `X-Trace-Id` |
@@ -40,11 +38,11 @@ and meeting-api's `/ws/authorize-subscribe` are HTTP hops, not `*.v1` contracts.
 ## Route table and policy
 Assembled at boot from each deployed domain's `routes.v1.json` (`src/gateway/routes_manifest.py`);
 the edge declares only its own `/health` and `/auth/me`. A row carries its scopes and, with
-`"delegation": true`, admits a worker's own delegation token (the MCP front door and the agent's
-friction report; `src/gateway/delegation.py`); with `"mcp_reentry": true` it admits that token
+`"delegation": true`, admits a worker's own delegation token (the MCP front door;
+`src/gateway/delegation.py`); with `"mcp_reentry": true` it admits that token
 only on the MCP's re-entry — the rows the MCP's tools call back into, and no others. A domain
-fronted wholesale (the agent) declares `forward` — `{"edge_prefix": "/agent/", "upstream_prefix":
-"/api/"}` — and the edge registers its rows from the manifest without naming any of them: the
+fronted wholesale (the account door, `account/`) declares `forward` — `{"edge_prefix": "/account/",
+"upstream_prefix": "/api/internal/gateway/account/"}` — and the edge registers its rows from the manifest without naming any of them: the
 catch-all, and a route of its own for every other row (literal, or with whole-segment `{name}`
 parameters re-encoded like any path parameter). A meetings row is forwarded to its own path on
 meeting-api, or to the `"upstream"` it names (`/user/webhook/deliveries` is meeting-api's
@@ -63,7 +61,7 @@ row — routes.v1 declares HTTP verbs — and is held to the scopes of `GET /bot
 Where `VEXA_FLOWS_SERVICE_KEY` is set, `python -m gateway` also serves `service_door.py` on
 `VEXA_GATEWAY_SERVICE_DOOR_PORT` (8002), a listener no deploy surface publishes. It is the flows
 tier's one way into the other domains: `FLOWS_OUTBOUND` lists every call flows makes, and the door
-forwards those to agent-api, admin-api and crm-api over the internal tier, and to meeting-api with
+forwards those to admin-api over the internal tier, and to meeting-api with
 the subject's identity signed here (scopes `bot`, `tx`). Anything else is `403`. Its `/to-flows`
 leg takes the internal tier's calls into flows-api (`FLOWS_INBOUND`) and forwards them with the
 flows key, so flows never holds `INTERNAL_API_SECRET`. Tests: `tests/test_service_door.py`.
@@ -117,7 +115,7 @@ client over one socket. Python/FastAPI, hexagonal (collaborators injected as por
 |---|---|---|---|
 | **produces** | the world (clients, dashboard) | `api.v1` (OpenAPI 3.1) | REST surface: `/bots`, `/transcripts`, `/meetings`, `/recordings`, `/auth/me`, `/health` |
 | **produces** | the world | `ws.v1` (`/ws`) | subscribe/unsubscribe/ping ↔ `subscribed`/`unsubscribed`/`pong`/`error` + forwarded live frames |
-| **calls** | identity / admin-api | HTTP `/internal/validate` + `/ws/authorize-subscribe` (via `Authorizer` port) | a bearer (API key, or a worker's `vxd_` delegation token — admitted on `/mcp`, on the MCP's own calls back in that carry the identity this edge signed onto that `/mcp` request as `X-Vexa-Internal-Mcp-Identity` — on the routes whose `routes.v1` row says `"mcp_reentry": true`, i.e. the ones the MCP's tools call — and on the worker harness's `POST /agent/friction` — nowhere else) → `{user_id, scopes, max_concurrent, webhook_*, delegation?}`; per-meeting subscribe authz |
+| **calls** | identity / admin-api | HTTP `/internal/validate` + `/ws/authorize-subscribe` (via `Authorizer` port) | a bearer (API key, or a worker's `vxd_` delegation token — admitted on `/mcp`, on the MCP's own calls back in that carry the identity this edge signed onto that `/mcp` request as `X-Vexa-Internal-Mcp-Identity` — on the routes whose `routes.v1` row says `"mcp_reentry": true`, i.e. the ones the MCP's tools call — nowhere else) → `{user_id, scopes, max_concurrent, webhook_*, delegation?}`; per-meeting subscribe authz |
 | **calls** | meeting-api | HTTP forward (via `DownstreamClient` port) | proxied method/path/body + injected `x-user-*` identity headers, signed as `X-Vexa-Identity` ([`gateway-identity.v1`](../shared/contracts/gateway-identity.v1)) |
 | **consumes** | redis (per meeting) | channels `tc:meeting:{id}:mutable` · `bm:meeting:{id}:status` · `va:meeting:{id}:chat` (via `RedisBus` port) | raw payloads forwarded verbatim to the subscribed socket |
 | **assembles** | every domain | `mcp.tools.v1` manifests (read by [`meetings/clients/mcp`](../clients/mcp/)) | the union of the domains' tools, served on `/mcp`; each call goes back through this edge with the caller's credential |
@@ -141,12 +139,11 @@ L2 unit / L3 in-process integration: `test_health`, `test_proxy` (fail-closed au
 ### Status
 
 - ✅ delivered — fail-closed `x-api-key` auth + `ROUTE_SCOPES` 403 enforcement
-- ✅ delivered — catch-all tails (`/agent/{path}`, `/mcp/{path}`) stay under their prefix: a `.`/`..` segment (plain or encoded) or an encoded slash/backslash is a 400 before any forward; every other segment is re-encoded as data
+- ✅ delivered — catch-all tails (a forwarded domain's, `/mcp/{path}`) stay under their prefix: a `.`/`..` segment (plain or encoded) or an encoded slash/backslash is a 400 before any forward; every other segment is re-encoded as data
 - ✅ delivered — meeting routes forward to exactly the meeting-api route their `routes.v1` row names (its own path or `upstream`): `platform` must be an api.v1 `Platform` (else 422), a `.`/`..` `native_meeting_id` or an encoded slash/backslash is a 400 before any forward, and every other value (`?`, `#` included) is one encoded segment. meeting-api re-checks the signed scopes against the route it matched, from the same rows
 - ✅ delivered — CORE REST proxy to meeting-api (verbatim body/status, identity-header injection, 502/504 upstream mapping)
 - ✅ delivered — `/auth/me` caller identity + `/health` liveness
 - ✅ delivered — `/ws` multiplex: subscribe-authz, per-meeting redis fan-in, unsubscribe/ping, error vocabulary
-- ✅ delivered — `/ws` transcript signals: `streams:["signals"]` on subscribe follows `sig:meeting:{row}` for the row the authorize hop granted (`meeting.signals` frames); same access, re-authorization and revocation as the transcript
 - ✅ delivered — `logevent.v1` tracing (`TraceMiddleware`, `X-Trace-Id` forwarding) + per-user rate limit
 - ✅ delivered — fastapi-guard edge layer (`edge_guard.py`): per-IP throttle + auto-ban at the edge (REST-scoped; optional `/ws` hook via `GUARD_WS_ENABLED`). Off-by-default for self-hosted (`GUARD_ENABLED=false` on deploy surfaces; code default ON for deployments that set no value). The `/ws` guard is in-memory per-process: it does NOT share ban/rate-limit state with the Redis-backed HTTP `SecurityMiddleware`, and under `uvicorn --workers N>1` each worker keeps an independent WS ban set. With `GUARD_ENABLE_REDIS=false` AND `uvicorn --workers N>1` the HTTP rate-limit buckets and auto-bans are likewise per-process: the effective limit becomes `N × GUARD_RATE_LIMIT_RPM` and bans do not propagate across workers. Default OFF; opt-in via `GUARD_WS_ENABLED=true`.
 - ⬜ planned — user-scoped `/ws` (auto-subscribe to `u:{user_id}:*` on auth)

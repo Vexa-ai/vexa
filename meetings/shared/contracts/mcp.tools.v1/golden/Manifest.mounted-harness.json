@@ -13,8 +13,7 @@
       "auth": "none",
       "requires": [
         "identity",
-        "meetings",
-        "agent"
+        "meetings"
       ],
       "route": null
     }

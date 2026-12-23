@@ -4,8 +4,8 @@ The point of assembling rather than proxying: an assembled tool and one of this 
 eighteen are indistinguishable to a client, because both are a route with `operation_id=<name>` that
 `FastApiMCP` reads out of the same OpenAPI.
 
-The flows manifest used here is THE FILE IN THE REPO — `core/flows/mcp.tools.v1.json`, the same one
-flows-api serves at `/.well-known/mcp-tools.json`. If that file stops being assemblable, this fails.
+The flows manifest used here is `fixtures/flows-tools.json`, the document a flows engine serves at
+`/.well-known/mcp-tools.json`. If it stops being assemblable, this fails.
 """
 from __future__ import annotations
 
@@ -17,8 +17,7 @@ import httpx
 from vexa_mcp import create_app
 from vexa_mcp.manifest import CONTRACT
 
-REPO = pathlib.Path(__file__).resolve().parents[4]
-FLOWS_MANIFEST = json.loads((REPO / "core" / "flows" / "mcp.tools.v1.json").read_text())
+FLOWS_MANIFEST = json.loads((pathlib.Path(__file__).parent / "fixtures" / "flows-tools.json").read_text())
 
 FLOWS_OPENAPI = {"paths": {
     "/flows": {"get": {"summary": "Every flow version the engine knows", "parameters": []}},

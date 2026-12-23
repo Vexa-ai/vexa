@@ -52,15 +52,6 @@ def test_k8s_backend_with_no_namespace_refuses_to_boot(monkeypatch, tmp_path):
     assert _build_backend()._ns == "vexa-sa"
 
 
-def test_only_docker_backend_ensures_worker_image():
-    # build_production_app() guards the AGENT_WORKER_IMAGE presence-ensure (pull-when-absent) on
-    # hasattr(backend, "ensure_worker_image"): docker pre-pulls via the socket API (which never
-    # implicit-pulls at create); k8s/process pull by full ref themselves at spawn time.
-    assert hasattr(DockerBackend, "ensure_worker_image")
-    assert not hasattr(K8sBackend, "ensure_worker_image")
-    assert not hasattr(ProcessBackend, "ensure_worker_image")
-
-
 # ── RUNTIME_STOP_GRACE_SEC → kernel stop-poll wiring (review fix #2) ─────────────────────────────
 # The backends' terminate() already honoured the env, but the kernel's stop() polled for its own
 # grace_sec — stuck at the 5.0 constructor default because build_production_app never set it. On
@@ -92,7 +83,6 @@ def test_production_runtime_gets_the_env_grace(monkeypatch):
     monkeypatch.setenv("RUNTIME_BACKEND", "process")        # no docker daemon needed
     monkeypatch.setenv("RUNTIME_STOP_GRACE_SEC", "42")
     monkeypatch.delenv("REDIS_URL", raising=False)          # no scheduler ticker
-    monkeypatch.delenv("AGENT_IMAGE", raising=False)        # no worker-image ensure
     monkeypatch.setenv("RUNTIME_API_TOKEN", "a-runtime-caller-token-of-sufficient-length-0123")
     app = build_production_app()
     assert app.state.runtime.grace_sec == 47.0

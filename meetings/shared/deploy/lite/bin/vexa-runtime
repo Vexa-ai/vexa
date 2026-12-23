@@ -3,7 +3,7 @@
 
 Every Lite program inherits the entrypoint's exports, and those include every service secret of the
 instance (the admin token, the internal tier, the database password, the delegation and sign-in
-secrets). The runtime spawns agent workers and meeting bots as its own child processes, so it starts
+secrets). The runtime spawns meeting bots as its own child processes, so it starts
 from a CLEARED environment: exactly the keys its config.v1 declaration names, plus the host plumbing
 its children need to run at all (PATH, locale, display, the browser install — the same list the
 process backend copies into a child). Everything else is dropped before the runtime's interpreter

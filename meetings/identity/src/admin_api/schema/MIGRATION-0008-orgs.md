@@ -10,22 +10,19 @@ database, with no out-of-band step. One org per install: nothing anybody sees ch
 | `orgs` | `id` (PK, text), `name`, `kind` (`'org'` or `'personal'`), `policy_source` (`'_global'`), `crm_org_id`, `billing_account`, `data`, `created_at` | `CREATE TABLE` (new, empty) |
 | `org_members` | PK `(org_id → orgs ON DELETE CASCADE, user_id → users ON DELETE CASCADE)`, `role` (`'member'`), `created_at`; index on `user_id` | `CREATE TABLE` (new, empty) |
 | `users.org_id` | `VARCHAR(64) NOT NULL DEFAULT 'default'`, no FK, no index | `ALTER TABLE users ADD COLUMN … DEFAULT 'default'` |
-| the default org | row `('default', 'Default', '_global', $CRM_ORG_ID or NULL)` | `INSERT … ON CONFLICT (id) DO NOTHING` |
+| the default org | row `('default', 'Default', '_global', NULL)` | `INSERT … ON CONFLICT (id) DO NOTHING` |
 
-The CRM binding (`orgs.crm_org_id`) is stamped from admin-api's `CRM_ORG_ID` (the value crm-api
-runs as) only while it is NULL, so an operator's later choice is never overwritten.
+`orgs.crm_org_id` is an outside identifier an operator may set. Nothing here writes it, and an
+existing value is kept.
 
 ## How it works
 
 - An account's home org is `users.org_id`. It is a member there **without** an `org_members` row;
-  its role is derived (`admin` for the instance admin, else `member`; `app/orgs.py`). So the
+  its role is `admin` for the instance admin, else `member`. So the
   migration writes **no row per user**. A row in `org_members` is a role override, or (later) a
   membership in a second org.
-- `GET /internal/users/{id}/org` and `GET /internal/orgs/{id}` (internal tier, read-only) answer an
-  account's org and an org's record. crm-api asks the first only when `personal_crm` is on.
-- `POST /internal/users/{id}/personal-org` (internal tier, explicit, idempotent) makes an account an
-  individual one: its home org becomes its own org of one, `p-<id>`, kind `personal`, which it
-  administers. That org is the boundary of the person's personal CRM. Nothing calls it yet.
+- An individual account's home org is its own org of one, `p-<id>`, kind `personal`. Deleting the
+  account deletes that org; a company org is never deleted with an account.
 - agent-api resolves every policy read through the org (`control_plane/orgs.py`): the default org's
   `policy_source` is `_global`, so `system_mounts.global_root` answers exactly what it did before.
   A workspace's org is the `org` on its record, else the default org; no workspace file is rewritten.

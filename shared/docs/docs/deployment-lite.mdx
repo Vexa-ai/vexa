@@ -4,7 +4,7 @@ description: "The whole control plane in one container — process runtime backe
 ---
 
 Vexa Lite packs every control-plane service into a single image (`vexaai/vexa-lite`) and runs
-bots and agent workers as **in-container processes** (`RUNTIME_BACKEND=process`) — no Docker
+bots as **in-container processes** (`RUNTIME_BACKEND=process`) — no Docker
 socket, no per-bot containers. Two sidecars carry state: Postgres and the recordings storage
 (versitygw, an S3 server that keeps each recording as a plain file in a volume). Lite is one of the
 three supported deploy paths (lite · [compose](/deployment) · [Kubernetes](/deployment-kubernetes))
@@ -20,14 +20,13 @@ make lite
 `make lite` (= `make -C meetings/shared/deploy/lite all`) writes a minimal `.env` if you don't have one, pulls
 `vexaai/vexa-lite:$IMAGE_TAG` (default `v012`; a locally built `vexa-lite:dev` wins when present),
 starts the `vexa-lite-postgres` and `vexa-lite-storage` sidecars on the `vexa-lite-net` Docker
-network, boots the app container, waits on the gateway health endpoint, and probes the three
+network, boots the app container, waits on the gateway health endpoint, and probes the two
 front doors, giving each up to two minutes to answer:
 
 | Front door | Port |
 |---|---|
 | **gateway** — the public REST API | `8056` |
 | **dashboard** — the web client | `3001` |
-| **agent-api** — the agent control plane. The port answers health checks; clients call it through the gateway as `/agent/*`, since agent-api accepts a user only from the gateway's signed identity | `8100` |
 
 `make -C meetings/shared/deploy/lite up` publishes these ports on every interface;
 `make -C meetings/shared/deploy/lite up HOST_BIND=127.0.0.1` publishes them on this machine only.
@@ -76,16 +75,15 @@ One supervisord tree runs the services a compose deployment spreads across conta
 
 | Program | Role |
 |---|---|
-| **gateway** (`:8056`), **dashboard** (`:3001`), **agent-api** (`:8100`) | the three published front doors |
+| **gateway** (`:8056`), **dashboard** (`:3001`) | the two published front doors |
 | **meeting-api, admin-api, runtime** | loopback-only (`127.0.0.1`) — reach them with `docker exec` |
 | **mcp** (`:8010`) | the MCP server, loopback-only; the gateway serves it at `/mcp` |
 | **valkey** | in-container Redis-compatible store, loopback-only |
 
-Bots and agent workers are **not** supervisord programs — the runtime spawns them as child
-processes, one per meeting and per agent dispatch. No child runs as root. An agent worker runs as its
-subject's own uid; a meeting bot runs as a uid of its own. Each child gets a fresh private home
+Bots are **not** supervisord programs — the runtime spawns them as child processes, one per meeting. No child
+runs as root: each runs as a uid of its own. Each child gets a fresh private home
 directory, which is removed when it ends. If the runtime cannot isolate a child (for example, a
-subject it cannot map to a uid), it refuses the spawn and starts nothing. Each bot brings up its own virtual display and
+missing uid range), it refuses the spawn and starts nothing. Each bot brings up its own virtual display and
 audio daemon as its own user, with a display cookie only it holds, so no bot can see or drive
 another's meeting. There is no shared screen, and so no VNC view. Each bot's browser runs with
 Chromium's sandbox: `make lite` starts the container under `meetings/runtime/src/runtime_kernel/seccomp-userns.json` (Docker's
@@ -99,8 +97,8 @@ docker exec vexa-lite ps aux | grep dist/index.js   # live bot processes
 ```
 
 What stays root's alone inside the container: Valkey's data (`/var/lib/redis`), the workload logs
-(`/var/lib/vexa-runtime/logs`, one file per workload), the rendered service config and Valkey's config
-(`/run/vexa`), and the mounted model credential. Valkey's password is in that root-only config file,
+(`/var/lib/vexa-runtime/logs`, one file per workload), and the rendered service config and Valkey's config
+(`/run/vexa`). Valkey's password is in that root-only config file,
 not on its command line. The browser install (`/ms-playwright`) is read-only to every child.
 
 ## Configuration
@@ -128,17 +126,7 @@ port speaks plain HTTP, so never publish it to the host or the internet.
 under Lite's default ids, which begin at 1,500,000,000. Name a range the container maps:
 `RUNTIME_WORKLOAD_UID_BASE=40000` and `RUNTIME_WORKLOAD_UID_SLOTS=20000`. The runtime refuses to start on
 a range that meets the ids it gives to people and shared workspaces (100,000 to 1,399,999,999) or an
-account of the image. Agents run under those higher ids, so in such a container only meeting bots start.
-
-If `~/.claude/.credentials.json` exists on the host, `make lite` mounts that one file read-only into
-a root-only directory in the container, so agents run on your Claude subscription without copying
-credentials into `.env`; nothing else from `~/.claude` enters the container. A file mount keeps the
-file it started with: after the Claude CLI on the host refreshes its token, run `make lite` again.
-
-To run agents on a Codex subscription, mount your `auth.json` into the container and set
-`HOST_CODEX_CREDENTIALS` to its path inside the container. `make lite` does not do this for you. The
-runtime copies the file into each worker's private home as `~/.codex/auth.json`, where the harness and
-the Codex CLI read it.
+account of the image.
 
 ## Persistence and upgrade
 
@@ -149,7 +137,7 @@ State lives in the sidecars' named volumes and survives app-container replacemen
 | Users, meetings, transcripts (Postgres) | volume `vexa-lite-pgdata` |
 | Recordings (the `vexa-lite-storage` sidecar, versitygw) | volume `vexa-lite-storagedata` — one plain file per object under `data/vexa/` |
 | The dashboard's signing secret (`NEXTAUTH_SECRET`, when `.env` sets none) | volume `vexa-lite-state` at `/var/lib/vexa/state` |
-| Valkey state and `/workspaces` scratch | **in-container, ephemeral** — mount `/var/lib/redis` yourself if you need it kept |
+| Valkey state | **in-container, ephemeral** — mount `/var/lib/redis` yourself if you need it kept |
 
 The postgres sidecar runs `postgres:17-alpine`, pinned by digest in `meetings/shared/deploy/lite/Makefile` (`PG_IMAGE`):
 the same bytes Compose and the Helm chart run.
@@ -188,10 +176,9 @@ transcribe → live-view → stop → log sweep. Lite runs the **real** bot in-p
 named failure, never a fake green. The container also carries a Docker `HEALTHCHECK` on the
 gateway's `/health` (30s interval, 120s start period).
 
-`make -C meetings/shared/deploy/lite test` checks a running Lite from inside. It waits for the three front doors,
-then starts an agent worker and a meeting bot through the runtime and checks each one. No spawned
-process runs as root or can read another process's environment. A dispatch whose subject cannot be
-mapped is refused. The root-only paths above are unreadable to every child, and no service secret
+`make -C meetings/shared/deploy/lite test` checks a running Lite from inside. It waits for the two front doors,
+then starts meeting bots through the runtime and checks each one. No spawned
+process runs as root or can read another process's environment. The root-only paths above are unreadable to every child, and no service secret
 appears on a command line.
 
 ## How it works
@@ -199,16 +186,15 @@ appears on a command line.
 1. **Boot.** The entrypoint mints every secret you did not set (the admin token, the internal secret,
    the runtime caller credential, Valkey's password). It writes Valkey's config and the rendered
    supervisor config into the root-only `/run/vexa`, then hands off to supervisord.
-2. **Services.** supervisord starts Valkey, admin-api, the runtime, meeting-api, agent-api, the gateway,
-   the MCP server and the dashboard. Only the runtime, agent-api and meeting-api hold the runtime caller
+2. **Services.** supervisord starts Valkey, admin-api, the runtime, meeting-api, the gateway,
+   the MCP server and the dashboard. Only the runtime and meeting-api hold the runtime caller
    credential.
 3. **The runtime starts clean.** Its launcher drops every inherited variable the runtime's `config.v1`
    does not declare, so no service secret reaches the runtime or anything it spawns.
-4. **Spawn.** meeting-api (a bot) or agent-api (an agent turn) calls the runtime with the caller
+4. **Spawn.** meeting-api calls the runtime with the caller
    credential. The runtime starts the child as a non-root uid with a fresh private home, or refuses.
 5. **Each bot is alone.** It starts its own virtual display and audio daemon as its own uid.
-6. **Tools.** At boot the MCP server asks each domain for its tool manifest. agent-api serves its
-   manifest at `/.well-known/mcp-tools.json` from the file the image carries.
+6. **Tools.** At boot the MCP server asks each domain for its tool manifest.
 
 ## Why it complies
 
@@ -237,8 +223,8 @@ appears on a command line.
 - **Ephemeral Valkey.** In-container with no volume by default.
 - **Sidecar ports are unpublished.** Postgres and the storage sidecar's S3 port are reachable only
   on the Docker network, not from the host.
-- **No calls.** Lite runs no LiveKit server, so a chat has no Call button
-  ([Calls](/minutes/calls)).
+- **No calls.** Lite runs no LiveKit server, so it has no
+  [calls](/how-to/calls).
 - **Authenticated bots need your own setup.** Lite does not package the provisioning flow or create
   the bots' read-only storage account ([Authenticated bots](/authenticated-bots#availability-by-deployment-surface)).
 

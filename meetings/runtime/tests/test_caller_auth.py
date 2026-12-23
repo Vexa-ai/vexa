@@ -99,7 +99,6 @@ def test_production_boot_refuses_without_a_token(monkeypatch):
 
     monkeypatch.setenv("RUNTIME_BACKEND", "process")
     monkeypatch.delenv("REDIS_URL", raising=False)
-    monkeypatch.delenv("AGENT_IMAGE", raising=False)
     monkeypatch.delenv("RUNTIME_API_TOKEN", raising=False)
     with pytest.raises((ConfigError, CallerTokenError)):
         build_production_app()

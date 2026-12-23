@@ -48,7 +48,7 @@ def test_a_manifest_may_only_depend_on_identity():
     """The independence rule, checked where it is declared. Meetings, flows and agent each point
     at identity and nothing else, which is what makes every configuration a product."""
     with pytest.raises(m.ManifestError, match="depends_on"):
-        m.validate(_manifest(depends_on=["identity", "agent"]))
+        m.validate(_manifest(depends_on=["identity", "meetings"]))
     m.validate(_manifest(depends_on=["identity"]))
     m.validate(_manifest(domain="identity", depends_on=[], base_url_env="ADMIN_API_URL", tools=[
         {"name": "settings", "identity": "user", "auth": "subject", "requires": ["identity"],
@@ -74,24 +74,24 @@ def test_an_edge_owned_tool_may_have_no_route_only_when_it_has_no_door():
 def test_only_tools_whose_domains_are_deployed_are_served():
     """Eight configurations, not two. A tool the deployment cannot satisfy is ABSENT."""
     flows = _manifest()
-    agent = _manifest(domain="agent", base_url_env="AGENT_API_URL", tools=[
-        {"name": "workspace_tree", "identity": "user", "auth": "subject", "requires": ["identity", "agent"],
-         "route": {"method": "GET", "path": "/api/workspace/tree"}}])
-    both = m.assemble([flows, agent], deployed={"identity", "flows", "agent"})
-    assert {t.name for t in both.tools} == {"flows_list", "workspace_tree"}
-    no_agents = m.assemble([flows, agent], deployed={"identity", "flows"})
-    assert {t.name for t in no_agents.tools} == {"flows_list"}
-    assert "agent" in no_agents.absent_domains
+    meetings = _manifest(domain="meetings", base_url_env="MEETING_API_URL", tools=[
+        {"name": "meetings_tree", "identity": "user", "auth": "subject", "requires": ["identity", "meetings"],
+         "route": {"method": "GET", "path": "/meetings/tree"}}])
+    both = m.assemble([flows, meetings], deployed={"identity", "flows", "meetings"})
+    assert {t.name for t in both.tools} == {"flows_list", "meetings_tree"}
+    no_meetings = m.assemble([flows, meetings], deployed={"identity", "flows"})
+    assert {t.name for t in no_meetings.tools} == {"flows_list"}
+    assert "meetings" in no_meetings.absent_domains
 
 
 def test_a_name_claimed_twice_fails_the_boot_and_names_both():
     a = _manifest()
-    b = _manifest(domain="agent", base_url_env="AGENT_API_URL", tools=[
-        {"name": "flows_list", "identity": "user", "auth": "subject", "requires": ["identity", "agent"],
+    b = _manifest(domain="meetings", base_url_env="MEETING_API_URL", tools=[
+        {"name": "flows_list", "identity": "user", "auth": "subject", "requires": ["identity", "meetings"],
          "route": {"method": "GET", "path": "/x"}}])
     with pytest.raises(m.ManifestError) as e:
-        m.assemble([a, b], deployed={"identity", "flows", "agent"})
-    assert "flows_list" in str(e.value) and "flows" in str(e.value) and "agent" in str(e.value)
+        m.assemble([a, b], deployed={"identity", "flows", "meetings"})
+    assert "flows_list" in str(e.value) and "flows" in str(e.value) and "meetings" in str(e.value)
 
 
 def test_a_mounted_manifest_gets_no_precedence_over_an_oss_one():

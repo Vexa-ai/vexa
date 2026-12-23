@@ -194,8 +194,8 @@ non-moderators.
 <Note>
 You often don't need this call at all: a [**planned** meeting](/how-to/plan-a-meeting) with a time
 and a link **auto-joins** at start, and [calendar sync](/how-to/calendar-sync) plans them for you.
-Sending a bot to a link you already planned upgrades the same meeting record (title and workspace
-binding survive) — it never creates a duplicate.
+Sending a bot to a link you already planned upgrades the same meeting record (its title
+survives) — it never creates a duplicate.
 </Note>
 
 ## 2. Read the transcript
@@ -303,8 +303,8 @@ change the four-hour cap with `BOT_MAX_ACTIVE_MS`.
 
 ## Next
 
-The transcript compiles into your [workspace](/concepts#workspace), where agents act on it. Turn that into
-an automatic write-up: [Report after every meeting](/how-to/post-meeting-report).
+Get told when a meeting ends with a [webhook](/webhooks), follow it live over the
+[WebSocket stream](/how-to/stream-transcript), or read it from your own agent through [MCP](/vexa-mcp).
 
 <Note>
 If the bot joins but no text appears, transcription isn't configured — see

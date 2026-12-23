@@ -2,8 +2,8 @@
 
 This file is the canonical copy. Every Python package that signs or verifies a broker assertion
 vendors it VERBATIM, and gate:fact-parity (shared/checks/parity.json, fact
-`credential-broker-assertion`) fails the build on a single differing byte. The TypeScript twin is
-clients/terminal/src/app/api/connections/assertion.ts; both reproduce the golden vectors in
+`credential-broker-assertion`) fails the build on a single differing byte. The contract's Node
+validator (validate.mjs) carries the same claim list; both reproduce the golden vectors in
 `golden/SignedAssertionVector.*.json`, which is how the two languages are held to one wire.
 
 Wire: one request header,

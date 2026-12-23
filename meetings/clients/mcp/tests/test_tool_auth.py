@@ -225,8 +225,8 @@ def test_every_flows_tool_declares_the_credential_its_own_door_actually_reads():
     is exactly the case a hard-coded exception set would miss."""
     import json
     import pathlib
-    doc = json.loads((pathlib.Path(__file__).resolve().parents[4]
-                      / "core/flows/mcp.tools.v1.json").read_text())
+    doc = json.loads((pathlib.Path(__file__).parent
+                      / "fixtures" / "flows-tools.json").read_text())
     assert doc["tools"], "the flows manifest declares no tools"
     # ADR-0046: `POST /flows` and the lifecycle verb take the caller's own credential and decide the
     # scope from it (instance scope: the admin account). The admin account's two reads of the whole

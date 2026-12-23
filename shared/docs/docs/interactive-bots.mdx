@@ -36,9 +36,9 @@ Self-hosted: `make all` prints a key when the stack comes up.
 
 ## Where this is going
 
-The pre-0.12 shape was REST-per-surface (`POST /bots/.../speak`, `/chat`, `/screen`). That design predates
-the 0.12 agent layer, and the open question is **where interactive capabilities belong** — bot-level REST,
-or the Agent API driving the bot's proven acts layer (cf. the external request to
+The pre-0.12 shape was REST-per-surface (`POST /bots/.../speak`, `/chat`, `/screen`). The
+open question is **where interactive capabilities belong**: bot-level REST, or tools for an external agent
+that drive the bot's proven acts layer (cf. the request to
 [attach an external agent by URL, #333](https://github.com/Vexa-ai/vexa/issues/333)). That design decision
 is tracked openly; demand for this family is measured and sustained, and comments on the design issue are
 exactly the evidence the decision consumes.
