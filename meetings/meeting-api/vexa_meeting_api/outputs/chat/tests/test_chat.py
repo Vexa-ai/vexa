@@ -450,7 +450,7 @@ def test_both_schema_models_declare_the_transcriptions_source_column():
     """admin-api's models own the table (its schema sync adds the column); meeting-api's mirror must
     match it byte-for-byte or the db-writer's INSERT names a column the mirror does not know."""
     for rel in ("meetings/identity/src/admin_api/schema/models.py",
-                "meetings/meeting-api/vexa_meeting_api/meeting/tables/models.py"):
+                "meetings/shared/library/vexa_shared/meeting_tables/models.py"):
         for parent in Path(__file__).resolve().parents:
             if (parent / rel).is_file():
                 assert "    source = Column(String(32), nullable=True)\n" in (parent / rel).read_text(), rel

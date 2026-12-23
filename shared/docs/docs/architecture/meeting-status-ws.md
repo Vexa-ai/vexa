@@ -23,7 +23,7 @@ this via `useLiveMeetingsConnection()` gating the meeting-header `BotControls`).
 
 - The persisted status is a **plain string column** on the `meetings` row:
   `Meeting.status = Column(String(50), nullable=False, default="requested", index=True)`
-  — `meetings/meeting-api/vexa_meeting_api/meeting/tables/models.py:52`.
+  — `meetings/shared/library/vexa_shared/meeting_tables/models.py:52`.
   There is **no `idle` / `scheduled`** today; default is `requested`.
 - A DB-level partial unique index enforces **at most one non-terminal meeting** per
   `(user, platform, native_id)`: `postgresql_where=text("status NOT IN ('completed','failed')")`

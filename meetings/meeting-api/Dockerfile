@@ -37,6 +37,7 @@ COPY meetings/meeting-api/pyproject.toml meetings/meeting-api/uv.lock ./
 
 # The package (/app on PYTHONPATH). Its tests stay out: the root .dockerignore names them.
 COPY meetings/meeting-api/vexa_meeting_api ./vexa_meeting_api
+COPY meetings/shared/library/vexa_shared ./vexa_shared
 
 # The sealed contracts loaded BY PATH at import. Sources moved under core/ (the domains now live in
 # core/); the in-image layout is UNCHANGED — placed under /app/ so the module walk-up

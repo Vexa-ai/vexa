@@ -63,7 +63,7 @@ def stub(monkeypatch):
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", f"http://127.0.0.1:{env_srv.server_port}")
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "env-token")
     real_blocked = ssrf.is_blocked_ip
-    monkeypatch.setattr(ssrf, "is_blocked_ip",
+    monkeypatch.setattr("vexa_shared.outbound_url.check.is_blocked_ip",
                         lambda a: False if str(a).startswith("127.") else real_blocked(a))
     monkeypatch.setattr(saved_stt_probe, "_probe", saved_stt_probe.probe_endpoint)
     clock = {"t": 1000.0}
