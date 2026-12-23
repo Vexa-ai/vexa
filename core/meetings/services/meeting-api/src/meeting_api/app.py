@@ -417,8 +417,8 @@ def create_app(
     #     transcription-language.v1) over the same command bus ---
     from .lifecycle.reconfigure_router import build_reconfigure_router, workspace_roles_from_env
 
-    roles = workspace_roles or workspace_roles_from_env()
-    app.include_router(build_reconfigure_router(meeting_repo, command_publisher, roles))
+    app.include_router(build_reconfigure_router(meeting_repo, command_publisher,
+                                                workspace_roles or workspace_roles_from_env()))
 
     # --- the languages a caller's bots can transcribe: GET /transcription/languages
     #     (transcription-language.v1 LanguageCatalog) ---

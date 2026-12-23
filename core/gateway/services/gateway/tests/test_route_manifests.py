@@ -7,7 +7,7 @@ flows + identity).
 
 What these tests hold down, in the order they matter:
 
-  1. the FULL profile is byte-for-byte what shipped — 150 scoped rows and 5 unscoped, and every one
+  1. the FULL profile is byte-for-byte what shipped — 150 scoped rows and 6 unscoped, and every one
      of them still matched to a route that exists;
   2. without the agent domain the table lacks EXACTLY its fifty rows and nothing else;
   3. an absent domain's routes are absent from the APP too, so a request 404s rather than 403s;
