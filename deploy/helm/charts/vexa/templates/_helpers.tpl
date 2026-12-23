@@ -673,13 +673,17 @@ storage inside a pod.
 {{- if and (eq $backend "gcs") (not (.Values.storage.gcs | default dict).bucket) -}}
 {{- fail "storage.backend=gcs needs storage.gcs.bucket, an existing Google Cloud Storage bucket" -}}
 {{- end -}}
-{{- $s3Used := or (eq $backend "s3") $s3.endpoint $s3.bucket $s3.existingSecret (((.Values.adminApi | default dict).photos | default dict).existingSecret) (((((.Values.agentApi | default dict).sessions) | default dict).s3 | default dict).existingSecret) -}}
+{{- $botAuth := has (lower (trim (toString .Values.meetingApi.botAuthenticated))) (list "true" "1" "yes" "on") -}}
+{{- $s3Used := or (eq $backend "s3") $botAuth $s3.endpoint $s3.bucket $s3.existingSecret (((.Values.adminApi | default dict).photos | default dict).existingSecret) (((((.Values.agentApi | default dict).sessions) | default dict).s3 | default dict).existingSecret) -}}
 {{- if $s3Used -}}
 {{- $missing := list -}}
 {{- range $k := list "endpoint" "bucket" "existingSecret" -}}
 {{- if not (get $s3 $k) -}}
 {{- $missing = append $missing (printf "storage.s3.%s" $k) -}}
 {{- end -}}
+{{- end -}}
+{{- if and $missing $botAuth (ne $backend "s3") -}}
+{{- fail (printf "meetingApi.botAuthenticated needs storage.s3 also with storage.backend=%s, missing: %s. storage.backend moves recordings only: the bots' saved browser sessions stay in the S3-compatible store, and meeting-api writes them with the keys in storage.s3.existingSecret. Set storage.s3, or turn meetingApi.botAuthenticated off." $backend (join ", " $missing)) -}}
 {{- end -}}
 {{- if $missing -}}
 {{- fail (printf "storage.s3 is incomplete, missing: %s. Vexa stores recordings in your own S3-compatible bucket and this chart runs no object store. Set storage.s3.endpoint (a full URL, e.g. https://s3.eu-central-1.amazonaws.com), storage.s3.bucket (an existing bucket) and storage.s3.existingSecret (a Secret holding the keys %s and %s). Upgrading a release that ran the built-in MinIO? Copy its objects to your bucket first: https://docs.vexa.ai/deployment-kubernetes#upgrading-from-the-built-in-minio" (join ", " $missing) $s3.accessKeyIdKey $s3.secretAccessKeyKey) -}}
