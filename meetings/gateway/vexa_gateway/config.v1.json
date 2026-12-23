@@ -7,7 +7,7 @@
       "when_unconfigured": "No /account/* route is registered, so a request there is 404. Self-hosted deployments have no billing and never name it."
     },
     "flows_service_door": {
-      "description": "This deployment runs a flows tier, and the gateway serves its service door (service_door.py): the only way the flows services reach another domain, and the only way the internal tier reaches flows-api.",
+      "description": "This deployment runs a flows tier, and the gateway serves its service door (service_door/): the only way the flows services reach another domain, and the only way the internal tier reaches flows-api.",
       "mode": "all",
       "when_unconfigured": "No door is served. A deployment without flows needs none; flows itself refuses to start without its key."
     },
@@ -42,19 +42,22 @@
       "key": "ADMIN_API_URL",
       "class": "defaulted",
       "default": "http://admin-api:8001",
-      "description": "admin-api base URL for the /internal/validate token-resolution hop"
+      "description": "admin-api base URL for the /internal/validate token-resolution hop",
+      "type": "address"
     },
     {
       "key": "MEETING_API_URL",
       "class": "defaulted",
       "default": "http://meeting-api:8080",
-      "description": "meeting-api base URL \u2014 the proxy forward target and the /ws/authorize-subscribe hop"
+      "description": "meeting-api base URL \u2014 the proxy forward target and the /ws/authorize-subscribe hop",
+      "type": "address"
     },
     {
       "key": "ACCOUNT_API_URL",
       "class": "capability",
       "capability": "account_domain",
       "description": "The hosted webapp's base URL for the account door; the edge fronts /account/* onto its /api/internal/gateway/account/* (routes.v1 `forward`). UNSET MEANS NO ACCOUNT DOOR (every self-hosted deployment): no /account/* route is registered and a request there is 404.",
+      "type": "address",
       "targets": []
     },
     {
@@ -62,7 +65,7 @@
       "class": "capability",
       "capability": "flows_service_door",
       "secret": true,
-      "description": "The flows tier's one credential (service_door.py). Set, this process also listens on VEXA_GATEWAY_SERVICE_DOOR_PORT and forwards exactly the calls on the flows allow-list (FLOWS_OUTBOUND) to admin-api and meeting-api \u2014 over the internal tier, or for meeting-api with the subject's identity signed here with the scopes bot+tx \u2014 and refuses everything else with a 403 that never leaves this process. The external flows engine holds the SAME value and no other internal credential: not INTERNAL_API_SECRET, not the admin key. Unset: no door.",
+      "description": "The flows tier's one credential (service_door/). Set, this process also listens on VEXA_GATEWAY_SERVICE_DOOR_PORT and forwards exactly the calls on the flows allow-list (FLOWS_OUTBOUND) to admin-api and meeting-api \u2014 over the internal tier, or for meeting-api with the subject's identity signed here with the scopes bot+tx \u2014 and refuses everything else with a 403 that never leaves this process. The external flows engine holds the SAME value and no other internal credential: not INTERNAL_API_SECRET, not the admin key. Unset: no door.",
       "forbidden_values": [
         "vexa-internal-secret",
         "lite-internal-secret",
@@ -82,6 +85,7 @@
       "class": "capability",
       "capability": "flows_service_door",
       "description": "flows-api's base URL (the name flows' mcp.tools.v1 manifest binds for the edge, base_url_env), for the door's inbound leg (/to-flows/*): the signals service's wake and the terminal's sign-in mail present X-Internal-Secret to the door, never to flows, and the door forwards the allow-listed calls (FLOWS_INBOUND) with the flows key.",
+      "type": "address",
       "targets": [
         "compose",
         "helm"
@@ -102,6 +106,16 @@
       "class": "defaulted",
       "default": "8002",
       "description": "The service door's own port. No deploy surface publishes it: only an external flows engine and the internal-tier callers of its API reach it, inside the deployment's network.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535,
+      "former_values": [
+        "off",
+        "false",
+        "no",
+        "none",
+        "disabled"
+      ],
       "targets": []
     },
     {
@@ -127,6 +141,7 @@
       "class": "defaulted",
       "default": "http://mcp:8010",
       "description": "the ONE assembled MCP service \u2014 the streamable-HTTP transport fronted under /mcp (GET streams the SSE leg, POST forwards buffered). Every bearer reaches it: a person's API key and a worker's delegation token alike",
+      "type": "address",
       "targets": [
         "compose",
         "helm",
@@ -172,27 +187,111 @@
       "class": "defaulted",
       "default": "8056",
       "description": "uvicorn bind port",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535,
       "targets": [
         "lite"
       ]
     },
     {
+      "key": "GATEWAY_RATE_LIMIT_DISABLED",
+      "class": "defaulted",
+      "default": "false",
+      "description": "turns off the per-user request limit; only true, 1, yes or on does",
+      "type": "boolean",
+      "former_values": {
+        "y": "false",
+        "t": "false",
+        "enable": "false",
+        "enabled": "false",
+        "f": "false",
+        "disable": "false",
+        "disabled": "false",
+        "none": "false",
+        "null": "false"
+      },
+      "targets": []
+    },
+    {
+      "key": "GATEWAY_RATE_LIMIT_BURST",
+      "class": "defaulted",
+      "default": "120",
+      "description": "requests one user may make at once, whichever key they use",
+      "type": "number",
+      "minimum": 1,
+      "former_values": {
+        "inf": "inf",
+        "infinity": "inf"
+      },
+      "targets": []
+    },
+    {
+      "key": "GATEWAY_RATE_LIMIT_RPS",
+      "class": "defaulted",
+      "default": "40",
+      "description": "requests a second at which one user's budget comes back",
+      "type": "number",
+      "minimum": 0,
+      "former_values": {
+        "inf": "inf",
+        "infinity": "inf"
+      },
+      "targets": []
+    },
+    {
       "key": "GUARD_ENABLED",
       "class": "defaulted",
       "default": "true",
-      "description": "edge protection (fastapi-guard) master switch \u2014 ON by default (#555)"
+      "description": "edge protection (fastapi-guard) master switch \u2014 ON by default (#555)",
+      "type": "boolean",
+      "former_values": {
+        "y": "false",
+        "t": "false",
+        "enable": "false",
+        "enabled": "false",
+        "f": "false",
+        "disable": "false",
+        "disabled": "false",
+        "none": "false",
+        "null": "false"
+      }
     },
     {
       "key": "GUARD_WS_ENABLED",
       "class": "defaulted",
       "default": "false",
-      "description": "extend the edge guard to the /ws upgrade path"
+      "description": "extend the edge guard to the /ws upgrade path",
+      "type": "boolean",
+      "former_values": {
+        "y": "false",
+        "t": "false",
+        "enable": "false",
+        "enabled": "false",
+        "f": "false",
+        "disable": "false",
+        "disabled": "false",
+        "none": "false",
+        "null": "false"
+      }
     },
     {
       "key": "GUARD_ENABLE_REDIS",
       "class": "defaulted",
       "default": "true",
       "description": "back the guard's rate-limit/ban buckets with Redis (shared across replicas)",
+      "type": "boolean",
+      "former_values": {
+        "y": "false",
+        "t": "false",
+        "enable": "false",
+        "enabled": "false",
+        "f": "false",
+        "disable": "false",
+        "disabled": "false",
+        "none": "false",
+        "null": "false"
+      },
       "targets": [
         "compose",
         "helm"
@@ -202,7 +301,16 @@
       "key": "GUARD_RATE_LIMIT_RPM",
       "class": "defaulted",
       "default": "600",
-      "description": "per-IP request budget per window",
+      "description": "per-IP request budget per window; 0 or less turns the per-IP limit off",
+      "type": "integer",
+      "former_values": [
+        "off",
+        "false",
+        "no",
+        "none",
+        "disabled",
+        "unlimited"
+      ],
       "targets": [
         "compose",
         "helm"
@@ -213,6 +321,16 @@
       "class": "defaulted",
       "default": "60",
       "description": "rate-limit window (seconds)",
+      "type": "integer",
+      "minimum": 1,
+      "former_values": {
+        "off": null,
+        "false": null,
+        "no": null,
+        "none": null,
+        "disabled": null,
+        "0": "0"
+      },
       "targets": [
         "compose",
         "helm"
@@ -223,6 +341,18 @@
       "class": "defaulted",
       "default": "false",
       "description": "ban an IP that keeps exceeding the rate limit, on HTTP and /ws alike. Enable only when every caller reaches the gateway with its own client IP (GUARD_TRUSTED_PROXIES set behind a proxy). Off, /ws still bans on /ws alone",
+      "type": "boolean",
+      "former_values": {
+        "y": "false",
+        "t": "false",
+        "enable": "false",
+        "enabled": "false",
+        "f": "false",
+        "disable": "false",
+        "disabled": "false",
+        "none": "false",
+        "null": "false"
+      },
       "targets": [
         "compose",
         "helm"
@@ -233,6 +363,16 @@
       "class": "defaulted",
       "default": "10",
       "description": "violations before an IP is auto-banned",
+      "type": "integer",
+      "minimum": 1,
+      "former_values": [
+        "off",
+        "false",
+        "no",
+        "none",
+        "disabled",
+        "0"
+      ],
       "targets": [
         "compose",
         "helm"
@@ -243,6 +383,16 @@
       "class": "defaulted",
       "default": "3600",
       "description": "auto-ban duration (seconds)",
+      "type": "integer",
+      "minimum": 1,
+      "former_values": [
+        "off",
+        "false",
+        "no",
+        "none",
+        "disabled",
+        "0"
+      ],
       "targets": [
         "compose",
         "helm"
@@ -283,6 +433,18 @@
       "class": "defaulted",
       "default": "false",
       "description": "trust X-Forwarded-Proto from the proxy for scheme resolution",
+      "type": "boolean",
+      "former_values": {
+        "y": "false",
+        "t": "false",
+        "enable": "false",
+        "enabled": "false",
+        "f": "false",
+        "disable": "false",
+        "disabled": "false",
+        "none": "false",
+        "null": "false"
+      },
       "targets": [
         "compose",
         "helm"
@@ -311,6 +473,18 @@
       "class": "defaulted",
       "default": "false",
       "description": "accept any letter case in GUARD_BLOCK_CLOUD_PROVIDERS",
+      "type": "boolean",
+      "former_values": {
+        "y": "false",
+        "t": "false",
+        "enable": "false",
+        "enabled": "false",
+        "f": "false",
+        "disable": "false",
+        "disabled": "false",
+        "none": "false",
+        "null": "false"
+      },
       "targets": [
         "compose"
       ]
@@ -334,6 +508,9 @@
       "class": "defaulted",
       "default": "15",
       "description": "how often (s) an open WebSocket re-authorizes what it streams; a reader whose access was removed stops receiving within about this long. Above 0, at most 300",
+      "type": "number",
+      "minimum": 0.001,
+      "maximum": 300,
       "targets": []
     }
   ]

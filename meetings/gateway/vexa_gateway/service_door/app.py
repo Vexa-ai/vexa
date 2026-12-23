@@ -20,6 +20,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional
 import httpx
 from fastapi import FastAPI, Request, Response
 
+from vexa_gateway import declared_settings
 from vexa_gateway.admission import identity_headers
 from vexa_gateway.logs import log_event
 from vexa_gateway.routing.paths import tail_path
@@ -71,10 +72,7 @@ def build_door_app(env: Optional[Mapping[str, str]] = None, *, identity_key=None
 def door_port(env: Optional[Mapping[str, str]] = None) -> int:
     """The door's own port."""
     env = os.environ if env is None else env
-    try:
-        return int((env.get(DOOR_PORT_ENV) or str(DEFAULT_DOOR_PORT)).strip())
-    except ValueError:
-        return DEFAULT_DOOR_PORT
+    return declared_settings.integer(DOOR_PORT_ENV, DEFAULT_DOOR_PORT, env)
 
 
 def usable_key(value: Optional[str]) -> str:

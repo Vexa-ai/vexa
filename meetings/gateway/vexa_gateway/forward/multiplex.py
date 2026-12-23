@@ -15,6 +15,7 @@ from typing import Dict, List, Set, Tuple
 
 from fastapi import WebSocket, WebSocketDisconnect
 
+from vexa_gateway import declared_settings
 from vexa_gateway.admission.removed_forms import COMPAT_REMOVED_IN, SCOPE_HOW, count_compat_use, refusal
 from vexa_gateway.admission.delegation import is_delegated
 from vexa_gateway.logs import log_event, set_user_id
@@ -39,7 +40,10 @@ STATUS_ROUTES = (("GET", "/meetings"), ("GET", "/bots/status"))
 #: Zero would re-authorize without a pause, and a very long interval would leave a removed reader
 #: connected, so only values up to `WS_REAUTH_INTERVAL_MAX_SEC` are accepted.
 WS_REAUTH_INTERVAL_MAX_SEC = 300.0
-WS_REAUTH_INTERVAL_SEC = float(os.getenv("WS_REAUTH_INTERVAL_SEC") or "15")
+try:
+    WS_REAUTH_INTERVAL_SEC = declared_settings.number("WS_REAUTH_INTERVAL_SEC", 15.0)
+except declared_settings.ConfigError as unreadable:
+    raise ValueError(str(unreadable)) from None
 if not 0 < WS_REAUTH_INTERVAL_SEC <= WS_REAUTH_INTERVAL_MAX_SEC:
     raise ValueError(f"WS_REAUTH_INTERVAL_SEC must be above 0 and at most {WS_REAUTH_INTERVAL_MAX_SEC:g} seconds")
 #: Consecutive failed authorize hops after which per-meeting subscriptions are dropped (fail closed).

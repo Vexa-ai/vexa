@@ -29,6 +29,7 @@ from guard import (
 )
 from starlette.exceptions import WebSocketException
 
+from vexa_gateway import declared_settings
 from vexa_gateway.declared_settings import ConfigError
 from vexa_gateway.logs.scrub import CREDENTIAL_PARAMS
 from vexa_gateway.logs import log_event
@@ -157,14 +158,8 @@ def _env_bool(env: str, default: bool) -> bool:
 
 
 def _env_int(env: str, default: int) -> int:
-    """Read an int env var, falling back to ``default`` on missing/invalid input."""
-    raw = os.getenv(env)
-    if raw is None or not raw.strip():
-        return default
-    try:
-        return int(raw)
-    except ValueError:
-        return default
+    """A whole number as the check at the start reads it, or ``default`` when it is unset."""
+    return declared_settings.integer(env, default)
 
 
 def _on_http_block(request: object, payload: dict) -> None:
