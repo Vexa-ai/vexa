@@ -63,6 +63,7 @@ import { callMaxActiveMs, createCallJoinDriver, createCallPipeline, createCallSo
 import { createLiveKitRoom, type LiveKitSdk } from './adapters/livekit-room.js';
 import { runBrowserSession } from './session/browser-session.js';
 import type {
+  ActReport, ChatSendReport,
   JoinDriver,
   Pipeline,
   LifecycleSink,
@@ -348,6 +349,15 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
   console.log(`[bot] transcription language: ${summarize(languageControl.get())} (invocation)`);
   observeLanguage(observationOf(languageControl.get(), 'invocation'));
   const languageActs = languageActHandler(languageControl, { observe: observeLanguage });
+  // What became of a command goes back on the transcript's signed stream.
+  const actAnswers = {
+    report: (r: ChatSendReport) => liveTranscript.chatSendResult(r),
+    answer: (r: ActReport) => liveTranscript.actResult(r),
+  };
+  if (noBrowser) {
+    // A voice note and a call have no page, and their language is set once, at the start.
+    acts = teeActs(liveActs, { 'in-meeting': createActDispatch(pagelessControllers(inv.platform, actAnswers, ['reconfigure'])) });
+  }
 
 // ── voice note (#1783): no browser, no join. The note's Redis stream is the capture; the lane,
   // STT and the sinks are the meeting bot's own. Stop (the end marker) ends the note `stopped`; a
@@ -426,7 +436,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
       backend, engine: botPipeline, activity: remoteAudioActivity, recordFault: (f) => sttFaults.record(f),
     });
     acts = teeActs(liveActs, {
-      'in-meeting': createActDispatch(pagelessControllers(backend.name, (r) => liveTranscript.chatSendResult(r))),
+      'in-meeting': createActDispatch(pagelessControllers(backend.name, actAnswers)),
       'transcription-language': languageActs,
     });
     console.log(`[bot] meeting backend: ${backend.name}`);
@@ -521,12 +531,12 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
     });
     // Tee acts: `speak`/`speak_stop` reach the SpeakController (gated on voiceAgentEnabled),
     // `chat_send` reaches the ChatSender (ungated: a text act, not a voice one) and its outcome goes
-    // back to meeting-api on the signed stream, and `reconfigure` reaches the transcription-language
+    // back to meeting-api on the signed stream, as does the answer to an act it cannot do, and `reconfigure` reaches the transcription-language
     // control.
     const inMeeting = createActDispatch({
       speak: createSpeakController(session.page, inv),
       chat: createChatSender(session.page, inv),
-      report: (r) => liveTranscript.chatSendResult(r),
+      ...actAnswers,
     });
     acts = teeActs(liveActs, { 'in-meeting': inMeeting, 'transcription-language': languageActs });
   } catch (e) {
@@ -535,7 +545,10 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
     pipeline = noBrowserPipeline();
     // No lane runs, so a reconfigure only updates a setting nothing reads — still validated and
     // logged, so the act is never silently dropped.
-    acts = teeActs(liveActs, { 'transcription-language': languageActs });
+    acts = teeActs(liveActs, {
+      'in-meeting': createActDispatch(pagelessControllers(inv.platform, actAnswers)),
+      'transcription-language': languageActs,
+    });
   }
 
   // Reachability gate (#530): only meaningful under a control plane (a callback URL is set). When

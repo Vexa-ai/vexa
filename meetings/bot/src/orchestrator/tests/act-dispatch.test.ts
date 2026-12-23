@@ -95,6 +95,15 @@ for (const act of [{ action: 'leave' }, { action: 'chat_read' }, { action: 'scre
   let threw = false;
   try { await failing({ action: 'chat_send', text: 'still fine', id }); } catch { threw = true; }
   check('a report that fails never fails the act', !threw);
+
+  threw = false;
+  const lost = createActDispatch({
+    speak: { async speak() {}, async stop() {} },
+    chat: { async send() { return { sent: true, via: 'test' }; } },
+    answer: async () => { throw new Error('redis down'); },
+  });
+  try { await lost({ action: 'screen_stop' }); } catch { threw = true; }
+  check('an answer that fails never fails the act', !threw);
 }
 
 console.log(failed ? `\n❌ ${failed} check(s) failed` : '\n✅ act-dispatch: all checks passed');

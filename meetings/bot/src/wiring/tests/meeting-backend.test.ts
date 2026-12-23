@@ -58,10 +58,11 @@ function harness(startCapture?: MeetingBackend['startCapture']) {
     JSON.stringify(h.faults) === '[{"source":"capture","kind":"capture_fault","detail":"other: capture_start_failed"}]');
 }
 {
-  const reports: unknown[] = [];
-  const act = createActDispatch(pagelessControllers('other', async (r) => { reports.push(r); }, quiet));
+  const reports: unknown[] = [], answers: unknown[] = [];
+  const act = createActDispatch(pagelessControllers('other', { report: async (r) => { reports.push(r); }, answer: async (r) => { answers.push(r); } }, [], quiet));
   await act({ action: 'chat_send', text: 'hello', id: 'c1' } as never);
   await act({ action: 'speak', text: 'hello' } as never);
+  check('speaking is answered as not supported', JSON.stringify(answers) === '[{"action":"speak","outcome":"not_supported"}]', JSON.stringify(answers));
   check('a chat send is answered as not posted', JSON.stringify(reports) === '[{"id":"c1","posted":false,"reason":"unsupported_platform"}]');
 }
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
