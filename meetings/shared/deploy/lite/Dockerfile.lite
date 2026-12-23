@@ -31,7 +31,6 @@ RUN corepack enable && corepack prepare pnpm@11.7.0 --activate && pnpm --version
 
 WORKDIR /build
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json tsconfig.base.json turbo.json ./
-COPY core ./core
 COPY brain ./brain
 COPY meetings/bot ./meetings/bot
 COPY meetings/clients/mcp ./meetings/clients/mcp
@@ -239,7 +238,6 @@ COPY meetings/meeting-api/mcp.tools.v1.json                             /app/mee
 # ── Bot workspace (built tree) — placed at /app so the bot resolves /app/browser-utils.global.js
 #    and its package-relative schema/deps exactly as in the bot container. The runtime spawns it
 #    via /usr/local/bin/vexa-bot-launch (cd /app/meetings/bot && node dist/index.js). ─
-COPY --from=bot-builder /build/core              /app/core
 COPY --from=bot-builder /build/brain             /app/brain
 COPY --from=bot-builder /build/meetings          /app/meetings
 COPY --from=bot-builder /build/node_modules      /app/node_modules

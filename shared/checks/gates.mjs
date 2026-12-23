@@ -5,7 +5,7 @@
  * Usage: node shared/checks/gates.mjs [readme|isolation|isolation-py|exports|graph|graph-py|schema|
  *                                contract-version|config-contract|python|stack|node|health|access|
  *                                tracing|replay|telemetry|eval|licenses|compose|execution-env|
- *                                lite-makefile|product-version|domain-doors|fact-parity|vendor-payload|host-demands|brain-meetings|capabilities|calm|
+ *                                lite-makefile|product-version|domain-doors|image-sources|fact-parity|vendor-payload|host-demands|brain-meetings|capabilities|calm|
  *                                bank-profile|brain-packages|brain-install|fast|all]
  */
 import { readdirSync, existsSync, lstatSync, readFileSync, writeFileSync, statSync } from "node:fs";
@@ -18,6 +18,7 @@ import { execSync, execFileSync, spawn, spawnSync } from "node:child_process";
 // calls are either constant command strings or genuine shell pipelines (grep … | grep -v …
 // || true), which need a shell by construction.
 import { createHash } from "node:crypto";
+import { checkImageSources, describe as describeImageSource } from "./check-image-sources.mjs";
 import { checkDomainDoors, ALLOW_PATH as DOORS_ALLOW } from "./check-domain-doors.mjs";
 import { checkParity, MANIFEST_PATH as PARITY_MANIFEST } from "./check-parity.mjs";
 import { checkVendorPayload, NATIVE_DIR } from "./check-vendor-payload.mjs";
@@ -1827,7 +1828,15 @@ function gateBankProfile() {
   console.log("  ✓ gate:bank-profile — bank profile green: install, posture and meeting");
   return true;
 }
-const GATES = { readme: gateReadme, "lite-makefile": gateLiteMakefile, "docs-version": gateDocsVersion, "product-version": gateProductVersion, "docs-links": gateDocsLinks, dataflow: gateDataflow, calm: gateCalm, isolation: gateIsolation, "isolation-py": gateIsolationPy, exports: gateExports, graph: gateGraph, "graph-py": gateGraphPy, schema: gateSchema, "contract-version": gateContractVersion, "config-contract": gateConfigContract, "db-schema": gateDbSchema, "db-budget": gateDbBudget, python: gatePython, stack: gateStack, node: gateNode, health: gateHealth, access: gateAccess, tracing: gateTracing, replay: gateReplay, telemetry: gateTelemetry, eval: gateEval, licenses: gateLicenses, "image-licenses": gateImageLicenses, "runtime-parity": gateRuntimeParity, compose: gateCompose, "execution-env": gateExecutionEnv, "test-isolation": gateTestIsolation, "arch-report": gateArchReport, capabilities: gateCapabilities, "compose-stress": gateComposeStress, "compose-chaos": gateComposeChaos, "bank-profile": gateBankProfile, "eval-baseline": gateEvalBaseline, "contract-conformance": gateContractConformance, "domain-doors": gateDomainDoors, "fact-parity": gateFactParity, "vendor-payload": gateVendorPayload, "host-demands": gateHostDemands, "brain-meetings": gateBrainMeetings, "brain-packages": gateBrainPackages, "brain-install": gateBrainInstall };
+const GATES = { readme: gateReadme, "lite-makefile": gateLiteMakefile, "docs-version": gateDocsVersion, "product-version": gateProductVersion, "docs-links": gateDocsLinks, dataflow: gateDataflow, calm: gateCalm, isolation: gateIsolation, "isolation-py": gateIsolationPy, exports: gateExports, graph: gateGraph, "graph-py": gateGraphPy, schema: gateSchema, "contract-version": gateContractVersion, "config-contract": gateConfigContract, "db-schema": gateDbSchema, "db-budget": gateDbBudget, python: gatePython, stack: gateStack, node: gateNode, health: gateHealth, access: gateAccess, tracing: gateTracing, replay: gateReplay, telemetry: gateTelemetry, eval: gateEval, licenses: gateLicenses, "image-licenses": gateImageLicenses, "runtime-parity": gateRuntimeParity, compose: gateCompose, "execution-env": gateExecutionEnv, "test-isolation": gateTestIsolation, "arch-report": gateArchReport, capabilities: gateCapabilities, "compose-stress": gateComposeStress, "compose-chaos": gateComposeChaos, "bank-profile": gateBankProfile, "eval-baseline": gateEvalBaseline, "contract-conformance": gateContractConformance, "domain-doors": gateDomainDoors, "image-sources": gateImageSources, "fact-parity": gateFactParity, "vendor-payload": gateVendorPayload, "host-demands": gateHostDemands, "brain-meetings": gateBrainMeetings, "brain-packages": gateBrainPackages, "brain-install": gateBrainInstall };
+// gate:image-sources — every path a Dockerfile copies from its context exists (check-image-sources.mjs).
+// Reads files, runs no docker: a COPY of a removed folder otherwise fails only when the image is made.
+function gateImageSources() {
+  const { missing, images, sources } = checkImageSources(ROOT);
+  if (missing.length) return fail(["image-sources — a Dockerfile copies what its context does not hold:", ...missing.map((m) => "   " + describeImageSource(m))]);
+  console.log(`  ✓ gate:image-sources — ${sources} copied source(s) in ${images} Dockerfile(s), every one there`);
+  return true;
+}
 // gate:docs-links — every docs page compiles and every internal link resolves. `mint broken-links`
 // EXITS 0 when it cannot parse a page ("Unable to parse <page> - … Expected a closing tag for <ext>")
 // and then checks nothing, so its exit code alone proved nothing: a page with a bare `<placeholder>`
@@ -1980,7 +1989,7 @@ if (which === "seal-arch") {
 // faster or leave it to the full suite. gate:contract-conformance runs pytest; gate:python has it.
 const FAST = ["schema 0/4", "schema 1/4", "schema 2/4", "schema 3/4", "fact-parity", "licenses", "graph", "isolation",
   "config-contract", "dataflow", "domain-doors", "product-version", "capabilities", "brain-meetings", "isolation-py,graph-py,test-isolation", "readme,exports,contract-version,execution-env",
-  "vendor-payload,docs-version,db-schema,lite-makefile"];
+  "vendor-payload,docs-version,db-schema,lite-makefile,image-sources"];
 const FAST_GATES = [...new Set(FAST.flatMap((j) => j.split(" ")[0].split(",")))];
 if (which === "fast") {
   const started = performance.now();
