@@ -68,135 +68,26 @@ from vexa_identity.person import transcription_prefs as transcription_language_m
 from vexa_identity.deployment_settings.settings import (MODELS_FIELDS, TRANSCRIPTION_FIELDS,
                                                         apply_config_update, read_platform_setting,
                                                         validate_config_fields)
+from vexa_identity.callers.admin_key import verify_admin_token
 from vexa_identity.callers.internal_secret import check_internal
+from vexa_identity.callers.person_key import (get_current_person, get_current_person_for_update,
+                                              get_current_user, get_current_user_for_update)
+from vexa_identity.accounts.emails import normalise_email
+from vexa_identity.accounts.keys import mint_key
+from vexa_identity.bot_limits.capture_signal import resolve_capture_signal
+from vexa_identity.deployment_settings.effective import effective_models, resolve_effective
+from vexa_identity.people.account_view import UserResponse
+from vexa_identity.people.load import load_user
+from vexa_identity.people.masking import mask_secret
+from vexa_identity.signin.admin_claim import (ADMIN_CLAIM_LOCK, admin_claimed, claim_record,
+                                              issue_admin_claim_code, write_claim_record)
 
 claim_log = logging.getLogger("admin_api.claim")
 logger = logging.getLogger("admin_api")
 
-ADMIN_KEY_HEADER = APIKeyHeader(name="X-Admin-API-Key", auto_error=False)
-USER_KEY_HEADER = APIKeyHeader(name="X-API-Key", auto_error=False)
-
-
-def _admin_token() -> Optional[str]:
-    return os.getenv("ADMIN_API_TOKEN")
-
-
-def normalise_email(email: str) -> str:
-    """The address as this service STORES it, for a row it is creating now.
-
-    An address is one account whatever case it was typed in, and every lookup here already
-    folds case. Folding on the READ side alone leaves two holes the folding cannot close:
-
-      * two concurrent `POST /admin/users` with `Anna@x` and `anna@x` both miss the lookup and both
-        insert — the read fold has no way to serialise them. Stored folded, the SECOND one collides
-        with the `users.email` UNIQUE index that already exists, and `create_user` re-resolves it to
-        the first row. The race closes on a constraint rather than on timing.
-      * `lower(email)` cannot be unique while the stored values disagree in case, so the functional
-        index that would enforce one-address-one-account for good stays non-unique until an operator
-        reconciles the rows an instance already holds (schema/MIGRATION-0007-users-email-lower.md).
-
-    NEW ROWS ONLY. Nothing here rewrites an address already stored: an existing row's case is the
-    case its person typed, mail already goes there, and a migration that rewrote every address to
-    chase an index would be changing data to suit a query plan."""
-    return (email or "").strip().lower()
-
-
-async def verify_admin_token(admin_api_key: str = Security(ADMIN_KEY_HEADER)):
-    token = _admin_token()
-    if not token:
-        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR,
-                            detail="Admin authentication is not configured on the server.")
-    if not admin_api_key or not hmac.compare_digest(admin_api_key, token):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Invalid or missing admin token.")
-
-
-async def get_current_user(api_key: str = Security(USER_KEY_HEADER),
-                           db: AsyncSession = Depends(get_db)) -> User:
-    if not api_key:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="Missing API Key")
-    found = await validate_mod.find_key(db, select(APIToken), api_key)
-    if not found:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Invalid API Key")
-    row = found[0]
-    token_scopes = set(row.scopes) if row.scopes else set()
-    if not token_scopes & VALID_SCOPES:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Token scope not authorized for this endpoint")
-    user = (await db.execute(select(User).where(User.id == row.user_id))).scalars().first()
-    if not user:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Invalid API Key")
-    return user
-
-
-async def get_current_user_for_update(
-    user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-) -> User:
-    return (
-        await db.execute(
-            select(User)
-            .where(User.id == user.id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-    ).scalar_one()
-
 
 #: The most people one `/internal/presence` read answers — a desktop's members, bounded.
 PRESENCE_IDS_MAX = 200
-
-
-#: What a worker with nobody in the loop is told when it tries to change one of its person's settings.
-UNWATCHED_SETTING_REFUSAL = ("a setting changes only while the person is in the chat — ask them, "
-                             "and change it on their next turn")
-
-
-#: The one body every service answers a turn other people read with (gateway-identity.v1).
-SHARED_REFUSAL = {
-    "status": "refused",
-    "reason": "shared_conversation",
-    "instruction": "Other people read this conversation, so its answer may use only what every one "
-                   "of them can read. Say you cannot use it here, and offer to answer in the "
-                   "person's private chat; do not retry it another way.",
-}
-
-
-async def get_current_person(request: Request,
-                             api_key: str = Security(USER_KEY_HEADER),
-                             db: AsyncSession = Depends(get_db)) -> User:
-    """The person behind the settings door: their own API key, OR a worker's delegation token acting
-    for them (Vexa-ai/vexa#1783).
-
-    The chat's agent reaches `settings` and `workspace_regime` through the one MCP, which carries the
-    worker's `vxd_…` token back through the gateway. A token-table lookup alone answered every such
-    call `403 Invalid API Key`. The token is verified exactly as `/internal/validate` verifies it
-    (signature, expiry, live record, account still exists). Reads are open to any worker for its
-    person; a CHANGE needs the person in the loop (regime `human`).
-
-    Only the settings and workspace-regime routes use this; the rest of `/user/*` keeps
-    `get_current_user`."""
-    if api_key and validate_mod.delegation_mod.is_delegation_token(api_key):
-        ident = await validate_mod._validate_delegation(api_key, db)
-        dlg = ident.get("delegation") or {}
-        if dlg.get("shared") is True or dlg.get("principal_kind") == "workspace":
-            # A turn other people read (a room's or a shared chat's, or a WORKSPACE
-            # principal) reaches none of a person's settings, regime or profile — the gateway
-            # refuses it first (routes.v1 `shared: refuse`); this is the same answer here.
-            raise HTTPException(status.HTTP_403_FORBIDDEN, detail=SHARED_REFUSAL)
-        regime = (ident.get("delegation") or {}).get("regime")
-        if request.method not in ("GET", "HEAD") and regime != "human":
-            raise HTTPException(status.HTTP_403_FORBIDDEN, detail=UNWATCHED_SETTING_REFUSAL)
-        user = (await db.execute(select(User).where(User.id == int(ident["user_id"])))).scalars().first()
-        if not user:
-            raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="Invalid delegation: no such user")
-        return user
-    return await get_current_user(api_key, db)
-
-
-async def get_current_person_for_update(
-    user: User = Depends(get_current_person),
-    db: AsyncSession = Depends(get_db),
-) -> User:
-    return await get_current_user_for_update(user, db)
 
 
 # --- request/response models ---
@@ -259,38 +150,6 @@ class UserAdminPatch(BaseModel):
         if self.max_concurrent_bots is None and not has_data:
             raise ValueError("at least one user field must be supplied")
         return self
-
-
-class UserResponse(BaseModel):
-    id: int
-    email: str
-    name: Optional[str] = None
-    max_concurrent_bots: int
-    data: Dict[str, Any] = Field(default_factory=dict)
-
-    @field_serializer("data")
-    def omit_stored_secrets(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """The account's data with no stored credential in it — this is every `/admin/users*` read.
-        The webhook secret is left out; the model key and the transcription token become
-        ``<field>_set`` plus the masked tail ``/user/webhook`` shows; a calendar feed URL becomes
-        ``ics_url_set`` plus its masked form. The internal-tier routes are where services read them."""
-        out = {key: value for key, value in data.items() if key != "webhook_secret"}
-        for key, field in (("model_prefs", "api_key"), ("transcription_prefs", "token")):
-            prefs = out.get(key)
-            if isinstance(prefs, dict) and field in prefs:
-                prefs = dict(prefs)
-                secret = prefs.pop(field)
-                prefs[f"{field}_set"] = bool(secret)
-                prefs[field] = _mask_secret(secret if isinstance(secret, str) else None)
-                out[key] = prefs
-        if isinstance(out.get("calendar_connections"), list):
-            out["calendar_connections"] = [_masked_feed(c) if isinstance(c, dict) else c
-                                           for c in out["calendar_connections"]]
-        if "calendar_ics_url" in out:
-            out.update(_masked_feed({"ics_url": out.pop("calendar_ics_url")}, prefix="calendar_"))
-        return out
-
-    model_config = {"from_attributes": True}
 
 
 class TokenResponse(BaseModel):
@@ -451,188 +310,6 @@ class TranscriptionPrefsUpdate(BaseModel):
     # contract's rulebook (`transcription_language.apply`) refuses with a message naming the fix.
     language: Optional[Any] = None
     allowed_languages: Optional[Any] = None
-
-
-def _masked_feed(connection: dict, *, prefix: str = "") -> dict:
-    """A calendar connection with its feed URL (a credential) replaced by whether one is set and the
-    masked form the calendar routes show (host and the last four characters)."""
-    out = {k: v for k, v in connection.items() if k != "ics_url"}
-    url = connection.get("ics_url") if isinstance(connection.get("ics_url"), str) else ""
-    out[f"{prefix}ics_url_set"] = bool(url)
-    out[f"{prefix}ics_url_masked"] = f"{urlparse(url).hostname or ''}/…{url[-4:]}" if url else None
-    return out
-
-
-def _mask_secret(secret: Optional[str]) -> Optional[str]:
-    """The webhook-secret masking rule: never echo a stored secret in the clear — last 4 chars
-    behind asterisks, enough to recognize WHICH secret is set."""
-    if not secret:
-        return None
-    return "********" + (secret[-4:] if len(secret) > 8 else "")
-
-
-def _resolve_effective(user_cfg: dict, platform_cfg: dict, fields: tuple) -> dict:
-    """FIELD-BY-FIELD user > platform. Only set fields appear — env fallback stays downstream."""
-    out: dict = {}
-    for field in fields:
-        value = user_cfg.get(field) or platform_cfg.get(field)
-        if value:
-            out[field] = value
-    return out
-
-
-#: The models fields that belong to an endpoint: its credential and its server-specific request
-#: fields. They follow the endpoint's owner, never the field-by-field merge.
-_ENDPOINT_BOUND_MODEL_FIELDS = ("api_key", "extra_body")
-
-
-def _effective_models(user_cfg: dict, platform_cfg: dict) -> dict:
-    """The person's effective Settings → Models: user over platform, field by field — except that a
-    person who names their OWN endpoint (``base_url``) brings that endpoint's credential and request
-    fields too. Those are never filled from the platform record, which holds the operator's for the
-    operator's endpoint; the same rule bot-context applies to a person's transcription URL."""
-    out = _resolve_effective(user_cfg, platform_cfg, MODELS_FIELDS)
-    if str(user_cfg.get("base_url") or "").strip():
-        for field in _ENDPOINT_BOUND_MODEL_FIELDS:
-            if user_cfg.get(field):
-                out[field] = user_cfg[field]
-            else:
-                out.pop(field, None)
-    return out
-
-
-_FLAG_FALSE = ("false", "0", "no", "off")
-_FLAG_TRUE = ("true", "1", "yes", "on")
-
-
-def _as_flag(value) -> Optional[bool]:
-    """TRI-STATE read of a stored boolean-ish setting: ``True``/``False`` when the field carries a
-    recognized value, ``None`` when it is absent, empty, or unrecognized.
-
-    Tri-state is load-bearing here, unlike ``_resolve_effective``'s truthiness fold: a stored
-    ``"false"`` is exactly what a kill switch is FOR, and ``if value:`` would discard it and fall
-    through to the next tier. An unrecognized value resolves to ``None`` (fall through) rather than
-    to a guess — same discipline as meeting-api's ``env_flag``: a typo is not an explicit opt-out.
-    """
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, str):
-        v = value.strip().lower()
-        if v in _FLAG_TRUE:
-            return True
-        if v in _FLAG_FALSE:
-            return False
-    return None
-
-
-#: The deployment's default for the captured-signal tape, the last tier below. meeting-api reads
-#: the same key for the case where it gets no answer from here. The Helm chart sets it to false.
-CAPTURE_SIGNAL_DEFAULT_ENV = "VEXA_CAPTURE_SIGNAL_DEFAULT"
-
-
-def capture_signal_default(raw: Optional[str] = None) -> bool:
-    """``VEXA_CAPTURE_SIGNAL_DEFAULT`` as a boolean: unset or empty is ``True`` (compose and Lite,
-    unchanged); a recognized value is honoured; anything else raises ``ValueError``, which the boot
-    turns into a refusal (``__main__``). ``raw`` is the test seam."""
-    value = os.getenv(CAPTURE_SIGNAL_DEFAULT_ENV) if raw is None else raw
-    if value is None or not value.strip():
-        return True
-    flag = _as_flag(value)
-    if flag is None:
-        raise ValueError(f"{CAPTURE_SIGNAL_DEFAULT_ENV}={value!r} is not a recognized boolean "
-                         f"({'/'.join(_FLAG_TRUE)} / {'/'.join(_FLAG_FALSE)})")
-    return flag
-
-
-def _resolve_capture_signal(user_data: dict, platform_diagnostics: dict,
-                            deployment_default: Optional[bool] = None) -> bool:
-    """Whether this user's bots tee the captured-signal tape: user > platform_settings > the
-    deployment default (``VEXA_CAPTURE_SIGNAL_DEFAULT``; unset = ON).
-
-    ON where nothing is configured is the product decision for compose and Lite: prod meetings are
-    the fixture source. The Helm chart ships the deployment default OFF, so an enterprise install
-    tapes nothing unless an operator turns it on. The flags exist to change collection fleet-wide
-    with no redeploy (``PUT /internal/settings/diagnostics {"capture_signal": "false"}``), and
-    per-user (``users.data["diagnostics"]["capture_signal"]``) for one account.
-    ``deployment_default`` is the test seam; ``None`` reads the environment.
-    """
-    for source in (user_data.get("diagnostics") or {}, platform_diagnostics or {}):
-        flag = _as_flag(source.get("capture_signal") if isinstance(source, dict) else None)
-        if flag is not None:
-            return flag
-    return capture_signal_default() if deployment_default is None else deployment_default
-
-
-# ── the admin claim, at module level so the boot hook can issue a code before any request ─────────
-#: The app-wide advisory-lock key every admin-claim write serializes under.
-ADMIN_CLAIM_LOCK = 0x5EC4_AD31
-
-
-async def admin_claimed(db: AsyncSession) -> bool:
-    """Has the admin ROLE been claimed on a user row? (VEXA_ADMIN_EMAILS is the other half of "is
-    there an admin"; the instance state joins them.)"""
-    row = (await db.execute(
-        select(User.id).where(User.data["is_admin"].astext == "true").limit(1)
-    )).first()
-    return row is not None
-
-
-async def _claim_record(db: AsyncSession) -> dict:
-    row = await db.get(PlatformSetting, claim_code.ROW_KEY)
-    return dict(row.value) if row is not None and isinstance(row.value, dict) else {}
-
-
-async def _write_claim_record(db: AsyncSession, value: dict) -> None:
-    """Stage the claim row (the caller commits). Clearing writes `{}` — a consumed code."""
-    row = await db.get(PlatformSetting, claim_code.ROW_KEY)
-    if row is None:
-        row = PlatformSetting(key=claim_code.ROW_KEY, value=value)
-    else:
-        row.value = value
-    db.add(row)
-
-
-async def issue_admin_claim_code(db: AsyncSession, *, host: str, now: datetime,
-                                 force: bool = False) -> "tuple[Optional[str], str]":
-    """Issue the one-time admin claim code for an unclaimed instance — (code, note), code None when
-    none was issued and the note says why. Under the claim lock, so a boot never races a claim.
-
-    No code while VEXA_ADMIN_EMAILS names the admins or a user holds the role (any stale code is
-    retired). A code another replica issued moments ago is kept unless `force` (an explicit release
-    of the role asks for a new one)."""
-    from sqlalchemy import text as sa_text
-    await db.execute(sa_text("SELECT pg_advisory_xact_lock(:key)"), {"key": ADMIN_CLAIM_LOCK})
-    admins, _ = admin_claim.admin_emails()
-    rec = await _claim_record(db)
-    if admins or await admin_claimed(db):
-        if claim_code.is_live(rec):
-            await _write_claim_record(db, {})
-        await db.commit()
-        return None, ("VEXA_ADMIN_EMAILS names the administrators" if admins
-                      else "an administrator has claimed this instance")
-    holder = None if force else claim_code.held_elsewhere(rec, host=host, now=now)
-    if holder:
-        await db.commit()
-        return None, f"replica {holder} issued the claim code moments ago — it is in that replica's log"
-    code = claim_code.generate()
-    await _write_claim_record(db, claim_code.record(code, host=host, now=now))
-    await db.commit()
-    return code, "issued"
-
-
-def mint_key(db: AsyncSession, *, user_id: int, scopes: List[str], name: Optional[str],
-             expires_at: Optional[datetime], created_at: Optional[datetime] = None) -> APIToken:
-    """THE ONE PLACE A KEY IS MINTED — `POST /admin/users/{id}/tokens` and `POST /connect`
-    (app/connect.py) both call it. One `api_tokens` row, its value prefixed by its first scope, added
-    to the caller's transaction (the caller commits). Always a KEY: nothing here reaches
-    `kind`; a session is minted only by `POST /internal/sessions` (app/sessions.py). The value is
-    answered from this object, never re-read: the row may not keep it (MIGRATION-0013)."""
-    value = generate_prefixed_token(scopes[0])
-    tok = APIToken(token=value, token_hash=token_hash(value), user_id=user_id, scopes=list(scopes),
-                   name=name, created_at=created_at or datetime.utcnow(), expires_at=expires_at,
-                   kind="key")
-    db.add(tok)
-    return tok
 
 
 def create_app() -> FastAPI:
@@ -876,7 +553,7 @@ def create_app() -> FastAPI:
                 "effort": prefs.get("effort"), "runner": prefs.get("runner"),
                 "extra_body": prefs.get("extra_body"), "default_model": prefs.get("default_model"),
                 "api_key_set": bool(prefs.get("api_key")),
-                "api_key": _mask_secret(prefs.get("api_key"))}
+                "api_key": mask_secret(prefs.get("api_key"))}
 
     @app.delete("/admin/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT,
                 dependencies=[Depends(verify_admin_token)])
@@ -1032,7 +709,7 @@ def create_app() -> FastAPI:
         return {
             "webhook_url": data.get("webhook_url"),
             "webhook_secret_set": bool(secret),
-            "webhook_secret": _mask_secret(secret),
+            "webhook_secret": mask_secret(secret),
             "webhook_events": data.get("webhook_events"),
         }
 
@@ -1278,7 +955,7 @@ def create_app() -> FastAPI:
             "runner": prefs.get("runner"),
             "default_model": prefs.get("default_model"),
             "api_key_set": bool(prefs.get("api_key")),
-            "api_key": _mask_secret(prefs.get("api_key")),
+            "api_key": mask_secret(prefs.get("api_key")),
         }
 
     @app.put("/user/transcription")
@@ -1386,7 +1063,7 @@ def create_app() -> FastAPI:
         return {
             "url": prefs.get("url"),
             "token_set": bool(prefs.get("token")),
-            "token": _mask_secret(prefs.get("token")),
+            "token": mask_secret(prefs.get("token")),
             "model": prefs.get("model"),
             **transcription_language_mod.read(prefs),
         }
@@ -1407,26 +1084,8 @@ def create_app() -> FastAPI:
     app.include_router(validate_mod.router)  # POST /internal/validate — the gateway's authz oracle
     app.include_router(signin_links_mod.router)  # POST /internal/signin-links/redeem — a link signs in once
 
-    async def _load_user(
-        user_id: str,
-        db: AsyncSession,
-        *,
-        for_update: bool = False,
-    ) -> User:
-        try:
-            uid = int(user_id)
-        except (TypeError, ValueError):
-            raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Unknown user")
-        statement = select(User).where(User.id == uid)
-        if for_update:
-            statement = statement.with_for_update()
-        user = (await db.execute(statement)).scalar_one_or_none()
-        if user is None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Unknown user")
-        return user
-
     # --- internal tier: the org (MIGRATION-0008) — an account's home org and role, read-only.
-    app.include_router(orgs_mod.build_router(_load_user))
+    app.include_router(orgs_mod.build_router(load_user))
 
     # --- internal tier: the workspace principal (MIGRATION-0009).
     from vexa_identity.membership import principals as principals_mod  # noqa: PLC0415
@@ -1493,7 +1152,7 @@ def create_app() -> FastAPI:
         from sqlalchemy.orm import attributes
 
         check_internal(request)
-        user = await _load_user(
+        user = await load_user(
             str(payload.user_id),
             db,
             for_update=True,
@@ -1502,7 +1161,7 @@ def create_app() -> FastAPI:
                          {"key": _BOOTSTRAP_ADMIN_LOCK})
         admins, _ = admin_claim.admin_emails()
         claimed_already = await _admin_exists(db)
-        code_ok = claim_code.matches(payload.claim_code, await _claim_record(db))
+        code_ok = claim_code.matches(payload.claim_code, await claim_record(db))
         allowed, why = admin_claim.may_claim(
             user.email, admin_claimed=claimed_already, admins=admins,
             allow=await _effective_allow(db), code_ok=code_ok)
@@ -1513,7 +1172,7 @@ def create_app() -> FastAPI:
         user.data = data
         attributes.flag_modified(user, "data")
         db.add(user)
-        await _write_claim_record(db, {})          # the code works once
+        await write_claim_record(db, {})          # the code works once
         await db.commit()
         return {"claimed": True, "admin_exists": True, "why": why}
 
@@ -1558,7 +1217,7 @@ def create_app() -> FastAPI:
         if user is None and not admins and not allow:
             admin_claimed_now = await _admin_exists(db)
             if not admin_claimed_now:
-                code_ok = claim_code.matches(claim_code_value, await _claim_record(db))
+                code_ok = claim_code.matches(claim_code_value, await claim_record(db))
         return admission.decide(
             email,
             user_exists=user is not None,
@@ -1579,7 +1238,7 @@ def create_app() -> FastAPI:
         return made.id
 
     app.include_router(connect_mod.build_router(find_or_create=_connect_find_or_create,
-                                                admission=_admission, load_user=_load_user,
+                                                admission=_admission, load_user=load_user,
                                                 mint_key=mint_key))
 
     @app.post("/internal/admin-claim/check", include_in_schema=False,
@@ -1592,7 +1251,7 @@ def create_app() -> FastAPI:
         check_internal(request)
         admins, _ = admin_claim.admin_emails()
         valid = (not admins and not await _admin_exists(db)
-                 and claim_code.matches(payload.claim_code, await _claim_record(db)))
+                 and claim_code.matches(payload.claim_code, await claim_record(db)))
         return {"valid": bool(valid)}
 
     # --- GET /internal/users/by-email/{email} → JUST the id, for the internal tier ---
@@ -1669,7 +1328,7 @@ def create_app() -> FastAPI:
     async def internal_user_identity(user_id: str, request: Request,
                                      db: AsyncSession = Depends(get_db)):
         check_internal(request)
-        user = await _load_user(user_id, db)
+        user = await load_user(user_id, db)
         from vexa_identity.membership import principals as principals_mod  # noqa: PLC0415
         if principals_mod.is_principal_account(user):
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Unknown user")
@@ -1683,7 +1342,7 @@ def create_app() -> FastAPI:
         after any deployment env was written — so an env allow-list could never have been the
         definition of who may rewrite how every agent in the company behaves."""
         check_internal(request)
-        user = await _load_user(user_id, db)
+        user = await load_user(user_id, db)
         # `admin_account` is the question agent-api actually asks before it lets anybody write
         # `_global`: is this the deployment's dedicated admin account (app/admin_account.py)? It is
         # NOT `is_admin` — the instance admin is a person, and a person's chats read `_global` only.
@@ -1703,7 +1362,7 @@ def create_app() -> FastAPI:
         delete the user or anything they own — role, and only role."""
         from sqlalchemy.orm import attributes
         check_internal(request)
-        user = await _load_user(str(payload.get("user_id", "")), db, for_update=True)
+        user = await load_user(str(payload.get("user_id", "")), db, for_update=True)
         data = dict(user.data or {})
         had = data.pop("is_admin", None) is True
         user.data = data
@@ -1729,7 +1388,7 @@ def create_app() -> FastAPI:
     @app.get("/internal/users/{user_id}/memberships", include_in_schema=False)
     async def list_memberships(user_id: str, request: Request, db: AsyncSession = Depends(get_db)):
         check_internal(request)
-        user = await _load_user(user_id, db)
+        user = await load_user(user_id, db)
         data = user.data if isinstance(user.data, dict) else {}
         return {"memberships": data.get("memberships", [])}
 
@@ -1753,7 +1412,7 @@ def create_app() -> FastAPI:
         """Upsert {workspace_id, role, added_at} into the user's memberships[] (idempotent per ws)."""
         check_internal(request)
         from sqlalchemy.orm import attributes
-        user = await _load_user(user_id, db, for_update=True)
+        user = await load_user(user_id, db, for_update=True)
         ws_id = payload.get("workspace_id")
         if not ws_id:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="workspace_id required")
@@ -1774,7 +1433,7 @@ def create_app() -> FastAPI:
                                 db: AsyncSession = Depends(get_db)):
         check_internal(request)
         from sqlalchemy.orm import attributes
-        user = await _load_user(user_id, db, for_update=True)
+        user = await load_user(user_id, db, for_update=True)
         data = dict(user.data or {})
         memberships = [m for m in (data.get("memberships") or []) if m.get("workspace_id") != workspace_id]
         data["memberships"] = memberships
@@ -1832,7 +1491,7 @@ def create_app() -> FastAPI:
         The person is named in the PATH by the caller, so an unauthenticated answer here would be a
         cross-user read of somebody's private preferences."""
         check_internal(request)
-        user = await _load_user(user_id, db)
+        user = await load_user(user_id, db)
         data = user.data if isinstance(user.data, dict) else {}
         # + the notification policy the delivery gate reads: one read, the
         # same door, so flows never has to ask twice before it decides whether to mail somebody.
@@ -1899,7 +1558,7 @@ def create_app() -> FastAPI:
             })
         from sqlalchemy.orm import attributes
 
-        user = await _load_user(user_id, db, for_update=True)
+        user = await load_user(user_id, db, for_update=True)
         try:
             user.data = person_settings_mod.apply(
                 user.data if isinstance(user.data, dict) else {}, payload)
@@ -1924,7 +1583,7 @@ def create_app() -> FastAPI:
         check_internal(request)
         from sqlalchemy.orm import attributes
 
-        user = await _load_user(user_id, db, for_update=True)
+        user = await load_user(user_id, db, for_update=True)
         data = user.data if isinstance(user.data, dict) else {}
         try:
             new_data, bound = provider_subjects_mod.bind(data, payload.subject)
@@ -1950,7 +1609,7 @@ def create_app() -> FastAPI:
         from sqlalchemy.orm import attributes
         from vexa_identity.person.profile import profile as public_profile_mod
 
-        user = await _load_user(user_id, db, for_update=True)
+        user = await load_user(user_id, db, for_update=True)
         data = user.data if isinstance(user.data, dict) else {}
         try:
             new_data = public_profile_mod.record_email_verified(data, str(user.email or ""), via=payload.via)
@@ -1991,7 +1650,7 @@ def create_app() -> FastAPI:
                                 detail="body must be the old .settings.json object")
         from sqlalchemy.orm import attributes
 
-        user = await _load_user(user_id, db, for_update=True)
+        user = await load_user(user_id, db, for_update=True)
         new_data, imported, kept, dropped = person_settings_mod.plan_import(
             user.data if isinstance(user.data, dict) else {}, payload)
         user.data = new_data
@@ -2014,7 +1673,7 @@ def create_app() -> FastAPI:
     @app.get("/internal/users/{user_id}/bot-context", include_in_schema=False)
     async def get_bot_context(user_id: str, request: Request, db: AsyncSession = Depends(get_db)):
         check_internal(request)
-        user = await _load_user(user_id, db)
+        user = await load_user(user_id, db)
         data = user.data if isinstance(user.data, dict) else {}
         resp: dict = {
             # The admin account launches no bot, whatever its row says (app/admin_account.py).
@@ -2035,7 +1694,7 @@ def create_app() -> FastAPI:
         person = data.get("person_settings") if isinstance(data.get("person_settings"), dict) else {}
         resp["guest_prelobby_failure"] = platform_settings_mod.guest_prelobby_failure(
             person.get("guest_prelobby_failure"), await read_platform_setting("meet_join", db))
-        resp["capture_signal"] = _resolve_capture_signal(
+        resp["capture_signal"] = resolve_capture_signal(
             data, await read_platform_setting("diagnostics", db)
         )
         # The account's bot limits (bot-limits.v1): always stated, so meetings can tell an identity
@@ -2064,7 +1723,7 @@ def create_app() -> FastAPI:
         else:
             # A person's model names what THEIR endpoint serves. With no endpoint of their own it is
             # not sent to the deployment's, which would answer it as an unknown model.
-            transcription = _resolve_effective(
+            transcription = resolve_effective(
                 {k: v for k, v in user_transcription.items() if k != "model"},
                 platform_transcription,
                 TRANSCRIPTION_FIELDS,
@@ -2092,9 +1751,9 @@ def create_app() -> FastAPI:
     @app.get("/internal/users/{user_id}/model-config", include_in_schema=False)
     async def get_model_config(user_id: str, request: Request, db: AsyncSession = Depends(get_db)):
         check_internal(request)
-        user = await _load_user(user_id, db)
+        user = await load_user(user_id, db)
         data = user.data if isinstance(user.data, dict) else {}
-        return {"models": _effective_models(
+        return {"models": effective_models(
             data.get("model_prefs") or {},
             await read_platform_setting("models", db),
         )}

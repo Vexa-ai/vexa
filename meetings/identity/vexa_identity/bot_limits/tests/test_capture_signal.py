@@ -5,7 +5,7 @@ heard of the flag tapes every meeting. The flag is a KILL switch, resolved user 
 > default-on, and its whole reason to exist is stopping collection fleet-wide with no redeploy.
 
 Two layers, deliberately split:
-  * the RESOLVER (``_resolve_capture_signal``) — pure, so the three resolutions + the default + the
+  * the RESOLVER (``resolve_capture_signal``) — pure, so the three resolutions + the default + the
     unrecognized-value fall-through are provable with no docker, no DB, no HTTP;
   * the EDGE (bot-context over the internal secret) — the same testcontainers-PG harness the other
     settings evals use, proving the platform kill switch reaches the response and that clearing it
@@ -19,7 +19,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 
 from vexa_identity import db as app_db
-from vexa_identity.app import _resolve_capture_signal, create_app
+from vexa_identity.app import create_app
+from vexa_identity.bot_limits.capture_signal import resolve_capture_signal
 from vexa_identity.schema.models import Base
 from vexa_identity.schema.sync import ensure_schema_sync
 
@@ -32,40 +33,40 @@ from test_stack_admin_api import ADMIN_TOKEN, INTERNAL_SECRET, _admin, _dispose_
 def test_capture_signal_defaults_on_when_nothing_is_configured():
     # Absence of every flag = ON. A deployment nobody
     # has configured still produces fixtures.
-    assert _resolve_capture_signal({}, {}) is True
-    assert _resolve_capture_signal({"diagnostics": {}}, {}) is True
-    assert _resolve_capture_signal({}, {"capture_signal": ""}) is True
+    assert resolve_capture_signal({}, {}) is True
+    assert resolve_capture_signal({"diagnostics": {}}, {}) is True
+    assert resolve_capture_signal({}, {"capture_signal": ""}) is True
 
 
 def test_capture_signal_platform_kill_switch():
     # The one operation that matters in an incident: one settings write, no redeploy, all bots stop.
-    assert _resolve_capture_signal({}, {"capture_signal": "false"}) is False
-    assert _resolve_capture_signal({}, {"capture_signal": "0"}) is False
-    assert _resolve_capture_signal({}, {"capture_signal": "off"}) is False
-    assert _resolve_capture_signal({}, {"capture_signal": "true"}) is True
+    assert resolve_capture_signal({}, {"capture_signal": "false"}) is False
+    assert resolve_capture_signal({}, {"capture_signal": "0"}) is False
+    assert resolve_capture_signal({}, {"capture_signal": "off"}) is False
+    assert resolve_capture_signal({}, {"capture_signal": "true"}) is True
 
 
 def test_capture_signal_user_beats_platform_in_both_directions():
     off_user = {"diagnostics": {"capture_signal": "false"}}
     on_user = {"diagnostics": {"capture_signal": "true"}}
     # An account that must not be taped stays off even where the platform collects…
-    assert _resolve_capture_signal(off_user, {"capture_signal": "true"}) is False
-    assert _resolve_capture_signal(off_user, {}) is False
+    assert resolve_capture_signal(off_user, {"capture_signal": "true"}) is False
+    assert resolve_capture_signal(off_user, {}) is False
     # …and an explicit per-user ON survives the platform kill switch (opt-in for a debug account).
-    assert _resolve_capture_signal(on_user, {"capture_signal": "false"}) is True
+    assert resolve_capture_signal(on_user, {"capture_signal": "false"}) is True
     # Booleans read the same as the string form (a DB-level write may store a real JSON bool).
-    assert _resolve_capture_signal({"diagnostics": {"capture_signal": False}}, {}) is False
+    assert resolve_capture_signal({"diagnostics": {"capture_signal": False}}, {}) is False
 
 
 def test_capture_signal_unrecognized_value_falls_through_instead_of_guessing():
     # A typo is not an explicit opt-out (meeting-api env_flag's rule). It falls through to the next
     # tier — so a mistyped USER value still sees the platform kill switch, rather than silently
     # re-enabling collection on an account the operator meant to exclude.
-    assert _resolve_capture_signal({"diagnostics": {"capture_signal": "flase"}},
+    assert resolve_capture_signal({"diagnostics": {"capture_signal": "flase"}},
                                    {"capture_signal": "false"}) is False
-    assert _resolve_capture_signal({"diagnostics": {"capture_signal": "flase"}}, {}) is True
+    assert resolve_capture_signal({"diagnostics": {"capture_signal": "flase"}}, {}) is True
     # A non-dict diagnostics blob never raises — it resolves to the default.
-    assert _resolve_capture_signal({"diagnostics": "nope"}, {}) is True
+    assert resolve_capture_signal({"diagnostics": "nope"}, {}) is True
 
 
 # ── the edge: bot-context over the internal secret (testcontainers PG) ─────────────────────────

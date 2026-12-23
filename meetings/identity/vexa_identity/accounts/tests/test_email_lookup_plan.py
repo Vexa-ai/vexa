@@ -20,7 +20,8 @@ from __future__ import annotations
 
 import inspect
 
-from vexa_identity.app import create_app, normalise_email
+from vexa_identity.accounts.emails import normalise_email
+from vexa_identity.app import create_app
 from vexa_identity.schema.models import User
 
 

@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from vexa_identity import db as app_db
-from vexa_identity import app as main_mod
+from vexa_identity.callers import person_key
 from vexa_identity.person import notification_policy as np
 from vexa_identity.app import create_app
 from vexa_identity.schema.models import User
@@ -103,8 +103,8 @@ def client(monkeypatch, person):
         return person
 
     app.dependency_overrides[app_db.get_db] = _db
-    for dep in (main_mod.get_current_user, main_mod.get_current_user_for_update,
-                main_mod.get_current_person, main_mod.get_current_person_for_update):
+    for dep in (person_key.get_current_user, person_key.get_current_user_for_update,
+                person_key.get_current_person, person_key.get_current_person_for_update):
         app.dependency_overrides[dep] = _me
     with TestClient(app) as c:
         yield c

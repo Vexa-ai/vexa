@@ -1,6 +1,6 @@
 """The account view every `/admin/users*` route answers with carries no stored credential, and a
 masked read-back written to a credential field is no write. No database: the shapes themselves."""
-from vexa_identity.app import UserResponse
+from vexa_identity.people.account_view import UserResponse
 from vexa_identity.deployment_settings.settings import validate_config_fields
 
 

@@ -15,7 +15,8 @@ from fastapi.testclient import TestClient
 from vexa_identity import db as app_db
 from vexa_identity.person.profile import profile as pp
 from vexa_identity.person.profile import doors as profile_doors
-from vexa_identity.app import create_app, get_current_person, get_current_person_for_update
+from vexa_identity.app import create_app
+from vexa_identity.callers.person_key import get_current_person, get_current_person_for_update
 
 
 def _published(name="Jonas Example", **extra):

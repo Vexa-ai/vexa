@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import pytest
 
 from vexa_identity.signin import claim_code
-from vexa_identity.app import issue_admin_claim_code
+from vexa_identity.signin.admin_claim import issue_admin_claim_code
 
 NOW = datetime(2026, 10, 8, 12, 0, tzinfo=timezone.utc)
 

@@ -107,13 +107,13 @@ def client(monkeypatch, people):
 
 def _own_key(client, monkeypatch, user):
     """The person's own API key: the token-table lookup, stubbed to answer this person."""
-    from vexa_identity import app as main_mod
+    from vexa_identity.callers import person_key
 
     async def _me():
         return user
 
-    for dep in (main_mod.get_current_user, main_mod.get_current_user_for_update,
-                main_mod.get_current_person, main_mod.get_current_person_for_update):
+    for dep in (person_key.get_current_user, person_key.get_current_user_for_update,
+                person_key.get_current_person, person_key.get_current_person_for_update):
         client.app.dependency_overrides[dep] = _me
     return {"X-API-Key": "vxa_the-persons-own-key"}
 

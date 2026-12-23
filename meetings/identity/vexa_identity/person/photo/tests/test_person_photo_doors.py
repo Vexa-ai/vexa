@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 from vexa_identity import delegation
 from vexa_identity.validation import delegation_revocation as revocation
 from vexa_identity import app as main_mod
+from vexa_identity.callers import person_key
 from vexa_identity.person.photo import doors
 from vexa_identity.person.photo import cleaning, photos
 from vexa_identity.person.photo import storage as photo_storage
@@ -137,7 +138,7 @@ def client(monkeypatch, person, asked):
 
 @pytest.fixture()
 def as_person(client, person):
-    client.app.dependency_overrides[main_mod.get_current_person] = lambda: person
+    client.app.dependency_overrides[person_key.get_current_person] = lambda: person
     return client
 
 

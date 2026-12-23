@@ -69,14 +69,14 @@ SETUP_FIELDS = ("models", "transcription", "completed", "global")
 # "diagnostics" carries the operator kill switches for capture-side telemetry. Today one field:
 # capture_signal — whether a spawned bot tees its raw captured-signal.v1 stream to durable storage
 # (the offline-replay fixture tape). It is the ONLY control-plane knob on fixture collection, and it
-# is a KILL switch, not an enable switch: absence means ON everywhere (see _resolve_capture_signal).
+# is a KILL switch, not an enable switch: absence means ON everywhere (see resolve_capture_signal).
 # Written as a STRING like every other settings field ("false" to disable, "" to clear back to the
 # default) because validate_config_fields' one rulebook is string-only.
 DIAGNOSTICS_FIELDS = ("capture_signal",)
 
 
 #: The fields that hold a credential, and the prefix every read of one is masked behind
-#: (``main._mask_secret``). A read never reveals one; a write replaces it — and a write of the masked
+#: (``people.masking.mask_secret``). A read never reveals one; a write replaces it — and a write of the masked
 #: form a read returned is no write at all.
 SECRET_FIELDS = ("api_key", "token")
 MASK = "********"

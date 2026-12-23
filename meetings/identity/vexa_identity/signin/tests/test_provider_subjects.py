@@ -76,7 +76,7 @@ class _Result:
 
 
 class _DB:
-    """Enough of an AsyncSession for `_load_user` and one commit."""
+    """Enough of an AsyncSession for `load_user` and one commit."""
 
     def __init__(self, user):
         self.user, self.commits = user, 0

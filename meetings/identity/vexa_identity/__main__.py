@@ -119,7 +119,7 @@ def build_production_app():
     if problems:
         raise ConfigError("admin-api refuses to boot — malformed sign-in configuration: "
                           + "; ".join(problems))
-    from vexa_identity.app import capture_signal_default
+    from vexa_identity.bot_limits.capture_signal import capture_signal_default
     try:
         capture_signal_default()
     except ValueError as e:
@@ -237,7 +237,7 @@ async def _announce_admin_claim() -> None:
 
     from vexa_identity.signin import claim_code
     from vexa_identity import db as app_db
-    from vexa_identity.app import issue_admin_claim_code
+    from vexa_identity.signin.admin_claim import issue_admin_claim_code
 
     try:
         async with app_db.session() as db:

@@ -219,7 +219,7 @@ class FakeDB:
             return _Result([(1,)] if self.admin_exists else [])
         params = stmt.compile(dialect=postgresql.dialect()).params
         uid = next((v for v in params.values() if isinstance(v, int) and not isinstance(v, bool)), None)
-        if uid is not None and not any(isinstance(v, str) for v in params.values()):   # _load_user
+        if uid is not None and not any(isinstance(v, str) for v in params.values()):   # load_user
             user = next((u for u in self.users.values() if u.id == uid), None)
             return _Result([user] if user else [])
         email = next((v for v in params.values() if isinstance(v, str)), "")

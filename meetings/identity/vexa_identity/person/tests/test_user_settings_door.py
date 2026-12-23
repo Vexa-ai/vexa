@@ -17,7 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from vexa_identity import db as app_db
-from vexa_identity import app as main_mod
+from vexa_identity.callers import person_key
 from vexa_identity.person import workspace_regime as wr
 from vexa_identity.app import create_app
 from vexa_identity.schema.models import User
@@ -53,10 +53,10 @@ def client(monkeypatch, person):
         return person
 
     app.dependency_overrides[app_db.get_db] = _db
-    app.dependency_overrides[main_mod.get_current_user] = _me
-    app.dependency_overrides[main_mod.get_current_user_for_update] = _me
-    app.dependency_overrides[main_mod.get_current_person] = _me
-    app.dependency_overrides[main_mod.get_current_person_for_update] = _me
+    app.dependency_overrides[person_key.get_current_user] = _me
+    app.dependency_overrides[person_key.get_current_user_for_update] = _me
+    app.dependency_overrides[person_key.get_current_person] = _me
+    app.dependency_overrides[person_key.get_current_person_for_update] = _me
     with TestClient(app) as c:
         yield c
 
