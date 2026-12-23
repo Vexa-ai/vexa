@@ -12,7 +12,10 @@ from types import SimpleNamespace
 import numpy as np
 import soundfile as sf
 
-import vexa_transcription.app as svc
+from conftest import make_service
+from vexa_transcription import model as model_file
+from vexa_transcription.model import WhisperTranscriber, warm_up
+from vexa_transcription.settings import ModelSettings, read_settings
 
 SAMPLE_RATE = 16000
 
@@ -43,20 +46,18 @@ def _post(client, data):
     )
 
 
-def test_hotwords_and_prompt_reach_the_model(client, monkeypatch):
+def test_hotwords_and_prompt_reach_the_model():
     fake = FakeModel()
-    monkeypatch.setattr(svc, "model", fake)
-    monkeypatch.setattr(svc, "API_TOKEN", "")
+    client = make_service(fake).client
     r = _post(client, {"prompt": "Robin, Robin from the project team.", "hotwords": " Robin "})
     assert r.status_code == 200
     assert fake.calls[0]["initial_prompt"] == "Robin, Robin from the project team."
     assert fake.calls[0]["hotwords"] == "Robin"
 
 
-def test_no_hotwords_sends_none(client, monkeypatch):
+def test_no_hotwords_sends_none():
     fake = FakeModel()
-    monkeypatch.setattr(svc, "model", fake)
-    monkeypatch.setattr(svc, "API_TOKEN", "")
+    client = make_service(fake).client
     assert _post(client, {"hotwords": "   "}).status_code == 200
     assert _post(client, {}).status_code == 200
     assert [c["hotwords"] for c in fake.calls] == [None, None]
@@ -64,37 +65,48 @@ def test_no_hotwords_sends_none(client, monkeypatch):
 
 def test_warm_up_runs_one_unfiltered_inference():
     fake = FakeModel()
-    svc._warm_up(fake)
+    warm_up(fake)
     assert len(fake.calls) == 1
     assert fake.calls[0]["vad_filter"] is False
     assert fake.calls[0]["beam_size"] == 1
 
 
 def test_a_failed_warm_up_does_not_stop_the_worker():
-    svc._warm_up(FakeModel(fail=True))
+    warm_up(FakeModel(fail=True))
 
 
-async def _start(monkeypatch, **values) -> FakeModel:
-    """Run the startup with a stand-in for the model class; return the model it loaded."""
+async def _start(monkeypatch, **values) -> tuple[WhisperTranscriber, FakeModel]:
+    """Run the start with a stand-in for the model class; return the service's side and the model it loaded."""
     loaded = FakeModel()
-    monkeypatch.setattr(svc, "WhisperModel", lambda **_: loaded)
-    monkeypatch.setattr(svc, "model", None)
-    monkeypatch.setattr(svc, "DEVICE", "cpu")
-    monkeypatch.setattr(svc, "MODEL_SIZE", "tiny")
-    for name, value in values.items():
-        monkeypatch.setattr(svc, name, value)
-    await svc.startup_event()
-    assert svc.model is loaded
-    return loaded
+    monkeypatch.setattr(model_file, "WhisperModel", lambda **_: loaded)
+    transcriber = WhisperTranscriber(ModelSettings(size="tiny", device="cpu", **values), slots=1)
+    await transcriber.load()
+    assert transcriber.loaded
+    return transcriber, loaded
 
 
 def test_the_worker_starts_without_a_warm_up_unless_asked(monkeypatch):
-    assert svc.WARMUP is False
-    assert asyncio.run(_start(monkeypatch)).calls == []
+    assert read_settings({}).model.warm_up is False
+    assert read_settings({"WARMUP": "true"}).model.warm_up is True
+    assert asyncio.run(_start(monkeypatch))[1].calls == []
 
 
 def test_the_model_is_published_only_after_the_warm_up(monkeypatch):
     seen = []
-    monkeypatch.setattr(svc, "_warm_up", lambda m: seen.append(svc.model))
-    asyncio.run(_start(monkeypatch, WARMUP=True))
-    assert seen == [None], "/health must not turn healthy while the warm-up runs"
+    loading = []
+    monkeypatch.setattr(model_file, "WhisperModel", lambda **_: FakeModel())
+    monkeypatch.setattr(model_file, "warm_up", lambda m: seen.append(loading[0].loaded))
+    loading.append(WhisperTranscriber(ModelSettings(size="tiny", device="cpu", warm_up=True), slots=1))
+    asyncio.run(loading[0].load())
+    assert seen == [False], "/health must not turn healthy while the warm-up runs"
+    assert loading[0].loaded
+
+
+def test_the_model_is_loaded_as_the_settings_say(monkeypatch):
+    asked = []
+    monkeypatch.setattr(model_file, "WhisperModel", lambda **options: asked.append(options))
+    for settings in (ModelSettings(size="tiny", device="cpu", cpu_threads=6), ModelSettings(cpu_threads=6)):
+        asyncio.run(WhisperTranscriber(settings, slots=1).load())
+    common = {"compute_type": "int8", "download_root": "/app/models"}
+    assert asked == [{"model_size_or_path": "tiny", "device": "cpu", "cpu_threads": 6, **common},
+                     {"model_size_or_path": "large-v3-turbo", "device": "cuda", **common}]

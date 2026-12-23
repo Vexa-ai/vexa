@@ -3,7 +3,7 @@ from __future__ import annotations
 
 
 def test_health_503_when_model_unloaded(client):
-    # At import the global model is None (no startup ran) → LB must see the worker as down.
+    # The start has not run, so no model is loaded: the load balancer must see the worker as down.
     r = client.get("/health")
     assert r.status_code == 503
     body = r.json()
@@ -11,8 +11,8 @@ def test_health_503_when_model_unloaded(client):
     assert "device" in body and "model" in body
 
 
-def test_health_200_when_model_loaded(client, loaded):
-    r = client.get("/health")
+def test_health_200_when_model_loaded(loaded):
+    r = loaded.get("/health")
     assert r.status_code == 200
     assert r.json()["status"] == "healthy"
 

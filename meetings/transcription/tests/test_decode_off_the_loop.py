@@ -16,7 +16,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-import vexa_transcription.app as svc
+from conftest import make_service
 
 WAIT_S = 3.0
 
@@ -47,20 +47,8 @@ class _LazyModel:
         return decode(), SimpleNamespace(language="en", language_probability=0.97)
 
 
-@pytest.fixture
-def use_model(monkeypatch):
-    def _use(model):
-        monkeypatch.setattr(svc, "API_TOKEN", "")
-        monkeypatch.setattr(svc, "model", model)
-        # asyncio primitives bind to the loop that first waits on them; each test has its own loop.
-        monkeypatch.setattr(svc, "transcription_semaphore",
-                            asyncio.Semaphore(svc.MAX_CONCURRENT_TRANSCRIPTIONS))
-        return model
-    return _use
-
-
-def _client():
-    return httpx.AsyncClient(transport=httpx.ASGITransport(app=svc.app), base_url="http://test")
+def _client(service):
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=service.app), base_url="http://test")
 
 
 def _post(client, **data):
@@ -71,10 +59,10 @@ def _post(client, **data):
                        data={"model": "m", "response_format": "verbose_json", **data})
 
 
-async def test_health_answers_while_a_request_is_decoding(use_model):
-    model = use_model(_LazyModel([_segment(0.0, 0.4, " hello"), _segment(0.4, 0.9, " there")],
-                                 hold=True))
-    async with _client() as client:
+async def test_health_answers_while_a_request_is_decoding():
+    model = _LazyModel([_segment(0.0, 0.4, " hello"), _segment(0.4, 0.9, " there")], hold=True)
+    service = make_service(model)
+    async with _client(service) as client:
         request = asyncio.create_task(_post(client))
         assert await asyncio.to_thread(model.started.wait, WAIT_S)
         assert (await client.get("/health")).status_code == 200
@@ -89,20 +77,20 @@ async def test_health_answers_while_a_request_is_decoding(use_model):
     assert body["duration"] == pytest.approx(0.9)
 
 
-async def test_a_decode_that_never_ends_times_out_and_frees_the_slot(use_model, monkeypatch):
-    model = use_model(_LazyModel([_segment(0.0, 0.4, "late")], hold=True))
-    monkeypatch.setattr(svc, "TRANSCRIPTION_TIMEOUT_S", 0.1)
-    async with _client() as client:
+async def test_a_decode_that_never_ends_times_out_and_frees_the_slot():
+    model = _LazyModel([_segment(0.0, 0.4, "late")], hold=True)
+    service = make_service(model, time_limit_s=0.1)
+    async with _client(service) as client:
         response = await _post(client)
     model.release.set()
     assert response.status_code == 504
-    assert svc.transcription_semaphore._value == svc.MAX_CONCURRENT_TRANSCRIPTIONS
+    assert service.slots._free._value == service.settings.load.max_active
 
 
-async def test_word_timestamps_survive_the_executor(use_model):
+async def test_word_timestamps_survive_the_executor():
     word = SimpleNamespace(word="hello", start=0.0, end=0.3, probability=0.9)
-    use_model(_LazyModel([_segment(0.0, 0.3, "hello", words=[word])]))
-    async with _client() as client:
+    service = make_service(_LazyModel([_segment(0.0, 0.3, "hello", words=[word])]))
+    async with _client(service) as client:
         response = await _post(client, timestamp_granularities="word")
     assert response.json()["segments"][0]["words"] == [
         {"word": "hello", "start": 0.0, "end": 0.3, "probability": 0.9}]
