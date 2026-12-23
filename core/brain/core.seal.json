@@ -37,6 +37,7 @@
   "core/api/mcp_examples.py": "aeb96e6aa35a85f26417c39d7ba2f16705eeb210e6118215b1765a63943f833e",
   "core/api/mcpauth.py": "e46befe0a026706214f603bcc103cc02e74dd437d0496e82e9535beafb07e5bd",
   "core/api/obs.py": "67bd781213898f63cc83dfae1223a3c2dd215b3958ce01bbc5cf89385a03245e",
+  "core/api/osv-scanner.toml": "5c946af679b9afe84b1c3ecf82b97d32101cae2a50068c0be8fe32e11f3fa293",
   "core/api/own_delete.py": "0fa5de299999e48d0146c13e053c4b91ada7fdc04614cd2ef579ba8f206a66fa",
   "core/api/own_keys.py": "a4a8dc17f7215ca5754786c031cfbfd5d972c8661feb316995009892aac4981e",
   "core/api/provider.py": "689a61e598efc529aebad515270d01753af3f5cb38f035e4724f7856bd2f2598",
