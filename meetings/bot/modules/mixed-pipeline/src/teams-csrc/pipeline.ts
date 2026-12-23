@@ -1,85 +1,75 @@
+/**
+ * The Teams path: mixed audio and source on/off events go in, named transcript rows come out.
+ *
+ * This file is wiring and lifecycle. Each rule lives in its own file: routing (`channelizer`),
+ * what a lane owned (`ownership`), outages (`stt-outage`), rows (`transcript-rows`), duplicate
+ * phrases (`contest-ledger`), names (`../naming`).
+ */
 import {
   GmeetCompatibleBuffer,
   type GmeetCompatibleBufferConfig,
   type GmeetCompatibleSubmissionTrigger,
 } from '@vexa/transcribe-buffer';
 import type { TranscriptionResult } from '@vexa/transcribe-whisper';
-import { teamsWindowHallucinationRule } from '../transcriber/hallucination-gate.js';
-import {
-  detectTeamsWordContest,
-  type TeamsContestSubmission,
-  type TeamsRoutedSpan,
-  type TeamsWordContest,
-} from './contested-words.js';
-import {
-  TeamsCsrcChannelizer,
-  type TeamsCsrcChannelizerHealth,
-  type TeamsCsrcVirtualFrame,
-} from './channelizer.js';
+import { TrackNamer } from '../naming/index.js';
 import type { TransportEvent } from '../turns/turn-source.js';
+import { teamsWindowHallucinationRule } from '../transcriber/hallucination-gate.js';
 import type { MissingRange } from '../transcriber/chunked-transcriber.js';
-import { TrackNamer } from '../naming/track-namer.js';
+import { TeamsCsrcChannelizer, type TeamsCsrcChannelizerHealth, type TeamsCsrcVirtualFrame } from './channelizer.js';
+import { OwnershipLog, type CsrcOwnershipInterval } from './ownership.js';
+import { SttOutagePolicy } from './stt-outage.js';
+import { TranscriptRows, type TeamsCsrcTranscriptSegment } from './transcript-rows.js';
+import { ContestLedger } from './contest-ledger.js';
 
-export interface TeamsCsrcTranscriptSegment {
+const SAMPLE_RATE = 16_000;
+const msOf = (pcm: Float32Array): number => pcm.length / SAMPLE_RATE * 1000;
+
+/** What the transcription call is told about the window it is given. */
+export interface TeamsTranscribeContext {
   csrc: number;
-  /** Human name earned by the existing Teams track namer, or its stable Speaker A/B fallback. */
-  speaker: string;
   sourceKey: string;
-  segmentId: string;
-  text: string;
-  startMs: number;
-  endMs: number;
-  completed: boolean;
-  language?: string;
+  forced: boolean;
+  trigger: 'scheduled' | 'forced' | 'buffer';
+  bufferTrigger: GmeetCompatibleSubmissionTrigger;
 }
 
 export interface TeamsCsrcGmeetPipelineOptions {
-  transcribe: (
-    pcm: Float32Array,
-    prompt?: string,
-    context?: {
-      csrc: number;
-      sourceKey: string;
-      forced: boolean;
-      trigger: 'scheduled' | 'forced' | 'buffer';
-      bufferTrigger: GmeetCompatibleSubmissionTrigger;
-    },
-  ) => Promise<TranscriptionResult>;
+  transcribe: (pcm: Float32Array, prompt?: string, context?: TeamsTranscribeContext) => Promise<TranscriptionResult>;
   onSegment: (segment: TeamsCsrcTranscriptSegment) => void;
+  /** A confirmed row was refused because its time does not fit what its source owned. */
   onRejectedOwnership?: (segment: TeamsCsrcTranscriptSegment, intervals: CsrcOwnershipInterval[]) => void;
-  /** Evaluation/telemetry seam: every frame the smoothed channelizer actually routes. */
+  /** Every frame the channelizer actually routes. For evaluation and telemetry. */
   onRoutedFrame?: (frame: TeamsCsrcVirtualFrame) => void;
   onError?: (error: unknown) => void;
-  /** Our own Teams display name; the existing namer excludes it from human identity. */
+  /** Our own Teams display name; never a participant's. */
   selfName?: string;
-  /** CSRC activation may arrive after its first PCM callback. Default: 600 ms. */
+  /** A source's "on" event may arrive after its first audio. Default: 600 ms. */
   lookbackMs?: number;
-  /** Whisper segment may begin before Teams reports CSRC activation. Default: 1200 ms. */
+  /** A transcribed segment may begin before Teams reports the source active. Default: 1200 ms. */
   ownershipLookbackMs?: number;
-  /** A short false/true flicker below this gap keeps the same continuous GMeet window. Default: 1000 ms. */
+  /** An off/on flicker shorter than this keeps the same turn. Default: 1000 ms. */
   onsetGapMs?: number;
-  /** Hold a nested new CSRC provisionally before it receives mixed PCM. Default: 1500 ms. */
+  /** A new source nested in an established one is held this long before it gets audio. Default: 1500 ms. */
   flickerHoldMs?: number;
-  /** Maximum Whisper segment overhang past a CSRC ownership edge. Default: 600 ms. */
+  /** How far a segment may run past the end of what its source owned. Default: 600 ms. */
   ownershipSlackMs?: number;
-  /** Persist the latest clean GMeet draft if confirmation has not arrived. Default: 4000 ms. */
+  /** A draft not yet confirmed after this long is published as durable. Default: 4000 ms. */
   persistTimeoutMs?: number;
-  /** GMeet-compatible window tuning. Defaults are identical to Google Meet. */
+  /** Transcription window tuning. Defaults are identical to Google Meet. */
   buffer?: GmeetCompatibleBufferConfig;
-  /** A failed STT request is kept and sent again after this delay, doubling up to sttRetryMaxMs, for
-   *  as long as the lane runs — captured audio is never given up to a transient outage.
-   *  Defaults 5000 / 60000. */
+  /** A failed request is sent again after this delay, doubling up to `sttRetryMaxMs`, for as long
+   *  as the lane runs. Defaults 5000 / 60000. */
   sttRetryBaseMs?: number;
   sttRetryMaxMs?: number;
-  /** After dispose begins, failed requests are retried back to back until this deadline (ms); then
-   *  the window is given up and the loss is reported through onError. Default 120000. */
+  /** After dispose begins, failed requests are retried back to back until this deadline (ms);
+   *  then the window is given up and reported. Default 120000. */
   finalPassMs?: number;
 }
 
 export interface TeamsCsrcGmeetPipelineHealth extends TeamsCsrcChannelizerHealth {
   turns: number;
-  /** Turn keys the shared GMeet window still holds a buffer and a submission timer for. Bounded by
-   *  the number of concurrently active CSRC lanes, never by the meeting's turn count. */
+  /** Turn keys the transcription window still holds. Bounded by the lanes active at once, never
+   *  by the meeting's turn count. */
   openSources: number;
   inFlight: number;
   rejectedOwnership: number;
@@ -87,566 +77,219 @@ export interface TeamsCsrcGmeetPipelineHealth extends TeamsCsrcChannelizerHealth
   contestedPairs: number;
 }
 
-export interface CsrcOwnershipInterval { startMs: number; endMs?: number }
-
-/** Deterministic fail-closed check used before a confirmed segment may leave a CSRC lane. */
-export function spanFitsCsrcOwnership(
-  intervals: CsrcOwnershipInterval[],
-  startMs: number,
-  endMs: number,
-  lookbackMs = 600,
-  endSlackMs = 400,
-  bridgeGapMs = 1000,
-): boolean {
-  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) return false;
-  const ordered = intervals.slice().sort((a, b) => a.startMs - b.startMs);
-  const merged: CsrcOwnershipInterval[] = [];
-  for (const interval of ordered) {
-    const previous = merged[merged.length - 1];
-    if (!previous) {
-      merged.push({ ...interval });
-      continue;
-    }
-    const previousEnd = previous.endMs ?? Number.POSITIVE_INFINITY;
-    if (interval.startMs <= previousEnd + bridgeGapMs) {
-      previous.endMs = previous.endMs === undefined || interval.endMs === undefined
-        ? undefined
-        : Math.max(previous.endMs, interval.endMs);
-    } else {
-      merged.push({ ...interval });
-    }
-  }
-  return merged.some((interval) => {
-    const end = interval.endMs ?? Number.POSITIVE_INFINITY;
-    return startMs >= interval.startMs - lookbackMs && endMs <= end + endSlackMs;
-  });
-}
-
-interface TrackState {
-  key: string;
-  turn: number;
-  lastAudioMs: number;
-}
-
-interface PendingDraft {
-  sourceKey: string;
-  segmentId: string;
-  text: string;
-  startMs: number;
-  language?: string;
-}
-
-/**
- * Microsoft Teams candidate: raw transport activity becomes persistent virtual channels, then
- * every virtual channel is driven by the faithful shared copy of Google Meet's transcription
- * window. There is no Pyannote, diarization, voiceprint, or Whisper-timestamp ownership here.
- *
- * Teams supplies one decoded server mix, not pre-mix audio per CSRC. Consequently overlap routes
- * the same immutable PCM to each active window. This is deliberately visible in the experiment:
- * whether each window's prompt/continuity makes Whisper follow its established speaker is an
- * empirical property, never claimed as acoustic source separation.
- *
- * Time-and-word duplicates across simultaneously active CSRC lanes are detected post-confirm for
- * telemetry. Both rows remain, their public text stays verbatim, and no winner is inferred. The
- * shared GMeet-compatible buffer is unchanged; the deferred embedding resolver is documented in
- * ../README.md.
- */
 export class TeamsCsrcGmeetPipeline {
-  private readonly manager: GmeetCompatibleBuffer;
   private readonly channelizer: TeamsCsrcChannelizer;
-  private readonly trackNamer: TrackNamer;
-  private readonly tracks = new Map<number, TrackState>();
-  private readonly sourceToCsrc = new Map<string, number>();
-  private readonly inflight = new Set<Promise<void>>();
-  private readonly closing = new Set<Promise<void>>();
+  private readonly window: GmeetCompatibleBuffer;
+  private readonly namer: TrackNamer;
+  private readonly ownership: OwnershipLog;
+  private readonly outage: SttOutagePolicy;
+  private readonly rows: TranscriptRows;
+  private readonly contests: ContestLedger;
   private readonly onsetGapMs: number;
-  private readonly lookbackMs: number;
-  private readonly ownershipLookbackMs: number;
-  private readonly ownershipSlackMs: number;
-  private readonly persistTimeoutMs: number;
-  private readonly ownership = new Map<number, CsrcOwnershipInterval[]>();
-  private readonly pendingDrafts = new Map<string, PendingDraft>();
-  private readonly promotedDraftIds = new Set<string>();
-  private readonly sourceLastAudioMs = new Map<string, number>();
-  /** Latest public row by stable id, retained only so a late proven name can repaint it. */
-  private readonly published = new Map<string, TeamsCsrcTranscriptSegment>();
-  /** Verbatim rows are the evidence source; diagnostic contest notation never enters public text. */
-  private readonly rawPublished = new Map<string, TeamsCsrcTranscriptSegment>();
-  private readonly contestSubmissions: TeamsContestSubmission[] = [];
-  private readonly routedSpans: TeamsRoutedSpan[] = [];
-  private readonly latestRoutedSpan = new Map<number, TeamsRoutedSpan>();
-  private readonly contests = new Map<string, TeamsWordContest>();
+  /** Each source's current turn. */
+  private readonly lanes = new Map<number, { sourceKey: string; turn: number; lastAudioMs: number }>();
   private turnCount = 0;
-  /** Windows given up after the final-pass deadline — recorded, never silent. */
-  private readonly missing: MissingRange[] = [];
-  private rejectedOwnership = 0;
-  private timeoutPromotions = 0;
+  /** Transcription requests not yet answered, and turns not yet flushed. */
+  private readonly inFlight = new Set<Promise<void>>();
+  private readonly closing = new Set<Promise<void>>();
 
   constructor(private readonly options: TeamsCsrcGmeetPipelineOptions) {
     this.onsetGapMs = Math.max(0, options.onsetGapMs ?? 1000);
-    this.lookbackMs = Math.max(0, options.lookbackMs ?? 600);
-    this.ownershipLookbackMs = Math.max(0, options.ownershipLookbackMs ?? 1200);
-    this.ownershipSlackMs = Math.max(0, options.ownershipSlackMs ?? 600);
-    this.persistTimeoutMs = Math.max(0, options.persistTimeoutMs ?? 4000);
-    this.trackNamer = new TrackNamer({
+    this.ownership = new OwnershipLog();
+    this.outage = new SttOutagePolicy(options);
+    this.contests = new ContestLedger();
+    this.namer = new TrackNamer({
       selfName: options.selfName,
-      // Teams sometimes exposes a media/topic handle — a session subject rather than the human's
-      // canonical display name. Unknown is safer than that false attribution.
+      // Teams sometimes shows a media handle instead of a person's display name.
       requireCanonicalDisplayName: true,
-      onNamed: (trackId) => this.repaintTrack(trackId),
+      onNamed: (trackId) => this.rows.repaintSource(Number(trackId), this.namer.labelFor(trackId)),
     });
-    this.manager = new GmeetCompatibleBuffer({
+    this.window = new GmeetCompatibleBuffer({
       ...options.buffer,
-      // Teams' wall-clock witness proved that GMeet's confirmed-prefix early-return can otherwise
-      // suppress a Whisper-available trailing draft for > 4 seconds. The shared module's default
-      // remains faithful; this is a Teams-only visibility adaptation.
+      // A trailing draft stays visible after a confirmed prefix; otherwise it can hide for seconds.
       publishTrailingDraftAfterPrefix: true,
-      // CSRC routing already opens a new sourceKey when a virtual lane becomes discontinuous.
-      // The copied GMeet batch-feeder gap guard would otherwise create a second Whisper trigger
-      // directly from feedAudio(), bypassing the one shared two-second window timer.
+      // A new turn key already marks a break in a lane; a second trigger on input gaps would bypass
+      // the one submission timer.
       flushOnInputGap: false,
-      isHallucination: options.buffer?.isHallucination
-        // Teams owns this adapter, not the shared GMeet window. A repeated acknowledgement at
-        // the head of a growing result must not delete the genuine speech that follows it.
-        ?? ((text) => teamsWindowHallucinationRule(text) !== null),
+      isHallucination: options.buffer?.isHallucination ?? ((text) => teamsWindowHallucinationRule(text) !== null),
+    });
+    this.rows = new TranscriptRows({
+      labelFor: (csrc) => this.namer.labelFor(String(csrc)),
+      ownership: this.ownership,
+      contests: this.contests,
+      onSegment: options.onSegment,
+      onRejectedOwnership: options.onRejectedOwnership,
+      ownershipLookbackMs: Math.max(0, options.ownershipLookbackMs ?? 1200),
+      ownershipSlackMs: Math.max(0, options.ownershipSlackMs ?? 600),
+      onsetGapMs: this.onsetGapMs,
+      persistTimeoutMs: Math.max(0, options.persistTimeoutMs ?? 4000),
     });
     this.channelizer = new TeamsCsrcChannelizer({
       lookbackMs: options.lookbackMs,
       flickerHoldMs: options.flickerHoldMs,
       onFrame: (frame) => {
         options.onRoutedFrame?.(frame);
-        this.recordRoutedSpan(frame.csrc, frame.tsMs, frame.tsMs + frame.pcm.length / 16_000 * 1000);
+        this.contests.recordRoutedSpan(frame.csrc, frame.tsMs, frame.tsMs + msOf(frame.pcm));
         this.routeFrame(frame.csrc, frame.pcm, frame.tsMs);
       },
     });
-
-    this.manager.onSegmentReady = (sourceKey, _name, audio, observedTrigger) => {
-      const prompt = this.manager.getLastConfirmedText(sourceKey) || undefined;
-      const bufferTrigger = observedTrigger ?? 'input-gap';
-      const trigger = bufferTrigger === 'interval' || bufferTrigger === 'manual'
-        ? 'scheduled'
-        : bufferTrigger === 'input-gap'
-          ? 'buffer'
-          : 'forced';
-      const job = (async () => {
-        try {
-          const csrc = this.sourceToCsrc.get(sourceKey);
-          if (csrc === undefined) throw new Error(`unknown CSRC source ${sourceKey}`);
-          const context = { csrc, sourceKey, forced: trigger === 'forced', trigger, bufferTrigger } as const;
-          // Keep the window through an STT outage: retry with backoff while the lane runs, and back to
-          // back during the final pass, which is bounded by finalPassMs.
-          let result!: TranscriptionResult;
-          for (let attempt = 1; ; attempt++) {
-            try { result = await this.options.transcribe(audio, prompt, context); break; }
-            catch (error) {
-              const pastDeadline = this.disposingAt !== undefined
-                && Date.now() - this.disposingAt > (this.options.finalPassMs ?? 120_000);
-              if (pastDeadline) throw error;
-              this.options.onError?.(error);
-              const base = this.options.sttRetryBaseMs ?? 5000, max = this.options.sttRetryMaxMs ?? 60_000;
-              const delay = this.disposingAt !== undefined ? Math.min(base, 200) : Math.min(max, base * 2 ** (attempt - 1));
-              await new Promise((r) => setTimeout(r, delay));
-            }
-          }
-          this.contestSubmissions.push({
-            sourceKey,
-            segments: result.segments ?? [],
-            observedAtMs: this.sourceLastAudioMs.get(sourceKey),
-          });
-          const lastEnd = result.segments?.length
-            ? result.segments[result.segments.length - 1].end
-            : undefined;
-          this.manager.handleTranscriptionResult(
-            sourceKey,
-            (result.text ?? '').trim(),
-            lastEnd,
-            result.segments,
-            result.language,
-          );
-          this.refreshContestsForSource(sourceKey);
-        } catch (error) {
-          this.options.onError?.(error);
-          // The window is given up (past the final-pass deadline): record WHAT was lost, by capture
-          // time, so the meeting carries a gap instead of a silent hole.
-          const endMs = this.sourceLastAudioMs.get(sourceKey) ?? Date.now();
-          const startMs = endMs - (audio.length / 16_000) * 1000;
-          const f = error as { kind?: string; status?: number } | undefined;
-          if (endMs > startMs) {
-            this.missing.push({
-              speakerName: `CSRC ${this.sourceToCsrc.get(sourceKey) ?? sourceKey}`, startMs, endMs,
-              reason: `stt refused the window past the final-pass deadline (${f?.kind ?? 'error'}${f?.status ? ` HTTP ${f.status}` : ''})`,
-            });
-          }
-          this.manager.handleTranscriptionResult(sourceKey, '');
-        }
-      })();
-      this.inflight.add(job);
-      void job.finally(() => this.inflight.delete(job));
-    };
-
-    this.manager.onSegmentConfirmed = (sourceKey, _name, text, startMs, endMs, managerSegmentId, language) => {
-      // Match GMeet's public transcript key exactly: confirmed and draft rows both upsert by the
-      // first observed draft window. Whisper may move the same forming boundary between passes;
-      // that must update one durable row, not persist near-identical rows a few hundred ms apart.
-      const draft = this.pendingDrafts.get(sourceKey);
-      const segmentId = draft?.segmentId ?? managerSegmentId;
-      const publicStartMs = draft?.startMs ?? startMs;
-      this.pendingDrafts.delete(sourceKey);
-      this.promotedDraftIds.delete(segmentId);
-      this.publish(sourceKey, segmentId, text, publicStartMs, endMs, true, language);
-    };
-    this.manager.onSegmentPending = (sourceKey, _name, text, startMs, language) => {
-      const existing = this.pendingDrafts.get(sourceKey);
-      const segmentId = existing?.segmentId ?? `${sourceKey}:${Math.round(startMs)}`;
-      const publicStartMs = existing?.startMs ?? startMs;
-      if (text.trim()) {
-        this.pendingDrafts.set(sourceKey, { sourceKey, segmentId, text, startMs: publicStartMs, language });
-        // Once the timeout persisted this public row, later forming drafts must not downgrade it
-        // back to completed:false. A word-prefix extension may still grow that persisted row as
-        // completed:true; a non-prefix Whisper revision waits for real confirmation.
-        if (this.promotedDraftIds.has(segmentId)) {
-          const previous = this.published.get(segmentId)?.text ?? '';
-          if (this.isWordPrefix(previous, text)) {
-            this.publish(
-              sourceKey,
-              segmentId,
-              text,
-              publicStartMs,
-              Math.max(publicStartMs, this.sourceLastAudioMs.get(sourceKey) ?? publicStartMs),
-              true,
-              language,
-            );
-          }
-        } else {
-          this.publish(sourceKey, segmentId, text, publicStartMs, publicStartMs, false, language);
-        }
-      } else {
-        this.pendingDrafts.delete(sourceKey);
-        if (!this.promotedDraftIds.has(segmentId)) {
-          this.publish(sourceKey, segmentId, '', publicStartMs, publicStartMs, false, language);
-        }
-      }
-    };
+    this.window.onSegmentReady = (sourceKey, _name, audio, trigger) => this.submit(sourceKey, audio, trigger);
+    this.window.onSegmentPending = (sourceKey, _name, text, startMs, language) =>
+      this.rows.draft(sourceKey, text, startMs, language);
+    this.window.onSegmentConfirmed = (sourceKey, _name, text, startMs, endMs, segmentId, language) =>
+      this.rows.confirm(sourceKey, segmentId, text, startMs, endMs, language);
   }
 
+  // ── what goes in ──────────────────────────────────────────────────────────────────────────────
+
+  /** One frame of the mixed stream. Routes it, moves the namer's clock, promotes overdue drafts. */
   feedMixedAudio(pcm: Float32Array, tsMs: number): void {
     this.channelizer.feedAudio(pcm, tsMs);
-    this.trackNamer.tick(tsMs + pcm.length / 16_000 * 1000);
-    this.promoteTimedOutDrafts(tsMs);
+    this.namer.tick(tsMs + msOf(pcm));
+    this.rows.promoteTimedOutDrafts(tsMs);
   }
 
+  /** A source became audible or went quiet. Feeds the namer, the ownership log and the channelizer. */
   recordTransportEvent(event: TransportEvent): void {
-    this.trackNamer.setTrackActive(String(event.csrc), event.active, event.tMs);
-    const intervals = this.ownership.get(event.csrc) ?? [];
-    if (event.active) {
-      if (!intervals.some((interval) => interval.endMs === undefined)) intervals.push({ startMs: event.tMs });
-    } else {
-      const open = [...intervals].reverse().find((interval) => interval.endMs === undefined);
-      if (open) open.endMs = event.tMs;
-    }
-    this.ownership.set(event.csrc, intervals);
+    this.namer.setTrackActive(String(event.csrc), event.active, event.tMs);
+    this.ownership.record(event);
     this.channelizer.recordTransportEvent(event);
   }
 
-  /** Teams' named active-speaker hint. It names a transport track; it never cuts audio. */
-  recordHint(name: string, tMs: number, isEnd = false): void {
-    this.trackNamer.recordHint(name, tMs, isEnd);
-  }
+  /** Teams' active-speaker hint. It names a lane; it never cuts audio. */
+  recordHint(name: string, tMs: number, isEnd = false): void { this.namer.recordHint(name, tMs, isEnd); }
 
-  /** Teams' own caption author is independent name evidence for the active transport track. */
-  recordCaption(name: string, tMs: number): void {
-    this.trackNamer.recordCaption(name, tMs);
-  }
+  /** The author of a Teams caption: independent name evidence. */
+  recordCaption(name: string, tMs: number): void { this.namer.recordCaption(name, tMs); }
 
-  /** A roster name can canonicalize or complete an already-evidenced transport identity. */
-  recordRosterName(name: string, tMs?: number): void {
-    this.trackNamer.recordRosterName(name, tMs);
-  }
+  /** A participant-list name: canonical casing, and what elimination reasons over. */
+  recordRosterName(name: string, tMs?: number): void { this.namer.recordRosterName(name, tMs); }
 
-  /** Elimination is allowed only when Teams proved how complete the observed roster was. */
+  /** How complete the observed participant list was. */
   recordRosterCoverage(named: number, participants: number, tMs?: number): void {
-    this.trackNamer.recordRosterCoverage(named, participants, tMs);
+    this.namer.recordRosterCoverage(named, participants, tMs);
   }
 
-  /** Deterministic replay seam; production uses the GMeet-default scheduled two-second cadence. */
+  // ── lifecycle and state ───────────────────────────────────────────────────────────────────────
+
+  /** Ask for a lane's window to be transcribed now. For deterministic replay; live runs use the
+   *  window's own two-second cadence. */
   async requestTranscription(csrc: number, force = false): Promise<boolean> {
-    const state = this.tracks.get(csrc);
-    if (!state) return false;
-    const requested = await this.manager.requestTranscription(state.key, force);
-    await this.settleInflight();
+    const lane = this.lanes.get(csrc);
+    if (!lane) return false;
+    const requested = await this.window.requestTranscription(lane.sourceKey, force);
+    await this.answered();
     return requested;
   }
 
-  activeCsrcs(): number[] {
-    return [...this.tracks.keys()];
+  /** Publish overdue drafts, submit every lane's remaining audio, wait for it all to land. */
+  async flush(): Promise<void> {
+    this.rows.promoteTimedOutDrafts(Infinity);
+    for (const { sourceKey } of this.lanes.values()) await this.flushTurn(sourceKey);
+    while (this.closing.size || this.inFlight.size) await Promise.all([...this.closing, ...this.inFlight]);
   }
+
+  /** End of meeting: start the final pass, flush, let the namer give its last word, release the window. */
+  async dispose(): Promise<void> {
+    this.outage.beginFinalPass();
+    await this.flush();
+    this.namer.finish();
+    this.window.removeAll();
+  }
+
+  /** Sources that have had a lane. */
+  activeCsrcs(): number[] { return [...this.lanes.keys()]; }
+
+  /** Every window this path gave up on, by capture time (epoch ms). */
+  missingRanges(): MissingRange[] { return this.outage.missingRanges(); }
 
   health(): TeamsCsrcGmeetPipelineHealth {
     return {
       ...this.channelizer.health(),
       turns: this.turnCount,
-      openSources: this.manager.getActiveSpeakers().length,
-      inFlight: this.inflight.size,
-      rejectedOwnership: this.rejectedOwnership,
-      timeoutPromotions: this.timeoutPromotions,
-      contestedPairs: this.contests.size,
+      openSources: this.window.getActiveSpeakers().length,
+      inFlight: this.inFlight.size,
+      rejectedOwnership: this.rows.rejectedOwnership(),
+      timeoutPromotions: this.rows.timeoutPromotions(),
+      contestedPairs: this.contests.contestedPairs(),
     };
   }
 
-  async flush(): Promise<void> {
-    this.promoteTimedOutDrafts(Number.POSITIVE_INFINITY, true);
-    for (const state of this.tracks.values()) await this.flushSource(state.key);
-    await this.settleAll();
-  }
+  // ── a frame's way through, in order ───────────────────────────────────────────────────────────
 
-  /** Set when dispose begins: failed requests retry back to back until the final-pass deadline. */
-  private disposingAt: number | undefined;
-
-  /** Every window this lane gave up on, by capture time (epoch ms). */
-  missingRanges(): MissingRange[] {
-    return this.missing.map((r) => ({ ...r }));
-  }
-
-  async dispose(): Promise<void> {
-    this.disposingAt = Date.now();
-    await this.flush();
-    this.trackNamer.finish();
-    this.manager.removeAll();
-  }
-
+  /** Feed a routed frame to its lane's current turn. A gap longer than `onsetGapMs` closes the
+   *  turn and opens the next under a new key, `csrc-<id>:<turn>`. */
   private routeFrame(csrc: number, pcm: Float32Array, tsMs: number): void {
-    let state = this.tracks.get(csrc);
-    if (!state || tsMs - state.lastAudioMs > this.onsetGapMs) {
-      if (state) this.closeTurn(state.key);
-      const turn = (state?.turn ?? 0) + 1;
-      const key = `csrc-${csrc}:${turn}`;
-      state = { key, turn, lastAudioMs: tsMs };
-      this.tracks.set(csrc, state);
-      this.sourceToCsrc.set(key, csrc);
+    let lane = this.lanes.get(csrc);
+    if (!lane || tsMs - lane.lastAudioMs > this.onsetGapMs) {
+      if (lane) this.closeTurn(lane.sourceKey);
+      const turn = (lane?.turn ?? 0) + 1;
+      lane = { sourceKey: `csrc-${csrc}:${turn}`, turn, lastAudioMs: tsMs };
+      this.lanes.set(csrc, lane);
       this.turnCount++;
-      this.manager.addSpeaker(key, `CSRC ${csrc}`);
+      this.rows.openTurn(lane.sourceKey, csrc);
+      this.window.addSpeaker(lane.sourceKey, `CSRC ${csrc}`);
     }
-    state.lastAudioMs = tsMs;
-    this.sourceLastAudioMs.set(state.key, tsMs + pcm.length / 16_000 * 1000);
-    this.manager.feedAudio(state.key, pcm, tsMs);
+    lane.lastAudioMs = tsMs;
+    this.rows.noteAudio(lane.sourceKey, tsMs + msOf(pcm));
+    this.window.feedAudio(lane.sourceKey, pcm, tsMs);
   }
 
+  /** The window has audio ready for a turn: transcribe it (through the outage policy), hand the
+   *  result back to the window, and give the word times to the contest ledger. */
+  private submit(sourceKey: string, audio: Float32Array, trigger?: GmeetCompatibleSubmissionTrigger): void {
+    const prompt = this.window.getLastConfirmedText(sourceKey) || undefined;
+    track(this.inFlight, this.transcribe(sourceKey, audio, prompt, trigger ?? 'input-gap'));
+  }
+
+  private async transcribe(
+    sourceKey: string, audio: Float32Array, prompt: string | undefined, bufferTrigger: GmeetCompatibleSubmissionTrigger,
+  ): Promise<void> {
+    const csrc = this.rows.turn(sourceKey)?.csrc;
+    try {
+      if (csrc === undefined) throw new Error(`unknown CSRC source ${sourceKey}`);
+      const trigger = triggerKind(bufferTrigger);
+      const context = { csrc, sourceKey, forced: trigger === 'forced', trigger, bufferTrigger };
+      const { text, segments, language } = await this.outage.run(() => this.options.transcribe(audio, prompt, context));
+      this.contests.recordSubmission({ sourceKey, segments: segments ?? [], observedAtMs: this.rows.turn(sourceKey)?.audioEndMs });
+      this.window.handleTranscriptionResult(sourceKey, (text ?? '').trim(), segments?.at(-1)?.end, segments, language);
+      this.rows.refreshContests(sourceKey);
+    } catch (error) {
+      const endMs = this.rows.turn(sourceKey)?.audioEndMs ?? Date.now();
+      this.outage.recordGivenUp(`CSRC ${csrc ?? sourceKey}`, endMs - msOf(audio), endMs, error);
+      this.window.handleTranscriptionResult(sourceKey, '');
+    }
+  }
+
+  /** A turn will not be fed again: flush it, then release its key so timers and bookkeeping do
+   *  not grow with the meeting's turn count. Release strictly after the flush has landed. */
   private closeTurn(sourceKey: string): void {
-    const job = (async () => {
-      try {
-        await this.flushSource(sourceKey);
-      } catch (error) {
-        this.options.onError?.(error);
-      } finally {
-        this.releaseTurn(sourceKey);
-      }
-    })();
-    this.closing.add(job);
-    void job.finally(() => this.closing.delete(job));
+    track(this.closing, this.flushTurn(sourceKey)
+      .catch((error) => this.options.onError?.(error))
+      .finally(() => {
+        this.window.removeSpeaker(sourceKey);
+        this.rows.releaseTurn(sourceKey);
+      }));
   }
 
-  /**
-   * Retire a turn key that will never be fed again. `routeFrame` mints one key per turn and each
-   * key opens its own two-second submission timer inside the shared GMeet window, so the manager
-   * releases the key here — otherwise a meeting's timers and per-key bookkeeping grow with its
-   * turn count for the whole session.
-   *
-   * Ordered strictly AFTER the flush: `flushSource` submits the turn's remaining audio and settles
-   * the transcription it triggers, so the removal below finds an already-drained buffer and the
-   * final rows have been published under a live `sourceToCsrc` entry.
-   */
-  private releaseTurn(sourceKey: string): void {
-    this.manager.removeSpeaker(sourceKey);
-    this.sourceToCsrc.delete(sourceKey);
-    this.sourceLastAudioMs.delete(sourceKey);
-    this.pendingDrafts.delete(sourceKey);
-    // Both id shapes a turn publishes under (`<sourceKey>:<startMs>` and the manager's
-    // `<sourceKey>:<seq>`) carry the key plus a separator, so the prefix cannot reach a sibling
-    // turn such as `csrc-201:30` from `csrc-201:3`.
-    const prefix = `${sourceKey}:`;
-    for (const id of this.promotedDraftIds) {
-      if (id.startsWith(prefix)) this.promotedDraftIds.delete(id);
-    }
+  private async flushTurn(sourceKey: string): Promise<void> {
+    await this.window.flushSpeaker(sourceKey, true);
+    await this.answered();
   }
 
-  private async flushSource(sourceKey: string): Promise<void> {
-    await this.manager.flushSpeaker(sourceKey, true);
-    await this.settleInflight();
+  /** Every request sent so far has been answered or given up. */
+  private async answered(): Promise<void> {
+    while (this.inFlight.size) await Promise.all([...this.inFlight]);
   }
+}
 
-  private publish(
-    sourceKey: string,
-    segmentId: string,
-    text: string,
-    startMs: number,
-    endMs: number,
-    completed: boolean,
-    language?: string,
-  ): boolean {
-    const csrc = this.sourceToCsrc.get(sourceKey);
-    if (csrc === undefined) return false;
-    // Whisper segment ends can overhang the submitted PCM (especially on terminal flush). A public
-    // transcript row must never claim audio later than the last sample actually routed to this
-    // source. The start is retained; a fully overhanging tail collapses to a zero-length boundary.
-    const sourceAudioEndMs = this.sourceLastAudioMs.get(sourceKey);
-    const boundedEndMs = sourceAudioEndMs === undefined
-      ? endMs
-      : Math.max(startMs, Math.min(endMs, sourceAudioEndMs));
-    if (completed && text.trim() && !spanFitsCsrcOwnership(
-      this.ownership.get(csrc) ?? [],
-      startMs,
-      boundedEndMs,
-      this.ownershipLookbackMs,
-      this.ownershipSlackMs,
-      this.onsetGapMs,
-    )) {
-      this.rejectedOwnership++;
-      this.options.onRejectedOwnership?.(
-        { csrc, speaker: this.trackNamer.labelFor(String(csrc)), sourceKey, segmentId, text, startMs, endMs: boundedEndMs, completed, language },
-        (this.ownership.get(csrc) ?? []).map((interval) => ({ ...interval })),
-      );
-      // Clear an ordinary draft under the same public key if the confirmed replacement is refused.
-      // A timeout-promoted durable row must survive a refused extension.
-      if (!this.promotedDraftIds.has(segmentId)) {
-        this.emit({ csrc, speaker: this.trackNamer.labelFor(String(csrc)), sourceKey, segmentId, text: '', startMs, endMs: startMs, completed: false, language });
-      }
-      return false;
-    }
-    this.emit({ csrc, speaker: this.trackNamer.labelFor(String(csrc)), sourceKey, segmentId, text, startMs, endMs: boundedEndMs, completed, language });
-    return true;
-  }
+/** Keep a job in the set until it is done. */
+function track(jobs: Set<Promise<void>>, job: Promise<void>): void {
+  jobs.add(job);
+  void job.finally(() => jobs.delete(job));
+}
 
-  private emit(segment: TeamsCsrcTranscriptSegment): void {
-    if (!segment.completed && !segment.text.trim()) {
-      this.rawPublished.delete(segment.segmentId);
-      this.removeContestsFor(segment.segmentId);
-      const previous = this.published.get(segment.segmentId);
-      this.published.delete(segment.segmentId);
-      this.options.onSegment(previous ? { ...previous, text: '', completed: false } : segment);
-      return;
-    }
-    this.rawPublished.set(segment.segmentId, segment);
-    this.refreshContestsFor(segment.segmentId);
-    this.reconcilePublished();
-  }
-
-  private isWordPrefix(prefixText: string, candidateText: string): boolean {
-    const words = (value: string): string[] => value
-      .toLocaleLowerCase()
-      .replace(/[^\p{L}\p{N}]+/gu, ' ')
-      .trim()
-      .split(/\s+/)
-      .filter(Boolean);
-    const prefix = words(prefixText);
-    const candidate = words(candidateText);
-    return prefix.length <= candidate.length && prefix.every((word, index) => candidate[index] === word);
-  }
-
-  /** A name is accepted only by the existing corroborated Teams namer. Re-emit the same ids so
-   * collectors and the live witness perform an ordinary upsert instead of duplicating speech. */
-  private repaintTrack(trackId: string): void {
-    const csrc = Number(trackId);
-    if (!Number.isFinite(csrc)) return;
-    const speaker = this.trackNamer.labelFor(trackId);
-    for (const segment of this.rawPublished.values()) {
-      if (segment.csrc !== csrc || segment.speaker === speaker) continue;
-      this.rawPublished.set(segment.segmentId, { ...segment, speaker });
-    }
-    this.reconcilePublished();
-  }
-
-  private recordRoutedSpan(csrc: number, startMs: number, endMs: number): void {
-    const previous = this.latestRoutedSpan.get(csrc);
-    if (previous && startMs <= previous.endMs + 20) {
-      previous.endMs = Math.max(previous.endMs, endMs);
-    } else {
-      const span = { csrc, startMs, endMs };
-      this.routedSpans.push(span);
-      this.latestRoutedSpan.set(csrc, span);
-    }
-    // Word-contest evidence is needed only while a rival timestamp-overlapping row can still
-    // arrive. Retain the detected pair count for meeting telemetry, but bound raw word traces and
-    // routed spans. Diagnostic notation must never be written into the customer transcript.
-    const evidenceFloorMs = endMs - 120_000;
-    for (let index = this.routedSpans.length - 1; index >= 0; index--) {
-      if (this.routedSpans[index].endMs < evidenceFloorMs) this.routedSpans.splice(index, 1);
-    }
-    for (let index = this.contestSubmissions.length - 1; index >= 0; index--) {
-      if ((this.contestSubmissions[index].observedAtMs ?? endMs) < evidenceFloorMs) {
-        this.contestSubmissions.splice(index, 1);
-      }
-    }
-  }
-
-  private contestKey(left: string, right: string): string {
-    return [left, right].sort().join('~');
-  }
-
-  private removeContestsFor(segmentId: string): void {
-    for (const [key, contest] of this.contests) {
-      if (contest.leftSegmentId === segmentId || contest.rightSegmentId === segmentId) this.contests.delete(key);
-    }
-  }
-
-  private refreshContestsFor(segmentId: string): void {
-    const row = this.rawPublished.get(segmentId);
-    this.removeContestsFor(segmentId);
-    if (!row?.completed || !row.text.trim()) return;
-    for (const rival of this.rawPublished.values()) {
-      if (rival.segmentId === segmentId || !rival.completed || !rival.text.trim()) continue;
-      const contest = detectTeamsWordContest(row, rival, this.contestSubmissions, this.routedSpans);
-      if (contest) this.contests.set(this.contestKey(row.segmentId, rival.segmentId), contest);
-    }
-  }
-
-  private refreshContestsForSource(sourceKey: string): void {
-    for (const row of this.rawPublished.values()) {
-      if (row.sourceKey === sourceKey) this.refreshContestsFor(row.segmentId);
-    }
-    this.reconcilePublished();
-  }
-
-  private reconcilePublished(): void {
-    for (const raw of this.rawPublished.values()) {
-      // Contest detection is internal abstention/telemetry. Customer transcript text is always
-      // Whisper's confirmed text verbatim; implementation diagnostics never enter public rows.
-      const desired = raw;
-      const previous = this.published.get(raw.segmentId);
-      if (previous && previous.text === desired.text && previous.speaker === desired.speaker
-          && previous.completed === desired.completed && previous.startMs === desired.startMs
-          && previous.endMs === desired.endMs && previous.language === desired.language) continue;
-      this.published.set(raw.segmentId, desired);
-      this.options.onSegment(desired);
-    }
-  }
-
-  private promoteTimedOutDrafts(nowMs: number, force = false): void {
-    for (const draft of this.pendingDrafts.values()) {
-      if (this.promotedDraftIds.has(draft.segmentId)) continue;
-      if (!force && nowMs - draft.startMs < this.persistTimeoutMs) continue;
-      const endMs = Math.max(draft.startMs, this.sourceLastAudioMs.get(draft.sourceKey) ?? nowMs);
-      if (this.publish(
-        draft.sourceKey,
-        draft.segmentId,
-        draft.text,
-        draft.startMs,
-        endMs,
-        true,
-        draft.language,
-      )) {
-        this.promotedDraftIds.add(draft.segmentId);
-        this.timeoutPromotions++;
-      }
-    }
-  }
-
-  private async settleInflight(): Promise<void> {
-    while (this.inflight.size) await Promise.all([...this.inflight]);
-  }
-
-  private async settleAll(): Promise<void> {
-    while (this.closing.size || this.inflight.size) {
-      await Promise.all([...this.closing, ...this.inflight]);
-    }
-  }
+function triggerKind(trigger: GmeetCompatibleSubmissionTrigger): TeamsTranscribeContext['trigger'] {
+  if (trigger === 'interval' || trigger === 'manual') return 'scheduled';
+  return trigger === 'input-gap' ? 'buffer' : 'forced';
 }

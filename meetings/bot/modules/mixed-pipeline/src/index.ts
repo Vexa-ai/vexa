@@ -43,26 +43,13 @@ export type {
 } from './naming/index.js';
 export { PyannoteSegmenter } from './turns/pyannote-segmenter.js';
 export type { BoundaryEvent, PyannoteSegmenterConfig } from './turns/pyannote-segmenter.js';
-export { TeamsCsrcChannelizer } from './teams-csrc/channelizer.js';
+export {
+  TeamsCsrcChannelizer, TeamsCsrcGmeetPipeline, detectTeamsWordContest, markTeamsWordContests, spanFitsCsrcOwnership,
+} from './teams-csrc/index.js';
 export type {
-  TeamsCsrcChannelizerHealth,
-  TeamsCsrcChannelizerOptions,
-  TeamsCsrcVirtualFrame,
-} from './teams-csrc/channelizer.js';
-export { spanFitsCsrcOwnership, TeamsCsrcGmeetPipeline } from './teams-csrc/pipeline.js';
-export { detectTeamsWordContest, markTeamsWordContests } from './teams-csrc/contested-words.js';
-export type {
-  TeamsContestConfig,
-  TeamsContestRow,
-  TeamsContestSubmission,
-  TeamsRoutedSpan,
-  TeamsWordContest,
-} from './teams-csrc/contested-words.js';
-export type {
-  CsrcOwnershipInterval,
-  TeamsCsrcGmeetPipelineHealth,
-  TeamsCsrcGmeetPipelineOptions,
-  TeamsCsrcTranscriptSegment,
-} from './teams-csrc/pipeline.js';
+  TeamsCsrcChannelizerHealth, TeamsCsrcChannelizerOptions, TeamsCsrcVirtualFrame,
+  TeamsContestConfig, TeamsContestRow, TeamsContestSubmission, TeamsRoutedSpan, TeamsWordContest,
+  CsrcOwnershipInterval, TeamsCsrcGmeetPipelineHealth, TeamsCsrcGmeetPipelineOptions, TeamsCsrcTranscriptSegment,
+} from './teams-csrc/index.js';
 export { hallucinationRule } from './transcriber/hallucination-gate.js';
 export type { HallucinationRule, SuppressedSegment } from './transcriber/hallucination-gate.js';
