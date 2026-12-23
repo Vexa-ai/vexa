@@ -120,9 +120,12 @@ The checks are scripts, run through `shared/checks/gates.mjs`: `node shared/chec
 
 - **On push, locally:** the `pre-push` hook (`shared/checks/hooks/pre-push`, wired by the root `prepare`
   script) runs `node shared/checks/gates.mjs fast`.
-- **On a push to a version branch (`0.*`):** the `fast.yml` workflow runs the same `fast` set.
-- **On a pull request, the merge queue, a push to `main` and a version tag:** the `gates.yml`
-  workflow runs the checks one by one, each as its own step.
+- **On a pull request, in the merge queue and on a push to a version branch:** the `fast.yml` workflow runs
+  `node shared/checks/fast.mjs`: the same `fast` set, sign-off, a credential scan of the added lines, and syntax and
+  undefined names in the changed files. It is the only check a merge waits for.
+- **Beside a pull request, on a push to `main` or a version branch, and on a version tag:** the `gates.yml`
+  workflow runs the checks one by one and the suites, `security.yml` the scans. A release needs both green on its
+  commit ([Delivery](/governance/delivery#a-release)).
 - **On `git commit`:** nothing.
 
 Read a result as a signal. Red names a place where the tree departs from this guide. Green says the
@@ -220,7 +223,7 @@ its output is correct, not only that it ran; the bot is the worked example.
 
 ## 7. Changing this guide
 
-A change to a rule or to a check is a `lane:contract` pull request, reviewed by a person and recorded
+A change to a rule or to a check is a pull request of its own, reviewed by a person and recorded
 as a decision record under `shared/docs/adr/`. A P-number that other files cite stays as an anchor.
 
 ---
@@ -238,7 +241,7 @@ as a decision record under `shared/docs/adr/`. A P-number that other files cite 
 
 | Rule | Why |
 |---|---|
-| **`lane:contract` pull requests are read by a person** — the label routes any change that touches a `contracts/*.v1` to required human review; adding an optional field stays `v1`, a breaking change is `v2` | a published contract is read across languages and deployments |
+| **A change to a contract is read by a person** — anything that touches a `contracts/*.v1` is its own pull request; adding an optional field stays `v1`, a breaking change is `v2` | a published contract is read across languages and deployments |
 | **Fix in the module that owns the symptom** — for the bot's capture path, the symptom table is in `meetings/bot/eval/README.md` | a consumer that compensates hides the producer's fault |
 | **Reproduce without a live meeting before you fix** | a module's own logs are a claim, not proof |
 | **Record a decision as an ADR** — a short, dated, numbered `shared/docs/adr/NNNN-<slug>.md` holding one decision: context, the decision, the trade-off accepted | so that a boundary is not argued again later |

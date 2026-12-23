@@ -1,48 +1,48 @@
-# `releases/` — the witness receipts
+# `shared/docs/releases/` — the witness receipts
 
-Each stable release carries **one witness receipt** at `releases/<version>/witness.json` — the
-auditable evidence for **guarantee line 7** ("A human witnessed the assembled value. No signature,
-no release."). The receipt is the *record*; the *hard gate* is the `release-promote` Environment's
+Each stable release carries **one witness receipt** at `shared/docs/releases/<version>/witness.json` — the
+auditable evidence that a person used the assembled release. No signature, no release. The receipt is the *record*; the *hard gate* is the `release-promote` Environment's
 required-reviewer approval — a committed file cannot forge a human approval, so both exist.
 
 ## The two-phase release flow (enforced)
 
-Publish and promote are **separate acts**; neither the moving tag `:v012` nor a published GitHub
-Release happens before the witness pass is signed.
+Building and publishing are **separate acts**: neither the public tag `:v012` moves nor the GitHub release
+of a stable version goes public before the witness pass is signed.
 
-0. **Version-bump (before you tag)** — `node release/version.mjs set X.Y.Z` writes the root
+0. **Version-bump (before you tag)** — `node shared/checks/release/version.mjs set X.Y.Z` writes the root
    `VERSION` file and every surface derived from it: `version` in the root `package.json`, `version`
-   and `appVersion` in `deploy/helm/charts/vexa/Chart.yaml` (`release-images` preflight cross-checks
+   and `appVersion` in `meetings/shared/deploy/helm/charts/vexa/Chart.yaml` (`release-images` preflight cross-checks
    `package.json` and `appVersion` against the tag), the `docs-reflects:` stamp and the visible line
-   in `docs/docs/changelog.mdx`, `IMAGE_TAG` in `deploy/compose/.env.example`, the example in
-   `docs/docs/configuration.mdx`, the version in `server.json`, the `pyproject.toml` and own `uv.lock`
-   entry of each Python project `release/version.mjs` lists, and the `release_version.py` that a
+   in `shared/docs/docs/changelog.mdx`, `IMAGE_TAG` in `meetings/shared/deploy/compose/.env.example`, the example in
+   `shared/docs/docs/configuration.mdx`, the version in `server.json`, the `pyproject.toml` and own `uv.lock`
+   entry of each Python project `shared/checks/release/version.mjs` lists, and the `release_version.py` that a
    service reports its version from. `gate:docs-version` fails if any of them differs, and
    `gate:product-version` also fails if a version is written anywhere else. Then **assemble the
    changelog fragments** that PRs dropped since the last release (the towncrier pattern —
-   [`docs/changelog.d/`](../changelog.d/README.md)):
+   [`shared/docs/changelog.d/`](../changelog.d/README.md)):
 
    ```bash
-   node scripts/changelog-collect.mjs --check   # preview pending fragments (exit 3 if any pending)
-   node scripts/changelog-collect.mjs           # fold them into the ## <MAJOR>.<MINOR>.x section, remove them
+   node shared/checks/changelog-collect.mjs --check   # preview pending fragments (exit 3 if any pending)
+   node shared/checks/changelog-collect.mjs           # fold them into the ## <MAJOR>.<MINOR>.x section, remove them
    ```
 
-   The collector appends each `docs/changelog.d/<pr>-<slug>.md` bullet into the current version
+   The collector appends each `shared/docs/changelog.d/<pr>-<slug>.md` bullet into the current version
    section and deletes the consumed fragments; it does **not** touch the `docs-reflects:` stamp (you
    just advanced it). A fragment is pasted verbatim into MDX, so a bare `<word>` in one breaks the
-   page: run `node scripts/gates.mjs docs-links` after the fold. Commit the bumped surfaces +
+   page: run `node shared/checks/gates.mjs docs-links` after the fold. Commit the bumped surfaces +
    assembled `changelog.mdx` + emptied `changelog.d/` together, then tag.
 
    **Freeze the image inputs before the first rc.** The candidate map binds each image to the
    commit that built it, and `check-source-inputs` re-proves that at the stable tag. A later commit
-   that touches an image's inputs (`release/candidate-image-map.mjs` lists them — Lite takes all of
-   `core/`, `scripts/` and `clients/terminal/`, so a test-only change under `scripts/` counts) makes
+   that touches an image's inputs (`shared/checks/release/candidate-image-map.mjs` lists them — Lite takes all of
+   `core/`, `meetings/shared/checks/` and `clients/terminal/`, so a test-only change there counts) makes
    that image a new candidate, and the only partial rebuild the planner allows is exactly Bot+Lite.
-   v0.12.28 paid an extra rc for this (#1793 touched `scripts/` after rc.3 was bound).
+   v0.12.28 paid an extra rc for this (#1793 touched the check scripts after rc.3 was bound).
 
-1. **Publish + validate** — push tag `vX.Y.Z`. `release-images` builds and publishes the versioned
-   `:vX.Y.Z` images and runs `release-validate` with **`promote: false`** — the L4 legs prove the
-   published bytes, but `:v012` does **not** move. The release candidate now exists to be witnessed.
+1. **Build + validate** — push tag `vX.Y.Z` (or `vX.Y.Z-rc.N`). `release-images` waits until `gates`,
+   `security` and `sign-off` are green on that commit, builds and pushes the versioned images, and runs
+   `release-candidate` over them. `:v012` does **not** move. It opens the GitHub release as well: a pre-release
+   is public at once, a stable version is a draft. The release candidate now exists to be witnessed.
 
    That run proves the published manifests resolve with their required platforms and that every
    validation leg passes on the published bytes. It does **not** prove the *packet-bound
@@ -53,33 +53,34 @@ Release happens before the witness pass is signed.
 ### 1a. Bind, validate, freeze — the human step (load-bearing, once per candidate)
 
 Nothing automates this and nothing can: pinning a map's sha256 into the workflow **is** the
-review. Until it is done, the candidate has no reviewed identity — which is exactly what the
-promote and stable-tag gates refuse to move on.
+review. Until it is done, the candidate has no reviewed identity — which is exactly what
+`release-publish` and the stable-tag gate refuse to move on.
 
-1. **Bind the packet.** Write `releases/v<BASE>/candidate-images.json` from the *exact published*
+1. **Bind the packet.** Write `shared/docs/releases/v<BASE>/candidate-images.json` from the *exact published*
    registry identities of the release's images — twelve under schema 4 (v0.13.3+): 12 top
    descriptors, 23 platform identities, the bot being amd64-only (eleven / 21 under schema 2) — then
    pin its hash in **each** place that asserts it:
    - the reviewed-identity table in the `resolve` job of
-     [`.github/workflows/release-validate.yml`](../../../.github/workflows/release-validate.yml)
+     [`.github/workflows/release-candidate.yml`](../../../.github/workflows/release-candidate.yml)
      (`CANDIDATE_MAP` / `EXPECTED_MAP_STABLE_TAG` / `EXPECTED_MAP_SHA256` / the two counts),
-   - the stable-promotion table in the `promote` job of the same file (stable versions only; its
+   - the stable-promotion table in the `publish` job of
+     [`release-publish.yml`](../../../.github/workflows/release-publish.yml) (stable versions only; its
      readback counts the map itself), and
    - the canonical-packet assertion in
-     [`release/candidate-image-map.test.mjs`](../../checks/release/candidate-image-map.test.mjs).
+     [`shared/checks/release/candidate-image-map.test.mjs`](../../checks/release/candidate-image-map.test.mjs).
 
    ```bash
    REF=vexaai/vexa-lite:vX.Y.Z-rc.N
    docker buildx imagetools inspect "$REF" --format '{{json .}}' | jq '.manifest'   # top + platforms
    docker manifest inspect -v "$REF" | jq -r '.[].OCIManifest.config.digest'        # image configs
-   node release/candidate-image-map.mjs check releases/vX.Y.Z/candidate-images.json vX.Y.Z
-   shasum -a 256 releases/vX.Y.Z/candidate-images.json     # → EXPECTED_MAP_SHA256
+   node shared/checks/release/candidate-image-map.mjs check shared/docs/releases/vX.Y.Z/candidate-images.json vX.Y.Z
+   shasum -a 256 shared/docs/releases/vX.Y.Z/candidate-images.json     # → EXPECTED_MAP_SHA256
    ```
 
    Commit as `release: bind <candidate> train-candidate packet`.
 
-2. **Validate.** Dispatch `release-validate` standalone **from that branch** with
-   `version: vX.Y.Z-rc.N`, `promote: false`. The identity check now enforces (the arm exists), and
+2. **Validate.** Dispatch `release-candidate` by itself **from that branch** with
+   `version: vX.Y.Z-rc.N`. The identity check now enforces (the arm exists), and
    the legs re-run in minutes against the already-published images — no rebuild.
 
 3. **Freeze.** Write the run's `validation_source` / `validation_run` back into the map, re-hash,
@@ -88,8 +89,8 @@ promote and stable-tag gates refuse to move on.
    `release: freeze <candidate> validation identity (run <id>, all legs green)`.
 
 **Where the identity check stays fail-closed** — a deferral is only ever the freeze window:
-any `promote: true` dispatch, any stable (non-prerelease) version, and any version a committed
-map already names all still refuse to run without a reviewed, pinned identity. `promote` carries
+any stable (non-prerelease) version, and any version a committed
+map already names still refuse to run without a reviewed, pinned identity. `release-publish` carries
 its own independent stable-promotion map table on top of that, and `release-images`'
 `alias-candidate` job proves every digest against the committed map before a stable tag is
 written. See [`Vexa-ai/vexa#1237`](https://github.com/Vexa-ai/vexa/issues/1237).
@@ -104,9 +105,9 @@ written. See [`Vexa-ai/vexa#1237`](https://github.com/Vexa-ai/vexa/issues/1237).
    is missed — then resolve each entry and commit to `main`:
 
    ```bash
-   mkdir -p releases/vX.Y.Z
-   RELEASE_VERSION=vX.Y.Z GITHUB_REPOSITORY=Vexa-ai/vexa node scripts/release-witness-script.mjs \
-     > releases/vX.Y.Z/witness.json
+   mkdir -p shared/docs/releases/vX.Y.Z
+   RELEASE_VERSION=vX.Y.Z GITHUB_REPOSITORY=Vexa-ai/vexa node shared/checks/release-witness-script.mjs \
+     > shared/docs/releases/vX.Y.Z/witness.json
    # fill witnessed_by · witnessed_at · deployment; then RESOLVE every entry in values[]:
    #   user-visible → walk it live, set witnessed:true + observation + pass
    #   backend / ci → witnessed:"by-proxy" with its named evidence (test / leg / gate)
@@ -120,7 +121,7 @@ written. See [`Vexa-ai/vexa#1237`](https://github.com/Vexa-ai/vexa/issues/1237).
 
    **"Since the last release" means the last one that SHIPPED, not the last tag.** A tag is not a
    release: a candidate can be tagged, published, fail its witness, and be abandoned. The baseline
-   is therefore the greatest lower tag carrying a `releases/<tag>/witness.json` — an abandoned
+   is therefore the greatest lower tag carrying a `shared/docs/releases/<tag>/witness.json` — an abandoned
    candidate has no receipt, so its PRs stay in the batch and are witnessed by the release that
    actually delivers them. The generator logs the baseline it picked and any candidate it skipped.
    (v0.12.5 was tagged, published, witness-failed, abandoned; v0.12.6's batch is therefore
@@ -130,23 +131,14 @@ written. See [`Vexa-ai/vexa#1237`](https://github.com/Vexa-ai/vexa/issues/1237).
    The rule to hold onto: **the batch is what the promote hands users** — `(last shipped) → (this
    version)`. If those diverge, the receipt is describing a release that isn't the one shipping.
 
-3. **Promote** — dispatch `release-validate` with `promote: true`. Two gates run first:
-   - **`value-gate`** (guarantee 8) — every batch PR is `pr-value`-green on its head (non-runtime: gates-green).
-   - **`witness-gate`** (guarantee 7) — `releases/vX.Y.Z/witness.json` is present, well-formed, version-matched.
+3. **Publish** — dispatch `release-publish` with `version: vX.Y.Z`. Three things run first: `checks` (gates,
+   security and sign-off green on the tagged commit), `witness` (the receipt on `main` is complete and names
+   this version) and `candidate` (the published images pass again). Then it pauses on the
+   **`release-promote` Environment** for the owner's approval. On approval `:v012` moves (`:latest` only with
+   `promote_latest`), the draft release is published, and `release-verify` starts: it takes the release back to
+   draft if the witness or the checks are missing, and attaches the source archive with its provenance.
 
-   Then the `promote` job pauses on the **`release-promote` Environment** for the owner's approval.
-   On approval, `:v012` moves.
-
-4. **Publish the Release** — after `:v012` moves, a human cuts the GitHub Release:
-
-   ```bash
-   gh release create vX.Y.Z --verify-tag --latest --notes-file <notes>
-   ```
-
-   The notes are assembled from the batch's value list and the witness receipt (v0.12.10's Release
-   notes are the shape reference). `release-published-guard` re-checks both gates on the published
-   GitHub Release and **retracts it to draft** if either is unmet. (This documents the current
-   *manual* flow that #582 will mechanize — whichever lands second reconciles this text.)
+   Edit the draft's notes before this step: they come from the batch's value list and the witness receipt.
 
 ## Receipt schema (`witness.json`)
 
@@ -176,8 +168,8 @@ written. See [`Vexa-ai/vexa#1237`](https://github.com/Vexa-ai/vexa/issues/1237).
 `version`/`candidate` must equal the release; `witnessed_by`/`_at`/`deployment` non-empty;
 `signed_off:true`; and **every** entry in `values[]` must be resolved — a user-visible one with
 `witnessed:true` + `observation` + `pass`, a backend/ci one `by-proxy` with named `evidence`. The
-gate ([`scripts/release-witness-gate.mjs`](../../checks/release-witness-gate.mjs)) fails on any
+gate ([`shared/checks/release-witness-gate.mjs`](../../checks/release-witness-gate.mjs)) fails on any
 unresolved entry, so the batch is fully accounted for. See
-[the delivery constitution](../docs/governance/delivery.mdx) (ship bar, the guarantee),
+[Delivery](../docs/governance/delivery.mdx) (a release),
 [ADR-0029](../adr/0029-release-witness-and-value-gates-enforced.md), and
 [ADR-0031](../adr/0031-witness-script-generated-from-the-batch.md).

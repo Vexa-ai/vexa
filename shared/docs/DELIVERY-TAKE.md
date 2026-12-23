@@ -1,6 +1,6 @@
 # Moved
 
-This protocol is now a section of the one delivery constitution:
-**https://docs.vexa.ai/governance/delivery#take-protocol** (the TAKE protocol).
+How a change lands and how a release ships is one page:
+**https://docs.vexa.ai/governance/delivery#a-change**
 
-Source of truth in this repo: [`shared/docs/docs/governance/delivery.mdx`](docs/governance/delivery.mdx)
+Its source: [`shared/docs/docs/governance/delivery.mdx`](docs/governance/delivery.mdx)

@@ -5,6 +5,9 @@
 choke point 1 · sibling of [ADR-0029](0029-release-witness-and-value-gates-enforced.md) (choke
 point 2, the release witness)
 
+> **Superseded, 2026-12-23.** The merge card is gone. A pull request merges on the `fast` check and a maintainer's
+> review ([Delivery](../docs/governance/delivery.mdx)).
+
 ## Context
 
 The delivery constitution's merge bar is explicit: *"A PR carries two artifacts judged on

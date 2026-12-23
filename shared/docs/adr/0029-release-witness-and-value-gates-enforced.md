@@ -4,6 +4,9 @@
 (a rule that isn't enforced is a comment), **D9/D10/D15** and the ship-bar guarantee lines **7**
 and **8** · flips those enforcement-map rows from **TO BUILD** to **have (CI)**
 
+> **The value gate is superseded, 2026-12-23:** a release needs `gates`, `security` and `sign-off` green on its own commit
+> (`shared/checks/release-checks-gate.mjs`), not a run per pull request. The witness gate stands ([Delivery](../docs/governance/delivery.mdx)).
+
 ## Context
 
 The delivery constitution's guarantee is owner-approved canon (2026-07-13):

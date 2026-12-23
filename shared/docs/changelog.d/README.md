@@ -20,11 +20,10 @@ the same voice as the existing `## 0.12.x maintenance fixes` bullets:
   effect. Link the relevant docs page if there is one. See [Deployment](/deployment).
 ```
 
-That fragment file **is** your PR's docs touch — it satisfies `docs-current` (D6c / ADR-0032) for a
-user-visible change on its own; you don't also need to edit `changelog.mdx`.
+That file is the whole changelog entry; you don't also need to edit `changelog.mdx`.
 
 Not every PR needs a fragment: repo-tooling / docs-only / test-only changes with no user-visible
-effect don't add a changelog line (they take `docs: none` or ride their own docs). Add a fragment
+effect don't add a changelog line. Add a fragment
 only when a `:v012` user would want to read about the change.
 
 ## What happens at release

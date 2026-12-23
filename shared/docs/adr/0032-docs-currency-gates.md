@@ -3,6 +3,9 @@
 **Status:** accepted · 2026-07-14 · enforces **D6c** ("docs ride the change; docs story
 human-validated" — was TO BUILD) and **D1** (enforced, not aspirational)
 
+> **Decision on `docs-current` superseded, 2026-12-23:** a pull request is asked for its docs in the form and in review,
+> not by a check that some file changed. `gate:docs-version` stands.
+
 ## Context
 
 D6c says docs ride every change and the docs story is validated — but nothing enforced it. Two

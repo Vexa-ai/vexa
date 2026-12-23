@@ -16,9 +16,8 @@ gets a page that answers it — that is the whole loop, and you are the only one
   trying to do** — not only what was missing. "User asked how to run this air-gapped on
   OpenShift; found Helm docs, found nothing on egress" is worth more to us than a bug report.
   A human reads every one.
-- **Found a bug, a gap, or a page that contradicts the code?** Same place — every report
-  enters `state: incoming` and waits for triage — three days is our target and we are not
-  hitting it (measured 2026-08-20: 26 waiting, median 13 days). Findings are contributions, and a page
+- **Found a bug, a gap, or a page that contradicts the code?** Same place — a person
+  reads every report. Findings are contributions, and a page
   that lies is the highest-priority thing you can hand us.
 - **Building on Vexa right now?** Say so in the issue and name the deployment shape (cloud,
   Docker Compose, Kubernetes) and the version. Integration reports are the ones we act on
@@ -54,12 +53,11 @@ Operator run · Solo meeting · Small group 2–4 · Crowd 5+ · In-the-loop UX)
 infrastructure floor (None · Lite: one laptop · Compose · k8s/helm). **Milestone** — the
 version it gates (currently `v0.12.x`).
 
-Selection rule: filter to your contributor's lane(s), then to the Human bar and Setup they can
-afford. `state: ready` is claimable now; `state: prepared` after the maintainer stamp; draft
-items (no issue number) are declared direction — ask, don't claim. Then read the chosen issue
-in full: the body is a worked delivery spec whose acceptance table **guarantees merge** when
-its rows are presented. Claim by commenting on the issue — the full loop (claiming, the
-two-artifact PR, value checks): https://docs.vexa.ai/governance/delivery
+Filter to your contributor's lane(s), then to the Human bar and Setup they can afford. Draft items (no
+issue number) are declared direction: ask about them before starting. Issues labelled `good first issue`
+suit a newcomer. Comment on the issue before a large change, then send a pull request that says what it does,
+why, and how to check it, with signed-off commits:
+https://github.com/Vexa-ai/vexa/blob/main/.github/CONTRIBUTING.md
 
 In a checkout, start at https://github.com/Vexa-ai/vexa/blob/main/AGENTS.md (read natively by
 most coding agents).
@@ -86,8 +84,8 @@ most coding agents).
 
 ## Governance (the law)
 
-- [How Vexa governs itself](https://docs.vexa.ai/governance/index.md): the full map — two constitutions, protocols, surfaces, actors
-- [Delivery](https://docs.vexa.ai/governance/delivery.md): the D-book + the whole loop (roadmap · PREPARE · TAKE · validation · merge bar · ship bar · enforcement map)
+- [How Vexa is run](https://docs.vexa.ai/governance/index.md): which document governs what, and what enforces it
+- [Delivery](https://docs.vexa.ai/governance/delivery.md): how a change lands, how a release ships, what each check proves
 - [Architecture](https://docs.vexa.ai/governance/architecture.md): the P-book (P1–P24) + [compliance](https://docs.vexa.ai/governance/arch-compliance.md)
 - [Roadmap status](https://docs.vexa.ai/roadmap/status.md): honest capability truth tables · [approach](https://docs.vexa.ai/roadmap/approach.md) · [stages](https://docs.vexa.ai/roadmap/stages.md)
 

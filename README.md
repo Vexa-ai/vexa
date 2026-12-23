@@ -447,11 +447,8 @@ Honest state of the **0.12** line (mirrors the [status page](https://docs.vexa.a
 - **Discord** — [discord.gg/Ga9duGkVz9](https://discord.gg/Ga9duGkVz9)
 - **Roadmap** — the [board](https://github.com/orgs/Vexa-ai/projects/2), grouped by contributor
   lane, with [milestones](https://github.com/Vexa-ai/vexa/milestones) as the version gates.
-- **Contributing** — [how delivery works](https://docs.vexa.ai/governance/delivery): prepared issues
-  with acceptance tables that *guarantee* merge, and human validation credited as a first-class
-  contribution (one page, law and how-to together).
-- **Contributor rights** — [one rights choice plus DCO](.github/CONTRIBUTOR_RIGHTS.md) for individuals;
-  private, head-bound authorization when an employer or client owns the work.
+- **Contributing** — [a two-minute guide](.github/CONTRIBUTING.md): say what and why, show how to check it, sign off
+  your commits. How a change lands and a release ships: [Delivery](https://docs.vexa.ai/governance/delivery).
 - **Issues & PRs** — welcome. See [`.github/SECURITY.md`](.github/SECURITY.md) to report vulnerabilities.
 - **Obsidian**: [obsidian-vexa-bridge](https://github.com/rennf93/obsidian-vexa-bridge) turns completed meetings into Obsidian notes or a knowledge graph, a third-party adapter; see [the docs](https://docs.vexa.ai/obsidian).
 

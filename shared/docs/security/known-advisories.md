@@ -1,6 +1,6 @@
 # Known advisories — what the CVE scanners are told to accept, and why
 
-The scanners in [`.github/workflows/cve-scanning.yml`](../../../.github/workflows/cve-scanning.yml) fail on any
+The scanners in [`.github/workflows/security.yml`](../../../.github/workflows/security.yml) fail on any
 vulnerability that is not listed in an allow file. Each allowed advisory is listed here with the reason and
 the date it comes back for review. An entry is removed when the dependency that carries it moves.
 
@@ -28,7 +28,7 @@ archive with it at runtime.
 
 ## Dependency review (pull requests)
 
-[`.github/workflows/dependency-review.yml`](../../../.github/workflows/dependency-review.yml) fails a pull
+The dependency review step of [`.github/workflows/fast.yml`](../../../.github/workflows/fast.yml) fails a pull
 request that adds a runtime dependency with a HIGH or CRITICAL advisory, or one licensed outside FINOS
 Categories A and B (LGPL is Category X there, and in ADR-0004 since 2026-10-10). `gate:licenses` holds its
 `allow-licenses` list to the same classifier. Its reviewed exceptions:
@@ -59,3 +59,9 @@ on 2026-10-10.
 | `nvidia/cuda:12.3.2-cudnn9-runtime-ubuntu22.04` | Base of the operator-built GPU transcription image | Ubuntu 22.04 OpenSSL and GnuPG | As above; moving the CUDA base is part of the transcription image decision (S72). |
 
 `valkey/valkey`, `edoburu/pgbouncer`, `searxng/searxng` and `python:3.12-slim` (the base of every Python service image) had no fixed CRITICAL or HIGH finding. `versity/versitygw:v1.10.0` (built with Go 1.27.3) and `searxng/searxng:2026.10.24-ef0ec03da` scanned the same on 2026-10-25; they replace v1.9.0, which still carried CVE-2026-111943, and 2026.9.5, which carried `certifi` GHSA-6q48-6c7w-9gw2.
+
+## Vexa's own images (Trivy)
+
+Allow file: [`.github/trivy-ignore-vexa.yaml`](../../../.github/trivy-ignore-vexa.yaml), empty today. The `scan` job of
+[`release-candidate.yml`](../../../.github/workflows/release-candidate.yml) blocks a stable version on any fixed CRITICAL
+or HIGH advisory that is not in it, and only reports on a pre-release.
