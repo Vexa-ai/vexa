@@ -182,17 +182,17 @@ def _bot_hot_source_at_boot() -> None:
 
 
 #: The runtime refuses a shorter ``RUNTIME_CALLBACK_SECRET`` too.
-MIN_CALLBACK_SECRET_BYTES = 32
+ADVISED_CALLBACK_SECRET_BYTES = 32
 
 
 def _callback_secret_at_boot() -> str:
-    """``RUNTIME_CALLBACK_SECRET``, the secret the runtime's events are signed with, or a refused boot."""
-    from vexa_meeting_api.machinery.infra.config_preflight import ConfigError
-
+    """``RUNTIME_CALLBACK_SECRET``, the secret the runtime's events are signed with. The settings check
+    refuses an empty one and the published examples. One under 32 bytes is named in a warning and
+    works: an earlier release asked no length of the key it takes its value from."""
     secret = os.environ.get("RUNTIME_CALLBACK_SECRET", "").strip()
-    if len(secret.encode("utf-8")) < MIN_CALLBACK_SECRET_BYTES:
-        raise ConfigError("meeting-api refuses to boot: RUNTIME_CALLBACK_SECRET must be at least "
-                          f"{MIN_CALLBACK_SECRET_BYTES} bytes, the same value as on the runtime")
+    if len(secret.encode("utf-8")) < ADVISED_CALLBACK_SECRET_BYTES:
+        log.warning("RUNTIME_CALLBACK_SECRET is shorter than advised: use at least %d bytes, the same "
+                    "value as on the runtime", ADVISED_CALLBACK_SECRET_BYTES)
     return secret
 
 
@@ -253,7 +253,7 @@ def build_production_app():
     _auto_join_block_at_boot()  # a malformed auto-join block list refuses the boot
     _meeting_host_allow_at_boot()  # a malformed meeting-host allowance refuses the boot
     _transcription_language_at_boot()  # a refused default language stops the boot, not the first spawn
-    callback_secret = _callback_secret_at_boot()  # one too short refuses the boot, as the runtime's does
+    callback_secret = _callback_secret_at_boot()
     _bot_hot_source_at_boot()  # a hot bots source that cannot be loaded stops the boot, not the first spawn
     from vexa_meeting_api.machinery.infra.removed_config import warn_at_boot
 

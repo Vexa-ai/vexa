@@ -170,15 +170,20 @@ def test_the_keys_bots_depend_on_may_all_hold_one_value(monkeypatch):
     cp.preflight()
 
 
-def test_a_short_callback_secret_refuses_the_boot(monkeypatch):
+def test_a_short_callback_secret_starts_with_a_warning(monkeypatch, caplog):
+    """An installation that brings a short key of an earlier release still starts; the warning names the
+    setting and the advised length, never the value or how long it is."""
     from vexa_meeting_api.__main__ import _callback_secret_at_boot
 
     monkeypatch.setenv("RUNTIME_CALLBACK_SECRET", "s" * 32)
     assert _callback_secret_at_boot() == "s" * 32
-    monkeypatch.setenv("RUNTIME_CALLBACK_SECRET", "s" * 31)
-    with pytest.raises(cp.ConfigError) as ei:
-        _callback_secret_at_boot()
-    assert "RUNTIME_CALLBACK_SECRET" in str(ei.value) and "s" * 31 not in str(ei.value)
+    assert not caplog.records
+    monkeypatch.setenv("RUNTIME_CALLBACK_SECRET", "s" * 13)
+    assert _callback_secret_at_boot() == "s" * 13
+    (record,) = caplog.records
+    said = record.getMessage()
+    assert record.levelname == "WARNING" and "RUNTIME_CALLBACK_SECRET" in said and "32 bytes" in said
+    assert "sss" not in said and "13" not in said
 
 
 def test_preflight_reports_capability_rows(monkeypatch):
