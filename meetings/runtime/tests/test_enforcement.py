@@ -1,4 +1,4 @@
-"""O-RT-2 enforcement eval — the reaper + the quota check, both deterministic via the FakeClock.
+"""Enforcement eval — the reaper + the quota check, both deterministic via the FakeClock.
 
   • idle/max-lifetime sweep — a real `sleep 300` child process with idleTimeoutSec=1: advancing the
     FakeClock past the limit and sweeping stops it with stopReason=idle_timeout (the process is really

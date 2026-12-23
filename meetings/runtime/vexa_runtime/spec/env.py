@@ -51,7 +51,7 @@ CODEX_HOME_ENV = "CODEX_HOME"
 
 #: Deployment dials the runtime forwards from its OWN environment into an agent worker — the agent
 #: profile's ``forward_env``. A value the dispatch already stamped wins. NO MODEL ROUTE AND NO MODEL
-#: CREDENTIAL is among them (H5/W1): agent-api is the one writer of a worker's model route — runner,
+#: CREDENTIAL is among them: agent-api is the one writer of a worker's model route — runner,
 #: endpoint, models, request dialect — and it hands the worker a per-turn token to the model proxy
 #: instead of a key (``control_plane.model_proxy``); a deployment SUBSCRIPTION reaches a worker only as
 #: its file (``profiles.configured_credentials``) or as the OAuth token the dispatch stamps for a
@@ -87,7 +87,7 @@ WORKER_FORWARD_ENV = (
 
 #: Secret keys no spawned workload may be handed through a Secret mount (``RUNTIME_K8S_SECRET_MOUNTS``),
 #: whatever Secret they sit in: every model-provider API key, the model proxy's sealing key and the
-#: internal tier's secret live with agent-api and the model proxy alone (H5/W1).
+#: internal tier's secret live with agent-api and the model proxy alone.
 REFUSED_SECRET_KEYS = frozenset({
     "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY",
     "CODEX_API_KEY", "VEXA_LLM_API_KEY", "VEXA_MODEL_PROXY_SECRET", "INTERNAL_API_SECRET",

@@ -1,4 +1,4 @@
-"""Profile → Runnable registry. A `profile` is opaque in runtime.v1 (P11); the kernel resolves it to
+"""Profile → Runnable registry. A `profile` is opaque in runtime.v1; the kernel resolves it to
 HOW to run it — an `image` (container backends) and/or a `command` (process backend / container
 override). The contract never sees this; it's kernel config (policy), per deployment.
 
@@ -6,7 +6,7 @@ This is the REAL registry (it replaces the old `test-sleep` stub). It resolves t
 the control plane spawns, derived from 0.11's `profiles.yaml`:
 
   • meeting-bot — image `${BROWSER_IMAGE}`, the bot's constructor delivered as one env var
-                 `VEXA_BOT_CONFIG` (invocation.v1 / ADR-0002).
+                 `VEXA_BOT_CONFIG` (invocation.v1).
   • nextcloud-talk-bot — the meeting bot plus the deployment's Nextcloud login, locked against the spec.
   • agent      — the Claude Code agent; env mirrors runtime.v1 golden `spec-agent.json`
                  (scoped identity token + workspace repo/ref/path).
@@ -92,7 +92,7 @@ def host_claude_credentials(env: Optional[Mapping[str, str]] = None) -> Optional
 
 def configured_credentials(env: Optional[Mapping[str, str]] = None) -> tuple[CredentialFile, ...]:
     """The model-SUBSCRIPTION files the operator configured for the runtime to hand to workers (never
-    an API key: those reach no worker, H5/W1) —
+    an API key: those reach no worker) —
     the one place that knows which harness reads which file: the claude CLI's credential
     (``HOST_CLAUDE_CREDENTIALS`` / ``HOST_CLAUDE_DIR``) and the Codex ``auth.json``
     (``HOST_CODEX_CREDENTIALS``, inside ``WORKER_CODEX_HOME`` in a container, ``~/.codex`` for a
@@ -268,7 +268,7 @@ def default_registry() -> ProfileRegistry:
                     command=["python", "-m", "worker"],
                     # An agent worker joins its own network (gateway, the model proxy, redis,
                     # flows-api — no internal service) and receives the deployment's dials. NO API KEY
-                    # is among them (H5/W1): a worker's model requests go through the model proxy with
+                    # is among them: a worker's model requests go through the model proxy with
                     # its turn's token. What the runtime does hand it is the deployment's SUBSCRIPTION
                     # file, for the vendor's own CLI to read from its own path — a consumer credential
                     # is never moved into a proxy (shared/docs/docs/model-credentials-licensing.mdx).

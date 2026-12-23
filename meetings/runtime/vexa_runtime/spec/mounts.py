@@ -1,7 +1,7 @@
 """mounts.py — the runtime's workspace MOUNT-SET plumbing, shared by all three backends.
 
-A dispatch carries an ORDERED mount set (agent-api WP-A1.1): the private baseline plus every workspace
-the subject activated (WP-A2.1). The env delivers it in two layers, and this module turns BOTH into the
+A dispatch carries an ORDERED mount set (agent-api): the private baseline plus every workspace
+the subject activated. The env delivers it in two layers, and this module turns BOTH into the
 ``(source, target)`` bind pairs a backend materializes — so the docker/k8s/process backends share ONE
 mount-computing path instead of each open-coding it (and each special-casing "two"):
 

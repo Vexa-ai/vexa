@@ -15,7 +15,7 @@ from vexa_runtime.spec import env as workload_env
 # array of {"secret": <name>, "file": <the one key>, "mountPath": <the file's path>}, mounted read-only
 # — a token refresh cannot persist, so keep the Secret fresh operator-side.
 #
-# ONE NAMED KEY PER MOUNT, AND NEVER A MODEL KEY (H5/W1). A whole-Secret mount puts every key of that
+# ONE NAMED KEY PER MOUNT, AND NEVER A MODEL KEY. A whole-Secret mount puts every key of that
 # Secret into the worker, and the model's shell reads whatever the worker holds; so each mount names
 # the one key it carries, and a key that is a model-provider API key, the model proxy's sealing key or
 # the internal tier's secret is refused — those live with agent-api and the model proxy alone. A
@@ -34,7 +34,7 @@ def refused_secret_mount(entry: object) -> Optional[str]:
                 "it carries")
     if key in workload_env.REFUSED_SECRET_KEYS or str(key).startswith(workload_env.REFUSED_SECRET_KEY_PREFIX):
         return (f"key {key!r} is a model credential or a control-plane secret, and no workload holds "
-                "one (H5/W1)")
+                "one")
     return None
 
 
@@ -60,7 +60,7 @@ SECRET_MOUNT_CHECK_SCRIPT = (
     f"  if grep -Eq '{_REFUSED_ASSIGNMENT}' \"$f\" || "
     f"grep -oE '{_API_KEY_TOKEN}' \"$f\" | grep -vqE '{_SUBSCRIPTION_TOKEN}'; then\n"
     '    echo "secret mount $f refused: it holds a model-provider API key or a control-plane secret, '
-    'and no worker holds one (H5/W1)" >&2\n'
+    'and no worker holds one" >&2\n'
     "    refused=1\n"
     "  fi\n"
     "done\n"
@@ -163,7 +163,7 @@ def extra_ca(env: dict[str, str]) -> Optional[dict]:
     if secret and (key in workload_env.REFUSED_SECRET_KEYS
                    or key.startswith(workload_env.REFUSED_SECRET_KEY_PREFIX)):
         # the CA's key is mounted into every spawned Pod, so it is held to RUNTIME_K8S_SECRET_MOUNTS'
-        # rule: a model credential or a control-plane secret never reaches a workload (H5/W1)
+        # rule: a model credential or a control-plane secret never reaches a workload
         raise ValueError(f"{EXTRA_CA_ENV}: the key is a model credential or a control-plane secret")
     return {"configMap": config_map, "secret": secret, "key": key,
             "awsCaBundle": bool(value.get("awsCaBundle", True))}

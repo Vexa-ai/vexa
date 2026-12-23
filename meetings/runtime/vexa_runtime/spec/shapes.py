@@ -1,5 +1,5 @@
 """runtime.v1 shapes as Pydantic models. The JSON Schema in contracts/runtime.v1 is the SOURCE OF
-TRUTH (ADR-0001); these hand-written models are validated against it in tests (no codegen pipeline)."""
+TRUTH; these hand-written models are validated against it in tests (no codegen pipeline)."""
 from __future__ import annotations
 
 import re
@@ -83,7 +83,7 @@ class Resources(BaseModel):
 
 
 class WorkloadSpec(BaseModel):
-    """create() input — the kernel runs `profile` + `env` opaquely (P11)."""
+    """create() input — the kernel runs `profile` + `env` opaquely."""
     model_config = {"extra": "forbid"}
     workloadId: str
     profile: str

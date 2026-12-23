@@ -1,4 +1,4 @@
-"""config.v1 (ADR-0026) — the runtime's declaration, capability tri-states (scheduler · bot_spawn ·
+"""config.v1 — the runtime's declaration, capability tri-states (scheduler · bot_spawn ·
 agent_spawn · model_inference), the credentials-FILE probe (the 'Model inference failed: Not logged
 in' incident: docker bind-mounts a MISSING host path as an empty directory in the worker), and the
 ADDITIVE /health capability rows next to the existing checks.
@@ -59,7 +59,7 @@ def test_capability_tri_states():
     assert cp.check.capability_states({})["agent_spawn"] == NOT_CONFIGURED
     # mode=any: any ONE credential path configures model_inference; none ⇒ not_configured
     assert cp.check.capability_states({})["model_inference"] == NOT_CONFIGURED
-    # an API key is not the runtime's (H5/W1): agent-api seals it for the model proxy
+    # an API key is not the runtime's: agent-api seals it for the model proxy
     assert cp.check.capability_states({"ANTHROPIC_API_KEY": "sk-x"})["model_inference"] == NOT_CONFIGURED
     assert cp.check.capability_states({"HOST_CLAUDE_CREDENTIALS": "/x.json"})["model_inference"] == CONFIGURED
 
@@ -97,7 +97,7 @@ def test_file_probe_flags_directory_the_docker_missing_mount_signature(tmp_path)
 
 
 def test_the_runtime_declares_no_api_key():
-    """H5/W1: the runtime reads and forwards no model API key and no model route — agent-api seals
+    """The runtime reads and forwards no model API key and no model route — agent-api seals
     those for the model proxy, and a worker holds only its turn's token. What it may hand a worker is
     a SUBSCRIPTION file, for the vendor's own CLI."""
     declared = {k["key"] for k in cp.declaration["keys"]}
@@ -176,7 +176,7 @@ def test_health_carries_capability_rows_additively(monkeypatch):
     r = TestClient(app).get("/health")
     assert r.status_code == 200
     body = r.json()
-    # the pre-existing consumers' keys are untouched (O-RT-2)
+    # the pre-existing consumers' keys are untouched
     assert body["status"] == "ok"
     assert body["checks"]["backend"] is True and body["checks"]["store"] is True
     # the additive config.v1 rows; unconfigured capabilities NEVER degrade status (feature ≠ process)
@@ -198,7 +198,7 @@ def test_every_forwarded_worker_setting_is_declared():
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root reads through any mode")
 def test_file_probe_does_not_fail_a_file_the_runtime_may_not_read(tmp_path):
-    """The Compose runtime runs as uid 10001 (requirements row X1) and the host keeps ~/.claude to its
+    """The Compose runtime runs as uid 10001 and the host keeps ~/.claude to its
     owner: a permission error is not the missing-file signature. The probe says it could not look,
     and neither crashes nor marks the capability misconfigured."""
     d = tmp_path / "host-claude"

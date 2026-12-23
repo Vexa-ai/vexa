@@ -1,6 +1,6 @@
 """DockerBackend.start when `docker start` fails — fake socket, no daemon.
 
-The container is created, then the daemon refuses to start it (the F2 storm case: a 12 MB env made
+The container is created, then the daemon refuses to start it (a 12 MB env made
 `docker start` answer 500). The backend removes the container it just created, right there, so a
 failed start never leaves a `Created` container behind; the failure is still raised to the caller.
 """

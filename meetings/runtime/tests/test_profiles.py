@@ -1,11 +1,11 @@
-"""O-RT-1 profiles eval — the real registry resolves the two control-plane workload kinds, and the
+"""Profiles eval — the real registry resolves the two control-plane workload kinds, and the
 env each one carries conforms to the sealed contracts (by path):
 
   • meeting-bot — its constructor is one env var VEXA_BOT_CONFIG, a JSON-encoded Invocation that must
-                 validate against meetings/shared/contracts/invocation.v1 (ADR-0002).
+                 validate against meetings/shared/contracts/invocation.v1.
   • agent      — its env must match the keys in runtime.v1 golden spec-agent.json.
 
-The kernel never sees these images/commands (P11 — profile is opaque); this test exercises the
+The kernel never sees these images/commands (a profile is opaque); this test exercises the
 config that maps profile → Runnable and proves the env shapes are contract-faithful."""
 import json
 import os

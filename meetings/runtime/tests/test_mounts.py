@@ -1,4 +1,4 @@
-"""L2: the runtime's workspace MOUNT-SET plumbing (WP-A1.1) — the ONE env-driven mount computation the
+"""The runtime's workspace MOUNT-SET plumbing — the ONE env-driven mount computation the
 docker/k8s/process backends share, proven offline (no docker, no kubectl).
 
 STRICT isolation (default): one bind PER MOUNT — the worker's filesystem contains ONLY the dispatch's
@@ -322,7 +322,7 @@ def test_k8s_secret_mounts_never_reach_bot_pods():
     {"secret": "model-keys", "file": "VEXA_MODEL_SECRET_OPENROUTER", "mountPath": "/s/k"},
 ])
 def test_k8s_never_mounts_a_model_credential_or_a_whole_secret_into_a_worker(entry):
-    """H5/W1: a whole Secret puts every key it holds into the worker, and the model's shell reads what
+    """A whole Secret puts every key it holds into the worker, and the model's shell reads what
     the worker holds; a model API key, the proxy's sealing key and the internal tier's secret live with
     agent-api and the model proxy alone. Each is refused, and the spawn fails loudly."""
     import json
@@ -421,7 +421,7 @@ def _content_check(tmp_path, content: str) -> int:
     json.dumps({"apiKey": "sk-or-v1-" + "z" * 40}),                            # any sk- key, any field
 ])
 def test_k8s_a_model_key_under_another_key_name_is_refused_by_content(tmp_path, content):
-    """H5/W1 by CONTENT: the runtime has no right to read Secrets, so a key name like ``auth.json``
+    """By content: the runtime has no right to read Secrets, so a key name like ``auth.json``
     says nothing about what it holds. The Pod's first init container reads the mounted key and stops
     the Pod when it holds a model-provider API key or a control-plane secret; the worker never starts."""
     assert _content_check(tmp_path, content) != 0

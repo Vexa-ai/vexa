@@ -253,7 +253,7 @@ def test_workload_env_still_layered_over_process_env(monkeypatch, tmp_path):
     assert "from-spec" in (tmp_path / "w-env.log").read_text()
 
 
-# ── a root runtime never starts a root child (H6/H7 on Lite) ───────────────────────────────────────
+# ── a root runtime never starts a root child ───────────────────────────────────────
 # What a real root runtime does is proven in test_isolation_root.py (run as root). Here the runtime
 # only BELIEVES it is root (geteuid patched): every isolation step that needs root then fails, and the
 # spawn must be refused — never degraded to a child that keeps the runtime's identity.

@@ -1,4 +1,4 @@
-"""L2: the POSIX identity of every child of the PROCESS backend (lite) — vexa_runtime.backends.process.identity.
+"""The POSIX identity of every child of the PROCESS backend (lite) — vexa_runtime.backends.process.identity.
 
 The plan is PURE (env → uid/dir plan) and fully offline-testable. The filesystem effects run for real
 against tmp_path with the test's own uid standing in for root (``owner``): links are planted where a

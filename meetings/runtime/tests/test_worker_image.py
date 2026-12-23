@@ -180,7 +180,7 @@ def test_worker_dev_mount_is_first_on_pythonpath(monkeypatch):
 
 
 def test_worker_create_spec_carries_the_dispatchs_model_route_and_nothing_of_the_runtimes(monkeypatch):
-    """H5/W1: the model route is the dispatch's (agent-api stamps the proxy and the turn's token); the
+    """The model route is the dispatch's (agent-api stamps the proxy and the turn's token); the
     runtime's own environment contributes no model key and no model route."""
     routes = {
         ("POST", "/containers/create"): FakeResp(201, body={"Id": "cid123"}),
@@ -318,7 +318,7 @@ def test_a_bot_receives_no_model_credential(monkeypatch, tmp_path):
     assert not (bot["HostConfig"].get("Binds") or [])
     worker = _create_payload(monkeypatch, _profiles.agent(TARGET), "agent-foo-chat", _SUB)
     env = dict(item.split("=", 1) for item in worker["Env"])
-    # no API key reaches a worker either (H5/W1); on the subscription route the subscription FILE
+    # no API key reaches a worker either; on the subscription route the subscription FILE
     # does, for the official CLI
     assert "ANTHROPIC_API_KEY" not in env
     assert "/host/.claude/.credentials.json:/root/.claude/.credentials.json:ro" in worker["HostConfig"]["Binds"]

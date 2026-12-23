@@ -147,7 +147,7 @@ def build_production_app(clock: Optional[Clock] = None):
     from vexa_runtime.profiles.registry import network_envs
     from vexa_runtime.spec.env import StoreConfig
 
-    # config.v1 boot preflight (ADR-0026): RUNTIME_API_TOKEN is required-explicit and must not hold a
+    # config.v1 boot preflight: RUNTIME_API_TOKEN is required-explicit and must not hold a
     # published placeholder, so a runtime nobody gave a caller credential refuses to boot instead of
     # serving its workload API open. The run also logs the capability tri-states (scheduler ·
     # bot_spawn · agent_spawn · model_inference, incl. the credentials-file probe that catches a SET

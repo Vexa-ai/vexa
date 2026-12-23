@@ -1,4 +1,4 @@
-"""L2: the uid range a workload with no subject (a meeting bot) takes its uid from — vexa_runtime.backends.process.identity.
+"""The uid range a workload with no subject (a meeting bot) takes its uid from — vexa_runtime.backends.process.identity.
 
 A runtime inside a rootless container maps only 65,536 ids, so the default range above 1.5e9 cannot be switched
 to there (EINVAL on every spawn). ``RUNTIME_WORKLOAD_UID_BASE`` / ``RUNTIME_WORKLOAD_UID_SLOTS`` name a range

@@ -235,7 +235,7 @@ def test_no_service_secret_reaches_a_child_process():
 
 
 def test_no_model_credential_or_route_reaches_any_workload():
-    """H5/W1: a worker's model route and credential are the dispatch's (a turn token to the model
+    """A worker's model route and credential are the dispatch's (a turn token to the model
     proxy); nothing of the runtime's own reaches a worker or a bot."""
     worker = child_environment({}, forward=_WORKER_FORWARD, parent=_RUNTIME_ENV)
     bot = child_environment({}, forward=_BOT_FORWARD, parent=_RUNTIME_ENV)

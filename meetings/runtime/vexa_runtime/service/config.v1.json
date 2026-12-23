@@ -212,7 +212,7 @@
       "key": "RUNTIME_K8S_SECRET_MOUNTS",
       "class": "defaulted",
       "default": "[] (no Secret is mounted into any workload)",
-      "description": "k8s backend: JSON array of {secret, file, mountPath} — one named key of an operator Secret mounted read-only (subPath) into every spawned AGENT WORKER Pod, for a harness that reads a subscription file (codex: auth.json). Never a meeting bot. Each entry must name its key: a whole Secret is refused, and so is a key that is a model-provider API key, VEXA_MODEL_SECRET_*, VEXA_MODEL_PROXY_SECRET or INTERNAL_API_SECRET (H5/W1: those live with agent-api and the model proxy alone). The key's content is checked too: an init container reads each mounted key before the worker starts and stops the Pod when it holds a model-provider API key (an sk- key other than an Anthropic subscription's OAuth tokens) or a non-empty value for one of those names (a codex auth.json in API-key mode). A refused or malformed entry fails the spawn. Helm: runtime.workerSecretMounts, which also refuses the chart's own Secret and a model catalog's Secrets at render",
+      "description": "k8s backend: JSON array of {secret, file, mountPath} — one named key of an operator Secret mounted read-only (subPath) into every spawned AGENT WORKER Pod, for a harness that reads a subscription file (codex: auth.json). Never a meeting bot. Each entry must name its key: a whole Secret is refused, and so is a key that is a model-provider API key, VEXA_MODEL_SECRET_*, VEXA_MODEL_PROXY_SECRET or INTERNAL_API_SECRET (Those live with agent-api and the model proxy alone). The key's content is checked too: an init container reads each mounted key before the worker starts and stops the Pod when it holds a model-provider API key (an sk- key other than an Anthropic subscription's OAuth tokens) or a non-empty value for one of those names (a codex auth.json in API-key mode). A refused or malformed entry fails the spawn. Helm: runtime.workerSecretMounts, which also refuses the chart's own Secret and a model catalog's Secrets at render",
       "targets": [
         "helm"
       ]
@@ -1127,7 +1127,7 @@
       "class": "capability",
       "capability": "model_inference",
       "secret": true,
-      "description": "DOCKER-HOST path (NOT an in-container path) to a claude credentials JSON (~/.claude/.credentials.json); the docker backend bind-mounts it READ-ONLY into every spawned agent-worker at /root/.claude/.credentials.json — the claude-code runner's subscription credential path, read only by the official claude CLI (a consumer subscription is never moved into the model proxy; every API key is, and reaches no worker: H5/W1). compose also mirror-mounts it into the runtime container at /var/lib/vexa/host-claude-credentials so the config.v1 file probe can verify the host file actually exists (docker turns a MISSING host path into an empty directory in the worker → 'Model inference failed: Not logged in'). PAIR IT WITH HOST_CLAUDE_DIR: this single-FILE mirror is pinned to the inode it was created with, so it goes stale the moment the CLI refreshes the token",
+      "description": "DOCKER-HOST path (NOT an in-container path) to a claude credentials JSON (~/.claude/.credentials.json); the docker backend bind-mounts it READ-ONLY into every spawned agent-worker at /root/.claude/.credentials.json — the claude-code runner's subscription credential path, read only by the official claude CLI (a consumer subscription is never moved into the model proxy; every API key is, and reaches no worker). compose also mirror-mounts it into the runtime container at /var/lib/vexa/host-claude-credentials so the config.v1 file probe can verify the host file actually exists (docker turns a MISSING host path into an empty directory in the worker → 'Model inference failed: Not logged in'). PAIR IT WITH HOST_CLAUDE_DIR: this single-FILE mirror is pinned to the inode it was created with, so it goes stale the moment the CLI refreshes the token",
       "targets": [
         "compose",
         "lite"
@@ -1372,7 +1372,7 @@
       "when_unconfigured": "a runtime.v1 create with profile=agent fails loud at spawn time (no worker image derivable)"
     },
     "model_inference": {
-      "description": "spawned agent-workers get the deployment's model SUBSCRIPTION file mounted for the vendor's own CLI (a Claude or Codex subscription). API keys are not the runtime's: agent-api seals them for the model proxy, and no worker holds one (H5/W1)",
+      "description": "spawned agent-workers get the deployment's model SUBSCRIPTION file mounted for the vendor's own CLI (a Claude or Codex subscription). API keys are not the runtime's: agent-api seals them for the model proxy, and no worker holds one",
       "mode": "any",
       "when_unconfigured": "workers get no subscription file — fine when the deployment's model route is an API key (agent-api + the model proxy); a subscription-only deployment's turns fail inside the worker ('Not logged in')",
       "probe": {
@@ -1395,31 +1395,31 @@
     },
     {
       "key": "ANTHROPIC_API_KEY",
-      "reason": "compose blanks it on the runtime (ANTHROPIC_API_KEY= in its environment block) so the whole-.env env_file does not hand the runtime a model credential: the runtime reads none and forwards none into a worker (H5/W1) — agent-api and the model proxy hold them"
+      "reason": "compose blanks it on the runtime (ANTHROPIC_API_KEY= in its environment block) so the whole-.env env_file does not hand the runtime a model credential: the runtime reads none and forwards none into a worker — agent-api and the model proxy hold them"
     },
     {
       "key": "ANTHROPIC_AUTH_TOKEN",
-      "reason": "compose blanks it on the runtime (ANTHROPIC_AUTH_TOKEN= in its environment block) so the whole-.env env_file does not hand the runtime a model credential: the runtime reads none and forwards none into a worker (H5/W1) — agent-api and the model proxy hold them"
+      "reason": "compose blanks it on the runtime (ANTHROPIC_AUTH_TOKEN= in its environment block) so the whole-.env env_file does not hand the runtime a model credential: the runtime reads none and forwards none into a worker — agent-api and the model proxy hold them"
     },
     {
       "key": "CLAUDE_CODE_OAUTH_TOKEN",
-      "reason": "compose blanks it on the runtime (CLAUDE_CODE_OAUTH_TOKEN= in its environment block) so the whole-.env env_file does not hand the runtime a model credential: the runtime reads none and forwards none into a worker (H5/W1) — agent-api and the model proxy hold them"
+      "reason": "compose blanks it on the runtime (CLAUDE_CODE_OAUTH_TOKEN= in its environment block) so the whole-.env env_file does not hand the runtime a model credential: the runtime reads none and forwards none into a worker — agent-api and the model proxy hold them"
     },
     {
       "key": "OPENAI_API_KEY",
-      "reason": "compose blanks it on the runtime (OPENAI_API_KEY= in its environment block) so the whole-.env env_file does not hand the runtime a model credential: the runtime reads none and forwards none into a worker (H5/W1) — agent-api and the model proxy hold them"
+      "reason": "compose blanks it on the runtime (OPENAI_API_KEY= in its environment block) so the whole-.env env_file does not hand the runtime a model credential: the runtime reads none and forwards none into a worker — agent-api and the model proxy hold them"
     },
     {
       "key": "CODEX_API_KEY",
-      "reason": "compose blanks it on the runtime (CODEX_API_KEY= in its environment block) so the whole-.env env_file does not hand the runtime a model credential: the runtime reads none and forwards none into a worker (H5/W1) — agent-api and the model proxy hold them"
+      "reason": "compose blanks it on the runtime (CODEX_API_KEY= in its environment block) so the whole-.env env_file does not hand the runtime a model credential: the runtime reads none and forwards none into a worker — agent-api and the model proxy hold them"
     },
     {
       "key": "VEXA_LLM_API_KEY",
-      "reason": "compose blanks it on the runtime (VEXA_LLM_API_KEY= in its environment block) so the whole-.env env_file does not hand the runtime a model credential: the runtime reads none and forwards none into a worker (H5/W1) — agent-api and the model proxy hold them"
+      "reason": "compose blanks it on the runtime (VEXA_LLM_API_KEY= in its environment block) so the whole-.env env_file does not hand the runtime a model credential: the runtime reads none and forwards none into a worker — agent-api and the model proxy hold them"
     },
     {
       "key": "VEXA_MODEL_PROXY_SECRET",
-      "reason": "compose blanks it on the runtime (VEXA_MODEL_PROXY_SECRET= in its environment block) so the whole-.env env_file does not hand the runtime a model credential: the runtime reads none and forwards none into a worker (H5/W1) — agent-api and the model proxy hold them"
+      "reason": "compose blanks it on the runtime (VEXA_MODEL_PROXY_SECRET= in its environment block) so the whole-.env env_file does not hand the runtime a model credential: the runtime reads none and forwards none into a worker — agent-api and the model proxy hold them"
     }
   ]
 }

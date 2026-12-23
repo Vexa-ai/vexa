@@ -153,7 +153,7 @@ def pod_overrides(env: dict[str, str], *, container_name: str,
     """The env-derived OVERLAY ``build_pod`` merges onto a spawned Pod's spec. It carries two
     independent seams:
 
-      * the workspace store mount set (WP-A1.1): the store PVC (``VEXA_WORKSPACE_MOUNT_SOURCE`` = the
+      * the workspace store mount set: the store PVC (``VEXA_WORKSPACE_MOUNT_SOURCE`` = the
         claim name on k8s) exposes every in-store workspace via per-mount subPath volumeMounts;
       * the runtime's scheduling constraints (``RUNTIME_K8S_TOLERATIONS`` / ``RUNTIME_K8S_NODE_SELECTOR``)
         so the bare Pod — which inherits none of the runtime Deployment's scheduling —

@@ -1,5 +1,5 @@
 """The runtime kernel — orchestrates a workload through the runtime.v1 lifecycle over a Backend,
-emitting RuntimeEvents on every transition. `profile` is opaque (P11): the kernel maps it to a
+emitting RuntimeEvents on every transition. `profile` is opaque: the kernel maps it to a
 runnable via a registry (policy/config), but the contract never sees the command.
 
 Persistence is via the WorkloadStore port: the (spec, status) pair lives in the store (InMemory by
@@ -7,7 +7,7 @@ default, Redis for durability) so the runtime survives a restart. Live backend h
 serializable, so they live in a process-local map keyed by workloadId; on a fresh process they are
 simply absent, and the reloaded statuses describe what was running before the restart.
 
-Quotas (O-RT-2): create() rejects the N+1th active workload for an owner via the store's
+Quotas: create() rejects the N+1th active workload for an owner via the store's
 count_for_owner.
 
 The environment a backend receives is built by workload_env: the caller's env minus the keys only
@@ -180,7 +180,7 @@ class Runtime:
             {**profile.base_env, **spec.env, **profile.locked_env}, self.workspace_store,
         )
 
-        # Quota check (O-RT-2): reject the N+1th active workload for this owner.
+        # Quota check: reject the N+1th active workload for this owner.
         if self.owner_quota is not None:
             owner = self.owner_resolver(spec)
             if self.store.count_for_owner(owner) >= self.owner_quota:

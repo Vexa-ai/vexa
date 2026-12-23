@@ -61,7 +61,7 @@ def test_only_docker_backend_ensures_worker_image():
     assert not hasattr(ProcessBackend, "ensure_worker_image")
 
 
-# ── RUNTIME_STOP_GRACE_SEC → kernel stop-poll wiring (review fix #2) ─────────────────────────────
+# ── RUNTIME_STOP_GRACE_SEC → kernel stop-poll wiring ─────────────────────────────
 # The backends' terminate() already honoured the env, but the kernel's stop() polled for its own
 # grace_sec — stuck at the 5.0 constructor default because build_production_app never set it. On
 # k8s (terminate returns immediately, pod phase stays Running during graceful deletion) that meant
