@@ -1,13 +1,14 @@
 """What stops a start, what only lowers a capability, and what a live check says."""
 import json
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Thread
 
 import pytest
 
-from vexa_shared.settings_check import (CONFIGURED, MISCONFIGURED, NOT_CONFIGURED, ConfigError, SettingsCheck,
-                                        probe_url)
-from vexa_shared.settings_check.probes import _shown
+from vexa_shared.settings_check import (CONFIG_FAULT_KINDS, CONFIGURED, MISCONFIGURED, NOT_CONFIGURED, ConfigError,
+                                        SettingsCheck, probe_url)
+from vexa_shared.settings_check.probes import _place, _shown
 
 DECLARATION = {
     "service": "example",
@@ -38,7 +39,8 @@ def endpoint():
         def do_POST(self):
             size = int(self.headers["Content-Length"])
             server.asked.append((self.path, dict(self.headers), self.rfile.read(size)))
-            self.send_response(server.status)
+            moved = server.location and self.path != server.location
+            self.send_response(server.status if moved or not server.settles else 200)
             if server.location:
                 self.send_header("Location", server.location)
             self.end_headers()
@@ -52,7 +54,7 @@ def endpoint():
             pass
 
     server = HTTPServer(("127.0.0.1", 0), Handler)
-    server.status, server.asked, server.location = 200, [], None
+    server.status, server.asked, server.location, server.settles = 200, [], None, False
     server.url = f"http://127.0.0.1:{server.server_port}"
     Thread(target=server.serve_forever, daemon=True).start()
     yield server
@@ -242,3 +244,70 @@ def test_a_former_address_gives_the_default_or_itself(tmp_path):
 def test_a_former_value_whose_meaning_cannot_be_read_is_a_bug(tmp_path):
     with pytest.raises(ConfigError, match="former"):
         former(tmp_path, "integer", {"x": "many"})
+
+
+@pytest.mark.parametrize("listed, raw, meant", [
+    ({"yes": "false"}, "YES", False), ({"TRUE": "false"}, "True", False), ({"TRUE": "false"}, "true", True),
+    ({"FALSE": "true"}, "false", False), ({"TRUE": "false", "True": "true"}, "True", True), (["on"], "On", False)])
+def test_a_former_switch_is_matched_without_regard_to_case(tmp_path, caplog, listed, raw, meant):
+    settings = former(tmp_path, "boolean", listed)
+    settings.preflight({"A": raw})
+    assert settings.boolean("A", False, {"A": raw}) is meant
+    assert ("only earlier releases accepted" in caplog.text) == (raw not in ("true", "false"))
+
+
+def test_former_values_without_a_type_are_a_bug_that_names_the_setting(tmp_path):
+    for listed in (["old"], {"old": "new"}):
+        with pytest.raises(ConfigError, match="'A' lists former values but has no type"):
+            check(tmp_path, {"keys": [{"key": "A", "class": "defaulted", "default": "", "former_values": listed}]})
+
+
+@pytest.mark.parametrize("limits, asked", [
+    ({"minimum": 1, "maximum": 50}, "a whole number, from 1 to 50"), ({"minimum": 0}, "a whole number, 0 or more"),
+    ({"maximum": 9}, "a whole number, 9 or less"), ({}, "a whole number:")])
+def test_the_warning_for_a_former_value_names_the_range_and_not_the_value(tmp_path, caplog, limits, asked):
+    former(tmp_path, "integer", ["7777"], **limits).preflight({"A": "7777"})
+    assert asked in caplog.text and "7777" not in caplog.text
+
+
+def capability_with_former_values():
+    declaration = json.loads(json.dumps(DECLARATION))
+    url = next(e for e in declaration["keys"] if e["key"] == "STT_URL")
+    url.update(type="address", former_values={"off": None})
+    return declaration, url["former_values"]
+
+
+def test_a_capability_and_its_live_check_see_what_a_former_value_meant(tmp_path, endpoint):
+    declaration, listed = capability_with_former_values()
+    listed["old-name"] = endpoint.url
+    settings = check(tmp_path, declaration)
+    off = {**SET, "STT_URL": "off", "STT_KEY": "k"}
+    assert settings.capability_state("stt", off) == MISCONFIGURED       # a key and no address
+    assert settings.missing_capability_keys("stt", off) == ["STT_URL"]
+    named = {**SET, "STT_URL": "old-name", "STT_KEY": "k"}
+    assert settings.preflight(named)["capabilities"]["stt"]["state"] == CONFIGURED and len(endpoint.asked) == 1
+
+
+@pytest.mark.parametrize("status", [307, 308])
+def test_a_same_host_redirect_that_keeps_the_request_is_followed_with_its_body(tmp_path, endpoint, status):
+    endpoint.status, endpoint.location, endpoint.settles = status, "/moved", True
+    env = {**SET, "STT_URL": endpoint.url, "STT_KEY": "k"}
+    assert check(tmp_path).preflight(env)["capabilities"]["stt"]["probe"] == {"ok": True, "status": 200}
+    first, second = endpoint.asked
+    assert second[0] == "/moved" and second[2] == first[2] and second[1]["Authorization"] == "Bearer k"
+
+
+@pytest.mark.parametrize("status, location", [
+    (307, "/loop"), (308, "/loop"), (302, "file:///etc/hosts"), (307, "file:///etc/hosts"), (302, None)])
+def test_a_redirect_that_leads_to_no_answer_does_not_pass(tmp_path, endpoint, status, location):
+    endpoint.status, endpoint.location = status, location
+    row = check(tmp_path).preflight({**SET, "STT_URL": endpoint.url, "STT_KEY": "k"})["capabilities"]["stt"]
+    assert (row["state"], row["probe"]["kind"]) == (MISCONFIGURED, "redirected")
+    assert row["probe"]["kind"] in CONFIG_FAULT_KINDS
+
+
+def test_the_usual_port_is_the_same_host_as_none():
+    def place(url):
+        return _place(urllib.parse.urlsplit(url))
+    assert place("https://a.example") == place("https://A.example:443") != place("https://a.example:8443")
+    assert place("http://a.example") == place("http://a.example:80") != place("https://a.example")
