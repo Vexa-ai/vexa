@@ -18,19 +18,19 @@ import { execSync, execFileSync, spawn, spawnSync } from "node:child_process";
 // calls are either constant command strings or genuine shell pipelines (grep … | grep -v …
 // || true), which need a shell by construction.
 import { createHash } from "node:crypto";
-import { checkDomainDoors, ALLOW_PATH as DOORS_ALLOW } from "./check-domain-doors.mjs";
-import { checkParity, MANIFEST_PATH as PARITY_MANIFEST } from "./check-parity.mjs";
-import { checkVendorPayload, NATIVE_DIR } from "./check-vendor-payload.mjs";
-import { checkHostDemands, LEDGER_PATH as HOST_DEMANDS_LEDGER, TABLE_DOC as HOST_DEMANDS_TABLE } from "./check-host-demands.mjs";
-import { checkBrainMeetings } from "./check-brain-meetings.mjs";
-import { checkPythonLicenses, INDEX_FILE as PY_LICENSE_INDEX } from "./check-python-licenses.mjs";
-import { collectPinnedImages, trackedFiles, isDockerfile } from "./pinned-images.mjs";
-import { npmLockInventory } from "./npm-locks.mjs";
+import { checkDomainDoors, ALLOW_PATH as DOORS_ALLOW } from "./tree/domain-doors.mjs";
+import { checkParity, MANIFEST_PATH as PARITY_MANIFEST } from "./tree/parity.mjs";
+import { checkVendorPayload, NATIVE_DIR } from "./tree/vendor-payload.mjs";
+import { checkHostDemands, LEDGER_PATH as HOST_DEMANDS_LEDGER, TABLE_DOC as HOST_DEMANDS_TABLE } from "./tree/host-demands.mjs";
+import { checkBrainMeetings } from "./across-systems/brain-meetings.mjs";
+import { checkPythonLicenses, INDEX_FILE as PY_LICENSE_INDEX } from "./release/python-licenses.mjs";
+import { collectPinnedImages, trackedFiles, isDockerfile } from "./release/pinned-images.mjs";
+import { npmLockInventory } from "./release/npm-locks.mjs";
 import { checkVersions } from "./release/version.mjs";
-import { checkProductVersion, ALLOW_PATH as VERSION_ALLOW } from "./check-product-version.mjs";
-import { MINT_VERSION, judgeMintOutput } from "./check-docs-links.mjs";
-import { DEPCRUISE_CONFIG, sourceFiles, suspects, TARGETS } from "./import-graph.mjs";
-import { checkCalmControls, runCalmCli, CALM_CLI_VERSION } from "./check-calm.mjs";
+import { checkProductVersion, ALLOW_PATH as VERSION_ALLOW } from "./release/product-version.mjs";
+import { MINT_VERSION, judgeMintOutput } from "./tree/docs-links.mjs";
+import { DEPCRUISE_CONFIG, sourceFiles, suspects, TARGETS } from "./tree/import-graph.mjs";
+import { checkCalmControls, runCalmCli, CALM_CLI_VERSION } from "./tree/calm.mjs";
 
 const ROOT = process.cwd();
 const SKIP = new Set(["node_modules", "dist", ".turbo", "__pycache__", "test-results", "playwright-report", "coverage"]);
@@ -189,7 +189,7 @@ function gateDocsVersion() {
 // gate:product-version (P23 — one writer per fact) — the product's version is written in VERSION, and
 // elsewhere only on the surfaces shared/checks/release/version.mjs writes at a release. A version declared anywhere
 // else (a manifest, a chart, a `version=` in code, a Vexa image tag, a title with a number) fails
-// unless the allow list names the place and why. The rule lives in shared/checks/check-product-version.mjs.
+// unless the allow list names the place and why. The rule lives in shared/checks/release/product-version.mjs.
 function gateProductVersion() {
   let res;
   try { res = checkProductVersion(ROOT); }
@@ -255,10 +255,10 @@ function gateGraph() {
 // gate:isolation-py (P2, Python twin) — the Python modular-monolith boundary check. Mirrors the TS
 // bricks' check-isolation.js: scans every Python package's src/**\/*.py imports; a sibling-package
 // import is allowed ONLY if it is the package's own module, a declared pyproject dependency, or an
-// entry in shared/checks/check-isolation-py.mjs's ALLOWED_EDGES table (the legit test→prod + shared-models
+// entry in shared/checks/tree/isolation-py.mjs's ALLOWED_EDGES table (the legit test→prod + shared-models
 // edges). A forbidden cross-package import → RED, with the file path. Green-on-empty.
 function gateIsolationPy() {
-  const s = join(ROOT, "shared", "checks", "check-isolation-py.mjs");
+  const s = join(ROOT, "shared", "checks", "tree", "isolation-py.mjs");
   try { execFileSync("node", [s, "--mode=isolation"], { stdio: "pipe" }); }
   catch (e) { return fail([`python isolation:\n${errText(e).slice(0, 1200)}`]); }
   console.log("  ✓ gate:isolation-py — every Python sibling import is own-module, declared, or an allowed edge");
@@ -271,7 +271,7 @@ function gateIsolationPy() {
 // (P2 folded the collector into meeting_api). A cycle or an unlisted edge → RED. Shares the one scan
 // with isolation-py (DRY). Green-on-empty.
 function gateGraphPy() {
-  const s = join(ROOT, "shared", "checks", "check-isolation-py.mjs");
+  const s = join(ROOT, "shared", "checks", "tree", "isolation-py.mjs");
   try { execFileSync("node", [s, "--mode=graph"], { stdio: "pipe" }); }
   catch (e) { return fail([`python graph:\n${errText(e).slice(0, 1200)}`]); }
   console.log("  ✓ gate:graph-py — Python cross-package edges acyclic + allow-listed");
@@ -281,10 +281,10 @@ function gateGraphPy() {
 // gate:test-isolation (P2/P9) — the TEST lane obeys the SAME module boundary as prod: a test must not
 // reach around a contract into a sibling package's internals. TS test files (`*.test.ts`) already live
 // under each brick's src/ and so are covered by gate:isolation; this closes the Python gap by scanning
-// every Python package's tests/ with the same allowed-edges rule (check-isolation-py.mjs --mode=test-isolation).
+// every Python package's tests/ with the same allowed-edges rule (isolation-py.mjs --mode=test-isolation).
 // Green-on-empty.
 function gateTestIsolation() {
-  const s = join(ROOT, "shared", "checks", "check-isolation-py.mjs");
+  const s = join(ROOT, "shared", "checks", "tree", "isolation-py.mjs");
   try { execFileSync("node", [s, "--mode=test-isolation"], { stdio: "pipe" }); }
   catch (e) { return fail([`python test-isolation:\n${errText(e).slice(0, 1200)}`]); }
   console.log("  ✓ gate:test-isolation — no Python test imports a sibling module's internals (test lane gated, P2)");
@@ -292,12 +292,12 @@ function gateTestIsolation() {
 }
 
 // gate:arch-report (P9) — the architecture-compliance map is GREEN: every modularity principle
-// (P2·P3·P4·P6·P12·P23) resolves to a passing gate. shared/checks/arch-report.mjs --check re-runs each and
+// (P2·P3·P4·P6·P12·P23) resolves to a passing gate. shared/checks/tree/arch-report.mjs --check re-runs each and
 // fails loud if any is red, AND fails when shared/docs/docs/governance/arch-compliance.mdx differs from what
 // the tree renders now — so "fully modular" is a claim backed by mechanical evidence, and the map
 // says what is true today. Green-on-empty before the report generator lands.
 function gateArchReport() {
-  const s = join(ROOT, "shared", "checks", "arch-report.mjs");
+  const s = join(ROOT, "shared", "checks", "tree", "arch-report.mjs");
   if (!existsSync(s)) { console.log("  ✓ gate:arch-report — no report generator yet (green-on-empty)"); return true; }
   try { execFileSync("node", [s, "--check"], { stdio: "pipe" }); }
   catch (e) { return fail([`arch-report:\n${errText(e).slice(0, 900)}`]); }
@@ -503,7 +503,7 @@ function gateEvalBaseline() {
 // gate:licenses (P17) — every resolved dep is OSS-licence-clean (FINOS Cat A/B/X), npm and Python.
 // npm: pnpm's built-in licence index (no added dependency to vet — itself a P17 win). Python: every
 // package a Dockerfile installs, from the uv.lock it syncs and the pip lines it runs, against the
-// reviewed shared/docs/licenses/python-licenses.json (shared/checks/check-python-licenses.mjs). Cat A (permissive) passes;
+// reviewed shared/docs/licenses/python-licenses.json (shared/checks/release/python-licenses.mjs). Cat A (permissive) passes;
 // Cat B (MPL/EPL/CDDL/OFL) must be listed in shared/docs/licenses/license-exceptions.json; Cat X (GPL/LGPL/AGPL/SSPL/BSL/…)
 // and any unclassified licence fail the build.
 // FINOS licence classifier (ADR-0004), shared by gate:licenses (npm/py deps) and gate:image-licenses
@@ -511,7 +511,7 @@ function gateEvalBaseline() {
 // (community.finos.org, "License Categories"): LGPL is Category X there, beside GPL and AGPL, and CDDL
 // and OFL are Category B. Cat X is also where Redis ≥7.4's RSALv2/SSPLv1 lands — the exact class #653
 // keeps out of our images. The allow-list of `.github/workflows/fast.yml`'s dependency review is held to this
-// classifier by shared/checks/gates.test.mjs: every licence it allows must classify A or B here.
+// classifier by shared/checks/tests/gates.test.mjs: every licence it allows must classify A or B here.
 const LICENSE_A = [/^MIT/, /^Apache-2\.0/i, /^BSD\b/, /^BSD-/, /^ISC/, /^0BSD/, /^Unlicense/, /^CC0-/, /^CC-BY-/, /^Python-2\.0/, /^PSF-2\.0$/, /^PostgreSQL$/i, /^BlueOak/, /^Zlib/i, /^MIT-0/, /^WTFPL/i];
 const LICENSE_B = [/^MPL/i, /^EPL/i, /^CDDL/i, /^OFL-/i, /^SIL OPEN FONT LICENSE/i];   // weak copyleft — needs a logged exception
 const LICENSE_X = [/GPL/i, /AGPL/i, /SSPL/i, /\bBSL\b/i, /Business Source/i, /Elastic-/i, /Commons.?Clause/i, /Proprietary/i, /UNLICENSED/, /\bRSALv?\d/i, /Redis Source Available/i];
@@ -596,7 +596,7 @@ function gateLicenses() {
   if (notLists.length) {
     return fail(notLists.map((lic) => `licence entry "${lic}" from \`pnpm licenses list --json\` is not a package list — ${INSTALL_HINT}`));
   }
-  // THE npm PROJECTS OUTSIDE THE pnpm TREE (shared/checks/npm-locks.mjs). The dashboard's images install from
+  // THE npm PROJECTS OUTSIDE THE pnpm TREE (shared/checks/release/npm-locks.mjs). The dashboard's images install from
   // meetings/clients/dashboard/package-lock.json with `npm ci`, whose overrides differ from pnpm's, so the pnpm
   // index does not describe them (S73). Each such lock is folded into the same index and classified by
   // the same rules, exceptions included.
@@ -676,7 +676,7 @@ function gateLicenses() {
 // gate:image-licenses (P17, #653) — the packaging-side complement to gate:licenses. That gate scans the
 // npm/py DEPENDENCY tree; it is blind to two license surfaces the project actually ships, the class the
 // #653 audit exposed — "the thing we ship is not the thing the gate checks":
-//   (1) third-party container images the repository PINS (shared/checks/pinned-images.mjs: every compose file
+//   (1) third-party container images the repository PINS (shared/checks/release/pinned-images.mjs: every compose file
 //       and Helm chart under meetings/shared/deploy/, every tracked Dockerfile's FROM, `docker run` in meetings/shared/deploy/ scripts and
 //       Makefiles, Makefile `*_IMAGE` variables) — user-pulled sidecars and base images. Each is DECLARED in shared/docs/licenses/image-licenses.json; an undeclared pin fails (the "green gate ships
 //       an un-audited component" hole); a non-permissive licence (e.g. a source-available Redis ≥7.4
@@ -694,7 +694,7 @@ function gateImageLicenses() {
   const declaredImages = new Map((man.images || []).map((e) => [e.name, e]));
   const bad = [], flagged = [];
 
-  // (1) third-party image pins, discovered across the repository (shared/checks/pinned-images.mjs, which the
+  // (1) third-party image pins, discovered across the repository (shared/checks/release/pinned-images.mjs, which the
   //     CVE-scanning workflow reads too, so the scanned list and the audited list are one list).
   const foundImages = collectPinnedImages(ROOT);
 
@@ -1208,9 +1208,9 @@ function gateDataflow() {
   }
 
   // (d) the concise DSL projection (shared/docs/views/architecture.dsl) must reflect the chart — it is GENERATED
-  //     (shared/checks/arch-dsl.mjs), never hand-edited, and is the always-in-context LLM view. A CALM edit that
+  //     (shared/checks/tree/arch-dsl.mjs), never hand-edited, and is the always-in-context LLM view. A CALM edit that
   //     re-seals MUST regenerate it (`pnpm arch:dsl --write`) or this turns RED, so the projection never lies.
-  try { execSync("node shared/checks/arch-dsl.mjs --check", { cwd: ROOT, stdio: "pipe" }); }
+  try { execSync("node shared/checks/tree/arch-dsl.mjs --check", { cwd: ROOT, stdio: "pipe" }); }
   catch (e) { errs.push(`dsl: shared/docs/views/architecture.dsl is stale — run \`pnpm arch:dsl --write\` (generated from shared/docs/calm/architecture.calm.json, never hand-edited)`); }
 
   if (errs.length) return fail(["dataflow (P23) — data-flow ownership violations:", ...errs.map((e) => "   " + e)]);
@@ -1686,7 +1686,7 @@ function gateConfigContract() {
 // deliberate `pnpm seal:schema` re-seal — a human review step. This is the structural enforcement of
 // "no unreviewed database changes": a stray migration or model edit can no longer land silently.
 function _schemaDigest() {
-  return JSON.parse(execSync("python3 shared/checks/schema_digest.py", { cwd: ROOT }).toString());
+  return JSON.parse(execSync("python3 shared/checks/tree/schema_digest.py", { cwd: ROOT }).toString());
 }
 
 function _flattenSchema(d) {
@@ -1703,7 +1703,7 @@ function gateDbSchema() {
   if (!existsSync(SCHEMA_SEAL)) return fail(["gate:db-schema — shared/checks/seals/schema.seal.json missing (run `pnpm seal:schema` to freeze the current DB schema)"]);
   let current;
   try { current = _schemaDigest(); }
-  catch (e) { return fail([`gate:db-schema — could not compute the schema digest (python3 shared/checks/schema_digest.py):\n${errText(e).slice(-600)}`]); }
+  catch (e) { return fail([`gate:db-schema — could not compute the schema digest (python3 shared/checks/tree/schema_digest.py):\n${errText(e).slice(-600)}`]); }
   const cur = _flattenSchema(current);
   const old = _flattenSchema(JSON.parse(readFileSync(SCHEMA_SEAL, "utf8")));
   const errs = [];
@@ -1714,7 +1714,7 @@ function gateDbSchema() {
   // `CREATE TABLE IF NOT EXISTS` never adds it there (the flows `friction_occurrence.admitted` case).
   let gaps = [];
   try {
-    gaps = JSON.parse(execFileSync("python3", [join(ROOT, "shared", "checks", "schema_digest.py"), "--gaps"],
+    gaps = JSON.parse(execFileSync("python3", [join(ROOT, "shared", "checks", "tree", "schema_digest.py"), "--gaps"],
       { cwd: ROOT, input: readFileSync(SCHEMA_SEAL, "utf8"), encoding: "utf8" }));
   } catch (e) { return fail([`gate:db-schema — could not check migrations (schema_digest.py --gaps):\n${errText(e).slice(-600)}`]); }
   if (gaps.length) return fail([
@@ -1893,9 +1893,9 @@ function gateLiteMakefile() {
 // needs a DECLARATION — class `capability` with a degrade in that domain's config contract (the
 // #1453 `domain_present` pattern) — or a PUBLISH edge into flows. The edge and the clients reach a
 // domain only through a declared route binding (routes.v1 / mcp.tools.v1). The rule, the scanner
-// and the reasons live in shared/checks/check-domain-doors.mjs, measured against ADR-0037's figure; the
+// and the reasons live in shared/checks/tree/domain-doors.mjs, measured against ADR-0037's figure; the
 // doors already open on the line live
-// in shared/checks/domain-doors.allow.json, each pinned to path:line and each naming the ruling that
+// in shared/checks/settings/domain-doors.allow.json, each pinned to path:line and each naming the ruling that
 // closes it — checked in BOTH directions, so a stale entry is a failure and the list cannot rot.
 function gateDomainDoors() {
   let res;
@@ -1916,7 +1916,7 @@ function gateDomainDoors() {
 // resolution check runs first and offline, so an unresolvable control fails without reaching
 // calm-cli (which skips a requirement its loader cannot find); then the pinned calm-cli validates
 // the model and every control config against its schema, and the model against the pattern.
-// The rules and their reasons live in shared/checks/check-calm.mjs.
+// The rules and their reasons live in shared/checks/tree/calm.mjs.
 function gateCalm() {
   const res = checkCalmControls(ROOT);
   if (res.errs.length) return fail([`calm — controls that do not resolve (a control nobody can check):`, ...res.errs.map((e) => "   " + e)]);
@@ -1983,7 +1983,7 @@ function gateFactParity() {
   catch (e) { return fail([`fact-parity: the checker or ${PARITY_MANIFEST} itself failed — ${errText(e).slice(0, 800)}`]); }
   if (!(res.manifest.facts || []).length) { console.log("  ✓ gate:fact-parity — no parity manifest yet (green-on-empty)"); return true; }
   if (res.errs.length) return fail([`fact-parity (P23, one writer per fact) — facts written twice that disagree:`, ...res.errs.map((e) => "   " + e)]);
-  console.log(`  ✓ gate:fact-parity — ${res.enforced.length} enforced fact(s) agree across ${res.enforced.reduce((n, f) => n + f.sites.length, 0)} site(s) · ${res.ledger.length} on the drift ledger, each pinned and naming its pending decision (\`node shared/checks/check-parity.mjs --ledger\`)`);
+  console.log(`  ✓ gate:fact-parity — ${res.enforced.length} enforced fact(s) agree across ${res.enforced.reduce((n, f) => n + f.sites.length, 0)} site(s) · ${res.ledger.length} on the drift ledger, each pinned and naming its pending decision (\`node shared/checks/tree/parity.mjs --ledger\`)`);
   return true;
 }
 
@@ -1994,7 +1994,7 @@ function gateFactParity() {
 // Makefile or shell script that fetches or builds it; only the declared subprocess loads an addon;
 // nothing a stock install runs or declares names it, bar named and reasoned mentions; and every library a
 // binding.gyp links logged in license-exceptions.json. The rule and its reasons live in
-// shared/checks/check-vendor-payload.mjs.
+// shared/checks/tree/vendor-payload.mjs.
 function gateVendorPayload() {
   let res;
   try { res = checkVendorPayload(ROOT); }
@@ -2007,10 +2007,10 @@ function gateVendorPayload() {
 // gate:host-demands (P24 — least demand on the host, fewest primitives) — every host-level demand an
 // install makes of the operator's platform (a hostPath, a host namespace, root, an added capability,
 // the container engine's socket, a DaemonSet or ClusterRole, a database superuser/CREATEDB/CREATEROLE/
-// extension) is a shared/checks/host-demands.json entry pointing at a row of the platform-requirements table
+// extension) is a shared/checks/settings/host-demands.json entry pointing at a row of the platform-requirements table
 // the operator reads. A new demand fails until it is either made unnecessary or listed with its reason;
 // an entry whose demand is gone fails too, so the list only shrinks. The rule lives in
-// shared/checks/check-host-demands.mjs.
+// shared/checks/tree/host-demands.mjs.
 function gateHostDemands() {
   let res;
   try { res = checkHostDemands(ROOT); }
@@ -2051,7 +2051,7 @@ function gateBrainInstall() {
 // file names is in api.v1 (or is the ws.v1 address), and the example hook of the broker's contract and
 // webhook.v1 accept each other's examples. The hook the Connection really declares is pinned by hash and
 // is not read, nor is LEGACY in the broker's hook_specs.py. What the check reads, and what it cannot see,
-// is in shared/checks/check-brain-meetings.mjs.
+// is in shared/checks/across-systems/brain-meetings.mjs.
 function gateBrainMeetings() {
   let res;
   try { res = checkBrainMeetings(ROOT); }
@@ -2075,7 +2075,7 @@ if (which === "seal") {
 // `seal-schema` (not a gate) — freeze the current DB schema (tables+columns) into schema.seal.json.
 // Run ONLY after a deliberately-reviewed model change (the diff of shared/checks/seals/schema.seal.json IS the review).
 if (which === "seal-schema") {
-  const digest = execSync("python3 shared/checks/schema_digest.py", { cwd: ROOT }).toString();
+  const digest = execSync("python3 shared/checks/tree/schema_digest.py", { cwd: ROOT }).toString();
   writeFileSync(SCHEMA_SEAL, digest.endsWith("\n") ? digest : digest + "\n");
   const flat = _flattenSchema(JSON.parse(digest));
   const tables = new Set(Object.keys(flat).map((k) => k.split(".")[0]));
@@ -2089,7 +2089,7 @@ if (which === "seal-arch") {
   writeFileSync(ARCH_SEAL, JSON.stringify({ "shared/docs/calm/architecture.calm.json": h }, null, 2) + "\n");
   console.log(`sealed shared/docs/calm/architecture.calm.json (${h.slice(0, 12)}…) → ${rel(ARCH_SEAL)}`);
   // Regenerate the concise DSL projection from the same baseline so it never lags the seal.
-  execSync("node shared/checks/arch-dsl.mjs --write", { cwd: ROOT, stdio: "inherit" });
+  execSync("node shared/checks/tree/arch-dsl.mjs --write", { cwd: ROOT, stdio: "inherit" });
   process.exit(0);
 }
 // `fast` — what a push and a pull request are checked with: every check that reads the tree and needs no service, no test

@@ -74,7 +74,7 @@ jobs:
       - run: node shared/checks/gates.mjs graph-py
       - run: node shared/checks/gates.mjs test-isolation
       # Also fails when shared/docs/docs/governance/arch-compliance.mdx is not what the tree renders now:
-      # regenerate it with `node shared/checks/arch-report.mjs` in the change that moved its evidence.
+      # regenerate it with `node shared/checks/tree/arch-report.mjs` in the change that moved its evidence.
       - run: node shared/checks/gates.mjs arch-report
       - run: node shared/checks/gates.mjs eval
       - run: node shared/checks/gates.mjs eval-baseline
@@ -100,7 +100,7 @@ jobs:
       # only lane these files run in. Kept here, beside the gates they cover, rather than in the
       # node job, whose install/build cost buys them nothing.
       - name: gate script tests
-        run: node --test shared/checks/*.test.mjs shared/checks/release/*.test.mjs
+        run: node --test 'shared/checks/**/*.test.mjs'
 
   python:
     runs-on: ubuntu-latest

@@ -1,6 +1,6 @@
 """metadata.sqlite's schema is sealed like every other database schema in the repository.
 
-`shared/checks/schema_digest.py` reads `metadata.py`'s DDL (the tables and the additive columns), builds it
+`shared/checks/tree/schema_digest.py` reads `metadata.py`'s DDL (the tables and the additive columns), builds it
 in an in-memory SQLite, and records every column in `shared/checks/seals/schema.seal.json`; `gate:db-schema` fails on any
 drift until a deliberate `pnpm seal:schema`. This test holds the seal to what `open_schema` actually
 creates, so the digest cannot describe a schema the broker does not build.

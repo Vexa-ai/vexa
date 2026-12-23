@@ -65,8 +65,8 @@ fi
 # 09-02 train) because the calm-prune above changes the chart hash. Deterministic:
 # seal = hash of the pruned chart, views = generated from it. No-ops in the mono (which
 # is not where transform.sh runs) and on a tree without the scripts.
-if [ -f shared/checks/arch-dsl.mjs ] && [ -f shared/docs/calm/architecture.calm.json ]; then
-  node shared/checks/arch-dsl.mjs --write >/dev/null 2>&1 && echo "arch-dsl: views regenerated" \
+if [ -f shared/checks/tree/arch-dsl.mjs ] && [ -f shared/docs/calm/architecture.calm.json ]; then
+  node shared/checks/tree/arch-dsl.mjs --write >/dev/null 2>&1 && echo "arch-dsl: views regenerated" \
     || echo "arch-dsl: regen failed (non-fatal — gate:dataflow will say so)"
 fi
 if [ -f shared/checks/gates.mjs ] && [ -f shared/docs/calm/architecture.seal.json ]; then

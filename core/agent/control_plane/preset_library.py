@@ -81,7 +81,7 @@ def _load_superseded() -> dict:
     An existing `_global/asks/` file whose bytes match one of these was never edited by anyone: it is
     an older copy of ours, written by an earlier top-up, and the top-up brings it up to date. A file
     matching no shipped version is the admin's and is never touched. Generated from git history by
-    `shared/checks/preset-superseded.py`; the current version of a preset is never in the table (a test
+    `shared/checks/tree/preset-superseded.py`; the current version of a preset is never in the table (a test
     holds that), so a refreshed file is not refreshed again and stays editable.
 
     Measured 2026-10-13 on app.dev: Extend still named a tool that does not exist and mandated

@@ -145,7 +145,7 @@ jobs:
           echo "✓ validating published set $VERSION (prerelease=$PRE)"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Registry validator controls
-        run: node --test shared/checks/registry-candidate-validate.test.mjs
+        run: node --test shared/checks/release/tests/registry-candidate-validate.test.mjs
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -379,7 +379,7 @@ jobs:
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
           set -euo pipefail
-          node shared/checks/registry-candidate-validate.mjs \
+          node shared/checks/release/registry-candidate-validate.mjs \
             --candidate-map "$CANDIDATE_MAP" \
             --tag "$VERSION" \
             --expected-map-stable-tag "$EXPECTED_MAP_STABLE_TAG" \

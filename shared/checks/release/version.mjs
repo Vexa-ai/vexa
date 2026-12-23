@@ -4,7 +4,7 @@
 //   node shared/checks/release/version.mjs              check every surface equals VERSION (exit 1 if not)
 //   node shared/checks/release/version.mjs set 0.13.4   write that version to VERSION and every surface
 // gate:docs-version and gate:product-version run the check, so a surface left behind at a release cut
-// reds CI. gate:product-version (shared/checks/check-product-version.mjs) also fails a version written
+// reds CI. gate:product-version (shared/checks/release/product-version.mjs) also fails a version written
 // somewhere this list does not name.
 //
 // Not listed here on purpose: the "minimum version" statements in contracts and docs ("a bot older

@@ -1,12 +1,12 @@
 # What an attacker could use, looked for in the code and in what it ships with:
 #
-#   secrets             credentials in the whole tree (shared/checks/secret-scan.mjs; fast.yml reads the added lines)
+#   secrets             credentials in the whole tree (shared/checks/words/secret-scan.mjs; fast.yml reads the added lines)
 #   code                CodeQL for Python, JavaScript/TypeScript and GitHub Actions
 #   dependencies        OSV-Scanner over every lockfile: pnpm-lock.yaml, each package-lock.json and uv.lock.
 #                       On a pull request only vulnerabilities it introduces fail. Reviewed exceptions are in
 #                       osv-scanner.toml beside the lockfile (shared/docs/security/known-advisories.md).
 #   third-party-images  Trivy over every third-party image the repository pins, taken from
-#                       shared/checks/pinned-images.mjs, the list gate:image-licenses audits. Fixed CRITICAL
+#                       shared/checks/release/pinned-images.mjs, the list gate:image-licenses audits. Fixed CRITICAL
 #                       and HIGH advisories fail; what Vexa cannot patch is in
 #                       .github/trivy-ignore-third-party.yaml, each with a reason and an expiry.
 #
@@ -47,7 +47,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: node shared/checks/secret-scan.mjs --tree    # the runner's own Node; no dependencies
+      - run: node shared/checks/words/secret-scan.mjs --tree    # the runner's own Node; no dependencies
 
   code:
     name: code (${{ matrix.language }})
@@ -130,7 +130,7 @@ jobs:
         with:
           persist-credentials: false
       - id: list                      # the runner's own Node; the script uses node: built-ins only
-        run: echo "images=$(node shared/checks/pinned-images.mjs --json)" >> "$GITHUB_OUTPUT"
+        run: echo "images=$(node shared/checks/release/pinned-images.mjs --json)" >> "$GITHUB_OUTPUT"
 
   third-party-images:
     needs: pinned-images
