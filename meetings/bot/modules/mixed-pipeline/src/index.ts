@@ -35,13 +35,14 @@ export type {
 } from './turns/turn-source.js';
 export { VirtualClock } from './replay/virtual-clock.js';
 export type { VirtualClockOptions } from './replay/virtual-clock.js';
-export { correlateSourcesToNames } from './naming/source-name-correlator.js';
-export type { Interval, Binding, CorrelationResult, CorrelatorOptions } from './naming/source-name-correlator.js';
-export { TrackNamer, speakerLabel } from './naming/track-namer.js';
-export type { TrackNaming, TrackEvidence, TrackNamerOptions } from './naming/track-namer.js';
+export { ClusterNameBinder, TrackNamer, correlateSourcesToNames, speakerLabel } from './naming/index.js';
+export type {
+  Interval, Binding, CorrelationResult, CorrelatorOptions,
+  TrackNaming, TrackEvidence, TrackNamerOptions,
+  HintKind, HintEvent,
+} from './naming/index.js';
 export { PyannoteSegmenter } from './turns/pyannote-segmenter.js';
 export type { BoundaryEvent, PyannoteSegmenterConfig } from './turns/pyannote-segmenter.js';
-export { ClusterNameBinder } from './naming/cluster-name-binder.js';
 export { TeamsCsrcChannelizer } from './teams-csrc/channelizer.js';
 export type {
   TeamsCsrcChannelizerHealth,
@@ -65,4 +66,3 @@ export type {
 } from './teams-csrc/pipeline.js';
 export { hallucinationRule } from './transcriber/hallucination-gate.js';
 export type { HallucinationRule, SuppressedSegment } from './transcriber/hallucination-gate.js';
-export type { HintKind, HintEvent } from './naming/cluster-name-binder.js';
