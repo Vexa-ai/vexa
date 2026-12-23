@@ -2,6 +2,7 @@ import NextAuth, { NextAuthOptions } from "next-auth";
 import GoogleProvider from "next-auth/providers/google";
 import AzureADProvider from "next-auth/providers/azure-ad";
 import { cookies } from "next/headers";
+import { getAuthCookieName } from "@/lib/auth-cookies";
 import { findUserByEmail, createUser, createUserToken } from "@/lib/vexa-admin-api";
 
 function isSecureRequest(): boolean {
@@ -153,7 +154,7 @@ export const authOptions: NextAuthOptions = {
 
           // Step 3: Set cookie (same as existing auth flow)
           const cookieStore = await cookies();
-          cookieStore.set("vexa-token", apiToken, {
+          cookieStore.set(getAuthCookieName(), apiToken, {
             httpOnly: true,
             secure: isSecureRequest(),
             sameSite: "lax",
