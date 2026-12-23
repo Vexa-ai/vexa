@@ -28,6 +28,7 @@ from typing import Optional
 from . import share_access
 from .cursor import RETRACTED_TTL_SEC, changed_since, iso, retracted_key
 from .ports import ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, RedisBus, TranscriptStore, deletion_stamp
+from .segment_time import EPOCH_THRESHOLD_S, in_time_order
 
 log = logging.getLogger("meeting_api.collector.adapters")
 
@@ -156,10 +157,6 @@ def _remove_doc(docs: list[dict], path: str) -> list[dict]:
     return [d for d in docs if d.get("path") != path]
 
 
-# A relative in-meeting offset never approaches this; anything at/above is an absolute epoch.
-_EPOCH_THRESHOLD_S = 1_000_000_000  # ~2001-09-09
-
-
 def _fill_absolute_times(segments: list, base) -> None:
     """Fill each segment's ``absolute_start_time``/``absolute_end_time`` (in place) when a producer
     didn't supply them, so a renderer that keys on absolute time shows the segment.
@@ -168,7 +165,7 @@ def _fill_absolute_times(segments: list, base) -> None:
     small seconds-since-start, bounded by the 4h ceiling) OR an ABSOLUTE epoch-seconds wall-clock (the
     live pipeline — ~1.78e9). Doing ``base + start`` unconditionally treated an absolute epoch as a
     relative offset and added it to ``base`` → year ~2083 (2026 + 56.5 years). Discriminate by
-    magnitude: at/above ``_EPOCH_THRESHOLD_S`` the value is already absolute — use it directly; below,
+    magnitude: at/above ``EPOCH_THRESHOLD_S`` the value is already absolute — use it directly; below,
     anchor the relative offset to ``base`` (the meeting start)."""
     from datetime import timedelta
 
@@ -180,7 +177,7 @@ def _fill_absolute_times(segments: list, base) -> None:
             en = float(s["end"]) if s.get("end") is not None else st
         except (TypeError, ValueError):
             continue
-        if st >= _EPOCH_THRESHOLD_S:
+        if st >= EPOCH_THRESHOLD_S:
             s["absolute_start_time"] = _iso_utc(datetime.fromtimestamp(st, timezone.utc))
             s["absolute_end_time"] = _iso_utc(datetime.fromtimestamp(en, timezone.utc))
         elif base is not None:
@@ -256,6 +253,23 @@ def _segment_upsert_rows(meeting_id, segments) -> "list[dict]":
             "segid": str(sid), "source": seg.get("source"), "created": _dt.utcnow(),
         })
     return rows
+
+
+async def _speech_rows(db, meeting_id: int) -> "list[dict]":
+    """The meeting's stored rows but its chat, in the shape ``_segment_upsert_rows`` writes back. A row
+    stored without a segment id gets one, since that write needs it."""
+    from sqlalchemy import select
+
+    from .models import Transcription
+
+    rows = (await db.execute(
+        select(Transcription).where(
+            Transcription.meeting_id == meeting_id, Transcription.source.is_distinct_from("chat"),
+        ).order_by(Transcription.start_time, Transcription.id)
+    )).scalars().all()
+    return [{"segment_id": r.segment_id or f"row:{r.id}", "start": r.start_time, "end": r.end_time,
+             "text": r.text, "speaker": r.speaker, "language": r.language, "session_uid": r.session_uid,
+             "source": r.source} for r in rows]
 
 
 async def _write_segment_rows(db, rows) -> None:
@@ -454,11 +468,12 @@ class SqlAlchemyTranscriptStore:
                     seg_by_id[sid] = s
             except Exception:
                 pass
-        segments = sorted((seg_by_id[k] for k in order), key=lambda s: (s.get("start") or 0.0))
+        meeting_start = snap["start_time"] or snap["created_at"]
+        segments = in_time_order((seg_by_id[k] for k in order), meeting_start)
         # The dashboard's renderer SKIPS any segment without absolute_start_time
         # (use-vexa-websocket.ts: `if (!seg.absolute_start_time) continue`). Derive it when a producer
         # didn't supply it, so the historical transcript renders. See `_fill_absolute_times`.
-        _fill_absolute_times(segments, snap["start_time"] or snap["created_at"])
+        _fill_absolute_times(segments, meeting_start)
         return {
             "id": snap["id"],
             "platform": snap["platform"],
@@ -1224,9 +1239,12 @@ class SqlAlchemyTranscriptStore:
         async with self._session_factory() as db:
             await db.execute(stmt, {"mid": int(meeting_id), "sids": ids})
             await db.commit()
-        # Leg 3: remember the ids for readers of ``?since=``, only once both deletes are done, so no
-        # reader drops a segment that a full read still returns.
-        if self._redis is not None:
+        await self._remember_withdrawn(meeting_id, ids)
+
+    async def _remember_withdrawn(self, meeting_id, ids) -> None:
+        """Keep the ids for readers of ``?since=``. Called only once the deletes are done, so no reader
+        drops a segment that a full read still returns."""
+        if self._redis is not None and ids:
             try:
                 async with self._redis.pipeline(transaction=True) as pipe:
                     pipe.hset(retracted_key(meeting_id), mapping={i: iso(_now()) for i in ids})
@@ -1382,6 +1400,90 @@ class SqlAlchemyTranscriptStore:
                 "session_uid": session_uid, "source": source,
                 "imported_at": data["transcript_import"]["imported_at"],
             }
+
+    async def start_transcription_run(self, user_id, meeting_id, *, lease_sec, counted=True) -> dict:
+        from sqlalchemy import select
+        from sqlalchemy.orm.attributes import flag_modified
+
+        from . import transcription_run
+        from .db_writer import segments_hash_key
+        from .models import Meeting
+
+        # A segment still in the live hash is stored after this check, and would come back beside the
+        # new transcript.
+        if self._redis is not None and await self._redis.hlen(segments_hash_key(meeting_id)):
+            return {"refused": "unsaved"}
+        async with self._session_factory() as db:
+            meeting = (await db.execute(
+                select(Meeting).where(Meeting.id == int(meeting_id), _owned(Meeting, user_id)).with_for_update()
+            )).scalars().first()
+            if meeting is None:
+                return {"refused": "not_found"}
+            data = dict(meeting.data or {})
+            refused = transcription_run.refusal(meeting.status, data, _now(), counted=counted)
+            if refused:
+                return {"refused": refused}
+            run = data[transcription_run.FIELD] = transcription_run.started(
+                data, _now(), lease_sec, counted=counted)
+            meeting.data = data
+            flag_modified(meeting, "data")
+            await db.commit()
+            return {"run_id": run["id"]}
+
+    async def speech_rows(self, meeting_id) -> dict:
+        from sqlalchemy import select
+
+        from . import transcription_run
+        from .models import Meeting
+
+        async with self._session_factory() as db:
+            start, data = (await db.execute(
+                select(Meeting.start_time, Meeting.data).where(Meeting.id == int(meeting_id)))).one()
+            return {
+                "rows": await _speech_rows(db, int(meeting_id)),
+                "started_at": start.replace(tzinfo=start.tzinfo or timezone.utc).timestamp() if start else None,
+                "run": (data or {}).get(transcription_run.FIELD) or {},
+            }
+
+    async def _finish_transcription_run(self, meeting_id, run_id, outcome, *, segments=None,
+                                        replaced=None) -> "Optional[str]":
+        from sqlalchemy import delete, select
+        from sqlalchemy.orm.attributes import flag_modified
+
+        from . import transcription_run
+        from .models import Meeting, Transcription
+
+        async with self._session_factory() as db:
+            meeting = (await db.execute(
+                select(Meeting).where(Meeting.id == int(meeting_id)).with_for_update()
+            )).scalars().first()
+            data = dict(meeting.data or {}) if meeting else {}
+            if meeting is None or not transcription_run.holds(meeting.status, data, run_id):
+                return "not_found"
+            if segments is not None:
+                if await _speech_rows(db, meeting.id) != replaced:
+                    return "changed"
+                await db.execute(delete(Transcription).where(
+                    Transcription.meeting_id == meeting.id, Transcription.source.is_distinct_from("chat")))
+                await _write_segment_rows(db, _segment_upsert_rows(meeting.id, segments))
+            data[transcription_run.FIELD] = transcription_run.finished(
+                data[transcription_run.FIELD], _now(), **outcome)
+            meeting.data = data
+            flag_modified(meeting, "data")
+            await db.commit()
+            return None
+
+    async def replace_transcript(self, meeting_id, run_id, segments, *, replaced, outcome) -> "Optional[str]":
+        refused = await self._finish_transcription_run(
+            meeting_id, run_id, {"state": "done", "segments": len(segments), **outcome},
+            segments=segments, replaced=replaced)
+        if refused is None:
+            kept = {s["segment_id"] for s in segments}
+            await self._remember_withdrawn(meeting_id, [r["segment_id"] for r in replaced if r["segment_id"] not in kept])
+        return refused
+
+    async def fail_transcription_run(self, meeting_id, run_id, reason) -> None:
+        await self._finish_transcription_run(meeting_id, run_id, {"state": "failed", "reason": reason})
 
     async def fail_upload(self, meeting_id, fault) -> "Optional[dict]":
         from sqlalchemy import select
@@ -2134,7 +2236,7 @@ class SqlAlchemyTranscriptStore:
                 return False
             await db.execute(delete(Transcription).where(Transcription.meeting_id == meeting_id))
             data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
-            for key in ("recordings", "processed", "notes", "share_grants", "transcript_viewers"):
+            for key in ("recordings", "processed", "notes", "share_grants", "transcript_viewers", "transcription_run"):
                 data.pop(key, None)
             data[ARTIFACT_DELETION_FIELD] = deletion_stamp(
                 "completed", at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))

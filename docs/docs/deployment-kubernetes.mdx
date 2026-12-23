@@ -265,7 +265,7 @@ storage:
 | Value | Default | Meaning |
 |---|---|---|
 | `storage.s3.endpoint` | required | The S3 endpoint, as a full URL. |
-| `storage.s3.bucket` | required | An existing bucket. meeting-api writes recordings under `recordings/`, and bots' captured-signal tapes, when bots upload them, under `signal/`. |
+| `storage.s3.bucket` | required | An existing bucket. meeting-api writes recordings under `recordings/`, replaced transcripts, where [transcribing again](/api/meetings#transcribe-again) is on, under `previous-transcripts/`, and bots' captured-signal tapes, when bots upload them, under `signal/`. |
 | `storage.s3.existingSecret` | required | A Secret holding the access key pair. Credentials are never chart values. |
 | `storage.s3.accessKeyIdKey` · `secretAccessKeyKey` | `AWS_ACCESS_KEY_ID` · `AWS_SECRET_ACCESS_KEY` | The key names inside that Secret. |
 | `storage.s3.region` | `us-east-1` | The signing region. |

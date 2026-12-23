@@ -11,6 +11,7 @@ interface RuntimeConfig {
   authToken?: string | null;
   hostedMode?: boolean;
   webappUrl?: string;
+  canRetranscribe?: boolean;
 }
 
 // Global cache to avoid refetching on every component mount

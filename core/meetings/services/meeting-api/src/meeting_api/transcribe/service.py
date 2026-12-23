@@ -8,11 +8,14 @@ never a silent ``[]`` (#355).
 """
 from __future__ import annotations
 
+import asyncio
 import math
+from contextlib import asynccontextmanager
 from typing import Any, Awaitable, Callable, Optional
 
 from ..bot_spawn.language_catalog import CATALOG
-from .ports import SttTranscriber
+from .ports import EveryMaster, SttTranscriber, Versions
+from .speakers import with_names
 
 
 class TranscribeFault(Exception):
@@ -20,8 +23,9 @@ class TranscribeFault(Exception):
 
     ``kind`` is the machine-readable reason the router maps to an HTTP status:
     ``not_found`` · ``not_completed`` · ``no_recording`` · ``already_transcribed`` ·
-    ``already_running`` · ``busy`` · ``own_backend`` · ``no_segments`` · ``provider_rejected`` ·
-    ``unavailable`` · ``stt_unconfigured``.
+    ``already_running`` · ``too_many_runs`` · ``busy`` · ``own_backend`` · ``no_segments`` · ``empty_result`` ·
+    ``changed`` · ``not_kept`` · ``no_previous`` ·
+    ``provider_rejected`` · ``unavailable`` · ``stt_unconfigured``.
     ``status`` and ``provider_code`` are the backend's HTTP status and error code (``model_not_found``),
     so the caller sees why; the backend's own text goes only to the log.
     """
@@ -55,11 +59,11 @@ def normalize_language(value: Optional[str]) -> Optional[str]:
     return v if v in _CODES else _CODE_OF_NAME.get(v)
 
 
-def _rows(segments: list, language: Optional[str]) -> list[dict]:
+def _rows(segments: list, language: Optional[str], offset: float, first: int) -> list[dict]:
     """The backend's segments as transcript rows. One without words, or without a span of time that
     runs forward, is left out: it could not be placed in the transcript."""
     rows = []
-    for i, seg in enumerate(segments):
+    for i, seg in enumerate(segments, first):
         if not isinstance(seg, dict):
             continue
         text = str(seg.get("text") or "")
@@ -69,6 +73,7 @@ def _rows(segments: list, language: Optional[str]) -> list[dict]:
             continue
         if not text.strip() or not 0 <= start <= end < math.inf:
             continue
+        start, end = start + offset, end + offset
         rows.append({
             "segment_id": f"deferred:{i}:{start:.3f}",
             "start": start,
@@ -85,6 +90,12 @@ _IN_FLIGHT: set[int] = set()
 #: A run holds a whole recording in memory, so a process takes this many at once.
 MAX_IN_FLIGHT = 2
 
+#: How long one run may take, waits for a busy backend included: under the gateway's own deadline for
+#: this route (660 s), so a caller reads a typed refusal and not the edge's timeout.
+TOTAL_SEC = 630
+#: How long a run holds its meeting when its process died: past TOTAL_SEC, with room for the write.
+RUN_LEASE_SEC = 720
+
 # Statuses whose recording is final. Anything earlier (active/awaiting/...) would transcribe
 # a PARTIAL master (finalize-on-read is deliberately re-assemblable mid-recording, #768) and
 # then block the full run for good: a meeting that has a transcript is refused.
@@ -99,8 +110,15 @@ async def transcribe_meeting(
     user_id: int,
     meeting_id: int,
     language: Optional[str] = None,
+    every_master: Optional[EveryMaster] = None,
+    versions: Optional[Versions] = None,
+    replace: bool = False,
 ) -> dict:
     """Transcribe a completed meeting's master recording into transcript rows.
+
+    ``every_master`` and ``versions`` are given where transcribing again is switched on. The run then takes the meeting
+    in the database, covers every recording of it, and stores its result by replacing the transcript,
+    which is kept as the previous version and gives the new rows their speakers; ``replace`` allows that for a meeting which already has one.
 
     Returns ``{"meeting_id", "segments_stored", "language"}``. Raises
     ``TranscribeFault`` for every refusal, the router owns the HTTP mapping.
@@ -123,9 +141,9 @@ async def transcribe_meeting(
     doc = await store.get_transcript_by_id(user_id, meeting_id)
     if doc is None:
         raise TranscribeFault("not_found", f"meeting {meeting_id} not found for this user")
-    spoken = [s for s in doc.get("segments") or [] if s.get("source") != "chat"]
-    if spoken:
-        # A meeting with transcript rows is refused, typed. Its captured chat lines are not speech.
+    spoken = _speech(doc)
+    if spoken and not (replace and every_master):
+        # A meeting with transcript rows is refused, typed.
         raise TranscribeFault(
             "already_transcribed",
             f"meeting {meeting_id} already has {len(spoken)} transcript segments",
@@ -143,12 +161,122 @@ async def transcribe_meeting(
         )
     _IN_FLIGHT.add(meeting_id)
     try:
+        if every_master:
+            return await _transcribe_held(
+                store=store, stt=stt, every_master=every_master, versions=versions, user_id=user_id,
+                meeting_id=meeting_id, language=language, replace=replace,
+            )
         return await _transcribe_locked(
             store=store, stt=stt, resolve_master=resolve_master,
             meeting_id=meeting_id, language=language,
         )
     finally:
         _IN_FLIGHT.discard(meeting_id)
+
+
+def _speech(doc: dict) -> list:
+    """The transcript's spoken segments: captured chat lines are not speech."""
+    return [s for s in doc.get("segments") or [] if s.get("source") != "chat"]
+
+
+_NOT_STARTED = {
+    "not_found": "was not found for this user",
+    "not_completed": "is live again; retry after it ends",
+    "already_running": "is being transcribed already",
+    "too_many_runs": "was transcribed too often in the last 24 hours; try again later",
+    "unsaved": "still has live segments to be stored; retry in a minute",
+}
+
+
+@asynccontextmanager
+async def _held(store: Any, user_id: int, meeting_id: int, *, counted: bool = True):
+    """The meeting taken for one change of its transcript. A change that ends early is recorded as failed."""
+    start = await store.start_transcription_run(user_id, meeting_id, lease_sec=RUN_LEASE_SEC, counted=counted)
+    refused = start.get("refused")
+    if refused:
+        raise TranscribeFault("not_completed" if refused == "unsaved" else refused,
+                              f"meeting {meeting_id} {_NOT_STARTED[refused]}")
+    try:
+        yield start["run_id"]
+    except BaseException as e:
+        await store.fail_transcription_run(
+            meeting_id, start["run_id"], e.kind if isinstance(e, TranscribeFault) else "interrupted")
+        raise
+
+
+async def _transcribe_held(
+    *,
+    store: Any,
+    stt: SttTranscriber,
+    every_master: EveryMaster,
+    versions: Versions,
+    user_id: int,
+    meeting_id: int,
+    language: Optional[str],
+    replace: bool,
+) -> dict:
+    async with _held(store, user_id, meeting_id) as run_id:
+        # Read again now that no other run can write: one may have finished since the caller's check.
+        kept = await store.speech_rows(meeting_id)
+        if kept["rows"] and not replace:
+            raise TranscribeFault("already_transcribed", f"meeting {meeting_id} has a transcript already")
+        segments, lang, clock = [], None, None
+        try:
+            async with asyncio.timeout(TOTAL_SEC):
+                async for offset, clock, audio in every_master(meeting_id):
+                    result = await stt.transcribe(audio, language=language)
+                    rows, spoken_lang = _segments_of(result, language, offset=offset, first=len(segments))
+                    segments += rows
+                    lang = lang or spoken_lang
+        except TimeoutError:
+            raise TranscribeFault(
+                "unavailable", f"the recording was not transcribed within {TOTAL_SEC}s",
+            ) from None
+        if kept["rows"] and not segments:
+            raise TranscribeFault(
+                "empty_result", "the backend found no speech in the recording; the transcript is unchanged",
+            )
+        await _swap(store, versions, user_id, meeting_id, run_id, kept,
+                    _on_the_clock(segments, clock, kept))
+    return {"meeting_id": meeting_id, "segments_stored": len(segments), "language": lang}
+
+
+def _on_the_clock(segments: list, clock: Optional[float], kept: dict) -> list:
+    """The new rows at the epoch seconds they were said, as live rows are stored, named after the rows they
+    replace. ``clock`` is when the first recording started. Without it the rows keep their offsets, which
+    are read as counting from the meeting's start, and get no names."""
+    if clock is None:
+        return segments
+    return with_names([{**s, "start": s["start"] + clock, "end": s["end"] + clock} for s in segments], kept)
+
+
+async def restore_transcript(*, store: Any, versions: Versions, user_id: int, meeting_id: int) -> dict:
+    """Put the previous transcript back. The present one takes its place as the previous version, so a
+    second call undoes the first."""
+    async with _held(store, user_id, meeting_id, counted=False) as run_id:
+        kept = await store.speech_rows(meeting_id)
+        previous = kept["run"].get("previous")
+        if not previous:
+            raise TranscribeFault("no_previous", f"meeting {meeting_id} has no previous transcript")
+        rows = await versions.read(user_id, meeting_id, previous["id"])
+        await _swap(store, versions, user_id, meeting_id, run_id, kept, rows, restored=True)
+    return {"meeting_id": meeting_id, "segments_stored": len(rows), "restored": True}
+
+
+async def _swap(store: Any, versions: Versions, user_id: int, meeting_id: int, run_id: str, kept: dict,
+                segments: list, **outcome) -> None:
+    """Replace the speech rows ``kept`` with ``segments``, once ``kept`` is safe in storage."""
+    if kept["rows"]:
+        await versions.keep(user_id, meeting_id, run_id, kept["rows"])
+        outcome["previous"] = {"id": run_id, "segments": len(kept["rows"])}
+    refused = await store.replace_transcript(
+        meeting_id, run_id, segments, replaced=kept["rows"], outcome=outcome)
+    if refused:
+        # Also what removes a version written while the meeting was being erased.
+        await versions.drop(user_id, meeting_id, version=run_id)
+        raise TranscribeFault(refused, f"meeting {meeting_id} was deleted, went live or changed meanwhile")
+    if kept["rows"]:
+        await versions.drop(user_id, meeting_id, but=run_id)
 
 
 async def _transcribe_locked(
@@ -166,7 +294,18 @@ async def _transcribe_locked(
             f"meeting {meeting_id} has no finalized master recording (recording disabled or empty)",
         )
 
-    result = await stt.transcribe(audio, language=language)
+    segments, lang = _segments_of(await stt.transcribe(audio, language=language), language)
+    if await store.transcript_erased(meeting_id):
+        # Deleted while the backend was working: nothing is written back.
+        raise TranscribeFault("not_found", f"meeting {meeting_id} was deleted")
+    await store.upsert_segments(meeting_id, segments)
+    return {"meeting_id": meeting_id, "segments_stored": len(segments), "language": lang}
+
+
+def _segments_of(result: dict, language: Optional[str], *, offset: float = 0.0,
+                 first: int = 0) -> "tuple[list[dict], Optional[str]]":
+    """One backend answer → its transcript segments, ``offset`` seconds later and numbered from
+    ``first``, and their language."""
     if not isinstance(result.get("segments"), list):
         # The ABSENT key means response_format=verbose_json was not honored
         # (#355). A present-but-empty list is legitimate silence, not this fault.
@@ -177,9 +316,4 @@ async def _transcribe_locked(
         )
 
     lang = normalize_language(result.get("language") or language)
-    segments = _rows(result["segments"], lang)
-    if await store.transcript_erased(meeting_id):
-        # Deleted while the backend was working: nothing is written back.
-        raise TranscribeFault("not_found", f"meeting {meeting_id} was deleted")
-    await store.upsert_segments(meeting_id, segments)
-    return {"meeting_id": meeting_id, "segments_stored": len(segments), "language": lang}
+    return _rows(result["segments"], lang, offset, first), lang

@@ -10,6 +10,12 @@ import type {
 import { type RawMeeting, mapRawMeeting } from "@/lib/meeting-list";
 import { useAuthStore } from "@/stores/auth-store";
 
+interface TranscribeResult {
+  meeting_id: number;
+  segments_stored: number;
+  language: string | null;
+}
+
 class VexaAPIError extends Error {
   constructor(
     message: string,
@@ -38,6 +44,10 @@ async function handleResponse<T>(response: Response): Promise<T> {
         // FastAPI style: { "detail": "error message" }
         if (typeof errorObj.detail === "string") {
           errorMessage = errorObj.detail;
+        }
+        // A typed refusal: { "detail": { "reason": "...", "message": "..." } }
+        else if (typeof (errorObj.detail as { message?: unknown } | null)?.message === "string") {
+          errorMessage = (errorObj.detail as { message: string }).message;
         }
         // Alternative: { "error": "error message" }
         else if (typeof errorObj.error === "string") {
@@ -421,16 +431,28 @@ export const vexaAPI = {
   // Transcribe a recorded meeting (deferred transcription)
   async transcribeMeeting(
     meetingId: string | number,
-    language?: string
-  ): Promise<{ status: string; segment_count: number; language: string }> {
-    const body: Record<string, string> = {};
+    language?: string,
+    replace = false
+  ): Promise<TranscribeResult> {
+    const body: Record<string, string | boolean> = {};
     if (language) body.language = language;
+    if (replace) body.replace = true;
     const response = await fetch(withBasePath(`/api/vexa/meetings/${meetingId}/transcribe`), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    return handleResponse<{ status: string; segment_count: number; language: string }>(response);
+    return handleResponse<TranscribeResult>(response);
+  },
+
+  // Put back the transcript that a second transcription replaced.
+  async restoreTranscript(meetingId: string): Promise<void> {
+    const response = await fetch(withBasePath(`/api/vexa/meetings/${meetingId}/transcribe`), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ restore: true }),
+    });
+    await handleResponse<unknown>(response);
   },
 
   // Connection test

@@ -20,10 +20,9 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Optional
 
-CHAT_SOURCE = "chat"
+from .segment_time import EPOCH_THRESHOLD_S
 
-# A segment time at or above this is already an epoch (seconds) rather than a session offset.
-_EPOCH_THRESHOLD_S = 1_000_000_000
+CHAT_SOURCE = "chat"
 
 
 def chat_channel(meeting_id: int) -> str:
@@ -41,7 +40,7 @@ def _timestamp_ms(seg: dict) -> Optional[int]:
         start = float(start) if start is not None else None
     except (TypeError, ValueError):
         start = None
-    if start is not None and start >= _EPOCH_THRESHOLD_S:
+    if start is not None and start >= EPOCH_THRESHOLD_S:
         return round(start * 1000)
     absolute = seg.get("absolute_start_time")
     if isinstance(absolute, str) and absolute:

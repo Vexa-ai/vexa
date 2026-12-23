@@ -85,6 +85,12 @@ FEATURES: dict[str, dict] = {
         "routes": [],
         "elsewhere": "meeting-api refuses POST /meetings/{meeting_id}/transcribe",
     },
+    "recording_retranscribe": {
+        "summary": "transcribing a meeting's recording again, replacing its transcript (needs recording_transcribe)",
+        "scope": "install",
+        "routes": [],
+        "elsewhere": "meeting-api refuses `replace` on POST /meetings/{meeting_id}/transcribe with 409 already_transcribed",
+    },
     "folder_drop": {
         "summary": "dropping a folder to make a workspace",
         "routes": [("*", r"^/api/workspace/folder(/.*)?$")],

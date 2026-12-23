@@ -261,6 +261,33 @@ class TranscriptStore(Protocol):
         """
         ...
 
+    async def start_transcription_run(self, user_id: int, meeting_id: int, *, lease_sec: int,
+                                      counted: bool = True) -> dict:
+        """Take the caller's own meeting for one change of its transcript, across every process:
+        ``{"run_id": ...}``, or ``{"refused": kind}`` (``not_found``, ``not_completed``,
+        ``already_running``, ``too_many_runs``, ``unsaved``: live segments are still to be stored). The
+        hold ends with the run, or after ``lease_sec`` when its process died (``transcription_run``).
+        ``counted`` False: the run sends nothing to the speech backend, and is outside the daily bound."""
+        ...
+
+    async def speech_rows(self, meeting_id: int) -> dict:
+        """What a replacement removes: ``{"rows", "started_at", "run"}``, the stored speech rows with every
+        field that is written back, the meeting's start in epoch seconds, and its ``transcription_run``."""
+        ...
+
+    async def replace_transcript(self, meeting_id: int, run_id: str, segments: list, *, replaced: list,
+                                 outcome: dict) -> Optional[str]:
+        """Replace the speech rows with ``segments`` and mark the run ``done`` with ``outcome``, in one
+        transaction; captured chat rows stay. None when done. Nothing is written and a reason returned when
+        the run no longer holds the meeting (``not_found``) or its rows are not ``replaced`` any more
+        (``changed``)."""
+        ...
+
+    async def fail_transcription_run(self, meeting_id: int, run_id: str, reason: str) -> None:
+        """Mark the run ``failed``; the transcript is not touched. A run that no longer holds the meeting
+        writes nothing."""
+        ...
+
     async def fail_upload(self, meeting_id: int, fault: dict) -> "Optional[dict]":
         """End an uploaded recording's ``idle`` row ``failed`` with ``fault`` (``source``, ``kind``) in
         ``data.upload.fault`` and in words in ``data.failure_reason``. Returns the row, or ``None``

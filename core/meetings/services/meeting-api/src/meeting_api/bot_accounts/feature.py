@@ -8,8 +8,8 @@ stay in the broker and are listed again when the feature is switched on.
 
 The registry and the parse rules are agent-api's, ``core/agent/control_plane/features.py``
 (``install_defaults``); a domain may not import another, so this is a copy of that parse for the
-names this service answers (``browser_bots``, ``meeting_upload`` for ``upload/`` and ``recording_transcribe`` for
-``transcribe/``), held to it by ``tests/test_bot_accounts_feature.py``:
+names this service answers (``browser_bots``, ``meeting_upload`` for ``upload/``, ``recording_transcribe`` and
+``recording_retranscribe`` for ``transcribe/``), held to it by ``tests/test_bot_accounts_feature.py``:
 
     empty or unset    every feature off (the release default)
     ``all``           every feature on (a dev stack)

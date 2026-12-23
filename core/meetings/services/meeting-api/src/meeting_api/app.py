@@ -459,6 +459,9 @@ def create_app(
         deleted = await delete_meeting_fixtures(storage, user_id=user_id, meeting_id=meeting_id)
         # The join-failure screenshots of every attempt go with the meeting.
         deleted += await delete_meeting_screenshots(storage, meeting_id=meeting_id)
+        # So does the transcript a new one replaced.
+        from .transcribe import delete_previous_transcripts
+        deleted += await delete_previous_transcripts(storage, user_id=user_id, meeting_id=meeting_id)
         # Erasing a meeting's artifacts also drops a voice note's audio stream, if one is left.
         await _drop_voice_note_stream(meeting_id)
         return deleted
@@ -553,6 +556,7 @@ def create_app(
 
     app.include_router(_transcribe.build_router(
         transcript_store, _recording_stt, _transcribe.master_audio_resolver(recording_repo, storage),
+        _transcribe.every_master_resolver(recording_repo, storage), _transcribe.PreviousTranscripts(storage),
         authority_configured=_authority_configured))
 
     return app

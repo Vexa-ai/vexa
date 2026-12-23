@@ -23,6 +23,7 @@ from typing import Optional
 from . import share_access
 from .cursor import changed_since, iso, parse_instant
 from .ports import ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, deletion_stamp
+from .segment_time import in_time_order
 
 
 def _segment_to_api(seg: dict) -> dict:
@@ -170,8 +171,8 @@ class InMemoryTranscriptStore:
                 sid = seg.get("segment_id")
                 if sid:
                     by_id[sid] = seg
-        segments = sorted((s for s in by_id.values() if changed_since(s.get("updated_at"), since)),
-                          key=lambda s: float(s.get("start", 0.0)))
+        segments = in_time_order((s for s in by_id.values() if changed_since(s.get("updated_at"), since)),
+                                 m["start_time"] or m.get("created_at"))
         return {
             "id": mid,
             "platform": m["platform"],
@@ -974,7 +975,7 @@ class InMemoryTranscriptStore:
             return False
         m["segments"] = {}
         data = dict(m.get("data") or {})
-        for key in ("recordings", "processed", "notes", "share_grants", "transcript_viewers"):
+        for key in ("recordings", "processed", "notes", "share_grants", "transcript_viewers", "transcription_run"):
             data.pop(key, None)
         data[ARTIFACT_DELETION_FIELD] = deletion_stamp(
             "completed", at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))
@@ -1025,12 +1026,15 @@ class InMemoryTranscriptStore:
             }
         return {sid: dict(seg) for sid, seg in self._row_or_placeholder(meeting_id)["segments"].items()}
 
+    def _remember_withdrawn(self, meeting_id, ids) -> None:
+        self._retracted.setdefault(int(meeting_id), {}).update(
+            {i: iso(datetime.now(timezone.utc)) for i in ids})
+
     async def delete_segments(self, meeting_id, segment_ids) -> None:
         ids = [str(s) for s in (segment_ids or []) if s]
         if not ids:
             return
-        self._retracted.setdefault(int(meeting_id), {}).update(
-            {i: iso(datetime.now(timezone.utc)) for i in ids})
+        self._remember_withdrawn(meeting_id, ids)
         if self._redis is not None:
             from .db_writer import segments_hash_key
 
@@ -1067,6 +1071,65 @@ class InMemoryTranscriptStore:
             return False
         m["data"] = data
         return True
+
+    async def start_transcription_run(self, user_id, meeting_id, *, lease_sec, counted=True):
+        from datetime import datetime, timezone
+
+        from . import transcription_run
+        from .db_writer import segments_hash_key
+
+        if self._redis is not None and await self._redis.hlen(segments_hash_key(meeting_id)):
+            return {"refused": "unsaved"}
+        m = self._meetings.get(int(meeting_id))
+        if m is None or not share_access.owns(m.get("user_id"), m.get("data"), user_id):
+            return {"refused": "not_found"}
+        now = datetime.now(timezone.utc)
+        refused = transcription_run.refusal(m["status"], m["data"], now, counted=counted)
+        if refused:
+            return {"refused": refused}
+        run = m["data"][transcription_run.FIELD] = transcription_run.started(
+            m["data"], now, lease_sec, counted=counted)
+        return {"run_id": run["id"]}
+
+    def _finish_transcription_run(self, meeting_id, run_id, **outcome) -> bool:
+        from datetime import datetime, timezone
+
+        from . import transcription_run
+
+        m = self._meetings.get(int(meeting_id))
+        if m is None or not transcription_run.holds(m["status"], m["data"], run_id):
+            return False
+        m["data"][transcription_run.FIELD] = transcription_run.finished(
+            m["data"][transcription_run.FIELD], datetime.now(timezone.utc), **outcome)
+        return True
+
+    async def speech_rows(self, meeting_id) -> dict:
+        from datetime import datetime
+
+        from . import transcription_run
+
+        m = self._meetings[int(meeting_id)]
+        fields = ("segment_id", "start", "end", "text", "speaker", "language", "session_uid", "source")
+        start = m.get("start_time")
+        return {
+            "rows": [{k: s.get(k) for k in fields} for s in m["segments"].values() if s.get("source") != "chat"],
+            "started_at": datetime.fromisoformat(start.replace("Z", "+00:00")).timestamp() if start else None,
+            "run": m["data"].get(transcription_run.FIELD) or {},
+        }
+
+    async def replace_transcript(self, meeting_id, run_id, segments, *, replaced, outcome) -> Optional[str]:
+        m = self._meetings.get(int(meeting_id))
+        if m is not None and (await self.speech_rows(meeting_id))["rows"] != replaced:
+            return "changed"
+        if not self._finish_transcription_run(meeting_id, run_id, state="done", segments=len(segments), **outcome):
+            return "not_found"
+        chat = {sid: s for sid, s in m["segments"].items() if s.get("source") == "chat"}
+        m["segments"] = {**chat, **{s["segment_id"]: dict(s) for s in segments}}
+        self._remember_withdrawn(meeting_id, [r["segment_id"] for r in replaced if r["segment_id"] not in m["segments"]])
+        return None
+
+    async def fail_transcription_run(self, meeting_id, run_id, reason) -> None:
+        self._finish_transcription_run(meeting_id, run_id, state="failed", reason=reason)
 
     async def fail_upload(self, meeting_id, fault):
         from datetime import datetime, timezone
