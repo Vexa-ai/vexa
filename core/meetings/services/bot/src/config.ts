@@ -27,18 +27,15 @@ import { fileURLToPath } from 'node:url';
 import type { SpeakerStreamManagerConfig } from '@vexa/gmeet-pipeline';
 import { settingProblem } from './transcription-language.js';
 
-// 'discord' never actually boots THIS bot: it is a wholly separate first-party Python service
-// (core/meetings/services/discord-bot) that speaks invocation.v1/transcript.v1/lifecycle.v1/acts.v1
-// directly, with no browser/Playwright capture lane at all. It rides this union only so the type
-// mirrors the sealed invocation.v1 Platform enum exactly (config.ts's own contract, above).
+// 'discord' is here only because the type mirrors invocation.v1: its bot is a service of its own
+// (core/meetings/services/discord-bot).
 export type Platform = 'google_meet' | 'zoom' | 'teams' | 'jitsi' | 'voice_note' | 'vexa_call' | 'discord';
 export type TranscriptionTier = 'realtime' | 'deferred';
 
 /** True for platforms that ride the MIXED capture lane (one combined WebRTC audio
  *  stream + pyannote separation); google_meet rides the per-channel gmeet lane.
  *  The ONE predicate the browser hook, the capture bridge, and the pipeline pick
- *  must all agree on — never restate it inline. 'discord' is neither: it never reaches this
- *  predicate (no browser capture pipeline runs for it), so it falls through to false. */
+ *  must all agree on — never restate it inline. */
 export function isMixedLanePlatform(p: Platform | string): boolean {
   return p === 'zoom' || p === 'teams' || p === 'jitsi';
 }

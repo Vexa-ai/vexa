@@ -5,12 +5,12 @@ PCM; Vexa's transcription worker feeds WAV samples straight to Whisper assuming 
 must downsample first — sending 48 kHz stretches speech 3x and the VAD discards it as non-speech.
 
 Uses the stdlib ``audioop`` module — removed in Python 3.13, hence this service (like the bridge
-and the rest of ``dave_voice``) is pinned to 3.11.
+and the rest of ``dave_voice``) stays below 3.13.
 """
 
 from __future__ import annotations
 
-import audioop  # stdlib on py3.11 (removed in 3.13 — keep this service's runtime at 3.11)
+import audioop  # gone in Python 3.13
 import io
 import wave
 

@@ -87,22 +87,14 @@ def test_discord_bot_base_env_empty_when_token_unset(monkeypatch):
     assert reg.get("discord-bot").base_env == {}
 
 
-def test_discord_bot_env_is_a_valid_invocation():
-    """Same contract-faithful shape as meeting-bot: the whole config is VEXA_BOT_CONFIG, a
-    JSON-encoded Invocation — for discord, platform="discord" + an explicit meetingUrl (no
-    URL template exists for a bare Discord channel id, see invocation.v1 golden Invocation.discord)."""
-    invocation = {
-        "platform": "discord",
-        "meetingUrl": "https://discord.com/channels/111111111111111111/222222222222222222",
-        "botName": "Vexa",
-        "nativeMeetingId": "222222222222222222",
-        "redisUrl": "redis://redis:6379",
-        "connectionId": "sess-uid",
-        "meetingApiCallbackUrl": "http://meeting-api:8080/runtime/callback",
-    }
-    env = {"VEXA_BOT_CONFIG": json.dumps(invocation)}
-    assert "VEXA_BOT_CONFIG" in env
-    _conforms_invocation(json.loads(env["VEXA_BOT_CONFIG"]))
+def test_only_the_discord_bot_holds_the_discord_token(monkeypatch):
+    """The token enters every server the bot was added to: no other workload may carry it."""
+    monkeypatch.setenv("DISCORD_TOKEN", "test-discord-token")
+    reg = default_registry()
+    assert [n for n in reg.names() if "test-discord-token" in str(reg.get(n))] == ["discord-bot"]
+    bot, discord = reg.resolve("meeting-bot"), reg.resolve("discord-bot")
+    assert (discord.labels, discord.run_as_non_root) == (bot.labels, bot.run_as_non_root)
+    assert not discord.user_namespaces
 
 
 def test_meeting_bot_forwards_speaker_stream_tuning(monkeypatch):

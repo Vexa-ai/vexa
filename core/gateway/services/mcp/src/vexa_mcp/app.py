@@ -408,7 +408,8 @@ _DB_ID_DESC = (
 #: `voice_note` is a note a person recorded in Minutes (no meeting was joined): readable and searchable
 #: like a meeting, never started from here — its audio comes from the person's browser. `vexa_call` is
 #: a call held in Minutes on the deployment's own LiveKit server: likewise readable, never started here.
-VALID_PLATFORMS = ("google_meet", "teams", "zoom", "jitsi", "voice_note", "vexa_call")
+VALID_PLATFORMS = ("google_meet", "teams", "zoom", "jitsi", "voice_note", "vexa_call",
+                   "discord")
 
 
 

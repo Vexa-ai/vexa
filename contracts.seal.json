@@ -34,7 +34,7 @@
   "core/gateway/contracts/mcp.tools.v1": "fa2d75321cf8f059f18c4e55f928ef1acadcf2b299036743281797b539eb8af5",
   "core/gateway/contracts/routes.v1": "969426258713960ace763f22dd60c14462909ae000cb126d22ac3d1e310ee4db",
   "core/gateway/contracts/subject-ticket.v1": "432d7660e3f40e15ca6e0f8c014773beb50506265122b17ae78510ca16e80c0c",
-  "core/gateway/contracts/ws.v1": "bc40735c1695057816841d885b1c7cab66363d34d4e3839b99e3f8c71fa12348",
+  "core/gateway/contracts/ws.v1": "e0603439749c9dc282afa150532523c38665daaeb8f29ce2455117accae7e289",
   "core/identity/contracts/delegation.v1": "0a48915bbea0b42b20aa2d5c9385e6f4e28e29f2d01bf8750e8f22fd86b93cde",
   "core/identity/contracts/identity.v1": "3041ea950b890e8e58729654aa259350a96d1b5d6719410c24ee2a9f60ff7c94",
   "core/identity/contracts/signin.v1": "882d71cc65fb430a86878ebfd8fb14de4ed60e333829930304dd5c11eccb24e1",

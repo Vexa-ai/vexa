@@ -32,7 +32,8 @@ def _iso_from_epoch(epoch_s: float) -> str:
     return datetime.fromtimestamp(epoch_s, tz=timezone.utc).isoformat().replace("+00:00", "Z")
 
 
-def failed_event(connection_id: str, *, failure_stage: str, completion_reason: str, reason: str) -> dict:
+def failed_event(connection_id: str, *, failure_stage: str, reason: str,
+                 completion_reason: Optional[str] = None) -> dict:
     """Build a lifecycle.v1 'failed' event. A free function (not just ``MeetingSession.emit_failed``)
     so ``bot.py``'s composition root can emit the same shape for failures that happen before a
     ``MeetingSession`` exists yet (e.g. a ``client.login()`` failure)."""
@@ -40,7 +41,7 @@ def failed_event(connection_id: str, *, failure_stage: str, completion_reason: s
         "connection_id": connection_id,
         "status": "failed",
         "failure_stage": failure_stage,
-        "completion_reason": completion_reason,
+        **({"completion_reason": completion_reason} if completion_reason else {}),
         "reason": reason,
         "exit_code": 1,
         "timestamp": _now_iso(),
@@ -58,6 +59,7 @@ class MeetingSession:
         name_for: NameForFn,
         silence_ms: int = 800,
         min_utterance_ms: int = 400,
+        max_utterance_s: float = 30.0,
         everyone_left_timeout_ms: Optional[int] = None,
         now: Callable[[], float] = time.monotonic,
     ) -> None:
@@ -68,12 +70,15 @@ class MeetingSession:
         self._name_for = name_for
         self._silence_s = silence_ms / 1000
         self._min_ms = min_utterance_ms
+        self._max_bytes = int(max_utterance_s * BYTES_PER_SEC)
         automatic_leave = invocation.get("automaticLeave") or {}
         self._alone_timeout_s = (
             everyone_left_timeout_ms
             if everyone_left_timeout_ms is not None
             else automatic_leave.get("everyoneLeftTimeout", 120_000)
         ) / 1000
+        self._no_one_joined_s = automatic_leave.get("noOneJoinedTimeout", 600_000) / 1000
+        self._anyone_seen = False
         self._now = now
         self._language = invocation.get("language")
 
@@ -87,6 +92,8 @@ class MeetingSession:
         self._alone_since: Optional[float] = None
         self._stopping = False
         self._stop_reason: Optional[str] = None
+        self.failure: Optional[str] = None
+        self.ended = False  # its last lifecycle event is told
         self._on_stop_requested: Optional[Callable[[], None]] = None
 
     # ---- lifecycle.v1 emission ------------------------------------------------------------------
@@ -97,7 +104,9 @@ class MeetingSession:
     async def emit_active(self) -> None:
         await self._lifecycle.emit({"connection_id": self.connection_id, "status": "active", "timestamp": _now_iso()})
 
-    async def emit_failed(self, *, failure_stage: str, completion_reason: str, reason: str) -> None:
+    async def emit_failed(self, *, failure_stage: str, reason: str,
+                          completion_reason: Optional[str] = None) -> None:
+        self.ended = True
         await self._lifecycle.emit(
             failed_event(
                 self.connection_id, failure_stage=failure_stage, completion_reason=completion_reason, reason=reason
@@ -105,6 +114,7 @@ class MeetingSession:
         )
 
     async def emit_completed(self, completion_reason: str) -> None:
+        self.ended = True
         await self._lifecycle.emit(
             {
                 "connection_id": self.connection_id,
@@ -152,7 +162,7 @@ class MeetingSession:
 
     async def flush_ready(self) -> None:
         """Poll tick: flush + transcribe + emit every user who has gone silent long enough."""
-        for seg in self.sink.drain_ready(self._silence_s, now=self._now()):
+        for seg in self.sink.drain_ready(self._silence_s, max_bytes=self._max_bytes, now=self._now()):
             await self._emit_segment(seg)
 
     async def flush_all(self) -> None:
@@ -170,12 +180,18 @@ class MeetingSession:
         Discord tells us exactly who is present, so there is no signal to approximate here."""
         now = self._now()
         if non_bot_member_count > 0:
+            self._anyone_seen = True
             self._alone_since = None
             return False
         if self._alone_since is None:
             self._alone_since = now
             return False
-        return (now - self._alone_since) >= self._alone_timeout_s
+        return (now - self._alone_since) >= (self._alone_timeout_s if self._anyone_seen else self._no_one_joined_s)
+
+    @property
+    def alone_reason(self) -> str:
+        """lifecycle.v1: everybody left, or nobody ever came."""
+        return "left_alone" if self._anyone_seen else "startup_alone"
 
     # ---- acts.v1 ------------------------------------------------------------------------------
 
@@ -183,7 +199,6 @@ class MeetingSession:
         """Core control acts.v1 promises to always honor. Voice-agent commands (speak/chat/screen/
         avatar) need ``voiceAgentEnabled`` + TTS/avatar infra this platform lane does not implement
         yet; they parse (contract-valid) but are deliberately no-ops here.
-        # ponytail: voice-agent acts are no-ops; wire them when Discord TTS playback is built.
         """
         action = act.get("action")
         if action == "leave":
@@ -194,6 +209,12 @@ class MeetingSession:
 
     def on_stop_requested(self, callback: Callable[[], None]) -> None:
         self._on_stop_requested = callback
+
+    def fail(self, reason: str) -> None:
+        """The room was lost while the bot was in it: the session ends as a failure, not as a leave."""
+        if not self._stopping:
+            self.failure = reason
+            self.request_stop("evicted")
 
     def request_stop(self, reason: str) -> None:
         if self._stopping:

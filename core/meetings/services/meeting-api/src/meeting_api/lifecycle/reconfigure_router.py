@@ -41,7 +41,7 @@ _RECONFIGURABLE = ("requested", "joining", "awaiting_admission", "active", "need
 #: The workspace roles that may change a meeting bound to the workspace.
 EDITOR_ROLES = frozenset({"owner", "contributor"})
 
-_SUPPORTED_PLATFORMS = frozenset({"google_meet", "zoom", "teams", "jitsi", "browser_session"})
+_SUPPORTED_PLATFORMS = frozenset({"google_meet", "zoom", "teams", "jitsi", "browser_session", "discord"})
 
 
 class RoleUnavailable(Exception):

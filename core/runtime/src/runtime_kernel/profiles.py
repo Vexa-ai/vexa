@@ -451,12 +451,10 @@ def default_registry() -> ProfileRegistry:
         )
         if os.environ.get(key, "").strip()
     }
-    # Unlike every other platform, a Discord "meeting" isn't reached with per-invocation browser
-    # credentials — it needs ONE registered Discord Application bot token, the SAME identity for
-    # every Discord voice channel this deployment ever joins. That makes it deployment config, not
-    # a per-meeting invocation.v1 field (which has no room for it and shouldn't): forwarded here,
-    # like bot_tuning_env, into every discord-bot workload's env.
-    discord_bot_env = {"DISCORD_TOKEN": os.environ["DISCORD_TOKEN"]} if os.environ.get("DISCORD_TOKEN", "").strip() else {}
+    # A Discord bot joins with the deployment's one bot token, so it is the deployment's setting and not a
+    # field of the meeting's invocation. No other profile is given it.
+    discord_bot_env = {key: os.environ[key] for key in ("DISCORD_TOKEN", "BOT_MAX_ACTIVE_MS")
+                       if os.environ.get(key, "").strip()}
     return ProfileRegistry(
         {
             # Meeting bot — Playwright browser; lifetime managed by meeting-api, so no idle timeout.
@@ -505,20 +503,18 @@ def default_registry() -> ProfileRegistry:
                 base_env={},
                 resources=_profile_resources("agent"),
             ),
-            # Discord bot (#875) — the first-party in-tree Discord platform lane
-            # (core/meetings/services/discord-bot): a plain Python entrypoint, unlike meeting-bot's
-            # externally-built browser image, so (like "agent") its launch argv rides explicitly on
-            # the profile rather than leaning on an image ENTRYPOINT. Config arrives the same way as
-            # every other meeting-bot kind: one env var VEXA_BOT_CONFIG (invocation.v1,
-            # platform="discord"). Lifetime is managed externally by meeting-api (leave / stop),
-            # exactly like meeting-bot — no idle timeout.
+            # The Discord bot (core/meetings/services/discord-bot): a Python service, no browser. A bot like
+            # the others for placement, network and lifetime (meeting-api stops it).
             "discord-bot": Profile(
                 name="discord-bot",
                 runnable=Runnable(
                     image=discord_bot_image,
                     command=["python", "-m", "discord_bot"],
+                    labels={CLASS_LABEL: "bot"},
+                    scheduling=_profile_scheduling("meeting-bot"),
+                    run_as_non_root=True,
                 ),
-                idle_timeout_sec=0,  # 0 ⇒ managed externally; enforcement skips it
+                idle_timeout_sec=0,
                 base_env=discord_bot_env,
             ),
         }

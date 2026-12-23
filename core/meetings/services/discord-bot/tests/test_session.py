@@ -230,6 +230,7 @@ async def test_observe_channel_members_present_never_trips():
 async def test_observe_channel_members_trips_after_timeout():
     t = [0.0]
     session, _, _ = _session(clock=lambda: t[0], invocation=_invocation(automaticLeave={"everyoneLeftTimeout": 1000}))
+    session.observe_channel_members(1)
     assert session.observe_channel_members(0) is False  # just went alone
     t[0] = 0.5
     assert session.observe_channel_members(0) is False  # not yet 1s
@@ -240,6 +241,7 @@ async def test_observe_channel_members_trips_after_timeout():
 async def test_observe_channel_members_resets_when_someone_returns():
     t = [0.0]
     session, _, _ = _session(clock=lambda: t[0], invocation=_invocation(automaticLeave={"everyoneLeftTimeout": 1000}))
+    session.observe_channel_members(1)
     session.observe_channel_members(0)
     t[0] = 0.9
     session.observe_channel_members(1)  # someone rejoins — resets the clock
@@ -250,6 +252,7 @@ async def test_observe_channel_members_resets_when_someone_returns():
 async def test_observe_channel_members_defaults_to_invocation_automatic_leave():
     t = [0.0]
     session, _, _ = _session(clock=lambda: t[0], invocation=_invocation(automaticLeave={"everyoneLeftTimeout": 500}))
+    session.observe_channel_members(1)
     session.observe_channel_members(0)
     t[0] = 0.6
     assert session.observe_channel_members(0) is True
@@ -261,6 +264,42 @@ async def test_observe_channel_members_explicit_override_wins_over_invocation():
         clock=lambda: t[0], invocation=_invocation(automaticLeave={"everyoneLeftTimeout": 999_000}),
         everyone_left_timeout_ms=100,
     )
+    session.observe_channel_members(1)
     session.observe_channel_members(0)
     t[0] = 0.2
     assert session.observe_channel_members(0) is True
+
+
+async def test_an_empty_channel_waits_for_the_first_person_longer():
+    t = [0.0]
+    session, _, _ = _session(clock=lambda: t[0], invocation=_invocation(
+        automaticLeave={"everyoneLeftTimeout": 1000, "noOneJoinedTimeout": 5000}))
+    assert session.observe_channel_members(0) is False
+    t[0] = 4.0
+    assert session.observe_channel_members(0) is False
+    t[0] = 5.0
+    assert session.observe_channel_members(0) is True
+    assert session.alone_reason == "startup_alone"
+    session.observe_channel_members(1)
+    assert session.alone_reason == "left_alone"
+
+
+async def test_someone_who_never_pauses_is_transcribed_as_they_go():
+    t = [0.0]
+    session, _, transcript = _session(clock=lambda: t[0], max_utterance_s=1.0)
+    session.on_pcm(7, _pcm_seconds(0.9))
+    await session.flush_ready()
+    assert transcript.segments == []
+    session.on_pcm(7, _pcm_seconds(0.2))
+    await session.flush_ready()
+    assert len(transcript.segments) == 1
+
+
+async def test_a_lost_room_is_a_failure_and_a_requested_stop_stays_a_stop():
+    session, _, _ = _session()
+    session.fail("voice closed")
+    assert (session.stopping, session.failure) == (True, "voice closed")
+    session, _, _ = _session()
+    session.request_stop("stopped")
+    session.fail("voice closed")
+    assert (session.stop_reason, session.failure) == ("stopped", None)

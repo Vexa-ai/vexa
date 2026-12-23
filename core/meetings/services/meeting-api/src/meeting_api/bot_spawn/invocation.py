@@ -10,9 +10,8 @@ ports the CORE of that:
   * ``build_invocation(...)`` — the parent's ``BOT_CONFIG`` as an ``invocation.v1`` ``Invocation``
     (camelCase fields, ``None`` stripped). Validated against the sealed schema before it ships.
   * ``build_workload_spec(...)`` — wrap the invocation as the ONE env var the bot reads
-    (``BOT_CONFIG``) inside a ``runtime.v1`` ``WorkloadSpec``. ``profile`` is derived from the
-    invocation's ``platform`` (``PLATFORM_PROFILES`` below) — ``"meeting-bot"`` for every browser
-    platform, ``"discord-bot"`` for discord. Validated against the sealed schema.
+    (``BOT_CONFIG``) inside a ``runtime.v1`` ``WorkloadSpec`` whose profile follows the platform.
+    Validated against the sealed schema.
 
 continue_meeting / max-bots / join-retry are P3 — NOT here; ``request_bot`` leaves the seam.
 """
@@ -60,29 +59,13 @@ _RT_REGISTRY = Registry().with_resource(
     _RUNTIME_SCHEMA["$id"], Resource.from_contents(_RUNTIME_SCHEMA)
 )
 
-# Platforms with NO meeting URL at all — a Discord voice channel has no join-by-URL concept: the
-# bot is OAuth2-invited to the guild once, then joins a channel by its snowflake id over the
-# gateway (``native_meeting_id`` alone is sufficient and authoritative);
-# ``https://discord.com/channels/{guild}/{channel}`` is a human deep link the bot never parses
-# (#875 A1). Lives here (not service.py, which imports FROM this module) and is re-exported from
-# ``service`` for callers that already do ``from .service import NO_MEETING_URL_PLATFORMS``
-# (router.py's URL-required gate).
+#: Platforms with no meeting URL: a Discord voice channel is joined by its id (``native_meeting_id``)
+#: over the gateway. ``https://discord.com/channels/{guild}/{channel}`` is a link for people.
 NO_MEETING_URL_PLATFORMS = frozenset({"discord"})
 
-# Platform → runtime profile (core/runtime/src/runtime_kernel/profiles.py's ProfileRegistry keys).
-# Every platform not listed here resolves to the shared "meeting-bot" Playwright browser profile —
-# only a platform that ships its OWN runtime image (discord's DAVE receive service, not a browser)
-# needs an entry. THE single place this mapping lives: runtime.v1 keeps ``profile`` opaque to the
-# kernel (it just resolves whatever name arrives in the spec), so platform-awareness belongs here,
-# on the meeting-api side, not in the kernel.
+#: Platforms whose bot is a service of its own rather than the browser bot, and the runtime profile it
+#: runs as. Every other platform runs as :func:`bot_profile` says.
 PLATFORM_PROFILES = {"discord": "discord-bot"}
-_DEFAULT_PROFILE = "meeting-bot"
-
-
-def profile_for_platform(platform: str) -> str:
-    """The ``runtime.v1`` profile a ``platform``'s bot spawns under (``PLATFORM_PROFILES``, default
-    ``"meeting-bot"``)."""
-    return PLATFORM_PROFILES.get(platform, _DEFAULT_PROFILE)
 
 
 def _conforms(obj: dict, schema: dict, registry: Registry, shape: str) -> None:
@@ -282,12 +265,9 @@ def build_workload_spec(
     user_id: Optional[object] = None,
 ) -> dict:
     """Wrap ``invocation`` as the bot's ONE config env var (``VEXA_BOT_CONFIG``) inside a ``runtime.v1``
-    ``WorkloadSpec``. ``profile`` is resolved from ``invocation["platform"]`` via
-    ``profile_for_platform`` — ``"meeting-bot"`` for every browser platform, ``"discord-bot"`` for
-    discord (PLATFORM_PROFILES, the one place this mapping lives). The bot IMAGE resolves from the
-    kernel's profile registry from THAT name — NOT carried in the spec; runtime.v1 keeps ``profile``
-    opaque to the kernel (P11), so platform-awareness stays here, on the meeting-api side. Validated
-    against the sealed schema.
+    ``WorkloadSpec``. The profile follows the platform (``PLATFORM_PROFILES``, else :func:`bot_profile`);
+    the image resolves from the kernel's profile registry, never from the spec. Validated against the
+    sealed schema.
 
     The sealed ``invocation.v1`` contract (ADR-0002) names this env var ``VEXA_BOT_CONFIG`` — what the
     carved v0.12 bot (``config.ts``) and the runtime profile read. We ALSO emit the legacy ``BOT_CONFIG``

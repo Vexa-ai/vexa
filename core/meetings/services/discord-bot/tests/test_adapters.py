@@ -1,6 +1,8 @@
 """Adapter-layer tests: transcript.v1 emission, lifecycle.v1 callbacks, acts.v1 ingress, all
 offline, against fakes (no live redis/HTTP)."""
 
+import hashlib
+import hmac
 import json
 from pathlib import Path
 
@@ -60,6 +62,15 @@ async def test_transcript_publish_xadds_the_durable_stream_envelope():
     assert payload["segments"] == [segment]
 
 
+async def test_a_stream_entry_is_signed_with_the_session_token():
+    """The collector drops an entry it cannot tie to a session (stream_auth.py)."""
+    client = FakeRedisTranscriptClient()
+    await TranscriptSink(client, meeting_id=7, token="head.body.sig").publish(_segment())
+    fields = client.xadds[0][1]
+    expected = hmac.new(b"head.body.sig", fields["payload"].encode(), hashlib.sha256).hexdigest()
+    assert (fields["auth"], fields["sig"]) == ("head.body", expected)
+
+
 async def test_transcript_publish_also_publishes_the_live_mutable_channel():
     client = FakeRedisTranscriptClient()
     sink = TranscriptSink(client, meeting_id=7)
@@ -85,14 +96,14 @@ async def test_lifecycle_emit_posts_the_event_verbatim():
 
     event = {"connection_id": "sess-1", "status": "active", "timestamp": "2026-01-01T00:00:00Z"}
     conforms_lifecycle_event(event)
-    sink = LifecycleSink("http://meeting-api/callback", internal_secret="s3cr3t", post=fake_post)
+    sink = LifecycleSink("http://meeting-api/callback", token="h.p.s", post=fake_post)
     await sink.emit(event)
 
     assert len(seen) == 1
     url, headers, body = seen[0]
     assert url == "http://meeting-api/callback"
     assert headers["content-type"] == "application/json"
-    assert headers["x-internal-secret"] == "s3cr3t"
+    assert headers["authorization"] == "Bearer h.p.s"
     assert body == event
 
 

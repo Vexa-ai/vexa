@@ -157,7 +157,7 @@ function whenLabel(d: MeetingRowDTO, live: boolean): string {
 function fallbackTitle(platform: string, _native?: string | null): string {
   // NEVER THE NATIVE ID OR THE PLATFORM KEY (UI decisions 14): a placeholder word that the one name
   // rule (`minutes/callsList` meetingDisplayName) passes over to the chat's name, then the people
-  const word: Record<string, string> = { google_meet: "Google Meet call", zoom: "Zoom call", teams: "Teams call", jitsi: "Jitsi call", vexa_call: "Call", voice_note: "Voice note" };
+  const word: Record<string, string> = { google_meet: "Google Meet call", zoom: "Zoom call", teams: "Teams call", jitsi: "Jitsi call", discord: "Discord call", vexa_call: "Call", voice_note: "Voice note" };
   return word[platform] ?? "Meeting";
 }
 

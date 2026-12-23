@@ -493,6 +493,9 @@ services:
       - RECORD_VIDEO_CODEC=${RECORD_VIDEO_CODEC:-}
       - VIDEO_HWACCEL=${VIDEO_HWACCEL:-}
       - RETAIN_PARTICIPANTS=${RETAIN_PARTICIPANTS:-}
+      # The Discord bot (see .env.example); no other workload is given the token.
+      - DISCORD_BOT_IMAGE=${DISCORD_BOT_IMAGE:-}
+      - DISCORD_TOKEN=${DISCORD_TOKEN:-}
       - VEXA_AGENT_SRC_MOUNT=${VEXA_AGENT_SRC_MOUNT:-}
       - REDIS_URL=redis://:${REDIS_PASSWORD:-}@redis:6379/0
       # The deployment's model SUBSCRIPTION file, mounted into each worker for the vendor's own CLI
@@ -924,6 +927,8 @@ services:
       - VEXA_AUTO_JOIN_BLOCK=${VEXA_AUTO_JOIN_BLOCK:-}
       # Internal meeting hosts/networks a bot may join (an on-prem Jitsi; see .env.example).
       - VEXA_MEETING_HOST_ALLOW=${VEXA_MEETING_HOST_ALLOW:-}
+      # Who may send a bot to a Discord voice channel (see .env.example). Empty: Discord is off.
+      - DISCORD_USERS=${DISCORD_USERS:-}
       # ADMIN_TOKEN is the SAME admin secret admin-api holds (admin-api gets ADMIN_API_TOKEN=${ADMIN_TOKEN}).
       # meeting-api derives the MeetingToken key from it (HMAC-SHA256 under "vexa/meeting-token/v1") and
       # signs (mint) AND verifies (callbacks, uploads, stream entries) with that key, never with the

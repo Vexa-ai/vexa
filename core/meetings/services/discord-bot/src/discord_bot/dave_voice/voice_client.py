@@ -24,7 +24,7 @@ _EXT_FLAG = 0x10  # version_flags bit indicating an RTP header extension
 
 
 class DAVEVoiceClient:
-    def __init__(self, *, server_id, channel_id, user_id, session_id, token, endpoint, on_pcm):
+    def __init__(self, *, server_id, channel_id, user_id, session_id, token, endpoint, on_pcm, on_closed=None):
         self.server_id = server_id
         self.channel_id = channel_id
         self.user_id = user_id
@@ -32,6 +32,7 @@ class DAVEVoiceClient:
         self.token = token
         self.endpoint = endpoint.replace("wss://", "").replace(":443", "")
         self.on_pcm = on_pcm
+        self.on_closed = on_closed
 
         self.mls = MLSManager(self_user_id=user_id)
         self.mls.set_group_id(channel_id)
@@ -171,6 +172,7 @@ class DAVEVoiceClient:
             on_clients_connect=self._on_clients_connect,
             on_client_disconnect=self._on_client_disconnect,
             on_mls_change=self._on_mls_change,
+            on_closed=self.on_closed,
         )
         await self._gw.connect()
         await self._ready_evt.wait()

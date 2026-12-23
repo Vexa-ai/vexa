@@ -57,6 +57,7 @@ from .auto_join_block import blocked_reason, parse_block
 from .env_flags import resolve_spawn_flag
 from .ports import MaxBotsExceeded, MeetingStopped, QuotaExceeded, SpawnFailed, StartsBusy
 from .meeting_host import MeetingHostRefused
+from .shared_login import SharedLoginRefused
 from .service import DuplicateMeeting, request_bot
 
 # Sweep cadence/window env vocabulary (config.v1: all optional, sane defaults).
@@ -389,6 +390,9 @@ async def auto_join_tick(
             await _stamp_error(row, "service authority unavailable")
             continue
         except SpawnFailed as e:
+            await _stamp_error(row, str(e))
+            continue
+        except SharedLoginRefused as e:
             await _stamp_error(row, str(e))
             continue
         except MeetingHostRefused as e:

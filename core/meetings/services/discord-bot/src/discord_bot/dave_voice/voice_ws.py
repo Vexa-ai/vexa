@@ -43,6 +43,7 @@ class VoiceGateway:
         on_clients_connect=None,
         on_client_disconnect=None,
         on_mls_change=None,
+        on_closed=None,
     ):
         self.endpoint = endpoint
         self.server_id = server_id
@@ -58,6 +59,7 @@ class VoiceGateway:
         self.on_clients_connect = on_clients_connect or (lambda user_ids: None)
         self.on_client_disconnect = on_client_disconnect or (lambda user_id: None)
         self.on_mls_change = on_mls_change or (lambda: None)
+        self.on_closed = on_closed or (lambda code: None)
         self.ws = None
         self.last_seq = 0
         self._hb_nonce = itertools.count(1)
@@ -98,7 +100,12 @@ class VoiceGateway:
                 is_binary = isinstance(message, (bytes, bytearray))
                 await self._dispatch(message, is_binary=is_binary)
         except asyncio.CancelledError:
+            return
+        except websockets.ConnectionClosed:
             pass
+        except Exception as e:  # noqa: BLE001 — a frame this client cannot handle ends the voice session
+            print(f"discord-adapter: voice gateway error: {type(e).__name__}", flush=True)
+        self.on_closed(getattr(self.ws, "close_code", None))
 
     async def _heartbeat_loop(self, interval_ms):
         try:

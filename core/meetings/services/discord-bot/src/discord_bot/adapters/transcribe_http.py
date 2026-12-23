@@ -1,63 +1,94 @@
-"""Transcription client — OpenAI-compatible multipart POST to the invocation's
-``transcriptionServiceUrl`` (Vexa's own Whisper worker).
+"""Transcription client — an OpenAI-compatible multipart POST to the invocation's
+``transcriptionServiceUrl``, with its token.
 
-Ported from the bridge's ``bot.py`` ``transcribe()``: same wire shape (multipart ``file`` + ``model``
-+ optional ``language``), now sourced from the invocation instead of a hardcoded env var — every
-meeting-bot kind resolves its STT endpoint this way (#511).
+A connection that fails is tried again (the worker restarting, still loading its model). A timeout is
+not: the worker is overloaded, and a retry only deepens the backlog. ``None`` when there is no answer,
+``""`` when the answer is that nobody spoke.
 
-Retries only on a connection error (the worker restarting / still loading its model); a timeout
-means the worker is overloaded and is NOT retried (retrying would only deepen the backlog).
-Returns ``None`` when the worker is unavailable (the caller should retry later) and ``""`` when the
-worker responded 200 OK with no speech detected (a legitimate empty result, not a failure).
+An endpoint the CUSTOMER chose (``transcriptionServiceOwner: customer``) may only be a public one: the
+bot stands inside the deployment's network, and an address of that network typed into Settings must not
+be reached from here. The checked address is the one connected to.
 """
 
 from __future__ import annotations
 
 import asyncio
-from typing import Any, Awaitable, Callable, Optional, Protocol
+import ipaddress
+import socket
+from typing import Any, Awaitable, Callable, Optional
 
-#: (url, *, data, files, headers, timeout) -> response-like with .status_code / .json(). The real
-#: adapter wraps httpx.AsyncClient.post.
-class PostFn(Protocol):
-    async def __call__(
-        self, url: str, *, data: dict[str, str], files: dict[str, Any], timeout: float
-    ) -> Any: ...
+import httpx
+
+PATH = "/v1/audio/transcriptions"
+#: (host, port) -> addresses
+Resolver = Callable[[str, int], Awaitable[list[str]]]
+
+
+def endpoint(url: str) -> str:
+    """The transcription URL: the configured base, or the full path if it already carries it."""
+    url = url.rstrip("/")
+    return url if url.endswith(PATH) else url + PATH
+
+
+async def _resolve(host: str, port: int) -> list[str]:
+    infos = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    return [info[4][0] for info in infos]
+
+
+def _is_public(address: str) -> bool:
+    ip = ipaddress.ip_address(address.split("%")[0])
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    return ip.is_global and not ip.is_multicast
+
+
+async def pinned_request(url: str, resolve: Resolver) -> tuple[str, dict[str, str], dict[str, str]]:
+    """``url`` with its host replaced by its checked address, and the headers and request extensions
+    that keep the name for HTTP and TLS. ``ValueError`` when any of its addresses is not public."""
+    parsed = httpx.URL(url)
+    addresses = await resolve(parsed.host, parsed.port or (443 if parsed.scheme == "https" else 80))
+    if not addresses or not all(_is_public(a) for a in addresses):
+        raise ValueError("the customer's transcription endpoint does not resolve to a public address")
+    return (str(parsed.copy_with(host=addresses[0])), {"host": parsed.netloc.decode()},
+            {"sni_hostname": parsed.host})
 
 
 async def transcribe(
     wav: bytes,
     *,
     url: str,
-    post: PostFn,
+    client: httpx.AsyncClient,
     token: Optional[str] = None,
     language: Optional[str] = None,
-    model: str = "whisper-1",
+    model: Optional[str] = None,
+    public_only: bool = False,
+    resolve: Resolver = _resolve,
     timeout: float = 600.0,
     attempts: int = 3,
-    sleep: Optional[Callable[[float], Awaitable[None]]] = None,
-    log: Optional[Callable[[str], None]] = None,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    log: Callable[[str], None] = lambda m: print(m, flush=True),
 ) -> Optional[str]:
-    sleep = sleep or asyncio.sleep
-    log = log or (lambda m: print(m, flush=True))
-    data = {"model": model}
-    if language:
-        data["language"] = language
-    files = {"file": ("utterance.wav", wav, "audio/wav")}
-    for attempt in range(attempts):
+    data = {"model": model or "whisper-1", **({"language": language} if language else {})}
+    url = endpoint(url)
+    for attempt in range(1, attempts + 1):
+        headers = {"authorization": f"Bearer {token}"} if token else {}
+        target, extensions = url, {}
         try:
-            res = await post(url, data=data, files=files, timeout=timeout)
-        except ConnectionError as e:
-            if attempt < attempts - 1:
-                await sleep(2 * (attempt + 1))  # 2s, 4s backoff
-                continue
-            log(f"[discord-bot] transcribe worker unreachable after {attempts} tries: {e}")
+            if public_only:
+                target, host, extensions = await pinned_request(url, resolve)
+                headers.update(host)
+            res: Any = await client.post(
+                target, data=data, files={"file": ("utterance.wav", wav, "audio/wav")},
+                headers=headers, extensions=extensions, timeout=timeout)
+            if res.status_code != 200:
+                log(f"[discord-bot] transcribe HTTP {res.status_code}")
+                return None
+            return (res.json().get("text") or "").strip()
+        except httpx.ConnectError as e:
+            if attempt == attempts:
+                log(f"[discord-bot] transcribe worker unreachable after {attempts} tries: {e}")
+                return None
+            await sleep(2 * attempt)
+        except Exception as e:  # noqa: BLE001 — one lost utterance, never a lost bot
+            log(f"[discord-bot] transcribe error: {type(e).__name__}: {e}")
             return None
-        except Exception as e:  # noqa: BLE001 — any other failure: log + give up (don't retry blind)
-            log(f"[discord-bot] transcribe error: {e}")
-            return None
-        if res.status_code != 200:
-            log(f"[discord-bot] transcribe HTTP {res.status_code}")
-            return None
-        body = res.json()
-        return (body.get("text") or "").strip()
     return None

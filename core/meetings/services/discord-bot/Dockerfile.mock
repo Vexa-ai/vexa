@@ -1,10 +1,9 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1.27@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
 #
 # discord-mock-bot:dev — the tiny Lane A instrument image (A:V0), the Discord-lane twin of
 # services/bot/Dockerfile.mock. Swapped in as DISCORD_BOT_IMAGE for an offline control-plane
-# proof: the discord-bot profile carries an explicit command (`python -m discord_bot`, see
-# runtime_kernel/profiles.py) — this image overrides CMD to run the mock module instead, so the
-# runtime spawns it exactly like the real bot in every other respect (same env, same profile).
+# proof: the discord-bot profile carries an explicit command (`python -m discord_bot`), so in
+# this image that command runs the mock.
 #
 # It fakes ONLY the Discord-specific ports (voice join + PCM receive + transcription result) and
 # reuses the REAL adapters (discord_bot/mock/main.py) — no Discord token, no DAVE handshake, no
@@ -12,30 +11,34 @@
 #
 # Build (REPO ROOT context):
 #   docker build -f core/meetings/services/discord-bot/Dockerfile.mock -t discord-mock-bot:dev .
-FROM python:3.11-slim
-
-RUN pip install --no-cache-dir uv==0.9.22
-
+FROM python:3.12-slim@sha256:05cda9777409a9c3ffddd94a4c476b79f0769a0b4857f0c7ed9226b6800b0d6f AS build
+RUN pip install --no-cache-dir uv==0.13.4
 ENV UV_LINK_MODE=copy \
-    UV_PROJECT_ENVIRONMENT=/opt/venv \
-    PYTHONUNBUFFERED=1 \
+    UV_PROJECT_ENVIRONMENT=/opt/venv
+WORKDIR /app
+COPY core/meetings/services/discord-bot/pyproject.toml core/meetings/services/discord-bot/uv.lock ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-install-project --no-default-groups
+
+FROM python:3.12-slim@sha256:05cda9777409a9c3ffddd94a4c476b79f0769a0b4857f0c7ed9226b6800b0d6f
+
+ENV PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app/src \
     PATH=/opt/venv/bin:$PATH
 
 WORKDIR /app
 
-# The mock only needs the REAL adapters' own deps (redis/httpx/jsonschema/referencing) — never
-# dave.py/py-cord/PyNaCl (no real Discord join happens in this image). A minimal local install, so
-# the mock image stays small and builds without the DAVE/opus native deps the real image needs.
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --system \
-      "httpx>=0.27,<1" "redis>=5,<6" "jsonschema>=4.21,<5" "referencing>=0.34,<1"
+COPY --from=build /opt/venv /opt/venv
 
 COPY core/meetings/services/discord-bot/src ./src
+# The profile's own command then runs the mock.
+RUN cp src/discord_bot/mock/__main__.py src/discord_bot/__main__.py
 
 COPY core/meetings/contracts/invocation.v1/invocation.schema.json ./meetings/contracts/invocation.v1/invocation.schema.json
 COPY core/meetings/contracts/transcript.v1/transcript.schema.json ./meetings/contracts/transcript.v1/transcript.schema.json
 COPY core/meetings/contracts/lifecycle.v1/lifecycle.schema.json   ./meetings/contracts/lifecycle.v1/lifecycle.schema.json
 COPY core/meetings/contracts/acts.v1/acts.schema.json             ./meetings/contracts/acts.v1/acts.schema.json
+
+USER 10002:10002
 
 CMD ["python", "-m", "discord_bot.mock"]

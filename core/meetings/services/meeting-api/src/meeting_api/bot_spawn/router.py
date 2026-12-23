@@ -50,6 +50,7 @@ from .ports import (
     TranscriptionNotConfigured,
 )
 from .invocation import SPAWNABLE_PLATFORMS
+from .shared_login import SharedLoginRefused, platform_is_off
 from .transcription_language import LanguageRefused, legacy_spawn_language
 from .service import (
     NO_MEETING_URL_PLATFORMS,
@@ -683,8 +684,8 @@ def build_router(
         # died inside build_invocation's schema validation: a 500, plus an ORPHANED active row that
         # 409s the user's retry on the dedup guard. The refusal names the real state of the world.
         request.state.bot_platform = platform    # the launch metric's label (metrics.py bounds it)
-        if platform not in SPAWNABLE_PLATFORMS:
-            supported = ", ".join(sorted(SPAWNABLE_PLATFORMS))
+        if platform not in SPAWNABLE_PLATFORMS or platform_is_off(platform):
+            supported = ", ".join(sorted(p for p in SPAWNABLE_PLATFORMS if not platform_is_off(p)))
             raise HTTPException(
                 status_code=422,
                 detail=(
@@ -702,9 +703,8 @@ def build_router(
         # the invocation builder with an uncaught jsonschema error (→ 500): a meeting URL must be
         # CONSTRUCTIBLE — the platform has a URL template (google_meet/teams), or the caller supplied an
         # explicit meeting_url (required for zoom AND jitsi — a jitsi room name is deployment-scoped, so
-        # only the full URL says WHICH deployment to join), or the platform has no URL concept at all
-        # (discord, in NO_MEETING_URL_PLATFORMS: a voice channel is joined by native_meeting_id alone;
-        # a voice note or a Vexa call has nothing to join).
+        # only the full URL says WHICH deployment to join), or the platform has none (a voice note, a
+        # call, and NO_MEETING_URL_PLATFORMS).
         if (
             platform not in (VOICE_NOTE_PLATFORM, CALL_PLATFORM)
             and platform not in NO_MEETING_URL_PLATFORMS
@@ -715,8 +715,7 @@ def build_router(
                 status_code=422,
                 detail=(
                     f"unsupported platform '{platform}' without a meeting_url — "
-                    "use google_meet/teams, discord (no meeting_url needed), or provide "
-                    "meeting_url (required for zoom/jitsi)"
+                    "use google_meet/teams, or provide meeting_url (required for zoom/jitsi)"
                 ),
             )
 
@@ -882,6 +881,8 @@ def build_router(
                     room_principal["principal_workspace"])
         except (LanguageRefused, MeetingHostRefused) as e:
             raise HTTPException(status_code=422, detail=str(e))
+        except SharedLoginRefused as e:
+            raise HTTPException(status_code=403, detail=str(e))
         except TranscriptionNotConfigured as e:
             raise HTTPException(status_code=503, detail=str(e))
         except AuthSessionNotConfigured as e:

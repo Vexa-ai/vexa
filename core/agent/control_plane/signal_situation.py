@@ -31,6 +31,7 @@ PLATFORMS = {
     "teams": "Microsoft Teams",
     "zoom": "Zoom",
     "jitsi": "Jitsi",
+    "discord": "Discord",
 }
 
 

@@ -40,7 +40,7 @@ class PcmBuffer:
             self._buf[user_id].extend(data)
             self._last[user_id] = now
 
-    def _pop(self, *, only_silent: bool, silence_s: float = 0.0, now: Optional[float] = None) -> list[Segment]:
+    def _pop(self, *, only_silent: bool, silence_s: float = 0.0, max_bytes: Optional[int] = None, now: Optional[float] = None) -> list[Segment]:
         now = time.monotonic() if now is None else now
         out: list[Segment] = []
         with self._lock:
@@ -48,15 +48,18 @@ class PcmBuffer:
                 buf = self._buf[user_id]
                 if not buf:
                     continue
-                if only_silent and (now - self._last.get(user_id, now)) < silence_s:
+                full = max_bytes is not None and len(buf) >= max_bytes
+                if only_silent and not full and (now - self._last.get(user_id, now)) < silence_s:
                     continue
                 out.append(Segment(user_id, bytes(buf), self._start.get(user_id, now), self._last.get(user_id, now)))
                 self._buf[user_id] = bytearray()
         return out
 
-    def drain_ready(self, silence_s: float, *, now: Optional[float] = None) -> list[Segment]:
-        """Pop every user whose last packet is at least ``silence_s`` old (an ended utterance)."""
-        return self._pop(only_silent=True, silence_s=silence_s, now=now)
+    def drain_ready(self, silence_s: float, *, max_bytes: Optional[int] = None,
+                    now: Optional[float] = None) -> list[Segment]:
+        """Pop every user whose last packet is at least ``silence_s`` old (an ended utterance), and every
+        one holding ``max_bytes``: someone who never pauses is transcribed as they go."""
+        return self._pop(only_silent=True, silence_s=silence_s, max_bytes=max_bytes, now=now)
 
     def drain_all(self) -> list[Segment]:
         """Pop everything, regardless of silence — used on leave/shutdown."""

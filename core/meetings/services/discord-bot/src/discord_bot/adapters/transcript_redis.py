@@ -15,11 +15,24 @@ fake or with ``fakeredis.aioredis`` — no live redis required.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 from typing import Any, Optional, Protocol
 
 #: The redis stream the collector consumes (durable transcript.v1 feed).
 TRANSCRIPTION_STREAM = "transcription_segments"
+
+
+def entry_auth(token: Optional[str], payload: str) -> dict[str, str]:
+    """The fields that authenticate one stream entry to the collector, which drops an entry without
+    them: ``auth`` (the token's header.payload) and ``sig`` (HMAC-SHA256 of the payload under the whole
+    token). The same as ``entryAuth`` in ``services/bot/src/adapters/transcript-redis.ts``."""
+    parts = (token or "").split(".")
+    if len(parts) != 3 or not all(parts):
+        return {}
+    sig = hmac.new(token.encode(), payload.encode(), hashlib.sha256).hexdigest()
+    return {"auth": f"{parts[0]}.{parts[1]}", "sig": sig}
 
 
 def mutable_channel(meeting_id: Any) -> str:
@@ -36,7 +49,9 @@ class TranscriptSink:
     """The live transcript sink. ``publish`` XADDs the durable feed AND publishes the live mutable
     channel for one segment — the same two-leg fan-out the TS bot's adapter performs."""
 
-    def __init__(self, client: RedisTranscriptClient, meeting_id: Any, native_meeting_id: Optional[str] = None):
+    def __init__(self, client: RedisTranscriptClient, meeting_id: Any, native_meeting_id: Optional[str] = None,
+                 token: Optional[str] = None):
+        self._token = token
         self._client = client
         self._meeting_id = meeting_id
         self._native_meeting_id = native_meeting_id
@@ -51,6 +66,6 @@ class TranscriptSink:
                 "segments": [segment],
             }
         )
-        await self._client.xadd(TRANSCRIPTION_STREAM, {"payload": payload})
+        await self._client.xadd(TRANSCRIPTION_STREAM, {"payload": payload, **entry_auth(self._token, payload)})
         msg = json.dumps({"type": "transcript", "meeting": {"id": self._meeting_id}, "segment": segment})
         await self._client.publish(self._channel, msg)

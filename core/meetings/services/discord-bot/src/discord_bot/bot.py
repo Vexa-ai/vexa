@@ -1,4 +1,4 @@
-"""Composition root — replaces the bridge's ``bot.py`` control plane.
+"""Composition root.
 
 Boots from ``VEXA_BOT_CONFIG``, joins the Discord voice channel named by the invocation's
 ``nativeMeetingId`` (no slash commands: like every other meeting-bot kind, this container is
@@ -42,6 +42,12 @@ logging.getLogger("dave").setLevel(logging.CRITICAL)
 
 FLUSH_POLL_S = 0.2  # matches the bridge's flusher tick
 ALONE_POLL_S = 5.0  # channel-roster poll for leave-on-empty-channel
+VOICE_START_S = 30.0  # the voice handshake, end to end
+#: The hard end of a session, as the browser bot's (BOT_MAX_ACTIVE_MS, default 4 h).
+DEFAULT_MAX_ACTIVE_MS = 4 * 60 * 60 * 1000
+#: Discord closes the voice socket with it when the bot is disconnected from the channel by a person,
+#: moved, or the channel is deleted.
+DISCONNECTED_FROM_CHANNEL = 4014
 
 
 def _log(message: str) -> None:
@@ -52,11 +58,6 @@ async def _http_post(url: str, headers: dict, body: str) -> tuple[bool, int]:
     async with httpx.AsyncClient() as client:
         res = await client.post(url, headers=headers, content=body, timeout=10.0)
         return res.is_success, res.status_code
-
-
-async def _transcribe_post(url: str, *, data: dict, files: dict, timeout: float) -> Any:
-    async with httpx.AsyncClient() as client:
-        return await client.post(url, data=data, files=files, timeout=timeout)
 
 
 async def _no_callback_post(url: str, headers: dict, body: str) -> tuple[bool, int]:
@@ -129,15 +130,17 @@ async def run(env: Optional[dict[str, str]] = None) -> int:
 
     redis_client = redis_asyncio.from_url(inv["redisUrl"])
     meeting_id = inv.get("meeting_id") or native_meeting_id or inv.get("connectionId") or "session"
-    transcript = TranscriptSink(redis_client, meeting_id, native_meeting_id=native_meeting_id)
+    transcript = TranscriptSink(redis_client, meeting_id, native_meeting_id=native_meeting_id,
+                                token=inv.get("token"))
 
     callback_url = inv.get("meetingApiCallbackUrl")
     if callback_url:
-        lifecycle = LifecycleSink(callback_url, internal_secret=inv.get("internalSecret"), post=_http_post, log=_log)
+        lifecycle = LifecycleSink(callback_url, token=inv.get("token"), post=_http_post, log=_log)
     else:
         lifecycle = LifecycleSink("", post=_no_callback_post, log=_log)
 
-    transcription_url = inv.get("transcriptionServiceUrl")
+    transcription_url = inv.get("transcriptionServiceUrl") if inv.get("transcribeEnabled", True) else None
+    stt_client = httpx.AsyncClient()
     transcription_token = inv.get("transcriptionServiceToken")
 
     async def transcribe_fn(wav: bytes, language: Optional[str]) -> Optional[str]:
@@ -145,7 +148,8 @@ async def run(env: Optional[dict[str, str]] = None) -> int:
             return None
         return await transcribe_http(
             wav, url=transcription_url, token=transcription_token, language=language,
-            post=_transcribe_post, log=_log,
+            model=inv.get("transcriptionModel"), public_only=inv.get("transcriptionServiceOwner") == "customer",
+            client=stt_client, log=_log,
         )
 
     name_cache: dict[int, str] = {}
@@ -160,10 +164,13 @@ async def run(env: Optional[dict[str, str]] = None) -> int:
     acts_client: Optional[RedisPubSubClient] = None
     background_tasks: list[asyncio.Task[None]] = []
     stop_event = asyncio.Event()
+    joined = asyncio.Event()
 
     @client.event
     async def on_ready() -> None:
         nonlocal session, voice_protocol, dave_client, acts_client
+        if session is not None:
+            return  # the gateway reconnected; the voice session goes on
         session = MeetingSession(
             invocation=inv, lifecycle=lifecycle, transcript=transcript,
             transcribe=transcribe_fn, name_for=lambda uid: _name_for(channel.guild, name_cache, uid),
@@ -181,6 +188,8 @@ async def run(env: Optional[dict[str, str]] = None) -> int:
 
         try:
             channel = await client.fetch_channel(int(native_meeting_id))
+            if not isinstance(channel, (discord.VoiceChannel, discord.StageChannel)):
+                raise ValueError("the channel is not a voice channel")
         except Exception as e:  # noqa: BLE001
             await session.emit_failed(failure_stage="joining", completion_reason="join_failure", reason=str(e))
             stop_event.set()
@@ -204,13 +213,14 @@ async def run(env: Optional[dict[str, str]] = None) -> int:
         dave_client = DAVEVoiceClient(
             server_id=channel.guild.id, channel_id=channel.id, user_id=client.user.id,
             session_id=voice_protocol.session_id, token=voice_protocol.token, endpoint=voice_protocol.endpoint,
-            on_pcm=session.on_pcm,
+            on_pcm=session.on_pcm, on_closed=lambda code: _on_voice_closed(session, code),
         )
         try:
-            await dave_client.start()
+            await asyncio.wait_for(dave_client.start(), VOICE_START_S)
         except Exception as e:  # noqa: BLE001
             await voice_protocol.disconnect(force=True)
-            await session.emit_failed(failure_stage="joining", completion_reason="join_failure", reason=str(e))
+            await session.emit_failed(failure_stage="joining", completion_reason="join_failure",
+                                      reason=str(e) or type(e).__name__)
             stop_event.set()
             return
 
@@ -219,6 +229,8 @@ async def run(env: Optional[dict[str, str]] = None) -> int:
         await acts.subscribe(session.handle_act)
 
         await session.emit_active()
+        joined.set()
+        background_tasks.append(asyncio.create_task(_max_active(session, _max_active_s(env))))
         background_tasks.append(asyncio.create_task(_flush_loop(session, stop_event)))
         background_tasks.append(
             asyncio.create_task(_alone_loop(session, channel, client.user.id if client.user else 0, stop_event))
@@ -241,14 +253,18 @@ async def run(env: Optional[dict[str, str]] = None) -> int:
                 reason=str(e),
             )
         )
+        await stt_client.aclose()
         await redis_client.aclose()
         return 1
     connect_task = asyncio.create_task(client.connect())
     connect_task.add_done_callback(lambda t: _on_connect_task_done(t, stop_event=stop_event, log=_log))
     await stop_event.wait()
+    if session is not None and joined.is_set() and connect_task.done():
+        session.fail("the Discord gateway connection was lost")
 
     await _teardown(
-        session=session,
+        # A join that failed is no session: "completed" after it would be a second end.
+        session=session if joined.is_set() else None,
         dave_client=dave_client,
         voice_protocol=voice_protocol,
         client=client,
@@ -257,7 +273,33 @@ async def run(env: Optional[dict[str, str]] = None) -> int:
         acts_client=acts_client,
         redis_client=redis_client,
     )
-    return 0
+    await stt_client.aclose()
+    if session is None or not session.ended:  # Discord dropped the login before the bot was in the room
+        await lifecycle.emit(failed_event(inv.get("connectionId") or "", failure_stage="requested",
+                                          completion_reason="join_failure",
+                                          reason="the Discord gateway closed before the bot had joined"))
+    return 0 if joined.is_set() and session.failure is None else 1
+
+
+def _max_active_s(env: Any) -> float:
+    try:
+        ms = float(env.get("BOT_MAX_ACTIVE_MS") or 0)
+    except ValueError:
+        ms = 0
+    return (ms if ms > 0 else DEFAULT_MAX_ACTIVE_MS) / 1000
+
+
+async def _max_active(session: MeetingSession, seconds: float) -> None:
+    await asyncio.sleep(seconds)
+    session.request_stop("max_bot_time_exceeded")
+
+
+def _on_voice_closed(session: MeetingSession, code: Optional[int]) -> None:
+    """The voice socket is gone and with it all audio: end the session rather than sit deaf in the room."""
+    if code == DISCONNECTED_FROM_CHANNEL:
+        session.request_stop("evicted")
+    else:
+        session.fail(f"the Discord voice connection closed ({code})")
 
 
 async def _best_effort(step: str, coro: "Any", log: Callable[[str], None] = _log) -> None:
@@ -297,7 +339,10 @@ async def _teardown(
         await _best_effort("dave_client.stop", dave_client.stop())
     if session is not None:
         await _best_effort("flush_all", session.flush_all())
-        await _best_effort("emit_completed", session.emit_completed(session.stop_reason or "stopped"))
+        if session.failure is not None:
+            await _best_effort("emit_failed", session.emit_failed(failure_stage="active", reason=session.failure))
+        else:
+            await _best_effort("emit_completed", session.emit_completed(session.stop_reason or "stopped"))
     if voice_protocol is not None:
         await _best_effort("voice disconnect", voice_protocol.disconnect(force=True))
     await _best_effort("client.close", client.close())
@@ -332,4 +377,4 @@ async def _alone_loop(
         if stop_event.is_set():
             return
         if session.observe_channel_members(_non_bot_member_count(channel, own_id)):
-            session.request_stop("left_alone")
+            session.request_stop(session.alone_reason)

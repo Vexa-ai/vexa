@@ -17,7 +17,9 @@ Python, not TypeScript, because the hard part is protocol work the rest of the t
 | `transcript.v1` | out | redis `XADD transcription_segments` + `PUBLISH tc:meeting:{id}:mutable` (`discord_bot/adapters/transcript_redis.py`) |
 | `acts.v1` | in | redis `SUBSCRIBE bot_commands:meeting:{id}` (`discord_bot/adapters/acts_redis.py`) |
 
-Every schema is loaded **by path** from `meetings/contracts/*.v1/*.schema.json` (`discord_bot/contracts.py`, P8) — this package can never drift from what it claims to speak. `discord` was added to the sealed `invocation.v1` Platform enum (a back-compatible, re-sealed widening) and to `stop_router.py`'s `_SUPPORTED_PLATFORMS`; it has no `_URL_TEMPLATES` entry (like zoom/jitsi, a caller must pass an explicit `meeting_url` — a Discord voice channel has no synthesizable URL from a bare id).
+Every schema is loaded **by path** from `meetings/contracts/*.v1/*.schema.json` (`discord_bot/contracts.py`, P8) — this package can never drift from what it claims to speak. A Discord voice channel has no join link: the channel id (`native_meeting_id`) is enough, and `meetingUrl` is null.
+
+The bot's one credential is the session's MeetingToken (`token`): it is the bearer of every lifecycle callback and signs every transcript entry, which the collector drops otherwise. A transcription endpoint the customer chose is called only at a public address (`adapters/transcribe_http.py`).
 
 ## Layout
 
@@ -30,20 +32,24 @@ Every schema is loaded **by path** from `meetings/contracts/*.v1/*.schema.json` 
 - `discord_bot/session.py` — `MeetingSession`, the orchestration core: wires the segmenter, transcription, transcript emission, lifecycle transitions, acts handling, and leave-on-empty-channel over injected ports. Knows nothing about `discord`/`dave` types — fully offline-testable.
 - `discord_bot/bot.py` — the composition root: the real py-cord `Client`, `DAVEVoiceClient`, redis, and httpx, wired into one `MeetingSession`. NOT unit-tested directly (needs a live Discord gateway connection + a real bot token, which cannot be faked meaningfully offline) — it is the thin driver for the logic `session.py` carries, tested there.
 - `discord_bot/__main__.py` — `python -m discord_bot`, what the `discord-bot` runtime profile execs.
-- `mock/` — the offline instrument variant (`Dockerfile.mock`), following `services/bot/mock/`'s pattern: fakes only the Discord-specific port (voice join + PCM receive) and reuses every real adapter, so it proves the control plane (lifecycle/transcript/acts) with no live Discord/DAVE.
+- `discord_bot/mock/` — the offline instrument variant (`Dockerfile.mock`), following `services/bot/mock/`'s pattern: fakes only the Discord-specific port (voice join + PCM receive) and reuses every real adapter, so it proves the control plane (lifecycle/transcript/acts) with no live Discord/DAVE.
 
 ## Deployment-scoped config (not per-invocation)
 
-Unlike every browser-based platform, a Discord "meeting" isn't reached with per-invocation credentials — it needs ONE registered Discord Application bot token, the SAME identity for every voice channel this deployment ever joins. That is deployment config, not an `invocation.v1` field: the runtime's `discord-bot` profile forwards `DISCORD_TOKEN` into every spawned workload's env (`runtime_kernel/profiles.py`, mirroring how `meeting-bot`'s tuning env is forwarded).
+Unlike every browser-based platform, a Discord "meeting" isn't reached with per-invocation credentials — it needs ONE registered Discord Application bot token, the SAME identity for every voice channel this deployment ever joins. That is deployment config, not an `invocation.v1` field: the runtime's `discord-bot` profile gives `DISCORD_TOKEN` to these workloads and to no other. Because that one login can enter every server the bot was added to, meeting-api lets only the people named in `DISCORD_USERS` send it; unset, Discord is off (`bot_spawn/shared_login.py`).
+
+## How a session ends
+
+A leave command, an empty channel, the hard cap (`BOT_MAX_ACTIVE_MS`, 4 h) and being disconnected by a person end it as `completed`. A lost gateway or voice connection ends it as `failed`: the bot never stays in a room it can no longer hear.
 
 ## Leave-on-empty-channel (`left_alone`)
 
-Unlike the TS bot's audio-energy heuristic (no authoritative "who's here" signal in a browser tab), Discord's own channel roster IS authoritative — `MeetingSession.observe_channel_members` just counts non-bot members and starts a clock the instant it hits zero, tripping `left_alone` once `invocation.automaticLeave.everyoneLeftTimeout` has elapsed with nobody back.
+Unlike the TS bot's audio-energy heuristic (no authoritative "who's here" signal in a browser tab), Discord's own channel roster IS authoritative — `MeetingSession.observe_channel_members` just counts non-bot members and starts a clock the instant it hits zero, tripping `left_alone` once `invocation.automaticLeave.everyoneLeftTimeout` has elapsed with nobody back, or `startup_alone` after `noOneJoinedTimeout` when nobody ever came.
 
 ## Tests
 
 `uv run pytest -q` (`gate:python`) — fully offline. `dave.py` and `py-cord[voice]` are real pinned dependencies (both install cleanly from PyPI, incl. Linux/macOS wheels for `dave.py`) so the ported `dave_voice/` suite exercises the REAL packages with MLS crypto internals faked at the seam (`tests/test_mls.py` monkeypatches `dave.Session`/`Decryptor`/`RejectType`, mirroring the origin repo's own proven pattern) — never a live Discord gateway or network call.
 
-## Python 3.11 pin
+## Python 3.12, not later
 
-`dave_voice/opus_decode.py`'s downsample path and `discord_bot/audio.py` use the stdlib `audioop` module, removed in Python 3.13. Do not bump this service's runtime past 3.11.
+`dave_voice/opus_decode.py` and `discord_bot/audio.py` use the standard library's `audioop`, which Python 3.13 removed.

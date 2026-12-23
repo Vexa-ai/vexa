@@ -44,10 +44,12 @@ from ..service_authority import (
 from .auth_session import auth_session_config
 from .invocation import (
     NO_MEETING_URL_PLATFORMS,
+    PLATFORM_PROFILES,
     build_invocation,
     build_workload_spec,
     mint_meeting_token,
 )
+from .shared_login import SharedLoginRefused, may_use
 from .meeting_host import TEAMS_HOST_SUFFIXES, allowance_entries, check_meeting_url_async
 from . import transcription_language as tlang
 from .workload_redis import voice_note_stream
@@ -218,10 +220,6 @@ def _teams_url(native_meeting_id: str, teams_base_host: Optional[str]) -> str:
     if _TEAMS_SHORT_ID.match(native_meeting_id):
         return f"https://{host}/meet/{native_meeting_id}"
     return f"https://{host}/l/meetup-join/{native_meeting_id}"
-
-
-# NO_MEETING_URL_PLATFORMS (discord, no join-by-URL concept at all, a different case from the
-# templates above) lives in invocation.py, imported above, and drives the router's URL-required gate.
 
 
 async def _fetch_bot_context(user_id: int) -> dict:
@@ -612,6 +610,13 @@ async def request_bot(
     # A call has no page either: its audio is the LiveKit room's tracks (calls).
     is_call = platform == CALL_PLATFORM
     no_page = is_voice_note or is_call
+    # A platform with a bot service of its own (discord) joins a room, but runs no browser: no page
+    # code, no signed-in profile, no recording.
+    no_browser = no_page or platform in PLATFORM_PROFILES
+    if not may_use(platform, user_id):
+        raise SharedLoginRefused(platform)
+    if platform in PLATFORM_PROFILES:
+        recording_enabled = False
     if is_call:
         recording_enabled = False
         if call_invocation is None or call_data is None:
@@ -637,7 +642,7 @@ async def request_bot(
     # 1a. HOT BOTS (bot_hot): the join code, page capture code and values this launch runs, from the
     #     signed rollout — on every spawn path (POST /bots, calendar auto-join, a Meet respawn). None: hot
     #     bots are off, there is no rollout, or it says off; the bot runs its image and nothing is sent.
-    hot_bots = default_hot_bots() if not no_page else None
+    hot_bots = default_hot_bots() if not no_browser else None
     hot = await hot_bots.launch(
         repo, user_id=user_id, platform=platform, native_meeting_id=native_meeting_id,
         workspace_id=workspace_id) if hot_bots is not None else None
@@ -756,11 +761,11 @@ async def request_bot(
     # A bot account replaces the deployment's session for THIS spawn: the deployment knob is not
     # consulted (its store is not where this bot's profile lives). A spawn with no page (a voice
     # note, a call) signs nothing in either way.
-    bot_account_id: Optional[str] = None if no_page else ((bot_account or {}).get("id") or None)
+    bot_account_id: Optional[str] = None if no_browser else ((bot_account or {}).get("id") or None)
     # The account's sign-in this bot starts from: its write-back is stored only while that is still the
     # account's (session_profile/router.py).
     bot_account_verified_at: Optional[str] = ((bot_account or {}).get("verified_at") or None) if bot_account_id else None
-    auth_cfg = None if (no_page or bot_account_id is not None) else auth_session_config()
+    auth_cfg = None if (no_browser or bot_account_id is not None) else auth_session_config()
     authenticated = auth_cfg is not None or bot_account_id is not None
     auth_userdata_path: Optional[str] = (
         f"bot-account:{bot_account_id}" if bot_account_id else (auth_cfg.userdata_path if auth_cfg else None)
@@ -1191,8 +1196,8 @@ async def request_bot(
         # navigation guard may also reach. Sent only when the operator listed some (an older bot
         # refuses the field), and never for a bot with no page.
         meeting_host_allow=(allowance_entries() or None) if not no_page else None,
-        chat_notice=None if no_page else chat_notice,
-        chat_stop_words=None if no_page else chat_stop_words,
+        chat_notice=None if no_browser else chat_notice,
+        chat_stop_words=None if no_browser else chat_stop_words,
         # Explicit caller windows win; otherwise omit everyoneLeftTimeout so the bot's
         # silence-window module default applies (the lobby window stays forgiving for
         # human-in-the-loop dashboard joins).

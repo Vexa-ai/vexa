@@ -156,6 +156,7 @@ async def test_teardown_order_is_stop_capture_then_drain_then_close():
 
     class _Session:
         stop_reason = "left_alone"
+        failure = None
         flush_all = rec.make("flush_all")
 
         async def emit_completed(self, reason):
@@ -243,3 +244,47 @@ async def test_teardown_reaches_redis_close_even_when_a_step_raises():
         connect_task=None, background_tasks=[], acts_client=_Acts(), redis_client=_Redis(),
     )
     assert rec.calls == ["client.close", "acts.close", "redis.aclose"]
+
+
+async def test_teardown_reports_a_lost_room_as_failed():
+    from discord_bot.bot import _teardown
+
+    rec = _Recorder()
+
+    class _Session:
+        failure = "voice closed"
+        stop_reason = "evicted"
+        flush_all = rec.make("flush_all")
+
+        async def emit_failed(self, *, failure_stage, reason):
+            rec.calls.append(f"failed:{failure_stage}:{reason}")
+
+    class _Client:
+        close = rec.make("client.close")
+
+    class _Redis:
+        aclose = rec.make("redis.aclose")
+
+    await _teardown(session=_Session(), dave_client=None, voice_protocol=None, client=_Client(),
+                    connect_task=None, background_tasks=[], acts_client=None, redis_client=_Redis())
+    assert rec.calls[:2] == ["flush_all", "failed:active:voice closed"]
+
+
+def test_only_a_person_disconnecting_the_bot_is_an_eviction():
+    from discord_bot.bot import _on_voice_closed
+
+    class _S:
+        def __init__(self):
+            self.calls = []
+
+        def request_stop(self, reason):
+            self.calls.append(("stop", reason))
+
+        def fail(self, reason):
+            self.calls.append(("fail", reason))
+
+    kicked, dropped = _S(), _S()
+    _on_voice_closed(kicked, 4014)
+    _on_voice_closed(dropped, 1006)
+    assert kicked.calls == [("stop", "evicted")]
+    assert dropped.calls == [("fail", "the Discord voice connection closed (1006)")]

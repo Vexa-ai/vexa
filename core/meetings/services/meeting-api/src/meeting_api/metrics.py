@@ -39,7 +39,8 @@ from typing import Iterable, Optional
 
 CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
 
-PLATFORMS = frozenset({"google_meet", "teams", "zoom", "jitsi", "voice_note", "vexa_call", "browser_session"})
+PLATFORMS = frozenset({"google_meet", "teams", "zoom", "jitsi", "voice_note", "vexa_call", "browser_session",
+                       "discord"})
 LAUNCH_OUTCOMES = frozenset({"accepted", "refused", "failed"})
 LAUNCH_REASONS = frozenset({"none", "invalid", "unauthenticated", "not_allowed", "conflict", "limit",
                             "unavailable", "spawn_failed", "error"})

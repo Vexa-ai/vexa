@@ -148,3 +148,39 @@ async def test_clients_connect_and_disconnect_invoke_callbacks():
 
     assert connect_calls == [[10, 20]]
     assert disconnect_calls == [10]
+
+
+async def test_a_closed_voice_socket_is_reported_and_our_own_close_is_not():
+    import asyncio
+
+    class Socket:
+        close_code = 4014
+
+        def __init__(self, hang):
+            self.hang = hang
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            if self.hang:
+                await asyncio.sleep(3600)
+            raise StopAsyncIteration
+
+        async def close(self):
+            return None
+
+    def gateway(hang, codes):
+        gw = VoiceGateway(endpoint="e", server_id=1, user_id=2, session_id="s", token="t", mls=FakeMLS(),
+                          on_ready=None, on_session_description=None, on_speaking=None, on_closed=codes.append)
+        gw.ws = Socket(hang)
+        gw._recv_task = asyncio.create_task(gw._recv_loop())
+        return gw
+
+    lost, ours = [], []
+    await gateway(False, lost)._recv_task
+    gw = gateway(True, ours)
+    await asyncio.sleep(0)
+    await gw.close()
+    await asyncio.gather(gw._recv_task, return_exceptions=True)
+    assert (lost, ours) == ([4014], [])

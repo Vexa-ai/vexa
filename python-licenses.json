@@ -160,7 +160,6 @@
     "urllib3==2.8.0": "MIT",
     "uv==0.11.33": "MIT OR Apache-2.0",
     "uv==0.13.4": "MIT OR Apache-2.0",
-    "uv==0.9.22": "Apache-2.0 AND MIT",
     "uvicorn==0.34.0": "BSD-3-Clause",
     "uvicorn==0.49.0": "BSD-3-Clause",
     "uvicorn==0.51.0": "BSD-3-Clause",
@@ -228,9 +227,6 @@
     ],
     "- :: uv==0.13.4": [
       "uv==0.13.4"
-    ],
-    "- :: uv==0.9.22": [
-      "uv==0.9.22"
     ]
   }
 }
