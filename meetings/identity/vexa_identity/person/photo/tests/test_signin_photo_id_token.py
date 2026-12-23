@@ -28,7 +28,7 @@ from vexa_identity.person.photo import doors
 from vexa_identity.person.photo import photos as pp
 from vexa_identity.db import get_db
 from vexa_identity.schema.models import User
-from photo_samples import SVG, jpeg
+from doubles.photo_samples import SVG, jpeg
 
 SECRET = "internal-secret-for-the-id-token-door"
 GOOGLE_CLIENT = "google-client-id.apps.example"

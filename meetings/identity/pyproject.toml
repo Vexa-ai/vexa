@@ -12,12 +12,12 @@ dependencies = [
     "pydantic>=2",
     "redis>=5",
     # A person's photo: every stored image is decoded and re-encoded, so no EXIF, GPS, XMP
-    # or text chunk survives (app/person_photos.py `clean`); the bytes live in the install's object
+    # or text chunk survives (person/photo/cleaning.py); the bytes live in the install's object
     # store, written with boto3 — the client meeting-api and agent-api already ship.
     "pillow>=13,<14",
     "boto3>=1.35,<2",
     # A provider photo's address is read only from the sign-in's own ID token, verified here against
-    # the issuer's keys (app/idp_tokens.py) — never from a caller parameter.
+    # the issuer's keys (signin/idp_tokens.py) — never from a caller parameter.
     "pyjwt[crypto]>=2.10,<3",
 ]
 
@@ -35,5 +35,5 @@ production = ["uvicorn[standard]>=0.34,<1", "sqlalchemy[asyncio]>=2.0.36,<2.1"]
 package = false
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["vexa_identity", "tests"]
 pythonpath = [".", "tests", "../shared/library"]

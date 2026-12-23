@@ -51,7 +51,7 @@ def test_the_email_index_is_not_unique_and_says_why():
     index = next(ix for ix in User.__table__.indexes if ix.name == "ix_users_email_lower")
     assert index.unique is False
 
-    doc = (pathlib.Path(__file__).resolve().parents[1]
+    doc = (pathlib.Path(__file__).resolve().parents[3]
            / "vexa_identity/schema/MIGRATION-0007-users-email-lower.md")
     assert doc.exists(), "a non-unique index for a unique invariant needs its migration note"
     body = doc.read_text()
@@ -93,7 +93,7 @@ def test_the_migration_note_is_reachable_from_the_model():
     """The index carries an explanation a reader hits before they 'fix' it to unique."""
     import pathlib
 
-    models = (pathlib.Path(__file__).resolve().parents[1]
+    models = (pathlib.Path(__file__).resolve().parents[3]
               / "vexa_identity/schema/models.py").read_text()
     assert "MIGRATION-0007-users-email-lower.md" in models
 

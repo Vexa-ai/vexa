@@ -22,7 +22,7 @@ from vexa_identity.person import workspace_regime as wr
 from vexa_identity.app import create_app
 from vexa_identity.schema.models import User
 
-SERVICE = pathlib.Path(__file__).resolve().parents[1]
+SERVICE = pathlib.Path(__file__).resolve().parents[3]
 
 
 class _Session:

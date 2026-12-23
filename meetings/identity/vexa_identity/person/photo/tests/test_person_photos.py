@@ -14,7 +14,7 @@ import pytest
 from PIL import Image
 
 from vexa_identity.person.photo import cleaning, photos
-from photo_samples import GIF, SVG, has_metadata, jpeg, png, webp
+from doubles.photo_samples import GIF, SVG, has_metadata, jpeg, png, webp
 
 
 class MemStore:

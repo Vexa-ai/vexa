@@ -248,7 +248,8 @@ def test_the_hash_index_is_deferred_past_the_convergence_lock(monkeypatch):
 def test_nothing_but_an_operator_runs_the_erase():
     source = Path(erase_key_values.__file__).parent
     callers = [p.name for p in source.rglob("*.py")
-               if "erase_key_values" in p.read_text() and p.name not in ("erase_key_values.py", "models.py")]
+               if "tests" not in p.parts and "erase_key_values" in p.read_text()
+               and p.name not in ("erase_key_values.py", "models.py")]
     assert callers == []
 
 

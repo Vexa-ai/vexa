@@ -22,7 +22,7 @@ from vexa_identity.person.photo import cleaning, photos
 from vexa_identity.person.photo import storage as photo_storage
 from vexa_identity.db import get_db
 from vexa_identity.schema.models import User
-from photo_samples import SVG, has_metadata, jpeg, png
+from doubles.photo_samples import SVG, has_metadata, jpeg, png
 
 DLG = "delegation-secret-for-the-photo-doors"
 SECRET = "internal-secret-for-the-photo-doors"
