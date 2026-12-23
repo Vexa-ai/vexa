@@ -1,5 +1,5 @@
-"""A delivered webhook body carries no credential and no reader of the meeting: ``clean_meeting_data``
-drops every key that a response to someone other than the owner drops."""
+"""A delivered webhook body carries no credential of the service and no reader of the meeting, and it
+carries whole what the owner put on the meeting (``clean_meeting_data``)."""
 from __future__ import annotations
 
 import asyncio
@@ -37,6 +37,23 @@ def test_every_key_withheld_from_another_reader_is_withheld_from_a_webhook():
 def test_a_name_that_only_contains_a_sensitive_word_is_kept():
     data = {"token_count": 41, "secret_santa_notes": "n", "tokenizer": "whisper"}
     assert clean_meeting_data(data) == data
+
+
+def test_the_callers_own_metadata_comes_back_as_it_was_sent():
+    metadata = {"crm_token": "deal-7", "api_key": "k", "nested": {"client_secret": "s", "list": [{"password": "p"}]}}
+    assert clean_meeting_data({"metadata": metadata, "session_token": "x"}) == {"metadata": metadata}
+
+
+def test_a_recording_comes_whole_with_its_storage_path():
+    recordings = [{"id": 1, "status": "completed", "media_files": [
+        {"id": 2, "type": "audio", "storage_path": "recordings/7/1/s/audio/master.webm"}]}]
+    assert clean_meeting_data({"recordings": recordings}) == {"recordings": recordings}
+
+
+def test_a_calendar_source_comes_without_its_raw_event():
+    source = {"id": "c1", "name": "Work", "auto_join": True, "bot_name": "Notes"}
+    raw = {"event": {"attendees": ["LEAK@example.com"]}}
+    assert clean_meeting_data({"calendar_sources": [{**source, **raw}]}) == {"calendar_sources": [source]}
 
 
 def test_the_posted_bytes_carry_none_of_them():

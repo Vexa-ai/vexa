@@ -85,33 +85,20 @@ def clean_meeting_data(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     """Strip internal keys from meeting.data before it ships in a payload."""
     if not data:
         return {}
-    # A delivered body leaves the service, so it carries no key that a reader other than the owner
-    # is refused: share-link hashes, the readers of a shared transcript, a signed-in browser
-    # profile's path, the raw calendar event, and any key named like a credential, at any depth. A
-    # failed bot's console lines are the owner's, and the endpoint is too: they stay, masked.
-    # Imported here: collector imports webhooks.
+    # The body goes to the address the meeting's owner set, so it carries what the owner put on the
+    # meeting and what the owner's API answers show, `recordings[].storage_path` included. Left out:
+    # share-link hashes, the people a transcript is shared with, a signed-in browser profile's path, and
+    # the raw calendar event, which holds other attendees' addresses. A failed bot's console lines are the
+    # owner's and stay, masked. Imported here: collector imports webhooks.
     from ..collector.projection import RESPONSE_OMIT_KEYS, is_sensitive_key, project_calendar_sources
 
-    def narrow(value: Any) -> Any:
-        if isinstance(value, dict):
-            return {k: narrow(v) for k, v in value.items() if not is_sensitive_key(str(k))}
-        return [narrow(v) for v in value] if isinstance(value, list) else value
-
-    body = {
-        k: narrow(v) for k, v in safe_row_data(project_calendar_sources(data)).items()
+    # The name rule is for keys a service writes on the row. A caller cannot write one there: what a caller
+    # sends lies under `metadata`, and comes back whole, whatever its keys are called.
+    return {
+        k: v for k, v in safe_row_data(project_calendar_sources(data)).items()
         if k not in _INTERNAL_DATA_KEYS and not is_sensitive_key(k)
         and (k not in RESPONSE_OMIT_KEYS or k in _OWNER_LOG_KEYS)
     }
-    if isinstance(body.get("recordings"), list):
-        body["recordings"] = [_without_storage_paths(r) for r in body["recordings"]]
-    return body
-
-
-def _without_storage_paths(value: Any) -> Any:
-    """A recording as the receiver needs it: its ids, times and states, not where the bytes are kept."""
-    if isinstance(value, dict):
-        return {k: _without_storage_paths(v) for k, v in value.items() if k != "storage_path"}
-    return [_without_storage_paths(v) for v in value] if isinstance(value, list) else value
 
 
 def sign_payload(payload_bytes: bytes, secret: str, timestamp: str) -> str:
