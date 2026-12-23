@@ -20,7 +20,7 @@ process is failed by the `upload-deadline` sweep in `__main__.py` once its deadl
 ## Depends on
 
 `collector` (the import write, the upload failure writes, the status publish), `bot_accounts.feature`
-(the switch), `config_preflight.probe_url` (the STT path rule), ffmpeg and ffprobe in the image.
+(the switch), `stt_client` (the service's one speech client), ffmpeg and ffprobe in the image.
 
 ## Verify
 

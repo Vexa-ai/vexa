@@ -10,21 +10,22 @@ import io
 import json
 import math
 import subprocess
-import time
 import wave
 from pathlib import Path
 from typing import Awaitable, Callable, Optional
 
 import httpx
 
-from ..config_preflight import probe_url
+from .. import stt_client
+from ..stt_client import Backend, Patience, SttError
 
 SAMPLE_RATE = 16_000
 #: Seconds per STT request: the longest chunk the bundled transcription service is sized for.
 WINDOW_SEC = 30
-STT_PATH = "/v1/audio/transcriptions"
-#: How long one window may wait out a busy or unreachable backend before the job fails.
-STT_RETRY_BUDGET_SEC = 600
+#: A background job over one short window, with nobody waiting for the answer: a rate limit, a fault of the
+#: backend and a lost connection are all waited out, for up to ten minutes a window.
+PATIENCE = Patience(request_sec=150, budget_sec=600, asks_again=lambda status: status == 429 or status >= 500,
+                    reconnects=True, longest_pause_sec=60)
 FORMATS = "wav,mp3,flac,ogg,mov,matroska,aac,caf,aiff,asf,amr"
 _READ = ["-protocol_whitelist", "file", "-format_whitelist", FORMATS]
 
@@ -136,43 +137,18 @@ def _segments(body: dict, seconds: float, language: Optional[str]) -> list:
 
 def asker(client: httpx.AsyncClient, url: str, token: Optional[str], model: Optional[str],
           language: Optional[str], sleep=asyncio.sleep) -> Ask:
-    """The ``Ask`` over the caller's STT backend, one WAV per window, at the ``deferred`` tier so live
-    meetings keep their place on a shared backend. 429, 5xx and lost connections are retried after
-    ``Retry-After`` until the window has waited ``STT_RETRY_BUDGET_SEC``."""
-    endpoint = probe_url(url, STT_PATH)
-    headers = {"X-Transcription-Tier": "deferred"}
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-    form = {"model": model or "whisper-1", "response_format": "verbose_json"}
-    if language:
-        form["language"] = language
+    """The ``Ask`` over the caller's STT backend, one WAV per window."""
+    backend = Backend(url, token, model)
 
     async def ask(pcm: bytes) -> list:
-        seconds = len(pcm) / 2 / SAMPLE_RATE
         wav = _wav(pcm.ljust(2 * SAMPLE_RATE, b"\0"))    # a backend may refuse under a second of audio
-        waited, attempt = 0.0, 0
-        while True:
-            sent = time.monotonic()
-            try:
-                r = await client.post(endpoint, headers=headers, data=form,
-                                      files={"file": ("window.wav", wav, "audio/wav")}, timeout=150)
-            except httpx.TransportError:
-                retry_after = None
-            else:
-                if r.status_code < 300:
-                    try:
-                        return _segments(r.json(), seconds, language)
-                    except (ValueError, KeyError, TypeError, AttributeError):
-                        raise UploadFault("stt", "bad_answer") from None
-                if r.status_code != 429 and r.status_code < 500:
-                    raise UploadFault("stt", "refused", status=r.status_code)
-                retry_after = r.headers.get("retry-after")
-            pause = min(max(float(retry_after), 1.0), 60.0) if retry_after and retry_after.isdigit() \
-                else min(2.0 ** attempt, 30.0)
-            waited += time.monotonic() - sent
-            if waited + pause > STT_RETRY_BUDGET_SEC:
-                raise UploadFault("stt", "unavailable")
-            await sleep(pause)
-            waited, attempt = waited + pause, attempt + 1
+        try:
+            body = await stt_client.send(client, backend, wav, filename="window.wav", content_type="audio/wav",
+                                         language=language, patience=PATIENCE, sleep=sleep)
+            return _segments(body, len(pcm) / 2 / SAMPLE_RATE, language)
+        except SttError as e:
+            raise UploadFault("stt", e.kind, **({"status": e.status} if e.kind == "refused" else {})) from None
+        except (ValueError, KeyError, TypeError, AttributeError):
+            raise UploadFault("stt", "bad_answer") from None
 
     return ask

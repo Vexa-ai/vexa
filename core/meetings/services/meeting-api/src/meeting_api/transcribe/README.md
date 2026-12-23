@@ -2,9 +2,9 @@
 
 Serves the sealed `POST /meetings/{meeting_id}/transcribe`: a completed meeting with a master
 recording gains transcript rows on demand. Composes the recordings seam (finalize-on-read →
-master bytes) and the collector's durable-write seam (`upsert_segments`); the STT hop speaks the
-OpenAI-compatible `/v1/audio/transcriptions` contract on the deferred tier (503 + Retry-After
-looped, bounded). The language is stored as a code of the sealed transcription-language catalog, and
+master bytes) and the collector's durable-write seam (`upsert_segments`); the STT hop is the
+service's one speech client, `stt_client`, on the deferred tier; a busy backend (503) is waited for within
+the caller's own request. The language is stored as a code of the sealed transcription-language catalog, and
 a segment that cannot be placed in time is left out; every refusal is a typed `TranscribeFault` the
 router maps to an HTTP status: never a silent `[]`.
 
@@ -18,7 +18,7 @@ endpoint is refused (`own_backend`), and so is every caller where a service auth
   terminal-status gate, Q2 conflict on a second run, per-process in-flight guard.
 - `TranscribeFault`: the typed refusal (`kind` + optional provider status/code).
 - `normalize_language`: provider language value → catalog code (or None).
-- `adapters.HttpSttTranscriber`: the STT client; `transcriber_for(url, token, model, owned)` makes
+- `adapters.HttpSttTranscriber`: a recording sent over `stt_client`; `transcriber_for(url, token, model, owned)` makes
   one from the caller's bot settings.
 - `adapters.master_audio_resolver(repo, storage)`: recordings seam → `MasterResolver` port.
 - `fakes.FakeSttTranscriber`: offline driver for tests.
