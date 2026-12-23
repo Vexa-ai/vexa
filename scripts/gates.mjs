@@ -5,7 +5,7 @@
  * Usage: node scripts/gates.mjs [readme|isolation|isolation-py|exports|graph|graph-py|schema|
  *                                contract-version|config-contract|python|stack|node|health|access|
  *                                tracing|replay|telemetry|eval|licenses|compose|execution-env|
- *                                lite-makefile|domain-doors|fact-parity|vendor-payload|host-demands|ui-design|calm|
+ *                                lite-makefile|product-version|domain-doors|fact-parity|vendor-payload|host-demands|ui-design|calm|
  *                                bank-profile|fast|all]
  */
 import { readdirSync, existsSync, lstatSync, readFileSync, writeFileSync, statSync } from "node:fs";
@@ -26,6 +26,7 @@ import { checkPythonLicenses, INDEX_FILE as PY_LICENSE_INDEX } from "./check-pyt
 import { collectPinnedImages, trackedFiles, isDockerfile } from "./pinned-images.mjs";
 import { npmLockInventory } from "./npm-locks.mjs";
 import { checkVersions } from "../release/version.mjs";
+import { checkProductVersion, ALLOW_PATH as VERSION_ALLOW } from "./check-product-version.mjs";
 import { MINT_VERSION, judgeMintOutput } from "./check-docs-links.mjs";
 import { sourceFiles, suspects } from "./import-graph.mjs";
 import { checkCalmControls, runCalmCli, CALM_CLI_VERSION } from "./check-calm.mjs";
@@ -173,14 +174,27 @@ function gateDocsVersion() {
     "   Update the `docs-reflects:` marker (+ the visible line) in docs/docs/changelog.mdx to match,",
     "   as part of the release version-bump — the docs must not lag the release.",
   ]);
-  // The version has one source (package.json); every surface that names it must agree (release/version.mjs).
+  // The version has one source (the VERSION file); every surface that names it must agree (release/version.mjs).
   const bad = checkVersions(ROOT);
   if (bad.length) return fail([
-    "gate:docs-version — a surface names a different version than package.json:",
-    ...bad.map((b) => `   ${b.file}: ${b.found} (package.json says ${b.want})`),
+    "gate:docs-version — a surface names a different version than VERSION:",
+    ...bad.map((b) => `   ${b.file}: ${b.found} (VERSION says ${b.want})`),
     "   Run `node release/version.mjs set <version>` to write one version everywhere.",
   ]);
-  console.log(`  ✓ gate:docs-version — docs reflect v${docsV}; package.json, Chart.yaml, .env.example and the docs agree`);
+  console.log(`  ✓ gate:docs-version — docs reflect v${docsV}; VERSION and every surface derived from it agree`);
+  return true;
+}
+
+// gate:product-version (P23 — one writer per fact) — the product's version is written in VERSION, and
+// elsewhere only on the surfaces release/version.mjs writes at a release. A version declared anywhere
+// else (a manifest, a chart, a `version=` in code, a Vexa image tag, a title with a number) fails
+// unless the allow list names the place and why. The rule lives in scripts/check-product-version.mjs.
+function gateProductVersion() {
+  let res;
+  try { res = checkProductVersion(ROOT); }
+  catch (e) { return fail([`product-version: the checker or ${VERSION_ALLOW} itself failed — ${errText(e).slice(0, 800)}`]); }
+  if (res.errs.length) return fail(["product-version (P23, one writer per fact) — the version is written outside VERSION and its surfaces:", ...res.errs.map((e) => "   " + e)]);
+  console.log(`  ✓ gate:product-version — ${res.version} on ${res.surfaces} surfaces · ${res.files} file(s) scanned, none declares it elsewhere · ${res.allowed} place(s) with a version of their own, each with its reason in ${VERSION_ALLOW}`);
   return true;
 }
 
@@ -1928,7 +1942,7 @@ function gateBankProfile() {
   console.log("  ✓ gate:bank-profile — bank profile green: install, posture, sign-in, workspace, chat and meeting on both database paths");
   return true;
 }
-const GATES = { readme: gateReadme, "lite-makefile": gateLiteMakefile, "docs-version": gateDocsVersion, "docs-links": gateDocsLinks, dataflow: gateDataflow, calm: gateCalm, isolation: gateIsolation, "isolation-py": gateIsolationPy, exports: gateExports, graph: gateGraph, "graph-py": gateGraphPy, schema: gateSchema, "contract-version": gateContractVersion, "config-contract": gateConfigContract, "db-schema": gateDbSchema, "db-budget": gateDbBudget, python: gatePython, stack: gateStack, node: gateNode, health: gateHealth, access: gateAccess, tracing: gateTracing, replay: gateReplay, telemetry: gateTelemetry, eval: gateEval, licenses: gateLicenses, "image-licenses": gateImageLicenses, "runtime-parity": gateRuntimeParity, compose: gateCompose, "execution-env": gateExecutionEnv, "test-isolation": gateTestIsolation, "arch-report": gateArchReport, parity: gateParity, "compose-stress": gateComposeStress, "compose-chaos": gateComposeChaos, "bank-profile": gateBankProfile, "eval-baseline": gateEvalBaseline, "contract-conformance": gateContractConformance, "domain-doors": gateDomainDoors, "fact-parity": gateFactParity, "vendor-payload": gateVendorPayload, "host-demands": gateHostDemands, "ui-design": gateUiDesign };
+const GATES = { readme: gateReadme, "lite-makefile": gateLiteMakefile, "docs-version": gateDocsVersion, "product-version": gateProductVersion, "docs-links": gateDocsLinks, dataflow: gateDataflow, calm: gateCalm, isolation: gateIsolation, "isolation-py": gateIsolationPy, exports: gateExports, graph: gateGraph, "graph-py": gateGraphPy, schema: gateSchema, "contract-version": gateContractVersion, "config-contract": gateConfigContract, "db-schema": gateDbSchema, "db-budget": gateDbBudget, python: gatePython, stack: gateStack, node: gateNode, health: gateHealth, access: gateAccess, tracing: gateTracing, replay: gateReplay, telemetry: gateTelemetry, eval: gateEval, licenses: gateLicenses, "image-licenses": gateImageLicenses, "runtime-parity": gateRuntimeParity, compose: gateCompose, "execution-env": gateExecutionEnv, "test-isolation": gateTestIsolation, "arch-report": gateArchReport, parity: gateParity, "compose-stress": gateComposeStress, "compose-chaos": gateComposeChaos, "bank-profile": gateBankProfile, "eval-baseline": gateEvalBaseline, "contract-conformance": gateContractConformance, "domain-doors": gateDomainDoors, "fact-parity": gateFactParity, "vendor-payload": gateVendorPayload, "host-demands": gateHostDemands, "ui-design": gateUiDesign };
 // gate:docs-links — every docs page compiles and every internal link resolves. `mint broken-links`
 // EXITS 0 when it cannot parse a page ("Unable to parse <page> - … Expected a closing tag for <ext>")
 // and then checks nothing, so its exit code alone proved nothing: a page with a bare `<placeholder>`
@@ -2039,7 +2053,7 @@ if (which === "seal-arch") {
 // process), so one can be re-run alone. A gate that takes a second or more is not for this list: make it
 // faster or leave it to the full suite. gate:contract-conformance runs pytest; gate:python has it.
 const FAST = ["schema 0/4", "schema 1/4", "schema 2/4", "schema 3/4", "fact-parity", "licenses", "graph", "isolation",
-  "config-contract", "dataflow", "domain-doors", "isolation-py,graph-py,test-isolation", "readme,exports,contract-version,execution-env"];
+  "config-contract", "dataflow", "domain-doors", "product-version", "isolation-py,graph-py,test-isolation", "readme,exports,contract-version,execution-env"];
 const FAST_GATES = [...new Set(FAST.flatMap((j) => j.split(" ")[0].split(",")))];
 if (which === "fast") {
   const started = performance.now();
