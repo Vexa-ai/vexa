@@ -8,7 +8,7 @@
 
 A bot joins your Google Meet, Microsoft Teams, and Zoom calls and streams speaker-attributed
 transcripts in real time — through our API or one *you* host — then feeds sandboxed agents that build
-a Markdown knowledge base your team owns. Apache-2.0, air-gap-ready. (Jitsi: join + capture
+a Markdown knowledge base your team owns. Apache-2.0, ready to run with no egress. (Jitsi: join + capture
 offline-proven, live validation pending — [#883](https://github.com/Vexa-ai/vexa/issues/883).)
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
@@ -74,8 +74,8 @@ Linux (Ubuntu 24.04) is the production target; a Mac with Docker Desktop works f
 evaluation — everything runs in containers either way.
 
 **Prerequisites** — `make`, **Docker engine ≥ v26** (`make all` checks), and transcription: a free token at
-[vexa.ai/account](https://vexa.ai/account), or self-host the (GPU) transcription unit for a fully
-air-gapped setup. By default `POST /bots` **requires** STT and answers **503** when it is missing
+[vexa.ai/account](https://vexa.ai/account), or self-host the (GPU) transcription unit for a setup
+with no egress. By default `POST /bots` **requires** STT and answers **503** when it is missing
 (`make all` warns when the credentials block in `.env` is empty). Capture-only is an explicit opt-out:
 `{"transcribe_enabled": false}` on the spawn (or set `TRANSCRIBE_ENABLED=false` for the deployment).
 
@@ -320,7 +320,7 @@ container, bound to loopback:
   (faster-whisper, OpenAI-compatible) from `deploy/transcription` on any GPU box and point `.env` at it.
   Or use a free hosted token at [vexa.ai/account](https://vexa.ai/account) while testing.
 - **Bring your own inference** — point the agent at your own LLM endpoint; no inference leaves the network.
-- **Air-gapped** — everything in-VPC, **zero egress** — the posture the regulated verticals require.
+- **No egress** — everything in-VPC — the posture the regulated verticals require.
 - **Targets** — `make all` (pulls) · `make dev` (builds from this checkout) · `make lite` ·
   `make probe` (full-journey smoke) · `make down` · `make help`. Expose the Terminal via a TLS reverse proxy for
   production; full guide in the [docs](https://docs.vexa.ai).
@@ -361,7 +361,7 @@ honestly, trade-offs and all, in [How Vexa compares](https://docs.vexa.ai/compar
 ## 🏦 For regulated enterprises
 
 For banks, healthcare, government, and anyone in a regulated industry, the meeting-AI question
-isn't "which cloud" — it's "how do we get this **without** a cloud." Vexa is **air-gapped meeting
+isn't "which cloud" — it's "how do we get this **without** a cloud." Vexa is **no-egress meeting
 intelligence** — the sovereign alternative to Microsoft Copilot — built for exactly that buyer.
 
 You don't compete with a notes app here — you replace **Microsoft 365 Copilot** and **Zoom AI
@@ -369,7 +369,7 @@ Companion** on the axes they structurally can't move:
 
 | | **Microsoft 365 Copilot / Zoom AI Companion** | **Vexa** |
 |---|---|---|
-| Deployment | Vendor cloud only | Your cloud, your VPC, or **fully air-gapped** |
+| Deployment | Vendor cloud only | Your cloud, your VPC, or **no egress at all** |
 | Models | Vendor-hosted, fixed | **Bring your own** — local or hosted LLMs |
 | Commercial model | Rented, per-seat subscription | **Owned** — Apache-2.0, no per-seat tax |
 | Adaptable | Generic; no custom vocabulary; vendor roadmap queue | **Your engineers extend it directly** — domain vocabulary, underserved languages, custom workflows |
@@ -379,7 +379,7 @@ Companion** on the axes they structurally can't move:
 
 What that means in practice:
 
-- **Air-gapped** — fully offline, your infrastructure, your models. Nothing phones home.
+- **No egress** — your infrastructure, your models. Nothing phones home.
 - **Adaptive** — your engineers implement requirements directly: domain vocabulary, underserved
   languages, custom workflows. No vendor feature queue.
 - **Owned, not rented** — deploy once, extend without asking permission. No per-seat tax.
@@ -398,7 +398,7 @@ What that means in practice:
 
 Full review page: [Security & compliance](https://docs.vexa.ai/security-compliance) in the docs.
 
-> Regulated banks and Fortune-500s run Vexa fully air-gapped on their own OpenShift and local LLMs today.
+> Regulated banks and Fortune-500s run Vexa with no egress on their own OpenShift and local LLMs today.
 
 ---
 
@@ -480,7 +480,7 @@ Honest state of the **0.12** line (mirrors the [status page](https://docs.vexa.a
 - **Issues & PRs** — welcome. See [`SECURITY.md`](SECURITY.md) to report vulnerabilities.
 - **Obsidian**: [obsidian-vexa-bridge](https://github.com/rennf93/obsidian-vexa-bridge) turns completed meetings into Obsidian notes or a knowledge graph, a third-party adapter; see [the docs](https://docs.vexa.ai/obsidian).
 
-Vexa is built in the open. If you self-host it, extend it, or run it air-gapped somewhere interesting,
+Vexa is built in the open. If you self-host it, extend it, or run it with no egress somewhere interesting,
 we'd love to hear about it.
 
 ---

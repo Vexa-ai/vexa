@@ -556,6 +556,21 @@ If you start the Lite image with your own `docker run` instead of `make lite`:
 
 A mailbox invitation now sends its bot from a keyed schedule one minute before the start (`invite_intake` v4 with the company flow `invite_join`), and the schedule moves with a reschedule and is removed on a cancellation. Sensors exist but run nothing until a person creates and enables one; the calendar kind needs the broker’s `sensors` key (Compose: re-run `connections-keys`). Details: [What is on after an upgrade](/flows/sensors#what-is-on-after-an-upgrade).
 
+### Smaller defaults that changed
+
+Nothing to do unless you relied on the old behaviour:
+
+| What | Now | To change it |
+|---|---|---|
+| Expired API keys | gone from the key list | — |
+| Calendar feeds | read up to 10 MB; a larger one fails with its reason | — |
+| Webhook bodies | carry no share grants, viewer lists, raw calendar event or storage paths ([Webhooks](/webhooks)) | read them from the API |
+| Desktop app | listens on `127.0.0.1` only | `VEXA_DESKTOP_HOST` |
+| Dashboard | cannot be shown inside another site's frame | — |
+| Helm disruption budgets | see `podDisruptionBudgets` in the chart's values | the same value |
+| A bot killed over its memory limit | ends with the runtime reason `oom` instead of a plain failure | raise the bot's memory |
+| Service authority with `continuation_on_unavailable: "continue"` | minutes that pass while the authority is down are asked about once it answers, so a customer can be charged for them later; while it always answers with a 5xx the bot stays and its minutes stay unsettled | `"stop"` |
+
 ## After the upgrade, once
 
 **Check your PostgreSQL indexes.** The bundled database is now PostgreSQL 17.12, which asks for a rebuild of
