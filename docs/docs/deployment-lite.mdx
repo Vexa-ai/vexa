@@ -47,7 +47,8 @@ docker exec vexa-lite vexa-signin-link you@example.com    # anybody admin-api le
 reach: every visitor with no session acts as the self-host user, so `http://localhost:3001` opens
 signed in without a link. While it is on and the terminal listens beyond loopback, Lite prints a
 warning banner to the container log at every start. `make -C deploy/lite up` publishes 3001 on every
-interface, so with zero-login on also publish it as `-p 127.0.0.1:3001:3001`. Compose and Kubernetes
+interface; `make -C deploy/lite up HOST_BIND=127.0.0.1` publishes every Lite port on this machine only
+(with `docker run`, `-p 127.0.0.1:3001:3001`). Use it with zero-login on. Compose and Kubernetes
 deployments have no zero-login.
 
 The terminal then asks for the **admin claim code** before anyone can become the instance's
