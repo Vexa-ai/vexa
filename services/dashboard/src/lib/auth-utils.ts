@@ -1,11 +1,8 @@
 import { cookies } from "next/headers";
 import { getAuthCookieName } from "@/lib/auth-cookies";
+import { checkSessionToken, type SessionUser } from "@/lib/session";
 
-export type AuthenticatedUser = {
-  /** Numeric user id, as a string. */
-  id: string;
-  email: string;
-};
+export type AuthenticatedUser = SessionUser;
 
 /**
  * Resolve the signed-in user from the auth cookie (an API token).
@@ -20,32 +17,12 @@ export type AuthenticatedUser = {
  * gateway cannot be reached.
  */
 export async function getAuthenticatedUser(): Promise<AuthenticatedUser | null> {
-  const VEXA_API_URL = process.env.VEXA_API_URL;
-  if (!VEXA_API_URL) return null;
-
   const cookieStore = await cookies();
   const token = cookieStore.get(getAuthCookieName())?.value;
   if (!token) return null;
 
-  try {
-    const res = await fetch(`${VEXA_API_URL}/auth/me`, {
-      headers: { "X-API-Key": token },
-      cache: "no-store",
-      signal: AbortSignal.timeout(10000),
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { user_id?: unknown; email?: unknown };
-    const id =
-      typeof data.user_id === "number" && Number.isSafeInteger(data.user_id)
-        ? String(data.user_id)
-        : typeof data.user_id === "string" && /^\d+$/.test(data.user_id)
-          ? data.user_id
-          : null;
-    if (!id) return null;
-    return { id, email: typeof data.email === "string" ? data.email : "" };
-  } catch {
-    return null;
-  }
+  const check = await checkSessionToken(token);
+  return check.status === "valid" ? check.user : null;
 }
 
 /**

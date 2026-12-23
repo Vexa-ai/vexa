@@ -1,0 +1,83 @@
+import { createHash } from "node:crypto";
+import { NextResponse, type NextRequest } from "next/server";
+import { requiredAccess } from "@/lib/access";
+import { ADMIN_COOKIE_NAME, checkAdminSessionValue } from "@/lib/admin-session";
+import { getAuthCookieName, getUserInfoCookieName } from "@/lib/auth-cookies";
+import { checkSessionToken, type SessionCheck } from "@/lib/session";
+
+/**
+ * Session guard for the whole dashboard. It runs before every request, so no
+ * API route or rewrite is reached without the session `requiredAccess` asks
+ * for. There is deliberately no `config.matcher`: `src/lib/access.ts` is the
+ * only place that decides what is open.
+ */
+
+/**
+ * How long an accepted token is not asked about again. Pages poll and load many
+ * files at once, and the gateway limits requests per client address, which for
+ * the dashboard is one address for all users.
+ */
+const ACCEPTED_FOR_MS = 10_000;
+const MAX_REMEMBERED = 5_000;
+const remembered = new Map<string, { until: number; check: Promise<SessionCheck> }>();
+
+async function checkSession(token: string): Promise<SessionCheck> {
+  const key = createHash("sha256").update(token).digest("hex");
+  const now = Date.now();
+  const known = remembered.get(key);
+  if (known && known.until > now) return known.check;
+
+  if (remembered.size >= MAX_REMEMBERED) {
+    for (const [k, entry] of remembered) if (entry.until <= now) remembered.delete(k);
+    if (remembered.size >= MAX_REMEMBERED) remembered.clear();
+  }
+  const entry = { until: now + ACCEPTED_FOR_MS, check: checkSessionToken(token) };
+  remembered.set(key, entry);
+  const result = await entry.check;
+  // Only an accepted token is remembered.
+  if (result.status !== "valid" && remembered.get(key) === entry) remembered.delete(key);
+  return result;
+}
+
+function refuse(status: 401 | 503, body: Record<string, string>): NextResponse {
+  return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
+}
+
+export async function proxy(request: NextRequest): Promise<NextResponse> {
+  const access = requiredAccess(request.nextUrl.pathname);
+  if (access === "public") return NextResponse.next();
+
+  if (access === "admin") {
+    if (checkAdminSessionValue(request.cookies.get(ADMIN_COOKIE_NAME)?.value).valid) {
+      return NextResponse.next();
+    }
+    return refuse(401, { error: "Admin authentication required", code: "ADMIN_AUTH_REQUIRED" });
+  }
+
+  const token = request.cookies.get(getAuthCookieName())?.value;
+  const check = token ? await checkSession(token) : null;
+  if (check?.status === "valid") return NextResponse.next();
+
+  // Next.js closes a WebSocket upgrade that resolves to a route of the app, but
+  // leaves the connection open when the proxy answers it. So a refused upgrade
+  // goes to /api/auth/me, which answers a plain request with 401 as well.
+  if (request.headers.has("upgrade")) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/api/auth/me";
+    url.search = "";
+    return NextResponse.rewrite(url);
+  }
+
+  if (!check) return refuse(401, { error: "Not authenticated" });
+  if (check.status === "unavailable") {
+    return refuse(503, { error: "Could not check your session. Please try again." });
+  }
+
+  const response = refuse(401, {
+    error: "Authentication failed",
+    detail: "Your session may have expired. Please log in again.",
+  });
+  response.cookies.delete(getAuthCookieName());
+  response.cookies.delete(getUserInfoCookieName());
+  return response;
+}

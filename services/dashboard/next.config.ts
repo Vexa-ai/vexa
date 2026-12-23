@@ -39,12 +39,20 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: path.resolve(__dirname),
   },
+  // src/proxy.ts sees every request, and Next.js cuts a request body off at this
+  // size when a proxy is present (10 MB by default). Leave room for large files
+  // and transcripts sent by signed-in users.
+  experimental: {
+    proxyClientMaxBodySize: "50mb",
+  },
   // Expose app version from vexa VERSION file at build time
   env: {
     NEXT_PUBLIC_APP_VERSION: getVersion(),
   },
   // Allow dev access from nginx-proxied domains
   allowedDevOrigins: ["https://dashboard.dev.vexa.ai"],
+  // A rewrite that reaches a service must be listed in SERVICE_REWRITES in
+  // src/lib/access.ts, so that it needs a session like the API routes do.
   // Proxy /b/ routes to the agentic gateway for VNC/CDP (supports WebSocket upgrade)
   async rewrites() {
     return [
