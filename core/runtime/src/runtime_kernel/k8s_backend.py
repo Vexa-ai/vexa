@@ -694,6 +694,12 @@ def pin_pod_identity(pod_spec: dict, image_pull_secrets: tuple[str, ...]) -> Non
         pod_spec.pop("imagePullSecrets", None)
 
 
+def _is_oom(terminated: dict) -> bool:
+    """Kubernetes says the memory limit ended this container. The kill may have hit a child process
+    while the container itself finished, so a zero exit is not one."""
+    return terminated.get("reason") == "OOMKilled" and int(terminated.get("exitCode") or 0) != 0
+
+
 class K8sBackend:
     name = "k8s"
 
@@ -703,6 +709,8 @@ class K8sBackend:
         self._ns = namespace
         # Exit codes of Pods this backend removed once their exit was observed (name → code).
         self._exited: dict[str, int] = {}
+        # Those of them the kernel killed over their memory limit.
+        self._oom: set[str] = set()
         # Which runtime this is (the Helm release). Every Pod it spawns carries it, and adoption
         # selects on it.
         self._instance = (instance if instance is not None else os.environ.get(INSTANCE_ENV, "")).strip() or "default"
@@ -794,6 +802,7 @@ class K8sBackend:
             bot_placement=(self._bot_placement if runnable.labels.get(CLASS_LABEL) == "bot" else None),
         )
         self._exited.pop(name, None)
+        self._oom.discard(name)
         try:
             self._create(name, workload_id, pod, secret_name, hidden)
             return WorkloadHandle(id=workload_id, impl=name)
@@ -927,17 +936,20 @@ class K8sBackend:
                 phase = pod.get("status", {}).get("phase")
                 running = phase in ("Pending", "Running")
                 exit_code: Optional[int] = None
+                oom = False
                 if not running:
                     exit_code = 0 if phase == "Succeeded" else 1
                     for cs in pod.get("status", {}).get("containerStatuses", []):
                         term = cs.get("state", {}).get("terminated")
                         if term and "exitCode" in term:
                             exit_code = int(term["exitCode"])
+                            oom = _is_oom(term)
                 out.append({
                     "workload_id": wid,
                     "name": meta.get("name", self._pname(wid)),
                     "running": running,
                     "exit_code": exit_code,
+                    "oom": oom,
                 })
             return out
         except Exception:  # noqa: BLE001 — discovery is a boot aid; it must never crash the boot
@@ -971,12 +983,18 @@ class K8sBackend:
                 term = cs.get("state", {}).get("terminated")
                 if term and "exitCode" in term:
                     code = int(term["exitCode"])
+                    if _is_oom(term):
+                        self._oom.add(name)
                     break
         # The exit is now observed (the kernel records it from this answer): the finished Pod is
         # removed so finished workloads do not pile up, and its code is kept for later polls.
         self._exited[name] = code
         self._delete_pod(name)
         return code
+
+    def oom_killed(self, h: WorkloadHandle) -> bool:
+        """The exit that ``exit_code`` observed was the kernel killing the container over its memory limit."""
+        return h._impl in self._oom  # type: ignore[attr-defined]
 
     def terminate(self, h: WorkloadHandle) -> None:      # graceful: SIGTERM + grace, then SIGKILL
         self._delete_pod(h._impl, grace_sec=_stop_grace_sec())  # type: ignore[attr-defined]
