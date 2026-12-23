@@ -3,11 +3,8 @@
  *
  * The fixture uses only opaque atomic classes for the visible name leaf: no
  * data-tid, title, aria label, or stable name class can satisfy the fast path.
- *
- * Run:
- *   pnpm --filter @vexa/teams-capture exec tsx src/teams-name-drift.test.ts
  */
-import { extractTeamsSpeakerName } from '../watcher.js';
+import { extractTeamsSpeakerName } from '../tile-name.js';
 
 let checks = 0;
 function check(name: string, condition: boolean, detail = ''): void {

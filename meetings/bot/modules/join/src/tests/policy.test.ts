@@ -1,7 +1,7 @@
 /**
  * join_policy (policy.ts): one object holds every retry, wait and timeout; a bad field keeps its default.
  *
- * Run: npx tsx src/policy.test.ts
+ * Run: npx tsx src/tests/policy.test.ts
  */
 import { DEFAULT_JOIN_POLICY, normalizeJoinPolicy } from '../policy';
 import { setJoinPolicy, joinPolicy } from '../_host';

@@ -12,7 +12,7 @@
  * PURE LOGIC — no DOM, no audio, no timers, no globals. That is deliberate and it is the one design
  * decision every README in this subsystem repeats: the attribution algorithm is extracted so it can
  * be golden-tested offline instead of against a live meeting. This file was lifted verbatim out of
- * a `page.evaluate` string in the bot's `capture-bridge.ts`, where none of that was possible.
+ * a `page.evaluate` string in the bot, where none of that was possible.
  *
  * The rules, in the order they matter:
  *   • VOTE — every clean moment (this channel is the loudest hot one AND exactly one speaker is lit)

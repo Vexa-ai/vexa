@@ -4,7 +4,7 @@
  * public hosts, the 360-for-Business host, canonicalisation (query/hash
  * dropped, host lower-cased), and the refusals (foreign host, no /j/<id>).
  *
- * Run: npx tsx src/telemost/join.test.ts
+ * Run: npx tsx src/telemost/tests/join.test.ts
  */
 
 import { buildTelemostMeetingUrl, isTelemostHost } from '../join';

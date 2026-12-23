@@ -1,84 +1,35 @@
-import { AdmissionError } from "../shared/admission";
+/**
+ * Decides whether the bot was let into the meeting after "Join now": already in, waiting in the
+ * lobby, denied by the host, or timed out.
+ *
+ * A denial and a lobby timeout are AdmissionError, thrown unchanged so the bot can tell a
+ * host's "no" from a fault. Everything else that goes wrong is a plain Error, which the bot
+ * treats as a failed join.
+ */
 import { Page } from "playwright";
-import { log, callAwaitingAdmissionCallback } from "../_host";
-import { BotConfig } from "../_host";
-import { checkEscalation, triggerEscalation, getEscalationExtensionMs } from "../shared/escalation";
-import {
-  teamsInitialAdmissionIndicators,
-  teamsLobbyTextSelector,
-  teamsRejectionIndicators,
-  teamsJoinButtonSelectors
-} from "./selectors";
-import { dismissTeamsAvConfirmModal, isTeamsAvConfirmModalVisible } from "./modals";
+import { type BotConfig, log, callAwaitingAdmissionCallback } from "../_host";
+import { AdmissionError } from "../shared/admission";
+import { getEscalationExtensionMs, checkEscalation, triggerEscalation } from "../shared/escalation";
 import { throwIfTeamsAnonymousRefused } from "./anonymous-refusal";
+import { clearAvConfirmModalAndRejoin, isTeamsAvConfirmModalVisible } from "./modals";
+import {
+  checkForAdmissionIndicators, isLobbyTextVisible, isJoinNowVisible, checkForTeamsRejection,
+} from "./admission-signals";
 
-// Clear the Teams "Continue without audio or video" confirm modal if present,
-// then re-click "Join now". This modal can keep the pre-join "Join now" button
-// in the DOM, which the waiting-room checks below would otherwise read as a
-// lobby forever (Vexa-ai/vexa#467). See modals.ts. Returns true if a modal was
-// dismissed.
-async function clearAvConfirmModalAndRejoin(page: Page): Promise<boolean> {
-  const dismissed = await dismissTeamsAvConfirmModal(page);
-  if (dismissed) {
-    const joinAgain = page.locator('button:has-text("Join now")').first();
-    if (await joinAgain.isVisible().catch(() => false)) {
-      await joinAgain.click().catch(() => {});
-      log("✅ Re-clicked 'Join now' after clearing AV-confirmation modal (admission)");
-    }
-  }
-  return dismissed;
-}
+/** How often the page is read while waiting. */
+const ADMISSION_POLL_MS = 2000;
+/** How long the page may show neither meeting, lobby nor denial before the join counts as failed. */
+const TRANSITION_POLL_MS = 30000;
+/** Pause before "awaiting admission" is reported, so the host has processed "joining" first. */
+const AWAITING_ADMISSION_DELAY_MS = 1000;
 
-// Function to check if bot has been rejected from the meeting
-export async function checkForTeamsRejection(page: Page): Promise<boolean> {
-  try {
-    // Check for rejection indicators
-    for (const selector of teamsRejectionIndicators) {
-      try {
-        const element = await page.locator(selector).first();
-        if (await element.isVisible()) {
-          log(`🚨 Teams admission rejection detected: Found rejection indicator "${selector}"`);
-          return true;
-        }
-      } catch (e) {
-        // Continue checking other selectors
-        continue;
-      }
-    }
-    return false;
-  } catch (error: any) {
-    log(`Error checking for Teams rejection: ${error.message}`);
-    return false;
-  }
-}
-
-// Helper function to check for any visible and enabled Leave button
-export async function checkForAdmissionIndicators(page: Page): Promise<boolean> {
-  for (const selector of teamsInitialAdmissionIndicators) {
-    try {
-      const element = page.locator(selector).first();
-      const isVisible = await element.isVisible();
-      if (isVisible) {
-        const isDisabled = await element.getAttribute('aria-disabled');
-        if (isDisabled !== 'true') {
-          log(`✅ Found admission indicator: ${selector}`);
-          return true;
-        }
-      }
-    } catch (error) {
-      // Continue to next selector if this one fails
-      continue;
-    }
-  }
-  return false;
-}
-
-// Silent admission check (doesn't send callbacks) - used for verification
-export async function checkForTeamsAdmissionSilent(page: Page): Promise<boolean> {
-  // Just check indicators without sending any callbacks
-  return await checkForAdmissionIndicators(page);
-}
-
+/**
+ * Wait up to `timeout` ms (plus any extension a help request granted) for the bot to be let in.
+ * Returns true when it is in the meeting.
+ *
+ * Reports "awaiting admission" to the host only when the bot is really waiting; a bot let in at
+ * once goes from joining straight to admitted.
+ */
 export async function waitForTeamsMeetingAdmission(
   page: Page,
   timeout: number,
@@ -88,301 +39,210 @@ export async function waitForTeamsMeetingAdmission(
     log("Waiting for Teams meeting admission...");
     throwIfTeamsAnonymousRefused(page);
 
-    // Belt-and-suspenders: Teams' anonymous light-meeting confirm modal
-    // ("Are you sure you don't want audio or video?") can still be on screen
-    // when we reach here (it fires after the Join-now click). If left up it
-    // blocks the join AND keeps the pre-join "Join now" button visible, which
-    // the checks below read as a permanent waiting room. Clear it first.
+    // The audio/video dialog can still be up here: it blocks the join and keeps "Join now" on screen,
+    // which would read as a waiting room.
     await clearAvConfirmModalAndRejoin(page);
 
-    // FIRST: Check if bot is already admitted (no waiting room needed)
     log("Checking if bot is already admitted to the Teams meeting...");
-
-    // Check for any visible Leave button (multiple selectors for robustness)
-    const initialLeaveButtonFound = await checkForAdmissionIndicators(page);
-
-    // Negative check: ensure we're not still in lobby/pre-join
-    const initialLobbyTextVisible = await page.locator(teamsLobbyTextSelector).first().isVisible();
-
-    // Use selector-based approach instead of getByRole for consistency
-    const joinNowButtons = teamsJoinButtonSelectors.filter(sel => sel.includes('Join now'));
-    let initialJoinNowButtonVisible = false;
-    for (const selector of joinNowButtons) {
-      try {
-        const isVisible = await page.locator(selector).isVisible();
-        if (isVisible) {
-          initialJoinNowButtonVisible = true;
-          break;
-        }
-      } catch {}
-    }
-
-    if (initialLeaveButtonFound && !initialLobbyTextVisible && !initialJoinNowButtonVisible) {
-      log(`Found Teams admission indicator: visible Leave button - Bot is already admitted to the meeting!`);
-
-      // CRITICAL FIX: When bot is immediately admitted, skip awaiting_admission callback
-      // The bot should go directly from "joining" -> "active", not "joining" -> "awaiting_admission" -> "active"
-      // Sending awaiting_admission here causes a race condition where the callback arrives before
-      // the "joining" callback is processed, causing REQUESTED -> AWAITING_ADMISSION (invalid transition)
-      log("Bot immediately admitted - skipping awaiting_admission callback to avoid race condition");
-
+    if (await isInMeeting(page)) {
       log("Successfully admitted to the Teams meeting - no waiting room required");
       return true;
     }
 
     log("Bot not yet admitted - checking for Teams waiting room indicators...");
-
-    // Check for waiting room indicators using visibility checks
-    let stillInWaitingRoom = false;
-
-    // Check for lobby text visibility
-    const waitingLobbyTextVisible = await page.locator(teamsLobbyTextSelector).first().isVisible();
-
-    // Use selector-based approach for join now button check
-    let waitingJoinNowButtonVisible = false;
-    for (const selector of joinNowButtons) {
-      try {
-        const isVisible = await page.locator(selector).isVisible();
-        if (isVisible) {
-          waitingJoinNowButtonVisible = true;
-          break;
-        }
-      } catch {}
-    }
-
-    if (waitingLobbyTextVisible || waitingJoinNowButtonVisible) {
+    if (await isWaiting(page)) {
       log(`Found Teams waiting room indicator: lobby text or Join now button visible - Bot is still in waiting room`);
-
-      // CRITICAL: Wait a moment to ensure "joining" callback is processed before sending "awaiting_admission"
-      // This prevents race condition where awaiting_admission arrives before joining is processed
-      log("Waiting 1 second to ensure joining callback is processed before sending awaiting_admission...");
-      await new Promise(resolve => setTimeout(resolve, 1000));
-
-      // --- Call awaiting admission callback to notify the host that bot is waiting ---
-      try {
-        await callAwaitingAdmissionCallback(botConfig);
-        log("Awaiting admission callback sent successfully");
-      } catch (callbackError: any) {
-        log(`Warning: Failed to send awaiting admission callback: ${callbackError.message}. Continuing with admission wait...`);
-      }
-
-      stillInWaitingRoom = true;
+      await reportAwaitingAdmission(botConfig, AWAITING_ADMISSION_DELAY_MS);
+      if (await waitInLobby(page, timeout, botConfig)) return true;
     }
 
-    // If we're in waiting room, wait for the full timeout period for admission
-    if (stillInWaitingRoom) {
-      log(`Bot is in Teams waiting room. Waiting for ${timeout}ms for admission...`);
-
-      const checkInterval = 2000; // Check every 2 seconds for faster detection
-      const startTime = Date.now();
-      let unknownStateDuration = 0;
-      const effectiveTimeout = () => timeout + getEscalationExtensionMs();
-
-      while (Date.now() - startTime < effectiveTimeout()) {
-        throwIfTeamsAnonymousRefused(page);
-        // If the only reason we look "stuck in waiting room" is the AV-confirm
-        // modal pinning the pre-join "Join now" button, clear it and re-join.
-        if (await isTeamsAvConfirmModalVisible(page)) {
-          log("ℹ️ AV-confirmation modal detected during admission wait — clearing it");
-          await clearAvConfirmModalAndRejoin(page);
-          await page.waitForTimeout(500);
-        }
-
-        // Check if we're still in waiting room using visibility
-        const lobbyTextStillVisible = await page.locator(teamsLobbyTextSelector).first().isVisible();
-
-        let joinNowButtonStillVisible = false;
-        for (const selector of joinNowButtons) {
-          try {
-            const isVisible = await page.locator(selector).isVisible();
-            if (isVisible) {
-              joinNowButtonStillVisible = true;
-              break;
-            }
-          } catch {}
-        }
-
-        const stillWaiting = lobbyTextStillVisible || joinNowButtonStillVisible;
-
-        if (!stillWaiting) {
-          log("Teams waiting room indicator disappeared - checking if bot was admitted or rejected...");
-          unknownStateDuration += checkInterval;
-
-          // CRITICAL: Check for rejection first since that's a definitive outcome
-          const isRejected = await checkForTeamsRejection(page);
-          if (isRejected) {
-            log("🚨 Bot was rejected from the Teams meeting by admin");
-            throw new AdmissionError("denial", "Bot admission was rejected by meeting admin");
-          }
-
-          // Check for admission indicators since waiting room disappeared and no rejection found
-          const leaveButtonNowFound = await checkForAdmissionIndicators(page);
-
-          if (leaveButtonNowFound) {
-            log(`✅ Bot was admitted to the Teams meeting: Leave button confirmed`);
-            return true;
-          } else {
-            log("⚠️ Teams waiting room disappeared but no clear admission indicators found - assuming admitted");
-            return true; // Fallback: if waiting room disappeared and no rejection, assume admitted
-          }
-        } else {
-          unknownStateDuration = 0;
-        }
-
-        // Escalation check
-        const elapsedMs = Date.now() - startTime;
-        const escalation = checkEscalation(elapsedMs, timeout, unknownStateDuration);
-        if (escalation) {
-          await triggerEscalation(botConfig, escalation.reason);
-        }
-
-        // Wait before next check
-        await page.waitForTimeout(checkInterval);
-        log(`Still in Teams waiting room... ${Math.round((Date.now() - startTime) / 1000)}s elapsed`);
-      }
-
-      // After waiting, check if we're still in waiting room using visibility
-      const finalLobbyTextVisible = await page.locator(teamsLobbyTextSelector).first().isVisible();
-
-      let finalJoinNowButtonVisible = false;
-      for (const selector of joinNowButtons) {
-        try {
-          const isVisible = await page.locator(selector).isVisible();
-          if (isVisible) {
-            finalJoinNowButtonVisible = true;
-            break;
-          }
-        } catch {}
-      }
-
-      const finalWaitingCheck = finalLobbyTextVisible || finalJoinNowButtonVisible;
-
-      if (finalWaitingCheck) {
-        throw new AdmissionError("lobby_timeout", "Bot is still in the Teams waiting room after timeout - not admitted to the meeting");
-      }
-    }
-
-    // PRIORITY: Check for Teams meeting controls/toolbar (most reliable indicator)
     log("Checking for Teams meeting controls as primary admission indicator...");
-
-    // Check for any visible Leave button (multiple selectors for robustness)
-    log("Checking for visible Leave button in meeting toolbar...");
-
-    const finalLeaveButtonFound = await checkForAdmissionIndicators(page);
-
-    // Negative check: ensure we're not still in lobby/pre-join
-    const finalLobbyTextVisible = await page.locator(teamsLobbyTextSelector).first().isVisible();
-
-    let finalJoinNowButtonVisible = false;
-    for (const selector of joinNowButtons) {
-      try {
-        const isVisible = await page.locator(selector).isVisible();
-        if (isVisible) {
-          finalJoinNowButtonVisible = true;
-          break;
-        }
-      } catch {}
-    }
-
-    const admitted = finalLeaveButtonFound && !finalLobbyTextVisible && !finalJoinNowButtonVisible;
-
-    if (admitted) {
-      log(`Found Teams admission indicator: visible Leave button - Bot is admitted to the meeting`);
-    }
-
-    if (!admitted) {
-      // The bot may still be transitioning. Poll for admission indicators
-      // for up to 30 seconds before concluding failure.
-      log("No Teams meeting indicators found yet — polling for up to 30s...");
-      const pollStart = Date.now();
-      const pollTimeout = 30000;
-      const pollInterval = 2000;
-
-      while (Date.now() - pollStart < pollTimeout) {
-        await page.waitForTimeout(pollInterval);
-        throwIfTeamsAnonymousRefused(page);
-
-        // Check for rejection first
-        const isRejected = await checkForTeamsRejection(page);
-        if (isRejected) {
-          log("🚨 Bot was rejected from the Teams meeting by admin");
-          throw new AdmissionError("denial", "Bot admission was rejected by meeting admin");
-        }
-
-        // Check for admission
-        const leaveButtonFound = await checkForAdmissionIndicators(page);
-        if (leaveButtonFound) {
-          log("✅ Bot admitted during polling (Leave button found)");
-          return true;
-        }
-
-        // Check for waiting room (enter the waiting loop)
-        const lobbyText = await page.locator(teamsLobbyTextSelector).first().isVisible().catch(() => false);
-        if (lobbyText) {
-          log("Found Teams lobby text — entering waiting room loop...");
-          // Re-enter the waiting room logic from here
-          try {
-            await callAwaitingAdmissionCallback(botConfig);
-            log("Awaiting admission callback sent successfully");
-          } catch (callbackError: any) {
-            log(`Warning: Failed to send awaiting admission callback: ${callbackError.message}`);
-          }
-
-          // Wait for admission in the lobby
-          const lobbyStart = Date.now();
-          while (Date.now() - lobbyStart < timeout) {
-            throwIfTeamsAnonymousRefused(page);
-            if (await isTeamsAvConfirmModalVisible(page)) {
-              await clearAvConfirmModalAndRejoin(page);
-              await page.waitForTimeout(500);
-            }
-            const stillInLobby = await page.locator(teamsLobbyTextSelector).first().isVisible().catch(() => false);
-            if (!stillInLobby) {
-              const admittedNow = await checkForAdmissionIndicators(page);
-              if (admittedNow) {
-                log("✅ Bot was admitted from the lobby!");
-                return true;
-              }
-              const rejectedNow = await checkForTeamsRejection(page);
-              if (rejectedNow) {
-                throw new AdmissionError("denial", "Bot admission was rejected by meeting admin");
-              }
-            }
-            await page.waitForTimeout(2000);
-            log(`Still in Teams waiting room... ${Math.round((Date.now() - lobbyStart) / 1000)}s elapsed`);
-          }
-          throw new AdmissionError("lobby_timeout", "Bot is still in the Teams waiting room after timeout");
-        }
-
-        log(`Polling for admission... ${Math.round((Date.now() - pollStart) / 1000)}s elapsed`);
-      }
-
-      // After polling timeout, final check
-      log("Polling timeout reached — final admission check...");
-      const finalCheck = await checkForAdmissionIndicators(page);
-      if (finalCheck) {
-        log("✅ Bot admitted after polling timeout (Leave button found)");
-        return true;
-      }
-
-      log("No admission, rejection, or lobby indicators found after polling — bot failed to join");
-      throw new Error("Bot failed to join the Teams meeting - no meeting indicators found after polling");
-    }
-
-    if (admitted) {
+    if (await isInMeeting(page)) {
       log("Successfully admitted to the Teams meeting");
       return true;
-    } else {
-      throw new Error("Could not determine Teams admission status");
     }
-
+    return await pollForTransition(page, timeout, botConfig);
   } catch (error: any) {
-    // Re-throw typed admission verdicts unchanged (same idiom as googlemeet/admission.ts): the
-    // driver inspects `outcome` with `instanceof`, and wrapping here is exactly what used to
-    // flatten a Teams denial into a transient, retried `join_failure`.
+    // A typed verdict passes unchanged: the driver reads its outcome.
     if (error instanceof AdmissionError) throw error;
     throw new Error(
       `Bot was not admitted into the Teams meeting within the timeout period: ${error.message}`
     );
   }
+}
+
+/** In the meeting: a usable Leave button, and neither the lobby text nor "Join now" on screen. */
+async function isInMeeting(page: Page): Promise<boolean> {
+  const leaveButton = await checkForAdmissionIndicators(page);
+  const lobbyText = await isLobbyTextVisible(page);
+  const joinNow = await isJoinNowVisible(page);
+  return leaveButton && !lobbyText && !joinNow;
+}
+
+/** Waiting: the lobby text or the pre-join "Join now" button is on screen. */
+async function isWaiting(page: Page): Promise<boolean> {
+  const lobbyText = await isLobbyTextVisible(page);
+  const joinNow = await isJoinNowVisible(page);
+  return lobbyText || joinNow;
+}
+
+/**
+ * Tell the host the bot is waiting to be let in, after `delayMs`. A host that cannot be told is
+ * logged and the wait goes on.
+ */
+async function reportAwaitingAdmission(botConfig: BotConfig, delayMs: number): Promise<void> {
+  if (delayMs > 0) await new Promise(resolve => setTimeout(resolve, delayMs));
+  try {
+    await callAwaitingAdmissionCallback(botConfig);
+    log("Awaiting admission callback sent successfully");
+  } catch (callbackError: any) {
+    log(`Warning: Failed to send awaiting admission callback: ${callbackError.message}. Continuing with admission wait...`);
+  }
+}
+
+/**
+ * Stay in the lobby until the waiting signs go away or the time runs out. True when the bot is in
+ * (the waiting signs gone and no denial shown counts as in); false when the time ran out but the
+ * waiting signs are gone too. Throws the denial when the host said no, and the lobby timeout when
+ * the bot is still waiting at the end.
+ */
+async function waitInLobby(page: Page, timeout: number, botConfig: BotConfig): Promise<boolean> {
+  log(`Bot is in Teams waiting room. Waiting for ${timeout}ms for admission...`);
+
+  const startTime = Date.now();
+  let unknownStateDuration = 0;
+  const effectiveTimeout = () => timeout + getEscalationExtensionMs();
+
+  while (Date.now() - startTime < effectiveTimeout()) {
+    throwIfTeamsAnonymousRefused(page);
+    // If the only reason we look "stuck in waiting room" is the AV-confirm
+    // modal pinning the pre-join "Join now" button, clear it and re-join.
+    if (await isTeamsAvConfirmModalVisible(page)) {
+      log("ℹ️ AV-confirmation modal detected during admission wait — clearing it");
+      await clearAvConfirmModalAndRejoin(page);
+      await page.waitForTimeout(500);
+    }
+
+    const stillWaiting = await isWaiting(page);
+
+    if (!stillWaiting) {
+      log("Teams waiting room indicator disappeared - checking if bot was admitted or rejected...");
+      unknownStateDuration += ADMISSION_POLL_MS;
+
+      // CRITICAL: Check for rejection first since that's a definitive outcome
+      const isRejected = await checkForTeamsRejection(page);
+      if (isRejected) {
+        log("🚨 Bot was rejected from the Teams meeting by admin");
+        throw new AdmissionError("denial", "Bot admission was rejected by meeting admin");
+      }
+
+      // Check for admission indicators since waiting room disappeared and no rejection found
+      const leaveButtonNowFound = await checkForAdmissionIndicators(page);
+
+      if (leaveButtonNowFound) {
+        log(`✅ Bot was admitted to the Teams meeting: Leave button confirmed`);
+        return true;
+      } else {
+        log("⚠️ Teams waiting room disappeared but no clear admission indicators found - assuming admitted");
+        return true; // Fallback: if waiting room disappeared and no rejection, assume admitted
+      }
+    } else {
+      unknownStateDuration = 0;
+    }
+
+    // Escalation check
+    const elapsedMs = Date.now() - startTime;
+    const escalation = checkEscalation(elapsedMs, timeout, unknownStateDuration);
+    if (escalation) {
+      await triggerEscalation(botConfig, escalation.reason);
+    }
+
+    // Wait before next check
+    await page.waitForTimeout(ADMISSION_POLL_MS);
+    log(`Still in Teams waiting room... ${Math.round((Date.now() - startTime) / 1000)}s elapsed`);
+  }
+
+  if (await isWaiting(page)) {
+    throw new AdmissionError("lobby_timeout", "Bot is still in the Teams waiting room after timeout - not admitted to the meeting");
+  }
+  return false;
+}
+
+/**
+ * The page shows neither meeting nor lobby yet. Read it every ADMISSION_POLL_MS for up to
+ * TRANSITION_POLL_MS: a denial throws, a Leave button means in, the lobby text starts a lobby wait
+ * of `timeout`. Nothing by the end is a failed join.
+ */
+async function pollForTransition(page: Page, timeout: number, botConfig: BotConfig): Promise<boolean> {
+  // The bot may still be transitioning. Poll for admission indicators
+  // for up to 30 seconds before concluding failure.
+  log("No Teams meeting indicators found yet — polling for up to 30s...");
+  const pollStart = Date.now();
+
+  while (Date.now() - pollStart < TRANSITION_POLL_MS) {
+    await page.waitForTimeout(ADMISSION_POLL_MS);
+    throwIfTeamsAnonymousRefused(page);
+
+    // Check for rejection first
+    const isRejected = await checkForTeamsRejection(page);
+    if (isRejected) {
+      log("🚨 Bot was rejected from the Teams meeting by admin");
+      throw new AdmissionError("denial", "Bot admission was rejected by meeting admin");
+    }
+
+    // Check for admission
+    const leaveButtonFound = await checkForAdmissionIndicators(page);
+    if (leaveButtonFound) {
+      log("✅ Bot admitted during polling (Leave button found)");
+      return true;
+    }
+
+    // Check for waiting room (enter the waiting loop)
+    const lobbyText = await isLobbyTextVisible(page).catch(() => false);
+    if (lobbyText) {
+      log("Found Teams lobby text — entering waiting room loop...");
+      await reportAwaitingAdmission(botConfig, 0);
+      return await waitInLateLobby(page, timeout);
+    }
+
+    log(`Polling for admission... ${Math.round((Date.now() - pollStart) / 1000)}s elapsed`);
+  }
+
+  // After polling timeout, final check
+  log("Polling timeout reached — final admission check...");
+  const finalCheck = await checkForAdmissionIndicators(page);
+  if (finalCheck) {
+    log("✅ Bot admitted after polling timeout (Leave button found)");
+    return true;
+  }
+
+  log("No admission, rejection, or lobby indicators found after polling — bot failed to join");
+  throw new Error("Bot failed to join the Teams meeting - no meeting indicators found after polling");
+}
+
+/** The lobby that showed up during the poll. Here only a Leave button counts as in. */
+async function waitInLateLobby(page: Page, timeout: number): Promise<boolean> {
+  const lobbyStart = Date.now();
+  while (Date.now() - lobbyStart < timeout) {
+    throwIfTeamsAnonymousRefused(page);
+    if (await isTeamsAvConfirmModalVisible(page)) {
+      await clearAvConfirmModalAndRejoin(page);
+      await page.waitForTimeout(500);
+    }
+    const stillInLobby = await isLobbyTextVisible(page).catch(() => false);
+    if (!stillInLobby) {
+      const admittedNow = await checkForAdmissionIndicators(page);
+      if (admittedNow) {
+        log("✅ Bot was admitted from the lobby!");
+        return true;
+      }
+      const rejectedNow = await checkForTeamsRejection(page);
+      if (rejectedNow) {
+        throw new AdmissionError("denial", "Bot admission was rejected by meeting admin");
+      }
+    }
+    await page.waitForTimeout(ADMISSION_POLL_MS);
+    log(`Still in Teams waiting room... ${Math.round((Date.now() - lobbyStart) / 1000)}s elapsed`);
+  }
+  throw new AdmissionError("lobby_timeout", "Bot is still in the Teams waiting room after timeout");
 }

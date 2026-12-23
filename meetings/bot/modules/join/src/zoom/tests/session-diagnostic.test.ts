@@ -1,4 +1,4 @@
-/** session-diagnostic — named Zoom sign-in cookies, lifetimes and flags, never a value. Run: npx tsx src/zoom/session-diagnostic.test.ts */
+/** session-diagnostic — named Zoom sign-in cookies, lifetimes and flags, never a value. Run: npx tsx src/zoom/tests/session-diagnostic.test.ts */
 import { describeZoomSignInCookies, cookieLifetime } from "../session-diagnostic";
 
 let failed = 0;

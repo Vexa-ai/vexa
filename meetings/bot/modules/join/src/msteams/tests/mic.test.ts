@@ -5,7 +5,7 @@
  * older ids, so the bot found no control and refused every line (`mic_unverified`). These fixtures run
  * teamsMicButtonSelectors through jsdom's CSS engine, as page.evaluate does.
  *
- * Run: npx tsx src/msteams/mic.test.ts
+ * Run: npx tsx src/msteams/tests/mic.test.ts
  */
 
 import { JSDOM } from 'jsdom';

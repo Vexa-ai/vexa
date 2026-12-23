@@ -11,7 +11,7 @@
  * over a fabricated Page (no browser): `evaluate` runs the probe in-node
  * against a stub `document`, `locator(sel).isVisible()` answers from a set.
  *
- * Run: npx tsx src/telemost/admission.test.ts
+ * Run: npx tsx src/telemost/tests/admission.test.ts
  */
 
 import { isAdmitted, isInLobby, waitForTelemostMeetingAdmission } from "../admission";

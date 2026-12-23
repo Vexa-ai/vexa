@@ -1,126 +1,31 @@
-import { AdmissionError } from '../shared/admission';
+/**
+ * Enter a Zoom meeting through the web client: open the page, wait until it offers the name field,
+ * fill the form, and click Join. What happens after the click is admission.ts.
+ *
+ * The microphone permission is granted, not dismissed: without it Zoom gives the bot no audio from
+ * the others. The bot then mutes itself in the preview.
+ */
 import { Page } from "playwright";
-import { log, callJoiningCallback, joinPolicy } from "../_host";
-import { BotConfig } from "../_host";
+import { AdmissionError } from "../shared/admission";
+import { log, callJoiningCallback, joinPolicy, BotConfig } from "../_host";
+import { checkUiLocale } from "../shared/ui-locale";
+import { redactMeetingUrl } from "../shared/url-redaction";
+import { gotoMeetingPage } from "../shared/navigation";
 import {
-  zoomNameInputSelector,
-  zoomJoinButtonSelector,
-  zoomPreviewMuteSelector,
-  zoomPreviewVideoSelector,
+  zoomNameInputSelector, zoomJoinButtonSelector, zoomPreviewMuteSelector, zoomPreviewVideoSelector,
   zoomPermissionDismissSelector,
 } from "./selectors";
-import { isZoomHost, zoomWebClientHost } from './hosts';
-import { checkUiLocale } from '../shared/ui-locale';
-import { readZoomPreJoinSnapshot, classifyZoomPreJoin, describeZoomPreJoin, isZoomSignInPage } from './prejoin-state';
-import { redactMeetingUrl, redactUrlsIn } from '../shared/url-redaction';
-import { gotoMeetingPage } from '../shared/navigation';
-
-// NOTE vs the monolith: the audio-join flow (prepareZoomWebMeeting) and the
-// per-speaker capture pipeline are RECORDING/HOST concerns and stay outside
-// this brick. The join layer only enters and observes; the "Allow" permission
-// clicks below remain because Zoom gates ADMISSION-adjacent UI behind them.
-
-/**
- * Build the Zoom Web Client URL from a meeting invite URL.
- * Input:  https://us05web.zoom.us/j/84000000051?pwd=...
- * Output: https://app.zoom.us/wc/84000000051/join?pwd=...
- *
- * For Zoom Events URLs (events.zoom.us/ejl/...) the URL is returned as-is
- * because the events page handles its own redirect to the web client.
- *
- * v0.10.5 — White-label / enterprise URL support. Some organizations
- * front Zoom behind their own portal:
- *   https://zoom-lfx.platform.linuxfoundation.org/meeting/96000000084?password=...
- *   https://corp.example.com/m/96000000084?password=...
- * Two questions arise:
- *   (a) Can we navigate the canonical Zoom web client directly,
- *       skipping the portal? Sometimes — if the portal is just a
- *       branded landing page that proxies to the same /wc/ flow.
- *   (b) Should we? NO. Many portals (LFX, AWS Chime, Bloomberg) embed
- *       extra steps the user must complete in-page (T&C consent,
- *       guest-name pre-fill, captcha, magic-link auth). Bypassing
- *       them means the bot sometimes joins, but the user can never
- *       VNC in and assist when it doesn't.
- *
- * Strategy: ONLY rewrite when the host is one of Zoom's own (hosts.ts)
- * AND the path matches /j/<digits>. Anything else returns as-is and the
- * bot navigates the original URL — letting a human VNC in to click through
- * whatever extra page the portal renders. Once past the portal, the bot's
- * selector waits pick up from the standard Zoom pre-join page (name input, etc.).
- *
- * The government cloud (zoomgov.com) is Zoom itself on its own host: same paths, its own web client.
- *
- * One portal is skipped when it can be: the Linux Foundation's LFX renders its own form with no Zoom
- * name field, and its /meeting/<digits> IS the Zoom meeting id. The `password` in that link is the
- * portal's own token, not the Zoom passcode, so the link goes to the web client only when the
- * request carried the passcode, which the bot then types into Zoom's field.
- */
-const LFX_HOST = 'zoom-lfx.platform.linuxfoundation.org';
-
-export function buildZoomWebClientUrl(meetingUrl: string, opts: { passcode?: string } = {}): string {
-  try {
-    const url = new URL(meetingUrl);
-
-    // Zoom Events URLs — return as-is; the events page redirects to the web client
-    if (url.hostname === 'events.zoom.us') {
-      return meetingUrl;
-    }
-
-    // Already a web client URL. The path decides: a query value that happens to contain "/wc/" must
-    // not send the bot to the original link. A link copied from a browser's address bar carries that
-    // browser's session (fromPWA, _x_zm_rtaid, wpk), and Zoom answers those with its app launcher, which has no
-    // name field: on Zoom's own hosts only the meeting id and `pwd` are kept. Any other form stays as it is.
-    if (url.pathname.includes('/wc/')) {
-      const wcId = isZoomHost(url.hostname)
-        && url.pathname.match(/^\/wc\/(?:join\/)?(\d{9,11})(?:\/(?:join|start)?)?$/)?.[1];
-      if (!wcId) return meetingUrl;
-      const clean = new URL(`https://${zoomWebClientHost(url.hostname)}/wc/${wcId}/join`);
-      const wcPwd = url.searchParams.get('pwd');
-      if (wcPwd) clean.searchParams.set('pwd', wcPwd);
-      return clean.toString();
-    }
-
-    // For Zoom's own hosts (hosts.ts: exact or a subdomain, NOT
-    // zoom-lfx.platform.linuxfoundation.org) we rewrite to the web-client
-    // URL — gives a faster, more reliable join (no portal, no redirects).
-    if (isZoomHost(url.hostname)) {
-      // /j/<id> is the invite link, /w/<id> the webinar link, /s/<id> the host's start link. All
-      // three name the same kind of meeting id (9-11 digits), and it is read only from the start of
-      // the path. The bot always joins as a participant: the result is the web client's join page,
-      // and only `pwd` is carried over. The host token `zak` is never forwarded, and neither is the
-      // registration token `tk`: that the web client's join page accepts it is not established.
-      const pathMatch = url.pathname.match(/^\/[jsw]\/(\d{9,11})(?!\d)/i);
-      const meetingId = pathMatch?.[1];
-      if (!meetingId || url.username || url.password) {
-        throw new Error(`Cannot extract meeting ID from Zoom URL: ${redactMeetingUrl(meetingUrl)}`);
-      }
-      const pwd = url.searchParams.get('pwd') || '';
-      const wcUrl = new URL(`https://${zoomWebClientHost(url.hostname)}/wc/${meetingId}/join`);
-      if (pwd) wcUrl.searchParams.set('pwd', pwd);
-      return wcUrl.toString();
-    }
-
-    if (url.hostname === LFX_HOST && opts.passcode?.trim()) {
-      const lfxId = url.pathname.match(/^\/meeting\/(\d{9,11})\/?$/)?.[1];
-      if (lfxId) return `https://app.zoom.us/wc/${lfxId}/join`;
-    }
-
-    // White-label / enterprise portal — return as-is so the bot navigates
-    // the portal page. The user can VNC in and assist with any
-    // extra-step UI (T&C, guest-name confirm, etc.). Bot picks back up
-    // once Zoom's pre-join name input renders.
-    return meetingUrl;
-  } catch (err: any) {
-    // If already a web client URL or unrecognised format, return as-is
-    if (meetingUrl.includes('/wc/')) return meetingUrl;
-    throw new Error(`Invalid Zoom meeting URL: ${redactMeetingUrl(meetingUrl)} — ${redactUrlsIn(err.message)}`);
-  }
-}
+import {
+  readZoomPreJoinSnapshot, classifyZoomPreJoin, describeZoomPreJoin, isZoomSignInPage,
+} from "./prejoin-state";
+import { buildZoomWebClientUrl } from "./url";
 
 const HOST_NOT_STARTED_RETRY_INTERVAL_MS = 15000;
 const ZOOM_PREJOIN_POLL_MS = 500;
+
 /** How long the app-only page must stay before it is the verdict and not a step of the page's load. */
 const ZOOM_APP_ONLY_SETTLE_MS = 8000;
+
 /** How long a saved account may sit on Zoom's sign-in page before it counts as signed out. */
 const ZOOM_SIGNED_OUT_AFTER_MS = 8000;
 
@@ -129,6 +34,7 @@ export const ZOOM_PREJOIN_HELD = 'zoom_prejoin_held';
 export const ZOOM_NAME_INPUT_MISSING = 'name_input_missing';
 export const ZOOM_APP_ONLY = 'zoom_app_only';
 
+/** Drive the page from the invite link to the click on Join. Reports "joining" once the pre-join is up. */
 export async function joinZoomMeeting(
   page: Page,
   meetingUrl: string,
@@ -137,6 +43,33 @@ export async function joinZoomMeeting(
 ): Promise<void> {
   if (!page) throw new Error('[Zoom Web] Page is required for web-based Zoom join');
 
+  await openPreJoin(page, meetingUrl, botConfig);
+  await callJoiningCallback(botConfig);
+  await checkUiLocale(page, "zoom", "pre-join");
+
+  await dismissCookieBanner(page);
+  await grantAudioPermission(page);
+  if (botConfig.authenticated) {
+    // Signed-in pre-join uses the account identity — there may be no guest name field,
+    // so don't block on it; just let the signed-in pre-join settle.
+    log('[Zoom Web] Authenticated mode — signed-in pre-join; not waiting on a guest name field');
+    await page.waitForTimeout(3000);
+  } else {
+    log('[Zoom Web] Pre-join name input present');
+  }
+  await fillPasscodeIfAsked(page, botConfig);
+  await enterName(page, botName, botConfig);
+  await waitForJoinEnabled(page);
+  await muteInPreview(page, botConfig);
+  await clickJoin(page);
+}
+
+/**
+ * Open the web client and read the page until it shows the name field. A host who has not started and
+ * a hold page are waited out within join_policy zoom.hostNotStartedMaxWaitMs; a sign-in page ends a
+ * guest's join at once. A signed-in bot does not need the name field.
+ */
+async function openPreJoin(page: Page, meetingUrl: string, botConfig: BotConfig): Promise<void> {
   // Authenticated mode: the caller hands in a persistent context already signed in to
   // Zoom (see @vexa/remote-browser). The signed-in web client uses the account identity
   // instead of a guest name, so we skip the guest name-entry flow below. THE EXPERIMENT:
@@ -144,8 +77,7 @@ export async function joinZoomMeeting(
   // allowed / use Zoom RTMS" wall that blocks anonymous web joins?
   const authenticated = !!botConfig.authenticated;
 
-  const rawUrl = meetingUrl;
-  const webClientUrl = buildZoomWebClientUrl(rawUrl, { passcode: botConfig.passcode });
+  const webClientUrl = buildZoomWebClientUrl(meetingUrl, { passcode: botConfig.passcode });
   log(`[Zoom Web] Navigating to web client: ${redactMeetingUrl(webClientUrl)}`);
 
   // White-label / enterprise URLs (LFX, AWS Chime, Bloomberg-style portals) often render an extra
@@ -153,7 +85,7 @@ export async function joinZoomMeeting(
   // bot can't automate those, but a human can VNC in and click through, so a non-canonical URL
   // (buildZoomWebClientUrl returned it as-is) gets 5 min to reach the name field. Canonical zoom.us
   // URLs keep 30 s — there is no portal layer to navigate.
-  const isWhiteLabel = rawUrl === webClientUrl && !rawUrl.includes('/wc/');
+  const isWhiteLabel = meetingUrl === webClientUrl && !meetingUrl.includes('/wc/');
   const nameInputTimeoutMs = isWhiteLabel ? 5 * 60 * 1000 : 30_000;
   if (!authenticated && isWhiteLabel) {
     log(`[Zoom Web] White-label URL — waiting up to 5 min for pre-join name input ` +
@@ -239,11 +171,10 @@ export async function joinZoomMeeting(
       throw new AdmissionError('join_failure', `[Zoom Web] ${ZOOM_NAME_INPUT_MISSING}: no pre-join name field ${Math.round(nameInputTimeoutMs / 1000)}s after the page loaded; ${describeZoomPreJoin(snapshot)}`);
     }
   }
+}
 
-  // Notify the host: joining
-  await callJoiningCallback(botConfig);
-  await checkUiLocale(page, "zoom", "pre-join");
-
+/** Clear the cookie-consent banner of the classic client; left up, it covers the name field. */
+async function dismissCookieBanner(page: Page): Promise<void> {
   // Dismiss the OneTrust cookie-consent banner if present.
   //
   // The CLASSIC web client (app.zoom.us/wc/join/<id>) renders a OneTrust
@@ -264,7 +195,10 @@ export async function joinZoomMeeting(
       }
     } catch { /* no banner — continue */ }
   }
+}
 
+/** Click "Allow" on the camera and microphone dialog, up to join_policy zoom.permissionDialogTries times. */
+async function grantAudioPermission(page: Page): Promise<void> {
   // Handle the "Use microphone and camera" permission dialog(s).
   // Zoom shows this dialog up to twice (camera+mic, then mic-only).
   // ALL bots must click "Allow" to join the audio channel — without it, Zoom
@@ -298,16 +232,10 @@ export async function joinZoomMeeting(
       break;
     }
   }
+}
 
-  if (authenticated) {
-    // Signed-in pre-join uses the account identity — there may be no guest name field,
-    // so don't block on it; just let the signed-in pre-join settle.
-    log('[Zoom Web] Authenticated mode — signed-in pre-join; not waiting on a guest name field');
-    await page.waitForTimeout(3000);
-  } else {
-    log('[Zoom Web] Pre-join name input present');
-  }
-
+/** Fill the passcode field when the page shows one. Throws passcode_required when none was given. */
+async function fillPasscodeIfAsked(page: Page, botConfig: BotConfig): Promise<void> {
   // Some meetings show a passcode-entry pre-join page that includes a
   // passcode input ABOVE the name input. If a passcode field is visible
   // and we have a passcode in botConfig, fill it. If a passcode field is
@@ -325,7 +253,10 @@ export async function joinZoomMeeting(
       throw new Error('[Zoom Web] passcode_required: meeting requires a passcode but botConfig.passcode is empty; pass passcode to the embedder or include ?pwd=... in the meeting URL');
     }
   }
+}
 
+/** Type the bot's name. A signed-in bot keeps the account's name and types only into an empty field. */
+async function enterName(page: Page, botName: string, botConfig: BotConfig): Promise<void> {
   // Fill name using REAL keyboard events.
   //
   // Earlier versions used a "React-compatible native setter" trick that
@@ -338,7 +269,7 @@ export async function joinZoomMeeting(
   //
   // Real keyboard events (focus + type) trigger Zoom's full input pipeline
   // including the validation that enables the Join button.
-  if (authenticated) {
+  if (botConfig.authenticated) {
     // Signed-in: keep the account identity. Leave any pre-filled name as-is; only type a
     // fallback if the field is unexpectedly empty (so the Join button can still enable).
     const nameField = page.locator(zoomNameInputSelector).first();
@@ -360,7 +291,10 @@ export async function joinZoomMeeting(
     await page.keyboard.type(botName, { delay: 30 });
     log(`[Zoom Web] Name typed: "${botName}"`);
   }
+}
 
+/** Wait for Zoom to enable Join, long enough for a person to clear a captcha or a sign-in wall. Never throws: the click is tried either way. */
+async function waitForJoinEnabled(page: Page): Promise<void> {
   // Wait for Zoom to enable the Join button. The CLASSIC web client gates
   // #joinBtn behind a Google reCAPTCHA ("I'm not a robot" + image challenge)
   // that an automated agent cannot clear — a human must solve it via noVNC.
@@ -392,7 +326,10 @@ export async function joinZoomMeeting(
     { timeout: joinEnableTimeoutMs },
   ).then(() => log('[Zoom Web] Join button enabled — proceeding to click'))
    .catch(() => log('[Zoom Web] WARNING: Join button still disabled after wait; will attempt click anyway'));
+}
 
+/** Mute the microphone and stop the camera in the preview. A bot that speaks keeps its microphone on. */
+async function muteInPreview(page: Page, botConfig: BotConfig): Promise<void> {
   // Ensure mic is muted in preview for recorder bots (they only need to receive audio).
   // Voice agent bots keep mic unmuted so Zoom grants audio access for TTS output.
   const isVoiceAgent = !!(botConfig as any).voiceAgentEnabled;
@@ -423,7 +360,10 @@ export async function joinZoomMeeting(
   } catch {
     log('[Zoom Web] Could not toggle preview video (may already be off)');
   }
+}
 
+/** Click Join from inside the page: an overlay on the preview blocks an ordinary click. */
+async function clickJoin(page: Page): Promise<void> {
   // Click Join via DOM, bypassing Playwright's pointer-event interception
   // checks. Zoom's preview screen sometimes overlays a `.preview-meeting-info`
   // div on top of the Join button — Playwright's `.click()` waits for the

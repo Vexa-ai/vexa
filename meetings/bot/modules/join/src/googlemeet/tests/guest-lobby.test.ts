@@ -10,13 +10,11 @@
  *   5. A re-knock on the same Page is a new knock: the guest step it shows is pressed again (#2094).
  *
  * The page is a stand-in (no browser, no Google): it models only visibility by selector and a click.
- * Run: npx tsx src/googlemeet/guest-step.test.ts
+ * Run: npx tsx src/googlemeet/tests/guest-lobby.test.ts
  */
 import { googleContinueAsGuestSelectors, googleNameInputSelectors } from '../selectors';
-import {
-  waitForAnySelector,
-  pressContinueAsGuestIfPresent,
-} from '../join';
+import { waitForAnySelector } from '../lobby-wait';
+import { pressContinueAsGuestIfPresent } from '../guest-lobby';
 
 let passed = 0, failed = 0;
 function assert(cond: boolean, msg: string): void {

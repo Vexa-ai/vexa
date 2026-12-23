@@ -9,19 +9,19 @@
  *   2. proceed (click the CTA / knock) when the account is signed in but not
  *      pre-admitted (no name input);
  *   3. do both on a NON-ENGLISH lobby, where every English-literal selector
- *      misses and only the structural (jsname/attribute) selectors match —
- *      the selectors.ts prod-failure class (ids 13951/13952/14018/14153).
+ *      misses and only the structural (jsname/attribute) selectors match.
  *
  * The test drives joinGoogleMeeting itself against a fabricated Playwright-Page
  * stand-in (no browser, no live meeting, no Google) — so deleting the guard
  * call inside the join path turns this suite RED offline, which no other suite
  * did (#756).
  *
- * Run: npx tsx src/googlemeet/session.test.ts
+ * Run: npx tsx src/googlemeet/tests/signed-in-lobby.test.ts
  */
 
-import { joinGoogleMeeting, isGoogleSignedOutLobby, AuthSessionError } from '../join';
-import { googleAuthJoinCtaSelectors, googleSignedOutLobbyProbeSelectors } from '../selectors';
+import { joinGoogleMeeting } from '../join';
+import { isGoogleSignedOutLobby, AuthSessionError } from '../signed-in-lobby';
+import { googleAuthJoinCtaSelectors, googleContinueAsGuestSelectors, googleSignedOutLobbyProbeSelectors } from '../selectors';
 
 // Structural (locale-agnostic) vs English-literal selector split, derived from
 // the exported arrays so the fixtures track the shipped selectors.
@@ -132,6 +132,26 @@ function check(name: string, ok: boolean, detail = '') {
     const err = await join(page).then(() => null, (e: unknown) => e);
     check('signed-in, not pre-admitted → join proceeds (no error)', err === null, String(err));
     check('…and the CTA was clicked exactly once', page.clicks.length === 1, `clicks: ${page.clicks}`);
+  }
+
+  // 2b. Signed out on the lobby variant with a «Continue as guest» step: no name input, no join button.
+  {
+    const page = mockPage([...googleContinueAsGuestSelectors]);
+    let waited = 0;
+    page.waitForTimeout = async (ms: number) => { waited += ms; };
+    const err = await join(page).then(() => null, (e: unknown) => e);
+    check('«Continue as guest» with no name input → AuthSessionError', err instanceof AuthSessionError && err.outcome === 'auth_session_missing', String(err));
+    check('…at once, without waiting for a join button', waited < 10_000, `${waited} ms`);
+    check('…and nothing was clicked', page.clicks.length === 0, `clicks: ${page.clicks}`);
+  }
+  // 2c. The same step rendering only while the bot waits for its join button.
+  {
+    const visible: string[] = [];
+    const page = mockPage(visible);
+    let waits = 0;
+    page.waitForTimeout = async () => { if (++waits === 8) visible.push(...googleContinueAsGuestSelectors); };
+    const err = await join(page).then(() => null, (e: unknown) => e);
+    check('«Continue as guest» that renders late → AuthSessionError too', err instanceof AuthSessionError, String(err));
   }
 
   console.log('\n=== #757 — detection is structural: non-English lobby fixtures ===');

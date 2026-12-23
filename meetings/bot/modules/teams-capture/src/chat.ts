@@ -1,15 +1,9 @@
 /**
- * MS Teams chat reader — SHARED browser module (bot + extension), mirror of
- * zoom-chat.ts. Watches the Teams chat / meeting-chat panel and emits each new
- * message as { sender, text }. The extension wraps these into capture.v1 `chat`
- * MeetingEvents (kind:'chat', speaker:sender, text). Pure DOM observation — no
- * audio, no network.
+ * The chat reader: each new message of the meeting chat once, as sender and text.
  *
- * Teams' DOM is data-tid-driven but changes across builds, so extraction is
- * defensive: candidate container/message/sender/body selectors, plus a heuristic
- * fallback (largest leaf text = body, short text = sender). The chat panel must
- * be OPEN for messages to be in the DOM. getState() surfaces what matched + a
- * structural dump so selectors can be tuned from live telemetry.
+ * It only reads: the chat panel must be open for messages to be on the page. Teams' markup
+ * differs between releases, so each part is found by trying a list of selectors, then by shape
+ * (the longest text is the body, a short one the sender). getState says what matched.
  */
 
 export interface TeamsChatMessage { sender: string; text: string }
@@ -21,16 +15,19 @@ export interface TeamsChatOptions {
 
 export interface TeamsChat {
   destroy(): void;
+  /** What the reader matched, for tuning selectors from a live meeting. */
   getState(): {
+    /** The container selector that matched, or null while the panel is closed. */
     matchedContainer: string | null;
     seen: number;
     recent: TeamsChatMessage[];
+    /** How many elements each container selector matches now. */
     candidates: Array<{ sel: string; count: number }>;
+    /** Tag and attribute names of one message, with no text, or null. */
     sample: { sel: string; structure: string[] } | null;
   };
 }
 
-// Candidate selectors, most-specific first. Teams has used several over builds.
 const CONTAINER_SELECTORS = [
   '[data-tid="chat-pane-list"]',
   '[data-tid="message-pane-list-runway"]',
@@ -65,6 +62,10 @@ const TEXT_SELECTORS = [
   'div[dir="auto"]',
 ];
 
+/**
+ * Watch for the chat panel; once it is there, read the messages it holds and each one added.
+ * A message is emitted once, whether Teams re-renders its element or scrolls it back into view.
+ */
 export function createTeamsChat(opts: TeamsChatOptions): TeamsChat {
   const log = opts.log || (() => {});
   const seenNodes = new WeakSet<Element>();

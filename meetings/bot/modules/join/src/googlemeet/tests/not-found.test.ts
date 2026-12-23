@@ -1,10 +1,14 @@
 /**
  * A dead Google Meet link is a typed `meeting_not_found`, read from Meet's own codes.
  *
- * Run: tsx src/googlemeet/not-found.test.ts
+ * Run: tsx src/googlemeet/tests/not-found.test.ts
  */
 import { JSDOM } from "jsdom";
-import { checkForGoogleMeetingNotFound, throwIfGoogleMeetingNotFound, googleMeetingNotFoundSelector } from "../not-found";
+import { EventEmitter } from "events";
+import {
+  checkForGoogleMeetingNotFound, throwIfGoogleMeetingNotFound, watchGoogleMeetingNotFound, googleMeetingNotFoundSelector,
+} from "../not-found";
+import { knockUntilGoogleAccepts } from "../refusal";
 import { AdmissionError } from "../../shared/admission";
 
 let failed = 0, passed = 0;
@@ -41,6 +45,42 @@ const pageOf = (html: string, url = "https://meet.google.com/aaa-bbbb-ccc?hl=en"
   check("typed: AdmissionError(meeting_not_found)", err instanceof AdmissionError && err.outcome === "meeting_not_found", String(err));
   check("the message names the meeting and no account", /aaa-bbbb-ccc/.test(err.message) && !/someone/.test(err.message), err.message);
   check("the selector keys on Meet's code, not on its wording", googleMeetingNotFoundSelector === '[data-startup-code="217"]');
+
+  // What Meet says before, or without, its screen.
+  const RESOLVE = "https://meet.google.com/$rpc/google.rtc.meetings.v1.MeetingSpaceService/ResolveMeetingSpace";
+  const watchedPage = () => {
+    const events = new EventEmitter();
+    const page = Object.assign(pageOf('<button>Ask to join</button>'), { on: events.on.bind(events) });
+    watchGoogleMeetingNotFound(page);
+    return { page, events };
+  };
+  const afterError = async (name: string, message: string) => {
+    const { page, events } = watchedPage();
+    events.emit("pageerror", Object.assign(new Error(message), { name }));
+    return checkForGoogleMeetingNotFound(page);
+  };
+  const afterAnswer = async (status: number, url = RESOLVE) => {
+    const { page, events } = watchedPage();
+    events.emit("response", { status: () => status, url: () => url });
+    return checkForGoogleMeetingNotFound(page);
+  };
+  check("a thrown DisconnectedError with StartupCode = 217 is a dead link", !!(await afterError("DisconnectedError", "EndCause = 72, StartupCode = 217")));
+  check("… with StartupCode = 200, Meet's flaky refusal, is not", (await afterError("DisconnectedError", "EndCause = 72, StartupCode = 200")) === null);
+  check("… with a code that only starts with 217 is not", (await afterError("DisconnectedError", "StartupCode = 2170")) === null);
+  check("another error is not", (await afterError("ConnectError", "StartupCode = 217")) === null);
+  check("the meeting lookup answering 404 is a dead link", !!(await afterAnswer(404)));
+  check("… answering 403, the flaky refusal, is not", (await afterAnswer(403)) === null);
+  check("another call answering 404 is not", (await afterAnswer(404, "https://meet.google.com/logo.png")) === null);
+
+  let knocks = 0;
+  const dead = watchedPage();
+  const ended = await knockUntilGoogleAccepts(dead.page, 600_000, async () => {
+    knocks++;
+    dead.events.emit("response", { status: () => 404, url: () => RESOLVE });
+    await throwIfGoogleMeetingNotFound(dead.page, "https://meet.google.com/aaa-bbbb-ccc", "test");
+    return true;
+  }, Date.now, { maxKnocks: 5, sleep: async () => {}, freshenState: async () => {} }).catch((e) => e);
+  check("a dead link is never knocked on again", ended instanceof AdmissionError && ended.outcome === "meeting_not_found" && knocks === 1, `${ended} after ${knocks}`);
 
   console.log(`\n=== summary: ${passed} passed, ${failed} failed ===`);
   if (failed) process.exit(1);

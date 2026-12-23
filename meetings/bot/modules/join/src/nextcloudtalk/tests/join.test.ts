@@ -2,7 +2,7 @@
  * Nextcloud Talk join helpers: the call-URL parser, the bot credentials, the host allow-list,
  * the one request that carries the login.
  *
- * Run: npx tsx src/nextcloudtalk/join.test.ts
+ * Run: npx tsx src/nextcloudtalk/tests/join.test.ts
  */
 
 import { parseTalkCallUrl } from '../api';

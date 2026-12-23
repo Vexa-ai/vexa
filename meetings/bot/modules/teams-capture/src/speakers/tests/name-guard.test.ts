@@ -1,20 +1,20 @@
 /**
  * Name hygiene at the ONE guard — the door every name in this package walks through.
  *
- * Both failures this pins were live, on the m34 meeting, and both produced a CONFIDENT WRONG NAME
+ * Both failures this pins were seen live, in one meeting, and both produced a CONFIDENT WRONG NAME
  * rather than a blank, which is the difference between a gap someone notices and a lie nobody does:
  *
  *   • the roster listed "Vexa (Unverified)" — our own bot — because the self filter compared raw
  *     strings and the bot joins as "Vexa". That name was then handed to a human by elimination.
  *   • Teams attributed 50 captions to "Unknown user", its placeholder for a participant it cannot
  *     identify, and that string became a speaker label on a real transcript.
- *
- * Run: npx tsx src/teams-name-hygiene.test.ts
  */
 import {
-  isGeneratedDefaultBotDisplayName, isTeamsDisplayNameCandidate, isSelfDisplayName,
+  isGeneratedDefaultBotDisplayName,
+  isTeamsDisplayNameCandidate,
+  isSelfDisplayName,
   normalizeDisplayNameForIdentity,
-} from '../watcher.js';
+} from '../name-guard.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail?: string): void => {

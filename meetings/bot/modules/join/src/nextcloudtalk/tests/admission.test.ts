@@ -1,7 +1,7 @@
 /**
  * Nextcloud Talk admission and removal verdicts over a stubbed page. No browser.
  *
- * Run: npx tsx src/nextcloudtalk/admission.test.ts
+ * Run: npx tsx src/nextcloudtalk/tests/admission.test.ts
  */
 
 import { waitForNextcloudTalkMeetingAdmission } from '../admission';

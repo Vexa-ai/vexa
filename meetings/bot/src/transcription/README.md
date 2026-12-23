@@ -9,7 +9,7 @@ reported on the meeting's last lifecycle event.
 | `live-pipeline.ts` | What starts after admission: capture, recording, engine. Its start always resolves. |
 | `bot-pipeline.ts` | Picks the lane for the platform and wires the speech service and the transcript sink into it. |
 | `lane.ts` | What every lane offers the capture side: frames and naming evidence in, missing audio out. |
-| `lanes/per-channel.ts` | Google Meet, Zoom, Nextcloud Talk, a call: one channel is one speaker. |
+| `lanes/per-channel.ts` | Google Meet, Zoom, Nextcloud Talk, a call, a voice note: one channel is one speaker. |
 | `lanes/teams.ts` | Teams: one mix, split by RTP contributing source; its own window settings. |
 | `lanes/mixed.ts` | Jitsi, Telemost: one mix, cut into speakers by a segmentation model, named from hints. |
 | `segments.ts` | Each lane's segment becomes a transcript.v1 segment; an unnamed speaker becomes blank. |

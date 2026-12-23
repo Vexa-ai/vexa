@@ -49,12 +49,16 @@ const sessionArgs = getBrowserSessionArgs();
 for (const bad of [...FORBIDDEN, '--no-sandbox', '--disable-setuid-sandbox']) {
   check(!sessionArgs.includes(bad), `session args must NOT contain ${bad}`);
 }
-// session mode must expose CDP so an agent can attach over the gateway proxy
+// session mode must open the debug port so a program on the same machine can attach
 for (const cdp of CDP_DEBUG_ARGS) {
   check(sessionArgs.includes(cdp), `session args must carry CDP debug arg ${cdp}`);
 }
 check(CDP_DEBUG_ARGS.includes('--remote-debugging-port=9222'),
   'CDP_DEBUG_ARGS must bind the debugging port 9222');
+check(sessionArgs.filter((a) => a.startsWith('--remote-debugging-address=')).join() === '--remote-debugging-address=127.0.0.1',
+  'the debugging port must listen on 127.0.0.1 only');
+check(!sessionArgs.some((a) => a.startsWith('--remote-allow-origins')),
+  'no web page may attach to the debug port, so no origin is allowed');
 
 // ── 2. validateLoggedIn decision matrix (stub Page) ──────────────────────────
 type Cookie = { name: string; value: string };
@@ -92,6 +96,15 @@ async function decisionMatrix() {
   // (d) cookie present but empty value → not a live session
   r = await validateLoggedIn(makePage(accountUrl, [{ name: goodCookie, value: '' }]), google);
   check(r.loggedIn === false, `expected loggedIn=false for empty-value auth cookie; got ${r.detail}`);
+
+  // (d2) a dead saved session: Google keeps it on the account host, on the page for signed-out
+  // visitors, and its cookies are still there → not loggedIn
+  for (const dead of ['https://myaccount.google.com/intro', 'https://myaccount.google.com/intro/security?hl=en']) {
+    r = await validateLoggedIn(makePage([[0, accountUrl], [2000, dead]], [{ name: goodCookie, value: 'x' }]), google);
+    check(r.loggedIn === false, `a dead session on ${dead} must read signed out; got ${r.detail}`);
+  }
+  r = await validateLoggedIn(makePage('https://myaccount.google.com/introduction', [{ name: goodCookie, value: 'x' }]), google);
+  check(r.loggedIn === true, `only /intro itself is the signed-out page; got ${r.detail}`);
 
   // ── Zoom: the anonymous `_zm_ssid` is set the moment a sign-in page loads ──
   const zoom: AuthPlatform = 'zoom';

@@ -40,7 +40,7 @@
  *
  * No browser, no live meeting, no Google.
  *
- * Run: npx tsx src/googlemeet/join-cta.test.ts
+ * Run: npx tsx src/googlemeet/tests/lobby-cta-scan.test.ts
  */
 
 import { JSDOM } from 'jsdom';
@@ -50,12 +50,8 @@ import {
   googleLobbyIconGlyphSelectors,
   googleLobbyCtaMaxLabelChars,
 } from '../selectors';
-import {
-  findLobbyPrimaryCta,
-  waitForAnySelector,
-  waitForLobbyCta,
-  STRUCTURAL_CTA_ORIGIN,
-} from '../join';
+import { findLobbyPrimaryCta, STRUCTURAL_CTA_ORIGIN } from '../lobby-cta-scan';
+import { waitForAnySelector, waitForLobbyCta } from '../lobby-wait';
 
 let passed = 0, failed = 0;
 function assert(cond: boolean, msg: string): void {

@@ -173,7 +173,7 @@ console.log("\nTest 4: X11Input command emission (dryRun)");
   console.log("\nTest 7: locale-agnostic join/name selectors (hu UI)");
   {
     const selectorsSrc = fs.readFileSync(
-      path.join(__dirname, "..", "..", "selectors.ts"),
+      path.join(__dirname, "..", "..", "selectors/lobby.ts"),
       "utf-8"
     );
     // (a) join button: #856 reorder — the EXACT English text selector precedes the
@@ -211,7 +211,7 @@ console.log("\nTest 4: X11Input command emission (dryRun)");
     // (c) DOM match: build a Hungarian lobby (no English text anywhere) and
     // confirm the FIRST (locale-agnostic) join + name selectors match it via a
     // minimal CSS matcher. This is the localized-DOM check the English-literal
-    // selectors failed (prod ids 13951 13952 14018 14153).
+    // selectors failed.
     const huJoinBtn: El = {
       tag: "button",
       attrs: { jsname: "Qx7uuf" },
@@ -236,11 +236,11 @@ console.log("\nTest 4: X11Input command emission (dryRun)");
     assert(!matchesSelector(huJoinBtn, 'button:has-text("Ask to join")'), "English-text selector does NOT match the hu join button (the regression)");
   }
 
-  // ── 8. join.ts fails LOUD (screenshot) when no selector matches ─
-  console.log("\nTest 8: join.ts fails loud when controls are missing");
+  // ── 8. lobby-wait.ts fails LOUD (screenshot) when no selector matches ─
+  console.log("\nTest 8: lobby-wait.ts fails loud when controls are missing");
   {
-    const joinSrc = fs.readFileSync(path.join(__dirname, "..", "..", "join.ts"), "utf-8");
-    assert(/waitForAnySelector/.test(joinSrc), "join.ts uses an ordered multi-selector resolver");
+    const joinSrc = fs.readFileSync(path.join(__dirname, "..", "..", "lobby-wait.ts"), "utf-8");
+    assert(/waitForAnySelector/.test(joinSrc), "lobby-wait.ts uses an ordered multi-selector resolver");
     const fn = joinSrc.slice(joinSrc.indexOf("export async function waitForAnySelector"));
     assert(/screenshot/.test(fn) && /throw new Error/.test(fn), "selector resolver screenshots + throws on total miss (no silent skip)");
   }

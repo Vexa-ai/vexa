@@ -1,7 +1,7 @@
 /**
  * browser — the launch keeps exactly one page and blanks it: a restored profile that reopens an old
  * meeting's join URL leaves one page on about:blank, and the log names hosts only. A stand-in
- * context; no Chromium. Run: npx tsx src/browser-launch.test.ts
+ * context; no Chromium. Run: npx tsx src/tests/browser-launch.test.ts
  */
 import { keepOneBlankPage, pageHost } from '../browser';
 

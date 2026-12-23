@@ -15,7 +15,7 @@
  */
 export { createZoomSpeakers } from './speakers.js';
 export type { ZoomSpeakers } from './speakers.js';
-export { createZoomChat } from './chat/reader.js';
-export type { ZoomChat, ZoomChatMessage } from './chat/reader.js';
+export { createZoomChat } from './chat/index.js';
+export type { ZoomChat, ZoomChatMessage } from './chat/index.js';
 export { createTrackNameResolver, speakerLabel, TRACK_NAME_DEFAULTS } from './naming.js';
 export type { TrackNameResolver, TrackNameResolverOptions } from './naming.js';
