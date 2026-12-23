@@ -24,9 +24,8 @@ import { fileURLToPath } from 'node:url';
 import type { ChildProcess } from 'node:child_process';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { isSessionProfilePath, type ProvisionLoginOptions } from '@vexa/remote-browser';
-import {
-  AUTH_PLATFORM_OF, BrowserSessionConfigError, parseBrowserSession, runBrowserSession, type BrowserSessionDeps,
-} from '../browser-session.js';
+import { AUTH_PLATFORM_OF, BrowserSessionConfigError, parseBrowserSession } from '../browser-session-config.js';
+import { runBrowserSession, type BrowserSessionDeps } from '../browser-session.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CONTRACT = join(HERE, '..', '..', '..', '..', 'shared', 'contracts', 'session-profile.v1');

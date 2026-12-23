@@ -51,7 +51,8 @@ import { createSpeakQueue, micStateFromControl, type MicPort, type MicState, typ
 import { writeBackSession, shouldWriteBack, type SignInEvidence } from '../session/writeback.js';
 import { restoreSession } from '../session/restore.js';
 import { BROWSER_UTILS_PATH, type CaptureScript } from './capture-loader.js';
-import { guardMeetingNavigation, meetingNavigationPolicy, pinMeetingHostArgs, type NavigationGuard } from '../join/navigation.js';
+import { meetingNavigationPolicy, pinMeetingHostArgs } from '../join/navigation.js';
+import { guardMeetingNavigation, type NavigationGuard } from '../join/navigation-guard.js';
 
 /** Float32 PCM → base64 of its little-endian bytes — the EXACT codec wire payload, so a stored
  *  captured-signal.v1 frame round-trips through @vexa/capture-codec (encode→decode→same PCM). */

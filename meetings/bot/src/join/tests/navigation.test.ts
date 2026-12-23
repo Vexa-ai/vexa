@@ -9,8 +9,9 @@
 import { classifyJoinFailure } from '../evidence.js';
 import {
   MEETING_HOST_REFUSED, MeetingHostRefused, checkNavigation, checkWithoutLookup, meetingNavigationPolicy,
-  pinMeetingHostArgs, withNavigationRefusal, type NavigationGuard,
+  pinMeetingHostArgs,
 } from '../navigation.js';
+import { withNavigationRefusal, type NavigationGuard } from '../navigation-guard.js';
 import type { JoinDriver, JoinResult } from '../../orchestrator/ports.js';
 
 let failed = 0;

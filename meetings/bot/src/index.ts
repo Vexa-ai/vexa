@@ -49,7 +49,7 @@ import { uploadJoinFailureScreenshot } from './join/screenshot.js';
 import { describeGaps, mergeDegraded, transcriptGapsReport } from './transcription/transcript-gaps.js';
 import { createSttFaultReporter } from './transcription/stt-faults.js';
 import { failureLogsEnabled, launchSecrets, startBotLogRing } from './telemetry/log-ring.js';
-import { withNavigationRefusal } from './join/navigation.js';
+import { withNavigationRefusal } from './join/navigation-guard.js';
 import { launchBrowser, startCaptureBridge, startRecording, restartMixedCapture, createSpeakController, createChatSender, type BrowserSession } from './capture/bridge.js';
 import { createActDispatch } from './orchestrator/act-dispatch.js';
 import { createBackendPipeline, pagelessControllers, type MeetingBackendFactory } from './wiring/meeting-backend.js';
@@ -58,7 +58,7 @@ import { installSignalHandlers } from './orchestrator/signals.js';
 import { createVoiceNoteJoinDriver, createVoiceNotePipeline, createVoiceNoteSource, voiceNoteIdleMs, voiceNoteMaxActiveMs } from './recording/voice-note.js';
 import { createRedisAudioStreamReader, redisStreamClientFrom, type LiveRedisStreamClient } from './adapters/voice-note-redis.js';
 import { createSessionEnd } from './adapters/redis-session-end.js';
-import { callMaxActiveMs, createCallJoinDriver, createCallPipeline, createCallSource } from './orchestrator/call/session.js';
+import { callMaxActiveMs, createCallJoinDriver, createCallPipeline, createCallSource } from './orchestrator/call/index.js';
 import { createLiveKitRoom, type LiveKitSdk } from './adapters/livekit-room.js';
 import { runBrowserSession } from './session/browser-session.js';
 import type {

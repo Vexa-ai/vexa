@@ -22,7 +22,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { launchPersistentBrowser, type BrowserContext, type Page } from '@vexa/remote-browser';
-import { guardMeetingNavigation, meetingNavigationPolicy, MEETING_HOST_REFUSED } from '../navigation.js';
+import { meetingNavigationPolicy, MEETING_HOST_REFUSED } from '../navigation.js';
+import { guardMeetingNavigation } from '../navigation-guard.js';
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail = '') => {

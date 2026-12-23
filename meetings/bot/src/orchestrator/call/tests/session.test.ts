@@ -15,7 +15,7 @@ import {
   SHARED_SCREEN_SUFFIX,
   type CallRoom,
   type CallRoomHandlers,
-} from '../session.js';
+} from '../index.js';
 import { createBotPipeline } from '../../../transcription/bot-pipeline.js';
 import type { Invocation } from '../../../config/config.js';
 import type { TranscriptSegment } from '../../../config/contracts.js';

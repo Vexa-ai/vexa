@@ -1,24 +1,20 @@
 /**
- * Browser-session mode — the bot workload a person signs a bot account in through, or that checks one.
+ * The browser-session workload: a person signs a bot account in, or a saved account is checked.
  *
- * When the env carries `VEXA_BROWSER_SESSION` (JSON), the entry runs this instead of a meeting (index.ts
- * main). meeting-api spawns the workload with the `meeting-bot` runtime profile and no BOT_CONFIG.
+ * When the environment carries `VEXA_BROWSER_SESSION`, the entry runs this instead of a meeting.
  *
- *   signin — Xvfb is up (entrypoint.sh). The VNC password is stored with `x11vnc -storepasswd` into a
- *            private file; x11vnc serves the display on 127.0.0.1:5900 only (`-localhost`), behind that
- *            password, and websockify (`--web /usr/share/novnc 6080 localhost:5900`) is the one
- *            listener the bots network reaches. The browser opens at the platform's sign-in page
- *            (@vexa/remote-browser `provisionLogin`, launched without the CDP debug port); on
- *            confirmed sign-in the profile's SESSION_PROFILE files (`readSessionProfile`) are PUT to
- *            `save_url` as a session-profile.v1 WritebackBody with `Authorization: Bearer <token>`,
- *            and the workload exits 0. Not confirmed within `timeout_ms` ⇒ exit 1, nothing sent.
- *   verify — the profile is restored from `restore_url` (session/restore.ts, Bearer token), the
- *            browser launches on it, `validateLoggedIn` decides, and `{logged_in, detail}` is POSTed
- *            to `result_url`; exit 0. A restore or launch that fails exits 1 with no result posted —
- *            a check that could not run is not evidence the account is signed out.
+ *   signin: the live view comes up, the browser opens at the platform's sign-in page, and on
+ *           confirmed sign-in the profile's session files are PUT to `save_url`; exit 0.
+ *           Not confirmed within `timeout_ms`: exit 1, nothing sent.
+ *   verify: the profile is restored from `restore_url`, the browser launches on it, and
+ *           `{logged_in, detail}` is POSTed to `result_url`; exit 0. A restore or a launch that fails
+ *           exits 1 and posts nothing: a check that could not run is not evidence of a signed-out account.
  *
- * The profile is a credential, and so are the token and the VNC password: none of them is ever
- * logged. Log lines are `[browser-session] …`.
+ * The live view: x11vnc serves the display on 127.0.0.1:5900 only, behind a password kept in a private
+ * file; websockify on 6080 is the one listener the network reaches. The sign-in browser launches
+ * without the CDP debug port.
+ *
+ * Limit: the profile, the token and the VNC password are never logged. Log lines start `[browser-session]`.
  */
 import { spawn as nodeSpawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import { connect } from 'node:net';
@@ -42,89 +38,13 @@ import {
   type Page,
   type BrowserContext,
 } from '@vexa/remote-browser';
+import {
+  AUTH_PLATFORM_OF, parseBrowserSession, type BrowserSessionConfig,
+} from './browser-session-config.js';
 import { restoreSessionFromUrl } from './restore.js';
 
-export type BrowserSessionPlatform = 'google' | 'microsoft' | 'zoom';
-
-export interface BrowserSessionConfig {
-  mode: 'signin' | 'verify';
-  session_id: string;
-  platform: BrowserSessionPlatform;
-  token: string;
-  timeout_ms: number;
-  /** signin */
-  vnc_password?: string;
-  save_url?: string;
-  /** signin: the operator's extra sign-in hosts (a company IdP), already checked by meeting-api. */
-  extra_hosts?: string[];
-  /** verify */
-  restore_url?: string;
-  result_url?: string;
-}
-
-/** The session-profile platform behind each bot-account platform. */
-export const AUTH_PLATFORM_OF: Record<BrowserSessionPlatform, AuthPlatform> = {
-  google: 'google',
-  microsoft: 'teams',
-  zoom: 'zoom',
-};
-
-/** Thrown when VEXA_BROWSER_SESSION is missing, not JSON, or off its shape. Names the field, never its value. */
-export class BrowserSessionConfigError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'BrowserSessionConfigError';
-  }
-}
-
-const HEX32 = /^[a-f0-9]{32}$/;
-const CONTROL = /[\u0000-\u001f\u007f]/;
-const MAX_TIMEOUT_MS = 2 * 60 * 60 * 1000;
-
-function isHttpUrl(v: unknown): v is string {
-  if (typeof v !== 'string' || !v) return false;
-  try { const u = new URL(v); return u.protocol === 'http:' || u.protocol === 'https:'; } catch { return false; }
-}
-
-/** Parse + check VEXA_BROWSER_SESSION. Fields the mode needs are required; values are never echoed. */
-export function parseBrowserSession(raw: string | undefined): BrowserSessionConfig {
-  const bad = (m: string): never => { throw new BrowserSessionConfigError(`VEXA_BROWSER_SESSION: ${m}`); };
-  if (!raw || !raw.trim()) bad('missing or empty');
-  let d: any;
-  try { d = JSON.parse(raw as string); } catch { bad('not valid JSON'); }
-  if (!d || typeof d !== 'object' || Array.isArray(d)) bad('not an object');
-  if (d.mode !== 'signin' && d.mode !== 'verify') bad('mode must be "signin" or "verify"');
-  if (typeof d.session_id !== 'string' || !HEX32.test(d.session_id)) bad('session_id must be 32 lowercase hex');
-  if (!Object.prototype.hasOwnProperty.call(AUTH_PLATFORM_OF, d.platform)) bad('platform must be google, microsoft or zoom');
-  if (typeof d.token !== 'string' || !d.token || CONTROL.test(d.token)) bad('token is required');
-  if (!Number.isInteger(d.timeout_ms) || d.timeout_ms <= 0 || d.timeout_ms > MAX_TIMEOUT_MS) {
-    bad(`timeout_ms must be a positive integer of at most ${MAX_TIMEOUT_MS}`);
-  }
-  const cfg: BrowserSessionConfig = {
-    mode: d.mode, session_id: d.session_id, platform: d.platform, token: d.token, timeout_ms: d.timeout_ms,
-  };
-  if (d.mode === 'signin') {
-    if (typeof d.vnc_password !== 'string' || d.vnc_password.length < 6 || d.vnc_password.length > 128 || CONTROL.test(d.vnc_password)) {
-      bad('vnc_password is required in signin mode (6..128 printable characters)');
-    }
-    if (!isHttpUrl(d.save_url)) bad('save_url is required in signin mode (an http(s) URL)');
-    cfg.vnc_password = d.vnc_password;
-    cfg.save_url = d.save_url;
-    if (d.extra_hosts !== undefined) {
-      if (!Array.isArray(d.extra_hosts) || d.extra_hosts.length > 32
-        || !d.extra_hosts.every((h: unknown) => typeof h === 'string' && h.length > 0 && h.length <= 253 && !CONTROL.test(h))) {
-        bad('extra_hosts must be a list of at most 32 host names');
-      }
-      cfg.extra_hosts = d.extra_hosts;
-    }
-  } else {
-    if (!isHttpUrl(d.restore_url)) bad('restore_url is required in verify mode (an http(s) URL)');
-    if (!isHttpUrl(d.result_url)) bad('result_url is required in verify mode (an http(s) URL)');
-    cfg.restore_url = d.restore_url;
-    cfg.result_url = d.result_url;
-  }
-  return cfg;
-}
+const VNC_PORT = 5900;
+const WEB_PORT = 6080;
 
 /** What the mode touches outside itself — real by default, replaced in tests. */
 export interface BrowserSessionDeps {
@@ -192,9 +112,6 @@ function startDaemon(deps: BrowserSessionDeps, cmd: string, args: string[], chil
   child.once('error', (e: NodeJS.ErrnoException) => deps.log(`[browser-session] ${cmd} failed to start (${e?.code ?? 'error'})`));
   children.push(child);
 }
-
-const VNC_PORT = 5900;
-const WEB_PORT = 6080;
 
 async function runSignin(cfg: BrowserSessionConfig, deps: BrowserSessionDeps): Promise<number> {
   const display = process.env.DISPLAY || ':99';

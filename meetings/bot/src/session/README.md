@@ -7,6 +7,7 @@ over a URL meeting-api names, with a token the bot already holds.
 
 | File | Why it exists |
 |---|---|
+| `browser-session-config.ts` | What that session is asked to do, parsed and checked. |
 | `browser-session.ts` | The session in which a person signs an account in, or in which a saved one is checked. |
 | `restore.ts` | Fetches the profile before the browser starts, and checks it before use. |
 | `writeback.ts` | Hands the changed profile back after the meeting. |
