@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any, List, Mapping, Optional
 
 from vexa_shared.settings_check import values
-from vexa_shared.settings_check.probes import run_probe
+from vexa_shared.settings_check.probes import CONFIG_FAULT_KINDS, run_probe
 
 log = logging.getLogger("config.v1.preflight")
 
@@ -286,22 +286,31 @@ class SettingsCheck:
         ttl = float(spec.get("ttl_s") or 60)
         http = spec.get("http") or {}
         refresh = http.get("model_refresh")
-        failed = (self._probes.get(name) or {}).get("result") or {}
-        # Boot and explicit checks (``force``) still send audio down the real transcription path. So does the refresh
-        # after a redirect that lost the audio or the key: a model list can be read where a meeting's audio is lost.
-        if refresh and not force and failed.get("kind") != "redirected" and (env.get(refresh["mode_key"]) or "").strip() == "models":
+        hit = self._probes.get(name)
+        # A redirect that lost the audio or the key stands until audio has passed: a model list can be read where a
+        # meeting's audio is lost, and an answer that never came says nothing of the redirect.
+        redirect = (hit or {}).get("redirect")
+        if redirect:
+            ttl = min(ttl, 60)
+        # Boot and explicit checks (``force``) still send audio down the real transcription path.
+        elif refresh and not force and (env.get(refresh["mode_key"]) or "").strip() == "models":
             model = (env.get(refresh["model_key"]) or "").strip() or http.get("payload_model") or "whisper-1"
             ttl = min(ttl, 60)
             spec = {**spec, "timeout_s": min(float(spec.get("timeout_s") or 2), 3),
                     "http": {**http, "discover_model": model}}
         now = time.monotonic()
-        hit = self._probes.get(name)
         if not force and hit is not None and (now - hit["at"]) < ttl:
             return hit["result"]
         result = run_probe(spec, env)
         if "discover_model" in (spec.get("http") or {}):
             result = {**result, "check": "models"}
-        self._probes[name] = {"at": now, "result": result}
+        if result.get("kind") == "redirected":
+            redirect = result
+        elif result.get("ok"):
+            redirect = None
+        elif redirect and result.get("kind") not in CONFIG_FAULT_KINDS:
+            result = redirect
+        self._probes[name] = {"at": now, "result": result, "redirect": redirect}
         return result
 
 

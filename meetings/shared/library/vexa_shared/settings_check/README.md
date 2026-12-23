@@ -24,9 +24,12 @@ are matched as they are written, so `TRUE` listed leaves `true` alone.
 
 **What a live check never does:** it sends the key to no other host than the one that was set, and a reason shows
 of an address only scheme, host and path. It passes only
-where the bot's own request would get through: a redirect that leads to no answer or drops the audio fails it, and
-from http to https the key is not carried along, so that only a 2xx answer passes there. After such a failure the
-routine refresh sends audio again, never the model list, until the redirect is gone.
+where the bot's own request would get through. Like the bot it repeats a 307 or 308 with the same body and headers, at
+most 20 times, when the next address has the same scheme, host and port, or goes from http to https on the same host
+with the usual port on both sides. In that second case the key is not carried along, so that only a 2xx answer passes
+there. Another host, another port, and a 301, 302 or 303 are not followed and fail the check. After such a failure the
+routine refresh sends audio again, within a minute and never the model list, until audio has passed; an answer that
+never comes does not lift the fault.
 
 **Reading a setting:** `integer`, `number`, `boolean` and `text` take the key and its default and read the value as
 the check at the start did.

@@ -101,6 +101,10 @@ def _shown(url: str) -> str:
     return urllib.parse.urlunsplit((parts.scheme, parts.netloc.rpartition("@")[2], parts.path, "", ""))
 
 
+#: As often as the bot follows a redirect of one request.
+MAX_REDIRECTS = 20
+
+
 class _Redirected(Exception):
     """The endpoint answered with a redirect that is not followed. The text says why, for the reason."""
 
@@ -111,14 +115,18 @@ def _place(parts: urllib.parse.SplitResult) -> tuple:
 
 
 class _SameHost(urllib.request.HTTPRedirectHandler):
-    """Follows a redirect as the bot's own client gets through it, so that the check passes only where a
-    meeting's audio would. It goes to the same host and port with the key, or from http to https on their usual
-    ports without it; nobody configured another host to receive the key. A proxy's own key is never repeated: the
-    proxy of the next request, if there is one, is given it anew. A 307 or 308 repeats the request as it
-    was, body included, which urllib itself does not do. A POST that a 301, 302 or 303 turns into a GET loses its
-    audio and is not repeated."""
+    """Follows a redirect of the audio exactly where the bot does, so that the check passes only where a meeting's
+    audio would. The bot repeats a 307 or 308 with the same body and headers, at most 20 times, when the next
+    address has the same scheme, host and port, or goes from http to https on the same host with the usual port on
+    both sides; that second kind loses the key (`Authorization`). Another host, another port, and a 301, 302 or 303
+    are not followed and fail. A proxy's own key is never repeated: the proxy of the next request, if there is
+    one, is given it anew. urllib itself would not repeat a body."""
+
+    max_redirections = max_repeats = MAX_REDIRECTS + 1      # the count below is the one that ends it
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if sum(getattr(req, "redirect_dict", {}).values()) >= MAX_REDIRECTS:
+            raise _Redirected(f"redirects more than {MAX_REDIRECTS} times. Set the address it leads to")
         old, new = urllib.parse.urlsplit(req.full_url), urllib.parse.urlsplit(newurl)
         upgrade = _place(old) == ("http", new.hostname, 80) and _place(new) == ("https", old.hostname, 443)
         if not (_place(old) == _place(new) or upgrade):

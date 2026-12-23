@@ -13,7 +13,7 @@ import pytest
 from vexa_shared.settings_check import (CONFIG_FAULT_KINDS, CONFIGURED, MISCONFIGURED, NOT_CONFIGURED, ConfigError,
                                         SettingsCheck, probe_url)
 from vexa_shared.settings_check import probes
-from vexa_shared.settings_check.probes import _place, _SameHost, _shown
+from vexa_shared.settings_check.probes import _place, _Redirected, _SameHost, _shown
 
 DECLARATION = {
     "service": "example",
@@ -383,6 +383,78 @@ def test_a_refresh_by_the_model_list_does_not_lift_a_redirect_that_loses_the_aud
     assert settings.capability_health(env)["stt"]["state"] == CONFIGURED and b"RIFF" in endpoint.asked[-1][2]
     now[0] += 61
     assert settings.capability_health(env)["stt"]["probe"]["check"] == "models"
+
+
+@pytest.mark.parametrize("hops, passes", [(20, True), (21, False)])
+def test_a_request_is_repeated_as_often_as_the_bot_repeats_it(hops, passes):
+    class Hops(urllib.request.HTTPHandler):
+        asked = 0
+
+        def http_open(self, req):
+            Hops.asked += 1
+            body, headers = io.BytesIO(b""), Message()
+            if Hops.asked <= hops:
+                headers["Location"] = f"/{Hops.asked % 2}"      # two addresses in turn: each hop counts, not each address
+            answer = urllib.response.addinfourl(body, headers, req.full_url, 307 if Hops.asked <= hops else 200)
+            answer.msg = ""
+            return answer
+
+    asked = urllib.request.Request("http://a.example/x", data=b"audio", headers={"Authorization": "Bearer k"})
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), Hops, _SameHost)
+    if passes:
+        assert opener.open(asked).status == 200
+    else:
+        with pytest.raises(_Redirected, match="more than 20 times"):
+            opener.open(asked)
+    assert Hops.asked == 21
+
+
+def redirected_probe(tmp_path, monkeypatch, *answers, mode="models", ttl=600):
+    """The service's rows after a check at the start and one 61 s after each other, with these answers of the probe."""
+    declaration = json.loads(json.dumps(DECLARATION))
+    probe = declaration["capabilities"]["stt"]["probe"]
+    probe["ttl_s"] = ttl
+    probe["http"]["model_refresh"] = {"mode_key": "MODE", "model_key": "MODEL"}
+    settings = check(tmp_path, declaration)
+    env = {**SET, "STT_URL": "http://a.example", "STT_KEY": "k", "MODE": mode}
+    now, asked, left = [1000.0], [], list(answers)
+    monkeypatch.setattr("vexa_shared.settings_check.check.time.monotonic", lambda: now[0])
+
+    def answer(spec, _env):
+        asked.append("models" if "discover_model" in spec["http"] else "audio")
+        return dict(left.pop(0))
+
+    monkeypatch.setattr("vexa_shared.settings_check.check.run_probe", answer)
+    rows = [settings.preflight(env)["capabilities"]["stt"]]
+    for _ in answers[1:]:
+        now[0] += 61
+        rows.append(settings.capability_health(env)["stt"])
+    return rows, asked
+
+
+REDIRECT = {"ok": False, "kind": "redirected", "reason": "the address redirects"}
+NO_ANSWER = {"ok": False, "kind": "unreachable", "reason": "timed out"}
+REFUSED = {"ok": False, "kind": "unauthorized", "reason": "the key was refused"}
+PASSED = {"ok": True}
+
+
+def test_a_dropped_connection_does_not_lift_a_redirect(tmp_path, monkeypatch):
+    rows, asked = redirected_probe(tmp_path, monkeypatch, REDIRECT, NO_ANSWER, NO_ANSWER, PASSED, PASSED)
+    assert [r["state"] for r in rows] == [MISCONFIGURED] * 3 + [CONFIGURED] * 2
+    assert [r["probe"].get("kind") for r in rows] == ["redirected"] * 3 + [None] * 2
+    assert asked == ["audio"] * 4 + ["models"]
+
+
+def test_another_fault_after_a_redirect_is_named_and_audio_still_has_to_pass(tmp_path, monkeypatch):
+    rows, asked = redirected_probe(tmp_path, monkeypatch, REDIRECT, REFUSED, NO_ANSWER, PASSED)
+    assert [r["probe"].get("kind") for r in rows] == ["redirected", "unauthorized", "redirected", None]
+    assert asked == ["audio"] * 4
+
+
+@pytest.mark.parametrize("mode", ["models", ""])
+def test_a_redirect_is_checked_again_within_a_minute_whatever_the_declared_interval(tmp_path, monkeypatch, mode):
+    rows, asked = redirected_probe(tmp_path, monkeypatch, REDIRECT, PASSED, mode=mode, ttl=3600)
+    assert rows[-1]["state"] == CONFIGURED and len(asked) == 2
 
 
 def test_a_required_setting_whose_former_value_meant_the_default_is_missing(tmp_path, caplog):
