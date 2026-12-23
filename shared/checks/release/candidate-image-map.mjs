@@ -5,7 +5,10 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 import {
+  FROZEN_SERVICES,
+  SERVICE_IMAGES,
   SERVICES,
+  UNPREFIXED_IMAGES,
   imageFor,
   legacyImageFor,
   legacyRepositoryFor,
@@ -48,13 +51,17 @@ export const REQUIRED_IMAGES_V3 = [...REQUIRED_IMAGES_V2, CREDENTIAL_BROKER_IMAG
 
 // schema_version 4 (v0.13.3+): the same twelve images under their `vexaai/vexa-<service>` names.
 // v0.13.3 also pushes each under its v012- name with the same digest (image-names.mjs).
-const RENAME = new Map(SERVICES.map((s) => [legacyImageFor(s), imageFor(s)]));
+const RENAME = new Map(FROZEN_SERVICES.map((s) => [legacyImageFor(s), imageFor(s)]));
 export const REQUIRED_IMAGES_V4 = REQUIRED_IMAGES_V3.map((i) => RENAME.get(i) || i);
-export const CURRENT_SCHEMA_VERSION = 4;
-export const CURRENT_REQUIRED_IMAGES = REQUIRED_IMAGES_V4;
+
+// schema_version 5 (v1.0.0+): exactly the images this tree makes, as image-names.mjs lists them.
+export const REQUIRED_IMAGES_V5 = [...SERVICE_IMAGES, ...UNPREFIXED_IMAGES];
+export const CURRENT_SCHEMA_VERSION = 5;
+export const CURRENT_REQUIRED_IMAGES = REQUIRED_IMAGES_V5;
 
 export function requiredImagesFor(doc) {
   if (!doc) return CURRENT_REQUIRED_IMAGES;
+  if (doc.schema_version === 5) return REQUIRED_IMAGES_V5;
   if (doc.schema_version === 4) return REQUIRED_IMAGES_V4;
   if (doc.schema_version === 3) return REQUIRED_IMAGES_V3;
   return doc.schema_version === 2 ? REQUIRED_IMAGES_V2 : REQUIRED_IMAGES;
@@ -110,8 +117,14 @@ const RUNTIME_INPUTS_BY_SERVICE = {
   "mcp": [
     "meetings/clients/mcp",
   ],
+  // The images of frozen packets this tree no longer makes: their inputs are the folders they came from.
   "terminal": [
     "clients/terminal",
+  ],
+  "dashboard": [
+    "meetings/clients/dashboard",
+    "meetings/clients/transcript-rendering",
+    "meetings/shared/deploy/helm/charts/vexa/Chart.yaml",
   ],
   "flows": [
     ".dockerignore",
@@ -124,7 +137,7 @@ const RUNTIME_INPUTS_BY_SERVICE = {
 };
 
 export const RUNTIME_INPUTS_BY_IMAGE = {
-  ...Object.fromEntries(SERVICES.flatMap((s) => [
+  ...Object.fromEntries([...new Set([...FROZEN_SERVICES, ...SERVICES])].flatMap((s) => [
     [legacyImageFor(s), RUNTIME_INPUTS_BY_SERVICE[s]],
     [imageFor(s), RUNTIME_INPUTS_BY_SERVICE[s]],
   ])),
@@ -164,7 +177,9 @@ export const RUNTIME_INPUTS_BY_IMAGE = {
     "meetings/shared/contracts",
     "meetings/transcription",
     "shared/checks",
-    "clients/terminal",
+    "meetings/clients/dashboard",
+    "meetings/clients/transcript-rendering",
+    "meetings/shared/deploy/helm/charts/vexa/Chart.yaml",
     "package.json",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
@@ -203,21 +218,12 @@ const BUILD_BY_SERVICE = {
     context: "meetings/clients/mcp",
     dockerfile: "meetings/clients/mcp/Dockerfile",
   },
-  "terminal": {
-    context: "clients/terminal",
-    dockerfile: "clients/terminal/Dockerfile",
-    // THE VARIANT THIS LINE SHIPS. NEXT_PUBLIC_TERMINAL_MODE is baked into the Next.js bundle at
-    // build time (clients/terminal/Dockerfile:33,78; src/platform/mode.ts:25) — it cannot be switched
-    // by a runtime env var, so the release matrix is the only place that decides which terminal
-    // the channel publishes. Until this line existed the matrix passed NO build args at all, so
-    // the published terminal:<tag> was the full workbench while the demo the pilot was shown
-    // (app.dev.vexa.ai) was the minutes lane — the same variant/tag mismatch the Dockerfile's own
-    // note at :85-95 records from 2026-09-02, one layer up. The published image records the
-    // outcome in LABEL ai.vexa.terminal.mode, which release-validate asserts on both the amd64
-    // and arm64 identity legs; the packet (candidate-images.json) pins digests and knows nothing
-    // about variant, so that label assertion is the only thing standing between this line and a
-    // full-terminal publish.
-    build_args: "NEXT_PUBLIC_TERMINAL_MODE=minutes",
+  "dashboard": {
+    context: ".",
+    dockerfile: "meetings/clients/dashboard/Dockerfile",
+    // The /ws and /b rewrites are compiled into the image; compose's gateway address is the published
+    // default. The chart gives the browser the gateway's public address instead (dashboard.publicApiUrl).
+    build_args: "VEXA_API_URL=http://gateway:8000",
   },
   "flows": {
     context: ".",
@@ -238,7 +244,8 @@ export const BUILD_MATRIX_BY_IMAGE = {
   ...Object.fromEntries(SERVICES.flatMap((s) => [
     [legacyImageFor(s), { name: s, repository: legacyRepositoryFor(s), ...BUILD_BY_SERVICE[s] }],
     [imageFor(s), {
-      name: s, repository: repositoryFor(s), legacy_repository: legacyRepositoryFor(s),
+      name: s, repository: repositoryFor(s),
+      ...(FROZEN_SERVICES.includes(s) ? { legacy_repository: legacyRepositoryFor(s) } : {}),
       ...BUILD_BY_SERVICE[s],
     }],
   ])),
@@ -265,7 +272,7 @@ const fail = (message) => {
 
 export function validateCandidateMap(doc, expectedVersion) {
   if (!doc || typeof doc !== "object" || Array.isArray(doc)) fail("map must be an object");
-  if (![1, 2, 3, 4].includes(doc.schema_version)) fail("schema_version must be 1, 2, 3 or 4");
+  if (![1, 2, 3, 4, 5].includes(doc.schema_version)) fail("schema_version must be 1, 2, 3, 4 or 5");
   if (!VERSION.test(doc.release)) fail(`invalid stable release: ${doc.release}`);
   if (expectedVersion && doc.release !== expectedVersion) {
     fail(`map release ${doc.release} does not match requested ${expectedVersion}`);
@@ -445,6 +452,8 @@ export function candidateBuildPlanFromChangedImages(doc, changedImages) {
   }
 
   const selected = exactFull ? requiredImages : botLite;
+  const gone = selected.filter((image) => image !== "vexaai/vexa-bot" && !BUILD_MATRIX_BY_IMAGE[image]);
+  if (gone.length > 0) fail(`this tree no longer makes ${gone.join(", ")}; plan the full set without a base map`);
   return {
     mode: exactFull ? "full" : "bot-lite-delta",
     changed_images: selected,

@@ -8,9 +8,7 @@ RED→GREEN on one stack, one user, one native_meeting_id:
         refused spawn cannot orphan a `requested` row whose retry would 409 on the dedup guard).
 
   GREEN: configure STT through the SAME endpoint the wizard's Settings→Models surface calls —
-        the terminal proxies PUT /api/admin/settings/transcription verbatim to admin-api's
-        `PUT /internal/settings/transcription` (clients/terminal/src/app/api/admin/settings/
-        [key]/route.ts) — then retry the IDENTICAL POST /bots: the spawn is accepted (201).
+        admin-api's `PUT /internal/settings/transcription` — then retry the IDENTICAL POST /bots: the spawn is accepted (201).
         Presence, not liveness, is what the resolver gates on (bot-context returns the stored
         url; `request_bot` raises only when transcribe_enabled and no url resolved), so a stub
         URL on the compose network is sufficient and honest.
@@ -34,8 +32,7 @@ pytestmark = requires_docker
 
 
 def _put_transcription_setting(stack, payload: dict):
-    """The wizard's write path: terminal's /api/admin/settings/transcription is a verbatim proxy
-    to this internal endpoint (same method, body, and X-Internal-Secret header)."""
+    """The wizard's write path: admin-api's internal settings endpoint."""
     return http(
         "PUT", f"{stack.admin_api}/internal/settings/transcription",
         headers={"X-Internal-Secret": stack.internal_secret, "Content-Type": "application/json"},

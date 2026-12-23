@@ -37,7 +37,6 @@ the services that honour them.
 | **meetings/identity** | [`meetings/identity`](https://github.com/Vexa-ai/vexa/tree/main/meetings/identity/README.md) | The **authN/authZ + accounts** lane — authenticates opaque tokens to a `User`, decides ownership/scope (default-deny, P20), brokers scoped creds. Exists twice on purpose. |
 | ↳ admin-api | [`meetings/identity`](https://github.com/Vexa-ai/vexa/tree/main/meetings/identity) | The live DB-backed auth oracle (`/internal/validate`). |
 | ↳ identity_core | [`meetings/identity/identity-core/src`](https://github.com/Vexa-ai/vexa/tree/main/meetings/identity/identity-core/src) | The pure, DB-free reference library honouring `identity.v1`. |
-| **clients/terminal** | [`clients/terminal`](https://github.com/Vexa-ai/vexa/tree/main/clients/terminal/README.md) | The browser-CLI **workbench** (Next.js) — a dockview over a registry of surfaces (chat · meeting · workspace · routines · sessions · tasks). Owns no business logic; thin `/api/*` proxies to agent-api. |
 | **meetings/clients/python** | [`meetings/clients/python`](https://github.com/Vexa-ai/vexa/tree/main/meetings/clients/python/README.md) | **`vexa-slim`** — a minimal **Python** client/SDK that drives the control plane through the gateway (`api.v1`) only: peer `slim.agent.*` / `slim.meetings.*` sub-clients + a high-level cookbook. Holds no redis URL or domain internals, so it doubles as a `meetings ⊥ agent` SoC validator. |
 | **deploy** | [`deploy`](https://github.com/Vexa-ai/vexa/tree/main/meetings/shared/deploy/README.md) | The **composition** layer (Compose) — `meetings/shared/deploy/compose` brings up the whole v0.12 control plane as one ordered, health-gated stack (postgres · redis · storage + the Python services), GPU-free. `meetings/transcription/deploy` is the **separate GPU unit** for the STT service (own compose, GPU or CPU). Owns `execution-targets.v1`. |
 
@@ -57,7 +56,7 @@ sha256 per contract; CI fails if a sealed schema drifts. Grouped by owning modul
 | Contract | Owner → Consumers | What it is |
 |---|---|---|
 | `invoke.v1` | agent ← meetings transcript bridge → agent-api | The meeting → agent trigger; an `Invocation` agent-api turns into a `runtime.v1` worker. (seal: UNSEALED marker in README; hashed in seal) |
-| `workspace.v1` | agent → agent-api worker, terminal | The agent's git-repo workspace convention — durable memory; data, not platform code. |
+| `workspace.v1` | agent → agent-api worker | The agent's git-repo workspace convention — durable memory; data, not platform code. |
 
 ### meetings
 
@@ -75,7 +74,7 @@ sha256 per contract; CI fails if a sealed schema drifts. Grouped by owning modul
 
 | Contract | Owner → Consumers | What it is |
 |---|---|---|
-| `api.v1` | gateway → all clients (eval · terminal · SDKs) | The public REST + WS + MCP surface, OpenAPI 3.1, frozen to vexa `main`. |
+| `api.v1` | gateway → all clients (dashboard · eval · SDKs) | The public REST + WS + MCP surface, OpenAPI 3.1, frozen to vexa `main`. |
 | `ws.v1` | gateway → clients | The live `/ws` multiplex (transcripts · bot status · chat), pinned to `main`'s G5 gate. |
 | `logevent.v1` | all control-plane services → observability | The structured log envelope + distributed `trace_id` — the observability SSOT. |
 | `gateway-identity.v1` | gateway → agent-api, meeting-api, credential broker | The identity the gateway resolved, Ed25519-signed onto every forward (`X-Vexa-Identity`); the services behind the edge hold only the public key. |

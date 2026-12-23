@@ -1,8 +1,6 @@
 # Vexa Dashboard
 
-> **Deprecated.** The dashboard is kept for the people who already use it. It gets no new features, and
-> nothing else in this repository builds or depends on it. See [`RETIRING.md`](RETIRING.md). For new
-> work use the [API](https://docs.vexa.ai) or the [MCP server](https://docs.vexa.ai/vexa-mcp).
+The web client of a Vexa deployment. Compose, Helm and Lite all ship it.
 
 ## Why
 

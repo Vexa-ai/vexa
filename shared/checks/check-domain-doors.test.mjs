@@ -202,13 +202,13 @@ test("the edge forwards only through a declared route binding", () => {
 
 test("a client may name the edge and nothing else", () => {
   const root = fixture({
-    "clients/terminal/src/ok.ts": "const g = process.env.GATEWAY_URL;\n",
-    "clients/terminal/src/bypass.ts": "const a = process.env.AGENT_API_URL;\n",
+    "meetings/clients/extension/src/ok.ts": "const g = process.env.GATEWAY_URL;\n",
+    "meetings/clients/extension/src/bypass.ts": "const a = process.env.AGENT_API_URL;\n",
   });
   try {
     const { violations } = checkDomainDoors(root);
     assert.equal(violations.length, 1);
-    assert.equal(violations[0].site, "clients/terminal/src/bypass.ts:1");
+    assert.equal(violations[0].site, "meetings/clients/extension/src/bypass.ts:1");
     assert.match(violations[0].why, /bypassing the edge/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

@@ -1,9 +1,7 @@
+{{- if .Values.terminal }}
+{{- fail "the chart has no terminal: move terminal.publicUrl, mail and extraEnv to dashboard.*, and VEXA_ADMIN_EMAILS to adminApi.adminEmails" }}
+{{- end }}
 {{- if .Values.dashboard.enabled }}
-# DEPRECATED — the 0.10 dashboard, OFF by default (#813). It is the multi-user web UI hosted
-# production still runs against the 0.12 core; some flows (authenticated-session lifecycle,
-# browser-session provisioning) are only walkable through it today, so it ships pinned as an
-# opt-in component until the Terminal covers them. Wiring mirrors the hosted-proven shape.
-# Deprecation exit: delete this template (and its service/values block), never port it forward.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -29,7 +27,11 @@ spec:
         {{- end }}
     spec:
       enableServiceLinks: false
-      {{- include "vexa.podSecurityContext" . | nindent 6 }}
+      {{- if eq (include "vexa.securityContextDeliver" .) "true" }}
+      securityContext:
+        {{- /* 1001 is the image's USER (meetings/clients/dashboard/Dockerfile). */}}
+        {{- toYaml (merge (deepCopy (.Values.global.podSecurityContext | default dict)) (dict "runAsNonRoot" true "runAsUser" 1001 "runAsGroup" 1001 "fsGroup" 1001)) | nindent 8 }}
+      {{- end }}
       {{- with .Values.global.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -43,9 +45,7 @@ spec:
       containers:
         - name: dashboard
           {{- include "vexa.containerSecurityContext" . | nindent 10 }}
-          # NB: deliberately NOT prefixed by global.imageTag — the dashboard is a deprecated
-          # external image on its own pinned tag, not part of the release image set.
-          image: "{{ .Values.dashboard.image.repository }}:{{ .Values.dashboard.image.tag }}"
+          image: "{{ .Values.dashboard.image.repository }}:{{ .Values.global.imageTag | default .Values.dashboard.image.tag | default (include "vexa.releaseTag" .) }}"
           imagePullPolicy: {{ .Values.global.imagePullPolicy }}
           ports:
             - name: http
@@ -92,6 +92,23 @@ spec:
             - name: NEXT_PUBLIC_VEXA_WS_URL
               value: {{ .Values.dashboard.publicWsUrl | default (printf "%s/ws" (.Values.dashboard.publicApiUrl | replace "https://" "wss://" | replace "http://" "ws://")) | quote }}
             {{- end }}
+            # The mail relay the sign-in link goes through. Host, user and password are all needed.
+            - name: SMTP_HOST
+              value: {{ .Values.dashboard.mail.smtpHost | default "" | toString | quote }}
+            - name: SMTP_PORT
+              value: {{ .Values.dashboard.mail.smtpPort | default "" | toString | quote }}
+            - name: SMTP_FROM
+              value: {{ .Values.dashboard.mail.from | default "" | quote }}
+            - name: SMTP_USER
+              value: {{ .Values.dashboard.mail.user | default "" | quote }}
+            - name: SMTP_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "vexa.adminTokenSecretName" . }}
+                  key: VEXA_MAIL_SMTP_PASSWORD
+                  optional: true
+            - name: SMTP_SECURE
+              value: {{ .Values.dashboard.mail.secure | default "" | toString | quote }}
             {{- with .Values.dashboard.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -125,5 +142,12 @@ spec:
       {{- with .Values.global.tolerations }}
       tolerations:
         {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.global.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with (include "vexa.topologySpreadConstraints" (list . .Values.dashboard "dashboard")) }}
+      {{- . | nindent 6 }}
       {{- end }}
 {{- end }}

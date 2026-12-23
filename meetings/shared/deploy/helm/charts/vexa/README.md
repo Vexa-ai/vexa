@@ -1,7 +1,7 @@
 # vexa — v0.12 control-plane Helm chart
 
 Deploys the full v0.12 stack to Kubernetes: the control plane **gateway · admin-api · meeting-api ·
-runtime · agent-api**, the **terminal** web UI, and infra (`postgres` · `redis`). Recordings go to
+runtime · agent-api**, the **dashboard** web UI, and infra (`postgres` · `redis`). Recordings go to
 **your** S3-compatible bucket (`storage.s3`, required); the chart runs no object store. The
 `runtime` spawns the bot and agent-worker as on-demand Pods (`RUNTIME_BACKEND=k8s`, under the
 chart's ServiceAccount/RBAC); they are not long-running services.
@@ -41,8 +41,7 @@ ingress) and the values table. Key knobs: `global.imageTag`, `runtime.backend`
 (`k8s`|`docker`|`process`), `secrets.*` (or `secrets.existingSecretName`), `storage.s3.*`,
 `postgres/redis.enabled`, `pgbouncer.enabled`, `ingress.*`, `calendar.*` (internal calendar feeds and the
 auto-join block list), `meetingApi.transcriptionLanguage` / `meetingApi.transcriptionAllowedLanguages`
-(the deployment's default transcription language), `terminal.oidc.*` / `terminal.signinMethods`
-(sign-in through your own OIDC provider; guide: [docs.vexa.ai/sign-in-oidc](https://docs.vexa.ai/sign-in-oidc)).
+(the deployment's default transcription language).
 
 ## Identity, the MCP server and the network policy
 
@@ -82,7 +81,7 @@ auto-join block list), `meetingApi.transcriptionLanguage` / `meetingApi.transcri
   image keeps `runtime.agentWorkerImage`'s repository, so a mirrored registry supplies it. Operator
   page: [`shared/docs/docs/deployment-helm-agent-tools.mdx`](../../../../../../shared/docs/docs/deployment-helm-agent-tools.mdx).
 - **Who reaches agent-api and meeting-api.** `networkPolicy.enabled` (default on) admits agent-api traffic
-  from the gateway, the MCP service, the runtime, flows and the terminal, and meeting-api traffic from
+  from the gateway, the MCP service, the runtime, and flows, and meeting-api traffic from
   the gateway, agent-api, the MCP service, the runtime and meeting bots. Agent workers reach neither —
   they act through the gateway. Add your own peers with `networkPolicy.agentApi.extraFrom` /
   `networkPolicy.meetingApi.extraFrom`. The policy needs a CNI that enforces NetworkPolicy.
@@ -96,7 +95,7 @@ auto-join block list), `meetingApi.transcriptionLanguage` / `meetingApi.transcri
 `replicaCount > 1` alone buys rolling-update safety, not availability — the scheduler may place
 every replica on one node, so losing that node takes the whole component down. Add pod topology
 spread to force replicas apart. `global.topologySpreadConstraints` applies to **every** component
-(gateway · admin-api · meeting-api · runtime · agent-api · terminal); when a constraint omits
+(gateway · admin-api · meeting-api · runtime · agent-api · dashboard); when a constraint omits
 `labelSelector`, the chart injects **that component's own pod selector**, so one block means
 "spread each component's own replicas":
 
@@ -280,6 +279,6 @@ and `AWS_CA_BUNDLE` point at it, `NODE_EXTRA_CA_CERTS` at your PEM. The bot also
 Chromium's certificate store, which reads no bundle file. It needs no root and no writable root
 filesystem, so it runs under OpenShift restricted-v2. Unset, the chart renders exactly as before.
 
-`storage.s3.caBundle`, `terminal.oidc.caBundle`, the flows mail CA and a git provider's own
+`storage.s3.caBundle`, the flows mail CA and a git provider's own
 `caBundle` keep working as before for their own endpoint; when `storage.s3.caBundle` is set,
 `AWS_CA_BUNDLE` is left to it.

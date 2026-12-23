@@ -55,8 +55,6 @@ flowchart LR
   meeting_api -->|write| tc_stream
   agent_api -.->|read| tc_stream
   gateway -.->|read| tc_mutable
-  terminal -.->|read| tc_stream
-  terminal -.->|read| out_stream
   bot -->|write| recording_blob
   bot -.->|read| bot_hot_blob
   meeting_api -.->|read| bot_hot_blob

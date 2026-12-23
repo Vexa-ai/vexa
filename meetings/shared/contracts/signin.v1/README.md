@@ -1,7 +1,7 @@
 # signin.v1 — who may sign in, and who may become the administrator
 
-The internal wire between the terminal's server (every sign-in door) and admin-api, which holds every
-input and decides (`app/signin_allow.py`, `app/claim_code.py`). The terminal asks and obeys; it holds
+The internal wire between a client's sign-in server and admin-api, which holds every
+input and decides (`app/signin_allow.py`, `app/claim_code.py`). The client asks and obeys; it holds
 no list of its own. Internal tier only (`X-Internal-Secret`), except `POST /connect`, which takes a raw ID token and no secret.
 
 | Route | Request | Response |
@@ -15,8 +15,8 @@ no list of its own. Internal tier only (`X-Internal-Secret`), except `POST /conn
 | `POST /connect` | `ConnectRequest` | `ConnectResponse` (200); `401` the token did not verify or its email is not verified; `429` too many connects for one sign-in; `403` not admitted; `409` the account is bound to another identity of that provider |
 
 **The reason vocabularies are the contract.** `AdmittedReason`, `RefusedReason` and `ClaimReason`
-are generated into both languages by `gen.mjs` — admin-api's `app/signin_wire.py` and the terminal's
-`src/app/api/auth/signinWire.ts` — so neither side spells a reason. A reason added here reaches both
+are generated into admin-api's `app/signin_wire.py` by `gen.mjs`, so the service does not spell a reason
+itself. A reason added here reaches it
 on the next `node gen.mjs`; a generated file that no longer matches fails `validate.mjs --check`
 (gate:schema). admin-api serves the shapes as pydantic models, so a reason the schema does not know
 fails the response instead of being read as a refusal.

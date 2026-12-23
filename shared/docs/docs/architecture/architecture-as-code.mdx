@@ -40,7 +40,7 @@ requirement does not resolve:
 
 - **single-writer (P23)** — every data carrier declares the producers allowed to write it (one, or a
   named shared set); readers never re-derive a producer's data.
-- **render-only** — the terminal renders transcript and cards; it never re-derives or republishes.
+- **render-only** — the dashboard renders transcript and cards; it never re-derives or republishes.
 - **data-egress** — every edge that carries tenant data to another system declares its posture: audio to
   `transcription` (**tenant-hosted** by default), transcript lines to the signal model, agent turns to the
   model provider, and webhook deliveries to customer URLs.

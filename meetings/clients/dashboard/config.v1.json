@@ -1,0 +1,115 @@
+{
+  "contract": "config.v1",
+  "service": "dashboard",
+  "keys": [
+    {
+      "key": "SMTP_HOST",
+      "class": "defaulted",
+      "default": "(unset — no sign-in link is mailed)",
+      "description": "The relay the emailed sign-in link goes through. Host, user and password are all needed. Compose and Lite fill the SMTP_* keys from the deployment's VEXA_MAIL_SMTP_* family, the chart from dashboard.mail.",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
+      "key": "SMTP_PORT",
+      "class": "defaulted",
+      "default": "587",
+      "description": "The relay's port.",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
+      "key": "SMTP_FROM",
+      "class": "defaulted",
+      "default": "(SMTP_USER)",
+      "description": "The From address of the sign-in mail.",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
+      "key": "SMTP_USER",
+      "class": "defaulted",
+      "default": "(unset — no sign-in link is mailed)",
+      "description": "The relay account.",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
+      "key": "SMTP_PASS",
+      "class": "defaulted",
+      "default": "(unset — no sign-in link is mailed)",
+      "description": "The relay account's password.",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ],
+      "secret": true
+    },
+    {
+      "key": "SMTP_SECURE",
+      "class": "defaulted",
+      "default": "(unset — STARTTLS when the relay offers it)",
+      "description": "`1` or `true` speaks TLS from the first byte (port 465).",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
+      "key": "AZURE_AD_CLIENT_ID",
+      "class": "defaulted",
+      "default": "(unset — no Microsoft button)",
+      "description": "The Microsoft Entra application people sign in with. Compose and Lite fill it from MICROSOFT_CLIENT_ID; on Kubernetes pass it in dashboard.extraEnv.",
+      "targets": [
+        "compose",
+        "lite"
+      ]
+    },
+    {
+      "key": "AZURE_AD_CLIENT_SECRET",
+      "class": "defaulted",
+      "default": "(unset — no Microsoft button)",
+      "description": "That application's secret (MICROSOFT_CLIENT_SECRET).",
+      "targets": [
+        "compose",
+        "lite"
+      ],
+      "secret": true
+    },
+    {
+      "key": "AZURE_AD_TENANT_ID",
+      "class": "defaulted",
+      "default": "(unset — no Microsoft button)",
+      "description": "That application's tenant (MICROSOFT_TENANT_ID). One named tenant vouches for its own addresses; on common, organizations and consumers a person is admitted only when the token says the address's domain is verified (xms_edov).",
+      "targets": [
+        "compose",
+        "lite"
+      ]
+    },
+    {
+      "key": "ALLOW_REGISTRATIONS",
+      "class": "defaulted",
+      "default": "false in every deployment here",
+      "description": "`true` lets anybody who can receive a sign-in mail or pass a provider create an account; ALLOWED_EMAIL_DOMAINS narrows that. Otherwise only existing accounts sign in.",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    }
+  ]
+}

@@ -184,14 +184,14 @@ key: {{ $ca.key | default "ca.crt" | quote }}
 {{/*
 vexa.flowsMailEnv — the mail settings every flows container reads (the worker SENDS, the mailbox
 READS, flows-api reports the capability). Rendered as explicit env entries, which win over the
-flows Secret's envFrom. SMTP falls back to terminal.mail when flows.mail.smtp.host is empty: the
+flows Secret's envFrom. SMTP falls back to dashboard.mail when flows.mail.smtp.host is empty: the
 deployment has ONE relay and an operator configures it once.
 */}}
 {{- define "vexa.flowsMailEnv" -}}
 {{- $m := .Values.flows.mail | default dict -}}
 {{- $imap := $m.imap | default dict -}}
 {{- $own := $m.smtp | default dict -}}
-{{- $term := (.Values.terminal | default dict).mail | default dict -}}
+{{- $term := (.Values.dashboard | default dict).mail | default dict -}}
 {{- $smtp := $own -}}
 {{- if not $own.host -}}
 {{- $smtp = dict "host" $term.smtpHost "port" $term.smtpPort "user" $term.user "secure" $term.secure "tlsInsecure" $term.tlsInsecure "tls" $own.tls -}}
@@ -312,21 +312,10 @@ credential broker with the broker's sensors key, mounted below. Set, it is the o
 {{/* The on-demand bot image the runtime spawns (BROWSER_IMAGE). The bot is published, never built by
 this chart. runtime.browserImage is the explicit value; global.imageTag (set) pins the standard repo. */}}
 {{/*
-The instance's administrators for admin-api's VEXA_ADMIN_EMAILS: `adminApi.adminEmails`. Before
-admin-api read this list the terminal did, and the chart told operators to set it in
-`terminal.extraEnv`; an install that still sets it there is carried over here rather than silently
-losing its admins on upgrade.
+The instance's administrators for admin-api's VEXA_ADMIN_EMAILS: `adminApi.adminEmails`.
 */}}
 {{- define "vexa.adminEmails" -}}
-{{- $emails := .Values.adminApi.adminEmails | default "" -}}
-{{- if not $emails -}}
-{{- range (.Values.terminal.extraEnv | default list) -}}
-{{- if and (kindIs "map" .) (eq (.name | default "") "VEXA_ADMIN_EMAILS") -}}
-{{- $emails = .value | default "" -}}
-{{- end -}}
-{{- end -}}
-{{- end -}}
-{{- $emails -}}
+{{- .Values.adminApi.adminEmails | default "" -}}
 {{- end -}}
 
 {{/* The default tag of every image this chart deploys: the release the chart belongs to,
@@ -487,7 +476,7 @@ merges {flows: {image: {tag: <version>@sha256:...}}} over these values and mergi
 string drops the repository silently. It is ALSO still accepted as a FLAT REF string, which is how
 a publisher digest-pins the whole tier in one value; that override wins over everything. Otherwise
 the tag follows `global.imageTag` exactly like admin-api, gateway, meeting-api, runtime and
-terminal do, so the flows tier can no longer float on a mutable `:dev` while the rest of a release
+dashboard do, so the flows tier can no longer float on a mutable `:dev` while the rest of a release
 moves to its digest (A12). One resolver, six call sites. */}}
 {{- $img := .Values.flows.image -}}
 {{- if and (kindIs "string" $img) (ne ($img | toString) "") -}}
@@ -710,7 +699,7 @@ securityContext:
 
 {{/*
 The pod securityContext for a workload whose image runs as the unprivileged uid 10001 (its
-Dockerfile USER: gateway, admin-api, meeting-api, mcp, terminal, flows): the global pod context plus
+Dockerfile USER: gateway, admin-api, meeting-api, mcp, flows): the global pod context plus
 runAsNonRoot, that uid and gid, and fsGroup 10001 so a Secret it mounts group-readable (the
 gateway's signing key, 0440) is readable by it. The global values win where both are set (an
 OpenShift range, say). Same `deliver` gate as vexa.podSecurityContext.
@@ -819,13 +808,9 @@ securityContext:
 {{- printf "http://%s:%v" (include "vexa.componentName" (list . "credential-broker")) .Values.credentialBroker.service.port -}}
 {{- end -}}
 
-{{/* The OAuth callback the broker sends Google: explicit, else the terminal's https public URL. */}}
+{{/* The OAuth callback the broker sends Google (credentialBroker.productRedirect). */}}
 {{- define "vexa.credentialBrokerRedirect" -}}
-{{- if .Values.credentialBroker.productRedirect -}}
-{{- .Values.credentialBroker.productRedirect -}}
-{{- else if hasPrefix "https://" (.Values.terminal.publicUrl | default "") -}}
-{{- printf "%s/api/auth/callback/google" (trimSuffix "/" .Values.terminal.publicUrl) -}}
-{{- end -}}
+{{- .Values.credentialBroker.productRedirect | default "" -}}
 {{- end -}}
 
 {{- /*

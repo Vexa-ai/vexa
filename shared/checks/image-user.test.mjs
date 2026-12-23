@@ -46,7 +46,7 @@ const HELM_COMPONENTS = {
   "meetings/identity/Dockerfile": ["admin-api"],
   "meetings/meeting-api/Dockerfile": ["meeting-api", "migrations"],
   "meetings/clients/mcp/Dockerfile": ["mcp"],
-  "clients/terminal/Dockerfile": ["terminal"],
+  "meetings/clients/dashboard/Dockerfile": ["dashboard"],
   "core/flows/Dockerfile": ["flows-worker", "flows-mailbox", "flows-api"],
   "core/agent/services/credential-broker/Dockerfile": ["credential-broker"],
   // values-test.yaml runs the k8s backend; the docker backend's pod asks for uid 0 (test_template.sh).

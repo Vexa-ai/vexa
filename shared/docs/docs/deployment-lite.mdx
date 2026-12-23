@@ -21,43 +21,29 @@ make lite
 `vexaai/vexa-lite:$IMAGE_TAG` (default `v012`; a locally built `vexa-lite:dev` wins when present),
 starts the `vexa-lite-postgres` and `vexa-lite-storage` sidecars on the `vexa-lite-net` Docker
 network, boots the app container, waits on the gateway health endpoint, and probes the three
-front doors, giving each up to two minutes to answer (on first boot the terminal restarts once the
-self-host key is minted):
+front doors, giving each up to two minutes to answer:
 
 | Front door | Port |
 |---|---|
 | **gateway** — the public REST API | `8056` |
-| **terminal** — the workbench UI | `3001` |
+| **dashboard** — the web client | `3001` |
 | **agent-api** — the agent control plane. The port answers health checks; clients call it through the gateway as `/agent/*`, since agent-api accepts a user only from the gateway's signed identity | `8100` |
 
-On first boot Lite mints its own credentials: a `self-host@vexa.ai` user and `bot,tx`-scoped API
-keys. Set `VEXA_API_KEY` in `.env` to bring your own key and skip the minting.
-
-`http://localhost:3001` asks you to sign in. With no mail server and no OAuth provider configured,
-the way in is a **one-time sign-in link** for `self-host@vexa.ai` that Lite prints to the container
-log once that user exists. The link works once and for an hour. Print a fresh one at any time:
+`http://localhost:3001` asks you to sign in. On first boot Lite makes the account `self-host@vexa.ai` and
+prints a **sign-in link** for it to the container log. A link works for 15 minutes; print a fresh one at
+any time:
 
 ```bash
-docker logs vexa-lite 2>&1 | grep -A2 'Sign in to the terminal'
+docker logs vexa-lite 2>&1 | grep -A2 'Sign in to the dashboard'
 docker exec vexa-lite vexa-signin-link                    # self-host@vexa.ai
-docker exec vexa-lite vexa-signin-link you@example.com    # anybody admin-api lets sign in
+docker exec vexa-lite vexa-signin-link you@example.com    # any address; the account is made if missing
 ```
 
-**Zero-login** (`VEXA_TERMINAL_ZERO_LOGIN=true`) is an explicit opt-in for a box nobody but you can
-reach: every visitor with no session acts as the self-host user, so `http://localhost:3001` opens
-signed in without a link. While it is on and the terminal listens beyond loopback, Lite prints a
-warning banner to the container log at every start. `make -C meetings/shared/deploy/lite up` publishes 3001 on every
-interface, so with zero-login on also publish it as `-p 127.0.0.1:3001:3001`. Compose and Kubernetes
-deployments have no zero-login.
+Make API keys on the dashboard's **API Keys** page. With a mail relay (`VEXA_MAIL_SMTP_*`) or a Google or
+Microsoft client set, the login page offers those too, for existing accounts only unless
+`ALLOW_REGISTRATIONS=true`: see [Authentication](/authentication#who-may-sign-in-to-the-dashboard).
 
-The terminal then asks for the **admin claim code** before anyone can become the instance's
-administrator. admin-api writes it to the container log at boot, and it works once:
-
-```bash
-docker logs vexa-lite 2>&1 | grep -A4 'ADMIN CLAIM CODE'
-```
-
-Pass `-e VEXA_ADMIN_EMAILS=you@example.com` to name the admins instead; no code is issued then.
+Pass `-e VEXA_ADMIN_EMAILS=you@example.com` to name the instance's administrators.
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
 account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
@@ -87,7 +73,7 @@ One supervisord tree runs the services a compose deployment spreads across conta
 
 | Program | Role |
 |---|---|
-| **gateway** (`:8056`), **terminal** (`:3001`), **agent-api** (`:8100`) | the three published front doors |
+| **gateway** (`:8056`), **dashboard** (`:3001`), **agent-api** (`:8100`) | the three published front doors |
 | **meeting-api, admin-api, runtime** | loopback-only (`127.0.0.1`) — reach them with `docker exec` |
 | **mcp** (`:8010`) | the MCP server, loopback-only; the gateway serves it at `/mcp` |
 | **valkey** | in-container Redis-compatible store, loopback-only |
@@ -125,10 +111,10 @@ on the bundled postgres sidecar on every run. **If you run the Lite image yourse
 `DB_PASSWORD`**: the entrypoint refuses to start on an unset value or one published in this
 repository (`postgres` included).
 
-The terminal's signing secret has no default. Leave `NEXTAUTH_SECRET` unset and the container
+The dashboard's signing secret has no default. Leave `NEXTAUTH_SECRET` unset and the container
 mints one on first boot and keeps it in `/var/lib/vexa/state` (the `vexa-lite-state` volume under
 `make lite`); or set it in `.env` to a value of at least 32 bytes (`openssl rand -hex 32`). The
-terminal refuses to start on a shorter value or one published in this repository.
+entrypoint refuses a shorter value or one published in this repository.
 
 If `~/.claude/.credentials.json` exists on the host, `make lite` mounts that one file read-only into
 a root-only directory in the container, so agents run on your Claude subscription without copying
@@ -148,7 +134,7 @@ State lives in the sidecars' named volumes and survives app-container replacemen
 |---|---|
 | Users, meetings, transcripts (Postgres) | volume `vexa-lite-pgdata` |
 | Recordings (the `vexa-lite-storage` sidecar, versitygw) | volume `vexa-lite-storagedata` — one plain file per object under `data/vexa/` |
-| The terminal's signing secret (`NEXTAUTH_SECRET`, when `.env` sets none) | volume `vexa-lite-state` at `/var/lib/vexa/state` |
+| The dashboard's signing secret (`NEXTAUTH_SECRET`, when `.env` sets none) | volume `vexa-lite-state` at `/var/lib/vexa/state` |
 | Valkey state and `/workspaces` scratch | **in-container, ephemeral** — mount `/var/lib/redis` yourself if you need it kept |
 
 The postgres sidecar runs `postgres:17-alpine`, pinned by digest in `meetings/shared/deploy/lite/Makefile` (`PG_IMAGE`):
@@ -200,7 +186,7 @@ appears on a command line.
    the runtime caller credential, Valkey's password). It writes Valkey's config and the rendered
    supervisor config into the root-only `/run/vexa`, then hands off to supervisord.
 2. **Services.** supervisord starts Valkey, admin-api, the runtime, meeting-api, agent-api, the gateway,
-   the MCP server and the terminal. Only the runtime, agent-api and meeting-api hold the runtime caller
+   the MCP server and the dashboard. Only the runtime, agent-api and meeting-api hold the runtime caller
    credential.
 3. **The runtime starts clean.** Its launcher drops every inherited variable the runtime's `config.v1`
    does not declare, so no service secret reaches the runtime or anything it spawns.

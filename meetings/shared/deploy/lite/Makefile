@@ -37,12 +37,12 @@ PG_IMAGE          ?= postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c738
 STORAGE_CONTAINER ?= vexa-lite-storage
 APP_CONTAINER     ?= vexa-lite
 PG_VOLUME         ?= vexa-lite-pgdata
-# The app container's own state (/var/lib/vexa/state): the terminal's NEXTAUTH_SECRET and agent-api's
+# The app container's own state (/var/lib/vexa/state): the dashboard's NEXTAUTH_SECRET and agent-api's
 # VEXA_DISPATCH_SIGNING_KEY, minted on first boot when .env sets none, so re-creating the container
 # keeps sign-in cookies valid and the same signing key.
 STATE_VOLUME      ?= vexa-lite-state
 HOST_GATEWAY_PORT   ?= 8056
-HOST_TERMINAL_PORT  ?= 3001
+HOST_DASHBOARD_PORT  ?= 3001
 HOST_AGENT_PORT     ?= 8100
 # Storage: versitygw (Apache-2.0) with its POSIX backend, pinned by digest. Objects are plain files
 # under data/<bucket>/ in STORAGE_VOLUME; S3 metadata (content type, ETag) rides in extended
@@ -104,7 +104,7 @@ help:
 all: env preflight up init-db test
 	@HOST=$$(hostname -I 2>/dev/null | awk '{print $$1}'); HOST=$${HOST:-localhost}; \
 	echo ""; echo "Vexa Lite is running."; \
-	echo "  Terminal:  http://$$HOST:$(HOST_TERMINAL_PORT)"; \
+	echo "  Dashboard: http://$$HOST:$(HOST_DASHBOARD_PORT)"; \
 	echo "  API docs:  http://$$HOST:$(HOST_GATEWAY_PORT)/docs"; \
 	echo "  Agent API: http://$$HOST:$(HOST_AGENT_PORT)"
 
@@ -296,14 +296,14 @@ up: preflight storage-up
 		--security-opt seccomp="$(ROOT)/meetings/runtime/src/runtime_kernel/seccomp-userns.json" \
 		--env-file $(ENV_FILE) \
 		-v $(STATE_VOLUME):/var/lib/vexa/state \
-		-p $(HOST_GATEWAY_PORT):8056 -p $(HOST_TERMINAL_PORT):3001 -p $(HOST_AGENT_PORT):8100 \
+		-p $(HOST_GATEWAY_PORT):8056 -p $(HOST_DASHBOARD_PORT):3001 -p $(HOST_AGENT_PORT):8100 \
 		-e DB_HOST=$(PG_CONTAINER) -e DB_PORT=5432 -e DB_NAME=vexa -e DB_USER=postgres -e DB_PASSWORD="$$DB_PW" \
 		-e ADMIN_API_TOKEN="$$ADMIN_TK" -e ADMIN_TOKEN="$$ADMIN_TK" \
 		-e TRANSCRIPTION_SERVICE_URL="$$TX_URL" -e TRANSCRIPTION_SERVICE_TOKEN="$$TX_TOKEN" \
 		-e MINIO_ENDPOINT=$(STORAGE_CONTAINER):9000 -e MINIO_ACCESS_KEY="$$MINIO_AK" \
 		-e MINIO_SECRET_KEY="$$MINIO_SK" -e MINIO_BUCKET=$(MINIO_BUCKET) -e MINIO_SECURE=false \
 		-e VEXA_PUBLIC_API_URL=http://localhost:$(HOST_GATEWAY_PORT) \
-		-e TERMINAL_PUBLIC_URL=http://localhost:$(HOST_TERMINAL_PORT) \
+		-e DASHBOARD_PUBLIC_URL=http://localhost:$(HOST_DASHBOARD_PORT) \
 		$$CLAUDE_MOUNT \
 		"$$IMG" > /dev/null; \
 	echo "  Waiting for the gateway (up to 3 min)..."; \
@@ -326,8 +326,7 @@ storage-where:
 init-db:
 	@echo "  ✓ Schema converges in-process on service startup"
 
-## test — probe the published front doors. Each door gets up to TEST_WAIT_SECONDS to answer: on first
-## boot provision-key.sh restarts the dashboard and terminal once the self-host key is minted. Then
+## test — probe the published front doors. Each door gets up to TEST_WAIT_SECONDS to answer. Then
 ## read every process's environment inside the container (tests/program_environments.py): the
 ## runtime caller credential is held by the runtime, agent-api and meeting-api and nothing else.
 ## Then check the services (tests/service_checks.py): the admin key is not a published one, and
@@ -337,7 +336,7 @@ init-db:
 ## another process's environment, a secret on any command line, or root's state.
 TEST_WAIT_SECONDS ?= 120
 test:
-	@FAIL=0; for ep in "$(HOST_GATEWAY_PORT):gateway" "$(HOST_AGENT_PORT):agent-api" "$(HOST_TERMINAL_PORT):terminal"; do \
+	@FAIL=0; for ep in "$(HOST_GATEWAY_PORT):gateway" "$(HOST_AGENT_PORT):agent-api" "$(HOST_DASHBOARD_PORT):dashboard"; do \
 		PORT=$${ep%%:*}; NAME=$${ep##*:}; OK=0; WAITED=0; \
 		while :; do \
 			if curl -sf -o /dev/null http://localhost:$$PORT/ 2>/dev/null || curl -sf -o /dev/null http://localhost:$$PORT/health 2>/dev/null; then OK=1; break; fi; \

@@ -70,7 +70,7 @@ $0.30/hr ([pricing](https://vexa.ai/pricing)). More calls: [Send a bot](https://
 ### Or self-host the whole stack
 
 That is also how you get the agent plane, which is not part of the hosted service.
-Self-host on one host, then explore it in the Terminal or drive it over the API.
+Self-host on one host, then explore it in the dashboard or drive it over the API.
 Linux (Ubuntu 24.04) is the production target; a Mac with Docker Desktop works fine for a local
 evaluation — everything runs in containers either way.
 
@@ -93,21 +93,19 @@ make all      # full Docker Compose stack — seeds .env, pulls the images (bot 
 When `make all` finishes it prints your key and URLs:
 
 ```text
-  Terminal UI : http://localhost:13000     # the web workbench
+  Dashboard   : http://localhost:13000     # the web client
   API gateway : http://localhost:18056     # the API
   API key     : vxa_…
 ```
 
-### Explore in the Terminal (the fast path)
+### Explore in the dashboard (the fast path)
 
-**The Terminal is the way to see what Vexa can do.** Open **`http://localhost:13000`** — you're
-already signed in to a self-host account. From the
-workbench you can, with no curl:
+Open **`http://localhost:13000`** and sign in with a link from
+`make -C meetings/shared/deploy/compose signin-link EMAIL=you@example.com`. There you can, with no curl:
 
 - **Send a bot** — paste a Meet / Zoom / Teams / Jitsi URL; a bot joins as a participant.
 - **Watch the transcript** stream in live, speaker-attributed, draft-then-confirmed.
-- **Chat with your workspace** — ask an agent that has every captured meeting as context, and watch it
-  commit what you decide.
+- **Play recordings, make API keys, set webhooks and connect a calendar.**
 
 ### Or drive it over the API
 
@@ -206,30 +204,6 @@ work: connect your calendar (ICS) and planned meetings appear with attendees —
 
 ---
 
-## 🖥️ The Terminal: AI-augmented meetings
-
-0.12 ships a **new Terminal UI** built to put the backend's scale — thousands of bots and
-agents — to work on your actual week. It opens on your meetings: coming up, live now, to review.
-
-- **An agent in your meeting, with your knowledge.** Open a live call: the transcript streams
-  speaker-attributed, and the agent has the live conversation *and* your workspace in context.
-  Ask mid-call "what did we promise them last time?" — or research a person, company, or
-  contract the moment it comes up, grounded in your wiki.
-
-- **Knowledge built on meetings — and between them.** Every planned meeting gets an agent that
-  **prepares the brief before** (who's coming, history, open threads — it interviews *you* for
-  what it can't know) and **processes the transcript after**. Arrive prepared, leave with the
-  wiki updated.
-
-- **Sharing.** Invite colleagues into a workspace — same wiki, attributed. Share a meeting with
-  its attendees — they get the **real-time feed**, not a recording link after the fact.
-
-- **Collaborative, AI-augmented meetings.** Prep a shared workspace together; during the call,
-  humans edit the brief while agents stream the transcript in and work the knowledge — one room,
-  human and AI participants on the same files.
-
----
-
 ## 📖 How-to recipes
 
 Each is a complete path to one outcome over the [Agent API](#-api-reference). Full guides at
@@ -323,7 +297,7 @@ container, bound to loopback:
 - **Bring your own inference** — point the agent at your own LLM endpoint; no inference leaves the network.
 - **Air-gapped** — everything in-VPC, **zero egress** — the posture the regulated verticals require.
 - **Targets** — `make all` (pulls) · `make dev` (builds from this checkout) · `make lite` ·
-  `make probe` (full-journey smoke) · `make down` · `make help`. Expose the Terminal via a TLS reverse proxy for
+  `make probe` (full-journey smoke) · `make down` · `make help`. Expose the dashboard via a TLS reverse proxy for
   production; full guide in the [docs](https://docs.vexa.ai).
 
 ---

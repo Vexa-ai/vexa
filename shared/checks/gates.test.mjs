@@ -170,33 +170,30 @@ test("an entrypoint.sh export that no adopted declaration carries is RED, named 
     `the failure must name the FILE AND LINE the operator has to open:\n${r.out}`);
 });
 
-// ── gate:config-contract — the terminal, adopted for the VEXA_MAIL_SMTP_* family (S2) ────────────
+// ── gate:config-contract — the dashboard, adopted by key family ─────────────────────────────────
 // A TypeScript service with no vendored preflight, scanned as `process.env.KEY`, and held to its
-// families only: a family key read or set without a declaration is RED; a key outside the family is
-// the terminal's backlog, not this gate's business yet.
-const TERMINAL_MAILER = "clients/terminal/src/app/api/auth/mailer.ts";
+// families only: a family key read or set without a declaration is RED.
+const DASHBOARD_MAIL = "meetings/clients/dashboard/src/lib/email.ts";
 
-test("a mail-family key the terminal reads but does not declare is RED, naming the file", () => {
-  const r = withEdited(TERMINAL_MAILER, "export function mailerConfig(): MailerConfig {",
-    "export function mailerConfig(): MailerConfig {\n  void process.env.VEXA_MAIL_SMTP_PHANTOM;",
-    () => runGate("config-contract"));
+test("a mail-family key the dashboard reads but does not declare is RED, naming the file", () => {
+  const r = withEdited(DASHBOARD_MAIL, /$/, "\nvoid process.env.SMTP_PHANTOM;\n", () => runGate("config-contract"));
   assert.equal(r.green, false, `an undeclared family read passed:\n${r.out}`);
-  assert.match(r.out, /terminal: undeclared env read VEXA_MAIL_SMTP_PHANTOM at clients\/terminal\/src\/app\/api\/auth\/mailer\.ts/);
+  assert.match(r.out, /dashboard: undeclared env read SMTP_PHANTOM at meetings\/clients\/dashboard\/src\/lib\/email\.ts/);
 });
 
-test("a mail-family key compose sets on the terminal without a declaration is RED", () => {
-  const r = withEdited("meetings/shared/deploy/compose/docker-compose.yml", "      - VEXA_MAIL_SMTP_HOST=${VEXA_MAIL_SMTP_HOST:-}\n      - VEXA_MAIL_SMTP_PORT=${VEXA_MAIL_SMTP_PORT:-}\n",
-    "      - VEXA_MAIL_SMTP_HOST=${VEXA_MAIL_SMTP_HOST:-}\n      - VEXA_MAIL_SMTP_PORT=${VEXA_MAIL_SMTP_PORT:-}\n      - VEXA_MAIL_SMTP_PHANTOM=1\n",
+test("a mail-family key compose sets on the dashboard without a declaration is RED", () => {
+  const r = withEdited("meetings/shared/deploy/compose/docker-compose.yml", "      - SMTP_HOST=",
+    "      - SMTP_PHANTOM=1\n      - SMTP_HOST=",
     () => runGate("config-contract"));
-  assert.equal(r.green, false, `an undeclared family key on the terminal passed:\n${r.out}`);
-  assert.match(r.out, /terminal: compose sets VEXA_MAIL_SMTP_PHANTOM/);
+  assert.equal(r.green, false, `an undeclared family key on the dashboard passed:\n${r.out}`);
+  assert.match(r.out, /dashboard: compose sets SMTP_PHANTOM/);
 });
 
-test("a declared mail-family key missing from a terminal surface is RED", () => {
-  const r = withEdited("meetings/shared/deploy/helm/charts/vexa/templates/deployment-terminal.yaml", "- name: VEXA_MAIL_SMTP_FROM",
+test("a declared mail-family key missing from a dashboard surface is RED", () => {
+  const r = withEdited("meetings/shared/deploy/helm/charts/vexa/templates/deployment-dashboard.yaml", "- name: SMTP_FROM",
     "- name: VEXA_MAIL_SMTP_FROM_RENAMED", () => runGate("config-contract"));
-  assert.equal(r.green, false, `a declared key the Helm terminal does not set passed:\n${r.out}`);
-  assert.match(r.out, /terminal: VEXA_MAIL_SMTP_FROM declared for helm but absent/);
+  assert.equal(r.green, false, `a declared key the Helm dashboard does not set passed:\n${r.out}`);
+  assert.match(r.out, /dashboard: SMTP_FROM declared for helm but absent/);
 });
 
 const COMPOSE = "meetings/shared/deploy/compose/docker-compose.yml";
@@ -396,34 +393,18 @@ test("image-licenses RED: a package installed beside the lock, or an old uv, red
   assert.match(r.out, /meetings\/identity\/Dockerfile: uv==0\.9\.22 is older than 0\.11\.15/);
 });
 
-const TERMINAL_DOCKERFILE = "clients/terminal/Dockerfile";
-const TERMINAL_NEXT_CONFIG = "clients/terminal/next.config.ts";
-const SHARP_PRUNE = " && rm -rf node_modules/sharp node_modules/@img";
-
-test("image-licenses RED: the terminal image keeping sharp (LGPL libvips) reds", () => {
-  const r = withEdited(TERMINAL_DOCKERFILE, SHARP_PRUNE, "", () => runGate("image-licenses"));
-  assert.equal(r.green, false, "the terminal's runtime tree kept sharp and the gate stayed green");
-  assert.match(r.out, /clients\/terminal\/Dockerfile \(deps-prod\) ships sharp/);
-});
-
-test("image-licenses RED: libvips back in the terminal's npm lock reds", () => {
-  const r = withEdited("clients/terminal/package-lock.json", `    "node_modules/sharp": {`,
+test("image-licenses RED: libvips back in the dashboard's npm lock reds", () => {
+  const r = withEdited("meetings/clients/dashboard/package-lock.json", `    "node_modules/sharp": {`,
     `    "node_modules/@img/sharp-libvips-linux-x64": {\n      "version": "1.3.4",\n      "license": "LGPL-3.0-or-later",\n      "optional": true\n    },\n    "node_modules/sharp": {`,
     () => runGate("image-licenses"));
   assert.equal(r.green, false, "a locked libvips sailed through");
-  assert.match(r.out, /clients\/terminal\/package-lock\.json locks @img\/sharp-libvips-linux-x64/);
+  assert.match(r.out, /meetings\/clients\/dashboard\/package-lock\.json locks @img\/sharp-libvips-linux-x64/);
 });
 
-test("image-licenses RED: Lite's terminal tree keeping sharp reds", () => {
-  const r = withEdited(LITE, SHARP_PRUNE, "", () => runGate("image-licenses"));
-  assert.equal(r.green, false, "Lite's terminal-builder kept sharp and the gate stayed green");
-  assert.match(r.out, /Dockerfile\.lite \(terminal-builder\) ships sharp/);
-});
-
-test("image-licenses RED: the terminal's image optimizer turned back on reds", () => {
-  const r = withEdited(TERMINAL_NEXT_CONFIG, "  images: { unoptimized: true },\n", "",
+test("image-licenses RED: the dashboard's image optimizer turned back on reds", () => {
+  const r = withEdited("meetings/clients/dashboard/next.config.ts", "unoptimized: true", "unoptimized: false",
     () => runGate("image-licenses"));
-  assert.equal(r.green, false, "the optimizer came back on while the images remove sharp, and the gate stayed green");
+  assert.equal(r.green, false, "the optimizer came back on over the sharp stand-in, and the gate stayed green");
   assert.match(r.out, /unoptimized/);
 });
 
@@ -644,14 +625,14 @@ test("licenses RED: dependency review may not allow a licence the classifier cal
   assert.match(r.out, /dependency-review\.yml allows LGPL-3\.0-only, which this classifier puts in Cat X/);
 });
 
-// ── S73: the terminal's npm lock is in the gate ─────────────────────────────────────────────────
-// Its images install with `npm ci` from clients/terminal/package-lock.json, which pnpm's index does
+// ── S73: the dashboard's npm lock is in the gate ─────────────────────────────────────────────────
+// Its images install with `npm ci` from meetings/clients/dashboard/package-lock.json, which pnpm's index does
 // not read. Before S73 this plant was green.
 
-test("licenses RED: a Cat X package in the terminal's npm lock is forbidden", () => {
-  const r = withEdited("clients/terminal/package-lock.json",
+test("licenses RED: a Cat X package in the dashboard's npm lock is forbidden", () => {
+  const r = withEdited("meetings/clients/dashboard/package-lock.json",
     /("node_modules\/zod": \{[^}]*?"license": ")MIT(")/, "$1LGPL-3.0-only$2", () => runGate("licenses"));
-  assert.equal(r.green, false, "the terminal's npm lock was not read");
+  assert.equal(r.green, false, "the dashboard's npm lock was not read");
   assert.match(r.out, /FORBIDDEN \(Cat X\) LGPL-3\.0-only: zod/);
 });
 
@@ -706,7 +687,7 @@ test("calm RED: a chart naming a control whose requirement schema does not exist
     (s) => s.replace('"requirement-url": "shared/docs/calm/controls/render-only.requirement.json"', '"requirement-url": "shared/docs/calm/controls/missing.requirement.json"'),
     () => runGate("calm"));
   assert.equal(green, false, out);
-  assert.match(out, /\/nodes\/terminal\/controls\/render-only\/requirements\/0: requirement-url 'shared\/docs\/calm\/controls\/missing\.requirement\.json' does not exist/);
+  assert.match(out, /\/nodes\/dashboard\/controls\/render-only\/requirements\/0: requirement-url 'shared\/docs\/calm\/controls\/missing\.requirement\.json' does not exist/);
 });
 
 test("calm RED: a requirement-url that is a remote URL is refused, not trusted to serve", () => {

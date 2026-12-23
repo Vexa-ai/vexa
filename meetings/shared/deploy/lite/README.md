@@ -11,7 +11,7 @@ containers. The runtime uses the **process backend**: meeting bots and agent wor
 **child processes** inside the container, not socket-spawned containers.
 
 - One app container instead of eight + on-demand workers
-- Full API + terminal + meeting bots + agent
+- Full API + dashboard + meeting bots + agent
 - No GPU required — transcription runs via an external API (or your own GPU service)
 
 ## Quick start
@@ -50,7 +50,8 @@ successor, speaches, configures and loads models differently, so it is not a dro
 
 After it finishes:
 
-- **Terminal:** `http://YOUR_IP:3001` (the agent-domain browser-CLI workbench)
+- **Dashboard:** `http://YOUR_IP:3001`. The container log prints a sign-in link; `docker exec vexa-lite vexa-signin-link`
+  prints a new one
 - **API:** `http://YOUR_IP:8056` (the gateway — auth, routing) · docs at `/docs`
 - **Agent API:** `http://YOUR_IP:8100`
 
@@ -71,7 +72,7 @@ Supervised by `supervisord`:
 | runtime | 8090 | spawns bot + agent workers as **child processes** (process backend) |
 | agent-api | **8100** | the agent control plane — dispatch, chat (SSE), routines |
 | mcp | 8010 (loopback) | the one assembled MCP server; the gateway relays `/mcp` to it, and every agent worker's toolbelt reaches it there |
-| terminal | **3001** | agent-domain browser-CLI workbench (Next.js + custom `server.mjs` SSE/`/ws` relay) |
+| dashboard | **3001** | the web client (Next.js): bots, transcripts, recordings, keys, webhooks |
 | redis | 6379 | bus + scheduler + per-dispatch streams (internal) |
 
 External (the `make lite` sidecars): **PostgreSQL** (metadata) and **storage** — versitygw, an S3
@@ -119,7 +120,7 @@ The repo-root `.env` (auto-seeded from `meetings/shared/deploy/compose/.env` if 
 
 | Variable | Default | Description |
 |---|---|---|
-| `TRANSCRIPTION_SERVICE_URL` / `_TOKEN` | — | STT endpoint + key, shared by the bot transcript pipeline and the terminal composer mic (dictation `/api/stt`). Unset → bots capture, no transcript; composer mic returns 503 "not configured" |
+| `TRANSCRIPTION_SERVICE_URL` / `_TOKEN` | — | STT endpoint + key of the bot transcript pipeline. Unset → bots capture, no transcript |
 | `TRANSCRIPTION_MODEL` | — | STT model id sent on every request — required by backends that validate it (Groq `whisper-large-v3-turbo`, vLLM's served name). Unset → `whisper-1` |
 | `DEFAULT_TRANSCRIPTION_LANGUAGE` | — | The language bots transcribe in when neither the request nor the person says (e.g. `de`). See [Transcription language](https://docs.vexa.ai/how-to/transcription-language) |
 | `DEFAULT_TRANSCRIPTION_ALLOWED_LANGUAGES` | — | Codes detection is restricted to, comma-separated, no spaces (e.g. `de,en`) |

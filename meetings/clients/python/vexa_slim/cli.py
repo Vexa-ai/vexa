@@ -16,7 +16,7 @@ def build_slim() -> Slim:
     key = api_key()
     if not key:
         print("ERROR: no API key — set VEXA_API_KEY (or VEXA_BOT_API_KEY), or run against a stack whose "
-              "clients/terminal/.env.local carries one.", file=sys.stderr)
+              "meetings/clients/python/.env.local may carry one.", file=sys.stderr)
         sys.exit(2)
     return Slim(gateway_url(), key)
 

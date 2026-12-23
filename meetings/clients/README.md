@@ -7,7 +7,7 @@ Each client reaches the services only through the gateway and its published cont
 | [`extension/`](extension/) | the browser extension: captures a tab and shows the live transcript |
 | [`python/`](python/) | the Python client and command line |
 | [`mcp/`](mcp/) | the MCP server: the domains' tools as one surface |
-| [`dashboard/`](dashboard/) | the hosted dashboard, deprecated |
+| [`dashboard/`](dashboard/) | the web client every deployment ships |
 | [`transcript-rendering/`](transcript-rendering/) | the published library that orders and groups live transcript segments |
 
 ## Libraries published on their own
@@ -18,12 +18,11 @@ consumer needs no workspace build step. They pass the per-directory gates like t
 - **[`transcript-rendering/`](transcript-rendering/)** — `@vexaai/transcript-rendering`: deduplication,
   ordering and speaker grouping of live transcript segments. Used by:
   - `meetings/clients/extension` — the side panel bundles its source (`build.mjs` alias);
-  - `meetings/clients/dashboard` (deprecated) — `file:../transcript-rendering`, from `dist`;
+  - `meetings/clients/dashboard` — `file:../transcript-rendering`, from `dist`;
   - `meetings/shared/checks/eval/mixed-ui` — the evaluation viewer serves `dist/index.js`.
 
 ## The dashboard
 
-- **`dashboard/`** — the hosted dashboard as it runs at dashboard.vexa.ai. **Deprecated**: kept for existing
-  users, no new features ([`RETIRING.md`](dashboard/RETIRING.md)). It is outside the pnpm workspace, and its own
-  `.gateignore` takes that tree, and only that tree, out of the per-dir gates (ADR-0007). Nothing in
-  the product builds or references it.
+- **`dashboard/`** — the web client: sign-in, bots, live and past transcripts, recordings, API keys,
+  webhooks, calendar. It is outside the pnpm workspace and installs from its own npm lock. Its
+  `.gateignore` takes it out of the per-directory gates (ADR-0007).

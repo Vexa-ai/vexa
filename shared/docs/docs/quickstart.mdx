@@ -56,14 +56,14 @@ make all          # full Docker Compose stack — pulls the published images (bo
 
 ```text
   Vexa is up.
-    Terminal UI : http://localhost:13000
+    Dashboard   : http://localhost:13000
     API gateway : http://localhost:18056
     API key     : vxa_…
 ```
 
 | Surface | URL |
 |---|---|
-| **Terminal** (web workbench UI) | `http://localhost:13000` |
+| **Dashboard** | `http://localhost:13000` |
 | **API gateway** | `http://localhost:18056` |
 
 <Note>
@@ -78,8 +78,9 @@ win 1 (transcripts), one model credential for win 2 (agent chat) — either in `
 ## 2. First win — capture a meeting (UI)
 
 <Steps>
-  <Step title="Open the terminal">
-    Go to `http://localhost:13000`. You're already signed in to a self-host account.
+  <Step title="Open the dashboard">
+    Go to `http://localhost:13000`. Sign in with a link from
+    `make -C meetings/shared/deploy/compose signin-link EMAIL=you@example.com`.
   </Step>
   <Step title="Send a bot to a meeting">
     Start a Google Meet, Zoom, or Teams call, copy the join URL, and add it from the UI. A bot joins

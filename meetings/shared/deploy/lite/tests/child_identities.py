@@ -36,7 +36,7 @@ GATEWAY = "http://127.0.0.1:8056"
 RENDERED = "/run/vexa/supervisord.conf"
 CONF = "/etc/supervisor/conf.d/vexa.conf"
 UID_BASE, SUBJECT_UID_BASE, WORKLOAD_UID_BASE = 100000, 1_000_000_000, 1_500_000_000
-ROOT_ONLY = ["/run/vexa", "/run/vexa/supervisord.conf", "/run/vexa/valkey.conf", "/run/vexa/key.env",
+ROOT_ONLY = ["/run/vexa", "/run/vexa/supervisord.conf", "/run/vexa/valkey.conf", "/run/vexa/admin-token",
              "/var/lib/redis",
              "/var/lib/vexa/state/identity/signing-key.pem", "/var/lib/vexa/state/nextauth-secret",
              "/var/lib/vexa-runtime/logs", "/var/lib/vexa/host-claude"]
@@ -343,8 +343,6 @@ def main() -> int:
         bot = ids[0] >= WORKLOAD_UID_BASE
         failures += [f"uid {ids[0]}: {b}" for b in probe_as(list(ids), gid, list(groups), others, bot)]
     failures += [f"root-only path open to others: {m}" for m in loose_modes()]
-    if not os.path.exists("/run/vexa/key.env"):
-        notes.append("self-host keys not minted on this boot (VEXA_API_KEY supplied?): key.env not checked")
     secrets_ = secret_values()
     for pid in others:
         try:

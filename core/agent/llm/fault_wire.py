@@ -4,8 +4,7 @@ Regenerate with: node core/agent/contracts/unit.v1/gen-faults.mjs
 The typed-fault vocabulary (unit.v1 ``Fault``): every ``source`` a fault may name — WHO failed — and, per
 source, every ``kind`` — HOW. One class per source holds its ``SOURCE``, one constant per kind and
 ``KINDS``. Generated with the same text into core/agent/llm/fault_wire.py and
-core/agent/shared/fault_wire.py (llm/ imports nothing from product code), and into the terminal's
-clients/terminal/src/surfaces/faultWire.ts.
+core/agent/shared/fault_wire.py (llm/ imports nothing from product code).
 """
 from __future__ import annotations
 

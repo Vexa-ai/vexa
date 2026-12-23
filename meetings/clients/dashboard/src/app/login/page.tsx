@@ -17,6 +17,7 @@ import { parseMeetingInput } from "@/lib/parse-meeting-input";
 import { savePendingMeetingUrl } from "@/lib/pending-meeting";
 import { cn } from "@/lib/utils";
 import { withBasePath } from "@/lib/base-path";
+import { signInErrorMessage } from "@/lib/oauth-email";
 
 type LoginState = "onboarding" | "email" | "sent";
 
@@ -42,6 +43,15 @@ export default function LoginPage() {
   const [meetingInput, setMeetingInput] = useState("");
   const [healthStatus, setHealthStatus] = useState<HealthStatus | null>(null);
   const [healthLoading, setHealthLoading] = useState(true);
+  const [signInError, setSignInError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const message = signInErrorMessage(new URLSearchParams(window.location.search).get("error"));
+    if (message) {
+      setSignInError(message);
+      setState("email");
+    }
+  }, []);
 
   const parsedInput = useMemo(() => parseMeetingInput(meetingInput), [meetingInput]);
   const isMeetingValid = parsedInput !== null;
@@ -175,7 +185,7 @@ export default function LoginPage() {
 
   const handleMicrosoftSignIn = async () => {
     try {
-      await signIn("microsoft", {
+      await signIn("azure-ad", {
         callbackUrl: "/",
         redirect: true,
       });
@@ -327,6 +337,13 @@ export default function LoginPage() {
         <Logo size="lg" showText={false} />
         <span className="text-lg font-semibold tracking-[-0.02em] text-foreground">vexa</span>
       </div>
+
+      {/* Why the last sign-in was refused */}
+      {signInError && (
+        <div role="alert" className="w-full max-w-md mb-4 p-4 rounded-lg bg-destructive/10 border border-destructive/20 text-sm">
+          {signInError}
+        </div>
+      )}
 
       {/* Configuration Error Banner */}
       {!healthLoading && isConfigError && (

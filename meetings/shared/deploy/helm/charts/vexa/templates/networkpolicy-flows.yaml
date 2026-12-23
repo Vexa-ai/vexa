@@ -23,7 +23,7 @@ Flows reads no Redis and calls no model provider. Inert without a CNI that enfor
 {{- $m := .Values.flows.mail | default dict }}
 {{- $graph := or (eq (toString ($m.inbox | default "")) "graph") (eq (toString ($m.notifyChannel | default "")) "graph") }}
 {{- $mailPorts := list 25 143 465 587 993 }}
-{{- range $p := list ($m.imap | default dict).port ($m.smtp | default dict).port ((.Values.terminal | default dict).mail | default dict).smtpPort }}
+{{- range $p := list ($m.imap | default dict).port ($m.smtp | default dict).port ((.Values.dashboard | default dict).mail | default dict).smtpPort }}
 {{- if $p }}{{ $mailPorts = append $mailPorts (int $p) }}{{ end }}
 {{- end }}
 {{- if $graph }}{{ $mailPorts = append $mailPorts 443 }}{{ end }}

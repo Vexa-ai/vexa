@@ -12,9 +12,7 @@ vendored third-party file is described next). The licence
 of every npm and Python dependency is checked by gate:licenses, with the
 weak-copyleft exceptions recorded in license-exceptions.json. On the npm
 side that is the pnpm workspace and every project that installs from its
-own package-lock.json (the terminal's images run `npm ci` from one). The
-deprecated dashboard (meetings/clients/dashboard) is outside the gates, and this
-line does not build it. Binaries
+own package-lock.json (the dashboard's images run `npm ci` from one). Binaries
 and model weights built into the images are listed in THIRD_PARTY_LICENSES.md.
 
 One file is vendored and modified:
@@ -36,10 +34,6 @@ botocore in the Python services) is licensed under MPL-2.0.
 
 tqdm (a dependency of faster-whisper in the transcription service) is
 licensed under MPL-2.0 AND MIT.
-
-The Geist font (the `geist` npm package, used by the terminal) is
-Copyright (c) 2023 Vercel, in collaboration with basement.studio, and is
-licensed under the SIL Open Font License, Version 1.1.
 
 NumPy (transcription service) is licensed under BSD-3-Clause. Its binary
 wheels bundle, as separate shared libraries, OpenBLAS (BSD-3-Clause),

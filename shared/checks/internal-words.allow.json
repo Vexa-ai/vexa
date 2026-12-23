@@ -4,7 +4,6 @@
     "shared/docs/releases/": "Frozen release records: a published record is kept as it was written.",
     "behavior/": "Not reworded yet: cleaned by the change that owns this folder, which then removes this entry.",
     "carve/": "Not reworded yet: cleaned by the change that owns this folder, which then removes this entry.",
-    "clients/terminal/": "Not reworded yet: cleaned by the change that owns this folder, which then removes this entry.",
     "core/agent/": "Not reworded yet: cleaned by the change that owns this folder, which then removes this entry.",
     "brain/": "Not reworded yet: cleaned by the change that owns this folder, which then removes this entry.",
     "core/crm/": "Not reworded yet: cleaned by the change that owns this folder, which then removes this entry.",

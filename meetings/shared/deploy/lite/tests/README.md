@@ -10,20 +10,16 @@
 - `test_child_isolation.py` — offline: what the image gives non-root children (read-only browser
   install, root-only Valkey data and store, the tools user, each bot's own screenshot directory,
   PulseAudio socket and X display — its cookie, and the check that its display's sockets are its own
-  Xvfb's — no VNC, Valkey's password off its command line, root's runtime directory and the self-host
-  keys root-only).
+  Xvfb's — no VNC, Valkey's password off its command line, root's runtime directory and the admin
+  key file root-only).
 
 - `test_admin_token.py` — offline: Lite's admin key is never a published value. `make up` replaces an
   unset or published `ADMIN_TOKEN` in `.env` with a minted key, the entrypoint refuses a published
   one, and the refused list is the one admin-api, meeting-api and flows use.
 
-- `test_database_password.py`, `test_dispatch_signing_key.py`, `test_terminal_secret.py` — offline: no
-  published database password, dispatch signing key or terminal secret; each is minted (and the last
+- `test_database_password.py`, `test_dispatch_signing_key.py`, `test_dashboard_secret.py` — offline: no
+  published database password, dispatch signing key or dashboard secret; each is minted (and the last
   two kept across restarts) or refused.
-
-- `test_zero_login_warning.py` — offline: `bin/zero-login-warning` prints its banner when zero-login is
-  on and the terminal binds beyond loopback (the shipped config, a LAN address, `::`), and nothing when
-  zero-login is off or the bind is loopback; the entrypoint runs it on the rendered config.
 
 - `test_env_file_hygiene.py`, `test_image_by_path_reads.py`, `test_runtime_environment.py`,
   `test_workspace_store.py` — offline: `.env.example` is a valid `--env-file`; the image ships every

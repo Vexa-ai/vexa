@@ -1,18 +1,18 @@
-"""Lite ships with sign-in on, and a fresh install still has a way in.
-
-Zero-login (`VEXA_TERMINAL_ZERO_LOGIN=true`) is an explicit opt-in: unset, a visitor with no session
-is anonymous. The first-run door is then a one-time sign-in link for the self-host person, printed to
-the container log by `bin/provision-key.sh` once admin-api has created that person, and on demand by
-`bin/vexa-signin-link` (the terminal's own minting rule, tested in clients/terminal
-`signinLinkCli.test.ts`). These rows run the real entrypoint line and the real provisioner against a
-fake admin-api.
+"""A fresh Lite install has a way in: a sign-in link for the self-host person, printed to the container
+log by `bin/provision-key.sh` once admin-api answers, and on demand by `bin/vexa-signin-link`. The rows
+run the real provisioner, the real link command and the dashboard's own link script against a fake
+admin-api.
 """
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import http.server
 import json
 import os
 import re
+import stat
 import subprocess
 import threading
 from pathlib import Path
@@ -21,26 +21,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[5]
 LITE = ROOT / "meetings" / "shared" / "deploy" / "lite"
-ENTRY = LITE / "entrypoint.sh"
+DASHBOARD = ROOT / "meetings" / "clients" / "dashboard"
 PROVISION = LITE / "bin" / "provision-key.sh"
-
-
-def _entry_default(value: str | None) -> str:
-    line = next(l for l in ENTRY.read_text().splitlines() if l.startswith("export VEXA_TERMINAL_ZERO_LOGIN="))
-    env = {"PATH": os.environ["PATH"]}
-    if value is not None:
-        env["VEXA_TERMINAL_ZERO_LOGIN"] = value
-    return subprocess.run(["sh", "-c", f'{line}; printf %s "$VEXA_TERMINAL_ZERO_LOGIN"'], env=env,
-                          capture_output=True, text=True, check=True).stdout
-
-
-def test_zero_login_is_off_unless_the_operator_opts_in():
-    assert _entry_default(None) == "false"
-    assert _entry_default("") == "false"
-
-
-def test_the_explicit_opt_in_still_turns_it_on():
-    assert _entry_default("true") == "true"
 
 
 class _FakeAdminApi(http.server.BaseHTTPRequestHandler):
@@ -63,8 +45,8 @@ class _FakeAdminApi(http.server.BaseHTTPRequestHandler):
         self._send(404, {})
 
     def do_POST(self):
-        if "/tokens" in self.path:
-            return self._send(200, {"token": "vxa_test_token"})
+        if self.path == "/admin/users" and self.headers.get("X-Admin-API-Key") == "admin":
+            return self._send(200, {"id": 7})
         self._send(404, {})
 
 
@@ -77,40 +59,38 @@ def admin_api():
     srv.server_close()
 
 
-def _provision(tmp_path: Path, zero_login: str | None) -> str:
-    """Run the real provisioner with a stub `vexa-signin-link` on PATH (the link itself is the
-    terminal's rule, tested there) and no supervisorctl."""
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir(parents=True)
-    stub = bin_dir / "vexa-signin-link"
-    stub.write_text('#!/bin/sh\necho "http://localhost:3001/api/auth/redeem?t=STUB-$1"\n')
-    stub.chmod(0o755)
-    script = PROVISION.read_text().replace("/usr/local/bin/vexa-signin-link", "vexa-signin-link")
-    copy = tmp_path / "provision-key.sh"
-    copy.write_text(script)
-    env = {"PATH": f"{bin_dir}:{os.environ['PATH']}", "ADMIN_API_TOKEN": "admin"}
-    if zero_login is not None:
-        env["VEXA_TERMINAL_ZERO_LOGIN"] = zero_login
-    run = subprocess.run(["bash", str(copy)], env=env, capture_output=True, text=True, timeout=60)
-    return run.stdout + run.stderr
+def test_a_fresh_install_prints_a_sign_in_link_the_dashboard_accepts(tmp_path, admin_api):
+    run_dir, state = tmp_path / "run", tmp_path / "state"
+    run_dir.mkdir(); state.mkdir()
+    secret = "s" * 64
+    (state / "nextauth-secret").write_text(secret + "\n")
+    link = tmp_path / "vexa-signin-link"
+    link.write_text((LITE / "bin" / "vexa-signin-link").read_text()
+                    .replace("/run/vexa", str(run_dir)).replace("/app/dashboard", str(DASHBOARD))
+                    .replace("http://localhost:8001", "http://127.0.0.1:8001"))
+    link.chmod(0o755)
+    provision = tmp_path / "provision-key.sh"
+    provision.write_text(PROVISION.read_text().replace("/usr/local/bin/vexa-signin-link", str(link))
+                         .replace("/run/vexa", str(run_dir)).replace("http://localhost:8001", "http://127.0.0.1:8001"))
+    env = {"PATH": os.environ["PATH"], "ADMIN_API_TOKEN": "admin", "VEXA_LITE_STATE_DIR": str(state)}
+    run = subprocess.run(["bash", str(provision)], env=env, capture_output=True, text=True, timeout=60)
+    assert "Sign in to the dashboard (valid for 15 minutes)" in run.stdout, run.stdout + run.stderr
+    token = re.search(r"http://localhost:3001/auth/verify\?token=(\S+)", run.stdout).group(1)
+    head, claims, signature = token.split(".")
+    want = hmac.new(secret.encode(), f"{head}.{claims}".encode(), hashlib.sha256).digest()
+    assert base64.urlsafe_b64decode(signature + "==") == want
+    assert json.loads(base64.urlsafe_b64decode(claims + "=="))["email"] == "self-host@vexa.ai"
+
+    # `docker exec` starts without the minted admin key: the link command reads the saved one
+    env.pop("ADMIN_API_TOKEN")
+    again = subprocess.run([str(link), "you@example.com"], env=env, capture_output=True, text=True, timeout=30)
+    assert again.returncode == 0 and "/auth/verify?token=" in again.stdout, again.stderr
+    assert stat.S_IMODE((run_dir / "admin-token").stat().st_mode) == 0o600
 
 
-def test_a_fresh_install_prints_a_one_time_sign_in_link_and_zero_login_does_not(tmp_path, admin_api):
-    """One test, three runs: the fake admin-api holds the provisioner's fixed port (8001)."""
-    out = _provision(tmp_path / "off", "false")
-    assert "Sign in to the terminal (one use, valid for 1 hour)" in out
-    assert re.search(r"http://localhost:3001/api/auth/redeem\?t=STUB-self-host@vexa\.ai", out)
-    assert "docker exec <this container> vexa-signin-link" in out
-    # unset is the default, and prints it too
-    assert "redeem?t=STUB-self-host@vexa.ai" in _provision(tmp_path / "unset", None)
-    # with zero-login opted in, no link
-    on = _provision(tmp_path / "on", "true")
-    assert "self-host keys provisioned" in on and "redeem?t=" not in on
-
-
-def test_the_image_ships_the_link_command_and_the_provisioner_calls_it():
+def test_the_image_ships_the_link_command_and_registrations_are_closed():
     dockerfile = (LITE / "Dockerfile.lite").read_text()
     assert "meetings/shared/deploy/lite/bin/vexa-signin-link" in dockerfile
-    assert "/usr/local/bin/vexa-signin-link self-host@vexa.ai" in PROVISION.read_text()
-    wrapper = (LITE / "bin" / "vexa-signin-link").read_text()
-    assert "node scripts/signin-link.mjs" in wrapper and "nextauth-secret" in wrapper
+    assert "/app/dashboard/scripts/signin-link.mjs" in dockerfile
+    entry = (LITE / "entrypoint.sh").read_text()
+    assert 'export ALLOW_REGISTRATIONS="${ALLOW_REGISTRATIONS:-false}"' in entry

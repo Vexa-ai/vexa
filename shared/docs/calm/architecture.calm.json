@@ -912,35 +912,6 @@
    ]
   },
   {
-   "unique-id": "terminal",
-   "node-type": "webclient",
-   "name": "terminal",
-   "description": "terminal \u2014 client",
-   "metadata": [
-    {
-     "path": "clients/terminal"
-    }
-   ],
-   "controls": {
-    "render-only": {
-     "description": "A reader must not re-derive a producer's data. The terminal renders raw|processed; it must NOT contain a transcript-shaping transform (e.g. clustering).",
-     "requirements": [
-      {
-       "requirement-url": "shared/docs/calm/controls/render-only.requirement.json",
-       "config": {
-        "control-id": "vexa-p23-render-only",
-        "name": "Render-only consumer",
-        "description": "This consumer renders a producer's data and never re-derives it; gate:dataflow fails on a forbidden transform in its source.",
-        "forbidden-symbols": [
-         "buildMeetingNotes"
-        ]
-       }
-      }
-     ]
-    }
-   }
-  },
-  {
    "unique-id": "segments-stream",
    "node-type": "data-asset",
    "name": "transcription_segments (stream)",
@@ -1108,105 +1079,6 @@
     },
     {
      "stage": "raw"
-    }
-   ]
-  },
-  {
-   "unique-id": "terminal-app",
-   "node-type": "module",
-   "name": "terminal/app",
-   "description": "Next.js routes + SSE proxy (terminal)",
-   "metadata": [
-    {
-     "path": "clients/terminal/src/app"
-    }
-   ]
-  },
-  {
-   "unique-id": "terminal-canvas",
-   "node-type": "module",
-   "name": "terminal/canvas",
-   "description": "render engine: kit, runtime, useMeeting, notes (terminal)",
-   "metadata": [
-    {
-     "path": "clients/terminal/src/canvas"
-    }
-   ]
-  },
-  {
-   "unique-id": "terminal-contributions",
-   "node-type": "module",
-   "name": "terminal/contributions",
-   "description": "contributed surfaces/commands (terminal)",
-   "metadata": [
-    {
-     "path": "clients/terminal/src/contributions"
-    }
-   ]
-  },
-  {
-   "unique-id": "terminal-data",
-   "node-type": "module",
-   "name": "terminal/data",
-   "description": "HTTP data access (terminal): the fail-loud API client, secret redaction and the workspace API; imports only platform",
-   "metadata": [
-    {
-     "path": "clients/terminal/src/data"
-    }
-   ]
-  },
-  {
-   "unique-id": "terminal-platform",
-   "node-type": "module",
-   "name": "terminal/platform",
-   "description": "the client substrate (terminal): DI, stores, commands, and the window-event and chat-turn vocabulary the surfaces share; imports no other terminal folder",
-   "metadata": [
-    {
-     "path": "clients/terminal/src/platform"
-    }
-   ]
-  },
-  {
-   "unique-id": "terminal-surfaces",
-   "node-type": "module",
-   "name": "terminal/surfaces",
-   "description": "state stores + surfaces (meetingLive, chat, gatewayWS) (terminal)",
-   "metadata": [
-    {
-     "path": "clients/terminal/src/surfaces"
-    }
-   ]
-  },
-  {
-   "unique-id": "terminal-ui-kit",
-   "node-type": "module",
-   "name": "terminal/ui-kit",
-   "description": "shared UI primitives (terminal)",
-   "metadata": [
-    {
-     "path": "clients/terminal/src/ui-kit"
-    }
-   ]
-  },
-  {
-   "unique-id": "terminal-workbench",
-   "node-type": "module",
-   "name": "terminal/workbench",
-   "description": "dockview workbench shell (terminal)",
-   "metadata": [
-    {
-     "path": "clients/terminal/src/workbench"
-    }
-   ]
-  },
-  {
-   "unique-id": "terminal-minutes",
-   "node-type": "module",
-   "name": "terminal/minutes",
-   "description": "the Minutes one-object shell \u2014 every room is a page + a conversation (replaces the workbench in minutes mode)",
-   "metadata": [
-    {
-     "path": "clients/terminal/src/minutes"
     }
    ]
   },
@@ -1603,14 +1475,31 @@
   {
    "unique-id": "dashboard",
    "node-type": "webclient",
-   "name": "dashboard (deprecated)",
-   "description": "dashboard \u2014 DEPRECATED 0.10 web client, shipped as an off-by-default compose/helm option while still load-bearing (#813): the multi-user UI hosted production runs against the 0.12 core via the gateway's hosted-compat surface. External pinned image (vexaai/dashboard), not built from this tree; versions on its own tag, never global.imageTag. Deprecation exit: deleted when the terminal covers the authenticated-session/browser-session flows.",
+   "name": "dashboard",
+   "description": "dashboard \u2014 the web client: sign-in, sending bots, live and past transcripts, recordings, API keys, webhooks, the calendar",
    "metadata": [
     {
-     "path": "meetings/shared/deploy/compose",
-     "external-image": "vexaai/dashboard"
+     "path": "meetings/clients/dashboard"
     }
-   ]
+   ],
+   "controls": {
+    "render-only": {
+     "description": "A reader must not re-derive a producer's data. The dashboard renders raw|processed; it must NOT contain a transcript-shaping transform (e.g. clustering).",
+     "requirements": [
+      {
+       "requirement-url": "shared/docs/calm/controls/render-only.requirement.json",
+       "config": {
+        "control-id": "vexa-p23-render-only",
+        "name": "Render-only consumer",
+        "description": "This consumer renders a producer's data and never re-derives it; gate:dataflow fails on a forbidden transform in its source.",
+        "forbidden-symbols": [
+         "buildMeetingNotes"
+        ]
+       }
+      }
+     ]
+    }
+   }
   },
   {
    "unique-id": "flows",
@@ -2661,7 +2550,7 @@
    "unique-id": "brain-edge.v1",
    "node-type": "contract",
    "name": "brain-edge.v1",
-   "description": "brain-edge.v1 — the brain's own front door: which paths the edge refuses and which it forwards. Unsealed",
+   "description": "brain-edge.v1 \u2014 the brain's own front door: which paths the edge refuses and which it forwards. Unsealed",
    "metadata": [
     {
      "path": "brain/shared/contracts/brain-edge.v1",
@@ -2673,7 +2562,7 @@
    "unique-id": "guard.v1",
    "node-type": "contract",
    "name": "guard.v1",
-   "description": "guard.v1 — request screening policy as data. Unsealed",
+   "description": "guard.v1 \u2014 request screening policy as data. Unsealed",
    "metadata": [
     {
      "path": "brain/shared/contracts/guard.v1",
@@ -2685,7 +2574,7 @@
    "unique-id": "brain-api.v1",
    "node-type": "contract",
    "name": "api.v1",
-   "description": "api.v1 — the state core's HTTP API: routes, bodies and refusals, pinned by brain/core.seal.json",
+   "description": "api.v1 \u2014 the state core's HTTP API: routes, bodies and refusals, pinned by brain/core.seal.json",
    "metadata": [
     {
      "path": "brain/shared/contracts/api.v1",
@@ -2697,7 +2586,7 @@
    "unique-id": "brain-automation.v1",
    "node-type": "contract",
    "name": "automation.v1",
-   "description": "automation.v1 — what an automation is: data only",
+   "description": "automation.v1 \u2014 what an automation is: data only",
    "metadata": [
     {
      "path": "brain/shared/contracts/automation.v1",
@@ -2709,7 +2598,7 @@
    "unique-id": "brain-broker.v1",
    "node-type": "contract",
    "name": "broker.v1",
-   "description": "broker.v1 — the wire between the state core and its credential broker",
+   "description": "broker.v1 \u2014 the wire between the state core and its credential broker",
    "metadata": [
     {
      "path": "brain/shared/contracts/broker.v1",
@@ -2721,7 +2610,7 @@
    "unique-id": "brain-kind.v1",
    "node-type": "contract",
    "name": "kind.v1",
-   "description": "kind.v1 — what a landed Kind declaration does to every write",
+   "description": "kind.v1 \u2014 what a landed Kind declaration does to every write",
    "metadata": [
     {
      "path": "brain/shared/contracts/kind.v1",
@@ -2733,7 +2622,7 @@
    "unique-id": "brain-limits.v1",
    "node-type": "contract",
    "name": "limits.v1",
-   "description": "limits.v1 — the operator's Limits record",
+   "description": "limits.v1 \u2014 the operator's Limits record",
    "metadata": [
     {
      "path": "brain/shared/contracts/limits.v1",
@@ -2745,7 +2634,7 @@
    "unique-id": "brain-mapping.v1",
    "node-type": "contract",
    "name": "mapping.v1",
-   "description": "mapping.v1 — how an outside answer becomes facts",
+   "description": "mapping.v1 \u2014 how an outside answer becomes facts",
    "metadata": [
     {
      "path": "brain/shared/contracts/mapping.v1",
@@ -2757,7 +2646,7 @@
    "unique-id": "brain-predicate.v1",
    "node-type": "contract",
    "name": "predicate.v1",
-   "description": "predicate.v1 — find's condition on node fields",
+   "description": "predicate.v1 \u2014 find's condition on node fields",
    "metadata": [
     {
      "path": "brain/shared/contracts/predicate.v1",
@@ -2769,7 +2658,7 @@
    "unique-id": "brain-record.v1",
    "node-type": "contract",
    "name": "record.v1",
-   "description": "record.v1 — the facts the core writes itself",
+   "description": "record.v1 \u2014 the facts the core writes itself",
    "metadata": [
     {
      "path": "brain/shared/contracts/record.v1",
@@ -2781,7 +2670,7 @@
    "unique-id": "brain-sql.v1",
    "node-type": "contract",
    "name": "sql.v1",
-   "description": "sql.v1 — what the API's database role may call and read",
+   "description": "sql.v1 \u2014 what the API's database role may call and read",
    "metadata": [
     {
      "path": "brain/shared/contracts/sql.v1",
@@ -2793,7 +2682,7 @@
    "unique-id": "brain-toolstep.v1",
    "node-type": "contract",
    "name": "toolstep.v1",
-   "description": "toolstep.v1 — a declared tool's step: its placeholders",
+   "description": "toolstep.v1 \u2014 a declared tool's step: its placeholders",
    "metadata": [
     {
      "path": "brain/shared/contracts/toolstep.v1",
@@ -2805,7 +2694,7 @@
    "unique-id": "brain-worker.v1",
    "node-type": "contract",
    "name": "worker.v1",
-   "description": "worker.v1 — the fact stream as the worker reads it in process",
+   "description": "worker.v1 \u2014 the fact stream as the worker reads it in process",
    "metadata": [
     {
      "path": "brain/shared/contracts/worker.v1",
@@ -2817,7 +2706,7 @@
    "unique-id": "brain-credential-broker.v1",
    "node-type": "contract",
    "name": "credential-broker.v1",
-   "description": "credential-broker.v1 — the brain broker's copy of credential-broker.v1 (a later revision of the same wire; the contract's README says why two copies exist), pinned by brain/broker.seal.json",
+   "description": "credential-broker.v1 \u2014 the brain broker's copy of credential-broker.v1 (a later revision of the same wire; the contract's README says why two copies exist), pinned by brain/broker.seal.json",
    "metadata": [
     {
      "path": "brain/shared/contracts/credential-broker.v1",
@@ -2829,7 +2718,7 @@
    "unique-id": "brain-held-connections.v1",
    "node-type": "contract",
    "name": "held-connections.v1",
-   "description": "held-connections.v1 — list, secret and state over a Connection the broker holds for an owner",
+   "description": "held-connections.v1 \u2014 list, secret and state over a Connection the broker holds for an owner",
    "metadata": [
     {
      "path": "brain/shared/contracts/held-connections.v1",
@@ -3158,61 +3047,6 @@
      "access": "read"
     }
    ]
-  },
-  {
-   "unique-id": "terminal-reads-tc",
-   "relationship-type": {
-    "connects": {
-     "source": {
-      "node": "terminal"
-     },
-     "destination": {
-      "node": "tc-stream"
-     }
-    }
-   },
-   "metadata": [
-    {
-     "access": "read"
-    }
-   ]
-  },
-  {
-   "unique-id": "terminal-reads-out",
-   "relationship-type": {
-    "connects": {
-     "source": {
-      "node": "terminal"
-     },
-     "destination": {
-      "node": "out-stream"
-     }
-    }
-   },
-   "metadata": [
-    {
-     "access": "read"
-    }
-   ]
-  },
-  {
-   "unique-id": "terminal-composed",
-   "relationship-type": {
-    "composed-of": {
-     "container": "terminal",
-     "nodes": [
-      "terminal-app",
-      "terminal-canvas",
-      "terminal-contributions",
-      "terminal-data",
-      "terminal-minutes",
-      "terminal-platform",
-      "terminal-surfaces",
-      "terminal-ui-kit",
-      "terminal-workbench"
-     ]
-    }
-   }
   },
   {
    "unique-id": "bot-writes-recording",
@@ -3653,26 +3487,6 @@
    "description": "the call listener: joins hidden and subscribe-only, and transcribes every audio track each participant publishes, on that participant's channel"
   },
   {
-   "unique-id": "terminal-livekit",
-   "relationship-type": {
-    "connects": {
-     "source": {
-      "node": "terminal"
-     },
-     "destination": {
-      "node": "livekit"
-     }
-    }
-   },
-   "protocol": "WebSocket",
-   "metadata": [
-    {
-     "access": "write"
-    }
-   ],
-   "description": "the terminal's page in a person's browser joins a call itself, not the terminal server (signalling over WebSocket; media over the UDP range)"
-  },
-  {
    "unique-id": "aa-object-store",
    "relationship-type": {
     "connects": {
@@ -3968,7 +3782,7 @@
      }
     }
    },
-   "description": "proxy /bots /transcripts /meetings /recordings and per-calendar sync — and, on the service door, the flows tier's allow-listed meetings calls with the subject's identity signed here (scopes bot+tx)",
+   "description": "proxy /bots /transcripts /meetings /recordings and per-calendar sync \u2014 and, on the service door, the flows tier's allow-listed meetings calls with the subject's identity signed here (scopes bot+tx)",
    "protocol": "HTTPS"
   },
   {
@@ -3984,7 +3798,7 @@
      }
     }
    },
-   "description": "proxy /agent/* with the resolved identity signed (gateway-identity.v1) — and, on the service door, the flows tier's allow-listed agent-api calls over the internal tier",
+   "description": "proxy /agent/* with the resolved identity signed (gateway-identity.v1) \u2014 and, on the service door, the flows tier's allow-listed agent-api calls over the internal tier",
    "protocol": "HTTPS"
   },
   {
@@ -4016,7 +3830,7 @@
      }
     }
    },
-   "description": "POST /internal/validate (authz oracle) plus user calendar connection CRUD — and, on the service door, the flows tier's allow-listed identity calls (address and id, ensure a person, settings, is-admin, a room's principal, a bearer's validation, the subject's identity the door signs for meetings calls)",
+   "description": "POST /internal/validate (authz oracle) plus user calendar connection CRUD \u2014 and, on the service door, the flows tier's allow-listed identity calls (address and id, ensure a person, settings, is-admin, a room's principal, a bearer's validation, the subject's identity the door signs for meetings calls)",
    "protocol": "HTTPS"
   },
   {
@@ -4134,104 +3948,8 @@
    ]
   },
   {
-   "unique-id": "term-gw-rest",
-   "relationship-type": {
-    "connects": {
-     "source": {
-      "node": "terminal"
-     },
-     "destination": {
-      "node": "gateway",
-      "interface": "gateway-rest"
-     }
-    }
-   },
-   "description": "every REST call a browser makes, via gateway (the terminal's server also calls admin-api and agent-api directly: term-admin-internal, term-agent-internal)",
-   "protocol": "HTTPS"
-  },
-  {
-   "unique-id": "term-gw-ws",
-   "relationship-type": {
-    "connects": {
-     "source": {
-      "node": "terminal"
-     },
-     "destination": {
-      "node": "gateway",
-      "interface": "gateway-ws"
-     }
-    }
-   },
-   "description": "live WS via gateway",
-   "protocol": "WebSocket"
-  },
-  {
-   "unique-id": "term-admin-internal",
-   "relationship-type": {
-    "connects": {
-     "source": {
-      "node": "terminal"
-     },
-     "destination": {
-      "node": "admin-api",
-      "interface": "admin-api-rest"
-     }
-    }
-   },
-   "description": "the terminal's server, with the internal secret: sign-in admission, the admin claim, the claim-code check, instance state, the one-use redeem of an emailed sign-in link and the binding of an OAuth sign-in to its provider subject (signin.v1), plus /internal/validate and the settings it edits for the admin",
-   "protocol": "HTTP",
-   "metadata": [
-    {
-     "access": "req",
-     "contract": "signin.v1"
-    }
-   ]
-  },
-  {
-   "unique-id": "term-agent-internal",
-   "relationship-type": {
-    "connects": {
-     "source": {
-      "node": "terminal"
-     },
-     "destination": {
-      "node": "agent-api",
-      "interface": "agent-api-rest"
-     }
-    }
-   },
-   "description": "the terminal's server, with the internal secret: POST /internal/scaffolds (a sign-in's arrival) and GET /internal/has-history",
-   "protocol": "HTTP",
-   "metadata": [
-    {
-     "access": "req"
-    }
-   ]
-  },
-  {
-   "unique-id": "term-flows-internal",
-   "relationship-type": {
-    "connects": {
-     "source": {
-      "node": "terminal"
-     },
-     "destination": {
-      "node": "flows-api",
-      "interface": "flows-http"
-     }
-    }
-   },
-   "description": "the terminal's server, through the gateway's service door (/to-flows: the door checks its internal secret and forwards with the flows key): POST /mail/sign-in hands an emailed sign-in link to the flows mailer (VEXA_FLOWS_API_URL); on any failure the terminal sends it over its own SMTP",
-   "protocol": "HTTP",
-   "metadata": [
-    {
-     "access": "req"
-    }
-   ]
-  },
-  {
    "unique-id": "dash-gw-rest",
-   "description": "dashboard \u2192 gateway REST (hosted-compat aliases; the hosted-proven wiring)",
+   "description": "every REST call of the dashboard's server and pages, via gateway",
    "relationship-type": {
     "connects": {
      "source": {
@@ -4242,7 +3960,8 @@
       "interface": "gateway-rest"
      }
     }
-   }
+   },
+   "protocol": "HTTPS"
   },
   {
    "unique-id": "dash-gw-ws",
@@ -4257,7 +3976,8 @@
       "interface": "gateway-ws"
      }
     }
-   }
+   },
+   "protocol": "WebSocket"
   },
   {
    "unique-id": "slim-gw",
@@ -4449,29 +4169,6 @@
     }
    ],
    "description": "agent-api to the credential broker, signed role assertions (credential-broker.v1): role agent for the Connections routes (request, list, read, draft, call; no consent, no stored credential returned) and role git for the Git credential store (the person's own Git credentials and their shared workspaces' deploy keys); every call of either role carries the gateway's X-Vexa-Identity for the person, unchanged, and the broker acts only for the subject it names"
-  },
-  {
-   "unique-id": "terminal-connections",
-   "relationship-type": {
-    "connects": {
-     "source": {
-      "node": "terminal"
-     },
-     "destination": {
-      "node": "credentials-broker",
-      "interface": "credential-broker-rest"
-     }
-    }
-   },
-   "protocol": "HTTP",
-   "metadata": [
-    {
-     "access": "req",
-     "contract": "credential-broker.v1",
-     "description": "role human for the identity-validated person: consent, credential save, disconnect, delete"
-    }
-   ],
-   "description": "the terminal's server to the credential broker, role human for the identity-validated person (credential-broker.v1): consent, credential save, disconnect, delete"
   },
   {
    "unique-id": "broker-vault",
@@ -5395,7 +5092,7 @@
      }
     }
    },
-   "description": "the edge's /crm/* forward (routes.v1 `forward`): the record page's read, history and review, the desktop's desk/read, desk/arrange, desk/proposal and desk/undo (served while `desktop` is on), and the cards' card/list, card/read, card/create, card/update, card/members and card/membership (served while `desktop_cards` is on), with the caller's own key, present only where CRM_API_URL is set — and, on the service door, the flows tier's POST /internal/references and /internal/cards/offer over the internal tier",
+   "description": "the edge's /crm/* forward (routes.v1 `forward`): the record page's read, history and review, the desktop's desk/read, desk/arrange, desk/proposal and desk/undo (served while `desktop` is on), and the cards' card/list, card/read, card/create, card/update, card/members and card/membership (served while `desktop_cards` is on), with the caller's own key, present only where CRM_API_URL is set \u2014 and, on the service door, the flows tier's POST /internal/references and /internal/cards/offer over the internal tier",
    "protocol": "HTTP"
   },
   {
@@ -5934,6 +5631,27 @@
    },
    "description": "an install is one batch of writes through the API, as the installing identity",
    "protocol": "HTTP"
+  },
+  {
+   "unique-id": "dash-admin",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "dashboard"
+     },
+     "destination": {
+      "node": "admin-api",
+      "interface": "admin-api-rest"
+     }
+    }
+   },
+   "description": "the dashboard's server, with the admin key: finds or makes the account of a person signing in, mints their API key, and the admin pages",
+   "protocol": "HTTP",
+   "metadata": [
+    {
+     "access": "req"
+    }
+   ]
   }
  ],
  "flows": [

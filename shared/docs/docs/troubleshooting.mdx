@@ -77,7 +77,7 @@ Applies only to deployments with `BOT_AUTHENTICATED=true` (see
 
 Auto-join sends the bot ~60 s before the scheduled time (see
 [Configuration](/configuration#auto-join--calendar-sync)). If the bot never appeared, check the
-meeting's row in the Terminal — auto-join failures are stamped **onto the meeting** as a visible
+meeting's record — auto-join failures are stamped **onto the meeting** as a visible
 `auto_join_error`, never swallowed. The usual causes:
 
 - **No meeting link** — a plan without a Meet/Zoom/Teams link has nothing to join. Attach the link
@@ -242,16 +242,6 @@ to every spawned bot.
 - **Security model.** Unchanged. A customer-owned STT endpoint still goes through the outbound URL
   guard on every request, retries included (`url-guard` tests). The bot's STT token is read from
   the invocation and is never logged.
-
-## What terminal errors look like — and where the technical details live
-
-Terminal error surfaces speak user vocabulary ("Couldn't reach the Vexa server — check that the
-stack is running.", "Your API key was rejected — sign in again.", or the backend's own reason when
-it sent one). The full technical string — proxied URL, HTTP status, backend exception detail, e.g.
-`/api/vexa/user/calendars → 502: upstream unreachable: ConnectError` — is never lost: it is written
-verbatim to the **browser console** (`api failure …` / `meeting action failed …` warnings) on every
-presented error. Support and self-hosters debug from the console line; the on-screen headline tells
-the user which layer to suspect.
 
 ## A bot on a fresh k8s node fails instantly with exit code 3 (`control_plane_unreachable`)
 

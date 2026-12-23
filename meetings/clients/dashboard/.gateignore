@@ -1,2 +1,3 @@
-# The hosted dashboard, to be retired (RETIRING.md): this tree, and only this tree, is out of the
-# per-dir gates, as ADR-0007 records. Everything else under services/ is gated. See shared/checks/gates.mjs walkDirs().
+# Out of the per-directory gates (a README in every folder, an isolation script per package): this is one
+# Next.js application whose folders are its routes. Its npm lock, its images and its settings are checked.
+# See shared/checks/gates.mjs walkDirs().

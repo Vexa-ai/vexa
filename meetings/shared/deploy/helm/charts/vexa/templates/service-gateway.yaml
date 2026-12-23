@@ -20,8 +20,8 @@ spec:
 {{- if .Values.flows.enabled }}
 ---
 {{- /* THE SERVICE DOOR, on its own ClusterIP Service so no gateway.service.type (LoadBalancer,
-NodePort) and no ingress ever publishes it. Reached by the flows tier, the signals service and the
-terminal only (networkpolicy-namespace.yaml, gateway-door-ingress). */}}
+NodePort) and no ingress ever publishes it. Reached by the flows tier and the signals
+service only (networkpolicy-namespace.yaml, gateway-door-ingress). */}}
 apiVersion: v1
 kind: Service
 metadata:

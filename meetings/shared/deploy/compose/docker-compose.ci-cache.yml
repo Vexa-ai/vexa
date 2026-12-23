@@ -21,5 +21,5 @@ services:
     build: { cache_from: ["vexaai/vexa-gateway:buildcache"] }
   mcp:
     build: { cache_from: ["vexaai/vexa-mcp:buildcache"] }
-  terminal:
-    build: { cache_from: ["vexaai/vexa-terminal:buildcache"] }
+  dashboard:
+    build: { cache_from: ["vexaai/vexa-dashboard:buildcache"] }

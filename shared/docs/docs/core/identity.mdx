@@ -56,12 +56,12 @@ its token's scope; the boundaries enforce, not the model. See
 
 ## The request path (grounded)
 
-Everything reaches the domains through the [gateway](/architecture/modules); the [terminal](/concepts) is
+Everything reaches the domains through the [gateway](/architecture/modules); the [dashboard](/authentication#who-may-sign-in-to-the-dashboard) is
 one client. For every call the gateway resolves the key to a user and forwards to the owning domain with
 `X-User-Id` stamped on, and signs what it stamped.
 
 ```
-terminal ──(API key, from your login)──▶  GATEWAY  ──(X-User-Id + X-Vexa-Identity)──▶  meetings / agent domain
+client ────(API key, from your login)──▶  GATEWAY  ──(X-User-Id + X-Vexa-Identity)──▶  meetings / agent domain
                                             │ resolve key → user (fail-closed)
                                             │ strip any client-supplied identity (anti-spoof)
                                             │ check the route's coarse scope

@@ -1,19 +1,17 @@
 // npm-locks — the npm projects that install from their own package-lock.json, outside the pnpm tree.
 //
-// The terminal is one: its image and Lite's terminal stage run `npm ci` from
-// clients/terminal/package-lock.json, whose overrides differ from pnpm's, so `pnpm licenses list`
+// The dashboard is one: its image and Lite's dashboard stage run `npm ci` from
+// meetings/clients/dashboard/package-lock.json, whose overrides differ from pnpm's, so `pnpm licenses list`
 // does not describe what those images install. gate:licenses classifies these locks with the same
-// rules as the pnpm tree, and shared/checks/sbom.mjs inventories them. A lock under a directory that
-// carries `.gateignore` is a vendored subtree opted out of the per-directory gates (the retiring
-// dashboard), and is skipped here for the same reason.
+// rules as the pnpm tree, and shared/checks/sbom.mjs inventories them.
 //
 // npm lockfile v2/v3 records each package's declared licence in `packages[path].license`; a package
 // that declares none is reported as "Unknown", as pnpm reports it.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, sep } from "node:path";
+import { join, sep } from "node:path";
 
-/** Tracked package-lock.json files, repo-relative, minus those under a `.gateignore` directory. */
+/** Tracked package-lock.json files, repo-relative. */
 export function npmLockfiles(root) {
   let tracked;
   try {
@@ -22,21 +20,17 @@ export function npmLockfiles(root) {
   } catch {
     return [];
   }
-  return tracked.filter((rel) => {
-    for (let d = dirname(rel); d && d !== "."; d = dirname(d)) {
-      if (existsSync(join(root, d, ".gateignore"))) return false;
-    }
-    return existsSync(join(root, rel));
-  }).sort();
+  return tracked.filter((rel) => existsSync(join(root, rel))).sort();
 }
 
-/** One lockfile's installed packages: [{ name, version, license, dev }]. Links and the root are skipped. */
+/** One lockfile's installed packages: [{ name, version, license, dev }]. The root, links and the repository's own packages
+ *  (a path outside node_modules) are skipped. */
 export function npmLockPackages(file) {
   const lock = JSON.parse(readFileSync(file, "utf8"));
   if (!lock.packages) throw new Error(`${file}: lockfileVersion ${lock.lockfileVersion} has no "packages" map (npm 7+ writes one)`);
   const out = [];
   for (const [path, p] of Object.entries(lock.packages)) {
-    if (!path || p.link) continue;
+    if (!path.includes("node_modules/") || p.link) continue;
     const name = p.name || path.slice(path.lastIndexOf("node_modules/") + "node_modules/".length);
     const lic = typeof p.license === "string" ? p.license : (p.license && p.license.type) || "Unknown";
     out.push({ name, version: p.version || "NOASSERTION", license: lic, dev: p.dev === true });

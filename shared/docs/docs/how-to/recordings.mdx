@@ -4,7 +4,7 @@ description: "List recordings and stream the audio — from your own object stor
 ---
 
 <Note>
-Recording retrieval is **API-only today** — the terminal has no built-in player yet. The endpoints below
+The dashboard plays a meeting's recording on the meeting's page. The endpoints below
 are live and covered by service tests. Browser playback and seeking work **through the gateway**: a `Range`
 request returns a `206 Partial Content` with its `Content-Range` and `Accept-Ranges` headers intact.
 See the [capability truth table](/roadmap/status#capability-truth-table).
@@ -53,9 +53,7 @@ curl -H "X-API-Key: $API_KEY" \
 Add `download=1` to get the same bytes marked as a file to save
 (`Content-Disposition: attachment`, named `meeting-<meeting_id>-<date>-audio.<ext>` with the real
 container's extension, or `bin` when the stored format is unknown). Ownership is checked exactly as for
-playback; another user gets `404`. In the terminal, this is the
-download icon at the end of the meeting page's player row (tooltip **Download audio**); see
-[Meetings](/minutes/meetings#download-the-audio).
+playback; another user gets `404`.
 
 ```bash
 curl -OJ -H "X-API-Key: $API_KEY" \

@@ -14,7 +14,7 @@ COMPOSE  = docker compose -p $(PROJECT) -f docker-compose.yml
 REPO_ROOT := $(abspath ../../../..)
 BOT_IMAGE ?= vexa/vexa-bot:dev
 
-.PHONY: stack-test stack-test-bot stack-test-mock stack-test-v010 provision-token up dev digest-audit down destroy help build ps logs bot _preflight _bot_check _creds_check _access _storage_note migrate-storage rotate-db-password
+.PHONY: signin-link stack-test stack-test-bot stack-test-mock stack-test-v010 provision-token up dev digest-audit down destroy help build ps logs bot _preflight _bot_check _creds_check _access _storage_note migrate-storage rotate-db-password
 
 ## provision-token — mint (idempotently) an API token on this deployment.
 ## Needs ADMIN_TOKEN (the stack admin secret). Prints ONLY the token, so it pipes into a command:
@@ -26,6 +26,10 @@ provision-token:
 	@APORT=$$(grep -E "^ADMIN_API_PORT=" .env 2>/dev/null | head -1 | cut -d= -f2- | sed -E 's/[[:space:]]+#.*$$//; s/[[:space:]]+$$//'); APORT=$${APORT:-18057}; \
 	 ADMIN_TOKEN="$(ADMIN_TOKEN)" EMAIL="$(EMAIL)" SCOPES="$(SCOPES)" \
 	 ADMIN_API_URL="$${ADMIN_API_URL:-http://127.0.0.1:$$APORT}" ./bin/provision-token
+
+## signin-link — print a dashboard sign-in link for EMAIL (15 minutes; the account is created if missing).
+signin-link:
+	@$(COMPOSE) exec -T dashboard node scripts/signin-link.mjs "$(EMAIL)"
 
 ## rotate-db-password — give an EXISTING database a fresh password (postgres refuses to start on an
 ## unset or published DB_PASSWORD, and an install made from an older .env.example holds `postgres`).
@@ -301,7 +305,7 @@ _access:
 	 ADMIN_TOKEN=$$(_envv ADMIN_TOKEN); \
 	 APORT=$$(_envv ADMIN_API_PORT); APORT=$${APORT:-18057}; \
 	 GW=$$(_envv API_GATEWAY_HOST_PORT); GW=$${GW:-18056}; \
-	 UI=$$(_envv TERMINAL_PORT); UI=$${UI:-13000}; \
+	 UI=$$(_envv DASHBOARD_PORT); UI=$${UI:-13000}; \
 	 echo "⏳ minting your self-host API key..."; \
 	 KEY=""; for i in $$(seq 1 60); do \
 	   KEY=$$(ADMIN_TOKEN=$$ADMIN_TOKEN ADMIN_API_URL=http://127.0.0.1:$$APORT EMAIL=$(EMAIL) SCOPES=$(SCOPES) ./bin/provision-token 2>/dev/null) && [ -n "$$KEY" ] && break; \
@@ -309,11 +313,12 @@ _access:
 	 echo ""; \
 	 echo "═══════════════════════════════════════════════════════════"; \
 	 echo "  Vexa is up."; \
-	 echo "    Terminal UI : http://localhost:$$UI"; \
+	 echo "    Dashboard   : http://localhost:$$UI"; \
 	 echo "    API gateway : http://localhost:$$GW"; \
 	 if [ -n "$$KEY" ]; then echo "    API key     : $$KEY"; \
 	 else echo "    API key     : admin-api not ready — mint later with:"; \
 	      echo "                  make -s provision-token ADMIN_TOKEN=<your ADMIN_TOKEN>"; fi; \
+	 echo "    Sign in     : make -C meetings/shared/deploy/compose signin-link EMAIL=$(EMAIL)"; \
 	 STT=1; [ -n "$$(_envv TRANSCRIPTION_SERVICE_URL)" ] && [ -n "$$(_envv TRANSCRIPTION_SERVICE_TOKEN)" ] && STT=0; \
 	 MODEL=1; for k in CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN HOST_CLAUDE_CREDENTIALS; do \
 	   [ -n "$$(_envv $$k)" ] && MODEL=0; done; \

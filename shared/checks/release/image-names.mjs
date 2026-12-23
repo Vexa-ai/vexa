@@ -22,6 +22,21 @@ export const SERVICES = [
   "meeting-api",
   "gateway",
   "mcp",
+  "dashboard",
+  "flows",
+  "credential-broker",
+];
+
+/** The services of the frozen candidate packets (schema 1-4). Each was also published under a `v012-`
+ *  name; a service that joined later never was. */
+export const FROZEN_SERVICES = [
+  "admin-api",
+  "runtime",
+  "agent-worker",
+  "agent-api",
+  "meeting-api",
+  "gateway",
+  "mcp",
   "terminal",
   "flows",
   "credential-broker",
@@ -45,17 +60,17 @@ export const legacyRepositoryFor = (service) => `${LEGACY_REPOSITORY_PREFIX}${se
 export const legacyImageFor = (service) => `${NAMESPACE}/${legacyRepositoryFor(service)}`;
 
 export const SERVICE_IMAGES = SERVICES.map(imageFor);
-export const LEGACY_SERVICE_IMAGES = SERVICES.map(legacyImageFor);
+export const LEGACY_SERVICE_IMAGES = FROZEN_SERVICES.map(legacyImageFor);
 
 const assertService = (service) => {
-  if (!SERVICES.includes(service)) throw new Error(`unknown release service: ${service}`);
+  if (!FROZEN_SERVICES.includes(service)) throw new Error(`unknown release service: ${service}`);
   return service;
 };
 
 /** `vexaai/vexa-mcp` or `vexaai/v012-mcp` → `mcp`; anything else → null. */
 export function serviceOf(image) {
   const m = /^vexaai\/(?:vexa-|v012-)(.+)$/.exec(image);
-  return m && SERVICES.includes(m[1]) ? m[1] : null;
+  return m && (SERVICES.includes(m[1]) || FROZEN_SERVICES.includes(m[1])) ? m[1] : null;
 }
 
 const parse = (version) => {
@@ -74,7 +89,7 @@ export function dualPushes(version) {
 /** The legacy repository (no namespace) that must carry the same digest as `image` at `version`, or "". */
 export function legacyAliasFor(image, version) {
   const service = serviceOf(image);
-  if (!service || !image.startsWith(`${NAMESPACE}/vexa-`) || !dualPushes(version)) return "";
+  if (!FROZEN_SERVICES.includes(service) || !image.startsWith(`${NAMESPACE}/vexa-`) || !dualPushes(version)) return "";
   return legacyRepositoryFor(assertService(service));
 }
 

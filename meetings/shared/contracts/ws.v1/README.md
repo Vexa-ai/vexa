@@ -69,7 +69,7 @@ SDKs, and any client build against.
 ## The seam (what conforms to this)
 | Consumer | How |
 |---|---|
-| `clients/terminal` | proxies `/ws` server-side; renders `transcript` live + `meeting.status`/`chat_message` |
+| `meetings/clients/dashboard` | connects to the gateway's `/ws`; renders `transcript` live + `meeting.status`/`chat_message` |
 | `meetings/meeting-api` (+ collector) | publishes the data shapes to the redis channels above |
 | any client | subscribe + consume the type-tagged stream |
 

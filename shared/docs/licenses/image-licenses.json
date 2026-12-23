@@ -72,7 +72,7 @@
       "name": "node",
       "license": "MIT",
       "disposition": "base-image",
-      "note": "Docker's official Node.js image: the terminal's base, pinned by digest (node:22-trixie-slim), and the mock bot's test image (node:20-slim, meetings/bot/Dockerfile.mock). Node.js is MIT, Category A; Debian's packages in the slim base are aggregated and inventoried by the image scan."
+      "note": "Docker's official Node.js image: the dashboard's base, pinned by digest (node:22-trixie-slim), and the mock bot's test image (node:20-slim, meetings/bot/Dockerfile.mock). Node.js is MIT, Category A; Debian's packages in the slim base are aggregated and inventoried by the image scan."
     },
     {
       "name": "nvidia/cuda",
@@ -94,13 +94,6 @@
       "artifact": "vexaai/vexa-lite",
       "how": "source-build from the pinned git tag 8.1.9 (meetings/shared/deploy/lite/Dockerfile.lite valkey-builder stage); valkey-server + valkey-cli copied into the final image, COPYING preserved at /usr/local/share/valkey/LICENSE",
       "reason": "XAUTOCLAIM parity with compose/helm and off BOTH jammy apt's stale Redis 6.0.16 (no XAUTOCLAIM) and source-available Redis \u22657.4 (RSALv2/SSPLv1). BSD-3 is Category A \u2014 clean to redistribute (#653)."
-    },
-    {
-      "name": "mediapipe-selfie-segmenter",
-      "license": "Apache-2.0",
-      "artifact": "vexaai/vexa-terminal, vexaai/vexa-lite",
-      "how": "vendored model file clients/terminal/vendor/mediapipe/selfie_segmenter.tflite (float16 v1, sha256 191ac9529ae506ee0beefa6b2c945a172dab9d07d1e802a290a4e4038226658b, from storage.googleapis.com/mediapipe-models), copied by scripts/copy-mediapipe.mjs to public/mediapipe/ with selfie_segmenter.LICENSE.txt beside it",
-      "reason": "The in-call background blur's segmentation model, served same-origin so no call fetches from Google. Apache-2.0 per Google's model card \u2014 Category A, clean to redistribute."
     }
   ]
 }

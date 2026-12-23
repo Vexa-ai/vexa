@@ -1,11 +1,9 @@
 #!/usr/bin/env node
 /**
- * Generate the signin.v1 reason vocabularies for both sides of the wire, FROM the schema.
+ * Generate admin-api's copy of the signin.v1 reason vocabularies FROM the schema.
  *
- * The terminal (TypeScript) and admin-api (Python) cannot share a module, and a reason spelled on one
- * side only is a sign-in the other side refuses without saying why. So neither side spells them: both
- * import a file generated here, and `validate.mjs --check` (gate:schema) fails when a generated file
- * no longer matches the schema.
+ * admin-api does not spell the reasons itself: it imports a file generated here, and
+ * `validate.mjs --check` (gate:schema) fails when that file no longer matches the schema.
  *
  * Run: node meetings/shared/contracts/signin.v1/gen.mjs          (write)
  *      node meetings/shared/contracts/signin.v1/gen.mjs --check  (exit 1 on drift)
@@ -20,7 +18,6 @@ const SCHEMA = join(HERE, "signin.schema.json");
 
 export const TARGETS = {
   python: join(ROOT, "meetings/identity/src/admin_api/app/signin_wire.py"),
-  typescript: join(ROOT, "clients/terminal/src/app/api/auth/signinWire.ts"),
 };
 
 const VOCABS = [
@@ -49,8 +46,7 @@ export function render(schema = JSON.parse(readFileSync(SCHEMA, "utf8"))) {
   const py = [
     `"""${HEADER}`,
     "",
-    "The reason vocabularies of the sign-in admission wire (signin.v1), shared with the terminal's",
-    "clients/terminal/src/app/api/auth/signinWire.ts, which is generated from the same schema.",
+    "The reason vocabularies of the sign-in admission wire (signin.v1).",
     '"""',
     "from __future__ import annotations",
     "",
@@ -67,28 +63,7 @@ export function render(schema = JSON.parse(readFileSync(SCHEMA, "utf8"))) {
     `EMAIL_MAX_LENGTH = ${emailMax}`,
     "",
   ].join("\n");
-  const ts = [
-    `/** ${HEADER.replaceAll("\n", "\n *  ")}`,
-    " *",
-    " *  The reason vocabularies of the sign-in admission wire (signin.v1), shared with admin-api's",
-    " *  meetings/identity/src/admin_api/app/signin_wire.py, generated from the same schema. */",
-    "",
-    ...VOCABS.flatMap(([constName, def]) => [
-      `export const ${constName} = [${v[def].map((x) => JSON.stringify(x)).join(", ")}] as const;`,
-      `export type ${def} = (typeof ${constName})[number];`,
-      "",
-    ]),
-    "const member = <T extends string>(values: readonly T[]) => (x: unknown): x is T =>",
-    "  typeof x === \"string\" && (values as readonly string[]).includes(x);",
-    "",
-    "export const isAdmittedReason = member(ADMITTED_REASONS);",
-    "export const isRefusedReason = member(REFUSED_REASONS);",
-    "export const isClaimReason = member(CLAIM_REASONS);",
-    "",
-    `export const CLAIM_CODE_MAX_LENGTH = ${codeMax};`,
-    "",
-  ].join("\n");
-  return { python: py, typescript: ts };
+  return { python: py };
 }
 
 /** The generated files that no longer match the schema (relative paths). */

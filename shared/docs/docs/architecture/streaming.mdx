@@ -1,13 +1,13 @@
 ---
 title: "Streaming"
-description: "Redis Streams from the agent container, relayed to the terminal over websocket."
+description: "Redis Streams from the agent container, relayed to the client over websocket."
 ---
 
 The agent runs in a different container than the thing talking to the browser, so output flows through a
 shared broker — **redis**:
 
 ```
-Agent (container) ──XADD unit:<id>:out──▶ redis Stream ──XREAD──▶ agent-api/gateway ──ws──▶ terminal
+Agent (container) ──XADD unit:<id>:out──▶ redis Stream ──XREAD──▶ agent-api/gateway ──ws──▶ client
 ```
 
 Because it is a **Stream** (not pub/sub) it is durable + replayable — live for [chat](/how-to/chat-workspace)

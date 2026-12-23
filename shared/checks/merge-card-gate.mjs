@@ -82,7 +82,7 @@ const REPO = process.env.GITHUB_REPOSITORY;
 const IS_MAIN = import.meta.url === pathToFileURL(process.argv[1] || "").href;
 if (IS_MAIN && !REPO) { console.error("merge-card-gate: GITHUB_REPOSITORY required"); process.exit(2); }
 
-const RUNTIME_PREFIXES = ["core/", "meetings/", "brain/", "clients/terminal/", "libs/"];
+const RUNTIME_PREFIXES = ["core/", "meetings/", "brain/", "libs/"];
 const NOT_RUNTIME = [
   "meetings/clients/dashboard/", "meetings/clients/transcript-rendering/", "meetings/clients/extension/", "meetings/clients/python/",
   "meetings/transcription/deploy/", "meetings/shared/deploy/helm/", "meetings/shared/deploy/storage/",

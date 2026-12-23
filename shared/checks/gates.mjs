@@ -5,7 +5,7 @@
  * Usage: node shared/checks/gates.mjs [readme|isolation|isolation-py|exports|graph|graph-py|schema|
  *                                contract-version|config-contract|python|stack|node|health|access|
  *                                tracing|replay|telemetry|eval|licenses|compose|execution-env|
- *                                lite-makefile|product-version|domain-doors|fact-parity|vendor-payload|host-demands|brain-meetings|ui-design|calm|
+ *                                lite-makefile|product-version|domain-doors|fact-parity|vendor-payload|host-demands|brain-meetings|calm|
  *                                bank-profile|fast|all]
  */
 import { readdirSync, existsSync, lstatSync, readFileSync, writeFileSync, statSync } from "node:fs";
@@ -78,8 +78,8 @@ function runChecks(jobs) {
   return results;
 }
 
-// Directories git ignores are build output, not the tree (the terminal build writes
-// clients/terminal/public/mediapipe/ on every run): no per-directory gate walks them, so a gate
+// Directories git ignores are build output, not the tree (the dashboard build writes
+// meetings/clients/dashboard/public/ files on every run): no per-directory gate walks them, so a gate
 // reads the same in a fresh checkout and after a build. Outside a git checkout nothing is ignored.
 let ignoredDirs;
 function gitIgnoredDirs() {
@@ -484,29 +484,6 @@ function gateNode() {
   return true;
 }
 
-// gate:ui-design (P9, P12, P18, P21 — shared/docs/docs/governance/ui-design.mdx § Gates) — the terminal's design
-// guards as one named gate: tokens resolve and pass contrast in both themes (G3, G7), the inline-style,
-// raw-colour and outline:none budgets only go down (G2, G1, G5), no mid-word breaks (G4), motion respects
-// reduced motion (G6), no secret in an attribute (G8), external links through ExternalLink (G9), no raw
-// HTML injection (G10), the catalogue holds no user data and covers every primitive (G11, G13), no
-// browser dialogs (G12), and the responsive shell's width sweep. They also ride gate:node with the rest
-// of the terminal's vitest suite; this gate runs them alone, fast, in the static leg.
-const UI_DESIGN_TESTS = [
-  "src/ui-kit/__tests__/designTokens.test.ts", "src/ui-kit/__tests__/styleBudget.test.ts",
-  "src/ui-kit/__tests__/designGuards.test.ts", "src/ui-kit/__tests__/shellLayout.test.ts",
-  "src/ui-kit/__tests__/keyValue.test.tsx", "src/ui-kit/__tests__/layoutPrimitives.test.tsx",
-  "src/ui-kit/__tests__/primitives.test.tsx", "src/app/__tests__/designCatalogue.test.tsx",
-  "src/surfaces/__tests__/colorTokens.test.ts",
-];
-function gateUiDesign() {
-  const term = join(ROOT, "clients", "terminal");
-  if (!existsSync(join(term, "src", "app", "tokens.css"))) { console.log("  ✓ gate:ui-design — no design tokens yet (green-on-empty)"); return true; }
-  try { execFileSync("npx", ["vitest", "run", ...UI_DESIGN_TESTS], { cwd: term, stdio: "pipe" }); }
-  catch (e) { return fail([`terminal design guards:\n${errText(e).slice(-3000)}`]); }
-  console.log(`  ✓ gate:ui-design — ${UI_DESIGN_TESTS.length} guard suites green (G1–G13 + the width sweep)`);
-  return true;
-}
-
 // gate:eval-baseline (P19, Lane B / B:V2) — the WORKER-L4 eval is a standing, REUSABLE instrument: the
 // bot-eval verdict oracle self-test (meetings/bot/eval/verify.sh — clean→PASS, misattr→FAIL→brick)
 // passes OFFLINE, and the recorded ground truth (meetings/shared/checks/eval/BASELINE.md) exists. This gates that the
@@ -598,8 +575,8 @@ function gateLicenses() {
   // not run since the lockfile grew). "Cannot read the tree" is a FAILURE, not green-on-empty — the
   // gate has verified nothing.
   if (data?.error) return fail([`\`pnpm licenses list\` could not read the dependency tree: ${data.error.message ?? data.error.code ?? "unknown error"}`]);
-  // THE npm PROJECTS OUTSIDE THE pnpm TREE (shared/checks/npm-locks.mjs). The terminal's images install from
-  // clients/terminal/package-lock.json with `npm ci`, whose overrides differ from pnpm's, so the pnpm
+  // THE npm PROJECTS OUTSIDE THE pnpm TREE (shared/checks/npm-locks.mjs). The dashboard's images install from
+  // meetings/clients/dashboard/package-lock.json with `npm ci`, whose overrides differ from pnpm's, so the pnpm
   // index does not describe them (S73). Each such lock is folded into the same index and classified by
   // the same rules, exceptions included.
   let lockInv;
@@ -716,29 +693,24 @@ function gateImageLicenses() {
   if (existsSync(lite) && /\bapt(?:-get)? install\b[^&]*?\bredis-server\b/.test(readFileSync(lite, "utf8")))
     bad.push("Lite bakes `apt install redis-server` (jammy 6.0.16 — no XAUTOCLAIM, the #653 parity trap). Use the Valkey source-build stage (BSD-3, XAUTOCLAIM) instead.");
 
-  // (4) The terminal ships without sharp. next loads sharp, and through it the LGPL-3.0-or-later
-  //     @img/sharp-libvips-* binary, only for the image optimizer; clients/terminal/next.config.ts
-  //     turns the optimizer off, and every stage that assembles the terminal's runtime node_modules
-  //     removes sharp and @img/* by name after its production install. The two halves are checked
-  //     together because each is a regression without the other: sharp removed with the optimizer
-  //     on breaks /_next/image, sharp kept with the optimizer off ships a binary nothing loads.
-  const SHARP_PRUNE = /rm -rf node_modules\/sharp node_modules\/@img(?:\s|$)/m;
-  const stageText = (text, stage) => {
-    const at = text.search(new RegExp(`^FROM[ \\t]+\\S+[ \\t]+AS[ \\t]+${stage}[ \\t]*$`, "mi"));
-    if (at < 0) return null;
-    const rest = text.slice(at);
-    const next = rest.slice(1).search(/^FROM[ \t]/m);
-    return next < 0 ? rest : rest.slice(0, next + 1);
-  };
-  for (const [file, stage] of [[join("clients", "terminal", "Dockerfile"), "deps-prod"], [join("meetings", "shared", "deploy", "lite", "Dockerfile.lite"), "terminal-builder"]]) {
-    if (!existsSync(join(ROOT, file))) continue;
-    const body = stageText(readFileSync(join(ROOT, file), "utf8"), stage);
-    if (body === null) bad.push(`${file}: no \`${stage}\` stage — this gate cannot see where the terminal's runtime node_modules are assembled; update gate:image-licenses with the new stage`);
-    else if (!SHARP_PRUNE.test(body)) bad.push(`${file} (${stage}) ships sharp and @img/sharp-libvips-* (LGPL-3.0-or-later) in the terminal's runtime tree — remove them after the production install (\`rm -rf node_modules/sharp node_modules/@img\`); the terminal's image optimizer is off, so nothing loads them`);
+  // (4) The dashboard ships without sharp. next loads sharp, and through it the LGPL-3.0-or-later
+  //     @img/sharp-libvips-* binary, only for the image optimizer, which next.config.ts turns off, and
+  //     package.json points sharp at a stand-in (no-image-backend, byte-held to the bot's by the parity
+  //     fact no-image-backend-dashboard). The two halves are checked together: the stand-in with the
+  //     optimizer on breaks /_next/image, and the real sharp installs a binary nothing loads.
+  const dash = join("meetings", "clients", "dashboard");
+  const dashConfig = join(ROOT, dash, "next.config.ts");
+  if (existsSync(dashConfig) && !/\bimages:\s*\{\s*unoptimized:\s*true\b/.test(readFileSync(dashConfig, "utf8")))
+    bad.push("meetings/clients/dashboard/next.config.ts no longer sets `images: { unoptimized: true }` — the dashboard installs a stand-in for sharp, which the image optimizer needs. Turn the optimizer back off");
+  const dashLock = join(ROOT, dash, "package-lock.json");
+  if (existsSync(dashLock)) {
+    const pk = JSON.parse(readFileSync(dashLock, "utf8")).packages || {};
+    const natives = Object.keys(pk).filter((k) => /(^|\/)node_modules\/@img\/sharp-/.test(k));
+    if (natives.length)
+      bad.push(`meetings/clients/dashboard/package-lock.json locks ${natives.map((k) => k.replace(/^.*node_modules\//, "")).join(", ")} — libvips (LGPL, FINOS Category X) is back in the dashboard's installs. sharp must resolve to the stand-in: package.json "sharp": "file:./no-image-backend" with the override "$sharp"`);
+    if (pk["node_modules/sharp"]?.resolved !== "no-image-backend" || pk["node_modules/sharp"]?.link !== true)
+      bad.push("meetings/clients/dashboard/package-lock.json does not resolve sharp to ./no-image-backend — the real sharp, and libvips with it, would install for next");
   }
-  const termConfig = join(ROOT, "clients", "terminal", "next.config.ts");
-  if (existsSync(termConfig) && !/\bimages:\s*\{\s*unoptimized:\s*true\b/.test(readFileSync(termConfig, "utf8")))
-    bad.push("clients/terminal/next.config.ts no longer sets `images: { unoptimized: true }` — the terminal images remove sharp, which the image optimizer needs. Turn the optimizer back off, or keep sharp and log the LGPL libvips binary it ships in shared/docs/licenses/license-exceptions.json");
 
   // (5) …and the bot ships without it too. @huggingface/transformers imports sharp at module scope for
   //     its IMAGE pipeline, which the audio-only mixed lane never reaches, so pnpm-workspace.yaml
@@ -760,20 +732,6 @@ function gateImageLicenses() {
   //     from the network into a shell; nothing is pip-installed beside the lock (only uv itself, the
   //     tool that installs the lock); and uv is at least the release that fixed its advisories.
   bad.push(...dockerfileSupplyChain(ROOT));
-
-  // (6) …and the terminal's npm lock, which every terminal image installs from (`npm ci`), carries
-  //     none either: package.json points sharp at its own stand-in (clients/terminal/no-image-backend,
-  //     byte-held to the bot's by the parity fact no-image-backend-terminal), so no stage, build
-  //     stages included, downloads libvips.
-  const termLock = join(ROOT, "clients", "terminal", "package-lock.json");
-  if (existsSync(termLock)) {
-    const pk = JSON.parse(readFileSync(termLock, "utf8")).packages || {};
-    const natives = Object.keys(pk).filter((k) => /(^|\/)node_modules\/@img\/sharp-/.test(k));
-    if (natives.length)
-      bad.push(`clients/terminal/package-lock.json locks ${natives.map((k) => k.replace(/^.*node_modules\//, "")).join(", ")} — libvips (LGPL, FINOS Category X) is back in the terminal's installs. sharp must resolve to the stand-in: package.json "sharp": "file:./no-image-backend" with the override "$sharp"`);
-    if (pk["node_modules/sharp"]?.resolved !== "no-image-backend" || pk["node_modules/sharp"]?.link !== true)
-      bad.push("clients/terminal/package-lock.json does not resolve sharp to ./no-image-backend — the real sharp, and libvips with it, would install for next");
-  }
 
   if (bad.length) return fail(bad);
   console.log(`  ✓ gate:image-licenses — ${foundImages.size} pinned image(s) + ${(man.bundled || []).length} bundled component(s) declared & audited${flagged.length ? ` (${flagged.length} non-A by logged reason: ${flagged.join("; ")})` : ""}`);
@@ -1408,27 +1366,20 @@ const CONFIG_ADOPTED = [
     compose: "signals", helm: ["deployment-signals.yaml"], lite: null,
   },
   {
-    // THE TERMINAL, ADOPTED BY FAMILY. It is TypeScript, so there is no vendored Python preflight to
-    // compare and its reads are scanned as `process.env.KEY`. And it is adopted for the key families
-    // named in `families` only: checks 4 and 5 look at keys in those families and nowhere else, so
-    // a family is held on compose, Helm and Lite in both directions while the rest of the terminal's
-    // environment stays the backlog it was (CONFIG_LITE_UNADOPTED). Widening the adoption is adding a
-    // family here and its keys to the declaration. The sign-in mail family came first: it was a
-    // second, unprefixed SMTP family next to flows' declared one, pinned only by a one-off test.
-    // Connections (the broker's human role) came second; its keys target compose and Helm, because
-    // Lite carries no Connections. The generic OIDC sign-in door (`VEXA_OIDC_*`) and the operator's
-    // choice of doors (`VEXA_SIGNIN_METHODS`) came third, on compose and Helm. The Meeting Canvas
-    // origin (`TERMINAL_CANVAS_*`) came fourth: the origin on every surface, its port on compose and Lite.
-    service: "terminal",
-    decl: "clients/terminal/config.v1.json",
+    // THE DASHBOARD, ADOPTED BY FAMILY. It is TypeScript, so there is no vendored Python preflight to
+    // compare and its reads are scanned as `process.env.KEY`. Checks 4 and 5 hold the key families
+    // named in `families`: the sign-in mail, the Microsoft provider and who may register. Widening the
+    // adoption is adding a family here and its keys to the declaration.
+    service: "dashboard",
+    decl: "meetings/clients/dashboard/config.v1.json",
     preflight: null,
-    scan: [], scanTs: ["clients/terminal/src", "clients/terminal/server.mjs"],
-    families: ["VEXA_MAIL_SMTP_", "VEXA_CONNECTIONS_", "VEXA_OIDC_", "VEXA_SIGNIN_METHODS", "TERMINAL_CANVAS_"],
-    compose: "terminal", helm: ["deployment-terminal.yaml"], lite: "terminal",
+    scan: [], scanTs: ["meetings/clients/dashboard/src"],
+    families: ["SMTP_", "AZURE_AD_", "ALLOW_REGISTRATIONS"],
+    compose: "dashboard", helm: ["deployment-dashboard.yaml"], lite: "dashboard",
   },
 ];
 
-// TypeScript env reads (the terminal): `process.env.KEY` and `process.env["KEY"]`.
+// TypeScript env reads (the dashboard): `process.env.KEY` and `process.env["KEY"]`.
 const CONFIG_READ_RES_TS = [
   /process\.env\.([A-Z][A-Z0-9_]*)/g,
   /process\.env\[\s*["'`]([A-Z][A-Z0-9_]*)["'`]\s*\]/g,
@@ -1546,10 +1497,9 @@ const liteEntrypointExports = () => {
 // leaves when its program adopts config.v1. Kept TIGHT: a key belonging to an ADOPTED service must
 // be declared, never listed here.
 const CONFIG_LITE_UNADOPTED = {
-  VEXA_PUBLIC_API_URL: "clients/terminal — the browser-visible API base; terminal has not adopted config.v1",
-  TERMINAL_PUBLIC_URL: "clients/terminal — its own public origin; same",
-  NEXTAUTH_SECRET: "clients/terminal — NextAuth's signing secret; same",
-  JWT_SECRET: "clients/terminal — the session secret; same",
+  VEXA_PUBLIC_API_URL: "meetings/clients/dashboard — the browser-visible API base; not in the dashboard's adopted families",
+  DASHBOARD_PUBLIC_URL: "meetings/clients/dashboard — its own public origin (NEXTAUTH_URL); same",
+  NEXTAUTH_SECRET: "meetings/clients/dashboard — the signing secret of sessions and sign-in links; same",
   VEXA_API_KEY: "the lite bootstrap's own key for the smoke calls it makes at start-up; belongs to no service's declaration",
   REDIS_PASSWORD: "the internal valkey's default-user password ([program:redis] --requirepass); the services receive it inside REDIS_URL, and no adopted service reads it by this name",
   VEXA_LITE_STATE_DIR: "the Lite entrypoint's own state directory (the persisted NEXTAUTH_SECRET and the gateway-identity.v1 keypair); supervisord interpolates it into the gateway's signing-key path and the verifiers' public-key path, and no service reads it",
@@ -1637,7 +1587,7 @@ function gateConfigContract() {
           errs.push(`${svc.service}: ${surface} sets ${key} but the declaration does not carry it (declare it, or list it in surface_only with a reason)`);
       }
     }
-    // 5. undeclared literal env reads in the service's source (Python, and TypeScript for the terminal)
+    // 5. undeclared literal env reads in the service's source (Python, and TypeScript for the dashboard)
     const reads = new Map([...scanEnvReads(svc.scan), ...(svc.scanTs ? scanTsEnvReads(svc.scanTs) : [])]);
     for (const [key, where] of reads) {
       if (inScope(key) && !declared.has(key) && !CONFIG_SURFACE_ALLOW.has(key))
@@ -1961,7 +1911,7 @@ function gateBankProfile() {
   console.log("  ✓ gate:bank-profile — bank profile green: install, posture, sign-in, workspace, chat and meeting on both database paths");
   return true;
 }
-const GATES = { readme: gateReadme, "lite-makefile": gateLiteMakefile, "docs-version": gateDocsVersion, "product-version": gateProductVersion, "docs-links": gateDocsLinks, dataflow: gateDataflow, calm: gateCalm, isolation: gateIsolation, "isolation-py": gateIsolationPy, exports: gateExports, graph: gateGraph, "graph-py": gateGraphPy, schema: gateSchema, "contract-version": gateContractVersion, "config-contract": gateConfigContract, "db-schema": gateDbSchema, "db-budget": gateDbBudget, python: gatePython, stack: gateStack, node: gateNode, health: gateHealth, access: gateAccess, tracing: gateTracing, replay: gateReplay, telemetry: gateTelemetry, eval: gateEval, licenses: gateLicenses, "image-licenses": gateImageLicenses, "runtime-parity": gateRuntimeParity, compose: gateCompose, "execution-env": gateExecutionEnv, "test-isolation": gateTestIsolation, "arch-report": gateArchReport, parity: gateParity, "compose-stress": gateComposeStress, "compose-chaos": gateComposeChaos, "bank-profile": gateBankProfile, "eval-baseline": gateEvalBaseline, "contract-conformance": gateContractConformance, "domain-doors": gateDomainDoors, "fact-parity": gateFactParity, "vendor-payload": gateVendorPayload, "host-demands": gateHostDemands, "brain-meetings": gateBrainMeetings, "ui-design": gateUiDesign };
+const GATES = { readme: gateReadme, "lite-makefile": gateLiteMakefile, "docs-version": gateDocsVersion, "product-version": gateProductVersion, "docs-links": gateDocsLinks, dataflow: gateDataflow, calm: gateCalm, isolation: gateIsolation, "isolation-py": gateIsolationPy, exports: gateExports, graph: gateGraph, "graph-py": gateGraphPy, schema: gateSchema, "contract-version": gateContractVersion, "config-contract": gateConfigContract, "db-schema": gateDbSchema, "db-budget": gateDbBudget, python: gatePython, stack: gateStack, node: gateNode, health: gateHealth, access: gateAccess, tracing: gateTracing, replay: gateReplay, telemetry: gateTelemetry, eval: gateEval, licenses: gateLicenses, "image-licenses": gateImageLicenses, "runtime-parity": gateRuntimeParity, compose: gateCompose, "execution-env": gateExecutionEnv, "test-isolation": gateTestIsolation, "arch-report": gateArchReport, parity: gateParity, "compose-stress": gateComposeStress, "compose-chaos": gateComposeChaos, "bank-profile": gateBankProfile, "eval-baseline": gateEvalBaseline, "contract-conformance": gateContractConformance, "domain-doors": gateDomainDoors, "fact-parity": gateFactParity, "vendor-payload": gateVendorPayload, "host-demands": gateHostDemands, "brain-meetings": gateBrainMeetings };
 // gate:docs-links — every docs page compiles and every internal link resolves. `mint broken-links`
 // EXITS 0 when it cannot parse a page ("Unable to parse <page> - … Expected a closing tag for <ext>")
 // and then checks nothing, so its exit code alone proved nothing: a page with a bare `<placeholder>`

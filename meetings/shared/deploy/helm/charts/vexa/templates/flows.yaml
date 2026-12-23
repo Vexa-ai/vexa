@@ -252,15 +252,15 @@ spec:
             {{- end }}
             - name: VEXA_FLOWS_ADMIN_API_URL
               value: "http://{{ include "vexa.componentName" (list . "gateway-door") }}:8002/identity"
-            {{- /* THE TERMINAL'S PUBLIC ORIGIN (F-D5 item 5): unset means "no terminal adapter" to
+            {{- /* THE DASHBOARD'S PUBLIC ORIGIN (F-D5 item 5): unset means "no dashboard adapter" to
             flows_config.py (a `capability` key) — nothing is mailed with a link and any step that
             would compose one refuses, naming the key. Previously this ALWAYS resolved to a URL
-            (terminal.publicUrl, or the in-cluster Service address as a fallback) even when
-            terminal.enabled=false, which is a dead link in every mail a no-terminal deployment
-            sends — there is no terminal there to answer it. */}}
-            {{- if .Values.terminal.enabled }}
+            (dashboard.publicUrl, or the in-cluster Service address as a fallback) even when
+            dashboard.enabled=false, which is a dead link in every mail a no-dashboard deployment
+            sends — there is no dashboard there to answer it. */}}
+            {{- if .Values.dashboard.enabled }}
             - name: VEXA_UI_URL
-              value: {{ .Values.terminal.publicUrl | default (printf "http://%s:%v" (include "vexa.componentName" (list . "terminal")) .Values.terminal.service.port) | quote }}
+              value: {{ .Values.dashboard.publicUrl | default (printf "http://%s:%v" (include "vexa.componentName" (list . "dashboard")) .Values.dashboard.service.port) | quote }}
             {{- end }}
             {{- /* THE FLOWS TIER'S ONE CREDENTIAL: it opens the gateway's service door and nothing
             else. Flows holds no ADMIN_API_TOKEN and no INTERNAL_API_SECRET. */}}
@@ -415,9 +415,9 @@ spec:
             {{- end }}
             - name: VEXA_FLOWS_ADMIN_API_URL
               value: "http://{{ include "vexa.componentName" (list . "gateway-door") }}:8002/identity"
-            {{- if .Values.terminal.enabled }}
+            {{- if .Values.dashboard.enabled }}
             - name: VEXA_UI_URL
-              value: {{ .Values.terminal.publicUrl | default (printf "http://%s:%v" (include "vexa.componentName" (list . "terminal")) .Values.terminal.service.port) | quote }}
+              value: {{ .Values.dashboard.publicUrl | default (printf "http://%s:%v" (include "vexa.componentName" (list . "dashboard")) .Values.dashboard.service.port) | quote }}
             {{- end }}
             {{- /* THE FLOWS TIER'S ONE CREDENTIAL: it opens the gateway's service door and nothing
             else. Flows holds no ADMIN_API_TOKEN and no INTERNAL_API_SECRET. */}}
@@ -596,9 +596,9 @@ spec:
             - name: VEXA_FLOWS_DEFS_EXTRA
               value: "flows_defs.crm"
             {{- end }}
-            {{- if .Values.terminal.enabled }}
+            {{- if .Values.dashboard.enabled }}
             - name: VEXA_UI_URL
-              value: {{ .Values.terminal.publicUrl | default (printf "http://%s:%v" (include "vexa.componentName" (list . "terminal")) .Values.terminal.service.port) | quote }}
+              value: {{ .Values.dashboard.publicUrl | default (printf "http://%s:%v" (include "vexa.componentName" (list . "dashboard")) .Values.dashboard.service.port) | quote }}
             {{- end }}
             {{- /* THE FLOWS TIER'S ONE CREDENTIAL: it opens the gateway's service door and nothing
             else. Flows holds no ADMIN_API_TOKEN and no INTERNAL_API_SECRET. */}}

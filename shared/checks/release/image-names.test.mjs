@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import test from "node:test";
 
 import {
+  FROZEN_SERVICES,
   LEGACY_DUAL_PUSH_ENDS_AFTER,
   SERVICE_IMAGES,
   UNPREFIXED_IMAGES,
@@ -12,6 +13,7 @@ import {
   serviceOf,
 } from "./image-names.mjs";
 import {
+  FROZEN_SERVICES,
   BUILD_MATRIX_BY_IMAGE,
   CURRENT_REQUIRED_IMAGES,
   candidateBuildPlanFromChangedImages,
@@ -64,7 +66,7 @@ test("the current candidate set and build matrix use the vexa- names", () => {
   }
   const plan = candidateBuildPlanFromChangedImages(null, CURRENT_REQUIRED_IMAGES);
   for (const row of plan.build_matrix) {
-    if (serviceOf(`vexaai/${row.repository}`)) {
+    if (FROZEN_SERVICES.includes(serviceOf(`vexaai/${row.repository}`))) {
       assert.equal(row.legacy_repository, `v012-${serviceOf(`vexaai/${row.repository}`)}`);
     } else {
       assert.equal(row.legacy_repository, undefined);

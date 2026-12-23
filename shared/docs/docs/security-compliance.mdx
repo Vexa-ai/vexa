@@ -20,7 +20,7 @@ transit a vendor's infrastructure. This page collects what a security review ask
   [self-hosted transcription unit](/deployment#transcription-the-separate-gpu-unit) — bundled
   GPU or CPU — and your own LLM endpoint, and the audio path never calls out: ✅ **Docker
   Compose · Lite**, 🟡 **Kubernetes**, where the chart does not yet expose
-  `TRANSCRIPTION_MODEL` as a value and you set it on the meeting-api and terminal Deployments
+  `TRANSCRIPTION_MODEL` as a value and you set it on the meeting-api Deployment
   via `extraEnv`, which the chart's own
   [known boundaries](https://github.com/Vexa-ai/vexa/blob/main/meetings/shared/deploy/helm/README.md) state.
   We have not run an install on a genuinely disconnected network, so we do not claim one: what
@@ -222,7 +222,7 @@ door does not list.
 1. **The door listens on its own port.** It is port 8002 of the gateway process. No deploy surface
    publishes it: on compose it is reachable only on the compose network; on Kubernetes it has its
    own ClusterIP Service (`gateway-door`), and a NetworkPolicy admits only the flows Pods, the
-   signals service and the terminal. The door exists only where `VEXA_FLOWS_SERVICE_KEY` is set.
+   signals service. The door exists only where `VEXA_FLOWS_SERVICE_KEY` is set.
 2. **A fixed allow-list.** `FLOWS_OUTBOUND` in `meetings/gateway/src/gateway/service_door.py`
    names every call flows makes, by domain, method and path. A call on it is forwarded to agent-api,
    admin-api or crm-api over the internal tier, naming the subject flows asked for. Anything else is
@@ -249,7 +249,7 @@ door does not list.
    ticket. A call without a valid ticket for that person (and, where it names one, that meeting) is
    `403 subject_ticket_required` or `subject_ticket_refused`; an invite's bot can be sent once
    (`403 ticket_replayed`). Lookups and settings reads name no person and need none.
-6. **The internal secret never reaches flows.** The signals service's wake and the terminal's
+6. **The internal secret never reaches flows.** The signals service's wake and the
    sign-in mail go to the door's `/to-flows` leg with `X-Internal-Secret`; the door forwards the
    allow-listed calls (`FLOWS_INBOUND`) to flows-api with the flows key.
 7. **Per-person data outside the allow-list is refused.** A person's calendar and mail are read only
@@ -475,49 +475,20 @@ Deny tests (security review 2026-10-17):
 | A card fact reaches its audience only (deny test 19) | `core/flows/tests/test_d8_audience.py` | every test in the file |
 | The rest of this section | `core/crm/tests/test_card_lifecycle.py`, `core/agent/tests/test_s5_asks.py`, `core/agent/tests/test_notice_expiry.py` | every test in those files |
 
-## The terminal in the browser
+## The browser side
 
-Workspace pages, chat replies and Meeting Canvas views are written by agents from meetings and outside
-content, so the terminal treats them as untrusted input in the reader's own signed-in tab.
-
-### How it works
-
-- **No text becomes code.** A workspace page is parsed as MDX and drawn as elements from a closed set
-  of components; nothing compiles it into a program. Each page's Content-Security-Policy carries a
-  per-response nonce and has no `'unsafe-eval'` (only `'wasm-unsafe-eval'`, for the call's background
-  blur). A `<style>` element applies only with that nonce, so styles written as markup do nothing.
-- **Every response has a policy.** Pages get theirs per response. API answers, the `/b/` bot proxy,
-  build assets and public files get a fixed one when their route sets none: an API answer opened as a
-  document runs and loads nothing, and the sign-in browser's live view runs only its own scripts.
-- **A canvas view keeps what it was shown.** It runs in an opaque-origin sandbox that connects
-  nowhere, and WebRTC is removed before any view code runs. A script it creates loads only from the
-  frame's own origin. Served from an origin of its own (`TERMINAL_CANVAS_ORIGIN`, see
-  [Meeting Canvas isolation](/meeting-canvas-isolation)), the page frames that origin alone, so the
-  frame's own navigation can reach only the canvas host, which serves the frame and the build's files
-  and refuses any other URL. On every deployment the terminal refuses to be loaded into a frame by
-  another origin, and serves no script, stylesheet or font to one but its build files.
-- **An emailed link signs in only the browser that asked.** The link carries the hash of an httpOnly
-  cookie set when it was requested, so someone who forwards a link for their own address cannot sign
-  you into their account.
-- **Browser sign-ins end.** A session, and the older sign-in key, ends with its 30-day cookie. No key is
-  traded up to a session: a browser that still holds one signs in again.
+- **Browser sign-ins end.** A sign-in credential ends with its 30-day limit at admin-api.
 - **Keys stay out of URLs.** A browser connects to `/ws` with the key in the WebSocket subprotocol
   list. A key in the URL (`?api_key=`) is deprecated: `/ws` still accepts it until 0.13.6 for clients
-  built on 0.12, logs each use without the key, and redacts it from the access log.
-- **Data-driven navigation stays on this origin.** A link from a notification, a reference or a sign-in
-  arrival is followed only when it is a path on the terminal itself.
-
-### Why it complies
+  made for 0.12, logs each use without the key, and redacts it from the access log.
+- **An OAuth address must be confirmed by the provider** before it opens an account
+  ([Who may sign in](/authentication#who-may-sign-in-to-the-dashboard)).
 
 | Protection | Test file | Tests |
 |---|---|---|
-| No eval in the pages' policy; pages still render MDX | `clients/terminal/src/app/__tests__/contentSecurityPolicy.test.ts`, `clients/terminal/src/ui-kit/__tests__/mdxNoEval.test.tsx` | every test in those files |
-| A policy on every non-page response | `clients/terminal/src/app/api/__tests__/responsePolicy.test.ts` | every test in the file |
-| A canvas frame opens no WebRTC; its foreign navigation is refused | `clients/terminal/src/canvas/__tests__/frameLockdown.test.ts` | every test in the file |
-| A canvas view carries nothing out: the canvas origin, the door, the frame's script policy | `clients/terminal/src/app/api/__tests__/frameDoor.test.ts`, `clients/terminal/src/app/__tests__/canvasOrigin.test.ts`, `clients/terminal/src/app/__tests__/contentSecurityPolicy.test.ts`; in a browser, `clients/terminal/scripts/canvas-isolation.mjs` | every test in the first two files; `describe("the Meeting Canvas on an origin of its own (TERMINAL_CANVAS_ORIGIN)")` |
-| A link signs in only its own browser | `clients/terminal/src/app/api/auth/__tests__/redeem.test.ts` | `describe("bound to the browser that asked (S03T-3)")` |
 | No session from a key; sign-ins end | `meetings/identity/tests/test_session_credential.py`, `test_sign_in_expiry_backfill_pg.py` | `test_a_legacy_login_key_is_never_traded_for_a_session`, `test_sign_in_credentials_with_no_end_end_with_their_cookie` |
 | The websocket key travels outside the URL | `meetings/gateway/tests/test_ws_key_subprotocol.py` | every test in the file |
+| An unconfirmed OAuth address signs nobody in | `meetings/clients/dashboard/tests/test_oauth_email.test.ts` | every test in the file |
 
 ## Tracing a session
 

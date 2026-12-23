@@ -19,7 +19,7 @@ tale — it must be reconciled to the shapes below).
   `MeetingListResponse`, `TranscriptionResponse`, `TranscriptionSegment`,
   `BotStatusResponse`. One additive field since the capture: `MeetingResponse.data.artifact_deletion`
   (`ArtifactDeletion`, `state: pending | completed`) — the stamp meeting-api writes when the owner
-  deletes a meeting's transcript and recordings, which agent-api and the terminal read. Additive too:
+  deletes a meeting's transcript and recordings, which agent-api and the dashboard read. Additive too:
   `POST /bots` answers `202` with a `queued` meeting and `data.admission_queue` (`AdmissionQueueEntry`)
   when the account is at its bot ceiling and the deployment's admission queue is on. Canonical
   `MeetingStatus` enum =
@@ -29,7 +29,7 @@ tale — it must be reconciled to the shapes below).
 | Consumer | How |
 |---|---|
 | `meetings/meeting-api` | its routes + response models MUST match these paths/shapes (rough cut owes reconciliation) |
-| `clients/terminal` | proxies `/bots`,`/meetings`,`/transcripts`,`/recordings` — the shapes here |
+| `meetings/clients/dashboard` | proxies `/bots`,`/meetings`,`/transcripts`,`/recordings` — the shapes here |
 | `meetings/shared/checks/eval` | polls `GET /bots` (`meetings[].status`), reads `GET /transcripts/{p}/{n}` |
 
 ## Auth error contract

@@ -67,7 +67,7 @@ history, then deployment, then auto-detect.** History only restricts detection t
 already speak (`source: "history"`); a single language, or fewer than 50 lines, sets nothing. A meeting that says `de` is pinned to German even when the person's default is
 "German or English". To force auto-detect over every default for one meeting, send `language: "auto"`.
 
-Every way a bot is started gets the same answer: the API, the terminal, the agent's tool, a calendar
+Every way a bot is started gets the same answer: the API, the dashboard, the agent's tool, a calendar
 auto-join and a bot started from an email invitation. A calendar auto-join and an email invitation have
 no meeting level, so they use the person's default, then the deployment's.
 
@@ -165,7 +165,7 @@ and in the Helm values table ([`meetings/shared/deploy/helm/README.md`](https://
 | Data | Writer | Readers |
 |---|---|---|
 | The person's default (`users.data.transcription_prefs.language`, `.allowed_languages`) | identity admin-api (`PUT /user/transcription`) | meeting-api, through bot-context |
-| The meeting's setting (`meetings.data.transcription_language`) | meeting-api: at spawn, and on an accepted live change | the terminal, the API, the agent |
+| The meeting's setting (`meetings.data.transcription_language`) | meeting-api: at spawn, and on an accepted live change | the API, the agent |
 | The bot's running setting | the bot, from its invocation and each `reconfigure` | its transcription calls |
 | The deployment default | the operator (Helm values or env) | meeting-api |
 | The history level | nobody: computed at spawn from the person's completed meetings' segments, never stored apart from the meeting's setting | meeting-api |
@@ -184,7 +184,7 @@ The person's default is in identity. The meeting level is on the request.
 **Architecture.**
 
 - **P4, P8 (contracts sealed, goldens are the spec).** The new shapes cross process boundaries
-  (terminal, gateway, meeting-api, identity, bot), so they are a sealed contract with goldens.
+  (client, gateway, meeting-api, identity, bot), so they are a sealed contract with goldens.
   meeting-api's and identity's tests run every golden through their own validation, and so does the
   contract's `validate.mjs`. Enforced by `gate:schema` and `gate:contract-version`.
 - **P23 (one writer per carrier).** meeting-api is the only writer of `data.transcription_language`, and
@@ -192,7 +192,7 @@ The person's default is in identity. The meeting level is on the request.
   writes nothing back. The contract is registered in `shared/docs/calm/architecture.calm.json`. Enforced by
   `gate:dataflow`.
 - **No duplication of the rule.** The levels are resolved in one place, `request_bot`, which every spawn
-  path reaches. No client, flow or tool resolves defaults itself: the terminal and the email flow send
+  path reaches. No client, flow or tool resolves defaults itself: the dashboard and the email flow send
   nothing when no override is chosen. Ungated: reviewed. The flow test
   `test_the_invited_bot_is_spawned_with_the_link_alone` pins that the invitation path sends no language.
 - **P14, P18 (config validated at boot, fail loud).** The deployment default is validated when
@@ -200,7 +200,7 @@ The person's default is in identity. The meeting level is on the request.
   bot is a `409` that changes nothing, and is never stored as if it had been applied (P21). The bot
   refuses a malformed `reconfigure` and logs why. Covered by `test_a_refused_deployment_default_stops_the_boot`
   and `test_a_bot_that_is_not_listening_is_a_409_and_nothing_is_stored`.
-- **P2, P6 (front doors).** The terminal reaches meeting-api only through the gateway. meeting-api reads
+- **P2, P6 (front doors).** Clients reach meeting-api only through the gateway. meeting-api reads
   the person's default only through identity's existing internal bot-context door, and a workspace role
   only through identity's internal memberships door. Enforced by `gate:isolation` and `gate:domain-doors`.
 
@@ -213,8 +213,7 @@ The person's default is in identity. The meeting level is on the request.
   `404`, the same answer as for a meeting that does not exist, so the route does not reveal other
   people's meetings. When the role cannot be confirmed, the answer is `503`, never a guess. Deny tests:
   `test_a_workspace_reader_is_refused_and_nothing_is_sent`, `test_somebody_outside_the_meeting_cannot_see_it`,
-  `test_an_unconfirmable_role_is_a_503_never_a_guess`. In the terminal, a reader gets no control
-  (`meetingLanguage.test.tsx`), but the server check is what enforces it.
+  `test_an_unconfirmable_role_is_a_503_never_a_guess`.
 - **The key's scope.** The route is a scoped row (`bot` · `tx`) in the meetings route table, checked at the gateway
   and again by meeting-api (`route_scopes`).
 - **The person's default** is written only through the person's own key on `PUT /user/transcription`. It

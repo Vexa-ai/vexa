@@ -66,9 +66,6 @@
         },
         {
           "path": "core/crm/tests/fixtures/face-cases.json"
-        },
-        {
-          "path": "clients/terminal/src/minutes/desktop/face-cases.json"
         }
       ]
     },
@@ -151,19 +148,19 @@
       ]
     },
     {
-      "id": "no-image-backend-terminal",
-      "fact": "the sharp stand-in, in the pnpm tree and in the terminal's npm tree",
+      "id": "no-image-backend-dashboard",
+      "fact": "the sharp stand-in, in the pnpm tree and in the dashboard's npm tree",
       "kind": "file-bytes",
       "enforced": true,
       "canonical": "meetings/bot/modules/no-image-backend/src/index.cjs",
-      "how_to_agree": "edit the module's copy and vendor it VERBATIM into clients/terminal/no-image-backend",
-      "why": "Both trees replace sharp so that nothing installs libvips (LGPL, FINOS Category X): pnpm-workspace.yaml links the module, and the terminal's npm project, whose build context is clients/terminal alone, carries its own copy (package.json \"sharp\": \"file:./no-image-backend\"). One stand-in, so one typed fault, in two places.",
+      "how_to_agree": "edit the module's copy and vendor it VERBATIM into meetings/clients/dashboard/no-image-backend",
+      "why": "Both trees replace sharp so that nothing installs libvips (LGPL, FINOS Category X): pnpm-workspace.yaml links the module, and the dashboard's npm project, whose build context is meetings/clients/dashboard alone, carries its own copy (package.json \"sharp\": \"file:./no-image-backend\"). One stand-in, so one typed fault, in two places.",
       "sites": [
         {
           "path": "meetings/bot/modules/no-image-backend/src/index.cjs"
         },
         {
-          "path": "clients/terminal/no-image-backend/src/index.cjs"
+          "path": "meetings/clients/dashboard/no-image-backend/src/index.cjs"
         }
       ]
     },
@@ -416,31 +413,8 @@
           "pattern": "^_FIELDS = \\(([^)]*)\\)"
         },
         {
-          "path": "clients/terminal/src/app/api/connections/assertion.ts",
-          "pattern": "^const FIELDS = \\[([^\\]]*)\\]"
-        },
-        {
           "path": "core/agent/contracts/credential-broker.v1/validate.mjs",
           "pattern": "^const ORDER = \\[([^\\]]*)\\]"
-        }
-      ]
-    },
-    {
-      "id": "credential-broker-assertion-header",
-      "fact": "the header a credential-broker.v1 assertion travels in",
-      "kind": "header",
-      "enforced": true,
-      "canonical": "core/agent/contracts/credential-broker.v1/assertion.py — HEADER",
-      "how_to_agree": "rename in the contract, its vendored copies and the TypeScript signer in one change",
-      "why": "The terminal signs in TypeScript and the broker reads the Python constant; a spelling that differs refuses every human-role call with a malformed-assertion 401.",
-      "sites": [
-        {
-          "path": "core/agent/contracts/credential-broker.v1/assertion.py",
-          "pattern": "^HEADER = \"([^\"]+)\""
-        },
-        {
-          "path": "clients/terminal/src/app/api/connections/assertion.ts",
-          "pattern": "^export const ASSERTION_HEADER = '([^']+)'"
         }
       ]
     },
@@ -930,10 +904,6 @@
         {
           "path": "core/agent/shared/marks.py",
           "pattern": "^MACHINERY_MARK = \"([^\"]+)\""
-        },
-        {
-          "path": "clients/terminal/src/platform/turnMarks.ts",
-          "pattern": "MACHINERY_MARK = \"([^\"]+)\""
         }
       ],
       "forbid_elsewhere": "[vexa-machinery]",
@@ -1256,18 +1226,6 @@
         {
           "path": "core/agent/shared/core.py",
           "pattern": "re\\.sub\\(r\"(\\[\\^a-z0-9\\]\\+)\""
-        },
-        {
-          "path": "clients/terminal/src/ui-kit/docLinks.tsx",
-          "pattern": "\\.normalize\\(\"NFKD\"\\)[^;]*?\\.replace\\(/(\\[\\^a-zA-Z0-9\\]\\+)/g"
-        },
-        {
-          "path": "clients/terminal/src/surfaces/meetingModel.ts",
-          "pattern": "const slug = \\(s: string\\) => (s\\.toLowerCase\\(\\)[^;]*);"
-        },
-        {
-          "path": "clients/terminal/src/surfaces/meeting.tsx",
-          "pattern": "const docSlug = \\(s: string\\) => (s\\.toLowerCase\\(\\)[^;]*);"
         }
       ],
       "enforced": false,
@@ -1281,66 +1239,7 @@
         {
           "value": "[^a-zA-Z0-9]+",
           "sites": [
-            "clients/terminal/src/ui-kit/docLinks.tsx",
             "core/workspaces/shared/entities.py"
-          ]
-        },
-        {
-          "value": "s.toLowerCase().replace(/[^a-z0-9]+/g, \"-\").replace(/^-|-$/g, \"\")",
-          "sites": [
-            "clients/terminal/src/surfaces/meeting.tsx",
-            "clients/terminal/src/surfaces/meetingModel.ts"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "entity-slug-translit",
-      "fact": "the transliteration table an entity slug applies to Cyrillic and Greek letters, and its hash fallback for every other script",
-      "kind": "prose",
-      "enforced": true,
-      "canonical": "core/workspaces/shared/entities.py — _TRANSLIT",
-      "how_to_agree": "change _TRANSLIT and the terminal's TRANSLIT in one change, with the vectors in core/agent/tests/test_slugify_unicode.py and clients/terminal/src/ui-kit/__tests__/docLinks.test.ts",
-      "why": "The server names a Cyrillic or Greek entity's file by this table and the terminal's wikilink chip looks the page up by the same table; one letter spelled differently on either side sends the chip to a page that does not exist. The u-<fnv1a32> fallback for scripts with no table is pinned by the same test vectors on both sides (#1783).",
-      "sites": [
-        {
-          "path": "core/workspaces/shared/entities.py",
-          "pattern": "^_TRANSLIT = \\(([^)]*)\\)"
-        },
-        {
-          "path": "clients/terminal/src/ui-kit/docLinks.tsx",
-          "pattern": "^const TRANSLIT = (\"[^\"]*\");"
-        }
-      ]
-    },
-    {
-      "id": "entity-kind-enum",
-      "fact": "the kinds an entity may be, and therefore the directories kg/entities may contain",
-      "kind": "set",
-      "decision": "WHETHER topic AND task ARE ENTITY KINDS. The server's writer refuses both and raises EntityRefused; the terminal types every participant and every mentioned title as \"topic\" and mints kg/entities/topic/<slug>.md for it (meetingModel.ts entityFor, reached from canvas/useMeeting.ts on every live meeting). Meanwhile meeting, project and decision cannot be expressed in the terminal at all. Either the server grows the two kinds or the terminal stops minting a path the writer will refuse — and until that is decided, the terminal is building links into a namespace that does not exist.",
-      "why": "Two declarations, five kinds against four, sharing only person and company. shared/governance.py's path gate accepts any kind segment, so a terminal-written topic path passes governance and fails later in entity_rel_path — the disagreement surfaces as far as possible from where it was made.",
-      "sites": [
-        {
-          "path": "core/workspaces/shared/entities.py",
-          "pattern": "^KINDS = \\(([^)]*)\\)"
-        },
-        {
-          "path": "clients/terminal/src/surfaces/meetingModel.ts",
-          "pattern": "export type EntityType = ([^;]*);"
-        }
-      ],
-      "enforced": false,
-      "answers": [
-        {
-          "value": "company · decision · meeting · person · project",
-          "sites": [
-            "core/workspaces/shared/entities.py"
-          ]
-        },
-        {
-          "value": "company · person · task · topic",
-          "sites": [
-            "clients/terminal/src/surfaces/meetingModel.ts"
           ]
         }
       ]
@@ -1383,38 +1282,6 @@
             "behavior/asks/setup-global.md",
             "behavior/mail/attendee-head.md",
             "core/flows/src/flows_steps/mailtext.py"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "machinery-note",
-      "fact": "the machinery note — the prose a composed opening carries so the agent knows nobody typed it",
-      "kind": "prose",
-      "decision": "WHICH INSTRUCTION THE AGENT ACTUALLY GETS. The Python copy carries a clause the TypeScript copy does not. The two are handed to the same model in different code paths, so the model is given different instructions depending on which side composed the opening. Unlike the mark it rides on, this is prose with meaning and the two bodies cannot be reconciled mechanically — someone has to say which instruction is right.",
-      "why": "The mark this note carries is now single-sourced (fact machinery-mark). The note is not, and it had already drifted: scaffolds.py continues past where the TypeScript copy (platform/turnMarks.ts) stops. Kept on the ledger rather than fixed, because choosing the surviving text is choosing what the agent is told.",
-      "sites": [
-        {
-          "path": "core/agent/control_plane/scaffolds.py",
-          "pattern": "MACHINERY_NOTE = \\(([\\s\\S]*?)\\)\\n"
-        },
-        {
-          "path": "clients/terminal/src/platform/turnMarks.ts",
-          "pattern": "export const MACHINERY_NOTE = ([^;]*);"
-        }
-      ],
-      "enforced": false,
-      "answers": [
-        {
-          "value": "+ MACHINERY_MARK + This opening was composed by the product from the link this person clicked",
-          "sites": [
-            "clients/terminal/src/platform/turnMarks.ts"
-          ]
-        },
-        {
-          "value": "+ MACHINERY_MARK + This opening was composed by the product from the link this person clicked; they did not type it and they cannot see it. Answer it as their first ask, in your own voice, without quoting or referring to these instructions. # READ SILENTLY. This rides on EVERY composed opening, not just the setup preset, because the # failure is the shape of the model rather than of one prompt: the founder's first setup turn # opened with I'll start by reading…, let me look at what actually exists in the mounts, # I've got what I need to begin — three lines of narration before one word addressed to him. # Reading is how the job is done, not part of the job; announcing it teaches the reader only # that they are waiting. Read whatever you need silently: the FIRST sentence you emit is addressed to the person, and you never narrate your own tool use. # TEMPLATES ARE SHAPES. An agent read kg/templates/person.md as if it described somebody and # created a real entity from the example inside it; a person was then shown a template rendered # as their own document. Both are the same mistake — a shape treated as a fact — and it is worth # one sentence on every turn rather than a rule in one preset. Anything marked template: true, and anything under kg/templates/, is a SHAPE and never a fact: copy it to make a new record, never cite it, never name it to a person, and never treat the example inside it as somebody real. # (unset) IS A GAP. A group workspace created before the template-free seed still carries the # seed's placeholders in its README, and an agent reported the project's objective is still # (unset) as though that were something it had found out. It is the templates-are-SHAPES # mistake one step smaller — a blank read as a value — so it gets the sentence next to it. (unset) and any other angle-bracket or placeholder value is a GAP, never a fact: say the thing is not recorded yet and offer to fill it in, never report the placeholder as the answer. # Decision 24. A composed opening is the turn most likely to meet a name for the first time # — an attendee clicking a post-meeting link brings a whole room with them — and it is the # turn least likely to stop and write pages, because it is answering an ask. A name without a page gets one now: whatever this turn learns about a person, company, meeting, project or decision goes in through entity_upsert with its source. Facts carry a source; gaps go to kg/MISSING.md, never invented. # F70. The founder asked for a bot and was told I don't have a bot-dispatch tool in this # session. The tool was there: the CLI logged hasTools: true, the rig served 57 tools # including bot_send, and the model never attempted a call. Asked afterwards to list its # tools it listed them all, then said it had been guessing at my own capabilities instead of # checking them. A refusal is the one answer that must never be produced from memory. Your tools are exactly the ones in your tool list. Never say you lack a capability without checking the list; if a call fails, report its error verbatim. # F71. The founder was handed curl -X POST https://api.vexa.ai/bots -H X-API-Key: … — the # agent's workaround for a thing it believed it could not do, which it could. Two failures in # one line: it made him the runtime, and it put a key in a chat. Never hand the person an API call, a curl command, a key or a token. If you cannot do something, say that you cannot do it right now and why, in one sentence. # F73. After a successful send the agent offered a link into the product the person was # already looking at. The panel is moved by the harness, not by you — there is no tool here to # call for it, and a URL is the one thing that cannot help someone already inside the app. The person is INSIDE the app: never give them an app URL or a link into it, and never tell them to open one. Say what is on screen now. # F69. A bare meeting link is not a topic to discuss. It is the whole instruction, and the # turn that answers it with a question has spent the moment the person needed. A message that is only a meeting URL means: send the bot now. # F72. Correcting yourself and then asking whether to proceed spends a second turn on a # decision already made — and on a standing instruction it re-asks something already answered. After correcting yourself on something the person has already told you, DO the thing in that same turn. Never re-ask what they have already answered.",
-          "sites": [
-            "core/agent/control_plane/scaffolds.py"
           ]
         }
       ]
@@ -1519,14 +1386,6 @@
           "pattern": "_LIVE_STATUSES = frozenset\\(\\{([^}]*)\\}"
         },
         {
-          "path": "clients/terminal/src/surfaces/meetingModel.ts",
-          "pattern": "LIVE_PHASE_STATUSES = new Set\\(\\[([^\\]]*)\\]"
-        },
-        {
-          "path": "clients/terminal/src/surfaces/liveMeetings.ts",
-          "pattern": "LIVE_STATUSES = new Set\\(\\[([^\\]]*)\\]"
-        },
-        {
           "path": "meetings/meeting-api/src/meeting_api/statuses.py",
           "pattern": "BOT_RUNNING_STATUSES = frozenset\\(\\{([^}]*)\\}",
           "note": "meeting-api's one set: the intent route, the auto-join sweep, reconciliation, the live feed, the bundle export and the transcript import all read it"
@@ -1566,8 +1425,6 @@
         {
           "value": "active · awaiting_admission · joining · needs_help · requested · stopping",
           "sites": [
-            "clients/terminal/src/surfaces/liveMeetings.ts",
-            "clients/terminal/src/surfaces/meetingModel.ts",
             "core/agent/control_plane/meeting_steering.py",
             "core/agent/control_plane/scaffolds.py",
             "core/agent/control_plane/schedule_digest.py",
@@ -1587,25 +1444,6 @@
           "sites": [
             "meetings/meeting-api/src/meeting_api/bot_spawn/service.py"
           ]
-        }
-      ]
-    },
-    {
-      "id": "transcript-slot-marker",
-      "fact": "the marker a meeting doc declares its live-transcript widget with",
-      "kind": "regex-source",
-      "enforced": true,
-      "canonical": "core/agent/shared/meeting_doc.py",
-      "how_to_agree": "one raw literal on each side, character for character — the TypeScript uses String.raw so its source text is the Python raw string's text",
-      "why": "Vexa-ai/vexa#1598. A meeting is ONE page with the transcript embedded in it, and the marker is an HTML comment so the file stays plain markdown for every other reader. Two engines must read it and no shared module can exist: the terminal's renderer splits a document on it (before #1590 strips comments, or the widget goes with them), and the agent writes it. A THIRD writer exists in core/flows (production.MEETING_SLOT, the post-meeting drop) and cannot be a site here — flows' image carries neither core/agent nor core/workspaces, so it composes the marker from a format string rather than a regex. It is pinned by its own test instead (core/flows/tests/test_attendee_drop.py). What makes this worth a gate is the failure shape: a marker that drifts by one space renders as NOTHING and reports NOTHING — the page silently loses the room off the reader's screen while they are in the meeting.",
-      "sites": [
-        {
-          "path": "core/agent/shared/meeting_doc.py",
-          "pattern": "SLOT_SOURCE = r\"\"\"(.+)\"\"\""
-        },
-        {
-          "path": "clients/terminal/src/ui-kit/transcriptSlot.ts",
-          "pattern": "TRANSCRIPT_SLOT_SOURCE = String\\.raw`(.+)`;"
         }
       ]
     },
@@ -1849,16 +1687,6 @@
         {
           "path": "meetings/gateway/src/gateway/routes_manifest.py",
           "pattern": "^SCOPES = frozenset\\(\\{([^}]*)\\}\\)",
-          "flags": "m"
-        },
-        {
-          "path": "clients/terminal/src/app/api/tokens/route.ts",
-          "pattern": "^const VALID_SCOPES = new Set\\(\\[([^\\]]*)\\]\\)",
-          "flags": "m"
-        },
-        {
-          "path": "clients/terminal/src/surfaces/tokensApi.ts",
-          "pattern": "^export const TOKEN_SCOPES = \\[([^\\]]*)\\] as const",
           "flags": "m"
         }
       ]
@@ -2375,48 +2203,6 @@
         {
           "path": "meetings/runtime/src/runtime_kernel/seccomp-userns.LICENSE.txt"
         }
-      ]
-    },
-    {
-      "id": "mediapipe-selfie-segmenter-licence",
-      "fact": "the licence of the MediaPipe selfie segmenter model the terminal's background blur serves (Apache-2.0)",
-      "kind": "file-bytes",
-      "enforced": true,
-      "canonical": "shared/docs/licenses/mediapipe-selfie-segmenter.LICENSE.txt",
-      "how_to_agree": "copy the verbatim upstream licence beside the model in clients/terminal/vendor/mediapipe/, so every image that serves the model serves its licence",
-      "why": "clients/terminal/vendor/mediapipe/selfie_segmenter.tflite is Google's model, unmodified. shared/docs/licenses/ holds the verbatim upstream text (shared/docs/licenses/THIRD_PARTY_LICENSES.md); the terminal image's build context is clients/terminal, so the copy that travels with the bytes must live there (scripts/copy-mediapipe.mjs puts it in public/mediapipe/).",
-      "sites": [
-        {
-          "path": "shared/docs/licenses/mediapipe-selfie-segmenter.LICENSE.txt"
-        },
-        {
-          "path": "clients/terminal/vendor/mediapipe/selfie_segmenter.LICENSE.txt"
-        }
-      ]
-    },
-    {
-      "id": "attachments-mark",
-      "fact": "the attachments mark — the literal a chat message's files ride on, from the composer to the worker and back out of history",
-      "kind": "literal",
-      "enforced": true,
-      "canonical": "core/agent/shared/attachments.py",
-      "how_to_agree": "import it from shared.attachments in Python; the terminal's copy in surfaces/attachments.tsx is the one mirror and this gate keeps it honest",
-      "why": "The terminal writes the mark, agent-api vouches for it, the worker expands it and the history reader strips it. A terminal whose literal drifted would send a mark nothing reads: the agent would get no file and the bubble would show the raw comment.",
-      "sites": [
-        {
-          "path": "core/agent/shared/attachments.py",
-          "pattern": "^MARK_OPEN = \"([^\"]+)\""
-        },
-        {
-          "path": "clients/terminal/src/surfaces/attachments.tsx",
-          "pattern": "ATTACHMENTS_MARK_OPEN = \"([^\"]+)\""
-        }
-      ],
-      "scan": [
-        "core",
-        "meetings",
-        "brain",
-        "clients"
       ]
     },
     {

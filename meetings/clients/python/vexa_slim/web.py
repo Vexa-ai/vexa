@@ -8,7 +8,7 @@ Four tabs, all driven ONLY by `cookbook.*` (a working click IS a cookbook proof)
   · Meeting         — paste a Meet URL → send bot → live transcript
   · Routines        — list + schedule
 
-Auth: reads VEXA_API_KEY from clients/terminal/.env.local (run `python -m vexa_slim.play login …` once).
+Auth: reads VEXA_API_KEY from meetings/clients/python/.env.local (run `python -m vexa_slim.play login …` once).
 """
 from __future__ import annotations
 

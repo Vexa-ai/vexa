@@ -90,21 +90,18 @@ def test_roots_runtime_directory_gets_its_mode_before_anything_writes_there():
     assert "mkdir -p -m 0700 /run/vexa\n" not in ENTRYPOINT
 
 
-def test_the_self_host_keys_are_written_root_only_over_an_earlier_file(tmp_path):
-    """provision-key.sh writes the minted keys under umask 077 and renames them over any key.env a
-    previous boot left (which may be world-readable): the result is 0600 whatever was there."""
+def test_the_admin_key_file_is_written_root_only_over_an_earlier_file(tmp_path):
+    """An older 0644 file does not lend its mode to the new one: the key is written to a fresh file
+    under umask 077 and renamed over it."""
     script = (LITE / "bin" / "provision-key.sh").read_text()
-    body = script.split('if [ -n "$TOKS" ]; then\n', 1)[1].split("    supervisorctl", 1)[0]
-    assert "/run/vexa/key.env" in body
-    body = body.replace("/run/vexa", str(tmp_path))
-    old = tmp_path / "key.env"
-    old.write_text("VEXA_API_KEY=old\n")
+    block = script[script.index("( umask 077;"):script.index('echo "[provision-key] waiting')]
+    block = block.replace("/run/vexa", str(tmp_path))
+    old = tmp_path / "admin-token"
+    old.write_text("earlier")
     old.chmod(0o644)
-    subprocess.run(["bash", "-c", body], env={"PATH": "/usr/bin:/bin", "TOKS": "VEXA_API_KEY=new"},
-                   check=True)
-    assert old.read_text() == "VEXA_API_KEY=new\n"
-    assert (old.stat().st_mode & 0o777) == 0o600
-    assert not (tmp_path / "key.env.new").exists()
+    subprocess.run(["bash", "-c", block], check=True, env={"PATH": "/usr/bin:/bin", "ADMIN_API_TOKEN": "fresh"})
+    assert old.read_text() == "fresh\n"
+    assert old.stat().st_mode & 0o777 == 0o600
 
 
 def _bot_display():
@@ -239,7 +236,7 @@ def test_there_is_no_vnc_view():
     for name in ("x11vnc", "novnc", "websockify"):
         assert name not in packages, name
     assert "VEXA_LITE_VNC" not in ENTRYPOINT and "/run/vexa/vnc" not in ENTRYPOINT
-    assert "EXPOSE 8056 3001 8100 3002\n" in DOCKERFILE
+    assert "EXPOSE 8056 3001 8100\n" in DOCKERFILE
 
 
 def test_only_the_credential_file_is_mounted_into_a_root_only_directory():
@@ -289,7 +286,7 @@ def test_every_service_but_the_runtime_is_refused_user_namespaces():
             program = line[len("[program:"):-1] if line.startswith("[program:") else None
         elif program and line.startswith("command="):
             commands[program] = line[len("command="):]
-    assert set(commands) >= {"redis", "admin-api", "runtime", "agent-api", "meeting-api", "gateway", "mcp", "terminal"}
+    assert set(commands) >= {"redis", "admin-api", "runtime", "agent-api", "meeting-api", "gateway", "mcp", "dashboard"}
     for name, command in commands.items():
         wrapped = command.startswith("/usr/local/bin/no-user-namespaces ")
         assert wrapped == (name != "runtime"), name

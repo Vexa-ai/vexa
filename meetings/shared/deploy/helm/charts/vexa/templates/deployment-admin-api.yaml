@@ -2,8 +2,6 @@
 {{- $s3 := include "vexa.s3" . | fromYaml }}
 {{- $ph := include "vexa.adminPhotos" . | fromYaml }}
 {{- $photos := $ph.active }}
-{{- $oidc := .Values.terminal.oidc | default dict }}
-{{- $oidcCa := and $oidc.issuer (or ($oidc.caBundle | default dict).configMap ($oidc.caBundle | default dict).secret) }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -83,7 +81,7 @@ spec:
                 secretKeyRef:
                   name: {{ include "vexa.adminTokenSecretName" . }}
                   key: INTERNAL_API_SECRET
-            # POST /internal/sessions (D13): the terminal's second secret. Optional, so an existing
+            # POST /internal/sessions: the secret a session-minting client presents. Optional, so an existing
             # Secret without the key keeps working — sessions are then simply not minted (503).
             - name: VEXA_TERMINAL_SESSION_SECRET
               valueFrom:
@@ -138,18 +136,6 @@ spec:
             - name: AWS_CONFIG_FILE
               value: /etc/vexa/s3/config
             {{- end }}
-            {{- if $oidc.issuer }}
-            # A provider photo's address is read only from the sign-in's own ID token, which identity
-            # verifies against the same issuer and client id the terminal signs people in with.
-            - name: VEXA_OIDC_ISSUER
-              value: {{ $oidc.issuer | quote }}
-            - name: VEXA_OIDC_CLIENT_ID
-              value: {{ $oidc.clientId | default "" | quote }}
-            {{- if $oidcCa }}
-            - name: VEXA_OIDC_CA_FILE
-              value: /etc/vexa-oidc/ca/ca.pem
-            {{- end }}
-            {{- end }}
             {{- if .Values.crm.orgId }}
             # the default org's CRM organisation (MIGRATION-0008): crm.orgId, as the CRM runs
             - name: CRM_ORG_ID
@@ -175,7 +161,7 @@ spec:
             {{- toYaml . | nindent 12 }}
             {{- end }}
           {{- $xcaMounts := include "vexa.extraCA.mounts" . | trim }}
-          {{- if or $photos $oidcCa $xcaMounts }}
+          {{- if or $photos $xcaMounts }}
           volumeMounts:
             {{- with $xcaMounts }}{{ . | nindent 12 }}{{ end }}
             {{- if $photos }}
@@ -187,11 +173,6 @@ spec:
               mountPath: /etc/vexa/s3-ca
               readOnly: true
             {{- end }}
-            {{- end }}
-            {{- if $oidcCa }}
-            - name: oidc-ca
-              mountPath: /etc/vexa-oidc/ca
-              readOnly: true
             {{- end }}
           {{- end }}
           startupProbe:
@@ -218,7 +199,7 @@ spec:
           resources:
             {{- toYaml .Values.adminApi.resources | nindent 12 }}
       {{- $xcaVolumes := include "vexa.extraCA.volumes" . | trim }}
-      {{- if or $photos $oidcCa $xcaVolumes }}
+      {{- if or $photos $xcaVolumes }}
       volumes:
         {{- with $xcaVolumes }}{{ . | nindent 8 }}{{ end }}
         {{- if $photos }}
@@ -242,22 +223,6 @@ spec:
             items:
               - key: {{ $s3.caKey | quote }}
                 path: ca.crt
-        {{- end }}
-        {{- end }}
-        {{- if $oidcCa }}
-        # The OIDC provider's CA chain (an internal PKI), for reading its signing keys.
-        {{- with $oidc.caBundle }}
-        - name: oidc-ca
-          {{- if .configMap }}
-          configMap:
-            name: {{ .configMap | quote }}
-          {{- else }}
-          secret:
-            secretName: {{ .secret | quote }}
-          {{- end }}
-            defaultMode: 0444
-            items:
-              - { key: {{ .key | default "ca.crt" | quote }}, path: ca.pem }
         {{- end }}
         {{- end }}
       {{- end }}

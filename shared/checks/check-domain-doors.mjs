@@ -80,7 +80,7 @@ export const UNITS = [
   // longest-prefix rule classes it correctly.
   { unit: "mcp", kind: "edge", root: "meetings/clients/mcp" },
   // ADR-0037: once the one MCP server is assembled at the gateway, a worker's
-  // VEXA_MCP_URL is an ordinary CLIENT edge to that edge — the same relationship clients/terminal
+  // VEXA_MCP_URL is an ordinary CLIENT edge to that edge — the same relationship a user interface
   // has, not the agent domain reaching a sibling's door. Listed BEFORE core/agent so the
   // longest-prefix rule classes it correctly; core/agent/control_plane (the dispatcher that MINTS
   // the worker's env, including this URL) stays domain-kind on purpose — it is agent's own
@@ -93,7 +93,6 @@ export const UNITS = [
   { unit: "agent", kind: "domain", root: "core/agent" },
   { unit: "gateway", kind: "edge", root: "meetings/gateway" },
   { unit: "runtime", kind: "primitive", root: "meetings/runtime" },
-  { unit: "terminal", kind: "client", root: "clients/terminal" },
   { unit: "extension", kind: "client", root: "meetings/clients/extension" },
   { unit: "slim", kind: "client", root: "meetings/clients/python" },
 ];

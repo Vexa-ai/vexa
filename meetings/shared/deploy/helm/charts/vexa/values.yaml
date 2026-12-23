@@ -22,7 +22,7 @@ global:
   tolerations: []
   affinity: {}
   # Pod topology spread — applied to EVERY component Deployment (gateway, admin-api, meeting-api,
-  # runtime, agent-api, terminal). Empty by default → nothing rendered (single-node / k3s installs
+  # runtime, agent-api, dashboard). Empty by default → nothing rendered (single-node / k3s installs
   # keep working unchanged). Each constraint you add here is stamped onto every component; when a
   # constraint omits `labelSelector`, the chart injects THAT component's own pod selector
   # (name + instance + component), so the constraint means "spread this component's replicas". A
@@ -44,10 +44,10 @@ global:
   # Hardened defaults: block privilege escalation, drop all caps. Override per-component only if a
   # workload genuinely needs a cap back.
   #
-  # Who runs as root: gateway, admin-api, meeting-api (and the migrations Job), mcp, terminal and
+  # Who runs as root: gateway, admin-api, meeting-api (and the migrations Job), mcp and
   # flows run as uid 10001 — their Dockerfile USER — and their pods also set runAsNonRoot with that
   # uid (`vexa.nonRootPodSecurityContext`). The credential broker runs as 10001 and the dashboard as
-  # its own user. The runtime runs as 10001 on the k8s backend (it only calls the API server; 10001 is its
+  # 1001, its Dockerfile USER. The runtime runs as 10001 on the k8s backend (it only calls the API server; 10001 is its
   # Dockerfile USER) and as root on the docker backend, which holds the container engine (its pod asks
   # for uid 0). agent-api runs as root: it moves workspace trees
   # that root-run workers and per-subject uids write. Agent workers start as root and run every tool
@@ -169,7 +169,7 @@ subjectTickets:
 # `production` (including unset) is a development posture.
 vexaEnv: "development"
 # Unproven features (VEXA_FEATURES; the list is core/agent/control_plane/features.py). Empty — the
-# release default — switches every one OFF: hidden in the terminal, absent from the MCP, refused by
+# release default — switches every one OFF: absent from the MCP, refused by
 # their routes; their data stays. "all" switches every one on (a dev install); a comma list switches
 # on just those ("crm,calls"); "all,-crm" takes one back. Rendered into agent-api, mcp, meeting-api
 # and crm-api.
@@ -196,7 +196,7 @@ secrets:
   modelProxySecret: ""              # H5/W1: agent-api seals each turn's model route with it, the model proxy
                                     # opens it. Generated at install like the ones above; with
                                     # existingSecretName, carry VEXA_MODEL_PROXY_SECRET.
-  terminalSessionSecret: ""         # D13: the terminal's second secret — identity mints the signed-in
+  terminalSessionSecret: ""         # the session secret — identity mints the signed-in
                                     # browser's SESSION credential only with it. Generated at install like
                                     # the one above; with existingSecretName, carry VEXA_TERMINAL_SESSION_SECRET
                                     # (optional: without it sign-in uses an ordinary key).
@@ -224,8 +224,8 @@ secrets:
                                     # agent-api sign room tokens with. Empty → kept from this release's
                                     # Secret, else generated; with existingSecretName, carry LIVEKIT_API_SECRET.
   botApiKey: ""                     # agent-api → gateway "add bot from URL" key (optional)
-  mailSmtpPassword: ""              # the mail relay's AUTH password (VEXA_MAIL_SMTP_PASSWORD; see terminal.mail)
-  nextauthSecret: ""                # terminal sign-in signing secret (32+ bytes, never a published
+  mailSmtpPassword: ""              # the mail relay's AUTH password (VEXA_MAIL_SMTP_PASSWORD; see dashboard.mail)
+  nextauthSecret: ""                # dashboard sign-in signing secret (32+ bytes, never a published
                                     # value). Empty → kept from this release's Secret, else generated;
                                     # set it when rendering with `helm template` — `openssl rand -hex 32`
   secretsKey: ""                    # DEPRECATED, migration only: the key older builds sealed saved
@@ -348,7 +348,7 @@ models:
   llmExtraBody: ""      # VEXA_LLM_EXTRA_BODY: a JSON object merged into every request, e.g.
                         # '{"chat_template_kwargs":{"enable_thinking":false}}' for a Qwen
   # The model catalog (VEXA_MODEL_CATALOG, ADR-0043; docs: https://docs.vexa.ai/model-catalog): the
-  # models people pick per chat in the terminal. Empty = no catalog — every turn runs on agentModel
+  # models people pick per chat. Empty = no catalog — every turn runs on agentModel
   # and each person's Settings → Models, as before. A credential is never written here: a provider
   # names a variable (secret_ref: env:VEXA_MODEL_SECRET_<NAME>, the only names allowed) and
   # catalogSecrets delivers it from a Secret you name.
@@ -414,7 +414,7 @@ mcp:
 # Who may open a connection to agent-api, meeting-api and the runtime, and where the Pods the
 # runtime spawns may connect. agent-api and meeting-api read the person they act for from a signed
 # identity (gateway-identity.v1), and this is the second wall: only the pods that legitimately call
-# them can reach them at all — the gateway, the MCP service, the runtime, flows and the terminal for
+# them can reach them at all — the gateway, the MCP service, the runtime and flows for
 # agent-api; the gateway, agent-api, the MCP service, the runtime and the meeting BOTS (their
 # lifecycle callbacks and recording uploads) for meeting-api. The runtime admits agent-api and
 # meeting-api only. Spawned workloads take no inbound connection and reach only what their class
@@ -488,7 +488,7 @@ networkPolicy:
     extraFrom: []
   runtime:
     extraFrom: []
-  # admin-api and crm-api admit the components that call them (the gateway, the terminal, the
+  # admin-api and crm-api admit the components that call them (the gateway, the
   # dashboard, MCP, agent-api, meeting-api and, with the CRM on, crm-api and its outbox for
   # admin-api; the gateway, MCP, agent-api and admin-api for crm-api). More callers here, as
   # NetworkPolicy `from` peers. Both apply under defaultDeny.
@@ -597,24 +597,24 @@ adminApi:
   resources:
     requests: { cpu: 100m, memory: 256Mi }
     limits:   { cpu: 500m, memory: 512Mi }
-  # Who may sign in to the terminal besides existing users and admins (VEXA_SIGNIN_ALLOW):
+  # Who may sign in through identity's own sign-in besides existing users and admins (VEXA_SIGNIN_ALLOW;
+  # the dashboard does not read it: dashboard.allowRegistrations decides who may create an account there):
   # comma-separated exact addresses and @domain entries, e.g. "@example.com,alice@example.org".
   # `@example.com` admits everyone at exactly that domain (a subdomain needs its own entry).
   # Empty = nobody new once an admin exists. A non-empty list also means only these addresses may
-  # sign in or claim the admin role while nobody has. The admin can add more in the terminal under
-  # Settings → Sign-in; the effective list is both.
+  # sign in or claim the admin role while nobody has. The admin can add more through the
+  # API; the effective list is both.
   signinAllow: ""
   # The administrators (VEXA_ADMIN_EMAILS): comma-separated full addresses. They may always sign in
   # and are the admins; naming them closes the admin claim. Left empty, the first admin claims the
   # instance with the one-time code admin-api logs at boot (kubectl logs -l
-  # app.kubernetes.io/component=admin-api | grep -A4 'ADMIN CLAIM CODE'). admin-api reads it; the
-  # terminal only asks admin-api. A VEXA_ADMIN_EMAILS still set under terminal.extraEnv is carried
-  # over when this is empty.
+  # app.kubernetes.io/component=admin-api | grep -A4 'ADMIN CLAIM CODE'). Only admin-api
+  # reads it.
   adminEmails: ""
   # The ADMIN ACCOUNT (VEXA_ADMIN_ACCOUNT): one fresh address that is nobody's everyday account, e.g.
   # "admin@example.com". It is the only account that writes the company layer `_global` (its files,
   # flows, POLICIES.md) and it has nothing else — no desk, no shared workspaces, no meetings. Set it,
-  # roll admin-api, then sign in AS that address; the terminal shows it only Company. An address that
+  # roll admin-api, then sign in AS that address. An address that
   # already signed in as an everyday account is never turned into the admin account. Empty = nobody
   # writes `_global` (everybody reads it). Replaces agentApi.globalAdminSubjects, which is retired.
   adminAccount: ""
@@ -647,7 +647,7 @@ meetingApi:
   service:
     type: ClusterIP
     port: 8080
-  defaultBotName: "Vexa"    # the bot's display name; the terminal omits bot_name so this is what
+  defaultBotName: "Vexa"    # the bot's display name; used when a request omits bot_name, so this is what
                             # participants see. Blank it to get the service's VexaBot-{random}.
   transcriptionServiceUrl: ""   # STT endpoint the spawned bot transcribes against (empty ⇒ capture only)
   # The deployment's default transcription language (docs: /how-to/transcription-language). Used by
@@ -1031,7 +1031,7 @@ agentApi:
 # ---------- Connections: the credential broker (credential-broker.v1, ADR-0040) ----------
 # Holds the accounts and services a person connects (Gmail, Google Calendar, custom API keys) and
 # uses them for the agent without handing the credential over. Deployed whenever agentApi is.
-# agent-api signs as the `agent` role, the terminal as the `human` role (consent, save, delete),
+# agent-api signs as the `agent` role,
 # meeting-api as the `bots` role (bot accounts); a NetworkPolicy admits only those, and no worker
 # Pod ever mounts a key.
 signals:
@@ -1076,8 +1076,7 @@ credentialBroker:
     address: ""                 # https://openbao.example:8200 (https across hosts)
     mount: connections
     tokenSecret: ""             # a Secret with key `token`, policy create/update/read on <mount>/data/*
-  # Gmail + Google Calendar consent. Usually the client the terminal signs in with. The redirect
-  # defaults to <terminal.publicUrl>/api/auth/callback/google when publicUrl is https; register it
+  # Gmail + Google Calendar consent. Needs productRedirect, the redirect URL registered
   # on the client. Unset, those providers answer "not configured"; custom secrets still work.
   google:
     clientId: ""
@@ -1094,113 +1093,47 @@ credentialBroker:
   # internal address is left out.
   botSigninExtraHosts: ""
   networkPolicy:
-    enabled: true               # ingress from agent-api and terminal Pods only
+    enabled: true               # ingress from the broker's callers only
   resources:
     requests: { cpu: 50m, memory: 128Mi }
     limits:   { cpu: 500m, memory: 512Mi }
 
-# The user-facing web UI (Next.js custom server). Proxies /ws → gateway, REST/login → agent-api/admin-api.
-terminal:
+# The dashboard: the web UI for meetings, transcripts, recordings and API keys.
+dashboard:
   enabled: true
   replicaCount: 2
   image:
-    repository: vexaai/vexa-terminal
+    repository: vexaai/vexa-dashboard
     tag: ""                 # empty → the chart's release, v<appVersion> (never a moving tag)
   service:
     type: ClusterIP
     port: 3000
     nodePort: ""
-  # External origin once an ingress/LB fronts the terminal (sets NEXTAUTH_URL/TERMINAL_URL for cookie
-  # security, OAuth callbacks, and the emailed sign-in link, which is built only from it — empty, the
-  # terminal sends no link). Empty for cluster-internal / port-forward access.
+  # External origin once an ingress/LB fronts the dashboard (NEXTAUTH_URL + public app URLs). OAuth
+  # callbacks and sign-in links are made from it.
   publicUrl: ""
-  # The Meeting Canvas origin: a second host name (e.g. canvas.vexa.example) the canvas frame is
-  # served from, so a canvas view runs on an origin the terminal never serves. Needs publicUrl (its
-  # scheme is used) and a DNS record for the host pointing at the ingress; with ingress.enabled the
-  # chart adds the host's rule (the frame and the build's files only) — add the host to ingress.tls.
-  # Empty = the frame shares the terminal's origin, as before, and the terminal warns at start.
-  # shared/docs/docs/meeting-canvas-isolation.mdx.
-  canvasHost: ""
-  # Proxies whose X-Forwarded-For names the client, for the sign-in link's per-client rate limit:
-  # addresses or CIDR ranges, comma-separated. Empty = the in-cluster private ranges while the
-  # Service is ClusterIP (only the ingress controller and other pods can reach it then), and nothing
-  # for any other Service type — an L4 load balancer or a node port passes the caller's own header
-  # through, so set this to your ingress or balancer addresses there.
-  trustedProxies: ""
-  # The mail relay the emailed sign-in link goes through — the deployment's VEXA_MAIL_SMTP_* family.
-  # Empty host: no link is delivered. STARTTLS is used whenever the relay offers it (:587); secure "1" =
-  # implicit TLS (:465); user + secrets.mailSmtpPassword = AUTH LOGIN, sent only over TLS (a relay that
-  # offers neither is refused); tlsInsecure "1" skips the certificate check (dev only).
-  mail:
-    smtpHost: ""
-    smtpPort: ""          # empty = 25
-    from: ""              # empty = "Vexa <no-reply@vexa.ai>"
-    user: ""
-    secure: ""
-    tlsInsecure: ""
-  # Sign-in through the organisation's own OpenID Connect provider (ADFS, Keycloak). Off unless
-  # `issuer` is set. Register this redirect URI at the provider: <publicUrl>/api/auth/callback/oidc
-  # (publicUrl must be set). The terminal pod needs HTTPS egress to the issuer. A half-filled block
-  # does not deploy a login without its door: the terminal refuses to start and names the missing key.
-  # Operator guide: shared/docs/docs/sign-in-oidc.mdx.
-  oidc:
-    issuer: ""                # e.g. https://adfs.example.com/adfs or https://keycloak.example.com/realms/corp
-    clientId: ""
-    # The client secret is read from a Secret you create (never from values):
-    #   kubectl create secret generic vexa-oidc --from-literal=client-secret=...
-    existingSecret: ""
-    existingSecretKey: client-secret
-    scopes: ""                # empty = "openid email profile"; ADFS: "openid email profile allatclaims"
-    resource: ""              # ADFS: the Web API identifier (usually = clientId); others: leave empty
-    displayName: ""           # the button reads "Continue with <displayName>"; empty = "Single sign-on"
-    emailClaim: ""            # empty = "email" (ADFS without an email rule: "upn")
-    nameClaim: ""             # empty = "name"
-    requireEmailVerified: ""  # empty or "1" = refuse unless the ID token says email_verified: true; "0" = off (ADFS)
-    # The CA chain the provider's TLS certificate is issued under, when it is an internal PKI. Name a
-    # ConfigMap OR a Secret holding the PEM bundle under `key`; it is added to the public roots.
-    caBundle:
-      configMap: ""
-      secret: ""
-      key: ca.crt
-  # Which sign-in doors to offer: a comma-separated subset of google, microsoft, oidc, email.
-  # Empty = every configured door. "oidc" alone hides the emailed link and any Google/Microsoft
-  # provider; a door left out is not registered at all (its routes refuse).
-  signinMethods: ""
-  resources:
-    requests: { cpu: 100m, memory: 256Mi }
-    limits:   { cpu: 1000m, memory: 1Gi }
-  # OAuth (Google/Microsoft) + other knobs: add here, e.g.
-  #   - name: GOOGLE_CLIENT_ID
-  #     value: "..."
-  # Who is an admin and who may sign in are admin-api settings: adminApi.adminEmails and
-  # adminApi.signinAllow.
-  extraEnv: []
-
-# DEPRECATED, OFF BY DEFAULT — the 0.10 dashboard as an opt-in component (#813). Hosted production
-# still runs this UI against the 0.12 core, and the authenticated-session / browser-session flows
-# are only walkable through it today; shipping it pinned here puts the UI users actually see back
-# on a release cadence. NOT covered by global.imageTag — it versions on its own pinned tag.
-# Deprecation exit: when the Terminal covers those flows, this block and its templates are deleted.
-dashboard:
-  enabled: false
-  replicaCount: 1
-  image:
-    repository: vexaai/dashboard
-    tag: 0.10.6.3.14
-  service:
-    type: ClusterIP
-    port: 3000
-    nodePort: ""
-  # External origin once an ingress/LB fronts the dashboard (NEXTAUTH_URL + public app URLs).
-  publicUrl: ""
-  # Public gateway origin as the BROWSER reaches it (NEXT_PUBLIC_* + websocket URL); empty for
-  # cluster-internal / port-forward access. publicWsUrl overrides the derived wss:// value.
+  # Public gateway origin as the BROWSER reaches it: the live transcript's websocket and the API
+  # snippets use it. publicWsUrl overrides the derived wss:// value.
   publicApiUrl: ""
   publicWsUrl: ""
-  allowRegistrations: true
+  # Closed by default: only accounts that exist may sign in. true lets anybody who can receive a
+  # sign-in mail or pass the OAuth provider create one; ALLOWED_EMAIL_DOMAINS in extraEnv narrows it.
+  allowRegistrations: false
+  # The mail relay the sign-in link goes through. Host, user and secrets.mailSmtpPassword are all
+  # needed. Without them, and with no OAuth, an operator prints a link by running
+  # `node scripts/signin-link.mjs you@example.com` in a dashboard pod.
+  mail:
+    smtpHost: ""
+    smtpPort: ""
+    from: ""
+    user: ""
+    secure: ""            # the relay's implicit-TLS switch (:465)
   resources:
     requests: { cpu: 100m, memory: 256Mi }
     limits:   { cpu: 500m, memory: 1Gi }
+  # OAuth: GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET, or AZURE_AD_CLIENT_ID + AZURE_AD_CLIENT_SECRET +
+  # AZURE_AD_TENANT_ID. Only an address the provider confirms may sign in: Google's email_verified; for
+  # Microsoft one named tenant, or on a shared tenant ("common") the xms_edov claim in the ID token.
   extraEnv: []
 
 # Calls (#1783, ADR-0048 decision 6): the self-hosted LiveKit media server (Apache-2.0). OFF by
@@ -1336,9 +1269,8 @@ redis:
     readiness: { periodSeconds: 10, timeoutSeconds: 5, failureThreshold: 3 }
     liveness:  { periodSeconds: 20, timeoutSeconds: 5, failureThreshold: 6 }
 
-# ---------- Ingress (optional; fronts the terminal web UI by default) ----------
-# The terminal is the human front door (it proxies /ws → gateway and /api → agent-api/admin-api
-# server-side). Add a second path to `gateway` if you also want the raw API exposed externally.
+# ---------- Ingress (optional; fronts the dashboard by default) ----------
+# The dashboard is the human front door (it calls the gateway and admin-api server-side). Add a second path to `gateway` if you also want the raw API exposed externally.
 ingress:
   enabled: false
   className: ""
@@ -1348,7 +1280,7 @@ ingress:
   paths:
     - path: /
       pathType: Prefix
-      service: terminal
+      service: dashboard
       servicePort: 3000
 
 # ---------- PodDisruptionBudgets (optional) ----------
@@ -1364,7 +1296,7 @@ podDisruptionBudgets:
   meetingApi:
     enabled: true
     minAvailable: 1
-  terminal:
+  dashboard:
     enabled: true
     minAvailable: 1
   runtime:
@@ -1377,7 +1309,7 @@ podDisruptionBudgets:
 # ── Vexa Minutes flows tier (off by default; the channel publisher pins the image digest) ──
 flows:
   enabled: false
-  # Structured {repository, tag}, exactly like every other v0.12 component (gateway, terminal,
+  # Structured {repository, tag}, exactly like every other v0.12 component (gateway, dashboard,
   # runtime, ...). It was a FLAT STRING until 2026-09-03, and that made the flows tier the one
   # component a customer channel entry could not pin: the publisher's pin injector merges
   # {flows: {image: {tag: <version>@sha256:...}}} over these values, and merging a map over a
@@ -1438,7 +1370,7 @@ flows:
     # connecting IP). The Graph inbox takes mta only. Needs DNS (TXT) from the mailbox pod.
     authMode: mta
     # SMTP — how the bot sends RSVPs, acknowledgements and minutes. Empty host = the deployment's
-    # relay in terminal.mail (one relay for every sender); both empty = Gmail with appPassword.
+    # relay in dashboard.mail (one relay for every sender); both empty = Gmail with appPassword.
     # tls: auto (implicit with secure "1", else STARTTLS whenever offered) | tls | starttls
     # (required) | none. user + VEXA_MAIL_SMTP_PASSWORD (existingSecret, or secrets.mailSmtpPassword)
     # = AUTH LOGIN, only ever over TLS.

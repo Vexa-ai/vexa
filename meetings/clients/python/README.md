@@ -39,7 +39,7 @@ calls of its own beside the agent, so the feed carries the transcript and everyt
 pip install httpx
 ```
 
-Config is read from the environment, falling back to `clients/terminal/.env.local` so it works against a
+Config is read from the environment, falling back to `meetings/clients/python/.env.local` so it works against a
 local stack out of the box:
 
 - `GATEWAY_URL` (default `http://127.0.0.1:18056`)

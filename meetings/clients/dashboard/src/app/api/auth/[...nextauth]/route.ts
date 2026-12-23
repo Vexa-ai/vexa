@@ -3,6 +3,7 @@ import GoogleProvider from "next-auth/providers/google";
 import AzureADProvider from "next-auth/providers/azure-ad";
 import { cookies } from "next/headers";
 import { findUserByEmail, createUser, createUserToken } from "@/lib/vexa-admin-api";
+import { EMAIL_NOT_CONFIRMED, oauthEmailIsConfirmed } from "@/lib/oauth-email";
 
 function isSecureRequest(): boolean {
   return process.env.NEXTAUTH_URL?.startsWith("https://") ||
@@ -105,6 +106,10 @@ export const authOptions: NextAuthOptions = {
         (account?.provider === "google" || account?.provider === "azure-ad") &&
         user.email
       ) {
+        if (!oauthEmailIsConfirmed(account.provider, profile as Record<string, unknown> | undefined, process.env.AZURE_AD_TENANT_ID)) {
+          console.error(`[NextAuth] ${account.provider} did not confirm the email address of a sign-in`);
+          return buildAppPath(`/login?error=${EMAIL_NOT_CONFIRMED}`);
+        }
         try {
           // Step 1: Find or create user in Vexa Admin API
           let vexaUser;

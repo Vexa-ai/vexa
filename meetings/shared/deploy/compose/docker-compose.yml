@@ -363,8 +363,8 @@ services:
       # the admin surface answers 500 rather than accepting a secret everybody has.
       - ADMIN_API_TOKEN=${ADMIN_TOKEN:-}
       - INTERNAL_API_SECRET=${INTERNAL_API_SECRET}
-      # The terminal's own second secret for POST /internal/sessions (D13): only it may mint the
-      # `session` credential. Unset = no sessions; the terminal signs in with an ordinary key.
+      # The second secret of POST /internal/sessions (D13): only its holder may mint the `session`
+      # credential. Unset = no sessions.
       - VEXA_TERMINAL_SESSION_SECRET=${VEXA_TERMINAL_SESSION_SECRET:-}
       # Unproven features (VEXA_FEATURES): identity answers `public_profiles` (by name only; `all` does not).
       - VEXA_FEATURES=${VEXA_FEATURES:-}
@@ -375,19 +375,17 @@ services:
       # refuses a vxd_ bearer it cannot check against it (API keys never read it).
       - REDIS_URL=redis://:${REDIS_PASSWORD:-}@redis:6379/0
       - LOG_LEVEL=${LOG_LEVEL:-info}
-      # Who may sign in to the terminal, besides existing users and admins: comma-separated exact
+      # Who admin-api lets sign in, besides existing users and admins: comma-separated exact
       # addresses and @domain entries ("@example.com,alice@example.org"). Empty = nobody new once an
-      # admin exists. The admin can add more in the terminal's Settings → Sign-in; the effective list
-      # is both. See .env.example.
+      # admin exists. The platform setting `signin` adds more; the effective list is both. See .env.example.
       - VEXA_SIGNIN_ALLOW=${VEXA_SIGNIN_ALLOW:-}
       # a workspace invite this deployment mailed admits its one address (0 closes it)
       - VEXA_SIGNIN_INVITES_ADMIT=${VEXA_SIGNIN_INVITES_ADMIT:-1}
       # Internal calendar-feed hosts/networks (operator only; see .env.example).
       - VEXA_CALENDAR_FEED_ALLOW=${VEXA_CALENDAR_FEED_ALLOW:-}
       # The administrators, comma-separated exact addresses. They may always sign in, they are the
-      # admins (the terminal's admin panel included), and naming them closes the admin claim. Set it
-      # before first boot whenever the terminal is reachable from outside. Read by admin-api only:
-      # the terminal asks admin-api who may sign in and who is an admin, and holds no list itself.
+      # admins, and naming them closes the admin claim. Set it before first boot whenever the stack is
+      # reachable from outside.
       - VEXA_ADMIN_EMAILS=${VEXA_ADMIN_EMAILS:-}
       # The ADMIN ACCOUNT — one fresh address (not a person's everyday one). It is the only account
       # that writes the company layer `_global`, and it has nothing else: no desk, no workspaces, no
@@ -418,7 +416,7 @@ services:
       - MINIO_SECURE=${MINIO_SECURE:-false}
       - VEXA_PERSON_GRAVATAR=${VEXA_PERSON_GRAVATAR:-true}
       # A provider photo's address is read only from the sign-in's own ID token, which admin-api
-      # verifies against the same client ids and issuer the terminal signs people in with. For an
+      # verifies against the same client ids and issuer people sign in with. For an
       # internal PKI, mount the CA bundle here too (docker-compose.override.yml).
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
       - VEXA_OIDC_ISSUER=${VEXA_OIDC_ISSUER:-}
@@ -609,7 +607,7 @@ services:
       # How the runtime's scheduler reaches this service's /invocations sink when a routine fires (MVP2).
       - VEXA_AGENT_API_SELF_URL=http://agent-api:8100
       - VEXA_AGENT_PROFILE=agent
-      # What GET /api/version reports, and what the terminal's reload bar compares against. It is a
+      # What GET /api/version reports, and what the dashboard shows as the version. It is a
       # property of the CONTAINER, not of the source tree — an image knows nothing about the repo it
       # was built from — so the deployment stamps it. Defaults to the image tag, which is right for a
       # plain `up -d`; the blue/green deploy sets it explicitly to the tag it is rolling out.
@@ -721,7 +719,7 @@ services:
       # nothing serves because this variable was set NOWHERE, and that failure is only
       # visible at the click unless the mint refuses.
       - VEXA_UI_URL=${VEXA_UI_URL:-}
-      # 'Add bot from URL' (terminal): agent-api forwards POST /api/meeting/bot → the gateway POST /bots.
+      # 'Add bot from URL': agent-api forwards POST /api/meeting/bot → the gateway POST /bots.
       - VEXA_GATEWAY_URL=http://gateway:8000
       - VEXA_BOT_API_KEY=${VEXA_BOT_API_KEY:-}
       # ── Connections (credential-broker.v1, ADR-0040) ──────────────────────────────────────
@@ -904,8 +902,8 @@ services:
       # facts carry a ticket naming the meeting's owner, which the flows calls they cause present
       # to the gateway's service door. Written by `subject-ticket-keys`; mounted here and nowhere else.
       - VEXA_SUBJECT_TICKET_KEY_FILE=/run/vexa-subject-ticket/key.pem
-      # The bot's display name in the meeting. The terminal omits bot_name on join, so this is what
-      # participants see; set DEFAULT_BOT_NAME in .env and restart meeting-api (no terminal rebuild).
+      # The bot's display name in the meeting. A join that omits bot_name uses it, so this is what
+      # participants see; set DEFAULT_BOT_NAME in .env and restart meeting-api (no image rebuild).
       - DEFAULT_BOT_NAME=${DEFAULT_BOT_NAME:-Vexa}
       # The background sweeps' internal lookups: auto-join fetches per-user spawn context
       # (/internal/users/{id}/bot-context) and calendar sync discovers connected ICS feeds
@@ -1277,7 +1275,7 @@ services:
       # The optional CRM's door (ADR-0047) for the flows_defs.crm pack; unset = no CRM (not_present).
       - VEXA_FLOWS_CRM_API_URL=${CRM_API_URL:+http://gateway:8002/crm}
       - VEXA_FLOWS_DEFS_EXTRA=${VEXA_FLOWS_DEFS_EXTRA:-}
-      # THE LINK PORT, not a door (flows owns a link port, the terminal is one
+      # THE LINK PORT, not a door (flows owns a link port, a chat page is one
       # adapter, the no-agents product has none). Unset, nothing is mailed with a link and any step
       # that would compose one refuses naming this key — it no longer decides whether flows BOOTS.
       - VEXA_UI_URL=${VEXA_UI_URL:-}
@@ -1369,7 +1367,7 @@ services:
       # WHAT IT CANNOT BOOT WITHOUT, and nothing else: its own database, IDENTITY — the one domain
       # every other domain may depend on — and the GATEWAY, because the service door on its
       # port 8002 is flows' only way to identity and every other domain. Not meeting-api, not
-      # agent-api, not the terminal directly: flows reaches those at STEP time, and 40.7's whole
+      # agent-api directly: flows reaches those at STEP time, and 40.7's whole
       # point is that a deployment may not carry them. A process that starts before the door answers
       # reads `_global/POLICIES.md` as unreadable and runs under the closed rules.
       postgres:
@@ -1453,7 +1451,7 @@ services:
       # The optional CRM's door (ADR-0047) for the flows_defs.crm pack; unset = no CRM (not_present).
       - VEXA_FLOWS_CRM_API_URL=${CRM_API_URL:+http://gateway:8002/crm}
       - VEXA_FLOWS_DEFS_EXTRA=${VEXA_FLOWS_DEFS_EXTRA:-}
-      # THE LINK PORT, not a door (flows owns a link port, the terminal is one
+      # THE LINK PORT, not a door (flows owns a link port, a chat page is one
       # adapter, the no-agents product has none). Unset, nothing is mailed with a link and any step
       # that would compose one refuses naming this key — it no longer decides whether flows BOOTS.
       - VEXA_UI_URL=${VEXA_UI_URL:-}
@@ -1629,7 +1627,7 @@ services:
       # The optional CRM's door (ADR-0047) for the flows_defs.crm pack; unset = no CRM (not_present).
       - VEXA_FLOWS_CRM_API_URL=${CRM_API_URL:+http://gateway:8002/crm}
       - VEXA_FLOWS_DEFS_EXTRA=${VEXA_FLOWS_DEFS_EXTRA:-}
-      # THE LINK PORT, not a door (flows owns a link port, the terminal is one
+      # THE LINK PORT, not a door (flows owns a link port, a chat page is one
       # adapter, the no-agents product has none). Unset, nothing is mailed with a link and any step
       # that would compose one refuses naming this key — it no longer decides whether flows BOOTS.
       - VEXA_UI_URL=${VEXA_UI_URL:-}
@@ -1835,158 +1833,55 @@ services:
     networks: [vexa]
     restart: unless-stopped
 
-  # The user-facing web UI (Next.js custom server). Proxies /ws → gateway and REST → agent-api/admin-api.
-  # The terminal is the front door for humans; the gateway remains the API front door for programmatic use.
-  terminal:
+  # The web interface (Next.js): sign-in, meetings, transcripts, recordings, API keys. People use this;
+  # programs use the gateway.
+  dashboard:
     build:
-      context: ../../../../clients/terminal
-      dockerfile: Dockerfile
+      context: ../../../..
+      dockerfile: meetings/clients/dashboard/Dockerfile
       args:
-        # Google Analytics 4 measurement id, baked into the client bundle at build time (NEXT_PUBLIC_*).
-        # Set GA_MEASUREMENT_ID in .env, then rebuild the terminal image. Empty → GA stays off.
-        NEXT_PUBLIC_GA_MEASUREMENT_ID: ${GA_MEASUREMENT_ID:-}
-        # Terminal mode, baked at build time (NEXT_PUBLIC_* — see clients/terminal/src/platform/mode.ts).
-        # "meetings" = meetings-only terminal; "minutes" = the minutes terminal; empty = the full
-        # default. WIRED, not commented out: while this line was a comment the ONLY way to
-        # build a non-default variant was a direct `docker build --build-arg`, so `docker compose
-        # build terminal` silently produced the default one — which is exactly what shipped under a
-        # `-minutes` tag on 2026-09-02. Set TERMINAL_MODE in .env (or in the environment) and
-        # rebuild; the resulting image carries `ai.vexa.terminal.mode`, and the swap guard reads
-        # that label rather than trusting the tag.
-        NEXT_PUBLIC_TERMINAL_MODE: ${TERMINAL_MODE:-}
-        # Bot display name baked into the bundle. Leave commented: the terminal then omits bot_name and
-        # meeting-api's DEFAULT_BOT_NAME (above) names the bot at runtime, renameable with a restart.
-        # Uncomment + REBUILD only to pin a name into the image, which then wins over DEFAULT_BOT_NAME:
-        # NEXT_PUBLIC_DEFAULT_BOT_NAME: ${TERMINAL_BOT_NAME:-}
-        # Runtime node_modules flavor (clients/terminal/Dockerfile): prod (default, pruned) or
-        # dev (full tree). Set TERMINAL_RUNTIME_DEPS=dev in .env on hosts that run the terminal
-        # under the hot overlay's NODE_ENV=development — dev-mode Next needs the dev toolchain at
-        # runtime and otherwise npm-installs it AT BOOT (slow, network-dependent, currently broken).
-        RUNTIME_DEPS: ${TERMINAL_RUNTIME_DEPS:-prod}
-    image: vexaai/vexa-terminal:${IMAGE_TAG:-dev}
+        # Baked into the image: the /ws and /b rewrites go to this address on the compose network.
+        VEXA_API_URL: http://gateway:8000
+    image: vexaai/vexa-dashboard:${IMAGE_TAG:-dev}
     ports:
-      - "127.0.0.1:${TERMINAL_PORT:-13000}:3000"
-      # The Meeting Canvas origin's port: served only when TERMINAL_CANVAS_ORIGIN is set (below).
-      - "127.0.0.1:${TERMINAL_CANVAS_HOST_PORT:-13002}:3002"
+      - "127.0.0.1:${DASHBOARD_PORT:-13000}:3000"
     environment:
       - NODE_ENV=production
-      # THE MEETING CANVAS ORIGIN. A canvas view runs in a sandboxed frame; served from an origin of
-      # its own, nothing the view does can reach the terminal. Set it to the public address of the
-      # port above (http://localhost:13002 locally, or a host your proxy sends to it, e.g.
-      # https://canvas.vexa.example); NEXTAUTH_URL must then be set too. Empty = the frame shares the
-      # terminal's origin, as before, and the terminal warns at start (docs: Meeting Canvas isolation).
-      - TERMINAL_CANVAS_ORIGIN=${TERMINAL_CANVAS_ORIGIN:-}
-      - TERMINAL_CANVAS_PORT=3002
-      # HTTP scheme: the terminal's REST proxy fetches GATEWAY_URL as http; server.mjs converts it to
-      # ws:// itself for the /ws upgrade. ws:// here would break the REST proxy (502 fetch failed).
-      - GATEWAY_URL=http://gateway:8000
-      - AGENT_API_URL=http://agent-api:8100
-      - VEXA_ADMIN_API_URL=http://admin-api:8001
       - VEXA_API_URL=http://gateway:8000
+      # The gateway's address as the browser reaches it (live transcript over WebSocket, API snippets).
+      - VEXA_PUBLIC_API_URL=${VEXA_PUBLIC_API_URL:-http://localhost:${API_GATEWAY_HOST_PORT:-18056}}
+      - VEXA_ADMIN_API_URL=http://admin-api:8001
       - VEXA_ADMIN_API_KEY=${ADMIN_TOKEN:-}
-      - VEXA_BOT_API_KEY=${VEXA_BOT_API_KEY:-}
-      # NO PLACEHOLDER FALLBACK. The published `vexa-internal-secret` default was removed from
-      # every service that REFUSES it at boot; these two lines kept it, so an unconfigured stack
-      # still PRESENTED the published literal as internal-tier authority. Unset is unset (A19).
-      - VEXA_INTERNAL_API_SECRET=${INTERNAL_API_SECRET:-}
-      # Mints the signed-in browser's SESSION credential (D13) at admin-api; the same value admin-api
-      # holds. Unset = sign-in falls back to an ordinary key and session-only decisions are refused.
-      - VEXA_TERMINAL_SESSION_SECRET=${VEXA_TERMINAL_SESSION_SECRET:-}
-      # Declared self-hosted Jitsi hostnames — served to the client link parser
-      # (/api/meeting/jitsi-hosts) so pasted links on these hosts are recognized in the UI,
-      # matching meeting-api's and mcp's parsers (same setting).
-      - VEXA_JITSI_HOSTS=${VEXA_JITSI_HOSTS:-}
-      # Composer mic dictation (/api/stt) — same STT service the meeting pipeline uses; token stays
-      # server-side. Empty → the mic button reports "not configured" instead of failing silently.
-      # MODEL rides along so dictation hits a validating backend with the same id as the bots.
-      - TRANSCRIPTION_SERVICE_URL=${TRANSCRIPTION_SERVICE_URL:-}
-      - TRANSCRIPTION_SERVICE_TOKEN=${TRANSCRIPTION_SERVICE_TOKEN:-}
-      - TRANSCRIPTION_MODEL=${TRANSCRIPTION_MODEL:-}
-      # REQUIRED, NO DEFAULT. It signs the sign-in cookies and (through a derived key) every emailed
-      # sign-in link, so a published default would let anybody sign in. The terminal also refuses
-      # to start on a value shorter than 32 bytes or one published in this repository.
-      # `make all` mints one into .env; by hand: openssl rand -hex 32
+      # REQUIRED, NO DEFAULT. It signs the OAuth session cookie and the sign-in links, so a published
+      # default would let anybody sign in. `make up` mints one into .env; by hand: openssl rand -hex 32
       - NEXTAUTH_SECRET=${NEXTAUTH_SECRET:?NEXTAUTH_SECRET is required - set it in meetings/shared/deploy/compose/.env (openssl rand -hex 32)}
-      # Optional: a separate key for the emailed sign-in link (32+ bytes, different from
-      # NEXTAUTH_SECRET). Unset, the link key is derived from NEXTAUTH_SECRET.
-      - MAGIC_LINK_SECRET=${MAGIC_LINK_SECRET:-}
-      # Public origin when self-hosting behind a domain/reverse-proxy (e.g. https://vexa.example.com).
-      # The emailed sign-in link is built ONLY from it (never from request headers): empty, the
-      # terminal sends no link. Setting an https:// value also flips auth cookies to Secure.
-      - NEXTAUTH_URL=${NEXTAUTH_URL:-}
-      # Proxies whose X-Forwarded-For names the client, for the sign-in link's per-client rate limit:
-      # addresses or CIDR ranges, comma-separated. Only these and loopback are believed. A reverse proxy
-      # on this host reaches the container from the compose network's gateway, so name it (for example
-      # the network's /16, or 172.16.0.0/12); unset, every client behind it shares one limit.
-      - TERMINAL_TRUSTED_PROXIES=${TERMINAL_TRUSTED_PROXIES:-}
-      # The admin account's address, the same value admin-api reads: the Company profile switch
-      # (ADR-0049) opens it for an instance administrator. Empty = no switch is offered.
-      - VEXA_ADMIN_ACCOUNT=${VEXA_ADMIN_ACCOUNT:-}
-      # The LiveKit address a browser joins, the same value meeting-api and agent-api read: the pages'
-      # Content-Security-Policy admits connections to it. Empty = no calls, and no such source.
-      - LIVEKIT_URL=${LIVEKIT_URL:-}
-      # OAuth login providers (NextAuth). Each provider self-gates on its creds: set BOTH the id and
-      # secret to expose that sign-in button on the login page; leave empty to hide it (the dev
-      # type-any-email login still works). Register the redirect URI in the provider console:
+      - JWT_SECRET=${NEXTAUTH_SECRET}
+      # The public origin (e.g. https://vexa.example.com). Sign-in links are built from it, never from
+      # request headers; an https:// value also makes the auth cookies Secure.
+      - NEXTAUTH_URL=${NEXTAUTH_URL:-http://localhost:${DASHBOARD_PORT:-13000}}
+      - NEXT_PUBLIC_APP_URL=${NEXTAUTH_URL:-http://localhost:${DASHBOARD_PORT:-13000}}
+      # Closed by default: only accounts that exist may sign in. `true` lets anybody who can receive a
+      # sign-in mail or pass the OAuth provider create one; ALLOWED_EMAIL_DOMAINS narrows that.
+      - ALLOW_REGISTRATIONS=${ALLOW_REGISTRATIONS:-false}
+      - ALLOWED_EMAIL_DOMAINS=${ALLOWED_EMAIL_DOMAINS:-}
+      # The emailed sign-in link goes through the deployment's mail relay. Host, user and password are
+      # all needed; without them the login page offers OAuth only, and an operator prints a link with
+      # `docker compose exec dashboard node scripts/signin-link.mjs you@example.com`.
+      - SMTP_HOST=${VEXA_MAIL_SMTP_HOST:-}
+      - SMTP_PORT=${VEXA_MAIL_SMTP_PORT:-}
+      - SMTP_FROM=${VEXA_MAIL_SMTP_FROM:-}
+      - SMTP_USER=${VEXA_MAIL_SMTP_USER:-}
+      - SMTP_PASS=${VEXA_MAIL_SMTP_PASSWORD:-}
+      - SMTP_SECURE=${VEXA_MAIL_SMTP_SECURE:-}
+      # OAuth: set both the id and the secret of a provider to show its button. Redirect URIs:
       #   Google    → ${NEXTAUTH_URL}/api/auth/callback/google
-      #   Microsoft → ${NEXTAUTH_URL}/api/auth/callback/microsoft
+      #   Microsoft → ${NEXTAUTH_URL}/api/auth/callback/azure-ad
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
       - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
-      - MICROSOFT_CLIENT_ID=${MICROSOFT_CLIENT_ID:-}
-      - MICROSOFT_CLIENT_SECRET=${MICROSOFT_CLIENT_SECRET:-}
-      # Microsoft tenant: a tenant id (GUID) admits only that tenant's accounts; "common" admits any
-      # tenant, but only sign-ins whose ID token carries `xms_edov: true` (an optional claim to add in
-      # the app registration). Google sign-ins need a verified email.
-      - MICROSOFT_TENANT_ID=${MICROSOFT_TENANT_ID:-common}
-      # Generic OpenID Connect sign-in (ADFS, Keycloak; clients/terminal/config.v1.json VEXA_OIDC_*).
-      # Set the issuer to turn it on; then the client id and secret are required or the terminal
-      # refuses to start. Register ${NEXTAUTH_URL}/api/auth/callback/oidc at the provider. For an
-      # internal PKI, mount the CA bundle in a docker-compose.override.yml and name it here.
-      # Guide: shared/docs/docs/sign-in-oidc.mdx.
-      - VEXA_OIDC_ISSUER=${VEXA_OIDC_ISSUER:-}
-      - VEXA_OIDC_CLIENT_ID=${VEXA_OIDC_CLIENT_ID:-}
-      - VEXA_OIDC_CLIENT_SECRET=${VEXA_OIDC_CLIENT_SECRET:-}
-      - VEXA_OIDC_SCOPES=${VEXA_OIDC_SCOPES:-}
-      - VEXA_OIDC_RESOURCE=${VEXA_OIDC_RESOURCE:-}
-      - VEXA_OIDC_DISPLAY_NAME=${VEXA_OIDC_DISPLAY_NAME:-}
-      - VEXA_OIDC_CA_FILE=${VEXA_OIDC_CA_FILE:-}
-      - VEXA_OIDC_EMAIL_CLAIM=${VEXA_OIDC_EMAIL_CLAIM:-}
-      - VEXA_OIDC_NAME_CLAIM=${VEXA_OIDC_NAME_CLAIM:-}
-      - VEXA_OIDC_REQUIRE_EMAIL_VERIFIED=${VEXA_OIDC_REQUIRE_EMAIL_VERIFIED:-}
-      # Which sign-in doors to offer: a subset of google,microsoft,oidc,email (empty = all configured).
-      - VEXA_SIGNIN_METHODS=${VEXA_SIGNIN_METHODS:-}
-      - VEXA_DEV_TEST_USERS=${VEXA_DEV_TEST_USERS:-}
-      # Sign-in link mail (clients/terminal/src/app/api/auth/mailer.ts) goes through the deployment's
-      # mail relay — the VEXA_MAIL_SMTP_* family flows sends through too (declared in
-      # clients/terminal/config.v1.json). Unset, the mailer dials localhost:1025 inside THIS
-      # container, where nothing listens, and no link is delivered.
-      - VEXA_MAIL_SMTP_HOST=${VEXA_MAIL_SMTP_HOST:-}
-      - VEXA_MAIL_SMTP_PORT=${VEXA_MAIL_SMTP_PORT:-}
-      - VEXA_MAIL_SMTP_FROM=${VEXA_MAIL_SMTP_FROM:-}
-      - VEXA_MAIL_REPLY_TO=${VEXA_MAIL_REPLY_TO:-}
-      - VEXA_MAIL_RELAY=${VEXA_MAIL_RELAY:-}
-      - VEXA_MAIL_CAPTURE_SMTP=${VEXA_MAIL_CAPTURE_SMTP:-mailpit:1025}
-      # The sign-in mail goes to flows THROUGH THE GATEWAY'S SERVICE DOOR: the door checks this
-      # service's internal secret and forwards with the flows key, so flows never receives it.
-      - VEXA_FLOWS_API_URL=http://gateway:8002/to-flows
-      - VEXA_MAIL_SMTP_USER=${VEXA_MAIL_SMTP_USER:-}
-      - VEXA_MAIL_SMTP_PASSWORD=${VEXA_MAIL_SMTP_PASSWORD:-}
-      # the relay password BY REFERENCE, broker:mail/<name> — the credential broker
-      # holds it and flows reads it with its broker key; set, it is the only source.
-      - VEXA_MAIL_SMTP_PASSWORD_REF=${VEXA_MAIL_SMTP_PASSWORD_REF:-}
-      # when set, mail to anybody not on this list is diverted to the capture double
-      - VEXA_MAIL_RECIPIENT_ALLOW=${VEXA_MAIL_RECIPIENT_ALLOW:-}
-      - VEXA_MAIL_SMTP_SECURE=${VEXA_MAIL_SMTP_SECURE:-}
-      - VEXA_MAIL_SMTP_TLS_INSECURE=${VEXA_MAIL_SMTP_TLS_INSECURE:-}
-      # Connections panel (credential-broker.v1, ADR-0040). The terminal's server routes sign as
-      # the `human` role for the signed-in person: consent, store, disconnect, delete. The public
-      # origin is what browser POSTs must come from; unset, NEXTAUTH_URL's origin is used, and with
-      # neither the panel refuses to save.
-      - VEXA_CONNECTIONS_BROKER_URL=${VEXA_CONNECTIONS_BROKER_URL-http://credential-broker:8100}
-      - VEXA_CONNECTIONS_HUMAN_KEY_FILE=/run/vexa-connections/human/key
-      - VEXA_CONNECTIONS_PUBLIC_ORIGIN=${VEXA_CONNECTIONS_PUBLIC_ORIGIN:-}
-    volumes:
-      - connections-human-key:/run/vexa-connections/human:ro
+      - AZURE_AD_CLIENT_ID=${MICROSOFT_CLIENT_ID:-}
+      - AZURE_AD_CLIENT_SECRET=${MICROSOFT_CLIENT_SECRET:-}
+      - AZURE_AD_TENANT_ID=${MICROSOFT_TENANT_ID:-}
+      - DEFAULT_BOT_NAME=${DEFAULT_BOT_NAME:-}
     healthcheck:
       test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000/',r=>process.exit(r.statusCode<500?0:1)).on('error',()=>process.exit(1))"]
       interval: 10s
@@ -1997,17 +1892,13 @@ services:
     depends_on:
       gateway:
         condition: service_healthy
-      agent-api:
-        condition: service_healthy
-      connections-keys:
-        condition: service_completed_successfully
-    networks: [vexa, connections]
+    networks: [vexa]
     restart: unless-stopped
   # ─── Connections: the credential broker (credential-broker.v1, ADR-0040) ────────────────────────
   # One-shot: generates the four role keys and the store key, each into its own volume, the first
   # time the stack starts, and leaves them alone afterwards. Each consumer mounts only its own:
-  # agent-api the agent key (and the git key while the Git store is on), the terminal the human
-  # key, meeting-api the bots key, the broker all five. No worker mounts any of them. To rotate a key, remove its volume and
+  # agent-api the agent key (and the git key while the Git store is on),
+  # meeting-api the bots key, the broker all of them. No worker mounts any of them. To rotate a key, remove its volume and
   # restart the stack (rotating the store key also makes every stored credential unreadable —
   # reconnect them).
   connections-keys:
@@ -2062,8 +1953,7 @@ services:
       - VEXA_CONNECTIONS_OPENBAO_ADDR=${VEXA_CONNECTIONS_OPENBAO_ADDR:-}
       - VEXA_CONNECTIONS_OPENBAO_TOKEN_FILE=${VEXA_CONNECTIONS_OPENBAO_TOKEN_FILE:-}
       - VEXA_CONNECTIONS_OPENBAO_MOUNT=${VEXA_CONNECTIONS_OPENBAO_MOUNT:-connections}
-      # Gmail and Google Calendar consent. Usually the client the terminal signs in with; register
-      # PRODUCT_REDIRECT (https://<your terminal>/api/auth/callback/google) on it. Unset, those two
+      # Gmail and Google Calendar consent. Register PRODUCT_REDIRECT on the client. Unset, those two
       # providers answer "not configured" and custom-secret connections still work.
       - VEXA_CONNECTIONS_GOOGLE_CLIENT_ID=${VEXA_CONNECTIONS_GOOGLE_CLIENT_ID:-}
       - VEXA_CONNECTIONS_GOOGLE_CLIENT_SECRET=${VEXA_CONNECTIONS_GOOGLE_CLIENT_SECRET:-}
@@ -2097,7 +1987,7 @@ services:
         condition: service_completed_successfully
       identity-keys:
         condition: service_completed_successfully
-    # `connections` is internal: only agent-api, the terminal and meeting-api join it, so a worker container
+    # `connections` is internal: only agent-api and meeting-api join it, so a worker container
     # cannot open a socket to the broker. `connections-egress` is the broker's own way out to
     # Google and to the HTTPS services a person approved.
     networks: [connections, connections-egress]
@@ -2335,7 +2225,7 @@ networks:
   # flows-api and the opt-in llm-shim / searxng only.
   workers:
     driver: bridge
-  # Connections: agent-api, the terminal, meeting-api, signals and the broker only. internal = no route out, and no
+  # Connections: agent-api, meeting-api, signals and the broker only. internal = no route out, and no
   # worker container joins it.
   connections:
     driver: bridge

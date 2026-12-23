@@ -40,7 +40,7 @@ this stack's `lifecycle.v1` (bots reach `joining` then fail). `make all` warns l
 is missing. For a transcript, set a **transcription (STT) token** in `.env`
 (`TRANSCRIPTION_SERVICE_TOKEN`) — get one at `vexa.ai/account`, or self-host the transcription service on
 a GPU so the audio path never calls out. The API is then at `http://localhost:18056` (the gateway) and the
-terminal web workbench at `http://localhost:13000`.
+dashboard at `http://localhost:13000`.
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
 account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
@@ -55,7 +55,7 @@ required. Self-hosted: `make all` prints a key when the stack comes up.
 | **meeting-api** | bots, transcripts, **recordings** (to object storage) |
 | **runtime** | spawns bot + agent **containers** on demand (via the Docker socket) |
 | **agent-api** | the [agent control plane](/api/agent) — dispatch, chat, routines, events |
-| **terminal** (`:13000`) | the web workbench — proxies `/ws` → gateway and REST/login → agent-api/admin-api |
+| **dashboard** (`:13000`) | the web client — sign-in, bots, transcripts, recordings, keys, webhooks |
 | redis (Valkey) · postgres · **storage** (versitygw) | bus + scheduler · metadata · recordings, stored as plain files in the `storage-data` volume |
 
 The **bot is not a long-running service** — the [runtime](/core/runtime) spawns a browser container per
@@ -135,19 +135,20 @@ Now bots transcribe end-to-end: **bot → transcription service → segments →
 
 ## Publishing behind a reverse proxy
 
-`make all` binds every service to `127.0.0.1` (loopback only). To expose the **terminal** at a public
-hostname, put a TLS-terminating reverse proxy in front of the terminal port (`TERMINAL_PORT`, default
-`13000`) and tell the terminal its public origin so auth cookies, OAuth callbacks and emailed sign-in
-links are correct (the link is built only from `NEXTAUTH_URL`; without it the terminal sends none):
+`make all` binds every service to `127.0.0.1` (loopback only). To expose the **dashboard** at a public
+hostname, put a TLS-terminating reverse proxy in front of its port (`DASHBOARD_PORT`, default
+`13000`) and tell it its public origin so auth cookies, OAuth callbacks and emailed sign-in
+links are correct. The browser also reaches the gateway for the live transcript, so publish the gateway
+too and name it in `VEXA_PUBLIC_API_URL`:
 
 ```bash
 # meetings/shared/deploy/compose/.env
 NEXTAUTH_URL=https://your-host.example.com
+VEXA_PUBLIC_API_URL=https://api.your-host.example.com
 NEXTAUTH_SECRET=<openssl rand -hex 32>   # required; make all mints one
 ```
 
-An nginx vhost (the terminal proxies `/ws` to the gateway itself, so the proxy only needs standard
-WebSocket-upgrade headers):
+An nginx vhost for the dashboard:
 
 ```nginx
 server {
@@ -157,11 +158,11 @@ server {
     ssl_certificate_key /etc/letsencrypt/live/your-host.example.com/privkey.pem;
 
     location / {
-        proxy_pass http://127.0.0.1:13000;       # TERMINAL_PORT
+        proxy_pass http://127.0.0.1:13000;       # DASHBOARD_PORT
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header Upgrade $http_upgrade;   # terminal /ws → gateway
+        proxy_set_header Upgrade $http_upgrade;   # /ws → gateway
         proxy_set_header Connection "upgrade";
         proxy_read_timeout 86400;
     }
@@ -182,47 +183,13 @@ IP named in `GUARD_TRUSTED_PROXIES` (it reads the rightmost entry); a spoofed he
 source is ignored, so it cannot rotate an abuser's budget. See
 [Configuration → Gateway edge protection](/configuration#gateway-edge-protection).
 
-The terminal carries its own Google/Microsoft OAuth login, so the proxy needs no auth of its own.
+The dashboard carries its own sign-in, so the proxy needs no auth of its own.
 
 ### Who may sign in
 
-Every terminal sign-in — the emailed link, Google, Microsoft — is admitted only for an **existing
-user** of this instance, an **admin**, or an address on the **sign-in allow-list**. Anybody else is
-refused before an account is created, and the email form answers "check your email" either way
-without sending them anything. An emailed link signs in only the browser that asked for it: opened
-in another browser (a phone, a different profile), it says so and asks for a new link there. Seed the list in `meetings/shared/deploy/compose/.env` (admin-api reads it; restart
-it after a change), and add more in the terminal under **Settings → Sign-in** — the effective list is
-both:
-
-```bash
-# meetings/shared/deploy/compose/.env
-VEXA_ADMIN_EMAILS=admin@example.com                 # optional: names the admins, no claim code needed
-VEXA_SIGNIN_ALLOW=@example.com,alice@example.org    # exact addresses and whole domains
-```
-
-`@example.com` admits everyone at exactly that domain; a subdomain needs its own entry. If admin-api
-cannot be reached, new sign-ins are refused; sessions that already exist are untouched.
-
-`VEXA_SIGNIN_ALLOW=*` (the entry `*` alone) lets **any address** sign in and get an account. It is
-meant for a dev or demo stack: nothing sets it by default, admin-api logs a warning at every boot
-while it is set, `*` is never a pattern inside an entry, and `VEXA_ADMIN_EMAILS` refuses it. It is the
-operator's opt-in only: the sign-in list an admin edits in Settings refuses `*`, and a `*` already
-stored there is ignored and named in a boot warning.
-
-<Warning>
-**The first administrator needs the admin claim code.** On an instance nobody has claimed, admin-api
-writes a one-time code to its log at boot:
-
-```bash
-docker compose logs admin-api | grep -A4 'ADMIN CLAIM CODE'
-```
-
-Open the terminal, enter the code on the claim screen, then sign in: that sign-in becomes the
-administrator (open an emailed link in the same browser). The code works once, and restarting
-admin-api issues a new one. Without it nobody new can sign in and nobody can claim the role. To name
-the admins instead, set `VEXA_ADMIN_EMAILS` before first boot; no code is issued then. A non-empty
-`VEXA_SIGNIN_ALLOW` narrows the claim too: only an address on the list may sign in or claim.
-</Warning>
+Only existing accounts, by default: see [Who may sign in to the dashboard](/authentication#who-may-sign-in-to-the-dashboard).
+Print the first link with `make -C meetings/shared/deploy/compose signin-link EMAIL=you@example.com`.
+Name the instance's administrators in `VEXA_ADMIN_EMAILS` (admin-api reads it; restart it after a change).
 
 ## Calls (optional)
 
@@ -361,18 +328,12 @@ recordings stay readable. If you start Compose with `docker compose` directly, r
 `meetings/shared/deploy/compose/mint-dev-env.sh .env` first. The Lite image refuses to start with `MINIO_ENDPOINT` set
 and either value unset or a default.
 
-**Rotate `NEXTAUTH_SECRET` if it was ever a default.** The terminal now requires a secret of at least
-32 bytes that is not published in this repository, and refuses to start otherwise. If your install
+**Rotate `NEXTAUTH_SECRET` if it was ever a default.** The dashboard signs sessions and sign-in links with it. If your install
 ever ran with the old example value (`dev-nextauth-secret`, or Lite's built-in one), treat it as known:
-set a new value (`openssl rand -hex 32`) and restart the terminal. `make all` replaces the old example
+set a new value (`openssl rand -hex 32`) and restart the dashboard. `make all` replaces the old example
 value in `meetings/shared/deploy/compose/.env` for you; Helm replaces it in the chart-managed Secret on upgrade; Lite
 mints a new one when you stop passing the old one. Rotating signs everybody out of the web UI once and
 invalidates sign-in links already sent; API keys are not affected.
-
-**Rename the sign-in mail settings if you set `SMTP_*`.** The terminal reads only the deployment's
-mail family: `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE` and
-`SMTP_TLS_INSECURE` become `VEXA_MAIL_SMTP_HOST`, `_PORT`, `_FROM`, `_USER`, `_PASSWORD`, `_SECURE` and
-`_TLS_INSECURE`. An old name configures nothing, and the sign-in mail goes to the local dev double.
 
 **Docker Compose: give the database its own password.** `DB_PASSWORD` no longer defaults to
 `postgres`, and the `postgres` service refuses to start on an empty value or one published in this

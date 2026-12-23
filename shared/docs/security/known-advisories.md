@@ -6,15 +6,13 @@ the date it comes back for review. An entry is removed when the dependency that 
 
 ## Dependencies (OSV-Scanner)
 
-Allow files: [`osv-scanner.toml`](../../../osv-scanner.toml) (for `pnpm-lock.yaml`),
-[`clients/terminal/osv-scanner.toml`](../../../clients/terminal/osv-scanner.toml) and
+Allow files: [`osv-scanner.toml`](../../../osv-scanner.toml) (for `pnpm-lock.yaml`) and
 [`meetings/clients/dashboard/osv-scanner.toml`](../../../meetings/clients/dashboard/osv-scanner.toml). OSV-Scanner reads the
 file beside each lockfile.
 
 | Advisory | Package | Severity | Why it is accepted | Review by |
 |---|---|---|---|---|
 | [GHSA-hp3w-g68c-fv3c](https://osv.dev/GHSA-hp3w-g68c-fv3c) | `sprintf-js` 1.1.3 | Medium | No fixed release exists. Reached only through `roarr` ← `global-agent` ← `onnxruntime-node`, which formats its own log lines while its postinstall downloads the ONNX runtime; no request data reaches it. | 2026-12-31 |
-| [GHSA-238p-pmpm-9mq7](https://osv.dev/GHSA-238p-pmpm-9mq7) | `katex` 0.16.47 | Low | A trust bypass that needs prototype pollution to exist already. Reached through `mermaid` in the terminal's diagram rendering; the fix (0.18.2) is outside mermaid 11's `^0.16` range. | 2026-12-31 |
 | [GHSA-vfj7-8cjw-p6xm](https://osv.dev/GHSA-vfj7-8cjw-p6xm) | `braces` 3.0.3 (`meetings/clients/dashboard`) | High | No fixed release exists. A dev dependency only (`eslint-config-next` → `@next/eslint-plugin-next` → `fast-glob` → `micromatch`), run at lint time over the repository's own globs; not in the dashboard image. | 2026-12-31 |
 | [GHSA-gcqx-w48m-w2h4](https://osv.dev/GHSA-gcqx-w48m-w2h4) | `deepmerge` 4.3.1 | Medium | No fixed release exists. Reached only through `puppeteer-extra-plugin-user-preferences` ← `puppeteer-extra-plugin-stealth` in the join and remote-browser bots, which merges the stealth plugins' own fixed Chrome preferences; Vexa passes no `userPrefs`, so no request data reaches it. | 2026-12-31 |
 
@@ -37,18 +35,8 @@ Categories A and B (LGPL is Category X there, and in ADR-0004 since 2026-10-10).
 
 - **`typing-extensions`** is PSF-2.0 (its own `license_expression`); GitHub's licence detector reads the
   history section of the PSF licence file and reports GPL-1.0-or-later.
-- **libvips behind `sharp`** (`@img/sharp-libvips-*`, and the `@img/sharp-wasm32` / `@img/sharp-win32-*`
-  builds that bundle it; LGPL-3.0-or-later, Category X) remains only in
-  `meetings/clients/dashboard/package-lock.json`, the retiring 0.10 dashboard, which this line does not build and
-  whose `next/image` uses it. The pnpm tree, and so the bot and Lite, load
-  `meetings/bot/modules/no-image-backend` instead, and the terminal's npm project loads its byte-identical
-  copy (`clients/terminal/no-image-backend`), so neither installs libvips in any stage.
 - **`json-schema`** 0.4.0 (the dashboard, through `@ai-sdk/provider`) declares `(AFL-2.1 OR BSD-3-Clause)`
   and is taken under BSD-3-Clause; GitHub's detector reads its licence files as an AND.
-- **`robust-predicates`** 3.0.3 (the terminal, through `mermaid` → `d3` → `d3-delaunay` → `delaunator`)
-  declares `Unlicense`, which is Category A and on the allow list. GitHub's detector reports
-  `LicenseRef-scancode-public-domain AND Unlicense`, the first term read from the Unlicense's own
-  public-domain dedication.
 
 ## Third-party images (Trivy)
 
@@ -65,7 +53,7 @@ on 2026-10-10.
 | `mcr.microsoft.com/playwright:v1.56.0-noble` | Base of `vexa-lite` and `vexa-bot` | npm's bundled `tar`, `glob`, `minimatch`, `brace-expansion`, `picomatch`, `sigstore`, `pacote`, `ip-address`; Ubuntu OpenSSL and GnuPG | npm runs only while those images build. Moving the base moves the browser the bot joins meetings with, which is a release decision. |
 | `litellm/litellm:v1.103.9` | `llm-shim`, off by default (Compose profile) | Python `filelock` in LiteLLM's image | Every LiteLLM release scanned on 2026-10-27 (v1.103.9 to v1.106.4) carries it; the fix is a filelock major. v1.104 and later refuse to start without a master key, which this stateless shim does not set (llm-shim/README.md), so the pin stays on the v1.103 line until that is decided. |
 | `fedirz/faster-whisper-server:latest-cpu` (by digest) | Lite `LOCAL_STT`, opt-in | Python and Ubuntu packages, Pillow 10.4.0 among them | The image is no longer maintained upstream (its last CPU build is from 2024-10-01; the project continues as `ghcr.io/speaches-ai/speaches`). Pinned by digest so every install runs the bytes scanned here. speaches is not a drop-in replacement: it configures and loads models differently, and its `0.8.3-cpu` image scanned with more fixed CRITICAL and HIGH findings (45) than this one (19) on 2026-10-22. Replacing the sidecar is a separate change. |
-| `node:22-trixie-slim` (by digest) | Base of the terminal and of the mock-bot CI image | npm's bundled `brace-expansion`, `pacote`, `ip-address`, `picomatch`, `sigstore` | The terminal's runtime stage removes npm, and the built terminal image scans clean (`image-cve-scan.yml`). The mock bot is a CI test image, never published; it moved off `node:20-slim` (6 critical, 33 high) for this base. |
+| `node:22-trixie-slim` (by digest) | Base of the dashboard and of the mock-bot CI image | npm's bundled `brace-expansion`, `pacote`, `ip-address`, `picomatch`, `sigstore` | The dashboard's runtime stage removes npm. The mock bot is a CI test image, never published; it moved off `node:20-slim` (6 critical, 33 high) for this base. |
 | `nginx:alpine-slim` (by digest) | Transcription stack load balancer (`meetings/transcription/deploy`) | none | `nginx:alpine` of 2026-10-22 carried fixed `curl` and `brotli` advisories with no newer build; the stack moved to `nginx:alpine-slim` of 2026-10-24 (core modules only, all `nginx.conf` uses), which has no fixed CRITICAL or HIGH finding. |
 | `python:3.10-slim` | Base of the operator-built CPU transcription image | `wheel`, `jaraco.context` shipped with the base's packaging tools | Vexa publishes no transcription image; the operator's build inherits them. Part of the transcription image decision (S72). |
 | `nvidia/cuda:12.3.2-cudnn9-runtime-ubuntu22.04` | Base of the operator-built GPU transcription image | Ubuntu 22.04 OpenSSL and GnuPG | As above; moving the CUDA base is part of the transcription image decision (S72). |

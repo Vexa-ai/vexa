@@ -6,7 +6,6 @@ WHO MAY REACH agent-api AND meeting-api — derived from the callers in the code
     gateway       forwards /agent/* with the signed identity
     mcp           boot discovery: /.well-known/mcp-tools.json + /openapi.json
     runtime       the scheduler fires routines at /invocations
-    terminal      server-side admin probes and the internal scaffold routes
     agent-api     itself (VEXA_AGENT_API_SELF_URL)
     crm-api       when the CRM is on: reads _global/POLICIES.md for the desk's limits (internal tier)
 
@@ -42,7 +41,7 @@ spec:
         - port: 8100
           protocol: TCP
       from:
-        {{- range $c := list "gateway" "mcp" "runtime" "terminal" "agent-api" }}
+        {{- range $c := list "gateway" "mcp" "runtime" "agent-api" }}
         - podSelector:
             matchLabels:
               {{- $sel | nindent 14 }}

@@ -1,4 +1,4 @@
-# clients — interface surfaces: the terminal and the Claude plugin
+# clients — the Claude plugin
 
 The clients of the meeting services are in [`meetings/clients/`](../meetings/clients/).
 

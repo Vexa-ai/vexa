@@ -365,21 +365,21 @@
    "key": "VEXA_OIDC_ISSUER",
    "class": "defaulted",
    "default": "(unset \u2014 no OIDC provider photo)",
-   "targets": ["compose", "helm"],
+   "targets": ["compose"],
    "description": "people's photos (app/idp_tokens.py): the OIDC issuer the terminal signs people in with (https); identity reads its discovery document for the signing keys and requires the ID token's iss. The same value as the terminal's."
   },
   {
    "key": "VEXA_OIDC_CLIENT_ID",
    "class": "defaulted",
    "default": "(unset)",
-   "targets": ["compose", "helm"],
+   "targets": ["compose"],
    "description": "people's photos (app/idp_tokens.py): the OIDC client id; the ID token's audience must be this value. The same value as the terminal's."
   },
   {
    "key": "VEXA_OIDC_CA_FILE",
    "class": "defaulted",
    "default": "(unset \u2014 the public roots)",
-   "targets": ["compose", "helm"],
+   "targets": ["compose"],
    "description": "people's photos (app/idp_tokens.py): a PEM bundle with the CA chain of the OIDC provider's TLS (an internal PKI), for reading its discovery document and keys. The same file as the terminal's."
   },
   {"key": "VEXA_FEATURES", "class": "defaulted", "default": "(empty — the release default: every switchable feature off)", "targets": ["compose", "helm", "lite"], "description": "the install's switched-on features (core/agent/control_plane/features.py rules). admin-api answers `public_profiles` only, and only when it is NAMED (`all` does not switch an explicit feature on): off, /user/profile*, /user/directory/*, /user/company-verification* and /internal/profiles/* refuse 403 `feature_disabled` (app/public_profile.py)"},

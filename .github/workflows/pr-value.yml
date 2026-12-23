@@ -26,7 +26,6 @@ on:
       - "core/**"
       - "meetings/**"
       - "brain/**"
-      - "clients/terminal/**"
       - "!meetings/clients/dashboard/**"
       - "!meetings/clients/transcript-rendering/**"
       - "!meetings/clients/extension/**"
@@ -118,8 +117,8 @@ jobs:
   #
   # Scope: only when the lite bundle's inputs change — meetings/shared/deploy/lite/** (Dockerfile + Makefile +
   # launchers + supervisor conf) or core/**, brain/** or a meeting service (the bot/service source the image bakes) or the
-  # workspace manifests. clients/terminal is deliberately OUT: the terminal has its own image
-  # leg, and a terminal-only PR should not pay a lite build. Job-level path scoping is a git
+  # workspace manifests. The dashboard is deliberately OUT: a dashboard-only PR should not pay a lite
+  # build. Job-level path scoping is a git
   # diff against the merge ref's first parent (main) — no extra action, works identically for
   # the dispatch backfill mode. Fail-open: if the diff cannot be computed, the leg runs.
   #

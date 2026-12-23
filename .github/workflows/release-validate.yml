@@ -92,7 +92,7 @@ on:
           - vexaai/vexa-meeting-api
           - vexaai/vexa-gateway
           - vexaai/vexa-mcp
-          - vexaai/vexa-terminal
+          - vexaai/vexa-dashboard
           - vexaai/vexa-flows
           - vexaai/vexa-credential-broker
           - vexaai/vexa-bot
@@ -121,19 +121,11 @@ env:
     vexaai/vexa-meeting-api
     vexaai/vexa-gateway
     vexaai/vexa-mcp
-    vexaai/vexa-terminal
+    vexaai/vexa-dashboard
     vexaai/vexa-flows
     vexaai/vexa-credential-broker
     vexaai/vexa-bot
     vexaai/vexa-lite
-  # The terminal variant THIS release line publishes, asserted against the published image's own
-  # LABEL ai.vexa.terminal.mode on both identity legs. NEXT_PUBLIC_TERMINAL_MODE is compiled into
-  # the Next.js bundle (clients/terminal/Dockerfile:33,78 → src/platform/mode.ts:25), so the variant is
-  # a property of the BYTES and no runtime flag can change it — which is why it has to be proved on
-  # the artifact rather than trusted from the build. This line ships the minutes terminal: bytes
-  # identical to the hosted demo. A line that ships the full
-  # workbench sets this to `default` (the Dockerfile's spelling for "no mode arg was passed").
-  EXPECTED_TERMINAL_MODE: minutes
   # ── where the legs that RUN our images pull them from (#715) ────────────────────────────────
   # A full validate is ~150 Docker Hub reads against a measured 200/hour account ceiling
   # (docker-ratelimit-source: vexaai, ratelimit-limit: 200;w=3600), and the run-the-images legs
@@ -499,24 +491,6 @@ jobs:
             docker run --rm --entrypoint "" "$ref" "$@" \
               || { echo "::error title=image-identity::$ref FAILED its identity probe ($*) — the published image does not contain what its name promises"; exit 1; }
           }
-          # "What its name promises" includes WHICH TERMINAL it is. NEXT_PUBLIC_TERMINAL_MODE is
-          # compiled into the Next.js bundle at build time (clients/terminal/Dockerfile:33,78 →
-          # src/platform/mode.ts:25), so the variant is a property of the published bytes that no
-          # runtime flag can change — and the default and minutes variants both build, both start
-          # and both pass every other probe here (the Dockerfile's own note at :85-95 records the
-          # 2026-09-02 instance where only three grepped UI strings told them apart). The image
-          # carries the answer in LABEL ai.vexa.terminal.mode; read it off the image already pulled
-          # — the same fact `crane config` would return, at zero extra registry reads.
-          assert_terminal_mode() {
-            local ref="$1" mode
-            mode="$(docker inspect --format '{{ with .Config.Labels }}{{ index . "ai.vexa.terminal.mode" }}{{ end }}' "$ref" 2>/dev/null || true)"
-            case "$mode" in ""|"<no value>") mode="(absent)" ;; esac
-            [ "$mode" = "$EXPECTED_TERMINAL_MODE" ] || {
-              echo "::error title=image-identity::$ref carries LABEL ai.vexa.terminal.mode=\"$mode\", expected \"$EXPECTED_TERMINAL_MODE\" — this release line publishes the minutes terminal, the same bundle the pilot was shown. NEXT_PUBLIC_TERMINAL_MODE is baked in at build time, so this image cannot be reduced at runtime: it IS the wrong variant. Fix the build (build_args on vexaai/vexa-terminal in shared/checks/release/candidate-image-map.mjs) and re-publish — do not relax this check."
-              exit 1
-            }
-            echo "   ✓ $ref terminal variant: ai.vexa.terminal.mode=$mode"
-          }
           for img in $ALL_IMAGES; do
             ref="$img:$VERSION"
             echo "== $ref"
@@ -539,10 +513,8 @@ jobs:
               vexaai/vexa-meeting-api)  probe "$ref" python -c "import meeting_api" ;;
               vexaai/vexa-gateway)      probe "$ref" python -c "import gateway" ;;
               vexaai/vexa-mcp)          probe "$ref" python -c "import vexa_mcp" ;;
-              vexaai/vexa-terminal)
-                probe "$ref" node -e "require('fs').accessSync('/app/server.mjs')"
-                assert_terminal_mode "$ref"
-                ;;
+              vexaai/vexa-dashboard)
+                probe "$ref" node -e "['server.js','scripts/signin-link.mjs'].forEach(f=>require('fs').accessSync('/app/'+f))" ;;
               # One image, three entrypoints (worker · mailbox · api) selected by command — so the
               # identity claim is that all three import, plus the MCP tool manifest flows_api serves
               # from /.well-known/mcp-tools.json (absent ⇒ that route 503s and the assembled MCP
@@ -1051,18 +1023,6 @@ jobs:
             docker run --rm --entrypoint "" "$ref" "$@" \
               || { echo "::error title=validate-arm64::$ref FAILED its identity probe ($*) — the published arm64 image does not contain what its name promises"; exit 1; }
           }
-          # Same variant assertion as the amd64 image-identity leg — the terminal is multi-arch and
-          # the build arg is per-build, so the arm64 manifest can carry the wrong bundle on its own.
-          assert_terminal_mode() {
-            local ref="$1" mode
-            mode="$(docker inspect --format '{{ with .Config.Labels }}{{ index . "ai.vexa.terminal.mode" }}{{ end }}' "$ref" 2>/dev/null || true)"
-            case "$mode" in ""|"<no value>") mode="(absent)" ;; esac
-            [ "$mode" = "$EXPECTED_TERMINAL_MODE" ] || {
-              echo "::error title=validate-arm64::$ref carries LABEL ai.vexa.terminal.mode=\"$mode\", expected \"$EXPECTED_TERMINAL_MODE\" — this release line publishes the minutes terminal, the same bundle the pilot was shown. NEXT_PUBLIC_TERMINAL_MODE is baked in at build time, so this image cannot be reduced at runtime: it IS the wrong variant. Fix the build (build_args on vexaai/vexa-terminal in shared/checks/release/candidate-image-map.mjs) and re-publish — do not relax this check."
-              exit 1
-            }
-            echo "   ✓ $ref terminal variant: ai.vexa.terminal.mode=$mode (arm64)"
-          }
           for img in $ALL_IMAGES; do
             if [ "$img" = "vexaai/vexa-bot" ]; then
               echo "== $img:$VERSION (skipped — amd64-only)"
@@ -1086,10 +1046,8 @@ jobs:
               vexaai/vexa-meeting-api)  probe "$ref" python -c "import meeting_api" ;;
               vexaai/vexa-gateway)      probe "$ref" python -c "import gateway" ;;
               vexaai/vexa-mcp)          probe "$ref" python -c "import vexa_mcp" ;;
-              vexaai/vexa-terminal)
-                probe "$ref" node -e "require('fs').accessSync('/app/server.mjs')"
-                assert_terminal_mode "$ref"
-                ;;
+              vexaai/vexa-dashboard)
+                probe "$ref" node -e "['server.js','scripts/signin-link.mjs'].forEach(f=>require('fs').accessSync('/app/'+f))" ;;
               vexaai/vexa-flows)        probe "$ref" python -c "import flows_worker, flows_integrations.mailbox, flows_integrations.flows_api, os; assert os.path.exists('/app/mcp.tools.v1.json')" ;;
               # The broker and its vendored contract signer import, and the image runs unprivileged.
               vexaai/vexa-credential-broker) probe "$ref" python -c "import os, credential_broker.app, credential_broker.store, credential_broker.assertion; assert os.getuid() != 0" ;;

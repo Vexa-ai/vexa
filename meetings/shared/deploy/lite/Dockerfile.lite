@@ -58,21 +58,23 @@ ENV VEXA_HF_CACHE=/opt/hf-cache
 RUN cd /build && node meetings/bot/warm-hf-cache.mjs || echo "[bot-builder] HF cache warm skipped"
 
 # -----------------------------------------------------------------------------
-# Stage 2b: terminal-builder — the agent-domain workbench (clients/terminal). A Next.js app run
-# under its OWN custom server (server.mjs: SSE relay + /ws upgrade proxy), so we keep the full
-# runtime node_modules (npm prune --omit=dev) rather than a standalone trace. Built on the SAME
-# Playwright base as the final stage so any native addon (ws' bufferutil) is ABI-compatible.
+# Stage 2b: dashboard-builder — the web UI (meetings/clients/dashboard), as its own Dockerfile makes
+# it: a standalone Next.js trace. The /ws and /b rewrites are baked in, so they name the gateway where
+# it listens inside this container.
 # -----------------------------------------------------------------------------
-FROM mcr.microsoft.com/playwright:v1.56.0-noble@sha256:35246d87a7c88ea9b771c65d33171b2611b02a8253b4b12ce6f94376c55f99f2 AS terminal-builder
-WORKDIR /app/terminal
-COPY clients/terminal/package.json clients/terminal/package-lock.json ./
-COPY clients/terminal/no-image-backend ./no-image-backend
-RUN npm ci --no-audit --no-fund
-COPY clients/terminal/ ./
-# next build needs the dev deps (typescript/tailwind); prune them after so the runtime tree is lean.
-# sharp goes too: it resolves to the terminal's stand-in (no libvips is installed), and next loads it
-# only for the image optimizer, which next.config.ts turns off (same as clients/terminal/Dockerfile).
-RUN npm run build && npm prune --omit=dev && rm -rf node_modules/sharp node_modules/@img
+FROM mcr.microsoft.com/playwright:v1.56.0-noble@sha256:35246d87a7c88ea9b771c65d33171b2611b02a8253b4b12ce6f94376c55f99f2 AS dashboard-builder
+WORKDIR /workspace/meetings/clients/dashboard
+COPY meetings/clients/transcript-rendering/package.json /workspace/meetings/clients/transcript-rendering/package.json
+COPY meetings/clients/transcript-rendering/dist/ /workspace/meetings/clients/transcript-rendering/dist/
+COPY meetings/clients/dashboard/package.json meetings/clients/dashboard/package-lock.json ./
+COPY meetings/clients/dashboard/no-image-backend ./no-image-backend
+RUN npm ci --ignore-scripts --no-audit --no-fund \
+ && rm -rf node_modules/@vexaai/transcript-rendering \
+ && cp -r /workspace/meetings/clients/transcript-rendering node_modules/@vexaai/transcript-rendering
+COPY meetings/clients/dashboard/ ./
+COPY meetings/shared/deploy/helm/charts/vexa/Chart.yaml /repo/meetings/shared/deploy/helm/charts/vexa/Chart.yaml
+ENV VEXA_API_URL=http://localhost:8056 VEXA_REPO_ROOT=/repo
+RUN npm run build && npm run assert-release-version
 
 # -----------------------------------------------------------------------------
 # Stage 2c: valkey-builder — build valkey-server + valkey-cli from source on the SAME glibc
@@ -325,11 +327,14 @@ ENV VEXA_HF_CACHE=/opt/hf-cache
 COPY shared/docs/licenses/onnx-community-pyannote-segmentation-3.0.LICENSE.txt /opt/hf-cache/LICENSE.pyannote-segmentation-3.0
 
 
-# ── Terminal (Next.js + custom server.mjs) → /app/terminal (supervisord runs `node server.mjs`). ──
-COPY --from=terminal-builder /app/terminal /app/terminal
+# ── Dashboard (Next.js standalone) → /app/dashboard (supervisord runs `node server.js`). ──
+COPY --from=dashboard-builder /workspace/meetings/clients/dashboard/.next/standalone /app/dashboard
+COPY --from=dashboard-builder /workspace/meetings/clients/dashboard/.next/static /app/dashboard/.next/static
+COPY --from=dashboard-builder /workspace/meetings/clients/dashboard/public /app/dashboard/public
+COPY --from=dashboard-builder /workspace/meetings/clients/dashboard/scripts/signin-link.mjs /app/dashboard/scripts/signin-link.mjs
 
 # ── Launchers, supervisor config, entrypoint ──────────────────────────────────────────────────────
-COPY meetings/shared/deploy/lite/bin/vexa-bot-launch meetings/shared/deploy/lite/bin/vexa-agent-worker meetings/shared/deploy/lite/bin/vexa-runtime meetings/shared/deploy/lite/bin/bot-display meetings/shared/deploy/lite/bin/no-user-namespaces meetings/shared/deploy/lite/bin/provision-key.sh meetings/shared/deploy/lite/bin/render-supervisord meetings/shared/deploy/lite/bin/zero-login-warning meetings/shared/deploy/lite/bin/vexa-signin-link meetings/shared/deploy/lite/bin/persisted-secret /usr/local/bin/
+COPY meetings/shared/deploy/lite/bin/vexa-bot-launch meetings/shared/deploy/lite/bin/vexa-agent-worker meetings/shared/deploy/lite/bin/vexa-runtime meetings/shared/deploy/lite/bin/bot-display meetings/shared/deploy/lite/bin/no-user-namespaces meetings/shared/deploy/lite/bin/provision-key.sh meetings/shared/deploy/lite/bin/render-supervisord meetings/shared/deploy/lite/bin/vexa-signin-link meetings/shared/deploy/lite/bin/persisted-secret /usr/local/bin/
 # The supervisor config is a template: the entrypoint renders the copy supervisord runs (see CMD).
 # storage-init's session-store step (ADR-0048): the entrypoint makes the store's own bucket and scoped
 # key on Lite's bundled storage with it (meeting venv: boto3).
@@ -354,14 +359,12 @@ ENV LOG_LEVEL=info \
     VEXA_BOT_API_KEY= VEXA_AGENT_MODEL= HOST_CLAUDE_CREDENTIALS= \
     ANTHROPIC_API_KEY= ANTHROPIC_AUTH_TOKEN= ANTHROPIC_BASE_URL= ANTHROPIC_MODEL= \
     ANTHROPIC_DEFAULT_OPUS_MODEL= ANTHROPIC_DEFAULT_SONNET_MODEL= ANTHROPIC_DEFAULT_HAIKU_MODEL= \
-    VEXA_PUBLIC_API_URL=http://localhost:8056 VEXA_API_KEY= \
-    TERMINAL_PUBLIC_URL=http://localhost:3001 \
-    TERMINAL_CANVAS_ORIGIN= \
-    NEXTAUTH_SECRET= JWT_SECRET=
+    VEXA_PUBLIC_API_URL=http://localhost:8056 \
+    DASHBOARD_PUBLIC_URL=http://localhost:3001 \
+    NEXTAUTH_SECRET=
 
-# Front doors: gateway (8056) · terminal (3001) · agent control plane (8100) · the Meeting Canvas
-# origin (3002, served only when TERMINAL_CANVAS_ORIGIN is set).
-EXPOSE 8056 3001 8100 3002
+# Front doors: gateway (8056) · dashboard (3001) · agent control plane (8100).
+EXPOSE 8056 3001 8100
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=120s --retries=3 \
     CMD curl -sf http://localhost:8056/health > /dev/null || exit 1

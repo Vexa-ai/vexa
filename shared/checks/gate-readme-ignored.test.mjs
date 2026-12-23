@@ -1,7 +1,6 @@
 // gate:readme (and every gate that walks directories) counts the tree, not the build output.
 //
-// The terminal build writes clients/terminal/public/mediapipe/{,wasm/}, gitignored, each with a
-// generated README. The directory walk read the filesystem, so after any build gate:readme counted
+// A client build may write gitignored directories, each with a generated README. The directory walk read the filesystem, so after any build gate:readme counted
 // two more directories and arch-report's committed map went stale (567 → 569). This drives the real
 // gates.mjs in a throwaway git repository: an ignored directory is not counted, a tracked one is.
 //

@@ -30,7 +30,7 @@ const VERSION = process.env.RELEASE_VERSION;
 if (!REPO || !VERSION) { console.error("release-value-gate: RELEASE_VERSION and GITHUB_REPOSITORY are required"); process.exit(2); }
 
 // pr-value.yml's path filter — the definition of a "runtime surface" (keep in sync with that file).
-const RUNTIME_PREFIXES = ["core/", "meetings/", "brain/", "clients/terminal/", "libs/"];
+const RUNTIME_PREFIXES = ["core/", "meetings/", "brain/", "libs/"];
 const NOT_RUNTIME = [
   "meetings/clients/dashboard/", "meetings/clients/transcript-rendering/", "meetings/clients/extension/", "meetings/clients/python/",
   "meetings/transcription/deploy/", "meetings/shared/deploy/helm/", "meetings/shared/deploy/storage/",

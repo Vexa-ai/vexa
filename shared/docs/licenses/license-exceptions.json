@@ -6,15 +6,15 @@
       "license": "MPL-2.0",
       "reason": "Native CSS transform/minification engine used by the Next/Tailwind toolchain. MPL applies to the unmodified dependency files, not to Vexa source or generated CSS.",
       "disposition": "Logged exception; dependency remains an isolated build/runtime package managed by pnpm.",
-      "scope": "terminal build only (devDependency via @tailwindcss/postcss); absent from every runtime image",
+      "scope": "dashboard build only (devDependency via @tailwindcss/postcss); absent from every runtime image",
       "approved": "ADR-0004"
     },
     {
-      "package": "geist",
-      "license": "OFL-1.1",
-      "reason": "The Geist Sans and Geist Mono typefaces (Vercel), a direct dependency of the terminal, which serves them as web fonts. The font files are SIL Open Font License 1.1 (the package declares \"SIL OPEN FONT LICENSE\"; LICENSE.txt is the OFL-1.1 text). FINOS lists OFL-1.1 as Category B. The fonts are used unmodified and bundled with the software, which the OFL permits; it reaches no Vexa code.",
-      "disposition": "Logged exception; installed unmodified from npm, never vendored. The OFL text travels with the package.",
-      "scope": "@vexa/terminal (clients/terminal: the pnpm workspace and its npm lock), served by the client",
+      "package": "axe-core",
+      "license": "MPL-2.0",
+      "reason": "Accessibility rules that eslint-plugin-jsx-a11y reads when the dashboard is linted (eslint-config-next). MPL-2.0 is file-level weak copyleft: it covers axe-core's own files, used unmodified.",
+      "disposition": "Logged exception; a development dependency installed from npm, never vendored.",
+      "scope": "meetings/clients/dashboard development only; absent from every image",
       "approved": "ADR-0004"
     },
     {
@@ -36,16 +36,7 @@
       "approved": "ADR-0004"
     }
   ],
-  "undeclared": [
-    {
-      "package": "khroma",
-      "license": "MIT",
-      "reason": "Colour-manipulation library, a direct dependency of mermaid (diagram rendering in the terminal's doc/editor/chat renderers, Vexa-ai/vexa#1617). Its package.json omits the `license` field, so pnpm reports it as \"Unknown\"; the package itself ships `license` verbatim — \"The MIT License (MIT), Copyright (c) 2019-present Fabio Spampinato, Andrew Maney\" — and its repository (github:fabiospampinato/khroma) states MIT. Cat A on the text, undeclared only in the metadata.",
-      "disposition": "Logged exception; read from the shipped licence file at khroma@2.1.0. Re-read it if the package is ever upgraded across a major.",
-      "scope": "@vexa/terminal (transitive via mermaid, bundled into the client)",
-      "approved": "ADR-0004"
-    }
-  ],
+  "undeclared": [],
   "operatorSupplied": [
     {
       "name": "Zoom Meeting SDK for Linux",

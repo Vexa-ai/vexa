@@ -57,29 +57,29 @@ export VEXA_MCP_TOOLS_DENY="${VEXA_MCP_TOOLS_DENY:-}"
 export VEXA_MCP_TOOLS_COHORT="${VEXA_MCP_TOOLS_COHORT:-}"
 # The kill switch for model calls (agent-api, control_plane/llm_budget.py): 1 refuses every turn.
 export VEXA_LLM_KILL_SWITCH="${VEXA_LLM_KILL_SWITCH:-}"
-# Who may sign in to the terminal besides existing users and admins — exact addresses and @domain
-# entries, comma-separated (admin-api reads it; see meetings/shared/deploy/compose/.env.example). Empty = nobody new
-# once an admin exists. Pass it with `docker run -e VEXA_SIGNIN_ALLOW=@example.com …`.
+# Who may sign in through identity's own sign-in besides existing users and admins (admin-api reads it;
+# the dashboard does not: ALLOW_REGISTRATIONS below decides who may create an account there).
 export VEXA_SIGNIN_ALLOW="${VEXA_SIGNIN_ALLOW:-}"
-# The administrators, comma-separated full addresses (admin-api reads it; the terminal only asks).
-# Naming them closes the admin claim — set it whenever the terminal is reachable from outside.
+# The administrators, comma-separated full addresses (admin-api reads it).
+# Naming them closes the admin claim — set it whenever Lite is reachable from outside.
 export VEXA_ADMIN_EMAILS="${VEXA_ADMIN_EMAILS:-}"
 # The ADMIN ACCOUNT — one fresh address, the only account that writes the company layer `_global`
 # (and that has nothing else). Empty = nobody writes `_global`. `docker run -e VEXA_ADMIN_ACCOUNT=…`.
 export VEXA_ADMIN_ACCOUNT="${VEXA_ADMIN_ACCOUNT:-}"
-# The mail relay the terminal sends the emailed sign-in link through — the deployment's
-# VEXA_MAIL_SMTP_* family (see meetings/shared/deploy/compose/.env.example). Empty host: no link is delivered.
-export VEXA_MAIL_SMTP_HOST="${VEXA_MAIL_SMTP_HOST:-}"
-export VEXA_MAIL_SMTP_PORT="${VEXA_MAIL_SMTP_PORT:-}"
-export VEXA_MAIL_SMTP_FROM="${VEXA_MAIL_SMTP_FROM:-}"
-export VEXA_MAIL_SMTP_USER="${VEXA_MAIL_SMTP_USER:-}"
-export VEXA_MAIL_SMTP_PASSWORD="${VEXA_MAIL_SMTP_PASSWORD:-}"
-export VEXA_MAIL_SMTP_SECURE="${VEXA_MAIL_SMTP_SECURE:-}"
-export VEXA_MAIL_SMTP_TLS_INSECURE="${VEXA_MAIL_SMTP_TLS_INSECURE:-}"
-# Proxies whose X-Forwarded-For names the client for the terminal's sign-in rate limit (addresses or
-# CIDR ranges). Only these and loopback are believed: a reverse proxy in front of this container must
-# be named (it reaches the terminal from the Docker network's gateway), or every client shares one limit.
-export TERMINAL_TRUSTED_PROXIES="${TERMINAL_TRUSTED_PROXIES:-}"
+# The mail relay the dashboard sends the sign-in link through — the deployment's VEXA_MAIL_SMTP_*
+# family (see meetings/shared/deploy/compose/.env.example). Host, user and password are all needed.
+export SMTP_HOST="${SMTP_HOST:-${VEXA_MAIL_SMTP_HOST:-}}"
+export SMTP_PORT="${SMTP_PORT:-${VEXA_MAIL_SMTP_PORT:-}}"
+export SMTP_FROM="${SMTP_FROM:-${VEXA_MAIL_SMTP_FROM:-}}"
+export SMTP_USER="${SMTP_USER:-${VEXA_MAIL_SMTP_USER:-}}"
+export SMTP_PASS="${SMTP_PASS:-${VEXA_MAIL_SMTP_PASSWORD:-}}"
+export SMTP_SECURE="${SMTP_SECURE:-${VEXA_MAIL_SMTP_SECURE:-}}"
+# Sign-in with Microsoft (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET pass through as they are).
+export AZURE_AD_CLIENT_ID="${AZURE_AD_CLIENT_ID:-${MICROSOFT_CLIENT_ID:-}}"
+export AZURE_AD_CLIENT_SECRET="${AZURE_AD_CLIENT_SECRET:-${MICROSOFT_CLIENT_SECRET:-}}"
+export AZURE_AD_TENANT_ID="${AZURE_AD_TENANT_ID:-${MICROSOFT_TENANT_ID:-}}"
+# Closed by default: only accounts that exist may sign in at the dashboard.
+export ALLOW_REGISTRATIONS="${ALLOW_REGISTRATIONS:-false}"
 # A chat turn continues past its tool-call budget into a fresh window, at most this many times
 # (agent-api validates both and stamps them into every worker; see meetings/shared/deploy/compose/.env.example).
 export VEXA_AGENT_AUTO_CONTINUE_CHAT="${VEXA_AGENT_AUTO_CONTINUE_CHAT:-1}"
@@ -91,7 +91,7 @@ export VEXA_ROOM_WS_PRINCIPAL="${VEXA_ROOM_WS_PRINCIPAL:-true}"
 # this token mints an API key for ANY user and HS256-signs every per-spawn MeetingToken. It
 # defaulted to the published literal `changeme`, so every lite stack nobody configured shared one
 # admin secret that is in this repository (A19). lite is ONE container, so the fallback can be
-# MINTED per boot: admin-api, meeting-api, the dashboard, the terminal and provision-key all read
+# MINTED per boot: admin-api, meeting-api, the dashboard and provision-key all read
 # it from this same environment. Set ADMIN_API_TOKEN (or ADMIN_TOKEN) explicitly when something
 # outside the container has to present it.
 export ADMIN_API_TOKEN="${ADMIN_API_TOKEN:-${ADMIN_TOKEN:-$(python3 -c "import secrets; print(secrets.token_hex(32))")}}"
@@ -122,8 +122,8 @@ export VEXA_MCP_DELEGATION_SECRET="${VEXA_MCP_DELEGATION_SECRET:-$(python3 -c "i
 # route rests in Redis, and the model proxy opens it. Minted per boot like the two above; a restart
 # ends every worker, and with them every route sealed under the old key.
 export VEXA_MODEL_PROXY_SECRET="${VEXA_MODEL_PROXY_SECRET:-$(python3 -c "import secrets; print(secrets.token_hex(32))")}"
-# The terminal's second secret for minting the signed-in browser's SESSION credential at admin-api
-# (D13, POST /internal/sessions). Minted per boot like the two above; sessions end with the boot's key.
+# The secret a client presents to mint a SESSION credential at admin-api (POST /internal/sessions).
+# Minted per boot like the two above; sessions end with the boot's key.
 export VEXA_TERMINAL_SESSION_SECRET="${VEXA_TERMINAL_SESSION_SECRET:-$(python3 -c "import secrets; print(secrets.token_hex(32))")}"
 export DEFAULT_BOT_NAME="${DEFAULT_BOT_NAME:-Vexa}"
 # The deployment's default transcription language (empty = none): a code, and/or a comma list.
@@ -229,28 +229,15 @@ export ANTHROPIC_DEFAULT_OPUS_MODEL="${ANTHROPIC_DEFAULT_OPUS_MODEL:-}"
 export ANTHROPIC_DEFAULT_SONNET_MODEL="${ANTHROPIC_DEFAULT_SONNET_MODEL:-}"
 export ANTHROPIC_DEFAULT_HAIKU_MODEL="${ANTHROPIC_DEFAULT_HAIKU_MODEL:-}"
 
-# Dashboard + terminal (both Next.js UIs)
+# The dashboard. With no mail and no OAuth configured, the first-run door is a sign-in link the
+# container prints at start (provision-key.sh); `docker exec <container> vexa-signin-link` prints a
+# fresh one.
 export VEXA_PUBLIC_API_URL="${VEXA_PUBLIC_API_URL:-http://localhost:8056}"
-export VEXA_API_KEY="${VEXA_API_KEY:-}"
-# Sign-in: off by default, a visitor with no session signs in. With no mail and no OAuth configured,
-# the first-run door is a one-time link the container prints at start (provision-key.sh), and
-# `docker exec <container> vexa-signin-link` prints a fresh one.
-# ZERO-LOGIN (-e VEXA_TERMINAL_ZERO_LOGIN=true, an explicit opt-in for a box only you can reach): the
-# terminal answers a visitor with no session as the self-host key, so http://localhost:3001 opens
-# signed in, and anyone who can reach port 3001 is that person. A banner says so at every start.
-export VEXA_TERMINAL_ZERO_LOGIN="${VEXA_TERMINAL_ZERO_LOGIN:-false}"
-export TERMINAL_PUBLIC_URL="${TERMINAL_PUBLIC_URL:-http://localhost:3001}"
-# The Meeting Canvas origin: the terminal also listens on 3002 for the canvas frame alone. Publish that
-# port and name its address (-p 3002:3002 -e TERMINAL_CANVAS_ORIGIN=http://localhost:3002) and a canvas
-# view runs on an origin of its own. Empty = the frame shares the terminal's origin, as before, and
-# the terminal warns at start.
-export TERMINAL_CANVAS_ORIGIN="${TERMINAL_CANVAS_ORIGIN:-}"
-# The terminal's signing secret — it signs sign-in cookies and (through a derived key) every emailed
-# sign-in link, so it has NO published default, and the terminal refuses to start on one shorter
-# than 32 bytes or published in this repository. Unset, it is minted on first boot and kept in
-# $VEXA_LITE_STATE_DIR (default /var/lib/vexa/state), so a restart of this container keeps sessions
-# and links valid. Mount a volume there, or pass NEXTAUTH_SECRET (`openssl rand -hex 32`), to keep it
-# across re-creating the container.
+export DASHBOARD_PUBLIC_URL="${DASHBOARD_PUBLIC_URL:-http://localhost:3001}"
+# The dashboard's signing secret — it signs the sign-in cookies and every sign-in link, so it has NO
+# published default. Unset, it is minted on first boot and kept in $VEXA_LITE_STATE_DIR (default
+# /var/lib/vexa/state), so a restart of this container keeps sessions and links valid. Mount a volume
+# there, or pass NEXTAUTH_SECRET (`openssl rand -hex 32`), to keep it across re-creating the container.
 lite_state_dir="${VEXA_LITE_STATE_DIR:-/var/lib/vexa/state}"
 export VEXA_LITE_STATE_DIR="$lite_state_dir"
 # gateway-identity.v1 — the gateway signs the identity it resolved with an Ed25519 PRIVATE key;
@@ -267,15 +254,13 @@ mkdir -p -m 0700 "$lite_state_dir/identity"
 export NEXTAUTH_SECRET="${NEXTAUTH_SECRET:-$(/usr/local/bin/persisted-secret "$lite_state_dir/nextauth-secret")}"
 # The key agent-api signs each dispatch's identity token with. Its old default was published in this
 # repository and agent-api refuses to boot on it. Unset, it is minted on the first boot and kept in
-# $VEXA_LITE_STATE_DIR like the terminal's secret. A .env seeded from an older compose .env may still
+# $VEXA_LITE_STATE_DIR like the dashboard's secret. A .env seeded from an older compose .env may still
 # carry the published value; that one is set aside for the kept key, with a warning.
 if [ "${VEXA_DISPATCH_SIGNING_KEY:-}" = "dev-dispatch-signing-key" ]; then
     echo "WARNING: VEXA_DISPATCH_SIGNING_KEY holds the value published in the Vexa repository; using the key kept in $lite_state_dir instead." >&2
     unset VEXA_DISPATCH_SIGNING_KEY
 fi
 export VEXA_DISPATCH_SIGNING_KEY="${VEXA_DISPATCH_SIGNING_KEY:-$(/usr/local/bin/persisted-secret "$lite_state_dir/dispatch-signing-key")}"
-# Read by no Lite program; minted per boot like the internal tier so no published value is exported.
-export JWT_SECRET="${JWT_SECRET:-$(python3 -c "import secrets; print(secrets.token_hex(32))")}"
 
 # The mounted model credential's directory is root's alone (the runtime copies the file into each
 # worker's HOME; no child reads it here).
@@ -358,8 +343,7 @@ if [ -n "$DB_HOST" ]; then
 fi
 unset sessions_operator_key
 
-# Background: once admin-api is up, mint a self-host API key and hand it to the UIs (zero-login).
-# No-op if VEXA_API_KEY was supplied. Only meaningful for the supervisord CMD (the real bring-up).
+# Background: once admin-api is up, print the first sign-in link. Only meaningful for the supervisord CMD (the real bring-up).
 case "$*" in
     *supervisord*) /usr/local/bin/provision-key.sh & ;;
 esac
@@ -373,11 +357,6 @@ case "$*" in
             || exit 1 ;;
 esac
 unset runtime_api_token
-# Zero-login with a terminal that listens beyond loopback: a banner on stderr (the container log) that
-# says who can then act as the instance's user and how to close it. Never stops the container.
-case "$*" in
-    *supervisord*) python3 /usr/local/bin/zero-login-warning /run/vexa/supervisord.conf ;;
-esac
 # Valkey's password reaches it in a root-only config file, never on its command line: every process
 # in the container can read any process's command line.
 ( umask 077; printf 'requirepass "%s"\n' "$(printf '%s' "$REDIS_PASSWORD" | sed 's/[\\"]/\\&/g')" > /run/vexa/valkey.conf )

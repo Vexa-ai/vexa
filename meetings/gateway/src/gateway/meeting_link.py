@@ -1,5 +1,4 @@
-"""Meeting-link → ``(platform, native_meeting_id)`` parsing — the server-side twin of the
-terminal's ``clients/terminal/src/surfaces/meetingId.ts`` (same id formats, same platforms).
+"""Meeting-link → ``(platform, native_meeting_id)`` parsing.
 
 Used by ``POST /meetings`` / ``PATCH /meetings/{id}`` (a planned meeting created from a pasted
 link) and by ``calendar_sync`` (extracting the joinable link out of an ICS event's LOCATION /
@@ -73,7 +72,7 @@ def _configured_jitsi_hosts() -> set[str]:
 
 def parse_meeting_url(raw: str, *, generic_hosts: bool = True) -> Optional[tuple[str, str]]:
     """Parse a pasted meeting URL (or bare id) → ``(platform, native_meeting_id)``, or ``None``
-    when nothing valid can be extracted. Accepts the same inputs the terminal's
+    when nothing valid can be extracted. Accepts the inputs the dashboard's
     ``parseMeetingInput`` accepts, so a link that validates client-side also validates here.
 
     ``generic_hosts`` widens jitsi inference to the self-hosted conventions (a host containing

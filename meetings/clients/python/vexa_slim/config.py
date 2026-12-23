@@ -1,7 +1,7 @@
 """Config — gateway URL + API key, the only two things the client needs to reach the edge.
 
-Defaults match clients/terminal/.env.local so the client 'just works' against a local stack.
-No secret is committed here; we only READ the developer's existing env file.
+The default gateway is a local stack's. No secret is committed here: an untracked `.env.local` beside this
+package may carry the key, and is only read.
 """
 from __future__ import annotations
 
@@ -9,11 +9,11 @@ import os
 from pathlib import Path
 
 DEFAULT_GATEWAY = "http://127.0.0.1:18056"
-ENV_FILE = Path(__file__).resolve().parents[4] / "clients" / "terminal" / ".env.local"
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env.local"
 
 
 def load_env() -> None:
-    """Seed GATEWAY_URL / VEXA_API_KEY / VEXA_BOT_API_KEY from the terminal's .env.local if unset."""
+    """Seed GATEWAY_URL / VEXA_API_KEY / VEXA_BOT_API_KEY from `.env.local` if unset."""
     if not ENV_FILE.exists():
         return
     for line in ENV_FILE.read_text().splitlines():

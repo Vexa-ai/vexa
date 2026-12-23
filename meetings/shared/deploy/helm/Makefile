@@ -9,7 +9,7 @@ VALUES       ?= $(CHART)/values-test.yaml
 KUBECONFIG   ?= /etc/rancher/k3s/k3s.yaml
 COMPOSE      ?= ../compose/docker-compose.yml
 IMAGES        = vexaai/vexa-gateway vexaai/vexa-admin-api vexaai/vexa-meeting-api \
-                vexaai/vexa-runtime vexaai/vexa-agent-api vexaai/vexa-terminal
+                vexaai/vexa-runtime vexaai/vexa-agent-api vexaai/vexa-dashboard
 
 ## lint — helm lint (default + values-test)
 lint:

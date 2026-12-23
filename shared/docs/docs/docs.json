@@ -79,11 +79,7 @@
       {
         "group": "How-to: Agents",
         "pages": [
-          "how-to/home",
-          "how-to/people",
-          "how-to/your-photo",
           "how-to/chat-workspace",
-          "how-to/paste-a-meeting-link",
           "how-to/chat-controls",
           "how-to/chat-attachments",
           "how-to/workspace-files",
@@ -149,8 +145,6 @@
           "deployment",
           "deployment-lite",
           "deployment-kubernetes",
-          "sign-in-oidc",
-          "meeting-canvas-isolation",
           "deployment-helm-agent-tools",
           "deployment-zoom-sdk",
           "configuration",
@@ -190,7 +184,6 @@
           "governance/index",
           "governance/architecture",
           "governance/arch-compliance",
-          "governance/ui-design",
           "governance/delivery",
           "governance/contributor-rights"
         ]
@@ -466,6 +459,34 @@
     {
       "source": "/tell-us",
       "destination": "/support"
+    },
+    {
+      "source": "/sign-in-oidc",
+      "destination": "/authentication"
+    },
+    {
+      "source": "/meeting-canvas-isolation",
+      "destination": "/security-compliance"
+    },
+    {
+      "source": "/governance/ui-design",
+      "destination": "/governance/architecture"
+    },
+    {
+      "source": "/how-to/home",
+      "destination": "/quickstart"
+    },
+    {
+      "source": "/how-to/people",
+      "destination": "/quickstart"
+    },
+    {
+      "source": "/how-to/your-photo",
+      "destination": "/quickstart"
+    },
+    {
+      "source": "/how-to/paste-a-meeting-link",
+      "destination": "/how-to/send-a-bot"
     }
   ]
 }

@@ -13,7 +13,7 @@ deploys the same control plane as the Compose stack, with the runtime pointed at
 | Component | Form |
 |---|---|
 | gateway · admin-api · meeting-api · agent-api · runtime · mcp | Deployments (RollingUpdate, `maxUnavailable: 0`); `mcp` is the one assembled MCP server the gateway relays `/mcp` to |
-| terminal (web workbench) | Deployment + ingress |
+| dashboard | Deployment + ingress |
 | postgres | StatefulSet (or point values at your managed DB) |
 | redis (Valkey) | Deployment |
 | object storage | **not deployed** — recordings go to your own S3 bucket ([`storage.s3`](#object-storage), required) |
@@ -21,9 +21,9 @@ deploys the same control plane as the Compose stack, with the runtime pointed at
 | pgbouncer | optional connection pooling |
 | dashboard (deprecated 0.10 UI) | optional Deployment + Service, **off by default** |
 | RBAC for the k8s spawn backend | Role/RoleBinding scoped to Pod create/watch/delete |
-| NetworkPolicy for agent-api, meeting-api, the runtime and spawned Pods | on by default (`networkPolicy.enabled`): only the gateway, the MCP service, the runtime, the terminal and (for meeting-api) agent-api and meeting bots reach agent-api and meeting-api; the flows tier reaches neither, only the gateway's service door (below); only agent-api and meeting-api reach the runtime. Spawned bots and workers take no inbound connection and reach only DNS, addresses outside `networkPolicy.workloads.privateCidrs`, and their own dependencies — workers the gateway, redis and flows-api, bots meeting-api and redis. **An STT service, LLM endpoint, S3 or proxy your bots or workers reach on a private address must be added** with `networkPolicy.workloads.bot.extraEgress` / `.worker.extraEgress`. Spawned Pods mount no ServiceAccount token. Needs a CNI that enforces NetworkPolicy |
+| NetworkPolicy for agent-api, meeting-api, the runtime and spawned Pods | on by default (`networkPolicy.enabled`): only the gateway, the MCP service, the runtime and (for meeting-api) agent-api and meeting bots reach agent-api and meeting-api; the flows tier reaches neither, only the gateway's service door (below); only agent-api and meeting-api reach the runtime. Spawned bots and workers take no inbound connection and reach only DNS, addresses outside `networkPolicy.workloads.privateCidrs`, and their own dependencies — workers the gateway, redis and flows-api, bots meeting-api and redis. **An STT service, LLM endpoint, S3 or proxy your bots or workers reach on a private address must be added** with `networkPolicy.workloads.bot.extraEgress` / `.worker.extraEgress`. Spawned Pods mount no ServiceAccount token. Needs a CNI that enforces NetworkPolicy |
 
-The gateway, admin-api, meeting-api (and the migrations Job), MCP, terminal and flows images run as
+The gateway, admin-api, meeting-api (and the migrations Job), MCP, dashboard and flows images run as
 uid 10001, and their pods set `runAsNonRoot` with that uid and `fsGroup`. So does the runtime on the
 default `k8s` backend, which only calls the API server; with `runtime.backend: docker` it runs as
 root to hold the engine's socket. agent-api runs as root (it moves workspace trees other uids write);
@@ -55,14 +55,14 @@ What the chart allows its own Pods:
 
 | Pod | Takes connections from | May connect to |
 |---|---|---|
-| gateway, terminal, dashboard | anywhere, on their own port | DNS, the chart's Pods, and the endpoints you declare (see [Control-plane egress](#control-plane-egress)); the runtime and the postgres-password hook also reach the Kubernetes API server |
-| gateway, service door (port 8002, the `<release>-gateway-door` ClusterIP Service, only with `flows.enabled`) | flows-api, flows-worker, flows-mailbox, signals and the terminal (`<release>-gateway-door-ingress`) | as the gateway |
-| admin-api | the gateway, terminal, dashboard, MCP, agent-api, meeting-api; with the CRM on, crm-api and crm-outbox | same as above |
+| gateway, dashboard | anywhere, on their own port | DNS, the chart's Pods, and the endpoints you declare (see [Control-plane egress](#control-plane-egress)); the runtime and the postgres-password hook also reach the Kubernetes API server |
+| gateway, service door (port 8002, the `<release>-gateway-door` ClusterIP Service, only with `flows.enabled`) | flows-api, flows-worker, flows-mailbox, signals (`<release>-gateway-door-ingress`) | as the gateway |
+| admin-api | the gateway, dashboard, MCP, agent-api, meeting-api; with the CRM on, crm-api and crm-outbox | same as above |
 | crm-api | the gateway, MCP, agent-api and admin-api | same as above |
 | mcp, pgbouncer | the chart's Pods | same as above |
 | flows-api, flows-worker, flows-mailbox | flows-api: the chart's Pods and agent workers | DNS, the gateway's service door, their database, the mail hosts (see [Flows egress](#flows-egress)) |
 | agent-api, meeting-api, runtime | their named callers (see the table above) | same as above |
-| credential-broker | agent-api and the terminal; the chart's Pods when `credentialBroker.networkPolicy.enabled` is `false`. Spawned Pods never | same as above |
+| credential-broker | agent-api and meeting-api; the chart's Pods when `credentialBroker.networkPolicy.enabled` is `false`. Spawned Pods never | same as above |
 | postgres | admin-api, meeting-api, agent-api (the session store), pgbouncer, the flows tier, the migrations Job | nothing |
 | redis | the chart's Pods and the Pods the runtime spawns | nothing |
 | spawned bots and workers | nothing | their own policies (see the table above) |
@@ -117,7 +117,7 @@ each other, and only the endpoints the values declare:
 - each entry of `networkPolicy.controlPlane.egress`.
 
 Every other endpoint you configure needs an entry: your model providers, speech-to-text, SMTP for the
-terminal's mail, git remotes, the OIDC issuer, Microsoft Graph, Google and Telegram for connections,
+dashboard's mail, git remotes, Microsoft Graph, Google and Telegram for connections,
 the webhook targets users add, and `openrouter.ai` for the daily model prices (or set
 `VEXA_MODEL_PRICES_URL=off`). An endpoint with no entry is unreachable, and the feature that calls it
 fails.
@@ -705,9 +705,8 @@ owners keep their access; nothing needs to be run by hand.
 
 ## Exposing the cluster — ingress and TLS
 
-The chart ships an optional Ingress, **off by default**. Enabling it fronts the Terminal, which
-is the human entry point: it proxies `/ws` to the gateway and `/api` to agent-api/admin-api
-server-side, so one hostname is usually enough.
+The chart ships an optional Ingress, **off by default**. Enabling it fronts the dashboard. The browser
+reads the live transcript from the gateway directly, so expose the gateway as well (below).
 
 ```yaml
 ingress:
@@ -734,9 +733,9 @@ kubectl -n vexa create secret tls vexa-tls --cert=fullchain.pem --key=privkey.pe
 settings go — body size, proxy timeouts, and the long-lived-connection settings a WebSocket
 upgrade needs on `/ws`.
 
-### Exposing the raw API as well
+### Exposing the gateway as well
 
-`paths` defaults to a single rule sending `/` to the Terminal on port 3000. Add a second rule if
+`paths` defaults to a single rule sending `/` to the dashboard on port 3000. Add a second rule if
 external clients should reach the gateway directly:
 
 ```yaml
@@ -747,7 +746,7 @@ ingress:                    # the same `ingress:` key as above — one block, no
   paths:
     - path: /
       pathType: Prefix
-      service: terminal
+      service: dashboard
       servicePort: 3000
     - path: /api
       pathType: Prefix
@@ -757,40 +756,35 @@ ingress:                    # the same `ingress:` key as above — one block, no
 
 A path entry that omits `service` defaults to the gateway.
 
-### Tell the Terminal its external origin
+### Tell the dashboard its public addresses
 
-Enabling the Ingress is not sufficient on its own. `terminal.publicUrl` is empty by default —
-correct for cluster-internal or `port-forward` access — and it is what sets `NEXTAUTH_URL` and
-`TERMINAL_URL`. Left empty behind a public hostname, cookie security and the OAuth callback are
-computed against the wrong origin:
+`dashboard.publicUrl` is empty by default, which suits `port-forward`. Behind a public hostname set it:
+sign-in links and the OAuth callback are made from it. `dashboard.publicApiUrl` is the gateway as the
+browser reaches it; the live transcript's websocket uses it.
 
 ```yaml
-terminal:
+dashboard:
   publicUrl: https://vexa.example.com
+  publicApiUrl: https://api.vexa.example.com
 ```
 
-### Sign-in providers — Google and Microsoft
+### Sign-in
 
-The Terminal's Google and Microsoft buttons each self-gate on their own credentials: set **both**
-the client id and the client secret and that button appears; leave either empty and it stays
-hidden. The chart has no dedicated fields for them — pass them through `terminal.extraEnv`, which
-is rendered onto the Deployment verbatim, so `valueFrom` works where a literal would put a secret
-in your values file:
+The login page offers Google or Microsoft when both the client id and the secret are set. Pass them
+through `dashboard.extraEnv`, which is rendered onto the Deployment verbatim, so `valueFrom` works:
 
 ```yaml
-terminal:                                 # the same `terminal:` key as above — one block, not two
-  publicUrl: https://vexa.example.com
+dashboard:
   extraEnv:
-    - name: MICROSOFT_CLIENT_ID
+    - name: AZURE_AD_CLIENT_ID
       value: "<application (client) id>"
-    - name: MICROSOFT_CLIENT_SECRET
+    - name: AZURE_AD_CLIENT_SECRET
       valueFrom:
         secretKeyRef: { name: vexa-oauth, key: microsoft-client-secret }
-    # Your tenant id (a GUID) admits only that tenant's accounts. "common" (or unset) admits any
-    # tenant, and then each sign-in must carry the xms_edov optional ID-token claim, or it is refused.
-    - name: MICROSOFT_TENANT_ID
+    # Your tenant id (a GUID) admits only that tenant's accounts. "common" admits any tenant, and then
+    # each sign-in must carry the xms_edov optional ID-token claim, or it is refused.
+    - name: AZURE_AD_TENANT_ID
       value: "<directory (tenant) id>"
-    # Google is the same shape, minus the tenant:
     - name: GOOGLE_CLIENT_ID
       value: "<client id>"
     - name: GOOGLE_CLIENT_SECRET
@@ -798,59 +792,12 @@ terminal:                                 # the same `terminal:` key as above �
         secretKeyRef: { name: vexa-oauth, key: google-client-secret }
 ```
 
-Register the redirect URI in the provider console as `<publicUrl>/api/auth/callback/microsoft`
-(or `.../google`) — so `terminal.publicUrl` above is a prerequisite, not an optional extra.
+Register `<publicUrl>/api/auth/callback/azure-ad` and `<publicUrl>/api/auth/callback/google` as the
+redirect URIs. For the emailed link set `dashboard.mail` and `secrets.mailSmtpPassword`.
 
-The terminal uses a provider's email only when the provider verified it: Google must report
-`email_verified`, and a Microsoft sign-in must come from the pinned tenant, or — with `common` — carry
-the `xms_edov` claim (Entra admin center → App registrations → your app → Token configuration → Add
-optional claim → ID → `xms_edov`). Anything else is refused with a sentence on the sign-in card.
-
-### Sign-in through your own identity provider (ADFS, Keycloak)
-
-The chart has first-class values for a generic OpenID Connect provider — `terminal.oidc` (issuer,
-client id, the client secret from an existing Secret, an optional CA bundle) and
-`terminal.signinMethods` to offer only that door. The full guide, with the checklist for your
-identity-provider team, is [Sign-in with your own identity provider](/sign-in-oidc).
-
-### Who may sign in
-
-A provider vouches for an address; it does not decide whether that address belongs here. Every
-sign-in — Google, Microsoft, or the emailed link — is admitted only for an **existing user** of the
-instance, an **admin**, or an address on the **sign-in allow-list**. Anybody else is refused before an
-account is created. Seed the list with `adminApi.signinAllow` (exact addresses and `@domain`
-entries, comma-separated); the admin can add more in the Terminal under **Settings → Sign-in**, and
-the effective list is both:
-
-```yaml
-adminApi:
-  signinAllow: "@example.com,alice@example.org"
-  adminEmails: "admin@example.com"   # optional: names the admins, no claim code needed
-  adminAccount: "company-admin@example.com"   # optional: the one account that writes _global
-```
-
-`adminAccount` is the deployment's [admin account](/minutes/workspaces#the-admin-account): a fresh
-address, not a person's everyday one. It is the only account that writes the company layer, and it
-has no Personal workspace, shared workspaces or meetings. Leave it empty and nobody writes `_global`.
-
-admin-api reads both and decides every sign-in; the Terminal only asks it. An older install that set
-`VEXA_ADMIN_EMAILS` under `terminal.extraEnv` keeps working: the chart carries it over to admin-api
-while `adminApi.adminEmails` is empty.
-
-<Warning>
-**The first administrator needs the admin claim code.** On an instance nobody has claimed, admin-api
-writes a one-time code to its log at boot. With several replicas, one of them holds it:
-
-```bash
-kubectl -n vexa logs -l app.kubernetes.io/component=admin-api --prefix --tail=-1 | grep -A4 'ADMIN CLAIM CODE'
-```
-
-Open the Terminal, enter the code on the claim screen, then sign in: that sign-in becomes the
-administrator. The code works once; restarting admin-api issues a new one. Without it nobody new can
-sign in and nobody can claim the role. To name the admins instead, set `adminApi.adminEmails` before
-the first install; no code is issued then. A non-empty `adminApi.signinAllow` narrows the claim too:
-only an address on the list may sign in or claim.
-</Warning>
+Only existing accounts sign in unless `dashboard.allowRegistrations` is `true`; the rules, and how to
+print the first link, are in [Authentication](/authentication#who-may-sign-in-to-the-dashboard). Name the
+instance's administrators in `adminApi.adminEmails`.
 
 <Note>
 Without an Ingress the Services stay cluster-internal. `helm install` alone does not expose Vexa —
@@ -1040,25 +987,6 @@ service gets the setting.
 The chart has no `compat.*` values. A values file that still sets one is refused at render, with the
 page to read: [What changed in 0.13.4: auth](/changes-0-13-4-auth).
 
-## The deprecated dashboard (optional)
-
-The 0.10 dashboard — the multi-user web UI that predates the Terminal — ships as an
-**off-by-default** component while it is still load-bearing: hosted production runs it against
-the 0.12 core, and the authenticated-session flows are only walkable through it today. Enable it
-explicitly:
-
-```bash
-helm upgrade --install vexa meetings/shared/deploy/helm/charts/vexa -n vexa \
-  --set dashboard.enabled=true \
-  --set dashboard.publicUrl=https://dashboard.example.com \
-  --set dashboard.publicApiUrl=https://api.example.com
-```
-
-It runs the pinned external image `vexaai/dashboard` on its own tag — `global.imageTag` does
-not apply to it — and talks to the gateway's hosted-compat surface. It is **deprecated**: when
-the Terminal covers its remaining flows, the component is deleted, not ported. Compose has no
-dashboard; use the Terminal.
-
 ## Enterprise and OpenShift installs
 
 This section collects what a corporate cluster needs beyond the defaults: the rights the person who
@@ -1111,7 +1039,7 @@ are the chart's own `values.yaml`; "opt-in" means off until you set it.
 
 | ID | Requirement | Who needs it | Why | Strictly needed? | How to avoid it |
 |---|---|---|---|---|---|
-| N1 | One HTTPS host routed to the terminal (port 3000); optionally a second host for `terminal.canvasHost` | users' browsers | The terminal is the one public front door. The canvas host serves agent-made pages from an origin of their own ([meeting canvas isolation](/meeting-canvas-isolation)). | The first: yes. The canvas host: no, without it the frame shares the terminal's origin and the terminal warns at start. | Ingress is off by default (`ingress.enabled`); bring your own route. |
+| N1 | One HTTPS host routed to the dashboard (port 3000), and one to the gateway (port 8000) | users' browsers | The dashboard is what people open; its live transcript and every API client use the gateway. | The first: yes. The canvas host: no, without it the frame shares the terminal's origin and the terminal warns at start. | Ingress is off by default (`ingress.enabled`); bring your own route. |
 | N2 | A CNI that enforces NetworkPolicy | the chart's policies (`networkPolicy.enabled`, on) | Default-deny in the namespace, then one allow per edge ([Network policy](#network-policy)) | No: without enforcement the policies are inert and Vexa still runs. | Nothing to do; or set `networkPolicy.enabled: false` if your platform manages policy. |
 | N3 | Control-plane Pods reach the endpoints the values declare, each on its own port: the object store, an external database and Redis, the Kubernetes API server (runtime and the postgres-password hook only, 443 and 6443), and each `networkPolicy.controlPlane.egress` entry | every chart Deployment (`control-plane-egress`, `api-server-egress`) | The control plane calls the endpoints you configure (N7) | The endpoints you use: yes | List CIDRs (`storageEgress`, `databaseEgress`, `redisEgress`, `apiServer.cidrs`) to narrow the four the chart knows from any address to their own ([Control-plane egress](#control-plane-egress)). |
 | N4 | DNS (TCP/UDP 53) to the cluster DNS Pods only: kube-dns/CoreDNS in `kube-system` by default, `openshift-dns` on 53 and 5353 with `values-openshift.yaml` | every chart Pod and spawned Pod | Name resolution | Yes | Nothing to avoid. A cluster whose DNS runs elsewhere sets `networkPolicy.dns.to` and `.ports`. |
@@ -1136,7 +1064,6 @@ are the chart's own `values.yaml`; "opt-in" means off until you set it.
 
 | ID | Requirement | Who needs it | Why | Strictly needed? | How to avoid it |
 |---|---|---|---|---|---|
-| I1 | For sign-in through your own provider: an `https` OIDC issuer, a client id and secret, scopes `openid email profile`; ID-token claims `iss`, `sub`, an email (`VEXA_OIDC_EMAIL_CLAIM`), and `email_verified: true`. No group claim is read. | terminal | The account is bound to issuer and subject; an unverified email could claim someone else's records. | Only with OIDC | ADFS and others without `email_verified`: `terminal.oidc.requireEmailVerified: "0"` ([Sign-in and identity](#sign-in-and-identity)). A private CA: `VEXA_OIDC_CA_FILE`, or `global.extraCA` for every Pod. |
 | S1 | A Secret with your object-storage keys (`storage.s3.existingSecret`), created by you | meeting-api, agent-api, runtime | Recordings and workspaces live in your bucket | Yes | — |
 | S2 | Generated Secrets (gateway signing key, admin token, internal secret, database password, credential-broker and CRM keys), kept across upgrades with `lookup` | the chart | Each service's own credential | Yes | Each has an `existingSecret` value to bring your own ([Secrets the chart generates](#secrets-the-chart-generates)). Under GitOps or `helm template`, where `lookup` returns nothing, set them explicitly. |
 
@@ -1164,7 +1091,7 @@ are the chart's own `values.yaml`; "opt-in" means off until you set it.
 
 | ID | Requirement | Who needs it | Why | Strictly needed? | How to avoid it |
 |---|---|---|---|---|---|
-| C1 | Control plane requests 1.6 CPU and 4.1 GiB in total (limits: 14.5 CPU and 14 GiB); gateway, admin-api, meeting-api and terminal run two replicas each | the chart's Deployments | Two replicas keep a rolling upgrade available | The floor: yes | `replicaCount` and `resources` per component. |
+| C1 | Control plane requests 1.6 CPU and 4.1 GiB in total (limits: 14.5 CPU and 14 GiB); gateway, admin-api, meeting-api and dashboard run two replicas each | the chart's Deployments | Two replicas keep a rolling upgrade available | The floor: yes | `replicaCount` and `resources` per component. |
 | C2 | Each meeting bot: 1 CPU and 2 GiB, Guaranteed; each agent turn: 0.5 CPU and 1 GiB | spawned Pods | A browser per meeting; a worker per turn | Yes | `runtime.workloadScheduling` per class; see [Bot CPU limit](#bot-cpu-limit-and-speech-segmentation-threads). |
 
 **Compose and Lite, where they differ**
@@ -1353,7 +1280,7 @@ and every meeting-bot and agent-worker Pod the runtime spawns, then:
 - in the bot, imports the PEM into Chromium's NSS store, since Chromium on Linux reads no bundle file.
 
 It needs no root and no writable root filesystem, so it runs under `restricted-v2`. Unset, the chart
-renders exactly as before. `storage.s3.caBundle`, `terminal.oidc.caBundle`, the flows mail CA and a
+renders exactly as before. `storage.s3.caBundle`, the flows mail CA and a
 git provider's own `caBundle` still apply to their own endpoints, and when `storage.s3.caBundle` is
 set, `AWS_CA_BUNDLE` is left to it. Third-party infra Pods (Postgres, Redis, PgBouncer, LiveKit) make
 no outbound HTTPS and are left as they are.
@@ -1374,17 +1301,8 @@ runtime starts, because the CA key is mounted into every workload.
 
 ### Sign-in and identity
 
-- **The Terminal needs an `https://` public URL.** A production Terminal sets every sign-in cookie
-  `Secure`, so with an `http://` `terminal.publicUrl` the browser drops them and OIDC sign-in returns
-  to `/?csrf=true` without an error. Front the Terminal with TLS (an ingress or an OpenShift edge
-  route) and set `terminal.publicUrl` to the `https://` address. The Terminal warns in its log at
-  start when the URL is `http://` on a host other than `localhost`.
-- **An OIDC provider that sends no `email_verified`.** Generic OIDC sign-in requires the ID token to
-  say `email_verified: true`. ADFS, and other directories that issue no such claim, need
-  `terminal.oidc.requireEmailVerified: "0"` (`VEXA_OIDC_REQUIRE_EMAIL_VERIFIED=0`); without it
-  nobody can sign in. Accounts signed in that way never claim or match a CRM Person by email. Any
-  value other than empty, `1` or `0` stops the terminal at start. See
-  [Sign-in with your own identity provider](/sign-in-oidc).
+- **Sign-in through a generic OpenID Connect provider is not offered.** The dashboard signs people in
+  with Google, Microsoft Entra or an emailed link.
 - **Claims and merges.** A CRM profile is claimed only through its `email:` match identifier.
   Imported records that have only the `Email` field filled are not claimable until they get that
   identifier. A CRM merge that would move away a record someone signs in with answers `409`, so a
@@ -1443,9 +1361,6 @@ the routine grants it signed, so each running routine needs its owner to turn it
   mail team which authserv-id the gateway in front of it writes. If nothing writes one, set it
   anyway: every sender is then unauthenticated and mailed invites are quarantined, not acted on.
   The Microsoft Graph inbox and the Gmail preset need nothing. See [Flows operations](/flows/operations).
-- **Calls.** The terminal's page policy admits only the LiveKit server named in `livekit.url`
-  (`LIVEKIT_URL` on the terminal, set by the chart). A LiveKit or asset origin outside that value is
-  blocked by the browser. See [Calls](#calls-optional).
 
 ### What changes on upgrade
 
@@ -1455,7 +1370,7 @@ the routine grants it signed, so each running routine needs its owner to turn it
   facts to flows through `/to-flows` on the same door. The door forwards a fixed list of routes and
   refuses the rest with 403. Add `VEXA_FLOWS_SERVICE_KEY` to a Secret you bring with
   `secrets.existingSecretName` (above). If you manage network policies yourself, allow port 8002 on
-  the gateway from flows-api, flows-worker, flows-mailbox, signals and the terminal; the flows Pods
+  the gateway from flows-api, flows-worker, flows-mailbox, signals; the flows Pods
   no longer need agent-api, and `VEXA_FLOWS_ADMIN_KEY` is gone.
 - **In-chart databases restart once.** The in-chart Postgres and Redis gained a startup probe, so
   `helm upgrade` restarts each of them once, with a short outage. Postgres keeps its data. Redis loses
@@ -1495,7 +1410,7 @@ non-essential traffic is already off in the worker image.) The full list is the
 [platform requirements](#what-vexa-requires-of-your-platform) table, rows N3 to N9.
 
 **One gap on this path, and it is this chart's:** `TRANSCRIPTION_MODEL` is **not values-plumbed**
-— set it on the meeting-api and terminal Deployments via `extraEnv` until it lands, which the
+— set it on the meeting-api Deployment via `extraEnv` until it lands, which the
 chart's own [known boundaries](https://github.com/Vexa-ai/vexa/blob/main/meetings/shared/deploy/helm/README.md)
 state. Compose and Lite plumb it as a first-class setting. So no egress is ✅ on **Compose and
 Lite** and 🟡 **here**. We have not run an install on a genuinely disconnected network, so we do

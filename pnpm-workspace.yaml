@@ -1,13 +1,12 @@
 # Workspace packages. Globs match dirs that have a package.json; empty dirs are ignored
 # (so this is green-on-empty and fills in as domains are populated, contract-first).
-# Open-core scope: core/ services + modules, packages/, and the terminal client. (The full
-# product's integrations/, sdks/, tools/, and dashboard clients are not part of this repo.)
+# Open-core scope: core/ services + modules and packages/. (The dashboard installs from
+# its own npm lock and is not a workspace package.)
 packages:
   - "meetings/*"
   - "meetings/bot/modules/*"
   - "core/agent/services/*"
   - "core/agent/modules/*"
-  - "clients/terminal"
 # Build scripts pnpm may run (pnpm ≥10 blocks postinstall by default). esbuild
 # ships the native binary our TS test runner (tsx) needs; onnxruntime-node (+ its
 # transitive protobufjs, via @huggingface/transformers in @vexa/mixed-pipeline)
@@ -21,8 +20,6 @@ allowBuilds:
 # Security floors for transitive deps we do not name directly. Each entry is an advisory
 # floor, not a version preference: the selector matches ONLY the vulnerable range, and the
 # replacement stays inside the same major so the depending package's own range still holds.
-# clients/terminal/package.json carries the equivalent floors for its npm lockfile (the
-# shipped terminal image is built with `npm ci`, not pnpm — see clients/terminal/Dockerfile).
 overrides:
   # GHSA-qx2v-qp2m-jg93 + GHSA-fxqj-rqcc-2cmp (path traversal in the previous-source-map
   # reader) + the incomplete-fix follow-up: next pins postcss 8.4.31 exactly; 8.5.x is
@@ -57,7 +54,7 @@ overrides:
   "protobufjs@>=7.5.0 <7.6.5": "^7.6.5"
   # undici >=7.0.0 <7.30.1: GHSA-xjj6-f33q-929c (high), GHSA-4qv8-2p9j-2685, GHSA-f72v-6w45-q472,
   # GHSA-w293-vg96-wgc3 and GHSA-rfgv-xxqx-mfg5 (high) and earlier ones.
-  # Dev-only here (jsdom under vitest in the terminal and join packages), but Dependabot scores
+  # Dev-only here (jsdom under vitest in the join package), but Dependabot scores
   # the lockfile, not the scope.
   "undici@>=7.0.0 <7.30.1": "^7.30.1"
   # source-map-js <1.2.2: event-loop DoS through an indexed source map (GHSA-68fv-2mgg-jv7q).

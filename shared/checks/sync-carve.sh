@@ -43,7 +43,6 @@ INCLUDE=(
   # public clients only — dashboard* stays commercial, excluded below
   meetings/clients/extension
   meetings/clients/python
-  clients/terminal
   clients/README.md
   # FINOS CALM architecture-as-code model (validated by gate:calm)
   shared/docs/calm

@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # mint-dev-env.sh — seed meetings/shared/deploy/compose/.env from .env.example and MINT every secret the stack
 # refuses to run without. Since 0.12.27 the services refuse to boot on an empty or published
-# placeholder for these keys (config.v1 `forbidden_values`), compose itself requires NEXTAUTH_SECRET,
-# and the terminal refuses a short or published one; a fresh checkout therefore needs real values
+# placeholder for these keys (config.v1 `forbidden_values`), compose itself requires NEXTAUTH_SECRET; a fresh checkout therefore needs real values
 # before `docker compose up`. `make up` / `make all` / `make dev`, CI's value leg and
 # release-validate call this instead of a bare `cp` — it never overwrites an existing non-empty
 # value, except one this repository once shipped as a default (NEXTAUTH_SECRET, the dispatch signing
@@ -13,7 +12,7 @@ env_file="${1:-$here/.env}"
 [ -f "$env_file" ] || cp "$here/.env.example" "$env_file"
 mint() { openssl rand -hex 32; }
 # A published default is no secret: NEXTAUTH_SECRET holding one this repository once shipped is
-# minted afresh like an empty one (the terminal refuses to start on it either way).
+# minted afresh like an empty one.
 if grep -qE "^NEXTAUTH_SECRET=\s*(dev-nextauth-secret|vexa-dev-nextauth-secret|vexa-dev-secret)\s*$" "$env_file"; then
   sed -i.bak "s|^NEXTAUTH_SECRET=.*|NEXTAUTH_SECRET=|" "$env_file" && rm -f "$env_file.bak"
   echo "replacing NEXTAUTH_SECRET (a published default)"

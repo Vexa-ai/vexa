@@ -47,7 +47,6 @@
     "gate:licenses": "node shared/checks/gates.mjs licenses",
     "gate:image-licenses": "node shared/checks/gates.mjs image-licenses",
     "gate:runtime-parity": "node shared/checks/gates.mjs runtime-parity",
-    "gate:ui-design": "node shared/checks/gates.mjs ui-design",
     "gate:calm": "node shared/checks/gates.mjs calm",
     "gates": "node shared/checks/gates.mjs all",
     "gates:fast": "node shared/checks/gates.mjs fast",

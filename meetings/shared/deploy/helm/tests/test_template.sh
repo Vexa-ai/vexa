@@ -27,11 +27,11 @@ need() {  # need <count> <grep-pattern> <label>
 }
 
 echo "=== gate:helm — template render assertions ==="
-# 6 long-running services (+ terminal) + redis = 7 Deployments
+# 6 long-running services (+ dashboard) + redis = 7 Deployments
 need 7 '^kind: Deployment'    "Deployments"
 need 1 '^kind: StatefulSet'   "StatefulSets (postgres)"
 need 8 '^kind: Service$'      "Services"
-need 1 'name: vexa-vexa-terminal' "terminal present"
+need 1 'name: vexa-vexa-dashboard' "dashboard present"
 need 1 '^kind: ServiceAccount' "runtime ServiceAccount"
 need 1 '^kind: Role$'         "runtime Role"
 need 1 '^kind: RoleBinding'   "runtime RoleBinding"
@@ -85,10 +85,6 @@ fi
 # #656: meeting-api MUST get ADMIN_API_URL or calendar sync no-ops and auto-join spawns uncapped.
 # It rides the gateway env too; assert >=2 (gateway + meeting-api).
 need 2 'name: ADMIN_API_URL'   "ADMIN_API_URL set on gateway AND meeting-api"
-# #676: terminal MUST get VEXA_INTERNAL_API_SECRET or the admin internal edge is dead
-# (bootstrap-admin claim + per-session key mint fail closed). Terminal is the lone consumer of
-# this env-var spelling (other services read the same secret key as INTERNAL_API_SECRET), so >=1.
-need 1 'name: VEXA_INTERNAL_API_SECRET' "terminal internal-edge secret"
 # #673: the runtime (backend=k8s) MUST carry its own scheduling constraints as env, or every SPAWNED
 # bot/agent Pod (a bare `kubectl run` Pod, not a Deployment child) strands Pending on an all-tainted
 # pool and the meeting silently fails. Durable seam-guard so a refactor can't drop it again.
@@ -231,7 +227,7 @@ else
 fi
 # A global constraint must land on EVERY component Deployment with THAT component's own selector
 # injected (labelSelector omitted by the user → chart fills it). 6 Deployments carry the field
-# (gateway, admin-api, meeting-api, runtime, agent-api, terminal), each with its own component
+# (gateway, admin-api, meeting-api, runtime, agent-api, dashboard), each with its own component
 # label under matchLabels.
 RENDER_TSC="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
   --set-json 'global.topologySpreadConstraints=[{"maxSkew":1,"topologyKey":"kubernetes.io/hostname","whenUnsatisfiable":"ScheduleAnyway"}]')"
@@ -275,7 +271,7 @@ else
 fi
 # The other API/UI Deployments keep the shared zero-downtime RollingUpdate — redis + agent-api are
 # the only two single-PVC opt-outs, so exactly 7 RollingUpdate blocks remain (gateway, admin-api,
-# meeting-api, runtime, terminal, mcp, model-proxy).
+# meeting-api, runtime, dashboard, mcp, model-proxy).
 roll_count="$(grep -cE '^    type: RollingUpdate' <<< "$RENDER" || true)"
 if [ "$roll_count" -eq 7 ]; then
   echo "  OK: 7 non-PVC Deployments keep RollingUpdate (agent-api + redis excepted)"
@@ -293,27 +289,18 @@ else
   echo "  FAIL: agent-api did not take RollingUpdate under ReadWriteMany workspace"; fail=1
 fi
 
-# #813 — the deprecated dashboard is a strictly OPT-IN component: absent from the default render
-# (the counts above must never silently grow by it), present with its Deployment + Service when
-# enabled, and pinned to its OWN tag (never global.imageTag — it is not part of the release set).
-if grep -q 'app.kubernetes.io/component: dashboard' <<< "$RENDER"; then
-  echo "  FAIL: dashboard rendered in the DEFAULT (disabled) state"; fail=1
-else
-  echo "  OK: dashboard absent by default (deprecated, opt-in only)"
-fi
+# The dashboard is the web UI: on by default, from the release's image set.
 RENDER_DASH="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
-  --set dashboard.enabled=true --set global.imageTag=vSHOULD-NOT-APPLY)"
-dash_count="$(grep -c 'app.kubernetes.io/component: dashboard' <<< "$RENDER_DASH" || true)"
-if [ "$dash_count" -ge 3 ]; then
-  echo "  OK: dashboard.enabled=true renders its Deployment + Service ($dash_count)"
-else
-  echo "  FAIL: dashboard.enabled=true rendered $dash_count component labels (want >=3)"; fail=1
-fi
-if grep -q 'image: "vexaai/dashboard:vSHOULD-NOT-APPLY"' <<< "$RENDER_DASH"; then
-  echo "  FAIL: dashboard image followed global.imageTag — it must stay on its own pinned tag"; fail=1
-else
-  echo "  OK: dashboard image ignores global.imageTag (own pinned tag)"
-fi
+  --set global.imageTag=vPINNED --set dashboard.mail.smtpHost=relay.corp.example --set dashboard.publicUrl=https://app.example.test \
+  --show-only templates/deployment-dashboard.yaml)"
+if grep -q 'image: "vexaai/vexa-dashboard:vPINNED"' <<< "$RENDER_DASH"; then
+  echo "  OK: the dashboard image follows global.imageTag"
+else echo "  FAIL: the dashboard image does not follow global.imageTag"; fail=1; fi
+if grep -A1 'name: SMTP_HOST$' <<< "$RENDER_DASH" | has 'value: "relay.corp.example"' \
+   && grep -A1 'name: NEXTAUTH_URL$' <<< "$RENDER_DASH" | has 'value: "https://app.example.test"' \
+   && grep -A1 'name: ALLOW_REGISTRATIONS$' <<< "$RENDER_DASH" | has 'value: "false"'; then
+  echo "  OK: the dashboard gets the mail relay and its public URL, and registrations are closed by default"
+else echo "  FAIL: dashboard mail, public URL or registration wiring"; fail=1; fi
 
 # #1783 — calls: the LiveKit server is OPT-IN (absent by default, so the counts above never grow by
 # it); enabled, it renders its Deployment + Service, meeting-api gets the LIVEKIT_* env, and the
@@ -379,8 +366,7 @@ else
 fi
 
 # #900 — the migrations Job must follow global.imageTag (it runs release code against the
-# schema; a rolling-v012 image on a pinned deploy is a schema/code skew). Opposite of the
-# dashboard: here global.imageTag MUST win over the meetingApi/migrations fallback tag.
+# schema; a rolling-v012 image on a pinned deploy is a schema/code skew): global.imageTag MUST win over the meetingApi/migrations fallback tag.
 MIG_IMG="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
   --set migrations.enabled=true --set global.imageTag=vMIGRATE \
   --show-only templates/job-migrations.yaml | grep -E '^\s+image:')"
@@ -402,7 +388,7 @@ FLOWS_EXT="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
   --set flows.enabled=true --set flows.mail.enabled=true --set postgres.enabled=false \
   --set database.host=db.example.internal --set database.port=5432 \
   --set postgres.credentialsSecretName=external-pg-creds \
-  --set agentApi.enabled=false --set terminal.enabled=false \
+  --set agentApi.enabled=false --set dashboard.enabled=false \
   --show-only templates/flows.yaml)"
 if grep -A1 'name: DB_HOST' <<< "$FLOWS_EXT" | has 'value: "db.example.internal"' \
   && grep -A1 'name: DB_PORT' <<< "$FLOWS_EXT" | has 'value: "5432"'; then
@@ -425,7 +411,7 @@ else
 fi
 
 # F-D5 — the flows tier installs on a production chart as the other services do (platform-adoption
-# scoping follow-up). Six items, checked against the SAME external/no-agent/no-terminal render
+# scoping follow-up). Six items, checked against the SAME external/no-agent/no-dashboard render
 # ($FLOWS_EXT above) unless noted:
 #
 # (1) DB credentials via the postgres-credentials Secret (secretKeyRef, same three keys admin-api
@@ -482,18 +468,18 @@ else
   echo "  FAIL: flows tier lost VEXA_FLOWS_AGENT_API_URL under the default agentApi.enabled=true (#F-D5.4)"; fail=1
 fi
 
-# (5) VEXA_UI_URL omitted (a capability: unset = no link) when terminal.enabled=false — before this
-#     it always resolved to terminal.publicUrl or the in-cluster Service address regardless, a dead
-#     link in every mail a no-terminal deployment sends.
+# (5) VEXA_UI_URL omitted (a capability: unset = no link) when dashboard.enabled=false — before this
+#     it always resolved to dashboard.publicUrl or the in-cluster Service address regardless, a dead
+#     link in every mail a no-dashboard deployment sends.
 if grep -q 'VEXA_UI_URL' <<< "$FLOWS_EXT"; then
-  echo "  FAIL: flows tier still renders VEXA_UI_URL under terminal.enabled=false (#F-D5.5)"; fail=1
+  echo "  FAIL: flows tier still renders VEXA_UI_URL under dashboard.enabled=false (#F-D5.5)"; fail=1
 else
-  echo "  OK: flows tier omits VEXA_UI_URL under terminal.enabled=false (#F-D5.5)"
+  echo "  OK: flows tier omits VEXA_UI_URL under dashboard.enabled=false (#F-D5.5)"
 fi
 if grep -q 'VEXA_UI_URL' <<< "$FLOWS_DEFAULT"; then
-  echo "  OK: flows tier still renders VEXA_UI_URL under the default terminal.enabled=true (#F-D5.5)"
+  echo "  OK: flows tier still renders VEXA_UI_URL under the default dashboard.enabled=true (#F-D5.5)"
 else
-  echo "  FAIL: flows tier lost VEXA_UI_URL under the default terminal.enabled=true (#F-D5.5)"; fail=1
+  echo "  FAIL: flows tier lost VEXA_UI_URL under the default dashboard.enabled=true (#F-D5.5)"; fail=1
 fi
 
 # (6) P24 / D3: the ensure-db initContainer creates no database (no role needs CREATEDB). It stops
@@ -983,7 +969,7 @@ need 1 'name: vexa-vexa-agent-api-ingress$'   "agent-api ingress NetworkPolicy"
 need 1 'name: vexa-vexa-meeting-api-ingress$' "meeting-api ingress NetworkPolicy"
 np_agent="$(awk '/networkpolicy.yaml/{f=1} f&&/name: vexa-vexa-agent-api-ingress/{p=1} p{print} p&&/^---/{exit}' <<< "$RENDER")"
 np_meeting="$(awk '/name: vexa-vexa-meeting-api-ingress/{p=1} p{print} p&&/^---/{exit}' <<< "$RENDER")"
-for c in gateway mcp runtime terminal; do
+for c in gateway mcp runtime; do
   if grep -q "app.kubernetes.io/component: $c\$" <<< "$np_agent"; then echo "  OK: agent-api admits $c"
   else echo "  FAIL: agent-api NetworkPolicy does not admit $c"; fail=1; fi
 done
@@ -1188,8 +1174,7 @@ grep -q 'adminApiToken: ""' "$CHART/values.yaml" && echo "  OK: values.yaml ship
   || { echo "  FAIL: values.yaml ships a default secrets.adminApiToken"; fail=1; }
 exact 0 '^  ADMIN_API_TOKEN: "(CHANGE_ME|test-admin-token)"$' "no published ADMIN_API_TOKEN in the default render"
 
-# The admin list is admin-api's (VEXA_ADMIN_EMAILS); an install that still sets it in the terminal's
-# extraEnv, as this chart once said to, keeps its admins on upgrade.
+# The admin list is admin-api's (VEXA_ADMIN_EMAILS).
 admin_emails() {  # admin_emails <helm args...> → the value admin-api's VEXA_ADMIN_EMAILS renders to
   # awk reads the whole render: a reader that stops early SIGPIPEs helm, and under pipefail that
   # failed this script (exit 141) whenever the render outran the pipe buffer.
@@ -1203,28 +1188,26 @@ check_admins() {  # check_admins <label> <want> <helm args...>
   if [ "$got" = "$want" ]; then echo "  OK: $label"; else echo "  FAIL: $label — want '$want' got '$got'"; fail=1; fi
 }
 check_admins "adminApi.adminEmails reaches admin-api" "a@example.com" --set adminApi.adminEmails=a@example.com
-check_admins "terminal.extraEnv VEXA_ADMIN_EMAILS is carried over to admin-api" "old@example.com" \
-  --set 'terminal.extraEnv[0].name=VEXA_ADMIN_EMAILS' --set 'terminal.extraEnv[0].value=old@example.com'
 check_admins "unset is empty" ""
 
 # ── Connections: the credential broker (credential-broker.v1, ADR-0040) ──────────────────────────
-# The broker renders with agent-api, admits only agent-api, terminal and (bot accounts on)
-# meeting-api Pods, and each consumer mounts only its own role key: agent-api never the human key,
-# the terminal never the agent key, meeting-api only the bots key.
+# The broker renders with agent-api, admits only agent-api and (bot accounts on) meeting-api
+# Pods, and each consumer mounts only its own role key: agent-api never the human key, meeting-api only
+# the bots key.
 echo "=== credential broker ==="
 need 1 'name: vexa-vexa-credential-broker$'        "broker Deployment/Service name"
 need 1 '^kind: NetworkPolicy'                      "broker NetworkPolicy"
 need 1 'name: vexa-vexa-credential-broker-state'   "broker state PVC"
 need 1 'helm.sh/resource-policy: keep'             "broker keys Secret kept across uninstall"
-need 2 'name: VEXA_CONNECTIONS_BROKER_URL'         "broker URL on agent-api AND terminal"
+need 1 'name: VEXA_CONNECTIONS_BROKER_URL'         "broker URL on agent-api"
 need 1 'name: VEXA_CONNECTIONS_AGENT_KEY_FILE'     "agent role key path"
 need 1 'name: VEXA_CONNECTIONS_HUMAN_KEY_FILE'     "human role key path"
-# 5 component labels: the policy's own two (metadata + podSelector) and the three admitted sources.
+# 4 component labels: the policy's own two (metadata + podSelector) and the two admitted sources.
 NP="$(awk '/Source: vexa\/templates\/networkpolicy-credential-broker.yaml/,/^---/' <<< "$RENDER")"
-if grep -q 'component: agent-api' <<< "$NP" && grep -q 'component: terminal' <<< "$NP" \
+if grep -q 'component: agent-api' <<< "$NP" \
    && grep -q 'component: meeting-api' <<< "$NP" \
-   && [ "$(grep -c 'component: ' <<< "$NP")" -eq 5 ]; then echo "  OK: NetworkPolicy admits exactly agent-api + terminal + meeting-api"
-else echo "  FAIL: NetworkPolicy ingress is not exactly agent-api + terminal + meeting-api"; fail=1; fi
+   && [ "$(grep -c 'component: ' <<< "$NP")" -eq 4 ]; then echo "  OK: NetworkPolicy admits exactly agent-api + meeting-api"
+else echo "  FAIL: NetworkPolicy ingress is not exactly agent-api + meeting-api"; fail=1; fi
 MAPI="$(awk '/Source: vexa\/templates\/deployment-meeting-api.yaml/,/^---/' <<< "$RENDER")"
 if grep -q 'key: bots.key, path: bots/key' <<< "$MAPI" && ! grep -qE 'key: (agent|human|git|store).key' <<< "$MAPI" \
    && grep -q 'name: VEXA_BOT_ACCOUNTS_BROKER_URL' <<< "$MAPI" && grep -q 'name: VEXA_BOT_ACCOUNTS_KEY_FILE' <<< "$MAPI" \
@@ -1237,49 +1220,25 @@ if ! grep -qE 'VEXA_BOT_ACCOUNTS_|VEXA_CONNECTIONS_BOTS_KEY_FILE|bots.key, path'
    && ! grep -q 'component: meeting-api' <<< "$NOBOTS_NP"; then echo "  OK: botAccounts=false renders no bots role"
 else echo "  FAIL: botAccounts=false still wires the bots role"; fail=1; fi
 AGENT="$(awk '/Source: vexa\/templates\/deployment-agent-api.yaml/,/^---/' <<< "$RENDER")"
-TERM="$(awk '/Source: vexa\/templates\/deployment-terminal.yaml/,/^---/' <<< "$RENDER")"
 if grep -q 'key: agent.key' <<< "$AGENT" && grep -q 'key: git.key, path: git/key' <<< "$AGENT" \
    && ! grep -qE 'key: (human|store).key' <<< "$AGENT" && [ "$(grep -c 'name: VEXA_GIT_STORE_BROKER_URL' <<< "$AGENT")" -eq 1 ]; then
   echo "  OK: agent-api mounts the agent and git keys only, and keeps Git credentials in the broker"
 else echo "  FAIL: agent-api key mounts wrong"; fail=1; fi
-if grep -q 'key: human.key' <<< "$TERM" && ! grep -qE 'key: (agent|git|store).key' <<< "$TERM"; then
-  echo "  OK: terminal mounts the human key only"
-else echo "  FAIL: terminal key mounts wrong"; fail=1; fi
 NOAGENT="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set agentApi.enabled=false)"
 if ! grep -q 'credential-broker' <<< "$NOAGENT"; then echo "  OK: no agent-api → no broker (no-agents profile)"
 else echo "  FAIL: broker rendered without agent-api"; fail=1; fi
-OAUTH="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set terminal.publicUrl=https://app.example.test/ \
+OAUTH="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set credentialBroker.productRedirect=https://app.example.test/api/auth/callback/google \
   --set credentialBroker.google.clientId=x.apps.googleusercontent.com --set credentialBroker.google.clientSecret=s)"
 if grep -q 'value: "https://app.example.test/api/auth/callback/google"' <<< "$OAUTH" \
-   && grep -q 'key: google-client-secret' <<< "$OAUTH"; then echo "  OK: Google consent derives the callback from terminal.publicUrl"
+   && grep -q 'key: google-client-secret' <<< "$OAUTH"; then echo "  OK: Google consent uses the callback credentialBroker.productRedirect names"
 else echo "  FAIL: Google consent wiring"; fail=1; fi
+refuse "values that still configure the terminal" 'the chart has no terminal' \
+  -f "$CHART/values-test.yaml" --set terminal.publicUrl=https://app.example.test
 refuse "openbao backend without an address" 'credentialBroker\.openbao\.address is required' \
   -f "$CHART/values-test.yaml" --set credentialBroker.store.backend=openbao
-# ── terminal.canvasHost — the Meeting Canvas origin (shared/docs/docs/meeting-canvas-isolation.mdx) ────────
-# Unset (the default): no canvas origin is named and the ingress has no second host; the terminal then
-# serves the frame itself and warns at start. Set: the terminal is told the origin (publicUrl's scheme),
-# and the ingress routes that host to the terminal for the frame document and the build's files only.
-if ! grep -q 'TERMINAL_CANVAS_ORIGIN' <<< "$RENDER"; then echo "  OK: no canvas origin by default"
-else echo "  FAIL: a canvas origin is rendered by default"; fail=1; fi
-CANVAS="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set terminal.publicUrl=https://app.example.test \
-  --set terminal.canvasHost=canvas.example.test --set ingress.enabled=true --set ingress.host=app.example.test)"
-canvas_ing="$(awk '/^# Source: vexa\/templates\/ingress.yaml/{f=1} f{print} f&&/^---/{exit}' <<< "$CANVAS")"
-canvas_rule="$(awk '/- host: "canvas.example.test"/{f=1} f{print}' <<< "$canvas_ing")"
-if grep -A1 'name: TERMINAL_CANVAS_ORIGIN$' <<< "$CANVAS" | has 'value: "https://canvas.example.test"'; then
-  echo "  OK: terminal.canvasHost names the canvas origin on the terminal, with publicUrl's scheme"
-else echo "  FAIL: terminal.canvasHost does not reach TERMINAL_CANVAS_ORIGIN"; fail=1; fi
-if grep -q 'path: /canvas-frame' <<< "$canvas_rule" && grep -A1 'path: /canvas-frame' <<< "$canvas_rule" | has 'pathType: Exact' \
-   && grep -A1 'path: /_next/static$' <<< "$canvas_rule" | has 'pathType: Prefix' \
-   && [ "$(grep -c 'path: ' <<< "$canvas_rule")" -eq 2 ] && grep -q 'name: vexa-vexa-terminal' <<< "$canvas_rule"; then
-  echo "  OK: the ingress routes the canvas host to the terminal for /canvas-frame and /_next/static alone"
-else echo "  FAIL: the canvas host's ingress rule is not exactly /canvas-frame + /_next/static to the terminal"; fail=1; fi
-refuse "a canvas host without the terminal's public origin" 'terminal\.canvasHost needs terminal\.publicUrl' \
-  -f "$CHART/values-test.yaml" --set terminal.canvasHost=canvas.example.test
-refuse "a canvas host that is not a host name" 'terminal\.canvasHost must be a host name' \
-  -f "$CHART/values-test.yaml" --set terminal.publicUrl=https://app.example.test --set 'terminal.canvasHost=https://canvas.example.test/x'
 EXT="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set credentialBroker.existingSecret=my-keys)"
-if ! grep -q 'name: vexa-vexa-credential-broker-keys' <<< "$EXT" && [ "$(grep -c 'secretName: my-keys' <<< "$EXT")" -eq 4 ]; then
-  echo "  OK: existingSecret replaces the generated keys on all four consumers"
+if ! grep -q 'name: vexa-vexa-credential-broker-keys' <<< "$EXT" && [ "$(grep -c 'secretName: my-keys' <<< "$EXT")" -eq 3 ]; then
+  echo "  OK: existingSecret replaces the generated keys on all three consumers"
 else echo "  FAIL: existingSecret wiring"; fail=1; fi
 
 # agent-api's VEXA_WORKSPACES_DIR, its store mountPath and the runtime's VEXA_WORKSPACE_MOUNT_TARGET
@@ -1394,7 +1353,7 @@ dd="$(np_doc vexa-vexa-default-deny)"
 if grep -q '^  podSelector: {}$' <<< "$dd" && grep -q 'policyTypes: \[Ingress, Egress\]' <<< "$dd"; then
   echo "  OK: a namespace-wide default-deny, ingress and egress"
 else echo "  FAIL: no namespace-wide default-deny"; fail=1; fi
-for c in gateway terminal admin-api mcp postgres redis agent-api meeting-api runtime; do
+for c in gateway dashboard admin-api mcp postgres redis agent-api meeting-api runtime; do
   pol="$(np_doc "vexa-vexa-$c-ingress")"
   if grep -q "app.kubernetes.io/component: $c$" <<< "$pol"; then :
   else echo "  FAIL: no ingress allow for $c under the default-deny"; fail=1; fi
@@ -1403,7 +1362,7 @@ echo "  OK: every serving component has an explicit ingress allow"
 pg="$(np_doc vexa-vexa-postgres-ingress)"
 # agent-api holds the database's credentials since ADR-0048 (its session store), so it is listed.
 if grep -q 'values: \[admin-api, meeting-api, agent-api, pgbouncer, migrations\]' <<< "$pg" \
-   && ! grep -qE 'runtime.managed|component: (gateway|runtime|mcp|terminal)$' <<< "$pg"; then
+   && ! grep -qE 'runtime.managed|component: (gateway|runtime|mcp|dashboard)$' <<< "$pg"; then
   echo "  OK: only the database's credential holders reach postgres"
 else echo "  FAIL: postgres admits more than its credential holders"; fail=1; fi
 cpe="$(np_doc vexa-vexa-control-plane-egress)"
@@ -1491,18 +1450,6 @@ if helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" \
      --set-json 'models.catalogSecrets=[{"env":"VEXA_MODEL_SECRET_OPENROUTER"}]' >/dev/null 2>&1; then
   echo "  FAIL: a catalog secret rendered with no secretName"; fail=1
 else echo "  OK: a catalog secret needs its own named Secret"; fi
-# The terminal believes X-Forwarded-For only from the proxies it is told about. ClusterIP (only the
-# ingress and pods reach it): the in-cluster ranges. Any other Service type: nothing by default.
-tp() { grep -A1 'name: TERMINAL_TRUSTED_PROXIES' <<< "$1" | sed -n 's/.*value: //p'; }
-if [ "$(tp "$RENDER")" = '"10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,fc00::/7"' ]; then
-  echo "  OK: terminal trusts the in-cluster ranges behind a ClusterIP Service"
-else echo "  FAIL: terminal TERMINAL_TRUSTED_PROXIES behind ClusterIP: $(tp "$RENDER")"; fail=1; fi
-tlb="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set terminal.service.type=LoadBalancer)"
-if [ "$(tp "$tlb")" = '""' ]; then echo "  OK: a LoadBalancer terminal trusts no proxy unless one is named"
-else echo "  FAIL: LoadBalancer terminal TERMINAL_TRUSTED_PROXIES: $(tp "$tlb")"; fail=1; fi
-tnamed="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set terminal.service.type=LoadBalancer --set terminal.trustedProxies=203.0.113.10)"
-if [ "$(tp "$tnamed")" = '"203.0.113.10"' ]; then echo "  OK: terminal.trustedProxies is passed through as named"
-else echo "  FAIL: named TERMINAL_TRUSTED_PROXIES: $(tp "$tnamed")"; fail=1; fi
 
 # The flows tier is matched by release, not by component alone: its Pods carry the chart's
 # selector labels, and every NetworkPolicy podSelector, the flows-api Service selector and the flows
@@ -1611,13 +1558,13 @@ grep -qE 'mountPath: /tmp$' <<< "$MB" || { echo "  FAIL: flows-mailbox has no wr
 [ "$mail_ok" -eq 1 ] && echo "  OK: flows.mail renders IMAP/SMTP endpoints, TLS modes, the CA bundle, the existing-Secret password and the mailbox probe"
 [ "$mail_ok" -eq 1 ] || fail=1
 rm -f "$MAIL_VALUES"
-# The relay is the deployment's: with no flows.mail.smtp.host, flows sends through terminal.mail.
+# The relay is the deployment's: with no flows.mail.smtp.host, flows sends through dashboard.mail.
 RELAY="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true \
-  --set flows.mail.address=bot@corp.example --set terminal.mail.smtpHost=relay.corp.example \
-  --set terminal.mail.smtpPort=587 --show-only templates/flows.yaml)"
+  --set flows.mail.address=bot@corp.example --set dashboard.mail.smtpHost=relay.corp.example \
+  --set dashboard.mail.smtpPort=587 --show-only templates/flows.yaml)"
 if grep -A1 'name: VEXA_MAIL_SMTP_HOST$' <<< "$RELAY" | has -F 'value: "relay.corp.example"'; then
-  echo "  OK: flows inherits the deployment relay from terminal.mail when flows.mail.smtp.host is empty"
-else echo "  FAIL: flows does not inherit terminal.mail's relay"; fail=1; fi
+  echo "  OK: flows inherits the deployment relay from dashboard.mail when flows.mail.smtp.host is empty"
+else echo "  FAIL: flows does not inherit dashboard.mail's relay"; fail=1; fi
 # Off unless it can run; an explicit false wins over an address; both passwords refused.
 if helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true \
      --show-only templates/flows.yaml | has 'name: vexa-vexa-flows-mailbox$'; then
@@ -1667,41 +1614,6 @@ if [ "$(lang_env "$lang_r" DEFAULT_TRANSCRIPTION_LANGUAGE)" = '"de"' ] \
    && [ "$(lang_env "$lang_r" DEFAULT_TRANSCRIPTION_ALLOWED_LANGUAGES)" = '"de,en"' ]; then
   echo "  OK: meetingApi.transcriptionLanguage/AllowedLanguages render as de and de,en"
 else echo "  FAIL: transcription language env: $(lang_env "$lang_r" DEFAULT_TRANSCRIPTION_LANGUAGE) $(lang_env "$lang_r" DEFAULT_TRANSCRIPTION_ALLOWED_LANGUAGES)"; fail=1; fi
-
-# ── Generic OIDC sign-in (ADFS / Keycloak) — terminal.oidc + terminal.signinMethods ────────────────
-# Off by default: no VEXA_OIDC_* and no CA volume. On: issuer + client id as values, the client secret
-# ONLY through the operator's existing Secret, the CA bundle mounted from a ConfigMap or a Secret, and
-# a half-filled block refuses to render.
-TERM_DEFAULT="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/deployment-terminal.yaml)"
-if grep -q 'VEXA_OIDC_' <<< "$TERM_DEFAULT" || has 'oidc-ca' <<< "$TERM_DEFAULT" || has 'VEXA_SIGNIN_METHODS' <<< "$TERM_DEFAULT"; then
-  echo "  FAIL: OIDC env or CA volume rendered with terminal.oidc unset"; fail=1
-else echo "  OK: no OIDC wiring by default"; fi
-TERM_OIDC="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/deployment-terminal.yaml \
-  --set terminal.oidc.issuer=https://adfs.example.test/adfs --set terminal.oidc.clientId=vexa-terminal \
-  --set terminal.oidc.existingSecret=vexa-oidc --set terminal.oidc.scopes='openid email profile allatclaims' \
-  --set terminal.oidc.caBundle.configMap=corp-ca --set terminal.signinMethods=oidc --set terminal.oidc.resource=vexa-terminal)"
-for want in 'name: VEXA_OIDC_ISSUER' 'value: "https://adfs.example.test/adfs"' 'name: VEXA_OIDC_CLIENT_ID' \
-            'value: "openid email profile allatclaims"' 'name: VEXA_OIDC_CA_FILE' 'value: /etc/vexa-oidc/ca/ca.pem' \
-            'mountPath: /etc/vexa-oidc/ca' 'name: "corp-ca"' 'path: ca.pem' 'name: VEXA_SIGNIN_METHODS' 'value: "oidc"' 'name: VEXA_OIDC_RESOURCE'; do
-  if grep -qF -- "$want" <<< "$TERM_OIDC"; then echo "  OK: oidc renders $want"; else echo "  FAIL: oidc render lacks $want"; fail=1; fi
-done
-if awk '/name: VEXA_OIDC_CLIENT_SECRET/{f=1;next} f&&/secretKeyRef:/{s=1} f&&s&&/name: "vexa-oidc"/{n=1} f&&s&&/key: "client-secret"/{k=1} f&&/- name:/{exit} END{exit !(n&&k)}' <<< "$TERM_OIDC"; then
-  echo "  OK: the OIDC client secret comes from the existing Secret"
-else echo "  FAIL: VEXA_OIDC_CLIENT_SECRET is not a secretKeyRef to terminal.oidc.existingSecret"; fail=1; fi
-TERM_OIDC_SECRET_CA="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/deployment-terminal.yaml \
-  --set terminal.oidc.issuer=https://kc.example.test/realms/corp --set terminal.oidc.clientId=vexa-terminal \
-  --set terminal.oidc.existingSecret=vexa-oidc --set terminal.oidc.caBundle.secret=corp-ca-secret --set terminal.oidc.caBundle.key=chain.pem)"
-if grep -qF 'secretName: "corp-ca-secret"' <<< "$TERM_OIDC_SECRET_CA" && grep -qF 'key: "chain.pem"' <<< "$TERM_OIDC_SECRET_CA"; then
-  echo "  OK: the OIDC CA bundle can come from a Secret"
-else echo "  FAIL: terminal.oidc.caBundle.secret did not mount"; fail=1; fi
-for bad in "--set terminal.oidc.issuer=https://x.test --set terminal.oidc.clientId=c" \
-           "--set terminal.oidc.issuer=https://x.test --set terminal.oidc.existingSecret=s" \
-           "--set terminal.oidc.issuer=https://x.test --set terminal.oidc.clientId=c --set terminal.oidc.existingSecret=s --set terminal.oidc.caBundle.configMap=a --set terminal.oidc.caBundle.secret=b"; do
-  # shellcheck disable=SC2086
-  if helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" $bad >/dev/null 2>&1; then
-    echo "  FAIL: a half-filled terminal.oidc rendered: $bad"; fail=1
-  else echo "  OK: refused to render: $bad"; fi
-done
 
 # ── THE CHAT AGENT'S TOOLBELT ON HELM (shared/docs/docs/deployment/helm-agent-tools.mdx) ──────────────────
 # The chat agent sends the bot, reads the transcript and stops the bot through the vexa MCP tools. On
@@ -2037,12 +1949,6 @@ if [ -f "$OS_PROFILE" ]; then
   tb "profile: the chart delivers no securityContext (restricted-v2 injects it)" '! grep -q "runAsUser: 10001" <<< "$R_OS"'
 fi
 
-# F1b: the terminal's page policy admits the LiveKit server a browser joins, from the same value agent-api hands it.
-TLK="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set livekit.enabled=true --set livekit.url=wss://calls.example.test --show-only templates/deployment-terminal.yaml)"
-TNO="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/deployment-terminal.yaml)"
-tb "livekit.enabled hands the terminal LIVEKIT_URL for its page policy" 'grep -A1 "name: LIVEKIT_URL" <<< "$TLK" | has "\"wss://calls.example.test\""'
-tb "calls off: the terminal's LIVEKIT_URL is empty" 'grep -A1 "name: LIVEKIT_URL" <<< "$TNO" | has "value: \"\""'
-
 # In-chart databases: a startup probe holds liveness off through a slow first start (postgres initdb,
 # redis AOF replay), so a loaded node does not kill the server mid-initialisation; no probe on them
 # times out in under 5 s.
@@ -2118,15 +2024,13 @@ X_MIG="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${WS[
 tb "extraCA reaches the workspace-store migration Job beside its own S3 CA" 'grep -q "name: vexa-ca-bundle" <<< "$X_MIG" && grep -q "name: workspace-s3-ca" <<< "$X_MIG" && grep -A1 "name: SSL_CERT_FILE" <<< "$X_MIG" | has ca-bundle.crt'
 X_ADM="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/deployment-admin-api.yaml \
   --set adminApi.photos.existingSecret=vexa-photos-s3 \
-  --set terminal.oidc.issuer=https://adfs.example.test/adfs --set terminal.oidc.clientId=vexa-terminal --set terminal.oidc.existingSecret=vexa-oidc \
-  --set terminal.oidc.caBundle.configMap=oidc-ca --set global.extraCA.configMap=corp-ca,global.extraCA.key=root.pem)"
-tb "admin-api: extraCA sits beside its photo store and OIDC CA under one volumes key and one volumeMounts key" 'python3 -c "
+  --set global.extraCA.configMap=corp-ca,global.extraCA.key=root.pem)"
+tb "admin-api: extraCA sits beside its photo store under one volumes key and one volumeMounts key" 'python3 -c "
 import sys, yaml
 d = yaml.safe_load(sys.stdin); sp = d[\"spec\"][\"template\"][\"spec\"]; c = sp[\"containers\"][0]
 vols = [v[\"name\"] for v in sp[\"volumes\"]]; mounts = [m[\"name\"] for m in c[\"volumeMounts\"]]
 assert {\"vexa-extra-ca\", \"vexa-ca-bundle\", \"s3-client\"} <= set(vols) and len(vols) == len(set(vols)), vols
-assert {\"vexa-extra-ca\", \"vexa-ca-bundle\", \"s3-client\", \"oidc-ca\"} <= set(mounts) and len(mounts) == len(set(mounts)), mounts
-assert any(\"oidc\" in v for v in vols), vols
+assert {\"vexa-extra-ca\", \"vexa-ca-bundle\", \"s3-client\"} <= set(mounts) and len(mounts) == len(set(mounts)), mounts
 " <<< "$X_ADM" && [ "$(grep -c "^      volumes:" <<< "$X_ADM")" -eq 1 ]'
 X_INJ="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" -f "$CHART/values-openshift.yaml" --set agentApi.workspaces.storageClassName=rwx --set global.extraCA.configMap=trusted-ca,global.extraCA.key=ca-bundle.crt --show-only templates/deployment-runtime.yaml)"
 tb "extraCA from an OpenShift injected trusted-CA ConfigMap (key ca-bundle.crt) reaches the runtime and its spawned Pods" 'grep -q "key: \"ca-bundle.crt\", path: ca.crt" <<< "$X_INJ" && grep -A1 "name: RUNTIME_K8S_EXTRA_CA" <<< "$X_INJ" | has "ca-bundle.crt"'
@@ -2138,7 +2042,7 @@ SCR_OFF="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --sh
 tb "calls.transcribeSharedScreen=false (a boolean) renders \"false\"" 'grep -A1 "name: CALL_TRANSCRIBE_SHARED_SCREEN$" <<< "$SCR_OFF" | has -F "value: \"false\""'
 # The flows tier's one credential is VEXA_FLOWS_SERVICE_KEY, and it opens only the gateway's service
 # door: a ClusterIP Service on 8002 that exists only with flows on, never a port on the public gateway
-# Service, reachable only from flows-*, signals and the terminal. Flows holds no admin token and no
+# Service, reachable only from flows-* and signals. Flows holds no admin token and no
 # internal secret, and agent-api no longer admits flows Pods directly.
 DOOR_ON="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=true,signals.enabled=true,flows.mail.enabled=true,flows.mail.address=a@b.c,crm.enabled=true,crm.orgId=x)"
 DOOR_OFF="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set flows.enabled=false,signals.enabled=true)"
@@ -2173,7 +2077,7 @@ if check == "service":
     assert 8002 not in [p["port"] for p in pub["spec"]["ports"]], pub["spec"]["ports"]
     assert 8002 in gw_ports and gw_env["VEXA_FLOWS_SERVICE_KEY"]["valueFrom"]["secretKeyRef"]["key"] == "VEXA_FLOWS_SERVICE_KEY"
 elif check == "netpol":
-    assert comps(np) == {"flows-api", "flows-worker", "flows-mailbox", "signals", "terminal"}, comps(np)
+    assert comps(np) == {"flows-api", "flows-worker", "flows-mailbox", "signals"}, comps(np)
     assert [p["port"] for i in np["spec"]["ingress"] for p in i.get("ports", [])] == [8002], np["spec"]["ingress"]
     aa = by[("NetworkPolicy", "vexa-vexa-agent-api-ingress")]
     assert not any(c.startswith("flows") for c in comps(aa)), comps(aa)
@@ -2197,7 +2101,7 @@ elif check == "signals":
 print("ok")
 ' "$@"; }
 tb "flows door: gateway-door is a ClusterIP Service on 8002 only, the public gateway Service has no 8002, the gateway serves it with the flows key" 'door_check on service <<< "$DOOR_ON" >/dev/null'
-tb "flows door: gateway-door-ingress admits exactly flows-api, flows-worker, flows-mailbox, signals, terminal on 8002; agent-api ingress admits no flows Pod" 'door_check on netpol <<< "$DOOR_ON" >/dev/null'
+tb "flows door: gateway-door-ingress admits exactly flows-api, flows-worker, flows-mailbox, signals on 8002; agent-api ingress admits no flows Pod" 'door_check on netpol <<< "$DOOR_ON" >/dev/null'
 tb "flows door: every flows container sources VEXA_FLOWS_SERVICE_KEY, reaches agent/identity/meetings/crm through the door, and holds no ADMIN_API_TOKEN or INTERNAL_API_SECRET" 'door_check on flows <<< "$DOOR_ON" >/dev/null'
 tb "flows door: signals hands its facts to flows through the door's /to-flows" 'door_check on signals <<< "$DOOR_ON" >/dev/null'
 tb "flows off (negative control): no door Service, no door NetworkPolicy, and the gateway holds no flows key and no 8002 port" 'door_check off <<< "$DOOR_OFF" >/dev/null'
@@ -2288,7 +2192,7 @@ elif mode == "ingress":
                 assert ps["matchLabels"]["app.kubernetes.io/instance"] == "vexa", ps
                 comps += ps["matchExpressions"][0]["values"]
         return sorted(comps)
-    want = ["agent-api", "dashboard", "gateway", "mcp", "meeting-api", "terminal"] + (["crm-api", "crm-outbox"] if crm else [])
+    want = ["agent-api", "dashboard", "gateway", "mcp", "meeting-api"] + (["crm-api", "crm-outbox"] if crm else [])
     assert frm("vexa-vexa-admin-api-ingress") == sorted(want), frm("vexa-vexa-admin-api-ingress")
     if crm:
         assert frm("vexa-vexa-crm-api-ingress") == ["admin-api", "agent-api", "gateway", "mcp"], frm("vexa-vexa-crm-api-ingress")
@@ -2309,7 +2213,7 @@ tb "flows egress (control): networkPolicy.flows.enabled=false renders no flows e
   'helm template vexa "$CHART" -n vexa "${FE[@]}" --set networkPolicy.flows.enabled=false | fe_check off >/dev/null'
 tb "flows egress (control): networkPolicy.enabled=false renders no flows egress policy" \
   '! grep -q "name: vexa-vexa-flows-egress" <<< "$(helm template vexa "$CHART" -n vexa "${FE[@]}" --set networkPolicy.enabled=false)"'
-tb "admin-api ingress admits its callers (gateway, terminal, dashboard, mcp, agent-api, meeting-api), not every chart Pod" 'fe_check ingress nocrm <<< "$FE_ON" >/dev/null'
+tb "admin-api ingress admits its callers (gateway, dashboard, mcp, agent-api, meeting-api), not every chart Pod" 'fe_check ingress nocrm <<< "$FE_ON" >/dev/null'
 tb "with the CRM on, admin-api also admits crm-api and crm-outbox, and crm-api admits gateway, mcp, agent-api and admin-api only" \
   'helm template vexa "$CHART" -n vexa "${FE[@]}" "${CRM[@]}" | fe_check ingress crm >/dev/null'
 tb "flows egress: the OpenShift profile still renders with flows on, and carries the flows egress policy" \
@@ -2590,8 +2494,8 @@ ckf="$(mktemp -d)"; trap 'rm -rf "$ckf"' EXIT
 for v in A B KEY FLOWS REDIS; do eval "printf '%s\n' \"\$CK_$v\"" > "$ckf/$v.yaml"; done
 tb "the same values render the same checksums twice (generated secrets are not hashed)" \
   'python3 -c "$CK_PY" same "$ckf/A.yaml" "$ckf/B.yaml" >/dev/null'
-tb "a changed secrets.llmApiKey rolls agent-api, runtime and terminal — not redis or the credential broker" \
-  'python3 -c "$CK_PY" moved "$ckf/A.yaml" "$ckf/KEY.yaml" vexa-vexa-agent-api,vexa-vexa-runtime,vexa-vexa-terminal vexa-vexa-redis,vexa-vexa-credential-broker >/dev/null'
+tb "a changed secrets.llmApiKey rolls agent-api, runtime and dashboard — not redis or the credential broker" \
+  'python3 -c "$CK_PY" moved "$ckf/A.yaml" "$ckf/KEY.yaml" vexa-vexa-agent-api,vexa-vexa-runtime,vexa-vexa-dashboard vexa-vexa-redis,vexa-vexa-credential-broker >/dev/null'
 tb "a changed flows mail password rolls the three flows Deployments and not agent-api" \
   'python3 -c "$CK_PY" moved "$ckf/A.yaml" "$ckf/FLOWS.yaml" vexa-vexa-flows-worker,vexa-vexa-flows-mailbox,vexa-vexa-flows-api vexa-vexa-agent-api >/dev/null'
 tb "a changed secrets.redisPassword rolls redis and its clients, and not livekit" \

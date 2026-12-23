@@ -159,7 +159,7 @@ test("schema 2 names the flows image as the eleventh; schema 1 stays ten", () =>
 });
 
 test("schema 3 names the credential broker as the twelfth; schema 2 stays eleven", () => {
-  assert.equal(CURRENT_SCHEMA_VERSION, 4);
+  assert.equal(CURRENT_SCHEMA_VERSION, 5);
   const eleven = validMap();
   eleven.schema_version = 2;
   eleven.images[FLOWS_IMAGE] = { ...eleven.images["vexaai/v012-mcp"], digest: "sha256:" + "f".repeat(64) };
@@ -172,7 +172,7 @@ test("schema 3 names the credential broker as the twelfth; schema 2 stays eleven
   assert.equal(map.images[CREDENTIAL_BROKER_IMAGE].class, "oss_only");
   assert.throws(() => validateCandidateMap({ ...twelve, schema_version: 2 }), /image set mismatch/);
   assert.throws(() => validateCandidateMap({ ...twelve, schema_version: 4 }), /image set mismatch/);
-  assert.throws(() => validateCandidateMap({ ...twelve, schema_version: 5 }), /schema_version must be 1, 2, 3 or 4/);
+  assert.throws(() => validateCandidateMap({ ...twelve, schema_version: 6 }), /schema_version must be 1, 2, 3, 4 or 5/);
   const plan = candidateBuildPlan(null);
   assert.equal(plan.changed_images.length, 12);
   assert.deepEqual(plan.build_matrix.find((row) => row.name === "credential-broker"), {

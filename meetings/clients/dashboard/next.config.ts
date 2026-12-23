@@ -39,6 +39,8 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: path.resolve(__dirname),
   },
+  // The dashboard serves no optimized images, so the image carries no sharp (see the Dockerfile).
+  images: { unoptimized: true },
   // Expose app version from vexa VERSION file at build time
   env: {
     NEXT_PUBLIC_APP_VERSION: getVersion(),

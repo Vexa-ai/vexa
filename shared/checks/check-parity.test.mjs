@@ -204,13 +204,13 @@ test("forbid_elsewhere makes the site list an INVENTORY — a stray writer fails
   });
   const stray = fixture(facts, {
     "core/shared/marks.py": 'MARK = "[vexa-machinery]"\n',
-    "clients/terminal/src/retyped.ts": 'const M = "[vexa-machinery]";\n',
+    "clients/web/src/retyped.ts": 'const M = "[vexa-machinery]";\n',
   });
   try {
     assert.deepEqual(run(clean).errs, [], "a test that asserts the literal is not a second writer of it");
     const e = run(stray).errs;
     assert.equal(e.length, 1);
-    assert.match(e[0], /clients\/terminal\/src\/retyped\.ts:1/);
+    assert.match(e[0], /clients\/web\/src\/retyped\.ts:1/);
     assert.match(e[0], /not a declared site/);
   } finally { rmSync(clean, { recursive: true, force: true }); rmSync(stray, { recursive: true, force: true }); }
 });
