@@ -125,8 +125,8 @@ The only thing that changes between platforms is the `platform` value.
     with the waiting room on (the default for Yandex 360 organisations) the organiser admits it.
 
     ```bash
-    # the numeric id from the /j/<id> link; send meeting_url too — it names the host
-    # (telemost.yandex.ru, or telemost.360.yandex.ru for Yandex 360)
+    # the numeric id from the /j/<id> link; meeting_url is needed only for a Yandex 360
+    # meeting (telemost.360.yandex.ru), whose host the id does not name
     curl -X POST "$API_BASE/bots" \
       -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
       -d '{"platform":"telemost","native_meeting_id":"12345678901234","meeting_url":"https://telemost.yandex.ru/j/12345678901234","bot_name":"Vexa"}'

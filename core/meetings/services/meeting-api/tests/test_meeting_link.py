@@ -6,6 +6,8 @@ with jitsi as the newest row. Pure string logic — no app, no DB.
 """
 from __future__ import annotations
 
+import pytest
+
 from meeting_api.bot_spawn.service import construct_meeting_url
 from meeting_api.collector.meeting_link import find_meeting_link, find_meeting_links, parse_meeting_url
 
@@ -125,6 +127,10 @@ class TestConstructMeetingUrl:
         assert construct_meeting_url("telemost", "1111111111") == (
             "https://telemost.yandex.ru/j/1111111111"
         )
+
+    @pytest.mark.parametrize("bad", ["abc", "123/../x", "", "1" * 33])
+    def test_telemost_id_that_is_not_a_number_builds_no_link(self, bad):
+        assert construct_meeting_url("telemost", bad) is None
 
     def test_jitsi_requires_explicit_url(self):
         # A jitsi room name is deployment-scoped — constructing a URL from the bare id
@@ -308,7 +314,3 @@ class TestParseTelemost:
         assert find_meeting_link(text) == (
             "telemost", "12345678901234", "https://telemost.yandex.ru/j/12345678901234",
         )
-
-    def test_no_url_template(self):
-        # Callers pass meeting_url: the id is not reconstructed into a link.
-        assert construct_meeting_url("telemost", "12345678901234") is None

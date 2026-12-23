@@ -143,6 +143,8 @@ _URL_TEMPLATES = {
     "google_meet": "https://meet.google.com/{native_meeting_id}",
     "telemost": "https://telemost.yandex.ru/j/{native_meeting_id}",
 }
+#: The id of a telemost.yandex.ru/j/<id> link; anything else builds no URL.
+_TELEMOST_ID = re.compile(r"[0-9]{1,32}")
 
 # The two Teams meeting-id shapes, and why one template cannot serve both.
 #
@@ -314,6 +316,8 @@ def construct_meeting_url(
     """
     if platform == "teams":
         return _teams_url(native_meeting_id, teams_base_host)
+    if platform == "telemost" and not _TELEMOST_ID.fullmatch(native_meeting_id):
+        return None
     tmpl = _URL_TEMPLATES.get(platform)
     return tmpl.format(native_meeting_id=native_meeting_id) if tmpl else None
 

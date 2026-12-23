@@ -117,9 +117,9 @@ host listed in `VEXA_NEXTCLOUD_HOSTS`, https only, from a user listed in `NEXTCL
 signs in as the deployment's Nextcloud user, so it joins only rooms that user is a member of, and
 only a call that is already running.
 
-For `telemost`, pass the full `meeting_url` (`https://telemost.yandex.ru/j/<id>`, or the
-`telemost.360.yandex.ru` host of Yandex 360); the `native_meeting_id` is the numeric id from the
-link. A meeting that requires a Yandex sign-in, or a link to a meeting that does not exist, ends the
+For `telemost`, the `native_meeting_id` is the number in `https://telemost.yandex.ru/j/<id>`. A
+meeting on the `telemost.360.yandex.ru` host of Yandex 360 also needs the full `meeting_url`: the id
+alone is joined on `telemost.yandex.ru`. A meeting that requires a Yandex sign-in, or a link to a meeting that does not exist, ends the
 join as `rejected` rather than being retried.
 
 ## Meeting statuses

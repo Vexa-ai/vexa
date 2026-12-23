@@ -110,8 +110,8 @@ class RequestMeetingBot(BaseModel):
             "  so a bare room name is rejected (422); the id is derived from the URL\n"
             "- Nextcloud Talk: ALWAYS pass meeting_url (https://<host>/call/<token>, host declared in\n"
             "  VEXA_NEXTCLOUD_HOSTS); the id is the room token\n"
-            "- Yandex Telemost: ALWAYS pass meeting_url (https://telemost.yandex.ru/j/<id>); the id is\n"
-            "  derived from the URL"
+            "- Yandex Telemost: the number in telemost.yandex.ru/j/<id>; for a Yandex 360 link pass\n"
+            "  meeting_url too, it names the host"
         ),
     )
     language: Optional[str] = Field(
