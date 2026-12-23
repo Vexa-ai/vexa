@@ -1,4 +1,4 @@
-"""photo_storage.py — where the bytes of a person's photo live (Vexa-ai/vexa#1783).
+"""Where the bytes of a person's photo live.
 
 Not in identity's database: every token check reads that database, and backups should not grow with
 images. The bytes go to the install's object store — the same S3 service and bucket recordings use,

@@ -530,7 +530,7 @@ def test_every_reason_the_rule_can_give_is_in_the_contract():
 def test_a_reason_outside_the_contract_fails_the_response_loudly(make_client, monkeypatch):
     """The route serves the sealed shape: a reason the schema does not know is a 500 here, not a
     body the terminal reads as a refusal."""
-    monkeypatch.setattr(sa, "decide", lambda *a, **k: (True, "unclaimed-instance"))
+    monkeypatch.setattr(admission, "decide", lambda *a, **k: (True, "unclaimed-instance"))
     c = make_client(FakeDB())
     with pytest.raises(Exception):
         _ask(c, "anyone@example.com")

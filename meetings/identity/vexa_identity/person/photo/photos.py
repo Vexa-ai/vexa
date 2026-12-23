@@ -1,52 +1,32 @@
-"""person_photos.py — a person's photo, kept by identity, the one writer (Vexa-ai/vexa#1783).
+"""Which photo a person has: their own upload, else their sign-in provider's, else their Gravatar.
 
-WHERE A PERSON'S FACE COMES FROM, in order, and nowhere else:
-
-    upload     the person chose it themselves (Settings → Your photo, or "Change photo" on their avatar)
-    provider   the picture their sign-in provider holds for them — fetched BY IDENTITY at sign-in from
-               the provider (Google / OIDC ``picture`` URL; Microsoft Graph with the sign-in's own
-               token, accepted only when Graph says the token is the account bound to this person),
-               stored, re-checked on sign-in
-    gravatar   their Gravatar, only when one exists (``d=404``), checked at sign-in and cached
+    upload     the person chose it themselves
+    provider   the picture their sign-in provider holds for them, fetched at sign-in and re-checked
+    gravatar   their Gravatar, only when one exists, checked at sign-in and cached
     (none)     the client draws a deterministic monogram and colour
 
-The first one present wins. Removing the upload falls back to the next.
+The first one present wins; removing the upload falls back to the next. No caller hands identity
+another person's picture: the sign-in route takes a URL or a token, never bytes, and identity fetches
+the picture itself, through the outbound URL guard. The only bytes that come from outside are the
+person's own upload, with the person's own credential. Every fetch is made for an account, at that
+account's own sign-in, to the provider it signed in with or to Gravatar for its own address.
 
-NO CALLER HANDS IDENTITY ANOTHER PERSON'S PICTURE. The internal sign-in door takes a URL or a token,
-never bytes: identity fetches the picture itself, through the outbound-URL guard. The only bytes that
-come from outside are the person's own upload, with the person's own credential.
-
-NO METADATA SURVIVES. Every stored image — upload, provider, Gravatar — is decoded and re-encoded
-(``clean``): EXIF (GPS included), XMP, ICC, PNG text chunks, comments are gone, and only the pixels
-remain. A phone photo never tells colleagues where it was taken.
-
-NEVER A FACE FROM THE WEB FOR ANYONE ELSE. The only outbound fetches are made for an account, at
-that account's own sign-in, to the provider it signed in with or to Gravatar for its own address.
-
-The bytes live in the object store (``photo_storage.py``); the ``person_photos`` row keeps the key,
-the SHA-256 and the type. This module is pure apart from the fetch and the store it is handed, so
-every rule is tested without Postgres, S3 or a network (``tests/test_person_photos.py``).
+The bytes live in the object store (`storage`); the `person_photos` row keeps the key, the SHA-256
+and the type.
 """
 from __future__ import annotations
 
-import base64
-import binascii
 import hashlib
-import io
 import json
-import struct
 import time
 from typing import Any, Awaitable, Callable, Dict, Optional, Protocol, Tuple
+
+from vexa_identity.person.photo.cleaning import CONTENT_TYPES, MAX_BYTES, Refused, clean
 
 #: Precedence, first wins.
 SOURCES: Tuple[str, ...] = ("upload", "provider", "gravatar")
 #: The sign-in providers whose photo identity takes.
 PROVIDERS = frozenset({"google", "microsoft", "oidc"})
-#: The largest photo identity keeps, in bytes (and takes in).
-MAX_BYTES = 200 * 1024
-#: The largest side a photo may declare, in pixels; a stored photo is at most STORED_SIDE.
-MAX_SIDE = 4096
-STORED_SIDE = 1024
 #: A provider photo is fetched again at sign-in when its address changed, or after this long.
 PROVIDER_RECHECK_S = 7 * 86400
 #: A Gravatar answer, a miss included, is reused for this long before sign-in asks again.
@@ -57,15 +37,9 @@ GRAPH_PHOTO = "https://graph.microsoft.com/v1.0/me/photos/240x240/$value"
 #: Google's pictures are served from here; a "google" URL anywhere else is not Google's picture.
 GOOGLE_PICTURE_HOST = ".googleusercontent.com"
 
-PNG, JPEG, WEBP = "image/png", "image/jpeg", "image/webp"
-CONTENT_TYPES = frozenset({PNG, JPEG, WEBP})
 
 #: ``fetch(url, headers)`` → the body, or None.
 Fetch = Callable[..., Awaitable[Optional[bytes]]]
-
-
-class Refused(ValueError):
-    """An image identity will not keep. The message is safe to show the person."""
 
 
 class Store(Protocol):
@@ -77,161 +51,6 @@ class Store(Protocol):
     async def put(self, user_id: int, source: str, meta: dict, body: Optional[bytes]) -> None: ...
     async def drop(self, user_id: int, source: str) -> None: ...
     async def read(self, user_id: int, source: str, meta: dict) -> Optional[bytes]: ...
-
-
-# ── what an image is ─────────────────────────────────────────────────────────────────────────────
-def _png_dims(b: bytes) -> Tuple[int, int]:
-    if len(b) < 33 or b[12:16] != b"IHDR" or struct.unpack(">I", b[8:12])[0] != 13:
-        raise Refused("that PNG has no header")
-    if b"IEND" not in b[-16:]:
-        raise Refused("that PNG is cut short")
-    return struct.unpack(">II", b[16:24])
-
-
-_SOF = {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF}
-
-
-def _jpeg_dims(b: bytes) -> Tuple[int, int]:
-    if b"\xff\xd9" not in b[-1024:]:
-        raise Refused("that JPEG is cut short")
-    i = 2
-    while i + 4 <= len(b):
-        if b[i] != 0xFF:
-            raise Refused("that JPEG is not well formed")
-        marker = b[i + 1]
-        if marker == 0xFF:            # fill byte
-            i += 1
-            continue
-        if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7:
-            i += 2
-            continue
-        seg = struct.unpack(">H", b[i + 2:i + 4])[0]
-        if seg < 2:
-            raise Refused("that JPEG is not well formed")
-        if marker in _SOF:
-            if i + 9 > len(b):
-                break
-            h, w = struct.unpack(">HH", b[i + 5:i + 9])
-            return w, h
-        if marker == 0xDA:            # start of scan with no frame header before it
-            break
-        i += 2 + seg
-    raise Refused("that JPEG has no frame header")
-
-
-def _webp_dims(b: bytes) -> Tuple[int, int]:
-    if len(b) < 30:
-        raise Refused("that WebP is cut short")
-    riff = struct.unpack("<I", b[4:8])[0]
-    if riff + 8 > len(b) or riff < 22:
-        raise Refused("that WebP is cut short")
-    chunk = b[12:16]
-    if chunk == b"VP8X":
-        w = 1 + int.from_bytes(b[24:27], "little")
-        h = 1 + int.from_bytes(b[27:30], "little")
-        return w, h
-    if chunk == b"VP8 ":
-        if b[23:26] != b"\x9d\x01\x2a":
-            raise Refused("that WebP is not well formed")
-        w, h = struct.unpack("<HH", b[26:30])
-        return w & 0x3FFF, h & 0x3FFF
-    if chunk == b"VP8L":
-        if b[20] != 0x2F:
-            raise Refused("that WebP is not well formed")
-        bits = int.from_bytes(b[21:25], "little")
-        return 1 + (bits & 0x3FFF), 1 + ((bits >> 14) & 0x3FFF)
-    raise Refused("that WebP is not well formed")
-
-
-def sniff(body: bytes) -> str:
-    """The image's real type (``image/png|jpeg|webp``), or :class:`Refused`. Decided by the bytes'
-    structure, never by a name or a claimed type."""
-    if not isinstance(body, (bytes, bytearray)) or not body:
-        raise Refused("there is no image")
-    body = bytes(body)
-    if len(body) > MAX_BYTES:
-        raise Refused(f"a photo is at most {MAX_BYTES // 1024} KB")
-    if body.startswith(b"\x89PNG\r\n\x1a\n"):
-        ctype, (w, h) = PNG, _png_dims(body)
-    elif body.startswith(b"\xff\xd8\xff"):
-        ctype, (w, h) = JPEG, _jpeg_dims(body)
-    elif body[:4] == b"RIFF" and body[8:12] == b"WEBP":
-        ctype, (w, h) = WEBP, _webp_dims(body)
-    else:
-        raise Refused("a photo is a PNG, JPEG or WebP image")
-    if not (0 < w <= MAX_SIDE and 0 < h <= MAX_SIDE):
-        raise Refused(f"a photo is at most {MAX_SIDE} pixels on a side")
-    return ctype
-
-
-def decode_data(text: str) -> bytes:
-    """Base64 (optionally a ``data:image/…;base64,`` URL) → bytes, or :class:`Refused`."""
-    raw = (text or "").strip()
-    if raw.startswith("data:"):
-        head, _, raw = raw.partition(",")
-        if ";base64" not in head:
-            raise Refused("an image is sent as base64")
-    raw = "".join(raw.split())
-    if len(raw) > (MAX_BYTES * 4) // 3 + 8:
-        raise Refused(f"a photo is at most {MAX_BYTES // 1024} KB")
-    try:
-        return base64.b64decode(raw, validate=True)
-    except (binascii.Error, ValueError):
-        raise Refused("an image is sent as base64") from None
-
-
-def clean(body: bytes) -> Tuple[bytes, str]:
-    """The image re-encoded from its pixels alone, and its type — or :class:`Refused`.
-
-    Checked by structure first (``sniff``: type, size, declared sides), then decoded by Pillow and
-    written again with NOTHING but the pixels: no EXIF (so no GPS), no XMP, no ICC profile, no PNG
-    text chunk, no comment. The orientation EXIF carried is applied to the pixels first, so the
-    face is upright. An animated image keeps its first frame. A result over ``MAX_BYTES`` is made
-    smaller; one that still does not fit is refused."""
-    ctype = sniff(body)
-    try:
-        from PIL import Image, ImageOps  # noqa: PLC0415
-    except ImportError as e:  # pragma: no cover — the image always carries Pillow
-        raise Refused("this server cannot read images") from e
-    Image.MAX_IMAGE_PIXELS = MAX_SIDE * MAX_SIDE
-    try:
-        with Image.open(io.BytesIO(body)) as probe:
-            probe.verify()
-        with Image.open(io.BytesIO(body)) as im:
-            im.seek(0)
-            im.load()
-            img = ImageOps.exif_transpose(im) or im
-            img = img.copy()
-    except Refused:
-        raise
-    except Exception:  # noqa: BLE001 — anything Pillow cannot decode is not a photo
-        raise Refused("that image could not be read") from None
-    want_alpha = ctype != JPEG and (img.mode in ("RGBA", "LA", "PA") or "transparency" in img.info)
-    img = img.convert("RGBA" if want_alpha else "RGB")
-    img.info = {}
-    if max(img.size) > STORED_SIDE:
-        img.thumbnail((STORED_SIDE, STORED_SIDE))
-
-    def encode(im) -> bytes:
-        out = io.BytesIO()
-        if ctype == JPEG:
-            im.save(out, format="JPEG", quality=88, optimize=True)
-        elif ctype == PNG:
-            im.save(out, format="PNG", optimize=True)
-        else:
-            im.save(out, format="WEBP", quality=88, method=4)
-        return out.getvalue()
-
-    data = encode(img)
-    side = max(img.size)
-    while len(data) > MAX_BYTES and side > 64:
-        side = int(side * 0.7)
-        smaller = img.copy()
-        smaller.thumbnail((side, side))
-        data = encode(smaller)
-    if len(data) > MAX_BYTES:
-        raise Refused(f"a photo is at most {MAX_BYTES // 1024} KB")
-    return data, ctype
 
 
 def _meta(body: bytes, ctype: str, *, origin: str = "", provider: str = "", now: float) -> dict:

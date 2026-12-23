@@ -1,4 +1,4 @@
-"""The doors to a person's photo (Vexa-ai/vexa#1783). The rules are `person_photos.py`.
+"""The doors to a person's photo . The rules are `photos`.
 
 The person's own, through the gateway (identity `routes.v1`), with their own credential:
 
@@ -23,7 +23,7 @@ The internal tier, ``INTERNAL_API_SECRET`` with no dev-mode bypass (the person i
                                             No url, no bytes: no caller names or hands identity a
                                             picture to put on somebody.
 
-The bytes are in the object store (`photo_storage.py`), the row in `person_photos`. With no object
+The bytes are in the object store (`storage`), the row in `person_photos`. With no object
 store configured a photo cannot be set (503) and none is served (404 — initials).
 
 Identity never decides who may SEE a photo: it does not know who shares a workspace with whom.
@@ -44,8 +44,8 @@ from sqlalchemy.future import select
 from vexa_identity import delegation as delegation_mod
 from vexa_identity.schema.models import PersonPhoto, User
 from vexa_identity.signin import idp_tokens
-from vexa_identity.person.photo import photos as pp
-from vexa_identity.person.photo import storage as photo_storage
+from vexa_identity.person.photo import cleaning, photos
+from vexa_identity.person.photo import storage
 from vexa_identity.db import get_db
 from vexa_identity.callers.internal_secret import check_internal_no_dev_bypass
 
@@ -63,11 +63,11 @@ def gravatar_enabled() -> bool:
 
 
 class DbStore:
-    """`person_photos.Store`: the row in `person_photos`, the bytes in the object store."""
+    """`photos.Store`: the row in `person_photos`, the bytes in the object store."""
 
     def __init__(self, db: AsyncSession, objects=None) -> None:
         self.db = db
-        self.objects = objects if objects is not None else photo_storage.from_env()
+        self.objects = objects if objects is not None else storage.from_env()
 
     async def rows(self, user_id: int) -> Dict[str, dict]:
         got = (await self.db.execute(select(PersonPhoto).where(PersonPhoto.user_id == user_id))).scalars().all()
@@ -81,8 +81,8 @@ class DbStore:
         key = ""
         if body is not None:
             if self.objects is None:
-                raise pp.Refused("photos need the object store, and none is configured here")
-            key = photo_storage.key_for(user_id, source, meta["sha256"], meta["content_type"])
+                raise cleaning.Refused("photos need the object store, and none is configured here")
+            key = storage.key_for(user_id, source, meta["sha256"], meta["content_type"])
             self.objects.put(key, body, meta["content_type"])
         await self.db.execute(delete(PersonPhoto).where(PersonPhoto.user_id == user_id,
                                                         PersonPhoto.source == source))
@@ -146,7 +146,7 @@ def build_router(get_current_person: Callable, *, store_of: Optional[Callable] =
     """The photo doors. ``store_of(db)`` and ``fetch`` are seams for the offline tests."""
     router = APIRouter()
     make_store = store_of or DbStore
-    outbound = fetch or pp.fetch_image
+    outbound = fetch or photos.fetch_image
 
     def _own(user: User) -> int:
         return int(user.id)
@@ -155,7 +155,7 @@ def build_router(get_current_person: Callable, *, store_of: Optional[Callable] =
     async def get_own_photo(user: User = Depends(get_current_person), db: AsyncSession = Depends(get_db)):
         """The person's own photo: which source shows (upload, provider, gravatar, or none — then a
         monogram), and their account id, so the client can show it."""
-        return {"subject": str(user.id), **pp.describe(await make_store(db).rows(_own(user)))}
+        return {"subject": str(user.id), **photos.describe(await make_store(db).rows(_own(user)))}
 
     @router.put("/user/photo")
     async def put_own_photo(body: PhotoUpload, request: Request,
@@ -169,8 +169,8 @@ def build_router(get_current_person: Callable, *, store_of: Optional[Callable] =
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
                                 detail={"refused": "photos are not set up on this deployment (no object store)"})
         try:
-            got = await pp.upload(store, _own(user), pp.decode_data(body.image))
-        except pp.Refused as r:
+            got = await photos.upload(store, _own(user), cleaning.decode_data(body.image))
+        except cleaning.Refused as r:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail={"refused": str(r)})
         return {"subject": str(user.id), **got}
 
@@ -182,7 +182,7 @@ def build_router(get_current_person: Callable, *, store_of: Optional[Callable] =
         if _delegated(request):
             raise HTTPException(status.HTTP_403_FORBIDDEN, detail={"refused": "the photo is the person's",
                                                                    "why": PERSON_ONLY_REFUSAL})
-        return {"subject": str(user.id), **(await pp.remove_upload(make_store(db), _own(user)))}
+        return {"subject": str(user.id), **(await photos.remove_upload(make_store(db), _own(user)))}
 
     async def _user(user_id: str, db: AsyncSession) -> User:
         try:
@@ -204,7 +204,7 @@ def build_router(get_current_person: Callable, *, store_of: Optional[Callable] =
         except (TypeError, ValueError):
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail="no photo")
         store = make_store(db)
-        got = pp.pick(await store.rows(uid))
+        got = photos.pick(await store.rows(uid))
         body = await store.read(uid, got[0], got[1]) if got else None
         if not got or not body:
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail="no photo")
@@ -223,7 +223,7 @@ def build_router(get_current_person: Callable, *, store_of: Optional[Callable] =
         store = make_store(db)
         if getattr(store, "objects", True) is None:
             return {"provider": "skipped", "gravatar": "skipped", "why": "no object store"}
-        provider = payload.provider if payload.provider in pp.PROVIDERS else ""
+        provider = payload.provider if payload.provider in photos.PROVIDERS else ""
         data = user.data if isinstance(user.data, dict) else {}
         bound = data.get("provider_subjects") if isinstance(data.get("provider_subjects"), dict) else {}
         url = ""
@@ -242,7 +242,7 @@ def build_router(get_current_person: Callable, *, store_of: Optional[Callable] =
             picture = claims.get("picture")
             url = picture.strip() if isinstance(picture, str) else ""
         try:
-            return await pp.at_signin(store, int(user.id), email=user.email or "", provider=provider,
+            return await photos.at_signin(store, int(user.id), email=user.email or "", provider=provider,
                                       url=url,
                                       access_token=payload.access_token if provider == "microsoft" else "",
                                       bound_subjects=bound, fetch=outbound, gravatar=gravatar_enabled())

@@ -18,7 +18,7 @@ from vexa_identity import delegation
 from vexa_identity.validation import delegation_revocation as revocation
 from vexa_identity import app as main_mod
 from vexa_identity.person.photo import doors
-from vexa_identity.person.photo import photos as pp
+from vexa_identity.person.photo import cleaning, photos
 from vexa_identity.person.photo import storage as photo_storage
 from vexa_identity.db import get_db
 from vexa_identity.schema.models import User
@@ -119,13 +119,13 @@ def client(monkeypatch, person, asked):
 
     async def _fetch(url, headers=None):
         asked.append(url)
-        if url == pp.GRAPH_ME:
+        if url == photos.GRAPH_ME:
             return json.dumps({"id": OID}).encode() if (headers or {}).get("Authorization") == "Bearer good" else b"{}"
-        return jpeg(gps=True) if url in (GOOGLE, pp.GRAPH_PHOTO) else None
+        return jpeg(gps=True) if url in (GOOGLE, photos.GRAPH_PHOTO) else None
 
     monkeypatch.setattr(revocation, "is_admitted", _admitted)
     monkeypatch.setattr(doors, "DbStore", _Mem)
-    monkeypatch.setattr(pp, "fetch_image", _fetch)
+    monkeypatch.setattr(photos, "fetch_image", _fetch)
     app = main_mod.create_app()
 
     async def _db():
@@ -276,7 +276,7 @@ def test_a_microsoft_signin_lets_identity_fetch_graph_for_the_bound_account(clie
     r = client.put("/internal/users/47/signin-photo", headers={"X-Internal-Secret": SECRET},
                    json={"provider": "microsoft", "access_token": "good"})
     assert r.status_code == 200 and r.json()["provider"] == "stored", r.text
-    assert asked == [pp.GRAPH_ME, pp.GRAPH_PHOTO]
+    assert asked == [photos.GRAPH_ME, photos.GRAPH_PHOTO]
     assert has_metadata(BYTES[(47, "provider")]) == []
 
 
@@ -285,7 +285,7 @@ def test_a_microsoft_token_that_is_not_the_bound_account_sets_nothing(client, as
     r = client.put("/internal/users/47/signin-photo", headers={"X-Internal-Secret": SECRET},
                    json={"provider": "microsoft", "access_token": "someone-elses"})
     assert r.json()["provider"] == "refused" and SHARED == {}
-    assert pp.GRAPH_PHOTO not in asked
+    assert photos.GRAPH_PHOTO not in asked
 
 
 def test_an_emailed_link_signin_asks_gravatar_only_when_switched_on(client, asked, monkeypatch):
@@ -294,7 +294,7 @@ def test_an_emailed_link_signin_asks_gravatar_only_when_switched_on(client, aske
     assert asked == []
     monkeypatch.setenv("VEXA_PERSON_GRAVATAR", "true")
     client.put("/internal/users/47/signin-photo", headers={"X-Internal-Secret": SECRET}, json={})
-    assert asked == [pp.gravatar_url("person@example.com")]
+    assert asked == [photos.gravatar_url("person@example.com")]
 
 
 def test_the_signin_door_needs_the_secret(client, asked):
@@ -421,13 +421,13 @@ def test_db_store_keeps_a_key_not_bytes_and_user_delete_takes_the_objects(pg_url
     async def go():
         async with app_db.session() as s:
             store = doors.DbStore(s, objects)
-            await pp.upload(store, 5, jpeg(gps=True))
+            await photos.upload(store, 5, jpeg(gps=True))
             rows = await store.rows(5)
-            assert pp.pick(rows)[0] == "upload" and rows["upload"]["object_key"] in objects.data
+            assert photos.pick(rows)[0] == "upload" and rows["upload"]["object_key"] in objects.data
             assert has_metadata(await store.read(5, "upload", rows["upload"])) == []
-            await pp.remove_upload(store, 5)
-            assert pp.pick(await store.rows(5)) is None and objects.data == {}
-            await pp.upload(store, 5, png())
+            await photos.remove_upload(store, 5)
+            assert photos.pick(await store.rows(5)) is None and objects.data == {}
+            await photos.upload(store, 5, png())
 
     asyncio.run(go())
     app_db.configure(pg_async_url)   # a fresh pool: the one above is bound to asyncio.run's closed loop
