@@ -53,7 +53,7 @@ spec:
       {{- include "vexa.seccompPodSecurityContext" . | nindent 6 }}
       containers:
         - name: postgres
-          image: {{ include "vexa.scalarImageRef" (dict "legacy" .Values.postgres.image "repository" .Values.postgres.imageRepository "digest" .Values.postgres.imageDigest) | quote }}
+          image: "{{ .Values.postgres.image }}"
           imagePullPolicy: IfNotPresent
           # idle_in_transaction_session_timeout=60s auto-kills orphaned
           # transactions (defense-in-depth against DB session leaks in meeting-api).

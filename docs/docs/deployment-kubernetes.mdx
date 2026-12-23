@@ -1480,13 +1480,10 @@ evaluation — track the [status page](/roadmap/status).
 
 ## Immutable image references
 
-Every chart-owned Pod and Job image can be selected by digest. For structured image values, set
-`image.digest: sha256:<64 lowercase hex>` and clear both `image.tag` and `global.imageTag`. The chart
-fails to render when a digest is malformed or a mutable tag remains selected. The bundled
-Postgres, Redis and PgBouncer images preserve their legacy scalar `image` setting; immutable mode
-uses `imageRepository` plus `imageDigest` and requires `image` to be empty. The runtime's spawned
-bot, agent and agent-worker references likewise use their `*ImageRepository` and `*ImageDigest`
-values with the legacy full-reference value cleared.
+A component's image can be selected by digest: set `image.digest: sha256:<64 lowercase hex>` and clear
+both `image.tag` and `global.imageTag`. The chart fails to render when a digest is malformed or a
+mutable tag remains selected. The images given as one full reference (Postgres, Redis, PgBouncer, and
+the bot, agent and worker images the runtime starts) take `repository@sha256:<digest>` as it is.
 
 Digest syntax is only the deployment declaration. Release validation must also compare the
 expected registry digest with each running Pod's `status.containerStatuses[].imageID`, and must

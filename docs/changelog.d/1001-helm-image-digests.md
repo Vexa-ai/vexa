@@ -1,4 +1,2 @@
-### Fixed
-
-- Helm deployments can now pin every chart-owned and runtime-spawned image by immutable SHA-256
-  digest, with render-time rejection of malformed digests and tag/digest ambiguity.
+- **Helm: an image can be pinned by digest (#1001).** `image.digest` selects `repository@sha256:…`; the
+  chart does not render with a malformed digest, or with a digest and a tag together.
