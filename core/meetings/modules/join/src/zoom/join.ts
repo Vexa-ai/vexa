@@ -10,8 +10,9 @@ import {
   zoomPermissionDismissSelector,
 } from "./selectors";
 import { checkUiLocale } from '../shared/ui-locale';
-import { readZoomPreJoinSnapshot, classifyZoomPreJoin, describeZoomPreJoin } from './prejoin-state';
-import { redactMeetingUrl, redactUrlsIn, rethrowRedacted } from '../shared/url-redaction';
+import { readZoomPreJoinSnapshot, classifyZoomPreJoin, describeZoomPreJoin, isZoomSignInPage } from './prejoin-state';
+import { redactMeetingUrl, redactUrlsIn } from '../shared/url-redaction';
+import { gotoMeetingPage } from '../shared/navigation';
 
 // NOTE vs the monolith: the audio-join flow (prepareZoomWebMeeting) and the
 // per-speaker capture pipeline are RECORDING/HOST concerns and stay outside
@@ -98,6 +99,8 @@ export function buildZoomWebClientUrl(meetingUrl: string): string {
 
 const HOST_NOT_STARTED_RETRY_INTERVAL_MS = 15000;
 const ZOOM_PREJOIN_POLL_MS = 500;
+/** How long a saved account may sit on Zoom's sign-in page before it counts as signed out. */
+const ZOOM_SIGNED_OUT_AFTER_MS = 8000;
 
 /** Reason codes that lead a typed pre-join failure's message (they ride into the run's last_error). */
 export const ZOOM_PREJOIN_HELD = 'zoom_prejoin_held';
@@ -138,7 +141,7 @@ export async function joinZoomMeeting(
   // `…/join?wpk=…`, and what lives there may reload itself, so the page is read again on every poll
   // (prejoin-state.ts) — never once before the redirect.
   const startTime = Date.now();
-  await page.goto(webClientUrl, { waitUntil: 'domcontentloaded', timeout: 60000 }).catch(rethrowRedacted);
+  await gotoMeetingPage(page, webClientUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
   let navigatedAt = Date.now();
   let nameDeadline = navigatedAt + nameInputTimeoutMs;
   let lastHeadline: string | null = null;
@@ -167,7 +170,7 @@ export async function joinZoomMeeting(
       }
       log(`[Zoom Web] Host not started yet (title="${snapshot?.title}"). Retrying in ${HOST_NOT_STARTED_RETRY_INTERVAL_MS / 1000}s...`);
       await page.waitForTimeout(HOST_NOT_STARTED_RETRY_INTERVAL_MS);
-      await page.goto(webClientUrl, { waitUntil: 'domcontentloaded', timeout: 60000 }).catch(rethrowRedacted);
+      await gotoMeetingPage(page, webClientUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
       navigatedAt = Date.now();
       nameDeadline = navigatedAt + nameInputTimeoutMs;
       continue;
@@ -189,6 +192,12 @@ export async function joinZoomMeeting(
     }
 
     // pending: a redirect or a render is still in flight.
+    if (authenticated && Date.now() - navigatedAt >= 2000 && isZoomSignInPage(snapshot)) {
+      // The saved account is signed out. PERMANENT: the next bot restores the same session. A few
+      // seconds are left for a sign-in that is only passing through.
+      if (Date.now() - navigatedAt < ZOOM_SIGNED_OUT_AFTER_MS) continue;
+      throw new AdmissionError('auth_session_missing', `[Zoom Web] signed_out: Zoom sent the bot's saved account to its sign-in page; sign the account in again; ${describeZoomPreJoin(snapshot)}`);
+    }
     if (authenticated && Date.now() - navigatedAt >= 2000) break; // signed-in pre-join may have no name field
     if (Date.now() >= nameDeadline) {
       throw new AdmissionError('join_failure', `[Zoom Web] ${ZOOM_NAME_INPUT_MISSING}: no pre-join name field ${Math.round(nameInputTimeoutMs / 1000)}s after the page loaded; ${describeZoomPreJoin(snapshot)}`);
