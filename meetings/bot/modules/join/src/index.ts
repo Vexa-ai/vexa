@@ -62,7 +62,9 @@ export { DEFAULT_JOIN_POLICY, normalizeJoinPolicy, setJoinPolicy, joinPolicy };
  * the one it was built against — a bundle with a different surface falls back to the baked-in module.
  * Bump it when an export the bot uses changes shape or goes away.
  */
-export const JOIN_API_VERSION = 1;
+// Older bundles can start a display server when admission is delayed.
+// Keep the embedded admission handler when a launch requests one of them.
+export const JOIN_API_VERSION = 2;
 /** Set by the bundle build (esbuild define); "baked" when this module is the one inside the image. */
 declare const __JOIN_BUNDLE_VERSION__: string | undefined;
 export const JOIN_BUNDLE_VERSION: string =
