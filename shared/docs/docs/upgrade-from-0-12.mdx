@@ -566,7 +566,7 @@ Nothing to do unless you relied on the old behaviour:
 |---|---|---|
 | Expired API keys | gone from the key list | — |
 | Calendar feeds | read up to 10 MB; a larger one fails with its reason | — |
-| Webhook bodies | carry no share grants, viewer lists, raw calendar event or storage paths ([Webhooks](/webhooks)) | read them from the API |
+| Webhook bodies | carry no share grants, viewer lists or raw calendar event; `attendees`, with their email addresses, are still sent ([Webhooks](/webhooks)) | — |
 | Desktop app | listens on `127.0.0.1` only | `VEXA_DESKTOP_HOST` |
 | Dashboard | cannot be shown inside another site's frame | — |
 | Helm disruption budgets | see `podDisruptionBudgets` in the chart's values | the same value |

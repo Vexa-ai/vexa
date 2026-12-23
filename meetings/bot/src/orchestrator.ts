@@ -287,8 +287,9 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps) {
   // The reason TEXT a caller of stop() gave (today: a chat stop's `chat_stop:<word>`), carried onto the
   // completed event beside the sealed completion_reason — the liberal reason-text path, no seal bump.
   let endReasonText: string | undefined;
-  const ended = new Promise<CompletionReason>((res) => { signalEnd = res; });
-  // Set by crash(): what ended the active phase as a failure.
+  let ending = false;   // the first signal ends the phase; a page that dies after it is teardown, not a crash
+  const ended = new Promise<CompletionReason>((res) => { signalEnd = (r) => { ending = true; res(r); }; });
+  // Set by crash(): the page died, and that ended the active phase.
   let crashText: string | undefined;
 
   // The PRE-ACTIVE abort signal (Bug 2 — the waiting-room-orphan fix): a stop/SIGTERM that arrives
@@ -493,9 +494,12 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps) {
     ]);
     if (stopTimer) clearTimeout(stopTimer);
     deps.recording?.close(recordingKey);
-    if (reason === 'join_failure') {   // only crash() ends the phase so: there is no page left to press Leave on
-      await emit('failed', { failure_stage: 'active', completion_reason: reason, reason: crashText, exit_code: 1 });
-      return { exitCode: 1, status: 'failed', completionReason: reason };
+    // A crashed page leaves nothing to press Leave on. The bot was in the meeting and what it heard is
+    // delivered, so the run completes, as it does when the bot's whole workload dies in a meeting
+    // (meeting-api reconcile.py); `reason` says that the page crashed.
+    if (crashText !== undefined) {
+      await emit('completed', { completion_reason: reason, reason: crashText, exit_code: 1 });
+      return { exitCode: 1, status: 'completed', completionReason: reason };
     }
     // Bound the leave: a hung platform leave (e.g. a slow Zoom web-client teardown) must not stall
     // the disposable worker past its SIGKILL grace — that would cut off the recording-master
@@ -533,11 +537,12 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps) {
   }
 
   /** The meeting page died under an active bot. Nothing else reports it: the removal watch reads that page,
-   *  and the silence it leaves would end the meeting as `left_alone`. Before `active` the join itself throws. */
+   *  and the meeting would stay open until the silence rule or the time cap ended it. Before `active` the
+   *  join itself throws. */
   function crash(text: string): void {
-    if (cur !== 'active') return;
-    crashText ??= text;
-    signalEnd?.('join_failure');
+    if (cur !== 'active' || ending) return;
+    crashText = text;
+    signalEnd?.('left_alone');
   }
 
   return { run, handle, stop, crash };
