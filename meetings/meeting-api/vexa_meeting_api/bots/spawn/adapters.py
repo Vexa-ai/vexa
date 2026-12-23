@@ -371,7 +371,7 @@ class SqlAlchemyMeetingRepo:
         from vexa_meeting_api.meeting.tables.models import Meeting
 
         # Meeting rows are the only place this is remembered: a cleanup or retention of them must keep the newest row with
-        # bot_hot_used, or first move what it holds to a row of its own (bot_hot/README.md).
+        # bot_hot_used, or first move what it holds to a row of its own (bots/hot/README.md).
         # Read once, as a process takes its first rollout, through ix_meeting_data_gin. Few rows have the key: a process writes it
         # to five accounts' rows per rollout and to one an hour after that (HotBots.to_remember).
         newest_used = Meeting.data["bot_hot_used"]

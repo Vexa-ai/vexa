@@ -28,6 +28,7 @@ both, and a meeting that is continued keeps those of the runs before in `meeting
 | `signed/` | a signed document read while the service runs, and which one is accepted ([README](signed/README.md)) |
 | `ports.py` | `HotSource` (a deployment's storage) and `LaunchHistory` (the launches in the database) |
 | `source.py` | `VEXA_BOT_HOT_SOURCE`: which source a deployment has, or none |
+| `s3_source.py` | the source for an S3 bucket, used only when `VEXA_BOT_HOT_SOURCE` names it |
 | `deployment.py` | the one `HotBots` made at start-up |
 | `fakes.py` | a stand-in for a deployment's storage |
 | `errors.py` | how a deployment's hot source fails |
@@ -39,6 +40,13 @@ both, and a meeting that is continued keeps those of the runs before in `meeting
 it is not older than one already used, and asks the source for the bundle links. So a new rollout, `off` included, reaches new
 launches on every replica within 21 s, and within 25 s with one failed read between; while reads fail, the last good rollout
 serves. A source only fetches bytes and makes links: everything it returns is checked here.
+
+`VEXA_BOT_HOT_SOURCE=vexa_meeting_api.bots.hot.s3_source:S3Source` reads an S3 bucket. It needs `BOT_HOT_BUCKET`,
+`BOT_HOT_S3_ACCESS_KEY` and `BOT_HOT_S3_SECRET_KEY`, else Meeting API does not start; it takes `BOT_HOT_S3_ENDPOINT` (else
+`S3_ENDPOINT`, else AWS S3), `BOT_HOT_S3_BOT_ENDPOINT` (the store as bots reach it) and `BOT_HOT_S3_REGION` (`us-east-1`). It
+reads only `rollout.json` and keys under `bundles/`, and makes links only for the latter, good for 300 s. It uses these two keys
+and no other AWS setting or file, and its errors carry no credential, object key, address or link. Give it a credential that may
+only `s3:GetObject` those objects: a link carries the access key's id.
 
 A rollout is taken whole or not at all: one that breaks the contract, names a bundle it does not hold, has a value outside the bounds
 or two variants with one name is refused, and the last good one stays. So a setting is published only when the meeting-api in

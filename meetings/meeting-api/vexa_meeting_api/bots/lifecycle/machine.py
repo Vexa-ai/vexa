@@ -586,7 +586,7 @@ class StatusChange:
     # that should fire ONLY on a genuine advance (re-persist / re-deliver are harmless but pointless).
     no_op: bool = False
     # A repeated ``active`` that brought the bot's hot report with the first audio (``audio_ms``) not yet on the
-    # record: a no-op for the FSM, kept on ``record.bot_hot_ran`` for the automatic stop (bot_hot/autostop.py).
+    # record: a no-op for the FSM, kept on ``record.bot_hot_ran`` for the automatic stop (bots/hot/autostop/).
     hot_report: bool = False
 
     def to_webhook_payload(self) -> Dict[str, Any]:
