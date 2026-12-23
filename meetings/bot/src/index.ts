@@ -41,8 +41,10 @@ import type { BundleReport } from './hot/signed-bundle.js';
 import { createBotPipeline, createLivePipeline, createTranscribe, languageControlFrom, serr, type BotPipeline } from './transcription/bot-pipeline.js';
 import { languageActHandler, observationOf, summarize, type LanguageObservation } from './transcription/language.js';
 import { createBotRecordingSink } from './recording/chunk-sink.js';
-import { createCaptureSignalRecorder, startBotLogSidecar, wrapTranscribeWithTap, wrapTranscriptWithSnapshot, type CaptureSignalRecorder } from './telemetry/recorder.js';
-import { uploadSignalTapes } from './telemetry/upload.js';
+import {
+  createCaptureSignalRecorder, startBotLogSidecar, uploadSignalTapes, wrapTranscribeWithTap, wrapTranscriptWithSnapshot,
+  type CaptureSignalRecorder,
+} from './telemetry/index.js';
 import { uploadJoinFailureScreenshot } from './join/screenshot.js';
 import { describeGaps, mergeDegraded, transcriptGapsReport } from './transcription/transcript-gaps.js';
 import { createSttFaultReporter } from './transcription/stt-faults.js';
@@ -204,19 +206,19 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
     ? createHttpLifecycleSink({ callbackUrl: inv.meetingApiCallbackUrl, token: inv.token })
     : consoleLifecycleSink();
   // Every status the bot reports also tells whether it got past sign-in (lobby or admission): only
-  // then does a signed-in bot write its profile back (session-writeback.ts shouldWriteBack).
+  // then does a signed-in bot write its profile back (session/writeback.ts shouldWriteBack).
   const signIn = createSignInEvidence();
   const observed = observeLifecycle(lifecycleSink, (status) => signIn.observe(status));
   // What this launch actually ran (bot-hot.v1 Report), on every lifecycle.v1 event as `bot_hot`
   // (additive, like infra_fault): meeting-api keeps it at meetings.data.bot_hot_ran, so a variant is
   // judged by the code and values that ran, fallbacks included. No hot configuration: nothing is added.
   // A bot with a hot configuration and a meeting-api to tell also sends its report once more when audio first flows
-  // (hot-report.ts watchFirstAudio), and says so on every report (`audio_signal`).
+  // (hot/report.ts watchFirstAudio), and says so on every report (`audio_signal`).
   const audioSignal = hotLaunch.received && !!inv.meetingApiCallbackUrl;
   const hotRan: { settings: HotValues; settings_by_language: Record<string, HotValues>; problems: string[]; join?: BundleReport; capture?: BundleReport; confirm?: ConfirmStatus; audio_signal?: true } = {
     settings: hotLaunch.settings, settings_by_language: hotLaunch.settingsByLanguage, problems: hotLaunch.problems,
     ...(audioSignal ? { audio_signal: true as const } : {}) };
-  // When audio first flowed after joining (hot-report.ts), from the capture's activity tap once it exists.
+  // When audio first flowed after joining (hot/report.ts), from the capture's activity tap once it exists.
   let joinedAt: number | undefined;
   let firstAudioAt: () => number | undefined = () => undefined;
   // the bot's own `active` event, sent again as it is (its time included) when audio first flows
@@ -430,7 +432,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
     if (inv.recordingEnabled) console.error(`[bot] ${backend.name}: recording was asked for, and this backend records nothing`);
   } else try {
     // The signed join module and page capture script this launch runs, verified — or the image's own,
-    // with the reason. A launch that names a bundle first asks meeting-api what to run now (hot-confirm.ts):
+    // with the reason. A launch that names a bundle first asks meeting-api what to run now (hot/confirm.ts):
     // only the bundles of its answer run. Fetched while the browser starts. None of it ever throws.
     const confirming: Promise<ConfirmedLaunch> = hotLaunch.join || hotLaunch.capture
       ? confirmHotLaunch(hotLaunch, { callbackUrl: inv.meetingApiCallbackUrl, token: inv.token, connectionId: inv.connectionId })
@@ -603,7 +605,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
     return result.exitCode;
   } finally {
     // The session is over (its terminal callback is sent): a Redis auth failure from here on is
-    // the revoked credential, and ends the client instead of looping (adapters/redis-terminal.ts).
+    // the revoked credential, and ends the client instead of looping (adapters/redis-session-end.ts).
     redisSession.end();
     stopDeafLane();
     // Tear down the pipeline (capture bridge + recording + engine) + browser (best-effort — a

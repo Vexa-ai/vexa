@@ -1,5 +1,5 @@
 /**
- * O-TEL-1b — the recorder adapter (telemetry.ts). OFFLINE, NO browser/redis/whisper.
+ * O-TEL-1b — the recorder adapter (telemetry/recorder.ts). OFFLINE, NO browser/redis/whisper.
  *
  * Drives the EXACT bridge tap (makeTelemetryTap) into the REAL recording sink
  * (createCaptureSignalRecorder) and asserts the persisted session is replay-grade:
@@ -10,7 +10,7 @@
  *     framePcm shape) — so replay.test.ts can consume a recorded session verbatim;
  *   • a zero-frame session still leaves an attributable header-only file;
  *   • a writer fault never throws into captureFrame, and close() is idempotent.
- * Run: npx tsx src/telemetry-recorder.test.ts
+ * Run: npx tsx src/telemetry/tests/recorder.test.ts
  */
 import Ajv2020, { type ValidateFunction } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
