@@ -6,11 +6,11 @@
  *                                contract-version|config-contract|python|stack|node|health|access|
  *                                tracing|replay|telemetry|eval|licenses|compose|execution-env|
  *                                lite-makefile|domain-doors|fact-parity|vendor-payload|host-demands|ui-design|calm|
- *                                bank-profile|all]
+ *                                bank-profile|fast|all]
  */
-import { readdirSync, existsSync, readFileSync, writeFileSync, statSync } from "node:fs";
+import { readdirSync, existsSync, lstatSync, readFileSync, writeFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { execSync, execFileSync, spawnSync } from "node:child_process";
+import { execSync, execFileSync, spawn, spawnSync } from "node:child_process";
 // execFileSync, not execSync, wherever a command carries a PATH we computed (ROOT is
 // process.cwd(), so every such path is an environment value): an argv array is handed to
 // execve directly, so there is no shell to reinterpret a space, a quote or a `;` in the
@@ -27,6 +27,7 @@ import { collectPinnedImages, trackedFiles, isDockerfile } from "./pinned-images
 import { npmLockInventory } from "./npm-locks.mjs";
 import { checkVersions } from "../release/version.mjs";
 import { MINT_VERSION, judgeMintOutput } from "./check-docs-links.mjs";
+import { sourceFiles, suspects } from "./import-graph.mjs";
 import { checkCalmControls, runCalmCli, CALM_CLI_VERSION } from "./check-calm.mjs";
 
 const ROOT = process.cwd();
@@ -63,6 +64,17 @@ const errText = (e) => {
   const out = e?.stdout?.length ? e.stdout : (e?.stderr?.length ? e.stderr : e);
   return (out ?? "").toString();
 };
+
+// Runs many small check scripts in one node process (scripts/batch-checks.mjs) → [{ code, out }] in order.
+function runChecks(jobs) {
+  if (!jobs.length) return [];
+  const r = spawnSync("node", [join(ROOT, "scripts", "batch-checks.mjs")], { cwd: ROOT, input: JSON.stringify(jobs), encoding: "utf8", maxBuffer: 64 << 20 });
+  let results; try { results = JSON.parse(r.stdout); } catch { results = null; }
+  // No answer for every script means nothing was proven: each one failed.
+  if (r.status !== 0 || !Array.isArray(results) || results.length !== jobs.length)
+    return jobs.map(() => ({ code: 1, out: `the check runner died (exit ${r.status}): ${(r.stderr || r.stdout || String(r.error || "")).slice(0, 600)}` }));
+  return results;
+}
 
 // Directories git ignores are build output, not the tree (the terminal build writes
 // clients/terminal/public/mediapipe/ on every run): no per-directory gate walks them, so a gate
@@ -199,10 +211,9 @@ function gateIsolation() {
   const found = walkDirs()
     .map((d) => [d, join(d, "scripts", "check-isolation.js")])
     .filter(([, s]) => existsSync(s));
-  for (const [d, s] of found) {
-    try { execFileSync("node", [s], { stdio: "pipe" }); }
-    catch (e) { return fail([`isolation failed in ${rel(d)}: ${errText(e).slice(0, 300)}`]); }
-  }
+  const results = runChecks(found.map(([, s]) => ({ script: s })));
+  for (const [i, [d]] of found.entries())
+    if (results[i].code !== 0) return fail([`isolation failed in ${rel(d)}: ${results[i].out.slice(0, 300)}`]);
   console.log(`  ✓ gate:isolation — ${found.length} brick(s) checked`);
   return true;
 }
@@ -212,8 +223,17 @@ function gateGraph() {
   if (!packageDirs().length) { console.log("  ✓ gate:graph — no packages yet (green-on-empty)"); return true; }
   const targets = ["core", "integrations", "clients", "sdks", "schemas", "tools"]
     .filter((d) => existsSync(join(ROOT, d)));
-  try { execFileSync("npx", ["depcruise", "--config", ".dependency-cruiser.cjs", "--no-progress", ...targets], { stdio: "pipe" }); }
-  catch (e) { return fail([`dependency-cruiser:\n${errText(e)}`]); }
+  // The text graph holds every edge dependency-cruiser would find, so nothing found there is the
+  // answer. Anything found is settled by dependency-cruiser, run from this checkout's own packages:
+  // `npx depcruise` without them fetched an unrelated placeholder that exits 0 and checked nothing.
+  const quick = suspects(ROOT);
+  if (!quick.files) return fail(["gate:graph — no source file was read"]);
+  if (quick.found.length || process.env.GATE_GRAPH_EXACT) {
+    const bin = join(ROOT, "node_modules", ".bin", "depcruise");
+    if (!existsSync(bin)) return fail(["gate:graph — dependency-cruiser is not installed here (run `pnpm install`), and the quick reading found:", ...quick.found.slice(0, 10)]);
+    try { execFileSync(bin, ["--config", ".dependency-cruiser.cjs", "--no-progress", ...targets], { stdio: "pipe" }); }
+    catch (e) { return fail([`dependency-cruiser:\n${errText(e)}`]); }
+  }
   console.log("  ✓ gate:graph — acyclic + allowed-edges");
   return true;
 }
@@ -298,10 +318,14 @@ function gateSchema() {
     (d) => /(^|\/)contracts\/[^/]+\.v\d+$/.test(rel(d).replace(/\\/g, "/")) && existsSync(join(d, "validate.mjs"))
   );
   if (!contracts.length) { console.log("  ✓ gate:schema — no contracts yet (green-on-empty)"); return true; }
-  for (const d of contracts) {
-    try { execFileSync("node", [join(d, "validate.mjs"), "--check"], { stdio: "pipe" }); }
-    catch (e) { return fail([`schema ${rel(d)}:\n${errText(e)}`]); }
-  }
+  // `fast` runs this gate as several processes, each with its share of the contracts.
+  const [part, parts] = (process.env.GATE_SHARE || "0/1").split("/").map(Number);
+  if (!(parts >= 1 && part >= 0 && part < parts)) return fail([`gate:schema — GATE_SHARE must be i/n, got ${process.env.GATE_SHARE}`]);
+  const all = contracts.length;
+  contracts.splice(0, all, ...contracts.filter((_, i) => i % parts === part));
+  const results = runChecks(contracts.map((d) => ({ script: join(d, "validate.mjs"), args: ["--check"] })));
+  for (const [i, d] of contracts.entries())
+    if (results[i].code !== 0) return fail([`schema ${rel(d)}:\n${results[i].out}`]);
   console.log(`  ✓ gate:schema — ${contracts.length} contract(s) conform (goldens ≡ schema)`);
   return true;
 }
@@ -1110,12 +1134,12 @@ function gateDataflow() {
     .map((m) => ({ id: n["unique-id"], path: m.path })))
     .sort((a, b) => b.path.length - a.path.length);
   const ownerOf = (f) => (paths.find((p) => f.startsWith(p.path)) || {}).id;
-  const grepFiles = (re) => {
-    try {
-      return execSync(`grep -rlE ${JSON.stringify(re)} --include=*.py --include=*.ts --include=*.tsx core clients 2>/dev/null | grep -vE 'node_modules|/dist/|\\.test\\.|/tests/|/eval/' || true`,
-        { cwd: ROOT, encoding: "utf8" }).split("\n").map((s) => s.trim()).filter(Boolean);
-    } catch { return []; }
-  };
+  // Every source file is read once; each pattern below is matched against those lines.
+  const OUTSIDE = /node_modules|\/dist\/|\.test\.|\/tests\/|\/eval\//;
+  const sources = sourceFiles(ROOT, ["core", "clients"]).filter((f) => /\.(py|ts|tsx)$/.test(f) && !OUTSIDE.test(f)).flatMap((f) => {
+    try { return lstatSync(join(ROOT, f)).isFile() ? [[f, readFileSync(join(ROOT, f), "utf8")]] : []; } catch { return []; }
+  });
+  const grepFiles = (re) => { const r = new RegExp(re, "m"); return sources.filter(([, s]) => r.test(s)).map(([f]) => f); };
 
   // (b) render-only: a forbidden symbol must not be defined/used inside the node's own source.
   // Enforced with NO waiver — any render-only violation (reader re-deriving a producer's data) turns RED.
@@ -1144,9 +1168,14 @@ function gateDataflow() {
     set: "\\.set\\(", hset: "\\.hset\\(", sadd: "\\.sadd\\(",
     "kv-write": "\\.(set|hset|sadd|hdel|srem|delete|expire)\\(",
   };
+  const lineHits = new Map();
   const grepLines = (re) => {
-    try { return execSync(`grep -rnE ${JSON.stringify(re)} --include=*.py --include=*.ts --include=*.tsx core clients 2>/dev/null | grep -vE 'node_modules|/dist/|\\.test\\.|/tests/|/eval/' || true`,
-      { cwd: ROOT, encoding: "utf8" }).split("\n").filter(Boolean); } catch { return []; }
+    if (!lineHits.has(re)) {
+      const r = new RegExp(re), hits = [];
+      for (const [f, s] of sources) if (r.test(s)) s.split("\n").forEach((l, i) => { if (r.test(l) && !OUTSIDE.test(l)) hits.push(`${f}:${i + 1}:${l}`); });
+      lineHits.set(re, hits);
+    }
+    return lineHits.get(re);
   };
   const shared = [], report = [], undeclared = [];
   for (const n of nodes) {
@@ -1532,12 +1561,14 @@ function gateConfigContract() {
   const owners = carrierOwners();
   const edgeCarriers = new Set();
   let keyCount = 0, capCount = 0, edgeCount = 0;
+  const present = CONFIG_ADOPTED.map((s) => join(ROOT, s.decl)).filter((f) => existsSync(f));
+  const conforms = new Map(runChecks(present.map((f) => ({ script: join(CONFIG_CONTRACT_DIR, "validate.mjs"), args: ["--check", "--file", f] })))
+    .map((r, i) => [present[i], r]));
   for (const svc of CONFIG_ADOPTED) {
     const declPath = join(ROOT, svc.decl);
     if (!existsSync(declPath)) { errs.push(`${svc.service}: declaration missing (${svc.decl})`); continue; }
     // 1. schema conformance (the contract's own validator — same oracle as gate:schema)
-    try { execFileSync("node", [join(CONFIG_CONTRACT_DIR, "validate.mjs"), "--check", "--file", declPath], { stdio: "pipe" }); }
-    catch (e) { errs.push(`${svc.service}: declaration does not conform:\n${errText(e).slice(-800)}`); continue; }
+    if (conforms.get(declPath).code !== 0) { errs.push(`${svc.service}: declaration does not conform:\n${conforms.get(declPath).out.slice(-800)}`); continue; }
     // 2. the vendored preflight is the canonical one, byte for byte (a TypeScript service has none)
     if (svc.preflight !== null && (!existsSync(join(ROOT, svc.preflight)) || readFileSync(join(ROOT, svc.preflight), "utf8") !== canonical))
       errs.push(`${svc.service}: ${svc.preflight} is missing or has drifted from deploy/contracts/config.v1/preflight.py (vendor it VERBATIM)`);
@@ -2003,9 +2034,38 @@ if (which === "seal-arch") {
   execSync("node scripts/arch-dsl.mjs --write", { cwd: ROOT, stdio: "inherit" });
   process.exit(0);
 }
-const run = which === "all" ? Object.keys(GATES) : [which];
+// `fast` — what a push is checked with: every check that reads the tree and needs no service, no test
+// run and no network, all at once. Each runs exactly as `gates.mjs <gate>` does (the light ones share a
+// process), so one can be re-run alone. A gate that takes a second or more is not for this list: make it
+// faster or leave it to the full suite. gate:contract-conformance runs pytest; gate:python has it.
+const FAST = ["schema 0/4", "schema 1/4", "schema 2/4", "schema 3/4", "fact-parity", "licenses", "graph", "isolation",
+  "config-contract", "dataflow", "domain-doors", "isolation-py,graph-py,test-isolation", "readme,exports,contract-version,execution-env"];
+const FAST_GATES = [...new Set(FAST.flatMap((j) => j.split(" ")[0].split(",")))];
+if (which === "fast") {
+  const started = performance.now();
+  const results = await Promise.all(FAST.map((job) => new Promise((done) => {
+    const [gate, share] = job.split(" ");
+    const t = performance.now(); let out = "";
+    const child = spawn(process.execPath, [join(ROOT, "scripts", "gates.mjs"), gate], { cwd: ROOT, env: { ...process.env, ...(share ? { GATE_SHARE: share } : {}) } });
+    child.stdout.on("data", (c) => { out += c; }); child.stderr.on("data", (c) => { out += c; });
+    child.on("error", (e) => done({ job, gate, ok: false, out: String(e), s: 0 }));
+    child.on("close", (code) => done({ job, gate, ok: code === 0, out, s: (performance.now() - t) / 1000 }));
+  })));
+  if (process.argv.includes("--times")) for (const r of [...results].sort((a, b) => b.s - a.s)) console.log(`  ${r.s.toFixed(2)}s ${r.job}`);
+  const red = new Set();
+  for (const r of results.filter((x) => !x.ok)) {
+    // A process that failed without naming its gate takes every gate it held with it.
+    const named = [...r.out.matchAll(/^✗ gate:(\S+) FAILED$/gm)].map((m) => m[1]);
+    for (const g of named.length ? named : r.gate.split(",")) red.add(g);
+    console.error(r.out.trim() || `✗ gate:${r.gate} died without a word`);
+  }
+  if (red.size) console.error(`\n✗ red: ${[...red].join(", ")} — re-run one alone: node scripts/gates.mjs ${[...red][0]}`);
+  console.log(`${red.size ? "❌" : "✅"} ${FAST_GATES.length - red.size} of ${FAST_GATES.length} fast checks green in ${((performance.now() - started) / 1000).toFixed(2)}s`);
+  process.exit(red.size ? 1 : 0);
+}
+const run = which === "all" ? Object.keys(GATES) : which.split(",");
 if (run.some((g) => !GATES[g])) { console.error(`unknown gate: ${which}`); process.exit(2); }
 console.log(`\n▶ gates: ${run.join(", ")}`);
-const ok = run.map((g) => GATES[g]()).every(Boolean);
+const ok = run.map((g) => { const green = GATES[g](); if (!green) console.error(`✗ gate:${g} FAILED`); return green; }).every(Boolean);
 console.log(ok ? "\n✅ gates green\n" : "\n❌ gates failed\n");
 process.exit(ok ? 0 : 1);

@@ -180,29 +180,36 @@ const SWEEP_EXT = /\.(py|ts|tsx|js|jsx|mjs|cjs|sh|sql|json|yml|yaml|md)$/;
 const SWEEP_DOCKERFILE = /^Dockerfile(\.[A-Za-z0-9_-]+)?$/;
 const sweepTestFile = (n) => /^test_.*\.py$/.test(n) || /_test\.py$/.test(n) || /\.(test|spec)\.[cm]?[jt]sx?$/.test(n);
 
-function sweep(dir, root, needle, hits) {
-  let names; try { names = readdirSync(dir); } catch { return hits; }
-  for (const name of names) {
-    if (name.startsWith(".") || SWEEP_SKIP.has(name)) continue;
-    const p = join(dir, name);
-    let st; try { st = statSync(p); } catch { continue; }
-    if (st.isDirectory()) { sweep(p, root, needle, hits); continue; }
-    if (!(SWEEP_EXT.test(name) || SWEEP_DOCKERFILE.test(name)) || sweepTestFile(name)) continue;
-    let text; try { text = readFileSync(p, "utf8"); } catch { continue; }
-    const i = text.indexOf(needle);
-    if (i < 0) continue;
-    hits.push({ path: p.slice(root.length + 1).replace(/\\/g, "/"), line: text.slice(0, i).split("\n").length });
-  }
-  return hits;
+// Every file the sweep reads under `dir`, with its text. One check sweeps the same trees once per
+// fact, so it passes a `trees` map and each tree is read once.
+function readTree(dir, trees) {
+  if (trees.has(dir)) return trees.get(dir);
+  const files = [];
+  (function walk(d) {
+    let names; try { names = readdirSync(d); } catch { return; }
+    for (const name of names) {
+      if (name.startsWith(".") || SWEEP_SKIP.has(name)) continue;
+      const p = join(d, name);
+      let st; try { st = statSync(p); } catch { continue; }
+      if (st.isDirectory()) { walk(p); continue; }
+      if (!(SWEEP_EXT.test(name) || SWEEP_DOCKERFILE.test(name)) || sweepTestFile(name)) continue;
+      try { files.push([p, readFileSync(p, "utf8")]); } catch { /* unreadable: nothing to sweep */ }
+    }
+  })(dir);
+  trees.set(dir, files);
+  return files;
 }
 
 /** Every non-test source file outside `fact.sites` that still writes the literal. */
-export function strayWriters(fact, root = DEFAULT_ROOT) {
+export function strayWriters(fact, root = DEFAULT_ROOT, trees = new Map()) {
   if (!fact.forbid_elsewhere) return [];
   const declared = new Set((fact.sites || []).map((s) => s.path));
   const hits = [];
   for (const r of fact.scan || ["core", "clients", "deploy", "services", "libs", "sdks"])
-    if (existsSync(join(root, r))) sweep(join(root, r), root, fact.forbid_elsewhere, hits);
+    if (existsSync(join(root, r))) for (const [p, text] of readTree(join(root, r), trees)) {
+      const i = text.indexOf(fact.forbid_elsewhere);
+      if (i >= 0) hits.push({ path: p.slice(root.length + 1).replace(/\\/g, "/"), line: text.slice(0, i).split("\n").length });
+    }
   return hits.filter((h) => !declared.has(h.path));
 }
 
@@ -211,13 +218,14 @@ export function checkParity(root = DEFAULT_ROOT) {
   const errs = [];
   const results = [];
   const seen = new Set();
+  const trees = new Map();
   for (const fact of manifest.facts || []) {
     if (seen.has(fact.id)) { errs.push(`duplicate fact id "${fact.id}"`); continue; }
     seen.add(fact.id);
     if (!fact.enforced && !fact.decision)
       errs.push(`${fact.id}: an unenforced fact must name the decision that would settle it ("decision")`);
     const r = checkFact(fact, root);
-    for (const h of strayWriters(fact, root))
+    for (const h of strayWriters(fact, root, trees))
       r.errs.push(`${fact.id}: ${h.path}:${h.line} writes "${fact.forbid_elsewhere}" and is not a declared site — read it from ${fact.canonical || "the canonical definition"} instead, or add the site to ${MANIFEST_PATH} and say why a third writer is right.`);
     results.push(r);
     errs.push(...r.errs);

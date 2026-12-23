@@ -48,6 +48,7 @@
     "gate:ui-design": "node scripts/gates.mjs ui-design",
     "gate:calm": "node scripts/gates.mjs calm",
     "gates": "node scripts/gates.mjs all",
+    "gates:fast": "node scripts/gates.mjs fast",
     "observe": "node core/meetings/eval/src/observe.mjs",
     "arch:viz": "node scripts/arch-viz.mjs"
   },

@@ -69,19 +69,13 @@ if [ -n "$missing" ]; then
   exit 1
 fi
 
-# FAST STATIC SUBSET only (wall-clock law): CI owns the full suite — the local hook exists to
-# catch cheap structural mistakes before they burn a CI round-trip, not to re-prove what CI
-# will prove authoritatively on the same sha. The stack/python/build classes cost 5-10 min per
-# push and once blocked a release tag on a LOCAL stale-docker flake. Full suite on demand:
-# `pnpm gates`.
-FAST_GATES="readme dataflow isolation isolation-py exports graph graph-py schema contract-version config-contract domain-doors fact-parity licenses execution-env test-isolation contract-conformance"
-echo "▶ pre-push → static gates ($(echo $FAST_GATES | wc -w | tr -d ' ') fast checks; CI runs the full suite)…"
-for g in $FAST_GATES; do
-  node scripts/gates.mjs "$g" || {
-    echo "✗ pre-push: gate:$g FAILED — push aborted."
-    echo "  re-run just this one: node scripts/gates.mjs $g"
-    echo "  full suite:           pnpm gates"
-    exit 1
-  }
-done
-echo "✓ pre-push: static gates green — pushing (full suite runs in CI)."
+# THE FAST SET: every check that reads the tree and needs no service, no test run and no network, run
+# at once by `gates.mjs fast` (its list is there), in about a second. The full suite runs in CI on a
+# pull request and on main.
+echo "▶ pre-push → static gates (all at once; CI runs the full suite)…"
+node scripts/gates.mjs fast || {
+  echo "✗ pre-push: a static gate FAILED — push aborted (named above)."
+  echo "  full suite:           pnpm gates"
+  exit 1
+}
+echo "✓ pre-push: static gates green — pushing."

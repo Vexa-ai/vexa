@@ -1,0 +1,26 @@
+name: fast
+# The checks a push to a version branch gets: `gates.mjs fast`, the same command the pre-push hook
+# runs, about a second of checking after checkout and install. The full suite (gates.yml) runs on a
+# pull request and on main.
+on:
+  push:
+    branches: ['0.*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fast-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0 — version comes from package.json "packageManager"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: node scripts/gates.mjs fast --times
