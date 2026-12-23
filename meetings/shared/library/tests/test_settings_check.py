@@ -1,6 +1,10 @@
 """What stops a start, what only lowers a capability, and what a live check says."""
+import io
 import json
 import urllib.parse
+import urllib.request
+import urllib.response
+from email.message import Message
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Thread
 
@@ -8,7 +12,8 @@ import pytest
 
 from vexa_shared.settings_check import (CONFIG_FAULT_KINDS, CONFIGURED, MISCONFIGURED, NOT_CONFIGURED, ConfigError,
                                         SettingsCheck, probe_url)
-from vexa_shared.settings_check.probes import _place, _shown
+from vexa_shared.settings_check import probes
+from vexa_shared.settings_check.probes import _place, _SameHost, _shown
 
 DECLARATION = {
     "service": "example",
@@ -211,9 +216,6 @@ def test_a_redirect_to_another_host_is_named_and_gets_no_key(tmp_path, endpoint)
     row = check(tmp_path).preflight(env)["capabilities"]["stt"]
     assert (row["state"], row["probe"]["kind"]) == (MISCONFIGURED, "redirected")
     assert "redirects" in row["probe"]["reason"] and len(endpoint.asked) == 1
-    endpoint.location = "/same"
-    assert check(tmp_path).preflight(env)["capabilities"]["stt"]["state"] == CONFIGURED
-    assert endpoint.asked[-1][0] == "/same"
 
 
 def former(tmp_path, kind, listed, **more):
@@ -298,7 +300,8 @@ def test_a_same_host_redirect_that_keeps_the_request_is_followed_with_its_body(t
 
 
 @pytest.mark.parametrize("status, location", [
-    (307, "/loop"), (308, "/loop"), (302, "file:///etc/hosts"), (307, "file:///etc/hosts"), (302, None)])
+    (307, "/loop"), (308, "/loop"), (301, "/same"), (302, "/same"), (303, "/same"),
+    (302, "file:///etc/hosts"), (307, "file:///etc/hosts"), (302, None)])
 def test_a_redirect_that_leads_to_no_answer_does_not_pass(tmp_path, endpoint, status, location):
     endpoint.status, endpoint.location = status, location
     row = check(tmp_path).preflight({**SET, "STT_URL": endpoint.url, "STT_KEY": "k"})["capabilities"]["stt"]
@@ -311,3 +314,95 @@ def test_the_usual_port_is_the_same_host_as_none():
         return _place(urllib.parse.urlsplit(url))
     assert place("https://a.example") == place("https://A.example:443") != place("https://a.example:8443")
     assert place("http://a.example") == place("http://a.example:80") != place("https://a.example")
+
+
+def test_a_redirect_that_drops_the_audio_is_not_followed(tmp_path, endpoint):
+    endpoint.status, endpoint.location, endpoint.settles = 302, "/same", True
+    row = check(tmp_path).preflight({**SET, "STT_URL": endpoint.url, "STT_KEY": "k"})["capabilities"]["stt"]
+    assert "drops the audio" in row["probe"]["reason"] and len(endpoint.asked) == 1
+
+
+@pytest.mark.parametrize("answer, kind", [(401, "redirected"), (400, "redirected"), (402, "redirected"),
+                                          (404, "redirected"), (500, "redirected"), (200, None), (204, None)])
+def test_from_http_to_https_the_key_is_not_carried_along(tmp_path, monkeypatch, answer, kind):
+    seen = []
+
+    class Web(_SameHost):
+        """Both hosts of the redirect, with no network: http answers 308 to https, https answers `answer`."""
+        handler_order = 100     # before urllib's own handlers
+
+        def http_open(self, req):
+            seen.append(req)
+            return self.answer(req, 308, {"Location": "https://a.example/v1/audio/transcriptions"})
+
+        def https_open(self, req):
+            seen.append(req)
+            return self.answer(req, answer, {})
+
+        @staticmethod
+        def answer(req, code, headers):
+            message = Message()
+            for name, value in headers.items():
+                message[name] = value
+            response = urllib.response.addinfourl(io.BytesIO(b""), message, req.full_url, code)
+            response.msg = ""
+            return response
+
+    monkeypatch.setattr(probes, "_opener", urllib.request.build_opener(Web))
+    row = check(tmp_path).preflight({**SET, "STT_URL": "http://a.example", "STT_KEY": "k"})["capabilities"]["stt"]
+    first, second = seen
+    assert first.get_header("Authorization") == "Bearer k" and second.get_header("Authorization") is None
+    assert second.data == first.data and row["probe"].get("kind") == kind
+    assert kind is None or "the key is not carried along" in row["probe"]["reason"]
+
+
+@pytest.mark.parametrize("url, target", [("http://a.example/x", "http://a.example/y"),
+                                         ("http://a.example/x", "https://a.example/x")])
+def test_a_redirect_never_repeats_the_key_of_a_proxy(url, target):
+    asked = urllib.request.Request(url, data=b"x", headers={"Authorization": "Bearer k", "Proxy-Authorization": "Basic p"})
+    again = _SameHost().redirect_request(asked, None, 307, "", {}, target)
+    assert again.get_header("Proxy-authorization") is None
+    assert again.get_header("Authorization") == (None if target.startswith("https") else "Bearer k")
+
+
+def test_a_refresh_by_the_model_list_does_not_lift_a_redirect_that_loses_the_audio(tmp_path, endpoint, monkeypatch):
+    declaration = json.loads(json.dumps(DECLARATION))
+    http = declaration["capabilities"]["stt"]["probe"]["http"]
+    http["model_refresh"] = {"mode_key": "MODE", "model_key": "MODEL"}
+    settings = check(tmp_path, declaration)
+    env = {**SET, "STT_URL": endpoint.url, "STT_KEY": "k", "MODE": "models"}
+    now = [1000.0]
+    monkeypatch.setattr("vexa_shared.settings_check.check.time.monotonic", lambda: now[0])
+    endpoint.status, endpoint.location = 302, "/same"
+    assert settings.preflight(env)["capabilities"]["stt"]["probe"]["kind"] == "redirected"
+    now[0] += 61
+    row = settings.capability_health(env)["stt"]
+    assert (row["state"], row["probe"]["kind"]) == (MISCONFIGURED, "redirected")
+    endpoint.status, endpoint.location = 200, None          # the address is right again: the audio itself proves it
+    now[0] += 61
+    assert settings.capability_health(env)["stt"]["state"] == CONFIGURED and b"RIFF" in endpoint.asked[-1][2]
+    now[0] += 61
+    assert settings.capability_health(env)["stt"]["probe"]["check"] == "models"
+
+
+def test_a_required_setting_whose_former_value_meant_the_default_is_missing(tmp_path, caplog):
+    settings = check(tmp_path, {"service": "example", "keys": [
+        {"key": "A", "class": "required-explicit", "description": "opens", "type": "address", "former_values": ["off"]}]})
+    with pytest.raises(ConfigError, match=r"took for a default there no longer is: A \(opens\)") as refused:
+        settings.preflight({"A": "off"})
+    assert "not set" not in str(refused.value) and "'off'" not in str(refused.value)
+    assert "still means" not in caplog.text
+    with pytest.raises(ConfigError, match=r"not set: A \(opens\)"):
+        settings.preflight({})
+
+
+@pytest.mark.parametrize("listed", [[""], {"": "true"}, {" ": None}])
+def test_an_empty_former_value_is_a_bug_since_empty_is_unset(tmp_path, listed):
+    with pytest.raises(ConfigError, match="'A' lists an empty former value"):
+        former(tmp_path, "boolean", listed)
+
+
+@pytest.mark.parametrize("listed", [[1], "off", {"1": False}, {"1": 5}, 7])
+def test_a_former_value_that_is_not_text_is_a_bug_that_names_the_setting(tmp_path, listed):
+    with pytest.raises(ConfigError, match="'A' .*former value"):
+        former(tmp_path, "boolean", listed)
