@@ -8,10 +8,10 @@ export interface ParsedMeetingInput {
   platformNeeded?: boolean;         // v0.10.5: white-label / enterprise URLs — UI must ask user; default platform here is just a placeholder
 }
 
-/** Percent-decode `s` without ever throwing — as lenient as the server parser's
- *  `urllib.parse.unquote`: a stray `%` or a truncated `%2` stays verbatim, and an escape run that is not valid UTF-8 still decodes
- *  its ASCII escapes (`%3a` → `:`, `%40` → `@`). `decodeURIComponent` throws a URIError on any
- *  of those instead, so a link cut off mid-query would fail the whole parse. */
+/** Percent-decode `s` without ever throwing: a stray `%` or a truncated `%2` stays verbatim, and an
+ *  escape run that is not valid UTF-8 still decodes its ASCII escapes (`%3a` → `:`, `%40` → `@`).
+ *  `decodeURIComponent` throws a URIError on any of those, and the join form parses while it renders,
+ *  so a throw there takes the page down. */
 function lenientDecode(s: string): string {
   return s.replace(/(?:%[0-9a-f]{2})+/gi, (run) => {
     try {
@@ -55,7 +55,7 @@ export function parseMeetingInput(input: string): ParsedMeetingInput | null {
 
     // Extract passcode from query parameter (p=...)
     const passcodeMatch = trimmed.match(/[?&]p=([^&]+)/i);
-    const passcode = passcodeMatch ? decodeURIComponent(passcodeMatch[1]) : undefined;
+    const passcode = passcodeMatch ? lenientDecode(passcodeMatch[1]) : undefined;
 
     // Preserve original URL — Teams domains vary (teams.microsoft.com, teams.live.com)
     // and the bot needs the exact URL to join successfully
@@ -70,7 +70,7 @@ export function parseMeetingInput(input: string): ParsedMeetingInput | null {
   const zoomMatch = trimmed.match(zoomUrlRegex);
   if (zoomMatch) {
     const passcodeMatch = trimmed.match(/[?&]pwd=([^&]+)/i);
-    const passcode = passcodeMatch ? decodeURIComponent(passcodeMatch[1]) : undefined;
+    const passcode = passcodeMatch ? lenientDecode(passcodeMatch[1]) : undefined;
     // Preserve original URL — the API requires meeting_url for zoom/jitsi joins,
     // and the submit path only forwards request.meeting_url when originalUrl is
     // present (mirrors the Teams branch above).
@@ -95,7 +95,7 @@ export function parseMeetingInput(input: string): ParsedMeetingInput | null {
     if (genericId) {
       // Also try to extract passcode from query string
       const passcodeMatch = trimmed.match(/[?&]p=([^&]+)/i);
-      const passcode = passcodeMatch ? decodeURIComponent(passcodeMatch[1]) : undefined;
+      const passcode = passcodeMatch ? lenientDecode(passcodeMatch[1]) : undefined;
       const originalUrl = trimmed.startsWith('http') ? trimmed : `https://${trimmed}`;
       return { platform: "teams", meetingId: genericId, passcode, originalUrl };
     }
@@ -127,7 +127,7 @@ export function parseMeetingInput(input: string): ParsedMeetingInput | null {
     return {
       platform: guessPlatform,
       meetingId: numericMatch ? numericMatch[1] : '',
-      passcode: passcodeMatch ? decodeURIComponent(passcodeMatch[1]) : undefined,
+      passcode: passcodeMatch ? lenientDecode(passcodeMatch[1]) : undefined,
       originalUrl,
       platformNeeded: true,
     };

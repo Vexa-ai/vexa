@@ -112,6 +112,15 @@ describe("parseMeetingInput", () => {
     });
   });
 
+  it.each([
+    ["Teams", "https://teams.live.com/meet/9300000000034?p=100%"],
+    ["Teams, unknown path", "https://teams.microsoft.com/v2/930000?p=100%"],
+    ["Zoom", "https://zoom.us/j/85000000071?pwd=100%"],
+    ["an unknown host", "https://meet.example.com/meeting/960000000?password=100%"],
+  ])("keeps a passcode with a stray percent sign, never throws: %s", (_name, url) => {
+    expect(parseMeetingInput(url)?.passcode).toBe("100%");
+  });
+
   // v0.10.5 — white-label / enterprise URLs we don't recognize per-vendor
   // (Linux Foundation Zoom, AWS Chime portals, Bloomberg, etc.). Parser must
   // signal platformNeeded=true so the modal asks the user to pick. Backend's
