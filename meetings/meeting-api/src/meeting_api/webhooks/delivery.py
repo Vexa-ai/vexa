@@ -85,17 +85,19 @@ def clean_meeting_data(data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     """Strip internal keys from meeting.data before it ships in a payload."""
     if not data:
         return {}
-    # The body goes to the address the meeting's owner set, so it carries what the owner put on the
-    # meeting and what the owner's API answers show, `recordings[].storage_path` included. Left out:
-    # share-link hashes, the people a transcript is shared with, a signed-in browser profile's path, and
-    # the raw calendar event, which holds other attendees' addresses. A failed bot's console lines are the
-    # owner's and stay, masked. Imported here: collector imports webhooks.
-    from ..collector.projection import RESPONSE_OMIT_KEYS, is_sensitive_key, project_calendar_sources
+    # What is sent and what never is: webhook.v1, README "What `meeting.data` holds" and `$defs/MeetingData`.
+    # Imported here: collector imports webhooks.
+    from ..collector.projection import RESPONSE_OMIT_KEYS, is_sensitive_key
+
+    sources = data.get("calendar_sources")
+    if isinstance(sources, list):
+        data = {**data, "calendar_sources": [
+            {k: v for k, v in s.items() if k != "event"} if isinstance(s, dict) else s for s in sources]}
 
     # The name rule is for keys a service writes on the row. A caller cannot write one there: what a caller
     # sends lies under `metadata`, and comes back whole, whatever its keys are called.
     return {
-        k: v for k, v in safe_row_data(project_calendar_sources(data)).items()
+        k: v for k, v in safe_row_data(data).items()
         if k not in _INTERNAL_DATA_KEYS and not is_sensitive_key(k)
         and (k not in RESPONSE_OMIT_KEYS or k in _OWNER_LOG_KEYS)
     }
