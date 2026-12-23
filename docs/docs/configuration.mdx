@@ -228,7 +228,7 @@ Compose.
 | `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` | none (minted) | The S3 key pair meeting-api uses. In Lite and Compose it is also the bundled storage server's root key pair, so it has no default: the storage refuses to start on an unset pair or on the old published `vexa-access-key` / `vexa-secret-key`, and `make up` / `make lite` mint one into `.env` (replacing a published one). No bot or worker is given this pair. |
 | `MINIO_BUCKET` | `vexa` | Bucket holding recordings; created on bring-up if missing (Compose `storage-init`, Lite `make up`). |
 | `MINIO_SECURE` | `false` | Use `https://` when `MINIO_ENDPOINT` is a bare `host:port`. |
-| `STORAGE_BACKEND` | `minio` | Where recordings go. `minio` and `s3` are the store above; `azure` is [Azure Blob Storage](#recordings-in-azure-blob-storage). The value is stamped on each recording. |
+| `STORAGE_BACKEND` | `minio` | Where recordings go. `minio` and `s3` are the store above; `azure` is [Azure Blob Storage](#recordings-in-azure-blob-storage), `gcs` is [Google Cloud Storage](#recordings-in-google-cloud-storage). The value is stamped on each recording. |
 | `STORAGE_HOST_PORT` | `18900` | Compose only: the storage S3 port on `127.0.0.1` (see [Ports](#ports)). |
 
 Upgrading an install that ran MinIO: [Upgrade from MinIO](/upgrade-from-minio). Backups:
@@ -251,6 +251,20 @@ meeting-api does not start when `azure` is chosen and neither the connection str
 URL is set. Changing `STORAGE_BACKEND` moves nothing: copy the objects under the same names first, or
 recordings already made cannot be played.
 
+### Recordings in Google Cloud Storage
+
+With `STORAGE_BACKEND=gcs`, meeting-api writes the same objects to your own bucket, `GCS_BUCKET`,
+which must exist. What stays in the S3-compatible store, and what changing `STORAGE_BACKEND` means for
+recordings already made, is as for [Azure](#recordings-in-azure-blob-storage).
+
+There is no key setting: meeting-api uses
+[Application Default Credentials](https://cloud.google.com/docs/authentication/application-default-credentials),
+the service account of the machine or Pod it runs on. That account needs *Storage Object User* on the
+bucket. On a machine outside Google Cloud, mount a credentials file into the container and name it in
+`GOOGLE_APPLICATION_CREDENTIALS`.
+
+meeting-api does not start when `gcs` is chosen without a bucket.
+
 ### Object storage on Kubernetes
 
 On Helm, meeting-api's storage variables come from the chart's `storage.s3` values — see
@@ -266,6 +280,7 @@ when `meetingApi.extraEnv` also sets one of them.
 | `S3_SECRET_KEY`, `MINIO_SECRET_KEY` | the `storage.s3.secretAccessKeyKey` key of the same Secret |
 | `STORAGE_BACKEND` | `storage.backend` (`s3` unless set) — where recordings go, stamped on each |
 | `AZURE_STORAGE_*` | `storage.azure`, with `storage.backend: azure` |
+| `GCS_BUCKET` | `storage.gcs.bucket`, with `storage.backend: gcs` |
 | `AWS_CONFIG_FILE` | `/etc/vexa/s3/config`, a mounted file with `storage.s3.region`, the addressing style from `storage.s3.forcePathStyle` and, when set, `storage.s3.caBundle` |
 
 ### Captured-signal tapes

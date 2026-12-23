@@ -1,4 +1,4 @@
-"""Production adapters — the real ``Storage`` (S3-compatible, or Azure Blob) + ``RecordingRepo`` (SQLAlchemy).
+"""Production adapters — the real ``Storage`` (S3-compatible, Azure Blob or Google Cloud Storage) + ``RecordingRepo`` (SQLAlchemy).
 
 Thin translations of the ports to the concrete clients, as the parent's
 ``recordings.internal_upload_recording`` (storage upload + the ``SELECT ... FOR UPDATE`` row lock on
@@ -6,7 +6,7 @@ Thin translations of the ports to the concrete clients, as the parent's
 
 ``build_storage_from_env`` is the one place that picks the store, from ``STORAGE_BACKEND``.
 
-Heavy imports (boto3, the Azure SDK, SQLAlchemy) are LAZY (inside the methods / the builders)
+Heavy imports (boto3, the Azure and Google SDKs, SQLAlchemy) are LAZY (inside the methods / the builders)
 so the package imports + unit-tests with the in-memory fakes without those runtime deps in the gate
 venv — which is why ``pyproject.toml`` needs no extra pins.
 """
@@ -135,13 +135,48 @@ class S3Storage:
         await self._run(self._c().delete_object, Bucket=self._bucket, Key=key)
 
 
-class AzureBlobStorage:
-    """``Storage`` over an Azure Blob container, reached with a connection string, or with an account
-    URL and the workload's own identity (``DefaultAzureCredential``), which needs no stored key.
+class _CloudStorage:
+    """What the Azure and Google stores share: every call runs the synchronous SDK in a worker thread,
+    listings included (their pages are fetched while they are iterated). A missing object is
+    ``KeyError(key)``; any other failure is raised, so ``exists`` never answers "absent" for a store
+    that refused the question."""
 
-    Every method runs the synchronous SDK in a worker thread, listings included: ``list_blobs`` fetches
-    its pages while it is iterated. A missing blob is ``KeyError(key)``; any other failure is raised, so
-    ``exists`` never answers "absent" for a store that refused the question."""
+    def _not_found(self) -> type[Exception]:
+        raise NotImplementedError
+
+    async def _run(self, fn):
+        import asyncio
+
+        return await asyncio.to_thread(fn)
+
+    async def _read(self, key: str, fn):
+        try:
+            return await self._run(fn)
+        except self._not_found() as exc:
+            raise KeyError(key) from exc
+
+    async def _remove(self, key: str, fn) -> None:
+        try:
+            await self._read(key, fn)
+        except KeyError:
+            pass  # another replica's sweep removed it first
+
+    async def list(self, prefix: str) -> list[str]:
+        return [o["key"] for o in await self.list_detailed(prefix)]
+
+    @staticmethod
+    def _rows(objects) -> list[dict]:
+        """``list_detailed`` rows from ``(name, size, modified datetime)`` triples."""
+        return sorted(
+            ({"key": name, "size": int(size or 0), "last_modified": when.timestamp() if when else 0.0}
+             for name, size, when in objects),
+            key=lambda o: o["key"],
+        )
+
+
+class AzureBlobStorage(_CloudStorage):
+    """``Storage`` over an Azure Blob container, reached with a connection string, or with an account
+    URL and the workload's own identity (``DefaultAzureCredential``), which needs no stored key."""
 
     def __init__(self, *, container: str, connection_string: Optional[str] = None,
                  account_url: Optional[str] = None):
@@ -165,18 +200,10 @@ class AzureBlobStorage:
             self._client = service.get_container_client(self._container)
         return self._client
 
-    async def _run(self, fn):
-        import asyncio
-
-        return await asyncio.to_thread(fn)
-
-    async def _read(self, key: str, fn):
+    def _not_found(self):
         from azure.core.exceptions import ResourceNotFoundError
 
-        try:
-            return await self._run(fn)
-        except ResourceNotFoundError as exc:
-            raise KeyError(key) from exc
+        return ResourceNotFoundError
 
     async def upload(self, key: str, data: bytes, *, content_type: str) -> None:
         from azure.storage.blob import ContentSettings
@@ -188,15 +215,9 @@ class AzureBlobStorage:
             content_settings=ContentSettings(content_type=content_type),
         ))
 
-    async def list(self, prefix: str) -> list[str]:
-        return [o["key"] for o in await self.list_detailed(prefix)]
-
     async def list_detailed(self, prefix: str) -> list[dict]:
-        return await self._run(lambda: sorted(
-            ({"key": b.name, "size": int(b.size or 0),
-              "last_modified": b.last_modified.timestamp() if b.last_modified else 0.0}
-             for b in self._c().list_blobs(name_starts_with=prefix)),
-            key=lambda o: o["key"],
+        return await self._run(lambda: self._rows(
+            (b.name, b.size, b.last_modified) for b in self._c().list_blobs(name_starts_with=prefix)
         ))
 
     async def get(self, key: str) -> bytes:
@@ -217,10 +238,74 @@ class AzureBlobStorage:
         return await self._run(lambda: self._c().get_blob_client(key).exists())
 
     async def delete(self, key: str) -> None:
-        try:
-            await self._read(key, lambda: self._c().delete_blob(key))
-        except KeyError:
-            pass  # another replica's sweep removed it first
+        await self._remove(key, lambda: self._c().delete_blob(key))
+
+
+class GCSStorage(_CloudStorage):
+    """``Storage`` over a Google Cloud Storage bucket, reached with Application Default Credentials:
+    the service account the workload runs as, or the key file GOOGLE_APPLICATION_CREDENTIALS names."""
+
+    # An object over 8 MiB goes up in parts of that size, each its own request. The SDK's own default is
+    # one request of up to 100 MiB under a 60 s timeout, which a slow uplink never finishes. The retry
+    # budget covers several timeouts, so a part that stalled once is sent again.
+    PART_BYTES = 8 * 1024 * 1024
+    PART_TIMEOUT_S = 120
+    UPLOAD_RETRY_S = 4 * PART_TIMEOUT_S
+
+    def __init__(self, *, bucket: str):
+        self._name = bucket
+        self._bucket = None
+
+    def _b(self):
+        if self._bucket is None:
+            from google.cloud import storage
+
+            # No project: only creating or listing buckets asks for one.
+            self._bucket = storage.Client(project=None).bucket(self._name)
+        return self._bucket
+
+    def _not_found(self):
+        from google.api_core.exceptions import NotFound
+
+        return NotFound
+
+    async def upload(self, key: str, data: bytes, *, content_type: str) -> None:
+        def _upload() -> None:
+            from google.cloud.storage.retry import DEFAULT_RETRY
+
+            blob = self._b().blob(key, chunk_size=self.PART_BYTES)
+            blob.upload_from_string(
+                data, content_type=content_type, timeout=self.PART_TIMEOUT_S,
+                retry=DEFAULT_RETRY.with_timeout(self.UPLOAD_RETRY_S),
+            )
+
+        await self._run(_upload)
+
+    async def list_detailed(self, prefix: str) -> list[dict]:
+        return await self._run(lambda: self._rows(
+            (b.name, b.size, b.updated) for b in self._b().list_blobs(prefix=prefix)
+        ))
+
+    async def get(self, key: str) -> bytes:
+        return await self._read(key, lambda: self._b().blob(key).download_as_bytes())
+
+    async def get_range(self, key: str, start: int, end: int) -> bytes:
+        # Both ends are inclusive, here and in the SDK.
+        return await self._read(key, lambda: self._b().blob(key).download_as_bytes(start=start, end=end))
+
+    async def size(self, key: str) -> int:
+        def _size() -> int:
+            blob = self._b().blob(key)
+            blob.reload()  # the metadata, not the body
+            return int(blob.size or 0)
+
+        return await self._read(key, _size)
+
+    async def exists(self, key: str) -> bool:
+        return await self._run(lambda: self._b().blob(key).exists())
+
+    async def delete(self, key: str) -> None:
+        await self._remove(key, lambda: self._b().blob(key).delete())
 
 
 def _minio_endpoint_url() -> str:
@@ -238,8 +323,8 @@ def _env(name: str) -> str:
 
 
 def build_storage_from_env():
-    """The recordings store ``STORAGE_BACKEND`` names: ``azure`` is Azure Blob, anything else is the
-    S3-compatible store. The same value is stamped on each recording, so the label says where its bytes
+    """The recordings store ``STORAGE_BACKEND`` names: ``azure`` is Azure Blob, ``gcs`` is
+    Google Cloud Storage, anything else is the S3-compatible store. The same value is stamped on each recording, so the label says where its bytes
     are. A chosen store without its settings stops the boot, naming them; found later, it would lose
     every recording uploaded until then."""
     backend = _env("STORAGE_BACKEND").lower()
@@ -254,6 +339,11 @@ def build_storage_from_env():
             connection_string=connection_string or None,
             account_url=None if connection_string else account_url,
         )
+    if backend == "gcs":
+        bucket = _env("GCS_BUCKET")
+        if not bucket:
+            raise RuntimeError("STORAGE_BACKEND=gcs needs GCS_BUCKET")
+        return GCSStorage(bucket=bucket)
     if backend not in ("", "minio", "s3"):
         log.warning("STORAGE_BACKEND=%s names no store of its own; recordings go to the "
                     "S3-compatible store", backend)

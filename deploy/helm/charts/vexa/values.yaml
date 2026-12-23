@@ -286,10 +286,10 @@ redisConfig:
 # removed built-in MinIO) fails with the upgrade steps. The bucket must already exist; the chart
 # never creates it. Docs: https://docs.vexa.ai/deployment-kubernetes#object-storage
 #
-# storage.backend: azure puts the recordings in an Azure Blob container instead. storage.s3 is then
-# needed only for what else lives there: people's photos, the chat session store, saved bot sessions.
+# storage.backend: azure puts the recordings in an Azure Blob container instead, gcs in a Google Cloud
+# Storage bucket. storage.s3 is then needed only for what else lives there: people's photos, the chat session store, saved bot sessions.
 storage:
-  backend: s3                 # s3 | azure
+  backend: s3                 # s3 | azure | gcs
   azure:
     container: ""             # REQUIRED for azure, an existing container
     # One of: a Secret holding the account's connection string, or the account's blob endpoint, reached
@@ -297,6 +297,10 @@ storage:
     existingSecret: ""
     connectionStringKey: AZURE_STORAGE_CONNECTION_STRING
     accountUrl: ""            # https://<account>.blob.core.windows.net
+  gcs:
+    # REQUIRED for gcs, an existing bucket, reached as the Pod's Google service account (Workload
+    # Identity: meetingApi.serviceAccountName).
+    bucket: ""
   s3:
     endpoint: ""              # REQUIRED, a full URL: https://s3.eu-central-1.amazonaws.com
     bucket: ""                # REQUIRED, an existing bucket
@@ -659,7 +663,7 @@ meetingApi:
     type: ClusterIP
     port: 8080
   # An existing ServiceAccount for the Pod, and labels to add to it: what a cloud's workload identity
-  # needs (storage.azure.accountUrl). Empty = the namespace's default account, no labels.
+  # needs (storage.azure.accountUrl, storage.gcs). Empty = the namespace's default account, no labels.
   serviceAccountName: ""
   podLabels: {}
   defaultBotName: "Vexa"    # the bot's display name; the terminal omits bot_name so this is what

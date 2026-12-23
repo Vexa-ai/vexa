@@ -853,10 +853,18 @@ refuses() {  # refuses <expected message> <label> [helm flags]
   else echo "  FAIL: $label is refused without naming the fix"; fail=1; fi
 }
 refuses 'storage.backend must be' "an unknown storage.backend" --set storage.backend=azur
+refuses 'needs storage.gcs.bucket' "gcs without a bucket" --set storage.backend=gcs
 refuses 'needs storage.azure.container' "azure without a container" --set storage.backend=azure
 refuses 'needs one of storage.azure.existingSecret' "azure without a way in" "${AZ[@]}"
 refuses 'storage.s3 is incomplete' "photos without the S3 store they live in" "${AZ[@]}" "${NO_S3[@]}" \
   --set storage.azure.accountUrl=https://acct.blob.core.windows.net --set adminApi.photos.existingSecret=p
+GCS="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" "${NO_S3[@]}" --set storage.backend=gcs \
+  --set storage.gcs.bucket=tapes --set meetingApi.serviceAccountName=vexa-recordings --show-only templates/deployment-meeting-api.yaml)"
+if grep -A1 'name: STORAGE_BACKEND$' <<< "$GCS" | has 'value: "gcs"' \
+   && grep -A1 'name: GCS_BUCKET$' <<< "$GCS" | has 'value: "tapes"' \
+   && has 'serviceAccountName: "vexa-recordings"' <<< "$GCS" && ! has -E 'name: (S3|MINIO|AZURE_STORAGE)_' <<< "$GCS"; then
+  echo "  OK: storage.backend=gcs renders with a service account and no storage.s3"
+else echo "  FAIL: storage.backend=gcs is not wired"; fail=1; fi
 # People's photos: admin-api signs with its OWN key (adminApi.photos.existingSecret), never the
 # recordings key and never a root pair. Unset ⇒ no photos and no storage credential on admin-api;
 # named ⇒ only that Secret; the recordings key Secret named there is refused at render.

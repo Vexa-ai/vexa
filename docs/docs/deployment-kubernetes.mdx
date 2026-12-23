@@ -303,6 +303,24 @@ of the object store (`storageEgress`). A list of addresses there must include th
 (`login.microsoftonline.com`). See
 [Configuration](/configuration#recordings-in-azure-blob-storage).
 
+### Recordings in Google Cloud Storage
+
+`storage.backend: gcs` sends recordings to your Google Cloud Storage bucket, with the same effect on
+`storage.s3` as above:
+
+```yaml
+storage:
+  backend: gcs
+  gcs:
+    bucket: my-vexa-recordings            # must already exist
+meetingApi:
+  serviceAccountName: vexa-recordings     # a ServiceAccount you create, bound by Workload Identity
+```
+
+The Pod reaches the bucket as that account; no key is stored. A network policy must let the Pod reach
+GKE's metadata server, which hands out its token. See
+[Configuration](/configuration#recordings-in-google-cloud-storage).
+
 ### Upgrading from the built-in MinIO
 
 Earlier versions of this chart ran MinIO beside the stack by default (`minio.enabled: true`). The

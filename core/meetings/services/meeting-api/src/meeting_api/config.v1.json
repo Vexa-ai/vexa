@@ -384,7 +384,7 @@
    "key": "STORAGE_BACKEND",
    "class": "defaulted",
    "default": "minio",
-   "description": "where recordings are stored, stamped on each recording: azure is Azure Blob Storage, minio and s3 are the S3-compatible store of the MINIO_*/S3_* keys; helm sets it from storage.backend",
+   "description": "where recordings are stored, stamped on each recording: azure is Azure Blob Storage, gcs is Google Cloud Storage, minio and s3 are the S3-compatible store of the MINIO_*/S3_* keys; helm sets it from storage.backend",
    "targets": [
     "compose",
     "helm"
@@ -416,6 +416,16 @@
    "class": "defaulted",
    "default": "vexa",
    "description": "with STORAGE_BACKEND=azure: the existing blob container recordings are written to",
+   "targets": [
+    "compose",
+    "helm"
+   ]
+  },
+  {
+   "key": "GCS_BUCKET",
+   "class": "defaulted",
+   "default": "(unset)",
+   "description": "with STORAGE_BACKEND=gcs: the existing Google Cloud Storage bucket recordings are written to, reached with Application Default Credentials. Boot refuses when gcs is chosen and it is unset",
    "targets": [
     "compose",
     "helm"

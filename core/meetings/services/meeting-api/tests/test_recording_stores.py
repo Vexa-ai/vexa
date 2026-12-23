@@ -1,11 +1,12 @@
 """The recordings store the operator chooses with STORAGE_BACKEND.
 
 Each cloud adapter runs over a stand-in for its SDK that keeps the SDK's own habits (Azure refuses an
-existing name unless told to overwrite, listings are fetched while iterated, a missing object is the
-SDK's own exception). The last test runs the same checks through the real SDK against an account or an
-emulator, when one is given:
+existing name unless told to overwrite, Google's range end is inclusive, listings are fetched while iterated, a missing object is the
+SDK's own exception). The last tests run the same checks through the real SDKs against an account or an
+emulator, when one is given (STORAGE_EMULATOR_HOST is the Google SDK's own setting for an emulator):
 
-    MEETING_API_TEST_AZURE_CONNECTION_STRING=…  uv run --group production pytest tests/test_recording_stores.py
+    MEETING_API_TEST_AZURE_CONNECTION_STRING=… MEETING_API_TEST_GCS_PROJECT=… \\
+      uv run --group production pytest tests/test_recording_stores.py
 """
 from __future__ import annotations
 
@@ -18,11 +19,13 @@ from datetime import datetime, timezone
 
 import pytest
 
-from meeting_api.recordings.adapters import AzureBlobStorage, S3Storage, build_storage_from_env
+from meeting_api.recordings.adapters import (
+    AzureBlobStorage, GCSStorage, S3Storage, build_storage_from_env,
+)
 
 SETTINGS = (
     "STORAGE_BACKEND", "AZURE_STORAGE_CONNECTION_STRING", "AZURE_STORAGE_ACCOUNT_URL",
-    "AZURE_STORAGE_CONTAINER", "MINIO_BUCKET", "MINIO_ENDPOINT", "MINIO_SECURE", "MINIO_ACCESS_KEY",
+    "AZURE_STORAGE_CONTAINER", "GCS_BUCKET", "MINIO_BUCKET", "MINIO_ENDPOINT", "MINIO_SECURE", "MINIO_ACCESS_KEY",
     "MINIO_SECRET_KEY", "S3_ENDPOINT", "S3_ACCESS_KEY", "S3_SECRET_KEY", "RECORDING_BUCKET",
 )
 WRITTEN = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
@@ -162,6 +165,106 @@ async def test_a_refused_question_is_not_answered_as_absent(azure):
         await AzureBlobStorage(container="tapes", connection_string="cs").exists("k")
 
 
+# ── Google Cloud Storage ─────────────────────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def gcs(monkeypatch):
+    """A stand-in Google SDK; returns what the adapter did with it."""
+    seen = types.SimpleNamespace(objects={}, uploads=[], opened=[], threads=set(), refuse=None)
+
+    class NotFound(Exception):
+        pass
+
+    class Blob:
+        def __init__(self, name, chunk_size=None):
+            self.name, self.chunk_size, self.size, self.updated = name, chunk_size, None, None
+
+        def _body(self):
+            if seen.refuse:
+                raise seen.refuse
+            seen.threads.add(threading.get_ident())
+            if self.name not in seen.objects:
+                raise NotFound(self.name)
+            return seen.objects[self.name]
+
+        def reload(self):
+            self.size, self.updated = len(self._body()), WRITTEN
+
+        def upload_from_string(self, data, content_type=None, timeout=60, retry=None):
+            seen.threads.add(threading.get_ident())
+            seen.uploads.append((content_type, self.chunk_size, timeout, retry))
+            seen.objects[self.name] = bytes(data)
+
+        def download_as_bytes(self, start=None, end=None):
+            return self._body()[start:None if end is None else end + 1]
+
+        def exists(self):
+            try:
+                self._body()
+                return True
+            except NotFound:
+                return False
+
+        def delete(self):
+            self._body()
+            del seen.objects[self.name]
+
+    class Bucket:
+        def blob(self, name, chunk_size=None):
+            return Blob(name, chunk_size)
+
+        def list_blobs(self, prefix=""):
+            for name in list(seen.objects):
+                if name.startswith(prefix):
+                    blob = Blob(name)
+                    blob.reload()
+                    yield blob
+
+    class Client:
+        def __init__(self, project="from the environment"):
+            seen.opened.append(project)
+
+        def bucket(self, name):
+            seen.opened.append(name)
+            return Bucket()
+
+    def module(name, **attrs):
+        mod = types.ModuleType(name)
+        mod.__dict__.update(attrs)
+        monkeypatch.setitem(sys.modules, name, mod)
+        return mod
+
+    for package in ("google", "google.api_core"):
+        module(package, __path__=[])
+    module("google.api_core.exceptions", NotFound=NotFound)
+    storage = module("google.cloud.storage", __path__=[], Client=Client)
+    module("google.cloud", __path__=[], storage=storage)
+    module("google.cloud.storage.retry",
+           DEFAULT_RETRY=types.SimpleNamespace(with_timeout=lambda seconds: ("retry for", seconds)))
+    return seen
+
+
+async def test_gcs_store_keeps_the_recordings_contract(gcs):
+    await check_store(GCSStorage(bucket="tapes"), "recordings/7")
+    assert gcs.opened == [None, "tapes"]
+    assert threading.get_ident() not in gcs.threads, "a blocking SDK call ran on the event loop"
+
+
+async def test_gcs_uploads_in_parts_a_slow_uplink_can_finish(gcs):
+    await GCSStorage(bucket="tapes").upload("k", b"x", content_type="audio/webm")
+    [(content_type, part, timeout, (_, budget))] = gcs.uploads
+    assert content_type == "audio/webm"
+    assert part == 8 * 1024 * 1024
+    assert budget >= 2 * timeout, "a part that timed out once must have time to be sent again"
+
+
+async def test_gcs_does_not_answer_a_refused_question_as_absent(gcs):
+    gcs.refuse = PermissionError("403")
+    with pytest.raises(PermissionError):
+        await GCSStorage(bucket="tapes").exists("k")
+
+
 # ── the choice ───────────────────────────────────────────────────────────────────────────────────
 
 
@@ -205,7 +308,17 @@ def test_azure_without_a_way_in_stops_the_boot(monkeypatch):
         build_storage_from_env()
 
 
-# ── the real SDK, against an account or an emulator ──────────────────────────────────────────────
+def test_gcs_is_chosen_by_name_and_needs_its_bucket(monkeypatch):
+    monkeypatch.setenv("STORAGE_BACKEND", "gcs")
+    with pytest.raises(RuntimeError, match="GCS_BUCKET"):
+        build_storage_from_env()
+    monkeypatch.setenv("GCS_BUCKET", "tapes")
+    store = build_storage_from_env()
+    assert isinstance(store, GCSStorage)
+    assert store._name == "tapes"
+
+
+# ── the real SDKs, against an account or an emulator ──────────────────────────────────────────────
 
 AZURE = os.environ.get("MEETING_API_TEST_AZURE_CONNECTION_STRING")
 
@@ -221,3 +334,23 @@ async def test_azure_store_through_the_real_sdk():
         await check_store(AzureBlobStorage(container=container, connection_string=AZURE), "recordings/7")
     finally:
         service.delete_container(container)
+
+
+GCS_PROJECT = os.environ.get("MEETING_API_TEST_GCS_PROJECT")
+
+
+@pytest.mark.skipif(not GCS_PROJECT, reason="MEETING_API_TEST_GCS_PROJECT is unset")
+async def test_gcs_store_through_the_real_sdk():
+    from google.cloud import storage
+
+    client = storage.Client(project=GCS_PROJECT)
+    bucket = client.create_bucket(f"vexa-test-{uuid.uuid4().hex[:12]}")
+    try:
+        store = GCSStorage(bucket=bucket.name)
+        await check_store(store, "recordings/7")
+        master = os.urandom(GCSStorage.PART_BYTES * 2 + 17)  # three parts
+        await store.upload("recordings/7/master.webm", master, content_type="audio/webm")
+        assert await store.get("recordings/7/master.webm") == master
+        await store.delete("recordings/7/master.webm")
+    finally:
+        bucket.delete()

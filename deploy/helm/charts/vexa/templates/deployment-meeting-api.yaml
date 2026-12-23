@@ -231,6 +231,11 @@ spec:
               value: {{ .Values.storage.azure.accountUrl | quote }}
             {{- end }}
             {{- end }}
+            {{- if eq $backend "gcs" }}
+            # storage.gcs: the recordings go to this bucket, as the Pod's own service account.
+            - name: GCS_BUCKET
+              value: {{ .Values.storage.gcs.bucket | quote }}
+            {{- end }}
             # Which store recordings go to, stamped on each new recording's metadata. Recordings made
             # with the built-in MinIO keep their "minio" label.
             - name: STORAGE_BACKEND
