@@ -286,3 +286,40 @@ def test_base_url_already_carrying_v1_is_not_doubled():
     out = ct.test_custom_endpoint("https://gw.example/v1", "k", "m1", post=post)
     assert out["ok"]
     assert all("/v1/v1/" not in u for u in seen), seen
+
+
+# ── the client the probes say they are ────────────────────────────────────────────────────────
+
+def test_every_probe_names_itself():
+    """A bot filter answers urllib's default agent 403 before it reads the key, which the button
+    would then show as a rejected key."""
+    import http.server
+    import threading
+
+    from control_plane.config_preflight import PROBE_USER_AGENT
+
+    agents = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def _answer(self):
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            agents.append(self.headers.get("User-Agent"))
+            self.send_response(200)
+            self.end_headers()
+
+        do_GET = do_POST = _answer
+
+        def log_message(self, *a):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    try:
+        assert ct._post(base, {}, {})[0] == 200
+        assert ct._get(base, {})[0] == 200
+        assert ct._transcribe_probe(base, "tok")[0] == 200
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert agents == [PROBE_USER_AGENT] * 3

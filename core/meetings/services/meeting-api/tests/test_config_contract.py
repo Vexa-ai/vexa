@@ -286,6 +286,7 @@ class _ProbeServer:
         self.routes = routes
         self.default_status = default_status
         self.paths: list = []
+        self.agents: list = []
         self._server = None
         self._thread = None
 
@@ -298,6 +299,7 @@ class _ProbeServer:
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_POST(self):  # noqa: N802 — BaseHTTPRequestHandler's interface
                 outer.paths.append(self.path)
+                outer.agents.append(self.headers.get("User-Agent"))
                 self.send_response(outer.routes.get(self.path, outer.default_status))
                 self.end_headers()
 
@@ -557,3 +559,13 @@ def test_probe_declares_a_long_ttl_because_the_round_trip_is_metered():
     assert float(probe.get("ttl_s") or 0) >= 600, (
         "the audio probe COSTS a fraction of a minute per run — /health must not re-bill it "
         "every 60s")
+
+
+def test_the_probe_names_itself():
+    """A bot filter in front of an endpoint answers urllib's default agent 403 before it reads the
+    token; that verdict is a configuration fault, and launches are refused on a token that works."""
+    with _ProbeServer(routes={_STT_PATH: 200}) as srv:
+        env = {"TRANSCRIPTION_SERVICE_URL": srv.base, "TRANSCRIPTION_SERVICE_TOKEN": "tok"}
+        assert cp._http_probe(_stt_probe_spec()["http"], env, timeout=5)["ok"] is True
+    assert srv.agents == [cp.PROBE_USER_AGENT]
+    assert "urllib" not in cp.PROBE_USER_AGENT.lower()

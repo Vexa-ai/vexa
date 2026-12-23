@@ -202,6 +202,11 @@ def _multipart(fields: Mapping[str, str], filename: str, payload: bytes) -> tupl
     return f"multipart/form-data; boundary={boundary}", bytes(out)
 
 
+#: The client the probe says it is. An endpoint behind a bot filter can refuse urllib's default agent
+#: with a 403 of its own, before the token is read, and that would report a good token as rejected.
+PROBE_USER_AGENT = "vexa-config-preflight/1"
+
+
 def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
     """One authenticated request against the configured endpoint.
 
@@ -232,6 +237,7 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
     if (spec.get("payload") or "") == "audio":
         content_type, body = audio_probe_body(spec.get("payload_model") or "whisper-1")
     req = urllib.request.Request(url, data=body, method=(spec.get("method") or "POST"))
+    req.add_header("User-Agent", PROBE_USER_AGENT)
     if content_type:
         req.add_header("Content-Type", content_type)
     token = (env.get(spec["auth_key"]) or "").strip() if spec.get("auth_key") else ""

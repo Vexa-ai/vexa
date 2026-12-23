@@ -24,6 +24,7 @@ import urllib.request
 from typing import Callable, Optional
 
 from control_plane import model_endpoint
+from control_plane.config_preflight import PROBE_USER_AGENT
 from shared.host_claude import LEGACY_CREDENTIALS_MOUNT, credentials_path
 
 # The compose-mounted subscription credential (same mounts the runtime probes; the docker backend
@@ -66,7 +67,8 @@ _NO_REDIRECT = urllib.request.build_opener(_NoRedirect)
 
 def _post(url: str, payload: dict, headers: dict) -> tuple[int, str]:
     req = urllib.request.Request(url, data=json.dumps(payload).encode(),
-                                 headers={"Content-Type": "application/json", **headers},
+                                 headers={"Content-Type": "application/json", "User-Agent": PROBE_USER_AGENT,
+                                          **headers},
                                  method="POST")
     try:
         with _NO_REDIRECT.open(req, timeout=_TIMEOUT) as r:
@@ -94,7 +96,7 @@ def _subject_post(url: str, payload: dict, headers: dict) -> tuple[int, str]:
 
 
 def _get(url: str, headers: dict) -> tuple[int, str]:
-    req = urllib.request.Request(url, headers=headers, method="GET")
+    req = urllib.request.Request(url, headers={"User-Agent": PROBE_USER_AGENT, **headers}, method="GET")
     try:
         with _NO_REDIRECT.open(req, timeout=_TIMEOUT) as r:
             return r.status, r.read().decode("utf-8", "replace")
@@ -389,7 +391,8 @@ def _transcribe_probe(endpoint: str, token: str) -> tuple:
     content_type, body = audio_probe_body()
     req = urllib.request.Request(
         endpoint, data=body, method="POST",
-        headers={"Content-Type": content_type, "Authorization": f"Bearer {token}"})
+        headers={"Content-Type": content_type, "Authorization": f"Bearer {token}",
+                 "User-Agent": PROBE_USER_AGENT})
     try:
         with urllib.request.urlopen(req, timeout=_STT_PROBE_TIMEOUT) as r:
             return r.status, r.read().decode("utf-8", "replace")
