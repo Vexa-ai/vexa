@@ -130,8 +130,10 @@ YAML
   # namespaces first: the webhook's own objects live in one
   python3 -c 'import sys,yaml; print("---\n".join(yaml.safe_dump(d) for d in yaml.safe_load_all(open(sys.argv[1])) if d and d["kind"]=="Namespace"))' \
     "$WORK/platform.yaml" | k apply -f - >/dev/null
+  local stubs=() f
+  for f in "$HERE"/stub/*.py; do stubs+=("--from-file=$f"); done
   for ns in bank-platform bank-ext bank-users; do
-    k -n "$ns" create configmap bank-stub --from-file="$HERE/stub/server.py" --from-file="$HERE/stub/journey.py" \
+    k -n "$ns" create configmap bank-stub "${stubs[@]}" \
       --dry-run=client -o yaml | k apply -f - >/dev/null
     k -n "$ns" create configmap corp-root-ca --from-file=ca.crt="$WORK/ca.crt" --dry-run=client -o yaml | k apply -f - >/dev/null
   done

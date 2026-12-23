@@ -1,7 +1,9 @@
-# meetings/shared/deploy/helm/tests/hardened-cluster — the restricted reference environment (the release's bank-ready leg)
+# hardened-cluster
+
+Installs and uses Vexa on a cluster that allows almost nothing, the way a bank runs one.
 
 **Concern:** prove that Vexa installs and works where a bank's platform allows only what a bank
-allows. It is an operator-run release gate: **bank-ready = `run.sh all` green on the exact release
+allows. A person starts it before a release: **bank-ready = `run.sh all` green on the exact release
 sha.** It runs on one machine (a kind cluster of its own), in about half an hour, with no internet
 reach from any Vexa Pod.
 
@@ -10,10 +12,10 @@ reach from any Vexa Pod.
 | # | Constraint | How it is enforced here |
 |---|---|---|
 | 1 | The app's database user is not a superuser | The bank's own Postgres 16 (`bank-db`). Variant **a**: `vexa` has `CREATEROLE` only. Variant **b**: the DB team pre-creates `vexa_agent_sessions` and `vexa_crm`; `vexa` holds no role privilege. Both run the schema Jobs. |
-| 2 | Non-root under a restricted policy, like OpenShift `restricted-v2` | Pod Security Admission `restricted` (enforce) on the namespace, plus a mutating webhook (`server.py scc`) that does what restricted-v2 does: refuses privileged, host namespaces, hostPath, added capabilities, a uid outside the namespace's random range and any seccomp but `RuntimeDefault`; then injects that uid, `runAsNonRoot`, no escalation, `drop: [ALL]`, `RuntimeDefault` and `fsGroup`. Containers the chart renders read-only get a read-only root filesystem. The chart runs with `values-openshift.yaml` (`deliver: false`). |
+| 2 | Non-root under a restricted policy, like OpenShift `restricted-v2` | Pod Security Admission `restricted` (enforce) on the namespace, plus a mutating webhook (`stub/admission.py`) that does what restricted-v2 does: refuses privileged, host namespaces, hostPath, added capabilities, a uid outside the namespace's random range and any seccomp but `RuntimeDefault`; then injects that uid, `runAsNonRoot`, no escalation, `drop: [ALL]`, `RuntimeDefault` and `fsGroup`. Containers the chart renders read-only get a read-only root filesystem. The chart runs with `values-openshift.yaml` (`deliver: false`). |
 | 3 | No egress except declared endpoints | Calico (kindnet enforces no NetworkPolicy). A platform `default-deny` egress in the namespace, and the chart's own policies with every public address excepted (`values.yaml`): DNS, the release's own Pods, the bank's services and the API server (runtime) only. |
 | 4 | A corporate CA | A self-signed CA, given as `global.extraCA`. The model, STT and IdP serve certificates it issued and nothing else. |
-| 5 | OIDC without `email_verified` | An ADFS-like IdP (`server.py idp`) whose ID token has no `email_verified`; the terminal runs with `requireEmailVerified: "0"` and `signinMethods: oidc`. |
+| 5 | OIDC without `email_verified` | An ADFS-like IdP (`stub/identity_provider.py`) whose ID token has no `email_verified`; the terminal runs with `requireEmailVerified: "0"` and `signinMethods: oidc`. |
 | 6 | No Anthropic endpoint | `models.runner: openai-agent` against an OpenAI-compatible model stub in the cluster; STT is a stub too. |
 
 The deployer is a ServiceAccount with exactly the Role in
@@ -39,10 +41,6 @@ IMAGE_TAG=$TAG BANK_CLUSTER=bank-profile meetings/shared/deploy/helm/tests/harde
 # or: make bank-profile IMAGE_TAG=$TAG
 ```
 
-The mock bot must be built from a tree whose `Dockerfile.mock` carries `@vexa/join/url-redaction`
-(`90e666ff39`, on `land-0134/stack-56-57`); before it, the mock dies at import and the meeting row
-stays `requested`.
-
 On one test host (2026-10-23) a full run took 24 minutes, about 10 of them loading ~6 GB of images into the
 node; the node held 9.7 GB of images and idled at 1.4 GiB of memory, capped at 8 CPUs and 24 GiB.
 
@@ -53,14 +51,10 @@ cluster and network.
 
 ## Files
 
-| File | Role |
-|---|---|
-| `run.sh` | the whole gate |
-| `values.yaml` | the operator's values, layered after `values-openshift.yaml` |
-| `manifests/platform.yaml` | what the cluster admin sets up: namespaces, PSA labels, the restricted-v2 webhook, egress default-deny, the deployer |
-| `manifests/outside-services.yaml` | the bank's services: model, STT, IdP, Postgres, and the workstation |
-| `stub/server.py` | the model, STT, IdP and restricted-v2 stand-ins (stdlib Python, TLS) |
-| `stub/journey.py` | the person's side of the journey, run from the workstation |
+- `manifests/` — What the cluster admin applies first
+- `stub/` — Stand-ins for what the cluster runs beside Vexa, and the person's side of the journey
+- `run.sh` — The run, step by step
+- `values.yaml` — The settings the install uses, on top of `values-openshift.yaml`
 
 ## What it does not enforce
 
