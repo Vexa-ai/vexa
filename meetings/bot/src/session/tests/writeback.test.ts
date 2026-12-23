@@ -24,7 +24,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { isSessionProfilePath } from '@vexa/remote-browser';
-import { writeBackSession, shouldWriteBack, createSignInEvidence, observeLifecycle } from '../writeback.js';
+import { shouldWriteBack, createSignInEvidence, observeLifecycle } from '../sign-in-evidence.js';
+import { writeBackSession } from '../writeback.js';
 import { parseInvocation, type Invocation } from '../../config/index.js';
 
 // src/ → ../../shared/contracts/session-profile.v1 (meetings/bot/src → meetings/shared/contracts/…)

@@ -19,7 +19,8 @@ import {
 import { getJoinBrowserArgs, getDisplayFillBrowserArgs, describeZoomSignInCookies } from '@vexa/join';
 import type { Invocation } from '../config/index.js';
 import { wantsVideoCapture } from '../recording/video-recording.js';
-import { writeBackSession, shouldWriteBack, type SignInEvidence } from '../session/writeback.js';
+import { shouldWriteBack, type SignInEvidence } from '../session/sign-in-evidence.js';
+import { writeBackSession } from '../session/writeback.js';
 import { restoreSession } from '../session/restore.js';
 import { meetingNavigationPolicy, pinMeetingHostArgs } from '../join/navigation.js';
 import { guardMeetingNavigation, type NavigationGuard } from '../join/navigation-guard.js';
@@ -51,7 +52,7 @@ const AUTH_PLATFORM: Partial<Record<Invocation['platform'], AuthPlatform>> = {
 };
 
 export interface LaunchBrowserOptions {
-  /** Whether this run got past sign-in (session/writeback.ts shouldWriteBack). No evidence ⇒ no write-back. */
+  /** Whether this run got past sign-in (session/sign-in-evidence.ts shouldWriteBack). No evidence ⇒ no write-back. */
   signInEvidence?: () => SignInEvidence;
   /** The page capture script of this launch (capture-loader.ts). Absent: the image's file. */
   captureScript?: Promise<CaptureScript>;

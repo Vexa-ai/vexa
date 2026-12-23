@@ -8,7 +8,8 @@ import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import * as baked from '@vexa/join';
-import { joinModuleFor, loadJoinModule, legacyJoinPolicyFromEnv, withHotPolicy, REQUIRED_EXPORTS } from '../loader.js';
+import { joinModuleFor, loadJoinModule, REQUIRED_EXPORTS } from '../loader.js';
+import { joinPolicyFromEnv, withHotPolicy } from '../policy.js';
 import { bundleMessage, bundleUrlRefusal, readBundleUrls, type TrustedKey } from '../../hot/signed-bundle.js';
 
 let passed = 0, failed = 0;
@@ -189,10 +190,10 @@ const quiet = { log: () => {}, bundleUrls: BUNDLE_URLS };
       && bundleUrlRefusal(`https://objects.example/join-bundles/bundles-x/${sha}.js`, sha, ['https://objects.example/join-bundles/bundles']) !== null);
   }
   {
-    check('legacy env → a google_meet policy', JSON.stringify(legacyJoinPolicyFromEnv({ VEXA_GOOGLE_JOIN_MAX_KNOCKS: '5', VEXA_GOOGLE_REKNOCK_BACKOFF_MS: '1000, 2000', VEXA_GOOGLE_REKNOCK_WIPE: 'true' }))
+    check('legacy env → a google_meet policy', JSON.stringify(joinPolicyFromEnv({ VEXA_GOOGLE_JOIN_MAX_KNOCKS: '5', VEXA_GOOGLE_REKNOCK_BACKOFF_MS: '1000, 2000', VEXA_GOOGLE_REKNOCK_WIPE: 'true' }))
       === JSON.stringify({ google_meet: { maxKnocks: 5, reknockBackoffMs: [1000, 2000], reknockWipe: true } }));
-    check('no legacy env → no policy (module defaults)', legacyJoinPolicyFromEnv({}) === undefined);
-    const env = legacyJoinPolicyFromEnv({ VEXA_GOOGLE_JOIN_MAX_KNOCKS: '5' });
+    check('no legacy env → no policy (module defaults)', joinPolicyFromEnv({}) === undefined);
+    const env = joinPolicyFromEnv({ VEXA_GOOGLE_JOIN_MAX_KNOCKS: '5' });
     check('a hot policy changes only the fields it names', JSON.stringify(withHotPolicy(env, { google_meet: { selectorPollMs: 200 }, teams: { avModalTries: 4 } }))
       === JSON.stringify({ google_meet: { maxKnocks: 5, selectorPollMs: 200 }, teams: { avModalTries: 4 } }) && withHotPolicy(env, undefined) === env);
   }

@@ -12,7 +12,7 @@ import { createHttpLifecycleSink } from '../adapters/lifecycle-http.js';
 import { createRedisTranscriptSink, redisClientFrom } from '../adapters/transcript-redis.js';
 import { createRedisActsSource, redisActsClientFrom } from '../adapters/acts-redis.js';
 import { createSessionEnd, type SessionEnd } from '../adapters/redis-session-end.js';
-import { createSignInEvidence, observeLifecycle } from '../session/writeback.js';
+import { createSignInEvidence, observeLifecycle } from '../session/sign-in-evidence.js';
 import type { HotLaunch } from '../hot/env.js';
 import { stampHotReport, type HotStamp } from './hot-stamp.js';
 

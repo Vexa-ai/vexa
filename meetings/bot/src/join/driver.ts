@@ -9,7 +9,8 @@ import type { Page } from '@vexa/remote-browser';
 import * as bakedJoin from '@vexa/join';
 import type { JoinState, Platform as JoinPlatform, AdmissionOutcome } from '@vexa/join';
 import type { JoinModule } from './loader.js';
-import { joinModuleFor, legacyJoinPolicyFromEnv, withHotPolicy } from './loader.js';
+import { joinModuleFor } from './loader.js';
+import { joinPolicyFromEnv, withHotPolicy } from './policy.js';
 import type { BotStatus, Invocation } from '../config/index.js';
 import type { JoinDriver, JoinOutcome, JoinResult, JoinSignals } from '../orchestrator/ports.js';
 
@@ -127,7 +128,7 @@ export function createBrowserJoinDriver(
     stopZoomIncomingVideo,
   } = joinModuleFor(inv.platform, join);
   // The launch's join_policy: meeting-api's choice, field by field, over the deployment's knock env.
-  const joinPolicy = withHotPolicy(legacyJoinPolicyFromEnv(), hotPolicy);
+  const joinPolicy = withHotPolicy(joinPolicyFromEnv(), hotPolicy);
   const platform = joinPlatform(inv.platform);
   // The deadline the CONTROL PLANE issued for this run. A lobby wait is only an "expiry" relative
   // to the budget we ourselves handed the bot (#862) — without it, the classifier can say the bot
