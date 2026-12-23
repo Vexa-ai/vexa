@@ -542,7 +542,7 @@ def test_no_extra_webhook_envelope_on_idempotent_replay():
     """The idempotent redelivery (no_op) advances NOTHING, so it must NOT add another
     status_change envelope to app.state.status_change_webhooks.
 
-    BUG: lifecycle.mount.mount_lifecycle appended the envelope UNCONDITIONALLY, BEFORE the
+    BUG: mount_lifecycle appended the envelope UNCONDITIONALLY, BEFORE the
     `change.no_op` guard that gates the persist + ws-publish. So the in-process envelope log
     double-counts a no-op replay even though no real advance (and no real webhook delivery / ws
     publish) occurred. The redis path (test_no_ws_publish_on_idempotent_replay) is correctly gated;
@@ -1362,20 +1362,20 @@ def test_status_change_envelope_log_is_bounded_under_sustained_callbacks():
     BUG (pre-fix): the capture was ``[]`` — its length equalled the number of advances forever.
     Expected: after cap+N genuine advances the capture holds at most the cap, and it holds the most
     RECENT envelopes (ring semantics every reader relies on)."""
-    from vexa_meeting_api.bots.lifecycle.callbacks.router import _ENVELOPE_LOG_CAP
+    from vexa_meeting_api.bots.lifecycle.callbacks.ports import ENVELOPE_LOG_CAP
 
     repo = InMemoryMeetingRepo()
     app = create_app(open_callbacks=True, meeting_repo=repo)
     client = TestClient(app)
 
-    overshoot = _ENVELOPE_LOG_CAP + 50
+    overshoot = ENVELOPE_LOG_CAP + 50
     for i in range(overshoot):
         uid = f"leak-sess-{i}"
         _seed(repo, status="requested", session_uid=uid)
         r = client.post(ENDPOINT, json={"connection_id": uid, "status": "joining"})
         assert r.status_code == 200, r.text
 
-    cap = _ENVELOPE_LOG_CAP
+    cap = ENVELOPE_LOG_CAP
     assert len(app.state.status_change_webhooks) == cap, (
         f"envelope capture unbounded: {overshoot} advances retained "
         f"{len(app.state.status_change_webhooks)} envelopes (expected cap {cap})"

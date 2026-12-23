@@ -18,7 +18,8 @@ from doubles.public_api_contract import assert_api_conforms
 from vexa_meeting_api import create_app
 from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
 from vexa_meeting_api.bots.lifecycle import MeetingStore
-from vexa_meeting_api.bots.lifecycle.receiver import conforms, create_app as create_receiver
+from vexa_meeting_api.bots.lifecycle.callbacks.alone import create_app as create_receiver
+from vexa_meeting_api.bots.lifecycle.receiver import conforms
 from vexa_meeting_api.meeting.record.retained_context import (
     MAX_BYTES, MAX_PARTICIPANTS, MAX_SPEAKER_EVENTS, sanitize_retained_context,
 )

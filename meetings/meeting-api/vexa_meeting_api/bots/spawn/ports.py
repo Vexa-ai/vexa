@@ -699,7 +699,7 @@ WORKLOAD_LEFT = "workload_left"
 #: ``data`` key: what a start heard of the workload it asked for, ``{"workload", "heard"}``. ``NO_ANSWER``:
 #: its create call got no answer. ``START_FAILED``: the runtime reported that it did not start. Whoever
 #: writes the second of the two ends the row. It stays on the ended row: a bot that reports from this
-#: workload all the same is stopped (``lifecycle/mount.py``).
+#: workload all the same is stopped (``lifecycle/callbacks/bot_events.py``).
 START_HEARD = "start_heard"
 NO_ANSWER, START_FAILED = "no_answer", "start_failed"
 

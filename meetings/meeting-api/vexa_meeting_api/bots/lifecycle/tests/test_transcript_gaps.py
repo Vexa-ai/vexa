@@ -21,7 +21,8 @@ from vexa_meeting_api import create_app
 from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
 from vexa_meeting_api.meeting.record.projection import project_list_data, project_response_data
 from vexa_meeting_api.bots.lifecycle import MeetingStore
-from vexa_meeting_api.bots.lifecycle.receiver import conforms, create_app as create_receiver
+from vexa_meeting_api.bots.lifecycle.callbacks.alone import create_app as create_receiver
+from vexa_meeting_api.bots.lifecycle.receiver import conforms
 from vexa_meeting_api.events.webhooks.delivery import clean_meeting_data
 
 USER = 7
