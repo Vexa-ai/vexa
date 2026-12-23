@@ -441,6 +441,16 @@ export const vexaAPI = {
     return handleResponse<TranscribeResult>(response);
   },
 
+  // Put back the transcript that a second transcription replaced.
+  async restoreTranscript(meetingId: string): Promise<void> {
+    const response = await fetch(withBasePath(`/api/vexa/meetings/${meetingId}/transcribe`), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ restore: true }),
+    });
+    await handleResponse<unknown>(response);
+  },
+
   // Connection test
   async testConnection(): Promise<{ success: boolean; error?: string }> {
     try {

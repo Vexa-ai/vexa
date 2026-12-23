@@ -252,6 +252,23 @@ def _segment_upsert_rows(meeting_id, segments) -> "list[dict]":
     return rows
 
 
+async def _speech_rows(db, meeting_id: int) -> "list[dict]":
+    """The meeting's stored rows but its chat, in the shape ``_segment_upsert_rows`` writes back. A row
+    stored without a segment id gets one, since that write needs it."""
+    from sqlalchemy import select
+
+    from .models import Transcription
+
+    rows = (await db.execute(
+        select(Transcription).where(
+            Transcription.meeting_id == meeting_id, Transcription.source.is_distinct_from("chat"),
+        ).order_by(Transcription.start_time, Transcription.id)
+    )).scalars().all()
+    return [{"segment_id": r.segment_id or f"row:{r.id}", "start": r.start_time, "end": r.end_time,
+             "text": r.text, "speaker": r.speaker, "language": r.language, "session_uid": r.session_uid,
+             "source": r.source} for r in rows]
+
+
 async def _write_segment_rows(db, rows) -> None:
     """Execute the upsert for every row on an ALREADY-OPEN session, committing nothing. The caller
     owns the transaction — which is how the import writes the segments and completes the row in one."""
@@ -1258,7 +1275,7 @@ class SqlAlchemyTranscriptStore:
                 "imported_at": data["transcript_import"]["imported_at"],
             }
 
-    async def start_transcription_run(self, user_id, meeting_id, *, lease_sec) -> dict:
+    async def start_transcription_run(self, user_id, meeting_id, *, lease_sec, counted=True) -> dict:
         from sqlalchemy import select
         from sqlalchemy.orm.attributes import flag_modified
 
@@ -1277,16 +1294,33 @@ class SqlAlchemyTranscriptStore:
             if meeting is None:
                 return {"refused": "not_found"}
             data = dict(meeting.data or {})
-            refused = transcription_run.refusal(meeting.status, data, _now())
+            refused = transcription_run.refusal(meeting.status, data, _now(), counted=counted)
             if refused:
                 return {"refused": refused}
-            run = data[transcription_run.FIELD] = transcription_run.started(data, _now(), lease_sec)
+            run = data[transcription_run.FIELD] = transcription_run.started(
+                data, _now(), lease_sec, counted=counted)
             meeting.data = data
             flag_modified(meeting, "data")
             await db.commit()
             return {"run_id": run["id"]}
 
-    async def _finish_transcription_run(self, meeting_id, run_id, outcome, segments=None) -> bool:
+    async def speech_rows(self, meeting_id) -> dict:
+        from sqlalchemy import select
+
+        from . import transcription_run
+        from .models import Meeting
+
+        async with self._session_factory() as db:
+            start, data = (await db.execute(
+                select(Meeting.start_time, Meeting.data).where(Meeting.id == int(meeting_id)))).one()
+            return {
+                "rows": await _speech_rows(db, int(meeting_id)),
+                "started_at": start.replace(tzinfo=start.tzinfo or timezone.utc).timestamp() if start else None,
+                "run": (data or {}).get(transcription_run.FIELD) or {},
+            }
+
+    async def _finish_transcription_run(self, meeting_id, run_id, outcome, *, segments=None,
+                                        replaced=None) -> "Optional[str]":
         from sqlalchemy import delete, select
         from sqlalchemy.orm.attributes import flag_modified
 
@@ -1299,8 +1333,10 @@ class SqlAlchemyTranscriptStore:
             )).scalars().first()
             data = dict(meeting.data or {}) if meeting else {}
             if meeting is None or not transcription_run.holds(meeting.status, data, run_id):
-                return False
+                return "not_found"
             if segments is not None:
+                if await _speech_rows(db, meeting.id) != replaced:
+                    return "changed"
                 await db.execute(delete(Transcription).where(
                     Transcription.meeting_id == meeting.id, Transcription.source.is_distinct_from("chat")))
                 await _write_segment_rows(db, _segment_upsert_rows(meeting.id, segments))
@@ -1309,11 +1345,12 @@ class SqlAlchemyTranscriptStore:
             meeting.data = data
             flag_modified(meeting, "data")
             await db.commit()
-            return True
+            return None
 
-    async def replace_transcript(self, meeting_id, run_id, segments) -> bool:
+    async def replace_transcript(self, meeting_id, run_id, segments, *, replaced, outcome) -> "Optional[str]":
         return await self._finish_transcription_run(
-            meeting_id, run_id, {"state": "done", "segments": len(segments)}, segments)
+            meeting_id, run_id, {"state": "done", "segments": len(segments), **outcome},
+            segments=segments, replaced=replaced)
 
     async def fail_transcription_run(self, meeting_id, run_id, reason) -> None:
         await self._finish_transcription_run(meeting_id, run_id, {"state": "failed", "reason": reason})
@@ -2057,7 +2094,7 @@ class SqlAlchemyTranscriptStore:
                 return False
             await db.execute(delete(Transcription).where(Transcription.meeting_id == meeting_id))
             data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
-            for key in ("recordings", "processed", "notes", "share_grants", "transcript_viewers"):
+            for key in ("recordings", "processed", "notes", "share_grants", "transcript_viewers", "transcription_run"):
                 data.pop(key, None)
             data[ARTIFACT_DELETION_FIELD] = deletion_stamp(
                 "completed", at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))

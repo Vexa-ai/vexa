@@ -119,7 +119,7 @@ def every_master_resolver(repo, storage):
             audio = next((m for m in rec.get("media_files") or [] if m.get("type") == "audio"), None)
             if audio is not None and not rec.get("deletion_pending"):
                 recordings.append((rec, audio))
-        starts = _start_times(recordings)
+        starts, on_the_bots_clock = _start_times(recordings)
         first = min(starts, default=0.0)
         for start, (rec, _) in sorted(zip(starts, recordings), key=lambda pair: pair[0]):
             try:
@@ -133,20 +133,21 @@ def every_master_resolver(repo, storage):
                 ) from e
             if master is None:
                 raise TranscribeFault("no_recording", f"a recording of meeting {meeting_id} cannot be read")
-            yield start - first, master
+            yield start - first, first if on_the_bots_clock else None, master
         if not recordings:
             raise TranscribeFault("no_recording", f"meeting {meeting_id} has no audio recording")
 
     return resolve
 
 
-def _start_times(recordings) -> "list[float]":
+def _start_times(recordings) -> "tuple[list[float], bool]":
     """When each recording started, in epoch seconds, all read off one clock: the bot's capture clock,
-    or the first upload where any recording lacks it."""
+    or the first upload where any recording lacks it. Whether it was the bot's clock is told: an upload is
+    later than the sound in it, which is good enough for an order and not for naming a speaker."""
     captured = [audio.get("capture_started_at_ms") for _, audio in recordings]
     if all(captured):
-        return [ms / 1000 for ms in captured]
+        return [ms / 1000 for ms in captured], True
     if len(recordings) == 1:
-        return [0.0]
+        return [0.0], False
     return [datetime.fromisoformat(rec["created_at"].replace("Z", "+00:00")).timestamp()
-            for rec, _ in recordings]
+            for rec, _ in recordings], False

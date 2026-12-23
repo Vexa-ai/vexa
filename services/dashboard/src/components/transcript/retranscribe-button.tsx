@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertCircle, Check, Loader2, RefreshCw } from "lucide-react";
+import { AlertCircle, Check, Loader2, RefreshCw, Undo2 } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -53,12 +53,12 @@ export function RetranscribeButton({ meeting, onDone }: { meeting: Meeting; onDo
     return () => window.clearInterval(timer);
   }, [run?.state, refresh]);
 
-  const start = async () => {
+  const start = async (request: () => Promise<unknown>) => {
     const before = run?.id;
     setError(null);
     setRequesting(true);
     try {
-      await vexaAPI.transcribeMeeting(meeting.id, language === "auto" ? undefined : language, true);
+      await request();
       await refresh().catch(() => null);
       onDoneRef.current?.();
     } catch (e) {
@@ -70,6 +70,10 @@ export function RetranscribeButton({ meeting, onDone }: { meeting: Meeting; onDo
     }
   };
 
+  const transcribe = () =>
+    vexaAPI.transcribeMeeting(meeting.id, language === "auto" ? undefined : language, true);
+  const restore = () => vexaAPI.restoreTranscript(meeting.id);
+
   const failure = error ?? (run?.state === "failed" ? transcriptionFailure(run) : null);
 
   return (
@@ -77,7 +81,7 @@ export function RetranscribeButton({ meeting, onDone }: { meeting: Meeting; onDo
       {running ? (
         <span className="flex items-center gap-1.5">
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          Transcribing again...
+          Replacing the transcript...
         </span>
       ) : (
         <>
@@ -89,9 +93,20 @@ export function RetranscribeButton({ meeting, onDone }: { meeting: Meeting; onDo
           ) : run?.state === "done" ? (
             <span className="flex items-center gap-1.5">
               <Check className="h-3.5 w-3.5" />
-              Transcribed from the recording
+              {run.restored ? "Previous text put back" : "Transcribed from the recording"}
             </span>
           ) : null}
+          {run?.previous && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 lg:h-8 gap-1.5 text-xs lg:text-sm"
+              onClick={() => start(restore)}
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+              Put previous text back
+            </Button>
+          )}
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button variant="outline" size="sm" className="h-7 lg:h-8 gap-1.5 text-xs lg:text-sm">
@@ -103,14 +118,16 @@ export function RetranscribeButton({ meeting, onDone }: { meeting: Meeting; onDo
               <AlertDialogHeader>
                 <AlertDialogTitle>Transcribe the recording again?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  The present text will be replaced and cannot be brought back. The new text has no speaker
-                  names. The present text stays until the new one is complete.
+                  The present text will be replaced once the new one is complete. It is then kept as the
+                  previous version, and you can put it back. Only one version is kept: a version from an
+                  earlier run is deleted. Speaker names are carried over where the times match; other
+                  lines have no name. A run that takes longer than 10.5 minutes stops and changes nothing.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <LanguagePicker value={language} onValueChange={setLanguage} />
               <AlertDialogFooter>
                 <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction onClick={start}>Replace the transcript</AlertDialogAction>
+                <AlertDialogAction onClick={() => start(transcribe)}>Replace the transcript</AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>

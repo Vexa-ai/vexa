@@ -19,6 +19,7 @@ describe("transcriptionRun", () => {
   it("words every failure", () => {
     const failed = { ...run, state: "failed" as const };
     expect(transcriptionFailure({ ...failed, reason: "no_recording" })).toContain("missing");
+    expect(transcriptionFailure({ ...failed, reason: "not_kept" })).toContain("not replaced");
     expect(transcriptionFailure({ ...failed, reason: "something_new" })).toContain("could not process");
   });
 });

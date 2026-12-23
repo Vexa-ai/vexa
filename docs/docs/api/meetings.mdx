@@ -328,7 +328,8 @@ typed (`{"detail": {"reason": …, "message": …}}`):
   minutes, or no transcription backend is configured.
 
 The request runs on the STT service's **deferred tier** (capacity-reserved so live meetings keep
-priority). A recording is one mixed track, so no segment has a speaker. The detected language is stored as an ISO-639-1 code on every segment.
+priority). A recording is one mixed track, so no segment has a speaker, except where a
+[second run](#transcribe-again) carries the names over. The detected language is stored as an ISO-639-1 code on every segment.
 
 ### Transcribe again
 
@@ -344,11 +345,34 @@ curl -X POST "$API_BASE/meetings/42/transcribe" \
 ```
 
 The transcript you have stays readable until the new one is complete, and is then replaced in one step.
-It cannot be brought back, and the new one has no speaker names. Captured chat lines stay. If the run
-fails or finds no speech, nothing changes. All the meeting's recordings are transcribed, in order.
+Captured chat lines stay. If the run fails or finds no speech, nothing changes. All the meeting's
+recordings are transcribed, in order.
+
+**Speaker names** come from the transcript that is replaced: a new line gets the person who spoke longest
+during it. A line during which nobody spoke, or two people spoke equally long, has no name. Nor has any
+line of a recording whose file does not say when it started (`capture_started_at_ms`).
+
+**A run takes at most 10.5 minutes**, waiting for a busy backend included. A recording that needs longer
+ends with `503 unavailable`: the transcript stays as it was, `data.transcription_run` says `failed` with
+the reason `unavailable`, and the dashboard says that the service was busy or took too long. You can start
+it again, which counts towards the five runs a day.
+
+**The replaced transcript is kept** in the object storage the recordings use, one previous version per
+meeting: the next replacement deletes the one before. `"restore": true` puts it back, speakers included,
+and keeps the present one in its place, so sending it twice changes nothing. It transcribes nothing and
+does not count towards the five runs.
+
+```bash POST /meetings/{meeting_id}/transcribe
+curl -X POST "$API_BASE/meetings/42/transcribe" \
+  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"restore": true}'
+# → { "meeting_id": 42, "segments_stored": 31, "restored": true }
+```
+
+`DELETE /meetings/{meeting_id}` deletes the kept version with the recordings and the transcript.
 
 `data.transcription_run` on `GET /meetings/{meeting_id}` shows the owner the latest run: `state` is
-`running`, `done` or `failed` (with a `reason`). It goes on when the connection of the request that started
+`running`, `done` or `failed` (with a `reason`), and `previous` is there when a version is kept. A run goes on when the connection of the request that started
 it drops. If the server stops in the middle, the run is over at `expires_at`, 12 minutes after it started,
 and another may start.
 
@@ -358,6 +382,9 @@ Besides the refusals above:
 - `409 not_completed`: also while the last live segments of the meeting are still being stored.
 - `429 too_many_runs`: the meeting had five runs in the last 24 hours, failed ones included.
 - `404 no_recording`: also when one of several recordings cannot be read, since its words would be lost.
+- `409 changed`: the transcript was written to while the run worked; it is unchanged by the run.
+- `503 not_kept`: the present transcript could not be stored, so it was not replaced.
+- `404 no_previous`: there is no previous version to put back.
 - `502 empty_result`: no speech was found; the transcript is unchanged.
 
 ## Auto-join

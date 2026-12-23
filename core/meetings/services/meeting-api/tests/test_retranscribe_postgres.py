@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+from datetime import datetime
 
 import pytest
 
@@ -31,11 +32,13 @@ async def store_and_meeting():
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     async with sessions() as db:
         meeting = Meeting(user_id=7, platform="google_meet", platform_specific_id="abc",
-                          status="completed", data={"kept": 1})
+                          status="completed", data={"kept": 1}, start_time=datetime(2026, 6, 20, 9))
         db.add(meeting)
         await db.flush()
         db.add_all([
-            Transcription(meeting_id=meeting.id, segment_id="s1", start_time=0, end_time=2, text="old"),
+            Transcription(meeting_id=meeting.id, segment_id="s1", start_time=0, end_time=2, text="old",
+                          speaker="Ann", session_uid="u1"),
+            Transcription(meeting_id=meeting.id, start_time=2, end_time=3, text="older"),
             Transcription(meeting_id=meeting.id, segment_id="c1", start_time=1, end_time=1, text="link",
                           source="chat"),
         ])
@@ -49,6 +52,11 @@ async def store_and_meeting():
 def segment(sid, **kw):
     return {"segment_id": sid, "start": 0.0, "end": 1.0, "text": "new", "language": "en",
             "source": "deferred", **kw}
+
+
+async def swap(store, mid, run_id, segments, **outcome):
+    rows = (await store.speech_rows(mid))["rows"]
+    return await store.replace_transcript(mid, run_id, segments, replaced=rows, outcome=outcome)
 
 
 async def texts(store, mid):
@@ -72,9 +80,10 @@ async def test_replace_then_a_stale_run_writes_nothing(store_and_meeting):
     store, mid = store_and_meeting
     stale = (await store.start_transcription_run(7, mid, lease_sec=0))["run_id"]
     run = (await store.start_transcription_run(7, mid, lease_sec=60))["run_id"]
-    assert not await store.replace_transcript(mid, stale, [segment("x")])
-    assert await texts(store, mid) == ["link", "old"]
-    assert await store.replace_transcript(mid, run, [segment("n1")])
+    assert await swap(store, mid, stale, [segment("x")]) == "not_found"
+    assert await store.replace_transcript(mid, run, [segment("x")], replaced=[], outcome={}) == "changed"
+    assert await texts(store, mid) == ["link", "old", "older"]
+    assert await swap(store, mid, run, [segment("n1", speaker="Bo")]) is None
     assert await texts(store, mid) == ["link", "new"]
     assert (await run_of(store, mid))["state"] == "done"
 
@@ -83,8 +92,31 @@ async def test_a_write_that_fails_keeps_the_old_rows(store_and_meeting):
     store, mid = store_and_meeting
     run = (await store.start_transcription_run(7, mid, lease_sec=60))["run_id"]
     with pytest.raises(Exception):
-        await store.replace_transcript(mid, run, [segment("n1"), segment("n2", language="x" * 40)])
-    assert await texts(store, mid) == ["link", "old"]
+        await swap(store, mid, run, [segment("n1"), segment("n2", language="x" * 40)])
+    assert await texts(store, mid) == ["link", "old", "older"]
     await store.fail_transcription_run(mid, run, "interrupted")
     latest = await run_of(store, mid)
     assert (latest["state"], latest["reason"]) == ("failed", "interrupted")
+
+
+async def test_the_kept_rows_go_back_whole_and_the_erasure_takes_them(store_and_meeting):
+    from meeting_api.recordings.fakes import InMemoryStorage
+    from meeting_api.transcribe import PreviousTranscripts, delete_previous_transcripts, restore_transcript
+    from meeting_api.transcribe.service import _swap
+
+    store, mid = store_and_meeting
+    before = await store.speech_rows(mid)
+    assert before["started_at"] == datetime.fromisoformat("2026-06-20T09:00:00+00:00").timestamp()
+    storage = InMemoryStorage()
+    versions = PreviousTranscripts(storage)
+    run = (await store.start_transcription_run(7, mid, lease_sec=60))["run_id"]
+    await _swap(store, versions, 7, mid, run, before, [segment("n1", speaker="Bo")], 5.0)
+    assert (await store.speech_rows(mid))["rows"][0]["speaker"] == "Bo"
+    await restore_transcript(store=store, versions=versions, user_id=7, meeting_id=mid)
+    assert (await store.speech_rows(mid))["rows"] == before["rows"]
+    assert len(storage.blobs) == 1
+
+    await store.prepare_completed_artifact_deletion(7, mid)
+    await delete_previous_transcripts(storage, user_id=7, meeting_id=mid)
+    await store.finalize_completed_artifact_deletion(7, mid)
+    assert not storage.blobs and (await store.speech_rows(mid)) == {**before, "rows": [], "run": {}}

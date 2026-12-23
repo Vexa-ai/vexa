@@ -15,11 +15,14 @@ endpoint is refused (`own_backend`), and so is every caller where a service auth
 With `recording_retranscribe` on as well, `{"replace": true}` transcribes a meeting that already has a
 transcript. A run then takes the meeting in the database (`meeting.data.transcription_run`), so it is the
 only one across every process; its hold expires, so a restart does not block the next. It covers all of
-the meeting's recordings, and its result replaces the speech rows in one transaction. A failed or empty
+the meeting's recordings, and its result replaces the speech rows in one transaction. The new rows take
+their speakers from the old by overlap in time (`speakers.py`). The old rows are first written to object
+storage and read back (`previous.py`); `{"restore": true}` swaps them in again, and erasing the meeting
+erases them. A failed or empty
 result leaves the old rows. A meeting takes five runs in 24 hours, whatever their outcome.
 
 ## Front door
-- `build_router(store, stt_for, resolve_master, every_master)`: the mountable route (the unified app mounts it).
+- `build_router(store, stt_for, resolve_master, every_master, versions)`: the mountable route (the unified app mounts it).
 - `transcribe_meeting(...)`: the flow core (callable directly in tests): owner-only,
   only after the meeting ended, a second run refused, per-process in-flight guard.
 - `TranscribeFault`: the typed refusal (`kind` + optional provider status/code).
@@ -32,5 +35,6 @@ result leaves the old rows. A meeting takes five runs in 24 hours, whatever thei
 
 ## Tests
 `tests/test_transcribe_deferred.py`: real backends' answers and what must come of each.
-`tests/test_retranscribe.py`: runs that replace a transcript, and `tests/test_retranscribe_postgres.py`
-the same store methods over Postgres (opt-in).
+`tests/test_retranscribe.py`: runs that replace a transcript, `tests/test_retranscribe_speakers.py`: who a
+new row is named after, and `tests/test_retranscribe_postgres.py` the same store methods over Postgres
+(opt-in).

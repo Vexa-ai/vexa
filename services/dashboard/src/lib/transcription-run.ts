@@ -6,11 +6,17 @@ export interface TranscriptionRun {
   expires_at?: string;
   segments?: number;
   reason?: string;
+  /** The result is the previous transcript, put back. */
+  restored?: boolean;
+  /** The transcript this one replaced, kept and able to be put back. */
+  previous?: { id: string; segments: number };
 }
 
 const FAILURES: Record<string, string> = {
   empty_result: "No speech was found in the recording.",
   no_recording: "The recording is missing or cannot be read.",
+  not_kept: "The present text could not be kept safe, so it was not replaced.",
+  changed: "The transcript was written to meanwhile.",
   interrupted: "The server stopped before it finished.",
   unavailable: "The transcription service was busy or took too long.",
 };

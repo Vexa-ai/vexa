@@ -12,7 +12,8 @@ from meeting_api.collector import transcription_run
 from meeting_api.collector.fakes import InMemoryTranscriptStore
 from meeting_api.recordings.fakes import InMemoryStorage
 from meeting_api.transcribe import (
-    TranscribeFault, build_router, every_master_resolver, service, transcribe_meeting,
+    PreviousTranscripts, TranscribeFault, build_router, every_master_resolver, restore_transcript, service,
+    transcribe_meeting,
 )
 
 OLD = [
@@ -41,7 +42,7 @@ class Stt:
 
 
 async def one_master(meeting_id):
-    yield 0.0, b"RIFF"
+    yield 0.0, None, b"RIFF"
 
 
 def seeded(segments=OLD, **kw):
@@ -51,13 +52,14 @@ def seeded(segments=OLD, **kw):
         user_id=7, platform="google_meet", native_meeting_id="abc", segments=segments, **kw)
 
 
-async def run(store, mid, stt, *, user_id=7, replace=True, every_master=one_master):
+async def run(store, mid, stt, *, user_id=7, replace=True, every_master=one_master, storage=None):
     async def first_master(meeting_id):
         return b"RIFF"
 
     return await transcribe_meeting(
         store=store, stt=stt, resolve_master=first_master, user_id=user_id, meeting_id=mid,
-        every_master=every_master, replace=replace)
+        every_master=every_master, replace=replace,
+        versions=PreviousTranscripts(storage or InMemoryStorage()))
 
 
 async def refused(store, mid, stt, **kw):
@@ -141,7 +143,8 @@ async def test_another_process_running_it_refuses_until_its_hold_expires():
     past = datetime.now(timezone.utc) - timedelta(seconds=1)
     record(store, mid)["expires_at"] = past.isoformat()
     await run(store, mid, Stt(heard("new")))
-    assert not await store.replace_transcript(mid, held["run_id"], [])
+    rows = (await store.speech_rows(mid))["rows"]
+    assert await store.replace_transcript(mid, held["run_id"], [], replaced=rows, outcome={}) == "not_found"
     assert "new" in await texts(store, mid)
 
 
@@ -230,7 +233,7 @@ def test_the_route_replaces_only_with_both_settings_on(monkeypatch):
     async def stt_for(user_id):
         return Stt(heard("new words"))
 
-    app.include_router(build_router(store, stt_for, None, one_master))
+    app.include_router(build_router(store, stt_for, None, one_master, PreviousTranscripts(InMemoryStorage())))
     client = TestClient(app)
 
     def post(features, body):
@@ -242,4 +245,132 @@ def test_the_route_replaces_only_with_both_settings_on(monkeypatch):
     assert (off.status_code, off.json()["detail"]["reason"]) == (409, "already_transcribed")
     both = "recording_transcribe,recording_retranscribe"
     assert post(both, {}).status_code == 409
+    assert post(both, {"restore": True}).json()["detail"]["reason"] == "no_previous"
     assert post(both, {"replace": True}).json() == {"meeting_id": mid, "segments_stored": 1, "language": "en"}
+    assert post("recording_transcribe", {"restore": True}).json()["detail"]["feature"] == "recording_retranscribe"
+    assert post(both, {"restore": True, "replace": True}).status_code == 422
+    assert post(both, {"restore": True}).json() == {"meeting_id": mid, "segments_stored": 1, "restored": True}
+
+
+# --- the replaced transcript: kept, put back, erased with the meeting ------------------------------------
+
+async def restore(store, mid, storage, user_id=7):
+    return await restore_transcript(
+        store=store, versions=PreviousTranscripts(storage), user_id=user_id, meeting_id=mid)
+
+
+async def test_the_replaced_text_is_kept_once_and_put_back():
+    store, mid = seeded()
+    before = (await store.speech_rows(mid))["rows"]
+    storage = InMemoryStorage()
+    await run(store, mid, Stt(heard("second")), storage=storage)
+    assert len(storage.blobs) == 1
+    await restore(store, mid, storage)
+    assert (await store.speech_rows(mid))["rows"] == before
+    assert record(store, mid)["restored"] is True
+    await restore(store, mid, storage)
+    assert sorted(await texts(store, mid)) == ["a link", "second"]
+    await run(store, mid, Stt(heard("third")), storage=storage)
+    assert len(storage.blobs) == 1
+    await restore(store, mid, storage)
+    assert "second" in await texts(store, mid)
+
+
+async def test_putting_back_is_the_owners_and_outside_the_daily_bound():
+    store, mid = seeded()
+    storage = InMemoryStorage()
+    await run(store, mid, Stt(heard("new")), storage=storage)
+    with pytest.raises(TranscribeFault) as ei:
+        await restore(store, mid, storage, user_id=8)
+    assert ei.value.kind == "not_found"
+    for _ in range(transcription_run.MAX_RUNS + 1):
+        await restore(store, mid, storage)
+    assert len(record(store, mid)["recent"]) == 1
+    await store.start_transcription_run(7, mid, lease_sec=600)
+    with pytest.raises(TranscribeFault) as ei:
+        await restore(store, mid, storage)
+    assert ei.value.kind == "already_running"
+
+
+class LosesWrites(InMemoryStorage):
+    async def upload(self, key, data, *, content_type):
+        await super().upload(key, data[:-1], content_type=content_type)
+
+
+class RefusesWrites(InMemoryStorage):
+    async def upload(self, key, data, *, content_type):
+        raise ConnectionError("storage is down")
+
+
+@pytest.mark.parametrize("storage", [LosesWrites(), RefusesWrites()])
+async def test_a_text_that_cannot_be_kept_is_not_replaced(storage):
+    store, mid = seeded()
+    assert await refused(store, mid, Stt(heard("new")), storage=storage) == "not_kept"
+    assert "old words" in await texts(store, mid) and "previous" not in record(store, mid)
+
+
+async def test_a_row_written_between_the_copy_and_the_swap_refuses_it():
+    store, mid = seeded()
+    storage = InMemoryStorage()
+    await run(store, mid, Stt(heard("second")), storage=storage)
+    kept = set(storage.blobs)
+
+    async def written_to():
+        store._meetings[mid]["segments"]["late"] = {"segment_id": "late", "start": 9.0, "end": 9.5, "text": "late"}
+        return heard("third")
+
+    assert await refused(store, mid, Stt(written_to), storage=storage) == "changed"
+    assert set(storage.blobs) == kept
+    assert {"second", "late"} <= set(await texts(store, mid))
+    await restore(store, mid, storage)
+    assert "old words" in await texts(store, mid)
+
+
+def app_over(store, storage):
+    from meeting_api import create_app
+
+    return TestClient(create_app(transcript_store=store, storage=storage))
+
+
+async def test_deleting_the_meeting_deletes_the_kept_text():
+    store, mid = seeded()
+    storage = InMemoryStorage()
+    await storage.upload(f"previous-transcripts/7/{mid}0/x.json", b"another meeting", content_type="x")
+    await run(store, mid, Stt(heard("new")), storage=storage)
+    assert len(storage.blobs) == 2
+    assert app_over(store, storage).delete(f"/meetings/{mid}", headers={"x-user-id": "7"}).status_code == 204
+    assert list(storage.blobs) == [f"previous-transcripts/7/{mid}0/x.json"]
+    assert transcription_run.FIELD not in store._meetings[mid]["data"]
+
+
+async def test_a_kept_text_that_cannot_be_deleted_keeps_the_deletion_open():
+    class RefusesDeletes(InMemoryStorage):
+        refuse = True
+
+        async def delete(self, key):
+            if self.refuse:
+                raise ConnectionError("storage is down")
+            await super().delete(key)
+
+    store, mid = seeded()
+    storage = RefusesDeletes()
+    await run(store, mid, Stt(heard("new")), storage=storage)
+    client = app_over(store, storage)
+    with pytest.raises(ConnectionError):
+        client.delete(f"/meetings/{mid}", headers={"x-user-id": "7"})
+    assert store._meetings[mid]["data"]["artifact_deletion"]["state"] == "pending"
+    storage.refuse = False
+    assert client.delete(f"/meetings/{mid}", headers={"x-user-id": "7"}).status_code == 204
+    assert not storage.blobs
+
+
+async def test_a_meeting_deleted_during_the_run_leaves_no_kept_text():
+    store, mid = seeded()
+    storage = InMemoryStorage()
+
+    async def deleted():
+        await store.prepare_completed_artifact_deletion(7, mid)
+        return heard("new")
+
+    assert await refused(store, mid, Stt(deleted), storage=storage) == "not_found"
+    assert not storage.blobs
