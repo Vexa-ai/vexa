@@ -18,8 +18,6 @@
  * and a package may hold MORE THAN ONE top-level module — every one of them is a sibling name:
  *   runtime_kernel · gateway · gateway_conformance · meeting_api ·
  *   admin_api · identity_core · agent_api ·
- *   core/flows, one package over seven: flows · flows_defs · flows_integrations · flows_schema ·
- *     flows_steps · flows_timeline · flows_worker
  * (P2 folded the standalone transcription_collector INTO meeting_api — that package is gone.)
  *
  * Why a curated allowed-edges table instead of reading pyproject `dependencies`: the only legit
@@ -36,11 +34,7 @@ const SKIP = new Set(["node_modules", "dist", ".turbo", "__pycache__", ".venv"])
 const skippable = (n) => n.startsWith(".") || SKIP.has(n);
 
 // The trees that may hold Python packages (not services/).
-// `core/flows` was missing from this list for as long as the domain has existed, so its 21k lines
-// were the only Python in `core/` that gate:isolation-py, gate:graph-py and gate:test-isolation had
-// never read — the domain whose own README states the strictest boundary rule in the tree ("the
-// engine imports stdlib only at module scope") was the one nothing checked.
-const ROOTS = ["meetings", "core/agent", "core/flows", "core/signals"];
+const ROOTS = ["meetings"];
 
 // ── allowed cross-package edges ───────────────────────────────────────────────────────────────
 // importer-module → set of sibling modules it MAY import (src→src). Each edge carries a reason so
@@ -84,8 +78,7 @@ function walkDirs(dir, acc = []) {
  *  its alphabetically-first one and the other six were invisible to all three Python gates. Invisible
  *  in the direction that matters — a name absent from SIBLINGS is read as stdlib or third-party, so
  *  an import of `flows_steps` from another package passed as an outside dependency rather than as
- *  the cross-package edge it is. core/flows is that package: `flows`, `flows_defs`,
- *  `flows_integrations`, `flows_schema`, `flows_steps`, `flows_timeline`, `flows_worker`.
+ *  the cross-package edge it is.
  *
  *  A gate that silently narrows its own subject is the expensive kind: it prints VERIFIED over a
  *  scan that never looked. Every module is a sibling name now, and the importing module is read from

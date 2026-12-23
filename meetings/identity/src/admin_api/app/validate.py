@@ -5,8 +5,8 @@ table or the delegation key. Two kinds of bearer answer the same shape, `Validat
 
   * an API key (`vxa_…`): the account behind it, its scopes (`["legacy"]` for an unscoped row) and
     THE admin test (`signin_allow.is_admin`). An expired key is 401; every hit bumps `last_used_at`.
-  * a worker's delegation token (`vxd_…`), minted per dispatch by agent-api (`core/agent/shared/
-    delegation.py`, vendored here byte for byte) and verified with `VEXA_MCP_DELEGATION_SECRET`. It
+  * a delegation token (`vxd_…`, delegation.v1), minted per dispatch by a service that holds the
+    same key and verified with `VEXA_MCP_DELEGATION_SECRET`. It
     says WHO the worker acts for and the ceiling the dispatch was granted. The account must still
     exist: a token minted for a deleted user names nobody. Scopes are the two service domains a
     person's agent acts in (`bot`, `tx`) — never `browser`, never admin — and the ceiling travels on
@@ -153,7 +153,7 @@ class ValidatedIdentity(BaseModel):
     # emailed link they redeemed, or a provider that vouched for it (`public_profile.email_verified`,
     # kept with the address it proves). Always stated, positive evidence: an account made with an
     # API call, or one whose address changed since, is `false`. Anything keyed by the address alone
-    # (a CRM Person claim) asks for `true`; a resolver that finds it missing reads `false`.
+    # asks for `true`; a resolver that finds it missing reads `false`.
     email_verified: bool = False
 
 
@@ -335,7 +335,7 @@ def _ceiling(scope: Any) -> Dict[str, Any]:
     out: Dict[str, Any] = {"regime": regime, "workspaces": workspaces}
     if delegation_mod.is_shared(scope):
         out["shared"] = True    # carried on, so every service can refuse a person-wide read
-    # WHO READS IT, BEYOND "OTHER PEOPLE" (rooms): carried on only beside `shared`, so crm-api can
+    # WHO READS IT, BEYOND "OTHER PEOPLE" (rooms): carried on only beside `shared`, so a service can
     # answer a cross-org room with public fields only. A value that is not the one word is refused.
     if "audience" in scope:
         if not delegation_mod.is_cross_org(scope) or not out.get("shared"):

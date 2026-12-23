@@ -39,9 +39,9 @@ test("a tree whose surfaces all read VERSION, and nothing else states one, is cl
 });
 
 test("a surface that differs from VERSION goes red, naming both numbers", () => {
-  const errs = check({ "core/crm/pyproject.toml": (t) => t.replace('version = "1.2.3"', 'version = "1.2.2"') });
+  const errs = check({ "meetings/runtime/pyproject.toml": (t) => t.replace('version = "1.2.3"', 'version = "1.2.2"') });
   assert.equal(errs.length, 1);
-  assert.match(errs[0], /core\/crm\/pyproject\.toml reads 1\.2\.2, VERSION reads 1\.2\.3/);
+  assert.match(errs[0], /meetings\/runtime\/pyproject\.toml reads 1\.2\.2, VERSION reads 1\.2\.3/);
 });
 
 for (const [what, file, body, version] of [

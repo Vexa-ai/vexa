@@ -59,7 +59,6 @@ COPY pnpm-workspace.yaml pnpm-lock.yaml package.json tsconfig.base.json turbo.js
 # deps all live under meetings/bot/modules/*). The browser, dashboard and
 # Python clients are intentionally
 # NOT copied: the bot depends on none of them.
-COPY core ./core
 COPY brain ./brain
 COPY meetings/bot ./meetings/bot
 COPY meetings/clients/mcp ./meetings/clients/mcp

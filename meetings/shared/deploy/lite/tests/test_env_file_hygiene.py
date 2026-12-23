@@ -72,8 +72,6 @@ def test_lite_up_strips_inline_comments_and_quotes_interpolations():
     assert "s/[[:space:]]+#.*$$//" in mk, "`envv` must strip inline comments"
     for var in ("$$ADMIN_TK", "$$TX_URL", "$$TX_TOKEN", "$$IMG"):
         assert f'"{var}"' in mk, f"{var} must be QUOTED where it reaches docker run (word-split → bad image ref)"
-    # CLAUDE_MOUNT is the deliberate exception: it carries multiple argv words.
-    assert '"$$CLAUDE_MOUNT"' not in mk, "CLAUDE_MOUNT must stay unquoted — it is multiple argv words by design"
 
 
 @pytest.mark.skipif(not (ROOT / "meetings" / "shared" / "deploy" / "compose" / ".env.example").exists(), reason="no env example")

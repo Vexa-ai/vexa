@@ -10,8 +10,8 @@
 # The runtime starts each bot as a uid of its own (never root, no supplementary group) with a
 # private HOME. Everything this bot touches is its own:
 #  * its OWN X display: an Xvfb run as this uid on a display number it picks itself, with access
-#    control on and a fresh cookie in this HOME (bin/bot-display cookie), so no other bot, no agent
-#    worker and no service can open it — see, record or drive it. Before the bot runs, both of the
+#    control on and a fresh cookie in this HOME (bin/bot-display cookie), so no other bot
+#    and no service can open it — see, record or drive it. Before the bot runs, both of the
 #    display's sockets are checked to be this Xvfb's (bin/bot-display check); if the display dies,
 #    the bot's whole process group goes with it;
 #  * its OWN PulseAudio daemon, socket in its HOME (0700), with the tts_sink → virtual_mic graph the

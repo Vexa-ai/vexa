@@ -97,8 +97,7 @@ def apply_shm(spec: dict, container: dict, size: str) -> None:
                                  {"name": SHM_VOLUME, "mountPath": "/dev/shm"}]
 
 
-# A workload id is the caller's (a chat unit is `agent-<subject>-chat-scaffold-<token_urlsafe>`:
-# capitals, `_`, past 63 characters), but a Pod name, a container name and a label value are not.
+# A workload id is the caller's (capitals, `_`, past 63 characters), but a Pod name, a container name and a label value are not.
 _DNS1123_LABEL = re.compile(r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$")
 _LABEL_VALUE = re.compile(r"^[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$")
 _NAME_MAX = 63
@@ -137,15 +136,15 @@ GPU_RESOURCE = "nvidia.com/gpu"
 # the runtime itself is allowed to run.
 TOLERATIONS_ENV = "RUNTIME_K8S_TOLERATIONS"      # JSON array of toleration objects
 NODE_SELECTOR_ENV = "RUNTIME_K8S_NODE_SELECTOR"  # JSON object of node-label selectors
-# File-shaped credentials for spawned workloads: a harness that reads a SUBSCRIPTION file (codex:
-# ~/.codex/auth.json) gets it from a Secret, since a bare Pod inherits no mounts. JSON
+# File-shaped credentials for spawned workloads: a program that reads a SUBSCRIPTION file
+# gets it from a Secret, since a bare Pod inherits no mounts. JSON
 # array of {"secret": <name>, "file": <the one key>, "mountPath": <the file's path>}, mounted read-only
 # — a token refresh cannot persist, so keep the Secret fresh operator-side.
 #
 # ONE NAMED KEY PER MOUNT, AND NEVER A MODEL KEY (H5/W1). A whole-Secret mount puts every key of that
 # Secret into the worker, and the model's shell reads whatever the worker holds; so each mount names
 # the one key it carries, and a key that is a model-provider API key, the model proxy's sealing key or
-# the internal tier's secret is refused — those live with agent-api and the model proxy alone. A
+# the internal tier's secret is refused — those stay with the services that own them. A
 # refused entry fails the spawn loudly, never quietly mounting less.
 SECRET_MOUNTS_ENV = "RUNTIME_K8S_SECRET_MOUNTS"  # JSON array of {secret, file, mountPath}
 CRED_VOLUME_PREFIX = "cred-"
@@ -342,8 +341,7 @@ def apply_extra_ca(spec: dict, container: dict, ca: dict) -> None:
 def _runtime_scheduling_env() -> dict[str, str]:
     """The runtime's own scheduling knobs from its PROCESS env (set by the chart on the runtime
     Deployment). Overlaid onto the per-workload spawn env for ``pod_overrides`` — spec.env cannot
-    carry these: it is built per-workload by different producers (meeting-api for a bot, agent-api for
-    an agent worker), whereas the scheduling constraints are a property of the runtime/backend."""
+    carry these: it is built per-workload by its caller (meeting-api for a bot), whereas the scheduling constraints are a property of the runtime/backend."""
     return {k: os.environ[k] for k in (TOLERATIONS_ENV, NODE_SELECTOR_ENV, SECRET_MOUNTS_ENV, EXTRA_CA_ENV)
             if os.environ.get(k)}
 
@@ -490,7 +488,7 @@ def pod_overrides(env: dict[str, str], *, container_name: str,
         volumes.append({"name": name, "secret": {"secretName": sm["secret"],
                                                  "items": [{"key": sm["file"], "path": sm["file"]}]}})
         # single-FILE mount (subPath): the surrounding directory stays writable — required by
-        # harnesses that treat their config dir as state (codex: sqlite under ~/.codex); mountPath
+        # harnesses that treat their config dir as state (state kept beside the file); mountPath
         # is the file's full path and `file` is the Secret key
         volume_mounts.append({"name": name, "mountPath": sm["mountPath"], "readOnly": True,
                               "subPath": sm["file"]})
@@ -507,7 +505,7 @@ def pod_overrides(env: dict[str, str], *, container_name: str,
     # container — image, env, command — and the API server rejects the Pod
     # (`spec.containers[0].image: Required value`), killing the spawn instantly. Proven live
     # 2026-08-23: the volumeMounts-only entry here was rejected by the API server on the first real
-    # agent-worker spawn on k8s (bots never mount, so the M2 bot proof never exercised it). The
+    # spawn with mounts on k8s (bots never mount, so the M2 bot proof never exercised it). The
     # answer was briefly to emit the COMPLETE container here; owning the whole Pod object in
     # ``build_pod`` replaced that workaround and let the overlay go back to being minimal.
     spec: dict = {}
@@ -819,7 +817,7 @@ class K8sBackend:
         # The workspace mount set and the runtime's OWN scheduling constraints both shape the Pod.
         # The latter live in the runtime's PROCESS env (the chart sets them on the runtime
         # Deployment), not in the per-workload spec.env — which is built per-workload by different
-        # producers (meeting-api for a bot, agent-api for a worker) — so they ride overlay_env: they
+        # producers (meeting-api for a bot) — so they ride overlay_env: they
         # shape the Pod without becoming container config the workload never asked for.
         pod = build_pod(
             name=name,

@@ -42,14 +42,13 @@ class Org(Base):
     """The org as a first-class object (MIGRATION-0008).
 
     Identity is its one writer. One row per install for now (`DEFAULT_ORG_ID`, created by the
-    convergence); the columns are what later per-org policy, CRM and billing hang on, so a second org
+    convergence); the columns are what later per-org policy and billing hang on, so a second org
     is a data change rather than a refactor:
 
     - ``policy_source`` names the policy tier agent-api resolves for this org: ``_global`` (the
       install's company layer) for the default org; later ``_orgs/<id>``.
-    - ``crm_org_id`` ties the org to its CRM organisation (crm-api's ``CRM_ORG_ID``, its ``org_id``
-      key). NULL means "not bound yet"; the convergence stamps it from ``CRM_ORG_ID`` when admin-api
-      is given it.
+    - ``crm_org_id`` is an identifier an outside customer-records system may use for the org. Nothing
+      here writes or reads it; an existing value is kept.
     - ``billing_account`` is where the org's billing account will hang. A field only: nothing reads
       it yet."""
     __tablename__ = "orgs"
@@ -58,8 +57,8 @@ class Org(Base):
     name = Column(String(200), nullable=False)
     policy_source = Column(String(255), nullable=False, server_default=text("'_global'"),
                            default="_global")
-    #: ``org`` (a company) or ``personal`` (an individual account's org of one, ``p-<user id>``: the
-    #: boundary of their personal CRM). Every org a migration creates is ``org``.
+    #: ``org`` (a company) or ``personal`` (an individual account's org of one,
+    #: ``p-<user id>``). Every org a migration creates is ``org``.
     kind = Column(String(16), nullable=False, server_default=text("'org'"), default="org")
     crm_org_id = Column(String(255), nullable=True)
     billing_account = Column(String(255), nullable=True)
@@ -123,7 +122,7 @@ class User(Base):
         # UNIQUE upgrade is an operator step AFTER reconciling the duplicates — the SQL to find
         # them, and the CONCURRENTLY build, are in schema/MIGRATION-0007-users-email-lower.md.
         Index("ix_users_email_lower", text("lower(email)")),
-        # The public profile's opaque handle (app/public_profile.py): directory reads and crm-api's live
+        # The public profile's opaque handle (app/public_profile.py): directory reads and an internal service's live
         # reads find a profile by it. NON-UNIQUE: a handle is random (16+ bytes), and a unique build
         # that ever met a collision would fail the boot (`_sync_indexes`, #1186). Being non-unique, it
         # is built CONCURRENTLY after the convergence commits, never under its lock on `users`.
@@ -147,7 +146,7 @@ class Principal(Base):
       beside the principal; it never widens what the principal reaches.
     - ``status``: ``active`` or ``disabled``. identity refuses a disabled principal's tokens.
 
-    There is no persons table: the human is the CRM person record (crm-api)."""
+    There is no persons table."""
     __tablename__ = "principals"
 
     id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
@@ -189,7 +188,7 @@ class Workspace(Base):
 class Membership(Base):
     """A principal's role on a resource: ``workspace:<id>``, or ``room:<id>`` for a CLOSED room (an
     open room's membership is derived from its workspace's). ``principal_id`` is an account id (the
-    person is their CRM record; there is no persons table) or, later, a ``ws:<id>`` principal.
+    there is no persons table) or, later, a ``ws:<id>`` principal.
     ``data`` holds the roster's display extras (``email``, ``discoverable``)."""
     __tablename__ = "memberships"
 

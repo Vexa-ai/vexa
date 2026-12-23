@@ -1,7 +1,6 @@
 %% GENERATED — pnpm arch:dsl --write
 flowchart LR
   subgraph tenant["tenant boundary"]
-    agent_api["agent-api"]
     conformance["conformance"]
     gateway["gateway"]
     admin_api["admin-api"]
@@ -17,19 +16,14 @@ flowchart LR
     claude_plugin["claude-plugin"]
     segments_table["transcription_segments (table)"]
     runtime["runtime"]
-    model_proxy["model-proxy"]
-    agent_worker["agent-worker"]
     redis["redis"]
     postgres["postgres"]
     object_store["object-store"]
     livekit["livekit"]
     dashboard["dashboard"]
-    flows_api["flows-api"]
-    flows_worker["flows-worker"]
+    flows_api["flows engine (external)"]
     credentials_broker["credential-broker"]
     credentials_vault["OpenBao (optional)"]
-    crm_api["crm-api"]
-    signals_service["signals"]
     brain_api["brain-api"]
     brain_broker["brain-broker"]
     brain_pkg["brain-pkg"]
@@ -39,10 +33,5 @@ flowchart LR
   meeting_api ==>|"audio -> tenant-hosted"| transcription
   discord_bot ==>|"audio -> tenant-hosted"| transcription
   meeting_api ==>|"audio -> tenant-hosted"| transcription
-  signal_model["signal model"]
-  signals_service ==>|"transcript -> external-saas"| signal_model
-  model_provider["model provider"]
-  model_proxy ==>|"transcript -> external-saas"| model_provider
-  agent_api ==>|"transcript -> external-saas"| model_provider
   customer_webhook["customer webhook"]
   meeting_api ==>|"metadata -> external-saas"| customer_webhook

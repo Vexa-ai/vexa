@@ -83,11 +83,11 @@ def test_profile_default_applies_when_the_caller_omits_resources():
     rt = _runtime(be, {
         "meeting-bot": Profile(name="meeting-bot", runnable=Runnable(image="bot"),
                                resources=Resources(cpu=1.0, memoryMb=2048)),
-        "agent": Profile(name="agent", runnable=Runnable(image="worker"),
+        "worker": Profile(name="worker", runnable=Runnable(image="worker"),
                          resources=Resources(cpu=0.5, memoryMb=1024)),
     })
     rt.create(WorkloadSpec(workloadId="mtg-2", profile="meeting-bot", env={}))
-    rt.create(WorkloadSpec(workloadId="agent-2", profile="agent", env={}))
+    rt.create(WorkloadSpec(workloadId="worker-2", profile="worker", env={}))
     assert be.calls[0]["resources"] == Resources(cpu=1.0, memoryMb=2048)
     assert be.calls[1]["resources"] == Resources(cpu=0.5, memoryMb=1024)  # INDEPENDENTLY sized
 
@@ -225,17 +225,13 @@ def test_k8s_start_submits_the_pod_via_create_stdin(monkeypatch):
     assert pod["spec"]["containers"][0]["resources"]["limits"] == {"cpu": "2000m", "memory": "4096Mi"}
 
 
-# ── C3 · the two profiles are sized independently from the runtime's env ─────────────────────
-def test_default_registry_sizes_the_two_profiles_independently(monkeypatch):
+# ── C3 · the bot is sized from the runtime's env ─────────────────────
+def test_default_registry_sizes_the_bot(monkeypatch):
     monkeypatch.setenv("BROWSER_IMAGE", "bot:test")
-    monkeypatch.setenv("AGENT_IMAGE", "vexaai/vexa-agent-api:test")
     monkeypatch.setenv("RUNTIME_BOT_CPU", "1")
     monkeypatch.setenv("RUNTIME_BOT_MEMORY_MB", "2048")
-    monkeypatch.setenv("RUNTIME_AGENT_WORKER_CPU", "0.5")
-    monkeypatch.setenv("RUNTIME_AGENT_WORKER_MEMORY_MB", "1024")
     reg = default_registry()
     assert reg.get("meeting-bot").resources == Resources(cpu=1.0, memoryMb=2048)
-    assert reg.get("agent").resources == Resources(cpu=0.5, memoryMb=1024)
 
 
 def test_the_discord_bot_is_sized_apart_from_the_meeting_bot(monkeypatch):
@@ -252,19 +248,15 @@ def test_the_discord_bot_is_sized_apart_from_the_meeting_bot(monkeypatch):
 def test_default_registry_emits_no_resources_when_unset(monkeypatch):
     """The chart's unset case: no env ⇒ no profile default ⇒ the optional contract is preserved."""
     monkeypatch.setenv("BROWSER_IMAGE", "bot:test")
-    monkeypatch.setenv("AGENT_IMAGE", "vexaai/vexa-agent-api:test")
-    for key in ("RUNTIME_BOT_CPU", "RUNTIME_BOT_MEMORY_MB",
-                "RUNTIME_AGENT_WORKER_CPU", "RUNTIME_AGENT_WORKER_MEMORY_MB"):
+    for key in ("RUNTIME_BOT_CPU", "RUNTIME_BOT_MEMORY_MB"):
         monkeypatch.delenv(key, raising=False)
     reg = default_registry()
     assert reg.get("meeting-bot").resources is None
-    assert reg.get("agent").resources is None
 
 
 def test_partial_profile_sizing_is_honoured(monkeypatch):
     """Memory only (the common quota shape: memory is the scarce resource) is a legal sizing."""
     monkeypatch.setenv("BROWSER_IMAGE", "bot:test")
-    monkeypatch.setenv("AGENT_IMAGE", "a:test")
     monkeypatch.delenv("RUNTIME_BOT_CPU", raising=False)
     monkeypatch.setenv("RUNTIME_BOT_MEMORY_MB", "2048")
     reg = default_registry()
@@ -278,7 +270,6 @@ def test_malformed_profile_sizing_is_fatal_at_boot(monkeypatch):
     """A silently dropped resource constraint is exactly the bug this fixes — a non-numeric knob
     must fail loud at registry construction, never fail open into an unsized spawn."""
     monkeypatch.setenv("BROWSER_IMAGE", "bot:test")
-    monkeypatch.setenv("AGENT_IMAGE", "a:test")
     monkeypatch.setenv("RUNTIME_BOT_CPU", "one-and-a-half")
     with pytest.raises(ValueError, match="RUNTIME_BOT_CPU"):
         default_registry()
@@ -286,7 +277,6 @@ def test_malformed_profile_sizing_is_fatal_at_boot(monkeypatch):
 
 # ── C4 · the meeting bot's CPU limit can sit above its request ───────────────────────────────
 _SIZING_ENV = ("RUNTIME_BOT_CPU", "RUNTIME_BOT_CPU_LIMIT", "RUNTIME_BOT_MEMORY_MB",
-               "RUNTIME_AGENT_WORKER_CPU", "RUNTIME_AGENT_WORKER_MEMORY_MB",
                *(f"{k}_{p}" for k in ("RUNTIME_BOT_CPU", "RUNTIME_BOT_CPU_LIMIT", "RUNTIME_BOT_MEMORY_MB")
                  for p in ("GOOGLE_MEET", "TEAMS", "ZOOM")))
 
@@ -294,7 +284,6 @@ _SIZING_ENV = ("RUNTIME_BOT_CPU", "RUNTIME_BOT_CPU_LIMIT", "RUNTIME_BOT_MEMORY_M
 def _sized_registry(monkeypatch, **env):
     """default_registry() with exactly ``env`` set among the sizing knobs, the rest unset."""
     monkeypatch.setenv("BROWSER_IMAGE", "bot:test")
-    monkeypatch.setenv("AGENT_IMAGE", "vexaai/vexa-agent-api:test")
     for key in (*_SIZING_ENV, k8s_backend.TOLERATIONS_ENV, k8s_backend.NODE_SELECTOR_ENV):
         monkeypatch.delenv(key, raising=False)
     for key, value in env.items():
@@ -347,8 +336,7 @@ def test_bot_cpu_limit_above_the_request_gives_burstable_sizing(monkeypatch):
     """Request 1, limit 2: the scheduler reserves one core, the bot may burn two. Memory keeps
     request = limit, so the only thing that makes the Pod Burstable is the CPU limit."""
     reg = _sized_registry(monkeypatch, RUNTIME_BOT_CPU="1", RUNTIME_BOT_CPU_LIMIT="2",
-                          RUNTIME_BOT_MEMORY_MB="2560",
-                          RUNTIME_AGENT_WORKER_CPU="0.5", RUNTIME_AGENT_WORKER_MEMORY_MB="1024")
+                          RUNTIME_BOT_MEMORY_MB="2560")
     assert reg.get("meeting-bot").resources == ProfileResources(
         cpu=1.0, memoryMb=2560, cpuLimit=2.0,
     )
@@ -359,11 +347,6 @@ def test_bot_cpu_limit_above_the_request_gives_burstable_sizing(monkeypatch):
         "limits": {"cpu": "2000m", "memory": "2560Mi"},
     }
     assert resources["requests"]["memory"] == resources["limits"]["memory"]
-    # The agent worker has no limit knob: still one value per dimension.
-    assert resource_requirements(reg.get("agent").resources) == {
-        "requests": {"cpu": "500m", "memory": "1024Mi"},
-        "limits": {"cpu": "500m", "memory": "1024Mi"},
-    }
 
 
 def test_fractional_bot_cpu_limit_maps_to_millicores(monkeypatch):
@@ -429,11 +412,10 @@ def test_a_caller_cannot_send_a_cpu_limit():
         })
 
 
-@pytest.mark.parametrize("key", ["RUNTIME_BOT_CPU", "RUNTIME_AGENT_WORKER_CPU"])
+@pytest.mark.parametrize("key", ["RUNTIME_BOT_CPU"])
 def test_a_sub_millicore_cpu_is_fatal_at_boot(monkeypatch, key):
     """Kubernetes CPU is whole millicores: 0.0004 would be declared "0m", a Pod asking for no CPU."""
     monkeypatch.setenv("BROWSER_IMAGE", "bot:test")
-    monkeypatch.setenv("AGENT_IMAGE", "a:test")
     monkeypatch.setenv(key, "0.0004")
     with pytest.raises(ValueError, match=key):
         default_registry()

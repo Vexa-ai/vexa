@@ -2,11 +2,11 @@
 
 * the admin key the services run with is none of the values admin-api refuses as published (its own
   config.v1 `forbidden_values`, read from the image);
-* admin-api reads its delegation store the way it admits a worker's token: the function its
+* admin-api reads its delegation store the way it admits a delegation token: the function its
   /internal/validate awaits on the delegation module (found in validate.py, so a rename fails this
   check by name instead of passing on a stale one), run with admin-api's own environment, admits a
   probe token only while its live record exists, refuses it once a revocation key exists too, and
-  refuses one never recorded (an unreachable store makes /internal/validate refuse every worker's
+  refuses one never recorded (an unreachable store makes /internal/validate refuse every delegated
   token with 503).
 
 Stdlib only; runs as root; never prints a value. Exits 1 naming what failed.
@@ -85,7 +85,7 @@ def main() -> int:
             print(f"  ✗ services: {f}", file=sys.stderr)
         return 1
     print(f"  ✓ services: the admin key is none of the {len(published)} published values; "
-          "admin-api admits a worker token only while its live record exists and no revocation does")
+          "admin-api admits a delegation token only while its live record exists and no revocation does")
     return 0
 
 

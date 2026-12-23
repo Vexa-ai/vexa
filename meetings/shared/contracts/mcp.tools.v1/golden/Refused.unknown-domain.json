@@ -7,6 +7,6 @@
     "depends_on": [
       "identity"
     ],
-    "base_url_env": "AGENT_API_URL"
+    "base_url_env": "MEETING_API_URL"
   }
 }

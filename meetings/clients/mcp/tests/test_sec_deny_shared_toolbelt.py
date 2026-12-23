@@ -55,17 +55,17 @@ def test_an_unreadable_table_shows_a_shared_caller_nothing():
 
 def test_the_manifest_carries_a_tools_shared_declaration_and_refuses_another_word():
     from vexa_mcp.manifest import ManifestError, assemble
-    doc = {"contract": "mcp.tools.v1", "domain": "agent", "source": "oss", "owner": "core/agent",
-           "base_url_env": "AGENT_API_URL", "served_at": "/.well-known/mcp-tools.json",
+    doc = {"contract": "mcp.tools.v1", "domain": "meetings", "source": "oss", "owner": "meetings/meeting-api",
+           "base_url_env": "MEETING_API_URL", "served_at": "/.well-known/mcp-tools.json",
            "depends_on": ["identity"],
            "tools": [{"name": "workspace_read", "identity": "user", "auth": "subject",
-                      "requires": ["agent"], "route": {"method": "GET", "path": "/api/workspace/file"},
+                      "requires": ["meetings"], "route": {"method": "GET", "path": "/api/workspace/file"},
                       "shared": "allow"},
                      {"name": "people_followups", "identity": "user", "auth": "subject",
-                      "requires": ["agent"], "route": {"method": "GET", "path": "/api/people/followups"},
+                      "requires": ["meetings"], "route": {"method": "GET", "path": "/api/people/followups"},
                       "shared": "refuse"}]}
-    asm = assemble([doc], deployed={"agent", "identity"}, env={})
+    asm = assemble([doc], deployed={"meetings", "identity"}, env={})
     assert {t.name: t.shared for t in asm.tools} == {"workspace_read": "allow", "people_followups": "refuse"}
     bad = {**doc, "tools": [{**doc["tools"][0], "shared": True}]}
     with pytest.raises(ManifestError):
-        assemble([bad], deployed={"agent", "identity"}, env={})
+        assemble([bad], deployed={"meetings", "identity"}, env={})

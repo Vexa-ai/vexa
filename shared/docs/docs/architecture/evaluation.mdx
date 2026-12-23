@@ -21,11 +21,8 @@ maintenance). Everything else binds loopback or the internal network.
 - **meetings** — joins the call, captures audio, emits a speaker-attributed `transcript.v1`.
 - **meetings/gateway** — the edge; the one authenticated boundary.
 - **meetings/runtime** — the kernel that spawns and supervises isolated workloads (one browser
-  container per meeting, one agent container per dispatch).
+  container per meeting).
 - **meetings/identity** — authN/authZ and accounts, default-deny.
-- **core/agent** — the knowledge layer: transcripts into a git Markdown workspace via sandboxed
-  agents. **Self-hosted only.** The hosted service runs meetings and transcription; it does not
-  run the agent plane.
 
 Three deployment shapes ship, and they are the same bricks composed differently — see
 [§3](#3-what-running-it-costs).
@@ -46,15 +43,14 @@ This is usually the first question, so here is the whole path with nothing elide
 
 **At rest:** Postgres holds users, tokens, meetings, transcripts. The S3 store (versitygw in Lite and
 Compose; your own S3 under Helm) holds recordings and authenticated-bot browser
-profiles; agent workspaces sit on a volume. Redis holds the streams and the bot command bus.
+profiles. Redis holds the streams and the bot command bus.
 
 ### The egress answer, precisely
 
 The repository models its own egress as machine-checkable architecture. In
 [`shared/docs/calm/architecture.calm.json`](https://github.com/Vexa-ai/vexa/tree/main/shared/docs/calm/architecture.calm.json) every
 edge that carries tenant data to another system declares its egress posture: `bot → transcription`
-(audio), `signals → signal model` (transcript lines), `agent-worker → model provider` (agent turns),
-`agent-api → model provider` (home ranking) and `meeting-api → customer webhook` (meeting metadata). A CI gate (`pnpm gate:dataflow`,
+(audio) and `meeting-api → customer webhook` (meeting metadata). A CI gate (`pnpm gate:dataflow`,
 `gate:calm`) fails the build if that changes. The rendered view is
 [`shared/docs/views/egress.mmd`](https://github.com/Vexa-ai/vexa/tree/main/shared/docs/views/egress.mmd).
 
@@ -69,36 +65,32 @@ So the honest statement is conditional, and the condition is yours to set:
   going. That is a fine way to evaluate and the wrong way to run a sovereignty requirement.
   **Self-hosting the control plane does not by itself make the deployment zero-egress.**
 
-Two of those paths are yours to point: **LLM inference** for the agent plane goes to the endpoint you
-supply (an external provider or your own gateway; a person's custom endpoint must be on
-`VEXA_MODEL_BASE_URL_ALLOW`), and **webhook delivery** goes to whatever subscriber URL you configure,
-through the outbound URL guard.
+**Webhook delivery** goes to whatever subscriber URL you configure, through the outbound URL guard.
 
 ## 3. What running it costs
 
 <Note>
 Everything in this section is the cost of running it **yourself**. The
 [hosted service](/how-to/send-a-bot) removes all of it — one authenticated `POST /bots`, nothing to
-install, nothing to operate. Self-host when the audio must not leave your perimeter, or when you
-want the agent plane, which the hosted service does not run.
+install, nothing to operate. Self-host when the audio must not leave your perimeter.
 </Note>
 
 Three shapes, all in-tree, none requiring a GPU for the control plane:
 
 | Shape | What you actually run | Stateful |
 |---|---|---|
-| **Lite** | 1 app container — 13 supervised programs inside it — plus 2 sidecars | Postgres, versitygw |
-| **Compose** | 13 services by default (16 declared, 3 profile-gated) + one ephemeral browser container per meeting | Postgres 17, Valkey 8, versitygw, 4 named volumes |
-| **Kubernetes** | 7 Deployments and 1 StatefulSet (Postgres); bots and agents are bare Pods | Postgres 17, Valkey 8, recordings in your own S3 bucket, plus an **RWX** storage class for the agent-workspace PVC on multi-node |
+| **Lite** | 1 app container — 7 supervised programs inside it — plus 2 sidecars | Postgres, versitygw |
+| **Compose** | the services `config --services` lists + one ephemeral browser container per meeting | Postgres 17, Valkey 8, versitygw, named volumes |
+| **Kubernetes** | the Deployments and the StatefulSet (Postgres) the chart renders for your values; bots are bare Pods | Postgres 17, Valkey 8, recordings in your own S3 bucket |
 
 Every count in that table is a command, not a claim. On a clean clone, before you install anything:
 
 ```bash
-docker compose -f meetings/shared/deploy/compose/docker-compose.yml config --services   # 13 with no profiles enabled
+docker compose -f meetings/shared/deploy/compose/docker-compose.yml config --services   # with no profiles enabled
 helm template vexa meetings/shared/deploy/helm/charts/vexa --set secrets.internalApiSecret=x \
   --set storage.s3.endpoint=https://s3.example.com --set storage.s3.bucket=b \
   --set storage.s3.existingSecret=s | grep -E '^kind:' | sort | uniq -c
-grep -c '^\[program:' meetings/shared/deploy/lite/supervisord.conf                      # 13
+grep -c '^\[program:' meetings/shared/deploy/lite/supervisord.conf                      # 7
 ```
 
 **GPU** is needed only if you self-host STT, and then only for that one unit
@@ -113,22 +105,15 @@ Helm's shipped resource requests, which is the number a capacity plan wants:
 | meeting-api | 2 | 200m / 512Mi | 1000m / 1Gi |
 | dashboard | 2 | 100m / 256Mi | 500m / 1Gi |
 | runtime | 1 | 50m / 256Mi | 500m / 768Mi |
-| agent-api | 1 | 100m / 256Mi | 1000m / 1Gi |
-| **application tier** | | **1150m / 3 GiB** | 7500m / 7.75 GiB |
-| postgres · valkey (bundled, default-on) | 1 each | 300m / 768 MiB | 5000m / 5 GiB |
-| **whole default render** | | **1450m / 3.75 GiB** | **12500m / 12.75 GiB** |
 
-So **1.45 vCPU and 3.75 GiB requested**, and a burst ceiling of 12.5 vCPU / 12.75 GiB, before a
-single meeting runs. Object storage is always your own S3 bucket, outside these figures. Point the
-chart at an external Postgres and Valkey and you schedule the application tier only — 1.15 vCPU /
-3 GiB. Meetings and agent dispatches are ephemeral Pods on top,
-and are **not** in either figure.
+The bundled Postgres and Valkey, the MCP server and the credential broker add their own requests; sum
+them for your values from the `helm template` output above. Object storage is always your own S3 bucket,
+and meeting bots are ephemeral Pods on top: neither is in the table.
 
-**Configuration surface.** `meetings/shared/deploy/compose/.env.example` declares **77 variables**. `make all` seeds
-`.env` from it and the stack comes up on the defaults for all but two credential blocks you supply
-yourself: transcription (`TRANSCRIPTION_SERVICE_URL` + `_TOKEN` — without it bots join and record but
-produce no transcript) and one model credential for the agent plane (any one of five accepted names —
-without it agent chat refuses). `make all` warns loudly about both rather than failing quietly.
+**Configuration surface.** `make all` seeds `.env` from `meetings/shared/deploy/compose/.env.example`, and
+the stack comes up on the defaults for all but one credential block you supply yourself: transcription
+(`TRANSCRIPTION_SERVICE_URL` + `_TOKEN` — without it bots join and record but produce no transcript).
+`make all` warns loudly about it rather than failing quietly.
 
 **Is it working?** `make probe` runs a full-journey smoke in **nine stages** — S0 ready, spawn,
 schedule, boot, join, transcribe, live-view, stop, S8 log sweep — each printing
@@ -211,8 +196,6 @@ What is real and checkable:
 - **A pre-auth edge guard on by default** on compose and Helm — per-IP throttle (600 req/min),
   auto-ban, allow/deny lists — with an explicit kill switch (`GUARD_ENABLED`,
   `gateway.guard.enabled`).
-- **Agents are untrusted by design:** ephemeral isolated container, no egress except brokered
-  tools, propose-only on untrusted input, irreversible effects gated.
 - **Procurement artifacts resolve**, and they are files, not assertions:
   [`shared/docs/calm/architecture.calm.json`](https://github.com/Vexa-ai/vexa/tree/main/shared/docs/calm/architecture.calm.json) (FINOS
   CALM), [`.github/SECURITY.md`](https://github.com/Vexa-ai/vexa/tree/main/.github/SECURITY.md),
@@ -226,7 +209,7 @@ What is **not** claimed, stated plainly so no one has to discover it in a questi
 - **No third-party certification.** No SOC 2, no ISO 27001, no HIPAA BAA, no published penetration
   test, no external auditor. The posture here is self-attestation plus machine-checkable artifacts
   you can run yourself. If your process requires a certificate, this does not have one.
-- **Encryption at rest is planned, not shipped** — for workspaces, transcripts, and stored tokens.
+- **Encryption at rest is planned, not shipped** — for transcripts and stored tokens.
   Today you bring your own disk or volume encryption.
 - **Mid-call bot control endpoints are not wired** in the open-core stack.
 
@@ -241,13 +224,11 @@ Full detail: [Security & compliance](/security-compliance).
   over what you have already received.
 - **Fork rights are the exit plan.** There is no licence restriction on reselling or embedding it
   in a service you sell.
-- **The data leaves with you.** Transcripts and derived knowledge are Markdown in a git repository
-  you hold; recordings are objects in your bucket; everything else is rows in your Postgres.
+- **The data leaves with you.** Recordings are objects in your bucket; transcripts and everything else are rows in your Postgres,
+  and any meeting [exports as one file](/how-to/move-a-meeting).
   Leaving does not orphan the data.
 
-One boundary that is not about this repository: agent workers can drive a vendor's CLI, and *that
-vendor's* terms govern how their credentials may be used. See
-[Model credentials & licensing](/model-credentials-licensing). Model weights carry their own
+Speech model weights carry their own
 licences, listed in the tree.
 
 ## 7. Known gaps, in one place

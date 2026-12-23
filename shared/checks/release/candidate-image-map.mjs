@@ -35,16 +35,13 @@ export const REQUIRED_IMAGES = [
 ];
 
 // schema_version 2 (v0.12.27+): the flows domain ships as its own image — one image, three
-// entrypoints (worker · mailbox · api) — because meetings/shared/deploy/compose and the chart run it as three
-// services. Frozen schema-1 packets keep validating against the ten; a v0.12.27+ map must name
-// eleven. Production runs its own derivative (vexaai/vexa-flows-platform), so the OSS image is
-// oss_only.
+// entrypoints (worker · mailbox · api). Frozen schema-1 packets keep validating against the ten; a v0.12.27+ map must name
+// eleven. It is oss_only.
 export const FLOWS_IMAGE = L("flows");
 export const REQUIRED_IMAGES_V2 = [...REQUIRED_IMAGES, FLOWS_IMAGE];
 
 // schema_version 3 (v0.13.2+): Connections ships the credential broker as its own image
-// (core/agent/services/credential-broker, ADR-0040) — compose and the chart run it beside
-// agent-api. Frozen schema-1 and schema-2 packets keep validating against ten and eleven; a
+// (ADR-0040). Frozen schema-1 and schema-2 packets keep validating against ten and eleven; a
 // v0.13.2+ map must name twelve. Hosted production does not deploy it yet, so it is oss_only.
 export const CREDENTIAL_BROKER_IMAGE = L("credential-broker");
 export const REQUIRED_IMAGES_V3 = [...REQUIRED_IMAGES_V2, CREDENTIAL_BROKER_IMAGE];
@@ -84,16 +81,6 @@ const RUNTIME_INPUTS_BY_SERVICE = {
   "runtime": [
     "meetings/runtime",
   ],
-  "agent-worker": [
-    ".dockerignore",
-    "core/agent",
-    "meetings/shared/contracts/transcript.v1/transcript.schema.json",
-  ],
-  "agent-api": [
-    ".dockerignore",
-    "core/agent",
-    "meetings/shared/contracts/transcript.v1/transcript.schema.json",
-  ],
   "meeting-api": [
     ".dockerignore",
     "meetings/meeting-api",
@@ -112,7 +99,6 @@ const RUNTIME_INPUTS_BY_SERVICE = {
     "meetings/meeting-api/routes.v1.json",
     "meetings/clients/mcp/routes.v1.json",
     "meetings/identity/routes.v1.json",
-    "core/agent/routes.v1.json",
   ],
   "mcp": [
     "meetings/clients/mcp",
@@ -120,6 +106,16 @@ const RUNTIME_INPUTS_BY_SERVICE = {
   // The images of frozen packets this tree no longer makes: their inputs are the folders they came from.
   "terminal": [
     "clients/terminal",
+  ],
+  "agent-worker": [
+    ".dockerignore",
+    "core/agent",
+    "meetings/shared/contracts/transcript.v1/transcript.schema.json",
+  ],
+  "agent-api": [
+    ".dockerignore",
+    "core/agent",
+    "meetings/shared/contracts/transcript.v1/transcript.schema.json",
   ],
   "dashboard": [
     "meetings/clients/dashboard",
@@ -132,7 +128,7 @@ const RUNTIME_INPUTS_BY_SERVICE = {
     "behavior",
   ],
   "credential-broker": [
-    "core/agent/services/credential-broker",
+    "meetings/credential-broker",
   ],
 };
 
@@ -200,14 +196,6 @@ const BUILD_BY_SERVICE = {
     context: "meetings/runtime",
     dockerfile: "meetings/runtime/Dockerfile",
   },
-  "agent-worker": {
-    context: ".",
-    dockerfile: "core/agent/worker/Dockerfile",
-  },
-  "agent-api": {
-    context: ".",
-    dockerfile: "core/agent/services/agent-api/Dockerfile",
-  },
   "meeting-api": {
     context: ".",
     dockerfile: "meetings/meeting-api/Dockerfile",
@@ -227,15 +215,11 @@ const BUILD_BY_SERVICE = {
     // default. The chart gives the browser the gateway's public address instead (dashboard.publicApiUrl).
     build_args: "VEXA_API_URL=http://gateway:8000",
   },
-  "flows": {
-    context: ".",
-    dockerfile: "core/flows/Dockerfile",
-  },
   // Narrow context: the broker's signer is vendored into its own src/, so nothing outside its
   // directory enters the image.
   "credential-broker": {
-    context: "core/agent/services/credential-broker",
-    dockerfile: "core/agent/services/credential-broker/Dockerfile",
+    context: "meetings/credential-broker",
+    dockerfile: "meetings/credential-broker/Dockerfile",
   },
 };
 

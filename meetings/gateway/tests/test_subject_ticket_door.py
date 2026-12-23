@@ -2,8 +2,8 @@
 
 The flows key opens the door; it no longer lets flows name whoever it likes on the calls that act
 for a person (`BOUND`). Each needs a ticket that the producer of that person's fact signed —
-meeting-api for a meeting, agent-api for a routine, the mail intake for an invite, this gateway for
-a bearer the person presented — naming the subject, the class, the meeting, and unexpired. The
+meeting-api for a meeting, the mail intake for an invite, this gateway for a bearer the person
+presented — naming the subject, the class, the meeting, and unexpired. The
 refusals come first: they are the security claim.
 """
 from __future__ import annotations
@@ -22,10 +22,10 @@ from gateway.service_door import (BOUND, GRANT_RESPONSE_HEADER, create_door_app,
 FLOWS_KEY = "flows-key-0123456789abcdef0123456789abcdef"
 INTERNAL = "internal-0123456789abcdef0123456789abcdef"
 GATEWAY_KEY = identity_token.generate_signing_key()
-KEYS = {i: identity_token.generate_signing_key() for i in (T.MEETINGS, T.AGENT, T.MAIL)}
+KEYS = {i: identity_token.generate_signing_key() for i in (T.MEETINGS, T.MAIL)}
 STRANGER = identity_token.generate_signing_key()
-UPSTREAMS = {"agent": "http://agent-api:8100", "identity": "http://admin-api:8001",
-             "meetings": "http://meeting-api:8080", "crm": "http://crm-api:8200"}
+UPSTREAMS = {"identity": "http://admin-api:8001",
+             "meetings": "http://meeting-api:8080"}
 PEOPLE = {"7": "ann@acme.test", "8": "bob@acme.test"}
 MEET = "https://meet.google.com/abc-defg-hij"
 NATIVE = "google_meet/abc-defg-hij"
@@ -100,17 +100,14 @@ def opener(domain, method, template):
     cls = BOUND[(domain, method, template)]["cls"]
     meeting = BOUND[(domain, method, template)].get("meeting", "")
     body = {"a": 1}
-    if cls in (T.ROUTINE_TURN,):
-        return ticket(T.AGENT, cls=[cls], kind=T.GRANT), body
     if cls == T.BOT_DISPATCH:
         if meeting == "native_body":
             body = {"meeting_url": MEET}
         return ticket(T.MAIL, cls=[cls], native=NATIVE if meeting == "native" else NATIVE), body
     if cls == T.ROOM_BILLS_TO:
         return ticket(T.MEETINGS, cls=[cls]), {"bills_to": "7", "workspace": "ws-1"}
-    if cls == T.TRANSCRIPT_READ:
-        return ticket(T.MEETINGS, cls=[cls], mid="42", native="google_meet/42"), body
-    return ticket(T.MEETINGS, cls=[cls], mid="42"), body
+    assert cls == T.TRANSCRIPT_READ, cls
+    return ticket(T.MEETINGS, cls=[cls], mid="42", native="google_meet/42"), body
 
 
 ROWS = sorted(BOUND)
@@ -160,8 +157,9 @@ def test_each_bound_call_opens_for_its_own_person_with_its_own_ticket(door, doma
 
 def test_an_expired_ticket_is_refused(door):
     c, up = door
-    old = ticket(T.MEETINGS, cls=[T.CHAT_AUTONOMOUS], ttl=60, now=int(time.time()) - 3600)
-    r = c.post("/agent/api/chat", json={}, headers=hdr("7", old))
+    old = ticket(T.MEETINGS, cls=[T.TRANSCRIPT_READ], mid="42", ttl=60,
+                 now=int(time.time()) - 3600)
+    r = c.get("/meetings/transcripts/by-id/42", headers=hdr("7", old))
     assert r.status_code == 403 and r.json()["why"] == ["expired"]
     assert up.forwarded() == []
 
@@ -205,34 +203,35 @@ def test_a_transcript_read_with_no_meeting_to_hold_it_to_is_refused(door):
 
 
 def test_an_issuer_cannot_open_a_class_it_may_not_grant(door):
-    """agent-api's key signs a transcript read: forged by the key holder, refused by policy."""
+    """meeting-api's key signs a bot dispatch: forged by the key holder, refused by policy."""
     c, up = door
-    claims = {"v": T.TYPE, "iss": T.AGENT, "kind": T.EVENT, "sub": "7",
-              "cls": [T.TRANSCRIPT_READ], "evt": "x", "iat": int(time.time()),
-              "exp": int(time.time()) + 600, "jti": "j", "mid": "42"}
+    claims = {"v": T.TYPE, "iss": T.MEETINGS, "kind": T.EVENT, "sub": "7",
+              "cls": [T.BOT_DISPATCH], "evt": "x", "iat": int(time.time()),
+              "exp": int(time.time()) + 600, "jti": "j", "native": NATIVE}
     body = "st1." + base64.urlsafe_b64encode(json.dumps(claims, sort_keys=True,
                                                         separators=(",", ":")).encode()
                                              ).rstrip(b"=").decode()
-    forged = body + "." + base64.urlsafe_b64encode(KEYS[T.AGENT].sign(body.encode())).rstrip(
+    forged = body + "." + base64.urlsafe_b64encode(KEYS[T.MEETINGS].sign(body.encode())).rstrip(
         b"=").decode()
-    r = c.get("/meetings/transcripts/by-id/42", headers=hdr("7", forged))
+    r = c.post("/meetings/bots", json={"meeting_url": MEET}, headers=hdr("7", forged))
     assert r.status_code == 403 and r.json()["why"] == ["issuer_not_allowed"]
     with pytest.raises(ValueError):
-        ticket(T.AGENT, cls=[T.TRANSCRIPT_READ])
+        ticket(T.MEETINGS, cls=[T.BOT_DISPATCH])
     assert up.forwarded() == []
 
 
 def test_a_ticket_signed_by_a_key_the_door_does_not_hold_is_refused(door):
     c, _ = door
-    forged = ticket(T.MEETINGS, key=STRANGER, cls=[T.CHAT_AUTONOMOUS])
-    r = c.post("/agent/api/chat", json={}, headers=hdr("7", forged))
+    forged = ticket(T.MEETINGS, key=STRANGER, cls=[T.TRANSCRIPT_READ], mid="42")
+    r = c.get("/meetings/transcripts/by-id/42", headers=hdr("7", forged))
     assert r.status_code == 403 and r.json()["why"] == ["bad_signature"]
 
 
 def test_a_class_the_ticket_does_not_list_is_refused(door):
     c, _ = door
     tok = ticket(T.MEETINGS, cls=[T.TRANSCRIPT_READ], mid="42")
-    r = c.post("/agent/api/chat", json={}, headers=hdr("7", tok))
+    r = c.post("/identity/internal/principals/workspace", json={"bills_to": "7"},
+               headers=hdr("7", tok))
     assert r.status_code == 403 and r.json()["why"] == ["class_not_granted"]
 
 
@@ -247,14 +246,15 @@ def test_bills_to_is_the_ticket_s_person_and_the_header_cannot_disagree(door):
     assert len(up.forwarded()) == 1
 
 
-def test_a_mail_ticket_names_an_address_and_its_attendees_only_for_their_desks(door):
+def test_a_mail_ticket_opens_for_its_address_and_never_for_an_attendee_it_names(door):
     c, _ = door
     tok = ticket(T.MAIL, sub="", addr="ann@acme.test", peers=["bob@acme.test"],
-                 cls=[T.DESK_WRITE, T.CHAT_AUTONOMOUS])
-    assert c.post("/agent/api/chat", json={}, headers=hdr("7", tok)).status_code == 200
-    assert c.post("/agent/api/chat", json={}, headers=hdr("8", tok)).status_code == 403
-    assert c.put("/agent/api/workspace/file", json={}, headers=hdr("8", tok)).status_code == 200
-    assert c.put("/agent/api/workspace/file", json={}, headers=hdr("9", tok)).status_code == 403
+                 cls=[T.DESK_WRITE, T.BOT_DISPATCH, T.TRANSCRIPT_READ], native=NATIVE)
+    for uid, bot, read in [("7", 200, 200), ("8", 403, 403), ("9", 403, 403)]:
+        assert c.post("/meetings/bots", json={"meeting_url": MEET},
+                      headers=hdr(uid, tok)).status_code == bot
+        assert c.get("/meetings/transcripts/google_meet/abc-defg-hij",
+                     headers=hdr(uid, tok)).status_code == read
 
 
 def test_without_producer_keys_every_bound_call_is_refused(tmp_path):
@@ -263,8 +263,8 @@ def test_without_producer_keys_every_bound_call_is_refused(tmp_path):
                           client=httpx.AsyncClient(transport=httpx.MockTransport(up)),
                           identity_key=GATEWAY_KEY, checks=ticket_checks("", GATEWAY_KEY))
     with TestClient(app) as c:
-        r = c.post("/agent/api/chat", json={},
-                   headers=hdr("7", ticket(T.MEETINGS, cls=[T.CHAT_AUTONOMOUS])))
+        r = c.get("/meetings/transcripts/by-id/42",
+                  headers=hdr("7", ticket(T.MEETINGS, cls=[T.TRANSCRIPT_READ], mid="42")))
         assert r.status_code == 403 and r.json()["why"] == ["unknown_issuer"]
         # unbound rows are untouched
         assert c.get("/identity/internal/users/7/settings",
@@ -280,8 +280,9 @@ def test_a_validated_bearer_answers_a_short_ticket_for_that_person(door):
     claims = T.read(tok, {T.GATEWAY: lambda m, s: _verify(GATEWAY_KEY, m, s)})
     assert claims["sub"] == "7" and claims["exp"] - claims["iat"] == 600
     assert GRANT_RESPONSE_HEADER not in r.headers
-    assert c.put("/agent/api/workspace/file", json={}, headers=hdr("7", tok)).status_code == 200
-    assert c.put("/agent/api/workspace/file", json={}, headers=hdr("8", tok)).status_code == 403
+    bot = {"meeting_url": MEET}
+    assert c.post("/meetings/bots", json=bot, headers=hdr("7", tok)).status_code == 200
+    assert c.post("/meetings/bots", json=bot, headers=hdr("8", tok)).status_code == 403
 
 
 def test_only_a_session_arming_its_own_routine_gets_a_grant(door):

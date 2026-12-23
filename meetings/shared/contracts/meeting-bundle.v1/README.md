@@ -7,10 +7,9 @@ for anyone producing or reading bundles, inside Vexa or not; the schema is
 [`meeting-bundle.schema.json`](meeting-bundle.schema.json) and the goldens in [`golden/`](golden/)
 are the spec (P8). Product page: [Move a meeting between deployments](../../../../shared/docs/docs/how-to/move-a-meeting.mdx).
 
-In the Vexa Terminal a person imports a bundle by **dropping the file into any chat**: the chat
-recognises it by this format's own rules (a zip whose `manifest.json` names `meeting-bundle`, beside
-`meeting.json`; never by file name) and sends it to `POST /meetings/import`, the same importer the
-API uses.
+A client recognises a bundle by this format's own rules (a zip whose `manifest.json` names
+`meeting-bundle`, beside `meeting.json`; never by file name) and imports it with
+`POST /meetings/import`.
 
 ## Layout
 
@@ -59,9 +58,9 @@ workspace/<path>       optional — files of the meeting's workspace, as a tree
 
 ## The parts archive
 
-Inside Vexa, a meeting's workspace and page belong to the agent domain, which writes them as a
-**parts archive** for the owner's client to hand to the bundle's writer: a zip of `workspace/…` and
-`notes.md` entries only, no manifest, the same entry rules and caps as a bundle, at most 256 MiB.
+A meeting's page and files may live in another service, which writes them as a **parts archive** for
+the owner's client to hand to the bundle's writer. No service in this repository writes one. It is a
+zip of `workspace/…` and `notes.md` entries only, no manifest, the same entry rules and caps as a bundle, at most 256 MiB.
 Anything else in it is refused (`manifest_mismatch`). Goldens: [`golden/parts/`](golden/parts/).
 
 ## Versioning
@@ -105,10 +104,9 @@ from the declared format, not from the file. Render all text as text.
 
 [`bundle_codec.py`](bundle_codec.py) is the codec (write and read the bundle and the parts archive),
 standard library plus `jsonschema`. It is vendored VERBATIM, with the schema beside it, into
-meeting-api (`meeting_api/bundle/codec.py`) and agent-api (`shared/meeting_bundle_codec.py`);
-`gate:fact-parity` holds the copies byte-identical. meeting-api's `meeting_api/bundle` module is the
-exporter (`GET`/`POST /meetings/{meeting_id}/export`) and the importer (`POST /meetings/import`);
-agent-api's `control_plane/meeting_bundle.py` writes the parts and restores them. `meetings/meeting-api/tests/test_meeting_bundle_contract.py`
+meeting-api (`meeting_api/bundle/codec.py`); `gate:fact-parity` holds the two copies byte-identical. meeting-api's `meeting_api/bundle` module is the
+exporter (`GET`/`POST /meetings/{meeting_id}/export`) and the importer (`POST /meetings/import`).
+`meetings/meeting-api/tests/test_meeting_bundle_contract.py`
 holds both to these goldens: the exporter's output is byte-for-byte `golden/bundles/transcript-only.zip`,
 and the importer refuses every refused golden with the code `validate.mjs` gives it.
 

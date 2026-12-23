@@ -4,10 +4,9 @@
 # =============================================================================
 # The single-container analog of meetings/shared/deploy/compose. One container runs the whole v0.12 control
 # plane — gateway (:8056) · admin-api (:8001) · meeting-api (:8080) · runtime (:8090) ·
-# agent-api (:8100) — over an internal redis + a shared Xvfb/PulseAudio
-# stack. The runtime uses the PROCESS backend (RUNTIME_BACKEND=process): bots and agent
-# workers run as CHILD PROCESSES, not docker-socket-spawned containers — so lite needs NO
-# docker socket. PostgreSQL + object storage (versitygw) are external (the `make lite` sidecars).
+# mcp (:8010) · dashboard (:3001) — over an internal redis. The runtime uses the PROCESS backend
+# (RUNTIME_BACKEND=process): bots run as CHILD PROCESSES, not docker-socket-spawned containers —
+# so lite needs NO docker socket. PostgreSQL + object storage (versitygw) are external (the `make lite` sidecars).
 #
 # Self-contained: built on the official Playwright image (the bot pins playwright 1.56.0) and
 # installs its own browser/X11/audio stack — it does NOT depend on the bot's published
@@ -32,7 +31,6 @@ RUN corepack enable && corepack prepare pnpm@11.7.0 --activate && pnpm --version
 
 WORKDIR /build
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json tsconfig.base.json turbo.json ./
-COPY core ./core
 COPY brain ./brain
 COPY meetings/bot ./meetings/bot
 COPY meetings/clients/mcp ./meetings/clients/mcp
@@ -108,8 +106,8 @@ RUN curl -fsSL "https://github.com/valkey-io/valkey/archive/refs/tags/${VALKEY_V
 FROM mcr.microsoft.com/playwright:v1.56.0-noble@sha256:35246d87a7c88ea9b771c65d33171b2611b02a8253b4b12ce6f94376c55f99f2 AS final
 ENV DEBIAN_FRONTEND=noninteractive
 
-# System stack: Python (the 5 services) · supervisor · X11/audio (Xvfb/fluxbox/pulse, one set per bot) ·
-# postgres client (pg_isready) · git (agent governance ops). No VNC: there is no shared screen to view.
+# System stack: Python (one venv per service) · supervisor · X11/audio (Xvfb/fluxbox/pulse, one set per bot) ·
+# postgres client (pg_isready). No VNC: there is no shared screen to view.
 # The cache/stream store is Valkey, copied from valkey-builder below — NOT jammy apt's redis-server
 # (6.0.16, no XAUTOCLAIM, the #653 parity gap).
 # `apt-get upgrade` takes the Ubuntu archive's security updates (OpenSSL, GnuPG) since the Playwright
@@ -123,7 +121,7 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get inst
       supervisor postgresql-client \
       xvfb fluxbox \
       pulseaudio xdotool xclip socat ffmpeg libsndfile1 \
-      curl git ca-certificates unzip gpgv \
+      curl ca-certificates unzip gpgv \
  && usermod -aG pulse-access root 2>/dev/null || true \
  && apt-get clean && rm -rf /var/lib/apt/lists/*
 
@@ -159,21 +157,13 @@ ENV UV_LINK_MODE=copy \
     DISPLAY=:99
 
 WORKDIR /app
-# Every bot and agent worker runs as a non-root uid of its own (meetings/runtime isolation.py), so what
-# root keeps here is root's: the Valkey data directory (every stream, every tenant) is 0700, and the
-# workspace store is writable by root alone (the runtime hands each tenant its own 0700 tree).
-RUN mkdir -p /var/log/supervisor /var/lib/redis /var/run/redis /workspaces \
- && chmod 0700 /var/lib/redis && chmod 0755 /workspaces
+# Every bot runs as a non-root uid of its own (meetings/runtime isolation.py), so what root keeps here
+# is root's: the Valkey data directory (every stream, every tenant) is 0700.
+RUN mkdir -p /var/log/supervisor /var/lib/redis /var/run/redis \
+ && chmod 0700 /var/lib/redis
 # The Playwright base leaves its browser install writable by every user. Every bot launches these
 # binaries, each as its own uid, so none of them may be able to change them.
 RUN chmod -R a+rX,go-w /ms-playwright
-# The user the model's tools run as where a worker runs as root (core/agent/llm/ports.py TOOLS_USER;
-# the agent worker image creates the same 10001). Lite starts every worker as its subject's uid, and
-# a worker that is not root never switches; the user exists so the harness finds it either way.
-RUN groupadd --system --gid 10001 vexa-tools \
- && useradd --system --uid 10001 --gid 10001 --home-dir /tmp --no-create-home --shell /usr/sbin/nologin vexa-tools
-# The mounted model credential's directory is root's alone.
-RUN install -d -m 0700 /var/lib/vexa/host-claude
 
 # ── Python venvs — one per service (avoids cross-service dependency-pin conflicts). Each mirrors
 #    that service's Dockerfile (uv sync --frozen --no-dev --group production: the lock, nothing beside it). ───
@@ -197,36 +187,12 @@ RUN cd /tmp/meeting && uv venv --python 3.12 /opt/venvs/meeting \
 COPY meetings/gateway/pyproject.toml meetings/gateway/uv.lock /tmp/gateway/
 RUN cd /tmp/gateway && uv venv --python 3.12 /opt/venvs/gateway \
  && UV_PROJECT_ENVIRONMENT=/opt/venvs/gateway uv sync --frozen --no-install-project --no-dev --group production
-# agent (control-plane group ⇒ fastapi/uvicorn; base deps cover the worker too)
-COPY core/agent/pyproject.toml core/agent/uv.lock /tmp/agent/
-RUN cd /tmp/agent && uv venv --python 3.12 /opt/venvs/agent \
- && UV_PROJECT_ENVIRONMENT=/opt/venvs/agent uv sync --frozen --no-install-project --no-default-groups --group control-plane
-# mcp — the ONE assembled MCP server the gateway relays /mcp to (ADR-0037); each agent worker's
-# toolbelt and a person's own MCP client reach the same tools through it.
+# mcp — the ONE assembled MCP server the gateway relays /mcp to (ADR-0037); a person's own
+# MCP client reaches the tools through it.
 COPY meetings/clients/mcp/pyproject.toml meetings/clients/mcp/uv.lock /tmp/mcp/
 RUN cd /tmp/mcp && uv venv --python 3.12 /opt/venvs/mcp \
  && UV_PROJECT_ENVIRONMENT=/opt/venvs/mcp uv sync --frozen --no-install-project --no-dev --group production
-RUN rm -rf /tmp/admin /tmp/runtime /tmp/meeting /tmp/gateway /tmp/agent /tmp/mcp
-
-# The agent worker is the ONE venv exec'd as a NON-ROOT per-subject uid (the runtime process
-# backend's POSIX tenant isolation — meetings/runtime/src/runtime_kernel/isolation.py). Its interpreter
-# is the uv-managed CPython under /root/.local (uv installs managed pythons under HOME), and /root
-# is 0700 — so the sandbox uid cannot TRAVERSE /root to exec python: every dispatch dies with
-# "Permission denied" (exit 126) and respawns forever ("starting agent"). Grant traverse-only: the
-# interpreter tree underneath is already world-readable; /root keeps no read bit (stays unlistable)
-# and any root-only secret under it keeps its own 0600.
-RUN chmod o+x /root
-
-# Claude Code (the agent worker's model+tooling runtime) — npm global, on PATH for every spawned worker.
-# Pinned with core/agent/worker/Dockerfile: the launch passes --setting-sources (llm/claude_code.py).
-# 2.1.293 declares engines.node >= 22; this stage's Playwright noble base ships Node 22.
-RUN npm install -g @anthropic-ai/claude-code@2.1.293
-# No hook runs in a worker, from any scope: the managed settings file is read whatever
-# --setting-sources says (the launch also passes the same key with --settings). Nor does the CLI
-# call its vendor for anything but the model (telemetry, error reports, update checks): a worker
-# reaches only the endpoints the operator declared (P24).
-RUN mkdir -p /etc/claude-code && \
-    printf '%s\n' '{"disableAllHooks": true, "env": {"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}}' > /etc/claude-code/managed-settings.json
+RUN rm -rf /tmp/admin /tmp/runtime /tmp/meeting /tmp/gateway /tmp/mcp
 
 # ── Service source + the sealed contracts each loads BY PATH (layout mirrors each service image,
 #    re-rooted under /app/<service> so the import walk-up resolves the same relative tree). ────────
@@ -242,14 +208,13 @@ COPY meetings/gateway/src /app/gateway/src
 # and `meetings`. With only `src/` copied there is no such directory anywhere above it, so
 # `import gateway.app` raised `ManifestError: cannot find the repository root` and the lite gateway could not start at
 # all. Rooting them at /app/gateway makes the walk stop one level above `src/`, exactly as the
-# gateway's own image does from /app. All five: lite serves the full profile, and `create_app`
+# gateway's own image does from /app. All four: `create_app`
 # names `mcp` whether or not MCP_URL is set, so a missing manifest there is a refusal too.
 COPY meetings/gateway/routes.v1.json     /app/gateway/meetings/gateway/routes.v1.json
 COPY meetings/meeting-api/routes.v1.json /app/gateway/meetings/meeting-api/routes.v1.json
 COPY meetings/clients/mcp/routes.v1.json /app/gateway/meetings/clients/mcp/routes.v1.json
 COPY meetings/identity/routes.v1.json    /app/gateway/meetings/identity/routes.v1.json
-COPY core/agent/routes.v1.json           /app/gateway/core/agent/routes.v1.json
-# Build-time guard, the same shape as the /app/agent import check below: the gateway must IMPORT
+# Build-time guard: the gateway must IMPORT
 # in the layout this image ships. `import gateway.app` is where the manifest walk happens, so an
 # omitted or misplaced manifest fails the build rather than the container's first boot.
 RUN cd /app/gateway && PYTHONPATH=/app/gateway/src /opt/venvs/gateway/bin/python -c "import gateway.app"
@@ -269,55 +234,10 @@ COPY meetings/shared/contracts/runtime.v1/runtime.schema.json        /app/meetin
 COPY meetings/shared/contracts/schedule.v1/schedule.schema.json      /app/meeting-api/meetings/shared/contracts/schedule.v1/schedule.schema.json
 COPY meetings/meeting-api/routes.v1.json                                 /app/meeting-api/meetings/meeting-api/routes.v1.json
 COPY meetings/meeting-api/mcp.tools.v1.json                             /app/meeting-api/meetings/meeting-api/mcp.tools.v1.json
-# agent control plane + worker (PYTHONPATH=/app/agent; repo_root walk-up == /app/agent).
-# This tree mirrors the WORKER image's /app layout (core/agent/worker/Dockerfile): worker + llm +
-# shared + contracts + the seed registries. llm/ is LOAD-BEARING — worker.py's first import is
-# `from llm import …`; omitting it kills every agent dispatch with ModuleNotFoundError.
-COPY core/agent/shared          /app/agent/shared
-COPY core/agent/control_plane   /app/agent/control_plane
-COPY core/agent/worker          /app/agent/worker
-COPY core/agent/llm             /app/agent/llm
-COPY core/agent/contracts       /app/agent/contracts
-# The agent domain's MCP tool manifest. routers/health.py serves it from parents[2] of itself —
-# /app/agent here — so it rides its own COPY (the agent-api image does the same); without it
-# agent-api answers 503 for its manifest and the MCP service waits on it forever.
-# tests/test_image_by_path_reads.py derives every such read from source.
-COPY core/agent/mcp.tools.v1.json /app/agent/mcp.tools.v1.json
-# The agent domain's route manifest: control_plane/route_policy.py reads it from parents[1] of itself
-# (/app/agent here) to know which verbs need a person in the loop.
-COPY core/agent/routes.v1.json /app/agent/routes.v1.json
-# The portable workspace primitives (workspace_id/workspace_paths/entities/links), moved out of
-# core/agent/shared into their own domain (step 2) — both control_plane and
-# worker import them as `workspaces.shared.<module>`.
-COPY core/workspaces/__init__.py /app/agent/workspaces/__init__.py
-COPY core/workspaces/shared     /app/agent/workspaces/shared
-# WS-S3: the s3 workspace backend (agent-api: the store; worker: the stdlib client). control_plane
-# imports workspaces.store at boot, so agent-api does not start without it.
-COPY core/workspaces/store      /app/agent/workspaces/store
-COPY behavior/workspaces /app/agent/workspace-seeds
-COPY core/agent/tools-seed      /app/agent/tools-seed
-COPY meetings/shared/contracts/transcript.v1/transcript.schema.json /app/agent/meetings/shared/contracts/transcript.v1/transcript.schema.json
-COPY core/workspaces/contracts/workspace.v1/workspace.schema.json /app/agent/workspaces/contracts/workspace.v1/workspace.schema.json
-COPY core/agent/contracts/invoke.v1/invoke.schema.json            /app/agent/agent/contracts/invoke.v1/invoke.schema.json
-COPY core/agent/contracts/unit.v1/unit.schema.json                /app/agent/agent/contracts/unit.v1/unit.schema.json
-COPY core/agent/contracts/routine.v1/routine.schema.json          /app/agent/agent/contracts/routine.v1/routine.schema.json
-COPY core/agent/contracts/event.v1/event.schema.json              /app/agent/agent/contracts/event.v1/event.schema.json
-COPY core/agent/contracts/tool.v1/tool.schema.json                /app/agent/agent/contracts/tool.v1/tool.schema.json
-COPY core/agent/contracts/models.v1/models.schema.json            /app/agent/agent/contracts/models.v1/models.schema.json
-# Build-time guard: the curated /app/agent tree must import as the worker the launcher execs
-# (vexa-agent-worker → `python -m worker`). Catches an incomplete copy — the exact bug class that
-# shipped a tree without llm/ and killed every chat dispatch — at build time, not first dispatch.
-RUN cd /app/agent && PYTHONPATH=/app/agent /opt/venvs/agent/bin/python -c "import worker.worker"
-# …and as the agent-api supervisord serves: every contract its loader reads by path is in the tree.
-# The model catalog's schema was the one missing (ADR-0043), and agent-api exited at import on every
-# Lite boot — catalog set or not, because the loader reads the schema when the module loads.
-RUN cd /app/agent && PYTHONPATH=/app/agent /opt/venvs/agent/bin/python -c "from contracts import loader; [loader._load(v) for k, v in vars(loader).items() if k.startswith('_') and k.endswith('_SCHEMA')]" \
- && PYTHONPATH=/app/agent /opt/venvs/agent/bin/python -c "from control_plane.model_providers import parse; assert parse('').empty"
 
 # ── Bot workspace (built tree) — placed at /app so the bot resolves /app/browser-utils.global.js
 #    and its package-relative schema/deps exactly as in the bot container. The runtime spawns it
 #    via /usr/local/bin/vexa-bot-launch (cd /app/meetings/bot && node dist/index.js). ─
-COPY --from=bot-builder /build/core              /app/core
 COPY --from=bot-builder /build/brain             /app/brain
 COPY --from=bot-builder /build/meetings          /app/meetings
 COPY --from=bot-builder /build/node_modules      /app/node_modules
@@ -343,14 +263,11 @@ COPY --from=dashboard-builder /workspace/meetings/clients/dashboard/public /app/
 COPY --from=dashboard-builder /workspace/meetings/clients/dashboard/scripts/signin-link.mjs /app/dashboard/scripts/signin-link.mjs
 
 # ── Launchers, supervisor config, entrypoint ──────────────────────────────────────────────────────
-COPY meetings/shared/deploy/lite/bin/vexa-bot-launch meetings/shared/deploy/lite/bin/vexa-agent-worker meetings/shared/deploy/lite/bin/vexa-runtime meetings/shared/deploy/lite/bin/bot-display meetings/shared/deploy/lite/bin/no-user-namespaces meetings/shared/deploy/lite/bin/provision-key.sh meetings/shared/deploy/lite/bin/render-supervisord meetings/shared/deploy/lite/bin/vexa-signin-link meetings/shared/deploy/lite/bin/persisted-secret /usr/local/bin/
+COPY meetings/shared/deploy/lite/bin/vexa-bot-launch meetings/shared/deploy/lite/bin/vexa-runtime meetings/shared/deploy/lite/bin/bot-display meetings/shared/deploy/lite/bin/no-user-namespaces meetings/shared/deploy/lite/bin/provision-key.sh meetings/shared/deploy/lite/bin/render-supervisord meetings/shared/deploy/lite/bin/vexa-signin-link meetings/shared/deploy/lite/bin/persisted-secret /usr/local/bin/
 # The supervisor config is a template: the entrypoint renders the copy supervisord runs (see CMD).
-# storage-init's session-store step (ADR-0048): the entrypoint makes the store's own bucket and scoped
-# key on Lite's bundled storage with it (meeting venv: boto3).
-COPY meetings/shared/deploy/storage/storage_init.py /app/storage-tools/storage_init.py
 COPY meetings/shared/deploy/lite/supervisord.conf /etc/supervisor/conf.d/vexa.conf
 COPY meetings/shared/deploy/lite/entrypoint.sh /entrypoint.sh
-RUN chmod +x /usr/local/bin/vexa-bot-launch /usr/local/bin/vexa-agent-worker /usr/local/bin/vexa-runtime \
+RUN chmod +x /usr/local/bin/vexa-bot-launch /usr/local/bin/vexa-runtime \
       /usr/local/bin/bot-display /usr/local/bin/no-user-namespaces /usr/local/bin/provision-key.sh \
       /usr/local/bin/persisted-secret /usr/local/bin/render-supervisord /usr/local/bin/vexa-signin-link /entrypoint.sh
 
@@ -358,22 +275,17 @@ RUN chmod +x /usr/local/bin/vexa-bot-launch /usr/local/bin/vexa-agent-worker /us
 ENV LOG_LEVEL=info \
     RUNTIME_BACKEND=process \
     BOT_COMMAND=/usr/local/bin/vexa-bot-launch \
-    AGENT_WORKER_COMMAND=/usr/local/bin/vexa-agent-worker \
     DB_HOST=localhost DB_PORT=5432 DB_NAME=vexa DB_USER=postgres \
     REDIS_HOST=localhost REDIS_PORT=6379 \
     ADMIN_API_TOKEN= INTERNAL_API_SECRET= \
     TRANSCRIPTION_SERVICE_URL= TRANSCRIPTION_SERVICE_TOKEN= \
     MINIO_ENDPOINT= MINIO_ACCESS_KEY= MINIO_SECRET_KEY= MINIO_BUCKET=vexa MINIO_SECURE=false \
-    VEXA_DISPATCH_SIGNING_KEY= \
-    VEXA_BOT_API_KEY= VEXA_AGENT_MODEL= HOST_CLAUDE_CREDENTIALS= \
-    ANTHROPIC_API_KEY= ANTHROPIC_AUTH_TOKEN= ANTHROPIC_BASE_URL= ANTHROPIC_MODEL= \
-    ANTHROPIC_DEFAULT_OPUS_MODEL= ANTHROPIC_DEFAULT_SONNET_MODEL= ANTHROPIC_DEFAULT_HAIKU_MODEL= \
     VEXA_PUBLIC_API_URL=http://localhost:8056 \
     DASHBOARD_PUBLIC_URL=http://localhost:3001 \
     NEXTAUTH_SECRET=
 
-# Front doors: gateway (8056) · dashboard (3001) · agent control plane (8100).
-EXPOSE 8056 3001 8100
+# Front doors: gateway (8056) · dashboard (3001).
+EXPOSE 8056 3001
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=120s --retries=3 \
     CMD curl -sf http://localhost:8056/health > /dev/null || exit 1

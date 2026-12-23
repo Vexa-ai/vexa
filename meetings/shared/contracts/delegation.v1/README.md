@@ -1,7 +1,7 @@
 # delegation.v1 — the token a worker presents as the person it acts for
 
 A chat or routine worker reaches Vexa through the MCP edge. It holds no API key of its own: for each
-dispatch, agent-api mints a short-lived **delegation token** that names the person the worker acts
+dispatch, the minting service mints a short-lived **delegation token** that names the person the worker acts
 for and the ceiling of what this dispatch may touch. identity verifies it.
 
 ```
@@ -20,10 +20,10 @@ base64url is unpadded.
 
 | | |
 |---|---|
-| **Minter** | agent-api, per dispatch (`core/agent/shared/delegation.py`), lifetime `VEXA_MCP_DELEGATION_TTL_SEC` — by default the chat worker's warm window plus one turn, 1800 s |
-| **Verifier** | identity's `/internal/validate` (`admin_api/delegation.py`): the gateway and flows resolve a `vxd_` bearer through it like any other. Its answer is identity.v1 `ValidateResponse` with `delegation` and `person_is_admin` |
-| **Key** | `VEXA_MCP_DELEGATION_SECRET`, symmetric, held by agent-api and admin-api only. Empty is refused on mint and verify; unset on admin-api means every `vxd_` bearer is refused |
-| **Where it is accepted** | the gateway admits a `vxd_` bearer on `/mcp`, on the MCP's re-entry (gateway-identity.v1 § Re-entry) and on the worker harness's `POST /agent/friction`; every other route answers 403 |
+| **Minter** | a service that dispatches agent work, per dispatch. None ships in this repository: a deployment that has one shares the key with admin-api |
+| **Verifier** | identity's `/internal/validate` (`admin_api/delegation.py`): the gateway resolves a `vxd_` bearer through it like any other. Its answer is identity.v1 `ValidateResponse` with `delegation` and `person_is_admin` |
+| **Key** | `VEXA_MCP_DELEGATION_SECRET`, symmetric, held by the minting service and admin-api only. Empty is refused on mint and verify; unset on admin-api means every `vxd_` bearer is refused |
+| **Where it is accepted** | the gateway admits a `vxd_` bearer on `/mcp` and on the MCP's re-entry (gateway-identity.v1 § Re-entry); every other route answers 403 |
 
 **Regime** comes from `unit.v1.trigger`: `message` means a person is in the loop (`human`);
 `scheduled`, `event` and `transcription` mean nobody is watching (`autonomous`). A human dispatch may
@@ -43,7 +43,7 @@ records it as `audit.session` (Vexa-ai/vexa#1783). A refresh carries it over unc
 a conversation other people read. It travels on identity's answer and the gateway's signed identity
 (`delegation.shared`, header `x-user-delegation-shared: 1`), and every service refuses such a worker
 a person-wide read — the person's mail, calendar and other connections (credential broker,
-agent-api), their meetings, transcripts and recordings (meeting-api) — with one body,
+the minting service), their meetings, transcripts and recordings (meeting-api) — with one body,
 `reason: shared_conversation`. Absent on a private turn, whose token is byte-identical to before.
 
 **Workspace principal** (D2, 0.13.4; security review 2026-10-17 C1). A room's turn runs as its
@@ -61,9 +61,8 @@ workspace's agent, not as any person.
   (identity.v1 `ValidateDelegation`). The gateway signs them into `x-user-principal-kind`,
   `x-user-principal-workspace`, `x-user-delegation-on-behalf-of` and `x-user-bills-to`
   (gateway-identity.v1).
-- agent-api asks identity for the principal (`POST /internal/principals/workspace`) and mints it
-  for every room's turn while `VEXA_ROOM_WS_PRINCIPAL` is on, which is the default
-  (`control_plane/dispatch.py`).
+- The minting service asks identity for the principal (`POST /internal/principals/workspace`) and mints it
+  for every room's turn.
 - The change is additive, so delegation.v1 is re-sealed in a contract review rather than
   opening a v2.
 
@@ -71,7 +70,7 @@ workspace's agent, not as any person.
 A routine runs unwatched, so every verb that needs a person refuses it (`human_session_required`); a
 person who makes a routine in their chat to do one such thing — "send a bot to this meeting at 12:13" —
 grants it that verb by name when they create it (flow version `params.grants`, shown to them as "this
-routine may: send bots"). agent-api mints the grant only on that routine's autonomous turn, capped by
+routine may: send bots"). The minting service mints the grant only on that routine's autonomous turn, capped by
 `_global/POLICIES.md` `routine_unattended_actions`; identity answers it, the gateway signs it
 (`delegation.grants`/`delegation.flow`, headers `x-user-delegation-grants`/`x-user-delegation-flow`),
 and a service that refuses an unwatched caller lets exactly the granted verb through (`granted(scope,
@@ -84,8 +83,8 @@ list carries as `ro:<id>` (`READ_ONLY_PREFIX`). An unwatched dispatch lists the 
 read-write by id and the ones it mounted read-only as `ro:<id>`, so its tools read everything on its
 disk and write only where it may write; `ceiling_allows` never matches an `ro:` entry, and a verifier
 that predates the prefix matches nothing with it (fails closed). The wire shape is unchanged: the
-entries are strings. agent-api's
-resolvers apply them to a named workspace (`control_plane/ceiling.py`), and identity applies
+entries are strings. The minting service's
+resolvers apply them to a named workspace, and identity applies
 `ceiling_reads` to the person's memberships when it answers a delegation token, so the workspaces a
 worker reads meetings through are the ones inside its ceiling.
 
@@ -97,22 +96,21 @@ signature, constant time (`bad_signature`) → claims are a JSON object (`malfor
 `401 Invalid delegation: <reason>`; then `401 Invalid delegation: scope` when the verified `scope` is
 not a `Scope`, and `401 Invalid delegation: no such user` when `sub` names no account.
 
-**Revocation.** A token ends with the unit it was minted for. agent-api records each token's `jti`
+**Revocation.** A token ends with the unit it was minted for. The minting service records each token's `jti`
 against its unit at dispatch and, once the runtime no longer runs that unit (it completed, idled out,
 was stopped or failed), writes `vexa:delegation:revoked:<jti>` to the service Redis with the token's
-remaining lifetime as its expiry (`core/agent/control_plane/delegation_revocation.py`). agent-api
+remaining lifetime as its expiry. The minting service
 also holds `vexa:delegation:live:<jti>` from the moment it records a token until it revokes it or the
 token expires; it is the only writer of every `vexa:delegation:*` key, and identity only reads. identity admits a verified token only while its live key exists and its revoked key
 does not, and answers `401 Invalid delegation: revoked` otherwise — so a key the store evicted, or a
-token agent-api never recorded, is refused rather than admitted — and `503` when it cannot read the
+token the minting service never recorded, is refused rather than admitted — and `503` when it cannot read the
 store, so an unreadable store never reads as "not revoked"; API keys never touch it
-(`admin_api/app/delegation_revocation.py`). The key names are held equal on both sides by
-`gate:fact-parity` (facts `delegation-revocation-key`, `delegation-live-key`). `verify_delegation(…, revoked=…)` remains the
-in-module form; the dogfood rig's own verifier passes one.
+(`admin_api/app/delegation_revocation.py`). The key names are the two services' agreement. `verify_delegation(…, revoked=…)` remains the
+in-module form.
 
 **Refresh.** A unit still running when half of its token's life has passed is handed a new token:
-the same `sub`, `scope` and `target`, a new `jti` and a full lifetime, minted by agent-api from its own
-record of the current one (`core/agent/control_plane/delegation_refresh.py`). The worker picks it up
+the same `sub`, `scope` and `target`, a new `jti` and a full lifetime, minted by the minting service from its own
+record of the current one. The worker picks it up
 before its next turn. The replaced token is not revoked while the unit runs; it ends at its own `exp`,
 or with the unit. A unit that has ended is never refreshed.
 
@@ -122,10 +120,8 @@ The whole lifecycle — minting, refresh, revocation and admission — is descri
 ## Files
 
 - `delegation.py` — the minter and the verifier. Standard library only, and **vendored byte for
-  byte** into `core/agent/shared/` and `meetings/identity/src/admin_api/`;
-  `gate:fact-parity` (fact `delegation-token`) compares the three. Edit this one and copy it out.
+  byte** into `meetings/identity/src/admin_api/`;
+  `gate:fact-parity` (fact `delegation-token`) compares the two. Edit this one and copy it out.
 - `delegation.schema.json` — the header, the claims, the refusal reasons and the vector shapes.
 - `golden/` — claims, minting vectors and refusal vectors, made with a published test key.
-  `validate.mjs` re-mints and re-verifies them in Node (gate:schema), and
-  `core/agent/tests/test_delegation_vectors.py` does the same in Python with the vendored module
-  (gate:python). Every service that loads `VEXA_MCP_DELEGATION_SECRET` refuses that key at boot.
+  `validate.mjs` re-mints and re-verifies them in Node (gate:schema). Every service that loads `VEXA_MCP_DELEGATION_SECRET` refuses that key at boot.

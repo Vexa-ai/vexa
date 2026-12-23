@@ -10,6 +10,8 @@ from k8s_fake import FakeApi
 
 import pytest
 
+import _profiles
+
 from runtime_kernel.k8s_backend import (CA_BUNDLE_FILE, EXTRA_CA_ENV, EXTRA_CA_FILE, EXTRA_CA_SCRIPT,
                                         K8sBackend, build_pod, extra_ca)
 from runtime_kernel.models import Resources
@@ -133,19 +135,18 @@ def _spawned(monkeypatch, profile: str, env: dict) -> dict:
     """Start the REAL registry's profile through K8sBackend, with the chart's runtime env."""
     from runtime_kernel import default_registry
     monkeypatch.setenv("BROWSER_IMAGE", "vexaai/vexa-bot:t")
-    monkeypatch.setenv("AGENT_IMAGE", "vexaai/agent-api:t")
     monkeypatch.setenv(EXTRA_CA_ENV, json.dumps({"configMap": "corp-ca", "key": "ca-bundle.crt",
                                                  "awsCaBundle": True}))
     # a spec key the runtime does not declare rides a Secret the Pod owns, by its uid
     seen = _Seen(FakeApi().install(monkeypatch))
-    runnable = default_registry().resolve(profile)
+    runnable = default_registry().resolve(profile) or _profiles.worker()
     K8sBackend(namespace="ns").start(f"{profile}-1", runnable, env=env)
     return seen["pod"]
 
 
-@pytest.mark.parametrize("profile", ["meeting-bot", "agent"])
+@pytest.mark.parametrize("profile", ["meeting-bot", "worker"])
 def test_every_spawned_class_trusts_the_ca(monkeypatch, profile):
-    """A meeting bot and an agent worker, from the deployment's own registry: Python (requests,
+    """The deployment's own meeting bot, and a worker: Python (requests,
     httpx through SSL_CERT_FILE), Node (NODE_EXTRA_CA_CERTS) and the bot's Chromium (VEXA_EXTRA_CA_FILE,
     imported into NSS by entrypoint.sh) all read the operator's CA; the bundle writer runs the
     workload's own image under the workload's own hardening."""
@@ -168,11 +169,11 @@ def test_every_spawned_class_trusts_the_ca(monkeypatch, profile):
 def test_spawned_pod_keeps_its_secret_mounts_beside_the_ca(monkeypatch):
     """RUNTIME_K8S_SECRET_MOUNTS (one named key per mount) and the CA land in the same Pod."""
     monkeypatch.setenv("RUNTIME_K8S_SECRET_MOUNTS",
-                       json.dumps([{"secret": "codex-auth", "file": "auth.json", "mountPath": "/home/w/.codex/auth.json"}]))
-    pod = _spawned(monkeypatch, "agent", {"LOG_LEVEL": "info", "VEXA_MODEL_ROUTE": "subscription"})
+                       json.dumps([{"secret": "cli-auth", "file": "auth.json", "mountPath": "/home/w/.cli/auth.json"}]))
+    pod = _spawned(monkeypatch, "worker", {"LOG_LEVEL": "info", "VEXA_MODEL_ROUTE": "subscription"})
     names = [v["name"] for v in pod["spec"]["volumes"]]
     assert "vexa-extra-ca" in names and "vexa-ca-bundle" in names and len(names) == len(set(names))
-    assert any(v.get("secret", {}).get("secretName") == "codex-auth" for v in pod["spec"]["volumes"])
+    assert any(v.get("secret", {}).get("secretName") == "cli-auth" for v in pod["spec"]["volumes"])
 
 
 class _Seen:

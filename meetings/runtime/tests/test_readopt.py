@@ -150,8 +150,6 @@ def test_docker_name_fallback_adopts_labelless_stray_but_never_compose_services(
     be, _ = _backend({
         # a pre-label stray spawned by an older runtime — adoptable by name
         "vexa-mtg-1-38a5a399": {"labels": {}, "running": True},
-        # an agent worker stray: leaf worker-* maps back to the agent-* workload id
-        "vexa-worker-meet-ab12-chat": {"labels": {}, "running": True},
         # the compose stack's own services share the prefix — MUST NOT be adopted
         "vexa-meeting-api-1": {
             "labels": {"com.docker.compose.project": "vexa"}, "running": True,
@@ -160,7 +158,7 @@ def test_docker_name_fallback_adopts_labelless_stray_but_never_compose_services(
         "someone-elses": {"labels": {}, "running": True},
     })
     ids = sorted(i["workload_id"] for i in be.list_workload_containers())
-    assert ids == ["agent-meet-ab12-chat", "mtg-1-38a5a399"]
+    assert ids == ["mtg-1-38a5a399"]
 
 
 def test_docker_find_rederives_handle_and_404_means_absent():
@@ -413,99 +411,3 @@ def test_k8s_discovers_pods_by_label(monkeypatch):
         "running": False, "exit_code": 137, "oom": False,
     }
     assert api.selectors == ["runtime.managed=true,runtime.instance=default", "runtime.managed=true,!runtime.instance"]
-
-
-def test_docker_discovery_covers_both_workload_networks(monkeypatch):
-    """Bots and workers sit on different stack networks; discovery and find() scope to the UNION
-    (this stack's two networks) and still exclude a foreign stack."""
-    monkeypatch.setenv("DOCKER_NETWORK", "vexa_prod_bots")
-    monkeypatch.setenv("DOCKER_WORKER_NETWORK", "vexa_prod_workers")
-    be, _ = _backend({
-        "vexa-mtg-2-d93eee39": {"labels": dict(LABELS), "running": True, "network": "vexa_prod_bots"},
-        "vexa-worker-58-chat": {
-            "labels": {"runtime.managed": "true", "runtime.workload_id": "agent-58-chat"},
-            "running": True, "network": "vexa_prod_workers",
-        },
-        "vexa-mtg-7-eyeball": {
-            "labels": {"runtime.managed": "true", "runtime.workload_id": "mtg-7-eyeball"},
-            "running": True, "network": "vexa_eyeball_bots",
-        },
-    })
-    ids = sorted(i["workload_id"] for i in be.list_workload_containers())
-    assert ids == ["agent-58-chat", "mtg-2-d93eee39"]
-    assert be.find("agent-58-chat") is not None
-    assert be.find("mtg-7-eyeball") is None
-
-
-
-def test_k8s_adopts_only_its_own_instances_pods(monkeypatch):
-    """Two releases in one namespace: each runtime stamps its instance on what it spawns and adopts
-    by it, so neither re-adopts (and then stops) the other's live Pods."""
-    from runtime_kernel import k8s_backend
-    from runtime_kernel.profiles import Runnable
-
-    from k8s_fake import FakeApi
-
-    api = FakeApi(list_answers={}).install(monkeypatch)
-    submitted, selectors = api.submitted, api.selectors
-    monkeypatch.setenv("RUNTIME_K8S_INSTANCE", "release-a")
-    k8s_backend.K8sBackend().start("mtg-1", Runnable(image="img"), {})
-    k8s_backend.K8sBackend(instance="release-b").list_workload_containers()
-    submitted, selectors = api.submitted, api.selectors
-    assert submitted[0]["metadata"]["labels"]["runtime.instance"] == "release-a"
-    # its own instance, plus Pods no instance-aware runtime spawned (0.12) — never release-a's
-    assert selectors == ["runtime.managed=true,runtime.instance=release-b",
-                         "runtime.managed=true,!runtime.instance"]
-
-
-class _Asked:
-    """The label selectors the backend listed by, read when compared (after the calls)."""
-
-    def __init__(self, api):
-        self._api = api
-
-    def __eq__(self, other):
-        return self._api.selectors == other
-
-    def __repr__(self):
-        return repr(self._api.selectors)
-
-
-def _k8s_with(monkeypatch, by_selector: dict):
-    from runtime_kernel import k8s_backend
-
-    from k8s_fake import FakeApi
-
-    api = FakeApi(list_answers=by_selector).install(monkeypatch)
-    return k8s_backend, _Asked(api)
-
-
-_V012_BOT = {"metadata": {"name": "vexa-mtg-32686-e21ffd55",
-                          "labels": {"runtime.managed": "true", "runtime.workload_id": "mtg-32686-e21ffd55"}},
-             "status": {"phase": "Running"}}
-
-
-def test_k8s_adopts_a_0_12_bot_still_in_its_meeting_across_the_upgrade(monkeypatch):
-    """A 0.12 runtime labelled its bot Pods without `runtime.instance`. A 0.13 runtime that came up
-    while that bot was still in a meeting must adopt it: otherwise meeting-api sees the live bot as
-    untracked and fails its meeting after the escalation window."""
-    monkeypatch.delenv("RUNTIME_K8S_ADOPT_UNLABELLED", raising=False)
-    k8s_backend, _ = _k8s_with(monkeypatch, {"runtime.managed=true,!runtime.instance": [_V012_BOT]})
-    found = k8s_backend.K8sBackend().list_workload_containers()
-    assert [i["workload_id"] for i in found] == ["mtg-32686-e21ffd55"]
-    assert found[0]["running"] is True
-
-
-def test_k8s_unlabelled_adoption_can_be_turned_off(monkeypatch):
-    monkeypatch.setenv("RUNTIME_K8S_ADOPT_UNLABELLED", "false")
-    k8s_backend, asked = _k8s_with(monkeypatch, {"runtime.managed=true,!runtime.instance": [_V012_BOT]})
-    assert k8s_backend.K8sBackend().list_workload_containers() == []
-    assert asked == ["runtime.managed=true,runtime.instance=default"]
-
-
-def test_k8s_a_pod_matched_twice_is_adopted_once(monkeypatch):
-    k8s_backend, _ = _k8s_with(monkeypatch, {
-        "runtime.managed=true,runtime.instance=default": [_V012_BOT],
-        "runtime.managed=true,!runtime.instance": [_V012_BOT],
-    })
-    assert len(k8s_backend.K8sBackend().list_workload_containers()) == 1

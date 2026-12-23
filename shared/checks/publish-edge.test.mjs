@@ -29,7 +29,7 @@ const CONFIG_VALIDATE = join(ROOT, "meetings", "shared", "contracts", "config.v1
 // Repo-relative + POSIX-separated, because withShadowRepo (below) shadows the tree by that address.
 const ADMIN_DECL_REL = "meetings/identity/src/admin_api/config.v1.json";
 const ADMIN_DECL = join(ROOT, ...ADMIN_DECL_REL.split("/"));
-const CENSUS = join(ROOT, "core", "flows", "contracts", "flows.v1", "carriers.json");
+const CENSUS = join(ROOT, "meetings", "shared", "contracts", "flows.v1", "carriers.json");
 
 // BOTH streams, always. A gate prints its summary to stdout and its REFUSALS to stderr, so a
 // helper that picks one and falls back to the other reads the failure it was written to assert as

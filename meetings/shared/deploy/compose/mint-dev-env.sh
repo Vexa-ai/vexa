@@ -4,8 +4,8 @@
 # placeholder for these keys (config.v1 `forbidden_values`), compose itself requires NEXTAUTH_SECRET; a fresh checkout therefore needs real values
 # before `docker compose up`. `make up` / `make all` / `make dev`, CI's value leg and
 # release-candidate call this instead of a bare `cp` — it never overwrites an existing non-empty
-# value, except one this repository once shipped as a default (NEXTAUTH_SECRET, the dispatch signing
-# key, the storage root pair, ADMIN_TOKEN).
+# value, except one this repository once shipped as a default (NEXTAUTH_SECRET,
+# the storage root pair, ADMIN_TOKEN).
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 env_file="${1:-$here/.env}"
@@ -16,12 +16,6 @@ mint() { openssl rand -hex 32; }
 if grep -qE "^NEXTAUTH_SECRET=\s*(dev-nextauth-secret|vexa-dev-nextauth-secret|vexa-dev-secret)\s*$" "$env_file"; then
   sed -i.bak "s|^NEXTAUTH_SECRET=.*|NEXTAUTH_SECRET=|" "$env_file" && rm -f "$env_file.bak"
   echo "replacing NEXTAUTH_SECRET (a published default)"
-fi
-# The same for the dispatch signing key's old default. Nothing verifies its tokens yet, so a new value
-# changes nothing a running stack depends on.
-if grep -qE "^VEXA_DISPATCH_SIGNING_KEY=\s*dev-dispatch-signing-key\s*$" "$env_file"; then
-  sed -i.bak "s|^VEXA_DISPATCH_SIGNING_KEY=.*|VEXA_DISPATCH_SIGNING_KEY=|" "$env_file" && rm -f "$env_file.bak"
-  echo "replacing VEXA_DISPATCH_SIGNING_KEY (a published default)"
 fi
 # The storage root pair (the `storage` service's root key, meeting-api's MINIO_*). The pair this file
 # and compose used to default to is published: an install that ran with it gets a new pair, and the old
@@ -72,18 +66,6 @@ if admin_published "$old"; then
 else
   echo "kept ADMIN_TOKEN"
 fi
-# The session store's own access key (ADR-0048): storage-init scopes it to the vexa-sessions bucket.
-if ! grep -qE "^VEXA_SESSIONS_S3_ACCESS_KEY=.+" "$env_file"; then
-  v="vexa-sessions-$(openssl rand -hex 12)"
-  if grep -qE "^VEXA_SESSIONS_S3_ACCESS_KEY=" "$env_file"; then
-    sed -i.bak "s|^VEXA_SESSIONS_S3_ACCESS_KEY=.*|VEXA_SESSIONS_S3_ACCESS_KEY=${v}|" "$env_file" && rm -f "$env_file.bak"
-  else
-    echo "VEXA_SESSIONS_S3_ACCESS_KEY=${v}" >> "$env_file"
-  fi
-  echo "minted VEXA_SESSIONS_S3_ACCESS_KEY"
-else
-  echo "kept VEXA_SESSIONS_S3_ACCESS_KEY"
-fi
 # admin-api's own photos key: storage-init scopes it to person-photos/ in the recordings bucket.
 if ! grep -qE "^VEXA_PHOTOS_S3_ACCESS_KEY=.+" "$env_file"; then
   v="vexa-photos-$(openssl rand -hex 12)"
@@ -96,9 +78,9 @@ if ! grep -qE "^VEXA_PHOTOS_S3_ACCESS_KEY=.+" "$env_file"; then
 else
   echo "kept VEXA_PHOTOS_S3_ACCESS_KEY"
 fi
-for key in INTERNAL_API_SECRET RUNTIME_API_TOKEN DB_PASSWORD REDIS_PASSWORD VEXA_MCP_DELEGATION_SECRET VEXA_MODEL_PROXY_SECRET \
-           VEXA_DISPATCH_SIGNING_KEY VEXA_FLOWS_API_KEY VEXA_FLOWS_SERVICE_KEY VEXA_FLOWS_TIMELINE_KEY VEXA_FLOWS_CRM_PUBLISH_KEY NEXTAUTH_SECRET \
-           VEXA_SESSIONS_DB_PASSWORD VEXA_SESSIONS_S3_SECRET_KEY VEXA_PHOTOS_S3_SECRET_KEY; do
+for key in INTERNAL_API_SECRET RUNTIME_API_TOKEN DB_PASSWORD REDIS_PASSWORD \
+           VEXA_FLOWS_API_KEY VEXA_FLOWS_SERVICE_KEY NEXTAUTH_SECRET \
+           VEXA_PHOTOS_S3_SECRET_KEY; do
   if grep -qE "^${key}=\s*$" "$env_file"; then
     v="$(mint)"
     # portable in-place edit (GNU and BSD sed)

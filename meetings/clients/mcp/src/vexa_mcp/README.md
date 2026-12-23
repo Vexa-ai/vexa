@@ -21,8 +21,8 @@ The MCP service logic, injectable. Public surface is `__init__.py`: **`create_ap
   own OpenAPI, and registered as one route per tool (a domain that declares `forward` is called
   back through the gateway).
 - **`features.py`** — `VEXA_FEATURES` at the edge, read at boot: `browser_bots` off ⇒ the three
-  bot-account tools are not registered; `crm` off ⇒ no assembled `crm` tool is. Empty (the release
-  default) is both off; `all` is both on. The parse is agent-api's, copied.
+  bot-account tools are not registered. Empty (the release
+  default) is off; `all` is on. Every service carries a copy of the parse.
 - **`reentry.py`** — carries the identity the gateway signed onto a request back to the gateway on
   the tool calls that request causes.
 - **`obs.py`** — `logevent.v1` lines and the `X-Trace-Id` carried from the inbound request onto

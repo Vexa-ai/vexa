@@ -184,8 +184,7 @@ def doors(monkeypatch):
 
 
 def test_the_old_profile_is_retired_writes_closed_reads_marked_page_redirected(doors, monkeypatch):
-    """THE profile is the claimed CRM record. This one's
-    write path is closed (410, saying where it moved), its read is marked retired for one release, and
+    """The write path is closed (410, saying where it moved), its read is marked retired for one release, and
     its page redirects to /p/<handle>."""
     c, me, others = doors
     r = c.put("/user/profile", json={"fields": {"name": {"value": "Jonas Example", "public": True}}, "publish": True})
@@ -200,7 +199,7 @@ def test_the_old_profile_is_retired_writes_closed_reads_marked_page_redirected(d
     assert page.json() == {"retired": True, "moved_to": f"/p/{handle}"}
 
 
-def test_the_legacy_profile_door_hands_crm_the_values_once_and_takes_the_secret(doors, monkeypatch):
+def test_the_legacy_profile_door_hands_over_the_values_once_and_takes_the_secret(doors, monkeypatch):
     c, _, others = doors
 
     async def by_id(_db, uid):

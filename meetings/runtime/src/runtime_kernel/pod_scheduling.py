@@ -1,6 +1,6 @@
 """pod_scheduling.py — where the k8s backend places one kind of workload's Pods, as profile data.
 
-An operator running bots and agent workers on their own node pool (a dedicated, tainted pool; a
+An operator running bots on their own node pool (a dedicated, tainted pool; a
 pull secret for a private registry; a priority class below the customer's) sets these per profile.
 They are the runtime's own configuration, never the caller's:
 

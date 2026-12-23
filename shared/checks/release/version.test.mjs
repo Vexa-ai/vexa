@@ -48,14 +48,14 @@ test("set writes one version to VERSION and every surface, and nothing else chan
 
 test("set writes only the project's own entry of a uv.lock", () => {
   const dir = copyTree();
-  const p = join(dir, "core/crm/uv.lock");
+  const p = join(dir, "meetings/runtime/uv.lock");
   const before = readFileSync(p, "utf8").split("\n");
   setVersion("1.2.3", dir);
   const after = readFileSync(p, "utf8").split("\n");
   const changed = after.flatMap((line, i) => (line === before[i] ? [] : [i]));
   assert.equal(changed.length, 1);
   assert.equal(after[changed[0]], 'version = "1.2.3"');
-  assert.equal(after[changed[0] - 1], 'name = "vexa-crm"');
+  assert.equal(after[changed[0] - 1], 'name = "vexa-runtime"');
 });
 
 test("a VERSION file that does not hold a version is refused", () => {

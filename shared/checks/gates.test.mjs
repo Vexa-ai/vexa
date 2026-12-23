@@ -28,11 +28,11 @@ guardTree();
 const ROOT = sandboxTree();
 
 // admin-api is declared in meetings/shared/deploy/db-budget.json (pool_size 5 / max_overflow 10), so a literal
-// planted here is compared against a real ceiling. agent-api is a real service dir that is NOT
+// planted here is compared against a real ceiling. The gateway is a real service dir that is NOT
 // declared — a create_async_engine there is what a phantom-service error would be read from.
 const TEST_FILE = "meetings/identity/tests/test_zz_planted_pool.py";
 const PROD_FILE = "meetings/identity/src/admin_api/zz_planted_pool.py";
-const PHANTOM_TEST_FILE = "core/agent/services/agent-api/tests/test_zz_planted_engine.py";
+const PHANTOM_TEST_FILE = "meetings/gateway/tests/test_zz_planted_engine.py";
 
 // two literals on ONE line, both far above every declared ceiling: if either is counted the gate
 // must red, and the pair also pins that neither hides behind the other.
@@ -110,18 +110,17 @@ test("a production file whose path merely CONTAINS test_ is still counted (lates
     dropped out of the production budget, the one direction this gate must not fail:\n${r.out}`);
 });
 
-test("a production file using the *_test.py suffix is still counted (config_test.py's shape)", () => {
+test("a production file using the *_test.py suffix is still counted (production source may carry it)", () => {
   const prod = "meetings/identity/src/admin_api/zz_config_test.py";
   const r = withPlanted(prod, POOL_LITERALS, runDbBudget);
-  assert.equal(r.green, false, `"zz_config_test.py" was read as a test, but core/agent/control_plane/
-    config_test.py proves that suffix names production source in this tree:\n${r.out}`);
+  assert.equal(r.green, false, `"zz_config_test.py" was read as a test; that suffix alone does not make one:\n${r.out}`);
 });
 
 // ── the sibling scan reads the same population (shared _isTestPath) ─────────────────────────────
 
 test("a test-only create_async_engine does not invent a service in the budget", () => {
   const r = withPlanted(PHANTOM_TEST_FILE, "engine = create_async_engine(FAKE_URL)\n", runDbBudget);
-  assert.equal(r.green, true, `a test fixture phantomed agent-api into the connection budget:\n${r.out}`);
+  assert.equal(r.green, true, `a test fixture phantomed the gateway into the connection budget:\n${r.out}`);
 });
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════
@@ -438,7 +437,7 @@ test("runtime-parity RED: the bare `apt install` form (not just apt-get) is caug
 // ════════════════════════════════════════════════════════════════════════════════════════════════
 // #209 — gate:python used to `return fail(...)` INSIDE its per-package loop, so the first
 // red package stopped the run and every later package was never even invoked. This is the
-// mechanism behind #1434's "CI never executed core/flows, lite or the rig": #1473 fixed the
+// mechanism behind #1434's "CI never executed lite or the rig": #1473 fixed the
 // package that happened to be red, not the loop that stopped after it. Real uv-backed Python
 // packages are planted, a real `uv run pytest` decides each one, and the real gate runs as a
 // subprocess — same plant-and-run discipline as the fixtures above.
@@ -649,7 +648,7 @@ test("licenses RED: an interim npm row admits its own version and its own lock o
   const row = (from, to) => withEdited("license-exceptions.json", from, to, () => runGate("licenses"));
   const version = row(/("@img\/sharp-libvips-",\s*"version": ")[^"]+/, "$19.9.9");
   assert.match(version.out, /FORBIDDEN \(Cat X\) LGPL-3\.0-or-later: @img\/sharp-libvips-/);
-  const lock = row(/("@img\/sharp-libvips-"[^}]*?"lock": ")[^"]+/, "$1clients/terminal/package-lock.json");
+  const lock = row(/("@img\/sharp-libvips-"[^}]*?"lock": ")[^"]+/, "$1meetings/clients/extension/package-lock.json");
   assert.match(lock.out, /FORBIDDEN \(Cat X\) LGPL-3\.0-or-later: @img\/sharp-libvips-/);
 });
 
@@ -674,19 +673,19 @@ function withChart(edit, fn) {
   }
 }
 
-test("dataflow: SET/HSET/SADD carriers are seen and attributed to the service whose code writes them", () => {
+test("dataflow: PUBLISH and XADD carriers are seen and attributed to the service whose code writes them", () => {
   const { green, out } = runGate("dataflow");
   assert.ok(green, out);
-  for (const carrier of ["delegation-revoked", "delegation-records", "delegation-current", "unit-delegation", "unit-fault"])
-    assert.match(out, new RegExp(`${carrier}<-\\{agent-api\\}`), `${carrier} not detected as written by agent-api:\n${out}`);
+  for (const carrier of ["tc-stream", "u-meetings", "va-chat"])
+    assert.match(out, new RegExp(`${carrier}<-\\{meeting-api\\}`), `${carrier} not detected as written by meeting-api:\n${out}`);
 });
 
 test("dataflow RED: a carrier whose op the gate cannot grep for is refused, not passed unseen", () => {
   const { green, out } = withChart(
-    (s) => s.replace('"match": "fault_key\\\\(",\n        "op": "set"', '"match": "fault_key\\\\(",\n        "op": "frobnicate"'),
+    (s) => s.replace('"match": "u:.*:meetings",\n        "op": "publish"', '"match": "u:.*:meetings",\n        "op": "frobnicate"'),
     () => runGate("dataflow"));
   assert.equal(green, false, out);
-  assert.match(out, /carrier unit-fault: op 'frobnicate' is not one gate:dataflow can see/);
+  assert.match(out, /carrier u-meetings: op 'frobnicate' is not one gate:dataflow can see/);
 });
 
 // ── gate:calm — every control the chart names resolves ─────────────────────────────────────────────
@@ -757,47 +756,21 @@ test("contract-version GREEN: a contract README edit is not a contract change", 
   assert.equal(r.green, true, `prose beside the contract must not move the seal:\n${r.out}`);
 });
 
-// ── gate:config-contract — flows-api on Helm ─────────────────────────────────────────────────────
-// The flows chart hands its keys over four ways: `- name:` env entries, its own Secret's
-// stringData (envFrom), the `export` that composes VEXA_FLOWS_DB_URL, and env from `vexa.flowsMail*`
-// helpers in _helpers.tpl. Each fixture breaks one spelling and the gate must name the key; a
-// reader that only saw `- name:` lines in flows.yaml would pass the last three.
-const FLOWS_HELM = "meetings/shared/deploy/helm/charts/vexa/templates/flows.yaml";
+// ── gate:config-contract — a declared key a deployment stops setting ─────────────────────────────
 
-test("flows-api Helm: a declared key the flows-api container stops setting is RED", () => {
-  const r = withEdited(FLOWS_HELM, "- name: VEXA_FLOWS_API_HOST", "- name: VEXA_FLOWS_API_HOST_RENAMED",
-    () => runGate("config-contract"));
-  assert.equal(r.green, false, `a flows key missing from the chart passed:\n${r.out}`);
-  assert.match(r.out, /flows-api: VEXA_FLOWS_API_HOST declared for helm but absent from flows\.yaml/);
-  assert.match(r.out, /flows-api: helm sets VEXA_FLOWS_API_HOST_RENAMED but the declaration does not carry it/);
+test("gateway Helm: a declared key the chart stops setting is RED", () => {
+  const r = withEdited("meetings/shared/deploy/helm/charts/vexa/templates/deployment-gateway.yaml",
+    "- name: FLOWS_API_URL\n", "- name: FLOWS_API_URL_RENAMED\n", () => runGate("config-contract"));
+  assert.equal(r.green, false, `a declared key missing from the chart passed:\n${r.out}`);
+  assert.match(r.out, /gateway: FLOWS_API_URL declared for helm but absent from deployment-gateway\.yaml/);
+  assert.match(r.out, /gateway: helm sets FLOWS_API_URL_RENAMED but the declaration does not carry it/);
 });
 
-test("flows-api Helm: a key the flows Secret's stringData stops carrying is RED", () => {
-  const r = withEdited(FLOWS_HELM, "  VEXA_FLOWS_MAIL_DOMAINS:", "  VEXA_FLOWS_MAIL_DOMAINZ:",
+test("mcp compose: a declared key the service stops setting is RED", () => {
+  const r = withEdited(COMPOSE, "      - VEXA_FLOWS_API_KEY=", "      - VEXA_FLOWS_API_KEY_RENAMED=",
     () => runGate("config-contract"));
-  assert.equal(r.green, false, `a Secret-carried flows key going missing passed:\n${r.out}`);
-  assert.match(r.out, /flows-api: VEXA_FLOWS_MAIL_DOMAINS declared for helm but absent/);
-});
-
-test("flows-api Helm: the composed DSN export is read (VEXA_FLOWS_DB_URL)", () => {
-  const r = withEdited(FLOWS_HELM, /export VEXA_FLOWS_DB_URL=/g, "export VEXA_FLOWS_DSN=",
-    () => runGate("config-contract"));
-  assert.equal(r.green, false, `the DSN export going missing passed:\n${r.out}`);
-  assert.match(r.out, /flows-api: VEXA_FLOWS_DB_URL declared for helm but absent/);
-});
-
-test("flows-api Helm: env a vexa.flowsMail* helper renders is read through the include", () => {
-  const r = withEdited("meetings/shared/deploy/helm/charts/vexa/templates/_helpers.tpl", "- name: VEXA_MAIL_IMAP_HOST\n",
-    "- name: VEXA_MAIL_IMAP_HOSTNAME\n", () => runGate("config-contract"));
-  assert.equal(r.green, false, `a helper-rendered flows key going missing passed:\n${r.out}`);
-  assert.match(r.out, /flows-api: VEXA_MAIL_IMAP_HOST declared for helm but absent/);
-});
-
-test("flows-api compose control: a declared key the flows-api lane stops setting is still RED", () => {
-  const r = withEdited(COMPOSE, "      - VEXA_FLOWS_TIMELINE_KEY=${VEXA_FLOWS_TIMELINE_KEY:-}\n", "",
-    () => runGate("config-contract"));
-  assert.equal(r.green, false, `a flows key missing from compose passed:\n${r.out}`);
-  assert.match(r.out, /flows-api: VEXA_FLOWS_TIMELINE_KEY declared for compose but absent from the 'flows-api' environment block/);
+  assert.equal(r.green, false, `a declared key missing from compose passed:\n${r.out}`);
+  assert.match(r.out, /VEXA_FLOWS_API_KEY declared for compose but absent from the '[a-z-]+' environment block/);
 });
 
 // ── gate:dataflow counts modules, not build residue (#1657) ─────────────────────────────────────────

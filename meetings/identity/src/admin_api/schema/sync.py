@@ -336,8 +336,7 @@ $fn$
 # MIGRATION-0008 — the org as a first-class object. The convergence above makes `orgs` and
 # `org_members` (new tables) and adds `users.org_id` with a constant default (a catalog change on
 # Postgres >= 11: no rewrite, no per-row UPDATE). This makes sure the default org EXISTS, so every
-# `users.org_id` points at a real row. Idempotent: ON CONFLICT DO NOTHING, and the CRM binding is
-# stamped only while it is still unset, so an operator's later choice is never overwritten.
+# `users.org_id` points at a real row. Idempotent: ON CONFLICT DO NOTHING.
 DEFAULT_ORG_NAME = "Default"
 
 
@@ -347,14 +346,10 @@ def _ensure_default_org(conn: Connection):
     inspector = inspect(conn)
     if "orgs" not in set(inspector.get_table_names()):
         return
-    crm = (os.environ.get("CRM_ORG_ID") or "").strip() or None
     conn.execute(text(
-        "INSERT INTO orgs (id, name, policy_source, crm_org_id, data, created_at) "
-        "VALUES (:id, :name, '_global', :crm, '{}'::jsonb, now()) ON CONFLICT (id) DO NOTHING"
-    ), {"id": DEFAULT_ORG_ID, "name": DEFAULT_ORG_NAME, "crm": crm})
-    if crm:
-        conn.execute(text("UPDATE orgs SET crm_org_id = :crm WHERE id = :id AND crm_org_id IS NULL"),
-                     {"id": DEFAULT_ORG_ID, "crm": crm})
+        "INSERT INTO orgs (id, name, policy_source, data, created_at) "
+        "VALUES (:id, :name, '_global', '{}'::jsonb, now()) ON CONFLICT (id) DO NOTHING"
+    ), {"id": DEFAULT_ORG_ID, "name": DEFAULT_ORG_NAME})
 
 
 # MIGRATION-0011 — every sign-in credential ends with the cookie that carries it.

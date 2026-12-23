@@ -1,6 +1,5 @@
 """The ADR-0046 decision-12 flows routes — routine claim and timers, concern stages, the event-agent
-kill switch, sinks — spelled as flows-api publishes them, for every suite that stubs flows' OpenAPI.
-`core/flows/tests/test_manifest_routes_served.py` holds the real flows-api app to the same routes."""
+kill switch, sinks — spelled as flows-api publishes them, for every suite that stubs flows' OpenAPI."""
 
 ARGS = {"Claim": ["thread"], "TriggerAdd": ["thread", "name", "trigger", "instruction"],
         "StageMove": ["thread", "stage", "note"],

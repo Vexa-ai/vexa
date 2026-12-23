@@ -76,9 +76,8 @@ def test_auth_me_unavailable_is_503_not_401():
 
 
 def test_auth_unavailable_names_vexa_as_the_source_in_a_typed_body():
-    """2026-10-13: a deploy restarted admin-api, a Gmail read answered this 503, and the agent told
-    the person "Gmail is saying your account is temporarily unavailable … a problem on Google's
-    side". The words were ours. The body now says whose service failed, as typed fields a tool
+    """A restart of admin-api answers a tool call with this 503, and a reader must not take it for a
+    fault of the connected service. The body says whose service failed, as typed fields a tool
     result renders first (`reason: message`), and keeps the old `detail` for existing clients."""
     client, _ = _client(authorizer=UnavailableAuthorizer())
     for r in (client.get("/bots/status", headers=AUTH), client.get("/auth/me", headers=AUTH)):
@@ -203,12 +202,8 @@ def test_identity_headers_injected_and_spoof_stripped():
 def test_internal_tier_header_is_stripped_from_a_public_request():
     """The internal tier is not reachable from the public edge.
 
-    `/agent/{path}` maps to agent-api `/api/{path}`, and agent-api's `_internal_caller` (with
-    admin-api's `_check_internal`, and the meeting room's gate 0, which the code itself calls the
-    trust boundary on who is in the room) is gated SOLELY on `x-internal-secret`. The strip used to
-    be an eight-name list of `x-user-*` spellings, so a request carrying `x-internal-secret` — the
-    compose default was a literal in a public repository, and the exact value the comparison used —
-    arrived at agent-api and was believed.
+    admin-api's `_check_internal` is gated SOLELY on `x-internal-secret`, so a request that carried
+    one through the edge would be believed by the service behind it.
 
     The header must not reach the downstream at all, whatever value it carries."""
     client, downstream = _client()

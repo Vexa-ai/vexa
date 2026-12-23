@@ -148,14 +148,7 @@ test("schema 2 names the flows image as the eleventh; schema 1 stays ten", () =>
   const plan = candidateBuildPlan(null);
   assert.equal(plan.mode, "full");
   assert.equal(plan.changed_images.length, CURRENT_REQUIRED_IMAGES.length);
-  assert.deepEqual(plan.build_matrix.find((row) => row.name === "flows"), {
-    name: "flows",
-    repository: "vexa-flows",
-    legacy_repository: "v012-flows",
-    context: ".",
-    dockerfile: "core/flows/Dockerfile",
-    use_registry_cache: true,
-  });
+  assert.equal(plan.build_matrix.some((row) => row.name === "flows"), false);
 });
 
 test("schema 3 names the credential broker as the twelfth; schema 2 stays eleven", () => {
@@ -174,16 +167,16 @@ test("schema 3 names the credential broker as the twelfth; schema 2 stays eleven
   assert.throws(() => validateCandidateMap({ ...twelve, schema_version: 4 }), /image set mismatch/);
   assert.throws(() => validateCandidateMap({ ...twelve, schema_version: 6 }), /schema_version must be 1, 2, 3, 4 or 5/);
   const plan = candidateBuildPlan(null);
-  assert.equal(plan.changed_images.length, 12);
+  assert.equal(plan.changed_images.length, 9);
   assert.deepEqual(plan.build_matrix.find((row) => row.name === "credential-broker"), {
     name: "credential-broker",
     repository: "vexa-credential-broker",
     legacy_repository: "v012-credential-broker",
-    context: "core/agent/services/credential-broker",
-    dockerfile: "core/agent/services/credential-broker/Dockerfile",
+    context: "meetings/credential-broker",
+    dockerfile: "meetings/credential-broker/Dockerfile",
     use_registry_cache: true,
   });
-  assert.deepEqual(RUNTIME_INPUTS_BY_IMAGE[CREDENTIAL_BROKER_IMAGE], ["core/agent/services/credential-broker"]);
+  assert.deepEqual(RUNTIME_INPUTS_BY_IMAGE[CREDENTIAL_BROKER_IMAGE], ["meetings/credential-broker"]);
 });
 
 test("schema 4 renames the same twelve to vexaai/vexa-<service>; schema 3 keeps the v012- names", () => {

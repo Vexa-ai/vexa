@@ -1,19 +1,14 @@
 """Run INSIDE a booted Lite container (`make -C meetings/shared/deploy/lite test` pipes it to `docker exec -i … python3 -`):
-start children through the runtime the way agent-api and meeting-api do, and check what each one is.
+start two bots through the runtime the way meeting-api does, and check what each one is.
 
-* an agent worker for a numeric subject, one for a named subject, a meeting bot: every process the
-  runtime starts (and everything those start) runs with no uid or gid 0 anywhere, no_new_privs set,
-  and no supplementary group; a worker as its subject's uid, a bot as a uid of its own;
-* a dispatch whose subject cannot be mapped is refused, and starts nothing;
+* every process the runtime starts (and everything those start) runs with no uid or gid 0 anywhere,
+  no_new_privs set, and no supplementary group; each bot as a uid of its own;
 * as each identity a child ran with: no other process's environment is readable, nor root's state
   (root's runtime directory, the rendered supervisor config, Valkey's config and data, the self-host
-  API keys, the signing key, the workload logs, the VNC password, the mounted model credential), and
-  the browser install and the workspace store are not writable; and for every uid at once, each of
-  those paths is root's with no group or other read or write bit;
+  API keys, the signing key, the workload logs), and the browser install is not writable; and for
+  every uid at once, each of those paths is root's with no group or other read or write bit;
 * there is no shared X display (each bot starts its own: tests/bot_displays.py checks those, with two
   bots running) and nothing answers on the VNC or noVNC port;
-* when a chat turn can start (model credentials configured), the turn's prompt appears on no
-  process's command line while its CLI runs;
 * no process in the container carries a service secret on its command line.
 
 Stdlib only; runs as root; never prints a value. Exits 1 naming what failed.
@@ -21,7 +16,6 @@ Stdlib only; runs as root; never prints a value. Exits 1 naming what failed.
 import json
 import os
 import re
-import secrets
 import socket
 import subprocess
 import sys
@@ -31,16 +25,14 @@ import urllib.error
 import urllib.request
 
 RUNTIME = "http://127.0.0.1:8090"
-ADMIN = "http://127.0.0.1:8001"
-GATEWAY = "http://127.0.0.1:8056"
 RENDERED = "/run/vexa/supervisord.conf"
 CONF = "/etc/supervisor/conf.d/vexa.conf"
-UID_BASE, SUBJECT_UID_BASE, WORKLOAD_UID_BASE = 100000, 1_000_000_000, 1_500_000_000
+WORKLOAD_UID_BASE = 1_500_000_000
 ROOT_ONLY = ["/run/vexa", "/run/vexa/supervisord.conf", "/run/vexa/valkey.conf", "/run/vexa/admin-token",
              "/var/lib/redis",
              "/var/lib/vexa/state/identity/signing-key.pem", "/var/lib/vexa/state/nextauth-secret",
-             "/var/lib/vexa-runtime/logs", "/var/lib/vexa/host-claude"]
-NOT_WRITABLE = ["/ms-playwright", "/workspaces", "/app", "/usr/local/bin"]
+             "/var/lib/vexa-runtime/logs"]
+NOT_WRITABLE = ["/ms-playwright", "/app", "/usr/local/bin"]
 SECRET_NAME = re.compile(r"SECRET|TOKEN|PASSWORD|_KEY$")
 WATCH_SECONDS = 20
 
@@ -159,7 +151,7 @@ def vnc_open(port: int) -> str:
         return "closed"
 
 
-def probe_as(uids: list, gid: int, groups: list, others: list, bot: bool) -> list:
+def probe_as(uids: list, gid: int, groups: list, others: list) -> list:
     """Fork, become this identity, and try what a child must not be able to do. Returns failures."""
     r, w = os.pipe()
     pid = os.fork()
@@ -211,63 +203,6 @@ def probe_as(uids: list, gid: int, groups: list, others: list, bot: bool) -> lis
     return json.loads(data or b"[]")
 
 
-# ── the turn's prompt never rides a command line ──────────────────────────────────────────────────
-
-def prompt_check(token: str) -> tuple:
-    """Start a chat turn whose prompt carries a marker and watch every command line while its CLI runs.
-    Returns (failures, note)."""
-    admin_key = environ_of(1).get(b"ADMIN_API_TOKEN", b"").decode()
-    email = "r4check-chat@example.invalid"
-    code, body = http("POST", f"{ADMIN}/admin/users", {"X-Admin-API-Key": admin_key},
-                      {"email": email, "name": "R4 check"})
-    if code >= 300:
-        code, body = http("GET", f"{ADMIN}/admin/users/email/{email}", {"X-Admin-API-Key": admin_key})
-    user = json.loads(body)["id"]
-    code, body = http("POST", f"{ADMIN}/admin/users/{user}/tokens?scopes=bot,tx", {"X-Admin-API-Key": admin_key})
-    api_key = json.loads(body)["token"]
-    marker = f"r4check-prompt-{secrets.token_hex(6)}"
-    answer = {"text": b""}
-
-    def chat():
-        req = urllib.request.Request(f"{GATEWAY}/agent/chat", method="POST",
-                                     data=json.dumps({"prompt": f"{marker} say hello"}).encode(),
-                                     headers={"Content-Type": "application/json", "X-API-Key": api_key})
-        try:
-            with urllib.request.urlopen(req, timeout=120) as r:
-                while chunk := r.read(256):
-                    answer["text"] += chunk
-                    if len(answer["text"]) > 4096:
-                        return
-        except Exception:                            # noqa: BLE001 — the stream ending is expected
-            pass
-
-    threading.Thread(target=chat, daemon=True).start()
-    failures, cli_seen, deadline = [], None, time.time() + 90
-    while time.time() < deadline:
-        if b"No model credentials" in answer["text"]:
-            return [], "prompt check skipped: no model credentials configured, so no turn can start"
-        for pid in pids():
-            try:
-                line = cmdline(pid)
-                st = status(pid)
-            except OSError:
-                continue
-            if marker.encode() in line:
-                failures.append(f"pid {pid} ({st['name']}) carries the turn's prompt on its command line")
-            if line.startswith(b"claude\0") and UID_BASE <= st["uids"][0] < SUBJECT_UID_BASE:
-                cli_seen = cli_seen or time.time()
-        if failures or (cli_seen and time.time() - cli_seen > 5):
-            break
-        time.sleep(0.05)
-    for wl in json.loads(http("GET", f"{RUNTIME}/workloads", {"Authorization": f"Bearer {token}"})[1] or b"[]"):
-        wid = wl.get("workloadId", "") if isinstance(wl, dict) else ""
-        if wid.startswith(f"agent-{user}-"):
-            call("DELETE", f"/workloads/{wid}", token)
-    if not cli_seen and not failures:
-        failures.append("a chat turn started no claude CLI within 90s (the prompt check did not run)")
-    return failures, "the turn's prompt was on no command line while its CLI ran" if cli_seen else ""
-
-
 def loose_modes() -> list:
     """Each root-only path as the filesystem holds it, for every uid at once: root's, and neither its
     group nor others may read or write it (a directory may let others pass through)."""
@@ -293,29 +228,17 @@ def secret_values() -> list:
 
 
 def main() -> int:
-    failures, notes = [], []
+    failures = []
     token, rt = runtime_token(), runtime_pid()
     watch = Watch(rt)
     watch.start()
-    mount = lambda subject: json.dumps([{"slug": "r4check", "path": f"/workspaces/{subject}",  # noqa: E731
-                                         "role": "private", "write": True, "primary": True}])
-    cases = [
-        ("r4check-worker-num", "agent", {"VEXA_OWNER": "4242", "VEXA_MOUNTS": mount("4242")}, True),
-        ("r4check-worker-named", "agent", {"VEXA_OWNER": "r4check-named", "VEXA_MOUNTS": mount("r4check-named")}, True),
-        ("r4check-bot", "meeting-bot", {"VEXA_BOT_CONFIG": "{}"}, True),
-        ("r4check-refused", "agent", {"VEXA_OWNER": "../r4check", "VEXA_MOUNTS": mount("r4check")}, False),
-    ]
-    for wid, profile, env, ok in cases:
-        code = call("POST", "/workloads", token, {"workloadId": wid, "profile": profile, "env": env})
-        if ok and code != 201:
+    bots_asked = ("r4check-bot-1", "r4check-bot-2")
+    for wid in bots_asked:
+        code = call("POST", "/workloads", token,
+                    {"workloadId": wid, "profile": "meeting-bot", "env": {"VEXA_BOT_CONFIG": "{}"}})
+        if code != 201:
             failures.append(f"{wid}: the runtime answered {code}")
-        if not ok and code == 201:
-            failures.append(f"{wid}: a dispatch with an unmappable subject was started")
     time.sleep(WATCH_SECONDS)
-    prompt_failures, note = prompt_check(token)
-    failures += prompt_failures
-    if note:
-        notes.append(note)
     watch.stop.set()
     watch.join()
     seen = watch.seen
@@ -325,13 +248,10 @@ def main() -> int:
         if st["nnp"] != "1":
             failures.append(f"pid {pid} ({st['name']}) can gain privileges (NoNewPrivs {st['nnp']})")
     uids = {st["uids"][0] for st in seen.values()}
-    if UID_BASE + 4242 not in uids:
-        failures.append("no process ran as the numeric subject's uid")
-    if not any(SUBJECT_UID_BASE <= u < WORKLOAD_UID_BASE for u in uids):
-        failures.append("no process ran as the named subject's uid")
-    bots = [st for st in seen.values() if st["uids"][0] >= WORKLOAD_UID_BASE]
-    if not bots:
-        failures.append("no process ran as a workload uid (the bot)")
+    if any(u < WORKLOAD_UID_BASE for u in uids):
+        failures.append("a process ran outside the workload uids")
+    if len(uids) < len(bots_asked):
+        failures.append(f"{len(bots_asked)} bots ran as {len(uids)} uid(s)")
     for st in seen.values():
         if st["groups"]:
             failures.append(f"a child process ({st['name']}) holds supplementary groups {st['groups']}")
@@ -340,8 +260,7 @@ def main() -> int:
     others = pids()
     identities = {(tuple(st["uids"]), st["gids"][0], tuple(st["groups"])) for st in seen.values()}
     for ids, gid, groups in identities:
-        bot = ids[0] >= WORKLOAD_UID_BASE
-        failures += [f"uid {ids[0]}: {b}" for b in probe_as(list(ids), gid, list(groups), others, bot)]
+        failures += [f"uid {ids[0]}: {b}" for b in probe_as(list(ids), gid, list(groups), others)]
     failures += [f"root-only path open to others: {m}" for m in loose_modes()]
     secrets_ = secret_values()
     for pid in others:
@@ -351,7 +270,7 @@ def main() -> int:
             continue
         if any(s in line for s in secrets_):
             failures.append(f"pid {pid} carries a service secret on its command line")
-    for wid, _profile, _env, _ok in cases:
+    for wid in bots_asked:
         call("DELETE", f"/workloads/{wid}", token)
     if failures:
         for f in sorted(set(failures)):
@@ -359,9 +278,7 @@ def main() -> int:
         return 1
     print(f"  ✓ child identities: {len(seen)} spawned processes, {len(identities)} identities — none root, "
           "none can read another process's environment or root's state, none holds a group; no shared "
-          "display, no VNC; refused dispatch started nothing; no secret on any command line")
-    for note in notes:
-        print(f"  ✓ {note}" if "skipped" not in note else f"  · {note}")
+          "display, no VNC; no secret on any command line")
     return 0
 
 

@@ -25,7 +25,7 @@ from runtime_kernel.pod_scheduling import MAX_AVOID_NODES, apply_avoid_nodes
 from runtime_kernel.process_backend import ProcessBackend
 from runtime_kernel.profiles import NODE_NAME_ENV, Runnable
 
-from _profiles import agent, bot
+from _profiles import bot, worker
 
 CONTRACT = Path(__file__).resolve().parents[2] / "shared" / "contracts" / "runtime.v1"
 SCHEMA = json.loads((CONTRACT / "runtime.schema.json").read_text())
@@ -147,8 +147,8 @@ def test_a_caller_cannot_set_the_node_name():
     assert entries == [{"name": "VEXA_NODE_NAME", "valueFrom": {"fieldRef": {"fieldPath": "spec.nodeName"}}}]
 
 
-def test_an_agent_worker_pod_gets_no_node_name():
-    assert all(e["name"] != "VEXA_NODE_NAME" for e in _env(_pod(agent())))
+def test_a_worker_pod_gets_no_node_name():
+    assert all(e["name"] != "VEXA_NODE_NAME" for e in _env(_pod(worker())))
 
 
 # ── the kernel and the other backends ─────────────────────────────────────────────────────────────

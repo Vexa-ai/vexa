@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from workspace_store_wiring_test import _service
+from compose_file import _service
 
 MINT = Path(__file__).resolve().parents[1] / "mint-dev-env.sh"
 

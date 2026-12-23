@@ -48,7 +48,7 @@ CONTRACT = "mcp.tools.v1"
 # reintroduces one on purpose.
 CREDENTIAL_ARGUMENTS = {"token", "api_key", "apikey", "key", "access_token", "bearer",
                         "credential", "password", "secret"}
-DOMAINS = {"meetings", "identity", "flows", "agent", "gateway", "rehearse", "billing", "workspaces", "crm"}
+DOMAINS = {"meetings", "identity", "flows", "gateway", "rehearse", "billing"}
 IDENTITIES = {"user", "admin", "operator", "none"}
 METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE"}
 
@@ -75,7 +75,7 @@ PLACEHOLDER_KEYS = {"changeme", "change-me", "CHANGE-ME", "default", "secret", "
 
 
 #: WHERE A DOMAIN'S TOOLS ARE CALLED. A domain the gateway fronts wholesale declares `forward` —
-#: `{"edge_prefix": "/agent/", "upstream_prefix": "/api/"}`, the same mapping its `routes.v1` gives
+#: `{"edge_prefix": "/user/", "upstream_prefix": "/user/"}`, the same mapping its `routes.v1` gives
 #: the gateway — and its tools are then called back THROUGH the gateway at
 #: `<edge_prefix><path after upstream_prefix>`, so a worker's own bearer is admitted there on this
 #: edge's re-entry (`reentry.py`). A domain that declares none is called at its own door. The
@@ -105,7 +105,7 @@ class Tool:
     forward: Optional[tuple] = None
     #: D3 (0.13.4): may a SHARED caller (a room's or a shared chat's delegation) be shown this tool?
     #: `allow`, `refuse`, or "" (undeclared — refused to a shared caller, like `refuse`). The domain
-    #: stamps it from its own route table (agent-api: `routes.v1.json` `shared`).
+    #: stamps it from its own route table (`routes.v1.json` `shared`).
     shared: str = ""
 
 

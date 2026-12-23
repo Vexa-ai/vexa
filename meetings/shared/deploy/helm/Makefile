@@ -9,7 +9,7 @@ VALUES       ?= $(CHART)/values-test.yaml
 KUBECONFIG   ?= /etc/rancher/k3s/k3s.yaml
 COMPOSE      ?= ../compose/docker-compose.yml
 IMAGES        = vexaai/vexa-gateway vexaai/vexa-admin-api vexaai/vexa-meeting-api \
-                vexaai/vexa-runtime vexaai/vexa-agent-api vexaai/vexa-dashboard
+                vexaai/vexa-runtime vexaai/vexa-dashboard
 
 ## lint — helm lint (default + values-test)
 lint:
@@ -29,7 +29,7 @@ test:
 
 ## build — build the 5 control-plane images (:dev) via the compose build
 build:
-	IMAGE_TAG=dev docker compose -f $(COMPOSE) build gateway admin-api meeting-api runtime agent-api
+	IMAGE_TAG=dev docker compose -f $(COMPOSE) build gateway admin-api meeting-api runtime dashboard
 
 ## k3s-import — load locally-built :dev images into the k3s node's containerd (no registry push)
 k3s-import:

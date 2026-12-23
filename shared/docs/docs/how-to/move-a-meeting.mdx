@@ -1,12 +1,12 @@
 ---
 title: "Move a meeting between deployments"
-description: "Export a meeting as one file and import it into any other Vexa deployment — transcript, metadata, annotations, notes, recordings and its workspace — as a meeting you own there."
+description: "Export a meeting as one file and import it into any other Vexa deployment — transcript, metadata, annotations, notes and recordings — as a meeting you own there."
 ---
 
 A meeting can leave the deployment it was recorded on as **one file** (a *meeting bundle*) and be
 imported into **any other Vexa deployment** — self-hosted to cloud, staging to production, one
 team's install to another's. On the importing side it is a normal meeting owned by the person who
-imported it: the canvas, search, recordings and the agent see it like any recorded meeting.
+imported it: the API, the dashboard and recordings treat it like any recorded meeting.
 
 Meetings are described in [Meetings](/core/meetings); the routes are in the
 [Meetings API](/api/meetings#export-and-import-a-meeting).
@@ -22,9 +22,8 @@ documented for anyone who wants to produce or read bundles outside Vexa.
 | Participants **by display name** (speakers, invitee names) | Invitee email addresses |
 | Every transcript segment: speaker, text, language, time from the start | Share links, the list of people it was shared with |
 | Your annotations (`annotate_meeting` metadata) and the meeting's free-text notes | Webhook configuration and secrets |
-| The meeting's page from your desk (`kg/entities/meeting/…`, as `notes.md`) | Storage paths, internal URLs |
-| Recordings: audio, and video when there is one (optional) | The workspace's member list and policy (`policy/`), and its git history |
-| The files of the workspace the meeting is bound to (`workspace/…`) | Invite links and meeting passcodes: the value of every token in a link (`?i=`, `?pwd=`, `?token=` …) becomes `[removed]` in pages, notes and annotations |
+| Recordings: audio, and video when there is one (optional) | Storage paths, internal URLs |
+| — | Invite links and meeting passcodes: the value of every token in a link (`?i=`, `?pwd=`, `?token=` …) becomes `[removed]` in notes and annotations |
 | What the meeting was (`meeting.context`): duration, the meeting link without its query, the calendar event id, the workspace id, the transcription language, and when the bot was requested, joined, admitted and left, with its exit reason | — |
 
 ## Export
@@ -36,16 +35,10 @@ curl -H "X-API-Key: $VEXA_API_KEY" -OJ \
   "https://your-vexa/meetings/123/export"            # with recordings
 curl -H "X-API-Key: $VEXA_API_KEY" -OJ \
   "https://your-vexa/meetings/123/export?media=false" # transcript and metadata only
-
-# with the workspace and the meeting's page: fetch them, then hand them to the export
-curl -H "X-API-Key: $VEXA_API_KEY" -o parts.zip \
-  "https://your-vexa/agent/meeting/bundle-parts?meeting_id=123"   # 204: the meeting has neither
-curl -H "X-API-Key: $VEXA_API_KEY" -H "Content-Type: application/zip" --data-binary @parts.zip -OJ \
-  "https://your-vexa/meetings/123/export"
 ```
 
-Only the meeting's **owner** can export it. Someone who reads it through a share link or a shared
-workspace sees a projected meeting, not the whole one, and is answered `403`.
+Only the meeting's **owner** can export it. Someone who reads it through a share
+sees a projected meeting, not the whole one, and is answered `403`.
 
 ## Import
 
@@ -62,27 +55,13 @@ curl -H "X-API-Key: $VEXA_API_KEY" -H "Content-Type: application/zip" \
 
 The answer (`201`) carries the new `meeting_id`. The imported meeting:
 
-- is **owned by you and nobody else** — no share, no workspace, no reader list comes with it;
+- is **owned by you and nobody else** — no share and no reader list comes with it;
 - has a **new id** on this deployment; the original deployment and meeting id are kept only as
   provenance in its annotations, under `imported_from` (and `imported_bundle_id`), so
   `list_meetings(metadata_filter={"imported_bundle_id": "…"})` finds it;
 - is `completed`, at the time the meeting really happened;
 - never sends a bot: it is imported with auto-join off;
 - gets its free-text notes back.
-
-When the file carries a workspace or a page, hand the same file to the agent:
-the workspace's files become a **new private workspace of yours** (named after the meeting, "…
-(imported)"), and the page lands on **your desk** as this meeting's page, re-pointed at the new
-meeting:
-
-```bash
-curl -H "X-API-Key: $VEXA_API_KEY" -H "Content-Type: application/zip" \
-  --data-binary @release-sync.meeting-bundle.zip "https://other-vexa/agent/meeting/bundle-restore?meeting_id=<new id>"
-```
-
-It is refused for a meeting this file did not create, for anyone but that meeting's owner, and a
-second time (`409 duplicate_import`). A page already on your desk for that meeting is kept, never
-overwritten.
 
 Importing the **same file twice** is refused (`409 duplicate_import`, naming the meeting it already
 created); the preview says so first. Delete that meeting to import the file again. A different
@@ -99,11 +78,7 @@ person importing the same file gets their own copy.
 | Transcript segments | 20,000, at most 8,000 characters each |
 | Annotations | 64 keys, 16 KiB |
 | Recording formats | WebM, WAV, Matroska, MP4 (audio or video) |
-| Workspace | 1,900 files, 16 MiB each, 256 MiB in all; names of letters, digits, `._ -` |
-| The meeting's page | 1 MiB of UTF-8 text |
 
-- **The workspace comes back as a new workspace**, private to the importer: not the shared one, and
-  with none of its members. Share it again from there if you want to.
 - **A transcript is required**: a bundle with no segments is refused.
 - A meeting with a bot still in it cannot be exported (`409`) — export it after it ends.
 - A bundle travels as a stream through the gateway in both directions — the upload is relayed as
@@ -139,58 +114,43 @@ refused rather than produced without it).
 
 ## How it works
 
-1. **The agent half.** The client first asks the agent for the meeting's parts
-   (`GET /agent/meeting/bundle-parts`): agent-api asks the meetings domain whether the caller owns
-   the meeting, then zips the bound workspace's files (if the caller is a member; never `policy/`
-   or dot-folders) and the meeting's page on the caller's desk. `204` when there is neither.
-2. **Export request.** The client calls the gateway's `GET /meetings/{meeting_id}/export`, or `POST` with the parts as the body. The
+1. **Export request.** The client calls the gateway's `GET /meetings/{meeting_id}/export`. The
    gateway checks the key holds `bot` or `tx` against the `meetings/meeting-api/routes.v1.json` row and forwards
    with the signed identity — for these three bundle routes as a STREAM (`_forward_meeting_bundle`):
    the body relayed as it arrives, the answer chunk by chunk with its length and file name, under
    the bundle hop's own deadline (`BUNDLE_TIMEOUT`, ten minutes between chunks) instead of the
    buffered leg's 30 s, which every other route keeps.
-3. **Owner check.** meeting-api re-checks the scope against the same row, then reads the meeting
+2. **Owner check.** meeting-api re-checks the scope against the same row, then reads the meeting
    through the transcript store's access union and requires that the caller is the owner.
-4. **Assembly.** meeting-api checks the parts archive (the same entry rules and caps as a bundle,
-   only `workspace/…` and `notes.md`), reads the segments (`get_transcript_by_id`), turns each time into
+3. **Assembly.** meeting-api reads the segments (`get_transcript_by_id`), turns each time into
    seconds from the meeting's start, keeps title, annotations and participant display names, and
    for each recording asks the recordings module to finalize its master and reads the bytes from
    object storage.
-5. **Writing.** The codec (`meeting_api.bundle.codec.write_bundle`) validates every part against the
+4. **Writing.** The codec (`meeting_api.bundle.codec.write_bundle`) validates every part against the
    sealed schema, hashes each, writes `manifest.json` and the parts into one deterministic zip, and
    the route returns it with `Content-Disposition: attachment`.
-6. **Import request.** The client sends the file to the gateway's `POST /meetings/import`, with
+5. **Import request.** The client sends the file to the gateway's `POST /meetings/import`, with
    `?dry_run=true` first for a preview; meeting-api reads the body with a hard size cap.
-7. **Validation.** `read_bundle` checks every entry by name and header (paths, symlinks, encryption,
+6. **Validation.** `read_bundle` checks every entry by name and header (paths, symlinks, encryption,
    compression, declared and actual sizes, inflation ratio), the manifest's contract and major
    version, the manifest ↔ archive listing, every length and SHA-256, every part against the schema,
    and each recording's container signature. Nothing is written before all of it passes.
-8. **Duplicate check.** meeting-api looks for a meeting of the caller's annotated with the bundle id.
-9. **Landing, in order:** a planned row owned by the caller (auto-join off) → each recording's bytes
+7. **Duplicate check.** meeting-api looks for a meeting of the caller's annotated with the bundle id.
+8. **Landing, in order:** a planned row owned by the caller (auto-join off) → each recording's bytes
    into object storage under the caller's own key prefix, and its record into the row's
    `data.recordings` → the annotations, notes and `imported_from` provenance → the transcript through
    the transcript-import write, which completes the row. Completion is last, so a failure before it
    deletes the planned row and every object written for it.
-10. **Restoring the agent half.** With the same file, `POST /agent/meeting/bundle-restore`: agent-api
-   asks the meetings domain whether the caller owns the new meeting, validates the whole bundle with
-   the same codec, checks the meeting was imported from this bundle (`imported_bundle_id`), then
-   writes the workspace part into a new private workspace and the page onto the caller's desk
-   (re-pointed at the new meeting id, recorded as the meeting's `note_path`), and records the
-   restore so it happens once.
 
 | Data | Its one writer |
 |---|---|
 | The bundle file | meeting-api's exporter (`bundle.export_meeting`) |
-| The parts archive (workspace tree + page) | agent-api (`meeting_bundle.snapshot`) |
-| The restored workspace, the page on the desk | agent-api (`meeting_bundle.restore`, through `create_workspace` and the desk's own writer) |
 | The imported meeting row, segments, annotations | meeting-api's transcript store (`create_planned_meeting`, `annotate_meeting`, `complete_transcript_import`) |
 | The imported recording's bytes and record | meeting-api's recordings ports (`Storage.upload`, `RecordingRepo.mutate_recordings`) |
 
 **Contracts and routes:** `meetings/shared/contracts/meeting-bundle.v1` (schema, goldens, `validate.mjs`,
-README, and `bundle_codec.py`, the codec both services vendor verbatim); `meetings/meeting-api/routes.v1.json`
-rows `GET` and `POST /meetings/{meeting_id}/export` and `POST /meetings/import`, scopes `bot` · `tx`; the agent's
-`GET /agent/meeting/bundle-parts` and `POST /agent/meeting/bundle-restore` behind its forward (`bot` · `tx`),
-the restore a `person` verb in `core/agent/routes.v1.json`. **Configuration:** none — the limits are the contract's, and the
+README, and `bundle_codec.py`, the codec meeting-api vendors verbatim); `meetings/meeting-api/routes.v1.json`
+rows `GET` and `POST /meetings/{meeting_id}/export` and `POST /meetings/import`, scopes `bot` · `tx`. **Configuration:** none — the limits are the contract's, and the
 bundle's deployment id is derived from the deployment's existing `ADMIN_TOKEN` secret (an HMAC, so it
 is stable, distinct per deployment, and reveals nothing).
 
@@ -202,18 +162,16 @@ is stable, distinct per deployment, and reveals nothing).
 |---|---|---|
 | P2 · P6 — couple through contracts, one front door | the feature is one meeting-api module, `meeting_api/bundle`, imported through its `__init__`; it reaches the store, recordings and storage only through the ports meeting-api already passes its other modules | `gate:isolation-py`, `gate:exports` |
 | P4 · P8 — a cross-deployment format is sealed and golden-pinned | `meeting-bundle.v1` is sealed in `shared/checks/seals/contracts.seal.json`; its goldens are accepted and refused bundles; the exporter is byte-for-byte the golden, and the Python importer and the Node `validate.mjs` give every refused golden the same code | `gate:schema`, `gate:contract-version`, `test_meeting_bundle_contract.py` |
-| P9 — domain doors | meetings never calls agent-api and agent-api adds no new door: the person's client carries the agent half between them, and agent-api's only meetings read is the access check it already makes | `gate:domain-doors` |
-| No duplication across the two services | one codec, vendored byte-for-byte from the contract into both, with its schema | `gate:fact-parity` (`meeting-bundle-codec`, `meeting-bundle-schema`) |
+| One codec | vendored byte-for-byte from the contract into meeting-api, with its schema |  `gate:fact-parity` (`meeting-bundle-codec`, `meeting-bundle-schema`) |
 | P18 — fail loud | every refusal is a typed code with a sentence and a `meeting_bundle_refused` log event; an export that cannot read a recording is refused, never produced without it; a failed import is rolled back and raised | `test_meeting_bundle.py` (refusal and rollback tests) |
-| P20 — complete mediation, default deny | both rows are scoped `bot` · `tx` (any API key; `browser` is refused) at the gateway and again in meeting-api; export is owner-only; import writes only the caller's own row. Dropping a file into a chat adds no route and no permission: it calls the same import route with the person's own session | `gate:access` scope matrix, the deny tests below |
+| P20 — complete mediation, default deny | both rows are scoped `bot` · `tx` (any API key; `browser` is refused) at the gateway and again in meeting-api; export is owner-only; import writes only the caller's own row. | `gate:access` scope matrix, the deny tests below |
 | P23 — one writer per carrier | the bundle file is a registered data carrier with meeting-api as its one writer; an import writes the meeting through the writers that already own each part, adding none | `gate:dataflow` (`shared/docs/calm/architecture.calm.json`, `meeting-bundle-file`) |
 | No duplication | the import reuses the transcript-import write (one definition of a segment upsert) and the recordings record shape; the codec is the only reader and writer of the format | review |
 
 **Security:**
 
-- **Who can do what.** Export: the meeting's owner, with any API key — the agent half too. Import: any
-  API key, into that key's own account only. Restore: the owner of the meeting imported from that
-  file, a person (an unwatched delegated worker is refused), once.
+- **Who can do what.** Export: the meeting's owner, with any API key. Import: any
+  API key, into that key's own account only.
 - **At each hop.** The gateway authorizes the key against the route row and signs the identity;
   meeting-api verifies the signature, re-checks the row's scopes, and the store applies the owner
   rule.
@@ -223,7 +181,7 @@ is stable, distinct per deployment, and reveals nothing).
   removed and is stored and rendered as text.
 - **Deny tests** (`meetings/meeting-api/tests/test_meeting_bundle.py`):
   `test_a_stranger_cannot_export_and_cannot_tell_the_meeting_exists`,
-  `test_a_share_recipient_cannot_export`, `test_a_workspace_member_cannot_export`,
+  `test_a_share_recipient_cannot_export`,
   `test_a_live_meeting_is_not_exported`, `test_an_import_grants_access_to_nobody_but_the_importer`,
   `test_every_malicious_golden_is_refused_over_http_and_writes_nothing` (zip-slip, absolute and
   backslash paths, symlink, hash mismatch, unknown version, unlisted entry, decompression bomb,
@@ -231,17 +189,11 @@ is stable, distinct per deployment, and reveals nothing).
   `test_an_oversize_upload_is_refused_before_it_is_read`,
   `test_a_reimport_is_refused_as_a_duplicate_and_a_dry_run_says_so`,
   `test_a_failed_import_leaves_nothing_behind`,
-  `test_an_exported_bundle_carries_nothing_deployment_bound`, `test_an_export_with_parts_is_still_owner_only`,
-  `test_a_malicious_parts_archive_is_refused`. Agent (`core/agent/tests/test_meeting_bundle_workspace.py`):
-  `test_a_workspace_member_cannot_take_the_parts`, `test_a_stranger_cannot_take_the_parts`,
-  `test_only_the_imported_meetings_owner_can_restore`, `test_a_bundle_that_did_not_create_this_meeting_is_refused`,
-  `test_a_bundle_is_restored_once`, `test_a_tampered_bundle_is_refused_before_anything_is_written`,
-  `test_the_restore_needs_a_person_in_the_loop`, and the roster never leaving
-  (`test_the_owner_gets_the_workspace_tree_and_the_page_never_the_roster`).
+  `test_an_exported_bundle_carries_nothing_deployment_bound`.
 
 ## Related
 
 - [Meetings](/core/meetings) — what a meeting is, from plan to transcript.
 - [Meetings API § Export and import a meeting](/api/meetings#export-and-import-a-meeting) — the routes, statuses and refusals.
-- [Plan and share a meeting](/how-to/plan-a-meeting) — share a meeting inside one deployment instead of moving it.
+- [Share a meeting](/how-to/share-a-meeting) — share a meeting inside one deployment instead of moving it.
 - [`meeting-bundle.v1`](https://github.com/Vexa-ai/vexa/tree/main/meetings/shared/contracts/meeting-bundle.v1) — the file format, for producing or reading bundles outside Vexa.

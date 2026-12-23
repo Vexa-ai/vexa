@@ -37,7 +37,7 @@ Pass one of these as `platform`:
 | Nextcloud Talk | `nextcloud_talk` † |
 | Yandex Telemost | `telemost` ‡ |
 | Voice note (no meeting) | `voice_note` |
-| Call in Minutes (a LiveKit room on this deployment) | `vexa_call` |
+| Call (a LiveKit room on this deployment) | `vexa_call` |
 
 The bot joins like any participant — no plugins, no host configuration (except Nextcloud Talk, †).
 
@@ -45,15 +45,15 @@ A **`voice_note`** joins nothing: `POST /bots {"platform": "voice_note"}` (no `m
 `passcode` or `teams_base_host`; `native_meeting_id` is minted as `vn-…` when omitted; optional
 `speaker_name`) makes the meeting and its bot, and the audio is then streamed over
 `WS /voice-notes/{native_meeting_id}/stream`. Everything else — status, transcript, stop, delete —
-is a meeting's. See [Voice notes](/minutes/voice-notes#how-it-works) for the socket protocol.
+is a meeting's. See [Voice notes](/how-to/voice-notes#how-it-works) for the socket protocol.
 
 A **`vexa_call`** is a room meeting-api creates on the deployment's LiveKit server:
 `POST /bots {"platform": "vexa_call", "session_id": "s-…"}`. Send no `meeting_url`, `passcode`,
 `teams_base_host` or `native_meeting_id`: the room name (`call-…`) is minted and becomes the
-`native_meeting_id`. `session_id` (optional) names the chat the call belongs to. `transcribe`
+`native_meeting_id`. `session_id` (optional) is a label of your own, kept in the room's metadata. `transcribe`
 (optional boolean, default `true`) may be `false` only when the deployment sets
 `CALL_TRANSCRIPTION_SWITCHABLE=true`; otherwise `false` answers `422`. A deployment without a LiveKit
-server answers `503` with `{"error": "calls_not_deployed"}`. See [Calls](/minutes/calls#how-it-works).
+server answers `503` with `{"error": "calls_not_deployed"}`. See [Calls](/how-to/calls#how-it-works).
 
 A meeting with platform **`upload`** was joined by no bot: it is a recording someone uploaded. See
 [Upload a recording](#upload-a-recording).
@@ -147,14 +147,14 @@ just a title, and the link can be attached later.
 <ParamField body="title" type="string">What the meeting is about — shown in the Meetings list.</ParamField>
 <ParamField body="scheduled_at" type="string">ISO-8601 start time. Present → status `scheduled` (and [auto-join](#auto-join) arms); absent → `idle`.</ParamField>
 <ParamField body="meeting_url" type="string">A Meet/Zoom/Teams link — parsed server-side into `platform` + `native_meeting_id`. Unrecognized links are rejected with `422`.</ParamField>
-<ParamField body="workspace_id" type="string">Bind the meeting to a shared workspace — its members then see the meeting, its live feed, and the transcript. You must be a member (`403` otherwise). `personal` keeps the meeting yours alone. Omitted, a bot an agent worker sends belongs to the shared workspace its chat is working in, when you are a member of it; any other caller's meeting stays private.</ParamField>
+<ParamField body="workspace_id" type="string">Bind the meeting to a shared workspace (see [below](#bind-a-meeting-to-a-shared-workspace)). `personal`, or leaving it out, keeps the meeting yours alone.</ParamField>
 <ParamField body="auto_join" type="boolean">Send the bot automatically at start time. Default `true`.</ParamField>
 
 ```bash POST /meetings
 curl -X POST "$API_BASE/meetings" \
   -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
   -d '{"title":"Q3 kickoff with Acme","scheduled_at":"2026-07-10T15:00:00Z",
-       "meeting_url":"https://meet.google.com/abc-defg-hij","workspace_id":"ws-acme"}'
+       "meeting_url":"https://meet.google.com/abc-defg-hij"}'
 ```
 
 Returns `201` with the meeting record. `409` when a non-terminal meeting already exists for the
@@ -244,30 +244,22 @@ is idempotent — setting the status it already holds changes nothing and emits 
 
 ### Bind a meeting to a shared workspace
 
-`POST /meetings/{platform}/{native_meeting_id}/workspace` sets the meeting's `workspace_id`. Members
-of that workspace can then subscribe to the meeting's live transcript feed. Many meetings may point
-at one workspace.
+A meeting record can carry a `workspace_id`: members of that workspace then see the meeting, its live
+feed and its transcript. No service in this release creates workspaces, so this applies to memberships
+identity already holds; to let somebody read a meeting, [share it](#share-a-meeting).
 
-```bash POST /meetings/{platform}/{native_meeting_id}/workspace
-curl -X POST "$API_BASE/meetings/google_meet/abc-defg-hij/workspace" \
-  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
-  -d '{"workspace_id":"ws-acme"}'
-```
-
-Returns `200` with `{"workspace_id": "ws-acme"}`. `422` when `workspace_id` is missing or empty;
-`404` for a record you don't own. `POST /meetings` accepts the same binding at creation time.
-
-Binding takes **edit access** to the workspace (role contributor or owner): it publishes the meeting to
-every member. A caller who can only view the workspace, or is not a member, gets `403` — on this route,
-on `POST /meetings` and `PATCH /meetings/{id}` with a `workspace_id`, and on `POST /bots` with one.
-Unbinding (`workspace_id: null`) is always allowed on your own meeting.
+`POST /meetings/{platform}/{native_meeting_id}/workspace` with `{"workspace_id": "ws-acme"}` sets it and
+returns `200` with the same body. `422` when `workspace_id` is missing or empty; `404` for a record you
+don't own. `POST /meetings`, `PATCH /meetings/{id}` and `POST /bots` take the same field. Binding takes the
+role contributor or owner in the workspace (`403` otherwise). Unbinding (`workspace_id: null`) is always
+allowed on your own meeting.
 
 ### Share a meeting
 
 A meeting is shared with a **share grant**: a capability the owner mints and a signed-in person
 redeems. Redeeming adds them to the meeting's readers. A reader gets the meeting in `GET /meetings`
-(with `shared: true`), its detail, its transcript (`GET /transcripts/by-id/{id}`), its live feed (the
-terminal's stream and `/ws`), and its recording only when the owner allows it. The owner manages
+(with `shared: true`), its detail, its transcript (`GET /transcripts/by-id/{id}`), its live feed
+(`/ws`), and its recording only when the owner allows it. The owner manages
 grants and readers with the routes below. All of them take the meeting's row id and accept any API key (`bot` or `tx`).
 A meeting that isn't yours returns `404`, exactly like one that doesn't exist.
 
@@ -278,7 +270,7 @@ A meeting that isn't yours returns `404`, exactly like one that doesn't exist.
 | `GET /meetings/{meeting_id}/access` | Who can read the meeting: `{people:[{user_id, email, role:"viewer", grant_id, since}], invites:[{id, ids, emails, expires_at}], links:[{id, joined, expires_at}], workspace_id, recording}`. One invite row per pending address; `ids` lists every live grant behind it (withdraw them all to withdraw the invite). Carries no tokens or hashes. |
 | `PATCH /meetings/{meeting_id}/access` | `{recording: true\|false}`: whether readers may play and download the recording. The default is `false`. Returns the access view. |
 | `DELETE /meetings/{meeting_id}/share/{grant_id}` | Revoke a grant (a pending invite or a link). Anyone who joined through it loses access immediately, unless another live grant they redeemed still admits them; turning off an OPEN link also removes readers with no record of how they joined. Returns the access view; `404` for an unknown grant. |
-| `DELETE /meetings/{meeting_id}/viewers/{viewer_id}` | Remove a reader. REST reads return `404` at once; an open live stream ends within about 17 seconds on the terminal stream (`access-revoked`) and about 15 on `/ws` (`subscription_revoked`, matched by the meeting row being streamed). A grant minted before the removal no longer admits them. A new invite does. |
+| `DELETE /meetings/{meeting_id}/viewers/{viewer_id}` | Remove a reader. REST reads return `404` at once; an open `/ws` subscription ends within about 15 seconds (`subscription_revoked`, matched by the meeting row being streamed). A grant minted before the removal no longer admits them. A new invite does. |
 
 ```bash Invite one person, then remove them
 curl -X POST "$API_BASE/meetings/42/share" -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
@@ -291,7 +283,7 @@ Recording reads (`GET /recordings/{id}`, `…/master`, `…/media/{media_file_id
 recordings of a meeting shared with them only while that meeting's `recording` setting is `true`, and
 until then the reader's meeting and transcript responses carry no recording metadata either.
 `GET /recordings` stays a list of your own recordings unless you pass `meeting_id`.
-Deleting a recording stays owner-only. The terminal flow is described in
+Deleting a recording stays owner-only. The steps are in
 [Share a meeting](/how-to/share-a-meeting).
 
 ## api.v1 native-id support (per route)
@@ -774,10 +766,8 @@ curl -OJ -H "X-API-Key: $API_KEY" "$API_BASE/meetings/42/export"
 `200` with `application/zip` and `Content-Disposition: attachment`. `404` when the caller cannot see
 the meeting, `403` when they see it through a share or a workspace but do not own it, `409` while a
 bot is in it, `502` when a recording cannot be read (the export is refused, never produced without it).
-`media=false` leaves recordings out. `POST` the same path with a parts archive as the body (the
-meeting's workspace and page, from `GET /agent/meeting/bundle-parts?meeting_id=`) to have them placed
-in the bundle; after an import, `POST /agent/meeting/bundle-restore?meeting_id=<new id>` with the same
-file restores them.
+`media=false` leaves recordings out. `POST` the same path with a parts archive as the body
+to have those parts placed in the bundle ([`meeting-bundle.v1`](https://github.com/Vexa-ai/vexa/tree/main/meetings/shared/contracts/meeting-bundle.v1)).
 
 ```bash Import — POST /meetings/import[?dry_run=true]
 curl -H "X-API-Key: $API_KEY" -H "Content-Type: application/zip" \
@@ -788,9 +778,6 @@ With `dry_run=true`: `200` and a preview (meeting, segment count, speakers, medi
 `duplicate_of`); nothing is written. Without it: `201` and the new `meeting_id`, owned by the caller
 only. A refusal is `{"detail": {"code", "detail"}}` — `409 duplicate_import`, `413 too_large`, or
 `422` with one of the codes in the [refusal table](/how-to/move-a-meeting#what-you-see-when-it-is-refused).
-
-In the Terminal the same import runs when a person drops the bundle file into any chat; see
-[Move a meeting between deployments](/how-to/move-a-meeting#import).
 
 ## Upload a recording
 
@@ -821,7 +808,7 @@ transcript, or `failed` with `data.failure_reason`. Read it like any other meeti
   backend is your own (uploads use only this deployment's); `429` while the server is already
   taking two uploads.
 - The file is deleted once it is transcribed; it is not kept as the meeting's recording. No webhook
-  and no post-meeting flow fires for an uploaded meeting.
+  fires for an uploaded meeting, and no event about it goes to an [external flows engine](/configuration#external-flows-engine).
 - If meeting-api restarts while a file is being transcribed, the meeting is marked `failed`
   (`upload: interrupted`) once its deadline passes: twice the recording's length plus 30 minutes.
 
@@ -986,6 +973,5 @@ path with the same key.
 
 ---
 
-In Vexa's [runtime](/core/runtime) terms, a bot is a browser [container](/concepts#container); the
-transcript it produces compiles into the [workspace](/concepts#workspace), where
-[agents](/core/agents) act on it. See [Meetings](/core/meetings).
+In Vexa's [runtime](/core/runtime) terms, a bot is a browser [container](/concepts#container). See
+[Meetings](/core/meetings).

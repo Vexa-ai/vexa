@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 import conftest
-from workspace_store_wiring_test import COMPOSE, _service
+from compose_file import COMPOSE, _service
 
 
 def _default_services() -> list[str]:

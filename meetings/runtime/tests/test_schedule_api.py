@@ -25,11 +25,11 @@ def test_schedule_register_list_and_fire():
     # health reports the scheduler live.
     assert client.get("/health").json()["checks"]["scheduler"] is True
 
-    # Register a cron job whose request is a unit.v1 Invocation POSTed to agent-api /invocations.
+    # Register a cron job whose request is an HTTP call to another service.
     body = {"trigger": "scheduled", "subject": "u_jane", "workspace_repo": "/repo"}
     r = client.post("/schedule", json={
         "cron": "* * * * *",
-        "request": {"url": "http://agent-api:8100/invocations", "body": body},
+        "request": {"url": "http://service.test:8080/run", "body": body},
         "metadata": {"routine_id": "rt_demo"},
     })
     assert r.status_code == 201, r.text
@@ -45,7 +45,7 @@ def test_schedule_register_list_and_fire():
     clock.set(job["execute_at"])
     sched.tick()
     assert len(captured) == 1
-    assert captured[0]["url"] == "http://agent-api:8100/invocations"
+    assert captured[0]["url"] == "http://service.test:8080/run"
     assert captured[0]["body"]["subject"] == "u_jane"
 
 

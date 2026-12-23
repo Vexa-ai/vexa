@@ -3,7 +3,7 @@
 The runtime starts containers, Pods and processes with the environment and mount set a caller
 names, and fires the HTTP requests a caller schedules. Those are control-plane verbs, so every
 route except ``/health`` requires the runtime caller credential: ``RUNTIME_API_TOKEN``, presented as
-``Authorization: Bearer <token>``. agent-api and meeting-api hold it; no spawned workload does (the
+``Authorization: Bearer <token>``. meeting-api holds it; no spawned workload does (the
 docker and k8s backends forward an explicit allow-list into workloads, and the process backend
 builds each child's environment from scratch — see ``process_backend.child_environment``).
 
@@ -48,7 +48,7 @@ def load_caller_token(env: Optional[Mapping[str, str]] = None) -> str:
         raise CallerTokenError(
             f"{TOKEN_ENV} is not set — the runtime refuses to serve its workload API without a "
             "caller credential. Generate one (`openssl rand -hex 32`) and set the same value on "
-            "the runtime, agent-api and meeting-api."
+            "the runtime and meeting-api."
         )
     if token in _published_tokens():
         raise CallerTokenError(f"{TOKEN_ENV} holds a value published in the Vexa repository — generate a real one")

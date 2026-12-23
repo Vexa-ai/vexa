@@ -13,14 +13,14 @@ meeting-api before launch and writes it back on teardown.
 
 | File | What it is |
 |---|---|
-| `broker_assertion.py` | the credential-broker.v1 assertion signer, vendored VERBATIM from `core/agent/contracts/credential-broker.v1/assertion.py` (`gate:fact-parity`, fact `credential-broker-assertion`). Never edit it here |
+| `broker_assertion.py` | the credential-broker.v1 assertion signer, vendored VERBATIM from `meetings/shared/contracts/credential-broker.v1/assertion.py` (`gate:fact-parity`, fact `credential-broker-assertion`). Never edit it here |
 | `broker.py` | `BrokerClient` port · `HttpBrokerClient` (httpx; every request signed as role `bots`) · `FakeBroker` · `broker_from_env` |
 | `sessions.py` | browser sessions and verify checks in meeting-api's Redis (`SessionStore` · `RedisSessionStore` · `InMemorySessionStore`); tokens, VNC passwords, the one-open-session hold and the reaper's index |
 | `policy.py` | `VEXA_COMPANY_BOT_USE`, admin-api roles (`AdminOracle` · `HttpAdminOracle`, cached, fail closed) and `usable` |
 | `relay.py` | the live view's two hops (`VncUpstream` · `HttpVncUpstream` — httpx + `websockets`, lazy) and `view_path_refusal` |
 | `service.py` | `BotAccounts`: the ports and every rule the routes, the spawn and the lifecycle hook apply |
 | `router.py` | the routes below |
-| `feature.py` | the `VEXA_FEATURES` switch `browser_bots` (`BrowserBotsGate`, ASGI): off ⇒ every public `/bot-accounts…` route answers **403** `feature_disabled`, the socket closes 4403; `/internal/…` untouched. The parse is agent-api's (`core/agent/control_plane/features.py`), copied |
+| `feature.py` | the `VEXA_FEATURES` switch `browser_bots` (`BrowserBotsGate`, ASGI): off ⇒ every public `/bot-accounts…` route answers **403** `feature_disabled`, the socket closes 4403; `/internal/…` untouched. |
 
 ## Configuration
 

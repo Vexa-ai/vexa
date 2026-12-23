@@ -53,15 +53,6 @@ REDIS_PASSWORD env entry (vexa.redisPasswordEnv) BEFORE it, which Kubernetes exp
 {{- end }}
 {{- end -}}
 
-{{/*
-The workspace store's path inside agent-api and inside every worker — agent-api's VEXA_WORKSPACES_DIR,
-its store mountPath, and the runtime's VEXA_WORKSPACE_MOUNT_TARGET. They must be equal, or every
-dispatch is refused, so all three are rendered from here.
-*/}}
-{{- define "vexa.workspacesDir" -}}
-/workspaces
-{{- end -}}
-
 {{- define "vexa.redisHost" -}}
 {{- if .Values.redis.enabled -}}
 {{- printf "%s.%s.svc.%s" (include "vexa.componentName" (list . "redis")) .Release.Namespace .Values.global.clusterDomain -}}
@@ -110,195 +101,34 @@ dispatch is refused, so all three are rendered from here.
 {{- end -}}
 
 {{/*
-Where flows' operator key (VEXA_FLOWS_API_KEY) comes from when it is a Secret you manage rather than
-a chart value: `flows.existingSecret`, else `secrets.existingSecretName` when `flows.apiKey` is empty.
-Empty ⇒ the chart renders `flows.apiKey` into its own flows Secret, as it always has. A template-only
-render (GitOps) names a Secret here so the key never sits in values.
+AN EXTERNAL FLOWS ENGINE. The chart runs none. `flows.apiUrl` names one the operator runs; empty, every
+link to it is off: no publish edge, no tools on the MCP, no gateway service door, no ticket keys.
+Nil-safe: `helm upgrade --reuse-values` renders with values that predate the key.
 */}}
-{{- define "vexa.flowsApiKeyExistingSecret" -}}
-{{- if and .Values.flows.existingSecret .Values.flows.apiKey -}}
+{{- define "vexa.flowsApiUrl" -}}
+{{- (.Values.flows | default dict).apiUrl | default "" | trimSuffix "/" -}}
+{{- end -}}
+
+{{/*
+The Secret every consumer of the engine's operator key (VEXA_FLOWS_API_KEY) reads it from:
+`flows.existingSecret`; else the chart's own flows Secret, rendered from `flows.apiKey`; else
+`secrets.existingSecretName`. A template-only render (GitOps) names a Secret so the key never sits in
+values.
+*/}}
+{{- define "vexa.flowsApiKeySecretName" -}}
+{{- $f := .Values.flows | default dict -}}
+{{- if and $f.existingSecret $f.apiKey -}}
 {{- fail "flows.apiKey and flows.existingSecret are both set — keep one: the key in values, or the Secret that carries VEXA_FLOWS_API_KEY" -}}
 {{- end -}}
-{{- if .Values.flows.existingSecret -}}
-{{- .Values.flows.existingSecret -}}
-{{- else if and (not .Values.flows.apiKey) .Values.secrets.existingSecretName -}}
+{{- if $f.existingSecret -}}
+{{- $f.existingSecret -}}
+{{- else if $f.apiKey -}}
+{{- include "vexa.componentName" (list . "flows") -}}
+{{- else if .Values.secrets.existingSecretName -}}
 {{- .Values.secrets.existingSecretName -}}
+{{- else -}}
+{{- fail "flows.apiUrl needs the engine's operator key: set flows.existingSecret (a Secret carrying VEXA_FLOWS_API_KEY) or flows.apiKey" -}}
 {{- end -}}
-{{- end -}}
-
-{{/* The Secret every consumer of VEXA_FLOWS_API_KEY reads it from. */}}
-{{- define "vexa.flowsApiKeySecretName" -}}
-{{- include "vexa.flowsApiKeyExistingSecret" . | default (include "vexa.componentName" (list . "flows")) -}}
-{{- end -}}
-
-{{/* flows' own containers take the flows Secret by envFrom; when the key lives in a Secret you
-manage, they read it from there by name instead (an explicit env entry wins over envFrom). */}}
-{{- define "vexa.flowsApiKeyEnv" -}}
-{{- with include "vexa.flowsApiKeyExistingSecret" . -}}
-- name: VEXA_FLOWS_API_KEY
-  valueFrom:
-    secretKeyRef:
-      name: {{ . | quote }}
-      key: VEXA_FLOWS_API_KEY
-{{- end -}}
-{{- end -}}
-
-{{/*
-THE BOT MAILBOX (flows.mail) — invite-by-email against any IMAP server, Gmail being only the preset.
-Nil-safe throughout: `helm upgrade --reuse-values` renders with the PREVIOUS chart's values, which
-have no imap/smtp/ca blocks at all.
-
-vexa.flowsMailboxEnabled — "true" when the flows-mailbox Deployment renders. An explicit bool in
-flows.mail.enabled wins; unset, it is on exactly when an address is set (what an install that set
-one already ran).
-*/}}
-{{- define "vexa.flowsMailboxEnabled" -}}
-{{- $m := .Values.flows.mail | default dict -}}
-{{- if kindIs "bool" $m.enabled -}}
-{{- if $m.enabled -}}true{{- end -}}
-{{- else if $m.address -}}true{{- end -}}
-{{- end -}}
-
-{{/* The Secret carrying the mailbox passwords, when the operator manages it; refuses both. */}}
-{{- define "vexa.flowsMailExistingSecret" -}}
-{{- $m := .Values.flows.mail | default dict -}}
-{{- if and $m.existingSecret $m.appPassword -}}
-{{- fail "flows.mail.appPassword and flows.mail.existingSecret are both set — keep one: the password in values, or the Secret that carries VEXA_MAIL_APP_PASSWORD" -}}
-{{- end -}}
-{{- $m.existingSecret | default "" -}}
-{{- end -}}
-
-{{/* Where the CA bundle is mounted in every flows container, when one is named. */}}
-{{- define "vexa.flowsMailCaPath" -}}/etc/vexa/mail-ca/ca.pem{{- end -}}
-
-{{- define "vexa.flowsMailCa" -}}
-{{- $ca := (.Values.flows.mail | default dict).ca | default dict -}}
-{{- if and $ca.configMapName $ca.secretName -}}
-{{- fail "flows.mail.ca: set configMapName or secretName, not both" -}}
-{{- end -}}
-configMap: {{ $ca.configMapName | default "" | quote }}
-secret: {{ $ca.secretName | default "" | quote }}
-key: {{ $ca.key | default "ca.crt" | quote }}
-{{- end -}}
-
-{{/*
-vexa.flowsMailEnv — the mail settings every flows container reads (the worker SENDS, the mailbox
-READS, flows-api reports the capability). Rendered as explicit env entries, which win over the
-flows Secret's envFrom. SMTP falls back to dashboard.mail when flows.mail.smtp.host is empty: the
-deployment has ONE relay and an operator configures it once.
-*/}}
-{{- define "vexa.flowsMailEnv" -}}
-{{- $m := .Values.flows.mail | default dict -}}
-{{- $imap := $m.imap | default dict -}}
-{{- $own := $m.smtp | default dict -}}
-{{- $term := (.Values.dashboard | default dict).mail | default dict -}}
-{{- $smtp := $own -}}
-{{- if not $own.host -}}
-{{- $smtp = dict "host" $term.smtpHost "port" $term.smtpPort "user" $term.user "secure" $term.secure "tlsInsecure" $term.tlsInsecure "tls" $own.tls -}}
-{{- end -}}
-{{- $ca := include "vexa.flowsMailCa" . | fromYaml -}}
-{{- $existing := include "vexa.flowsMailExistingSecret" . -}}
-- name: VEXA_MAIL_IMAP_HOST
-  value: {{ $imap.host | default "" | toString | quote }}
-- name: VEXA_MAIL_IMAP_PORT
-  value: {{ $imap.port | default "" | toString | quote }}
-- name: VEXA_MAIL_IMAP_TLS
-  value: {{ $imap.tls | default "" | toString | quote }}
-- name: VEXA_MAIL_IMAP_USER
-  value: {{ $imap.user | default "" | toString | quote }}
-- name: VEXA_MAIL_IMAP_FOLDER
-  value: {{ $imap.folder | default "" | toString | quote }}
-- name: VEXA_FLOWS_MAIL_AUTHSERV_ID
-  value: {{ $m.authservId | default "" | toString | quote }}
-- name: VEXA_FLOWS_MAIL_AUTH_MODE
-  value: {{ $m.authMode | default "mta" | toString | quote }}
-- name: VEXA_MAIL_SMTP_HOST
-  value: {{ $smtp.host | default "" | toString | quote }}
-- name: VEXA_MAIL_SMTP_PORT
-  value: {{ $smtp.port | default "" | toString | quote }}
-- name: VEXA_MAIL_SMTP_TLS
-  value: {{ $smtp.tls | default "" | toString | quote }}
-- name: VEXA_MAIL_SMTP_USER
-  value: {{ $smtp.user | default "" | toString | quote }}
-- name: VEXA_MAIL_SMTP_SECURE
-  value: {{ $smtp.secure | default "" | toString | quote }}
-- name: VEXA_MAIL_SMTP_TLS_INSECURE
-  value: {{ $smtp.tlsInsecure | default "" | toString | quote }}
-- name: VEXA_MAIL_SMTP_PASSWORD
-  valueFrom:
-    secretKeyRef:
-      name: {{ $existing | default (include "vexa.adminTokenSecretName" .) | quote }}
-      key: VEXA_MAIL_SMTP_PASSWORD
-      optional: true
-{{- /* THE RELAY PASSWORD BY REFERENCE: broker:mail/<name>, read by flows from the
-credential broker with the broker's sensors key, mounted below. Set, it is the only source. */}}
-{{- if $own.passwordRef }}
-{{- if not (include "vexa.credentialBrokerEnabled" .) }}
-{{- fail "flows.mail.smtp.passwordRef needs the credential broker (agentApi.enabled and credentialBroker.enabled)" -}}
-{{- end }}
-{{- if not (regexMatch "^broker:mail/[a-z0-9][a-z0-9_.-]{0,62}$" $own.passwordRef) }}
-{{- fail "flows.mail.smtp.passwordRef must be broker:mail/<name> (lowercase name)" -}}
-{{- end }}
-- name: VEXA_MAIL_SMTP_PASSWORD_REF
-  value: {{ $own.passwordRef | quote }}
-- name: VEXA_FLOWS_SENSORS_BROKER_URL
-  value: {{ include "vexa.credentialBrokerUrl" . | quote }}
-- name: VEXA_FLOWS_SENSORS_KEY_FILE
-  value: /run/vexa-connections/sensors/key
-{{- end }}
-{{- /* The recipient allowlist: set, mail to anybody else is diverted, never sent. */}}
-- name: VEXA_MAIL_RECIPIENT_ALLOW
-  value: {{ $m.recipientAllow | default "" | toString | quote }}
-{{- if $existing }}
-- name: VEXA_MAIL_APP_PASSWORD
-  valueFrom:
-    secretKeyRef:
-      name: {{ $existing | quote }}
-      key: VEXA_MAIL_APP_PASSWORD
-{{- end }}
-{{- if or $ca.configMap $ca.secret }}
-- name: VEXA_MAIL_IMAP_CA_FILE
-  value: {{ include "vexa.flowsMailCaPath" . | quote }}
-- name: VEXA_MAIL_SMTP_CA_FILE
-  value: {{ include "vexa.flowsMailCaPath" . | quote }}
-{{- end }}
-{{- end -}}
-
-{{/* The CA bundle's volume and mount (nothing when no bundle is named). */}}
-{{- define "vexa.flowsMailCaVolume" -}}
-{{- $ca := include "vexa.flowsMailCa" . | fromYaml -}}
-{{- if ((.Values.flows.mail | default dict).smtp | default dict).passwordRef }}
-- name: flows-broker-key
-  secret:
-    secretName: {{ include "vexa.credentialBrokerKeys" . | quote }}
-    defaultMode: 0440
-    items: [{key: sensors.key, path: sensors/key}]
-{{- end }}
-{{- if $ca.configMap }}
-- name: mail-ca
-  configMap:
-    name: {{ $ca.configMap | quote }}
-    items: [{key: {{ $ca.key | quote }}, path: ca.pem}]
-{{- else if $ca.secret }}
-- name: mail-ca
-  secret:
-    secretName: {{ $ca.secret | quote }}
-    items: [{key: {{ $ca.key | quote }}, path: ca.pem}]
-{{- end }}
-{{- end -}}
-
-{{- define "vexa.flowsMailCaMount" -}}
-{{- $ca := include "vexa.flowsMailCa" . | fromYaml -}}
-{{- if ((.Values.flows.mail | default dict).smtp | default dict).passwordRef }}
-- name: flows-broker-key
-  mountPath: /run/vexa-connections
-  readOnly: true
-{{- end }}
-{{- if or $ca.configMap $ca.secret }}
-- name: mail-ca
-  mountPath: /etc/vexa/mail-ca
-  readOnly: true
-{{- end }}
 {{- end -}}
 
 {{- define "vexa.adminTokenSecretName" -}}
@@ -366,170 +196,6 @@ Call: include "vexa.imageRef" (dict "root" . "image" .Values.gateway.image "useG
 {{- printf "vexaai/vexa-bot:%s" .Values.global.imageTag -}}
 {{- else -}}
 {{- printf "vexaai/vexa-bot:%s" (include "vexa.releaseTag" .) -}}
-{{- end -}}
-{{- end -}}
-
-{{/* The agent-api image ref (AGENT_IMAGE the runtime spawns workers from). global.imageTag wins. */}}
-{{- define "vexa.agentImage" -}}
-{{- if and .Values.runtime.agentImage (not .Values.global.imageTag) -}}
-{{- .Values.runtime.agentImage -}}
-{{- else -}}
-{{- include "vexa.imageRef" (dict "root" . "image" .Values.agentApi.image "useGlobalTag" true) -}}
-{{- end -}}
-{{- end -}}
-
-{{/* The agent-worker image ref (AGENT_WORKER_IMAGE; the dedicated worker build — core/agent/worker/Dockerfile — NOT the agent-api image).
-global.imageTag replaces the TAG only: the repository is runtime.agentWorkerImage's, so an install that
-mirrors the images (Harbor, a GitLab registry) and pins one tag gets its workers from the mirror, like
-every other image. It used to be a literal Docker Hub `agent-worker:<tag>` reference, so a mirrored install
-spawned every chat worker from Docker Hub and, offline, none started. */}}
-{{- define "vexa.agentWorkerImage" -}}
-{{- $img := .Values.runtime.agentWorkerImage | default (printf "vexaai/vexa-agent-worker:%s" (include "vexa.releaseTag" .)) -}}
-{{- if .Values.global.imageTag -}}
-{{- printf "%s:%s" (regexReplaceAll "(@sha256:[a-f0-9]+|:[^:/]+)$" $img "") .Values.global.imageTag -}}
-{{- else -}}
-{{- $img -}}
-{{- end -}}
-{{- end -}}
-
-{{/*
-THE FLOWS DATABASE (requirements row D3). Flows keeps its tables in the main database
-(database.name) unless flows.databaseName names another one, which the operator creates: Vexa never
-creates a database, so no role needs CREATEDB.
-*/}}
-{{- define "vexa.flowsDatabaseName" -}}
-{{- .Values.flows.databaseName | default .Values.database.name -}}
-{{- end -}}
-
-{{/*
-The ensure-db init container on every flows Deployment, or nothing. It creates nothing; it stops the
-Pod with the step to take when
-  - flows.databaseName names a database that does not exist (ask the DBA to create it, or unset
-    flows.databaseName), or
-  - flows.databaseName is unset, the main database has no flows tables, and a database named "flows"
-    (where flows kept its tables while that was the default) has some or cannot be read: set
-    flows.databaseName: flows to keep using it.
-Rendered when flows.databaseName is unset or names another database; flows.databaseName set to
-database.name skips it.
-*/}}
-{{- define "vexa.flowsDbCheck" -}}
-{{- $name := include "vexa.flowsDatabaseName" . -}}
-{{- if or (not .Values.flows.databaseName) (ne $name .Values.database.name) -}}
-- name: ensure-db
-  {{- include "vexa.containerSecurityContext" . | nindent 2 }}
-  image: {{ include "vexa.flowsImage" . | quote }}
-  command: ["python", "-c"]
-  args:
-    - |
-      import os, sys
-      from sqlalchemy import text
-      from flows import pg_engine
-      e = os.environ
-      name, shared, legacy = e["FLOWS_DB_NAME"], e["FLOWS_DB_SHARED"] == "1", "flows"
-      def url(db):
-          return ("postgresql+pg8000://" + e["DB_USER"] + ":" + e["DB_PASSWORD"] + "@" + e["DB_HOST"]
-                  + ":" + e["DB_PORT"] + "/" + db + "?sslmode=" + e["DB_SSL_MODE"])
-      def stop(msg):
-          print("STOP: " + msg, file=sys.stderr)
-          sys.exit(1)
-      def has_flows_tables(db):
-          with pg_engine(url(db)).connect() as c:
-              return c.execute(text("SELECT to_regclass('public.flow_version')")).scalar() is not None
-      with pg_engine(url(e["DB_NAME"])).connect() as c:
-          def present(n):
-              return c.execute(text("SELECT 1 FROM pg_database WHERE datname=:n"), {"n": n}).first() is not None
-          if not shared:
-              if not present(name):
-                  stop("flows.databaseName is " + repr(name) + " and no database of that name exists. "
-                       "Vexa does not create databases: ask your DBA to create it, owned by "
-                       + repr(e["DB_USER"]) + ", or unset flows.databaseName so flows keeps its "
-                       "tables in the main database " + repr(e["DB_NAME"]) + ".")
-              print("flows uses database " + name)
-              sys.exit(0)
-          legacy_there = name != legacy and present(legacy)
-      if not legacy_there or has_flows_tables(name):
-          print("flows uses database " + name)
-          sys.exit(0)
-      try:
-          old = has_flows_tables(legacy)
-      except Exception as exc:
-          stop("a database named 'flows' exists and this role cannot read it (" + exc.__class__.__name__
-               + "). If it holds flows data from an earlier release, set flows.databaseName: flows "
-               "to keep using it; if it belongs to something else, set flows.databaseName: "
-               + repr(name) + " to keep flows in the main database.")
-      if old:
-          stop("flows data from an earlier release is in the database 'flows', which was the default "
-               "then. Set flows.databaseName: flows to keep using it. To move flows into the main "
-               "database instead, copy its tables into " + repr(name) + " first, then set "
-               "flows.databaseName: " + repr(name) + ".")
-      print("flows uses database " + name + " (the database 'flows' holds no flows tables)")
-  env:
-    - name: DB_USER
-      valueFrom:
-        secretKeyRef:
-          name: {{ include "vexa.postgresCredentialsSecretName" . | quote }}
-          key: POSTGRES_USER
-    - name: DB_PASSWORD
-      valueFrom:
-        secretKeyRef:
-          name: {{ include "vexa.postgresCredentialsSecretName" . | quote }}
-          key: POSTGRES_PASSWORD
-    - name: DB_NAME
-      valueFrom:
-        secretKeyRef:
-          name: {{ include "vexa.postgresCredentialsSecretName" . | quote }}
-          key: POSTGRES_DB
-    - name: DB_HOST
-      value: {{ include "vexa.dbHostEffective" . | quote }}
-    - name: DB_PORT
-      value: {{ include "vexa.dbPortEffective" . | quote }}
-    - name: DB_SSL_MODE
-      value: {{ .Values.database.sslMode | quote }}
-    - name: FLOWS_DB_NAME
-      value: {{ $name | quote }}
-    - name: FLOWS_DB_SHARED
-      value: {{ ternary "1" "0" (eq $name .Values.database.name) | quote }}
-  {{- /* every container declares cpu+memory requests and limits (S6): with none, a namespace
-  LimitRange's default can OOMKill a check that imports SQLAlchemy before it reaches the database */}}
-  resources:
-    requests: {cpu: 50m, memory: 96Mi}
-    limits: {cpu: 250m, memory: 256Mi}
-{{- end -}}
-{{- end -}}
-
-{{/* The flows-tier image ref (flows-api + flows-worker + flows-mailbox + the ensure-db
-initContainer — one image, four entrypoints). Same shape as vexa.botImage: an explicit
-flows.image wins, otherwise global.imageTag pins the standard repo, otherwise the chart's own
-default tag. It used to be a bare `vexaai/vexa-flows:dev` value — a MUTABLE tag, and one the
-release's build-once promotion could never pin, so the flows tier alone floated while every other
-service moved to the release digest (A12). */}}
-{{- define "vexa.flowsImage" -}}
-{{- /* BOTH SHAPES, on purpose (0.12.27). `flows.image` is the STRUCTURED {repository, tag} every
-other v0.12 component uses — it had to become one for #1537, because the publisher's pin injector
-merges {flows: {image: {tag: <version>@sha256:...}}} over these values and merging a map over a
-string drops the repository silently. It is ALSO still accepted as a FLAT REF string, which is how
-a publisher digest-pins the whole tier in one value; that override wins over everything. Otherwise
-the tag follows `global.imageTag` exactly like admin-api, gateway, meeting-api, runtime and
-dashboard do, so the flows tier can no longer float on a mutable `:dev` while the rest of a release
-moves to its digest (A12). One resolver, six call sites. */}}
-{{- $img := .Values.flows.image -}}
-{{- if and (kindIs "string" $img) (ne ($img | toString) "") -}}
-{{- $img -}}
-{{- else if and (kindIs "map" $img) (get $img "digest") -}}
-{{- if .Values.flows.imageTag -}}{{- fail "flows.image.digest is set beside flows.imageTag; clear the tag" -}}{{- end -}}
-{{- $repo := get $img "repository" | default .Values.flows.imageRepository | default "vexaai/vexa-flows" -}}
-{{- include "vexa.imageRef" (dict "root" . "image" (dict "repository" $repo "tag" (get $img "tag") "digest" (get $img "digest")) "useGlobalTag" true) -}}
-{{- else -}}
-{{- $repo := "vexaai/vexa-flows" -}}
-{{- $tag := include "vexa.releaseTag" . -}}
-{{- if .Values.flows.imageRepository -}}{{- $repo = .Values.flows.imageRepository -}}{{- end -}}
-{{- if .Values.flows.imageTag -}}{{- $tag = .Values.flows.imageTag -}}{{- end -}}
-{{- if kindIs "map" $img -}}
-{{- if (get $img "repository") -}}{{- $repo = (get $img "repository") -}}{{- end -}}
-{{- if (get $img "tag") -}}{{- $tag = (get $img "tag") -}}{{- end -}}
-{{- end -}}
-{{- if .Values.global.imageTag -}}{{- $tag = .Values.global.imageTag -}}{{- end -}}
-{{- printf "%s:%s" $repo $tag -}}
 {{- end -}}
 {{- end -}}
 
@@ -603,7 +269,7 @@ Call:  {{- with include "vexa.systemTolerations" $ }}
          {{- . | nindent 8 }}
        {{- end }}
 
-NEVER for spawned bot / agent-worker Pods: the runtime stamps those from
+NEVER for spawned bot Pods: the runtime stamps those from
 runtime.workloadScheduling.<class>.tolerations, RUNTIME_K8S_TOLERATIONS (runtime.tolerations |
 default global.tolerations) and daemonset-bot-seccomp's own chain, none of which read this helper.
 gate:helm asserts both halves.
@@ -809,7 +475,7 @@ securityContext:
 
 {{/*
 The pod securityContext for a workload whose image runs as the unprivileged uid 10001 (its
-Dockerfile USER: gateway, admin-api, meeting-api, mcp, flows): the global pod context plus
+Dockerfile USER: gateway, admin-api, meeting-api, mcp): the global pod context plus
 runAsNonRoot, that uid and gid, and fsGroup 10001 so a Secret it mounts group-readable (the
 gateway's signing key, 0440) is readable by it. The global values win where both are set (an
 OpenShift range, say). Same `deliver` gate as vexa.podSecurityContext.
@@ -899,9 +565,9 @@ securityContext:
 {{- end -}}
 {{- end -}}
 
-{{/* Connections (ADR-0040): the broker deploys with agent-api, never without it. */}}
+{{/* The credential broker (ADR-0040). */}}
 {{- define "vexa.credentialBrokerEnabled" -}}
-{{- if and .Values.agentApi.enabled .Values.credentialBroker.enabled -}}true{{- end -}}
+{{- if .Values.credentialBroker.enabled -}}true{{- end -}}
 {{- end -}}
 
 {{/* Bot accounts (ADR-0049): meeting-api keeps saved signed-in browser profiles in the broker. */}}
@@ -940,38 +606,6 @@ boot on it.
 {{- end -}}
 
 {{/*
-The session store (ADR-0048). vexa.agentSessions resolves agentApi.sessions with defaults, nil-safe
-for --reuse-values from a chart without the block; `active` is true only when the store's own scoped
-key is named (the chart creates no bucket). The role's password Secret is generated once and kept.
-*/}}
-{{- define "vexa.agentSessions" -}}
-{{- $a := (.Values.agentApi | default dict).sessions | default dict -}}
-{{- $s3 := $a.s3 | default dict -}}
-{{- $gen := include "vexa.componentName" (list . "agent-sessions-db") -}}
-dbUser: {{ $a.dbUser | default "vexa_agent_sessions" | quote }}
-dbSecret: {{ $a.existingSecret | default $gen | quote }}
-dbSecretGenerated: {{ not $a.existingSecret }}
-bucket: {{ $s3.bucket | default "vexa-sessions" | toString | trim | quote }}
-existingSecret: {{ $s3.existingSecret | default "" | toString | trim | quote }}
-accessKeyIdKey: {{ $s3.accessKeyIdKey | default "AWS_ACCESS_KEY_ID" | quote }}
-secretAccessKeyKey: {{ $s3.secretAccessKeyKey | default "AWS_SECRET_ACCESS_KEY" | quote }}
-active: {{ and .Values.agentApi.enabled (ne ($s3.existingSecret | default "" | toString | trim) "") }}
-{{- end -}}
-
-{{- define "vexa.agentSessions.validate" -}}
-{{- $ss := include "vexa.agentSessions" . | fromYaml -}}
-{{- if $ss.active -}}
-{{- $s3 := include "vexa.s3" . | fromYaml -}}
-{{- if eq $ss.bucket $s3.bucket -}}
-{{- fail (printf "agentApi.sessions.s3.bucket is the recordings bucket (%s). The session store needs its own bucket on storage.s3's endpoint, reached with a key scoped to it (ADR-0048)." $s3.bucket) -}}
-{{- end -}}
-{{- if eq $ss.existingSecret $s3.existingSecret -}}
-{{- fail "agentApi.sessions.s3.existingSecret names the recordings key Secret (storage.s3.existingSecret). The session store needs its own key pair, scoped to its own bucket (ADR-0048)." -}}
-{{- end -}}
-{{- end -}}
-{{- end -}}
-
-{{/*
 People's photos (admin-api, UI 15g). The bytes live in storage.s3's endpoint and bucket under
 person-photos/, signed with admin-api's OWN key (adminApi.photos.existingSecret), scoped by the
 operator to <bucket>/person-photos/* — never the recordings key. `active` only when that key is named
@@ -998,7 +632,7 @@ active: {{ and .Values.meetingApi.enabled (ne ($s3.existingSecret | default "" |
 {{/*
 Corporate TLS inspection: global.extraCA (a ConfigMap OR a Secret holding the PEM root CA, under
 `key`). When set, every Vexa workload Pod — the chart's Deployments and Jobs, and through the runtime
-(RUNTIME_K8S_EXTRA_CA) every bot and agent worker Pod it spawns — gets:
+(RUNTIME_K8S_EXTRA_CA) every bot Pod it spawns — gets:
   * the PEM mounted read-only at /etc/vexa/extra-ca/ca.crt;
   * an init container that writes the image's system bundle plus that PEM into an emptyDir,
     mounted read-only at /etc/vexa/ca-bundle/ca-bundle.crt (no root, no writable root filesystem);

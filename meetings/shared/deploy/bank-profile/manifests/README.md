@@ -5,7 +5,7 @@ Applied by `../run.sh up` as the cluster admin, before anyone installs Vexa; nev
 - `platform.yaml` — the namespaces (the release namespace under Pod Security `restricted`), the
   restricted-v2 SCC emulation (a mutating webhook), the namespace's egress default-deny, and the
   namespace-scoped deployer with the Role the install guide's *Required permissions* names.
-- `bank-ext.yaml` — the bank's own services: the OpenAI-compatible model, STT, the ADFS-like IdP,
-  Postgres 16, and the workstation Pod the journey's person signs in from.
+- `bank-ext.yaml` — the bank's own services: STT, Postgres 16, and the workstation Pod the
+  journey's person works from.
 
 `__X__` placeholders are filled by `run.sh`.

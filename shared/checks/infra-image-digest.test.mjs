@@ -42,7 +42,7 @@ const COMPOSE = thirdPartyImages("meetings/shared/deploy/compose/docker-compose.
 const HELM = thirdPartyImages("meetings/shared/deploy/helm/charts/vexa/values.yaml");
 
 test("the stack's infrastructure images are among the ones checked", () => {
-  for (const name of ["postgres", "valkey/valkey", "versity/versitygw", "livekit/livekit-server", "searxng/searxng"])
+  for (const name of ["postgres", "valkey/valkey", "versity/versitygw", "livekit/livekit-server"])
     assert.ok(COMPOSE.some(({ ref }) => nameOf(ref) === name), `no ${name} image line in compose`);
   for (const name of ["postgres", "valkey/valkey"])
     assert.ok(HELM.some(({ ref }) => nameOf(ref) === name), `no literal ${name} image line in the Helm values`);
@@ -54,7 +54,7 @@ test("the stack's infrastructure images are among the ones checked", () => {
 test("the pin pattern takes a tagged digest and refuses a tag alone or a digest alone", () => {
   assert.match(`postgres:17-alpine${DIGEST}`, PINNED);
   assert.match(`ghcr.io/speaches-ai/speaches:0.8.3-cpu${DIGEST}`, PINNED);
-  for (const ref of ["fedirz/faster-whisper-server:latest-cpu", "postgres:17-alpine", `searxng/searxng${DIGEST}`])
+  for (const ref of ["fedirz/faster-whisper-server:latest-cpu", "postgres:17-alpine", `livekit/livekit-server${DIGEST}`])
     assert.doesNotMatch(ref, PINNED, `${ref} passed as pinned`);
 });
 

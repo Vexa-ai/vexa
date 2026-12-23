@@ -55,7 +55,7 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ["https://dashboard.dev.vexa.ai"],
   // A rewrite that reaches a service must be listed in SERVICE_REWRITES in
   // src/lib/access.ts, so that it needs a session like the API routes do.
-  // Proxy /b/ routes to the agentic gateway for VNC/CDP (supports WebSocket upgrade)
+  // Proxy /b/ routes to the gateway for VNC/CDP (supports WebSocket upgrade)
   async rewrites() {
     return [
       {

@@ -73,7 +73,7 @@ test("a stale entry is red: the ledger only shrinks", () => {
 
 test("SQL in a service: a role statement granting SUPERUSER or CREATEDB is a demand; NOSUPERUSER, a keyword table, prose and comments are not", () => {
   const root = fixture({
-    "core/x/src/x/schema.py": [
+    "meetings/x/src/x/schema.py": [
       "# CREATE ROLE is explained here, in a comment",
       "conn.run('ALTER ROLE r WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE')",
       "conn.run('CREATE ROLE r LOGIN')",
@@ -83,7 +83,7 @@ test("SQL in a service: a role statement granting SUPERUSER or CREATEDB is a dem
       "    A non-superuser may not name SUPERUSER or CREATEDB in ALTER ROLE at all.",
       "conn.run('ALTER USER app CREATEDB')",
     ].join("\n"),
-    "core/x/tests/test_schema.py": "conn.run('CREATE DATABASE t')\n",
+    "meetings/x/tests/test_schema.py": "conn.run('CREATE DATABASE t')\n",
   });
   try {
     const found = [...demandSites(root).values()].map((s) => `${s.demand}@${s.lines.join(",")}`).sort();

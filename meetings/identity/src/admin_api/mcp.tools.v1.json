@@ -2,7 +2,7 @@
   "contract": "mcp.tools.v1",
   "domain": "identity",
   "source": "oss",
-  "owner": "core/identity",
+  "owner": "meetings/identity",
   "base_url_env": "ADMIN_API_URL",
   "served_at": "/.well-known/mcp-tools.json",
   "depends_on": [],

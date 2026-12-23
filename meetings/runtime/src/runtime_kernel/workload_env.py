@@ -42,54 +42,9 @@ DEFAULT_STORE_TARGET = "/workspaces"
 MOUNTS_ENV = "VEXA_MOUNTS"
 WORKSPACE_PATH_ENV = "VEXA_WORKSPACE_PATH"
 
-#: Where a workload's Codex harness keeps its state and finds its subscription credential
-#: (``auth.json``) when the runtime mounts credentials into it (``Runnable.credential_mounts``). The
-#: ONE definition: the docker backend binds the credential to ``<WORKER_CODEX_HOME>/auth.json``, both
-#: container backends hand the workload ``CODEX_HOME`` with this value, and the worker (llm/codex.py)
-#: and the Codex CLI read ``CODEX_HOME``. Under the worker image's ``HOME=/tmp`` so a worker of any
-#: UID can write it (the image creates it world-writable).
-WORKER_CODEX_HOME = "/tmp/.codex"
-CODEX_HOME_ENV = "CODEX_HOME"
-
-#: Deployment dials the runtime forwards from its OWN environment into an agent worker — the agent
-#: profile's ``forward_env``. A value the dispatch already stamped wins. NO MODEL ROUTE AND NO MODEL
-#: CREDENTIAL is among them (H5/W1): agent-api is the one writer of a worker's model route — runner,
-#: endpoint, models, request dialect — and it hands the worker a per-turn token to the model proxy
-#: instead of a key (``control_plane.model_proxy``); a deployment SUBSCRIPTION reaches a worker only as
-#: its file (``profiles.configured_credentials``) or as the OAuth token the dispatch stamps for a
-#: subscription route. Meeting bots receive none of these.
-WORKER_FORWARD_ENV = (
-    "VEXA_MODEL_ALLOWLIST",
-    "VEXA_MIDTURN_INJECT",
-    # openai-agent harness budget dials (per-turn ceiling + context trim + streaming)
-    "VEXA_AGENT_MAX_TOOL_CALLS",
-    "VEXA_AGENT_MAX_TURN_SEC",
-    # …per kind of turn (Vexa-ai/vexa#1622; each falls back to VEXA_AGENT_MAX_TOOL_CALLS) and for a
-    # background job's window and whole run (core/agent/llm/JOBS.md). Read by the worker only, so
-    # without these here a deployment's setting never left the runtime.
-    "VEXA_AGENT_MAX_TOOL_CALLS_CHAT",
-    "VEXA_AGENT_MAX_TOOL_CALLS_JOB",
-    "VEXA_AGENT_MAX_TOOL_CALLS_ROOM",
-    "VEXA_AGENT_MAX_TOOL_CALLS_FLOW",
-    "VEXA_AGENT_JOB_MAX_TOOL_CALLS",
-    "VEXA_AGENT_JOB_MAX_TURN_SEC",
-    "VEXA_AGENT_CONTEXT_TOKENS",
-    "VEXA_AGENT_STREAM",
-    # THE OUTPUT CAP, read by every harness (claude-code maps it onto CLAUDE_CODE_MAX_OUTPUT_TOKENS,
-    # openai-agent sends it as max_tokens). A provider that prices the allowance up front refuses a
-    # small balance the CLI's 32000-token default.
-    "VEXA_AGENT_MAX_OUTPUT_TOKENS",
-    # The worker's reach onto the open web (WebSearch/WebFetch). THE ENDPOINT IS THE OPERATOR'S —
-    # nothing search-shaped ships with this product — so it arrives as deployment env and is
-    # forwarded like every other worker-read dial.
-    "VEXA_SEARCH_URL",
-    "VEXA_SEARCH_DIALECT",
-    "VEXA_SEARCH_API_KEY",
-)
-
 #: Secret keys no spawned workload may be handed through a Secret mount (``RUNTIME_K8S_SECRET_MOUNTS``),
 #: whatever Secret they sit in: every model-provider API key, the model proxy's sealing key and the
-#: internal tier's secret live with agent-api and the model proxy alone (H5/W1).
+#: internal tier's secret stay with the services that own them.
 REFUSED_SECRET_KEYS = frozenset({
     "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY",
     "CODEX_API_KEY", "VEXA_LLM_API_KEY", "VEXA_MODEL_PROXY_SECRET", "INTERNAL_API_SECRET",

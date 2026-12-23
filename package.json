@@ -23,6 +23,7 @@
     "gate:schema": "node shared/checks/gates.mjs schema",
     "gate:contract-version": "node shared/checks/gates.mjs contract-version",
     "gate:config-contract": "node shared/checks/gates.mjs config-contract",
+    "gate:image-sources": "node shared/checks/gates.mjs image-sources",
     "gate:domain-doors": "node shared/checks/gates.mjs domain-doors",
     "gate:fact-parity": "node shared/checks/gates.mjs fact-parity",
     "gate:vendor-payload": "node shared/checks/gates.mjs vendor-payload",

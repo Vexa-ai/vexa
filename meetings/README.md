@@ -13,7 +13,7 @@ lifecycle, meeting status, and the **transcript** — it is the *single writer* 
 (P23). **It is never about:** chat, the agent's workspace, or what gets *extracted* from a
 transcript — that is the **agent** domain. `meetings ⊥ agent`: the two domains never call each other; they
 meet **only at the gateway**, over published contracts (`transcript.v1`, `api.v1`). See
-[`shared/docs/docs/architecture/control-plane.mdx`](../shared/docs/docs/architecture/control-plane.mdx).
+[`shared/docs/docs/architecture/modules.mdx`](../shared/docs/docs/architecture/modules.mdx).
 
 ## Seams
 

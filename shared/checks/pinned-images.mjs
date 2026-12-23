@@ -26,9 +26,9 @@ import { execFileSync } from "node:child_process";
 
 const DEFAULT_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-// Tracked files, repo-relative, minus any under a `.gateignore` directory. Outside a git checkout
+// Tracked files, repo-relative, minus any under a `.gateignore` directory (`all` keeps those too). Outside a git checkout
 // (a bare copy) every file on disk counts.
-export function trackedFiles(root) {
+export function trackedFiles(root, { all = false } = {}) {
   let files;
   try {
     files = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8", maxBuffer: 64 << 20 })
@@ -52,7 +52,7 @@ export function trackedFiles(root) {
     }
     return false;
   };
-  return files.filter((f) => existsSync(join(root, f)) && !underIgnore(f));
+  return files.filter((f) => existsSync(join(root, f)) && (all || !underIgnore(f)));
 }
 
 export const isDockerfile = (f) => /^Dockerfile(\.[^/]+)?$/.test(basename(f)) && !/\.(md|dockerignore)$/.test(f)

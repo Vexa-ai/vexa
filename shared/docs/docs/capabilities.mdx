@@ -21,8 +21,8 @@ Those marked *no test* have no automatic test of their own.
 | Join meetings that need a passcode | Microsoft Teams, Zoom, Jitsi | Always, `passcode` | [Guide](/api/meetings) |
 | Send a bot by pasting the meeting link | Google Meet, Microsoft Teams, Zoom, Jitsi | Always, `meeting_url` | [Guide](/how-to/send-a-bot) |
 | Join meeting servers inside a private network | Microsoft Teams, Zoom, Jitsi | Off; turn on with `VEXA_MEETING_HOST_ALLOW` | [Guide](/configuration) |
-| Record a voice note and get its text |  | Always, `platform: voice_note` | [Guide](/minutes/voice-notes) |
-| Hold and transcribe calls on your own server (*experimental*) | LiveKit | Off; turn on with `LIVEKIT_URL` | [Guide](/minutes/calls) |
+| Record a voice note and get its text |  | Always, `platform: voice_note` | [Guide](/how-to/voice-notes) |
+| Hold and transcribe calls on your own server (*experimental*) | LiveKit | Off; turn on with `LIVEKIT_URL` | [Guide](/how-to/calls) |
 | Transcribe a meeting tab without a bot (*no test*) | Google Meet, Microsoft Teams, Zoom | Always |  |
 | Transcribe a YouTube video from the browser (*no test*) | YouTube | Always |  |
 | Add your microphone on Teams and Zoom tabs | Microsoft Teams, Zoom | When you set it up |  |
@@ -40,7 +40,7 @@ Those marked *no test* have no automatic test of their own.
 | Leave by itself when everyone has gone | Google Meet, Microsoft Teams, Zoom, Jitsi | On; change with `max_time_left_alone` | [Guide](/how-to/send-a-bot) |
 | Set how long to wait in the waiting room | Google Meet, Microsoft Teams, Zoom, Jitsi | On; change with `max_wait_for_admission` | [Guide](/troubleshooting/completion-reasons) |
 | Join as a signed-in user, not a guest | Google Meet | Off; turn on with `BOT_AUTHENTICATED` | [Guide](/authenticated-bots) |
-| Keep your own bot accounts and sign them in (*experimental*) | Google Meet, Microsoft Teams, Zoom | Off; turn on with `VEXA_FEATURES: browser_bots` | [Guide](/minutes/bot-accounts) |
+| Keep your own bot accounts and sign them in (*experimental*) | Google Meet, Microsoft Teams, Zoom | Off; turn on with `VEXA_FEATURES: browser_bots` | [Guide](/how-to/bot-accounts) |
 | See why a bot could not join | Google Meet, Microsoft Teams, Zoom, Jitsi | Always | [Guide](/troubleshooting/completion-reasons) |
 | Send a new bot into the same meeting record | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `continue_meeting` |  |
 | Read the meeting chat (*experimental*) | Google Meet, Jitsi | Always | [Guide](/api/meetings) |

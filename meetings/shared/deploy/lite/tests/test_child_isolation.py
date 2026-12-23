@@ -1,9 +1,8 @@
 """What the Lite image gives its non-root children, read from the files that build it.
 
-The runtime starts every bot and agent worker as a non-root uid of its own (meetings/runtime isolation.py;
-its tests run the real drop as root). The image's part: the browser install, the workspace store and
-Valkey's data are not theirs to write or read, the tools user the harness looks for exists, each bot
-brings up its own X display and audio daemon and writes its screenshots into its own HOME, and
+The runtime starts every bot as a non-root uid of its own (meetings/runtime isolation.py;
+its tests run the real drop as root). The image's part: the browser install and Valkey's
+data are not theirs to write or read, each bot brings up its own X display and audio daemon and writes its screenshots into its own HOME, and
 Valkey's password is never on a command line. The live counterparts are ``child_identities.py``
 (``make -C meetings/shared/deploy/lite test``) and ``bot_displays.py`` (run by ``tests/concurrent-bots.sh``).
 """
@@ -25,17 +24,10 @@ def test_the_browser_install_is_not_writable_by_children():
     assert "chmod -R a+rX,go-w /ms-playwright" in DOCKERFILE
 
 
-def test_the_store_and_valkey_data_are_roots():
-    assert "chmod 0700 /var/lib/redis" in DOCKERFILE and "chmod 0755 /workspaces" in DOCKERFILE
-    assert "chmod 0700 /var/lib/redis" in ENTRYPOINT and "chmod 0755 /workspaces" in ENTRYPOINT
+def test_valkeys_data_is_roots():
+    assert "chmod 0700 /var/lib/redis" in DOCKERFILE
+    assert "chmod 0700 /var/lib/redis" in ENTRYPOINT
     assert "chmod 777" not in ENTRYPOINT
-
-
-def test_the_tools_user_is_the_worker_images():
-    worker = (ROOT / "core" / "agent" / "worker" / "Dockerfile").read_text()
-    for text in (DOCKERFILE, worker):
-        assert "groupadd --system --gid 10001 vexa-tools" in text
-        assert re.search(r"useradd --system --uid 10001 --gid 10001 .*vexa-tools", text)
 
 
 def test_valkeys_password_is_in_a_root_only_file_not_on_its_command_line():
@@ -236,15 +228,7 @@ def test_there_is_no_vnc_view():
     for name in ("x11vnc", "novnc", "websockify"):
         assert name not in packages, name
     assert "VEXA_LITE_VNC" not in ENTRYPOINT and "/run/vexa/vnc" not in ENTRYPOINT
-    assert "EXPOSE 8056 3001 8100\n" in DOCKERFILE
-
-
-def test_only_the_credential_file_is_mounted_into_a_root_only_directory():
-    makefile = (LITE / "Makefile").read_text()
-    assert '-v $$CLAUDE_CREDS:/var/lib/vexa/host-claude/.credentials.json:ro' in makefile
-    assert "-v $$HOME/.claude:" not in makefile
-    assert "install -d -m 0700 /var/lib/vexa/host-claude" in DOCKERFILE
-    assert "chmod 0700 /var/lib/vexa/host-claude" in ENTRYPOINT
+    assert "EXPOSE 8056 3001\n" in DOCKERFILE
 
 
 def test_workload_logs_live_beside_the_homes_not_in_tmp():
@@ -286,7 +270,7 @@ def test_every_service_but_the_runtime_is_refused_user_namespaces():
             program = line[len("[program:"):-1] if line.startswith("[program:") else None
         elif program and line.startswith("command="):
             commands[program] = line[len("command="):]
-    assert set(commands) >= {"redis", "admin-api", "runtime", "agent-api", "meeting-api", "gateway", "mcp", "dashboard"}
+    assert set(commands) >= {"redis", "admin-api", "runtime", "meeting-api", "gateway", "mcp", "dashboard"}
     for name, command in commands.items():
         wrapped = command.startswith("/usr/local/bin/no-user-namespaces ")
         assert wrapped == (name != "runtime"), name

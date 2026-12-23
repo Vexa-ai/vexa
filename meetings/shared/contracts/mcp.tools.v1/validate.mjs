@@ -69,7 +69,7 @@ for (const f of readdirSync(join(HERE, "golden")).filter((n) => n.endsWith(".jso
 }
 
 const manifests = [];
-for (const top of ["core", "meetings"]) (function walk(dir) {
+for (const top of ["meetings"]) (function walk(dir) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     if (e.name.startsWith(".") || ["node_modules", "dist", "__pycache__"].includes(e.name)) continue;
     const p = join(dir, e.name);

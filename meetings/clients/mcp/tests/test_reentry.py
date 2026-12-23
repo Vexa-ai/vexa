@@ -8,9 +8,6 @@ the gateway and to nothing else.
 """
 from __future__ import annotations
 
-import json
-import pathlib
-
 import httpx
 from fastapi.testclient import TestClient
 
@@ -19,7 +16,6 @@ from conftest import API_KEY, GATEWAY_URL, FakeGateway, meetings_assembly
 
 SIGNED = "v1.c2lnbmVkLWNsYWltcw.c2lnbmF0dXJl"
 OUT = "x-vexa-internal-mcp-identity"
-REPO = pathlib.Path(__file__).resolve().parents[4]
 
 
 def _session(client, extra):
@@ -70,29 +66,11 @@ def test_the_marker_is_held_per_request_and_never_leaks_into_the_next_one():
     assert OUT not in gateway.requests[-1].headers
 
 
-AGENT_MANIFEST = json.loads((REPO / "core" / "agent" / "mcp.tools.v1.json").read_text())
-AGENT_OPENAPI = json.loads((REPO / "core" / "agent" / "mcp.tools.v1.openapi.json").read_text())
-
-
-def test_an_assembled_agent_tool_carries_it_through_the_gateway_too():
-    seen = []
-
-    def upstream(request):
-        seen.append(request)
-        return httpx.Response(200, json={"utc_now": "2026-10-09T00:00:00+00:00"})
-
-    def discovery(request):
-        if str(request.url) == "http://agent/.well-known/mcp-tools.json":
-            return httpx.Response(200, json=AGENT_MANIFEST)
-        if str(request.url) == "http://agent/openapi.json":
-            return httpx.Response(200, json=AGENT_OPENAPI)
-        return httpx.Response(404)
-
-    app = create_app(GATEWAY_URL, transport=httpx.MockTransport(upstream),
-                     assembly_env={"ADMIN_API_URL": "http://identity", "AGENT_API_URL": "http://agent"},
-                     assembly_transport=httpx.MockTransport(discovery))
-    r = TestClient(app).get("/tools/current_time", headers={"Authorization": "Bearer vxd_a.b.c",
-                                                            "X-Vexa-Identity": SIGNED})
+def test_an_assembled_tool_carries_it_through_the_gateway_too():
+    gateway = FakeGateway()
+    client = TestClient(create_app(GATEWAY_URL, transport=httpx.MockTransport(gateway.handler), **meetings_assembly()))
+    r = client.get("/tools/get_bot_status", headers={"Authorization": "Bearer vxd_a.b.c",
+                                                     "X-Vexa-Identity": SIGNED})
     assert r.status_code == 200
-    assert str(seen[-1].url) == f"{GATEWAY_URL}/agent/time"
-    assert seen[-1].headers[OUT] == SIGNED
+    assert str(gateway.requests[-1].url) == f"{GATEWAY_URL}/bots/status"
+    assert gateway.requests[-1].headers[OUT] == SIGNED

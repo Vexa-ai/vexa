@@ -1,8 +1,7 @@
 """features.py — the install's switched-on features (``VEXA_FEATURES``), as this service answers them.
 
-The registry and the parse rules are agent-api's, ``core/agent/control_plane/features.py``
-(``install_defaults``); a domain may not import another, so this is a copy of that parse, held to it by
-``tests/test_bot_accounts_feature.py``. The names asked here: ``browser_bots`` (``bot_accounts/``),
+Identity and the MCP service answer by the same parse rules; a domain may not import another, so each
+keeps its own copy, and ``tests/test_bot_accounts_feature.py`` pins this one's cases. The names asked here: ``browser_bots`` (``bot_accounts/``),
 ``meeting_upload`` (``upload/``), ``recording_transcribe`` and ``recording_retranscribe`` (``transcribe/``):
 
     empty or unset    every feature off (the release default)
@@ -22,7 +21,7 @@ REASON = "feature_disabled"
 
 
 def switched_on(name: str, env: Optional[Mapping[str, str]] = None) -> bool:
-    """``name``'s answer from ``VEXA_FEATURES``, by agent-api's ``install_defaults`` rules."""
+    """``name``'s answer from ``VEXA_FEATURES``."""
     raw = str((env if env is not None else os.environ).get(ENV) or "")
     on = False
     for token in (t.strip().lower() for t in raw.split(",")):
@@ -36,7 +35,7 @@ def switched_on(name: str, env: Optional[Mapping[str, str]] = None) -> bool:
 
 
 def refusal(name: str, summary: str) -> dict:
-    """The one body every switched-off route answers with (agent-api's ``features.refusal``)."""
+    """The one body every switched-off route answers with."""
     return {
         "status": "refused",
         "reason": REASON,

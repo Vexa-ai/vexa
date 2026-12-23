@@ -110,7 +110,7 @@ def test_a_shared_turn_token_carries_shared_on_its_ceiling(client):
 
 def test_a_cross_org_room_token_carries_its_audience_beside_shared(client):
     """Rooms (K1): a shared turn some of whose readers are outside the org carries
-    `audience: cross_org`, so crm-api answers it public fields only. Never without `shared`."""
+    `audience: cross_org`, so a service answers it public fields only. Never without `shared`."""
     tok = delegation.mint_delegation(DLG, subject="42", regime="human", workspaces=["ws_1"], shared=True,
                                      audience="cross_org")
     assert _validate(client, tok).json()["delegation"] == {"regime": "human", "workspaces": ["ws_1"],

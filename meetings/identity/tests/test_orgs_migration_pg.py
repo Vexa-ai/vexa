@@ -7,7 +7,7 @@ in?":
 - `users` is NOT rewritten (its relfilenode is unchanged) and no per-row UPDATE runs: the column
   arrives with a constant default, which Postgres >= 11 keeps in the catalog;
 - a reader of `users` never waits behind the migration for longer than the lock timeout;
-- re-running is a no-op; the CRM binding is stamped once and never overwritten;
+- re-running is a no-op, and a value an operator set on the org is never overwritten;
 - the documented rollback (MIGRATION-0008 doc) leaves a database old code serves, and the next
   convergence re-applies cleanly.
 """
@@ -47,8 +47,7 @@ def _relfilenode(conn, table):
     return conn.execute(text("SELECT relfilenode FROM pg_class WHERE relname = :t"), {"t": table}).scalar()
 
 
-def test_a_fresh_install_has_the_default_org(pg_url, monkeypatch):
-    monkeypatch.delenv("CRM_ORG_ID", raising=False)
+def test_a_fresh_install_has_the_default_org(pg_url):
     engine = create_engine(pg_url)
     Base.metadata.drop_all(engine)
     ensure_schema_sync(engine, Base)
@@ -58,8 +57,7 @@ def test_a_fresh_install_has_the_default_org(pg_url, monkeypatch):
     engine.dispose()
 
 
-def test_an_existing_install_converges_without_rewriting_users(pg_url, monkeypatch):
-    monkeypatch.delenv("CRM_ORG_ID", raising=False)
+def test_an_existing_install_converges_without_rewriting_users(pg_url):
     engine = create_engine(pg_url)
     _pre_org_install(engine)
     with engine.connect() as conn:
@@ -84,8 +82,7 @@ def test_an_existing_install_converges_without_rewriting_users(pg_url, monkeypat
     engine.dispose()
 
 
-def test_a_reader_of_users_never_queues_behind_the_migration(pg_url, monkeypatch):
-    monkeypatch.delenv("CRM_ORG_ID", raising=False)
+def test_a_reader_of_users_never_queues_behind_the_migration(pg_url):
     engine = create_engine(pg_url)
     _pre_org_install(engine)
     held = threading.Event()
@@ -118,24 +115,19 @@ def test_a_reader_of_users_never_queues_behind_the_migration(pg_url, monkeypatch
     engine.dispose()
 
 
-def test_it_is_idempotent_and_binds_the_crm_org_once(pg_url, monkeypatch):
+def test_it_is_idempotent_and_keeps_an_operators_values(pg_url):
     engine = create_engine(pg_url)
-    monkeypatch.delenv("CRM_ORG_ID", raising=False)
     _pre_org_install(engine)
     ensure_schema_sync(engine, Base)
-    monkeypatch.setenv("CRM_ORG_ID", "acme-crm")
-    ensure_schema_sync(engine, Base)                    # stamps the unset binding
     with engine.begin() as conn:
-        assert conn.execute(text("SELECT crm_org_id FROM orgs WHERE id = :d"), {"d": DEFAULT_ORG_ID}).scalar() == "acme-crm"
         conn.execute(text("UPDATE orgs SET crm_org_id = 'chosen-by-operator' WHERE id = :d"), {"d": DEFAULT_ORG_ID})
-    ensure_schema_sync(engine, Base)                    # never overwrites a set binding
+    ensure_schema_sync(engine, Base)
     with engine.connect() as conn:
         assert conn.execute(text("SELECT crm_org_id FROM orgs")).scalars().all() == ["chosen-by-operator"]
     engine.dispose()
 
 
-def test_the_documented_rollback_leaves_a_database_old_code_serves(pg_url, monkeypatch):
-    monkeypatch.delenv("CRM_ORG_ID", raising=False)
+def test_the_documented_rollback_leaves_a_database_old_code_serves(pg_url):
     engine = create_engine(pg_url)
     _pre_org_install(engine, n_users=3)
     ensure_schema_sync(engine, Base)
