@@ -298,7 +298,7 @@ def mount_lifecycle(
             from vexa_meeting_api.machinery.infra import metrics as _metrics
             _metrics.bot_status_changed(meeting_row.get("platform"), change.old_status, rec.status,
                                         meeting_row.get("created_at"), rec.failure_stage)
-        # The first audio of a hot launch (bot_hot/autostop.py), on a repeated `active`: only its report is written, and
+        # The first audio of a hot launch (bots/hot/autostop/), on a repeated `active`: only its report is written, and
         # only while the row is still `active`. Off unless VEXA_BOT_HOT_AUDIO_WITHIN_S is set: then the redelivery
         # stays the no-op it always was.
         if change.no_op and change.hot_report and rec.bot_hot_ran is not None:

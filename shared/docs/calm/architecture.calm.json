@@ -3151,7 +3151,7 @@
      }
     }
    },
-   "description": "reads rollout.json through the source the deployment provides (VEXA_BOT_HOT_SOURCE, bot_hot/port.py), and nothing in it unless its signature is by a key in VEXA_BOT_HOT_KEYS",
+   "description": "reads rollout.json through the source the deployment provides (VEXA_BOT_HOT_SOURCE, bots/hot/ports.py), and nothing in it unless its signature is by a key in VEXA_BOT_HOT_KEYS",
    "protocol": "HTTPS",
    "metadata": [
     {

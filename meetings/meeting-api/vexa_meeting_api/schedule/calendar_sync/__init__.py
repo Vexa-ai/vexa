@@ -5,6 +5,7 @@ Public surface: ``parse_ics`` / ``sync_user`` (pure logic), the production I/O a
 helpers) used by BOTH the entrypoint's background poll loop and the user-facing sync-now edge.
 """
 from vexa_meeting_api.schedule.calendar_sync.adapters import CalendarConfigsUnavailable, build_ics_client, fetch_configs, fetch_ics
+from vexa_meeting_api.schedule.calendar_sync.changeover import local_time_changeover
 from vexa_meeting_api.schedule.calendar_sync.service import parse_ics, sync_user
 
 
@@ -17,6 +18,6 @@ def __getattr__(name):  # lazy: runner imports back from this package
 
 
 __all__ = ["parse_ics", "sync_user", "fetch_ics", "fetch_configs", "build_ics_client",
-           "CalendarConfigsUnavailable",
+           "CalendarConfigsUnavailable", "local_time_changeover",
            "run_user_sync", "aggregate_stamps", "store_stamp", "read_stamp",
            "active_configs"]
