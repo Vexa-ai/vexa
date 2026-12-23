@@ -7,7 +7,7 @@ import json
 import fakeredis
 import pytest
 
-from doubles.outputs.transcripts.signed_entry import admin_token, signed_fields, signed_xadd, token_for  # noqa: F401
+from doubles.signed_entry import admin_token, signed_fields, signed_xadd, token_for  # noqa: F401
 from doubles.places import MEETINGS
 from vexa_meeting_api.bots.commands.act_results import ACT_RESULT_TTL_SEC, ActResults, act_result_key
 from vexa_meeting_api.outputs.transcripts import consume_segments

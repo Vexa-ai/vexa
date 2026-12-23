@@ -1551,6 +1551,18 @@
   },
   "surface_only": [
     {
+      "key": "MEETING_TOKEN_SECRET",
+      "reason": "compose blanks it here, because the env_file hands every service the whole .env; it is meeting-api's key and this service reads none"
+    },
+    {
+      "key": "BOT_REDIS_PASSWORD_SECRET",
+      "reason": "compose blanks it here, because the env_file hands every service the whole .env; it is meeting-api's key and this service reads none"
+    },
+    {
+      "key": "RUNTIME_CALLBACK_SECRET",
+      "reason": "compose blanks it here, because the env_file hands every service the whole .env; only the runtime and meeting-api hold it"
+    },
+    {
       "key": "ANTHROPIC_MODEL",
       "reason": "not read by the control plane — the runtime brokers it into workers; present on this service historically"
     },

@@ -33,7 +33,7 @@ from vexa_meeting_api.outputs.chat.delivery import (
 from vexa_meeting_api.outputs.transcripts import consume_segments
 from vexa_meeting_api.outputs.transcripts.fakes import FakeRedisBus, InMemoryTranscriptStore
 
-from doubles.outputs.transcripts.signed_entry import admin_token, signed_xadd, token_for  # noqa: F401
+from doubles.signed_entry import admin_token, signed_xadd, token_for  # noqa: F401
 
 USER = 7
 H = {"x-user-id": str(USER)}

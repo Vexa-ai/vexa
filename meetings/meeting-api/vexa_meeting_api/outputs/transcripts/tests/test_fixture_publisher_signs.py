@@ -24,7 +24,7 @@ from vexa_meeting_api.outputs.transcripts import consume_segments
 from vexa_meeting_api.outputs.transcripts.fakes import FakeRedisBus, InMemoryTranscriptStore
 from vexa_meeting_api.outputs.transcripts.stream_worker import admitted
 
-from doubles.outputs.transcripts.signed_entry import admin_token  # noqa: F401
+from doubles.signed_entry import admin_token  # noqa: F401
 from doubles.places import MEETINGS
 
 EVAL = MEETINGS / "shared" / "checks" / "eval" / "src"

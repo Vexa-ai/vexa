@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 import fakeredis
 import pytest
 
-from doubles.outputs.transcripts.signed_entry import SECRET, admin_token, signed_fields, signed_xadd  # noqa: F401
+from doubles.signed_entry import SECRET, admin_token, signed_fields, signed_xadd  # noqa: F401
 from vexa_meeting_api.outputs.transcripts import consume_segments, stream_worker
 from vexa_meeting_api.outputs.transcripts.db_writer import db_writer_tick
 from vexa_meeting_api.outputs.transcripts.fakes import FakeRedisBus, InMemoryTranscriptStore

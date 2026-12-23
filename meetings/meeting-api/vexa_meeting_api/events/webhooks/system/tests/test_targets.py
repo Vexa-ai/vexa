@@ -1041,7 +1041,7 @@ def test_lifecycle_run_fills_the_new_fields_on_completed_and_failed():
 def test_customer_and_legacy_wire_bytes_are_identical_to_the_previous_build():
     from pathlib import Path
 
-    from doubles.events.webhooks.wire_scenario import run_scenario
+    from doubles.webhook_wire_scenario import run_scenario
 
     golden = json.loads(
         (FIXTURES / "webhook-wire-golden.json").read_text(),

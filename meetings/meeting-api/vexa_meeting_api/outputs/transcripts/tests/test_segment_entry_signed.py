@@ -21,7 +21,7 @@ from vexa_meeting_api.outputs.transcripts.fakes import FakeRedisBus, InMemoryTra
 from vexa_meeting_api.outputs.transcripts.stream_worker import CONSUMER_GROUP, STREAM_NAME, admitted, reclaim_segments
 from vexa_meeting_api.outputs.transcripts.segment_entry import signed_entry
 
-from doubles.outputs.transcripts.signed_entry import admin_token, signed_fields, signed_xadd, token_for  # noqa: F401
+from doubles.signed_entry import admin_token, signed_fields, signed_xadd, token_for  # noqa: F401
 
 
 @pytest.fixture

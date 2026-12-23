@@ -7,26 +7,28 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
-  API, BROKER, EVENTS_EXAMPLE, HOOK_EXAMPLE, PINS, WEBHOOK, WS, checkBrainMeetings, hashedCalls, meetingsCalls,
+  API, BROKER, COMPLETED_EXAMPLE, EVENTS_EXAMPLE, HOOK_EXAMPLE, PINS, WEBHOOK, WS, checkBrainMeetings, hashedCalls,
+  meetingsCalls,
 } from "../brain-meetings.mjs";
 import { REPO, guardTree } from "../../tests/test-tree.mjs";
 
 guardTree();
 
 const WEBHOOK_SCHEMA = `${WEBHOOK}/webhook.schema.json`;
-const COMPLETED = `${WEBHOOK}/golden/Envelope.meeting-completed.json`;
+const MEETING_DATA = `${WEBHOOK}/golden/MeetingData.calendar-meeting.json`;
 const SIGNED = `${WEBHOOK}/golden/SignatureHeaders.signed.json`;
 
-/** The checker's errors over a copy of its files in which `edit` changed the JSON at `path`. */
-function errsAfter(path, edit) {
+/** The checker's errors over a copy of its files in which `edit` changed the JSON at `path`, or wrote it
+ *  beside it under the name `as`. */
+function errsAfter(path, edit, as) {
   const root = mkdtempSync(join(tmpdir(), "brain-meetings-"));
   try {
     for (const p of [PINS, API, WS, BROKER, WEBHOOK]) cpSync(join(REPO, p), join(root, p), { recursive: true });
     const doc = JSON.parse(readFileSync(join(root, path), "utf8"));
     edit(doc);
-    writeFileSync(join(root, path), JSON.stringify(doc));
+    writeFileSync(join(root, as ? join(dirname(path), as) : path), JSON.stringify(doc));
     return checkBrainMeetings(root).errs;
   } finally { rmSync(root, { recursive: true, force: true }); }
 }
@@ -114,7 +116,16 @@ test("an event type or a header that webhook.v1 renames is red on the brain's si
 });
 
 test("a delivery the broker cannot keep is red", () => {
-  assert.match(errsAfter(COMPLETED, (d) => { delete d.event_id; }).join("\n"), /meeting-completed\.json: the broker's hook does not take it.*event_id/);
-  assert.match(errsAfter(COMPLETED, (d) => { d.event_id = "e".repeat(256); }).join("\n"), /the broker's hook does not take it/);
+  assert.match(errsAfter(COMPLETED_EXAMPLE, (d) => { delete d.event_id; }).join("\n"), /meeting-completed\.json: the broker's hook does not take it.*event_id/);
+  assert.match(errsAfter(COMPLETED_EXAMPLE, (d) => { d.event_id = "e".repeat(256); }).join("\n"), /the broker's hook does not take it/);
   assert.match(errsAfter(SIGNED, (d) => { d["X-Webhook-Signature"] = d["X-Webhook-Signature"].slice(7); }).join("\n"), /x-webhook-signature .*not in the shape/);
+});
+
+test("the detail of a meeting is compared inside the delivery that carries it", () => {
+  assert.match(errsAfter(MEETING_DATA, (d) => { d.webhook_secret = "x"; }).join("\n"), /calendar-meeting\.json: the broker's hook does not take a completed meeting that carries it/);
+  assert.match(errsAfter(COMPLETED_EXAMPLE, (d) => { delete d.event_id; }).join("\n"), /calendar-meeting\.json: the broker's hook does not take a completed meeting/);
+});
+
+test("an example of a shape the check does not know is red", () => {
+  assert.match(errsAfter(`${WEBHOOK}/golden/Envelope.bot-failed.json`, () => {}, "Other.case.json").join("\n"), /Other is a shape this check does not compare/);
 });
