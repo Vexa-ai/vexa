@@ -51,6 +51,8 @@ class CompletionReason(str, Enum):
     PLATFORM_JOIN_REFUSED = "platform_join_refused"
     JOIN_FAILURE = "join_failure"
     AUTH_SESSION_MISSING = "auth_session_missing"
+    # The platform says no meeting exists behind the link (a wrong, expired or cancelled one).
+    MEETING_NOT_FOUND = "meeting_not_found"
     VALIDATION_ERROR = "validation_error"
     MAX_BOT_TIME_EXCEEDED = "max_bot_time_exceeded"
 

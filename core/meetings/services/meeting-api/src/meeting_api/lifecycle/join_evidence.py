@@ -94,6 +94,8 @@ class JoinFailureReason(str, Enum):
       #1058: a REAPING, not a refusal. Owner: the meeting host (or our budget), not the join code.
     * :attr:`AUTH_SESSION_MISSING` — authenticated mode found a signed-out browser profile. The
       profile is dead; no re-spawn can fix it. Owner: session provisioning.
+    * :attr:`MEETING_NOT_FOUND` — the platform says no meeting exists behind the link (wrong, expired
+      or cancelled). No re-spawn can fix it. Owner: whoever sent the link.
     * :attr:`NEVER_REACHED_LOBBY` — the meeting page loaded but no admission signal ever appeared:
       no lobby, no leave button, nothing the join layer recognises. This is the selector-rot /
       platform-UI-change class (#806) and the shape a fast Teams refusal takes when it renders no
@@ -120,6 +122,7 @@ class JoinFailureReason(str, Enum):
     PLATFORM_JOIN_REFUSED = "platform_join_refused"
     AWAITING_ADMISSION_TIMEOUT = "awaiting_admission_timeout"
     AUTH_SESSION_MISSING = "auth_session_missing"
+    MEETING_NOT_FOUND = "meeting_not_found"
     NEVER_REACHED_LOBBY = "never_reached_lobby"
     NAVIGATION_FAILURE = "navigation_failure"
     UI_LOCALE_MISMATCH = "ui_locale_mismatch"
@@ -148,7 +151,7 @@ class JoinFailureAttribution(str, Enum):
       the authenticated session was lost, the bot crashed, the admission flow itself wedged. The
       numerator of the gate metric, and the only bucket a fix of ours can move.
     * :attr:`USER_ACTION` — the user ended the run themselves (a stop while the bot was still
-      knocking). Not a failure in any sense that matters; excluded from the denominator entirely.
+      knocking), or sent the bot to a meeting that does not exist. Not a failure in any sense that matters; excluded from the denominator entirely.
     * :attr:`HOST_ACTION` — the meeting's host/moderator decided: denied the bot, or never answered
       the knock. A funnel outcome, not a defect. Moves with customer behaviour, not with our code.
     * :attr:`EXOGENOUS_PLATFORM` — the platform itself refused or changed under us in a way we can
@@ -183,6 +186,7 @@ LOBBY_EXPIRY_FRACTION = 0.9
 #: the typed reason is a direct read, no inference needed.
 _REASON_BY_COMPLETION_REASON: Dict[str, JoinFailureReason] = {
     "auth_session_missing": JoinFailureReason.AUTH_SESSION_MISSING,
+    "meeting_not_found": JoinFailureReason.MEETING_NOT_FOUND,
     "awaiting_admission_rejected": JoinFailureReason.AWAITING_ADMISSION_REJECTED,
     "platform_join_refused": JoinFailureReason.PLATFORM_JOIN_REFUSED,
     "awaiting_admission_timeout": JoinFailureReason.AWAITING_ADMISSION_TIMEOUT,
@@ -210,6 +214,8 @@ _ATTRIBUTION_BY_REASON: Dict[JoinFailureReason, JoinFailureAttribution] = {
     JoinFailureReason.NEVER_REACHED_LOBBY: JoinFailureAttribution.SYSTEM_FAULT,
     JoinFailureReason.NAVIGATION_FAILURE: JoinFailureAttribution.SYSTEM_FAULT,
     JoinFailureReason.UI_LOCALE_MISMATCH: JoinFailureAttribution.SYSTEM_FAULT,
+    # The link names no meeting. Nothing of ours could have joined it.
+    JoinFailureReason.MEETING_NOT_FOUND: JoinFailureAttribution.USER_ACTION,
     # The user ended it. Not a failure; excluded from the gate metric's denominator.
     JoinFailureReason.STOPPED_WHILE_JOINING: JoinFailureAttribution.USER_ACTION,
     JoinFailureReason.UNKNOWN: JoinFailureAttribution.UNKNOWN,

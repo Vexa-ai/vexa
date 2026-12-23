@@ -195,6 +195,7 @@ const ATTRIBUTION: Array<[JoinFailureReason, JoinFailureAttribution]> = [
   ['awaiting_admission_rejected', 'host_action'],
   ['awaiting_admission_timeout', 'host_action'],
   ['auth_session_missing', 'system_fault'],
+  ['meeting_not_found', 'user_action'],
   ['never_reached_lobby', 'system_fault'],
   ['navigation_failure', 'system_fault'],
   ['ui_locale_mismatch', 'system_fault'],

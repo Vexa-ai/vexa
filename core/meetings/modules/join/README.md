@@ -49,7 +49,7 @@ from the policy recorded on the meeting (`meetings.data.bot_hot.join_policy`), t
 the default. The bot maps an admission verdict to the reason these retries key on
 (`admissionOutcomeToJoinOutcome`, `services/bot/src/join-driver.ts`): `denial` → rejected (permanent),
 `lobby_timeout` → timeout (transient), `join_failure` → error (transient), `auth_session_missing` →
-permanent.
+permanent, `meeting_not_found` → permanent.
 
 ## Hot bundle
 This module also ships as a signed bundle a bot loads at start, so a join fix reaches bots without an

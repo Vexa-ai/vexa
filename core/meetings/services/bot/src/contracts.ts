@@ -29,6 +29,7 @@ export type CompletionReason =
   | 'awaiting_admission_rejected'
   | 'join_failure'
   | 'auth_session_missing'
+  | 'meeting_not_found'
   | 'validation_error'
   | 'max_bot_time_exceeded';
 

@@ -32,6 +32,7 @@ export function admissionOutcomeToJoinOutcome(outcome: AdmissionOutcome): JoinOu
     case 'denial':               return 'rejected';
     case 'lobby_timeout':        return 'timeout';
     case 'auth_session_missing': return 'auth_missing';
+    case 'meeting_not_found':    return 'not_found';
     case 'join_failure':         return 'error';
     default:                     return 'error';
   }

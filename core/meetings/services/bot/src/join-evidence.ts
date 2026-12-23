@@ -47,6 +47,8 @@ export type JoinFailureReason =
   | 'awaiting_admission_timeout'
   /** Authenticated mode found a signed-out browser profile — the session is dead. */
   | 'auth_session_missing'
+  /** The platform says no meeting exists behind the link: a wrong, expired or cancelled one. */
+  | 'meeting_not_found'
   /** The page loaded but no admission signal ever appeared (selector rot / platform UI change). */
   | 'never_reached_lobby'
   /** We never got as far as the meeting page (navigation error, off-origin redirect, closed target). */
@@ -186,6 +188,7 @@ const ATTRIBUTION_BY_REASON: Record<JoinFailureReason, JoinFailureAttribution> =
   awaiting_admission_rejected: 'host_action',
   awaiting_admission_timeout: 'host_action',
   auth_session_missing: 'system_fault',
+  meeting_not_found: 'user_action',
   never_reached_lobby: 'system_fault',
   navigation_failure: 'system_fault',
   ui_locale_mismatch: 'system_fault',
@@ -234,6 +237,7 @@ export function classifyJoinFailure(
   try {
     if (outcome === 'stopped') return 'stopped_while_joining';
     if (outcome === 'auth_missing') return 'auth_session_missing';
+    if (outcome === 'not_found') return 'meeting_not_found';
 
     const detail = cleanDetail(signals.detail);
     if (matches(detail, NAVIGATION_MARKERS)) return 'navigation_failure';

@@ -5,9 +5,9 @@ description: "Every reason a meeting run can end, what each one means, and whose
 
 Every meeting that reaches a terminal state carries a **`completion_reason`** — the bot's own
 account of why the run ended. The field is sealed in the `lifecycle.v1` contract and there are
-**ten values**, no more.
+**eleven values**, no more.
 
-This page is the reference for all ten. [Troubleshooting](/troubleshooting) is the companion:
+This page is the reference for all eleven. [Troubleshooting](/troubleshooting) is the companion:
 it starts from a symptom you can see and walks to a fix. Start here when a run has already
 ended and you want to know what ended it.
 
@@ -40,9 +40,9 @@ The same two fields ride the signed `meeting.completed` and `bot.failed`
 [webhooks](/webhooks) under `data.meeting`, so you can route on the reason without polling.
 `GET /meetings/{id}` carries them too.
 
-## The ten reasons
+## The eleven reasons
 
-**Whose side** is the column that matters. Two of the ten point at Vexa; the rest are your own
+**Whose side** is the column that matters. Two of the eleven point at Vexa; the rest are your own
 request, your own policy, or the ordinary friction of putting a bot into someone else's calendar.
 
 | `completion_reason` | What happened | Whose side | What to do |
@@ -55,6 +55,7 @@ request, your own policy, or the ordinary friction of putting a bot into someone
 | `awaiting_admission_rejected` | A host explicitly denied the bot admission. On Google Meet, a reason that starts with `google_meet_join_refused` means something else: Meet refused the guest join and no host was asked. | **The meeting**; for `google_meet_join_refused`, **the platform** | Host denial: nothing automatic, since this was an explicit decision. Ask the host to admit it next time. `google_meet_join_refused`: the bot has already re-knocked up to 3 times. Send it again later. See [A join Google Meet refuses](#a-join-google-meet-refuses-google_meet_join_refused). |
 | `join_failure` | The bot never reached the call: no admission signal ever appeared, or it died before it could join. | **Vexa** | Retry. If it repeats on one platform or one link, tell us — and read the [caveat on this value](#join_failure-is-currently-two-failures-under-one-name) first. |
 | `auth_session_missing` | The run needed a signed-in browser identity and there was no usable one — a meeting restricted to authenticated accounts, or a stored session that has died. | **Vexa, or your bot identity** | A re-spawn against a dead session cannot succeed. Self-hosting: re-provision with `make login` — see [Authenticated bots](/authenticated-bots). Hosted: tell us. |
+| `meeting_not_found` | The platform says there is no meeting behind the link: the code is mistyped, or the meeting was cancelled or has expired. Reported for Google Meet. | **Yours** | Check the link and send the bot again. No second bot is sent to the same dead link. |
 | `validation_error` | The request that created the run was not usable — wrong `native_meeting_id`, wrong platform value, malformed parameters. | **Yours** | Fix the request. [Bot won't join the meeting](/troubleshooting#bot-wont-join-the-meeting) lists the usual causes. |
 | `max_bot_time_exceeded` | The run hit its hard lifetime cap and was ended. | **Your policy** | Raise `automatic_leave.max_bot_time` if your meetings run longer. The transcript up to the cap is kept. |
 

@@ -46,6 +46,9 @@ check('AuthSessionError.outcome maps to auth_missing', authMapped === 'auth_miss
 check('a missing auth session is PERMANENT (not a retried join_failure)', PERMANENT_OUTCOMES.has(authMapped));
 check('auth failure does NOT map to the transient/retried classes', authMapped !== 'error' && authMapped !== 'timeout');
 
+// The platform says no meeting exists behind the link: another bot on the same link cannot do better.
+check('meeting_not_found → not_found', admissionOutcomeToJoinOutcome('meeting_not_found') === 'not_found');
+
 // The Teams sign-in-redirect terminal (#915) takes the OTHER branch on purpose: it is NOT an
 // AdmissionError, so the driver re-raises it and the orchestrator's join catch stamps
 // `reason: String(e)` onto the terminal event — the sealed CompletionReason enum has no value for

@@ -49,6 +49,7 @@ _PERMANENT: frozenset[CompletionReason] = frozenset(
         CompletionReason.MAX_BOT_TIME_EXCEEDED,
         CompletionReason.STOPPED,        # user stop is terminal — never retried
         CompletionReason.AUTH_SESSION_MISSING,  # signed-out profile — a re-spawn hits the same dead profile
+        CompletionReason.MEETING_NOT_FOUND,  # no such meeting — a re-spawn opens the same dead link
         CompletionReason.STARTUP_ALONE,  # alone-on-start is a real outcome, not a transient fault
         CompletionReason.LEFT_ALONE,     # a normal completion, not a failure
     }

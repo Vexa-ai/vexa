@@ -173,6 +173,13 @@ async function main(): Promise<void> {
     check('url-secret: events conform', allConform(lc.events));
   }
 
+  // ── no meeting behind the link → failed(joining-or-lobby/meeting_not_found) ──
+  {
+    const lc = recordingSink();
+    await createOrchestrator(inv(), { lifecycle: lc, join: mockJoin('not_found'), pipeline: noopPipeline(), acts: noopActs(), aloneness: noopAloneness() }).run();
+    check('not_found: completion_reason=meeting_not_found', last(lc.events).completion_reason === 'meeting_not_found');
+  }
+
   // ── admission rejected → failed(awaiting_admission/awaiting_admission_rejected) ──
   {
     const lc = recordingSink();
