@@ -13,7 +13,7 @@ from typing import Mapping
 
 #: Probe-failure kinds that mean the CONFIGURATION is wrong (true until an operator changes a
 #: value), as opposed to the endpoint merely being down. A request path may refuse on these.
-CONFIG_FAULT_KINDS = frozenset({"unauthorized", "invalid_endpoint", "exhausted", "redirected"})
+CONFIG_FAULT_KINDS = frozenset({"unauthorized", "invalid_endpoint", "exhausted"})
 
 #: A ~1s 16 kHz mono WAV of a quiet tone — the smallest body that is unambiguously *audio*, so a
 #: metered backend must price it and answer 200 or 402 rather than rejecting it unparsed.
@@ -151,8 +151,8 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
     ``exhausted``, the token is authentic but cannot buy the work · declared ``invalid_statuses``
     (404 for an OpenAI-compatible transcriptions path) ⇒ ``invalid_endpoint``, the URL shape is
     wrong · a redirect that leads to no answer (another host, a loop, a place that is no web address, a lost key or body) ⇒
-    ``redirected``, and so is every answer but a 2xx once a redirect from http to https left the key behind: it
-    says nothing of the key. Any OTHER status proves reachability + accepted auth ⇒ ok.
+    ``redirected``, and so is a refusal by the place a redirect led to, and every answer but a 2xx once a redirect
+    from http to https left the key behind: it says nothing of the key. Any OTHER status proves reachability + accepted auth ⇒ ok.
 
     ``discover_model`` (set by ``SettingsCheck`` for a routine refresh under ``model_refresh``) asks
     ``GET /v1/models`` instead: only a 200 that lists that exact model passes.
@@ -169,8 +169,9 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
     with 404, which would otherwise read as ``invalid_endpoint`` for a correctly configured one.
 
     A failure carries ``kind`` because the classes are NOT interchangeable to a consumer:
-    ``unauthorized``/``invalid_endpoint``/``exhausted``/``redirected`` are CONFIGURATION faults, true until an
-    operator edits a value or tops up, so a request path may refuse on them; ``unreachable`` is a
+    ``unauthorized``/``invalid_endpoint``/``exhausted`` are CONFIGURATION faults, true until an
+    operator edits a value or tops up, so a request path may refuse on them; ``redirected`` is shown and refuses
+    nothing: it can be a maintenance page, and a bot that is started still records; ``unreachable`` is a
     LIVENESS fault that a restart or a DNS blip produces, so refusing on it would couple this
     service's availability to the endpoint's. All demote the /health row identically — only actors
     that REFUSE need the distinction."""
@@ -225,6 +226,12 @@ def _http_probe(spec: dict, env: Mapping[str, str], timeout: float) -> dict:
         return {"ok": False, "status": status, "kind": "redirected",
                 "reason": f"the address {_shown(url)} redirects to https, where the key is not carried along "
                           f"(HTTP {status}). Set the https address"}
+    refusals = {*(spec.get("unauthorized_statuses") or [401, 403]), *(spec.get("exhausted_statuses") or []),
+                *(spec.get("invalid_statuses") or [])}
+    if answered_at != url and status in refusals:
+        return {"ok": False, "status": status, "kind": "redirected",
+                "reason": f"the address {_shown(url)} redirects to a place that refuses the request (HTTP {status}). "
+                          f"Set the address of the service itself"}
     if status in (spec.get("unauthorized_statuses") or [401, 403]):
         return {"ok": False, "status": status, "kind": "unauthorized",
                 "reason": "unauthorized — the configured token was REJECTED by the endpoint"}
