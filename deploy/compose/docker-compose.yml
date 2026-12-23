@@ -14,7 +14,7 @@ services:
     # Valkey (Linux Foundation BSD-3 fork of Redis 7.2.4): parity with the Lite witness surface
     # and off source-available Redis ≥7.4 (RSALv2/SSPLv1). Wire-compatible (RESP) — the service
     # name, REDIS_URL, and every consumer stay put; only the engine changes (#653).
-    image: valkey/valkey:8-alpine@sha256:081c2f5cb575efc901aa80ff9cdbd1ec6a301682fd35e1ebb4b0990a4a4a8507
+    image: valkey/valkey:8-alpine@sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1
     # A PASSWORD ON THE DEFAULT USER, and none is no start. The services connect with it; a spawned
     # bot or worker never sees it — each connects as a Redis user of its own, limited to its own
     # keys, which agent-api and meeting-api define per spawn (REDIS_WORKLOAD_ACL).
@@ -45,7 +45,7 @@ services:
     restart: unless-stopped
 
   postgres:
-    image: postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     # NO DEFAULT PASSWORD, and a published one refuses the start. `postgres` shipped here as the
     # fallback and in .env.example, so every stack nobody configured shared one database password
     # anyone could read. mint-dev-env.sh (`make up` / `make all`) mints DB_PASSWORD into .env. An
