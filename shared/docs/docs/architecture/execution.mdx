@@ -37,7 +37,7 @@ conversation from the durable git folder, no warm container needed.
 <Note>Proven end-to-end on docker: a `unit.v1` dispatch → isolated `vexa-agent-<id>` container → a real
 claude turn → a `workspace.v1`-governed commit → events on `unit:<id>:out`. Code:
 `core/agent/services/agent-api/src/agent_api/worker.py` (the harness),
-`meetings/runtime/src/runtime_kernel/docker_backend.py` (mounts), `core/agent/control_plane/model_proxy.py`
+`meetings/runtime/vexa_runtime/backends/docker/backend.py` (mounts), `core/agent/control_plane/model_proxy.py`
 (the model proxy).</Note>
 
 ## The model proxy

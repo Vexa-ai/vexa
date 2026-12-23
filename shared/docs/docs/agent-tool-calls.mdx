@@ -103,7 +103,7 @@ and a reply with no tool calls is never cut off.
    settings (`core/agent/shared/config.py`), and `VEXA_AGENT_MAX_TOOL_CALLS_CHAT` from the
    `chat_turn_max_tool_calls` policy when one is on file (`core/agent/control_plane/turn_budget.py`).
 2. **Spawn.** The runtime starts the worker and forwards the budget settings listed above from its own
-   environment (`WORKER_FORWARD_ENV` in `meetings/runtime/src/runtime_kernel/workload_env.py`).
+   environment (`WORKER_FORWARD_ENV` in `meetings/runtime/vexa_runtime/spec/env.py`).
 3. **The loop.** The harness (`core/agent/llm/openai_agent.py`) reads the kind of turn and its
    budget, then sends the conversation to the model, runs the tool calls it returns, and feeds the
    results back.
@@ -126,7 +126,7 @@ the rest through the deployment environment.
 **Contracts.** The events are the frozen unit event types in `core/agent/llm/ports.py`. `steps`,
 `budget`, `reason` and `act` are optional fields on `done`, so a client that does not know them still
 reads the turn. Config keys are declared in `core/agent/control_plane/config.v1.json` and
-`meetings/runtime/src/runtime_kernel/config.v1.json`.
+`meetings/runtime/vexa_runtime/service/config.v1.json`.
 
 ## Why it complies
 

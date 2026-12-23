@@ -204,8 +204,8 @@ that makes it real (P9: an ungated rule is aspirational). Foundations:
 | Principle | Today (in code) | Next step | Lands as |
 |---|---|---|---|
 | **P20 — complete mediation**: authorize every access, default-deny `canAccess` on API · WS · agent | deny test on the library only (`meetings/identity/identity-core/tests/test_access.py`, `gate:access`); meeting-api owner-checks **implicitly per query**; agent meeting paths unchecked (`can_access` count = 0 in `control_plane/api.py`) | wire `can_access(subject, resource, action)` onto every meeting path (`chat` · `meeting/stream`); extend `gate:access` to the wired paths | ADR-0012 · `gate:access` |
-| **Identity is a chain of custody** | `x-user-id` is plaintext, trusted by network position (`gateway/app.py:192`); the per-dispatch token is minted (`control_plane/dispatch.py:36`) but not yet verified at a boundary | a **signed** user-assertion verified at each hop; verify the dispatch token at the workspace/tool boundaries | Stage 2 — SPIRE · Keycloak · RFC 8693 · MCP Gateway |
-| **Scoped agent domain** | `/api/*` carries **no** scope — any valid key reaches any agent route (`gateway/app.py:153-156`) | per-route scopes for the agent domain | Stage 3 |
+| **Identity is a chain of custody** | `x-user-id` is plaintext, trusted by network position (the gateway); the per-dispatch token is minted (`control_plane/dispatch.py:36`) but not yet verified at a boundary | a **signed** user-assertion verified at each hop; verify the dispatch token at the workspace/tool boundaries | Stage 2 — SPIRE · Keycloak · RFC 8693 · MCP Gateway |
+| **Scoped agent domain** | `/api/*` carries **no** scope — any valid key reaches any agent route (the gateway) | per-route scopes for the agent domain | Stage 3 |
 | **P15 — secrets behind a port** | broker pattern **wired** for the per-user git token (`agent/shared/adapters.py:135-162`); the store is the stand-in `PassthroughSecretsBroker` | real vault — lease · rotation · BYOK — behind `SecretsPort` | P16 · ADR-0003 |
 | **P15 — data encrypted at rest** | buckets bind-mounted; transcripts in cleartext; API key values too, until an operator erases them | the three at-rest stores → see [Data at rest](#data-at-rest-encryption) | Stage 0 contract · planned |
 | **Multi-tenant attribution** | the copilot **does** dispatch on live meetings; what is pre-M2 is *who it is attributed to* — the watcher starts with the default `subject = "u_live"` (`control_plane/api.py:2342` passes no `subject=` → `transcription_watcher.py:216`, whose docstring calls it a "PRE-M2 placeholder"), so every armed copilot lands on one subject instead of the meeting's owner | pass the real meeting owner at `transcription_watcher.start` before M2 ships | Auth spine · M2 |
@@ -237,7 +237,7 @@ the `workspace.v1` contract shape in [Stage 0](/roadmap/stages).
    admin-api's `POST /internal/validate`, behind `INTERNAL_API_SECRET`. No secret configured means
    nothing validates.
 2. **Strip.** Any `x-user-*`, `x-internal-*`, `x-admin-api-key` or `X-Vexa-Identity` header a client
-   sent is removed (`_AUTHORITY_HEADER_PREFIXES` in `meetings/gateway/vexa_gateway/app.py`).
+   sent is removed (`AUTHORITY_HEADER_PREFIXES` in `meetings/gateway/vexa_gateway/admission/admission.py`).
 3. **Scope.** The route's declared scopes come from the owning domain's `routes.v1.json`. A route with
    no declaration is refused (`403`), not forwarded.
 4. **Sign.** The gateway signs the resolved identity with its Ed25519 private key: 60 s by default,

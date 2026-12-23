@@ -61,7 +61,7 @@ All share one `trace_id` to illustrate a cross-hop trace.
 - `node validate.mjs --check` (rides **gate:schema**) — every golden conforms to `LogEvent`,
   and the prefix→audience invariants hold (`user-*`⇒user, `system-*`⇒system, `error-*`⇒error).
 - The cross-service trace eval rides **gate:python** / the future **gate:tracing**
-  (`meetings/gateway/tests/conformance/tests/test_tracing.py`): one minted id, forwarded, present
+  (`meetings/gateway/tests/conformance/test_tracing.py`): one minted id, forwarded, present
   on every emitted line; non-conformant lines detected and failed.
 
 ## Sealing

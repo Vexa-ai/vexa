@@ -88,7 +88,7 @@ directory, which is removed when it ends. If the runtime cannot isolate a child 
 subject it cannot map to a uid), it refuses the spawn and starts nothing. Each bot brings up its own virtual display and
 audio daemon as its own user, with a display cookie only it holds, so no bot can see or drive
 another's meeting. There is no shared screen, and so no VNC view. Each bot's browser runs with
-Chromium's sandbox: `make lite` starts the container under `meetings/runtime/src/runtime_kernel/seccomp-userns.json` (Docker's
+Chromium's sandbox: `make lite` starts the container under `meetings/runtime/vexa_runtime/backends/process/seccomp-userns.json` (Docker's
 default seccomp profile plus the user namespaces the sandbox needs, which only the bots keep).
 Inspect a running deployment with:
 

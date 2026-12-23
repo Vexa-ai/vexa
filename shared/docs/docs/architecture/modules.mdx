@@ -33,7 +33,7 @@ the services that honour them.
 | ↳ gateway | [`meetings/gateway`](https://github.com/Vexa-ai/vexa/tree/main/meetings/gateway) | The shipped FastAPI edge (`create_app`, hexagonal). |
 | ↳ conformance | [`meetings/gateway/tests/conformance`](https://github.com/Vexa-ai/vexa/tree/main/meetings/gateway/tests/conformance) | The O-API-1 conformance suite, driven against fakes. |
 | **meetings/runtime** | [`meetings/runtime`](https://github.com/Vexa-ai/vexa/tree/main/meetings/runtime/README.md) | The **kernel** — spawns + supervises isolated workloads (`runtime.v1`) over a pluggable Backend (process / Docker / K8s), and runs the redis-backed `Scheduler` for `schedule.v1` jobs. Mechanism, not policy (P11). |
-| ↳ runtime_kernel | [`meetings/runtime/src`](https://github.com/Vexa-ai/vexa/tree/main/meetings/runtime/src) | The kernel + scheduler library; backends (process · docker · k8s). |
+| ↳ vexa_runtime | [`meetings/runtime/vexa_runtime`](https://github.com/Vexa-ai/vexa/tree/main/meetings/runtime/vexa_runtime) | The kernel + scheduler library; backends (process · docker · k8s). |
 | **meetings/identity** | [`meetings/identity`](https://github.com/Vexa-ai/vexa/tree/main/meetings/identity/README.md) | The **authN/authZ + accounts** lane — authenticates opaque tokens to a `User`, decides ownership/scope (default-deny, P20), brokers scoped creds. Exists twice on purpose. |
 | ↳ admin-api | [`meetings/identity`](https://github.com/Vexa-ai/vexa/tree/main/meetings/identity) | The live DB-backed auth oracle (`/internal/validate`). |
 | ↳ identity_core | [`meetings/identity/identity-core/src`](https://github.com/Vexa-ai/vexa/tree/main/meetings/identity/identity-core/src) | The pure, DB-free reference library honouring `identity.v1`. |

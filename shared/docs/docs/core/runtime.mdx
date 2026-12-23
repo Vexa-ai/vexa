@@ -84,8 +84,8 @@ binds). The in-cluster substrate — ServiceAccount + RBAC to create Pods, the s
 **Helm chart** in `meetings/shared/deploy/helm`. The simplest self-hosted paths remain **Docker Compose** (`make all`)
 — see [Deployment](/deployment) — and the one-container **lite** (`make lite`) — see
 [Vexa Lite](/deployment-lite). Code:
-`meetings/runtime/src/runtime_kernel/k8s_backend.py` + `mounts.py:k8s_volume_mounts` (Pod spec) vs
-`docker_backend.py` (the reference bind + credential path).</Note>
+`meetings/runtime/vexa_runtime/backends/k8s/backend.py` + `spec/mounts.py:k8s_volume_mounts` (Pod spec) vs
+`backends/docker/backend.py` (the reference bind + credential path).</Note>
 
 ## How it works
 

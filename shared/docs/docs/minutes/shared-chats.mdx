@@ -284,7 +284,7 @@ with `"shared": "allow"` or `"shared": "refuse"`. This covers agent, meetings, i
 MCP edge's own rows. In agent-api, every `verbs` row behind the forward carries the declaration too.
 
 - **The gateway is the boundary.** It refuses a shared delegation, or a workspace principal, on
-  every row not declared `allow`, before anything is forwarded (`gateway/app.py`, `delegation.py`).
+  every row not declared `allow`, before anything is forwarded (`vexa_gateway/admission/delegation.py`).
   A worker can read its own bearer and call the gateway directly, so this check matters more than
   what the model is offered.
 - **Each service checks again.**
@@ -530,7 +530,7 @@ workspaces, narrowed to what everyone in the chat can read.
 |---|---|
 | `core/agent/tests/test_shared_routes.py` · `test_every_served_route_declares_shared`, `test_an_undeclared_route_fails_the_check`, `test_the_allow_set_is_exactly_the_reviewed_one`, `test_a_shared_token_is_refused_on_every_route_not_declared_allow`, `test_a_workspace_principal_is_refused_even_without_the_shared_header`, `test_the_served_tool_manifest_stamps_every_tool_from_the_same_table`, `test_a_shared_worker_attaches_named_tools_only_and_never_the_bare_prefix` | D3: every route declares `shared`; a shared token is refused every route not declared `allow`; the MCP manifest and the worker apply the same table |
 | `core/agent/tests/test_sec_deny_rooms.py` · `test_room_turn_cannot_read_owner_person_wide_routes`, `test_room_turn_toolbelt_offers_no_person_wide_tool`, `test_room_turn_token_is_the_workspace_principal_when_switched_on`, `test_room_member_text_is_fenced_in_mention_turn` | C1 (security review 2026-10-17): a room's turn reads none of the owner's person-wide routes, is offered no person-wide tool, runs as the workspace principal when switched on (and gets no token when identity cannot name it), and other members' text is fenced as untrusted (M3) |
-| `meetings/gateway/tests/test_shared_routes_edge.py` | D3 at the gateway: every row of every domain declares `shared`; a shared delegation or a workspace principal is refused on every re-entry row not declared `allow`, with nothing forwarded; identity's settings doors refuse a room token |
+| `meetings/gateway/vexa_gateway/routing/tests/test_shared_routes_edge.py` | D3 at the gateway: every row of every domain declares `shared`; a shared delegation or a workspace principal is refused on every re-entry row not declared `allow`, with nothing forwarded; identity's settings doors refuse a room token |
 | `meetings/clients/mcp/tests/test_sec_deny_shared_toolbelt.py` | the MCP edge shows a shared caller no person-wide tool |
 | `core/agent/tests/test_workspace_principal.py`; `meetings/identity/vexa_identity/membership/tests/test_workspace_principal.py` | D2: the minter's refusals, the refresh carrying the principal and the audience, identity's table checks, the principal is never the admin, and identity's person doors refuse a shared or workspace token |
 | `core/agent/tests/test_session_turn.py` · `test_the_leak_rule_founder_scenario`, `test_a_non_participant_is_refused`, `test_a_viewer_cannot_post` | the leak rule and the session gate |

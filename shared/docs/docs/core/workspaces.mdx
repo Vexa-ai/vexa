@@ -48,7 +48,7 @@ Every agent turn mounts an ordered set `[_global, *normal, _system]`:
   auto-sync of the branch is a ⬜ follow-up.)
 - Code: `core/agent/control_plane/system_mounts.py` (`GLOBAL_SLUG`, `SYSTEM_SLUG`, `global_mount`,
   `system_mount`, `system_store_path`), the mount stack in `dispatch.py`, binds in
-  `meetings/runtime/src/runtime_kernel/mounts.py:workspace_binds`.
+  `meetings/runtime/vexa_runtime/spec/mounts.py:workspace_binds`.
 
 ## Tenant isolation — enforced by the substrate (✅ all three backends)
 
@@ -210,7 +210,7 @@ held by the tests below.
 | a chat never keeps writing into a workspace its person hid | `test_workspace_states_routes.py` · `test_hiding_the_chats_target_moves_its_writes_back_to_personal` |
 | incognito mounts nothing and is deleted on schedule | `core/agent/tests/test_chat_profiles.py` · `test_incognito_mounts_nothing_and_says_so`, `test_an_idle_incognito_chat_is_deleted_on_schedule_and_others_stay` |
 | "shared work" binds only a workspace the person can read | `test_chat_profiles.py` · `test_the_shared_chat_seam_binds_shared_work_on_one_chat`; `core/agent/tests/test_shared_work_binding.py` |
-| a service being replaced is retried only when nothing was sent | `meetings/gateway/tests/test_upstream_restart_retry.py` · `test_a_failure_after_the_request_may_have_been_sent_is_not_repeated`, `test_a_connect_failure_that_outlasts_the_window_is_still_502` |
+| a service being replaced is retried only when nothing was sent | `meetings/gateway/vexa_gateway/forward/tests/test_upstream_restart_retry.py` · `test_a_failure_after_the_request_may_have_been_sent_is_not_repeated`, `test_a_connect_failure_that_outlasts_the_window_is_still_502` |
 
 ## Sharing model (`workspace_membership.py`)
 

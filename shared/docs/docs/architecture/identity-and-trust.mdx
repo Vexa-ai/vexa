@@ -174,7 +174,7 @@ The gateway, and flows, resolve every bearer through identity's `POST /internal/
 2. refuses it (`401`) when `VEXA_MCP_DELEGATION_SECRET` is unset;
 3. verifies prefix, format, signature, audience, subject and expiry; a failure answers
    `401 Invalid delegation: <reason>`;
-4. checks Redis (`admin_api/app/delegation_revocation.py`): the token is admitted only while
+4. checks Redis (`vexa_identity/validation/delegation_revocation.py`): the token is admitted only while
    `vexa:delegation:live:<jti>` exists and `vexa:delegation:revoked:<jti>` does not. Otherwise it
    answers `401 Invalid delegation: revoked`;
 5. answers `503` when it cannot read Redis. An unreadable store never reads as "not revoked";

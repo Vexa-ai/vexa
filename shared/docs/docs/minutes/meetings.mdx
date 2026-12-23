@@ -387,7 +387,7 @@ data or change who has access.
 | `meetings/meeting-api/tests/test_recordings_range.py` · `test_unsatisfiable_range_returns_416` | byte ranges |
 | `meetings/meeting-api/tests/test_recordings_download.py` · `test_another_user_cannot_download_the_owners_audio` | download: another user gets `404`, no bytes and no attachment header |
 | `meetings/identity/identity-core/tests/test_access.py` · `test_other_user_denied_on_each_read_path`, `test_unowned_resource_default_denies` | the access rule's default |
-| `meetings/gateway/tests/test_multiplex.py` · `test_a_bot_only_key_cannot_subscribe_to_a_transcript`, `test_invalid_api_key_closes_4401` | live subscriptions |
+| `meetings/gateway/vexa_gateway/forward/tests/test_multiplex.py` · `test_a_bot_only_key_cannot_subscribe_to_a_transcript`, `test_invalid_api_key_closes_4401` | live subscriptions |
 | `clients/terminal/src/minutes/__tests__/meetingControls.test.tsx` · "offers playback without autoplay and requires the exact confirmation word before deleting" | the delete ceremony |
 | `clients/terminal/src/app/api/__tests__/catchAllProxy.test.ts` · "streams recording bytes and preserves range seeking through the meetings gateway" | seeking through the proxy |
 | `clients/terminal/src/minutes/__tests__/audioDownload.test.tsx` · "saves the recording through the playback route, named `<platform>-<native_id>-<date>.<ext>`", "shows an explicit error when the download is refused, and saves nothing" | download goes through the owner-scoped route with no credential in the URL; a refusal saves nothing |
