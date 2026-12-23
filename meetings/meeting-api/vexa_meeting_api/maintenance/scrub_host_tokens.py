@@ -1,31 +1,10 @@
-"""``python -m vexa_meeting_api.maintenance.scrub_host_tokens`` — remove stored Zoom host tokens (``zak``) from meetings,
+"""``python -m vexa_meeting_api.maintenance.scrub_host_tokens``: remove stored Zoom host tokens from meetings,
 and mask the passcodes a bot's diagnostics quoted.
 
-Two things written before this release are still in ``meetings.data``:
-
-* **Host tokens.** A host's calendar carries Zoom START links (``…?zak=<token>``): the token starts
-  the meeting as its host. Calendar sync, ``POST /bots`` and the planned-meeting routes now drop it
-  on the way in (``doors.outbound.meeting_url.strip_host_tokens``); older rows hold it in
-  ``constructed_meeting_url``, the calendar snapshot under ``calendar_sources``, and every
-  diagnostic that quoted the link. It is REMOVED wherever it is.
-* **Passcodes in diagnostics.** A bot that failed on a link quoted it — ``pwd``, ``p``, ``jwt``… —
-  in ``reason``, ``last_error``, ``join_evidence`` and ``status_transition``. The bot now redacts
-  that text before it reports it; in older rows the values are MASKED (``redact_urls_in``) in
-  those four keys only. The join links auto-join reads (``constructed_meeting_url``,
-  ``calendar_sources``) keep their attendee passcode, or the meeting could not be joined again.
-
-This is the out-of-band ops step for those rows (MIGRATION-0012). It touches ONE column,
-``meetings.data``, and inside it only the strings that change, each replaced in place with
-``jsonb_set``: every other value keeps its stored bytes, every other byte of those strings stays,
-and no other column — not ``updated_at`` — is written.
-
-* Default is a DRY RUN: it counts the rows of each kind and the top-level ``data`` keys they sit
-  under, and writes nothing.
-* ``--apply`` rewrites them, in batches, each row under its own row lock.
-* Idempotent: a second run finds nothing to do — a masked value is ``***``, which the selection
-  does not match, and both rewrites are idempotent.
-
-The output names counts and keys only, never a token, a passcode or a URL.
+A dry run by default: it counts rows and the ``data`` keys they sit under, and writes nothing.
+``--apply`` rewrites them. It writes one column, ``meetings.data``, and inside it only the strings that
+change; ``updated_at`` is not touched. A second run finds nothing. The output names counts and keys
+only, never a token, a passcode or a link.
 """
 from __future__ import annotations
 
