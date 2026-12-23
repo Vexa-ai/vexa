@@ -1,10 +1,10 @@
-"""O-RT-1 profiles eval — the real registry resolves the control-plane workload kinds, and the
+"""Profiles eval — the real registry resolves the control-plane workload kinds, and the
 env each one carries conforms to the sealed contracts (by path):
 
   • meeting-bot — its constructor is one env var VEXA_BOT_CONFIG, a JSON-encoded Invocation that must
-                 validate against meetings/shared/contracts/invocation.v1 (ADR-0002).
+                 validate against meetings/shared/contracts/invocation.v1.
 
-The kernel never sees these images/commands (P11 — profile is opaque); this test exercises the
+The kernel never sees these images/commands (a profile is opaque); this test exercises the
 config that maps profile → Runnable and proves the env shapes are contract-faithful."""
 import json
 import os
@@ -14,8 +14,9 @@ import jsonschema
 from referencing import Registry, Resource
 
 import pytest
-from runtime_kernel import default_registry
-from runtime_kernel.profiles import Runnable, apply_command_overrides
+from vexa_runtime import default_registry
+from vexa_runtime.profiles.runnable import Runnable
+from vexa_runtime.profiles.deployment import apply_command_overrides
 
 MEETINGS = Path(__file__).resolve().parents[2]
 INVOCATION_SCHEMA = json.loads(
@@ -41,7 +42,7 @@ def test_registry_resolves_the_meeting_bot():
     # The meeting-bot deliberately carries NO command so
     # every container backend execs the shipped bot image's own ENTRYPOINT (#675).
     assert reg.resolve("meeting-bot").command is None
-    # discord-bot (#875) is a plain Python entrypoint like "agent" — no externally-built image
+    # discord-bot (#875) is a plain Python entrypoint — no externally-built image
     # ENTRYPOINT to lean on — so it carries an explicit launch argv too.
     assert reg.resolve("discord-bot").command == ["python", "-m", "discord_bot"]
     assert reg.resolve("does-not-exist") is None
@@ -49,8 +50,8 @@ def test_registry_resolves_the_meeting_bot():
 
 def test_every_bot_profile_is_swept_when_it_has_ended(monkeypatch):
     monkeypatch.setenv("SIGNED_IN_BROWSER_IMAGE", "signed-in:1")
-    from runtime_kernel.profiles import MEETING_BOT_PROFILES
-    assert set(MEETING_BOT_PROFILES) == set(default_registry().names()) - {"agent"}
+    from vexa_runtime.profiles.deployment import MEETING_BOT_PROFILES
+    assert set(MEETING_BOT_PROFILES) == set(default_registry().names())
 
 
 def test_meeting_bot_uses_browser_image_from_env(monkeypatch):
@@ -242,7 +243,7 @@ def test_command_overrides_ignore_blank_env(monkeypatch):
 @pytest.mark.parametrize("invocation, given", [
     ('{"voiceAgentEnabled": true}', True), ('{"voiceAgentEnabled": false}', False), ("{}", False), ("not json", False), ("[]", False)])
 def test_only_a_bot_that_speaks_is_given_the_speech_credential(invocation, given):
-    from runtime_kernel.workload_env import StoreConfig, workload_env
+    from vexa_runtime.spec.env import StoreConfig, workload_env
 
     env = workload_env({"VEXA_BOT_CONFIG": invocation, "TTS_API_TOKEN": "tts-token-0123", "TTS_VOICE": "alloy"}, StoreConfig())
     assert ("TTS_API_TOKEN" in env) is given and env["TTS_VOICE"] == "alloy"

@@ -1,6 +1,6 @@
 """The Clock port — the scheduler's one dependency on the passage of time.
 
-A faithful MIRROR of the runtime kernel's `runtime/src/runtime_kernel/clock.py`. We mirror
+A faithful MIRROR of the runtime kernel's `runtime/vexa_runtime/workload/clock.py`. We mirror
 rather than import because the runtime is a separate package outside meeting-api's import
 graph (the graph gate forbids the cross-package edge, and `croniter` is not the runtime's to
 lend) — the SSOT for this brick is the `schedule.v1` contract, not the runtime's code. The

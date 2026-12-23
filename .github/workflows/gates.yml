@@ -75,7 +75,7 @@ jobs:
       - run: node shared/checks/gates.mjs graph-py
       - run: node shared/checks/gates.mjs test-isolation
       # Also fails when shared/docs/docs/governance/arch-compliance.mdx is not what the tree renders now:
-      # regenerate it with `node shared/checks/arch-report.mjs` in the change that moved its evidence.
+      # regenerate it with `node shared/checks/tree/arch-report.mjs` in the change that moved its evidence.
       - run: node shared/checks/gates.mjs arch-report
       - run: node shared/checks/gates.mjs eval
       - run: node shared/checks/gates.mjs eval-baseline
@@ -92,16 +92,13 @@ jobs:
         run: |
           command -v helm >/dev/null 2>&1 || { echo "::error ::helm is not on this runner, so the chart's fence tests would SKIP"; exit 1; }
           helm version --short
-          bash meetings/shared/deploy/helm/tests/test_helm_lint.sh
-          bash meetings/shared/deploy/helm/tests/test_template.sh
-          bash meetings/shared/deploy/helm/tests/test_image_digests.sh
-          bash meetings/shared/deploy/helm/tests/test_redis_security_context.sh
+          bash meetings/shared/deploy/helm/tests/run.sh
       # Tests OF the gate scripts (the instruments the steps above trust). shared/checks/ is not a
       # workspace package, so `pnpm test` — turbo run test — never reaches it: this step is the
       # only lane these files run in. Kept here, beside the gates they cover, rather than in the
       # node job, whose install/build cost buys them nothing.
       - name: gate script tests
-        run: node --test shared/checks/*.test.mjs shared/checks/release/*.test.mjs
+        run: node --test 'shared/checks/**/*.test.mjs'
 
   python:
     runs-on: ubuntu-latest
@@ -152,7 +149,7 @@ jobs:
           stack=true lite=true
           if [ "$GITHUB_EVENT_NAME" = pull_request ] && files="$(git diff --name-only HEAD^1 HEAD)"; then
             printf '%s\n' "$files" | grep -E '^(core|meetings|brain)/|^(package\.json|pnpm-lock\.yaml)$' \
-              | grep -qvE '^meetings/(clients/(dashboard|transcript-rendering|extension|python)|transcription/deploy|shared/deploy/(helm|storage|bank-profile|bin))/' \
+              | grep -qvE '^meetings/(clients/(dashboard|transcript-rendering|extension|python)|transcription/deploy|shared/deploy/(helm|storage|bin))/' \
               || stack=false
             printf '%s\n' "$files" | grep -qE '^(core/|brain/|meetings/(shared/deploy/lite|bot|clients/mcp|desktop|gateway|identity|meeting-api|runtime|shared/checks/eval|shared/contracts|transcription)/|(package\.json|pnpm-lock\.yaml)$)' \
               || lite=false
@@ -236,7 +233,7 @@ jobs:
           echo "::error ::lite front-door probes failed after 10 attempts"
           exit 1
       - name: Two bots at once
-        run: ADMIN_TOKEN="$(sed -n 's/^ADMIN_TOKEN=//p' .env)" meetings/shared/deploy/lite/tests/concurrent-bots.sh
+        run: ADMIN_TOKEN="$(sed -n 's/^ADMIN_TOKEN=//p' .env)" meetings/shared/deploy/lite/tests/live/concurrent-bots.sh
       - name: Lite state on failure
         if: failure()
         run: |

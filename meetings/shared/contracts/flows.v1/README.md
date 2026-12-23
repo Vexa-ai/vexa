@@ -79,7 +79,7 @@ Goldens: `FlowDefinition.user-routine.json`, `FlowDefinition.instance-event.json
 
 ## Sealed
 
-Registered in `shared/docs/calm/architecture.calm.json` (node `flows.v1`) and sealed in `shared/checks/seals/contracts.seal.json`.
+Registered in `shared/docs/calm/architecture.calm.json` (node `flows.v1`) and sealed in `meetings/shared/checks/seals/contracts.json`.
 `FlowDefinition` was added back-compatibly and re-sealed (`pnpm seal:contracts`).
 
 _Governed by `shared/docs/docs/governance/architecture.mdx` (P1–P12). This folder owns one concern; its public surface is its `index`/contract; it may depend only on what the dependency-rules allow._

@@ -113,10 +113,10 @@ def env(monkeypatch):
     monkeypatch.setattr(storage_init.time, "sleep", lambda s: None)
     store = Store()
     accounts = []
-    monkeypatch.setattr(storage_init, "ensure_scoped_account", lambda ep, rak, rsk, ak, sk: accounts.append(ak) or "created")
+    monkeypatch.setattr("steps.accounts.ensure_scoped_account", lambda ep, rak, rsk, ak, sk: accounts.append(ak) or "created")
     store.accounts = accounts
     store.leaky = set()
-    monkeypatch.setattr(storage_init, "client", lambda ep, ak, sk: Client(store, ak, leaky=ak in store.leaky))
+    monkeypatch.setattr("steps.endpoint.client", lambda ep, ak, sk: Client(store, ak, leaky=ak in store.leaky))
     return store
 
 
@@ -134,7 +134,7 @@ def test_the_photos_policy_reaches_only_the_photos_prefix():
 
 
 def test_the_prefix_is_admin_apis():
-    admin = (Path(__file__).parents[5] / "meetings/identity/src/admin_api/app/photo_storage.py").read_text()
+    admin = (Path(__file__).parents[5] / "meetings/identity/vexa_identity/person/photo/storage.py").read_text()
     assert f'PREFIX = "{storage_init.PHOTOS_PREFIX}/"' in admin
 
 
@@ -175,7 +175,7 @@ def test_main_stops_when_the_photos_key_reaches_recordings(env, capsys):
 
 
 def test_the_proof_covers_the_session_store_and_bot_userdata(env, monkeypatch):
-    env.policies["vexa"] = json.dumps(storage_init.bucket_policy(storage_init.photos_statements("vexa", PHOTOS[0])))
+    env.policies["vexa"] = json.dumps(storage_init.accounts.bucket_policy(storage_init.photos_statements("vexa", PHOTOS[0])))
     leak = {"Version": "2012-10-17", "Statement": [
         {"Effect": "Allow", "Principal": {"AWS": [PHOTOS[0]]}, "Action": ["s3:GetObject"],
          "Resource": ["arn:aws:s3:::another-bucket/*"]}]}
@@ -222,7 +222,7 @@ def test_an_operator_s3_proves_io_under_the_prefix_only(env, monkeypatch, capsys
     monkeypatch.setenv("S3_ENDPOINT", "https://s3.example.com")
     monkeypatch.setenv("S3_ACCESS_KEY", "recordings-key")
     monkeypatch.setenv("S3_SECRET_KEY", "recordings-secret")
-    env.policies["vexa"] = json.dumps(storage_init.bucket_policy(storage_init.photos_statements("vexa", PHOTOS[0])))
+    env.policies["vexa"] = json.dumps(storage_init.accounts.bucket_policy(storage_init.photos_statements("vexa", PHOTOS[0])))
     env.leaky.add("recordings-key")
     assert storage_init.main() == 0
     out = capsys.readouterr().out

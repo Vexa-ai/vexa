@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 from sqlalchemy.engine import make_url
 
-from admin_api.__main__ import _database_url
+from vexa_identity.__main__ import _database_url
 
 
 @pytest.mark.parametrize("password", ["plain", "p@ss:w/ord?x#y", "50%25 off", "a+b c&d=e", "пароль"])

@@ -1,7 +1,7 @@
 """Load the SEALED api.v1 contract BY PATH and validate the collector's responses against it.
 
 The api.v1 contract lives in the gateway lane (``v0.12/gateway/contracts/api.v1/``) and is frozen
-by ``shared/checks/seals/contracts.seal.json``. The collector CONFORMS to it (never edits it). This helper loads
+by ``meetings/shared/checks/seals/contracts.json``. The collector CONFORMS to it (never edits it). This helper loads
 ``api.schema.json`` off disk and validates a payload against a named ``#/components/schemas/<Shape>``,
 exactly as the gateway conformance harness does — the same oracle, in-package, so the collector's
 own tests prove its bodies conform to the sealed shapes the gateway proxies verbatim.

@@ -22,7 +22,7 @@ resolves against in planning, before execution (ADR-0020).
 
 **Owns:** [`meetings/shared/contracts/execution-targets.v1`](../contracts/execution-targets.v1/) — the
 host/user-specific execution-target & resource registry (sealed in
-[`shared/checks/seals/contracts.seal.json`](../../../shared/checks/seals/contracts.seal.json); a leaf contract, depends on nothing).
+[`meetings/shared/checks/seals/contracts.json`](../checks/seals/contracts.json); a leaf contract, depends on nothing).
 **Consumes:** none — the compose files *reference* the sealed service/invocation/lifecycle/
 runtime/schedule schemas indirectly (each service vendors and validates its own by path); deploy
 itself reads no `*.v1`.

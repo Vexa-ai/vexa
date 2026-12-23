@@ -315,7 +315,7 @@ sandbox's seccomp profile is the runtime's `seccomp-userns.json` (Helm: `runtime
 
 | Rule | How this design meets it | Gate |
 |---|---|---|
-| P4: a cross-process contract is sealed | The profile and the write-back route are `session-profile.v1`, sealed in `shared/checks/seals/contracts.seal.json`; the bot's fields ride `invocation.v1` | `gate:schema`, `gate:contract-version` |
+| P4: a cross-process contract is sealed | The profile and the write-back route are `session-profile.v1`, sealed in `meetings/shared/checks/seals/contracts.json`; the bot's fields ride `invocation.v1` | `gate:schema`, `gate:contract-version` |
 | P23 and ADR-0044: no duplicated fact drifts | The bot (TypeScript) and meeting-api (Python) each read a byte-identical copy of the sealed schema; both path matchers are held to the contract's path vectors | `gate:fact-parity` (fact `session-profile-contract`) |
 | P23: one writer per carrier | The stored session has the two writers the chart declares; the bot's key is read-only, so its rotated session goes through meeting-api | `gate:dataflow` |
 | P6: one front door | The bot uses navigation, sandbox and session-store code only through `@vexa/remote-browser`'s `index` | `gate:exports` |

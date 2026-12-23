@@ -66,7 +66,7 @@ Beside these, every tool a deployed domain declares in its manifest joins the sa
 meetings' `get_bot_status` and `get_recording`
 ([`meetings/meeting-api/mcp.tools.v1.json`](../../meeting-api/mcp.tools.v1.json), served by meeting-api); identity's
 `settings`, `settings_set`, `workspace_regime` and `workspace_regime_set`
-([`admin_api/mcp.tools.v1.json`](../../identity/src/admin_api/mcp.tools.v1.json));
+([`vexa_identity/mcp.tools.v1.json`](../../identity/vexa_identity/mcp.tools.v1.json));
 with an
 external flows engine (`FLOWS_API_URL`), the tools its own manifest names (`whats_waiting`,
 `report_friction` and the flow tools).
@@ -191,7 +191,7 @@ cap must be enforced at the **gateway** layer (`edge_guard`'s per-IP layer), not
 
 ## Gateway exposure
 
-The gateway fronts this service at **`/mcp`** (`meetings/gateway/src/gateway/app.py`,
+The gateway fronts this service at **`/mcp`** (`meetings/gateway/vexa_gateway/app.py`,
 target `MCP_URL`, compose `http://mcp:8010`), so an MCP client points at the same authenticated
 front door as every other Vexa client. The transport's two legs are forwarded differently, and
 that difference is the whole point (#795):
@@ -264,5 +264,5 @@ caller's `X-API-Key`; fail-closed 401; downstream status/detail passthrough).
   forward is in the gateway and in compose, and is module-tested (streamed relay, verbatim status,
   typed 502/504) — but no real MCP client has completed a session against it (#888). See
   [Gateway exposure](#gateway-exposure) above, which this line contradicted while it read "planned".
-- ✅ delivered — the chart runs it (`deployment-mcp.yaml`, `service-mcp.yaml`) beside compose and Lite.
+- ✅ delivered — the chart runs it (`mcp/deployment.yaml`, `mcp/service.yaml`) beside compose and Lite.
 - ⬜ planned — the tools under [Not ported](#not-ported)

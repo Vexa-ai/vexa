@@ -1,169 +1,143 @@
-# gateway — the public edge (Python)
+# Gateway
 
-## Purpose
-The single public front door for the v0.12 control plane: it authenticates every request at
-the edge (`x-api-key` → admin-api `/internal/validate` → injected `x-user-id`/`x-user-scopes`),
-proxies the REST surface verbatim to meeting-api, and serves the `/ws` multiplex that fans live
-redis channels into one authenticated socket. It is the v0.12 carve of the deployed
-`services/api-gateway/main.py`, with collaborators (admin-api, downstream, redis) injected as
-ports so the same shipped `create_app` runs in prod and under the conformance harness.
+The Gateway is the one door of meetings: every call from a client enters here, is checked, and is passed on to the
+service that answers it.
 
-## Boundary (SoC)
-**This is the single edge.** It is about: authentication, *verbatim* proxy to the domain APIs, and
-**composition** across domains (`/ws` fan-in, and cookbook ops that orchestrate ≥2 domain contracts).
-**It is never about:** a domain's business logic: domains meet **here**, over published contracts
-(`api.v1`, `ws.v1`, `transcript.v1`). See [`shared/docs/docs/architecture/modules.mdx`](../../shared/docs/docs/architecture/modules.mdx).
+## Why it exists
 
-## Seams
-| Direction | Neighbour | Via | What crosses |
-|---|---|---|---|
-| **calls** | `admin-api` | HTTP `POST /internal/validate` | `x-api-key` token → `{user_id, scopes, max_concurrent, webhook_*}` (fail-closed 401) |
-| **calls** | `meeting-api` | HTTP proxy `/bots · /meetings · /transcripts · /recordings` | client request + injected `x-user-id`/`x-user-scopes`/`x-user-limits`, signed as `X-Vexa-Identity` with the Ed25519 key in `VEXA_GATEWAY_IDENTITY_SIGNING_KEY_FILE` (gateway-identity.v1); body + status returned verbatim |
-| **calls** | `meeting-api` | HTTP `POST /ws/authorize-subscribe` | `/ws` subscribe authorization → `{authorized[], errors[]}` — at subscribe, and again every 15 s for each open socket's subscriptions (`subscription_revoked` on a refusal) |
-| **calls** | `admin-api` | HTTP `POST /internal/validate`, every 15 s per open socket | the socket's key RE-RESOLVED: a key that no longer resolves closes the socket (`4401`); a changed membership re-derives its workspace status channels |
-| **calls** | `meeting-api` | WS `/bot-accounts/sessions/{session_id}/vnc` (`src/gateway/vnc_relay.py`) | a bot-account sign-in session's live view (ADR-0049): the client's frames relayed verbatim both ways, opened with the same signed identity headers an HTTP forward stamps |
-| **consumes** | `redis` (producers: meeting-api + collector) | sub `tc:meeting:{id}:mutable` · `bm:meeting:{id}:status` · `va:meeting:{id}:chat` | raw transcript / status / chat payloads, forwarded unchanged to the socket |
-| **produces** | clients (dashboard, SDKs) | WS `/ws` (`ws.v1`) | `subscribed`/`unsubscribed`/`pong`/`error` control + type-tagged live data frames |
-| **produces** | clients | HTTP `/bots`, `/meetings`, `/transcripts`, `/recordings`, `/auth/me`, `/health` (`api.v1`) | the frozen public REST surface |
-| **publishes** | log sink | stdout, one JSON line per log | `logevent.v1` envelopes (auth + proxy spans) carrying the `X-Trace-Id` |
+Without it, every service would have to check API keys itself, and a client would have to know each service's address.
+The Gateway does the checking once, in one place:
 
-## Contracts
-**Owns:** [`api.v1`](../shared/contracts/api.v1) (frozen public REST/OpenAPI surface) ·
-[`ws.v1`](../shared/contracts/ws.v1) (the `/ws` multiplex protocol) ·
-[`logevent.v1`](../shared/contracts/logevent.v1) (structured log envelope + `trace_id`). All sealed in
-`shared/checks/seals/contracts.seal.json`.
-**Consumes:** its own `api.v1`/`ws.v1` shapes by-path at the edge; admin-api's `/internal/validate`
-and meeting-api's `/ws/authorize-subscribe` are HTTP hops, not `*.v1` contracts.
+- It keeps one route table that says who may call what. A route with no row in the table is refused.
+- It asks Identity whose key a call carries, and refuses a call with no key, an unknown key or a key without the scope
+  the row requires.
+- It signs the caller's identity onto the call, so the service behind it can believe who is calling. Only the Gateway
+  holds the signing key.
+- It names the hop that failed when a service does not answer, so nobody blames the caller's key.
 
-## Route table and policy
-Assembled at boot from each deployed domain's `routes.v1.json` (`src/gateway/routes_manifest.py`);
-the edge declares only its own `/health` and `/auth/me`. A row carries its scopes and, with
-`"delegation": true`, admits a worker's own delegation token (the MCP front door;
-`src/gateway/delegation.py`); with `"mcp_reentry": true` it admits that token
-only on the MCP's re-entry — the rows the MCP's tools call back into, and no others. A domain
-fronted wholesale (the account door, `account/`) declares `forward` — `{"edge_prefix": "/account/",
-"upstream_prefix": "/api/internal/gateway/account/"}` — and the edge registers its rows from the manifest without naming any of them: the
-catch-all, and a route of its own for every other row (literal, or with whole-segment `{name}`
-parameters re-encoded like any path parameter). A meetings row is forwarded to its own path on
-meeting-api, or to the `"upstream"` it names (`/user/webhook/deliveries` is meeting-api's
-`/webhooks/deliveries`); the three meeting-bundle rows (`GET`/`POST /meetings/{meeting_id}/export`,
-`POST /meetings/import`) are relayed as streams in both directions under their own deadline
-(`BUNDLE_TIMEOUT`), every other meetings row through the buffered forward; every `{name}` in that target is filled under the same rule as a forwarded
-row (`paths.forwarded_param`), and `{platform}` must be an api.v1 `Platform`. meeting-api reads the
-same rows to check, on the route a request matched, the scopes this edge checked
-(`meeting_api/route_scopes.py`). `mcp_reentry` is refused on a `{path:path}` catch-all. A meetings
-row may end in one (the sign-in session's live-view files, `/bot-accounts/sessions/{session_id}/view/{path:path}`):
-its tail is forwarded under the catch-all rule (`paths.tail_path`). The live view's websocket is not a
-row — routes.v1 declares HTTP verbs — and is held to the scopes of `GET /bot-accounts/sessions/{session_id}`.
+## How it works
 
-## The service door (flows)
+1. A client sends a call. Two guards run before anything else: an over-size body is refused, and the call gets a trace
+   id that ties its log lines together.
+2. The **route table** gives the row the call matches: the method, the path, and the scopes a key needs. The rows are read at
+   start from the `routes.v1.json` each service declares. The Gateway refuses to start if it serves a route that has
+   no row.
+3. **Admission** asks Identity whose key this is. No key or an unknown key is a 401. If Identity cannot be reached the
+   answer is a 503 the client can retry, never a 401. Then the caller's rate limit and the row's rules are checked: a
+   key without a required scope is a 403.
+4. Admission builds the headers for the next hop: the caller's own headers minus every header a service reads as
+   authority, plus the signed identity and the trace id.
+5. **Forward** sends the call to the service behind the row, for most rows the Meeting API. If the service is slow the
+   answer is a 504; if it cannot be reached, a 502.
+6. The service's status and body go back to the client unchanged.
 
-Where `VEXA_FLOWS_SERVICE_KEY` is set, `python -m gateway` also serves `service_door.py` on
-`VEXA_GATEWAY_SERVICE_DOOR_PORT` (8002), a listener no deploy surface publishes. It is the flows
-tier's one way into the other domains: `FLOWS_OUTBOUND` lists every call flows makes, and the door
-forwards those to admin-api over the internal tier, and to meeting-api with
-the subject's identity signed here (scopes `bot`, `tx`). Anything else is `403`. Its `/to-flows`
-leg takes the internal tier's calls into flows-api (`FLOWS_INBOUND`) and forwards them with the
-flows key, so flows never holds `INTERNAL_API_SECRET`. Tests: `tests/test_service_door.py`.
+Two things do not follow steps 2 to 6:
 
-## The validate hop when admin-api is unavailable
-**How it works.** `AdminApiAuthorizer.resolve` (`src/gateway/adapters.py`) POSTs each credential to
-admin-api `/internal/validate` with a 5 s budget. A hop that could not connect (`ConnectError`,
-`ConnectTimeout`) never reached admin-api, so it is sent again after 0.5 s and then 1.5 s
-(`VALIDATE_CONNECT_RETRY_BACKOFF`): an admin-api restart costs a request about 2 s instead of a 503.
-Any other failure is answered at once: a read timeout means admin-api has the request and is slow,
-and a pool timeout is this edge's own saturation, so neither is repeated. After the last retry, or
-on any of those, the edge answers 503, never 401: no verdict was reached on the key.
+- `POST /connect` is forwarded with no key, because the sign-in token in its body is the only credential. Identity
+  verifies it. The Gateway caps the body and the calls from each address.
+- A websocket is admitted once, when it opens. On `/ws` a client subscribes to meetings and receives their live
+  transcript, bot status and chat, which the Gateway reads from Valkey. The Meeting API authorizes every subscription,
+  and again while it streams.
 
-**Why it complies.** Only a request admin-api never received is repeated, so no verdict is asked for
-twice and a slow identity service gets no extra load. The edge stays fail-closed: no path admits a
-credential without a 200 from `/internal/validate`. Tests: `tests/test_adapters_resolve.py`
-(`test_a_connect_failure_that_recovers_resolves_the_key`,
-`test_a_persistent_connect_failure_still_answers_unavailable`,
-`test_a_hop_that_reached_admin_api_or_hit_this_edges_pool_is_not_retried`).
+**Service door** exists only where a separate flows engine runs beside this release and its key is set. The engine and the
+services reach each other through it, on its own port, by a closed list of calls; without the key there is no port and no
+door.
 
-## Isolated evaluation
-`tests/` holds unit evals (L2) over `create_app` with in-process fakes injected via `conftest.py`
-(fake `Authorizer`, recording `DownstreamClient`, in-process `RedisBus`): `test_health`,
-`test_proxy`, `test_multiplex`, `test_ratelimit`. The sealed-contract conformance (L1, every
-frame/body validated against `api.v1`/`ws.v1`) lives in `tests/conformance/` and drives THIS package.
-Run:
+Inside, each part may use only the parts below it: `app.py` wires `routing`, which uses `forward` and `admission`.
 
-```bash
-uv run pytest -q        # L2 unit; uv manages this package's own venv/deps
+**Logs** writes one structured line per event and removes any key from a logged address.
+
+## The tree
+
+```
+meetings/gateway/
+├── README.md                 this page
+├── vexa_gateway/             the service's package
+│   ├── __init__.py           the package's front door: create_app, run_multiplex, the route table, the ports
+│   ├── __main__.py           python -m vexa_gateway: serve the Gateway
+│   ├── app.py                create_app: puts the parts together; refuses to start with a route that has no row
+│   ├── ports.py              what the Gateway needs from outside, as interfaces: Identity, the services behind it, the bus
+│   ├── adapters.py           the real clients behind the ports, and the production app wired from the environment
+│   ├── routes.v1.json        the Gateway's own rows: /health, /status, /version, /auth/me
+│   ├── config.v1.json        the declaration of every setting the Gateway reads
+│   ├── declared_settings.py  that declaration and the shared check on it
+│   ├── route_table/          which calls exist, and what a key needs for each?
+│   │   ├── manifest.py       reads each service's routes.v1.json and assembles the table
+│   │   └── table.py          finds the row a request matches
+│   ├── routing/              the routes, what they pass on, and the public status
+│   │   ├── routes/           one module per part of the public surface, in the order requests are matched
+│   │   ├── maintenance.py    GET /status, and a header on every reply while maintenance is announced
+│   │   └── paths.py          a value in a path is forwarded as exactly one segment
+│   ├── admission/            who is calling, and may they?
+│   │   ├── admission.py      one request decided: its key, its row's scopes, the headers of the next hop
+│   │   ├── identity_token.py the signed identity, a copy of the shared file
+│   │   ├── delegation.py     a token that lets a worker act for one person, and the MCP server's signed call back
+│   │   ├── ws_auth.py        where a websocket's key comes from
+│   │   ├── ratelimit.py      a limit per user: a valid key may not send unlimited calls
+│   │   ├── address_guard.py  limits and bans per caller address, for HTTP and /ws
+│   │   ├── body_limit.py     refuses an over-size body with a 413 before any route reads it
+│   │   └── removed_forms.py  request forms and settings the Gateway does not take: what to use instead
+│   ├── forward/              send the call on, hand the answer back
+│   │   ├── http.py           the forwards over HTTP: buffered, streamed, an event stream; names the hop that failed
+│   │   ├── multiplex.py      /ws: one socket on which a client follows the meetings it subscribes to
+│   │   ├── vnc_relay.py      the live view of a bot-account sign-in session, relayed to the Meeting API
+│   │   └── voice_relay.py    a voice note's audio, relayed to the Meeting API
+│   ├── service_door/         optional: the door between this deployment and a separate flows engine
+│   │   ├── app.py            the door as an app on its own port
+│   │   ├── calls.py          every call the door lets through
+│   │   ├── tickets.py        the tickets it asks for: whose, for which call, used before or not
+│   │   ├── meeting_link.py   reads a pasted meeting link, a copy of the Meeting API's file
+│   │   └── subject_ticket.py proof that a person's own event caused a call
+│   └── logs/                 what the Gateway writes down
+│       ├── __init__.py       the shared log under this service's name
+│       └── scrub.py          keys never reach a log line
+└── tests/                    tests of the whole service only; a code folder's own tests lie in its tests/ subfolder
+    └── conformance/          drives the shipped Gateway against its contracts, with stand-ins behind it; see its README
 ```
 
-## Status
-- ✅ delivered — edge auth (`x-api-key` → admin-api `/internal/validate`, fail-closed 401, scope 403, identity-header injection + spoof-strip)
-- ✅ delivered — REST proxy to meeting-api (verbatim body+status; 502/504 on upstream fault)
-- ✅ delivered — `/ws` multiplex (subscribe/unsubscribe/ping, downstream authorize, redis fan-in over `tc:`/`bm:`/`va:` channels)
-- ✅ delivered — `/auth/me`, `/health`, per-user request rate limit (429), `logevent.v1` tracing
-- ✅ delivered — bot accounts (ADR-0049): the `/bot-accounts` rows forwarded to meeting-api, and the sign-in session's live-view websocket relayed (key resolved as `/ws`; 4401 / 4403 / 4404 refusals)
-- ⬜ planned — add a user scope to `/ws` (auto-subscribe `u:{user_id}:*` on auth) forwarding `meetings.changed` / `workspace.committed` / `routine.status`
+## Doors and seams
 
-## The edge and its neighbours
+The contracts are kept in `meetings/shared/contracts/`.
 
-The single production edge of the control plane: it resolves the caller's `x-api-key`
-(fail-closed), enforces per-route scopes, proxies the CORE REST surface to meeting-api
-**verbatim**, and runs the `/ws` multiplex that fans per-meeting redis channels out to the
-client over one socket. Python/FastAPI, hexagonal (collaborators injected as ports) so the
-**shipped** `create_app` is the same code the O-API-1 conformance suite drives against fakes.
+| Direction | The other side | By which contract |
+|---|---|---|
+| in | Clients, over HTTP | `api.v1`, the public API |
+| in | Clients, over the `/ws` socket | `ws.v1`, the socket frames |
+| reads | Each service's `routes.v1.json` | `routes.v1`, a service's route manifest |
+| out | Identity: whose key is this? | `identity.v1` |
+| out | Identity: `POST /connect` and most of `/user/*`, forwarded | the call as the client sent it |
+| out | Meeting API: a forwarded call with the signed identity | `gateway-identity.v1` for the identity; `api.v1` for the call |
+| out | Meeting API: may this socket follow this meeting? | an HTTP call, no versioned contract |
+| in, out | A separate flows engine, on port 8002, when `VEXA_FLOWS_SERVICE_KEY` is set | the lists in `service_door/calls.py`; `subject-ticket.v1` |
+| reads | Valkey: the live transcript, bot status and chat the services publish | forwarded to the socket as `ws.v1` frames |
+| out | The MCP server, behind `/mcp` | forwarded with the same key as any other call |
+| out | The log, one line per event | `logevent.v1` |
 
-### Seams
+## What it does not do
 
-| Direction | Neighbour | Via | What crosses |
-|---|---|---|---|
-| **produces** | the world (clients, dashboard) | `api.v1` (OpenAPI 3.1) | REST surface: `/bots`, `/transcripts`, `/meetings`, `/recordings`, `/auth/me`, `/health` |
-| **produces** | the world | `ws.v1` (`/ws`) | subscribe/unsubscribe/ping ↔ `subscribed`/`unsubscribed`/`pong`/`error` + forwarded live frames |
-| **calls** | identity / admin-api | HTTP `/internal/validate` + `/ws/authorize-subscribe` (via `Authorizer` port) | a bearer (API key, or a worker's `vxd_` delegation token — admitted on `/mcp`, on the MCP's own calls back in that carry the identity this edge signed onto that `/mcp` request as `X-Vexa-Internal-Mcp-Identity` — on the routes whose `routes.v1` row says `"mcp_reentry": true`, i.e. the ones the MCP's tools call — nowhere else) → `{user_id, scopes, max_concurrent, webhook_*, delegation?}`; per-meeting subscribe authz |
-| **calls** | meeting-api | HTTP forward (via `DownstreamClient` port) | proxied method/path/body + injected `x-user-*` identity headers, signed as `X-Vexa-Identity` ([`gateway-identity.v1`](../shared/contracts/gateway-identity.v1)) |
-| **consumes** | redis (per meeting) | channels `tc:meeting:{id}:mutable` · `bm:meeting:{id}:status` · `va:meeting:{id}:chat` (via `RedisBus` port) | raw payloads forwarded verbatim to the subscribed socket |
-| **assembles** | every domain | `mcp.tools.v1` manifests (read by [`meetings/clients/mcp`](../clients/mcp/)) | the union of the domains' tools, served on `/mcp`; each call goes back through this edge with the caller's credential |
-| **produces** | observability sink | `logevent.v1` (stdout JSON) | one envelope per log line; `X-Trace-Id` minted at the edge, forwarded downstream |
+- It holds no business logic. It never reads or changes a bot, a meeting or a transcript; it forwards.
+- It does not decide who owns a meeting. The service behind the row checks ownership.
+- It keeps no accounts and no keys. Identity answers whose key a call carries.
+- It does not declare other services' routes. Each service declares its own rows; the Gateway's own rows are only
+  the ones it answers itself: `/health`, `/status`, `/version` and `/auth/me`.
+- It does not change an answer. Status and body go back as the service sent them.
+- It does not start or stop bots and knows nothing of the Runtime, the Bot or Transcription.
+- It does not send webhooks. The Meeting API calls the client's webhook itself.
 
-### Contracts
+## When Identity does not answer
 
-**Owns:** [`meetings/shared/contracts/api.v1`](../shared/contracts/api.v1/) · [`meetings/shared/contracts/ws.v1`](../shared/contracts/ws.v1/) · [`meetings/shared/contracts/logevent.v1`](../shared/contracts/logevent.v1/) · [`meetings/shared/contracts/routes.v1`](../shared/contracts/routes.v1/) · [`meetings/shared/contracts/gateway-identity.v1`](../shared/contracts/gateway-identity.v1/) · [`meetings/shared/contracts/mcp.tools.v1`](../shared/contracts/mcp.tools.v1/) — all sealed in `shared/checks/seals/contracts.seal.json` (gate:contract-version freezes the bytes).
-**Consumes:** identity's admin-api HTTP surface (`/internal/validate`, `/ws/authorize-subscribe`) and the meeting-api redis channels above — neither is a `*.v1` it owns.
+Each key is asked of Identity with a budget of 5 seconds. A call that could not connect never reached Identity, so it
+is sent again after 0.5 s and then 1.5 s: a restart of Identity costs a request about two seconds, not a refusal. Any
+other failure is answered at once, because Identity already has the request, or the Gateway's own pool is full. After the
+last try the answer is a 503, never a 401: nothing was decided about the key. No path admits a key without Identity's yes.
 
-### Isolated evaluation
-
-`meetings/gateway/tests/` — injected fakes (`conftest.py`), no network:
+## Run and check it alone
 
 ```bash
-cd meetings/gateway && uv run pytest -q
+python -m vexa_gateway                       # serve it, from meetings/gateway with meetings/shared/library on PYTHONPATH
+uv run pytest -q                             # in meetings/gateway: the service's own tests, over stand-ins
+uv run pytest -q                             # in meetings/gateway/tests/conformance: the shipped Gateway against its contracts
 ```
 
-L2 unit / L3 in-process integration: `test_health`, `test_proxy` (fail-closed auth, scope 403, verbatim passthrough, header injection), `test_multiplex` (subscribe→ack→forward, unsubscribe stops fan-in, ping/errors), `test_ratelimit`. The L1 contract + conformance layer lives in `meetings/gateway/tests/conformance/` (imports `create_app` from here).
-
-### Status
-
-- ✅ delivered — fail-closed `x-api-key` auth + `ROUTE_SCOPES` 403 enforcement
-- ✅ delivered — catch-all tails (a forwarded domain's, `/mcp/{path}`) stay under their prefix: a `.`/`..` segment (plain or encoded) or an encoded slash/backslash is a 400 before any forward; every other segment is re-encoded as data
-- ✅ delivered — meeting routes forward to exactly the meeting-api route their `routes.v1` row names (its own path or `upstream`): `platform` must be an api.v1 `Platform` (else 422), a `.`/`..` `native_meeting_id` or an encoded slash/backslash is a 400 before any forward, and every other value (`?`, `#` included) is one encoded segment. meeting-api re-checks the signed scopes against the route it matched, from the same rows
-- ✅ delivered — CORE REST proxy to meeting-api (verbatim body/status, identity-header injection, 502/504 upstream mapping)
-- ✅ delivered — `/auth/me` caller identity + `/health` liveness
-- ✅ delivered — `/ws` multiplex: subscribe-authz, per-meeting redis fan-in, unsubscribe/ping, error vocabulary
-- ✅ delivered — `logevent.v1` tracing (`TraceMiddleware`, `X-Trace-Id` forwarding) + per-user rate limit
-- ✅ delivered — fastapi-guard edge layer (`edge_guard.py`): per-IP throttle + auto-ban at the edge (REST-scoped; optional `/ws` hook via `GUARD_WS_ENABLED`). Off-by-default for self-hosted (`GUARD_ENABLED=false` on deploy surfaces; code default ON for deployments that set no value). The `/ws` guard is in-memory per-process: it does NOT share ban/rate-limit state with the Redis-backed HTTP `SecurityMiddleware`, and under `uvicorn --workers N>1` each worker keeps an independent WS ban set. With `GUARD_ENABLE_REDIS=false` AND `uvicorn --workers N>1` the HTTP rate-limit buckets and auto-bans are likewise per-process: the effective limit becomes `N × GUARD_RATE_LIMIT_RPM` and bans do not propagate across workers. Default OFF; opt-in via `GUARD_WS_ENABLED=true`.
-- ⬜ planned — user-scoped `/ws` (auto-subscribe to `u:{user_id}:*` on auth)
-- ⬜ planned — new `ws.v1` frame `meetings.changed`
-- ⬜ planned — new `ws.v1` frame `workspace.committed`
-- ⬜ planned — new `ws.v1` frame `routine.status`
-
-## The gateway's packages
-
-Houses the gateway lane's local packages:
-
-- **`gateway/`** — the PRODUCTION edge: `gateway.create_app(authorizer, downstream, redis)`,
-  the v0.12 carve of `services/api-gateway/main.py` (REST proxy, `/ws` multiplex, `/health`).
-  Collaborators are injected as ports so the same app runs with real adapters in prod and
-  injected fakes in tests.
-- **`mcp/`** — the MCP edge (`vexa_mcp`, its own container): asks each deployed domain for its
-  `mcp.tools.v1` manifest and serves the union as one tool surface, forwarding every call back
-  through the gateway with the caller's credential.
-- **`conformance/`** — the Group-6 behavioral-conformance harness for the sealed `api.v1` +
-  `ws.v1` contracts. It imports `create_app` from `gateway/` and injects fakes, so every
-  O-API-1 assertion drives the **shipped** app (not a hand-ported twin).
-
-Import direction: conformance → gateway. The gateway package imports nothing from conformance.
+The image is made from the repository root, because it carries the `routes.v1.json` of every service it fronts:
+`docker build -f meetings/gateway/Dockerfile .`

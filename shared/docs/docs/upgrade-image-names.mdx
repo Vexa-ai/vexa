@@ -54,6 +54,6 @@ frozen for earlier releases keep the names they were frozen with.
 
 | Rule | How this design meets it | Enforced by |
 |---|---|---|
-| One source of truth | Every workflow, the candidate map and the tag audit derive the names from one module; compose, the chart and docs are checked against it. | `shared/checks/release/image-names.test.mjs` |
-| Immutable install paths | The chart defaults to `v<appVersion>`, and compose's `.env.example` pins the release tag; compose itself falls back to `${IMAGE_TAG:-dev}` when `IMAGE_TAG` is unset. Lite's Makefile still falls back to the moving `v012` tag when `.env` sets none. | `shared/checks/release/image-names.test.mjs`, `meetings/shared/deploy/helm/tests/test_template.sh` |
+| One source of truth | Every workflow, the candidate map and the tag audit derive the names from one module; compose, the chart and docs are checked against it. | `shared/checks/release/tests/image-names.test.mjs` |
+| Immutable install paths | The chart defaults to `v<appVersion>`, and compose's `.env.example` pins the release tag; compose itself falls back to `${IMAGE_TAG:-dev}` when `IMAGE_TAG` is unset. Lite's Makefile still falls back to the moving `v012` tag when `.env` sets none. | `shared/checks/release/tests/image-names.test.mjs`, `meetings/shared/deploy/helm/tests/test_template.sh` |
 | Same bytes under both names | One build pushes both tags; a re-published candidate copies the pinned digest and reads it back under each name. | `release-images.yml` readback |

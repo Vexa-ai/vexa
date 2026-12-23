@@ -20,14 +20,14 @@ INTERPRETER = ("PYTHONPATH", "PYTHONUNBUFFERED")
 
 
 def _kernel_file(src, name):
-    return os.path.join(src, "runtime_kernel", name)
+    return os.path.join(src, "vexa_runtime", name)
 
 
 def plumbing_keys(src):
-    """The process backend's own host-plumbing list (runtime_kernel.workload_env), loaded from the
+    """The process backend's own host-plumbing list (vexa_runtime.spec.env), loaded from the
     file alone: it imports only the standard library, so the package and its dependencies stay out
     of the launcher."""
-    spec = importlib.util.spec_from_file_location("_workload_env", _kernel_file(src, "workload_env.py"))
+    spec = importlib.util.spec_from_file_location("_workload_env", _kernel_file(src, "spec/env.py"))
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module          # dataclasses resolve their module by name
     spec.loader.exec_module(module)
@@ -35,7 +35,7 @@ def plumbing_keys(src):
 
 
 def declared_keys(src):
-    with open(_kernel_file(src, "config.v1.json"), encoding="utf-8") as f:
+    with open(_kernel_file(src, "service/config.v1.json"), encoding="utf-8") as f:
         return [k["key"] for k in json.load(f)["keys"]]
 
 
@@ -45,10 +45,15 @@ def runtime_environment(env, src):
     return {k: v for k, v in env.items() if k in keep}
 
 
+def runtime_source(env):
+    """Where the runtime's own package lies: the first entry of PYTHONPATH, before the shared library's."""
+    return (env.get("PYTHONPATH") or "/app/runtime").split(os.pathsep)[0]
+
+
 def main():
-    src = os.environ.get("PYTHONPATH") or "/app/runtime/src"
+    src = runtime_source(os.environ)
     env = runtime_environment(os.environ, src)
-    os.execve(sys.executable, [sys.executable, "-m", "runtime_kernel"], env)
+    os.execve(sys.executable, [sys.executable, "-m", "vexa_runtime"], env)
 
 
 if __name__ == "__main__":

@@ -5,8 +5,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from runtime_kernel import default_registry
-from runtime_kernel.profiles import CLASS_LABEL, CredentialFile, Runnable
+from vexa_runtime import default_registry
+from vexa_runtime.profiles.runnable import CLASS_LABEL, CredentialFile, Runnable
 
 WORKER_CAPABILITIES = ("CHOWN", "SETGID", "SETUID")
 

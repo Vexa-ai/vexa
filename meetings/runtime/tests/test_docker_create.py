@@ -6,10 +6,10 @@ import json
 
 import pytest
 
-from runtime_kernel import Runtime
-from runtime_kernel.docker_backend import DockerBackend
-from runtime_kernel.models import WorkloadSpec
-from runtime_kernel.workload_env import MountRefused
+from vexa_runtime import Runtime
+from vexa_runtime.backends.docker.backend import DockerBackend
+from vexa_runtime.spec.env import MountRefused
+from vexa_runtime.spec.shapes import WorkloadSpec
 
 import _profiles
 
@@ -44,7 +44,7 @@ class FakeSession:
 def _backend(routes) -> tuple[DockerBackend, FakeSession]:
     b = DockerBackend()
     sess = FakeSession(routes)
-    b._session = sess
+    b.engine.session = sess
     return b, sess
 
 
@@ -52,7 +52,7 @@ TARGET = "worker:1"
 
 
 #: The route of a workload that runs on the deployment's subscription — the one
-#: route a subscription file is handed to (``profiles.hands_subscription``).
+#: route a subscription file is handed to (``runnable.hands_subscription``).
 _SUB = {"VEXA_MODEL_ROUTE": "subscription"}
 
 

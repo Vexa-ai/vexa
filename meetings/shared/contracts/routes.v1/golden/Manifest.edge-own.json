@@ -1,7 +1,7 @@
 {
   "contract": "routes.v1",
   "domain": "gateway",
-  "owner": "core/gateway/services/gateway",
+  "owner": "meetings/gateway",
   "edge": "gateway",
   "note": "the edge's own identity-only routes: unscoped by declaration",
   "routes": [

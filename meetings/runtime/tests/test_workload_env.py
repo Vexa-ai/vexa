@@ -10,24 +10,18 @@ import sys
 
 import pytest
 
-from runtime_kernel import Runtime
-from runtime_kernel.api import create_app
-from runtime_kernel.k8s_backend import build_pod
-from runtime_kernel.mounts import workspace_binds
-from runtime_kernel.process_backend import ProcessBackend
+from vexa_runtime import Runtime
+from vexa_runtime.app import create_app
+from vexa_runtime.backends.k8s.pod import build_pod
+from vexa_runtime.spec.mounts import workspace_binds
+from vexa_runtime.backends.process.backend import ProcessBackend
 from dataclasses import replace
 
-from runtime_kernel.profiles import Runnable
-from runtime_kernel.workload_env import (
-    MountRefused,
-    StoreConfig,
-    child_environment,
-    forwarded_env,
-    workload_env,
-)
+from vexa_runtime.profiles.runnable import Runnable
+from vexa_runtime.spec.env import MountRefused, StoreConfig, child_environment, forwarded_env, workload_env
 
 import _profiles
-from _caller import TOKEN, caller_client
+from _caller import KEYS, caller_client
 
 STORE = StoreConfig(source="vexa_agent-workspaces", target="/workspaces",
                     extra_sources=("/srv/vexa-global",))
@@ -163,7 +157,7 @@ class _RecordingBackend:
         self.started = []
 
     def start(self, workload_id, runnable, env, resources=None):
-        from runtime_kernel.backend import WorkloadHandle
+        from vexa_runtime.backends.port import WorkloadHandle
 
         self.started.append(env)
         return WorkloadHandle(workload_id, object())
@@ -180,7 +174,7 @@ def test_a_refused_mount_is_a_400_that_reaches_nothing():
     backend = _RecordingBackend()
     rt = Runtime(backend=backend, profiles={"worker": replace(_profiles.worker(), command=["true"])},
                  workspace_store=STORE)
-    client = caller_client(create_app(rt, caller_token=TOKEN))
+    client = caller_client(create_app(rt, **KEYS))
     r = client.post("/workloads", json={"workloadId": "worker-1", "profile": "worker", "env": {
         "VEXA_MOUNTS": _mounts(_mount("/var/run/docker.sock"))}})
     assert r.status_code == 400
@@ -191,7 +185,7 @@ def test_the_backend_receives_the_runtime_owned_env():
     backend = _RecordingBackend()
     rt = Runtime(backend=backend, profiles={"worker": replace(_profiles.worker(), command=["true"])},
                  workspace_store=STORE)
-    client = caller_client(create_app(rt, caller_token=TOKEN))
+    client = caller_client(create_app(rt, **KEYS))
     r = client.post("/workloads", json={"workloadId": "worker-1", "profile": "worker", "env": {
         "VEXA_MOUNTS": _mounts(_mount("/workspaces/57")),
         "VEXA_WORKSPACE_MOUNT_SOURCE": "/", "RUNTIME_K8S_SECRET_MOUNTS": "[]"}})
@@ -209,6 +203,7 @@ _RUNTIME_ENV = {
     "DISPLAY": ":99",
     "PLAYWRIGHT_BROWSERS_PATH": "/ms-playwright",
     "RUNTIME_API_TOKEN": "x" * 40,
+    "RUNTIME_CALLBACK_SECRET": "y" * 40,
     "INTERNAL_API_SECRET": "x" * 40,
     "ADMIN_API_TOKEN": "x" * 40,
     "DB_PASSWORD": "x" * 40,
@@ -292,7 +287,7 @@ def test_a_real_child_sees_none_of_the_runtimes_secrets(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize("raw", ["agent-1-chat\n", "agent-1-chat\nx", "\nagent"])
 def test_a_name_component_never_keeps_a_newline(raw):
-    from runtime_kernel.workload_env import name_component
+    from vexa_runtime.spec.names import name_component
 
     out = name_component(raw)
     assert "\n" not in out and "/" not in out and not out.startswith(".")

@@ -905,7 +905,7 @@ restricted environment every bank-ready release is tested against.
 ### What we test against
 
 This is what we test against. Every release that is called bank-ready has passed the **bank profile**
-([`meetings/shared/deploy/bank-profile`](https://github.com/Vexa-ai/vexa/tree/main/meetings/shared/deploy/bank-profile)) on its exact
+([`meetings/shared/deploy/helm/tests/hardened-cluster`](https://github.com/Vexa-ai/vexa/tree/main/meetings/shared/deploy/helm/tests/hardened-cluster)) on its exact
 commit: a cluster set up the way a bank's platform team sets one up, with the chart installed by
 someone who holds only the rights listed under [Required permissions](#required-permissions).
 
@@ -937,6 +937,8 @@ are the chart's own `values.yaml`; "opt-in" means off until you set it.
 |---|---|---|---|---|---|
 | D1 | A Postgres database the migration user (`database.user`) owns. The chart ships `postgres:17-alpine`; an external Postgres 14 to 17 works. | admin-api (converges the schema at start), the migration Job | Every service's tables live there; from Postgres 15 only the database owner (or a `CREATE` grant on `public`) may create tables. | Yes | Nothing to avoid. No superuser, no `REPLICATION`, no `BYPASSRLS`, no extension: Vexa runs no `CREATE EXTENSION`. |
 | D5 | Compose and Lite connect as `postgres`, the superuser of the Postgres they bring | every service's migrations there | They own that database server, so the default user is its superuser. | No | Point `DB_HOST`/`DB_USER` at your own Postgres; the user needs only D1. |
+| D6 | For the Brain only: an installing role that owns the Brain's database and holds `CREATEROLE`, `CREATEDB` and `BYPASSRLS` (Postgres 16 or later), or a superuser | the Brain's schema install and its upgrades | It creates four roles: the owner of the tables, the application's login, the writer of the change record and the login of the read-only check. The application never holds the installing role. | Yes, when you install the Brain | Do not install the Brain. |
+| D7 | Nothing: the Brain's development stand and its proof scripts create roles and databases only in throwaway Postgres containers of their own | nobody who runs Vexa | They test an install and an upgrade from an empty database. | No | Nothing to avoid. |
 
 **Network**
 

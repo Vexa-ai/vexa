@@ -14,4 +14,4 @@ the runtime caller credential (`Authorization: Bearer <RUNTIME_API_TOKEN>`, runt
 `CallerCredential`); errors are runtime.v1 `Error`. The runtime treats a job's `request` as opaque: the
 headers a target requires are the scheduling caller's to put there.
 
-Sealed in `shared/checks/seals/contracts.seal.json` (gate:contract-version).
+Sealed in `meetings/shared/checks/seals/contracts.json` (gate:contract-version).

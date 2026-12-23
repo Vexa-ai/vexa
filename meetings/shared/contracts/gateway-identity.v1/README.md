@@ -114,7 +114,7 @@ additive; a reader that knows only the first three keys reads the body as before
 
 - `identity_token.py` — key loading, the signer, the verifier, the ASGI guard and the install-time
   generator (`python identity_token.py keygen SIGNING PUBLIC`). Standard library plus
-  `cryptography`, and **vendored byte for byte** into `meetings/gateway/src/gateway/`,
+  `cryptography`, and **vendored byte for byte** into `meetings/gateway/vexa_gateway/admission/`,
   `meetings/meeting-api/src/meeting_api/` and
   `meetings/credential-broker/src/credential_broker/`; `gate:fact-parity` compares the
   copies. Edit this one and copy it out.

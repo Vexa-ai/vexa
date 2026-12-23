@@ -15,7 +15,8 @@ from typing import Optional
 
 import pytest
 
-from gateway import create_app, routes_manifest
+from vexa_gateway import create_app
+from vexa_gateway.route_table import manifest as routes_manifest
 
 # fastapi-guard: keep it installed (so the integration is exercised) but in-memory and with
 # rate limiting off, so the unit suite never depends on Redis and guard can never throttle/
@@ -79,7 +80,7 @@ VALID_USER = {"user_id": 7, "scopes": ["bot", "tx", "browser"], "max_concurrent"
 
 # gateway-identity.v1: one Ed25519 keypair per test session. The gateway signs with SIGNING_KEY; the
 # services behind it verify with VERIFY_KEY (its public half) and nothing else.
-from gateway import identity_token as _identity_token  # noqa: E402
+from vexa_gateway.admission import identity_token as _identity_token  # noqa: E402
 
 SIGNING_KEY = _identity_token.generate_signing_key()
 VERIFY_KEY = SIGNING_KEY.public_key()

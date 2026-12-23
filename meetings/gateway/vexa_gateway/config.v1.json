@@ -1,0 +1,517 @@
+{
+  "contract": "config.v1",
+  "service": "gateway",
+  "capabilities": {
+    "account_domain": {
+      "description": "Whether this deployment fronts the hosted account door (meetings/gateway/account/routes.v1.json) under /account/*: the caller's own balance, plan, billing, usage and API key list, plus a Stripe Checkout address to add funds, served by the hosted webapp. Nothing on it moves money or makes keys.",
+      "when_unconfigured": "No /account/* route is registered, so a request there is 404. Self-hosted deployments have no billing and never name it."
+    },
+    "flows_service_door": {
+      "description": "This deployment runs a flows tier, and the gateway serves its service door (service_door/): the only way the flows services reach another domain, and the only way the internal tier reaches flows-api.",
+      "mode": "all",
+      "when_unconfigured": "No door is served. A deployment without flows needs none; flows itself refuses to start without its key."
+    },
+    "subject_tickets": {
+      "description": "The service door binds a flows call that acts for a person to a ticket the producer of that person's fact signed (subject-ticket.v1): meeting-api for a meeting, the mail intake for an authenticated invite or reply, this gateway for a person's own bearer.",
+      "mode": "all",
+      "when_unconfigured": "No producer's ticket verifies, so the door refuses every person-bound flows call (403 subject_ticket_required / subject_ticket_refused) except the ones a gateway ticket opens; unbound and system calls are unchanged. A deployment without flows serves no door and needs no keys."
+    }
+  },
+  "keys": [
+    {
+      "key": "INTERNAL_API_SECRET",
+      "class": "required-explicit",
+      "secret": true,
+      "description": "shared internal secret attached as X-Internal-Secret on the admin-api /internal/validate hop (adapters.py:67-69). Unset, admin-api rejects validation and EVERY API-key check 503s (fail-closed) \u2014 so the boot refuses instead of coming up green and 503ing every call (the 2026-04-23 failure shape, #526). It is ALSO the internal-tier authority admin-api's _check_internal compares against, which is why a published placeholder is refused outright.",
+      "forbidden_values": [
+        "vexa-internal-secret",
+        "lite-internal-secret",
+        "changeme",
+        "change-me",
+        "CHANGE-ME",
+        "default",
+        "secret"
+      ]
+    },
+    {
+      "key": "VEXA_GATEWAY_IDENTITY_SIGNING_KEY_FILE",
+      "class": "required-explicit",
+      "description": "gateway-identity.v1 signing key: a file holding the gateway's Ed25519 PRIVATE key (PKCS#8 PEM). The gateway signs the identity it resolved onto every forward (X-Vexa-Identity, short expiry); meeting-api and the credential broker hold only the public half and can verify but never sign. No other service mounts this file. Unset, or not an Ed25519 private key, the boot refuses. Generated at install: compose's identity-keys one-shot, the Helm identity-keys Secret, the Lite entrypoint (persisted in its state directory)."
+    },
+    {
+      "key": "ADMIN_API_URL",
+      "class": "defaulted",
+      "default": "http://admin-api:8001",
+      "description": "admin-api base URL for the /internal/validate token-resolution hop",
+      "type": "address"
+    },
+    {
+      "key": "MEETING_API_URL",
+      "class": "defaulted",
+      "default": "http://meeting-api:8080",
+      "description": "meeting-api base URL \u2014 the proxy forward target and the /ws/authorize-subscribe hop",
+      "type": "address"
+    },
+    {
+      "key": "ACCOUNT_API_URL",
+      "class": "capability",
+      "capability": "account_domain",
+      "description": "The hosted webapp's base URL for the account door; the edge fronts /account/* onto its /api/internal/gateway/account/* (routes.v1 `forward`). UNSET MEANS NO ACCOUNT DOOR (every self-hosted deployment): no /account/* route is registered and a request there is 404.",
+      "type": "address",
+      "targets": []
+    },
+    {
+      "key": "VEXA_FLOWS_SERVICE_KEY",
+      "class": "capability",
+      "capability": "flows_service_door",
+      "secret": true,
+      "description": "The flows tier's one credential (service_door/). Set, this process also listens on VEXA_GATEWAY_SERVICE_DOOR_PORT and forwards exactly the calls on the flows allow-list (FLOWS_OUTBOUND) to admin-api and meeting-api \u2014 over the internal tier, or for meeting-api with the subject's identity signed here with the scopes bot+tx \u2014 and refuses everything else with a 403 that never leaves this process. The external flows engine holds the SAME value and no other internal credential: not INTERNAL_API_SECRET, not the admin key. Unset: no door.",
+      "forbidden_values": [
+        "vexa-internal-secret",
+        "lite-internal-secret",
+        "changeme",
+        "change-me",
+        "CHANGE-ME",
+        "default",
+        "secret"
+      ],
+      "targets": [
+        "compose",
+        "helm"
+      ]
+    },
+    {
+      "key": "FLOWS_API_URL",
+      "class": "capability",
+      "capability": "flows_service_door",
+      "description": "flows-api's base URL (the name flows' mcp.tools.v1 manifest binds for the edge, base_url_env), for the door's inbound leg (/to-flows/*): the signals service's wake and the terminal's sign-in mail present X-Internal-Secret to the door, never to flows, and the door forwards the allow-listed calls (FLOWS_INBOUND) with the flows key.",
+      "type": "address",
+      "targets": [
+        "compose",
+        "helm"
+      ]
+    },
+    {
+      "key": "VEXA_SUBJECT_TICKET_KEYS_DIR",
+      "class": "capability",
+      "capability": "subject_tickets",
+      "description": "subject-ticket.v1: the directory of the ticket producers' Ed25519 PUBLIC keys, one SubjectPublicKeyInfo PEM per issuer named `<issuer>.pem` (`meetings.pem`, `mail.pem`); the `gateway` issuer is this process's own identity key and needs no file. The service door (with VEXA_FLOWS_SERVICE_KEY set) forwards a person-bound flows call (transcript.read, bot.dispatch, room.bills_to) only when one ticket in X-Vexa-Subject-Ticket verifies under its issuer's key here, is unexpired, lists the class and names the call's subject (and meeting); otherwise 403 subject_ticket_required / subject_ticket_refused / ticket_replayed. Public keys only: the gateway can verify and never sign for meetings or mail. UNSET, or no file for an issuer, that issuer's tickets do not verify. Filled at install from each producer's keypair: compose's subject-ticket-keys one-shot, the Helm subject-ticket-verify-keys ConfigMap.",
+      "targets": [
+        "compose",
+        "helm"
+      ]
+    },
+    {
+      "key": "VEXA_GATEWAY_SERVICE_DOOR_PORT",
+      "class": "defaulted",
+      "default": "8002",
+      "description": "The service door's own port. No deploy surface publishes it: only an external flows engine and the internal-tier callers of its API reach it, inside the deployment's network.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535,
+      "former_values": [
+        "off",
+        "false",
+        "no",
+        "none",
+        "disabled"
+      ],
+      "targets": []
+    },
+    {
+      "key": "VEXA_JITSI_HOSTS",
+      "class": "defaulted",
+      "default": "",
+      "description": "Comma-separated additional Jitsi deployment hostnames, read by the service door's copy of meeting-api's link parser (fact meeting-link-door) to name the meeting a flows bot dispatch addresses. Set it to the same value meeting-api has; unset \u21d2 no extra hosts.",
+      "targets": [
+        "compose"
+      ]
+    },
+    {
+      "key": "VEXA_NEXTCLOUD_HOSTS",
+      "class": "defaulted",
+      "default": "",
+      "description": "Comma-separated Nextcloud (with Talk) hostnames, read by the service door's copy of meeting-api's link parser (fact meeting-link-door) to name the meeting a flows bot dispatch addresses. Set it to the same value meeting-api has; unset \u21d2 no Talk links.",
+      "targets": [
+        "compose"
+      ]
+    },
+    {
+      "key": "MCP_URL",
+      "class": "defaulted",
+      "default": "http://mcp:8010",
+      "description": "the ONE assembled MCP service \u2014 the streamable-HTTP transport fronted under /mcp (GET streams the SSE leg, POST forwards buffered). Every bearer reaches it: a person's API key and a worker's delegation token alike",
+      "type": "address",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
+      "key": "REDIS_URL",
+      "class": "defaulted",
+      "default": "redis://redis:6379/0",
+      "secret": true,
+      "description": "pub/sub bus backing the /ws fan-in"
+    },
+    {
+      "key": "VEXA_VERSION",
+      "class": "defaulted",
+      "default": "",
+      "description": "the release this deployment runs, as GET /version answers it (a leading v is dropped). Compose passes IMAGE_TAG, Helm the chart's appVersion; empty answers \"unknown\""
+    },
+    {
+      "key": "VEXA_REVISION",
+      "class": "defaulted",
+      "default": "",
+      "description": "optional git revision GET /version answers beside the release; empty answers \"unknown\""
+    },
+    {
+      "key": "LOG_LEVEL",
+      "class": "defaulted",
+      "default": "info",
+      "description": "log verbosity"
+    },
+    {
+      "key": "HOST",
+      "class": "defaulted",
+      "default": "0.0.0.0",
+      "description": "uvicorn bind host",
+      "targets": [
+        "lite"
+      ]
+    },
+    {
+      "key": "PORT",
+      "class": "defaulted",
+      "default": "8056",
+      "description": "uvicorn bind port",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535,
+      "targets": [
+        "lite"
+      ]
+    },
+    {
+      "key": "GATEWAY_RATE_LIMIT_DISABLED",
+      "class": "defaulted",
+      "default": "false",
+      "description": "turns off the per-user request limit; only true, 1, yes or on does",
+      "type": "boolean",
+      "former_values": {
+        "y": "false",
+        "t": "false",
+        "enable": "false",
+        "enabled": "false",
+        "f": "false",
+        "disable": "false",
+        "disabled": "false",
+        "none": "false",
+        "null": "false"
+      },
+      "targets": []
+    },
+    {
+      "key": "GATEWAY_RATE_LIMIT_BURST",
+      "class": "defaulted",
+      "default": "120",
+      "description": "requests one user may make at once, whichever key they use",
+      "type": "number",
+      "minimum": 1,
+      "former_values": {
+        "inf": "inf",
+        "infinity": "inf"
+      },
+      "targets": []
+    },
+    {
+      "key": "GATEWAY_RATE_LIMIT_RPS",
+      "class": "defaulted",
+      "default": "40",
+      "description": "requests a second at which one user's budget comes back",
+      "type": "number",
+      "minimum": 0,
+      "former_values": {
+        "inf": "inf",
+        "infinity": "inf"
+      },
+      "targets": []
+    },
+    {
+      "key": "GUARD_ENABLED",
+      "class": "defaulted",
+      "default": "true",
+      "description": "edge protection (fastapi-guard) master switch \u2014 ON by default (#555)",
+      "type": "boolean",
+      "former_values": {
+        "y": "false",
+        "t": "false",
+        "enable": "false",
+        "enabled": "false",
+        "f": "false",
+        "disable": "false",
+        "disabled": "false",
+        "none": "false",
+        "null": "false"
+      }
+    },
+    {
+      "key": "GUARD_WS_ENABLED",
+      "class": "defaulted",
+      "default": "false",
+      "description": "extend the edge guard to the /ws upgrade path",
+      "type": "boolean",
+      "former_values": {
+        "y": "false",
+        "t": "false",
+        "enable": "false",
+        "enabled": "false",
+        "f": "false",
+        "disable": "false",
+        "disabled": "false",
+        "none": "false",
+        "null": "false"
+      }
+    },
+    {
+      "key": "GUARD_ENABLE_REDIS",
+      "class": "defaulted",
+      "default": "true",
+      "description": "back the guard's rate-limit/ban buckets with Redis (shared across replicas)",
+      "type": "boolean",
+      "former_values": {
+        "y": "false",
+        "t": "false",
+        "enable": "false",
+        "enabled": "false",
+        "f": "false",
+        "disable": "false",
+        "disabled": "false",
+        "none": "false",
+        "null": "false"
+      },
+      "targets": [
+        "compose",
+        "helm"
+      ]
+    },
+    {
+      "key": "GUARD_RATE_LIMIT_RPM",
+      "class": "defaulted",
+      "default": "600",
+      "description": "per-IP request budget per window; 0 or less turns the per-IP limit off",
+      "type": "integer",
+      "former_values": [
+        "off",
+        "false",
+        "no",
+        "none",
+        "disabled",
+        "unlimited"
+      ],
+      "targets": [
+        "compose",
+        "helm"
+      ]
+    },
+    {
+      "key": "GUARD_RATE_LIMIT_WINDOW",
+      "class": "defaulted",
+      "default": "60",
+      "description": "rate-limit window (seconds)",
+      "type": "integer",
+      "minimum": 1,
+      "former_values": {
+        "off": null,
+        "false": null,
+        "no": null,
+        "none": null,
+        "disabled": null,
+        "0": "0"
+      },
+      "targets": [
+        "compose",
+        "helm"
+      ]
+    },
+    {
+      "key": "GUARD_AUTO_BAN_RATE_LIMIT",
+      "class": "defaulted",
+      "default": "false",
+      "description": "ban an IP that keeps exceeding the rate limit, on HTTP and /ws alike. Enable only when every caller reaches the gateway with its own client IP (GUARD_TRUSTED_PROXIES set behind a proxy). Off, /ws still bans on /ws alone",
+      "type": "boolean",
+      "former_values": {
+        "y": "false",
+        "t": "false",
+        "enable": "false",
+        "enabled": "false",
+        "f": "false",
+        "disable": "false",
+        "disabled": "false",
+        "none": "false",
+        "null": "false"
+      },
+      "targets": [
+        "compose",
+        "helm"
+      ]
+    },
+    {
+      "key": "GUARD_AUTO_BAN_THRESHOLD",
+      "class": "defaulted",
+      "default": "10",
+      "description": "violations before an IP is auto-banned",
+      "type": "integer",
+      "minimum": 1,
+      "former_values": [
+        "off",
+        "false",
+        "no",
+        "none",
+        "disabled",
+        "0"
+      ],
+      "targets": [
+        "compose",
+        "helm"
+      ]
+    },
+    {
+      "key": "GUARD_AUTO_BAN_DURATION",
+      "class": "defaulted",
+      "default": "3600",
+      "description": "auto-ban duration (seconds)",
+      "type": "integer",
+      "minimum": 1,
+      "former_values": [
+        "off",
+        "false",
+        "no",
+        "none",
+        "disabled",
+        "0"
+      ],
+      "targets": [
+        "compose",
+        "helm"
+      ]
+    },
+    {
+      "key": "GUARD_IP_WHITELIST",
+      "class": "defaulted",
+      "default": "",
+      "description": "allow-list of comma-separated IPs and CIDR ranges. When set, every other IP is refused (403); listed IPs are not rate-limited",
+      "targets": [
+        "compose",
+        "helm"
+      ]
+    },
+    {
+      "key": "GUARD_IP_BLACKLIST",
+      "class": "defaulted",
+      "default": "",
+      "description": "comma-separated IPs always blocked",
+      "targets": [
+        "compose",
+        "helm"
+      ]
+    },
+    {
+      "key": "GUARD_TRUSTED_PROXIES",
+      "class": "defaulted",
+      "default": "",
+      "description": "comma-separated proxy IPs whose X-Forwarded-For is trusted for client-IP resolution",
+      "targets": [
+        "compose",
+        "helm"
+      ]
+    },
+    {
+      "key": "GUARD_TRUST_X_FORWARDED_PROTO",
+      "class": "defaulted",
+      "default": "false",
+      "description": "trust X-Forwarded-Proto from the proxy for scheme resolution",
+      "type": "boolean",
+      "former_values": {
+        "y": "false",
+        "t": "false",
+        "enable": "false",
+        "enabled": "false",
+        "f": "false",
+        "disable": "false",
+        "disabled": "false",
+        "none": "false",
+        "null": "false"
+      },
+      "targets": [
+        "compose",
+        "helm"
+      ]
+    },
+    {
+      "key": "GUARD_BLOCKED_COUNTRIES",
+      "class": "defaulted",
+      "default": "",
+      "description": "comma-separated country codes to block (geo-IP)",
+      "targets": [
+        "compose"
+      ]
+    },
+    {
+      "key": "GUARD_BLOCK_CLOUD_PROVIDERS",
+      "class": "defaulted",
+      "default": "",
+      "description": "block known cloud/hosting provider ranges",
+      "targets": [
+        "compose"
+      ]
+    },
+    {
+      "key": "GUARD_BLOCK_CLOUD_PROVIDERS_STRICT",
+      "class": "defaulted",
+      "default": "false",
+      "description": "accept any letter case in GUARD_BLOCK_CLOUD_PROVIDERS",
+      "type": "boolean",
+      "former_values": {
+        "y": "false",
+        "t": "false",
+        "enable": "false",
+        "enabled": "false",
+        "f": "false",
+        "disable": "false",
+        "disabled": "false",
+        "none": "false",
+        "null": "false"
+      },
+      "targets": [
+        "compose"
+      ]
+    },
+    {
+      "key": "VEXA_VNC_TICKET_ORIGINS",
+      "class": "defaulted",
+      "default": "",
+      "description": "Comma-separated page origins (exact match) allowed to open a bot-account sign-in session's live view (/bot-accounts/sessions/{id}/vnc) with a one-use view ticket. Unset or empty admits no ticket, so the view needs an API key.",
+      "targets": []
+    },
+    {
+      "key": "GUARD_REDIS_PREFIX",
+      "class": "defaulted",
+      "default": "vexa:guard:",
+      "description": "Redis key prefix for the guard's rate-limit/ban buckets",
+      "targets": []
+    },
+    {
+      "key": "WS_REAUTH_INTERVAL_SEC",
+      "class": "defaulted",
+      "default": "15",
+      "description": "how often (s) an open WebSocket re-authorizes what it streams; a reader whose access was removed stops receiving within about this long. Above 0, at most 300",
+      "type": "number",
+      "minimum": 0.001,
+      "maximum": 300,
+      "targets": []
+    }
+  ]
+}

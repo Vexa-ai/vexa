@@ -44,7 +44,7 @@ Categories A and B (LGPL is Category X there, and in ADR-0004 since 2026-10-10).
 ## Third-party images (Trivy)
 
 Allow file: [`.github/trivy-ignore-third-party.yaml`](../../../.github/trivy-ignore-third-party.yaml), used only for the
-third-party images the repository pins ([`shared/checks/pinned-images.mjs`](../../checks/pinned-images.mjs): every compose
+third-party images the repository pins ([`shared/checks/release/pinned-images.mjs`](../../checks/pinned-images.mjs): every compose
 file and Helm chart under `meetings/shared/deploy/`, every tracked Dockerfile's base, `docker run` in `meetings/shared/deploy/` scripts), never for
 Vexa's own images. Each entry is a fixed CRITICAL or HIGH advisory inside an upstream image, scoped by
 package URL to the package it was found in, and expires on the date it carries. Produced from a Trivy 0.74.0 scan

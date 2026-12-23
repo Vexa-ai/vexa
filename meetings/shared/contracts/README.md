@@ -13,7 +13,7 @@ validates goldens ≡ schema.
 Contracts owned by the **gateway** domain (the world-facing edge), discovered + sealed by
 the same machinery as every other `<domain>/contracts/<name>.v<N>` (gate:schema runs
 `validate.mjs`; gate:contract-version freezes the `*.schema.json` bytes via
-`shared/checks/seals/contracts.seal.json`).
+`meetings/shared/checks/seals/contracts.json`).
 
 | Contract | Between | Status |
 |---|---|---|
@@ -33,7 +33,7 @@ breaking change opens `api.v2`, leaving `api.v1` until no consumer pins it.
 Versioned JSON Schema contracts the identity lane publishes: `identity.v1` — the scoped token,
 access-decision and `/internal/validate` shapes; `delegation.v1` — the short-lived token a
 service presents as the person it acts for (identity verifies; no service here mints one); `signin.v1` — sign-in admission and the admin claim between a
-sign-in client and admin-api, whose reason vocabularies are generated into both sides (`signin.v1/gen.mjs`). A `.vN` dir is frozen once sealed in `shared/checks/seals/contracts.seal.json`
+sign-in client and admin-api, whose reason vocabularies are generated into both sides (`signin.v1/gen.mjs`). A `.vN` dir is frozen once sealed in `meetings/shared/checks/seals/contracts.json`
 (gate:contract-version); validate with `node identity.v1/validate.mjs` (gate:schema).
 
 ## Runtime

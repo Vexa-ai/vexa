@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """no-user-namespaces <program> [args...] — run a Lite service unable to create user namespaces.
 
-The container's seccomp profile (meetings/runtime/src/runtime_kernel/seccomp-userns.json) lets an unprivileged process create a user
+The container's seccomp profile (meetings/runtime/vexa_runtime/backends/process/seccomp-userns.json) lets an unprivileged process create a user
 namespace, for the meeting bots' Chromium sandbox. No service needs one, so supervisord starts every
 service but the runtime through this: it sets no_new_privs, installs the runtime's own user-namespace
-refusal (runtime_kernel.userns, loaded from its file — standard library only), and execs the program,
+refusal (vexa_runtime.backends.process.userns, loaded from its file — standard library only), and execs the program,
 which keeps the refusal for itself and everything it starts. A refusal that cannot be installed stops
 the service rather than starting it without.
 """
@@ -12,7 +12,7 @@ import importlib.util
 import os
 import sys
 
-USERNS = "/app/runtime/src/runtime_kernel/userns.py"
+USERNS = "/app/runtime/vexa_runtime/backends/process/userns.py"
 
 
 def main(argv) -> int:

@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import pytest
 
-from admin_api.app import signin_allow
-from admin_api.config_preflight import ConfigError
+from vexa_identity.signin import admission
+from vexa_shared.settings_check import ConfigError
 
 FAKE_URL = "postgresql+asyncpg://u:p@localhost:5432/vexa"
 
@@ -26,14 +26,14 @@ def boot_env(monkeypatch):
 
 
 def _boot():
-    from admin_api.__main__ import build_production_app
+    from vexa_identity.__main__ import build_production_app
     return build_production_app()
 
 
 def test_well_formed_lists_boot(boot_env):
     boot_env.setenv("VEXA_SIGNIN_ALLOW", "@example.com, alice@example.org")
     boot_env.setenv("VEXA_ADMIN_EMAILS", "owner@example.com")
-    assert signin_allow.boot_problems() == []
+    assert admission.boot_problems() == []
     assert _boot() is not None
 
 

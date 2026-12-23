@@ -1,4 +1,4 @@
-"""O-RT-2 enforcement eval — the reaper + the quota check, both deterministic via the FakeClock.
+"""Enforcement eval — the reaper + the quota check, both deterministic via the FakeClock.
 
   • idle/max-lifetime sweep — a real `sleep 300` child process with idleTimeoutSec=1: advancing the
     FakeClock past the limit and sweeping stops it with stopReason=idle_timeout (the process is really
@@ -9,7 +9,7 @@ import time
 
 import pytest
 
-from runtime_kernel import (
+from vexa_runtime import (
     Enforcer,
     FakeClock,
     ProcessBackend,
@@ -19,7 +19,8 @@ from runtime_kernel import (
     StopReason,
     WorkloadSpec,
 )
-from runtime_kernel.profiles import ProfileRegistry, Runnable
+from vexa_runtime.profiles.runnable import Profile, Runnable
+from vexa_runtime.profiles.registry import ProfileRegistry
 
 
 def _runtime(clock, quota=None):
@@ -38,7 +39,6 @@ def test_idle_timeout_stops_workload():
     enforcer = Enforcer(rt, clock=clock)
 
     rt.create(WorkloadSpec(workloadId="w1", profile="long-sleep", env={}, idleTimeoutSec=1))
-    enforcer.track("w1")
     assert rt.get("w1").state is RuntimeState.running  # real child process is up
 
     # Not yet past the idle limit → no-op.
@@ -62,7 +62,6 @@ def test_touch_resets_idle_clock():
     enforcer = Enforcer(rt, clock=clock)
 
     rt.create(WorkloadSpec(workloadId="w1", profile="long-sleep", env={}, idleTimeoutSec=10))
-    enforcer.track("w1")
 
     clock.advance(9)
     enforcer.touch("w1")        # heartbeat — resets last_active to now
@@ -82,7 +81,6 @@ def test_max_lifetime_stops_workload_regardless_of_activity():
 
     # No idle timeout, but a hard 5s lifetime cap.
     rt.create(WorkloadSpec(workloadId="w1", profile="long-sleep", env={}, maxLifetimeSec=5))
-    enforcer.track("w1")
 
     clock.advance(3)
     enforcer.touch("w1")        # active — but max_lifetime ignores activity
@@ -97,7 +95,7 @@ def test_profile_idle_timeout_zero_disables_idle_limit():
     """meeting-bot pins idle_timeout 0 (managed externally) → enforcement never idle-stops it."""
     clock = FakeClock(start=0.0)
     reg = ProfileRegistry(
-        {"meeting-bot": __import__("runtime_kernel.profiles", fromlist=["Profile"]).Profile(
+        {"meeting-bot": Profile(
             name="meeting-bot", runnable=Runnable(command=["sleep", "300"]), idle_timeout_sec=0
         )}
     )
@@ -105,11 +103,69 @@ def test_profile_idle_timeout_zero_disables_idle_limit():
     enforcer = Enforcer(rt, clock=clock)
 
     rt.create(WorkloadSpec(workloadId="bot", profile="meeting-bot", env={}))
-    enforcer.track("bot")
     clock.advance(100000)
     assert enforcer.sweep() == []
     assert rt.get("bot").state is RuntimeState.running
     rt.stop("bot")  # cleanup the real child
+
+
+def test_the_profiles_limit_holds_when_the_spec_gives_none_and_zero_in_the_spec_lifts_it():
+    clock = FakeClock(start=0.0)
+    reg = ProfileRegistry({"p": Profile(name="p", runnable=Runnable(command=["sleep", "300"]), max_lifetime_sec=5)})
+    rt = Runtime(backend=ProcessBackend(), profiles=reg, clock=clock, grace_sec=2.0)
+    rt.create(WorkloadSpec(workloadId="w1", profile="p", env={}))
+    rt.create(WorkloadSpec(workloadId="w2", profile="p", env={}, maxLifetimeSec=0))
+    clock.advance(6)
+    assert Enforcer(rt).sweep() == ["w1"]
+    assert rt.get("w2").state is RuntimeState.running
+    rt.stop("w2")
+
+
+def test_a_new_enforcer_counts_from_the_start_in_the_record():
+    clock = FakeClock(start=0.0)
+    rt = _runtime(clock)
+    rt.create(WorkloadSpec(workloadId="w1", profile="long-sleep", env={}, maxLifetimeSec=5))
+    clock.advance(4)
+    assert Enforcer(rt).sweep() == []
+    clock.advance(2)
+    assert Enforcer(rt).sweep() == ["w1"]
+
+
+def test_one_that_cannot_be_stopped_is_logged_and_tried_again_and_holds_up_no_other(caplog):
+    clock = FakeClock(start=0.0)
+    rt = _runtime(clock)
+    for wid in ("w1", "w2"):
+        rt.create(WorkloadSpec(workloadId=wid, profile="long-sleep", env={}, maxLifetimeSec=5))
+    clock.advance(6)
+    real, failing = rt.stop, [True]
+
+    def stop(wid, reason):
+        if wid == "w1" and failing[0]:
+            raise RuntimeError("no answer")
+        return real(wid, reason=reason)
+
+    rt.stop = stop
+    enforcer = Enforcer(rt)
+    with caplog.at_level("WARNING"):
+        assert enforcer.sweep() == ["w2"]
+    assert "w1" in caplog.text and "max_lifetime" in caplog.text
+    failing[0] = False
+    assert enforcer.sweep() == ["w1"]
+    assert rt.get("w1").stopReason is StopReason.max_lifetime
+
+
+def test_a_workload_that_ended_by_itself_keeps_its_own_exit():
+    clock = FakeClock(start=0.0)
+    rt = Runtime(backend=ProcessBackend(), profiles={"quick": ["true"]}, clock=clock, grace_sec=2.0)
+    rt.create(WorkloadSpec(workloadId="w1", profile="quick", env={}, maxLifetimeSec=5))
+    handle = rt._handles["w1"]
+    for _ in range(200):
+        if rt.backend.exit_code(handle) is not None:
+            break
+        time.sleep(0.02)
+    clock.advance(6)
+    assert Enforcer(rt).sweep() == []
+    assert (rt.get("w1").exitCode, rt.get("w1").stopReason) == (0, StopReason.completed)
 
 
 def test_sweep_stopped_destroys_self_exited_workload_after_retention():
@@ -154,7 +210,7 @@ def test_sweep_stopped_keeps_running_workloads():
 
 
 def test_finished_bots_are_removed_only_when_the_operator_sets_a_retention(monkeypatch):
-    from runtime_kernel.__main__ import _start_reaper
+    from vexa_runtime.__main__ import _start_reaper
 
     rt = Runtime(backend=ProcessBackend(), profiles={"quick-exit": ["true"]}, grace_sec=2.0)
     for value in (None, "", "0"):

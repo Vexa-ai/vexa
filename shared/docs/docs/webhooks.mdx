@@ -135,14 +135,14 @@ Self-hosted: `make all` prints a key when the stack comes up.
 
 | Rule | How this design meets it | Enforced by |
 |---|---|---|
-| P4: a cross-process contract is sealed | The envelope and headers are `webhook.v1`, sealed in `shared/checks/seals/contracts.seal.json` | `gate:schema`, `gate:contract-version` |
+| P4: a cross-process contract is sealed | The envelope and headers are `webhook.v1`, sealed in `meetings/shared/checks/seals/contracts.json` | `gate:schema`, `gate:contract-version` |
 | P23 and ADR-0044: no duplicated fact drifts | admin-api's save check and meeting-api's delivery guard are byte-identical copies of `outbound-url.v1`'s `ssrf.py` | `gate:fact-parity` (fact `outbound-url-guard`) |
 | P18: fail loud | A blocked, suppressed or failed delivery is logged as a warning with its outcome | ungated: reviewed; `test_silent_non_delivery_outcomes_are_logged_as_warnings` |
 | An upgrade does not silently stop a working webhook | URLs stored on 0.12 are delivered under the 0.12 ranges by default, through the same operator-allowance path every other fetch uses; nothing internal is admitted | `meetings/meeting-api/tests/test_webhook_stored_url_policy.py` |
 
 **Security.** `/user/webhook` needs a `bot` or `tx` key and reads and writes only the key owner's
 config. The secret is masked on read-back and never appears in the delivery record. Deny tests:
-`meetings/identity/tests/test_user_webhook_response.py`
+`meetings/identity/vexa_identity/person/tests/test_user_webhook_response.py`
 (`test_an_internal_webhook_destination_is_refused_when_saved`,
 `test_a_narrow_key_reads_back_the_webhook_and_no_stored_credential`) and
 `meetings/meeting-api/tests/test_webhook_ssrf.py` (`test_blocked_urls`,

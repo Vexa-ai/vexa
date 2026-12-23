@@ -11,8 +11,8 @@ from __future__ import annotations
 import json
 from urllib.parse import unquote, urlparse
 
-from runtime_kernel.docker_backend import DockerBackend
-from runtime_kernel.profiles import Runnable
+from vexa_runtime.backends.docker.backend import DockerBackend
+from vexa_runtime.profiles.runnable import Runnable
 
 
 class _Resp:
@@ -54,7 +54,7 @@ class _ConflictThenCreateSession:
 def test_start_replaces_stale_named_container_on_409():
     be = DockerBackend()
     fake = _ConflictThenCreateSession()
-    be._session = fake  # inject the fake socket
+    be.engine.session = fake  # inject the fake socket
 
     h = be.start("w9", Runnable(image="alpine", command=["true"]), env={})
 

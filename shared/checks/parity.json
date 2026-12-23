@@ -31,6 +31,7 @@
     "regex-source": "the captured text is a regular expression SOURCE compared as a string. Used where the sites are in different languages and no shared module can exist (ADR-0036 item 10): two engines may still read one source differently, so this is the strongest check available without a mechanism that does not exist — and strictly stronger than the nothing there is today.",
     "(any kind) forbid_elsewhere": "names the literal itself: any non-test source file under `scan` that contains it and is not a declared site fails. A site list is only an inventory if nothing else writes the fact — without this, single-sourcing a mark today just means someone retypes it next month and the manifest reports green over two writers.",
     "prose": "the captured text is a SENTENCE compared after its carrier is removed — blockquote markers, string-concatenation seams and whitespace runs collapse. A Python implicit-concat splits a sentence at whichever word hit the margin and a markdown file hard-wraps it; those are not different sentences. Apostrophes are NOT normalised: U+2019 vs U+0027 is a real difference in text a stranger reads.",
+    "(any kind) library": "names the module of meetings/shared/library that a service may import instead of keeping a copy: a site that is gone is accepted once its service imports it",
     "header": "the captured text is an HTTP field name, compared case-insensitively (RFC 9110 section 5.1): `x-vexa-identity` and `X-Vexa-Identity` are one answer, and any other difference is a second",
     "flag": "the captured text is a SWITCH: True/on/yes/1 and False/off/no/0 are one answer each, so a Python table's `False` and a policy file's `off` agree; anything else is named as not a switch, never coerced"
   },
@@ -40,6 +41,7 @@
       "fact": "the config.v1 boot preflight",
       "kind": "file-bytes",
       "enforced": true,
+      "library": "vexa_shared.settings_check",
       "canonical": "meetings/shared/contracts/config.v1/preflight.py",
       "how_to_agree": "vendor the canonical file VERBATIM into the service package",
       "why": "THE CONTROL CASE. Seven vendored copies, md5 628e79b499… on every one, no drift since the gate landed. It is listed here so the manifest states the whole rule rather than only its exceptions — and so the mechanism that works is described in the same place as the facts that need it. gate:config-contract check 2 enforces this independently; the duplication is deliberate and cheap.",
@@ -48,19 +50,10 @@
           "path": "meetings/shared/contracts/config.v1/preflight.py"
         },
         {
-          "path": "meetings/gateway/src/gateway/config_preflight.py"
-        },
-        {
-          "path": "meetings/identity/src/admin_api/config_preflight.py"
-        },
-        {
           "path": "meetings/clients/mcp/src/vexa_mcp/config_preflight.py"
         },
         {
           "path": "meetings/meeting-api/src/meeting_api/config_preflight.py"
-        },
-        {
-          "path": "meetings/runtime/src/runtime_kernel/config_preflight.py"
         },
         {
           "path": "meetings/credential-broker/src/credential_broker/config_preflight.py"
@@ -126,6 +119,7 @@
       "fact": "the table both outbound URL guards are held to — the Python ssrf.py and the TypeScript url-guard.ts",
       "kind": "file-bytes",
       "enforced": true,
+      "library": "vexa_shared.outbound_url",
       "canonical": "meetings/shared/contracts/outbound-url.v1/golden/outbound-url-vectors.json",
       "how_to_agree": "edit the contract's golden table and copy it VERBATIM over every other site; both test suites must stay green",
       "why": "The bot's guard is TypeScript and cannot import ssrf.py; a byte comparison across languages means nothing, so the two share a vector table instead: the golden of outbound-url.v1. The Python suite (meeting-api tests/test_outbound_url_vectors.py) and the TypeScript suite (@vexa/transcribe-whisper src/url-guard.test.ts) each read their own copy, and this fact keeps the copies one table (ADR-0044).",
@@ -146,6 +140,7 @@
       "fact": "whether a server may fetch a URL somebody else supplied: the address lists, the IPv6 forms read for the IPv4 address they carry, and the connection pinned to the checked address",
       "kind": "file-bytes",
       "enforced": true,
+      "library": "vexa_shared.outbound_url",
       "canonical": "meetings/shared/contracts/outbound-url.v1/ssrf.py",
       "how_to_agree": "edit the canonical copy in the contract directory and copy it VERBATIM over every other site",
       "why": "Several services fetch user- or admin-supplied URLs (meeting-api's webhook guard, identity's checks and the credential broker), in separately-built images that may not import each other (P2). Copies that read a different subset of address notations let one of them reach a private address, so the module is vendored and byte-compared (ADR-0044); its canonical copy lives with the rule, in outbound-url.v1.",
@@ -155,9 +150,6 @@
         },
         {
           "path": "meetings/meeting-api/src/meeting_api/webhooks/ssrf.py"
-        },
-        {
-          "path": "meetings/identity/src/admin_api/app/ssrf.py"
         },
         {
           "path": "meetings/credential-broker/src/credential_broker/ssrf.py"
@@ -230,7 +222,7 @@
           "path": "meetings/shared/contracts/gateway-identity.v1/identity_token.py"
         },
         {
-          "path": "meetings/gateway/src/gateway/identity_token.py"
+          "path": "meetings/gateway/vexa_gateway/admission/identity_token.py"
         },
         {
           "path": "meetings/meeting-api/src/meeting_api/identity_token.py"
@@ -253,7 +245,7 @@
           "path": "meetings/shared/contracts/subject-ticket.v1/subject_ticket.py"
         },
         {
-          "path": "meetings/gateway/src/gateway/subject_ticket.py"
+          "path": "meetings/gateway/vexa_gateway/service_door/subject_ticket.py"
         },
         {
           "path": "meetings/meeting-api/src/meeting_api/subject_ticket.py"
@@ -273,7 +265,7 @@
           "path": "meetings/meeting-api/src/meeting_api/collector/meeting_link.py"
         },
         {
-          "path": "meetings/gateway/src/gateway/meeting_link.py"
+          "path": "meetings/gateway/vexa_gateway/service_door/meeting_link.py"
         }
       ]
     },
@@ -310,7 +302,7 @@
           "pattern": "\"ReentryHeader\": \\{\\s*\"const\": \"([^\"]+)\""
         },
         {
-          "path": "meetings/gateway/src/gateway/delegation.py",
+          "path": "meetings/gateway/vexa_gateway/admission/delegation.py",
           "pattern": "^MCP_REENTRY_HEADER = \"([^\"]+)\""
         },
         {
@@ -332,7 +324,7 @@
           "path": "meetings/shared/contracts/delegation.v1/delegation.py"
         },
         {
-          "path": "meetings/identity/src/admin_api/delegation.py"
+          "path": "meetings/identity/vexa_identity/delegation.py"
         }
       ]
     },
@@ -354,7 +346,7 @@
           "pattern": "^const PREFIX = \"([^\"]+)\""
         },
         {
-          "path": "meetings/gateway/src/gateway/delegation.py",
+          "path": "meetings/gateway/vexa_gateway/admission/delegation.py",
           "pattern": "^DELEGATION_TOKEN_PREFIX = \"([^\"]+)\""
         }
       ]
@@ -373,11 +365,11 @@
           "pattern": "\"AcceptsDelegationHeader\": \\{\\s*\"const\": \"([^\"]+)\""
         },
         {
-          "path": "meetings/identity/src/admin_api/app/validate.py",
+          "path": "meetings/identity/vexa_identity/validation/doors.py",
           "pattern": "^ACCEPTS_DELEGATION_HEADER = \"([^\"]+)\""
         },
         {
-          "path": "meetings/gateway/src/gateway/adapters.py",
+          "path": "meetings/gateway/vexa_gateway/adapters.py",
           "pattern": "^ACCEPTS_DELEGATION_HEADER = \"([^\"]+)\""
         }
       ]
@@ -396,7 +388,7 @@
           "pattern": "^const CALLBACK_LABEL = \"([^\"]+)\""
         },
         {
-          "path": "meetings/runtime/src/runtime_kernel/caller_auth.py",
+          "path": "meetings/runtime/vexa_runtime/service/caller_auth.py",
           "pattern": "^_CALLBACK_LABEL = b\"([^\"]+)\""
         },
         {
@@ -435,12 +427,12 @@
       "fact": "the header a RuntimeEvent callback carries its signature in",
       "kind": "literal",
       "enforced": true,
-      "canonical": "meetings/runtime/src/runtime_kernel/caller_auth.py — SIGNATURE_HEADER",
+      "canonical": "meetings/runtime/vexa_runtime/service/caller_auth.py — SIGNATURE_HEADER",
       "how_to_agree": "rename on both sides in one change",
       "why": "The signer writes the header and the verifier reads it, and an unread header is an unsigned callback: every one refused.",
       "sites": [
         {
-          "path": "meetings/runtime/src/runtime_kernel/caller_auth.py",
+          "path": "meetings/runtime/vexa_runtime/service/caller_auth.py",
           "pattern": "^SIGNATURE_HEADER = \"([^\"]+)\""
         },
         {
@@ -565,19 +557,19 @@
       "fact": "the published placeholder values a deployment's internal secret must never still hold (F95)",
       "kind": "set",
       "enforced": true,
-      "canonical": "meetings/gateway/src/gateway/config.v1.json — INTERNAL_API_SECRET's forbidden_values",
+      "canonical": "meetings/gateway/vexa_gateway/config.v1.json — INTERNAL_API_SECRET's forbidden_values",
       "how_to_agree": "one list; a contract that adds a placeholder adds it everywhere, or the boot preflight of one service accepts what another refuses",
       "why": "One seven-value list, retyped across the config.v1 contracts and the MCP's manifest reader. Unlike every other fact on this page it has NOT drifted — every site is value- and order-identical today — which is exactly why it is enforced rather than laddered: this is the moment the gate costs nothing and buys everything. F95 was one secret with three names shipping the published placeholder as its default; the whole point of the list is that every service refuses the SAME values. There is nothing in meetings/shared/contracts/config.v1 to import from — the schema types forbidden_values as an unconstrained string array — so extracting a shared artefact is a contract change and a design choice, and this PR does not make it. The gate holds them in agreement until someone does. The runtime's caller credential carries the same list and is a site too, so a placeholder added to one list and not another fails here instead of letting one service boot with a value another refuses.",
       "sites": [
         {
-          "path": "meetings/gateway/src/gateway/config.v1.json",
+          "path": "meetings/gateway/vexa_gateway/config.v1.json",
           "pattern": "\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]",
           "flags": "m",
           "all": true,
           "note": "every forbidden_values list in this contract must be the same list"
         },
         {
-          "path": "meetings/identity/src/admin_api/config.v1.json",
+          "path": "meetings/identity/vexa_identity/config.v1.json",
           "pattern": "\"key\"\\s*:\\s*\"(?!DB_PASSWORD\"|VEXA_MCP_DELEGATION_SECRET\"|ADMIN_API_TOKEN\")[A-Z0-9_]+\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]",
           "flags": "m",
           "all": true,
@@ -591,7 +583,7 @@
           "note": "every forbidden_values list on a secret row of this contract must be the same list; the DB_PASSWORD row carries database-password-placeholders instead, and the ADMIN_TOKEN row admin-token-placeholders"
         },
         {
-          "path": "meetings/runtime/src/runtime_kernel/config.v1.json",
+          "path": "meetings/runtime/vexa_runtime/service/config.v1.json",
           "pattern": "\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]",
           "flags": "m",
           "all": true,
@@ -610,12 +602,12 @@
       "kind": "set",
       "extends": "placeholder-secrets",
       "enforced": true,
-      "canonical": "meetings/identity/src/admin_api/config.v1.json — ADMIN_API_TOKEN (the key's owner; its boot preflight refuses these)",
+      "canonical": "meetings/identity/vexa_identity/config.v1.json — ADMIN_API_TOKEN (the key's owner; its boot preflight refuses these)",
       "how_to_agree": "one list for one key under three names: a published value found for the admin key joins every site in one change",
       "why": "The admin key mints an API key for any user, and meeting-api derives the MeetingToken key from it. It shipped as dev-admin-token in compose's .env.example and as CHANGE_ME in the chart's values, and CI, the dashboard harness, the test chart values and the old docs carried more literals; none of them refused anywhere, because the three declarations only carried the internal-secret placeholders. admin-api and meeting-api refuse the declared values at boot (flows does not hold the key), the chart refuses an explicit secrets.adminApiToken on the same list and replaces a release Secret still holding one, and mint-dev-env.sh replaces one found in .env. Four copies of one list drift unless they are held together; a value one of them accepts and another refuses is a stack that boots half-way.",
       "sites": [
         {
-          "path": "meetings/identity/src/admin_api/config.v1.json",
+          "path": "meetings/identity/vexa_identity/config.v1.json",
           "pattern": "\"key\"\\s*:\\s*\"ADMIN_API_TOKEN\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]"
         },
         {
@@ -639,7 +631,7 @@
           "note": "Lite `make up` replaces an .env ADMIN_TOKEN holding one of these"
         },
         {
-          "path": "meetings/shared/deploy/lite/entrypoint.sh",
+          "path": "meetings/shared/deploy/lite/boot/secrets.sh",
           "pattern": "case \"\\$ADMIN_API_TOKEN\" in\\n\\s*([^)\\n]*)\\)",
           "note": "Lite's boot refusal of a given admin key"
         }
@@ -661,7 +653,7 @@
           "flags": "m"
         },
         {
-          "path": "meetings/identity/src/admin_api/config.v1.json",
+          "path": "meetings/identity/vexa_identity/config.v1.json",
           "pattern": "\"key\"\\s*:\\s*\"DB_PASSWORD\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]",
           "flags": "m"
         },
@@ -671,7 +663,7 @@
           "flags": "m"
         },
         {
-          "path": "meetings/shared/deploy/lite/entrypoint.sh",
+          "path": "meetings/shared/deploy/lite/boot/database.sh",
           "pattern": "^\\s*\"\"\\|(postgres\\|[^)\\n]*)\\)\\s*$",
           "note": "Lite's boot refusal"
         },
@@ -721,7 +713,7 @@
           "note": "storage-up refuses these before starting the sidecar"
         },
         {
-          "path": "meetings/shared/deploy/lite/entrypoint.sh",
+          "path": "meetings/shared/deploy/lite/boot/storage.sh",
           "pattern": "^\\s*\"\"\\|(vexa-access-key\\|[^)\\n]*)\\)$",
           "flags": "m",
           "note": "Lite's boot refusal with MINIO_ENDPOINT set"
@@ -754,7 +746,7 @@
       "why": "F208 — a dogfood stage worker had to open each publisher's config.v1.json in turn to learn what to set, because identity's admin-api spelled the key bare (FLOWS_API_URL) while meeting-api and agent-api already carried the VEXA_ prefix; meeting-api's own declaration said as much in its description ('the two publishers that already exist do not even agree with each other'). Fixed by aligning admin-api to the spelling the other two already used (its bare name is still read for one release, with a boot warning); this fact is what keeps a fourth publisher — or a slip back — from reopening the gap.",
       "sites": [
         {
-          "path": "meetings/identity/src/admin_api/config.v1.json",
+          "path": "meetings/identity/vexa_identity/config.v1.json",
           "pattern": "\"key\":\\s*\"([A-Za-z_]*FLOWS[A-Za-z_]*URL)\""
         },
         {
@@ -771,11 +763,11 @@
       "why": "F95 was one secret with three names. This is the same secret with three boot behaviours, and each contract argues its own case in its own description field where no reader compares them.",
       "sites": [
         {
-          "path": "meetings/gateway/src/gateway/config.v1.json",
+          "path": "meetings/gateway/vexa_gateway/config.v1.json",
           "pattern": "\"key\": \"INTERNAL_API_SECRET\",\\s*\\n\\s*\"class\": \"([a-z-]+)\""
         },
         {
-          "path": "meetings/identity/src/admin_api/config.v1.json",
+          "path": "meetings/identity/vexa_identity/config.v1.json",
           "pattern": "\"key\": \"INTERNAL_API_SECRET\",\\s*\\n\\s*\"class\": \"([a-z-]+)\""
         },
         {
@@ -794,8 +786,8 @@
         {
           "value": "required-explicit",
           "sites": [
-            "meetings/gateway/src/gateway/config.v1.json",
-            "meetings/identity/src/admin_api/config.v1.json"
+            "meetings/gateway/vexa_gateway/config.v1.json",
+            "meetings/identity/vexa_identity/config.v1.json"
           ]
         }
       ]
@@ -818,7 +810,7 @@
           "pattern": "_ACTIVE_STATUSES = \\(([^)]*)\\)"
         },
         {
-          "path": "meetings/identity/src/admin_api/schema/models.py",
+          "path": "meetings/identity/vexa_identity/schema/models.py",
           "pattern": "text\\(\\s*\"\\(status IN \\(([^)]*)\\)",
           "all": true,
           "note": "the SQL index predicate, written twice in this file (two indexes) — both must be the same predicate"
@@ -840,7 +832,7 @@
         {
           "value": "active · awaiting_admission · joining · requested · scheduled · stopping",
           "sites": [
-            "meetings/identity/src/admin_api/schema/models.py",
+            "meetings/identity/vexa_identity/schema/models.py",
             "meetings/meeting-api/src/meeting_api/sessions/models.py"
           ]
         },
@@ -934,12 +926,12 @@
           "pattern": "\"Scope\":\\s*\\{[^}]*?\"enum\":\\s*\\[([^\\]]*)\\]"
         },
         {
-          "path": "meetings/identity/src/admin_api/token_scope.py",
+          "path": "meetings/identity/vexa_identity/token_scope.py",
           "pattern": "^VALID_SCOPES: Set\\[str\\] = \\{([^}]*)\\}",
           "flags": "m"
         },
         {
-          "path": "meetings/identity/src/admin_api/schema/sync.py",
+          "path": "meetings/identity/vexa_identity/schema/data_steps.py",
           "pattern": "^_FULL_TOKEN_SCOPES = \\[([^\\]]*)\\]",
           "flags": "m"
         },
@@ -948,7 +940,7 @@
           "pattern": "\"scopes\":\\s*\\{[^}]*?\"enum\":\\s*\\[([^\\]]*)\\]"
         },
         {
-          "path": "meetings/gateway/src/gateway/routes_manifest.py",
+          "path": "meetings/gateway/vexa_gateway/route_table/manifest.py",
           "pattern": "^SCOPES = frozenset\\(\\{([^}]*)\\}\\)",
           "flags": "m"
         }
@@ -961,14 +953,14 @@
       "enforced": true,
       "canonical": "meetings/shared/contracts/routes.v1/routes.schema.json — Route.method",
       "how_to_agree": "change the schema and the loader together",
-      "why": "routes.v1 is the sealed statement of what a manifest may say; routes_manifest.py is what the gateway refuses at boot. A vocabulary the two spell differently is a manifest the gate passes and the edge refuses, or the reverse (architecture pass 4, N50).",
+      "why": "routes.v1 is the sealed statement of what a manifest may say; route_table/manifest.py is what the gateway refuses at boot. A vocabulary the two spell differently is a manifest the gate passes and the edge refuses, or the reverse (architecture pass 4, N50).",
       "sites": [
         {
           "path": "meetings/shared/contracts/routes.v1/routes.schema.json",
           "pattern": "\"Route\":[\\s\\S]*?\"method\":\\s*\\{\\s*\"enum\":\\s*\\[([^\\]]*)\\]"
         },
         {
-          "path": "meetings/gateway/src/gateway/routes_manifest.py",
+          "path": "meetings/gateway/vexa_gateway/route_table/manifest.py",
           "pattern": "^METHODS = frozenset\\(\\{([^}]*)\\}\\)",
           "flags": "m"
         }
@@ -1127,7 +1119,7 @@
           "pattern": "`(tc:meeting:)\\$\\{[a-zA-Z_]+\\}:mutable`"
         },
         {
-          "path": "meetings/gateway/src/gateway/multiplex.py",
+          "path": "meetings/gateway/vexa_gateway/forward/multiplex.py",
           "pattern": "f\"(tc:meeting:)\\{[a-z_]+\\}:mutable\"",
           "note": "the /ws fan-in"
         }
@@ -1180,30 +1172,30 @@
       "fact": "the label every spawned workload carries and the Helm NetworkPolicies select spawned Pods by",
       "kind": "literal",
       "enforced": true,
-      "canonical": "meetings/runtime/src/runtime_kernel/k8s_backend.py — MANAGED_LABEL",
+      "canonical": "meetings/runtime/vexa_runtime/backends/k8s/backend.py — MANAGED_LABEL",
       "how_to_agree": "rename it in both backends and every NetworkPolicy in one change",
       "why": "The runtime stamps it and the chart's policies select on it. A rename on one side leaves spawned Pods outside every workload policy, silently, and only under an enforcing CNI, which CI does not have (architecture pass 4, S54).",
       "sites": [
         {
-          "path": "meetings/runtime/src/runtime_kernel/k8s_backend.py",
+          "path": "meetings/runtime/vexa_runtime/backends/k8s/pod.py",
           "pattern": "^MANAGED_LABEL = \"([^\"]+)\""
         },
         {
-          "path": "meetings/runtime/src/runtime_kernel/docker_backend.py",
+          "path": "meetings/runtime/vexa_runtime/backends/docker/container.py",
           "pattern": "^MANAGED_LABEL = \"([^\"]+)\""
         },
         {
-          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy-workloads.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/network/workloads.yaml",
           "pattern": "^\\s+([a-z.]+): \"true\"$",
           "all": true
         },
         {
-          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/network/ingress-services.yaml",
           "pattern": "^\\s+([a-z.]+): \"true\"$",
           "all": true
         },
         {
-          "path": "meetings/shared/deploy/helm/charts/vexa/templates/networkpolicy-namespace.yaml",
+          "path": "meetings/shared/deploy/helm/charts/vexa/templates/network/namespace.yaml",
           "pattern": "^\\s+([a-z.]+): \"true\"$",
           "all": true
         }
@@ -1215,14 +1207,14 @@
       "kind": "file-bytes",
       "enforced": true,
       "canonical": "shared/docs/licenses/moby-profiles.LICENSE.txt",
-      "how_to_agree": "copy the verbatim upstream licence beside the profile in the runtime package, so every image that carries meetings/runtime/src carries its licence",
-      "why": "runtime_kernel/seccomp-userns.json is Docker Engine's default profile with one rule added. shared/docs/licenses/ holds the verbatim upstream text (shared/docs/licenses/THIRD_PARTY_LICENSES.md); the runtime image's build context is meetings/runtime, so the copy that travels with the bytes must live there.",
+      "how_to_agree": "copy the verbatim upstream licence beside the profile in the runtime package, so every image that carries the runtime package carries its licence",
+      "why": "vexa_runtime/backends/process/seccomp-userns.json is Docker Engine's default profile with one rule added. shared/docs/licenses/ holds the verbatim upstream text (shared/docs/licenses/THIRD_PARTY_LICENSES.md); the runtime image takes the runtime package only, so the copy that travels with the bytes must live there.",
       "sites": [
         {
           "path": "shared/docs/licenses/moby-profiles.LICENSE.txt"
         },
         {
-          "path": "meetings/runtime/src/runtime_kernel/seccomp-userns.LICENSE.txt"
+          "path": "meetings/runtime/vexa_runtime/backends/process/seccomp-userns.LICENSE.txt"
         }
       ]
     },
@@ -1239,10 +1231,10 @@
           "path": "meetings/meeting-api/src/meeting_api/release_version.py"
         },
         {
-          "path": "meetings/transcription/src/transcription/release_version.py"
+          "path": "meetings/transcription/vexa_transcription/version.py"
         },
         {
-          "path": "meetings/runtime/src/runtime_kernel/release_version.py"
+          "path": "meetings/runtime/vexa_runtime/version.py"
         }
       ]
     }

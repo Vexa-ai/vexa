@@ -1,6 +1,6 @@
 # Vexa Lite
 
-The whole v0.12 control plane in **one container**. The simplest way to self-host — `make lite`
+The whole control plane in **one container**. The simplest way to self-host — `make lite`
 from the repo root provisions PostgreSQL + a storage sidecar (versitygw) and runs everything else in a single image.
 
 ## Why
@@ -104,7 +104,7 @@ display (cookie only it holds) and audio daemon. There is no shared screen, so n
 Each bot's browser runs with Chromium's sandbox, and with none of the bot's own environment. The
 sandbox is built on user namespaces, which Docker's default seccomp profile refuses, so `make up`
 starts the container under
-[`seccomp-userns.json`](../../../runtime/src/runtime_kernel/seccomp-userns.json): Docker Engine
+[`seccomp-userns.json`](../../../runtime/vexa_runtime/backends/process/seccomp-userns.json): Docker Engine
 29.6.2's default profile ([moby/profiles](https://github.com/moby/profiles), Apache-2.0) with one
 rule added, letting a process without `CAP_SYS_ADMIN` call `clone`/`unshare` for new namespaces and
 `chroot` inside one. Only the bots keep that: every service starts through `bin/no-user-namespaces`,
@@ -127,10 +127,30 @@ The repo-root `.env` (auto-seeded from `meetings/shared/deploy/compose/.env` if 
 | `IMAGE_TAG` | `latest` | the `vexaai/vexa-lite` tag to pull (a local `vexa-lite:dev` build wins) |
 | `DB_PASSWORD` | minted by `make up` | the database password. There is no default: `make up` mints one into `.env` when it is unset or a published value (`postgres`), and sets it on the postgres sidecar on every run — so a volume created with the old `postgres` password moves to it without a separate step. Running the image yourself, pass your database's password; the entrypoint refuses to start without one. |
 | `RUNTIME_API_TOKEN` | minted per boot | the runtime caller credential. Not exported to the container's programs: the entrypoint renders it into the environment of the runtime and meeting-api only (a root-only copy of the supervisor config at `/run/vexa/supervisord.conf`). `make test` checks that no other process holds it. |
+| `RUNTIME_CALLBACK_SECRET` | a given `RUNTIME_API_TOKEN`, else minted per boot | what the runtime signs its events to meeting-api with; rendered into the environment of those two only |
+| `MEETING_TOKEN_SECRET` | the given admin token, else minted | signs the token each bot carries. `make up` mints one of its own beside a new `ADMIN_TOKEN` |
+| `BOT_REDIS_PASSWORD_SECRET` | the given admin token, else minted | each bot's own Redis password is derived from it; minted like the one above |
 
 `make` variables (not `.env`) for the bundled local STT: `LOCAL_STT=1` (off by default),
 `WHISPER_MODEL` (`Systran/faster-whisper-tiny.en`), `WHISPER_IMAGE`, `HOST_STT_PORT` (`8083`). When
 `LOCAL_STT=1`, the bundled server overrides `TRANSCRIPTION_SERVICE_URL` for you.
+
+
+An install that already has an admin token and no value for the last two keeps the values it ran with, so
+its bots' tokens and passwords stay valid. Two keys may hold the same value.
+
+## What is in this folder
+
+- `bin/` — Programs the image ships
+- `boot/` — The steps of the start, one file per subject
+- `mk/` — Make targets for the image itself
+- `tests/` — What the image and a running container must hold
+- `Dockerfile.lite` — The image, stage by stage
+- `Makefile` — Running the container: up, test, down
+- `entrypoint.sh` — The order of the start; each step is in `boot/`
+- `probe.sh` — Is it up? One whole journey through the gateway
+- `storage-credentials.sh` — Mints the storage key pair into `.env`
+- `supervisord.conf` — What runs inside: one program per service
 
 ## Debugging
 

@@ -94,7 +94,7 @@ def test_delete_meeting_passes_the_unwatched_worker_refusal_through(client, gate
 
 # ── identity: the person's settings and workspace regime ───
 
-IDENTITY_PKG = REPO / "meetings" / "identity" / "src" / "admin_api"
+IDENTITY_PKG = REPO / "meetings" / "identity" / "vexa_identity"
 IDENTITY_MANIFEST = json.loads((IDENTITY_PKG / "mcp.tools.v1.json").read_text())
 IDENTITY_OPENAPI = json.loads((IDENTITY_PKG / "mcp.tools.v1.openapi.json").read_text())
 

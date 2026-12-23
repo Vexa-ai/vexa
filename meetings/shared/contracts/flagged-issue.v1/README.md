@@ -23,4 +23,4 @@ from `FLAG_TRACE` (the bot's `X-Trace-Id` at capture time). This is the **O-OBS-
 "trace bugs precisely" and "replay and fix" become one key, not two disconnected loops.
 
 `gate:schema` validates goldens ≡ schema. **UNSEALED** (in development) — not yet frozen in
-`shared/checks/seals/contracts.seal.json`.
+`meetings/shared/checks/seals/contracts.json`.

@@ -12,10 +12,11 @@ import pytest
 
 import _profiles
 
-from runtime_kernel.k8s_backend import (CA_BUNDLE_FILE, EXTRA_CA_ENV, EXTRA_CA_FILE, EXTRA_CA_SCRIPT,
-                                        K8sBackend, build_pod, extra_ca)
-from runtime_kernel.models import Resources
-from runtime_kernel.profiles import Runnable
+from vexa_runtime.backends.k8s.secrets import CA_BUNDLE_FILE, EXTRA_CA_ENV, EXTRA_CA_FILE, EXTRA_CA_SCRIPT, extra_ca
+from vexa_runtime.backends.k8s.backend import K8sBackend
+from vexa_runtime.backends.k8s.pod import build_pod
+from vexa_runtime.spec.shapes import Resources
+from vexa_runtime.profiles.runnable import Runnable
 
 CM = json.dumps({"configMap": "corp-ca", "key": "ca.crt", "awsCaBundle": True})
 
@@ -123,7 +124,7 @@ def test_bundle_script_writes_system_bundle_plus_extra(tmp_path):
 
 
 def test_a_secret_key_that_is_a_model_or_control_plane_secret_is_refused():
-    from runtime_kernel import workload_env
+    from vexa_runtime.spec import env as workload_env
     key = sorted(workload_env.REFUSED_SECRET_KEYS)[0]
     with pytest.raises(ValueError):
         extra_ca({EXTRA_CA_ENV: json.dumps({"secret": "vexa-secrets", "key": key})})
@@ -133,7 +134,7 @@ def test_a_secret_key_that_is_a_model_or_control_plane_secret_is_refused():
 
 def _spawned(monkeypatch, profile: str, env: dict) -> dict:
     """Start the REAL registry's profile through K8sBackend, with the chart's runtime env."""
-    from runtime_kernel import default_registry
+    from vexa_runtime import default_registry
     monkeypatch.setenv("BROWSER_IMAGE", "vexaai/vexa-bot:t")
     monkeypatch.setenv(EXTRA_CA_ENV, json.dumps({"configMap": "corp-ca", "key": "ca-bundle.crt",
                                                  "awsCaBundle": True}))

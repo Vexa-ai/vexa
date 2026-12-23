@@ -11,11 +11,12 @@ import pytest
 
 import _profiles
 from k8s_fake import FakeApi
-from runtime_kernel import Runtime
-from runtime_kernel.k8s_backend import K8sBackend, apply_shm
-from runtime_kernel.models import WorkloadSpec
-from runtime_kernel.profiles import default_registry
-from runtime_kernel.workload_env import StoreConfig
+from vexa_runtime import Runtime
+from vexa_runtime.backends.k8s.backend import K8sBackend
+from vexa_runtime.backends.k8s.pod import apply_shm
+from vexa_runtime.spec.shapes import WorkloadSpec
+from vexa_runtime.profiles.deployment import default_registry
+from vexa_runtime.spec.env import StoreConfig
 
 
 @pytest.fixture(autouse=True)

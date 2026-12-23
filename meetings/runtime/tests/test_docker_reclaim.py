@@ -12,9 +12,10 @@ stages the same race against a real daemon wherever docker is available.
 """
 import pytest
 
-from runtime_kernel import docker_backend
-from runtime_kernel.backend import WorkloadHandle
-from runtime_kernel.docker_backend import DockerBackend
+from vexa_runtime.backends.docker import backend as docker_backend
+from vexa_runtime.backends.port import WorkloadHandle
+from vexa_runtime.backends.docker.backend import DockerBackend
+from vexa_runtime.backends.docker.engine import Engine
 
 
 class _Resp:
@@ -34,7 +35,7 @@ def _scripted_backend(monkeypatch, responses):
         calls.append((method, path, kw.get("timeout")))
         return script.pop(0) if len(script) > 1 else script[0]
 
-    monkeypatch.setattr(DockerBackend, "_req", fake_req)
+    monkeypatch.setattr(Engine, "request", fake_req)
     monkeypatch.setattr(docker_backend, "_reclaim_sleep", lambda s: None)
     return DockerBackend(), calls
 
@@ -62,7 +63,7 @@ def test_cleanup_409_confirms_the_concurrent_removers_reclaim(monkeypatch):
         ],
     )
     be.cleanup(_H)
-    # the poll's own 2s bound is part of the contract: _req's default 30s would let one
+    # the poll's own 2s bound is part of the contract: the engine's default 30s would let one
     # stalled inspect stretch the confirm window far past its deadline
     assert calls == [
         ("DELETE", "/containers/vexa-wl-1?force=true", None),
@@ -117,7 +118,7 @@ def test_cleanup_409_keeps_polling_through_a_daemon_blip(monkeypatch):
             raise item
         return item
 
-    monkeypatch.setattr(DockerBackend, "_req", fake_req)
+    monkeypatch.setattr(Engine, "request", fake_req)
     monkeypatch.setattr(docker_backend, "_reclaim_sleep", lambda s: None)
     DockerBackend().cleanup(_H)
     assert len(calls) == 3
@@ -136,7 +137,7 @@ def test_cleanup_409_with_the_daemon_gone_says_so_instead_of_claiming_presence(m
             return _Resp(409, '{"message":"removal of container vexa-wl-1 is already in progress"}')
         raise ConnectionError("daemon gone")
 
-    monkeypatch.setattr(DockerBackend, "_req", fake_req)
+    monkeypatch.setattr(Engine, "request", fake_req)
     with pytest.raises(RuntimeError, match="could not be confirmed"):
         DockerBackend().cleanup(_H)
 

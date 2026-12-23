@@ -1,0 +1,242 @@
+{
+  "meetings/credential-broker/src/credential_broker/metadata.py": {
+    "assertion_nonces": {
+      "expires": "REAL",
+      "nonce": "TEXT PRIMARY KEY"
+    },
+    "audit": {
+      "action": "TEXT",
+      "actor": "TEXT",
+      "at": "REAL",
+      "connection": "TEXT",
+      "operation_id": "TEXT",
+      "outcome": "TEXT",
+      "receipt": "TEXT",
+      "seq": "INTEGER PRIMARY KEY",
+      "session": "TEXT",
+      "vault_request_id": "TEXT",
+      "version": "INTEGER"
+    },
+    "broker_meta": {
+      "key": "TEXT PRIMARY KEY",
+      "value": "TEXT NOT NULL"
+    },
+    "connections": {
+      "account": "TEXT NOT NULL DEFAULT ''",
+      "actor": "TEXT",
+      "approved_host": "TEXT NOT NULL DEFAULT ''",
+      "created": "REAL",
+      "grants": "TEXT NOT NULL DEFAULT ''",
+      "id": "TEXT PRIMARY KEY",
+      "label": "TEXT",
+      "oauth_app_version": "INTEGER NOT NULL DEFAULT 0",
+      "provider": "TEXT NOT NULL DEFAULT 'custom_secret'",
+      "session": "TEXT",
+      "setup_request": "TEXT NOT NULL DEFAULT ''",
+      "setup_spec": "TEXT NOT NULL DEFAULT ''",
+      "status": "TEXT",
+      "touched": "REAL NOT NULL DEFAULT 0",
+      "version": "INTEGER DEFAULT 0"
+    },
+    "draft_requests": {
+      "actor": "TEXT",
+      "connection": "TEXT",
+      "fingerprint": "TEXT",
+      "id": "TEXT PRIMARY KEY",
+      "result": "TEXT"
+    },
+    "drafts": {
+      "actor": "TEXT NOT NULL",
+      "connection": "TEXT NOT NULL",
+      "created": "REAL NOT NULL",
+      "draft_id": "TEXT PRIMARY KEY"
+    },
+    "oauth_states": {
+      "actor": "TEXT",
+      "connection": "TEXT",
+      "expires": "REAL",
+      "grant_name": "TEXT NOT NULL DEFAULT ''",
+      "session": "TEXT",
+      "state_hash": "TEXT PRIMARY KEY"
+    },
+    "preferences": {
+      "actor": "TEXT PRIMARY KEY",
+      "updated": "REAL NOT NULL",
+      "value": "TEXT NOT NULL"
+    },
+    "sensor_grants": {
+      "actor": "TEXT NOT NULL",
+      "connection": "TEXT NOT NULL",
+      "created": "REAL NOT NULL",
+      "expires": "REAL NOT NULL",
+      "id": "TEXT PRIMARY KEY",
+      "issued_via": "TEXT NOT NULL DEFAULT ''",
+      "revoked": "REAL NOT NULL DEFAULT 0",
+      "scope": "TEXT NOT NULL"
+    }
+  },
+  "meetings/identity/vexa_identity/schema/models.py": {
+    "api_tokens": {
+      "created_at": "Column(DateTime, server_default=func.now())",
+      "expires_at": "Column(DateTime, nullable=True)",
+      "id": "Column(Integer, primary_key=True, index=True)",
+      "kind": "Column(String(16), nullable=False, server_default=text(\"'key'\"))",
+      "last_used_at": "Column(DateTime, nullable=True)",
+      "name": "Column(String(255), nullable=True)",
+      "scopes": "Column(ARRAY(Text), nullable=False, server_default=text(\"'{}'::text[]\"))",
+      "token": "Column(String(255), unique=True, index=True, nullable=True)",
+      "token_hash": "Column(String(64), nullable=True)",
+      "user_id": "Column(Integer, ForeignKey('users.id'), nullable=False, index=True)"
+    },
+    "invites": {
+      "created_at": "Column(String(40), nullable=True)",
+      "created_by": "Column(String(128), nullable=True)",
+      "data": "Column(JSONB, nullable=False, server_default=text(\"'{}'::jsonb\"), default=lambda: {})",
+      "expires_at": "Column(BigInteger, nullable=False)",
+      "id": "Column(String(32), primary_key=True)",
+      "max_uses": "Column(Integer, nullable=False, server_default='1', default=1)",
+      "mode": "Column(String(16), nullable=False, server_default=text(\"'open'\"), default='open')",
+      "resource": "Column(String(160), nullable=False, index=True)",
+      "revoked": "Column(Boolean, nullable=False, server_default=text('false'), default=False)",
+      "role": "Column(String(16), nullable=False)",
+      "token_hash": "Column(String(64), nullable=False, unique=True)",
+      "uses": "Column(Integer, nullable=False, server_default='0', default=0)"
+    },
+    "meeting_sessions": {
+      "id": "Column(Integer, primary_key=True, index=True)",
+      "meeting_id": "Column(Integer, ForeignKey('meetings.id'), nullable=False, index=True)",
+      "session_start_time": "Column(DateTime(timezone=True), nullable=False, server_default=func.now())",
+      "session_uid": "Column(String, nullable=False, index=True)"
+    },
+    "meetings": {
+      "bot_container_id": "Column(String(255), nullable=True)",
+      "created_at": "Column(DateTime, server_default=func.now(), index=True)",
+      "data": "Column(JSONB, nullable=False, server_default=text(\"'{}'::jsonb\"), default=lambda: {})",
+      "end_time": "Column(DateTime, nullable=True)",
+      "id": "Column(Integer, primary_key=True, index=True)",
+      "platform": "Column(String(100), nullable=False)",
+      "platform_specific_id": "Column(String(255), index=True, nullable=True)",
+      "start_time": "Column(DateTime, nullable=True)",
+      "status": "Column(String(50), nullable=False, default='requested', index=True)",
+      "updated_at": "Column(DateTime, server_default=func.now(), onupdate=func.now())",
+      "user_id": "Column(Integer, nullable=False, index=True)"
+    },
+    "memberships": {
+      "added_at": "Column(String(40), nullable=True)",
+      "added_by": "Column(String(128), nullable=True)",
+      "data": "Column(JSONB, nullable=False, server_default=text(\"'{}'::jsonb\"), default=lambda: {})",
+      "position": "Column(Integer, nullable=False, server_default='0', default=0)",
+      "principal_id": "Column(String(128), primary_key=True)",
+      "resource": "Column(String(160), primary_key=True, index=True)",
+      "role": "Column(String(16), nullable=False)"
+    },
+    "org_members": {
+      "created_at": "Column(DateTime, server_default=func.now(), default=func.now())",
+      "org_id": "Column(String(64), ForeignKey('orgs.id', ondelete='CASCADE'), primary_key=True)",
+      "role": "Column(String(32), nullable=False, server_default=text(\"'member'\"), default='member')",
+      "user_id": "Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), primary_key=True, index=True)"
+    },
+    "orgs": {
+      "billing_account": "Column(String(255), nullable=True)",
+      "created_at": "Column(DateTime, server_default=func.now(), default=func.now())",
+      "crm_org_id": "Column(String(255), nullable=True)",
+      "data": "Column(JSONB, nullable=False, server_default=text(\"'{}'::jsonb\"), default=lambda: {})",
+      "id": "Column(String(64), primary_key=True)",
+      "kind": "Column(String(16), nullable=False, server_default=text(\"'org'\"), default='org')",
+      "name": "Column(String(200), nullable=False)",
+      "policy_source": "Column(String(255), nullable=False, server_default=text(\"'_global'\"), default='_global')"
+    },
+    "person_photos": {
+      "checked_at": "Column(Float, nullable=False, server_default='0')",
+      "content_type": "Column(String(32), nullable=False, server_default='')",
+      "object_key": "Column(String(255), nullable=False, server_default='')",
+      "origin": "Column(String(64), nullable=False, server_default='')",
+      "provider": "Column(String(16), nullable=False, server_default='')",
+      "sha256": "Column(String(64), nullable=False, server_default='')",
+      "source": "Column(String(16), primary_key=True)",
+      "updated_at": "Column(Float, nullable=False, server_default='0')",
+      "user_id": "Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)"
+    },
+    "platform_settings": {
+      "key": "Column(String(64), primary_key=True)",
+      "updated_at": "Column(DateTime, server_default=func.now(), onupdate=func.now())",
+      "value": "Column(JSONB, nullable=False, server_default=text(\"'{}'::jsonb\"), default=lambda: {})"
+    },
+    "principals": {
+      "bills_to": "Column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), nullable=True)",
+      "created_at": "Column(DateTime, server_default=func.now(), default=func.now())",
+      "id": "Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)",
+      "kind": "Column(String(16), nullable=False, server_default=text(\"'workspace'\"), default='workspace')",
+      "status": "Column(String(16), nullable=False, server_default=text(\"'active'\"), default='active')",
+      "workspace_id": "Column(String(255), nullable=True)"
+    },
+    "transcriptions": {
+      "created_at": "Column(DateTime, default=datetime.utcnow)",
+      "end_time": "Column(Float, nullable=False)",
+      "id": "Column(Integer, primary_key=True, index=True)",
+      "language": "Column(String(10), nullable=True)",
+      "meeting_id": "Column(Integer, ForeignKey('meetings.id'), nullable=False, index=True)",
+      "segment_id": "Column(String, nullable=True)",
+      "session_uid": "Column(String, nullable=True, index=True)",
+      "source": "Column(String(32), nullable=True)",
+      "speaker": "Column(String(255), nullable=True)",
+      "start_time": "Column(Float, nullable=False)",
+      "text": "Column(Text, nullable=False)"
+    },
+    "users": {
+      "created_at": "Column(DateTime, server_default=func.now(), default=func.now())",
+      "data": "Column(JSONB, nullable=False, server_default=text(\"'{}'::jsonb\"), default=lambda: {})",
+      "email": "Column(String(255), unique=True, index=True, nullable=False)",
+      "id": "Column(Integer, primary_key=True, index=True)",
+      "image_url": "Column(Text)",
+      "max_concurrent_bots": "Column(Integer, nullable=False, server_default='3', default=3)",
+      "name": "Column(String(100))",
+      "org_id": "Column(String(64), nullable=False, server_default=text(\"'default'\"), default=DEFAULT_ORG_ID)"
+    },
+    "workspaces": {
+      "archived_at": "Column(DateTime, nullable=True)",
+      "connections": "Column(JSONB, nullable=False, server_default=text(\"'[]'::jsonb\"), default=lambda: [])",
+      "id": "Column(String(128), primary_key=True)",
+      "kind": "Column(String(16), nullable=False, server_default=text(\"'normal'\"), default='normal')",
+      "org_id": "Column(String(64), nullable=False, server_default=text(\"'default'\"), default=DEFAULT_ORG_ID)",
+      "owner": "Column(String(128), nullable=True)",
+      "slug": "Column(String(128), nullable=False, unique=True)",
+      "updated_at": "Column(DateTime, server_default=func.now(), default=func.now())",
+      "visibility": "Column(String(16), nullable=False, server_default=text(\"'closed'\"), default='closed')"
+    }
+  },
+  "meetings/meeting-api/src/meeting_api/sessions/models.py": {
+    "meeting_sessions": {
+      "id": "Column(Integer, primary_key=True, index=True)",
+      "meeting_id": "Column(Integer, ForeignKey('meetings.id'), nullable=False, index=True)",
+      "session_start_time": "Column(DateTime(timezone=True), nullable=False, server_default=func.now())",
+      "session_uid": "Column(String, nullable=False, index=True)"
+    },
+    "meetings": {
+      "bot_container_id": "Column(String(255), nullable=True)",
+      "created_at": "Column(DateTime, server_default=func.now(), index=True)",
+      "data": "Column(JSONB, nullable=False, server_default=text(\"'{}'::jsonb\"), default=lambda: {})",
+      "end_time": "Column(DateTime, nullable=True)",
+      "id": "Column(Integer, primary_key=True, index=True)",
+      "platform": "Column(String(100), nullable=False)",
+      "platform_specific_id": "Column(String(255), index=True, nullable=True)",
+      "start_time": "Column(DateTime, nullable=True)",
+      "status": "Column(String(50), nullable=False, default='requested', index=True)",
+      "updated_at": "Column(DateTime, server_default=func.now(), onupdate=func.now())",
+      "user_id": "Column(Integer, nullable=False, index=True)"
+    },
+    "transcriptions": {
+      "created_at": "Column(DateTime, default=datetime.utcnow)",
+      "end_time": "Column(Float, nullable=False)",
+      "id": "Column(Integer, primary_key=True, index=True)",
+      "language": "Column(String(10), nullable=True)",
+      "meeting_id": "Column(Integer, ForeignKey('meetings.id'), nullable=False, index=True)",
+      "segment_id": "Column(String, nullable=True)",
+      "session_uid": "Column(String, nullable=True, index=True)",
+      "source": "Column(String(32), nullable=True)",
+      "speaker": "Column(String(255), nullable=True)",
+      "start_time": "Column(Float, nullable=False)",
+      "text": "Column(Text, nullable=False)"
+    }
+  }
+}

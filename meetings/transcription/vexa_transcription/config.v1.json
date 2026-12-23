@@ -1,0 +1,256 @@
+{
+ "contract": "config.v1",
+ "service": "transcription",
+ "keys": [
+  {
+   "key": "API_TOKEN",
+   "class": "required-explicit",
+   "secret": true,
+   "description": "the token every caller sends to POST /v1/audio/transcriptions; give the same value to whatever sends audio here",
+   "forbidden_values": [
+    "changeme",
+    "change-me",
+    "CHANGE-ME",
+    "default",
+    "secret"
+   ],
+   "targets": []
+  },
+  {
+   "key": "MODEL_SIZE",
+   "class": "defaulted",
+   "default": "large-v3-turbo",
+   "description": "which speech model is loaded",
+   "targets": []
+  },
+  {
+   "key": "DEVICE",
+   "class": "defaulted",
+   "default": "cuda",
+   "description": "cuda or cpu",
+   "targets": []
+  },
+  {
+   "key": "COMPUTE_TYPE",
+   "class": "defaulted",
+   "default": "int8",
+   "description": "number format the model computes in",
+   "targets": []
+  },
+  {
+   "key": "CPU_THREADS",
+   "type": "integer",
+   "class": "defaulted",
+   "default": "0",
+   "description": "threads on a CPU; 0 lets the library choose",
+   "targets": []
+  },
+  {
+   "key": "WARMUP",
+   "type": "boolean",
+   "class": "defaulted",
+   "default": "false",
+   "description": "one short transcription before the worker reports healthy, so the first caller does not wait for it",
+   "targets": []
+  },
+  {
+   "key": "WORKER_ID",
+   "class": "defaulted",
+   "default": "1",
+   "description": "this worker's name in the health answer and the log",
+   "targets": []
+  },
+  {
+   "key": "PORT",
+   "type": "integer",
+   "class": "defaulted",
+   "default": "8000",
+   "description": "port the service listens on",
+   "targets": []
+  },
+  {
+   "key": "LOG_LEVEL",
+   "class": "defaulted",
+   "default": "info",
+   "description": "how much is logged",
+   "targets": []
+  },
+  {
+   "key": "VEXA_ENV",
+   "class": "defaulted",
+   "default": "development",
+   "description": "production turns the API pages off",
+   "targets": []
+  },
+  {
+   "key": "BEAM_SIZE",
+   "type": "integer",
+   "class": "defaulted",
+   "default": "5",
+   "description": "decoding: beams kept",
+   "targets": []
+  },
+  {
+   "key": "BEST_OF",
+   "type": "integer",
+   "class": "defaulted",
+   "default": "5",
+   "description": "decoding: candidates compared",
+   "targets": []
+  },
+  {
+   "key": "COMPRESSION_RATIO_THRESHOLD",
+   "type": "number",
+   "class": "defaulted",
+   "default": "1.8",
+   "description": "above this a segment repeats itself too much to be believed",
+   "targets": []
+  },
+  {
+   "key": "LOG_PROB_THRESHOLD",
+   "type": "number",
+   "class": "defaulted",
+   "default": "-1.0",
+   "description": "below this a segment is not believed",
+   "targets": []
+  },
+  {
+   "key": "NO_SPEECH_THRESHOLD",
+   "type": "number",
+   "class": "defaulted",
+   "default": "0.6",
+   "description": "above this a segment counts as silence",
+   "targets": []
+  },
+  {
+   "key": "CONDITION_ON_PREVIOUS_TEXT",
+   "type": "boolean",
+   "class": "defaulted",
+   "default": "false",
+   "description": "feed earlier text to the model",
+   "targets": []
+  },
+  {
+   "key": "PROMPT_RESET_ON_TEMPERATURE",
+   "type": "number",
+   "class": "defaulted",
+   "default": "0.3",
+   "description": "forget the prompt above this temperature",
+   "targets": []
+  },
+  {
+   "key": "REPETITION_PENALTY",
+   "type": "number",
+   "class": "defaulted",
+   "default": "1.1",
+   "description": "decoding: cost of repeating a token",
+   "targets": []
+  },
+  {
+   "key": "NO_REPEAT_NGRAM_SIZE",
+   "type": "integer",
+   "class": "defaulted",
+   "default": "3",
+   "description": "decoding: length of a phrase that may not repeat",
+   "targets": []
+  },
+  {
+   "key": "VAD_FILTER",
+   "type": "boolean",
+   "class": "defaulted",
+   "default": "true",
+   "description": "cut silence before the model hears it",
+   "targets": []
+  },
+  {
+   "key": "VAD_FILTER_THRESHOLD",
+   "type": "number",
+   "class": "defaulted",
+   "default": "0.5",
+   "description": "how sure the silence filter must be of speech",
+   "targets": []
+  },
+  {
+   "key": "VAD_MIN_SILENCE_DURATION_MS",
+   "type": "integer",
+   "class": "defaulted",
+   "default": "160",
+   "description": "a pause this long ends a segment; a request may set its own",
+   "targets": []
+  },
+  {
+   "key": "VAD_MAX_SPEECH_DURATION_S",
+   "type": "number",
+   "former_values": {"inf": "inf"},
+   "class": "defaulted",
+   "default": "15.0",
+   "description": "the longest segment before it is cut; a request may set its own",
+   "targets": []
+  },
+  {
+   "key": "USE_TEMPERATURE_FALLBACK",
+   "type": "boolean",
+   "class": "defaulted",
+   "default": "false",
+   "description": "try again at higher temperatures when an answer looks made up",
+   "targets": []
+  },
+  {
+   "key": "MAX_ACTIVE_REQUESTS",
+   "type": "integer",
+   "class": "defaulted",
+   "default": "(20 on cuda, 2 elsewhere)",
+   "description": "requests transcribed at once; unset: 20 on cuda, 2 elsewhere",
+   "targets": []
+  },
+  {
+   "key": "MAX_CONCURRENT_TRANSCRIPTIONS",
+   "type": "integer",
+   "class": "defaulted",
+   "default": "(the default of MAX_ACTIVE_REQUESTS)",
+   "description": "the earlier name of MAX_ACTIVE_REQUESTS, read when that one is unset",
+   "targets": []
+  },
+  {
+   "key": "MAX_QUEUE_SIZE",
+   "type": "integer",
+   "class": "defaulted",
+   "default": "10",
+   "description": "requests that may wait for a slot",
+   "targets": []
+  },
+  {
+   "key": "FAIL_FAST_WHEN_BUSY",
+   "type": "boolean",
+   "class": "defaulted",
+   "default": "true",
+   "description": "refuse at once instead of queueing",
+   "targets": []
+  },
+  {
+   "key": "BUSY_RETRY_AFTER_S",
+   "type": "integer",
+   "class": "defaulted",
+   "default": "1",
+   "description": "the Retry-After a busy answer carries",
+   "targets": []
+  },
+  {
+   "key": "REALTIME_RESERVED_SLOTS",
+   "type": "integer",
+   "class": "defaulted",
+   "default": "1",
+   "description": "slots a deferred request never takes",
+   "targets": []
+  },
+  {
+   "key": "TRANSCRIPTION_TIMEOUT_S",
+   "type": "number",
+   "former_values": {"inf": "inf"},
+   "class": "defaulted",
+   "default": "120.0",
+   "description": "seconds one request may take before its slot is freed",
+   "targets": []
+  }
+ ]
+}

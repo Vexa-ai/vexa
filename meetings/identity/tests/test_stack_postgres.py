@@ -13,10 +13,8 @@ import pytest
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import Session
 
-from admin_api.schema.models import (
-    APIToken, Base, Meeting, MeetingSession, Transcription, User,
-)
-from admin_api.schema.sync import ensure_schema_sync
+from vexa_identity.schema.models import APIToken, Base, Meeting, MeetingSession, Transcription, User
+from vexa_identity.schema.sync import ensure_schema_sync
 
 from conftest import requires_docker
 
@@ -205,8 +203,8 @@ def test_meeting_active_unique_index_blocked_fails_closed(engine):
          admin-api boots green with a decorative backstop.
       4. resolve the duplicate → convergence succeeds and the index is present and unique.
     """
-    from admin_api.schema.errors import SchemaInvariantError
-    from admin_api.schema.sync import ensure_schema_sync
+    from vexa_identity.schema.errors import SchemaInvariantError
+    from vexa_identity.schema.sync import ensure_schema_sync
 
     idx_name = "uq_meeting_active_user_platform_native"
     key = dict(user_id=99, platform="google_meet", platform_specific_id="blk-ced-idx")
@@ -245,7 +243,7 @@ def test_backfill_grandfathers_pre_scope_tokens(engine):
     """MIGRATION-0004 (issue #578) — a 0.10-era api_tokens table has no `scopes` column. The pass
     that adds it fills every row with '{}', and those rows (unscoped = allow-all on 0.10) are
     converged to the full valid-scope set in the same pass. Re-running changes nothing."""
-    from admin_api.schema.sync import ensure_schema_sync
+    from vexa_identity.schema.sync import ensure_schema_sync
 
     with Session(engine) as s:
         u = User(email="legacy@vexa.ai", name="Legacy", max_concurrent_bots=3)
@@ -268,7 +266,7 @@ def test_backfill_grandfathers_pre_scope_tokens(engine):
 def test_an_empty_scope_token_is_never_widened(engine):
     """A row whose `scopes` column already exists is never rewritten: '{}' is a key with no access
     (the read path denies it), and a convergence must not grant it any. A scoped row stays as is."""
-    from admin_api.schema.sync import ensure_schema_sync
+    from vexa_identity.schema.sync import ensure_schema_sync
 
     with Session(engine) as s:
         u = User(email="noscope@vexa.ai", name="No scope", max_concurrent_bots=3)

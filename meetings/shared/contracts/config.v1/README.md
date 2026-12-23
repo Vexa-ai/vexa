@@ -55,6 +55,15 @@ published secret. **A key that looks configured and is not is worse than one tha
 only the declaration knows which literals were ever shipped. The refusal names the KEY, never the
 value.
 
+**`type`, `minimum`, `maximum`, `former_values`** say what a set value must be: a whole number, a number, a
+switch (`true`, `1`, `yes`, `on` and their opposites) or an http(s) address, and its range. A value that is not
+that refuses the boot, and one message names every such key together with the missing ones, never a value. Empty
+is unset. `former_values` are the values an earlier release read otherwise. Each keeps the meaning it had, with a
+warning: a list when each meant the default, or an object that says what each meant, such as
+`{"1": "false", "2m": null, "inf": "inf"}` (null is the default; a required setting has none, so there such a value
+refuses the boot). An empty one is refused, since empty is unset. A yes/no setting's `former_values` hold in any
+letter case; only `true` and `false` themselves are matched as written. Only `vexa_shared.settings_check` reads these four; `preflight.py` ignores them.
+
 ```json
 {
   "contract": "config.v1",
@@ -136,7 +145,7 @@ For every adopted service (meeting-api, runtime and the others that ship a `conf
 | service | declaration | boot hook |
 |---|---|---|
 | meeting-api | `meetings/meeting-api/src/meeting_api/config.v1.json` | `__main__._require_config` → `preflight()` |
-| runtime | `meetings/runtime/src/runtime_kernel/config.v1.json` | `__main__.build_production_app` → `preflight()` |
+| runtime | `meetings/runtime/vexa_runtime/service/config.v1.json` | `__main__.build_production_app` → `preflight()` |
 
 | dashboard (by family) | `meetings/clients/dashboard/config.v1.json` | none — TypeScript; reads scanned as `process.env.KEY` |
 

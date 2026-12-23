@@ -10,7 +10,7 @@ dependencies = [
     # TestClient transport for the unit tests (httpx is also the real DownstreamClient runtime).
     "httpx>=0.27",
     "pydantic>=2",
-    # fastapi-guard: the per-address guard of HTTP and /ws (edge_guard.py), the version the lock and
+    # fastapi-guard: the per-address guard of HTTP and /ws (admission/address_guard.py), the version the lock and
     # the licence list name. Below the next major, which may rename configuration fields.
     "fastapi-guard>=8.1.2,<9.0",
     # guard-core redacts Authorization, Cookie, X-API-Key and query credentials in the request
@@ -20,7 +20,7 @@ dependencies = [
     # (OpenSSL through cryptography). Apache-2.0 OR BSD-3-Clause.
     "cryptography>=50.0.1,<51",
     # The bot-account live view: the edge relays /bot-accounts/sessions/{id}/vnc to meeting-api's
-    # websocket as a client (vnc_relay.py). Already in the lock through uvicorn[standard].
+    # websocket as a client (forward/vnc_relay.py). Already in the lock through uvicorn[standard].
     "websockets>=15,<18",
 ]
 
@@ -36,10 +36,11 @@ production = ["uvicorn[standard]>=0.34,<1", "redis>=5.2.1,<6", "websockets>=15,<
 package = false
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "vexa_gateway"]
 # tests/conformance, tests/meeting-status-ws and tests/webhook-signing are packages of their own (a
 # pyproject.toml, a lock) and run from their folders.
 # The other names are pytest's defaults, which this setting replaces.
 norecursedirs = ["conformance", "meeting-status-ws", "webhook-signing", "*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}"]
-pythonpath = ["src", "tests"]
+# "tests" holds the shared fakes (conftest.py); test_address_guard.py lends its guard settings.
+pythonpath = [".", "tests", "vexa_gateway/admission/tests", "../shared/library"]
 asyncio_mode = "auto"

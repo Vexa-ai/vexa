@@ -38,7 +38,7 @@ def test_storage_init_is_handed_the_photos_key_to_scope():
     si = _service("storage-init")
     assert _env(si, "VEXA_PHOTOS_S3_ACCESS_KEY") == "${VEXA_PHOTOS_S3_ACCESS_KEY:-}"
     assert _env(si, "VEXA_PHOTOS_S3_SECRET_KEY") == "${VEXA_PHOTOS_S3_SECRET_KEY:-}"
-    init = (ROOT / "meetings" / "shared" / "deploy" / "storage" / "storage_init.py").read_text()
+    init = (ROOT / "meetings" / "shared" / "deploy" / "storage" / "steps" / "photos.py").read_text()
     assert "VEXA_PHOTOS_S3_ACCESS_KEY is a storage root or recordings key" in init
 
 

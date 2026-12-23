@@ -8,16 +8,32 @@ they add no image.
 
 | File | Used by | What it does |
 |---|---|---|
-| `storage_init.py` | Compose `storage-init` | Resolves meeting-api's configured endpoint, creates the bucket if absent, then PUTs/GETs/DELETEs a unique probe under `.vexa-storage-init/` and compares bytes. Any failure exits 1, naming endpoint, bucket and step. After readiness, emits a WARNING on every run when the recording endpoint's host or port differs from bundled storage, surfaced by `make up` and `make dev`. When bots point `BOT_S3_ENDPOINT` at in-stack storage, also provisions their scoped account with a **read-only** prefix policy (`s3:ListBucket` + `s3:GetObject` on `BOT_USERDATA_S3_PATH`, no Put/Delete) and proves it — own prefix listable and readable, writing or deleting there denied, recordings and the rest denied — without writing to recordings. Refuses a bot pair that shares either half with `MINIO_*` or `S3_*`. When `VEXA_PHOTOS_S3_*` is set, provisions admin-api's photos account the same way: `s3:ListBucket` (prefix `person-photos/*`) + Get/Put/Delete on `person-photos/` in the recordings bucket, merged into the bucket's one policy beside the bots' grant, and proves it — writes, reads, lists and deletes there allowed; recordings, the bucket root, bot userdata and the session store's bucket denied. Refuses a photos pair that shares either half with `MINIO_*` or `S3_*`; on an operator's own S3 it only proves I/O under the prefix. |
+| `storage_init.py` | Compose `storage-init` | The order of the steps in [steps/](steps/README.md); a failing step stops the start. Below, what each proves. |
 | `s3_copy.py` | both, via `migrate-from-minio.sh` | Verifying, resumable S3 → S3 copy. Uploads are read back and compared by SHA-256; the manifest records source and target size/ETag. Reruns preserve target edits and deletions, reporting them in `summary.json`. Identical untracked target objects are adopted without uploading. Deletes nothing. |
 | `migrate-from-minio.sh` | `make -C meetings/shared/deploy/lite migrate-storage`, `make -C meetings/shared/deploy/compose migrate-storage` | Finds a MinIO that can read the old volume (the running container, else a temporary one from that container's image, else `LEGACY_MINIO_IMAGE` if present locally; never pulls), runs `s3_copy.py`, removes only the temporary containers it started. |
+
+## What the storage job proves
+
+- **The recordings bucket.** It resolves the endpoint meeting-api uses, creates the bucket if absent, then
+  PUTs, GETs and DELETEs a unique probe under `.vexa-storage-init/` and compares bytes. Any failure exits 1,
+  naming endpoint, bucket and step. When the recordings' host or port differs from the bundled storage, it
+  prints a WARNING on every run, which `make up` and `make dev` show.
+- **People's photos.** When `VEXA_PHOTOS_S3_*` is set, admin-api's account: list, read, write and delete under
+  `person-photos/` in the recordings bucket; recordings, the bucket root, and bot userdata
+  denied. On an operator's own S3 it only proves I/O under the prefix.
+- **The bots' userdata.** When `BOT_S3_ENDPOINT` points at this storage, a **read-only** account
+  (`s3:ListBucket` and `s3:GetObject` on `BOT_USERDATA_S3_PATH`): writing or deleting there, recordings and the
+  rest denied. The proof writes nothing to recordings.
+
+A bucket has one policy, so the photos' and the bots' grants are merged into it. A pair that shares either half
+with `MINIO_*` or `S3_*` is refused.
 
 ## Layout of the storage volume
 
 ```
 /srv/vexa-storage/                 the volume (Lite: vexa-lite-storagedata, Compose: <project>_storage-data)
   data/<bucket>/<key>              every object, as a plain file (buckets are directories)
-  iam/users.json                   accounts versitygw created (the scoped bot, session-store and photos accounts, if any)
+  iam/users.json                   accounts versitygw created (the scoped bot and photos accounts, if any)
   migration-from-minio/            manifest.jsonl, summary.json after an opt-in copy
 ```
 

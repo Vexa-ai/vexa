@@ -15,7 +15,7 @@ everywhere, and lets the GPU tier scale (add workers) and relocate independently
 ## Run
 
 ```bash
-cp .env.example .env          # set MODEL_SIZE, API_TOKEN, TRANSCRIPTION_LB_PORT
+cp .env.example .env          # set API_TOKEN (required), MODEL_SIZE, TRANSCRIPTION_LB_PORT
 docker compose up -d          # GPU (nvidia-container-toolkit required)
 # or, no GPU:
 docker compose -f docker-compose.cpu.yml up -d
@@ -52,7 +52,7 @@ In the main stack's `meetings/shared/deploy/compose/.env`, set the **base URL** 
 | Dedicated GPU host | `http://<gpu-host>:8083` |
 | Same Docker host as the stack | `http://<host-LAN-ip>:8083` (or attach both to a shared external docker network and use `http://transcription-api`) |
 
-If `API_TOKEN` is set here, set the **same** value as `TRANSCRIPTION_SERVICE_TOKEN` in the main
+The service does not start without `API_TOKEN`. Set the **same** value as `TRANSCRIPTION_SERVICE_TOKEN` in the main
 stack's `.env`. Then bots transcribe end-to-end: bot → this service → segments → meeting-api
 `collector` → `transcription_segments` → live fan-out.
 

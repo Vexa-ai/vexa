@@ -183,8 +183,8 @@ services:
     # deploy can start each new version beside the old one instead of stopping it first.
     # admin-api still converges on boot too; on an unchanged schema both are no-ops.
     build:
-      context: ../../../identity
-      dockerfile: Dockerfile
+      context: ../../../..
+      dockerfile: meetings/identity/Dockerfile
     image: vexaai/vexa-admin-api:${IMAGE_TAG:-dev}
     command: ["python", "-m", "admin_api.migrate"]
     depends_on:
@@ -202,8 +202,8 @@ services:
   # ─── Core services ────────────────────────────────────────────────────────────────────────────
   admin-api:
     build:
-      context: ../../../identity
-      dockerfile: Dockerfile
+      context: ../../../..
+      dockerfile: meetings/identity/Dockerfile
     image: vexaai/vexa-admin-api:${IMAGE_TAG:-dev}
     ports:
       - "127.0.0.1:${ADMIN_API_PORT:-18057}:8001"
@@ -293,8 +293,8 @@ services:
 
   runtime:
     build:
-      context: ../../../runtime
-      dockerfile: Dockerfile
+      context: ../../../..
+      dockerfile: meetings/runtime/Dockerfile
     image: vexaai/vexa-runtime:${IMAGE_TAG:-dev}
     # The runtime spawns bot containers via the host Docker socket (DockerBackend → socket API,
     # requests_unixsocket — no docker CLI in the image, like main). It runs as the unprivileged uid
@@ -361,9 +361,14 @@ services:
       # meeting-api presents it. No default — the runtime refuses to boot without one (mint-dev-env.sh
       # mints it into .env). No spawned workload receives it.
       - RUNTIME_API_TOKEN=${RUNTIME_API_TOKEN:-}
-      # The env_file above carries the whole .env, so the credential the runtime has no use for is
+      # Signs the events the runtime sends to meeting-api, which holds the same value. Unset, it is
+      # RUNTIME_API_TOKEN, which earlier releases signed with.
+      - RUNTIME_CALLBACK_SECRET=${RUNTIME_CALLBACK_SECRET:-${RUNTIME_API_TOKEN:-}}
+      # The env_file above carries the whole .env, so the credentials the runtime has no use for are
       # blanked here.
       - LIVEKIT_API_SECRET=
+      - MEETING_TOKEN_SECRET=
+      - BOT_REDIS_PASSWORD_SECRET=
       - LOG_LEVEL=${LOG_LEVEL:-info}
       # Spawned workloads never join the control-plane network. A meeting bot joins `bots`
       # (meeting-api for its callbacks and uploads, redis, storage) and does not reach the runtime,
@@ -440,6 +445,12 @@ services:
       # meeting-api declares it required-explicit, so an unset value refuses the boot loudly
       # instead of signing every MeetingToken with a secret published in this repository.
       - ADMIN_TOKEN=${ADMIN_TOKEN:-}
+      # Three keys with one use each: the token a bot carries, the bot's own Redis password, and the
+      # runtime's events (the runtime holds the same value). Unset, each is the value earlier releases
+      # used, so a bot that is in a meeting keeps working through an upgrade and back.
+      - MEETING_TOKEN_SECRET=${MEETING_TOKEN_SECRET:-${ADMIN_TOKEN:-}}
+      - BOT_REDIS_PASSWORD_SECRET=${BOT_REDIS_PASSWORD_SECRET:-${ADMIN_TOKEN:-}}
+      - RUNTIME_CALLBACK_SECRET=${RUNTIME_CALLBACK_SECRET:-${RUNTIME_API_TOKEN:-}}
       # STT the spawned bot transcribes with — bot_spawn threads these into the invocation (registry
       # `stt` resource; a token that can actually transcribe — the boot probe + wizard Test verify
       # it with real audio). Unset → bot joins+captures but no transcript.
@@ -596,7 +607,7 @@ services:
       - MCP_URL=http://mcp:8010
       - REDIS_URL=redis://:${REDIS_PASSWORD:-}@redis:6379/0
       - INTERNAL_API_SECRET=${INTERNAL_API_SECRET}
-      # THE SERVICE DOOR (gateway/service_door.py), on port 8002 of the compose network and never
+      # THE SERVICE DOOR (vexa_gateway/service_door/app.py), on port 8002 of the compose network and never
       # published: the one way an external flows engine calls the other domains (a fixed
       # allow-list), and the internal tier's way into it (/to-flows/*), so flows never receives the
       # internal secret. Empty key = no door, for a stack with no flows engine beside it.
@@ -681,7 +692,7 @@ services:
       dockerfile: meetings/gateway/Dockerfile
     image: vexaai/vexa-gateway:${IMAGE_TAG:-dev}
     user: "0:0"
-    command: ["sh", "-c", "python /app/src/gateway/identity_token.py keygen /keys/signing/key.pem /keys/public/key.pem && chown 10001:10001 /keys/signing/key.pem"]
+    command: ["sh", "-c", "python /app/vexa_gateway/admission/identity_token.py keygen /keys/signing/key.pem /keys/public/key.pem && chown 10001:10001 /keys/signing/key.pem"]
     volumes:
       - identity-signing-key:/keys/signing
       - identity-public-key:/keys/public
@@ -704,7 +715,7 @@ services:
       dockerfile: meetings/gateway/Dockerfile
     image: vexaai/vexa-gateway:${IMAGE_TAG:-dev}
     user: "0:0"
-    command: ["sh", "-c", "for i in meetings mail; do python /app/src/gateway/identity_token.py keygen /keys/$$i/key.pem /keys/public/$$i.pem || exit 1; done && chown 10001:10001 /keys/meetings/key.pem /keys/mail/key.pem"]
+    command: ["sh", "-c", "for i in meetings mail; do python /app/vexa_gateway/admission/identity_token.py keygen /keys/$$i/key.pem /keys/public/$$i.pem || exit 1; done && chown 10001:10001 /keys/meetings/key.pem /keys/mail/key.pem"]
     volumes:
       - subject-ticket-meetings-key:/keys/meetings
       - subject-ticket-mail-key:/keys/mail

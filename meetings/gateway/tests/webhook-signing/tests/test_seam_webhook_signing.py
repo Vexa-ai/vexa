@@ -110,10 +110,10 @@ def stack(pg_url):
     mp.setenv("TRANSCRIPTION_SERVICE_TOKEN", "seam-stt-token")
 
     # admin-api over Postgres
-    from admin_api.app import db as app_db
-    from admin_api.app.main import create_app as create_admin_app
-    from admin_api.schema.models import Base
-    from admin_api.schema.sync import ensure_schema_sync
+    from vexa_identity import db as app_db
+    from vexa_identity.app import create_app as create_admin_app
+    from vexa_identity.schema.models import Base
+    from vexa_identity.schema.sync import ensure_schema_sync
 
     eng = create_engine(pg_url)
     Base.metadata.drop_all(eng)
@@ -147,8 +147,8 @@ def stack(pg_url):
     meeting_url, meeting_srv = _serve(meeting_app)
 
     # gateway over its production adapters, pointed at the two real servers
-    from gateway.adapters import build_auth_and_downstream
-    from gateway.app import create_app as create_gateway_app
+    from vexa_gateway.adapters import build_auth_and_downstream
+    from vexa_gateway.app import create_app as create_gateway_app
 
     authorizer, downstream = build_auth_and_downstream(admin_url, meeting_url)
     gateway = TestClient(create_gateway_app(

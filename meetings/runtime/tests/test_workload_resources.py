@@ -27,12 +27,16 @@ import re
 
 import pytest
 
-import runtime_kernel.k8s_backend as k8s_backend
+import vexa_runtime.backends.k8s.backend as k8s_backend
+from vexa_runtime.backends.k8s import pod as k8s_pod
 from k8s_fake import FakeApi
-from runtime_kernel import Runtime
-from runtime_kernel.k8s_backend import K8sBackend, build_pod, resource_requirements
-from runtime_kernel.models import Resources, WorkloadSpec
-from runtime_kernel.profiles import Profile, ProfileResources, Runnable, default_registry
+from vexa_runtime import Runtime
+from vexa_runtime.backends.k8s.backend import K8sBackend
+from vexa_runtime.backends.k8s.pod import build_pod, resource_requirements
+from vexa_runtime.spec.shapes import Resources, WorkloadSpec
+from vexa_runtime.profiles.runnable import Profile, Runnable
+from vexa_runtime.profiles.sizing import ProfileResources
+from vexa_runtime.profiles.deployment import default_registry
 
 
 # ── C1 · resource intent crosses the Backend port ────────────────────────────────────────────
@@ -157,8 +161,8 @@ def test_pod_carries_resources_and_every_pre_existing_field():
             {"slug": "u1", "path": "/workspaces/u1", "role": "private", "write": True,
              "primary": True},
         ]),
-        k8s_backend.TOLERATIONS_ENV: json.dumps([{"key": "vexa", "operator": "Exists"}]),
-        k8s_backend.NODE_SELECTOR_ENV: json.dumps({"pool": "bots"}),
+        k8s_pod.TOLERATIONS_ENV: json.dumps([{"key": "vexa", "operator": "Exists"}]),
+        k8s_pod.NODE_SELECTOR_ENV: json.dumps({"pool": "bots"}),
     }
     pod = build_pod(
         name="vexa-mtg-9",
@@ -172,7 +176,7 @@ def test_pod_carries_resources_and_every_pre_existing_field():
     assert pod["metadata"]["name"] == "vexa-mtg-9"
     assert pod["metadata"]["namespace"] == "vexa"
     assert pod["metadata"]["labels"] == {
-        k8s_backend.MANAGED_LABEL: "true", k8s_backend.WORKLOAD_ID_LABEL: "mtg-9",
+        k8s_pod.MANAGED_LABEL: "true", k8s_pod.WORKLOAD_ID_LABEL: "mtg-9",
     }
     spec = pod["spec"]
     assert spec["restartPolicy"] == "Never"          # the kernel owns restart policy
@@ -203,8 +207,8 @@ def test_runtime_scheduling_env_shapes_the_pod_without_becoming_container_config
     """The runtime's OWN scheduling knobs must reach the Pod spec and STOP there — a workload's
     container env is the producer's contract, not a dumping ground for the backend's config."""
     api = FakeApi().install(monkeypatch)
-    monkeypatch.setenv(k8s_backend.TOLERATIONS_ENV, json.dumps([{"key": "vexa", "operator": "Exists"}]))
-    monkeypatch.setenv(k8s_backend.NODE_SELECTOR_ENV, json.dumps({"pool": "bots"}))
+    monkeypatch.setenv(k8s_pod.TOLERATIONS_ENV, json.dumps([{"key": "vexa", "operator": "Exists"}]))
+    monkeypatch.setenv(k8s_pod.NODE_SELECTOR_ENV, json.dumps({"pool": "bots"}))
     K8sBackend(namespace="ns").start("mtg-6", Runnable(image="img"), env={"LOG_LEVEL": "b"})
     pod = api.submitted[0]
     assert pod["spec"]["tolerations"] == [{"key": "vexa", "operator": "Exists"}]
@@ -284,7 +288,7 @@ _SIZING_ENV = ("RUNTIME_BOT_CPU", "RUNTIME_BOT_CPU_LIMIT", "RUNTIME_BOT_MEMORY_M
 def _sized_registry(monkeypatch, **env):
     """default_registry() with exactly ``env`` set among the sizing knobs, the rest unset."""
     monkeypatch.setenv("BROWSER_IMAGE", "bot:test")
-    for key in (*_SIZING_ENV, k8s_backend.TOLERATIONS_ENV, k8s_backend.NODE_SELECTOR_ENV):
+    for key in (*_SIZING_ENV, k8s_pod.TOLERATIONS_ENV, k8s_pod.NODE_SELECTOR_ENV):
         monkeypatch.delenv(key, raising=False)
     for key, value in env.items():
         monkeypatch.setenv(key, value)

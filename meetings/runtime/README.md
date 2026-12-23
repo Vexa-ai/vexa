@@ -1,70 +1,101 @@
-# runtime — the kernel (isolated spawn + the scheduler) (Python)
+# Runtime
 
-## Purpose
-The core **kernel**: it spawns and supervises isolated workloads through the `runtime.v1`
-lifecycle over a pluggable Backend (process / Docker / K8s), and runs a redis-backed `Scheduler`
-that holds `schedule.v1` HTTP-call jobs in a sorted set and HTTP-POSTs them when due. **Mechanism,
-not policy (P11):** a `profile` is an opaque name — the kernel knows docker/k8s/process, not what a
-"bot" *is*. What a kind of workload is given beyond its spec is **profile data**
-(`profiles.Runnable`): its labels, the runtime setting naming the network it joins, the runtime
-settings forwarded into it, the credential files it receives and where (`credential_files`,
-`credential_env`), the host groups a process-backend child joins (`process_groups`), and whether
-it may create user namespaces (`user_namespaces`: a meeting bot, for its browser's sandbox). Every
-backend applies that data the same way; only the deployment registry (`default_registry`, the
-`meeting-bot` profiles) fills it in. Those profiles ask for no credential, no network of their own and
-no mount set. Python because this is the runtime/tooling ecosystem
-and the control plane (meeting-api) consumes it as a library/seam.
+The Runtime starts a workload, watches it and stops it, and tells the caller about every change of state.
 
-**What a caller may not decide.** Every route but `/health` requires the caller credential
-(`RUNTIME_API_TOKEN`, held by meeting-api and the runtime). A spec's env never carries the
-store backing or Pod scheduling (`VEXA_WORKSPACE_MOUNT_*`, `RUNTIME_K8S_*` are dropped); every mount in
-its set must sit under the runtime's own store target (`VEXA_WORKSPACE_MOUNT_TARGET`), and a mount with
-its own host source must name one of `RUNTIME_EXTRA_MOUNT_SOURCES`. The runtime signs every
-`RuntimeEvent` callback (`X-Runtime-Signature`).
+## Why it exists
 
-## Seams
-| Direction | Neighbour | Via | What crosses |
-|---|---|---|---|
-| **consumes** | control plane (meeting-api) | `runtime.v1` `WorkloadSpec` (create/get/list/stop/destroy) | profile + env + resources; a `WorkloadStatus` back |
-| **spawns-over** | Docker / K8s / child process | Backend port (`docker` CLI · K8s · `ProcessBackend`) | the container/process for the profile |
-| **produces** | each workload's `callbackUrl` | `runtime.v1` `RuntimeEvent` (durable callback queue) | every lifecycle transition (starting→…→destroyed) |
-| **consumes** | scheduler callers | `schedule.v1` `ScheduleJob` (`Scheduler.schedule(spec)`) | a one-shot/cron HTTP-call request + retry/idempotency |
-| **calls** | redis | sorted set `scheduler:jobs` (+ `scheduler:executing` / `:history` / `:idem:*`) | job JSON scored by `execute_at`; `tick()` pulls due |
-| **calls** | the job's target service | the job's `request.url` (HTTP, injectable `dispatch`) | the scheduled HTTP request when due |
+The Meeting API needs a Bot in a meeting, but it should not know how to start a container, a Kubernetes Pod or a
+child process, how to stop one cleanly, or how to find it again after a restart. The Runtime is the one place that
+knows.
 
-## Contracts
-**Owns:** [`meetings/shared/contracts/runtime.v1`](../shared/contracts/runtime.v1) (WorkloadSpec · WorkloadStatus
-· RuntimeEvent + RuntimeState/StopReason enums) and
-[`meetings/shared/contracts/schedule.v1`](../shared/contracts/schedule.v1) (ScheduleJob · Request · Retry).
-**Consumes:** none — it is the bottom of the stack; callers reference its `*.v1` by path.
-Both are sealed in the registry [`shared/checks/seals/contracts.seal.json`](../../shared/checks/seals/contracts.seal.json). Schemas live next to each contract — not restated here.
+It is mechanism, not policy. A caller names a **profile** (a kind of workload, such as the meeting bot) and sends a
+spec. What differs between kinds of workload is data on the profile. What a caller may not decide (where a Pod is
+placed, who a child process runs as) comes from the Runtime's own settings.
 
-## Isolated evaluation
-`tests/` runs L1 contract (goldens ≡ schema), L2 unit (faked Backend/Store, `fakeredis` + `FakeClock`
-so the scheduler advances deterministically), and L3 integration (`test_lifecycle.py` drives a real
-process workload through the full `runtime.v1` state machine, validating every emitted event):
+Beside that it keeps scheduled jobs: an HTTP call that waits until it is due and is then fired, once or on a cron.
+
+## How it works
+
+1. A caller sends `POST /workloads` with a spec: a profile name, env and resources. Every route but `/health` and
+   `/metrics` requires the caller credential, a bearer token (`RUNTIME_API_TOKEN`). The Runtime does not start
+   without one.
+2. **Service** checks the credential and hands the spec to `Runtime.create`. `app.py` is the route table, on one
+   screen; `service/` holds the handlers.
+3. **Workload** moves the workload through its states: `starting`, then `running`, or `stopped` with the reason
+   `start_failed`. It resolves the profile name in **Profiles** and records the spec and the status.
+4. A **Backend** starts it: as a child process, a Docker container or a Kubernetes Pod. One is chosen at the start
+   (`RUNTIME_BACKEND`, default `docker`). It applies the profile's data, and uses **Spec** for the env keys a caller
+   may set, the mounts and a safe name.
+5. Every change of state becomes an event. `workload/events.py` delivers it to the workload's `callbackUrl`, signed at
+   each attempt (`X-Runtime-Signature`) with a secret of its own (`RUNTIME_CALLBACK_SECRET`). One the receiver does not
+   accept is tried again every five seconds, for an hour. With Redis, waiting events outlive a restart.
+6. `stop` goes `running` → `stopping` → `stopped`: terminate, wait `RUNTIME_STOP_GRACE_SEC`, then kill. `destroy`
+   removes the backend's resources. `workload/limits.py` stops a workload that has been idle or alive longer than its
+   spec or its profile allows, checked every five seconds. No route reports activity yet, so an idle limit counts from
+   the start. With `RUNTIME_STOPPED_RETENTION_SEC` set, finished meeting bots are removed after that time.
+7. After a restart, `adopt` records again the workloads still found on Docker or Kubernetes.
+8. **Scheduler** is separate from workloads: `POST /schedule` stores a job, a ticker fires each due job's HTTP
+   request, retries with backoff, and arms a cron job again. It needs Redis; without it the schedule routes answer 503.
+
+`__main__.py` chooses the backend and the stores and starts what happens on its own, each in a thread of its own: due
+jobs, undelivered events, limits, and the removal of finished bots.
+
+## The tree
+
+[`vexa_runtime/`](vexa_runtime/README.md) is the package. Each folder in it has a page that says why every file exists.
+`tests/` holds the tests. The `Dockerfile` is run from the repository's root, since the image also holds the shared
+library.
+
+## Doors and seams
+
+| Direction | The other side | By which contract |
+|---|---|---|
+| in | Meeting API | `runtime.v1`: `POST /workloads`, `GET /workloads`, `GET /workloads/{id}`, `POST /workloads/{id}/stop`, `DELETE /workloads/{id}`; bearer token required |
+| in | a caller with the same token | `schedule.v1`: `POST /schedule`, `GET /schedule`, `DELETE /schedule/{job_id}` |
+| in | anyone | `GET /health`, `GET /metrics`; no token |
+| out | the workload's `callbackUrl` | `runtime.v1` `RuntimeEvent`, signed with `X-Runtime-Signature` |
+| out | the target of a scheduled job | the HTTP request the `schedule.v1` job carries |
+| out | Docker, Kubernetes, or a child process | the Backend port (`vexa_runtime/backends/port.py`) |
+| out | Redis | pending events and scheduled jobs; without it events wait in memory |
+| out | logs | one JSON line per event |
+
+The contracts are in [`../shared/contracts/`](../shared/contracts): `runtime.v1` and `schedule.v1` are the Runtime's own.
+
+## What a caller may not decide
+
+- **Placement and store.** A spec's env never carries `VEXA_WORKSPACE_MOUNT_*` or `RUNTIME_K8S_*`; they are dropped.
+- **Mounts.** Every mount must sit under the Runtime's own store target (`VEXA_WORKSPACE_MOUNT_TARGET`). One with a host
+  source of its own must name one of `RUNTIME_EXTRA_MOUNT_SOURCES`. A workload sees only the mounts of its own spec, on
+  all three backends: one bind per mount on Docker (Docker 26 or newer for a store on a named volume), one `subPath` per
+  mount on Kubernetes, and a uid per user with a gid per shared workspace for child processes.
+- **Who a child runs as.** A root Runtime starts no child as root. Each gets a uid, a private HOME and no new
+  privileges; one that cannot be given these is refused.
+
+## What it does not do
+
+- It does not know what a meeting or a transcript is.
+- A Pod never brings itself back: it runs with `restartPolicy: Never`.
+- It keeps no metrics across a restart, and no workload, user or meeting id is ever a metric label.
+- It never hands the caller credential or the event secret to a workload.
+- It does not reach a child process that has left its workload's process group.
+
+## Run and check it alone
+
 ```bash
-uv run pytest -q
+python -m vexa_runtime        # serves on 0.0.0.0:8090; needs RUNTIME_API_TOKEN and RUNTIME_CALLBACK_SECRET
+uv run pytest -q              # contract examples, unit tests, and a real child process through every state
 ```
 
-## Status
-- ✅ delivered — `runtime.v1` lifecycle over process / Docker / K8s backends, with quotas (O-RT-2)
-- ✅ delivered — **workspace tenant isolation, enforced by the substrate on all three backends**
-  (`mounts.py` + `isolation.py`): docker = one volume-subpath bind per granted mount (engine ≥ v26 for
-  named-volume stores; `:ro` roles enforced); k8s = per-mount `subPath`+`readOnly` volumeMounts; process
-  (lite) = per-subject uid + per-shared-workspace gids, 0700 tiers, default-deny sweep. A worker's
-  filesystem contains ONLY its dispatch's mounts; no opt-out.
-- ✅ delivered — **no child of a root process backend is root**: a workspace dispatch runs as its
-  subject's uid (a canonical number below 100000 arithmetically, any other plain name from a
-  root-owned registry), any other workload (a meeting bot) as a uid of its own with only its
-  profile's `process_groups`, every child with a fresh private HOME and `no_new_privs`, and every
-  child but a meeting bot under a seccomp filter refusing it a user namespace (`userns.py`). A child that
-  cannot be isolated is refused, never started as root. Root's filesystem work never follows a link
-  (`O_NOFOLLOW` opens on directory fds, an fd walk for re-owning a tree, hard-linked files left alone).
-- ✅ delivered — group-scoped teardown on the process backend: each workload leads its own process
-  group (`start_new_session=True`), and every ending path (observed self-exit, kill, cleanup, stop)
-  signals the whole group — a self-exiting or stopped bot never strands its child tree. Declared
-  limitation: descendants that detach into their own process group are out of the group signal's reach.
-- ✅ delivered — durable `RuntimeEvent` callback delivery (enqueue + retry-until-ack)
-- ✅ delivered — store port (InMemory / Redis) so workloads survive a process restart
-- ✅ delivered — `schedule.v1` Scheduler: `scheduler:jobs` sorted set, `tick()` every 5s, HTTP dispatch, exponential-backoff retry, cron re-arm, idempotency, orphan recovery
+`tests/test_docker_backend.py` starts real containers and is skipped where there is no Docker.
+
+## Trusted keys for bot bundles
+
+A meeting bot runs a signed bundle only when a key in its image's `hot/keys.json` signed it. The published image holds no key.
+
+- **Kubernetes:** `RUNTIME_K8S_BOT_KEYS_CONFIGMAP` names a ConfigMap that holds one file, a list in the same form. It is mounted read-only
+  over the image's file, in meeting bots only. The runtime reads the ConfigMap before each start and needs `get` on it. If it is missing or
+  malformed, the bot starts with its image's own list, and the reason is in the runtime's log.
+- **Docker and processes:** nothing is mounted. The bot reads the list its image or its install holds; to trust a key, make the bot image
+  with a list of your own (`hotkeys` in `meetings/bot/Dockerfile`).
+
+A launch request can neither set nor see this.

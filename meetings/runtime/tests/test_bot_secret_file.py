@@ -2,7 +2,7 @@
 import pytest
 
 import _profiles
-from runtime_kernel import profiles
+from vexa_runtime.profiles import deployment as profiles
 from test_docker_create import TARGET, FakeResp, _backend, _create_payload
 
 MOUNT = {"Type": "bind", "Source": "/etc/vexa/bot-secret", "Target": "/run/secrets/vexa-bot", "ReadOnly": True}

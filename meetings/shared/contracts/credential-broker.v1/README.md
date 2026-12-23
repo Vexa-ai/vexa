@@ -5,7 +5,7 @@ holds one role. In this repository two do: meeting-api's bot-account store (role
 flows' sensor pool (role `sensors`). The roles `agent`, `git` and `human` are part of the wire for a
 service that acts for a person; no service here holds their keys.
 
-> **SEALED** — pinned in `shared/checks/seals/contracts.seal.json`; a person reviews every change
+> **SEALED** — pinned in `meetings/shared/checks/seals/contracts.json`; a person reviews every change
 > (`pnpm seal:contracts` re-pins the hash).
 
 ## Surface

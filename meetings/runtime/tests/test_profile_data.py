@@ -16,9 +16,9 @@ import tokenize
 
 import pytest
 
-from runtime_kernel.k8s_backend import build_pod
-from runtime_kernel.process_backend import ProcessBackend
-from runtime_kernel.profiles import CredentialFile, Runnable
+from vexa_runtime.backends.k8s.pod import build_pod
+from vexa_runtime.backends.process.backend import ProcessBackend
+from vexa_runtime.profiles.runnable import CredentialFile, Runnable
 
 from test_docker_create import _create_payload
 
@@ -96,8 +96,8 @@ def test_the_process_backend_forwards_a_profiles_list_and_nothing_more(monkeypat
 
 
 def test_the_shipped_profiles_carry_the_class_label_the_chart_selects_on():
-    from runtime_kernel import default_registry
-    from runtime_kernel.profiles import CLASS_LABEL
+    from vexa_runtime import default_registry
+    from vexa_runtime.profiles.runnable import CLASS_LABEL
 
     registry = default_registry()
     assert registry.get("meeting-bot").runnable.labels == {CLASS_LABEL: "bot"}
@@ -122,8 +122,9 @@ def _code_tokens(path: pathlib.Path) -> list[str]:
 def test_no_backend_knows_a_harness():
     """Which harness reads which credential file is profile data ;
     the backends and the process isolation only apply it."""
-    src = pathlib.Path(__file__).resolve().parents[1] / "src" / "runtime_kernel"
-    for name in ("docker_backend.py", "k8s_backend.py", "process_backend.py", "isolation.py"):
+    src = pathlib.Path(__file__).resolve().parents[1] / "vexa_runtime"
+    for name in ("backends/docker/backend.py", "backends/k8s/backend.py", "backends/process/backend.py",
+                 "backends/process/identity.py"):
         named = [t for t in _code_tokens(src / name) if re.search(r"claude|codex", t, flags=re.I)]
         assert not named, (name, named)
 
@@ -132,16 +133,16 @@ def test_a_bot_starts_without_the_profile_when_it_cannot_be_read(monkeypatch):
     """The profile ships in the runtime package; were it missing, a meeting still gets its bot (whose
     browser then says it runs unsandboxed), and the runtime says why."""
     import _profiles
-    from runtime_kernel import docker_backend
+    from vexa_runtime.backends.docker import container
 
-    monkeypatch.setattr(docker_backend, "_PROFILE_CACHE", {})
-    monkeypatch.setattr(docker_backend, "container_profile", lambda: (_ for _ in ()).throw(OSError(2, "missing")))
+    monkeypatch.setattr(container, "_PROFILE_CACHE", {})
+    monkeypatch.setattr(container, "container_profile", lambda: (_ for _ in ()).throw(OSError(2, "missing")))
     bot = _create_payload(monkeypatch, _profiles.bot("bot:1"), "mtg-2")["HostConfig"]
     assert bot["SecurityOpt"] == ["no-new-privileges"]
 
 
 def test_the_process_backend_refuses_user_namespaces_to_every_child_but_a_bot(monkeypatch, tmp_path):
-    from runtime_kernel import process_backend as pb
+    from vexa_runtime.backends.process import backend as pb
 
     seen = []
     monkeypatch.setattr(pb.os, "geteuid", lambda: 0)
@@ -149,7 +150,7 @@ def test_the_process_backend_refuses_user_namespaces_to_every_child_but_a_bot(mo
     monkeypatch.setattr(pb.ProcessBackend, "_identity",
                         lambda self, wid, runnable, env: pb.ChildIdentity(4242, 4242, (), str(tmp_path), str(tmp_path)))
     monkeypatch.setattr(pb, "preexec_for", lambda identity, *, user_namespaces: seen.append(user_namespaces) or (lambda: None))
-    monkeypatch.setattr(pb, "_open_log", lambda wid: (None, None))
+    monkeypatch.setattr(pb.output, "open_log", lambda wid: (None, None))
 
     class Done(Exception):
         pass
@@ -167,7 +168,7 @@ def test_the_process_backend_refuses_user_namespaces_to_every_child_but_a_bot(mo
 def test_the_process_backend_stages_credential_files_only_for_a_profile_that_asks(monkeypatch, tmp_path):
     """As on docker and k8s, ``credential_mounts`` is what hands a profile's files over: a root
     process backend stages them into the child's fresh HOME only when it is set."""
-    from runtime_kernel import process_backend as pb
+    from vexa_runtime.backends.process import backend as pb
 
     staged: list = []
     monkeypatch.setattr(pb, "plan_process_isolation", lambda env, euid=None: None)

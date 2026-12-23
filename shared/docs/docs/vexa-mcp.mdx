@@ -200,8 +200,8 @@ Deny tests:
 | `meetings/clients/mcp/tests/test_callback_routes.py` | `test_every_flagged_meetings_and_gateway_row_is_one_a_tool_calls` |
 | `meetings/clients/mcp/tests/test_reentry.py` | `test_a_request_with_no_signed_identity_carries_none` · `test_the_marker_is_held_per_request_and_never_leaks_into_the_next_one` |
 | `meetings/clients/mcp/tests/test_tool_auth.py` | `test_an_admin_tool_spends_the_deployments_key_for_the_admin_account_only` · `test_the_admin_check_never_reads_what_the_caller_says_about_itself` |
-| `meetings/identity/tests/test_internal_validate_delegation.py` | `test_a_forged_expired_or_malformed_token_is_401` · `test_a_token_for_an_account_that_no_longer_exists_is_401` · `test_a_deployment_without_the_delegation_key_refuses_every_delegation` · `test_a_caller_that_did_not_declare_it_reads_a_delegation_is_refused_like_an_unknown_token` |
-| `meetings/identity/tests/test_internal_validate_revocation.py` | `test_a_token_whose_unit_ended_is_refused` · `test_a_token_whose_live_record_is_gone_is_refused` · `test_an_unreachable_store_refuses_the_delegation_token` · `test_an_unreachable_store_does_not_touch_an_api_key` |
+| `meetings/identity/vexa_identity/validation/tests/test_internal_validate_delegation.py` | `test_a_forged_expired_or_malformed_token_is_401` · `test_a_token_for_an_account_that_no_longer_exists_is_401` · `test_a_deployment_without_the_delegation_key_refuses_every_delegation` · `test_a_caller_that_did_not_declare_it_reads_a_delegation_is_refused_like_an_unknown_token` |
+| `meetings/identity/vexa_identity/validation/tests/test_internal_validate_revocation.py` | `test_a_token_whose_unit_ended_is_refused` · `test_a_token_whose_live_record_is_gone_is_refused` · `test_an_unreachable_store_refuses_the_delegation_token` · `test_an_unreachable_store_does_not_touch_an_api_key` |
 | `meetings/clients/mcp/tests/test_rig_parity_ports.py` | `test_delete_meeting_is_refused_unless_a_human_asked` |
 | `meetings/meeting-api/tests/test_regime.py` | `test_an_unwatched_worker_is_refused` (`DELETE /meetings/{id}` among the person verbs) |
 

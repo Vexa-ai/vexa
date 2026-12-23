@@ -17,12 +17,12 @@ import os
 import pytest
 
 from k8s_fake import FakeApi
-from runtime_kernel import Runtime
-from runtime_kernel.k8s_backend import K8sBackend
-from runtime_kernel.models import WorkloadSpec
-from runtime_kernel.pod_scheduling import BotPlacement, bot_placement_from_env
-from runtime_kernel.profiles import default_registry
-from runtime_kernel.workload_env import StoreConfig
+from vexa_runtime import Runtime
+from vexa_runtime.backends.k8s.backend import K8sBackend
+from vexa_runtime.spec.shapes import WorkloadSpec
+from vexa_runtime.backends.k8s.placement import BotPlacement, bot_placement_from_env
+from vexa_runtime.profiles.deployment import default_registry
+from vexa_runtime.spec.env import StoreConfig
 
 BOT_ENV = {"RUNTIME_K8S_BOT_PACKING_WEIGHT": "100", "RUNTIME_K8S_BOT_DRAIN_WEIGHT": "50"}
 PACK_TERM = {"weight": 100, "podAffinityTerm": {"labelSelector": {"matchLabels": {"vexa.role": "bot"}},
