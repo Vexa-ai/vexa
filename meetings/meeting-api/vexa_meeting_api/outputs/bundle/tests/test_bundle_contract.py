@@ -9,6 +9,7 @@ Node validator re-derives (`meetings/shared/contracts/meeting-bundle.v1/validate
 """
 from __future__ import annotations
 
+import ast
 import json
 import os
 import shutil
@@ -20,7 +21,7 @@ import pytest
 
 from doubles import bundle_goldens as G
 from vexa_meeting_api.outputs.bundle import BundleRefused, deployment_id, export_meeting, read_bundle, read_parts
-from vexa_meeting_api.outputs.bundle.codec import conform
+from vexa_meeting_api.outputs.bundle.archive.conform import conform
 from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
 from vexa_meeting_api.outputs.recordings import finalize_master
 from vexa_meeting_api.outputs.recordings.fakes import InMemoryRecordingRepo, InMemoryStorage
@@ -72,13 +73,42 @@ def test_the_parts_reader_accepts_the_golden_and_refuses_the_refused():
         assert refused.value.code == code, refused.value.detail
 
 
-def test_the_vendored_codec_and_schema_are_the_contracts_bytes():
-    """The canonical copy lives in the contract; this service's copy is byte-identical (the same
-    fact gate:fact-parity holds across every site)."""
-    here = PACKAGE / "outputs" / "bundle"
-    assert (here / "codec.py").read_bytes() == (G.CONTRACT_DIR / "bundle_codec.py").read_bytes()
-    assert (here / "meeting-bundle.schema.json").read_bytes() == \
+#: The parts of the contract's codec with no reader here, and `_schema`, which looks elsewhere for its file.
+NOT_COMPARED = {"iso", "is_bundle_path", "KNOWN_ROLES", "schema"}
+
+
+def _definitions(path) -> dict:
+    """Each function, class and value of a file as its code: no docstrings, and a name that is private in
+    the one file and shared in the other counts as one name."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            node.id = node.id.lstrip("_")
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            node.name = node.name.lstrip("_")
+            if ast.get_docstring(node) is not None:
+                node.body = node.body[1:]
+    found = {}
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            found[node.name] = ast.dump(node)
+        elif isinstance(node, ast.Assign) and node.targets[0].id != "all__":
+            found[node.targets[0].id] = ast.dump(node.value)
+    return {name: code for name, code in found.items() if name not in NOT_COMPARED}
+
+
+def test_the_schema_is_the_contracts_bytes():
+    assert (PACKAGE / "outputs" / "bundle" / "meeting-bundle.schema.json").read_bytes() == \
         (G.CONTRACT_DIR / "meeting-bundle.schema.json").read_bytes()
+
+
+def test_the_archive_is_the_contracts_codec():
+    """The canonical codec lives in the contract as one file; here it stands as one idea per file. The code
+    is the same, piece by piece, so neither can change without the other."""
+    here = {}
+    for path in (PACKAGE / "outputs" / "bundle" / "archive").glob("*.py"):
+        here.update(_definitions(path))
+    assert here == _definitions(G.CONTRACT_DIR / "bundle_codec.py")
 
 
 def test_golden_deployment_id_is_the_derivation():

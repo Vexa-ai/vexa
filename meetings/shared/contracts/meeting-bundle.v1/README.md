@@ -105,8 +105,9 @@ from the declared format, not from the file. Render all text as text.
 
 [`bundle_codec.py`](bundle_codec.py) is the codec (write and read the bundle and the parts archive),
 standard library plus `jsonschema`. It is vendored VERBATIM, with the schema beside it, into
-meeting-api (`meeting_api/bundle/codec.py`) and agent-api (`shared/meeting_bundle_codec.py`);
-`gate:fact-parity` holds the copies byte-identical. meeting-api's `meeting_api/bundle` module is the
+agent-api (`shared/meeting_bundle_codec.py`); `gate:fact-parity` holds the copies byte-identical.
+meeting-api carries the same code as one idea per file (`vexa_meeting_api/outputs/bundle/archive/`), and
+its conformance test compares the two piece by piece. Its `outputs/bundle` folder is the
 exporter (`GET`/`POST /meetings/{meeting_id}/export`) and the importer (`POST /meetings/import`);
 agent-api's `control_plane/meeting_bundle.py` writes the parts and restores them. `meetings/meeting-api/vexa_meeting_api/outputs/bundle/tests/test_bundle_contract.py`
 holds both to these goldens: the exporter's output is byte-for-byte `golden/bundles/transcript-only.zip`,
