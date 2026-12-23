@@ -181,6 +181,7 @@
   {
    "key": "VAD_MAX_SPEECH_DURATION_S",
    "type": "number",
+   "former_values": {"inf": "inf"},
    "class": "defaulted",
    "default": "15.0",
    "description": "the longest segment before it is cut; a request may set its own",
@@ -245,6 +246,7 @@
   {
    "key": "TRANSCRIPTION_TIMEOUT_S",
    "type": "number",
+   "former_values": {"inf": "inf"},
    "class": "defaulted",
    "default": "120.0",
    "description": "seconds one request may take before its slot is freed",

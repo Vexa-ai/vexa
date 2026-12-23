@@ -92,3 +92,8 @@ def test_the_defaults_are_those_of_a_service_nobody_tuned():
                                         ("FALSE", False)])
 def test_the_words_for_true_and_false(word, value):
     assert settings_of(VAD_FILTER=word).decoding.vad_filter is value
+
+
+def test_inf_still_means_no_limit():
+    settings = settings_of(VAD_MAX_SPEECH_DURATION_S="inf", TRANSCRIPTION_TIMEOUT_S="inf")
+    assert settings.decoding.vad_max_speech_s == settings.load.time_limit_s == float("inf")
