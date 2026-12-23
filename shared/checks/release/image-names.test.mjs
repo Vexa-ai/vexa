@@ -13,7 +13,6 @@ import {
   serviceOf,
 } from "./image-names.mjs";
 import {
-  FROZEN_SERVICES,
   BUILD_MATRIX_BY_IMAGE,
   CURRENT_REQUIRED_IMAGES,
   candidateBuildPlanFromChangedImages,
@@ -77,7 +76,8 @@ test("the current candidate set and build matrix use the vexa- names", () => {
 test("the Docker Hub collision audit covers both names while the dual push lasts", () => {
   for (const image of SERVICE_IMAGES) {
     assert.ok(RELEASE_REPOSITORIES.includes(image.replace("vexaai/", "")), image);
-    assert.ok(RELEASE_REPOSITORIES.includes(`v012-${serviceOf(image)}`), image);
+    if (FROZEN_SERVICES.includes(serviceOf(image)))
+      assert.ok(RELEASE_REPOSITORIES.includes(`v012-${serviceOf(image)}`), image);
   }
 });
 

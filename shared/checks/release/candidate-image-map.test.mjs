@@ -174,7 +174,7 @@ test("schema 3 names the credential broker as the twelfth; schema 2 stays eleven
   assert.throws(() => validateCandidateMap({ ...twelve, schema_version: 4 }), /image set mismatch/);
   assert.throws(() => validateCandidateMap({ ...twelve, schema_version: 6 }), /schema_version must be 1, 2, 3, 4 or 5/);
   const plan = candidateBuildPlan(null);
-  assert.equal(plan.changed_images.length, 12);
+  assert.equal(plan.changed_images.length, 10);
   assert.deepEqual(plan.build_matrix.find((row) => row.name === "credential-broker"), {
     name: "credential-broker",
     repository: "vexa-credential-broker",

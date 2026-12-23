@@ -69,7 +69,7 @@ jobs:
           ref: ${{ inputs.pr && format('refs/pull/{0}/merge', inputs.pr) || '' }}
       - uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
       - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
-      # agent-api reads meetings/shared/deploy/compose/.env via env_file (single source of truth) — it must exist.
+      # compose reads meetings/shared/deploy/compose/.env (single source of truth) — it must exist.
       - name: Seed compose .env
         run: bash meetings/shared/deploy/compose/mint-dev-env.sh   # seeds .env and mints the keys the stack refuses to run without (0.12.27)
       - name: Build the mock bot (local instrument image, never published)
@@ -180,9 +180,6 @@ jobs:
             echo "TRANSCRIPTION_SERVICE_URL="
             echo "TRANSCRIPTION_SERVICE_TOKEN="
           } > .env
-      - name: agent-api loads with the model catalog unset and set (ADR-0043)
-        if: steps.scope.outputs.hit == '1'
-        run: meetings/shared/deploy/lite/tests/model-catalog-boot.sh vexa-lite:dev
       - name: Bring lite up from the PR-built image
         if: steps.scope.outputs.hit == '1'
         run: make -C meetings/shared/deploy/lite up init-db

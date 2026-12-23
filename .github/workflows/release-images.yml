@@ -227,12 +227,10 @@ jobs:
           [ "$F" -eq 6 ] || { echo "::error ::expected the 6 flows containers pinned to $VERSION, got $F"; exit 1; }
           grep -q "vexaai/vexa-bot:$VERSION" <<<"$RENDER" \
             || { echo "::error ::bot image (runtime BROWSER_IMAGE) does not follow global.imageTag"; exit 1; }
-          grep -q "vexaai/vexa-agent-worker:$VERSION" <<<"$RENDER" \
-            || { echo "::error ::agent-worker image does not follow global.imageTag"; exit 1; }
           if grep -nE 'vexaai/[a-z0-9-]+:dev' <<<"$RENDER"; then
             echo "::error ::pinned render still references :dev images"; exit 1
           fi
-          echo "✓ pinned render: $N component refs + bot + agent-worker at $VERSION, zero :dev"
+          echo "✓ pinned render: $N component refs + bot at $VERSION, zero :dev"
 
   # ──────────────────────────────────────────────────────────────────────────────────────────
   build:
@@ -613,7 +611,7 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       # ── every image this leg RUNS arrives from the mirror, not Docker Hub (#715) ──────────────
       # See release-validate.yml's validate-compose for the full note; this leg is the same shape.
-      # Two classes: the explicit bot + agent-worker pulls (the runtime spawns both through the
+      # Two classes: the explicit bot pull (the runtime spawns it through the
       # docker socket API, which does not implicit-pull), and the default profile of
       # meetings/shared/deploy/compose/docker-compose.yml, which `compose up --no-build` pulls itself — enumerated
       # 2026-09-07; a service missing here is an implicit Hub pull. Note the two tags: the frozen
@@ -680,9 +678,8 @@ jobs:
             exit 1
           }
           cp .env.example .env
-          # The agent-worker and the replacement bot are already resident from the mirror pre-pull
-          # above (#715) — re-pulling here would re-check the manifest on Docker Hub and spend two
-          # more reads for images the daemon already has.
+          # The replacement bot is already resident from the mirror pre-pull above (#715) — re-pulling
+          # here would re-check the manifest on Docker Hub for an image the daemon already has.
           ./bin/stack-test
       - name: Compose state on failure
         if: failure()
@@ -1048,8 +1045,7 @@ jobs:
   # Trivy over every image this run built (image-cve-scan.yml): fixed CRITICAL/HIGH advisories in
   # Vexa's own images. Report-only for now (blocking: false), in parallel with validate and never in
   # its way. What is left is upstream of us: kubectl's Go (1.26.8; the fix is 1.26.9, in no kubectl
-  # release yet) in the runtime, and npm's bundled packages in agent-worker and Lite, where the agent's
-  # tools may run npm. Flip blocking to true once a run reports none.
+  # release yet) in the runtime, and npm's bundled packages in Lite. Flip blocking to true once a run reports none.
   scan-images:
     needs: [preflight, build, build-bot]
     if: >-

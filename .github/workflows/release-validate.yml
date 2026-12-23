@@ -87,8 +87,6 @@ on:
           - all
           - vexaai/vexa-admin-api
           - vexaai/vexa-runtime
-          - vexaai/vexa-agent-worker
-          - vexaai/vexa-agent-api
           - vexaai/vexa-meeting-api
           - vexaai/vexa-gateway
           - vexaai/vexa-mcp
@@ -116,8 +114,6 @@ env:
   ALL_IMAGES: >-
     vexaai/vexa-admin-api
     vexaai/vexa-runtime
-    vexaai/vexa-agent-worker
-    vexaai/vexa-agent-api
     vexaai/vexa-meeting-api
     vexaai/vexa-gateway
     vexaai/vexa-mcp
@@ -467,8 +463,8 @@ jobs:
   # ──────────────────────────────────────────────────────────────────────────────────────────
   # Image-identity smoke — a dumb, loud assertion that every published image CONTAINS what its
   # NAME promises. Catches a matrix entry pointing at the wrong Dockerfile, a cross-tagged push,
-  # or any other right-name/wrong-bytes mixup (the failure mode that shipped agent dispatches
-  # dying with 'No module named worker'). Every image in ALL_IMAGES MUST have a case arm.
+  # or any other right-name/wrong-bytes mixup (a name that ships
+  # another service's bytes). Every image in ALL_IMAGES MUST have a case arm.
   # Runs in PARALLEL with the validate legs; it gates promote, not the validate signal.
   image-identity:
     needs: resolve
@@ -498,18 +494,6 @@ jobs:
             case "$img" in
               vexaai/vexa-admin-api)    probe "$ref" python -c "import admin_api" ;;
               vexaai/vexa-runtime)      probe "$ref" python -c "import runtime_kernel" ;;
-              vexaai/vexa-agent-worker)
-                # The per-dispatch claude-in-container harness — NOT the control plane. It must
-                # carry the worker + llm packages and boot via `python -m worker` (profiles.py
-                # spawns it with exactly that command).
-                probe "$ref" python -c "import worker, llm"
-                CMD="$(docker inspect --format '{{json .Config.Cmd}}' "$ref")"
-                if [ "$CMD" != '["python","-m","worker"]' ]; then
-                  echo "::error title=image-identity::$ref CMD is $CMD, expected [\"python\",\"-m\",\"worker\"] — the published agent-worker is NOT the worker build (core/agent/worker/Dockerfile)"
-                  exit 1
-                fi
-                ;;
-              vexaai/vexa-agent-api)    probe "$ref" python -c "import control_plane.api" ;;
               vexaai/vexa-meeting-api)  probe "$ref" python -c "import meeting_api" ;;
               vexaai/vexa-gateway)      probe "$ref" python -c "import gateway" ;;
               vexaai/vexa-mcp)          probe "$ref" python -c "import vexa_mcp" ;;
@@ -547,12 +531,11 @@ jobs:
           set -euo pipefail
           RUNTIME_REF="vexaai/vexa-runtime:$VERSION"
           BOT_REF="vexaai/vexa-bot:$VERSION"
-          WORKER_REF="vexaai/vexa-agent-worker:$VERSION"
           docker pull -q "$RUNTIME_REF"
           # Emit {profile: command-argv-or-null} from the deployment-shaped registry (post BOT_COMMAND
-          # / AGENT_WORKER_COMMAND override — container backends set neither, so these are the defaults).
+          # override — container backends do not set it, so these are the defaults).
           PROFILES_JSON="$(docker run --rm --entrypoint "" \
-            -e BROWSER_IMAGE="$BOT_REF" -e AGENT_IMAGE="vexaai/vexa-agent-api:$VERSION" \
+            -e BROWSER_IMAGE="$BOT_REF" \
             "$RUNTIME_REF" python -c 'import json; from runtime_kernel import default_registry; from runtime_kernel.profiles import apply_command_overrides; reg = apply_command_overrides(default_registry()); print(json.dumps({n: reg.resolve(n).command for n in reg.names()}))')"
           echo "profiles: $PROFILES_JSON"
           # Profile → the published image its command must resolve inside. Every profile MUST be mapped
@@ -560,11 +543,10 @@ jobs:
           image_for() {
             case "$1" in
               meeting-bot) echo "$BOT_REF" ;;
-              agent)       echo "$WORKER_REF" ;;
               *) echo "::error title=profile-conformance::profile '$1' has no image mapping in this gate — add one (#675)"; exit 1 ;;
             esac
           }
-          docker pull -q "$BOT_REF"; docker pull -q "$WORKER_REF"
+          docker pull -q "$BOT_REF"
           for name in $(echo "$PROFILES_JSON" | jq -r 'keys[]'); do
             ref="$(image_for "$name")"
             len="$(echo "$PROFILES_JSON" | jq -r --arg n "$name" '.[$n] | if . == null then 0 else length end')"
@@ -602,7 +584,7 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      # agent-api reads meetings/shared/deploy/compose/.env via env_file (single source of truth) — it must exist.
+      # compose reads meetings/shared/deploy/compose/.env (single source of truth) — it must exist.
       - name: Seed compose .env
         run: bash meetings/shared/deploy/compose/mint-dev-env.sh   # seeds .env and mints the keys the stack refuses to run without (0.12.27)
       # Runtime uses the Docker Engine create API with pull disabled. Prove the daemon contract
@@ -664,18 +646,12 @@ jobs:
             || { echo "::error title=bot-preload-green::spawn imageID $ACTUAL_IMAGE_ID != pulled imageID $EXPECTED_IMAGE_ID"; exit 1; }
           echo "✓ green control: $REPO_DIGEST preloaded; Docker create used imageID $ACTUAL_IMAGE_ID"
       # ── every image this leg RUNS arrives from the mirror, not Docker Hub (#715) ──────────────
-      # Two classes, and both have to be listed or the leg still bills Hub:
-      #   · explicit — the compose agent-worker service is a build-only profile, so `up`/`pull`
-      #     skip it, and the runtime spawns workers through the docker socket API, which does not
-      #     implicit-pull. It must be resident for the runtime's presence check to find it and for
-      #     this leg to exercise the PUBLISHED worker bytes.
-      #   · implicit — `docker compose up --no-build` pulls every other default-profile image
-      #     itself, and those pulls are invisible in this file. The list below is that default
-      #     profile enumerated from meetings/shared/deploy/compose/docker-compose.yml on 2026-09-07. A service
-      #     missing from it is an implicit Hub pull — the exact failure this step exists to remove.
+      # `docker compose up --no-build` pulls every default-profile image itself, and those pulls
+      # are invisible in this file. The list below is that default profile, from
+      # meetings/shared/deploy/compose/docker-compose.yml. A service missing from it is an
+      # implicit Hub pull — the exact failure this step exists to remove.
       # Excluded on purpose: vexaai/vexa-bot (the red/green step above owns it — its red control
-      # needs the image ABSENT), and the mailbox / llm-shim / dashboard / search profiles, which
-      # this leg never starts.
+      # needs the image ABSENT), and the opt-in profiles, which this leg never starts.
       - name: Pre-pull every image this leg runs, through the mirror (#715)
         run: |
           set -euo pipefail
@@ -731,9 +707,8 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Seed compose .env
         run: bash meetings/shared/deploy/compose/mint-dev-env.sh   # seeds .env and mints the keys the stack refuses to run without (0.12.27)
-      # Same two classes as validate-compose (see its note for the full reasoning): the build-only
-      # agent-worker profile compose never pulls, plus every default-profile image `compose up
-      # --no-build` pulls implicitly. One addition here — the mock bot is built locally FROM
+      # Same as validate-compose (see its note for the full reasoning): every default-profile image
+      # `compose up --no-build` pulls implicitly. One addition here — the mock bot is built locally FROM
       # node:20-slim (meetings/bot/Dockerfile.mock:13), and `docker build` without
       # --pull uses a resident base, so mirroring it removes one more Hub read and changes nothing
       # about what gets built. No vexa-bot: this leg's BROWSER_IMAGE is the mock.
@@ -798,7 +773,7 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Seed compose .env
         run: bash meetings/shared/deploy/compose/mint-dev-env.sh   # seeds .env and mints the keys the stack refuses to run without (0.12.27)
-      # Same set as validate-mock-fsm (see its note): the build-only agent-worker, every
+      # Same set as validate-mock-fsm (see its note): every
       # default-profile image `compose up --no-build` pulls implicitly, and node:20-slim for the
       # locally-built mock bot.
       - name: Pre-pull every image this leg runs, through the mirror (#715)
@@ -861,8 +836,8 @@ jobs:
       - name: Seed compose .env
         run: bash meetings/shared/deploy/compose/mint-dev-env.sh   # seeds .env and mints the keys the stack refuses to run without (0.12.27)
       # See validate-compose for the full note. This leg needs the widest set of the three: the
-      # runtime spawns bots AND agent-workers through the docker socket API, which does NOT
-      # implicit-pull, so both must already be on the daemon; and `compose up --no-build` pulls
+      # runtime spawns bots through the docker socket API, which does NOT
+      # implicit-pull, so the bot image must already be on the daemon; and `compose up --no-build` pulls
       # every default-profile image itself. Unlike validate-compose there is no red/green control
       # here, so vexa-bot is pre-pulled with everything else.
       - name: Pre-pull every image this leg runs, through the mirror (#715)
@@ -1034,15 +1009,6 @@ jobs:
             case "$img" in
               vexaai/vexa-admin-api)    probe "$ref" python -c "import admin_api" ;;
               vexaai/vexa-runtime)      probe "$ref" python -c "import runtime_kernel" ;;
-              vexaai/vexa-agent-worker)
-                probe "$ref" python -c "import worker, llm"
-                CMD="$(docker inspect --format '{{json .Config.Cmd}}' "$ref")"
-                if [ "$CMD" != '["python","-m","worker"]' ]; then
-                  echo "::error title=validate-arm64::$ref CMD is $CMD, expected [\"python\",\"-m\",\"worker\"] — the published agent-worker is NOT the worker build (core/agent/worker/Dockerfile)"
-                  exit 1
-                fi
-                ;;
-              vexaai/vexa-agent-api)    probe "$ref" python -c "import control_plane.api" ;;
               vexaai/vexa-meeting-api)  probe "$ref" python -c "import meeting_api" ;;
               vexaai/vexa-gateway)      probe "$ref" python -c "import gateway" ;;
               vexaai/vexa-mcp)          probe "$ref" python -c "import vexa_mcp" ;;
