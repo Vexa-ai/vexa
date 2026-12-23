@@ -8,7 +8,7 @@ another service of the deployment (`X-Internal-Secret`, refused when none is con
 from fastapi import FastAPI
 
 from vexa_identity import logs
-from vexa_identity.accounts import internal_doors, key_doors, sessions, user_doors
+from vexa_identity.accounts import internal_doors, key_doors, sessions, user_doors, users
 from vexa_identity.accounts.keys import mint_key
 from vexa_identity.bot_limits import doors as bot_doors
 from vexa_identity.callers.person_key import get_current_person, get_current_person_for_update
@@ -60,7 +60,7 @@ def create_app() -> FastAPI:
     app.include_router(sessions.build_router())       # /internal/sessions
     app.include_router(signin_doors.router)           # /internal/instance, admission, the administrator claim
     # Open by design: the ID token in the request is the proof, and the route checks it.
-    app.include_router(connect.build_router(find_or_create=user_doors.find_or_create,
+    app.include_router(connect.build_router(find_or_create=users.find_or_create,
                                             admission=admission.admit, load_user=load_user,
                                             mint_key=mint_key))              # /connect
     app.include_router(internal_doors.router)         # /internal/users, /internal/users/by-email/{email}, …/email, …

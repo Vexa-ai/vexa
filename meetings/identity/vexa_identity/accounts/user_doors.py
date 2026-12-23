@@ -1,20 +1,15 @@
 """The operator's routes over users: create, find, read, change, delete. `X-Admin-API-Key` on every one.
-
-`create_user` is the one point a person enters: the other doors that put a person on the platform call it.
+The rules of finding and creating are in `users`.
 """
 import logging
-import time
-from typing import List, Optional
+from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import delete, func
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
-from vexa_identity import events as events_mod
-from vexa_identity.accounts import erasure as account_erase_mod
-from vexa_identity.accounts.emails import normalise_email
+from vexa_identity.accounts import erasure as account_erase_mod, users
 from vexa_identity.accounts.users import UserAdminPatch, UserCreate
 from vexa_identity.callers.admin_key import verify_admin_token
 from vexa_identity.db import get_db
@@ -22,126 +17,26 @@ from vexa_identity.membership import orgs as orgs_mod
 from vexa_identity.people.account_view import UserResponse
 from vexa_identity.person.photo import storage as photo_storage_mod
 from vexa_identity.schema.models import APIToken, Meeting, MeetingSession, PersonPhoto, Transcription, User
-from vexa_identity.signin import admin_account
 
 logger = logging.getLogger("admin_api")
 router = APIRouter()
 
 
-# --- admin tier: user + token CRUD ---
 @router.post("/admin/users", response_model=UserResponse,
-          dependencies=[Depends(verify_admin_token)])
+             dependencies=[Depends(verify_admin_token)])
 async def create_user(user_in: UserCreate, response: Response,
                       db: AsyncSession = Depends(get_db)):
-    # CASE-FOLDED, like the sign-in lookup two hundred lines down. An exact match
-    # here means `Anna.Smith@acme.com` does not find the account `anna.smith@acme.com`, so
-    # this route CREATES A SECOND ONE — a ghost with an empty desk that then receives the
-    # meeting report while the real account gets nothing. Email is case-insensitive in its
-    # domain and, in every provider we meet, in its local part too; one half of this service
-    # already knew that.
-    #
-    # ORDER BY id — OLDEST WINS, on both halves of this question. An instance that already
-    # holds case-variant duplicates (which is precisely the estate this fold exists for) has
-    # more than one row matching, and `.first()` without an ORDER BY returns whichever row the
-    # PLAN happened to reach first. That is not a stable answer: it can differ between this
-    # route and `GET /admin/users/email/{email}`, and it can differ between two calls to the
-    # same route after a vacuum. "Which of these accounts is the person" then has two answers,
-    # and the desk, the meetings and the mail follow different ones. The oldest row is the one
-    # that has the history.
-    existing = (await db.execute(
-        select(User).where(func.lower(User.email) == user_in.email.lower())
-        .order_by(User.id)
-    )).scalars().first()
-    if existing:
-        response.status_code = status.HTTP_200_OK
-        return UserResponse.model_validate(existing)
-    # ── the one point a person enters ────────────────────────────────────────────────────
-    # FIVE independent paths onboard somebody — the control MCP's sign-in verbs, its OAuth door,
-    # its shared account_for helper, the terminal's own auth, and the flows mail door when an
-    # invite arrives from a stranger. They look like five places to publish `onboarding.completed`
-    # and they are not: all five create the account HERE. The single point they already share is
-    # where the fact belongs, which is why nothing else had to be refactored to make it true.
-    #
-    # The STAMP is written in the same transaction as the account, so the record that this person
-    # was onboarded survives a publish that never lands — a later sweep can replay from it. That
-    # ordering is the whole exactly-once guarantee: it holds against a replay, a restore, and a
-    # second producer somebody adds later without reading this comment.
-    #
-    # STORED FOLDED — see `normalise_email`. New rows only; nothing rewrites an address already
-    # in the table. The read fold above cannot serialise two concurrent creates in different
-    # cases (both miss, both insert); folded on write, the second one hits the `users.email`
-    # UNIQUE index that has always been there, and the handler below re-resolves it to the row
-    # the first one made. The race closes on a constraint instead of on timing.
-    u = User(email=normalise_email(user_in.email), name=user_in.name,
-             max_concurrent_bots=user_in.max_concurrent_bots)
-    u.data = {**(u.data or {}), "onboarding_completed_at": time.time()}
-    # THE ADMIN ACCOUNT IS BORN HERE OR NOWHERE (signin/admin_account.py). A NEW row for an address
-    # VEXA_ADMIN_ACCOUNT names is created as the deployment's dedicated admin account, in this
-    # transaction. The existing-row branch above never reaches this line, so an everyday account
-    # is never promoted into one — naming its address changes nothing about it.
-    u.data = admin_account.stamp_for_new_row(u.email, u.data)
-    if admin_account.is_stamped(u.data):
-        u.max_concurrent_bots = admin_account.MAX_CONCURRENT_BOTS
-    db.add(u)
-    try:
-        await db.commit()
-    except IntegrityError:
-        # The other half of the race committed first. This is a 200 on THEIR row, exactly as if
-        # our lookup had seen it — never a 500, and never a second account.
-        await db.rollback()
-        winner = (await db.execute(
-            select(User).where(func.lower(User.email) == user_in.email.lower())
-            .order_by(User.id)
-        )).scalars().first()
-        if winner is None:
-            raise
-        response.status_code = status.HTTP_200_OK
-        return UserResponse.model_validate(winner)
-    await db.refresh(u)
-    # FIRE-AND-FORGET. Identity tells flows; it does not ask it. A deployment with no flows
-    # domain still onboards people, and so does one where flows is down — the publisher swallows
-    # everything and the person is already committed above.
-    # Guarded HERE as well as inside the publisher, and neither one alone is load-bearing: the
-    # publisher swallows transport failures, this swallows a publisher that changes shape. The
-    # thing being protected is a person's sign-in, and it must not depend on anyone remembering.
-    #
-    # `org` IS EMPTY, AND IT IS PRESENT. Identity holds no organisation for a person — there is
-    # no org column, no org field on the create body, and no org anywhere in this service — so
-    # the honest value is the empty one. It is emitted rather than omitted because a consumer
-    # that finds the key missing cannot tell "identity has no org for them" from "identity did
-    # not look", and would go and infer one from the email domain: a second place the answer
-    # lives, which is what stating every ref exists to prevent. The earlier shape here read
-    # `u.data.get("org")` on the dict assigned two lines above, so it was never anything but
-    # None while LOOKING like a lookup — the worst version of this, because it reads as though
-    # somebody checked.
-    try:
-        await events_mod.publish(
-            events_mod.EVENT_ONBOARDING_COMPLETED,
-            events_mod.onboarding_source_id(u.id),
-            events_mod.onboarding_refs(u.id, events_mod.NO_ORG, events_mod.DEFAULT_SEAT))
-    except Exception:  # noqa: BLE001 — a publish edge is not a dependency
-        pass
-    response.status_code = status.HTTP_201_CREATED
-    return UserResponse.model_validate(u)
+    # 201 with the new account, or 200 with the one that already holds the address.
+    user, made = await users.create(db, user_in)
+    response.status_code = status.HTTP_201_CREATED if made else status.HTTP_200_OK
+    return UserResponse.model_validate(user)
 
 
-# --- GET /admin/users/email/{email} → resolve an existing user by email (api.v1). The dashboard
-# login (send-magic-link → findUserByEmail) calls this to find an existing account before minting a
-# session token, so a returning user resolves to their own identity (and meetings) rather than a new
-# one. Mirrors create_user's lookup.
+# The dashboard's sign-in asks here for the account before it mints a session token.
 @router.get("/admin/users/email/{email}", response_model=UserResponse,
-         dependencies=[Depends(verify_admin_token)])
+            dependencies=[Depends(verify_admin_token)])
 async def get_user_by_email(email: str, db: AsyncSession = Depends(get_db)):
-    # Case-folded — see `create_user`. This is the ASKING half of the same question,
-    # and the two disagreeing is what mints the ghost: flows asks here, is told "no such
-    # user", and creates one.
-    # ORDER BY id — the same oldest-wins rule as `create_user`, and it has to be the SAME rule:
-    # two case-folding lookups that disagree about which duplicate row is the person put the
-    # desk on one account and the meetings on another.
-    user = (await db.execute(
-        select(User).where(func.lower(User.email) == email.lower())
-        .order_by(User.id)
-    )).scalars().first()
+    user = await users.find_by_email(db, email)
     if not user:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="User not found")
     return UserResponse.model_validate(user)
@@ -262,10 +157,3 @@ async def delete_user_by_id(user_id: int, db: AsyncSession = Depends(get_db)):
         except Exception:  # noqa: BLE001 — the row is gone; say so loudly, the objects need a sweep
             logger.error("user %s deleted but their photo objects were not (person-photos/%s/)", user_id, user_id)
     return None
-
-
-# --- POST /connect — a verified sign-in elsewhere gets its user and that user's own key, once
-#     (signin/connect.py). No admin key and no internal secret: the raw ID token is the credential.
-async def find_or_create(email: str, name: Optional[str], db: AsyncSession) -> int:
-    made = await create_user(UserCreate(email=email, name=name), Response(), db)
-    return made.id

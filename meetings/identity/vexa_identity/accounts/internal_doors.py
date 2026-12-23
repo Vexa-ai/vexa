@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy.orm import attributes
 
-from vexa_identity.accounts.user_doors import create_user
+from vexa_identity.accounts import users
 from vexa_identity.accounts.users import UserCreate
 from vexa_identity.callers.internal_secret import check_internal
 from vexa_identity.db import get_db
@@ -25,7 +25,6 @@ from vexa_identity.validation import doors as validate_mod
 router = APIRouter()
 
 
-# --- request/response models ---
 class EmailVerifiedRequest(BaseModel):
     """The terminal's word that the account's address was proven at sign-in."""
     via: str = Field(..., max_length=48, description="magic_link, or oidc:<provider>")
@@ -95,9 +94,9 @@ async def internal_ensure_user(request: Request, response: Response,
     if "@" not in email:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="email required")
     name = (payload or {}).get("name")
-    made = await create_user(UserCreate(email=email, name=str(name) if name else None),
-                             response, db)
-    return {"id": made.id, "email": made.email}
+    user, made = await users.create(db, UserCreate(email=email, name=str(name) if name else None))
+    response.status_code = status.HTTP_201_CREATED if made else status.HTTP_200_OK
+    return {"id": user.id, "email": user.email}
 
 
 # A person's identity as the edge would stamp it for their own key, minus the scopes: the

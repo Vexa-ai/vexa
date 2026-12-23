@@ -20,8 +20,8 @@ from __future__ import annotations
 
 import inspect
 
+from vexa_identity.accounts import user_doors, users
 from vexa_identity.accounts.emails import normalise_email
-from vexa_identity.app import create_app
 from vexa_identity.schema.models import User
 
 
@@ -60,34 +60,23 @@ def test_the_email_index_is_not_unique_and_says_why():
     assert "HAVING count(*) > 1" in body          # how an operator finds what blocks it
 
 
-def _handler(app, method, path):
-    def flat(routes):
-        for route in routes:
-            inner = getattr(route, "original_router", None)
-            yield from flat(inner.routes) if inner is not None else (route,)
-
-    for route in flat(app.routes):
-        if getattr(route, "path", None) == path and method in (getattr(route, "methods", None) or ()):
-            return route.endpoint
-    raise AssertionError(f"{method} {path} is not routed")
-
-
 def test_both_case_folded_lookups_order_by_id():
     """OLDEST WINS, and it must be the SAME rule in both places: two folding lookups that disagree
     about which duplicate row is the person put the desk on one account and the meetings on
-    another."""
-    app = create_app()
-    for method, path in (("POST", "/admin/users"), ("GET", "/admin/users/email/{email}")):
-        src = inspect.getsource(_handler(app, method, path))
-        assert "func.lower(User.email)" in src, f"{method} {path} stopped folding case"
-        assert ".order_by(User.id)" in src, (
-            f"{method} {path} folds case with no ORDER BY — on an instance holding case-variant "
-            "duplicates it returns whichever row the plan reached first")
+    another. So creating and reading by address go through one lookup."""
+    lookup = inspect.getsource(users.find_by_email)
+    assert "func.lower(User.email)" in lookup, "the lookup stopped folding case"
+    assert ".order_by(User.id)" in lookup, (
+        "the lookup folds case with no ORDER BY — on an instance holding case-variant "
+        "duplicates it returns whichever row the plan reached first")
+    for asks in (users.create, user_doors.get_user_by_email):
+        src = inspect.getsource(asks)
+        assert "find_by_email(" in src and "select(" not in src, f"{asks.__name__} looks an address up its own way"
+    assert "users.create(" in inspect.getsource(user_doors.create_user)
 
 
 def test_the_create_path_folds_on_write_and_survives_the_losing_race():
-    app = create_app()
-    src = inspect.getsource(_handler(app, "POST", "/admin/users"))
+    src = inspect.getsource(users.create)
     assert "normalise_email(user_in.email)" in src, (
         "a new row stored in the typed case leaves two concurrent creates both inserting")
     assert "IntegrityError" in src, (

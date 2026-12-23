@@ -21,7 +21,7 @@ THE STEPS, in order; nothing is written before step 4:
   3. the admission rule every sign-in door asks (`admission.admit`). Refused: 403, and no user is made.
   4. NO ADMIN. An address `VEXA_ADMIN_EMAILS` or `VEXA_ADMIN_ACCOUNT` names is refused (403) before
      anything is created; then find the user by address (case folded, oldest first) or create one —
-     `create_user` in `accounts/user_doors.py`, the one point a person enters, where two creates at
+     `create` in `accounts/users.py`, the one point a person enters, where two creates at
      once end as one user on `users.email` — and a user who is an admin (`users.data.is_admin`) or carries the admin
      account stamp is refused (403) under the row's lock, before anything about them changes. The
      same three sources `/internal/validate` decides admin from, decided per user.

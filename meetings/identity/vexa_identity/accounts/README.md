@@ -14,4 +14,4 @@ The routes over users and keys are in `app.py`.
 | `sessions.py` | the session of a signed-in browser: a credential of its own kind, apart from a key |
 | `tests/` | the tests of this folder |
 | `user_doors.py` | the operator's routes over users: create, find, read, change, delete |
-| `users.py` | what an operator may send about a user: the new account, and the change to one |
+| `users.py` | find and create a user: the rules every door over users shares, and what an operator may send about one |
