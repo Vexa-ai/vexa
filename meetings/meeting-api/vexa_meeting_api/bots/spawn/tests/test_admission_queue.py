@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from vexa_meeting_api.machinery.infra import metrics
 from vexa_meeting_api.bots.spawn import build_router, request_bot
 from vexa_meeting_api.bots.spawn import admission
-from vexa_meeting_api.bots.spawn import admission_queue
+from vexa_meeting_api.bots.spawn import admission_queue, admission_recheck
 from vexa_meeting_api.bots.spawn import service as spawn_service
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 from vexa_meeting_api.bots.spawn.ports import DuplicateMeeting, MaxBotsExceeded
@@ -71,7 +71,7 @@ class _Keys:
     async def is_active(self, user_id, key_id):
         self.asked.append((user_id, key_id))
         if self.down:
-            raise admission_queue.KeysUnavailable("down")
+            raise admission_recheck.KeysUnavailable("down")
         return self.active
 
 

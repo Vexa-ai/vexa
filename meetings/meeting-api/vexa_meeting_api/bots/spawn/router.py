@@ -50,6 +50,7 @@ from vexa_meeting_api.bots.spawn.ports import (
 )
 from vexa_meeting_api.bots.spawn.invocation import MAX_BOT_TIME, SPAWNABLE_PLATFORMS
 from vexa_meeting_api.bots.transcription_language import LanguageRefused, legacy_spawn_language
+from vexa_meeting_api.bots.spawn.steps import resolve_bot_account
 from vexa_meeting_api.bots.spawn.service import (
     VOICE_NOTE_PLATFORM,
     CALL_PLATFORM,
@@ -688,25 +689,13 @@ def build_router(
         if bot_account_choice is not None and not isinstance(bot_account_choice, str):
             raise HTTPException(status_code=422,
                                 detail="bot_account must be a bot account id, 'default' or 'none'")
-        bot_account = None
-        if bot_accounts is not None:
-            from vexa_meeting_api.bots.bot_accounts import BotAccountRefused
+        from vexa_meeting_api.bots.bot_accounts import BotAccountRefused
 
-            try:
-                from vexa_meeting_api.bots.spawn.room_memory import room_verdict
-
-                room = (await room_verdict(repo, platform, native_meeting_id)
-                        if bot_account_choice in (None, "default") else None)
-
-                async def _load(account):
-                    return await repo.count_active_by_userdata(f"bot-account:{account['id']}")
-
-                bot_account = await bot_accounts.resolve_for_spawn(user_id, platform, bot_account_choice,
-                                                                   room=room, load=_load)
-            except BotAccountRefused as e:
-                raise HTTPException(status_code=e.status, detail=e.detail)
-        elif bot_account_choice not in (None, "default", "none"):
-            raise HTTPException(status_code=409, detail="bot accounts are not configured on this deployment")
+        try:
+            bot_account = await resolve_bot_account(
+                repo, bot_accounts, user_id, platform, native_meeting_id, bot_account_choice)
+        except BotAccountRefused as e:
+            raise HTTPException(status_code=e.status, detail=e.detail)
 
         # THE NAME THIS PERSON'S BOT SHOWS UP AS — an explicit name on THIS request, and nothing
         # else here. `request_bot` fills in this person's default from identity out of the bot

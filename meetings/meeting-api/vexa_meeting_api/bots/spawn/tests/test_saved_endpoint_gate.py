@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient
 from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn import saved_stt_probe
 from vexa_meeting_api.bots.spawn import service as svc
+from vexa_meeting_api.bots.spawn.steps import transcription
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 from vexa_shared import outbound_url
 
@@ -76,8 +77,8 @@ def stub(monkeypatch):
 
     monkeypatch.setattr(svc, "_fetch_bot_context", _ctx)
     events = []
-    real_log = svc.log_event
-    monkeypatch.setattr(svc, "log_event", lambda *a, **k: (events.append((a, k)), real_log(*a, **k))[1])
+    real_log = transcription.log_event
+    monkeypatch.setattr(transcription, "log_event", lambda *a, **k: (events.append((a, k)), real_log(*a, **k))[1])
     state["events"] = events
     yield state
     srv.shutdown()
