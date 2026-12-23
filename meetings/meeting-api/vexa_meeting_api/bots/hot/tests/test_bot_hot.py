@@ -1022,6 +1022,18 @@ def test_a_named_source_that_cannot_be_loaded_stops_the_start(monkeypatch, value
         entry._bot_hot_source_at_boot()
 
 
+@pytest.mark.parametrize("value", ["gcs", "S3", "s3_source"])
+def test_an_unknown_short_name_stops_the_start_and_is_named(monkeypatch, value):
+    monkeypatch.setattr(deployment, "_default", None)
+    monkeypatch.setenv(ENV_SOURCE, value)
+    from vexa_meeting_api import __main__ as entry
+    from vexa_meeting_api.machinery.infra.config_preflight import ConfigError
+    with pytest.raises(ConfigError) as refused:
+        entry._bot_hot_source_at_boot()
+    assert ENV_SOURCE in str(refused.value) and repr(value) in str(refused.value) and "s3" in str(refused.value)
+    assert default_hot_bots() is None
+
+
 def test_what_a_source_returns_is_checked_like_anything_else():
     repo, who = InMemoryMeetingRepo(), dict(user_id=1, platform="google_meet", native_meeting_id=ROOM)
     unsigned = json.dumps({"payload": json.dumps(doc()), "key_id": "k", "signature": ""}).encode()

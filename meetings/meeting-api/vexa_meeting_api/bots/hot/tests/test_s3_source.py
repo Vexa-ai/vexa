@@ -15,7 +15,7 @@ from vexa_meeting_api.bots.hot import source as port
 from vexa_meeting_api.bots.hot import s3_source as src
 from vexa_meeting_api.bots.hot.s3_source import LINK_TTL_S, HotSourceError, S3Source
 
-SPEC = "vexa_meeting_api.bots.hot.s3_source:S3Source"
+SPEC = "s3"
 needs_botocore = unittest.skipUnless(importlib.util.find_spec("botocore"), "botocore is in the production group")
 
 
@@ -119,6 +119,17 @@ class StartTests(unittest.TestCase):
     def test_loads_through_the_port(self):
         with mock.patch.dict(os.environ, {**ENV, port.ENV_SOURCE: SPEC}, clear=True):
             self.assertIsInstance(port.load_source(), S3Source)
+
+    @needs_botocore
+    def test_its_full_path_loads_it_too(self):
+        path = "vexa_meeting_api.bots.hot.s3_source:S3Source"
+        with mock.patch.dict(os.environ, {**ENV, port.ENV_SOURCE: path}, clear=True):
+            self.assertIsInstance(port.load_source(), S3Source)
+
+    def test_a_path_that_does_not_exist_stops_the_start(self):
+        path = "meeting_api.bot_hot.s3_source:S3Source"
+        with mock.patch.dict(os.environ, {**ENV, port.ENV_SOURCE: path}, clear=True), self.assertRaises(ImportError):
+            port.load_source()
 
     def test_named_without_its_settings_stops_the_start(self):
         with mock.patch.dict(os.environ, {port.ENV_SOURCE: SPEC}, clear=True), self.assertRaises(HotSourceError):

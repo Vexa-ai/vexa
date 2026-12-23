@@ -1,6 +1,6 @@
 """A hot bots source over an S3 bucket: a ``ports.HotSource``.
 
-Loaded only when the environment names it: ``VEXA_BOT_HOT_SOURCE=vexa_meeting_api.bots.hot.s3_source:S3Source``. It only fetches bytes and
+Loaded only when the environment names it: ``VEXA_BOT_HOT_SOURCE=s3``. It only fetches bytes and
 makes links: meeting-api checks the signature, the revision floor, the schema and the bounds of everything it reads.
 
 Environment:

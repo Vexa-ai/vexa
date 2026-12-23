@@ -27,7 +27,7 @@ both, and a meeting that is continued keeps those of the runs before in `meeting
 | `autostop/` | the automatic stop itself ([README](autostop/README.md)): `thresholds.py` its numbers, `outcome.py` what one launch says, `verdict.py` the judgement on one content, `stopped.py` the verdict on a whole rollout |
 | `signed/` | a signed document read while the service runs, and which one is accepted ([README](signed/README.md)) |
 | `ports.py` | `HotSource` (a deployment's storage) and `LaunchHistory` (the launches in the database) |
-| `source.py` | `VEXA_BOT_HOT_SOURCE`: which source a deployment has, or none |
+| `source.py` | `VEXA_BOT_HOT_SOURCE`: which source a deployment has (`s3`, or its own as `module:factory`), or none |
 | `s3_source.py` | the source for an S3 bucket, used only when `VEXA_BOT_HOT_SOURCE` names it |
 | `deployment.py` | the one `HotBots` made at start-up |
 | `fakes.py` | a stand-in for a deployment's storage |
@@ -41,7 +41,7 @@ it is not older than one already used, and asks the source for the bundle links.
 launches on every replica within 21 s, and within 25 s with one failed read between; while reads fail, the last good rollout
 serves. A source only fetches bytes and makes links: everything it returns is checked here.
 
-`VEXA_BOT_HOT_SOURCE=vexa_meeting_api.bots.hot.s3_source:S3Source` reads an S3 bucket. It needs `BOT_HOT_BUCKET`,
+`VEXA_BOT_HOT_SOURCE=s3` reads an S3 bucket. It needs `BOT_HOT_BUCKET`,
 `BOT_HOT_S3_ACCESS_KEY` and `BOT_HOT_S3_SECRET_KEY`, else Meeting API does not start; it takes `BOT_HOT_S3_ENDPOINT` (else
 `S3_ENDPOINT`, else AWS S3), `BOT_HOT_S3_BOT_ENDPOINT` (the store as bots reach it) and `BOT_HOT_S3_REGION` (`us-east-1`). It
 reads only `rollout.json` and keys under `bundles/`, and makes links only for the latter, good for 300 s. It uses these two keys
@@ -105,7 +105,7 @@ stand with production's key is valid in production.
 ## Off
 
 Off unless `VEXA_BOT_HOT_SOURCE` names a source. Unset, no rollout is read and nothing is added to a bot's
-environment. Set but malformed, not importable, or a factory that raises: meeting-api does not start, so a typo never
+environment. Set but malformed, an unknown short name, not importable, or a factory that raises: meeting-api does not start, so a typo never
 turns hot bots off unnoticed. A source that fails to read while the service runs is not a start failure. Nothing here can fail a spawn: whatever goes wrong, the last good rollout
 serves, else the bot runs its image. While the source is away, a process that had a rollout keeps it, with no maximum age, and one
 that starts then runs bots on their image until it can read: for that time two processes run different things.
