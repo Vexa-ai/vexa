@@ -21,10 +21,10 @@ from fastapi import FastAPI
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
-import gateway.app as app_module
-from gateway import ROUTE_SCOPES, UNSCOPED_ROUTES, create_app, undeclared_routes
-from gateway import app as gateway_app
-from gateway import routes_manifest
+import vexa_gateway.app as app_module
+from vexa_gateway import ROUTE_SCOPES, UNSCOPED_ROUTES, create_app, undeclared_routes
+from vexa_gateway import app as gateway_app
+from vexa_gateway.route_table import manifest as routes_manifest
 from conftest import AGENT_CARRIED, VALID_KEY, FakeAuthorizer, FakeDownstream, FakeRedis, needs_agent
 
 AUTH = {"x-api-key": VALID_KEY}
