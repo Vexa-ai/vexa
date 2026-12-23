@@ -1,0 +1,12 @@
+# membership
+
+Who belongs where: organisations, workspaces and rooms, and the account a workspace's worker runs as.
+
+Identity is the one writer of these rows.
+
+| File | Why it exists |
+|---|---|
+| `orgs.py` | organisations and a user's role in one |
+| `principals.py` | the account a workspace's worker runs as |
+| `tests/` | the tests of this folder |
+| `workspace_registry.py` | workspaces, rooms, members and invites: who may enter what |

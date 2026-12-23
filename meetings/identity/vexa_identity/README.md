@@ -1,16 +1,32 @@
-# admin_api — identity service package
+# vexa_identity
 
-- `__main__.py` — the production entrypoint (`python -m admin_api`): boot preflight, DB engine from
-  `DB_*`, schema convergence, the admin claim code at boot.
-- `config.v1.json` + `config_preflight.py` — this service's deployment-config declaration and the
-  vendored config.v1 boot preflight (canonical copy `meetings/shared/contracts/config.v1/preflight.py`).
-- `schema/` — the v0.12 SQLAlchemy source-of-truth + idempotent `ensure_schema()`.
-- `upgrade_from_0_10.py` — `python -m admin_api.upgrade_from_0_10`: reports what a 0.10 database needs
-  and, with `--apply`, adds it. Run by hand; nothing starts it.
-- `app/` — the FastAPI surface (`create_app`) + injectable async DB wiring.
-- `token_scope.py` — `vxa_<scope>_` token minting for {bot, tx, browser}.
-- `delegation.py` — a worker's per-dispatch delegation token (`vxd_…`): mint and verify. Vendored
-  byte for byte from the contract's canonical copy, `meetings/shared/contracts/delegation.v1/delegation.py`
-  (fact `delegation-token`); `/internal/validate` verifies with it.
+The running service. Three kinds of caller reach it: the operator with `X-Admin-API-Key`, a person with
+`X-API-Key`, and another service of the same deployment with `X-Internal-Secret`.
 
-_Governed by `shared/docs/docs/governance/architecture.mdx`. This folder owns one concern; its public surface is its `index`/contract; it may depend only on what the dependency-rules allow._
+| File | Why it exists |
+|---|---|
+| `app.py` | every route of the service, in the order they are matched, and the rules not yet in a folder of their own: users and keys, webhooks, calendars, models, transcription |
+| `__main__.py` | the start-up sequence: check the settings, open the database, bring the tables up to date, issue the administrator's claim code |
+| `config.v1.json` | the declaration of every setting this service reads |
+| `declared_settings.py` | reads that declaration and refuses to start on a missing or published value |
+| `mcp.tools.v1.json` | the four settings tools it offers an agent; `mcp.tools.v1.openapi.json` is their schema |
+| `allow_list.py` | a list of addresses and domains, and whether an address is on it |
+| `token_scope.py` | the shape of a key and the scopes it can carry |
+| `delegation.py` | the token a program presents while it acts for a person: the same file as in `meetings/shared/contracts/delegation.v1` |
+| `db.py` | the database session, so a test can bring its own database |
+| `logs.py` | the shared log under this service's name |
+| `events.py` | tells an events service that a person finished onboarding, when one is configured |
+| `migrate.py` | bring the tables up to date once, then exit |
+| `erase_key_values.py` | operator's command: erase the stored values of keys, leaving their hashes; there is no way back |
+| `prune_expired_keys.py` | operator's command: delete API keys that have already expired |
+| `upgrade_from_0_10.py` | operator's command: report what a 0.10 database needs and, with `--apply`, add it |
+| `callers/` | who is calling the service |
+| `people/` | how a key is stored |
+| `validation/` | `POST /internal/validate`: the one place a credential is checked |
+| `accounts/` | browser sessions, and the deletion of an account |
+| `signin/` | who may sign in, and who is the administrator |
+| `person/` | facts about one person; `photo/` and `profile/` inside it |
+| `deployment_settings/` | the deployment-wide defaults under a person's own choices |
+| `membership/` | organisations, workspaces, rooms, and who belongs to them |
+| `bot_limits/` | what Identity states to the Meeting API before a bot starts |
+| `schema/` | the tables, and how a database reaches them: add what is missing, never drop |
