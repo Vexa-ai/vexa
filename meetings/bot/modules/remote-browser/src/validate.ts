@@ -55,6 +55,12 @@ const ACCOUNT_PAGES: Record<AuthPlatform, readonly string[]> = {
   teams: [ACCOUNT_URLS.teams, "https://teams.cloud.microsoft/"],
 };
 
+/**
+ * Pages on the account host that anyone may read. Google moves a signed-out browser that asks for an
+ * account page there (/security becomes /intro/security), with its old cookies still in place.
+ */
+const SIGNED_OUT_PATHS: Partial<Record<AuthPlatform, readonly string[]>> = { google: ["/intro"] };
+
 /** A URL as evidence may name it: host and path only. No query, no fragment, no credentials. */
 export function urlEvidence(raw: string): { host: string; path: string } {
   try {
@@ -72,13 +78,14 @@ const underPath = (path: string, prefix: string): boolean => {
 /**
  * True when `url` is the platform's account page: its host is an account host or a sub-host of
  * one and one of the platform's own domains, its path is the account path or below it on a
- * segment boundary, and it carries no sign-in marker.
+ * segment boundary, and it is neither a sign-in page nor one the platform shows to signed-out visitors.
  */
 export function onAccountPage(url: string, platform: AuthPlatform): boolean {
   let u: URL;
   try { u = new URL(url); } catch { return false; }
   if (u.protocol !== 'https:') return false;
   if (SIGNIN_URL_MARKERS[platform].some((m) => url.includes(m))) return false;
+  if ((SIGNED_OUT_PATHS[platform] ?? []).some((path) => underPath(u.pathname, path))) return false;
   if (!hostAllowed(u.hostname, AUTH_NAVIGATION_DOMAINS[platform])) return false;
   const host = u.hostname.toLowerCase().replace(/\.$/, '');
   return ACCOUNT_PAGES[platform].some((page) => {
