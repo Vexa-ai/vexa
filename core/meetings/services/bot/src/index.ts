@@ -254,6 +254,13 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
   });
   const liveActs = createRedisActsSource({ client: actsClient, meetingId });
 
+  // Disposability (P7): a termination signal ends the active phase gracefully (leave → flush →
+  // terminal callback → exit 0), bounded by the force-exit watchdog in signals.ts. Listened for from
+  // before the browser starts: a stop that comes while it does is kept, and ends the run at once.
+  let stopAsked = false;
+  let stopRun = (_reason: 'stopped'): void => { stopAsked = true; };
+  const releaseSignals = installSignalHandlers({ stop: (reason) => stopRun(reason) });
+
   // ── 2b: launch the browser + wire join / capture / recording / speak (L4-gated). ──
   // Browser-launch failure must NOT crash the root: fall back to the no-browser drivers so the
   // orchestrator still emits a clean terminal failed(join_failure).
@@ -566,11 +573,6 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
     },
   });
 
-  // Disposability (P7): a termination signal ends the active phase gracefully (leave → flush →
-  // terminal callback → exit 0) so the container never hangs after `active` — BOUNDED by the
-  // force-exit watchdog in signals.ts (<25s, inside the runtime's SIGTERM→SIGKILL stop grace) so
-  // a wedged teardown can never ride a `docker stop` all the way to a silent 137 (the incident's
-  // exit code on BOTH orphaned bots). Wire before run(); release the listeners after.
   endVoiceNote = (reason) => {
     if (reason === 'left_alone') aloneHook?.();
     else orchestrator.stop('stopped');
@@ -579,7 +581,8 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
     console.error('[bot] the meeting page crashed');
     orchestrator.crash('the meeting page crashed (the browser tab died, usually out of memory)');
   });
-  const releaseSignals = installSignalHandlers({ stop: (reason) => orchestrator.stop(reason) });
+  stopRun = (reason) => orchestrator.stop(reason);
+  if (stopAsked) orchestrator.stop('stopped');
   try {
     const maxActiveMs = isVoiceNote ? voiceNoteMaxActiveMs(inv)
       : isCall ? callMaxActiveMs(inv) : deriveMaxActiveMs(inv, aloneSilenceWindowMs, env);
@@ -602,7 +605,6 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
     // The session is over (its terminal callback is sent): a Redis auth failure from here on is
     // the revoked credential, and ends the client instead of looping (adapters/redis-terminal.ts).
     redisSession.end();
-    releaseSignals();
     stopDeafLane();
     // Tear down the pipeline (capture bridge + recording + engine) + browser (best-effort — a
     // teardown failure must not change the exit code). The orchestrator already stopped the pipeline
@@ -628,6 +630,8 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
     await transcriptClient.quit().catch(() => { /* best-effort */ });
     await actsClient.quit().catch(() => { /* best-effort */ });
     await voiceStreamClient?.quit().catch(() => { /* best-effort */ });
+    // Last: a signal that arrives while the tape uploads or the browser closes must not end the process.
+    releaseSignals();
   }
 }
 

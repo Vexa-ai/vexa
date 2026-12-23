@@ -76,18 +76,18 @@ const main = async () => {
     proc.emit('SIGTERM');
     check('graceful stop triggered', stopped);
     release(); // run() resolved (the orchestrator completed + flushed) — worker exits normally
-    check('release() detaches listeners', proc.listenerCount('SIGTERM') === 0 && proc.listenerCount('SIGINT') === 0);
+    check('release() detaches listeners', ['SIGTERM', 'SIGINT', 'SIGHUP'].every((s) => proc.listenerCount(s) === 0));
     check('no force-exit for a clean leave (watchdog is unref’d & the process exits normally)',
       proc.exits.length === 0);
   }
 
-  // ── SIGINT wired identically ──
-  {
+  // ── SIGINT and SIGHUP wired identically ──
+  for (const signal of ['SIGINT', 'SIGHUP']) {
     const proc = new FakeProc();
     const stops: string[] = [];
     installSignalHandlers({ stop: (r) => stops.push(r), graceMs: 5_000, proc, log: () => {} });
-    proc.emit('SIGINT');
-    check('SIGINT → orchestrator.stop("stopped")', stops.length === 1 && stops[0] === 'stopped');
+    proc.emit(signal);
+    check(signal + ' → orchestrator.stop("stopped")', stops.length === 1 && stops[0] === 'stopped');
   }
 
   // ── grace resolver: env override; default bounded under the runtime's 30s stop grace ──

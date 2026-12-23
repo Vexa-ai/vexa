@@ -1,5 +1,5 @@
 /**
- * SIGTERM/SIGINT wiring for the disposable worker (P7) — extracted from the composition root so
+ * SIGTERM/SIGINT/SIGHUP wiring for the disposable worker (P7) — extracted from the composition root so
  * it is unit-testable (signals.test.ts).
  *
  * The release-eyeball incident: `docker stop -t 30` on live bots ended in exit 137 (SIGKILL) —
@@ -22,6 +22,7 @@
  */
 
 export const DEFAULT_SIGTERM_GRACE_MS = 20_000;
+const SIGNALS = ['SIGTERM', 'SIGINT', 'SIGHUP'];
 
 /** The bounded grace for a signal-triggered leave (<25s, under the runtime's 30s stop grace).
  *  Override with BOT_SIGTERM_GRACE_MS (ms). */
@@ -48,8 +49,8 @@ export interface SignalOptions {
 }
 
 /**
- * Install SIGTERM/SIGINT handlers. Returns `release()` — detaches the listeners (call once run()
- * resolved, so a late signal can't touch a dead orchestrator); an already-armed watchdog stays.
+ * Install the handlers. Returns `release()` — detaches the listeners (call last, once the teardown is
+ * over: without a listener a signal ends the process at once); an already-armed watchdog stays.
  */
 export function installSignalHandlers(opts: SignalOptions): () => void {
   const proc = opts.proc ?? (process as unknown as SignalTarget);
@@ -76,10 +77,6 @@ export function installSignalHandlers(opts: SignalOptions): () => void {
     }
   };
 
-  proc.on('SIGTERM', onSignal);
-  proc.on('SIGINT', onSignal);
-  return () => {
-    proc.off('SIGTERM', onSignal);
-    proc.off('SIGINT', onSignal);
-  };
+  for (const name of SIGNALS) proc.on(name, onSignal);
+  return () => { for (const name of SIGNALS) proc.off(name, onSignal); };
 }

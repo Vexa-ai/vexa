@@ -48,13 +48,18 @@ export function launchSecrets(inv: Partial<Invocation>): (string | undefined)[] 
 /** The ways one secret can stand in a line: as it is, URL-encoded (either hex case, or a form's `+` for a
  *  space), and escaped inside JSON. */
 function spellings(secret: string): string[] {
-  const encoded = encodeURIComponent(secret);
+  let encoded = secret;
+  try { encoded = encodeURIComponent(secret); } catch { /* half a surrogate pair has no URL spelling */ }
   return [secret, encoded, encoded.replace(/%[0-9A-F]{2}/g, (hex) => hex.toLowerCase()),
     new URLSearchParams({ s: secret }).toString().slice(2), JSON.stringify(secret).slice(1, -1)];
 }
 
 /** `user:password@` of a URL of any scheme; redactUrlsIn reads http(s) only. */
-const URL_CREDENTIALS = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/?#"'<>]*@/gi;
+const URL_CREDENTIALS = /\b([a-z][a-z0-9+.-]{0,30}:\/\/)[^\s/?#"'<>]*@/gi;
+
+/** One line keeps at most this many characters, cut before it is searched: a page can log a line of any
+ *  length, and the search for credentials grows faster than the line. */
+const MAX_LINE_CHARS = 8 * 1024;
 
 /** An Error's own fields are not enumerable, so JSON alone would keep `{}`. */
 function errorText(e: Error): string {
@@ -95,6 +100,13 @@ export function startBotLogRing(
   const clean = (text: string): string =>
     secrets.reduce((t, secret) => t.split(secret).join('***'), redactUrlsIn(text)).replace(URL_CREDENTIALS, '$1***@');
 
+  /** Cut on both sides of the masking: a secret that the first cut splits is dropped with its tail. */
+  const clip = (body: string): string => {
+    if (body.length <= MAX_LINE_CHARS) return clean(body);
+    const margin = Math.max(256, ...secrets.map((x) => x.length));
+    return `${clean(body.slice(0, MAX_LINE_CHARS + margin)).slice(0, MAX_LINE_CHARS)}…`;
+  };
+
   const push = (line: string): void => {
     lines.push(line);
     bytes += sizeOf(line);
@@ -112,7 +124,7 @@ export function startBotLogRing(
       if (a instanceof Error) return errorText(a);
       try { return JSON.stringify(a, (_key, v) => (v instanceof Error ? errorText(v) : v)); } catch { return String(a); }
     }).join(' ');
-    return `${new Date(opts.now?.() ?? Date.now()).toISOString()} ${level} ${clean(body)}`;
+    return `${new Date(opts.now?.() ?? Date.now()).toISOString()} ${level} ${clip(body)}`;
   };
 
   for (const m of METHODS) {

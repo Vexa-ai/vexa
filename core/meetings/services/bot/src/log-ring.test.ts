@@ -111,6 +111,17 @@ async function main(): Promise<void> {
     check('the call token is masked', kept('room call-token') === 'room ***', kept('room call-token'));
     const encoded = [encodeURIComponent(launch.passcode!), encodeURIComponent(launch.passcode!).toLowerCase(), 'p%40ss+w%2Frd%221'];
     check('a URL-encoded passcode is masked in each spelling', encoded.every((e) => kept(`path/${e}`) === 'path/***'), encoded.map((e) => kept(`path/${e}`)).join(' | '));
+    const started = Date.now();
+    const long = kept(`${'a'.repeat(300_000)} call-token`);
+    check('a very long line is cut before it is searched', long.length < 10_000 && Date.now() - started < 2_000, `${long.length} chars, ${Date.now() - started} ms`);
+    check('a secret the cut splits is not kept in part', !kept(`${'x '.repeat(4094)}call-token ${'y'.repeat(9000)}`).includes('call'));
+    {
+      const { c } = fakeConsole();
+      const ring = startBotLogRing({ console: c, secrets: ['half\ud83d'] });
+      c.error!('x half\ud83d');
+      ring.stop();
+      check('a passcode with half a surrogate pair is masked and does not end the bot', !ring.tail()[0].includes('half'), ring.tail()[0]);
+    }
     check('a passcode inside JSON is masked', kept({ passcode: launch.passcode }) === '{"passcode":"***"}', kept({ passcode: launch.passcode }));
 
     class JoinError extends Error { override name = 'JoinError'; }
