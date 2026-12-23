@@ -54,6 +54,7 @@ async def test_a_refused_connection_is_tried_again_and_a_timeout_is_not():
 
 
 @pytest.mark.parametrize("addresses", [["10.0.0.5"], ["169.254.169.254"], ["127.0.0.1"], ["::ffff:10.0.0.5"],
+                                       ["64:ff9b::a00:5"], ["64:ff9b:1::a00:5"], ["2002:a00:5::1"],
                                        ["93.184.216.34", "10.0.0.5"], []])
 async def test_a_customers_endpoint_inside_the_network_is_never_called(addresses):
     async def resolve(host, port):

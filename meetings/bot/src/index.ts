@@ -47,7 +47,7 @@ import { uploadJoinFailureScreenshot } from './join-screenshot.js';
 import { describeGaps, mergeDegraded, transcriptGapsReport } from './transcript-gaps.js';
 import { createSttFaultReporter } from './stt-faults.js';
 import { failureLogsEnabled, launchSecrets, startBotLogRing } from './log-ring.js';
-import { startVideoRecording, wantsVideoCapture } from './video-recording.js';
+import { startVideoRecording, wantsVideoCapture, stopBoth } from './video-recording.js';
 import { withNavigationRefusal } from './meeting-navigation.js';
 import { launchBrowser, startCaptureBridge, startRecording, restartMixedCapture, createSpeakController, createChatSender, type BrowserSession } from './capture-bridge.js';
 import { createChatConsent, CHAT_STOP_REASON_PREFIX, type ChatConsent } from './chat-consent.js';
@@ -541,7 +541,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env, options: MainOp
         let stopVideo: (() => Promise<void>) | undefined;
         try { stopVideo = startVideoRecording(inv, { log: (m) => console.log(`[bot] ${m}`) }); }
         catch (e) { console.error(`[bot] video: not started (the audio recording goes on): ${serr(e)}`); }
-        return async () => { await stopAudio(); await stopVideo?.(); };
+        return () => stopBoth(stopAudio, stopVideo);
       } : undefined,
       engine: bp,
       onFault: (stage, e) => {

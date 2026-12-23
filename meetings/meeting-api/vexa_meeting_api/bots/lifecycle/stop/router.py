@@ -67,7 +67,7 @@ class InMemoryCommandPublisher:
         return 0
 
 
-def _resolve_user_id(x_user_id: Optional[str]) -> int:
+def resolve_user_id(x_user_id: Optional[str]) -> int:
     if not x_user_id:
         raise HTTPException(status_code=401, detail="Missing user identity")
     try:
@@ -132,7 +132,7 @@ def build_stop_router(repo: MeetingRepo, publisher: CommandPublisher, runtime=No
         background: BackgroundTasks,
         x_user_id: Optional[str] = Header(default=None),
     ):
-        user_id = _resolve_user_id(x_user_id)
+        user_id = resolve_user_id(x_user_id)
         try:
             return await stop_meeting(user_id, platform, native_meeting_id, background)
         except HTTPException as e:
@@ -169,7 +169,7 @@ def build_stop_router(repo: MeetingRepo, publisher: CommandPublisher, runtime=No
         # the lobby survived the stop and walked in afterwards. The shapes that produce a sibling
         # are known and live (a manual "Send bot now" plus a calendar import that failed to adopt
         # it — rows 90001 + 90002 on one native id, 2026-08-17).
-        rows = await _active_rows(repo, user_id, platform, native_meeting_id)
+        rows = await active_rows(repo, user_id, platform, native_meeting_id)
         if not rows:
             raise HTTPException(status_code=404, detail="No active meeting for this bot")
         # The stop trigger is ONE-SHOT. Redelivering DELETE must not re-publish a leave command or
@@ -322,7 +322,7 @@ async def _already_stopped(repo, user_id: int, platform: str, native_meeting_id:
     }
 
 
-async def _active_rows(repo, user_id: int, platform: str, native_meeting_id: str) -> list:
+async def active_rows(repo, user_id: int, platform: str, native_meeting_id: str) -> list:
     """Every non-terminal row for the room, newest first — via ``find_active_rows`` when the repo
     offers it, else the single-row ``find_active`` it supersedes.
 

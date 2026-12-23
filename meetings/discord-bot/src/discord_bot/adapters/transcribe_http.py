@@ -35,10 +35,14 @@ async def _resolve(host: str, port: int) -> list[str]:
     return [info[4][0] for info in infos]
 
 
+#: IPv6 ranges that carry an IPv4 address a gateway sends on: NAT64 (RFC 6052, RFC 8215) and 6to4.
+_CARRIES_IPV4 = tuple(ipaddress.ip_network(n) for n in ("64:ff9b::/96", "64:ff9b:1::/48", "2002::/16"))
+
+
 def _is_public(address: str) -> bool:
     ip = ipaddress.ip_address(address.split("%")[0])
     ip = getattr(ip, "ipv4_mapped", None) or ip
-    return ip.is_global and not ip.is_multicast
+    return ip.is_global and not ip.is_multicast and not any(ip in net for net in _CARRIES_IPV4)
 
 
 async def pinned_request(url: str, resolve: Resolver) -> tuple[str, dict[str, str], dict[str, str]]:

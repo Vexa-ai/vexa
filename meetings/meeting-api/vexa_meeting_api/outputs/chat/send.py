@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from fastapi import Request
 
-from vexa_meeting_api.bots.lifecycle.stop.router import _SUPPORTED_PLATFORMS, CommandPublisher, _active_rows
+from vexa_meeting_api.bots.lifecycle.stop.router import _SUPPORTED_PLATFORMS, CommandPublisher, active_rows
 from vexa_meeting_api.bots.lifecycle.stop.user_stop import leave_command_channel
 from vexa_meeting_api.outputs.chat.delivery import ChatDeliveryLedger
 from vexa_meeting_api.outputs.chat.errors import (
@@ -85,7 +85,7 @@ class ChatSend:
     async def _bot_in_meeting(self, user_id: int, platform: str, native_meeting_id: str) -> dict:
         """The caller's newest row whose bot is in the meeting and not asked to stop.
         NoActiveMeeting when they have no running row; BotNotInMeeting when none is in."""
-        rows = await _active_rows(self.rows, user_id, platform, native_meeting_id)
+        rows = await active_rows(self.rows, user_id, platform, native_meeting_id)
         if not rows:
             raise NoActiveMeeting()
         for row in rows:

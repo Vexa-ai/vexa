@@ -226,6 +226,7 @@ def worker_image_for(agent_image: str) -> str:
 _RESOURCE_ENV = {
     "meeting-bot": ("RUNTIME_BOT_CPU", "RUNTIME_BOT_MEMORY_MB"),
     "agent": ("RUNTIME_AGENT_WORKER_CPU", "RUNTIME_AGENT_WORKER_MEMORY_MB"),
+    "discord-bot": ("RUNTIME_DISCORD_BOT_CPU", "RUNTIME_DISCORD_BOT_MEMORY_MB"),
 }
 
 # A CPU limit above the class's CPU request. Unset ⇒ the limit equals the request. Only the meeting
@@ -387,7 +388,7 @@ WORKER_CAPABILITIES = ("CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "KILL", "SET
 SIGNED_IN_PROFILE = "meeting-bot-signed-in"
 
 #: Every profile a meeting bot runs as.
-MEETING_BOT_PROFILES = ("meeting-bot", SIGNED_IN_PROFILE)
+MEETING_BOT_PROFILES = ("meeting-bot", SIGNED_IN_PROFILE, "nextcloud-talk-bot", "discord-bot")
 
 
 #: The host path of one file the operator's own bot image reads, and where the bot finds it.
@@ -569,6 +570,7 @@ def default_registry() -> ProfileRegistry:
                 ),
                 idle_timeout_sec=0,
                 base_env=discord_bot_env,
+                resources=_profile_resources("discord-bot"),
             ),
         }
     )

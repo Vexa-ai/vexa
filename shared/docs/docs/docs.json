@@ -20,6 +20,7 @@
           "index",
           "quickstart",
           "authentication",
+          "capabilities",
           "comparison"
         ]
       },
@@ -154,6 +155,7 @@
           "connections",
           "transcript-signals",
           "upgrade-from-minio",
+          "upgrade-to-1-0",
           "upgrade-from-0-12",
           "upgrade-from-0-10",
           "upgrade-image-names",

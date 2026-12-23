@@ -1,6 +1,6 @@
 // Vexa API Types
 
-export type Platform = "google_meet" | "teams" | "zoom" | "jitsi" | "nextcloud_talk" | "telemost" | "browser_session";
+export type Platform = "google_meet" | "teams" | "zoom" | "jitsi" | "nextcloud_talk" | "telemost" | "discord" | "browser_session";
 
 export type MeetingStatus =
   | "idle"
@@ -324,6 +324,14 @@ export const PLATFORM_CONFIG = {
     icon: "video",
     pattern: /^\d{1,32}$/,
     placeholder: "12345678901234",
+  },
+  discord: {
+    name: "Discord",
+    color: "bg-indigo-500",
+    textColor: "text-indigo-600",
+    bgColor: "bg-indigo-50",
+    icon: "video",
+    placeholder: "",
   },
   browser_session: {
     name: "Browser",
