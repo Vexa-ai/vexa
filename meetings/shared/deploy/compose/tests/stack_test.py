@@ -40,7 +40,7 @@ import pytest
 
 from _token import mint_meeting_token
 from _ws import WS
-from conftest import (
+from doubles.pytest_fixtures import (
     ADMIN_API_URL,
     GATEWAY_URL,
     MEETING_API_URL,
@@ -103,7 +103,7 @@ def _insert_meeting(stack, user_id: int, platform: str, native_id: str) -> tuple
 
 def _canonical_wav(pcm: bytes) -> bytes:
     """A canonical 44-byte RIFF/WAVE/fmt/data header + PCM payload — what the recording master codec
-    (meeting_api.recording_codec._parse_wav_header) requires of every chunk."""
+    (vexa_meeting_api.outputs.recordings.codec._parse_wav_header) requires of every chunk."""
     import struct
     fmt = struct.pack("<HHIIHH", 1, 1, 16000, 32000, 2, 16)  # PCM, mono, 16kHz, 16-bit
     data_size = len(pcm)
@@ -395,7 +395,7 @@ def test_06b_join_retry_wiring_present(stack):
     machinery (JoinRetryController + Scheduler) inside the running meeting-api container."""
     out = stack.exec(
         "meeting-api", "python", "-c",
-        "import meeting_api.lifecycle as l, meeting_api.scheduling as s; "
+        "import vexa_meeting_api.bots.lifecycle as l, vexa_meeting_api.schedule.jobs as s; "
         "assert hasattr(l, 'JoinRetryController') and hasattr(l, 'classify_retry'); "
         "assert hasattr(s, 'Scheduler') and hasattr(s, 'FakeClock'); print('ok')",
     )
@@ -459,7 +459,7 @@ def test_03_real_bot_spawn_joining(stack):
         # DOCKER_NETWORK=${COMPOSE_PROJECT_NAME}_bots (connect on an attached container is a no-op error,
         # swallowed). Named deterministically — the old any-`*_vexa` scan could attach the bot to ANOTHER
         # stack's network on a shared host.
-        from conftest import PROJECT
+        from doubles.pytest_fixtures import PROJECT
         subprocess.run(["docker", "network", "connect", f"{PROJECT}_bots", container_name],
                        capture_output=True, timeout=20)
 
@@ -505,7 +505,7 @@ def test_06a_start_then_stop(stack):
     driven by destroying the runtime workload (docker stop) → the bot exits → terminal."""
     out = stack.exec(
         "meeting-api", "python", "-c",
-        "from meeting_api.lifecycle.stop import leave_command_channel, leave_command_payload; "
+        "from vexa_meeting_api.bots.lifecycle.stop.user_stop import leave_command_channel, leave_command_payload; "
         "print(leave_command_channel(123))",
     )
     assert out.strip().endswith("bot_commands:meeting:123"), f"leave-command channel wiring: {out!r}"

@@ -52,7 +52,7 @@ export const SERVICE_MODULES = [
   "core/agent/shared/release_version.py",
   "core/crm/src/crm/release_version.py",
   "core/flows/src/flows_integrations/release_version.py",
-  "meetings/meeting-api/src/meeting_api/release_version.py",
+  "meetings/meeting-api/vexa_meeting_api/release_version.py",
   "meetings/transcription/src/transcription/release_version.py",
   "meetings/runtime/src/runtime_kernel/release_version.py",
 ];

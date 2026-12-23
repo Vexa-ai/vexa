@@ -22,8 +22,8 @@ import pytest
 from starlette.websockets import WebSocketDisconnect
 
 # REAL producer + its in-memory store
-from meeting_api.collector import create_app as create_meeting_app
-from meeting_api.collector.fakes import InMemoryTranscriptStore
+from vexa_meeting_api.outputs.transcripts import create_app as create_meeting_app
+from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
 from fastapi.testclient import TestClient
 
 # REAL consumer forward path + the gateway's own injected fakes (reused verbatim)

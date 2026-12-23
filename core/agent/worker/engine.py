@@ -2068,7 +2068,7 @@ def delegation_unattended(token: str) -> "tuple[bool, frozenset]":
 
 #: THE LIVE BOT'S VERBS AN UNATTENDED TURN IS NOT HANDED → the routine grant that hands one back
 #: (``""``: none does). meeting-api refuses the same verbs to the same turns
-#: (`meeting_api.regime.LIVE_BOT_VERBS`); `tests/test_unattended_bot_verbs.py` holds every MCP tool
+#: (`vexa_meeting_api.doors.inbound.regime.LIVE_BOT_VERBS`); `tests/test_unattended_bot_verbs.py` holds every MCP tool
 #: that reaches one of them to this table.
 UNATTENDED_BOT_VERBS = {
     "request_meeting_bot": "bot.request",

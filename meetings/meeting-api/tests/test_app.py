@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from meeting_api import create_app
-from meeting_api.collector.fakes import InMemoryTranscriptStore
+from vexa_meeting_api import create_app
+from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
 
 USER = 7
 HEADERS = {"x-user-id": str(USER)}
@@ -92,9 +92,9 @@ async def test_boot_loop_set_excludes_dead_scheduler_tick(caplog):
 
     import fakeredis.aioredis
 
-    from meeting_api.__main__ import _attach_background_loops
-    from meeting_api.collector.adapters import RedisStreamBus
-    from meeting_api.collector.fakes import InMemoryTranscriptStore
+    from vexa_meeting_api.__main__ import _attach_background_loops
+    from vexa_meeting_api.outputs.transcripts.adapters import RedisStreamBus
+    from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
 
     app = create_app()
     store = InMemoryTranscriptStore()

@@ -4,7 +4,7 @@ Found live on the dogfood stack, 2026-09-03, 18:31Z: since meeting-api publishes
 `meeting.completed` for every meeting (`Vexa-ai/vexa#1502`), a bot started AD HOC — `POST /bots`
 or the MCP tool, no calendar invite in sight — now reaches `post_meeting` too, and its
 `meeting.completed` refs carry only `{admitted_by, completion_reason, meeting_id, native,
-platform, uid}` (`meeting_api.events.meeting_completed_refs`) — no `organizer`, by design: the
+platform, uid}` (`vexa_meeting_api.events.bus.meeting_completed_refs`) — no `organizer`, by design: the
 person who dispatched the bot IS `uid`.
 
 `email_minutes` read `ctx.refs["organizer"]` unconditionally at two call sites and raised
@@ -58,7 +58,7 @@ def _no_admin_mail_override(monkeypatch):
     monkeypatch.setattr(mailtext, "ws_file", lambda *_a, **_k: None)
 
 
-# `admitted_by`/`completion_reason`/`platform` ride along on the real event (`meeting_api.events.
+# `admitted_by`/`completion_reason`/`platform` ride along on the real event (`vexa_meeting_api.events.bus.
 # meeting_completed_refs`) but no step reads them; they are omitted here because the shape under
 # test is "no organizer", not "every field a real event carries".
 ADHOC_REFS = {"uid": "7", "meeting_id": 41, "title": "Ad hoc sync", "native": "abc123"}

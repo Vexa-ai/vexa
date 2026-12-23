@@ -108,7 +108,7 @@ standard library plus `jsonschema`. It is vendored VERBATIM, with the schema bes
 meeting-api (`meeting_api/bundle/codec.py`) and agent-api (`shared/meeting_bundle_codec.py`);
 `gate:fact-parity` holds the copies byte-identical. meeting-api's `meeting_api/bundle` module is the
 exporter (`GET`/`POST /meetings/{meeting_id}/export`) and the importer (`POST /meetings/import`);
-agent-api's `control_plane/meeting_bundle.py` writes the parts and restores them. `meetings/meeting-api/tests/test_meeting_bundle_contract.py`
+agent-api's `control_plane/meeting_bundle.py` writes the parts and restores them. `meetings/meeting-api/vexa_meeting_api/outputs/bundle/tests/test_bundle_contract.py`
 holds both to these goldens: the exporter's output is byte-for-byte `golden/bundles/transcript-only.zip`,
 and the importer refuses every refused golden with the code `validate.mjs` gives it.
 

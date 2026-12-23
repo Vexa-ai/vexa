@@ -54,7 +54,7 @@ this shape.
 - **The secret never crosses the wire.** Only the HMAC of `ts.payload` does. Verification is symmetric:
   the receiver recomputes with its shared secret (ADR-0001 — data, not credentials).
 - **Retry/backoff + SSRF policy are service-side**, not contract-side (they describe *delivery*, not the
-  *message*). They live in `meetings/meeting-api/src/meeting_api/webhooks/`.
+  *message*). They live in `meetings/meeting-api/vexa_meeting_api/events/webhooks/`.
 
 ## Conformance
 Goldens in [`golden/`](golden/) named `<Shape>.<case>.json`; `validate.mjs` (ajv) validates each against

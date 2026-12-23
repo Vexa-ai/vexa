@@ -491,7 +491,7 @@ def invite_native(url: str) -> tuple[str, str]:
     files the meeting under, so a mail ticket's `native` names the meeting the bot is sent to.
 
     A local read of meeting-api's canonical parser
-    (`meetings/meeting-api/src/meeting_api/collector/meeting_link.py`
+    (`meetings/meeting-api/vexa_meeting_api/meeting/record/meeting_link.py`
     :func:`parse_meeting_url`) for the four links this intake extracts (`_meeting_url`); flows stays
     import-free of the services. If the two ever disagree, that file wins."""
     import urllib.parse as _u

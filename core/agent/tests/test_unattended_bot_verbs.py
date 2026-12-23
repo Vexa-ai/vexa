@@ -4,7 +4,7 @@ turn with nobody in the loop without the gate.
 A routine's turn, an inbound mail's (D25) and a meeting signal's carry the `bot` scope on a
 delegation whose regime is not `human`. Two lines hold them off the live bot:
 
-* meeting-api refuses the verbs (`meeting_api.regime.LIVE_BOT_VERBS`, its own tests);
+* meeting-api refuses the verbs (`vexa_meeting_api.doors.inbound.regime.LIVE_BOT_VERBS`, its own tests);
 * a worker the model proxy does not front holds the bearer in the attachment its harness reads,
   so it is offered its tools by name and none of the live bot's verbs it was not granted
   (`worker.engine.unattended_toolbelt`).

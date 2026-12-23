@@ -1,6 +1,6 @@
 """F220 — `email_minutes` indexed `ctx.refs["title"]` UNCONDITIONALLY and raised
 `KeyError('title')` on the agent-PRESENT ad hoc path. F212's sibling, one ref key over: an ad hoc
-bot (no calendar event) reaches `meeting.completed` with `meeting_api.events.
+bot (no calendar event) reaches `meeting.completed` with `vexa_meeting_api.events.bus.
 meeting_completed_refs`'s real shape — `{uid, meeting_id, native, platform, completion_reason}`,
 never `title` — so `process_meeting` writes the minutes and the very next step, the one mail that
 always sends, died mailing them.
@@ -67,7 +67,7 @@ def _no_admin_mail_override(monkeypatch):
     monkeypatch.setattr(mailtext, "ws_file", lambda *_a, **_k: None)
 
 
-# `meeting_completed_refs`'s REAL shape (`meeting_api.events`) for a bot dispatched with no
+# `meeting_completed_refs`'s REAL shape (`vexa_meeting_api.events.bus`) for a bot dispatched with no
 # calendar invite in sight — no `title`, ever. This is F220's whole premise, and the gap
 # `test_post_meeting_adhoc_mail.py`'s `ADHOC_REFS` left: that fixture always carried a title.
 ADHOC_NO_TITLE_REFS = {"uid": "7", "meeting_id": 41, "native": "abc123", "platform": "zoom"}

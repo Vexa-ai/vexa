@@ -123,10 +123,10 @@ def stack(pg_url):
     admin_url, admin_srv = _serve(create_admin_app())
 
     # meeting-api with the production WebhookSink (SSRF guard + pinned transport + signing)
-    from meeting_api import create_app as create_meeting_app
-    from meeting_api.bot_spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
-    from meeting_api.webhooks import WebhookSink
-    from meeting_api.webhooks.ssrf import build_pinned_transport
+    from vexa_meeting_api import create_app as create_meeting_app
+    from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
+    from vexa_meeting_api.events.webhooks import WebhookSink
+    from vexa_meeting_api.events.webhooks.ssrf import build_pinned_transport
 
     resolver = lambda host: [HOOK_PUBLIC_IP] if host == HOOK_HOST else []  # noqa: E731
 

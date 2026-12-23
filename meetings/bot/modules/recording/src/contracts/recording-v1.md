@@ -56,7 +56,7 @@ is the map.
 | **contract** | `golden/generate.mjs` | `node modules/recording/src/contracts/golden/generate.mjs --check` | the committed vectors *are* the spec (tamper-evident) |
 | **module** · master | `modules/recording/src/golden.test.ts` | `npm test` (in `modules/recording`) | TS `buildRecordingMaster` ≡ vectors |
 | **module** · wire | `modules/shared/capture-codec/src/recording-chunk.test.ts` | `npm test` (in `modules/shared/capture-codec`) | `REC1` frame encode/decode round-trips; null on audio |
-| **service** · master | `meetings/meeting-api/tests/test_recording_golden.py` | `pytest meetings/meeting-api/tests/` | Python `_build_recording_master` ≡ **same** vectors |
+| **service** · master | `meetings/meeting-api/vexa_meeting_api/outputs/recordings/tests/test_master_golden.py` | `pytest meetings/meeting-api/tests/` | Python `_build_recording_master` ≡ **same** vectors |
 | **service** · record | `services/meeting-api/tests/test_recording_jsonb.py` | `pytest meetings/meeting-api/tests/` | `apply_chunk_to_recording`: cumulative bytes, U.7 master-preserve, R2 sticky |
 | **deployment** · desktop | `services/vexa-desktop/src/recording-e2e.test.ts` | `npm test` (in `services/vexa-desktop`) | full chain offline: wire → store → assemble → serve + build-on-read |
 
@@ -115,5 +115,5 @@ Meeting-api keeps `parts` on the media file. `gaps` go on the recording, togethe
 byte-concat: each container is assembled by the codec above, and the containers are
 joined with silence in between (`join_webm_parts` in `media_metadata.py`), so a playback
 position still matches the meeting. The golden vectors cover one container; the join is
-proven by `meetings/meeting-api/tests/test_recording_parts.py`. The desktop does not
+proven by `meetings/meeting-api/vexa_meeting_api/outputs/recordings/tests/test_parts.py`. The desktop does not
 receive these lists and does not join: its master plays up to the first restart.

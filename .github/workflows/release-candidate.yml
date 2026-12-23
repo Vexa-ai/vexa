@@ -488,7 +488,7 @@ jobs:
                 fi
                 ;;
               vexaai/vexa-agent-api)    probe "$ref" python -c "import control_plane.api" ;;
-              vexaai/vexa-meeting-api)  probe "$ref" python -c "import meeting_api" ;;
+              vexaai/vexa-meeting-api)  probe "$ref" python -c "import vexa_meeting_api" ;;
               vexaai/vexa-gateway)      probe "$ref" python -c "import gateway" ;;
               vexaai/vexa-mcp)          probe "$ref" python -c "import vexa_mcp" ;;
               vexaai/vexa-dashboard)
@@ -1021,7 +1021,7 @@ jobs:
                 fi
                 ;;
               vexaai/vexa-agent-api)    probe "$ref" python -c "import control_plane.api" ;;
-              vexaai/vexa-meeting-api)  probe "$ref" python -c "import meeting_api" ;;
+              vexaai/vexa-meeting-api)  probe "$ref" python -c "import vexa_meeting_api" ;;
               vexaai/vexa-gateway)      probe "$ref" python -c "import gateway" ;;
               vexaai/vexa-mcp)          probe "$ref" python -c "import vexa_mcp" ;;
               vexaai/vexa-dashboard)

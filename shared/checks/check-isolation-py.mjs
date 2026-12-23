@@ -16,14 +16,14 @@
  *
  * The v0.12 Python packages and their src/ module names. A package is a pyproject.toml over a src/,
  * and a package may hold MORE THAN ONE top-level module — every one of them is a sibling name:
- *   runtime_kernel · gateway · gateway_conformance · meeting_api ·
+ *   runtime_kernel · gateway · gateway_conformance · vexa_meeting_api ·
  *   admin_api · identity_core · agent_api ·
  *   core/flows, one package over seven: flows · flows_defs · flows_integrations · flows_schema ·
  *     flows_steps · flows_timeline · flows_worker
- * (P2 folded the standalone transcription_collector INTO meeting_api — that package is gone.)
+ * (P2 folded the standalone transcription_collector INTO vexa_meeting_api — that package is gone.)
  *
  * Why a curated allowed-edges table instead of reading pyproject `dependencies`: the only legit
- * cross-package edges (gateway_conformance → gateway, gateway_conformance → meeting_api) are wired
+ * cross-package edges (gateway_conformance → gateway, gateway_conformance → vexa_meeting_api) are wired
  * via pytest `pythonpath`, NOT declared as pip dependencies — so the table is the authority.
  * runtime_kernel must import NOTHING from the others (kernel depends on nothing above).
  */
@@ -49,17 +49,17 @@ const ALLOWED_EDGES = {
   // The gateway behavioural conformance harness (test lane) drives the SHIPPED apps: it imports the
   // production gateway + the production (now UNIFIED) meeting-api to assert against real code,
   // one-way. P2 folded the standalone transcription-collector INTO meeting-api, so the harness now
-  // drives meeting_api.create_app (its collector module) one hop downstream of the gateway.
+  // drives vexa_meeting_api.create_app (its collector module) one hop downstream of the gateway.
   gateway_conformance: {
     gateway: "test→prod: conformance drives the shipped gateway.create_app / gateway.run_multiplex / gateway.obs",
-    meeting_api: "test→prod: conformance drives the shipped, unified meeting_api.create_app (folded-in collector, one hop downstream)",
+    vexa_meeting_api: "test→prod: conformance drives the shipped, unified vexa_meeting_api.create_app (folded-in collector, one hop downstream)",
   },
   // PRE-ALLOWED shared-DB-models edge: meeting-api MAY re-export admin_api.schema.models (the
   // SQLAlchemy source-of-truth). Kept declared so the gate stays green should that edge land, but
-  // meeting-api currently does NOT take it — it mirrors the models in meeting_api.sessions.models
-  // (the self-contained per-service mirror, like obs.py), so no real meeting_api → admin_api edge
+  // meeting-api currently does NOT take it — it mirrors the models in vexa_meeting_api.meeting.tables.models
+  // (the self-contained per-service mirror, like obs.py), so no real vexa_meeting_api → admin_api edge
   // exists today (gate:graph reports zero such edge).
-  meeting_api: {
+  vexa_meeting_api: {
     admin_api: "shared SQLAlchemy models — admin_api.schema.models is the DB source-of-truth (pre-allowed; currently mirrored, not imported)",
   },
 };
@@ -77,6 +77,9 @@ function walkDirs(dir, acc = []) {
   return acc;
 }
 
+// Where a package's modules lie: in src/, or straight in the service's folder (vexa_<service>/).
+const sourceDir = (pkgDir) => (existsSync(join(pkgDir, "src")) ? join(pkgDir, "src") : pkgDir);
+
 /** EVERY top-level module of a package — each dir under src/ holding an `__init__.py`.
  *
  *  ⚠ This returned ONE name (`mods.length === 1 ? mods[0] : (mods[0] || null)`), and the second
@@ -93,10 +96,11 @@ function walkDirs(dir, acc = []) {
  *  module that actually took it.
  */
 function modulesOf(pkgDir) {
-  const src = join(pkgDir, "src");
-  if (!existsSync(src)) return [];
+  const src = sourceDir(pkgDir);
   return readdirSync(src, { withFileTypes: true })
     .filter((e) => e.isDirectory() && existsSync(join(src, e.name, "__init__.py")))
+    // Without a src/ level the package lies beside its tests: its name says which folder it is.
+    .filter((e) => src !== pkgDir || e.name.startsWith("vexa_"))
     .map((e) => e.name)
     .sort();
 }
@@ -117,10 +121,10 @@ function discover() {
     const base = join(ROOT, r);
     if (!existsSync(base)) continue;
     for (const d of [base, ...walkDirs(base)]) {
-      if (!existsSync(join(d, "pyproject.toml")) || !existsSync(join(d, "src"))) continue;
+      if (!existsSync(join(d, "pyproject.toml")) ) continue;
       const modules = modulesOf(d);
       if (!modules.length) continue;
-      pkgs.push({ dir: d, modules, srcDir: join(d, "src"), testsDir: join(d, "tests"), deps: declaredDeps(d) });
+      pkgs.push({ dir: d, modules, srcDir: sourceDir(d), deps: declaredDeps(d) });
     }
   }
   return pkgs;
@@ -163,11 +167,17 @@ let scanned = 0;
 
 // isolation/graph scan src/ (prod imports); test-isolation scans tests/ (P9 — gate the test lane too,
 // so a test can't reach around a contract into a sibling's internals where prod imports can't).
-const scanDir = (pkg) => (mode === "test-isolation" ? pkg.testsDir : pkg.srcDir);
+// A test lies in tests/ beside the source, or in a tests/ folder inside the package.
+const isTest = (dir, file) => relative(dir, file).split(sep).includes("tests");
+function* scannedFiles(pkg) {
+  const outer = join(pkg.dir, "tests");
+  if (mode === "test-isolation" && existsSync(outer)) for (const f of pyFiles(outer)) yield [outer, f];
+  for (const m of pkg.modules)
+    for (const f of pyFiles(join(pkg.srcDir, m)))
+      if (isTest(pkg.srcDir, f) === (mode === "test-isolation")) yield [pkg.srcDir, f];
+}
 for (const pkg of pkgs) {
-  const dir = scanDir(pkg);
-  if (!existsSync(dir)) continue;
-  for (const file of pyFiles(dir)) {
+  for (const [dir, file] of scannedFiles(pkg)) {
     scanned++;
     // WHICH module took the edge: the first path segment under the scanned dir, so a multi-module
     // package reports the importer that actually exists rather than the package's first module.

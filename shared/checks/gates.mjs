@@ -267,8 +267,8 @@ function gateIsolationPy() {
 
 // gate:graph-py (P3, Python twin) — the Python allowed-edges DAG (the .dependency-cruiser.cjs intent
 // for Python). Encodes: acyclic; runtime_kernel imports nothing above; every real src→src
-// cross-package edge is an allow-listed entry; gateway_conformance → {gateway, meeting_api} only
-// (P2 folded the collector into meeting_api). A cycle or an unlisted edge → RED. Shares the one scan
+// cross-package edge is an allow-listed entry; gateway_conformance → {gateway, vexa_meeting_api} only
+// (P2 folded the collector into vexa_meeting_api). A cycle or an unlisted edge → RED. Shares the one scan
 // with isolation-py (DRY). Green-on-empty.
 function gateGraphPy() {
   const s = join(ROOT, "shared", "checks", "check-isolation-py.mjs");
@@ -1292,9 +1292,9 @@ const serviceDomain = (declPath) => {
 const CONFIG_ADOPTED = [
   {
     service: "meeting-api",
-    decl: "meetings/meeting-api/src/meeting_api/config.v1.json",
-    preflight: "meetings/meeting-api/src/meeting_api/config_preflight.py",
-    scan: ["meetings/meeting-api/src"],
+    decl: "meetings/meeting-api/vexa_meeting_api/machinery/infra/config.v1.json",
+    preflight: "meetings/meeting-api/vexa_meeting_api/machinery/infra/config_preflight.py",
+    scan: ["meetings/meeting-api/vexa_meeting_api"],
     compose: "meeting-api", helm: ["deployment-meeting-api.yaml"], lite: "meeting-api",
   },
   {

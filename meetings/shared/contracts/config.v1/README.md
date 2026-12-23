@@ -135,7 +135,7 @@ For every adopted service (meeting-api · runtime · agent-api — the three pla
 
 | service | declaration | boot hook |
 |---|---|---|
-| meeting-api | `meetings/meeting-api/src/meeting_api/config.v1.json` | `__main__._require_config` → `preflight()` |
+| meeting-api | `meetings/meeting-api/vexa_meeting_api/machinery/infra/config.v1.json` | `__main__._require_config` → `preflight()` |
 | runtime | `meetings/runtime/src/runtime_kernel/config.v1.json` | `__main__.build_production_app` → `preflight()` |
 | agent-api | `core/agent/control_plane/config.v1.json` | `api._build_production_app` → `preflight()` |
 

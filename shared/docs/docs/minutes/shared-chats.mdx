@@ -546,7 +546,7 @@ workspaces, narrowed to what everyone in the chat can read.
 | `core/agent/tests/test_private_writes_held.py` · `test_a_private_read_holds_the_write_into_a_shared_workspace`, `test_entity_upsert_is_held_the_same_way`, `test_the_agent_cannot_confirm_its_own_write`, `test_the_person_confirms_that_one_write_once`; `test_private_writes_commit.py` · `test_a_turn_that_read_mail_is_held_from_the_shared_workspace`, `test_the_mark_outlives_the_turn`, `test_the_person_confirms_and_it_is_written_once` | a session that read private sources writes no shared page unless the person confirms that one write |
 | `core/agent/tests/test_shared_turn_reads.py` · `test_a_shared_turn_is_refused_every_person_wide_read` | agent-api refuses a shared turn its connections and meeting routes |
 | `core/agent/services/credential-broker/tests/test_unwatched_regime.py` · `test_gmail_and_calendar_reads_are_refused_on_a_shared_turn`, `test_a_shared_turn_is_refused_every_connection_verb` | the broker refuses Gmail, Calendar and every connection verb |
-| `meetings/meeting-api/tests/test_regime.py` · `test_a_shared_turn_is_refused_the_person_s_meetings` | meeting-api refuses meetings and transcripts |
+| `meetings/meeting-api/vexa_meeting_api/doors/inbound/tests/test_regime.py` · `test_a_shared_turn_is_refused_the_person_s_meetings` | meeting-api refuses meetings and transcripts |
 | `core/flows/tests/test_subject_bearer.py` · `test_a_shared_turn_is_refused_every_flows_route` | flows-api refuses flows, reactions, timeline and queue |
 | `core/agent/tests/test_session_sync.py` · `test_a_worker_naming_a_foreign_session_is_refused`, `test_a_second_concurrent_turn_in_a_session_is_refused_up_front` | a foreign save and a second turn |
 | `core/agent/tests/test_session_routes.py` · `test_a_store_error_on_a_shared_own_thread_is_503`, `test_a_busy_session_is_a_typed_409`, `test_history_carries_a_refused_save` | fail closed, the 409 and the fault |
@@ -568,8 +568,8 @@ workspaces, narrowed to what everyone in the chat can read.
 |---|---|
 | `core/agent/tests/test_access_sessions_share.py` · `test_the_newcomer_cannot_read_the_private_session` | someone not in a chat reads none of its lines (`404`) |
 | `core/agent/tests/test_shared_chat_live.py` · `test_a_line_carries_the_person_s_words_never_the_terminal_s_context` | the others see only what the person wrote |
-| `meetings/meeting-api/tests/test_shared_transcript_read.py` · `test_a_private_meeting_stays_refused_in_a_shared_chat`, `test_a_meeting_in_a_workspace_outside_the_shared_ceiling_stays_refused`, `test_search_and_lists_stay_refused_in_a_shared_chat`, `test_someone_outside_the_workspace_does_not_find_it_by_its_link` | transcript reads from a shared chat, and by link |
-| `meetings/meeting-api/tests/test_regime.py` · `test_a_shared_turn_may_not_send_a_bot_into_a_workspace_outside_its_ceiling` | bots from a shared chat |
+| `meetings/meeting-api/vexa_meeting_api/meeting/sharing/tests/test_shared_transcript_read.py` · `test_a_private_meeting_stays_refused_in_a_shared_chat`, `test_a_meeting_in_a_workspace_outside_the_shared_ceiling_stays_refused`, `test_search_and_lists_stay_refused_in_a_shared_chat`, `test_someone_outside_the_workspace_does_not_find_it_by_its_link` | transcript reads from a shared chat, and by link |
+| `meetings/meeting-api/vexa_meeting_api/doors/inbound/tests/test_regime.py` · `test_a_shared_turn_may_not_send_a_bot_into_a_workspace_outside_its_ceiling` | bots from a shared chat |
 
 ## Related
 

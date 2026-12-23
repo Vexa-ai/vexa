@@ -1028,7 +1028,7 @@ def _mail_title(ctx) -> str:
 
     `refs["title"]` is set for every CALENDAR-invited meeting and answers this instantly. An AD
     HOC meeting carries none — `meeting.completed`'s own refs are `{admitted_by,
-    completion_reason, meeting_id, native, platform, uid}` (`meeting_api.events.
+    completion_reason, meeting_id, native, platform, uid}` (`vexa_meeting_api.events.bus.
     meeting_completed_refs`) — because nothing ever named the meeting. `email_minutes` used to
     index `ctx.refs["title"]` unconditionally at its one call site and died with
     `KeyError('title')` on exactly this path (F220, 2026-09-03, F212's sibling — the same shape,
@@ -2970,7 +2970,7 @@ def build(reg: Registry, db) -> None:
 
         THE PRODUCER, on this deployment, and deliberately a temporary one. meeting-api already
         derives a typed `meeting.started` when the bot goes ACTIVE
-        (`meetings/meeting-api/src/meeting_api/lifecycle/webhook.py:40`) — that is
+        (`meetings/meeting-api/vexa_meeting_api/bots/lifecycle/status_webhook.py:40`) — that is
         the true signal and the right home for it. Nothing carries it into flows' intake, so the
         event exists and nothing reacts to it.
 

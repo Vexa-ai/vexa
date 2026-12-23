@@ -30,7 +30,7 @@ GATEWAY = os.environ.get("GATEWAY_URL", "http://vexa-vexa-gateway:8000").rstrip(
 ADMIN = os.environ["ADMIN_API_URL"].rstrip("/")
 MEETING_API = "http://127.0.0.1:8080"
 ADMIN_TOKEN = os.environ["ADMIN_TOKEN"]
-#: meeting_api.meeting_token.KEY_LABEL — the purpose the MeetingToken key is derived for.
+#: vexa_meeting_api.doors.inbound.meeting_token.KEY_LABEL — the purpose the MeetingToken key is derived for.
 KEY_LABEL = b"vexa/meeting-token/v1"
 
 

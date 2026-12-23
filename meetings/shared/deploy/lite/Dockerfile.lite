@@ -256,8 +256,8 @@ RUN cd /app/gateway && PYTHONPATH=/app/gateway/src /opt/venvs/gateway/bin/python
 # mcp        (PYTHONPATH=/app/mcp/src) — imports at build time, like the gateway above.
 COPY meetings/clients/mcp/src /app/mcp/src
 RUN cd /app/mcp && PYTHONPATH=/app/mcp/src /opt/venvs/mcp/bin/python -c "import vexa_mcp.app"
-# meeting-api (PYTHONPATH=/app/meeting-api/src; repo_root walk-up == /app/meeting-api)
-COPY meetings/meeting-api/src /app/meeting-api/src
+# meeting-api (PYTHONPATH=/app/meeting-api; repo_root walk-up == /app/meeting-api)
+COPY meetings/meeting-api/vexa_meeting_api /app/meeting-api/vexa_meeting_api
 COPY meetings/shared/contracts/invocation.v1/invocation.schema.json /app/meeting-api/meetings/shared/contracts/invocation.v1/invocation.schema.json
 COPY meetings/bot/modules/join/src/join-policy.bounds.json /app/meeting-api/meetings/bot/modules/join/src/join-policy.bounds.json
 COPY meetings/bot/hot/settings.bounds.json /app/meeting-api/meetings/bot/hot/settings.bounds.json

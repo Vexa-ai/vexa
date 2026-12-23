@@ -474,7 +474,7 @@ def address_for_uid(uid: str) -> str:
     the assumption that every meeting starts as a calendar invite naming one. An AD HOC meeting
     (`POST /bots`, or the MCP tool, with no calendar invite) has no organiser at all —
     meeting-api's `meeting.completed` publishes only `{admitted_by, completion_reason, meeting_id,
-    native, platform, uid}` (`meeting_api.events.meeting_completed_refs`), because the person who
+    native, platform, uid}` (`vexa_meeting_api.events.bus.meeting_completed_refs`), because the person who
     dispatched the bot IS `uid`, by definition, and nothing else names them. A step that needs an
     address to mail to — every send in this file, and `mint_scaffold`'s `who` refuses anything
     without an "@" — resolves that address here rather than assuming `refs["organizer"]` exists.

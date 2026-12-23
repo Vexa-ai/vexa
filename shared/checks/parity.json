@@ -137,7 +137,7 @@
           "path": "meetings/clients/mcp/src/vexa_mcp/config_preflight.py"
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/config_preflight.py"
+          "path": "meetings/meeting-api/vexa_meeting_api/machinery/infra/config_preflight.py"
         },
         {
           "path": "meetings/runtime/src/runtime_kernel/config_preflight.py"
@@ -200,7 +200,7 @@
           "path": "core/agent/services/credential-broker/src/credential_broker/assertion.py"
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/bot_accounts/broker_assertion.py"
+          "path": "meetings/meeting-api/vexa_meeting_api/bots/bot_accounts/broker_assertion.py"
         },
         {
           "path": "core/flows/src/flows_sensors/broker_assertion.py"
@@ -252,12 +252,12 @@
       "fact": "what a meeting link may look like once it leaves the request: secret query/fragment values masked, host-only tokens (Zoom zak) never stored",
       "kind": "file-bytes",
       "enforced": true,
-      "canonical": "meetings/meeting-api/src/meeting_api/meeting_url_redaction.py",
-      "how_to_agree": "edit meetings/meeting-api/src/meeting_api/meeting_url_redaction.py and copy it VERBATIM over core/agent/shared/meeting_url_redaction.py and core/flows/src/meeting_url_redaction.py",
+      "canonical": "meetings/meeting-api/vexa_meeting_api/doors/outbound/meeting_url.py",
+      "how_to_agree": "edit meetings/meeting-api/vexa_meeting_api/doors/outbound/meeting_url.py and copy it VERBATIM over core/agent/shared/meeting_url_redaction.py and core/flows/src/meeting_url_redaction.py",
       "why": "meeting-api, agent-api and flows each log or echo a caller's meeting link (Zoom pwd, Teams p, Jitsi jwt, Zoom zak) and are separately built images that may not import each other (P2), so the module is vendored and byte-compared. Its TypeScript twin in @vexa/join is held to the same vector table (fact meeting-url-redaction-vectors).",
       "sites": [
         {
-          "path": "meetings/meeting-api/src/meeting_api/meeting_url_redaction.py"
+          "path": "meetings/meeting-api/vexa_meeting_api/doors/outbound/meeting_url.py"
         },
         {
           "path": "core/agent/shared/meeting_url_redaction.py"
@@ -280,7 +280,7 @@
           "path": "meetings/bot/modules/join/src/shared/meeting-url-redaction-vectors.json"
         },
         {
-          "path": "meetings/meeting-api/tests/fixtures/meeting-url-redaction-vectors.json"
+          "path": "meetings/meeting-api/doubles/fixtures/meeting-url-redaction-vectors.json"
         },
         {
           "path": "core/agent/tests/fixtures/meeting-url-redaction-vectors.json"
@@ -320,7 +320,7 @@
           "path": "meetings/shared/contracts/outbound-url.v1/golden/outbound-url-vectors.json"
         },
         {
-          "path": "meetings/meeting-api/tests/fixtures/outbound-url-vectors.json"
+          "path": "meetings/meeting-api/doubles/fixtures/outbound-url-vectors.json"
         },
         {
           "path": "meetings/bot/modules/whisper/src/outbound-url-vectors.json"
@@ -340,7 +340,7 @@
           "path": "meetings/shared/contracts/outbound-url.v1/ssrf.py"
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/webhooks/ssrf.py"
+          "path": "meetings/meeting-api/vexa_meeting_api/events/webhooks/ssrf.py"
         },
         {
           "path": "meetings/identity/src/admin_api/app/ssrf.py"
@@ -372,7 +372,7 @@
           "path": "meetings/shared/contracts/meeting-bundle.v1/bundle_codec.py"
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/bundle/codec.py"
+          "path": "meetings/meeting-api/vexa_meeting_api/outputs/bundle/codec.py"
         },
         {
           "path": "core/agent/shared/meeting_bundle_codec.py"
@@ -392,7 +392,7 @@
           "path": "meetings/shared/contracts/meeting-bundle.v1/meeting-bundle.schema.json"
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/bundle/meeting-bundle.schema.json"
+          "path": "meetings/meeting-api/vexa_meeting_api/outputs/bundle/meeting-bundle.schema.json"
         },
         {
           "path": "core/agent/shared/meeting-bundle.schema.json"
@@ -437,7 +437,7 @@
           "path": "core/agent/control_plane/identity_token.py"
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/identity_token.py"
+          "path": "meetings/meeting-api/vexa_meeting_api/doors/inbound/identity_token.py"
         },
         {
           "path": "core/agent/services/credential-broker/src/credential_broker/identity_token.py"
@@ -460,7 +460,7 @@
           "path": "meetings/gateway/src/gateway/subject_ticket.py"
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/subject_ticket.py"
+          "path": "meetings/meeting-api/vexa_meeting_api/events/subject_ticket.py"
         },
         {
           "path": "core/agent/control_plane/subject_ticket.py"
@@ -475,12 +475,12 @@
       "fact": "how a meeting link names its meeting (platform, native id): meeting-api's parser, read by the service door to hold a bot dispatch to the meeting a ticket names",
       "kind": "file-bytes",
       "enforced": true,
-      "canonical": "meetings/meeting-api/src/meeting_api/collector/meeting_link.py",
+      "canonical": "meetings/meeting-api/vexa_meeting_api/meeting/record/meeting_link.py",
       "how_to_agree": "edit meeting-api's meeting_link.py and copy it VERBATIM to the gateway",
       "why": "meeting-api files a bot under the (platform, native id) this parser answers; the door compares that pair with a mail ticket's `native` before it lets flows dispatch the bot. A door parser that drifted would refuse a legitimate invite's bot, or hold the ticket to a different meeting than the one the bot joins.",
       "sites": [
         {
-          "path": "meetings/meeting-api/src/meeting_api/collector/meeting_link.py"
+          "path": "meetings/meeting-api/vexa_meeting_api/meeting/record/meeting_link.py"
         },
         {
           "path": "meetings/gateway/src/gateway/meeting_link.py"
@@ -697,7 +697,7 @@
           "pattern": "^_CALLBACK_LABEL = b\"([^\"]+)\""
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/runtime_signature.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/doors/inbound/replay_guard.py",
           "pattern": "^_LABEL = b\"([^\"]+)\""
         }
       ]
@@ -707,12 +707,12 @@
       "fact": "the purpose label the MeetingToken key is derived under: HMAC-SHA256(ADMIN_TOKEN, label)",
       "kind": "literal",
       "enforced": true,
-      "canonical": "meetings/meeting-api/src/meeting_api/meeting_token.py — KEY_LABEL",
+      "canonical": "meetings/meeting-api/vexa_meeting_api/doors/inbound/meeting_token.py — KEY_LABEL",
       "how_to_agree": "a new label is a new key: change meeting-api's minter and both live-proof copies in one change, and upgrade between meetings",
       "why": "meeting-api is the only service that mints or verifies a MeetingToken, and it no longer signs one with the admin secret itself but with a key derived from it under this label. The compose recording proof and the Helm round trip mint their own tokens to drive the real upload door; a copy whose label differs mints tokens the door refuses, and the proof fails for a reason no log names. meeting-api's tests and the compose copy also pin one derivation vector.",
       "sites": [
         {
-          "path": "meetings/meeting-api/src/meeting_api/meeting_token.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/doors/inbound/meeting_token.py",
           "pattern": "^KEY_LABEL = b\"([^\"]+)\""
         },
         {
@@ -741,7 +741,7 @@
           "pattern": "^SIGNATURE_HEADER = \"([^\"]+)\""
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/runtime_signature.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/doors/inbound/replay_guard.py",
           "pattern": "^HEADER = \"([^\"]+)\""
         }
       ]
@@ -764,7 +764,7 @@
           "pattern": "^VECTOR_SIGNATURE = \"(t=[0-9]+,v2=[0-9a-f]{64})\""
         },
         {
-          "path": "meetings/meeting-api/tests/test_runtime_callback_signature.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/doors/inbound/tests/test_runtime_signature.py",
           "pattern": "^SIGNATURE = \"(t=[0-9]+,v2=[0-9a-f]{64})\""
         }
       ]
@@ -782,7 +782,7 @@
           "path": "meetings/shared/contracts/transcript.v1/segment_entry.py"
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/collector/segment_entry.py"
+          "path": "meetings/meeting-api/vexa_meeting_api/outputs/transcripts/segment_entry.py"
         },
         {
           "path": "meetings/shared/deploy/compose/tests/_segment_entry.py"
@@ -805,7 +805,7 @@
           "path": "meetings/bot/modules/remote-browser/src/session-profile.v1.schema.json"
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/session_profile/session-profile.v1.schema.json"
+          "path": "meetings/meeting-api/vexa_meeting_api/bots/session_profile/session-profile.v1.schema.json"
         }
       ]
     },
@@ -827,7 +827,7 @@
           "pattern": "vector\\.sig === '([0-9a-f]{64})'"
         },
         {
-          "path": "meetings/meeting-api/tests/test_segment_entry_auth.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/outputs/transcripts/tests/test_segment_entry_signed.py",
           "pattern": "assert sig == \"([0-9a-f]{64})\""
         }
       ]
@@ -837,20 +837,20 @@
       "fact": "the key of the per-meeting transcript feed, tc:meeting:{meeting row id} (transcript.v1 FeedEntry)",
       "kind": "literal",
       "enforced": true,
-      "canonical": "meetings/meeting-api/src/meeting_api/collector/ingest.py — _transcript_stream (the collector is the feed's only writer)",
+      "canonical": "meetings/meeting-api/vexa_meeting_api/outputs/transcripts/ingest.py — _transcript_stream (the collector is the feed's only writer)",
       "how_to_agree": "rename the key in every reader and the writer in one change, and in transcript.v1's FeedEntry",
       "why": "The collector writes the feed and agent-api acts on it: the watcher registers and ends meetings from it, the live view and the admin panel read it, and meeting-api's erase paths delete it. A reader that spells the key differently sees an empty feed and nothing says why (architecture pass 4, S50). The eval replay tools also spell it; they are tools, not product, and are not sites.",
       "sites": [
         {
-          "path": "meetings/meeting-api/src/meeting_api/collector/ingest.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/outputs/transcripts/ingest.py",
           "pattern": "f\"(tc:meeting:)\\{[a-z_]+\\}\""
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/collector/ports.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/outputs/transcripts/ports.py",
           "pattern": "f\"(tc:meeting:)\\{[a-z_]+\\}\""
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/lifecycle/mount.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/bots/lifecycle/callbacks/router.py",
           "pattern": "f\"(tc:meeting:)\\{[a-z_]+\\}\"",
           "all": true,
           "note": "the erase paths"
@@ -979,7 +979,7 @@
           "note": "every forbidden_values list on a secret row of this contract must be the same list; the DB_PASSWORD row carries database-password-placeholders instead, and the ADMIN_API_TOKEN row admin-token-placeholders"
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/config.v1.json",
+          "path": "meetings/meeting-api/vexa_meeting_api/machinery/infra/config.v1.json",
           "pattern": "\"key\"\\s*:\\s*\"(?!DB_PASSWORD\"|ADMIN_TOKEN\")[A-Z0-9_]+\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]",
           "flags": "m",
           "all": true,
@@ -1064,7 +1064,7 @@
           "pattern": "\"key\"\\s*:\\s*\"ADMIN_API_TOKEN\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]"
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/config.v1.json",
+          "path": "meetings/meeting-api/vexa_meeting_api/machinery/infra/config.v1.json",
           "pattern": "\"key\"\\s*:\\s*\"ADMIN_TOKEN\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]"
         },
         {
@@ -1111,7 +1111,7 @@
           "flags": "m"
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/config.v1.json",
+          "path": "meetings/meeting-api/vexa_meeting_api/machinery/infra/config.v1.json",
           "pattern": "\"key\"\\s*:\\s*\"DB_PASSWORD\"[^{}]*?\"forbidden_values\"\\s*:\\s*\\[([^\\]]*)\\]",
           "flags": "m"
         },
@@ -1203,7 +1203,7 @@
           "pattern": "\"key\":\\s*\"([A-Za-z_]*FLOWS[A-Za-z_]*URL)\""
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/config.v1.json",
+          "path": "meetings/meeting-api/vexa_meeting_api/machinery/infra/config.v1.json",
           "pattern": "\"key\":\\s*\"([A-Za-z_]*FLOWS[A-Za-z_]*URL)\""
         },
         {
@@ -1306,7 +1306,7 @@
           "pattern": "\"key\": \"INTERNAL_API_SECRET\",\\s*\\n\\s*\"class\": \"([a-z-]+)\""
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/config.v1.json",
+          "path": "meetings/meeting-api/vexa_meeting_api/machinery/infra/config.v1.json",
           "pattern": "\"key\": \"INTERNAL_API_SECRET\",\\s*\\n\\s*\"class\": \"([a-z-]+)\""
         }
       ],
@@ -1315,7 +1315,7 @@
         {
           "value": "defaulted",
           "sites": [
-            "meetings/meeting-api/src/meeting_api/config.v1.json"
+            "meetings/meeting-api/vexa_meeting_api/machinery/infra/config.v1.json"
           ]
         },
         {
@@ -1336,7 +1336,7 @@
       "why": "The sharpest of the door-default divergences, and the only one where the two values could not both work. Kept separate from the other doors because it is the one that is not merely untidy.",
       "sites": [
         {
-          "path": "meetings/meeting-api/src/meeting_api/config.v1.json",
+          "path": "meetings/meeting-api/vexa_meeting_api/machinery/infra/config.v1.json",
           "pattern": "\"key\": \"RUNTIME_API_URL\",[\\s\\S]{0,200}?\"default\": \"([^\"]+)\""
         },
         {
@@ -1360,7 +1360,7 @@
         {
           "value": "http://runtime:8090",
           "sites": [
-            "meetings/meeting-api/src/meeting_api/config.v1.json"
+            "meetings/meeting-api/vexa_meeting_api/machinery/infra/config.v1.json"
           ]
         }
       ]
@@ -1386,12 +1386,12 @@
           "pattern": "_LIVE_STATUSES = frozenset\\(\\{([^}]*)\\}"
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/statuses.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/meeting/tables/statuses.py",
           "pattern": "BOT_RUNNING_STATUSES = frozenset\\(\\{([^}]*)\\}",
           "note": "meeting-api's one set: the intent route, the auto-join sweep, reconciliation, the live feed, the bundle export and the transcript import all read it"
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/bot_spawn/service.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/bots/spawn/service.py",
           "pattern": "_ACTIVE_STATUSES = \\(([^)]*)\\)"
         },
         {
@@ -1401,7 +1401,7 @@
           "note": "the SQL index predicate, written twice in this file (two indexes) — both must be the same predicate"
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/sessions/models.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/meeting/tables/models.py",
           "pattern": "text\\(\\s*\"\\(status IN \\(([^)]*)\\)",
           "all": true,
           "note": "the mirror of the admin-api predicate; sessions/models.py states it must stay verbatim-equal to the query's ORDER BY or the planner will not substitute the index"
@@ -1419,7 +1419,7 @@
         {
           "value": "active · awaiting_admission · joining · needs_help · needs_human_help · requested · stopping",
           "sites": [
-            "meetings/meeting-api/src/meeting_api/statuses.py"
+            "meetings/meeting-api/vexa_meeting_api/meeting/tables/statuses.py"
           ]
         },
         {
@@ -1436,13 +1436,13 @@
           "value": "active · awaiting_admission · joining · requested · scheduled · stopping",
           "sites": [
             "meetings/identity/src/admin_api/schema/models.py",
-            "meetings/meeting-api/src/meeting_api/sessions/models.py"
+            "meetings/meeting-api/vexa_meeting_api/meeting/tables/models.py"
           ]
         },
         {
           "value": "active · awaiting_admission · joining · requested · stopping",
           "sites": [
-            "meetings/meeting-api/src/meeting_api/bot_spawn/service.py"
+            "meetings/meeting-api/vexa_meeting_api/bots/spawn/service.py"
           ]
         }
       ]
@@ -1615,13 +1615,13 @@
       "fact": "how many digits a Teams short meeting id (teams.microsoft.com/meet/<id>) may have",
       "kind": "literal",
       "enforced": true,
-      "canonical": "meetings/meeting-api/src/meeting_api/bot_spawn/service.py — _TEAMS_SHORT_ID (the server that spawns the bot decides what a Teams meeting is)",
+      "canonical": "meetings/meeting-api/vexa_meeting_api/bots/spawn/service.py — _TEAMS_SHORT_ID (the server that spawns the bot decides what a Teams meeting is)",
       "how_to_agree": "change the length in all three parsers in one change",
       "decided": "10 to 16 digits: the browser extension now accepts the lengths meeting-api and the MCP's link parser accept, so a link the server takes is one the extension recognises (coordinator, 2026-10-09). Widened to 10 to 17 on 2026-10-28: prod showed 17-digit ids handed out as /meet/<id> that joined, while every bare 16/17-digit id built onto /l/meetup-join/ ended on the Microsoft sign-in page (reliability concern).",
       "why": "Three parsers in three packages and two languages decide whether a URL is a Teams meeting; nothing compared them and they already disagree at 16 digits (architecture pass 3, S4).",
       "sites": [
         {
-          "path": "meetings/meeting-api/src/meeting_api/bot_spawn/service.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/bots/spawn/service.py",
           "pattern": "_TEAMS_SHORT_ID = re\\.compile\\(r\"\\^\\\\d\\{(\\d+,\\d+)\\}\\$\"\\)"
         },
         {
@@ -1643,12 +1643,12 @@
       "fact": "the Teams meeting URLs meeting-api's link parser and the browser extension must key alike (platform, native_meeting_id), with each divergence named",
       "kind": "file-bytes",
       "enforced": true,
-      "canonical": "meetings/meeting-api/tests/fixtures/teams-native-id-vectors.json",
+      "canonical": "meetings/meeting-api/doubles/fixtures/teams-native-id-vectors.json",
       "how_to_agree": "edit the meeting-api copy and copy it VERBATIM over the extension's; the meeting-api and extension suites must stay green",
       "why": "The extension keys a Teams tab's session by the id it reads from the URL, and meeting-api keys the same meeting from a pasted link; a URL the two key differently splits one meeting in two. Python and TypeScript share no module, so both suites read one vector table (the meeting-url-redaction-vectors pattern) and this fact keeps the copies one table.",
       "sites": [
         {
-          "path": "meetings/meeting-api/tests/fixtures/teams-native-id-vectors.json"
+          "path": "meetings/meeting-api/doubles/fixtures/teams-native-id-vectors.json"
         },
         {
           "path": "meetings/clients/extension/src/teams-native-id-vectors.json"
@@ -1861,16 +1861,16 @@
       "fact": "the stream a meeting bot appends its transcript to, as the bot writes it, the collector reads it and the bot's Redis user is granted it",
       "kind": "literal",
       "enforced": true,
-      "canonical": "meetings/meeting-api/src/meeting_api/collector/ingest.py — STREAM_NAME",
+      "canonical": "meetings/meeting-api/vexa_meeting_api/outputs/transcripts/ingest.py — STREAM_NAME",
       "how_to_agree": "rename it in the bot, the collector and the grant in one change",
       "why": "The bot's Redis user is granted exactly this key (bot_spawn/workload_redis.py). A rename on one side is a NOPERM at runtime or an empty collector, and each side's tests check only themselves (architecture pass 4, S51).",
       "sites": [
         {
-          "path": "meetings/meeting-api/src/meeting_api/collector/ingest.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/outputs/transcripts/ingest.py",
           "pattern": "^STREAM_NAME = \"([^\"]+)\""
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/bot_spawn/workload_redis.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/bots/spawn/workload_redis.py",
           "pattern": "^TRANSCRIPT_STREAM = \"([^\"]+)\""
         },
         {
@@ -1884,16 +1884,16 @@
       "fact": "the live channel a meeting bot publishes on, tc:meeting:{meeting id}:mutable, as the bot, the collector and the bot's Redis grant spell it",
       "kind": "literal",
       "enforced": true,
-      "canonical": "meetings/meeting-api/src/meeting_api/collector/ingest.py — _mutable_channel",
+      "canonical": "meetings/meeting-api/vexa_meeting_api/outputs/transcripts/ingest.py — _mutable_channel",
       "how_to_agree": "rename it in the bot, the collector, the gateway's /ws fan-in and the grant in one change",
       "why": "The grant names the channel by literal; the bot and the collector build it from a template. Each pattern requires the ':mutable' suffix and captures the prefix, so a change to either part fails here (architecture pass 4, S51).",
       "sites": [
         {
-          "path": "meetings/meeting-api/src/meeting_api/collector/ingest.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/outputs/transcripts/ingest.py",
           "pattern": "f\"(tc:meeting:)\\{[a-z_]+\\}:mutable\""
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/bot_spawn/workload_redis.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/bots/spawn/workload_redis.py",
           "pattern": "f\"&(tc:meeting:)\\{[a-z_]+\\}:mutable\""
         },
         {
@@ -1912,16 +1912,16 @@
       "fact": "the channel a meeting bot takes acts.v1 commands from, bot_commands:meeting:{meeting id}",
       "kind": "literal",
       "enforced": true,
-      "canonical": "meetings/meeting-api/src/meeting_api/lifecycle/stop.py — the publisher",
+      "canonical": "meetings/meeting-api/vexa_meeting_api/bots/lifecycle/stop/user_stop.py — the publisher",
       "how_to_agree": "rename it in the publisher, the bot and the grant in one change",
       "why": "meeting-api publishes on it, the bot subscribes, and the bot's Redis user is granted it by literal (architecture pass 4, S51).",
       "sites": [
         {
-          "path": "meetings/meeting-api/src/meeting_api/lifecycle/stop.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/bots/lifecycle/stop/user_stop.py",
           "pattern": "return f\"(bot_commands:meeting:)\\{[a-z_]+\\}\""
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/bot_spawn/workload_redis.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/bots/spawn/workload_redis.py",
           "pattern": "f\"&(bot_commands:meeting:)\\{[a-z_]+\\}\""
         },
         {
@@ -1935,12 +1935,12 @@
       "fact": "the Redis commands a meeting bot's user is granted",
       "kind": "set",
       "enforced": true,
-      "canonical": "meetings/meeting-api/src/meeting_api/bot_spawn/workload_redis.py — BOT_COMMANDS",
+      "canonical": "meetings/meeting-api/vexa_meeting_api/bots/spawn/workload_redis.py — BOT_COMMANDS",
       "how_to_agree": "change the grant and invocation.v1's statement of it in one change",
       "why": "invocation.v1 tells an operator exactly what a bot's Redis credential reaches; the grant is the truth, and the contract may not promise less or more (architecture pass 4, S45/S51).",
       "sites": [
         {
-          "path": "meetings/meeting-api/src/meeting_api/bot_spawn/workload_redis.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/bots/spawn/workload_redis.py",
           "pattern": "^BOT_COMMANDS = \\(([^)]*)\\)"
         },
         {
@@ -1963,7 +1963,7 @@
           "pattern": "validation_alias=AliasChoices\\(\"REDIS_WORKLOAD_ACL\"\\),\\s*pattern=\"\\^\\(([^)]*)\\)\\$\""
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/__main__.py",
+          "path": "meetings/meeting-api/vexa_meeting_api/__main__.py",
           "pattern": "^_REDIS_WORKLOAD_ACL = re\\.compile\\(r\"\\^\\(([^)]*)\\)\\$\"\\)"
         }
       ]
@@ -2489,7 +2489,7 @@
           "path": "core/flows/src/flows_integrations/release_version.py"
         },
         {
-          "path": "meetings/meeting-api/src/meeting_api/release_version.py"
+          "path": "meetings/meeting-api/vexa_meeting_api/release_version.py"
         },
         {
           "path": "meetings/transcription/src/transcription/release_version.py"

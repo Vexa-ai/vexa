@@ -993,7 +993,7 @@ services:
       # Voice notes (/minutes/voice-notes): the longest note in seconds of audio, and the idle wait.
       - VOICE_NOTE_MAX_DURATION_SEC=${VOICE_NOTE_MAX_DURATION_SEC:-1800}
       - VOICE_NOTE_IDLE_TIMEOUT_SEC=${VOICE_NOTE_IDLE_TIMEOUT_SEC:-120}
-      # The meetings→flows publish edge (config.v1 publish-edge, meeting_api/events.py) —
+      # The meetings→flows publish edge (config.v1 publish-edge, vexa_meeting_api/events/bus.py) —
       # meeting-api telling flows a bot it dispatched went active / completed, best-effort and
       # swallowed on failure, the same as admin-api's onboarding.completed edge just below it in
       # spirit (this file has no admin-api block above to point at, so: meetings/shared/deploy/compose/

@@ -26,8 +26,9 @@ from fastapi import FastAPI
 from gateway.adapters import AdminApiAuthorizer
 from gateway_conformance.ws_harness import FakeRedis, FakeWebSocket
 from gateway import run_multiplex
-from meeting_api import create_app, identity_token
-from meeting_api.collector.fakes import InMemoryTranscriptStore
+from vexa_meeting_api import create_app
+from vexa_meeting_api.doors.inbound import identity_token
+from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
 
 KEY = identity_token.generate_signing_key()
 API_KEY = "vxa_bot_only_key"

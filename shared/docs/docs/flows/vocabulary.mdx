@@ -79,7 +79,7 @@ EMIT meeting.upcoming — the fact the prepare flow reacts to. THE ADMIT: on thi
 
 ### `emit_started`
 
-EMIT meeting.started — the fact the live flow reacts to. Prior: dispatch_bot. THE PRODUCER, on this deployment, and deliberately a temporary one. meeting-api already derives a typed `meeting.started` when the bot goes ACTIVE (`meetings/meeting-api/src/meeting_api/lifecycle/webhook.py:40`) — that is the true signal and the right home for it. Nothing carries it into flows' intake, so the event exists and nothing reacts to it. Emitting it from inside `invite_intake` is the shape `emit_prep` already uses one screen up, for the same stated reason: a second producer can admit the same event type later WITHOUT touching this step, because admission dedups on the source event id. When meetings publishes it, this step goes and the flow does not change.
+EMIT meeting.started — the fact the live flow reacts to. Prior: dispatch_bot. THE PRODUCER, on this deployment, and deliberately a temporary one. meeting-api already derives a typed `meeting.started` when the bot goes ACTIVE (`meetings/meeting-api/vexa_meeting_api/bots/lifecycle/status_webhook.py:40`) — that is the true signal and the right home for it. Nothing carries it into flows' intake, so the event exists and nothing reacts to it. Emitting it from inside `invite_intake` is the shape `emit_prep` already uses one screen up, for the same stated reason: a second producer can admit the same event type later WITHOUT touching this step, because admission dedups on the source event id. When meetings publishes it, this step goes and the flow does not change.
 
 ### `ensure_user`
 

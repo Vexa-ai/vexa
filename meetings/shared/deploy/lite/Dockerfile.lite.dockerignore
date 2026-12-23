@@ -8,6 +8,7 @@
 **/.venv
 **/__pycache__
 **/.pytest_cache
+meetings/meeting-api/vexa_meeting_api/**/tests
 **/.turbo
 .git
 *.log

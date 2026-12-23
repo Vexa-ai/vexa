@@ -180,7 +180,7 @@ person who was never invited.
 
 **The deny tests that prove it.**
 
-- `meetings/meeting-api/tests/test_meeting_share_access.py`:
+- `meetings/meeting-api/vexa_meeting_api/meeting/sharing/tests/test_access_list.py`:
   - `test_outsider_gets_nothing_live_or_after`
   - `test_removed_invitee_loses_access_immediately_and_cannot_reuse_the_link`
   - `test_turning_a_link_off_removes_the_people_who_came_through_it`
@@ -197,11 +197,11 @@ person who was never invited.
   - `test_a_link_off_removes_its_readers_but_not_one_who_also_holds_a_live_invite`
   - `test_a_link_off_removes_a_reader_whose_redeem_left_no_attribution`
   - `test_a_reader_without_recording_permission_sees_no_recording_metadata`
-- `meetings/meeting-api/tests/test_calendar_sync.py::test_a_new_occurrence_does_not_inherit_a_workspace_its_owner_can_no_longer_write`
-- `meetings/meeting-api/tests/test_workspace_bind_requires_write.py`:
+- `meetings/meeting-api/vexa_meeting_api/schedule/calendar_sync/tests/test_sync.py::test_a_new_occurrence_does_not_inherit_a_workspace_its_owner_can_no_longer_write`
+- `meetings/meeting-api/vexa_meeting_api/doors/inbound/tests/test_workspace_write.py`:
   - `test_the_bind_route_refuses_a_caller_who_cannot_write` (viewer, non-member, no claim)
   - `test_planned_meetings_refuse_it_on_create_and_patch`
-- `meetings/meeting-api/tests/test_bot_spawn.py::test_spawn_refuses_to_bind_into_a_workspace_the_caller_only_reads`
+- `meetings/meeting-api/vexa_meeting_api/bots/spawn/tests/test_request_bot.py::test_spawn_refuses_to_bind_into_a_workspace_the_caller_only_reads`
 - `meetings/identity/tests/test_writable_workspaces.py`: `test_a_viewer_membership_is_readable_but_not_writable`, `test_a_worker_cannot_write_into_global_because_its_person_edits_it`
 - `core/flows/tests/test_meeting_share_mail.py`: `test_the_link_is_minted_at_send_time_for_exactly_this_address_as_the_owner`, `test_an_owner_title_is_one_bounded_plain_line`, `test_no_address_owner_or_meeting_refuses_and_sends_nothing`
 - Readers from before the roster (`test_meeting_share_access.py`):

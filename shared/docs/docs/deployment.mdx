@@ -449,12 +449,12 @@ reader serves it). This sweep removes it for every deleted meeting and touches n
 ```bash
 # Docker Compose
 docker compose -p vexa-v012 -f meetings/shared/deploy/compose/docker-compose.yml exec meeting-api \
-  python -m meeting_api.collector.erased_feed_sweep
+  python -m vexa_meeting_api.maintenance.erased_feed_sweep
 # Kubernetes (find the Deployment with: kubectl -n vexa get deploy -l app.kubernetes.io/component=meeting-api)
-kubectl -n vexa exec meetings/shared/deploy/<meeting-api deployment> -- python -m meeting_api.collector.erased_feed_sweep
+kubectl -n vexa exec meetings/shared/deploy/<meeting-api deployment> -- python -m vexa_meeting_api.maintenance.erased_feed_sweep
 # Vexa Lite
 docker exec -e REDIS_URL=redis://localhost:6379/0 vexa-lite \
-  /opt/venvs/meeting/bin/python -m meeting_api.collector.erased_feed_sweep
+  /opt/venvs/meeting/bin/python -m vexa_meeting_api.maintenance.erased_feed_sweep
 ```
 
 It prints one JSON line with the number of deleted meetings found and the keys removed.

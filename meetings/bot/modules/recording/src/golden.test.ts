@@ -3,7 +3,7 @@
  * the shared recording.v1 golden vectors byte-for-byte.
  *
  * These are the SAME vectors meeting-api (Python) is tested against
- * (meetings/meeting-api/tests/test_recording_golden.py). A pass on both = the two
+ * (meetings/meeting-api/vexa_meeting_api/outputs/recordings/tests/test_master_golden.py). A pass on both = the two
  * deliberate implementations are provably in sync. Source of truth:
  * src/contracts/golden/. Run: npm test (or npx tsx src/golden.test.ts).
  */

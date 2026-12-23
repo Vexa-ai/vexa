@@ -124,8 +124,8 @@ uploads should run with bots of the same release.
 
 **Who owns what.** meeting-api mints and verifies MeetingTokens and keeps no token table. The
 runtime signs callbacks; meeting-api verifies them. Code:
-`meetings/meeting-api/src/meeting_api/meeting_token.py`,
-`meetings/meeting-api/src/meeting_api/runtime_signature.py` and the runtime's
+`meetings/meeting-api/vexa_meeting_api/doors/inbound/meeting_token.py`,
+`meetings/meeting-api/vexa_meeting_api/doors/inbound/replay_guard.py` and the runtime's
 `runtime_kernel/caller_auth.py`. Configuration: `ADMIN_TOKEN`, `RUNTIME_API_TOKEN` and
 `MEETING_TOKEN_TTL_SECONDS` in meeting-api's `config.v1.json`.
 
@@ -142,10 +142,10 @@ Deny tests:
 
 | Protection | Test file | Tests |
 |---|---|---|
-| MeetingToken key, claims and session binding | `meetings/meeting-api/tests/test_meeting_token.py` | `test_the_meeting_token_key_is_derived_from_the_admin_secret`, `test_a_token_signed_with_the_raw_admin_secret_is_refused`, `test_a_token_missing_exp_aud_or_scope_is_refused`, `test_a_token_with_another_aud_scope_or_a_bad_exp_is_refused`, `test_forged_and_expired_tokens_are_refused`, `test_admit_refuses_another_session_or_none`, `test_no_token_is_minted_without_a_session`, `test_the_upload_refuses_a_token_bound_to_no_session`, `test_the_lifecycle_callback_refuses_a_token_bound_to_no_session`, `test_both_doors_refuse_a_token_signed_with_the_raw_admin_secret` |
-| Transcript entries | `meetings/meeting-api/tests/test_segment_entry_auth.py` | `test_a_bot_cannot_write_another_meetings_transcript`, `test_every_other_entry_is_dropped` |
-| Callbacks fail closed | `meetings/meeting-api/tests/test_callbacks_fail_closed.py` | `test_no_meeting_token_key_refuses_every_lifecycle_callback`, `test_no_runtime_key_refuses_every_runtime_callback`, `test_the_production_entrypoint_never_opens_the_doors` |
-| Runtime callback signature | `meetings/meeting-api/tests/test_runtime_callback_signature.py` | `test_the_verifier_matches_the_runtimes_signer`, `test_an_unsigned_forged_stale_misdirected_or_replayed_callback_is_refused`, `test_a_refused_callback_moves_no_meeting` |
+| MeetingToken key, claims and session binding | `meetings/meeting-api/vexa_meeting_api/doors/inbound/tests/test_meeting_token.py` | `test_the_meeting_token_key_is_derived_from_the_admin_secret`, `test_a_token_signed_with_the_raw_admin_secret_is_refused`, `test_a_token_missing_exp_aud_or_scope_is_refused`, `test_a_token_with_another_aud_scope_or_a_bad_exp_is_refused`, `test_forged_and_expired_tokens_are_refused`, `test_admit_refuses_another_session_or_none`, `test_no_token_is_minted_without_a_session`, `test_the_upload_refuses_a_token_bound_to_no_session`, `test_the_lifecycle_callback_refuses_a_token_bound_to_no_session`, `test_both_doors_refuse_a_token_signed_with_the_raw_admin_secret` |
+| Transcript entries | `meetings/meeting-api/vexa_meeting_api/outputs/transcripts/tests/test_segment_entry_signed.py` | `test_a_bot_cannot_write_another_meetings_transcript`, `test_every_other_entry_is_dropped` |
+| Callbacks fail closed | `meetings/meeting-api/vexa_meeting_api/bots/lifecycle/callbacks/tests/test_fail_closed.py` | `test_no_meeting_token_key_refuses_every_lifecycle_callback`, `test_no_runtime_key_refuses_every_runtime_callback`, `test_the_production_entrypoint_never_opens_the_doors` |
+| Runtime callback signature | `meetings/meeting-api/vexa_meeting_api/doors/inbound/tests/test_runtime_signature.py` | `test_the_verifier_matches_the_runtimes_signer`, `test_an_unsigned_forged_stale_misdirected_or_replayed_callback_is_refused`, `test_a_refused_callback_moves_no_meeting` |
 | The runtime's side | `meetings/runtime/tests/test_caller_auth.py` | `test_every_control_route_refuses_a_caller_without_the_credential`, `test_production_boot_refuses_without_a_token`, `test_the_signature_covers_the_time_the_url_and_the_event`, `test_every_callback_carries_the_runtimes_signature_and_never_its_token` |
 
 ## Agent workers
@@ -202,7 +202,7 @@ Deny tests:
 | Protection | Test file | Tests |
 |---|---|---|
 | Workspace ceiling | `core/agent/tests/test_delegation_ceiling_verbs.py` | `test_a_workspace_outside_the_ceiling_is_refused_and_nothing_changes`, `test_an_empty_ceiling_refuses_every_named_workspace`, `test_the_generated_set_does_not_shrink` |
-| Person-only verbs | `core/agent/tests/test_identity_guard.py`, `meetings/meeting-api/tests/test_regime.py` | `test_a_delegated_worker_without_a_person_is_refused_a_person_verb`, `test_a_present_but_empty_regime_counts_as_delegated` |
+| Person-only verbs | `core/agent/tests/test_identity_guard.py`, `meetings/meeting-api/vexa_meeting_api/doors/inbound/tests/test_regime.py` | `test_a_delegated_worker_without_a_person_is_refused_a_person_verb`, `test_a_present_but_empty_regime_counts_as_delegated` |
 | Meeting reads | `meetings/identity/tests/test_delegation_workspaces.py` | `test_a_ceiling_bounded_worker_is_answered_only_the_memberships_inside_it`, `test_a_person_in_the_loop_keeps_every_membership` |
 | flows-api | `core/flows/tests/test_subject_bearer.py` | `test_a_worker_with_nobody_in_the_loop_is_refused_every_person_only_verb`, `test_a_worker_with_nobody_in_the_loop_still_reads_and_reports`, `test_every_route_a_person_reaches_is_classified_for_a_worker` |
 | Token refresh | `core/agent/tests/test_delegation_refresh.py` | `test_a_unit_alive_past_the_ttl_keeps_its_tools`, `test_a_stopped_unit_is_never_refreshed_and_its_token_is_refused`, `test_end_to_end_a_turn_that_outlives_its_token_fails_loud` |
@@ -412,7 +412,7 @@ Deny tests (security review 2026-10-17):
 | Room signal turns propose (deny test 10) | `core/agent/tests/test_sec_deny_rooms.py` | `test_room_signal_turn_cannot_write_pages_directly` |
 | Audience survives refresh (deny test 4) | `core/agent/tests/test_sec_deny_rooms.py` | `test_cross_org_room_token_keeps_audience_after_refresh` |
 | No attendee desk in a write-up (deny test 9) | `core/agent/tests/test_sec_deny_policy_taint.py` | `test_post_meeting_run_cannot_read_other_attendees_held_writes` |
-| Unattended turns leave the live bot alone | `meetings/meeting-api/tests/test_live_bot_verbs_unattended.py`, `core/agent/tests/test_unattended_bot_verbs.py` | every test in both files |
+| Unattended turns leave the live bot alone | `meetings/meeting-api/vexa_meeting_api/doors/inbound/tests/test_live_bot_verbs_unattended.py`, `core/agent/tests/test_unattended_bot_verbs.py` | every test in both files |
 | The rest of this section | `core/flows/tests/test_s1e_security_floor.py`, `core/agent/tests/test_s1e_security_floor.py` | every test in both files |
 
 ## Decisions on cards: who moves an obligation

@@ -265,7 +265,7 @@ export function doorSites(root = DEFAULT_ROOT) {
 // which is the same three classes and is the input to its config.v1 adoption (seam backlog B7/B9).
 export const CONTRACTS = {
   identity: { form: "config.v1", path: "meetings/identity/src/admin_api/config.v1.json" },
-  meetings: { form: "config.v1", path: "meetings/meeting-api/src/meeting_api/config.v1.json" },
+  meetings: { form: "config.v1", path: "meetings/meeting-api/vexa_meeting_api/machinery/infra/config.v1.json" },
   agent: { form: "config.v1", path: "core/agent/control_plane/config.v1.json" },
   flows: { form: "flows-table", path: "core/flows/src/flows_config.py" },
   gateway: { form: "config.v1", path: "meetings/gateway/src/gateway/config.v1.json" },

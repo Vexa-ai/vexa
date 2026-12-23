@@ -26,8 +26,8 @@ from fastapi.testclient import TestClient
 from gateway import create_app as create_gateway
 from gateway import identity_token
 from gateway.delegation import MCP_REENTRY_HEADER
-from meeting_api import create_app as create_meeting_api
-from meeting_api.collector.fakes import InMemoryTranscriptStore
+from vexa_meeting_api import create_app as create_meeting_api
+from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
 
 from gateway_conformance.gateway_app import _ConformanceDownstream, _NullRedis
 

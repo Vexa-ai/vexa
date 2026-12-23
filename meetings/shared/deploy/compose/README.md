@@ -8,7 +8,7 @@ slim image from `<service>/Dockerfile`:
 |--------------|----------------------------------------|-----------|------------------------------------|
 | admin-api    | `meetings/identity`     | 18057     | `python -m admin_api`              |
 | runtime      | `meetings/runtime`                         | 18090     | `python -m runtime_kernel`         |
-| meeting-api  | `meetings/meeting-api`   | 18080     | `python -m meeting_api`            |
+| meeting-api  | `meetings/meeting-api`   | 18080     | `python -m vexa_meeting_api`       |
 | agent-api    | `core/agent/services/agent-api`        | 18100     | `uvicorn control_plane.api`        |
 | gateway      | `meetings/gateway`        | 18056     | `python -m gateway`                |
 | dashboard    | repo root, `meetings/clients/dashboard/Dockerfile` | 13000 | the web interface (Next.js) |

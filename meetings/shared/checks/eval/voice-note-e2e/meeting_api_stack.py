@@ -51,10 +51,11 @@ def main() -> int:
     import redis.asyncio as aioredis
     import uvicorn
 
-    from meeting_api import create_app, identity_token
-    from meeting_api.bot_spawn.fakes import InMemoryMeetingRepo
-    from meeting_api.bot_spawn.workload_redis import BotRedisUsers
-    from meeting_api.voice_notes import RedisAudioStreamWriter
+    from vexa_meeting_api import create_app
+    from vexa_meeting_api.doors.inbound import identity_token
+    from vexa_meeting_api.bots.spawn.fakes import InMemoryMeetingRepo
+    from vexa_meeting_api.bots.spawn.workload_redis import BotRedisUsers
+    from vexa_meeting_api.outputs.voice_notes import RedisAudioStreamWriter
 
     os.environ["MEETING_API_URL"] = f"http://127.0.0.1:{a.port}"
     os.environ["REDIS_URL"] = os.environ["E2E_REDIS_URL"]

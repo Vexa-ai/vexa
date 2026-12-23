@@ -1,5 +1,5 @@
 """L3 SEAM wiring: put BOTH services' `src` trees AND the gateway's own test-fakes dir on sys.path so
-this one venv can import the REAL producer (`meeting_api.collector.create_app`) and the REAL consumer
+this one venv can import the REAL producer (`vexa_meeting_api.outputs.transcripts.create_app`) and the REAL consumer
 (`gateway.run_multiplex`) in-process, and REUSE the gateway's injected fakes (FakeRedis pub/sub +
 FakeAuthorizer) verbatim. Import direction is preserved: the seam imports each service; neither service
 imports the seam.
@@ -23,7 +23,7 @@ _ROOT = _repo_root()
 _PATHS = [
     _ROOT / "meetings" / "gateway" / "src",
     _ROOT / "meetings" / "gateway" / "tests",   # FakeRedis / FakeAuthorizer
-    _ROOT / "meetings" / "meeting-api" / "src",
+    _ROOT / "meetings" / "meeting-api",
 ]
 for p in _PATHS:
     sp = str(p)

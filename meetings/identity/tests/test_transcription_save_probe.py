@@ -196,7 +196,7 @@ def test_a_redirect_is_not_followed(client, stub):
 
 
 def test_the_probe_spec_is_the_one_meeting_api_declares():
-    decl = Path(__file__).resolve().parents[3] / "meetings/meeting-api/src/meeting_api/config.v1.json"
+    decl = Path(__file__).resolve().parents[3] / "meetings/meeting-api/vexa_meeting_api/machinery/infra/config.v1.json"
     if not decl.is_file():
         pytest.skip(f"meeting-api's declaration is not in this checkout ({decl}); the pin needs the monorepo")
     probe_decl = json.loads(decl.read_text())["capabilities"]["stt"]["probe"]

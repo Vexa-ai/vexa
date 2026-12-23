@@ -590,7 +590,7 @@
       "visibility": "Column(String(16), nullable=False, server_default=text(\"'closed'\"), default='closed')"
     }
   },
-  "meetings/meeting-api/src/meeting_api/sessions/models.py": {
+  "meetings/meeting-api/vexa_meeting_api/meeting/tables/models.py": {
     "meeting_sessions": {
       "id": "Column(Integer, primary_key=True, index=True)",
       "meeting_id": "Column(Integer, ForeignKey('meetings.id'), nullable=False, index=True)",
