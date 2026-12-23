@@ -7,7 +7,7 @@
 name: Dependency review
 
 on:
-  pull_request:                       # every base: main and the 0.13 line
+  pull_request:                       # every base: main, the 0.13 line and 0.14
 
 permissions:
   contents: read

@@ -1,5 +1,6 @@
 # CodeQL (advanced setup) for Python, JavaScript/TypeScript and GitHub Actions, on pull requests into
-# main and the 0.13 line and on pushes to both. The repository's default setup analyses main only.
+# main, the 0.13 line and branch 0.14, and on pushes to them. The repository's default setup
+# analyses main only.
 #
 # UPLOAD: while default setup is enabled, GitHub rejects results from an advanced configuration, so
 # this workflow writes SARIF, attaches it as an artifact and summarises it in the job summary. Once
@@ -8,9 +9,9 @@
 name: CodeQL
 
 on:
-  pull_request:                       # every base: main and the 0.13 line
+  pull_request:                       # every base: main, the 0.13 line and 0.14
   push:
-    branches: [main, "codex/v0.13*"]
+    branches: [main, "codex/v0.13*", "0.14"]
   schedule:
     - cron: "30 5 * * 1"              # Monday 05:30 UTC
   workflow_dispatch:
