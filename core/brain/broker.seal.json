@@ -2,7 +2,7 @@
  "_README": "the broker is sealed: sha256 of every file of the broker (deploy/bin/seal BROKER); pinned in contracts.seal.json",
  "files": {
   "broker/.dockerignore": "65093cb3ea4dd0f9311279242e46b5e71fe53c034f504a7c920c7b3e91e68865",
-  "broker/Dockerfile": "767fd66c1add9823eea5a62d738a6d67306df8c5de4cbad62bb1fc91414b8a6e",
+  "broker/Dockerfile": "ef54cba95736e7155a8c4fd0f3a3acaaada7ae14f611adb6dd3d6f36c6f9560a",
   "broker/README.md": "99e63f4581b625561d4001afb72c5d279ca8d9720d2bdec6484115ed9f269ec5",
   "broker/contracts/README.md": "28ac319764b7a92dcb1c3df98fbbc4121e9b6d8682b2fcd74a5a62d5fca37211",
   "broker/contracts/credential-broker.v1/README.md": "7d5cadb045f41f372c010fc037e60f9f041501289356ec9e1dba76ff7a76459f",
