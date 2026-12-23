@@ -37,7 +37,63 @@
         },
         "data": {
           "type": "object",
-          "description": "event-type-specific body. For meeting.* events this is `{ meeting: {...}, status_change?: {...} }`; kept open (no additionalProperties lock) so post-meeting artifact events can carry their own shapes."
+          "description": "event-type-specific body. For meeting.* events this is `{ meeting: {...}, status_change?: {...} }`; kept open (no additionalProperties lock) so post-meeting artifact events can carry their own shapes. `meeting.data` is `#/$defs/MeetingData`."
+        }
+      }
+    },
+    "MeetingData": {
+      "description": "`data.meeting.data`: the meeting's stored detail. Everything stored is sent except the keys refused here and the service's own bookkeeping — see the README, 'What `meeting.data` holds'.",
+      "type": "object",
+      "propertyNames": {
+        "not": {
+          "anyOf": [
+            {
+              "enum": [
+                "webhook_url", "webhook_events", "webhook_delivery", "webhook_deliveries",
+                "share_grants", "transcript_viewers", "share_viewers", "share_removed",
+                "auth_userdata_path"
+              ]
+            },
+            { "pattern": "(^|_)(secrets?|tokens?|password|credentials?|api_key|apikey|private_key|signing_key|access_key)$" }
+          ]
+        }
+      },
+      "properties": {
+        "metadata": {
+          "type": "object",
+          "description": "the caller's own JSON, exactly as it was set; its key names are not restricted"
+        },
+        "attendees": {
+          "type": "array",
+          "description": "the people the calendar invitation names, with their email addresses",
+          "items": {
+            "type": "object",
+            "properties": {
+              "email": { "type": "string" },
+              "name": { "type": "string" },
+              "partstat": { "type": "string" }
+            }
+          }
+        },
+        "calendar_sources": {
+          "type": "array",
+          "description": "the connected calendars the meeting came from; `event`, the raw calendar event, is never sent",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "name": { "type": "string" },
+              "uid": { "type": "string", "description": "the event's UID in that calendar" },
+              "auto_join": { "type": "boolean" },
+              "bot_name": { "type": "string" },
+              "event": false
+            }
+          }
+        },
+        "recordings": {
+          "type": "array",
+          "description": "each file with its `storage_path`, which names a place in the deployment's storage and opens nothing",
+          "items": { "type": "object" }
         }
       }
     },
