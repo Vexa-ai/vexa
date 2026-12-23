@@ -391,8 +391,12 @@ def build_production_app():
     # VEXA_BOT_ACCOUNTS_KEY_FILE are set (an unusable key file refuses the boot), browser sessions in
     # this Redis, workloads over the same runtime.
     from vexa_meeting_api.bots.bot_accounts import build_bot_accounts_from_env
+    from vexa_meeting_api.bots.commands import ActResults
 
     bot_accounts = build_bot_accounts_from_env(runtime_client, redis_client, authority=service_authority)
+
+    # A bot answers on its stream, which one replica reads; whoever sent the command may be on another.
+    act_results = ActResults(redis_client)
 
     app = create_app(
         bot_accounts=bot_accounts,
@@ -408,6 +412,7 @@ def build_production_app():
         # publish acts.v1 commands on redis pub/sub. redis.asyncio's client satisfies the
         # CommandPublisher port directly (async publish()).
         command_publisher=redis_client,
+        act_results=act_results,
         webhook_sink=webhook_sink,
         system_webhook_sink=system_webhook_sink,
         delivery_ledger=delivery_ledger,
@@ -428,6 +433,7 @@ def build_production_app():
     _attach_background_loops(
         app, transcript_store, segment_bus, redis_client, meeting_repo, runtime_client,
         bot_redis=bot_redis,
+        act_results=act_results,
         service_authority=service_authority,
         system_webhook_sink=system_webhook_sink,
         session_factory=session_factory,
@@ -448,7 +454,7 @@ def _minio_endpoint_url() -> str:
 def _attach_background_loops(
     app, transcript_store, segment_bus, redis_client, meeting_repo=None, runtime=None,
     service_authority=None, system_webhook_sink=None, session_factory=None, storage=None,
-    bot_redis=None,
+    bot_redis=None, act_results=None,
 ) -> None:
     """Register the FastAPI lifespan that starts/stops the control-plane poll loops.
 
@@ -581,14 +587,15 @@ def _attach_background_loops(
         tick_n = 0
         while True:
             try:
-                await consume_segments(transcript_store, segment_bus)
+                await consume_segments(transcript_store, segment_bus, act_results=act_results)
                 # #636: every N ticks, reclaim any ORPHANED (crashed-replica) un-acked batch idle
                 # past RECLAIM_MIN_IDLE_MS and drain it through the same ingest→ack path. Bounded to
                 # one XAUTOCLAIM per pass (its cursor continues next time) — never a hang surface.
                 tick_n += 1
                 if tick_n % seg_reclaim_every == 0:
                     await reclaim_segments(
-                        transcript_store, segment_bus, min_idle_ms=RECLAIM_MIN_IDLE_MS
+                        transcript_store, segment_bus, act_results=act_results,
+                        min_idle_ms=RECLAIM_MIN_IDLE_MS,
                     )
             except asyncio.CancelledError:
                 raise

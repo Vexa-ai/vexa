@@ -10,7 +10,10 @@ this schema (P4).
 - **Bus stream** (bot → collector): `SessionStart` → `Transcription` (confirmed batches) → `SessionEnd`.
   Beside them, `ChatSendResult` — the outcome of one acts.v1 `chat_send` that carried an `id`
   (`posted`, or not with the bot's `ChatSendFailure` reason); the collector settles the chat send it
-  names, for the meeting the entry's token names only.
+  names, for the meeting the entry's token names only. `ActResult` — the bot's answer `not_supported` to
+  an acts.v1 command it knows and cannot carry out; the collector keeps it for whoever sent the command,
+  never with the transcript. A bot from before `ActResult` sends none: its silence means only that it
+  has not said.
 - **`MutableBundle`** — the live `confirmed`+`pending` bundle the gateway forwards verbatim to the dashboard.
 
 ## The bus entry is signed (`StreamEntry`)
