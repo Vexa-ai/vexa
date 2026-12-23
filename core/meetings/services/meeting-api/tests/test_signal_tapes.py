@@ -35,7 +35,7 @@ SESSION_UID = "conn-abc"
 
 TAPE = b'{"type":"captured_signal_header","v":1}\n{"seq":0,"pcm":"AA=="}\n'
 STT_TAPE = b'{"at":"2026-08-11T00:00:00Z","ok":true,"text":"hello"}\n'
-CAPTION_TAPE = b'{"type":"caption","t":1,"platform":"teams","name":"Jacob","text":"hi","stable":true,"lane":"mixed"}\n'
+CAPTION_TAPE = b'{"type":"caption","t":1,"platform":"teams","name":"Jordan","text":"hi","stable":true,"lane":"mixed"}\n'
 CSRC_TAPE = b'{"type":"csrc","t":1,"csrc":424242,"active":true,"lane":"mixed"}\n'
 OBSERVATION_TAPE = (
     b'{"type":"observation","t":1,"source":"csrc","lane":"mixed",'

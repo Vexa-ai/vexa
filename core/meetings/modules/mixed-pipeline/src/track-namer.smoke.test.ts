@@ -5,7 +5,7 @@
  * the mix, and a DOM that named exactly ONE of them all meeting. Because the tiles lag the audio by
  * about a second, the other source accrues real-looking evidence for that same name (7.5s against
  * 61s on the actual fixture) — so a namer that simply took each track's best candidate would
- * confidently label BOTH tracks "leo", producing two wrong names out of correct data and erasing a
+ * confidently label BOTH tracks "kai", producing two wrong names out of correct data and erasing a
  * participant. Exclusivity is what stops that, and the check exists so it cannot be tuned away.
  *
  * Run: npx tsx src/track-namer.smoke.test.ts
@@ -23,7 +23,7 @@ const namer = (over: Partial<NonNullable<ConstructorParameters<typeof TrackNamer
   new TrackNamer({ settleMs: 0, minEpisodeMs: 600, corroborations: 2, rosterSettleMs: 5000, ...over });
 
 check('identity suffix normalization keeps its existing semantics without a backtracking regex',
-  normalizeNameForIdentity('Leo (Unverified)') === 'leo'
+  normalizeNameForIdentity('Kai (Unverified)') === 'kai'
   && normalizeNameForIdentity('Ana (2)') === 'ana'
   && normalizeNameForIdentity('Ana 2') === 'ana'
   && normalizeNameForIdentity('Project (notes)') === 'project (notes)');
@@ -86,28 +86,28 @@ check('identity suffix normalization keeps its existing semantics without a back
 // ── 4) THE m30 SHAPE: one name in the DOM, two sources in the mix ────────────────────────────────
 {
   const n = namer();
-  // Leo speaks in long solo runs while his tile is lit. Casey speaks too, but his tile NEVER
+  // Kai speaks in long solo runs while his tile is lit. Casey speaks too, but his tile NEVER
   // lights (m30: `outline-missing` for the first 44s, and his name is absent from the tape
-  // entirely). The DOM's 1s lag means Leo's tile is still lit as Casey starts, which is where the
+  // entirely). The DOM's 1s lag means Kai's tile is still lit as Casey starts, which is where the
   // false evidence for Casey's track comes from.
   const leoRun = (t0: number, durMs: number): void => {
     n.setTrackActive('1266', true, t0);
-    for (let t = t0; t < t0 + durMs; t += 2000) n.recordHint('leo (Unverified)', t + 1000);   // +1s lag
-    n.recordHint('leo (Unverified)', t0 + durMs);   // the last tile refresh lands AFTER he stops
+    for (let t = t0; t < t0 + durMs; t += 2000) n.recordHint('kai (Unverified)', t + 1000);   // +1s lag
+    n.recordHint('kai (Unverified)', t0 + durMs);   // the last tile refresh lands AFTER he stops
     n.setTrackActive('1266', false, t0 + durMs);
   };
   const caseyRun = (t0: number, durMs: number): void => {
     n.setTrackActive('201', true, t0);
     n.setTrackActive('201', false, t0 + durMs);
   };
-  // Leo, then Casey immediately after — so Leo's lag-shifted tile bleeds into Casey's run.
+  // Kai, then Casey immediately after — so Kai's lag-shifted tile bleeds into Casey's run.
   for (let i = 0; i < 6; i++) { leoRun(i * 20_000, 8000); caseyRun(i * 20_000 + 8200, 6000); }
   n.tick(200_000);
   const ev = n.stats().evidence;
   check('the fixture shape DID leak evidence for the unnamed track (the trap is real)',
-    (ev['201']?.['leo (Unverified)'] ?? 0) > 0, JSON.stringify(ev));
-  check('1266 is leo', n.nameFor('1266') === 'leo (Unverified)', JSON.stringify(ev));
-  check('201 is NOT leo — the name belongs to the track holding the clear majority of its evidence',
+    (ev['201']?.['kai (Unverified)'] ?? 0) > 0, JSON.stringify(ev));
+  check('1266 is kai', n.nameFor('1266') === 'kai (Unverified)', JSON.stringify(ev));
+  check('201 is NOT kai — the name belongs to the track holding the clear majority of its evidence',
     n.nameFor('201') === null, `${n.nameFor('201')} · ${JSON.stringify(ev)}`);
   check('201 publishes as a distinct person under a letter, never erased and never guessed',
     /^Speaker [A-Z]+$/.test(n.labelFor('201')) && n.labelFor('201') !== n.labelFor('1266'),
@@ -117,25 +117,25 @@ check('identity suffix normalization keeps its existing semantics without a back
 // ── 5) THE ELIMINATION RULE — and everything it must refuse ─────────────────────────────────────
 {
   // The m30 story exactly: two tracks, and a roster that knows both people while the tiles only
-  // ever light for one of them. Leo is named from evidence; Casey can only be reached by
+  // ever light for one of them. Kai is named from evidence; Casey can only be reached by
   // elimination, because nothing in the meeting ever says his name AND a time together.
   const named: Array<[string, string]> = [];
   const n = namer({ onNamed: (t, nm) => named.push([t, nm]), rosterSightings: 2 });
   n.noteHeard('201');
   n.noteHeard('1266');
-  for (const nm of ['leo (Unverified)', 'Casey Example']) { n.recordRosterName(nm, 0); n.recordRosterName(nm, 100); }
+  for (const nm of ['kai (Unverified)', 'Casey Example']) { n.recordRosterName(nm, 0); n.recordRosterName(nm, 100); }
   n.recordRosterCoverage(2, 2, 100);
   n.tick(6000);   // past the roster settle, before any speaking evidence exists
   check('two unnamed tracks and two unclaimed names ⇒ elimination REFUSES',
     n.nameFor('201') === null && n.nameFor('1266') === null, JSON.stringify(n.stats().how));
-  // Now Leo earns 1266 from real evidence.
+  // Now Kai earns 1266 from real evidence.
   for (const t0 of [10_000, 30_000]) {
     n.setTrackActive('1266', true, t0);
-    for (let t = t0; t < t0 + 4000; t += 1000) n.recordHint('leo (Unverified)', t + 1000);
+    for (let t = t0; t < t0 + 4000; t += 1000) n.recordHint('kai (Unverified)', t + 1000);
     n.setTrackActive('1266', false, t0 + 4000);
   }
   n.tick(60_000);
-  check('1266 is leo, from evidence', n.naming('1266')?.source === 'evidence', JSON.stringify(n.stats().how));
+  check('1266 is kai, from evidence', n.naming('1266')?.source === 'evidence', JSON.stringify(n.stats().how));
   check('…and 201 is now the ONLY unnamed track against the ONLY unclaimed name ⇒ it fires',
     n.nameFor('201') === 'Casey Example' && n.naming('201')?.source === 'elimination',
     JSON.stringify(n.stats().how));
@@ -207,16 +207,16 @@ check('identity suffix normalization keeps its existing semantics without a back
   // own statement about the participant and is never tidied away.
   const n = namer({ rosterSightings: 2 });
   n.setTrackActive('9', true, 0);
-  n.recordHint('leo (Unverified)', 1000);
+  n.recordHint('kai (Unverified)', 1000);
   n.setTrackActive('9', false, 2000);
   n.setTrackActive('9', true, 10_000);
-  n.recordHint('leo (Unverified)', 11_000);
+  n.recordHint('kai (Unverified)', 11_000);
   n.setTrackActive('9', false, 12_000);
   n.tick(20_000);
-  check('before the roster speaks, the tile\'s own casing stands', n.nameFor('9') === 'leo (Unverified)');
-  n.recordRosterName('Leo (Unverified)', 100);
+  check('before the roster speaks, the tile\'s own casing stands', n.nameFor('9') === 'kai (Unverified)');
+  n.recordRosterName('Kai (Unverified)', 100);
   check('the roster\'s canonical casing is adopted, suffix intact',
-    n.nameFor('9') === 'Leo (Unverified)', String(n.nameFor('9')));
+    n.nameFor('9') === 'Kai (Unverified)', String(n.nameFor('9')));
   const m = namer({ rosterSightings: 2 });
   m.setTrackActive('9', true, 0);
   m.recordHint('bob smith', 1000);
@@ -236,10 +236,10 @@ check('identity suffix normalization keeps its existing semantics without a back
   // "the only name left" is an argument about people, and this set is not one.
   const n = namer({ rosterSightings: 2, selfName: 'Vexa' });
   n.noteHeard('414'); n.noteHeard('201');
-  for (const nm of ['leo (Unverified)', 'Vexa (Unverified)']) { n.recordRosterName(nm, 0); n.recordRosterName(nm, 10); }
+  for (const nm of ['kai (Unverified)', 'Vexa (Unverified)']) { n.recordRosterName(nm, 0); n.recordRosterName(nm, 10); }
   for (const t0 of [10_000, 30_000]) {
     n.setTrackActive('414', true, t0);
-    for (let t = t0; t < t0 + 4000; t += 1000) n.recordHint('leo (Unverified)', t + 1000);
+    for (let t = t0; t < t0 + 4000; t += 1000) n.recordHint('kai (Unverified)', t + 1000);
     n.setTrackActive('414', false, t0 + 4000);
   }
   n.tick(60_000);
@@ -247,7 +247,7 @@ check('identity suffix normalization keeps its existing semantics without a back
     !Object.keys(n.stats().roster).some((x) => /vexa/i.test(x)), JSON.stringify(n.stats().roster));
   check('and its presence is RECORDED, not silently dropped',
     n.stats().rosterPolluted.length === 1, JSON.stringify(n.stats().rosterPolluted));
-  check('leo is still named from real evidence', n.naming('414')?.source === 'evidence', JSON.stringify(n.stats().how));
+  check('kai is still named from real evidence', n.naming('414')?.source === 'evidence', JSON.stringify(n.stats().how));
   check('THE m34 FAILURE: the other human is NOT given the bot\'s name',
     n.nameFor('201') === null && /^Speaker [A-Z]+$/.test(n.labelFor('201')), String(n.nameFor('201')));
 }
@@ -553,11 +553,11 @@ check('identity suffix normalization keeps its existing semantics without a back
 
 // ── The premature acceptance: a name earned while the roster was still one participant short ─────────────
 //
-// Seen on a live meeting: track csrc:201 was accepted as "Matt" at +65.5 s on
-// 3.8 s of evidence, while the Meet roster held ONLY "Matt" — the second participant's first roster
+// Seen on a live meeting: track csrc:201 was accepted as "Morgan" at +65.5 s on
+// 3.8 s of evidence, while the Meet roster held ONLY "Morgan" — the second participant's first roster
 // sighting was ten seconds away. The acceptance was permanent, so 28 minutes of 93.2 %-contrary
-// evidence could not revise it, exclusivity then correctly refused "Matt" to the track that really
-// was Matt, and one human's entire side of the meeting printed under the other's name.
+// evidence could not revise it, exclusivity then correctly refused "Morgan" to the track that really
+// was Morgan, and one human's entire side of the meeting printed under the other's name.
 //
 // Note what does NOT catch it: the roster had been QUIET for thirty-five seconds at the moment of
 // acceptance, and coverage called itself complete at 1-of-1. The only contradiction available then
@@ -566,22 +566,22 @@ check('identity suffix normalization keeps its existing semantics without a back
   const named: Array<[string, string]> = [];
   const n = namer({ onNamed: (t, nm) => named.push([t, nm]) });
   // The roster knows one participant, says so twice, and then goes quiet.
-  n.recordRosterName('Matt', 0);
-  n.recordRosterName('Matt', 5000);
+  n.recordRosterName('Morgan', 0);
+  n.recordRosterName('Morgan', 5000);
   n.recordRosterCoverage(1, 1, 5000);
   // Both humans are audible from the start. The other one is heard first and no tile follows it.
   n.setTrackActive('840', true, 1000);
   n.setTrackActive('840', false, 4000);
   n.tick(5000);
-  // Two clean coincidences of "Matt" on the WRONG track — the only name the UI can offer yet.
+  // Two clean coincidences of "Morgan" on the WRONG track — the only name the UI can offer yet.
   for (const t0 of [10_000, 20_000]) {
     n.setTrackActive('201', true, t0);
-    n.recordHint('Matt', t0 + 2000);                      // lag-corrected to t0 + 1000
+    n.recordHint('Morgan', t0 + 2000);                      // lag-corrected to t0 + 1000
     n.setTrackActive('201', false, t0 + 3000);
     n.tick(t0 + 4000);
   }
   check('the premature name is published at once — the fix costs no latency',
-    n.nameFor('201') === 'Matt', JSON.stringify(n.stats().how));
+    n.nameFor('201') === 'Morgan', JSON.stringify(n.stats().how));
   // …and only NOW does the roster show the second participant it had all along.
   n.recordRosterName('Casey Example', 45_000);
   n.recordRosterName('Casey Example', 46_000);
@@ -594,8 +594,8 @@ check('identity suffix normalization keeps its existing semantics without a back
     n.setTrackActive('201', false, t0 + 6000);
     n.tick(t0 + 8000);
     n.setTrackActive('840', true, t0 + 10_000);
-    n.recordHint('Matt', t0 + 12_000);
-    n.recordHint('Matt', t0 + 14_000);
+    n.recordHint('Morgan', t0 + 12_000);
+    n.recordHint('Morgan', t0 + 14_000);
     n.setTrackActive('840', false, t0 + 16_000);
     n.tick(t0 + 18_000);
   }
@@ -603,7 +603,7 @@ check('identity suffix normalization keeps its existing semantics without a back
   check('THE PREMATURE ACCEPTANCE: the late-appearing participant gets his own name, not the other one\'s',
     n.nameFor('201') === 'Casey Example', `${n.nameFor('201')} — ${JSON.stringify(n.stats().evidence)}`);
   check('…and the name the premature acceptance had locked away goes to the man who is that name',
-    n.nameFor('840') === 'Matt', `${n.nameFor('840')} — ${JSON.stringify(n.stats().how)}`);
+    n.nameFor('840') === 'Morgan', `${n.nameFor('840')} — ${JSON.stringify(n.stats().how)}`);
   check('the wrong name was RELEASED, not quietly overwritten — the host repaints through a letter',
     named.some(([t, nm]) => t === '201' && nm.startsWith('Speaker')), JSON.stringify(named));
 }

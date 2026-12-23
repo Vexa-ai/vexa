@@ -39,19 +39,19 @@ async function main() {
   const feed = (from: number, to: number) => { for (let t = from; t < to; t += 100) tc.feedAudio(frame, t); };
 
   feed(1000, 2600);
-  tc.recordHint('Anthony B. Nyc', 'dom-active', 1000);
+  tc.recordHint('Taylor B. Nyc', 'dom-active', 1000);
   emit({ tMs: 1000, kind: 'silence→speaker', confidence: 0.9 });
   emit({ tMs: 2600, kind: 'speaker→silence', confidence: 0.9 });
   await sleep(200);
 
   feed(3100, 5700);
-  tc.recordHint('Lord Mason', 'dom-active', 3100);
+  tc.recordHint('Rowan Blake', 'dom-active', 3100);
   emit({ tMs: 3100, kind: 'silence→speaker', confidence: 0.9 });
   emit({ tMs: 5700, kind: 'speaker→silence', confidence: 0.9 });
   await sleep(200);
 
   feed(9500, 13_700);
-  tc.recordHint('Lord Mason', 'dom-active', 9500);
+  tc.recordHint('Rowan Blake', 'dom-active', 9500);
   emit({ tMs: 9500, kind: 'silence→speaker', confidence: 0.9 });
   emit({ tMs: 13_700, kind: 'speaker→silence', confidence: 0.9 });
   await tc.dispose();
@@ -59,7 +59,7 @@ async function main() {
   const short = published.find((p) => p.text.includes('secrets'));
   const longer = published.find((p) => p.text.includes('talking longer'));
   console.log(JSON.stringify(published, null, 2));
-  const ok = short && short.speaker !== 'Lord Mason' && longer?.speaker === 'Lord Mason';
+  const ok = short && short.speaker !== 'Rowan Blake' && longer?.speaker === 'Rowan Blake';
   console.log(ok
     ? 'PASS short-ui-switch: short isolated UI switch stayed provisional; longer speaker turn still binds.'
     : 'FAIL short-ui-switch: short UI island was stamped as the wrong speaker or longer turn did not bind.');

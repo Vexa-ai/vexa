@@ -690,15 +690,15 @@ const ofType = (observations: TeamsProducerObservation[], type: string): TeamsPr
   // enters the roster because the PANEL lists them, while a bare label present only on a tile does
   // not. Both surfaces are read in one scan, and only one of them is name-authoritative.
   const tiles = [
-    makeTile('p1', 'leo', { outline: true }).tile,
+    makeTile('p1', 'kai', { outline: true }).tile,
     makeTile('p2', 'datenanalyse', { outline: false }).tile,
   ];
-  const panelRows = [new FakeEl('div', { role: 'treeitem' }, [new FakeEl('span', {}, [], 'leo')])];
+  const panelRows = [new FakeEl('div', { role: 'treeitem' }, [new FakeEl('span', {}, [], 'kai')])];
   const h = start(tiles, { selfName: 'Vexa', panelRows });
   await settle();
   const rosterNames = ofType(h.observations, 'roster-name') as any[];
   check('roster corroboration: a roster-listed bare lowercase name reaches the roster stream',
-    rosterNames.some((o) => o.name === 'leo'), JSON.stringify(rosterNames));
+    rosterNames.some((o) => o.name === 'kai'), JSON.stringify(rosterNames));
   check('roster corroboration: a bare label seen only on a tile is still refused',
     rosterNames.every((o) => o.name !== 'datenanalyse'), JSON.stringify(rosterNames));
   h.watcher.destroy();

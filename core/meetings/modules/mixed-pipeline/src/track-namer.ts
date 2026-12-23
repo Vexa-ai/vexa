@@ -24,8 +24,8 @@
  *   • **Exclusivity, both ways.** A name belongs to the track holding the clear majority of that
  *     NAME's evidence. It can cross to a strictly later, sustained-evidence transport epoch, but
  *     never to a track that predates, interleaves with, or overlaps its owner. On the m30 fixture the other
- *     participant's track accrues 7.5s of "leo" evidence purely from hint lag against leo's 61s —
- *     without this rule both tracks would end up called leo, which is two wrong labels produced
+ *     participant's track accrues 7.5s of "kai" evidence purely from hint lag against kai's 61s —
+ *     without this rule both tracks would end up called kai, which is two wrong labels produced
  *     from correct data.
  *   • **A settle delay.** Evidence is integrated only up to `newest - settleMs`, so a hint that
  *     arrives late still lands on the span it describes. Names therefore arrive a few seconds
@@ -52,7 +52,7 @@ export const TRACK_NAME_MIN_EPISODE_MS = envNumber('VEXA_TRACK_NAME_MIN_EPISODE_
  * A SINGLE episode this long satisfies corroboration on its own.
  *
  * The count rule exists because one coincidence is a coincidence — but it can only count, and that
- * makes it blind to strength. On the first prod fixture two participants each accrued one unbroken
+ * makes it blind to strength. On a six-person fixture two participants each accrued one unbroken
  * stretch of exclusive coincidence (3.1 s and 3.5 s, sole audible source, sole lit tile, share 1.0)
  * and were refused, because neither ever got a SECOND stretch: in a six-person room a quieter
  * speaker talks once while the tiles happen to be unambiguous and then never again. They spent the
@@ -314,8 +314,8 @@ export class TrackNamer {
   /** Raw, lag-corrected hint arrivals — the POSITIVE evidence, as opposed to the merged intervals
    *  above which are mostly the absence of an end event. Bounded like everything else here. */
   private hintEvents: Array<{ name: string; tMs: number }> = [];
-  /** lowercased name → the roster's own casing, so a tile that renders "leo" and a roster that
-   *  renders "Leo" do not become two people, and the rendered form is the one Teams considers
+  /** lowercased name → the roster's own casing, so a tile that renders "kai" and a roster that
+   *  renders "Kai" do not become two people, and the rendered form is the one Teams considers
    *  canonical. Never rewrites the name itself — a " (Unverified)" suffix is Teams' statement. */
   private canonical = new Map<string, string>();
   /** First-heard order → the stable Speaker A/B/C fallback label. */
@@ -483,7 +483,7 @@ export class TrackNamer {
    *  inventing a capitalisation nobody rendered would be a different kind of guess.
    *
    *  PUBLIC because every naming path needs it, not only the track spine: the DOM tiles render
-   *  "leo (Unverified)" and the roster renders "Leo (Unverified)", and a transcript that carries
+   *  "kai (Unverified)" and the roster renders "Kai (Unverified)", and a transcript that carries
    *  both is a transcript with one person in it twice. */
   canonicalCase(name: string): string {
     return this.canonical.get(name.toLowerCase()) ?? name;
@@ -511,11 +511,11 @@ export class TrackNamer {
    * IS THE ROSTER A SET WE MAY DECIDE AGAINST YET?
    *
    * Two conditions, and the second one is what one live meeting cost. There, track 201 was accepted as
-   * "Matt" at +35 s on 3.8 s of evidence — correctly, by every rule this file had, because the
+   * "Morgan" at +35 s on 3.8 s of evidence — correctly, by every rule this file had, because the
    * roster held exactly one name and had held it, quietly, for thirty-five seconds. The second
    * participant's first roster sighting was ten seconds away. Acceptance was permanent, so the 93 %
-   * contrary evidence of the next 28 minutes could not revise it, exclusivity then refused "Matt"
-   * to the man who is Matt, and one human's entire side of the meeting printed under the other's
+   * contrary evidence of the next 28 minutes could not revise it, exclusivity then refused "Morgan"
+   * to the man who is Morgan, and one human's entire side of the meeting printed under the other's
    * name.
    *
    *   1. **Quiet.** No name the roster had never shown before, for `rosterSettleMs`.
@@ -566,7 +566,7 @@ export class TrackNamer {
   /**
    * The name whose tile was RE-ASSERTED most often around this instant, or null when nothing leads.
    *
-   * `litNameAt` asks whether a tile was lit, and on the staging Jacob call that question could not
+   * `litNameAt` asks whether a tile was lit, and on one two-person Teams tape that question could not
    * separate anybody: the mixer held both sources active for the whole of each contested span and
    * both tiles read lit throughout, so every one of eighteen spans in the middle of one man's
    * continuous speech published as "Speaker" — with correctly named rows on both sides of them.
@@ -587,9 +587,9 @@ export class TrackNamer {
     // RANK AMONG THE PEOPLE WHO COULD ACTUALLY BE SPEAKING. In a six-person room the loudest tile
     // around an instant is often somebody who is not even in the mix at that moment, and returning
     // them meant the caller discarded the verdict and fell through to a weaker test — which then
-    // picked the wrong one of the two who WERE audible. Measured on the first prod fixture: a span
-    // where the transport had Shannon and Matt, the tiles said Shannon 2 / Matt 1, and the global
-    // leader was Liam with 4 — so the answer went to Matt. Restricting the ballot to the audible
+    // picked the wrong one of the two who WERE audible. Measured on a six-person fixture: a span
+    // where the transport had Dara and Morgan, the tiles said Dara 2 / Morgan 1, and the global
+    // leader was Logan with 4 — so the answer went to Morgan. Restricting the ballot to the audible
     // owners is not a weaker test, it is the question actually being asked.
     const allowed = candidates && candidates.length
       ? new Set(candidates.map((c) => this.canonicalCase(c).toLowerCase()))
@@ -611,7 +611,7 @@ export class TrackNamer {
   /** Has the UI ever testified about this TRACK — has it, at any point, been the sole audible
    *  source while exactly one tile was lit? That is the question the contested tie-break needs, and
    *  it is answerable for a track the namer has not yet been able to NAME. Requiring a name instead
-   *  starved the rule in exactly the rooms it exists for: on the first prod fixture six sources
+   *  starved the rule in exactly the rooms it exists for: on a six-person fixture six sources
    *  produced six roster names, only three ever bound, and every contested span touching one of the
    *  other three was refused — 26 of 69 blank rows whose hints could decide them outright. */
   hasTileTestimony(trackId: string): boolean {
@@ -915,7 +915,7 @@ export class TrackNamer {
     // name the track genuinely holds.
     //
     // Measured on the real m34 tape: track 201 carried 10.4 s for "Casey Example" and 7.1 s of
-    // bleed for "leo (Unverified)", which track 414 owned outright with 82.8 s. Casey's share came
+    // bleed for "kai (Unverified)", which track 414 owned outright with 82.8 s. Casey's share came
     // to 0.59, under the bar, and a participant with ten seconds of unambiguous evidence was
     // published as "Speaker A" for the whole meeting.
     //

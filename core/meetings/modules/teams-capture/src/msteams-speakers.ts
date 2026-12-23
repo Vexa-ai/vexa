@@ -140,7 +140,7 @@ const TEAMS_TIMER_LABEL = /^(?:\d{1,2}:)?\d{1,2}:\d{2}$/;
 // A clock reading that carries a SUFFIX — "10:42 AM", "05:14 elapsed" — is not matched by
 // the anchored timer label above, so a roster tile's timestamp leaf could still become a
 // confident wrong name. No human display name begins with h:mm.
-// Adopted from Daniel Dormann's guard in Vexa-ai/vexa#1121, which is stricter than ours was.
+// Adopted from the guard in Vexa-ai/vexa#1121, which is stricter than ours was.
 const TEAMS_CLOCK_PREFIX = /^\d{1,2}:\d{2}/;
 // Machine identifiers Teams also carries in `data-tid` / label attributes: hyphen- or
 // underscore-joined token chains (`video-stream-2`, `voice-level-stream-outline`), camelCase
@@ -154,7 +154,7 @@ const TEAMS_MACHINE_TOKEN =
 // A bare all-lowercase token on a TILE is a handle or a role/topic label, not a canonical human
 // identity: tiles carry whatever string Teams decided to render in the name slot, so accepting one
 // can publish a label as though it were the person's name. Fail toward Speaker A/B instead.
-// Qualified names such as `leo (Unverified)` pass because Teams supplied more than a bare handle.
+// Qualified names such as `kai (Unverified)` pass because Teams supplied more than a bare handle.
 //
 // The refusal is lifted by CORROBORATION, never by shape: the roster panel is the name-authoritative
 // surface — it lists participants, not media — so a bare token the panel also shows as a row IS that
@@ -267,7 +267,7 @@ function isRosterCorroborated(value: string, ctx?: TeamsNameCandidateContext): b
  * second implementation next door.
  *
  * `ctx` carries the one thing the string cannot carry about itself: which surface showed it. Callers
- * that have read the roster pass it so a genuinely bare-lowercase display name — `leo`, `марина` —
+ * that have read the roster pass it so a genuinely bare-lowercase display name — `kai`, `марина` —
  * is admitted on the evidence of the participant list rather than refused for its shape. */
 export function isTeamsDisplayNameCandidate(value: string, ctx?: TeamsNameCandidateContext): boolean {
   const candidate = value.trim();
@@ -297,7 +297,7 @@ export function isTeamsDisplayNameCandidate(value: string, ctx?: TeamsNameCandid
  * `data-tid="video-stream-2"`-shaped attribute must never become a confident wrong name. Stability
  * of the attribute is not evidence that its value is a human's name.
  *
- * Origin: Jacob Schooley, Vexa-ai/vexa#1024 (commit 6fab915e); the guard is added here.
+ * Origin: Vexa-ai/vexa#1024 (commit 6fab915e); the guard is added here.
  */
 export function teamsNameFromStream(element: HTMLElement, ctx?: TeamsNameCandidateContext): string {
   const name = rawTeamsNameFromStream(element);
@@ -324,7 +324,7 @@ function rawTeamsNameFromStream(element: HTMLElement): string {
  * Names go through `isTeamsDisplayNameCandidate` like every other path in this file, so the panel
  * cannot introduce a control label, a timer or a placeholder the tiles would have been refused. The
  * one rule read differently here is the bare-lowercase handle: this surface lists PARTICIPANTS, so a
- * row reading `leo` is a person named leo, and the resulting names then corroborate the same string
+ * row reading `kai` is a person named kai, and the resulting names then corroborate the same string
  * on a tile.
  */
 export interface TeamsRosterPanelState {
@@ -459,7 +459,7 @@ export function isSelfParticipantSurface(
  *  the class hash. Leaves only, so a wrapper's concatenated text can never win. Returns
  *  `''` when nothing resolves: no hint beats a wrong hint.
  *
- *  Origin: Daniel Dormann, Vexa-ai/vexa#1121 (delivers #1119). This is the same leaf scan
+ *  Origin: Vexa-ai/vexa#1121 (delivers #1119). This is the same leaf scan
  *  `extractTeamsSpeakerName` already ends in, exported under his name so that his
  *  rot-resistance fixtures (a deliberately invented future class) guard OUR resolver
  *  rather than a second copy of it — two implementations of "what may become a name"

@@ -30,8 +30,8 @@ check('self: a DIFFERENT person whose name merely starts the same is not us',
   !isSelfDisplayName('Vexana Petrova', 'Vexa'));
 check('self: an empty bot name never matches anybody', !isSelfDisplayName('Anyone', ''));
 check('identity normalisation strips the qualifier but the DISPLAY name is untouched',
-  normalizeDisplayNameForIdentity('Leo (Unverified)') === 'leo'
-  && isTeamsDisplayNameCandidate('Leo (Unverified)'));
+  normalizeDisplayNameForIdentity('Kai (Unverified)') === 'kai'
+  && isTeamsDisplayNameCandidate('Kai (Unverified)'));
 
 // ── meeting-api's generated fallback bot identity ────────────────────────────────────────────────
 for (const generated of [
@@ -57,21 +57,21 @@ for (const placeholder of [
 }
 // ── bare lowercase: refused on a tile, admitted when the roster says it is a person ──────────────
 // The refusal exists because a tile's name slot can hold a role or topic label; it must not exist so
-// hard that a participant who genuinely calls themselves `leo` is published as Speaker A.
+// hard that a participant who genuinely calls themselves `kai` is published as Speaker A.
 check('a bare lowercase label seen only on a tile cannot become a name',
   !isTeamsDisplayNameCandidate('datenanalyse'));
 check('a bare lowercase label stays refused when the roster lists OTHER people',
   !isTeamsDisplayNameCandidate('datenanalyse', { rosterNames: ['Julian Weber', 'Casey Example'] }));
-check('bare "leo" alone is not yet a name', !isTeamsDisplayNameCandidate('leo'));
-check('bare "leo" IS a name once the roster panel lists it',
-  isTeamsDisplayNameCandidate('leo', { rosterNames: ['leo', 'Casey Example'] }));
+check('bare "kai" alone is not yet a name', !isTeamsDisplayNameCandidate('kai'));
+check('bare "kai" IS a name once the roster panel lists it',
+  isTeamsDisplayNameCandidate('kai', { rosterNames: ['kai', 'Casey Example'] }));
 check('the roster panel itself may read a bare lowercase row as a person',
-  isTeamsDisplayNameCandidate('leo', { rosterAuthoritative: true }));
+  isTeamsDisplayNameCandidate('kai', { rosterAuthoritative: true }));
 check('a non-Latin bare lowercase name is corroborated the same way',
   !isTeamsDisplayNameCandidate('марина')
   && isTeamsDisplayNameCandidate('марина', { rosterNames: ['марина'] }));
 check('corroboration compares identities, so a qualified roster row vouches for the bare tile',
-  isTeamsDisplayNameCandidate('leo', { rosterNames: ['Leo (Guest)'] }));
+  isTeamsDisplayNameCandidate('kai', { rosterNames: ['Kai (Guest)'] }));
 check('corroboration lifts ONLY the bare-handle rule — a control label on the roster is still not a name',
   !isTeamsDisplayNameCandidate('mic_off', { rosterAuthoritative: true })
   && !isTeamsDisplayNameCandidate('unknown user', { rosterAuthoritative: true })
@@ -80,7 +80,7 @@ check('corroboration lifts ONLY the bare-handle rule — a control label on the 
 
 // ── and the humans still get through ─────────────────────────────────────────────────────────────
 for (const real of [
-  'Casey Example', 'leo (Unverified)', 'Anne-Marie', 'Jean-Luc Picard', 'Максим', 'Bo',
+  'Casey Example', 'kai (Unverified)', 'Anne-Marie', 'Jean-Luc Picard', 'Максим', 'Bo',
   'Vexa Petrova', 'Vexana Petrova', 'Robin Botman', 'Assistant Smith', 'VexaBot Smith',
   'VexaBot-8f264', 'VexaBot-8f264cc', 'VexaBot-8f26zz',
 ]) {

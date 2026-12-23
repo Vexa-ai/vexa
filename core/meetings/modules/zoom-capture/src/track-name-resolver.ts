@@ -20,8 +20,8 @@
  *     vote the true speaker outweighs. SELF-CORRECTING: no bad first bind locks in for the meeting.
  *   • MARGIN hysteresis — a new leader must beat the incumbent by `margin` votes before it flips, so
  *     the sticky DOM's stray votes cannot churn an established name.
- *   • 1:1 BY IDENTITY — a name is another ACTIVE channel's identity; the DOM cannot paste "Justin"
- *     onto Scott's channel however often it over-votes it there. It frees up when its owner goes
+ *   • 1:1 BY IDENTITY — a name is another ACTIVE channel's identity; the DOM cannot paste "Jamie"
+ *     onto Sam's channel however often it over-votes it there. It frees up when its owner goes
  *     long-idle (`idleReleaseMs` — a leave/rejoin under a new stream). One exception: this channel's
  *     votes for the name are high-`purity`, which is what distinguishes two genuinely same-named
  *     people (pure votes on each → both named) from contamination (a mixed minority → stays blocked).
@@ -129,7 +129,7 @@ export function createTrackNameResolver(options: TrackNameResolverOptions = {}):
     let total = 0;
     for (const c of v.values()) total += c;
     // A name is AVAILABLE to this channel if no OTHER active channel holds it (1:1 BY IDENTITY —
-    // raw-count 1:1 would let Scott's channel STEAL "Justin" whenever the sticky DOM over-votes it
+    // raw-count 1:1 would let Sam's channel STEAL "Jamie" whenever the sticky DOM over-votes it
     // there). The exception is a high-PURITY holding, which is what a genuine second same-named
     // speaker looks like and contamination does not.
     const available = (name: string): boolean => {

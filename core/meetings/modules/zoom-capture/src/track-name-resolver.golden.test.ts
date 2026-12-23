@@ -49,27 +49,27 @@ function votes(r: TrackNameResolver, ch: number, name: string, n: number, t0: nu
 // ── 1. VOTE + MARGIN: self-correcting, and stable once settled ────────────────────────────────
 {
   const r = createTrackNameResolver();
-  // The sticky spotlight names Justin for one clean moment at the top of Scott's turn.
-  let t = votes(r, 0, 'Justin', 1, 1_000);
+  // The sticky spotlight names Jamie for one clean moment at the top of Sam's turn.
+  let t = votes(r, 0, 'Jamie', 1, 1_000);
   check('one stray vote does not bind (below the margin)', r.nameFor(0) === undefined, String(r.nameFor(0)));
   // …then the true speaker accumulates, and outweighs it. No permanent early lock-in.
-  t = votes(r, 0, 'Scott', 5, t);
-  check('the true speaker outweighs a wrong early sample → binds Scott', r.nameFor(0) === 'Scott', String(r.nameFor(0)));
-  // A couple of stray Justin votes must not churn the settled binding (needs to LEAD by margin).
-  votes(r, 0, 'Justin', 2, t);
-  check('stray votes below margin do not churn a settled name', r.nameFor(0) === 'Scott', String(r.nameFor(0)));
+  t = votes(r, 0, 'Sam', 5, t);
+  check('the true speaker outweighs a wrong early sample → binds Sam', r.nameFor(0) === 'Sam', String(r.nameFor(0)));
+  // A couple of stray Jamie votes must not churn the settled binding (needs to LEAD by margin).
+  votes(r, 0, 'Jamie', 2, t);
+  check('stray votes below margin do not churn a settled name', r.nameFor(0) === 'Sam', String(r.nameFor(0)));
 }
 
 // ── 2. 1:1 BY IDENTITY: an active channel's name cannot be stolen ──────────────────────────────
 {
   const r = createTrackNameResolver();
-  let t = votes(r, 0, 'Justin', 6, 1_000);           // ch0 IS Justin, and stays active
-  // ch1 (Scott) is contaminated: the sticky DOM keeps holding "Justin" through part of Scott's turn.
-  // 7 own votes + 3 contaminated = 30% Justin — a mixed minority, below the purity floor.
-  t = votes(r, 1, 'Scott', 7, t);
-  votes(r, 1, 'Justin', 3, t);
-  check("a contaminated minority never steals an active channel's name", r.nameFor(1) === 'Scott', String(r.nameFor(1)));
-  check('the rightful owner keeps its name', r.nameFor(0) === 'Justin', String(r.nameFor(0)));
+  let t = votes(r, 0, 'Jamie', 6, 1_000);           // ch0 IS Jamie, and stays active
+  // ch1 (Sam) is contaminated: the sticky DOM keeps holding "Jamie" through part of Sam's turn.
+  // 7 own votes + 3 contaminated = 30% Jamie — a mixed minority, below the purity floor.
+  t = votes(r, 1, 'Sam', 7, t);
+  votes(r, 1, 'Jamie', 3, t);
+  check("a contaminated minority never steals an active channel's name", r.nameFor(1) === 'Sam', String(r.nameFor(1)));
+  check('the rightful owner keeps its name', r.nameFor(0) === 'Jamie', String(r.nameFor(0)));
 }
 
 // ── 3. PURITY THRESHOLD: two genuinely same-named people co-hold the name ──────────────────────
@@ -129,8 +129,8 @@ function votes(r: TrackNameResolver, ch: number, name: string, n: number, t0: nu
 
   // ch0 earns a real name → it leaves the unnamed pool and the letters CLOSE UP behind it, so the
   // transcript never shows a "Speaker B" with no Speaker A anywhere in it.
-  votes(r, 0, 'Scott', 6, 2_000);
-  check('a named channel publishes its name, not a letter', r.labelFor(0) === 'Scott', r.labelFor(0));
+  votes(r, 0, 'Sam', 6, 2_000);
+  check('a named channel publishes its name, not a letter', r.labelFor(0) === 'Sam', r.labelFor(0));
   check('the letters close up over the remaining unnamed channels',
     r.labelFor(1) === 'Speaker A' && r.labelFor(2) === 'Speaker B',
     [r.labelFor(1), r.labelFor(2)].join(' · '));

@@ -766,7 +766,7 @@ export class ChunkedTranscriber {
       // WHICHEVER NAME'S HINT HAPPENED TO FIRE — regardless of whether that name was lit
       // during the turn at all. On Teams, where the tile lights on NOISE, a participant who
       // is TYPING emits hints continuously and therefore won this race almost every time.
-      // That is what produced m24's label distribution (Jacob 65 : Casey 1 on a balanced
+      // That is what produced m24's label distribution (Jordan 65 : Casey 1 on a balanced
       // two-speaker conversation) and it is fabrication: an unnameable turn was given a
       // confident name chosen by timing rather than by evidence.
       //
@@ -1453,8 +1453,8 @@ export class ChunkedTranscriber {
 
   /** The one rendering rule, applied to every name this lane publishes whatever path produced it:
    *  if the roster showed this person, use the roster's casing. The tiles and the roster disagree
-   *  about capitalisation ("leo" vs "Leo"), and on the full m30 tape that put ONE participant into
-   *  the transcript under TWO labels — 34 rows as "Leo (Unverified)" and 18 as "leo (Unverified)",
+   *  about capitalisation ("kai" vs "Kai"), and on the full m30 tape that put ONE participant into
+   *  the transcript under TWO labels — 34 rows as "Kai (Unverified)" and 18 as "kai (Unverified)",
    *  which reads as two people. Never invents a capitalisation nobody rendered. */
   private render(name: string): string {
     return this.trackNamer.canonicalCase(name);
@@ -1488,7 +1488,7 @@ export class ChunkedTranscriber {
       const o = src.ownerAt(tMs);
       if (o.trackId) return this.trackNamer.labelFor(o.trackId);
       if (o.contested) {
-        // The transport says two sources are audible — but on the staging Jacob call that claim was
+        // The transport says two sources are audible — but on one two-person Teams tape that claim was
         // mostly the mixer HOLDING a source open, not two people speaking: both tracks read active
         // across 2% of the meeting yet produced 22% of the rows, all of them refused, all of them
         // in the middle of one man's continuous speech. Asking whether a tile was LIT could not
@@ -1500,7 +1500,7 @@ export class ChunkedTranscriber {
         // people genuinely talking at once still tie and still resolve to nobody.
         // THE TILES ONLY GET A VOTE IF THEY CAN TESTIFY ABOUT EVERYONE IN THE MIX. On the m30 tape
         // the outline lights for exactly ONE of the two participants for the whole meeting, so a
-        // tile majority there says "leo" no matter who is speaking — one-sided by construction, and
+        // tile majority there says "kai" no matter who is speaking — one-sided by construction, and
         // reading the other man's silence as absence put nine wrong names into the transcript the
         // first time this rule ran. A signal that has never once named someone cannot be evidence
         // that they are not the one talking.
@@ -1600,9 +1600,9 @@ export class ChunkedTranscriber {
     // happened to be lit at the turn's onset owned every later segment of it. On Teams the
     // tile lights on NOISE, so the other participant TYPING at the moment a turn began
     // stamped his name on the entire utterance. Measured on the tape: over the ground-truth
-    // window 1786397358.0–1786397406.5 (Casey describing the teams-capture module) the
-    // hints name Casey for 145.4s of lit time against Jacob's 47.2s — better than 3:1 —
-    // and the transcript still said Jacob for all of it. The evidence was there; the lock
+    // window of one 48.5 s stretch in which Casey speaks throughout, the
+    // hints name Casey for 145.4s of lit time against Jordan's 47.2s — better than 3:1 —
+    // and the transcript still said Jordan for all of it. The evidence was there; the lock
     // was taken before it arrived.
     //
     // So while the turn is OPEN we keep re-resolving over the GROWN window and let a

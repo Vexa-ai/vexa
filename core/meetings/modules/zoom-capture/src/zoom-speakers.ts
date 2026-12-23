@@ -136,7 +136,7 @@ export function createZoomSpeakers(opts: ZoomSpeakersOptions = {}): ZoomSpeakers
     if (!footer) return null;
     const span = footer.querySelector('span');
     const raw = (span?.textContent?.trim() || (footer as HTMLElement).innerText?.trim()) || '';
-    // Collapse internal whitespace ("Lord  Mason" → "Lord Mason") — the binder keys
+    // Collapse internal whitespace ("Rowan  Blake" → "Rowan Blake") — the binder keys
     // by name, so a whitespace variant would read as a different speaker (its own
     // kind of flicker) and split one person's turns.
     const t = raw.replace(/\s+/g, ' ').trim();

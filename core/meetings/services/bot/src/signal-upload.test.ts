@@ -104,8 +104,8 @@ console.log('\n── caption sidecar ──');
   const caption = (name: string, text: string): TeamsCaptionRecord => ({
     type: 'caption', t: Date.now(), platform: 'teams', name, text, stable: true, lane: 'mixed',
   });
-  rec.sink.captureCaption?.(caption('Jacob', 'hello there'));
-  rec.sink.captureCaption?.(caption('Preeti', 'hi Jacob'));
+  rec.sink.captureCaption?.(caption('Jordan', 'hello there'));
+  rec.sink.captureCaption?.(caption('Nadia', 'hi Jordan'));
   rec.sink.captureFrame(frame(0));
   // No sleep: close() drains the caption chain, because the teardown upload reads this file the
   // instant close() returns. A test that had to sleep here would be hiding that contract.
@@ -120,7 +120,7 @@ console.log('\n── caption sidecar ──');
     JSON.stringify(lines[0]));
   check('captions land in the sidecar', lines.length === 3, String(lines.length));
   check('caption records are stored verbatim',
-    lines[1].name === 'Jacob' && lines[1].text === 'hello there' && lines[1].type === 'caption',
+    lines[1].name === 'Jordan' && lines[1].text === 'hello there' && lines[1].type === 'caption',
     JSON.stringify(lines[1]));
 
   // The tape itself must stay contract-clean — captured-signal.v1 is sealed at three records, and

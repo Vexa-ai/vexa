@@ -8,8 +8,8 @@
  * window is still a fraction of a second — whoever's tile happened to be lit at the onset owned
  * the whole utterance. On Teams the tile lights on NOISE, so the other participant TYPING at the
  * moment a turn began stamped his name on all of it. Measured on the tape: across the ground-truth
- * window where Casey describes the teams-capture module, the hints name Casey for 145.4s of lit
- * time against Jacob's 47.2s — better than 3:1 — and the transcript still said Jacob throughout.
+ * window in which Casey speaks throughout, the hints name Casey for 145.4s of lit
+ * time against Jordan's 47.2s — better than 3:1 — and the transcript still said Jordan throughout.
  *
  * The rule now: while the turn is OPEN, re-resolve over the grown window and let a challenger take
  * it only on a clear majority of the evidence so far; at close, lock. This test drives the binder the way
@@ -53,12 +53,12 @@ function driveOpenTurn(b: ClusterNameBinder, clusterId: string, t0: number, tick
   return { name, confidence, first };
 }
 
-// ── 1. THE DEFECT. Jacob's tile lights on typing noise for ~2s at the turn's onset; Casey
+// ── 1. THE DEFECT. Jordan's tile lights on typing noise for ~2s at the turn's onset; Casey
 // speaks for the next 20s and his tile is lit throughout (the ~2s Teams heartbeat re-asserts it).
 {
   const b = new ClusterNameBinder({ kindLagMs: { 'dom-outline': 0 } });
   const hints: Hint[] = [
-    { name: 'Jacob', tMs: 800 }, { name: 'Jacob', tMs: 2600, isEnd: true },
+    { name: 'Jordan', tMs: 800 }, { name: 'Jordan', tMs: 2600, isEnd: true },
   ];
   for (let t = 2000; t <= 22000; t += 2000) hints.push({ name: 'Casey', tMs: t });
   hints.push({ name: 'Casey', tMs: 22500, isEnd: true });
@@ -68,7 +68,7 @@ function driveOpenTurn(b: ClusterNameBinder, clusterId: string, t0: number, tick
   const out = driveOpenTurn(b, 'seg_t', 1000, [1900, 2900, 4900, 8900, 14900, 22000], hints);
   console.log(`  first tick → ${out.first}; at close → ${out.name} (conf ${out.confidence.toFixed(2)})`);
   check('the first tick locks the WRONG name (this is the defect being pinned)',
-    out.first.startsWith('Jacob'), out.first);
+    out.first.startsWith('Jordan'), out.first);
   check('the whole turn still ends under the speaker the grown window supports (Casey)',
     out.name === 'Casey', String(out.name));
 }
@@ -78,7 +78,7 @@ function driveOpenTurn(b: ClusterNameBinder, clusterId: string, t0: number, tick
 {
   const b = new ClusterNameBinder({ kindLagMs: { 'dom-outline': 0 } });
   for (let t = 1000; t <= 20000; t += 2000) {
-    b.recordHint({ name: 'Jacob', tMs: t, kind: 'dom-outline' });
+    b.recordHint({ name: 'Jordan', tMs: t, kind: 'dom-outline' });
     b.recordHint({ name: 'Casey', tMs: t, kind: 'dom-outline' });
   }
   const out = driveOpenTurn(b, 'seg_amb', 1000, [2000, 6000, 12000, 20000]);
@@ -89,8 +89,8 @@ function driveOpenTurn(b: ClusterNameBinder, clusterId: string, t0: number, tick
 {
   const b = new ClusterNameBinder({ kindLagMs: { 'dom-outline': 0 } });
   for (let t = 1000; t <= 20000; t += 2000) b.recordHint({ name: 'Casey', tMs: t, kind: 'dom-outline' });
-  b.recordHint({ name: 'Jacob', tMs: 17000, kind: 'dom-outline' });
-  b.recordHint({ name: 'Jacob', tMs: 18400, kind: 'dom-outline', isEnd: true });
+  b.recordHint({ name: 'Jordan', tMs: 17000, kind: 'dom-outline' });
+  b.recordHint({ name: 'Jordan', tMs: 18400, kind: 'dom-outline', isEnd: true });
   const out = driveOpenTurn(b, 'seg_stable', 1000, [3000, 8000, 14000, 20000]);
   check('a brief late flicker does not take an established turn', out.name === 'Casey', String(out.name));
 }

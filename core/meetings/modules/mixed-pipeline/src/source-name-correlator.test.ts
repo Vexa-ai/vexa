@@ -20,20 +20,20 @@ const runs = (...pairs: Array<[number, number]>): Interval[] => pairs.map(([star
 
 // ── m34: two humans, both nameable. The thin case — one source's margin is ~13 points. ──
 {
-  // leo speaks in long runs with his tile lit; Casey's runs are shorter and his tile lags into them.
+  // kai speaks in long runs with his tile lit; Casey's runs are shorter and his tile lags into them.
   const sources = {
     '414': runs([0, 20_000], [40_000, 70_000], [90_000, 110_000]),
     '201': runs([22_000, 38_000], [72_000, 88_000], [112_000, 130_000]),
   };
   const names = {
-    'leo (Unverified)': runs([1000, 21_000], [41_000, 71_000], [91_000, 111_000]),
-    // Casey's tile is lit over his own runs AND smears ~2 s into leo's, the m34 bleed.
+    'kai (Unverified)': runs([1000, 21_000], [41_000, 71_000], [91_000, 111_000]),
+    // Casey's tile is lit over his own runs AND smears ~2 s into kai's, the m34 bleed.
     'Casey Example': runs([23_000, 40_000], [73_000, 90_000], [113_000, 131_000]),
   };
   const r = correlateSourcesToNames(sources, names);
   const by = Object.fromEntries(r.bindings.map((b) => [b.sourceId, b.name]));
   check('m34 shape: both sources bind, to different people',
-    by['414'] === 'leo (Unverified)' && by['201'] === 'Casey Example', JSON.stringify(by));
+    by['414'] === 'kai (Unverified)' && by['201'] === 'Casey Example', JSON.stringify(by));
   check('the lag it chose is a measurement, not the default',
     typeof r.lagMs === 'number', String(r.lagMs));
 }
@@ -41,15 +41,15 @@ const runs = (...pairs: Array<[number, number]>): Interval[] => pairs.map(([star
 // ── m30: THE TRAP. One tile lit for most of the call; raw co-activity picks it for BOTH sources. ──
 {
   const sources = {
-    '1266': runs([50_000, 120_000], [140_000, 200_000]),   // Leo, the long talker
+    '1266': runs([50_000, 120_000], [140_000, 200_000]),   // Kai, the long talker
     '201': runs([0, 45_000], [125_000, 135_000]),          // Casey, whose tile never lights
   };
   // Only ONE name ever appears in the UI, and its lit-time smears across the whole meeting.
-  const names = { 'Leo (Unverified)': runs([0, 130_000], [140_000, 205_000]) };
+  const names = { 'Kai (Unverified)': runs([0, 130_000], [140_000, 205_000]) };
   const r = correlateSourcesToNames(sources, names);
   const by = Object.fromEntries(r.bindings.map((b) => [b.sourceId, b.name]));
   check('m30 trap: the one name goes to ONE source, not both',
-    r.bindings.length === 1 && by['1266'] === 'Leo (Unverified)', JSON.stringify(r.bindings));
+    r.bindings.length === 1 && by['1266'] === 'Kai (Unverified)', JSON.stringify(r.bindings));
   check('…and it goes to the source holding the majority of that NAME\'s evidence',
     by['201'] === undefined, JSON.stringify(by));
   check('the refusal is reported, not silent', r.refused.length >= 1, JSON.stringify(r.refused));

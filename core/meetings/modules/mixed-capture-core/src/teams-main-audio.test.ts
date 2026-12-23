@@ -83,7 +83,7 @@ const stream = (...ids: string[]): StreamLike => ({ getAudioTracks: () => ids.ma
 }
 
 // ── 8. PRESENCE IS NOT LIVENESS. The mix appeared, was captured, and carried pure silence.
-// Observed live on staging 2026-08-11: three remote tracks mirrored, the mainAudio pick connected,
+// Observed on a live Teams meeting: three remote tracks mirrored, the mainAudio pick connected,
 // and not one word ever transcribed — no boundaries, no turns, every speaker hint missed. ──
 {
   check('a mix that has never been captured is NOT yet silent (no premature abandon)',

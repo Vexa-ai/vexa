@@ -85,9 +85,9 @@ function firstChatMessage(root: FakeEl): { sender: string; text: string } | unde
 }
 {
   // No explicit sender node → aria-label "X said to Everyone …" fallback.
-  const msg = e('div', { id: 'chat-message-1', 'aria-label': 'Carlos said to Everyone at 10:42 AM: Hi' }, [ t('span', 'Hi there everyone') ]);
+  const msg = e('div', { id: 'chat-message-1', 'aria-label': 'Corey said to Everyone at 10:42 AM: Hi' }, [ t('span', 'Hi there everyone') ]);
   const got = firstChatMessage(e('body', {}, [ e('div', { id: 'chat-list-content' }, [ msg ]) ]));
-  check('chat: sender from aria-label "X said to Everyone"', got?.sender === 'Carlos');
+  check('chat: sender from aria-label "X said to Everyone"', got?.sender === 'Corey');
   check('chat: body via largest-leaf fallback', got?.text === 'Hi there everyone');
 }
 {
@@ -147,13 +147,13 @@ const speakerTile = (name: string) =>
       e('div', { class: 'video-avatar__avatar-footer' }, [ t('span', 'Grace') ]),
     ]),
     e('div', { class: 'speaker-bar-container__video-frame speaker-bar-container__video-frame--active' }, [
-      e('div', { class: 'video-avatar__avatar-footer' }, [ t('span', 'Hector') ]),
+      e('div', { class: 'video-avatar__avatar-footer' }, [ t('span', 'Harper') ]),
     ]),
   ]));
   const changes: (string | null)[] = [];
   const sp = createZoomSpeakers({ pollMs: 10, onSpeakerChange: (n) => changes.push(n) });
   tickN(2);
-  check('range(gallery bar): the --active tile names the speaker', sp.getActiveSpeaker() === 'Hector');
+  check('range(gallery bar): the --active tile names the speaker', sp.getActiveSpeaker() === 'Harper');
   check('range(gallery bar): the unlit tile never emits', !changes.includes('Grace'));
   sp.destroy();
 }
