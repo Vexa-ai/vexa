@@ -2221,7 +2221,7 @@ def timeline(subject: str = "", since: str = "", until: str = "", limit: int = 2
 # ARE that surface. It lives HERE rather than on agent-api on purpose: `admit()` runs in process,
 # with no publish-edge and no config.v1 declaration to wire, which is also what makes it work in
 # the no-agents profile — nothing about filing a rough edge should depend on the agent domain being
-# deployed. See `core/flows/contracts/flows.v1/carriers.json`'s `friction.reported` entry for the
+# deployed. See `meetings/shared/contracts/flows.v1/carriers.json`'s `friction.reported` entry for the
 # carrier's full reasoning and `flows_defs/production.py`'s `record_friction` step for why a flow
 # (not just `admit()` alone) has to exist for a report to be visible here at all.
 FRICTION_SEVERITIES = ("blocker", "annoyance", "papercut", "idea")

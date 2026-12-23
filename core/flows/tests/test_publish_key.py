@@ -20,7 +20,7 @@ from flows_integrations import fact_keys as fk
 
 PUBLISH = "crm-publish-key-not-a-placeholder"
 AS_CRM = {"X-Flows-Publisher-Key": PUBLISH}
-CARRIERS = Path(__file__).resolve().parents[1] / "contracts" / "flows.v1" / "carriers.json"
+CARRIERS = Path(__file__).resolve().parents[3] / "meetings" / "shared" / "contracts" / "flows.v1" / "carriers.json"
 
 
 @pytest.fixture

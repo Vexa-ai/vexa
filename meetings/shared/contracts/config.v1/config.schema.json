@@ -60,7 +60,7 @@
           "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$" },
           "uniqueItems": true,
           "minItems": 1,
-          "description": "The carriers this service hands over this edge (required for class=publish-edge; each must be registered in core/flows/contracts/flows.v1/carriers.json, owned by THIS service's domain — gate:config-contract checks both). A PUBLISH EDGE IS NOT A DEPENDENCY, and this field is where the difference is written down: a dependency is a call whose answer the caller needs, a publish is a fact handed over best-effort and swallowed. Without the distinction the only declaration available for a publish target is one of the classes meaning `this service needs this value`, so the sanctioned way for two domains to couple would fail the very gate that exists to keep them apart, and the only way to satisfy it would be to stop telling anyone anything."
+          "description": "The carriers this service hands over this edge (required for class=publish-edge; each must be registered in meetings/shared/contracts/flows.v1/carriers.json, owned by THIS service's domain — gate:config-contract checks both). A PUBLISH EDGE IS NOT A DEPENDENCY, and this field is where the difference is written down: a dependency is a call whose answer the caller needs, a publish is a fact handed over best-effort and swallowed. Without the distinction the only declaration available for a publish target is one of the classes meaning `this service needs this value`, so the sanctioned way for two domains to couple would fail the very gate that exists to keep them apart, and the only way to satisfy it would be to stop telling anyone anything."
         },
         "secret": {
           "type": "boolean",

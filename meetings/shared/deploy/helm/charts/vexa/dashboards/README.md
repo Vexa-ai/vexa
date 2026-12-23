@@ -108,7 +108,7 @@ absent:
 - an invite parsed before the ICS `ATTENDEE` lines were extracted, and
 - a `meeting.completed` published by meeting-api rather than by the invite flow — its domain
   holds no invite, so it carries no roster, and it can win the admission race
-  (`core/flows/contracts/flows.v1/carriers.json`).
+  (`meetings/shared/contracts/flows.v1/carriers.json`).
 
 Every query guards with `jsonb_typeof(... ) = 'array'`, so an absent roster degrades to
 organizer-only rather than erroring — but the resulting cohort is empty and the rate is `NULL`,

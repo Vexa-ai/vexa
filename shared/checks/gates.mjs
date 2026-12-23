@@ -1230,7 +1230,7 @@ const CONFIG_READ_RES = [
 // The flows carrier census — the registry a publish edge's `publishes_events` is checked against.
 // GREEN-ON-EMPTY: no census yet ⇒ publish edges are still declared and still schema-checked, they
 // are simply not cross-referenced (the same rule every other gate here follows).
-const CARRIER_CENSUS = join(ROOT, "core", "flows", "contracts", "flows.v1", "carriers.json");
+const CARRIER_CENSUS = join(ROOT, "meetings", "shared", "contracts", "flows.v1", "carriers.json");
 function carrierOwners() {
   if (!existsSync(CARRIER_CENSUS)) return null;
   const owners = new Map();

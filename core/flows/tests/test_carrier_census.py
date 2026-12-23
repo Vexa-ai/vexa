@@ -1,6 +1,6 @@
 """THE CARRIER CENSUS AND THE REPOSITORY AGREE — in both directions.
 
-A carrier is an event type with exactly ONE producing domain. `core/flows/contracts/flows.v1/
+A carrier is an event type with exactly ONE producing domain. `meetings/shared/contracts/flows.v1/
 carriers.json` is where that ownership is written down, and it is worth exactly as much as its
 agreement with the two other places the same fact appears: each domain's own manifest
 (`core/*/` and `meetings/*/mcp.tools.v1.json` → `publishes_events`) and each service's config declaration
@@ -23,7 +23,7 @@ import pathlib
 import pytest
 
 REPO = pathlib.Path(__file__).resolve().parents[3]
-CENSUS = REPO / "core" / "flows" / "contracts" / "flows.v1" / "carriers.json"
+CENSUS = REPO / "meetings" / "shared" / "contracts" / "flows.v1" / "carriers.json"
 MANIFESTS = sorted(REPO.glob("core/*/mcp.tools.v1.json")) + \
             sorted(REPO.glob("core/*/services/*/mcp.tools.v1.json")) + \
             sorted(REPO.glob("meetings/*/mcp.tools.v1.json"))

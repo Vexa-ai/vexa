@@ -7,7 +7,7 @@
 -- bot never joined can never make anyone active.
 --
 -- DEGRADES, never errors: an invite whose ATTENDEE lines were never parsed (or a completion
--- published by meeting-api, whose domain holds no invite — core/flows/contracts/flows.v1/
+-- published by meeting-api, whose domain holds no invite — meetings/shared/contracts/flows.v1/
 -- carriers.json) carries no `participants`, and the jsonb_typeof guard makes that an empty
 -- roster rather than a failed query. The reading is then organizer-only, and P10 tells you by
 -- how much.

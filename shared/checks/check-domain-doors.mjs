@@ -352,7 +352,7 @@ export function judge(site, ctx) {
     // fact lands. Two spellings, both accepted: `publish-edge` on the KEY in the service's config.v1
     // (#1476 — the class exists precisely so a publish target has a declaration that does not mean
     // "this service needs this value", and gate:config-contract checks its `publishes_events`
-    // carriers against core/flows/contracts/flows.v1/carriers.json), and `publishes_events` on the
+    // carriers against meetings/shared/contracts/flows.v1/carriers.json), and `publishes_events` on the
     // DOMAIN's mcp.tools.v1 manifest. Without this, the sanctioned way for two domains to couple
     // would fail the very gate that exists to keep them apart.
     if (decl && decl.cls === "publish-edge") return null;

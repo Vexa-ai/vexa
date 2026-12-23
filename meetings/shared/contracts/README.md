@@ -47,6 +47,8 @@ Contracts owned by the **deploy** concern (P4 — a contract nests with its owne
 
 - **`execution-targets.v1`** — the host/user-specific execution-target & resource registry: where each plan
   stage may run and what external resources it needs (ADR-0020). Secrets are referenced, never inline (P14).
+- **`flows.v1`** — the carrier census: every event type a flows engine may react to, with its one
+  producing domain. A service's publish-edge settings name carriers registered here.
 - **`config.v1`** — the per-service deployment-config contract (ADR-0026): each adopted service declares
   every env key it reads by class (`required-explicit` / `defaulted` / `capability`), vendors `preflight.py`
   verbatim as `config_preflight.py`, and refuses to boot on a missing required key. `gate:config-contract`

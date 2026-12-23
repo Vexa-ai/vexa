@@ -1259,7 +1259,7 @@
    "description": "flows.v1 \u2014 the carrier census (flows): one producing domain per event type, with the refs a consumer may rely on and the cardinality it may assume. Read by gate:config-contract (a publish-edge key's carriers must be registered here, owned by that service's domain), by gate:schema and by the flows suite. Unsealed by intent \u2014 see the contract's README",
    "metadata": [
     {
-     "path": "core/flows/contracts/flows.v1",
+     "path": "meetings/shared/contracts/flows.v1",
      "domain": "flows"
     }
    ]

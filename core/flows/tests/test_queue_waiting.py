@@ -562,7 +562,7 @@ def test_the_manifest_only_claims_to_publish_what_this_domain_actually_produces(
     branch told: `desk.unscaffolded` and `claim.proposed` are the AGENT domain's to publish, and
     listing them here would register flows as their producer everywhere that field is read.
 
-    The carrier census (`core/flows/contracts/flows.v1/carriers.json`) is where one-owner-per-event
+    The carrier census (`meetings/shared/contracts/flows.v1/carriers.json`) is where one-owner-per-event
     is enforced repository-wide once it lands; this is the same rule inside the domain, where it is
     cheaper to be wrong, and it is the check that would have caught it.
 
