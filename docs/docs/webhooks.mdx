@@ -1,6 +1,6 @@
 ---
 title: "Webhooks"
-description: "Configure a signed webhook destination and choose the events — delivery is proven in production; the delivery-history surface is not."
+description: "Configure a signed webhook destination and choose the events — and read back what was delivered."
 ---
 
 Vexa posts signed JSON to a URL you own when a meeting's state changes. Configuration is
@@ -38,17 +38,11 @@ curl -H "X-API-Key: $API_KEY" "$API_BASE/user/webhook"
 ```
 
 The secret is masked to its last four characters on read-back — enough to recognize which secret is
-set, never enough to use it.
+set, never enough to use it. The `PUT` response leaves the secret out entirely; `webhook_secret_set`
+on the read-back is how you confirm it was stored.
 
-<Warning>
-**Delivery works; the delivery *history* does not.** A production walk on 2026-07-19 (v0.12.15)
-delivered `meeting.status_change`, `meeting.completed` and `bot.failed` to an external
-`webhook.site` endpoint — the receiver's inbox and meeting-api's own delivery-outcome log matched
-one-for-one at `code=200`. What is still broken is the user-facing **Delivery History**, which
-reads a store those deliveries were never written to and so shows none of them
-([#841](https://github.com/Vexa-ai/vexa/issues/841), open). Deliveries now succeed *silently* —
-the exact inversion of [#815](https://github.com/Vexa-ai/vexa/issues/815), where they failed silently.
-</Warning>
+A bot takes the webhook configuration it starts with: a URL, secret or event change applies to bots
+started after it, and a bot already in a meeting delivers with the configuration it had at start.
 
 ## Events
 
@@ -107,12 +101,9 @@ attempts per account, so it is a recent window rather than a permanent audit log
 what your endpoint answered, when it answered. A row carries the **host only** — never the
 configured URL, never the secret.
 
-<Warning>
-That is the contract. Today the store behind it is not the one real deliveries are written to
-([#841](https://github.com/Vexa-ai/vexa/issues/841), open), so this endpoint can answer with an
-empty `deliveries` array for an account whose webhooks are in fact arriving. **Do not read an empty
-history as "nothing was delivered."**
-</Warning>
+A row records the outcome of the **first** attempt. A later retry does not change it, so read `queued` as
+"handed to the retry queue", not as a failure. The dashboard's **Webhooks → Delivery History** reads this
+list, next to the deliveries of its own **Test** button.
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
 account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
@@ -157,13 +148,12 @@ config. The secret is masked on read-back and never appears in the delivery reco
 - **Live delivery — proven.** Owner-witnessed production walk, 2026-07-19: POSTs arrived at an
   external `webhook.site` inbox from production IPs, one per walk event, matched one-for-one by
   meeting-api's delivery-outcome log at `code=200`.
-- **Delivery History — broken.** The user-facing history reads a store real deliveries were never
-  written to, so it lists none of them ([#841](https://github.com/Vexa-ai/vexa/issues/841), open).
-  Do not read an empty history as "nothing was delivered."
+- **Delivery history — module-tested.** The first attempt of each delivery is recorded and the dashboard
+  reads that record. It has not been checked on a deployed dashboard, and retries are not recorded.
 - **CI does not exercise the network leg.** The module and eval tests drive the real `WebhookSink`
   against a fake in-memory receiver, so a regression in the transport itself would not be caught
   by tests — only by another live walk.
-- **No settings UI** — configuration is API-only (`PUT /user/webhook`).
+- **Settings** — `PUT /user/webhook`, or the dashboard's Webhooks page, which calls it.
 - Exactly-once emission ([#519](https://github.com/Vexa-ai/vexa/issues/519)) and outage-durable
   retry ([#520](https://github.com/Vexa-ai/vexa/issues/520)) both closed as completed in July.
 
