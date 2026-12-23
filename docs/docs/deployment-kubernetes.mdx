@@ -585,14 +585,12 @@ install. Agent-worker Pods are smaller than a bot and are over-provisioned by th
 is the intended trade — they are small and few.
 
 <Note>
-**`/dev/shm` — 2 Gi, and on Kubernetes there is no knob for it.** The bot runs Chromium **without**
-`--disable-dev-shm-usage`, so it needs a real shared-memory mount, and Teams is the workload that
-actually consumes it. The Docker backend sizes it at **`2g`** by default (`DOCKER_SHM_SIZE`); on
-Kubernetes the equivalent is **`2Gi`**, but the k8s backend exposes **no setting for it in
-`v0.12.23`** — the only spawn-time knobs it reads are `RUNTIME_K8S_TOLERATIONS` and
-`RUNTIME_K8S_NODE_SELECTOR`. A spawned Pod therefore takes the kubelet's default `/dev/shm`, which on
-most distributions is far below 2 Gi. Two consequences: do not trim the memory ceiling above, and if
-Teams calls crash the browser on your cluster, an undersized `/dev/shm` is the first thing to check.
+**`/dev/shm` — 2 Gi.** The bot runs Chromium **without** `--disable-dev-shm-usage`, so it needs a real
+shared-memory mount, and Teams is the workload that actually consumes it. Every bot Pod mounts a
+memory-backed `emptyDir` at `/dev/shm`, sized by `RUNTIME_K8S_BOT_SHM_SIZE` on the runtime (default
+`2Gi`, set it through `runtime.extraEnv`; `0` mounts none and leaves the container runtime's own,
+commonly 64Mi). It is a ceiling, not a reservation, and what the browser writes there counts against
+the Pod's memory limit: do not trim the memory ceiling above.
 </Note>
 
 ### Autoscaling and bot bursts — the fresh-node reachability gate
@@ -1129,8 +1127,8 @@ are the chart's own `values.yaml`; "opt-in" means off until you set it.
 | F1 | ReadWriteOnce volumes from the default StorageClass: Postgres 10Gi, Redis 2Gi, agent workspaces 5Gi, credential broker 1Gi | postgres, redis, agent-api and agent workers, credential broker | Durable state | Yes, unless held elsewhere | External Postgres (`postgres.enabled: false`); `agentApi.workspaces.backend: s3` drops the workspace volume. Workers on more than one node need that volume `ReadWriteMany` or the S3 backend. |
 | F2 | A `hostPath` on every bot node (`/var/lib/kubelet/seccomp`), written by a DaemonSet running as root (no capability, read-only root filesystem); its namespace must admit `hostPath` (Pod Security `privileged`) | meeting bots' browser sandbox (`runtime.botSandbox`, on) | The kubelet reads a Localhost seccomp profile only from its own directory; the profile lets Chromium build its sandbox on user namespaces. | The profile: for a sandboxed browser. The DaemonSet: no. | Install the profile yourself (OpenShift MachineConfig, Security Profiles Operator) and set `runtime.botSandbox.installer.enabled: false`, or run the installer in a separate namespace (`installer.namespace`). With `botSandbox.enabled: false` bots run under RuntimeDefault without the browser sandbox, and each logs it. |
 | F3 | The container engine's socket (`/var/run/docker.sock`), root-equivalent on the host | the runtime on Compose, and on the chart only with `runtime.backend: docker` | That backend starts bot and worker containers through the engine | On Compose: yes. On Kubernetes: no, the default `k8s` backend uses the API. | Use the chart (default backend) or Lite. |
-| F4 | `emptyDir` scratch space, each with a size limit where it can grow: agent-api's workspace cache, credential broker and signals temp, the CA bundle (8Mi), workers' workspace with the S3 backend | those components | Temporary files on a read-only or ephemeral root | Yes | Nothing to avoid; no memory-backed volume. |
-| F5 | A shared-memory size for Chromium (`/dev/shm`): Compose and Lite set 2g; on Kubernetes bots get the container runtime's default (64Mi) | meeting bots | Chromium keeps renderer buffers in shared memory | — | Not a demand today; a memory-backed volume for bots is a known gap (size S). |
+| F4 | `emptyDir` scratch space, each with a size limit where it can grow: agent-api's workspace cache, credential broker and signals temp, the CA bundle (8Mi), workers' workspace with the S3 backend | those components | Temporary files on a read-only or ephemeral root | Yes | Nothing to avoid; the one memory-backed volume is F5. |
+| F5 | A shared-memory size for Chromium (`/dev/shm`): Compose and Lite set 2g; on Kubernetes each bot Pod mounts a memory-backed `emptyDir` of at most 2Gi | meeting bots | Chromium keeps renderer buffers in shared memory | For Teams calls: yes | `RUNTIME_K8S_BOT_SHM_SIZE` sets another size; `0` mounts none. It counts against the bot's memory limit. |
 
 **Identity and secrets**
 
