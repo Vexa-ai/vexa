@@ -670,6 +670,13 @@
    "targets": []
   },
   {
+   "key": "VEXA_TRANSCRIPTION_OUTCOME_PARTIAL",
+   "class": "defaulted",
+   "default": "false",
+   "description": "service_provenance.transcription_outcome: true reports a transcript that exists but had a transcription fault or gaps as `partial`, and settles a failed finalize once a later flush made the transcript durable; false reports any fault as `failed`. Every reader of the value must accept `partial` before this is turned on",
+   "targets": []
+  },
+  {
    "key": "VEXA_SERVICE_AUTHORITY_CONFIG",
    "class": "defaulted",
    "default": "(unset — explicit allow-all OSS behavior)",

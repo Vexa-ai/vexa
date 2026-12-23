@@ -967,6 +967,25 @@ class InMemoryTranscriptStore:
             if sid:
                 m["segments"][sid] = dict(seg)
 
+    async def settle_finalize_retry(self, meeting_id) -> bool:
+        """Mirror of the SqlAlchemy store's settle: clear ``transcript_finalize_failed`` on a
+        terminal row, recount ``segments_captured``, re-derive ``service_provenance``."""
+        from ..lifecycle.provenance import settle_finalize_retry_data
+
+        try:
+            m = self._meetings.get(int(meeting_id))
+        except (TypeError, ValueError):
+            return False
+        if not m or m.get("status") not in ("completed", "failed"):
+            return False
+        data = settle_finalize_retry_data(
+            m["status"], dict(m.get("data") or {}), len(m["segments"]), "2026-06-20T10:00:00Z",
+        )
+        if data is None:
+            return False
+        m["data"] = data
+        return True
+
     async def complete_transcript_import(self, user_id, meeting_id, *, segments, started_at,
                                         ended_at, source, session_uid):
         """Mirror of the SqlAlchemy store's import — same owner scope, same idempotency on

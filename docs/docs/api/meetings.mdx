@@ -397,6 +397,11 @@ The signed `meeting.completed` webhook includes
 ```
 
 `transcription_provider` is frozen when that bot is created: `vexa`, `customer`, or `none`.
+`transcription_outcome` is `served` (a transcript, no fault), `failed` (a transcription fault was
+reported), `no_output` (no transcript and no fault: nothing was heard), or `disabled` (transcription
+off). A deployment that sets `VEXA_TRANSCRIPTION_OUTCOME_PARTIAL=true` also reports `partial`: a
+transcript was delivered, but some of the audio could not be transcribed; `failed` then means that no
+transcript exists. Treat `partial` like `served`.
 `bot_admitted_at` and `bot_departed_at` are the bot-observed lifecycle transitions, not meeting
 wall-clock time or delayed webhook receipt time. A bot that never reached `active` reports
 `bot_outcome: "never_admitted"` with both timestamps absent. The block never contains an endpoint
