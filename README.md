@@ -432,11 +432,11 @@ Two APIs behind the gateway, authenticated with `X-API-Key`. Base URL: `http://l
 at `/mcp` for agent clients ([docs](https://docs.vexa.ai/vexa-mcp)). Full reference:
 **[docs.vexa.ai](https://docs.vexa.ai)**.
 
-> **v0.12 note:** live bot-control — `PUT /bots/{…}/config` (change language/task mid-call) and
-> `POST /bots/{…}/speak` (TTS into the call) — plus WebSocket streaming are not yet wired in the
-> open-core stack and return `404` today. So do `POST /agent/meeting/{start,process}`, the removed
-> in-product meeting copilot. Send-a-bot, stop, status, transcripts, recordings, the live transcript
-> feed, agent chat, routines, and events are live.
+> **v0.12 note:** `POST /bots/{…}/speak` (TTS into the call) is not yet wired in the open-core stack
+> and returns `404` today. So do `POST /agent/meeting/{start,process}`, the removed in-product meeting
+> copilot. `PUT /bots/{…}/config` changes a running bot's transcription language, `POST /bots/{…}/chat`
+> writes to the meeting chat on Google Meet and Jitsi (`422` on Teams and Zoom), and `/ws` streams
+> transcripts, meeting status and chat.
 
 ---
 
@@ -459,11 +459,34 @@ Honest state of the **0.12** line (mirrors the [status page](https://docs.vexa.a
 | Calendar sync (ICS) · planned meetings · scheduled auto-join | ✅ Production |
 | Shared workspaces & shared meetings (invites, real-time feed) | ✅ Built & proven live |
 | Agent chat during a live meeting (live transcript + workspace in context) | ✅ Built & proven live |
-| WebSocket transcript multiplex | 🔵 Planned (poll today) |
+| WebSocket: transcript, meeting status and chat on one socket | ✅ Available ([guide](https://docs.vexa.ai/how-to/stream-transcript)) |
 | At-rest encryption (workspace · transcript · tokens) | 🔵 Planned |
-| Mid-call bot config / speak | 🔵 Returns 404 in open-core |
+| Change a running bot's transcription language | ✅ Available |
+| Send to the meeting chat (Google Meet, Jitsi) | 🆕 Served; not yet witnessed in a live Google Meet |
+| Speak in the meeting | 🔵 Returns 404 in open-core |
 
 ✅ Production · 🟡 In progress · 🔵 Planned
+
+How many abilities each area has. The full list, with settings and guides, is on the
+[capabilities page](https://docs.vexa.ai/capabilities).
+
+<!-- capabilities:start (written by shared/checks/check-capabilities.mjs) -->
+
+| Area | Works | Experimental |
+|---|---|---|
+| Meeting platforms | 10 | 3 |
+| The meeting bot | 11 | 3 |
+| Recording | 6 | 0 |
+| Transcription | 13 | 0 |
+| Speakers | 4 | 1 |
+| Calendar | 6 | 0 |
+| API and integrations | 13 | 0 |
+| Users and access | 9 | 1 |
+| Dashboard, extension and desktop | 11 | 0 |
+| Brain | 0 | 20 |
+| Installing and running | 10 | 0 |
+
+<!-- capabilities:end -->
 
 ---
 

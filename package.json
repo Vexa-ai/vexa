@@ -28,6 +28,7 @@
     "gate:vendor-payload": "node shared/checks/gates.mjs vendor-payload",
     "gate:host-demands": "node shared/checks/gates.mjs host-demands",
     "gate:brain-meetings": "node shared/checks/gates.mjs brain-meetings",
+    "gate:capabilities": "node shared/checks/gates.mjs capabilities",
     "gate:db-schema": "node shared/checks/gates.mjs db-schema",
     "gate:db-budget": "node shared/checks/gates.mjs db-budget",
     "gate:merge-card": "node shared/checks/merge-card-gate.mjs",

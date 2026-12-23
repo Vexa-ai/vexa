@@ -345,7 +345,7 @@ probe), not inferred from planning docs.
 - **The agent control plane** — dispatch, streamed chat, routines (cron/event), events, and
   workspace APIs; sandboxed CLI agents over an **OKF v0.1** git workspace.
 - **Sealed, frozen contracts** — `api.v1` hash-equal to `main`'s OpenAPI 1.5.0, enforced by
-  `gate:contract-version`; parity itself is a gate (`gate:parity`).
+  `gate:contract-version`; parity itself was a gate (`gate:parity`, since replaced by `gate:capabilities`).
 - **A gate system `main` doesn't have** — module isolation, acyclic import graph, one front door
   per module, fail-loud fault surfacing, complete mediation (default-deny), per-service health,
   license/SBOM cleanliness, an architecture-compliance map.

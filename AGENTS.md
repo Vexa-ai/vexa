@@ -100,6 +100,9 @@ A prepared issue is a worked delivery spec — read it end to end before touchin
   SHA. Before an amend/rebase/force-push, show the exact rewrite and obtain explicit approval;
   prefer the DCO App's individual remediation commit on a shared branch.
 
+- **An ability has a row.** A change that adds, removes or switches an ability changes its row in
+  `shared/docs/capabilities.json`, then runs `node shared/checks/check-capabilities.mjs --write`.
+
 - **Discord is the working channel** — blockers, steering, quick questions live there while you
   work. One rule keeps the record honest: **anything decided lands back on the issue**, or it
   didn't happen. The issue is the source of truth; Discord is the speed.
