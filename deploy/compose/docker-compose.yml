@@ -1862,6 +1862,13 @@ services:
         # rebuild; the resulting image carries `ai.vexa.terminal.mode`, and the swap guard reads
         # that label rather than trusting the tag.
         NEXT_PUBLIC_TERMINAL_MODE: ${TERMINAL_MODE:-}
+        # The brand of the built terminal (clients/terminal/src/platform/brand.ts); empty = as shipped.
+        NEXT_PUBLIC_BRAND_NAME: ${BRAND_NAME:-}
+        NEXT_PUBLIC_BRAND_LOGO_URL: ${BRAND_LOGO_URL:-}
+        NEXT_PUBLIC_BRAND_ACCENT: ${BRAND_ACCENT:-}
+        NEXT_PUBLIC_BRAND_ACCENT_LIGHT: ${BRAND_ACCENT_LIGHT:-}
+        NEXT_PUBLIC_BRAND_ON_ACCENT: ${BRAND_ON_ACCENT:-}
+        NEXT_PUBLIC_BRAND_FONT: ${BRAND_FONT:-}
         # Bot display name baked into the bundle. Leave commented: the terminal then omits bot_name and
         # meeting-api's DEFAULT_BOT_NAME (above) names the bot at runtime, renameable with a restart.
         # Uncomment + REBUILD only to pin a name into the image, which then wins over DEFAULT_BOT_NAME:

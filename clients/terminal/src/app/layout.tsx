@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { headers } from "next/headers";
 import { Analytics } from "./AnalyticsScript";
+import { BRAND, brandCss } from "../platform/brand";
 import { NONCE_HEADER, styleNonceBootstrap } from "./contentSecurityPolicy";
 import { canvasOrigin } from "./canvasOrigin.mjs";
 import { CANVAS_ORIGIN_META } from "../canvas/frame/protocol";
@@ -11,7 +12,7 @@ import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 
 export const metadata: Metadata = {
-  title: "Vexa Terminal",
+  title: `${BRAND.name} Terminal`,
   description:
     "AI-first knowledge-worker terminal — Claude Code × Outlook on Vexa's meeting-bot + agentic-runtime backend.",
 };
@@ -37,6 +38,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {nonce && <script nonce={nonce} dangerouslySetInnerHTML={{ __html: styleNonceBootstrap(nonce) }} />}
         {/* apply the saved theme before first paint so day mode doesn't flash dark on reload */}
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: `try{if(localStorage.getItem('vexa.terminal.theme')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}` }} />
+        {brandCss() && <style nonce={nonce} dangerouslySetInnerHTML={{ __html: brandCss() }} />}
       </head>
       <body>
         {children}

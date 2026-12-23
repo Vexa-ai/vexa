@@ -42,6 +42,20 @@ ENV NEXT_PUBLIC_TERMINAL_MODE=$NEXT_PUBLIC_TERMINAL_MODE
 # deployment's DEFAULT_BOT_NAME and a rename costs a rebuild.
 ARG NEXT_PUBLIC_DEFAULT_BOT_NAME=""
 ENV NEXT_PUBLIC_DEFAULT_BOT_NAME=$NEXT_PUBLIC_DEFAULT_BOT_NAME
+# The brand of this build (src/platform/brand.ts): name, logo path under public/, accent colours, font.
+# Empty keeps the shipped look.
+ARG NEXT_PUBLIC_BRAND_NAME=""
+ARG NEXT_PUBLIC_BRAND_LOGO_URL=""
+ARG NEXT_PUBLIC_BRAND_ACCENT=""
+ARG NEXT_PUBLIC_BRAND_ACCENT_LIGHT=""
+ARG NEXT_PUBLIC_BRAND_ON_ACCENT=""
+ARG NEXT_PUBLIC_BRAND_FONT=""
+ENV NEXT_PUBLIC_BRAND_NAME=$NEXT_PUBLIC_BRAND_NAME \
+    NEXT_PUBLIC_BRAND_LOGO_URL=$NEXT_PUBLIC_BRAND_LOGO_URL \
+    NEXT_PUBLIC_BRAND_ACCENT=$NEXT_PUBLIC_BRAND_ACCENT \
+    NEXT_PUBLIC_BRAND_ACCENT_LIGHT=$NEXT_PUBLIC_BRAND_ACCENT_LIGHT \
+    NEXT_PUBLIC_BRAND_ON_ACCENT=$NEXT_PUBLIC_BRAND_ON_ACCENT \
+    NEXT_PUBLIC_BRAND_FONT=$NEXT_PUBLIC_BRAND_FONT
 # The BUILD STAMP the reload bar compares against (PRD decision 39). Inlined into the client bundle
 # like every other NEXT_PUBLIC_*, which is the property that makes it work: a tab running an old
 # bundle carries the old string, the server route serving the new one reports the new string, and

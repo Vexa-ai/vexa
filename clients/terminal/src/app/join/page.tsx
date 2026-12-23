@@ -52,6 +52,7 @@
  *  the in-app controls onto this page is the obvious next move and it is a decision, not a
  *  refactor, so it is named on Vexa-ai/vexa#1635 rather than taken here.
  */
+import { BrandLogo } from "../../ui-kit/BrandLogo";
 import { Identity } from "../../ui-kit/Identity";
 import "./join.css";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -276,8 +277,7 @@ export default function JoinPage() {
           ‹ Back
         </button>
         <div className="vx-join-brand">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/vexa-logo.svg" alt="Vexa" width={28} height={28} className="r-md vx-join-logo" />
+          <BrandLogo className="r-md vx-join-logo" />
           <div className="t-md fw-600 c-1">
             {phase === "refused" ? "This invite" : "You have been invited"}
           </div>

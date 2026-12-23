@@ -4,6 +4,8 @@
  *  CENTER: dockview TABS — a "tab" host resolves each panel by params.kind via the tab registry.
  *  RIGHT (resizable/collapsible): the persistent workspace chat, grounded by the active center tab.
  *  Reuses the Phase-C ⌘K palette + keybindings; the kernel's services do the rest. */
+import { BRAND } from "../platform/brand";
+import { BrandLogo } from "../ui-kit/BrandLogo";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { Allotment } from "allotment";
 import "allotment/dist/style.css";
@@ -180,9 +182,8 @@ function LeftPane() {
   return (
     <div className="bg-1 bd-r" style={{ height: "100%", display: "flex", flexDirection: "column", minHeight: 0 }}>
       <div className="pt-3 pr-3 pb-2 pl-3" style={{ display: "flex", alignItems: "center", gap: 9, flex: "none" }}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/vexa-logo.svg" alt="Vexa" width={24} height={24} className="r-md" style={{ display: "block", flex: "none" }} />
-        <span className="t-sm fw-500 c-1">Vexa <span className="fw-400 c-3">terminal</span></span>
+        <BrandLogo size={24} />
+        <span className="t-sm fw-500 c-1">{BRAND.name} <span className="fw-400 c-3">terminal</span></span>
       </div>
       {/* stacked vertically — every list is visible at any sidebar width (no horizontal
           overflow/scroll), matching the file-tree rows below */}

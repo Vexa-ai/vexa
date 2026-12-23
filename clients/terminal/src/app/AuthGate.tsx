@@ -53,6 +53,8 @@
  *  /api/auth/me — which really validates the token now — and only a genuine 401 takes the screen.
  *  The probe is the authority precisely because a 403 is usually resource-scoped and means nothing
  *  about the session; suspicion never signs anybody out on its own. */
+import { BRAND } from "../platform/brand";
+import { BrandLogo } from "../ui-kit/BrandLogo";
 import "./gate.css";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { adoptAccount } from "../platform/accountStorage";
@@ -292,8 +294,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
           className="bg-2 bd-strong r-lg p-6" style={{ width: 340, display: "flex", flexDirection: "column", gap: 14, boxShadow: "0 8px 32px rgba(0,0,0,.3)" }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/vexa-logo.svg" alt="Vexa" width={28} height={28} className="r-md" style={{ display: "block", flex: "none" }} />
+            <BrandLogo />
             <div className="t-md fw-600 c-1">{SESSION_ENDED_HEADLINE}</div>
           </div>
           <div className="vx-auth-text">
@@ -322,10 +323,9 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
         className="bg-2 bd-strong r-lg p-6" style={{ width: claiming ? 380 : 320, display: "flex", flexDirection: "column", gap: 14, boxShadow: "0 8px 32px rgba(0,0,0,.3)" }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/vexa-logo.svg" alt="Vexa" width={28} height={28} className="r-md" style={{ display: "block", flex: "none" }} />
+          <BrandLogo />
           <div className="t-md fw-600 c-1">
-            {claiming ? "Set up your instance" : "Vexa Terminal"}
+            {claiming ? "Set up your instance" : `${BRAND.name} Terminal`}
           </div>
         </div>
 
@@ -457,8 +457,7 @@ function GateShell({ testId, title, children }: { testId: string; title: string;
         className="bg-2 bd-strong r-lg p-6" style={{ width: 400, maxWidth: "94vw", display: "flex", flexDirection: "column", gap: 14, boxShadow: "0 8px 32px rgba(0,0,0,.3)" }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/vexa-logo.svg" alt="Vexa" width={28} height={28} className="r-md" style={{ display: "block", flex: "none" }} />
+          <BrandLogo />
           <div className="t-md fw-600 c-1">{title}</div>
         </div>
         {children}

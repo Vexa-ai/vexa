@@ -146,3 +146,4 @@ body {
 /* a soft entrance for the conversation as it first appears */
 @keyframes vx-fade-up { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: no-preference) { .vx-fade-up { animation: vx-fade-up .22s ease both; } }
+.vx-brand-logo { display: block; flex: none; }
