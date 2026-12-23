@@ -16,10 +16,10 @@ from vexa_meeting_api.machinery.infra import metrics
 from vexa_meeting_api.bots.spawn import build_router, request_bot
 from vexa_meeting_api.bots.spawn import admission
 from vexa_meeting_api.bots.spawn import admission_queue, admission_recheck
-from vexa_meeting_api.bots.spawn import service as spawn_service
+from vexa_meeting_api.bots.spawn import bot_context
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 from vexa_meeting_api.bots.spawn.ports import DuplicateMeeting, MaxBotsExceeded
-from vexa_meeting_api.bots.spawn.service import admit_queued_request
+from vexa_meeting_api.bots.spawn.request_bot import admit_queued_request
 from vexa_meeting_api.meeting.record.projection import project_response_data
 from vexa_meeting_api.events.webhooks.delivery import clean_meeting_data
 from doubles.places import MEETINGS
@@ -53,7 +53,7 @@ def _env(monkeypatch):
 def _context(monkeypatch, ctx):
     async def fetch(user_id):
         return ctx
-    monkeypatch.setattr(spawn_service, "_fetch_bot_context", fetch)
+    monkeypatch.setattr(bot_context, "fetch_bot_context", fetch)
 
 
 async def _spawn(repo, runtime, user, nid, *, cap=1, queue=True, key_id=KEY, **kw):

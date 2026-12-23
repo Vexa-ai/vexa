@@ -11,7 +11,7 @@ import pytest
 
 from vexa_meeting_api.bots.spawn import request_bot
 from vexa_meeting_api.bots.spawn import admission
-from vexa_meeting_api.bots.spawn import service as spawn_service
+from vexa_meeting_api.bots.spawn import bot_context
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 from vexa_meeting_api.bots.spawn.ports import MaxBotsExceeded, StartsBusy
 
@@ -123,7 +123,7 @@ async def _spawn(monkeypatch, ctx, cap, n):
 
     async def fake_ctx(user_id):
         return ctx
-    monkeypatch.setattr(spawn_service, "_fetch_bot_context", fake_ctx)
+    monkeypatch.setattr(bot_context, "fetch_bot_context", fake_ctx)
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
     for i in range(n):
         await request_bot(repo, runtime, user_id=USER, platform="google_meet",
@@ -151,7 +151,7 @@ async def test_request_bot_required_and_absent_is_refused_before_any_row(monkeyp
 
     async def no_ctx(user_id):
         return {}
-    monkeypatch.setattr(spawn_service, "_fetch_bot_context", no_ctx)
+    monkeypatch.setattr(bot_context, "fetch_bot_context", no_ctx)
     repo = InMemoryMeetingRepo()
     with pytest.raises(admission.AdmissionUnavailable):
         await request_bot(repo, FakeRuntimeClient(), user_id=USER, platform="google_meet",

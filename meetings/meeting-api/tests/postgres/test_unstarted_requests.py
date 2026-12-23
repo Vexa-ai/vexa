@@ -5,6 +5,7 @@ Opt-in like test_seat_count_postgres.py, whose app and helpers it uses."""
 from __future__ import annotations
 
 import asyncio
+import importlib
 import logging
 
 import pytest
@@ -79,7 +80,7 @@ class _Crash(BaseException):
 
 @pytest.mark.parametrize("how", ["new", "a plan", "continued"])
 def test_a_start_that_ends_early_is_ended_by_the_sweep(monkeypatch, how):
-    from vexa_meeting_api.bots.spawn import service
+    service = importlib.import_module("vexa_meeting_api.bots.spawn.request_bot")   # the package exports the function
 
     async def dies(*a, **k):
         raise _Crash()

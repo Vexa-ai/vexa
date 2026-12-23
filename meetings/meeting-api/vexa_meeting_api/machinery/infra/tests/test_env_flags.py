@@ -115,7 +115,7 @@ class TestSpawnFlagCallSites:
         """An empty flag keeps transcription enabled and shared spawn validation fail-loud."""
         from datetime import datetime, timezone
         from vexa_meeting_api.bots.spawn.auto_join import sweep as auto_join
-        from vexa_meeting_api.bots.spawn import service
+        from vexa_meeting_api.bots.spawn import bot_context
         from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 
         monkeypatch.setenv("TRANSCRIBE_ENABLED", "")
@@ -132,7 +132,7 @@ class TestSpawnFlagCallSites:
         async def context(_uid):
             return {"max_concurrent": 4}
 
-        monkeypatch.setattr(service, "_fetch_bot_context", context)
+        monkeypatch.setattr(bot_context, "fetch_bot_context", context)
         result = await auto_join.auto_join_tick(
             repo, runtime, now=now, fetch_bot_context=context,
             token_secret="s", redis_url="redis://r",

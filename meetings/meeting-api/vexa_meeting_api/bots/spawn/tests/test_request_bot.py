@@ -521,7 +521,7 @@ def test_post_bots_lobby_budget_honours_the_env_override(monkeypatch):
 def test_lobby_budget_ignores_unusable_env_values(monkeypatch):
     """A blank, unparseable or non-positive override falls back to the default rather than issuing a
     zero-second deadline — a bot given a zero budget gives up before it has knocked."""
-    from vexa_meeting_api.bots.spawn.service import lobby_budget_ms
+    from vexa_meeting_api.bots.spawn.request_options import lobby_budget_ms
 
     for bad in ("", "   ", "not-a-number", "0", "-5"):
         monkeypatch.setenv("VEXA_LOBBY_BUDGET_S", bad)
@@ -619,7 +619,7 @@ def test_post_bots_transcribe_without_stt_fails_loud(monkeypatch):
 
 def test_post_bots_transcribe_with_settings_stt_passes(monkeypatch):
     """Settings-configured backend (monkeypatched bot-context) → spawn proceeds."""
-    from vexa_meeting_api.bots.spawn import service as spawn_service
+    from vexa_meeting_api.bots.spawn import bot_context
 
     monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
 
@@ -627,7 +627,7 @@ def test_post_bots_transcribe_with_settings_stt_passes(monkeypatch):
         return {"transcription": {"url": "https://stt-settings.example.com",
                                   "provider": "customer"}}
 
-    monkeypatch.setattr(spawn_service, "_fetch_bot_context", fake_resolve)
+    monkeypatch.setattr(bot_context, "fetch_bot_context", fake_resolve)
 
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
     client = _client(repo, runtime)
@@ -646,7 +646,7 @@ async def test_request_bot_configured_transcription_backend_overrides_env(monkey
     """A backend configured in Settings (resolved by admin-api's bot-context: user pref >
     platform setting) rides the invocation INSTEAD of the process env — including the token:
     the env token belongs to the ENV backend, never to a user-supplied endpoint."""
-    from vexa_meeting_api.bots.spawn import service as spawn_service
+    from vexa_meeting_api.bots.spawn import bot_context
 
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt-env.vexa.ai")
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "tok-env")
@@ -658,7 +658,7 @@ async def test_request_bot_configured_transcription_backend_overrides_env(monkey
 
     monkeypatch.setenv("TRANSCRIPTION_MODEL", "env-model")
 
-    monkeypatch.setattr(spawn_service, "_fetch_bot_context", fake_resolve)
+    monkeypatch.setattr(bot_context, "fetch_bot_context", fake_resolve)
     repo = InMemoryMeetingRepo()
     runtime = FakeRuntimeClient()
     await request_bot(repo, runtime, user_id=USER, platform="google_meet",
@@ -676,7 +676,7 @@ async def test_request_bot_configured_transcription_backend_overrides_env(monkey
 async def test_request_bot_configured_transcription_model_rides_invocation(monkeypatch):
     """A customer-configured STT backend that carries a `model` in the bot-context rides the
     invocation with it, as the deployment's own backend does with TRANSCRIPTION_MODEL (#1338)."""
-    from vexa_meeting_api.bots.spawn import service as spawn_service
+    from vexa_meeting_api.bots.spawn import bot_context
 
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt-env.vexa.ai")
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "tok-env")
@@ -689,7 +689,7 @@ async def test_request_bot_configured_transcription_model_rides_invocation(monke
                                  "model": "customer-stt-model",
                                  "provider": "customer"}}
 
-    monkeypatch.setattr(spawn_service, "_fetch_bot_context", fake_resolve)
+    monkeypatch.setattr(bot_context, "fetch_bot_context", fake_resolve)
     repo = InMemoryMeetingRepo()
     runtime = FakeRuntimeClient()
     await request_bot(repo, runtime, user_id=USER, platform="google_meet",
@@ -745,13 +745,13 @@ async def test_request_bot_disabled_transcription_freezes_none_provider(monkeypa
 
 
 async def test_request_bot_disabled_transcription_ignores_configured_provider(monkeypatch):
-    from vexa_meeting_api.bots.spawn import service as spawn_service
+    from vexa_meeting_api.bots.spawn import bot_context
 
     async def fake_resolve(_user_id):
         return {"transcription": {"url": "https://stt-mine.example.com",
                                   "provider": "customer"}}
 
-    monkeypatch.setattr(spawn_service, "_fetch_bot_context", fake_resolve)
+    monkeypatch.setattr(bot_context, "fetch_bot_context", fake_resolve)
     repo = InMemoryMeetingRepo()
     await request_bot(
         repo,
@@ -774,14 +774,14 @@ async def test_request_bot_does_not_guess_provider_for_legacy_settings_response(
     The spawn may proceed for compatibility, but billing provenance must remain unresolved:
     inferring from the URL would turn an unknown customer endpoint into a Vexa charge.
     """
-    from vexa_meeting_api.bots.spawn import service as spawn_service
+    from vexa_meeting_api.bots.spawn import bot_context
 
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt-env.vexa.ai")
 
     async def fake_resolve(user_id):
         return {"transcription": {"url": "https://legacy-settings.example.com"}}
 
-    monkeypatch.setattr(spawn_service, "_fetch_bot_context", fake_resolve)
+    monkeypatch.setattr(bot_context, "fetch_bot_context", fake_resolve)
     repo = InMemoryMeetingRepo()
     await request_bot(
         repo,
@@ -798,7 +798,7 @@ async def test_request_bot_does_not_guess_provider_for_legacy_settings_response(
 
 
 async def test_continue_meeting_refreezes_provider_for_the_new_session(monkeypatch):
-    from vexa_meeting_api.bots.spawn import service as spawn_service
+    from vexa_meeting_api.bots.spawn import bot_context
 
     selected = {"provider": "customer"}
 
@@ -808,7 +808,7 @@ async def test_continue_meeting_refreezes_provider_for_the_new_session(monkeypat
             "provider": selected["provider"],
         }}
 
-    monkeypatch.setattr(spawn_service, "_fetch_bot_context", fake_resolve)
+    monkeypatch.setattr(bot_context, "fetch_bot_context", fake_resolve)
     repo = InMemoryMeetingRepo()
     runtime = FakeRuntimeClient()
     first = await request_bot(
@@ -1454,14 +1454,14 @@ async def test_spawn_threads_capture_signal_from_bot_context(monkeypatch, ctx, e
     """One hop, two readers: the same best-effort bot-context call feeds the STT backend AND the
     tape flag. The string case is deliberate — identity normalizes the settings string into a real
     boolean, so a string arriving here means a contract drift, and defaulting ON is the safe read."""
-    from vexa_meeting_api.bots.spawn import service as spawn_service
+    from vexa_meeting_api.bots.spawn import bot_context
 
     monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
 
     async def fake_ctx(_user_id):
         return ctx
 
-    monkeypatch.setattr(spawn_service, "_fetch_bot_context", fake_ctx)
+    monkeypatch.setattr(bot_context, "fetch_bot_context", fake_ctx)
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
     await request_bot(repo, runtime, user_id=USER, platform="google_meet",
                       native_meeting_id=f"ctx-{slug}", redis_url="redis://redis:6379/0",
@@ -1637,12 +1637,12 @@ def test_post_bots_voice_agent_enabled_must_be_a_boolean(monkeypatch, value):
 
 
 async def test_a_continued_run_carries_its_own_voice_not_the_previous_runs(monkeypatch):
-    from vexa_meeting_api.bots.spawn import service as spawn_service
+    from vexa_meeting_api.bots.spawn import bot_context
 
     async def no_context(_user_id):
         return {}
 
-    monkeypatch.setattr(spawn_service, "_fetch_bot_context", no_context)
+    monkeypatch.setattr(bot_context, "fetch_bot_context", no_context)
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.vexa.ai")
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
     kw = dict(user_id=USER, platform="google_meet", native_meeting_id="continued-voice",

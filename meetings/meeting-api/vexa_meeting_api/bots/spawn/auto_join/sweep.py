@@ -58,12 +58,13 @@ from vexa_meeting_api.bots.spawn.ports import (
     MaxBotsExceeded, MeetingStopped, QuotaExceeded, SpawnFailed, StartsBusy, TranscriptionNotConfigured,
 )
 from vexa_meeting_api.bots.spawn.meeting_host import MeetingHostRefused
-from vexa_meeting_api.bots.spawn.service import DuplicateMeeting, request_bot
+from vexa_meeting_api.bots.spawn.errors import DuplicateMeeting
+from vexa_meeting_api.bots.spawn.request_bot import request_bot
 
 # Sweep cadence/window env vocabulary (config.v1: all optional, sane defaults).
 # 120s (#1208): the bot must be STANDING IN THE LOBBY when the meeting starts, not setting out then
 # — spawn, browser boot and the join flow all happen inside the lead. Two minutes early plus the
-# 15-minute lobby budget (``bot_spawn.service.lobby_budget_ms``) is the pair that makes "the bot is
+# 15-minute lobby budget (``request_options.lobby_budget_ms``) is the pair that makes "the bot is
 # already there" true for a host who joins late.
 DEFAULT_LEAD_S = 120         # AUTO_JOIN_LEAD_S — join this many seconds BEFORE scheduled_at
 DEFAULT_GRACE_S = 600        # AUTO_JOIN_GRACE_S — never join more than this AFTER scheduled_at

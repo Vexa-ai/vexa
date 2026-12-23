@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 
 from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn import saved_stt_probe
-from vexa_meeting_api.bots.spawn import service as svc
+from vexa_meeting_api.bots.spawn import bot_context
 from vexa_meeting_api.bots.spawn.steps import transcription
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 from vexa_shared import outbound_url
@@ -75,7 +75,7 @@ def stub(monkeypatch):
     async def _ctx(user_id):
         return {"transcription": dict(state["saved"], provider="customer")}
 
-    monkeypatch.setattr(svc, "_fetch_bot_context", _ctx)
+    monkeypatch.setattr(bot_context, "fetch_bot_context", _ctx)
     events = []
     real_log = transcription.log_event
     monkeypatch.setattr(transcription, "log_event", lambda *a, **k: (events.append((a, k)), real_log(*a, **k))[1])

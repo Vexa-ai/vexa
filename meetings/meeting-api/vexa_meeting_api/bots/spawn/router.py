@@ -28,6 +28,7 @@ from vexa_meeting_api.bots.authority import (
 )
 from vexa_meeting_api.bots.spawn.meeting_host import MeetingHostRefused
 from vexa_meeting_api.bots.spawn.ports import (
+    DuplicateMeeting,
     AuthSessionBusy,
     AUTH_SESSION_SENTENCE,
     AuthSessionNotConfigured,
@@ -42,6 +43,7 @@ from vexa_meeting_api.bots.spawn.ports import (
 )
 from vexa_meeting_api.bots.spawn.invocation import SPAWNABLE_PLATFORMS
 from vexa_meeting_api.bots.transcription_language import LanguageRefused, legacy_spawn_language
+from vexa_meeting_api.bots.spawn.request_bot import request_bot
 from vexa_meeting_api.bots.spawn.request_options import (
     read_bot_account_choice, read_bot_name, read_caller, read_webhook_events, read_workspace,
     resolve_automatic_leave, resolve_max_concurrent, resolve_recording_enabled, resolve_transcribe_enabled,
@@ -49,13 +51,8 @@ from vexa_meeting_api.bots.spawn.request_options import (
 )
 from vexa_meeting_api.bots.spawn.request_target import check_address, read_body, read_target, resolve_target
 from vexa_meeting_api.bots.spawn.requested_notice import RequestedNotice
-from vexa_meeting_api.bots.spawn.steps import resolve_bot_account
-from vexa_meeting_api.bots.spawn.service import (
-    VOICE_NOTE_PLATFORM,
-    CALL_PLATFORM,
-    DuplicateMeeting,
-    construct_meeting_url,
-    request_bot,
+from vexa_meeting_api.bots.spawn.steps import (
+    CALL_PLATFORM, VOICE_NOTE_PLATFORM, construct_meeting_url, resolve_bot_account,
 )
 
 
